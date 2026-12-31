@@ -12,6 +12,7 @@ import { canonicalTape, divergence, requireGameplayBackend } from './replay-cont
 import { driveTape, startReplay } from './replay-harness';
 import { buildCaptureReplayWitness } from './capture-replay-witness';
 import { analyzeCapturedMotion } from './visual-capture-motion';
+import { poseMeasurements } from '../src/rendering/diagnostic-bear-pose';
 import { ISOLATED_BACKGROUND } from '../src/rendering/diagnostic-isolation';
 import { sha256, verifyAssetReceipts, requireExactHead, writeRuntimeEvidence, captureBuildInventory, type AssetReceipt } from './runtime-evidence.mjs';
 import { packagedAssets } from './packaged-assets.mjs';
@@ -365,6 +366,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
           const invariant = (frame: Snapshot) => ({ state: frame.state, animation: frame.animation,
             // Readiness is checked per capture; submission counts advance on each redraw.
             aim: frame.aim, bearProvenance: frame.bearProvenance && { ...frame.bearProvenance, readiness: null }, coatInputs: frame.camera?.diagnostic?.presentation?.coatInputs ?? null,
+            pose: frame.camera?.diagnostic?.pose ? poseMeasurements(frame.camera.diagnostic.pose) : null,
             viewport: frame.viewport, context: frame.context,
             backend: frame.graphics.backend, desiredCamera: frame.desiredCamera });
           const changed = divergence(invariant(frozen), invariant(before), 'frozen-camera-batch', 0);

@@ -65,7 +65,14 @@ export function createNativeStrandSkin(compute: NativeCompute, id: string, mesh:
   const logicalBytes=bytes.reduce((a,b)=>a+b,0);
   compute.registerTsl(id,kernel,logicalBytes);
   const scratch=new Matrix4();
+  // Shared read-only posed frame; AR-03 consumes the same resident output.
+  const frameNode = () => {
+    const i=instanceIndex.mul(uint(4));
+    return { root:read.element(i).xyz, normal:read.element(i.add(uint(1))).xyz,
+      groom:read.element(i.add(uint(2))).xyz, side:read.element(i.add(uint(3))).xyz };
+  };
   return {
+    frameNode,
     capacity, logicalBytes, outputAttribute, paletteUploadBytes:data.palette.byteLength,
     /** Called after animation/world updates and before either camera pass.
      * Same prepared output can be shared by main/reflection view prefixes. */
@@ -76,9 +83,7 @@ export function createNativeStrandSkin(compute: NativeCompute, id: string, mesh:
       compute.submitTsl(id);
     },
     positionNode(){
-      const i=instanceIndex.mul(uint(4));
-      const root=read.element(i).xyz, n=read.element(i.add(uint(1))).xyz;
-      const g=read.element(i.add(uint(2))).xyz, s=read.element(i.add(uint(3))).xyz;
+      const {root, normal:n, groom:g, side:s}=frameNode();
       const t=positionGeometry.y, detail=attribute('strandDetail','vec2');
       return root.add(g.mul(t)).add(n.mul(g.length().mul(0.5).mul(t).mul(t.oneMinus())))
         .add(s.mul(detail.x.mul(t.oneMinus()).mul(positionGeometry.x)));

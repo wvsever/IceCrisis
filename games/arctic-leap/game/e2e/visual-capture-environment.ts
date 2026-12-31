@@ -7,9 +7,9 @@ import { fishPose, floePose, type Course } from '../src/simulation/course';
 import { generateCourse } from '../src/world/generate';
 import { buildCourseWitness } from '../src/world/course-witness';
 import { buildCatchWitness } from './catch-witness';
-import { canonicalTape } from './replay-contract';
+import { canonicalTape, divergence } from './replay-contract';
 import { planVisualCheckpoints } from './replay-visuals';
-import { createGame, idleControls, stepGame, type Controls } from '../src/simulation/simulation';
+import { createGame, idleControls, stepGame, type Controls, type GameState } from '../src/simulation/simulation';
 import type { CaptureCase } from './visual-capture-contract';
 
 export const ENV_CATALOGUE_VERSION = 1;
@@ -175,4 +175,46 @@ export function planEnvironment(slice: EnvironmentSlice) {
   const lastTick = Math.max(...cases.map(item => item.tick));
   if (lastTick > 1400 || cases.length > 3) throw Error('Environmental capture exceeds bounded slice');
   return { course, cases, tape: canonicalTape(tape.slice(0, lastTick)) };
+}
+
+/** Bind inspection targets to the captured browser course and actual checkpoint
+ * state, rather than copying the planned witness into the observed ledger.
+ * These are simulation observations, not proof of rendered geometry or pixels. */
+export function observeEnvironmentCase(item: EnvironmentalCase, course: Course, state: GameState) {
+  const fail = (why: string): never => { throw Error('Environmental checkpoint ' + item.id + ': ' + why); };
+  if (state.tick !== item.tick) fail('observed tick mismatch');
+  const planned = item.witness;
+  let observed: NonNullable<EnvironmentalCase['witness']> | null = null;
+  if (planned && 'fishId' in planned) {
+    const fish = course.fish.find(f => f.id === planned.fishId);
+    if (!fish || state.caught[planned.fishId] !== false) return fail('missing or already caught fish');
+    const pose = fishPose(fish, state.tick * DT);
+    if (pose.phase !== 'leap' || !(pose.y > 0)) return fail('fish not above water during leap');
+    observed = { fishId: fish.id, phase: 'leap', height: pose.y };
+  } else if (planned && 'floeId' in planned) {
+    const floe = course.floes.find(f => f.id === planned.floeId);
+    if (!floe) return fail('missing drifting floe');
+    const { x, z, yaw } = floePose(floe, state.tick * DT);
+    observed = { floeId: floe.id, x, z, yaw };
+  } else if (planned && 'mode' in planned) {
+    observed = { mode: state.bear.mode, events: state.events.map(e => e.type),
+      speed: Math.hypot(state.bear.velocity.x, state.bear.velocity.z) };
+    if (item.id.startsWith('env-wake-') && (observed.mode !== 'swim' || !(observed.speed > 0.01)))
+      fail('no moving-swim witness');
+    if (item.id === 'env-splash-1' && !observed.events.includes('splash')) fail('missing splash event');
+  } else if (['env-airborne','env-catch','env-landing','env-water-entry','env-swimming','env-climbing'].includes(item.id)) {
+    observed = { mode: state.bear.mode, events: state.events.map(e => e.type),
+      speed: Math.hypot(state.bear.velocity.x, state.bear.velocity.z) };
+    const modes: Record<string, string> = { 'env-airborne': 'air', 'env-swimming': 'swim', 'env-climbing': 'climb' };
+    const events: Record<string, string> = { 'env-catch': 'catch', 'env-landing': 'land', 'env-water-entry': 'splash' };
+    const mode = modes[item.id], event = events[item.id];
+    if ((mode && observed.mode !== mode) || (event && !observed.events.includes(event)))
+      fail('missing actual scenario phase or event');
+    if (!Number.isFinite(observed.speed)) fail('invalid observed speed');
+  }
+  if (planned) {
+    const mismatch = divergence(observed, planned, 'witness');
+    if (mismatch) fail(mismatch);
+  }
+  return observed;
 }

@@ -6,7 +6,7 @@ export const REVIEW_PATCHES = [
 ] as const;
 export const REVIEW_ABLATIONS = ['no-direct', 'no-sky', 'direct-only', 'sky-only', 'bounce-only'] as const;
 export const REVIEW_SNOW_VARIANTS = ['snow-rich', 'snow-rich-wet'] as const;
-export type ReviewVariant = typeof REVIEW_ABLATIONS[number] | typeof REVIEW_SNOW_VARIANTS[number] | 'dry' | 'wet' | 'no-bounce' | 'hidden';
+export type ReviewVariant = typeof REVIEW_ABLATIONS[number] | typeof REVIEW_SNOW_VARIANTS[number] | 'dry' | 'wet' | 'no-bounce' | 'hidden' | 'gameplay-exposure';
 
 /** The baseline snowLight estimate assumes 50% effective visible snow.
  * The review candidate assumes 75%; this is not measured floe coverage. */

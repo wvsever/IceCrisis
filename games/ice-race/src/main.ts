@@ -236,7 +236,7 @@ function frame(stamp: number) {
         if (b.power > 1.5) spray.burst(at.x, at.z, b.power);
         if (b.boat === mine && b.power > 1.5 && now - calm > 0.15) { calm = now; sound.play('bump', b.power); shake = Math.min(1, b.power * 0.08); }
       }
-      const post = pilot.post(); if (post && racing) connection?.send({ t: 'keys', ...post });
+      const post = pilot.post(); if (post && racing) connection?.send({ t: 'keys', era: room!.era, ...post });
     }
     pilot.settle(seconds);
   }

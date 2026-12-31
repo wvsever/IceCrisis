@@ -176,6 +176,37 @@ def capture(master, output, candidate, threads, persistent, samples,
             "facts": facts}
 
 
+def resolve_masters(root, source_head):
+    inputs = {}
+    for variant in ("integrated", "frost"):
+        variant_root = root / variant
+        report = json.loads((variant_root / "assembly.json").read_text())
+        require(report["head"] == source_head and report["variant"] == variant,
+                "Wrong source revision or variant")
+        # PB-11 validates the producer output and moves the candidate into
+        # its immutable revision directory before uploading the artifact.
+        # Accept the original staging layout too, but never ambiguous masters.
+        candidates = sorted(variant_root.glob("*/master.blend"))
+        require(len(candidates) == 1, f"Missing or ambiguous saved master: {variant}")
+        master = candidates[0]
+        require(not master.is_symlink() and not master.parent.is_symlink(),
+                "Symlinked saved master")
+        expected = report["files"]["master.blend"]
+        if master.parent.name != "candidate":
+            revision = master.parent.name
+            require(len(revision) == 64 and all(c in "0123456789abcdef" for c in revision),
+                    "Invalid published revision directory")
+            descriptor = json.loads((master.parent / "candidate.json").read_text())
+            require(descriptor["revision"] == revision and descriptor["id"] == "polar-bear-cub"
+                    and descriptor["source"]["path"] == "master.blend"
+                    and descriptor["source"]["sha256"] == expected["sha256"],
+                    "Published descriptor does not bind saved master")
+        require(master.is_file() and master.stat().st_size == expected["bytes"]
+                and digest(master) == expected["sha256"], "Saved master identity mismatch")
+        inputs[variant] = (master, expected["sha256"])
+    return inputs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-head", required=True)
@@ -205,33 +236,7 @@ def main():
     require(not out.exists() and not out.is_relative_to(assembly.REPO),
             "Use a new directory outside the checkout")
     require(not root.is_relative_to(assembly.REPO), "Assembly inputs must be external")
-    inputs = {}
-    for variant in ("integrated", "frost"):
-        variant_root = root / variant
-        report = json.loads((variant_root / "assembly.json").read_text())
-        require(report["head"] == args.source_head and report["variant"] == variant,
-                "Wrong source revision or variant")
-        # PB-11 validates the producer output and moves the candidate into
-        # its immutable revision directory before uploading the artifact.
-        # Accept the original staging layout too, but never ambiguous masters.
-        candidates = sorted(variant_root.glob("*/master.blend"))
-        require(len(candidates) == 1, f"Missing or ambiguous saved master: {variant}")
-        master = candidates[0]
-        require(not master.is_symlink() and not master.parent.is_symlink(),
-                "Symlinked saved master")
-        expected = report["files"]["master.blend"]
-        if master.parent.name != "candidate":
-            revision = master.parent.name
-            require(len(revision) == 64 and all(c in "0123456789abcdef" for c in revision),
-                    "Invalid published revision directory")
-            descriptor = json.loads((master.parent / "candidate.json").read_text())
-            require(descriptor["revision"] == revision and descriptor["id"] == "polar-bear-cub"
-                    and descriptor["source"]["path"] == "master.blend"
-                    and descriptor["source"]["sha256"] == expected["sha256"],
-                    "Published descriptor does not bind saved master")
-        require(master.is_file() and master.stat().st_size == expected["bytes"]
-                and digest(master) == expected["sha256"], "Saved master identity mismatch")
-        inputs[variant] = (master, expected["sha256"])
+    inputs = resolve_masters(root, args.source_head)
     if args.worker_variant or args.worker_profile:
         require(args.worker_variant and args.worker_profile, "Both worker arguments required")
         require(args.candidate_samples == 8 and args.candidate_denoise == "standard"

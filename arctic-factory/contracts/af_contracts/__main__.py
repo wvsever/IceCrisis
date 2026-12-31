@@ -15,6 +15,7 @@ from . import canonical
 from .catalogue import check_catalogue
 from .closure import verify_files
 from .descriptor import check_descriptor, descriptor_id
+from .development import verify_development_build
 from .errors import ContractError
 from .package import verify_package
 from .receipts import check_source_receipt, check_stage_receipt, load_source_receipts, source_receipt_sha256
@@ -97,6 +98,14 @@ def _verify_package(arguments: argparse.Namespace) -> None:
     print(f"no Arctic Factory DEV/TST content in {count} files ({compared})")
 
 
+def _verify_development(arguments: argparse.Namespace) -> None:
+    registry = canonical.read_json(CONTRACTS / "registry.json")
+    if arguments.registry:
+        registry = merge_registries(registry, canonical.read_json(arguments.registry))
+    revisions = verify_development_build(arguments.directory, registry)
+    print("development build, not for release, with " + ", ".join(f"{r['assetId']} {r['revision']}" for r in revisions))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="af_contracts", description="Arctic Factory contract checks", allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -126,6 +135,11 @@ def main(argv: list[str] | None = None) -> int:
     command.add_argument("directory", type=Path)
     command.add_argument("--store", type=Path, help="development store whose file hashes must not appear")
     command.set_defaults(run=_verify_package)
+
+    command = commands.add_parser("verify-development", help="check a development build of a game and the content it lists", allow_abbrev=False)
+    command.add_argument("directory", type=Path)
+    command.add_argument("--registry", type=Path, help="registry of a build, added to the committed registry, whose revocations always apply")
+    command.set_defaults(run=_verify_development)
 
     arguments = parser.parse_args(argv)
     try:

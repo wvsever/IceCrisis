@@ -84,6 +84,9 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       ['waterline', 'low', 4, 'raised-dry', { waterlineWetness: false }, 'none', 123, { time: 0, elevation: 0.8 }],
       ['waterline', 'low', 4, 'bare-wall', { waterlineWetness: false }, 'none', 123, { time: 0, wallOnly: true }],
       ['waterline', 'low', 4, 'bare-wall-no-powder-diffusion', { waterlineWetness: false, powderDiffusion: false }, 'none', 123, { time: 0, wallOnly: true }],
+      ['waterline', 'low', 4, 'legacy-rim', { waterlineWetness: false, rimOpticalPath: false }, 'none', 123, { time: 0, wallOnly: true }],
+      ['waterline', 'low', 4, 'thin-rim', { waterlineWetness: false }, 'none', 123, { time: 0, wallOnly: true, rimScale: 0.35 }],
+      ['waterline', 'low', 4, 'thin-rim-legacy', { waterlineWetness: false, rimOpticalPath: false }, 'none', 123, { time: 0, wallOnly: true, rimScale: 0.35 }],
     ]) {
       const settings = { kind, detail, distance, seeded, features, pressure, waterline, lighting };
       const result = await page.evaluate(s => window.drawIce(s), settings);
@@ -167,6 +170,13 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
     // Same material instance follows the shared wave clock and can rewind
     // deterministically. Disabled and above-water controls must be invariant.
     const water = variant => receipts.get('waterline-low-4-' + variant);
+    // Compare each rim envelope at identical geometry, view and illumination.
+    // These controls establish real optical influence, not physical accuracy.
+    for (const [active, disabled] of [['bare-wall', 'legacy-rim'], ['thin-rim', 'thin-rim-legacy']]) {
+      expect(water(active).pixelHash, active + ' must respond to intrinsic rim optics').not.toBe(water(disabled).pixelHash);
+      expect(water(active).draws).toBe(water(disabled).draws);
+      expect(water(active).triangles).toBe(water(disabled).triangles);
+    }
     expect(water('wet-start').pixelHash, 'waterline wetness must change pixels').not.toBe(water('dry-start').pixelHash);
     expect(water('wet-later').pixelHash, 'live wave clock must move the wet band').not.toBe(water('wet-start').pixelHash);
     expect(water('wet-reset').pixelHash).toBe(water('wet-start').pixelHash);

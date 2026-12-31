@@ -1,16 +1,25 @@
 # REF programme — eight parallel workstreams
 
-Phase 0: merge documentation-only specification. Phase 1: agents investigate concurrently; REF-01 publishes schemas and adapter contract before dependent implementation finalization. Phase 2: integrate first visual slice and security/receipt lifecycle. Phase 3: REF-08 independent live qualification. Phase 4: owner-approved rollout and separately qualified adapters. No phase is complete merely because a PR merged.
+## Immediate priority: autonomous DEV screenshots
 
-| Workstream | Exclusive primary scope | Dependencies / deliverables |
+The owner directs rapid game development with proportionate safeguards. Existing merged components are not proof of live execution. Stop expanding the certification programme; integrate the smallest working route using existing GitHub resources and the [trusted-writer decision](intake-security-decision.md).
+
+| Workstream | Primary scope | Next concrete deliverable |
 | --- | --- | --- |
-| REF-01 | Protocol, schemas, registry interfaces, architecture | Shared fixtures and operation contract; coordinate version changes |
-| REF-02 | Request branch trigger, trusted router, dispatch adapter | REF-01/03; native push, main-only executor, bounded correlation |
-| REF-03 | Authorization, rulesets, threat model, negative security fixtures | Owner activation checklist; block unsafe rollout |
-| REF-04 | Ledger, CAS, lifecycle, budgets, recovery and cancellation | REF-01/02/03; durable idempotency and ambiguity handling |
-| REF-05 | VPT operation adapter and capture-specific verification | REF-01/02/07; coordinate VPT-01; first Frost actual browser captures |
-| REF-06 | Blender and model adapters | REF-01/03/07; existing integration owners, no stage/production mutations |
-| REF-07 | Receipts, artifact manifest, lossless retrieval client | REF-01/04/05/06; original images and expiry |
-| REF-08 | Integration review and independent acceptance | All; connector-only end-to-end live evidence and negative tests; no implementation self-approval |
+| REF-01 | Protocol, schemas, registry, interfaces | Reconcile existing contracts with trusted-writer DEV policy; one fixed visual.capture mapping |
+| REF-02 | Request intake and dispatch | Integrate Flie-style connector transport, trusted-main mapping, real event witness and bounded DEV activation PR |
+| REF-03 | Proportionate authorization | Verify authorized repository writer using available service evidence, reject forks/unknown actors/malformed requests; document residual risk rather than require enterprise isolation |
+| REF-04 | Ledger, limits, recovery | Integrate deduplication, bounded concurrency, timeout, budget and correlated run receipt; reuse existing machinery |
+| REF-05 | VPT operation adapter | First actual Frost DEV capture; then matched comparisons and flexible bounded profiles |
+| REF-06 | Blender and model adapters | Qualify existing DEV render, assembly and validation producers incrementally; no PRD mutations |
+| REF-07 | Evidence retrieval | Original ZIP/PNG retrieval, exact hashes, backend and revision receipts; show images to owner |
+| REF-08 | Integration review | Run focused smoke and negative tests; report real screenshots and limitations; no separate security identity requirement for DEV review |
 
-REF-01 coordinates shared interface changes. REF-02 owns gateway YAML; REF-05 owns narrowly scoped VPT integration in agreement with existing VPT owners, REF-06 existing producer adapters with FR2 owners. Avoid concurrent edits to shared files; use scoped PRs and exact-head CI. Independent investigation can start immediately after Phase 0 merge. Do not create competing ledgers or replace existing VPT, asset or production authority. Owner controls activation and any required repository settings.
+## Sequence
+
+1. Reconcile merged code against this policy and existing VPT interfaces. REF-01/02/03/04/05 coordinate one bounded activation increment; REF-07/08 prepare retrieval and smoke checks in parallel.
+2. Run focused contract, authorization, budget, replay and fixed workflow mapping tests on exact head; preserve existing CI. Enable one bounded DEV operation through a reviewed PR, not by an ad hoc bypass. No separate owner activation after this policy and implementation merge.
+3. Submit an actual connector-only Frost request; show original screenshots, actual backend and run receipt. Start with a low-cost WebGPU witness where supported; obtain anatomy and WebGL 2 separately or together within limits. Partial evidence is useful and labelled. Fix integration defects promptly; no indefinite wait for exhaustive qualification.
+4. Iterate captures, rendering and gameplay autonomously. Add further allowlisted DEV operations after focused adapter tests. TST evidence-based review and PRD owner authorization remain distinct.
+
+REF-01 coordinates shared interfaces; REF-02 owns gateway YAML; REF-05 owns VPT integration with existing VPT owners; REF-06 works with existing producer owners. Avoid concurrent edits and parallel ledgers. Reuse existing workflows and maintain exact revision evidence. No paid resources without owner approval; no production activation.

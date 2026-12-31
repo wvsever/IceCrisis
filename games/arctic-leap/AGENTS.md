@@ -2,7 +2,7 @@
 
 ## Remote Execution Factory integration
 
-Follow the repository-wide [REF architecture](../../remote-factory/README.md) for the planned connector-only request route. REF transports approved non-release visual.capture, visual.compare and subsequently qualified Blender/build/test requests; VPT and FR2/PB owners retain capture and model semantics. Use existing workflow paths until REF is independently qualified and activated. Never substitute legacy models for staged Frost, invent an execution receipt, create wake-up commits, bypass stage guards or claim production authority. See [remote client instructions](../../remote-factory/docs/agent-instructions.md) and [operation registry](../../remote-factory/docs/operations.md).
+Follow the repository-wide [development-first policy](../../AGENTS.md#development-first-policy--proportionate-controls) and [REF architecture](../../remote-factory/README.md). Routine DEV visual captures, renders, builds, tests and matched comparisons need no per-run owner approval. Prioritize a bounded working connector-only Frost capture through the [implementation plan](../../remote-factory/docs/implementation-plan.md); use existing workflows until the tested gateway is enabled. VPT and FR2/PB retain capture and model semantics. Never substitute legacy models for staged Frost, invent receipts, create wake-up commits, bypass release guards or claim production authority. Keep evidence exact; review under the same owner account is acceptable for DEV, not a distinct security identity.
 
 ## Mandatory rendering policy
 
@@ -60,3 +60,7 @@ Follow [client GPU architecture](docs/architecture.md#client-gpu-and-evidence-le
 ## Screenshot-driven visual development (VPT-01)
 
 Follow [VPT-01](docs/visual-playtesting.md) for all polar bear, scenery and game-rendering improvements. Inspect original exact-revision browser screenshots and matched baselines before making visual claims; request missing capture evidence and disclose inaccessible images. Submit before/after evidence and route defects to the owning workstream. PB-12 remains independent for bear visual acceptance; existing runtime/backend and production authority gates remain unchanged. VPT-01 owns shared capture infrastructure, not canonical assets. Use selective bounded GitHub Actions captures; no mandatory full visual matrix on unrelated PRs and no AI API dependency.
+
+## Development phase and photographic target
+
+Owner direction, 31 December 2026: all games are in development, no release is planned, and the target is a photographic picture that makes full use of native WebGPU and the [Arctic Factory](../../arctic-factory/README.md). The [root policy](../../AGENTS.md#development-phase-and-photographic-target) says what that changes and what it does not. Work on advanced rendering no longer waits for release acceptance. General parts are to be moved, step by step and with their tests, to a place that the [other games](../common/docs/photographic-visuals.md) can use. The rules for registered files, stages and production claims are unchanged.

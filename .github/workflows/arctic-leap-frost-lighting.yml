@@ -9,6 +9,7 @@ on:
       - 'games/arctic-leap/game/e2e/pb10-node.mjs'
       - 'games/arctic-leap/game/e2e/fixtures/pb10-presentation.html'
       - 'games/arctic-leap/game/gpu-ci/pb10-presentation.spec.mjs'
+      - 'games/arctic-leap/game/gpu-ci/fr2-09-material.review.mjs'
   workflow_dispatch:
     inputs:
       commit:

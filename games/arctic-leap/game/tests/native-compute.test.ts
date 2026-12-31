@@ -12,6 +12,7 @@ describe('AR-01 compute contracts', () => {
     expect(b.snapshot()).toEqual({ limit: 32, reservedBytes: 12, peakReservedBytes: 28 });
     b.release(12);
     expect(b.snapshot().reservedBytes).toBe(0);
+    expect(b.activity()).toEqual({ reservations: 2, releases: 2, cumulativeReservedBytes: 28, cumulativeReleasedBytes: 28 });
   });
   it('checks dispatch limits and rejects fallback as native compute', () => {
     expect(() => checkDispatch([1, 2, 4], 4)).not.toThrow();

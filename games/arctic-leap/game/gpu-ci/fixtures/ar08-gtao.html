@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>AR-08 GTAO indirect-light witness</title></head>
+<body><script type="module">
+import { BoxGeometry, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene } from 'three';
+import { RenderPipeline, RenderTarget } from 'three/webgpu';
+import { builtinAOContext, float, mix, mrt, normalView, pass, screenUV, uniform, vec4 } from 'three/tsl';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
+import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { gtaoReviewPolicy } from '../../src/rendering/gtao-review-policy.ts';
+
+async function run() {
+  const opened = await WebGPUGraphics.open(new AbortController().signal);
+  if (opened.status !== 'ready') throw Error('Strict WebGPU open: ' + opened.status);
+  const session = opened.session, renderer = session.nodes, device = session.device;
+  const releases = [() => session.dispose()];
+  const errors = [], onError = e => errors.push(e.error.message);
+  device.addEventListener('uncapturederror', onError);
+  const W = 256, H = 192;
+  try {
+    const actual = observedBackend(renderer.backend);
+    if (actual !== 'webgpu') throw Error('Backend mismatch: ' + actual);
+    const policy = gtaoReviewPolicy('medium', actual, false);
+    if (!policy) throw Error('Missing native review policy');
+    renderer.setPixelRatio(1);
+    renderer.setSize(W, H);
+    renderer.setClearColor(0x000000, 1);
+    const scene = new Scene(), camera = new PerspectiveCamera(50, W / H, 0.1, 50);
+    camera.position.set(1.7, 1.4, 3.2);
+    camera.lookAt(0, 0.35, 0);
+    const snow = new MeshStandardMaterial({ color: 0xdde8ee, roughness: 0.9 });
+    const block = new MeshStandardMaterial({ color: 0xb9cbd6, roughness: 0.85 });
+    const planeGeometry = new PlaneGeometry(4, 4), boxGeometry = new BoxGeometry(0.65, 0.75, 0.65);
+    releases.push(() => { snow.dispose(); block.dispose(); planeGeometry.dispose(); boxGeometry.dispose(); });
+    const ground = new Mesh(planeGeometry, snow);
+    ground.rotation.x = -Math.PI / 2;
+    const caster = new Mesh(boxGeometry, block);
+    caster.position.set(0, 0.375, 0);
+    const sky = new HemisphereLight(0xffffff, 0x9aa9bb, 1.4);
+    const sun = new DirectionalLight(0xffffff, 2);
+    sun.position.set(2, 4, 3);
+    scene.add(ground, caster, sky, sun);
+    const pre = pass(scene, camera);
+    pre.transparent = false;
+    pre.setMRT(mrt({ output: normalView }));
+    const effect = ao(pre.getTextureNode('depth'), pre.getTextureNode(), camera);
+    effect.radius.value = policy.radius;
+    effect.thickness.value = policy.thickness;
+    effect.samples.value = policy.samples;
+    effect.resolutionScale = policy.resolutionScale;
+    effect.useTemporalFiltering = policy.temporal;
+    const amount = uniform(0);
+    const visibility = effect.getTextureNode().sample(screenUV).r;
+    const lit = pass(scene, camera);
+    // Apply to the lighting context, never multiply finished RGB by AO.
+    lit.contextNode = builtinAOContext(mix(float(1), visibility.clamp(0, 1), amount));
+    const baseline = pass(scene, camera);
+    const pipeline = new RenderPipeline(renderer, lit);
+    const bypass = new RenderPipeline(renderer, baseline);
+    const mask = new RenderPipeline(renderer, vec4(visibility, visibility, visibility, 1));
+    mask.outputColorTransform = false;
+    const target = new RenderTarget(W, H);
+    releases.push(() => { target.dispose(); pipeline.dispose(); bypass.dispose(); mask.dispose(); lit.dispose(); baseline.dispose(); effect.dispose(); pre.dispose(); });
+
+    async function draw(name, selected) {
+      // Warm up outside the measured CPU submission. Fence and read actual pixels.
+      renderer.setRenderTarget(target);
+      selected.render();
+      await device.queue.onSubmittedWorkDone();
+      const start = performance.now();
+      selected.render();
+      const cpuSubmissionMs = performance.now() - start;
+      const bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, W, H);
+      await device.queue.onSubmittedWorkDone();
+      if (bytes.length !== W * H * 4) throw Error('Incomplete readback');
+      const pixels = new Uint8ClampedArray(bytes);
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H; canvas.id = name;
+      document.body.append(canvas);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw Error('Missing capture context');
+      ctx.putImageData(new ImageData(pixels, W, H), 0, 0);
+      return { pixels, cpuSubmissionMs };
+    }
+    function compare(a, b) {
+      let darker = 0, brighter = 0, changed = 0, maxDelta = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        const d = Math.max(...[0, 1, 2].map(c => Math.abs(a[i+c] - b[i+c])));
+        if (d > 2) changed++;
+        maxDelta = Math.max(maxDelta, d);
+        if (a[i] + a[i+1] + a[i+2] > b[i] + b[i+1] + b[i+2] + 6) darker++;
+        if (a[i] + a[i+1] + a[i+2] + 6 < b[i] + b[i+1] + b[i+2]) brighter++;
+      }
+      return { darker, brighter, changed, maxDelta };
+    }
+    device.pushErrorScope('validation');
+    let receipt;
+    try {
+      const plain = await draw('ao-bypass', bypass);
+      const off = await draw('ao-off', pipeline);
+      amount.value = policy.strength;
+      const on = await draw('ao-on', pipeline);
+      const aoMap = await draw('ao-map', mask);
+      sky.intensity = 0;
+      amount.value = 0;
+      const directOff = await draw('direct-off', pipeline);
+      amount.value = policy.strength;
+      const directOn = await draw('direct-on', pipeline);
+      let min = 255, max = 0;
+      for (let i = 0; i < aoMap.pixels.length; i += 4) {
+        min = Math.min(min, aoMap.pixels[i]); max = Math.max(max, aoMap.pixels[i]);
+      }
+      receipt = { status: 'rendered', actual, policy, dimensions: [W, H],
+        bypass: compare(plain.pixels, off.pixels), indirect: compare(off.pixels, on.pixels),
+        direct: compare(directOff.pixels, directOn.pixels), mask: { min, max },
+        cpuSubmissionMs: { bypass: plain.cpuSubmissionMs, enabled: on.cpuSubmissionMs },
+        gpuTime: 'not measured', errors };
+    } finally {
+      const validation = await device.popErrorScope();
+      if (validation) errors.push(validation.message);
+    }
+    if (errors.length || session.diagnostics.phase !== 'ready') throw Error(errors.join('; ') || 'Device lost');
+    return receipt;
+  } finally {
+    device.removeEventListener('uncapturederror', onError);
+    renderer.setRenderTarget(null);
+    for (const release of releases.reverse()) release();
+  }
+}
+run().then(result => { window.gtaoResult = result; })
+  .catch(error => { window.gtaoResult = { status: 'failed', reason: String(error) }; });
+</script></body></html>

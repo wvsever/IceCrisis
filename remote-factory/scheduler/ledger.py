@@ -13,6 +13,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "contracts"))
 from validate import validate_request, validate_response, REGISTRY
+from route import dispatch_plan, correlate, RouteError
 
 TERMINAL = frozenset(("SUCCEEDED", "FAILED", "REJECTED", "CANCELLED", "EXPIRED"))
 ACTIVE = frozenset(("QUEUED", "RUNNING", "UNKNOWN"))
@@ -83,10 +84,16 @@ class Scheduler:
             raise ValueError("immutable request commit required")
         if not actor or not resolved:
             raise Blocked("verified actor and immutable resolution required")
+        if parse(request["createdAt"]) > self.now:
+            raise Blocked("request timestamp is in the future")
+        if "selection" in request["parameters"] and any(
+                resolved.get(k) != v for k, v in request["parameters"]["selection"].items()):
+            raise Blocked("resolved selection differs from requested selection")
         if key in self.state["records"]:
             rec = self.record(key)
             p = rec["response"]
-            if p["requestSha256"] != digest or p["actor"]["id"] != actor["id"]:
+            if (p["requestSha256"] != digest or p["actor"] != actor
+                    or rec["requestCommit"] != commit):
                 # Preserve the canonical receipt even for a terminal request.
                 self.state["revision"] += 1
                 self.events.append((key, None, {"version": 1, "type": "IDENTITY_CONFLICT",
@@ -130,7 +137,7 @@ class Scheduler:
             raise Conflict("closed attempt")
         return rec, a
 
-    def reserve(self, key, *, mandatory_ci_available):
+    def reserve(self, key, *, mandatory_ci_available, trusted_main):
         """Persist intent BEFORE external dispatch. Returned fence is single-use
         by the winning transaction; never dispatch from a reread/recovery."""
         p = self._limits()
@@ -140,7 +147,7 @@ class Scheduler:
             raise Conflict("not dispatchable")
         if (self.now - parse(response["createdAt"])).total_seconds() >= p["maxAgeSeconds"]:
             return self._event(rec, "STALE_BEFORE_DISPATCH", "EXPIRED")
-        if not mandatory_ci_available:
+        if mandatory_ci_available is not True:
             raise Blocked("mandatory CI capacity unavailable or unknown")
         if len(rec["attempts"]) >= p["maxAttempts"]:
             return self._event(rec, "ATTEMPTS_EXHAUSTED", "FAILED", "ATTEMPTS_EXHAUSTED")
@@ -163,8 +170,16 @@ class Scheduler:
                 byte_count += a["artifactBytes"]
         if minutes + p["reserveMinutes"] > p["dailyMinutes"] or byte_count + p["reserveBytes"] > p["artifactBytes"]:
             raise Blocked("resource budget exhausted")
+        # Freeze the complete trusted routing plan in the same commit as
+        # the intent. Recovery never recomputes it from a later main.
+        plan = dispatch_plan({"request": {"requestId": key,
+                             "operation": response["operation"],
+                             "parameters": response["parameters"]},
+                             "requestSha256": response["requestSha256"],
+                             "requestCommit": rec["requestCommit"]},
+                             response["resolved"], trusted_main)
         fence = uuid.uuid4().hex
-        a = {"fence": fence, "ordinal": len(rec["attempts"]) + 1,
+        a = {"dispatchPlan": plan,"fence": fence, "ordinal": len(rec["attempts"]) + 1,
              "workflow": REGISTRY["operations"][response["operation"]]["workflow"],
              "intentAt": stamp(self.now), "startedAt": None, "endedAt": None,
              "runId": None, "runAttempt": None, "reservedMinutes": p["reserveMinutes"],
@@ -176,7 +191,28 @@ class Scheduler:
         self._event(rec, "DISPATCH_INTENT", "UNKNOWN", "DISPATCH_UNRECONCILED")
         return deepcopy(a)
 
-    def bind(self, key, fence, *, workflow, run_id, run_attempt):
+    def reconcile(self, key, fence, runs):
+        """Use REF-02's exact correlation against persisted intent only.
+
+        runs must be a complete authenticated provider inventory for the
+        intent, not request data or a partial page. No match is not proof
+        of non-dispatch. Untracked GitHub reruns remain blocked.
+        """
+        rec, a = self._current(key, fence)
+        if "dispatchPlan" not in a:
+            raise Blocked("legacy intent lacks immutable dispatch plan")
+        try:
+            binding = correlate(a["dispatchPlan"], runs)
+        except RouteError as exc:
+            raise Blocked("ambiguous or invalid run correlation") from exc
+        if binding is None:
+            return deepcopy(rec["response"])
+        if binding["attempt"] != 1:
+            raise Blocked("untracked provider rerun")
+        return self._bind(key, fence, workflow=binding["workflow"],
+                          run_id=binding["runId"], run_attempt=binding["attempt"])
+
+    def _bind(self, key, fence, *, workflow, run_id, run_attempt):
         rec, a = self._current(key, fence)
         if workflow != a["workflow"] or type(run_id) is not int or run_id < 1 or type(run_attempt) is not int or run_attempt < 1:
             raise Conflict("invalid provider correlation")
@@ -234,19 +270,42 @@ class Scheduler:
         rec["expirationRequested"] = True
         return self._event(rec, "EXPIRATION_REQUESTED", "EXPIRED" if p["status"] == "ACCEPTED" else None)
 
-    def recover(self):
-        """Bounded orchestration is caller-owned. Never returns a redispatch
-        instruction for an outstanding intent. Cancellation targets only a
-        correlated optional run; external confirmation is still required."""
-        work = []
-        for key, rec in sorted(self.state["records"].items(), key=lambda x: (x[1]["acceptedAt"], x[0])):
-            if rec["response"]["status"] in TERMINAL:
+    def recovery_batch(self, *, lane="all", limit=32, after=None):
+        """Bound each batch and separate admission from reconciliation.
+
+        Cursor is the last scanned request ID; use a stable ledger snapshot
+        for a full pass and restart at the beginning on a later pass.
+        A missing cursor (e.g. concurrent state changes) fails closed.
+        """
+        if lane not in ("all", "admission", "reconciliation") or type(limit) is not int or not 1 <= limit <= 128:
+            raise ValueError("invalid recovery batch")
+        candidates = sorted(self.state["records"])
+        if after is not None:
+            if after not in self.state["records"]:
+                raise Conflict("unknown recovery cursor")
+            candidates = [key for key in candidates if key > after]
+        selected = []
+        for key in candidates:
+            rec = self.record(key)
+            status = rec["response"]["status"]
+            if status in TERMINAL:
                 continue
+            if lane == "admission" and status != "ACCEPTED":
+                continue
+            if lane == "reconciliation" and status not in ACTIVE:
+                continue
+            selected.append(key)
+            if len(selected) > limit:
+                break
+        work = []
+        for key in selected[:limit]:
+            rec = self.record(key)
             if self.policy is not None:
                 self.expire(key)
-            if rec["response"]["status"] in TERMINAL:
+            status = rec["response"]["status"]
+            if status in TERMINAL:
                 continue
-            if rec["response"]["status"] == "ACCEPTED":
+            if status == "ACCEPTED":
                 work.append({"requestId": key, "action": "ADMIT_EXECUTION"})
             elif rec["attempts"]:
                 a = rec["attempts"][-1]
@@ -254,7 +313,15 @@ class Scheduler:
                 if a["runId"] is not None and (rec["cancelRequested"] or rec["expirationRequested"]):
                     action = "CANCEL_AND_RECONCILE"
                 work.append({"requestId": key, "action": action, "attempt": deepcopy(a)})
-        return work
+        # Reconciliation frees reservations before optional new work. Independent
+        # lanes should each be serviced; a stuck UNKNOWN must not starve others.
+        work.sort(key=lambda item: (item["action"] == "ADMIT_EXECUTION",
+                                    self.record(item["requestId"])["acceptedAt"], item["requestId"]))
+        return {"work": work, "nextCursor": selected[limit - 1] if len(selected) > limit else None}
+
+    def recover(self):
+        """Compatibility helper for a single bounded batch."""
+        return self.recovery_batch()["work"]
 
     def finish(self, key, fence, *, run_id, run_attempt, outcome, runner_minutes,
                artifact_bytes, artifacts=(), evidence=None):

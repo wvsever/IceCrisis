@@ -1,0 +1,17 @@
+# AR-07.4 — bounded solar and lunar crepuscular scattering
+
+Baseline: 7dc3a7c4c0602bb9ba245c57b86d40ed7820b545. #860 merged; seven exact-head workflows succeeded and Arctic Leap game QA was cancelled. The cancelled workflow is not a pass. Current source includes the subsequent cloud-slab refinement, which is preserved. Original matched screenshots and physical performance remain unverified.
+
+## Runtime scope
+The shared TSL sky evaluates a small source-aligned scattering term in golden-hour medium/high and aurora high. A fixed world-direction radial spoke samples two angular positions in the existing projected middle-cloud coordinate field (two continuous noise octaves each), estimates gaps and weights their contribution by a smooth directional phase envelope, horizon fade, local cloud transmission and existing layer strength. The actual sun/moon profile direction fixes the geometry. A separate bounded linear gain controls the contribution, with a much smaller lunar gain. The direct disc is excluded. No screen-space streaks, noise jitter, bloom, texture, history, extra pass or new light source. The term is shared by the visible dome and static environment bake; the analytic water approximation uses detail 0–2 and does not evaluate it.
+
+This is a sky-space approximation of crepuscular scattering through projected cloud gaps, not a scene-depth ray march, physical cloud-shadow solution, terrain-occluded light shaft or calibrated atmospheric model. It has no new foreground fog contribution; existing opaque geometry occludes the sky. The cloud gap samples are coarse approximations, not exact light visibility. Added source-level work is four noise evaluations per eligible direction, guarded by an angular and elevation band. Actual GPU timings and memory usage are not measured. Daylight, overcast, low quality, aurora medium, neutral Frost inspection and legacy compatibility retain their existing paths.
+
+## Qualification
+- Unit tests cover profile/quality selection, bounds, angular continuity, blocked/clear transmission and zero strength.
+- Existing shader-domain fixture exercises the actual shared TSL backend, two angular distances on a radial spoke, direct-disc exclusion and strength-off; the witness reports generated shaders and steady-state pipeline work. This synthetic witness is not a gameplay screenshot.
+- Use VPT-01E matched baseline/candidate landscape-golden-hour-medium/high and landscape-aurora-high, exact bear selection, fixed seed 20261227, camera and ticks, both actual supported backends. Also capture golden-hour-low, aurora-medium and neutral inspection controls. The normal camera may not face the source; use a qualified source-facing diagnostic view if available, otherwise mark the feature unverified. Review original PNGs, cloud coherence, contrast, reflection consistency, film clipping, camera-motion stability and gameplay readability.
+- AR-05/06/08: review water and ice response; AR-09: motion stability; AR-10: weather coordination; FR2-10: unchanged neutral inspection. AR-12/14: representative physical CPU/GPU timings and frame distributions. AR-13 #802 remains independent.
+- Existing VPT workflow paths only; no live REF requests before authorized activation. No new acceptance, release authority or performance claim.
+
+CI, original visual review and physical qualification pending. Next: review the existing aurora curtains, spectral structure and environmental illumination before a scoped emission refinement.

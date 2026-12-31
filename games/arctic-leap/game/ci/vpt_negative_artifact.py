@@ -18,7 +18,7 @@ from pathlib import Path, PurePosixPath
 from PIL import Image
 from vpt_evidence import read_bundle, compare
 
-VERSION = 1
+VERSION = 2
 BAD = "0" * 64
 
 
@@ -69,12 +69,9 @@ def verify_baseline(archive, metadata, backend):
     baseline, originals = read_bundle(archive, metadata, backend)
     if baseline["transportVerification"]["status"] != "verified":
         raise ValueError("A current transport-indexed baseline is required")
-    if not all(row["provenanceStatus"] in {
-        "verified-served-build-decoded-instance-and-backend",
-        "verified-served-build-decoded-material-bindings-and-backend",
-        "verified-served-build-decoded-fur-pipeline-and-backend"
-    } for row in baseline["cases"]):
-        raise ValueError("A current served-build provenance baseline is required")
+    if not all(row["provenanceStatus"] == "verified-crossbound-scene-asset-provenance"
+               for row in baseline["cases"]):
+        raise ValueError("Schema 7 crossbound scene-asset provenance baseline required")
     if len({sha(data) for data in originals.values()}) < 2:
         raise ValueError("Baseline needs two distinct original screenshot byte streams")
     return baseline, originals
@@ -121,6 +118,32 @@ def run(archive, metadata, backend, out):
                     mutate_receipt(f, receipt_path, bind)
             return edit
 
+        def change_witness(edit):
+            """Rebind both copies of a live witness, not just one receipt field."""
+            def mutate(r):
+                witness = capture(r)["frame"]["bearProvenance"]
+                edit(witness)
+                frame(r)["bearInstance"] = copy.deepcopy(witness)
+            return rec(mutate)
+
+        def lose_readiness(witness):
+            if backend == "webgpu":
+                witness["readiness"]["completedFrames"] = 0
+            else:
+                witness["readiness"]["texturePreparation"]["initialized"] = 0
+
+        def remove_served_model(r):
+            ledger = r["provenance"]["servedBuild"]
+            target = "models/polar-bear-cub.levels"
+            rows = ledger["responses"]
+            matches = [row for row in rows if row["path"] == target]
+            if len(matches) != 1:
+                raise ValueError("Baseline lacks unique levels response")
+            rows.remove(matches[0])
+            ledger["responseCount"] = len(rows)
+            ledger["responseLedgerSha256"] = sha(json.dumps(
+                rows, separators=(",", ":"), ensure_ascii=False).encode())
+
         def change_case_set(mode):
             def edit(r):
                 if mode == "missing":
@@ -157,6 +180,14 @@ def run(archive, metadata, backend, out):
             ("J-A17", "explicit capture failure", lambda f: f.update({str(PurePosixPath(receipt_path).parent / "capture-failure.json"): encode({"status":"failed","error":"negative fixture"})}), "capture failure evidence present", True),
             ("J-A18", "unrecognized model stage", rec(lambda r: r["settings"]["model"].update(stage="PRD")), "legacy identity mismatch|staged identity mismatch", True),
             ("J-A19", "model revision substitution", rec(lambda r: r["settings"]["model"].update(revision=BAD)), "provenance model mismatch|staged identity mismatch", True),
+            ("J-A23", "wrong independently planned scene roster digest", rec(lambda r: r["provenance"]["scenePlan"].update(sha256=BAD)), "scene roster mismatch", True),
+            ("J-A24", "detached scene asset in both witness copies", change_witness(lambda w: w["sceneAssets"].pop()), "scene roster mismatch", True),
+            ("J-A25", "wrong attached scene derivative identity in both witness copies", change_witness(lambda w: w["sceneAssets"][0].update(levelsSha256=BAD)), "scene asset witness mismatch", True),
+            ("J-A26", "actual backend readiness tampered in both witness copies", change_witness(lose_readiness), "native readiness mismatch|legacy readiness mismatch", True),
+            ("J-A27", "crossbound runtime inventory digest substituted", rec(lambda r: r["provenance"].update(runtimeAssetInventorySha256=BAD)), "runtime inventory digest mismatch", True),
+            ("J-A28", "served derivative omitted with rebound response ledger", rec(remove_served_model), "served and runtime asset ledgers disagree", True),
+            ("J-A29", "truncated original with rebound PNG digests", replace_png(original[:len(original)//2], True), "image file is truncated|Truncated File Read|cannot identify image file", True),
+            ("J-A30", "invalid original PNG signature with rebound PNG digests", replace_png(b"\\x00" + original[1:], True), "cannot identify image file", True),
         ]
 
         def evaluate(case_id, description, expected, invoke, evidence=None):
@@ -213,7 +244,7 @@ def run(archive, metadata, backend, out):
         report["sourceArchiveUnchanged"] = sha(archive.read_bytes()) == report["sourceArchiveSha256"]
         report["passed"] = (report.get("baselineVerified") is True
                             and report["sourceArchiveUnchanged"]
-                            and len(report["results"]) == 25
+                            and len(report["results"]) == 33
                             and all(r["outcome"] == "rejected-as-expected" for r in report["results"]))
         (out / "negative-results.json").write_bytes(encode(report))
         print(json.dumps({k: v for k, v in report.items() if k != "results"}, indent=2))

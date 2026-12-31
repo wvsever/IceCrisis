@@ -101,13 +101,19 @@ export function packIce(seeds: readonly { x: number; z: number; firm?: boolean }
 }
 
 /** Breaks a piece of ice in two, across its longest side, as a crack through its middle. What is left lies within the old piece. */
-export function split(field: Field, f: Floe, random: Random): Floe[] {
+export function split(field: Field, f: Floe, random: Random, tick: number): Floe[] {
   let along = 0, most = 0;
   for (let n = 0; n < f.shape.length; n += 2) { const l = Math.hypot(f.shape[n]!, f.shape[n + 1]!); if (l > most) { most = l; along = Math.atan2(f.shape[n + 1]!, f.shape[n]!); } }
   const a = along + between(random, -0.45, 0.45), nx = Math.cos(a), nz = Math.sin(a), off = between(random, -0.12, 0.12) * most * f.scale, half = 0.45;
   const corners = f.shape.map((v, n) => v * f.scale + (n % 2 ? f.z : f.x)), at = (k: number) => [f.x + nx * (off + k), f.z + nz * (off + k)] as const;
   const [px, pz] = at(-half), [qx, qz] = at(half);
-  return [cut(corners, px, pz, nx, nz), cut(corners, qx, qz, -nx, -nz)].flatMap((c) => { const child = makeFloe(field.nextId, tidy(c)); if (!child) return []; field.nextId++; return [child]; });
+  return [cut(corners, px, pz, nx, nz), cut(corners, qx, qz, -nx, -nz)].flatMap((c) => { const child = makeFloe(field.nextId, tidy(c)); if (!child) return []; field.nextId++; return [settle(field, f, child, tick)]; });
+}
+/** Puts a half where it was a moment ago: the sea moves every middle a little differently, and the halves would jump apart. */
+function settle(field: Field, f: Floe, child: Floe, tick: number): Floe {
+  const was = centre(field, f, tick), x = was.x + child.x - f.x, z = was.z + child.z - f.z; let at = child;
+  for (let n = 0; n < 8; n++) { const c = centre(field, at, tick); at = { ...at, x: at.x + x - c.x, z: at.z + z - c.z }; }
+  return { ...at, x: Math.round(at.x * 1000) / 1000, z: Math.round(at.z * 1000) / 1000 };
 }
 
 /** The nearest points of two pieces of ice and the water between them. */

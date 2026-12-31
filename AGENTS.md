@@ -1,10 +1,58 @@
 # AGENTS.md — Ice Crisis artwork repository
 
+## Mandatory game-name verification
+
+Before adopting a new game title, renaming an existing game, or committing public branding, agents must perform and document a name-conflict screening. This applies to every game in the repository, including open-source, unreleased and development-only games.
+
+- Search the exact title and meaningful variations (spacing, punctuation, singular/plural, spelling, phonetic and translated variants where relevant). Search general web results, Steam, itch.io, Apple App Store, Google Play, relevant console stores and game databases such as IGDB or MobyGames. Include announced, unreleased, discontinued and independent games where discoverable. Check GitHub and relevant project/domain names for discoverability conflicts.
+- Check relevant official trademark databases, including BOIP, EUIPO/TMview and WIPO, and additional target-market registers as appropriate. Record relevant goods/services and confusingly similar results, not just exact matches. A search result is preliminary screening, not legal clearance; open-source licensing does not grant trademark rights.
+- Record candidate title, search date, queries, sources and direct result links, exact/similar matches, genre or audience overlap, unresolved sources and an explicit risk recommendation in the game's documentation or a linked naming issue. Distinguish no match found from a verified available name; never claim worldwide uniqueness.
+- Avoid exact existing game titles and material confusion with established game brands. Escalate ambiguous findings to the owner and propose alternatives; use a clearly provisional internal codename until the owner selects a screened title. Do not incur paid search or registration costs without permission.
+- Audit existing titles incrementally, before public branding or release; do not silently rename existing paths, URLs, identifiers or games. Recheck a chosen name before public release. Owner selection of a title does not itself constitute legal clearance or release approval.
+
+## Universal DEV / TST / PRD acceptance lifecycle
+
+Owner direction (31 December 2026): DEV, TST and PRD are **acceptance and maturity stages**, not performance, resolution, quality presets or deployment environments. Apply this lifecycle across all games, shared engines and factories. This is a normative architecture requirement, not a claim that every existing component already has a stage registry or promotion mechanism.
+
+Scope includes original renders and reference images, sprites and 2D artwork, 3D models and LODs, textures, materials, shaders, animations and rigs, terrains and scenes, procedural generators, audio, rendering/physics/simulation engines, reusable libraries, and integrated games. A component, its producer, its render evidence and a consuming game may each have different maturity stages.
+
+| Stage | Meaning | Required action |
+| --- | --- | --- |
+| DEV | Candidate under development | Agents may experiment and improve freely in authorized development lanes, maintain multiple candidates, and generate full photographic-quality evidence. Record identity, revision and provenance. |
+| TST | Immutable candidate submitted for qualification | Nominate the exact revision and complete dependency closure; perform applicable technical, artistic, functional, visual and integration checks. Record original evidence, defects and independent review. Nomination and CI success alone are not acceptance. |
+| PRD | Accepted reusable baseline | Promote only the exact qualified revision after applicable independent acceptance and authorized promotion. Protect accepted bytes and dependencies; consumers may explicitly pin accepted revisions. PRD acceptance is not permission for public deployment or release. |
+
+### Revision identity, dependency closure and evidence
+
+- Use stable component IDs and immutable revision identifiers, with exact source and producer commits, binary/content hashes (SHA-256 where applicable), licences, generation configuration and explicit transitive dependency revisions. Track stage and acceptance through versioned registries or receipts rather than mutable filenames, directory names, latest tags or implicit fallback.
+- Preserve the accepted PRD baseline while DEV and TST successors are developed. Promotion is an auditable change of stage/registry reference to the exact tested bytes or source revision, never an unqualified rebuild, overwrite or substitution. A corrected TST candidate is a new DEV revision and must be nominated and qualified again.
+- Record exact-head validation, original render/image hashes and dimensions, render configuration, camera, lighting, scene seed, actual backend and relevant device/driver context; for engines also record applicable compatibility, deterministic replay, correctness and measured performance evidence. Compare candidate and accepted baseline under matched conditions. Inspect the actual output, not merely thumbnails, synthetic examples or CI summaries.
+- Select DEV/TST dependencies explicitly in marked non-release builds using existing tested guards. Never silently substitute stages. Record a complete dependency closure and require qualification of changed dependencies and affected consumers before PRD promotion; a PRD component must not transitively depend on unaccepted, missing or revoked components.
+- Keep acceptance records, defect decisions, supersession and revocation auditable. Fail closed on missing evidence, incompatible revisions, changed hashes or revoked dependencies. Roll back by selecting an eligible previously accepted revision and rechecking the closure, not by mutating history.
+- Rendering quality is independent of stage: DEV, TST and PRD may all use full photographic-quality native WebGPU or offline reference rendering; choose resolution, effects, capture frequency and execution budgets separately. Preserve the mandatory WebGPU-first policy and truthful backend evidence.
+
+### Agent-driven qualification and authority
+
+- Prefer free/open-source tooling, existing producers and GitHub Actions/REF operations when authorized. Reuse verified artifacts and evidence for identical inputs, qualify affected dependency closures incrementally, and bound duplicate jobs and retries. Do not establish three separate paid infrastructures for the stages.
+- Separate implementation from independent review. Agents may automate routine verification and prepare promotion proposals; do not misrepresent another session of the same identity as a distinct authorized reviewer. For DEV and TST, a second agent under the same owner account may review evidence; preserve distinct authorization requirements for PRD where applicable, owner approval of registered models, 2D artwork rules, stage guards, exact-head CI and protected production authority. Escalate artistic disputes and decisions reserved to the owner.
+- PRD component acceptance, PRD integrated-game acceptance and public release are separate decisions. All games remain in development; no public release is authorized. Existing Arctic Factory PRD publication remains blocked until its trusted authority and promotion mechanisms are separately approved and implemented. Do not relabel existing outputs, bypass guards or infer acceptance from merging a PR.
+- Extend existing lifecycle contracts, registries and selectors incrementally rather than replacing working pipelines or duplicating infrastructure. Reconcile scoped AGENTS.md files, component inventories and CI with this policy through reviewed implementation PRs. Until migration is qualified, existing release and stage-isolation guards remain binding; missing lifecycle coverage must be reported as a gap, not treated as approval. Routine DEV execution follows the proportionate controls below.
+
+## Development-first policy — proportionate controls
+
+Owner direction (31 December 2026): IceCrisis is an open-source game in intensive development, not safety-critical software. Optimize for gameplay, photographic visual quality, rapid experimentation and modest private expenditure. Do not turn routine development into a production certification programme.
+
+- DEV: agents may autonomously create, modify, assemble, render, build, playtest, benchmark and inspect models, sprites, scenery, shaders, engines and game code using approved non-release paths. No per-run owner approval, production lease, formal independent acceptance or release readiness prerequisite. Failed experiments are normal; record useful results and fix failures.
+- TST: nominate an immutable integrated revision when technical checks and appropriate visual evidence support comparison. A second agent may review evidence under the same owner account; do not misrepresent that as independent security identity. TST is not release approval.
+- PRD: explicit owner authorization, existing accepted-asset and release controls; no current release plan. Do not modify accepted bytes, production authority, release guards or registered approved runtime assets without the applicable approval.
+- Keep ordinary engineering safeguards: scoped branches/PRs, existing CI, source licences, exact revisions and original evidence, safe handling of credentials, bounded concurrency and spending. Use existing free GitHub resources; no paid services or runners without owner approval. Do not bypass actual security controls, execute arbitrary request-supplied commands, expose secrets or perform destructive repository operations.
+- Authorized repository writers acting under the owner's GitHub account are trusted development collaborators, not mutually isolated adversarial tenants. Protect against public/fork input and malformed requests. Document residual writer risk and actual controls; do not require unavailable enterprise path rulesets, separate identities, a new mailbox repository or production-grade isolation merely for routine DEV work.
+
 ## Remote Execution Factory (REF)
 
-Follow the [repository-wide REF specification](remote-factory/README.md) and [agent instructions](remote-factory/AGENTS.md) for implementation of connector-driven, non-release remote execution. Reuse Flie's Git-backed request/response pattern, not issue-comment commands or arbitrary execution. GitHub-hosted Actions run approved operations; agents use existing connector branch, file and artifact operations. No external service, AI API key or paid runner.
+Follow the [REF specification](remote-factory/README.md), [trusted-writer decision](remote-factory/docs/intake-security-decision.md) and [implementation plan](remote-factory/docs/implementation-plan.md). Reuse Flie's Git-backed request pattern with fixed trusted-main workflow mapping, validated data-only request convention, least privilege and bounded resources. The priority is a real connector-initiated Frost DEV screenshot, then autonomous repeatable captures and other DEV operations.
 
-Phase 0 establishes documentation only. Do not submit live REF requests until protected request branches, trusted dispatch, evidence receipts and connector-only end-to-end acceptance are verified. Preserve production stop, asset approvals, exact-head CI and independent review. The first milestone is real Frost DEV gameplay and anatomy screenshots on separately verified WebGPU and WebGL 2. See [workstreams](remote-factory/docs/implementation-plan.md) and [acceptance](remote-factory/docs/acceptance-criteria.md).
+Merge this policy to authorize implementation and a bounded DEV smoke execution under the stated safeguards; no separate owner approval per routine request or second production-style activation ceremony. Keep the current inactive executor until its implementation PR passes focused authorization, mapping, budget and smoke-readiness checks; then enable the bounded DEV route and record real evidence. No claim that a documentation merge itself activates code. Preserve mandatory CI, WebGPU-first policy, exact-revision evidence and PRD stop.
 
 ## Mandatory WebGPU-first policy for all 3D games
 
@@ -18,6 +66,18 @@ Owner direction (30 December 2026): WebGPU is the mandatory default rendering ta
 - Agents must reconcile active migration PRs, document remaining legacy debt, and prioritize migration before adding new renderer-dependent features. No silent downgrade, parallel legacy feature development or undocumented exceptions. Preserve gameplay, asset approvals, security, and release gates.
 
 This is a binding development policy, not a claim that all existing games have already migrated or qualified WebGPU.
+
+### Development phase and photographic target
+
+Owner direction (31 December 2026): "It's all development phase for the moment. I have no release plans. I want photographic visuals that make full use of WebGPU and the Artic Factory. No limits." For all 3D games this means:
+
+- Release gates do not hold up development. Work on the look and the games goes ahead without release approval; a release needs a new decision by the owner, and the release gates apply then.
+- The target is a photographic picture from the game camera. Use what native WebGPU offers, such as compute, storage buffers, indirect draws and temporal passes. Do not leave an effect out because WebGL 2 lacks it; WebGL 2 gets a simpler picture that is still playable.
+- Arctic Factory content may be used in development builds of every 3D game, at an exact revision with its hashes. Release builds keep refusing it. Until the release guard has a tested development route, that route is the first piece of work, not a reason to go around the guard.
+- Advanced rendering that works and has been looked at may be on by default in development builds. Record what it costs on a real graphics card when one is available.
+- Unchanged: authoritative rules and networking, readable hazards, licences and recorded sources, lossless transfer, truthful evidence, approval of registered model files by the owner, no paid services without asking, and the 2D artwork rules.
+
+The programme for the games on foot is in [photographic visuals](games/common/docs/photographic-visuals.md).
 
 ## Arctic Factory scope
 

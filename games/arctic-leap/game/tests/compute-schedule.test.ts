@@ -18,7 +18,7 @@ describe('AR-01 persistent compute schedule', () => {
     const trace:string[]=[]; let live=true;
     const compute={assertReady(){if(!live)throw Error('lost');},
       submitTsl(id:string){trace.push(id);},
-      submitPass(id:string, encode:(pass:GPUComputePassEncoder)=>void){trace.push(id);encode({} as GPUComputePassEncoder);}
+      submitPassBatch(_id:string, encode:(pass:GPUComputePassEncoder,index:number)=>void, labels:readonly string[]){labels.forEach((id,i)=>{trace.push(id);encode({} as GPUComputePassEncoder,i);});}
     } as unknown as NativeCompute;
     const plan=new ComputeSchedule(compute,[step('consumer',['producer']),
       {id:'producer',kind:'native',encode:(_pass,tick)=>trace.push(String(tick))}]);
@@ -28,4 +28,15 @@ describe('AR-01 persistent compute schedule', () => {
     expect(()=>plan.run(-1)).toThrow(); expect(()=>plan.run(3,'consumer')).toThrow();
     live=false; expect(()=>plan.run(3)).toThrow();
   });
+});
+
+it('batches adjacent native passes but never crosses TSL boundaries',()=>{
+  const submissions:string[][]=[];
+  const compute={assertReady(){},submitTsl(id:string){submissions.push([id]);},
+    submitPassBatch(_id:string,encode:(pass:GPUComputePassEncoder,index:number)=>void,labels:readonly string[]){
+      submissions.push([...labels]); labels.forEach((_label,i)=>encode({} as GPUComputePassEncoder,i));
+    }} as unknown as NativeCompute;
+  const native=(id:string):ComputeStep=>({id,kind:'native',encode:()=>{}});
+  new ComputeSchedule(compute,[native('a'),native('b'),step('tsl'),native('c'),native('d')]).run(1);
+  expect(submissions).toEqual([['a','b'],['tsl'],['c','d']]);
 });

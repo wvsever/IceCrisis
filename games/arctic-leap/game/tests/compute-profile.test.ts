@@ -33,3 +33,14 @@ test('timestamp conversion preserves precision and rejects unusable deltas', () 
   expect(timestampMilliseconds(start, start - 1n)).toBeNull();
   expect(timestampMilliseconds(0n, 2n ** 54n)).toBeNull();
 });
+
+test('persistent sampling explicitly accepts quantized zero without changing isolated probe policy', () => {
+  const max = (1n << 64n) - 1n;
+  expect(timestampMilliseconds(max, max)).toBeNull();
+  expect(timestampMilliseconds(max, max, 'allow-quantized')).toBe(0);
+  expect(timestampMilliseconds(max - 1_000_000n, max, 'allow-quantized')).toBe(1);
+  expect(timestampMilliseconds(max, max + 1n, 'allow-quantized')).toBeNull();
+  expect(timestampMilliseconds(-1n, 0n, 'allow-quantized')).toBeNull();
+  expect(timestampMilliseconds(1n, 0n, 'allow-quantized')).toBeNull();
+  expect(timestampMilliseconds(0n, 2n ** 54n, 'allow-quantized')).toBeNull();
+});

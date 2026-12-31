@@ -20,6 +20,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - run: node --test remote-factory/adapters/arctic-leap/model-review.test.cjs
+      - run: python3 -m unittest discover -s remote-factory/adapters/arctic-leap -p 'test_source_qualification.py'
   validate:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -81,5 +82,55 @@ jobs:
           path: |
             ${{ runner.temp }}/ref06-render/renders/
             ${{ runner.temp }}/ref06-render/render-evidence.json
+          if-no-files-found: error
+          retention-days: 30
+  source-qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      SELECTION: c83474dfffed694a01402a18b03578dec2e7b227
+      REVISION: 51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d
+      BLENDER_VERSION: '4.5.14'
+      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - run: npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - run: node remote-factory/adapters/arctic-leap/model-review.cjs blender.render "$SELECTION" "$REVISION" "$HEAD_SHA" "$RUNNER_TEMP/ref06-source"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Acquire pinned Blender and existing sandbox prerequisites
+        run: |
+          set -euo pipefail
+          if ! command -v bwrap >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends bubblewrap
+          fi
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          install_root="$(mktemp -d /tmp/ref06-blender.XXXXXXXX)"
+          chmod 755 "$install_root"
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
+          echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
+      - name: Verify recorded historical inputs and isolated editable source
+        run: python3 remote-factory/adapters/arctic-leap/source-qualification.py --input "$RUNNER_TEMP/ref06-source" --blender "$BLENDER_DIR/blender"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ref06-source-qualification-${{ env.HEAD_SHA }}
+          path: |
+            ${{ runner.temp }}/ref06-source/identity.json
+            ${{ runner.temp }}/ref06-source/historical-provenance.json
+            ${{ runner.temp }}/ref06-source/source-qualification.json
           if-no-files-found: error
           retention-days: 30

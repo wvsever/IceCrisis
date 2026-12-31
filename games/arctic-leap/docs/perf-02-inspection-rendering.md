@@ -84,3 +84,30 @@ Original control has eight samples, adaptive sampling enabled, threshold 0.01, a
 EEVEE is not a native CPU renderer: the [Blender 4.5 manual](https://docs.blender.org/manual/en/4.5/render/eevee/limitations/limitations.html) explicitly identifies GPU rendering and no planned CPU software support. Do not introduce paid/GPU infrastructure or treat a software graphics shim as supported or qualified performance. An optional local EEVEE diagnostic evaluation on a supported graphics device could be useful for geometry, but is outside the current CPU-only runner lane; no EEVEE performance measurement or image comparison is claimed.
 
 The new denoising/adaptive trials have not yet been executed or qualified.
+
+## Measured denoising and adaptive results (2026-12-30)
+
+[Successful run 52845832830](https://github.com/wvsever/IceCrisis/actions/runs/52845832830), benchmark head 890a533e86320449baf977a9d7363e7c75ce933f, output [artifact 18280935450](https://github.com/wvsever/IceCrisis/actions/runs/52845832830/artifacts/18280935450), ZIP SHA-256 5948b7a1b11243e6e4eacb86418b02fe79bd640eab2dced10db1d58e5a061d5a. Verified downloaded ZIP, CRC, all 144 original PNG hashes and 72 independent decoded RGB comparisons at 512×512.
+
+| Trial | Control seconds | Candidate seconds | Identical pairs | Mean RGB MAE (8-bit units) | Max channel delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Denoising off | 61.416 | 22.695 | 0/24 | 2.1253 | 183 |
+| FAST prefilter | 60.887 | 29.020 | 0/24 | 0.3453 | 71 |
+| Relaxed adaptive | 60.454 | 60.274 | 24/24 | 0 | 0 |
+
+Denoising off reduces time 63.0% but visibly introduces noise in the Frost face coat and clay forepaw. FAST reduces time 52.3%; the two inspected full-resolution views preserve broad form but differ in subtle coat shading and edges. Relaxed adaptive reduces time only 0.3%; its pixel identity does not establish a useful speedup. Keep eight samples and ACCURATE prefilter for qualification. FAST is the preferred explicit diagnostic preview, not acceptance evidence; denoising off is not a supported inspection profile. Findings apply to the historical matched masters, not new revisions or hardware generally.
+
+## Saved-master inspection entry point
+
+The optional `pb11_inspect_saved.py` entry point reuses the benchmark's exact revision and SHA-256-bound input resolution, without regenerating the model or altering the canonical PB-11 assembly. The default `reference` profile calls the original renderer (ACCURATE prefilter); explicitly choose `fast-preview` for FAST. Both retain eight samples, four CPU slots, seed zero, neutral cameras/lights, 512×512 RGB PNGs and standard adaptive settings. Neither standalone report grants qualification, artistic acceptance or stage promotion. Outputs use profile-specific directories, a distinct `inspection.json` manifest and noncanonical evidence profile identifiers. Never copy preview files into the original assembly evidence. Both profiles require the paired immutable source assembly even if only one variant is selected.
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  -P games/arctic-leap/factory/pb11_inspect_saved.py -- \
+  --expected-head "$(git rev-parse HEAD)" \
+  --source-head 5fed6fa04f7a75893c827d785e270477f853a407 \
+  --assembly-root /tmp/pb11-assembly \
+  --out /tmp/inspection/fast-preview --profile fast-preview --variant frost
+```
+
+Omit `--profile` for reference and use an output directory named `reference`. The manual inspection-profiles workflow suite exercises both on the same saved masters and verifies manifest separation, inventory, image hashes and matching camera/light metadata. It is not a production pipeline change. The new entry point has not yet been qualified by its hosted execution. The pinned source artifact expires January 29, 2027; replace only with reviewed immutable evidence.

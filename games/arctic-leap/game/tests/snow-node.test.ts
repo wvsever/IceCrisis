@@ -1,10 +1,31 @@
-import { DataTexture, Group, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry } from 'three';
+import { BoxGeometry, BufferGeometry, DataTexture, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry } from 'three';
 import { describe, expect, test } from 'vitest';
 import { Contact } from '../src/rendering/contact';
-import { SnowNodeMaterials } from '../src/rendering/snow-node';
+import { iceVerticalSpan, SnowNodeMaterials } from '../src/rendering/snow-node';
 import { reliefTexture, snowPatterns } from '../src/rendering/snow-pattern';
 
 describe('GPU-05 material foundation', () => {
+  test('rim span is local, deterministic, and does not mutate geometry metadata', () => {
+    const geometry = new BoxGeometry(3, 0.5, 3).translate(0, 0.75, 0);
+    geometry.boundingBox = null;
+    const before = Array.from(geometry.attributes.position!.array);
+    expect(iceVerticalSpan(geometry)).toEqual([0.5, 1]);
+    expect(iceVerticalSpan(geometry)).toEqual([0.5, 1]);
+    expect(geometry.boundingBox).toBeNull();
+    expect(Array.from(geometry.attributes.position!.array)).toEqual(before);
+    geometry.dispose();
+  });
+
+  test('flat, missing and nonfinite rim bounds use legacy optics', () => {
+    const flat = new PlaneGeometry().rotateX(-Math.PI / 2);
+    const missing = new BufferGeometry();
+    const invalid = new BufferGeometry();
+    invalid.setAttribute('position', new Float32BufferAttribute([0, NaN, 0, 1, 2, 1], 3));
+    for (const geometry of [flat, missing, invalid]) {
+      expect(iceVerticalSpan(geometry)).toBeNull();
+      geometry.dispose();
+    }
+  });
   test('shares deterministic per-floe patterns without repeating them', () => {
     const fixture = (seed: number) => snowPatterns(seed, 10).map(p => [...p.place.toArray(), ...p.seam.toArray()]);
     expect(fixture(1)).toEqual(fixture(1));

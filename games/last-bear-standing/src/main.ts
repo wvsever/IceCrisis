@@ -2,6 +2,7 @@ import { Group, MathUtils, Mesh, Vector3 } from 'three';
 import { centre, floeOf, RATE, TOP } from '../../common/sim/floes.ts';
 import { ADULT } from '../../common/sim/walker.ts';
 import { run, type Game } from '../../common/view/client.ts';
+import { release } from '../../common/view/ice.ts';
 import type { Result } from '../server/mode.ts';
 import { advance, icePart, newSurvival, phaseOf, TUNE, unpack, type Shapes, type State, type World } from './sim/survival.ts';
 import './style.css';
@@ -18,14 +19,16 @@ const game: Game<World, Shapes, State, Result> = {
   actors: (w) => w.bears.map((walker, n) => ({ walker, size: SIZE, climbs: ADULT.climb, hidden: !!w.out[n] && w.tick - w.out[n]! > 90 })),
   demo() { const s = newSurvival(11, 4); s.tick = 0; s.bears.forEach((b, n) => { const a = n * 1.9 + 0.4, f = s.field.floes[0]!, c = centre(s.field, f, 0); Object.assign(b, { x: c.x + Math.sin(a) * (2 + n * 0.5), z: c.z + Math.cos(a) * (2 + n * 0.5), on: f.id, yaw: a + 2.2 }); }); return s; },
   furnish(stage, models) { stage.bergs(models, [[-95, 60, 1.5, 0.5], [120, 90, 2.4, 2.1], [30, -140, 2.1, 4], [-150, -60, 3, 1.2], [80, -90, 1.3, 5.2], [-40, 170, 2.6, 3.3], [190, -20, 3.1, 0.2]]); },
+  // Open water 400 m from the front of the glacier.
+  land: { at: [-470, -6620], eyes: [[0, 3, 0], [-40, 3, -40], [40, 3, -40]], keep: (kind, x, z, r) => Math.hypot(x, z) - r > (kind === 'iceberg' ? 130 : 95) },
   draw({ world, models, stage, sound, now, watched, pose }) {
     const seen = new Set<number>();
     for (const f of world.fish) {
       const ice = floeOf(world.field, f.on); if (!ice) continue; seen.add(f.id);
-      let g = fish.get(f.id); if (!g) { g = new Group(); const body = models.fish.scene.clone(); body.scale.setScalar(3); body.rotation.z = Math.PI / 2; body.traverse((o) => { if (o instanceof Mesh) o.castShadow = true; }); g.add(body); g.rotation.y = f.id * 2.4; stage.scene.add(g); fish.set(f.id, g); }
+      let g = fish.get(f.id); if (!g) { g = new Group(); const body = models.fish.scene.clone(); body.scale.setScalar(3); body.rotation.z = Math.PI / 2; body.traverse((o) => { if (o instanceof Mesh) o.castShadow = true; }); g.add(body); g.rotation.y = f.id * 2.4; g.userData.on = f.on; stage.scene.add(g); fish.set(f.id, g); }
       const c = centre(world.field, ice, world.tick), hop = Math.max(0, Math.sin(now * 7 + f.id) * Math.sin(now * 1.7 + f.id)); g.position.set(c.x + f.x, TOP + 0.13 + stage.ice.bob(world.field, ice, world.tick, now) + hop * 0.22, c.z + f.z); g.children[0]!.rotation.x = Math.sin(now * 14 + f.id) * 0.22;
     }
-    for (const [id, g] of fish) if (!seen.has(id)) { stage.scene.remove(g); fish.delete(id); if (world.bears.length && world.tick > 0 && world.bears[watched] && Math.hypot(g.position.x - pose(watched).x, g.position.z - pose(watched).z) < 2) sound.play('good'); }
+    for (const [id, g] of fish) if (!seen.has(id)) { stage.scene.remove(g); release(g); fish.delete(id); if (floeOf(world.field, g.userData.on as number) && world.bears.length && world.tick > 0 && world.bears[watched] && Math.hypot(g.position.x - pose(watched).x, g.position.z - pose(watched).z) < 2) sound.play('good'); }
   },
   hud({ world, mine, player, watched, big, sound }) {
     const now = Math.max(0, world.tick / RATE), left = world.out.filter((o) => !o).length, me = world.bears[mine], gone = mine >= 0 && !!world.out[mine], name = phaseOf(world.tick);
