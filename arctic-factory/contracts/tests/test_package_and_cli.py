@@ -11,7 +11,7 @@ from af_contracts import build, canonical
 from af_contracts.errors import ContractError
 from af_contracts.package import verify_package
 
-from .support import CONTRACTS, FIXTURES, StoreCase
+from .support import CONTRACTS, FIXTURES, StoreCase, fixture
 
 
 class Package(StoreCase):
@@ -43,6 +43,10 @@ class Package(StoreCase):
         self.leak("escaped.json", rb'{"id":"\u0041F-TERRAIN-001"}', "JSON text contains")
         self.leak("AF-TERRAIN-001/x.png", b"x", "path names")
         self.leak(self.terrain["revision"] + ".png", b"x", "path names")
+
+    def test_models_and_engine_modules_leak_too(self):
+        for kind in ("model", "engine-module", "qualification"):
+            self.leak("descriptor.json", canonical.serialize(fixture(kind)), f"{kind} document")
 
     def test_wide_text_encodings(self):
         for encoding in ("utf-16", "utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"):
@@ -147,6 +151,10 @@ class CommandLine(StoreCase):
                 self.assert_fails(result, "revoked: fixture defect")
             else:
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_verify_registry(self):
+        result = self.run_cli("verify-registry")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_verify_package(self):
         package = self.scratch / "package"

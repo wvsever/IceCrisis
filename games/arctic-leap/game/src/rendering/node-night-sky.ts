@@ -2,7 +2,7 @@ import type { Node } from 'three/webgpu';
 import { smoothstep, vec2, vec3 } from 'three/tsl';
 import { auroraNode, auroraSteps } from './aurora-node';
 import type { LightProfile } from './light';
-import { latticeHash2D } from './shaders/noise';
+import { latticeHash2D } from '../../../../../arctic-engine/tsl/value-noise.ts';
 
 export interface NodeNightOptions {
   /** Explicit shared gameplay seconds. Never use an implicit render clock. */

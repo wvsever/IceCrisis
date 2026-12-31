@@ -1,6 +1,6 @@
 # gpu
 
-`renderer.ts`, `prepare.ts` and `order.ts` are used by Ice Race, Last Bear Standing and Arctic Rescue, the rest by Arctic Leap and `creatures/`. All of it was moved unchanged; the old paths forward to here.
+`renderer.ts`, `prepare.ts` and `order.ts` are used by Ice Race, Last Bear Standing and Arctic Rescue, the rest by Arctic Leap and `creatures/`..
 
 - [`renderer.ts`](renderer.ts): `openGraphics` starts native WebGPU with every useful feature and limit, or WebGL 2 where that is not there, and says which it was, why, and when the card is lost.
 - [`prepare.ts`](prepare.ts): sends pictures to the card and builds programs before something is shown.

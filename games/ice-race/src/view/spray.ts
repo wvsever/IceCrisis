@@ -2,10 +2,10 @@ import { BufferAttribute, CanvasTexture, DynamicDrawUsage, Group, InstancedBuffe
 import { NodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
 import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, length, max, modelViewMatrix, normalize, positionGeometry, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Course } from '../sim/track.ts';
-import { shownOf } from './film.ts';
+import { shownOf } from '../../../../arctic-engine/picture/film.ts';
 import { CRUMB, DROP, MIST, SHEET, WIND, type Jet } from './jets.ts';
-import { NOW } from './light.ts';
-import { litDrop, SHADE } from './particles.ts';
+import { NOW } from '../../../../arctic-engine/sky/light.ts';
+import { litDrop, SHADE } from '../../../../arctic-engine/effects/particles.ts';
 import { Drops } from './spray-gpu.ts';
 import type { Still } from './still.ts';
 

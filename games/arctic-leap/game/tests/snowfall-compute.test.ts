@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import type { NativeCompute } from '../src/rendering/native-compute';
+import type { NativeCompute } from '../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { createComputeSnowfall } from '../src/rendering/effects/snowfall-compute';
 
 function service() {

@@ -4,11 +4,11 @@ import {
   cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, exp, float, Fn, If, length, Loop, materialColor, max, min, mix, modelWorldMatrix, positionGeometry, positionWorld,
   pow, property, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
-import { NOW } from './light.ts';
+import { NOW } from '../../../../arctic-engine/sky/light.ts';
 import type { Live } from './live.ts';
 import { reflections } from './mirror.ts';
 import { SQUARES, tilePlace } from './sea-tiles.ts';
-import type { Sea } from '../sim/sea.ts';
+import type { Sea } from '../../../../arctic-engine/sim/sea.ts';
 import type { FoamField } from './foam-field.ts';
 import { cellAt, crests, oceanOf } from './ocean.ts';
 import { falls, MOST, swell } from './swell.ts';

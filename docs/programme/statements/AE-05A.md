@@ -1,5 +1,7 @@
 # AE-05A: One last pass
 
+**State.** In progress: a last pass for each renderer merged in [#982](https://github.com/wvsever/IceCrisis/pull/982); [trial with Last Ice](../../../arctic-engine/picture/README.md#trial-with-last-ice) done. Open: timing on a real graphics card, then the speed ideas of #941.
+
 **Objective.** Contact shadow, glare, fog, exposure and film in one pass that games configure, and that costs less than today.
 
 **Why.** Ice Race's last pass is used by three games and costs 3 to 4 milliseconds on the measured laptop. Last Ice and Arctic Leap each have their own. The three games cannot forget it without a black screen.
@@ -36,12 +38,6 @@ Not yours:
 4. The bright, jagged edges in Arctic Leap (#948) and the fixed 28% of sky light in contact shadows are candidates for improvement, after the move.
 5. The speed ideas of #941 come only after the measurement for that game, as the owner decided.
 
-## Verification
-
-- Start each affected game once and look at the result
-- Cost of each part on a real graphics card, when one is available
-- A game without the pass fails with a clear error
-
 ## Done when
 
 - The done list of [#941](https://github.com/wvsever/IceCrisis/issues/941) except its speed item
@@ -53,9 +49,9 @@ Not yours:
 
 ## How to work
 
-- Start from the latest `main`. Look at open pull requests and at the [programme](../README.md) for work on the same files. Read the root [AGENTS.md](../../../AGENTS.md) and those of the folders you change.
-- One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers and frozen records stay as they are unless this page says otherwise.
-- Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
-- No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
-- Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
-- When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.
+- Merge your own pull request as soon as the code builds, the unit tests pass and each affected game starts, all in your own container. Do not wait for GitHub's checks, a review or an approval. If `main` breaks, fix it or revert.
+- Small pull requests, started from the latest `main`. A few lines of description are enough.
+- No pictures from before, no comparison sets, no reports. Look at the game when you changed what it draws.
+- No large files or new `.blend` masters in Git: they go to the [project files](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
+- Keep the line "State" at the top of this page true. Leave the table of the [programme](../README.md) alone.
+- Say plainly what does not work. Ask the owner only before a public release, a paid service, or destroying what is kept nowhere else.

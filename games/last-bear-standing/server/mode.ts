@@ -1,4 +1,4 @@
-import type { Mode } from '../../common/server/room.ts';
+import type { Mode } from '../../../arctic-engine/server/room.ts';
 import { newBot, think } from '../src/sim/bots.ts';
 import { dismiss, newSurvival, packState, packTopology, ranking, step } from '../src/sim/survival.ts';
 

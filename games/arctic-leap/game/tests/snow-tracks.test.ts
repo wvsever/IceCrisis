@@ -1,6 +1,6 @@
 import { LinearMipmapLinearFilter } from 'three';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { NativeCompute } from '../src/rendering/native-compute';
+import type { NativeCompute } from '../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { SnowTracks, touching, TRACK_SPAN, TRACK_SIZE, type PawMark } from '../src/rendering/snow-tracks';
 import { FLOE_SHAPES, ICE_EDGE } from '../src/simulation/shapes';
 import { COMPUTE_BYTES } from '../src/rendering/compute-bytes';

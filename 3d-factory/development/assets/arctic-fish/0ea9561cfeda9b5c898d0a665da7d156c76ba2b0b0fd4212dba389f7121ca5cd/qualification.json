@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "kind": "qualification",
+  "subject": {
+    "assetId": "arctic-fish",
+    "revision": "0ea9561cfeda9b5c898d0a665da7d156c76ba2b0b0fd4212dba389f7121ca5cd",
+    "contentSha256": "0ea9561cfeda9b5c898d0a665da7d156c76ba2b0b0fd4212dba389f7121ca5cd"
+  },
+  "checks": [
+    {
+      "name": "structure",
+      "status": "passed",
+      "method": "3d-factory/validate.cjs with gltf-validator 2.0.0-dev.3.10",
+      "result": "No errors or warnings; 14600 triangles, 3 draw calls, clips swim and leap, 0.448 m long"
+    },
+    {
+      "name": "master",
+      "status": "passed",
+      "method": "SHA-256 of the master in the project files, and of the model beside it",
+      "result": "The model beside the master has the bytes of the shipped file"
+    },
+    {
+      "name": "levels",
+      "status": "passed",
+      "method": "games/arctic-leap/game/tests/models.test.ts at commit 095fc6eb",
+      "result": "The file with simpler levels is reproduced byte for byte"
+    },
+    {
+      "name": "pictures",
+      "status": "passed",
+      "method": "Three.js 0.188.0 in Chromium with software WebGL 2, 12 views of both clips",
+      "result": "review.png, 1600 x 1200, SHA-256 575ec9af13513cfe81ac54e177298ea1bb30bae1206ffbb13293c01b098a3510; no tearing or collapse"
+    },
+    {
+      "name": "look-in-play",
+      "status": "not-checked",
+      "method": "None",
+      "result": "Not seen in the running game, beside the bear or in each light state"
+    },
+    {
+      "name": "native-webgpu",
+      "status": "not-checked",
+      "method": "None",
+      "result": "No graphics card here, so also no cost"
+    },
+    {
+      "name": "rebuild",
+      "status": "not-checked",
+      "method": "None",
+      "result": "Not made again from source"
+    }
+  ],
+  "review": {
+    "reviewer": "A second agent under the same owner account",
+    "sameAccount": true,
+    "reviewedOn": "2026-12-31",
+    "verdict": "ready-for-test",
+    "findings": [
+      "The origin named one commit where the register of shipped files names another.",
+      "The pictures use the plain materials of the file; the game changes roughness, normals and environment light.",
+      "The leap clip is not a loop.",
+      "The gill edge is a hard dark ring, the pale spots lie in rather regular rows, and fin edges look jagged close by.",
+      "Structure, scale and levels are sound: weights add up to 1, no degenerate triangles, and the ends of the swim clip match.",
+      "The reviewer saw the same files under a descriptor that did not yet name these points; they were then added to its limitations and origin."
+    ]
+  }
+}
