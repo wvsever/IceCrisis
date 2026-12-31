@@ -1,0 +1,42 @@
+name: Asset catalogue
+on:
+  pull_request:
+    paths:
+      - 'tools/assets/**'
+      - '.github/workflows/asset-catalogue.yml'
+      # The inventories and files that the index is made from: tools/assets/sources.mjs
+      - 'games/arctic-leap/factory/manifest.json'
+      - 'games/arctic-leap/docs/owner-approved-models.md'
+      - 'games/arctic-leap/game/public/**'
+      - 'games/arctic-leap/game/src/assets/ids.ts'
+      - 'games/arctic-leap/development/assets/polar-bear-cub/manifest.json'
+      - 'games/arctic-leap/development/assets/polar-bear-cub/integration/**'
+      - 'games/arctic-leap/test/assets/**'
+      - 'games/arctic-leap/production/assets/**'
+      - 'games/ice-race/vite.config.ts'
+      - 'games/last-ice/public/**'
+      - 'games/last-ice/vite.config.ts'
+      - 'manifest.json'
+      - 'games/common/vite.ts'
+      - 'arctic-factory/contracts/*.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: asset-catalogue-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: Index and inventories agree
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - run: node tools/assets/catalogue.mjs check
+      - run: node --test tools/assets/catalogue.test.mjs

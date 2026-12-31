@@ -25,7 +25,7 @@ One page for the state of the refactoring: which work there is, who owns which f
 | [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Waiting |
 | [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | Ready |
 | [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | Ready |
-| [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | Ready |
+| [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | In progress: steps 1 and 2, [the index](../../tools/assets/README.md) |
 | [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | AF-R01, AF-R03 | Waiting |
 | [AF-R05](statements/AF-R05.md) | Remote requests that really run | - | Ready |
 | [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-01, AE-08, AE-09 step 1 | Waiting |
@@ -129,6 +129,7 @@ Their numbers stay valid for what they started. New work in this programme uses 
 | Pull request | Workstream | State |
 |---|---|---|
 | [#956](https://github.com/wvsever/IceCrisis/pull/956) | REFAC-00 | Open |
+| [#957](https://github.com/wvsever/IceCrisis/pull/957) | AF-R03 step 1 | Merged |
 | [#958](https://github.com/wvsever/IceCrisis/pull/958) | CI-01, step 1 | Open |
 
 Add a row when you open one and set the state when it is merged. GitHub is right when this table disagrees.

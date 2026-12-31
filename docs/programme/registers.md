@@ -11,7 +11,7 @@ Short tables that every workstream keeps up to date. A line is added when it mat
 | Waves in the rules and in the picture | Rules and water | The same | To be typed by AE-01 |
 | `Mode`, `Match`, `Model` | Game, server, prediction | `games/common/server/room.ts`, `net/pilot.ts` | Proven by two games; AE-08 extends it for Ice Race |
 | Rig 1.0.0: 37 joints, 10 clips | 3D Factory and AE-06 | [PB-06](../../games/arctic-leap/docs/pb-06-rig-interface.md) | In use |
-| `.levels` files | 3D Factory and loader | `factory/derive_lods.cjs`, `src/assets/levels.ts` | In use without an owner. AF-R03 describes it, AE-09 reads it |
+| `.levels` files | 3D Factory and loader | [Catalogue](../../tools/assets/README.md#formats-of-the-levels-of-detail) | In use. AE-09 reads it |
 | Descriptor, revision, package | Arctic Factory and games | [`INTERFACES.md`](../../arctic-factory/contracts/INTERFACES.md) | Frozen, version 1 |
 | Stage records of the bear | 3D Factory and Arctic Leap | [Lifecycle of the bear](../../games/arctic-leap/docs/polar-bear-lifecycle.md) | In use |
 | Requests and receipts | Agents and Remote Factory | [Protocol](../../remote-factory/docs/execution-protocol.md) | Never used for real |
