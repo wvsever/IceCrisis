@@ -1,5 +1,9 @@
 # Arctic Leap agent instructions
 
+## Remote Execution Factory integration
+
+Follow the repository-wide [REF architecture](../../remote-factory/README.md) for the planned connector-only request route. REF transports approved non-release visual.capture, visual.compare and subsequently qualified Blender/build/test requests; VPT and FR2/PB owners retain capture and model semantics. Use existing workflow paths until REF is independently qualified and activated. Never substitute legacy models for staged Frost, invent an execution receipt, create wake-up commits, bypass stage guards or claim production authority. See [remote client instructions](../../remote-factory/docs/agent-instructions.md) and [operation registry](../../remote-factory/docs/operations.md).
+
 ## Mandatory rendering policy
 
 Follow the [repository-wide WebGPU-first policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) and the [Arctic Leap rendering strategy](../arctic-leap/docs/rendering-strategy.md). Arctic Leap must automatically attempt actual WebGPU on qualified clients; WebGL 2 is compatibility-only. Use Three.js WebGPURenderer and shared TSL/node materials for new rendering work. Port existing GLSL and legacy rendering incrementally, without extending legacy features or silently falling back in explicit WebGPU tests. Preserve deterministic gameplay, existing approved assets, exact-head CI and matched screenshot evidence. Current runtime support must be verified, not inferred from policy.

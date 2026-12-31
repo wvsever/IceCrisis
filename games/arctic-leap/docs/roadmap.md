@@ -43,3 +43,7 @@ Use the [visual and gameplay polish specification](visual-polish.md) for ten ind
 ## M2/M3 — VPT-01 screenshot-driven visual development
 
 Implement the [visual playtesting protocol](visual-playtesting.md) as a shared iterative feedback loop, starting with polar bear neutral full-body, facial and daylight gameplay captures. Expand to animation, weather/lighting and scenery after validating agent access to the actual original screenshots. Demonstrate exact-head, actual-backend, actual-model evidence and a matched independently reviewed before/after correction. This is development infrastructure, not release readiness or a replacement for physical GPU qualification.
+
+## REF — connector-driven execution
+
+Follow the repository-wide [REF programme](../../../remote-factory/docs/implementation-plan.md). Phase 0 documentation, Phase 1 parallel workstreams, Phase 2 integration, Phase 3 independent live acceptance and Phase 4 owner-approved rollout. First milestone: an agent commits a typed Frost DEV capture request using the standard GitHub connector, observes a real correlated Actions run and retrieves/displays original actual WebGPU and WebGL 2 screenshots. This is separate from artistic and production acceptance. No implementation or completion implied by this roadmap entry.

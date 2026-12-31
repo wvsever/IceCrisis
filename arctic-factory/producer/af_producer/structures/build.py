@@ -10,7 +10,7 @@ from ..build import _bounds, _emit, _tile_table, _write_json, peak_rss_mib
 from ..lod import surface_distance
 from .assets import ASSETS, MODULES, YARD, parts_of
 from .kit import LEVELS, Kit
-from .surfaces import SURFACES
+from .surfaces import INDEX, SURFACES
 
 SEED = 11
 QUALITY = {"fixture": (10, 20_000), "full": (48, 400_000)}      # directions and surface samples of the occlusion bake
@@ -39,6 +39,12 @@ def make_part(asset, name, profile, seed):
     return levels
 
 
+def ground_footprint(m):
+    """Bounds of everything but modelled snow. Drifts spread wide and lie on whatever is there, so they must not decide where a part stands."""
+    p = m.positions if m.tints is None else m.positions[m.colors[:, 3] != INDEX["snow"]]
+    return [p.min(0).tolist(), p.max(0).tolist()]
+
+
 def build(profile="full", seed=SEED, out=None, assets=ASSETS, parts=None, workers=None):
     """Build the requested assets into `out`. `parts` limits which parts are made, for quick previews only."""
     start = time.perf_counter(); result, stages = {}, []
@@ -58,11 +64,14 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS, parts=None, worker
         elif asset in made:
             levels = [list(x) for x in zip(*made[asset])]
             table = _tile_table(levels); described = {p.name: p for p in parts_of(asset)}
+            feet = {m.name.split("/")[1]: ground_footprint(m) for m in levels[0]}
             for e in table:
-                e.update(title=described[e["part"]].title, kind=described[e["part"]].kind)
+                e.update(title=described[e["part"]].title, kind=described[e["part"]].kind, groundFootprint=feet[e["part"]])
             info = {**base, "assetId": asset, "provenance": PROVENANCE, "files": _emit(out, asset, asset.split("-")[1].lower(), levels),
                     "bounds": _bounds(levels), "parts": table, "surfaces": [n for n, _ in SURFACES],
-                    "maskChannels": {"R": "settled snow", "G": "ambient occlusion", "B": "wetness", "A": "index of the surface, times 255"},
+                    "maskChannels": {"R": "settled snow; on upright faces, metres below the edge that drips on them; for glass, pane width",
+                                     "G": "ambient occlusion", "B": "wetness; on upright faces, height; for glass, pane height; the lowest bit is 1 on land",
+                                     "A": "index of the surface, times 255"},
                     "tintChannels": {"RGB": "paint colour, sRGB", "A": "wear; for glass, light from inside"},
                     "errorMethod": f"largest distance from at most about {CHECKED} evenly picked LOD0 vertices and its six extremes to the coarser surface"}
         else:

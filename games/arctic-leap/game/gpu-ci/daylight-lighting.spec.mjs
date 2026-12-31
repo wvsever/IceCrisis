@@ -55,6 +55,14 @@ test('GPU-06 daylight and numeric cloud transmission on actual requested backend
       expect(filter.triangles[0]).toBe(filter.triangles[1]);
       await page.locator('#daylight-capture').screenshot({ path: info.outputPath('daylight-calibrated-shadow.png') });
       console.log('GPU-06 metric shadow filter:', JSON.stringify(filter));
+      const overcastFilter = await page.evaluate(() => window.sampleOvercastShadowFilter());
+      expect(overcastFilter.baseRadius).toBeCloseTo(1.5, 12);
+      expect(overcastFilter.radius).toBeCloseTo(2.25, 12);
+      expect(overcastFilter.footprint).toBeCloseTo(0.0703125, 12);
+      expect(overcastFilter.candidate.changedPixels, 'profile PCF filter visibly affects actual frame').toBeGreaterThan(0);
+      expect(overcastFilter.draws[0]).toBe(overcastFilter.draws[1]);
+      expect(overcastFilter.triangles[0]).toBe(overcastFilter.triangles[1]);
+      await page.locator('#daylight-capture').screenshot({ path: info.outputPath('daylight-overcast-filter-only.png') });
       const stability = await page.evaluate(() => window.sampleShadowStability());
       expect(stability.initial.distinctColors).toBeGreaterThan(16);
       expect(stability.initial.changedPixels).toBe(0);
@@ -76,7 +84,7 @@ test('GPU-06 daylight and numeric cloud transmission on actual requested backend
       }
       expect(await page.evaluate(() => window.daylightGpuErrors)).toEqual([]);
       const evidence = { head: process.env.HEAD_SHA, requested, actual: requested, status: 'verified',
-        browser: browser.version(), frames, samples, stability, filter, environment: 'software CI synthetic lighting, not physical hardware or playable qualification' };
+        browser: browser.version(), frames, samples, stability, filter, overcastFilter, environment: 'software CI synthetic lighting, not physical hardware or playable qualification' };
       await info.attach('gpu06-lighting-witness', { body: JSON.stringify(evidence, null, 2), contentType: 'application/json' });
       console.log('GPU-06 strict lighting witness:', JSON.stringify(evidence));
     } finally {

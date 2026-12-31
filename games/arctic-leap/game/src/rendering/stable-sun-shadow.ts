@@ -18,9 +18,19 @@ export interface ShadowTrackingDiagnostics {
  * or a change to shadow-map resolution. Keep the existing filter topology. */
 export const SUN_FILTER_METRES = 0.046875;
 
-export function sunFilterRadius(dx: number, dy: number): number {
+/** Bounded profile multiplier for the existing PCF filter. No change in
+ * shadow map dimensions, filter topology, bias or depth convention. */
+export const SUN_FILTER_MAX_SCALE = 1.5;
+
+function validateFilterScale(scale: number): void {
+  if (!Number.isFinite(scale) || scale < 1 || scale > SUN_FILTER_MAX_SCALE)
+    throw new Error('Invalid shadow filter scale');
+}
+
+export function sunFilterRadius(dx: number, dy: number, scale = 1): number {
   if (![dx, dy].every(v => Number.isFinite(v) && v > 0)) throw new Error('Invalid shadow texel size');
-  return Math.min(6, Math.max(1, SUN_FILTER_METRES / Math.max(dx, dy)));
+  validateFilterScale(scale);
+  return Math.min(6 * scale, Math.max(1, SUN_FILTER_METRES * scale / Math.max(dx, dy)));
 }
 
 export class StableSunShadow {
@@ -33,7 +43,8 @@ export class StableSunShadow {
   private dy = 0;
   private focusError = 0;
 
-  constructor(private readonly sun: DirectionalLight) {
+  constructor(private readonly sun: DirectionalLight, private readonly filterScale = 1) {
+    validateFilterScale(filterScale);
     this.preferredUp = sun.shadow.camera.up.clone();
   }
 
@@ -69,7 +80,7 @@ export class StableSunShadow {
     this.dx = dx;
     this.dy = dy;
     // Both scene backends use this tracker. Calibrate only the existing PCF radius.
-    this.sun.shadow.radius = sunFilterRadius(dx, dy);
+    this.sun.shadow.radius = sunFilterRadius(dx, dy, this.filterScale);
     this.focusError = Math.hypot(this.target.x - anchor.x, this.target.y - anchor.y, this.target.z - anchor.z);
     // Keep the depth component continuous; only projected X/Y need texel alignment.
     this.sun.target.position.copy(this.target);

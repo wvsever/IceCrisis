@@ -1,0 +1,9 @@
+# Independent acceptance
+
+Status: not implemented or qualified. REF-08 remains independent of implementation and must report exact evidence and unresolved blockers.
+
+First milestone: from a normal connected GitHub session, create a permitted request branch and commit a typed Frost visual.capture request without direct dispatch, CLI, PAT, issue-comment command or manual launch. Show the resulting actual push-triggered worker, authenticated admission, pinned game and DEV selection, correlated VPT run, terminal receipt and original 1920x1080 gameplay and anatomy PNGs from separately verified software WebGPU and WebGL 2. Verify actual loaded GLB/levels and backend, exact original hashes/dimensions, required case inventory (currently adult-dev-initial expects 14 PNGs; reconcile versioned catalogue), and display original images to owner. No legacy fallback. Compare matched baseline when available; formal artistic review remains separate.
+
+Negative tests: wrong/unknown model, invalid SHA, unsupported operation, unknown actor, fork, executable or workflow changes on request branch, malicious input, duplicate identical and changed-ID payload, concurrent requests, expired budget, ambiguous dispatch, interrupted/cancelled worker recovery, wrong backend, missing/corrupt artifact and expired artifact. Prove branch protections before enabling; observe actual rejection with no unauthorized execution. Demonstrate bounded resources and unaffected mandatory CI. Verify actual connector-origin event delivery, not a manual simulation.
+
+Record exact commits, run IDs, receipts and failures. Missing evidence is incomplete. No automatic production authorization, stage promotion, paid service or independent reviewer claim from shared identity. Owner activation only after verified security and end-to-end review.

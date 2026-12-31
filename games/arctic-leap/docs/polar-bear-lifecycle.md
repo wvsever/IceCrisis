@@ -70,3 +70,7 @@ Packaging is not independent acceptance: TST build records retain both the recor
 ## Initial migration
 
 The registered owner-approved `game/public/models/polar-bear-cub.glb` (see [register](owner-approved-models.md)) is the reference DEV baseline, not a newly verified integrated DEV revision or a qualified PRD record. PB-11 must resolve the actual editable source and verify hashes before registering an integrated candidate. TST and PRD begin empty. Existing exact-byte exception remains unchanged and is not inherited by derivatives. The future staged production build must fail closed until qualified PRD exists; current legacy build behavior remains unchanged by this documentation.
+
+## Remote qualification requests (planned)
+
+The [Remote Execution Factory](../../../remote-factory/README.md) will allow connector-only agents to request existing non-release DEV/TST verification and captures. The operation must resolve an authorized immutable selection, exact game revision, actual GLB and matching levels identity under current stage rules. REF receipts do not create or nominate revisions, grant integration ownership, approve art, publish assets or alter PRD authority. Existing integration and independent acceptance roles remain binding. Initial Frost DEV visual.capture is the first milestone; other operations require separate qualification.

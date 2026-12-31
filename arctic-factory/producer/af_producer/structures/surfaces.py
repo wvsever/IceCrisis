@@ -16,6 +16,7 @@ SURFACES = (
     ("moulded", 4.0),          # smooth painted plastic, glass fibre, rubber, rope, canvas
     ("glass", None),           # window; the tint is what is behind it, wear is how strongly it is lit from inside
     ("snow", None),            # modelled snow: roof caps, drifts
+    ("ice", None),             # frozen spray, icicles, ice on piles; the tint colours it, wear is how milky it is
 )
 INDEX = {name: i for i, (name, _) in enumerate(SURFACES)}
 TILE = {name: tile or 1.0 for name, tile in SURFACES}
