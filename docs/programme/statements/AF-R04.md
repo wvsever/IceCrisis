@@ -1,6 +1,6 @@
 # AF-R04: The lifecycle for more than one bear
 
-**State.** In progress: one contract for models and engine modules in [#980](https://github.com/wvsever/IceCrisis/pull/980).
+**State.** Done in [#980](https://github.com/wvsever/IceCrisis/pull/980): one contract for models and engine modules; the fish and `arctic-engine/core` are nominated for TST.
 
 **Objective.** DEV and TST work in the same way for any asset and for engine modules, with one contract and the old records intact.
 

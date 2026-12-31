@@ -1,6 +1,6 @@
 /** The page of a game on foot: its elements, and what the browser remembers. */
 import { openLand } from 'virtual:development-content';
-import { NAME_LENGTH } from '../net/protocol.ts';
+import { NAME_LENGTH } from '../../../arctic-engine/net/protocol.ts';
 
 export const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', name = '') => { const e = document.createElement(tag); if (text) e.textContent = text; if (name) e.className = name; return e; };
 export const get = (id: string) => document.getElementById(id)!;

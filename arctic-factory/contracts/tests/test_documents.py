@@ -9,6 +9,7 @@ from af_contracts.catalogue import check_catalogue
 from af_contracts.descriptor import check_descriptor
 from af_contracts.errors import ContractError
 from af_contracts.receipts import check_source_receipt, check_stage_receipt, load_source_receipts
+from af_contracts.repository import check_qualification
 from af_contracts.stages import check_registry
 
 from .support import CONTRACTS, FACTORY, FIXTURES, apply_case, fixture, invalid_cases
@@ -16,6 +17,7 @@ from .support import CONTRACTS, FACTORY, FIXTURES, apply_case, fixture, invalid_
 CHECKS = {
     "asset": check_descriptor, "scene": check_descriptor, "source-receipt": check_source_receipt,
     "stage-receipt": check_stage_receipt, "registry": check_registry, "catalogue": check_catalogue,
+    "model": check_descriptor, "engine-module": check_descriptor, "qualification": check_qualification,
 }
 VALID = sorted(path.stem for path in (FIXTURES / "valid").glob("*.json"))
 
@@ -124,10 +126,10 @@ class StageClaims(unittest.TestCase):
 
 
 class RepositoryDocuments(unittest.TestCase):
-    def test_registry_is_empty(self):
+    def test_registry_holds_no_arctic_factory_revision(self):
         registry = canonical.read_json(CONTRACTS / "registry.json")
         check_registry(registry)
-        self.assertEqual((registry["entries"], registry["stageReceipts"]), ([], []))
+        self.assertEqual([entry for entry in registry["entries"] if entry["assetId"].startswith("AF-")], [])
 
     def test_catalogue_matches_the_plan(self):
         catalogue = canonical.read_json(CONTRACTS / "catalogue.json")
