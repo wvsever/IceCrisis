@@ -1,0 +1,81 @@
+name: Bear review
+# One workflow for every bear experiment. An experiment is a folder with a review.sh, which makes and checks its evidence.
+on:
+  pull_request:
+    paths:
+      - 'games/arctic-leap/development/assets/**'
+      - '.github/workflows/bear-review.yml'
+  workflow_dispatch:
+    inputs:
+      experiment:
+        description: Folder with a review.sh, such as games/arctic-leap/development/assets/polar-bear-cub/pb-04/iris-albedo-v1
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: bear-review-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+jobs:
+  select:
+    name: Find the experiments
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      experiments: ${{ steps.find.outputs.experiments }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - id: find
+        env:
+          EXPERIMENT: ${{ inputs.experiment }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          if [ -n "$EXPERIMENT" ]; then found="$(python3 tools/ci/bear_reviews.py --experiment "$EXPERIMENT")"
+          else found="$(python3 tools/ci/bear_reviews.py --base "origin/$BASE_REF")"; fi
+          echo "experiments=$found" | tee -a "$GITHUB_OUTPUT"
+  review:
+    name: Review ${{ matrix.experiment }}
+    needs: select
+    if: needs.select.outputs.experiments != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        experiment: ${{ fromJSON(needs.select.outputs.experiments) }}
+    env:
+      EXPERIMENT: ${{ matrix.experiment }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - uses: ./.github/actions/setup-blender
+      - name: Make and check the evidence
+        run: |
+          mkdir "$RUNNER_TEMP/evidence"
+          bash "$EXPERIMENT/review.sh" "$RUNNER_TEMP/evidence"
+      - id: name
+        if: always()
+        # Artifact names may not hold slashes.
+        run: echo "name=bear-$(basename "$(dirname "$EXPERIMENT")")-$(basename "$EXPERIMENT")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ steps.name.outputs.name }}-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 30
