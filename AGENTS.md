@@ -1,5 +1,43 @@
 # AGENTS.md — Ice Crisis artwork repository
 
+## Mandatory game-name verification
+
+Before adopting a new game title, renaming an existing game, or committing public branding, agents must perform and document a name-conflict screening. This applies to every game in the repository, including open-source, unreleased and development-only games.
+
+- Search the exact title and meaningful variations (spacing, punctuation, singular/plural, spelling, phonetic and translated variants where relevant). Search general web results, Steam, itch.io, Apple App Store, Google Play, relevant console stores and game databases such as IGDB or MobyGames. Include announced, unreleased, discontinued and independent games where discoverable. Check GitHub and relevant project/domain names for discoverability conflicts.
+- Check relevant official trademark databases, including BOIP, EUIPO/TMview and WIPO, and additional target-market registers as appropriate. Record relevant goods/services and confusingly similar results, not just exact matches. A search result is preliminary screening, not legal clearance; open-source licensing does not grant trademark rights.
+- Record candidate title, search date, queries, sources and direct result links, exact/similar matches, genre or audience overlap, unresolved sources and an explicit risk recommendation in the game's documentation or a linked naming issue. Distinguish no match found from a verified available name; never claim worldwide uniqueness.
+- Avoid exact existing game titles and material confusion with established game brands. Escalate ambiguous findings to the owner and propose alternatives; use a clearly provisional internal codename until the owner selects a screened title. Do not incur paid search or registration costs without permission.
+- Audit existing titles incrementally, before public branding or release; do not silently rename existing paths, URLs, identifiers or games. Recheck a chosen name before public release. Owner selection of a title does not itself constitute legal clearance or release approval.
+
+## Universal DEV / TST / PRD acceptance lifecycle
+
+Owner direction (31 December 2026): DEV, TST and PRD are **acceptance and maturity stages**, not performance, resolution, quality presets or deployment environments. Apply this lifecycle across all games, shared engines and factories. This is a normative architecture requirement, not a claim that every existing component already has a stage registry or promotion mechanism.
+
+Scope includes original renders and reference images, sprites and 2D artwork, 3D models and LODs, textures, materials, shaders, animations and rigs, terrains and scenes, procedural generators, audio, rendering/physics/simulation engines, reusable libraries, and integrated games. A component, its producer, its render evidence and a consuming game may each have different maturity stages.
+
+| Stage | Meaning | Required action |
+| --- | --- | --- |
+| DEV | Candidate under development | Agents may experiment and improve freely in authorized development lanes, maintain multiple candidates, and generate full photographic-quality evidence. Record identity, revision and provenance. |
+| TST | Immutable candidate submitted for qualification | Nominate the exact revision and complete dependency closure; perform applicable technical, artistic, functional, visual and integration checks. Record original evidence, defects and independent review. Nomination and CI success alone are not acceptance. |
+| PRD | Accepted reusable baseline | Promote only the exact qualified revision after applicable independent acceptance and authorized promotion. Protect accepted bytes and dependencies; consumers may explicitly pin accepted revisions. PRD acceptance is not permission for public deployment or release. |
+
+### Revision identity, dependency closure and evidence
+
+- Use stable component IDs and immutable revision identifiers, with exact source and producer commits, binary/content hashes (SHA-256 where applicable), licences, generation configuration and explicit transitive dependency revisions. Track stage and acceptance through versioned registries or receipts rather than mutable filenames, directory names, latest tags or implicit fallback.
+- Preserve the accepted PRD baseline while DEV and TST successors are developed. Promotion is an auditable change of stage/registry reference to the exact tested bytes or source revision, never an unqualified rebuild, overwrite or substitution. A corrected TST candidate is a new DEV revision and must be nominated and qualified again.
+- Record exact-head validation, original render/image hashes and dimensions, render configuration, camera, lighting, scene seed, actual backend and relevant device/driver context; for engines also record applicable compatibility, deterministic replay, correctness and measured performance evidence. Compare candidate and accepted baseline under matched conditions. Inspect the actual output, not merely thumbnails, synthetic examples or CI summaries.
+- Select DEV/TST dependencies explicitly in marked non-release builds using existing tested guards. Never silently substitute stages. Record a complete dependency closure and require qualification of changed dependencies and affected consumers before PRD promotion; a PRD component must not transitively depend on unaccepted, missing or revoked components.
+- Keep acceptance records, defect decisions, supersession and revocation auditable. Fail closed on missing evidence, incompatible revisions, changed hashes or revoked dependencies. Roll back by selecting an eligible previously accepted revision and rechecking the closure, not by mutating history.
+- Rendering quality is independent of stage: DEV, TST and PRD may all use full photographic-quality native WebGPU or offline reference rendering; choose resolution, effects, capture frequency and execution budgets separately. Preserve the mandatory WebGPU-first policy and truthful backend evidence.
+
+### Agent-driven qualification and authority
+
+- Prefer free/open-source tooling, existing producers and GitHub Actions/REF operations when authorized. Reuse verified artifacts and evidence for identical inputs, qualify affected dependency closures incrementally, and bound duplicate jobs and retries. Do not establish three separate paid infrastructures for the stages.
+- Separate implementation from independent review. Agents may automate routine verification and prepare promotion proposals; do not misrepresent another session of the same identity as a distinct authorized reviewer. For DEV and TST, a second agent under the same owner account may review evidence; preserve distinct authorization requirements for PRD where applicable, owner approval of registered models, 2D artwork rules, stage guards, exact-head CI and protected production authority. Escalate artistic disputes and decisions reserved to the owner.
+- PRD component acceptance, PRD integrated-game acceptance and public release are separate decisions. All games remain in development; no public release is authorized. Existing Arctic Factory PRD publication remains blocked until its trusted authority and promotion mechanisms are separately approved and implemented. Do not relabel existing outputs, bypass guards or infer acceptance from merging a PR.
+- Extend existing lifecycle contracts, registries and selectors incrementally rather than replacing working pipelines or duplicating infrastructure. Reconcile scoped AGENTS.md files, component inventories and CI with this policy through reviewed implementation PRs. Until migration is qualified, existing release and stage-isolation guards remain binding; missing lifecycle coverage must be reported as a gap, not treated as approval. Routine DEV execution follows the proportionate controls below.
+
 ## Development-first policy — proportionate controls
 
 Owner direction (31 December 2026): IceCrisis is an open-source game in intensive development, not safety-critical software. Optimize for gameplay, photographic visual quality, rapid experimentation and modest private expenditure. Do not turn routine development into a production certification programme.
