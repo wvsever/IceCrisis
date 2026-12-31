@@ -373,7 +373,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.nodePresentation?.resetTemporal('replay'); this.batchPose = null; this.bounce = undefined; this.presentedBearLighting = null; this.presentedAnimation = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+  reset() { this.nodePresentation?.resetTemporal('replay'); this.nodeOcean?.reset(); this.batchPose = null; this.bounce = undefined; this.presentedBearLighting = null; this.presentedAnimation = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Capture before old-device teardown, independently of native resources. */
   recoveryHistory(): SceneRecoveryHistory {
@@ -401,7 +401,7 @@ export class SceneView {
   get seen() { return { breaths: this.effects.breaths, effort: this.effects.effort, shake: this.shake.sprayPhase }; }
 
   /** Consume the authoritative tick even when no picture is drawn. */
-  advanceWeather(state: GameState) { this.weathering.advance(state); }
+  advanceWeather(state: GameState) { this.weathering.advance(state); this.nodeOcean?.advance(state); }
 
   /** Shows the caught fish in the bear's mouth for a moment. */
   hold(fish: number, now: number) {
@@ -502,7 +502,7 @@ export class SceneView {
         this.higher(bear, time), climbing ? this.over(bear, time) : null, this.calm.matches);
       this.stats?.shadowTracking(this.nodeEnvironment.shadowTracking);
       const ocean = this.nodeOcean!, { nodes } = this.graphics as WebGPUGraphics;
-      ocean.update(time, drawn, yaw, this.afloat, poses, swimWake(previous, bear));
+      ocean.update(time, drawn, yaw, this.afloat, poses, alpha);
       ocean.look(camera);
       hideFish(this.fish, camera);
       const hidden = [this.nodeEnvironment.sky, ...this.unreflected(), ...this.fish.filter((f) => f.position.y < SUBMERGED)];
