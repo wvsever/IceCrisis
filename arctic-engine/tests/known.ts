@@ -6,9 +6,7 @@ export const UPWARD: readonly string[] = [
   'arctic-engine/built/kit.ts -> arctic-engine/ice/ice.ts',
   'arctic-engine/effects/particles.ts -> arctic-engine/sky/light.ts',
   'arctic-engine/ice/frozen.ts -> arctic-engine/sky/light.ts',
-  'arctic-engine/land/mountain.ts -> arctic-engine/picture/film.ts',
   'arctic-engine/land/mountain.ts -> arctic-engine/sky/drift.ts',
   'arctic-engine/land/mountain.ts -> arctic-engine/sky/light.ts',
   'arctic-engine/land/rocks.ts -> arctic-engine/sky/light.ts',
-  'arctic-engine/sky/sky.ts -> arctic-engine/picture/film.ts',
 ];

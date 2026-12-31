@@ -1,7 +1,8 @@
 import { BackSide, HalfFloatType, LinearFilter, NoBlending, RenderTarget, RGFormat, type Texture, type Vector3 } from 'three';
 import { cameraProjectionMatrix, exp, float, Fn, fwidth, hash, If, length, max, mix, modelViewMatrix, mx_fractal_noise_float, normalize, positionLocal, pow, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type Node, type WebGPURenderer } from 'three/webgpu';
-import { horizon, shownOf } from '../picture/film.ts';
+import { horizonLight } from '../tsl/haze.ts';
+import { shownBy } from '../tsl/last-pass.ts';
 import type { Aurora } from './aurora.ts';
 import { DAY, NOW, type Night } from './light.ts';
 
@@ -71,7 +72,7 @@ export function skyMaterial(renderer: WebGPURenderer, lights = false, sun: Vecto
   material.fragmentNode = Fn(() => {
     const n = normalize(positionLocal.toVarying()).toVar(), h = max(n.y, 0).toVar(), ahead = n.dot(own ? vec3(sun.x, sun.y, sun.z) : NOW.sun).toVar(), s = max(ahead, 0).toVar();
     // Pale over the horizon, deep blue overhead, and paler again around the sun.
-    const c = mix(horizon(ahead as Float), NOW.high, smoothstep(-0.02, 0.3, h)).toVar();
+    const c = mix(horizonLight(ahead, NOW.horizon, NOW.glow), NOW.high, smoothstep(-0.02, 0.3, h)).toVar();
     c.assign(mix(c, NOW.top, smoothstep(0.18, 0.95, h)));
     c.addAssign(NOW.shine.mul(pow(s, 9)));
     const back = night ? smoothstep(-0.35, 0.9, n.xz.div(max(length(n.xz), 0.001)).dot(vec2(sun.x, sun.z).normalize()).negate()).toVar() : float(0);
@@ -97,7 +98,7 @@ export function skyMaterial(renderer: WebGPURenderer, lights = false, sun: Vecto
     // The glare falls off evenly from the small disc, so the disc has no edge that shows. A thick cloud takes the worst of it away.
     const away = ahead.oneMinus().mul(2), glare = float(0.0052).div(away.add(0.00035)).mul(exp(away.mul(-9)));
     c.addAssign(NOW.glare.mul(glare).mul(cloud.x.mul(0.45).oneMinus()));
-    return vec4(shownOf(c as Vec3), 1);
+    return vec4(shownBy(c, NOW.exposure), 1);
   })();
   return { material, time, veil };
 }
