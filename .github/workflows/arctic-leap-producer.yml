@@ -36,6 +36,8 @@ on:
       - '!games/arctic-leap/factory/test_revocation_witness.py'
       - '!games/arctic-leap/factory/test_verify_acceptance.py'
       # Shared isolated publication dependencies (including transitive artwork scope).
+      - 'tools/blender_archive.py'
+      - '.github/actions/setup-blender/**'
       - 'tools/publish_artwork.py'
       - 'tools/transfer_binary.py'
       - 'tools/artwork_scope.py'
@@ -73,8 +75,6 @@ jobs:
     env:
       BUILD_GROUP: ${{ matrix.group }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-      BLENDER_VERSION: '4.5.14'
-      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,12 +83,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
-      - name: Restore checksum-addressed Blender archive
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
-          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
-      - name: Verify exact checkout and acquire pinned tools
+      - name: Verify exact checkout and install pinned tools
         shell: bash
         run: |
           set -euo pipefail
@@ -98,12 +93,7 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends bubblewrap
           fi
-          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
-          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
-          install_root="$(mktemp -d /tmp/arctic-blender.XXXXXXXX)"
-          chmod 755 "$install_root"
-          tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
-          echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup-blender
       - name: Test producer building blocks with Blender's bundled Python
         if: ${{ matrix.group != '1' }}
         shell: bash
@@ -195,8 +185,6 @@ jobs:
         stage: ${{ fromJSON(inputs.scene_layout == 'compare' && '["source","scene","scene-0","scene-1"]' || (github.event_name == 'pull_request' || inputs.scene_layout == 'sharded') && '["source","scene-0","scene-1"]' || '["source","scene"]') }}
     env:
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-      BLENDER_VERSION: '4.5.14'
-      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -205,12 +193,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
-      - name: Restore checksum-addressed Blender archive
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
-          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
-      - name: Verify exact checkout and acquire pinned tools
+      - name: Verify exact checkout and install pinned tools
         shell: bash
         run: |
           set -euo pipefail
@@ -220,12 +203,7 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends bubblewrap
           fi
-          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
-          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
-          install_root="$(mktemp -d /tmp/arctic-blender.XXXXXXXX)"
-          chmod 755 "$install_root"
-          tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
-          echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup-blender
       - uses: actions/download-artifact@v4
         with:
           name: arctic-leap-producer-input-${{ env.HEAD_SHA }}

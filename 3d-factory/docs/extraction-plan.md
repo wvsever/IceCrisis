@@ -26,7 +26,7 @@ Each step is one pull request that leaves everything working.
 | Step | What | Shown by |
 |---|---|---|
 | 0 | Commit a manifest for each saved master, see [below](#originals-to-keep). The files themselves stay in the project files | Size and SHA-256 of each file agree with its manifest |
-| 1 | Move `blender_archive.py` to `tools/`, with one reusable action that sets up Blender. A forwarding file stays | A producer run and an Arctic Factory run |
+| 1 | Move `blender_archive.py` to `tools/`, with one reusable action, [`setup-blender`](../../.github/actions/setup-blender/action.yml). The bear review workflows keep calling the forwarding file, because an edit would start all of them again | A producer run and an Arctic Factory run |
 | 2 | Give the factory its own pinned mesh simplifier | All eight `.levels` files come out byte for byte the same |
 | 3 | One helper finds the repository root. No file moves | All factory tests |
 | 4 | Move the code to `3d-factory/`. Change every path filter and every clean-checkout check in the same pull request. The dormant release code goes along unchanged into its own subfolder | The tests from the trial, one hosted producer run, and proof that an edit in `3d-factory/` starts the same workflows as before |
