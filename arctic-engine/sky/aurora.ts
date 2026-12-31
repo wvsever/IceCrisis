@@ -4,12 +4,12 @@
  * below, and then a second map for the whole sky adds up the light on each look through them. The sky and the water read that second map once.
  */
 import { BackSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NoBlending, RenderTarget, RGFormat, SphereGeometry, type Texture, type Vector3 } from 'three';
-import { NodeMaterial, QuadMesh, RendererUtils, type Node, type WebGPURenderer } from 'three/webgpu';
+import { NodeMaterial, QuadMesh, type Node, type WebGPURenderer } from 'three/webgpu';
 import { exp, float, Fn, If, length, Loop, max, mix, mx_noise_float, normalize, positionLocal, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { aside, isNative, swappable } from '../gpu/three-internals.ts';
 import type { Rgb } from './state.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
-const STATE = RendererUtils as unknown as { resetRendererState(r: WebGPURenderer, s?: object): object; restoreRendererState(r: WebGPURenderer, s: object): void };
 
 export interface Veil { /** Light of the main part, of the thin lower edge, and of the tops. */ body: Rgb; hem: Rgb; crown: Rgb; strength: number }
 export interface Aurora {
@@ -31,7 +31,7 @@ export function aurora(renderer: WebGPURenderer, sun: Vector3, { body, hem, crow
   const time = uniform(0), flat = Math.hypot(sun.x, sun.z), ax = -sun.x / flat, az = -sun.z / flat;
   const lines = new RenderTarget(LINES, LINES, { type: HalfFloatType, format: RGFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter }), skies = [0, 1, 2].map(() => new RenderTarget(SKY, SKY, { type: HalfFloatType, depthBuffer: false, generateMipmaps: false }));
   lines.texture.name = 'Northern lights from below'; lines.texture.anisotropy = 6; for (const s of skies) { s.texture.name = 'Northern lights'; s.texture.minFilter = s.texture.magFilter = LinearFilter; s.scissorTest = true; }
-  const steps = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? STEPS : MORE, noise = (x: Node, y: Node, z: Node | number) => mx_noise_float(vec3(x as Float, y as Float, z as Float)) as unknown as Float;
+  const steps = isNative(renderer) ? STEPS : MORE, noise = (x: Node, y: Node, z: Node | number) => mx_noise_float(vec3(x as Float, y as Float, z as Float)) as unknown as Float;
   const drawn = (name: string, node: Node) => { const m = new NodeMaterial(); m.name = name; m.blending = NoBlending; m.depthTest = m.depthWrite = m.fog = false; m.fragmentNode = node; return m; };
 
   // Red: how bright. Green: how far up the light reaches here, 0 to 1. x runs away from the sun, y across.
@@ -84,7 +84,7 @@ export function aurora(renderer: WebGPURenderer, sun: Vector3, { body, hem, crow
   })());
 
   const quad = new QuadMesh(draw), far = uniform(1), reads: { value: Texture }[][] = [[], []];
-  const of = (n: Vec3) => { const at = n.xz.div(max(n.y, 0).add(1)).mul(0.5 * RIM).add(0.5).toVar() as Vec2, [was, is] = [0, 1].map((k) => { const read = texture(skies[k]!.texture, at); reads[k]!.push(read as unknown as { value: Texture }); return read.level(float(0)).rgb; }) as unknown as [Vec3, Vec3]; return mix(was, is, far) as unknown as Vec3; };
+  const of = (n: Vec3) => { const at = n.xz.div(max(n.y, 0).add(1)).mul(0.5 * RIM).add(0.5).toVar() as Vec2, [was, is] = [0, 1].map((k) => { const read = texture(skies[k]!.texture, at); reads[k]!.push(swappable(read)); return read.level(float(0)).rgb; }) as unknown as [Vec3, Vec3]; return mix(was, is, far) as unknown as Vec3; };
   const glow = new NodeMaterial(); glow.name = 'northern lights in the water'; glow.side = BackSide; glow.fog = glow.lights = glow.depthWrite = false; glow.blending = NoBlending;
   glow.fragmentNode = Fn(() => { const n = normalize(positionLocal.toVarying()).toVar(); return vec4(of(vec3(n.x, n.y.negate(), n.z)), 0); })();
   const dome = new Mesh(new SphereGeometry(650, 32, 16), glow); dome.renderOrder = -1; dome.frustumCulled = false;
@@ -95,7 +95,7 @@ export function aurora(renderer: WebGPURenderer, sun: Vector3, { body, hem, crow
   const all: Aurora = { of, mirrored: dome, update(renderer, now) {
     const gone = now - last, leap = !(gone >= 0 && gone < 1); if (gone === 0) return; last = now;
     // Each map is drawn over in full or strip by strip, so nothing needs to be wiped first, and a strip leaves the others alone.
-    const state = STATE.resetRendererState(renderer); renderer.autoClear = false;
+    const back = aside(renderer); renderer.autoClear = false;
     try {
       if (leap) {
         // At first, and when the time is set, all of it is drawn at once, and stands still until the next one is ready.
@@ -105,7 +105,7 @@ export function aurora(renderer: WebGPURenderer, sun: Vector3, { body, hem, crow
       if (rows === 0) { time.value = next = now; strip(renderer, lines, draw); }
       const to = Math.min(SKY, Math.max(rows + 1, Math.ceil(((now - next + gone) / PACE) * SKY))); order[2].scissor.set(0, rows, SKY, to - rows); strip(renderer, order[2], add); rows = to; far.value = rows / SKY;
       if (rows === SKY) { order.push(order.shift()!); show(); far.value = 0; rows = 0; }
-    } finally { STATE.restoreRendererState(renderer, state); }
+    } finally { back(); }
   } };
   made = { renderer, aurora: all }; return all;
 }
