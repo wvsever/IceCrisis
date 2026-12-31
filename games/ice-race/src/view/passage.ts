@@ -18,6 +18,9 @@ import { CAMP, HAVEN, isFloe, isShip, LAMPS, LIGHT, OLD_ICE, SETTLEMENT, SHIP_LA
 import { gantry } from './quays.ts';
 import { bedded, seated, skerry } from './rocks.ts';
 import type { Setting } from './setting.ts';
+import { Brash } from './brash.ts';
+import { Smoke } from './smoke.ts';
+import { Wash } from './wash.ts';
 
 /** The sun touches the horizon ahead of the ship; behind it the night comes up. */
 export const DUSK: Light = {
@@ -50,7 +53,7 @@ export const PASSAGE_SETTING: Setting = {
   isTaken: (x, z) => Math.hypot(x - LIGHT.x, z - LIGHT.z) < 13 || ROOM.some((o) => covers(o, x, z, o.r2)),
   isBuilt: (x, z) => { const p = nearest(x, z); return p.far < 30 || (p.far < 58 && inPart(p.s, p.side, CAMP) + inPart(p.s, p.side, SETTLEMENT) > 0.1) || Math.hypot(x - LIGHT.x, z - LIGHT.z) < 34 || ROOM.some((o) => covers(o, x, z, (Math.sqrt(o.r2) + 14) ** 2)); },
   async load() { objects ??= await openObjects(NOISE); },
-  async build({ noise, height, banner }) {
+  async build({ noise, height, banner, renderer, spray }) {
     const root = new Group(), show = (g: BufferGeometry, m: Material, shadow = true) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = shadow; root.add(o); return o; };
     const many = (g: BufferGeometry, m: Material, at: readonly Matrix4[]) => { if (!at.length) return; const o = new InstancedMesh(g, m, at.length); at.forEach((p, n) => o.setMatrixAt(n, p)); o.castShadow = o.receiveShadow = true; root.add(o); };
     const up = new Vector3(0, 1, 0), stood = (x: number, y: number, z: number, turn: number, w = 1, h = w, d = w) => new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(up, turn), new Vector3(w, h, d));
@@ -108,14 +111,17 @@ export const PASSAGE_SETTING: Setting = {
       ship.position.set(o.x, Math.sin(time * 0.5) * 0.04, o.z); ship.rotation.set(Math.sin(time * 0.43 + 1) * 0.0022, Math.atan2(o.ax, o.az), Math.sin(time * 0.61) * 0.006);
     };
     sail(0, 0);
+    // What it leaves behind: loose ice that makes way and closes again, white water, and smoke.
+    const brash = await Brash.open({ renderer }, PASSAGE), wash = new Wash({ spray }), smoke = await Smoke.open({ renderer }, PASSAGE), trail = [brash, wash, smoke]; root.add(brash.root, wash.root, smoke.root); await breathe();
 
     // A few late gulls: behind the ship, and over the settlement and the old ice.
     const flights: Flight[] = [];
     for (const [part, side, count, high] of [[0.05, -4, 5, 15], [0.765, -22, 4, 13], [0.58, 20, 3, 14]] as const) for (let n = 0; n < count; n++) { const p = pointAt(part * LENGTH, side); flights.push({ x: p.x + (random() - 0.5) * 22, z: p.z + (random() - 0.5) * 18, r: 7 + random() * 13, y: high + (random() - 0.5) * 7, speed: (random() < 0.5 ? -1 : 1) * (6 + random() * 3), phase: random() * 6.3 }); }
     const air = new Air(flights); root.add(air.root);
 
-    return { root, update(time, eye, tall, falls, _collapses, _seconds, traffic) {
-      sail(time, traffic.tick); floes.update(time, falls, movingAt(traffic.tick).filter(isFloe)); air.update(time, eye, tall); objects!.update?.(eye, tall);
+    return { root, update(time, eye, tall, falls, _collapses, seconds, traffic) {
+      sail(time, traffic.tick); const o = movingAt(traffic.tick).find(isShip)!; for (const e of trail) e.update(time, seconds, eye, tall, traffic, o);
+      floes.update(time, falls, movingAt(traffic.tick).filter(isFloe)); air.update(time, eye, tall); objects!.update?.(eye, tall);
       lantern.emissiveIntensity = 0.9 + 8 * Math.max(0, Math.sin(time * 1.5)) ** 16;
     } };
   },
