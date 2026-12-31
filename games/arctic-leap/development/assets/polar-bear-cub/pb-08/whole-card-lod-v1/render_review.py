@@ -9,6 +9,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 PROJECT = next(p for p in HERE.parents if p.name == "arctic-leap")
 sys.path.insert(0,str(HERE.parent/"groom-review-v1"))
+# Blender -P does not automatically add the executed script directory.
+sys.path.insert(0,str(HERE))
 from select_cards import require,sha
 
 
