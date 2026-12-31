@@ -26,7 +26,7 @@ Each step is one pull request that leaves everything working.
 | Step | What | Shown by |
 |---|---|---|
 | 0 | Commit a manifest for each saved master, see [below](#originals-to-keep). The files themselves stay in the project files | Size and SHA-256 of each file agree with its manifest |
-| 1 | Move `blender_archive.py` to `tools/`, with one reusable action, [`setup-blender`](../../.github/actions/setup-blender/action.yml). The bear review workflows keep calling the forwarding file, because an edit would start all of them again | A producer run and an Arctic Factory run |
+| 1 | Move `blender_archive.py` to `tools/`, with one reusable action, [`setup-blender`](../../.github/actions/setup-blender/action.yml). | A producer run and an Arctic Factory run |
 | 2 | Give the factory its own mesh simplifier: the exact file of Three.js 0.188.0, in `factory/vendor/`. The npm package `meshoptimizer` 1.1.1 has other bytes, and the digest is part of the records of Frost | The levels of all eight models come out byte for byte the same as before |
 | 3 | One helper, `factory_paths.py` and `factory_paths.cjs`, finds the repository root and says where the factory is. No file moves | All factory tests |
 | 4 | Move the code to `3d-factory/`. Change every path filter and every clean-checkout check in the same pull request. The dormant release code goes along unchanged | The tests from the trial, one hosted producer run, and proof that an edit in `3d-factory/` starts the same workflows as before |
@@ -45,7 +45,7 @@ The records of Frost hold the digest of these scripts, so they stay as they were
 
 `fr2-01-coat-integration-v1/review.py`, `pb-08/groom-review-v1/build_review.py`, `pb-08/guard-relief-v4/build_review.py` and `verify_review.py`, `pb-08/guard-winding-v5/build_winding.py` and `verify_winding.py`, `pb-09/atlas-coverage-v1/build_review.py` and `verify_review.py`.
 
-`pb11_assemble.py` still imports the second one, and that works, because the new place is on its path already.
+`pb11_assemble.py` and some other review scripts import one of the first two. They put the new place on the path themselves, so they work on `main`.
 
 ### What is used from outside
 
