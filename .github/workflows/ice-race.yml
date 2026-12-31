@@ -36,6 +36,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Test the preview of the Arctic Factory, which replaces parts of this game
+        working-directory: arctic-factory/preview/ice-race
+        run: node --experimental-strip-types --test preview.test.mjs
   backends:
     # Shows which backend really starts and draws. In software, so it says nothing about graphics cards or speed.
     name: WebGPU and fallback in software

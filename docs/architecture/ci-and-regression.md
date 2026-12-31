@@ -9,7 +9,6 @@ Only free GitHub runners, no paid service, no extra tools. Work is in [CI-01](..
 Gaps that matter for this programme:
 
 - A pull request that only touches `3d-factory/` starts the release guard and the 2D artwork checks, and nothing that tests a producer. AF-R01 adds the paths when it moves the code.
-- Some real dependencies do not start tests, such as Ice Race's rules or Arctic Leap's `fur-base.ts` for the games on foot.
 - Pull requests are tested on their own head and not together. Nothing tests `main` as a whole.
 - No check looks at a picture. A black screen was found by eye.
 - `main` is not protected. A red check does not stop a merge; it is up to whoever merges.
@@ -53,6 +52,14 @@ Which engine modules a game uses is read from its imports, not kept by hand.
 - `tools/ci/engine_imports.py boundary` refuses an import that leaves the engine. Modules may import `three`; `server/` also Node and `ws`; tests and settings any package. Finer rules are tests of the engine itself.
 - Ice Race and the two games on foot are tested when engine code changes, not when its documents change. **Last Ice and Arctic Leap are not listed yet**, because they do not use the engine and Arctic Leap's suites are the most expensive ones. The pull request in which a game first imports the engine adds `- 'arctic-engine/**'` to its workflows; `engine_imports.py consumers` runs with the release guard and names the workflows that lack it.
 - Partial checkouts that build Arctic Leap fetch `arctic-engine/` and `3d-factory/` already.
+
+## Which checks a change needs
+
+[`tools/ci/checks.json`](../../tools/ci/checks.json) maps folders to checks. For the games, `select_checks.py` also follows the relative imports of their code, so an engine module or a file of another game counts for exactly the games that use it. Documents start no browser and no Blender; an unknown path starts everything. Try it on a branch: `python3 tools/ci/select_checks.py select --base origin/main`.
+
+**On trial:** the workflows still start by their own path filters. The workflow `Checks` lists in its summary where the map disagrees with them. Whoever changes a path filter changes the map as well. When both agree, the map takes over and one final result remains.
+
+`large-files.yml` refuses what [decision 0006](decisions/0006-large-files-stay-out-of-git.md) keeps out of Git. It looks at all commits of a pull request, because a large file that is deleted again stays in Git.
 
 ## Proving that a move is harmless
 

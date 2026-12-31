@@ -9,7 +9,10 @@ on:
       - 'games/arctic-rescue/**'
       - 'games/ice-race/server/socket.ts'
       - 'games/ice-race/src/net/protocol.ts'
+      - 'games/ice-race/src/sim/**'
       - 'games/ice-race/src/view/**'
+      - 'games/arctic-leap/game/src/rendering/fur-base.ts'
+      - 'games/arctic-leap/game/src/assets/meshopt.d.ts'
       - 'games/arctic-leap/game/public/models/**'
       - '.github/workflows/games-on-foot.yml'
 permissions:
