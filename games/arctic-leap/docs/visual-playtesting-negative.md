@@ -52,7 +52,7 @@ The runner validates the unchanged baseline using the existing evidence consumer
 | J-B15 | Remove actual GLB mesh-node references after HTTP verification | Derivative/model mismatch or absent decoded mesh |
 | J-B16 | Request actual placeholder gameplay through shapes navigation | Real ready placeholder canvas, no model responses, missing runtime asset receipt |
 | J-B17 | Request diagnostic camera on ordinary build | Explicit diagnostic build authorization rejection |
-| J-B18 | Remove actual GLB material texture references after HTTP verification | Wrong decoded source identity |
+| J-B18 | Remove actual GLB material texture references after HTTP verification | WebGPU: wrong decoded source identity; WebGL 2: specific native `vMapUv` shader rejection during loaded-asset verification |
 | J-B19 | Corrupt actual renderer-supplied WGSL before native compilation | Native compilation errors and explicit startup/rendering failure |
 
 J-B04/05 modify the Playwright response boundary after fetching the real local asset and before the existing capture consumer releases it to the browser. The observed injected status and original/mutated SHA-256 are retained. The capture must reject, not load the deliberately corrupt asset. J-B06 invokes the actual context-loss extension and records the native event. It is not a WebGPU test. Explicit expected skips are not counted as coverage for the other backend.
@@ -134,6 +134,10 @@ Actual source: [run 52788582746](https://github.com/wvsever/IceCrisis/actions/ru
 ## Actual v3 baseline inspection (not negative execution)
 
 [Run 52950193235](https://github.com/wvsever/IceCrisis/actions/runs/52950193235), [artifact 18324815061](https://github.com/wvsever/IceCrisis/actions/runs/52950193235/artifacts/18324815061), checkout `102bc9b4303eac63d53c845d5d0138b28c38ec9f`, WebGPU, original ZIP 9,425,654 bytes, SHA-256 `d73b32efc25a2d8863bc124f383f6414e4c4ed465190625b72a8f8dd81c85a00`. Retrieved exact bytes; ZIP CRC passed, 12 indexed entries matched lengths/hashes, four original 1920 × 1080 PNGs decoded (two distinct hashes), both receipts schema 7. A local Pillow probe rejected the half-truncated PNG and modified PNG signature. This is baseline and decoder evidence only; v3 full-suite execution is pending.
+
+## Initial v3 execution and corrective follow-up
+
+[Run 52959890766](https://github.com/wvsever/IceCrisis/actions/runs/52959890766), head `8ec602ef7f45a191d7f10e7f74c82a58e1a316a5`: archive job passed; browser job WebGPU 18 passed, one failed, one inapplicable skip; WebGL 2 14 passed, one failed, five inapplicable skips. J-B19 unexpectedly captured successfully; inspection found a doubled escape in the render-stage selector and injected WGSL newline. J-B18 passed on WebGPU but WebGL 2 correctly rejected the texture mutation through a specific native `vMapUv` undeclared-identifier shader error before decoded-instance verification. The follow-up corrects the selector, source newline and placeholder resource-count regex, and checks the exact backend-specific J-B18 rejection while retaining mutation evidence and no-success-receipt assertions. Corrected-head execution remains pending; no passing result is asserted.
 
 ## Outstanding fault coverage and routing
 

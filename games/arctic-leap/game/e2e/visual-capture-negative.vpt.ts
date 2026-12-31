@@ -64,7 +64,7 @@ function injectedBrowser(browser: Browser, fault: Fault, injections: Injection[]
                 const h = window as unknown as FaultWindow;
                 return { graphics: h.arcticLeap?.graphics(), actualContext: h.gpu10Context?.(),
                   canvasCount: document.querySelectorAll('#game canvas').length,
-                  modelResources: performance.getEntriesByType('resource').filter(entry => /\\.(glb|levels)$/.test(new URL(entry.name).pathname)).length };
+                  modelResources: performance.getEntriesByType('resource').filter(entry => /\.(glb|levels)$/.test(new URL(entry.name).pathname)).length };
               });
               injections.push({ kind: fault, ...witness });
             }
@@ -172,12 +172,12 @@ function injectedBrowser(browser: Browser, fault: Fault, injections: Injection[]
               const create = GPUDevice.prototype.createShaderModule;
               let injected = false;
               GPUDevice.prototype.createShaderModule = function(descriptor: GPUShaderModuleDescriptor) {
-                if (injected || !/@(?:vertex|fragment)\\b/.test(descriptor.code))
+                if (injected || !/@(?:vertex|fragment)\b/.test(descriptor.code))
                   return Reflect.apply(create, this, [descriptor]);
                 injected = true;
                 // Corrupt an actual renderer-supplied render shader before
                 // native compilation. Do not compile a separate test module.
-                const code = descriptor.code + '\\nfn vptNegativeFault() { vptUndefinedFunction(); }';
+                const code = descriptor.code + '\nfn vptNegativeFault() { vptUndefinedFunction(); }';
                 const module = Reflect.apply(create, this, [{ ...descriptor, code }]) as GPUShaderModule;
                 const digest = async (value: string) => Array.from(
                   new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))),
@@ -448,12 +448,19 @@ const faults: { id: string; fault: Fault; expected: RegExp; stage?: string }[] =
   { id: 'J-B19', fault: 'renderer-shader-compilation', expected: /Explicit WebGPU startup failed: (scene-validation-failed|scene-construction-failed|first-frame-failed)|WebGPU startup frame failed|shader error|validation error/i, stage: 'game-startup' },
 ];
 
-for (const { id, fault, expected, stage } of faults) {
+for (const { id, fault, expected: defaultExpected, stage: defaultStage } of faults) {
   test(id + ' ' + fault, async ({ browser, baseURL }, info) => {
     test.skip(fault === 'webgl-context-loss' && environment.GPU_CI_BACKEND !== 'webgl2',
       'Native WebGL loss applies to WebGL 2 only');
     test.skip(gpuFaults.includes(fault) && environment.GPU_CI_BACKEND !== 'webgpu', 'Native WebGPU-only fault');
     const config = settings(), injections: Injection[] = [];
+    // On the legacy WebGL 2 path, removing the source texture references
+    // invalidates vMapUv before decoded-instance provenance is reached.
+    // Require that specific native rejection and its observed capture stage.
+    const textureShaderFailure = fault === 'missing-decoded-textures' && config.backend === 'webgl2';
+    const expected = textureShaderFailure
+      ? /THREE\.WebGLProgram: Shader Error[\s\S]*'vMapUv'\s*:\s*undeclared identifier/i : defaultExpected;
+    const stage = textureShaderFailure ? 'loaded-asset-verification' : defaultStage;
     const parent = info.outputPath('negative');
     await mkdir(parent, { recursive: true });
     const outputDir = join(parent, 'capture');
