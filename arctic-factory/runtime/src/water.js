@@ -8,7 +8,7 @@ import {
   PerspectiveCamera, Plane, PlaneGeometry, RenderTarget, Vector2, Vector3, Vector4, WebGPUCoordinateSystem,
 } from 'three/webgpu';
 import {
-  Fn, cameraPosition, cameraViewMatrix, float, max, mix, normalize, positionWorld, pow, screenUV, smoothstep, texture, textureSize, uniform, vec2, vec3, vec4,
+  Fn, attribute, cameraPosition, cameraViewMatrix, float, max, mix, normalize, positionWorld, pow, screenUV, smoothstep, texture, textureSize, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 
 // Red carries metres: where nothing was drawn the sea is deep and open.
@@ -91,10 +91,25 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   })();
 
   const deep = vec3(0.0065, 0.021, 0.027), shallow = vec3(0.030, 0.066, 0.066);
-  const body = mix(deep, shallow, float(depth).div(-7).exp()).toVar();
+  const bed = mix(deep, shallow, float(depth).div(-7).exp());
+  // The foot of floes and bergs glows through the water. The refracted sight line is followed down in short steps over
+  // the baked depth of ice. Light crosses the water twice and scatters on the way, so deep ice fades into the sea.
+  const sight = view.xz.negate().div(float(1.77).sub(view.xz.dot(view.xz)).sqrt()).add(slope.mul(1.2)).toVar();
+  const sunken = Fn(() => {
+    const lit = vec4(0).toVar();
+    for (const [d, blur] of [[1.5, 3.4], [1.1, 3], [0.78, 2.7], [0.5, 2.3], [0.28, 1.7], [0.1, 0.8]]) { // the shallowest hit covers those below; murk blurs deep ones, which also hides the steps
+      const at = texture(fine.target.texture, nearUv.add(sight.mul(d).div(fine.window.z))).level(blur).b.toVar();
+      const hit = smoothstep(-0.36, 0.12, at.sub(1 - d / 3));
+      lit.assign(mix(lit, vec4(vec3(0.70, 0.20, 0.17).mul(-2 * d).exp().mul(vec3(0.26, 0.40, 0.41)), 0.85 * Math.exp(-0.55 * d)), hit));
+    }
+    return lit.mul(useNear);
+  })().toVar();
+  const body = mix(bed, sunken.rgb, sunken.a).toVar();
   // Broken slush next to ice and rock: contact only sets how likely it is, two noises decide where.
   const froth = texture(noise, positionWorld.xz.div(17).add(slope.mul(0.4))).b.mul(0.55).add(texture(noise, positionWorld.xz.div(3.1).add(slope)).g.mul(0.45));
-  const foam = smoothstep(0, 0.16, froth.add(contact.mul(0.42)).sub(0.80)).mul(smoothstep(0.04, 0.4, contact)).mul(0.5).toVar();
+  const foam = smoothstep(0, 0.16, froth.add(contact.mul(0.42)).sub(0.80)).mul(smoothstep(0.04, 0.4, contact)).mul(0.5)
+    // A hand-wide seam of slush and wet rime where the water touches.
+    .max(smoothstep(0.10, 0.42, texture(fine.target.texture, nearUv).level(1.3).g).mul(useNear).mul(smoothstep(0.42, 0.62, froth)).mul(0.6)).toVar();
 
   const albedo = mix(body, vec3(0.62, 0.66, 0.68), foam);
   // Light entering water spreads sideways before it returns: a cast shadow dims the body only in part.
@@ -111,7 +126,8 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   surface.name = 'water'; surface.receiveShadow = true; surface.frustumCulled = false;
 
   const heightMaterial = new MeshBasicNodeMaterial({ name: 'af-water-bake', fog: false });
-  heightMaterial.fragmentNode = vec4(positionWorld.y, smoothstep(-0.25, 0.05, positionWorld.y), 0, 1);
+  // Red: height, green: solid at the waterline, blue: ice, 1 at the surface to 0 at 3 m down; mask A, the light path, tells it from rock.
+  heightMaterial.fragmentNode = vec4(positionWorld.y, smoothstep(-0.25, 0.05, positionWorld.y), smoothstep(0.1, 0.2, attribute('_afmask', 'vec4').w).mul(positionWorld.y.div(3).add(1).saturate()), 1);
 
   const mirror = new PerspectiveCamera();
   const hidden = (scene, renderer, target, camera, clear, changes) => {

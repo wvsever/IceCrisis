@@ -327,19 +327,40 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     };
   };
 
-  /** Beer-Lambert tint along a thickness-dependent path, plus transmission through thin or back-lit parts. */
-  const ice = (name, breakup, whiten) => {
-    const s = surface(name, PLANES);
-    const path = mask.a.mul(ICE_PATH_METRES).mul(macro(120, 'g').add(0.5));
-    // Weathered faces scatter at the surface and stay whiter; fresh fractures and undersides show colour.
-    const weather = smoothstep(0.35, 0.7, macro(170, 'b').add(N.y.mul(0.25))).mul(whiten);
-    const absorbed = exp(vec3(...s.spec.scalars.absorptionPerMetre).mul(path).mul(weather.oneMinus()).negate()).toVar();
-    const wet = wetten(s, s.color.mul(absorbed)), snow = snowSurface(), cover = snowCover(breakup);
+  /**
+   * Sea ice: wind-packed snow over bubbly ice that shows at chipped lips and layered walls, soaked dark at the water.
+   * Mask A is the light path: low under a crust, high in the foot and in slush hollows, which mask B marks as wet.
+   */
+  const ice = name => {
+    const s = surface(name, PLANES), p = positionWorld, snow = snowSurface();
+    const patch = texture(noise, p.xz.div(6.1).add(0.3)).toVar(), wall = smoothstep(0.85, 0.4, abs(N.y)).toVar();
+    // Breaks: conchoidal flakes at two sizes, and the layers in which the ice grew, a few centimetres to decimetres thick.
+    const large = pieces(flakes, 4.7, weights, 0.2, vec3(patch.g, patch.b, patch.a).mul(0.8)), small = pieces(flakes, 1.3, weights, 0.6);
+    const k1 = nearness(120, 600).toVar(), k2 = nearness(25, 110).toVar();
+    const layers = texture(noise, vec2(p.x.add(p.z).div(23), p.y.add(patch.r.mul(0.12)).div(2.1))).toVar();
+    const slush = smoothstep(0.25, 0.7, mask.b).mul(smoothstep(0.80, 0.95, N.y)).toVar();
+    // The sea keeps a hand's breadth of the wall wet whatever the vertices say; spray and melt make its edge uneven.
+    const soaked = smoothstep(0.20, 0.03, p.y.add(patch.b.sub(0.5).mul(0.22))).mul(slush.oneMinus()).toVar();
+    // Clear layers and the thin ice at the water pass light on, so it gathers colour there.
+    const path = pow(mask.a, 1.5).mul(ICE_PATH_METRES).mul(patch.g.add(0.5)).add(soaked.mul(2.6)).add(smoothstep(0.52, 0.62, layers.b).mul(wall).mul(k1).mul(2.2)).add(slush.mul(2.5)).toVar();
+    const absorbed = exp(vec3(...s.spec.scalars.absorptionPerMetre).add(vec3(0.02, 0.004, 0.012)).mul(path).negate()).toVar(); // brine and algae turn the blue greenish
+    const tone = layers.r.sub(0.5).mul(wall).mul(0.5).add(large.tone.sub(0.5).mul(k1).mul(0.22)).add(small.tone.sub(0.5).mul(k2).mul(0.16)).add(1).mul(mix(1, large.face.mul(0.25).add(0.75), k1)).toVar();
+    const bare = s.color.mul(tone).mul(absorbed).mul(mix(1, 0.62, soaked)).mul(mix(1, 0.72, slush));
+    // Crust: grey-blue where the wind has thinned or the sea has soaked it, clean and faintly warm in the drifts.
+    const thin = smoothstep(0.70, 0.30, mask.r.mul(0.5).add(patch.r.mul(0.35)).add(macro(37, 'b').mul(0.25))).toVar();
+    const drifted = PLANES[1].bump(unpack(texture(textures.get('af-snow').normal, p.xz.div(27).add(0.4)))).mul(nearness(150, 700)); // long sastrugi between the mesh and the snow tile
+    const crust = snow.color.mul(mix(vec3(1.0, 0.985, 0.96), vec3(0.70, 0.79, 0.86), thin)).mul(patch.a.sub(0.5).mul(0.16).add(1));
+    // It feathers out over the lip in grains and small clods; the terrain's crisp snow edge looks cut out at this size.
+    const cover = smoothstep(-0.13, 0.13, mask.r.sub(0.40).add(patch.r.sub(0.5).mul(0.45)).add(small.tone.sub(0.5).mul(k2.mul(0.3))).add(s.orm.g.sub(0.6).mul(0.5)).sub(smoothstep(0.85, 0.35, N.y).mul(0.55)))
+      .mul(slush.oneMinus()).mul(soaked.oneMinus()).toVar();
+    const sharp = normalize(mix(N, face, crease.mul(0.85).add(0.06)));
     const material = finish(new MeshSSSNodeMaterial({ name, ior: s.spec.scalars.ior }), {
-      color: mix(wet.color, snow.color, cover), roughness: mix(wet.roughness, snow.roughness, cover),
-      normal: N, bump: mix(s.bump, snow.bump, cover), ao: mask.g.mul(mix(s.orm.r, float(1), cover)),
+      color: mix(bare, crust, cover), roughness: mix(mix(s.roughness, float(s.spec.scalars.wetRoughness), soaked.max(slush.mul(0.9))), snow.roughness, cover),
+      normal: normalize(mix(sharp, N, cover.mul(0.5))),
+      bump: mix(s.bump.add(large.bump.mul(k1.mul(0.55))).add(small.bump.mul(k2.mul(0.4))).add(vec3(0, layers.r.sub(0.5).mul(wall).mul(k1).mul(0.8), 0)).mul(slush.mul(0.85).oneMinus()), snow.bump.add(drifted.mul(0.9)), cover),
+      ao: mask.g.mul(mix(s.orm.r, float(1), cover)),
     });
-    return scatter(material, s.spec, absorbed.mul(luminance(s.color)), cover.oneMinus());
+    return scatter(material, s.spec, absorbed.mul(luminance(s.color)), cover.mul(0.8).oneMinus());
   };
 
   const glacier = (() => {
@@ -377,7 +398,7 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
 
   return new Map([
     ['af-rock', rock], ['af-snow', snow],
-    ['af-sea-ice', ice('af-sea-ice', 0.35, 0.35)], ['af-glacial-ice', glacier],
+    ['af-sea-ice', ice('af-sea-ice')], ['af-glacial-ice', glacier],
     ...(structures ? [[STRUCTURE_MATERIAL, createStructureMaterial(structures, { mask, macro, nearness, viewDistance, snowSurface, snowCover, finish })]] : []),
   ]);
 }
