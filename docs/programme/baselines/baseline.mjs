@@ -1,0 +1,59 @@
+/**
+ * Pictures of all five games to lay beside those of another commit, in software WebGPU. They say how a game looks and nothing about how fast it is.
+ *
+ *   node docs/programme/baselines/baseline.mjs build                      installs and builds the five games
+ *   node docs/programme/baselines/baseline.mjs take <folder> [part,part]  draws the views of views.json, or only these parts of it
+ *   node docs/programme/baselines/baseline.mjs compare <folder> <folder>  fails when two sets differ, and says where
+ *
+ * The pictures stay out of Git (decision 0006). For a baseline, the manifest goes here and the pictures go to the shared project files.
+ */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '../../..');
+const { size, parts } = JSON.parse(readFileSync(join(here, 'views.json'), 'utf8'));
+const [what, ...words] = process.argv.slice(2);
+const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
+const stop = (why) => { console.error(why); process.exit(2); };
+/** The trial courses of Ice Race are part of the baseline, so its build and its tools have to know them. */
+const trials = { VITE_ICE_RACE_TRIALS: '1' };
+
+if (what === 'build') {
+  for (const folder of new Set(Object.values(parts).map((p) => p.folder))) for (const command of [['ci', '--no-audit', '--no-fund'], ['run', 'build']]) {
+    const { status } = spawnSync('npm', command, { cwd: join(root, folder), stdio: 'inherit', env: { ...process.env, ...trials } }); if (status) stop(`${folder}: npm ${command[0]} failed`);
+  }
+} else if (what === 'take') {
+  const out = resolve(words[0] ?? stop('Which folder?')), wanted = words[1]?.split(',') ?? Object.keys(parts); let failed = 0;
+  for (const name of wanted) {
+    const { folder, env, run, pictures } = parts[name] ?? stop(`No part ${name}`), to = join(out, name), from = Date.now(); if (existsSync(to)) stop(`${to} is there already; a set is never overwritten`);
+    mkdirSync(to, { recursive: true });
+    const fill = (s) => s.replace('SIZE', size).replace('OUT', to), [command, ...args] = run.map(fill);
+    // `--only=` and the like hold neither word, so nothing else is replaced.
+    const { status } = spawnSync(command, args, { cwd: join(root, folder), stdio: 'inherit', env: { ...process.env, ...trials, ...Object.fromEntries(Object.entries(env).map(([k, v]) => [k, fill(v)])) } });
+    const files = readdirSync(to).filter((f) => f.endsWith('.png')).sort().map((file) => { const data = readFileSync(join(to, file)); return { file, bytes: data.length, width: data.readUInt32BE(16), height: data.readUInt32BE(20), sha256: createHash('sha256').update(data).digest('hex') }; });
+    const good = !status && files.length === pictures && files.every((f) => `${f.width}x${f.height}` === size); if (!good) failed++;
+    console.log(good ? 'ok  ' : 'FAIL', name, `${files.length} of ${pictures} pictures, ${Math.round((Date.now() - from) / 1000)} s`);
+    writeFileSync(join(to, 'part.json'), JSON.stringify({ part: name, good, commit: git('rev-parse', 'HEAD'), changed: git('status', '--porcelain', '--', 'games').split('\n').filter(Boolean), graphics: 'software WebGPU (SwiftShader)', taken: new Date().toISOString(), pictures: files }, null, 1) + '\n');
+  }
+  process.exitCode = failed ? 1 : 0;
+} else if (what === 'compare') {
+  if (words.length !== 2) stop('Which two folders?');
+  const [a, b] = words.map((w) => resolve(w)), read = (d) => new Map(readdirSync(d).filter((p) => existsSync(join(d, p, 'part.json'))).flatMap((p) => JSON.parse(readFileSync(join(d, p, 'part.json'), 'utf8')).pictures.map((f) => [`${p}/${f.file}`, f]))), [one, two] = [read(a), read(b)];
+  const { chromium } = createRequire(join(root, 'games/ice-race/package.json'))('@playwright/test'), browser = await chromium.launch(), page = await browser.newPage(); let equal = 0, other = 0;
+  for (const name of [...new Set([...one.keys(), ...two.keys()])].sort()) {
+    const x = one.get(name), y = two.get(name); if (!x || !y) { other++; console.log('MISSING ', name, 'in', x ? b : a); continue; }
+    if (x.sha256 === y.sha256) { equal++; continue; } other++;
+    const seen = await page.evaluate(async (both) => {
+      const [p, q] = await Promise.all(both.map(async (d) => { const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${d}`)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height); }));
+      if (p.width !== q.width || p.height !== q.height) return 'another size'; let any = 0, clear = 0, most = 0, box = [1e9, 1e9, -1, -1];
+      for (let n = 0; n < p.data.length; n += 4) { const d = Math.max(...[0, 1, 2].map((k) => Math.abs(p.data[n + k] - q.data[n + k]))); if (!d) continue; any++; if (d > 8) clear++; most = Math.max(most, d); const at = n / 4, u = at % p.width, v = (at - u) / p.width; box = [Math.min(box[0], u), Math.min(box[1], v), Math.max(box[2], u), Math.max(box[3], v)]; }
+      const all = p.data.length / 4; return any ? `${(any / all * 100).toFixed(2)}% of the points, ${(clear / all * 100).toFixed(2)}% by more than 8 of 255, at most ${most}, within ${box}` : 'the same picture in another file';
+    }, [a, b].map((d) => readFileSync(join(d, name)).toString('base64')));
+    console.log('DIFFERS ', name, seen);
+  }
+  await browser.close(); console.log(`${equal} equal, ${other} not`); process.exitCode = other ? 1 : 0;
+} else stop('build, take or compare?');
