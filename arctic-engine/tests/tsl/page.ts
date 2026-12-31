@@ -7,6 +7,7 @@ import { filmFinish, linearFinish, skyShareOf } from '../../tsl/finish.ts';
 import { airAt, airBetween, hidden, horizonLight, throughAir } from '../../tsl/haze.ts';
 import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from '../../tsl/optics.ts';
 import { shared, sharedList } from '../../tsl/uniforms.ts';
+import { LongWaves } from '../../water/long-waves.ts';
 import * as P from './plain.ts';
 
 const SIZE = 32;
@@ -18,7 +19,12 @@ const SKY = [0.38, 0.5, 0.64] as P.Three, GLOW = [0.56, 0.32, 0.1] as P.Three, L
 const light = (v: Row): P.Three => [v[0] ** 3 * 12, v[1] ** 3 * 12, v[2] ** 3 * 12], lightNode = (v: Vec4) => v.xyz.mul(v.xyz).mul(v.xyz).mul(12);
 const surface = (v: Vec4) => ({ light: lightNode(v), skyShare: v.w, opacity: v.w.mul(0.5) });
 
+const SWELL = new LongWaves([[0.075, 0.11, 0.03, 0.9], [0.06, -0.05, 0.16, -0.75], [0.026, 0.27, 0.19, 1.55]]); SWELL.time.value = 61.3; SWELL.much.value = 2.6;
+/** What floats is put on the plain height, so the water that is drawn has to have the same. The slopes are laid next to small steps in it. */
+const swellOf = (x: number, z: number) => { const h = (a: number, b: number) => SWELL.heightAt(a, b, 61.3), e = 1e-3; return [h(x, z), (h(x + e, z) - h(x - e, z)) / (2 * e), (h(x, z + e) - h(x, z - e)) / (2 * e)]; };
+
 const CASES: Case[] = [
+  { name: 'LongWaves', node: (v) => three(SWELL.at(v.xy.mul(80).sub(40))), plain: (v) => swellOf(v[0] * 80 - 40, v[1] * 80 - 40), off: 1e-4 },
   { name: 'fresnelSchlick', node: (v) => one(fresnelSchlick(v.x.mul(1.4).sub(0.2), v.y.mul(0.2))), plain: (v) => [P.fresnel(v[0] * 1.4 - 0.2, v[1] * 0.2)] },
   { name: 'absorptionTransmission', node: (v) => three(absorptionTransmission(vec3(...LOST), v.x.mul(30).sub(1))), plain: (v) => LOST.map((l) => P.left(l, v[0] * 30 - 1)) },
   { name: 'extinctionTransmission', node: (v) => one(extinctionTransmission(v.y.mul(0.1), v.x.mul(300))), plain: (v) => [P.left(v[1] * 0.1, v[0] * 300)] },

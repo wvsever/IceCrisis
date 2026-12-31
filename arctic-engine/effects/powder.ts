@@ -1,11 +1,12 @@
 import { Group, IcosahedronGeometry, InstancedBufferGeometry, Mesh, type Vector3 } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
-import { cameraPosition, cameraProjectionMatrix, cos, cross, dot, exp, float, max, mix, normalGeometry, normalize, positionGeometry, pow, select, sin, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cameraProjectionMatrix, cos, cross, dot, exp, float, max, mix, normalGeometry, normalize, positionGeometry, pow, select, sin, smoothstep, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { crystals, plumes, veils } from './ground-drift.ts';
 import { octagon, puffMesh, shadeMesh } from './puffs.ts';
 import { depthOf, dusted, RIGHT, sunny, UP, type Float, type Snowfield, type Vec2, type Vec3, type Vec4 } from './snowfield.ts';
 import { Swarm } from './swarm.ts';
+import { shared } from '../tsl/uniforms.ts';
 
 export type Kind = /** Fine snow that hangs in the air and drifts away. */ 'powder' | /** Lumps that fly in an arc and lie still. */ 'clods' | /** Sparks of ice from a ski or a stud. */ 'chips';
 export interface Burst { kind: Kind; /** How many. A part of one is kept until the next time. */ count: number; x: number; y: number; z: number; /** Metres a second. */ vx: number; vy: number; vz: number; /** How far they start from this place, and how much their speeds differ. */ wide: number; wild: number; /** Width of one in metres. */ size: number; /** Seconds. */ life: number }
@@ -20,7 +21,7 @@ const LONGEST = 0.05;
 /** All snow that flies, moved on the graphics card. Fine snow is drawn twice: as puffs, for the cloud, and as grains, which give it its sparkle. */
 export class Powder {
   readonly root = new Group();
-  private readonly time = uniform(0); private readonly tall = uniform(800);
+  private readonly time = shared(0); private readonly tall = shared(800);
   private readonly puffs: Swarm; private readonly grains: Swarm; private readonly clods: Swarm; private readonly meshes: Mesh[]; private shade!: Mesh;
   /** What each source still has to give, and where it was in which frame. */
   private readonly sources = new Map<number, { puffs: number; grains: number; clods: number; frame: number; x: number; y: number; z: number }>();
