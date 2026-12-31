@@ -19,7 +19,7 @@ All draw with `WebGPURenderer` and TSL on Three.js 0.188.0, WebGPU first. Only A
 
 | From | To | What |
 |---|---|---|
-| `games/common/` | Ice Race | `server/socket.ts`, `src/net/protocol.ts`, nine files of `src/view/` |
+| `games/common/` | Ice Race | Nine files of `src/view/`. `server/socket.ts` and the shared part of `src/net/protocol.ts` are in the engine since AE-08 |
 | Last Bear Standing | Ice Race | Seven files of `src/view/`; its browser test two more |
 | Arctic Rescue | Ice Race | Twelve files of `src/view/` |
 | `games/common/` | Arctic Leap | `game/src/rendering/fur-base.ts` |
@@ -44,7 +44,7 @@ Through these imports 30 Ice Race files reach the pages of the two games on foot
 | Particles on the graphics card | Two | AE-04A, AE-04B |
 | Sky, aurora, shadows | Five skies, two auroras, four approaches to shadow | AE-05B |
 | Bear: coat and movement | Four of each | AE-06 |
-| Server, rooms, connection, prediction | Ice Race; `games/common/` | AE-08 |
+| Server, rooms, connection, prediction | Ice Race; `arctic-engine/`, from `games/common/` | AE-08 |
 | Seeded chance, fixed step, angles | Small pieces in every game | AE-08 |
 | Sound primitives, model loading, model plugin for Vite | Three of each | AE-09 |
 | Capture tools | Six | AE-10 |
