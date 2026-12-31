@@ -2,6 +2,19 @@ name: Artwork QA
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    # The 2D artwork, its tools and what their tests import. `tools/*` is only the files directly in tools/.
+    paths:
+      - 'assets/**'
+      - 'candidates/**'
+      - 'references/**'
+      - 'validation/**'
+      - 'manifest.json'
+      - 'runtime-profiles.json'
+      - 'source-checksums.json'
+      - 'requirements.txt'
+      - 'tools/*'
+      - 'games/arctic-leap/factory/structural_ci_scope.py'
+      - '.github/workflows/artwork-qa.yml'
   workflow_dispatch:
     inputs:
       role:

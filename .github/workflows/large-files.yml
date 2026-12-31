@@ -1,0 +1,28 @@
+name: Large files
+# Every pull request, because a large file can be in any folder. The rule: docs/architecture/decisions/0006-large-files-stay-out-of-git.md
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: large-files-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: No large new files
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          # Sizes of new files are fetched one by one; the rest of the history is not needed.
+          filter: blob:none
+          sparse-checkout: tools/ci
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - run: python3 tools/ci/large_files.py --base "origin/$BASE_REF"

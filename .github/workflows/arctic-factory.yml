@@ -4,6 +4,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'arctic-factory/**'
+      - 'games/arctic-leap/factory/blender_archive.py'
       - '.github/workflows/arctic-factory*.yml'
   workflow_dispatch:
 permissions:

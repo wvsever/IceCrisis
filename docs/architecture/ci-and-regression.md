@@ -9,7 +9,6 @@ Only free GitHub runners, no paid service, no extra tools. Work is in [CI-01](..
 Gaps that matter for this programme:
 
 - A pull request that only touches `3d-factory/` starts the release guard and the 2D artwork checks, and nothing that tests a producer. AF-R01 adds the paths when it moves the code.
-- Some real dependencies do not start tests, such as Ice Race's rules or Arctic Leap's `fur-base.ts` for the games on foot.
 - Pull requests are tested on their own head and not together. Nothing tests `main` as a whole.
 - No check looks at a picture. A black screen was found by eye.
 - `main` is not protected. A red check does not stop a merge; it is up to whoever merges.
