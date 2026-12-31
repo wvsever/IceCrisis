@@ -53,9 +53,10 @@ export interface Mine { snow: Float; glow: Float; rough: Float; scale: Float; de
 /**
  * The nodes of ice, or of a glacier, which needs the attribute `deep`: 1 in the heart of a crevasse, 0 on open faces, below zero where the ice is thin.
  * Samples of the picture in each pixel: 7 for ice, 9 for a glacier, 8 for ground with bare earth, and 4 more where the earth shows.
+ * `world` is where the pattern lies: ice that drifts gives its own place, with the height over the sea, so the pattern goes along.
  */
-export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale, deep: uDeep, light: uLight }: Mine, glacier: boolean, bare: boolean) {
-  const map = clouds(), world = positionWorld;
+export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale, deep: uDeep, light: uLight }: Mine, glacier: boolean, bare: boolean, world: Vec3 = positionWorld) {
+  const map = clouds();
   // The normal of the shape itself, also seen from behind: snow lies on what points up.
   const wn = normalize(normalWorldGeometry).toVar(), up = wn.y, n = abs(wn).toVar(), least = min(n.x, min(n.y, n.z)).toVar();
   // The two sides that the surface faces most. The third would hardly show, and at the change its share is nothing.
@@ -143,7 +144,7 @@ export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale,
   // Tilted in view space against a slope given in the world.
   const v = cameraViewMatrix.mul(vec4(mix(mix(relief, drifts, iceSnow), stones.xyz.mul(1.15), open), 0)).xyz.toVar(), plain = normalView;
   // Light that has gone through: most at edges and thin places, and when you look towards the sun. Blue is what is left of it.
-  const rim = abs(dot(normalView, positionViewDirection)).oneMinus().toVar(), ray = normalize(world.sub(cameraPosition)), against = dot(ray, NOW.sun).max(0).toVar(), wrap = dot(wn, NOW.sun).mul(0.5).add(0.5);
+  const rim = abs(dot(normalView, positionViewDirection)).oneMinus().toVar(), ray = normalize(positionWorld.sub(cameraPosition)), against = dot(ray, NOW.sun).max(0).toVar(), wrap = dot(wn, NOW.sun).mul(0.5).add(0.5);
   const through = rim.mul(rim).mul(0.9).add(thin).mul(against.mul(against).mul(2.2).add(0.5)).add(wrap.mul(0.5)).add(0.35);
   return {
     colorNode: mix(iceTone, snow, iceSnow),

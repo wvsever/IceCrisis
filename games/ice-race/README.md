@@ -54,6 +54,7 @@ npx playwright install chromium
 node e2e/scenery.mjs                          # WebGPU in software
 node e2e/scenery.mjs --backend=webgl2         # WebGL 2 in software
 node e2e/scenery.mjs --course=harbour         # The other course
+node e2e/scenery.mjs --build=/tmp/preview      # A build in another folder, such as the one with Factory objects
 node e2e/scenery.mjs --gpu                    # WebGPU on the graphics card, in the installed Chrome
 ```
 
@@ -116,6 +117,7 @@ On both courses:
 - When and where ice falls follows from the time in the race and a number the server draws for each race (`src/sim/calving.ts`). The shader of the water uses the same waves as the rules; `src/view/calving.ts` draws the blocks.
 - The server passes on when the great collapses happen, as that depends on the boats. `src/view/collapse.ts` draws them; `src/view/land.ts` cuts the glacier into the parts that fall and the parts that stay.
 - `src/view/setting.ts` says what the landscape of a course has to give; `src/view/pack-ice.ts` and `src/view/harbour.ts` do so. The harbour is fetched when someone chooses it. `harbour-plan.ts` says where everything there stands, and `harbour-objects.ts` makes the houses, ships and the rest.
+- `src/view/passage.ts` is the landscape of Icebreaker Passage, a trial. `passage-plan.ts` says where everything stands and lists every lamp, on land (`LAMPS`) and on the ship (`SHIP_LAMPS`); `lamps.ts` makes their bodies and all lit glass, `icebreaker.ts` the ship, `floes.ts` the drifting ice and `passage-objects.ts` the rest. A thing with `userData.moves` is kept out of the baked shadows and of the mirror in the water; with `userData.mirrors` as well its reflection goes along with it.
 - `src/view/coast.ts` decides where the shore is stony or has old blue ice, and builds the village, the basalt, the ship and the lighthouse.
 - `src/view/land.ts` holds the mountains, landmarks, seals, gulls and snow in the air. It only draws; the rules know nothing of it.
 - `src/view/hull.ts` holds the boat. All boats share its shapes; only the paint and the number differ.

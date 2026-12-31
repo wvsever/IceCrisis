@@ -39,9 +39,12 @@ test('objects are used only when they are the described ones, with every part', 
 
 test('a folder with other files is never emptied', () => fixture(f => assert.rejects(build({ objects: f, surfaces: f, out: f }), /not an earlier preview/)));
 
-test('every thing in the plan of the harbour has a part', async () => {
-  const plan = await readFile(path('games/ice-race/src/view/harbour-plan.ts'), 'utf8'), sizes = /export const SIZES = \{([\s\S]*?)\} as const/.exec(plan)[1];
-  assert.deepEqual([...sizes.matchAll(/'?([\w-]+)'?: \[/g)].map(m => m[1]).sort(), Object.keys(SCENERY.harbour.parts).sort());
+test('every thing in the plan of a landscape has a part', async () => {
+  for (const [name, { view, parts, look }] of Object.entries(SCENERY)) {
+    const plan = await readFile(path(`games/ice-race/src/view/${view.replace('.ts', '-plan.ts')}`), 'utf8'), sizes = /export const SIZES = \{([\s\S]*?)\} as const/.exec(plan)[1];
+    assert.deepEqual([...sizes.matchAll(/'?([\w-]+)'?: \[/g)].map(m => m[1]).sort(), Object.keys(parts).sort(), name);
+    for (const thing of look?.sails ?? []) assert.ok(parts[thing], thing);
+  }
 });
 
 test('only the import of the objects is replaced, and a build without it fails', async () => {

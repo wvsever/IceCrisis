@@ -84,8 +84,11 @@ class StructureMaterial extends MeshStandardNodeMaterial {
   setupSpecular(...given) { super.setupSpecular(...given); specularColorBlended.assign(mix(specularColorBlended, vec3(0.15), this.glazed)); }
 }
 
-/** `shared` comes from createMaterials(): its masks, macro noise, snow and finishing, so structures match the landscape. */
-export function createStructureMaterial({ colour, relief, grime }, { mask, macro, snowSurface, snowCover, finish }) {
+/**
+ * `shared` comes from createMaterials(): its masks, macro noise, snow and finishing, so structures match the landscape.
+ * `place`: where the dirt lies. Something that sails gives its own place, so that the dirt goes along with it.
+ */
+export function createStructureMaterial({ colour, relief, grime }, { mask, macro, snowSurface, snowCover, finish, place = positionWorld }) {
   const exposure = uniform(0), size = colour.image.width, measured = new Map(relief.userData.surfaces.map(s => [s.name, s]));
   const rows = f => uniformArray(SURFACES.map(([name]) => new Vector4(...f(LOOK[name], measured.get(name) ?? { luminance: 1, variance: 0 }))));
   // Whatever is constant over a triangle is worked out per vertex: the surface's row of the table, and the paint in linear light.
@@ -138,7 +141,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   // One noise lookup serves both: streaks down a wall, or what stands in the room behind a window. A second one is the finest
   // break-up of stains, drawn out into runs on steel, the frost on a pane, or the relief of snow.
   const own = at.mul(mix(float(1), float(4), solid)).toVar();                     // metres along the surface
-  const grimeAt = texture(grime, select(glass.greaterThan(0.5), hit.xy.add(vec2(hit.z.mul(0.8), window_.x)).div(4.2), select(snowy.add(icy).add(is('roofing')).greaterThan(0.5), vec2(own.dot(vec2(0.86, 0.5)), own.dot(vec2(-0.5, 0.86))).div(mix(mix(float(1.31), float(0.29), icy), float(2.3), is('roofing'))), vec2(P.x.add(P.z.mul(0.62)).div(4.3), P.y.div(43))))).toVar();
+  const grimeAt = texture(grime, select(glass.greaterThan(0.5), hit.xy.add(vec2(hit.z.mul(0.8), window_.x)).div(4.2), select(snowy.add(icy).add(is('roofing')).greaterThan(0.5), vec2(own.dot(vec2(0.86, 0.5)), own.dot(vec2(-0.5, 0.86))).div(mix(mix(float(1.31), float(0.29), icy), float(2.3), is('roofing'))), vec2(place.x.add(place.z.mul(0.62)).div(4.3), place.y.div(43))))).toVar();
   const fine = texture(grime, select(glass.greaterThan(0.5), pane.div(0.34).add(window_.mul(0.37)), own.div(mix(mix(vec2(2.3), vec2(1.4, 11), is('painted-steel')), vec2(0.47), snowy.add(icy)).mul(is('roofing').add(sheet.mul(N.y.max(0))).mul(-0.7).add(1))))).toVar();
   const wall = N.y.abs().oneMinus().mul(3).saturate().toVar(), streak = smoothstep(0.42, 0.75, grimeAt.r).mul(wall).toVar();
   const patchy = macro(36, 'a').toVar(), large = macro(140, 'g').toVar();
