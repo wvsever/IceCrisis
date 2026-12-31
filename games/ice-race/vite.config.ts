@@ -1,26 +1,11 @@
-import { copyFileSync, createReadStream, mkdirSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { Plugin } from 'vite';
+import { sharedModels } from '../../tools/assets/vite.ts';
 import { defineConfig } from 'vitest/config';
 import { runGame } from './server/game.ts';
 import { tryOut } from './src/sim/courses.ts';
 
-/** The approved models live with Arctic Leap. They are read from there, unchanged, so there is one copy in the repository. */
 const MODELS = ['polar-bear-cub.glb', 'ice-floe-a.glb', 'iceberg.glb', 'arctic-fish.glb'];
-const source = (file: string) => new URL(`../arctic-leap/game/public/models/${file}`, import.meta.url);
-const models: Plugin = {
-  name: 'approved-models',
-  configureServer(server) {
-    server.middlewares.use((request, response, next) => {
-      const file = MODELS.find((m) => request.url?.split('?')[0] === `/models/${m}`);
-      if (file) createReadStream(source(file)).pipe(response); else next();
-    });
-  },
-  writeBundle(options) {
-    mkdirSync(`${options.dir}/models`, { recursive: true });
-    for (const m of MODELS) copyFileSync(source(m), `${options.dir}/models/${m}`);
-  },
-};
 /** `npm run dev` also runs the races. */
 const races: Plugin = {
   name: 'races',
@@ -33,7 +18,7 @@ export default defineConfig({
   // The Arctic Engine lies outside the game, and uses the game's three.js.
   resolve: { dedupe: ['three'] },
   server: { fs: { allow: ['../..'] } },
-  plugins: [models, races],
+  plugins: [sharedModels(MODELS), races],
   test: { include: ['tests/**/*.test.ts'] },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200, modulePreload: false },
 });
