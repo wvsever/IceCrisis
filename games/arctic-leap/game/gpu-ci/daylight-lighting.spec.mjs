@@ -11,7 +11,7 @@ test('GPU-06 daylight and numeric cloud transmission on actual requested backend
   try {
     expect(['webgpu', 'webgl2']).toContain(requested);
     expect(process.env.HEAD_SHA).toMatch(/^[a-f0-9]{40}$/);
-    await build({ configFile: false, publicDir: false, base: '/', build: {
+    await build({ configFile: false, resolve: { dedupe: ['three'] }, publicDir: false, base: '/', build: {
       outDir, target: 'es2022', rollupOptions: { input: resolve('e2e/fixtures/gpu06-daylight.html') },
     } });
     server = await preview({ configFile: false, publicDir: false, base: '/', build: { outDir },
