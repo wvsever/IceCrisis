@@ -4,7 +4,7 @@
 
 | Step | When | What happens |
 |---|---|---|
-| Take in | A push to `remote-factory/requests/<session>` | Is the sender a person who may write to this repository? Does the push add only valid request files? What does "Frost" mean at that commit? The answer goes into the ledger |
+| Take in | A push to `remote-factory/requests/<session>` | Is the sender a person who may write to this repository? Does the push add only valid request files? What does "Frost", or the landscape, mean at that commit? The answer goes into the ledger |
 | Start | After every step, if there is room | The reservation and the complete dispatch are stored first, then the workflow is started once on `main` |
 | Collect | When a capture run ends, and every two hours | The run is looked up, the archives are downloaded and every picture is checked. Only then does the request succeed |
 
@@ -22,7 +22,7 @@ The branch `remote-factory/responses` holds everything that must be remembered. 
 In `limits` of the registry, and `budget` for each operation. The budget is what a run reserves; `measured` names the run it was derived from.
 
 - 24 requests a day are accepted. The next one is rejected with `DAILY_REQUEST_LIMIT`.
-- 240 runner minutes a day and 2 GB of artifacts that GitHub still keeps. One capture reserves 40 minutes and 80 MB; the measured one took 12 minutes and 52 MB.
+- 240 runner minutes a day and 2 GB of artifacts that GitHub still keeps. A capture of Frost reserves 40 minutes and 80 MB; the measured one took 12 minutes and 52 MB. A landscape view reserves 20 minutes and 20 MB; the measured one took 6 minutes and 3 MB.
 - One capture at a time for each game, two in total, and none while more than 40 runs wait at GitHub. A request that finds no room waits, and expires after a day.
 - A run that has not finished six hours after its start was asked is cancelled.
 

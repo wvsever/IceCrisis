@@ -4,7 +4,7 @@ The [specification](../../remote-factory/README.md) stays as it is. This page sa
 
 ## Today
 
-The [gateway](../../remote-factory/docs/gateway.md) takes a request, starts the workflow and collects the receipt. It is tested with an invented GitHub, still switched off with `if: ${{ false }}`, and has never run. `operations.json` knows one operation, `visual.capture`, with a budget. The other ten names are plans.
+The [gateway](../../remote-factory/docs/gateway.md) takes a request, starts the workflow and collects the receipt. `operations.json` knows two operations, each with a budget: `visual.capture` for Frost in Arctic Leap, and `landscape.capture` for one view of an Arctic Factory landscape. The other names are plans. [#876](https://github.com/wvsever/IceCrisis/issues/876) holds the evidence of real requests.
 
 Agents that can push a branch or start a workflow already get pictures from the existing workflows. The gateway matters for agents that can only commit files through a connector. That is why it does not hold up anything else in this programme.
 
