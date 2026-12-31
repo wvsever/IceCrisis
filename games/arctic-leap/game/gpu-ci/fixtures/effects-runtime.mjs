@@ -3,6 +3,7 @@ import { RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { Effects, EFFECTS } from '../../src/rendering/effects.ts';
 import { NativeCompute } from '../../src/rendering/native-compute.ts';
 import { createComputeSnowfall } from '../../src/rendering/effects/snowfall-compute.ts';
+import { createComputeBursts } from '../../src/rendering/effects/burst-compute.ts';
 import { createNodeEffectMaterials } from '../../src/rendering/effects/node-factory.ts';
 import { floePose, floeTop } from '../../src/simulation/course.ts';
 import { createGame } from '../../src/simulation/simulation.ts';
@@ -62,7 +63,7 @@ async function initialize() {
   camera.coordinateSystem = renderer.coordinateSystem;
   camera.updateProjectionMatrix();
   const names = ['prints', 'foam', 'air', 'snowfall'];
-  let effects, meshes, baseline, disposed = false, compute, computedSnowfall;
+  let effects, meshes, baseline, disposed = false, compute, computedSnowfall, computedBursts;
   const release = () => {
     if (!effects) return;
     scene.remove(effects.group);
@@ -75,9 +76,9 @@ async function initialize() {
     meshes = [];
   };
   const make = () => {
-    effects = new Effects(course, 'high', undefined, undefined, createNodeEffectMaterials(undefined, computedSnowfall));
+    effects = new Effects(course, 'high', undefined, undefined, createNodeEffectMaterials(undefined, computedSnowfall, computedBursts));
     meshes = effects.group.children.filter(child => child instanceof Mesh);
-    if (meshes.length !== names.length || meshes.some(mesh => !mesh.material.isNodeMaterial)) throw Error('Expected four node material passes');
+    if (meshes.length !== names.length || meshes.some(mesh => !mesh.material.isNodeMaterial)) throw Error('Unexpected node effect passes');
     scene.add(effects.group);
   };
   const seedEvents = () => {
@@ -109,6 +110,7 @@ async function initialize() {
     const visibility = meshes.map(mesh => mesh.visible);
     const counts = meshes.map(mesh => mesh.geometry.instanceCount);
     const capacities = [effects.prints.capacity, effects.foam.capacity, effects.air.capacity, meshes[3].geometry.instanceCount];
+    if (computedBursts) capacities.push(computedBursts.capacity);
     if (fullCapacity) meshes.forEach((mesh, i) => { mesh.geometry.instanceCount = capacities[i]; });
     const alive = { prints: effects.prints.alive(time), foam: effects.foam.alive(time), air: effects.air.alive(time) };
     for (let i = 0; i < meshes.length; i++) meshes[i].visible = visibility[i] && (pass === 'all' || pass === names[i]);
@@ -127,7 +129,7 @@ async function initialize() {
       }
       ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
       const submittedInstances = meshes.reduce((sum, mesh) => sum + (mesh.visible ? mesh.geometry.instanceCount : 0), 0);
-      return { actual, pass, time, changed, hash, draws, triangles, alive, visible: visibility, fullCapacity, submittedInstances, instanceAttributeBytes, capacities, nativeSnowfall: computedSnowfall ? compute.snapshot() : null };
+      return { actual, pass, time, changed, hash, draws, triangles, alive, visible: visibility, fullCapacity, submittedInstances, instanceAttributeBytes, capacities, nativeSnowfall: computedSnowfall ? compute.snapshot() : null, ...(computedBursts ? { nativeBursts: computedBursts.snapshot() } : {}) };
     } finally { meshes.forEach((mesh, i) => { mesh.visible = visibility[i]; mesh.geometry.instanceCount = counts[i]; }); }
   };
   window.drawEffects = frame;
@@ -154,7 +156,7 @@ async function initialize() {
     if (!device || actual !== 'webgpu' || computedSnowfall) throw Error('Native snowfall requires a fresh WebGPU experiment');
     const capacity = EFFECTS.high.flakes;
     // Fixture-only exact storage ceiling, not a proposed hardware budget.
-    compute = new NativeCompute(renderer, device, capacity * 16);
+    compute = new NativeCompute(renderer, device, capacity * 16 + EFFECTS.high.air * 64);
     computedSnowfall = createComputeSnowfall(compute, capacity);
     release();
     make();
@@ -163,6 +165,29 @@ async function initialize() {
     await renderer.compileAsync(scene, camera);
     return compute.snapshot();
   });
+  window.enableComputeBursts = () => checked(async () => {
+    if (!device || actual !== 'webgpu' || !compute || computedBursts) throw Error('Native bursts require the admitted experimental session');
+    computedBursts = createComputeBursts(compute, EFFECTS.high.air);
+    release();
+    names.push('native-burst');
+    make();
+    window.seedLandingEffects();
+    update(0.25);
+    await renderer.compileAsync(scene, camera);
+    return compute.snapshot();
+  });
+  window.inspectNativeBursts = () => checked(async () => {
+    if (!computedBursts) throw Error('Native burst experiment not enabled');
+    const data = new Float32Array(await renderer.getArrayBufferAsync(computedBursts.storageAttribute));
+    let occupied = 0;
+    for (let i = 0; i < computedBursts.capacity; i++) if (data[i * 16 + 7] > 0) occupied++;
+    return { occupied, finite: data.every(Number.isFinite), bytes: data.byteLength, allZero: data.every(v => v === 0) };
+  });
+  window.seedNativeSplash = (count = 1) => {
+    effects.reset();
+    for (let i = 0; i < count; i++)
+      effects.handle({ type: 'splash', position: water, speed: 7 }, 0.1);
+  };
   window.disposeEffects = () => {
     if (disposed) return;
     disposed = true;

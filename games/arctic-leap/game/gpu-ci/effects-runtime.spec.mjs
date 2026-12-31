@@ -8,7 +8,7 @@ const requested = process.env.GPU_CI_BACKEND;
 test('GPU-07 all pooled effect passes render on the actual requested backend', async ({ page, browser }, info) => {
   const outDir = await mkdtemp(join(tmpdir(), 'arctic-effects-'));
   let server, status;
-  const errors = [], external = [], frames = [], nativeSnowfallFrames = [];
+  const errors = [], external = [], frames = [], nativeSnowfallFrames = [], nativeBurstFrames = [];
   try {
     await build({ configFile: false, publicDir: false, base: '/', build: {
       outDir, target: 'es2022', rollupOptions: { input: resolve('gpu-ci/fixtures/effects-runtime.html') },
@@ -30,7 +30,7 @@ test('GPU-07 all pooled effect passes render on the actual requested backend', a
       const result = await page.evaluate(({ pass, time, phase, fullCapacity }) => window.drawEffects(pass, time, phase, fullCapacity), { pass, time, phase, fullCapacity });
       // Only comparable shared-pool frames belong in the cross-backend projection.
       // Preserve native-only captures in the same exact-head witness separately.
-      (result.nativeSnowfall === null ? frames : nativeSnowfallFrames).push(result);
+      (result.nativeBursts ? nativeBurstFrames : result.nativeSnowfall === null ? frames : nativeSnowfallFrames).push(result);
       expect(result.actual).toBe(requested);
       expect(result.draws, JSON.stringify(result)).toBeGreaterThan(0);
       expect(result.changed, JSON.stringify(result)).toBeGreaterThan(0);
@@ -108,18 +108,47 @@ test('GPU-07 all pooled effect passes render on the actual requested backend', a
       const nativeRecreated = await draw('snowfall', 1.55, 'ar10-compute-recreated');
       expect(nativeRecreated.hash).toBe(nativeSnow.hash);
       expect(nativeRecreated.nativeSnowfall.resourceCount).toBe(1);
+      const burstInit = await page.evaluate(() => window.enableComputeBursts());
+      expect(burstInit).toMatchObject({ resourceCount: 2, reservedBytes: 600 * 16 + 400 * 64, uncapturedErrors: 0 });
+      const gpuLanding = await draw('native-burst', 0.25, 'ar10-gpu-landing');
+      expect(gpuLanding.nativeBursts).toMatchObject({ capacity: 400, events: 1, emitted: 40, overwritten: 0 });
+      expect(gpuLanding.alive.air).toBe(0);
+      expect(await page.evaluate(() => window.inspectNativeBursts())).toMatchObject({ occupied: 40, finite: true, bytes: 25600 });
+      const gpuPaused = await draw('native-burst', 0.25, 'ar10-gpu-landing-paused');
+      expect(gpuPaused.hash).toBe(gpuLanding.hash);
+      expect(gpuPaused.nativeSnowfall.tslDispatches).toBe(gpuLanding.nativeSnowfall.tslDispatches);
+      await page.evaluate(() => window.seedLandingEffects());
+      const gpuReplay = await draw('native-burst', 0.25, 'ar10-gpu-landing-replay');
+      expect(gpuReplay.hash).toBe(gpuLanding.hash);
+      await page.evaluate(() => window.seedNativeSplash());
+      const gpuSplash = await draw('native-burst', 0.3, 'ar10-gpu-splash');
+      expect(gpuSplash.nativeBursts).toMatchObject({ events: 1, emitted: 110, overwritten: 0 });
+      expect(gpuSplash.alive.air).toBe(0);
+      await page.evaluate(() => window.seedNativeSplash(5));
+      const gpuSaturated = await draw('native-burst', 0.3, 'ar10-gpu-saturated');
+      expect(gpuSaturated.nativeBursts).toMatchObject({ capacity: 400, events: 5, emitted: 550, overwritten: 150, next: 150 });
+      expect(gpuSaturated.submittedInstances).toBe(400);
+      expect(gpuSaturated.nativeSnowfall.reservedBytes).toBe(burstInit.reservedBytes);
+      expect(gpuSaturated.nativeSnowfall.uncapturedErrors).toBe(0);
+      expect(await page.evaluate(() => window.inspectNativeBursts())).toMatchObject({ occupied: 400, finite: true, bytes: 25600 });
+      await page.evaluate(() => window.seedNativeSplash(0));
+      const empty = await page.evaluate(() => window.drawEffects('native-burst', 0.3));
+      expect(empty.changed).toBe(0);
+      expect(empty.submittedInstances).toBe(0);
+      expect(await page.evaluate(() => window.inspectNativeBursts())).toMatchObject({ occupied: 0, allZero: true });
     } else {
       expect(first.nativeSnowfall).toBeNull();
       await expect(page.evaluate(() => window.enableComputeSnowfall())).rejects.toThrow('Native snowfall requires');
     }
     expect(nativeSnowfallFrames).toHaveLength(requested === 'webgpu' ? 5 : 0);
+    expect(nativeBurstFrames).toHaveLength(requested === 'webgpu' ? 5 : 0);
     expect(frames.every(frame => frame.nativeSnowfall === null)).toBe(true);
     await page.evaluate(() => { window.disposeEffects(); window.disposeEffects(); });
     await expect(page.locator('canvas')).toHaveCount(0);
     expect(errors).toEqual([]);
     expect(external).toEqual([]);
   } finally {
-    const report = { head: process.env.HEAD_SHA ?? null, browser: browser.version(), requested, status, frames, nativeSnowfallFrames, errors, external,
+    const report = { head: process.env.HEAD_SHA ?? null, browser: browser.version(), requested, status, frames, nativeSnowfallFrames, nativeBurstFrames, errors, external,
       environment: 'software CI, isolated shared Effects runtime, not integrated gameplay or hardware performance' };
     await writeFile(info.outputPath('effects-runtime.json'), JSON.stringify(report, null, 2));
     await info.attach('effects-runtime-witness', { body: JSON.stringify(report), contentType: 'application/json' });
