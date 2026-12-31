@@ -3,16 +3,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - 'games/arctic-leap/**'
-      - '3d-factory/**'
-      - '.github/workflows/arctic-leap-readiness.yml'
-      - 'tools/publish_artwork.py'
-      - 'tools/transfer_binary.py'
-  push:
-    branches: [main]
-    paths:
-      - 'games/arctic-leap/**'
-      - '3d-factory/**'
+      # No release is planned, so the report is made by hand. Its own code is still tested.
+      - '3d-factory/readiness.py'
+      - '3d-factory/test_readiness.py'
       - '.github/workflows/arctic-leap-readiness.yml'
   workflow_dispatch:
 permissions:
