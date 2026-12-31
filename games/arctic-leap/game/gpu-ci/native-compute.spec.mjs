@@ -35,6 +35,20 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test(AR01_TEST, async ({ browser },
     expect(result.schedule.order).toEqual(['add','multiply']);
     expect(result.scheduleValidation).toBeNull();
     expect(result.scheduleDisposed.reservedBytes).toBe(0);
+    expect(result.beforeRelease.profiling.encoded).toMatchObject({ directDispatches: 1, indirectDispatches: 1 });
+    expect(result.beforeRelease.profiling.workloads).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: 'native:gpu-generated indirect and copy', submissions: 1, cpuSubmission: expect.objectContaining({ samples: 1 }) }),
+      expect.objectContaining({ label: 'tsl:tsl-affine', submissions: 2, cpuSubmission: expect.objectContaining({ samples: 2 }) }),
+      expect.objectContaining({ label: 'compile:initialize', compilations: 1, shaderDiagnostics: expect.objectContaining({ samples: 1 }), pipelineCreation: expect.objectContaining({ samples: 1 }) }),
+    ]));
+    expect(result.profileValidation).toBeNull();
+    expect(result.profileAfter).toMatchObject({ reservedBytes: 4, resourceCount: 1, submissions: 1,
+      profiling: { encoded: { directDispatches: 1, indirectDispatches: 0 } } });
+    if (result.profileTimestampSupported) {
+      expect(['available', 'discarded']).toContain(result.profileProbe.status);
+      if (result.profileProbe.status === 'available') expect(result.profileProbe.elapsedMs).toBeGreaterThan(0);
+      else expect(result.profileProbe.elapsedMs).toBeNull();
+    } else expect(result.profileProbe).toEqual({ status: 'unsupported', elapsedMs: null });
     expect(result.draw.direct).toEqual([255,0,0,255]);
     expect(result.draw.indexed).toEqual([255,0,0,255]);
     expect(result.draw.zeroInstances).toEqual([0,0,0,255]);
@@ -44,7 +58,7 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test(AR01_TEST, async ({ browser },
     const path = info.outputPath('ar01-native-compute.json');
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, JSON.stringify({ head: process.env.HEAD_SHA ?? null, requested: 'webgpu',
-      browser: browser.version(), environment: 'software CI; native pass timestamps where available, CPU submit time separately, logical reservations not VRAM or hardware performance', result, errors }, null, 2));
+      browser: browser.version(), environment: 'software CI; native pass and isolated probe timestamps where available, CPU submission separately, logical reservations not VRAM or hardware performance', result, errors }, null, 2));
     await info.attach(AR01_WITNESS, { path, contentType: 'application/json' });
     await page.close();
     await server.close();
