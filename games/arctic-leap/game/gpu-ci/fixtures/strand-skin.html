@@ -9,6 +9,9 @@ import { sampleStrandRoots } from '../../src/rendering/strand-roots.ts';
 import { strandRibbons } from '../../src/rendering/strand-ribbons.ts';
 import { posedStrandReference } from '../../src/rendering/strand-skin.ts';
 import { createNativeStrandSkin } from '../../src/rendering/strand-skin-compute.ts';
+import { NativeFurGuides } from '../../src/rendering/fur-motion-compute.ts';
+import { FurMotionHistory } from '../../src/rendering/fur-motion.ts';
+import { dynamicStrandPosition } from '../../src/rendering/strand-dynamics-node.ts';
 const expected='c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711';
 let session;
 async function initialize(){
@@ -53,7 +56,31 @@ async function initialize(){
   scene.add(new HemisphereLight(0xe4f0ff,0xa9a196,2));const key=new DirectionalLight(0xffefd7,3);key.position.set(3,5,4);scene.add(key);
   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;document.body.append(canvas);const ctx=canvas.getContext('2d');
   const errors=[];device.addEventListener('uncapturederror',e=>errors.push(e.error.message));
-  window.drawFrostStrands=async(time,showCards,showStrands)=>{
+  let guides, dynamic, dynamicMaterial;
+  window.enableFrostDynamics=()=>{
+    if(guides)throw Error('Frost dynamics already enabled');
+    guides=new NativeFurGuides(compute,'ar03-adult-guides',new FurMotionHistory().snapshot());
+    dynamic=dynamicStrandPosition(guides,attached);
+    dynamicMaterial=new MeshBasicNodeMaterial({side:DoubleSide});
+    dynamicMaterial.positionNode=dynamic.position;
+    dynamicMaterial.colorNode=material.colorNode;
+    overlay.material=dynamicMaterial;
+    return compute.snapshot();
+  };
+  window.advanceFrostGuides=(end,sign)=>{
+    if(!guides||!Number.isSafeInteger(end)||end<=guides.committedTick||end-guides.committedTick>120||![-1,1].includes(sign))
+      throw Error('Invalid diagnostic guide advance');
+    for(let tick=guides.committedTick+1;tick<=end;tick++){
+      if(!guides.advance(tick,{short:[.06*sign,0],long:[.17*sign,0],shortRate:16,longRate:8}))
+        throw Error('Rejected guide tick '+tick);
+    }
+    return compute.snapshot();
+  };
+  window.drawFrostStrands=async(time,showCards,showStrands,frame)=>{
+    if(dynamic){
+      if(!frame)throw Error('Missing dynamics frame');
+      dynamic.setFrame(frame);
+    }else if(frame)throw Error('Dynamics not enabled');
     mixer.setTime(time);scene.updateMatrixWorld(true);
     for(const card of cards)card.visible=showCards;overlay.visible=showStrands;
     device.pushErrorScope('validation');
@@ -76,12 +103,12 @@ async function initialize(){
       }
       let pixelHash=2166136261;for(const value of rgba)pixelHash=Math.imul(pixelHash^value,16777619);
       let frameHash=2166136261;for(const value of new Uint8Array(actual.buffer))frameHash=Math.imul(frameHash^value,16777619);
-      return {actual:session.diagnostics.backend,time,showCards,showStrands,finite,maxError,maxRootError,pixelHash:pixelHash>>>0,frameHash:frameHash>>>0,
+      return {actual:session.diagnostics.backend,time,showCards,showStrands,guideTick:guides?.committedTick??null,guideFrame:frame??null,finite,maxError,maxRootError,pixelHash:pixelHash>>>0,frameHash:frameHash>>>0,
         triangles:renderer.info.render.triangles,rootCount,logicalBytes:attached.logicalBytes,paletteUploadBytes:attached.paletteUploadBytes,
         snapshot:compute.snapshot(),gpuExecutionMs:null,physicalVramBytes:null};
     }finally{const validation=await device.popErrorScope();if(validation)errors.push(validation.message);if(errors.length)throw Error(errors.join('; '));}
   };
-  window.disposeFrostStrands=()=>{mixer.stopAllAction();body.remove(overlay);ribbons.geometry.dispose();material.dispose();
+  window.disposeFrostStrands=()=>{mixer.stopAllAction();body.remove(overlay);ribbons.geometry.dispose();material.dispose();dynamicMaterial?.dispose();
     for(const g of new Set(meshes.map(m=>m.geometry)))g.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();for(const s of skeletons)s.dispose();
     renderer.setRenderTarget(null);target.dispose();session.dispose();session=null;};
   window.frostStrandStatus={status:'ready',actual:session.diagnostics.backend,identity:session.diagnostics.rendererIdentity,stage:'DEV',revision:'51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d',runtimeSha256:hash,clip:clip.name,duration:clip.duration,cards:cards.length};
