@@ -1,0 +1,114 @@
+/** The shape of a drawn floe. It is the floe of the rules: nothing of it lies outside its outline, and its top is worn back no more than a paw is wide. */
+import { BufferAttribute, BufferGeometry } from 'three';
+import { depth, TOP, type Floe } from '../sim/floes.ts';
+import { ROUND } from './ice-surface.ts';
+
+/** Chance from 0 to 1, the same for the same number. Without a sine, as one floe asks for thousands. */
+const hash = (n: number) => { let v = n * 0.1031 + 0.137; v -= Math.floor(v); v *= v + 33.33; v *= v + v; return v - Math.floor(v); };
+const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Soft noise from 0 to 1 with a bump in each unit. */
+const value = (x: number, z: number, s: number) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), at = (di: number, dj: number) => hash((i + di) * 1.731 + (j + dj) * 7.193 + s * 3.37); return (at(0, 0) * (1 - a) + at(1, 0) * a) * (1 - b) + (at(0, 1) * (1 - a) + at(1, 1) * a) * b; };
+/** How high the snow lies above the ice of the rules, by its place in the world, so two halves of a floe still match. Paws sink in a little and never float. */
+const drift = (x: number, z: number) => -0.01 + 0.1 * value(x * 0.31 + z * 0.12, z * 0.42 - x * 0.16, 1) * (0.4 + 0.6 * value(x * 0.11, z * 0.13, 2)) + 0.02 * value(x * 0.9, z * 1.1, 3);
+
+/** One place on the rim: where the rules end (x, z), which way is out, metres from the first one, and how far it is worn back. `whole` is the way round. */
+interface Rim { x: number; z: number; nx: number; nz: number; s: number; worn: number; whole: number }
+export function rimOf(f: Floe, step = 0.34): Rim[] {
+  const c = f.shape, out: Rim[] = [], count = c.length / 2, off = f.id * 57.31;
+  // Corners have been knocked off: each side ends a little before it meets the next.
+  const blunt = Array.from({ length: count }, (_, n) => 0.22 + 0.2 * hash(f.id * 5.3 + n));
+  let s = 0;
+  for (let n = 0; n < count; n++) {
+    const m = (n + 1) % count, ax = c[n * 2]!, az = c[n * 2 + 1]!, ex = c[m * 2]! - ax, ez = c[m * 2 + 1]! - az, l = Math.hypot(ex, ez) || 1, nx = ez / l, nz = -ex / l, a = Math.min(blunt[n]!, l * 0.3), b = l - Math.min(blunt[m]!, l * 0.3), steps = Math.max(1, Math.min(260, Math.round((b - a) / step)));
+    for (let k = 0; k <= steps; k++) {
+      // Not evenly spaced, or the breaks would be.
+      const t = a + ((b - a) * (k + (k && k < steps ? (hash(off + n * 91 + k) - 0.5) * 0.75 : 0))) / steps, at = s + t;
+      // Long shallow bays, straight breaks between corners, and here and there a bite.
+      const bite = hash(off + Math.floor(at / 1.7) * 3.1) < 0.4 ? smooth(0.5, 0.2, Math.abs(((at / 1.7) % 1) - 0.5)) * 0.075 : 0, worn = Math.min(0.16, 0.008 + 0.055 * value(at * 0.45, off, 4) + 0.05 * hash(off + n * 37 + k * 1.7) + bite);
+      out.push({ x: ax + (ex / l) * t, z: az + (ez / l) * t, nx, nz, s: at, worn, whole: 0 });
+    }
+    s += l;
+  }
+  // At a corner the way out turns halfway.
+  return out.map((r, k) => { const p = out[(k + out.length - 1) % out.length]!, q = out[(k + 1) % out.length]!, x = p.nx + r.nx + q.nx, z = p.nz + r.nz + q.nz, l = Math.hypot(x, z) || 1; return { ...r, nx: x / l, nz: z / l, whole: s }; });
+}
+
+/** Grows by itself; a list of numbers would be copied once more. */
+class Build {
+  at = new Float32Array(36000); normal = new Float32Array(36000); face = new Float32Array(48000); index = new Uint32Array(60000); points = 0; corners = 0;
+  point(x: number, y: number, z: number, u: number, v: number, kind: number, thin: number) {
+    const n = this.points++; if (n * 3 + 3 > this.at.length) { this.at = more(this.at); this.normal = more(this.normal); this.face = more(this.face); }
+    this.at[n * 3] = x; this.at[n * 3 + 1] = y; this.at[n * 3 + 2] = z; this.face[n * 4] = u; this.face[n * 4 + 1] = v; this.face[n * 4 + 2] = kind; this.face[n * 4 + 3] = thin; return n;
+  }
+  triangle(a: number, b: number, c: number) { if (this.corners + 3 > this.index.length) { const i = new Uint32Array(this.index.length * 2); i.set(this.index); this.index = i; } this.index[this.corners++] = a; this.index[this.corners++] = b; this.index[this.corners++] = c; }
+  done() {
+    const { at, points, corners, index } = this, normal = this.normal.fill(0, 0, points * 3);
+    for (let n = 0; n < corners; n += 3) {
+      const a = index[n]! * 3, b = index[n + 1]! * 3, c = index[n + 2]! * 3, ux = at[b]! - at[a]!, uy = at[b + 1]! - at[a + 1]!, uz = at[b + 2]! - at[a + 2]!, vx = at[c]! - at[a]!, vy = at[c + 1]! - at[a + 1]!, vz = at[c + 2]! - at[a + 2]!, x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+      for (const k of [a, b, c]) { normal[k]! += x; normal[k + 1]! += y; normal[k + 2]! += z; }
+    }
+    for (let k = 0; k < points * 3; k += 3) { const l = Math.hypot(normal[k]!, normal[k + 1]!, normal[k + 2]!) || 1; normal[k]! /= l; normal[k + 1]! /= l; normal[k + 2]! /= l; }
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(at.slice(0, points * 3), 3)); g.setAttribute('normal', new BufferAttribute(normal.slice(0, points * 3), 3)); g.setAttribute('face', new BufferAttribute(this.face.slice(0, points * 4), 4));
+    g.setIndex(new BufferAttribute(points > 65535 ? index.slice(0, corners) : new Uint16Array(index.subarray(0, corners)), 1)); this.points = this.corners = 0; return g;
+  }
+}
+const more = (a: Float32Array) => { const b = new Float32Array(a.length * 2); b.set(a); return b; };
+/** Used again for every floe, one after the other. */
+const build = new Build();
+
+export function floeGeometry(f: Floe): BufferGeometry {
+  const b = build, rim = rimOf(f), n = rim.length, big = f.r > 40, off = f.id * 57.31, tall = (x: number, z: number) => TOP + drift(f.x + x, f.z + z);
+  // The top, in rings from the snow lip to the middle. Further in half as many points do, then a quarter.
+  const lip: readonly [number, number][] = [[0, -0.05], [0.035, -0.012], [0.12, 0.008], [0.36, 0]], inner = big ? [0.03, 0.09, 0.2, 0.36, 0.56, 0.78] : [0.17, 0.34, 0.55, 0.78];
+  let last = -1, wide = n, step = 1;
+  const join = (from: number, many: number, to: number, fewer: number) => { for (let k = 0; k < many; k++) { const c = (k + 1) % many, i = Math.floor((k * fewer) / many), j = Math.floor(((k + 1) * fewer) / many) % fewer; b.triangle(from + k, to + i, from + c); if (i !== j) b.triangle(from + c, to + i, to + j); } };
+  lip.forEach(([back, up], r) => {
+    const from = b.points;
+    for (const [k, e] of rim.entries()) {
+      // Towards the middle, as that is always inside. The lip crumbles: in places it has sunk or broken off, in others the wind has banked snow up.
+      const o = back * (0.7 + 0.6 * hash(off + k * 2.3 + r)) / Math.hypot(e.x, e.z), x = (e.x - e.nx * e.worn) * (1 - o), z = (e.z - e.nz * e.worn) * (1 - o), sunk = r < 2 ? hash(off + k * 5.1) ** 3 * 0.045 * (2 - r) : 0, bank = r === 1 || r === 2 ? 0.075 * smooth(0.45, 0.8, value(e.s * 0.6, off, 5)) * (0.5 + hash(off + k * 1.3)) : 0; b.point(x, tall(x, z) + up - sunk + bank, z, x, z, 1, r === 0 ? 0.6 : r === 1 ? 0.25 : 0);
+    }
+    if (last >= 0) join(last, n, from, n); last = from;
+  });
+  for (const [r, k] of inner.entries()) {
+    const from = b.points, fewer = Math.max(6, r === 1 || r === 3 ? wide >> 1 : wide); step = n / fewer;
+    for (let i = 0; i < fewer; i++) { const e = rim[Math.floor(i * step)]!, x = e.x * (1 - k), z = e.z * (1 - k); b.point(x, tall(x, z), z, x, z, 1, 0); }
+    join(last, wide, from, fewer); last = from; wide = fewer;
+  }
+  const middle = b.point(0, tall(0, 0), 0, 0, 0, 1, 0); for (let k = 0; k < wide; k++) b.triangle(last + k, middle, last + ((k + 1) % wide));
+
+  // The side: snow that hangs over a little, ice, a notch that the waves have cut, and the foot that sticks out under it. The first column comes twice, where the pictures on the side meet themselves.
+  const side: readonly [number, number, number, number][] = [[TOP - 0.05, 0, 0, 0.6], [0.37, 0.03, 0.09, 0.45], [0.23, 0.01, 0.13, 0.3], [0.12, 0.07, 0.08, 0.3], [0.055, 0.015, 0.05, 0.4], [-0.1, 0.004, 0.03, 0.2], [-0.9, 0.1, 0.1, 0]], base = b.points;
+  const around = rim[0]!.whole, fit = (Math.max(1, Math.round(around / ROUND)) * ROUND) / around;
+  for (const [r, [height, back, rough, thin]] of side.entries()) for (let k = 0; k <= n; k++) {
+    const e = rim[k % n]!, x0 = e.x - e.nx * e.worn, z0 = e.z - e.nz * e.worn;
+    if (r === 0) { b.point(x0, tall(x0, z0) - 0.05 - hash(off + (k % n) * 5.1) ** 3 * 0.09, z0, (k === n ? around + e.s : e.s) * fit, height, 0, thin); continue; }
+    // Broken above; below, the sea has worn it round. Near the foot the ice reaches out again to where the rules end.
+    const o = (r < 4 ? e.worn : r === 4 ? e.worn * 0.35 : 0) + back + rough * (r < 3 ? 0.4 * hash(off + (k % n) * 3.7 + r * 11) + 0.6 * value(e.s * 1.4, off, r) : value(e.s * 1.2, off, r)), up = height + (r < 2 ? (hash(off + (k % n) * 1.9 + r * 17) - 0.5) * 0.07 : r < 5 ? (value(e.s * 0.8, off, r + 9) - 0.5) * 0.07 : 0); b.point(e.x - e.nx * o, up, e.z - e.nz * o, (k === n ? around + e.s : e.s) * fit, up, 0, thin);
+  }
+  for (let r = 0; r + 1 < side.length; r++) for (let k = 0; k < n; k++) { const p = base + r * (n + 1) + k, q = p + n + 1; b.triangle(p, p + 1, q); b.triangle(p + 1, q + 1, q); }
+
+  // Slabs that neighbours have pushed up, in a few short ridges, and crumbs beside them and along the rim.
+  const length = rim.at(-1)!.s, ridges = Math.round(length / 11 + hash(off + 5) * 1.8), blocks = (at: number, seed: number, size: number) => {
+    let k = 0; while (k < n - 1 && rim[k]!.s < at) k++; const e = rim[k]!, l = size * (0.7 + 0.6 * hash(seed)), w = Math.min(0.17, size * (0.3 + 0.2 * hash(seed + 1))), h = Math.min(0.12, size * (0.2 + 0.15 * hash(seed + 2))), room = e.worn + w + 0.03 + hash(seed + 3) * Math.max(0, 0.18 - w);
+    slab(b, e.x - e.nx * room, e.z - e.nz * room, e, l / 2, w, h, seed, f, tall);
+  };
+  for (let r = 0; r < ridges; r++) { const middle = hash(off + r * 7.7 + 1) * length, many = 3 + Math.floor(hash(off + r * 3.1) * 6); let at = middle - many * 0.22; for (let k = 0; k < many; k++) { const size = 0.3 + 0.65 * hash(off + r * 13 + k * 2.9); at += size * 0.55; if (at > 0.5 && at < length - 0.5) blocks(at, off + r * 41 + k * 5.7, size); } }
+  const crumbs = Math.min(60, Math.round(length * 0.8)); for (let k = 0; k < crumbs; k++) blocks(hash(off + k * 9.1 + 3) * length, off + k * 6.3 + 500, 0.06 + 0.16 * hash(off + k * 4.7) ** 2);
+  return b.done();
+}
+/** A broken piece with an uneven outline, tipped up and half sunk into the snow. Flat faces, so each has corners of its own. */
+function slab(b: Build, x: number, z: number, e: Rim, l: number, w: number, h: number, seed: number, f: Floe, tall: (x: number, z: number) => number) {
+  const sides = 5, ground = tall(x, z), tip = (hash(seed + 4) - 0.35) * 0.9, roll = (hash(seed + 5) - 0.5) * 0.5, blue = hash(seed + 6), px: number[] = [], py: number[] = [], pz: number[] = [], us: number[] = [], vs: number[] = [];
+  const turn = hash(seed + 7) * 6.28;
+  for (const up of [1, -1]) for (let k = 0; k < sides; k++) {
+    const a = turn + ((k + (hash(seed + k * 1.3) - 0.5) * 0.7) / sides) * 6.2832, r = (up > 0 ? 0.88 : 1) * (0.78 + 0.22 * hash(seed + k * 2.1 + 9)), u = Math.cos(a) * l * r, v = Math.sin(a) * w * r;
+    // Never higher than the rules' eye can overlook, never past the rim.
+    px.push(x - e.nz * u - e.nx * v); pz.push(z + e.nx * u - e.nz * v); py.push(Math.min(TOP + 0.25, ground + h * 0.25 + up * h * 0.75 + v * tip + u * roll)); us.push(u + seed); vs.push(v);
+  }
+  // At a corner a long one would hang over the water.
+  for (let k = 0; k < sides * 2; k++) if (depth(f, px[k]!, pz[k]!).d < 0.01) return;
+  const put = (k: number, down: number) => b.point(px[k]!, py[k]!, pz[k]!, us[k]! + down * 0.2, vs[k]! + down * h * 2, 0.5, blue);
+  const lid = Array.from({ length: sides }, (_, k) => put(k, 0)); for (let k = 1; k + 1 < sides; k++) b.triangle(lid[0]!, lid[k + 1]!, lid[k]!);
+  for (let k = 0; k < sides; k++) { const m = (k + 1) % sides, p = put(k, 0), q = put(m, 0), r = put(k + sides, 1), s = put(m + sides, 1); b.triangle(p, q, r); b.triangle(q, s, r); }
+}
