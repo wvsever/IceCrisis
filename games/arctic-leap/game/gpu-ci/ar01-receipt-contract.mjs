@@ -18,13 +18,26 @@ function validSchedule(r) {
     s.enabled!==r.replacementFeatures.includes('timestamp-query')) return false;
   const bytes=s.enabled?40:8, count=s.enabled?4:2;
   if (!account(s.baseline,'ready',bytes,count,0,0,bytes) ||
-      !account(s.afterRuns,'ready',bytes,count,6,0,bytes) ||
-      !account(s.afterRelease,'ready',bytes-8,count-2,7,0,bytes) ||
-      !account(r.scheduleDisposed,'disposed',0,0,7,0,bytes) ||
+      !account(s.afterRuns,'ready',bytes,count,3,0,bytes) ||
+      !account(s.afterRelease,'ready',bytes-8,count-2,4,0,bytes) ||
+      !validResident(r,bytes-8,count-2) ||
       t?.pending!==0 || t.discarded!==0) return false;
   return s.enabled ? t.status==='available' && t.samples===1 && t.skipped===1 &&
     t.last?.label==='add' && Number.isFinite(t.last.milliseconds) && t.last.milliseconds>=0 :
     t.status==='unsupported' && t.samples===0 && t.skipped===0 && t.last===null;
+}
+
+function validResident(r,baseBytes,baseCount) {
+  const q=r.resident, peak=baseBytes+48;
+  if (!q || r.residentValidation!==null ||
+    !account(q.baseline,'ready',peak,baseCount+3,4,0,peak)) return false;
+  const run=(x,submissions,values)=>x?.cursor?.tick===5 && x.cursor.activeIndex===1 &&
+    x.cursor.initialized===true && x.cursor.disposed===false &&
+    account(x.beforeRead,'ready',peak,baseCount+3,submissions,0,peak) && eq(x.values,values);
+  return run(q.first,9,[2581,3245,3189,2589]) && run(q.replay,15,[2581,3245,3189,2589]) &&
+    run(q.alternate,21,[3221,2557,2613,3213]) &&
+    account(r.residentReleased,'ready',baseBytes,baseCount,22,0,peak) &&
+    account(r.scheduleDisposed,'disposed',0,0,22,0,peak);
 }
 
 /** Functional software evidence only. Exact-head and observed backend are mandatory. */

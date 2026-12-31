@@ -1,3 +1,4 @@
+import { residentWitness } from './native-compute-resident.mjs';
 import { scheduleWitness } from './native-compute-schedule.mjs';
 import { indirectDrawWitness } from './native-compute-draw.mjs';
 import { StorageBufferAttribute } from 'three/webgpu';
@@ -103,6 +104,10 @@ try {
   session.device.pushErrorScope('validation');
   try { result.schedule = await scheduleWitness(fresh, session.device); }
   finally { result.scheduleValidation = (await session.device.popErrorScope())?.message ?? null; }
+  session.device.pushErrorScope('validation');
+  try { result.resident = await residentWitness(fresh,session.device); }
+  finally { result.residentValidation = (await session.device.popErrorScope())?.message ?? null; }
+  result.residentReleased=fresh.snapshot();
   result.replacementFeatures = Array.from(session.device.features);
   session.dispose();
   result.scheduleDisposed = fresh.snapshot();
