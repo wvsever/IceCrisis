@@ -2,7 +2,7 @@
  * One moment of a real match, drawn from a fixed place at a fixed time, so pictures from two versions can be laid beside each other.
  * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu&lens=58
  */
-import { PICTURE } from '../../ice-race/src/view/picture.ts';
+import { openPicture, partsWithout } from '../../ice-race/src/view/picture.ts';
 import { Mesh, PerspectiveCamera, Vector3, type DirectionalLight, type Object3D } from 'three';
 import { floeOf, RATE } from '../../common/sim/floes.ts';
 import { ADULT } from '../../common/sim/walker.ts';
@@ -42,8 +42,8 @@ const chosen = CASES[query.get('case') ?? 'start']!;
 
 async function show() {
   // The last pass, as the game has it; a part of it is left out before the graphics start.
-  PICTURE.rays = false; const left = query.get('without') ?? ''; if (left in PICTURE) PICTURE[left as keyof typeof PICTURE] = false;
-  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested), models = await loadModels(), stage = new Stage(graphics.renderer, sun);
+  const left = query.get('without') ?? '', passParts = partsWithout((p) => p === left);
+  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested, '', left === 'picture' ? {} : { smooth: false, opened: (r) => { openPicture(r, { parts: passParts }); } }), models = await loadModels(), stage = new Stage(graphics.renderer, sun);
   const { furnish } = await import('../src/view/scenery.ts'); const started = performance.now(); await furnish(stage, models); const furnished = performance.now() - started;
   const s = newSurvival(SEED, 8), bots = s.bears.map((_, n) => newBot(SEED, n)), run = () => step(s, bots.map((b, n) => think(b, s, n)));
   // The bears are seen from some time before, as water, snow and footprints stay with them.
@@ -67,7 +67,7 @@ async function show() {
   graphics.renderer.setPixelRatio(1); graphics.renderer.setSize(innerWidth, innerHeight, false);
   const draw = () => stage.render(camera);
   // To measure what a part costs: the same picture without it.
-  const inner = stage as unknown as { sun: DirectionalLight; sea: Mesh; dome: Mesh; shore: { draw(): void } }, [land, bergs, drift] = stage.scenery.children, without = left in PICTURE ? '' : left;
+  const inner = stage as unknown as { sun: DirectionalLight; sea: Mesh; dome: Mesh; shore: { draw(): void } }, [land, bergs, drift] = stage.scenery.children, without = left === 'picture' || left in passParts ? '' : left;
   const hide = (o: Object3D | undefined) => { if (o) o.visible = false; }, fur = (each: (o: Object3D) => void) => views.forEach((v) => v.root.traverse((o) => { if (o.layers.isEnabled(1) && o !== v.root) each(o); }));
   const parts: Record<string, () => void> = {
     mirror: () => { reflections.render = () => {}; }, shore: () => { inner.shore.draw = () => {}; }, sea: () => hide(inner.sea), sky: () => hide(inner.dome), shadows: () => { inner.sun.shadow.autoUpdate = false; }, land: () => hide(land), bergs: () => hide(bergs), drift: () => hide(drift),
