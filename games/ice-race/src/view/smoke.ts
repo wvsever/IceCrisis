@@ -21,7 +21,7 @@ type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 const TOP = 2.7, FAR = 210, CLEAR = 7;
 /** It never takes away more of the view than this, so ramps, floes and boats stay in sight. */
 const MOST = 0.46;
-const STEPS = 24, SHEETS = 7;
+const STEPS = 16, SHEETS = 7;
 /** Share of the light that the thickest of it takes away in a metre. */
 const DENSE = 0.5;
 /** Where the smoke leaves the ship: metres ahead of its middle and above the water. */
@@ -64,27 +64,26 @@ export class Smoke {
   private box(water: Fairway) {
     const m = new NodeMaterial(), steam = this.steam(water); m.name = 'sea smoke'; m.transparent = true; m.depthWrite = m.depthTest = false; m.fog = false; m.side = BackSide;
     m.fragmentNode = Fn(() => {
-      const depth = viewportDepthTexture(screenUV as never).r, there = (getViewPosition as unknown as (a: Node, b: Node, c: Node) => Vec3)(screenUV, depth, cameraProjectionMatrixInverse), fog = steam(cameraPosition, positionWorld.sub(cameraPosition).normalize().toVar() as Vec3, length(there).toVar() as Float).toVar();
-      return vec4(shownOf(fog.rgb as Vec3), fog.a);
+      const depth = viewportDepthTexture(screenUV as never).r, there = (getViewPosition as unknown as (a: Node, b: Node, c: Node) => Vec3)(screenUV, depth, cameraProjectionMatrixInverse), way = positionWorld.sub(cameraPosition).normalize().toVar() as Vec3;
+      return vec4(shownOf(steam.light(way)), steam.covers(cameraPosition, way, length(there).toVar() as Float, interleavedGradientNoise(screenCoordinate).toVar() as Float));
     })();
     return m;
   }
 
-  /** The light of the fog on a look, and how much of what is behind it that covers. */
   private steam(water: Fairway): Veil {
     const thick = this.thick(water);
-    return (eye, way, wall) => {
+    return { light: lit, covers: (eye, way, wall, shift) => {
       // The part of the look that lies in the layer.
       const steep = select(way.y.abs().lessThan(1e-4), 1e-4, way.y).toVar(), roof = float(TOP).sub(eye.y).div(steep).toVar(), floor = eye.y.negate().div(steep).toVar(), inside = eye.y.lessThan(TOP);
       const from = max(select(inside, float(0), select(steep.lessThan(0), roof, float(1e4))), CLEAR * 0.5).toVar(), to = min(min(wall, FAR), select(steep.lessThan(0), floor, select(inside, roof, float(0)))).toVar();
-      const sum = float(0).toVar(), long = max(to.sub(from), 0).toVar(), step = long.div(STEPS).toVar(), jitter = interleavedGradientNoise(screenCoordinate).toVar(), blur = max(log2(step.mul(512 * 0.052 * 0.3)), 1).toVar();
+      const sum = float(0).toVar(), long = max(to.sub(from), 0).toVar(), step = long.div(STEPS).toVar(), blur = max(log2(step.mul(512 * 0.052 * 0.2)), 1).toVar();
       If(step.greaterThan(0), () => { Loop(STEPS, ({ i }) => {
-        // The fog is thickest at the water, where most looks end, so the steps get shorter towards it. The longer the step, the softer the picture that is read, and no grain is left.
-        const left = float(i).add(jitter).div(STEPS).oneMinus().toVar(), at = from.add(long.mul(left.mul(left).oneMinus())).toVar(), p = eye.add(way.mul(at)).toVar();
+        // The fog is thickest at the water, where most looks end, so the steps get shorter towards it. The longer the step, the softer the picture that is read. Neighbours shift their steps, and together they show no grain.
+        const left = float(i).add(shift).div(STEPS).oneMinus().toVar(), at = from.add(long.mul(left.mul(left).oneMinus())).toVar(), p = eye.add(way.mul(at)).toVar();
         sum.addAssign(thick(p as Vec3, blur as Float).mul(step.mul(left).mul(2)).mul(smoothstep(CLEAR, CLEAR * 4, at)).mul(smoothstep(FAR, FAR * 0.5, at)).mul(smoothstep(0, 1.6, wall.sub(at)).mul(0.6).add(0.4)));
       }); });
-      return vec4(lit(way), exp(sum.mul(-DENSE)).oneMinus().mul(MOST));
-    };
+      return exp(sum.mul(-DENSE)).oneMinus().mul(MOST) as Float;
+    } };
   }
 
   private sheets(water: Fairway) {
