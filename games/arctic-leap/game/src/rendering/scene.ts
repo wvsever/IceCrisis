@@ -105,7 +105,7 @@ export class SceneView {
   private readonly poseDiagnostics: BearPoseDiagnostics | null;
   private readonly isolation: DiagnosticIsolation | null;
   private readonly bearDetailIndex: number;
-  private batchPose: { yaw: number; aspect: number; landing: Vec3 | null } | null = null;
+  private batchPose: { tick: number; yaw: number; aspect: number; landing: Vec3 | null } | null = null;
   private readonly springs: Springs;
   private readonly contact: Contact;
   private readonly snow?: Snow;
@@ -194,7 +194,7 @@ export class SceneView {
   private readonly dodges: FishDodge[];
   private readonly heights: number[];
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView, private readonly diagnosticSurface: DiagnosticSurface = 'coat', diagnosticPose?: DiagnosticPose, diagnosticEnvironment?: DiagnosticEnvironment, private readonly cameraBatch = false, backdrop?: Backdrop | null) {
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView, private readonly diagnosticSurface: DiagnosticSurface = 'coat', diagnosticPose?: DiagnosticPose, diagnosticEnvironment?: DiagnosticEnvironment, private readonly cameraBatch = false, backdrop?: Backdrop | null, private readonly cameraSequence = false) {
     const nodes = native?.graphics, parts = native?.parts;
     this.graphics = nodes ?? new LegacyGraphics(container, debug);
     if (debug) this.cameraEvidence = new CameraEvidence();
@@ -314,6 +314,7 @@ export class SceneView {
     if (diagnosticEnvironment && (!diagnosticView || profile.name !== 'vpt-neutral-v1'))
       throw Error('Isolated scene requires authorized neutral diagnostic view');
     this.isolation = diagnosticEnvironment === 'isolated' ? new DiagnosticIsolation(this.scene, this.bear, this.poseDiagnostics?.overlay ?? null) : null;
+    if (cameraSequence && !cameraBatch) throw Error('Camera sequence requires camera batch');
     if (cameraBatch && (!this.isolation || !diagnosticView || (diagnosticSurface !== 'geometry' && diagnosticSurface !== 'coat') || diagnosticPose || !debug || (diagnosticSurface === 'coat' && !this.fur)))
       throw Error('Invalid isolated camera batch scene');
   }
@@ -481,8 +482,9 @@ export class SceneView {
       bear.mode === 'air' ? this.cameraLanding : preview && preview.verdict !== 'water' ? preview.end : null) : null;
     if (evidence && diagnostic) evidence.diagnostic = diagnostic.evidence;
     if (this.cameraBatch) {
-      if (state.tick !== 0) throw Error('Camera batch cannot advance gameplay');
-      this.batchPose = { yaw, aspect: camera.aspect, landing: preview && preview.verdict !== 'water' ? { ...preview.end } : null };
+      if (!this.cameraSequence && state.tick !== 0) throw Error('Camera batch cannot advance gameplay');
+      const landing = bear.mode === 'air' ? this.cameraLanding : preview && preview.verdict !== 'water' ? preview.end : null;
+      this.batchPose = { tick: state.tick, yaw, aspect: camera.aspect, landing: landing ? { ...landing } : null };
     }
     const observePresentation = () => {
       if (evidence?.diagnostic) evidence.diagnostic.presentation = observeDiagnosticSurface(this.bear,
@@ -561,15 +563,16 @@ export class SceneView {
     this.presentedAnimation = animation;
   }
 
-  /** Reuse the already presented spawn pose. No animation, IK, environment,
+  /** Reuse the already presented checkpoint pose. No animation, IK, environment,
    * simulation or replay clock updates. All submitted work uses the original
    * actual renderer; the caller owns exclusive GPU admission and fencing. */
-  redrawDiagnosticCamera(view: DiagnosticView): void | Promise<void> {
+  redrawDiagnosticCamera(view: DiagnosticView, tick = 0): void | Promise<void> {
     const prior = this.cameraReport()?.latest, posed = this.batchPose;
-    if (!this.cameraBatch || !this.isolation || !posed || !prior || prior.tick !== 0 || !this.presentedAnimation ||
-        this.disposed || this.graphics.diagnostics.phase !== 'ready') throw Error('Missing frozen diagnostic spawn pose');
+    if (!this.cameraBatch || !this.isolation || !posed || !prior || (!this.cameraSequence && tick !== 0) || posed.tick !== tick ||
+        prior.tick !== tick || this.presentedAnimation?.tick !== tick ||
+        this.disposed || this.graphics.diagnostics.phase !== 'ready') throw Error('Missing frozen diagnostic checkpoint pose');
     const { camera, evidence: diagnostic } = diagnosticCamera(view, this.bear, posed.yaw, posed.aspect);
-    const evidence = measureCamera(0, prior.mode, camera, camera,
+    const evidence = measureCamera(tick, prior.mode, camera, camera,
       { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z }, posed.landing);
     evidence.diagnostic = diagnostic;
     this.detail.use('main', camera, this.bearDetailIndex);

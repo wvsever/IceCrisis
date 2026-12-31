@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { mkdir, writeFile, join, environment } from './visual-capture-io.mjs';
 import { runVisualCapture } from './visual-capture';
-import type { CaptureSettings } from './visual-capture-contract';
+import type { Controls } from '../src/simulation/simulation';
+import type { CaptureCase, CaptureSettings } from './visual-capture-contract';
 import { isDiagnosticView } from '../src/camera/diagnostic-view';
 import { diagnosticPresentation } from '../src/camera/diagnostic-presentation';
 
@@ -30,18 +31,32 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
     ...(presentation.pose ? { diagnosticPose: presentation.pose } : {}),
     ...(presentation.environment ? { diagnosticEnvironment: presentation.environment } : {}) };
   const out = info.outputPath('vpt');
+  if (environment.VPT_CAMERA_BATCH_SEQUENCE === '1' && environment.VPT_CAMERA_BATCH !== '1')
+    throw Error('Sequence witness requires VPT_CAMERA_BATCH=1');
   if (environment.VPT_CAMERA_BATCH === '1') {
     // Separate opt-in qualification; each fresh baseline uses the identical
     // fixed-detail batch configuration, but only one view and one context.
     const surface = environment.VPT_CAMERA_BATCH_SURFACE ?? 'geometry';
     if (surface !== 'geometry' && surface !== 'coat') throw Error('Unsupported camera batch witness surface');
     const views = surface === 'coat' ? ['front', 'face', 'front-left-paw', 'left', 'front'] as const : ['front', 'left', 'rear'] as const;
-    const cases = views.map((view,i) => ({ id: 'batch-' + i, tick: 0, hud: false, diagnosticView: view }));
+    const sequence = environment.VPT_CAMERA_BATCH_SEQUENCE === '1';
+    const cases: CaptureCase[] = sequence ? [
+      { id: 'batch-0', tick: 0, hud: false, diagnosticView: 'front' },
+      { id: 'batch-1', tick: 1, hud: false, diagnosticView: 'front' },
+      { id: 'batch-2', tick: 1, hud: false, diagnosticView: 'face' },
+      { id: 'batch-3', tick: 1, hud: false, diagnosticView: 'front' },
+      { id: 'batch-4', tick: 2, hud: false, diagnosticView: 'front' },
+      { id: 'batch-5', tick: 2, hud: false, diagnosticView: 'front-left-paw' },
+    ] : views.map((view,i) => ({ id: 'batch-' + i, tick: 0, hud: false, diagnosticView: view }));
     const fixed: CaptureSettings = { ...settings, diagnosticView: views[0], diagnosticLight: 'neutral',
-      diagnosticSurface: surface, diagnosticEnvironment: 'isolated', diagnosticPose: undefined, diagnosticCameraBatch: true };
+      diagnosticSurface: surface, diagnosticEnvironment: 'isolated', diagnosticPose: undefined, diagnosticCameraBatch: true, ...(sequence ? { diagnosticCameraSequence: true } : {}) };
     await mkdir(out, { recursive: true });
-    const run = (directory: string, selection: typeof cases, config: CaptureSettings) =>
-      runVisualCapture(browser, {settings:config, baseURL:baseURL!, outputDir:join(out,directory), cases:selection, tape:()=>[]});
+    const run = (directory: string, selection: typeof cases, config: CaptureSettings) => {
+      const last = Math.max(...selection.map(item => item.tick));
+      const tape: Controls[] = Array.from({length:last}, () => ({moveX:0,moveZ:1,aimYaw:0,aimPitch:Math.PI/4,
+        walk:true,charge:false,cancel:false,catch:false,climb:false}));
+      return runVisualCapture(browser, {settings:config, baseURL:baseURL!, outputDir:join(out,directory), cases:selection, tape:()=>tape});
+    };
     const reusedStart = performance.now();
     const reused = await run('reused', cases, fixed);
     const reusedMs = performance.now() - reusedStart;
@@ -53,18 +68,28 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
       const other = fresh[i]!.captures[0]!;
       return {id:item.id, samePixels:item.sha256===other.sha256, sameState:item.stateSha256===other.stateSha256,
         sameCamera:JSON.stringify(item.frame.camera)===JSON.stringify(other.frame.camera),
-        sameModel:JSON.stringify(item.frame.bearProvenance)===JSON.stringify(other.frame.bearProvenance),
+        sameModel:!!item.frame.bearProvenance && !!other.frame.bearProvenance &&
+          reused.assets.digest===fresh[i]!.assets.digest &&
+          JSON.stringify({...item.frame.bearProvenance,readiness:null})===JSON.stringify({...other.frame.bearProvenance,readiness:null}),
+        sameAnimation:JSON.stringify(item.frame.animation)===JSON.stringify(other.frame.animation),
         reusedSha256:item.sha256,freshSha256:other.sha256};
     });
-    const report = {schema:1,surface,reusedMs,freshMs,reusedContexts:1,freshContexts:fresh.length,matches};
+    const report = {schema:1,surface,sequence,reusedMs,freshMs,reusedContexts:1,freshContexts:fresh.length,matches};
     await writeFile(join(out,'camera-batch-comparison.json'),JSON.stringify(report,null,2),{flag:'wx'});
     await info.attach('camera-batch-comparison.json',{path:join(out,'camera-batch-comparison.json'),contentType:'application/json'});
-    expect(reused.cameraBatch?.cameraRedraws).toBe(views.length-1);
-    if (surface === 'coat') {
+    expect(reused.cameraBatch?.cameraRedraws).toBe(cases.length);
+    for (const baseline of fresh) expect(baseline.cameraBatch?.cameraRedraws).toBe(1);
+    if (sequence) {
+      expect(reused.captures.map(item=>item.tick)).toEqual([0,1,1,1,2,2]);
+      expect(reused.captures[1]!.sha256).toBe(reused.captures[3]!.sha256);
+      expect(reused.captures[0]!.stateSha256).not.toBe(reused.captures[1]!.stateSha256);
+      expect(reused.captures[1]!.stateSha256).not.toBe(reused.captures[4]!.stateSha256);
+    }
+    if (surface === 'coat' && !sequence) {
       expect(reused.captures[0]!.sha256).toBe(reused.captures.at(-1)!.sha256);
       expect(reused.captures[0]!.frame.camera?.diagnostic?.presentation?.coatInputs).toBeDefined();
     }
-    for(const match of matches) expect(match).toMatchObject({samePixels:true,sameState:true,sameCamera:true,sameModel:true});
+    for(const match of matches) expect(match).toMatchObject({samePixels:true,sameState:true,sameCamera:true,sameModel:true,sameAnimation:true});
     return;
   }
   await mkdir(out, { recursive: true });
