@@ -23,8 +23,8 @@ Baseline inspected: 70ba77696fcb2d68d2ad3308a19d1d3544cf99a6. Re-evaluate curren
 Start with Ice Race's self-hosted Node.js topology and existing TypeScript/Vite conventions; establish separate package and port in ARC-01. No new cloud service, database or external identity system by default. Same-origin HTTPS/WSS behind Keystone/VPN only after security and owner approval; VPN is not a secure context or identity substitute. Shared extraction requires narrow coordinated PRs and regression tests in existing games. Do not copy entire projects or require unmerged Last Bear Standing code. Maintain canonical state/replay independent of renderer and transport.
 
 ## Picture and Factory
-As built, the shared code is in [`games/common`](../../common/README.md). For the [photographic picture](../../../docs/programme/photographic-visuals.md) the following is added:
+As built, the shared code is in [`arctic-engine/client`](../../../arctic-engine/client/README.md). For the [photographic picture](../../../docs/programme/photographic-visuals.md) the following is added:
 
-- A development build reads a package with Factory assets, checks every hash and hands geometry, surfaces and light recipes to `common/view`. The server and the rules never load it.
+- A development build reads a package with Factory assets, checks every hash and hands geometry, surfaces and light recipes to `arctic-engine/client`. The server and the rules never load it.
 - General parts of the Arctic Leap renderer (compute, ocean, fur strands, cloud, snow, temporal passes) move to a shared place in small steps, each with the tests of Arctic Leap. No copies.
 - Surfaces of floes are made in the browser from the server's outline and seed, so all players see the same ridges and nothing new is sent.

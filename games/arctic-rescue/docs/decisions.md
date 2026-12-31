@@ -29,7 +29,7 @@ Open: final branding, exact cub design and approval, assistance animation, missi
 ## Decisions made while implementing (for the owner to confirm)
 | ID | Decision | Why |
 |---|---|---|
-| D10 | Shared code in `games/common`, used by Last Bear Standing too | Avoids a second engine; Ice Race files are imported unchanged |
+| D10 | Shared code in `arctic-engine`, used by Last Bear Standing too | Avoids a second engine; nothing is imported from another game |
 | D11 | Breaks are planned when the mission is made, and only where the cub keeps a way to the shore | No mission that cannot be won; the plan stays on the server |
 | D12 | Who leaves for good no longer counts for the end; the cub waits for another guide | Bot withdrawal policy of the MVP |
 | D13 | The cub is the approved bear drawn smaller, labelled in the menu | Stand-in for review only; blocks a release |

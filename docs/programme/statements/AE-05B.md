@@ -1,6 +1,6 @@
 # AE-05B: Sky, weather, sun, shadows and lamps
 
-**State.** In progress: [#996](https://github.com/wvsever/IceCrisis/pull/996).
+**State.** Merged: one sky and light states that blend, in Ice Race and the games on foot ([#996](https://github.com/wvsever/IceCrisis/pull/996)), and the shadow methods ([#1038](https://github.com/wvsever/IceCrisis/pull/1038), [which one when](../../../arctic-engine/light/README.md)). Next: steady shadows for the games on foot, and light recipes of the Arctic Factory. Lamps stay in Ice Race, as no second game uses them. [#815](https://github.com/wvsever/IceCrisis/issues/815) is open.
 
 **Objective.** Shared light for clear, golden, overcast, storm and night that games can blend during play.
 

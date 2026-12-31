@@ -6,12 +6,13 @@ import { openPicture, partsWithout } from '../../../arctic-engine/picture/pictur
 import { Mesh, PerspectiveCamera, Vector3, type DirectionalLight, type Object3D } from 'three';
 import { floeOf, RATE } from '../../../arctic-engine/sim/floes.ts';
 import { ADULT } from '../../../arctic-engine/sim/walker.ts';
-import { loadModels } from '../../common/view/assets.ts';
+import { FILES } from '../src/view/models.ts';
+import { loadModels } from '../../../arctic-engine/client/assets.ts';
 import { BearView } from '../../../arctic-engine/creatures/bear.ts';
 import { weather } from '../../../arctic-engine/creatures/coat.ts';
-import { reflections } from '../../common/view/reflection.ts';
-import { Stage } from '../../common/view/stage.ts';
-import { swellAt } from '../../common/view/swell.ts';
+import { reflections } from '../../../arctic-engine/client/reflection.ts';
+import { Stage } from '../../../arctic-engine/client/stage.ts';
+import { swellAt } from '../../../arctic-engine/client/swell.ts';
 import { openGraphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { DUSK, GOLDEN, NIGHT } from '../../../arctic-engine/sky/states.ts';
 import { newBot, think } from '../src/sim/bots.ts';
@@ -44,7 +45,7 @@ const chosen = CASES[query.get('case') ?? 'start']!;
 async function show() {
   // The last pass, as the game has it; a part of it is left out before the graphics start.
   const left = query.get('without') ?? '', passParts = partsWithout((p) => p === left);
-  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested, '', left === 'picture' ? {} : { smooth: false, opened: (r) => { openPicture(r, { parts: passParts }); } }), models = await loadModels(), hours = { golden: GOLDEN, dusk: DUSK, night: NIGHT } as const, hour = hours[query.get('light') as keyof typeof hours], stage = new Stage(graphics.renderer, sun, { night: !!hour });
+  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested, '', left === 'picture' ? {} : { smooth: false, opened: (r) => { openPicture(r, { parts: passParts }); } }), models = await loadModels(FILES), hours = { golden: GOLDEN, dusk: DUSK, night: NIGHT } as const, hour = hours[query.get('light') as keyof typeof hours], stage = new Stage(graphics.renderer, sun, { night: !!hour });
   if (hour) { stage.become(hour, 1); const s = stage as unknown as { gone: number; takes: number }; s.gone = Number(query.get('gone') ?? 1); s.takes = Infinity; }
   const { furnish } = await import('../src/view/scenery.ts'); const started = performance.now(); await furnish(stage, models); const furnished = performance.now() - started;
   const s = newSurvival(SEED, 8), bots = s.bears.map((_, n) => newBot(SEED, n)), run = () => step(s, bots.map((b, n) => think(b, s, n)));

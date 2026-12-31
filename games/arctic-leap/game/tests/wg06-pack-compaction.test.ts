@@ -1,4 +1,4 @@
-import { DynamicDrawUsage, InstancedMesh, PerspectiveCamera, type InstancedBufferAttribute } from 'three';
+import { MeshStandardMaterial, DynamicDrawUsage, InstancedMesh, PerspectiveCamera, type InstancedBufferAttribute } from 'three';
 import { expect, test } from 'vitest';
 import { PackIce } from '../src/rendering/pack-ice';
 import type { PackFloe } from '../src/world/pack';
@@ -17,7 +17,7 @@ const snapshot = (m: InstancedMesh) => ({
 const translations = (m: InstancedMesh) => Array.from({ length: m.count }, (_, i) => m.instanceMatrix.array[i * 16 + 14]);
 
 test('static pack retains ordered near/far prefixes and skips redundant upload requests', () => {
-  const pack = new PackIce([piece(-20, 0.25), piece(-80, 0.5), piece(-30, 0.75), piece(20, 1)]);
+  const pack = new PackIce([piece(-20, 0.25), piece(-80, 0.5), piece(-30, 0.75), piece(20, 1)], new MeshStandardMaterial());
   const [near, far] = pack.group.children as [InstancedMesh, InstancedMesh];
   const camera = new PerspectiveCamera(58, 16 / 9, 0.15, 600);
   camera.position.set(0, 4, 0);
@@ -82,7 +82,7 @@ test('static pack retains ordered near/far prefixes and skips redundant upload r
 });
 
 test('pack LOD hysteresis retains near detail without repeated prefix uploads or slot-dependent history', () => {
-  const pack = new PackIce([piece(-60, 0.25), piece(-62, 0.75)]);
+  const pack = new PackIce([piece(-60, 0.25), piece(-62, 0.75)], new MeshStandardMaterial());
   const [near, far] = pack.group.children as [InstancedMesh, InstancedMesh];
   const camera = new PerspectiveCamera(58, 16 / 9, 0.15, 600);
   // Radius + 1 = 3 m. Set the first sphere's surface distance exactly.

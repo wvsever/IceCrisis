@@ -327,7 +327,7 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         const fixture = window as unknown as { scatteringWitness(backend: string): Promise<{
           graph: { actual: string; first: number[]; second: number[]; steadyModules: number;
             generated: { modules: number; totalCharacters: number; shaders: { stage: string }[] } };
-          inputs: [number, number][]; cpu: { molecular: number; aerosol: number }[]; legacy: number[][] | null;
+          inputs: [number, number][]; cpu: { molecular: number; aerosol: number }[];
         }> };
         return fixture.scatteringWitness(requested);
       }, backend);
@@ -338,8 +338,6 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       expect(scattering.graph.generated.shaders.some(s => s.stage.includes('fragment'))).toBe(true);
       expect(scattering.inputs).toEqual([[-0.2, 1.1], [0.35, 0.2]]);
       expect(scattering.cpu).toHaveLength(2);
-      if (backend === 'webgl2') expect(scattering.legacy).toHaveLength(2);
-      else expect(scattering.legacy).toBeNull();
       for (let i = 0; i < scattering.inputs.length; i++) {
         const [h, cosine] = scattering.inputs[i]!;
         // Frozen independent pre-consolidation mathematical oracle.
@@ -353,11 +351,6 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         const expected = [molecular * 255, aerosol * 255, 0, 255];
         for (let channel = 0; channel < 4; channel++) {
           expect(Math.abs(pixel[channel]! - expected[channel]!)).toBeLessThanOrEqual(2);
-          if (scattering.legacy) {
-            const legacy = scattering.legacy[i]![channel]!;
-            expect(Math.abs(legacy - expected[channel]!)).toBeLessThanOrEqual(2);
-            expect(Math.abs(legacy - pixel[channel]!)).toBeLessThanOrEqual(2);
-          }
         }
       }
       expect(scattering.graph.first[1]).toBeGreaterThan(scattering.graph.second[1]! + 50);

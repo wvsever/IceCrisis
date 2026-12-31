@@ -4,7 +4,8 @@ import { describe, expect, test } from 'vitest';
 import { airNodeMaterial } from '../src/rendering/effects/air-node';
 import type { FoamSurfaceNode } from '../src/rendering/effects/foam-node';
 import { spriteTexture } from '../src/rendering/effects/texture';
-import { Effects, EFFECTS } from '../src/rendering/effects';
+import { EFFECTS } from '../src/rendering/effects';
+import { effectsOf } from './drawn';
 import { defaultCourse } from './helpers';
 
 describe('GPU-07 airborne node pass', () => {
@@ -40,7 +41,7 @@ describe('GPU-07 airborne node pass', () => {
   });
 
   test('repeated authoritative fish events reuse the bounded air buffer and reset deterministically', () => {
-    const effects = new Effects(defaultCourse(), 'high');
+    const effects = effectsOf(defaultCourse(), 'high');
     const play = () => {
       for (let i = 0; i < 80; i++) {
         effects.handle({ type: 'fish-out', position: { x: 2, y: 0, z: 3 }, fish: i % 3 }, i / 60);

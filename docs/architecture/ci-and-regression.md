@@ -19,7 +19,7 @@ Gaps that matter for this programme:
 | Component | Uses |
 |---|---|
 | Engine module | Lower layers of the engine |
-| Ice Race, Last Ice, Last Bear Standing, Arctic Rescue | The engine modules they import, `games/common/` while it exists, the shared models |
+| Ice Race, Last Ice, Last Bear Standing, Arctic Rescue | The engine modules they import, the shared models |
 | Arctic Leap | The engine modules it imports, the stage resolver, its models |
 | 3D Factory, Arctic Factory | The Blender setup |
 | Remote Factory | The entrances named by its adapters |

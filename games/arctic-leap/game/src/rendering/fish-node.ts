@@ -39,7 +39,7 @@ class PhysicalFish extends MeshPhysicalNodeMaterial {
   override setupOutput(builder: NodeBuilder, output: Node<'vec4'>) { return super.setupOutput(builder, seen(output, this.snow)); }
 }
 
-/** `fishWaterLight` of moonlit-fish.ts by night, for WebGPU; change the two together. Fish that shared a material share the
+/** The light on fish by night. Fish that shared a material share the
  * new one. The old ones stay as they were: they belong to whoever loaded them. */
 export function moonlitFishNodes(fish: readonly Object3D[], floes: readonly Vector4[], strength: number): void {
   const made = new Map<MeshStandardMaterial, StandardFish | PhysicalFish>();

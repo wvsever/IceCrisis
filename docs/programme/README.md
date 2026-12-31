@@ -102,7 +102,7 @@ One workstream writes in a folder at a time. Others ask by a comment on the pull
 | `arctic-engine/` otherwise | AE-01 | Engine maintenance |
 | `games/ice-race/` | GM-02. AE owners may move files out and leave forwarding files | Ice Race |
 | `games/last-ice/` | GM-03 | Last Ice |
-| `games/last-bear-standing/`, `games/arctic-rescue/`, `games/common/` | GM-04. AE-08 and AE-09 for the files they move | Each game |
+| `games/last-bear-standing/`, `games/arctic-rescue/`, `arctic-engine/client/` | GM-04 | Each game |
 | `games/arctic-leap/game/` | GM-01 | Arctic Leap |
 | `3d-factory/`, `tools/blender_archive.py` | AF-R01, then AF-R04 for stages | 3D Factory |
 | `games/arctic-leap/development/`, `test/`, `production/` | Bear work (PB, FR2); records are frozen | 3D Factory |

@@ -27,11 +27,9 @@ Deleting code from the tree is enough. Git keeps it. Code that is **built but no
 
 | Adapter | Why | Goes when |
 |---|---|---|
-| Forwarding files in `games/ice-race/` and `games/common/` | Consumers switch at their own pace | GM-02 and GM-04 are done |
-| `games/common/` itself | Holds what has not moved yet | It is empty (GM-04) |
+| Forwarding files in `games/ice-race/` | Consumers switch at their own pace | GM-02 is done |
 | Film curve of Ice Race as a finish | Its materials develop their own colour ([0005](decisions/0005-materials-give-light.md)) | Its last pass takes linear light, if that ever looks as good |
 | Bear stage resolver behind the common contract | Frozen records | Stays as long as those records matter |
-| Arctic Leap's GLSL set for WebGL 2 | Players without WebGPU | Its node scene is proven on the WebGL 2 backend (GM-01) |
 
 ## Waves
 

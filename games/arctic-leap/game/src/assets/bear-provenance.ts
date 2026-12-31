@@ -9,10 +9,10 @@ interface SourceMaterial { material: Material; slots: Map<string, { texture: Tex
 interface RegisteredMesh { mesh: Mesh; levels: readonly BufferGeometry[]; furBases: readonly BufferGeometry[]; materials: SourceMaterial[] }
 interface RegisteredBear { source: DecodedBearSource; meshes: RegisteredMesh[]; rig: ReturnType<typeof registerBearRig> }
 interface FurVariant { source: Material; mesh: Mesh; part: 'shell' | 'skin' | 'lock'; soft: boolean; steps: number; strands: Texture;
-  pipeline: 'webgl2-glsl' | 'webgpu-tsl'; boundStrands(): Texture }
+  pipeline: 'webgpu-tsl'; boundStrands(): Texture }
 interface RegisteredFur extends FurVariant {
   compile: Material['onBeforeCompile']; cacheKey: Material['customProgramCacheKey'];
-  nodes: ReadonlyMap<string, unknown>; programKey: string | null;
+  nodes: ReadonlyMap<string, unknown>;
 }
 interface StrandImage { width: number; height: number; depth: number; data: Uint8Array }
 interface StrandFingerprint { image: StrandImage; data: Uint8Array; version: number; dimensions: number[];
@@ -141,19 +141,14 @@ export function registerBearFurMaterial(material: Material, variant: FurVariant)
   if (!observedSources.has(variant.source)) return;
   if (variant.boundStrands() !== variant.strands) throw Error('Wrong initial procedural strand binding');
   const nodes = new Map<string, unknown>();
-  if (variant.pipeline === 'webgpu-tsl') {
-    for (const slot of nodeSlots) {
-      const node = nodeValues(material)[slot];
-      if (node != null) nodes.set(slot, node);
-    }
-    if (!['positionNode', 'colorNode', 'roughnessNode', 'outputNode'].every(slot => nodes.has(slot)))
-      throw Error('Incomplete fur TSL configuration');
+  for (const slot of nodeSlots) {
+    const node = nodeValues(material)[slot];
+    if (node != null) nodes.set(slot, node);
   }
-  const programKey = variant.pipeline === 'webgl2-glsl' ? material.customProgramCacheKey() : null;
-  if (variant.pipeline === 'webgl2-glsl' && programKey !== `fur-pb09-${variant.part}-${variant.steps}`)
-    throw Error('Wrong fur GLSL program key');
+  if (!['positionNode', 'colorNode', 'roughnessNode', 'outputNode'].every(slot => nodes.has(slot)))
+    throw Error('Incomplete fur TSL configuration');
   furVariants.set(material, { ...variant, compile: material.onBeforeCompile,
-    cacheKey: material.customProgramCacheKey, nodes, programKey });
+    cacheKey: material.customProgramCacheKey, nodes });
   void strandFingerprint(variant.strands);
 }
 
@@ -181,14 +176,13 @@ function observeFur(material: Material, fur: RegisteredFur) {
       JSON.stringify(strandSampler(fur.strands)) !== JSON.stringify(fingerprint.sampler))
     throw Error('Unverified or substituted procedural strand texture');
   if (material.onBeforeCompile !== fur.compile || material.customProgramCacheKey !== fur.cacheKey ||
-      (fur.programKey !== null && material.customProgramCacheKey() !== fur.programKey) ||
-      (fur.pipeline === 'webgpu-tsl' && nodeSlots.some(slot => (nodeValues(material)[slot] ?? null) !== (fur.nodes.get(slot) ?? null))))
+      nodeSlots.some(slot => (nodeValues(material)[slot] ?? null) !== (fur.nodes.get(slot) ?? null)))
     throw Error('Substituted fur shader configuration');
   return { kind: 'fur' as const, part: fur.part, soft: fur.soft, steps: fur.steps,
     strandDimensions: [...fingerprint.dimensions],
     strandTexture: { sha256: fingerprint.sha256, bytes: fingerprint.bytes, encoding: 'rgba8-volume',
       dimensions: [...fingerprint.dimensions], ...fingerprint.sampler },
-    shader: { pipeline: fur.pipeline, programKey: fur.programKey, nodeSlots: [...fur.nodes.keys()].sort() } };
+    shader: { pipeline: fur.pipeline, programKey: null, nodeSlots: [...fur.nodes.keys()].sort() } };
 }
 export function registerBearWireMaterial(material: Material): void { wireVariants.add(material); }
 

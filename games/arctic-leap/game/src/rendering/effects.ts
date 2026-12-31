@@ -9,10 +9,10 @@ import { createRandom, type Vec3 } from '../simulation/math';
 import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import { RECOVERY } from '../simulation/constants';
 import type { Bear } from '../simulation/simulation';
-import { DAYLIGHT, type LightProfile } from './light';
+import type { LightProfile } from './light';
 import { SHAKE_LENGTH, SHAKE_RATE } from '../../../../../arctic-engine/creatures/shake.ts';
 import { BREATH, DROP, POWDER, SNOW, SPRAY, type EffectUniforms } from './effects/materials';
-import { legacyEffectMaterials, type EffectMaterialFactory, type EffectMaterialPass } from './effects/material-factory';
+import type { EffectMaterialFactory, EffectMaterialPass } from './effects/material-factory';
 import { Pool } from './effects/pool';
 import type { BurstAmounts } from './effects/burst-kinds';
 import { icePlanes } from './effects/ice-planes';
@@ -104,7 +104,7 @@ export class Effects {
   effort = 0;
   private last = 0;
 
-  constructor(private readonly course: Course, quality: QualityName, private readonly snowAt?: (floe: number, x: number, z: number) => number | null, light: LightProfile = DAYLIGHT, materials: EffectMaterialFactory = legacyEffectMaterials) {
+  constructor(private readonly course: Course, quality: QualityName, private readonly snowAt: ((floe: number, x: number, z: number) => number | null) | undefined, light: LightProfile, materials: EffectMaterialFactory) {
     const level = (this.level = EFFECTS[quality]);
     this.amounts = { ...level, stroke: Math.ceil(level.fish / 4), shake: Math.ceil(level.drips / 3) };
     this.floes = course.floes.map(() => new Vector4(0, 0, 1, 0));

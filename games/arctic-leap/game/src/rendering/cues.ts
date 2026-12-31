@@ -1,5 +1,5 @@
 import {
-  BackSide, Color, GreaterDepth, Group, InstancedMesh, LessEqualDepth, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, SphereGeometry,
+  BackSide, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry,
 } from 'three';
 import { toLocal, type Course, type Fish, type FloePose } from '../simulation/course';
 import { clamp, type Vec3 } from '../simulation/math';
@@ -11,7 +11,6 @@ import { MARK_LIGHT } from './cue-light';
 import { groundLight, type Ground } from './picture-mix';
 import { BEAR_CLEARANCE, landingMarkSize, TRAJECTORY_DOTS, visitTrajectoryDots } from './cue-layout';
 
-const VERDICT_COLOR = { safe: 0x3ddc84, uncertain: 0xffc53d, water: 0xff5a4f } as const;
 /** A shape for every verdict, so that nobody has to tell them apart by colour. */
 const SHAPE = { ring: 0, safe: 1, uncertain: 2, water: 3, shade: 4 } as const;
 const VERDICT_SHAPE = { safe: SHAPE.safe, uncertain: SHAPE.uncertain, water: SHAPE.water } as const;
@@ -24,101 +23,27 @@ const ABOVE = 0.9;
 /** Ripples further away than this are not shown through the bear. */
 const NEAR = 14;
 
-const vertexShader = /* glsl */ `
-varying vec2 vAt;
-void main() {
-  vAt = position.xz;
-  vec4 view = modelViewMatrix * vec4(position, 1.0);
-  gl_Position = projectionMatrix * view;
-  // Compare depth as if the mark were a little nearer, so that bumps in the snow do not cut into it.
-  vec4 nearer = projectionMatrix * vec4(view.xyz * (1.0 - 0.35 / length(view.xyz)), 1.0);
-  gl_Position.z = nearer.z / nearer.w * gl_Position.w;
-}`;
-
-const fragmentShader = /* glsl */ `
-uniform int uShape;
-uniform vec3 uColor;
-uniform float uOpacity;
-uniform float uOutline;
-/** Metres from the middle of the mark to its edge: lines have a width in metres, however large the mark is. */
-uniform float uSize;
-varying vec2 vAt;
-/** Half the width of a line: its size on the ground, but never thinner than this many pixels. */
-float line(float distance, float width, float pixels, float pixel) {
-  float w = max(width, pixels * pixel);
-  return 1.0 - smoothstep(w - 0.5 * pixel, w + 0.5 * pixel, distance);
-}
-void main() {
-  float r = length(vAt), pixel = fwidth(r), fill = 0.0, dark = 0.0;
-  if (uShape == ${SHAPE.shade}) {
-    fill = 1.0 - smoothstep(0.15, 1.0, r);
-  } else if (uShape == ${SHAPE.water}) {
-    float d = min(abs(vAt.x - vAt.y), abs(vAt.x + vAt.y)) * 0.7071, p = fwidth(d), w = 0.030 / uSize, rim = uOutline / uSize;
-    float inside = 1.0 - smoothstep(0.74, 0.76, r), around = 1.0 - smoothstep(0.80, 0.82, r);
-    fill = line(d, w, 1.3, p) * inside;
-    dark = line(d, w + rim, 2.2, p) * around;
-  } else {
-    float d = abs(r - 0.7), w = (uShape == ${SHAPE.ring} ? 0.024 : 0.026) / uSize, rim = uOutline / uSize;
-    fill = line(d, w, 1.2, pixel);
-    dark = line(d, w + rim, 2.2, pixel);
-    // Within the ring of a fish lie the finer ripples of the water that it stirs.
-    if (uShape == ${SHAPE.ring}) fill = max(fill, 0.45 * max(line(abs(r - 0.44), 0.5 * w, 0.7, pixel), 0.7 * line(abs(r - 0.21), 0.5 * w, 0.7, pixel)));
-    if (uShape == ${SHAPE.uncertain}) {
-      float gaps = cos(atan(vAt.y, vAt.x) * 6.0);
-      fill *= smoothstep(-0.15, 0.05, gaps);
-      dark *= smoothstep(-0.5, -0.3, gaps);
-    }
-    if (uShape == ${SHAPE.safe}) {
-      fill = max(fill, 1.0 - smoothstep(0.10, 0.12, r));
-      dark = max(dark, 1.0 - smoothstep(0.10 + rim, 0.12 + rim, r));
-    }
-  }
-  dark *= step(0.001, uOutline);
-  float cover = max(fill, dark * 0.85);
-  if (cover * uOpacity < 0.004) discard;
-  gl_FragColor = vec4(mix(vec3(0.004, 0.018, 0.035), uColor, dark > 0.0 ? fill : 1.0), cover * uOpacity);
-  #include <colorspace_fragment>
-}`;
-
 /** A flat mark on the ice or water. Where something stands in front of it, it shows through faintly. */
 class Mark {
   readonly group = new Group();
   private readonly uniforms;
   private ground: Ground = 'water';
 
-  constructor(plane: PlaneGeometry, color: number | Color, outline: number, through: number, nodes?: NodeScene, share = 1) {
+  constructor(plane: PlaneGeometry, color: number | Color, outline: number, through: number, nodes: NodeScene, share: number) {
     this.uniforms = { uShape: { value: SHAPE.ring as number }, uColor: { value: new Color(color) }, uOpacity: { value: 1 }, uOutline: { value: outline }, uSize: { value: 1 } };
-    if (nodes) {
-      const add = (hidden: boolean) => {
-        const owner = nodes.createNodeMark(hidden, share);
-        const mesh = new Mesh(plane, owner.material);
-        mesh.renderOrder = 5;
-        if (hidden) mesh.name = 'through';
-        mesh.onBeforeRender = () => owner.update(this.uniforms.uShape.value, this.uniforms.uColor.value,
-          this.uniforms.uOpacity.value * (hidden ? through : 1), this.uniforms.uOutline.value, this.uniforms.uSize.value,
-          // What hides a mark is nearly always the bear or a floe.
-          groundLight(hidden ? 'snow' : this.ground, share));
-        this.group.add(mesh);
-      };
-      add(false);
-      if (through > 0) add(true);
-      return;
-    }
-    const paint = (hidden: boolean) => new ShaderMaterial({
-      vertexShader, fragmentShader, transparent: true, depthWrite: false, depthFunc: hidden ? GreaterDepth : LessEqualDepth,
-      uniforms: hidden ? { ...this.uniforms, uOpacity: { value: 0 } } : this.uniforms,
-    });
-    const front = new Mesh(plane, paint(false));
-    // Transparent objects are sorted by distance; without this the water hides marks beyond the bear.
-    front.renderOrder = 5;
-    this.group.add(front);
-    if (through > 0) {
-      const back = new Mesh(plane, paint(true));
-      back.renderOrder = 5;
-      back.name = 'through';
-      back.onBeforeRender = () => { back.material.uniforms.uOpacity!.value = this.uniforms.uOpacity.value * through; };
-      this.group.add(back);
-    }
+    const add = (hidden: boolean) => {
+      const owner = nodes.createNodeMark(hidden, share);
+      const mesh = new Mesh(plane, owner.material);
+      mesh.renderOrder = 5;
+      if (hidden) mesh.name = 'through';
+      mesh.onBeforeRender = () => owner.update(this.uniforms.uShape.value, this.uniforms.uColor.value,
+        this.uniforms.uOpacity.value * (hidden ? through : 1), this.uniforms.uOutline.value, this.uniforms.uSize.value,
+        // What hides a mark is nearly always the bear or a floe.
+        groundLight(hidden ? 'snow' : this.ground, share));
+      this.group.add(mesh);
+    };
+    add(false);
+    if (through > 0) add(true);
   }
 
   show(at: Vec3, size: number, opacity: number, shape: number = SHAPE.ring, ground: Ground = 'water', color?: number | Color, strength = 1) {
@@ -151,13 +76,13 @@ export class Cues {
   private left = 0;
   private readonly verdicts: Record<JumpPrediction['verdict'], number | Color>;
 
-  /** Strength makes the preview brighter at night; node selection is independent. `share` is that of `markShare`, for the nodes only. */
-  constructor(private readonly course: Course, private readonly strength = 1, nodes?: NodeScene, private readonly share = 1) {
+  /** Strength makes the preview brighter at night. `share` is that of `markShare`. */
+  constructor(private readonly course: Course, private readonly strength: number, nodes: NodeScene, private readonly share = 1) {
     const plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    this.verdicts = nodes ? MARK_LIGHT : VERDICT_COLOR;
-    this.fish = course.fish.map(() => new Mark(plane, nodes ? MARK_LIGHT.ring : 0xffffff, 0, 0.3, nodes, share));
+    this.verdicts = MARK_LIGHT;
+    this.fish = course.fish.map(() => new Mark(plane, MARK_LIGHT.ring, 0, 0.3, nodes, share));
     this.landing = new Mark(plane, 0xffffff, 0.016, 0.2, nodes, share);
-    this.shade = new Mark(plane, nodes ? MARK_LIGHT.shade : 0x0f3560, 0, 0, nodes, share);
+    this.shade = new Mark(plane, MARK_LIGHT.shade, 0, 0, nodes, share);
     this.dots = new InstancedMesh(new SphereGeometry(0.027, 10, 8), this.paint, TRAJECTORY_DOTS);
     this.rims = new InstancedMesh(new SphereGeometry(0.036, 10, 8), new MeshBasicMaterial({ color: new Color(0x0a2230).multiplyScalar(share), side: BackSide, toneMapped: false, fog: false }), TRAJECTORY_DOTS);
     this.rims.instanceMatrix = this.dots.instanceMatrix;

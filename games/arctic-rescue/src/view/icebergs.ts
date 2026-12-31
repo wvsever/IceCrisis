@@ -1,7 +1,7 @@
 /** Icebergs on the open sea: few, far apart, and no two of a kind. All stand well away from the ice that bears walk on, with walls that nobody would take for a way up. */
 import { BufferAttribute, BufferGeometry, Mesh, type Material } from 'three';
-import type { Models } from '../../../common/view/assets.ts';
-import type { Stage } from '../../../common/view/stage.ts';
+import type { Models } from '../../../../arctic-engine/client/assets.ts';
+import type { Stage } from '../../../../arctic-engine/client/stage.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { creased, hash, remnant, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
 import { NOISE } from '../../../../arctic-engine/tsl/noise.ts';

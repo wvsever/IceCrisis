@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { AURORA, DAYLIGHT, GOLDEN_HOUR, LIGHTS } from '../src/rendering/light';
 import { isLight } from '../src/rendering/light-names';
-import { clearSkyRadiance, sunGlsl } from '../src/rendering/sky';
+import { clearSkyRadiance } from '../src/rendering/sky';
 import { createDaylightSun, createNodeSky } from '../src/rendering/webgpu-lighting';
 import { QUALITY } from '../src/rendering/quality';
 
@@ -18,7 +18,6 @@ test('golden hour is an explicit warm low-sun profile without night-only effects
   expect(GOLDEN_HOUR.exposure).toBe(DAYLIGHT.exposure);
   expect(GOLDEN_HOUR.night).toBeUndefined();
   expect(AURORA.night).toBeDefined();
-  expect(sunGlsl(GOLDEN_HOUR)).not.toBe(sunGlsl(DAYLIGHT));
 });
 
 test('golden hour shares a warm horizon and cool zenith across the sky and directional source', () => {

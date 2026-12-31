@@ -3,8 +3,8 @@ import { Group, InstancedBufferAttribute, Mesh, Vector3, type BufferGeometry, ty
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { attribute, cameraViewMatrix, exp, float, fract, length, max, min, mix, sin, smoothstep, vec3, vec4, viewportSize } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import { haze } from '../../../common/view/finish.ts';
-import { seaTime } from '../../../common/view/swell.ts';
+import { haze } from '../../../../arctic-engine/client/finish.ts';
+import { seaTime } from '../../../../arctic-engine/client/swell.ts';
 import { SHORE } from '../../../../arctic-engine/built/gear.ts';
 import { settlement, type Plan, type Plot } from '../../../../arctic-engine/built/houses.ts';
 import { block, Kit, lathe, materials, rod, v, type Stuff } from '../../../../arctic-engine/built/kit.ts';

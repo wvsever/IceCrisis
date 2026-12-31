@@ -47,12 +47,12 @@ describe('decoded bear instance provenance', () => {
     const shell = new Mesh(mesh.geometry, coat); root.add(shell);
     expect(() => observeDecodedBear(root)).toThrow('Unexpected mesh');
     expect(() => observeDecodedBear(root, shell)).toThrow('coat source');
-    coat.customProgramCacheKey = () => 'fur-pb09-shell-4';
+    Object.assign(coat, { positionNode: {}, colorNode: {}, roughnessNode: {}, outputNode: {} });
     let bound = strands;
     registerBearFurMaterial(coat, { source: original, mesh, part: 'shell', soft: true, steps: 4, strands,
-      pipeline: 'webgl2-glsl', boundStrands: () => bound });
+      pipeline: 'webgpu-tsl', boundStrands: () => bound });
     await prepareBearFurEvidence(root);
-    expect(observeDecodedBear(root, shell)?.shell?.materials[0]?.variant).toMatchObject({ strandTexture: { bytes: 4, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }, shader: { pipeline: 'webgl2-glsl', programKey: 'fur-pb09-shell-4' } });
+    expect(observeDecodedBear(root, shell)?.shell?.materials[0]?.variant).toMatchObject({ strandTexture: { bytes: 4, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }, shader: { pipeline: 'webgpu-tsl', programKey: null } });
     bound = new Data3DTexture(new Uint8Array(4), 1, 1, 1);
     expect(() => observeDecodedBear(root, shell)).toThrow('strand texture');
     bound = strands;

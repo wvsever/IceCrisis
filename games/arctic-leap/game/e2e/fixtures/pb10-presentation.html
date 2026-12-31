@@ -1,26 +1,23 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>PB-10 bear lighting review</title></head>
 <body style="margin:0;background:#687480"><script type="module">
-import { Box3, Color, ColorManagement, DirectionalLight, HalfFloatType, Mesh, MeshStandardMaterial, NoToneMapping, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer } from 'three';
+import { Box3, Color, ColorManagement, DirectionalLight, HalfFloatType, Mesh, MeshStandardMaterial, NoToneMapping, PerspectiveCamera, PlaneGeometry, Scene, Vector3 } from 'three';
 import { loadAssets } from '../../src/assets/loader.ts';
 import { bearReviewLight, bearReviewBounce, BEAR_REVIEW_LIGHTS } from '../../src/rendering/bear-presentation-light.ts';
-import { useFilm } from '../../src/rendering/film.ts';
 import { Fur } from '../../src/rendering/fur.ts';
 import { dryCoat } from '../../../../../arctic-engine/creatures/fur-weather.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
-import { skyLight } from '../../src/rendering/sky.ts';
 import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { REVIEW_ABLATIONS, REVIEW_SNOW_VARIANTS, reviewComponents, reviewPatchStatistics, reviewSnowCoverage, reviewWetCoat, normalizeReviewReadback, reviewOrientationProbe } from '../../src/rendering/bear-presentation-diagnostics.ts';
 
 const width = 640, height = 360, quality = QUALITY.medium;
-const requested = new URLSearchParams(location.search).get('backend') ?? 'legacy';
-if (!['legacy', 'webgpu', 'webgl2'].includes(requested)) throw Error('Unknown PB-10 backend');
-const nodes = requested !== 'legacy';
+const requested = new URLSearchParams(location.search).get('backend') ?? 'webgpu';
+if (!['webgpu', 'webgl2'].includes(requested)) throw Error('Unknown PB-10 backend');
 const stage = new URLSearchParams(location.search).get('stage') ?? 'legacy-approved';
-if (!['legacy-approved', 'DEV'].includes(stage) || (stage === 'DEV' && !nodes)) throw Error('Invalid PB-10 review stage');
+if (!['legacy-approved', 'DEV'].includes(stage)) throw Error('Invalid PB-10 review stage');
 // Explicit controlled material experiment; ordinary PB-10 captures unchanged.
 const materialControl = new URLSearchParams(location.search).get('materialControl');
-if (materialControl !== null && (stage !== 'DEV' || !nodes ||
+if (materialControl !== null && (stage !== 'DEV' ||
     !['authored', 'ao-off', 'normal-off'].includes(materialControl)))
   throw Error('Invalid staged material control');
 let renderer, device, nodeApi, useNodeFilm, createNodeSkyLight, nodeHair, renderOutput, texture, vec4;
@@ -38,7 +35,7 @@ window.pb10Dispose = () => {
   if (failures.length) throw new AggregateError(failures, 'PB-10 disposal failed');
 };
 async function initialize() {
-if (nodes) {
+{
   nodeApi = await import('three/webgpu');
   ({ renderOutput, texture, vec4 } = await import('three/tsl'));
   ({ useNodeFilm, createNodeSkyLight } = await import('../../src/rendering/webgpu-lighting.ts'));
@@ -55,14 +52,10 @@ if (nodes) {
     device.lost.then(info => { loss = info.reason + ': ' + info.message; });
   }
   renderer.info.autoReset = false;
-} else {
-  renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  releases.push(() => { renderer.dispose(); renderer.domElement.remove(); });
 }
 renderer.setPixelRatio(1);
 renderer.setSize(width, height);
 renderer.shadowMap.enabled = true;
-if (!nodes) document.body.append(renderer.domElement);
 const scene = new Scene();
 scene.background = new Color(0x687480);
 // Fail closed: use the actual bundled model and its derivatives, not a proxy or candidate.
@@ -112,7 +105,7 @@ if (materialControl !== null) {
   if (materialControl === 'normal-off') source.normalScale.set(0, 0);
   coatControl = { mesh, slots, maps, authored };
 }
-const fur = Fur.grow(bear, quality.fur, null, nodes ? nodeHair : undefined);
+const fur = Fur.grow(bear, quality.fur, null, nodeHair);
 if (!fur) throw Error('Missing authored coat data');
 releases.push(() => { fur.dispose(); fur.shell.geometry.dispose(); });
 function observeMaterialControl() {
@@ -158,7 +151,7 @@ let environment;
 let current;
 releases.push(() => { scene.environment = null; environment?.dispose(); });
 let hdr, target, material, quad, capture, ctx;
-if (nodes) {
+{
   // Match the playable two-pass HDR/film path. The final RGBA8 target is
   // review-only: complete readback, not a screenshot of a pending GPU canvas.
   hdr = new nodeApi.RenderTarget(width, height, { type: HalfFloatType, samples: 4 });
@@ -206,9 +199,9 @@ window.pb10Draw = async (name, variant = 'dry') => {
   if (variant === 'gameplay-exposure' && (stage !== 'DEV' || name !== 'polar-night')) throw Error('Gameplay exposure requires DEV polar-night review');
   const exposureMode = variant === 'gameplay-exposure' ? 'gameplay-night' : 'fixed';
   const profile = bearReviewLight(name, exposureMode);
-  if (nodes) useNodeFilm(renderer, profile); else useFilm(renderer, profile);
+  useNodeFilm(renderer, profile);
   if (current !== name) {
-    const next = nodes ? createNodeSkyLight(renderer, quality.cloudDetail, profile) : skyLight(renderer, quality.cloudDetail, profile);
+    const next = createNodeSkyLight(renderer, quality.cloudDetail, profile);
     scene.environment = next.texture;
     environment?.dispose();
     environment = next;
@@ -226,13 +219,8 @@ window.pb10Draw = async (name, variant = 'dry') => {
   fur.lit(bounce.strength, bounce.ground);
   fur.weather(reviewWetCoat(variant) ? { ...dryCoat(), wet: 1, line: 1 } : dryCoat());
   fur.use('main', camera);
-  let statistics;
-  if (nodes) statistics = await captureNodeFrame();
-  else {
-    renderer.render(scene, camera);
-    statistics = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
-  }
-  return { profile: name, variant, stage, backend: nodes ? observedBackend(renderer.backend) : renderer.getContext().getParameter(renderer.getContext().VERSION),
+  const statistics = await captureNodeFrame();
+  return { profile: name, variant, stage, backend: observedBackend(renderer.backend),
     exposure: renderer.toneMappingExposure, exposureMode, width, height, quality: quality.name, pose: 'authored rest pose',
     camera: camera.matrixWorld.toArray(), projection: camera.projectionMatrix.toArray(),
     components, environmentIntensity: scene.environmentIntensity,
@@ -248,7 +236,7 @@ window.pb10Draw = async (name, variant = 'dry') => {
   }
 };
 await window.pb10Draw('neutral');
-window.pb10Status = { status: 'ready', actual: nodes ? observedBackend(renderer.backend) : 'legacy' };
+window.pb10Status = { status: 'ready', actual: observedBackend(renderer.backend) };
 }
 initialize().catch(error => {
   window.pb10Status = { status: 'failed', reason: String(error) };

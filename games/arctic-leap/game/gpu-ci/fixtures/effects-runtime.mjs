@@ -7,6 +7,7 @@ import { createComputeBursts } from '../../src/rendering/effects/burst-compute.t
 import { createSpindrift } from '../../src/rendering/effects/spindrift-compute.ts';
 import { spindriftRadius } from '../../src/rendering/effects/spindrift-support.ts';
 import { createNodeEffectMaterials } from '../../src/rendering/effects/node-factory.ts';
+import { DAYLIGHT } from '../../src/rendering/light.ts';
 import { floePose, floeTop } from '../../src/simulation/course.ts';
 import { createGame } from '../../src/simulation/simulation.ts';
 import { generateCourse } from '../../src/world/generate.ts';
@@ -78,7 +79,7 @@ async function initialize() {
     meshes = [];
   };
   const make = () => {
-    effects = new Effects(course, 'high', undefined, undefined, createNodeEffectMaterials(undefined, computedSnowfall, computedBursts, drift));
+    effects = new Effects(course, 'high', undefined, DAYLIGHT, createNodeEffectMaterials(undefined, computedSnowfall, computedBursts, drift));
     meshes = effects.group.children.filter(child => child instanceof Mesh);
     if (meshes.length !== names.length || meshes.some(mesh => !mesh.material.isNodeMaterial)) throw Error('Unexpected node effect passes');
     scene.add(effects.group);

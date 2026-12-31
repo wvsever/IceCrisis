@@ -1,9 +1,10 @@
-import { type Color, Group, InstancedMesh, Mesh, ShaderMaterial } from 'three';
+import { Group, InstancedMesh } from 'three';
 import { expect, test } from 'vitest';
-import { Cues } from '../src/rendering/cues';
-import * as nodeScene from '../src/rendering/node-scene';
+import { MARK_LIGHT } from '../src/rendering/cue-light';
+import type { Cues } from '../src/rendering/cues';
 import { floePose } from '../src/simulation/course';
 import { createGame, predictJump } from '../src/simulation/simulation';
+import { cuesOf, told } from './drawn';
 import { makeCourse, makeFloe, standAt } from './helpers';
 
 const course = makeCourse([makeFloe(0, 0, 0), makeFloe(1, 0, 7)]), poses = course.floes.map((f) => floePose(f, 0));
@@ -12,10 +13,10 @@ standAt(course, state, 0, { x: 0, z: 2 });
 const jump = (charge: number) => predictJump(course, 0, course.floes[0]!, state.bear.position, charge, 0, Math.PI / 4);
 /** The landing mark is the only one placed at the end of the jump. */
 const marked = (cues: Cues, at: { x: number; z: number }) => cues.group.children.filter((o) => o instanceof Group && o.visible && Math.hypot(o.position.x - at.x, o.position.z - at.z) < 1e-6);
-const shape = (mark: { children: unknown[] }) => ((mark.children[0] as Mesh).material as ShaderMaterial).uniforms.uShape!.value as number;
+const shape = (mark: { children: unknown[] }) => told(mark).shape;
 
 test('every verdict has its own shape', () => {
-  const cues = new Cues(course), seen = [0.65, 0.42, 1].map((charge) => {
+  const cues = cuesOf(course), seen = [0.65, 0.42, 1].map((charge) => {
     const j = jump(charge);
     cues.update(j, state.bear.position, false, poses, 0.016);
     return [j.verdict, shape(marked(cues, j.end)[0]!)] as const;
@@ -25,7 +26,7 @@ test('every verdict has its own shape', () => {
 });
 
 test('the landing stays marked in flight and goes shortly after touchdown', () => {
-  const cues = new Cues(course), j = jump(0.65);
+  const cues = cuesOf(course), j = jump(0.65);
   cues.update(j, state.bear.position, false, poses, 0.016);
   cues.release(j);
   for (let i = 0; i < 90; i++) { cues.update(null, { x: 0, y: 1, z: 4 }, true, poses, 0.016); expect(marked(cues, j.end)).toHaveLength(1); }
@@ -38,7 +39,7 @@ test('the landing stays marked in flight and goes shortly after touchdown', () =
 });
 
 test('nothing is painted over the bear itself', () => {
-  const cues = new Cues(course), dots = cues.group.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh);
+  const cues = cuesOf(course), dots = cues.group.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh);
   cues.update(jump(0.02), state.bear.position, false, poses, 0.016);
   for (const d of dots) for (let i = 0; i < d.count; i++) {
     const m = d.instanceMatrix.array;
@@ -47,7 +48,7 @@ test('nothing is painted over the bear itself', () => {
 });
 
 test('the mark of a fall into the water is clear in flight, and gone before the bear is in it', () => {
-  const cues = new Cues(course), j = jump(1), opacity = () => ((marked(cues, j.end)[0]!.children[0] as Mesh).material as ShaderMaterial).uniforms.uOpacity!.value as number;
+  const cues = cuesOf(course), j = jump(1), opacity = () => told(marked(cues, j.end)[0]!).opacity;
   expect(j.end.y).toBeLessThan(0.1);
   cues.release(j);
   cues.update(null, { x: j.end.x + 0.5, y: j.end.y + 1, z: j.end.z }, true, poses, 0.016);
@@ -62,16 +63,16 @@ test('the mark of a fall into the water is clear in flight, and gone before the 
 test('at night the marks of a jump are brighter, and by day they keep their colour', () => {
   const j = jump(0.65), color = (cues: Cues) => {
     cues.update(j, state.bear.position, false, poses, 0.016);
-    return ((marked(cues, j.end)[0]!.children[0] as Mesh).material as ShaderMaterial).uniforms.uColor!.value as Color;
+    return told(marked(cues, j.end)[0]!).color;
   };
-  const day = color(new Cues(course)), night = color(new Cues(course, 1.25));
-  expect(day.getHex()).toBe(0x3ddc84);
+  const day = color(cuesOf(course)), night = color(cuesOf(course, 1.25));
+  expect(day.getHex()).toBe(MARK_LIGHT.safe.getHex());
   expect(night.g).toBeCloseTo(day.g * 1.25, 6);
 });
 
-test('both material paths use the same compact footprint and authoritative endpoint', () => {
-  for (const nodes of [undefined, nodeScene]) {
-    const cues = new Cues(course, 1, nodes);
+test('marks keep a compact footprint and authoritative endpoint', () => {
+  {
+    const cues = cuesOf(course);
     for (const charge of [0.65, 0.42, 1]) {
       const j = jump(charge);
       cues.update(j, state.bear.position, false, poses, 0.016);

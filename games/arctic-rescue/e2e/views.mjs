@@ -6,7 +6,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { examine, sha256, revision } from '../../../arctic-engine/e2e/pictures.ts';
-import { launch, open, seen, serve } from '../../common/e2e/browser.mjs';
+import { launch, open, seen, serve } from '../../../arctic-engine/e2e/on-foot.mjs';
 import { VIEWS, world } from './views.ts';
 
 const words = process.argv.slice(2), option = (name) => words.find((w) => w.startsWith(`--${name}=`))?.slice(name.length + 3), gpu = words.includes('--gpu'), folder = resolve(words.find((w) => !w.startsWith('--')) ?? 'test-results/views');

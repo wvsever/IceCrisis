@@ -1,7 +1,6 @@
-import { Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, ShaderLib, SphereGeometry, Texture } from 'three';
+import { Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, Texture } from 'three';
 import { expect, test } from 'vitest';
 import { FISH_IRIDESCENCE, FISH_SURFACE, tuneFishSurface } from '../src/rendering/fish-surface';
-import { fishWaterLight } from '../src/rendering/moonlit-fish';
 import { read } from './model-files.mjs';
 
 function material(name: string) {
@@ -93,13 +92,6 @@ test('native iridescence is skin-only, bounded and retains shared texture identi
   expect(skin.normalMap).toBe(source.normalMap);
   expect(skin.roughnessMap).toBe(source.roughnessMap);
   expect(skin.metalnessMap).toBe(source.metalnessMap);
-  // Existing legacy underwater shading still attaches to the promoted skin.
-  fishWaterLight([a, b], []);
-  type Shader = Parameters<MeshStandardMaterial['onBeforeCompile']>[0];
-  const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader,
-    fragmentShader: ShaderLib.physical.fragmentShader } as unknown as Shader;
-  skin.onBeforeCompile(shader, null as never);
-  expect(shader.fragmentShader).toContain('float fishDepth =');
   expect(skin.iridescence).toBe(FISH_IRIDESCENCE.strength);
 });
 

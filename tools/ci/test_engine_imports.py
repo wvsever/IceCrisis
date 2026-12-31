@@ -43,10 +43,10 @@ class EngineImports(unittest.TestCase):
         for name, text in {
             "ice/a.ts": "import { x } from '../../games/ice-race/src/view/ice.ts';",
             "ice/b.ts": "import '../../3d-factory/x.js';",
-            "ice/c.ts": "const x = await import(\n  '../../games/common/x.ts');",
+            "ice/c.ts": "const x = await import(\n  '../../games/last-ice/x.ts');",
             "ice/d.ts": "const all = import.meta.glob(['../../games/**/*.ts']);",
             "ice/e.ts": "const all = import.meta.glob<string>('../../games/**/*.ts');",
-            "ice/f.ts": "import type {\n  X,\n} from \"../../games/common/x.ts\";",
+            "ice/f.ts": "import type {\n  X,\n} from \"../../games/last-ice/x.ts\";",
             "ice/g.ts": "new URL('../../games/x.glb', import.meta.url);",
             "ice/h.cjs": "require(`../../remote-factory/x.js`);",
             "ice/i.ts": "import fs from 'node:fs';",

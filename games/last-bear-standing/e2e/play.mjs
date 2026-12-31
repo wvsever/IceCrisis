@@ -1,3 +1,3 @@
-import { play } from '../../common/e2e/play.mjs';
+import { play } from '../../../arctic-engine/e2e/play-on-foot.mjs';
 
 await play({ name: 'last-bear-standing', late: [1, 262] });

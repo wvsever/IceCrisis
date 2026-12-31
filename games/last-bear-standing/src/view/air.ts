@@ -2,7 +2,7 @@
 import { Vector3 } from 'three';
 import { cameraPosition, exp, length, mix, output, positionWorld, pow, smoothstep, vec3, vec4 } from 'three/tsl';
 import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
-import { closed, haze, hazeToward } from '../../../common/view/finish.ts';
+import { closed, haze, hazeToward } from '../../../../arctic-engine/client/finish.ts';
 import { shownOf } from '../../../../arctic-engine/picture/film.ts';
 
 type Vec3 = Node<'vec3'>;

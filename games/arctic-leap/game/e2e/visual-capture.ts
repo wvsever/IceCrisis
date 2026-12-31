@@ -37,7 +37,7 @@ async function snapshot(page: Page) {
       aim: view.aim(), desiredCamera: view.desiredCamera(), graphics, bearProvenance,
       context: h.gpu10Context(),
       viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
-      drawn: { quality: drawn.quality, renderer: drawn.renderer, hair: drawn.hair ?? null,
+      drawn: { quality: drawn.quality, renderer: drawn.renderer, hair: null,
         width: canvas.width, height: canvas.height, main: drawn.passes.main, mirror: drawn.passes.mirror },
     };
   });

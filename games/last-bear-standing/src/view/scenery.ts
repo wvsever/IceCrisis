@@ -1,5 +1,5 @@
-import type { Models } from '../../../common/view/assets.ts';
-import type { Stage } from '../../../common/view/stage.ts';
+import type { Models } from '../../../../arctic-engine/client/assets.ts';
+import type { Stage } from '../../../../arctic-engine/client/stage.ts';
 import { SUNWARD } from '../../../../arctic-engine/ice/frozen.ts';
 import { SUN } from './air.ts';
 import { bergs } from './bergs.ts';
