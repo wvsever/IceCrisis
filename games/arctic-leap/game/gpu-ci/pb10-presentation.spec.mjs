@@ -3,7 +3,7 @@ import { createServer } from 'vite';
 import { writeFile } from 'node:fs/promises';
 import { reviewHead, reviewBearSelection, loadReviewAssets } from '../e2e/pb10-node.mjs';
 import { sha256 } from '../e2e/runtime-evidence.mjs';
-import { BEAR_REVIEW_LIGHTS } from '../src/rendering/bear-presentation-light.ts';
+import { BEAR_REVIEW_LIGHTS, bearReviewLight } from '../src/rendering/bear-presentation-light.ts';
 import { REVIEW_ABLATIONS, REVIEW_PATCHES, reviewComponents, reviewSnowCoverage, reviewWetCoat } from '../src/rendering/bear-presentation-diagnostics.ts';
 
 test('PB-10 authored bear lighting on actual requested node backend', async ({ page, browser }, info) => {
@@ -35,6 +35,7 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
       ...(profile === 'neutral' ? [{ profile, variant: 'hidden' }] : []),
       ...(profile === 'daylight' ? ['no-bounce','wet',...REVIEW_ABLATIONS,'snow-rich','snow-rich-wet'].map(variant => ({profile,variant})) : []),
       ...(profile === 'golden-hour' ? [{profile,variant:'snow-rich'}] : []),
+      ...(staged && profile === 'polar-night' ? [{profile,variant:'gameplay-exposure'}] : []),
     ]);
     const frames = [], snowComparisons = [];
     try {
@@ -43,9 +44,12 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
         const first = frames[0] ?? f;
         expect(f.backend).toBe(requested);
         expect(f.stage).toBe(selection.identity.stage);
-        for (const key of ['camera','projection','quality','pose','exposure','width','height']) expect(f[key]).toEqual(first[key]);
+        for (const key of ['camera','projection','quality','pose','width','height']) expect(f[key]).toEqual(first[key]);
         expect(f.profile).toBe(item.profile);
         expect(f.variant).toBe(item.variant);
+        const exposureMode = item.variant === 'gameplay-exposure' ? 'gameplay-night' : 'fixed';
+        expect(f.exposureMode).toBe(exposureMode);
+        expect(f.exposure).toBe(bearReviewLight(item.profile, exposureMode).exposure);
         expect(f.calls).toBeGreaterThan(0);
         expect(f.triangles).toBeGreaterThan(0);
         expect(f.coat.shellLayers).toBeGreaterThan(0);
@@ -80,6 +84,18 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
         frames.push({ ...f, file, pngSha256: sha256(png) });
       }
       const digest = (profile, variant) => frames.find(f => f.profile === profile && f.variant === variant).readback.sha256;
+      if (staged) {
+        const a = frames.find(f => f.profile === 'polar-night' && f.variant === 'dry');
+        const b = frames.find(f => f.profile === 'polar-night' && f.variant === 'gameplay-exposure');
+        for (const key of ['sun','environmentIntensity','components','bounce','wetCoat','coat','calls','triangles']) expect(b[key]).toEqual(a[key]);
+        expect(b.exposure).toBeGreaterThan(a.exposure);
+        expect(b.readback.sha256).not.toBe(a.readback.sha256);
+        // Catch stale/captured exposure uniforms without changing the saved baseline.
+        const restored = await page.evaluate(() => window.pb10Draw('polar-night', 'dry'));
+        expect(restored.exposureMode).toBe('fixed');
+        expect(restored.exposure).toBe(a.exposure);
+        expect(restored.readback.sha256).toBe(a.readback.sha256);
+      }
       expect(digest('neutral','dry')).not.toBe(digest('neutral','hidden'));
       expect(digest('daylight','dry')).not.toBe(digest('daylight','no-bounce'));
       expect(digest('daylight','dry')).not.toBe(digest('daylight','wet'));
