@@ -5,9 +5,11 @@ import math
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 
+sys.path.append(str(Path(__file__).resolve().parent / "release"))  # dormant release code
 from factory_paths import FACTORY_PATH
 import runtime_preview as preview
 from rigged_lifecycle import blender_run, candidate
