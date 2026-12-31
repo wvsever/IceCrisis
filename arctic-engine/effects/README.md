@@ -4,6 +4,7 @@ Small things in the air. A game describes its air once, as an [`Air`](air.ts): t
 
 - [`snowfall.ts`](snowfall.ts): `Snow`, for falling snow in three depths, grains and streams that the wind drives over the ice, and crystals that glitter on a clear day. Used by Last Bear Standing and Arctic Rescue.
 - [`bursts.ts`](bursts.ts): `Bursts`, for splashes, puffs of snow and splinters of ice. Used by the same two games.
+- [`breath.ts`](breath.ts): `Breath`, puffs in cold air. Used by the same two games. Ice Race still has its own.
 - [`flecks.ts`](flecks.ts): many soft specks in one draw, each drawn out along the way it moves.
 - [`heights.ts`](heights.ts): `Heights`, a picture of the ground from above, so snow lies on ice and blows out over the water.
 
