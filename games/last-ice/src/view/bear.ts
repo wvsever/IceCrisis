@@ -1,4 +1,5 @@
-import { AnimationMixer, DoubleSide, Group, MathUtils, Mesh, SkinnedMesh, Vector3, type AnimationAction, type AnimationClip, type MeshStandardMaterial, type Object3D } from 'three';
+import { DoubleSide, Group, MathUtils, Mesh, Quaternion, SkinnedMesh, Vector3, type AnimationClip, type MeshStandardMaterial, type Object3D } from 'three';
+import { Mover } from '../../../../arctic-engine/creatures/mover.ts';
 import { raycast, type V3 } from '../sim/solid';
 import { TUNE, type Game } from '../sim/game';
 import type { Effects } from './effects';
@@ -12,25 +13,12 @@ export const SCALE = 1.7;
 const WALK_STRIDE = 0.72, RUN_STRIDE = 2.1;
 const { clamp, damp, lerp } = MathUtils;
 
-/** Plays clips of the approved bear at chosen times and weights. */
-export class Clips {
-  private readonly mixer: AnimationMixer;
-  private readonly actions = new Map<string, AnimationAction>();
-  private readonly weights = new Map<string, number>();
-  constructor(model: Object3D, clips: AnimationClip[]) {
-    this.mixer = new AnimationMixer(model);
-    for (const c of clips) { const a = this.mixer.clipAction(c); a.play(); a.setEffectiveWeight(c.name === 'idle' ? 1 : 0); this.actions.set(c.name, a); this.weights.set(c.name, c.name === 'idle' ? 1 : 0); }
-    // No clip takes her out of this ball, and it saves working out where every hair is.
-    model.updateMatrixWorld(true); // The bones of a copy are still where the bear last stood, and the ball would be there too.
-    model.traverse((o) => { if (o instanceof SkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere!.radius *= 1.6; } });
-  }
-  length(name: string) { return this.actions.get(name)!.getClip().duration; }
-  at(name: string, time: number, loop = false) { const l = this.length(name); this.actions.get(name)!.time = loop ? ((time % l) + l) % l : clamp(time, 0, l - 1e-3); }
-  show(wanted: Record<string, number>, seconds: number, blend = 0.1) {
-    const k = 1 - Math.exp(-seconds / (blend * 0.5));
-    for (const [n, w] of this.weights) { const next = lerp(w, wanted[n] ?? 0, k); this.weights.set(n, next); this.actions.get(n)!.setEffectiveWeight(next); }
-    this.mixer.update(0);
-  }
+/** Makes a bear move: its clips, with belly, ears and tail that swing after them, breath after a run, and a shake after a swim. Give it its size first. */
+export function enliven(model: Object3D, clips: AnimationClip[], size: number): Mover {
+  // No clip takes her out of this ball, and it saves working out where every hair is.
+  model.updateMatrixWorld(true); // The bones of a copy are still where the bear last stood, and the ball would be there too.
+  model.traverse((o) => { if (o instanceof SkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere!.radius *= 1.6; } });
+  model.animations = clips; const mover = new Mover(model, { walkSpeed: 0.65 * size, runSpeed: 2.4 * size, swimSpeed: 1.6 * size }); mover.pose({ idle: 1 }, 0); return mover;
 }
 
 /** 0 to 1: how much of the light around her has come through blue ice. Snow in the caves is tinted the same way (see materials.ts); without it she would look yellow there. */
@@ -71,7 +59,9 @@ export function dress(model: Object3D): { value: number } {
 export class BearView {
   readonly root = new Group();
   private readonly tilt = new Group();
-  private readonly clips: Clips;
+  private readonly mover: Mover;
+  /** Head, neck and jaw without a roar, which is put on top of everything else and taken off again before the next picture. */
+  private readonly quiet: { joint: Object3D; turn: Quaternion }[] = [];
   private readonly head: Object3D | undefined;
   private readonly neck: Object3D | undefined;
   private readonly jaw: Object3D | undefined;
@@ -86,17 +76,18 @@ export class BearView {
   /** Each paw: where it is, how high it rests, whether it is up. Front paws first. */
   private readonly paws: { bone: Object3D; toes: Object3D; side: number; front: boolean; up: boolean; at: Vector3 }[] = [];
   private readonly wetParts: Object3D[] = [];
-  private breath = 1; private touched = false;
+  private breath = 1; private touched = false; private swam = false;
 
   constructor(model: Object3D, clips: AnimationClip[]) {
     this.wet = dress(model);
-    this.clips = new Clips(model, clips);
     this.head = model.getObjectByName('head'); this.neck = model.getObjectByName('neck1'); this.jaw = model.getObjectByName('jaw');
     for (const [name, tip, side, front] of [['pawL', 'fingersL', -1, true], ['pawR', 'fingersR', 1, true], ['footL', 'toesL', -1, false], ['footR', 'toesR', 1, false]] as const) { const bone = model.getObjectByName(name), toes = model.getObjectByName(tip); if (bone && toes) this.paws.push({ bone, toes, side, front, up: false, at: new Vector3() }); }
     for (const name of ['chest', 'belly', 'pelvis', 'neck1', 'forearmL', 'forearmR', 'shinL', 'shinR']) { const bone = model.getObjectByName(name); if (bone) this.wetParts.push(bone); }
+    for (const joint of [this.head, this.neck, this.jaw]) if (joint) this.quiet.push({ joint, turn: joint.quaternion.clone() });
     model.scale.setScalar(SCALE);
     this.tilt.add(model);
     this.root.add(this.tilt);
+    this.mover = enliven(model, clips, SCALE);
   }
 
   land() { this.landed = 0; this.touched = true; }
@@ -104,7 +95,8 @@ export class BearView {
   /** What she leaves behind: prints, kicked snow, breath, and water after a swim. `still`: ground that keeps a print. */
   marks(game: Game, effects: Effects, prints: Prints, snowy: boolean, cold: boolean, seconds: number) {
     const { mode } = game, speed = Math.hypot(game.vel[0], game.vel[2]), floor = game['floor'], ground = game.pos[1], keeps = !!floor && !floor.delta;
-    this.wet.value = mode === 'swim' ? Math.min(1, this.wet.value + seconds * 1.5) : Math.max(0, this.wet.value - seconds / 40);
+    const shaking = this.mover.shake.sprayPhase > 0;
+    this.wet.value = mode === 'swim' ? Math.min(1, this.wet.value + seconds * 1.5) : Math.max(0, this.wet.value - seconds * (shaking ? 0.35 : 1 / 40));
     this.root.updateMatrixWorld(true);
     const wet = this.wet.value, at = new Vector3(), way = this.yaw;
     for (const p of this.paws) {
@@ -122,7 +114,7 @@ export class BearView {
       if (snowy && run > 0.3) effects.kick(here, way, speed);
     }
     if (mode === 'ground') this.touched = false;
-    if (wet > 0.05 && mode !== 'swim') for (let n = Math.random() < seconds * 46 * wet ** 1.5 ? 1 : 0; n > 0; n--) { at.setFromMatrixPosition(this.wetParts[Math.floor(Math.random() * this.wetParts.length)]!.matrixWorld); effects.drip([at.x + (Math.random() - 0.5) * 0.35, Math.max(ground + 0.1, at.y - 0.22), at.z + (Math.random() - 0.5) * 0.35]); }
+    if (wet > 0.05 && mode !== 'swim') for (let n = shaking ? Math.ceil(seconds * 240) : Math.random() < seconds * 46 * wet ** 1.5 ? 1 : 0; n > 0; n--) { at.setFromMatrixPosition(this.wetParts[Math.floor(Math.random() * this.wetParts.length)]!.matrixWorld); effects.drip([at.x + (Math.random() - 0.5) * 0.35, Math.max(ground + 0.1, at.y - (shaking ? -0.2 : 0.22)), at.z + (Math.random() - 0.5) * 0.35], shaking ? 2.6 : 0.15); }
     this.breath -= seconds * (1 + clamp(speed / 4, 0, 1) * 1.6);
     if (cold && this.root.visible && !game.under && mode !== 'dead' && this.head && (this.breath <= 0 || game.roaring > 0.35)) {
       if (this.breath <= 0) this.breath = 2.3 + Math.random() * 0.5;
@@ -133,7 +125,7 @@ export class BearView {
   }
 
   update(game: Game, at: V3, seconds: number) {
-    const { mode, modeTime, vel } = game, speed = Math.hypot(vel[0], vel[2]), clips = this.clips, wanted: Record<string, number> = {};
+    const { mode, modeTime, vel } = game, speed = Math.hypot(vel[0], vel[2]), clips = this.mover.clips, wanted: Record<string, number> = {};
     this.landed += seconds;
     this.stepped = false;
     clips.at('idle', game.time, true);
@@ -162,14 +154,8 @@ export class BearView {
       if (mode === 'grip') { pitch = 0.05; reach = 0.05; }
     }
     if (mode === 'dead') { sink = clamp(modeTime * 1.6, 0, 0.35); }
-    clips.show(wanted, seconds);
-
-    if (game.roaring > 0) {
-      const t = TUNE.roarTime - game.roaring, open = clamp(t * 7, 0, 1) * clamp(game.roaring * 4, 0, 1), shake = Math.sin(t * 55) * 0.025 * open;
-      if (this.jaw) this.jaw.rotation.x += 0.62 * open;
-      if (this.neck) this.neck.rotation.x -= 0.2 * open;
-      if (this.head) { this.head.rotation.x -= 0.22 * open; this.head.rotation.z += shake; }
-    }
+    for (const { joint, turn } of this.quiet) joint.quaternion.copy(turn);
+    this.mover.pose(wanted, seconds);
 
     // Her body is longer than the box the rules use, so she stands back from a wall in front of her.
     const fx = Math.sin(game.yaw), fz = Math.cos(game.yaw), ahead = mode === 'climb' || mode === 'hang' ? 9 : raycast(game.level.boxes, [at[0], at[1] + 0.9, at[2]], [fx, 0, fz], 1.25);
@@ -181,5 +167,15 @@ export class BearView {
     this.root.position.set(at[0] - fx * (this.back - reach), at[1] + dy - sink, at[2] - fz * (this.back - reach));
     this.root.rotation.y = this.yaw;
     this.tilt.rotation.x = this.pitch;
+    // She only shakes when she comes out of water, not after every ledge.
+    const out = mode !== 'swim' && (mode === 'hang' || mode === 'climb' || this.swam) && this.wet.value > 0.3; this.swam = mode === 'swim';
+    this.mover.settle({ mode: mode === 'swim' ? 'swim' : out ? 'climb' : mode === 'ground' && game.roaring <= 0 ? 'ice' : 'air', charge: -1 }, speed, seconds, null);
+    for (const { joint, turn } of this.quiet) turn.copy(joint.quaternion);
+    if (game.roaring > 0) {
+      const t = TUNE.roarTime - game.roaring, open = clamp(t * 7, 0, 1) * clamp(game.roaring * 4, 0, 1), shake = Math.sin(t * 55) * 0.025 * open;
+      if (this.jaw) this.jaw.rotation.x += 0.62 * open;
+      if (this.neck) this.neck.rotation.x -= 0.2 * open;
+      if (this.head) { this.head.rotation.x -= 0.22 * open; this.head.rotation.z += shake; }
+    }
   }
 }
