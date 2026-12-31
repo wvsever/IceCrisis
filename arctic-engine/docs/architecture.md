@@ -61,7 +61,7 @@ The one real incompatibility today: Ice Race materials end with a finished colou
 - Light recipes from the Arctic Factory are in lux and cd/m². The game converts them once, when it loads them.
 
 ### Frame inputs
-Sun direction and light, wind, time and water height are values that the game owns and passes to modules. A module keeps no global of its own for them. Ice Race's `NOW` and `PICTURE` are such globals; they may move along at first and are then replaced.
+Sun direction and light, wind, time and water height are values that the game owns and passes to modules. A module keeps no global of its own for them. Ice Race's `NOW` is such a global; it moved along at first and is to be replaced.
 
 ### Units and axes
 Metres, seconds, radians, Y up, right-handed. Forward is −Z in landscapes. Character files face +Z; the loader turns them, so nobody else has to know.

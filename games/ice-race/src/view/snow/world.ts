@@ -13,7 +13,7 @@ import { finished, SUN } from '../film.ts';
 import { DAY, useLight } from '../light.ts';
 import type { Models } from '../models.ts';
 import { drawScene } from '../picture.ts';
-import { NOISE, slopeOf } from '../noise.ts';
+import { SLOPES } from '../slopes.ts';
 import { place } from '../order.ts';
 import { QUIET, type Landscape } from '../setting.ts';
 import { skyMaterial } from '../sky.ts';
@@ -31,7 +31,7 @@ const NEAR = 26;
 
 export class SnowWorld {
   readonly scene = new Scene();
-  readonly noise = (slopeOf(NOISE), NOISE);
+  readonly noise = SLOPES;
   /** Snow shows no mirror image. */
   readonly mirror = null;
   private readonly course: SnowCourse;

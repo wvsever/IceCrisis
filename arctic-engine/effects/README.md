@@ -1,7 +1,13 @@
 # effects
 
-Used by Ice Race and Arctic Rescue. Moved from Ice Race unchanged; the old path forwards to here.
+Small things in the air. A game describes its air once, as an [`Air`](air.ts): time, sun, wind, haze, the colour of lit snow and how high the ground is.
 
-- [`particles.ts`](particles.ts): clouds of soft points that face the screen, for spray, smoke, snow and lights far away.
+- [`snowfall.ts`](snowfall.ts): `Snow`, for falling snow in three depths, grains and streams that the wind drives over the ice, and crystals that glitter on a clear day. Used by Last Bear Standing and Arctic Rescue.
+- [`bursts.ts`](bursts.ts): `Bursts`, for splashes, puffs of snow and splinters of ice. Used by the same two games.
+- [`particles.ts`](particles.ts): clouds of soft points that face the screen, for spray, smoke and lights far away. Moved from Ice Race unchanged; used by it and Arctic Rescue.
+- [`flecks.ts`](flecks.ts): many soft specks in one draw, each drawn out along the way it moves.
+- [`heights.ts`](heights.ts): `Heights`, a picture of the ground from above, so snow lies on ice and blows out over the water.
 
-**Still to do:** `NOW` of the sky is read directly and should be passed in (AE-05B). One system for falling and blowing snow (AE-04B).
+Nothing here is stored or sent for each speck: its place follows from its number and the time. On WebGL 2 the same code runs, with fewer specks when the game asks for that.
+
+**Still to do:** the colours are finished ones, for a picture that is already on the curve of the film ([decision 0005](../../docs/architecture/decisions/0005-materials-give-light.md)). `particles.ts` reads `NOW` of the sky, which should be passed in (AE-05B).

@@ -3,7 +3,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Pose } from '../net/pilot.ts';
 import type { Walker } from '../../../arctic-engine/sim/walker.ts';
 import { Coat } from './coat.ts';
-import { release } from './ice.ts';
+import { release } from '../../../arctic-engine/ice/floes.ts';
 
 const { clamp, damp, lerp } = MathUtils;
 /** Metres in one cycle of each gait, for a bear of size 1. */
