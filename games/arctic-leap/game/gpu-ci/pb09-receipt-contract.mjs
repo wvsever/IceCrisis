@@ -25,6 +25,13 @@ const empty = v => Array.isArray(v) && v.length === 0;
 const vector = v => Array.isArray(v) && v.length === 3 && v.every(finite);
 const same = (a,b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v,i)=>v === b[i]);
 
+// The arrays record every live named material slot, not just an authored scalar.
+const dielectricSlot = m => m?.metalness === 0 && m.mapsPreserved === true;
+const dielectric = d => !!d && [d.coat, d.mouth].every(slots =>
+  Array.isArray(slots) && slots.length > 0 && slots.every(dielectricSlot)) && dielectricSlot(d.shell);
+const sameDielectric = (d, a) => dielectric(d) && d.coat.length === a.coat.length &&
+  d.mouth.length === a.mouth.length;
+
 export function validPb09Receipt(v, head, backend) {
   if (!v || !['webgpu','webgl2'].includes(backend) || !/^[a-f0-9]{40}$/.test(head ?? '') ||
       v.head !== head || v.requested !== backend || v.actual !== backend || v.status !== 'rendered' ||
@@ -34,7 +41,7 @@ export function validPb09Receipt(v, head, backend) {
   if (a?.status !== 'ready' || a.actual !== backend || !hash(a.glbSha256) || !hash(a.levelsSha256) ||
       !identity || identity.approvedGlbSha256 !== a.glbSha256 ||
       identity.localGlbSha256 !== a.glbSha256 || identity.localLevelsSha256 !== a.levelsSha256 ||
-      !finite(a.scale) || a.scale <= 0 || !positive(a.locks) || !Array.isArray(a.clips) || !a.clips.includes('walk') ||
+      !dielectric(a.dielectric) || !finite(a.scale) || a.scale <= 0 || !positive(a.locks) || !Array.isArray(a.clips) || !a.clips.includes('walk') ||
       !Array.isArray(v.frames) || v.frames.length !== pb09Cases.length) return false;
   const byName = new Map();
   for (const [i, expected] of pb09Cases.entries()) {
@@ -43,7 +50,7 @@ export function validPb09Receipt(v, head, backend) {
         !finite(f.meters) || f.meters <= 0 || !finite(f.duration) || f.duration <= 0 ||
         !finite(f.poseTime) || Math.abs(f.poseTime - f.duration * f.phase) > 0.005 ||
         !vector(f.camera) || !vector(f.sun) || f.width !== 320 || f.height !== 240 ||
-        f.locks !== a.locks || !positive(f.shellLayers) || !positive(f.shellBudget) || f.shellLayers > f.shellBudget ||
+        !sameDielectric(f.dielectric, a.dielectric) || f.locks !== a.locks || !positive(f.shellLayers) || !positive(f.shellBudget) || f.shellLayers > f.shellBudget ||
         !positive(f.draws) || !positive(f.triangles) || !finite(f.submissionMs) || f.submissionMs < 0 ||
         !finite(f.completedMs) || f.completedMs < f.submissionMs ||
         f.readback?.bytes !== f.width*f.height*4 || !positive(f.readback.distinctColors) ||
