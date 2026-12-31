@@ -4,6 +4,10 @@ import { runVisualCapture } from './visual-capture';
 import type { CaptureSettings } from './visual-capture-contract';
 import { sha256 } from './runtime-evidence.mjs';
 import type { DebugView } from '../src/game';
+import { verifyCaptureProvenance } from './visual-provenance.mjs';
+import { generateCourse } from '../src/world/generate';
+import { decorate } from '../src/world/decoration';
+import { modelsFor } from '../src/assets/ids';
 
 type Fault = 'wrong-checkout' | 'wrong-revision' | 'unauthorized-stage' | 'corrupt-glb' | 'missing-glb' | 'webgl-context-loss' | 'webgpu-device-loss' | 'webgpu-shader-error' | 'webgpu-adapter-unavailable' | 'unexpected-webgl-fallback' | 'screenshot-timeout' | 'decoded-glb-substitution' | 'decoded-levels-substitution' | 'invalid-decoded-levels' | 'missing-decoded-geometry' | 'placeholder-substitution' | 'unauthorized-diagnostics' | 'missing-decoded-textures' | 'renderer-shader-compilation';
 type Injection = { kind: string; [key: string]: unknown };
@@ -360,6 +364,66 @@ test('J-B00 positive control uses the real browser and capture engine', async ({
     outputDir: join(parent, 'capture'), cases, tape: () => [] });
   expect(result.status).toBe('captured');
   expect(result.captures).toHaveLength(1);
+
+  // Reuse the actual captured frame and exact build, not a synthetic witness.
+  // Recompute the policy from the independently planned course; do not
+  // derive expected identities from the receipt that will be mutated.
+  const source = JSON.parse(await readFile(new URL('file://' + join(parent, 'capture', 'capture-run.json')), 'utf8')) as
+    typeof result & { build: unknown; runtimeAssets: unknown };
+  const course = generateCourse(source.settings.seed);
+  const policy = { expectedHead: checkoutHead(), expectedBackend: source.settings.backend, requireSoftware: !!environment.CI,
+    expectedPaths: modelsFor(course).flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']),
+    expectedSceneIds: ['polar-bear-cub', ...course.floes.map(floe => floe.model),
+      ...course.fish.map(() => 'arctic-fish'), ...decorate(course, 0).nearBergs.map(() => 'iceberg')] };
+  const baseline = verifyCaptureProvenance(source, source.build, source.runtimeAssets, policy);
+  expect(baseline.schemaVersion).toBe(7);
+  const witness = (evidence: typeof source) => {
+    const value = evidence.captures[0]?.frame.bearProvenance;
+    if (!value) throw Error('VPT-01J positive control missing decoded witness');
+    return value;
+  };
+  const mutations: { id: string; expected: string; edit: (e: typeof source) => void }[] = [
+    { id: 'J-P01', expected: 'missing or invalid decoded mesh/LOD bindings', edit: e => {
+      const mesh = witness(e).instance.meshes[0]!;
+      mesh.lod = mesh.lodCount;
+    } },
+    { id: 'J-P02', expected: 'missing or invalid decoded mesh/LOD bindings', edit: e => {
+      witness(e).instance.meshes[0]!.positions = 0;
+    } },
+    { id: 'J-P03', expected: 'missing or invalid decoded mesh/LOD bindings', edit: e => {
+      const textures = witness(e).instance.meshes.flatMap(m => m.materials.flatMap(material => material.textures));
+      if (!textures.length) throw Error('VPT-01J positive control missing texture slots');
+      textures[0]!.sha256 = 'invalid';
+    } },
+    { id: 'J-P04', expected: 'missing or wrong decoded bear instance', edit: e => {
+      witness(e).instance.source.levelsSha256 = '0'.repeat(64);
+    } },
+    { id: 'J-P05', expected: 'scene asset roster differs from independently planned course', edit: e => {
+      witness(e).sceneAssets.pop();
+    } },
+  ];
+  const outcomes = mutations.map(({ id, expected, edit }) => {
+    const altered = structuredClone(source);
+    // Mutator/setup errors must never be accepted as consumer rejections.
+    try { edit(altered); } catch (error) {
+      return { id, expected, observed: String(error), outcome: 'injection-failed' };
+    }
+    try {
+      verifyCaptureProvenance(altered, altered.build, altered.runtimeAssets, policy);
+      return { id, expected, observed: 'consumer returned successfully', outcome: 'unexpected-acceptance' };
+    } catch (error) {
+      const observed = String(error);
+      return { id, expected, observed, outcome: observed === 'Error: VPT provenance: ' + expected
+        ? 'rejected-as-expected' : 'wrong-failure' };
+    }
+  });
+  const reportPath = join(parent, 'negative-provenance-results.json');
+  await writeFile(reportPath, JSON.stringify({ catalogueVersion: 3, qualification: 'NEGATIVE_TEST_ONLY',
+    source: 'actual positive browser capture; copied witness mutations, not live object mutation',
+    checkout: checkoutHead(), backend: source.settings.backend, sourcePngSha256: source.captures[0]!.sha256,
+    results: outcomes }, null, 2));
+  await info.attach('negative-provenance-results', { path: reportPath, contentType: 'application/json' });
+  for (const outcome of outcomes) expect(outcome, outcome.id).toMatchObject({ outcome: 'rejected-as-expected' });
 });
 
 const faults: { id: string; fault: Fault; expected: RegExp; stage?: string }[] = [
