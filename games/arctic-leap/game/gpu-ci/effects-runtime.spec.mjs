@@ -85,6 +85,31 @@ test('GPU-07 all pooled effect passes render on the actual requested backend', a
     expect(burst.submittedInstances).toBe(burst.capacities[2]);
     expect(burst.instanceAttributeBytes).toBe(landing.instanceAttributeBytes);
     expect(burst.instanceAttributeBytes).toBeGreaterThan(0);
+    if (requested === 'webgpu') {
+      const initialized = await page.evaluate(() => window.enableComputeSnowfall());
+      expect(initialized).toMatchObject({ resourceCount: 1, reservedBytes: 600 * 16, uncapturedErrors: 0 });
+      const nativeSnow = await draw('snowfall', 1.55, 'ar10-compute-snowfall');
+      expect(nativeSnow.nativeSnowfall.tslDispatches).toBe(initialized.tslDispatches);
+      expect(nativeSnow.submittedInstances).toBe(600);
+      const nativePaused = await draw('snowfall', 1.55, 'ar10-compute-paused');
+      expect(nativePaused.hash).toBe(nativeSnow.hash);
+      expect(nativePaused.nativeSnowfall.tslDispatches).toBe(nativeSnow.nativeSnowfall.tslDispatches);
+      const nativeLater = await draw('snowfall', 2.75, 'ar10-compute-later');
+      expect(nativeLater.hash).not.toBe(nativeSnow.hash);
+      expect(nativeLater.nativeSnowfall.tslDispatches).toBe(nativeSnow.nativeSnowfall.tslDispatches + 1);
+      await page.evaluate(() => window.replayEffects());
+      const nativeReplay = await draw('snowfall', 1.55, 'ar10-compute-replay');
+      expect(nativeReplay.hash).toBe(nativeSnow.hash);
+      expect(nativeReplay.nativeSnowfall.reservedBytes).toBe(initialized.reservedBytes);
+      expect(nativeReplay.nativeSnowfall.uncapturedErrors).toBe(0);
+      await page.evaluate(() => window.recreateEffects());
+      const nativeRecreated = await draw('snowfall', 1.55, 'ar10-compute-recreated');
+      expect(nativeRecreated.hash).toBe(nativeSnow.hash);
+      expect(nativeRecreated.nativeSnowfall.resourceCount).toBe(1);
+    } else {
+      expect(first.nativeSnowfall).toBeNull();
+      await expect(page.evaluate(() => window.enableComputeSnowfall())).rejects.toThrow('Native snowfall requires');
+    }
     await page.evaluate(() => { window.disposeEffects(); window.disposeEffects(); });
     await expect(page.locator('canvas')).toHaveCount(0);
     expect(errors).toEqual([]);
