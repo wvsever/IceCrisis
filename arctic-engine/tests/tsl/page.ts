@@ -1,0 +1,79 @@
+/** Lets the graphics card work out every function of tsl/ at many points, next to plain numbers. Opened by browser.mjs. */
+import { Color, DataTexture, FloatType, Matrix3, Matrix4, NearestFilter, NoBlending, RenderTarget, RGBAFormat, Vector2, Vector3, Vector4 } from 'three';
+import { NodeMaterial, QuadMesh, StorageBufferAttribute, WebGPURenderer, type Node } from 'three/webgpu';
+import { float, Fn, instanceIndex, ivec2, screenCoordinate, storage, textureLoad, vec3, vec4 } from 'three/tsl';
+import { brightness, developed, exposed, filmCurve, filmCurveBack, lightBehind } from '../../tsl/film.ts';
+import { filmFinish, linearFinish, skyShareOf } from '../../tsl/finish.ts';
+import { airAt, airBetween, hidden, horizonLight, throughAir } from '../../tsl/haze.ts';
+import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from '../../tsl/optics.ts';
+import { shared, sharedList } from '../../tsl/uniforms.ts';
+import * as P from './plain.ts';
+
+const SIZE = 32;
+type Vec4 = Node<'vec4'>; type Row = [number, number, number, number];
+/** Four numbers from 0 to 1 go in for each point. What comes out may differ from the plain numbers by `off`. */
+interface Case { name: string; node: (v: Vec4) => Node<'vec4'>; plain: (v: Row) => number[]; off?: number }
+const one = (f: Node<'float'>) => vec4(f, 0, 0, 1), three = (f: Node<'vec3'>) => vec4(f, 1);
+const SKY = [0.38, 0.5, 0.64] as P.Three, GLOW = [0.56, 0.32, 0.1] as P.Three, LOST = [0.45, 0.09, 0.06] as P.Three;
+const light = (v: Row): P.Three => [v[0] ** 3 * 12, v[1] ** 3 * 12, v[2] ** 3 * 12], lightNode = (v: Vec4) => v.xyz.mul(v.xyz).mul(v.xyz).mul(12);
+const surface = (v: Vec4) => ({ light: lightNode(v), skyShare: v.w, opacity: v.w.mul(0.5) });
+
+const CASES: Case[] = [
+  { name: 'fresnelSchlick', node: (v) => one(fresnelSchlick(v.x.mul(1.4).sub(0.2), v.y.mul(0.2))), plain: (v) => [P.fresnel(v[0] * 1.4 - 0.2, v[1] * 0.2)] },
+  { name: 'absorptionTransmission', node: (v) => three(absorptionTransmission(vec3(...LOST), v.x.mul(30).sub(1))), plain: (v) => LOST.map((l) => P.left(l, v[0] * 30 - 1)) },
+  { name: 'extinctionTransmission', node: (v) => one(extinctionTransmission(v.y.mul(0.1), v.x.mul(300))), plain: (v) => [P.left(v[1] * 0.1, v[0] * 300)] },
+  { name: 'brightness', node: (v) => one(brightness(lightNode(v))), plain: (v) => [P.brightness(light(v))] },
+  { name: 'filmCurve', node: (v) => three(filmCurve(lightNode(v))), plain: (v) => light(v).map(P.curve) },
+  { name: 'filmCurveBack', node: (v) => three(filmCurveBack(v.xyz.mul(0.95))), plain: (v) => v.slice(0, 3).map((s) => P.curveBack(s * 0.95)), off: 1e-4 },
+  { name: 'developed', node: (v) => three(developed(lightNode(v), v.w.add(0.4))), plain: (v) => P.developed(light(v), v[3] + 0.4), off: 1e-4 },
+  { name: 'exposed', node: (v) => three(exposed(lightNode(v), v.w.add(0.4))), plain: (v) => P.exposed(light(v), v[3] + 0.4), off: 1e-4 },
+  { name: 'lightBehind', node: (v) => three(lightBehind(v.xyz.mul(0.95), v.w.add(0.4))), plain: (v) => P.lightBehind([v[0] * 0.95, v[1] * 0.95, v[2] * 0.95], v[3] + 0.4), off: 1e-4 },
+  // Below about 0.003 the curve is cut off, so darker light does not come back.
+  { name: 'exposed and back', node: (v) => three(lightBehind(exposed(v.xyz.mul(4).add(0.01), float(0.9)), float(0.9))), plain: (v) => v.slice(0, 3).map((s) => s * 4 + 0.01), off: 1e-3 },
+  { name: 'airAt', node: (v) => one(airAt(v.x.mul(200).sub(20), 111)), plain: (v) => [P.airAt(v[0] * 200 - 20, 111)] },
+  { name: 'airBetween', node: (v) => one(airBetween(v.x.mul(40).sub(4), v.y.mul(90).sub(4), 11)), plain: (v) => [P.airBetween(v[0] * 40 - 4, v[1] * 90 - 4, 11)], off: 2e-3 },
+  { name: 'hidden', node: (v) => one(hidden(v.x.mul(3).sub(0.1), v.y.mul(2).add(1))), plain: (v) => [P.hidden(v[0] * 3 - 0.1, v[1] * 2 + 1)] },
+  { name: 'horizonLight', node: (v) => three(horizonLight(v.x.mul(2).sub(1), vec3(...SKY), vec3(...GLOW))), plain: (v) => P.horizonLight(v[0] * 2 - 1, SKY, GLOW) },
+  { name: 'throughAir', node: (v) => { const s = throughAir(surface(v), vec3(...SKY), v.x); return vec4(s.light.xy, s.skyShare, s.opacity); }, plain: (v) => { const l = light(v); return [P.mix(l[0], SKY[0], v[0]), P.mix(l[1], SKY[1], v[0]), v[3] * (1 - v[0]), v[3] * 0.5]; } },
+  { name: 'skyShareOf', node: (v) => one(skyShareOf(lightNode(v), v.w)), plain: (v) => [P.skyShare(light(v), v[3])] },
+  { name: 'linearFinish', node: (v) => linearFinish(surface(v), false), plain: (v) => [...light(v), v[3] * 0.5] },
+  { name: 'filmFinish, alone', node: (v) => filmFinish(float(0.9), false)(surface(v), false), plain: (v) => [...P.developed(light(v), 0.9), v[3] * 0.5], off: 1e-4 },
+  { name: 'filmFinish, solid', node: (v) => filmFinish(float(0.9), true)(surface(v), false), plain: (v) => [...P.exposed(light(v), 0.9), 1 - v[3]], off: 1e-4 },
+  { name: 'filmFinish, see-through', node: (v) => filmFinish(float(0.9), true)(surface(v), true), plain: (v) => [...P.exposed(light(v), 0.9), v[3] * 0.5], off: 1e-4 },
+];
+
+async function compare(webgl2: boolean) {
+  const renderer = new WebGPURenderer({ forceWebGL: webgl2 }); await renderer.init();
+  const target = new RenderTarget(SIZE, SIZE, { type: FloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false });
+  // The same points every time, with the ends of the range among them.
+  const inputs = new Float32Array(SIZE * SIZE * 4); let seed = 7; for (let n = 0; n < inputs.length; n++) { seed = (seed * 16807) % 2147483647; inputs[n] = n < 64 ? Number(((n >> 2) & (1 << n % 4)) > 0) : seed / 2147483647; }
+  const points = new DataTexture(inputs, SIZE, SIZE, RGBAFormat, FloatType); points.minFilter = points.magFilter = NearestFilter; points.needsUpdate = true;
+  const quad = new QuadMesh(new NodeMaterial()), draw = async (node: Vec4) => {
+    const material = new NodeMaterial(); material.fragmentNode = node; material.blending = NoBlending; material.depthTest = material.depthWrite = false;
+    quad.material = material; renderer.setRenderTarget(target); quad.render(renderer); renderer.setRenderTarget(null);
+    const out = await renderer.readRenderTargetPixelsAsync(target, 0, 0, SIZE, SIZE) as Float32Array; return { out, material };
+  };
+  const v = textureLoad(points, ivec2(screenCoordinate.xy)) as unknown as Vec4;
+  // The points come back from the graphics card too, so it does not matter which row it puts first.
+  const from = await draw(vec4(v)), results: { name: string; apart: number; allowed: number; spread: number }[] = [];
+  for (const c of CASES) {
+    const { out, material } = await draw(c.node(v)); let apart = 0, low = Infinity, high = -Infinity;
+    for (let n = 0; n < out.length; n += 4) c.plain([...from.out.subarray(n, n + 4)] as Row).forEach((want, k) => { const d = P.apart(out[n + k]!, want); if (!(d <= apart)) apart = Number.isNaN(d) ? Infinity : d; low = Math.min(low, want); high = Math.max(high, want); });
+    results.push({ name: c.name, apart, allowed: c.off ?? 2e-5, spread: high - low }); material.dispose();
+  }
+
+  // Shared values: each kind arrives, and a new value is seen by the next picture and by the next calculation, also within one frame.
+  const number = shared(0), whole = shared(3, 'int'), count = shared(4, 'uint'), a = shared(new Vector2()), b = shared(new Vector3()), c = shared(new Color()), d = shared(new Vector4()), m3 = shared(new Matrix3()), m4 = shared(new Matrix4()), list = [new Vector4(), new Vector4()], nodes = sharedList(list);
+  const sum = vec4(number.add(float(whole)).add(float(count)), a.x.add(b.y).add(c.z), d.w.add(m3.mul(b).y).add(m4.mul(d).x), nodes.element(1).z), material = new NodeMaterial(); material.fragmentNode = sum; material.blending = NoBlending;
+  const cells = new StorageBufferAttribute(new Float32Array(4), 4), count1 = Fn(() => { storage(cells, 'vec4').element(instanceIndex).assign(vec4(number, a.x, 0, 0)); })().compute(1), steps: number[][] = [], wanted: number[][] = [];
+  for (const k of [1, 2, 3]) {
+    number.value = k; a.value.set(k * 10, 0); b.value.set(0, k * 100, 0); c.value.setRGB(0, 0, k * 1000); d.value.set(k, 0, 0, k * 5); list[1]!.set(0, 0, k * 7, 0);
+    quad.material = material; renderer.setRenderTarget(target); quad.render(renderer); renderer.setRenderTarget(null);
+    steps.push([...(await renderer.readRenderTargetPixelsAsync(target, 0, 0, 1, 1) as Float32Array).slice(0, 4)]); wanted.push([k + 7, k * 1110, k * 106, k * 7]);
+    if (!webgl2) { renderer.compute(count1); steps.push([...new Float32Array(await renderer.getArrayBufferAsync(cells)).slice(0, 2)]); wanted.push([k, k * 10]); }
+  }
+  const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
+  target.dispose(); points.dispose(); renderer.dispose();
+  return { backend, results, steps, wanted };
+}
+(window as unknown as { compare: typeof compare }).compare = compare;

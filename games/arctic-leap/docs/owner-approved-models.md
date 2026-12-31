@@ -1,4 +1,6 @@
-# Models and pictures approved by the owner
+# Models and pictures in the game
+
+**Since 31 December 2026 this page is a register, not a permission.** The owner said that nothing is approved and nothing is released. An agent may replace any file below in an ordinary pull request, with the new hash here ([decision 0007](../../../docs/architecture/decisions/0007-nothing-is-approved-yet.md)). The rest of this page tells how the files got here; where it asks for approval, the decision goes before it. The file keeps its name because tools read it.
 
 On 28 December 2026 the owner of the repository decided that five models may ship with the game, as an exception to the production stop (#60, #70). On 30 December 2026 the owner allowed new ice floe models as well ([below](#three-more-ice-floes)). All eight are in [`game/public/models/`](../game/public/models), and the legacy prototype build includes them. Explicit non-release staged builds replace only the bear with a selected DEV/TST runtime pair; this does not approve the replacement or extend the owner exception.
 
