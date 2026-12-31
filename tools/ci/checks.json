@@ -132,6 +132,9 @@
     "arctic-engine": {
       "paths": [
         "arctic-engine/**",
+        "games/**/*.ts",
+        "games/**/*.mjs",
+        "games/**/package.json",
         "tools/ci/**",
         ".github/workflows/**"
       ]
