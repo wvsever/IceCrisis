@@ -24,16 +24,16 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-03 for scattering only | Ready |
 | [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only | In progress: movement and coat of Arctic Leap ([#981](https://github.com/wvsever/IceCrisis/pull/981)), one driver ([#997](https://github.com/wvsever/IceCrisis/pull/997)) and the bear of the games on foot are in the engine. Next: one coat, also for Ice Race |
 | [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | In progress: steps 1 and 2, the move, in [#970](https://github.com/wvsever/IceCrisis/pull/970) |
-| [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Waiting |
+| [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | In progress: step 1, the client of the games on foot in parts; next: one loader and one Vite plugin for models |
 | [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | In progress: step 1, the [baseline](baselines/README.md), closed by the owner; step 2 merged; steps 3 to 6 open |
 | [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | Steps 0 to 4b merged, the code is in `3d-factory/`. Left: step 7 of the [plan](../../3d-factory/docs/extraction-plan.md#steps), after AF-R03 and AF-R04 |
 | [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | Steps 1 and 2 merged, [the index](../../tools/assets/README.md); step 3 waits for AE-09 |
 | [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | - | In progress |
 | [AF-R05](statements/AF-R05.md) | Remote requests that really run | - | In progress: gateway switched on, with a second route, in [#962](https://github.com/wvsever/IceCrisis/pull/962); the first real request is open |
-| [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-09 step 1 for the client only | In progress: scenery and imports moved to the engine; next: the rest of `games/common/` |
+| [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-09 step 1 for the client only | In progress: scenery and imports merged in [#983](https://github.com/wvsever/IceCrisis/pull/983); the rest of `games/common/` follows its movers |
 | [GM-02](statements/GM-02.md) | Ice Race | AE-08 step 3 | Waiting |
 | [GM-03](statements/GM-03.md) | Last Ice | AE-02, AE-03, AE-09 step 2 | Waiting |
-| [GM-01](statements/GM-01.md) | Arctic Leap | AF-R01, modules proven by two games | Waiting |
+| [GM-01](statements/GM-01.md) | Arctic Leap | AF-R01, modules proven by two games | In progress: the live water of the engine in [#1003](https://github.com/wvsever/IceCrisis/pull/1003) |
 | [INT-01](statements/INT-01.md) | Independent integration and acceptance | First merged move | Waiting |
 
 States: ready, waiting, in progress with a link to the pull request, merged, done. "Done" needs the evidence named in the statement. Merged is not done.

@@ -34,6 +34,6 @@ This is what the implementer ran. It is not the independent review of LBS-10, an
 SwiftShader drew all of this. It shows that native WebGPU starts and draws, and nothing about graphics cards or speed. In software the game chooses WebGL 2 by itself (`software-adapter`); that it chooses WebGPU by itself on a graphics card still has to be shown with `npm run test:browser -- --gpu`.
 
 ## During development
-The first review found faults that the tests had missed, among them steering that stops in the second round: see the [findings](../../common/docs/review-findings.md). Where the table above says "run", it means that the listed tests passed, not that the part is free of faults.
+The first review found faults that the tests had missed, among them steering that stops in the second round: see the [findings](../../../docs/programme/review-findings.md). Where the table above says "run", it means that the listed tests passed, not that the part is free of faults.
 
-No release is planned, so Q6, Q7 and the independent acceptance of LBS-10 are not blockers for work. Tests, browser checks and honest records stay. For the picture, the cases and comparisons of the [shared plan](../../common/docs/photographic-visuals.md#who-decides-whether-it-is-good) apply, and frame times on a real graphics card are recorded with each package from V1 on.
+No release is planned, so Q6, Q7 and the independent acceptance of LBS-10 are not blockers for work. Tests, browser checks and honest records stay. For the picture, the cases and comparisons of the [shared plan](../../../docs/programme/photographic-visuals.md#who-decides-whether-it-is-good) apply, and frame times on a real graphics card are recorded with each package from V1 on.

@@ -508,7 +508,7 @@ export class SceneView {
         this.higher(bear, time), climbing ? this.over(bear, time) : null, this.calm.matches);
       this.stats?.shadowTracking(this.nodeEnvironment.shadowTracking);
       const ocean = this.nodeOcean!, { nodes } = this.graphics as WebGPUGraphics;
-      ocean.update(time, drawn, yaw, this.afloat, poses, alpha);
+      ocean.update(time, drawn, yaw, this.afloat, poses);
       ocean.look(camera);
       hideFish(this.fish, camera);
       const hidden = [this.nodeEnvironment.sky, ...this.unreflected(), ...this.fish.filter((f) => f.position.y < SUBMERGED)];
