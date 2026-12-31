@@ -1,6 +1,6 @@
 import { MeshDepthMaterial, type MeshStandardMaterial } from 'three';
 import { FUR_DIRECT_OPTICS, type FurPart, type FurUniforms } from '../../../../../arctic-engine/creatures/fur-inputs.ts';
-import { STRAND_TILE } from './fur-strands';
+import { STRAND_TILE } from '../../../../../arctic-engine/creatures/strands.ts';
 
 export * from '../../../../../arctic-engine/creatures/fur-inputs.ts';
 

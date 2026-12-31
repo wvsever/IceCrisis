@@ -4,10 +4,11 @@
  */
 import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3 } from 'three';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node, type WebGPURenderer } from 'three/webgpu';
-import { abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, length, max, mix, normalize, normalView, normalWorldGeometry, output, positionWorld, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, cameraViewMatrix, dot, float, length, max, mix, normalize, normalView, normalWorldGeometry, output, positionWorld, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { sunThrough } from '../sky/drift.ts';
-import { horizon, passOf, shownOf } from '../picture/film.ts';
-import { clouds } from '../ice/frozen.ts';
+import { hidden, horizonLight } from '../tsl/haze.ts';
+import { passOf, shownBy } from '../tsl/last-pass.ts';
+import { clouds } from '../tsl/clouds.ts';
 import { DAY, NOW } from '../sky/light.ts';
 
 /** Where the sun stands in Ice Race by day. */
@@ -266,7 +267,7 @@ function material(from?: Vector3) {
   // The air takes the colour of the sky low in the same direction, and is thickest down at the sea, so the foot fades out behind the pack ice.
   // It is thicker than over the course: the mountains stand for others that are much further away.
   const way = world.sub(cameraPosition).toVar(), far = length(way).toVar(), thick = far.mul(mix(0.0018, 0.00098, smoothstep(0, 85, world.y)));
-  m.outputNode = vec4(shownOf(mix(output.rgb as Vec3, horizon(dot(way.div(far), sun) as Node<'float'>), exp(thick.mul(thick).negate()).oneMinus()) as Vec3), 1);
+  m.outputNode = vec4(shownBy(mix(output.rgb, horizonLight(dot(way.div(far), sun), NOW.horizon, NOW.glow), hidden(thick)), NOW.exposure), 1);
   return m;
 }
 

@@ -3,8 +3,8 @@ import { BufferAttribute, BufferGeometry, Group, Mesh, Quaternion, Vector3, type
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { swell, type Fall } from '../sim/calving.ts';
 import type { Obstacle } from '../sim/track.ts';
-import { iceMaterial } from './ice.ts';
-import { chunk, creased, hash, plate, smooth, value } from './ice-shapes.ts';
+import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
+import { chunk, creased, hash, plate, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
 
 /** Corners around, and rings from the middle to the edge as a share of the radius. */
 const SIDES = 44, RINGS = [0.2, 0.42, 0.62, 0.78, 0.89, 0.955] as const;

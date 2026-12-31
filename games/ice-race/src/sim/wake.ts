@@ -1,4 +1,4 @@
-import { SHARP } from './sea.ts';
+import { SHARP } from '../../../../arctic-engine/sim/sea.ts';
 import type { Course } from './track.ts';
 
 /**

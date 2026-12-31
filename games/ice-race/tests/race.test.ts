@@ -3,7 +3,7 @@ import { BOOST, decode, encode, IDLE, fallsOf, isControl, isFlying, LAPS, MOST_F
 import { COLLAPSES, collapsesAt, CRUMBLES, fallsAt, LASTS, NEVER, SPOTS, swell, WARNING, waterAt } from '../src/sim/calving.ts';
 import { FISH_AWAY, leapAt as leapOn } from '../src/sim/fish.ts';
 import { COURSES, TRIALS } from '../src/sim/courses.ts';
-import { seaAt } from '../src/sim/sea.ts';
+import { seaAt } from '../../../arctic-engine/sim/sea.ts';
 import { LEG_PLACES, SLALOM } from '../src/sim/slalom.ts';
 import { PACK_ICE } from '../src/sim/pack-ice.ts';
 import { PASSAGE, SHIP } from '../src/sim/passage.ts';

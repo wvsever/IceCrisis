@@ -1,8 +1,8 @@
 /** The light of a course: where the sun stands, and the colours of the sky and the air. One course is drawn at a time, so all materials read the same values. */
 import { Vector3 } from 'three';
 import type { Node, WebGPURenderer } from 'three/webgpu';
-import { uniform } from 'three/tsl';
 import type { Aurora } from './aurora.ts';
+import { shared } from '../tsl/uniforms.ts';
 
 export type Rgb = readonly [number, number, number];
 export interface Light {
@@ -37,7 +37,7 @@ export const DAY: Light = {
 
 const NAMES = ['horizon', 'glow', 'high', 'top', 'shine', 'glare', 'dim', 'lit', 'below', 'air'] as const;
 type Colours = { [K in (typeof NAMES)[number]]: Node<'vec3'> };
-const colours = Object.fromEntries(NAMES.map((n) => [n, uniform(new Vector3(...DAY[n]))])) as unknown as Record<(typeof NAMES)[number], { value: Vector3 }>, exposure = uniform(DAY.exposure), through = uniform(DAY.through), sun = uniform(DAY.sun.clone());
+const colours = Object.fromEntries(NAMES.map((n) => [n, shared(new Vector3(...DAY[n]))])) as unknown as Record<(typeof NAMES)[number], { value: Vector3 }>, exposure = shared(DAY.exposure), through = shared(DAY.through), sun = shared(DAY.sun.clone());
 /** The light that is on now, for the materials. */
 export const NOW = { ...(colours as unknown as Colours), sun: sun as unknown as Node<'vec3'>, exposure: exposure as unknown as Node<'float'>, through: through as unknown as Node<'float'> };
 

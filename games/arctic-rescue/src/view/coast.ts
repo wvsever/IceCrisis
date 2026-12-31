@@ -6,13 +6,13 @@ import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Group, InstancedMesh
 import { cameraPosition, cameraViewMatrix, exp, float, length, max, mix as blend, normalize, normalView, normalWorldGeometry, output, positionView, positionWorld, smoothstep, texture, vec3, vec4 } from 'three/tsl';
 import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
 import { haze, hazeColor } from '../../../common/view/finish.ts';
-import { shownOf } from '../../../ice-race/src/view/film.ts';
-import { iceMaterial } from '../../../ice-race/src/view/ice.ts';
-import { chunk, creased, hash, smooth, value } from '../../../ice-race/src/view/ice-shapes.ts';
-import { chance, mix } from '../../../ice-race/src/view/kit.ts';
-import { mountains } from '../../../ice-race/src/view/mountain.ts';
-import { NOISE } from '../../../ice-race/src/view/noise.ts';
-import { bedded, gravel, seated } from '../../../ice-race/src/view/rocks.ts';
+import { shownOf } from '../../../../arctic-engine/picture/film.ts';
+import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
+import { chunk, creased, hash, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
+import { chance, mix } from '../../../../arctic-engine/built/kit.ts';
+import { mountains } from '../../../../arctic-engine/land/mountain.ts';
+import { NOISE } from '../../../../arctic-engine/tsl/noise.ts';
+import { bedded, gravel, rockSurface, seated } from '../../../../arctic-engine/land/rocks.ts';
 
 /** Noise from -1 to 1, with one bump in `wide` metres. */
 export const roll = (x: number, z: number, wide: number, seed: number) => value(x / wide + 91.3, z / wide + 47.7, seed) * 2 - 1;
@@ -101,7 +101,7 @@ function ranges(sun: Vector3) {
   return all;
 }
 
-const ROCK = { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.97, geology: 'rock' } as const;
+const ROCK = { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.97, geology: rockSurface } as const;
 /** Rock and snow as in Ice Race, and at the sea a beach: stones that come through the snow one by one, dark and wet where the waves reach. */
 function shore() {
   const m = iceMaterial(NOISE, ROCK), at = positionWorld.xz, small = texture(gravel(), at.mul(0.31)).toVar(), large = texture(gravel(), at.mul(0.105).add(0.37)).toVar(), big = smoothstep(0.35, 0.6, large.a).toVar();

@@ -4,7 +4,7 @@ Baseline: 9589bbab3cea5fd9d438529b570bec822a3bdde6. Inspect latest main before e
 
 | Existing source | Reuse candidate | Boundary |
 |---|---|---|
-| [Ice Race room](../../ice-race/server/room.ts) and server/socket.ts | Lobby, ready, host, reconnection, bounded queues, server ticks, transport | Extract only mode-neutral interfaces; do not import boat race state |
+| [Shared rooms](../../../arctic-engine/server/room.ts), first in Ice Race, and server/socket.ts | Lobby, ready, host, reconnection, bounded queues, server ticks, transport | Extract only mode-neutral interfaces; do not import boat race state |
 | [Ice Race protocol](../../ice-race/src/net/protocol.ts), connection.ts, pilot.ts | WebSocket flow, sequence/ack, client prediction patterns | Versioned survival schema; do not expose tokens or trust inputs |
 | Ice Race src/sim/calving.ts and fish.ts | Fracture events and collectible patterns | Revalidate geometry, stamina and timing for walking bears |
 | Ice Race src/view/renderer.ts and e2e/backend.mjs | Backend admission, recovery, actual-backend diagnostics | Use one renderer lifecycle; no duplicated legacy shaders |
@@ -24,7 +24,7 @@ Server owns match seed, tick, immutable ruleset version, participant identity, i
 Target runtime/tooling: align with current Ice Race Node/TypeScript/Vite conventions and pinned Three.js compatibility after inventory. Separate game entry and port; HTTPS/WSS behind Keystone/VPN only after deployment review. Do not assume VPN confers authentication or secure context.
 
 ## Picture and Factory
-As built, the shared code is in [`games/common`](../../common/README.md). For the [photographic picture](../../common/docs/photographic-visuals.md) the following is added:
+As built, the shared code is in [`games/common`](../../common/README.md). For the [photographic picture](../../../docs/programme/photographic-visuals.md) the following is added:
 
 - A development build reads a package with Factory assets, checks every hash and hands geometry, surfaces and light recipes to `common/view`. The server and the rules never load it.
 - General parts of the Arctic Leap renderer (compute, ocean, fur strands, cloud, snow, temporal passes) move to a shared place in small steps, each with the tests of Arctic Leap. No copies.

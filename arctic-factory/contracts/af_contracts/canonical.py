@@ -12,6 +12,7 @@ from typing import Any
 from .errors import ContractError
 
 MAX_SAFE_INTEGER = 2**53 - 1
+REPOSITORY_KINDS = ("model", "engine-module")  # their files are in Git, see repository.py
 IDENTITY_EXCLUDED = frozenset({"revision", "stage", "stageReceipt"})
 MAX_DEPTH = 100
 
@@ -67,7 +68,8 @@ def content_sha256(descriptor: dict[str, Any]) -> str:
 
 
 def revision_of(descriptor: dict[str, Any]) -> str:
-    return revision_from_hash(content_sha256(descriptor))
+    content_hash = content_sha256(descriptor)
+    return content_hash if descriptor.get("kind") in REPOSITORY_KINDS else revision_from_hash(content_hash)
 
 
 def revision_from_hash(content_hash: str) -> str:

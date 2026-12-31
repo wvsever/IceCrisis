@@ -4,7 +4,7 @@ Baseline inspected: 70ba77696fcb2d68d2ad3308a19d1d3544cf99a6. Re-evaluate curren
 
 | Source | Candidate reuse | Boundary |
 |---|---|---|
-| [Ice Race server](../../ice-race/server/room.ts) and socket.ts | Node.js/WebSocket rooms, input queues, lobby, reconnection | Extract mode-neutral transport only; no boat/race state |
+| [Shared rooms](../../../arctic-engine/server/room.ts), first in Ice Race, and socket.ts | Node.js/WebSocket rooms, input queues, lobby, reconnection | Extract mode-neutral transport only; no boat/race state |
 | [Ice Race protocol](../../ice-race/src/net/protocol.ts) and prediction | Sequence/ack, snapshots, connection handling | Separate versioned cooperative schema |
 | [Last Bear Standing plans](../../last-bear-standing/docs/architecture.md) | Pure simulation contracts, ice topology, stamina and multiplayer boundaries | Planning exists; depend only on merged, verified interfaces, coordinate common work |
 | [Arctic Leap](../../arctic-leap/README.md) | Bear locomotion, camera, approved models, ocean/ice and renderer patterns | No game-specific state or unapproved assets |
@@ -23,7 +23,7 @@ Baseline inspected: 70ba77696fcb2d68d2ad3308a19d1d3544cf99a6. Re-evaluate curren
 Start with Ice Race's self-hosted Node.js topology and existing TypeScript/Vite conventions; establish separate package and port in ARC-01. No new cloud service, database or external identity system by default. Same-origin HTTPS/WSS behind Keystone/VPN only after security and owner approval; VPN is not a secure context or identity substitute. Shared extraction requires narrow coordinated PRs and regression tests in existing games. Do not copy entire projects or require unmerged Last Bear Standing code. Maintain canonical state/replay independent of renderer and transport.
 
 ## Picture and Factory
-As built, the shared code is in [`games/common`](../../common/README.md). For the [photographic picture](../../common/docs/photographic-visuals.md) the following is added:
+As built, the shared code is in [`games/common`](../../common/README.md). For the [photographic picture](../../../docs/programme/photographic-visuals.md) the following is added:
 
 - A development build reads a package with Factory assets, checks every hash and hands geometry, surfaces and light recipes to `common/view`. The server and the rules never load it.
 - General parts of the Arctic Leap renderer (compute, ocean, fur strands, cloud, snow, temporal passes) move to a shared place in small steps, each with the tests of Arctic Leap. No copies.

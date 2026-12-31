@@ -1,15 +1,16 @@
 /** What is in the air above any course: gulls, and fine snow around the camera. */
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { MeshStandardNodeMaterial, NodeMaterial, type Node } from 'three/webgpu';
-import { abs, attribute, cameraPosition, cameraViewMatrix, cos, cross, float, Fn, fract, length, max, min, mix, mod, normalGeometry, normalize, positionGeometry, positionLocal, referenceAttribute, select, sign, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, cameraViewMatrix, cos, cross, float, Fn, fract, length, max, min, mix, mod, normalGeometry, normalize, positionGeometry, positionLocal, referenceAttribute, select, sign, sin, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ball, bent, limb } from './animals.ts';
 import type { Course } from '../sim/track.ts';
-import { hazed, shownOf } from './film.ts';
+import { hazed, shownOf } from '../../../../arctic-engine/picture/film.ts';
 import { WIND } from './jets.ts';
 import { SLOPES } from './slopes.ts';
 import { oceanOf } from './ocean.ts';
-import { cloud, inPoint, litDrop, SHADE, whole } from './particles.ts';
+import { cloud, inPoint, litDrop, SHADE, whole } from '../../../../arctic-engine/effects/particles.ts';
+import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 
 /** `on`: to measure what snow, sea smoke and drifts cost. */
 export const AIR = { on: true };
@@ -47,9 +48,9 @@ export function gull() {
 
 export class Air {
   readonly root = new Group();
-  private readonly time = uniform(0);
-  private readonly eye = uniform(new Vector3());
-  private readonly tall = uniform(800);
+  private readonly time = shared(0);
+  private readonly eye = shared(new Vector3());
+  private readonly tall = shared(800);
   private readonly birds: InstancedMesh;
   private readonly flights: readonly Flight[];
 

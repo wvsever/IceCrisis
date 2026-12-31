@@ -4,10 +4,10 @@ import {
   attribute, float, materialAO, materialColor, materialOpacity, mix, normalLocal,
   positionGeometry, positionLocal, smoothstep, texture, uniform, varying, vec3, vec4,
 } from 'three/tsl';
-import { measureLocks } from './fur-locks';
+import { measureLocks } from '../../../../../arctic-engine/creatures/locks.ts';
 import { hasNodeGroom } from './fur-node-skin';
 import type { Level } from './lod';
-import type { Weathering } from './fur-weather';
+import type { Weathering } from '../../../../../arctic-engine/creatures/fur-weather.ts';
 
 const unit = (value: number) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
 

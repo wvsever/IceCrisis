@@ -30,7 +30,7 @@ const ENGINE = 'arctic-engine/', inEngine = (p: string) => p.startsWith(ENGINE),
 /** Tests, the tools for them and settings may use any package. No module may use them. */
 const TOOLS = ['tests', 'e2e'], isTool = (p: string) => !p.slice(ENGINE.length).includes('/') || TOOLS.includes(moduleOf(p));
 
-const PURE = ['core', 'sim'], RULES = [...PURE, 'net', 'server'], SCENES = ['water', 'ice', 'land', 'sky', 'light', 'creatures', 'effects', 'visibility'];
+const PURE = ['core', 'sim'], RULES = [...PURE, 'net', 'server'], SCENES = ['water', 'ice', 'land', 'sky', 'light', 'creatures', 'effects', 'built', 'visibility'];
 /** From below to above. A module uses its own layer and those below; see docs/architecture.md. */
 const LAYERS: readonly (readonly string[])[] = [['contracts'], PURE, ['net', 'server'], ['assets', 'audio', 'input', 'camera'], ['gpu'], ['tsl'], SCENES, ['picture'], ['debug']];
 const layerOf = (module: string) => LAYERS.findIndex((l) => l.includes(module));

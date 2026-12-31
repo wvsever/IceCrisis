@@ -6,7 +6,7 @@ Technical freeze for M1–M3, so workstreams can proceed in parallel. AF-ARCH ow
 
 | Path | Contents |
 | --- | --- |
-| contracts/schemas/*.schema.json | JSON Schema 2020-12: asset, scene, source-receipt, stage-receipt, registry, catalogue |
+| contracts/schemas/*.schema.json | JSON Schema 2020-12: asset, scene, model, engine-module, qualification, source-receipt, stage-receipt, registry, catalogue |
 | contracts/af_contracts/ | Python 3.11+ standard library only. Validation, canonical hashing, registry, stage guard, CLI (`python -m af_contracts`) |
 | sources/receipts/*.json | Source receipts |
 | producer/af_producer/ | Python + NumPy, runs under Blender 4.5.14's bundled Python and plain CPython. `bpy` is imported only by modules named `blender_*.py` |
@@ -26,6 +26,8 @@ Generated output goes to a caller-supplied `--out` directory outside the reposit
 
 - Build time and peak memory are measurements, not content: they live in the build report (`timings.json`) keyed by revision, never in the descriptor, because they would change the revision on every run.
 - The canonical build interpreter is the Python and NumPy bundled with Blender 4.5.14. NumPy versions differ in the last bits, so revisions are only comparable between builds by that interpreter. Reproducibility across CPU models is not yet established.
+
+- Models of the 3D Factory and engine modules (added by AF-R04) have their own IDs, `arctic-fish` or `arctic-engine/core`, and `revision` is the whole `contentSha256`. Nothing changes for `AF-` assets. [How they are kept](README.md#models-and-engine-modules).
 
 ## Coordinates and units
 

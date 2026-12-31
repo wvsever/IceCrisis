@@ -22,14 +22,15 @@ import { loadModels, type Models } from './view/models.ts';
 import { LIVE } from './view/live.ts';
 import { DROP } from './view/jets.ts';
 import { MIRROR } from './view/mirror.ts';
-import { ORDER } from './view/order.ts';
+import { LEVELS, Pace } from '../../../arctic-engine/debug/pace.ts';
+import { ORDER } from '../../../arctic-engine/gpu/order.ts';
 import { withLastPass } from './view/last-pass.ts';
-import { prepare } from './view/prepare.ts';
+import { prepare } from '../../../arctic-engine/gpu/prepare.ts';
 import { RaceCamera } from './view/race-camera.ts';
-import { openGraphics, type Graphics, type Requested } from './view/renderer.ts';
+import { openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { settingOf } from './view/settings.ts';
 import { CLEAR } from './view/see-through.ts';
-import { foamTexture, SPRAY, Spray } from './view/spray.ts';
+import { foamTexture, Spray } from './view/spray.ts';
 import type { Racer } from './view/snow/racer.ts';
 import type { ScooterView } from './view/snow/scooter.ts';
 import type { SnowWorld } from './view/snow/world.ts';
@@ -80,7 +81,7 @@ function hear(m: FromServer) {
     if (pilot?.race) book.hear(pilot.race);
     showRoom(m, me, { best: (n) => book.best(n), record }); if (m.phase === 'results' && was !== 'results') get('menu').scrollTop = 0; greeted(); go(courseOf(m.course)!);
   } else if (m.t === 'state') { pilot?.hear(m); if (pilot?.race) book.hear(pilot.race); }
-  else note(m.reason === 'full' ? 'This race already has eight players.' : 'There are too many races right now. Try again later.');
+  else note(m.reason === 'full' ? 'This race already has eight players.' : m.reason === 'version' ? 'There is a newer version of the game. Reload this page.' : 'There are too many races right now. Try again later.');
 }
 function status(s: 'open' | 'lost' | 'elsewhere' | 'refused') {
   ended = s === 'elsewhere' || s === 'refused';
@@ -117,7 +118,7 @@ const wish = query.get('backend'), requested: Requested = (query.has('debug') ||
 if ((query.has('debug') || captureMode) && query.get('mirror') === '0') MIRROR.on = false;
 // And what live water costs.
 if ((query.has('debug') || captureMode) && query.get('live') === '0') LIVE.on = false;
-if ((query.has('debug') || captureMode) && query.get('spray') === '0') SPRAY.on = false;
+if ((query.has('debug') || captureMode) && query.get('spray') === '0') spray.on = false;
 if ((query.has('debug') || captureMode) && query.get('air') === '0') AIR.on = false;
 const furry = !(query.has('debug') || captureMode) || query.get('fur') !== '0';
 if (query.has('debug') && query.get('clear') === '0') CLEAR.on = false;
@@ -219,8 +220,10 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
   });
 }
 
-let now = 0, last = performance.now(), due = 0, hudDue = 0, slow = 0, ratio = captureMode ? 1 : Math.min(devicePixelRatio, 1.5);
-function resize() { document.documentElement.style.setProperty('--ui', String(clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.75, 2))); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (graphics) { graphics.renderer.setPixelRatio(ratio); graphics.renderer.setSize(innerWidth, innerHeight, false); } }
+let now = 0, last = performance.now(), due = 0, hudDue = 0;
+/** Points drawn for each point of the page. A graphics card that cannot keep up draws fewer, down to 0.6, and more again once it can. */
+const pace = new Pace(), full = captureMode ? 1 : Math.min(devicePixelRatio, 1.5), ratio = () => full * Math.min(1, 0.6 / full) ** (pace.level / LEVELS);
+function resize() { document.documentElement.style.setProperty('--ui', String(clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.75, 2))); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (graphics) { graphics.renderer.setPixelRatio(ratio()); graphics.renderer.setSize(innerWidth, innerHeight, false); } }
 addEventListener('resize', resize); resize();
 
 function frame(stamp: number) {
@@ -229,7 +232,7 @@ function frame(stamp: number) {
   pad = gamepad(); if (pad.gas || pad.space) sound.start();
   const seconds = Math.min(0.25, Math.max(0, (stamp - last) / 1000)); last = stamp; now += seconds;
   // A graphics card that cannot keep up draws fewer pixels.
-  if (!captureMode && document.hasFocus() && drawn) { slow = seconds > 0.024 ? slow + seconds : Math.max(0, slow - seconds * 2); if (slow > 3 && ratio > 0.6) { ratio = Math.max(0.6, ratio * 0.8); slow = 0; resize(); } }
+  if (!captureMode && document.hasFocus() && drawn && seconds && pace.feed(seconds)) resize();
 
   const racing = !!pilot && room?.phase === 'race', mine = pilot?.mine ?? -1;
   if (pilot) {
@@ -360,7 +363,7 @@ function broken(e: unknown) {
 }
 if (captureMode) course = courseOf(query.get('course')) ?? course;
 show(loadModels(() => {}).catch((e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); return null; })).catch(broken);
-if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, get renderer() { return graphics?.renderer; }, get graphics() { return { backend: graphics?.backend ?? null, requested, reason: graphics?.reason ?? '', gpu: graphics?.gpu ?? '', frames, failure, fault }; }, get course() { return course; }, courses: COURSES, pointAt: (s: number, side = 0) => course.pointAt(s, side), views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => course.FISH.map((_, n) => leapAt(course, n, tick)) };
+if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio(); }, get renderer() { return graphics?.renderer; }, get graphics() { return { backend: graphics?.backend ?? null, requested, reason: graphics?.reason ?? '', gpu: graphics?.gpu ?? '', frames, failure, fault }; }, get course() { return course; }, courses: COURSES, pointAt: (s: number, side = 0) => course.pointAt(s, side), views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => course.FISH.map((_, n) => leapAt(course, n, tick)) };
 
 /** Fixed-camera, fixed-time evidence from the actual game renderer, with no menus or HUD. */
 if (captureMode) {

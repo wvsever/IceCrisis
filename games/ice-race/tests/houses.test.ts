@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SIZES } from '../src/view/harbour-plan.ts';
-import { isHouse, marked, measured } from '../src/view/houses.ts';
-import { rooted } from '../src/view/weathered.ts';
+import { isHouse, marked, measured } from '../../../arctic-engine/built/houses.ts';
+import { rooted } from '../../../arctic-engine/built/weathered.ts';
 
 const kinds = Object.keys(SIZES).filter(isHouse);
 /** Level ground, and the slope of the village. */

@@ -17,7 +17,9 @@ export function airBetween(from: Float, to: Float, thins: number): Float {
  * Share of a place that the air hides, 0 to 1. `depth`: metres, times the share that a metre takes away, times how thick the air is.
  * `sudden`: 1 is real fog, which greys what is near as well. With 2 or more the first metres stay clear and it closes quickly after that, which is kinder to a player.
  */
-export const hidden = (depth: Float, sudden: Float | number = 2): Float => exp(depth.max(0).pow(sudden).negate()).oneMinus();
+export function hidden(depth: Float, sudden: Float | number = 2): Float {
+  const d = depth.max(0).toVar(); return exp((sudden === 2 ? d.mul(d) : d.pow(sudden)).negate()).oneMinus();
+}
 
 /** Light of the sky low over the horizon: `sky` all around and `glow` towards the sun. `ahead`: cosine between where you look and the sun. */
 export function horizonLight(ahead: Float, sky: Vec3, glow: Vec3): Vec3 {

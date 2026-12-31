@@ -3,8 +3,8 @@
 <body><script type="module">
 import { Mesh, MeshBasicNodeMaterial, PerspectiveCamera, PlaneGeometry, RenderTarget, Scene, WebGPURenderer } from 'three/webgpu';
 import { uniform, vec3 } from 'three/tsl';
-import { fiberAzimuthNode } from '../../src/rendering/shaders/fiber-optics.ts';
-import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { fiberAzimuthNode } from '../../../../../arctic-engine/creatures/fiber-optics.ts';
+import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { captureGeneratedShaders } from './generated-shader-capture.js';
 
 window.fiberWitness = async (requested, inputs) => {

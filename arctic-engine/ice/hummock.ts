@@ -2,7 +2,8 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Quaternion, Vector3 } from 'three';
 import { attribute, cameraViewMatrix, color, float, mix, normalView, positionView, positionWorld, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { clouds, frozen } from './frozen.ts';
+import { clouds } from '../tsl/clouds.ts';
+import { frozen } from './frozen.ts';
 import { chunk, creased, hash, smooth, value } from './ice-shapes.ts';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Rock } from '../sim/floes.ts';

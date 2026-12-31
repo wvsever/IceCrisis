@@ -26,6 +26,9 @@ export class ClipBlender {
     }
   }
 
+  /** Forgets the model. */
+  dispose() { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.mixer.getRoot()); }
+
   length(name: string) { return this.actions.get(name)?.getClip().duration ?? 1; }
 
   snapshot(): ClipBlendSnapshot {

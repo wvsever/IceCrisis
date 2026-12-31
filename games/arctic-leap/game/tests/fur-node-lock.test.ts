@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, PlaneGeome
 import { expect, test } from 'vitest';
 import { NodeCoatSkin } from '../src/rendering/fur-node-skin';
 import { NodeCoatLock } from '../src/rendering/fur-node-lock';
-import { dryCoat } from '../src/rendering/fur-weather';
+import { dryCoat } from '../../../../arctic-engine/creatures/fur-weather.ts';
 
 function groom() {
   const skin = new SphereGeometry(0.3, 32, 16);

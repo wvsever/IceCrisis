@@ -1,8 +1,8 @@
 # ice
 
-Used by Ice Race, Last Bear Standing and Arctic Rescue. Moved from Ice Race unchanged; the old paths forward to here.
+Used by Ice Race, Last Bear Standing and Arctic Rescue..
 
-- [`ice.ts`](ice.ts): `iceMaterial`, for ice, snow and rock by their place in the world. Loose ice gets the waves that lift it in `floats`.
+- [`ice.ts`](ice.ts): `iceMaterial`, for ice, snow and rock by their place in the world. For rock the game passes a surface from [`land/`](../land/README.md) in. Loose ice gets the waves that lift it in `floats`.
 - [`frozen.ts`](frozen.ts): the surface of ice and snow.
 - [`ice-shapes.ts`](ice-shapes.ts): plates, pancakes, chunks and remnants.
 
@@ -14,4 +14,4 @@ Floes that hold somebody up, for Last Bear Standing and Arctic Rescue. Moved fro
 - [`hummock.ts`](hummock.ts): heaps of pressed-up ice that nobody walks through.
 - [`prints.ts`](prints.ts): `Prints`, for paws in the snow that stay with their floe and fill in, and the shade under a paw or a body. The game says where a paw came down.
 
-**Still to do:** `ice.ts` and `floe-surface.ts` both have a function `iceMaterial`: one for ice far away and on the sea, one for ice under your feet. The picture of clouds in `frozen.ts` is made once and shared (AE-04B). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
+**Still to do:** `ice.ts` and `floe-surface.ts` both have a function `iceMaterial`: one for ice far away and on the sea, one for ice under your feet. Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).

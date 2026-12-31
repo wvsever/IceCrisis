@@ -21,4 +21,4 @@ Report measured vs estimated performance, unsupported coverage and unresolved de
 
 ## Use by the games in development
 
-The owner allows Factory content in development builds of all 3D games (31 December 2026, [root policy](../AGENTS.md#development-phase-and-photographic-target)). This is the explicit authorization for DEV use in the games; it is not acceptance, TST nomination or PRD publication. Follow [the rules for it](docs/lifecycle.md#use-in-development-builds-of-the-games). First consumers besides Ice Race: [the games on foot](../games/common/docs/photographic-visuals.md).
+The owner allows Factory content in development builds of all 3D games (31 December 2026, [root policy](../AGENTS.md#development-phase-and-photographic-target)). This is the explicit authorization for DEV use in the games; it is not acceptance, TST nomination or PRD publication. Follow [the rules for it](docs/lifecycle.md#use-in-development-builds-of-the-games). First consumers besides Ice Race: [the games on foot](../docs/programme/photographic-visuals.md).

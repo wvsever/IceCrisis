@@ -1,6 +1,6 @@
 # Arctic Rescue
 
-**Status: in development, playable first version. No release is planned.** The target is a photographic picture, see the [plan for the visuals](../common/docs/photographic-visuals.md).
+**Status: in development, playable first version. No release is planned.** The target is a photographic picture, see the [plan for the visuals](../../docs/programme/photographic-visuals.md).
 
 Two to four polar bears look for a stranded cub, calm it and lead it home over ice that breaks behind them. The ice is the opponent; there is one result for the whole team. A browser game on its own, separate from [Last Bear Standing](../last-bear-standing/README.md), [Ice Race](../ice-race/README.md) and [Last Ice](../last-ice/README.md).
 
@@ -32,7 +32,7 @@ Rules in `src/sim`, words and drawing of this game in `src/main.ts`, the rest in
 The one mission is The Lost Cub. The cub is a stand-in: the approved bear model drawn smaller. A real cub is planned as package V9 of the visuals. Computer bears finish in 3:20 to 5:35, less than the 8 to 12 minutes that were planned; how long people take has not been measured.
 
 ## Documents
-- [Photographic visuals, shared plan](../common/docs/photographic-visuals.md)
+- [Photographic visuals, shared plan](../../docs/programme/photographic-visuals.md)
 - [Game design](docs/game-design.md)
 - [Mission catalogue and authoring](docs/missions.md)
 - [Technical architecture and reuse](docs/architecture.md)

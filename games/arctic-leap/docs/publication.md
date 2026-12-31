@@ -4,7 +4,7 @@
 
 Run from the latest, trusted main checkout with the canonical validator dependency installed. Use an authorized GitHub CLI session or securely provisioned job token, never credentials extracted from a connector. Run:
 
-    python3 3d-factory/publish_candidate.py /absolute/candidate-directory --expected-main MAIN_SHA
+    python3 3d-factory/release/publish_candidate.py /absolute/candidate-directory --expected-main MAIN_SHA
 
 This preflight does not contact GitHub. Repeat with --publish only after reconciling active PRs. Publication verifies the pinned main manifest, validates exact snapshotted bytes and transitive dependencies already on main, uploads and reads back binary blobs using the existing transfer infrastructure, constructs a complete single-revision tree and creates one immutable branch. The branch name derives from canonical ID and revision. It never PATCHes an existing ref. Identical retries verify the existing commit; conflicting or stale branches fail closed. An interrupted create-ref response can be recovered by re-reading and verifying the existing branch. If main advances, explicitly reconcile before opening a PR. No force pushes, accepted asset changes or promotion. Existing bytes on main are verified and reported as a duplicate, not republished.
 

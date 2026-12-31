@@ -1,7 +1,7 @@
 /** The ships that lie in the harbour: a stern trawler and small fishing boats. The bow looks along +z and the sea stands at y = 0. */
 import { SphereGeometry, type BufferGeometry, type Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bar, block, chance, faces, GALV, IRON, Kit, lathe, letters, mix, ring, rod, rope, shade, sheet, slab, smooth, sides, solid, tint, v, YELLOW, type Plan, type Stuff } from './kit.ts';
+import { bar, block, chance, faces, GALV, IRON, Kit, lathe, letters, mix, ring, rod, rope, shade, sheet, slab, smooth, sides, solid, tint, v, YELLOW, type Plan, type Stuff } from '../../../../arctic-engine/built/kit.ts';
 
 export interface Lines {
   /** Behind and ahead at the water, and at the height of the rail. */ stern: readonly [number, number]; bow: readonly [number, number];

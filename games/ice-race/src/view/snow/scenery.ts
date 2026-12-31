@@ -2,23 +2,24 @@
 import { Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Object3D, type Texture } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Node } from 'three/webgpu';
-import { attribute, cameraViewMatrix, float, fract, length, max, smoothstep, texture, uniform, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraViewMatrix, float, fract, length, max, smoothstep, texture, vec3, vec4 } from 'three/tsl';
 import type { SnowCourse } from '../../sim/snow-course.ts';
 import { Air, type Flight } from '../air.ts';
-import { breathe } from '../breathe.ts';
-import { shownOf } from '../film.ts';
+import { breathe } from '../../../../../arctic-engine/gpu/breathe.ts';
+import { shownOf } from '../../../../../arctic-engine/picture/film.ts';
 import { GEAR } from '../harbour-gear.ts';
 import { openObjects, type Objects } from '../harbour-objects.ts';
 import type { Thing as Stock } from '../harbour-plan.ts';
-import { isHouse, settlement, type Kind, type Plot } from '../houses.ts';
-import { block, chance, joined, Kit, OLD, rod, slab, v, Yard } from '../kit.ts';
-import { mountains } from '../mountain.ts';
-import { cloud, inPoint, whole } from '../particles.ts';
+import { isHouse, settlement, type Kind, type Plot } from '../../../../../arctic-engine/built/houses.ts';
+import { block, chance, joined, Kit, OLD, rod, slab, v, Yard } from '../../../../../arctic-engine/built/kit.ts';
+import { mountains } from '../../../../../arctic-engine/land/mountain.ts';
+import { cloud, inPoint, whole } from '../../../../../arctic-engine/effects/particles.ts';
 import type { Landscape } from '../setting.ts';
 import { around, BENDS, BOARDS, FENCES, GATE, HANGS, HOLES, ICEFLAGS, isOwn, LIES, LIPS, MARKERS, NET, NETS, POWER, SPOTS, type Spot } from './plan.ts';
 import { clothMaterial, Flags, netting, NORDIC, Prints, WIND, type Print } from './trail-cloth.ts';
 import { BLUE, fence, flagpole, gate, hangpole, hole, HUB, marker, mastfeet, nacelle, ORANGE, power, RED, rotor, TRAILGEAR, WHITE } from './trail-gear.ts';
 import { ridges, rocks } from './trail-rocks.ts';
+import { shared } from '../../../../../arctic-engine/tsl/uniforms.ts';
 
 const UP = new Vector3(0, 1, 0), BOARD = { wide: 3.4, high: 0.85 } as const;
 /** The names on each signpost, in the order of the plan; the second of a pair points the other way. */
@@ -123,7 +124,7 @@ function signs(prints: Prints, yard: Yard, at: Matrix4, names: readonly Print[])
 
 /** Thin smoke from a few chimneys, bent over by the wind: soft squares that grow and fade. */
 function plumes(from: readonly Vector3[], noise: Texture): { root: Object3D; update(time: number, tall: number): void } {
-  const EACH = 22, time = uniform(0), tall = uniform(800), n = from.length * EACH, base = new Float32Array(n * 3), own = new Float32Array(n * 2); for (let k = 0; k < n; k++) { const p = from[Math.floor(k / EACH)]!; base.set([p.x, p.y, p.z], k * 3); own.set([(k % EACH) / EACH + Math.floor(k / EACH) * 0.37, (k * 0.618) % 1], k * 2); }
+  const EACH = 22, time = shared(0), tall = shared(800), n = from.length * EACH, base = new Float32Array(n * 3), own = new Float32Array(n * 2); for (let k = 0; k < n; k++) { const p = from[Math.floor(k / EACH)]!; base.set([p.x, p.y, p.z], k * 3); own.set([(k % EACH) / EACH + Math.floor(k / EACH) * 0.37, (k * 0.618) % 1], k * 2); }
   const seed = attribute<'vec2'>('own', 'vec2'), age = whole(fract(time.mul(0.085).add(seed.x)) as Node<'float'>), old = fract(time.mul(0.085).add(seed.x)).toVar(), sway = seed.y.sub(0.5).mul(old).mul(2.4);
   const place = attribute<'vec3'>('base', 'vec3').add(vec3(WIND.x, 0, WIND.z).mul(old.mul(old).mul(9).add(old.mul(4)))).add(vec3(sway.mul(-WIND.z), old.mul(6.5).sub(old.mul(old).mul(2.6)).add(sway.mul(0.4)), sway.mul(WIND.x))), view = cameraViewMatrix.mul(vec4(place, 1));
   const r = length(inPoint.sub(0.5)).mul(2), curl = texture(noise, inPoint.mul(0.23).add(whole(seed.y as unknown as Node<'float'>))).r, body = smoothstep(0, 0.75, r.oneMinus().add(curl.sub(0.55).mul(1.3)));
