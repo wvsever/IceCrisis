@@ -6,10 +6,12 @@ import dataclasses
 from pathlib import Path
 from typing import Any, Mapping
 
+from .canonical import REPOSITORY_KINDS
 from .catalogue import check_catalogue, check_catalogued
 from .closure import Member, load_closure
 from .errors import ContractError
 from .receipts import check_identity, check_sources, check_stage_receipt, check_unique
+from .repository import Repository
 from .schema import check_document
 
 STAGES = ("DEV", "TST", "PRD")
@@ -82,11 +84,12 @@ def resolve(
     registry: Any,
     catalogue: Any,
     source_receipts: Mapping[str, Mapping[str, Any]],
-    store: Path,
+    store: Path | None,
     asset_id: str,
     revision: str,
     stage: str,
     build: str,
+    repository: Repository | None = None,
 ) -> Resolution:
     """Resolve one explicit revision at one explicit stage and verify its whole closure.
 
@@ -96,17 +99,19 @@ def resolve(
     check_registry(registry)
     check_catalogue(catalogue)
     _registered_hash(registry, asset_id, revision)
-    members = load_closure(store, asset_id, revision)
+    members = load_closure(store, asset_id, revision, repository)
     for member in members:
         if _registered_hash(registry, member.asset_id, member.revision) != member.content_sha256:
             raise ContractError(f"{member.asset_id} {member.revision}: content differs from the registry")
+        if member.descriptor["kind"] in REPOSITORY_KINDS:
+            continue  # the repository has looked up the ID, and its descriptor names origin and licence
         check_catalogued(member.descriptor, catalogue)
         try:
             check_sources(member.descriptor, source_receipts)
         except ContractError as error:
             raise ContractError(f"{member.asset_id} {member.revision}: {error}") from None
     if stage == "TST":
-        _check_nomination(registry, members[-1], {member.asset_id: member for member in members}, set())
+        _check_nomination(registry, members[-1], {member.asset_id: member for member in members}, set(), repository)
     return Resolution(asset_id, revision, stage, tuple(members))
 
 
@@ -144,7 +149,7 @@ def _dependencies(root: Member, members: Mapping[str, Member]) -> dict[str, Memb
     return found
 
 
-def _check_nomination(registry: dict[str, Any], root: Member, members: Mapping[str, Member], checked: set[str]) -> None:
+def _check_nomination(registry: dict[str, Any], root: Member, members: Mapping[str, Member], checked: set[str], repository: Repository | None) -> None:
     """The TST receipt must list exactly the closure that was loaded and verified.
 
     A dependency listed as TST is a nomination of its own, so its receipt must pass the same check.
@@ -159,6 +164,9 @@ def _check_nomination(registry: dict[str, Any], root: Member, members: Mapping[s
         missing = sorted(item[0] for item in actual - nominated)
         extra = sorted(item[0] for item in nominated - actual)
         raise ContractError(f"{root.asset_id} {receipt['receiptId']}: closure is not exact; missing {missing}, unexpected {extra}")
+    if root.descriptor["kind"] in REPOSITORY_KINDS:
+        assert repository is not None  # it loaded the member
+        repository.check_qualification(root, receipt)
     for item in receipt["closure"]:
         if item["stage"] == "TST":
-            _check_nomination(registry, members[item["assetId"]], members, checked)
+            _check_nomination(registry, members[item["assetId"]], members, checked, repository)

@@ -6,7 +6,7 @@ import {
   positionWorld, smoothstep, specularColor, specularColorBlended, specularF90, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { oceanSurfaceHeightNode } from './ocean-surface-node';
-import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from './shaders/optics';
+import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from '../../../../../arctic-engine/tsl/optics.ts';
 import { CONTACT_AO_HEIGHT, type Contact } from './contact';
 import { DAYLIGHT, type LightProfile } from './light';
 import { SOFT_SHADOW } from './sun-shadow-filter';

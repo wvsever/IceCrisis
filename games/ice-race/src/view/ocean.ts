@@ -2,8 +2,8 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 import type { Node } from 'three/webgpu';
 import { cos, float, Fn, length, max, mix, sin, smoothstep, vec2, vec3 } from 'three/tsl';
-import { SHARP, type Sea } from '../sim/sea.ts';
-import { SUN } from './film.ts';
+import { SHARP, type Sea } from '../../../../arctic-engine/sim/sea.ts';
+import { SUN } from '../../../../arctic-engine/picture/film.ts';
 import type { FoamField } from './foam-field.ts';
 import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 

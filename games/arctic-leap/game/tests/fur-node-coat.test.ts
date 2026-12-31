@@ -1,7 +1,7 @@
 import { Bone, BufferAttribute, MeshStandardMaterial, Object3D, PlaneGeometry, Skeleton, SkinnedMesh, SphereGeometry, Texture, type BufferGeometry } from 'three';
 import { expect, test } from 'vitest';
 import { NodeBearCoat } from '../src/rendering/fur-node-coat';
-import { dryCoat } from '../src/rendering/fur-weather';
+import { dryCoat } from '../../../../arctic-engine/creatures/fur-weather.ts';
 
 function fixture() {
   const model = new Object3D(), bone = new Bone();

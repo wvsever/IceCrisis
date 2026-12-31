@@ -3,9 +3,9 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, Rep
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node } from 'three/webgpu';
 import { abs, cameraPosition, cameraViewMatrix, dFdx, dFdy, dot, exp, float, floor, Fn, fract, If, int, ivec2, length, log2, max, mix, normalize, normalView, positionWorld, property, select, smoothstep, sqrt, texture, textureLoad, vec2, vec3, vec4 } from 'three/tsl';
 import { CELL, LAND, type SnowCourse } from '../../sim/snow-course.ts';
-import { SUN } from '../film.ts';
-import { clouds } from '../frozen.ts';
-import { NOW } from '../light.ts';
+import { SUN } from '../../../../../arctic-engine/picture/film.ts';
+import { clouds } from '../../../../../arctic-engine/ice/frozen.ts';
+import { NOW } from '../../../../../arctic-engine/sky/light.ts';
 import type { Lay } from './ground-lay.ts';
 import { DEEPEST, FAR_POINT, type Tracks } from '../../../../../arctic-engine/land/tracks.ts';
 

@@ -6,9 +6,9 @@ import { buildCourseWitness } from '../src/world/course-witness';
 import { generateCourse } from '../src/world/generate';
 import { foamTexture } from '../src/rendering/foam-texture';
 import { DAYLIGHT, LIGHTS, nightFill, OVERCAST, GOLDEN_HOUR, AURORA } from '../src/rendering/light';
-import type { NativeCompute } from '../src/rendering/native-compute';
+import type { NativeCompute } from '../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { waterLight } from '../src/rendering/ocean-palette';
-import { WATER_CELL, WATER_CELLS, WaterCompute, waterCorner } from '../src/rendering/water-compute';
+import { WATER_CELL, WATER_CELLS, WaterCompute } from '../src/rendering/water-compute';
 import { PUSHES, WaterEvents } from '../src/rendering/water-events';
 
 const course = generateCourse(2);
@@ -57,20 +57,22 @@ describe('the moving water', () => {
   };
   test('takes one step for each tick, however the ticks are spread over the pictures, and none in a pause', () => {
     const s = service(), water = new WaterCompute(s.compute, course);
-    expect(s.registerTsl.mock.calls.map(([id, , bytes]) => [id, bytes])).toEqual([['water-step', WATER_CELLS ** 2 * 32], ['water-show', WATER_CELLS ** 2 * 8]]);
-    water.prepare(1);
+    expect(s.registerTsl.mock.calls.map(([id, , bytes]) => [id, bytes])).toEqual([['water-coast', WATER_CELLS ** 2 * 8], ['water-first', WATER_CELLS ** 2 * 8], ['water-second', WATER_CELLS ** 2 * 8], ['water-show', Math.ceil(WATER_CELLS ** 2 * 8 / 3) * 4]]);
+    water.prepare();
     expect(s.sent()).toEqual([]);
     for (const state of states.slice(0, 3)) water.advance(state);
-    water.prepare(0.5);
-    expect(s.sent()).toEqual(['water-step', 'water-step', 'water-step', 'water-show']);
-    for (let i = 0; i < 5; i++) water.prepare(0.5);
-    expect(s.submitTsl).toHaveBeenCalledTimes(4);
-    water.prepare(0.8);
-    expect(s.sent().slice(4)).toEqual(['water-show']);
+    water.prepare();
+    const tick = ['water-coast', 'water-first', 'water-second'];
+    expect(s.sent()).toEqual([...tick, ...tick, ...tick, 'water-show']);
+    for (let i = 0; i < 5; i++) water.prepare();
+    expect(s.submitTsl).toHaveBeenCalledTimes(10);
     water.reset();
-    expect(water.snapshot()).toMatchObject({ waiting: 0, live: false, corner: null });
-    water.prepare(0.8);
-    expect(s.submitTsl).toHaveBeenCalledTimes(5);
+    expect(water.snapshot()).toMatchObject({ waiting: 0, live: false });
+    water.prepare();
+    expect(s.submitTsl).toHaveBeenCalledTimes(10);
+    water.advance(states[3]!);
+    water.prepare();
+    expect(s.sent().slice(10)).toEqual([...tick, 'water-show']);
     water.dispose();
   });
   test('never keeps more ticks waiting than leave a trace', () => {
@@ -78,14 +80,6 @@ describe('the moving water', () => {
     for (let i = 0; i < 1000; i++) water.advance(states[i % states.length]!);
     expect(water.snapshot().waiting).toBe(240);
     water.dispose();
-  });
-  test('the window moves by whole cells and keeps the bear inside', () => {
-    for (const at of [0, 0.04, -0.04, 13.37, -200.01]) {
-      const [x, z] = waterCorner(at, at);
-      expect([x, z].every(Number.isInteger)).toBe(true);
-      expect((at - x * WATER_CELL) / (WATER_CELLS * WATER_CELL)).toBeCloseTo(0.5, 1);
-      expect((at - z * WATER_CELL) / (WATER_CELLS * WATER_CELL)).toBeGreaterThan(0.3);
-    }
   });
 });
 

@@ -42,12 +42,10 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 |---|---|---|---|
 | D2 | Globals `NOW` and `NOISE`, now in the engine, and [8 imports against its layers](../../arctic-engine/tests/known.ts) | Result depends on load order | AE-03, AE-04B, AE-05B |
 | D3 | Use of undocumented parts of Three.js in at least eight files | An update breaks them without a warning | AE-02 |
-| D4 | `games/common/view/client.ts` does everything | Nobody can change one part safely | AE-09 |
 | D5 | Ice Race's server: no version or origin check, no limits for each address, and an error in one race can end the server | Fine for tests among friends, not beyond | AE-08 |
 | D6 | Arctic Leap has two sets of materials | Double work, and a WebGL 2 picture that differs | GM-01 |
 | D7 | The code of the 3D Factory has moved out of Arctic Leap, but it still reads revisions, candidates and the approval list there | New characters of other games have no place yet | AF-R04 |
 | D8 | 2D artwork checks import a file of the 3D Factory | A mistake in that file turns every pull request red | CI-01 |
-| D9 | 24 nearly equal review workflows. Ten more, which needed expiring artifacts, are [removed](../../3d-factory/docs/extraction-plan.md#originals-to-keep) | Every move has to edit them | CI-01 |
 | D10 | Code in Arctic Leap that is built but not in play | It ages without anybody noticing. Keep the tests, decide at the end of the programme | GM-01 |
 | D11 | Factory objects are large: about 177 MB in the Ice Race trial build ([#949](https://github.com/wvsever/IceCrisis/issues/949)) | Loading; not a problem during development | Arctic Factory |
 | D12 | Stages exist for one bear and in an empty registry | The lifecycle is policy more than practice | AF-R04 |
@@ -65,8 +63,6 @@ Nothing has moved, so nothing here is caused by the refactoring. These known fau
 | Last Bear Standing | 43 to 53 frames per second | [#945](https://github.com/wvsever/IceCrisis/issues/945) |
 | Arctic Rescue | Lowers its own resolution; speed not known | [#946](https://github.com/wvsever/IceCrisis/issues/946) |
 | Games on foot | Light rays follow the sun of Ice Race | [#941](https://github.com/wvsever/IceCrisis/issues/941) |
-| Last Bear Standing | Browser check "the same bear after the graphics were lost" failed once on a slow runner and passed on the next run | [#956](https://github.com/wvsever/IceCrisis/pull/956#issuecomment-8263655410), CI-01 |
-| Last Ice | Browser check "WebGPU and fallback in software (start)" ran out of time once and passed on a re-run | [#956](https://github.com/wvsever/IceCrisis/pull/956#issuecomment-8264051641), CI-01 |
 
 All speeds were measured on one laptop with Intel Arc integrated graphics.
 

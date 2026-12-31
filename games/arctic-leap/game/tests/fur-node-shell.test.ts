@@ -1,7 +1,7 @@
 import { Bone, BufferAttribute, Matrix4, MeshStandardMaterial, Object3D, PerspectiveCamera, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
 import { describe, expect, test } from 'vitest';
 import { NodeCoatShell } from '../src/rendering/fur-node-shell';
-import { dryCoat } from '../src/rendering/fur-weather';
+import { dryCoat } from '../../../../arctic-engine/creatures/fur-weather.ts';
 
 describe('node shell contract', () => {
   test('shares the canonical skeleton and geometry attributes, bounds layers and restores ownership', () => {

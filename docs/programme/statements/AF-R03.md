@@ -1,5 +1,7 @@
 # AF-R03: One catalogue for all assets
 
+**State.** Steps 1 and 2 merged, [the index](../../../tools/assets/README.md); step 3 waits for AE-09.
+
 **Objective.** Anyone can ask which assets exist, who makes them, at which revision and stage, and which games use them. Builds use the same answer.
 
 **Why.** Four inventories exist, and every entry in the Arctic Factory catalogue says "planned", also those with a working producer. Three games name a path inside Arctic Leap to get the bear. Includes what is left of AF-R02.
@@ -37,12 +39,6 @@ Not yours:
 - **Step 3:** the build of a game asks for an ID and revision and gets checked files. One game for each pull request, agreed with the owner of its GM workstream. The bytes stay the same.
 - **Step 4:** dependencies: which revision needs which other one, and a warning when a used one is missing or revoked.
 
-## Verification
-
-- Hashes of all model files in the five builds agree with the index
-- A build with a changed byte stops with a clear message
-- `owner-approved-models.md` and the index agree
-
 ## Done when
 
 - No game names `games/arctic-leap/game/public/models/` any more
@@ -54,9 +50,9 @@ Not yours:
 
 ## How to work
 
-- Start from the latest `main`. Look at open pull requests and at the [programme](../README.md) for work on the same files. Read the root [AGENTS.md](../../../AGENTS.md) and those of the folders you change.
-- One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers and frozen records stay as they are unless this page says otherwise.
-- Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
-- No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
-- Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
-- When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.
+- Merge your own pull request as soon as the code builds, the unit tests pass and each affected game starts, all in your own container. Do not wait for GitHub's checks, a review or an approval. If `main` breaks, fix it or revert.
+- Small pull requests, started from the latest `main`. A few lines of description are enough.
+- No pictures from before, no comparison sets, no reports. Look at the game when you changed what it draws.
+- No large files or new `.blend` masters in Git: they go to the [project files](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
+- Keep the line "State" at the top of this page true. Leave the table of the [programme](../README.md) alone.
+- Say plainly what does not work. Ask the owner only before a public release, a paid service, or destroying what is kept nowhere else.

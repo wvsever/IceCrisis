@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import type { NativeCompute } from '../src/rendering/native-compute';
+import type { NativeCompute } from '../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { createSpindrift } from '../src/rendering/effects/spindrift-compute';
 import { spindriftRadius } from '../src/rendering/effects/spindrift-support';
 import { edgeInfo, FLOE_MODELS, FLOE_SHAPES } from '../src/simulation/shapes';

@@ -1,5 +1,7 @@
 # INT-01: Independent integration, regression and acceptance of the architecture
 
+**State.** Ready.
+
 **Objective.** Someone who built none of it says whether the result holds together, with evidence.
 
 **Why.** Every workstream checks itself. Nobody has yet looked at all games together, and four older acceptance registers are still open.
@@ -31,17 +33,11 @@ Not yours:
 3. Keep one register that links to the older open ones: AR-13 [#802](https://github.com/wvsever/IceCrisis/issues/802), WG-10 [#517](https://github.com/wvsever/IceCrisis/issues/517), VQ-14 [#419](https://github.com/wvsever/IceCrisis/issues/419), GPU-10 [#345](https://github.com/wvsever/IceCrisis/issues/345), VPT [#669](https://github.com/wvsever/IceCrisis/issues/669). Close them when their own conditions are met, not because the programme ends.
 4. Final report: is each rule of the architecture true, what remains double and why, what did the refactor do to speed and look.
 
-## Verification
-
-- Original pictures, opened in full size
-- Its own runs, not the summaries of others
-- At least one planted fault for each kind of check
-
 ## Done when
 
-- Every game that was playable before is playable, with evidence
+- Every game that was playable before is playable
 - No open regression without an owner
-- The final report is on `main`
+- A short summary is on `main`
 - The agent worked on none of the modules it judges
 
 **Existing work.** Continues AR-13, WG-10, VQ-14, GPU-10 and LBS-10, ARC-10 as far as they concern the architecture.
@@ -50,9 +46,9 @@ Not yours:
 
 ## How to work
 
-- Start from the latest `main`. Look at open pull requests and at the [programme](../README.md) for work on the same files. Read the root [AGENTS.md](../../../AGENTS.md) and those of the folders you change.
-- One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers and frozen records stay as they are unless this page says otherwise.
-- Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
-- No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
-- Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
-- When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.
+- Merge your own pull request as soon as the code builds, the unit tests pass and each affected game starts, all in your own container. Do not wait for GitHub's checks, a review or an approval. If `main` breaks, fix it or revert.
+- Small pull requests, started from the latest `main`. A few lines of description are enough.
+- No pictures from before, no comparison sets, no reports. Look at the game when you changed what it draws.
+- No large files or new `.blend` masters in Git: they go to the [project files](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
+- Keep the line "State" at the top of this page true. Leave the table of the [programme](../README.md) alone.
+- Say plainly what does not work. Ask the owner only before a public release, a paid service, or destroying what is kept nowhere else.

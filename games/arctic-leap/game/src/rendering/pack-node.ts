@@ -2,7 +2,7 @@ import { InstancedMesh, Material, PerspectiveCamera, WebGLCoordinateSystem } fro
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, cameraPosition, mix, normalWorldGeometry, positionGeometry, positionWorld, smoothstep, vec2, vec3 } from 'three/tsl';
 import type { PackIce } from './pack-ice';
-import { sineNoise2D as noise } from './shaders/noise';
+import { sineNoise2D as noise } from '../../../../../arctic-engine/tsl/value-noise.ts';
 
 /** Native node equivalent of the decorative pack's legacy shader injection.
  * Reads the compacted aPack (tone, bare) attribute and existing instance

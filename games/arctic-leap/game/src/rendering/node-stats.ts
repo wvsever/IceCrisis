@@ -1,6 +1,7 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import type { HdrTargetReport } from './hdr-target-accounting';
-import { Recent, type Drawn, type Report } from './stats';
+import { Recent } from '../../../../../arctic-engine/gpu/recent.ts';
+import type { Drawn, Report } from './stats';
 import { FrameCadence, type FrameCadenceReport } from './frame-cadence';
 import { WebGPUFrameTiming } from './webgpu-frame-timing';
 import type { StartupTimingReport } from './startup-timing';

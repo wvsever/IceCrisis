@@ -5,9 +5,9 @@
 import { DoubleSide, Group, Matrix4, Mesh, MeshStandardNodeMaterial, type Object3D, type Texture, type Vector3 } from 'three/webgpu';
 import { attribute, vec3 } from 'three/tsl';
 import { GEAR } from './harbour-gear.ts';
-import { settlement, type Plan, type Plot } from './houses.ts';
+import { settlement, type Plan, type Plot } from '../../../../arctic-engine/built/houses.ts';
 import { icebreaker } from './icebreaker.ts';
-import { chance, joined, Yard } from './kit.ts';
+import { chance, joined, Yard } from '../../../../arctic-engine/built/kit.ts';
 import { lightUp, shining } from './lamp-bodies.ts';
 import type { Thing } from './passage-plan.ts';
 import { boat, trawler } from './vessels.ts';

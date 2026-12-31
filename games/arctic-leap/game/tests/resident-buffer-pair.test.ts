@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ResidentBufferPair } from '../src/rendering/resident-buffer-pair';
-import type { NativeCompute } from '../src/rendering/native-compute';
+import type { NativeCompute } from '../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { vi } from 'vitest';
 
 describe('resident buffer pair cursor',()=>{

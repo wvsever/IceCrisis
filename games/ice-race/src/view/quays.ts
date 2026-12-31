@@ -1,6 +1,6 @@
 /** The quay walls. They are built along a straight line, x metres along the wall, y up and z out over the water, and then bent along the edge of the channel. */
 import { ConeGeometry, Matrix4, type BufferAttribute, type BufferGeometry, type Vector3 } from 'three';
-import { block, CEMENT, chance, dim, faces, IRON, Kit, lathe, letters, ring, rod, ROPE, rope, RUBBER, shade, sheet, slab, SNOW, tint, v, YELLOW, OLD, GALV } from './kit.ts';
+import { block, CEMENT, chance, dim, faces, IRON, Kit, lathe, letters, ring, rod, ROPE, rope, RUBBER, shade, sheet, slab, SNOW, tint, v, YELLOW, OLD, GALV } from '../../../../arctic-engine/built/kit.ts';
 
 /** Where the wall stands: a place on it, and the way out over the water. */
 export type Edge = (x: number) => { x: number; z: number; ox: number; oz: number };

@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import type { Node } from 'three/webgpu';
 import { float, Fn, If, smoothstep, vec2, vec3 } from 'three/tsl';
-import { valueNoise2D } from './shaders/noise';
+import { valueNoise2D } from '../../../../../arctic-engine/tsl/value-noise.ts';
 
 /** Orthonormal moon-local axes in world direction space; never camera-relative. */
 export function moonBasis(source: Vector3) {

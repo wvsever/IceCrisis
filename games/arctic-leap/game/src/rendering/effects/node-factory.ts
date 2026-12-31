@@ -8,7 +8,7 @@ import { flakeNodeMaterial } from './flake-node';
 import { snowfallNodeMaterial } from './snowfall-node';
 import { createComputeSnowfall, type ComputeSnowfall } from './snowfall-compute';
 import { createComputeBursts, type ComputeBursts } from './burst-compute';
-import type { NativeCompute } from '../native-compute';
+import type { NativeCompute } from '../../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import type { SnowTracks } from '../snow-tracks';
 import { burstNodeMaterial } from './burst-node';
 import { BURSTS, flakesIn } from './burst-kinds';

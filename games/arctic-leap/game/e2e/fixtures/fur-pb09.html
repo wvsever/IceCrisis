@@ -3,9 +3,9 @@
 <body style="margin:0;background:#222"><script type="module">
 import { Bone, BufferAttribute, DirectionalLight, HemisphereLight, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene, Skeleton, SkinnedMesh, SphereGeometry, RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { Fur } from '../../src/rendering/fur.ts';
-import { nodeHair } from '../../src/rendering/fur-node.ts';
+import { nodeHair } from '../../../../../arctic-engine/creatures/fur-node.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
-import { dryCoat } from '../../src/rendering/fur-weather.ts';
+import { dryCoat } from '../../../../../arctic-engine/creatures/fur-weather.ts';
 
 const requested = new URLSearchParams(location.search).get('backend');
 async function initialize() {

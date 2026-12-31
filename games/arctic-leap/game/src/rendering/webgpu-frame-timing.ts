@@ -1,4 +1,4 @@
-import { Recent, type Spread } from './stats';
+import { Recent, type Spread } from '../../../../../arctic-engine/gpu/recent.ts';
 
 export type TimedRenderPass = 'mirror' | 'scene' | 'glare';
 export interface PassTimingReport {

@@ -4,10 +4,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { PACK_ICE, bank, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
 import type { Slab } from './collapse.ts';
 import { brokenGlacier, GLACIER, rubble, TUNNEL, tunnel } from './glacier.ts';
-import { iceMaterial } from './ice.ts';
-import { mountains } from './mountain.ts';
-import { boulder, heap, rockSurface } from './rocks.ts';
-import { chunk } from './ice-shapes.ts';
+import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
+import { mountains } from '../../../../arctic-engine/land/mountain.ts';
+import { boulder, heap, rockSurface } from '../../../../arctic-engine/land/rocks.ts';
+import { chunk } from '../../../../arctic-engine/ice/ice-shapes.ts';
 import { Air, type Flight } from './air.ts';
 import { resting, type Rest } from './animals.ts';
 

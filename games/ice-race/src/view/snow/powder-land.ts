@@ -3,7 +3,7 @@ import { ClampToEdgeWrapping, DataTexture, DataUtils, HalfFloatType, LinearFilte
 import { float, texture, vec2 } from 'three/tsl';
 import type { Snowfield, Vec2, Vec4 } from '../../../../../arctic-engine/effects/snowfield.ts';
 import { CELL, LAND, type SnowCourse } from '../../sim/snow-course.ts';
-import { hazed, shownOf, SUN } from '../film.ts';
+import { hazed, shownOf, SUN } from '../../../../../arctic-engine/picture/film.ts';
 
 /** The way the wind blows, along the drifts in the snow (see frozen.ts), and its speed two metres over the ground. */
 const WIND = { x: 0.83, z: 0.558, speed: 3.4 } as const;
