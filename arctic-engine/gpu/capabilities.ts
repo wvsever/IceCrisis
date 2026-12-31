@@ -14,6 +14,9 @@ export function observedBackend(backend: unknown): ShaderBackend {
   return 'unknown';
 }
 
+/** The device that a renderer draws with, or null on WebGL 2. Here and not in `three-internals.ts`, because that one loads the code of the renderer. */
+export const deviceOf = (renderer: { readonly backend: unknown }): GPUDevice | null => (renderer.backend as { device?: GPUDevice | null }).device ?? null;
+
 /** Feature availability must come from the initialized device, not the adapter or quality preset. */
 export function shaderCapabilities(backend: unknown, deviceFeatures: Iterable<string> = []): ShaderCapabilities {
   const actual = observedBackend(backend);
