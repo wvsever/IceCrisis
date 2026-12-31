@@ -1,5 +1,5 @@
 /**
- * Pictures of a real race, with the camera behind the boat and the race display: node e2e/moments.mjs [folder] [--course=pack-ice|harbour] [--backend=webgpu|webgl2] [--gpu] [--only=start,pack,jump,boost] [--root=<games/ice-race of a worktree>]
+ * Pictures of a real race, with the camera behind the boat and the race display: node e2e/moments.mjs [folder] [--course=pack-ice|harbour|...] [--backend=webgpu|webgl2] [--gpu] [--only=start,pack,jump,boost] [--root=<games/ice-race of a worktree>]
  * The game runs as it is, with key presses. Only its surroundings are ours: this page plays the server, with the same rules and always the same race, and one step of
  * the clock is one frame. So two builds are at the same place at the same moment, however fast they draw. The frames between the moments are played but not drawn.
  * Needs a build in dist/ of the root. compare.py puts two folders side by side. It says nothing about speed or about playing over a network.
@@ -10,10 +10,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { launch, listen, options, seen, serve, SOFTWARE, witness } from './browser.mjs';
 import { sim, takeFrames } from './frames.mjs';
-import { height, width } from './views.mjs';
+import { courses, height, width } from './views.mjs';
 
 const MOMENTS = ['start', 'pack', 'boost', 'jump'];
-const { words, course = 'pack-ice', backend = 'webgpu', gpu = false, only, root = '.' } = options({ course: ['pack-ice', 'harbour'], backend: ['webgpu', 'webgl2'], gpu: true, only: 'text', root: 'text' });
+const { words, course = 'pack-ice', backend = 'webgpu', gpu = false, only, root = '.' } = options({ course: courses, backend: ['webgpu', 'webgl2'], gpu: true, only: 'text', root: 'text' });
 const folder = resolve(words[0] ?? `test-results/moments-${course}-${backend}`), home = resolve(root), wanted = typeof only === 'string' ? only.split(',') : MOMENTS;
 if (wanted.some((w) => !MOMENTS.includes(w))) { console.error('The moments are ' + MOMENTS.join(', ')); process.exit(2); }
 

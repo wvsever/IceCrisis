@@ -3,7 +3,10 @@ import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tryOut } from '../src/sim/courses.ts';
 import { addresses, runGame } from './game.ts';
+
+if (process.env.VITE_ICE_RACE_TRIALS) tryOut();
 
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.svg': 'image/svg+xml' };
 const root = fileURLToPath(new URL('../dist', import.meta.url)), port = Number(process.env.PORT ?? 8090);

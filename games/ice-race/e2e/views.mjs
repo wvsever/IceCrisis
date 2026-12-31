@@ -1,5 +1,9 @@
 /** The fixed cameras of the scenery pictures. The speed check uses the same ones, so a slow view can be looked at. */
-import { courseOf } from '../src/sim/courses.ts';
+import { COURSES, courseOf, tryOut } from '../src/sim/courses.ts';
+
+tryOut();
+/** The names of all courses, for the option --course. Trials need a build that has them, see the README. */
+export const courses = COURSES.map((c) => c.id);
 
 /** The size of every picture, and the time in the world at which it is taken. */
 export const width = 1920, height = 1080, time = 12;

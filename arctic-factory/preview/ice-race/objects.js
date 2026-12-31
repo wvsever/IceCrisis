@@ -1,12 +1,10 @@
-// Stands in for games/ice-race/src/view/harbour-objects.ts: the same things at the same places, but as Factory objects.
+// Stands in for a module such as games/ice-race/src/view/harbour-objects.ts: the same things at the same places, but as Factory objects.
 import { DoubleSide, Group, LoadingManager, LOD, Matrix4, Mesh, Vector3 } from 'three/webgpu';
 import { attribute, cameraPosition, cameraViewMatrix, float, mix, normalize, normalWorldGeometry, positionWorld, smoothstep, texture, vec3 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createNoiseTexture } from '../../runtime/src/noise.js';
 import { createStructureMaterial, createSurfaceTextures, normalizeSurfaces, STRUCTURE_MATERIAL } from '../../runtime/src/structure.js';
 import { parseLodNode, projectedErrorPixels } from '../../runtime/src/lod.js';
-import { PARTS } from './parts.js';
-import source from 'virtual:harbour-objects';
 
 /** Window light in cd/m2 times this gives light in the game, whose sun is not measured in lux. */
 const LAMPS = 1 / 420;
@@ -40,7 +38,8 @@ function shared(noise) {
 
 const read = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return new Uint8Array(await r.arrayBuffer()); };
 
-export async function openObjects() {
+/** `source`: where the files of this landscape are. `PARTS`: which part stands for each thing, see parts.js. */
+export async function open(source, PARTS) {
   const manager = new LoadingManager(); manager.setURLModifier(url => { throw new Error(`An object tried to load ${url}`); });
   const loader = new GLTFLoader(manager), parts = new Map(), wanted = new Set(Object.values(PARTS).flat());
   const [scenes, images] = await Promise.all([
