@@ -4,7 +4,7 @@ import { PropertyBinding, type AnimationClip, type Bone, type KeyframeTrack, typ
 interface RegisteredSkeleton { skeleton: Skeleton; bones: { bone: Bone; name: string; parent: Object3D | null; inverse: Matrix4 }[] }
 interface RegisteredBinding { mesh: SkinnedMesh; index: number; skeleton: number; bindMatrix: Matrix4 }
 interface RegisteredTrack { track: KeyframeTrack; name: string; target: Object3D; times: KeyframeTrack['times'];
-  values: KeyframeTrack['values']; interpolation: number; valueSize: number }
+  values: KeyframeTrack['values']; interpolation: ReturnType<KeyframeTrack['getInterpolation']>; valueSize: number }
 interface RegisteredClip { clip: AnimationClip; name: string; duration: number; tracks: RegisteredTrack[] }
 
 const contained = (root: Object3D, node: Object3D) => {
@@ -12,7 +12,7 @@ const contained = (root: Object3D, node: Object3D) => {
   return false;
 };
 const targetOf = (root: Object3D, track: KeyframeTrack) =>
-  PropertyBinding.findNode(root, PropertyBinding.parseTrackName(track.name).nodeName) as Object3D | null;
+  PropertyBinding.findNode(root, PropertyBinding.parseTrackName(track.name).nodeName ?? '') as Object3D | null;
 
 /** Capture source rig identities once, after SkeletonUtils.clone/shareSkeletons
  * and before AnimationMixer or procedural posing. Not a pose or GPU readback. */

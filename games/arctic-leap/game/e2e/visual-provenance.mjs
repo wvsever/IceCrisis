@@ -184,7 +184,7 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
     'served and decoded model response ledgers disagree');
   const scenePlan = { ids: [...policy.expectedSceneIds], sha256: hashJson(policy.expectedSceneIds) };
   return { schemaVersion: 7, status: 'verified-crossbound-scene-asset-provenance', servedBuild, scenePlan,
-    runtimeAssetInventorySha256: session.digest, checkout: evidence.checkout,
+    runtimeAssetInventorySha256: session.digest, rigExtension: { schemaVersion: 1, status: 'required-per-frame' }, checkout: evidence.checkout,
     buildInventorySha256: build.digest, stageReceiptSha256: evidence.stageManifestSha256,
     model: { ...model, observedGlbSha256: loaded.get(bear + '.glb').sha256,
       observedLevelsSha256: loaded.get(bear + '.levels').sha256, observation: 'decoded-buffer-and-live-instance-matched' },

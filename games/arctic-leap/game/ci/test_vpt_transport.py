@@ -1,7 +1,7 @@
 import copy
 import json
 import unittest
-from vpt_transport import sha, verify_transport, verify_provenance
+from vpt_transport import sha, verify_transport, verify_provenance, verify_rig_extension
 
 
 class TransportTests(unittest.TestCase):
@@ -261,3 +261,29 @@ class ProvenanceTests(unittest.TestCase):
         self.receipt['assets']['digest'] = 'f'*64
         with self.assertRaisesRegex(ValueError, 'runtime inventory'):
             self.verify()
+
+
+class RigExtensionTests(unittest.TestCase):
+    def setUp(self):
+        names = ['idle', 'walk', 'run', 'crouch', 'launch', 'airborne', 'land', 'catch', 'swim', 'climb']
+        rig = dict(schemaVersion=1, skeletons=[dict(index=0, bones=[dict(name='root', parent=-1)])],
+                   meshBindings=[dict(index=0, skeleton=0)], shellSkeleton=0,
+                   clips=[dict(name=name, duration=1, tracks=1, targets=1, keys=2) for name in names])
+        self.frame = dict(bearProvenance=dict(instance=dict(rig=rig, meshes=[{}], animationClips=names)),
+                          animation=dict(schema=1, tick=0, clips=[dict(name=name, duration=1, time=0,
+                                          weight=int(i == 0)) for i, name in enumerate(names)]))
+        self.projection = dict(schemaVersion=1, status='decoded-rig-and-presented-clips-matched',
+                               skeletonCount=1, skinnedMeshCount=1, clipCount=len(names))
+    def test_valid(self):
+        verify_rig_extension(self.frame, self.projection, 0, 'coat')
+    def test_missing_projection(self):
+        with self.assertRaisesRegex(ValueError, 'projection mismatch'):
+            verify_rig_extension(self.frame, None, 0, 'coat')
+    def test_wrong_mixer(self):
+        self.frame['animation']['clips'][0]['weight'] = 0
+        with self.assertRaisesRegex(ValueError, 'mixer mismatch'):
+            verify_rig_extension(self.frame, self.projection, 0, 'coat')
+    def test_wrong_shell(self):
+        self.frame['bearProvenance']['instance']['rig']['shellSkeleton'] = 9
+        with self.assertRaisesRegex(ValueError, 'coat binding'):
+            verify_rig_extension(self.frame, self.projection, 0, 'coat')
