@@ -97,12 +97,7 @@ Nothing waits for these except where it says so. Until there is an answer, the l
 
 Answered on 31 December 2026:
 
-- Agents of the refactoring may merge their own routine pull requests when the affected checks pass. Accepted assets and public releases still go to the owner.
+- The refactoring has the highest priority. Its agents merge their own pull requests, as many as needed, when the affected checks pass. Accepted assets and public releases still go to the owner.
 - The saved Frost evidence stays in the shared project files only, and nothing of it is published.
-<<<<<<< HEAD
-- The editable Blender file of the approved bear was found on the owner's computer and copied to the shared project files. [AF-R01](statements/AF-R01.md) writes its manifest.
-- Large files are not stored in Git. [Decision 0006](../architecture/decisions/0006-large-files-stay-out-of-git.md) has the rule and the limits.
-=======
 - The editable Blender file of the approved bear was found on the owner's computer and copied to the shared project files. Its [manifest](../../3d-factory/development/assets/polar-bear-cub/9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad/manifest.json) is in Git.
-- Large files are not stored in Git. [Decision 0006](../architecture/decisions/0006-large-files-stay-out-of-git.md) has the rule and proposes the limits.
->>>>>>> origin/main
+- Large files are not stored in Git. [Decision 0006](../architecture/decisions/0006-large-files-stay-out-of-git.md) has the rule and the limits.
