@@ -4,7 +4,6 @@ import { Fn, If, luminance, max, min, renderOutput, screenCoordinate, texture, u
 import { Glare } from './glare';
 import type { WebGPUGraphics } from './webgpu-graphics';
 import type { NodeStats } from './node-stats';
-import type { Stats } from './stats';
 import { ResolutionTiming } from './resolution-timing';
 import { HdrTargetAccounting } from './hdr-target-accounting';
 import { StartupTiming } from './startup-timing';
@@ -91,7 +90,7 @@ export class NodePresentation {
   }
 
   /** Resolves to true when this very picture has been shown. */
-  async render(scene: Scene, camera: Camera, stats?: NodeStats | Stats, mirror?: EarlierPass): Promise<boolean> {
+  async render(scene: Scene, camera: Camera, stats?: NodeStats, mirror?: EarlierPass): Promise<boolean> {
     if (!this.live()) {
       if (!this.disposed && this.graphics.diagnostics.phase === 'lost' && this.temporalDiagnostics.lastReset !== 'device-loss')
         this.resetTemporal('device-loss');
@@ -109,13 +108,12 @@ export class NodePresentation {
     }
   }
 
-  private async renderFrame(scene: Scene, camera: Camera, stats?: NodeStats | Stats, mirror?: EarlierPass): Promise<boolean> {
+  private async renderFrame(scene: Scene, camera: Camera, stats?: NodeStats, mirror?: EarlierPass): Promise<boolean> {
     const { nodes: renderer, device } = this.graphics;
     const first = !this.compiled, { matrixWorldAutoUpdate } = scene;
-    const nodeStats = stats && 'timingForFrame' in stats ? stats : undefined;
     const supported = device.features.has('timestamp-query');
-    const timing = nodeStats?.timingForFrame(supported);
-    const startup = first && nodeStats ? new StartupTiming(performance.now()) : undefined;
+    const timing = stats?.timingForFrame(supported);
+    const startup = first && stats ? new StartupTiming(performance.now()) : undefined;
     // Warm-up and unsupported devices do not need a timestamp query at all.
     const timer = !first && supported ? this.timer ??= new GPUTimer(renderer) : undefined;
     const times: Promise<PassTime>[] = [];
@@ -183,7 +181,7 @@ export class NodePresentation {
     if (submitted !== undefined) timing?.queueFence(performance.now() - submitted);
     if (startup) {
       startup.mark('presentationFence', performance.now());
-      nodeStats?.recordStartup(startup.report());
+      stats?.recordStartup(startup.report());
     }
     this.stage = 'presented';
     this.presented++;

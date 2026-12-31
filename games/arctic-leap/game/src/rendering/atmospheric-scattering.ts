@@ -40,20 +40,3 @@ export function atmosphericResponse(elevation: number, cosine: number) {
       + c.forwardStrength * forwardPhase(cosine, c.forwardG),
   };
 }
-
-const f = (n: number) => n.toFixed(5);
-const c = SCATTERING;
-/** Shared legacy sky/water shader; constants come from the CPU reference. */
-export const ATMOSPHERIC_SCATTERING_GLSL = /* glsl */ `
-float atmosphericForwardPhase(float mu, float g) {
-  float peak = (1.0 - g) * (1.0 - g);
-  return pow(peak / (peak + ${PHASE_LAW.angularFactor.toFixed(1)} * g * (1.0 - clamp(mu, -1.0, 1.0))), ${PHASE_LAW.forwardExponent.toFixed(1)});
-}
-vec2 atmosphericResponse(float h, float cosine) {
-  float mu = clamp(cosine, -1.0, 1.0);
-  float rayleigh = ${PHASE_LAW.rayleighNormalization.toFixed(1)} * (1.0 + mu * mu);
-  float aerosol = ${f(c.broadStrength)} * atmosphericForwardPhase(mu, ${f(c.broadG)}) * exp(-max(h, 0.0) * ${f(c.horizonFalloff)})
-    + ${f(c.forwardStrength)} * atmosphericForwardPhase(mu, ${f(c.forwardG)});
-  return vec2(${f(c.rayleighBase)} + ${f(c.rayleighStrength)} * rayleigh, aerosol);
-}
-`;

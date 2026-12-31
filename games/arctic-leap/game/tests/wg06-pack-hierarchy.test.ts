@@ -1,4 +1,4 @@
-import { Frustum, InstancedMesh, Matrix4, PerspectiveCamera, Sphere, Vector3, WebGLCoordinateSystem, WebGPUCoordinateSystem } from 'three';
+import { MeshStandardMaterial, Frustum, InstancedMesh, Matrix4, PerspectiveCamera, Sphere, Vector3, WebGLCoordinateSystem, WebGPUCoordinateSystem } from 'three';
 import { expect, test } from 'vitest';
 import { FollowCamera } from '../src/camera/camera';
 import { PackIce, PACK_FAR, PACK_FAR_EXIT } from '../src/rendering/pack-ice';
@@ -69,7 +69,7 @@ test('live pack hierarchy rejects offscreen clusters and preserves ordered hyste
     z: -30 - i % 8, radius: 2, height: 0.15, yaw: 0.2, stretch: 0.85,
     tilt: 0.01, tiltTowards: 1, tone: i / 256, bare: i / 256,
   }));
-  const pack = new PackIce(pieces), camera = new PerspectiveCamera(60, 1, 0.1, 200);
+  const pack = new PackIce(pieces, new MeshStandardMaterial()), camera = new PerspectiveCamera(60, 1, 0.1, 200);
   const meshes = pack.group.children as InstancedMesh[], detailed = new Set<PackFloe>();
   try {
     pack.look(camera);
@@ -94,7 +94,7 @@ test('course follow-camera samples preserve pack selection across quality prefix
   const course = generateCourse(DEFAULT_SEED), plan = decorate(course), pieces = placePack(course, plan.nearBergs);
   const reports = [];
   for (const fraction of [0.35, 0.6, 1]) {
-    const prefix = pieces.slice(0, Math.round(pieces.length * fraction)), pack = new PackIce(prefix);
+    const prefix = pieces.slice(0, Math.round(pieces.length * fraction)), pack = new PackIce(prefix, new MeshStandardMaterial());
     const adapter = new SceneryCullCamera(), detailed = new Set<PackFloe>();
     const totals = { fraction, views: 0, linearSpheres: 0, indexedSpheres: 0, indexedBoxes: 0, draws: 0, triangles: 0, baselineTriangles: 0 };
     try {

@@ -1,9 +1,10 @@
 import { Mesh } from 'three';
 import { describe, expect, test } from 'vitest';
-import { Effects, EFFECTS } from '../src/rendering/effects';
+import { EFFECTS } from '../src/rendering/effects';
 import { outwardStrokeVelocity, strokeWaterContact } from '../src/rendering/effects/stroke-contact';
 import { directionToWorld, floePose, toLocal, toWorld } from '../src/simulation/course';
 import { edgeInfo, FLOE_SHAPES } from '../src/simulation/shapes';
+import { effectsOf } from './drawn';
 import { makeCourse, makeFloe } from './helpers';
 
 describe('GPU-07 swimming stroke contact', () => {
@@ -45,7 +46,7 @@ describe('GPU-07 swimming stroke contact', () => {
   });
 
   test.each(['low', 'medium', 'high'] as const)('%s places both spray and foam on water and preserves restart', quality => {
-    const effects = new Effects(course, quality);
+    const effects = effectsOf(course, quality);
     // Choose a bear position such that its left forepaw reaches the shallow
     // inside point, with the bear facing towards the ice.
     const yaw = pose.yaw + Math.PI, sin = Math.sin(yaw), cos = Math.cos(yaw);

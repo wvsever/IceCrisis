@@ -235,7 +235,7 @@ export class SceneView {
     this.stats = !debug ? null : new NodeStats(graphics.nodes, quality.name, () => this.fur?.drawn() ?? null, () => this.nodeOcean.reflection ?? null, () => this.sharpness.share,
       () => ({ presentation: this.nodePresentation.targetAccounting ?? null, reflection: this.nodeOcean.targetAccounting ?? null }));
 
-    this.cues = new Cues(course, profile.night?.marks, parts, markShare(profile));
+    this.cues = new Cues(course, profile.night?.marks ?? 1, parts, markShare(profile));
     this.scene.add(this.cues.group);
     this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, parts.createGameEffects(this.nodeCompute, quality.name, profile, this.nodeEnvironment.tracks));
     this.scene.add(this.effects.group);

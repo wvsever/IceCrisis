@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { float } from 'three/tsl';
 import { atmosphericResponse, forwardPhase, rayleighPhase, SCATTERING } from '../src/rendering/atmospheric-scattering';
 import { LIGHTS } from '../src/rendering/light';
-import { clearSkyRadiance, horizonRadiance, skyGlsl } from '../src/rendering/sky';
+import { clearSkyRadiance, horizonRadiance } from '../src/rendering/sky';
 import { atmosphericResponseNode } from '../src/rendering/webgpu-lighting';
 
 test('normalized Rayleigh phase is symmetric and bounded; aerosol lobes are forward scattering', () => {
@@ -41,9 +41,6 @@ test('scattering remains finite at the horizon, preserves bounds and has no hard
 
 test('all authored light profiles retain continuous nonnegative horizon and sky radiance', () => {
   for (const light of Object.values(LIGHTS)) {
-    const source = skyGlsl(light);
-    expect(source).toContain('atmosphericResponse(h, mu)');
-    expect(source).toContain('atmosphericForwardPhase');
     const start = horizonRadiance(0, light), end = horizonRadiance(2 * Math.PI, light);
     start.forEach((v, i) => expect(v).toBeCloseTo(end[i]!, 10));
     for (const elevation of [0, 0.01, 0.05, 0.3, 0.7, Math.PI / 2]) {

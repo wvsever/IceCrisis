@@ -5,6 +5,7 @@ import { Effects, EFFECTS } from '../src/rendering/effects';
 import { BEAR } from '../src/simulation/constants';
 import { floePose, floeTop } from '../src/simulation/course';
 import { createGame } from '../src/simulation/simulation';
+import { effectsOf } from './drawn';
 import { makeCourse, makeFloe } from './helpers';
 
 const course = makeCourse([makeFloe(0, 0, 0)]);
@@ -32,7 +33,7 @@ const release = (effects: Effects) => {
 
 describe('GPU-07 wet coat shake spray', () => {
   test.each(['low', 'medium', 'high'] as const)('%s: alternating pulses, bounded count, pause and restart', quality => {
-    const effects = new Effects(course, quality);
+    const effects = effectsOf(course, quality);
     const count = quality === 'low' ? 2 : quality === 'medium' ? 4 : 6;
     const play = () => {
       wet(effects);
@@ -62,7 +63,7 @@ describe('GPU-07 wet coat shake spray', () => {
   });
 
   test('dry, aiming and expired coat do not emit shake spray', () => {
-    const effects = new Effects(course, 'high');
+    const effects = effectsOf(course, 'high');
     try {
       update(effects, 1, 0.6);
       expect(spray(effects)).toEqual([]);

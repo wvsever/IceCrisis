@@ -1,7 +1,7 @@
 import { DAYLIGHT, nightFill, type LightProfile, type Radiance } from './light';
 
-/** Colours of the water by daylight, in linear radiance. Both renderers mix them by the same recipe, so they are kept here
- * once; this module must import neither. At night a share of them is left: `dimmed` and `underSky` of light.ts. */
+/** Colours of the water by daylight, in linear radiance. Kept apart from the shaders,
+ * so this module must not import a renderer. At night a share of them is left: `underSky` of light.ts. */
 export const OCEAN = {
   /** Light scattered back out of deep water, and what crests and the water beside ice add to it. */
   deep: [0.006, 0.040, 0.076], crest: [0.008, 0.050, 0.070], shore: [0.020, 0.150, 0.165],

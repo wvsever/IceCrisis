@@ -1,10 +1,10 @@
-import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, ShaderLib, Skeleton, SkinnedMesh, SphereGeometry, Texture } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
 import { describe, expect, test } from 'vitest';
 import { Fur, layersAsked, layersAt } from '../src/rendering/fur';
-import { refineBearAnatomyMaterials } from '../src/rendering/bear-anatomy-materials';
+import type { FurQuality } from '../../../../arctic-engine/creatures/fur.ts';
 import { furBases } from '../../../../arctic-engine/creatures/fur-base.ts';
 import { measureLocks } from '../../../../arctic-engine/creatures/locks.ts';
-import { FUR_DIRECT_OPTICS, furnish, furShadow, furUniforms, type FurPart } from '../src/rendering/fur-shader';
+import { nodeHair } from '../../../../arctic-engine/creatures/fur-node.ts';
 import { strandField } from '../../../../arctic-engine/creatures/strands.ts';
 import { QUALITY } from '../src/rendering/quality';
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
@@ -34,10 +34,12 @@ function bear(geometry = hairyBall()) {
   return { model, body, coat, skeleton };
 }
 
+const grow = (model: Object3D, quality: FurQuality) => Fur.grow(model, quality, null, nodeHair);
+
 describe('layers', () => {
   test('one instanced mesh repeats the skin on the same skeleton, within the triangles of each quality', () => {
     for (const { fur: quality } of Object.values(QUALITY)) {
-      const { model, body, skeleton } = bear(), fur = Fur.grow(model, quality)!;
+      const { model, body, skeleton } = bear(), fur = grow(model, quality)!;
       expect(fur.shell.skeleton).toBe(skeleton);
       expect(fur.shell.parent).toBe(body.parent);
       expect(fur.shell.castShadow).toBe(false);
@@ -49,7 +51,7 @@ describe('layers', () => {
   });
 
   test('a model that is too detailed gets fewer layers, not more triangles', () => {
-    const { model } = bear(hairyBall(128)), fur = Fur.grow(model, { layers: 16, mirror: 4, triangles: 4000 })!;
+    const { model } = bear(hairyBall(128)), fur = grow(model, { layers: 16, mirror: 4, triangles: 4000 })!;
     expect(triangles(fur.shell.geometry)).toBeGreaterThan(8000);
     expect(fur.layers.main).toBeLessThan(10);
     expect(fur.layers.main).toBeGreaterThan(2);
@@ -57,7 +59,7 @@ describe('layers', () => {
   });
 
   test('the mirror image has its own number, and none at all hides the hair', () => {
-    const { model, body } = bear(), fur = Fur.grow(model, { layers: 10, mirror: 0, triangles: 4000 })!;
+    const { model, body } = bear(), fur = grow(model, { layers: 10, mirror: 0, triangles: 4000 })!;
     fur.use('mirror');
     expect(fur.shell.visible).toBe(false);
     fur.use('main');
@@ -71,7 +73,7 @@ describe('layers', () => {
     expect(layersAt(16, 14)).toBe(8);
     expect(layersAt(16, 500)).toBe(4);
     expect(layersAt(2, 500)).toBe(2);
-    const { model } = bear(), fur = Fur.grow(model, { layers: 16, mirror: 4, triangles: 4000 })!, camera = new PerspectiveCamera();
+    const { model } = bear(), fur = grow(model, { layers: 16, mirror: 4, triangles: 4000 })!, camera = new PerspectiveCamera();
     camera.position.set(0, 0, 14);
     fur.use('main', camera);
     expect(fur.shell.geometry.instanceCount).toBe(8);
@@ -79,14 +81,14 @@ describe('layers', () => {
   });
 
   test('fixed main-pass reuse preserves bound coat inputs after distance-adaptive rendering', () => {
-    const { model } = bear(), fur = Fur.grow(model, { layers: 16, mirror: 4, triangles: 4000 })!;
+    const { model } = bear(), fur = grow(model, { layers: 16, mirror: 4, triangles: 4000 })!;
     const camera = new PerspectiveCamera();
     fur.weather({ time: 3, mode: 'ice', wet: 0.3, line: 0.2, snow: 0.1, coatSnow: 0.4 });
     fur.lit(0.7);
     fur.float(() => 0.2, 1, 2, 3);
     fur.use('main');
     const before = fur.presentationInputs(), material = fur.shell.material;
-    expect(before).toMatchObject({ pipeline: 'webgl2-glsl', layers: fur.layers.main, wet: 0.3, wetLine: 0.2,
+    expect(before).toMatchObject({ pipeline: 'webgpu-tsl', layers: fur.layers.main, wet: 0.3, wetLine: 0.2,
       snow: 0.1, coatSnow: 0.4, bounce: 0.7, sea: [0.2, 0, 0], lap: 3 });
     camera.position.set(0, 0, 14); fur.use('main', camera);
     expect(fur.presentationInputs().layers).toBeLessThan(before.layers);
@@ -100,17 +102,17 @@ describe('layers', () => {
   test('a model without hair data stays as it is', () => {
     const { model, body, coat } = bear();
     body.geometry.deleteAttribute('uv2');
-    expect(Fur.grow(model, QUALITY.high.fur)).toBeNull();
+    expect(grow(model, QUALITY.high.fur)).toBeNull();
     expect(body.material).toBe(coat);
     expect(model.children).toHaveLength(2);
-    expect(Fur.grow(new Object3D().add(new Mesh(new PlaneGeometry(), coat)), QUALITY.high.fur)).toBeNull();
+    expect(grow(new Object3D().add(new Mesh(new PlaneGeometry(), coat)), QUALITY.high.fur)).toBeNull();
   });
 
-  test('releases every material and the hair picture', () => {
-    const { model, body } = bear(), fur = Fur.grow(model, QUALITY.high.fur)!, released: string[] = [];
-    for (const m of [fur.shell.material, body.material as MeshStandardMaterial, body.customDepthMaterial!]) m.addEventListener('dispose', () => released.push(m.type));
+  test('releases every material', () => {
+    const { model, body } = bear(), fur = grow(model, QUALITY.high.fur)!, released: string[] = [];
+    for (const m of [fur.shell.material, body.material as MeshStandardMaterial]) m.addEventListener('dispose', () => released.push(m.type));
     fur.dispose();
-    expect(released).toHaveLength(3);
+    expect(released).toHaveLength(2);
   });
 
   test('the address can ask for a number of layers', () => {
@@ -199,66 +201,6 @@ describe('locks', () => {
   });
 });
 
-test('every piece of the shader still finds its place in Three', () => {
-  const uniforms = furUniforms(null as never);
-  for (const part of ['shell', 'skin', 'lock'] as FurPart[]) {
-    const material = new MeshStandardMaterial(), shader = { ...ShaderLib.physical } as never as { uniforms: object; vertexShader: string; fragmentShader: string };
-    shader.uniforms = {};
-    furnish(material, part, uniforms);
-    material.onBeforeCompile(shader as never, null as never);
-    expect(shader.uniforms).toMatchObject({ uStrands: uniforms.uStrands });
-    expect(shader.fragmentShader).toContain('RE_Direct_Fur');
-    expect(shader.vertexShader).toContain('vFurRoot = position');
-  }
-  const shadow = { vertexShader: ShaderLib.depth.vertexShader };
-  furShadow().onBeforeCompile(shadow as never, null as never);
-  expect(shadow.vertexShader).toContain('uv2.x');
-});
-
-
-test('layered groom uses authored height and a shared strand field in both shell passes', () => {
-  const uniforms = furUniforms(null as never);
-  for (const steps of [1, 4]) {
-    const material = new MeshStandardMaterial(), shader = { ...ShaderLib.physical, uniforms: {} };
-    furnish(material, 'shell', uniforms, steps);
-    material.onBeforeCompile(shader as never, null as never);
-    const fragment = shader.fragmentShader;
-    expect(material.defines?.FUR_STEPS).toBe(steps);
-    expect(fragment).toContain('if (vFur.y <= 0.0004) discard;');
-    expect(fragment).toContain('float undercoatHeight = mix(0.52, 0.38, longHair);');
-    expect(fragment).toContain('float undercoatDensity = mix(0.96, 0.86, longHair);');
-    expect(fragment).toContain('float underReach = undercoatHeight + 0.12 * (reach.w - 0.5);');
-    expect(fragment).toContain('float a = max(guardCoverage, underCoverage);');
-    expect(fragment).toContain('alpha * furSkinShare * smoothstep');
-    expect(fragment.match(/textureGrad\(uStrands, root, dx, dy\)/g)).toHaveLength(1);
-    material.dispose();
-  }
-});
-
-test('optical coat response preserves the standard lighting and exposure pipeline for each variant', () => {
-  const uniforms = furUniforms(null as never);
-  const keys = new Set<string>();
-  for (const part of ['skin', 'shell', 'lock'] as FurPart[]) for (const steps of [1, 4]) {
-    const material = new MeshStandardMaterial();
-    const shader = { ...ShaderLib.physical, uniforms: {} };
-    furnish(material, part, uniforms, steps);
-    material.onBeforeCompile(shader as never, null as never);
-    const f = shader.fragmentShader;
-    expect(f.indexOf('furShare = furSkinShare;')).toBeLessThan(f.indexOf('float dryFurRoughness'));
-    expect(f).toContain('mix(diffuse * furScattered(directOpen, material.diffuseContribution), vec3(1.0), transmitted)');
-    expect(f).toContain('RE_Direct_Physical');
-    expect(f).toContain('validHalf * shine');
-    expect(f).toContain('#include <tonemapping_fragment>');
-    expect(f).toContain('#include <colorspace_fragment>');
-    expect(f).not.toContain('vec3(1.20, 1.22, 1.25)');
-    expect(material.defines?.FUR_STEPS).toBe(steps);
-    keys.add(material.customProgramCacheKey());
-    material.dispose();
-  }
-  expect(keys.size).toBe(6);
-  expect(uniforms.uRootTint.value.r).toBeGreaterThan(uniforms.uRootTint.value.b);
-});
-
 test('the direct scattering approximation is bounded across grazing, frontal and backlit views', () => {
   // Numerical reference for the shader's convex scattering mix, not a GPU execution test.
   for (const diffuse of [0, 0.1, 0.5, 1]) for (const light of [0.32, 0.5, 1])
@@ -270,91 +212,4 @@ test('the direct scattering approximation is bounded across grazing, frontal and
         expect(scatter).toBeLessThanOrEqual(1);
         if (!thin || !against || !rim) expect(scatter).toBeCloseTo(diffuse * light);
       }
-});
-
-test('the water laps against every part of the coat in the same game time, and only moves on with it', () => {
-  const { model, body } = bear(), fur = Fur.grow(model, QUALITY.high.fur)!, shaders = [body, fur.shell].map(({ material }) => {
-    const shader = { uniforms: {} as Record<string, { value: number }>, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
-    (material as MeshStandardMaterial).onBeforeCompile(shader as never, null as never);
-    expect(shader.vertexShader).toContain('uniform float uLap;');
-    return shader;
-  });
-  for (const time of [0, 3.5, 3.5, 9]) {
-    fur.float(() => 0.1, 2, 3, time);
-    for (const { uniforms } of shaders) expect(uniforms.uLap!.value).toBe(time);
-  }
-  fur.dispose();
-});
-
-test('live legacy skin retains its authored roughness and texture, fiber shells remain independent', () => {
-  const { model, body, coat, skeleton } = bear(), map = new Texture();
-  coat.roughness = 0.27;
-  coat.roughnessMap = map;
-  coat.aoMap = map;
-  coat.metalness = 1;
-  coat.metalnessMap = map;
-  refineBearAnatomyMaterials([model]);
-  const fur = Fur.grow(model, QUALITY.high.fur)!;
-  const material = body.material as MeshStandardMaterial;
-  expect(material.roughness).toBe(0.27);
-  expect(material.roughnessMap).toBe(map);
-  expect((fur.shell.material as MeshStandardMaterial).roughness).toBe(1);
-  for (const variant of [material, fur.shell.material as MeshStandardMaterial]) {
-    expect(variant.metalness).toBe(0);
-    expect(variant.metalnessMap).toBe(map);
-    expect(variant.roughnessMap).toBe(map);
-    expect(variant.aoMap).toBe(map);
-  }
-  fur.use('mirror');
-  expect((fur.shell.material as MeshStandardMaterial).metalness).toBe(0);
-  fur.use('main');
-  const shader = { ...ShaderLib.physical, uniforms: {} };
-  material.onBeforeCompile(shader as never, null as never);
-  expect(shader.fragmentShader).toContain('vFur.y / (1.0 - 0.35 * furWet)) * furPaleMask');
-  expect(shader.fragmentShader).toContain('furRelief * furShare * mix');
-  expect(shader.fragmentShader).toContain('BRDF_Lambert(material.diffuseContribution) * furShare;');
-  fur.dispose(); body.geometry.dispose(); fur.shell.geometry.dispose(); coat.dispose(); map.dispose(); skeleton.dispose();
-});
-
-test('grazing coat openness is bounded, preserves exposed tips and weakens at distant footprints', () => {
-  // Numerical reference for the two shader recipes; not a GPU execution result.
-  const { grazingNear, grazingFar } = FUR_DIRECT_OPTICS;
-  const open = (light: number, depth: number, nl: number, far: number) => {
-    const grazing = 1 - Math.max(0, Math.min(1, nl));
-    return light * (1 - (1 - depth) * (1 - light) * grazing ** 2 * (grazingNear + (grazingFar - grazingNear) * far));
-  };
-  for (const light of [0, 0.32, 0.6, 1]) for (const depth of [0, 0.5, 1])
-    for (const nl of [-1, 0, 0.5, 1]) for (const far of [0, 0.5, 1]) {
-      const result = open(light, depth, nl, far);
-      expect(result).toBeGreaterThanOrEqual(0);
-      expect(result).toBeLessThanOrEqual(light);
-      if (nl === 1 || depth === 1 || light === 1) expect(result).toBe(light);
-      expect(open(light, depth, nl, 1)).toBeGreaterThanOrEqual(open(light, depth, nl, 0));
-    }
-  expect(open(0.5, 0.1, 0, 0)).toBeLessThan(open(0.5, 0.9, 0, 0));
-  expect(open(0.5, 0.1, 0, 0)).toBeLessThan(open(0.5, 0.1, 0.5, 0));
-});
-
-test('directional highlight filtering broadens the primary lobe without increasing its peak', () => {
-  const { farDryPower, farWetPower } = FUR_DIRECT_OPTICS;
-  for (const guard of [0, 0.5, 1]) for (const wet of [0, 0.5, 1]) {
-    const dry = 16 + 20 * guard, near = dry + (70 - dry) * wet;
-    const distant = farDryPower + (farWetPower - farDryPower) * wet;
-    for (const far of [0, 0.5, 1]) {
-      const power = near + (distant - near) * far, scale = Math.sqrt(power / near);
-      expect(power).toBeGreaterThan(0);
-      expect(power).toBeLessThanOrEqual(near);
-      expect(scale).toBeGreaterThan(0);
-      expect(scale).toBeLessThanOrEqual(1);
-      if (far === 0) expect(scale).toBe(1);
-      expect(scale / Math.sqrt(power)).toBeCloseTo(1 / Math.sqrt(near), 10);
-    }
-  }
-  const material = new MeshStandardMaterial(), shader = { ...ShaderLib.physical, uniforms: {} };
-  furnish(material, 'shell', furUniforms(null as never));
-  material.onBeforeCompile(shader as never, null as never);
-  expect(shader.fragmentShader).toContain('grazing * grazing * mix(0.75, 0.35, furFar)');
-  expect(shader.fragmentShader).toContain('sqrt(primaryPower / nearPower)');
-  expect(shader.fragmentShader).toContain('* directOpen * validHalf * shine');
-  material.dispose();
 });

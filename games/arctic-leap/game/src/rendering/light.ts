@@ -134,7 +134,7 @@ export const LIGHTS: Record<LightName, LightProfile> = { daylight: DAYLIGHT, ove
 /** Share of the daylight sky that is left for colours that a shader chose by daylight: all of it, except at night and under a low sun. */
 export const nightFill = ({ night, fill }: LightProfile): Radiance => night?.fill ?? fill ?? [1, 1, 1];
 
-/** Such a colour under this light, for the node materials. `dimmed` is the same for GLSL. */
+/** Such a colour under this light. */
 export const underSky = (light: LightProfile, r: number, g: number, b: number): Radiance => {
   const fill = nightFill(light);
   return [r * fill[0], g * fill[1], b * fill[2]];
@@ -156,11 +156,8 @@ export function speckLight(light: LightProfile): Radiance {
 
 /** The marks that help the player are no part of the world, and their colours were chosen by daylight. WebGPU shows them
  * through the film of the scene like all the rest, so what a longer exposure adds has to be taken away again: at night a
- * safe, a doubtful and a wet landing would all come out nearly white. WebGL paints them after the film. */
+ * safe, a doubtful and a wet landing would all come out nearly white. */
 export const markShare = ({ exposure }: LightProfile): number => DAYLIGHT.exposure / exposure;
-
-/** For a colour in a shader that was chosen by daylight: dims it at night, and by daylight adds nothing at all. */
-export const dimmed = (light: LightProfile) => light.night || light.fill ? ` * vec3(${nightFill(light).map((n) => n.toFixed(4)).join(', ')})` : '';
 
 /** Snow sends back most of what falls on it; about half of the ground that a bear sees is water, lies in shade or is hidden by its own legs. */
 const SNOW_ALBEDO = 0.85, SEEN = 0.5;

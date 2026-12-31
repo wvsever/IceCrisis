@@ -7,14 +7,9 @@ import { printNodeMaterial } from '../src/rendering/effects/print-node';
 import { snowfallNodeMaterial } from '../src/rendering/effects/snowfall-node';
 import { spriteTexture } from '../src/rendering/effects/texture';
 import { moonlitFishNodes } from '../src/rendering/fish-node';
-import { AURORA, DAYLIGHT, dimmed, LIGHTS, markShare, skyShade, speckLight, underSky, type LightProfile } from '../src/rendering/light';
-import { airAt } from '../src/rendering/film';
-import { Ocean } from '../src/rendering/ocean';
-import { OCEAN, waterLight } from '../src/rendering/ocean-palette';
-import { QUALITY } from '../src/rendering/quality';
-import { DAYLIGHT_EXTINCTION } from '../src/rendering/shaders/atmosphere';
+import { AURORA, DAYLIGHT, LIGHTS, markShare, nightFill, skyShade, speckLight, underSky, type LightProfile } from '../src/rendering/light';
+import { waterLight } from '../src/rendering/ocean-palette';
 import { createSlushNodeMaterial } from '../src/rendering/slush-node';
-import { defaultCourse } from './helpers';
 
 /** The colours written into a graph, as text. */
 function colours(root: unknown) {
@@ -58,9 +53,9 @@ test('foam takes the light of the water around it, and glows by night in no colo
   }
 });
 
-test('only the night dims what was chosen by daylight, the same for both renderers', () => {
+test('only the night dims what was chosen by daylight', () => {
   expect(underSky(DAYLIGHT, 0.1, 0.2, 0.3)).toEqual([0.1, 0.2, 0.3]);
-  const share = /vec3\(([\d., ]+)\)/.exec(dimmed(AURORA))![1]!.split(', ').map(Number);
+  const share = nightFill(AURORA);
   underSky(AURORA, 1, 1, 1).forEach((v, i) => expect(v).toBeCloseTo(share[i]!, 4));
   const { r } = AURORA.sun.color;
   expect(speckLight(AURORA)[0]).toBeCloseTo(r * 0.5 + 0.20 * share[0]!, 5);
@@ -71,14 +66,6 @@ test('marks are as bright in every light although the film of the night is expos
   for (const light of Object.values(LIGHTS)) expect(markShare(light) * light.exposure).toBeCloseTo(DAYLIGHT.exposure, 12);
   expect(markShare(DAYLIGHT)).toBe(1);
   expect(markShare(AURORA)).toBeLessThan(0.5);
-});
-
-test('the WebGL sea and air are written with the numbers that the nodes use', () => {
-  const ocean = new Ocean(defaultCourse(), QUALITY.low, DAYLIGHT), source = ocean.mesh.material.fragmentShader;
-  for (const c of Object.values(OCEAN)) expect(source).toContain(`vec3(${c.map((n) => n.toFixed(3)).join(', ')})`);
-  ocean.dispose();
-  expect(airAt('d')).toBe('1.0 - exp(-pow(d / 430.0, 1.35))');
-  expect(DAYLIGHT_EXTINCTION).toEqual({ distance: 430, exponent: 1.35 });
 });
 
 test('fish get a material of the night that keeps what the loader made, once for all that share it', () => {

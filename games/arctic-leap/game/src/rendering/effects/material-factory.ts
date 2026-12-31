@@ -1,8 +1,6 @@
 import type { Material, Vector4 } from 'three';
 import type { LightProfile } from '../light';
-import { airMaterial, foamMaterial, printMaterial, snowfallMaterial, type EffectUniforms } from './materials';
-
-import { snowfallGust } from './snowfall-wind';
+import type { EffectUniforms } from './materials';
 import type { ComputeBursts } from './burst-compute';
 import type { ReliefPrints } from '../../../../../../arctic-engine/ice/relief-prints.ts';
 import type { BurstAmounts } from './burst-kinds';
@@ -20,7 +18,7 @@ export interface EffectMaterialPass {
   dispose?: () => void;
 }
 
-/** One renderer-specific material set for the same event producers and buffers. */
+/** The materials for the event producers and their buffers. */
 export interface EffectMaterialFactory {
   (kind: EffectPassName, uniforms: EffectUniforms, floes: readonly Vector4[], light: LightProfile, capacity?: number): EffectMaterialPass;
   burst?: (uniforms: EffectUniforms, light: LightProfile) => EffectMaterialPass & { workload: ComputeBursts; amounts?: BurstAmounts };
@@ -30,15 +28,3 @@ export interface EffectMaterialFactory {
   tracks?: Pick<ReliefPrints, 'add' | 'reset'>;
   spindrift?: (uniforms: EffectUniforms, light: LightProfile) => EffectMaterialPass & { workload: Spindrift };
 }
-
-export const legacyEffectMaterials: EffectMaterialFactory = (kind, uniforms, floes, light) => {
-  switch (kind) {
-    case 'prints': return { material: printMaterial(uniforms, [...floes], light) };
-    case 'foam': return { material: foamMaterial(uniforms, light) };
-    case 'air': return { material: airMaterial(uniforms, light) };
-    case 'snowfall': {
-      const material = snowfallMaterial(uniforms, light);
-      return { material, sync: () => snowfallGust(uniforms.uTime.value, material.uniforms.uSnowGust!.value) };
-    }
-  }
-};

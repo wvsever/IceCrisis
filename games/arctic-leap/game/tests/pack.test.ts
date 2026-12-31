@@ -1,4 +1,4 @@
-import { PerspectiveCamera, type InstancedMesh } from 'three';
+import { MeshStandardMaterial, PerspectiveCamera, type InstancedMesh } from 'three';
 import { describe, expect, test } from 'vitest';
 import { PACK_FAR, PackIce, packGeometry } from '../src/rendering/pack-ice';
 import { SCENERY } from '../src/rendering/scenery';
@@ -75,7 +75,7 @@ test.each(Array.from({ length: PACK_SHAPES }, (_, i) => i))('shape %i is closed,
 });
 
 test('only floes in view are drawn, and distant ones simply', () => {
-  const course = courses[0]!, pack = field(course), ice = new PackIce(pack), camera = new PerspectiveCamera(58, 16 / 9, 0.1, 600), { x, z } = course.floes[0]!.anchor;
+  const course = courses[0]!, pack = field(course), ice = new PackIce(pack, new MeshStandardMaterial()), camera = new PerspectiveCamera(58, 16 / 9, 0.1, 600), { x, z } = course.floes[0]!.anchor;
   const drawn = (yaw: number) => {
     camera.position.set(x, 4, z);
     camera.rotation.set(0, yaw, 0);

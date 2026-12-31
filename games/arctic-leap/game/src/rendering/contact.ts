@@ -13,8 +13,8 @@ const PARTS = [
   { joint: 'chest', size: [0.24, 0.34], depth: 0.5, reach: 0.14, lies: 0.1 },
 ] as const;
 
-/** A paw stands this deep in the snow, in metres; and a height that no snow reaches. */
-const DEEP = 0.018, NOWHERE = 100;
+/** A height that no snow reaches, in metres. */
+const NOWHERE = 100;
 
 /** Review candidate: reuse the existing snow-compression height envelope, in
  * metres, for ambient contact visibility. This is not a measured penumbra. */
@@ -30,51 +30,6 @@ export function contactAOHeightWeight(surfaceY: number, supportY: number): numbe
 
 /** How dark the snow is under a part that is lifted by this height. */
 export const shadeAt = (lift: number, depth: number, reach: number) => depth * clamp(1 - Math.max(lift, 0) / reach, 0, 1) ** 2;
-
-/** `contactLight` is the light left on the snow, `contactRim` the slope of the snow that the paws have pushed up. */
-export const CONTACT_GLSL = /* glsl */ `
-uniform vec4 uContact[${PARTS.length}]; // place, half width, half length
-uniform float uContactDepth[${PARTS.length}];
-uniform vec2 uContactTurn; // sine and cosine of the heading
-varying vec2 vContactAt, vSnowTurn;
-float contactLight() {
-  float light = 1.0;
-  for (int i = 0; i < ${PARTS.length}; i++) {
-    vec2 d = vContactAt - uContact[i].xy;
-    d = vec2(d.x * uContactTurn.y - d.y * uContactTurn.x, d.x * uContactTurn.x + d.y * uContactTurn.y) / uContact[i].zw;
-    light *= 1.0 - uContactDepth[i] * smoothstep(1.0, 0.2, length(d));
-  }
-  return light;
-}
-vec2 contactRim() {
-  vec2 slope = vec2(0.0);
-  for (int i = 0; i < 4; i++) {
-    vec2 d = vContactAt - uContact[i].xy;
-    vec2 q = vec2(d.x * uContactTurn.y - d.y * uContactTurn.x, d.x * uContactTurn.x + d.y * uContactTurn.y) / uContact[i].zw;
-    float r = length(q), off = (r - 0.72) / 0.17;
-    slope -= normalize(d + 1e-5) * off * exp(-off * off) * uContactDepth[i] * 0.8;
-  }
-  return slope;
-}
-`;
-
-/** Snow above a paw gives way: `contactYield(place, height)` is the height that is left. */
-export const CONTACT_VERTEX_GLSL = /* glsl */ `
-uniform vec4 uContact[${PARTS.length}];
-uniform vec2 uContactTurn;
-uniform float uContactSole[4];
-float contactYield(vec2 place, float height) {
-  float left = height;
-  for (int i = 0; i < 4; i++) {
-    vec2 d = place - uContact[i].xy;
-    d = vec2(d.x * uContactTurn.y - d.y * uContactTurn.x, d.x * uContactTurn.x + d.y * uContactTurn.y) / uContact[i].zw;
-    // Only what lies on top, not the underside of the ice.
-    float near = smoothstep(1.7, 0.85, length(d)) * step(uContactSole[i] - 0.12, height);
-    left = min(left, mix(height, min(height, uContactSole[i] + ${DEEP.toFixed(3)}), near));
-  }
-  return left;
-}
-`;
 
 /** Where the bear touches the snow: the soft dark edge that the shadow of the sun is too coarse to show, and the snow pushed up around the paws. Used by the snow's own shading, so it follows every bump and costs no draw call. */
 export interface PawContactDiagnostic {
