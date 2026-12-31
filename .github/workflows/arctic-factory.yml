@@ -95,6 +95,8 @@ jobs:
         run: |
           python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name 'producer unit tests' -- \
             "$BLENDER_PYTHON" -m unittest -v af_producer.tests.test_producer af_producer.tests.test_materials
+          python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name 'structure tests' -- \
+            "$BLENDER_PYTHON" -m unittest -v af_producer.tests.test_structures
       - name: Build the fixture landscape twice
         run: |
           for build in 1 2; do

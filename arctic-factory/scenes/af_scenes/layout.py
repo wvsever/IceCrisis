@@ -33,11 +33,12 @@ def read_layout(path: Path) -> dict[str, Any]:
 def check_layout(layout: Any) -> None:
     """Everything that can be decided without built assets. Unknown keys are refused by the schema."""
     schema.check(layout, _schema(), _schema(), "$")
-    floes, lighting = layout["floes"], layout["lighting"]
+    floes, structures, lighting = layout.get("floes"), layout.get("structures"), layout["lighting"]
     for items, where in (
         (layout["lodPolicies"], "$.lodPolicies"), (layout["cameras"], "$.cameras"),
         (layout["clearanceAnchors"], "$.clearanceAnchors"), (lighting["profiles"], "$.lighting.profiles"),
-        (floes["keepOut"], "$.floes.keepOut"), (floes["explicit"], "$.floes.explicit"),
+        *(((floes["keepOut"], "$.floes.keepOut"), (floes["explicit"], "$.floes.explicit")) if floes else ()),
+        *(((structures["placements"], "$.structures.placements"),) if structures else ()),
     ):
         check_unique([item["id"] for item in items], where, "id")
     check_unique([item["assetId"] for item in layout["tileSets"]], "$.tileSets", "assetId")
@@ -52,7 +53,7 @@ def check_layout(layout: Any) -> None:
         distances = policy["minSwitchDistancesMetres"]
         if any(a >= b for a, b in zip(distances, distances[1:])):
             raise ContractError(f"$.lodPolicies {policy['id']}: minSwitchDistancesMetres must increase strictly")
-    for user in [*layout["tileSets"], floes]:
+    for user in [*layout["tileSets"], *([floes] if floes else []), *([{"assetId": "structures", **structures}] if structures else [])]:
         if user["lodPolicy"] not in policies:
             raise ContractError(f"$: {user['assetId']} uses the unknown LOD policy {user['lodPolicy']!a}")
 

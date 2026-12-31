@@ -6,6 +6,7 @@ import { canonicalJson, descriptorIdentity, parseStrictJson, sha256Hex } from '.
 import { exposureFromEv100, normalizeLighting, skyIlluminance, sunDirection } from '../src/lighting.js';
 import { chooseLevel, distanceToBox, parseLodNode, projectedErrorPixels, selectLod, summarizeLods } from '../src/lod.js';
 import { MATERIAL_NAMES, normalizeMaterials } from '../src/materials.js';
+import { SURFACES, normalizeSurfaces } from '../src/structure.js';
 import { createCellTexture } from '../src/noise.js';
 import { cascadeSplits, createSun } from '../src/shadows.js';
 import { obliqueProjection } from '../src/water.js';
@@ -124,6 +125,19 @@ test('material table: defaults, unknown, duplicate and missing entries', () => {
   assert.throws(broken(m => m.pop()), /Missing material/); assert.throws(broken(m => m.push(m[0])), /Duplicate/);
   assert.throws(broken(m => { m[0].name = 'lava'; }), /Unknown/); assert.throws(broken(m => { delete m[1].maps.orm; }), /missing orm/);
   assert.throws(broken(m => { m[2].scalars = { ior: 'x' }; }), /ior/);
+});
+
+test('surface table: order, gaps, sizes and missing maps are refused', async () => {
+  const maps = Object.fromEntries(['baseColor', 'normal', 'orm', 'paint'].map(key => [key, { path: `${key}.png` }]));
+  const table = () => ({ materials: SURFACES.flatMap(([name, textured], surfaceIndex) => textured ? [{ name, surfaceIndex, resolution: 64, maps: { ...maps } }] : []) });
+  const wanted = SURFACES.filter(([, textured]) => textured).map(([name]) => name), reversed = table(); reversed.materials.reverse();
+  assert.deepEqual(normalizeSurfaces(reversed).map(s => s.name), wanted);
+  const broken = change => { const t = table(); change(t.materials); return () => normalizeSurfaces(t); };
+  assert.throws(broken(m => m.pop()), /needs 9 surfaces/); assert.throws(broken(m => { m[0].surfaceIndex = 1; m[1].surfaceIndex = 0; }), /not at index/);
+  assert.throws(broken(m => { m[3].resolution = 128; }), /resolution/); assert.throws(broken(m => { delete m[2].maps.paint; }), /missing paint/);
+  // Vertices store an index into this list, so the producer must hold the same one.
+  const source = await readFile(new URL('../../producer/af_producer/structures/surfaces.py', import.meta.url), 'utf8');
+  assert.deepEqual([...source.matchAll(/^    \("([a-z-]+)", (None|[\d.]+)\)/gm)].map(m => [m[1], m[2] !== 'None']), SURFACES.map(([name, textured]) => [name, textured]));
 });
 
 test('capture planning and verification fail closed', () => {

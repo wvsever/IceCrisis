@@ -18,4 +18,17 @@ Planning inventory, not a registry of existing assets. AF-01–13 are categories
 | AF-12 | Sky and HDR lighting inputs | AF-LIGHT-001 | Licensed HDRI or original recipe |
 | AF-13 | Cinematic compositions | AF-LANDSCAPE-001 | Exact accepted component revisions |
 
+IDs in use beyond the first of a category. AF-LANDMARK-001 stays reserved for a unique landmark.
+
+| Category | Target | ID |
+| --- | --- | --- |
+| AF-10 | Greenlandic and Norwegian houses | AF-HOUSE-001 |
+| AF-10 | Drilling platforms | AF-PLATFORM-001 |
+| AF-10 | Static ships | AF-SHIP-001 |
+| AF-10 | Harbour, storage and settlement scenery | AF-PROP-001 |
+| AF-01 | Review islet for single objects | AF-TERRAIN-002 |
+| AF-11 | Structure surfaces: painted wood, steel, concrete, roofing | AF-MATERIAL-002 |
+| AF-13 | Fjord settlement with harbour, ships and platform | AF-LANDSCAPE-002 |
+| AF-13 | Object review scene, generated on demand | AF-LANDSCAPE-003 |
+
 First milestone: a small dependency-complete reference fjord, not all categories. Select terrain, coastal cliffs, glacier, rock/snow/ice materials and lighting recipe; reuse only existing explicitly authorized models when permitted. No requirement to generate every catalogue entry before initial visual qualification. All entries start planned; register concrete revisions with source and stage receipts rather than inventing approved assets.

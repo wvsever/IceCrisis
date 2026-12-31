@@ -11,13 +11,17 @@ import numpy as np
 from af_contracts import canonical
 from af_contracts.errors import ContractError
 
-from .compose import GLACIER, ROOT, SEAICE, TERRAIN, centreline
+from .compose import PLATFORMS, ROOT, SHIPS, STRUCTURES, TERRAIN, YARD, centreline
 
 sys.path.insert(0, str(ROOT / "producer"))
 from af_producer.glb import read_glb  # noqa: E402
 
 CAMERA_CLEARANCE = 1.0      # metres from any surface
 CAMERA_ABOVE_GROUND = 1.5   # metres above the highest surface under the camera
+PLATFORM_DEPTH = -3.0       # highest ground allowed under a platform
+CHANNEL_HALF_WIDTH = 85.0   # metres kept clear on both sides of the centreline when a layout has no floes to say so
+FOOT = 0.1                  # vertices up to this height in a land part's own frame are its feet
+GAP, BURIED = 0.15, 0.6     # metres a foot may hang above the ground, and the ground may rise above a part's level
 EYE = 3.0                   # boat eye height for the channel sight line
 
 
@@ -27,6 +31,11 @@ class Surface:
     def __init__(self, triangles: np.ndarray):
         self.t = triangles.astype(np.float64)
         self.low, self.high = self.t.min(1), self.t.max(1)
+
+    def around(self, points: np.ndarray) -> Surface:
+        """Only the triangles above or below the bounds of these points; queries there are then fast."""
+        low, high = points.min(0) - 1, points.max(0) + 1
+        return Surface(self.t[((self.low <= high) & (self.high >= low))[:, [0, 2]].all(1)])
 
     def heights(self, x: float, z: float) -> np.ndarray:
         """y of every surface crossed by the vertical line through (x, z)."""
@@ -85,10 +94,15 @@ def _triangles(built: Path, asset_id: str) -> dict[str, np.ndarray]:
     return {mesh.name.rsplit("/", 1)[0]: mesh.positions[mesh.indices] for mesh in read_glb(str(Path(built) / asset_id / f"{stem}-lod0.glb"))}
 
 
+def asset_triangles(built: Path, asset_id: str) -> np.ndarray:
+    """All LOD0 triangles of an asset in its own frame."""
+    return np.concatenate(list(_triangles(built, asset_id).values()))
+
+
 def scene_surfaces(scene: dict[str, Any], built: Path) -> dict[str, Surface]:
     """World-space LOD0 surfaces of the scene, by asset."""
     result = {}
-    for asset_id in (TERRAIN, GLACIER, SEAICE):
+    for asset_id in sorted({instance["assetId"] for instance in scene["instances"]}):
         nodes, placed = _triangles(built, asset_id), []
         for instance in scene["instances"]:
             if instance["assetId"] == asset_id:
@@ -98,10 +112,79 @@ def scene_surfaces(scene: dict[str, Any], built: Path) -> dict[str, Surface]:
     return result
 
 
+def _structures(scene: dict[str, Any], built: Path) -> list[dict[str, Any]]:
+    """Every placed structure with its LOD0 vertices in its own frame and in the scene."""
+    result = []
+    for asset_id in STRUCTURES:
+        items = [instance for instance in scene["instances"] if instance["assetId"] == asset_id]
+        if not items:
+            continue
+        nodes = _triangles(built, asset_id)
+        meta = canonical.read_json(Path(built) / asset_id / f"{asset_id.split('-')[1].lower()}.json")
+        kinds = {part["part"]: part["kind"] for part in meta["parts"]}
+        for item in items:
+            m, part = np.array(item["matrix"], np.float64).reshape(4, 4).T, item["node"].split("/")[1]
+            local = nodes[item["node"]].reshape(-1, 3).astype(np.float64)
+            result.append({"id": item["id"], "assetId": asset_id, "part": part, "kind": kinds[part], "local": local,
+                           "world": local @ m[:3, :3].T + m[:3, 3], "matrix": m})
+    return result
+
+
+def _aground(item: dict[str, Any], terrain: Surface) -> list[str]:
+    """Ships must float clear of the ground, and platforms must stand in water."""
+    terrain = terrain.around(item["world"])
+    low, high, m = item["local"].min(0), item["local"].max(0), item["matrix"]
+    x, z = (axis.ravel() for axis in np.meshgrid(np.linspace(low[0], high[0], 7), np.linspace(low[2], high[2], 7)))
+    world = np.stack([x, np.full(len(x), low[1]), z], 1) @ m[:3, :3].T + m[:3, 3]
+    ground = max(terrain.top(px, pz) for px, _, pz in world)
+    # Between those samples the ground is highest at a terrain vertex.
+    points = terrain.t.reshape(-1, 3)
+    inside = (points - m[:3, 3]) @ m[:3, :3]
+    points = points[(inside[:, 0] >= low[0]) & (inside[:, 0] <= high[0]) & (inside[:, 2] >= low[2]) & (inside[:, 2] <= high[2])]
+    ground = max(ground, points[:, 1].max(initial=-np.inf))
+    if ground > (world[0, 1] if item["assetId"] == SHIPS else PLATFORM_DEPTH):
+        return [f"{item['id']}: the ground under it reaches {ground:.1f} m"]
+    return []
+
+
+def _unsupported(item: dict[str, Any], terrain: Surface, fills: Surface | None) -> list[str]:
+    """A land part must reach the ground or rock fill wherever it has a foot, and the ground must not rise into it."""
+    terrain, fills = (surface and surface.around(item["world"]) for surface in (terrain, fills))
+    local, world, level = item["local"], item["world"], item["matrix"][1, 3]
+    if item["part"].startswith("ground_"):  # an open sheet: its whole rim must be under the terrain
+        half = np.abs(local[:, [0, 2]]).max(0)
+        feet, support, tolerance = world[(np.abs(local[:, [0, 2]]) > half - 0.01).any(1)], [terrain], 0.0
+    else:
+        feet, support, tolerance = world[local[:, 1] <= FOOT], [terrain, *([fills] if fills else [])], GAP
+    lowest: dict[tuple[int, int], np.ndarray] = {}
+    for point in feet:  # the lowest vertex of every square metre
+        cell = (int(np.floor(point[0])), int(np.floor(point[2])))
+        if cell not in lowest or point[1] < lowest[cell][1]:
+            lowest[cell] = point
+    if not lowest:
+        return [f"{item['id']}: has nothing that reaches the ground"]
+    problems = []
+    gap = max(p[1] - max(surface.top(p[0], p[2]) for surface in support) for p in lowest.values())
+    if gap > tolerance:
+        problems.append(f"{item['id']}: hangs {gap:.2f} m above the ground")
+    if not item["part"].startswith("ground_"):
+        rise = max(max(surface.top(p[0], p[2]) for surface in support) for p in lowest.values()) - level
+        if rise > BURIED:
+            problems.append(f"{item['id']}: the ground rises {rise:.2f} m into it")
+    return problems
+
+
+def _in_channel(item: dict[str, Any], table: list[list[float]], half: float) -> list[str]:
+    z, x = np.array(sorted((z, x) for x, z in table)).T
+    points = item["world"][(item["world"][:, 2] >= z[0]) & (item["world"][:, 2] <= z[-1])]
+    gap = np.abs(points[:, 0] - np.interp(points[:, 2], z, x)).min(initial=np.inf)
+    return [f"{item['id']}: reaches {half - gap:.1f} m into the clear channel"] if gap < half else []
+
+
 def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) -> dict[str, Any]:
     """Raise ContractError listing every violation, or return the measured clearances."""
     surfaces, problems, report = scene_surfaces(scene, built), [], {"cameras": {}}
-    terrain = surfaces[TERRAIN]
+    terrain = surfaces[next(asset_id for asset_id in (TERRAIN, YARD) if asset_id in surfaces)]
     for camera in scene["cameras"]:
         p = np.array(camera["position"], np.float64)
         ground = max(surface.top(p[0], p[2]) for surface in surfaces.values())
@@ -112,9 +195,24 @@ def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) 
             problems.append(f"{camera['id']}: is {p[1] - ground:.2f} m above the surface at its position")
         if nearest < max(CAMERA_CLEARANCE, 2 * camera["near"]):
             problems.append(f"{camera['id']}: a surface is only {nearest:.2f} m away")
+    structures = _structures(scene, built)
+    fill = [item["world"].reshape(-1, 3, 3) for item in structures if item["part"].startswith("ground_")]
+    fills = Surface(np.concatenate(fill)) if fill else None
+    for item in structures:
+        if item["assetId"] in (SHIPS, PLATFORMS):
+            problems += _aground(item, terrain)
+        elif item["kind"] == "land":
+            problems += _unsupported(item, terrain, fills)
 
-    axis = centreline(canonical.read_json(Path(built) / TERRAIN / "terrain.json"))
-    half = layout["floes"]["clearChannelHalfWidthMetres"]
+    if TERRAIN not in surfaces:
+        if problems:
+            raise ContractError("clearance check failed:\n  " + "\n  ".join(problems))
+        return report
+    meta = canonical.read_json(Path(built) / TERRAIN / "terrain.json")
+    axis, floes = centreline(meta), layout.get("floes") or {"clearChannelHalfWidthMetres": CHANNEL_HALF_WIDTH, "explicit": []}
+    half = floes["clearChannelHalfWidthMetres"]
+    for item in structures:
+        problems += _in_channel(item, meta["centreline"], half)
     line = [np.array([axis(z), EYE, z]) for z in range(950, -6851, -100)]
     depths = [-terrain.top(p[0] + side, p[2]) for p in line for side in (-half, 0, half)]
     report["channelMinimumDepthMetres"] = round(min(depths), 2)
@@ -124,14 +222,14 @@ def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) 
         for name, surface in surfaces.items():
             if surface.first_hit(a, b) is not None:
                 problems.append(f"{name} blocks the channel between z {a[2]:.0f} and {b[2]:.0f}")
-    eye = np.array(next(c["position"] for c in scene["cameras"] if c["id"] == "fjord-waterline"), np.float64)
+    eye = next((np.array(c["position"], np.float64) for c in scene["cameras"] if c["id"] == "fjord-waterline"), None)
     front = np.array([axis(-6850), 20.0, -6850.0])
-    for name, surface in surfaces.items():
+    for name, surface in surfaces.items() if eye is not None else ():
         if surface.first_hit(eye, front) is not None:
             problems.append(f"{name} blocks the view from fjord-waterline to the glacier front")
 
     depths = []
-    for floe in layout["floes"]["explicit"]:
+    for floe in floes["explicit"]:
         depths.append(-terrain.top(floe["x"], floe["z"]))
         if depths[-1] < 3:
             problems.append(f"{floe['id']}: only {depths[-1]:.2f} m of water under it")
