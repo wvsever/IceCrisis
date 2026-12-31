@@ -114,7 +114,9 @@ export const roomOf = (course: Course, b: Boat) => course.bank(b.progress, b.sid
 /** Waves push boats down their slope, and turn those they catch from the side. Ice that comes up again throws them aside. */
 function ride(course: Course, b: Boat, falls: readonly Fall[]) {
   if (b.y > 0.3) return;
-  const w = swell(falls, b.x, b.z, roomOf(course, b)), steep = Math.hypot(w.sx, w.sz), push = (TUNE.wave * DT) / Math.max(1, steep);
+  const w = swell(falls, b.x, b.z, roomOf(course, b)), steep = Math.hypot(w.sx, w.sz), down = w.sx * b.vx + w.sz * b.vz < 0,
+    // A boat that already goes far faster than the waves does not slide down them any faster.
+    push = ((TUNE.wave * DT) / Math.max(1, steep)) * (down ? Math.max(0, Math.min(1, (44 - speedOf(b)) / 10)) : 1);
   b.vx -= w.sx * push; b.vz -= w.sz * push;
   b.spin += (Math.cos(b.yaw) * w.sx - Math.sin(b.yaw) * w.sz) * -0.5 * push;
   for (const { spot, t } of falls) {

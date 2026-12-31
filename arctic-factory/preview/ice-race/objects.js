@@ -1,6 +1,6 @@
 // Stands in for a module such as games/ice-race/src/view/harbour-objects.ts: the same things at the same places, but as Factory objects.
 import { DoubleSide, Group, LoadingManager, LOD, Matrix4, Mesh, Vector3 } from 'three/webgpu';
-import { attribute, cameraPosition, cameraViewMatrix, float, mix, normalize, normalWorldGeometry, positionWorld, smoothstep, texture, vec3 } from 'three/tsl';
+import { uniform, attribute, cameraPosition, cameraViewMatrix, float, mix, normalize, normalWorldGeometry, positionWorld, smoothstep, texture, vec3, vec4 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createNoiseTexture } from '../../runtime/src/noise.js';
 import { createStructureMaterial, createSurfaceTextures, normalizeSurfaces, STRUCTURE_MATERIAL } from '../../runtime/src/structure.js';
@@ -9,6 +9,7 @@ import { LEFT_OUT } from './parts.js';
 
 /** Window light in cd/m2 times this gives light in the game, whose sun is not measured in lux. */
 const LAMPS = 1 / 420;
+const AT_REST = new Matrix4();
 const HALF_TURN = new Matrix4().makeRotationY(Math.PI);
 
 /** What the Factory's landscape gives its structures, here made from the noise alone so that the snow has the colour of the game's. */
@@ -59,6 +60,9 @@ export async function open(source, PARTS) {
   ]);
   const material = createStructureMaterial(await createSurfaceTextures(normalizeSurfaces(source.surfaces), path => images.get(path), 8), shared(createNoiseTexture()));
   material.userData.exposure.value = LAMPS;
+  // A ship that moves a little looks up its shadow where it lay when that was drawn; see `Ship` in the game's slalom.ts.
+  const rest = uniform(new Matrix4()).onObjectUpdate(({ object }) => object.userData.rest ?? AT_REST);
+  material.receivedShadowPositionNode = rest.mul(vec4(positionWorld, 1)).xyz;
   for (const scene of scenes) {
     scene.updateMatrixWorld(true);
     scene.traverse(node => {

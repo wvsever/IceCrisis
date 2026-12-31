@@ -1,28 +1,41 @@
-import { CanvasTexture, DynamicDrawUsage, InstancedBufferAttribute, type Texture } from 'three';
-import { attribute, float, max, min, modelViewMatrix, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
-import { cloud, inPoint, solid, whole, type Cloud } from './particles.ts';
+import { BufferAttribute, CanvasTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type Texture } from 'three';
+import { NodeMaterial } from 'three/webgpu';
+import { attribute, cameraProjectionMatrix, cameraViewMatrix, float, length, max, modelViewMatrix, positionGeometry, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 
-const COUNT = 5000;
-/** Drops of water, as soft points. */
+const COUNT = 5000, KINDS = 4;
+/** A few handfuls of water, each torn into drops of all sizes with thin mist between them. */
+function splashes() {
+  const S = 256, c = document.createElement('canvas'); c.width = S * KINDS; c.height = S; const x = c.getContext('2d')!; let seed = 4711; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < KINDS; k++) {
+    const X = (k + 0.5) * S;
+    for (let n = 0; n < 7; n++) { const a = random() * 6.3, d = random() * S * 0.17, R = S * (0.12 + random() * 0.16), g = x.createRadialGradient(X + Math.cos(a) * d, S / 2 + Math.sin(a) * d, 0, X + Math.cos(a) * d, S / 2 + Math.sin(a) * d, R); g.addColorStop(0, 'rgba(255,255,255,.17)'); g.addColorStop(0.5, 'rgba(255,255,255,.07)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(k * S, 0, S, S); }
+    for (let n = 0; n < 300; n++) { const a = random() * 6.3, d = (random() + random()) * S * 0.225, r = 0.6 + random() ** 6 * 4; x.fillStyle = `rgba(255,255,255,${0.45 + random() * 0.55})`; x.beginPath(); x.ellipse(X + Math.cos(a) * d, S / 2 + Math.sin(a) * d, r * (0.7 + random() * 0.3), r, 0, 0, 6.3); x.fill(); }
+  }
+  const t = new CanvasTexture(c); t.anisotropy = 4; return t;
+}
+/** Water in the air. Each piece is a handful of drops, drawn out along the way it flies, as an eye or a camera sees it. */
 export class Spray {
-  readonly points: Cloud;
+  readonly points: Mesh<InstancedBufferGeometry, NodeMaterial>;
   private readonly at = new Float32Array(COUNT * 3); private readonly look = new Float32Array(COUNT * 2);
   private readonly v = new Float32Array(COUNT * 3); private readonly life = new Float32Array(COUNT * 2);
-  private readonly tall = uniform(800);
   private readonly floor = new Float32Array(COUNT);
   private next = 0;
   /** Height of the water, where drops come from and where they end. */
   level: (x: number, z: number) => number = () => 0;
   constructor() {
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const x = c.getContext('2d')!, r = x.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(0.4, 'rgba(255,255,255,.4)'); r.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = r; x.fillRect(0, 0, 64, 64);
-    const at = attribute<'vec3'>('at', 'vec3'), look = attribute<'vec2'>('look', 'vec2'), view = modelViewMatrix.mul(vec4(at, 1)), away = view.z.negate();
-    const alpha = solid(new CanvasTexture(c), inPoint).mul(whole(look.y.mul(smoothstep(1, 3, away))));
-    this.points = cloud({ at: new InstancedBufferAttribute(this.at, 3).setUsage(DynamicDrawUsage), look: new InstancedBufferAttribute(this.look, 2).setUsage(DynamicDrawUsage) }, 3, {
-      view, size: min(240, look.x.mul(this.tall).div(max(float(0.1), away))), colour: vec3(0.95, 0.98, 1), alpha, least: 0.004,
-    });
+    const g = new InstancedBufferGeometry(), m = new NodeMaterial(); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = COUNT;
+    g.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
+    for (const [name, data, size] of [['at', this.at, 3], ['look', this.look, 2], ['fly', this.v, 3]] as const) g.setAttribute(name, new InstancedBufferAttribute(data, size).setUsage(DynamicDrawUsage));
+    g.setAttribute('kind', new InstancedBufferAttribute(Float32Array.from({ length: COUNT }, (_, n) => (n * 7) % KINDS), 1));
+    const look = attribute<'vec2'>('look', 'vec2'), view = modelViewMatrix.mul(vec4(attribute<'vec3'>('at', 'vec3'), 1)).toVar(), away = view.z.negate();
+    const flight = cameraViewMatrix.mul(vec4(attribute<'vec3'>('fly', 'vec3'), 0)).xy.toVar(), speed = length(flight).toVar(), way = flight.add(vec2(0, 0.001)).div(max(speed, 0.001)).toVar();
+    // What flies in a fiftieth of a second becomes one stroke.
+    const wide = look.x.mul(2.1), long = wide.mul(1.1).add(speed.mul(0.02)), corner = way.mul(positionGeometry.y.mul(long)).add(vec2(way.y, way.x.negate()).mul(positionGeometry.x.mul(wide)));
+    m.transparent = true; m.depthWrite = false; m.fog = false; m.vertexNode = cameraProjectionMatrix.mul(vec4(view.xy.add(corner), view.zw));
+    const spot = varying(vec2(attribute<'float'>('kind', 'float').add(positionGeometry.x).add(0.5).div(KINDS), positionGeometry.y.add(0.5))), alpha = texture(splashes(), spot).a.mul(varying(look.y.mul(smoothstep(1, 4, away))));
+    m.maskNode = alpha.greaterThan(0.004); m.colorNode = vec4(vec3(0.86, 0.91, 0.94), alpha.mul(float(1)));
+    this.points = new Mesh(g, m); this.points.frustumCulled = false; this.points.renderOrder = 3;
   }
-  set height(v: number) { this.tall.value = v; }
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, seconds: number) {
     const n = this.next; this.next = (n + 1) % COUNT;
     const level = this.floor[n] = this.level(x, z); y += level;
@@ -40,9 +53,9 @@ export class Spray {
       this.life[n * 2] = left - dt; this.v[n * 3 + 1]! -= 9 * dt;
       for (let a = 0; a < 3; a++) this.at[n * 3 + a]! += this.v[n * 3 + a]! * dt;
       if (this.at[n * 3 + 1]! < this.floor[n]!) this.life[n * 2] = 0;
-      this.look[n * 2]! += 0.35 * dt; this.look[n * 2 + 1] = 0.7 * Math.min(1, (left / this.life[n * 2 + 1]!) * 1.6);
+      this.look[n * 2]! += 0.35 * dt; this.look[n * 2 + 1] = 0.85 * Math.min(1, (left / this.life[n * 2 + 1]!) * 1.6);
     }
-    for (const a of Object.values(this.points.geometry.attributes)) a.needsUpdate = true;
+    for (const name of ['at', 'look', 'fly']) this.points.geometry.attributes[name]!.needsUpdate = true;
   }
 }
 /** Streaky white water, fading out to both sides. */

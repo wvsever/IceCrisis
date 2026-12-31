@@ -42,9 +42,9 @@ export function breaking(sea: Sea, wave: Vec3, gust: Float, old: Float): Float {
   return smoothstep(0.34, 0.68, wave.x.div(sea.top).add(front.mul(0.7))).mul(smoothstep(0.38, 0.6, gust.add(old.sub(0.5).mul(0.35)))) as Float;
 }
 
-interface Water { p: Vec2; /** Colour of the water. */ c: Vec3; foam: Float; /** Height and slope. */ wave: Vec3; /** How rough the water is within a pixel. */ lost: Float; /** From the water to the camera. */ eye: Vec3; gust: Float; old: Float; young: Float; covered(share: Float): Float }
+interface Water { p: Vec2; /** Colour of the water. */ c: Vec3; foam: Float; /** Height and slope. */ wave: Vec3; /** How rough the water is within a pixel. */ lost: Float; /** From the water to the camera. */ eye: Vec3; gust: Float; old: Float; young: Float; covered(share: Float): Float; /** The picture of the bubbles. */ froth(p: Vec2): Float }
 /** Light through the crests, white water on them and behind them, and what the waves far away do to the mirror. */
-export function crests(sea: Sea, { p, c, foam, wave, lost, eye, gust, old, young, covered }: Water, field?: FoamField | null) {
+export function crests(sea: Sea, { p, c, foam, wave, lost, eye, gust, old, young, covered, froth }: Water, field?: FoamField | null) {
   const high = wave.x.div(sea.top).toVar(), far = length(eye).toVar(), look = eye.div(far).toVar(), sun = vec2(SUN.x, SUN.z).normalize();
   // Thin water at the top lets green light through, most of all when the sun stands behind the wave.
   const thin = smoothstep(-0.1, 0.9, high).toVar(), against = max(look.xz.negate().dot(sun), 0).mul(0.75).add(0.35);
@@ -56,8 +56,13 @@ export function crests(sea: Sea, { p, c, foam, wave, lost, eye, gust, old, young
   if (field) white.assign(mix(white, field.read(p), field.near(p)));
   // Air bubbles below the foam make the water pale and green.
   c.assign(mix(c, vec3(0.05, 0.25, 0.27), white.x.mul(0.45).add(white.y.mul(0.3)).clamp(0, 0.7)));
-  foam.assign(max(foam, covered(white.x.mul(0.95)).mul(smoothstep(0.02, 0.3, white.x)).mul(young.mul(0.25).add(0.8)).min(1)));
-  foam.assign(max(foam, covered(white.y.mul(0.62)).mul(smoothstep(0.03, 0.4, white.y)).mul(old.mul(0.4).add(0.45))));
+  // Fresh foam is thick and full of small bubbles. What is left of it thins out into threads that the wind pulls long.
+  const k = Math.hypot(sea.waves[0]!.kx, sea.waves[0]!.kz), wx = sea.waves[0]!.kx / k, wz = sea.waves[0]!.kz / k, along = p.x.mul(wx).add(p.y.mul(wz)), across = p.y.mul(wx).sub(p.x.mul(wz));
+  const fine = froth(p.mul(1.37)).toVar(), thread = froth(vec2(along.mul(0.043), across.mul(0.29))).mul(0.6).add(froth(vec2(along.mul(0.19), across.mul(0.71))).mul(0.4)).toVar();
+  const close = smoothstep(90, 15, far).toVar(), bubbles = mix(0.8, fine.mul(0.65).add(young.mul(0.35)).mul(0.75).add(0.38), close).toVar();
+  const thick = covered(white.x.mul(0.95)).mul(smoothstep(0.02, 0.35, white.x)).mul(bubbles).min(1), share = white.y.mul(0.5);
+  const thinned = smoothstep(share.mul(0.8).add(0.12).oneMinus(), share.mul(0.8).oneMinus().add(0.3), thread).mul(smoothstep(0.03, 0.45, white.y)).mul(bubbles).mul(0.72);
+  foam.assign(max(foam, max(thick, thinned)));
   // Waves that are too far away to be told apart only make the mirror rough.
   lost.addAssign(smoothstep(120, 700, far).mul(sea.waves.reduce((sum, w) => sum + (w.a * w.a * (w.kx ** 2 + w.kz ** 2)) / 2, 0) * 0.6));
 }
