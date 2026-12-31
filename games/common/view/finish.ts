@@ -1,24 +1,26 @@
-import { Color, NormalBlending, Vector3 } from 'three';
-import { cameraPosition, dot, emissive, float, Fn, length, max, mix, output, positionWorld, pow, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { NormalBlending } from 'three';
+import { cameraPosition, dot, emissive, float, Fn, length, max, mix, output, positionWorld, pow, smoothstep, uniform, vec4 } from 'three/tsl';
 import type { Node, WebGPURenderer } from 'three/webgpu';
 import { brightness, horizon, passOf, shownOf, skyShine } from '../../../arctic-engine/picture/film.ts';
+import { ceiling, closedSky } from '../../../arctic-engine/sky/closing.ts';
+import { NOW } from '../../../arctic-engine/sky/light.ts';
 import { skyShareOf } from '../../../arctic-engine/tsl/finish.ts';
 import { airBetween, hidden } from '../../../arctic-engine/tsl/haze.ts';
 
 type F = Node<'float'>; type V3 = Node<'vec3'>;
 /** How thick the air is over the ice: about 1.5 divided by the metres you can see. Hazards nearby stay visible in every weather. */
 export const haze = uniform(0.0015);
-/** What the weather makes of the picture (see weather.ts): how closed the clouds are from 0 to 1, how much light the film takes in, and the grey of a closed sky with the glow of the sun in it. */
-export const closed = uniform(0), exposure = uniform(1), grey = uniform(new Color(0.7, 0.76, 0.8)), glow = uniform(new Color(0.1, 0.09, 0.06));
-/** Where the sun stands. The two games have it in other places. */
-export const toSun = uniform(new Vector3(0, 1, 0));
+/** How closed the clouds are from 0 to 1, and where the sun stands. */
+export const closed = NOW.closed, toSun = NOW.sun;
+/** The finished colour of a closed sky, away from the sun. */
+export const grey = Fn(() => shownOf(NOW.grey))() as unknown as V3;
 
 /** The finished colour of far air when you look this way. Sky, haze and what fades into it all take it from here, so nothing is cut out against the sky. */
 export const hazeToward = (way: V3) => Fn(() => {
-  const ahead = dot(way, toSun as unknown as V3).toVar(), s = max(ahead, 0).toVar(), wide = s.mul(s).toVar();
+  const ahead = dot(way, toSun).toVar(), s = max(ahead, 0).toVar();
   // On a clear day the same light as the sky of Ice Race has over the horizon.
-  const clear = shownOf(horizon(ahead as unknown as F).add(vec3(0.95, 0.72, 0.48).mul(pow(s, 9).mul(0.2))) as unknown as V3);
-  return mix(clear, vec3(grey as unknown as V3).add(vec3(glow as unknown as V3).mul(wide.mul(wide).mul(0.6).add(pow(s, 14).mul(0.4)))), closed as unknown as F);
+  const clear = shownOf(horizon(ahead as unknown as F).add(NOW.shine.mul(pow(s, 9))) as unknown as V3);
+  return mix(clear, shownOf(closedSky(way)), closed);
 })() as unknown as V3;
 /**
  * Share of a place that the air hides. The first metres stay clear and it then closes quickly, more so in a storm: that is
@@ -28,10 +30,6 @@ export const hazeAt = (place: V3) => Fn(() => {
   const thick = airBetween(cameraPosition.y, place.y, 11).mul(0.5).add(0.6);
   return hidden(length(place.sub(cameraPosition)).mul(haze).mul(thick), closed.add(2));
 })() as unknown as F;
-/** How much of the dark and light of a closed sky can be told apart. */
-export const fine = uniform(0);
-/** What a closed sky keeps of the light of the haze, `up` being 0 at the horizon and 1 overhead, and `thick` how thick the cloud is there. */
-export const ceiling = (up: F, thick: F) => mix(1, mix(1.05, 0.86, thick), up.mul(fine)).mul(up.mul(-0.07).add(1)) as unknown as F;
 /** High things such as mountains fade into the sky behind them, which is darker up there under a closed sky. */
 export const hazeColor = Fn(() => {
   const way = positionWorld.sub(cameraPosition).normalize().toVar(), up = smoothstep(0.03, 0.55, way.y).mul(closed).toVar();
@@ -49,5 +47,5 @@ interface Making { material: { transparent: boolean; blending: number; alphaToCo
 export const finished = () => (Fn as unknown as (f: (builder: Making) => Node) => () => Node<'vec4'>)(({ material: { transparent, blending, alphaToCoverage }, renderer }) => {
   const of = output.rgb.clamp(0, 500) as unknown as V3; let alpha = output.a as unknown as F;
   if (passOf(renderer) && !transparent && !alphaToCoverage && blending === NormalBlending) alpha = skyShareOf(of, skyShine.add(brightness(emissive))).mul(hazeAt(positionWorld as unknown as V3).oneMinus()).mul(0.72).oneMinus() as F;
-  return vec4(hazed(shownOf(of.mul(exposure) as unknown as Node<'vec3'>)), alpha);
+  return vec4(hazed(shownOf(of)), alpha);
 })();

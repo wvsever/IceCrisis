@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGBAFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D, type PerspectiveCamera, type Texture,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGBAFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D, type PerspectiveCamera, type Texture,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
@@ -8,11 +8,12 @@ import { swell, type Fall } from '../sim/calving.ts';
 import type { Sound } from '../sound.ts';
 import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
 import { drift } from '../../../../arctic-engine/sky/drift.ts';
-import { finished } from '../../../../arctic-engine/picture/film.ts';
+import { finished, shownOf } from '../../../../arctic-engine/picture/film.ts';
 import { roomAt } from './calving.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { DAY, useLight, type Light } from '../../../../arctic-engine/sky/light.ts';
 import { chunk, pancake, plate, remnant, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
+import { AURORA } from '../../../../arctic-engine/sky/states.ts';
 import { COARSE, type Forms, type Models } from './models.ts';
 import { type Live, liveWater, runLive } from './live.ts';
 import { SeaTiles } from './sea-tiles.ts';
@@ -58,7 +59,7 @@ const sunlit = new Map<Light, { renderer: WebGPURenderer; map: Texture }>();
 export function skyLight(renderer: WebGPURenderer, dome: BufferGeometry, from: Light = DAY) {
   const had = sunlit.get(from); if (had?.renderer === renderer) return had.map;
   useLight(from);
-  const skies = new Scene(), light = new Mesh(dome, skyMaterial(renderer, true, from.sun, false, from.night).material); skies.add(light);
+  const skies = new Scene(), light = new Mesh(dome, skyMaterial(renderer, { night: from.night.much > 0 }).material); skies.add(light);
   const pmrem = new PMREMGenerator(renderer), map = pmrem.fromScene(skies, 0, 1, 2000).texture; pmrem.dispose(); light.material.dispose();
   sunlit.set(from, { renderer, map }); return map;
 }
@@ -97,7 +98,7 @@ export class World {
   private fallen = '';
   private seed = 5;
 
-  private constructor(setting: Setting) { this.setting = setting; this.course = setting.course; this.light = setting.light ?? DAY; this.sun = new DirectionalLight(this.light.colour, this.light.strength); }
+  private constructor(setting: Setting) { this.setting = setting; this.course = setting.course; this.light = setting.light ?? DAY; this.sun = new DirectionalLight(new Color(...this.light.colour), this.light.strength); }
   /** Builds a course in steps, with pauses in which the page can draw and answer. */
   static async open(renderer: WebGPURenderer, setting: Setting, spray: Spray, sound: Sound) { const w = new World(setting); await w.build(renderer, spray, sound); return w; }
 
@@ -105,7 +106,7 @@ export class World {
     const { scene, setting } = this;
     scene.fogNode = finished();
     shadeEverything(renderer);
-    this.sky = skyMaterial(renderer, false, this.light.sun, false, this.light.night);
+    this.sky = skyMaterial(renderer, { shown: shownOf, ...(this.light.night.much > 0 ? { night: true, aurora: { ...AURORA, from: this.light.sun } } : {}) });
     this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = 10; place(this.sky.material, 'sky');
     scene.environment = skyLight(renderer, this.dome.geometry, this.light); scene.environmentIntensity = this.light.ambient;
     scene.add(this.dome);

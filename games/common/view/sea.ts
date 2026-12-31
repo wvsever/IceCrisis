@@ -3,6 +3,7 @@ import type { Texture, Vector3 } from 'three';
 import { exp, length, max, sin, smoothstep, uniform, vec2 } from 'three/tsl';
 import type { MeshStandardNodeMaterial, Node, WebGPURenderer } from 'three/webgpu';
 import type { Releasable } from '../../../arctic-engine/contracts/memory.ts';
+import { DAYLIGHT } from '../../../arctic-engine/sky/light.ts';
 import { iceWater } from '../../../arctic-engine/water/ice-water.ts';
 import { canLive, LiveWater, type Beside, type Body } from '../../../arctic-engine/water/live-water.ts';
 import { ShoreMap } from '../../../arctic-engine/water/shore-map.ts';
@@ -37,7 +38,7 @@ export class Sea implements Releasable {
     // Points of ten centimetres, for rings around something as small as a bear.
     this.live = canLive(renderer) ? new LiveWater({ size: 512, cell: 0.1, run: 2.2, bodies: MOST, touch: bear, reach: { middle: -0.4, along: 2.6, aside: 1.8 }, lead: 6, shaped: [10, 14], open: (p) => smoothstep(0.02, 0.2, shore.at(p).x) }) : null;
     if (!this.live) this.trails = new Trails(MOST, seaTime);
-    this.material = iceWater({ noise, picture, way: 0.38, layers: LAYERS, wind, waves: SWELL, shore, reflections, live: this.live, trails: this.trails });
+    this.material = iceWater({ noise, picture, way: 0.38, layers: LAYERS, wind, waves: SWELL, shore, reflections, live: this.live, trails: this.trails, daylight: DAYLIGHT });
   }
   /** A bear that is in the water in this picture. `speed` in metres a second. */
   swims(b: Body, x: number, z: number, yaw: number, speed: number) {

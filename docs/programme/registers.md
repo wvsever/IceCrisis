@@ -40,7 +40,7 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 
 | No. | Debt | Risk | Owner |
 |---|---|---|---|
-| D2 | Globals `NOW` and `NOISE`, now in the engine, and [8 imports against its layers](../../arctic-engine/tests/known.ts) | Result depends on load order | AE-03, AE-04B, AE-05B |
+| D2 | Globals `NOW` and `NOISE`, now in the engine, and [6 imports against its layers](../../arctic-engine/tests/known.ts) | Result depends on load order | AE-03, AE-04B, AE-05B |
 | D3 | Use of undocumented parts of Three.js in the games. The engine has them in one file, `gpu/three-internals.ts` | An update breaks them without a warning | GM-02, GM-03 |
 | D6 | Arctic Leap has two sets of materials | Double work, and a WebGL 2 picture that differs | GM-01 |
 | D7 | The code of the 3D Factory has moved out of Arctic Leap, but it still reads revisions, candidates and the approval list there | New characters of other games have no place yet | AF-R04 |

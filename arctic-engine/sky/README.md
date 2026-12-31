@@ -1,9 +1,24 @@
 # sky
 
-Used by Ice Race, Last Bear Standing and Arctic Rescue..
+Used by Ice Race, Last Bear Standing and Arctic Rescue.
 
-- [`light.ts`](light.ts): the light of a landscape.
-- [`sky.ts`](sky.ts), [`aurora.ts`](aurora.ts): the sky with clouds and stars, and northern lights.
+- [`state.ts`](state.ts): the light of a moment as plain data (`LightState`). `blend` gives the light between two of them, `facing` turns one to the side where the sun of a game stands, and `under` lays `Weather` over any of them: `stormy(0…1)` or `CLOUDED`.
+- [`states.ts`](states.ts): `DAY`, `GOLDEN`, `DUSK`, `NIGHT`, and the colours of the northern lights. Take one, change it with `{ ...DAY, … }`, or blend.
+- [`light.ts`](light.ts): `useLight` turns a state on, and `NOW` has its values for materials. `DAYLIGHT` is for colours that were chosen by day.
+- [`sky.ts`](sky.ts), [`aurora.ts`](aurora.ts): the sky with clouds, stars and northern lights. It works out the light on its clouds in each picture, so the sun may move.
+- [`closing.ts`](closing.ts): cloud that closes in over it with the weather.
+- [`around.ts`](around.ts): the light of the sky on everything, taken anew when the time of day has changed enough to show.
 - [`drift.ts`](drift.ts): shadows of clouds on the land.
 
-**Still to do:** `NOW` is a global with the light that is on; one landscape is drawn at a time. `drift` is one too (AE-05B). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
+```ts
+useLight(under(blend(DAY, NIGHT, k), stormy(storm)));  // before anything is drawn
+around.follow(blend(DAY, NIGHT, k));
+```
+
+**Which one was chosen.** The sky of Ice Race, as it already served three games and has the finest clouds. Its aurora has depth; the one of Arctic Leap is a flat pattern. The storm comes from the games on foot. A sun that stands close to the next one moves there; one that is far away, such as the moon, fades out before the other comes up.
+
+**When a match changes its light** is for the rules of the game. A world that can get dark says so when it makes its sky (`night`), because stars and dusk cost something in its program.
+
+**On WebGL 2** everything here is the same, with more steps through the northern lights.
+
+**Still to do:** `NOW` is a global, so one world is drawn at a time, and `drift` is one too. The materials that read them are in `ice/`, `land/`, `effects/`, `picture/` and in the games. Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).

@@ -18,13 +18,14 @@ export interface IceWater {
   /** Where the wind blows to, in the plane of the water, in radians. */ way: number; /** The wind waves, large to small. */ layers: readonly Layer[]; /** The wind on the water, from 0 to 1. */ wind: Float;
   waves: LongWaves; shore: ShoreMap; reflections: Reflections;
   /** Water that answers to what moves in it, or null where nothing can compute it. */ live: LiveWater | null; /** What draws a trail then. */ trails?: Trails;
+  /** The light on it, as a share of a clear day, for the colours that the water has of its own. */ daylight?: Vec3;
 }
 
 /**
  * Open water between ice: wind waves that mirror what stands around, over a dark and cold body. Along the floes the ice goes on below the surface,
  * with froth that laps at its edge. The plane it is for lies flat, so its height is z.
  */
-export function iceWater({ noise, picture, way, layers, wind, waves, shore, reflections, live, trails }: IceWater): MeshStandardNodeMaterial {
+export function iceWater({ noise, picture, way, layers, wind, waves, shore, reflections, live, trails, daylight = vec3(1) }: IceWater): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ color: 0x0a2a31, roughness: 0.13, metalness: 0 }), { time } = waves, { far: FAR } = shore; m.name = 'sea';
   mirrorsLikeWater(m);
   // The colour is worked out first and leaves these for the rest.
@@ -90,8 +91,8 @@ export function iceWater({ noise, picture, way, layers, wind, waves, shore, refl
     veiled.assign(0);
     If(ice.lessThan(FAR * 0.99), () => { under.assign(below(p, vec3(bent.x, min(bent.y, -0.2), bent.z) as unknown as Vec3, length(eye) as unknown as Float)); });
     const deep = vec3(0.0075, 0.036, 0.05).mul(gust.mul(0.5).add(0.75)).add(vec3(0.004, 0.05, 0.055).mul(pow(near, 2).mul(0.4))).add(vec3(0.004, 0.03, 0.032).mul(long.x.mul(3).clamp(0, 1))).toVar(); deep.assign(mix(deep, vec3(0.03, 0.12, 0.135), wake.w.mul(0.6).add(wake.z.mul(0.2)).clamp(0, 0.7))); const day = wind.mul(-0.25).add(1);
-    const body = mix(mix(deep, deep.mul(veiled.mul(0.9)).add(under.rgb.mul(0.85)), under.a), vec3(0.13, 0.21, 0.245), grease.mul(0.32)).mul(day);
-    glow.assign(image.mul(share).add(body.mul(share.oneMinus()).mul(foam.oneMinus())).add(vec3(0.3, 0.39, 0.46).mul(foam)));
+    const body = mix(mix(deep, deep.mul(veiled.mul(0.9)).add(under.rgb.mul(0.85)), under.a), vec3(0.13, 0.21, 0.245), grease.mul(0.32)).mul(day).mul(daylight);
+    glow.assign(image.mul(share).add(body.mul(share.oneMinus()).mul(foam.oneMinus())).add(vec3(0.3, 0.39, 0.46).mul(daylight).mul(foam)));
     // Only froth and slush have a surface of their own for the lamp to shine on.
     return vec4(mix(vec3(0.004, 0.014, 0.018).add(grease.mul(0.06)), vec3(0.62, 0.7, 0.76), foam), 1);
   })();
