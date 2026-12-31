@@ -67,9 +67,9 @@ async function show() {
   const hide = (o: Object3D | undefined) => { if (o) o.visible = false; }, fur = (each: (o: Object3D) => void) => views.forEach((v) => v.root.traverse((o) => { if (o.layers.isEnabled(1) && o !== v.root) each(o); }));
   const parts: Record<string, () => void> = {
     mirror: () => { inner.reflection.render = () => {}; }, shore: () => { inner.shore.draw = () => {}; }, sea: () => hide(inner.sea), sky: () => hide(inner.dome), shadows: () => { inner.sun.shadow.autoUpdate = false; }, land: () => hide(land), bergs: () => hide(bergs), drift: () => hide(drift),
-    fur: () => fur(hide), bears: () => views.forEach((v) => hide(v.root)), ice: () => hide(stage.ice.root), snow: () => hide(stage.snow.sprite), tracks: () => hide(stage.tracks.root),
+    fur: () => fur(hide), bears: () => views.forEach((v) => hide(v.root)), ice: () => hide(stage.ice.root), snow: () => hide(stage.snow.root), tracks: () => hide(stage.tracks.root),
     // A quarter of the points of the screen: what stays does not depend on them.
-    pixels: () => graphics.renderer.setSize(innerWidth / 2, innerHeight / 2, false), nothing: () => { for (const o of stage.scene.children) if (o instanceof Mesh || o === stage.scenery || o === stage.ice.root || o === stage.tracks.root) hide(o); views.forEach((v) => hide(v.root)); hide(stage.snow.sprite); inner.reflection.render = inner.shore.draw = () => {}; },
+    pixels: () => graphics.renderer.setSize(innerWidth / 2, innerHeight / 2, false), nothing: () => { for (const o of stage.scene.children) if (o instanceof Mesh || o === stage.scenery || o === stage.ice.root || o === stage.tracks.root) hide(o); views.forEach((v) => hide(v.root)); hide(stage.snow.root); inner.reflection.render = inner.shore.draw = () => {}; },
   };
   if (without) { if (!parts[without]) throw new Error(`No part ${without}`); stage.render(camera); parts[without](); }
   await graphics.renderer.compileAsync(stage.scene, camera); const own: number[] = [], times: number[] = [];

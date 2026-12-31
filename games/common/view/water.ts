@@ -50,6 +50,7 @@ export function waterMaterial(noise: Texture): MeshStandardNodeMaterial {
   Object.assign(m, { setupSpecular() { specularColor.assign(vec3(0.02)); specularColorBlended.assign(vec3(0.02)); specularF90.assign(1); } });
   // The colour is worked out first and leaves these for the rest.
   const foam = property('float', 'seaFoam'), tilt = property('vec2', 'seaTilt'), rough = property('float', 'seaRough'), glow = property('vec3', 'seaGlow');
+  const veiled = property('float', 'seaVeiled');
   m.positionNode = Fn(() => { const p = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz.toVar(); return positionGeometry.add(vec3(0, 0, swell(p.x, p.y).x)); })();
 
   /** Ice below the water, where a look into it with this direction meets it: its light, and how much of it there is. The foot of a floe slopes out from its edge. */
@@ -70,7 +71,9 @@ export function waterMaterial(noise: Texture): MeshStandardNodeMaterial {
     const hit = smoothstep(-0.4, 0, nearest);
     // Water takes away red first, on the way down as well as on the way back to the eye.
     const way = depth.mul(length(vec3(step.x, 1, step.y)).mul(0.8).add(1)), ice = vec3(0.5, 0.68, 0.74).mul(exp(way.mul(vec3(-1.5, -0.5, -0.43))));
-    return vec4(ice.mul(0.42), hit);
+    
+    // The water in front of deep ice glows like any other water, or the foot of a floe would end in a dark line.
+    veiled.assign(exp(way.mul(-0.43)).oneMinus()); return vec4(ice.mul(0.42), hit);
   });
 
   m.colorNode = Fn(() => {
@@ -116,9 +119,10 @@ export function waterMaterial(noise: Texture): MeshStandardNodeMaterial {
     // Into the water: the look bends down.
     const calm = normalize(mix(vec3(0, 1, 0), up, 0.3)).toVar(), bent = normalize(look.negate().div(1.333).add(calm.mul(float(cosine).div(1.333).sub(sqrt(float(1).sub(float(1).sub(cosine.mul(cosine)).div(1.777))))))).toVar(), under = vec4(0).toVar();
     // There is ice below the water beside a floe only.
+    veiled.assign(0);
     If(ice.lessThan(FAR * 0.99), () => { under.assign(below(p, vec3(bent.x, min(bent.y, -0.2), bent.z) as unknown as Vec3, length(eye) as unknown as Float)); });
-    const deep = vec3(0.0075, 0.036, 0.05).mul(gust.mul(0.5).add(0.75)).add(vec3(0.004, 0.05, 0.055).mul(pow(near, 2).mul(0.7))).add(vec3(0.004, 0.03, 0.032).mul(long.x.mul(3).clamp(0, 1))).toVar(), day = wind.mul(-0.25).add(1);
-    const body = mix(mix(deep, under.rgb, under.a), vec3(0.13, 0.21, 0.245), grease.mul(0.32)).mul(day);
+    const deep = vec3(0.0075, 0.036, 0.05).mul(gust.mul(0.5).add(0.75)).add(vec3(0.004, 0.05, 0.055).mul(pow(near, 2).mul(0.4))).add(vec3(0.004, 0.03, 0.032).mul(long.x.mul(3).clamp(0, 1))).toVar(), day = wind.mul(-0.25).add(1);
+    const body = mix(mix(deep, deep.mul(veiled.mul(0.9)).add(under.rgb.mul(0.85)), under.a), vec3(0.13, 0.21, 0.245), grease.mul(0.32)).mul(day);
     glow.assign(image.mul(share).add(body.mul(share.oneMinus()).mul(foam.oneMinus())).add(vec3(0.3, 0.39, 0.46).mul(foam)));
     // Only froth and slush have a surface of their own for the lamp to shine on.
     return vec4(mix(vec3(0.004, 0.014, 0.018).add(grease.mul(0.06)), vec3(0.62, 0.7, 0.76), foam), 1);

@@ -166,7 +166,15 @@ function coatMaterial(source: MeshStandardMaterial, part: Part, field: Data3DTex
   return m;
 }
 
-interface Kit { skin: CoatMaterial; shell: CoatMaterial; lock: CoatMaterial; bare: BufferGeometry; layer: BufferGeometry; cards: BufferGeometry }
+/** The same skin with fewer triangles, on the same corners, for where they are all smaller than a point of the picture. */
+function thinned(skin: BufferGeometry, triangles: number): BufferGeometry {
+  const { position: p, normal: n } = skin.attributes, at = new Float32Array(p!.count * 3), way = new Float32Array(p!.count * 3), g = new BufferGeometry();
+  for (let i = 0; i < p!.count; i++) { at.set([p!.getX(i), p!.getY(i), p!.getZ(i)], i * 3); way.set([n!.getX(i), n!.getY(i), n!.getZ(i)], i * 3); }
+  const [index] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(skin.index!.array), at, 3, way, 3, [0.4, 0.4, 0.4], null, triangles * 3, 1);
+  for (const [name, a] of Object.entries(skin.attributes)) g.setAttribute(name, a); return g.setIndex(new BufferAttribute(Uint16Array.from(index), 1));
+}
+
+interface Kit { skin: CoatMaterial; shell: CoatMaterial; lock: CoatMaterial; bare: BufferGeometry; plain: BufferGeometry; layer: BufferGeometry; cards: BufferGeometry }
 /** All bears of a model share the materials and shapes of their coat; they are made once. */
 const kits = new WeakMap<BufferGeometry, Kit>();
 function kitOf(skin: SkinnedMesh, cards: SkinnedMesh): Kit {
@@ -177,7 +185,7 @@ function kitOf(skin: SkinnedMesh, cards: SkinnedMesh): Kit {
   const lie = groomed(skin.geometry), from = new BufferGeometry(), layer = new BufferGeometry().setIndex(furBases(skin.geometry, [4600])[0]!.index);
   for (const name of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'coat']) layer.setAttribute(name, bare.attributes[name]!); layer.setAttribute('tangent', lie);
   for (const name of ['position', 'normal', 'tangent', 'coat']) from.setAttribute(name, layer.attributes[name]!);
-  kit = { skin: coatMaterial(whole, 'skin', field), shell: coatMaterial(whole, 'shell', field), lock: coatMaterial(cards.material as MeshStandardMaterial, 'lock', field), bare, layer, cards: rooted(cards.geometry, from) };
+  kit = { skin: coatMaterial(whole, 'skin', field), shell: coatMaterial(whole, 'shell', field), lock: coatMaterial(cards.material as MeshStandardMaterial, 'lock', field), bare, plain: thinned(bare, 9000), layer, cards: rooted(cards.geometry, from) };
   kits.set(skin.geometry, kit); return kit;
 }
 
@@ -185,22 +193,28 @@ const DRY = 20, GATHER = 40, eye = new Vector3(), here = new Vector3();
 /** The coat of one bear, which remembers water and snow. Layers of hair that could not be told apart from afar are left out. */
 export class Coat {
   /** Wetness, up to which height, snow on the back, snow on the legs. */ readonly state = new Vector4(0, 0, 0, 0);
-  private readonly body: Group; private readonly shell: SkinnedMesh; private from = 'ground';
+  private readonly body: Group; private readonly shell: SkinnedMesh; private readonly plain: SkinnedMesh; private from = 'ground';
   /** `closely` is for the bear that is watched all the time. */ closely: boolean;
   constructor(body: Group, size: number, closely: boolean) {
     this.closely = closely; this.body = body; let skin!: SkinnedMesh, cards!: SkinnedMesh;
     body.traverse((o: Object3D) => { if (!(o instanceof SkinnedMesh)) return; const { name } = o.material as MeshStandardMaterial; if (name === 'bear-coat') skin = o; else if (name === 'bear-fur') cards = o; });
     const kit = kitOf(skin, cards), far = (camera: Camera) => eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(here.setFromMatrixPosition(body.matrixWorld)) / size;
-    const shell = this.shell = new SkinnedMesh(kit.layer, kit.shell); shell.name = 'coat'; shell.bind(skin.skeleton, skin.bindMatrix); skin.parent!.add(shell); shell.layers.set(FINE); cards.layers.set(FINE);
+    const shell = this.shell = new SkinnedMesh(kit.layer, kit.shell); shell.name = 'coat'; shell.bind(skin.skeleton, skin.bindMatrix); skin.parent!.add(shell); shell.layers.set(FINE); cards.layers.set(FINE); skin.layers.set(FINE);
+    // The mirror, the shadow and the view from afar get the simpler skin, and no eyes and claws of their own.
+    const plain = this.plain = new SkinnedMesh(kit.plain, kit.skin); plain.name = 'plain'; plain.bind(skin.skeleton, skin.bindMatrix); skin.parent!.add(plain); plain.layers.enable(FINE);
+    body.traverse((o) => { if (o instanceof SkinnedMesh && o !== plain) { o.castShadow = false; o.layers.set(FINE); } });
     skin.geometry = kit.bare; skin.material = kit.skin; cards.geometry = kit.cards; cards.material = kit.lock; cards.visible = true;
-    for (const o of [skin, cards, shell]) { o.userData.coat = this.state; o.receiveShadow = true; o.castShadow = o === skin; }
+    for (const o of [skin, cards, shell, plain]) { o.userData.coat = this.state; o.receiveShadow = true; o.castShadow = o === plain; }
     // One ball around the bear in any pose, so that it is not drawn behind the camera. Left alone, three.js measures the pose it happens to have.
-    skin.geometry.computeBoundingSphere(); const { center, radius } = skin.geometry.boundingSphere!; for (const o of [skin, cards, shell]) { o.boundingSphere = new Sphere(center.clone(), radius * 1.6); o.frustumCulled = true; }
+    skin.geometry.computeBoundingSphere(); const { center, radius } = skin.geometry.boundingSphere!; for (const o of [skin, cards, shell, plain]) { o.boundingSphere = new Sphere(center.clone(), radius * 1.6); o.frustumCulled = true; }
     // After the marks in the snow, so those never lie over its paws.
     body.traverse((o) => { o.renderOrder = 0.7; });
     // How many layers there are is settled just before the bear is drawn: about one for each half pixel of the depth of its coat.
-    const count = (o: Object3D, n: number) => { (o as Object3D & { count: number }).count = n; }; count(shell, 24); count(cards, 1);
+    const count = (o: Object3D, n: number) => { (o as Object3D & { count: number }).count = n; }; count(shell, 24); count(cards, 1); count(plain, 1);
     shell.onBeforeRender = (_r, _s, camera) => { const d = far(camera); count(shell, d > 42 ? 0 : Math.round(clamp((this.closely ? 135 : 110) / d, 3, 28))); };
+    // The sun looks from farther away than that.
+    const AFAR = 14; skin.onBeforeRender = (_r, _s, camera) => count(skin, far(camera) > AFAR ? 0 : 1);
+    plain.onBeforeRender = (_r, _s, camera) => count(plain, camera.layers.isEnabled(FINE) && far(camera) <= AFAR ? 0 : 1);
     cards.onBeforeRender = (_r, _s, camera) => count(cards, far(camera) > 22 ? 0 : 1);
   }
   /** `height` is that of the water along the bear, measured in the model from its paws. */
@@ -215,5 +229,5 @@ export class Coat {
     this.from = w.mode;
   }
   /** The skeletons of this bear are all that belongs to it alone. */
-  dispose() { this.body.traverse((o) => { if (o instanceof SkinnedMesh) o.skeleton.dispose(); }); this.shell.removeFromParent(); }
+  dispose() { this.body.traverse((o) => { if (o instanceof SkinnedMesh) o.skeleton.dispose(); }); this.shell.removeFromParent(); this.plain.removeFromParent(); }
 }
