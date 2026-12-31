@@ -10,5 +10,6 @@ One short file for each decision that others build on. A decision is changed by 
 | [0004](0004-frozen-asset-records-stay.md) | Frozen asset records keep their paths | Accepted with REFAC-00, 31 December 2026 |
 | [0005](0005-materials-give-light.md) | Materials give light, the picture finishes it | Accepted with REFAC-00, 31 December 2026 |
 | [0006](0006-large-files-stay-out-of-git.md) | Large files stay out of Git; a manifest takes their place | Owner direction, 31 December 2026; limits accepted with REFAC-00 |
+| [0007](0007-nothing-is-approved-yet.md) | Nothing is approved yet, so no work waits for an approval | Owner direction, 31 December 2026 |
 
 Decisions about one game stay with that game, as in [Last Bear Standing](../../../games/last-bear-standing/docs/decisions.md) and [Arctic Rescue](../../../games/arctic-rescue/docs/decisions.md).

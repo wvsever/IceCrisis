@@ -78,7 +78,7 @@ New regressions get a row with: first bad commit, game, view or test, owner, sta
 | Risk | What we do |
 |---|---|
 | Two agents edit the same file | [Folder ownership](README.md#who-owns-which-folder); AE owners move, GM owners switch |
-| A move changes the look and nobody sees it | Baseline first, matched pictures, a check for flat pictures |
+| A move changes the look and nobody sees it | A short start and a look at each affected game, a check for flat pictures, the daily run |
 | The engine becomes a framework | Two users before anything moves; no central class; INT-01 reads for it |
 | Pull requests pass alone and break `main` together | Daily run of all games (CI-01) |
 | A shared change slows a game | Timers by pass; one measurement for each game after its migration |
@@ -91,13 +91,14 @@ Nothing waits for these except where it says so. Until there is an answer, the l
 
 | Question | Why | Until then |
 |---|---|---|
-| May workflows of finished bear experiments be deleted? Results and history stay | 24 workflows, many edits for every move | CI-01 prepares the pull request and waits |
 | Shall `main` require one check before a merge? | Nothing stops a red merge today | It stays a habit |
 | May about 600 branches of merged pull requests be deleted? | It makes real work easier to find | Nothing is deleted |
 
 Answered on 31 December 2026:
 
-- The refactoring has the highest priority. Its agents merge their own pull requests, as many as needed, when the affected checks pass. Accepted assets and public releases still go to the owner.
+- No pictures from before the refactoring are taken.
+- Nothing is approved and nothing is released, so no work waits for an approval ([decision 0007](../architecture/decisions/0007-nothing-is-approved-yet.md)). Workflows of finished bear experiments may therefore go; Git keeps them.
+- The refactoring has the highest priority. Its agents merge their own pull requests, as many as needed, when the affected checks pass. Public releases still go to the owner.
 - The saved Frost evidence stays in the shared project files only, and nothing of it is published.
 - The editable Blender file of the approved bear was found on the owner's computer and copied to the shared project files. Its [manifest](../../3d-factory/development/assets/polar-bear-cub/9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad/manifest.json) is in Git.
 - Large files are not stored in Git. [Decision 0006](../architecture/decisions/0006-large-files-stay-out-of-git.md) has the rule and the limits.
