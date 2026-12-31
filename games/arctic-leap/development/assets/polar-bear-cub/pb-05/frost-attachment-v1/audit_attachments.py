@@ -42,7 +42,7 @@ def evaluated(obj):
         ev.to_mesh_clear()
 
 
-def main():
+def main(rebind=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-head",required=True)
     parser.add_argument("--artifact",type=Path,required=True)
@@ -125,6 +125,7 @@ def main():
         expected=6 if name.startswith("fore") else 7
         if len(paw["pads"])!=expected:
             raise ValueError("Incorrect per-paw pad inventory")
+    binding = None if rebind is None else rebind(obj,source,components,indices,paw_data)
     tracks={t.name:t for t in rig.animation_data.nla_tracks}
     scene=bpy.context.scene
     result=[]
@@ -178,7 +179,7 @@ def main():
     if sha(master)!=digest or sha(folder/"model.glb")!=glb_hash:
         raise ValueError("Master changed during read-only audit")
     out.parent.mkdir(parents=True,exist_ok=True)
-    out.write_text(json.dumps({"head":head,"sourceHead":SOURCE_HEAD,"variant":args.variant,"revision":revision,"masterSha256":digest,"glbSha256":glb_hash,"coverage":coverage,
+    out.write_text(json.dumps({"head":head,"sourceHead":SOURCE_HEAD,"variant":args.variant,"revision":revision,"masterSha256":digest,"glbSha256":glb_hash,"coverage":coverage,"bindingExperiment":binding,
                   "observations":result,"scope":"local nearest-skin distance and oriented normal projection; not penetration, attachment proof, or contact force",
                   "loadPolicy":"Original authored animation only; no synthetic load or contact force","contactQualification":False},indent=2,allow_nan=False)+"\n")
 
