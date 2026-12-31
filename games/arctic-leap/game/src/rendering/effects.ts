@@ -14,6 +14,8 @@ import { SHAKE_LENGTH, SHAKE_RATE } from './bear-shake';
 import { BREATH, DROP, POWDER, SNOW, SPRAY, type EffectUniforms } from './effects/materials';
 import { legacyEffectMaterials, type EffectMaterialFactory, type EffectMaterialPass } from './effects/material-factory';
 import { Pool } from './effects/pool';
+import type { BurstAmounts } from './effects/burst-kinds';
+import { icePlanes } from './effects/ice-planes';
 import { snowfallPool } from './effects/snowfall';
 import { spriteTexture } from './effects/texture';
 import { outwardStrokeVelocity, strokeWaterContact } from './effects/stroke-contact';
@@ -57,6 +59,14 @@ const LANDING = [['FL', 0.13, 0.32], ['FR', -0.13, 0.28], ['HL', 0.13, -0.16], [
 /** Prints stay this far inside the line where the bear can stand; the ice reaches a little further. */
 const PRINT_INSET = 0.04;
 
+/** As many quads as the graphics card moves by itself. */
+function quads(count: number): InstancedBufferGeometry {
+  const geometry = new InstancedBufferGeometry(), quad = new PlaneGeometry(1, 1);
+  geometry.setIndex(quad.index).setAttribute('position', quad.getAttribute('position')).setAttribute('uv', quad.getAttribute('uv'));
+  geometry.instanceCount = count;
+  return geometry;
+}
+
 /** Splashes, snow, prints, breath and snowfall. Decoration only: it hears what happened and draws it. */
 export class Effects {
   /** Keep this out of the mirrored scene. Nothing in it casts a shadow. */
@@ -70,7 +80,11 @@ export class Effects {
   private readonly floes: Vector4[];
   private readonly size = new Vector2();
   private snowfallPrepare?: (time: number) => void;
+  private readonly tracks?: EffectMaterialFactory['tracks'];
   private nativeBursts?: { workload: ComputeBursts; mesh: Mesh };
+  /** How much of everything an event throws up: more where the graphics card moves it. */
+  private readonly amounts: EffectLevel & BurstAmounts;
+  private readonly disposals: (() => void)[] = [];
   private nativeDrift?: { workload: Spindrift; mesh: Mesh };
   private random = createRandom(1);
   private wakeRandom = createRandom(1);
@@ -92,27 +106,27 @@ export class Effects {
 
   constructor(private readonly course: Course, quality: QualityName, private readonly snowAt?: (floe: number, x: number, z: number) => number | null, light: LightProfile = DAYLIGHT, materials: EffectMaterialFactory = legacyEffectMaterials) {
     const level = (this.level = EFFECTS[quality]);
+    this.amounts = { ...level, stroke: Math.ceil(level.fish / 4), shake: Math.ceil(level.drips / 3) };
     this.floes = course.floes.map(() => new Vector4(0, 0, 1, 0));
     this.air = new Pool(level.air, ['from', 'go', 'look', 'more']);
     this.foam = new Pool(level.foam + level.wake, ['from', 'go', 'look'], level.wake);
     this.prints = new Pool(level.prints, ['from', 'go', 'look']);
     this.meshes = [
-      { pool: this.prints, mesh: this.add(this.prints, materials('prints', this.uniforms, this.floes, light), 1) },
+      ...(!materials.tracks ? [{ pool: this.prints, mesh: this.add(this.prints, materials('prints', this.uniforms, this.floes, light), 1) }] : []),
       { pool: this.foam, mesh: this.add(this.foam, materials('foam', this.uniforms, this.floes, light), 0.5) },
       { pool: this.air, mesh: this.add(this.air, materials('air', this.uniforms, this.floes, light), 3) },
     ];
-    if (level.flakes) {
-      const pass = materials('snowfall', this.uniforms, this.floes, light, level.flakes);
+    const flakes = materials.flakes ?? level.flakes;
+    if (flakes) {
+      const pass = materials('snowfall', this.uniforms, this.floes, light, flakes);
       this.snowfallPrepare = pass.prepare;
-      this.add(snowfallPool(level.flakes), pass, 2);
+      this.add(pass.prepare ? { geometry: quads(flakes) } : snowfallPool(flakes), pass, 2);
     }
+    this.tracks = materials.tracks;
     if (materials.burst) {
       const pass = materials.burst(this.uniforms, light);
-      if (pass.workload.capacity !== level.air) throw new RangeError('Native burst capacity mismatch');
-      const geometry = new InstancedBufferGeometry(), quad = new PlaneGeometry(1, 1);
-      geometry.setIndex(quad.index).setAttribute('position', quad.getAttribute('position')).setAttribute('uv', quad.getAttribute('uv'));
-      geometry.instanceCount = level.air;
-      this.nativeBursts = { workload: pass.workload, mesh: this.add({ geometry }, pass, 3) };
+      this.nativeBursts = { workload: pass.workload, mesh: this.add({ geometry: quads(pass.workload.capacity) }, pass, 3) };
+      Object.assign(this.amounts, pass.amounts);
     }
     if (materials.spindrift) {
       const pass = materials.spindrift(this.uniforms, light);
@@ -125,6 +139,7 @@ export class Effects {
   }
 
   private add(pool: { geometry: InstancedBufferGeometry }, pass: EffectMaterialPass, order: number): Mesh {
+    if (pass.dispose) this.disposals.push(pass.dispose);
     const mesh = new Mesh(pool.geometry, pass.material);
     mesh.frustumCulled = false;
     // Water is drawn at 0 and would cover anything transparent beyond the bear.
@@ -137,12 +152,13 @@ export class Effects {
     return mesh;
   }
 
-  /** Geometry and materials are released with the scene; the shared texture is not part of either. */
-  dispose() { this.uniforms.uSprites.value.dispose(); }
+  /** Geometry and materials are released with the scene; the textures are not part of either. */
+  dispose() { this.uniforms.uSprites.value.dispose(); for (const dispose of this.disposals.splice(0)) dispose(); }
 
   /** Clears the last run. */
   reset() {
     for (const { pool, mesh } of this.meshes) { pool.clear(); mesh.visible = false; }
+    this.tracks?.reset();
     this.uniforms.uTime.value = 0;
     this.snowfallPrepare?.(0);
     if (this.nativeDrift) { this.nativeDrift.workload.prepare(0); this.nativeDrift.mesh.visible = false; }
@@ -166,7 +182,7 @@ export class Effects {
 
   /** `time` is the game time at which it happened. */
   handle(moment: Moment, time: number) {
-    const { level } = this;
+    const level = this.amounts;
     switch (moment.type) {
       case 'splash': {
         const force = Math.min(1.25, 0.6 + moment.speed / 14);
@@ -178,8 +194,8 @@ export class Effects {
       case 'fish-out': this.splash(moment.position, time, level.fish, level.fishFoam, 0.6, 0.09); break;
       case 'fish-in': this.splash(moment.position, time, Math.ceil(level.fish * 0.7), level.fishFoam, 0.44, 0.09); break;
       case 'stroke': this.stroke(moment.position, moment.yaw, moment.paw, time); this.wakeFoam(moment.position, moment.wake, time); break;
-      case 'launch': this.kick(moment.position, moment.yaw, time, moment.floe, Math.ceil(level.kick * 0.6), -1.3); break;
-      case 'land': this.kick(moment.position, moment.yaw, time, moment.floe, level.kick, 0.7); this.landed(moment.position, moment.yaw, moment.floe, time); break;
+      case 'launch': this.kick(moment.position, moment.yaw, time, moment.floe, Math.ceil(level.kick * 0.6), -1.3, 0.8); break;
+      case 'land': this.kick(moment.position, moment.yaw, time, moment.floe, level.kick, 0.7, Math.min(1.25, 0.65 + moment.speed / 14)); this.landed(moment.position, moment.yaw, moment.floe, time); break;
       case 'step': this.step(moment, time); break;
       case 'climb': this.shakePulse = 0; this.wetUntil = Infinity; this.lastDrip = time; this.heaved = this.gripped = this.slid = 0; break;
       case 'climbed': this.wetUntil = time + WET_SECONDS; break;
@@ -204,6 +220,11 @@ export class Effects {
       this.shakeSpray(time, at, yaw, bear, shakePhase);
       this.breathe(time, yaw, mouth, bear);
     }
+    if (this.nativeBursts) {
+      const { mesh, workload } = this.nativeBursts;
+      mesh.visible = workload.busy(time);
+      (mesh.geometry as InstancedBufferGeometry).instanceCount = workload.used;
+    }
     if (this.nativeDrift) {
       const { workload, mesh } = this.nativeDrift;
       const floe = this.course.floes[bear.floe], pose = poses[bear.floe];
@@ -216,7 +237,6 @@ export class Effects {
         workload.prepare(time);
       }
     }
-    if (this.nativeBursts) this.nativeBursts.mesh.visible = this.nativeBursts.workload.busy(time);
     for (const { pool, mesh } of this.meshes) {
       const count = pool.drawCount(time);
       pool.geometry.instanceCount = count;
@@ -235,9 +255,21 @@ export class Effects {
     this.air.set(slot, 3, ground, drag, turn, 0);
   }
 
+  /** Tells the graphics card on which ice the next particles can fall: that of `floe`, or the one nearest to this place. */
+  private iceNear(x: number, z: number, time: number, floe = -1) {
+    let near = floe, best = -3;
+    if (near < 0) this.course.floes.forEach((f, i) => {
+      const local = toLocal(floePose(f, time), x, z), { inset } = edgeInfo(FLOE_SHAPES[f.model].outline, local.x, local.z);
+      if (inset > best) { best = inset; near = i; }
+    });
+    const on = this.course.floes[near];
+    this.nativeBursts!.workload.ice(on ? floeTop(on) : -1, on && ((planes) => icePlanes(on.model, floePose(on, time), planes)));
+  }
+
   /** A crown of drops thrown up and out, a little spray in the middle, and torn foam that stays behind. */
   private splash(at: Vec3, time: number, drops: number, foam: number, force: number, radius: number) {
     if (this.nativeBursts) {
+      this.iceNear(at.x, at.z, time);
       this.nativeBursts.workload.splash(at.x, at.z, time, drops, radius, force);
       this.foamPatch(at, time, foam, radius * 1.5, Math.min(0.62, 0.62 * force));
       return;
@@ -265,7 +297,7 @@ export class Effects {
   /** The water around a bear that pulls itself out. Placed by where the bear is then, for it turns to the ice as it climbs. */
   private heave(time: number, at: Vec3, yaw: number, bear: Bear) {
     if (bear.mode !== 'climb') return;
-    const { level } = this, sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const level = this.amounts, sin = Math.sin(yaw), cos = Math.cos(yaw);
     for (let next = HEAVES[this.heaved]; next && bear.climb.time >= next[0]; next = HEAVES[++this.heaved]) {
       const [, back, side, share, force, radius] = next;
       this.splash({ x: at.x - sin * back + cos * side, y: 0, z: at.z - cos * back - sin * side }, time, Math.ceil(level.splash * share), Math.ceil(level.splashFoam * share), force, radius);
@@ -276,7 +308,7 @@ export class Effects {
   private haul(time: number, bear: Bear) {
     const floe = this.course.floes[bear.floe];
     if (bear.mode !== 'climb' || !floe) return;
-    const { from, to, time: since } = bear.climb, { level } = this, pose = floePose(floe, time), top = floeTop(floe);
+    const { from, to, time: since } = bear.climb, level = this.amounts, pose = floePose(floe, time), top = floeTop(floe);
     const path = Math.hypot(to.x - from.x, to.z - from.z) || 1, x = (to.x - from.x) / path, z = (to.z - from.z) / path;
     // The climb ends this far inside the edge.
     const spot = (inside: number, left: number) => { const on = inside - RECOVERY.climbInset; return toWorld(pose, to.x + x * on + z * left, to.z + z * on - x * left); };
@@ -292,6 +324,11 @@ export class Effects {
 
   /** Lumps of loose snow, and a little powder between them. `along` is their speed in the direction the bear faces. */
   private crumbs(at: { x: number; z: number }, ahead: { x: number; z: number }, time: number, count: number, top: number, ground: number, spread: number, along: number) {
+    if (this.nativeBursts) {
+      this.iceNear(at.x, at.z, time);
+      this.nativeBursts.workload.snow(at.x, top, at.z, time, count, Math.atan2(ahead.x, ahead.z), along, 0.36);
+      return;
+    }
     for (let i = 0; i < count; i++) {
       const angle = this.between(0, 2 * Math.PI), sin = Math.sin(angle), cos = Math.cos(angle), out = this.between(0.3, 1.1), birth = time + this.between(0, 0.06);
       const x = at.x + sin * spread, z = at.z + cos * spread, vx = sin * out + ahead.x * along, vz = cos * out + ahead.z * along;
@@ -318,7 +355,8 @@ export class Effects {
     const contact = strokeWaterContact(this.course, time, at.x + sin * 0.5 + cos * side, at.z + cos * 0.5 - sin * side);
     if (!contact) return;
     const { x, z } = contact;
-    for (let i = 0; i < Math.ceil(this.level.fish / 4); i++) {
+    if (this.nativeBursts) { this.iceNear(x, z, time); this.nativeBursts.workload.splash(x, z, time, this.amounts.stroke, 0.06, 0.32); }
+    else for (let i = 0; i < Math.ceil(this.level.fish / 4); i++) {
       const birth = time + this.between(0, 0.1), vx = this.between(-0.5, 0.5), vy = this.between(0.6, 1.4), vz = this.between(-0.5, 0.5);
       const velocity = outwardStrokeVelocity(contact, vx, vz);
       this.sprite(DROP, birth, 0.5, x, 0.02, z, velocity.x, vy, velocity.z, 0.014, 0.01, 0.7, 0, 0.5);
@@ -364,9 +402,9 @@ export class Effects {
   }
 
   /** Powder pushed out by the paws. `along` is its speed in the direction the bear faces. */
-  private kick(at: Vec3, yaw: number, time: number, floe: number, count: number, along: number) {
+  private kick(at: Vec3, yaw: number, time: number, floe: number, count: number, along: number, force = 1) {
     const ground = floe >= 0 ? floeTop(this.course.floes[floe]!) : at.y;
-    if (this.nativeBursts) { this.nativeBursts.workload.snow(at.x, ground, at.z, time, count, yaw, along); return; }
+    if (this.nativeBursts) { this.iceNear(at.x, at.z, time, floe); this.nativeBursts.workload.snow(at.x, ground, at.z, time, count, yaw, along, force); return; }
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
     for (let i = 0; i < count; i++) {
       const angle = this.between(0, 2 * Math.PI), ahead = Math.cos(angle), aside = Math.sin(angle), out = this.between(1, 2.8);
@@ -382,12 +420,14 @@ export class Effects {
   }
 
   /** Marks one paw in the snow, unless it came down beyond the edge. The print shows once the paw has left it. */
-  private print(x: number, z: number, yaw: number, paw: Paw, on: number, time: number, delay: number): boolean {
+  private print(x: number, z: number, yaw: number, paw: Paw, on: number, time: number, delay: number, force = 1): boolean {
     const floe = this.course.floes[on]!, pose = floePose(floe, time), local = toLocal(pose, x, z);
     if (edgeInfo(FLOE_SHAPES[floe.model].outline, local.x, local.z).inset < PRINT_INSET) return false;
-    const slot = this.prints.add(time + delay, PRINT_SECONDS), left = paw[1] === 'L';
     // Paws turn in a little, and no two prints lie quite alike.
-    const turn = yaw - pose.yaw + (left ? -0.12 : 0.12) + this.between(-0.08, 0.08);
+    const left = paw[1] === 'L', turn = yaw - pose.yaw + (left ? -0.12 : 0.12) + this.between(-0.08, 0.08);
+    // Real tracks in the snow, where the renderer has them, instead of a picture on top of it.
+    if (this.tracks) { this.tracks.add({ floe: on, x: local.x, z: local.z, turn, left, hind: paw[0] === 'H', force, born: time + delay }); return true; }
+    const slot = this.prints.add(time + delay, PRINT_SECONDS);
     this.prints.set(slot, 0, local.x, (this.snowAt?.(on, local.x, local.z) ?? floeTop(floe)) + 0.006, local.z);
     this.prints.set(slot, 1, on, paw[0] === 'H' ? 0.185 : 0.16, turn);
     this.prints.set(slot, 2, this.between(0.6, 0.8), 0.145, left ? 1 : -1, 0);
@@ -396,13 +436,15 @@ export class Effects {
 
   private landed(at: Vec3, yaw: number, floe: number, time: number) {
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
-    for (const [paw, side, ahead] of LANDING) this.print(at.x + cos * side + sin * ahead, at.z - sin * side + cos * ahead, yaw, paw, floe, time, 0.3);
+    for (const [paw, side, ahead] of LANDING) this.print(at.x + cos * side + sin * ahead, at.z - sin * side + cos * ahead, yaw, paw, floe, time, 0.3, 1.3);
   }
 
   private step(moment: { position: Vec3; yaw: number; paw: Paw; floe: number; running: boolean }, time: number) {
     const { position, yaw, paw, running } = moment;
     if (!this.print(position.x, position.z, yaw, paw, moment.floe, time, running ? STANCE.running : STANCE.walking)) return;
     if (!running) return;
+    // As the paw pushes off, backwards.
+    if (this.nativeBursts) { this.kick(position, yaw, time + 0.08, moment.floe, this.amounts.puff, -0.7, 0.42); return; }
     const ground = floeTop(this.course.floes[moment.floe]!);
     for (let i = 0; i < this.level.puff; i++) {
       const back = this.between(-1.1, -0.2), side = this.between(-0.8, 0.8), sin = Math.sin(yaw), cos = Math.cos(yaw), size = this.between(0.018, 0.042);
@@ -413,9 +455,18 @@ export class Effects {
   /** Water running out of the coat, less and less: it pours while the bear pulls itself out, then drips. */
   private drip(time: number, at: Vec3, yaw: number, bear: Bear) {
     if (time >= this.wetUntil || (bear.mode !== 'climb' && bear.mode !== 'ice')) { this.lastDrip = time; return; }
-    const climbing = bear.mode === 'climb', left = climbing ? 1 : (this.wetUntil - time) / WET_SECONDS, sin = Math.sin(yaw), cos = Math.cos(yaw);
-    const pour = climbing ? Math.max(0, 1 - bear.climb.time / POURING) : 0, gap = 1 / (this.level.drips * (0.15 + 0.85 * left * left + POUR * pour));
+    const climbing = bear.mode === 'climb', left = climbing ? 1 : (this.wetUntil - time) / WET_SECONDS, sin = Math.sin(yaw), cos = Math.cos(yaw), { drips } = this.amounts;
+    const pour = climbing ? Math.max(0, 1 - bear.climb.time / POURING) : 0, gap = 1 / (drips * (0.15 + 0.85 * left * left + POUR * pour));
     const floe = this.course.floes[bear.floe], pose = floe && floePose(floe, time);
+    if (this.nativeBursts) {
+      // A few at a time, or every picture would need its own dispatch for a handful of drops.
+      const seconds = time - this.lastDrip, count = Math.floor(seconds / gap);
+      if (count < 12) return;
+      this.lastDrip = time;
+      this.iceNear(at.x, at.z, time, bear.floe);
+      this.nativeBursts.workload.pour(at.x, at.y, at.z, time, count, yaw, pour, Math.min(0.3, seconds));
+      return;
+    }
     while (time - this.lastDrip >= gap) {
       this.lastDrip += gap;
       // From the flanks, the belly and the legs; the back sheds towards them.
@@ -447,6 +498,11 @@ export class Effects {
       const envelope = Math.sin(Math.PI * t / SHAKE_LENGTH);
       const side = pulse % 2 === 0 ? 1 : -1;
       const birth = Math.max(0, time - (phase - t));
+      if (this.nativeBursts) {
+        this.iceNear(at.x, at.z, birth, bear.floe);
+        this.nativeBursts.workload.shake(at.x, at.y, at.z, birth, this.amounts.shake, yaw, side * envelope);
+        continue;
+      }
       for (let i = 0; i < count; i++) {
         const length = (random() - 0.5) * 0.74, width = side * (0.12 + random() * 0.12);
         const x = at.x + sin * length + cos * width, z = at.z + cos * length - sin * width;
@@ -471,6 +527,10 @@ export class Effects {
     this.breaths++;
     // Not in front of the landing marker or the fish while the player aims or flies, nor in the water.
     if (bear.mode !== 'ice') return;
+    if (this.nativeBursts) {
+      this.nativeBursts.workload.breath(mouth.x, mouth.y, mouth.z, time, this.amounts.breath, yaw, Math.hypot(bear.velocity.x, bear.velocity.z));
+      return;
+    }
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
     for (let i = 0; i < this.level.breath; i++) {
       const push = this.between(0.7, 1.1), along = bear.velocity;

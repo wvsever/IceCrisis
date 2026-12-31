@@ -2,7 +2,7 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } f
 import { createRandom } from '../../simulation/math';
 
 /** Smooth repeating noise, 0..1. */
-function noise(size: number, cells: number, random: () => number): Float32Array {
+export function noise(size: number, cells: number, random: () => number): Float32Array {
   const grid = Float32Array.from({ length: cells * cells }, random), out = new Float32Array(size * size), ease = (f: number) => f * f * (3 - 2 * f);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = (x / size) * cells, v = (y / size) * cells, i = Math.floor(u), j = Math.floor(v), f = ease(u - i), g = ease(v - j);

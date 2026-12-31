@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
-import { apart, LIGHT_ORDER as lights, lightPictures, NIGHT_QUALITIES as qualities, nightPictures } from './live-scene-contract.mjs';
+import { apart, OVERCAST_APART, LIGHT_ORDER as lights, lightPictures, NIGHT_QUALITIES as qualities, nightPictures } from './live-scene-contract.mjs';
 
 const requested = process.env.GPU_CI_BACKEND;
 
@@ -65,7 +65,7 @@ test('WG-03 live node scene goes through every light in fresh sessions and comes
   test.setTimeout(240_000);
   await live(browser, info, 'wg03-live-lights', lightPictures, (frames) => {
     expect(apart(frames[0], frames[4]).most, 'nothing of the other lights is left').toBeLessThan(1);
-    expect(apart(frames[2], frames[5]).mean, 'overcast as in WebGL').toBeLessThan(5);
+    expect(apart(frames[2], frames[5]).mean, 'overcast as in WebGL').toBeLessThan(OVERCAST_APART);
     for (let i = 1; i < 5; i++) expect(apart(frames[i - 1], frames[i]).mean, lights[i - 1] + ' to ' + lights[i]).toBeGreaterThan(4);
   });
 });

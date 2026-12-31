@@ -1,6 +1,7 @@
-import { ColorManagement, HalfFloatType, NoToneMapping, type Camera, type Scene } from 'three';
-import { GPUTimer, MeshBasicNodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
-import { renderOutput, texture, vec4 } from 'three/tsl';
+import { ColorManagement, HalfFloatType, NoToneMapping, Vector2, type Camera, type Scene } from 'three';
+import { GPUTimer, MeshBasicNodeMaterial, QuadMesh, RenderTarget, type Node, type WebGPURenderer } from 'three/webgpu';
+import { Fn, If, luminance, max, min, renderOutput, screenCoordinate, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Glare } from './glare';
 import type { WebGPUGraphics } from './webgpu-graphics';
 import type { NodeStats } from './node-stats';
 import type { Stats } from './stats';
@@ -10,10 +11,12 @@ import { StartupTiming } from './startup-timing';
 import { TemporalSequence, type TemporalReset } from './temporal-sequence';
 import type { TimedRenderPass, WebGPUFrameTiming } from './webgpu-frame-timing';
 
+type Vec3 = Node<'vec3'>;
+
 /**
- * A playable frame has two explicitly ordered passes. Keep linear HDR scene
- * radiance in an owned offscreen target (as in the composition witness), then
- * present it on the native canvas with the renderer's output transform.
+ * A playable frame has three explicitly ordered parts. Keep linear HDR scene
+ * radiance in an owned offscreen target (as in the composition witness), spread
+ * the glare of its bright places in small targets, then present both on the native canvas with the renderer's output transform.
  * No CPU readback, backend fallback or hidden frame. The canvas always has its
  * full size; `share` tells how much of its width and height the scene gets.
  * The first frame waits for the graphics card after every pass. Later ones are
@@ -33,12 +36,19 @@ export interface EarlierPass {
  */
 export const SHOWING = 2;
 
+/** How strongly a picture that was drawn smaller is sharpened again, at the least share of its size. */
+const SHARPEN = 0.42;
+
 export class NodePresentation {
   private readonly target = new RenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
   private readonly accounting = new HdrTargetAccounting(4, false);
   get targetAccounting() { return this.accounting.report(); }
   private readonly material = new MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false });
   private readonly quad = new QuadMesh(this.material);
+  private readonly glare = new Glare(this.target);
+  /** Size of a pixel of the scene in the picture, and how much to sharpen: nothing at full size. */
+  private readonly texel = uniform(new Vector2(1, 1));
+  private readonly sharpen = uniform(0);
   private disposed = false;
   private compiled = false;
   private presented = 0;
@@ -66,6 +76,9 @@ export class NodePresentation {
       this.target.setSize(w, h);
       this.accounting.configured(this.target.width, this.target.height);
     }
+    this.glare.resize();
+    this.texel.value.set(1 / w, 1 / h);
+    this.sharpen.value = SHARPEN * Math.min(1, Math.max(0, 1 - w / width) / 0.4 + (w < width ? 0.4 : 0));
     if (this.resolutionTiming.resize(w, h, width, height)) {
       this.resetTemporal('resolution');
       this.onResolutionChange?.();
@@ -115,6 +128,8 @@ export class NodePresentation {
         startup?.mark('mirrorPreparation', performance.now());
         if (!this.live()) return false;
         await renderer.compileAsync(scene, camera);
+        this.glare.expose(renderer.toneMappingExposure);
+        await this.glare.prepare(renderer);
         startup?.mark('sceneCompilation', performance.now());
         await device.queue.onSubmittedWorkDone();
         startup?.mark('compileFence', performance.now());
@@ -133,6 +148,7 @@ export class NodePresentation {
       }
       timed(timer, times, () => renderer.render(scene, camera), 'scene', timing, () => this.live());
       startup?.mark('sceneSubmission', performance.now());
+      timed(timer, times, () => this.glare.draw(renderer), 'glare', timing, () => this.live());
       if (first) await device.queue.onSubmittedWorkDone();
       startup?.mark('sceneFence', performance.now());
       if (!this.live()) return false;
@@ -178,10 +194,27 @@ export class NodePresentation {
   private show(renderer: WebGPURenderer) {
     const { toneMapping, outputColorSpace } = renderer;
     // The scene chooses its film after this has been made.
-    this.material.colorNode ??= renderOutput(vec4(texture(this.target.texture).rgb, 1), toneMapping, outputColorSpace);
+    this.material.colorNode ??= this.finished(toneMapping, outputColorSpace);
     renderer.toneMapping = NoToneMapping;
     renderer.outputColorSpace = ColorManagement.workingColorSpace;
     try { this.quad.render(renderer); } finally { Object.assign(renderer, { toneMapping, outputColorSpace }); }
+  }
+
+  private finished(toneMapping: WebGPURenderer['toneMapping'], outputColorSpace: string) {
+    return Fn(() => {
+      const own = texture(this.target.texture, uv()).toVar(), color = own.rgb.toVar();
+      // A picture drawn smaller gets its edges back, less where the contrast is high already. It never leaves the range of its neighbours, so no halo can appear.
+      If(this.sharpen.greaterThan(0), () => {
+        const [a, b, c, d] = ([[-1, 0], [1, 0], [0, -1], [0, 1]] as const).map(([x, y]) => texture(this.target.texture, uv().add(this.texel.mul(vec2(x, y)))).rgb.toVar()) as unknown as [Vec3, Vec3, Vec3, Vec3];
+        const least = min(color, min(min(a, b), min(c, d))).toVar(), most = max(color, max(max(a, b), max(c, d))).toVar();
+        const contrast = luminance(most.sub(least)).div(luminance(most.add(least)).max(1e-4));
+        color.assign(color.add(color.mul(4).sub(a).sub(b).sub(c).sub(d).mul(this.sharpen).mul(contrast.oneMinus())).clamp(least, most));
+      });
+      const shown = renderOutput(vec4(this.glare.over(color, own.a), 1), toneMapping, outputColorSpace as never).rgb;
+      // Half a step of the screen up or down, fixed to its pixels: without it a dark sky shows bands.
+      const grain = screenCoordinate.xy.floor().dot(vec2(0.06711056, 0.00583715)).fract().mul(52.9829189).fract().sub(0.5);
+      return vec4(shown.add(vec3(grain.div(255))), 1);
+    })();
   }
 
   dispose() {
@@ -190,6 +223,7 @@ export class NodePresentation {
     this.resetTemporal('disposed');
     this.graphics.nodes.setRenderTarget(null);
     this.material.dispose();
+    this.glare.dispose();
     try { this.target.dispose(); } finally { this.accounting.release(); }
     // QuadMesh uses Three's shared fullscreen geometry. Do not dispose it.
   }

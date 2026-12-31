@@ -1,6 +1,6 @@
 import { Recent, type Spread } from './stats';
 
-export type TimedRenderPass = 'mirror' | 'scene';
+export type TimedRenderPass = 'mirror' | 'scene' | 'glare';
 export interface PassTimingReport {
   status: 'unknown' | 'unsupported' | 'awaiting-samples' | 'available';
   elapsed: Spread;
@@ -29,6 +29,7 @@ export class WebGPUFrameTiming {
   private readonly passes = {
     mirror: { samples: new Recent(600), pending: 0, discarded: 0 },
     scene: { samples: new Recent(600), pending: 0, discarded: 0 },
+    glare: { samples: new Recent(600), pending: 0, discarded: 0 },
   };
   private supported: boolean | undefined;
   private pending = 0;
@@ -70,7 +71,7 @@ export class WebGPUFrameTiming {
     const elapsed = this.gpu.spread();
     return {
       cpuSubmission: this.cpu.spread(), queueFence: this.fence.spread(),
-      renderPasses: { mirror: this.passReport('mirror'), scene: this.passReport('scene') },
+      renderPasses: { mirror: this.passReport('mirror'), scene: this.passReport('scene'), glare: this.passReport('glare') },
       timestamp: { status: this.supported === undefined ? 'unknown' : !this.supported ? 'unsupported' :
         elapsed.samples ? 'available' : 'awaiting-samples', elapsed, pending: this.pending, discarded: this.discarded },
     };

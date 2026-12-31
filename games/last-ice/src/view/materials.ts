@@ -4,6 +4,7 @@ import { LAMPS, normalWorldOf, SHARE } from './light-shade';
 import { COOKED, SNOW_HIGH, SNOW_TILE } from './nature-cook';
 import { MIRROR } from './nature-mirror';
 import { reliefs } from './nature-relief';
+import { WAVES } from './nature-waves';
 import type { Maps, Photo } from './photos';
 import { own as mine, Solid, type Skin } from './solid';
 import { abs, attribute, Break, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, dot, exp, float, floor, Fn, fract, frontFacing, fwidth, If, int, ivec2, length, Loop, max, min, mix, mod, normalGeometry, normalize, normalView, positionGeometry, positionWorld, pow, property, reflect, refract, select, sign, sin, smoothstep, step, uniform, varying, vec2, vec3, vec4, type N } from './tsl';
@@ -259,62 +260,73 @@ export function iceMaterial(noise: Texture, look: IceLook = {}, photos?: Record<
   });
 }
 
-/** Up to eight pieces of ice whose edges the water touches: middle x and z, half width and half depth. */
+/** Up to eight pieces of ice whose edges the water touches: middle x and z, half width and half depth; with a depth below 0 it is round. */
 export type Shores = Vector4[];
 /** A flat wall that the water mirrors: z, left, right, top. */
 export interface WaterLook { opacity?: number; color?: number; shores?: Shores; mirror?: Vector4; mirrorColor?: number; calm?: number; /** How fast red, green and blue are lost with each metre. */ murk?: [number, number, number] }
 
-/** What water has found out about itself: how it leans, what shines up from below it, how much of it is ice and foam, whether it has the picture of the mirror. */
-const SEA = { lean: three('seaLean'), below: three('seaBelow'), froze: number('seaFroze'), foam: number('seaFoam'), mirror: number('seaMirror') };
+/** What water has found out about itself: what shines up from below it, how much of it is ice and foam, whether it has the picture of the mirror, how rough waves make it that are too small to see (the mean square of their slope). */
+const SEA = { below: three('seaBelow'), froze: number('seaFroze'), foam: number('seaFoam'), mirror: number('seaMirror'), chop: number('seaChop') };
 const waterSkin: Skin = (s) => {
-  const noise = (p: N) => mine('noise', 'texture').sample(p), tip = (p: N) => mine('slope', 'texture').sample(p).rg.mul(-2).add(1.004), inside = (p: N) => COOKED.inside.sample(p), calm = mine('calm', 'float'), t = TIDE;
-  const p = s.W.xz.toVar(), eye = cameraPosition.sub(s.W).toVar(), far = length(eye).toVar(), patchy = noise(p.mul(0.009).sub(t.mul(0.0012))).r.toVar(), swell = noise(p.mul(0.021).add(t.mul(vec2(0.006, 0.004)))).r;
-  const still = noise(p.mul(0.03)).toVar(), crack = noise(p.mul(0.012).add(noise(p.mul(0.03)).level(4).r.sub(0.5).mul(0.12))), fine = noise(p.mul(0.31).add(t.mul(vec2(0.01, -0.007)))).toVar(), whole = smoothstep(0.3, 0.35, calm).toVar();
-  const mirror = MIRROR.on.mul(step(abs(s.W.y.sub(MIRROR.high)), 0.06)).toVar(), froze = smoothstep(0, 0.25, mine('freeze', 'float').mul(1.25).sub(still.r.mul(0.9))).toVar(), water = froze.oneMinus().toVar();
+  const noise = (p: N) => mine('noise', 'texture').sample(p), calm = mine('calm', 'float'), t = TIDE;
+  const p = s.W.xz.toVar(), px = dFdx(p).toVar(), py = dFdy(p).toVar(), eye = cameraPosition.sub(s.W).toVar(), far = length(eye).toVar(), patchy = noise(p.mul(0.009).sub(t.mul(0.0012))).r.toVar(), still = noise(p.mul(0.03)).toVar(), whole = smoothstep(0.3, 0.35, calm).toVar();
+  const mirror = MIRROR.on.mul(step(abs(s.W.y.sub(MIRROR.high)), 0.06)).toVar(), froze = smoothstep(0, 0.25, mine('freeze', 'float').mul(1.25).sub(still.r.mul(0.9))).toVar(), water = froze.oneMinus().toVar(), fine = noise(p.mul(0.31).add(t.mul(water).mul(vec2(0.01, -0.007)))).toVar();
   const edge = float(99).toVar(), off = vec2(0).toVar();
   for (let n = 0; n < 8; n++) {
-    const land = mine(`shores.${n}`, 'vec4'), c = p.sub(land.xy).toVar(), d = abs(c).sub(land.zw).toVar(), l = length(max(d, 0)).add(min(max(d.x, d.y), 0)).toVar();
-    If(l.lessThan(edge), () => { edge.assign(l); off.assign(select(d.x.greaterThan(0).and(d.y.greaterThan(0)), max(d, 0).mul(sign(c)).div(max(l, 1e-3)), select(d.x.greaterThan(d.y), vec2(sign(c.x), 0), vec2(0, sign(c.y))))); });
+    const land = mine(`shores.${n}`, 'vec4'), c = p.sub(land.xy).toVar(), half = abs(land.zw).toVar(), d = abs(c).sub(half).toVar(), l = length(max(d, 0)).add(min(max(d.x, d.y), 0)).toVar(), round = land.w.lessThan(0).toVar(), q = c.div(half).toVar();
+    If(round, () => { l.assign(length(q).sub(1).mul(min(half.x, half.y))); });
+    If(l.lessThan(edge), () => { edge.assign(l); off.assign(select(round, normalize(q.add(1e-4)), select(d.x.greaterThan(0).and(d.y.greaterThan(0)), max(d, 0).mul(sign(c)).div(max(l, 1e-3)), select(d.x.greaterThan(d.y), vec2(sign(c.x), 0), vec2(0, sign(c.y)))))); });
   }
-  const shore = edge.add(still.r.sub(0.5).mul(1.4)).add(fine.r.sub(0.5).mul(0.9)).toVar();
-  // The foot of the ice shines green through the water; slush and small bits gather along the edge.
-  const foot = exp(max(shore, 0).mul(-1.3)), lace = inside(p.mul(0.31).add(t.mul(vec2(0.006, 0.004)))).toVar(), lace2 = inside(p.yx.mul(0.83).sub(t.mul(0.009))).toVar(), net = smoothstep(0.42, 0.72, lace.a.mul(0.55).add(lace2.a.mul(0.45)).add(lace.r.mul(0.2)).add(lace.b.mul(0.15))).toVar();
-  const foam = smoothstep(0, 0.5, shore.add(sin(t.mul(0.8).add(p.x.mul(0.7)).add(p.y)).mul(0.12))).oneMinus().mul(net).mul(0.8).add(smoothstep(0.6, 0.78, patchy).mul(smoothstep(0.55, 0.8, lace.a.mul(0.6).add(lace2.a.mul(0.4)))).mul(0.12)).toVar();
-  // Thin lines of foam where the swell laps at the ice.
-  const lap = edge.add(fine.r.sub(0.5).mul(0.5)).sub(0.1).sub(sin(t.mul(0.9).add(p.x.mul(0.4)).sub(p.y.mul(0.3))).mul(0.09)).toVar(), thread = (wide: number, d: N) => smoothstep(0, wide, abs(d)).oneMinus();
-  foam.addAssign(thread(0.07, lap).mul(0.7).mul(net.add(0.3)).add(thread(0.05, lap.sub(0.42).sub(still.r.mul(0.3))).mul(0.4).mul(smoothstep(0.45, 0.6, fine.r))).mul(calm)); foam.mulAssign(smoothstep(18, 60, far).oneMinus().mul(whole));
-  const deep = mix(s.color.rgb.mul(swell.mul(0.5).add(0.75)).add(vec3(0.022, 0.095, 0.1).mul(foot)), vec3(0.6, 0.7, 0.76), clamp(foam, 0, 1).mul(0.8)), ice = mix(vec3(0.74, 0.8, 0.86), vec3(0.13, 0.24, 0.31), smoothstep(0.4, 0.95, max(crack.g, still.g.mul(0.5))).mul(0.8)).mul(still.r.mul(0.25).add(0.86));
-  s.color.assign(vec4(mix(deep, ice, froze), mix(max(s.color.a, foam), 1, froze)));
-  // Smaller waves drown in the distance, or they would flicker.
-  const gust = smoothstep(0.35, 0.65, patchy).toVar(), n1 = exp(far.mul(-0.012)).toVar(), n2 = exp(far.mul(-0.045)).toVar();
-  const g = tip(p.mul(vec2(0.021, 0.027)).add(t.mul(vec2(0.006, 0.004)))).mul(0.13).add(tip(p.yx.mul(vec2(0.071, 0.052)).sub(t.mul(vec2(0.012, 0.016)))).mul(0.16).mul(n1)).add(tip(p.mul(0.19).add(t.mul(vec2(-0.028, 0.021)))).mul(gust.mul(0.13).add(0.08)).mul(n1)).add(tip(p.yx.mul(0.62).add(t.mul(vec2(0.05, 0.06)))).mul(0.14).mul(gust).mul(n2)).mul(calm).toVar();
+  // Three sizes of the same waves, each turned another way and moving at its own speed. `g` sums how they lean, `chop` what is too small to be seen from here.
+  const gust = smoothstep(0.35, 0.65, patchy).toVar(), g = vec2(0).toVar(), chop = float(0.0004).toVar(), high = float(0).toVar();
+  const waves = (metres: number, angle: number, speed: number, tall: N, seen: number) => {
+    const r = vec2(Math.cos(angle), Math.sin(angle)), w = WAVES.sea.sample(turn(p, r).sub(vec2(t.mul(speed), 0)).div(metres)).toVar(), k = tall.mul(calm).toVar();
+    g.addAssign(back(w.rg, r).mul(k)); chop.addAssign(max(w.a.sub(dot(w.rg, w.rg)), 0).mul(k.mul(k))); high.addAssign(w.b.mul(seen));
+  };
+  waves(47, 0.9, 1.3, float(0.13), 0.4); waves(17.3, 1.45, 0.8, gust.mul(0.06).add(0.19), 0.42); waves(5.3, 0.35, 0.33, gust.mul(0.14).add(0.1), 0.18);
   // Rings that go out from the ice as it bobs.
-  g.addAssign(off.mul(sin(edge.mul(7).sub(t.mul(2.6))).add(sin(edge.mul(12).sub(t.mul(3.7)).add(still.r.mul(6))).mul(0.5))).mul(exp(max(edge, 0).mul(-0.75))).mul(0.085).mul(n2));
-  g.assign(mix(g, tip(p.mul(0.06)).mul(0.2).add(tip(p.mul(0.31)).mul(0.12)), froze)); const slope = vec3(g.x, 0, g.y).toVar();
+  g.addAssign(off.mul(sin(edge.mul(7).sub(t.mul(2.6)).add(still.g.mul(5))).add(sin(edge.mul(12).sub(t.mul(3.7)).add(still.r.mul(6))).mul(0.5))).mul(exp(max(edge, 0).mul(-0.75))).mul(fine.r).mul(0.07).mul(exp(far.mul(-0.045))));
+  // Foam and splinters of ice ride on the waves; they gather along the edge and in a few loose fields.
+  const shore = max(edge.add(still.r.sub(0.5).mul(1.6)).add(fine.r.sub(0.5).mul(1.1)).add(sin(t.mul(0.8).add(p.x.mul(0.7)).add(p.y)).mul(0.1)), 0).toVar(), drift = WAVES.foam.sample(p.add(g.mul(0.5)).add(t.mul(vec2(0.018, 0.012))).div(3.1)).toVar(), field = smoothstep(0.56, 0.76, patchy.mul(0.6).add(still.g.mul(0.4))).toVar();
+  const cover = (much: N, v: N, soft: number) => smoothstep(much.oneMinus(), much.oneMinus().add(soft), v), near = exp(shore.mul(-2.4)).toVar();
+  const lace = cover(near.mul(0.7).add(field.mul(0.12)), drift.r, 0.55).mul(0.85).toVar(), bits = cover(exp(shore.mul(-0.9)).mul(0.5).add(field.mul(0.3)).mul(mix(1.15, 0.62, calm)), drift.g, 0.12).mul(drift.g.mul(0.5).add(0.5)).toVar();
+  const foam = max(lace, bits).mul(smoothstep(25, 90, far).oneMinus()).mul(whole).toVar();
+  // The foot of the ice shines green through the water, and so does the light in the crests.
+  const deep = mix(s.color.rgb.mul(high.mul(0.7).add(0.65)).add(vec3(0.02, 0.095, 0.1).mul(exp(max(edge, 0).mul(-1.1)))).add(vec3(0.004, 0.03, 0.032).mul(high.mul(high)).mul(calm)), mix(vec3(0.55, 0.67, 0.74), vec3(0.72, 0.8, 0.85), bits).mul(drift.b.mul(0.5).add(0.72)), clamp(foam, 0, 1)).toVar();
+  If(froze.greaterThan(0), () => {
+    const read = (at: N, k: number) => mine('noise', 'texture').sample(at).grad(px.mul(k), py.mul(k)), crack = read(p.mul(0.012).add(mine('noise', 'texture').sample(p.mul(0.03)).level(4).r.sub(0.5).mul(0.12)), 0.012).g;
+    deep.assign(mix(deep, mix(vec3(0.74, 0.8, 0.86), vec3(0.13, 0.24, 0.31), smoothstep(0.4, 0.95, max(crack, still.g.mul(0.5))).mul(0.8)).mul(still.r.mul(0.25).add(0.86)), froze));
+    g.assign(mix(g, still.rg.mul(-2).add(1.004).mul(0.2).add(fine.rg.mul(-2).add(1.004).mul(0.12)), froze));
+  });
+  s.color.assign(vec4(deep, mix(max(s.color.a, foam), 1, froze))); g.mulAssign(clamp(foam.mul(0.5), 0, 0.5).oneMinus()); const slope = vec3(g.x, 0, g.y).toVar();
   // What lies below, bent by the waves; colour is lost on the way.
   const below = vec3(0).toVar();
   If(frontFacing.and(MIRROR.sees.mul(mirror).greaterThan(0)), () => {
-    const h = MIRROR.screen.mul(vec4(s.W, 1)).toVar(), u0 = h.xy.div(h.w).toVar(), u = u0.add(across(slope).mul(0.35).div(far.mul(0.12).add(1))).toVar(), z = float(0).toVar(), b = vec3(0).toVar();
+    const h = MIRROR.screen.mul(vec4(s.W, 1)).toVar(), u0 = h.xy.div(h.w).toVar(), u = u0.add(across(slope).mul(0.45).div(far.mul(0.12).add(1))).toVar(), z = float(0).toVar(), b = vec3(0).toVar();
     const look = (at: N) => { z.assign(MIRROR.depth.load(ivec2(clamp(at, 0, 0.99999).mul(MIRROR.size)))); const w = MIRROR.back.mul(vec4(at, z, 1)).toVar(); b.assign(w.xyz.div(w.w)); };
     look(u); If(b.y.greaterThan(s.W.y.add(0.02)), () => { look(u0); u.assign(u0); });
-    const thick = select(z.greaterThanEqual(0.99999), 99, length(b.sub(s.W))).toVar(), kept = exp(mine('murk', 'vec3').mul(thick).negate()).toVar(), clean = water.mul(clamp(foam, 0, 1).oneMinus()).toVar();
-    below.assign(min(MIRROR.below.sample(u).level(0).rgb, vec3(4)).mul(kept).mul(clean)); foam.addAssign(smoothstep(0.02, 0.16, thick).oneMinus().mul(0.35).mul(whole).mul(smoothstep(0.35, 0.6, fine.r)).mul(water));
+    const thick = select(z.greaterThanEqual(0.99999), 99, length(b.sub(s.W))).toVar(), kept = exp(mine('murk', 'vec3').mul(thick).negate()).toVar(); foam.assign(max(foam, cover(smoothstep(0, 0.35, thick).oneMinus().mul(0.7), drift.r, 0.5).mul(0.6).mul(whole)).mul(water));
+    const clean = water.mul(clamp(foam, 0, 1).oneMinus()).toVar(); below.assign(min(MIRROR.below.sample(u).level(0).rgb, vec3(4)).mul(kept).mul(clean));
     s.color.assign(vec4(s.color.rgb.mul(kept.g.mul(clean).oneMinus()), 1));
   });
-  s.rough.assign(mix(s.rough.add(foam.mul(0.7)).add(min(far.mul(0.0016), 0.16)), 0.8, froze)); s.lean.addAssign(slope);
+  s.rough.assign(mix(max(pow(s.rough.pow4().add(chop), 0.25), clamp(foam, 0, 1).mul(0.75)), 0.8, froze)); s.lean.addAssign(slope);
   // From below the whole sky fits in one bright window; outside it the surface mirrors the deep.
   If(frontFacing.not(), () => { s.glow.addAssign(mix(vec3(0.01, 0.06, 0.07), vec3(0.5, 0.95, 1), smoothstep(0.5, 0.74, abs(dot(leaning(s.N, slope), eye.div(far))))).mul(mine('day', 'float').mul(0.5).add(0.5))); });
-  SEA.lean.assign(slope); SEA.below.assign(below); SEA.froze.assign(froze); SEA.foam.assign(foam); SEA.mirror.assign(mirror);
+  SEA.below.assign(below); SEA.froze.assign(froze); SEA.foam.assign(foam); SEA.mirror.assign(mirror); SEA.chop.assign(chop);
 };
 class Water extends Relit {
   /** The ice cliff in the water: what the mirrored line of sight meets. */
   protected override relight({ indirectDiffuse, indirectSpecular }: Record<string, N>) {
-    const { lean, below, froze, foam, mirror } = SEA, W = positionWorld, wall = mine('mirror', 'vec4'), eye = cameraPosition.sub(W).toVar(), far = length(eye).toVar(), normal = normalWorldOf(normalView).toVar(); eye.divAssign(far);
-    const away = reflect(eye.negate(), normal).toVar(), way = wall.x.sub(W.z).div(away.z).toVar(), top = W.y.add(away.y.mul(way)).toVar(), x = W.x.add(away.x.mul(way)).toVar(), F = pow(max(dot(normal, eye), 0).oneMinus(), 5).mul(0.98).add(0.02).toVar(), rock = mine('noise', 'texture').sample(vec2(x.mul(0.05), top.mul(0.03))).r.toVar(), water = froze.oneMinus();
+    const { below, froze, foam, mirror, chop } = SEA, W = positionWorld, wall = mine('mirror', 'vec4'), eye = cameraPosition.sub(W).toVar(), normal = normalWorldOf(normalView).toVar(); eye.divAssign(length(eye));
+    // Rough water shines less at a low angle: much of what one sees there leans towards the eye.
+    const away = reflect(eye.negate(), normal).toVar(), way = wall.x.sub(W.z).div(away.z).toVar(), sigma = pow(chop, 0.5).toVar(), F = pow(max(dot(normal, eye), 0).oneMinus(), exp(sigma.mul(-2.69)).mul(5)).div(pow(sigma, 1.5).mul(22.7).add(1)).mul(0.98).add(0.02).toVar(), water = froze.oneMinus();
     If(mirror.greaterThan(0).and(frontFacing), () => {
-      const m = MIRROR.matrix.mul(vec4(W, 1)).toVar(), tilt = across(lean).toVar(), u = m.xy.div(m.w).add(vec2(tilt.x.mul(0.3), abs(tilt.y).mul(-0.5)).div(far.mul(0.05).add(1))), seen = min(MIRROR.map.sample(clamp(u, 0.002, 0.998)).level(0).rgb, vec3(8));
-      indirectSpecular.assign(mix(indirectSpecular, seen.mul(F), water.mul(clamp(foam, 0, 1).mul(0.8).oneMinus()))); indirectDiffuse.addAssign(below.mul(F.oneMinus()));
+      // Follows the mirrored line of sight to about where it meets the ice, and looks that place up in the picture. Waves too small to see draw it out upwards.
+      const reach = select(wall.x.greaterThan(1000), 4, select(way.greaterThan(0), clamp(way, 2, 40), 25)).toVar(), at = (d: N) => { const m = MIRROR.matrix.mul(vec4(W.add(normalize(d).mul(reach)), 1)).toVar(); return m.xy.div(max(m.w, 0.01)); }, up = vec3(away.x, abs(away.y).add(0.004), away.z).toVar();
+      const a = at(up).toVar(), b = at(up.add(vec3(0, sigma.mul(1.6), 0))).toVar(), read = (u: N) => min(MIRROR.map.sample(clamp(u, 0.002, 0.998)).level(0).rgb, vec3(8)), seen = read(a).mul(0.4).add(read(mix(a, b, 0.45)).mul(0.35)).add(read(b).mul(0.25)), d = abs(a.sub(0.5)), inside = smoothstep(0.42, 0.5, max(d.x, d.y)).oneMinus();
+      indirectSpecular.assign(mix(indirectSpecular, seen.mul(F), inside.mul(water).mul(clamp(foam, 0, 1).oneMinus()))); indirectDiffuse.addAssign(below.mul(F.oneMinus()));
     }).Else(() => {
+      const top = W.y.add(away.y.mul(way)).toVar(), x = W.x.add(away.x.mul(way)).toVar(), rock = mine('noise', 'texture').sample(vec2(x.mul(0.05), top.mul(0.03))).level(1).r;
       const hit = step(0, way).mul(smoothstep(wall.w.sub(1.5), wall.w.add(1.5), top).oneMinus()).mul(smoothstep(wall.y.sub(2), wall.y.add(1), x)).mul(smoothstep(wall.z.sub(1), wall.z.add(2), x).oneMinus()).mul(water);
       indirectSpecular.assign(mix(indirectSpecular, mine('mirrorColor', 'color').mul(rock.mul(0.9).add(0.55)).mul(F).mul(mine('day', 'float')), hit.mul(0.9)));
     });
@@ -323,8 +335,10 @@ class Water extends Relit {
 /** Cold water that ripples and mirrors; `own.freeze` turns it into snow-covered ice, `own.day` is how light the day is. */
 export function waterMaterial(noise: Texture, opacity = 1, look: WaterLook = {}): Solid {
   const m = new Water({ color: look.color ?? 0x0a2c38, roughness: 0.07, metalness: 0, transparent: opacity < 1, opacity, side: DoubleSide, forceSinglePass: true }), shores = [...look.shores ?? []];
-  while (shores.length < 8) shores.push(new Vector4(9999, 0, 0, 0));
-  return m.wear(waterSkin, { noise, slope: slopeOf(noise), freeze: 0, day: 1, shores, mirror: look.mirror ?? new Vector4(9999, 0, 0, 0), mirrorColor: new Color(look.mirrorColor ?? 0x5b7f92), calm: look.calm ?? 1, murk: new Vector3(...(look.murk ?? [0.5, 0.17, 0.13])) });
+  while (shores.length < 8) shores.push(new Vector4(9999, 0, 1, 1));
+  // Water no longer reads the slopes, but the look of ice, snow and sky counts on them taking the place of the noise.
+  slopeOf(noise);
+  return m.wear(waterSkin, { noise, freeze: 0, day: 1, shores, mirror: look.mirror ?? new Vector4(9999, 0, 0, 0), mirrorColor: new Color(look.mirrorColor ?? 0x5b7f92), calm: look.calm ?? 1, murk: new Vector3(...(look.murk ?? [0.55, 0.22, 0.18])) });
 }
 
 const hullSkin: Skin = (s) => {

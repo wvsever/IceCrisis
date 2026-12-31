@@ -2,16 +2,16 @@
 // node e2e/views.mjs <folder of a built game> <folder for the pictures> [level] [names,with,commas] [extra address, such as backend=webgl2]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { serve } from './browser.mjs';
+import { launch, serve } from './browser.mjs';
 import { recording } from './record.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const dist = process.argv[2] ?? 'dist', out = process.argv[3] ?? 'test-results/views', level = Number(process.argv[4] ?? 1), only = process.argv[5]?.split(',').filter(Boolean) ?? [], extra = process.argv[6] ? `&${process.argv[6]}` : '';
 mkdirSync(out, { recursive: true });
 const server = await serve(dist);
-// With PROFILE=<folder> the browser keeps its compiled shaders for the next time. SPEED=1 also measures; run nothing else then.
-const options = { channel: process.env.CHANNEL ?? 'chrome', viewport: { width: 1280, height: 720 } }, browser = process.env.PROFILE ? await chromium.launchPersistentContext(process.env.PROFILE, options) : await chromium.launch(options);
-const page = await browser.newPage(process.env.PROFILE ? undefined : { viewport: options.viewport }), errors = []; page.setDefaultTimeout(240000);
+// SOFTWARE=1 draws without a graphics card: slow, for how things look and never for speed. With PROFILE=<folder> the browser keeps its compiled shaders for the next time. SPEED=1 also measures; run nothing else then.
+const options = { channel: process.env.CHANNEL ?? 'chrome', viewport: { width: 1280, height: 720 } }, browser = process.env.PROFILE ? await chromium.launchPersistentContext(process.env.PROFILE, options) : process.env.SOFTWARE ? await launch({ backend: /webgl2/.test(extra) ? 'webgl2' : 'webgpu' }) : await chromium.launch(options);
+const page = await browser.newPage(process.env.PROFILE ? undefined : { viewport: options.viewport }), errors = []; page.setDefaultTimeout(process.env.SOFTWARE ? 1800000 : 240000);
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (/404/.test(m.text()) || /warning X\d+/.test(m.text())) return; if (m.type() === 'error' || /THREE|shader|WGSL|GPU/i.test(m.text())) errors.push(m.text().slice(0, 1500)); });
 // Chance and time run the same way in every version.
@@ -21,7 +21,7 @@ await page.addInitScript(() => {
   window.requestAnimationFrame = (f) => { wait.push(f); if (!asked) { asked = true; real(() => { asked = false; t += window.pace; for (const g of wait.splice(0)) g(t); }); } return 0; };
 });
 await page.goto(`${server.url}/?debug${extra}`);
-await page.waitForFunction(() => window.lastIce, null, { timeout: 240000 });
+await page.waitForFunction(() => window.lastIce, null, { timeout: 600000 });
 await page.addStyleTag({ content: 'body > :not(canvas):not(script) { visibility: hidden !important; } body > :not(canvas) * { visibility: hidden !important; } canvas { visibility: visible !important; }' });
 await page.evaluate((n) => n > 1 ? window.lastIce.load(n) : undefined, level);
 await page.evaluate(async () => { for (let k = 0; k < 240; k++) await new Promise((r) => requestAnimationFrame(r)); }); // The light of a new level settles.

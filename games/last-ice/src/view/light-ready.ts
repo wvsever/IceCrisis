@@ -1,5 +1,6 @@
 import type { Object3D } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
+import { CULL } from './light-cull';
 
 interface Program { usedTimes: number }
 interface Drawn { usedTimes: number; vertexProgram: Program; fragmentProgram: Program }
@@ -22,7 +23,7 @@ export class Ready {
   constructor(renderer: WebGPURenderer) {
     const p = (renderer as unknown as { _pipelines?: Pipelines })._pipelines; if (!p || [p.getForRender, p._releasePipeline, p._releaseProgram].some((f) => typeof f !== 'function')) return;
     this.pipelines = p; const make = p.getForRender.bind(p);
-    p.getForRender = (object, promises = null) => { const made = make(object, promises ?? this.waiting); if (made?.vertexProgram && !this.kept.has(made)) { this.kept.add(made); made.usedTimes++; made.vertexProgram.usedTimes++; made.fragmentProgram.usedTimes++; } return made; };
+    p.getForRender = (object, promises = null) => { const made = make(object, promises ?? (CULL.later ? [] : this.waiting)); if (made?.vertexProgram && !this.kept.has(made)) { this.kept.add(made); made.usedTimes++; made.vertexProgram.usedTimes++; made.fragmentProgram.usedTimes++; } return made; };
   }
   /** Draws until nothing is missing any more. What is not ready is left out of a picture. The first time things out of sight are drawn as well. */
   async prepare(scene: Object3D, draw: () => void, tell: (part: number) => void) {

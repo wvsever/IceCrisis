@@ -1,7 +1,7 @@
 import { AdditiveBlending, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Quaternion, RingGeometry, Vector3, type Material } from 'three';
 import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
-import { Pool, smokeAtlas } from './light-smoke';
+import { Pool, smokeAtlas, type Puff } from './light-smoke';
 import { chunk } from './terrain';
 
 export function glowTexture(): CanvasTexture {
@@ -24,7 +24,7 @@ export class Effects {
   private readonly ring: Mesh; private ringTime = 9;
   private readonly shards: InstancedMesh; private readonly pieces: { p: Vector3; v: Vector3; q: Quaternion; w: Vector3; s: number; left: number }[] = [];
   private nextShard = 0;
-  private flakes = 0; private dt = 1 / 60;
+  private flakes = 0; private dt = 1 / 60; private clock = 0;
   constructor(ice: Material, renderer: WebGPURenderer) {
     const smoke = smokeAtlas(renderer);
     this.soft = new Pool(3600, null, false, 0.05); this.bright = new Pool(600, null, true, 0.1); this.powder = new Pool(2000, smoke, false, 0.3); this.vapour = new Pool(3600, smoke, false, 0.7);
@@ -56,11 +56,20 @@ export class Effects {
   bubbles(at: V3) { if (Math.random() < 0.3) this.soft.emit({ at: [at[0] + some(0.2), at[1], at[2] + some(0.2)], v: [some(0.15), 1.2, some(0.15)], size: 0.04 + Math.random() * 0.05, seconds: 1.4, color: SNOW, dense: 0.5 }); }
   /** One picture's worth of steam that shoots out along a grate `width` metres long. Deadly, so it is dense and white where it burns. */
   steam(at: V3, width: number) {
-    const place = (deep: number): V3 => [at[0] + some(width / 2), at[1] + 0.02, at[2] + some(deep)], w = Math.max(width, 0.5);
-    for (let n = this.times(24 * w); n > 0; n--) this.vapour.emit({ at: place(0.3), v: [some(0.8), 6 + Math.random() * 4, some(0.6)], size: 0.35 + Math.random() * 0.3, seconds: 0.7 + Math.random() * 0.5, color: STEAM, grow: 1.7, drag: 2.6, dense: 0.72, long: 0.05 });
-    for (let n = this.times(42 * w); n > 0; n--) this.powder.emit({ at: place(0.28), v: [some(0.35), 8 + Math.random() * 4, some(0.25)], size: 0.32 + Math.random() * 0.16, seconds: 0.2 + Math.random() * 0.12, color: STEAM, grow: 1.6, drag: 1.5, dense: 0.95, long: 0.09 });
-    for (let n = this.times(16 * w); n > 0; n--) { const p = place(0.4); p[1] += 0.12 + Math.random() * 0.2; this.powder.emit({ at: p, v: [some(0.8), 1.5 + Math.random() * 2, some(0.6)], size: 0.6 + Math.random() * 0.3, seconds: 0.3 + Math.random() * 0.2, color: STEAM, grow: 1.4, dense: 0.6 }); }
-    for (let n = this.times(10 * w); n > 0; n--) this.soft.emit({ at: place(0.3), v: [some(1.6), 5 + Math.random() * 4, some(1.6)], size: 0.014 + Math.random() * 0.014, seconds: 0.5 + Math.random() * 0.4, color: STEAM, weight: 7, long: 0.02, dense: 0.8 });
+    // It comes up in plumes that wander along the grate. What rises together keeps together: speed, sway and thickness follow the place, not the single puff.
+    const w = Math.max(width, 0.5), t = this.clock, base = at[0] + at[2] * 7.3, hill = (u: number) => 0.5 + 0.3 * Math.sin(u * 2.1 + Math.sin(t * 0.9 + u * 0.7) * 1.1) + 0.2 * Math.sin(u * 4.7 - t * 1.7 + 2);
+    const puff = (pool: Pool, share: number, p: (much: number) => Omit<Puff, 'at' | 'color'>) => { for (let n = this.times(share * w); n > 0; n--) {
+      const x = some(width / 2), u = x + base, much = hill(u); if (Math.random() > 0.72 + much * 0.4) continue;
+      const q = p(much); q.v[0] += (hill(u + 0.2) - hill(u - 0.2)) * 1.1 + Math.sin(u * 0.8 + t * 1.6) * 0.35; const since = Math.random() * this.dt; // Some of it came out earlier in this picture; without that slow pictures show it in rows.
+      pool.emit({ at: [at[0] + x + q.v[0] * since, at[1] + 0.02 + q.v[1] * since, at[2] + some(0.35)], color: STEAM, ...q });
+    } };
+    // The body: wide, thin veils, many behind each other. They lose density as they swell.
+    puff(this.vapour, 15, (m) => ({ v: [some(0.3), 5.6 + m * 3.4 + Math.random(), some(0.5)], size: 0.6 + Math.random() * 0.4, seconds: 0.7 + m * 0.25 + Math.random() * 0.25, grow: 1.5, drag: 2.5, dense: 0.5 + m * 0.2, long: 0.12 }));
+    // The jets at the slats: narrow and white, gone before one can make out their shape.
+    puff(this.powder, 22, (m) => ({ v: [some(0.25), 6 + m * 5 + Math.random(), some(0.2)], size: 0.45 + Math.random() * 0.25, seconds: 0.18 + m * 0.08 + Math.random() * 0.08, grow: 1.8, drag: 1.5, dense: 0.34 + m * 0.18, long: 0.16 }));
+    // A soft bank over the whole grate, so that no gap looks safe.
+    puff(this.powder, 13, () => ({ v: [some(0.4), 2 + Math.random() * 1.6, some(0.4)], size: 0.85 + Math.random() * 0.45, seconds: 0.4 + Math.random() * 0.2, grow: 1, dense: 0.5, long: 0.12 }));
+    for (let n = this.times(10 * w); n > 0; n--) this.soft.emit({ at: [at[0] + some(width / 2), at[1] + 0.02, at[2] + some(0.3)], v: [some(1.6), 5 + Math.random() * 4, some(1.6)], size: 0.014 + Math.random() * 0.014, seconds: 0.5 + Math.random() * 0.4, color: STEAM, weight: 7, long: 0.02, dense: 0.8 });
   }
   /** Thin breath over a grate that is shut. */
   wisp(at: V3, width: number, much = 1) { for (let n = this.times(1.6 * width * much); n > 0; n--) this.vapour.emit({ at: [at[0] + some(width / 2), at[1] + 0.05, at[2] + some(0.35)], v: [some(0.15), 0.35 + Math.random() * 0.4 * much ** 0.6, some(0.15)], size: 0.45 + Math.random() * 0.4, seconds: 1.1 + Math.random() * 0.9, color: STEAM, grow: 0.8, dense: 0.1 + Math.min(0.2, much * 0.04) }); }
@@ -92,7 +101,7 @@ export class Effects {
     if (Math.random() < 0.7 * power) this.powder.emit({ at: [at.x + some(9) - push[0], at.y - 2.6 + Math.random() * 1.6, at.z + some(9) - push[2]], v: [push[0] * 5, some(0.3), push[2] * 5], size: 0.9 + Math.random(), seconds: 1.1, color: SNOW, grow: 1.4, dense: 0.13, long: 0.12 });
   }
   update(dt: number) {
-    this.dt = dt; this.soft.update(dt, 0.9); this.bright.update(dt, 0.9); this.powder.update(dt, 1); this.vapour.update(dt, 1);
+    this.dt = dt; this.clock += dt; this.soft.update(dt, 0.9); this.bright.update(dt, 0.9); this.powder.update(dt, 1); this.vapour.update(dt, 1);
     this.ringTime += dt;
     const r = this.ringTime / 0.8;
     this.ring.visible = r < 1; this.ring.scale.setScalar(1 + r * 12); (this.ring.material as MeshBasicNodeMaterial).opacity = 0.22 * (1 - r) ** 2;

@@ -1,6 +1,7 @@
 import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RenderTarget, RepeatWrapping, RGBAFormat, UnsignedByteType, type Texture } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { place, Step } from './light-screen';
+import { cookWaves } from './nature-waves';
 import { abs, clamp, cos, dot, exp, float, floor, Fn, fract, If, length, Loop, max, min, mix, mod, pow, sin, smoothstep, sqrt, step, vec2, vec3, vec4, type N } from './tsl';
 
 /** Shapes that the graphics card works out once at the start, seamless and finer than a photograph. Shared by all ice and snow. */
@@ -15,8 +16,14 @@ export const COOKED: { readonly snow: N; readonly cliff: N; readonly inside: N }
 /** Metres that the snow covers before it repeats, and how high it is. */
 export const SNOW_TILE = 7.5, SNOW_HIGH = 0.075;
 
+/** Packed snow on flat things, from two readings of the picture above. X is the way of the wind, `at` is in metres. `fine`: ridges and scales a hand high and less; `wide`: low drifts, metres long. Without its small shapes, or they would be boulders. RG of both: lean, B: height, 0.32 on average, A: how open. */
+export const packed = (at: N): { fine: N; wide: N; /** How it leans, for a skin: the ridges die out on the smooth back of a drift. */ lean: N } => {
+  const p = at.div(SNOW_TILE).toVar(), fine = COOKED.snow.sample(p.mul(1.4)).toVar(), wide = COOKED.snow.sample(p.mul(0.27).add(vec2(0.37, 0.61))).level(4).toVar(), g = fine.rg.mul(smoothstep(0.24, 0.48, wide.b).mul(0.75).add(0.15)).add(wide.rg.mul(1.1));
+  return { fine, wide, lean: vec3(g.x, 0, g.y) };
+};
+
 /** A function of the shader, so that its lines are there only once. `takes`: a letter for each input, 2 for a vec2 and 1 for a number. */
-const word = (name: string, type: string, takes: string, body: (...a: N[]) => N): ((...a: N[]) => N) => Fn((a: N[]) => body(...a)).setLayout({ name, type, inputs: [...takes].map((t, n) => ({ name: `i${n}`, type: t === '2' ? 'vec2' : 'float' })) });
+export const word = (name: string, type: string, takes: string, body: (...a: N[]) => N): ((...a: N[]) => N) => Fn((a: N[]) => body(...a)).setLayout({ name, type, inputs: [...takes].map((t, n) => ({ name: `i${n}`, type: t === '2' ? 'vec2' : 'float' })) });
 const hash = word('cookHash', 'float', '2', (p) => { const q = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar(); q.addAssign(dot(q, q.yzx.add(33.33))); return fract(q.x.add(q.y).mul(q.z)); });
 const hash2 = (p: N): N => vec2(hash(p.add(17.3)), hash(p.add(91.7)));
 const value = word('cookValue', 'float', '221', (p, per, s) => {
@@ -25,7 +32,7 @@ const value = word('cookValue', 'float', '221', (p, per, s) => {
 });
 const fbm = word('cookFbm', 'float', '221', (u, per, s) => { let v: N = float(0); for (let n = 0; n < 5; n++) v = v.add(value(u.mul(per).mul(2 ** n), per.mul(2 ** n), s.add(n * 13)).mul(0.5 ** (n + 1))); return v.div(0.97); });
 /** x: distance to the nearest edge between cells, y: to the middle, z: chance of the cell. */
-const cells = word('cookCells', 'vec3', '221', (u, per, s) => {
+export const cells = word('cookCells', 'vec3', '221', (u, per, s) => {
   const p = u.mul(per).toVar(), i = floor(p).toVar(), a = float(9).toVar(), b = float(9).toVar(), id = float(0).toVar();
   for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
     const c = i.add(vec2(x, y)).toVar(), m = mod(c, per).add(s).toVar(), q = c.add(0.1).add(hash2(m).mul(0.8)).sub(p).toVar(), d = dot(q, q).toVar();
@@ -33,7 +40,7 @@ const cells = word('cookCells', 'vec3', '221', (u, per, s) => {
   }
   return vec3(sqrt(b).sub(sqrt(a)), sqrt(a), id);
 });
-const v2 = (x: number, y = x) => vec2(x, y), wave = (u: N, per: N, s: number): N => fbm(u, per, float(s));
+export const v2 = (x: number, y = x) => vec2(x, y), wave = (u: N, per: N, s: number): N => fbm(u, per, float(s));
 
 const snow = (u: N): N => {
   const w = u.add(vec2(wave(u, v2(4), 3), wave(u, v2(4), 9)).sub(0.5).mul(vec2(0.09, 0.05))).toVar();
@@ -69,12 +76,15 @@ const inside = (u: N): N => {
   return vec4(min(cracks, 1), min(bubbles, 1), smoothstep(0.36, 0.72, wave(w, v2(4, 6), 40)).mul(wave(u, v2(9, 40), 41).mul(0.45).add(0.55)), wave(u, v2(24), 50));
 };
 
+/** Paints a seamless picture once. */
+export type Paint = (size: number, type: typeof HalfFloatType | typeof UnsignedByteType, inputs: Record<string, unknown>, how: (u: Record<string, N>, at: N) => N, anisotropy?: number) => RenderTarget;
+
 /** Works the pictures out; they stay for the next level. */
 export function cook(renderer: WebGPURenderer) {
   if (COOKED.snow.value !== COOKED.snow.none) return;
   const before = renderer.getRenderTarget();
-  const paint = (size: number, type: typeof HalfFloatType | typeof UnsignedByteType, inputs: Record<string, unknown>, how: (u: Record<string, N>, at: N) => N): RenderTarget => {
-    const t = new RenderTarget(size, size, { type, format: RGBAFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 8 }), s = new Step(inputs, how);
+  const paint: Paint = (size, type, inputs, how, anisotropy = 8) => {
+    const t = new RenderTarget(size, size, { type, format: RGBAFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy }), s = new Step(inputs, how);
     s.draw(renderer, t); s.dispose(); return t;
   };
   /** From heights: the way it leans, the height, and how deep a place lies between its neighbours. */
@@ -88,6 +98,6 @@ export function cook(renderer: WebGPURenderer) {
     raw.dispose(); return t.texture;
   };
   COOKED.snow.value = lean(2048, snow, SNOW_TILE, SNOW_HIGH, false); COOKED.cliff.value = lean(1024, cliff, 10.9, 2.1, true);
-  COOKED.inside.value = paint(1024, UnsignedByteType, {}, (_, u) => inside(u)).texture;
+  COOKED.inside.value = paint(1024, UnsignedByteType, {}, (_, u) => inside(u)).texture; cookWaves(paint);
   renderer.setRenderTarget(before);
 }

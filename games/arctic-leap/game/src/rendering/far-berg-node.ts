@@ -1,11 +1,11 @@
 import { Mesh, type BufferGeometry } from 'three';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cameraPosition, dFdx, dFdy, float, Fn, fwidth, If, mix, normalWorldGeometry, positionWorld, select, smoothstep, vec2, vec3 } from 'three/tsl';
-import { DAYLIGHT, underSky, type LightProfile } from './light';
+import { DAYLIGHT, type LightProfile } from './light';
 import { skyHash2D as hash, skyNoise2D as noise } from './shaders/noise';
-import { HORIZON_RISE } from './sky';
 import { BERG_AIR } from './film';
-import { atmosphericResponseNode, daylightHazeNode } from './webgpu-lighting';
+import { horizonNode, skyShade } from './horizon-node';
+import { daylightHazeNode } from './shaders/atmosphere';
 import type { QualityName } from './quality';
 
 /** Ice breaks off in upright slabs: a lean for the slab at this place, and how close its edge is. */
@@ -29,8 +29,8 @@ export function createFarBergNodeMaterial(quality: QualityName = 'medium', light
   const material = new MeshBasicNodeMaterial({ fog: false });
   const sunwards = vec3(light.sun.direction.x, light.sun.direction.y, light.sun.direction.z);
   const sunColor = vec3(light.sun.color.r, light.sun.color.g, light.sun.color.b);
-  // Colours in the shade have to be dimmed at night, or they would glow.
-  const dim = (r: number, g: number, b: number) => vec3(...underSky(light, r, g, b));
+  // The shade has the colour of this sky: blue by day, grey under clouds, violet under a low sun.
+  const shade = vec3(...skyShade(light));
   material.colorNode = Fn(() => {
     const local = attribute('aLocal', 'vec4'), world = positionWorld;
     const view = world.sub(cameraPosition).toVar(), distance = view.length().toVar(), smoothed = normalWorldGeometry.normalize().toVar();
@@ -67,7 +67,7 @@ export function createFarBergNodeMaterial(quality: QualityName = 'medium', light
     const { x: sunX, z: sunZ } = light.sun.direction, turned = n.xz.dot(vec2(sunX, sunZ)).mul(0.36).add(n.xz.dot(vec2(-sunZ, sunX)).mul(0.32)).add(0.80);
     const open = mix(float(1), smoothstep(-0.05, 0.30, local.w).mul(0.45).add(0.55).mul(smoothstep(0, 0.22, big.y).oneMinus().mul(middle).mul(sharp).mul(0.30).oneMinus()), wall).toVar();
     const color = mix(vec3(0.86, 0.90, 0.94), ice, exposed)
-      .mul(sunColor.mul(sun).mul(open).add(dim(0.24, 0.38, 0.58).mul(n.y.mul(0.35).add(0.65)).mul(mix(float(0.8), float(1), rough)).mul(turned).mul(open).mul(mix(vec3(1, 1, 1), vec3(0.72, 1, 1.18), exposed)))).toVar();
+      .mul(sunColor.mul(sun).mul(open).add(shade.mul(n.y.mul(0.35).add(0.65)).mul(mix(float(0.8), float(1), rough)).mul(turned).mul(open).mul(mix(vec3(1, 1, 1), vec3(0.72, 1, 1.18), exposed)))).toVar();
     // Cracks, veins and wet ice take a share of the light on the wall, so they stay darker than the wall in the shade and at night too.
     color.mulAssign(mix(vec3(1, 1, 1), vec3(0.22, 0.48, 0.66), crack.mul(0.75)));
     // Old meltwater has frozen into a few clear blue veins, which run down the wall.
@@ -81,15 +81,6 @@ export function createFarBergNodeMaterial(quality: QualityName = 'medium', light
     return mix(color, horizonNode(view, light), haze);
   })();
   return material;
-}
-
-/** What the sky shows just above the horizon in this direction: horizonRadiance of sky.ts, which the painted land fades to as well. */
-function horizonNode(view: Node<'vec3'>, light: LightProfile): Node<'vec3'> {
-  const { horizon, middle, zenith, glow } = light.sky, h = HORIZON_RISE, a = 1 - Math.exp(-h * 8), b = 1 - Math.exp(-h * 1.5);
-  const clear = (i: 0 | 1 | 2) => (horizon[i] * (1 - a) + middle[i] * a) * (1 - b) + zenith[i] * b;
-  const { x, y, z } = light.sun.direction, cosine = view.xz.normalize().dot(vec2(x, z)).add(h * y);
-  const { molecular, aerosol } = atmosphericResponseNode(float(h), cosine);
-  return vec3(clear(0), clear(1), clear(2)).mul(molecular).add(vec3(glow[0], glow[1], glow[2]).mul(aerosol));
 }
 
 /** Borrow existing geometry. The returned mesh owns only its new material.
