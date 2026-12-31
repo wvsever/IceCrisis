@@ -31,6 +31,6 @@ LBS-01 to LBS-08 have a first version in one branch, at the owner's request to i
 
 ## Next
 1. Left of the [findings of the review](../../common/docs/review-findings.md): P6 and P8, and the rest of P9. The others are fixed, not yet reviewed by someone else.
-2. VA, V0 and V1 of the visuals: the repairs, the route for Factory content, and a baseline on a real graphics card.
+2. VA and V0 of the visuals are built: the repairs and the route for Factory content. Next is V1, a baseline on a real graphics card.
 3. V2 light, then V3 ice, V4 water and V6 the bay with the glacier.
 4. Beside it, play with people: when bears go out, how often a match ends in a draw.

@@ -57,12 +57,12 @@ Found sound: equal starts, no overlapping floes, climbing out, prediction, repea
 | P3 | high | With a full room the result heading is scrolled out of sight | Focus without scrolling; fold the controls away in a room | fixed |
 | P4 | medium | The alarm "The cub is in the water" is cut off at the edge of the screen | Keep the whole label inside, by its real width | fixed |
 | P5 | medium | Render objects pile up on shared materials when ice is rebuilt or breaks, until the page is reloaded | Send `dispose` for the mesh too | fixed |
-| P6 | medium | White text and meters on snow: contrast about 1.1 to 1.7 to 1 without the shadow | Dark plates by default, a strong alarm colour | open |
+| P6 | medium | White text and meters on snow: contrast about 1.1 to 1.7 to 1 without the shadow | Dark plates by default, a strong alarm colour | fixed |
 | P7 | medium | Automatic quality only goes down; a steady 30 pictures a second ends at the lowest | Let it recover; record it with the pictures | fixed |
-| P8 | medium | Aim, prompts and calls for help are not read out; volume and leaving cannot be reached during a match | Live regions, a pause menu, wider reduced motion | open |
-| P9 | low | Good sound when a fish is lost with its ice; "breaks in 0"; sinking ice looks usable; only the own bear has fur; signs are not coloured in the match; no way out after repeated loss of the graphics; no real late picture of Arctic Rescue | One small change each | partly: sound, countdown and sinking ice |
+| P8 | medium | Aim, prompts and calls for help are not read out; volume and leaving cannot be reached during a match | Live regions, a pause menu, wider reduced motion | mostly: prompts and alarms are read out, Escape opens a menu; aim is not read out and reduced motion is as before |
+| P9 | low | Good sound when a fish is lost with its ice; "breaks in 0"; sinking ice looks usable; only the own bear has fur; signs are not coloured in the match; no way out after repeated loss of the graphics; no real late picture of Arctic Rescue | One small change each | mostly: sound, countdown, sinking ice, colours of signs, a way out after lost graphics. Open: fur for all bears (V5), a late picture of Arctic Rescue |
 
-What looks wrong before any new asset: the vein pattern in water and snow, cracks that read as smears, icebergs cut off hard at the sea and repeated, a storm without snow or danger, shelters that are plain cones, swimmers without a waterline, and a cub that is often out of the picture.
+Repaired since: the vein pattern, cracks, the storm, shelters and the waterline of swimmers. Left: icebergs of ordinary builds and the cub in the picture. What the reviewers saw: the vein pattern in water and snow, cracks that read as smears, icebergs cut off hard at the sea and repeated, a storm without snow or danger, shelters that are plain cones, swimmers without a waterline, and a cub that is often out of the picture.
 
 ## Tests
 The browser check played at 800 px and so missed P1; it now plays at 960 px, measures the shape of the picture and holds Space when the match ends. The rooms are now tested with the real prediction over a second round, a reconnect and a filled queue, and the mission with an idle person and with a guide who leaves.

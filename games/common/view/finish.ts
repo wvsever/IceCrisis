@@ -5,6 +5,8 @@ import { shownOf } from '../../ice-race/src/view/film.ts';
 
 /** How thick the air is: 0.002 on a clear day, 0.02 in a storm. Hazards nearby stay visible in both. */
 export const haze = uniform(0.0024);
+/** The haze of a calm day. Real land kilometres away needs clearer air than a few icebergs. */
+export const AIR = { ordinary: 0.0022, wide: 0.00009 };
 const { r, g, b } = new Color(0xb9cad6).getRGB(new Color(), SRGBColorSpace);
 export const hazeColor = vec3(r, g, b);
 /** Haze over a finished colour. */
