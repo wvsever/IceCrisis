@@ -27,5 +27,5 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: test "$(git rev-parse HEAD)" = "$HEAD"
       - name: Verify receipt rules without credentials
-        working-directory: 3d-factory
+        working-directory: 3d-factory/release
         run: python3 -m unittest -v test_verify_acceptance test_acceptance_evidence test_acceptance_revocation test_acceptance_set test_revocation_witness

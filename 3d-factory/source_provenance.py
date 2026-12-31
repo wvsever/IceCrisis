@@ -4,6 +4,10 @@ The operator independently pins the source-attester policy and structural archiv
 This does not enroll keys, prove the report was executed in GitHub Actions, rerun
 Blender, or grant production acceptance.
 """
+from pathlib import Path
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parent / "release"))  # dormant release code
 from acceptance_evidence import POLICY_LIMIT, verify_archive
 from acceptance_revocation import decode, verify_signature
 from historical_impact import historical_closure, tree_identity
