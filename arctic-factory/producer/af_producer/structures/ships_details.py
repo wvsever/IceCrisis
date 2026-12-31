@@ -22,14 +22,15 @@ def noise(k, key, u, v):
     return np.clip((out - .5) * 1.5 + .5, 0, 1)
 
 
-def crust(k, base, n, cover, thick, uv, key, grain=(.5, .8), under=WHITE, surface="ice"):
+def crust(k, base, n, cover, thick, uv, key, grain=(.5, .8), under=WHITE, surface="ice", e=None):
     """Ice frozen onto a surface given as a grid of points and normals. `cover` runs from 0 (bare) to 1 (thick all over); the
     ice dips under the surface where there is none, so its edge is as ragged as the noise. `uv` in metres, `thick` may vary by point.
-    Only its thin rim shows the paint `under` it; the rest is milky."""
+    Only its thin rim shows the paint `under` it; the rest is milky. `e` gives the share of the thickness directly instead of `cover`."""
     base, n, uv = np.asarray(base, np.float64), np.asarray(n, np.float64), np.asarray(uv, np.float64)
     fine = noise(k, (key, "f"), uv[..., 0] / .27, uv[..., 1] / .36) if k.detail == 0 else .5
-    cover = np.asarray(cover); e = np.where(cover > .05, cover * 1.35 - noise(k, key, uv[..., 0] / grain[0], uv[..., 1] / grain[1]) + (fine - .5) * .3, -1)
-    p = base + n * (thick * np.where(e > 0, np.clip(e, 0, 1.2) ** .8 * (.8 + .4 * np.asarray(fine)) + .04, np.clip(e * 3, -.4, 0)))[..., None]
+    if e is None:
+        cover = np.asarray(cover); e = np.where(cover > .05, cover * 1.35 - noise(k, key, uv[..., 0] / grain[0], uv[..., 1] / grain[1]) + (fine - .5) * .3, -1)
+    p = base + n * (thick * np.where(e > 0, np.clip(e, 0, 1.2) ** .8 * (.8 + .4 * np.asarray(fine)), np.clip(e * 3, -.4, 0)))[..., None]
     w = (.55 + .45 * smooth(.0, .14, e))[..., None]; tint = np.asarray(under) * (1 - w) + np.asarray(FROST) * w; wear = MILK + .13 * w[..., 0]
     on = e > 0; keep = on[:-1, :-1] | on[1:, :-1] | on[:-1, 1:] | on[1:, 1:]
     if keep.any():
@@ -37,51 +38,96 @@ def crust(k, base, n, cover, thick, uv, key, grain=(.5, .8), under=WHITE, surfac
 
 
 def hull_ice(k, h, z0, z1, drop, thick, key, strength=1.0, side=(1, -1), line=None, inside=.35, cap=(.06, .08), fade=.35, icicles=.4, under=WHITE, lid=WHITE):
-    """Spray frozen over the plate edge: down the outside, across the cap rail and a little way inside. Fades out towards z1.
-    under and lid: the paint of the shell and of the cap rail."""
+    """Spray frozen over the plate edge: across the cap rail, a little way inside, and down the outside in tongues of uneven length
+    that run out to nothing, with icicles from their tips. Fades out towards z1. under and lid: the paint of the shell and of the cap rail."""
     if k.detail == 2:
         return
-    line = line or h.top; a, b = (float(h.s_of(z, h.level(z, line))) for z in (z0, z1)); size = pick(k, max(.10, abs(z1 - z0) / 170), .6)
-    s = np.linspace(a, b, max(6, int(abs(z1 - z0) / size))); yt = line(s); m = pick(k, 9, 3); v = np.linspace(1, 0, m) ** 1.3 * drop; o, up = cap
-    out_n = h.normal(s, yt); flat = unit(out_n * (1, 0, 1)).astype(np.float64); inn = h.inner(s, yt)
-    rows = [h.point(s, np.maximum(yt - q, .3)) + h.normal(s, np.maximum(yt - q, .3)) * .004 for q in v[:-1]]
-    norm = [h.normal(s, np.maximum(yt - q, .3)) for q in v[:-1]]; near = [1 - q / drop for q in v[:-1]]
-    for p, q, c in ((h.point(s, yt) + flat * o, flat, 1.0), (h.point(s, yt) + flat * o + (0, up, 0), flat + (0, 1, 0), 1.0),
-                    (inn - flat * o + (0, up, 0), (0, 1, 0) - flat, .95), (inn - flat * o, -flat, .8), (h.inner(s, yt - inside), -flat, .1)):
-        rows.append(p); norm.append(unit(np.broadcast_to(q, p.shape)).astype(np.float64)); near.append(c)
-    base, n = np.stack(rows), np.stack(norm); near = np.array(near)[:, None]; along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(base[m], axis=0), axis=1))])
-    down = np.concatenate([-v[:-1], [0, .08, .2, .28, .28 + inside]]); uv = np.stack(np.broadcast_arrays(along[None], down[:, None]), -1)
-    t = np.linspace(0, 1, len(s)); cover = (.12 + .88 * near ** 1.8) * strength * (1 - smooth(1 - fade, 1, t)) * (1 - .35 * t)
+    line = line or h.top; a, b = (float(h.s_of(z, h.level(z, line))) for z in (z0, z1)); size = pick(k, max(.10, abs(z1 - z0) / 170), float(np.clip(abs(z1 - z0) / 30, .25, .6)))
+    s = np.linspace(a, b, max(6, int(abs(z1 - z0) / size))); yt = line(s); m = pick(k, 8, 3); o, up = cap; t = np.linspace(0, 1, len(s))
+    out_n = h.normal(s, yt); flat = unit(out_n * (1, 0, 1)).astype(np.float64); inn = h.inner(s, yt); edge = h.point(s, yt) + flat * o
+    along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(edge, axis=0), axis=1))]); g = max(1.0, drop / .5) ** .6
     heavy = noise(k, (key, "heavy"), along / 2.3, 0 * along); broken = noise(k, (key, "broken"), along / .9, 0 * along)      # great lumps, thin glaze and bare gaps in turn
-    cover = cover * (.35 + .8 * smooth(.12, .5, .6 * heavy + .4 * broken)); body = thick * (.3 + 1.5 * heavy ** 1.5)
-    paint = np.where((np.arange(len(base)) < m - 1)[:, None, None], under, lid)
+    tongue = noise(k, (key, "tongue"), along / (.5 * g), 0 * along); ripple = noise(k, (key, "ripple"), along / (.21 * g), 0 * along)
+    ends = strength * (1 - smooth(1 - fade, 1, t)) * (1 - .35 * t); lip = np.clip(ends * 1.5 * (.35 + .8 * smooth(.12, .5, .6 * heavy + .4 * broken)) - .28 - .3 * broken, -.4, 1)
+    fall = drop * np.clip(ends, 0, 1) * smooth(0, .35, lip) * (.10 + .55 * heavy ** 1.4 + .75 * tongue ** 1.8 * (.35 + heavy) + .16 * ripple) + .012   # how far it has run down
+    nose = np.sqrt(smooth(-.03, .45 * g, along)); fall = fall * nose; body = thick * (.3 + 1.5 * heavy ** 1.5) * nose + pick(k, 0, .02)      # rounded off at the stem
+    rows, norm, e, down = [], [], [], []
+    for v in np.linspace(1, 0, m) ** 1.25:
+        q = np.minimum(fall * v, yt - .3); rows.append(h.point(s, yt - q) + h.normal(s, yt - q) * .004 + flat * (o * .85 * (1 - v) ** 2.5))
+        norm.append(h.normal(s, yt - q)); e.append(np.where(lip > 0, lip * (1 - v ** 2.2), lip)); down.append(-q)
+    for p, q, c, x in ((edge, flat, 1.0, .0), (edge + (0, up, 0), flat + (0, 1, 0), 1.0, .08), (inn - flat * o + (0, up, 0), (0, 1, 0) - flat, .9, .2),
+                       (inn - flat * o, -flat, .7, .28), (h.inner(s, yt - inside * .5), -flat, .75 * tongue - .1, .28 + inside * .5), (h.inner(s, yt - inside), -flat, .5 * tongue - .45, .28 + inside)):
+        rows.append(p); norm.append(unit(np.broadcast_to(q, p.shape)).astype(np.float64)); e.append(np.where(lip > 0, lip * c, lip)); down.append(0 * s + x)
+    base, n = np.stack(rows), np.stack(norm); uv = np.stack(np.broadcast_arrays(along[None], np.stack(down)), -1)
+    e = np.stack(e); e = np.where(lip > 0, e - .5 * noise(k, (key, "rim"), uv[..., 0] / .3, uv[..., 1] / .16) * (1 - smooth(.05, .45, lip)), e)      # ragged where it thins out
+    paint = np.where((np.arange(len(base)) < m)[:, None, None], under, lid)
     for sg in side:
         with k.mirror() if sg < 0 else k.at():
-            crust(k, base, n, cover, body, uv, (key, sg), (.62, 1.9), paint)
-            if icicles and k.detail == 0:
-                q = h.point(s, yt) + flat * (o + thick * .4) - (0, .02, 0)
-                for i in range(0, len(s) - 9, 8):
-                    k.icicles(q[i], q[i + 8], icicles * (1 - .8 * t[i]), (key, sg, i), .10, min(.95, 1.5 * strength * float(heavy[i + 4])) * (1 - .6 * t[i]), FROST, .55)
+            crust(k, base, n, None, body, uv, (key, sg), under=paint, e=e)
+            if icicles and k.detail == 0:                           # from the tips of the tongues, or from the lip where nothing ran down
+                q = np.where((fall > .05)[:, None], base[1] + n[1] * (body * .25)[:, None], edge - (0, .01, 0))
+                for i in range(0, len(s) - 3, 3):
+                    if lip[i:i + 4].min() > .06:
+                        k.icicles(q[i], q[i + 3], icicles * (1 - .8 * t[i]), (key, sg, i), .09, min(.95, 1.5 * strength * float(heavy[i + 1])) * (1 - .6 * t[i]), FROST, .55)
 
 
-def glaze(k, points, r, key, bar=.024, drops=.22, cover=.8, spacing=.16):
-    """Lumpy ice round a rail, wire or pipe, thicker below, with icicles. Nothing on the coarsest level."""
+def foot_ice(k, base, top, y, height, ice, holes, key, under=WHITE):
+    """Spray frozen in one sheet round the foot of a deckhouse: a rounded, lumpy bank on the deck that wraps the corners and runs out upwards.
+    ice: {edge: strength}; holes: {edge: [(u0, v0, u1, v1)]}, windows and doors that stay clear."""
+    count = len(base); on = [ice.get(i, 0) > 0 for i in range(count)]
+    if k.detail == 2 or not any(on):
+        return
+    first = next((i for i in range(count) if on[i] and not on[i - 1]), 0); run = []
+    for i in range(count):
+        if not on[(first + i) % count]:
+            break
+        run.append((first + i) % count)
+    size = [float(np.linalg.norm(base[(i + 1) % count] - base[i])) for i in run]; total = sum(size); c = pick(k, float(np.clip(total / 110, .07, .17)), .7)
+    lo, hi, n, far, clear, power, start = [], [], [], [], [], [], 0.0; tall = min(height, 1.6); nv = max(4, int(tall / min(c, .11 if k.detail == 0 else 9)) + 1)
+    v = np.concatenate([[-.07], np.linspace(0, 1, nv) ** 1.15 * tall]); knots, level = [], []
+    for j, i in enumerate(run):
+        a, b, d, f = base[i], base[(i + 1) % count], top[i], top[(i + 1) % count]; m = max(2, int(size[j] / c)); t = np.linspace(0, 1, m + 1)[0 if j == 0 else 1:, None]
+        g = (b - a) / size[j]; lo.append(a + (b - a) * t); hi.append(d + (f - d) * t); n.append(np.broadcast_to((-g[1], g[0]), (len(t), 2))); u = t[:, 0] * size[j]; far.append(start + u)
+        keep = np.full((len(v), len(u)), 9.0)
+        for q in holes.get(i, ()):
+            keep = np.minimum(keep, np.hypot(np.maximum(np.maximum(q[0] - u, u - q[2]), 0)[None], np.maximum(np.maximum(q[1] - v, v - q[3]), 0)[:, None]))
+        clear.append(keep); knots.append(start + size[j] / 2); level.append(ice[i]); start += size[j]
+    lo, hi, n, far, clear = np.concatenate(lo), np.concatenate(hi), np.concatenate(n), np.concatenate(far), np.concatenate(clear, 1)
+    raw = n.copy(); w = np.exp(-((far[:, None] - far[None]) / .16) ** 2); n = w @ n / w.sum(1)[:, None]; n = n / np.maximum(np.linalg.norm(n, axis=1), .2)[:, None]
+    n = n / np.clip((n * raw).sum(1), .7, 1)[:, None]                 # keeps clear of the walls beside a corner
+    power = np.interp(far, knots, level); taper = np.ones(len(far)); r = min(.9, total / 5)
+    if not all(on):
+        taper = smooth(0, r, far) * smooth(0, r, total - far)
+    x = 0 * far; big, mid, small = noise(k, (key, "a"), far / 1.3, x), noise(k, (key, "b"), far / .45, x), noise(k, (key, "c"), far / .19, x)
+    reach = np.minimum(tall, .16 + .95 * power) * (.30 + .75 * big + .35 * mid * big + .14 * small) * taper + .02     # height of the bank
+    up = np.maximum(v, 0)[:, None] / reach[None]; lumps = noise(k, (key, "l"), np.broadcast_to(far, up.shape) / .42, np.broadcast_to(v[:, None], up.shape) / .33)
+    e = np.where(up < 1, np.sqrt(np.clip(1 - up ** 1.7, 0, 1)) * (.55 + .6 * lumps), np.clip(1 - up, -.4, 0)); warm = smooth(.02, .2, clear)
+    e = np.where(warm < .3, -.2, e * warm)
+    thick = (.05 + .17 * np.clip(power, 0, .8) * (.45 + .9 * big)) * taper * (1 + .55 * np.clip(1 - up, 0, 1) ** 2)
+    f = v[:, None, None] / height; p = lo[None] * (1 - f) + hi[None] * f; grid = np.stack([p[..., 0], np.broadcast_to(y + v[:, None], up.shape), p[..., 1]], -1)
+    nn = np.broadcast_to(np.stack([n[:, 0], 0 * far, n[:, 1]], -1), grid.shape).copy(); nn[..., 1] = .35 * np.clip(up, 0, 1)
+    crust(k, grid, nn, None, thick, np.stack(np.broadcast_arrays(far[None], -v[:, None]), -1), key, under=under, e=e)
+
+
+def glaze(k, points, r, key, bar=.024, drops=.22, cover=.8, spacing=.16, whole=False):
+    """Lumpy ice round a rail, wire or pipe, thicker below, with icicles; `whole` leaves no gaps but thins towards the ends.
+    Nothing on the coarsest level."""
     if k.detail == 2:
         return
     p = np.array(points, np.float64); far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
     m = max(3, int(far[-1] / pick(k, .14, .8)) + 1); s = np.linspace(0, far[-1], m); q = np.stack([np.interp(s, far, p[:, i]) for i in range(3)], 1)
     f = np.clip(noise(k, key, s / .5, 0 * s) * (.4 + cover) + .25 * (noise(k, (key, 2), s / .17, 0 * s) - .5), 0, 1)
-    rad = np.where(f > 1 - cover, bar + r * f, bar * .5); rad[[0, -1]] = bar * .5
+    rad = bar + r * (.3 + .7 * f) * smooth(0, 1.5, np.minimum(s, far[-1] - s)) if whole else np.where(f > 1 - cover, bar + r * f, bar * .5); rad[[0, -1]] = bar * .5
     spar(k, q - np.outer(rad * .45, (0, 1, 0)), rad, "ice", FROST, MILK, pick(k, 7, 4), False)
     if k.detail == 0 and drops:
         for i in range(0, m - 7, 7):
             k.icicles(q[i] - (0, r * .6, 0), q[i + 7] - (0, r * .6, 0), drops, (key, i), spacing, cover * .9, FROST, .5)
 
 
-def frosted_rail(k, points, height, key, r=.045, bars=(1.0, .66), drops=.2, cover=.8):
+def frosted_rail(k, points, height, key, r=.045, bars=(1.0, .66), drops=.2, cover=.8, whole=False):
     """Ice on a hand rail that was drawn along `points` at deck level."""
     for f in bars if k.detail == 0 else bars[:1]:
-        glaze(k, [np.add(p, (0, height * f, 0)) for p in points], r, (key, f), drops=drops * (1 if f == bars[0] else .6), cover=cover)
+        glaze(k, [np.add(p, (0, height * f, 0)) for p in points], r, (key, f), drops=drops * (1 if f == bars[0] else .6), cover=cover, whole=whole)
 
 
 def lump(k, p, size, key, wear=MILK, surface="ice", tint=FROST):
