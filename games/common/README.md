@@ -9,11 +9,12 @@ What [Last Bear Standing](../last-bear-standing/README.md) and [Arctic Rescue](.
 | `view/` | Drawing, sound, input, HUD and menu. `client.ts` runs a game that is described as one object |
 | `tests/`, `e2e/` | Checks that both games run |
 
-It uses these files of [Ice Race](../ice-race/README.md) without changing them: `server/socket.ts`, `src/net/protocol.ts` and `src/view/{renderer,prepare,film,sky,noise,frozen,rocks}.ts`. Whoever changes one of them should run the tests of all three games; the workflow of the games on foot starts for them too.
+It uses these files of [Ice Race](../ice-race/README.md) without changing them: `server/socket.ts`, `src/net/protocol.ts` and `src/view/{renderer,prepare,picture,film,sky,noise,frozen,rocks,ice-shapes}.ts`; each game names the files that its own scenery uses. Whoever changes one of them should run the tests of all three games; the workflow of the games on foot starts for them too.
 
 The coat of the bears uses `game/src/rendering/fur-base.ts` of [Arctic Leap](../arctic-leap/README.md), unchanged, and the types in its `meshopt.d.ts`.
+
 ## Landscape of a development build
-An ordinary build has sea, sky and simple icebergs. A development build adds the landscape of the Arctic Factory: a glacier bay in Last Bear Standing, a rocky shore under mountains in Arctic Rescue. It is under review and not for release, and the menu says so. `content.ts` takes the folder named in `DEVELOPMENT_CONTENT`, checks every hash, and writes `dist-development/`; [how to make that folder](../../arctic-factory/runtime/README.md#a-landscape-in-a-game). The server and the rules never load it.
+An ordinary build has scenery made in code by each game. A development build adds the landscape of the Arctic Factory: a glacier bay in Last Bear Standing, a rocky shore under mountains in Arctic Rescue. It is under review and not for release, and the menu says so. `content.ts` takes the folder named in `DEVELOPMENT_CONTENT`, checks every hash, and writes `dist-development/`; [how to make that folder](../../arctic-factory/runtime/README.md#a-landscape-in-a-game). The server and the rules never load it.
 
 The [plan for photographic visuals](docs/photographic-visuals.md) says how native WebGPU and the Arctic Factory change that. Known faults are in the [findings of the review](docs/review-findings.md).
 
