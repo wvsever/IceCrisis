@@ -1,0 +1,116 @@
+name: Remote Factory landscape capture
+# One fixed view of an Arctic Factory landscape, asked for through the Remote Factory.
+# Review pictures for development; no acceptance. More views at once: arctic-factory-visual.yml.
+run-name: ${{ inputs.ref_correlation != '' && format('REF {0}', inputs.ref_correlation) || 'Remote Factory landscape capture' }}
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full SHA on main whose scene and renderer are used
+        type: string
+        required: true
+      scene:
+        description: Landscape
+        type: choice
+        options: [AF-LANDSCAPE-001]
+      camera:
+        description: Fixed camera of the landscape
+        type: choice
+        options: [fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam]
+      lighting:
+        description: Lighting profile
+        type: choice
+        options: [clear-daylight, neutral-overcast, golden-hour]
+      ref_correlation:
+        description: Filled in by the gateway (request ID and a random number); a label, no permission
+        type: string
+        default: ''
+  # A change of this file is tried out with the default view of the latest main.
+  pull_request:
+    paths: ['.github/workflows/remote-factory-landscape.yml']
+permissions:
+  contents: read
+concurrency:
+  group: remote-factory-landscape-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  HEAD_SHA: ${{ inputs.commit || github.event.pull_request.base.sha }}
+  SCENE: ${{ inputs.scene || 'AF-LANDSCAPE-001' }}
+  CASE: ${{ inputs.camera || 'fjord-overview' }}:${{ inputs.lighting || 'clear-daylight' }}
+  CORRELATION: ${{ inputs.ref_correlation }}
+  PYTHONDONTWRITEBYTECODE: '1'
+defaults:
+  run:
+    shell: bash
+jobs:
+  capture:
+    name: Build the landscape and draw one view
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BLENDER_VERSION: '4.5.14'
+      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+      PLAYWRIGHT_VERSION: '1.63.0'
+      PYTHONNOUSERSITE: '1'
+    steps:
+      - name: Check the inputs
+        id: names
+        run: |
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ -z "$CORRELATION" || "$CORRELATION" =~ ^rf-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}:[0-9a-f]{32}$ ]]
+          echo "artifact=ref-landscape-$([[ -n "$CORRELATION" ]] && echo "${CORRELATION%%:*}" || echo "$GITHUB_RUN_ID")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Only commits of main
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          git merge-base --is-ancestor "$HEAD_SHA" origin/main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: npm
+          cache-dependency-path: arctic-factory/runtime/package-lock.json
+      - name: Restore checksum-addressed Blender archive
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Restore pinned Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: arctic-factory-chromium-${{ runner.os }}-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
+      - name: Unpack the canonical Python
+        run: |
+          release="blender-$BLENDER_VERSION-linux-x64"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$release.tar.xz"
+          mkdir "$RUNNER_TEMP/blender"
+          tar -xJf "$RUNNER_TEMP/$release.tar.xz" -C "$RUNNER_TEMP/blender" "$release/${BLENDER_VERSION%.*}/python"
+          echo "BLENDER_PYTHON=$RUNNER_TEMP/blender/$release/${BLENDER_VERSION%.*}/python/bin/python3.11" >> "$GITHUB_ENV"
+      - name: Build the full landscape
+        run: |
+          "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --scene "$SCENE" --profile full --out "$RUNNER_TEMP/landscape"
+          python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["canonicalInterpreter"] is not True)' "$RUNNER_TEMP/landscape/build-report.json"
+      - name: Install the renderer
+        working-directory: arctic-factory/runtime
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --global --ignore-scripts --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          if playwright install-deps chromium --dry-run; then playwright install chromium; else playwright install --with-deps chromium; fi
+      - name: Draw and check
+        working-directory: arctic-factory/runtime
+        run: |
+          xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package "$RUNNER_TEMP/landscape/package" \
+            --out "$RUNNER_TEMP/view" --cases "$CASE" --size 1920x1080 --timeout 480
+          python3 ../tests/check_captures.py "$RUNNER_TEMP/view" --commit "$HEAD_SHA" --cases "$CASE" --size 1920x1080
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ steps.names.outputs.artifact }}
+          path: ${{ runner.temp }}/view
+          if-no-files-found: error
+          retention-days: 14

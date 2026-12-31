@@ -40,6 +40,17 @@ class Transport(unittest.TestCase):
         self.assertIs(payload["inputs"]["resource_report"], False)
         self.assertEqual(payload["inputs"]["commit"], "b" * 40)
 
+    def test_landscape_payload(self):
+        request = json.loads((ROOT / "examples/landscape-capture.request.json").read_bytes())
+        response = {**request, "status": "UNKNOWN", "requestSha256": "a" * 64,
+                    "resolved": {"sceneCommit": "b" * 40, "layoutSha256": "c" * 64}}
+        plan = prepare(response, FENCE, "2" * 40, 36, 42)
+        self.assertEqual(build_post(plan, response, "fixture").full_url,
+                         f"{API}/workflows/remote-factory-landscape.yml/dispatches")
+        self.assertEqual(plan["payload"]["inputs"], {
+            "scene": "AF-LANDSCAPE-001", "camera": "fjord-overview", "lighting": "clear-daylight",
+            "commit": "b" * 40, "ref_correlation": request["requestId"] + ":" + FENCE})
+
     def test_refuse_mutated_payload(self):
         for key, value in (("backend", "webgpu"), ("resource_report", "false"),
                            ("build_run", "auto"), ("commit", "main"), ("command", "bad"),

@@ -19,7 +19,7 @@
   },
   "operations": {
     "visual.capture": {
-      "activation": "disabled",
+      "activation": "enabled",
       "component": "arctic-leap",
       "resolver": "visual-capture-cli.mjs",
       "workflow": "arctic-leap-visual-playtesting.yml",
@@ -53,6 +53,36 @@
         "run": 52960226870,
         "minutes": 12,
         "bytes": 52450067
+      },
+      "authority": "non-release-review-only"
+    },
+    "landscape.capture": {
+      "activation": "enabled",
+      "component": "arctic-factory",
+      "resolver": "landscape-capture-cli.mjs",
+      "workflow": "remote-factory-landscape.yml",
+      "dispatchRef": "main",
+      "parameters": {
+        "factory": ["arctic-factory"],
+        "stage": ["DEV"],
+        "scene": ["AF-LANDSCAPE-001"],
+        "camera": ["fjord-overview", "fjord-waterline", "fjord-bear", "fjord-glacier", "fjord-crevasse", "fjord-coast", "fjord-ridge", "fjord-seam"],
+        "lighting": ["neutral-overcast", "clear-daylight", "golden-hour"],
+        "backend": ["webgpu"]
+      },
+      "fixedInputs": {},
+      "parameterInputMapping": {
+        "scene": "scene",
+        "camera": "camera",
+        "lighting": "lighting"
+      },
+      "resolvedInputMapping": {
+        "commit": "sceneCommit"
+      },
+      "expectedCaseCount": 1,
+      "budget": {
+        "minutes": 45,
+        "bytes": 20000000
       },
       "authority": "non-release-review-only"
     }
