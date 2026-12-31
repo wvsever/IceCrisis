@@ -1,0 +1,111 @@
+name: Arctic Leap Frost lighting review (optional)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/arctic-leap-frost-lighting.yml'
+      - 'games/arctic-leap/game/playwright.frost-lighting.config.mjs'
+      - 'games/arctic-leap/game/ci/fr2_lighting_evidence.py'
+      - 'games/arctic-leap/game/e2e/pb10-node.mjs'
+      - 'games/arctic-leap/game/e2e/fixtures/pb10-presentation.html'
+      - 'games/arctic-leap/game/gpu-ci/pb10-presentation.spec.mjs'
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Exact game checkout commit
+        required: true
+        type: string
+      selection_commit:
+        description: Exact DEV selection commit
+        required: true
+        type: string
+      revision:
+        description: Expected DEV revision SHA-256
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: frost-lighting-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  capture:
+    name: Controlled Frost lighting (${{ matrix.backend }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        backend: [webgpu, webgl2]
+    env:
+      HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha }}
+      PB10_BEAR_STAGE: DEV
+      PB10_BEAR_COMMIT: ${{ inputs.selection_commit || github.event.pull_request.head.sha }}
+      REQUESTED_REVISION: ${{ inputs.revision }}
+      GPU_CI_BACKEND: ${{ matrix.backend }}
+    steps:
+      - name: Validate exact commit inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$PB10_BEAR_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$REQUESTED_REVISION" =~ ^[0-9a-f]{64}$ ]]
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: |
+            games/arctic-leap/game
+            games/arctic-leap/factory
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/arctic-leap/game/package-lock.json
+      - name: Resolve registered DEV revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          git merge-base --is-ancestor "$PB10_BEAR_COMMIT" "$HEAD_SHA"
+          result=$(node games/arctic-leap/factory/polar_bear_stages.cjs DEV "$PB10_BEAR_COMMIT")
+          revision=$(printf '%s' "$result" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["stage"]=="DEV" and v["status"]=="VERIFIED_BYTES_ONLY"; print(v["revision"])')
+          [[ "$revision" =~ ^[0-9a-f]{64}$ ]]
+          if [[ -n "$REQUESTED_REVISION" ]]; then test "$revision" = "$REQUESTED_REVISION"; fi
+          echo "PB10_BEAR_REVISION=$revision" >> "$GITHUB_ENV"
+      - name: Install game and Chromium
+        working-directory: games/arctic-leap/game
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          if npx playwright install-deps chromium --dry-run; then
+            npx playwright install chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Capture actual requested backend
+        working-directory: games/arctic-leap/game
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test e2e/pb10-node.test.mjs
+          npx playwright test --config playwright.frost-lighting.config.mjs
+      - name: Verify original evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 games/arctic-leap/game/ci/fr2_lighting_evidence.py games/arctic-leap/game/frost-lighting-results "$HEAD_SHA" "$PB10_BEAR_COMMIT" "$PB10_BEAR_REVISION" "$GPU_CI_BACKEND"
+      - name: Retain original evidence and failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frost-lighting-${{ env.HEAD_SHA }}-${{ matrix.backend }}-${{ github.run_attempt }}
+          path: games/arctic-leap/game/frost-lighting-results/
+          if-no-files-found: warn
+          retention-days: 7
