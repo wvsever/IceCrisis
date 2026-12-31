@@ -5,6 +5,9 @@ import { hung } from './banner.ts';
 import type { Light } from './light.ts';
 import { mountains } from './mountain.ts';
 import type { Setting } from './setting.ts';
+import { Brash } from './brash.ts';
+import { Smoke } from './smoke.ts';
+import { Wash } from './wash.ts';
 
 /** The sun touches the horizon ahead of the ship; behind it the night comes up. */
 export const DUSK: Light = {
@@ -17,9 +20,10 @@ const { nearest, pointAt } = PASSAGE;
 export const PASSAGE_SETTING: Setting = {
   course: PASSAGE, light: DUSK, stony: () => 0, level: () => 0, deepIce: () => 0.3, quay: () => 0, raise: () => 0, isOpen: () => false, isTaken: () => false,
   isBuilt: (x, z) => nearest(x, z).far < 30,
-  build({ banner }) {
+  async build({ banner, renderer, spray }) {
     const root = new Group(); root.add(mountains(DUSK));
     const start = pointAt(0), gate = new Group(); gate.add(hung(banner)); gate.position.set(start.x, 0, start.z); gate.rotation.y = Math.atan2(start.tx, start.tz); root.add(gate);
-    return Promise.resolve({ root, update() { /* Nothing moves yet. */ } });
+    const brash = await Brash.open({ renderer }, PASSAGE); const wash = new Wash({ spray }), smoke = await Smoke.open({ renderer }, PASSAGE); root.add(brash.root, wash.root, smoke.root);
+    return { root, update(time, eye, height, _falls, _collapses, seconds, traffic) { const ship = PASSAGE.movingAt(traffic.tick)[0]!; for (const e of [brash, wash, smoke]) e.update(time, seconds, eye, height, traffic, ship); } };
   },
 };
