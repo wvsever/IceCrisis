@@ -3,7 +3,7 @@ import { Matrix3 } from 'three';
 import { mat3, sRGBTransferEOTF } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { FlatMirror } from '../../../arctic-engine/water/flat-mirror.ts';
-import { asPass, lightOf as leftOf } from '../../ice-race/src/view/film.ts';
+import { asPass, lightOf as leftOf } from '../../../arctic-engine/picture/film.ts';
 import { exposure } from './finish.ts';
 
 type Vec3 = Node<'vec3'>;

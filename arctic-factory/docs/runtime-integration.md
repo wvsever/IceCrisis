@@ -10,7 +10,7 @@ First integrate isolated test scene with fixed cameras before individual game in
 
 ## Games on foot
 
-[Last Bear Standing and Arctic Rescue](../../games/common/docs/photographic-visuals.md) are two more consumers. Special to them:
+[Last Bear Standing and Arctic Rescue](../../docs/programme/photographic-visuals.md) are two more consumers. Special to them:
 
 - Ice that bears stand on has outlines made by the server at run time. The Factory gives surfaces, displacement, ridge and edge kits that follow any convex outline, not finished floes.
 - Scenery ice near the arena must not look as if a bear could stand on it.
