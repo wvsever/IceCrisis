@@ -5,12 +5,12 @@ import { attribute, cameraViewMatrix, exp, float, fract, length, max, min, mix, 
 import type { Node } from 'three/webgpu';
 import { haze } from '../../../common/view/finish.ts';
 import { seaTime } from '../../../common/view/swell.ts';
-import { GEAR } from '../../../ice-race/src/view/harbour-gear.ts';
-import { settlement, type Plan, type Plot } from '../../../ice-race/src/view/houses.ts';
-import { block, Kit, lathe, materials, rod, v, type Stuff } from '../../../ice-race/src/view/kit.ts';
-import { NOISE } from '../../../ice-race/src/view/noise.ts';
-import { cloud, inPoint, whole } from '../../../ice-race/src/view/particles.ts';
-import { compact } from '../../../ice-race/src/view/weathered.ts';
+import { SHORE } from '../../../../arctic-engine/built/gear.ts';
+import { settlement, type Plan, type Plot } from '../../../../arctic-engine/built/houses.ts';
+import { block, Kit, lathe, materials, rod, v, type Stuff } from '../../../../arctic-engine/built/kit.ts';
+import { NOISE } from '../../../../arctic-engine/tsl/noise.ts';
+import { cloud, inPoint, whole } from '../../../../arctic-engine/effects/particles.ts';
+import { compact } from '../../../../arctic-engine/built/weathered.ts';
 import { stood, type Pad } from './coast.ts';
 
 const RED = 0x86281f, plan = (p: Partial<Plan>): Plan => ({ w: 6.4, d: 5, h: 2.6, rise: 2.6, colour: RED, porch: 'stoop', room: 6, side: 4.6, lit: 0.6, ...p });
@@ -43,7 +43,7 @@ function beacon() {
 export function station(height: (x: number, z: number) => number) {
   const root = new Group(), heaps = new Map<Stuff, BufferGeometry[]>(), look = materials(NOISE), lamp = v(LIGHT[0], height(...LIGHT) + 4.38, LIGHT[1]);
   const put = (kit: Kit, m: Matrix4) => { for (const [stuff, list] of kit.root(9).move(m).parts) { const kind = stuff === 'hull' ? 'paint' : stuff; heaps.set(kind, [...(heaps.get(kind) ?? []), ...list]); } };
-  for (const [thing, x, z, turn, n] of THINGS) put(GEAR[thing]!(n).kit, stood(x, height(x, z), z, turn)); put(beacon(), stood(LIGHT[0], height(...LIGHT), LIGHT[1], 0.2));
+  for (const [thing, x, z, turn, n] of THINGS) put(SHORE[thing](n), stood(x, height(x, z), z, turn)); put(beacon(), stood(LIGHT[0], height(...LIGHT), LIGHT[1], 0.2));
   // All that is made of one stuff is one thing to draw.
   for (const [stuff, list] of heaps) { const o = new Mesh(compact(mergeGeometries(list)!), look[stuff]); o.name = `station ${stuff}`; o.castShadow = stuff !== 'glass'; o.receiveShadow = true; root.add(o); }
   const plots: Plot[] = [...HOUSES.map(([x, z, turn, what], n): Plot => ({ what, x, z, turn, n })), { what: 'boathouse', x: BOATS[0], z: BOATS[1], turn: BOATS[2], n: 2 }], built = settlement(NOISE, plots, height); root.add(built.root);

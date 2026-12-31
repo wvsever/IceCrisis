@@ -1,7 +1,7 @@
 import { Color, NormalBlending, Vector3 } from 'three';
 import { cameraPosition, dot, emissive, float, Fn, length, max, mix, output, positionWorld, pow, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import type { Node, WebGPURenderer } from 'three/webgpu';
-import { brightness, horizon, passOf, shownOf, skyShine } from '../../ice-race/src/view/film.ts';
+import { brightness, horizon, passOf, shownOf, skyShine } from '../../../arctic-engine/picture/film.ts';
 import { skyShareOf } from '../../../arctic-engine/tsl/finish.ts';
 import { airBetween, hidden } from '../../../arctic-engine/tsl/haze.ts';
 

@@ -1,5 +1,5 @@
-import { packIce, type Field, type Floe } from '../../../common/sim/floes.ts';
-import { between, next, randomOf } from '../../../common/sim/random.ts';
+import { packIce, type Field, type Floe } from '../../../../arctic-engine/sim/floes.ts';
+import { between, next, randomOf } from '../../../../arctic-engine/core/random.ts';
 
 export const SLOTS = 8;
 /** Water between two pieces of ice at the start, in metres. The swell takes at most half a metre of it. */

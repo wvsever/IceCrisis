@@ -1,9 +1,9 @@
 /** Broken ice adrift far out: brash in long streaks along the wind, growlers, and pans pushed over each other. None of it is near enough to swim to. */
 import { Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
-import { breathe } from '../../../ice-race/src/view/breathe.ts';
-import { iceMaterial } from '../../../ice-race/src/view/ice.ts';
-import { chunk, plate, remnant, smooth, value } from '../../../ice-race/src/view/ice-shapes.ts';
-import { NOISE } from '../../../ice-race/src/view/noise.ts';
+import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
+import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
+import { chunk, plate, remnant, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
+import { NOISE } from '../../../../arctic-engine/tsl/noise.ts';
 import { distant } from './air.ts';
 import { BERGS } from './bergs.ts';
 import { GLACIER } from './land.ts';
