@@ -26,11 +26,13 @@ export class Stage {
     scene.fogNode = finished(); this.sky = skyMaterial(renderer, false, this.direction);
     const ball = new SphereGeometry(900, 40, 24), light = skyMaterial(renderer, true, this.direction), skies = new Scene(); skies.add(new Mesh(ball, light.material));
     const pmrem = new PMREMGenerator(renderer); scene.environment = pmrem.fromScene(skies, 0, 1, 2000).texture; pmrem.dispose(); light.material.dispose();
-    this.dome = new Mesh(ball, this.sky.material); this.dome.frustumCulled = false; this.dome.renderOrder = -1;
+    this.dome = new Mesh(ball, this.sky.material); this.dome.frustumCulled = false; this.dome.renderOrder = 0.45; this.dome.scale.setScalar(2);
     // Cloud that closes in with the storm, in the colour of the haze.
     const veil = new NodeMaterial(); veil.side = BackSide; veil.transparent = true; veil.depthWrite = false; veil.fog = false; veil.fragmentNode = vec4(hazeColor, this.grey as unknown as Node<'float'>);
     this.cloud = new Mesh(ball, veil); this.cloud.scale.setScalar(0.97); this.cloud.frustumCulled = false; this.cloud.renderOrder = -1;
     this.sea = new Mesh(new PlaneGeometry(1400, 1400, 280, 280), waterMaterial(NOISE)); this.sea.rotation.x = -Math.PI / 2; this.sea.receiveShadow = true;
+    // Water and sky come after everything solid, so no work goes into what is hidden behind ice and land.
+    this.sea.renderOrder = 0.4;
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 190 });
     scene.add(this.dome, this.cloud, this.sea, sun, sun.target, this.fill, this.ice.root, this.snow.sprite, this.bursts.root, this.scenery);
     this.tracks = new Tracks(this.direction); scene.add(this.tracks.root);

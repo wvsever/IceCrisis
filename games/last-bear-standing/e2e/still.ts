@@ -2,7 +2,7 @@
  * One moment of a real match, drawn from a fixed place at a fixed time, so pictures from two versions can be laid beside each other.
  * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu&lens=58
  */
-import { PerspectiveCamera, Vector3 } from 'three';
+import { Mesh, PerspectiveCamera, Vector3, type DirectionalLight, type Object3D } from 'three';
 import { floeOf, RATE } from '../../common/sim/floes.ts';
 import { ADULT } from '../../common/sim/walker.ts';
 import { loadModels } from '../../common/view/assets.ts';
@@ -62,11 +62,21 @@ async function show() {
   live(); look(); while (s.tick < end) { run(); live(); look(); }
   graphics.renderer.setPixelRatio(1); graphics.renderer.setSize(innerWidth, innerHeight, false);
   const draw = () => stage.render(camera);
-  await graphics.renderer.compileAsync(stage.scene, camera); const times: number[] = [];
+  // To measure what a part costs: the same picture without it.
+  const inner = stage as unknown as { sun: DirectionalLight; sea: Mesh; dome: Mesh; reflection: { render(): void }; shore: { draw(): void } }, [land, bergs, drift] = stage.scenery.children, without = query.get('without') ?? '';
+  const hide = (o: Object3D | undefined) => { if (o) o.visible = false; }, fur = (each: (o: Object3D) => void) => views.forEach((v) => v.root.traverse((o) => { if (o.layers.isEnabled(1) && o !== v.root) each(o); }));
+  const parts: Record<string, () => void> = {
+    mirror: () => { inner.reflection.render = () => {}; }, shore: () => { inner.shore.draw = () => {}; }, sea: () => hide(inner.sea), sky: () => hide(inner.dome), shadows: () => { inner.sun.shadow.autoUpdate = false; }, land: () => hide(land), bergs: () => hide(bergs), drift: () => hide(drift),
+    fur: () => fur(hide), bears: () => views.forEach((v) => hide(v.root)), ice: () => hide(stage.ice.root), snow: () => hide(stage.snow.sprite), tracks: () => hide(stage.tracks.root),
+    // A quarter of the points of the screen: what stays does not depend on them.
+    pixels: () => graphics.renderer.setSize(innerWidth / 2, innerHeight / 2, false), nothing: () => { for (const o of stage.scene.children) if (o instanceof Mesh || o === stage.scenery || o === stage.ice.root || o === stage.tracks.root) hide(o); views.forEach((v) => hide(v.root)); hide(stage.snow.sprite); inner.reflection.render = inner.shore.draw = () => {}; },
+  };
+  if (without) { if (!parts[without]) throw new Error(`No part ${without}`); stage.render(camera); parts[without](); }
+  await graphics.renderer.compileAsync(stage.scene, camera); const own: number[] = [], times: number[] = [];
   // Each picture is waited for, so the time is what the processor and the graphics card need together. The first ones make programs ready and do not count.
   let cost = { calls: 0, triangles: 0 }; const count = Number(query.get('frames') ?? 3), device = (graphics.renderer.backend as { device?: GPUDevice }).device;
-  for (let n = 0; n < count; n++) { await new Promise(requestAnimationFrame); if (count > 20) stage.update(now + n / RATE, 1 / RATE, camera, focus, storm(), 1); const t = performance.now(); draw(); const { drawCalls, triangles } = graphics.renderer.info.render; cost = { calls: drawCalls, triangles }; await device?.queue.onSubmittedWorkDone(); if (count <= 20 || n >= 20) times.push(performance.now() - t); }
-  times.sort((x, y) => x - y); const part = (p: number) => Math.round(times[Math.floor((times.length - 1) * p)]! * 100) / 100;
-  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, furnished, ...cost, ms: { median: part(0.5), p95: part(0.95), pictures: times.length } } });
+  for (let n = 0; n < count; n++) { await new Promise(requestAnimationFrame); if (count > 20) stage.update(now + n / RATE, 1 / RATE, camera, focus, storm(), 1); const t = performance.now(); draw(); if (count <= 20 || n >= 20) own.push(performance.now() - t); const { drawCalls, triangles } = graphics.renderer.info.render; cost = { calls: drawCalls, triangles }; await device?.queue.onSubmittedWorkDone(); if (count <= 20 || n >= 20) times.push(performance.now() - t); }
+  own.sort((x, y) => x - y); times.sort((x, y) => x - y); const part = (p: number) => Math.round(times[Math.floor((times.length - 1) * p)]! * 100) / 100;
+  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, furnished, ...cost, ms: { median: part(0.5), p95: part(0.95), /** Of that, the time the program itself needs before the graphics card has it all. */ own: Math.round(own[Math.floor(own.length / 2)]! * 100) / 100, pictures: times.length } } });
 }
 show().catch((e: unknown) => { console.error(e); Object.assign(window, { still: { failure: String(e) } }); });

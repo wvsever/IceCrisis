@@ -19,10 +19,11 @@ const LAYERS = [{ size: 34, turn: 0.2, speed: 2.6, steep: 0.05 }, { size: 14.3, 
 /** Bears in the water: place (x and z), the way they face, and how strongly they stir it; 0 is nobody. */
 export const SWIMMERS = Array.from({ length: 8 }, () => new Vector4(0, 0, 0, 0));
 const swimmers = uniformArray<'vec4'>(SWIMMERS, 'vec4');
+/** Whether anyone swims. */ export const swimming = uniform(0);
 /** What swimmers do to the water at a place: its slopes in x and y, the share of froth in z. */
 const wakes = Fn(([p]: [Vec2]) => {
   const sum = vec3(0).toVar();
-  Loop(SWIMMERS.length, ({ i }) => {
+  If(swimming.greaterThan(0), () => { Loop(SWIMMERS.length, ({ i }) => {
     const s = swimmers.element(i), d = p.sub(s.xy).toVar();
     If(s.w.greaterThan(0).and(d.dot(d).lessThan(190)), () => {
       const ahead = vec2(s.z.sin(), s.z.cos()).toVar(), side = vec2(ahead.y, ahead.x.negate()).toVar(), along = d.dot(ahead).toVar(), across = d.dot(side).toVar(), behind = along.negate().add(0.7).toVar();
@@ -34,7 +35,7 @@ const wakes = Fn(([p]: [Vec2]) => {
       const churned = smoothstep(1.55, 1, body).mul(0.62).max(smoothstep(0.55, 0.1, across.abs().sub(behind.max(0).mul(0.07))).mul(smoothstep(0, 0.6, behind)).mul(exp(behind.max(0).mul(-0.55))).mul(0.6)).max(much.mul(smoothstep(0.35, 0, arm.abs())).mul(0.42));
       sum.z.assign(max(sum.z, churned.mul(s.w)));
     });
-  });
+  }); });
   return sum;
 });
 let waves: Texture | undefined;
@@ -52,11 +53,13 @@ export function waterMaterial(noise: Texture): MeshStandardNodeMaterial {
   m.positionNode = Fn(() => { const p = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz.toVar(); return positionGeometry.add(vec3(0, 0, swell(p.x, p.y).x)); })();
 
   /** Ice below the water, where a look into it with this direction meets it: its light, and how much of it there is. The foot of a floe slopes out from its edge. */
-  const below = Fn(([p, down]: [Vec2, Vec3]) => {
+  const below = Fn(([p, down, far]: [Vec2, Vec3, Float]) => {
     const z = float(0).toVar(), step = down.xz.div(down.y.negate()).toVar(), hit = float(0).toVar(), depth = float(3).toVar();
+    // Reads inside a branch have to name their level: about one point of the picture for each point of the screen.
+    const level = max(far.mul(0.11).log2(), 0).toVar();
     for (let k = 0; k < 9; k++) {
       const deep = 0.12 + k * 0.24 + k * k * 0.012; z.assign(deep);
-      const q = p.add(step.mul(z)).toVar(), s = shoreAt(q as Vec2).toVar(), rag = float(texture(noise, q.mul(0.13)).r).sub(0.5).toVar();
+      const q = p.add(step.mul(z)).toVar(), s = shoreAt(q as Vec2).toVar(), rag = float(texture(noise, q.mul(0.13)).level(level).r).sub(0.5).toVar();
       // Wider under some floes than under others, worn and uneven.
       const reach = s.y.mul(0.7).add(0.45).add(rag.mul(1.3)), top = max(s.x.add(rag.mul(0.2)), 0).mul(2.1).add(rag.mul(0.6)).add(0.1), solid = smoothstep(-0.2, 0.2, z.sub(top)).mul(smoothstep(0, 0.5, reach.sub(s.x)));
       const add = solid.mul(hit.oneMinus()).toVar(); depth.assign(mix(depth, z, add)); hit.addAssign(add);
@@ -107,7 +110,9 @@ export function waterMaterial(noise: Texture): MeshStandardNodeMaterial {
     const image = mirrored(there, vec2(smear.mul(0.22), smear) as unknown as Vec2);
 
     // Into the water: the look bends down.
-    const calm = normalize(mix(vec3(0, 1, 0), up, 0.3)).toVar(), bent = normalize(look.negate().div(1.333).add(calm.mul(float(cosine).div(1.333).sub(sqrt(float(1).sub(float(1).sub(cosine.mul(cosine)).div(1.777))))))).toVar(), under = below(p, vec3(bent.x, min(bent.y, -0.2), bent.z) as unknown as Vec3).toVar();
+    const calm = normalize(mix(vec3(0, 1, 0), up, 0.3)).toVar(), bent = normalize(look.negate().div(1.333).add(calm.mul(float(cosine).div(1.333).sub(sqrt(float(1).sub(float(1).sub(cosine.mul(cosine)).div(1.777))))))).toVar(), under = vec4(0).toVar();
+    // There is ice below the water beside a floe only.
+    If(ice.lessThan(FAR * 0.99), () => { under.assign(below(p, vec3(bent.x, min(bent.y, -0.2), bent.z) as unknown as Vec3, length(eye) as unknown as Float)); });
     const deep = vec3(0.0075, 0.036, 0.05).mul(gust.mul(0.5).add(0.75)).add(vec3(0.004, 0.05, 0.055).mul(pow(near, 2).mul(0.7))).add(vec3(0.004, 0.03, 0.032).mul(long.x.mul(3).clamp(0, 1))).toVar(), day = wind.mul(-0.25).add(1);
     const body = mix(mix(deep, under.rgb, under.a), vec3(0.13, 0.21, 0.245), grease.mul(0.32)).mul(day);
     glow.assign(image.mul(share).add(body.mul(share.oneMinus()).mul(foam.oneMinus())).add(vec3(0.3, 0.39, 0.46).mul(foam)));
