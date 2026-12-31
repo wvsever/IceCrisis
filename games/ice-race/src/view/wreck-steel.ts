@@ -8,11 +8,12 @@ export function wreckSteel(noise: Texture) {
   m.name = 'weathered plated hull';
   const p = positionLocal.toVarying();
   const broad = texture(noise, p.zy.mul(vec2(0.055, 0.09))).r.toVar();
-  const streak = texture(noise, p.zy.mul(vec2(0.37, 0.045))).r.toVar();
+  const streak = texture(noise, p.zy.mul(vec2(0.62, 0.05))).r.toVar();
   const fine = texture(noise, p.zy.mul(vec2(0.6, 0.65))).r.toVar();
-  // Oxide scales and runoff rather than the crystalline cracks of the ice material.
-  const oxide = smoothstep(0.34, 0.72, broad.mul(0.55).add(streak.mul(0.45)));
-  const steel = mix(vec3(0.075, 0.044, 0.033), vec3(0.30, 0.095, 0.035), oxide).mul(fine.mul(0.3).add(0.85));
+  // Old black paint that comes off in patches, most of all low on the hull; the bare plates are rust.
+  const low = smoothstep(0.8, 4.6, p.y).oneMinus();
+  const oxide = smoothstep(0.42, 0.56, broad.mul(0.3).add(streak.mul(0.32)).add(fine.mul(0.38)).add(low.mul(0.1)).sub(0.02));
+  const steel = mix(vec3(0.036, 0.038, 0.04).mul(streak.add(0.6)), mix(vec3(0.05, 0.028, 0.021), vec3(0.135, 0.057, 0.029), fine.mul(0.6).add(streak.mul(0.4))), oxide);
   // Offset the vertical joints in alternating courses. Thin, subdued seams remain legible at race distance.
   const course = p.y.div(1.05), joint = fract(p.z.div(3.2).add(course.floor().mul(0.5)));
   const horizontal = smoothstep(0.46, 0.495, abs(fract(course).sub(0.5)));

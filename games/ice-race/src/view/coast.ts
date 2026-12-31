@@ -5,9 +5,10 @@ import {
 import { attribute, cameraViewMatrix, float, fract, length, max, min, sin, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bank, between, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
-import { surface } from './land.ts';
 import { iceMaterial } from './ice.ts';
 import { boulder, columns, skerry, type Column } from './rocks.ts';
+import { steamer } from './vessels.ts';
+import { weathered } from './weathered.ts';
 import { wreckSteel } from './wreck-steel.ts';
 import { cloud, inPoint, whole } from './particles.ts';
 
@@ -74,43 +75,8 @@ export function house(w: number, d: number, h: number, colour: number) {
   return { walls, rest, glass, smoke: v(w * 0.24, top + 1.1, -0.3) };
 }
 
-/** An old steamer: 32 metres long, bow towards +z, keel at the bottom. */
-export function ship() {
-  const N = 36, M = 9, H = 5.4, at: number[] = [], deck: number[] = [], beam = (t: number) => 3.7 * Math.min(1, Math.pow(Math.max(0, t) * 5, 0.45) * 0.93 + t * 0.07) * Math.pow(Math.max(0, 1 - Math.max(0, (t - 0.6) / 0.4) ** 2.2), 0.75) + 0.04, sheer = (t: number) => 1.5 * Math.max(0, (t - 0.45) / 0.55) ** 2 + 0.5 * Math.max(0, (0.25 - t) / 0.25) ** 2;
-  for (let i = 0; i <= N; i++) for (let j = -M; j <= M; j++) { const t = i / N, a = (Math.abs(j) / M) * Math.PI * 0.5, y = (H + sheer(t)) * (1 - Math.cos(a)) ** 0.8, fine = 0.55 + 0.45 * smooth(0, 0.6, y / H) * 1, x = Math.sign(j) * beam(t) * Math.sin(a) ** 0.55 * (t > 0.7 || t < 0.15 ? fine : 1), rake = t > 0.8 ? ((t - 0.8) / 0.2) * (y / H) * 2.2 : t < 0.12 ? -((0.12 - t) / 0.12) * (y / H) * 1.4 : 0; at.push(x, y, (t - 0.5) * 32 + rake); }
-  for (let i = 0; i <= N; i++) for (let j = -1; j <= 1; j++) { const t = i / N, rake = t > 0.8 ? ((t - 0.8) / 0.2) * 2.1 : t < 0.12 ? -((0.12 - t) / 0.12) * 1.3 : 0; deck.push(j * beam(t) * 0.985, H + sheer(t) - 0.75 + (j ? 0 : 0.12), (t - 0.5) * 32 + rake); }
-  const hull = mergeGeometries([surface(at, M * 2, N, false), surface(deck, 2, N, false, true)])!, upper = (list: BufferGeometry[]) => mergeGeometries(list.map((g) => { const f = g.index ? g.toNonIndexed() : g; f.deleteAttribute('uv'); return f; }))!;
-  const plain = (w: number, h: number, d: number, x: number, y: number, z: number) => { const g = new BoxGeometry(w, h, d); g.translate(x, y, z); return g; }, tube = (r: number, h: number, x: number, y: number, z: number, lean = 0) => { const g = new CylinderGeometry(r * 0.94, r, h, 16); g.translate(0, h / 2, 0); g.rotateX(lean); g.translate(x, y, z); return g; };
-  const pale = upper([plain(5, 2.4, 9, 0, H + 0.6, -6.5), plain(5.8, 0.16, 10, 0, H + 1.88, -6.5), plain(3.8, 2.1, 3.6, 0, H + 3, -3.9), plain(4.5, 0.16, 4.4, 0, H + 4.12, -3.9), plain(2.2, 0.9, 2.6, 0, H, 6)]);
-  const dark: BufferGeometry[] = [];
-  // Follow the actual hull mesh for the rubbing strakes and accommodation portholes.
-  const hullPoint = (row: number, column: number) => { const i = (row * (M * 2 + 1) + column + M) * 3; return v(at[i]!, at[i + 1]!, at[i + 2]!); };
-  for (const k of [-1, 1]) {
-    for (let i = 3; i < N - 2; i++) {
-      const a = hullPoint(i, k * M), b = hullPoint(i + 1, k * M);
-      a.x += k * 0.035; b.x += k * 0.035;
-      dark.push(pole(0.055, a, b, 0x392c25));
-    }
-    for (const i of [6, 8, 10, 12, 14]) {
-      const a = hullPoint(i, k * (M - 1)); a.x += k * 0.035;
-      const b = a.clone().add(v(k * 0.055, 0, 0));
-      dark.push(pole(0.14, a, b, 0x5d493b), pole(0.095, b, b.clone().add(v(k * 0.025, 0, 0)), 0x161b1c));
-    }
-    // Empty lifeboat davits and a short ladder on the accommodation block.
-    for (const z of [-8.7, -5.8]) dark.push(pole(0.075, v(k * 2.8, H + 0.1, z), v(k * 2.8, H + 2.2, z), 0x58463a), pole(0.055, v(k * 2.8, H + 2.2, z), v(k * 3.4, H + 2.6, z), 0x58463a));
-    for (const z of [-10.2, -9.65]) dark.push(pole(0.035, v(k * 2.59, H - 0.25, z), v(k * 2.59, H + 1.65, z), 0x51483e));
-    for (let i = 0; i < 7; i++) dark.push(pole(0.026, v(k * 2.64, H - 0.12 + i * 0.26, -10.2), v(k * 2.64, H - 0.12 + i * 0.26, -9.65), 0x51483e));
-  }
-  // Deck fittings, cargo hatches, paired bollards and weathered rail stanchions.
-  for (const z of [1.5, 4.1, 10.4]) {
-    dark.push(box(2.2, 0.24, 1.45, 0, H - 0.45, z, 0x4d4136), box(2.05, 0.08, 1.28, 0, H - 0.28, z, 0x746657));
-    for (const k of [-1, 1]) dark.push(pole(0.11, v(k * 1.6, H - 0.65, z), v(k * 1.6, H - 0.08, z), 0x302a25, 0.15));
-  }
-  for (const k of [1, -1]) { for (let n = 0; n < 6; n++) dark.push(box(0.1, 0.62, 0.62, 2.5 * k, H + 0.95, -10 + n * 1.45, 0x11161a)); for (let n = 0; n < 2; n++) dark.push(box(0.1, 0.8, 1.1, 1.9 * k, H + 3.3, -4.7 + n * 1.6, 0x11161a)); for (let n = 0; n < 11; n++) dark.push(pole(0.035, v(3.45 * k, H - 0.1, -9 + n * 1.7), v(3.45 * k, H + 0.75, -9 + n * 1.7), 0x3c2a22)); dark.push(pole(0.035, v(3.45 * k, H + 0.75, -9), v(3.45 * k, H + 0.75, 8), 0x3c2a22), pole(0.02, v(3.3 * k, H, 5), v(0, H + 9, 7.5), 0x22201f), pole(0.02, v(3.3 * k, H, 9), v(0, H + 9, 7.5), 0x22201f)); }
-  for (let n = 0; n < 3; n++) dark.push(box(0.95, 0.8, 0.1, -1.2 + n * 1.2, H + 3.3, -2.08, 0x11161a));
-  dark.push(pole(0.19, v(0, H - 0.7, 7.5), v(0, H + 10, 7.5), 0x4a3a2e, 0.09), pole(0.16, v(0, H + 1.5, -12.2), v(0, H + 8, -12.2), 0x4a3a2e, 0.08), pole(0.1, v(0, H + 1.2, 7.4), v(1.4, H + 5.5, 1.5), 0x4a3a2e, 0.07), pole(0.02, v(0, H + 9.6, 7.5), v(0, H + 7.8, -12.2), 0x22201f), pole(0.02, v(0, H + 9.6, 7.5), v(0, H + 1.4, 17.5), 0x22201f));
-  return { hull, pale, funnel: upper([tube(0.85, 4, 0, H + 1.9, -7.4, -0.1), tube(0.95, 0.35, 0, H + 5.1, -7.75, -0.1)]), dark: mergeGeometries(dark)! };
-}
+/** An old steamer: 34 metres long, bow towards +z, keel at the bottom. */
+export const ship = steamer;
 
 /** A tower of 13 metres with red and white bands, a gallery and a lantern. */
 export function lighthouse() {
@@ -201,8 +167,8 @@ export class Coast {
     show(columns(flow), basalt);
 
     // The ship, leaning over with its bow towards those who come from the tunnel.
-    const s = ship(), hold = new Group(), at = place(SHIP.s, SHIP.side, SHIP.off), rust = wreckSteel(noise), white = iceMaterial(noise, { light: 0xc9c4b6, deep: 0x7b5139, glow: 0, rough: 0.7, snow: 1 }), black = iceMaterial(noise, { light: 0x7a3426, deep: 0x1d1918, glow: 0, rough: 0.6, snow: 0.8 });
-    rust.side = DoubleSide; show(s.hull, rust, hold); show(s.pale, white, hold); show(s.funnel, black, hold); s.dark.deleteAttribute('uv'); show(s.dark, plain, hold);
+    const s = ship(), hold = new Group(), at = place(SHIP.s, SHIP.side, SHIP.off), rust = wreckSteel(noise), worn = weathered(noise, 'painted-steel', { age: 1, snow: 0.7 });
+    rust.side = DoubleSide; show(s.hull, rust, hold); show(s.pale, worn, hold); show(s.funnel, worn, hold); show(s.dark, new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: DoubleSide }), hold);
     hold.position.set(at.x, ground(at.x, at.z) - 1.9, at.z); hold.rotation.set(-0.07, Math.atan2(-at.tx, -at.tz) - 0.42, 0.2, 'YXZ'); this.root.add(hold);
 
     // The lighthouse on its rock.
