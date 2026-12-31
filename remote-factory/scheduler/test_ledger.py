@@ -19,6 +19,18 @@ POLICY = dict(globalActive=1, operationActive=1, gameActive=1, dailyMinutes=20,
               maxAgeSeconds=3600, attemptTimeoutSeconds=600)
 KEY = REQUEST["requestId"]
 WORKFLOW = "arctic-leap-visual-playtesting.yml"
+MAIN = "f"*40
+
+
+def run(s, key, run_id, **changes):
+    plan = s.record(key)["attempts"][-1]["dispatchPlan"]
+    return dict(display_title=plan["expectedRunName"], event="workflow_dispatch",
+                head_branch="main", head_sha=plan["trustedMainCommit"],
+                path=".github/workflows/" + WORKFLOW, id=run_id, run_attempt=1) | changes
+
+
+def bind(s, key, fence, run_id):
+    return s.reconcile(key, fence, [run(s, key, run_id)])
 
 
 def admit(s, request=REQUEST, actor=ACTOR):
@@ -33,7 +45,7 @@ class LedgerTests(unittest.TestCase):
         admit(self.s)
 
     def reserve(self):
-        return self.s.reserve(KEY, mandatory_ci_available=True)["fence"]
+        return self.s.reserve(KEY, mandatory_ci_available=True, trusted_main=MAIN)["fence"]
 
     def test_duplicate_and_substitution(self):
         seq = self.state["revision"]
@@ -45,17 +57,17 @@ class LedgerTests(unittest.TestCase):
 
     def test_disabled_and_ci_capacity(self):
         with self.assertRaises(Blocked):
-            Scheduler(self.state, NOW).reserve(KEY, mandatory_ci_available=True)
+            Scheduler(self.state, NOW).reserve(KEY, mandatory_ci_available=True, trusted_main=MAIN)
         with self.assertRaises(Blocked):
-            self.s.reserve(KEY, mandatory_ci_available=False)
+            self.s.reserve(KEY, mandatory_ci_available=False, trusted_main=MAIN)
 
     def test_interrupted_and_ambiguous_never_retry(self):
         fence = self.reserve()
         restarted = Scheduler(self.state, NOW + timedelta(hours=2), POLICY)
         self.assertEqual(restarted.recover()[0]["action"], "RECONCILE")
         with self.assertRaises(Conflict):
-            restarted.reserve(KEY, mandatory_ci_available=True)
-        restarted.bind(KEY, fence, workflow=WORKFLOW, run_id=1, run_attempt=1)
+            restarted.reserve(KEY, mandatory_ci_available=True, trusted_main=MAIN)
+        bind(restarted, KEY, fence, 1)
         self.assertEqual(restarted.recover()[0]["action"], "CANCEL_AND_RECONCILE")
 
     def test_bounded_presend_retry_and_fencing(self):
@@ -64,37 +76,69 @@ class LedgerTests(unittest.TestCase):
         new = self.reserve()
         self.assertNotEqual(old, new)
         with self.assertRaises(Conflict):
-            self.s.bind(KEY, old, workflow=WORKFLOW, run_id=1, run_attempt=1)
+            bind(self.s, KEY, old, 1)
         self.s.definitely_not_sent(KEY, new)
-        self.assertEqual(self.s.reserve(KEY, mandatory_ci_available=True)["status"], "FAILED")
+        self.assertEqual(self.s.reserve(KEY, mandatory_ci_available=True, trusted_main=MAIN)["status"], "FAILED")
 
     def test_capacity_and_cancel(self):
         fence = self.reserve()
         other = dict(REQUEST, requestId="rf-00000000-0000-4000-8000-000000000001")
         admit(self.s, other)
         with self.assertRaises(Blocked):
-            self.s.reserve(other["requestId"], mandatory_ci_available=True)
+            self.s.reserve(other["requestId"], mandatory_ci_available=True, trusted_main=MAIN)
         with self.assertRaises(Blocked):
             self.s.cancel(KEY, actor_id=8, session_id=REQUEST["sessionId"])
         self.s.cancel(KEY, actor_id=7, session_id=REQUEST["sessionId"])
-        # Both requests share acceptedAt; recovery orders ties by request ID.
-        # Assert each request's instruction rather than assuming KEY is first.
+        # Reconciliation takes priority, regardless of same-second ID order.
         def actions():
             work = self.s.recover()
             self.assertEqual(len(work), 2)
             return {item["requestId"]: item["action"] for item in work}
         self.assertEqual(actions(), {KEY: "RECONCILE", other["requestId"]: "ADMIT_EXECUTION"})
-        self.s.bind(KEY, fence, workflow=WORKFLOW, run_id=42, run_attempt=1)
+        self.assertEqual(self.s.recover()[0]["requestId"], KEY)
+        bind(self.s, KEY, fence, 42)
         self.assertEqual(actions(), {KEY: "CANCEL_AND_RECONCILE",
                                      other["requestId"]: "ADMIT_EXECUTION"})
         self.assertEqual(self.s.finish(KEY, fence, run_id=42, run_attempt=1, outcome="CANCELLED",
                                        runner_minutes=20, artifact_bytes=1)["status"], "CANCELLED")
         with self.assertRaises(Blocked):
-            self.s.reserve(other["requestId"], mandatory_ci_available=True)
+            self.s.reserve(other["requestId"], mandatory_ci_available=True, trusted_main=MAIN)
+
+    def test_persisted_plan_and_workflow_change(self):
+        f = self.reserve()
+        restarted = Scheduler(self.state, NOW + timedelta(seconds=5), POLICY)
+        expected = run(restarted, KEY, 17)
+        self.assertEqual(restarted.reconcile(KEY, f, [dict(expected, head_sha="0"*40)])["status"], "UNKNOWN")
+        self.assertEqual(restarted.reconcile(KEY, f, [])["status"], "UNKNOWN")
+        with self.assertRaises(Blocked):
+            restarted.reconcile(KEY, f, [expected, dict(expected, id=18)])
+        with self.assertRaises(Blocked):
+            restarted.reconcile(KEY, f, [dict(expected, run_attempt=2)])
+        self.assertEqual(restarted.reconcile(KEY, f, [expected])["status"], "QUEUED")
+        self.assertEqual(restarted.reconcile(KEY, f, [expected])["status"], "QUEUED")
+
+    def test_bounded_recovery_lanes(self):
+        self.reserve()
+        for n in range(3):
+            admit(self.s, dict(REQUEST, requestId=f"rf-00000000-0000-4000-8000-{n:012d}"))
+        first = self.s.recovery_batch(lane="admission", limit=2)
+        second = self.s.recovery_batch(lane="admission", limit=2, after=first["nextCursor"])
+        self.assertEqual(len(first["work"]), 2)
+        self.assertEqual(len(second["work"]), 1)
+        self.assertIsNone(second["nextCursor"])
+        self.assertEqual(self.s.recovery_batch(lane="reconciliation")["work"][0]["requestId"], KEY)
+
+    def test_future_and_changed_commit(self):
+        with self.assertRaises(Blocked):
+            admit(self.s, dict(REQUEST, createdAt="2027-01-01T00:00:00Z"))
+        changed = self.s.admit(json.dumps(REQUEST).encode(),
+            "remote-factory/requests/" + REQUEST["sessionId"],
+            "factory-requests/" + KEY + ".json", "b"*40, ACTOR, RESOLVED)
+        self.assertTrue(changed["conflict"])
 
     def test_evidence_and_terminal_immutability(self):
         f = self.reserve()
-        self.s.bind(KEY, f, workflow=WORKFLOW, run_id=123, run_attempt=1)
+        bind(self.s, KEY, f, 123)
         self.s.running(KEY, f)
         with self.assertRaises(Blocked):
             self.s.finish(KEY, f, run_id=123, run_attempt=1, outcome="SUCCEEDED",
@@ -129,10 +173,10 @@ class GitTests(unittest.TestCase):
             a, b = GitStore(repo), GitStore(repo)
             a.transact(NOW, admit, POLICY)
             stale = b.read()
-            a.transact(NOW, lambda s: s.reserve(KEY, mandatory_ci_available=True), POLICY)
+            a.transact(NOW, lambda s: s.reserve(KEY, mandatory_ci_available=True, trusted_main=MAIN), POLICY)
             with patch.object(b, "read", return_value=stale):
                 with self.assertRaises(Conflict):
-                    b.transact(NOW, lambda s: s.reserve(KEY, mandatory_ci_available=True), POLICY)
+                    b.transact(NOW, lambda s: s.reserve(KEY, mandatory_ci_available=True, trusted_main=MAIN), POLICY)
             tip, state = b.read()
             self.assertEqual(len(state["records"][KEY]["attempts"]), 1)
             self.assertEqual(json.loads(git(repo, "show", tip+":responses/"+KEY+".json"))["status"], "UNKNOWN")

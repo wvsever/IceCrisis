@@ -7,3 +7,6 @@ Player identities use color plus readable names or symbols; do not recolor natur
 Audio: wind, sea, creak/cracks, splash, footsteps and countdown; clear priority and volume limit for hazard cues. No audio-only gameplay information. Camera retains useful view of landing and neighbors, avoids clipping and disorientation. Spectators cannot influence the match, access private data or see future hazard schedules unavailable to active players.
 
 Test keyboard-only entry/match/results, focus after reconnect, 1080p and lower desktop sizes, reduced motion, muted audio and color-independent warnings. Record accessibility and usability findings rather than asserting certification.
+
+## With the photographic picture
+Names, meters and warnings are designed again on top of the new light: readable on sunlit snow and in a whiteout, with as little on the screen as possible. Settings get picture quality, reduced motion and a switch for camera effects. Photo mode (package V11) hides the interface. The menu shows the running game as a composed scene.

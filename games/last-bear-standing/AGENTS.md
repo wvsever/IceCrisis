@@ -5,8 +5,8 @@ Read [root instructions](../../AGENTS.md), the [roadmap](docs/roadmap.md) and re
 - Mandatory native WebGPU-first Three.js WebGPURenderer and TSL; WebGL 2 compatibility only via qualified shared backend. No new legacy shaders or competing engines. Follow [Arctic Leap rendering strategy](../arctic-leap/docs/rendering-strategy.md).
 - Pure fixed-step authoritative simulation; render, UI, network transport and backend must not determine outcomes. No client-authoritative damage, movement, stamina or elimination.
 - Inspect and reuse Ice Race lobby, server transport, input acknowledgement and browser test patterns where compatible; do not inherit boat rules or race-specific wire format. Do not fork common infrastructure unnecessarily.
-- Use only approved assets for release, pin model revisions and hashes, preserve lifecycle and provenance. No candidate promotion by implementation agents.
+- The game is in development and no release is planned. The target is a [photographic picture](../common/docs/photographic-visuals.md) that uses native WebGPU and the Arctic Factory fully. Development builds may use Factory content and models from the development lanes, at an exact revision with hashes; registered files change only with the owner's approval.
 - Keep CI on standard GitHub Free CPU runners; distinguish software WebGPU from physical-device evidence. Record exact head, case, actual backend and capture hashes. No mandatory paid services.
 - Each workstream updates its owned plan with changed interfaces, tests, evidence, limitations and handoffs. LBS-10 is independent of implementation and must not self-certify.
-- No deployment, release, root CI policy change or main merge authorized by these plans.
+- These plans authorize no deployment, no release, no change of required checks and no merge to main.
 - The game now exists. Rules of this game live here; what both games on foot need lives in [`games/common`](../common/README.md). A change there needs the tests of both games.

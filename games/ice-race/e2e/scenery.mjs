@@ -1,6 +1,6 @@
 /**
  * Render fixed scenery viewpoints from the built game, on the graphics that is asked for and no other.
- * Run after npm run build: node e2e/scenery.mjs [output-directory] [--backend=webgpu|webgl2] [--course=pack-ice|harbour] [--gpu] [--only=01,03-freight-quay]
+ * Run after npm run build: node e2e/scenery.mjs [output-directory] [--backend=webgpu|webgl2] [--course=pack-ice|harbour|...] [--gpu] [--only=01,03-freight-quay]
  * --only draws the views whose names begin with these words. That is for work in progress: the manifest then says partial, and the review sheet refuses it.
  * In software (SwiftShader) with Playwright's Chromium, or with --gpu on the graphics card in the installed Chrome (or CHANNEL=msedge).
  */
@@ -9,9 +9,9 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { launch, listen, options, seen, serve, SOFTWARE, witness } from './browser.mjs';
-import { choose, height, time, viewsOf, width } from './views.mjs';
+import { choose, courses, height, time, viewsOf, width } from './views.mjs';
 
-const { words, backend = 'webgpu', course = 'pack-ice', gpu = false, only } = options({ only: 'text', course: ['pack-ice', 'harbour'], backend: ['webgpu', 'webgl2'], gpu: true });
+const { words, backend = 'webgpu', course = 'pack-ice', gpu = false, only } = options({ only: 'text', course: courses, backend: ['webgpu', 'webgl2'], gpu: true });
 const folder = resolve(words[0] ?? 'test-results/scenery-' + (course === 'pack-ice' ? '' : course + '-') + backend);
 await mkdir(folder, { recursive: true });
 const issues = [], captures = [];

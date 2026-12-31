@@ -1,0 +1,551 @@
+{
+  "schemaVersion": 1,
+  "head": "db6134deba05133ba88de11af923a29cf07570ee",
+  "variant": "frost",
+  "blender": "4.5.14 LTS",
+  "facts": {
+    "origin": "ground-center",
+    "collision": {
+      "type": "capsule",
+      "center": [
+        0,
+        0.4,
+        0
+      ],
+      "size": [
+        0.36,
+        0.6,
+        1.05
+      ]
+    },
+    "dimensions": [
+      0.4203,
+      0.782,
+      1.0971
+    ],
+    "report": {
+      "blender": "4.5.14 LTS",
+      "vertices": 42867,
+      "triangles": 55508,
+      "bones": 37
+    }
+  },
+  "componentInputs": [
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-02/torso-v2/adult_body_profile.py",
+      "sha256": "d662a28db03cf937e579fd2c6e44d65bc5e7407eb6269ac095745c2c5eb08801",
+      "applied": true
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-06/shoulder-weights-v1/shoulder_weights.py",
+      "sha256": "9beac53f08605bc36509d779488e565b343450c2a78af84e39d8a5811885c743",
+      "applied": true
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-03/head-v4/head_profile_v4.py",
+      "sha256": "11e506c5ec7736dc6fd971c38d0089e559ab0b41dfa5f0241ab195e187807cc1",
+      "applied": true
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-05/limb-v1/limb_profile.py",
+      "sha256": "07ff96eaa2075bcbbf8400b6dcadf179f1488bdc31fd36a0c44f38e6f4def949",
+      "applied": true
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/finer-cards-v2/card_profile.py",
+      "sha256": "5d58ae4de7864638e9f529786efe47d94797d4b76efa34eb181ef3fb78d224f9",
+      "applied": true
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/compact-regions-v3/length_profile.py",
+      "sha256": "93d340dd8c3d5f0a55c914a5836ccddf8e999ccbb9a34818ffb8451754334487",
+      "applied": true
+    }
+  ],
+  "headFraction": 0.5,
+  "visualReview": {
+    "kind": "offline-blender-rest-review",
+    "runtimeShellsMeasured": false,
+    "profile": "pb11-frost-neutral-v1",
+    "views": {
+      "side": {
+        "target": [
+          0.0,
+          0.10000000149011612,
+          0.4000000059604645
+        ],
+        "location": [
+          2.9986507892608643,
+          0.10000000149011612,
+          0.4899595379829407
+        ],
+        "rotation": [
+          1.5408053398132324,
+          -6.049170764299561e-08,
+          1.5707963705062866
+        ],
+        "orthoScale": 1.65
+      },
+      "front": {
+        "target": [
+          0.0,
+          0.10000000149011612,
+          0.4000000059604645
+        ],
+        "location": [
+          0.0,
+          -2.898650884628296,
+          0.4899595379829407
+        ],
+        "rotation": [
+          1.5408053398132324,
+          -0.0,
+          0.0
+        ],
+        "orthoScale": 1.65
+      },
+      "rear": {
+        "target": [
+          0.0,
+          0.10000000149011612,
+          0.4000000059604645
+        ],
+        "location": [
+          0.0,
+          3.0986506938934326,
+          0.4899595379829407
+        ],
+        "rotation": [
+          1.540805459022522,
+          8.738344092762418e-08,
+          3.1415927410125732
+        ],
+        "orthoScale": 1.65
+      },
+      "face": {
+        "target": [
+          0.0,
+          -0.4907500147819519,
+          0.67535001039505
+        ],
+        "location": [
+          2.116036891937256,
+          -2.6067869663238525,
+          0.8869537115097046
+        ],
+        "rotation": [
+          1.5002031326293945,
+          -1.0023860852470534e-07,
+          0.7853982448577881
+        ],
+        "orthoScale": 0.3
+      },
+      "forepaw": {
+        "target": [
+          0.11800000071525574,
+          -0.10999999940395355,
+          0.07000000029802322
+        ],
+        "location": [
+          2.177194595336914,
+          -2.169194459915161,
+          0.7907180786132812
+        ],
+        "rotation": [
+          1.328183889389038,
+          -1.255052239912402e-07,
+          0.7853981852531433
+        ],
+        "orthoScale": 0.24
+      },
+      "hindpaw": {
+        "target": [
+          0.11800000071525574,
+          0.3499999940395355,
+          0.07000000029802322
+        ],
+        "location": [
+          2.177194595336914,
+          2.4091944694519043,
+          0.7907180786132812
+        ],
+        "rotation": [
+          1.328183889389038,
+          6.04586603003554e-08,
+          2.356194496154785
+        ],
+        "orthoScale": 0.27
+      }
+    },
+    "lights": [
+      {
+        "name": "Key",
+        "position": [
+          2.0,
+          -3.0,
+          3.0
+        ],
+        "rotation": [
+          0.9460424780845642,
+          2.2382366182682745e-08,
+          0.588002622127533
+        ],
+        "energy": 280,
+        "size": 2.5
+      },
+      {
+        "name": "Fill",
+        "position": [
+          -2.0,
+          -1.0,
+          2.0
+        ],
+        "rotation": [
+          0.9497157335281372,
+          -5.376392664402374e-09,
+          -1.1071487665176392
+        ],
+        "energy": 180,
+        "size": 2.5
+      },
+      {
+        "name": "Rim",
+        "position": [
+          1.0,
+          3.0,
+          3.0
+        ],
+        "rotation": [
+          0.8826693892478943,
+          1.3439809265491931e-08,
+          2.8198421001434326
+        ],
+        "energy": 220,
+        "size": 2.5
+      }
+    ],
+    "resolution": [
+      512,
+      512
+    ],
+    "groomStatistics": {
+      "units": "metres",
+      "coordinateSpace": "export rest",
+      "bodyVertices": 17170,
+      "cardVertices": 20700,
+      "cardTriangles": 13800,
+      "regions": {
+        "face": {
+          "vertices": 1706,
+          "zeroTips": 911,
+          "tipLengthP05P50P95Max": [
+            0.0,
+            0.0,
+            0.027941322689514193,
+            0.03840306348183033
+          ],
+          "meanDryClumping": 0.14559166896804415
+        },
+        "neck": {
+          "vertices": 1776,
+          "zeroTips": 0,
+          "tipLengthP05P50P95Max": [
+            0.01981135418290682,
+            0.04370615203788076,
+            0.07364960516814845,
+            0.07896570966313586
+          ],
+          "meanDryClumping": 0.29063984342255034
+        },
+        "upper-trunk": {
+          "vertices": 1571,
+          "zeroTips": 0,
+          "tipLengthP05P50P95Max": [
+            0.035315051230815214,
+            0.0401336541707543,
+            0.045647202096955386,
+            0.04707556854620412
+          ],
+          "meanDryClumping": 0.31597341601822804
+        },
+        "lower-trunk": {
+          "vertices": 2200,
+          "zeroTips": 0,
+          "tipLengthP05P50P95Max": [
+            0.042803130487269136,
+            0.04688277903106655,
+            0.06421998704097397,
+            0.06780029409967207
+          ],
+          "meanDryClumping": 0.358826226117936
+        },
+        "limbs": {
+          "vertices": 3189,
+          "zeroTips": 0,
+          "tipLengthP05P50P95Max": [
+            0.03539504471571358,
+            0.051491011779058626,
+            0.06626980666167753,
+            0.06961626911436657
+          ],
+          "meanDryClumping": 0.5054143394243384
+        },
+        "paws": {
+          "vertices": 6728,
+          "zeroTips": 2094,
+          "tipLengthP05P50P95Max": [
+            0.0,
+            0.007177432317682846,
+            0.028743745742608556,
+            0.050284055854294685
+          ],
+          "meanDryClumping": 0.24041634690853703
+        }
+      },
+      "notes": "Unique source vertices, includes bare features. Fixed coarse spatial bins; not follicle density, physical hair counts or runtime shell measurements."
+    },
+    "renderInputs": [
+      {
+        "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/groom-review-v1/build_review.py",
+        "sha256": "02d681409a45ab9d2f767046fbd79db6b2383b2442eb8dcc8d284056eb447c1e"
+      },
+      {
+        "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/groom-review-v1/groom_statistics.py",
+        "sha256": "95b7ebd1d75ba767afcfe200a490e025446e8ad3b7fe13c621bf1b6401b56dba"
+      },
+      {
+        "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/groom-review-v1/review_contract.py",
+        "sha256": "162dc112e0a4b10ec9d7e35054fb7c61a0516a692b0a3495eb7b6b76e14c479d"
+      },
+      {
+        "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/groom-review-v1/test_groom_statistics.py",
+        "sha256": "55a42f9ba4ca87e735f2cf4365340ae1328485bc886fbe9650d12c1a50493d30"
+      }
+    ],
+    "files": {
+      "face-cards-off.png": {
+        "bytes": 220929,
+        "sha256": "ea52ea8b10e4e4343186173375602a2149926f4cf2bc901ca71610ce990a795b"
+      },
+      "face-cards-on.png": {
+        "bytes": 221901,
+        "sha256": "83f60ed7f7286cacfe22ca374e8487f099ce4f6f3c00b14d4ca472fad894c645"
+      },
+      "face-clay.png": {
+        "bytes": 202162,
+        "sha256": "ae19f48e3cabc0d45da6efc219631a665cf0f2c43cb70c0707d1631186813f02"
+      },
+      "forepaw-cards-off.png": {
+        "bytes": 228452,
+        "sha256": "8fe79e0c26bc52b1fce6322a21162a46ab3609c418f08a1ac15e760d50683e66"
+      },
+      "forepaw-cards-on.png": {
+        "bytes": 231632,
+        "sha256": "786ba8921e650ae1c31a4b676f212c8ae58e284f881e1ff4930d11b6c05b41e3"
+      },
+      "forepaw-clay.png": {
+        "bytes": 208942,
+        "sha256": "27b50ac9b8cc2c1bc7fd9dd74c581e001acb9ebfd7e6b0e6b4c14f754f3a8095"
+      },
+      "front-cards-off.png": {
+        "bytes": 186410,
+        "sha256": "18e27fb235e1bc07dc6d7907b63a72aa850b1d06af54c7414d022969e4c12167"
+      },
+      "front-cards-on.png": {
+        "bytes": 187528,
+        "sha256": "d9c610ca616ae2c6a047c3c713bb961168780d88b5c8d0e39386a2b235e89148"
+      },
+      "front-clay.png": {
+        "bytes": 178862,
+        "sha256": "f051a88abe8acf90939342b36b894061ac26c321c2a7e57ed290b8d2fbdfce3b"
+      },
+      "hindpaw-cards-off.png": {
+        "bytes": 220207,
+        "sha256": "b47a1cebdc105249548f39bc417e292f002d9f991dd2b18d64d5ddadaabdb904"
+      },
+      "hindpaw-cards-on.png": {
+        "bytes": 231243,
+        "sha256": "bf07c2548c7157bdb6d9cfc3aa0d302e1a87cbc509972502534d82f1e4e8f302"
+      },
+      "hindpaw-clay.png": {
+        "bytes": 202109,
+        "sha256": "0f01b7cccfd01ef78ff1d40ec1943c44227dcf32b87aaa00f0a7c069560a2dcb"
+      },
+      "rear-cards-off.png": {
+        "bytes": 181687,
+        "sha256": "3db6405cdc24dd3c9b55c749a8b27419a7254dec18cd8be36e4c66a1012cd8a7"
+      },
+      "rear-cards-on.png": {
+        "bytes": 185031,
+        "sha256": "8cc8c9c0796b8b6cbd303437c87c4122d74b6ec44610ed760aaea7446db05fcf"
+      },
+      "rear-clay.png": {
+        "bytes": 176388,
+        "sha256": "ec969e12fd1488c0f84766a1a0851f98656b1594755bfa5273161d2164f31810"
+      },
+      "side-cards-off.png": {
+        "bytes": 192148,
+        "sha256": "937f6321ef2b6005d729187a14854fcb15a99e0002e670d0143a1c412ba36bb5"
+      },
+      "side-cards-on.png": {
+        "bytes": 195826,
+        "sha256": "95ce29c12d2f9f06e870c558ab90ca5ea0fa1af75708fab024485580c2285367"
+      },
+      "side-clay.png": {
+        "bytes": 183222,
+        "sha256": "508a623aa1569f930888eee971a9443447144f28e5941e64108aff10486e8467"
+      }
+    }
+  },
+  "producerInputs": [
+    {
+      "path": "games/arctic-leap/factory/producer/audio.py",
+      "sha256": "f26c1458078a3a23a032000bd191126efa5d78018197fa6e6ed31edceb6402f2"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear.py",
+      "sha256": "f9d225304d8b68d9e0d7c1db7b356337725edc911c2d1097b81dc6ccbba04392"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_coat.py",
+      "sha256": "1fccff94aa84820555cc2f47a6184d6fa7f4275c4be00e9a89f92e9660feb03e"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_distal.py",
+      "sha256": "929266fbd52fe5d1e96881224d75920e8b618fa3d5442e4b46314fbeac630507"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_face.py",
+      "sha256": "678b52ade02157560879a48da4eb0ca94091c8cb47661b86b7d709eb9c297e95"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_groom_cards.py",
+      "sha256": "16a6c4986d46ff1e3b2c1709312c0b7519611bc4675dd1789e8ba4ce1a60cdb6"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_groom_rest.py",
+      "sha256": "a580fec543a433afe13d73563d921826185d16cebf77d830e5fb91dea82f7900"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_motion.py",
+      "sha256": "b062fcccc03f8037e063ee68d086b1e47f4c4a19dbe799eba73fbede32531899"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_noise.py",
+      "sha256": "4c4162d2cbec5e8db8f19d9bce7958a54b8a714554f79403bad1838748d7c1d4"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_pad_material.py",
+      "sha256": "5c49a1508e2e5d72b70d97bd89d0d8dcfeee6a822b3b476187d38e9042fdb09a"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_perf.py",
+      "sha256": "86b361831d8bd349c5a108724d2a041c3e0a61f66ff87764ce294a15fba3e3f8"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_rig.py",
+      "sha256": "0f7e0ebbec77f7b1d4b1466e7115cdedbc94b93a1658ad8ac591519b91fe4413"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_rig_contract.py",
+      "sha256": "41f922ed2262305e0404b568e2bdb52f385d98a095b2974a6d531aeccecffde1"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_rig_review.py",
+      "sha256": "740cff46e2a201865dae7a6960f4425b78955cc30ad2c5d4b29c3fe5fa730af7"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_weights.py",
+      "sha256": "9f6a5a9cf36529612b238ce0224d5c6846bb5ed6aa032d2dc5de4660199a4a91"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/blender_io.py",
+      "sha256": "32f60b682d5e4a31ac1705b2bebda7fb58032338f22aa4e50f53a7b5982f38bb"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/core.py",
+      "sha256": "dd03c77b1549c3c56708e1f747f5575ac7892ffcaf1f3e154476b6a3a2c94020"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/fish.py",
+      "sha256": "d818dedbdb8584c9617445e49a9976965ae1de65eac7d53a3f77f66632acc053"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/flat.py",
+      "sha256": "a580fa5559093265a44930f5d71fbedfa4a14a0bbac2e59f74f71464b4ac5b0f"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/ice.py",
+      "sha256": "bedb47285607d10a3ff5c4395a54574a0e0381e26faaead77d21f71a160d5886"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/pb03_head.py",
+      "sha256": "8f8d1e3ccca73a5ace91b8d4c3100285818d611d63c059e4f2dcc8493022add8"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/pb03_review.py",
+      "sha256": "55f5ab53491a03ac1e6d92b0dab9f3cd858c65d1028199dc0af4126c9b73341f"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/rig.py",
+      "sha256": "89e1bcea374060452a9bb611b4d3969a754d8282c8b2b090f519aff1eaafea30"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/test_pb04_face.py",
+      "sha256": "6d4e7a07540e52f7521f56dd7a52f3ad1de8f2b601d4d4928c18b0a7cfd0f444"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/test_pb08_groom_cards.py",
+      "sha256": "324add8fdb4fd6f39d2838ae787f945cef7356334b3502f077d2fcd6b91902a6"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/test_pb08_groom_rest.py",
+      "sha256": "8c5388f44349bfa4baadaf7972edd9af9e88657ef2a1594a28f8f6615eca6415"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/worker.py",
+      "sha256": "acf2878dd74da914985e4d1f524dff9be16e83207b4db7e5ffd68e6a159a2738"
+    }
+  ],
+  "skinDiagnostics": {
+    "shoulders": {
+      "L": {
+        "affected_vertices": 13,
+        "removed_weight_before_limit_sum": 0.012943044339880264,
+        "foreign_weight_before_sum_on_affected": 3.0839795315087146,
+        "foreign_weight_after_sum_on_affected": 3.07103864305386
+      },
+      "R": {
+        "affected_vertices": 10,
+        "removed_weight_before_limit_sum": 0.004129584165814604,
+        "foreign_weight_before_sum_on_affected": 2.3340513279244455,
+        "foreign_weight_after_sum_on_affected": 2.3299217437586313
+      }
+    },
+    "changedVertices": 23,
+    "baseline": {
+      "vertices": 17170,
+      "max_weight_error": 3.3306690738754696e-16,
+      "max_influences": 4
+    },
+    "proposal": {
+      "vertices": 17170,
+      "max_weight_error": 3.3306690738754696e-16,
+      "max_influences": 4
+    }
+  },
+  "files": {
+    "master.blend": {
+      "bytes": 18275076,
+      "sha256": "a1d1396de468a63bbb8e7d9cbbafd9e2dc192b1bbbe4a920abec7576e12f67f4"
+    },
+    "model.glb": {
+      "bytes": 6131668,
+      "sha256": "493f6f32ec488970f829a7ca326e3072f96830895c18e130dc12a90ecbc556ad"
+    }
+  },
+  "classification": "regenerated-review-only-dev-draft",
+  "approvedMaster": false,
+  "published": false,
+  "artisticAcceptance": false
+}

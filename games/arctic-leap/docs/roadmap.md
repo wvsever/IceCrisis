@@ -47,3 +47,7 @@ Implement the [visual playtesting protocol](visual-playtesting.md) as a shared i
 ## REF — connector-driven execution
 
 Follow the repository-wide [REF programme](../../../remote-factory/docs/implementation-plan.md). Phase 0 documentation, Phase 1 parallel workstreams, Phase 2 integration, Phase 3 independent live acceptance and Phase 4 owner-approved rollout. First milestone: an agent commits a typed Frost DEV capture request using the standard GitHub connector, observes a real correlated Actions run and retrieves/displays original actual WebGPU and WebGL 2 screenshots. This is separate from artistic and production acceptance. No implementation or completion implied by this roadmap entry.
+
+## Owner direction, 31 December 2026
+
+No release is planned. M4 and M5 wait; the photographic picture in M2 and M3 is the main work, with the [advanced rendering programme](advanced-rendering-programme.md) and the [Arctic Factory](../../../arctic-factory/docs/roadmap.md).

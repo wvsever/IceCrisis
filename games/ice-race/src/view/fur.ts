@@ -3,7 +3,8 @@
  * way they lie and to which clump they belong is worked out once from the model. Before each picture one compute pass moves the roots along with the skeleton
  * and lets every lock swing on a damped spring; the vertex shader then only draws out each lock as a ribbon that faces the eye.
  */
-import { BufferAttribute, BufferGeometry, Int8BufferAttribute, Matrix4, Mesh, Quaternion, SkinnedMesh, Vector3, Vector4, type Material, type MeshStandardMaterial, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, Int8BufferAttribute, Matrix4, Mesh, Quaternion, SkinnedMesh, Vector3, Vector4, type Material, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three';
+import { SIGHT } from './bear-forms.ts';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, StorageBufferAttribute, type ComputeNode, type Node, type WebGPURenderer } from 'three/webgpu';
 import {
   attribute, cameraPosition, computeKernel, cos, cross, diffuseColor, dot, float, floor, Fn, fract, If, instanceIndex, length, max, mix, modelWorldMatrixInverse, normalize, normalLocal, normalView, positionLocal, positionViewDirection,
@@ -130,6 +131,8 @@ function make(coat: Coat) {
   const rows = Array.from({ length: BEARS * BONES * 3 }, () => new Vector4()), bones = uniformArray<'vec4'>(rows, 'vec4');
   /** For each bear: its first number in this pass, its place in the lists, how wet it is, and its size. Then what its fur feels, and the wind. */
   const parts = Array.from({ length: BEARS }, () => new Vector4(1e9, 0, 0, 1)), feels = Array.from({ length: BEARS }, () => new Vector4()), part = uniformArray<'vec4'>(parts, 'vec4'), feel = uniformArray<'vec4'>(feels, 'vec4');
+  /** Where a scarf presses the fur down: its middle and half its width, less than 0 without one, and then the line through it. */
+  const scarves = Array.from({ length: BEARS * 2 }, () => new Vector4(0, 0, 0, -1)), wraps = uniformArray<'vec4'>(scarves, 'vec4');
   const step = uniform(new Vector4(1, 0, 0, 1)), time = uniform(0);
 
   const kernel = Fn(() => {
@@ -140,6 +143,7 @@ function make(coat: Coat) {
     for (const [n, c] of (['x', 'y', 'z', 'w'] as const).entries()) { const b = uint(me.mul(BONES).add(uint(floor(which[c])))).mul(3).toVar(); void n; sum.forEach((s, r) => s.addAssign(bones.element(b.add(r)).mul(much[c]))); }
     const turned = (p: Vec3, w: number) => vec3(...(sum.map((s) => dot(s, vec4(p, w))) as [Float, Float, Float])) as Vec3;
     const out = normalize(turned(signed(look.z).xyz as Vec3, 0)).toVar(), rest = turned(signed(look.w).xyz.mul(1.27) as Vec3, 0).div(own.w).toVar(), long = spot.w.mul(own.w), base = turned(spot.xyz as Vec3, 1).sub(out.mul(long).mul(0.3)).toVar();
+    const wrap = wraps.element(me.mul(2)).toVar(), beside = base.sub(wrap.xyz).toVar(), pressed = wrap.w.mul(1.2).sub(dot(beside, wraps.element(me.mul(2).add(1)).xyz).abs()).div(0.03).clamp(0, 1).mul(smoothstep(0.42, 0.36, length(beside)));
     // Above the windscreen the air tears at the fur, in waves that run over the back.
     const push = feel.element(me).toVar(), high = smoothstep(0.75, 1.5, base.y), wild = fract(float(lock).mul(0.618)).toVar(), run = time.mul(17).add(base.y.mul(9)).add(base.z.mul(6)).add(wild.mul(1.8));
     const goal = push.xyz.add(vec3(0, -0.14, 0)).add(vec3(sin(run).mul(0.24), cos(run.mul(1.37)).mul(0.14), push.w.negate()).mul(push.w).mul(high.mul(0.85).add(0.15))).toVar();
@@ -149,7 +153,7 @@ function make(coat: Coat) {
     const way = rest.add(s1.mul(mix(0.7, 1.1, wild))).toVar();
     way.addAssign(out.mul(max(float(0.2).sub(dot(way, out)), 0))); way.assign(normalize(way).mul(length(rest).clamp(0.6, 1.25)));
     const damp = own.z.mul(smoothstep(1.05, 0.25, base.y.add(sin(base.x.mul(23)).mul(0.08)))).toVar();
-    root.write.element(at).assign(vec4(base, long)); face.write.element(at).assign(vec4(out, wild)); tip.write.element(at).assign(vec4(way, damp));
+    root.write.element(at).assign(vec4(base, long.mul(pressed.mul(0.8).oneMinus()))); face.write.element(at).assign(vec4(out, wild)); tip.write.element(at).assign(vec4(way, damp));
   })() as unknown as Node;
 
   // ---- Drawing ----
@@ -176,11 +180,11 @@ function make(coat: Coat) {
   m.colorNode = vCoat.xyz.mul(depth.mul(gap).mul(hairs).mul(strands)).mul(mix(vec3(1), vec3(0.6, 0.57, 0.52), damp));
   m.roughnessNode = mix(float(0.92), 0.5, damp);
   m.model = () => new Hair(vWay, smoothstep(0.25, 1, up).mul(damp.mul(0.6).oneMinus()) as Float, damp as Float);
-  return { kernel: computeKernel(kernel, [GROUP]) as ComputeNode, material: m as Material, rows, parts, feels, step, time };
+  return { kernel: computeKernel(kernel, [GROUP]) as ComputeNode, material: m as Material, rows, parts, feels, scarves, step, time };
 }
 
 let shared: (ReturnType<typeof make> & ReturnType<typeof ribbons> & Coat) | null = null;
-const skins = new Map<string, Material>(), taken: (Fur | null)[] = Array.from({ length: BEARS }, () => null);
+const skins = new Map<string, Material>(), belows = new WeakMap<BufferGeometry, BufferGeometry>(), taken: (Fur | null)[] = Array.from({ length: BEARS }, () => null);
 
 /** The skin below the fur: a little thinner, as the model is as wide as the fur should be, and in the shade of the hair. */
 function under(from: MeshStandardMaterial): Material {
@@ -195,6 +199,8 @@ export class Fur {
   readonly mesh: Mesh;
   readonly mine: boolean; private readonly skin: SkinnedMesh; private readonly root: Object3D; private readonly size: number;
   slot = -1; count = 0; wet = 0.15;
+  /** Over snow the fur stays dry. */ dry = false;
+  /** A scarf: the bone it hangs on, its middle in the space of that bone, which is also the line through it, and half its width in metres. */ scarf: { on: Object3D; at: Vector3; half: number } | null = null;
   private readonly was = new Vector3(); private readonly speed = new Vector3(); private readonly push = new Vector3(); private wind = 0; private fresh = true;
 
   constructor(root: Object3D, skin: SkinnedMesh, size: number, mine: boolean) {
@@ -202,7 +208,8 @@ export class Fur {
     shared ??= (() => { const coat = groom(skin); return { ...coat, ...make(coat), ...ribbons() }; })();
     const g = new BufferGeometry(); g.setAttribute('position', shared.at); g.setAttribute('normal', shared.up); g.setIndex(mine ? shared.full : shared.less);
     this.mesh = new Mesh(g, shared.material); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.userData = { at: 0, count: 1, wide: 1 }; root.add(this.mesh);
-    const below = new BufferGeometry(), old = skin.geometry; for (const [name, a] of Object.entries(old.attributes)) below.setAttribute(name, a); below.setAttribute('thick', new BufferAttribute(shared.thick, 1)); below.setIndex(old.index); below.boundingSphere = old.boundingSphere;
+    // One shape below the fur for all bears, so that its lighter forms are made once.
+    const old = skin.geometry; let below = belows.get(old); if (!below) { below = new BufferGeometry(); for (const [name, a] of Object.entries(old.attributes)) below.setAttribute(name, a); below.setAttribute('thick', new BufferAttribute(shared.thick, 1)); below.setIndex(old.index); below.boundingSphere = old.boundingSphere; belows.set(old, below); }
     skin.geometry = below; skin.material = under(skin.material as MeshStandardMaterial);
   }
 
@@ -215,7 +222,7 @@ export class Fur {
     const v = moved.subVectors(now, this.was).divideScalar(seconds), soft = 1 - Math.exp(-seconds * 14), back = turn.setFromRotationMatrix(root.matrixWorld).invert(); this.was.copy(now);
     // Pushed one way, the hair goes the other way.
     const jolt = shove.subVectors(v, this.speed).multiplyScalar(soft / seconds); this.speed.addScaledVector(jolt, seconds); jolt.applyQuaternion(back).multiplyScalar(-0.014).clampLength(0, 0.9); this.push.lerp(jolt, 1 - Math.exp(-seconds * 20));
-    this.wind = Math.min(1, this.speed.length() / 30); this.wet += (0.2 + 0.75 * this.wind - this.wet) * (1 - Math.exp(-seconds * 0.12));
+    this.wind = Math.min(1, this.speed.length() / 30); this.wet += ((this.dry ? 0.04 : 0.2 + 0.75 * this.wind) - this.wet) * (1 - Math.exp(-seconds * 0.12));
   }
   /** Writes down where the bones are, seen from the root, and how many locks this distance asks for. */
   lay(from: number, eye: Vector3): number {
@@ -224,7 +231,8 @@ export class Fur {
     // Fewer locks are wider ones.
     const at = slot === 0 ? 0 : OWN + OTHER * (slot - 1); mesh.userData.at = at; mesh.userData.count = this.count; mesh.userData.wide = Math.min(5, (OWN / this.count) ** 0.45); mesh.geometry.setDrawRange(0, this.count * (this.mine ? 15 : 9));
     s.parts[slot]!.set(from, at, this.wet, this.size); s.feels[slot]!.set(this.push.x, this.push.y, this.push.z, this.wind);
-    const { bones, boneInverses } = skin.skeleton; base.copy(this.root.matrixWorld).invert();
+    const { bones, boneInverses } = skin.skeleton, { scarf } = this, middle = s.scarves[slot * 2]!, line = s.scarves[slot * 2 + 1]!; base.copy(this.root.matrixWorld).invert(); middle.w = -1;
+    if (scarf) { moved.copy(scarf.at).applyMatrix4(scarf.on.matrixWorld).applyMatrix4(base); shove.setFromMatrixPosition(scarf.on.matrixWorld).applyMatrix4(base).sub(moved).normalize(); middle.set(moved.x, moved.y, moved.z, scarf.half); line.set(shove.x, shove.y, shove.z, 0); }
     bones.forEach((b, n) => { one.multiplyMatrices(base, b.matrixWorld).multiply(boneInverses[n]!).multiply(skin.bindMatrix); const e = one.elements; for (let r = 0; r < 3; r++) s.rows[(slot * BONES + n) * 3 + r]!.set(e[r]!, e[r + 4]!, e[r + 8]!, e[r + 12]!); });
     return this.count;
   }
@@ -241,7 +249,8 @@ export function swing(seconds: number): [number, number, number, number] {
 export const locks = (far: number, mine: boolean) => Math.max(8, Math.round(((mine ? OWN : OTHER) * Math.min(1, ((mine ? 5 : 9) / Math.max(1, far)) ** 1.15)) / GROUP)) * GROUP;
 
 /** Before each picture: moves the fur of all bears in one pass. */
-export function comb(renderer: WebGPURenderer, eye: Vector3, time: number, seconds: number) {
+export function comb(renderer: WebGPURenderer, camera: PerspectiveCamera, time: number, seconds: number) {
+  const eye = camera.position; SIGHT.sharp = Math.max(1080, renderer.domElement.height) / (2 * Math.tan((camera.fov * Math.PI) / 360));
   if (!shared) return; const { step, parts } = shared;
   step.value.set(...swing(Math.min(0.1, seconds))); shared.time.value = time % 1000;
   let all = 0; FUR.cost.bears = 0; for (let k = 0; k < BEARS; k++) { const f = taken[k], from = all, n = f ? f.lay(from, eye) : 0; if (n) FUR.cost.bears++; else parts[k]!.x = 1e9; all += n; }

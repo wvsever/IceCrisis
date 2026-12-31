@@ -34,6 +34,20 @@ The backdrop of Arctic Leap is made of four of these pictures, all with `--eye 0
 
 `node tests/from-producer.mjs --geometry DIR --materials DIR --out DIR` wraps raw producer output in provisional descriptors for an interface check. Its output is not an asset revision.
 
+## A landscape in a game
+
+`src/land.js` puts a verified package behind a game that has its own renderer, camera, light and sea. `openLand(base, { at, keep, eyes, scale, anisotropy })` checks and reads the package, moves the scene so that `at` (east, south in metres) becomes the origin of the game, and gives `{ root, dispose, receipt }`. Nothing is turned. The level of detail of each part follows from its descriptor and the nearest of `eyes`; it is chosen once. `keep(kind, x, z, radius)` decides which floating ice may stay, so that no bear can take scenery for ice that the server knows.
+
+```sh
+node tools/game-content.mjs --package PACKAGE --out CONTENT      # adapter, package and content.json with every hash
+cd ../../games/last-bear-standing
+DEVELOPMENT_CONTENT=CONTENT npm run build:development            # writes dist-development/
+npm run serve:development
+python3 -m af_contracts verify-development ../../games/last-bear-standing/dist-development   # from contracts/
+```
+
+An ordinary build ignores the variable and holds none of it. Make CONTENT anew when the package or a module it uses changes; the [rules](../docs/lifecycle.md#use-in-development-builds-of-the-games) say more. `src/content.js` holds what the adapter and the runtime share: textures, materials and parts.
+
 ## Package layout
 
 A package is a copy of the needed part of the contracts store plus one manifest:

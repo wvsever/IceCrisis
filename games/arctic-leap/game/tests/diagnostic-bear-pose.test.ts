@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Bone, Group, PerspectiveCamera, Skeleton, SkinnedMesh } from 'three';
-import { BearPoseDiagnostics } from '../src/rendering/diagnostic-bear-pose';
+import { BearPoseDiagnostics, poseMeasurements } from '../src/rendering/diagnostic-bear-pose';
 import type { PawContactDiagnostic } from '../src/rendering/contact';
 
 function fixture() {
@@ -36,6 +36,20 @@ describe('actual skin-bound diagnostic pose', () => {
     expect(report.limbs[0]!.flexionDegrees).toBeCloseTo(0, 8);
     expect(report.overlaySegments).toBe(0);
     expect(f.bones.map(bone => bone.quaternion.toArray())).toEqual(before);
+  });
+  it('keeps actual measurements and overlay geometry constant across camera projections', () => {
+    const f = fixture(), diag = new BearPoseDiagnostics(f.model, 'skeleton');
+    const first = diag.sample(f.camera, f.blend, f.paws);
+    const overlay = Array.from(diag.overlay!.geometry.getAttribute('position').array);
+    f.camera.position.set(-2, 1, 3); f.camera.lookAt(0,0.3,0);
+    const second = diag.sample(f.camera, f.blend, f.paws);
+    expect(second.joints.map(j=>j.projection)).not.toEqual(first.joints.map(j=>j.projection));
+    expect(poseMeasurements(second)).toEqual(poseMeasurements(first));
+    expect(Array.from(diag.overlay!.geometry.getAttribute('position').array)).toEqual(overlay);
+    f.root.position.x = 0.1;
+    expect(poseMeasurements(diag.sample(f.camera, f.blend, f.paws))).not.toEqual(poseMeasurements(first));
+    diag.overlay!.geometry.dispose();
+    (diag.overlay!.material as import('three').Material).dispose();
   });
   it('updates only the owned overlay from the current bone positions', () => {
     const f = fixture(), diag = new BearPoseDiagnostics(f.model, 'skeleton');

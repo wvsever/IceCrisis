@@ -19,6 +19,18 @@ Owner direction (30 December 2026): WebGPU is the mandatory default rendering ta
 
 This is a binding development policy, not a claim that all existing games have already migrated or qualified WebGPU.
 
+### Development phase and photographic target
+
+Owner direction (31 December 2026): "It's all development phase for the moment. I have no release plans. I want photographic visuals that make full use of WebGPU and the Artic Factory. No limits." For all 3D games this means:
+
+- Release gates do not hold up development. Work on the look and the games goes ahead without release approval; a release needs a new decision by the owner, and the release gates apply then.
+- The target is a photographic picture from the game camera. Use what native WebGPU offers, such as compute, storage buffers, indirect draws and temporal passes. Do not leave an effect out because WebGL 2 lacks it; WebGL 2 gets a simpler picture that is still playable.
+- Arctic Factory content may be used in development builds of every 3D game, at an exact revision with its hashes. Release builds keep refusing it. Until the release guard has a tested development route, that route is the first piece of work, not a reason to go around the guard.
+- Advanced rendering that works and has been looked at may be on by default in development builds. Record what it costs on a real graphics card when one is available.
+- Unchanged: authoritative rules and networking, readable hazards, licences and recorded sources, lossless transfer, truthful evidence, approval of registered model files by the owner, no paid services without asking, and the 2D artwork rules.
+
+The programme for the games on foot is in [photographic visuals](games/common/docs/photographic-visuals.md).
+
 ## Arctic Factory scope
 
 The separate [Arctic Factory](arctic-factory/README.md) provides the planned shared environment asset development pipeline. Follow [its agent instructions](arctic-factory/AGENTS.md) for all changes in that directory. Existing 2D and 3D Factory inventories, approval rules and production authority remain unchanged. Review-only development must follow the Arctic Factory lifecycle; no production activation or release authorization is implied by these plans. Root WebGPU-first and lossless binary transfer rules apply.

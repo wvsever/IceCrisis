@@ -1,4 +1,5 @@
 /** The race boat in parts: everything that does not move is joined per material and shared by all boats. */
+import { FLOOR } from './driver.ts';
 import {
   BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Matrix4, MeshStandardMaterial,
   PlaneGeometry, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector2, Vector3, Euler, Quaternion,
@@ -7,7 +8,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { cloth, gelcoat, lacquer, line, matting, plastic, screen, steel as rails, tins, vinyl } from './boat-skin.ts';
 
 type P = [number, number, number];
-export const STERN = -2.35, BOW = 2.65, FLOOR = 0.12;
+export { FLOOR };
+export const STERN = -2.35, BOW = 2.65;
 const PIT = [-1.75, 0.95] as const;
 
 // ---- Lines of the hull ----
