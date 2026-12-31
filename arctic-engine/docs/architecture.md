@@ -1,6 +1,6 @@
 # Arctic Engine: architecture and modules
 
-Status, 31 December 2026: the [contracts](../contracts/README.md) and the check on layers are code. Of the modules below, `core`, `sim`, `net` and `server` are here. "Comes from" names code that exists on `main` at [`72fa4e0f`](https://github.com/wvsever/IceCrisis/tree/72fa4e0f7b3b9b0f67a2b40d84239fbb7f4657f4).
+Status, 31 December 2026: the [contracts](../contracts/README.md), the check on layers and `core`, `sim`, `net`, `server` and the first files of `gpu`, `tsl`, `ice`, `land`, `water`, `sky` and `picture` are code. The rest is still in the games. "Comes from" names code that exists on `main` at [`72fa4e0f`](https://github.com/wvsever/IceCrisis/tree/72fa4e0f7b3b9b0f67a2b40d84239fbb7f4657f4).
 
 ## What it is
 
@@ -45,7 +45,7 @@ A module may use its own layer and the layers below it. Two exceptions make the 
 | `assets/` | AE-09 | Loading a package by ID and hash, levels, sharing and releasing, streaming when a game needs it | `games/common/content.ts`, `view/assets.ts`; Arctic Leap `assets/` |
 | `audio/`, `input/`, `camera/` | AE-09 | Sound synthesis and mixing; keys, pointer and pad; camera obstruction and smoothing | `games/common/view/sound.ts`; Arctic Leap `audio/`, `camera/obstruction.ts`; Ice Race `pad.ts` |
 
-"Comes from" is a list of candidates. Which one becomes the module is decided by the owner of the module with matched pictures, and written in the module's README.
+"Comes from" is a list of candidates. Which one becomes the module is decided by the owner of the module by looking at them in the games, and written in the module's README.
 
 ## Contracts that everyone needs first
 

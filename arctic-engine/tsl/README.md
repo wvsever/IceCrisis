@@ -1,0 +1,21 @@
+# tsl
+
+Functions for shaders that all materials can use. They keep no state: what belongs to a game, such as the exposure, the sun or the air, is passed in.
+
+| File | What it has | Used by |
+|---|---|---|
+| [`optics.ts`](optics.ts) | Mirror share after Schlick, light lost in water and air | Arctic Leap |
+| [`value-noise.ts`](value-noise.ts) | Noise that is worked out in the shader, in one size or several. `skyNoise2D` and `sineNoise2D` match Arctic Leap's older GLSL; new work takes `valueNoise2D` | Arctic Leap |
+| [`noise.ts`](noise.ts) | One seamless picture of noise, and its slopes | Ice Race, Last Bear Standing, Arctic Rescue |
+| [`film.ts`](film.ts) | The curves from light to a finished colour, and back | nobody yet; `picture/film.ts` follows |
+| [`haze.ts`](haze.ts) | How thick air is at a height and along a way, how much it hides, light at the horizon | nobody yet; `picture/film.ts` follows |
+| [`finish.ts`](finish.ts) | The two ways to end a material: linear light, or on the curve of the film ([decision 0005](../../docs/architecture/decisions/0005-materials-give-light.md)) | nobody yet |
+| [`uniforms.ts`](uniforms.ts) | `shared()`: a value that is the same in a whole picture | nobody yet |
+
+**Values from the game.** Use `shared()` for what is the same for everything in one picture. With a plain `uniform()` three.js sends a copy for every object, which made WebGPU twice as slow in Last Ice. `uniform().onObjectUpdate()` is for what differs for each object, `materialReference()` for what differs for each material.
+
+**Types.** The types of three.js 0.188 follow a vector through most sums, so a cast is seldom needed. The exceptions are colours and the film functions of three.js; `shared()` and `film.ts` hide those.
+
+**Tests.** `npm run test:shaders` compiles each function on WebGPU and on WebGL 2 and compares it with plain numbers in [`tests/tsl/plain.ts`](../tests/tsl/plain.ts). A new function gets a case in [`tests/tsl/page.ts`](../tests/tsl/page.ts). The value noise is compared in Arctic Leap's `e2e/shader-foundation.spec.ts`.
+
+**Still to do:** `NOISE` is made when its file is loaded, and turns into its slopes when somebody asks for them.
