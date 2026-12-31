@@ -1,9 +1,10 @@
 import { InstancedBufferGeometry, Mesh } from 'three';
 import { describe, expect, test } from 'vitest';
 import { Pool } from '../src/rendering/effects/pool';
-import { Effects, EFFECTS } from '../src/rendering/effects';
+import { EFFECTS } from '../src/rendering/effects';
 import { floePose, floeTop } from '../src/simulation/course';
 import { createGame } from '../src/simulation/simulation';
+import { effectsOf } from './drawn';
 import { makeCourse, makeFloe } from './helpers';
 
 describe('GPU-07 conservative live particle draw prefix', () => {
@@ -51,7 +52,7 @@ describe('GPU-07 conservative live particle draw prefix', () => {
   test.each(['low', 'medium', 'high'] as const)('%s submits only live prefix, preserves snowfall and reset', quality => {
     const course = makeCourse([makeFloe(0, 0, 0)]);
     const { bear } = createGame(course);
-    const effects = new Effects(course, quality);
+    const effects = effectsOf(course, quality);
     const at = { x: 0, y: floeTop(course.floes[0]!), z: 0 };
     const meshes = effects.group.children.filter((o): o is Mesh => o instanceof Mesh);
     const update = (t: number) => effects.update(t, course.floes.map(f => floePose(f, t)), at, 0, at, { ...bear, charge: 0.5 });

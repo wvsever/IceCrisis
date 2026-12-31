@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { FILM, FILM_SHOULDER, filmHighlightShoulder } from '../src/rendering/film';
+import { FILM_SHOULDER, filmHighlightShoulder } from '../src/rendering/film';
 
 const neutral = (x: number) => filmHighlightShoulder([x, x, x])[0];
 
@@ -33,6 +33,4 @@ test('common highlight scaling preserves RGB ratios without clipping individual 
   expect(output[1] / output[0]).toBeCloseTo(input[1] / input[0], 12);
   expect(output[2] / output[0]).toBeCloseTo(input[2] / input[0], 12);
   expect(filmHighlightShoulder([2, 1, 0.5])[0]).toBeCloseTo(1, 12);
-  expect(FILM).toContain('t * t / 0.8');
-  expect(FILM).not.toContain('min(c, 1.0)');
 });

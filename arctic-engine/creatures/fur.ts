@@ -34,10 +34,10 @@ export function waterPlane(height: (x: number, z: number) => number, x: number, 
 
 /** Makes the materials of a coat, for one kind of renderer. */
 export interface Hair {
-  readonly pipeline: 'webgl2-glsl' | 'webgpu-tsl';
+  readonly pipeline: 'webgpu-tsl';
   readonly uniforms: FurUniforms;
   readonly strands: Data3DTexture;
-  /** Optional cosmetic guides; the compatibility shader deliberately remains static. */
+  /** Optional cosmetic guides. */
   motion?(sample: FurMotionSample | undefined): void;
   motionDetail?(scale: number): void;
   /** A material for the shadow of the skin with its coat, where `castShadowPositionNode` does not do that. */

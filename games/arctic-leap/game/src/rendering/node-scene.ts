@@ -1,6 +1,6 @@
 /**
- * Everything that only the WebGPU renderer needs, together with its own build of three.js.
- * Import it as a type only, and load it with `import()` once that renderer is chosen: a static import would send all of it to every player.
+ * Everything that draws the scene, together with its own build of three.js.
+ * Import it as a type only, and load it with `import()`: a static import would hold up the title page.
  */
 export { NodeEnvironment } from './node-environment';
 export { NodeOcean } from './ocean-node';
@@ -14,7 +14,7 @@ export { createPanoramaNodeMaterial } from './panorama-node';
 export { createFarBergNodeMaterial } from './far-berg-node';
 export { createFjordNodeMaterial } from './fjord-node';
 export { createSlushNodeMaterial, BERG_FOOT } from './slush-node';
-export { usePackNodeMaterial, SceneryCullCamera } from './pack-node';
+export { createPackNodeMaterial, SceneryCullCamera } from './pack-node';
 export { brashNodeResources } from './brash-node';
 
 export type NodeScene = typeof import('./node-scene');

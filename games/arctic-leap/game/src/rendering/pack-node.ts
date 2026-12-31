@@ -1,10 +1,9 @@
-import { InstancedMesh, Material, PerspectiveCamera, WebGLCoordinateSystem } from 'three';
+import { PerspectiveCamera, WebGLCoordinateSystem } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, cameraPosition, mix, normalWorldGeometry, positionGeometry, positionWorld, smoothstep, vec2, vec3 } from 'three/tsl';
-import type { PackIce } from './pack-ice';
 import { sineNoise2D as noise } from '../../../../../arctic-engine/tsl/value-noise.ts';
 
-/** Native node equivalent of the decorative pack's legacy shader injection.
+/** Snow on top, blue broken ice at the sides, dark and wet at the water.
  * Reads the compacted aPack (tone, bare) attribute and existing instance
  * transforms. No extra textures, displacement or simulation-dependent state.
  * Keep bare floes dark and wet so they cannot resemble playable snow tops. */
@@ -26,7 +25,7 @@ export function createPackNodeMaterial(detailStrength = 1) {
   const side = mix(vec3(0.30, 0.62, 0.74), vec3(0.76, 0.90, 0.95),
     positionGeometry.y.mul(0.7).add(fine.sub(0.5).mul(0.5)).clamp(0, 1));
   const wet = smoothstep(0.03, fine.mul(0.06).add(0.10), positionWorld.y).oneMinus();
-  // Same bounded strata and refrozen-seam treatment as legacy pack ice.
+  // Same bounded strata and refrozen-seam treatment.
   // detailStrength=0 is an isolated comparison control; runtime uses 1.
   const detail = smoothstep(18, 75, distance).oneMinus().mul(Math.min(1, Math.max(0, detailStrength)));
   const layer = smoothstep(0.06, 0.30, positionGeometry.y.mul(11).add(broad.mul(1.6)).sin().abs()).oneMinus().mul(detail);
@@ -40,27 +39,7 @@ export function createPackNodeMaterial(detailStrength = 1) {
   return material;
 }
 
-/** Replace the exclusively owned PackIce material before its first draw.
- * Preserve all instance buffers and geometry. Scene traversal owns the new
- * shared material; PackIce still owns instance-buffer disposal. */
-export function usePackNodeMaterial(pack: PackIce): void {
-  const meshes = pack.group.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh);
-  if (!meshes.length) return;
-  if (meshes.every(m => m.material instanceof MeshStandardNodeMaterial)) return;
-  const original = new Set<Material>();
-  for (const mesh of meshes) {
-    const look = mesh.geometry.getAttribute('aPack');
-    if (!look || look.itemSize !== 2 || look.count !== mesh.instanceMatrix.count || Array.isArray(mesh.material)) {
-      throw Error('Invalid pack-ice instance contract');
-    }
-    original.add(mesh.material);
-  }
-  const material = createPackNodeMaterial();
-  for (const mesh of meshes) mesh.material = material;
-  for (const old of original) old.dispose();
-}
-
-/** Legacy CPU frustum compactors use Three's default WebGL depth convention.
+/** The CPU frustum compactors use Three's default WebGL depth convention.
  * Keep their physical frustum consistent when a node renderer changes the
  * actual camera to WebGPU clip space. Reuse scratch camera and preserve the
  * original camera, including its world transform, for rendering. */

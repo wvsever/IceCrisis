@@ -1,9 +1,9 @@
-import type { Group, Mesh, ShaderMaterial } from 'three';
+import type { Group } from 'three';
 import { expect, test } from 'vitest';
-import { Cues } from '../src/rendering/cues';
 import { emergence, fishRipple, reentry, REENTRY_RIPPLE_TIME } from '../src/rendering/fish-ripple';
 import { FISH } from '../src/simulation/constants';
 import { fishPose } from '../src/simulation/course';
+import { cuesOf, told } from './drawn';
 import { defaultCourse } from './helpers';
 
 const fish = { ...defaultCourse().fish[0]!, offset: 0, period: 4, heading: 0.9 };
@@ -49,7 +49,7 @@ test('offset and negative time produce the same deterministic crossing', () => {
 });
 
 test('the existing mark is reused, re-entry does not show through the bear, and catch/reset hides it', () => {
-  const cues = new Cues({ ...defaultCourse(), fish: [fish] });
+  const cues = cuesOf({ ...defaultCourse(), fish: [fish] });
   const mark = cues.group.children[0]!;
   const count = cues.group.children.length;
   const bear = { x: fish.center.x, y: 1, z: fish.center.z };
@@ -70,10 +70,10 @@ test('the existing mark is reused, re-entry does not show through the bear, and 
 });
 
 test('a cue of less use is fainter in the same place', () => {
-  const cues = new Cues({ ...defaultCourse(), fish: [fish] }), mark = cues.group.children[0]! as Group, time = fish.period - 0.1, bear = { x: 0, y: 0, z: 0 };
+  const cues = cuesOf({ ...defaultCourse(), fish: [fish] }), mark = cues.group.children[0]! as Group, time = fish.period - 0.1, bear = { x: 0, y: 0, z: 0 };
   const seen = [1, 0.25].map((strength) => {
     cues.showFish(0, fish, time, fishPose(fish, time).cue, bear, strength);
-    return { at: mark.position.clone(), size: mark.scale.x, opacity: ((mark.children[0] as Mesh).material as ShaderMaterial).uniforms.uOpacity!.value as number };
+    return { at: mark.position.clone(), size: mark.scale.x, opacity: told(mark).opacity };
   });
   expect(seen[1]!.opacity).toBeCloseTo(seen[0]!.opacity / 4, 10);
   expect(seen[1]!.at).toEqual(seen[0]!.at);

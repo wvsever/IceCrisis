@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshStandardMaterial, Object3D, ShaderMaterial, Vector3, type PerspectiveCamera,
+  BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshStandardMaterial, Object3D, Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
 import type { Course } from '../simulation/course';
@@ -7,15 +7,13 @@ import { clamp, createRandom, lerp, type Vec3 } from '../simulation/math';
 import { FLOE_SHAPES } from '../simulation/shapes';
 import { placePack } from '../world/pack';
 import { decorate, type FarBerg } from '../world/decoration';
-import { airAt, BERG_AIR } from './film';
 import { createPanorama } from './panorama';
 import { createBackdrop, type Backdrop } from './backdrop';
 import type { NodeScene } from './node-scene';
 import { PackIce } from './pack-ice';
 import { brokenIce, iceVariant, ICE_VARIANTS } from './brash-ice';
 import type { Quality, QualityName } from './quality';
-import { DAYLIGHT, dimmed, type LightProfile } from './light';
-import { skyGlsl } from './sky';
+import type { LightProfile } from './light';
 
 /** Quality changes how much is drawn, never where: each level shows the first part of the same lists. */
 export const SCENERY: Record<QualityName, { ice: number; pack: number; farBergs: number; columns: number }> = {
@@ -23,14 +21,6 @@ export const SCENERY: Record<QualityName, { ice: number; pack: number; farBergs:
   medium: { ice: 0.65, pack: 0.6, farBergs: 10, columns: 4096 },
   high: { ice: 1, pack: 1, farBergs: 13, columns: 8192 },
 };
-
-const NOISE_GLSL = /* glsl */ `
-float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}`;
 
 /** Everything that is only there to be looked at: land, icebergs, broken ice and the finish flag. It never touches the rules. */
 export class Scenery {
@@ -49,23 +39,20 @@ export class Scenery {
   readonly pack: PackIce;
   private readonly slush: ReturnType<typeof slush>;
   private readonly cloth: { mesh: Mesh<BufferGeometry>; rest: Float32Array };
-  private readonly nodeCull?: InstanceType<NodeScene['SceneryCullCamera']>;
+  private readonly nodeCull: InstanceType<NodeScene['SceneryCullCamera']>;
 
-  /** Explicit opt-in; callers must use WebGPURenderer, including its WebGL backend. */
-  constructor(course: Course, quality: Quality, assets: AssetLibrary, light: LightProfile = DAYLIGHT, nodes?: NodeScene, backdrop?: Backdrop | null) {
+  constructor(course: Course, quality: Quality, assets: AssetLibrary, light: LightProfile, nodes: NodeScene, backdrop?: Backdrop | null) {
     const plan = decorate(course), level = SCENERY[quality.name];
-    if (nodes) this.nodeCull = new nodes.SceneryCullCamera();
+    this.nodeCull = new nodes.SceneryCullCamera();
     const land = backdrop ? createBackdrop(backdrop, light) : createPanorama(plan.horizon, level.columns, light);
     this.land = land;
-    if (nodes) {
-      const original = land.material;
-      if (backdrop) {
-        const fjord = nodes.createFjordNodeMaterial(original, light);
-        this.land.material = fjord.material;
-        this.smoke = fjord.setTime;
-      } else this.land.material = nodes.createPanoramaNodeMaterial(original);
-      original.dispose(); // Texture stays attached to the new material.
-    }
+    const original = land.material;
+    if (backdrop) {
+      const fjord = nodes.createFjordNodeMaterial(original, light);
+      this.land.material = fjord.material;
+      this.smoke = fjord.setTime;
+    } else this.land.material = nodes.createPanoramaNodeMaterial(original);
+    original.dispose(); // Texture stays attached to the new material.
     this.icebergs = plan.nearBergs.map((b) => {
       const berg = assets.create('iceberg');
       berg.position.set(b.x, -0.3, b.z);
@@ -76,10 +63,9 @@ export class Scenery {
     this.slush = slush(this.icebergs, light, nodes);
     const pieces = plan.ice.slice(0, Math.round(plan.ice.length * level.ice));
     this.ice = Array.from({ length: ICE_VARIANTS }, (_, variant) => pieces.filter((p) => iceVariant(p) === variant))
-      .flatMap((batch, variant) => batch.length ? [brokenIce(variant, batch, nodes ? nodes.brashNodeResources(variant) : undefined)] : []);
+      .flatMap((batch, variant) => batch.length ? [brokenIce(variant, batch, nodes.brashNodeResources(variant))] : []);
     const pack = placePack(course, plan.nearBergs);
-    this.pack = new PackIce(pack.slice(0, Math.round(pack.length * level.pack)));
-    if (nodes) nodes.usePackNodeMaterial(this.pack);
+    this.pack = new PackIce(pack.slice(0, Math.round(pack.length * level.pack)), nodes.createPackNodeMaterial());
     this.flag = new Group();
     this.cloth = pennant(light);
     this.flag.position.set(plan.flag.x, FLOE_SHAPES[course.floes.at(-1)!.model].top, plan.flag.z);
@@ -96,9 +82,9 @@ export class Scenery {
     this.smoke?.(time);
     // Existing CPU compactors consume a WebGL clip-space projection. Adapt
     // only the diagnostic/culling camera, never the actual renderer camera.
-    const cull = camera && this.nodeCull ? this.nodeCull.view(camera) : camera;
+    const cull = camera && this.nodeCull.view(camera);
     for (const batch of this.ice) batch.update(time, cull);
-    if (this.nodeCull && cull) this.pack.look(cull);
+    if (cull) this.pack.look(cull);
     wave(this.cloth, time);
   }
 
@@ -112,89 +98,12 @@ function geometryOf(positions: number[], index: number[], colors?: number[]): Bu
   return geometry;
 }
 
-const bergVertex = /* glsl */ `
-attribute vec4 aLocal;
-varying vec3 vWorld;
-varying vec3 vNormal;
-varying vec4 vLocal;
-void main() {
-  vWorld = position;
-  vNormal = normal;
-  vLocal = aLocal;
-  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
-}`;
-/** `vLocal` holds metres along the outline, metres above the water, a number that differs per iceberg and the share of its height. */
-const bergFragment = (light: LightProfile) => /* glsl */ `
-${skyGlsl(light)}
-${NOISE_GLSL}
-uniform vec3 uSunColor;
-varying vec3 vWorld;
-varying vec3 vNormal;
-varying vec4 vLocal;
-/** Ice breaks off in upright slabs: a lean for the slab at this place, and how close its edge is. */
-vec2 slab(float along, float id) {
-  float cell = floor(along), at = along - cell, left = 0.35 * hash(vec2(cell, id)), right = 1.0 + 0.35 * hash(vec2(cell + 1.0, id));
-  if (at < left) { cell -= 1.0; right = left; left = 0.35 * hash(vec2(cell, id)) - 1.0; }
-  return vec2(hash(vec2(cell, id + 7.0)) * 2.0 - 1.0, min(at - left, right - at));
-}
-void main() {
-  vec3 view = vWorld - cameraPosition, smoothed = normalize(vNormal), flat_ = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-  if (dot(flat_, smoothed) < 0.0) flat_ = -flat_;
-  // A ledge is level although the corners around it are not.
-  float distance = length(view), wall = 1.0 - smoothstep(0.35, 0.8, mix(smoothed.y, flat_.y, 0.6)), id = floor(vLocal.z * 100.0 + 0.5) * 0.37;
-  // Walls are broken faces, tops are rounded snow.
-  vec3 n = normalize(mix(smoothed, flat_, 0.85 * wall)), facet = n;
-  // Detail smaller than a pixel would shimmer.
-  float pixel = length(fwidth(vWorld)), fine = 1.0 - smoothstep(0.15, 0.7, pixel), middle = 1.0 - smoothstep(0.6, 2.2, pixel);
-  // Cracks wander a little on their way down.
-  // Measured across the world and not along the outline, so no seam closes the circle.
-  float along = dot(vWorld.xz, abs(smoothed.x) > abs(smoothed.z) ? vec2(0.35, 0.94) : vec2(0.94, 0.35));
-  vec2 q = vec2(along + 3.0 * noise(vec2(along * 0.10, vLocal.y * 0.16 + id)) + 0.5 * noise(vec2(along * 0.5 + id, vLocal.y * 0.8)), vLocal.y);
-  // Slabs have broken off at different heights: here a face is sharp, there it is worn smooth.
-  float broken = smoothstep(0.30, 0.68, noise(vec2(along * 0.09 + id * 3.0, vLocal.y * 0.17 + id)));
-  vec2 big = slab(q.x / 6.5, id), small = slab(q.x / 1.9, id + 3.0);
-  float crack = mix(0.25, 1.0, broken) * max((1.0 - smoothstep(0.0, 0.05, big.y)) * middle, 0.6 * (1.0 - smoothstep(0.0, 0.10, small.y)) * fine) * wall;
-  vec3 side = normalize(vec3(n.z, 0.0, -n.x) + 1e-4);
-  n = normalize(n + wall * side * mix(0.25, 1.0, broken) * (0.70 * big.x * middle + 0.35 * small.x * fine));
-  vec2 p = vWorld.xz * 0.35;
-  float drift = noise(p), rough = 0.6 * noise(q * vec2(0.5, 0.8) + id) + 0.4 * noise(q * vec2(1.7, 2.3) + id);
-  n = normalize(n - (1.0 - wall) * 0.5 * vec3(noise(p + vec2(0.3, 0.0)) - drift, 0.0, noise(p + vec2(0.0, 0.3)) - drift));
-  // Years of snow lie on the wall as faint level bands, and the newest layer is a white cap with a ragged lower edge.
-  float layers = noise(vec2(q.x * 0.03 + id, q.y * 1.1)) - 0.5, cap = smoothstep(0.80, 0.90, vLocal.w + 0.10 * (noise(vec2(q.x * 0.35, id)) - 0.5) + 0.05 * small.x);
-  // Neither a leaning slab nor a narrow corner catches the sun on a side of the iceberg that is turned away from it: the wall around it is in the way.
-  float sun = max(dot(n, SUN), 0.0) * smoothstep(-0.05, 0.20, dot(facet, SUN)) * mix(1.0, smoothstep(0.10, 0.40, dot(smoothed.xz, SUN.xz)), wall), bare = wall * (1.0 - 0.85 * cap);
-  vec3 snow = vec3(0.86, 0.90, 0.94), ice = mix(vec3(0.24, 0.52, 0.76), vec3(0.70, 0.84, 0.93), clamp(0.12 + 0.7 * rough + 0.7 * layers + 0.16 * big.x * broken, 0.0, 1.0));
-  // Faint compressed ice strata and scoured shoulders supplement the existing cap and slabs.
-  float strata = 0.5 + 0.5 * sin(q.y * 1.65 + rough * 4.0 + layers * 0.65);
-  ice *= 1.0 - 0.13 * smoothstep(0.65, 0.95, strata) * fine;
-  float exposed = clamp(bare + 0.20 * (1.0 - wall) * smoothstep(0.55, 0.8, drift), 0.0, 1.0);
-  vec3 body = mix(snow, ice, exposed);
-  // Light from the sky is weaker on faces turned away from the sun, in the notch at the foot and beside a crack, so shaded walls keep their shape.
-  float turned = 0.80 + 0.36 * dot(n.xz, SUN.xz) + 0.32 * dot(n.xz, vec2(-SUN.z, SUN.x)), open = mix(1.0, (0.55 + 0.45 * smoothstep(-0.05, 0.30, vLocal.w)) * (1.0 - 0.30 * (1.0 - smoothstep(0.0, 0.22, big.y)) * middle * mix(0.25, 1.0, broken)), wall);
-  vec3 color = body * open * (uSunColor * sun + vec3(0.24, 0.38, 0.58)${dimmed(light)} * (0.65 + 0.35 * n.y) * mix(0.8, 1.0, rough) * turned * mix(vec3(1.0), vec3(0.72, 1.0, 1.18), exposed));
-  // Cracks, veins and wet ice take a share of the light on the wall, so they stay darker than the wall in the shade and at night too.
-  color *= mix(vec3(1.0), vec3(0.22, 0.48, 0.66), 0.75 * crack);
-  // Old meltwater has frozen into a few clear blue veins, which run down the wall.
-  float vein = abs(noise(vec2(q.x * 0.07 + vLocal.y * 0.03, vLocal.y * 0.012) + id * 5.0) - 0.5);
-  color *= mix(vec3(1.0), vec3(0.35, 0.72, 0.95), 0.5 * wall * (1.0 - smoothstep(0.004, 0.022, vein)) * middle);
-  // Washed smooth and wet by the sea.
-  float wet = 1.0 - smoothstep(0.3, 0.9 + 0.9 * rough, vWorld.y);
-  color *= mix(vec3(1.0), vec3(0.28, 0.58, 0.68), wet * 0.75);
-  // Thinner air than over the water: the painted land behind keeps more of its contrast, and an iceberg must not look farther away than the land.
-  float haze = ${airAt(`(distance * ${BERG_AIR.toFixed(2)})`)};
-  haze = mix(haze, 1.0, 0.20 * exp(-max(vWorld.y, 0.0) * 0.5) * smoothstep(120.0, 400.0, distance));
-  color = mix(color, skyColor(normalize(vec3(view.x, 0.012 * distance, view.z))), haze);
-  gl_FragColor = vec4(color, 1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`;
-
 /** The ones that take up most of the view first, so that a lower graphics level never loses the largest. */
 export const byLooks = (bergs: readonly FarBerg[]) => [...bergs].sort((a, b) => (b.width * b.height) / (b.x ** 2 + b.z ** 2) - (a.width * a.height) / (a.x ** 2 + a.z ** 2));
 
 /** Icebergs too far away to need a model. Each has its own mesh, so those out of view are not drawn. */
-function farBergs(bergs: readonly FarBerg[], light: LightProfile, quality: QualityName, nodes?: NodeScene): Group {
-  const group = new Group(), material = nodes ? nodes.createFarBergNodeMaterial(quality, light) : new ShaderMaterial({ vertexShader: bergVertex, fragmentShader: bergFragment(light), uniforms: { uSunColor: { value: light.sun.color } } });
+function farBergs(bergs: readonly FarBerg[], light: LightProfile, quality: QualityName, nodes: NodeScene): Group {
+  const group = new Group(), material = nodes.createFarBergNodeMaterial(quality, light);
   for (const b of bergs) group.add(new Mesh(farBergGeometry([b]), material));
   return group;
 }
@@ -290,34 +199,12 @@ export function farBergGeometry(bergs: readonly FarBerg[]): BufferGeometry {
 }
 const smoothRise = (u: number) => { const t = clamp(u, 0, 1); return t * t * (3 - 2 * t); };
 
-const slushFragment = (light: LightProfile) => /* glsl */ `
-${skyGlsl(light)}
-${NOISE_GLSL}
-uniform float uTime;
-varying vec3 vWorld;
-varying float vOut;
-void main() {
-  vec2 p = vWorld.xz;
-  float wash = 0.10 * sin(uTime * 0.9 + p.x * 0.35 + p.y * 0.27), out1 = vOut + wash;
-  float pattern = 0.5 * noise(p * 0.9 + uTime * 0.03) + 0.3 * noise(p * 2.3 - uTime * 0.05) + 0.2 * noise(p * 5.1);
-  float edge = noise(p * 0.22) * 0.5 + 0.25;
-  float foam = smoothstep(0.30, 0.62, pattern + 0.55 - out1 / edge) * smoothstep(0.0, 0.06, 1.0 - vOut);
-  // Ice below the surface colours the water next to it.
-  float glow = 0.55 * pow(1.0 - vOut, 2.0);
-  float distance = length(cameraPosition - vWorld), haze = 1.0 - exp(-pow(distance / 230.0, 1.6));
-  vec3 color = mix(vec3(0.05, 0.30, 0.36), vec3(0.78, 0.86, 0.90), foam)${dimmed(light)};
-  color = mix(color, skyColor(normalize(vec3(vWorld.x - cameraPosition.x, 0.012 * distance, vWorld.z - cameraPosition.z))), haze);
-  gl_FragColor = vec4(color, max(foam * 0.85, glow));
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`;
-
 /** Just above flat water; the iceberg models end at their waterline, slightly sunk. */
 const WATER = 0.05;
 
 /** Foam and slush around the larger icebergs. The outline is measured on the model, so it fits any of them. */
-function slush(icebergs: readonly Object3D[], light: LightProfile, nodes?: NodeScene) {
-  const positions: number[] = [], out: number[] = [], index: number[] = [], spokes = 72, point = new Vector3(), wide = nodes?.BERG_FOOT ?? 3;
+function slush(icebergs: readonly Object3D[], light: LightProfile, nodes: NodeScene) {
+  const positions: number[] = [], out: number[] = [], index: number[] = [], spokes = 72, point = new Vector3(), wide = nodes.BERG_FOOT;
   for (const berg of icebergs) {
     berg.updateMatrixWorld(true);
     const reach = new Float32Array(spokes), { x, z } = berg.position;
@@ -351,24 +238,11 @@ function slush(icebergs: readonly Object3D[], light: LightProfile, nodes?: NodeS
   }
   const geometry = geometryOf(positions, index);
   geometry.setAttribute('aOut', new BufferAttribute(new Float32Array(out), 1));
-  if (nodes) {
-    const { material, setTime } = nodes.createSlushNodeMaterial(light);
-    const mesh = new Mesh(geometry, material);
-    mesh.renderOrder = 1;
-    return { mesh, setTime };
-  }
-  const material = new ShaderMaterial({
-    vertexShader: /* glsl */ `
-attribute float aOut;
-varying vec3 vWorld;
-varying float vOut;
-void main() { vWorld = position; vOut = aOut; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: slushFragment(light), transparent: true, depthWrite: false, side: DoubleSide, uniforms: { uTime: { value: 0 } },
-  });
+  const { material, setTime } = nodes.createSlushNodeMaterial(light);
   const mesh = new Mesh(geometry, material);
   // On top of the water.
   mesh.renderOrder = 1;
-  return { mesh, setTime(time: number) { material.uniforms.uTime!.value = time; } };
+  return { mesh, setTime };
 }
 
 const CLOTH = { across: 14, down: 4, length: 0.95, height: 0.5, top: 2.32 };

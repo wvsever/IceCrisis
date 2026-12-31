@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Sphere, Vector3, type PerspectiveCamera } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Sphere, Vector3, type Material, type PerspectiveCamera } from 'three';
 import { BrashCullIndex } from './brash-cull-index';
 import { createRandom, lerp } from '../simulation/math';
 import { PACK_CROWN, PACK_RIDGED, PACK_SHAPES, type PackFloe } from '../world/pack';
@@ -131,55 +131,6 @@ function ridge(positions: number[], index: number[], shape: number, simple: bool
   }
 }
 
-const VERTEX = /* glsl */ `
-#ifdef USE_INSTANCING
-  vPackAt = (instanceMatrix * vec4(position, 1.0)).xyz;
-  vPack = vec3(position.y, aPack);
-#endif`;
-
-/** Snow on top, blue broken ice at the sides, dark and wet at the water. Everything is placed in the world, so no two floes look alike. */
-const COLOR = /* glsl */ `
-  vec3 packFace = normalize(cross(dFdx(vPackAt), dFdy(vPackAt)));
-  float packUp = smoothstep(0.45, 0.85, abs(packFace.y)), packPixel = length(fwidth(vPackAt.xz));
-  float packBroad = packNoise(vPackAt.xz * 0.32 + vPack.y * 9.0), packFine = mix(0.5, packNoise(vPackAt.xz * vec2(1.3, 2.4)), 1.0 - smoothstep(0.3, 1.2, packPixel));
-  // The wind has swept parts of the old floes down to blue ice.
-  float packBare = smoothstep(0.50, 0.68, 0.7 * packBroad + 0.3 * packFine + 0.22 * (vPack.y - 0.5));
-  // Long drifts across the wind, each with a lit and a shaded side.
-  float packDrift = packNoise(vPackAt.xz * mat2(0.9, 0.44, -0.44, 0.9) * vec2(0.28, 1.1) + vPack.y * 5.0);
-  vec3 packTop = mix(vec3(0.68, 0.78, 0.88), vec3(0.90, 0.93, 0.96), smoothstep(0.25, 0.65, 0.75 * packDrift + 0.25 * packFine));
-  packTop = mix(packTop, vec3(0.36, 0.62, 0.74), 0.7 * packBare);
-  // Near the course the snow is gone: wet, dull ice that is no place to land.
-  packTop = mix(packTop, mix(vec3(0.20, 0.38, 0.48), vec3(0.42, 0.58, 0.66), packFine), 0.85 * vPack.z);
-  vec3 packSide = mix(vec3(0.30, 0.62, 0.74), vec3(0.76, 0.90, 0.95), clamp(vPack.x * 0.7 + 0.5 * (packFine - 0.5), 0.0, 1.0));
-  // Compressed growth layers on exposed walls and refrozen fractures across
-  // scoured tops. Fade before subpixel detail becomes visible noise.
-  float detail = 1.0 - smoothstep(18.0, 75.0, length(cameraPosition - vPackAt));
-  float layer = (1.0 - smoothstep(0.06, 0.30, abs(sin(vPack.x * 11.0 + packBroad * 1.6)))) * detail;
-  vec2 p = vPackAt.xz;
-  float seamA = abs(sin(dot(p, vec2(0.80, 0.43)) + vPack.y * 6.0 + packBroad * 1.7));
-  float seamB = abs(sin(dot(p, vec2(-0.31, 0.91)) + vPack.y * 3.0 - packBroad * 1.3));
-  float seam = (1.0 - smoothstep(0.04, 0.18, min(seamA, seamB))) * detail;
-  packSide = mix(packSide, vec3(0.23, 0.47, 0.59), layer * 0.32);
-  packTop = mix(packTop, vec3(0.20, 0.46, 0.58), seam * 0.42 * max(packBare, vPack.z));
-  // Slabs of a ridge are clear ice with snow on their shoulders.
-  diffuseColor.rgb = mix(packSide, packTop, packUp);
-  float packWet = 1.0 - smoothstep(0.03, 0.10 + 0.06 * packFine, vPackAt.y);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.30, 0.38), 0.75 * packWet);`;
-
-const PARS = /* glsl */ `
-varying vec3 vPackAt, vPack;
-float packHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float packNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(packHash(i), packHash(i + vec2(1, 0)), f.x), mix(packHash(i + vec2(0, 1)), packHash(i + vec2(1, 1)), f.x), f.y);
-}`;
-
-function after(source: string, find: string, more: string) {
-  if (!source.includes(find)) throw new Error(`Pack ice: the shader has no ${find}`);
-  return source.replace(find, () => find + more);
-}
-
 interface Selection { current: number[]; next: number[] }
 interface Batch { near: InstancedMesh; far: InstancedMesh; matrices: Float32Array; looks: Float32Array; spheres: Sphere[]; culler: BrashCullIndex; visibleIndices: number[]; detailed: Uint8Array; nearSelection: Selection; farSelection: Selection }
 const selection = (): Selection => ({ current: [], next: [] });
@@ -215,13 +166,8 @@ export class PackIce {
   /** Geometric query counts for the most recent look, not timings or GPU metrics. */
   readonly cullWork = { linearSpheres: 0, boxes: 0, spheres: 0, selected: 0 };
 
-  constructor(floes: readonly PackFloe[]) {
-    const material = new MeshStandardMaterial({ roughness: 0.62, flatShading: true });
-    material.customProgramCacheKey = () => 'pack-fracture-strata-v1';
-    material.onBeforeCompile = (shader) => {
-      shader.vertexShader = after(after(shader.vertexShader, '#include <common>', '\nattribute vec2 aPack;\nvarying vec3 vPackAt, vPack;'), '#include <begin_vertex>', VERTEX);
-      shader.fragmentShader = after(after(shader.fragmentShader, '#include <common>', PARS), '#include <map_fragment>', COLOR);
-    };
+  /** The material reads tone and bareness from `aPack`. */
+  constructor(floes: readonly PackFloe[], material: Material) {
     const matrix = new Matrix4(), place = new Vector3(), size = new Vector3(), turn = new Quaternion(), lean = new Quaternion(), axis = new Vector3();
     this.batches = Array.from({ length: PACK_SHAPES }, (_, shape) => floes.filter((f) => f.shape === shape)).flatMap((mine, shape) => {
       if (!mine.length) return [];

@@ -1,5 +1,7 @@
 # WG-03 — Legacy inventory and shared TSL retirement gates
 
+**Finished.** The GLSL shaders, the inventory script and its review list described here were deleted by [GM-01](../../../docs/programme/statements/GM-01.md). This page is kept as history.
+
 Issue [#508](https://github.com/wvsever/IceCrisis/issues/508). Inspection base: `0921502765c35076bc4a98b46bc9ed50f2953340`; pinned Three.js 0.188.0. Governing contracts: [rendering strategy](rendering-strategy.md), [GPU-02 shader architecture](shader-architecture.md). This increment extends, rather than replaces, GPU-02.
 
 ## Reproducible inventory
