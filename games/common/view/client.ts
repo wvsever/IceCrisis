@@ -31,7 +31,7 @@ export interface Game<W extends World, T, S, R> {
   sun: Vector3; field(w: W): Field;
   /** Bears of players first, in their order, then others. */ actors(w: W): Actor[]; storm(w: W): number;
   /** The scene behind the menu. */ demo(): W; look: { at: Vector3; far: number; high: number };
-  furnish(stage: Stage, models: Models): void; draw(s: Scene<W, R>): void;
+  furnish(stage: Stage, models: Models): void | Promise<void>; draw(s: Scene<W, R>): void;
   hud(s: Scene<W, R>): { phase: string; clock: string; side: string[]; meters: Meter[]; prompt: string; part: number };
   /** Heading, and what stands under it. */ results(r: R, room: Room<R>, me: number): { title: string; lines: string[]; table: { player: Player | undefined; text: string }[]; good: boolean };
 }
@@ -206,7 +206,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     }
     for (const [id, t] of tags) if (!t.used) { t.root.remove(); tags.delete(id); }
     if (bigUntil && now > bigUntil) { get('big').textContent = ''; bigUntil = 0; }
-    try { graphics.renderer.render(stage.scene, camera); frames++; } catch (e) { console.error(e); lost('The game could not be drawn.'); }
+    try { stage.render(camera); frames++; } catch (e) { console.error(e); lost('The game could not be drawn.'); }
     if (frames === 3) { settled = true; lobby(); if (!room) note(''); }
   }
   const put = (id: string, text: string) => { const e = get(id); if (e.textContent !== text) e.textContent = text; };
@@ -219,7 +219,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   async function show() {
     note('Loading…'); const loading = loadModels(); loading.catch(() => {});
     const g = graphics = await opening; void g.lost.then(lost); void g.fault.then((what) => { fault = what; if (frames < 3) lost(what); }); resize();
-    const s = new Stage(g.renderer, game.sun), m = await loading; game.furnish(s, m);
+    const s = new Stage(g.renderer, game.sun), m = await loading; await game.furnish(s, m);
     s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.bursts.add(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6); };
     s.ice.onCrack = (x, z) => sound.play('crack', clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 45, 0, 1) * 0.8);
     // Everything that may appear is made ready first, so nothing holds up the game later.

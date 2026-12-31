@@ -1,0 +1,56 @@
+/**
+ * One moment of a real match, drawn from a fixed place at a fixed time, so pictures from two versions can be laid beside each other.
+ * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu
+ */
+import { PerspectiveCamera, Vector3 } from 'three';
+import { floeOf, RATE } from '../../common/sim/floes.ts';
+import { ADULT } from '../../common/sim/walker.ts';
+import { loadModels } from '../../common/view/assets.ts';
+import { BearView } from '../../common/view/bear.ts';
+import { Stage } from '../../common/view/stage.ts';
+import { swellAt } from '../../common/view/swell.ts';
+import { openGraphics, type Requested } from '../../ice-race/src/view/renderer.ts';
+import { newBot, think } from '../src/sim/bots.ts';
+import { newSurvival, step, type Survival } from '../src/sim/survival.ts';
+
+const query = new URLSearchParams(location.search), SEED = 7, SIZE = 1.6, sun = new Vector3(-0.62, 0.3, 0.6);
+let random = 12345; Math.random = () => (random = (random * 16807) % 2147483647) / 2147483647;
+/** `when` finds the moment and the bear; `turn` is where the camera looks, seen from the way the bear faces, in radians. */
+interface Case { from: number; when(s: Survival): number; far: number; pitch: number; turn: number; wait?: number }
+const alive = (s: Survival) => s.out.findIndex((o) => !o), mode = (m: string) => (s: Survival) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === m);
+const CASES: Record<string, Case> = {
+  start: { from: 1, when: alive, far: 7.4, pitch: 0.32, turn: 0 },
+  sunward: { from: 9, when: alive, far: 7.4, pitch: 0.16, turn: -99 },
+  close: { from: 9, when: alive, far: 3.4, pitch: 0.12, turn: 2.2 },
+  jump: { from: 20, when: mode('air'), far: 7.4, pitch: 0.25, turn: 0.5, wait: 16 },
+  swim: { from: 40, when: mode('swim'), far: 7.4, pitch: 0.32, turn: 0.4, wait: 40 },
+  crack: { from: 60, when: (s) => s.bears.findIndex((b, n) => { const f = s.out[n] ? null : floeOf(s.field, b.on); return !!f?.crack && f.due - s.tick < 90; }), far: 7.4, pitch: 0.45, turn: 0 },
+  storm: { from: 200, when: alive, far: 7.4, pitch: 0.28, turn: 0 },
+  above: { from: 30, when: alive, far: 46, pitch: 0.75, turn: 0 },
+  low: { from: 9, when: alive, far: 11, pitch: 0.02, turn: 1.2 },
+};
+const chosen = CASES[query.get('case') ?? 'start']!;
+
+async function show() {
+  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested), models = await loadModels(), stage = new Stage(graphics.renderer, sun);
+  const { furnish } = await import('../src/view/scenery.ts'); await furnish(stage, models);
+  const s = newSurvival(SEED, 8), bots = s.bears.map((_, n) => newBot(SEED, n)), run = () => step(s, bots.map((b, n) => think(b, s, n)));
+  while (s.tick < chosen.from * RATE) run(); let who = chosen.when(s); while (who < 0 && !s.over) { run(); who = chosen.when(s); } if (who < 0) throw new Error('No such moment');
+  // The last two seconds are lived through, so the bears are in their stride and the ice shows what happened to it.
+  const views = s.bears.map((_, n) => new BearView(models.bear, SIZE, n === who)); views.forEach((v) => stage.scene.add(v.root));
+  const camera = new PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2200), focus = new Vector3(), storm = () => Math.min(0.72, Math.max(0.08, s.tick / RATE / 280)), end = s.tick + (chosen.wait ?? 90); let now = 0;
+  const live = () => {
+    now = 100 + s.tick / RATE; stage.ice.update(s.field, s.tick, now, 1 / RATE, false);
+    s.bears.forEach((w, n) => { const v = views[n]!, f = w.on ? floeOf(s.field, w.on) : null; v.root.visible = !(s.out[n] && s.tick - s.out[n]! > 90); v.update(w, w, f ? stage.ice.bob(s.field, f, s.tick, now) : w.mode === 'air' ? 0 : swellAt(w.x, w.z, now), ADULT.climb, 1 / RATE); });
+    const b = s.bears[who]!, yaw = chosen.turn === -99 ? Math.atan2(sun.x, sun.z) + 0.25 : b.yaw + chosen.turn; focus.set(b.x, Math.max(0.2, b.y * 0.45 + 0.3) + (chosen.far < 5 ? 0.55 : 1.05), b.z);
+    camera.position.set(focus.x - Math.sin(yaw) * Math.cos(chosen.pitch) * chosen.far, Math.max(0.75, focus.y + Math.sin(chosen.pitch) * chosen.far), focus.z - Math.cos(yaw) * Math.cos(chosen.pitch) * chosen.far);
+    camera.lookAt(focus.x + Math.sin(yaw) * 1.5, focus.y, focus.z + Math.cos(yaw) * 1.5); camera.updateMatrixWorld(); stage.update(now, 1 / RATE, camera, focus, storm(), 1);
+  };
+  live(); while (s.tick < end) { run(); live(); }
+  graphics.renderer.setPixelRatio(1); graphics.renderer.setSize(innerWidth, innerHeight, false);
+  const draw = () => stage.render(camera);
+  await graphics.renderer.compileAsync(stage.scene, camera); let times: number[] = [];
+  for (let n = 0; n < Number(query.get('frames') ?? 3); n++) { await new Promise(requestAnimationFrame); const t = performance.now(); draw(); times.push(performance.now() - t); }
+  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, calls: graphics.renderer.info.render.drawCalls, triangles: graphics.renderer.info.render.triangles, times } });
+}
+show().catch((e: unknown) => { console.error(e); Object.assign(window, { still: { failure: String(e) } }); });

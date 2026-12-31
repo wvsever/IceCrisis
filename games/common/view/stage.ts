@@ -14,7 +14,9 @@ import { waterMaterial } from './water.ts';
 export class Stage {
   readonly scene = new Scene(); readonly ice = new IceView(NOISE); readonly snow = new Snow(); readonly bursts = new Bursts(); readonly scenery = new Group();
   private readonly sun = new DirectionalLight(0xffe0b8, 3.1); private readonly fill = new HemisphereLight(0xc8e0f2, 0x6d97a8, 0.75); private readonly direction: Vector3; private readonly sky: ReturnType<typeof skyMaterial>; private readonly dome: Mesh; private readonly cloud: Mesh; private readonly grey = uniform(0); private readonly sea: Mesh;
+  private readonly renderer: WebGPURenderer;
   constructor(renderer: WebGPURenderer, direction: Vector3) {
+    this.renderer = renderer;
     this.direction = direction.clone().normalize(); const { scene, sun } = this;
     scene.fogNode = finished(); this.sky = skyMaterial(renderer, false, this.direction);
     const ball = new SphereGeometry(900, 40, 24), light = skyMaterial(renderer, true, this.direction), skies = new Scene(); skies.add(new Mesh(ball, light.material));
@@ -40,4 +42,6 @@ export class Stage {
     // In steps as well, or the edges of shadows crawl.
     this.sun.target.position.set(Math.round(focus.x * 2) / 2, 0, Math.round(focus.z * 2) / 2); this.sun.position.copy(this.sun.target.position).addScaledVector(this.direction, 90);
   }
+  /** Draws one picture, with everything that has to be drawn before it. */
+  render(camera: PerspectiveCamera) { this.renderer.render(this.scene, camera); }
 }
