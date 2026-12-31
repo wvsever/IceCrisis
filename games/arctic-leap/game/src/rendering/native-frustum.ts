@@ -9,7 +9,7 @@ function bounded(n: number) {
   return Number.isFinite(n) && Math.abs(n) <= MAX_COMPONENT;
 }
 
-export function packCullSpheres(bounds: readonly Sphere[]): Float32Array {
+export function packCullSpheres(bounds: readonly Sphere[]) {
   const packed = new Float32Array(Math.max(1, bounds.length) * 4);
   bounds.forEach(({ center: { x, y, z }, radius }, i) => {
     if (![x, y, z, radius].every(bounded) || radius < 0) throw new RangeError('Invalid culling sphere');
@@ -18,7 +18,7 @@ export function packCullSpheres(bounds: readonly Sphere[]): Float32Array {
   return packed;
 }
 
-export function packCullPlanes(frustum: Frustum, target = new Float32Array(24)): Float32Array {
+export function packCullPlanes(frustum: Frustum, target = new Float32Array(24)) {
   if (target.length !== 24 || frustum.planes.length !== 6) throw new RangeError('Expected six planes');
   for (const [i, { normal: { x, y, z }, constant }] of frustum.planes.entries()) {
     if (![x, y, z, constant].every(bounded) || Math.abs(Math.hypot(x, y, z) - 1) > 1e-6)
