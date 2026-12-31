@@ -82,9 +82,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   plan:
-    name: Resolve optional visual capture
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    name: Resolve and prepare exact-head visual capture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
       HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha || github.sha }}
       REQUESTED_STAGE: ${{ github.event_name == 'push' && 'DEV' || inputs.model_stage || 'legacy' }}
@@ -107,6 +107,7 @@ jobs:
       adapter: ${{ steps.plan.outputs.adapter }}
       diagnostic: ${{ steps.plan.outputs.diagnostic }}
       catalogue_slice: ${{ steps.plan.outputs.catalogue_slice }}
+      artifact_id: ${{ steps.bundle.outputs.artifact-id }}
     steps:
       - name: Validate selection before checkout
         shell: bash
@@ -572,40 +573,32 @@ jobs:
           printf '\nCatalogue slice: %s\nPlanned lanes: %s\n' "$CATALOGUE_SLICE" "$(jq '.include | length' <<<"$matrix")" >> "$GITHUB_STEP_SUMMARY"
           printf '## Optional visual playtest\n\nCommit: %s\n\nModel: %s / %s\n\nRuntime GLB SHA-256: %s\n\nFactory selection commit: %s\n\nProfile: %s\n\nProceed: %s\n\nNot mandatory QA or artistic acceptance.\n' \
             "$HEAD_SHA" "$stage" "$revision" "$model_sha" "${selection:-not applicable}" "$PROFILE" "$proceed" >> "$GITHUB_STEP_SUMMARY"
-  build:
-    name: Prepare one exact-head build
-    needs: plan
-    if: needs.plan.outputs.proceed == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    outputs:
-      artifact_id: ${{ steps.bundle.outputs.artifact-id }}
-    env:
-      HEAD_SHA: ${{ needs.plan.outputs.head }}
-      MODEL_REVISION: ${{ needs.plan.outputs.revision }}
-      DIAGNOSTIC_BUILD: ${{ needs.plan.outputs.diagnostic }}
-      MODEL_STAGE: ${{ needs.plan.outputs.stage }}
-      MODEL_SHA256: ${{ needs.plan.outputs.model_sha256 }}
-      MODEL_SELECTION_COMMIT: ${{ needs.plan.outputs.selection_commit }}
-      STAGE_MANIFEST_SHA256: ${{ needs.plan.outputs.stage_manifest_sha256 }}
-      REQUESTED_RUN: ${{ inputs.build_run }}
-    defaults:
-      run:
-        working-directory: games/arctic-leap/game
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.HEAD_SHA }}
-          persist-credentials: false
-          fetch-depth: ${{ env.MODEL_STAGE == 'legacy' && 1 || 0 }}
-          sparse-checkout: |
-            games/arctic-leap/game
-            games/arctic-leap/factory
+      # Reuse the already verified checkout; no second hosted runner or checkout.
+      - name: Bind frozen plan to build environment
+        if: steps.plan.outputs.proceed == 'true'
+        env:
+          PLAN_HEAD: ${{ steps.plan.outputs.head }}
+          MODEL_REVISION: ${{ steps.plan.outputs.revision }}
+          DIAGNOSTIC_BUILD: ${{ steps.plan.outputs.diagnostic }}
+          MODEL_STAGE: ${{ steps.plan.outputs.stage }}
+          MODEL_SHA256: ${{ steps.plan.outputs.model_sha256 }}
+          MODEL_SELECTION_COMMIT: ${{ steps.plan.outputs.selection_commit }}
+          STAGE_MANIFEST_SHA256: ${{ steps.plan.outputs.stage_manifest_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PLAN_HEAD" = "$HEAD_SHA"
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          for key in MODEL_REVISION DIAGNOSTIC_BUILD MODEL_STAGE MODEL_SHA256 MODEL_SELECTION_COMMIT STAGE_MANIFEST_SHA256; do
+            printf '%s=%s\n' "$key" "${!key}" >> "$GITHUB_ENV"
+          done
       - name: Select successful exact-head Game QA artifact
+        if: steps.plan.outputs.proceed == 'true'
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
+        working-directory: games/arctic-leap/game
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
@@ -636,7 +629,7 @@ jobs:
           # Its successful final game gate downloads all lanes of the frozen
           # profile and verifies the primary build. Unknown workflows use the
           # existing final artifact, not an inferred shard contract.
-          AUDITED = {"1b0c1af044007593501e12047b0b968f3e74533d"}
+          AUDITED = {"1b0c1af044007593501e12047b0b968f3e74533d", "aeb7afb39f6200af39bfa73434b09e1365e38f86"}
           LIMIT = 500 * 1024 * 1024
           def require(condition, message):
               if not condition:
@@ -730,7 +723,8 @@ jobs:
               def selected(r=run, j=jobs, a=artifacts, blob=known):
                   result = choose(h, 10, blob, r, j, a)
                   return result[1] if result else None
-              assert selected() == "verified-primary"
+              for audited_blob in AUDITED:
+                  assert selected(blob=audited_blob) == "verified-primary"
               assert selected(blob="unknown") == "verified-final"
               assert selected(r={**run, "run_attempt": 2}) == "verified-final"
               altered = copy.deepcopy(jobs); altered["jobs"][1]["run_attempt"] = 2
@@ -783,7 +777,7 @@ jobs:
                         f"download bytes: {outputs['source_bytes']}; final gate job: {gate or 'none'}.\n")
           PY
       - name: Retrieve verified Game QA build
-        if: steps.source.outputs.run != ''
+        if: steps.plan.outputs.proceed == 'true' && steps.source.outputs.run != ''
         uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ steps.source.outputs.artifact_id }}
@@ -792,19 +786,21 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/vpt-source
       - name: Reuse the build only
-        if: steps.source.outputs.run != ''
+        if: steps.plan.outputs.proceed == 'true' && steps.source.outputs.run != ''
+        working-directory: games/arctic-leap/game
         run: |
           set -euo pipefail
           test -f "$RUNNER_TEMP/vpt-source/dist/index.html"
           cp -a "$RUNNER_TEMP/vpt-source/dist" dist
       - uses: actions/setup-node@v4
-        if: steps.source.outputs.run == ''
+        if: steps.plan.outputs.proceed == 'true' && steps.source.outputs.run == ''
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: games/arctic-leap/game/package-lock.json
       - name: Build once if no verified build exists
-        if: steps.source.outputs.run == ''
+        if: steps.plan.outputs.proceed == 'true' && steps.source.outputs.run == ''
+        working-directory: games/arctic-leap/game
         run: |
           set -euo pipefail
           npm ci --no-audit --no-fund
@@ -816,6 +812,7 @@ jobs:
             ARCTIC_LEAP_BEAR_COMMIT="$MODEL_SELECTION_COMMIT" npm run "build:${MODEL_STAGE,,}"
           fi
       - name: Bind and inventory exact build bytes
+        if: steps.plan.outputs.proceed == 'true'
         env:
           SOURCE_RUN: ${{ steps.source.outputs.run }}
           SOURCE_ARTIFACT: ${{ steps.source.outputs.artifact_id }}
@@ -824,6 +821,7 @@ jobs:
           SOURCE_BYTES: ${{ steps.source.outputs.source_bytes }}
           SOURCE_GATE: ${{ steps.source.outputs.gate_job }}
         shell: bash
+        working-directory: games/arctic-leap/game
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
@@ -854,6 +852,7 @@ jobs:
           echo "Build bytes (uncompressed): $bytes; reused run: $SOURCE_RUN" >> "$GITHUB_STEP_SUMMARY"
           [[ "$bytes" -le 524288000 ]]
       - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.proceed == 'true'
         id: bundle
         with:
           name: vpt-build-${{ github.run_attempt }}-${{ env.HEAD_SHA }}
@@ -863,9 +862,9 @@ jobs:
           compression-level: 1
   capture:
     name: Build transfer / capture (${{ matrix.backend }} / ${{ matrix.suite }} / ${{ matrix.case }})
-    needs: [plan, build]
+    needs: plan
     if: needs.plan.outputs.proceed == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ needs.plan.outputs.profile == 'comprehensive' && 35 || 25 }}
     strategy:
       fail-fast: false
@@ -921,14 +920,14 @@ jobs:
           npm ci --no-audit --no-fund
       - uses: actions/download-artifact@v4
         with:
-          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          artifact-ids: ${{ needs.plan.outputs.artifact_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/vpt-build
       - name: Verify immutable build transfer before use
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
-          BUILD_ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+          BUILD_ARTIFACT_ID: ${{ needs.plan.outputs.artifact_id }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/vpt-build"
@@ -1025,7 +1024,7 @@ jobs:
         if: matrix.backend != 'preflight'
         with:
           path: ~/.cache/ms-playwright
-          key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
+          key: arctic-chromium-ubuntu-24.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
       - name: Install pinned Chromium and Linux dependencies
         if: matrix.backend != 'preflight'
         shell: bash
@@ -1558,7 +1557,7 @@ jobs:
             --jq '"Artifact ID: \(.id); stored bytes: \(.size_in_bytes); expires: \(.expires_at)"' >> "$GITHUB_STEP_SUMMARY"
   report:
     name: Optional visual playtest resource report
-    needs: [plan, build, capture]
+    needs: [plan, capture]
     # Ordinary PRs retain lane evidence without an additional advisory runner.
     # Preserve registered DEV push reports and comprehensive manual qualification.
     if: always() && !cancelled() && needs.plan.outputs.proceed == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.resource_report || inputs.profile == 'comprehensive')))
