@@ -1,7 +1,7 @@
 import { autopilot } from './autopilot.ts';
 import { BLOCK, COLLAPSES, CRUMBLES, fallsAt, NEVER, swell, type Fall } from './calving.ts';
 import { FISH_AWAY, isThere, leapAt, REACH, SPREAD } from './fish.ts';
-import { heart, onRamp, RAMP, rampHeight, type Course } from './track.ts';
+import { heart, onRamp, RAMP, rampHeight, type Course, type Obstacle } from './track.ts';
 
 /** The rules. The server and every browser run exactly this code, so a browser can show its own boat without waiting for the server. */
 export const RATE = 60, DT = 1 / RATE, LAPS = 3, MAX_PLAYERS = 8;
@@ -76,16 +76,18 @@ function press(b: Boat, space: boolean, wheel: number, boost: boolean) {
 }
 
 /** Puts a boat that hardly moves, or goes the wrong way, back in the middle, pointing the right way and standing still. */
-function putBack({ pointAt, RAMPS }: Course, b: Boat) {
+function putBack({ between, pointAt, RAMPS }: Course, b: Boat, moving: readonly Obstacle[]) {
   const p = pointAt(b.progress), way = b.vx * p.tx + b.vz * p.tz;
   if (b.y > 0 || way > 6) return;
-  const ramp = RAMPS.find((r) => Math.abs(onRamp(r, p.x, p.z).along) < RAMP.half + 3 && Math.abs(r.side) < 5), side = ramp ? ramp.side - (ramp.side < 0 ? -6.5 : 6.5) : 0, at = pointAt(b.progress, side);
+  const ramp = RAMPS.find((r) => Math.abs(onRamp(r, p.x, p.z).along) < RAMP.half + 3 && Math.abs(r.side) < 5), clear = ramp ? ramp.side - (ramp.side < 0 ? -6.5 : 6.5) : 0;
+  // Not into a ship or a floe that is there now: beside it, on the side where the boat was.
+  const there = moving.find((o) => !o.quiet && Math.abs(between(o.s, b.progress)) < o.deep + o.radius + 3 && Math.abs(o.side - clear) < o.wide + 1.5), side = there ? there.side + (b.side < there.side ? -1 : 1) * (there.wide + 3.5) : clear, at = pointAt(b.progress, side);
   Object.assign(b, { x: at.x, z: at.z, yaw: Math.atan2(at.tx, at.tz), vx: 0, vz: 0, spin: 0, helm: 0, side });
 }
 
-function drive(course: Course, b: Boat, control: number, tow: number) {
+function drive(course: Course, b: Boat, control: number, tow: number, moving: readonly Obstacle[]) {
   const { gas, wheel, space, boost, back } = decode(control);
-  if (back) putBack(course, b);
+  if (back) putBack(course, b, moving);
   const drift = drifts(course, b, control), flying = isFlying(course, b), fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
   let ahead = b.vx * fx + b.vz * fz, slide = b.vz * fx - b.vx * fz;
   press(b, space, wheel, boost);
@@ -162,9 +164,9 @@ function rebound(course: Course, b: Boat, nx: number, nz: number, gas: number, r
 
 /** A boat that lands on ice or on another boat, or clips the corner of a ramp, slides off: at most this many metres a tick. */
 const SLIP = 0.12;
-function hitIce(course: Course, b: Boat, gas: number) {
+function hitIce(course: Course, b: Boat, gas: number, moving: readonly Obstacle[]) {
   let power = 0, held = false;
-  for (const f of course.OBSTACLES) if (b.y < f.high && Math.abs(f.x - b.x) < 6 + f.half && Math.abs(f.z - b.z) < 6 + f.half) for (const end of [HULL.apart, -HULL.apart]) {
+  for (const list of [course.OBSTACLES, moving]) for (const f of list) if (b.y < f.high && Math.abs(f.x - b.x) < Math.max(6, f.radius + 3) + f.half && Math.abs(f.z - b.z) < Math.max(6, f.radius + 3) + f.half) for (const end of [HULL.apart, -HULL.apart]) {
     const x = b.x + Math.sin(b.yaw) * end, z = b.z + Math.cos(b.yaw) * end, at = heart(f, x, z), dx = x - at.x, dz = z - at.z, d = Math.hypot(dx, dz) || 1, deep = f.radius + HULL.radius - d;
     if (deep > 0) { const out = Math.min(deep, SLIP); b.x += (dx / d) * out; b.z += (dz / d) * out; 
       // The way round a jetty or a moored ship leads over the middle, not into the corner between it and the bank. A bow that points at the bank first turns along that.
@@ -232,7 +234,7 @@ function hitBoats(a: Boat, b: Boat) {
 }
 
 /** Boats that have finished go on at an easy pace, each on its own line. */
-function cruise(course: Course, b: Boat, n: number) { const { gas, wheel } = decode(autopilot(course, b, (n - 3.5) * 2.2)); return encode(speedOf(b) > 11 ? 0 : gas, wheel); }
+function cruise(course: Course, b: Boat, n: number, tick: number) { const { gas, wheel } = decode(autopilot(course, b, (n - 3.5) * 2.2, false, tick)); return encode(speedOf(b) > 11 ? 0 : gas, wheel); }
 
 /** Moves the race one tick on. Boats that have finished no longer touch others. */
 export function step(race: Race, controls: readonly number[]): Bump[] {
@@ -240,16 +242,16 @@ export function step(race: Race, controls: readonly number[]): Bump[] {
   race.tick++;
   if (race.tick <= 0) return bumps;
   const before = boats.map((b) => b.progress);
-  const falls = fallsOf(race, race.tick);
-  const keys = boats.map((b, n) => (b.finish ? cruise(course, b, n) : controls[n] ?? IDLE)), tow = boats.map((_, n) => slipstream(race, n));
-  boats.forEach((b, n) => { drive(course, b, keys[n]!, tow[n]!); if (falls.length) ride(course, b, falls); });
+  const falls = fallsOf(race, race.tick), moving = course.movingAt(race.tick);
+  const keys = boats.map((b, n) => (b.finish ? cruise(course, b, n, race.tick) : controls[n] ?? IDLE)), tow = boats.map((_, n) => slipstream(race, n));
+  boats.forEach((b, n) => { drive(course, b, keys[n]!, tow[n]!, moving); if (falls.length) ride(course, b, falls); });
   for (let i = 0; i < boats.length; i++) for (let j = i + 1; j < boats.length; j++) {
     if (boats[i]!.finish || boats[j]!.finish) continue;
     const power = hitBoats(boats[i]!, boats[j]!);
     if (power) bumps.push({ boat: i, power }, { boat: j, power });
   }
   boats.forEach((b, n) => {
-    const { gas } = decode(keys[n]!), ice = hitIce(course, b, gas);
+    const { gas } = decode(keys[n]!), ice = hitIce(course, b, gas, moving);
     // Between a jetty and the bank only the way round the jetty counts.
     const power = Math.max(ice.power, hitRamps(course, b, gas), follow(course, b, ice.held ? 0 : gas));
     fall(course, b);

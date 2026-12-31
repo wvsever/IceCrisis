@@ -3,14 +3,22 @@ export interface Plan {
   id: string; name: string;
   /** The middle of the channel as a closed line of many points; the first is not repeated at the end. */ line: readonly (readonly [number, number])[];
   /** The banks begin at most `shore` metres from the middle; headlands come closer. Beyond `lane` lies slush. */ lane: number; shore: number;
+  /** Where the channel is wider than usual the clear water is wider too. */ opens?: boolean;
   /** Tongues that reach into the channel: place on the lap (0 to 1), side (1 is right), reach and half length in metres. */ headlands: readonly (readonly [number, number, number, number])[];
   /** Lumps of clear old ice that ride low in the water: place on the lap, metres to the right of the middle, radius. */ growlers: readonly (readonly [number, number, number])[];
   /** Things that stop a boat: place on the lap, metres to the right, half length, radius, turn against the course (0 lies along it) and height. */ blocks?: readonly Block[];
+  /** Things that move by the clock of the race: ice that drifts, a ship under way. */ movers?: readonly Mover[];
   /** Ramps: place on the lap and metres to the right. */ ramps: readonly (readonly [number, number])[];
   /** Places on the lap with two fish each, `apart` metres to the left and the right of the middle. */ fish: readonly number[]; apart: number;
   /** Ice falls off the glacier and the cliffs here. */ calves: boolean;
 }
 export interface Block { kind: string; part: number; side: number; half: number; radius: number; turn?: number; high: number }
+/** A block whose place follows from the time in the race alone, so the server and all browsers agree on it without a word. */
+export interface Mover extends Block {
+  /** It swings this many metres to both sides across the channel, and along it, once in `seconds`; `phase` is where it begins, 0 to 1. */ across?: number; along?: number; seconds?: number; phase?: number;
+  /** It sails on at `pace` metres a second from the start of the race, `travel` metres at most. */ pace?: number; travel?: number;
+  /** Part of a larger thing that the computer bears already steer around. */ quiet?: boolean;
+}
 export const SAMPLES = 512;
 /** Ticks from one leap of a fish to the next. */
 export const PERIOD = 112;
@@ -20,7 +28,7 @@ export interface Place { /** Distance along the lap. */ s: number; /** Metres to
 export interface Growler { x: number; z: number; s: number; side: number; radius: number; turn: number }
 export interface Ramp extends Sample { s: number; side: number }
 /** Everything in the water that stops a boat: a line of `half` metres to both sides of its middle, along (ax, az), with a radius around it. */
-export interface Obstacle { kind: string; x: number; z: number; s: number; side: number; radius: number; half: number; ax: number; az: number; /** Boats fly over what is lower. */ high: number; /** Half of what it takes up across the channel, and along it without the radius. */ wide: number; deep: number; /** There is no way for a boat between it and the bank, which lies in the direction (ox, oz). */ shut: boolean; ox: number; oz: number; /** Metres from its middle to the bank. */ gap: number }
+export interface Obstacle { kind: string; x: number; z: number; s: number; side: number; radius: number; half: number; ax: number; az: number; /** Boats fly over what is lower. */ high: number; /** Half of what it takes up across the channel, and along it without the radius. */ wide: number; deep: number; /** There is no way for a boat between it and the bank, which lies in the direction (ox, oz). */ shut: boolean; ox: number; oz: number; /** Metres from its middle to the bank. */ gap: number; /** The computer bears take no notice of it. */ quiet?: boolean }
 export interface FishSpot { s: number; side: number; a: Sample; b: Sample; shift: number }
 
 /** A flowing line through a few points. */
@@ -117,7 +125,7 @@ export function makeCourse(plan: Plan) {
     return { edge, slope };
   }
   /** Where the slush begins. */
-  const slushFrom = (edge: number) => Math.min(LANE, edge - 1.5);
+  const slushFrom = (edge: number) => Math.min(LANE + (plan.opens ? Math.max(0, edge - SHORE) : 0), edge - 1.5);
 
   /** The nearest place on the lap for any point in the world. */
   function nearest(x: number, z: number) {
@@ -141,7 +149,18 @@ export function makeCourse(plan: Plan) {
       return { kind, x: p.x, z: p.z, s, side, radius, half, ax: p.tx * c - p.tz * i, az: p.tz * c + p.tx * i, high, wide, deep: Math.abs(half * c), shut: kind !== 'buoy' && gap - wide < 12, gap, ox: -p.tz * Math.sign(side), oz: p.tx * Math.sign(side) };
     }),
   ];
+  const MOVERS: readonly Mover[] = plan.movers ?? [], still: readonly Obstacle[] = [];
+  let seen = NaN, there = still;
+  /** Everything that moves by the clock, where it is at a tick. Nothing sails before the start. */
+  function movingAt(tick: number): readonly Obstacle[] {
+    if (!MOVERS.length || tick === seen) return there;
+    const t = tick / 60; seen = tick;
+    return there = MOVERS.map(({ kind, part, side, half, radius, turn = 0, high, across = 0, along = 0, seconds = 1, phase = 0, pace = 0, travel = 0, quiet = false }) => {
+      const a = (t / seconds + phase) * Math.PI * 2, s = wrap(part * LENGTH + Math.min(travel, Math.max(0, t) * pace) + Math.cos(a) * along), out = side + Math.sin(a) * across, p = pointAt(s, out), c = Math.cos(turn), i = Math.sin(turn);
+      return { kind, x: p.x, z: p.z, s, side: out, radius, half, ax: p.tx * c - p.tz * i, az: p.tz * c + p.tx * i, high, wide: radius + Math.abs(half * i), deep: Math.abs(half * c), shut: false, ox: 0, oz: 0, gap: 0, quiet };
+    });
+  }
   /** Two fish at each place, one left and one right of the middle. While one of the two is under water, the other one is in the air. */
   const FISH: readonly FishSpot[] = plan.fish.flatMap((part, n) => [-plan.apart, plan.apart].map((side, k) => { const s = part * LENGTH; return { s, side, a: pointAt(s - 1.5, side - 2.6), b: pointAt(s + 1.5, side + 2.6), shift: n * 47 + k * (PERIOD / 2) }; }));
-  return { id: plan.id, name: plan.name, calves: plan.calves, LENGTH, LANE, SHORE, LINE, HEADLANDS, GROWLERS, RAMPS, OBSTACLES, FISH, wrap, between, pointAt, locate, bank, slushFrom, nearest, distanceToLine };
+  return { id: plan.id, name: plan.name, calves: plan.calves, LENGTH, LANE, SHORE, LINE, HEADLANDS, GROWLERS, RAMPS, OBSTACLES, MOVERS, movingAt, FISH, wrap, between, pointAt, locate, bank, slushFrom, nearest, distanceToLine };
 }

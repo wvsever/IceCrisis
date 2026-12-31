@@ -102,7 +102,7 @@ export class Room {
   private steer(race: Race, boat: number, id: number) {
     const [, line, drift, rest] = COMPUTERS[-1 - id]!, now = race.tick + id * 23;
     // It looks up a few times a second, like people do.
-    if (now % 5 === 0 || !this.crewKeys.has(id)) { const { gas, wheel, space, boost } = decode(autopilot(race.course, race.boats[boat]!, line, drift)); this.crewKeys.set(id, encode(((now % 60) + 60) % 60 < rest ? Math.min(0, gas) : gas, wheel, space, boost)); }
+    if (now % 5 === 0 || !this.crewKeys.has(id)) { const { gas, wheel, space, boost } = decode(autopilot(race.course, race.boats[boat]!, line, drift, race.tick)); this.crewKeys.set(id, encode(((now % 60) + 60) % 60 < rest ? Math.min(0, gas) : gas, wheel, space, boost)); }
     return this.crewKeys.get(id)!;
   }
 
