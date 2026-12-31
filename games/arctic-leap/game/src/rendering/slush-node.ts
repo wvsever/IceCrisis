@@ -17,13 +17,13 @@ export function createSlushNodeMaterial(light: LightProfile = DAYLIGHT) {
     const p = positionWorld.xz.add(vec2(400, 700)).toVar(), wash = time.mul(0.9).add(p.x.mul(0.35)).add(p.y.mul(0.27)).sin().mul(0.12);
     const off = attribute('aOut', 'float').clamp(0, 1).mul(BERG_FOOT).toVar();
     const broad = noise(p.mul(0.13)).toVar(), middle = noise(p.mul(0.62).add(time.mul(0.02))).toVar(), fine = noise(p.mul(2.3).sub(time.mul(0.05))).toVar();
-    const reach = smoothstep(0.30, 0.80, broad).mul(5.4).add(0.12).toVar(), lies = off.add(wash).add(middle.sub(0.5).mul(2.2)).toVar();
+    const reach = smoothstep(0.25, 0.75, broad).mul(5.6).add(0.12).toVar(), lies = off.add(wash).add(middle.sub(0.5).mul(2.2)).toVar();
     const slush = smoothstep(reach.mul(0.4), reach, lies).oneMinus().toVar();
     // Loose lumps with water between them, closer together near the ice.
     const lumps = smoothstep(0.50, 0.62, middle.mul(0.45).add(fine.mul(0.55)).add(slush.mul(0.20)).sub(off.mul(0.03)));
     const surf = off.sub(wash.max(0)).mul(-7).exp().mul(smoothstep(0.45, 0.70, fine.mul(0.6).add(middle.mul(0.4))));
     const foam = max(slush.mul(lumps).mul(0.8), surf.mul(0.75)).clamp(0, 1).toVar();
-    const below = off.mul(-0.75).exp().mul(broad.mul(0.5).add(0.35)).toVar(), line = off.mul(-2.6).exp().mul(0.85);
+    const below = off.add(wash).mul(-0.75).exp().mul(broad.mul(0.5).add(0.35)).toVar(), line = off.mul(-2.6).exp().mul(0.85);
     const body = mix(lit(0.045, 0.27, 0.36), lit(0.010, 0.085, 0.14), line).toVar();
     const color = mix(body, lit(0.72, 0.82, 0.88).mul(fine.mul(0.3).add(0.78)), foam).toVar();
     const cover = max(max(below, line), foam).mul(smoothstep(0, 0.5, off.oneMinus().add(BERG_FOOT - 1)));
