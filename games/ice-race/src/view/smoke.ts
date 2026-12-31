@@ -82,7 +82,7 @@ export class Smoke {
     m.fragmentNode = Fn(() => {
       const way = positionWorld.sub(cameraPosition).toVar(), at = length(way).toVar(); way.divAssign(at);
       const step = float(TOP / SHEETS).div(max(way.y.abs(), 0.012)).toVar(), blur = max(log2(step.mul(512 * 0.052 * 0.3)), 1), sum = thick(vec3(positionWorld.x, high, positionWorld.z) as Vec3, blur as Float).mul(min(step, 30)).mul(smoothstep(CLEAR, CLEAR * 4, at)).mul(smoothstep(FAR, FAR * 0.5, at));
-      return vec4(shownOf(lit(way as Vec3)), exp(sum.mul(-DENSE)).oneMinus().mul(MOST));
+      return vec4(shownOf(lit(way as Vec3)), exp(sum.mul(-DENSE * 0.5)).oneMinus().mul(MOST));
     })();
     return m;
   }

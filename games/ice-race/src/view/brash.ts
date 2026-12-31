@@ -4,7 +4,7 @@
  * not feel each other: it has no way for one piece to look up its neighbours. Everything else is the same there.
  */
 import { BufferAttribute, BufferGeometry, Color, DataTexture, DataUtils, DoubleSide, FloatType, Frustum, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RGBAFormat, Vector4, type Camera, type Object3D, type PerspectiveCamera, type Vector3 } from 'three';
-import { IndirectStorageBufferAttribute, MeshStandardNodeMaterial, type ComputeNode, type Node, type WebGPURenderer } from 'three/webgpu';
+import { IndirectStorageBufferAttribute, MeshStandardNodeMaterial, type ComputeNode, type Node, type StorageBufferAttribute, type WebGPURenderer } from 'three/webgpu';
 import {
   abs, atomicAdd, atomicExchange, atomicStore, cameraPosition, cameraViewMatrix, cos, dot, exp, float, Fn, If, instanceIndex, instancedArray, int, ivec2, length, Loop, max, min, mix, normalize, normalLocal, normalView, normalWorldGeometry, positionViewDirection, positionWorld,
   pow, select, sign, sin, smoothstep, sqrt, storage, texture, textureLoad, uint, uniform, uniformArray, varying, vec2, vec3, vec4, vertexIndex,
@@ -169,6 +169,7 @@ const BOATS = 8, FLOES = 8;
 
 export class Brash {
   readonly root: Object3D;
+  /** Where the pieces are, on the graphics card, for checks: x, z, turn, and how far under the ship. */ readonly places: StorageBufferAttribute;
   private readonly renderer: WebGPURenderer;
   private readonly clock = new Clock();
   private readonly boats = Array.from({ length: BOATS }, () => new Vector4()); private readonly speeds = Array.from({ length: BOATS }, () => new Vector4()); private readonly floes = Array.from({ length: FLOES }, () => new Vector4());
@@ -186,7 +187,7 @@ export class Brash {
   private constructor(renderer: WebGPURenderer, course: Course, water: Fairway) {
     this.renderer = renderer; this.course = course; const neighbours = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true, count = neighbours ? PIECES.webgpu : PIECES.webgl2;
     // Place, turn, and how far it is under the ship; and the same one step earlier. Speed along x and z, spin, and how much it is shaken.
-    const at = instancedArray(count, 'vec4'), was = instancedArray(count, 'vec4'), go = instancedArray(count, 'vec4'), own = instancedArray(scatter(course, water, count), 'vec4');
+    const at = instancedArray(count, 'vec4'), was = instancedArray(count, 'vec4'), go = instancedArray(count, 'vec4'), own = instancedArray(scatter(course, water, count), 'vec4'); this.places = at.value as unknown as StorageBufferAttribute;
     const read = <T extends 'vec4' | 'uint'>(b: { value: unknown }, type: T) => storage(b.value as never, type).toReadOnly(), wasRead = neighbours ? read(was, 'vec4') : was, ownRead = read(own, 'vec4');
     const one = <T extends 'vec4' | 'uint'>(b: unknown, n: Node) => (b as { element(n: Node): Node<T> }).element(n);
     const boats = uniformArray<'vec4'>(this.boats, 'vec4'), speeds = uniformArray<'vec4'>(this.speeds, 'vec4'), floes = uniformArray<'vec4'>(this.floes, 'vec4'), now = this.now as unknown as Float;
@@ -214,7 +215,7 @@ export class Brash {
       // The current: wide, slow eddies, a little wind, and the pull back to the water that it belongs to, which closes a track again.
       const home = mine.xy.sub(p).toVar(), away = max(length(home), 1e-4).toVar();
       const want = vec2(sin(p.y.mul(0.11).add(now.mul(0.05))).add(sin(p.x.mul(0.043).sub(now.mul(0.031)))), sin(p.x.mul(0.093).sub(now.mul(0.043))).add(sin(p.y.mul(0.051).add(now.mul(0.037))))).mul(0.05).add(vec2(0.026, 0.018)).toVar();
-      want.addAssign(home.div(away).mul(min(away.mul(0.075), 0.75))); const shift = vec2(0).toVar(), grip = float(1.5).div(size.add(0.55)).toVar(), stir = float(0).toVar();
+      want.addAssign(home.div(away).mul(min(away.mul(0.15), 0.95))); const shift = vec2(0).toVar(), grip = float(1.5).div(size.add(0.55)).toVar(), stir = float(0).toVar();
 
       // The ship. What is close to its side goes along with it; what gets far under it dives and comes up again behind it.
       const q = fromShip(p as Vec2).toVar(), h = hull(q as Vec2).toVar(), ahead = SAILING.at.zw, right = vec2(ahead.y.negate(), ahead.x), under = smoothstep(1, 2.4, h.x.negate().add(size.mul(0.3))).toVar();
