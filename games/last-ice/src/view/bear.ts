@@ -21,6 +21,7 @@ export class Clips {
     this.mixer = new AnimationMixer(model);
     for (const c of clips) { const a = this.mixer.clipAction(c); a.play(); a.setEffectiveWeight(c.name === 'idle' ? 1 : 0); this.actions.set(c.name, a); this.weights.set(c.name, c.name === 'idle' ? 1 : 0); }
     // No clip takes her out of this ball, and it saves working out where every hair is.
+    model.updateMatrixWorld(true); // The bones of a copy are still where the bear last stood, and the ball would be there too.
     model.traverse((o) => { if (o instanceof SkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere!.radius *= 1.6; } });
   }
   length(name: string) { return this.actions.get(name)!.getClip().duration; }
