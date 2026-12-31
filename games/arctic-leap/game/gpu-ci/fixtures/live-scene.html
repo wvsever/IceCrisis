@@ -3,13 +3,11 @@
 <style>body { margin: 0; background: #000 } canvas { display: block }</style></head>
 <body><div id="stage"></div><script type="module">
 import { Vector3 } from 'three';
-import { WebGPURenderer } from 'three/webgpu';
 import { loadAssets } from '../../src/assets/loader.ts';
 import { modelsFor } from '../../src/assets/ids.ts';
 import { FollowCamera } from '../../src/camera/camera.ts';
 import { LIGHTS } from '../../src/rendering/light.ts';
 import * as parts from '../../src/rendering/node-scene.ts';
-import { PendingReadings } from '../../src/rendering/pending-readings.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
 import { SceneView } from '../../src/rendering/scene.ts';
 import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
@@ -32,41 +30,19 @@ for (let i = 0; i < 156; i++) {
 }
 const jump = previewJump(course, state, aim.yaw, aim.pitch);
 
-/** The node renderer on its own WebGL 2 backend, which the game never opens: Three has no device for it, so the few things
- * that the picture asks of one are answered by the context. Qualifies the live graphs, not a backend for players. */
-async function forcedWebGL() {
-  const nodes = new WebGPURenderer({ antialias: false, forceWebGL: true });
-  await nodes.init();
-  const gl = nodes.domElement.getContext('webgl2');
-  let phase = 'ready';
-  nodes.domElement.addEventListener('webglcontextlost', () => { if (phase === 'ready') { phase = 'lost'; errors.push('context lost'); } });
-  return {
-    nodes, canvas: nodes.domElement, readings: new PendingReadings(),
-    device: { features: new Set(), queue: { async onSubmittedWorkDone() { gl.finish(); } } },
-    get diagnostics() { return { backend: 'webgl2', phase }; },
-    resize(w, h, density) { nodes.setPixelRatio(density); nodes.setSize(w, h, false); },
-    dispose() { phase = 'disposed'; nodes.dispose(); gl.getExtension('WEBGL_lose_context')?.loseContext(); nodes.domElement.remove(); },
-  };
-}
-
 let shown;
-/** Draws the same moment with a fresh session, as a new game in another light does. `kind`: the WebGL game, or its node scene. */
-window.showScene = async (kind, light, quality) => {
+/** Draws the same moment with a fresh session, as a new game in another light does. */
+window.showScene = async (light, quality) => {
   shown?.dispose();
   shown = undefined;
   const assets = await loadAssets({ assetBaseUrl: new URL('/models/', location.href).href, models: modelsFor(course), levels: true, onExit() {} });
-  let graphics;
-  if (kind === 'nodes') {
-    if (requested === 'webgpu') {
-      const opened = await WebGPUGraphics.open(new AbortController().signal);
-      if (opened.status !== 'ready') throw Error('Strict WebGPU open: ' + opened.status);
-      graphics = opened.session;
-      graphics.device.addEventListener('uncapturederror', (e) => errors.push(e.error.message));
-    } else graphics = await forcedWebGL();
-    const actual = observedBackend(graphics.nodes.backend);
-    if (actual !== requested) throw Error('Backend mismatch: ' + actual);
-  }
-  const scene = shown = new SceneView(stage, assets, course, QUALITY[quality], false, LIGHTS[light], graphics && { graphics, parts });
+  const opened = requested === 'webgpu' ? await WebGPUGraphics.open(new AbortController().signal) : await WebGPUGraphics.openWebGL();
+  if (opened.status !== 'ready') throw Error('Open: ' + opened.status);
+  const graphics = opened.session;
+  graphics.device.addEventListener('uncapturederror', (e) => errors.push(e.error.message));
+  const api = observedBackend(graphics.nodes.backend);
+  if (api !== requested) throw Error('Backend mismatch: ' + api);
+  const scene = shown = new SceneView(stage, assets, course, QUALITY[quality], false, LIGHTS[light], { graphics, parts });
   scene.resize(width, height, 1);
   scene.canvas.style.width = width + 'px'; scene.canvas.style.height = height + 'px';
   const camera = new FollowCamera(), before = JSON.stringify(state);
@@ -79,7 +55,7 @@ window.showScene = async (kind, light, quality) => {
   const fish = course.fish.map((f) => fishPose(f, timeOf(state))).filter((pose) => pose.phase === 'leap' && pose.y > 0.3)
     .map((pose) => new Vector3(pose.x, pose.y, pose.z).project(camera.view)).filter((at) => at.z < 1 && Math.abs(at.x) < 0.95 && Math.abs(at.y) < 0.95)
     .map((at) => [Math.round((at.x + 1) / 2 * width), Math.round((1 - at.y) / 2 * height)]);
-  return { kind, light, quality, fish, api: kind === 'nodes' ? observedBackend(graphics.nodes.backend) : 'webgl2', phase: scene.graphics.diagnostics.phase,
+  return { light, quality, fish, api, phase: scene.graphics.diagnostics.phase,
     pictures: scene.nodePresentedFrames ?? null, errors: [...errors] };
 };
 /** Mean picture colours, 0–255, of blocks of 30 by 30 pixels of a screenshot, and what the marks and the fish are like in it. */

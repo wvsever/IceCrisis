@@ -28,11 +28,11 @@ function fixture() {
   const graphics = { device, canvas, get diagnostics() { return { backend: 'webgpu', phase }; },
     dispose: vi.fn() } as unknown as WebGPUGraphics;
   const scene: RecoveryView = { canvas, get nodePresentedFrames() { return presented; },
-    resize: vi.fn(), render: vi.fn(() => { presented++; }) };
+    resize: vi.fn(), render: vi.fn(async () => { presented++; }) };
   const owner = { construct: vi.fn(() => scene), dispose: vi.fn() };
   const acquire = vi.fn(async () => owner);
   const open = vi.fn(async () => ({ status: 'ready' as const, session: graphics }));
-  const request = { oldDevice, oldCanvas, shadowSize: 1024, frame: frame(), acquire };
+  const request = { oldDevice, oldCanvas, backend: 'webgpu' as const, shadowSize: 1024, frame: frame(), acquire };
   const deps = { open, staging: () => staging };
   return { request, deps, graphics, device, scene, owner, acquire, open,
     setValidation: (value: GPUError | null) => { validation = value; } };
@@ -70,7 +70,7 @@ test('prepares a detached scene and verifies a picture without advancing simulat
 
 test('rejects a resolved render without an actual presentation', async () => {
   const f = fixture();
-  vi.mocked(f.scene.render).mockImplementation(() => {});
+  vi.mocked(f.scene.render).mockImplementation(async () => {});
   await expect(prepareRecoveryScene(f.request, new AbortController().signal, f.deps))
     .rejects.toThrow('did not present');
   expect(f.owner.dispose).toHaveBeenCalledExactlyOnceWith(f.scene);

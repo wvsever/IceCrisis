@@ -1,5 +1,5 @@
 import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
-import type { BufferGeometry, Mesh, Object3D, PerspectiveCamera, WebGLRenderer } from 'three';
+import type { BufferGeometry, Mesh, Object3D, PerspectiveCamera } from 'three';
 
 /** One version of a surface, and how far it strays from the original in metres. */
 export interface Level { geometry: BufferGeometry; error: number }
@@ -17,8 +17,7 @@ export interface Subject {
 type View = 'main' | 'mirror';
 interface Part {
   mesh: Mesh; levels: readonly Level[]; errors: readonly number[]; owner: number;
-  at: Record<View, number>; shadow: number;
-  savedGeometry: BufferGeometry; savedCastShadow: boolean;
+  at: Record<View, number>;
 }
 
 /** Errors are judged as on a window this high, so that the amount of detail does not depend on the window or the graphics level. */
@@ -27,8 +26,6 @@ const REFERENCE_HEIGHT = 1080;
 const BLURRED_TOLERANCE = 4;
 /** A level is dropped only when the simpler one is clearly good enough, so that it does not flicker between two. */
 const MARGIN = 0.75;
-/** Metres that a shadow may be off. */
-const SHADOW_ERROR = 0.05;
 /** Height below which a fish is entirely under water, where it neither casts a shadow nor shows in the reflection. */
 export const SUBMERGED = -0.3;
 /** Metres beyond which the water hides everything below it. */
@@ -56,19 +53,18 @@ export function chooseLevel(errors: readonly number[], pixelsPerMetre: number, t
   return level;
 }
 
-/** Draws distant models with fewer triangles. Each picture (the view, the mirror image in the water, the shadows) has its own choice. Models without levels are left alone. */
+/** Draws distant models with fewer triangles. Each picture (the view and the mirror image in the water; shadows use what the view does) has its own choice. Models without levels are left alone. */
 export class Detail {
   private readonly parts: Part[] = [];
   private readonly owners: number[] = [];
   private readonly projected: Float64Array;
   private readonly mirrorPosition = new Vector3();
-  private readonly renderShadows?: WebGLRenderer['shadowMap']['render'];
 
-  constructor(private readonly renderer: WebGLRenderer | null, private readonly subjects: readonly Subject[]) {
+  constructor(private readonly subjects: readonly Subject[]) {
     this.projected = new Float64Array(subjects.length);
     // Asset preparation is complete before Detail is constructed. Clones share
     // immutable level tables, so cache each distinct error table just once.
-    const tables = new Map<readonly Level[], { errors: readonly number[]; shadow: number }>();
+    const tables = new Map<readonly Level[], readonly number[]>();
     subjects.forEach(({ model }, owner) => {
       const first = this.parts.length;
       model.traverse((o) => {
@@ -76,37 +72,14 @@ export class Detail {
         if (!levels) return;
         let table = tables.get(levels);
         if (!table) {
-          const errors = levels.map(l => l.error);
-          table = { errors, shadow: errors.filter(error => error <= SHADOW_ERROR).length - 1 };
+          table = levels.map(l => l.error);
           tables.set(levels, table);
         }
         this.parts.push({ mesh, levels, owner, at: { main: 0, mirror: 0 },
-          ...table, savedGeometry: mesh.geometry, savedCastShadow: mesh.castShadow });
+          errors: table });
       });
       if (this.parts.length !== first) this.owners.push(owner);
     });
-    // Shadows are drawn inside the first picture of a frame, after its surfaces have been listed, so they can use other levels without affecting it.
-    if (!renderer) return; // Node renderer uses main-view LOD for its internal shadow passes.
-    const { shadowMap } = renderer;
-    this.renderShadows = shadowMap.render;
-    if (this.parts.length) shadowMap.render = (...scene) => {
-      for (const part of this.parts) {
-        part.savedGeometry = part.mesh.geometry;
-        part.savedCastShadow = part.mesh.castShadow;
-      }
-      try {
-        for (const { mesh, levels, shadow, owner } of this.parts) {
-          mesh.geometry = levels[shadow]!.geometry;
-          mesh.castShadow &&= subjects[owner]!.model.position.y > SUBMERGED;
-        }
-        this.renderShadows!.apply(shadowMap, scene);
-      } finally {
-        for (const { mesh, savedGeometry, savedCastShadow } of this.parts) {
-          mesh.geometry = savedGeometry;
-          mesh.castShadow = savedCastShadow;
-        }
-      }
-    };
   }
 
   /** Call before drawing a picture. `standing` is the index of the subject that carries the bear, which is always drawn in full, or -1. */
@@ -114,9 +87,9 @@ export class Detail {
     const scale = REFERENCE_HEIGHT / (2 * Math.tan((camera.fov * Math.PI) / 360));
     // NodeOcean reflects the world-space eye across the still-water plane (y=0).
     // Measure mirror error from that eye, not the main view. Keep the existing
-    // reference-pixel tolerance, hysteresis and legacy renderer behavior.
+    // reference-pixel tolerance and hysteresis.
     let position = camera.position;
-    if (view === 'mirror' && this.renderer === null) {
+    if (view === 'mirror') {
       camera.getWorldPosition(this.mirrorPosition);
       this.mirrorPosition.y *= -1;
       position = this.mirrorPosition;
@@ -139,7 +112,6 @@ export class Detail {
 
   /** Releases every level: the scene itself only knows the ones in use. */
   dispose(release: (geometry: BufferGeometry) => void = geometry => geometry.dispose()) {
-    if (this.renderer && this.renderShadows) this.renderer.shadowMap.render = this.renderShadows;
     const released = new Set<BufferGeometry>();
     for (const { levels } of this.parts) for (const { geometry } of levels) {
       if (released.has(geometry)) continue;

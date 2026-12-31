@@ -26,7 +26,7 @@ export const REVIEWED: Readonly<Record<string, Review>> = {
   'aurora.ts': { role: 'source', nodes: ['aurora-node.ts'] },
   'contact.ts': { role: 'source', nodes: ['snow-node.ts'] },
   'water-surface.ts': { role: 'source', nodes: ['ocean-surface-node.ts'] },
-  'graphics.ts': { role: 'renderer' }, 'lod.ts': { role: 'renderer' }, 'prepare.ts': { role: 'renderer' }, 'stats.ts': { role: 'renderer' },
+  'prepare.ts': { role: 'renderer' }, 'stats.ts': { role: 'renderer' },
   'effects/foam-node.ts': { role: 'mention' }, 'effects/snowfall-node.ts': { role: 'mention' },
   'far-berg-node.ts': { role: 'mention' }, 'fur-node-skin.ts': { role: 'mention' },
 };

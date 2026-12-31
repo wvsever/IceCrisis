@@ -6,7 +6,6 @@ import { sha256, writeRuntimeEvidence, type AssetReceipt } from './runtime-evide
 
 type Harness = Window & {
   arcticLeap: DebugView;
-  gpu10Restore?: () => void;
 };
 
 const seed = 20261227;
@@ -69,32 +68,20 @@ test('playable WebGL 2 context loss freezes simulation, restores drawing and rel
     const gl = canvas?.getContext('webgl2');
     const extension = gl?.getExtension('WEBGL_lose_context');
     if (!extension) return false;
-    (window as unknown as Harness).gpu10Restore = () => extension.restoreContext();
     extension.loseContext();
     return true;
   });
   expect(injected, 'actual game canvas must support the WebGL context-loss fixture').toBe(true);
-  await expect.poll(async () => (await snapshot(page)).graphics.phase).toBe('lost');
+  // A new context on a new canvas takes over, and the game stays paused where it was.
+  await expect.poll(async () => (await snapshot(page)).graphics.recovery?.phase, { timeout: 60_000 }).toBe('recovered');
   await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
   const frozen = await snapshot(page);
+  expect(frozen.graphics).toMatchObject({ backend: 'webgl2', phase: 'ready' });
 
-  // The actual lost renderer must not advance authoritative state, including in response to held input.
+  // Held input does not reach a paused game.
   await page.keyboard.down('KeyW');
   await page.waitForTimeout(500);
   await page.keyboard.up('KeyW');
-  expect((await snapshot(page)).state).toEqual(frozen.state);
-  await page.getByRole('button', { name: 'Resume' }).click();
-  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
-  expect((await snapshot(page)).state).toEqual(frozen.state);
-
-  await page.evaluate(() => {
-    const harness = window as unknown as Harness;
-    harness.gpu10Restore!();
-    delete harness.gpu10Restore;
-  });
-  await expect.poll(async () => (await snapshot(page)).graphics.phase, { timeout: 30_000 }).toBe('ready');
-  // Restoration must not implicitly resume a paused game.
-  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
   expect((await snapshot(page)).state).toEqual(frozen.state);
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect.poll(async () => (await snapshot(page)).state.tick, { timeout: 30_000 }).toBeGreaterThan(frozen.state.tick + 10);

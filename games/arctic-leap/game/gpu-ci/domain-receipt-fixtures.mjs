@@ -35,10 +35,10 @@ export function newDomainValue(w, head, backend) {
       pausedTick: 15, canvasRemoved: true };
   }
   if (w.liveScene) {
-    // Every light has a grey of its own; the two kinds of scene agree.
+    // Every light has a grey of its own; every quality agrees.
     const grey = { aurora: 20, daylight: 160, overcast: 120, 'golden-hour': 90 };
-    return { ...base, frames: (w.liveScene === 'night' ? nightPictures : lightPictures).map(([kind, light, quality]) => ({
-      kind, light, quality, api: kind === 'nodes' ? backend : 'webgl2', phase: 'ready', pictures: kind === 'nodes' ? 2 : null, errors: [],
+    return { ...base, frames: (w.liveScene === 'night' ? nightPictures : lightPictures).map(([light, quality]) => ({
+      light, quality, api: backend, phase: 'ready', pictures: 2, errors: [],
       blocks: Array.from({ length: 144 }, () => Array(3).fill(grey[light])), marks: 100, around: [40, 50, 60] })) };
   }
   if (w.liveRecovery) {

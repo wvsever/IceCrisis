@@ -335,7 +335,7 @@ export function requireAnatomyBatch(plan: AnatomyBatchPlan, result: AnatomyBatch
       const inputs = presentation?.coatInputs;
       if (!inputs || !Number.isSafeInteger(inputs.layers) || inputs.layers <= 0 ||
           inputs.layers !== presentation?.shellLayers ||
-          inputs.pipeline !== (settings.backend === 'webgpu' ? 'webgpu-tsl' : 'webgl2-glsl') ||
+          inputs.pipeline !== 'webgpu-tsl' ||
           !Array.isArray(inputs.ground) || !Array.isArray(inputs.sea) ||
           inputs.ground.length === 0 || inputs.sea.length === 0 ||
           ![inputs.wet, inputs.wetLine, inputs.snow, inputs.coatSnow, inputs.bounce, inputs.lap,
