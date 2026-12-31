@@ -165,7 +165,7 @@ export class NodeOcean {
       const broad = wind(p, along(0.5), 0.0083, 0.9), r3 = fine ? wind(p, along(-0.62), 0.031, 1.3) : null;
       const gust = smoothstep(0.24, 0.76, r3 ? broad.z.mul(0.62).add(r3.z.mul(0.38)) : broad.z).toVar(), strength = gust.mul(1.05).add(0.42).toVar();
       // Two seas that cross, each bent by the longer waves: neither can run on in long parallel streaks.
-      const r1 = wind(p.add(broad.xy.mul(3)).add(r3 ? r3.xy.mul(1.6) : vec2(0)), along(0.26), 0.137, 0.75);
+      const r1 = wind(p.add(broad.xy.mul(1.4)).add(r3 ? r3.xy.mul(0.6) : vec2(0)), along(0.26), 0.137, 0.75);
       const r2 = wind(p.add(r1.xy.mul(0.16)), along(-0.95), 0.33, 0.45);
       if (r3) {
         const r4 = wind(p.add(r2.xy.mul(0.035)), along(0.85), 1.05, 0.28);
