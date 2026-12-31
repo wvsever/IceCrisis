@@ -2,6 +2,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
+import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { addresses, runGame } from './game.ts';
 
@@ -23,11 +24,12 @@ const server = createServer(async (request, response) => {
     if (request.headers['if-none-match'] === etag) { response.writeHead(304, headers); return void response.end(); }
     response.writeHead(200, { ...headers, 'content-length': info.size });
     if (request.method === 'HEAD') return void response.end();
-    createReadStream(file).on('error', () => response.destroy()).pipe(response);
+    // Closes the file as well when the browser goes away halfway.
+    pipeline(createReadStream(file), response, () => {});
   } catch { if (!response.headersSent) refuse(400); else response.destroy(); }
 });
 
-const stop = runGame(server);
+const stop = runGame(server, true);
 server.on('error', (e: NodeJS.ErrnoException) => { console.error(e.code === 'EADDRINUSE' ? `Port ${port} is in use. Choose another one with the PORT variable.` : e); process.exit(1); });
 server.listen(port, () => {
   console.log(`\nIce Race is running. Open http://localhost:${port} and create a race.`);

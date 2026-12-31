@@ -23,12 +23,12 @@ Open http://localhost:8092, enter a name and open a room. Send the link to other
 | `npm run test:browser` | Backends, two players, loss of the graphics device, results; needs a build |
 
 ## How it plays
-W A S D moves, Space jumps and climbs out of the water, Shift walks, holding E calms, guides, helps over wide water and pulls up an exhausted bear. The menu lists all keys. Follow the calls of the cub, which only say roughly where it is. It follows the bear that calmed it, slowly, and cannot jump far. Shelters give warmth. Everyone and the cub have to reach the shore within 15 minutes.
+W A S D moves, Space jumps and climbs out of the water, Shift walks, holding E calms, guides, helps over wide water and pulls up an exhausted bear. The menu lists all keys. Follow the calls of the cub, which only say roughly where it is. It follows the bear that calmed it, slowly, and cannot jump far. Shelters give warmth. Someone who does nothing for 45 seconds is played by the computer until the next key. Everyone and the cub have to reach the shore within 15 minutes.
 
 ## Where things are
 Rules in `src/sim`, words and drawing of this game in `src/main.ts`, the rest in [`games/common`](../common/README.md).
 
-The one mission is The Lost Cub. The cub is a stand-in: the approved bear model drawn smaller. A real cub is planned as package V9 of the visuals. Computer bears finish in 3:26 to 6:23, less than the 8 to 12 minutes that were planned; how long people take has not been measured.
+The one mission is The Lost Cub. The cub is a stand-in: the approved bear model drawn smaller. A real cub is planned as package V9 of the visuals. Computer bears finish in 3:20 to 5:35, less than the 8 to 12 minutes that were planned; how long people take has not been measured.
 
 ## Documents
 - [Photographic visuals, shared plan](../common/docs/photographic-visuals.md)

@@ -30,7 +30,7 @@ Parallelize 02, 03, 04, 05, 07 and 08 after 01 publishes versioned contracts; us
 LBS-01 to LBS-08 have a first version in one branch, at the owner's request to implement the game. M0 to M3 are there to be reviewed; none is accepted. LBS-09 has replay digests and seeded runs but no measurements with people. LBS-10, M4 and M5 are open.
 
 ## Next
-1. Fix the [findings of the review](../../common/docs/review-findings.md), first N1 to N6, P1 to P3, L1 and L2.
+1. Left of the [findings of the review](../../common/docs/review-findings.md): P6 and P8, and the rest of P9. The others are fixed, not yet reviewed by someone else.
 2. VA, V0 and V1 of the visuals: the repairs, the route for Factory content, and a baseline on a real graphics card.
 3. V2 light, then V3 ice, V4 water and V6 the bay with the glacier.
 4. Beside it, play with people: when bears go out, how often a match ends in a draw.

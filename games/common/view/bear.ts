@@ -1,7 +1,8 @@
-import { AnimationMixer, Group, MathUtils, Mesh, type AnimationAction, type AnimationClip, type MeshStandardMaterial, type Object3D } from 'three';
+import { AnimationMixer, Group, MathUtils, Mesh, SkinnedMesh, type AnimationAction, type AnimationClip, type MeshStandardMaterial, type Object3D } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Pose } from '../net/pilot.ts';
 import type { Walker } from '../sim/walker.ts';
+import { release } from './ice.ts';
 
 const { clamp, damp, lerp } = MathUtils;
 /** Metres in one cycle of each gait, for a bear of size 1. */
@@ -20,6 +21,7 @@ export class BearView {
     for (const c of model.animations) { const action = this.mixer.clipAction(c); action.play(); const weight = c.name === 'idle' ? 1 : 0; action.setEffectiveWeight(weight); this.clips.set(c.name, { action, weight, length: c.duration }); }
     body.scale.setScalar(size); this.tilt.add(body); this.root.add(this.tilt); this.mixer.update(0);
   }
+  dispose() { this.mixer.stopAllAction(); release(this.root); this.root.traverse((o) => { if (o instanceof SkinnedMesh) o.skeleton.dispose(); }); }
   private at(name: string, time: number, loop: boolean) { const c = this.clips.get(name)!; c.action.time = loop ? ((time % c.length) + c.length) % c.length : clamp(time, 0, c.length - 1e-3); }
 
   /** `lift` is how much the sea raises what it stands or swims in. `climbs` is how many ticks a climb takes. */

@@ -34,7 +34,7 @@ Open: final branding, exact cub design and approval, assistance animation, missi
 | D12 | Who leaves for good no longer counts for the end; the cub waits for another guide | Bot withdrawal policy of the MVP |
 | D13 | The cub is the approved bear drawn smaller, labelled in the menu | Stand-in for review only; blocks a release |
 
-Known limits: computer bears finish in 3:26 to 6:23, under the planned 8 to 12 minutes; one mission; one map layout rule; no buoyancy or tilt that changes the rules; no server-side persistence, so a restart ends all rooms.
+Known limits: computer bears finish in 3:20 to 5:35, under the planned 8 to 12 minutes; one mission; one map layout rule; no buoyancy or tilt that changes the rules; no server-side persistence, so a restart ends all rooms.
 
 ## Owner decisions, 31 December 2026
 | ID | Decision | Consequence |

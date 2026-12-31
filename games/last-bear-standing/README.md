@@ -28,7 +28,7 @@ W A S D moves, Space jumps and climbs out of the water, Shift walks, mouse or ar
 ## Where things are
 Rules in `src/sim`, words and drawing of this game in `src/main.ts`, the rest in [`games/common`](../common/README.md).
 
-Seen in 20 matches of eight computer bears: 4:38 to 4:50 long, five draws. Computer bears are cautious, so most go only when the last ice does. Matches between people have not been measured.
+Seen in 72 matches of eight computer bears: 3:07 to 4:30 long, the first one out after about 2:20, half of them by about 3:55, four draws. Matches between people have not been measured.
 
 ## Documents
 - [Photographic visuals, shared plan](../common/docs/photographic-visuals.md)
