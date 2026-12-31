@@ -39,12 +39,12 @@ export class Mirrors {
     const w = Math.ceil(size.x * 0.6), h = Math.ceil(size.y * 0.6); over.setSize(w, h); under.setSize(w, h); MIRROR.size.value.set(w, h);
     const half = toPicture(renderer), target = renderer.getRenderTarget(), ao = SHARE.ao.value, hide = [...this.water, ...this.small], shown = hide.map((o) => o.visible);
     this.busy = true; SHARE.quick.value = 1; for (const o of hide) o.visible = false; SHARE.ao.value = open; MIRROR.map.value = blank; eye.coordinateSystem = renderer.coordinateSystem;
-    const show = (to: RenderTarget, only?: (o: Object3D) => boolean) => { renderer.setRenderTarget(to); without(renderer, 0.012, () => renderer.render(this.scene, eye), only); };
+    const show = (to: RenderTarget, only?: (o: Object3D) => boolean, real?: Camera) => { renderer.setRenderTarget(to); without(renderer, 0.012, () => renderer.render(this.scene, eye), only, real); };
     // From below the mirror, looking up the same way.
     const at = camera.position, ahead = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion).add(at); eye.up.set(0, 1, 0).applyQuaternion(camera.quaternion); eye.up.y *= -1;
     eye.position.set(at.x, 2 * high - at.y, at.z); eye.lookAt(ahead.x, 2 * high - ahead.y, ahead.z); eye.near = camera.near; eye.far = camera.far; eye.updateMatrixWorld(); eye.projectionMatrix.copy(camera.projectionMatrix);
     MIRROR.matrix.value.copy(half).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
-    clip(eye, new Plane(new Vector3(0, 1, 0), -high + 0.02)); show(over);
+    clip(eye, new Plane(new Vector3(0, 1, 0), -high + 0.02)); show(over, undefined, camera);
     if (below) {
       eye.position.copy(at); eye.quaternion.copy(camera.quaternion); eye.updateMatrixWorld(); eye.projectionMatrix.copy(camera.projectionMatrix);
       clip(eye, new Plane(new Vector3(0, -1, 0), high + 0.04));

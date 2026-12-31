@@ -3,8 +3,9 @@ import { raycast, type V3 } from '../sim/solid';
 import { TUNE, type Game } from '../sim/game';
 import type { Effects } from './effects';
 import type { Prints } from './light-prints';
+import { COAT } from './bear-coat';
 import { own, solid, Solid, type Skin } from './solid';
-import { dot, mix, vec3, type N } from './tsl';
+import { dot, mix, smoothstep, uniform, uv, vec3, type N } from './tsl';
 
 export const SCALE = 1.7;
 /** Metres covered by one cycle of the gaits at this size. */
@@ -31,12 +32,19 @@ export class Clips {
   }
 }
 
+/** 0 to 1: how much of the light around her has come through blue ice. Snow in the caves is tinted the same way (see materials.ts); without it she would look yellow there. */
+export const CAVE = uniform(0);
 /** Paler and warmer than the picture that was painted for her; wet, the fur is darker, greyer and shines. */
 const FUR: Skin = ({ color, rough }) => {
   const wet = own('wet.value', 'float'), grey = (c: N) => dot(c, vec3(0.333)), c = color.rgb.toVar();
-  c.assign(mix(c, mix(vec3(grey(c)), c, 0.7).mul(grey(c)).mul(1.42), 0.5));
+  c.assign(mix(vec3(grey(c)), c, 0.62)); c.assign(mix(c, mix(vec3(grey(c)), c, 0.7).mul(grey(c)).mul(1.42), 0.5));
   color.rgb.assign(mix(c, mix(vec3(grey(c)), c, 0.6).mul(vec3(0.7, 0.7, 0.67)).mul(mix(0.82, 1, c.g)), wet));
-  rough.assign(mix(rough, 0.42, wet.mul(0.8)));
+  color.rgb.mulAssign(mix(vec3(1), vec3(0.84, 0.97, 1.04), CAVE)); rough.assign(mix(rough, 0.42, wet.mul(0.8)));
+};
+/** Single hairs and locks: bright where they catch the light, warm and dark where one looks between them. Skin without hair stays as it is. */
+const HAIR: Skin = ({ color, rough }) => {
+  const high = own('coat', 'texture').sample(uv()).a.toVar(), pale = smoothstep(0.12, 0.4, dot(color.rgb, vec3(0.333)));
+  color.rgb.mulAssign(mix(vec3(1), mix(vec3(0.76, 0.72, 0.67), vec3(1.08, 1.08, 1.07), smoothstep(0.2, 0.75, high)), pale)); rough.addAssign(high.sub(0.6).mul(-0.12));
 };
 /** Makes the model fit for this light: it was painted for a darker scene. The number that comes back is how wet the fur is, 0 to 1. */
 export function dress(model: Object3D): { value: number } {
@@ -51,6 +59,7 @@ export function dress(model: Object3D): { value: number } {
       if (m.name === 'bear-fur') { m.alphaTest = 0.4; m.alphaToCoverage = true; }
       // Lamps close by never drown the shading of fur (see light-shade).
       if (m.name === 'bear-fur' || m.name === 'bear-coat') { m.fur = true; m.skins = []; m.wear(FUR, { wet }); }
+      if (m.name === 'bear-coat' && COAT.map) { m.normalMap = COAT.map; m.wear(HAIR, { coat: COAT.map }); }
     }
     o.material = m; if (m.name === 'bear-fur') o.castShadow = false;
   });

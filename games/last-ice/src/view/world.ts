@@ -1,12 +1,13 @@
-import { CanvasTexture, Color, Group, InstancedMesh, MathUtils, Scene, Vector3, type BufferGeometry, type DirectionalLight, type Material, type Mesh, type Object3D } from 'three';
+import { CanvasTexture, Color, Group, InstancedMesh, MathUtils, Scene, Vector3, type BufferGeometry, type Camera, type DirectionalLight, type Material, type Mesh, type Object3D } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Game } from '../sim/game';
 import type { Box, V3 } from '../sim/solid';
 import type { Models } from './assets';
-import { Clips, dress } from './bear';
+import { CAVE, Clips, dress } from './bear';
 import type { Effects } from './effects';
 import { CULL } from './light-cull';
+import { Sight } from './light-sight';
 import { LAMPS, SHARE, Shadows, type Bulb } from './light-shade';
 import type { Ready } from './light-ready';
 import type { Haze } from './light-pipeline';
@@ -14,7 +15,7 @@ import { AIR } from './light-smoke';
 import { machines } from './machines';
 import { noiseTexture } from './materials';
 import { Nature } from './nature';
-import { drawInside, shipInside, type Room } from './ship-inside';
+import { drawInside, SHIP_PLAN, shipInside, type Room } from './ship-inside';
 import { shipOutside } from './ship-outside';
 import { solidify, type Solid } from './solid';
 import { Stage, type Draw, type Frame, type Lamp } from './stage';
@@ -50,7 +51,7 @@ export class World {
   constructor(private readonly game: Game, models: Models, renderer: WebGPURenderer) {
     const { scene } = this, { level } = game, stage = this.stage = new Stage(scene, game, models, noiseTexture()), { first } = stage;
     const nature = this.nature = new Nature(stage, renderer);
-    this.shadows = new Shadows(renderer, scene);
+    this.shadows = new Shadows(renderer, scene); CULL.sight = level.hull && new Sight(SHIP_PLAN);
     if (level.hull) {
       const { outside, ...walls } = surface(level.hull, { x: [0, 0], y: [0, 0], z: [0, 0], plain: true, part: (p) => room(p) ?? 'outside' }).reduce((all, g) => ({ ...all, [g.name]: g }), {} as Record<Room | 'outside', BufferGeometry>);
       shipOutside(stage, outside); shipInside(stage, walls);
@@ -92,12 +93,13 @@ export class World {
     stage.whole = CULL.off = true; try { await ready.prepare(this.scene, draw, tell); } finally { stage.whole = CULL.off = false; for (const f of stage.prepared) f(); }
   }
   /** Draws the shadows. Comes before anything else of a picture is drawn, but after `update`. */
-  shade() { const { sun, around } = this.nature; this.shadows.draw({ toSun: this.nature.toSun, color: sun.color, intensity: sun.intensity }, around, this.lights, this.stage.whole); }
+  shade(camera: Camera) { camera.updateMatrixWorld(); const { sun, around } = this.nature; this.shadows.draw({ toSun: this.nature.toSun, color: sun.color, intensity: sun.intensity }, around, this.lights, this.stage.whole, CULL.sight?.gloom(camera)); }
   /** Everything that lights the air, and with it steam, snow and beams. */
   private air(frame: Frame) {
     const { nature, stage } = this, { sun } = nature, hemi = nature.around, dark = Math.max(this.night, this.freeze), sky = stage.scene.environmentIntensity, k = 1 / Math.PI, all = AIR.allTone.value, zone = this.game.level.zones.find((z) => z.name === this.game.zone);
     this.haze.sun.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sun.intensity * k); AIR.sunTone.value.copy(this.haze.sun).multiplyScalar(1.25);
     all.set(hemi.color.r * 0.7 + hemi.groundColor.r * 0.3, hemi.color.g * 0.7 + hemi.groundColor.g * 0.3, hemi.color.b * 0.7 + hemi.groundColor.b * 0.3).multiplyScalar(hemi.intensity * k).add(new Vector3(0.8, 0.88, 0.98).multiplyScalar(sky * (1 - dark * 0.88)));
+    CAVE.value = damp(CAVE.value, stage.first && (zone?.sky ?? 1) < 0.5 ? 1 : 0, 1.5, frame.seconds); all.multiply(new Vector3(1, 1, 1).lerp(new Vector3(0.84, 0.97, 1.04), CAVE.value));
     this.haze.dust = damp(this.haze.dust, (zone?.sky ?? 1) < 0.5 ? 0.042 : 0.0055, 1.5, frame.seconds);
     // A night under the open sky must stay a night.
     this.haze.most = damp(this.haze.most, (zone?.sky ?? 1) > 0.5 ? 1.6 - dark * 0.62 : stage.first ? 1.28 : 1.6, 1.2, frame.seconds);

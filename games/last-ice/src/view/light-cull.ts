@@ -1,9 +1,10 @@
 import { Quaternion, Sphere, Vector3, type Camera, type InstancedMesh, type Mesh, type Object3D, type OrthographicCamera, type PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
+import type { Sight } from './light-sight';
 import type { N } from './tsl';
 
 /** While a level is prepared nothing is left out, so that everything has its programs. */
-export const CULL = { off: false, /** What has no program yet is left out of this picture instead of holding up the game. */ later: false };
+export const CULL = { off: false, /** What has no program yet is left out of this picture instead of holding up the game. */ later: false, /** What walls hide in this level. */ sight: undefined as Sight | undefined };
 const ball = new Sphere();
 /** Counts the pictures. Mirrors are drawn in the odd ones and wide shadows in the even ones, so that no picture carries both. */
 export const TURN = { n: 0 };
@@ -36,9 +37,9 @@ function share(object: Object3D, camera: Camera): number {
 export function dips(object: Object3D, high: number): boolean {
   return !!(object as { isSkinnedMesh?: boolean }).isSkinnedMesh || !around(object) || ball.center.y - ball.radius < high + 0.1;
 }
-/** Draws something without what would be smaller than `least` in it, as a part of half its height. `only`: what may be drawn at all. */
-export function without(renderer: WebGPURenderer, least: number, draw: () => void, only?: (o: Object3D) => boolean) {
-  const usual = renderer.getRenderObjectFunction();
-  renderer.setRenderObjectFunction((object: Object3D, scene: N, camera: Camera, ...rest: N[]) => { if ((!only || only(object)) && (CULL.off || share(object, camera) >= least)) (renderer.renderObject as N)(object, scene, camera, ...rest); });
+/** Draws something without what would be smaller than `least` in it, as a part of half its height. `only`: what may be drawn at all. `real`: for a mirror, the camera that looks into it. */
+export function without(renderer: WebGPURenderer, least: number, draw: () => void, only?: (o: Object3D) => boolean, real?: Camera) {
+  const usual = renderer.getRenderObjectFunction(); let sees: ((o: Object3D) => boolean) | undefined;
+  renderer.setRenderObjectFunction((object: Object3D, scene: N, camera: Camera, ...rest: N[]) => { if ((CULL.off || share(object, camera) >= least && (!CULL.sight || (camera as OrthographicCamera).isOrthographicCamera || (sees ??= CULL.sight.from(camera, real))(object))) && (!only || only(object))) (renderer.renderObject as N)(object, scene, camera, ...rest); });
   try { draw(); } finally { renderer.setRenderObjectFunction(usual as N); }
 }
