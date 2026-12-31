@@ -94,7 +94,7 @@ export class Nature {
     const pools = level.water.slice(1), pool = waterMaterial(noise, 0.7, { color: 0x0b343c, calm: 0.3, murk: [0.42, 0.12, 0.1], shores: pools.length ? [rect(10, 19, -9, 20), rect(26, 40, 8, 20), rect(19, 26, 12, 30), rect(47, 60, -4, 20), rect(40, 47, 14, 22)] : [] }); this.water.push(pool);
     const wet: Mesh[] = []; for (const w of pools) { const p = new Mesh(new PlaneGeometry(w.max[0] - w.min[0], w.max[2] - w.min[2]), pool); p.rotation.x = -Math.PI / 2; p.position.set((w.min[0] + w.max[0]) / 2, w.max[1], (w.min[2] + w.max[2]) / 2); scene.add(p); wet.push(p); }
 
-    this.mirrors = new Mirrors(renderer, scene, [plane, ...wet], SMALL); this.sky.dome.frustumCulled = false; this.sky.dome.onBeforeRender = (_r, _s, camera) => this.mirrors.seen(camera);
+    this.mirrors = new Mirrors(renderer, scene, [plane, ...wet], SMALL); this.sky.dome.frustumCulled = false; this.sky.dome.userData.outside = true; this.sky.dome.onBeforeRender = (_r, _s, camera) => this.mirrors.seen(camera);
 
     this.kinds = {
       block: iceMaterial(noise, { snow: 0.3, deep: 0x4a87a6, light: 0xc6dbe4, glow: 0.05, wet: 0.35, own: true, size: 0.55, dust: 0.2 }, pale), crumble: iceMaterial(noise, { snow: 0.8, deep: 0x7aa3b4, light: 0xd5e4ea, glow: 0.05, wet: 0.3, own: true, size: 0.6, dust: 0 }, pale),

@@ -211,7 +211,7 @@ export class Mirror {
     const plane = new Plane(new Vector3(0, 1, 0), -y - 0.004).applyMatrix4(c.matrixWorldInverse), e = c.projectionMatrix.elements, clip = new Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
     const q = new Vector4((Math.sign(clip.x) + e[8]!) / e[0]!, (Math.sign(clip.y) + e[9]!) / e[5]!, -1, (1 + e[10]!) / e[14]!); clip.multiplyScalar((near ? 1 : 2) / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + (near ? 0 : 1); e[14] = clip.w; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     const was = this.floors.map((f) => f.mesh.visible); for (const f of this.floors) if (f.y === y) f.mesh.visible = false;
-    this.aside(renderer, scene, () => { renderer.setRenderTarget(t); without(renderer, 0.012, () => renderer.render(scene, c)); });
+    this.aside(renderer, scene, () => { renderer.setRenderTarget(t); without(renderer, 0.012, () => renderer.render(scene, c), undefined, camera); });
     this.floors.forEach((f, n) => { f.mesh.visible = was[n]!; }); u.uMirror.value = t.texture; u.uMirrorOn.value = 1; u.uMirrorY.value = y; this.held.keep(of);
   }
 }

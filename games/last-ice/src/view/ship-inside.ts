@@ -8,12 +8,26 @@ import { hold } from './ship-inside-hold';
 import { shared, type Shared } from './ship-inside-kit';
 import { Mirror, RoomLight } from './ship-inside-light';
 import { belt, crate, gate, press } from './ship-inside-movers';
+import type { Plan } from './light-sight';
 import { shaft } from './ship-inside-shaft';
 import { signs } from './ship-inside-signs';
 
 export type Room = 'hold' | 'engine' | 'shaft' | 'bridge';
 /** Two corners of each room and the place from which its picture is taken. */
 const ROOMS: Record<Room, [V3, V3, V3]> = { hold: [[-8, 1, 14], [8, 8.2, 40], [-3.2, 4, 25]], engine: [[-8, 1, 44], [8, 8, 68], [0, 4.2, 54]], shaft: [[-6.5, 5.6, 60.5], [6.5, 20.4, 68], [-1, 10.5, 64.2]], bridge: [[-6, 17, 49], [6, 20.4, 64], [0, 18.9, 57]] };
+
+/** Which rooms there are to look into, as cut out of the steel in sim/ship.ts, and what of the ship nobody sees through from outside. */
+export const SHIP_PLAN: Plan = {
+  cells: [{ name: 'hold', min: [-8, 1, 14], max: [8, 8, 40] }, { name: 'passage', min: [-1.5, 1, 40], max: [1.5, 4.4, 44] }, { name: 'engine', min: [-8, 1, 44], max: [8, 8, 68] }, { name: 'shaft', min: [-6.5, 8, 60.5], max: [6.5, 16.4, 68] }, { name: 'top', min: [-2, 16.4, 64], max: [6, 20.4, 68] }, { name: 'bridge', min: [-6, 17, 49], max: [6, 20.4, 64] }],
+  ways: [
+    { low: 'hold', high: 'outside', min: [-4, 8, 22], max: [4, 8, 32] }, { low: 'hold', high: 'passage', min: [-1.5, 1, 40], max: [1.5, 4.4, 40] }, { low: 'passage', high: 'engine', min: [-1.5, 1, 44], max: [1.5, 4.4, 44] },
+    { low: 'engine', high: 'shaft', min: [-6.5, 8, 60.5], max: [6.5, 8, 68] }, { low: 'shaft', high: 'top', min: [-2, 16.4, 64], max: [6, 16.4, 68] }, { low: 'bridge', high: 'top', min: [-2, 17, 64], max: [6, 20.4, 64] },
+    // Her door and the two windows at the front.
+    ...([[-1.5, 1.5, 17, 20], [-6, -2.4, 18.2, 19.8], [2.4, 6, 18.2, 19.8]] as const).map(([x, X, y, Y]) => ({ low: 'outside', high: 'bridge', min: [x, y, 49] as V3, max: [X, Y, 49] as V3 })),
+  ],
+  dark: ['engine', 'shaft', 'top'],
+  solid: [{ min: [-8.5, 2.5, 3], max: [8.5, 7.9, 74] }, { min: [-6.9, 8.5, 49.1], max: [6.9, 20.9, 69.8] }],
+};
 
 type Fittings = Record<Room, { still: Shared; moving: () => Shared }>;
 const fittings = new WeakMap<Stage, Fittings>();
