@@ -158,8 +158,10 @@ window.pb10Draw = async (name, variant = 'dry') => {
   if (disposed) throw Error('PB-10 review already disposed');
   if (device) device.pushErrorScope('validation');
   try {
-  if (!BEAR_REVIEW_LIGHTS.includes(name) || !['dry','wet','no-bounce','hidden', ...REVIEW_ABLATIONS, ...REVIEW_SNOW_VARIANTS].includes(variant)) throw Error('Unknown PB-10 review case');
-  const profile = bearReviewLight(name);
+  if (!BEAR_REVIEW_LIGHTS.includes(name) || !['dry','wet','no-bounce','hidden', 'gameplay-exposure', ...REVIEW_ABLATIONS, ...REVIEW_SNOW_VARIANTS].includes(variant)) throw Error('Unknown PB-10 review case');
+  if (variant === 'gameplay-exposure' && (stage !== 'DEV' || name !== 'polar-night')) throw Error('Gameplay exposure requires DEV polar-night review');
+  const exposureMode = variant === 'gameplay-exposure' ? 'gameplay-night' : 'fixed';
+  const profile = bearReviewLight(name, exposureMode);
   if (nodes) useNodeFilm(renderer, profile); else useFilm(renderer, profile);
   if (current !== name) {
     const next = nodes ? createNodeSkyLight(renderer, quality.cloudDetail, profile) : skyLight(renderer, quality.cloudDetail, profile);
@@ -187,7 +189,7 @@ window.pb10Draw = async (name, variant = 'dry') => {
     statistics = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
   }
   return { profile: name, variant, stage, backend: nodes ? observedBackend(renderer.backend) : renderer.getContext().getParameter(renderer.getContext().VERSION),
-    exposure: renderer.toneMappingExposure, width, height, quality: quality.name, pose: 'authored rest pose',
+    exposure: renderer.toneMappingExposure, exposureMode, width, height, quality: quality.name, pose: 'authored rest pose',
     camera: camera.matrixWorld.toArray(), projection: camera.projectionMatrix.toArray(),
     components, environmentIntensity: scene.environmentIntensity,
     sun: { direction: profile.sun.direction.toArray(), color: profile.sun.color.toArray(), intensity: sun.intensity },
