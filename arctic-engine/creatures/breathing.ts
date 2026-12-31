@@ -1,9 +1,11 @@
-import { Bone, Vector3, type Object3D } from 'three';
-import { BEAR } from '../simulation/constants';
-import { clamp } from '../simulation/math';
-import type { Bear } from '../simulation/simulation';
+import { MathUtils, Bone, Vector3, type Object3D } from 'three';
 
-type RespiratoryInput = Readonly<Pick<Bear, 'mode' | 'charge'>>;
+const { clamp } = MathUtils;
+
+/** What the body is doing. A game puts its own states into these words. */
+export interface Doing { readonly mode: 'ice' | 'air' | 'swim' | 'climb'; /** Below 0 while it does not gather for a jump. */ readonly charge: number }
+/** Metres per second for which the clips were made, and of swimming at full strength. */
+export interface Pace { readonly walkSpeed: number; readonly runSpeed: number; readonly swimSpeed: number }
 
 /** Resting breathing belongs to the authored idle clip. This layer represents
  * only the additional recovery after exertion, using the existing soft belly bone.
@@ -16,7 +18,10 @@ export class RecoveryBreathing {
   private phase = 0;
   private gain = 0;
 
-  constructor(model: Object3D) {
+  private readonly pace: Pace;
+
+  constructor(model: Object3D, pace: Pace) {
+    this.pace = pace;
     const belly = model.getObjectByName('belly');
     // Never scale a skeletal ancestor of paws, head or other attachments.
     if (belly instanceof Bone && belly.children.length === 0) {
@@ -31,7 +36,7 @@ export class RecoveryBreathing {
   release() { this.belly?.scale.copy(this.rest); }
 
   /** Call after the clip, before secondary springs. No simulation writes. */
-  apply(bear: RespiratoryInput, speed: number, seconds: number, quiet: boolean) {
+  apply(bear: Doing, speed: number, seconds: number, quiet: boolean) {
     const belly = this.belly;
     if (!belly) return;
     this.rest.copy(belly.scale);
@@ -39,9 +44,9 @@ export class RecoveryBreathing {
       this.reset();
       return;
     }
-    const moving = Math.max(0, speed);
-    const target = bear.mode === 'ice' ? clamp((moving - BEAR.walkSpeed) / (BEAR.runSpeed - BEAR.walkSpeed), 0, 1)
-      : bear.mode === 'swim' ? clamp(moving / BEAR.swimSpeed, 0, 1)
+    const moving = Math.max(0, speed), pace = this.pace;
+    const target = bear.mode === 'ice' ? clamp((moving - pace.walkSpeed) / (pace.runSpeed - pace.walkSpeed), 0, 1)
+      : bear.mode === 'swim' ? clamp(moving / pace.swimSpeed, 0, 1)
       : bear.mode === 'climb' ? 0.75 : 0;
     const tau = target > this.effort ? 0.9 : 5;
     const old = this.effort, delta = -Math.expm1(-seconds / tau);
@@ -56,7 +61,7 @@ export class RecoveryBreathing {
       return;
     }
     this.gain = Math.min(1, this.gain + seconds * 4);
-    const slow = 1 - clamp(moving / BEAR.walkSpeed, 0, 1);
+    const slow = 1 - clamp(moving / pace.walkSpeed, 0, 1);
     // Short inspiration and longer expiration, with zero slopes at endpoints.
     const u = this.phase < 0.36 ? this.phase / 0.36 : (1 - this.phase) / 0.64;
     const pulse = u * u * (3 - 2 * u) * this.effort * this.gain * slow;

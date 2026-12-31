@@ -33,7 +33,10 @@ function face(joint: Object3D, wanted: Quaternion) {
 export class PawLevel {
   private readonly legs: Leg[] = [];
 
-  constructor(private readonly model: Object3D) {
+  private readonly model: Object3D;
+
+  constructor(model: Object3D) {
+    this.model = model;
     const find = (name: string) => model.getObjectByName(name) ?? model.getObjectByName(name.replace('.', ''));
     model.updateMatrixWorld(true);
     model.getWorldQuaternion(modelTurn).invert();

@@ -16,7 +16,7 @@ import { DiagnosticIsolation } from './diagnostic-isolation';
 import type { DiagnosticSurface, DiagnosticPose, DiagnosticEnvironment } from '../camera/diagnostic-presentation';
 import { BearPoseDiagnostics, poseMeasurements } from './diagnostic-bear-pose';
 import { inspectBareBear, observeDiagnosticSurface } from './diagnostic-bear-surface';
-import { CATCH, DT, RECOVERY } from '../simulation/constants';
+import { BEAR, CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, toLocal, type Course, type FloePose } from '../simulation/course';
 import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import { BEAR_CAPSULE, edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
@@ -26,11 +26,11 @@ import { BearAnimation, climbLead, FishAnimation, flightPitch, smoothFlightPitch
 import { Cues } from './cues';
 import { Effects } from './effects';
 import { Afloat } from './bear-afloat';
-import { BearBody } from './bear-body';
-import { BearLook } from './bear-look';
-import { PawLevel } from './bear-paws';
-import { Shake } from './bear-shake';
-import { Springs } from './bear-springs';
+import { BearBody } from '../../../../../arctic-engine/creatures/body.ts';
+import { BearLook } from '../../../../../arctic-engine/creatures/look.ts';
+import { PawLevel } from '../../../../../arctic-engine/creatures/paw-level.ts';
+import { Shake } from '../../../../../arctic-engine/creatures/shake.ts';
+import { Springs } from '../../../../../arctic-engine/creatures/springs.ts';
 import { FishDodge, gulp, leapHeight, lowered, wriggle } from './fish-dodge';
 import { fishVisualHeading, fishFallbackPitch } from './fish-motion';
 import { Fur, layersAsked, type Picture } from './fur';
@@ -285,7 +285,7 @@ export class SceneView {
       this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high', profile);
     }
     this.springs = new Springs(this.bear);
-    this.shake = new Shake(this.bear);
+    this.shake = new Shake(this.bear, BEAR);
     this.look = new BearLook(this.bear);
     this.body = new BearBody(this.bear);
     this.dodges = course.fish.map(() => new FishDodge());

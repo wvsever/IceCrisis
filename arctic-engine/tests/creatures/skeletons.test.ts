@@ -1,7 +1,7 @@
 import { Bone, BufferGeometry, Group, Matrix4, MeshBasicMaterial, Skeleton, SkinnedMesh } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { expect, test } from 'vitest';
-import { shareSkeletons } from '../src/assets/skeletons';
+import { shareSkeletons } from '../../creatures/skeletons.ts';
 
 function animal() {
   const root = new Bone(), tail = new Bone();

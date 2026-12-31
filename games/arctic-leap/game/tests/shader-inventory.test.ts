@@ -52,7 +52,7 @@ describe('WG-03 shader inventory', () => {
     const report = scanShaderInventory(readShaderSources());
     expect(retirementGaps(report)).toEqual([]);
     // Retire these only with reviewed replacement and evidence. What the node scene still imports from them has to move out first.
-    expect(sharedWithNodes(report)).toEqual(['effects/materials.ts', 'film.ts', 'fur-shader.ts', 'moonlit-fish.ts', 'ocean.ts', 'pack-ice.ts', 'sky.ts'].map((path) => 'rendering/' + path));
+    expect(sharedWithNodes(report)).toEqual(['effects/materials.ts', 'film.ts', 'moonlit-fish.ts', 'ocean.ts', 'pack-ice.ts', 'sky.ts'].map((path) => 'rendering/' + path));
   });
 
   it('keeps the reviewed fur provenance observer visible without allowing shader installation', () => {

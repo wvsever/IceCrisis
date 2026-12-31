@@ -1,6 +1,6 @@
 import { Object3D, Quaternion } from 'three';
 import { expect, test } from 'vitest';
-import { Springs, swing } from '../src/rendering/bear-springs';
+import { Springs, swing } from '../../creatures/springs.ts';
 
 function setup(...names: string[]) {
   const model = new Object3D(), joints = Object.fromEntries(names.map((name) => { const o = new Object3D(); o.name = name; o.position.set(0, 0.4, 0); model.add(o); return [name, o]; }));

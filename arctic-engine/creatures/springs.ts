@@ -68,7 +68,10 @@ export class Springs {
   private readonly turn = new Quaternion();
   private readonly along = new Vector3(0, 1, 0);
 
-  constructor(private readonly model: Object3D) {
+  private readonly model: Object3D;
+
+  constructor(model: Object3D) {
+    this.model = model;
     for (const [name, soft] of Object.entries(SOFT)) {
       // The loader leaves the dots out of names.
       const joint = model.getObjectByName(name) ?? model.getObjectByName(name.replace('.', ''));
