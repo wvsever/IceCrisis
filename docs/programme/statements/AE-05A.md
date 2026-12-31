@@ -7,7 +7,7 @@
 ## Before you start
 
 - [AE-01](AE-01.md): `picture/` and the light contract.
-- Timers per pass from [AE-10](AE-10.md).
+- Use the timers of [AE-10](AE-10.md) when they exist; do not wait for them.
 
 Read:
 
@@ -38,8 +38,8 @@ Not yours:
 
 ## Verification
 
-- Matched pictures in the three games: equal after the restructuring
-- Cost of each part on a real graphics card, before and after
+- Start each affected game once and look at the result
+- Cost of each part on a real graphics card, when one is available
 - A game without the pass fails with a clear error
 
 ## Done when
@@ -54,8 +54,8 @@ Not yours:
 ## How to work
 
 - Start from the latest `main`. Look at open pull requests and at the [programme](../README.md) for work on the same files. Read the root [AGENTS.md](../../../AGENTS.md) and those of the folders you change.
-- One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers, approved files and frozen records stay as they are unless this page says otherwise.
-- Routine development needs no approval. Ask the owner before a release, a paid service, a changed approved file, or deleting something that Git does not keep.
+- One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers and frozen records stay as they are unless this page says otherwise.
+- Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
 - No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
 - Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
 - When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.

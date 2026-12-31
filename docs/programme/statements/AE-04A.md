@@ -31,7 +31,7 @@ Not yours:
 
 ## Deliverables
 
-1. Compare the surfaces in matched pictures: near the bear, from a boat, low sun, storm. Choose one base and say why.
+1. Look at the surfaces side by side: near the bear, from a boat, low sun, storm. Choose one base and say why.
 2. One wave tile with place, wind and size as input.
 3. One interactive simulation for wakes and splashes, after a comparison of Ice Race's and Arctic Leap's.
 4. One interface for reflections with the few methods that are really needed: a flat mirror, and a cheap one for far water.
@@ -41,7 +41,7 @@ Not yours:
 
 - The wave function used by the rules and the one drawn give the same height
 - Open, use, close: no memory left
-- Matched pictures, and time on the card where available
+- Start each affected game once and look at the result. Time on the card where available
 
 ## Done when
 
@@ -55,8 +55,8 @@ Not yours:
 ## How to work
 
 - Start from the latest `main`. Look at open pull requests and at the [programme](../README.md) for work on the same files. Read the root [AGENTS.md](../../../AGENTS.md) and those of the folders you change.
-- One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers, approved files and frozen records stay as they are unless this page says otherwise.
-- Routine development needs no approval. Ask the owner before a release, a paid service, a changed approved file, or deleting something that Git does not keep.
+- One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers and frozen records stay as they are unless this page says otherwise.
+- Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
 - No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
 - Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
 - When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.

@@ -1,6 +1,6 @@
 # Ice Race agent instructions
 
-Read the root [AGENTS.md](../../AGENTS.md) before work. Keep changes scoped to this game; preserve approved shared assets, existing gameplay contracts and exact-head verification. Reconcile open issues and PRs before editing.
+Read the root [AGENTS.md](../../AGENTS.md) before work. Keep changes scoped to this game; preserve existing gameplay contracts and exact-head verification. Reconcile open issues and PRs before editing.
 
 ## Mandatory rendering policy
 
