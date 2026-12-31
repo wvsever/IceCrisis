@@ -301,7 +301,7 @@ export class SceneView {
 
     this.cues = new Cues(course, profile.night?.marks, parts, parts ? markShare(profile) : 1);
     this.scene.add(this.cues.group);
-    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, parts?.createGameEffects(this.nodeCompute!, quality.name, this.nodeEnvironment!.tracks));
+    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, parts?.createGameEffects(this.nodeCompute!, quality.name, profile, this.nodeEnvironment!.tracks));
     this.scene.add(this.effects.group);
 
     const wire = new LineBasicMaterial({ color: 0xff2fd0, depthTest: false });

@@ -53,7 +53,7 @@ const SCENES: Record<string, () => Scene> = {
     const seed = 20261227, course = generateCourse(seed), { controls } = buildCourseWitness(course), states = played(course, controls);
     const jump = moment(states, (s) => s.bear.mode === 'air'), land = moment(states, (s, t) => t > jump && s.bear.mode === 'ice');
     const later = moment(states, (s, t) => t > land + 60 && s.bear.mode === 'air' && s.bear.position.y > 0.9);
-    return { seed, tape: controls.slice(0, later), shots: [{ name: 'running', tick: jump - 6 }, { name: 'flight', tick: jump + 14 }, { name: 'landing', tick: land + 7 }, { name: 'second-jump', tick: later }] };
+    return { seed, tape: controls.slice(0, later), shots: [{ name: 'running', tick: jump - 6 }, { name: 'flight', tick: jump + 14 }, { name: 'landing', tick: land + 7 }, { name: 'settling', tick: land + 20 }, { name: 'second-jump', tick: later }] };
   },
   /** Into the water and out again. */
   water: () => {

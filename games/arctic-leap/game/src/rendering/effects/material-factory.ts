@@ -5,6 +5,7 @@ import { airMaterial, foamMaterial, printMaterial, snowfallMaterial, type Effect
 import { snowfallGust } from './snowfall-wind';
 import type { ComputeBursts } from './burst-compute';
 import type { SnowTracks } from '../snow-tracks';
+import type { BurstAmounts } from './burst-kinds';
 
 export type EffectPassName = 'prints' | 'foam' | 'air' | 'snowfall';
 
@@ -14,12 +15,16 @@ export interface EffectMaterialPass {
   sync?: () => void;
   /** Optional native workload, submitted before rendering on the owning device. */
   prepare?: (gameTime: number) => void;
+  /** Releases what the pass owns besides its material and geometry. */
+  dispose?: () => void;
 }
 
 /** One renderer-specific material set for the same event producers and buffers. */
 export interface EffectMaterialFactory {
   (kind: EffectPassName, uniforms: EffectUniforms, floes: readonly Vector4[], light: LightProfile, capacity?: number): EffectMaterialPass;
-  burst?: (uniforms: EffectUniforms, light: LightProfile) => EffectMaterialPass & { workload: ComputeBursts };
+  burst?: (uniforms: EffectUniforms, light: LightProfile) => EffectMaterialPass & { workload: ComputeBursts; amounts?: BurstAmounts };
+  /** Flakes in the air, if not as many as the quality level says. */
+  flakes?: number;
   /** Takes over the paw prints: they are pressed into the snow itself, and the pass `prints` stays empty. */
   tracks?: Pick<SnowTracks, 'add' | 'reset'>;
 }
