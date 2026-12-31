@@ -1,6 +1,6 @@
 # AE-04A: Water, reflections, foam and spray
 
-**State.** Under way: surface, mirrors, live water, the sea of the games on foot, and the open sea, foam and spray of Ice Race are in the engine. Next is one material for both.
+**State.** Merged: every deliverable is in the engine, and Ice Race and the games on foot draw their water with it ([how and why](../../../arctic-engine/water/README.md)). Left: a comparison with the surfaces of Arctic Leap and Last Ice, a look on a real graphics card and on WebGL 2, and spray behind a racing boat. The surface of Arctic Leap follows in GM-01, that of Last Ice in GM-03.
 
 **Objective.** Water that several games share, from calm fjord to storm, with waves that agree with the rules.
 
