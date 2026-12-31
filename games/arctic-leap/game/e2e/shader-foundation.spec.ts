@@ -230,6 +230,21 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       expect(Math.abs(mist.second[0]! - mist.second[1]!)).toBeLessThanOrEqual(1);
       expect(mist.second[2]!).toBeLessThanOrEqual(1);
       await info.attach('ar07-sea-mist-shader-witness', { body: JSON.stringify(mist), contentType: 'application/json' });
+      const solarDisc = await page.evaluate(requested => {
+        const fixture = window as unknown as { solarDiscWitness(backend: string): Promise<{
+          actual: string; first: number[]; second: number[]; steadyModules: number;
+        }> };
+        return fixture.solarDiscWitness(requested);
+      }, backend);
+      expect(solarDisc.actual).toBe(backend);
+      expect(solarDisc.steadyModules).toBe(0);
+      expect(solarDisc.first[0]!).toBeGreaterThan(solarDisc.first[1]!);
+      expect(solarDisc.first[1]!).toBeGreaterThan(solarDisc.first[2]!);
+      expect(solarDisc.first[2]!).toBeGreaterThan(0);
+      expect(solarDisc.first[3]).toBe(255);
+      expect(Math.max(...solarDisc.second.slice(0, 3))).toBeLessThanOrEqual(1);
+      expect(solarDisc.second[3]).toBe(255);
+      await info.attach('ar07-solar-disc-witness', { body: JSON.stringify(solarDisc), contentType: 'application/json' });
       const opticalParity = await page.evaluate(async requested => {
         const fixture = window as unknown as { opticsConsolidationWitness(backend: string): Promise<{
           name: string; actual: string; first: number[]; second: number[]; steadyModules: number;
