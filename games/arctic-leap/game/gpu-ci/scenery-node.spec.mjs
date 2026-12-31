@@ -9,7 +9,7 @@ test('painted panorama and near-iceberg slush render on the actual requested bac
   const outDir = await mkdtemp(join(tmpdir(), 'arctic-scenery-'));
   let server;
   try {
-    await build({ configFile: false, publicDir: false, base: '/', build: {
+    await build({ configFile: false, resolve: { dedupe: ['three'] }, publicDir: false, base: '/', build: {
       outDir, target: 'es2022', rollupOptions: { input: resolve('gpu-ci/fixtures/scenery-node.html') },
     } });
     server = await preview({ configFile: false, publicDir: false, base: '/', build: { outDir },
