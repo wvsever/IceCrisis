@@ -42,8 +42,8 @@ Use the F01/F02 captioned 2013 Frost references and F03/F04 labelled gallery can
 Before visual acceptance, run the producer tests and build exact-revision drafts outside the repository:
 
 ```sh
-python3 games/arctic-leap/factory/test_producer.py
-python3 games/arctic-leap/factory/produce.py --blender /verified/blender --out /output/pb08 --asset polar-bear-cub
+python3 3d-factory/test_producer.py
+python3 3d-factory/produce.py --blender /verified/blender --out /output/pb08 --asset polar-bear-cub
 ```
 
 Use the producer's validated Blender version and dependency setup. Record source and GLB hashes and run independent review. Capture matched neutral daylight side/front/three-quarter/rear and gameplay views, both full coat and truly fur-disabled (shells AND loose cards, with bare-skin presentation). The existing ?fur=0 only switches shell layers and is not sufficient. Capture face/ear, shoulder/neck, belly, elbow/hock, paw and toe detail, dry/wet/partially soaked and snow states, and LOD transitions. Inspect cards for exposed planes, floating roots, seams and silhouette instability. Compare only original renders, at identical pose, framing, resolution, exposure and renderer. Record known limitations and independent artistic review separately from tests.
@@ -64,7 +64,7 @@ The local-plane test does not prove that every edge is inside the real curved sk
 
 ### Reproduction and evidence
 
-From `games/arctic-leap/factory/producer`:
+From `3d-factory/producer`:
 
 ```sh
 python -m unittest -v test_pb08_groom_cards
@@ -90,6 +90,6 @@ No additional runtime operations or per-frame resource requirements are introduc
 
 ### Verification
 
-From `games/arctic-leap/factory/producer`, run `python -m unittest -v test_pb08_groom_rest`. Four CPU-only regression tests passed locally (identity/translation, affine tangent orthogonality, nonlinear endpoint correspondence and bare-skin preservation, folded/singular rejection). These are mathematical fixtures rather than an inspected adult Blender master. The exact tested helper and test blobs are `c768f9eb9c0641b22896e2dabeea8322c341e9b1` and `66b2d7c044f43cfc748a6ebfb82ba2a143f5c00b`. The standalone test command is not yet a mandatory CI step; the existing producer workflow exercises the integrated build. No workflow modifications.
+From `3d-factory/producer`, run `python -m unittest -v test_pb08_groom_rest`. Four CPU-only regression tests passed locally (identity/translation, affine tangent orthogonality, nonlinear endpoint correspondence and bare-skin preservation, folded/singular rejection). These are mathematical fixtures rather than an inspected adult Blender master. The exact tested helper and test blobs are `c768f9eb9c0641b22896e2dabeea8322c341e9b1` and `66b2d7c044f43cfc748a6ebfb82ba2a143f5c00b`. The standalone test command is not yet a mandatory CI step; the existing producer workflow exercises the integrated build. No workflow modifications.
 
 The integrated Blender build, exported UV/normal inspection and actual original/revised comparison are pending for this head. Re-run the exact-head producer QA and inspect the resulting export and regional close-ups under dry/wet lighting before PB-11 assembly. Preserve the owner-approved PRD model; no binary has been generated or published by this increment. No reference imagery copied.

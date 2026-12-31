@@ -44,10 +44,9 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             games/arctic-leap/game
-            games/arctic-leap/factory
+            3d-factory
             games/arctic-leap/docs
             arctic-engine
-            3d-factory
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

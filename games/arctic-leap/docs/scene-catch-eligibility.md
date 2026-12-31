@@ -18,7 +18,7 @@ Obtain the exact-head scene report and its independently verified SHA-256 from t
 The numbers are **illustrative review thresholds**, not calibrated gameplay values or defaults. Choose thresholds based on the exact mapped anatomy and intended capture geometry. Limits must be finite nonnegative numbers no larger than 5 m (resource/sanity bound); zero is allowed. The profile binds the complete revision/runtime-hash landmark mapping. A null mapping produces an unsupported result, never a successful decision.
 
 ```sh
-python3 games/arctic-leap/factory/scene_catch.py \
+python3 3d-factory/scene_catch.py \
   --report /path/to/scene-review.json \
   --report-sha256 <independently-verified-report-sha256> \
   --head <exact-scene-commit-sha> \

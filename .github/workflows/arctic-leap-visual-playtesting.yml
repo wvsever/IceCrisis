@@ -85,7 +85,7 @@ on:
       - 'games/arctic-leap/game/vite.config.ts'
       - 'games/arctic-leap/game/staged-bear.mjs'
       - 'games/arctic-leap/game/static-bear.mjs'
-      - 'games/arctic-leap/factory/polar_bear_stages.cjs'
+      - '3d-factory/polar_bear_stages.cjs'
       - '.github/workflows/arctic-leap-visual-playtesting.yml'
 permissions:
   contents: read
@@ -172,9 +172,8 @@ jobs:
           fetch-depth: ${{ env.REQUESTED_STAGE == 'legacy' && 1 || 0 }}
           sparse-checkout: |
             games/arctic-leap/game
-            games/arctic-leap/factory
-            arctic-engine
             3d-factory
+            arctic-engine
       - uses: actions/setup-node@v4
         if: env.REQUESTED_STAGE != 'legacy'
         with:
@@ -272,7 +271,7 @@ jobs:
             test -f games/arctic-leap/game/static-bear.mjs
             node --input-type=module > "$RUNNER_TEMP/vpt-stage-selection.json" <<'JS'
           import { selectStaticBear } from './games/arctic-leap/game/static-bear.mjs';
-          import factory from './games/arctic-leap/factory/polar_bear_stages.cjs';
+          import factory from './3d-factory/polar_bear_stages.cjs';
           const { REQUESTED_STAGE: stage, REQUESTED_SELECTION: commit, HEAD_SHA: gameCommit } = process.env;
           const { receipt } = selectStaticBear({stage, commit, gameCommit, read: factory.gitReader(process.cwd())});
           if (receipt.stage !== stage || receipt.selectionCommit !== commit || receipt.gameCheckoutCommit !== gameCommit ||
@@ -937,10 +936,9 @@ jobs:
           fetch-depth: ${{ env.VPT_MODEL_STAGE == 'legacy' && 1 || 0 }}
           sparse-checkout: |
             games/arctic-leap/game
-            games/arctic-leap/factory
+            3d-factory
             games/arctic-leap/docs
             arctic-engine
-            3d-factory
       - uses: actions/setup-node@v4
         if: matrix.backend != 'preflight'
         with:

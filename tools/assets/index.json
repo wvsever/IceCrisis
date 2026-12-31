@@ -8,7 +8,7 @@
       "kind": "model",
       "category": "characters",
       "state": "available",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": [
         {
           "revision": "9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad",
@@ -159,7 +159,7 @@
       "kind": "model",
       "category": "wildlife",
       "state": "available",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": [
         {
           "revision": "208b831f29a9a6dda25c60aeef893e3c56e948f1316f0049f5778cdfe6cc5933",
@@ -213,7 +213,7 @@
       "kind": "model",
       "category": "environment",
       "state": "available",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": [
         {
           "revision": "ab9e8c91a68592b982c0448d77ecf77c4f2514e98658190a44c2c5159ee8fcae",
@@ -259,7 +259,7 @@
       "kind": "model",
       "category": "environment",
       "state": "available",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": [
         {
           "revision": "76e1fd83689ab20bb7f1aa5ab2b4463ea7c04caa381ac2d558383f8870d30073",
@@ -297,7 +297,7 @@
       "kind": "model",
       "category": "environment",
       "state": "available",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": [
         {
           "revision": "3fcea8f1b7bb2255bc6d817d5559abca3ead917f2b1a98627804fa8e26ed254c",
@@ -335,7 +335,7 @@
       "kind": "model",
       "category": "environment",
       "state": "available",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": [
         {
           "revision": "fb608f3d469a8ba8ee5dd227bc6c9c7fb7742bb67b68225f2785f179666bf27d",
@@ -373,7 +373,7 @@
       "kind": "model",
       "category": "environment",
       "state": "available",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": [
         {
           "revision": "43d0f70d707f8fa3c151c15c05336199328bbffd27a2d28ccd2ac7870c28c08d",
@@ -411,7 +411,7 @@
       "kind": "model",
       "category": "environment",
       "state": "available",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": [
         {
           "revision": "d0e7795a8cfa4c0f5165d33e3e716af755bc50f407afcc03a68361ce24dc8fb5",
@@ -465,7 +465,7 @@
       "kind": "material",
       "category": "textures",
       "state": "producer",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": []
     },
     {
@@ -474,7 +474,7 @@
       "kind": "material",
       "category": "textures",
       "state": "producer",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": []
     },
     {
@@ -483,7 +483,7 @@
       "kind": "material",
       "category": "textures",
       "state": "producer",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": []
     },
     {
@@ -492,7 +492,7 @@
       "kind": "material",
       "category": "textures",
       "state": "producer",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": []
     },
     {
@@ -501,7 +501,7 @@
       "kind": "material",
       "category": "textures",
       "state": "producer",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": []
     },
     {
@@ -510,7 +510,7 @@
       "kind": "effect",
       "category": "effects",
       "state": "producer",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": []
     },
     {
@@ -519,7 +519,7 @@
       "kind": "effect",
       "category": "effects",
       "state": "producer",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": []
     },
     {
@@ -528,7 +528,7 @@
       "kind": "effect",
       "category": "effects",
       "state": "producer",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": []
     },
     {
@@ -537,7 +537,7 @@
       "kind": "audio",
       "category": "audio",
       "state": "producer",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": []
     },
     {
@@ -546,7 +546,7 @@
       "kind": "audio",
       "category": "audio",
       "state": "producer",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": []
     },
     {
@@ -555,7 +555,7 @@
       "kind": "ui",
       "category": "ui",
       "state": "producer",
-      "source": "games/arctic-leap/factory/manifest.json",
+      "source": "3d-factory/manifest.json",
       "revisions": []
     },
     {

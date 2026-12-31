@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { posix } from 'node:path';
-import factory from '../../games/arctic-leap/factory/polar_bear_stages.cjs';
+import factory from '../../3d-factory/polar_bear_stages.cjs';
 import { selectStaticBear } from '../../games/arctic-leap/game/static-bear.mjs';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));

@@ -8,7 +8,7 @@ const files = (folder: URL) => readdirSync(folder, { recursive: true, encoding: 
 
 /** `game` is the address of a test in the game's folder. */
 export const architecture = (game: string) => describe('architecture', () => {
-  const src = new URL('../src/', game), view = new URL('../../common/view/', game), rules = [new URL('../src/sim/', game), new URL('../../common/sim/', game)];
+  const src = new URL('../src/', game), view = new URL('../../common/view/', game), rules = [new URL('../src/sim/', game), new URL('../../../arctic-engine/core/', game), new URL('../../../arctic-engine/sim/', game)];
   it('draws with node materials only', () => {
     const all = [...files(src), ...files(view)]; expect(all.length).toBeGreaterThan(10);
     expect(all.filter((f) => LEGACY.test(f.text)).map((f) => f.name)).toEqual([]);

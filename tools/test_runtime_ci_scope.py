@@ -116,7 +116,7 @@ class RuntimeScopeTests(unittest.TestCase):
         for path in ("assets/character.png", "candidates/character.png", "manifest.json",
                      "tools/runtime_review.py", ".github/workflows/runtime-review.yml",
                      ".github/workflows/last-ice.yml", "games/ice-race/index.ts",
-                     "games/last-ice-something/index.ts", "games/arctic-leap/factory/build.py",
+                     "games/last-ice-something/index.ts", "3d-factory/build.py",
                      "unknown.txt"):
             with self.subTest(path=path):
                 self.git("reset", "--hard", self.base)
