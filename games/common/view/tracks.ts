@@ -6,6 +6,7 @@ import { centre, depth, floeOf, TOP, type Field, type Floe } from '../sim/floes.
 import type { Walker } from '../sim/walker.ts';
 import type { BearView } from './bear.ts';
 import { weather } from './coat.ts';
+import { SWIMMERS } from './water.ts';
 import type { IceView } from './ice.ts';
 
 type F = Node<'float'>; type V2 = Node<'vec2'>; type V4 = Node<'vec4'>;
@@ -91,8 +92,10 @@ export class Tracks {
     f = { paws, ribs: bone('belly'), jaw: bone('jaw'), breath: Math.abs(base * 7.7 + v.root.position.x) % 3, puffs: 0, tired: 0, height: 0 }; this.followers.set(v, f); return f;
   }
   /** Call for every bear that is shown, after its `update`. */
+  /** Swimmers since the last picture, for their waves in the water. */ private swims = 0;
   follow(v: BearView, w: Walker, size: number, ice: IceView, field: Field, tick: number, seconds: number) {
     const f = this.know(v), { position: p } = v.root, floe = w.on ? floeOf(field, w.on) : null, speed = Math.hypot(w.vx, w.vz); if (Math.hypot(p.x - this.eye.x, p.z - this.eye.z) > NEAR) return;
+    if ((w.mode === 'swim' || w.mode === 'out') && this.swims < SWIMMERS.length) SWIMMERS[this.swims++]!.set(p.x, p.z, v.root.rotation.y, 0.3 + Math.min(0.7, speed / 2.7) * 0.7);
     const stands = w.mode === 'ground' && floe; f.height = stands ? this.rise(ice, p.x, p.z) ?? f.height : 0; v.ground = MathUtils.damp(v.ground, f.height, 12, seconds);
     if (floe && (stands || w.mode === 'air' || w.mode === 'climb')) this.touch(v, f, w, size, ice, field, floe, tick);
     else if (w.mode === 'air') { const under = this.rise(ice, p.x, p.z); if (under !== null) this.shade(p.x, TOP + under + 0.02, p.z, v.root.rotation.y, 0.5 * size, 0.75 * size, 0.3 * clamp(1.2 - (p.y - TOP) / 1.4, 0.2, 1), 0, 1, 9); for (const paw of f.paws) paw.down = false; }
@@ -121,6 +124,7 @@ export class Tracks {
   private shade(x: number, y: number, z: number, yaw: number, wide: number, long: number, strength: number, nx: number, nz: number, d: number) { if (this.shades.length < SHADES) this.shades.push([x, y, z, yaw, wide, long, strength, 1, nx, nz, d, 0]); }
   /** Call once for each picture, after the ice and all bears. */
   update(field: Field, ice: IceView, tick: number, now: number, eye: Vector3) {
+    for (let k = this.swims; k < SWIMMERS.length; k++) SWIMMERS[k]!.w = 0; this.swims = 0;
     this.now = now; this.clock.value = now; this.eye.copy(eye); const { place, look, edge } = this.marks, last = LAST * (1 - 0.65 * weather.storm); let n = 0;
     const floes = new Map(field.floes.map((f) => [f.id, { f, c: centre(field, f, tick), lift: ice.bob(field, f, tick, now) - (f.crack ? Math.max(0.12, Math.min(1, (tick - f.crack) / (f.due - f.crack))) * 0.07 : 0) }]));
     const kept = this.prints.filter((p) => floes.has(p.floe) && now - p.born < last && now >= p.born); if (kept.length < this.prints.length) this.prints.splice(0, Infinity, ...kept);

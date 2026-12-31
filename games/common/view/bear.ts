@@ -13,7 +13,7 @@ export interface BearModel { scene: Group; animations: AnimationClip[] }
 export class BearView {
   readonly root = new Group(); private readonly tilt = new Group(); private readonly size: number; private readonly mixer: AnimationMixer;
   private readonly clips = new Map<string, { action: AnimationAction; weight: number; length: number }>();
-  private stride = 0; private pitch = 0; private landed = 9; private mode = 'ground'; private time = Math.random() * 9;
+  private stride = 0; private pitch = 0; /** How far it lies in the water. */ private sunk = 0; private landed = 9; private mode = 'ground'; private time = Math.random() * 9;
   /** A paw came down since the last picture. */ stepped = false;
   /** Water and snow in its hair. */ readonly coat: Coat; private readonly body: Group;
   /** How far the snow that is drawn under it lies over the height of the rules. */ ground = 0;
@@ -32,7 +32,7 @@ export class BearView {
     if (w.mode === 'ground' && this.mode === 'air') this.landed = 0; this.mode = w.mode;
     let pitch = 0, dy = 0; this.at('idle', this.time, true);
     if (w.mode === 'climb') { const u = clamp(w.since / climbs, 0, 1); this.at('climb', 0.42 + u * (this.clips.get('climb')!.length - 0.42), false); want.climb = 1; pitch = -0.7 * (1 - u) ** 1.4; }
-    else if (w.mode === 'swim' || w.mode === 'out') { this.at('swim', this.time * (w.mode === 'out' ? 0.35 : 0.75 + speed * 0.2), true); want.swim = 1; if (w.mode === 'out') { dy = -0.12 * this.size; pitch = -0.35; } }
+    else if (w.mode === 'swim' || w.mode === 'out') { this.at('swim', this.time * (w.mode === 'out' ? 0.35 : 0.75 + speed * 0.2), true); want.swim = 1; dy = -0.17 * this.size; if (w.mode === 'out') pitch = -0.35; }
     else if (w.mode === 'air') { const t = w.since / 60; if (t < 0.28 && w.vy > 0) { this.at('launch', t + 0.08, false); want.launch = 1; } else { this.at('airborne', clamp(t * 0.7, 0, 0.5), false); want.airborne = 1; } pitch = clamp(-w.vy * 0.035, -0.28, 0.3); }
     else if (this.landed < 0.26 && speed < 1.5) { this.at('land', 0.17 + this.landed, false); want.land = 1; }
     else {
@@ -41,7 +41,7 @@ export class BearView {
       this.at('walk', this.stride * this.clips.get('walk')!.length, true); this.at('run', this.stride * this.clips.get('run')!.length, true); Object.assign(want, { idle: 1 - walk, walk: walk * (1 - run), run: walk * run });
     }
     const k = 1 - Math.exp(-seconds / 0.06); for (const [name, c] of this.clips) { c.weight = lerp(c.weight, want[name] ?? 0, k); c.action.setEffectiveWeight(c.weight); } this.mixer.update(0);
-    this.pitch = damp(this.pitch, pitch, 11, seconds); this.tilt.rotation.x = this.pitch; this.root.position.set(pose.x, pose.y + lift + dy + this.ground, pose.z); this.root.rotation.y = pose.yaw;
+    this.sunk = damp(this.sunk, dy, 7, seconds); this.pitch = damp(this.pitch, pitch, 11, seconds); this.tilt.rotation.x = this.pitch; this.root.position.set(pose.x, pose.y + lift + this.sunk + this.ground, pose.z); this.root.rotation.y = pose.yaw;
     this.coat.update(w, -pose.y / this.size + 0.1, seconds);
   }
   /** Gives back what this bear alone had. The model and the coat are shared with the others. */

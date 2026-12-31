@@ -28,7 +28,8 @@ const CASES: Record<string, Case> = {
   crack: { from: 60, when: (s) => s.bears.findIndex((b, n) => { const f = s.out[n] ? null : floeOf(s.field, b.on); return !!f?.crack && f.due - s.tick < 90; }), far: 7.4, pitch: 0.45, turn: 0 },
   storm: { from: 200, when: alive, far: 7.4, pitch: 0.28, turn: 0 },
   above: { from: 30, when: alive, far: 46, pitch: 0.75, turn: 0 },
-  afloat: { from: 40, when: (s) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === 'swim' && b.since > 20), far: 5, pitch: 0.3, turn: 0.9, wait: 1 },
+  // A swimmer from the side and from behind, well on its way to other ice.
+  afloat: { from: 40, when: (s) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === 'swim' && b.since > 70 && Math.hypot(b.vx, b.vz) > 0.8), far: 5, pitch: 0.2, turn: 1.5, wait: 1 }, swimmer: { from: 40, when: (s) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === 'swim' && b.since > 70 && Math.hypot(b.vx, b.vz) > 0.8), far: 7.4, pitch: 0.32, turn: 0, wait: 1 },
   wet: { from: 40, when: mode('climb'), far: 4.6, pitch: 0.2, turn: 2.3, wait: 90 },
   tracks: { from: 30, when: (s) => s.bears.findIndex((b, n) => !s.out[n] && Math.hypot(b.vx, b.vz) > 4 && floeOf(s.field, b.on)?.r! > 7), far: 7.4, pitch: 0.5, turn: 2.8, wait: 30 },
   low: { from: 9, when: alive, far: 11, pitch: 0.02, turn: 1.2 },

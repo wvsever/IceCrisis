@@ -1,7 +1,7 @@
-import type { Texture } from 'three';
+import { Vector4, type Texture } from 'three';
 import {
-  cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, length, max, min, mix, modelWorldMatrix, normalViewGeometry, normalize, positionGeometry, positionWorld, pow, property, sin, smoothstep, specularColor, specularColorBlended, specularF90, sqrt,
-  texture, uniform, vec2, vec3, vec4,
+  cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, length, Loop, max, min, mix, modelWorldMatrix, normalViewGeometry, normalize, positionGeometry, positionWorld, pow, property, sin, smoothstep, specularColor, specularColorBlended, specularF90, sqrt,
+  texture, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { STEEPEST, waveTexture } from '../../ice-race/src/view/water-waves.ts';
@@ -16,6 +16,27 @@ export const wind = uniform(0.1);
 const WIND = 0.38;
 /** The picture of waves of Ice Race at four sizes: metres that it covers, away from the wind, metres per second, and how much the water slopes. */
 const LAYERS = [{ size: 34, turn: 0.2, speed: 2.6, steep: 0.05 }, { size: 14.3, turn: -0.52, speed: 1.7, steep: 0.062 }, { size: 5.3, turn: 0.71, speed: 1.05, steep: 0.07 }, { size: 2.1, turn: -0.17, speed: 0.6, steep: 0.075 }] as const;
+/** Bears in the water: place (x and z), the way they face, and how strongly they stir it; 0 is nobody. */
+export const SWIMMERS = Array.from({ length: 8 }, () => new Vector4(0, 0, 0, 0));
+const swimmers = uniformArray<'vec4'>(SWIMMERS, 'vec4');
+/** What swimmers do to the water at a place: its slopes in x and y, the share of froth in z. */
+const wakes = Fn(([p]: [Vec2]) => {
+  const sum = vec3(0).toVar();
+  Loop(SWIMMERS.length, ({ i }) => {
+    const s = swimmers.element(i), d = p.sub(s.xy).toVar();
+    If(s.w.greaterThan(0).and(d.dot(d).lessThan(190)), () => {
+      const ahead = vec2(s.z.sin(), s.z.cos()).toVar(), side = vec2(ahead.y, ahead.x.negate()).toVar(), along = d.dot(ahead).toVar(), across = d.dot(side).toVar(), behind = along.negate().add(0.7).toVar();
+      // Two arms that open behind the bear, short waves in them, and rings where it treads the water.
+      const arm = across.abs().sub(behind.max(0).mul(0.34)).sub(0.32).toVar(), much = smoothstep(-0.2, 0.7, behind).mul(exp(behind.max(0).mul(-0.24))).mul(exp(arm.mul(arm).mul(-2.6))).mul(s.w).toVar();
+      sum.xy.addAssign(side.mul(across.sign()).sub(ahead.mul(0.4)).mul(sin(arm.mul(6.5).add(0.6)).mul(much).mul(0.34)));
+      const body = length(vec2(across.div(0.62), along.div(1.35))).toVar(), ring = exp(body.sub(1).mul(-1.3)).mul(smoothstep(0.7, 1.1, body)).mul(s.w.mul(0.6).add(0.4)).toVar();
+      sum.xy.addAssign(d.div(length(d).max(0.2)).mul(sin(body.mul(7).sub(time.mul(5.5))).mul(ring).mul(0.2)));
+      const churned = smoothstep(1.55, 1, body).mul(0.62).max(smoothstep(0.55, 0.1, across.abs().sub(behind.max(0).mul(0.07))).mul(smoothstep(0, 0.6, behind)).mul(exp(behind.max(0).mul(-0.55))).mul(0.6)).max(much.mul(smoothstep(0.35, 0, arm.abs())).mul(0.42));
+      sum.z.assign(max(sum.z, churned.mul(s.w)));
+    });
+  });
+  return sum;
+});
 let waves: Texture | undefined;
 
 /**
@@ -56,7 +77,7 @@ export function waterMaterial(noise: Texture): MeshStandardNodeMaterial {
     // New ice, like grease, in torn patches between the floes: it calms the ripples and dulls the mirror.
     const near = smoothstep(0.4, 5, ice).oneMinus().toVar(), grease = smoothstep(0.62, 0.84, near.mul(0.3).add(gust.mul(0.6)).add(lace.mul(0.24))).mul(near).mul(wind.mul(0.5).oneMinus()).toVar();
 
-    const g = vec2(0).toVar(), lost = float(0).toVar(), shelter = mix(0.5, 1, open).toVar();
+    const wake = wakes(p).toVar(), g = vec2(0).toVar(), lost = float(0).toVar(), shelter = mix(0.5, 1, open).toVar();
     LAYERS.forEach(({ size, turn, speed, steep }, n) => {
       const c = Math.cos(WIND + turn), s = Math.sin(WIND + turn), at = vec2(p.x.mul(c).add(p.y.mul(s)), p.y.mul(c).sub(p.x.mul(s))).div(size).sub(vec2(time.mul(speed / size), n * 0.37));
       const read = texture(picture, at).toVar(), lean = read.rg.mul(2).sub(256 / 255).mul(STEEPEST).toVar();
@@ -67,14 +88,14 @@ export function waterMaterial(noise: Texture): MeshStandardNodeMaterial {
     });
     const eye = cameraPosition.sub(positionWorld).toVar(), flat = max(length(eye.xz), 0.01).toVar(), facing = eye.xz.div(flat).toVar(), long = swell(p.x, p.y).toVar();
     // Seen from low, a wave shows the side that is turned to you and hides the other one.
-    g.subAssign(facing.mul(max(g.dot(facing).sub(eye.y.div(flat).mul(0.7)), 0).mul(0.96))); g.subAssign(facing.mul(min(lost.mul(flat).div(max(eye.y, 0.3)), sqrt(lost).mul(0.9)))); tilt.assign(g.add(long.yz));
+    g.subAssign(facing.mul(max(g.dot(facing).sub(eye.y.div(flat).mul(0.7)), 0).mul(0.96))); g.subAssign(facing.mul(min(lost.mul(flat).div(max(eye.y, 0.3)), sqrt(lost).mul(0.9)))); tilt.assign(g.add(long.yz).add(wake.xy));
 
     // Froth that laps at the edge, loose rests of it farther out, and white tops where the wind is strong and the water open.
     const lap = sin(time.mul(0.87).add(gust.mul(40)).add(p.x.add(p.y).mul(0.21))).mul(0.2).add(0.5).toVar();
     const bubbles = smoothstep(0.25, 0.85, froth(p.mul(1.35).add(time.mul(0.012)) as Vec2)).mul(0.75).add(0.25).toVar();
     foam.assign(covered(smoothstep(0, lap.mul(1.3), ice).oneMinus().mul(0.42) as Float).mul(smoothstep(lap.mul(0.5), lap.mul(1.3), ice).oneMinus()).mul(0.9));
     foam.assign(max(foam, covered(smoothstep(0.5, 3.6, ice).oneMinus().mul(blow.mul(0.12).add(0.05)) as Float).mul(smoothstep(2, 3.6, ice).oneMinus()).mul(0.5)));
-    const crest = float(texture(noise, along.mul(vec2(0.052, 0.021)).sub(time.mul(vec2(0.05, 0)))).r); foam.assign(max(foam, covered(smoothstep(0.52, 0.72, crest).mul(smoothstep(0.3, 0.9, wind)).mul(0.55) as Float).mul(open).mul(0.75)).mul(bubbles));
+    const crest = float(texture(noise, along.mul(vec2(0.052, 0.021)).sub(time.mul(vec2(0.05, 0)))).r); foam.assign(max(foam, covered(smoothstep(0.52, 0.72, crest).mul(smoothstep(0.3, 0.9, wind)).mul(0.55) as Float).mul(open).mul(0.75)).max(covered(wake.z as unknown as Float).mul(smoothstep(0, 0.12, wake.z)).mul(0.95)).mul(bubbles));
     rough.assign(pow(lost.add(m.roughness ** 4).add(grease.mul(0.012)), 0.25));
 
     // Mirror: the look goes on along the mirrored ray, for about as far as the next thing is, and there into the picture.
