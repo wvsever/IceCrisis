@@ -12,7 +12,7 @@ import { isHouse, settlement, type Kind, type Plot } from './houses.ts';
 import { iceMaterial } from './ice.ts';
 import { bar, Kit, ring, rod, rope, Yard } from './kit.ts';
 import { mountains } from './mountain.ts';
-import { boulder, skerry } from './rocks.ts';
+import { bedded, seated, skerry } from './rocks.ts';
 import { NOISE } from './noise.ts';
 import { bent, bollard, gantry, quay } from './quays.ts';
 import type { Setting } from './setting.ts';
@@ -45,7 +45,7 @@ export const HARBOUR_SETTING: Setting = {
     const many = (g: BufferGeometry, m: Material, at: readonly Matrix4[]) => { const o = new InstancedMesh(g, m, at.length); at.forEach((p, n) => o.setMatrixAt(n, p)); o.castShadow = o.receiveShadow = true; root.add(o); };
     const up = new Vector3(0, 1, 0), stood = (x: number, y: number, z: number, turn: number, w = 1, h = w, d = w) => new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(up, turn), new Vector3(w, h, d));
     let seed = 17; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    root.add(mountains(noise));
+    root.add(mountains());
 
     // Everything of the plan. Houses stand by kind; the rest is gathered and drawn by what it is made of. Buoys are on their own, as they move.
     const things = new Map<Thing, Matrix4[]>(), count = new Map<Thing, number>(), yard = new Yard(), moored: { spot: Spot; at: Matrix4; lines: readonly Vector3[] }[] = [], floats = new Yard(1e4), buoys: { root: Group; x: number; z: number; turn: number }[] = [];
@@ -79,18 +79,23 @@ export const HARBOUR_SETTING: Setting = {
     const rock = iceMaterial(noise, { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.95, geology: 'rock' }), stones: Matrix4[][] = [[], [], []];
     for (let s = 0; s < LENGTH; s += 0.7) for (const side of [1, -1]) {
       if (quayAt(s, side) > 0 || random() > 0.95 - 0.6 * outside(s, side)) continue;
-      const size = 0.3 + random() ** 2 * 1.1, p = pointAt(s, side * (bank(s, side).edge + 0.4 + size * 0.9 + random() * 2.2)), here = nearest(p.x, p.z);
-      if (here.far - bank(here.s, here.side).edge < 0.3 + size * 0.9 || SPOTS.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < SIZES[o.thing][0] + size && o.thing !== 'buoy')) continue;
-      stones[Math.floor(random() * 3)]!.push(stood(p.x, height(p.x, p.z) + size * 0.1, p.z, random() * 6, size * 1.1, size * (0.55 + random() * 0.4), size));
+      const size = 0.3 + random() ** 2 * 1.1, off = bank(s, side).edge + 0.4 + size * 0.9 + random() * 2.2, kept = stones[Math.floor(random() * 3)]!, turn = random() * 6, tall = size * (0.55 + random() * 0.4);
+      // On a bank that is too steep a stone would have rolled away, so it lies a little further inland, or not at all.
+      for (let k = 0; k < 6; k++) {
+        const p = pointAt(s, side * (off + k * 0.6)), here = nearest(p.x, p.z);
+        if (here.far - bank(here.s, here.side).edge < 0.3 + size * 0.9 || SPOTS.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < SIZES[o.thing][0] + size && o.thing !== 'buoy')) continue;
+        const y = seated(height, p.x, p.z, size * 1.1, tall); if (y === null) continue;
+        kept.push(stood(p.x, y, p.z, turn, size * 1.1, tall, size)); break;
+      }
     }
-    [2, 9, 15].forEach((n, k) => many(boulder(n), rock, stones[k]!));
+    [2, 9, 15].forEach((n, k) => many(bedded(n), rock, stones[k]!));
 
     // The start: a gantry over the water between the quays, with the banner.
     const start = pointAt(0), gate = new Group(); gate.add(hung(banner)); gate.position.set(start.x, 0, start.z); gate.rotation.y = Math.atan2(start.tx, start.tz); root.add(gate); yard.add(gantry().move(stood(start.x, 0, start.z, gate.rotation.y)));
     yard.build(noise, root);
 
     // The lighthouse where the harbour opens to the sea.
-    const foot = height(LIGHT.x, LIGHT.z), base = show(skerry(), rock), lamp = new MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffd98a, emissiveIntensity: 1 });
+    const foot = height(LIGHT.x, LIGHT.z), base = show(skerry((x, z) => height(LIGHT.x + x, LIGHT.z + z) - foot), rock), lamp = new MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffd98a, emissiveIntensity: 1 });
     base.position.set(LIGHT.x, foot, LIGHT.z);
     const tower = show(lighthouse(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.82 })), light = show(new CylinderGeometry(0.62, 0.62, 1.4, 16).translate(0, 11.8, 0), lamp, false); for (const o of [tower, light]) o.position.set(LIGHT.x, foot + 1.6, LIGHT.z);
 
