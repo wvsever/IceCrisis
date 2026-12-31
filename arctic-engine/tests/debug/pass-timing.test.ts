@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { WebGPUFrameTiming } from '../src/rendering/webgpu-frame-timing';
+import { WebGPUFrameTiming } from '../../debug/pass-timing.ts';
 
 test('unsupported timestamps never masquerade as queue or CPU timing', () => {
   const t = new WebGPUFrameTiming();
