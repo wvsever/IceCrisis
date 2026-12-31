@@ -327,8 +327,11 @@ class Kit:
         t = np.linspace(0, 1, n + 1)[:, None]
         self.pipe(a + (b - a) * t - np.array([[0, 4 * sag, 0]]) * t * (1 - t), radius * (1, 1.3, 1.6)[self.detail], surface, tint, wear, (sides, 3, 3)[self.detail], caps=False)
 
-    def bank(self, points, width=.8, height=.35, key="bank", taper=True):
-        """Ridge of loose snow along a path on the ground: ploughed up, or blown against a wall. Sinks into the ground at its rim."""
+    def bank(self, points, width=.8, height=.35, key="bank", taper=True, skirt=0.0):
+        """Ridge of loose snow along a path on the ground: ploughed up, or blown against a wall. Sinks into the ground at its rim.
+
+        `skirt` continues both sides that many metres down, at 50 degrees, for places where the ground may fall away.
+        """
         p = np.array([_v(q) for q in points]); step = (.22, .9, 3)[self.detail]
         far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]); n = max(2, int(far[-1] / step))
         s = np.linspace(0, far[-1], n + 1); mid = np.stack([np.interp(s, far, p[:, i]) for i in range(3)], 1)
@@ -342,6 +345,9 @@ class Kit:
         rough = np.array([[self.rand((key, i, j), -.12, .12) for j in range(m)] for i in range(n + 1)]) if self.detail == 0 else 0
         up = h[:, None] * ((1 - q ** 2) ** 1.2 * (1 + rough) - .12)
         g = mid[:, None] + side[:, None] * (w[:, None] * q + off[:, None])[..., None]; g[..., 1] += up
+        if skirt:
+            out = side * skirt / 1.2 + np.array([0, -skirt, 0])
+            g = np.concatenate([(g[:, 0] + out * (-1, 1, -1))[:, None], g, (g[:, -1] + out)[:, None]], 1)
         self.grid(g.transpose(1, 0, 2)[::-1], "snow", (.93, .95, .98), .1, crease=75)
 
     # ---- result ----------------------------------------------------------------------------------------------------

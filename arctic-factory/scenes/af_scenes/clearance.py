@@ -15,6 +15,7 @@ from .compose import PLATFORMS, ROOT, SHIPS, STRUCTURES, TERRAIN, YARD, centreli
 
 sys.path.insert(0, str(ROOT / "producer"))
 from af_producer.glb import read_glb  # noqa: E402
+from af_producer.structures.surfaces import INDEX  # noqa: E402
 
 CAMERA_CLEARANCE = 1.0      # metres from any surface
 CAMERA_ABOVE_GROUND = 1.5   # metres above the highest surface under the camera
@@ -94,6 +95,13 @@ def _triangles(built: Path, asset_id: str) -> dict[str, np.ndarray]:
     return {mesh.name.rsplit("/", 1)[0]: mesh.positions[mesh.indices] for mesh in read_glb(str(Path(built) / asset_id / f"{stem}-lod0.glb"))}
 
 
+def _snow(built: Path, asset_id: str) -> dict[str, np.ndarray]:
+    """Which corners of those triangles are modelled snow: it lies on the ground but carries nothing."""
+    stem = asset_id.split("-")[1].lower()
+    return {mesh.name.rsplit("/", 1)[0]: (mesh.colors[mesh.indices, 3] == INDEX["snow"] if mesh.tints is not None else np.zeros(mesh.indices.shape, bool))
+            for mesh in read_glb(str(Path(built) / asset_id / f"{stem}-lod0.glb"))}
+
+
 def asset_triangles(built: Path, asset_id: str) -> np.ndarray:
     """All LOD0 triangles of an asset in its own frame."""
     return np.concatenate(list(_triangles(built, asset_id).values()))
@@ -119,13 +127,13 @@ def _structures(scene: dict[str, Any], built: Path) -> list[dict[str, Any]]:
         items = [instance for instance in scene["instances"] if instance["assetId"] == asset_id]
         if not items:
             continue
-        nodes = _triangles(built, asset_id)
+        nodes, snow = _triangles(built, asset_id), _snow(built, asset_id)
         meta = canonical.read_json(Path(built) / asset_id / f"{asset_id.split('-')[1].lower()}.json")
         kinds = {part["part"]: part["kind"] for part in meta["parts"]}
         for item in items:
             m, part = np.array(item["matrix"], np.float64).reshape(4, 4).T, item["node"].split("/")[1]
             local = nodes[item["node"]].reshape(-1, 3).astype(np.float64)
-            result.append({"id": item["id"], "assetId": asset_id, "part": part, "kind": kinds[part], "local": local,
+            result.append({"id": item["id"], "assetId": asset_id, "part": part, "kind": kinds[part], "local": local, "snow": snow[item["node"]].ravel(),
                            "world": local @ m[:3, :3].T + m[:3, 3], "matrix": m})
     return result
 
@@ -148,14 +156,20 @@ def _aground(item: dict[str, Any], terrain: Surface) -> list[str]:
 
 
 def _unsupported(item: dict[str, Any], terrain: Surface, fills: Surface | None) -> list[str]:
-    """A land part must reach the ground or rock fill wherever it has a foot, and the ground must not rise into it."""
+    """A land part must reach the ground or rock fill wherever it has a foot, and the ground must not rise into it.
+
+    Drifts of snow may disappear into rising ground. Where the ground falls away their skirt must reach it: in the
+    square metre itself or in one next to it, because a skirt slopes outwards.
+    """
     terrain, fills = (surface and surface.around(item["world"]) for surface in (terrain, fills))
-    local, world, level = item["local"], item["world"], item["matrix"][1, 3]
+    local, world, snow, level = item["local"], item["world"], item["snow"], item["matrix"][1, 3]
     if item["part"].startswith("ground_"):  # an open sheet: its whole rim must be under the terrain
         half = np.abs(local[:, [0, 2]]).max(0)
         feet, support, tolerance = world[(np.abs(local[:, [0, 2]]) > half - 0.01).any(1)], [terrain], 0.0
     else:
         feet, support, tolerance = world[local[:, 1] <= FOOT], [terrain, *([fills] if fills else [])], GAP
+    drifts = {tuple(point) for point in world[snow]}
+    hang = lambda p: p[1] - max(surface.top(p[0], p[2]) for surface in support)
     lowest: dict[tuple[int, int], np.ndarray] = {}
     for point in feet:  # the lowest vertex of every square metre
         cell = (int(np.floor(point[0])), int(np.floor(point[2])))
@@ -164,11 +178,13 @@ def _unsupported(item: dict[str, Any], terrain: Surface, fills: Surface | None) 
     if not lowest:
         return [f"{item['id']}: has nothing that reaches the ground"]
     problems = []
-    gap = max(p[1] - max(surface.top(p[0], p[2]) for surface in support) for p in lowest.values())
+    gaps = {cell: hang(point) for cell, point in lowest.items()}
+    around = lambda cell: min(gaps.get((cell[0] + i, cell[1] + j), np.inf) for i in (-1, 0, 1) for j in (-1, 0, 1))
+    gap = max(around(cell) if tuple(point) in drifts else gaps[cell] for cell, point in lowest.items())
     if gap > tolerance:
         problems.append(f"{item['id']}: hangs {gap:.2f} m above the ground")
     if not item["part"].startswith("ground_"):
-        rise = max(max(surface.top(p[0], p[2]) for surface in support) for p in lowest.values()) - level
+        rise = max(max(surface.top(p[0], p[2]) for surface in support) for p in lowest.values() if tuple(p) not in drifts) - level
         if rise > BURIED:
             problems.append(f"{item['id']}: the ground rises {rise:.2f} m into it")
     return problems
