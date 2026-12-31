@@ -1,8 +1,8 @@
-import { Quaternion, Vector3, type Object3D } from 'three';
-import { clamp } from '../simulation/math';
-import type { Bear } from '../simulation/simulation';
-import { IdleEars } from './bear-idle-ears';
-import { RecoveryBreathing } from './bear-recovery-breathing';
+import { MathUtils, Quaternion, Vector3, type Object3D } from 'three';
+import { IdleEars } from './ears.ts';
+import { RecoveryBreathing, type Doing, type Pace } from './breathing.ts';
+
+const { clamp } = MathUtils;
 
 /** Seconds that a wet bear stands still before it shakes, how long it shakes, and how fast it stops when the player moves on. */
 const WAIT = 0.35, LENGTH = 1.5, STOP = 0.12;
@@ -35,9 +35,9 @@ export class Shake {
   private readonly turn = new Quaternion();
   private readonly along = new Vector3(0, 1, 0);
 
-  constructor(model: Object3D) {
+  constructor(model: Object3D, pace: Pace) {
     this.ears = new IdleEars(model);
-    this.breathing = new RecoveryBreathing(model);
+    this.breathing = new RecoveryBreathing(model, pace);
     // The loader leaves the dots out of names.
     for (const name of [...ROLL.map(([n]) => n), ...LEGS.chest, ...LEGS.pelvis]) {
       const joint = model.getObjectByName(name) ?? model.getObjectByName(name.replace('.', ''));
@@ -57,7 +57,7 @@ export class Shake {
   }
 
   /** Call after the clips. */
-  apply(bear: Bear, speed: number, seconds: number) {
+  apply(bear: Doing, speed: number, seconds: number) {
     for (const { joint, turn } of this.joints.values()) turn.copy(joint.quaternion);
     if (bear.mode === 'swim') this.finish();
     if (bear.mode === 'climb') this.due = true;

@@ -1,6 +1,6 @@
 import { Object3D, Quaternion } from 'three';
 import { expect, test } from 'vitest';
-import { earFlick, IdleEars } from '../src/rendering/bear-idle-ears';
+import { earFlick, IdleEars } from '../../creatures/ears.ts';
 
 function fixture() {
   const model = new Object3D(), left = new Object3D(), right = new Object3D(), jaw = new Object3D();

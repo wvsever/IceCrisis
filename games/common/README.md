@@ -7,9 +7,9 @@ What [Last Bear Standing](../last-bear-standing/README.md) and [Arctic Rescue](.
 | `view/` | Drawing, sound, input, HUD and menu. `client.ts` runs a game that is described as one object |
 | `tests/`, `e2e/` | Checks that both games run |
 
-Drawing comes from the [Arctic Engine](../../arctic-engine/README.md). `view/client.ts` and `tracks.ts` still reach it through old paths in Ice Race, which only forward, and `view/coat.ts` uses `fur-base.ts` of Arctic Leap. Whoever changes a file of the engine should run the tests of all games that use it.
+Drawing comes from the [Arctic Engine](../../arctic-engine/README.md). `view/client.ts` and `tracks.ts` still reach it through old paths in Ice Race, which only forward. Whoever changes a file of the engine should run the tests of all games that use it.
 
-The coat of the bears uses `game/src/rendering/fur-base.ts` of [Arctic Leap](../arctic-leap/README.md), unchanged, and the types in its `meshopt.d.ts`.
+The coat of the bears uses `creatures/fur-base.ts` of the engine.
 
 ## Landscape of a development build
 An ordinary build has scenery made in code by each game. A development build adds the landscape of the Arctic Factory: a glacier bay in Last Bear Standing, a rocky shore under mountains in Arctic Rescue. It is under review and not for release, and the menu says so. `content.ts` takes the folder named in `DEVELOPMENT_CONTENT`, checks every hash, and writes `dist-development/`; [how to make that folder](../../arctic-factory/runtime/README.md#a-landscape-in-a-game). The server and the rules never load it.

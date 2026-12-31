@@ -3,7 +3,6 @@ export const BETWEEN_GAMES: readonly string[] = [
   'games/common/view/client.ts -> games/ice-race/src/view/picture.ts',
   'games/common/view/client.ts -> games/ice-race/src/view/prepare.ts',
   'games/common/view/client.ts -> games/ice-race/src/view/renderer.ts',
-  'games/common/view/coat.ts -> games/arctic-leap/game/src/rendering/fur-base.ts',
   'games/common/view/tracks.ts -> games/ice-race/src/view/noise.ts',
 ];
 

@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Object3D, 
 import { describe, expect, test } from 'vitest';
 import { Fur, layersAsked, layersAt } from '../src/rendering/fur';
 import { refineBearAnatomyMaterials } from '../src/rendering/bear-anatomy-materials';
-import { furBases } from '../src/rendering/fur-base';
+import { furBases } from '../../../../arctic-engine/creatures/fur-base.ts';
 import { measureLocks } from '../src/rendering/fur-locks';
 import { FUR_DIRECT_OPTICS, furnish, furShadow, furUniforms, type FurPart } from '../src/rendering/fur-shader';
 import { strandField } from '../src/rendering/fur-strands';
