@@ -6,13 +6,24 @@
  * their colours on the curve of the film, but not yet mixed and cut off as film does it. For white and grey that is the finished colour, so
  * spray, wakes and edges mix as before, and the pass can still read from it how much light there was.
  */
-import type { Node } from 'three/webgpu';
+import type { Node, WebGPURenderer } from 'three/webgpu';
 import { acesFilmicToneMapping, cameraPosition, dot, emissive, exp, float, Fn, length, max, min, mix, output, positionWorld, property, sqrt, sRGBTransferEOTF, sRGBTransferOETF, vec3, vec4 } from 'three/tsl';
 import { DAY, NOW } from '../sky/light.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>;
-/** Whether the last pass of the picture is there. Set before the first material is made. */
-export const FILM = { open: false };
+/** Parts of the last pass that can be left out, each on its own. */
+export const PARTS = ['contact', 'rays', 'glare', 'grade'] as const;
+export type Parts = Readonly<Record<(typeof PARTS)[number], boolean>>;
+const passes = new WeakMap<object, Parts>();
+/** Only for the last pass itself: from now on the materials that this renderer draws leave their light for it, or no longer do. */
+export function setPass(renderer: WebGPURenderer, parts: Parts | null) { if (parts) passes.set(renderer, parts); else passes.delete(renderer); }
+/** What the last pass of this renderer does. Null when it has none, and materials develop their own colour. */
+export const passOf = (renderer: WebGPURenderer): Parts | null => passes.get(renderer) ?? null;
+/**
+ * One of two ways to work something out, chosen when a renderer makes the program: by then it is known whether it has a last pass. So a material may be made
+ * before the pass is, and two renderers on one page do not get in each other's way.
+ */
+export const asPass = <N extends Node>(choose: (parts: Parts | null) => N) => (Fn as unknown as (f: (builder: { renderer: WebGPURenderer }) => Node) => () => N)((builder) => choose(passOf(builder.renderer)))();
 /** Where the sun stands by day. It is low, as it is all day here. A course can have its own light: `NOW.sun` is the sun that is there now. */
 export const SUN = DAY.sun;
 /** Share of the light that the air takes away in a metre at sea level, and how fast it clears with height. */
@@ -27,7 +38,7 @@ export const lightOf = (left: Vec3) => back((sRGBTransferEOTF as unknown as (c: 
 export const developed = (light: Vec3) => sRGBTransferOETF(acesFilmicToneMapping(light, NOW.exposure) as unknown as Vec3) as unknown as Vec3;
 
 /** The colour that a material gives for this light. */
-export const shownOf = (light: Vec3) => (FILM.open ? sRGBTransferOETF(curve(max(light, 0).mul(NOW.exposure.div(0.6)) as Vec3).clamp(0, 1) as Vec3) as unknown as Vec3 : developed(light));
+export const shownOf = (light: Vec3) => asPass((pass) => (pass ? sRGBTransferOETF(curve(max(light, 0).mul(NOW.exposure.div(0.6)) as Vec3).clamp(0, 1) as Vec3) as unknown as Vec3 : developed(light)));
 /** Light from the sky low over the horizon, `ahead` being how far you look towards the sun (-1 to 1). Far things fade into the same colour. */
 export const horizon = (ahead: Float) => { const a = max(ahead, 0).toVar(), b = a.mul(a).toVar(); return NOW.horizon.add(NOW.glow.mul(b.mul(b))) as Vec3; };
 /** The air between the eye and a place: its light, and how much of it. Clear near by, thickest over the ice, thin around the summits. */
@@ -38,7 +49,7 @@ const air = () => {
 /** Haze over a finished colour that hides things far away. */
 export const hazed = (shown: Vec3) => { const { light, part } = air(); return mix(shown, shownOf(light), part) as Vec3; };
 
-interface Making { material: { transparent: boolean } }
+interface Making { material: { transparent: boolean }; renderer: WebGPURenderer }
 const WEIGHT = vec3(0.2126, 0.7152, 0.0722);
 export const brightness = (c: Vec3) => dot(c, WEIGHT) as unknown as Float;
 /** How bright the light is that a surface gets from the sky and not from the sun. The lights of the scene note it, see picture.ts. */
@@ -50,6 +61,6 @@ export const skyShine = property('float', 'skyShine') as unknown as Float & { as
  */
 export const finished = () => (Fn as unknown as (f: (builder: Making) => Node) => () => Node<'vec4'>)((builder) => {
   const { light, part } = air(), of = output.rgb as unknown as Vec3; let alpha = output.a as unknown as Float;
-  if (FILM.open && !builder.material.transparent) alpha = skyShine.add(brightness(emissive as unknown as Vec3)).div(brightness(of).add(1e-4)).clamp(0, 1).mul(part.oneMinus()).oneMinus() as Float;
+  if (passOf(builder.renderer) && !builder.material.transparent) alpha = skyShine.add(brightness(emissive as unknown as Vec3)).div(brightness(of).add(1e-4)).clamp(0, 1).mul(part.oneMinus()).oneMinus() as Float;
   return vec4(shownOf(mix(of, light, part) as Vec3), alpha);
 })();

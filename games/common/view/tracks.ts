@@ -1,9 +1,7 @@
 import { BufferAttribute, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, MathUtils, Mesh, OneFactor, OneMinusSrcAlphaFactor, Raycaster, RGBAFormat, SrcAlphaFactor, Vector3, ZeroFactor, type Object3D } from 'three';
 import { attribute, cameraProjectionMatrix, cameraViewMatrix, Fn, length, max, mix, positionGeometry, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
-import { FILM } from '../../ice-race/src/view/film.ts';
 import { NOISE } from '../../ice-race/src/view/noise.ts';
-import { PICTURE } from '../../ice-race/src/view/picture.ts';
 import { centre, depth, floeOf, TOP, type Field, type Floe } from '../sim/floes.ts';
 import type { Walker } from '../sim/walker.ts';
 import type { BearView } from './bear.ts';
@@ -81,7 +79,10 @@ const NEAR = 48, LAST = 75, MOST = 900, SHADES = 60, at = new Vector3(), down = 
 export class Tracks {
   readonly root = new Group(); private readonly prints: Print[] = []; private readonly followers = new WeakMap<BearView, Follower>(); private readonly marks: Decals; private readonly breath: Decals; private readonly clock = uniform(0); private readonly ray = new Raycaster(new Vector3(), down, 0, 6);
   private readonly shades: number[][] = []; private eye = new Vector3(); private puff = 0; private now = 0;
-  constructor(sun: Vector3) {
+  private readonly contact: boolean;
+  /** `contact`: whether a last pass darkens what lies close together. */
+  constructor(sun: Vector3, contact = false) {
+    this.contact = contact;
     this.marks = new Decals(MOST + SHADES, decalMaterial(sun)); this.breath = new Decals(PUFFS, breathMaterial(this.clock as unknown as F)); this.breath.place.fill(-99); this.breath.mesh.renderOrder = 2.5; this.root.add(this.marks.mesh, this.breath.mesh);
   }
   /** How far the drawn snow lies above the height of the rules, which is flat. */
@@ -112,7 +113,7 @@ export class Tracks {
   private touch(v: BearView, f: Follower, w: Walker, size: number, ice: IceView, field: Field, floe: Floe, tick: number) {
     const c = centre(field, floe, tick), base = v.root.position.y, yaw = v.root.rotation.y, near = (x: number, z: number) => depth(floe, x - c.x, z - c.z);
     // The last pass darkens what lies close under something by itself. Its reach ends at the edge of the screen and with the smallest gaps, so some of this stays.
-    const own = FILM.open && PICTURE.contact ? 0.1 : 1; v.root.updateMatrixWorld(true);
+    const own = this.contact ? 0.1 : 1; v.root.updateMatrixWorld(true);
     if (w.mode === 'ground') { f.ribs.getWorldPosition(at); const e = near(at.x, at.z); this.shade(at.x, base + 0.02, at.z, yaw, 0.3 * size, 0.55 * size, 0.72 * own, e.nx, e.nz, e.d); }
     for (const paw of f.paws) {
       paw.bone.getWorldPosition(at); const up = (at.y - base - paw.rest) / size, x = at.x + Math.sin(yaw) * 0.02 * size, z = at.z + Math.cos(yaw) * 0.02 * size, e = near(x, z); if (e.d < 0.02) continue;

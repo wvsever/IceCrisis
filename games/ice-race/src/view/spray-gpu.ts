@@ -15,7 +15,7 @@ import { SLOPES } from './slopes.ts';
 import { SEA_TIME } from './ocean.ts';
 import { NOW } from './light.ts';
 import { litDrop, SHADE } from './particles.ts';
-import { lastPass } from './picture.ts';
+import { pictureOf } from './picture.ts';
 import type { Still } from './still.ts';
 import { swell } from './swell.ts';
 
@@ -151,7 +151,7 @@ export class Drops {
           alpha.assign(select(look.y.greaterThan(0.5), chip, drop)); thin.assign(select(look.y.greaterThan(0.5), smoothstep(-0.1, 0.05, q.x.mul(sin(turn.mul(3))).add(q.y.mul(cos(turn.mul(3))))).sub(0.9), drop.oneMinus()));
         }
         // Mist gets thinner towards what stands in it, so a hull cuts no line in it.
-        const behind = broad ? lastPass()?.before() : null; if (behind) alpha.mulAssign(smoothstep(0, foot.y.mul(1.2), behind.add(positionView.z)));
+        const behind = broad ? pictureOf(renderer)?.before() : null; if (behind) alpha.mulAssign(smoothstep(0, foot.y.mul(1.2), behind.add(positionView.z)));
         // It comes out of the water without a line.
         const soft = smoothstep(0, foot.y, positionWorld.y.sub(foot.x)), light = vec3(...SHADE).add(sunny.mul(sun)).mul(thin.mul(0.35).add(look.z.mul(0.4)).add(0.65));
         return vec4(shownOf(light as unknown as Vec3).mul(NOW.air), alpha.mul(look.x).mul(soft));
