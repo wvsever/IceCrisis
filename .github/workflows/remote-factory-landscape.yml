@@ -46,7 +46,7 @@ jobs:
   capture:
     name: Build the landscape and draw one view
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
     env:
       BLENDER_VERSION: '4.5.14'
       BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'

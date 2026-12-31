@@ -81,8 +81,13 @@
       },
       "expectedCaseCount": 1,
       "budget": {
-        "minutes": 45,
+        "minutes": 20,
         "bytes": 20000000
+      },
+      "measured": {
+        "run": 53037620965,
+        "minutes": 6,
+        "bytes": 2759437
       },
       "authority": "non-release-review-only"
     }
