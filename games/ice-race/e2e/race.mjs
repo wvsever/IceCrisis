@@ -1,24 +1,25 @@
 /**
- * Plays a race in real browsers: node e2e/race.mjs [players] [seconds] [folder] [--backend=webgpu|webgl2]
+ * Plays a race in real browsers: node e2e/race.mjs [players] [seconds] [folder] [--backend=webgpu|webgl2] [--course=pack-ice|harbour] [--software]
  * The first creates it, the others open the link, and all drive with key presses. Without `seconds` they race to the end.
- * Without --backend the game chooses, and has to choose WebGPU. Needs a build in dist/, a graphics card and Edge, or Chrome (CHANNEL=chrome).
+ * Without --backend the game chooses, and has to choose WebGPU. --software draws without a graphics card, slowly; then name a backend. Needs a build in dist/, a graphics card and Edge, or Chrome (CHANNEL=chrome).
  */
 import { mkdirSync } from 'node:fs';
 import { bot } from '../tests/bot.ts';
+import { courseOf } from '../src/sim/courses.ts';
 import { launch, listen, options, seen, serve, witness } from './browser.mjs';
 
-const { words, backend } = options({ backend: ['webgpu', 'webgl2'] }), players = Number(words[0] ?? 3), limit = Number(words[1] ?? 0), folder = words[2] ?? 'test-results';
+const { words, backend, course = 'pack-ice', software = false } = options({ backend: ['webgpu', 'webgl2'], course: ['pack-ice', 'harbour'], software: null }), players = Number(words[0] ?? 3), limit = Number(words[1] ?? 0), folder = words[2] ?? 'test-results';
 const want = backend ?? 'webgpu', debug = 'debug' + (backend ? `&backend=${backend}` : '');
-process.env.CHANNEL ??= 'msedge';
+if (!software) process.env.CHANNEL ??= 'msedge';
 mkdirSync(folder, { recursive: true });
 const server = await serve(), port = server.port;
-const browser = await launch({ gpu: true, args: ['--autoplay-policy=no-user-gesture-required'] }).catch((e) => { server.stop(); throw e; });
+const browser = await launch({ gpu: !software, backend: want, args: ['--autoplay-policy=no-user-gesture-required'] }).catch((e) => { server.stop(); throw e; });
 const problems = [], check = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) problems.push(what); };
 const shot = (page, name) => page.screenshot({ path: `${folder}/${name}.png` });
 const open = async (url, name) => {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   listen(page, (p) => problems.push(`${name}: ${p}`)); await witness(page);
-  await page.exposeFunction('bot', bot); await page.goto(url); return page;
+  await page.exposeFunction('bot', (b, side) => bot(courseOf(course), b, side)); await page.goto(url); return page;
 };
 const enter = async (page, name) => { await page.fill('#name', name); await page.click('#join'); await page.waitForSelector('#lobby:not([hidden])'); };
 /** Presses the keys of the game in the page, from what its own copy of the race says. */
@@ -39,11 +40,14 @@ try {
   check(await first.locator('#players li').count() === 4, 'one player can start against three computer bears');
   for (let n = 0; n < 3; n++) await first.click('#fewer');
   await first.waitForFunction(() => window.iceRace.room.computers === 0);
+  await first.click(`#courses [data-course="${course}"]`);
+  await first.waitForFunction((c) => window.iceRace.room.course === c && !document.querySelector('#start').disabled, course, { timeout: 60_000 });
   const link = await first.inputValue('#link'), code = new URL(link).searchParams.get('race');
   check(new URL(link).hostname !== 'localhost', `the link is for others: ${link.replace(/\/\/[^:]+/, '//<address>')}`);
   const pages = [first];
   for (let n = 1; n < players; n++) { const p = await open(`http://localhost:${port}/?race=${code}&${debug}`, `player ${n + 1}`); await enter(p, ['Siku', 'Bjørn', 'Aput', 'Miki', 'Ulva', 'Frost', 'Pim'][n - 1]); pages.push(p); }
   await first.waitForFunction((n) => window.iceRace?.room?.players.filter((p) => p.ready).length === n, players, { timeout: 60_000 });
+  check((await Promise.all(pages.map((p) => p.evaluate(() => window.iceRace.course.id)))).every((c) => c === course), `everyone sees the course ${course}`);
   await first.waitForTimeout(800); await shot(first, '2-lobby'); await shot(pages[1], '2-lobby-guest');
   check(await pages[1].isHidden('#start'), 'only the host can start');
   // The page took "debug" off its address; the hook stays.

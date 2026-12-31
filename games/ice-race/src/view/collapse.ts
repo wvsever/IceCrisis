@@ -1,7 +1,7 @@
 import { BufferAttribute, CanvasTexture, DynamicDrawUsage, Euler, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, Quaternion, BoxGeometry, Vector3, type BufferGeometry, type Material } from 'three';
 import { attribute, clamp, cos, float, max, min, mix, modelViewMatrix, select, sin, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { COLLAPSES } from '../sim/calving.ts';
-import { bank, LENGTH, pointAt } from '../sim/track.ts';
+import { bank, LENGTH, pointAt } from '../sim/pack-ice.ts';
 import type { Sound } from '../sound.ts';
 import { rough } from './calving.ts';
 import { cloud, inPoint, solid, whole, type Cloud } from './particles.ts';

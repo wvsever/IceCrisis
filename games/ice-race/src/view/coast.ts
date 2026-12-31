@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { attribute, cameraViewMatrix, float, fract, length, max, min, sin, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bank, between, LENGTH, nearest, pointAt } from '../sim/track.ts';
+import { bank, between, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
 import { rough } from './calving.ts';
 import { surface } from './land.ts';
 import { iceMaterial } from './ice.ts';
@@ -32,14 +32,14 @@ export const isOpen = (s: number, side: number) => side < 0 && (Math.abs(between
 
 const flat = (g: BufferGeometry) => { const f = g.toNonIndexed(); f.computeVertexNormals(); return f; };
 let seed = 29; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const paint = (g: BufferGeometry, colour: number) => { const flat = g.index ? g.toNonIndexed() : g, c = new Color(colour), n = flat.attributes.position!.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); flat.setAttribute('color', new BufferAttribute(a, 3)); return flat; };
-const box = (w: number, h: number, d: number, x: number, y: number, z: number, colour: number) => { const g = new BoxGeometry(w, h, d); g.translate(x, y, z); return paint(g, colour); };
-const pole = (r: number, a: Vector3, b: Vector3, colour: number, r2 = r) => { const d = b.clone().sub(a), g = new CylinderGeometry(r2, r, d.length(), 7); g.translate(0, d.length() / 2, 0); g.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.normalize())); g.translate(a.x, a.y, a.z); return paint(g, colour); };
+export const paint = (g: BufferGeometry, colour: number) => { const flat = g.index ? g.toNonIndexed() : g, c = new Color(colour), n = flat.attributes.position!.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); flat.setAttribute('color', new BufferAttribute(a, 3)); return flat; };
+export const box = (w: number, h: number, d: number, x: number, y: number, z: number, colour: number) => { const g = new BoxGeometry(w, h, d); g.translate(x, y, z); return paint(g, colour); };
+export const pole = (r: number, a: Vector3, b: Vector3, colour: number, r2 = r) => { const d = b.clone().sub(a), g = new CylinderGeometry(r2, r, d.length(), 7); g.translate(0, d.length() / 2, 0); g.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.normalize())); g.translate(a.x, a.y, a.z); return paint(g, colour); };
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
 const TRIM = 0xd8d6ca, WOOD = 0x6d5a45, SNOW = 0xe4ecf2;
 /** A wooden house with its long side along x and its front towards +z. Returns the walls, and what is not made of boards. */
-function house(w: number, d: number, h: number, colour: number) {
+export function house(w: number, d: number, h: number, colour: number) {
   const top = h + d * 0.48, walls: BufferGeometry[] = [], rest: BufferGeometry[] = [], shell = new BoxGeometry(w, h, d); shell.translate(0, h / 2, 0);
   // Boards run level: one repeat of the picture is a metre.
   const uv = (g: BufferGeometry) => { const f = g.index ? g.toNonIndexed() : g, p = f.attributes.position!, n = f.attributes.normal!, a = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) a.set([Math.abs(n.getX(i)) > 0.5 ? p.getZ(i) : p.getX(i), p.getY(i)], i * 2); f.setAttribute('uv', new BufferAttribute(a, 2)); return paint(f, colour); };
@@ -76,7 +76,7 @@ function house(w: number, d: number, h: number, colour: number) {
 }
 
 /** An old steamer: 32 metres long, bow towards +z, keel at the bottom. */
-function ship() {
+export function ship() {
   const N = 36, M = 9, H = 5.4, at: number[] = [], deck: number[] = [], beam = (t: number) => 3.7 * Math.min(1, Math.pow(Math.max(0, t) * 5, 0.45) * 0.93 + t * 0.07) * Math.pow(Math.max(0, 1 - Math.max(0, (t - 0.6) / 0.4) ** 2.2), 0.75) + 0.04, sheer = (t: number) => 1.5 * Math.max(0, (t - 0.45) / 0.55) ** 2 + 0.5 * Math.max(0, (0.25 - t) / 0.25) ** 2;
   for (let i = 0; i <= N; i++) for (let j = -M; j <= M; j++) { const t = i / N, a = (Math.abs(j) / M) * Math.PI * 0.5, y = (H + sheer(t)) * (1 - Math.cos(a)) ** 0.8, fine = 0.55 + 0.45 * smooth(0, 0.6, y / H) * 1, x = Math.sign(j) * beam(t) * Math.sin(a) ** 0.55 * (t > 0.7 || t < 0.15 ? fine : 1), rake = t > 0.8 ? ((t - 0.8) / 0.2) * (y / H) * 2.2 : t < 0.12 ? -((0.12 - t) / 0.12) * (y / H) * 1.4 : 0; at.push(x, y, (t - 0.5) * 32 + rake); }
   for (let i = 0; i <= N; i++) for (let j = -1; j <= 1; j++) { const t = i / N, rake = t > 0.8 ? ((t - 0.8) / 0.2) * 2.1 : t < 0.12 ? -((0.12 - t) / 0.12) * 1.3 : 0; deck.push(j * beam(t) * 0.985, H + sheer(t) - 0.75 + (j ? 0 : 0.12), (t - 0.5) * 32 + rake); }
@@ -114,7 +114,7 @@ function ship() {
 }
 
 /** A tower of 13 metres with red and white bands, a gallery and a lantern. */
-function lighthouse() {
+export function lighthouse() {
   const parts: BufferGeometry[] = [], round = (points: [number, number][], colour: number) => paint(new LatheGeometry(points.map(([r, y]) => new Vector2(r, y)), 28), colour), wide = (y: number) => 2.15 - y * 0.085;
   for (let n = 0; n < 5; n++) parts.push(round([[wide(n * 2.1), n * 2.1], [wide(n * 2.1 + 2.1), n * 2.1 + 2.1]], n % 2 ? 0xd2cec4 : 0x8a2620));
   parts.push(round([[1.2, 10.5], [2, 10.7], [2, 10.95], [0, 10.95]], 0x2c2f33), round([[1.35, 12.75], [1.3, 13], [0.7, 13.7], [0.12, 14], [0.1, 14.6], [0, 14.7]], 0x6f1d18));
@@ -124,7 +124,7 @@ function lighthouse() {
 }
 
 /** Level boards with a gap between them. */
-function boards(noise: Texture) {
+export function boards(noise: Texture) {
   const { data, width: size } = noise.image as { data: Uint8Array; width: number }, c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!, p = x.createImageData(256, 256);
   for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const row = Math.floor(j / 51.2), part = (j / 51.2) % 1, grain = data[(((j * 5) % size) * size + ((i + row * 71) % size)) * 4]! / 255, k = (part < 0.07 ? 0.42 : part < 0.14 ? 0.8 : 1) * (0.78 + grain * 0.3 + ((row * 37) % 5) * 0.02); p.data.set([255 * Math.min(1, k), 255 * Math.min(1, k), 255 * Math.min(1, k), 255], (j * 256 + i) * 4); }
   x.putImageData(p, 0, 0); const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;

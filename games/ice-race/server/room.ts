@@ -1,13 +1,14 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { cleanName, COLORS, TAKEN_OVER, type FromClient, type FromServer, type Phase, type Player, type Result } from '../src/net/protocol.ts';
 import { autopilot } from '../src/sim/autopilot.ts';
+import { COURSES, courseOf } from '../src/sim/courses.ts';
 import { decode, encode, IDLE, isControl, LAST_CALL, MAX_PLAYERS, newRace, pack, ranking, RATE, step, type Race } from '../src/sim/race.ts';
 
 /** What a room needs of a connection. */
 export interface Line { send(text: string, optional?: boolean): void; close(code?: number): void; readonly heard: number }
 
 interface Member {
-  id: number; token: string; name: string; color: number; ready: boolean; line: Line | null; /** When the connection was lost. */ lost: number;
+  id: number; token: string; name: string; color: number; /** The courses that are loaded. */ loaded: Set<string>; line: Line | null; /** When the connection was lost. */ lost: number;
   /** Keys that arrived and are not used yet. */ queue: { seq: number; key: number }[]; got: number; ack: number; key: number; /** Ticks without news. */ silent: number;
 }
 
@@ -23,6 +24,7 @@ export class Room {
   readonly code: string;
   phase: Phase = 'lobby';
   race: Race | null = null;
+  course = COURSES[0]!;
   /** When the last one left. */
   empty = Date.now();
   private readonly members: Member[] = [];
@@ -43,11 +45,11 @@ export class Room {
     if (m?.line && now - m.line.heard < 700) m = undefined;
     if (m) {
       const old = m.line; m.line = line; old?.close(TAKEN_OVER);
-      m.name = cleanName(name) || m.name; m.ready = false;
+      m.name = cleanName(name) || m.name; m.loaded.clear();
     } else {
       if (this.members.length >= MAX_PLAYERS) return null;
       const color = COLORS.findIndex((_, n) => this.members.every((o) => o.color !== n) && (this.phase !== 'race' || this.members.length + this.crew.length >= MAX_PLAYERS || this.crew.every((o) => o.color !== n))), id = this.next++;
-      m = { id, token: randomBytes(16).toString('hex'), name: cleanName(name) || `Bear ${id}`, color, ready: false, line, lost: 0, queue: [], got: 0, ack: 0, key: IDLE, silent: 0 };
+      m = { id, token: randomBytes(16).toString('hex'), name: cleanName(name) || `Bear ${id}`, color, loaded: new Set(), line, lost: 0, queue: [], got: 0, ack: 0, key: IDLE, silent: 0 };
       this.members.push(m);
     }
     // The browser starts counting its keys again.
@@ -69,7 +71,8 @@ export class Room {
   hear(id: number, message: FromClient) {
     const m = this.members.find((o) => o.id === id);
     if (!m) return;
-    if (message.t === 'ready' && !m.ready) { m.ready = true; this.tell(); }
+    if (message.t === 'ready') { const c = courseOf(message.course); if (c && !m.loaded.has(c.id)) { m.loaded.add(c.id); this.tell(); } }
+    else if (message.t === 'course' && this.phase !== 'race' && m === this.host()) { const c = courseOf(message.course); if (c && c !== this.course) { this.course = c; this.tell(); } }
     else if (message.t === 'start' && this.phase !== 'race' && m === this.host()) this.start();
     else if (message.t === 'computers' && this.phase !== 'race' && m === this.host() && Number.isInteger(message.count) && message.count >= 0 && message.count < MAX_PLAYERS) { this.wanted = message.count; this.tell(); }
     else if (message.t === 'keys' && Array.isArray(message.keys) && message.keys.length <= 60 && message.keys.every(isControl) && Number.isSafeInteger(message.seq)) {
@@ -81,12 +84,12 @@ export class Room {
   }
 
   private start() {
-    const racers = this.members.filter((m) => m.line && m.ready);
+    const racers = this.members.filter((m) => m.line && this.isReady(m));
     if (!racers.length) return;
     this.crew = this.computers(racers); this.crewKeys.clear();
     this.grid = [...racers, ...this.crew].map((m) => m.id);
     for (let n = this.grid.length - 1; n > 0; n--) { const k = randomInt(n + 1); [this.grid[n], this.grid[k]] = [this.grid[k]!, this.grid[n]!]; }
-    this.race = newRace(this.grid.length, randomInt(1, 2 ** 31));
+    this.race = newRace(this.course, this.grid.length, randomInt(1, 2 ** 31));
     this.results = []; this.firstFinish = 0; this.phase = 'race';
     this.tell(); this.show();
   }
@@ -99,7 +102,7 @@ export class Room {
   private steer(race: Race, boat: number, id: number) {
     const [, line, drift, rest] = COMPUTERS[-1 - id]!, now = race.tick + id * 23;
     // It looks up a few times a second, like people do.
-    if (now % 5 === 0 || !this.crewKeys.has(id)) { const { gas, wheel, space, boost } = decode(autopilot(race.boats[boat]!, line, drift)); this.crewKeys.set(id, encode(((now % 60) + 60) % 60 < rest ? Math.min(0, gas) : gas, wheel, space, boost)); }
+    if (now % 5 === 0 || !this.crewKeys.has(id)) { const { gas, wheel, space, boost } = decode(autopilot(race.course, race.boats[boat]!, line, drift)); this.crewKeys.set(id, encode(((now % 60) + 60) % 60 < rest ? Math.min(0, gas) : gas, wheel, space, boost)); }
     return this.crewKeys.get(id)!;
   }
 
@@ -143,12 +146,13 @@ export class Room {
   }
   get abandoned() { return !this.members.some((m) => m.line); }
 
+  private isReady(m: Member) { return m.loaded.has(this.course.id); }
   private host() { return this.members.find((m) => m.line); }
   private say(m: Member, message: FromServer, optional = false) { m.line?.send(JSON.stringify(message), optional); }
   private tell() {
-    const players: Player[] = this.members.map(({ id, name, color, ready, line }) => ({ id, name, color, ready, online: !!line }));
+    const players: Player[] = this.members.map((m) => ({ id: m.id, name: m.name, color: m.color, ready: this.isReady(m), online: !!m.line }));
     players.push(...(this.phase === 'race' ? this.crew : this.computers(this.members)));
-    for (const m of this.members) this.say(m, { t: 'room', phase: this.phase, host: this.host()?.id ?? 0, computers: this.wanted, players, results: this.results, grid: this.grid });
+    for (const m of this.members) this.say(m, { t: 'room', phase: this.phase, host: this.host()?.id ?? 0, computers: this.wanted, course: this.course.id, players, results: this.results, grid: this.grid });
   }
   private show() {
     const race = this.race!, boats = race.boats.map(pack), keys = this.grid.map((id) => this.members.find((m) => m.id === id)?.key ?? this.crewKeys.get(id) ?? IDLE);

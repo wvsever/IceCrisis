@@ -5,6 +5,8 @@ import { runGame } from '../server/game.ts';
 import { AWAY, Room, type Line } from '../server/room.ts';
 import type { FromClient, FromServer } from '../src/net/protocol.ts';
 import { encode, LAPS, RATE, speedOf, unpack } from '../src/sim/race.ts';
+import { HARBOUR } from '../src/sim/harbour.ts';
+import { PACK_ICE } from '../src/sim/pack-ice.ts';
 import { bot } from './bot.ts';
 
 type Of<T extends FromServer['t']> = Extract<FromServer, { t: T }>;
@@ -17,7 +19,7 @@ class Fake implements Line {
 }
 function party(count: number, computers = 0) {
   const room = new Room('ABCDE'), lines = Array.from({ length: count }, () => new Fake()), ids = lines.map((l, n) => room.join(l, `P${n}`, null, [])!);
-  ids.forEach((id) => room.hear(id, { t: 'ready' })); room.hear(ids[0]!, { t: 'computers', count: computers });
+  ids.forEach((id) => room.hear(id, { t: 'ready', course: PACK_ICE.id })); room.hear(ids[0]!, { t: 'computers', count: computers });
   return { room, lines, ids };
 }
 
@@ -30,7 +32,7 @@ describe('room', () => {
   it('starts only for the host and only once someone has loaded', () => {
     const room = new Room('ABCDE'), [a, b] = [new Fake(), new Fake()].map((l, n) => room.join(l, `P${n}`, null, [])!) as [number, number];
     room.hear(a, { t: 'start' }); expect(room.phase).toBe('lobby');
-    room.hear(a, { t: 'ready' }); room.hear(b, { t: 'ready' });
+    room.hear(a, { t: 'ready', course: PACK_ICE.id }); room.hear(b, { t: 'ready', course: PACK_ICE.id });
     room.hear(b, { t: 'start' }); expect(room.phase).toBe('lobby');
     room.hear(a, { t: 'start' }); expect(room.phase).toBe('race');
   });
@@ -45,16 +47,30 @@ describe('room', () => {
   it('lets one person race against computer bears, who drive to the finish by themselves', () => {
     const { room, lines, ids } = party(1, 4); let seq = 0;
     room.hear(ids[0]!, { t: 'start' }); const { grid } = lines[0]!.last('room'); expect(grid).toHaveLength(5);
-    for (let n = 0; n < 200 * RATE && room.phase === 'race'; n++) { room.hear(ids[0]!, { t: 'keys', seq: ++seq, keys: [bot(room.race!.boats[grid.indexOf(ids[0]!)]!, 0, true)] }); room.tick(); lines[0]!.all.splice(0, lines[0]!.all.length - 5); }
+    for (let n = 0; n < 200 * RATE && room.phase === 'race'; n++) { room.hear(ids[0]!, { t: 'keys', seq: ++seq, keys: [bot(room.course, room.race!.boats[grid.indexOf(ids[0]!)]!, 0, true)] }); room.tick(); lines[0]!.all.splice(0, lines[0]!.all.length - 5); }
     const { results } = lines[0]!.last('room');
     expect(results).toHaveLength(5); expect(results.every((r) => r.time! > 65 && r.time! < 125)).toBe(true); expect(new Set(results.map((r) => r.name)).size).toBe(5);
+  });
+  it('lets only the host choose the course, and waits until everyone has loaded it', () => {
+    const { room, lines, ids } = party(2), seen = () => lines[1]!.last('room');
+    room.hear(ids[1]!, { t: 'course', course: HARBOUR.id }); expect(seen().course).toBe(PACK_ICE.id);
+    for (const course of ['nowhere', 3, null]) room.hear(ids[0]!, { t: 'course', course: course as string }); expect(seen().course).toBe(PACK_ICE.id);
+    room.hear(ids[0]!, { t: 'course', course: HARBOUR.id }); expect(seen().course).toBe(HARBOUR.id); expect(seen().players.some((p) => p.ready)).toBe(false);
+    room.hear(ids[0]!, { t: 'start' }); expect(room.phase).toBe('lobby');
+    // News about the other course counts for that one only.
+    room.hear(ids[0]!, { t: 'ready', course: PACK_ICE.id }); expect(seen().players.some((p) => p.ready)).toBe(false);
+    for (const id of ids) room.hear(id, { t: 'ready', course: HARBOUR.id }); expect(seen().players.every((p) => p.ready)).toBe(true);
+    // Back to a course that is already loaded.
+    room.hear(ids[0]!, { t: 'course', course: PACK_ICE.id }); expect(seen().players.every((p) => p.ready)).toBe(true); room.hear(ids[0]!, { t: 'course', course: HARBOUR.id });
+    room.hear(ids[0]!, { t: 'start' }); expect(room.race!.course).toBe(HARBOUR);
+    room.hear(ids[0]!, { t: 'course', course: PACK_ICE.id }); expect(room.course).toBe(HARBOUR);
   });
   it('runs a whole race for eight and gives the results, then another race', () => {
     const { room, lines, ids } = party(8), seq = ids.map(() => 0);
     room.hear(ids[0]!, { t: 'start' });
     const grid = lines[0]!.last('room').grid;
     for (let n = 0; n < 200 * RATE && room.phase === 'race'; n++) {
-      grid.forEach((id, boat) => room.hear(id, { t: 'keys', seq: ++seq[boat]!, keys: [bot(room.race!.boats[boat]!, (boat - 3.5) * 2)] }));
+      grid.forEach((id, boat) => room.hear(id, { t: 'keys', seq: ++seq[boat]!, keys: [bot(room.course, room.race!.boats[boat]!, (boat - 3.5) * 2)] }));
       room.tick();
       for (const l of lines) l.all.splice(0, l.all.length - 5);
     }
@@ -142,7 +158,7 @@ describe('server', () => {
   it('runs a race between two real connections that use the same link', async () => {
     const a = await client(null, 'Åsa 🐻'), { race, id } = await a.wait('you'), b = await client(race, 'Bo'), { id: other } = await b.wait('you');
     expect(other).not.toBe(id);
-    a.say({ t: 'ready' }); b.say({ t: 'ready' }); a.say({ t: 'computers', count: 0 });
+    a.say({ t: 'ready', course: PACK_ICE.id }); b.say({ t: 'ready', course: PACK_ICE.id }); a.say({ t: 'computers', count: 0 });
     const room = await a.wait('room', (m) => m.players.length === 2 && m.players.every((p) => p.ready));
     expect(room.players.map((p) => p.name)).toEqual(['Åsa 🐻', 'Bo']);
     a.say({ t: 'start' });

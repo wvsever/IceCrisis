@@ -1,6 +1,6 @@
 # Ice Race
 
-A multiplayer race for one to eight players in the browser, with computer bears for the empty places. Everyone is a polar bear in a race boat; three laps through a channel in the pack ice. One player creates a race and sends the link; whoever opens it is in.
+A multiplayer race for one to eight players in the browser, with computer bears for the empty places. Everyone is a polar bear in a race boat; three laps through a channel in the pack ice or through a harbour. One player creates a race, chooses the course and sends the link; whoever opens it is in.
 
 It is separate from [Arctic Leap](../arctic-leap/README.md) and [Last Ice](../last-ice/README.md) and changes nothing there. It reads four of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, the fish, one floe and the iceberg. The boats, the banks, the mountains and landmarks, the seals and gulls, the water and the sound are made in code.
 
@@ -35,13 +35,13 @@ If the link does not open for others, the firewall of the computer is the usual 
 | `npm run serve` | Runs the server with the last build |
 | `npm run dev` | Runs both while you change the code, at http://localhost:5173 |
 | `npm test` | Tests the rules, the server and play over a slow connection, in Node, and that no old rendering is in `src/` |
-| `npm run test:browser` | Races three laps in three real browsers; needs a build, a graphics card and Edge, or Chrome with `CHANNEL=chrome`. The game has to choose WebGPU by itself; `--backend=webgl2` or `--backend=webgpu` asks for one. `node e2e/race.mjs 2 15` is a short one with two. Pictures go to `test-results/` |
+| `npm run test:browser` | Races three laps in three real browsers; needs a build, a graphics card and Edge, or Chrome with `CHANNEL=chrome`. The game has to choose WebGPU by itself; `--backend=webgl2` or `--backend=webgpu` asks for one. `node e2e/race.mjs 2 15` is a short one with two, and `--course=harbour` races there. Pictures go to `test-results/` |
 | `node e2e/backend.mjs --gpu` | Checks on the graphics card, in Chrome, that the game chooses WebGPU, that asking for WebGPU never gives WebGL 2, that WebGL 2 takes over with the right reason when WebGPU is taken away, what happens when the graphics card is lost, that real pictures are drawn, and that the waves on the graphics card are those of the rules. Needs a build |
-| `node e2e/scenery.mjs` | Fifteen fixed views, see below. Needs a build |
+| `node e2e/scenery.mjs` | Fifteen fixed views of the pack ice, or fourteen of the harbour with `--course=harbour`, see below. Needs a build |
 
 ## Visual scenery screenshots
 
-The [Ice Race scenery screenshots workflow](../../.github/workflows/ice-race-scenery.yml) runs for relevant pull requests and pushes to main, and can be dispatched manually from GitHub Actions. It builds the exact selected commit, then captures fifteen fixed camera views at 1920 × 1080 in headless Chromium, in one job for WebGPU and one for WebGL 2. The twelve original views remain unchanged for matched comparisons; three supplemental views isolate the village, walrus and shipwreck details. Both draw in software (SwiftShader). A job fails when the game uses another backend than the one of that job, so WebGL 2 never counts as WebGPU. The output artifacts contain original PNGs and a manifest recording camera coordinates, field of view, fixed environment time, exact checkout, browser, the backend that was asked for and the one that was used, renderer, draw counts, and SHA-256 hashes. Artifacts expire after 14 days. The local-only capture mode does not join a race or alter its authoritative simulation. These views are static scenery evidence, not proof of multiplayer performance or visual approval.
+The [Ice Race scenery screenshots workflow](../../.github/workflows/ice-race-scenery.yml) runs for relevant pull requests and pushes to main, and can be dispatched manually from GitHub Actions. It builds the exact selected commit, then captures fifteen fixed camera views of the pack ice and fourteen of the harbour at 1920 × 1080 in headless Chromium, each in one job for WebGPU and one for WebGL 2. The twelve original views of the pack ice remain unchanged for matched comparisons; three supplemental views isolate the village, walrus and shipwreck details. Both draw in software (SwiftShader). A job fails when the game uses another backend than the one of that job, so WebGL 2 never counts as WebGPU. The output artifacts contain original PNGs and a manifest recording camera coordinates, field of view, fixed environment time, exact checkout, browser, the backend that was asked for and the one that was used, renderer, draw counts, and SHA-256 hashes. Artifacts expire after 14 days. The local-only capture mode does not join a race or alter its authoritative simulation. These views are static scenery evidence, not proof of multiplayer performance or visual approval.
 
 To reproduce locally with Chromium installed:
 
@@ -50,6 +50,7 @@ npm run build
 npx playwright install chromium
 node e2e/scenery.mjs                          # WebGPU in software
 node e2e/scenery.mjs --backend=webgl2         # WebGL 2 in software
+node e2e/scenery.mjs --course=harbour         # The other course
 node e2e/scenery.mjs --gpu                    # WebGPU on the graphics card, in the installed Chrome
 ```
 
@@ -57,7 +58,7 @@ The last one needs no Chromium of Playwright, and fails when Chrome draws in sof
 
 The [Ice Race workflow](../../.github/workflows/ice-race.yml) also runs `node e2e/backend.mjs` in software. The game does not choose software WebGPU by itself, so there it only shows that WebGPU works when asked for, and that the fallback works. That the game chooses WebGPU for a player, and how fast it is, has to be checked on a real graphics card.
 
-Open the run's **Artifacts** section and download `ice-race-scenery-webgpu-<commit>` or `ice-race-scenery-webgl2-<commit>`. Use matching case identifiers and camera metadata when comparing two revisions. A failed or partial capture is not accepted as a complete catalogue. A separate `ice-race-review-<backend>-<commit>` artifact contains the labelled contact sheet generated only after independently decoding and verifying the original PNGs; use the original images for full-resolution review.
+Open the run's **Artifacts** section and download `ice-race-scenery-<course>-<backend>-<commit>`. Use matching case identifiers and camera metadata when comparing two revisions. A failed or partial capture is not accepted as a complete catalogue. A separate `ice-race-review-<course>-<backend>-<commit>` artifact contains the labelled contact sheet generated only after independently decoding and verifying the original PNGs; use the original images for full-resolution review.
 
 ## Play
 
@@ -73,6 +74,13 @@ Open the run's **Artifacts** section and download `ice-race-scenery-webgpu-<comm
 | Gamepad | Right trigger gas, left trigger brake, left stick or cross steers, A drifts, X or right shoulder boosts, Y goes back to the middle |
 | M | Sound on or off |
 
+There are two courses. The host picks one before the race, also between two races:
+
+- **Pack Ice:** a wide, fast lap through the ice, with cliffs and a glacier that come down.
+- **Harbour Run:** a shorter lap with eight sharp corners between quays, jetties and moored ships. Nothing falls here, but the ships, jetties and buoys are hard. Four ramps and eleven places with fish.
+
+About the pack ice:
+
 - The ice itself shows the way. Headlands narrow the channel, mostly on the inside of bends, and broken ice is piled up highest on them and on the outside of bends.
 - Each part of the lap has its landmark: the arch at the start, a village on a stony shore, a glacier front, basalt columns, dark cliffs with gulls, a tunnel through the ice, a ship stuck among towers of old blue ice, walruses, and a lighthouse. Seals lie along the banks. None of these can be hit.
 - Seven floes have been pushed up on one side: ramps. Two red flags mark each one, and the map shows them as arrows. Drive up the low end and the boat flies for 25 metres or more, over ice and other boats. In the air it keeps its speed but hardly turns. The sides and the high end stop a boat. Landing with the bow straight ahead gives a push. There is a way past on both sides.
@@ -80,14 +88,17 @@ Open the run's **Artifacts** section and download `ice-race-scenery-webgpu-<comm
 - Ice breaks off the glacier and the cliffs, about every nine seconds at each. It cracks and shakes loose first. The splash sends out waves that lift, turn and push boats, and the ice that comes up again throws them aside.
 - In the second and the third lap a whole part of the glacier comes down as the leader gets near: ice pours out of the cracks, the front slumps into a cloud of ice dust, and two large waves follow. It leaves a blue scar, rubble and drifting ice. The rubble cannot be hit.
 - Fish leap out of the water at thirteen places. Rings in the water show where. Drive close enough and your bear catches one and keeps it, three at most. Each gives 3 seconds of extra power, building up over the first two, when you use it. The nearest bear gets the fish; bears at the back reach further than those in front. The fish stays away for 4 seconds after that.
+
+On both courses:
+
 - Slush along the banks slows a boat down.
-- Boats bump each other and all of this ice. Boats that have finished no longer touch anyone.
+- Boats bump each other and everything that stands or floats in the water. Boats that have finished no longer touch anyone.
 - The first player is the host and starts the race; when the host leaves, the next one is. The places at the start are drawn by lot.
 - Close behind another boat, its slipstream pulls you along.
 - At full speed a boat turns wide. Sharp bends go best with a drift, or with less gas.
 - A boat that pushes against the ice turns along it by itself.
 - The host chooses how many computer bears join, up to seven; they make room for people. They differ in speed. One person can race alone too.
-- The race display shows your last and best lap, and the best one ever in this browser.
+- The race display shows your last and best lap, and the best one ever on this course in this browser.
 - After the finish you watch the first boat that is still racing.
 - 30 seconds after the first one has finished, the race is over for the others too.
 - Someone who loses the connection or reloads the page gets the same boat back within 2 seconds; after that the boat is out of the race. Someone who opens the link during a race watches, and is in the next one.
@@ -98,9 +109,10 @@ Open the run's **Artifacts** section and download `ice-race-scenery-webgpu-<comm
 - `server` decides where the boats are. Browsers only send which keys are down, one per step, so a changed browser cannot drive faster. It keeps everything in memory, uses nothing but Node itself, and runs the TypeScript files as they are.
 - `src/net/pilot.ts` hides the delay: it plays the rules on from the last state of the server with the keys that are still on their way, and lets small differences glide away.
 - Where a fish is follows from the time in the race alone (`src/sim/fish.ts`); the server only passes on which ones were caught.
-- The banks and everything a boat can hit are in `src/sim/track.ts`; the drawing follows from the same numbers. The tests check that there is always a way through, and that every jump ends in the channel.
+- A course is data: `src/sim/pack-ice.ts` and `src/sim/harbour.ts` describe one each, `src/sim/track.ts` works out the banks and everything a boat can hit, and `src/sim/courses.ts` lists them. The rules take the course as input. The drawing follows from the same numbers. The tests check that there is always a way through, and that every jump ends in the channel.
 - When and where ice falls follows from the time in the race and a number the server draws for each race (`src/sim/calving.ts`). The shader of the water uses the same waves as the rules; `src/view/calving.ts` draws the blocks.
 - The server passes on when the great collapses happen, as that depends on the boats. `src/view/collapse.ts` draws them; `src/view/land.ts` cuts the glacier into the parts that fall and the parts that stay.
+- `src/view/setting.ts` says what the landscape of a course has to give; `src/view/pack-ice.ts` and `src/view/harbour.ts` do so. The harbour is fetched when someone chooses it. `harbour-plan.ts` says where everything there stands, and `harbour-objects.ts` makes the houses, ships and the rest.
 - `src/view/coast.ts` decides where the shore is stony or has old blue ice, and builds the village, the basalt, the ship and the lighthouse.
 - `src/view/land.ts` holds the mountains, landmarks, seals, gulls and snow in the air. It only draws; the rules know nothing of it.
 - `src/view/hull.ts` holds the boat. All boats share its shapes; only the paint and the number differ.
