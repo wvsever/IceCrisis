@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "polar-bear-cub",
+  "revision": "9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad",
+  "state": "approved by the owner",
+  "license": "Proprietary - IceCrisis project",
+  "storage": "shared project files",
+  "note": "The original master of the approved bear, built on Windows. Not the Linux baseline 5c66629f.",
+  "origin": {
+    "sourceCommit": "820725ea9b8581d800546b9ede4f0bfa30e6fa71",
+    "tool": "Blender 4.5.14 glTF exporter",
+    "built": "2026-12-29",
+    "saved": "2026-12-31",
+    "from": "the owner's Windows computer"
+  },
+  "runtime": {
+    "path": "games/arctic-leap/game/public/models/polar-bear-cub.glb",
+    "sha256": "d86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a",
+    "sameBytes": true
+  },
+  "opened": {
+    "blender": "4.5.14",
+    "date": "2026-12-31",
+    "sha256AfterOpening": "unchanged",
+    "triangles": 55434,
+    "joints": 37,
+    "clips": 10
+  },
+  "files": [
+    {
+      "role": "master",
+      "path": "refac-00/bear-master/windows-original/master.blend",
+      "bytes": 18225985,
+      "sha256": "a38c54c3ba0589127b227b1aa0f96d02f933589ca71e35b03b45f0ec6bb7fe68"
+    },
+    {
+      "role": "model",
+      "path": "refac-00/bear-master/windows-original/model.glb",
+      "bytes": 6094416,
+      "sha256": "d86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a"
+    },
+    {
+      "role": "record",
+      "path": "refac-00/bear-master/windows-original/candidate.json",
+      "bytes": 829,
+      "sha256": "d4ae1c5c8459da099694af013cde5cb2594c7a4a453a43307930b56e79e554d3"
+    }
+  ]
+}
