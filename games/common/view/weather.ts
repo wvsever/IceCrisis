@@ -3,7 +3,7 @@ import { BackSide, Color, Mesh, SphereGeometry, type DirectionalLight, type Hemi
 import { dot, float, Fn, interleavedGradientNoise, max, mix, normalize, pmremTexture, positionLocal, pow, screenCoordinate, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial, type Node } from 'three/webgpu';
 import { NOISE } from '../../ice-race/src/view/noise.ts';
-import { closed, exposure, glow, grey, haze, hazeToward, toSun } from './finish.ts';
+import { ceiling, closed, exposure, fine, glow, grey, haze, hazeToward, toSun } from './finish.ts';
 import { blow, windGone, windWay } from './wind.ts';
 
 type F = Node<'float'>; type V2 = Node<'vec2'>; type V3 = Node<'vec3'>;
@@ -19,7 +19,7 @@ const STAGES = [
 ];
 /** White things in the air: the finished colour of snow that floats in this light. */
 export const airy = uniform(new Color(1, 1, 1));
-const disc = uniform(0), fine = uniform(0);
+const disc = uniform(0);
 
 /** The light around everything, from the open sky on a clear day and the same grey from all sides in a storm. */
 export const around = (sky: Texture) => mix(pmremTexture(sky) as unknown as V3, vec3(0.43, 0.505, 0.58), closed.mul(0.92) as unknown as F) as unknown as Node;
@@ -35,7 +35,7 @@ export function veil(): Mesh {
     // First the thick parts close and the thin ones follow. Over the horizon the air alone is enough to hide the sky.
     const over = smoothstep(thick.oneMinus().mul(0.55), thick.oneMinus().mul(0.55).add(0.45), closed).toVar(), bank = smoothstep(0, closed.mul(0.5).add(0.03), h).oneMinus().mul(smoothstep(0, 0.35, closed));
     // Dark and light in the ceiling, less of it the more snow is in the air below.
-    const up = smoothstep(0.03, 0.55, h).toVar(), shown = air.mul(mix(float(1), mix(1.05, 0.86, thick), up.mul(fine))).mul(up.mul(-0.07).add(1)).toVar();
+    const up = smoothstep(0.03, 0.55, h).toVar(), shown = air.mul(ceiling(up as unknown as F, thick as unknown as F)).toVar();
     // The sun: a pale disc with a ring of light, that goes under as the cloud thickens.
     const through = thick.mul(-0.35).add(1), ring = smoothstep(0.99955, 0.99985, s).mul(0.8).add(pow(s, 900).mul(0.3)).add(pow(s, 90).mul(0.2)).mul(disc).mul(through);
     shown.assign(mix(shown, vec3(1, 0.975, 0.92), ring.clamp(0, 1)));

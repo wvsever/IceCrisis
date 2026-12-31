@@ -1,5 +1,5 @@
 import { Color, NormalBlending, Vector3 } from 'three';
-import { cameraPosition, dot, emissive, exp, Fn, length, max, mix, output, positionWorld, pow, select, uniform, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, dot, emissive, exp, float, Fn, length, max, mix, output, positionWorld, pow, select, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { brightness, FILM, horizon, shownOf, skyShine } from '../../ice-race/src/view/film.ts';
 
@@ -27,7 +27,15 @@ export const hazeAt = (place: V3) => Fn(() => {
   const low = select(rise.abs().lessThan(0.05), exp(a.div(-high)), exp(a.div(-high)).sub(exp(b.div(-high))).mul(high).div(rise));
   return exp(pow(length(way).mul(haze).mul(low.mul(0.5).add(0.6)), closed.add(2)).negate()).oneMinus();
 })() as unknown as F;
-export const hazeColor = hazeToward(positionWorld.sub(cameraPosition).normalize() as unknown as V3);
+/** How much of the dark and light of a closed sky can be told apart. */
+export const fine = uniform(0);
+/** What a closed sky keeps of the light of the haze, `up` being 0 at the horizon and 1 overhead, and `thick` how thick the cloud is there. */
+export const ceiling = (up: F, thick: F) => mix(1, mix(1.05, 0.86, thick), up.mul(fine)).mul(up.mul(-0.07).add(1)) as unknown as F;
+/** High things such as mountains fade into the sky behind them, which is darker up there under a closed sky. */
+export const hazeColor = Fn(() => {
+  const way = positionWorld.sub(cameraPosition).normalize().toVar(), up = smoothstep(0.03, 0.55, way.y).mul(closed).toVar();
+  return hazeToward(way as unknown as V3).mul(ceiling(up as unknown as F, float(0.5) as unknown as F));
+})() as unknown as V3;
 /** Haze over a finished colour. */
 export const hazed = (shown: Node<'vec3'>) => mix(shown, hazeColor, hazeAt(positionWorld as unknown as V3)) as unknown as Node<'vec3'>;
 interface Making { material: { transparent: boolean; blending: number; alphaToCoverage: boolean } }
