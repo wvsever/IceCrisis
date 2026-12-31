@@ -7,7 +7,8 @@
  * spray, wakes and edges mix as before, and the pass can still read from it how much light there was.
  */
 import type { Node, WebGPURenderer } from 'three/webgpu';
-import { acesFilmicToneMapping, cameraPosition, dot, emissive, exp, float, Fn, length, max, min, mix, output, positionWorld, property, sqrt, sRGBTransferEOTF, sRGBTransferOETF, vec3, vec4 } from 'three/tsl';
+import { skyShine } from '../tsl/film.ts';
+import { acesFilmicToneMapping, cameraPosition, dot, emissive, exp, float, Fn, length, max, min, mix, output, positionWorld, sqrt, sRGBTransferEOTF, sRGBTransferOETF, vec3, vec4 } from 'three/tsl';
 import { DAY, NOW } from '../sky/light.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>;
@@ -49,11 +50,10 @@ const air = () => {
 /** Haze over a finished colour that hides things far away. */
 export const hazed = (shown: Vec3) => { const { light, part } = air(); return mix(shown, shownOf(light), part) as Vec3; };
 
+export { skyShine };
 interface Making { material: { transparent: boolean }; renderer: WebGPURenderer }
 const WEIGHT = vec3(0.2126, 0.7152, 0.0722);
 export const brightness = (c: Vec3) => dot(c, WEIGHT) as unknown as Float;
-/** How bright the light is that a surface gets from the sky and not from the sun. The lights of the scene note it, see picture.ts. */
-export const skyShine = property('float', 'skyShine') as unknown as Float & { assign(v: Float): void };
 /**
  * As the fog of a scene this finishes all its materials, except those with `fog: false`, which give finished colours themselves.
  * For the last pass, solid things say in their alpha which share of their light does not come from the sky: only the rest gets darker in a corner.
