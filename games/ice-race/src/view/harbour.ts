@@ -1,7 +1,7 @@
 /** The landscape of Harbour Run: quays with a village on the slope behind them, a freight quay, jetties, and the open sea of ice outside. */
 import { CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
 import { HARBOUR } from '../sim/harbour.ts';
-import { swell } from '../sim/calving.ts';
+import { waterAt } from '../sim/calving.ts';
 import { Air, type Flight } from './air.ts';
 import { breathe } from './breathe.ts';
 import { hung } from './banner.ts';
@@ -110,7 +110,7 @@ export const HARBOUR_SETTING: Setting = {
 
     return { root, update(time, eye, tall, falls) {
       air.update(time, eye, tall); objects!.update?.(eye, tall); lamp.emissiveIntensity = 0.5 + 5 * Math.max(0, Math.sin(time * 1.5)) ** 16;
-      buoys.forEach(({ root, x, z, turn }, n) => { root.position.y = Math.sin(time * 1.1 + n * 2) * 0.07 + swell(falls, x, z, 6).h; root.rotation.set(Math.sin(time * 0.9 + n) * 0.06, turn, Math.sin(time * 1.2 + n * 1.7) * 0.07); });
+      buoys.forEach(({ root, x, z, turn }, n) => { root.position.y = Math.sin(time * 1.1 + n * 2) * 0.07 + waterAt(falls, x, z, 6); root.rotation.set(Math.sin(time * 0.9 + n) * 0.06, turn, Math.sin(time * 1.2 + n * 1.7) * 0.07); });
     } };
   },
 };

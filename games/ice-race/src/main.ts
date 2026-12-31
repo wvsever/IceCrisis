@@ -3,7 +3,7 @@ import { Group, MathUtils, PerspectiveCamera, Vector3, type Texture } from 'thre
 import { Connection, ticket } from './net/connection.ts';
 import { Pilot, type Pose } from './net/pilot.ts';
 import { cleanName, isCode, type FromServer } from './net/protocol.ts';
-import { collapsesAt, seaOf, swell, type Fall } from './sim/calving.ts';
+import { collapsesAt, seaOf, waterAt, type Fall } from './sim/calving.ts';
 import { COURSES, courseOf } from './sim/courses.ts';
 import { leapAt } from './sim/fish.ts';
 import { boostPower, drifts, DT, encode, fallsOf, isFlying, lapOf, LAST_CALL, LAPS, MAX_PLAYERS, newRace, ranking, RATE, slipstream, speedOf, type Race } from './sim/race.ts';
@@ -173,7 +173,7 @@ function follow(p: Pose, slip: number, speed: number, boost: number, seconds: nu
   // The camera goes up and down with the boat, and never into a wave.
   heave = damp(heave, Math.max(-0.4, (views.get(room!.grid[watched]!)?.lift ?? 0) * 0.8), 6, seconds);
   soar = damp(soar, p.y * 0.8, 7, seconds);
-  const x = p.x - s * back, z = p.z - c * back; eye.set(x, Math.max(3.5 + heave + soar, swell(falls, x, z, 9).h + 1.6), z); aim.set(p.x + s * 5, 1.15 + heave + soar, p.z + c * 5);
+  const x = p.x - s * back, z = p.z - c * back; eye.set(x, Math.max(3.5 + heave + soar, waterAt(falls, x, z, 9) + 1.6), z); aim.set(p.x + s * 5, 1.15 + heave + soar, p.z + c * 5);
   eye.y += Math.sin(now * 61) * shake * 0.12; eye.x += Math.sin(now * 47) * shake * 0.12;
   camera.position.copy(eye); camera.lookAt(aim);
 }
@@ -254,7 +254,7 @@ function frame(stamp: number) {
   }
   const race = pilot?.race ?? null, part = due / DT;
   falls = race ? fallsOf(race, race.tick - 1 + part) : seaOf(course, now * RATE); collapses = race ? collapsesAt(race.great, race.tick - 1 + part) : [];
-  spray.level = (x, z) => swell(falls, x, z, 9).h;
+  spray.level = (x, z) => waterAt(falls, x, z, 9);
   // The ground shakes when ice hits the water near by.
   for (const f of falls) if (f.t > (f.big ? -1.5 : 0) && f.t < (f.big ? 1.5 : 0.12)) shake = Math.max(shake, (f.big && f.t < 0 ? 0.6 : 1.1) - Math.hypot(f.spot.x - camera.position.x, f.spot.z - camera.position.z) / 70);
   if (race && pilot) {
