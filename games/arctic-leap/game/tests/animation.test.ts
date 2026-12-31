@@ -52,6 +52,40 @@ test('running off after a landing cuts the landing short', () => {
   expect(play(0.6, { mode: 'ice' }, BEAR.runSpeed).run).toBeCloseTo(1);
 });
 
+test('outgoing landing continues recovering during an early gait transition', () => {
+  const { frame, animation } = setup();
+  const land = () => animation.snapshot().clips.clips.find(c => c.name === 'land')!;
+  frame(0.5, { mode: 'air' });
+  frame(0.34, { mode: 'ice' }, BEAR.runSpeed);
+  const before = land();
+  expect(before.weight).toBeCloseTo(1);
+  const mixed = frame(0.04, {}, BEAR.runSpeed);
+  expect(mixed.run).toBeCloseTo(1/3);
+  expect(mixed.land).toBeCloseTo(2/3);
+  expect(land().time).toBeCloseTo(before.time + 0.04, 8);
+  const paused = land();
+  frame(0.1, {}, BEAR.runSpeed, 0);
+  expect(land()).toEqual(paused);
+  frame(0.04, {}, BEAR.runSpeed);
+  expect(land().time).toBeCloseTo(before.time + 0.08, 8);
+  expect(frame(0.04, {}, BEAR.runSpeed).run).toBeCloseTo(1);
+});
+
+test('completed climb samples its terminal pose before blending into idle', () => {
+  const { frame, animation } = setup();
+  const climb = { time: RECOVERY.climbTime - 2*DT, from: { x: 0, z: -1 }, to: { x: 0, z: 0 } };
+  frame(0.2, { mode: 'climb', climb });
+  const action = () => animation.snapshot().clips.clips.find(c => c.name === 'climb')!;
+  expect(action().time).toBeCloseTo(LENGTHS.climb - 2*DT, 8);
+  expect(action().weight).toBeCloseTo(1);
+  const weights = frame(DT, { mode: 'ice', climb: { ...climb, time: RECOVERY.climbTime } });
+  expect(weights.climb).toBeGreaterThan(0);
+  expect(weights.idle).toBeGreaterThan(0);
+  expect(action().time).toBeCloseTo(LENGTHS.climb - 1e-4, 8);
+  frame(DT, {});
+  expect(action().time).toBeCloseTo(LENGTHS.climb - 1e-4, 8);
+});
+
 test('blends never stretch or shrink the pose: the weights add up to one', () => {
   const { play } = setup();
   for (const [change, speed] of [[{}, 1], [{ charge: 0.1 }, 0], [{ charge: -1, mode: 'air' }, 0], [{ catchTime: 0.3 }, 0], [{ mode: 'swim' }, 0]] as const)
