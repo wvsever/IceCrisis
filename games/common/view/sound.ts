@@ -1,19 +1,11 @@
+import { Synth } from '../../../arctic-engine/audio/synth.ts';
+
 /** All sound is made in code; there are no recordings. Nothing is told by sound alone. */
-export class Sound {
-  private ctx: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer; private wind!: { gain: GainNode; filter: BiquadFilterNode }; muted = false; private volume = 0.7;
-  set level(v: number) { this.volume = v; this.set(); }
-  mute(on: boolean) { this.muted = on; this.set(); }
-  private set() { if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.05); }
-  /** Browsers only allow this after a click or a key. */
-  start() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
-    const c = this.ctx = new AudioContext(); this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : this.volume; this.out.connect(c.createDynamicsCompressor()).connect(c.destination);
-    this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); for (let n = 0; n < d.length; n++) d[n] = Math.random() * 2 - 1;
-    const s = c.createBufferSource(), filter = c.createBiquadFilter(), gain = c.createGain(); s.buffer = this.noise; s.loop = true; filter.type = 'bandpass'; filter.frequency.value = 420; filter.Q.value = 0.7; gain.gain.value = 0.03; s.connect(filter).connect(gain).connect(this.out); s.start(); this.wind = { gain, filter };
-  }
+export class Sound extends Synth {
+  private wind!: ReturnType<Synth['steady']>;
+  constructor() { super({ level: 0.7, rise: (s) => Math.min(0.05, s * 0.15) }); }
+  protected override build() { this.wind = this.steady('bandpass', 420, 0.7, 0.03); }
   storm(v: number) { if (this.ctx) { this.wind.gain.gain.setTargetAtTime(0.025 + v * 0.16, this.ctx.currentTime, 0.8); this.wind.filter.frequency.setTargetAtTime(380 + v * 500, this.ctx.currentTime, 0.8); } }
-  private hiss(at: number, seconds: number, type: BiquadFilterType, from: number, to: number, loud: number) { const c = this.ctx!, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + at; s.buffer = this.noise; s.loop = true; f.type = type; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + seconds); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, loud), t + Math.min(0.05, seconds * 0.15)); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random()); s.stop(t + seconds + 0.05); }
-  private tone(at: number, seconds: number, from: number, to: number, loud: number, type: OscillatorType = 'sine') { const c = this.ctx!, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at; o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + seconds); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(loud, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds); o.connect(g).connect(this.out); o.start(t); o.stop(t + seconds + 0.05); }
   /** `loud` from 0 to 1. */
   play(name: 'step' | 'splash' | 'crack' | 'break' | 'count' | 'go' | 'good' | 'win' | 'lose' | 'call' | 'ping', loud = 1) {
     if (!this.ctx || loud <= 0.01) return;

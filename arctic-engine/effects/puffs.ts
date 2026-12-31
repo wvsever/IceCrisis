@@ -2,8 +2,7 @@
 import { BufferAttribute, DataTexture, DoubleSide, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, RGBAFormat, type Texture } from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import { cameraPosition, cos, dot, length, max, mix, positionGeometry, select, sin, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { hazed } from '../../../../../arctic-engine/picture/film.ts';
-import { depthOf, dusted, RIGHT, sunny, SUNWAY, UP, BACK, type Float, type Vec2, type Vec3, type Vec4 } from './powder-land.ts';
+import { BACK, depthOf, dusted, RIGHT, sunny, UP, type Float, type Snowfield, type Vec2, type Vec3, type Vec4 } from './snowfield.ts';
 
 const POINTS = 80, DEEP = 40, KINDS = 2;
 let made: { sides: Texture; rest: Texture } | null = null;
@@ -52,9 +51,9 @@ export interface Puff {
   /** Whether the rest of the cloud is between this puff and the sun: -1 on the far side, 1 on the near side. */ facing: Float;
   /** Wider than high by this much. */ long?: number;
 }
-/** Draws puffs. `land` reads the map of the land. All light is worked out for each corner; a pixel only reads the two pictures. */
-export function puffMesh(count: number, order: number, land: (at: Vec2) => Vec4, { at, size, alpha, turn, kind, facing, long = 1 }: Puff) {
-  const { sides, rest } = puffs(), centre = at.toVar(), wide = size.toVar(), away = depthOf(centre).toVar(), here = land(centre.xz).toVar();
+/** Draws puffs. All light is worked out for each corner; a pixel only reads the two pictures. */
+export function puffMesh(count: number, order: number, field: Snowfield, { at, size, alpha, turn, kind, facing, long = 1 }: Puff) {
+  const { land } = field, SUNWAY = vec3(field.sun.x, field.sun.y, field.sun.z), { sides, rest } = puffs(), centre = at.toVar(), wide = size.toVar(), away = depthOf(centre).toVar(), here = land(centre.xz).toVar();
   // The camera drives through its own cloud: what is close to it has to be as good as gone.
   const near = smoothstep(wide.mul(0.35).add(1.2), wide.mul(0.7).add(4.6), away), solid = alpha.mul(near).toVar(), shown = select(solid.greaterThan(0.004), wide, 0);
   const c = cos(turn).toVar(), s = sin(turn).toVar(), p = positionGeometry.xy, spun = vec2(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c)));
@@ -65,7 +64,7 @@ export function puffMesh(count: number, order: number, land: (at: Vec2) => Vec4,
   const sx = dot(SUNWAY, RIGHT).toVar(), sy = dot(SUNWAY, UP).toVar(), l = vec2(sx.mul(c).add(sy.mul(s)), sy.mul(c).sub(sx.mul(s))).toVar(), lz = dot(SUNWAY, BACK).toVar(), sq = l.mul(l).toVar();
   const four = varying(vec4(select(l.x.greaterThan(0), sq.x, 0), select(l.x.greaterThan(0), 0, sq.x), select(l.y.greaterThan(0), sq.y, 0), select(l.y.greaterThan(0), 0, sq.y))) as unknown as Vec4;
   const two = varying(vec2(select(lz.greaterThan(0), lz.mul(lz), 0), select(lz.greaterThan(0), 0, lz.mul(lz)))) as unknown as Vec2;
-  const { bright, dark } = dusted(centre, sunny(here, centre.y)), day = varying(bright) as unknown as Vec3, shade = varying(dark) as unknown as Vec3;
+  const { bright, dark } = dusted(field, centre, sunny(here, centre.y)), day = varying(bright) as unknown as Vec3, shade = varying(dark) as unknown as Vec3;
   const cell = varying(vec2(kind.mul(3.999).floor().mod(2), kind.mul(1.999).floor()).add(positionGeometry.xy.add(0.5).clamp(0.01, 0.99)).div(2)) as unknown as Vec2;
   const look = varying(vec4(solid, over.div(max(wide.mul(0.3), 0.12)), facing.mul(0.42).add(0.08), 0)) as unknown as Vec4;
   const m = new NodeMaterial(); m.transparent = true; m.depthWrite = false; m.fog = false; m.name = 'Snow dust';
@@ -75,12 +74,12 @@ export function puffMesh(count: number, order: number, land: (at: Vec2) => Vec4,
   const g = octagon(); g.instanceCount = count; const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = order; return mesh;
 }
 /** The shade that a cloud throws on the snow: one soft spot under some of its puffs, moved away from the sun. */
-export function shadeMesh(count: number, order: number, land: (at: Vec2) => Vec4, { at, size, alpha }: Pick<Puff, 'at' | 'size' | 'alpha'>) {
-  const centre = at.toVar(), high = max(centre.y.sub(land(centre.xz as Vec2).x), 0), under = centre.xz.sub(vec2(SUNWAY.x, SUNWAY.z).div(SUNWAY.y).mul(high)).toVar(), here = land(under as Vec2).toVar();
+export function shadeMesh(count: number, order: number, field: Snowfield, { at, size, alpha }: Pick<Puff, 'at' | 'size' | 'alpha'>) {
+  const { land } = field, SUNWAY = vec3(field.sun.x, field.sun.y, field.sun.z), centre = at.toVar(), high = max(centre.y.sub(land(centre.xz as Vec2).x), 0), under = centre.xz.sub(vec2(SUNWAY.x, SUNWAY.z).div(SUNWAY.y).mul(high)).toVar(), here = land(under as Vec2).toVar();
   // No shade in the shade. High up the light comes around it.
   const solid = alpha.mul(smoothstep(-0.7, 0.35, here.x.sub(here.y))).div(high.mul(0.35).add(1)).mul(smoothstep(75, 45, length(centre.sub(cameraPosition)))).toVar(), p = positionGeometry.xy.mul(select(solid.greaterThan(0.004), size.mul(1.15), 0)), spot = under.add(p).toVar(), m = new NodeMaterial();
   m.name = 'Shade of snow dust'; m.transparent = true; m.depthWrite = false; m.fog = false; m.positionNode = vec3(spot.x, land(spot as Vec2).x.add(0.07), spot.y);
   const look = varying(vec3(positionGeometry.xy.mul(2), solid)) as unknown as Vec3, round = dot(look.xy, look.xy).oneMinus().max(0), mask = look.z.mul(round).mul(round).toVar();
-  m.maskNode = mask.greaterThan(0.004); m.colorNode = vec4(varying(hazed(vec3(0.44, 0.56, 0.74) as unknown as Vec3)), mask);
+  m.maskNode = mask.greaterThan(0.004); m.colorNode = vec4(varying(field.hazed(vec3(0.44, 0.56, 0.74) as unknown as Vec3)), mask);
   const g = octagon(); g.instanceCount = count; const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = order; m.side = DoubleSide; return mesh;
 }

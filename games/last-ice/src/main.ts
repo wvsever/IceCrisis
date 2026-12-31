@@ -1,6 +1,8 @@
 import './style.css';
 import { Color } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
+import { Capture } from '../../../arctic-engine/input/capture.ts';
+import { Held } from '../../../arctic-engine/input/held.ts';
 import { Sound } from './audio';
 import { DT, Game, LEVELS, REST, type Event, type Input, type Save } from './sim/game';
 import type { V3 } from './sim/solid';
@@ -40,7 +42,7 @@ let failure = '', fault = '', frames = 0;
 /** Drawing has stopped. A reload brings everything back, with the game where it was last saved; after the second loss it uses the other backend. */
 const { lost, avoid } = recovery({ key: 'last-ice:graphics', requested, backend: () => graphics?.backend ?? null, stopped(why, reload) {
   if (failure) return;
-  failure = why; console.error(`The graphics card is lost: ${why}`); playing = false; sound.pause(true); if (document.pointerLockElement) document.exitPointerLock();
+  failure = why; console.error(`The graphics card is lost: ${why}`); playing = false; sound.pause(true); mouse.release();
   if (reload) { location.reload(); return; }
   menu.hidden = false; hud.hidden = true; busy(true); start.textContent = 'The graphics card has stopped'; $('pitch').textContent = 'Reload the page to go on where the game was last saved.';
 } });
@@ -99,37 +101,34 @@ async function prepared(): Promise<boolean> {
 }
 /** Opens a level and starts it. The browser hands over the mouse and the sound only while it still remembers the click. */
 function begin(level: number) {
-  playing = false; hud.hidden = true; lock(); sound.start(); sound.pause(true); const there = open(undefined, level);
+  playing = false; hud.hidden = true; mouse.ask(); sound.start(); sound.pause(true); const there = open(undefined, level);
   // If the graphics card is lost from here on, the reload comes back to this level.
   if (level > 1) keep();
   void there.then((yes) => { if (!yes) return; if (document.hidden || !document.hasFocus()) welcome('Start'); else play(); });
 }
 /** The menu before a level. Also when the player went away while it was prepared. */
-function welcome(word: string) { if (document.pointerLockElement) document.exitPointerLock(); menu.hidden = false; start.textContent = word; labels(); $('pitch').textContent = game.level.pitch; start.focus(); }
+function welcome(word: string) { mouse.release(); menu.hidden = false; start.textContent = word; labels(); $('pitch').textContent = game.level.pitch; start.focus(); }
 
 // ---- Buttons ----
-const down = new Set<string>();
+const down = new Held();
 let roarClick = false, playing = false, ending = -1;
-const wants = (...codes: string[]) => codes.some((c) => down.has(c));
+const wants = (...codes: string[]) => down.on(...codes);
 addEventListener('keydown', (e) => {
   if (!playing) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { pause(); return; }
   if (/^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault();
   if (e.code === 'KeyM' && !e.repeat) mute();
-  down.add(e.code);
+  down.press(e.code);
 });
-addEventListener('keyup', (e) => down.delete(e.code));
-addEventListener('blur', () => { down.clear(); pause(); });
+addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-let dragging = false, lockedOnce = false;
-const lock = () => { if (document.pointerLockElement !== canvas) try { void Promise.resolve(canvas.requestPointerLock()).catch(() => {}); } catch { /* Dragging works too. */ } };
+let dragging = false; const mouse = new Capture(() => canvas, () => { if (playing) pause(); });
 function aim(on: HTMLCanvasElement) {
-  on.addEventListener('pointerdown', () => { if (!playing) return; if (document.pointerLockElement === canvas) roarClick = true; else { dragging = true; lock(); } });
+  on.addEventListener('pointerdown', () => { if (!playing) return; if (mouse.held) roarClick = true; else { dragging = true; mouse.ask(); } });
   on.addEventListener('wheel', (e) => { e.preventDefault(); if (playing) follow.look(e.deltaX * 0.003, e.deltaY * 0.0015); }, { passive: false });
 }
 addEventListener('pointerup', () => { dragging = false; });
-addEventListener('pointermove', (e) => { if (playing && (dragging || document.pointerLockElement === canvas)) follow.look(e.movementX * 0.0024, e.movementY * 0.0021); });
-document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === canvas) lockedOnce = true; else if (lockedOnce && playing) pause(); });
+addEventListener('pointermove', (e) => { if (playing && (dragging || mouse.held)) follow.look(e.movementX * 0.0024, e.movementY * 0.0021); });
 
 function read(seconds: number): Input {
   const right = +wants('KeyD') - +wants('KeyA'), ahead = +wants('KeyW', 'ArrowUp') - +wants('KeyS', 'ArrowDown');
@@ -146,12 +145,12 @@ function pause() {
   playing = false; down.clear(); menu.hidden = false; hud.hidden = true; story.classList.remove('on');
   start.textContent = 'Continue'; labels(); $('pitch').textContent = game.objective() || 'Paused';
   sound.pause(true);
-  if (document.pointerLockElement) document.exitPointerLock();
+  mouse.release();
   start.focus();
 }
 function play() {
-  menu.hidden = true; hud.hidden = false; playing = true; lockedOnce = document.pointerLockElement === canvas; down.clear();
-  sound.start(); lock(); canvas.focus();
+  menu.hidden = true; hud.hidden = false; playing = true; down.clear();
+  sound.start(); mouse.ask(); canvas.focus();
   if (game.time < 0.5) { tell(game.level.opening, 5); }
 }
 start.addEventListener('click', () => { if (ending >= 0) { const next = game.level.id % LEVELS.length + 1; ending = -1; begin(next); return; } play(); });
@@ -217,7 +216,7 @@ function keep() { store({ save: game.save() }); }
 // ---- The end ----
 function finish() {
   ending = 0; store({ save: undefined }); lines.length = 0; lineLeft = 0; hud.hidden = true; sound.play('finale');
-  if (document.pointerLockElement) document.exitPointerLock();
+  mouse.release();
 }
 function finale(dt: number) {
   const before = ending, passed = (t: number) => before < t && ending >= t;

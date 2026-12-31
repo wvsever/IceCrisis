@@ -8,6 +8,7 @@ on:
       - '!arctic-engine/tests/**'
       - 'games/last-ice/**'
       - 'games/arctic-leap/game/public/models/**'
+      - 'tools/assets/vite.ts'
       - '.github/workflows/last-ice.yml'
 permissions:
   contents: read

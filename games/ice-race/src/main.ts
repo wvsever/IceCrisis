@@ -11,6 +11,7 @@ import type { SnowCourse } from './sim/snow-course.ts';
 import type { Course } from './sim/track.ts';
 import { Sound } from './sound.ts';
 import './style.css';
+import { Held } from '../../../arctic-engine/input/held.ts';
 import { gamepad } from './pad.ts';
 import { LapBook } from './laps.ts';
 import { call, get, newHud, ordinal, showLaps, showLoading, showRace, showRoom, text, time as clock } from './ui.ts';
@@ -148,17 +149,15 @@ const opening = openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, l
 opening.catch(() => { /* Handled where it is awaited. */ });
 
 // ---- Keys ----
-const held = new Set<string>(), KEYS: Record<string, string> = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'space', KeyE: 'boost', KeyR: 'back' };
+const held = new Held(), KEYS: Record<string, string> = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'space', KeyE: 'boost', KeyR: 'back' };
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return;
   sound.start();
   if (e.code === 'KeyM' && !e.repeat) sound.mute(!sound.muted);
-  if (KEYS[e.code]) { held.add(e.code); if (room?.phase === 'race') e.preventDefault(); }
+  if (KEYS[e.code]) { held.press(e.code); if (room?.phase === 'race') e.preventDefault(); }
 });
-addEventListener('keyup', (e) => held.delete(e.code));
-addEventListener('blur', () => held.clear());
 let pad = gamepad();
-const down = (what: string) => [...held].some((k) => KEYS[k] === what), gas = () => (down('brake') ? -1 : down('gas') ? 1 : pad.gas), wheel = () => Number(down('right')) - Number(down('left')) || pad.wheel, space = () => down('space') || pad.space;
+const down = (what: string) => [...held.codes].some((k) => KEYS[k] === what), gas = () => (down('brake') ? -1 : down('gas') ? 1 : pad.gas), wheel = () => Number(down('right')) - Number(down('left')) || pad.wheel, space = () => down('space') || pad.space;
 const keys = () => encode(gas(), wheel(), space(), down('boost') || pad.boost, down('back') || pad.back);
 
 // ---- Drawing ----
