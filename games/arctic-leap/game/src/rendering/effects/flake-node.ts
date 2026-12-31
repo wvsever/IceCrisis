@@ -4,7 +4,7 @@ import {
   cameraPosition, cameraProjectionMatrix, cameraViewMatrix, float, fract, instanceIndex, max, mix, positionGeometry,
   smoothstep, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { underSky, type LightProfile } from '../light';
+import { skyShade, type LightProfile } from '../light';
 import type { EffectUniforms } from './materials';
 import type { ComputeSnowfall } from './snowfall-compute';
 import { snowLayer } from './snowfall-layers';
@@ -45,7 +45,7 @@ export function flakeNodeMaterial(uniforms: EffectUniforms, light: LightProfile,
   // Lit by the sky and the sun; bright against the sun, with a flash when a flat side turns past it.
   const toSun = vec3(sun.direction.x, sun.direction.y, sun.direction.z), through = at.sub(cameraPosition).normalize().dot(toSun).clamp(0, 1).pow(6);
   const flash = smoothstep(0.93, 1, turn.mul(1.7).sin());
-  const lit = vec3(sun.color.r, sun.color.g, sun.color.b).mul(vec3(...SNOW_TINT)).mul(flash.mul(1.2).add(through.mul(2)).add(0.66)).add(vec3(...underSky(light, 0.20, 0.28, 0.38)));
+  const lit = vec3(sun.color.r, sun.color.g, sun.color.b).mul(vec3(...SNOW_TINT)).mul(flash.mul(1.2).add(through.mul(2)).add(0.66)).add(vec3(...skyShade(light)));
   material.colorNode = mix(varying(lit), vec3(light.haze.r, light.haze.g, light.haze.b), smoothstep(30, 420, varying(distance)));
   const p = varying(positionGeometry.xy.mul(2)), bead = float(1).sub(p.dot(p)).clamp(0, 1);
   // Soft to its middle, or it would look like a paper disc.

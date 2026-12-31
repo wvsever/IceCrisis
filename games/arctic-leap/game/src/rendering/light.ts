@@ -140,6 +140,14 @@ export const underSky = (light: LightProfile, r: number, g: number, b: number): 
   return [r * fill[0], g * fill[1], b * fill[2]];
 };
 
+/** Light of the sky in the shade of something small and white in the air, for WebGPU. A clear sky makes it blue. Under thick cloud it has the grey of the clouds,
+ * or snow and spray would glow in the blue of a sky that is not there. */
+export function skyShade(light: LightProfile): Radiance {
+  if (!light.greyAir) return underSky(light, 0.20, 0.28, 0.38);
+  const { horizon, middle, zenith } = light.sky;
+  return [0, 1, 2].map((i) => 0.44 * (0.15 * horizon[i]! + 0.45 * middle[i]! + 0.40 * zenith[i]!)) as unknown as Radiance;
+}
+
 /** What a white, evenly scattering speck returns under this sun and sky: half the sun, and the shade of the sky. */
 export function speckLight(light: LightProfile): Radiance {
   const { r, g, b } = light.sun.color, shade = underSky(light, 0.20, 0.28, 0.38);

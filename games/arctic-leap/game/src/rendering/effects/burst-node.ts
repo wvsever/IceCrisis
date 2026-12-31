@@ -4,7 +4,7 @@ import {
   cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, floor, fract, max, min, mix, positionGeometry,
   select, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { markShare, underSky, type LightProfile } from '../light';
+import { markShare, skyShade, underSky, type LightProfile } from '../light';
 import { coverStrength, groundLight } from '../picture-mix';
 import type { ComputeBursts } from './burst-compute';
 import { BURST, PULL, SNOW_TINT } from './burst-kinds';
@@ -105,7 +105,9 @@ export function burstNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamS
   const isDrop = kinds(BURST.drop), isChunk = kinds(BURST.chunk), isGrain = kinds(BURST.grain), isSheet = kinds(BURST.sheet), isPowder = kinds(BURST.powder);
   const isShade = kinds(BURST.shade), isMist = kinds(BURST.mist), isBreath = kinds(BURST.breath), isPuff = isPowder.add(isMist).add(isBreath);
 
-  const sunLight = vec3(sun.color.r, sun.color.g, sun.color.b), skyLight = vec3(...underSky(light, 0.20, 0.28, 0.38));
+  const sunLight = vec3(sun.color.r, sun.color.g, sun.color.b), skyLight = vec3(...skyShade(light));
+  // Water takes the red out of the blue light of a clear sky. In grey light spray is as grey as foam.
+  const tint = (r: number, g: number, b: number) => light.greyAir ? vec3(0.88, 1, 1.03) : vec3(r, g, b);
   // A lump is round; what is only a few pixels large would lose the slopes of the texture.
   const slope = puff.rg.mul(2).sub(1).mul(float(1).sub(isChunk.mul(0.1))).add(p.mul(isChunk).mul(0.5)), normal = vec3(slope, max(float(1).sub(slope.dot(slope)), 0).sqrt());
   const lit = normal.dot(vSun).mul(mix(float(0.7), float(0.45), isPuff)).add(mix(float(0.45), float(0.28), isChunk)).clamp(0, 1);
@@ -118,12 +120,12 @@ export function burstNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamS
   // A drop is a lens: mostly the water and the sky behind it, and now and then the sun in its middle.
   const share = markShare(light), behind = groundLight('water', share), seen = vec3(behind.steep.r, behind.steep.g, behind.steep.b).mul(share);
   const core = vFlash.mul(smoothstep(0.45, 0.95, bead));
-  const wet = seen.mul(0.8).add(sunLight.mul(vec3(...SNOW_TINT)).mul(core.mul(vThrough.mul(9).add(1.7)).add(vThrough.mul(1.6)).add(vGlow.mul(0.95)).add(0.2))).add(skyLight.mul(vec3(0.85, 1.1, 1.15)));
+  const wet = seen.mul(0.8).add(sunLight.mul(vec3(...SNOW_TINT)).mul(core.mul(vThrough.mul(9).add(1.7)).add(vThrough.mul(1.6)).add(vGlow.mul(0.95)).add(0.2))).add(skyLight.mul(tint(0.85, 1.1, 1.15)));
   const web = smoothstep(vU.mul(0.42).add(0.26), vU.mul(0.42).add(0.56), puff.a);
-  const veil = seen.add(sunLight.mul(vec3(...SNOW_TINT)).mul(web.mul(0.6).add(0.1).add(vThrough.mul(1.7)))).add(skyLight.mul(vec3(0.6, 1.2, 1.25)));
-  const vapour = sunLight.mul(vec3(0.72, 0.95, 1.12)).mul(lit.mul(0.35).add(0.35).add(vThrough.mul(1.5))).add(skyLight.mul(vec3(1, 1.1, 1.15)));
+  const veil = seen.add(sunLight.mul(vec3(...SNOW_TINT)).mul(web.mul(0.6).add(0.1).add(vThrough.mul(1.7)))).add(skyLight.mul(tint(0.6, 1.2, 1.25)));
+  const vapour = sunLight.mul(vec3(0.72, 0.95, 1.12)).mul(lit.mul(0.35).add(0.35).add(vThrough.mul(1.5))).add(skyLight.mul(tint(1, 1.1, 1.15)));
   const color = snow.mul(isChunk.add(isPowder)).add(crystal.mul(isGrain)).add(wet.mul(isDrop)).add(veil.mul(isSheet))
-    .add(vapour.mul(isMist.add(isBreath))).add(vec3(...underSky(light, 0.10, 0.19, 0.38)).mul(isShade));
+    .add(vapour.mul(isMist.add(isBreath))).add((light.greyAir ? skyLight.mul(0.6) : vec3(...underSky(light, 0.10, 0.19, 0.38))).mul(isShade));
   material.colorNode = mix(color, vec3(light.haze.r, light.haze.g, light.haze.b), smoothstep(40, 420, varying(distance)));
 
   const streak = smoothstep(0, 0.75, bead);
@@ -136,7 +138,7 @@ export function burstNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamS
   const cover = mix(drip, circle, vFlat).mul(isDrop).add(streak.mul(isGrain)).add(lump.mul(isChunk)).add(web.mul(bead.sqrt()).mul(isSheet))
     .add(cloud.mul(isPuff).mul(over)).add(bead.mul(bead).mul(isShade)).mul(vStrength).clamp(0, 1);
   // Water in the air is seen against water, and breath against what lies further away. Mixed as light they would be much too dense.
-  const speck = new Color(sun.color.r * 0.7, sun.color.g * 0.7, sun.color.b * 0.7).add(new Color(...underSky(light, 0.2, 0.28, 0.38)));
+  const speck = new Color(sun.color.r * 0.7, sun.color.g * 0.7, sun.color.b * 0.7).add(new Color(...skyShade(light)));
   const weight = varying(mix(mix(float(1), float(coverStrength(speck, behind.steep, share)), water.mul(onWater)), float(coverStrength(speck, behind.flat, share)), breath));
   material.opacityNode = mixedCoverNode(cover, weight);
 

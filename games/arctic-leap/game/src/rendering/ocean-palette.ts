@@ -48,9 +48,11 @@ export function waterLight(light: LightProfile): WaterLight {
     const fill = nightFill(light);
     return { body: fill, foam: each((i) => OCEAN.froth[i]! * 0.8 * fill[i]!), direct: 1, sun: 1 };
   }
+  // Grey light alone makes foam look pink beside the blue water, whose light also comes up through its bubbles.
+  const below = light.greyAir ? [0.90, 1, 1.05] : [1, 1, 1];
   return {
     body: each((i) => ((now.sun[i]! + now.sky[i]!) / (day.sun[i]! + day.sky[i]!)) ** USED),
-    foam: each((i) => (FOAM_ALBEDO / Math.PI) * (colour[i]! * sun.intensity * (up + (1 - up) * UPRIGHT) + now.sky[i]!)),
+    foam: each((i) => (FOAM_ALBEDO / Math.PI) * (colour[i]! * sun.intensity * (up + (1 - up) * UPRIGHT) + now.sky[i]!) * below[i]!),
     direct: share(now) / share(day), sun: sun.intensity / DAYLIGHT.sun.intensity,
   };
 }
