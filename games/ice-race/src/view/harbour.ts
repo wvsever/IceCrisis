@@ -1,17 +1,19 @@
 /** The landscape of Harbour Run: quays with a village on the slope behind them, a freight quay, jetties, and the open sea of ice outside. */
-import { BoxGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
 import { HARBOUR } from '../sim/harbour.ts';
 import { swell } from '../sim/calving.ts';
 import { Air, type Flight } from './air.ts';
 import { hung } from './banner.ts';
 import { rough } from './calving.ts';
-import { box, lighthouse, pole } from './coast.ts';
+import { lighthouse } from './coast.ts';
+import { GEAR } from './harbour-gear.ts';
 import { openObjects, type Objects } from './harbour-objects.ts';
-import { SIZES, SPOTS, type Thing } from './harbour-plan.ts';
+import { SIZES, SPOTS, type Spot, type Thing } from './harbour-plan.ts';
 import { iceMaterial } from './ice.ts';
-import { mountains, surface } from './land.ts';
+import { bar, Kit, ring, rod, rope, Yard } from './kit.ts';
+import { mountains } from './land.ts';
 import { NOISE } from './noise.ts';
+import { bent, bollard, gantry, quay } from './quays.ts';
 import type { Setting } from './setting.ts';
 
 const { bank, between, LENGTH, nearest, pointAt } = HARBOUR;
@@ -20,7 +22,7 @@ const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math
 const within = (s: number, from: number, to: number, soft = 6) => { const half = ((to - from) * LENGTH) / 2; return 1 - smooth(half - soft, half, Math.abs(between(((from + to) / 2) * LENGTH, s))); };
 /** Built quays: from and to on the lap, and the side. */
 const QUAYS = [[-0.115, 0.165, 1], [-0.105, 0.16, -1], [0.39, 0.447, 1], [0.385, 0.447, -1]] as const;
-const quay = (s: number, side: number) => QUAYS.reduce((most, [from, to, way]) => (way === side ? Math.max(most, within(s, from, to, 1)) : most), 0);
+const quayAt = (s: number, side: number) => QUAYS.reduce((most, [from, to, way]) => (way === side ? Math.max(most, within(s, from, to, 1)) : most), 0);
 /** Out here the harbour is open to the ice. */
 const outside = (s: number, side: number) => (side > 0 ? within(s, 0.465, 0.6, 12) : 0);
 const LIGHT = { x: 52, z: -104 } as const;
@@ -28,8 +30,8 @@ const LIGHT = { x: 52, z: -104 } as const;
 let objects: Objects | null = null;
 
 export const HARBOUR_SETTING: Setting = {
-  course: HARBOUR, quay,
-  stony: (s, side) => 0.9 - 0.35 * quay(s, side) - 0.75 * outside(s, side),
+  course: HARBOUR, quay: quayAt,
+  stony: (s, side) => 0.9 - 0.35 * quayAt(s, side) - 0.75 * outside(s, side),
   level: (s, side) => 1 - outside(s, side), deepIce: () => 0,
   // The village stands on a slope, so its rows show above each other.
   raise: (s, side, inland) => (1 - outside(s, side)) * (1 + (side > 0 ? 4.5 * within(s, -0.14, 0.19, 14) * smooth(17, 42, inland) : 0)),
@@ -44,31 +46,36 @@ export const HARBOUR_SETTING: Setting = {
     let seed = 17; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     show(mountains(), iceMaterial(noise, { light: 0x66717d, deep: 0x343e48, glow: 0, rough: 0.7, snow: 1, scale: 0.16, geology: 'rock' }), false);
 
-    // Everything of the plan. Buoys are on their own, as they move.
-    const things = new Map<Thing, Matrix4[]>(), buoys: { root: Group; x: number; z: number; turn: number }[] = [];
+    // Everything of the plan. Houses stand by kind; the rest is gathered and drawn by what it is made of. Buoys are on their own, as they move.
+    const things = new Map<Thing, Matrix4[]>(), count = new Map<Thing, number>(), yard = new Yard(), moored: { spot: Spot; at: Matrix4; lines: readonly Vector3[] }[] = [], floats = new Yard(1e4), buoys: { root: Group; x: number; z: number; turn: number }[] = [];
+    floats.add(GEAR.buoy!(0).kit); const float = floats.build(noise);
     for (const p of SPOTS) {
-      if (p.thing === 'buoy') { const g = new Group(); g.add(objects!.place('buoy', [new Matrix4()])); g.position.set(p.x, 0, p.z); g.rotation.order = 'YXZ'; root.add(g); buoys.push({ root: g, x: p.x, z: p.z, turn: p.turn }); continue; }
-      things.set(p.thing, [...(things.get(p.thing) ?? []), stood(p.x, p.afloat ? 0 : height(p.x, p.z), p.z, p.turn)]);
+      if (p.thing === 'buoy') { const g = new Group(); g.add(float.clone()); g.position.set(p.x, 0, p.z); g.rotation.order = 'YXZ'; root.add(g); buoys.push({ root: g, x: p.x, z: p.z, turn: p.turn }); continue; }
+      const at = stood(p.x, p.afloat ? 0 : height(p.x, p.z), p.z, p.turn), make = GEAR[p.thing], n = count.get(p.thing) ?? 0;
+      if (!make) { things.set(p.thing, [...(things.get(p.thing) ?? []), at]); continue; }
+      count.set(p.thing, n + 1); const { kit, lines } = make(n); yard.add(kit.move(at)); if (lines) moored.push({ spot: p, at, lines });
     }
     for (const [thing, at] of things) root.add(objects!.place(thing, at));
 
-    // The quays: a wall with a coping, timber fenders and bollards.
-    const concrete = iceMaterial(noise, { light: 0x8b8a85, deep: 0x4a4b4a, glow: 0, rough: 0.85, snow: 0.35 }), timber = new MeshStandardMaterial({ color: 0x4d4032, roughness: 0.9 }), iron = new MeshStandardMaterial({ color: 0x25292c, roughness: 0.6 }), walls: BufferGeometry[] = [], posts: Matrix4[] = [], bollards: Matrix4[] = [];
-    concrete.side = DoubleSide;
-    for (const [from, to, side] of QUAYS) {
-      const s0 = from * LENGTH, long = Math.round((to - from) * LENGTH), at: number[] = [], profile = [[4, -1.6], [-0.12, -1.6], [-0.12, 1.62], [-0.3, 1.62], [-0.3, 2], [0.75, 2], [0.75, 1.3]] as const;
-      for (let n = 0; n <= long; n++) for (const [off, y] of profile) { const p = pointAt(s0 + n, side * (bank(s0 + n, side).edge + off)); at.push(p.x, y, p.z); }
-      walls.push(surface(at, profile.length - 1, long, true));
-      // The ends are closed.
-      for (const n of [0, long]) { const ring = at.slice(n * profile.length * 3, (n + 1) * profile.length * 3); walls.push(surface([...ring.slice(3, 6), ...ring.slice(0, 3), ...ring.slice(12, 15), ...ring.slice(18, 21)], 1, 1, true)); }
-      for (let n = 1; n < long; n += 3) { const p = pointAt(s0 + n, side * (bank(s0 + n, side).edge - 0.32)); posts.push(stood(p.x, 0.3, p.z, Math.atan2(p.tx, p.tz))); if (n % 9 === 1) { const b = pointAt(s0 + n, side * (bank(s0 + n, side).edge + 0.25)); bollards.push(stood(b.x, 2.22, b.z, 0)); } }
+    // The quays, two kinds of wall in turn.
+    QUAYS.forEach(([from, to, side], n) => {
+      const s0 = from * LENGTH, long = (to - from) * LENGTH, along = (x: number) => (side > 0 ? s0 + long - x : s0 + x), on = (x: number, out: number) => { const s = along(x); return pointAt(s, side * (bank(s, side).edge - out)); };
+      const clear = (x: number, inland: number, room: number) => { const p = on(x, -inland); return Math.abs(between(0, along(x))) > 4.5 && SPOTS.every((o) => o.afloat || Math.hypot(o.x - p.x, o.z - p.z) > Math.min(SIZES[o.thing][0], SIZES[o.thing][1]) + room); };
+      yard.add(bent(quay(long, n === 0 || n === 3 ? 'panels' : 'piles', n, clear), (x) => { const p = on(x, 0), a = on(x - 0.3, 0), b = on(x + 0.3, 0), l = Math.hypot(b.x - a.x, b.z - a.z); return { x: p.x, z: p.z, ox: -(b.z - a.z) / l, oz: (b.x - a.x) / l }; }));
+    });
+    // Ropes from the ships to bollards on the quay, or to posts on the shore, and a gangway to the trawler.
+    for (const { spot, at, lines } of moored) {
+      const kit = new Kit(), here = nearest(spot.x, spot.z), way = here.side, out = (s: number, off: number, y: number) => { const p = pointAt(s, way * (bank(s, way).edge + off)); return new Vector3(p.x, y, p.z); };
+      const fast = new Map<number, Vector3>(), post = (s: number) => { s = Math.round(s * 2) / 2; let p = fast.get(s); if (!p) { const built = quayAt(s, way) > 0.5, g = new Kit(); p = built ? out(s, 0.32, 0) : out(s, 1.7, 0); const y = built ? 2 : height(p.x, p.z) - 0.05; if (built) bollard(g, 0, 0, 0); else g.add('timber', rod(0.17, new Vector3(0, -0.8, 0), new Vector3(0.05, 0.85, 0), 0x4b3e30, 9, 0.15, true)); yard.add(g.root(9).move(stood(p.x, y, p.z, 0))); p = new Vector3(p.x, y + (built ? 0.3 : 0.6), p.z); fast.set(s, p); kit.add('plain', ring(0.17, 0.03, 0x9c8a63, 10, 5).rotateX(Math.PI / 2).translate(p.x, p.y - 0.03, p.z)); } return p; };
+      lines.forEach((l, n) => { const p = l.clone(); p.x *= -1; if (way < 0) p.x *= -1; p.applyMatrix4(at); const reach = spot.thing === 'trawler' ? [-5, 7, 5.5, -6][n]! : [-2.8, 2.6][n]!, end = post(nearest(p.x, p.z).s + reach); for (let k = 0; k < (n % 2 ? 1 : 2); k++) kit.add('plain', rope(p.clone().add(new Vector3(0, k * 0.05, 0)), end.clone().add(new Vector3(k * 0.06, k * 0.05, 0)), 0.18 + k * 0.12 + p.distanceTo(end) * 0.025, spot.thing === 'trawler' ? 0.034 : 0.022, 0x9c8a63, 10)); });
+      if (spot.thing === 'trawler') { const from = new Vector3(-5.3, 3.15, -3.2).applyMatrix4(at), s = nearest(from.x, from.z).s, to = out(s, 0.9, 2.16), dir = to.clone().sub(from), flat = Math.hypot(dir.x, dir.z), side = new Vector3(-dir.z / flat, 0, dir.x / flat); kit.add('steel', bar(0.75, 0.05, from, to, 0x9aa1a3)); for (const k of [0.38, -0.38]) { const a = from.clone().addScaledVector(side, k), b = to.clone().addScaledVector(side, k); kit.add('steel', bar(0.05, 0.16, a, b, 0x9aa1a3)); kit.rail([a, b], 1, 0xb9bebd, 'steel', 1.2, 2); } }
+      yard.add(kit.root(9));
     }
-    show(mergeGeometries(walls)!, concrete); many(new BoxGeometry(0.3, 2.9, 0.34), timber, posts); many(new CylinderGeometry(0.24, 0.17, 0.5, 14), iron, bollards);
 
     // Boulders on the shores between them.
     const rock = iceMaterial(noise, { light: 0x6b6762, deep: 0x26292b, glow: 0, rough: 0.6, snow: 0.95, geology: 'rock' }), stones: Matrix4[][] = [[], [], []];
     for (let s = 0; s < LENGTH; s += 0.7) for (const side of [1, -1]) {
-      if (quay(s, side) > 0 || random() > 0.95 - 0.6 * outside(s, side)) continue;
+      if (quayAt(s, side) > 0 || random() > 0.95 - 0.6 * outside(s, side)) continue;
       const size = 0.3 + random() ** 2 * 1.1, p = pointAt(s, side * (bank(s, side).edge + 0.4 + size * 0.9 + random() * 2.2)), here = nearest(p.x, p.z);
       if (here.far - bank(here.s, here.side).edge < 0.3 + size * 0.9 || SPOTS.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < SIZES[o.thing][0] + size && o.thing !== 'buoy')) continue;
       stones[Math.floor(random() * 3)]!.push(stood(p.x, height(p.x, p.z) + size * 0.1, p.z, random() * 6, size * 1.1, size * (0.55 + random() * 0.4), size));
@@ -76,12 +83,8 @@ export const HARBOUR_SETTING: Setting = {
     [2, 9, 15].forEach((n, k) => many(rough(new IcosahedronGeometry(1, 1), 0.2, n), rock, stones[k]!));
 
     // The start: a gantry over the water between the quays, with the banner.
-    const start = pointAt(0), gantry = new Group(), red = new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), steel: BufferGeometry[] = [], at = (x: number, y: number, z: number) => new Vector3(x, y, z), RED = 0x9c2f22;
-    for (const k of [-1, 1]) for (const z of [-0.8, 0.8]) { steel.push(pole(0.16, at(k * 17.2, 1.4, z), at(k * 17.2, 10.4, z), RED), pole(0.16, at(k * 18.8, 1.4, z), at(k * 18.8, 10.4, z), RED)); for (let n = 0; n < 4; n++) steel.push(pole(0.07, at(k * 17.2, 1.8 + n * 2.1, z), at(k * 18.8, 3.9 + n * 2.1, z), RED)); }
-    for (const y of [9, 10.4]) for (const z of [-0.8, 0.8]) steel.push(box(38, 0.2, 0.2, 0, y, z, RED));
-    for (let n = 0; n < 24; n++) for (const z of [-0.8, 0.8]) steel.push(pole(0.06, at(-18.8 + n * 1.567, n % 2 ? 10.4 : 9, z), at(-17.233 + n * 1.567, n % 2 ? 9 : 10.4, z), RED));
-    const frame = new Mesh(mergeGeometries(steel.map((g) => { g.deleteAttribute('uv'); return g; }))!, red); frame.castShadow = frame.receiveShadow = true;
-    gantry.add(frame, hung(banner)); gantry.position.set(start.x, 0, start.z); gantry.rotation.y = Math.atan2(start.tx, start.tz); root.add(gantry);
+    const start = pointAt(0), gate = new Group(); gate.add(hung(banner)); gate.position.set(start.x, 0, start.z); gate.rotation.y = Math.atan2(start.tx, start.tz); root.add(gate); yard.add(gantry().move(stood(start.x, 0, start.z, gate.rotation.y)));
+    yard.build(noise, root);
 
     // The lighthouse where the harbour opens to the sea.
     const foot = height(LIGHT.x, LIGHT.z), base = show(rough(new IcosahedronGeometry(1, 2), 0.13, 5), rock), lamp = new MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffd98a, emissiveIntensity: 1 });
