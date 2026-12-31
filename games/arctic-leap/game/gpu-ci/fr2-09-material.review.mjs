@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
 import { writeFile } from 'node:fs/promises';
-import { reviewHead, reviewBearSelection } from '../e2e/pb10-node.mjs';
+import { reviewHead, reviewBearSelection, loadReviewAssets } from '../e2e/pb10-node.mjs';
 import { sha256 } from '../e2e/runtime-evidence.mjs';
 
 // Explicit opt-in DEV lighting configuration only; not a mandatory legacy probe.
@@ -24,17 +24,10 @@ test('FR2-09 staged coat map contribution on actual requested backend', async ({
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('request', r => { const url = new URL(r.url()); if (!['data:','blob:'].includes(url.protocol) && url.origin !== origin) external.push(r.url()); });
     page.on('response', r => { if (r.status() >= 400) failedResources.push(r.status() + ' ' + r.url()); });
-    const assetNames = ['polar-bear-cub.glb','polar-bear-cub.levels'];
     for (const [label,control] of [['authored','authored'],['ao-off','ao-off'],
       ['normal-off','normal-off'],['authored-repeat','authored']]) {
-      const pending = assetNames.map(name => page.waitForResponse(r => r.url() === origin + '/models/' + name));
-      await page.goto(origin + '/e2e/fixtures/pb10-presentation.html?backend=' + requested + '&stage=DEV&materialControl=' + control);
-      const assets = await Promise.all(pending.map(async (response,i) => {
-        const r = await response, name = assetNames[i], bytes = await r.body(), digest = sha256(bytes);
-        expect(r.ok()).toBe(true);
-        expect(digest).toBe(await selection.assetSha256(name));
-        return { name, bytes: bytes.length, sha256: digest };
-      }));
+      const assets = await loadReviewAssets(page, origin + '/e2e/fixtures/pb10-presentation.html?backend=' +
+        requested + '&stage=DEV&materialControl=' + control, selection);
       if (sessions.length) expect(assets).toEqual(sessions[0].assets);
       await page.waitForFunction(() => window.pb10Status !== undefined, undefined, { timeout: 120_000 });
       const status = await page.evaluate(() => window.pb10Status);
