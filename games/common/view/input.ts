@@ -1,8 +1,8 @@
 /** Keys and the mouse. What is held down is read once for each step; what happens once is told. */
 import { Capture } from '../../../arctic-engine/input/capture.ts';
 import { Held } from '../../../arctic-engine/input/held.ts';
-import { PINGS, type Ping } from '../net/protocol.ts';
-import { encode } from '../sim/walker.ts';
+import { PINGS, type Ping } from '../../../arctic-engine/net/protocol.ts';
+import { encode } from '../../../arctic-engine/sim/walker.ts';
 
 export interface Asked {
   playing(): boolean; /** The menu lies over the game. */ away(): boolean; /** Opens or closes that menu. */ aside(on: boolean): void;
