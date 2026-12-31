@@ -40,3 +40,33 @@ Retain exact run/artifact, model and derivative digests, actual backend, camera,
 Prioritize source-isolated corrections: shadow filter/bias and contact cues only after quality comparison; inspect sky/ground response separately from direct light, use existing PB-10 ablations, and coordinate actual coat optics with FR2-09. Any candidate must preserve neutral inspection, simulation, model selection, shared renderer and approved assets; compare unchanged-camera before/after on the same Frost revision and both backends, plus visual checks for regressions in all affected profiles. Measure software timings only as diagnostic and obtain representative hardware timings for performance claims.
 
 No rendering coefficients, geometry, material, assets, production record or workflow changed in this increment. No newly executed CI, current Frost screenshot, artistic correction or independent acceptance claimed. Follow up only once registered Frost evidence is available.
+
+## FR2-10B — regional lighting diagnostics
+
+At main `c8bdf2e26c285190f280a2d653c3a8221e1142d3`, DEV and TST are still unregistered. #777 and #785 own the forthcoming daylight and automatic adult captures; no shared workflow edits here. Add a review-only offline Python tool using the repository's existing Pillow dependency. It checks case identity, original byte count and SHA-256, decodes the original PNG, checks viewport dimensions, requires opaque in-bounds manually selected regions, and reports display RGB, luma mean and tails, channel endpoints, and signed region-to-region code differences. Run upstream VPT provenance and matched-frame validation first. This tool neither authenticates the receipt nor validates the relationship between separate captures. No automatic artistic threshold or segmentation.
+
+From game directory, with original evidence extracted and verified:
+
+```sh
+python ci/fr2_lighting_regions.py capture-run.json engine-spawn engine-spawn.png regions.json
+python -m unittest discover -s ci -p test_fr2_lighting_regions.py
+```
+
+For the historical engine-spawn 1920x1080 camera only, the manually selected half-open pixel rectangles are:
+```json
+{"regions":{"coat":[1105,665,1135,710],"snow":[1180,620,1210,650],"shadow":[965,720,995,750]},"pairs":[["coat","snow"],["shadow","snow"]]}
+```
+
+Reused original PNGs from both archives above. Local execution with Pillow 12.3.0 verified the receipt hashes; synthetic positive and negative tests passed (2 tests, including malformed/out-of-bounds regions, missing case, corrupted PNG and wrong dimensions). The legacy baseline measurements are:
+
+| Region / contrast | WebGPU | WebGL2 |
+| --- | ---: | ---: |
+| Coat mean luma code | 160.40 | 156.26 |
+| Snow mean luma code | 206.88 | 203.52 |
+| Shadow mean luma code | 159.84 | 148.74 |
+| Coat minus snow | -46.48 | -47.26 |
+| Shadow minus snow | -47.04 | -54.78 |
+
+The selected coat patch is darker than adjacent snow, rather than identically bright; regional differences do not quantify silhouette contrast along its actual contour. The shadow patch differs more across these two backends than the coat/snow separation does; this is a reason to compare shadow profiles, not proof of a shadow-filter fault. Reviewers must choose and verify new regions when Frost geometry or camera framing changes. No claim of scene-linear irradiance, HDR clipping or a visual improvement.
+
+For the initial controlled lighting axis use **medium for every profile** (daylight, overcast, golden hour, aurora); the high/low daylight pair is a distinct quality-axis comparison. Do not mix quality levels to attribute a difference to lighting. Keep neutral references separate, and record actual exposure. No new runtime modifications or current Frost screenshots in this increment; CI pending.
