@@ -20,7 +20,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [AE-03](statements/AE-03.md) | Shared TSL functions | - | In progress |
 | [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-03 for optics only | Ready |
 | [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-03 for optics only | Ready |
-| [AE-05A](statements/AE-05A.md) | One last pass | - | Ready |
+| [AE-05A](statements/AE-05A.md) | One last pass | - | In progress: a last pass for each renderer, without globals, in [#982](https://github.com/wvsever/IceCrisis/pull/982) |
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-03 for scattering only | Ready |
 | [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only | Ready |
 | [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | In progress: steps 1 and 2, the move, in [#970](https://github.com/wvsever/IceCrisis/pull/970) |
