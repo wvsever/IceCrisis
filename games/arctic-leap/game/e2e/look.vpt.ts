@@ -13,7 +13,8 @@ import { generateCourse } from '../src/world/generate';
 import { buildCourseWitness } from '../src/world/course-witness';
 import type { LightName } from '../src/rendering/light-names';
 import type { QualityName } from '../src/rendering/quality';
-import type { Course } from '../src/simulation/course';
+import { fishPose, type Course } from '../src/simulation/course';
+import { DT } from '../src/simulation/constants';
 import { driveTape, startReplay } from './replay-harness';
 import { environment, join, mkdir, writeFile } from './visual-capture-io.mjs';
 
@@ -40,6 +41,13 @@ const SCENES: Record<string, () => Scene> = {
   /** Standing still: ahead, towards the sun, away from it and along the edge. */
   spawn: () => ({ seed: 20261227, tape: [looking(-1.05), looking(-1.05), looking(1.05), looking(1.05), looking(-1.85), looking(-1.85)],
     shots: [{ name: 'spawn', tick: 0 }, { name: 'sunward', tick: 2 }, { name: 'away', tick: 4 }, { name: 'into-sun', tick: 6 }] }),
+  /** Standing still while the nearest fish falls back into the water: its ring, and what the swell does along the ice. */
+  fish: () => {
+    const seed = 20261227, course = generateCourse(seed), near = course.fish.filter((f) => f.gap === 0), up = (tick: number) => near.some((f) => fishPose(f, tick * DT).y > 0);
+    let fall = 1;
+    while (!(up(fall - 1) && !up(fall))) if (++fall > 1200) throw Error('No fish falls');
+    return { seed, tape: Array.from({ length: fall + 45 }, () => looking(0)), shots: [{ name: 'fish-splash', tick: fall + 8 }, { name: 'fish-ring', tick: fall + 45 }] };
+  },
   /** Along the course: running, in the air, just landed, and further on. */
   run: () => {
     const seed = 20261227, course = generateCourse(seed), { controls } = buildCourseWitness(course), states = played(course, controls);

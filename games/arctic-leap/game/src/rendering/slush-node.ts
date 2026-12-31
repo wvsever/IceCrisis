@@ -1,7 +1,8 @@
 import { DoubleSide } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { attribute, cameraPosition, float, max, mix, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
-import { DAYLIGHT, nightFill, type LightProfile } from './light';
+import { DAYLIGHT, type LightProfile } from './light';
+import { waterLight } from './ocean-palette';
 import { sineNoise2D as noise } from './shaders/noise';
 
 /** Material for the existing near-iceberg aOut ring, not moving-floe foam.
@@ -21,7 +22,8 @@ export function createSlushNodeMaterial(light: LightProfile = DAYLIGHT) {
   const glow = out.oneMinus().pow(2).mul(0.55);
   const distance = cameraPosition.sub(positionWorld).length();
   const haze = float(1).sub(distance.div(230).pow(1.6).negate().exp());
-  const body = mix(vec3(0.05, 0.30, 0.36), vec3(0.78, 0.86, 0.90), foam).mul(vec3(...nightFill(light)));
+  // Both follow the light of the time of day, as all water does.
+  const lit = waterLight(light), body = mix(vec3(0.05, 0.30, 0.36).mul(vec3(...lit.body)), vec3(...lit.foam).mul(0.92), foam);
   material.colorNode = mix(body, vec3(light.haze.r, light.haze.g, light.haze.b), haze);
   material.opacityNode = max(foam.mul(0.85), glow);
   return { material, setTime(seconds: number) { time.value = seconds; } };
