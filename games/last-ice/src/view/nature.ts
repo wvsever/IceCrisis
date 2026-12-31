@@ -8,6 +8,7 @@ import { iceMaterial, LITE, SUNWARD, TIDE, waterMaterial } from './materials';
 import { carved, shards } from './nature-carve';
 import { crumbs, Drift, drips, falls, flowers, shafts, type Floor } from './nature-ground';
 import { beams, Dust, SMALL, floe, fringe, many, pieces, rubble, spread } from './nature-dressing';
+import { cookCoat } from './bear-coat';
 import { cook } from './nature-cook';
 import { Mirrors } from './nature-mirror';
 import { chance } from './nature-relief';
@@ -20,18 +21,18 @@ const { damp, lerp, clamp } = MathUtils;
 /** Low from the side, so that every ridge throws a shadow. In the hall it comes down through the hole in the roof, onto the altar. */
 const SUN = new Vector3(-0.66, 0.6, -0.46).normalize(), HALL_SUN = new Vector3(-0.1, 1, -0.16).normalize(), CRATER_SUN = new Vector3(-0.56, 0.74, -0.38).normalize(), MOON = new Vector3(-0.72, 0.52, -0.5).normalize();
 /** Fog colour and thickness by region, and how much light comes from all around. */
-interface Mood { fog: number; thick: number; sky: number; all: number }
+interface Mood { fog: number; thick: number; sky: number; all: number; /** Colour of the light from above and from below, where it is not that of the open sky: inside the ship walls and lamps throw it back. */ round?: [number, number] }
 const MOOD: Record<string, Mood> = {
   'The Broken Shore': { fog: 0xa9bac6, thick: 0.0075, sky: 0.62, all: 0.4 }, 'The Frozen Hall': { fog: 0x4d6673, thick: 0.0085, sky: 0.3, all: 0.4 }, 'Hall of Weights': { fog: 0x243945, thick: 0.0095, sky: 0.22, all: 0.34 },
   'The Drowned Passage': { fog: 0x20363e, thick: 0.0105, sky: 0.22, all: 0.33 }, 'Pump Station Nine': { fog: 0xa3b0b9, thick: 0.0105, sky: 0.6, all: 0.42 },
-  'The Frozen Sea': { fog: 0x6f8494, thick: 0.0068, sky: 0.8, all: 0.5 }, 'The Deck': { fog: 0x6f8494, thick: 0.0085, sky: 0.8, all: 0.5 }, 'The Cargo Hold': { fog: 0x1b2a2e, thick: 0.012, sky: 0.34, all: 0.24 }, 'The Engine Room': { fog: 0x2e2119, thick: 0.014, sky: 0.34, all: 0.23 }, 'The Shaft': { fog: 0x2b2420, thick: 0.012, sky: 0.34, all: 0.23 }, 'The Bridge': { fog: 0x22343c, thick: 0.01, sky: 0.36, all: 0.25 },
+  'The Frozen Sea': { fog: 0x6f8494, thick: 0.0068, sky: 0.8, all: 0.5 }, 'The Deck': { fog: 0x6f8494, thick: 0.0085, sky: 0.8, all: 0.5 }, 'The Cargo Hold': { fog: 0x1b2a2e, thick: 0.012, sky: 0.42, all: 0.17, round: [0xf2ead8, 0x77705f] }, 'The Engine Room': { fog: 0x2e2119, thick: 0.014, sky: 0.5, all: 0.09, round: [0xffe6bf, 0x86694a] }, 'The Shaft': { fog: 0x2b2420, thick: 0.012, sky: 0.5, all: 0.1, round: [0xffeccd, 0x80684e] }, 'The Bridge': { fog: 0x22343c, thick: 0.01, sky: 0.42, all: 0.17, round: [0xf4eddd, 0x767468] },
 };
 /** The sea ice between the walls is one piece; these heaps on it are drawn as broken plates. */
 const RIDGES: { min: V3; max: V3 }[] = [[-9, -5, 1.6, -18, -16], [4, 9, 1.8, -13, -11], [-22, -17, 2.6, -10, -5], [18, 23, 3, -48, -43], [-20, -15, 2.2, -50, -46], [10, 14.5, 3, 3, 8.5], [9, 13.5, 6, 9.5, 15]].map(([x0, x1, y1, z0, z1]) => ({ min: [x0!, 0, z0!], max: [x1!, y1!, z1!] }));
 
 /** Sky, light, water, ice and snow of both levels. */
 export class Nature {
-  readonly sun = new DirectionalLight(0xffe2bf, 2.7);
+  readonly sun = new DirectionalLight(0xfff2e4, 2.7);
   /** Clear splinters and loose blocks. */
   readonly ice: Solid;
   private readonly ground: Solid;
@@ -61,7 +62,7 @@ export class Nature {
   constructor(private readonly stage: Stage, renderer: WebGPURenderer) {
     const { noise, scene, first, models: { photos } } = stage, { level } = stage.game;
     scene.fog = this.fog; scene.fogNode = mist(this.fog); this.night = first ? 0 : 0.82; this.toSun = (first ? SUN : MOON).clone(); SUNWARD.value = this.toSun;
-    cook(renderer); SMALL.length = 0;
+    cook(renderer); cookCoat(renderer, stage.models.bear.scene); SMALL.length = 0;
     this.sky = new Sky(noise, this.toSun, this.night, renderer, scene); this.dust = new Dust(stage); this.horizon = new Horizon(scene, noise, first ? 62 : 74);
 
 
@@ -134,8 +135,9 @@ export class Nature {
     this.light = damp(this.light, zone.sky, 1.6, f.seconds);
     this.fog.color.lerp(new Color(mood.fog), k); this.fog.density = lerp(this.fog.density, mood.thick, k);
     const night = Math.max(this.night, clamp(this.freeze * 1.2, 0, 1)), day = 1 - night * 0.45;
+    this.around.color.lerp(new Color(mood.round?.[0] ?? 0xbcd8ec), k); this.around.groundColor.lerp(new Color(mood.round?.[1] ?? 0x64798a), k);
     this.around.intensity = lerp(this.around.intensity, mood.sky * day, k); stage.scene.environmentIntensity = lerp(stage.scene.environmentIntensity, mood.all * (stage.first ? day : 1 + (0.82 - this.night) * 1.2), k); this.sun.intensity = 2.7 * (1 - night * 0.58);
-    this.sun.color.set(0xffe2bf).lerp(new Color(0xa8cbe6), night);
+    this.sun.color.set(0xfff2e4).lerp(new Color(0xa8cbe6), night);
     if (night > 0) this.fog.color.lerp(new Color(0x14232f), Math.min(1, night * k * 3 * this.light));
     const wetEye = stage.scene.background !== null;
     // The haze at the horizon is that of the open air, also seen from a cave.

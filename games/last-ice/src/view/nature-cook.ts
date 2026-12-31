@@ -23,7 +23,7 @@ export const packed = (at: N): { fine: N; wide: N; /** How it leans, for a skin:
 };
 
 /** A function of the shader, so that its lines are there only once. `takes`: a letter for each input, 2 for a vec2 and 1 for a number. */
-const word = (name: string, type: string, takes: string, body: (...a: N[]) => N): ((...a: N[]) => N) => Fn((a: N[]) => body(...a)).setLayout({ name, type, inputs: [...takes].map((t, n) => ({ name: `i${n}`, type: t === '2' ? 'vec2' : 'float' })) });
+export const word = (name: string, type: string, takes: string, body: (...a: N[]) => N): ((...a: N[]) => N) => Fn((a: N[]) => body(...a)).setLayout({ name, type, inputs: [...takes].map((t, n) => ({ name: `i${n}`, type: t === '2' ? 'vec2' : 'float' })) });
 const hash = word('cookHash', 'float', '2', (p) => { const q = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar(); q.addAssign(dot(q, q.yzx.add(33.33))); return fract(q.x.add(q.y).mul(q.z)); });
 const hash2 = (p: N): N => vec2(hash(p.add(17.3)), hash(p.add(91.7)));
 const value = word('cookValue', 'float', '221', (p, per, s) => {
