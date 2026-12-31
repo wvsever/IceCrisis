@@ -1,8 +1,9 @@
 import { MeshPhysicalMaterial, MeshStandardMaterial, type Material, type Mesh, type Object3D } from 'three';
 
 /**
- * Character-only presentation refinement of the authored bear-eye and bear-claw
- * materials. The eyes retain their iris texture and corneal geometry, but use
+ * Character-only presentation refinement of authored bear materials.
+ * The coat and mouth are dielectric even when packed ORM textures contain
+ * compression-induced blue-channel values. The eyes retain their iris texture and corneal geometry, but use
  * a wet dielectric outer lobe over a broader underlying reflection.
  * No baked-light removal, emission, new maps, geometry or skeletal changes.
  *
@@ -16,6 +17,14 @@ export function refineBearAnatomyMaterials(roots: Iterable<Object3D>): void {
   const refine = (source: Material): Material => {
     if (!(source instanceof MeshStandardMaterial) || source instanceof MeshPhysicalMaterial ||
         source.transparent || source.alphaTest > 0) return source;
+    if (source.name === 'bear-coat' || source.name === 'bear-mouth') {
+      // The producer authors zero metallic values, but glTF's default
+      // metallicFactor of 1 exposes JPEG bleed into the packed ORM's blue
+      // channel. Preserve the shared AO/roughness/metalness texture binding;
+      // zero its metallic contribution before any fur material is copied.
+      source.metalness = 0;
+      return source;
+    }
     if (source.name === 'bear-claw') {
       // Keratin is neither polished metal nor glossy plastic. Preserve the
       // authored longitudinal texture and any spatial roughness map.
