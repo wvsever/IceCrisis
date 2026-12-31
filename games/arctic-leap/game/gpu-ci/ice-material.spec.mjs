@@ -73,6 +73,8 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       ['waterline', 'low', 4, 'wet-reset', {}, 'none', 123, { time: 0, reuse: true }],
       ['waterline', 'low', 4, 'dry-start', { waterlineWetness: false }, 'none', 123, { time: 0 }],
       ['waterline', 'low', 4, 'dry-later', { waterlineWetness: false }, 'none', 123, { time: 1.7, reuse: true }],
+      // A fresh ablation must follow the dry-start/dry-later reuse pair.
+      ['waterline', 'low', 4, 'legacy-strata', { waterlineWetness: false, filteredStrata: false }, 'none', 123, { time: 0 }],
       ['waterline', 'low', 4, 'raised-wet', {}, 'none', 123, { time: 0, elevation: 0.8 }],
       ['waterline', 'low', 4, 'raised-dry', { waterlineWetness: false }, 'none', 123, { time: 0, elevation: 0.8 }],
     ]) {
@@ -135,6 +137,11 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
     expect(water('wet-start').pixelHash, 'waterline wetness must change pixels').not.toBe(water('dry-start').pixelHash);
     expect(water('wet-later').pixelHash, 'live wave clock must move the wet band').not.toBe(water('wet-start').pixelHash);
     expect(water('wet-reset').pixelHash).toBe(water('wet-start').pixelHash);
+    // AR-06: isolate the strata change on steep ice with no moving wetness.
+    // The exact same seeded geometry and illumination must render differently.
+    expect(water('legacy-strata').pixelHash, 'refined strata must affect actual ice pixels').not.toBe(water('dry-start').pixelHash);
+    expect(water('legacy-strata').draws).toBe(water('dry-start').draws);
+    expect(water('legacy-strata').triangles).toBe(water('dry-start').triangles);
     expect(water('dry-later').pixelHash).toBe(water('dry-start').pixelHash);
     expect(water('raised-wet').pixelHash, 'dry ice above the wave band must be unaffected').toBe(water('raised-dry').pixelHash);
     for (const variant of ['wet-later', 'wet-reset', 'dry-start', 'dry-later', 'raised-wet', 'raised-dry']) {

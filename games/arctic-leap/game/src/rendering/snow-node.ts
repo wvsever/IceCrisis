@@ -17,6 +17,7 @@ export interface SnowNodeFeatures {
   readonly contactCompression?: boolean;
   readonly floeHistory?: boolean;
   readonly waterlineWetness?: boolean;
+  readonly filteredStrata?: boolean;
 }
 
 /**
@@ -207,7 +208,16 @@ export class SnowNodeMaterials {
     // Irregular horizontal strata suggest refrozen layers and trapped frost.
     // They follow the floe, not the camera or world XZ position.
     const bandPhase = positionLocal.y.mul(19).add(broad.mul(2.5)).add(place.x.mul(6.28));
-    const bands = smoothstep(0.68, 0.98, bandPhase.sin());
+    // The compressed-ice layers are not perfectly parallel. Reuse the
+    // existing mipmapped drift field; no extra texture or random stream.
+    // Fade unresolved bands toward their approximate cycle mean rather than
+    // erasing their diffuse contribution as the projected footprint grows.
+    // Derivatives are evaluated outside divergent flow; no time-based noise.
+    const refinedPhase = bandPhase.add(drift.sub(0.5).mul(1.8));
+    const resolved = smoothstep(0.20, 1.0, fwidth(refinedPhase)).oneMinus();
+    const refinedBands = mix(0.18, smoothstep(0.68, 0.98, refinedPhase.sin()), resolved);
+    const bands = mix(smoothstep(0.68, 0.98, bandPhase.sin()), refinedBands,
+      uniform(features.filteredStrata !== false ? 1 : 0));
     const fissure = float(1).sub(smoothstep(0.025, 0.08, across));
     const layered = mix(interiorIce, vec3(0.52, 0.68, 0.74), wall.mul(bands).mul(0.18));
     const ice = mix(layered, vec3(0.27, 0.46, 0.57), wall.mul(fissure).mul(0.16));
