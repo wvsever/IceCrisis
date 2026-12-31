@@ -23,5 +23,6 @@ A `Mode` needs `max`, `min`, `bots`, `usual` and `start`. The rest is optional, 
 
 ## Rules
 - The server alone decides what happens. Browsers send only keys.
-- A player who lost the connection is waited for 20 seconds. Ice Race waits 2 and still has its own rooms.
+- A player who lost the connection is waited for 20 seconds. Ice Race waits 2, because the race goes on.
+- What a browser gets, its player can read. A game that lets the browser work out coming events, as Ice Race does with falling ice, tells a changed browser about them.
 - `tests/server/rooms.ts` holds what every game must do in these rooms. A game calls `rooms(MODE)` and `sockets(MODE)` in a test of its own.

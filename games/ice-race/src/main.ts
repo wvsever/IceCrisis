@@ -80,7 +80,7 @@ function hear(m: FromServer) {
     if (pilot?.race) book.hear(pilot.race);
     showRoom(m, me, { best: (n) => book.best(n), record }); if (m.phase === 'results' && was !== 'results') get('menu').scrollTop = 0; greeted(); go(courseOf(m.course)!);
   } else if (m.t === 'state') { pilot?.hear(m); if (pilot?.race) book.hear(pilot.race); }
-  else note(m.reason === 'full' ? 'This race already has eight players.' : 'There are too many races right now. Try again later.');
+  else note(m.reason === 'full' ? 'This race already has eight players.' : m.reason === 'version' ? 'There is a newer version of the game. Reload this page.' : 'There are too many races right now. Try again later.');
 }
 function status(s: 'open' | 'lost' | 'elsewhere' | 'refused') {
   ended = s === 'elsewhere' || s === 'refused';
