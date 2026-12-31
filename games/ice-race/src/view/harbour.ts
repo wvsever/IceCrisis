@@ -13,7 +13,7 @@ import { isHouse, settlement, type Kind, type Plot } from './houses.ts';
 import { iceMaterial } from './ice.ts';
 import { bar, joined, Kit, ring, rod, rope, Yard } from './kit.ts';
 import { mountains } from './mountain.ts';
-import { bedded, seated, skerry } from './rocks.ts';
+import { bedded, rockSurface, seated, skerry } from './rocks.ts';
 import { SLOPES } from './slopes.ts';
 import { bent, bollard, gantry, quay } from './quays.ts';
 import type { Setting } from './setting.ts';
@@ -81,7 +81,7 @@ export const HARBOUR_SETTING: Setting = {
     }
 
     // Boulders on the shores between them.
-    const rock = iceMaterial(noise, { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.95, geology: 'rock' }), stones: Matrix4[][] = [[], [], []];
+    const rock = iceMaterial(noise, { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.95, geology: rockSurface }), stones: Matrix4[][] = [[], [], []];
     for (let s = 0; s < LENGTH; s += 0.7) for (const side of [1, -1]) {
       if (quayAt(s, side) > 0 || random() > 0.95 - 0.6 * outside(s, side)) continue;
       const size = 0.3 + random() ** 2 * 1.1, off = bank(s, side).edge + 0.4 + size * 0.9 + random() * 2.2, kept = stones[Math.floor(random() * 3)]!, turn = random() * 6, tall = size * (0.55 + random() * 0.4);

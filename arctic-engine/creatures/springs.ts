@@ -69,9 +69,12 @@ export class Springs {
   private readonly along = new Vector3(0, 1, 0);
 
   private readonly model: Object3D;
+  private readonly size: number;
 
-  constructor(model: Object3D) {
+  /** `size` is the scale at which the model stands in the world. A larger animal takes larger steps, but its belly does not swing further for its size. */
+  constructor(model: Object3D, size = 1) {
     this.model = model;
+    this.size = size;
     for (const [name, soft] of Object.entries(SOFT)) {
       // The loader leaves the dots out of names.
       const joint = model.getObjectByName(name) ?? model.getObjectByName(name.replace('.', ''));
@@ -112,7 +115,7 @@ export class Springs {
     // any spring. One discontinuity invalidates the entire pose history.
     for (const { joint, at, moving, change } of this.parts) {
       const now = this.now.setFromMatrixPosition(joint.matrixWorld);
-      const moves = this.push.copy(now).sub(at).divideScalar(seconds);
+      const moves = this.push.copy(now).sub(at).divideScalar(seconds * this.size);
       change.copy(moves).sub(moving);
       at.copy(now);
       moving.copy(moves);

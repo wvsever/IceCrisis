@@ -5,7 +5,7 @@ import { FJELL } from '../../sim/fjell.ts';
 import { iceMaterial } from '../ice.ts';
 import { chunk, plate } from '../ice-shapes.ts';
 import { chance } from '../kit.ts';
-import { boulder, footing, heap } from '../rocks.ts';
+import { boulder, footing, heap, rockSurface } from '../rocks.ts';
 import { CRAGS, free, inland, SPOTS } from './plan.ts';
 
 const UP = new Vector3(0, 1, 0), { bank, LENGTH, pointAt, snow } = FJELL;
@@ -67,7 +67,7 @@ function cairn(x: number, z: number, high: number, n: number): Stone[] {
 /** Everything of rock, in meshes of the parts of the land. */
 export function rocks(noise: Texture): Mesh[] {
   const own: Stone[][] = CRAGS.map(crag); SPOTS.forEach(({ thing, x, z }, n) => { if (thing === 'cairn') own.push(cairn(x, z, 1.9, n)); if (thing === 'varde') own.push(cairn(x, z, 4.4, n)); });
-  const stone = iceMaterial(noise, { light: 0x9c9389, deep: 0x47433f, glow: 0, rough: 0.62, snow: 1, geology: 'rock' }), bare = iceMaterial(noise, { light: 0x857c73, deep: 0x322f2e, glow: 0, rough: 0.55, snow: 0.45, geology: 'rock' });
+  const stone = iceMaterial(noise, { light: 0x9c9389, deep: 0x47433f, glow: 0, rough: 0.62, snow: 1, geology: rockSurface }), bare = iceMaterial(noise, { light: 0x857c73, deep: 0x322f2e, glow: 0, rough: 0.55, snow: 0.45, geology: rockSurface });
   const cells = new Map<string, Stone[]>(), e = new Vector3(); for (const list of own) { if (!list.length) continue; e.fromBufferAttribute(list[0]!.shape.attributes.position!, 0).applyMatrix4(list[0]!.at); const key = `${Math.floor(e.x / 95)} ${Math.floor(e.z / 95)}`; cells.set(key, [...(cells.get(key) ?? []), ...list]); }
   const show = (g: BufferGeometry, m: Material, name: string) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; o.name = name; return o; };
   return [show(stoppers(), bare, 'stones'), ...[...cells.values()].map((list) => show(heap(list), stone, 'rock'))];
