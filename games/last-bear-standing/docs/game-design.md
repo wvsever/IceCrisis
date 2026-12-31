@@ -25,3 +25,6 @@ Area percentages are design targets, not platform-count quotas. At hard cap, if 
 - Competitive maps start symmetrical or demonstrably equivalent. No player-specific spawn advantages; expose seeded replay for disputes.
 
 MVP: one arena, one rule set, eight slots, local/private rooms, bots, deterministic simulation and basic readable presentation. Defer public matchmaking, ranks, persistence, variants and monetization until acceptance.
+
+## Look and feel
+The place is a bay in front of a glacier; the match moves from clear low sun to a last storm in blue dusk. See [rendering](rendering.md). Weather, light and landscape are the same for everyone and never decide a jump.

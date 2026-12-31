@@ -1,6 +1,6 @@
 # Last Bear Standing
 
-**Status: playable first version for testing. Not deployed, not independently qualified, and not approved for release.**
+**Status: in development, playable first version. No release is planned.** The look is still simple; the target is a photographic picture, see the [plan for the visuals](../common/docs/photographic-visuals.md).
 
 Up to eight polar bears run, jump and swim between floes that drift, shrink and break. The last one left wins; when the last ones go in the same tick it is a draw. No weapons, no pushing. A browser game on its own, separate from [Ice Race](../ice-race/README.md), [Last Ice](../last-ice/README.md) and [Arctic Rescue](../arctic-rescue/README.md).
 
@@ -31,6 +31,7 @@ Rules in `src/sim`, words and drawing of this game in `src/main.ts`, the rest in
 Seen in 20 matches of eight computer bears: 4:38 to 4:50 long, five draws. Computer bears are cautious, so most go only when the last ice does. Matches between people have not been measured.
 
 ## Documents
+- [Photographic visuals, shared plan](../common/docs/photographic-visuals.md)
 - [Game design](docs/game-design.md)
 - [Technical architecture and reuse](docs/architecture.md)
 - [Authoritative simulation and balancing](docs/simulation.md)

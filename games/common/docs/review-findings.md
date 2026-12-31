@@ -1,0 +1,42 @@
+# Findings of the first review
+
+Four review agents looked at commit a355ce5 on 31 December 2026. They work under the same account as the implementer, so this is not the independent acceptance of LBS-10 or ARC-10. "Checked" means that the implementer reproduced it as well. Nothing here is fixed yet. A finding is closed by a change with a test that fails without it.
+
+## Network and server
+
+| ID | Weight | Finding | Direction | State |
+|---|---|---|---|---|
+| N1 | critical | A WebSocket upgrade for the path `//` stops the whole server. Ice Race has the same line | Parse safely, answer 400, guard every callback | checked |
+| N2 | critical | From the second round in a room on, keys are ignored for about as long as the round before took. Ice Race too | Count anew at the start and give messages a round number | checked |
+| N3 | critical | An upgrade for another path keeps an unwatched socket; a reset on it stops the server | Error handler first, then 404 and close | open |
+| N4 | high | Steering can stay dead for up to about 10 s after a short disconnect early in a match | The round number of N2; send no keys before `you` | open |
+| N5 | high | A client that does not read lets the memory of the server grow without end, through pings or lobby messages | Close above a hard limit; count control frames | open |
+| N6 | high | Aborted downloads leave files open | `stream.pipeline` | open |
+| N7 | medium | 60 rooms that were left at once block new rooms for 10 minutes | Drop empty rooms soon, limits per address, close sockets that never join | open |
+| N8 | medium | A lost reply after joining costs a player the bear | Accept the previous token until the first message | open |
+| N9 | medium | After a stall keys are thrown away or stay late. Corrections up to 4.2 m at 150 ms with 2 % loss; without loss delay is handled well | Shorten the queue bit by bit, keep jump and act | open |
+| N10 | medium | One visitor who is not ready blocks the lobby | Do not wait for watchers; let the host remove people | open |
+| N11 | low | The seed can be worked out from the ice that is sent | A separate secret seed for what is to come | open |
+
+## Arctic Rescue
+
+| ID | Weight | Finding | Direction | State |
+|---|---|---|---|---|
+| R1 | high | With one active bear the cub usually cannot cross wide water: the offer to help disappears when the guide steps back beside it. This is the usual room with one person and one computer bear. 0 of 5 rescued with an idle person | Remember the crossing; let the guide help from the far edge | open |
+| R2 | high | From about 10 minutes on, the cub can stand on ice without any way to the shore | Check the way from the cub's ice at every break | open |
+| R3 | medium | One connected but idle player loses the mission for all | Warn, then count as away; companions take over the cub | open |
+| R4 | medium | Everyone is on the shore and the mission does not end, because the cub stops too close to the edge | The cub walks on by itself | open |
+| R5 | medium | Two players who hold E take the cub from each other all the time | Release E first, wait after a handover | open |
+| R6 | medium | A cub that nobody finds freezes at 10:12, and nothing tells the players | A floor for its warmth, or say it | open |
+| R7 | low | The cub often falls short of gaps that count as within its reach (over 1.4 m) | Stronger jump or shorter reach | open |
+| R8 | low | Computer bears and the start of helping are predicted wrongly by up to 0.65 m | Send their keys; predict the work | open |
+| R9 | low | A replay from keys alone can differ (2 of 38) because of a cache of gap widths | Measure the gaps at rest | open |
+| R10 | low | A changed client can work out where the cub is from two calls | Draw the error from a private stream | open |
+
+Length: the search takes only about a minute. After R1, R2 and R6: later and vaguer calls, more hiding places, and a stage in a shelter; only then a slower cub.
+
+## Last Bear Standing, and picture and interface
+The reports are still to come and will be added here.
+
+## Tests that were too weak
+The second round was only tested for a running clock, and the browser check stops in the lobby. No test uses the real prediction together with a room, an idle person, one active bear, or delay and loss. Each fix above brings the missing test.
