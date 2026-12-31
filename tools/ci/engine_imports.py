@@ -19,14 +19,15 @@ ENGINE = "arctic-engine"
 CODE = {".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"}
 SKIPPED = {"node_modules", "dist", "dist-development", "dist-staged", "test-results", "__pycache__"}
 # Comments count too: a false alarm is reworded in a minute, a hidden import is not found.
+# `from` and `import` without a call take no backticks, so "seen from `eye`" in a comment is not an import.
 SPECIFIER = re.compile(
-    r"""(?:\bfrom|\bimport|\b(?:import|require|import\.meta\.glob|new\s+URL)\s*(?:<[^>()]*>)?\s*\(\s*\[?|<reference\s+(?:path|types)=)\s*(['"`])([^'"`\n]+)\1""")
+    r"""(?:(?:\bfrom|\bimport)\s*(?=['"])|(?:\b(?:import|require|import\.meta\.glob|new\s+URL)\s*(?:<[^>()]*>)?\s*\(\s*\[?|<reference\s+(?:path|types)=)\s*)(['"`])([^'"`\n]+)\1""")
 NOT_A_MODULE = re.compile(r"^(?:https?|data|blob):")
 TEST = re.compile(r"(?:^|/)(?:tests|e2e)/|\.(?:test|spec)\.[cm]?[jt]sx?$")
 # Which workflows draw or test the code in a folder, by today's imports between games (docs/programme/inventory.md).
-ON_FOOT, LEAP = ("games-on-foot",), ("arctic-leap-game", "arctic-leap-gpu-capabilities", "arctic-leap-visual-playtesting")
+ON_FOOT, LEAP = ("games-on-foot",), ("arctic-leap-quick",)
 CONSUMERS = {
-    "ice-race": ("ice-race", "ice-race-scenery") + ON_FOOT,
+    "ice-race": ("ice-race",) + ON_FOOT,
     "common": ON_FOOT, "last-bear-standing": ON_FOOT, "arctic-rescue": ON_FOOT,
     "last-ice": ("last-ice",),
     "arctic-leap": LEAP,

@@ -9,4 +9,4 @@
 - [`compute/`](compute/): work on the graphics card that is not drawing. `NativeCompute` is the one owner of it on a device: it counts the memory against a limit, checks sizes, runs steps in order (`ComputeSchedule`), measures them when asked, and releases everything on close and on loss. From Arctic Leap, unchanged; its [description](../../games/arctic-leap/docs/native-compute.md) still holds.
 - [`recent.ts`](recent.ts): the last measurements in a fixed amount of memory.
 
-**Still to do:** `renderer.ts` reads the global `PICTURE` and opens the last pass by itself. A game that then does not draw through it shows a black screen (AE-02, AE-05A). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
+A game opens its [last pass](../picture/README.md) in the `opened` setting of `openGraphics`; the renderer knows nothing about it.
