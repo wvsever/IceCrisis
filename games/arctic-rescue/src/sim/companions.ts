@@ -1,0 +1,65 @@
+import { centre, floeOf, RATE, type Floe } from '../../../common/sim/floes.ts';
+import { cross, route, shoreOf, towards } from '../../../common/sim/travel.ts';
+import { encode, LEAP, type Walker } from '../../../common/sim/walker.ts';
+import { HELPED, HOP } from './map.ts';
+import { TUNE, type World } from './rescue.ts';
+
+/** A computer bear. It knows what a player knows: where calls came from, not where the cub is. */
+export interface Companion { /** Ice it goes to, and the way there. */ goal: number; way: number[]; look: number; /** Ticks without a person as guide. */ alone: number; /** The next piece on the way that it leads the cub, and when to think about that again. */ lead: number; again: number }
+export const newCompanion = (): Companion => ({ goal: 0, way: [], look: 0, alone: 0, lead: 0, again: 0 });
+const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+const leapCost = (width: number, to: Floe) => (width > LEAP + 4 ? Infinity : 1 + width * 0.3 + (width > LEAP ? 8 : 0) + (to.crack ? 5 : 0));
+const cubCost = (width: number, to: Floe) => (width > HELPED + 0.3 || to.crack ? Infinity : 1 + (width > HOP + 0.2 ? 6 : 0));
+
+const resting = (w: World) => !!w.cub && w.shelters.some((p) => p.id === w.cub!.body.on);
+/** `bots` tells which bears are computers: people come first as guides. */
+export function think(bot: Companion, w: World, n: number, bots: readonly boolean[]): number {
+  const me = w.bears[n]!, { field, tick } = w;
+  if (w.away[n] || tick < n * 20 || me.mode === 'out' || me.mode === 'climb') return 0;
+  /** Over the ice to a place on the ice with this id. */
+  const go = (id: number, x: number, z: number, near: number): number => {
+    const target = floeOf(field, id); if (!target) return 0;
+    if (me.mode === 'swim') { const to = shoreOf(field, me.x, me.z, tick, (f) => !f.crack) ?? target; return cross(me, field, to, tick); }
+    if (me.mode === 'air') { const to = floeOf(field, bot.way[1] ?? 0); return to ? cross(me, field, to, tick) : 0; }
+    if (me.on === id) return towards(me, x, z, near);
+    if (bot.goal !== id || tick >= bot.look || bot.way[0] !== me.on || !floeOf(field, bot.way[1] ?? 0)) { bot.goal = id; bot.look = tick + 60; bot.way = route(field, me.on, tick, leapCost, (f) => f.id === id) ?? []; }
+    const to = floeOf(field, bot.way[1] ?? 0); return to ? cross(me, field, to, tick) : 0;
+  };
+  const wait = () => { const here = floeOf(field, me.on); if (me.mode === 'ground' && here?.crack) { const way = route(field, me.on, tick, leapCost, (f) => !f.crack); const to = floeOf(field, way?.[1] ?? 0); if (to) { bot.way = way!; return cross(me, field, to, tick); } } return me.mode === 'swim' || me.mode === 'air' ? go(shoreOf(field, me.x, me.z, tick)?.id ?? 0, me.x, me.z, 1) : 0; };
+  const home = () => (me.on === w.shore && me.z < -4 ? 0 : go(w.shore, me.x, -6 - n, 1));
+  /** The nearest computer bear to a place does the work there. */
+  const nearest = (at: Walker, except = -1) => w.bears.every((b, k) => k === n || k === except || !bots[k] || w.away[k] || b.mode === 'out' || flat(b, at) > flat(me, at) || (flat(b, at) === flat(me, at) && k > n));
+
+  const tired = w.bears.findIndex((b, k) => k !== n && !w.away[k] && b.mode === 'out');
+  if (tired >= 0 && nearest(w.bears[tired]!) && me.stamina > 25) {
+    const b = w.bears[tired]!; if (flat(b, me) < TUNE.near) return encode({ act: true });
+    const ice = shoreOf(field, b.x, b.z, tick)!; if (me.on !== ice.id && me.mode !== 'swim') return go(ice.id, b.x, b.z, 0);
+    return towards(me, b.x, b.z, 1);
+  }
+
+  const cub = w.cub;
+  if (!cub) { // Each one searches its own part, until a call tells more.
+    const side = n % 2 ? 1 : -1, spread = Math.ceil(n / 2) * side; let x = spread * 24, z = Math.min(300, 30 + (tick / RATE) * 3.4);
+    if (w.call && tick > 20 * RATE) { x = w.call.x + spread * Math.min(14, w.call.r); z = w.call.z; }
+    const at = shoreOf(field, x, z, tick, (f) => !f.crack)!, c = centre(field, at, tick); return go(at.id, c.x, c.z, 2);
+  }
+  if (cub.mode === 'safe') return home();
+  if (cub.mode === 'lost') { if (!nearest(cub.body)) return flat(me, cub.body) > 9 && cub.body.on ? go(cub.body.on, cub.body.x, cub.body.z, 5) : wait(); return flat(me, cub.body) < TUNE.near - 0.6 && me.mode === 'ground' ? encode({ act: true }) : go(cub.body.on, cub.body.x, cub.body.z, 1.6); }
+
+  const human = cub.guide >= 0 && !bots[cub.guide]; bot.alone = cub.guide < 0 ? bot.alone + 1 : 0;
+  if (cub.guide < 0 && nearest(cub.body)) { if (bot.alone > (bots.every((b, k) => b || w.away[k]) ? 30 : 15 * RATE) && flat(me, cub.body) < TUNE.near - 0.4) return encode({ act: true }); return cub.body.on ? go(cub.body.on, cub.body.x, cub.body.z, 1.8) : wait(); }
+  const helpers = bots.some((b, k) => b && k !== cub.guide && !w.away[k] && w.bears[k]!.mode !== 'out');
+  if (cub.mode === 'blocked' && (helpers ? cub.guide !== n && nearest(cub.body, cub.guide) : !human)) return flat(me, cub.body) < TUNE.near - 0.5 && me.mode === 'ground' ? encode({ act: true }) : cub.body.on ? go(cub.body.on, cub.body.x, cub.body.z, 1.8) : wait();
+  if (cub.guide === n) { // One piece of ice ahead of the cub, on a way that the cub can go.
+    if (!cub.body.on) return wait();
+    // A cold cub goes to the nearest shelter first and stays until it is warm.
+    const cold = cub.warmth < 45 || (resting(w) && cub.warmth < 92), here = cub.body.on;
+    if (tick >= bot.again || bot.lead === here || !floeOf(field, bot.lead)) { bot.again = tick + 40; bot.lead = (cold ? route(field, here, tick, cubCost, (f) => f.id === w.shore || w.shelters.some((p) => p.id === f.id)) : route(field, here, tick, cubCost, (f) => f.id === w.shore))?.[1] ?? 0; }
+    const to = bot.lead || (cold ? here : 0); if (!to) return here === w.shore ? home() : wait();
+    if (me.on === to) { const f = floeOf(field, to)!, c = centre(field, f, tick); return to === w.shore ? home() : towards(me, c.x, c.z, 1.2, true); }
+    const c = centre(field, floeOf(field, to)!, tick); return go(to, c.x, c.z, 1.5);
+  }
+  // Everyone else stays close behind the cub.
+  if (cub.body.on === w.shore) return home();
+  const d = flat(me, cub.body); return d > 7 && cub.body.on ? go(cub.body.on, cub.body.x, cub.body.z, 4) : wait();
+}

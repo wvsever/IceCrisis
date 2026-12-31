@@ -7,3 +7,12 @@ Visual priorities: readable floe boundaries and safe landings; natural polar bea
 Approved assets: use [owner-approved model register](../../arctic-leap/docs/owner-approved-models.md) and shared Arctic Factory outputs only within authorization. Record source path, commit, asset digest, approval and runtime LOD; never copy candidate Frost binaries, alter approved models or claim new photorealistic acceptance. Optional review-only candidate tests require explicit approved development lane and no release. Use consistent neutral inspection lighting; visual quality profiles separate from backend.
 
 Capture deterministic cases: lobby, initial arena, threatened floe, fracture, ice edge jump/landing, swimming, snow escalation, spectator, final elimination, fallback and recovery. Manifest includes exact head, build/ruleset/seed/tick, actual backend, adapter class, camera, quality settings, exact model revision, original PNG SHA-256. Software captures are functional/visual regression evidence only. Physical hardware qualification is separate, with budgets set after representative measurements; no paid CI GPU.
+
+## As implemented
+`WebGPURenderer` from Ice Race, TSL materials in `games/common/view`, models read unchanged from Arctic Leap. Cracks, shapes and sinking follow the ticks of the server. The pictures of the browser check come with `record.json`. Not there yet: reflections, quality settings by hand, neutral inspection light, and the full list of capture cases above.
+
+Models as read at build time (SHA-256):
+
+- `polar-bear-cub.glb` d86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a
+- `iceberg.glb` 1762917cac509e6176b67d5bc54b76fc8959c471c034cdbfdf903b7118d278e0
+- `arctic-fish.glb` 41d83920da183074a540d5ffd44fce6d8c1afbad4029aba946800c132aced729

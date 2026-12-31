@@ -1,0 +1,81 @@
+name: Games on foot
+on:
+  pull_request:
+    paths:
+      - 'games/common/**'
+      - 'games/last-bear-standing/**'
+      - 'games/arctic-rescue/**'
+      - 'games/ice-race/server/socket.ts'
+      - 'games/ice-race/src/net/protocol.ts'
+      - 'games/ice-race/src/view/**'
+      - 'games/arctic-leap/game/public/models/**'
+      - '.github/workflows/games-on-foot.yml'
+permissions:
+  contents: read
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+concurrency:
+  group: games-on-foot-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Rules, server and build (${{ matrix.game }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [last-bear-standing, arctic-rescue]
+    defaults:
+      run:
+        working-directory: games/${{ matrix.game }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/${{ matrix.game }}/package-lock.json
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+  browser:
+    # Shows which backend really starts and draws. In software, so it says nothing about graphics cards or speed.
+    name: WebGPU, fallback and play in software (${{ matrix.game }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [last-bear-standing, arctic-rescue]
+    defaults:
+      run:
+        working-directory: games/${{ matrix.game }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/${{ matrix.game }}/package-lock.json
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Play in the browser
+        run: xvfb-run -a -s '-screen 0 1280x720x24' node e2e/play.mjs test-results/play
+      - name: Upload pictures and record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.game }}-browser-${{ env.HEAD_SHA }}
+          path: games/${{ matrix.game }}/test-results/play/
+          retention-days: 14
+          if-no-files-found: warn

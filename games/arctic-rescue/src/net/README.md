@@ -1,3 +1,2 @@
-# Network boundary
-
-Reserved for validated protocol, prediction and reconciliation. See [multiplayer](../../docs/multiplayer.md). ARC-05 owns implementation. Planning only.
+# Network
+The protocol, connection and prediction are shared: [`common/net`](../../../common/README.md). See the [multiplayer plan](../../docs/multiplayer.md).

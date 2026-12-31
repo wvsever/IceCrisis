@@ -24,3 +24,13 @@
 - R09 parallel PR conflicts: LBS-01 ownership, pinned contracts and narrow files; no overlapping root workflow edits.
 
 Open questions: final title/branding, exact movement and stamina tuning, map count, public vs internal distribution after MVP, supported physical device matrix, reuse/extraction boundaries after code inspection. Record owner decisions here; do not silently expand scope.
+
+## Decisions made while implementing (for the owner to confirm)
+| ID | Decision | Why |
+|---|---|---|
+| D09 | Shared code in `games/common`, used by Arctic Rescue too | Avoids a second engine; Ice Race files are imported unchanged |
+| D10 | Drift is a function of the tick, not a physics simulation | Browser and server always agree; floes do not collide, they are laid out so that they cannot touch |
+| D11 | Bears never push each other | No griefing at the edge |
+| D12 | Ice shrinks and breaks by a fixed schedule; the next cracks stay on the server | Fair warning without giving the plan away |
+
+Known limits: five draws in 20 matches between computer bears; one map layout rule; no buoyancy or tilt that changes the rules; no server-side persistence, so a restart ends all rooms.
