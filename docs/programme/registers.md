@@ -6,7 +6,7 @@ Short tables that every workstream keeps up to date. A line is added when it mat
 
 | Contract | Between | Written down in | State |
 |---|---|---|---|
-| Light, sky share and finish | Materials and last pass | [Decision 0005](../architecture/decisions/0005-materials-give-light.md) | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); no module uses it yet |
+| Light, sky share and finish | Materials and last pass | [Decision 0005](../architecture/decisions/0005-materials-give-light.md) | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); `npm run test:shaders` in the engine lays the waves of `sim/sea.ts` and `long-waves.ts` next to those that are drawn: less than 1 mm apart |
 | Frame inputs: sun, wind, time, height of the water | Game and engine | [Engine architecture](../../arctic-engine/docs/architecture.md#contracts-that-everyone-needs-first) | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); no module uses it yet |
 | Waves in the rules and in the picture | Rules and water | The same | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); no module uses it yet |
 | `Mode`, `Match`, `Model` | Game, server, prediction | [`arctic-engine/server`](../../arctic-engine/server/README.md), [`net`](../../arctic-engine/net/README.md) | Proven by two games; AE-08 extends it for Ice Race |
@@ -26,7 +26,7 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 | `gpu` | own | engine | own, near copy | engine | engine |
 | `picture` | own | engine | own | engine | engine |
 | `tsl` | own | engine | own, near copy of noise | engine | engine |
-| `water` | engine's live water and mirror camera, own surface | own, waves from engine | own | common, waves from engine | common, waves from engine |
+| `water` | engine's live water and mirror camera, own surface | engine, own material | own | engine | engine |
 | `ice`, `land` | own | engine and own | own | common and engine | common and engine |
 | `sky`, `light` | own | engine and own | own | common and engine | common and engine |
 | `creatures` | own | own | own | common and Arctic Leap | common and Arctic Leap |
