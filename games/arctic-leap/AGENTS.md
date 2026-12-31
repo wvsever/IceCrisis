@@ -2,7 +2,7 @@
 
 ## Remote Execution Factory integration
 
-Follow the repository-wide [REF architecture](../../remote-factory/README.md) for the planned connector-only request route. REF transports approved non-release visual.capture, visual.compare and subsequently qualified Blender/build/test requests; VPT and FR2/PB owners retain capture and model semantics. Use existing workflow paths until REF is independently qualified and activated. Never substitute legacy models for staged Frost, invent an execution receipt, create wake-up commits, bypass stage guards or claim production authority. See [remote client instructions](../../remote-factory/docs/agent-instructions.md) and [operation registry](../../remote-factory/docs/operations.md).
+Follow the repository-wide [development-first policy](../../AGENTS.md#development-first-policy--proportionate-controls) and [REF architecture](../../remote-factory/README.md). Routine DEV visual captures, renders, builds, tests and matched comparisons need no per-run owner approval. Prioritize a bounded working connector-only Frost capture through the [implementation plan](../../remote-factory/docs/implementation-plan.md); use existing workflows until the tested gateway is enabled. VPT and FR2/PB retain capture and model semantics. Never substitute legacy models for staged Frost, invent receipts, create wake-up commits, bypass release guards or claim production authority. Keep evidence exact; review under the same owner account is acceptable for DEV, not a distinct security identity.
 
 ## Mandatory rendering policy
 
