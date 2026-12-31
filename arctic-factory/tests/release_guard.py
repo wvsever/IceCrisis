@@ -22,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "contracts"))
 
 from af_contracts import canonical  # noqa: E402
+from af_contracts.development import verify_development_build  # noqa: E402
 from af_contracts.errors import ContractError  # noqa: E402
 from af_contracts.package import find_marker, store_hashes  # noqa: E402
 from af_contracts.stages import check_registry  # noqa: E402
@@ -43,6 +44,8 @@ APPROVED = {
     BACKDROPS + "fjord-aurora.webp": "39b2f67aecc76adf6f5bc93b3c3df5d3f4c5cae7834b56bcbc5e589643cd2ada",
     BACKDROPS + "fjord-land.png": "7410e29443a5ce9ae2bb8925caf203f7e5fae45bfa4c011ae17a20ce0f204e33",
 }
+# Local development builds of a game: they may hold DEV content, but only as they list it, and they are never committed.
+DEVELOPMENT = "dist-development"
 LEGACY_WEBGL = re.compile(
     r"\bWebGL1?Renderer\b|\bWebGL(?:Cube|3D|Array)?RenderTarget\b|\b(?:Raw)?ShaderMaterial\b|\bonBeforeCompile\b"
     r"|\bShaderChunk\b|\bEffectComposer\b|\bgetContext\(\s*['\"`](?:experimental-)?webgl"
@@ -72,6 +75,7 @@ def reaches(target: Path, factory: Path) -> bool:
 def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: frozenset[str] = INSTALLED) -> list[str]:
     """Nothing in games/ may name, import, link to or carry Arctic Factory content, except the files in APPROVED.
 
+    A development build in games/<game>/dist-development/ is checked by its own rules, and refused in a clean checkout.
     `known` maps the SHA-256 of Factory files to their names. Markdown is not packaged, so only its bytes are compared.
     """
     problems, factory, games = [], root / "arctic-factory", root / "games"
@@ -80,8 +84,12 @@ def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: fro
     scanned = {entry.name: 0 for entry in sorted(games.iterdir()) if entry.is_dir() and not entry.is_symlink()}
     if not scanned:
         problems.append("games/: no game package found, nothing was checked")
+    builds: set[str] = set()
     for path in walk(games, skipped):
         name, relative = path.relative_to(root).as_posix(), path.relative_to(games)
+        if len(relative.parts) > 2 and relative.parts[1] == DEVELOPMENT:
+            builds.add(relative.parts[0])
+            continue
         if path.is_symlink():
             target = Path(os.path.realpath(path))
             if reaches(target, factory):
@@ -117,6 +125,14 @@ def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: fro
                 for found in pattern.finditer(text):
                     if reaches(path.parent / found[1], factory):
                         problems.append(f"{name}: {found.group()} includes arctic-factory/")
+    for game in sorted(builds):
+        if not skipped:
+            problems.append(f"games/{game}/{DEVELOPMENT}/: a development build may not be committed")
+            continue
+        try:
+            verify_development_build(games / game / DEVELOPMENT, canonical.read_json(factory / "contracts" / "registry.json"))
+        except (ContractError, OSError) as error:
+            problems.append(f"games/{game}/{DEVELOPMENT}/: {error}")
     return problems + [f"games/{package}: empty, nothing was checked" for package, count in scanned.items() if not count]
 
 

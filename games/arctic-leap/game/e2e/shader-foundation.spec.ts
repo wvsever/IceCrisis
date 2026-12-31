@@ -245,6 +245,34 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       expect(Math.max(...solarDisc.second.slice(0, 3))).toBeLessThanOrEqual(1);
       expect(solarDisc.second[3]).toBe(255);
       await info.attach('ar07-solar-disc-witness', { body: JSON.stringify(solarDisc), contentType: 'application/json' });
+      const cloudSlab = await page.evaluate(requested => {
+        const fixture = window as unknown as { cloudSlabWitness(backend: string): Promise<{
+          actual: string; first: number[]; second: number[]; steadyModules: number;
+        }> };
+        return fixture.cloudSlabWitness(requested);
+      }, backend);
+      expect(cloudSlab.actual).toBe(backend);
+      expect(cloudSlab.steadyModules).toBe(0);
+      expect(cloudSlab.first[0]!).toBeGreaterThan(10);
+      expect(cloudSlab.first[1]!).toBeGreaterThan(10);
+      expect(Math.abs(cloudSlab.first[0]! - cloudSlab.first[1]!)).toBeLessThan(12);
+      expect(cloudSlab.first[2]!).toBeLessThanOrEqual(1);
+      expect(cloudSlab.first[3]).toBe(255);
+      expect(Math.max(...cloudSlab.second.slice(0, 3))).toBeLessThanOrEqual(1);
+      expect(cloudSlab.second[3]).toBe(255);
+      await info.attach('ar07-cloud-slab-witness', { body: JSON.stringify(cloudSlab), contentType: 'application/json' });
+      const slabSky = await page.evaluate(requested => {
+        const fixture = window as unknown as { overcastSlabSkyWitness(backend: string): Promise<{
+          actual: string; first: number[]; second: number[]; steadyModules: number;
+        }> };
+        return fixture.overcastSlabSkyWitness(requested);
+      }, backend);
+      expect(slabSky.actual).toBe(backend);
+      expect(slabSky.steadyModules).toBe(0);
+      expect(slabSky.first[3]).toBe(255);
+      expect(slabSky.second[3]).toBe(255);
+      expect(slabSky.first.slice(0, 3)).not.toEqual(slabSky.second.slice(0, 3));
+      await info.attach('ar07-overcast-sky-witness', { body: JSON.stringify(slabSky), contentType: 'application/json' });
       const opticalParity = await page.evaluate(async requested => {
         const fixture = window as unknown as { opticsConsolidationWitness(backend: string): Promise<{
           name: string; actual: string; first: number[]; second: number[]; steadyModules: number;

@@ -205,11 +205,16 @@ def largest_component(verts, quads):
     return verts[keep], remap[quads[keep[quads].all(1)]]
 
 
-def rasterize(uv, uv_index, attributes, vertex_index, size):
+def rasterize(uv, uv_index, attributes, vertex_index, size, *, max_batch_pixels=3_000_000):
     """Interpolate per-vertex attributes over UV triangles into a size x size texture.
 
     uv has its origin bottom left; returned rows run top to bottom.
+    max_batch_pixels limits the expanded bounding-box work per batch, except
+    that an individual larger triangle is processed whole. Triangle order,
+    interpolation and overlap writes are unchanged.
     """
+    if max_batch_pixels < 1:
+        raise ValueError("max_batch_pixels must be positive")
     out = np.zeros((size, size, attributes.shape[1]), np.float32)
     mask = np.zeros((size, size), bool)
     t = uv[uv_index] * size
@@ -221,7 +226,7 @@ def rasterize(uv, uv_index, attributes, vertex_index, size):
     total, start = np.cumsum(area), 0
     while start < len(t):
         base = total[start - 1] if start else 0
-        end = max(start + 1, int(np.searchsorted(total, base + 3_000_000)))
+        end = max(start + 1, int(np.searchsorted(total, base + max_batch_pixels)))
         sel = np.arange(start, end)
         rep = np.repeat(sel, area[sel])
         local = np.arange(len(rep)) - np.repeat(np.cumsum(area[sel]) - area[sel], area[sel])

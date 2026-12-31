@@ -1,0 +1,413 @@
+{
+  "head": "db6134deba05133ba88de11af923a29cf07570ee",
+  "variant": "combined",
+  "inputs": [
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/fr2-01-coat-integration-v1/review.py",
+      "sha256": "2c7ef905fe02c8b55acecbb6b7c12a1b1b4cae8efa18e89a1c0a933e495ff89b"
+    },
+    {
+      "path": "games/arctic-leap/factory/pb11_assemble.py",
+      "sha256": "65144661b13751d6aa5cba88696103c4223f0202222618a7a57b7e9dbb2008ff"
+    },
+    {
+      "path": "games/arctic-leap/factory/pb11_qualify_assembly.py",
+      "sha256": "859afd443a5a639bfd790023d5433257872170f19d2b70dd7f4bf9d27606ce73"
+    },
+    {
+      "path": "games/arctic-leap/factory/pb11_compatibility.cjs",
+      "sha256": "0b7b0dd7dbb45017c1bce83031a5b77b9b0fc157f1d7d19fdd4515a4305e9243"
+    },
+    {
+      "path": "games/arctic-leap/factory/derive_lods.cjs",
+      "sha256": "ee344deb64c6036102da9c743491eab63732a12ca90ac8e2b3f676ead802a22c"
+    },
+    {
+      "path": "games/arctic-leap/game/package-lock.json",
+      "sha256": "9e65af5f87cbcfc53ff02785526b420183ffe7cb87cf243a409258472fc63626"
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-winding-v5/build_winding.py",
+      "sha256": "1cb136353dd1b233f39a0e7be3eb0f2d1f1eb8df9df37a4bd6152df36f95fd6d"
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-winding-v5/test_winding.py",
+      "sha256": "049c6d906ee4ddf984906d41efecf14f1d968d772befc6da6954728b5df40d19"
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-winding-v5/verify_winding.py",
+      "sha256": "7fe168aa6b91e473d1f29cc5e3bed0e7497f6d7e51c3ca5a2d53ea86792001c7"
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-winding-v5/winding_profile.py",
+      "sha256": "c1fccdaaa10e2845b75857e0ea265bf584b22bfcb86a14313c7f55da35d9f621"
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-relief-v4/build_review.py",
+      "sha256": "21c035f50aaf8dd4c11e193d24244d8a0b1140c5f21430c3ad790fa3dce75e68"
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-relief-v4/guard_relief_profile.py",
+      "sha256": "77693a5b2c793116dddad4481edcf64c2cac19aff513ac5654b5ce6e5ab268eb"
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-relief-v4/test_guard_relief_profile.py",
+      "sha256": "69d154f1a741ef45473a79cc25887a7eeeacf1130a2852f65d13a0d89e32775a"
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-relief-v4/verify_review.py",
+      "sha256": "3f6b1cf558c7b3b6886a8ced43d4ece6fa47f156cf0c88ac16bfb0e721111d8a"
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-09/atlas-coverage-v1/atlas_coverage_profile.py",
+      "sha256": "ed32108a3b3a806e1b8a4442fe24e98cef7683d5fcba31a419e4023b4b8bd02b"
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-09/atlas-coverage-v1/build_review.py",
+      "sha256": "6e4688ea4dd6726b63bad6aa7f3a3d7ae65f8d1961a9dc6278a622acbe1c8f14"
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-09/atlas-coverage-v1/test_atlas_coverage_profile.py",
+      "sha256": "84e4fa562e54bd9556ee93beab7be8c7f39c32f7ad6a983ba59eab8aba94cf6b"
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-09/atlas-coverage-v1/verify_review.py",
+      "sha256": "d4f06e7a6b0e1323afde5fca297d3c2f7096ed8bd6d62328d75f8c666c7a65ef"
+    }
+  ],
+  "assemblySha256": "5a2d6a034b1502937709b8c85f3b2cbe1179888ed872b34b21422f86560e2ad6",
+  "windingSha256": "7db10d8673dd4d0958a55fcf279ac0533ba3bd6284b0a1669ded2b9c893a8c9a",
+  "guardSha256": "8323b51f0cb1f37cb9e6e6fed76f24f19dd5a5744bf1ad5035311371d71b92d9",
+  "coverage": {
+    "originalMaskSha256": "0890062aff1312d12b1d08013d722fd0a8d71944279762fdc6e05f107223a01f",
+    "resultMaskSha256": "1435f32ead70e8591f643530bf9c686ccb55c9bc77a8b9646e47d2b8a63a91eb",
+    "proposedTexels": 510,
+    "addedTexels": 510,
+    "rescuedTriangles": 10,
+    "skippedConflicts": 3,
+    "witnesses": [
+      {
+        "triangle": 3082,
+        "uvBoundsPixels": [
+          [
+            744.631591796875,
+            118.215576171875
+          ],
+          [
+            744.99462890625,
+            128.624755859375
+          ]
+        ],
+        "authorVertices": [
+          [
+            0.013611720874905586,
+            0.5474501848220825,
+            0.29846885800361633
+          ],
+          [
+            0.020593740046024323,
+            0.5547956228256226,
+            0.30531051754951477
+          ],
+          [
+            0.010211285203695297,
+            0.5527209639549255,
+            0.3047308623790741
+          ]
+        ],
+        "samples": 29,
+        "sampleSha256": "17387f269b537e8038d2f41277194c6f7573d75efa4b319ba6b3ee3f8ff7ad9f"
+      },
+      {
+        "triangle": 3167,
+        "uvBoundsPixels": [
+          [
+            658.7221069335938,
+            83.59375
+          ],
+          [
+            659.4308471679688,
+            98.639892578125
+          ]
+        ],
+        "authorVertices": [
+          [
+            0.029045486822724342,
+            0.5529252290725708,
+            0.3004429042339325
+          ],
+          [
+            0.04136236384510994,
+            0.5576362013816833,
+            0.3000051975250244
+          ],
+          [
+            0.031612999737262726,
+            0.5579419136047363,
+            0.3055082857608795
+          ]
+        ],
+        "samples": 55,
+        "sampleSha256": "6068b0b4a60d699c7ffb7b11ccb1b8e95cfd5f86de66f20df3bfc60fa3245d58"
+      },
+      {
+        "triangle": 8254,
+        "uvBoundsPixels": [
+          [
+            1190.5673828125,
+            1191.841552734375
+          ],
+          [
+            1190.6546630859375,
+            1210.83935546875
+          ]
+        ],
+        "authorVertices": [
+          [
+            0.013611720874905586,
+            0.5474501848220825,
+            0.29846885800361633
+          ],
+          [
+            0.010211285203695297,
+            0.5527209639549255,
+            0.3047308623790741
+          ],
+          [
+            -0.0005163719179108739,
+            0.5463010668754578,
+            0.2982160151004791
+          ]
+        ],
+        "samples": 62,
+        "sampleSha256": "83104dd02bc5eb11de2f689f48086436e5aa039d0a1326a296c0c346babae7f4"
+      },
+      {
+        "triangle": 12261,
+        "uvBoundsPixels": [
+          [
+            1190.5675048828125,
+            1218.0359497070312
+          ],
+          [
+            1190.5950927734375,
+            1238.8546752929688
+          ]
+        ],
+        "authorVertices": [
+          [
+            -0.02549799345433712,
+            0.5521484613418579,
+            0.3007882237434387
+          ],
+          [
+            -0.010470489040017128,
+            0.5467835068702698,
+            0.2981052100658417
+          ],
+          [
+            -0.012049668468534946,
+            0.5528556704521179,
+            0.30467042326927185
+          ]
+        ],
+        "samples": 69,
+        "sampleSha256": "61f3a7edc0b1afb913bea415777b1208abd3d9b6691ca73b8cbf96e71118f5b6"
+      },
+      {
+        "triangle": 22138,
+        "uvBoundsPixels": [
+          [
+            744.786376953125,
+            200.509521484375
+          ],
+          [
+            744.9946899414062,
+            219.0875244140625
+          ]
+        ],
+        "authorVertices": [
+          [
+            -0.02169967070221901,
+            0.5457399487495422,
+            0.2950747609138489
+          ],
+          [
+            -0.02549799345433712,
+            0.5521484613418579,
+            0.3007882237434387
+          ],
+          [
+            -0.03618233650922775,
+            0.5489780902862549,
+            0.2931562662124634
+          ]
+        ],
+        "samples": 42,
+        "sampleSha256": "e22ddffa6403989c92154ca38112814b313d7d96abe6e8794c6a13bfba55f1e1"
+      },
+      {
+        "triangle": 22907,
+        "uvBoundsPixels": [
+          [
+            1190.5672607421875,
+            1168.7329711914062
+          ],
+          [
+            1190.7596435546875,
+            1184.6448974609375
+          ]
+        ],
+        "authorVertices": [
+          [
+            0.03277506306767464,
+            0.5502785444259644,
+            0.29596731066703796
+          ],
+          [
+            0.029045486822724342,
+            0.5529252290725708,
+            0.3004429042339325
+          ],
+          [
+            0.021209098398685455,
+            0.5439460873603821,
+            0.29353103041648865
+          ]
+        ],
+        "samples": 51,
+        "sampleSha256": "135cc41311c1a3cffea0c424cbefe6189fb079a96235b596567361bda71e1c0b"
+      },
+      {
+        "triangle": 22908,
+        "uvBoundsPixels": [
+          [
+            744.7734375,
+            177.5831298828125
+          ],
+          [
+            744.9944458007812,
+            193.3128662109375
+          ]
+        ],
+        "authorVertices": [
+          [
+            0.031612999737262726,
+            0.5579419136047363,
+            0.3055082857608795
+          ],
+          [
+            0.020593740046024323,
+            0.5547956228256226,
+            0.30531051754951477
+          ],
+          [
+            0.029045486822724342,
+            0.5529252290725708,
+            0.3004429042339325
+          ]
+        ],
+        "samples": 36,
+        "sampleSha256": "9695747298ebace71eba0511c8de6fa01cb4ccf2a01c835f5c37021623f66af0"
+      },
+      {
+        "triangle": 23070,
+        "uvBoundsPixels": [
+          [
+            744.6777954101562,
+            135.821533203125
+          ],
+          [
+            744.9945068359375,
+            149.4447021484375
+          ]
+        ],
+        "authorVertices": [
+          [
+            0.04136236384510994,
+            0.5576362013816833,
+            0.3000051975250244
+          ],
+          [
+            0.029045486822724342,
+            0.5529252290725708,
+            0.3004429042339325
+          ],
+          [
+            0.03277506306767464,
+            0.5502785444259644,
+            0.29596731066703796
+          ]
+        ],
+        "samples": 35,
+        "sampleSha256": "b396e76c50808fc0388e132287bd7825aea72f1b938cb25b72a146a72055606e"
+      },
+      {
+        "triangle": 23071,
+        "uvBoundsPixels": [
+          [
+            800.5193481445312,
+            179.9459228515625
+          ],
+          [
+            801.4756469726562,
+            200.56787109375
+          ]
+        ],
+        "authorVertices": [
+          [
+            0.04628477618098259,
+            0.5629843473434448,
+            0.30528703331947327
+          ],
+          [
+            0.031612999737262726,
+            0.5579419136047363,
+            0.3055082857608795
+          ],
+          [
+            0.04136236384510994,
+            0.5576362013816833,
+            0.3000051975250244
+          ]
+        ],
+        "samples": 72,
+        "sampleSha256": "5d08c00016adfbdc925b96123809b9a8d393a5e7ecad122b9f62c6fca10c3c10"
+      },
+      {
+        "triangle": 26827,
+        "uvBoundsPixels": [
+          [
+            744.5558471679688,
+            226.283935546875
+          ],
+          [
+            744.9946899414062,
+            244.22607421875
+          ]
+        ],
+        "authorVertices": [
+          [
+            0.013611720874905586,
+            0.5474501848220825,
+            0.29846885800361633
+          ],
+          [
+            0.029045486822724342,
+            0.5529252290725708,
+            0.3004429042339325
+          ],
+          [
+            0.020593740046024323,
+            0.5547956228256226,
+            0.30531051754951477
+          ]
+        ],
+        "samples": 59,
+        "sampleSha256": "9c3e32c8e222887cc3724445376424f3541bf3034015c7c9a69fd43ec8b5e4ae"
+      }
+    ]
+  },
+  "artisticAcceptance": false,
+  "runtimeAcceptance": false
+}

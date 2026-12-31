@@ -4,7 +4,7 @@ import { ADULT } from '../../common/sim/walker.ts';
 import { run, type Game } from '../../common/view/client.ts';
 import type { Result } from '../server/mode.ts';
 import { LOST_CUB } from './missions/mission.ts';
-import { advance, ashore, CUB, newRescue, offer, sheltered, unpack, type Outcome, type Shapes, type State, type World } from './sim/rescue.ts';
+import { ashore, CUB, foresee, newRescue, offer, sheltered, unpack, type Outcome, type Shapes, type State, type World } from './sim/rescue.ts';
 import './style.css';
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -15,10 +15,12 @@ let called = 0, found = false;
 const game: Game<World, Shapes, State, Result> = {
   id: 'arctic-rescue', title: 'Arctic Rescue', lead: `${LOST_CUB.briefing} (Test version: the cub is a stand-in, the approved bear model drawn smaller.)`,
   keys: [['E', 'Hold to calm, help or guide'], ['1 to 5', 'Call: regroup, help, danger, safe way, found']], least: 2, most: 4, sun: new Vector3(0.55, 0.36, -0.7), look: { at: new Vector3(0, 0.9, -3), far: 13, high: 3.2 },
-  model: { unpack, advance, walkers: (w) => (w.cub ? [...w.bears, w.cub.body] : w.bears) }, field: (w) => w.field, storm: (w) => w.storm,
+  model: { unpack, advance: foresee, walkers: (w) => (w.cub ? [...w.bears, w.cub.body] : w.bears) }, field: (w) => w.field, storm: (w) => w.storm,
   actors: (w) => [...w.bears.map((walker, n) => ({ walker, size: 1.7, climbs: ADULT.climb, hidden: w.away[n]! })), ...(w.cub ? [{ walker: w.cub.body, size: 0.82, climbs: CUB.climb, hidden: false }] : [])],
   demo() { const s = newRescue(LOST_CUB, 5, 2); s.tick = 0; s.storm = 0.1; Object.assign(s.bears[0]!, { x: -1.4, z: -3.4, yaw: 0.5 }); Object.assign(s.bears[1]!, { x: 2.7, z: -5.2, yaw: -0.3 }); Object.assign(s.cub.body, { x: 0.3, z: -2.7, yaw: 0.8, on: s.shore }); return s; },
   furnish(stage, models) { const { width: w, length: l } = LOST_CUB; stage.bergs(models, [[-62, -38, 1.5, 0.2], [-34, -42, 1.9, 3.3], [-3, -44, 2.1, 0.1], [30, -42, 1.8, 3], [60, -38, 1.6, 0.4], [-w, 60, 1.8, 1.2], [w + 20, 120, 2.6, 2.2], [-w - 30, 190, 2.8, 0.7], [w + 5, 260, 1.9, 4.4], [-60, l + 60, 2.7, 2.9], [55, l + 90, 3.2, 0.9]]); },
+  // A low beach with mountains behind it; the pack ice lies on the open sea before it.
+  land: { at: [1880, 420], sun: new Vector3(-0.78, 0.42, 0.34), eyes: [[-45, 3, -20], [0, 3, -20], [45, 3, -20], [0, 3, 150], [0, 3, 320]], keep: (kind, x, z, r) => { const out = Math.max(Math.abs(x) - LOST_CUB.width / 2, z - LOST_CUB.length, -30 - z) - r; return out > (kind === 'iceberg' ? 70 : 45); } },
   draw({ world: w, tag, mine, sound, big }) {
     if (w.tick <= 0 || mine < 0 && !w.bears.length) return;
     const flat = (x: number, z: number) => { const b = w.bears[Math.max(0, mine)]!; return Math.round(Math.hypot(b.x - x, b.z - z)); }, { cub } = w;
@@ -37,7 +39,7 @@ const game: Game<World, Shapes, State, Result> = {
     return {
       phase: goal, clock: clock(LOST_CUB.cap - Math.max(0, w.tick / RATE)), side: [storm, ...(cub && cub.mode !== 'lost' ? [`Cub: ${cub.warmth > 60 ? 'warm' : cub.warmth > 30 ? 'cold, find a shelter' : '⚠ freezing'}`] : []), ...team],
       meters: me ? [{ name: 'Strength', value: me.stamina / 100, low: me.stamina < 30 }, { name: 'Warmth', value: w.warmth[mine]! / 100, low: w.warmth[mine]! < 30 }, ...(cub && cub.mode !== 'lost' ? [{ name: 'Cub', value: cub.warmth / 100, low: cub.warmth < 35 }] : [])] : [],
-      prompt: mine < 0 ? `Watching ${player(watched)?.name ?? ''}. Tab shows the next bear` : out ? `You are exhausted. Someone has to pull you up within ${Math.ceil(w.window[mine]! / RATE)} seconds` : work && o ? DOES[o.what] : other ? `${player(other.by)?.name ?? 'Someone'} is helping` : o ? DOES[o.what] : me?.mode === 'swim' ? 'Swim against the ice to climb out' : me && me.on !== w.shore && sheltered(w, me) && w.warmth[mine]! < 95 ? 'You are getting warm here' : '', part: work ? work.ticks / work.need : 0,
+      prompt: w.minded[mine] ? 'The computer plays your bear while you are away. Press a key to go on yourself' : mine < 0 ? `Watching ${player(watched)?.name ?? ''}. Tab shows the next bear` : out ? `You are exhausted. Someone has to pull you up within ${Math.ceil(w.window[mine]! / RATE)} seconds` : work && o ? DOES[o.what] : other ? `${player(other.by)?.name ?? 'Someone'} is helping` : o ? DOES[o.what] : me?.mode === 'swim' ? 'Swim against the ice to climb out' : me && me.on !== w.shore && sheltered(w, me) && w.warmth[mine]! < 95 ? 'You are getting warm here' : '', part: work ? work.ticks / work.need : 0,
     };
   },
   results(r, room) {

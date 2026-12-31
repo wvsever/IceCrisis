@@ -1,0 +1,68 @@
+name: Arctic Leap FR2-08 whole-card LOD experiment
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/development/assets/polar-bear-cub/pb-08/whole-card-lod-v1/**'
+      - '.github/workflows/arctic-leap-fr2-08-whole-card-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: arctic-fr2-08-whole-card-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  BLENDER_VERSION: '4.5.14'
+  BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+  PYTHONDONTWRITEBYTECODE: '1'
+  OPENBLAS_NUM_THREADS: '1'
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - name: Test selection and exact checkout
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          python3 games/arctic-leap/development/assets/polar-bear-cub/pb-08/whole-card-lod-v1/test_selection.py
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: '52847406788'
+          artifact-ids: '18282295608'
+          # ID-based downloads otherwise create an artifact-name subdirectory.
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/fr2-v5-source
+      - name: Generate isolated index-only experiments
+        run: |
+          set -euo pipefail
+          python3 games/arctic-leap/development/assets/polar-bear-cub/pb-08/whole-card-lod-v1/select_cards.py --model "$RUNNER_TEMP/fr2-v5-source/winding/008b6b87ab7afcb6a50731b07a5147ce95d02e56ff51b91dba2471b9b4d681a2/model.glb" --models "$RUNNER_TEMP/fr2-card-models" --out "$RUNNER_TEMP/fr2-card-review"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Acquire pinned Blender
+        run: |
+          set -euo pipefail
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          install_root="$(mktemp -d "$RUNNER_TEMP/fr2-card-blender.XXXXXXXX")"
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
+          echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
+      - name: Render matched imported GLB controls
+        run: |
+          "$BLENDER_DIR/blender" -b --factory-startup --disable-autoexec -t 4 --python-exit-code 1 -P games/arctic-leap/development/assets/polar-bear-cub/pb-08/whole-card-lod-v1/render_review.py -- --models "$RUNNER_TEMP/fr2-card-models" --out "$RUNNER_TEMP/fr2-card-review" --head "$HEAD_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arctic-fr2-08-whole-card-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/fr2-card-review
+          retention-days: 30
+          if-no-files-found: error

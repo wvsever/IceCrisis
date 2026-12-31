@@ -24,7 +24,10 @@ def author(p):
     return (p - SHIFT - STRETCH + (SCALE-1.)*NAPE) / SCALE
 
 
-def displacement(points, strength=1.):
+def displacement(points, strength=1., component="combined"):
+    """Retain the original combined profile; permit one-axis ablation."""
+    if component not in ("combined", "cheek", "throat"):
+        raise ValueError('Invalid component')
     p = np.asarray(points, dtype=np.float64)
     if p.ndim != 2 or p.shape[1] != 3 or not np.isfinite(p).all():
         raise ValueError('Expected finite Nx3 rest positions')
@@ -45,6 +48,10 @@ def displacement(points, strength=1.):
     throat = band(z,.380,.414,.448,.490) * band(y,.560,.585,.606,.635)
     throat *= 1.-smooth((np.abs(x)-.035)/.070)
     delta = np.stack([-.085*x*cheek, .006*throat, np.zeros_like(z)], axis=1)
+    if component == "cheek":
+        delta[:, 1] = 0.
+    elif component == "throat":
+        delta[:, 0] = 0.
     return SCALE*strength*delta*guard[:,None]
 
 

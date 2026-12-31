@@ -1,13 +1,16 @@
 import type { Texture } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import {
-  cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, exp, float, Fn, If, length, Loop, materialColor, max, min, mix, normalViewGeometry, positionWorld,
+  cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, exp, float, Fn, If, length, Loop, materialColor, max, min, mix, modelWorldMatrix, normalViewGeometry, positionGeometry, positionWorld,
   pow, property, select, sin, smoothstep, specularColor, specularColorBlended, specularF90, sqrt, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { SUN } from './film.ts';
 import type { Live } from './live.ts';
 import { mirrored } from './mirror.ts';
-import { tilePlace } from './sea.ts';
+import { tilePlace } from './sea-tiles.ts';
+import type { Sea } from '../sim/sea.ts';
+import type { FoamField } from './foam-field.ts';
+import { cellAt, crests, oceanOf } from './ocean.ts';
 import { falls, MOST, swell } from './swell.ts';
 import { STEEPEST, waveTexture } from './water-waves.ts';
 
@@ -33,22 +36,25 @@ let waves: Texture | undefined;
 export const wavesOnce = () => waves ??= waveTexture();
 
 /** Open water: wind waves that mirror the sky over a dark, cold body. Near ice it is clear and turquoise, with froth that laps at the edge and thin new ice. */
-export function waterMaterial(noise: Texture, shore: Shore, live: Live | null): { material: MeshStandardNodeMaterial; time: { value: number } } {
+export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea = false, field?: FoamField | null, live?: Live | null): { material: MeshStandardNodeMaterial; time: { value: number } } {
   const m = new MeshStandardNodeMaterial({ color: 0x0a2a31, roughness: 0.15, metalness: 0 }), time = uniform(0), picture = wavesOnce();
   // Water mirrors half as much as three.js takes for granted when you look straight down on it.
   Object.assign(m, { setupSpecular() { specularColor.assign(vec3(0.02)); specularColorBlended.assign(vec3(0.02)); specularF90.assign(1); } });
-  /** Metres to all ice (x), to the banks (y) and to what stands in the water (z). Read first, chosen afterwards: WGSL forbids most reads inside a branch. The map has one level only, and a vertex shader must name it. */
+  /** Metres to all ice (x), to the banks (y) and to what stands in the water (z), and how open the water is (w). Read first, chosen afterwards: WGSL forbids most reads inside a branch. The map has one level only, and a vertex shader must name it. */
   const distances = (p: Vec2) => {
-    const at = p.sub(vec2(shore.x, shore.z)).div(vec2(shore.w, shore.h)).toVar(), read = texture(shore.map, at).level(float(0)).xyz.mul(vec3(shore.far, shore.far, shore.line));
-    return select(at.x.greaterThan(0).and(at.y.greaterThan(0)).and(at.x.lessThan(1)).and(at.y.lessThan(1)), read, vec3(shore.far, shore.far, shore.line));
+    const at = p.sub(vec2(shore.x, shore.z)).div(vec2(shore.w, shore.h)).toVar(), read = texture(shore.map, at).level(float(0)).mul(vec4(shore.far, shore.far, shore.line, 1));
+    return select(at.x.greaterThan(0).and(at.y.greaterThan(0)).and(at.x.lessThan(1)).and(at.y.lessThan(1)), read, vec4(shore.far, shore.far, shore.line, 0));
   };
+  /** Height and slope of all waves. An open sea has only its own; between banks those are lower where the water is less open, and falling ice adds more. */
+  const ocean = sea && oceanOf(sea), waves_ = (p: Vec2, away: Node<'vec4'>, cell?: Node<'float'>) => (!ocean ? swell(p, away.y) : openSea ? ocean(p, cell) : (swell(p, away.y) as unknown as Node<'vec3'>).add(ocean(p).mul(away.w))) as Node<'vec3'>;
   const froth = (p: Vec2) => float(texture(picture, p).b);
   // The colour is worked out first and leaves these for the roughness and the normal.
   const foam = property('float', 'waterFoam'), wave = property('vec3', 'waterWave'), tilt = property('vec2', 'waterTilt'), mirror = property('vec4', 'waterMirror'), body = property('vec3', 'waterBody'), surfaceRough = property('float', 'waterSurfaceRough'), swing = property('vec2', 'waterSwing');
 
   m.positionNode = Fn(() => {
-    const p = tilePlace().toVar(), high = swell(vec2(p.x, p.y), float(distances(p).y)).x;
-    return vec3(p.x, live ? high.add(live.height(p)) : high, p.y);
+    // The sheet of an open sea lies flat in its model, so its height is z there; the tiles of a channel stand in the world as they are.
+    const p = (openSea ? modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz : tilePlace()).toVar(), base = waves_(vec2(p.x, p.y), distances(p).toVar(), openSea ? cellAt(length(positionGeometry.xy)) : undefined).x, high = live ? base.add(live.height(p)) : base;
+    return openSea ? positionGeometry.add(vec3(0, 0, high)) : vec3(p.x, high, p.y);
   })();
 
   m.colorNode = Fn(() => {
@@ -95,8 +101,13 @@ export function waterMaterial(noise: Texture, shore: Shore, live: Live | null): 
     // A thin, torn ring where piles and hulls stand in the water.
     const ring = away.z.sub(lace.mul(0.3)).toVar(); foam.assign(max(foam, smoothstep(0.02, 0.24, ring).oneMinus().mul(smoothstep(0.25, 0.6, young)).mul(0.7)));
     // Falling ice: green light through the crests, white tops, and churned water where it went in.
-    wave.assign(swell(vec2(p.x, p.y), float(away.y))); c.assign(mix(c, vec3(0.035, 0.24, 0.28), wave.x.mul(0.55).clamp(0, 0.7)));
+    wave.assign(waves_(vec2(p.x, p.y), away));
+    if (sea && openSea) crests(sea, { p, c, foam, wave, lost, eye, gust, old, young, covered, froth }, field);
+    else {
+    c.assign(mix(c, vec3(0.035, 0.24, 0.28), wave.x.mul(0.55).clamp(0, 0.7)));
     foam.assign(max(foam, covered(smoothstep(0.4, 1.7, wave.x).mul(0.8)).mul(smoothstep(0.35, 0.8, wave.x))));
+    // The gusts choose which of the low waves of a channel carry a little white on top.
+    if (sea) foam.assign(max(foam, covered(smoothstep(0.24, 0.5, wave.x).mul(0.55)).mul(smoothstep(0.2, 0.42, wave.x)).mul(smoothstep(0.42, 0.6, gust)).mul(away.w).mul(0.8)));
     Loop(MOST, ({ i }) => {
       const f = falls.element(i);
       If(f.z.greaterThan(0), () => {
@@ -104,6 +115,7 @@ export function waterMaterial(noise: Texture, shore: Shore, live: Live | null): 
         foam.assign(max(foam, covered(d.mul(-0.55).add(1.15).sub(f.z.mul(0.1)).clamp(0, 1)).mul(smoothstep(0.75, 1.15, d).oneMinus()).mul(smoothstep(4.5, 7.5, f.z).oneMinus())));
       });
     });
+    }
     if (live) {
       // What boats have done: their waves, white foam that tears into lace as it gets old, and air under it that makes the water milky and green.
       const done = live.seen(p).toVar(), white = done.z.toVar(); wave.yz.addAssign(done.xy);
@@ -131,7 +143,8 @@ export function waterMaterial(noise: Texture, shore: Shore, live: Live | null): 
   m.roughnessNode = mix(surfaceRough, 0.9, foam);
 
   // Where something stands in the way, the water does not mirror the sky. That also takes the light of the sky from the water itself, which stays, so it is given back.
-  m.emissiveNode = mirror.rgb.add(body);
+  // On an open sea that is the daylight that came in around a deck and shines out of the water below it.
+  m.emissiveNode = mirror.rgb.add(openSea ? vec3(0.006, 0.03, 0.036).add(foam.mul(0.2)).mul(mirror.a) : body);
   m.aoNode = mirror.a.oneMinus();
   // Waves bend the edges of shadows. The step towards the sun changes no shadow, but tells `still.ts` to make the edges soft, so they do not cut the path of the sun.
   m.receivedShadowPositionNode = positionWorld.add(vec3(swing.x, 0, swing.y).mul(6)).add(vec3(SUN.x, SUN.y, SUN.z).mul(1.5));

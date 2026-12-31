@@ -1,4 +1,6 @@
 import { bank, LENGTH, pointAt } from './pack-ice.ts';
+import { seaAt, type Sea } from './sea.ts';
+import type { Course } from './track.ts';
 
 /**
  * Ice that breaks off the glacier and the cliffs, and the waves it makes. All of it follows from the tick and the seed of the race,
@@ -11,7 +13,10 @@ const EVERY = 540;
 export const WARNING = 3, LASTS = 7.5;
 
 export interface Spot { /** 0 is the glacier, 1 the cliffs. */ wall: number; s: number; /** Where it hits the water. */ x: number; z: number; /** Direction of the fall, away from the wall. */ dx: number; dz: number; /** Height from which it falls. */ high: number; /** Seconds in the air. */ air: number; /** Height of the waves it makes, in metres. */ power: number }
-export interface Fall { /** The same for as long as this fall lasts. */ id: number; spot: Spot; /** Seconds since it hit the water; below zero before. */ t: number; /** One of the waves of a great collapse. */ big?: boolean }
+export interface Fall { /** The same for as long as this fall lasts. */ id: number; spot: Spot; /** Seconds since it hit the water; below zero before. */ t: number; /** One of the waves of a great collapse. */ big?: boolean; /** Not ice, but waves that never stop; `t` is then the time of the race. */ sea?: Sea; /** How much of those there is at a place, 0 to 1. */ open?: (x: number, z: number) => number }
+const NOWHERE: Spot = { wall: -1, s: 0, x: 1e6, z: 1e6, dx: 0, dz: 0, high: 0, air: 0, power: 0 };
+/** The waves that never stop travel in the same list as falling ice, so everything that floats finds them there. */
+export const seaOf = (course: Course, tick: number): Fall[] => (course.sea ? [{ id: -1, spot: NOWHERE, t: tick * TICK, sea: course.sea, open: course.open }] : []);
 const spot = (wall: number, part: number, high: number, power: number): Spot => {
   const s = part * LENGTH, { x, z, tx, tz } = pointAt(s, -(bank(s, -1).edge - 3.5));
   return { wall, s, x, z, dx: -tz, dz: tx, high, air: Math.sqrt((2 * high) / G), power };
@@ -52,10 +57,13 @@ export function fallsAt(seed: number, tick: number, great: readonly number[] = [
 /** Numbers of the wave; the shader of the water uses the same ones. */
 export const WAVE = { speed: 10, tight: 0.6, wide: 7, fade: 4, spread: 12, edge: 0.35, shoal: 3 } as const;
 export interface Swell { /** Height of the water. */ h: number; /** How it slopes along x and z. */ sx: number; sz: number }
-/** The waves at a place; \`room\` is the distance to the ice, where they are lower. */
-export function swell(falls: readonly Fall[], x: number, z: number, room: number): Swell {
+/** The waves at a place, all together; `room` is the distance to the ice, where they are lower. `ago`: as they were so many seconds before. */
+export function swell(falls: readonly Fall[], x: number, z: number, room: number, ago = 0): Swell {
   const w: Swell = { h: 0, sx: 0, sz: 0 };
-  for (const { spot, t } of falls) {
+  let much = 0, hh = 0, sx = 0, sz = 0;
+  for (const { spot, t: when, sea, open } of falls) {
+    const t = when - ago;
+    if (sea) { much = open ? open(x, z) : 1; if (much) ({ h: hh, sx, sz } = seaAt(sea, t, x, z)); continue; }
     if (t <= 0) continue;
     const dx = x - spot.x, dz = z - spot.z, r = Math.hypot(dx, dz), u = r - WAVE.speed * t;
     if (Math.abs(u) > WAVE.wide * 2.6) continue;
@@ -65,6 +73,7 @@ export function swell(falls: readonly Fall[], x: number, z: number, room: number
     w.sx += rise * dx; w.sz += rise * dz;
   }
   if (w.h || w.sx || w.sz) { const v = Math.max(0, Math.min(1, room / WAVE.shoal)), low = WAVE.edge + (1 - WAVE.edge) * v * v * (3 - 2 * v); w.h *= low; w.sx *= low; w.sz *= low; }
+  w.h += hh * much; w.sx += sx * much; w.sz += sz * much;
   return w;
 }
 /** How far ice that has just fallen keeps boats away, and for how long. */

@@ -11,7 +11,7 @@ import type { DiagnosticIsolationFrame } from '../src/rendering/diagnostic-isola
 
 import type { CaptureCase, CaptureSettings } from './visual-capture-contract';
 
-export const ANATOMY_CATALOGUE_VERSION = 8;
+export const ANATOMY_CATALOGUE_VERSION = 9;
 export const ANATOMY_SEED = 20261227;
 export const ANATOMY_VIEWPORT = { width: 1920, height: 1080 } as const;
 export type NamedView = DiagnosticView;
@@ -100,6 +100,14 @@ const isolatedCases = [
   ...poseViews.map(view => isolated('geometry', view)),
   isolated('wireframe', 'left'), isolated('geometry', 'left', 'skeleton'),
 ];
+// Keep v6–v8 whole-body profiles immutable. Additional close-ups have separate
+// bounded routes so a targeted review cannot silently expand its original set.
+const isolatedDetailGeometry = isolatedCoatViews.slice(4).map(view => isolated('geometry', view));
+const isolatedFeatureCoat = FEATURE_DIAGNOSTIC_VIEWS.map(view => isolated('coat', view));
+const isolatedFeatureGeometry = FEATURE_DIAGNOSTIC_VIEWS.map(view => isolated('geometry', view));
+const isolatedDetailIds = new Set(isolatedDetailGeometry.map(item => item.id));
+const isolatedFeatureCoatIds = new Set(isolatedFeatureCoat.map(item => item.id));
+const isolatedFeatureGeometryIds = new Set(isolatedFeatureGeometry.map(item => item.id));
 export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   preview('front', 'full body'), preview('rear', 'full body'),
   preview('left', 'full body'), preview('right', 'full body'),
@@ -114,6 +122,9 @@ export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   ...poseCases,
   ...featureCases,
   ...isolatedCases,
+  ...isolatedDetailGeometry,
+  ...isolatedFeatureCoat,
+  ...isolatedFeatureGeometry,
   ...['front', 'rear', 'left', 'right', 'front-left-quarter', 'front-right-quarter',
     'rear-left-quarter', 'rear-right-quarter', 'elevated-front', 'elevated-rear', 'full-body'].map(
     id => neutral(id, 'whole bear including all paws where visible', neutralStage + '; verified neutral idle pose required')),
@@ -130,12 +141,15 @@ export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   neutral('wireframe', 'topology', neutralStage + '; non-destructive actual mesh wireframe'),
   neutral('skeleton', 'rig', neutralStage + '; non-destructive actual skeleton overlay'),
 ] satisfies AnatomyCase[]).map(item => Object.freeze(item)));
-export type AnatomyProfile = 'slice' | 'preview' | 'extended' | 'reference' | 'geometry' | 'wireframe' | 'metrics' | 'skeleton' | 'features' | 'isolated' | 'isolated-geometry' | 'isolated-topology' | 'full';
+export type AnatomyProfile = 'slice' | 'preview' | 'extended' | 'reference' | 'geometry' | 'wireframe' | 'metrics' | 'skeleton' | 'features' | 'isolated' | 'isolated-geometry' | 'isolated-topology' | 'isolated-detail-geometry' | 'isolated-features' | 'isolated-features-geometry' | 'full';
 export function selectAnatomyCases(profile: string, requestedId?: string): readonly AnatomyCase[] {
-  if (!['slice', 'preview', 'extended', 'reference', 'geometry', 'wireframe', 'metrics', 'skeleton', 'features', 'isolated', 'isolated-geometry', 'isolated-topology', 'full'].includes(profile)) throw Error('Unknown anatomy profile: ' + profile);
+  if (!['slice', 'preview', 'extended', 'reference', 'geometry', 'wireframe', 'metrics', 'skeleton', 'features', 'isolated', 'isolated-geometry', 'isolated-topology', 'isolated-detail-geometry', 'isolated-features', 'isolated-features-geometry', 'full'].includes(profile)) throw Error('Unknown anatomy profile: ' + profile);
   const selected = profile === 'full' ? ANATOMY_CASES :
-    profile === 'isolated' ? ANATOMY_CASES.filter(c => c.diagnosticEnvironment === 'isolated' && c.diagnosticSurface === 'coat') :
-    profile === 'isolated-geometry' ? ANATOMY_CASES.filter(c => c.diagnosticEnvironment === 'isolated' && c.diagnosticSurface === 'geometry' && !c.diagnosticPose) :
+    profile === 'isolated-detail-geometry' ? ANATOMY_CASES.filter(c => isolatedDetailIds.has(c.id)) :
+    profile === 'isolated-features' ? ANATOMY_CASES.filter(c => isolatedFeatureCoatIds.has(c.id)) :
+    profile === 'isolated-features-geometry' ? ANATOMY_CASES.filter(c => isolatedFeatureGeometryIds.has(c.id)) :
+    profile === 'isolated' ? ANATOMY_CASES.filter(c => c.diagnosticEnvironment === 'isolated' && c.diagnosticSurface === 'coat' && !isolatedFeatureCoatIds.has(c.id)) :
+    profile === 'isolated-geometry' ? ANATOMY_CASES.filter(c => c.diagnosticEnvironment === 'isolated' && c.diagnosticSurface === 'geometry' && !c.diagnosticPose && !isolatedDetailIds.has(c.id) && !isolatedFeatureGeometryIds.has(c.id)) :
     profile === 'isolated-topology' ? ANATOMY_CASES.filter(c => c.diagnosticEnvironment === 'isolated' && c.requiredBackend === 'webgl2') :
     profile === 'features' ? ANATOMY_CASES.filter(c => featureIds.has(c.id)) :
     profile === 'reference' ? ANATOMY_CASES.filter(c => c.kind === 'diagnostic-reference' && c.diagnosticSurface === 'coat' && !featureIds.has(c.id) && !c.diagnosticEnvironment) :
@@ -263,9 +277,10 @@ export function requireAnatomyIsolation(item: AnatomyCase, frame: unknown) {
 export function planAnatomyBatch(profile: string, selected: readonly AnatomyCase[], optIn: string | undefined) {
   if (optIn === undefined || optIn === '0') return undefined;
   if (optIn !== '1') throw Error('VPT_ANATOMY_CAMERA_BATCH must be 0 or 1');
-  if (profile !== 'isolated-geometry' && profile !== 'isolated')
-    throw Error('Camera batching requires the complete isolated or isolated-geometry profile');
-  const surface = profile === 'isolated' ? 'coat' : 'geometry';
+  if (profile !== 'isolated-geometry' && profile !== 'isolated' && profile !== 'isolated-detail-geometry' &&
+      profile !== 'isolated-features' && profile !== 'isolated-features-geometry')
+    throw Error('Camera batching requires a complete isolated coat or geometry profile');
+  const surface = profile === 'isolated' || profile === 'isolated-features' ? 'coat' : 'geometry';
   const expected = selectAnatomyCases(profile);
   if (selected.length !== expected.length ||
       selected.length < 2 || selected.length > 16 ||
@@ -275,7 +290,7 @@ export function planAnatomyBatch(profile: string, selected: readonly AnatomyCase
         item.tick !== 0 || item.hud || !item.view || item.profile !== 'steady' ||
         item.diagnosticLight !== 'neutral' || item.diagnosticSurface !== surface ||
         item.diagnosticEnvironment !== 'isolated' || item.diagnosticPose !== undefined))
-    throw Error('Camera batching requires the complete isolated or isolated-geometry profile without a targeted case');
+    throw Error('Camera batching requires the complete isolated profile without a targeted case');
   const items = [...selected].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const cases: CaptureCase[] = items.map(item => ({ id: item.id, tick: item.tick, hud: item.hud, diagnosticView: item.view! }));
   return { items, cases, surface, firstView: items[0]!.view!, directory: 'camera-batch' } as const;
@@ -294,7 +309,7 @@ export function requireAnatomyBatch(plan: AnatomyBatchPlan, result: AnatomyBatch
   const ledger = result.cameraBatch, settings = result.settings;
   if (!ledger || ledger.schema !== 1 || ledger.contexts !== 1 || ledger.cameraRedraws !== plan.items.length - 1 ||
       ![ledger.startupMs, ledger.captureMs].every(value => Number.isFinite(value) && value >= 0) ||
-      settings.diagnosticCameraBatch !== true || settings.diagnosticView !== plan.firstView ||
+      settings.diagnosticCameraBatch !== true || settings.diagnosticCameraSequence !== undefined || settings.diagnosticView !== plan.firstView ||
       settings.diagnosticLight !== 'neutral' || settings.diagnosticSurface !== plan.surface ||
       settings.diagnosticEnvironment !== 'isolated' || settings.diagnosticPose !== undefined || settings.camera !== 'steady' ||
       result.captures.length !== plan.items.length)

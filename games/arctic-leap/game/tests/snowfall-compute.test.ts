@@ -26,6 +26,23 @@ describe('AR-10 native snowfall workload ownership', () => {
     for (const t of [-1, NaN, Infinity]) expect(() => snow.prepare(t)).toThrow(RangeError);
     expect(submitTsl).toHaveBeenCalledTimes(5);
   });
+  test('storm severity invalidates the paused checkpoint only when changed', () => {
+    const { compute, submitTsl } = service();
+    const snow = createComputeSnowfall(compute, 600);
+    snow.prepare(1);
+    snow.setStorm(0);
+    snow.prepare(1);
+    expect(submitTsl).toHaveBeenCalledTimes(1);
+    snow.setStorm(1);
+    snow.prepare(1);
+    snow.setStorm(1);
+    snow.prepare(1);
+    expect(submitTsl).toHaveBeenCalledTimes(2);
+    expect(() => snow.setStorm(-0.1)).toThrow(RangeError);
+    expect(() => snow.setStorm(1.1)).toThrow(RangeError);
+    expect(() => snow.setStorm(NaN)).toThrow(RangeError);
+  });
+
   test('rejects invalid or oversized storage capacity before registration', () => {
     const { compute, registerTsl } = service();
     for (const capacity of [0, -1, 2.5, 1025, NaN, Infinity])

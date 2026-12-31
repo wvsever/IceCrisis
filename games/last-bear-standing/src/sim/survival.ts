@@ -8,13 +8,14 @@ export const RULES = 'last-bear-standing/1';
 export const COUNTDOWN = 4 * RATE;
 export const TUNE = {
   /** Seconds, and how much of the ice at the start is left then. */
-  ice: [[0, 1], [12, 1], [60, 0.75], [120, 0.45], [180, 0.2], [240, 0.05], [284, 0]],
+  ice: [[0, 1], [15, 1], [30, 0.88], [60, 0.55], [100, 0.2], [130, 0.09], [150, 0.06], [210, 0.03], [270, 0]],
   /** Seconds after which it is a draw between everyone who is left. */ cap: 300,
   /** Seconds between the first crack and the break, early and late. */ warning: [5, 3] as const,
   /** Points per second that the water takes and that resting on ice gives back, after so many seconds. The cold wins in the end, so every swim counts. */
-  drain: [[0, 8], [90, 13], [180, 17]], rest: [[0, 8], [60, 4], [110, 1.2], [160, 0.4], [225, 0]], /** On cracked ice a bear rests this much less. */ uneasy: 0.4, /** What a jump costs. It never takes the last points. */ jump: 2,
+  drain: [[0, 10], [60, 17], [120, 22], [180, 26]], rest: [[0, 3], [60, 0.8], [120, 0.2], [180, 0]], /** On cracked ice a bear rests this much less. */ uneasy: 0.4, /** What a jump costs. It never takes the last points. */ jump: 2,
   fish: { points: 25, every: 11, most: 4, until: 225, reach: 1.1 },
-  /** Ice bigger than this breaks in two; smaller ice goes. */ splits: 30,
+  /** Ice bigger than this breaks in two; smaller ice goes. */ splits: 30, /** From this second on it does not break, but melts away in the time of its warning. */ melts: 235,
+  /** Until this second nobody loses their ice without other ice within a leap. */ fair: 60,
 };
 export interface Fish { id: number; /** The ice it lies on and where on it. */ on: number; x: number; z: number }
 /** What everyone may know. */
@@ -36,8 +37,9 @@ export const iceLeft = (seconds: number) => at(TUNE.ice, seconds);
 export const PHASES = ['Exploration', 'Fracture', 'Survival', 'Critical', 'Sudden death'] as const;
 export const phaseOf = (tick: number) => PHASES[Math.min(4, Math.max(0, Math.floor(tick / RATE / 60)))]!;
 
-export function newSurvival(seed: number, count: number): Survival {
-  const { field, starts } = newArena(seed), random = randomOf(seed);
+/** The ice comes from `seed`, and what happens to it from `secret`: nobody can work out the one from the other. */
+export function newSurvival(seed: number, count: number, secret = seed): Survival {
+  const { field, starts } = newArena(seed), random = randomOf(secret);
   // Which bear gets which place is drawn as well.
   const places = Array.from({ length: SLOTS }, (_, k) => k); for (let n = SLOTS - 1; n > 0; n--) { const k = pick(random, n + 1); [places[n], places[k]] = [places[k]!, places[n]!]; }
   const tick = -COUNTDOWN, bears = Array.from({ length: count }, (_, n) => { const f = floeOf(field, starts[places[n]!]!)!, c = centre(field, f, tick); return newWalker(c.x, c.z, Math.atan2(-c.x, -c.z), f.id); });
@@ -83,22 +85,28 @@ export function step(s: Survival, keys: readonly number[]) {
   const alive = s.bears.flatMap((_, n) => (s.out[n] ? [] : [n])), gone = alive.filter((n) => s.bears[n]!.stamina <= 0);
   for (const n of gone) dismiss(s, n);
   const left = alive.filter((n) => !gone.includes(n));
-  if (left.length <= 1 && s.bears.length > 1 || !left.length) { s.over = true; s.winners = left.length ? left : gone; } // The last ones went together: a draw.
+  if (left.length <= 1 && s.bears.length > 1 || !left.length) { s.over = true; s.winners = left.length ? left : gone.length ? gone : latest(s); } // The last ones went together: a draw.
   else if (tick >= TUNE.cap * RATE) { s.over = true; s.winners = left; }
 }
+/** The bears that went last, for when everyone was taken out between two ticks. */
+const latest = (s: Survival) => { const last = Math.max(...s.out); return s.out.flatMap((t, n) => (t === last ? [n] : [])); };
 /** Takes a bear out for good. */
 export function dismiss(s: Survival, n: number) { if (s.out[n]) return; const b = s.bears[n]!; s.out[n] = Math.max(1, s.tick); b.mode = 'out'; b.stamina = 0; b.since = 0; }
 
 /** What happens to the ice: it melts a little all the time, and cracks where the schedule asks for it. */
 function weather(s: Survival, tick: number) {
-  const { field, random } = s, now = tick / RATE, want = iceLeft(now) * s.area;
-  for (const f of field.floes) f.scale = Math.max(0.35, f.scale - (now > 12 ? 0.00045 : 0) / RATE * (f.area < 40 ? 2 : 1));
+  const { field, random } = s, now = tick / RATE, warning = mix(TUNE.warning[0], TUNE.warning[1], Math.min(1, now / 240)), want = iceLeft(now + warning) * s.area; // What cracks now is gone when the warning is over.
+  for (const f of field.floes) {
+    // The last ice melts away under the bears instead of going all at once, so where they stand decides and not chance.
+    if (f.crack && now > TUNE.melts) f.scale = Math.max(0.05, f.scale - 0.9 / (f.due - f.crack));
+    else f.scale = Math.max(0.35, f.scale - (now > 12 ? 0.00045 : 0) / RATE * (f.area < 40 ? 2 : 1));
+  }
 
   const due = field.floes.filter((f) => f.crack && tick >= f.due);
   if (due.length) {
     for (const f of due) {
       field.floes.splice(field.floes.indexOf(f), 1);
-      if (areaOf(f) > TUNE.splits && now < 235) for (const c of split(field, f, random)) if (areaOf(c) > 6) field.floes.push(c);
+      if (areaOf(f) > TUNE.splits && now < TUNE.melts) for (const c of split(field, f, random, tick)) if (areaOf(c) > 6) field.floes.push(c);
     }
     field.rev++;
   }
@@ -108,18 +116,18 @@ function weather(s: Survival, tick: number) {
   const later = (f: Floe) => (areaOf(f) > TUNE.splits ? areaOf(f) * 0.84 : 0), stays = field.floes.reduce((a, f) => a + (f.crack ? later(f) : areaOf(f)), 0);
   let excess = stays - want; const most = Math.max(2, Math.ceil(field.floes.length / 5)); let cracking = field.floes.filter((f) => f.crack).length;
   while (excess > 0 && cracking < most) {
-    const sound = field.floes.filter((f) => !f.crack && (now > 180 || hasEscape(s, f, tick)));
+    const sound = field.floes.filter((f) => !f.crack && (now > TUNE.fair || hasEscape(s, f, tick)));
     if (!sound.length) return;
     // The outer ice goes first, and ice that carries many bears a little sooner.
     const weights = sound.map((f) => (0.25 + (Math.hypot(f.x, f.z) / 43) ** 2) * (1 + 0.5 * Math.min(3, s.load.get(f.id) ?? 0)) * (f.area < 40 ? 1.5 : 1)), sum = weights.reduce((a, w) => a + w, 0);
     let at = next(random) * sum, n = 0; while (n < sound.length - 1 && (at -= weights[n]!) > 0) n++;
-    const f = sound[n]!; f.crack = tick; f.due = tick + Math.round(mix(TUNE.warning[0], TUNE.warning[1], Math.min(1, now / 240)) * RATE);
+    const f = sound[n]!; f.crack = tick; f.due = tick + Math.round(warning * RATE);
     excess -= areaOf(f) - later(f); cracking++;
   }
 }
-/** Nobody loses their ice without a sound piece within one leap, until the last two minutes. */
+/** Whether everyone on this ice has a sound piece within one leap, with room for the drift until it breaks. */
 export function hasEscape(s: World, f: Floe, tick: number): boolean {
-  const near = (o: Floe, a: Floe) => a !== o && nearby(s.field, o, a, tick, LEAP) && gap(s.field, o, a, tick).width < LEAP;
+  const near = (o: Floe, a: Floe) => a !== o && nearby(s.field, o, a, tick, LEAP) && gap(s.field, o, a, tick).width < LEAP - 0.15;
   // The ice itself, and ice whose bears count on it.
   return s.bears.every((b, n) => { if (s.out[n] || !b.on) return true; const own = floeOf(s.field, b.on); if (!own || (own !== f && !own.crack)) return true; return s.field.floes.some((a) => a !== f && !a.crack && near(own, a)); });
 }

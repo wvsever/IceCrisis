@@ -26,7 +26,7 @@ function tiles(cells: number, most: number, material: Material) {
   return { mesh, fill(list: readonly (readonly number[])[]) { list.forEach((t, k) => tile.set(t, k * 4)); g.instanceCount = list.length; tile.needsUpdate = true; } };
 }
 
-export class Sea {
+export class SeaTiles {
   readonly root = new Group();
   private readonly coarse; private readonly fine; private readonly wet: (readonly number[])[] = []; private column = -99; private row = -99;
   constructor(material: Material, shore: Shore, fine: boolean) {
