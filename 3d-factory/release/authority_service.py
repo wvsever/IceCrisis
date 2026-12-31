@@ -16,8 +16,10 @@ import socket
 import ssl
 import stat
 import subprocess
+import sys
 import threading
 import time
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the factory itself
 from authority_remote import run_observation, REF, SHA, opener
 from authority_object_api import object_call
 

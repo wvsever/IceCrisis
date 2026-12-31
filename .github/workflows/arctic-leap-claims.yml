@@ -29,5 +29,5 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: test "$(git rev-parse HEAD)" = "$HEAD"
       - name: Test exclusive lease transitions without credentials
-        working-directory: 3d-factory
+        working-directory: 3d-factory/release
         run: python3 -m unittest -v test_claims
