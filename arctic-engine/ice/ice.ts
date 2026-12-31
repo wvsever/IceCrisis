@@ -5,11 +5,13 @@ import {
   float, length, materialReference, max, positionGeometry, positionLocal, positionWorld, referenceAttribute, vec3, vec4,
 } from 'three/tsl';
 import { frozen } from './frozen.ts';
-import { rockSurface } from '../land/rocks.ts';
 
 type Vec3 = Node<'vec3'>;
 /** The water at a place in the world with `room` metres to the ice: its height, and how it slopes along x and z. */
 export type Lift = (at: Node<'vec2'>, room: Node<'float'>) => Vec3;
+/** Another surface in place of ice, such as the rock of `land/rocks.ts`. It gets the values of the material. */
+export interface Rock { snow: Node<'float'>; rough: Node<'float'>; bands: Node<'float'>; deep: Vec3; light: Vec3 }
+export type RockSurface = (own: Rock) => { colorNode: Node; roughnessNode: Node; normalNode: Node; emissiveNode: Node | null };
 export interface Look {
   snow?: number; deep?: number; light?: number; glow?: number;
   /** Least roughness where there is no snow. */
@@ -22,8 +24,8 @@ export interface Look {
   drifts?: boolean;
   /** Ground without snow where the attribute `bare` is above zero. */
   bare?: boolean;
-  /** Rock, basalt in columns, which needs the attribute `column`, or the ice of a glacier in layers. A glacier needs the attribute `deep`, see `frozen`. */
-  geology?: 'rock' | 'basalt' | 'glacier';
+  /** The ice of a glacier in layers, which needs the attribute `deep`, see `frozen`; or a surface of rock. */
+  geology?: 'glacier' | RockSurface;
   /** Only for rock: how strongly it is banded, 1 for gneiss and near 0 for basalt. */
   bands?: number;
 }
@@ -42,10 +44,13 @@ const lifted = (height: Lift) => {
 const lifts = new Map<Lift, { at: Vec3; no: number }>();
 const liftOf = (height: Lift) => { let l = lifts.get(height); if (!l) lifts.set(height, l = { at: lifted(height), no: lifts.size }); return l; };
 
+const rocks = new Map<RockSurface, number>();
+const rockOf = (r: RockSurface) => { let n = rocks.get(r); if (n === undefined) rocks.set(r, n = rocks.size); return n; };
+
 /** The nodes of one kind of ice. All materials of that kind use the same ones, and so the same programs. */
 function surface({ floats, bare, geology, drifts }: Look) {
   const uSnow = own('snow', 'float'), uGlow = own('glow', 'float'), uRough = own('rough', 'float'), uScale = own('scale', 'float'), uDeep = own('deep', 'color'), uLight = own('light', 'color');
-  if (geology === 'rock' || geology === 'basalt') return { ...rockSurface({ snow: uSnow, rough: uRough, bands: own('bands', 'float'), deep: uDeep, light: uLight }, geology === 'basalt'), positionNode: floats ? liftOf(floats).at : null };
+  if (typeof geology === 'function') return { ...geology({ snow: uSnow, rough: uRough, bands: own('bands', 'float'), deep: uDeep, light: uLight }), positionNode: floats ? liftOf(floats).at : null };
   return { ...frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale, deep: uDeep, light: uLight }, geology === 'glacier', bare ?? false, drifts ? vec3(positionGeometry.x, positionWorld.y, positionGeometry.z) : undefined), positionNode: floats ? liftOf(floats).at : null };
 }
 
@@ -54,7 +59,7 @@ const kinds = new WeakMap<Texture, Map<string, ReturnType<typeof surface>>>();
 /** Ice where it is steep, snow where it is flat, from the position in the world; needs no texture coordinates. */
 export function iceMaterial(noise: Texture, look: Look = {}): MeshStandardNodeMaterial {
   let all = kinds.get(noise); if (!all) kinds.set(noise, all = new Map());
-  const kind = `${look.floats ? liftOf(look.floats).no : false} ${look.drifts ?? false} ${look.bare ?? false} ${look.geology ?? 'ice'}`;
+  const kind = `${look.floats ? liftOf(look.floats).no : false} ${look.drifts ?? false} ${look.bare ?? false} ${typeof look.geology === 'function' ? rockOf(look.geology) : look.geology ?? 'ice'}`;
   let nodes = all.get(kind); if (!nodes) all.set(kind, nodes = surface(look));
   const m = new MeshStandardNodeMaterial({ roughness: 0.5, metalness: 0 });
   m.shadowSide = DoubleSide;

@@ -13,38 +13,10 @@ from factory_paths import FACTORY as HERE, FACTORY_PATH, ROOT
 
 PREFIX = FACTORY_PATH + "/"
 WORKFLOWS = ["arctic-leap-producer","arctic-leap-source-verification","arctic-leap-scene-preview","arctic-leap-visual"]
-OPERATIONS = {
-    "acceptance_evidence.py",
-    "acceptance_revocation.py",
-    "acceptance_set.py",
-    "authority.py",
-    "authority_audit.py",
-    "authority_client.py",
-    "authority_remote.py",
-    "authority_service.py",
-    "authority_witness.py",
-    "claims.py",
-    "historical_impact.py",
-    "orphan_ref_inventory.py",
-    "projection_recovery.py",
-    "readiness.py",
-    "recovery_journal.py",
-    "restoration_candidate.py",
-    "revocation_witness.py",
-    "successor_revalidation.py",
-    "test_acceptance_evidence.py",
-    "test_acceptance_revocation.py",
-    "test_acceptance_set.py",
-    "test_authority.py",
-    "test_authority_service.py",
-    "test_claims.py",
-    "test_orphan_ref_inventory.py",
-    "test_projection_recovery.py",
-    "test_publish_candidate.py",
-    "test_readiness.py",
-    "test_revocation_witness.py",
-    "test_verify_acceptance.py",
-}
+RELEASE = PREFIX + "release/"
+# Graphics tools import these three of the release code, so they start the graphics checks.
+USED = ("publish_candidate.py", "test_integrated_lifecycle.py", "verify_acceptance.py")
+OPERATIONS = {p.name for p in (HERE / "release").glob("*.py")} - set(USED)
 SHARED = ["tools/blender_archive.py","tools/publish_artwork.py","tools/transfer_binary.py","tools/artwork_scope.py"]
 SETUP = ".github/actions/setup-blender/"
 # Documents and the manifests of saved masters live beside the code and start nothing.
@@ -108,7 +80,7 @@ class ScopeTests(unittest.TestCase):
             with self.subTest(workflow=workflow):
                 pats = patterns(workflow)
                 expected = {PREFIX + "**", ".github/workflows/" + workflow + ".yml", *SHARED,
-                            *("!" + PREFIX + p for p in OPERATIONS), *("!" + p for p in QUIET)}
+                            "!" + RELEASE + "**", *(RELEASE + p for p in USED), *("!" + p for p in QUIET)}
                 # Source verification unpacks Blender itself, next to its other setup.
                 if workflow != "arctic-leap-source-verification":
                     expected.add(SETUP + "**")
@@ -120,11 +92,10 @@ class ScopeTests(unittest.TestCase):
                 for p in ("README.md", "docs/extraction-plan.md", "development/assets/iceberg/r/manifest.json"):
                     self.assertFalse(selects(pats, [PREFIX + p]), p)
                 for p in OPERATIONS:
-                    self.assertFalse(selects(pats, [PREFIX + p]))
-                    self.assertTrue(selects(pats, [PREFIX + p, PREFIX + "producer/bear.py"]))
+                    self.assertFalse(selects(pats, [RELEASE + p]))
+                    self.assertTrue(selects(pats, [RELEASE + p, PREFIX + "producer/bear.py"]))
                 for p in ("validate.cjs", "manifest.json", "candidate.schema.json", "nonmodel.schema.json",
-                          "runtime_preview.py", "publish_candidate.py", "verify_acceptance.py",
-                          "test_integrated_lifecycle.py", "unclassified_new_module.py", "producer/bear.py",
+                          "runtime_preview.py", *("release/" + used for used in USED), "unclassified_new_module.py", "producer/bear.py",
                           "source_verify_worker.py", "scene_render.py", "visual_render.py"):
                     self.assertTrue(selects(pats, [PREFIX + p]), p)
                 for p in SHARED + [".github/workflows/" + workflow + ".yml"]:
