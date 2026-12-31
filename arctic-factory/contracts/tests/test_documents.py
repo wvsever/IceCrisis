@@ -126,10 +126,10 @@ class StageClaims(unittest.TestCase):
 
 
 class RepositoryDocuments(unittest.TestCase):
-    def test_registry_is_empty(self):
+    def test_registry_holds_no_arctic_factory_revision(self):
         registry = canonical.read_json(CONTRACTS / "registry.json")
         check_registry(registry)
-        self.assertEqual((registry["entries"], registry["stageReceipts"]), ([], []))
+        self.assertEqual([entry for entry in registry["entries"] if entry["assetId"].startswith("AF-")], [])
 
     def test_catalogue_matches_the_plan(self):
         catalogue = canonical.read_json(CONTRACTS / "catalogue.json")

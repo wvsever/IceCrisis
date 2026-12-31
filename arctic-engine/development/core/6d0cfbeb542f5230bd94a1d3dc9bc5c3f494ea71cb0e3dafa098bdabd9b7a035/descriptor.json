@@ -1,0 +1,61 @@
+{
+  "assetId": "arctic-engine/core",
+  "consumers": [
+    "arctic-engine/net",
+    "arctic-engine/server",
+    "arctic-engine/sim",
+    "games/arctic-rescue",
+    "games/common",
+    "games/last-bear-standing"
+  ],
+  "dependencies": [],
+  "files": [
+    {
+      "bytes": 741,
+      "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be",
+      "path": "arctic-engine/core/README.md",
+      "role": "module",
+      "sha256": "7541cf9e6a78fda59a6a60b6c29ce7cd35de109d96ae1f88bead1418c5029ea9"
+    },
+    {
+      "bytes": 136,
+      "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be",
+      "path": "arctic-engine/core/angles.ts",
+      "role": "module",
+      "sha256": "8502a81337f1f05170131d7ade37ee43e4437046ae1e34aedf80dbb94ae5e038"
+    },
+    {
+      "bytes": 1042,
+      "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be",
+      "path": "arctic-engine/core/random.ts",
+      "role": "module",
+      "sha256": "7eb7793acc42675ca078089310fea1c4e103b6697db9867d21c21e2b0e30912f"
+    },
+    {
+      "bytes": 644,
+      "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be",
+      "path": "arctic-engine/core/steps.ts",
+      "role": "module",
+      "sha256": "fb08ef9e47276064680b21b71e75ee0a8d5f9986c2a5cfa037cc3c843cc60bbf"
+    },
+    {
+      "bytes": 1772,
+      "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be",
+      "path": "arctic-engine/tests/core/core.test.ts",
+      "role": "test",
+      "sha256": "54c7cb8706fc1d10a5d48a2b26e339f34a872deb5b7a60c69815b823864e8d6a"
+    }
+  ],
+  "kind": "engine-module",
+  "limitations": [
+    "Ice Race and Arctic Leap still have their own copies of these helpers.",
+    "The test holds only the first number that a seed gives, not the row.",
+    "Steps does not refuse NaN or a step of 0; its loop would then not end.",
+    "digest depends on the order of keys and does not tell NaN from null. pick from 0 items gives -1."
+  ],
+  "schemaVersion": 1,
+  "title": "Chance from a seed, even steps, angles",
+  "revision": "6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035",
+  "stage": "DEV",
+  "stageReceipt": null
+}

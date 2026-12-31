@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "kind": "qualification",
+  "subject": {
+    "assetId": "arctic-engine/core",
+    "revision": "6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035",
+    "contentSha256": "6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035"
+  },
+  "checks": [
+    {
+      "name": "types-and-tests",
+      "status": "passed",
+      "method": "tsc and vitest in arctic-engine at commit 095fc6eb",
+      "result": "21 tests pass"
+    },
+    {
+      "name": "consumers",
+      "status": "passed",
+      "method": "tsc and vitest in games/last-bear-standing and games/arctic-rescue at commit 095fc6eb",
+      "result": "75 and 89 tests pass"
+    },
+    {
+      "name": "pictures",
+      "status": "not-checked",
+      "method": "None",
+      "result": "The module draws nothing"
+    },
+    {
+      "name": "browsers",
+      "status": "not-checked",
+      "method": "None",
+      "result": "Equal results of turn in different browsers were not compared"
+    }
+  ],
+  "review": {
+    "reviewer": "A second agent under the same owner account",
+    "sameAccount": true,
+    "reviewedOn": "2026-12-31",
+    "verdict": "ready-for-test",
+    "findings": [
+      "The test fixes only the first number for a seed, although the README says that it holds the row.",
+      "games/common was missing from the consumers.",
+      "Steps never ends after NaN or with a step of 0; the only user cannot cause that today.",
+      "digest depends on key order, and pick from 0 items gives -1.",
+      "600 seconds of uneven time at 64 Hz gave exactly 38400 steps.",
+      "The reviewer saw the same files under a descriptor that did not yet name these points; they were then added to its limitations and origin."
+    ]
+  }
+}

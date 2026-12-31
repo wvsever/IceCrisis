@@ -158,7 +158,10 @@
         "games/last-ice/vite.config.ts",
         "manifest.json",
         "games/common/vite.ts",
-        "arctic-factory/contracts/*.json"
+        "arctic-factory/contracts/*.json",
+        "arctic-factory/contracts/af_contracts/**",
+        "3d-factory/development/**",
+        "arctic-engine/development/**"
       ]
     },
     "artwork-qa": {

@@ -27,4 +27,4 @@ Read the root [AGENTS.md](../AGENTS.md), the [engine architecture](docs/architec
 - Behaviour that should not change is shown by the tests of every consumer and by matched pictures before and after: same seed, tick, camera, size and backend.
 - Software WebGPU says whether something is drawn. It says nothing about speed or the final look. Speed is measured on a real graphics card, twice, old and new in turn.
 - The owner's rule: do not lower the visual quality to gain speed.
-- New modules are DEV. [What the stages mean here](../docs/architecture/lifecycle.md).
+- New modules are DEV, without a record. [What the stages mean here](../docs/architecture/lifecycle.md). `development/` holds the records of modules that were nominated; the module itself goes on changing.
