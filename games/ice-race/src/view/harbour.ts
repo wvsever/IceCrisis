@@ -9,6 +9,7 @@ import { rough } from './calving.ts';
 import { box, lighthouse, pole } from './coast.ts';
 import { openObjects, type Objects } from './harbour-objects.ts';
 import { SIZES, SPOTS, type Thing } from './harbour-plan.ts';
+import { isHouse, settlement, type Kind, type Plot } from './houses.ts';
 import { iceMaterial } from './ice.ts';
 import { mountains, surface } from './land.ts';
 import { NOISE } from './noise.ts';
@@ -50,7 +51,9 @@ export const HARBOUR_SETTING: Setting = {
       if (p.thing === 'buoy') { const g = new Group(); g.add(objects!.place('buoy', [new Matrix4()])); g.position.set(p.x, 0, p.z); g.rotation.order = 'YXZ'; root.add(g); buoys.push({ root: g, x: p.x, z: p.z, turn: p.turn }); continue; }
       things.set(p.thing, [...(things.get(p.thing) ?? []), stood(p.x, p.afloat ? 0 : height(p.x, p.z), p.z, p.turn)]);
     }
-    for (const [thing, at] of things) root.add(objects!.place(thing, at));
+    for (const [thing, at] of things) if (!isHouse(thing)) root.add(objects!.place(thing, at));
+    // Every house is one of a kind: the number says which form of its kind it has.
+    const met = new Map<Thing, number>(), plots = SPOTS.flatMap(({ thing, x, z, turn }): Plot[] => { if (!isHouse(thing)) return []; const n = met.get(thing) ?? 0; met.set(thing, n + 1); return [{ what: thing satisfies Kind, x, z, turn, n }]; }); root.add(settlement(noise, plots, height).root);
 
     // The quays: a wall with a coping, timber fenders and bollards.
     const concrete = iceMaterial(noise, { light: 0x8b8a85, deep: 0x4a4b4a, glow: 0, rough: 0.85, snow: 0.35 }), timber = new MeshStandardMaterial({ color: 0x4d4032, roughness: 0.9 }), iron = new MeshStandardMaterial({ color: 0x25292c, roughness: 0.6 }), walls: BufferGeometry[] = [], posts: Matrix4[] = [], bollards: Matrix4[] = [];

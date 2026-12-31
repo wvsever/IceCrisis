@@ -1,12 +1,13 @@
 /** Everything that stands in the harbour, made in code. Each thing looks along +z and stands on the ground, or floats, at a height of 0. */
 import { BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, MeshStandardMaterial, Vector3, type Material, type Matrix4, type Object3D, type Texture } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { boards, box, house, paint, pole, ship } from './coast.ts';
+import { boards, box, paint, pole, ship } from './coast.ts';
 import type { Thing } from './harbour-plan.ts';
+import type { Kind } from './houses.ts';
 
 export interface Objects {
-  /** The same thing at many places. */
-  place(thing: Thing, at: readonly Matrix4[]): Object3D;
+  /** The same thing at many places. Houses are built in `houses.ts`. */
+  place(thing: Exclude<Thing, Kind>, at: readonly Matrix4[]): Object3D;
   /** Called for every picture, with the place of the camera and the height of the picture in pixels. */
   update?(eye: Vector3, tall: number): void;
 }
@@ -16,13 +17,6 @@ const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const WOOD = 0x6d5a45, DARK = 0x54452f, STEEL = 0x596167, SNOW = 0xe4ecf2, RUST = 0x7a3b26;
 const round = (r: number, h: number, x: number, y: number, z: number, colour: number, r2 = r) => paint(new CylinderGeometry(r2, r, h, 20).translate(x, y + h / 2, z), colour);
 
-const home = (w: number, d: number, h: number, colour: number): Parts => { const { walls, rest, glass } = house(w, d, h, colour); return { walls, rest, glass }; };
-function church(): Parts {
-  const nave = home(6.4, 11, 4.2, 0xe0ddd2), turn = (g: BufferGeometry) => g.rotateY(Math.PI / 2).translate(0, 0, -2.4); for (const g of [...nave.walls!, ...nave.rest!, ...nave.glass!]) turn(g);
-  const tower = house(3.4, 3.4, 8.6, 0xe0ddd2).walls[0]!.translate(0, 0, 6);
-  nave.walls!.push(tower); nave.rest!.push(paint(new ConeGeometry(2.7, 7, 4).rotateY(Math.PI / 4).translate(0, 12.1, 6), 0x2f3338), box(1.3, 2.4, 0.16, 0, 1.2, 7.74, 0x6b2a20), box(0.09, 1.5, 0.09, 0, 16.2, 6, 0x2c2f33), box(0.7, 0.09, 0.09, 0, 16.4, 6, 0x2c2f33)); return nave;
-}
-function boathouse(): Parts { const p = home(8, 5.4, 2.7, 0x7c231c); for (const g of [...p.walls!, ...p.rest!, ...p.glass!]) g.rotateY(Math.PI / 2); p.rest!.push(box(2.8, 2.5, 0.12, 0, 1.25, 4.06, 0x3c3126)); for (const x of [-0.8, 0.8]) p.rest!.push(pole(0.11, v(x, 0.15, 4), v(x, -1.6, 9.5), WOOD)); return p; }
 /** A steel box with ribs, 6 metres long along z. */
 function container(x: number, y: number, z: number, colour: number) {
   const g = [box(2.4, 2.5, 6, x, y + 1.3, z, colour), box(2.44, 0.12, 6.04, x, y + 2.56, z, STEEL), box(2.44, 0.14, 6.04, x, y + 0.08, z, STEEL), box(2.2, 0.06, 5.8, x, y + 2.65, z, SNOW)];
@@ -69,9 +63,7 @@ function mast() { const g: BufferGeometry[] = [], H = 32, at = (n: number, y: nu
 function skiff() { const g = new IcosahedronGeometry(1, 3), q = g.attributes.position!; for (let n = 0; n < q.count; n++) q.setXYZ(n, q.getX(n) * 0.85 * (1 - (q.getZ(n) * 0.55) ** 2 * 0.6), Math.max(0, q.getY(n)) * 0.6, q.getZ(n) * 2.4); g.computeVertexNormals(); return [paint(g, 0x8f3a28), box(0.08, 0.08, 4.4, 0, 0.59, 0, WOOD)]; }
 
 /** What each thing is made of. */
-const MAKE: Record<Thing, () => Parts> = {
-  'house-red': () => home(8, 6.4, 3, 0x7c231c), 'house-blue': () => home(8, 6, 3, 0x35566e), 'house-yellow': () => home(7.6, 6.4, 3.2, 0xa87630), 'house-green': () => home(8, 7, 3, 0x3f5a47),
-  'house-large': () => home(15, 8, 5, 0x7c231c), farmhouse: () => home(10, 7.6, 4.6, 0xe0ddd2), cabin: () => home(5.4, 7, 2.8, 0x7c231c), church, hut: () => home(4.4, 4, 2.2, 0x4a3b2c), boathouse,
+const MAKE: Record<Exclude<Thing, Kind>, () => Parts> = {
   containers: () => ({ rest: [...container(-1.3, 0, 0, 0x7a2a22), ...container(1.3, 0, 0, 0x2f5a48), ...container(-1.3, 2.7, 0, 0x2c4c78), ...container(1.3, 2.7, 0, 0xb5602a)] }), container: () => ({ rest: container(0, 0, 0, 0x2c4c78) }),
   tank: () => ({ rest: tank(6, 8) }), tanks: () => ({ rest: [...tank(1.3, 3.4, -1.7), ...tank(1.3, 3.4, 1.7)] }), mast: () => ({ rest: mast() }), rack, skiff: () => ({ rest: skiff() }),
   crates: () => ({ rest: [box(1.1, 0.8, 0.9, -1.2, 0.4, 0, 0x3e6f8e), box(1.1, 0.8, 0.9, 0, 0.4, 0.2, 0x9a7b52), box(1, 0.7, 0.8, -0.7, 1.15, 0.1, 0xb0432b), round(0.32, 0.9, 1.2, 0, 0.5, 0x2d5f7d), round(0.32, 0.9, 1.3, 0, -0.4, 0xb0432b)] }),
