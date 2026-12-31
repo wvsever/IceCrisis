@@ -1,6 +1,6 @@
 /**
  * One moment of a real match, drawn from a fixed place at a fixed time, so pictures from two versions can be laid beside each other.
- * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu&lens=58
+ * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu&lens=58&light=night&gone=0.5 (half way there)
  */
 import { openPicture, partsWithout } from '../../../arctic-engine/picture/picture.ts';
 import { Mesh, PerspectiveCamera, Vector3, type DirectionalLight, type Object3D } from 'three';
@@ -14,6 +14,7 @@ import { reflections } from '../../../arctic-engine/client/reflection.ts';
 import { Stage } from '../../../arctic-engine/client/stage.ts';
 import { swellAt } from '../../../arctic-engine/client/swell.ts';
 import { openGraphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
+import { DUSK, GOLDEN, NIGHT } from '../../../arctic-engine/sky/states.ts';
 import { newBot, think } from '../src/sim/bots.ts';
 import { newSurvival, step, type Survival } from '../src/sim/survival.ts';
 
@@ -44,7 +45,8 @@ const chosen = CASES[query.get('case') ?? 'start']!;
 async function show() {
   // The last pass, as the game has it; a part of it is left out before the graphics start.
   const left = query.get('without') ?? '', passParts = partsWithout((p) => p === left);
-  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested, '', left === 'picture' ? {} : { smooth: false, opened: (r) => { openPicture(r, { parts: passParts }); } }), models = await loadModels(FILES), stage = new Stage(graphics.renderer, sun);
+  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested, '', left === 'picture' ? {} : { smooth: false, opened: (r) => { openPicture(r, { parts: passParts }); } }), models = await loadModels(FILES), hours = { golden: GOLDEN, dusk: DUSK, night: NIGHT } as const, hour = hours[query.get('light') as keyof typeof hours], stage = new Stage(graphics.renderer, sun, { night: !!hour });
+  if (hour) { stage.become(hour, 1); const s = stage as unknown as { gone: number; takes: number }; s.gone = Number(query.get('gone') ?? 1); s.takes = Infinity; }
   const { furnish } = await import('../src/view/scenery.ts'); const started = performance.now(); await furnish(stage, models); const furnished = performance.now() - started;
   const s = newSurvival(SEED, 8), bots = s.bears.map((_, n) => newBot(SEED, n)), run = () => step(s, bots.map((b, n) => think(b, s, n)));
   // The bears are seen from some time before, as water, snow and footprints stay with them.

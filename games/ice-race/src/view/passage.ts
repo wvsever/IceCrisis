@@ -10,7 +10,7 @@ import { chunk, plate } from '../../../../arctic-engine/ice/ice-shapes.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { Kit, shade, slab, TAR, Yard } from '../../../../arctic-engine/built/kit.ts';
 import { lampBodies } from './lamp-bodies.ts';
-import { DUSK } from './dusk.ts';
+import { DUSK } from '../../../../arctic-engine/sky/states.ts';
 import { Lamps, type Lamp as Shine } from './lamps.ts';
 import { mountains } from '../../../../arctic-engine/land/mountain.ts';
 import { SLOPES } from './slopes.ts';

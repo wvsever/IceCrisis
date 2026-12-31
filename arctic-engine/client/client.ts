@@ -1,4 +1,6 @@
 /** Runs a game on foot: opens the graphics, keeps the steps and the pictures going, and ties the parts together. */
+import type { LightState } from '../sky/state.ts';
+import { DUSK, GOLDEN, NIGHT } from '../sky/states.ts';
 import { MathUtils, PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { recovery } from '../gpu/recovery.ts';
@@ -23,6 +25,9 @@ import { Sound } from './sound.ts';
 import { Stage } from './stage.ts';
 import { swellAt } from './swell.ts';
 import './style.css';
+
+/** Times of day that the address can ask for, to see the game in them: ?light=night. Without it, it is the clear day of the game. */
+const TIMES: Partial<Record<string, LightState>> = { golden: GOLDEN, dusk: DUSK, night: NIGHT };
 
 export type { Actor, Game, Meter, Scene } from './game.ts';
 const { clamp } = MathUtils;
@@ -117,7 +122,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     if (invited() && ticket(game.id, invited()!)) await Promise.race([session.welcome, new Promise((done) => setTimeout(done, 3000))]);
     lobby.note('Loading…'); const loading = loadModels(game.models); loading.catch(() => {});
     const g = graphics = await opening; void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3) lost(what); }); resize();
-    const s = new Stage(g.renderer, (openLand && game.land.sun) || game.sun), m = await loading; await game.furnish(s, m);
+    const hour = TIMES[query.get('light') ?? ''], s = new Stage(g.renderer, (openLand && game.land.sun) || game.sun, { night: !!hour }), m = await loading; if (hour) s.become(hour); await game.furnish(s, m);
     if (openLand) { lobby.note('Loading the landscape…'); const l = await openLand(new URL(CONTENT, document.baseURI).href, { at: game.land.at, eyes: game.land.eyes, keep: game.land.keep, scale: g.backend === 'webgpu' ? 1 : 2 }); s.wide(l.root, camera); land = l.receipt; }
     s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.splash(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6); };
     s.ice.onCrack = (x, z) => sound.play('crack', clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 45, 0, 1) * 0.8);
