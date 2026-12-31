@@ -359,7 +359,7 @@ class Kit:
         p, n, uv, tint, surface, snow = (np.concatenate([c[i] for c in self.chunks]) for i in range(6))
         tri = np.concatenate([c[6] + s for c, s in zip(self.chunks, size)])
         cloud = _samples(p, tri, quality[1])
-        around, above = occlusion(p, n, cloud, part.kind, quality[0])
+        around, above = occlusion(p, n, cloud, quality[0])
         mask = np.zeros((len(p), 4)); land = part.kind == "land"
         flat = np.clip((n[:, 1] - .45) / .3, 0, 1); plain = (surface != INDEX["glass"]) & (surface != INDEX["ice"])
         mask[:, 0] = np.where(surface == INDEX["snow"], 1, flat * np.clip(above * 1.5 - .3, 0, 1) * snow * part.snow) * plain
@@ -509,8 +509,10 @@ def drips(p, n, cloud):
     return out
 
 
-def occlusion(p, n, cloud, kind, directions):
-    """(open share of the hemisphere, open share of the sky overhead) per vertex, from depth maps of surface samples."""
+def occlusion(p, n, cloud, directions):
+    """(open share of the hemisphere, open share of the sky overhead) per vertex, from depth maps of surface samples.
+
+    The ground is left out: it may lie metres below the origin of a part, and then what is under Y = 0 stands in the light too."""
     s, _, cell = cloud
     v = p + n * cell * 1.5
     k = np.arange(directions) + .5
@@ -525,8 +527,6 @@ def occlusion(p, n, cloud, kind, directions):
             return np.clip(j[:, 0], 0, size[0] - 1) * size[1] + np.clip(j[:, 1], 0, size[1] - 1)
         depth = np.full(size[0] * size[1], -np.inf); np.maximum.at(depth, index(s), s @ q)
         free = depth[index(v)] <= v @ q + cell * 1.5
-        if q[1] < 0:
-            free &= (v[:, 1] > 0) if kind == "land" else True
         w = np.maximum(n @ q, 0); open_ += w * free; weight += w
         if q[1] > .75:
             sky += free; skyweight += 1
