@@ -56,10 +56,12 @@ On 31 December 2026 the archive of [producer run 52551637891](https://github.com
 
 | Master | Belongs to | State |
 |---|---|---|
-| Fish, floe A, floe B, iceberg | The approved models: their GLBs in the archive are byte for byte the registered files | Saved; manifest to be written |
-| Linux baseline bear, 18 MB, SHA-256 `be749966…` ([recovery page](../../games/arctic-leap/docs/pb11-master-recovery.md)) | A bear of the same source commit as the approved one, with **other bytes**. Never label it as the approved bear | Saved; manifest to be written |
-| The owner-approved bear, 18 MB, SHA-256 `a38c54c3…` | Revision `9459e9e3…` of the [approved models](../../games/arctic-leap/docs/owner-approved-models.md), built on Windows. Its record names this master by digest, and its GLB is byte for byte the registered file | Found on the owner's computer on 31 December 2026 and saved; manifest to be written. Not yet opened in Blender |
+| Fish, floe A, floe B, iceberg | The approved models: their GLBs in the archive are byte for byte the registered files. The revisions differ from the registered ones, so these are the best known masters, not proven originals | [Fish](../development/assets/arctic-fish/), [floe A](../development/assets/ice-floe-a/), [floe B](../development/assets/ice-floe-b/), [iceberg](../development/assets/iceberg/) |
+| Linux baseline bear, 18 MB, SHA-256 `be749966…` ([recovery page](../../games/arctic-leap/docs/pb11-master-recovery.md)) | A bear of the same source commit as the approved one, with **other bytes**. Never label it as the approved bear | [Manifest](../development/assets/polar-bear-cub/5c66629f306dd3b132c2552da3e45870746c56844cc64b3c75c552daa24c8a29/manifest.json) |
+| The owner-approved bear, 18 MB, SHA-256 `a38c54c3…` | Revision `9459e9e3…` of the [approved models](../../games/arctic-leap/docs/owner-approved-models.md), built on Windows. Its record names this master by digest, and its GLB is byte for byte the registered file | Found on the owner's computer on 31 December 2026 and saved. [Manifest](../development/assets/polar-bear-cub/9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad/manifest.json) |
 | Floes C, D and E | The approved models | **Not found**, also not in the source, temporary and Blender folders of the owner's computer. Can perhaps be made again from their commit; nobody has tried |
+
+A copy of each of the six masters was opened once in Blender 4.5.14 on 31 December 2026. All images are packed and nothing is linked from outside. The approved bear has 55,434 triangles, 37 joints and 10 clips. Nothing was exported or rendered again.
 
 Frost evidence was copied on the same day: 214 archives that documents, issues or workflows refer to (2.5 GB) and 321 others from the same days (3.3 GB), each checked against the digest that GitHub gives. The originals disappear from GitHub on these dates:
 
@@ -70,4 +72,14 @@ Frost evidence was copied on the same day: 214 archives that documents, issues o
 
 The README beside the copies lists what was not copied, such as test builds.
 
-The owner decided on 31 December 2026 that it stays in the shared project files and is not published. GitHub workflows and agents outside the project cannot reach it there. The FR2 workflows that name a run by number therefore stop working on those dates, and AF-R01 retires them or gives them newly produced inputs.
+The owner decided on 31 December 2026 that it stays in the shared project files and is not published. GitHub workflows and agents outside the project cannot reach it there. Ten FR2 workflows that name a run by number could therefore not work after those dates. AF-R01 removed them in step 0. Their scripts, tests and results stay in the [development lane](../../games/arctic-leap/development/assets/polar-bear-cub/), and the workflow files are in the history of Git:
+
+| Removed workflow | Its scripts |
+|---|---|
+| `arctic-leap-fr2-03-torso-pose.yml`, `arctic-leap-fr2-03-torso-strain.yml` | `pb-02/torso-v3-pose-v1/`, `pb-02/torso-v3-strain-v1/` |
+| `arctic-leap-fr2-04-cheek-throat-review.yml`, `arctic-leap-fr2-04-full-head-review.yml` | `pb-03/cheek-throat-v1/`, `pb-03/full-head-review-v1/` |
+| `arctic-leap-fr2-06-attachment-audit.yml`, `arctic-leap-fr2-06-hindpaw-diagnostics.yml` | `pb-05/frost-attachment-v1/`, `pb-05/hindpaw-diagnostics-v1/` |
+| `arctic-leap-fr2-08-groom-cause-isolation.yml`, `arctic-leap-fr2-08-whole-card-review.yml`, `arctic-leap-fr2-08-winding-lod-review.yml` | `pb-08/cause-isolation-v1/`, `pb-08/whole-card-lod-v1/`, `pb-08/winding-lod-review-v1/` |
+| `arctic-leap-fr2-09-dielectric-source-review.yml` | `pb-09/dielectric-source-v1/` |
+
+To repeat one of these studies, produce its input again from the commit in its README, or run it in a project thread with the saved archive. `arctic-perf02-render-qualification.yml` reads artifact 18250150747 and has the same problem from 29 January 2027; it is no FR2 workflow and was left alone.

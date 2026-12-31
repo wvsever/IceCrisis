@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "id": "polar-bear-cub",
+  "revision": "5c66629f306dd3b132c2552da3e45870746c56844cc64b3c75c552daa24c8a29",
+  "state": "baseline, not approved",
+  "license": "Proprietary - IceCrisis project",
+  "storage": "shared project files",
+  "note": "Linux baseline from the same source commit as the approved bear, with other bytes. Never use it as the approved bear, which is revision 9459e9e3.",
+  "origin": {
+    "sourceCommit": "820725ea9b8581d800546b9ede4f0bfa30e6fa71",
+    "run": "https://github.com/wvsever/IceCrisis/actions/runs/52551637891",
+    "artifact": 18157732929,
+    "artifactExpires": "2027-01-28",
+    "tool": "Blender 4.5.14 glTF exporter",
+    "built": "2026-12-29",
+    "saved": "2026-12-31"
+  },
+  "opened": {
+    "blender": "4.5.14",
+    "date": "2026-12-31",
+    "sha256AfterOpening": "unchanged",
+    "triangles": 55434,
+    "joints": 37,
+    "clips": 10
+  },
+  "files": [
+    {
+      "role": "master",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "archiveMember": "candidates/characters/polar-bear-cub/5c66629f306dd3b132c2552da3e45870746c56844cc64b3c75c552daa24c8a29/master.blend",
+      "bytes": 18227499,
+      "sha256": "be749966873fce674244eab3b6968af761c4bb6f25308bf2e5f80b352a43748b"
+    },
+    {
+      "role": "model",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "archiveMember": "candidates/characters/polar-bear-cub/5c66629f306dd3b132c2552da3e45870746c56844cc64b3c75c552daa24c8a29/model.glb",
+      "bytes": 6094156,
+      "sha256": "1b9218ba74ebe7b21d42034cc830d91402f3899fad0bacff0e4680e8f739d301"
+    },
+    {
+      "role": "record",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "archiveMember": "candidates/characters/polar-bear-cub/5c66629f306dd3b132c2552da3e45870746c56844cc64b3c75c552daa24c8a29/candidate.json",
+      "bytes": 990,
+      "sha256": "b7ab3ce4f0d60955ba43ed0979460fd2ad9121053f75ff1afe3ba5905db77ba9"
+    },
+    {
+      "role": "master-copy",
+      "path": "refac-00/bear-master/master.blend",
+      "bytes": 18227499,
+      "sha256": "be749966873fce674244eab3b6968af761c4bb6f25308bf2e5f80b352a43748b"
+    },
+    {
+      "role": "model-copy",
+      "path": "refac-00/bear-master/model.glb",
+      "bytes": 6094156,
+      "sha256": "1b9218ba74ebe7b21d42034cc830d91402f3899fad0bacff0e4680e8f739d301"
+    },
+    {
+      "role": "record-copy",
+      "path": "refac-00/bear-master/candidate.json",
+      "bytes": 990,
+      "sha256": "b7ab3ce4f0d60955ba43ed0979460fd2ad9121053f75ff1afe3ba5905db77ba9"
+    },
+    {
+      "role": "archive",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "bytes": 77334861,
+      "sha256": "945ec14f92e235a1342180d60d8ac2dc958d0a30bf688fbcb8d9bda2559ca47a"
+    }
+  ]
+}

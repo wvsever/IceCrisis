@@ -4,7 +4,7 @@ Only free GitHub runners, no paid service, no extra tools. Work is in [CI-01](..
 
 ## Today
 
-71 workflows, of which 34 each serve one experiment on the bear. On 31 December 2026 about 1,500 runs finished before 19:00 UTC. Minutes are not the limit, because runners are free for a public repository. **Waiting is**: at most 20 jobs run at once, and at the busiest hour jobs waited up to 85 minutes. From a sample of 250 runs, Arctic Leap's game QA takes about 55% of the time and its graphics suite 18%.
+71 workflows, of which 34 each serve one experiment on the bear (AF-R01 has since removed ten that needed expiring artifacts). On 31 December 2026 about 1,500 runs finished before 19:00 UTC. Minutes are not the limit, because runners are free for a public repository. **Waiting is**: at most 20 jobs run at once, and at the busiest hour jobs waited up to 85 minutes. From a sample of 250 runs, Arctic Leap's game QA takes about 55% of the time and its graphics suite 18%.
 
 Gaps that matter for this programme:
 
