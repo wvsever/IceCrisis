@@ -12,6 +12,7 @@ import type { Sea } from '../sim/sea.ts';
 import type { FoamField } from './foam-field.ts';
 import { cellAt, crests, oceanOf } from './ocean.ts';
 import { falls, MOST, swell } from './swell.ts';
+import { tornFoam } from '../../../../arctic-engine/water/live-water.ts';
 import { lace as laceOf, mirrorShare, mirrorsLikeWater, roughWater, seenSlope, tilted, windWaves } from '../../../../arctic-engine/water/surface.ts';
 import { waveTexture } from '../../../../arctic-engine/water/water-waves.ts';
 
@@ -100,7 +101,7 @@ export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea =
       // What boats have done: their waves, white foam that tears into lace as it gets old, and air under it that makes the water milky and green.
       const done = live.seen(p).toVar(), white = done.z.toVar(); wave.yz.addAssign(done.xy);
       c.assign(mix(c, vec3(0.075, 0.25, 0.275), clamp(done.w.mul(0.6).add(white.mul(0.2)), 0, 0.7)));
-      foam.assign(max(foam, covered(min(white.mul(0.8), 0.9)).mul(smoothstep(0.03, 0.3, white)).mul(white.mul(0.3).add(0.6)).min(0.92)));
+      foam.assign(max(foam, tornFoam(white, covered)));
     }
     surfaceRough.assign(roughWater(lost, m.roughness, grease.mul(0.012)));
 
