@@ -41,7 +41,7 @@ class Wake {
   private readonly tint = new Float32Array(TRAIL * 8).fill(1);
   private readonly uv = new Float32Array(TRAIL * 4);
   private readonly points: { x: number; z: number; nx: number; nz: number; age: number; power: number }[] = [];
-  private readonly hull: Hull = { x: 0, z: 0, fx: 0, fz: 1, oldX: 0, oldZ: 0, fast: 0, slip: 0, wet: false };
+  private readonly hull: Hull = { x: 0, z: 0, fx: 0, fz: 1, oldX: 0, oldZ: 0, much: 0, slip: 0, wet: false };
   private wait = 0;
   /** How white the trail is now. It changes slowly, or a boat that skips over the waves leaves a row of blocks. */
   private power = 0;
@@ -62,7 +62,7 @@ class Wake {
   /** `open`: on an open sea, where the foam on the water itself is the trail. */
   update(p: Pose, boat: Boat, speed: number, seconds: number, falls: readonly Fall[], room: number, open: boolean) {
     const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), near = live(), covered = !!near?.covers(p.x, p.z);
-    if (near) { const h = this.hull; h.x = p.x; h.z = p.z; h.fx = fx; h.fz = fz; h.fast = MathUtils.clamp(speed / 26, 0, 1); h.slip = boat.vx * fz - boat.vz * fx; h.wet = p.y < 0.3; near.press(h); }
+    if (near) { const h = this.hull; h.x = p.x; h.z = p.z; h.fx = fx; h.fz = fz; h.much = MathUtils.clamp(speed / 26, 0, 1); h.slip = boat.vx * fz - boat.vz * fx; h.wet = p.y < 0.3; near.press(h); }
     this.power = MathUtils.damp(this.power, MathUtils.clamp(speed / 16, 0, 1), falls.some((f) => f.sea) ? 7 : 1000, seconds);
     const fresh = { x: p.x + fx * STERN * 0.8, z: p.z + fz * STERN * 0.8, nx: -fz, nz: fx, age: 0, power: covered ? 0 : this.power };
     this.mesh.visible = !open; if (open) return;

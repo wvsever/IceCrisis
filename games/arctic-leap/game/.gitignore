@@ -4,3 +4,4 @@ dist-staged/
 test-results/
 playwright-report/
 drafts/
+gpu-ci-results/

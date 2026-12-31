@@ -1,5 +1,6 @@
 name: Games on foot
 on:
+  workflow_call: # by the daily run
   pull_request:
     paths:
       - 'arctic-engine/**'
@@ -11,16 +12,15 @@ on:
       - 'games/ice-race/src/net/protocol.ts'
       - 'games/ice-race/src/sim/**'
       - 'games/ice-race/src/view/**'
-      - 'games/arctic-leap/game/src/rendering/fur-base.ts'
       - 'games/arctic-leap/game/src/assets/meshopt.d.ts'
       - 'games/arctic-leap/game/public/models/**'
       - '.github/workflows/games-on-foot.yml'
 permissions:
   contents: read
 env:
-  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 concurrency:
-  group: games-on-foot-${{ github.event.pull_request.number }}
+  group: games-on-foot-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 jobs:
   test:
@@ -75,7 +75,8 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: Play in the browser
-        run: xvfb-run -a -s '-screen 0 1280x720x24' node e2e/play.mjs test-results/play
+        # A pull request only shows that the game starts and draws with WebGPU. The daily run plays everything.
+        run: xvfb-run -a -s '-screen 0 1280x720x24' node e2e/play.mjs test-results/play ${{ github.event_name == 'pull_request' && '--only=webgpu' || '' }}
       - name: Upload pictures and record
         if: always()
         uses: actions/upload-artifact@v4

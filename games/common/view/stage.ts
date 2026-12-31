@@ -15,7 +15,7 @@ import { NOISE } from '../../../arctic-engine/tsl/noise.ts';
 import type { Models } from './assets.ts';
 import { finished, grey, hazeAt, toSun } from './finish.ts';
 import { IceView, SHADE } from './ice.ts';
-import { FINE, Reflection } from './reflection.ts';
+import { FINE, reflections } from './reflection.ts';
 import { Shore } from './shore.ts';
 import { seaHeight, seaTime, swellAt } from './swell.ts';
 import { weather } from './coat.ts';
@@ -33,7 +33,7 @@ export class Stage {
   private readonly sun = new DirectionalLight(); private readonly fill = new HemisphereLight(0xc8e0f2, 0x6d97a8); private readonly side: Vector3; private readonly sky: ReturnType<typeof skyMaterial>; private readonly around: SkyAround;
   /** The time of day, before any weather: the one it was, the one it becomes, and how far it is, 0 to 1. */ private from: LightState; private to: LightState; private gone = 1; private takes = 1;
   private readonly dome: Mesh; private readonly cloud = veil(); private readonly sea: Mesh;
-  /** Where the ice is, for the water. */ readonly shore = new Shore(); private readonly reflection = new Reflection(); private readonly renderer: WebGPURenderer;
+  /** Where the ice is, for the water. */ readonly shore = new Shore(); private readonly renderer: WebGPURenderer;
   /** What bears leave in the snow and in the air. */ readonly tracks: Tracks;
   /** `direction`: to the sun of a clear day. At other times it stands on the same side, unless the light says otherwise. `night`: whether it can get dark here. */
   constructor(renderer: WebGPURenderer, direction: Vector3, { night = false } = {}) {
@@ -74,6 +74,6 @@ export class Stage {
   }
   /** Draws one picture, with everything that has to be drawn before it. */
   render(camera: PerspectiveCamera) {
-    const { renderer, scene } = this; this.around.follow(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.shore.draw(renderer); this.ice.grade(camera.position, 1); this.reflection.render(renderer, scene, camera, this.sun, [this.sea, this.snow.root, this.bursts.root, this.tracks.root]); this.ice.grade(camera.position); drawScene(renderer, scene, camera);
+    const { renderer, scene } = this; this.around.follow(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.shore.draw(renderer); this.ice.grade(camera.position, 1); reflections.render(renderer, scene, camera, { lamps: [this.sun], hidden: [this.sea, this.snow.root, this.bursts.root, this.tracks.root] }); this.ice.grade(camera.position); drawScene(renderer, scene, camera);
   }
 }
