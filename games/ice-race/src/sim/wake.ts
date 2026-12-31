@@ -21,6 +21,9 @@ export function wakeOf(course: Course, tick: number): Wake | null {
   return { x: o.x - o.ax * is.stern, z: o.z - o.az * is.stern, ax: o.ax, az: o.az, pace: t >= 0 && t < end ? pace : 0, high: is.high * turning(t, end), phase: ((Math.PI * 2) / is.long) * is.runs * t, is };
 }
 
+/** How hard the water of the screws pushes, in metres a second each second, `aft` metres behind the stern. */
+export const streamAt = ({ high, is }: Wake, aft: number, side: number) => (aft < -1 || aft > 30 ? 0 : 14 * (high / is.high) * Math.exp(-Math.max(0, aft) / 7) * Math.exp(-((side / is.wide) ** 4)));
+
 /** Adds the wake at a place to `to`, as it was `ago` seconds before: its height, and how it slopes along x and z. */
 export function wakeAt({ x: x0, z: z0, ax, az, pace, high, phase, is }: Wake, ago: number, x: number, z: number, to: { h: number; sx: number; sz: number }) {
   const dx = x - x0 + ax * pace * ago, dz = z - z0 + az * pace * ago, aft = -(dx * ax + dz * az), side = dz * ax - dx * az; if (aft <= 0 || aft > is.fades * 6 || Math.abs(side) > is.wide * 3) return;

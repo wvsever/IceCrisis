@@ -349,7 +349,7 @@ export class World {
   churn(n: number, x: number, z: number, wide: number, power: number) { this.foam?.churn(n, x, z, wide, power); }
 
   /** Draws the picture. */
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); const last = lastPass(); if (last) last.draw(this.scene, camera); else renderer.render(this.scene, camera); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); const last = lastPass(); if (last) last.draw(this.scene, camera, this.landscape.veil); else renderer.render(this.scene, camera); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic = QUIET) {
     const waves = falls.filter((f) => f.t > 0 && !f.sea && !f.wake), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; setWake(falls.find((f) => f.wake)?.wake); this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });

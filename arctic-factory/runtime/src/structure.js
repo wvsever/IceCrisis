@@ -95,7 +95,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   const id = mask.a.mul(255).round(), look = (f => varying(rows(f).element(id.toInt())));
   const piece = look(l => [...(l.pieces ?? [0, 0]), l.jitter ?? 0, l.show ?? 0]).toVar(), stats = look((l, m) => [m.luminance, m.variance, l.paint ?? 0, l.paint ? 1 : 0]).toVar();
   const surface = varying(id).round().toVar(), is = name => step(surface.sub(INDEX[name]).abs(), 0.5);
-  const tint = attribute('_aftint', 'vec4'), paint = varying(sRGBTransferEOTF(tint.rgb)).toVar(), wear = varying(tint.a).toVar();
+  const tint = attribute('_aftint', 'vec4'), paint = varying(sRGBTransferEOTF(tint.rgb)).toVar(), wears = varying(vec2(tint.a, tint.a.mul(tint.a))), wear = wears.x.toVar(); // Together, as a graphics card takes no more than 16 of these.
   const layer = surface.min(SURFACES.filter(([, t]) => t).length - 1).toInt();
   const at = uv(), N = normalWorldGeometry, P = positionWorld;
   const painted = stats.w, glass = is('glass').toVar(), snowy = is('snow').toVar(), icy = is('ice').toVar(), solid = glass.add(snowy).add(icy).oneMinus().saturate().toVar();
@@ -158,7 +158,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   // Paint. The cover map is ranked: a threshold t bares the share t of the area. The edge is a few texels wide near by; far
   // away every pixel shows that share, so a wall neither changes colour nor turns blotchy with distance.
   const age = mix(float(0.75), sunny.mul(0.75).add(0.25), boards).add(splash).add(exp(height.max(0).negate()).mul(land.oneMinus()).mul(steel).mul(wall).mul(1.8)).add(exp(below.mul(-2.5)).mul(steel.add(sheet).mul(0.6).add(0.9))).mul(open.mul(0.75).add(0.25));
-  const bared = varying(tint.a.mul(tint.a)).mul(smoothstep(0.3, 0.75, patchy).mul(0.85).add(0.15)).mul(age).mul(steel.mul(0.5).add(1)).saturate().toVar();
+  const bared = wears.y.mul(smoothstep(0.3, 0.75, patchy).mul(0.85).add(0.15)).mul(age).mul(steel.mul(0.5).add(1)).saturate().toVar();
   const crisp = mix(45, 1, pow(spread.mul(1.7).saturate(), 0.6)).toVar(), sharp = crisp.sub(1).div(44).toVar();
   const over = c.a.sub(bared), covered = mix(bared.oneMinus(), over.mul(45).add(0.5).saturate(), sharp).toVar();
   // Round every bare spot, and long before there is one, paint wears thin: the wood shows through it, but it is still paint.

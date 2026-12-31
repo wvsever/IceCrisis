@@ -72,10 +72,10 @@ export async function open(source, PARTS, { lamps = 0, sails = [] } = {}) {
     Promise.all(source.models.map(async url => (await loader.parseAsync((await read(url)).buffer, '')).scene)),
     Promise.all(Object.entries(source.images).map(async ([path, url]) => [path, await read(url)])).then(list => new Map(list)),
   ]);
-  // A ship that moves a little looks up its shadow where it lay when that was drawn; see `Ship` in the game's slalom.ts.
+  // A ship that moves a little looks up its shadow where it lay when that was drawn; see `Ship` in the game's slalom.ts. A landscape with things that sail does without: its surfaces already hand over as much from corner to pixel as a graphics card takes.
   const rest = uniform(new Matrix4()).onObjectUpdate(({ object }) => object.userData.rest ?? AT_REST);
   const surfaces = await createSurfaceTextures(normalizeSurfaces(source.surfaces), path => images.get(path), 8), noise = createNoiseTexture();
-  const [material, afloat] = [false, true].map(own => { if (own && !sails.length) return null; const m = createStructureMaterial(surfaces, shared(noise, own)); m.userData.exposure.value = LAMPS * (lamps || 1); m.receivedShadowPositionNode = rest.mul(vec4(positionWorld, 1)).xyz; return m; });
+  const [material, afloat] = [false, true].map(own => { if (own && !sails.length) return null; const m = createStructureMaterial(surfaces, shared(noise, own)); m.userData.exposure.value = LAMPS * (lamps || 1); if (!sails.length) m.receivedShadowPositionNode = rest.mul(vec4(positionWorld, 1)).xyz; return m; });
   for (const scene of scenes) {
     scene.updateMatrixWorld(true);
     scene.traverse(node => {

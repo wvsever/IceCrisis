@@ -1,6 +1,7 @@
 import { autopilot } from './autopilot.ts';
 import { BLOCK, COLLAPSES, CRUMBLES, fallsAt, NEVER, seaOf, swell, type Fall } from './calving.ts';
 import { FISH_AWAY, isThere, leapAt, REACH, SPREAD } from './fish.ts';
+import { streamAt } from './wake.ts';
 import { heart, onRamp, RAMP, rampHeight, type Course, type Obstacle } from './track.ts';
 
 /** The rules. The server and every browser run exactly this code, so a browser can show its own boat without waiting for the server. */
@@ -121,7 +122,9 @@ function ride(course: Course, b: Boat, falls: readonly Fall[]) {
     push = ((TUNE.wave * DT) / Math.max(1, steep)) * (down ? Math.max(0, Math.min(1, (44 - speedOf(b)) / 10)) : 1);
   b.vx -= w.sx * push; b.vz -= w.sz * push;
   b.spin += (Math.cos(b.yaw) * w.sx - Math.sin(b.yaw) * w.sz) * -0.5 * push;
-  for (const { spot, t } of falls) {
+  for (const { spot, t, wake } of falls) {
+    // The water of the screws pushes a boat back, and off to the side of the ship that it is on.
+    if (wake) { const dx = b.x - wake.x, dz = b.z - wake.z, aft = -(dx * wake.ax + dz * wake.az), side = dz * wake.ax - dx * wake.az, push = streamAt(wake, aft, side) * DT, out = push * 0.7 * Math.sign(side || 1); b.vx -= wake.ax * push + wake.az * out; b.vz -= wake.az * push - wake.ax * out; continue; }
     if (t < 0 || t > BLOCK.seconds) continue;
     const dx = b.x - spot.x, dz = b.z - spot.z, d = Math.hypot(dx, dz) || 1;
     if (d < BLOCK.radius) { const kick = TUNE.shove * (1 - d / BLOCK.radius) * DT; b.vx += (dx / d) * kick; b.vz += (dz / d) * kick; }

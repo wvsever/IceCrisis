@@ -50,6 +50,9 @@ const each = (name: string, work: () => void) => (Fn(work)() as unknown as { com
 const store = (name: string) => { const t = new StorageTexture(1, 1); t.type = HalfFloatType; t.name = name; t.generateMipmaps = false; t.minFilter = t.magFilter = LinearFilter; return t; };
 interface Step { node: ComputeNode; size(w: number, h: number): [number, number] }
 
+/** Thin fog that lies in front of things: where the eye is, which way it looks and how many metres to what stands there; gives the light of the fog and how much it covers. */
+export type Veil = (eye: Vec3, way: Vec3, wall: Float) => Vec4;
+
 export class Picture {
   private readonly scene = new RenderTarget(8, 8, { type: HalfFloatType, samples: 4, generateMipmaps: false, depthTexture: new DepthTexture(8, 8) });
   private readonly renderer: WebGPURenderer;
@@ -59,7 +62,7 @@ export class Picture {
   /** Half the width and height of what the camera sees at a distance of one metre; how to turn depth into 1 / metres. */
   private readonly lens = uniform(new Vector2()); private readonly depths = uniform(new Vector2()); private readonly half = uniform(new Vector2()); private readonly world = uniform(new Matrix4()); private readonly eye = uniform(new Vector3());
   private readonly steps: Step[] = [];
-  private readonly quad: QuadMesh; private readonly size = new Vector2();
+  private readonly quad: QuadMesh; private readonly ends = new Map<Veil | null, NodeMaterial>(); private readonly size = new Vector2();
 
   constructor(renderer: WebGPURenderer) {
     this.renderer = renderer; this.scene.texture.name = 'Scene'; this.scene.texture.minFilter = this.scene.texture.magFilter = LinearFilter;
@@ -69,7 +72,7 @@ export class Picture {
     if (contact) { this.steps.push(this.look()); }
     if (contact || rays) this.steps.push(this.calm());
     if (glare) this.steps.push(...this.spill());
-    this.quad = new QuadMesh(this.finish());
+    this.quad = new QuadMesh(this.ending(null));
     const { lighting } = renderer as unknown as { lighting: { createNode(lights?: never[]): LightsNode } };
     lighting.createNode = (lights = []) => new SkyLights().setLights(lights) as LightsNode;
     renderer.setOutputRenderTarget(this.scene);
@@ -179,8 +182,10 @@ export class Picture {
     return steps;
   }
 
+  /** The last pass, with the fog of a landscape or without any. */
+  private ending(veil: Veil | null) { let m = this.ends.get(veil); if (!m) this.ends.set(veil, m = this.finish(veil)); return m; }
   /** Puts everything together and develops it. */
-  private finish() {
+  private finish(veil: Veil | null) {
     const { contact, rays, glare, grade } = PICTURE, m = new NodeMaterial(); m.name = 'Picture'; m.blending = NoBlending; m.depthTest = m.depthWrite = m.fog = false;
     m.fragmentNode = Fn(() => {
       const at = ivec2(screenCoordinate.xy).toVar() as unknown as Spot, left = (texture(this.scene.texture).load(at) as unknown as Vec4).toVar(), light = lightOf(left.rgb as unknown as Vec3).toVar();
@@ -202,6 +207,10 @@ export class Picture {
           light.subAssign(min(horizon(dot(way, NOW.sun) as unknown as Float).mul(sum.y).mul(0.75), light.mul(0.5)));
         }
       }
+      if (veil) {
+        const there = this.spot(vec2(at).div(2) as unknown as Spot, this.away(at)).toVar(), fog = veil(this.eye as unknown as Vec3, normalize(this.world.mul(vec4(there, 0)).xyz).toVar() as Vec3, length(there).toVar() as Float).toVar();
+        light.assign(mix(light, fog.rgb, fog.a) as Vec3);
+      }
       // The first bit of glare around something small says how bright it is; the wide part must stay thin, or it is a veil.
       if (glare) light.addAssign((texture(this.up[0]!).sample(vec2(at).add(0.5).div(this.half.mul(2))).level(float(0)).rgb as unknown as Vec3).mul(vec3(1, 0.93, 0.84)).mul(0.07));
       let shown: Vec3;
@@ -217,7 +226,8 @@ export class Picture {
     return m;
   }
 
-  draw(scene: Scene, camera: PerspectiveCamera) {
+  draw(scene: Scene, camera: PerspectiveCamera, veil: Veil | null = null) {
+    this.quad.material = this.ending(veil);
     const { renderer, size } = this, fit = (t: StorageTexture, w: number, h: number) => (t as unknown as { setSize(w: number, h: number): void }).setSize(Math.max(1, w), Math.max(1, h)); renderer.getDrawingBufferSize(size); const w = Math.max(8, size.x), h = Math.max(8, size.y);
     if (this.scene.width !== w || this.scene.height !== h) {
       this.scene.setSize(w, h); const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2); this.half.value.set(w / 2, h / 2);

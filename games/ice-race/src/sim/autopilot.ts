@@ -16,8 +16,9 @@ export function autopilot(course: Course, b: Boat, line = 0, drift = false, tick
     if (o.quiet) continue;
     const ahead = Math.max(0, wrap(o.s + o.deep - b.progress) - 2 * o.deep), room = o.wide + 2.4, way = Math.sign(o.side);
     // Between a jetty and its bank there is no way.
-    if (ahead > first || (o.shut ? way * (clear(line) - o.side) < -room : Math.abs(o.side - clear(line)) > room)) continue;
-    first = ahead;
+    // One sees something wide from farther away, and it takes longer to get around it.
+    if (ahead > first + (o.wide > 5 && course.MOVERS.length ? o.wide * 2 : 0) || (o.shut ? way * (clear(line) - o.side) < -room : Math.abs(o.side - clear(line)) > room)) continue;
+    first = Math.min(first, ahead);
     const ways = (o.shut ? [o.side - way * room] : [o.side - room, o.side + room]).filter((w) => Math.abs(w) < bank(o.s, Math.sign(w) || 1).edge - 2.2);
     side = clear(ways.sort((p, q) => Math.abs(p - b.side) - Math.abs(q - b.side))[0] ?? line);
   }

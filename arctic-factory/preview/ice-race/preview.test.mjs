@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { partsOf, SCENERY } from './parts.js';
 import { build, objectsPlugin, parseArguments, readObjects } from './preview.mjs';
 
@@ -41,8 +42,10 @@ test('a folder with other files is never emptied', () => fixture(f => assert.rej
 
 test('every thing in the plan of a landscape has a part', async () => {
   for (const [name, { view, parts, look }] of Object.entries(SCENERY)) {
-    const plan = await readFile(path(`games/ice-race/src/view/${view.replace('.ts', '-plan.ts')}`), 'utf8'), sizes = /export const SIZES = \{([\s\S]*?)\} as const/.exec(plan)[1];
-    assert.deepEqual([...sizes.matchAll(/'?([\w-]+)'?: \[/g)].map(m => m[1]).sort(), Object.keys(parts).sort(), name);
+    const source = `games/ice-race/src/view/${view}`, beside = path(source.replace('.ts', '-plan.ts')), plan = await import(pathToFileURL(existsSync(beside) ? beside : path(source.replace(/[^/]+$/, 'plan.ts'))).href);
+    // The snow trail shares its sizes with the harbour and has things of its own, so there what stands on it counts.
+    if (plan.isOwn) for (const { thing } of plan.SPOTS) assert.ok(plan.isOwn(thing) || parts[thing], `${name}: ${thing}`);
+    else assert.deepEqual(Object.keys(plan.SIZES).sort(), Object.keys(parts).sort(), name);
     for (const thing of look?.sails ?? []) assert.ok(parts[thing], thing);
   }
 });

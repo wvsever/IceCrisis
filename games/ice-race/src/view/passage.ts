@@ -36,7 +36,8 @@ const OPEN = [[0, 1, 5], [0, -1, 5], [0.75, -1, 6]] as const;
 
 /** The light of a lamp of the plan. The narrow beams show in the cold air; those of the ship look slowly around, and that of the lighthouse goes round. */
 const lightOf = (l: Lamp, n: number): Shine => ({
-  at: [l.x, l.y, l.z], colour: l.colour, strength: l.strength, reach: l.reach, ...(l.to ? { aim: l.to, cone: l.cone ?? 0.85 } : {}),
+  // A lamp on a flag pole must not burn a hole in its flag.
+  at: [l.x, l.y + (l.kind === 'ramp' ? 0.7 : 0), l.z], colour: l.colour, strength: l.kind === 'ramp' ? 2.5 : l.strength, reach: l.reach, ...(l.to ? { aim: l.to, cone: l.cone ?? 0.85 } : {}),
   ...(l.kind === 'search' ? { beam: 1.7, sweep: [0.2, 17 + (n % 2) * 6, (n % 2) * 0.5] as const, halo: 5 } : l.kind === 'beacon' ? { aim: [1, -0.03, 0] as const, cone: 0.05, beam: 1.2, turns: 12, halo: 5 } : l.kind === 'flood' ? {} : { halo: 0.5 + l.size * 4 }),
 });
 
@@ -120,7 +121,7 @@ export const PASSAGE_SETTING: Setting = {
     for (const [part, side, count, high] of [[0.05, -4, 5, 15], [0.765, -22, 4, 13], [0.58, 20, 3, 14]] as const) for (let n = 0; n < count; n++) { const p = pointAt(part * LENGTH, side); flights.push({ x: p.x + (random() - 0.5) * 22, z: p.z + (random() - 0.5) * 18, r: 7 + random() * 13, y: high + (random() - 0.5) * 7, speed: (random() < 0.5 ? -1 : 1) * (6 + random() * 3), phase: random() * 6.3 }); }
     const air = new Air(flights); root.add(air.root);
 
-    return { root, lamps, update(time, eye, tall, falls, _collapses, seconds, traffic) {
+    return { root, lamps, veil: smoke.veil, update(time, eye, tall, falls, _collapses, seconds, traffic) {
       sail(time, traffic.tick); const o = movingAt(traffic.tick).find(isShip)!; for (const e of trail) e.update(time, seconds, eye, tall, traffic, o);
       ship.updateMatrix(); lamps.update(time, eye, traffic, ship.matrix);
       floes.update(time, falls, movingAt(traffic.tick).filter(isFloe)); air.update(time, eye, tall); objects!.update?.(eye, tall);

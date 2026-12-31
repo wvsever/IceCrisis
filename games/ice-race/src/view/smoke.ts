@@ -5,12 +5,13 @@
 import { BackSide, BoxGeometry, BufferAttribute, DoubleSide, Group, InstancedBufferGeometry, Mesh, PlaneGeometry, type Object3D, type Vector3 } from 'three';
 import { NodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
 import {
-  cameraPosition, cameraProjectionMatrixInverse, cameraWorldMatrix, Discard, dot, exp, float, Fn, getViewPosition, instanceIndex, interleavedGradientNoise, length, log2, Loop, max, min, mix, normalize, positionGeometry, positionWorld, pow, screenCoordinate, screenUV, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4, viewportDepthTexture,
+  cameraPosition, cameraProjectionMatrixInverse, cameraWorldMatrix, dot, exp, float, Fn, getViewPosition, If, instanceIndex, interleavedGradientNoise, length, log2, Loop, max, min, mix, normalize, positionGeometry, positionWorld, pow, screenCoordinate, screenUV, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4, viewportDepthTexture,
 } from 'three/tsl';
 import { SHIP } from '../sim/passage.ts';
 import type { Course, Obstacle } from '../sim/track.ts';
 import { fairway, fairwayAt, sail, SAILING, type Fairway } from './brash.ts';
-import { hazed, horizon, shownOf } from './film.ts';
+import type { Veil } from './picture.ts';
+import { FILM, hazed, horizon, shownOf } from './film.ts';
 import { clouds } from './frozen.ts';
 import { NOW } from './light.ts';
 import type { Ground, Traffic } from './setting.ts';
@@ -20,7 +21,7 @@ type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 const TOP = 2.7, FAR = 210, CLEAR = 7;
 /** It never takes away more of the view than this, so ramps, floes and boats stay in sight. */
 const MOST = 0.46;
-const STEPS = 14, SHEETS = 7;
+const STEPS = 24, SHEETS = 7;
 /** Share of the light that the thickest of it takes away in a metre. */
 const DENSE = 0.5;
 /** Where the smoke leaves the ship: metres ahead of its middle and above the water. */
@@ -33,7 +34,8 @@ const lit = (way: Vec3) => { const ahead = max(way.dot(NOW.sun), 0).toVar(), glo
 export class Smoke {
   readonly root: Object3D;
   private readonly time = uniform(0);
-  private readonly fog: Mesh;
+  private readonly fog: Mesh | null;
+  /** The fog for the last pass, which knows how far everything is. Without that pass it is a thing in `root`. */ readonly veil: Veil | null;
 
   static async open({ renderer }: Pick<Ground, 'renderer'>, course: Course, funnel: Funnel = { along: -14, high: 25 }) { return new Smoke(renderer, await fairway(course), funnel); }
 
@@ -41,9 +43,10 @@ export class Smoke {
     this.root = new Group(); this.root.userData.moves = true;
     // WebGL 2 cannot copy the depth of the picture on the page here, so there the fog is a stack of thin sheets that things stand in.
     const solid = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
-    this.fog = solid ? new Mesh(new BoxGeometry(2, 2, 2), this.steam(water)) : new Mesh(new PlaneGeometry(FAR * 2, FAR * 2).rotateX(-Math.PI / 2), this.sheets(water)); if (!solid) (this.fog as unknown as { count: number }).count = SHEETS;
-    this.fog.frustumCulled = false; this.fog.renderOrder = 4; this.fog.name = 'sea smoke';
-    this.root.add(this.fog, this.plume(funnel));
+    this.veil = solid && FILM.open ? this.steam(water) : null;
+    this.fog = this.veil ? null : solid ? new Mesh(new BoxGeometry(2, 2, 2), this.box(water)) : new Mesh(new PlaneGeometry(FAR * 2, FAR * 2).rotateX(-Math.PI / 2), this.sheets(water)); if (this.fog && !solid) (this.fog as unknown as { count: number }).count = SHEETS;
+    if (this.fog) { this.fog.frustumCulled = false; this.fog.renderOrder = 4; this.fog.name = 'sea smoke'; this.root.add(this.fog); }
+    this.root.add(this.plume(funnel));
   }
 
   /** How thick it is at a place. It rises in rolls and torn columns that lean with the wind. */
@@ -57,23 +60,31 @@ export class Smoke {
     }) as unknown as (p: Vec3, blur: Float) => Float;
   }
 
-  private steam(water: Fairway) {
-    const m = new NodeMaterial(), thick = this.thick(water); m.name = 'sea smoke'; m.transparent = true; m.depthWrite = m.depthTest = false; m.fog = false; m.side = BackSide;
+  /** A box around the camera in which each look goes through the fog. */
+  private box(water: Fairway) {
+    const m = new NodeMaterial(), steam = this.steam(water); m.name = 'sea smoke'; m.transparent = true; m.depthWrite = m.depthTest = false; m.fog = false; m.side = BackSide;
     m.fragmentNode = Fn(() => {
-      const eye = cameraPosition, way = positionWorld.sub(eye).normalize().toVar(), depth = viewportDepthTexture(screenUV as never).r, there = (getViewPosition as unknown as (a: Node, b: Node, c: Node) => Vec3)(screenUV, depth, cameraProjectionMatrixInverse), wall = length(there).toVar();
+      const depth = viewportDepthTexture(screenUV as never).r, there = (getViewPosition as unknown as (a: Node, b: Node, c: Node) => Vec3)(screenUV, depth, cameraProjectionMatrixInverse), fog = steam(cameraPosition, positionWorld.sub(cameraPosition).normalize().toVar() as Vec3, length(there).toVar() as Float).toVar();
+      return vec4(shownOf(fog.rgb as Vec3), fog.a);
+    })();
+    return m;
+  }
+
+  /** The light of the fog on a look, and how much of what is behind it that covers. */
+  private steam(water: Fairway): Veil {
+    const thick = this.thick(water);
+    return (eye, way, wall) => {
       // The part of the look that lies in the layer.
       const steep = select(way.y.abs().lessThan(1e-4), 1e-4, way.y).toVar(), roof = float(TOP).sub(eye.y).div(steep).toVar(), floor = eye.y.negate().div(steep).toVar(), inside = eye.y.lessThan(TOP);
       const from = max(select(inside, float(0), select(steep.lessThan(0), roof, float(1e4))), CLEAR * 0.5).toVar(), to = min(min(wall, FAR), select(steep.lessThan(0), floor, select(inside, roof, float(0)))).toVar();
-      Discard(to.lessThanEqual(from));
-      const sum = float(0).toVar(), step = to.sub(from).div(STEPS).toVar(), jitter = interleavedGradientNoise(screenCoordinate).toVar(), blur = max(log2(step.mul(512 * 0.052 * 0.3)), 1).toVar();
-      Loop(STEPS, ({ i }) => {
-        // Rays come from above, so even steps are also even in height. The longer the step, the softer the picture that is read, and no grain is left.
-        const at = from.add(step.mul(float(i).add(jitter))).toVar(), p = eye.add(way.mul(at)).toVar();
-        sum.addAssign(thick(p as Vec3, blur as Float).mul(step).mul(smoothstep(CLEAR, CLEAR * 4, at)).mul(smoothstep(FAR, FAR * 0.5, at)).mul(smoothstep(0, 1.6, wall.sub(at)).mul(0.6).add(0.4)));
-      });
-      return vec4(shownOf(lit(way as Vec3)), exp(sum.mul(-DENSE)).oneMinus().mul(MOST));
-    })();
-    return m;
+      const sum = float(0).toVar(), long = max(to.sub(from), 0).toVar(), step = long.div(STEPS).toVar(), jitter = interleavedGradientNoise(screenCoordinate).toVar(), blur = max(log2(step.mul(512 * 0.052 * 0.3)), 1).toVar();
+      If(step.greaterThan(0), () => { Loop(STEPS, ({ i }) => {
+        // The fog is thickest at the water, where most looks end, so the steps get shorter towards it. The longer the step, the softer the picture that is read, and no grain is left.
+        const left = float(i).add(jitter).div(STEPS).oneMinus().toVar(), at = from.add(long.mul(left.mul(left).oneMinus())).toVar(), p = eye.add(way.mul(at)).toVar();
+        sum.addAssign(thick(p as Vec3, blur as Float).mul(step.mul(left).mul(2)).mul(smoothstep(CLEAR, CLEAR * 4, at)).mul(smoothstep(FAR, FAR * 0.5, at)).mul(smoothstep(0, 1.6, wall.sub(at)).mul(0.6).add(0.4)));
+      }); });
+      return vec4(lit(way), exp(sum.mul(-DENSE)).oneMinus().mul(MOST));
+    };
   }
 
   private sheets(water: Fairway) {
@@ -113,5 +124,5 @@ export class Smoke {
     const puffs = new Mesh(g, m); puffs.name = 'plume'; puffs.frustumCulled = false; puffs.renderOrder = 4.5; return puffs;
   }
 
-  update(time: number, _seconds: number, eye: Vector3, _height: number, traffic: Traffic, ship: Obstacle) { sail(ship, traffic.tick); this.time.value = time % 3600; this.fog.position.copy(eye); }
+  update(time: number, _seconds: number, eye: Vector3, _height: number, traffic: Traffic, ship: Obstacle) { sail(ship, traffic.tick); this.time.value = time % 3600; this.fog?.position.copy(eye); }
 }
