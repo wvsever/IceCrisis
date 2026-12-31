@@ -5,6 +5,7 @@ import { AmbientLight, Bone, BufferAttribute, Color, DataTexture, DirectionalLig
 import { float, uniform, vec3 } from 'three/tsl';
 import { airAmount } from '../../src/rendering/shaders/surface.ts';
 import { extinctionTransmission, fresnelSchlick } from '../../src/rendering/shaders/optics.ts';
+import { cloudSlabCoverageNode, cloudSlabOpacityNode } from '../../src/rendering/shaders/cloud-slab.ts';
 import { seaMistOpacityNode } from '../../src/rendering/shaders/sea-mist.ts';
 import { daylightHazeNode, atmosphericResponseNode } from '../../src/rendering/webgpu-lighting.ts';
 import { atmosphericResponse, ATMOSPHERIC_SCATTERING_GLSL } from '../../src/rendering/atmospheric-scattering.ts';
@@ -244,6 +245,23 @@ window.solarDiscWitness = requested => scenario(requested, 'ar07-solar-disc', ca
   material.colorNode = directDiscRadianceNode(profile, float(1), cloud);
   return { mesh: new Mesh(new PlaneGeometry(4, 4), material),
     update: () => { cloud.value = 0; } };
+});
+
+window.cloudSlabWitness = requested => scenario(requested, 'ar07-cloud-slab', camera => {
+  camera.position.set(0, 0, 3);
+  camera.lookAt(0, 0, 0);
+  const direction = vec3(0, 0.4, Math.sqrt(0.84)), elevation = float(0.4);
+  const strength = uniform(1);
+  const material = new MeshBasicNodeMaterial({ toneMapped: false, fog: false });
+  // Put the calls inside Fn via the coverage helper; sample both quality
+  // budgets and the actual production optical law, including a zero gate.
+  const medium = cloudSlabCoverageNode(direction, elevation, 3);
+  const high = cloudSlabCoverageNode(direction, elevation, 4);
+  material.colorNode = vec3(cloudSlabOpacityNode(medium, elevation, float(1), strength),
+    cloudSlabOpacityNode(high, elevation, float(1), strength),
+    cloudSlabCoverageNode(vec3(0, 0, 1), float(0), 4));
+  return { mesh: new Mesh(new PlaneGeometry(4, 4), material),
+    update: () => { strength.value = 0; } };
 });
 
 window.opticsConsolidationWitness = async requested => {
