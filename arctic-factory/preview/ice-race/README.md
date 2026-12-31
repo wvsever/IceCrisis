@@ -13,6 +13,6 @@ node ../preview/ice-race/preview.mjs --objects OBJECTS --surfaces SURFACES --out
 ```
 
 - `preview.mjs` checks the hashes of the objects and surfaces, builds the unchanged game with its own Vite configuration, and puts `objects.js` in the place of the `...-objects.ts` that each landscape imports. The build fails when the game stops importing one of those modules. `--serve` also runs the races, on this computer only.
-- `parts.js` lists the landscapes, and says which part stands for each thing in their plans.
+- `parts.js` lists the landscapes, and says which part stands for each thing in their plans. `LEFT_OUT` names the pipes of platforms that would hang in the course.
 - Each object is drawn at the simplest level of detail that is nowhere more than a pixel off. Objects out of sight are not drawn.
-- The build is about 76 MB, because it holds all parts at all levels and uncompressed surfaces. That is for a local test only.
+- The build is about 170 MB, because it holds all parts at all levels and uncompressed surfaces. That is for a local test only.
