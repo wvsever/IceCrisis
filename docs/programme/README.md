@@ -14,7 +14,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | ID | What | Waits for |
 |---|---|---|
 | REFAC-00 | Architecture, plans and statements. Merged: [#956](https://github.com/wvsever/IceCrisis/pull/956) | - |
-| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 |
+| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners. Finished: [#958](https://github.com/wvsever/IceCrisis/pull/958), [#969](https://github.com/wvsever/IceCrisis/pull/969), [#972](https://github.com/wvsever/IceCrisis/pull/972) | REFAC-00 |
 | [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | - |
 | [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | - |
 | [AE-03](statements/AE-03.md) | Shared TSL functions | - |
