@@ -92,21 +92,21 @@ export function createComputeBursts(compute: NativeCompute, capacity: number) {
           }).ElseIf(place.lessThan(0.15), () => {
             // Its thin wall, which tears while it rises.
             go.assign(vec4(sn.mul(away), up.mul(0.95), cs.mul(away), d.mul(0.22).add(0.32)));
-            look.assign(vec4(radius.mul(e.mul(0.12).add(0.10)), radius.mul(e.mul(0.18).add(0.22)), own.add(BURST.sheet), 0.7));
+            look.assign(vec4(radius.mul(e.mul(0.10).add(0.08)), radius.mul(e.mul(0.16).add(0.17)), own.add(BURST.sheet), 0.7));
             more.y.assign(0.9);
           }).ElseIf(place.greaterThan(mix(float(2), float(0.82), body)), () => {
             // The hole in the water closes a moment later and throws up a jet from its middle.
             const behind = late, thin = d.mul(0.06).add(0.01).mul(behind.mul(1.6).add(0.6)), wide = b.mul(b).mul(0.42).add(0.03);
             go.assign(vec4(sn.mul(wide), force.mul(4.5).mul(float(1).sub(behind.mul(0.75))).mul(b.mul(-0.12).add(1)), cs.mul(wide), 1));
             from.assign(vec4(event.x.add(sn.mul(thin)), 0, event.z.add(cs.mul(thin)), event.w.add(0.24).add(behind.mul(0.2))));
-            const size = e.mul(e).mul(e).mul(0.026).add(0.006);
+            const size = e.mul(e).mul(e).mul(0.020).add(0.005);
             look.assign(vec4(size, size, own.add(BURST.drop), 1));
             more.y.assign(0.3);
             // Below its tip it is still one body of water.
             If(place.greaterThan(0.975), () => { go.w.assign(d.mul(0.2).add(0.45)); look.assign(vec4(0.07, 0.15, own.add(BURST.sheet), 0.8)); });
           }).Else(() => {
             go.assign(vec4(sn.mul(away), up, cs.mul(away), 1));
-            const size = e.mul(e).mul(e).mul(mix(float(0.014), float(0.026), body)).add(mix(float(0.004), float(0.006), body));
+            const size = e.mul(e).mul(e).mul(mix(float(0.012), float(0.019), body)).add(mix(float(0.004), float(0.005), body));
             look.assign(vec4(size, size, own.add(BURST.drop), 1));
             // Fine drops are slowed down by the air, large ones hardly.
             more.y.assign(mix(float(1.5), float(0.35), e));

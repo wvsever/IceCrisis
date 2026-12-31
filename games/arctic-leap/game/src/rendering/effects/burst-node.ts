@@ -110,8 +110,8 @@ export function burstNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamS
   const crystal = sunLight.mul(vec3(...SNOW_TINT)).mul(vFlash.mul(vThrough.mul(5).add(1.3)).add(0.75)).add(skyLight);
   // Water: clear in its middle, bright at its edge, and white where it is torn.
   const bead = float(1).sub(r2).clamp(0, 1);
-  const wet = sunLight.mul(vFlash.mul(vThrough.mul(9).add(1.6)).mul(bead).add(vThrough.mul(1.8)).add(0.46)).add(skyLight.mul(vec3(0.95, 1.12, 1.16)));
-  const veil = sunLight.mul(lit.mul(0.35).add(0.16).add(vThrough.mul(1.7))).add(skyLight.mul(vec3(0.6, 1.2, 1.25)));
+  const wet = sunLight.mul(vec3(...SNOW_TINT)).mul(vFlash.mul(vThrough.mul(9).add(1.6)).mul(bead).add(vThrough.mul(1.8)).add(0.6)).add(skyLight.mul(vec3(0.95, 1.15, 1.2)));
+  const veil = sunLight.mul(vec3(...SNOW_TINT)).mul(lit.mul(0.4).add(0.24).add(vThrough.mul(1.7))).add(skyLight.mul(vec3(0.6, 1.2, 1.25)));
   const vapour = sunLight.mul(vec3(0.72, 0.95, 1.12)).mul(lit.mul(0.35).add(0.35).add(vThrough.mul(1.5))).add(skyLight.mul(vec3(1, 1.1, 1.15)));
   const color = snow.mul(isChunk.add(isPowder)).add(crystal.mul(isGrain)).add(wet.mul(isDrop)).add(veil.mul(isSheet))
     .add(vapour.mul(isMist.add(isBreath))).add(vec3(...underSky(light, 0.10, 0.19, 0.38)).mul(isShade));

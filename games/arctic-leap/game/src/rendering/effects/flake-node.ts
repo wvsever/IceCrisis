@@ -34,7 +34,7 @@ export function flakeNodeMaterial(uniforms: EffectUniforms, light: LightProfile,
   // Close flakes keep clear of the middle, where the bear, the landing and the fish are.
   const clear = mix(float(1), smoothstep(0.25, 0.85, across), near);
   const strength = edge.x.mul(edge.y).mul(edge.z).mul(smoothstep(0.55, 1.0, distance)).mul(smoothstep(0, 0.3, at.y)).mul(clear)
-    .mul(spread.pow(0.75)).mul(thin.pow(1.15)).mul(mix(float(1), float(0.85), far));
+    .mul(spread.pow(0.75)).mul(thin.pow(mix(float(1.1), float(0.6), far))).mul(mix(float(1), float(0.9), far));
   // Drawn out along its way, and tumbling: seen from its edge a flake is narrow.
   const fall = vec3(0.45, 0, 0.18).add(vec3(gust.x, -0.8, gust.y)), path = cameraViewMatrix.mul(vec4(fall, 0)).xy, speed = path.length(), along = path.div(max(speed, 0.05));
   const turn = time.mul(own.mul(5).add(2)).add(own.mul(50)), edgeOn = mix(turn.sin().abs().mul(0.4).add(0.6), float(1), far);
