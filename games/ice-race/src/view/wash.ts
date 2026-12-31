@@ -4,7 +4,7 @@
  */
 import { Mesh, PlaneGeometry, type Object3D, type Vector3 } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { abs, cameraViewMatrix, dot, exp, float, Fn, If, Loop, max, min, mix, modelWorldMatrix, normalize, normalViewGeometry, positionGeometry, positionWorld, pow, property, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, cameraViewMatrix, dot, exp, float, Fn, If, Loop, max, min, mix, modelWorldMatrix, normalize, normalViewGeometry, positionGeometry, positionWorld, pow, property, sin, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { SHIP } from '../sim/passage.ts';
 import type { Obstacle } from '../sim/track.ts';
 import { beam, fromShip, hull, powerAt, sail, SAILING } from './brash.ts';
@@ -14,6 +14,7 @@ import type { Ground, Traffic } from './setting.ts';
 import { CRUMB, DROP, MIST } from './jets.ts';
 import type { Spray } from './spray.ts';
 import { waveTexture } from './water-waves.ts';
+import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>;
 /** The sheet reaches this far behind the stern, ahead of the bow and to both sides, in metres. */
@@ -36,7 +37,7 @@ const plates = Fn(([p]: [Vec2]) => {
 
 export class Wash {
   readonly root: Object3D;
-  private readonly time = uniform(0);
+  private readonly time = shared(0);
   private readonly spray: Spray;
   private due = 0;
 
