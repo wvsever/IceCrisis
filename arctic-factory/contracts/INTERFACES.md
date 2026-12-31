@@ -60,7 +60,7 @@ Structures are generic original designs and stand in any scene:
 
 - `af_producer.mesh.Mesh`: `positions` float32 (N,3) runtime space, `normals` float32 (N,3) unit length, `uvs` float32 (N,2) in metres divided by the material's `tileMetres`, `colors` optional uint8 (N,4), `indices` uint32 (M,3) counter-clockwise, `material` name.
 - Vertex colour channels are surface masks, not albedo: R snow cover, G ambient occlusion, B wetness/shore, A relative light path in ice (0 opaque debris or bare rock, about 0.4 weathered crust, 1 fresh or deep ice). Linear.
-- Material names: `af-rock`, `af-snow`, `af-sea-ice`, `af-glacial-ice`. Terrain is one `af-rock` primitive, snow being blended at runtime through mask R.
+- Material names: `af-rock`, `af-snow`, `af-sea-ice`, `af-glacial-ice`. Terrain is one `af-rock` primitive, snow being blended at runtime from the snow map of the terrain asset, or through mask R where there is none.
 - Structures use the one material `af-structure`, or `af-rock` for rock fill. Their mask A is not light but the index of the surface, in the order of `af_producer/structures/surfaces.py`, which `runtime/src/structure.js` repeats and a runtime test compares. Append only.
 - Structures carry a second attribute `_AFTINT` (UNSIGNED_BYTE normalized VEC4): RGB paint colour in sRGB, A wear from 0 new to 1 derelict, or for glass the light from inside.
 - Structure frame: the front or bow faces −Z. Y = 0 is the ground for land parts, whose foundations go down to about −3 m, and sea level for water parts.

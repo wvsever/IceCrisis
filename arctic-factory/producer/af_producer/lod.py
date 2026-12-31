@@ -71,13 +71,11 @@ class GridLod:
             s *= 2
         return e
 
-    def build(self, thresholds, weight=None, attributes=None, relax=.5, passes=2, coarse=None):
+    def build(self, thresholds, weight=None, attributes=None, relax=.5, passes=2):
         """Active-vertex masks per level.
 
         ``weight`` scales local thresholds; ``attributes`` (rows, cols, k),
-        scaled to metres, adds sensitivity to surface masks.  ``coarse`` holds one
-        more such array per coarser level: a lost snow patch shows long before
-        the shape does.
+        scaled to metres, adds sensitivity to surface masks.
         """
         nrm = self.grid_normals()
         e = self._midpoint_error(self.p, nrm)
@@ -97,7 +95,7 @@ class GridLod:
         cw = np.minimum(cw, 2.5)
         e = e * w / cw if weight is not None else e
         for i, t in enumerate(thresholds[1:], 1):
-            f = e.copy() if coarse is None else np.maximum(e, self._midpoint_error(coarse[i - 1]) / cw)
+            f = e.copy()
             f[::self.s, ::self.s] = np.inf
             self.active.append(((self._propagate(f) > t) & self.active[0]) | locked)
             self._refine_level(i, t * cw * 1.5, nrm, self.active[0], passes)

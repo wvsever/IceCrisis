@@ -31,7 +31,7 @@ class Profile:
 
 
 PROFILES = {
-    "full": Profile("full", 3072, (50, 14, 5), (1.95, 9.0, 17.0), (384, 768), 3, (1.9, 700, 900)),
+    "full": Profile("full", 3072, (50, 14, 5), (1.85, 6.3, 11.5), (768, 1536), 3, (1.9, 700, 900)),
     "fixture": Profile("fixture", 384, (12, 5, 2), (8.0, 20.0, 50.0), (96, 192), 1, (24.0, 6, 20)),
 }
 
@@ -263,6 +263,11 @@ def build_terrain(profile="full", seed=SEED, clock=None):
     h = np.where(ice > .5, h + (np.maximum(top, h - 6) - h) * smoothstep(0, 30, ice) + ice, h).astype(F)
     tick("terrain.icecap")
 
+    # -- 6b. high ground only: headwall massif, blunted horns, couloirs. Added in step 7, after everything that spreads
+    # sideways, and it fades out above the foreshore, so shores, landings and what stands on them keep their heights.
+    relief = _high_relief(h, x, z, d, ice, seed)
+    tick("terrain.couloirs")
+
     # -- 7. gullies and bedding -------------------------------------------------
     n4 = s4
     h, talus, ice, west, q = (refine(a.astype(F), n4) for a in (h, talus, ice, west, q))
@@ -276,13 +281,14 @@ def build_terrain(profile="full", seed=SEED, clock=None):
     var = .55 + .6 * smoothstep(-.4, .5, perlin(x / 900, z / 900, seed + 41))
     above = smoothstep(-25, 12, h)
     h = h + g * (24 * rockm * var + 4.5 * talus * bare + 7 * bare * smoothstep(.2, .55, slope) * (1 - rockm)) * above
-    del g
+    rill = g
     # a few chutes cut right through the ledges and feed the debris cones
     chute = er.gullies(x, z, gx, gz, seed + 140, 430, 2 if n > 400 else 1, .45)
     chute = smoothstep(.30, .85, -chute) * smoothstep(-.25, .3, perlin(x / 700, z / 700, seed + 141))
     h = h - 34 * chute * rockm * above
     tick("terrain.gullies")
     h, talus, ice, west, slope, chute = (refine(a.astype(F), n) for a in (h, talus, ice, west, slope, chute))
+    h = np.maximum(h + refine(relief, n) * smoothstep(130, 330, h), np.minimum(h, 130)); rill = refine(rill, n)
     talus = np.clip(talus, 0, 1); ice = np.maximum(ice, 0)
     d = SIZE / n; x, z = _axes(n)
     bare = 1 - smoothstep(4, 25, ice)
@@ -351,8 +357,26 @@ def build_terrain(profile="full", seed=SEED, clock=None):
     del phase, block, out, s, off, dh
     t.masks = _masks(t, x, z, sl, talus, ice, s3, seed)
     t.talus = talus
+    t.snow, t.ground = snow_map(t, x, z, talus, ice, rill, seed)
     tick("terrain.masks")
     return t
+
+
+def _high_relief(h, x, z, d, ice, seed):
+    """Height change of the upper walls and summits, metres. The caller fades it out towards the foreshore."""
+    # the valley head ends in one broad, broken massif; two ice streams had left a pair of pyramids there
+    reach = np.sqrt((x + 640) ** 2 + (F(.9) * (z - F(Z0))) ** 2)
+    massif = 1010 + 420 * fbm(x / 430, z / 430, seed + 70, 4) - F(1.35) * np.maximum(reach - 330 - 260 * perlin(x / 330, z / 330, seed + 71), 0)
+    new = smax(h, massif.astype(F), 70)
+    # A horn stands above its surroundings in every direction, an arete only across: take the tip off the first.
+    for r in (4, 8):
+        tip = np.min([new - .5 * (shifted(new, a * r, b * r, F(1e5)) + shifted(new, -a * r, -b * r, F(1e5)))
+                      for a, b in ((0, 1), (1, 0), (1, 1), (1, -1))], axis=0)
+        new = new - F(.75) * np.maximum(tip - F(2.2 * r), 0)
+    dr = er.Drainage(er.fill_depressions(new, new < 2), new < 2, d, np.random.Generator(np.random.PCG64(seed + 72)))
+    vary = F(.55) + F(.9) * smoothstep(-.45, .45, perlin(x / 680, z / 680, seed + 73))
+    new = new - er.couloirs(new, d, dr.area.reshape(h.shape)) * vary
+    return ((new - h) * (1 - smoothstep(4, 25, ice))).astype(F)
 
 
 def above_n(h):
@@ -394,3 +418,50 @@ def _masks(t, x, z, sl, talus, ice, coarse, seed):
     wet = smoothstep(7.5, 1.0, h + 2.5 * nse)
     m = np.stack([snow, ao, wet, F(.4) * smoothstep(1, 8, ice)], -1)
     return (np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)
+
+
+def snow_map(t, x, z, talus, ice, rill, seed):
+    """Snow as one field for the whole terrain: .5 is the edge of the cover, the slope across it sets how ragged it is.
+
+    A level of detail moves vertices, never this field. Snow stays on ledges and gentle ground, slides off steep
+    faces, runs together in gullies and couloirs and comes to rest on cones below them; wind from -X scours crests and
+    windward faces and fills the hollows behind them.  Also returns the ground height on every second texel: a coarse
+    level lies some metres beside the true surface, and the runtime looks up the snow where the line of sight meets this.
+    """
+    h, d, n = t.h, t.d, t.n
+    k = max(1, n // 1536); hc = blur(h, 1, 1)[::k, ::k]; dc = d * k; m = n // k
+    fill = lambda a: refine(a.astype(F), n)
+    flow = er.avalanche(hc, dc, max(8, int(520 / dc)))
+    broad = np.zeros_like(hc)                                 # hollows (+) and ribs (-) from couloirs down to rills
+    for r, w in ((12, .5), (28, .6), (70, .5)):
+        broad += F(w) * np.clip((blur(hc, max(1, round(r / dc)), 2) - hc) / F(.35 * r), -1, 1)
+    shelter = np.zeros_like(hc) - 9
+    for q in (2, 4, 8, 16, 32):                               # horizon angle against the wind
+        for side in (-1, 0, 1):
+            dist = dc * q * (1 + side * side / 9) ** .5
+            shelter = np.maximum(shelter, (shifted(hc, round(side * q / 3), -q, F(-1e4)) - hc) / F(dist))
+    gx, gz = grad(h, d); fine = np.sqrt(gx * gx + gz * gz)
+    gx, gz = grad(blur(h, max(1, round(14 / d)), 1), d); wide = np.sqrt(gx * gx + gz * gz)
+    slope = F(.55) * fine + F(.45) * wide
+    patch = refine(fbm(*[a / 330 for a in _axes(m)], seed + 74, 4), n)
+    grain = refine(perlin(*[a / 23 for a in _axes(m)], seed + 75), n)
+    shade = -gz / np.sqrt(1 + wide * wide)
+    high = smoothstep(60, 900, h + 220 * patch)
+    p = F(.72) + F(.34) * high + F(.20) * shade + F(.26) * patch + F(.07) * grain - slope
+    p += F(.42) * smoothstep(1.15, .6, wide)                   # gentle ground keeps what falls on it
+    p += F(.62) * smoothstep(1.45, .7, fine) * smoothstep(.8, 1.5, wide) * (F(.3) + high)      # single ledges on a face
+    p += fill(np.where(broad < 0, F(.22), F(.50)) * broad) + F(.26) * np.clip(fill(shelter) - F(.05), -.5, .9)
+    p += F(.42) * np.clip(fill(np.log1p(flow)) - F(1.05), 0, 2.4) * smoothstep(3.4, 1.6, wide)
+    p += F(.30) * np.clip((blur(h, 2, 1) - h) / F(3.5), -1, 1) * smoothstep(.6, 1.2, wide)      # rock ribs stand clear
+    p -= F(.26) * rill * smoothstep(.7, 1.3, wide)             # thin streaks where rills run down a face
+    low = smoothstep(420, 120, h + 200 * patch + 30 * grain)
+    p -= low * (F(.85) + F(.2) * talus)                        # thin near the sea, where scree shows through
+    p = np.minimum(p, F(.12) * (h + 5 * patch - 6))            # the tide keeps the shore bare
+    p = np.maximum(p, smoothstep(2, 12, ice) * 2 - 1)
+    out = np.clip(F(.5) + F(.5) * p / F(.75), 0, 1)
+    # Stored by world position; ledges are shifted sideways, so look up where each texel's ground came from.
+    r, c = np.meshgrid(np.arange(n, dtype=F) + F(.5), np.arange(n, dtype=F) + F(.5), indexing="ij")
+    u, v = c, r
+    for _ in range(3):
+        u, v = c - sample(t.disp[0], v, u).astype(F) / F(d), r - sample(t.disp[1], v, u).astype(F) / F(d)
+    return (sample(out, v, u) * 255 + F(.5)).astype(np.uint8), sample(h, v, u).astype(F).reshape(n // 2, 2, n // 2, 2).mean((1, 3))

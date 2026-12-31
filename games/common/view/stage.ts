@@ -16,8 +16,8 @@ export class Stage {
   private readonly sun = new DirectionalLight(0xffe0b8, 3.1); private readonly fill = new HemisphereLight(0xc8e0f2, 0x6d97a8, 0.75); private readonly direction: Vector3; private readonly sky: ReturnType<typeof skyMaterial>; private readonly dome: Mesh; private readonly cloud: Mesh; private readonly grey = uniform(0); private readonly sea: Mesh;
   constructor(renderer: WebGPURenderer, direction: Vector3) {
     this.direction = direction.clone().normalize(); const { scene, sun } = this;
-    scene.fogNode = finished(); this.sky = skyMaterial(NOISE, this.direction);
-    const ball = new SphereGeometry(900, 40, 24), light = skyMaterial(NOISE, this.direction, true), skies = new Scene(); skies.add(new Mesh(ball, light.material));
+    scene.fogNode = finished(); this.sky = skyMaterial(renderer, false, this.direction);
+    const ball = new SphereGeometry(900, 40, 24), light = skyMaterial(renderer, true, this.direction), skies = new Scene(); skies.add(new Mesh(ball, light.material));
     const pmrem = new PMREMGenerator(renderer); scene.environment = pmrem.fromScene(skies, 0, 1, 2000).texture; pmrem.dispose(); light.material.dispose();
     this.dome = new Mesh(ball, this.sky.material); this.dome.frustumCulled = false; this.dome.renderOrder = -1;
     // Cloud that closes in with the storm, in the colour of the haze.

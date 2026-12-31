@@ -8,45 +8,59 @@
 </head>
 <body>
 <canvas id="view" aria-label="The race"></canvas>
+<svg id="shapes" aria-hidden="true" hidden><symbol id="s-fish" viewBox="0 0 40 22"><path d="M2 11C8 2 20 2 27 10L35 4V18L27 12C20 20 8 20 2 11Z"/></symbol></svg>
+<div id="loading" aria-hidden="true" hidden><svg viewBox="0 0 400 330"><path/><path/></svg><p></p></div>
 <div id="hud" hidden>
-  <div id="place"><strong></strong><span></span></div>
-  <ol id="order"></ol>
-  <div id="clock"><strong></strong><span></span><div id="laps" hidden></div></div>
+  <div id="standing">
+    <div id="place" class="slab"><strong><b></b><sup></sup></strong><span></span><em aria-hidden="true"></em></div>
+    <ol id="order" class="slab"></ol>
+  </div>
+  <div id="clock" class="slab"><div id="lap"><span></span><i aria-hidden="true"><b></b><b></b><b></b></i></div><strong></strong><div id="laps" hidden></div></div>
   <canvas id="map" width="400" height="330" aria-hidden="true"></canvas>
-  <div id="boost" role="img"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 1.5 4 13.6h6.2L8.8 22.5 20 9.4h-6.9z"/></svg></i><div><b id="fish"></b><kbd>Space</kbd></div></div>
+  <div id="dash" class="slab">
+    <div id="speed">
+      <svg viewBox="0 0 160 124" aria-hidden="true"><path class="road" pathLength="160" d="M22.8 113A66 66 0 1 1 137.2 113"/><path class="extra" pathLength="160" d="M22.8 113A66 66 0 1 1 137.2 113"/><path id="arc" stroke-dasharray="0 400" pathLength="160" d="M22.8 113A66 66 0 1 1 137.2 113"/><path class="marks" pathLength="160" d="M30.6 108.5A57 57 0 1 1 129.4 108.5"/></svg>
+      <strong></strong><span>km/h</span>
+    </div>
+    <div id="boost" role="img">
+      <div id="fish"><svg><use href="#s-fish"/></svg><svg><use href="#s-fish"/></svg><svg><use href="#s-fish"/></svg></div>
+      <div id="burn"><b></b></div>
+      <p><kbd>Space</kbd><span></span></p>
+    </div>
+  </div>
   <p id="watch" role="status"></p>
-  <div id="speed"><strong></strong><span>km/h</span></div>
 </div>
-<p id="big" aria-live="assertive"></p>
+<p id="big" aria-live="assertive"><strong></strong><span></span></p>
 <p id="note" role="status"></p>
-<main id="menu">
+<main id="menu" data-view="enter">
   <section id="panel">
     <h1>Ice Race</h1>
     <form id="enter">
       <p id="pitch">Polar bears, race boats, three laps through the ice. Race the computer, or send the link to up to seven others.</p>
       <label for="name">Your name</label>
-      <div class="row"><input id="name" maxlength="16" autocomplete="nickname" spellcheck="false"><button id="join">Create race</button></div>
+      <div class="row"><input id="name" maxlength="16" autocomplete="nickname" spellcheck="false"><button id="join" class="go">Create race</button></div>
+      <ul id="tips">
+        <li><svg viewBox="0 0 40 22" aria-hidden="true"><use href="#s-fish"/></svg>Steer into leaping fish. Each one is a boost.</li>
+        <li><svg viewBox="0 0 40 22" aria-hidden="true"><path d="M6 1h2v20H6zM8 2h12v8H8zM32 1h2v20h-2zM20 2h12v8H20z"/></svg>Red flags mark a ramp. Land straight for extra speed.</li>
+        <li><svg viewBox="0 0 40 22" aria-hidden="true"><path d="M2 5h22v2H2zM8 10h26v2H8zM2 15h22v2H2z"/></svg>Stay close behind a boat. It pulls you along.</li>
+      </ul>
     </form>
     <div id="lobby" hidden>
+      <h2 id="title"></h2>
+      <p id="margin"></p>
+      <ol id="podium" aria-hidden="true" hidden></ol>
+      <div id="heads" aria-hidden="true" hidden><span>Bear</span><span>Best lap</span><span>Time</span><span>Gap</span></div>
+      <ol id="players"></ol>
+      <div id="computers"><span>Computer bears</span><button id="fewer" class="quiet" type="button" aria-label="One computer bear less">−</button><output id="many"></output><button id="more" class="quiet" type="button" aria-label="One computer bear more">+</button></div>
+      <div id="courses" role="group"></div>
       <div id="invite">
         <label for="link">Send this link to the others</label>
         <div class="row"><input id="link" readonly><button id="copy" class="quiet" type="button">Copy link</button></div>
         <p id="other"></p>
       </div>
-      <h2 id="title"></h2>
-      <ol id="players"></ol>
-      <div id="courses" role="group"></div>
-      <div id="computers"><span>Computer bears</span><button id="fewer" class="quiet" type="button" aria-label="One computer bear less">−</button><output id="many"></output><button id="more" class="quiet" type="button" aria-label="One computer bear more">+</button></div>
-      <button id="start" type="button"></button>
-      <p id="wait"></p>
+      <div id="ready"><button id="start" class="go" type="button"></button><p id="wait"></p></div>
     </div>
   </section>
-  <div id="help">
-  <ul id="tips">
-    <li><svg viewBox="0 0 40 22" aria-hidden="true"><path d="M2 11C8 2 20 2 27 10L35 4V18L27 12C20 20 8 20 2 11Z"/></svg>Steer into leaping fish. Each one is a boost.</li>
-    <li><svg viewBox="0 0 40 22" aria-hidden="true"><path d="M6 1h2v20H6zM8 2h12v8H8zM32 1h2v20h-2zM20 2h12v8H20z"/></svg>Red flags mark a ramp. Land straight for extra speed.</li>
-    <li><svg viewBox="0 0 40 22" aria-hidden="true"><path d="M2 5h22v2H2zM8 10h26v2H8zM2 15h22v2H2z"/></svg>Stay close behind a boat. It pulls you along.</li>
-  </ul>
   <dl id="keys">
     <div><dt><kbd>W</kbd> or <kbd>↑</kbd></dt><dd>Gas</dd></div>
     <div><dt><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></dt><dd>Steer</dd></div>
@@ -58,7 +72,6 @@
     <div><dt><label for="volume">Volume</label></dt><dd><input id="volume" type="range" min="0" max="100" step="5"></dd></div>
     <div><dt>Gamepad</dt><dd>Triggers, stick, A to drift, X to boost, Y to go back</dd></div>
   </dl>
-  </div>
 </main>
 <script type="module" src="/src/main.ts"></script>
 </body>

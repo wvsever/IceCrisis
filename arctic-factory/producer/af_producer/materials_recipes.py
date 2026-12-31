@@ -55,10 +55,12 @@ def rock(resolution: int, seed: int, tile: float):
     scales = ((11, 14, 0.10, 0.26), (19, 33, 0.055, 0.15), (43, 71, 0.026, 0.065), (110, 170, 0.007, 0.022))
     for i, (nx, ny, lift, tilt) in enumerate(scales):
         salt = 20 + 10 * i
-        # Shearing alternate joint sets keeps faces oblique rather than brick-like.
-        shear = (1, -1, 1, -1)[i] * s
-        fade = 0.5 ** i
-        _, gap, cell, dx, dy = cellular(t + shear + ragged_u * fade, s + ragged_v * fade, nx, ny, seed, salt)
+        # Shear, now to one side and now to the other, keeps faces oblique rather than brick-like. A full shear would
+        # draw every block out into a diagonal sliver; this triangle wave still closes at the tile's edge.
+        wave = (s + 0.37 * i) % 1
+        shear = 0.55 * np.minimum(wave, 1 - wave)
+        fade = 0.5 ** i                                  # half a cell of offset: or joints of all scales gather at u = 0
+        _, gap, cell, dx, dy = cellular(t + 0.5 / nx + shear + ragged_u * fade, s + ragged_v * fade, nx, ny, seed, salt)
         gx = per_cell(cell, nx, ny, seed, salt + 2) - 0.5
         gy = per_cell(cell, nx, ny, seed, salt + 3) - 0.30
         block = lift * (per_cell(cell, nx, ny, seed, salt + 1) - 0.5) + tilt * (gx * dx + gy * dy)
@@ -71,16 +73,17 @@ def rock(resolution: int, seed: int, tile: float):
         tone += (0.16, 0.22, 0.25, 0.20)[i] * (per_cell(cell, nx, ny, seed, salt + 5) - 0.5)
     facets = soften(facets)
 
-    # Foliation: noise stretched along strata at metre to centimetre thickness.
+    # Foliation: noise stretched along strata at metre to centimetre thickness. The thinner the layer the shorter it
+    # runs, and it hardly shows in the relief: long fine ridges look like fur on every slope.
     coarse = fbm(t, s, 3, 13, seed, 60, 3)
-    medium = fbm(t, s, 7, 60, seed, 61, 2)
-    fine = fbm(t, s, 24, 190, seed, 62, 2)
+    medium = fbm(t, s, 22, 60, seed, 61, 3)
+    fine = fbm(t, s, 120, 190, seed, 62, 2)
     band = 0.75 * coarse + 0.80 * medium + 0.45 * fine
     rough = fbm(u, v, 24, 30, seed, 63, 5, 0.65)
     grain = gradient(u, v, resolution * 3 // 8, resolution * 3 // 8, seed, 64)
     grain2 = gradient(2 * u + v, 2 * v - u, resolution // 13, resolution // 13, seed, 65)
 
-    height = facets + 0.020 * medium + 0.009 * fine + 0.055 * rough + 0.0025 * grain2 + 0.0014 * grain
+    height = facets + 0.012 * medium + 0.004 * fine + 0.065 * rough + 0.0025 * grain2 + 0.0014 * grain
     height -= 0.035 * joint
 
     mafic = smoothstep(0.10, 0.52, band)
@@ -260,10 +263,17 @@ def glacial_ice(resolution: int, seed: int, tile: float):
     specks = smoothstep(-0.10, 0.45, fbm(u, v, 40, 40, seed, 61, 5, 0.85) + 0.35 * grain)
     dirt = dirt_line * specks * smoothstep(0.0, 0.35, fbm(u, v, 5, 5, seed, 62, 4))
 
+    # Sun and melt leave old ice as a rind of coarse, loosely bonded crystals: isotropic lumps from a hand down to a
+    # fingertip. The folia stay a matter of colour; as relief, repeated at several scales, they read as pen strokes.
+    _, c2, cell, _, _ = cellular(wu, wv, 72, 72, seed, 80)
+    _, d2, _, _, _ = cellular(wu + 0.5 * wv, wv, 170, 170, seed, 81)
+    rind = smoothstep(-0.45, 0.25, fbm(u, v, 7, 7, seed, 82, 5, 0.7))
+    lumps = 0.030 * smoothstep(0, 0.45, c2) * per_cell(cell, 72, 72, seed, 83) + 0.010 * smoothstep(0, 0.45, d2)
     height = (
-        facet + cups + 0.016 * layer + 0.004 * lamina - 0.010 * clear + 0.016 * patchy
-        + 0.0015 * grain * crust - 0.003 * trace
+        facet + cups + rind * lumps + 0.006 * layer - 0.002 * clear + 0.022 * patchy
+        + 0.0025 * grain * np.maximum(crust, rind) - 0.003 * trace
     )
+    clear = 0.6 * blur(clear, 0.05 * resolution / tile) + 0.12 * clear
     albedo = np.broadcast_to(_rgb(0.520, 0.598, 0.638), u.shape + (3,)).copy()
     albedo = _blend(albedo, _rgb(0.690, 0.728, 0.748), 0.80 * np.maximum(milky, 0.8 * crust))
     albedo = _blend(albedo, _rgb(0.155, 0.325, 0.435), 0.78 * clear * (1 - 0.35 * crust))

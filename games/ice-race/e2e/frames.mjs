@@ -1,0 +1,117 @@
+/**
+ * Takes over the frames of a page from outside, so that any build of the game can be measured or stepped, also an older one.
+ * The game asks for a frame as always; `window.__frames` decides when it comes and which time it is told.
+ */
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+
+/** Runs in the page before the game. `held`: no frame comes by itself. `still`: frames come, but no time passes in them. */
+function take({ still, timers }) {
+  const real = requestAnimationFrame.bind(window);
+  let waiting = new Map(), next = 1, running = null;
+  const f = window.__frames = { held: false, still, log: null, device: null, gl: null, first: 0, away: 0, stamp: 0, step, counted, finished };
+  window.requestAnimationFrame = (call) => { waiting.set(next, call); return next++; };
+  window.cancelAnimationFrame = (id) => { waiting.delete(id); running?.delete(id); };
+  for (const [on, what] of [[document, 'visibilitychange'], [window, 'blur']]) on.addEventListener(what, () => { f.away++; });
+
+  // ---- How long the graphics card works ----
+  const PASSES = 48, spare = []; let current = null;
+  /** Notes the beginning and end of every pass on the graphics card. Only for a device that can do so. */
+  function begin() {
+    if (!timers) return null;
+    if (f.device?.features.has('timestamp-query')) {
+      const d = f.device, size = PASSES * 16;
+      return current = spare.pop() ?? { d, size, set: d.createQuerySet({ type: 'timestamp', count: PASSES * 2 }), out: d.createBuffer({ size, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: d.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), used: 0, missed: 0 };
+    }
+    const gl = f.gl, e = gl && (f.timer ??= gl.getExtension('EXT_disjoint_timer_query_webgl2'));
+    if (!e) return null;
+    const query = gl.createQuery(); gl.beginQuery(e.TIME_ELAPSED_EXT, query); return { gl, e, query };
+  }
+  /** Gives the milliseconds from the first pass to the end of the last, once they are known. */
+  async function end(t) {
+    current = null;
+    if (!t) return null;
+    if (t.gl) {
+      const { gl, e, query } = t; gl.endQuery(e.TIME_ELAPSED_EXT);
+      while (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) await new Promise((r) => setTimeout(r, 4));
+      const ns = gl.getQueryParameter(query, gl.QUERY_RESULT); gl.deleteQuery(query);
+      return gl.getParameter(e.GPU_DISJOINT_EXT) ? null : ns / 1e6;
+    }
+    const { d, set, out, read, size, used, missed } = t, all = d.createCommandEncoder();
+    t.used = t.missed = 0;
+    if (!used || missed) { spare.push(t); return null; }
+    all.resolveQuerySet(set, 0, used * 2, out, 0); all.copyBufferToBuffer(out, 0, read, 0, size); d.queue.submit([all.finish()]);
+    await read.mapAsync(GPUMapMode.READ);
+    const v = new BigUint64Array(read.getMappedRange().slice(0, used * 16)); read.unmap(); spare.push(t);
+    let from = null, to = null;
+    for (let n = 0; n < v.length; n += 2) { if (!v[n] || v[n + 1] < v[n]) continue; if (from === null || v[n] < from) from = v[n]; if (to === null || v[n + 1] > to) to = v[n + 1]; }
+    return from === null ? null : Number(to - from) / 1e6;
+  }
+  if (typeof GPUAdapter !== 'undefined') {
+    const open = GPUAdapter.prototype.requestDevice, configure = GPUCanvasContext.prototype.configure;
+    GPUAdapter.prototype.requestDevice = function (wish = {}) {
+      if (timers && this.features.has('timestamp-query')) wish = { ...wish, requiredFeatures: [...new Set([...(wish.requiredFeatures ?? []), 'timestamp-query'])] };
+      return open.call(this, wish);
+    };
+    GPUCanvasContext.prototype.configure = function (c) { if (this.canvas.id === 'view') f.device = c.device; return configure.call(this, c); };
+    for (const name of ['beginRenderPass', 'beginComputePass']) {
+      const pass = GPUCommandEncoder.prototype[name];
+      GPUCommandEncoder.prototype[name] = function (wish) {
+        if (current && !wish?.timestampWrites) {
+          if (current.used < PASSES) { const n = 2 * current.used++; wish = { ...wish, timestampWrites: { querySet: current.set, beginningOfPassWriteIndex: n, endOfPassWriteIndex: n + 1 } }; } else current.missed++;
+        }
+        return pass.call(this, wish);
+      };
+    }
+  }
+  const context = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, ...rest) { const c = context.call(this, type, ...rest); if (this.id === 'view' && type === 'webgl2') f.gl = c; return c; };
+  /** Resolves when the graphics card has done everything it was given so far. */
+  function finished() {
+    if (f.device) return f.device.queue.onSubmittedWorkDone();
+    const gl = f.gl; if (!gl) return Promise.resolve();
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+    return new Promise((done) => {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => { if (gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED || gl.isContextLost()) { gl.deleteSync(fence); port1.close(); done(); } else port2.postMessage(0); };
+      port2.postMessage(0);
+    });
+  }
+
+  // ---- Frames ----
+  /** One frame of the game, as the browser would do it. `cpu` is the time its own code takes, `whole` the time until the picture is finished. */
+  function step(stamp, wait = true) {
+    const timer = begin(), from = performance.now(), calls = running = waiting; waiting = new Map(); f.stamp = stamp;
+    for (const call of calls.values()) try { call(stamp); } catch (e) { reportError(e); }
+    const cpu = performance.now() - from, gpu = end(timer), whole = wait ? finished().then(() => performance.now() - from) : null;
+    if (!f.first && window.iceRace?.graphics.frames > 0) { f.first = -1; void finished().then(() => { f.first = performance.now(); }); }
+    return { cpu, gpu, whole };
+  }
+  /** What a frame draws. The renderer counts from nothing again before the frame is over, so this looks right after the drawing. */
+  function counted(renderer, frame) {
+    let draws = 0, triangles = 0; const { render } = renderer;
+    renderer.render = function (...a) { render.apply(this, a); draws = this.info.render.drawCalls; triangles = this.info.render.triangles; };
+    renderer.info.reset(); try { frame(); } finally { delete renderer.render; }
+    return { draws, triangles };
+  }
+  let last = 0;
+  const pump = (stamp) => {
+    real(pump);
+    if (f.held) return;
+    const log = f.log, { cpu, gpu } = step(f.still ? 0 : stamp, false);
+    if (log) { const row = { interval: last ? stamp - last : null, cpu, gpu: null, ratio: window.iceRace?.ratio ?? null }; log.push(row); void gpu.then((ms) => { row.gpu = ms; }); }
+    last = log ? stamp : 0;
+  };
+  real(pump);
+}
+export const takeFrames = (page, { still = false, timers = false } = {}) => page.addInitScript(take, { still, timers });
+
+/** The rules and the simple driver of the game as one script for a page, under `window.__sim`. */
+export async function sim() {
+  const entry = fileURLToPath(new URL('./sim.ts', import.meta.url));
+  const [out] = [await build({ configFile: false, publicDir: false, logLevel: 'silent', build: { write: false, minify: false, lib: { entry, formats: ['iife'], name: '__sim', fileName: 'sim' } } })].flat();
+  return out.output[0].code;
+}
+
+/** Makes the draws of lots on the server come out the same every time: words for Node, before the server's own file. */
+export const SAME_LOTS = ['--import', `data:text/javascript,${encodeURIComponent("import c from 'node:crypto'; import { syncBuiltinESMExports } from 'node:module'; let s = 7; c.randomInt = (a, b) => { if (b === undefined) [a, b] = [0, a]; s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return a + Math.floor((s / 2 ** 32) * (b - a)); }; syncBuiltinESMExports();")}`];

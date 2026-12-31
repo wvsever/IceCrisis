@@ -1,12 +1,19 @@
-import { DoubleSide } from 'three';
-import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { Color, DoubleSide } from 'three';
+import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import {
   attribute, cameraProjectionMatrix, cameraViewMatrix, float, max, mix, positionGeometry,
   positionWorld, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { DAYLIGHT, underSky, type LightProfile } from '../light';
+import { DAYLIGHT, markShare, underSky, type LightProfile } from '../light';
+import { coverStrength, groundLight } from '../picture-mix';
 import type { EffectUniforms } from './materials';
 import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
+
+/** `mixedCover` of `picture-mix.ts` for the graphics card. */
+export const mixedCoverNode = (cover: Node<'float'>, strength: number | Node<'float'>) => {
+  const mine = cover.mul(strength);
+  return mine.div(cover.oneMinus().add(mine));
+};
 
 /** GPU-04 supplies the cosmetic surface field; gameplay water remains flat. */
 export type FoamSurfaceNode = (
@@ -24,7 +31,7 @@ export function foamNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamSu
   const time = uniform(uniforms.uTime.value);
   const origin = uniform(uniforms.uWaterOrigin.value);
   const material = new MeshBasicNodeMaterial({
-    transparent: true, depthWrite: false, side: DoubleSide, fog: false, alphaTest: 0.004,
+    transparent: true, depthWrite: false, side: DoubleSide, fog: false, alphaTest: 0.001,
   });
   const from = attribute(EFFECT_ORIGIN_ATTRIBUTE, 'vec4'), go = attribute('go', 'vec4'), look = attribute('look', 'vec4');
   const elapsed = time.sub(from.w);
@@ -54,12 +61,15 @@ export function foamNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamSu
     .add(texture(uniforms.uSprites.value, pattern.mul(2.7).add(0.3)).b.mul(0.35));
   const gone = r.mul(r).mul(0.34).add(u.mul(u).mul(0.42)).add(0.40);
   // WGSL smoothstep requires ordered bounds; express inverse fades explicitly.
-  material.opacityNode = smoothstep(gone, gone.add(0.16), net)
+  const color = underSky(light, 1, 1.18, 1.30), share = markShare(light);
+  const cover = smoothstep(gone, gone.add(0.16), net)
     .mul(float(1).sub(smoothstep(0.6, 1, r)))
     .mul(float(1).sub(smoothstep(0.7, 1, u)))
     .mul(smoothstep(0, 0.06, u))
     .mul(varying(look.w.mul(alive)));
-  material.colorNode = mix(vec3(...underSky(light, 1, 1.18, 1.30)), vec3(light.haze.r, light.haze.g, light.haze.b),
+  // Mixed as light, thin old foam would lie on the dark water as a grey patch.
+  material.opacityNode = mixedCoverNode(cover, coverStrength(new Color(...color), groundLight('water', share).steep, share));
+  material.colorNode = mix(vec3(...color), vec3(light.haze.r, light.haze.g, light.haze.b),
     smoothstep(40, 420, varying(view.z.negate())));
 
   return {

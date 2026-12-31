@@ -14,6 +14,7 @@ import { buildCaptureReplayWitness } from './capture-replay-witness';
 import { analyzeCapturedMotion } from './visual-capture-motion';
 import { ISOLATED_BACKGROUND } from '../src/rendering/diagnostic-isolation';
 import { sha256, verifyAssetReceipts, requireExactHead, writeRuntimeEvidence, captureBuildInventory, type AssetReceipt } from './runtime-evidence.mjs';
+import { packagedAssets } from './packaged-assets.mjs';
 import { CAPTURE_PROTOCOL, validateCapturePlan, verifyPng, requireStagedCaptureManifest, type CaptureSettings, type CaptureCase } from './visual-capture-contract';
 
 import { servedPath, verifyServedFile, type ServedResponse } from './served-build.mjs';
@@ -200,7 +201,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     const stageManifest: unknown = JSON.parse(new TextDecoder().decode(stageBytes));
     if (staged) {
       const resolved = await resolveCaptureStage(staged, settings.model.selectionCommit!, actualHead);
-      requireStagedCaptureManifest(stageManifest, resolved, settings.model, actualHead, packagedFiles);
+      requireStagedCaptureManifest(stageManifest, resolved, settings.model, actualHead, packagedAssets(frozenBuild.files));
     } else {
       const legacy = stageManifest as Record<string, unknown>;
       if (legacy?.schemaVersion !== 1 || legacy.stage !== 'LEGACY' || legacy.releaseEligible !== false ||
