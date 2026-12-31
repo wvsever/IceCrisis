@@ -18,6 +18,6 @@ export const common = (mode: Mode) => ({
     configureServer(server: Dev) { server.middlewares.use((request, response, next) => { const file = MODELS.find((m) => request.url?.split('?')[0] === `/models/${m}`); if (file) createReadStream(source(file)).pipe(response); else next(); }); if (server.httpServer && !process.env.VITEST) { const http = server.httpServer as Server, stop = runRooms(http, mode); http.on('close', stop); } },
     writeBundle(options: { dir?: string }) { mkdirSync(`${options.dir}/models`, { recursive: true }); for (const m of MODELS) copyFileSync(source(m), `${options.dir}/models/${m}`); },
   }],
-  server: { fs: { allow: ['..'] } },
+  server: { fs: { allow: ['../..'] } },
   build: { target: 'es2022', chunkSizeWarningLimit: 1400, modulePreload: false as const },
 });

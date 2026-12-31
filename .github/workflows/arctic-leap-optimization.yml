@@ -4,7 +4,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'games/arctic-leap/factory/**'
-      - 'games/arctic-leap/game/package-lock.json'
       - '.github/workflows/arctic-leap-optimization.yml'
 permissions:
   contents: read
@@ -31,9 +30,6 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           npm install --ignore-scripts --no-audit --no-fund --package-lock=false
-      - name: Install the mesh simplifier that the game pins
-        working-directory: games/arctic-leap/game
-        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run optimization regressions
         working-directory: games/arctic-leap/factory
         env:

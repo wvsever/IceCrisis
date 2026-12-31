@@ -3,7 +3,7 @@
 For agents that can change files on GitHub but cannot start a workflow. No token, command line or approval for each request is needed. An operation works when its `activation` in [operations.json](../contracts/operations.json) on `main` is `enabled`.
 
 1. Take the full SHA of the latest `main`. Create the branch `remote-factory/requests/<session>` from it. `<session>` is a name of your own: 4 to 64 letters, digits, `-` or `_`.
-2. Add one file `factory-requests/<request id>.json` and nothing else. The ID is `rf-` and a new lowercase UUID v4. [Example](../contracts/examples/visual-capture.request.json): `sessionId` is the name of the branch, `baseCommit` the SHA of step 1, `createdAt` the time in UTC. To ask for older material, add [`selection`](../contracts/request.schema.json).
+2. Add one file `factory-requests/<request id>.json` and nothing else. The ID is `rf-` and a new lowercase UUID v4. Examples: [Frost](../contracts/examples/visual-capture.request.json), [landscape](../contracts/examples/landscape-capture.request.json). In them, `sessionId` is the name of the branch, `baseCommit` the SHA of step 1, `createdAt` the time in UTC. To ask for another Frost than the one registered at that commit, add [`selection`](../contracts/request.schema.json).
 3. One commit for each push, with at most four request files. Never change or remove a request file, and never force-push.
 4. Read `responses/<request id>.json` on the branch `remote-factory/responses`. It appears after a minute or two; a capture takes from ten minutes to two hours, depending on the queue of GitHub. Look again later. Do not send the request a second time.
 5. If there is no response, look at `refusals/<your commit>.json`.

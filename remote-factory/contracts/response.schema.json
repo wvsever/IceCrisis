@@ -17,7 +17,10 @@
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{3,63}(?![\\s\\S])"
     },
     "operation": {
-      "const": "visual.capture"
+      "enum": [
+        "visual.capture",
+        "landscape.capture"
+      ]
     },
     "requestSha256": {
       "type": "string",
@@ -57,102 +60,21 @@
       ]
     },
     "parameters": {
-      "anyOf": [
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "game": {
-              "const": "arctic-leap"
-            },
-            "stage": {
-              "const": "DEV"
-            },
-            "model": {
-              "const": "frost"
-            },
-            "backend": {
-              "const": "both"
-            },
-            "profile": {
-              "const": "adult-dev-initial"
-            },
-            "selection": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "gameCommit": {
-                  "type": "string",
-                  "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
-                },
-                "selectionCommit": {
-                  "type": "string",
-                  "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
-                },
-                "revision": {
-                  "type": "string",
-                  "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
-                }
-              },
-              "required": [
-                "gameCommit",
-                "selectionCommit",
-                "revision"
-              ]
-            }
-          },
-          "required": [
-            "game",
-            "stage",
-            "model",
-            "backend",
-            "profile"
-          ]
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "object",
+        "null"
       ]
     },
     "resolved": {
-      "anyOf": [
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "gameCommit": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
-            },
-            "selectionCommit": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
-            },
-            "revision": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
-            },
-            "glbSha256": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
-            },
-            "levelsSha256": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
-            }
-          },
-          "required": [
-            "gameCommit",
-            "selectionCommit",
-            "revision",
-            "glbSha256",
-            "levelsSha256"
-          ]
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "type": [
+        "object",
+        "null"
+      ],
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})(?![\\s\\S])"
+      }
     },
     "status": {
       "enum": [
@@ -189,7 +111,10 @@
         "additionalProperties": false,
         "properties": {
           "workflow": {
-            "const": "arctic-leap-visual-playtesting.yml"
+            "enum": [
+              "arctic-leap-visual-playtesting.yml",
+              "remote-factory-landscape.yml"
+            ]
           },
           "runId": {
             "type": "integer",
@@ -355,6 +280,10 @@
                   "sha256"
                 ]
               }
+            },
+            "modelRevision": {
+              "type": "string",
+              "pattern": "^r-[0-9a-f]{32}(?![\\s\\S])"
             }
           },
           "required": [
@@ -432,88 +361,10 @@
             ]
           },
           "parameters": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "game": {
-                "const": "arctic-leap"
-              },
-              "stage": {
-                "const": "DEV"
-              },
-              "model": {
-                "const": "frost"
-              },
-              "backend": {
-                "const": "both"
-              },
-              "profile": {
-                "const": "adult-dev-initial"
-              },
-              "selection": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "gameCommit": {
-                    "type": "string",
-                    "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
-                  },
-                  "selectionCommit": {
-                    "type": "string",
-                    "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
-                  },
-                  "revision": {
-                    "type": "string",
-                    "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
-                  }
-                },
-                "required": [
-                  "gameCommit",
-                  "selectionCommit",
-                  "revision"
-                ]
-              }
-            },
-            "required": [
-              "game",
-              "stage",
-              "model",
-              "backend",
-              "profile"
-            ]
+            "type": "object"
           },
           "resolved": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "gameCommit": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
-              },
-              "selectionCommit": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
-              },
-              "revision": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
-              },
-              "glbSha256": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
-              },
-              "levelsSha256": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
-              }
-            },
-            "required": [
-              "gameCommit",
-              "selectionCommit",
-              "revision",
-              "glbSha256",
-              "levelsSha256"
-            ]
+            "type": "object"
           }
         }
       }
@@ -532,7 +383,7 @@
             "minItems": 1
           },
           "artifacts": {
-            "minItems": 2
+            "minItems": 1
           },
           "errors": {
             "maxItems": 0

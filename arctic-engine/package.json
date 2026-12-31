@@ -1,0 +1,21 @@
+{
+  "name": "arctic-engine",
+  "version": "0.1.0",
+  "description": "For the engine's own tests and type check. Games import its files by path and never install it.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "types": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/three": "0.188.0",
+    "three": "0.188.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
