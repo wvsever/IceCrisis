@@ -30,6 +30,6 @@ try {
     } catch (e) { failed++; console.log('FAIL', id, String(e).slice(0, 900)); } finally { await browser.close(); }
   } }));
 } finally {
-  await writeFile(join(folder, 'record.json'), JSON.stringify({ schema: 1, ...revision('.', '../common', '../ice-race', '../../arctic-engine'), graphics: gpu ? 'graphics card' : 'software', backend, width, height, pictures }, null, 1)); await server.close();
+  await writeFile(join(folder, 'record.json'), JSON.stringify({ schema: 1, ...revision('.', '../common', '../../arctic-engine'), graphics: gpu ? 'graphics card' : 'software', backend, width, height, pictures }, null, 1)); await server.close();
 }
 process.exitCode = failed ? 1 : 0;

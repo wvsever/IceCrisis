@@ -1,7 +1,7 @@
 import { Color, NormalBlending, Vector3 } from 'three';
 import { cameraPosition, dot, emissive, exp, float, Fn, length, max, mix, output, positionWorld, pow, select, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import type { Node, WebGPURenderer } from 'three/webgpu';
-import { brightness, horizon, passOf, shownOf, skyShine } from '../../ice-race/src/view/film.ts';
+import { brightness, horizon, passOf, shownOf, skyShine } from '../../../arctic-engine/picture/film.ts';
 
 type F = Node<'float'>; type V3 = Node<'vec3'>;
 /** How thick the air is over the ice: about 1.5 divided by the metres you can see. Hazards nearby stay visible in every weather. */

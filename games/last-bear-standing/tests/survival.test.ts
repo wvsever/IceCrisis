@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { areaOf, centre, floeOf, gap, nearby, split } from '../../common/sim/floes.ts';
-import { digest } from '../../common/sim/random.ts';
-import { encode } from '../../common/sim/walker.ts';
+import { areaOf, centre, floeOf, gap, nearby, split } from '../../../arctic-engine/sim/floes.ts';
+import { digest } from '../../../arctic-engine/core/random.ts';
+import { encode } from '../../../arctic-engine/sim/walker.ts';
 import { newArena, SLOTS } from '../src/sim/arena.ts';
 import { newBot, think } from '../src/sim/bots.ts';
 import { advance, COUNTDOWN, dismiss, hasEscape, iceLeft, newSurvival, packState, packTopology, ranking, step, TUNE, unpack, type Survival } from '../src/sim/survival.ts';

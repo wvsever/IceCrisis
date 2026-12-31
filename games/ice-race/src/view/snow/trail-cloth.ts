@@ -1,8 +1,9 @@
 /** What is printed or sewn along the trail: the banner, the signs and the nets, and flags that move in the wind. */
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3 } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { attribute, cameraViewMatrix, cos, dot, faceDirection, float, max, normalize, normalLocal, positionLocal, sin, uniform, varying, vec3 } from 'three/tsl';
+import { attribute, cameraViewMatrix, cos, dot, faceDirection, float, max, normalize, normalLocal, positionLocal, sin, varying, vec3 } from 'three/tsl';
 import { SUN } from '../film.ts';
+import { shared } from '../../../../../arctic-engine/tsl/uniforms.ts';
 
 /** The wind blows this way, as the drifts on the ground say. */
 export const WIND = new Vector3(0.83, 0, 0.558).normalize();
@@ -70,7 +71,7 @@ export function netting(strips: readonly (readonly { low: P3; high: P3; long: nu
 
 /** Cloth that moves by itself on the graphics card. `fly` holds for each corner how far it swings, where it is in the wave, and how steep the wave is there; `sway` is the way it swings. */
 export function clothMaterial() {
-  const time = uniform(0), fly = attribute<'vec3'>('fly', 'vec3'), sway = attribute<'vec3'>('sway', 'vec3'), wave = time.mul(8.2).add(fly.y), m = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.78, side: DoubleSide });
+  const time = shared(0), fly = attribute<'vec3'>('fly', 'vec3'), sway = attribute<'vec3'>('sway', 'vec3'), wave = time.mul(8.2).add(fly.y), m = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.78, side: DoubleSide });
   m.positionNode = positionLocal.add(sway.mul(fly.x.mul(sin(wave).add(sin(wave.mul(0.37).add(1.3)).mul(0.45)))));
   const n = normalize(varying(normalLocal.sub(vec3(WIND.x, 0, WIND.z).mul(fly.z.mul(cos(wave)))) as Vec3)), seen = n.mul(faceDirection) as Vec3; m.normalNode = normalize(cameraViewMatrix.transformDirection(seen));
   // Thin cloth glows when the sun stands behind it.

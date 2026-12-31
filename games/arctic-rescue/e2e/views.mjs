@@ -41,7 +41,7 @@ try {
       const file = join(folder, `${name}.png`); await page.screenshot({ path: file, timeout: 300_000 }); const data = await readFile(file); pictures.push({ name, ...(frames && { ms }), sha256: sha256(data), ...view, tick: w.tick, eye, at: to }); problems.push(...(await examine(page, data, (await seen(page)).backend, { width, height, backend })).map((f) => `${name} ${f}`)); console.log(name);
     }
     const g = await seen(page); problems.push(...at.problems, ...g.errors);
-    await writeFile(join(folder, 'record.json'), JSON.stringify({ ...revision('.', '../common', '../ice-race', '../../arctic-engine'), backend: g.backend, card: g.card, graphics: gpu ? 'graphics card' : 'software', browser: browser.version(), size: [width, height], problems, pictures }, null, 1));
+    await writeFile(join(folder, 'record.json'), JSON.stringify({ ...revision('.', '../common', '../../arctic-engine'), backend: g.backend, card: g.card, graphics: gpu ? 'graphics card' : 'software', browser: browser.version(), size: [width, height], problems, pictures }, null, 1));
   } finally { await browser.close(); }
 } finally { server.stop(); }
 if (problems.length) { console.log(problems.slice(0, 5).join('\n')); process.exitCode = 1; }

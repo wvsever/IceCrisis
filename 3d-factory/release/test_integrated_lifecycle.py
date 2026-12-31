@@ -6,14 +6,16 @@ import os
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 import zlib
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the factory itself
+from factory_paths import FACTORY as HERE
 import publish_candidate as pub
 import runtime_preview as preview
 
-HERE = Path(__file__).resolve().parent
 MANIFEST = (HERE / "manifest.json").read_bytes()
 SPECS = {s["id"]: s for s in json.loads(MANIFEST)["assets"]}
 

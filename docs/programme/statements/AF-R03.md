@@ -1,5 +1,7 @@
 # AF-R03: One catalogue for all assets
 
+**State.** Steps 1 and 2 merged, [the index](../../../tools/assets/README.md); step 3 waits for AE-09.
+
 **Objective.** Anyone can ask which assets exist, who makes them, at which revision and stage, and which games use them. Builds use the same answer.
 
 **Why.** Four inventories exist, and every entry in the Arctic Factory catalogue says "planned", also those with a working producer. Three games name a path inside Arctic Leap to get the bear. Includes what is left of AF-R02.
@@ -59,4 +61,4 @@ Not yours:
 - Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
 - No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
 - Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
-- When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.
+- Keep the line "State" at the top of this page true, in the same pull request as the work. Leave the table of the [programme](../README.md) alone. Update a [register](../registers.md) only when a line there became wrong.
