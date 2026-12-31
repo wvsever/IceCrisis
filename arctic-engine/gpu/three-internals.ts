@@ -1,0 +1,53 @@
+/**
+ * Everything the engine uses of three.js that its documentation or its types do not promise. After an update of three.js this is the one file to look at,
+ * and `tests/gpu/three-internals.test.ts` says which part has gone. An update is a pull request of its own.
+ */
+import type { Material, RenderTarget, Texture } from 'three';
+import { RendererUtils, type ComputeNode, type LightsNode, type Node, type NodeBuilder, type StorageTexture, type WebGPURenderer } from 'three/webgpu';
+import { Fn } from 'three/tsl';
+import { observedBackend } from './capabilities.ts';
+
+const gone = (what: string): never => { throw new Error(`This version of three.js has no ${what}. See arctic-engine/gpu/three-internals.ts.`); };
+
+/** Whether this renderer really draws with WebGPU. */
+export const isNative = (renderer: WebGPURenderer) => observedBackend(renderer.backend) === 'webgpu';
+/** What the renderer says about something that the card refuses. The types call it a text. */
+export function onRefusal(renderer: WebGPURenderer, hear: (what: string) => void) {
+  const report = renderer.onError;
+  renderer.onError = (info: unknown) => { const { api, type, message } = info as { api: string; type: string; message: string }; report.call(renderer, info as never); hear(`${api} ${type}: ${message}`); };
+}
+
+/** One thing in the list that is about to be drawn. */
+export interface RenderItem { groupOrder: number; renderOrder: number; material: Material; z: number; id: number }
+/** Sorts what is not transparent. */
+export function sortSolid(renderer: WebGPURenderer, compare: (a: RenderItem, b: RenderItem) => number) { renderer.setOpaqueSort(compare as never); }
+
+/** Puts the renderer in its usual state for drawing something in between; gives what brings back the state that it had. */
+export function aside(renderer: WebGPURenderer): () => void {
+  const { resetRendererState: reset, restoreRendererState: restore } = RendererUtils as unknown as { resetRendererState?(r: WebGPURenderer): object; restoreRendererState?(r: WebGPURenderer, s: object): void };
+  if (!reset || !restore) return gone('RendererUtils.resetRendererState');
+  const state = reset(renderer); return () => restore(renderer, state);
+}
+
+/** A step on the graphics card that runs in squares or blocks of `size`. How many there are is set later, as its `dispatchSize`. */
+export function kernel(work: () => void, size: [number, number, number]): ComputeNode {
+  const made = Fn(work)() as unknown as { computeKernel?(size: number[]): ComputeNode }; return made.computeKernel ? made.computeKernel(size) : gone('computeKernel on a function');
+}
+/** Another size for a picture that compute steps write. What was in it is lost. */
+export function resize(picture: StorageTexture, width: number, height: number) { const p = picture as unknown as { setSize?(w: number, h: number): void }; if (!p.setSize) return gone('StorageTexture.setSize'); p.setSize(width, height); }
+/** Keeps only the smoothed picture of a target with samples, and not the samples themselves. Costs only speed when three.js no longer knows it. */
+export function dropSamples(target: RenderTarget) { (target as unknown as { storeMultisampledColorBuffer: boolean }).storeMultisampledColorBuffer = false; }
+/** The texture that a node reads can be another one later, without a new program. */
+export const swappable = (read: Node) => read as unknown as { value: Texture };
+
+/** Makes the lights of every scene of this renderer with `make`; gives what undoes it. */
+export function lightsWith(renderer: WebGPURenderer, make: () => LightsNode): () => void {
+  const { lighting } = renderer as unknown as { lighting: { createNode?(lights?: never[]): LightsNode } }, { createNode } = lighting; if (!createNode) return gone('Lighting.createNode');
+  lighting.createNode = (lights = []) => make().setLights(lights) as LightsNode; return () => { lighting.createNode = createNode; };
+}
+type Light = Node<'vec3'>;
+/** Runs `then` when a surface has added up its light, with the part that came from around it and not from the sun or a lamp. While its program is built, before its lights are set up. */
+export function whenLit(builder: NodeBuilder, then: (diffuse: Light, specular: Light) => void) {
+  const context = builder.context as unknown as { lightingModel?: { finish(b: NodeBuilder): void }; reflectedLight: { indirectDiffuse: Light; indirectSpecular: Light } }, model = context.lightingModel; if (!model) return;
+  const { finish } = model; model.finish = (b) => { finish.call(model, b); then(context.reflectedLight.indirectDiffuse, context.reflectedLight.indirectSpecular); };
+}

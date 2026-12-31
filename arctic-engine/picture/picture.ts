@@ -14,6 +14,7 @@ import { type ComputeNode, LightsNode, NodeMaterial, QuadMesh, StorageTexture, t
 import {
   abs, acos, clamp, cos, cross, dot, exp, float, Fn, globalId, If, instancedArray, interleavedGradientNoise, ivec2, length, log, max, min, mix, normalize, PI, pow, screenCoordinate, select, sign, sin, smoothstep, storage, texture, textureStore, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
+import { dropSamples, kernel, lightsWith, resize, whenLit } from '../gpu/three-internals.ts';
 import { brightness, developed, lightOf, PARTS, setPass, skyShine, type Parts } from './film.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>; type Spot = Node<'ivec2'>;
@@ -58,18 +59,14 @@ class SkyLights extends LightsNode {
 }
 /** For the lights of a scene that has its own: lets the last pass know the light of the sky on each surface. Before they are set up. */
 export function noteSky(builder: NodeBuilder) {
-  const context = builder.context as unknown as { lightingModel?: { finish(b: NodeBuilder): void }; reflectedLight: { indirectDiffuse: Vec3; indirectSpecular: Vec3 } }, model = context.lightingModel;
-  if (model) {
-    const { finish } = model;
-    // The last thing a surface does with its lights: by then the light of the sky has been added up and dimmed.
-    model.finish = (b) => { finish.call(model, b); const { indirectDiffuse, indirectSpecular } = context.reflectedLight; skyShine.assign(brightness(indirectDiffuse.add(indirectSpecular) as Vec3)); };
-  }
+  // The last thing a surface does with its lights: by then the light of the sky has been added up and dimmed.
+  whenLit(builder, (diffuse, specular) => { skyShine.assign(brightness(diffuse.add(specular) as Vec3)); });
 }
 
 /** Keeps a point inside the picture. */
 const within = (at: Node, last: Node) => (clamp as unknown as (v: Node, a: Node, b: Node) => Spot)(at, ivec2(0), last);
 /** A step that runs once for each point of a picture, in squares of eight. */
-const each = (name: string, work: () => void, square = 8) => (Fn(work)() as unknown as { computeKernel(size: number[]): ComputeNode }).computeKernel([square, square, 1]).setName(name) as ComputeNode;
+const each = (name: string, work: () => void, square = 8) => kernel(work, [square, square, 1]).setName(name) as ComputeNode;
 const store = (name: string) => { const t = new StorageTexture(1, 1); t.type = HalfFloatType; t.name = name; t.generateMipmaps = false; t.minFilter = t.magFilter = LinearFilter; return t; };
 interface Step { part: string; node: ComputeNode; size(w: number, h: number): [number, number] }
 
@@ -117,7 +114,7 @@ export class Picture {
     this.parts = { ...partsWithout((p) => parts?.[p] === false), ...(air ? {} : { rays: false }), ...(light === 'linear' ? { contact: false } : {}) }; this.air = air ?? null; this.style = { ...LOOK, ...look }; this.apart = apart;
     this.renderer = renderer; this.scene.texture.name = 'Scene'; this.scene.texture.minFilter = this.scene.texture.magFilter = LinearFilter;
     // Only the picture with its edges smoothed is needed later on, and one depth of each point.
-    (this.scene as unknown as { storeMultisampledColorBuffer: boolean }).storeMultisampledColorBuffer = false;
+    dropSamples(this.scene);
     const { contact, rays, glare } = this.parts;
     if (contact) this.steps.push(this.look());
     if (contact || rays) this.steps.push(this.calm());
@@ -126,11 +123,10 @@ export class Picture {
     if (eye) this.steps.push(this.meter());
     this.film = edges ? new RenderTarget(8, 8, { depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false }) : null; this.smooth = this.film ? new QuadMesh(this.stairs(this.film)) : null;
     this.quad = new QuadMesh(this.ending(null).material);
-    const { lighting } = renderer as unknown as { lighting: { createNode(lights?: never[]): LightsNode } }, { createNode } = lighting, { render } = renderer;
-    if (this.parts.contact) lighting.createNode = (lights = []) => new SkyLights().setLights(lights) as LightsNode;
+    const usual = this.parts.contact ? lightsWith(renderer, () => new SkyLights()) : null, { render } = renderer;
     // Drawn past this pass a scene would end in a picture that nobody shows: a black screen without a word.
     renderer.render = (scene, camera) => { if (!this.drawing && !renderer.getRenderTarget()) throw new Error('This renderer has a last pass, so a scene for the screen is drawn with `drawScene` or `Picture.draw`.'); render.call(renderer, scene, camera); };
-    this.undo = () => { lighting.createNode = createNode; renderer.render = render; renderer.setOutputRenderTarget(null); };
+    this.undo = () => { usual?.(); renderer.render = render; renderer.setOutputRenderTarget(null); };
     renderer.setOutputRenderTarget(this.scene); if (light === 'film') setPass(renderer, this.parts); open.set(renderer, this);
   }
 
@@ -362,7 +358,7 @@ export class Picture {
   draw(scene: Scene, camera: PerspectiveCamera, veil: Veil | null = null, { render, seconds }: How = {}) {
     if (this.closed) throw new Error('This last pass is closed.');
     const end = this.ending(veil), { material, steps, groups } = end, other = end !== this.ended; this.quad.material = material; this.ended = end;
-    const { renderer, size } = this, fit = (t: StorageTexture, w: number, h: number) => (t as unknown as { setSize(w: number, h: number): void }).setSize(Math.max(1, w), Math.max(1, h)); renderer.getDrawingBufferSize(size); const w = Math.max(8, size.x), h = Math.max(8, size.y);
+    const { renderer, size } = this, fit = (t: StorageTexture, w: number, h: number) => resize(t, Math.max(1, w), Math.max(1, h)); renderer.getDrawingBufferSize(size); const w = Math.max(8, size.x), h = Math.max(8, size.y);
     if (other || this.scene.width !== w || this.scene.height !== h) {
       this.scene.setSize(w, h); this.film?.setSize(w, h); const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2); this.half.value.set(w / 2, h / 2);
       fit(this.rough, hw, hh); fit(this.near, hw, hh); if (this.settings.shine) for (const t of this.haze) fit(t, hw, hh); if (steps.length) { fit(this.mist, hw, hh); fit(this.fog, hw, hh); }

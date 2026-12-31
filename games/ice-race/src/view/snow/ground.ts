@@ -7,8 +7,7 @@ import { clouds } from '../../../../../arctic-engine/ice/frozen.ts';
 import { layOf } from './ground-lay.ts';
 import { landShapes, nearShape, RINGS, seaShape } from './ground-shape.ts';
 import { CLODS, onLay, risen, snowSurface, wallAt } from './ground-surface.ts';
-import { FAR_POINT, Tracks } from './ground-tracks.ts';
-import type { Contact } from './racer.ts';
+import { FAR_POINT, Tracks, type Contact } from '../../../../../arctic-engine/land/tracks.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
 /** The heights of the ground on the graphics card, one point for each point of the grid. The place (x, z) lies at ((x - LAND.x) / CELL + 0.5) / width. */
@@ -28,7 +27,7 @@ export class SnowGround {
 
   constructor(course: SnowCourse, noise: Texture, heights: Texture) {
     void noise; void heights;
-    const { snow } = course, lay = layOf(course), tracks = this.tracks = new Tracks(lay), { middle, eye } = this;
+    const { snow } = course, lay = layOf(course), tracks = this.tracks = new Tracks({ area: LAND, step: CELL, fine: (x, z) => lay.beyond[Math.round(z / CELL) * lay.width + Math.round(x / CELL)]! <= 2, at: lay.at }), { middle, eye } = this;
 
     const far = snowSurface(course, lay, tracks, normalWorldGeometry as unknown as Vec3, 'Snow');
     place(far, 'ground');
