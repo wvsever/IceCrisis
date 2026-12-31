@@ -8,7 +8,7 @@ import subprocess
 
 PROFILES = ('neutral', 'daylight', 'overcast', 'golden-hour', 'polar-night')
 CASES = {f'{p}-dry.png' for p in PROFILES} | {
-    'neutral-hidden.png', 'golden-hour-snow-rich.png',
+    'neutral-hidden.png', 'golden-hour-snow-rich.png', 'polar-night-gameplay-exposure.png',
     *(f'daylight-{v}.png' for v in ('no-bounce', 'wet', 'no-direct', 'no-sky',
       'direct-only', 'sky-only', 'bounce-only', 'snow-rich', 'snow-rich-wet'))
 }
@@ -53,6 +53,9 @@ def verify(directory, head, selection, revision, backend):
             'Incomplete or duplicate lighting case inventory')
     require({p.name for p in path.parent.glob('*.png')} == CASES, 'Original PNG inventory mismatch')
     for f in frames:
+        gameplay_exposure = f['file'] == 'polar-night-gameplay-exposure.png'
+        require(f['exposureMode'] == ('gameplay-night' if gameplay_exposure else 'fixed') and
+                f['exposure'] == (5.5 if gameplay_exposure else 2.2), 'Unexpected exposure control')
         require(f['stage'] == 'DEV' and f['backend'] == backend and
                 f['file'] == f["profile"] + '-' + f["variant"] + '.png',
                 'Frame identity mismatch')
@@ -63,6 +66,13 @@ def verify(directory, head, selection, revision, backend):
                 'Original PNG hash mismatch: ' + f['file'])
         require(data[:16] == b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR' and
                 struct.unpack('>II', data[16:24]) == (640, 360), 'PNG header mismatch')
+    indexed = {f['file']: f for f in frames}
+    baseline, candidate = indexed['polar-night-dry.png'], indexed['polar-night-gameplay-exposure.png']
+    for key in ('camera', 'projection', 'quality', 'pose', 'width', 'height', 'sun',
+                'environmentIntensity', 'components', 'bounce', 'wetCoat', 'coat', 'calls', 'triangles'):
+        require(baseline[key] == candidate[key], 'Exposure comparison changed ' + key)
+    require(baseline['readback']['sha256'] != candidate['readback']['sha256'] and
+            baseline['pngSha256'] != candidate['pngSha256'], 'No observed exposure response')
     print(f'Verified {len(frames)} original DEV lighting PNGs for {backend}, {revision}')
     print('Controlled fixture only; not visual acceptance or hardware qualification.')
 
