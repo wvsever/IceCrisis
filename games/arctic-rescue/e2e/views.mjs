@@ -42,7 +42,7 @@ try {
       const file = join(folder, `${name}.png`); await page.screenshot({ path: file, timeout: 300_000 }); const data = await readFile(file); pictures.push({ name, ...(frames && { ms }), sha256: createHash('sha256').update(data).digest('hex'), ...view, tick: w.tick, eye, at: to }); console.log(name);
     }
     const g = await seen(page); problems.push(...at.problems, ...g.errors); const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
-    await writeFile(join(folder, 'record.json'), JSON.stringify({ commit: git('rev-parse', 'HEAD'), changed: git('status', '--porcelain', '--', '.', '../common', '../ice-race') !== '', backend: g.context, adapter: g.adapter, graphics: gpu ? 'graphics card' : 'software', browser: browser.version(), size: [width, height], problems, pictures }, null, 1));
+    await writeFile(join(folder, 'record.json'), JSON.stringify({ commit: git('rev-parse', 'HEAD'), changed: git('status', '--porcelain', '--', '.', '../common', '../../arctic-engine') !== '', backend: g.context, adapter: g.adapter, graphics: gpu ? 'graphics card' : 'software', browser: browser.version(), size: [width, height], problems, pictures }, null, 1));
   } finally { await browser.close(); }
 } finally { server.stop(); }
 if (problems.length) { console.log(problems.slice(0, 5).join('\n')); process.exitCode = 1; }

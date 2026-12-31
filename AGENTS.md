@@ -102,7 +102,7 @@ Owner direction (31 December 2026): "It's all development phase for the moment. 
 - Advanced rendering that works and has been looked at may be on by default in development builds. Record what it costs on a real graphics card when one is available.
 - Unchanged: authoritative rules and networking, readable hazards, licences and recorded sources, lossless transfer, truthful evidence, no paid services without asking, and the 2D artwork rules.
 
-The programme for the games on foot is in [photographic visuals](games/common/docs/photographic-visuals.md).
+The programme for the games on foot is in [photographic visuals](docs/programme/photographic-visuals.md).
 
 ## Arctic Factory scope
 
