@@ -5,9 +5,10 @@ import type { CaptureSettings } from './visual-capture-contract';
 import { sha256 } from './runtime-evidence.mjs';
 import type { DebugView } from '../src/game';
 
-type Fault = 'wrong-checkout' | 'wrong-revision' | 'unauthorized-stage' | 'corrupt-glb' | 'missing-glb' | 'webgl-context-loss' | 'webgpu-device-loss' | 'webgpu-shader-error' | 'webgpu-adapter-unavailable' | 'unexpected-webgl-fallback' | 'screenshot-timeout';
+type Fault = 'wrong-checkout' | 'wrong-revision' | 'unauthorized-stage' | 'corrupt-glb' | 'missing-glb' | 'webgl-context-loss' | 'webgpu-device-loss' | 'webgpu-shader-error' | 'webgpu-adapter-unavailable' | 'unexpected-webgl-fallback' | 'screenshot-timeout' | 'decoded-glb-substitution' | 'decoded-levels-substitution' | 'invalid-decoded-levels' | 'missing-decoded-geometry' | 'placeholder-substitution' | 'unauthorized-diagnostics';
 type Injection = { kind: string; [key: string]: unknown };
-type FaultWindow = Window & { arcticLeap: DebugView; vptNativeDevice: () => GPUDevice | undefined; vptRejectAdapter: () => Promise<void>; gpu10Context?: () => string };
+type FaultWindow = Window & { arcticLeap: DebugView; vptNativeDevice: () => GPUDevice | undefined; vptRejectAdapter: () => Promise<void>; gpu10Context?: () => string; vptRecordMutation: (data: Record<string, unknown>) => Promise<void> };
+const decodedFaults: Fault[] = ['decoded-glb-substitution', 'decoded-levels-substitution', 'invalid-decoded-levels', 'missing-decoded-geometry'];
 const gpuFaults: Fault[] = ['webgpu-device-loss', 'webgpu-shader-error', 'webgpu-adapter-unavailable', 'unexpected-webgl-fallback'];
 
 // Only the Playwright-side object is wrapped. No application or approved asset
@@ -54,10 +55,12 @@ function injectedBrowser(browser: Browser, fault: Fault, injections: Injection[]
           try {
             // Observe the actual fallback before teardown, even if the VPT
             // startup gate fails or times out before a screenshot can be taken.
-            if (fault === 'unexpected-webgl-fallback' && trackedPage) {
+            if ((fault === 'unexpected-webgl-fallback' || fault === 'placeholder-substitution') && trackedPage) {
               const witness = await trackedPage.evaluate(() => {
                 const h = window as unknown as FaultWindow;
-                return { graphics: h.arcticLeap?.graphics(), actualContext: h.gpu10Context?.() };
+                return { graphics: h.arcticLeap?.graphics(), actualContext: h.gpu10Context?.(),
+                  canvasCount: document.querySelectorAll('#game canvas').length,
+                  modelResources: performance.getEntriesByType('resource').filter(entry => /\\.(glb|levels)$/.test(new URL(entry.name).pathname)).length };
               });
               injections.push({ kind: fault, ...witness });
             }
@@ -69,6 +72,92 @@ function injectedBrowser(browser: Browser, fault: Fault, injections: Injection[]
         newPage: async () => {
           const page = await context.newPage();
           trackedPage = page;
+          if (decodedFaults.includes(fault)) {
+            await page.exposeFunction('vptRecordMutation', (data: Record<string, unknown>) => {
+              injections.push({ kind: fault, ...data });
+            });
+            await page.addInitScript(mode => {
+              const nativeArrayBuffer = Response.prototype.arrayBuffer;
+              const h = window as unknown as FaultWindow;
+              const digest = async (bytes: ArrayBuffer) => Array.from(
+                new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+                n => n.toString(16).padStart(2, '0')).join('');
+              Response.prototype.arrayBuffer = async function(this: Response) {
+                const original = await Reflect.apply(nativeArrayBuffer, this, []) as ArrayBuffer;
+                const target = new URL(this.url).pathname;
+                const isLevels = mode === 'decoded-levels-substitution' || mode === 'invalid-decoded-levels';
+                if (target !== '/models/polar-bear-cub.' + (isLevels ? 'levels' : 'glb')) return original;
+                const header = new DataView(original);
+                let changed: ArrayBuffer;
+                let removedMeshes = 0;
+                if (mode === 'invalid-decoded-levels') {
+                  changed = original.slice(0);
+                  new DataView(changed).setUint32(0, 0, true);
+                } else if (isLevels) {
+                  // Valid derivative container: append four whitespace bytes
+                  // to its JSON header without changing any geometry indices.
+                  const length = header.getUint32(0, true);
+                  if (!length || length % 4 || length > original.byteLength - 4)
+                    throw Error('VPT-01J invalid original derivative');
+                  const out = new Uint8Array(original.byteLength + 4);
+                  new DataView(out.buffer).setUint32(0, length + 4, true);
+                  out.set(new Uint8Array(original, 4, length), 4);
+                  out.fill(32, 4 + length, 8 + length);
+                  out.set(new Uint8Array(original, 4 + length), 8 + length);
+                  changed = out.buffer;
+                } else {
+                  // Repack the actual GLB's JSON chunk and preserve every
+                  // following binary chunk. No fake response or source edit.
+                  if (header.getUint32(0, true) !== 0x46546c67 ||
+                      header.getUint32(4, true) !== 2 ||
+                      header.getUint32(8, true) !== original.byteLength ||
+                      header.getUint32(16, true) !== 0x4e4f534a)
+                    throw Error('VPT-01J invalid original GLB');
+                  const length = header.getUint32(12, true);
+                  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(original, 20, length))) as {
+                    asset: Record<string, unknown>; nodes?: Record<string, unknown>[];
+                  };
+                  if (mode === 'missing-decoded-geometry') {
+                    for (const node of json.nodes ?? []) if (Object.hasOwn(node, 'mesh')) {
+                      delete node.mesh;
+                      removedMeshes++;
+                    }
+                    if (!removedMeshes) throw Error('VPT-01J no source mesh nodes to remove');
+                  } else {
+                    json.asset.extras = { vptNegativeOnly: true };
+                  }
+                  const encoded = new TextEncoder().encode(JSON.stringify(json));
+                  const padded = Math.ceil(encoded.length / 4) * 4;
+                  const tail = new Uint8Array(original, 20 + length);
+                  const out = new Uint8Array(20 + padded + tail.length);
+                  out.set(new Uint8Array(original, 0, 20));
+                  const view = new DataView(out.buffer);
+                  view.setUint32(8, out.length, true);
+                  view.setUint32(12, padded, true);
+                  out.fill(32, 20, 20 + padded);
+                  out.set(encoded, 20);
+                  out.set(tail, 20 + padded);
+                  changed = out.buffer;
+                }
+                await h.vptRecordMutation({ path: target, originalSha256: await digest(original),
+                  injectedSha256: await digest(changed), originalBytes: original.byteLength,
+                  injectedBytes: changed.byteLength, removedMeshes,
+                  boundary: 'browser-response-arraybuffer-after-http-verification' });
+                return changed;
+              };
+            }, fault);
+            return page;
+          }
+          if (fault === 'placeholder-substitution') return override<Page>(page, {
+            goto: async (url, options) => {
+              const target = new URL(url, 'http://localhost:4173');
+              target.searchParams.set('shapes', '');
+              const response = await page.goto(target.pathname + target.search, options);
+              const banner = await page.locator('#models').textContent();
+              injections.push({ kind: fault, shapesRequested: true, banner });
+              return response;
+            },
+          });
           if (fault === 'webgpu-adapter-unavailable' || fault === 'unexpected-webgl-fallback') {
             await page.exposeFunction('vptRejectAdapter', () => { injections.push({ kind: fault, nativeAdapterUnavailable: true }); });
             await page.addInitScript(() => {
@@ -244,6 +333,12 @@ const faults: { id: string; fault: Fault; expected: RegExp; stage?: string }[] =
   { id: 'J-B09', fault: 'webgpu-adapter-unavailable', expected: /Explicit WebGPU startup failed: (adapter-unavailable|initialization-failed)/i, stage: 'game-startup' },
   { id: 'J-B10', fault: 'screenshot-timeout', expected: /page\.screenshot: Timeout 1ms exceeded|screenshot.*Timeout 1ms exceeded/i, stage: 'capture:engine-spawn' },
   { id: 'J-B11', fault: 'unexpected-webgl-fallback', expected: /Gameplay backend mismatch: expected webgpu, reported webgl2, canvas webgl2, phase ready/i, stage: 'game-startup' },
+  { id: 'J-B12', fault: 'decoded-glb-substitution', expected: /Missing or wrong decoded bear instance/i, stage: 'capture:engine-spawn' },
+  { id: 'J-B13', fault: 'decoded-levels-substitution', expected: /missing or wrong decoded bear instance|missing or wrong decoded scene asset identity/i, stage: 'evidence' },
+  { id: 'J-B14', fault: 'invalid-decoded-levels', expected: /Invalid geometry derivative/i, stage: 'game-startup' },
+  { id: 'J-B15', fault: 'missing-decoded-geometry', expected: /The simpler versions belong to another model|Decoded bear has no meshes or clips/i, stage: 'game-startup' },
+  { id: 'J-B16', fault: 'placeholder-substitution', expected: /Missing runtime asset receipt/i, stage: 'loaded-asset-verification' },
+  { id: 'J-B17', fault: 'unauthorized-diagnostics', expected: /Diagnostic camera requires explicit non-release loopback debug build/i, stage: 'game-startup' },
 ];
 
 for (const { id, fault, expected, stage } of faults) {
@@ -260,11 +355,13 @@ for (const { id, fault, expected, stage } of faults) {
     const originalHead = mutableEnvironment.HEAD_SHA;
     if (fault === 'wrong-revision') config.model.revision = '0'.repeat(64);
     if (fault === 'unauthorized-stage') config.model.stage = 'DEV';
+    if (fault === 'unauthorized-diagnostics') config.diagnosticView = 'front';
+    const requestedCases = fault === 'unauthorized-diagnostics' ? cases.map(c => ({ ...c, hud: false })) : cases;
     let failure = '', receipt: { status?: string; stage?: string; error?: string; errors?: string[] } | null = null;
     try {
       if (fault === 'wrong-checkout') mutableEnvironment.HEAD_SHA = '0'.repeat(40);
       await runVisualCapture(injectedBrowser(browser, fault, injections), {
-        settings: config, baseURL: baseURL!, outputDir, cases, tape: () => [],
+        settings: config, baseURL: baseURL!, outputDir, cases: requestedCases, tape: () => [],
       });
     } catch (error) {
       failure = String(error);
@@ -312,8 +409,24 @@ for (const { id, fault, expected, stage } of faults) {
             startup: expect.objectContaining({ requested: 'auto', selected: 'webgl2' }) }) })]));
       }
       if (fault === 'screenshot-timeout') expect(injections).toContainEqual({ kind: fault, nativeTimeoutMs: 1 });
+      if (decodedFaults.includes(fault)) {
+        expect(injections).toHaveLength(1);
+        expect(injections[0]).toMatchObject({ kind: fault,
+          boundary: 'browser-response-arraybuffer-after-http-verification',
+          originalSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+          injectedSha256: expect.stringMatching(/^[a-f0-9]{64}$/) });
+        expect(injections[0]?.originalSha256).not.toBe(injections[0]?.injectedSha256);
+        if (fault === 'missing-decoded-geometry') expect(Number(injections[0]?.removedMeshes)).toBeGreaterThan(0);
+      }
+      if (fault === 'placeholder-substitution') {
+        expect(injections).toEqual(expect.arrayContaining([
+          expect.objectContaining({ kind: fault, shapesRequested: true, banner: expect.stringMatching(/temporary shapes/i) }),
+          expect.objectContaining({ kind: fault, canvasCount: 1, modelResources: 0,
+            actualContext: config.backend, graphics: expect.objectContaining({ backend: config.backend, phase: 'ready' }) }),
+        ]));
+      }
     } catch (error) { assertionFailure = error; }
-    const report = { catalogueVersion: 2, qualification: 'NEGATIVE_TEST_ONLY',
+    const report = { catalogueVersion: 3, qualification: 'NEGATIVE_TEST_ONLY',
       id, fault, expected: expected.source, checkout: checkoutHead(), backend: config.backend,
       failure, receipt, injections, successReceipt,
       assertionFailure: assertionFailure ? String(assertionFailure) : null,
