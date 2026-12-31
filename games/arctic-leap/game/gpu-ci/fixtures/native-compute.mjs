@@ -3,7 +3,7 @@ import { indirectDrawWitness } from './native-compute-draw.mjs';
 import { StorageBufferAttribute } from 'three/webgpu';
 import { Fn, instanceIndex, storage, uint } from 'three/tsl';
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
-import { computeAvailable } from '../../src/rendering/native-compute.ts';
+import { computeAvailable, NativeCompute } from '../../src/rendering/native-compute.ts';
 
 const result = { status: 'failed', actual: null, errors: [] };
 let session;
@@ -77,26 +77,29 @@ try {
   session = replacement.session;
   const fresh = session.computeArchitecture(4096);
   result.replacement = fresh.snapshot();
-  const witness = fresh.allocate('fresh', 4, GPUBufferUsage.COPY_DST);
+  // Independent AR-12 probe on the replacement device. Its own compute service keeps
+  // the AR-01 schedule receipt's exact accounting on `fresh` untouched.
+  const probe = new NativeCompute(session.nodes, session.device, 4096);
+  const witness = probe.allocate('fresh', 4, GPUBufferUsage.COPY_DST);
   device !== session.device && session.device.queue.writeBuffer(witness, 0, new Uint32Array([42]));
-  await fresh.completed();
-  // Independent AR-12 probe on the replacement device, after the existing empty-session receipt.
-  const timingBuffer = fresh.allocate('timing-args', 12, GPUBufferUsage.STORAGE);
-  const timingKernel = await fresh.compile('ar12-initialize', `
+  await probe.completed();
+  const timingBuffer = probe.allocate('timing-args', 12, GPUBufferUsage.STORAGE);
+  const timingKernel = await probe.compile('ar12-initialize', `
     @group(0) @binding(0) var<storage, read_write> args: array<u32>;
     @compute @workgroup_size(1) fn main() { args[0] = 4u; args[1] = 1u; args[2] = 1u; }`);
   const timingBind = session.device.createBindGroup({ layout: timingKernel.pipeline.getBindGroupLayout(0),
     entries: [{ binding: 0, resource: { buffer: timingBuffer } }] });
   session.device.pushErrorScope('validation');
   try {
-    result.profileProbe = await fresh.profileComputePass('ar12-initialize', pass => {
-      pass.setPipeline(timingKernel.pipeline); pass.setBindGroup(0, timingBind); fresh.dispatch(pass, 1);
+    result.profileProbe = await probe.profileComputePass('ar12-initialize', pass => {
+      pass.setPipeline(timingKernel.pipeline); pass.setBindGroup(0, timingBind); probe.dispatch(pass, 1);
     });
-    await fresh.completed();
-    fresh.release('timing-args');
-    result.profileAfter = fresh.snapshot();
+    await probe.completed();
+    probe.release('timing-args');
+    result.profileAfter = probe.snapshot();
     result.profileTimestampSupported = session.device.features.has('timestamp-query');
   } finally { result.profileValidation = (await session.device.popErrorScope())?.message ?? null; }
+  probe.dispose();
   session.device.pushErrorScope('validation');
   try { result.schedule = await scheduleWitness(fresh, session.device); }
   finally { result.scheduleValidation = (await session.device.popErrorScope())?.message ?? null; }
