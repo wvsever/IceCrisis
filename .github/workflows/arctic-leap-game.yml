@@ -5,6 +5,7 @@ on:
     paths:
       - 'arctic-engine/**'
       - '!arctic-engine/**/*.md'
+      - '!arctic-engine/tests/**'
       - 'games/arctic-leap/game/**'
       - '3d-factory/polar_bear_stages.cjs'
       - '.github/workflows/arctic-leap-game.yml'
