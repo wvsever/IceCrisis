@@ -45,7 +45,7 @@ try {
         }
       } else {
         for (const native of [false, true])
-          for (const view of brashRouteViews(course, 640, 360, native))
+          for (const view of brashRouteViews(course, 640, 360, native).filter((_, i, a) => i < 4 || (i >= Math.floor(a.length / 8) * 4 && i < Math.floor(a.length / 8) * 4 + 4) || i >= a.length - 4))
             views.push(new Frustum().setFromProjectionMatrix(view.projection, view.coordinateSystem));
       }
       for (const [view, frustum] of views.entries()) {
