@@ -9,7 +9,7 @@ Approved assets: use [owner-approved model register](../../arctic-leap/docs/owne
 Capture deterministic cases: lobby, initial arena, threatened floe, fracture, ice edge jump/landing, swimming, snow escalation, spectator, final elimination, fallback and recovery. Manifest includes exact head, build/ruleset/seed/tick, actual backend, adapter class, camera, quality settings, exact model revision, original PNG SHA-256. Software captures are functional/visual regression evidence only. Physical hardware qualification is separate, with budgets set after representative measurements; no paid CI GPU.
 
 ## As implemented
-`WebGPURenderer` from Ice Race, TSL materials in `games/common/view`, models read unchanged from Arctic Leap. Cracks, shapes and sinking follow the ticks of the server. The pictures of the browser check come with `record.json`. Not there yet: reflections, quality settings by hand, neutral inspection light, and the full list of capture cases above.
+`WebGPURenderer` from Ice Race, TSL materials in `games/common/view`, models read unchanged from Arctic Leap. What lies around the arena (fjord, glacier, icebergs, drift ice) is made in code in [`src/view`](../src/view/README.md), partly from the mountains and ice of Ice Race; the prerendered pictures of Arctic Leap are not used, as their light belongs to another sun. Cracks, shapes and sinking follow the ticks of the server. The pictures of the browser check come with `record.json`. Not there yet: reflections, quality settings by hand, neutral inspection light, and the full list of capture cases above.
 
 Models as read at build time (SHA-256):
 

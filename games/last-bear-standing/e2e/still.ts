@@ -1,6 +1,6 @@
 /**
  * One moment of a real match, drawn from a fixed place at a fixed time, so pictures from two versions can be laid beside each other.
- * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu
+ * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu&lens=58
  */
 import { PerspectiveCamera, Vector3 } from 'three';
 import { floeOf, RATE } from '../../common/sim/floes.ts';
@@ -28,17 +28,19 @@ const CASES: Record<string, Case> = {
   storm: { from: 200, when: alive, far: 7.4, pitch: 0.28, turn: 0 },
   above: { from: 30, when: alive, far: 46, pitch: 0.75, turn: 0 },
   low: { from: 9, when: alive, far: 11, pitch: 0.02, turn: 1.2 },
+  // Once around, for what lies outside the arena: `turn` counts on from the way the bear of `low` faces.
+  round1: { from: 9, when: alive, far: 11, pitch: 0.06, turn: 2.2 }, round2: { from: 9, when: alive, far: 11, pitch: 0.06, turn: 3.4 }, round3: { from: 9, when: alive, far: 11, pitch: 0.06, turn: 4.6 }, round4: { from: 9, when: alive, far: 11, pitch: 0.06, turn: 5.8 },
 };
 const chosen = CASES[query.get('case') ?? 'start']!;
 
 async function show() {
   const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested), models = await loadModels(), stage = new Stage(graphics.renderer, sun);
-  const { furnish } = await import('../src/view/scenery.ts'); await furnish(stage, models);
+  const { furnish } = await import('../src/view/scenery.ts'); const started = performance.now(); await furnish(stage, models); const furnished = performance.now() - started;
   const s = newSurvival(SEED, 8), bots = s.bears.map((_, n) => newBot(SEED, n)), run = () => step(s, bots.map((b, n) => think(b, s, n)));
   while (s.tick < chosen.from * RATE) run(); let who = chosen.when(s); while (who < 0 && !s.over) { run(); who = chosen.when(s); } if (who < 0) throw new Error('No such moment');
   // The last two seconds are lived through, so the bears are in their stride and the ice shows what happened to it.
   const views = s.bears.map((_, n) => new BearView(models.bear, SIZE, n === who)); views.forEach((v) => stage.scene.add(v.root));
-  const camera = new PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2200), focus = new Vector3(), storm = () => Math.min(0.72, Math.max(0.08, s.tick / RATE / 280)), end = s.tick + (chosen.wait ?? 90); let now = 0;
+  const camera = new PerspectiveCamera(Number(query.get('lens') ?? 58), innerWidth / innerHeight, 0.1, 2200), focus = new Vector3(), storm = () => Math.min(0.72, Math.max(0.08, s.tick / RATE / 280)), end = s.tick + (chosen.wait ?? 90); let now = 0;
   const live = () => {
     now = 100 + s.tick / RATE; stage.ice.update(s.field, s.tick, now, 1 / RATE, false);
     s.bears.forEach((w, n) => { const v = views[n]!, f = w.on ? floeOf(s.field, w.on) : null; v.root.visible = !(s.out[n] && s.tick - s.out[n]! > 90); v.update(w, w, f ? stage.ice.bob(s.field, f, s.tick, now) : w.mode === 'air' ? 0 : swellAt(w.x, w.z, now), ADULT.climb, 1 / RATE); });
@@ -51,6 +53,6 @@ async function show() {
   const draw = () => stage.render(camera);
   await graphics.renderer.compileAsync(stage.scene, camera); let times: number[] = [];
   for (let n = 0; n < Number(query.get('frames') ?? 3); n++) { await new Promise(requestAnimationFrame); const t = performance.now(); draw(); times.push(performance.now() - t); }
-  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, calls: graphics.renderer.info.render.drawCalls, triangles: graphics.renderer.info.render.triangles, times } });
+  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, furnished, calls: graphics.renderer.info.render.drawCalls, triangles: graphics.renderer.info.render.triangles, times } });
 }
 show().catch((e: unknown) => { console.error(e); Object.assign(window, { still: { failure: String(e) } }); });
