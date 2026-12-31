@@ -24,7 +24,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-03 for scattering only | Ready |
 | [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only | In progress: movement and coat of Arctic Leap ([#981](https://github.com/wvsever/IceCrisis/pull/981)), one driver ([#997](https://github.com/wvsever/IceCrisis/pull/997)) and the bear of the games on foot are in the engine. Next: one coat, also for Ice Race |
 | [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | In progress: steps 1 and 2, the move, in [#970](https://github.com/wvsever/IceCrisis/pull/970) |
-| [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Waiting |
+| [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | In progress: step 1, the client of the games on foot in parts; next: one loader and one Vite plugin for models |
 | [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | In progress: step 1, the [baseline](baselines/README.md), closed by the owner; step 2 merged; steps 3 to 6 open |
 | [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | Steps 0 to 4b merged, the code is in `3d-factory/`. Left: step 7 of the [plan](../../3d-factory/docs/extraction-plan.md#steps), after AF-R03 and AF-R04 |
 | [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | Steps 1 and 2 merged, [the index](../../tools/assets/README.md); step 3 waits for AE-09 |
