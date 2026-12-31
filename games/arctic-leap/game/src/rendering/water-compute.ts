@@ -102,7 +102,8 @@ export class WaterCompute {
           const bump = q.oneMinus().pow(2).toVar();
           // What goes down in the middle comes up around it: the sum over the spot is zero.
           v.addAssign(spot.w.mul(bump).mul(q.mul(4).oneMinus()));
-          foam.addAssign((foamed.element(i) as unknown as Node<'vec4'>).x.mul(bump));
+          // Bubbles pile up on open water, not on each other.
+          foam.addAssign((foamed.element(i) as unknown as Node<'vec4'>).x.mul(bump).mul(foam.oneMinus().max(0)));
         });
       });
       const open = ice.oneMinus().toVar();

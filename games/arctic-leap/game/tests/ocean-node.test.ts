@@ -2,7 +2,7 @@ import { Color, PerspectiveCamera, Object3D, Scene, Vector3, WebGLCoordinateSyst
 import type { RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { expect, test, vi } from 'vitest';
 import { surface } from '../src/rendering/ocean';
-import { NodeOcean, reflectionEdgeWidth, reflectionFilter, waterMayBeVisible } from '../src/rendering/ocean-node';
+import { MIRROR_WIDER, NodeOcean, reflectionEdgeWidth, reflectionFilter, waterMayBeVisible } from '../src/rendering/ocean-node';
 import { QUALITY } from '../src/rendering/quality';
 import { generateCourse } from '../src/world/generate';
 
@@ -55,10 +55,10 @@ test('does not resize the reflection target when the physical dimensions are unc
   s.ocean.resize(800, 600);
   s.ocean.resize(799, 599);
   expect(resize).toHaveBeenCalledTimes(1);
-  expect(s.ocean.reflection?.dimensions).toEqual([400, 300]);
+  expect(s.ocean.reflection?.dimensions).toEqual([Math.round(400 * MIRROR_WIDER), 300]);
   s.ocean.resize(802, 600);
   expect(resize).toHaveBeenCalledTimes(2);
-  expect(s.ocean.reflection?.dimensions).toEqual([401, 300]);
+  expect(s.ocean.reflection?.dimensions).toEqual([Math.round(401 * MIRROR_WIDER), 300]);
   s.ocean.dispose();
 });
 
@@ -167,4 +167,18 @@ test('AR-08 roughness proxy preserves the baseline at minimum sigma and broadens
   for (const size of [1, 80, 200, 400, 1920]) {
     expect(reflectionEdgeWidth(size) * reflectionFilter(0.20).edgeScale).toBeLessThanOrEqual(0.1);
   }
+});
+
+test('the mirror image reaches past both sides of the picture with as many pixels for each part of it', () => {
+  const s = setup('medium');
+  let seen: number[] = [];
+  s.renderer.render = ((_: Scene, eye: PerspectiveCamera) => { seen = eye.projectionMatrix.elements.slice(); }) as never;
+  s.ocean.resize(1600, 900);
+  s.ocean.reflect(s.renderer, s.scene, s.camera, []);
+  const own = s.camera.projectionMatrix.elements, [width, height] = s.ocean.reflection!.dimensions;
+  expect(seen[0]! / own[0]!).toBeCloseTo(1 / MIRROR_WIDER);
+  expect(seen[5]).toBeCloseTo(own[5]!);
+  expect(width * seen[0]!).toBeCloseTo(800 * own[0]!, 0);
+  expect(height).toBe(450);
+  s.ocean.dispose();
 });

@@ -13,7 +13,7 @@ export const PUSHES = 8;
 /** Seconds from one stroke of a paw to the next, and how much slower they are when it only treads water. */
 const STROKE = 0.34, TREAD = 0.5;
 /** The water heaves as the bear throws itself onto the edge, and where its hind legs kick: seconds from the start of the climb, metres behind it and to the side, push and radius. */
-const HEAVES = [[0.10, 0.10, 0, -5.0, 0.62, 0.40], [0.32, 0.40, 0.14, -3.0, 0.36, 0.25], [0.54, 0.34, -0.14, -3.0, 0.36, 0.25]] as const;
+const HEAVES = [[0.10, 0.10, 0, -5.0, 0.62, 0.30], [0.32, 0.40, 0.14, -3.0, 0.36, 0.20], [0.54, 0.34, -0.14, -3.0, 0.36, 0.20]] as const;
 /** For so many seconds of the climb water pours off the coat, in drops with this many ticks between them. */
 const POURING = 1.4, DROP_TICKS = 4;
 
@@ -37,7 +37,7 @@ export class WaterEvents {
     const beside = (forward: number, left: number, radius: number, push: number, foam: number) =>
       found.push({ x: at.x + ahead.x * forward + ahead.z * left, z: at.z + ahead.z * forward - ahead.x * left, radius, push, foam });
     if (bear.mode === 'swim') {
-      if (before?.mode === 'air') { beside(0, 0, 1.0, -9, 0.66); this.stroke = 0; }
+      if (before?.mode === 'air') { beside(0, 0, 1.0, -9, 0.60); this.stroke = 0; }
       const { strength } = swimWake((before ?? bear) as Bear, bear), last = Math.floor(this.stroke);
       this.stroke += (DT / STROKE) * (TREAD + (1 - TREAD) * strength);
       const count = Math.floor(this.stroke);
@@ -55,8 +55,8 @@ export class WaterEvents {
       if (Math.abs(pose.x - at.x) > far || Math.abs(pose.z - at.z) > far) continue;
       const height = fishPose(fish, time - DT).y;
       // It breaks through the surface and falls back into it.
-      if (height <= 0 && pose.y > 0) found.push({ x: pose.x, z: pose.z, radius: 0.42, push: 4, foam: 0.25 });
-      else if (height > 0 && pose.y <= 0) found.push({ x: pose.x, z: pose.z, radius: 0.50, push: -6, foam: 0.50 });
+      if (height <= 0 && pose.y > 0) found.push({ x: pose.x, z: pose.z, radius: 0.42, push: 3, foam: 0.25 });
+      else if (height > 0 && pose.y <= 0) found.push({ x: pose.x, z: pose.z, radius: 0.50, push: -4.5, foam: 0.50 });
     }
     this.before = { mode: bear.mode, position: { ...at }, climb: bear.mode === 'climb' ? bear.climb.time : -1 };
     return found.slice(0, PUSHES);

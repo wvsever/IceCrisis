@@ -125,8 +125,13 @@ export class NodeOcean {
     }) : null;
     const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
     const base = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz;
-    const still = (height: Float) => this.interactive ? height.add(this.interactive.at(base.xz).z) : height;
-    material.positionNode = positionGeometry.add(vec3(0, still(oceanSurfaceHeightNode(base.xz, this.time, modelPosition.xz)), 0));
+    // The surface follows the moving water where its triangles are small enough, right around the bear, and never far: a deep hollow would stand there as a funnel.
+    const stirred = (height: Float) => {
+      if (!this.interactive) return height;
+      const moved = this.interactive.at(base.xz).z.toVar();
+      return height.add(moved.div(moved.abs().mul(9).add(1)).mul(smoothstep(2.5, 5, length(positionGeometry.xz)).oneMinus()));
+    };
+    material.positionNode = positionGeometry.add(vec3(0, stirred(oceanSurfaceHeightNode(base.xz, this.time, modelPosition.xz)), 0));
     const water = this.water(course, light).toVar();
     material.colorNode = water.rgb;
     // The WebGL game mixes picture colours, here light is mixed before the film curve, where bright ice below the water weighs far more.
@@ -160,13 +165,13 @@ export class NodeOcean {
       const broad = wind(p, along(0.5), 0.0083, 0.9), r3 = fine ? wind(p, along(-0.62), 0.031, 1.3) : null;
       const gust = smoothstep(0.24, 0.76, r3 ? broad.z.mul(0.62).add(r3.z.mul(0.38)) : broad.z).toVar(), strength = gust.mul(1.05).add(0.42).toVar();
       // Two seas that cross, each bent by the longer waves: neither can run on in long parallel streaks.
-      const r1 = wind(r3 ? p.add(r3.xy.mul(0.9)) : p, along(0.26), 0.137, 0.75);
-      const r2 = wind(p.add(r1.xy.mul(0.09)), along(-0.95), 0.33, 0.45);
+      const r1 = wind(p.add(broad.xy.mul(3)).add(r3 ? r3.xy.mul(1.6) : vec2(0)), along(0.26), 0.137, 0.75);
+      const r2 = wind(p.add(r1.xy.mul(0.16)), along(-0.95), 0.33, 0.45);
       if (r3) {
         const r4 = wind(p.add(r2.xy.mul(0.035)), along(0.85), 1.05, 0.28);
         // Ripples of a few centimetres, for the water right below the camera only.
         const r5 = wind(p.add(r2.xy.mul(0.03)), along(-0.35), 2.9, 0.20);
-        slope.addAssign(r1.xy.mul(0.17).add(r2.xy.mul(fade(0.012)).mul(0.22)).add(r3.xy.mul(0.12)).mul(strength));
+        slope.addAssign(r1.xy.mul(0.14).add(r2.xy.mul(fade(0.010)).mul(0.24)).add(r3.xy.mul(0.10)).mul(strength));
         // Calm patches keep their finest ripples; without them the water near the camera looks smeared.
         slope.addAssign(r4.xy.mul(fade(0.05)).mul(0.27).add(r5.xy.mul(fade(0.08)).mul(0.28)).mul(strength.mul(0.5).add(0.5)));
       } else {
@@ -175,7 +180,7 @@ export class NodeOcean {
       }
       // Rings around the bear, the fish and the ice, a little steeper than they are, so that they show among the wind waves. These die down in water that was stirred.
       const moved = this.interactive ? this.interactive.at(p).toVar() : vec4(0), steep = length(moved.xy).toVar();
-      slope.assign(slope.mul(steep.mul(1.6).add(moved.w.mul(0.4)).min(0.45).oneMinus()).add(moved.xy.mul(2).div(steep.mul(1.2).add(1))));
+      slope.assign(slope.mul(steep.mul(1.6).add(moved.w.mul(0.4)).min(0.45).oneMinus()).add(moved.xy.mul(1.8).div(steep.mul(1.3).add(1))));
       const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
 
       // Fresnel averaged over the waves that are too small to draw. They are higher in a gust, so it lies on the far sea as a dark patch between bright calm ones.
@@ -251,10 +256,10 @@ export class NodeOcean {
       const [wx, wz] = WIND, foam = moved.w.toVar();
       If(edge.lessThan(3.2), () => {
         const against = ice.y.mul(-wx).add(ice.z.mul(-wz)).toVar(), wash = edge.sub(sin(time.mul(1.3).add(p.x.mul(1.7)).add(p.y.mul(1.1))).mul(0.05)).sub(height.mul(0.5)).toVar();
-        const patch = smoothstep(0.40, 0.74, r1.z.mul(0.6).add(broad.z.mul(0.4)).add(against.mul(0.20))).toVar();
+        const patch = smoothstep(0.36, 0.70, r1.z.mul(0.6).add(broad.z.mul(0.4)).add(against.mul(0.20))).toVar();
         const pile = exp(wash.max(0).mul(mix(11, 3.6, patch).negate())).mul(patch.mul(0.86).add(0.10));
         const run = vec2(p.x.mul(wx).add(p.y.mul(wz)).sub(time.mul(0.08)).mul(0.045), p.y.mul(wx).sub(p.x.mul(wz)).mul(0.42)).toVar();
-        const streak = smoothstep(0.52, 0.86, texture(this.ripples, run).grad(px.mul(0.3), py.mul(0.3)).z).mul(exp(wash.max(0).mul(-0.9))).mul(smoothstep(2, 3.2, edge).oneMinus()).mul(smoothstep(0.1, 0.8, against.negate())).mul(0.42);
+        const streak = smoothstep(0.46, 0.80, texture(this.ripples, run).grad(px.mul(0.3), py.mul(0.3)).z).mul(exp(wash.max(0).mul(-0.9))).mul(smoothstep(2, 3.2, edge).oneMinus()).mul(smoothstep(0.1, 0.8, against.negate())).mul(0.46);
         foam.assign(max(foam, max(pile, streak)));
       });
       const { swimmer } = this;
@@ -274,12 +279,12 @@ export class NodeOcean {
         color.assign(mix(color, own(OCEAN.churned).mul(1.25), foam.min(1).mul(0.34)));
         const net = (at: Vec2, scale: number) => texture(this.lace, at.mul(scale)).grad(px.mul(scale), py.mul(scale));
         const at = p.sub(vec2(wx, wz).mul(time.mul(0.05))).add(slope.mul(0.05)).add(r2.xy.mul(0.05)).toVar(), wide = net(at, 0.36), close = net(vec2(at.x.mul(0.8).sub(at.y.mul(0.6)), at.x.mul(0.6).add(at.y.mul(0.8))).add(0.37), 1.17).toVar();
-        // Thinner foam keeps only the threads of its net.
-        const left = wide.x.mul(0.64).add(close.x.mul(0.36)).sub(foam.mul(0.94).oneMinus()).toVar();
-        const sheet = smoothstep(0, 0.17, left).toVar(), thick = smoothstep(0.10, 0.62, left.add(close.y.sub(0.5).mul(0.16))).toVar();
+        // Thinner foam keeps only the threads of its net, and around them a film with holes as small as bubbles.
+        const left = wide.x.mul(0.56).add(close.x.mul(0.44)).sub(foam.mul(0.94).oneMinus()).toVar(), holes = smoothstep(0.10, 0.62, close.y.mul(0.55).add(left.mul(1.5)).add(0.12)).toVar();
+        const sheet = smoothstep(0, 0.14, left).mul(holes), film = smoothstep(-0.24, 0.05, left).mul(close.x.mul(0.26)), thick = smoothstep(0.06, 0.46, left.add(close.y.sub(0.5).mul(0.16))).toVar();
         // Light falls on it as on snow, and comes back weaker and bluer where water shows between the bubbles.
-        const shade = sunny.mul(1.5).add(1).clamp(0.6, 1.35).mul(close.y.mul(0.16).add(0.86));
-        const white = vec3(...lit.foam).mul(mix(vec3(0.56, 0.68, 0.76), vec3(1, 1, 1), thick)).mul(shade), veil = sheet.mul(thick.mul(0.56).add(0.34)).toVar();
+        const shade = sunny.mul(1.5).add(1).clamp(0.6, 1.35).mul(close.y.mul(0.22).add(0.83));
+        const white = vec3(...lit.foam).mul(mix(vec3(0.62, 0.74, 0.82), vec3(1, 1, 1), thick)).mul(shade), veil = max(sheet.mul(thick.mul(0.50).add(0.42)), film).toVar();
         color.assign(mix(color, white, veil));
         cover.assign(max(cover, veil));
       });
