@@ -6,7 +6,7 @@ import { centre, depth, floeOf, TOP, type Field, type Floe } from '../sim/floes.
 import type { Walker } from '../sim/walker.ts';
 import type { BearView } from './bear.ts';
 import { weather } from './coat.ts';
-import { SWIMMERS } from './water.ts';
+import { SWIMMERS, swimming } from './water.ts';
 import type { IceView } from './ice.ts';
 
 type F = Node<'float'>; type V2 = Node<'vec2'>; type V4 = Node<'vec4'>;
@@ -124,7 +124,7 @@ export class Tracks {
   private shade(x: number, y: number, z: number, yaw: number, wide: number, long: number, strength: number, nx: number, nz: number, d: number) { if (this.shades.length < SHADES) this.shades.push([x, y, z, yaw, wide, long, strength, 1, nx, nz, d, 0]); }
   /** Call once for each picture, after the ice and all bears. */
   update(field: Field, ice: IceView, tick: number, now: number, eye: Vector3) {
-    for (let k = this.swims; k < SWIMMERS.length; k++) SWIMMERS[k]!.w = 0; this.swims = 0;
+    swimming.value = this.swims; for (let k = this.swims; k < SWIMMERS.length; k++) SWIMMERS[k]!.w = 0; this.swims = 0;
     this.now = now; this.clock.value = now; this.eye.copy(eye); const { place, look, edge } = this.marks, last = LAST * (1 - 0.65 * weather.storm); let n = 0;
     const floes = new Map(field.floes.map((f) => [f.id, { f, c: centre(field, f, tick), lift: ice.bob(field, f, tick, now) - (f.crack ? Math.max(0.12, Math.min(1, (tick - f.crack) / (f.due - f.crack))) * 0.07 : 0) }]));
     const kept = this.prints.filter((p) => floes.has(p.floe) && now - p.born < last && now >= p.born); if (kept.length < this.prints.length) this.prints.splice(0, Infinity, ...kept);

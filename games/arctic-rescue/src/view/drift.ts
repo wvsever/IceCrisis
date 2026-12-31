@@ -4,7 +4,7 @@
  * or is round, further away than any bear jumps.
  */
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
-import { attribute, color, float, mix, positionLocal, positionWorld, sin, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, color, float, Fn, mix, positionLocal, positionWorld, sin, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clouds, frozen, SUNWARD } from '../../../ice-race/src/view/frozen.ts';
@@ -21,7 +21,7 @@ const CLEAR = SWAY + 0.12, FAR = 12.5, REACH = 30, CELL = 58;
 function afloat(deep: number, light: number, snow: number, glacier: boolean) {
   const m = new MeshStandardNodeMaterial({ metalness: 0 }), p = positionLocal, bob = sin(seaTime.mul(1.35).add(p.x.mul(0.9)).add(p.z.mul(1.3))).mul(0.014);
   Object.assign(m, frozen({ snow: float(snow), glow: float(0.06), rough: float(0.22), scale: float(1), deep: color(new Color(deep)), light: color(new Color(light)) } as unknown as Parameters<typeof frozen>[0], glacier, false));
-  m.positionNode = p.add(vec3(0, (swell(p.x as Node<'float'>, p.z as Node<'float'>).x as Node<'float'>).add(bob), 0)); m.shadowSide = DoubleSide; return m;
+  m.positionNode = Fn(() => p.add(vec3(0, (swell(p.x as Node<'float'>, p.z as Node<'float'>).x as Node<'float'>).add(bob), 0)))(); m.shadowSide = DoubleSide; return m;
 }
 
 /** Crumbs of ice on the water, in the attribute `thick` as much of them as gather there. */
@@ -29,7 +29,7 @@ function slush() {
   const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.75, transparent: true, depthWrite: false }), p = positionLocal, q = positionWorld.xz, thick = attribute<'float'>('thick', 'float');
   // Each size of crumbs is turned another way, so the picture that they come from does not show its rows.
   const read = (by: number, a: number) => texture(clouds(), vec2(q.x.mul(Math.cos(a)).sub(q.y.mul(Math.sin(a))), q.x.mul(Math.sin(a)).add(q.y.mul(Math.cos(a)))).mul(by)).z, crumbs = read(1.13, 0.5).mul(0.4).add(read(0.31, 1.3).mul(0.3)).add(read(3.7, 2.2).mul(0.3)), lies = smoothstep(0.6, 0.39, thick.mul(0.34).add(crumbs).sub(0.17).oneMinus());
-  m.positionNode = p.add(vec3(0, swell(p.x as Node<'float'>, p.z as Node<'float'>).x as Node<'float'>, 0));
+  m.positionNode = Fn(() => p.add(vec3(0, swell(p.x as Node<'float'>, p.z as Node<'float'>).x as Node<'float'>, 0)))();
   m.colorNode = vec4(mix(vec3(0.2, 0.42, 0.5), vec3(0.62, 0.74, 0.8), smoothstep(0.45, 0.62, crumbs)), lies.mul(smoothstep(0, 0.35, thick)).mul(0.55)); return m;
 }
 

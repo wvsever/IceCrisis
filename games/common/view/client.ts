@@ -157,6 +157,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   }
   // The rays of that pass follow the sun and the clouds of Ice Race, which stand elsewhere.
   PICTURE.rays = false;
+  if (debug) for (const part of Object.keys(PICTURE) as (keyof typeof PICTURE)[]) if (query.get(part) === '0') PICTURE[part] = false;
   const opening = openGraphics(get('view') as HTMLCanvasElement, requested, requested === 'auto' && losses().length >= 2 ? 'repeated-loss' : '');
 
   // The picture.

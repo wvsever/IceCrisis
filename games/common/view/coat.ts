@@ -1,5 +1,5 @@
 /// <reference path="../../arctic-leap/game/src/assets/meshopt.d.ts" />
-import { BufferAttribute, BufferGeometry, Data3DTexture, DoubleSide, LinearFilter, MathUtils, MeshStandardMaterial, RepeatWrapping, RGBAFormat, SkinnedMesh, Vector3, Vector4, type Camera, type Group, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, Data3DTexture, DoubleSide, LinearFilter, MathUtils, MeshStandardMaterial, RepeatWrapping, RGBAFormat, SkinnedMesh, Sphere, Vector3, Vector4, type Camera, type Group, type Object3D } from 'three';
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 import { attribute, cameraViewMatrix, diffuseColor, float, Fn, fwidth, instanceIndex, materialNormal, materialRoughness, max, mix, normalize, normalLocal, normalView, normalViewGeometry, normalWorldGeometry, positionGeometry, positionLocal, positionViewDirection, positionWorld, property, smoothstep, tangentGeometry, tangentLocal, tangentView, texture, texture3D, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
 import { FINE } from './reflection.ts';
@@ -193,7 +193,9 @@ export class Coat {
     const kit = kitOf(skin, cards), far = (camera: Camera) => eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(here.setFromMatrixPosition(body.matrixWorld)) / size;
     const shell = this.shell = new SkinnedMesh(kit.layer, kit.shell); shell.name = 'coat'; shell.bind(skin.skeleton, skin.bindMatrix); skin.parent!.add(shell); shell.layers.set(FINE); cards.layers.set(FINE);
     skin.geometry = kit.bare; skin.material = kit.skin; cards.geometry = kit.cards; cards.material = kit.lock; cards.visible = true;
-    for (const o of [skin, cards, shell]) { o.userData.coat = this.state; o.frustumCulled = false; o.receiveShadow = true; o.castShadow = o === skin; }
+    for (const o of [skin, cards, shell]) { o.userData.coat = this.state; o.receiveShadow = true; o.castShadow = o === skin; }
+    // One ball around the bear in any pose, so that it is not drawn behind the camera. Left alone, three.js measures the pose it happens to have.
+    skin.geometry.computeBoundingSphere(); const { center, radius } = skin.geometry.boundingSphere!; for (const o of [skin, cards, shell]) { o.boundingSphere = new Sphere(center.clone(), radius * 1.6); o.frustumCulled = true; }
     // After the marks in the snow, so those never lie over its paws.
     body.traverse((o) => { o.renderOrder = 0.7; });
     // How many layers there are is settled just before the bear is drawn: about one for each half pixel of the depth of its coat.

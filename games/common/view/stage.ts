@@ -28,8 +28,10 @@ export class Stage {
     scene.fogNode = finished(); this.sky = skyMaterial(renderer, false, this.direction);
     const ball = new SphereGeometry(900, 40, 24), light = skyMaterial(renderer, true, this.direction), skies = new Scene(); skies.add(new Mesh(ball, light.material));
     const pmrem = new PMREMGenerator(renderer); scene.environment = pmrem.fromScene(skies, 0, 1, 2000).texture; pmrem.dispose(); light.material.dispose(); scene.environmentNode = around(scene.environment) as typeof scene.environmentNode;
-    this.dome = new Mesh(ball, this.sky.material); this.dome.frustumCulled = false; this.dome.renderOrder = -1;
+    this.dome = new Mesh(ball, this.sky.material); this.dome.frustumCulled = false; this.dome.renderOrder = 0.45; this.dome.scale.setScalar(2);
     this.sea = new Mesh(new PlaneGeometry(1400, 1400, 280, 280), waterMaterial(NOISE)); this.sea.rotation.x = -Math.PI / 2; this.sea.receiveShadow = true;
+    // Water and sky come after everything solid, so no work goes into what is hidden behind ice and land.
+    this.sea.renderOrder = 0.4;
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 190 });
     scene.add(this.dome, this.cloud, this.sea, sun, sun.target, this.fill, this.ice.root, this.snow.root, this.bursts.root, this.scenery);
     this.tracks = new Tracks(this.direction); scene.add(this.tracks.root);
@@ -41,7 +43,7 @@ export class Stage {
   /** Real land up to the horizon, in place of the icebergs. The sea then reaches further too, and the air is clear. */
   wide(land: Object3D, camera: PerspectiveCamera) {
     this.scenery.clear(); this.scenery.add(land); sight.land = true; const far = new Mesh(new RingGeometry(690, 13_000, 96, 6), this.sea.material); far.rotation.x = -Math.PI / 2; far.position.y = -0.2; this.scenery.add(far);
-    camera.near = 0.2; camera.far = 16_000; camera.updateProjectionMatrix();
+    this.dome.scale.setScalar(16); camera.near = 0.2; camera.far = 16_000; camera.updateProjectionMatrix();
   }
   /** `storm` is 0 to 1. */
   update(seconds: number, passed: number, camera: PerspectiveCamera, focus: Vector3, storm: number, quality: number) {
