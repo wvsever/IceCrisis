@@ -1,0 +1,19 @@
+# Mission catalogue and authoring
+
+All entries are proposed, not implemented. First qualify The Lost Cub; do not build six competing mission engines.
+
+| Mission | Objective | Distinct mechanic | Stage |
+|---|---|---|---|
+| The Lost Cub | Find one stranded cub and guide it to safe ground | Search cues, escort, safe exit | MVP |
+| Breaking Ice | Evacuate a bear group from fragmenting pack ice | Progressive route loss, multiple targets | Later |
+| Whiteout | Locate missing bears and reach shelter | Visibility, shared navigation cues | Later |
+| Frozen Passage | Guide teammates and targets through a narrow ice route | Coordinated climbing and traversal | Later |
+| The Long Swim | Escort exhausted bears across open water to safe land | Rest stops, exposure management | Later |
+| Arctic Exodus | Evacuate an entire bear group | Multi-stage rescue and escalating weather | Later |
+
+## Mission data contract
+Versioned declarative definition: ID, schema version, ruleset compatibility, seed, topology/map, spawn zones, target IDs and initial status, ordered objective graph, hazard schedule, safe zones, permitted assistance, optional pickups/rest points, failure conditions, timer and accessible cue IDs. Validate before starting; no arbitrary executable scripts or client-supplied mission definitions. Server selects pinned definitions and records digest in replay.
+
+The MVP mission has explicit states: search, establish guide, escort, recovery/regroup as necessary, extraction, resolved. Server alone advances objectives. Target guide transfer and rescue events have stable IDs and idempotent application. The extraction zone must be reachable by cub locomotion, not merely by adult jumps. All required targets enter and remain safely extracted; no double counting or extraction through walls. Stage transitions cannot strand the last required target with no recovery path.
+
+Authoring gates: bounded topology, valid references and spawn safety, objective reachability, deterministic hazard schedule, bot-assisted completion across a seed corpus, human playtest, cue readability and exact-head evidence. Provide scenario fixtures for missing guide, blocked route, teammate rescue, reconnect mid-escort, simultaneous extraction/failure, timer expiry and mission abort. Later mission catalogue is not a release commitment.
