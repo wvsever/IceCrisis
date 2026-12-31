@@ -1,23 +1,8 @@
 name: Ice Race scenery screenshots
 on:
+  # Daily on main and by hand, not on pull requests.
+  workflow_call:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'arctic-engine/**'
-      - '!arctic-engine/**/*.md'
-      - 'games/ice-race/**'
-      - 'games/arctic-leap/game/public/models/**'
-      - 'tools/assets/vite.ts'
-      - '.github/workflows/ice-race-scenery.yml'
-  pull_request:
-    paths:
-      - 'arctic-engine/**'
-      - '!arctic-engine/**/*.md'
-      - 'games/ice-race/**'
-      - 'games/arctic-leap/game/public/models/**'
-      - 'tools/assets/vite.ts'
-      - '.github/workflows/ice-race-scenery.yml'
 permissions:
   contents: read
 concurrency:

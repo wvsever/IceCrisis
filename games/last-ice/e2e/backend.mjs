@@ -1,5 +1,5 @@
 /**
- * Checks in a real browser which graphics the game really uses: node e2e/backend.mjs [folder] [--gpu] [--only=start|whole]
+ * Checks in a real browser which graphics the game really uses: node e2e/backend.mjs [folder] [--gpu] [--only=quick|start|whole]
  * With --gpu on the graphics card in the installed Chrome (or CHANNEL=msedge); without it in software, with Playwright's Chromium.
  * WebGPU has to be there. Without it the checks fail; nothing is skipped. Needs a build in dist/. In software most checks use low graphics; one makes every shader of both levels on high graphics, with WebGPU only: WebGL 2 in software does not survive both levels.
  * The game does not choose a software WebGPU by itself, only when it is asked to. So only --gpu can show that it chooses WebGPU for a player.
@@ -8,7 +8,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { launch, listen, options, seen, serve, SOFTWARE, witness } from './browser.mjs';
 
-const { words, gpu = false, only } = options({ gpu: true, only: ['start', 'whole'] }), folder = resolve(words[0] ?? 'test-results/backend');
+const { words, gpu = false, only } = options({ gpu: true, only: ['quick', 'start', 'whole'] }), folder = resolve(words[0] ?? 'test-results/backend');
 await mkdir(folder, { recursive: true });
 const results = [], record = { schema: 1, graphics: gpu ? 'graphics card' : 'software', browser: null, results };
 let failed = 0;
@@ -121,10 +121,10 @@ let browser, server;
 try {
   browser = await launch({ gpu }); record.browser = browser.version();
   server = await serve(); const blank = await browser.newPage();
-  if (only !== 'whole') for (const c of cases) await play(browser, blank, server.url, c);
-  if (only !== 'start') for (const want of gpu ? ['webgpu', 'webgl2'] : ['webgpu']) await whole(browser, server.url, want);
-  if (only !== 'whole') await lose(browser, server.url, { id: 'loss-webgpu', query: '?debug&backend=webgpu' });
-  if (gpu && only !== 'whole') await lose(browser, server.url, { id: 'loss-auto', query: '?debug', after: 'webgl2' });
+  if (only !== 'whole') for (const c of cases) if (only !== 'quick' || c.id === 'webgpu') await play(browser, blank, server.url, c);
+  if (!only || only === 'whole') for (const want of gpu ? ['webgpu', 'webgl2'] : ['webgpu']) await whole(browser, server.url, want);
+  if (!only || only === 'start') await lose(browser, server.url, { id: 'loss-webgpu', query: '?debug&backend=webgpu' });
+  if (gpu && (!only || only === 'start')) await lose(browser, server.url, { id: 'loss-auto', query: '?debug', after: 'webgl2' });
 } catch (e) { check(false, String(e)); }
 finally { await browser?.close(); server?.stop(); await writeFile(join(folder, 'backend.json'), JSON.stringify({ ...record, failed }, null, 2) + '\n'); }
 console.log(failed ? `${failed} checks failed` : 'all checks passed');

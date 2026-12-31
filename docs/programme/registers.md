@@ -101,3 +101,4 @@ Answered on 31 December 2026:
 - The saved Frost evidence stays in the shared project files only, and nothing of it is published.
 - The editable Blender file of the approved bear was found on the owner's computer and copied to the shared project files. Its [manifest](../../3d-factory/development/assets/polar-bear-cub/9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad/manifest.json) is in Git.
 - Large files are not stored in Git. [Decision 0006](../architecture/decisions/0006-large-files-stay-out-of-git.md) has the rule and the limits.
+- Workflows of single finished bear experiments are deleted; folders, evidence and history stay. PB-03, PB-11 and PB-12 keep theirs, because they also test shared code.
