@@ -469,6 +469,96 @@
      "sha256": "5f099178dde6925f2ec1c035d84a36c5c4bbe24bef6879978292e2013bb6e115"
     }
    ]
+  },
+  {
+   "part": "last-ice-1",
+   "good": true,
+   "commit": "0e3114280bab492685d90ab2f1a68aff4407afd8",
+   "changed": [],
+   "graphics": "software WebGPU (SwiftShader)",
+   "taken": "2026-12-31T22:23:42.507Z",
+   "pictures": [
+    {
+     "file": "01-shore.png",
+     "bytes": 1304090,
+     "width": 1280,
+     "height": 720,
+     "sha256": "90e4b3e43f42b994108790ebf7bd93749b0475fe55c47d29d3eeb98654fa001f"
+    },
+    {
+     "file": "04-beach.png",
+     "bytes": 1196547,
+     "width": 1280,
+     "height": 720,
+     "sha256": "aa2bac2266e95c224c938048939c00ac181d2ee508bcab570fb6d1bc30542d3f"
+    },
+    {
+     "file": "07-hall.png",
+     "bytes": 1237917,
+     "width": 1280,
+     "height": 720,
+     "sha256": "ccb1b67271f550f28636fbc669eda3d9d76c7397e72d8aa66996dcf38ce6cb4a"
+    },
+    {
+     "file": "12-pool.png",
+     "bytes": 1177567,
+     "width": 1280,
+     "height": 720,
+     "sha256": "c471f864dde286b6c64d7e8f35e2a7e853e925209c1bd111fefbbfaf9d793794"
+    },
+    {
+     "file": "18-station.png",
+     "bytes": 1265607,
+     "width": 1280,
+     "height": 720,
+     "sha256": "759fec290dc8bb34f7a40c3933b5349707e8321cd0aa3e2c5ee63e0266af4a40"
+    }
+   ]
+  },
+  {
+   "part": "last-ice-2",
+   "good": true,
+   "commit": "0e3114280bab492685d90ab2f1a68aff4407afd8",
+   "changed": [],
+   "graphics": "software WebGPU (SwiftShader)",
+   "taken": "2026-12-31T22:16:28.964Z",
+   "pictures": [
+    {
+     "file": "01-thin.png",
+     "bytes": 1347869,
+     "width": 1280,
+     "height": 720,
+     "sha256": "ec1749b57d4dec48871b266e5bb9feb3ab0b77f66492758948e1ca10762cd3a7"
+    },
+    {
+     "file": "04-deck.png",
+     "bytes": 1375334,
+     "width": 1280,
+     "height": 720,
+     "sha256": "31b4c4628af2b8b39f17a0c724df7783b8daebbfa0ca267ac1724c5e6c10f735"
+    },
+    {
+     "file": "05-hold.png",
+     "bytes": 1332423,
+     "width": 1280,
+     "height": 720,
+     "sha256": "6fe3bb93464e2aa89ac194b80cf8d9bef79d47a38cd302711966b8ad8c3a3fa9"
+    },
+    {
+     "file": "07-engine.png",
+     "bytes": 1318301,
+     "width": 1280,
+     "height": 720,
+     "sha256": "c93aac1b68c698e4e4a40380e194816d56a238f7460f6fc3698279cad3d0db38"
+    },
+    {
+     "file": "10-bridge.png",
+     "bytes": 1175632,
+     "width": 1280,
+     "height": 720,
+     "sha256": "70170db501a673807090ad3fff3848588eefb67ec9acd041c76866f1620dbf5a"
+    }
+   ]
   }
  ]
 }

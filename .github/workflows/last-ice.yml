@@ -2,7 +2,12 @@ name: Last Ice
 on:
   pull_request:
     paths:
-      - 'arctic-engine/**'
+      - 'arctic-engine/assets/**'
+      - 'arctic-engine/audio/**'
+      - 'arctic-engine/camera/**'
+      - 'arctic-engine/core/**'
+      - 'arctic-engine/input/**'
+      - 'arctic-engine/tsl/**'
       - '!arctic-engine/**/*.md'
       - 'games/last-ice/**'
       - 'games/arctic-leap/game/public/models/**'
