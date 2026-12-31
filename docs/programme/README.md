@@ -129,6 +129,7 @@ Their numbers stay valid for what they started. New work in this programme uses 
 | Pull request | Workstream | State |
 |---|---|---|
 | [#956](https://github.com/wvsever/IceCrisis/pull/956) | REFAC-00 | Open |
+| [#957](https://github.com/wvsever/IceCrisis/pull/957) | AF-R03 step 1 | Merged |
 
 Add a row when you open one and set the state when it is merged. GitHub is right when this table disagrees.
 
