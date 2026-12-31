@@ -1,4 +1,4 @@
-import { SPECTRAL_GRID } from './ocean-spectrum';
+import { SPECTRAL_GRID, SPECTRAL_PATCH_METRES } from './ocean-spectrum';
 
 // Experimental 32x32 inverse FFT. One invocation owns one complete line in
 // private storage. This bounded serial-per-line implementation is a correctness
@@ -70,3 +70,29 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   }
 }`;
 }
+
+
+/**
+ * Generate a periodic, world-oriented packed surface map from the real inverse
+ * FFT field. Each texel stores (normal.x, normal.y, normal.z, heightMetres).
+ * The normal is the central-difference normal of the sampled height field,
+ * not the exact derivative of the continuous Fourier reconstruction.
+ * X and Z match the game's horizontal world axes; Y is up.
+ */
+export const OCEAN_SURFACE_MAP_WGSL = /* wgsl */ `
+@group(0) @binding(0) var<storage, read> field: array<vec2f>;
+@group(0) @binding(1) var<storage, read_write> surface: array<vec4f>;
+fn heightAt(x: u32, z: u32) -> f32 {
+  return field[(z % ${N}u) * ${N}u + (x % ${N}u)].x;
+}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  let index = id.x;
+  if (index >= ${N*N}u) { return; }
+  let x = index % ${N}u;
+  let z = index / ${N}u;
+  let inverseTwoStep = ${N/(2*SPECTRAL_PATCH_METRES)}f;
+  let dx = (heightAt(x+1u,z)-heightAt(x+${N-1}u,z))*inverseTwoStep;
+  let dz = (heightAt(x,z+1u)-heightAt(x,z+${N-1}u))*inverseTwoStep;
+  surface[index] = vec4f(normalize(vec3f(-dx,1.0,-dz)),field[index].x);
+}`;
