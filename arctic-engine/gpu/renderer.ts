@@ -1,7 +1,6 @@
 import { LinearSRGBColorSpace, NoToneMapping, PCFShadowMap, setConsoleFunction } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { inOrder } from './order.ts';
-import { closePicture, openPicture, PICTURE } from '../picture/picture.ts';
 
 export type Backend = 'webgpu' | 'webgl2';
 export type Requested = 'auto' | Backend;
@@ -32,6 +31,13 @@ export interface Graphics extends Opened {
 }
 /** Only what was opened, as plain data. */
 export const describe = ({ backend, requested, reason, gpu, features, limits }: Opened): Opened => ({ backend, requested, reason, gpu, features, limits });
+export interface GraphicsSettings {
+  /** False when something else smooths the edges on WebGPU, such as a last pass: the canvas then needs no samples of its own. */ smooth?: boolean;
+  /** The game puts only a finished picture on the canvas, with both backends: the canvas then has no samples and no depth. */ bare?: boolean;
+  /** Sets up what WebGPU needs before the first picture, such as a last pass. When it throws, 'auto' goes on with WebGL 2. */ opened?(renderer: WebGPURenderer): void;
+  /** A graphics card that does not answer within so many milliseconds is passed over. */ patience?: number;
+  /** Whether WebGPU may be drawn in software. Usually only for who asks for WebGPU, as in a check. */ software?: boolean;
+}
 
 class Refusal extends Error {
   readonly reason: string;
@@ -74,10 +80,10 @@ const LIMITS = ['maxStorageBuffersPerShaderStage', 'maxStorageTexturesPerShaderS
 type Limit = (typeof LIMITS)[number];
 const wishes = ({ features, limits }: GPUAdapter): GPUDeviceDescriptor => ({ requiredFeatures: EXTRAS.filter((f) => features.has(f)) as GPUFeatureName[], requiredLimits: Object.fromEntries(LIMITS.filter((l) => limits[l] !== undefined).map((l) => [l, limits[l]])) });
 
-async function openWebGPU(canvas: HTMLCanvasElement, software: boolean): Promise<Started> {
+async function openWebGPU(canvas: HTMLCanvasElement, { smooth = true, bare = false, opened: ready, patience = 5000, software = false }: GraphicsSettings): Promise<Started> {
   if (!isSecureContext) throw new Refusal('insecure-context');
   if (!navigator.gpu) throw new Refusal('api-unavailable');
-  let late = false, device: GPUDevice | undefined, timer = 0;
+  let late = false, device: GPUDevice | undefined, started: Started | undefined, timer = 0;
   const work = async () => {
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new Refusal('adapter-unavailable');
@@ -90,27 +96,27 @@ async function openWebGPU(canvas: HTMLCanvasElement, software: boolean): Promise
       console.info('WebGPU without extras:', e); return (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))!.requestDevice();
     }).catch((e: unknown) => { throw new Refusal('device-unavailable', e); });
     if (late) { device.destroy(); throw new Refusal('timed-out'); }
-    const gone = device.lost.then((i) => `WebGPU: ${i.reason}: ${i.message}`), renderer = new WebGPURenderer({ canvas, device, antialias: !PICTURE.picture, alpha: false, powerPreference: 'high-performance' });
+    const gone = device.lost.then((i) => `WebGPU: ${i.reason}: ${i.message}`), renderer = new WebGPURenderer({ canvas, device, antialias: smooth && !bare, depth: !bare, alpha: false, powerPreference: 'high-performance' });
     await Promise.race([renderer.init(), gone.then(() => { throw new Refusal('device-lost'); })]);
     if (real(renderer) !== 'webgpu') throw new Refusal('initialization-failed');
     const mine = device;
     // Takes the canvas now, while there is still a way back.
     renderer.getContext();
-    const opened = finish(renderer, { gpu: [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ') || 'unknown', features: [...device.features].sort(), limits: Object.fromEntries(LIMITS.map((l) => [l, mine.limits[l]])) }, gone, () => mine.destroy());
-    // The scene then has its own picture with smooth edges, and the canvas needs none.
-    if (PICTURE.picture) openPicture(renderer);
-    return opened;
+    if (late) throw new Refusal('timed-out');
+    started = finish(renderer, { gpu: [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ') || 'unknown', features: [...device.features].sort(), limits: Object.fromEntries(LIMITS.map((l) => [l, mine.limits[l]])) }, gone, () => mine.destroy());
+    ready?.(renderer);
+    return started;
   };
   try {
-    return await Promise.race([work(), new Promise<never>((_, no) => { timer = window.setTimeout(() => { late = true; no(new Refusal('timed-out')); }, PATIENCE); })]);
-  } catch (e) { late = true; closePicture(); device?.destroy(); throw e instanceof Refusal ? e : new Refusal('initialization-failed', e); }
+    return await Promise.race([work(), new Promise<never>((_, no) => { timer = window.setTimeout(() => { late = true; no(new Refusal('timed-out')); }, patience); })]);
+  } catch (e) { late = true; if (started) started.close(); else device?.destroy(); throw e instanceof Refusal ? e : new Refusal('initialization-failed', e); }
   finally { clearTimeout(timer); }
 }
 
-async function openWebGL(canvas: HTMLCanvasElement): Promise<Started> {
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
+async function openWebGL(canvas: HTMLCanvasElement, { bare = false }: GraphicsSettings): Promise<Started> {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: !bare, powerPreference: 'high-performance' });
   if (!gl) throw new Refusal('webgl2-unavailable');
-  const renderer = new WebGPURenderer({ canvas, context: gl, forceWebGL: true, antialias: true, alpha: false });
+  const renderer = new WebGPURenderer({ canvas, context: gl, forceWebGL: true, antialias: !bare, depth: !bare, alpha: false });
   await renderer.init();
   if (real(renderer) !== 'webgl2') throw new Refusal('initialization-failed');
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
@@ -121,13 +127,13 @@ async function openWebGL(canvas: HTMLCanvasElement): Promise<Started> {
  * Starts drawing on `canvas`: WebGPU, or WebGL 2 where that is not there. Who asks for one of them gets that one or an error.
  * `avoid` is a reason to pass over WebGPU, which counts for 'auto' only.
  */
-export async function openGraphics(canvas: HTMLCanvasElement, requested: Requested, avoid = ''): Promise<Graphics> {
+export async function openGraphics(canvas: HTMLCanvasElement, requested: Requested, avoid = '', settings: GraphicsSettings = {}): Promise<Graphics> {
   const tell = (reason: string, backend = '', gpu = '') => { Object.assign(canvas.dataset, { backend, backendRequested: requested, backendReason: reason, gpu }); };
   let reason = requested === 'webgl2' ? 'explicit-webgl2' : avoid;
   try {
     if (requested === 'webgpu' || !reason) {
       try {
-        const opened = await openWebGPU(canvas, requested === 'webgpu'); reason = 'native-webgpu'; tell(reason, 'webgpu', opened.gpu);
+        const opened = await openWebGPU(canvas, { software: requested === 'webgpu', ...settings }); reason = 'native-webgpu'; tell(reason, 'webgpu', opened.gpu);
         return { ...opened, canvas, backend: 'webgpu', requested, reason };
       } catch (e) {
         reason = (e as Refusal).reason;
@@ -135,7 +141,7 @@ export async function openGraphics(canvas: HTMLCanvasElement, requested: Request
         console.info(`WebGPU is not used: ${reason}`); canvas = renew(canvas);
       }
     }
-    const opened = await openWebGL(canvas); tell(reason, 'webgl2', opened.gpu);
+    const opened = await openWebGL(canvas, settings); tell(reason, 'webgl2', opened.gpu);
     return { ...opened, canvas, backend: 'webgl2', requested, reason };
   } catch (e) { tell(e instanceof Refusal ? e.reason : 'initialization-failed'); throw e; }
 }

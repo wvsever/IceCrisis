@@ -1,9 +1,10 @@
 /// <reference path="./development-content.d.ts" />
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 import { prepare } from '../../ice-race/src/view/prepare.ts';
-import { PICTURE } from '../../ice-race/src/view/picture.ts';
 import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
-import { openGraphics, type Graphics, type Requested } from '../../ice-race/src/view/renderer.ts';
+import { openPicture, partsWithout } from '../../ice-race/src/view/picture.ts';
+import { describe, openGraphics, type Graphics, type Requested } from '../../ice-race/src/view/renderer.ts';
 import { Connection, ticket, type Status } from '../net/connection.ts';
 import { Pilot, type Model, type Pose } from '../net/pilot.ts';
 import { openLand, type Afloat } from 'virtual:development-content';
@@ -152,10 +153,9 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     if (reload) { location.reload(); return; }
     graphics?.close(); trouble = 'The graphics stopped working. Close other programs and try again.'; note(''); get('menu').hidden = get('retry').hidden = false;
   } });
-  // The rays of that pass follow the sun and the clouds of Ice Race, which stand elsewhere.
-  PICTURE.rays = false;
-  if (debug) for (const part of Object.keys(PICTURE) as (keyof typeof PICTURE)[]) if (query.get(part) === '0') PICTURE[part] = false;
-  const opening = openGraphics(get('view') as HTMLCanvasElement, requested, avoid);
+  // The last pass, or without some of it to measure what that costs. It gets no air, so it has no rays: those need the shadows of clouds.
+  const off = (part: string) => debug && query.get(part) === '0', lastPass = off('picture') ? {} : { smooth: false, opened: (r: WebGPURenderer) => { openPicture(r, { parts: partsWithout(off), apart: debug && query.has('apart') }); } };
+  const opening = openGraphics(get('view') as HTMLCanvasElement, requested, avoid, lastPass);
 
   // The picture.
   let placed: { x: number; y: number; wide: number }[] = [], boxes: DOMRect[] = [], boxesDue = 0;
@@ -251,7 +251,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     // Someone who comes back is announced first: getting everything ready can keep the page busy for longer than the server keeps a bear.
     if (invited() && ticket(game.id, invited()!)) await Promise.race([welcome, new Promise((done) => setTimeout(done, 3000))]);
     note('Loading…'); const loading = loadModels(); loading.catch(() => {});
-    const g = graphics = await opening; void g.lost.then((why) => lost(why)); void g.fault.then((what) => { fault = what; if (frames < 3) lost(what); }); resize();
+    const g = graphics = await opening; void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3) lost(what); }); resize();
     const s = new Stage(g.renderer, (openLand && game.land.sun) || game.sun), m = await loading; await game.furnish(s, m);
     if (openLand) { note('Loading the landscape…'); const l = await openLand(new URL('content/package/', document.baseURI).href, { at: game.land.at, eyes: game.land.eyes, keep: game.land.keep, scale: g.backend === 'webgpu' ? 1 : 2 }); s.wide(l.root, camera); land = l.receipt; }
     s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.bursts.add(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6); };
@@ -267,7 +267,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   const back = invited(); if (back && ticket(game.id, back)) enter(back);
   if (debug) (window as unknown as { game: unknown }).game = {
     get room() { return room; }, get still() { return still; }, set still(v: typeof still) { still = v; frames = 0; }, get me() { return me; }, get pilot() { return pilot; }, get camera() { return camera; }, turn: turnBy, get stage() { return stage; }, get renderer() { return graphics?.renderer; },
-    get graphics() { return { backend: graphics?.backend ?? null, requested, reason: graphics?.reason ?? '', gpu: graphics?.gpu ?? '', frames, failure, fault, ratio: ratio(), quality: quality(), land }; },
+    get graphics() { return { backend: null, requested, reason: '', gpu: '', ...(graphics && describe(graphics)), frames, failure, fault, ratio: ratio(), quality: quality(), land }; },
     /** Plays by itself, for checks. */ press: (codes: string[]) => { held.clear(); for (const c of codes) held.add(c); }, face: (a: number) => { yaw = a; free = 9; }, get pitch() { return pitch; }, set pitch(v: number) { pitch = v; },
   };
 }

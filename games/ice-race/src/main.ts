@@ -23,11 +23,11 @@ import { LIVE } from './view/live.ts';
 import { DROP } from './view/jets.ts';
 import { MIRROR } from './view/mirror.ts';
 import { ORDER } from './view/order.ts';
-import { PICTURE } from './view/picture.ts';
+import { withLastPass } from './view/last-pass.ts';
 import { prepare } from './view/prepare.ts';
 import { RaceCamera } from './view/race-camera.ts';
 import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
-import { openGraphics, type Graphics, type Requested } from './view/renderer.ts';
+import { describe, openGraphics, type Graphics, type Requested } from './view/renderer.ts';
 import { settingOf } from './view/settings.ts';
 import { CLEAR } from './view/see-through.ts';
 import { foamTexture, SPRAY, Spray } from './view/spray.ts';
@@ -122,7 +122,8 @@ if ((query.has('debug') || captureMode) && query.get('spray') === '0') SPRAY.on 
 if ((query.has('debug') || captureMode) && query.get('air') === '0') AIR.on = false;
 const furry = !(query.has('debug') || captureMode) || query.get('fur') !== '0';
 if (query.has('debug') && query.get('clear') === '0') CLEAR.on = false;
-if (query.has('debug') || captureMode) for (const part of Object.keys(PICTURE) as (keyof typeof PICTURE)[]) if (query.get(part) === '0') PICTURE[part] = false;
+// The last pass or one of its parts: `?debug&picture=0`, and in the same way contact, rays, glare and grade. `apart` gives each part a compute pass with its name.
+const testing = query.has('debug') || captureMode, lastPass = withLastPass((part) => testing && query.get(part) === '0', testing && query.has('apart'));
 if (query.has('debug') || captureMode) for (const [part, what] of [['order', ORDER], ['kept', KEPT], ['together', TOGETHER]] as const) if (query.has(part)) what.on = query.get(part) !== '0';
 /**
  * Drawing has stopped, the race has not. A reload brings everything back, and also the boat, as the server keeps it for two seconds.
@@ -142,7 +143,7 @@ const { lost, avoid } = recovery({ key: 'ice-race:graphics', requested, backend:
 } });
 /** Someone who cannot see the race must not keep a place in it, least of all as the host. */
 function quit() { join.disabled = true; connection?.close(); }
-const opening = openGraphics(get<HTMLCanvasElement>('view'), requested, avoid);
+const opening = openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, lastPass);
 opening.catch(() => { /* Handled where it is awaited. */ });
 
 // ---- Keys ----
@@ -339,7 +340,7 @@ async function show(loading: Promise<Models | null>) {
   if (connection) await Promise.race([welcome, new Promise((done) => setTimeout(done, 1500))]);
   const g = graphics = await opening; FUR.on = furry && g.backend === 'webgpu'; void g.lost.then((why) => lost(why)); resize();
   // Before the first picture there is still time for another way to draw.
-  void g.fault.then((what) => { fault = what; if (!drawn) lost(what, true); });
+  g.faults((what) => { fault ||= what; if (!drawn) lost(what, true); });
   await build(course);
 }
 function broken(e: unknown) {
@@ -351,7 +352,7 @@ function broken(e: unknown) {
 }
 if (captureMode) course = courseOf(query.get('course')) ?? course;
 show(loadModels(() => {}).catch((e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); return null; })).catch(broken);
-if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, get renderer() { return graphics?.renderer; }, get graphics() { return { backend: graphics?.backend ?? null, requested, reason: graphics?.reason ?? '', gpu: graphics?.gpu ?? '', frames, failure, fault }; }, get course() { return course; }, courses: COURSES, pointAt: (s: number, side = 0) => course.pointAt(s, side), views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => course.FISH.map((_, n) => leapAt(course, n, tick)) };
+if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, get renderer() { return graphics?.renderer; }, get graphics() { return { backend: null, requested, reason: '', gpu: '', ...(graphics && describe(graphics)), frames, failure, fault }; }, get course() { return course; }, courses: COURSES, pointAt: (s: number, side = 0) => course.pointAt(s, side), views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => course.FISH.map((_, n) => leapAt(course, n, tick)) };
 
 /** Fixed-camera, fixed-time evidence from the actual game renderer, with no menus or HUD. */
 if (captureMode) {

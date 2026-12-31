@@ -14,7 +14,7 @@ import { Ready } from './view/light-ready';
 import { prepare, SHARE } from './view/light-shade';
 import { LITE } from './view/materials';
 import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
-import { openGraphics, type Graphics, type Requested } from './view/renderer';
+import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { HEART_COLORS } from './view/things';
 import { World } from './view/world';
 
@@ -44,7 +44,9 @@ const { lost, avoid } = recovery({ key: 'last-ice:graphics', requested, backend:
   if (reload) { location.reload(); return; }
   menu.hidden = false; hud.hidden = true; busy(true); start.textContent = 'The graphics card has stopped'; $('pitch').textContent = 'Reload the page to go on where the game was last saved.';
 } });
-const opening = openGraphics(canvas, requested, avoid).then((g) => { graphics = g; renderer = g.renderer; canvas = g.canvas; prepare(renderer); ready = new Ready(renderer); aim(canvas); void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3 || (g.backend === 'webgpu' && requested === 'auto' && (preparing || frames < shownAt + 3))) lost(what, true); }); return g; });
+/** The light pipeline makes the shadows, the order and the exposure itself. */
+function own(r: WebGPURenderer) { r.shadowMap.enabled = false; r.setOpaqueSort(null); r.toneMappingExposure = 0.92; }
+const opening = openGraphics(canvas, requested, avoid, { bare: true }).then((g) => { graphics = g; renderer = g.renderer; canvas = g.canvas; own(renderer); prepare(renderer); ready = new Ready(renderer); aim(canvas); void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3 || (g.backend === 'webgpu' && requested === 'auto' && (preparing || frames < shownAt + 3))) lost(what, true); }); return g; });
 opening.catch((error: unknown) => {
   failure = String(error); console.error(error); start.textContent = 'This browser cannot draw 3D';
   $('pitch').textContent = 'Last Ice needs WebGPU or WebGL 2. Turn on hardware acceleration in the browser settings, or try another browser.';
@@ -336,7 +338,7 @@ Promise.all([loadModels((part) => { if (!failure) start.textContent = `Loading $
   if (await open(stored.save)) welcome(stored.save ? 'Continue' : 'Start');
   if (debug) Object.assign(window, { lastIce: {
     get game() { return game; }, get world() { return world; }, get bear() { return bear; }, get prints() { return prints; }, follow, script, light: SHARE, get renderer() { return renderer; },
-    get graphics() { return { backend: graphics.backend, requested, reason: graphics.reason, gpu: graphics.gpu, frames, failure, fault }; },
+    get graphics() { return { ...describe(graphics), frames, failure, fault }; },
     /** Runs a recorded input at some steps per picture. */
     run(inputs: Input[], perFrame: number) { menu.hidden = true; hud.hidden = false; script.push(...inputs); scripted = perFrame; },
     load(level: number) { return open(undefined, level); },

@@ -3,13 +3,12 @@
  * They stand for walls of a thousand metres that are some kilometres away; here everything is about an eighth of that size, and as much nearer.
  */
 import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3 } from 'three';
-import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node } from 'three/webgpu';
+import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node, type WebGPURenderer } from 'three/webgpu';
 import { abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, length, max, mix, normalize, normalView, normalWorldGeometry, output, positionWorld, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { sunThrough } from '../sky/drift.ts';
-import { FILM, horizon, shownOf } from '../picture/film.ts';
+import { horizon, passOf, shownOf } from '../picture/film.ts';
 import { clouds } from '../ice/frozen.ts';
 import { DAY, NOW } from '../sky/light.ts';
-import { PICTURE } from '../picture/picture.ts';
 
 /** Where the sun stands in Ice Race by day. */
 const SUNLIGHT = DAY.sun;
@@ -229,7 +228,8 @@ type Vec3 = Node<'vec3'>;
 /** Sunlight that the other mountains hold back. It lies in the geometry, as the shadow map only covers the boats. */
 class Lit extends PhysicalLightingModel {
   override direct(data: Parameters<PhysicalLightingModel['direct']>[0], builder: Parameters<PhysicalLightingModel['direct']>[1]) {
-    let held = varying(attribute<'vec4'>('light', 'vec4')).x as Node<'float'>; if (FILM.open && PICTURE.rays) held = held.mul(sunThrough(positionWorld as Vec3));
+    let held = varying(attribute<'vec4'>('light', 'vec4')).x as Node<'float'>; // The last pass then darkens the air in the shadow of the same clouds.
+    if (passOf(builder.renderer as WebGPURenderer)?.rays) held = held.mul(sunThrough(positionWorld as Vec3));
     super.direct({ ...data, lightColor: (data.lightColor as Vec3).mul(held) }, builder);
   }
 }

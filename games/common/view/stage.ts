@@ -1,7 +1,7 @@
 import { DirectionalLight, Group, HemisphereLight, Mesh, type Object3D, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, SphereGeometry, Vector3 } from 'three';
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
 import { NOISE } from '../../ice-race/src/view/noise.ts';
-import { lastPass } from '../../ice-race/src/view/picture.ts';
+import { drawScene, pictureOf } from '../../ice-race/src/view/picture.ts';
 import { skyMaterial } from '../../ice-race/src/view/sky.ts';
 import type { Models } from './assets.ts';
 import { Bursts, Snow } from './drops.ts';
@@ -34,7 +34,7 @@ export class Stage {
     this.sea.renderOrder = 0.4;
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 190 }); for (const layer of [0, FINE, SHADE]) sun.shadow.camera.layers.enable(layer);
     scene.add(this.dome, this.cloud, this.sea, sun, sun.target, this.fill, this.ice.root, this.snow.root, this.bursts.root, this.scenery);
-    this.tracks = new Tracks(this.direction); scene.add(this.tracks.root);
+    this.tracks = new Tracks(this.direction, !!pictureOf(renderer)?.parts.contact); scene.add(this.tracks.root);
   }
   /** Icebergs that stand still: x, z, size and turn of each. */
   bergs(models: Models, places: readonly (readonly [number, number, number, number])[]) {
@@ -57,6 +57,6 @@ export class Stage {
   }
   /** Draws one picture, with everything that has to be drawn before it. */
   render(camera: PerspectiveCamera) {
-    const { renderer, scene } = this; this.shore.draw(renderer); this.ice.grade(camera.position, 1); this.reflection.render(renderer, scene, camera, this.sun, [this.sea, this.snow.root, this.bursts.root, this.tracks.root]); this.ice.grade(camera.position); const last = lastPass(); if (last) last.draw(scene, camera); else renderer.render(scene, camera);
+    const { renderer, scene } = this; this.shore.draw(renderer); this.ice.grade(camera.position, 1); this.reflection.render(renderer, scene, camera, this.sun, [this.sea, this.snow.root, this.bursts.root, this.tracks.root]); this.ice.grade(camera.position); drawScene(renderer, scene, camera);
   }
 }
