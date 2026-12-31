@@ -134,7 +134,6 @@ Their numbers stay valid for what they started. New work in this programme uses 
 | [#961](https://github.com/wvsever/IceCrisis/pull/961) | AF-R01 step 0 | Merged |
 | [#963](https://github.com/wvsever/IceCrisis/pull/963) | AF-R01 step 1 | Merged |
 | [#964](https://github.com/wvsever/IceCrisis/pull/964) | AF-R01 step 2 | Open |
-| [#970](https://github.com/wvsever/IceCrisis/pull/970) | AE-08 steps 1 and 2 | Merged |
 
 Add a row when you open one and set the state when it is merged. GitHub is right when this table disagrees.
 
