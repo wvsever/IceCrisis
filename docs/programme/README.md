@@ -14,7 +14,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | ID | What | Waits for | State |
 |---|---|---|---|
 | REFAC-00 | Architecture, plans and statements | - | Merged: [#956](https://github.com/wvsever/IceCrisis/pull/956) |
-| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: step 1 merged in [#958](https://github.com/wvsever/IceCrisis/pull/958) |
+| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: steps 1 and 2 and the trial of step 3 merged, steps 4 and 5 and light checks on pull requests in [#972](https://github.com/wvsever/IceCrisis/pull/972) |
 | [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | - | Merged: package, contracts and import check in [#965](https://github.com/wvsever/IceCrisis/pull/965), first drawing files in [#973](https://github.com/wvsever/IceCrisis/pull/973) |
 | [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | - | In progress |
 | [AE-03](statements/AE-03.md) | Shared TSL functions | - | In progress: optics, film, haze, finishes and shared values merged in [#978](https://github.com/wvsever/IceCrisis/pull/978); Arctic Leap uses the shared optics and value noise |
@@ -26,7 +26,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | In progress: steps 1 and 2, the move, in [#970](https://github.com/wvsever/IceCrisis/pull/970) |
 | [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Waiting |
 | [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | In progress: step 1, the [baseline](baselines/README.md), closed by the owner; step 2 merged; steps 3 to 6 open |
-| [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | In progress: steps 0 to 4 merged, the code is in `3d-factory/`; next: 4b of the [plan](../../3d-factory/docs/extraction-plan.md#steps) |
+| [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | Steps 0 to 4b merged, the code is in `3d-factory/`. Left: step 7 of the [plan](../../3d-factory/docs/extraction-plan.md#steps), after AF-R03 and AF-R04 |
 | [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | Steps 1 and 2 merged, [the index](../../tools/assets/README.md); step 3 waits for AE-09 |
 | [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | - | In progress |
 | [AF-R05](statements/AF-R05.md) | Remote requests that really run | - | In progress: gateway switched on, with a second route, in [#962](https://github.com/wvsever/IceCrisis/pull/962); the first real request is open |

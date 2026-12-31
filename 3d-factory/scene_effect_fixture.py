@@ -3,8 +3,10 @@ import hashlib
 import json
 import struct
 import subprocess
+import sys
 import zlib
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parent / "release"))  # dormant release code
 from test_integrated_lifecycle import fixture
 
 HERE=Path(__file__).resolve().parent

@@ -9,7 +9,7 @@ permission, stage mutation or production write is introduced.
 | --- | --- | --- |
 | blender.render | PB-11 render_matched / PB-08 grooming review | Exact DEV original master, six views x cards-on/off/clay; independent hosted job; no browser evidence |
 | model.validate | stage resolver, validateCandidate, verifyLevels | Exact listed bytes, candidate structure and regenerated LOD verification; independent hosted job |
-| model.assemble | arctic-leap-pb11-assembly.yml and arctic-leap-fr2-01-coat-integration.yml | Blocked: existing dispatch accepts no pinned producer commit or correlation inputs. Do not dispatch main as a substitute for a pinned component closure. FR2-01 owns producer selection. |
+| model.assemble | arctic-leap-pb11-assembly.yml | Blocked: existing dispatch accepts no pinned producer commit or correlation inputs. Do not dispatch main as a substitute for a pinned component closure. FR2-01 owns producer selection. |
 
 The qualification fixture selects registered DEV revision
 e2b7ec1689c2fe05ddf0c4c14af29b432ba9a34bcf201d95e37883db7dc19de9
