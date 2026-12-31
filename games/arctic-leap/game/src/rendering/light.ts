@@ -8,7 +8,11 @@ export type Radiance = readonly [number, number, number];
 export interface LightProfile {
   readonly name: string;
   /** `direction` points towards the sun and has length 1; `intensity` is that of the light that casts the shadows. */
-  readonly sun: { readonly direction: Vector3; readonly color: Color; readonly intensity: number };
+  readonly sun: {
+    readonly direction: Vector3; readonly color: Color; readonly intensity: number;
+    /** Optional shared-node PCF footprint multiplier, not a physical light size. */
+    readonly shadowFilterScale?: number;
+  };
   readonly sky: {
     readonly horizon: Radiance; readonly middle: Radiance; readonly zenith: Radiance;
     /** Added around the sun. */
@@ -69,7 +73,7 @@ export const DAYLIGHT: LightProfile = {
  * Provisional artistic radiances, not calibrated photometry. */
 export const OVERCAST: LightProfile = {
   name: 'overcast',
-  sun: { direction: towards(0.5, -1.85), color: new Color(0.32, 0.35, 0.38), intensity: 1.0 },
+  sun: { direction: towards(0.5, -1.85), color: new Color(0.32, 0.35, 0.38), intensity: 1.0, shadowFilterScale: 1.5 },
   sky: {
     horizon: [0.48, 0.53, 0.58], middle: [0.44, 0.49, 0.54], zenith: [0.38, 0.43, 0.48], glow: [0.035, 0.04, 0.045],
     cloud: [0.46, 0.50, 0.54], cloudAtSun: [0.53, 0.57, 0.61], disc: [0, 0, 0], discStrength: 0,
