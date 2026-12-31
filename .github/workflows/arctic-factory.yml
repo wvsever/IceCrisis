@@ -4,6 +4,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'arctic-factory/**'
+      - 'tools/blender_archive.py'
+      - '.github/actions/setup-blender/**'
       - '.github/workflows/arctic-factory*.yml'
   workflow_dispatch:
 permissions:
@@ -63,8 +65,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      BLENDER_VERSION: '4.5.14'
-      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
       PYTHONNOUSERSITE: '1'
     steps:
       - uses: actions/checkout@v4
@@ -74,22 +74,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
-      - name: Restore checksum-addressed Blender archive
-        uses: actions/cache@v4
+      - name: Verify exact checkout
+        run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - uses: ./.github/actions/setup-blender
         with:
-          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
-          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
-      - name: Verify exact checkout and unpack the canonical Python
+          content: python
+      - name: Show the canonical Python
         run: |
-          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          release="blender-$BLENDER_VERSION-linux-x64"
-          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$release.tar.xz"
-          mkdir "$RUNNER_TEMP/blender"
-          tar -xJf "$RUNNER_TEMP/$release.tar.xz" -C "$RUNNER_TEMP/blender" "$release/${BLENDER_VERSION%.*}/python"
-          python="$RUNNER_TEMP/blender/$release/${BLENDER_VERSION%.*}/python/bin/python3.11"
-          "$python" -c 'import numpy, sys; print(sys.version, "NumPy", numpy.__version__)'
+          "$BLENDER_PYTHON" -c 'import numpy, sys; print(sys.version, "NumPy", numpy.__version__)'
           mkdir "$RUNNER_TEMP/evidence"
-          echo "BLENDER_PYTHON=$python" >> "$GITHUB_ENV"
       - name: Test producers
         working-directory: arctic-factory/producer
         run: |

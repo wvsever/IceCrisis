@@ -36,6 +36,8 @@ on:
       - '!games/arctic-leap/factory/test_revocation_witness.py'
       - '!games/arctic-leap/factory/test_verify_acceptance.py'
       # Shared isolated publication dependencies (including transitive artwork scope).
+      - 'tools/blender_archive.py'
+      - '.github/actions/setup-blender/**'
       - 'tools/publish_artwork.py'
       - 'tools/transfer_binary.py'
       - 'tools/artwork_scope.py'
@@ -57,8 +59,6 @@ jobs:
     timeout-minutes: 18
     env:
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-      BLENDER_VERSION: '4.5.14'
-      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,20 +67,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
-      - name: Restore checksum-addressed Blender archive
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
-          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
-      - name: Acquire pinned Blender and verify checkout
+      - name: Verify checkout and install pinned tools
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
-          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
-          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
-          tar -xJf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+      - uses: ./.github/actions/setup-blender
       - name: Test review schedule and geometric diagnostic fixtures
         run: |
           python3 games/arctic-leap/factory/test_scene_sequence.py
@@ -90,7 +83,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 games/arctic-leap/factory/scene_preview.py --blender "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-scene/fixture"
+          python3 games/arctic-leap/factory/scene_preview.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-scene/fixture"
       - name: Render explicitly selected production revisions
         if: github.event_name == 'workflow_dispatch' && inputs.selection != ''
         env:
@@ -99,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s' "$SELECTION" > "$RUNNER_TEMP/scene-selection.json"
-          python3 games/arctic-leap/factory/scene_preview.py --blender "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" --head "$HEAD_SHA" --selection "$RUNNER_TEMP/scene-selection.json" --out "$RUNNER_TEMP/arctic-scene/production"
+          python3 games/arctic-leap/factory/scene_preview.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" --selection "$RUNNER_TEMP/scene-selection.json" --out "$RUNNER_TEMP/arctic-scene/production"
       - uses: actions/upload-artifact@v4
         with:
           name: arctic-leap-scene-${{ env.HEAD_SHA }}
