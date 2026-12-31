@@ -86,7 +86,7 @@ export class Tracks {
   }
   /** How far the drawn snow lies above the height of the rules, which is flat. */
   private rise(ice: IceView, x: number, z: number): number | null {
-    this.ray.ray.origin.set(x, 3, z); const hit = this.ray.intersectObject(ice.root).find((h) => h.object.castShadow); if (!hit) return null; const y = hit.object.worldToLocal(at.copy(hit.point)).y - TOP; return Math.abs(y) < 0.25 ? y : null;
+    this.ray.ray.origin.set(x, 3, z); const hit = this.ray.intersectObject(ice.root).find((h) => h.object.receiveShadow); if (!hit) return null; const y = hit.object.worldToLocal(at.copy(hit.point)).y - TOP; return Math.abs(y) < 0.25 ? y : null;
   }
   private know(v: BearView): Follower {
     let f = this.followers.get(v); if (f) return f; const bone = (n: string) => v.root.getObjectByName(n)!, paws = ['fingersL', 'fingersR', 'toesL', 'toesR'].map((n, k) => ({ bone: bone(n), rest: 0, down: true, front: k < 2 }));

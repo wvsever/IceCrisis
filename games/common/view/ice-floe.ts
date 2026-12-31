@@ -41,7 +41,8 @@ class Build {
     this.at[n * 3] = x; this.at[n * 3 + 1] = y; this.at[n * 3 + 2] = z; this.face[n * 4] = u; this.face[n * 4 + 1] = v; this.face[n * 4 + 2] = kind; this.face[n * 4 + 3] = thin; return n;
   }
   triangle(a: number, b: number, c: number) { if (this.corners + 3 > this.index.length) { const i = new Uint32Array(this.index.length * 2); i.set(this.index); this.index = i; } this.index[this.corners++] = a; this.index[this.corners++] = b; this.index[this.corners++] = c; }
-  done() {
+  /** The points of everything so far, and of lighter forms: `forms` are lists of corners into the same points, so a floe looks the same in the light whichever is drawn. */
+  done(forms: readonly number[][]): BufferGeometry[] {
     const { at, points, corners, index } = this, normal = this.normal.fill(0, 0, points * 3);
     for (let n = 0; n < corners; n += 3) {
       const a = index[n]! * 3, b = index[n + 1]! * 3, c = index[n + 2]! * 3, ux = at[b]! - at[a]!, uy = at[b + 1]! - at[a + 1]!, uz = at[b + 2]! - at[a + 2]!, vx = at[c]! - at[a]!, vy = at[c + 1]! - at[a + 1]!, vz = at[c + 2]! - at[a + 2]!, x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
@@ -49,21 +50,43 @@ class Build {
     }
     for (let k = 0; k < points * 3; k += 3) { const l = Math.hypot(normal[k]!, normal[k + 1]!, normal[k + 2]!) || 1; normal[k]! /= l; normal[k + 1]! /= l; normal[k + 2]! /= l; }
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(at.slice(0, points * 3), 3)); g.setAttribute('normal', new BufferAttribute(normal.slice(0, points * 3), 3)); g.setAttribute('face', new BufferAttribute(this.face.slice(0, points * 4), 4));
-    g.setIndex(new BufferAttribute(points > 65535 ? index.slice(0, corners) : new Uint16Array(index.subarray(0, corners)), 1)); this.points = this.corners = 0; return g;
+    g.setIndex(new BufferAttribute(points > 65535 ? index.slice(0, corners) : new Uint16Array(index.subarray(0, corners)), 1)); this.points = this.corners = 0; g.computeBoundingSphere();
+    return [g, ...forms.map((list) => { const o = new BufferGeometry(); for (const name of ['position', 'normal', 'face']) o.setAttribute(name, g.getAttribute(name)); o.setIndex(new BufferAttribute(points > 65535 ? new Uint32Array(list) : new Uint16Array(list), 1)); o.boundingSphere = g.boundingSphere!.clone(); return o; })];
   }
 }
 const more = (a: Float32Array) => { const b = new Float32Array(a.length * 2); b.set(a); return b; };
 /** Used again for every floe, one after the other. */
 const build = new Build();
 
-export function floeGeometry(f: Floe): BufferGeometry {
+/** Rings of points of the finest form. */
+interface Ring { from: number; count: number }
+/** A lighter form: every how many points of the rim it keeps, which rings of the top and of the side, and whether loose pieces lie on it (1 those of the ridges, 2 crumbs too). */
+interface Lighter { every: number; top: readonly number[]; side: readonly number[]; loose: number }
+const LIGHTER: readonly Lighter[] = [{ every: 2, top: [0, 2, 3, 4, 5, 6, 7, 8, 9], side: [0, 1, 3, 5, 6], loose: 2 }, { every: 4, top: [0, 3, 5, 7, 9], side: [0, 3, 6], loose: 1 }];
+function lighter({ every, top, side }: Lighter, tops: readonly Ring[], middle: number, sides: readonly Ring[]): number[] {
+  const out: number[] = [], many = Math.max(6, Math.round(tops[0]!.count / every));
+  let last: number[] = [];
+  for (const r of top) {
+    const ring = tops[r]; if (!ring) continue; const n = Math.min(many, ring.count), now = Array.from({ length: n }, (_, i) => ring.from + Math.floor((i * ring.count) / n));
+    for (let k = 0; k < last.length; k++) { const c = (k + 1) % last.length, i = Math.floor((k * n) / last.length), j = Math.floor(((k + 1) * n) / last.length) % n; out.push(last[k]!, now[i]!, last[c]!); if (i !== j) out.push(last[c]!, now[i]!, now[j]!); }
+    last = now;
+  }
+  last.forEach((p, k) => out.push(p, middle, last[(k + 1) % last.length]!));
+  // The same points as the rim of the top, and the first one again at the end.
+  const n = sides[0]!.count - 1, at = Array.from({ length: many + 1 }, (_, i) => Math.floor((i * n) / many));
+  for (let r = 0; r + 1 < side.length; r++) { const a = sides[side[r]!]!.from, b = sides[side[r + 1]!]!.from; for (let k = 0; k < many; k++) { const p = a + at[k]!, q = a + at[k + 1]!, s = b + at[k]!, t = b + at[k + 1]!; out.push(p, q, s, q, t, s); } }
+  return out;
+}
+
+/** The finest form first, and then the lighter ones for further away. */
+export function floeGeometry(f: Floe): BufferGeometry[] {
   const b = build, rim = rimOf(f), n = rim.length, big = f.r > 40, off = f.id * 57.31, tall = (x: number, z: number) => TOP + drift(f.x + x, f.z + z);
   // The top, in rings from the snow lip to the middle. Further in half as many points do, then a quarter.
   const lip: readonly [number, number][] = [[0, -0.05], [0.035, -0.012], [0.12, 0.008], [0.36, 0]], inner = big ? [0.03, 0.09, 0.2, 0.36, 0.56, 0.78] : [0.17, 0.34, 0.55, 0.78];
-  let last = -1, wide = n, step = 1;
+  let last = -1, wide = n, step = 1; const tops: Ring[] = [], sides: Ring[] = [];
   const join = (from: number, many: number, to: number, fewer: number) => { for (let k = 0; k < many; k++) { const c = (k + 1) % many, i = Math.floor((k * fewer) / many), j = Math.floor(((k + 1) * fewer) / many) % fewer; b.triangle(from + k, to + i, from + c); if (i !== j) b.triangle(from + c, to + i, to + j); } };
   lip.forEach(([back, up], r) => {
-    const from = b.points;
+    const from = b.points; tops.push({ from, count: n });
     for (const [k, e] of rim.entries()) {
       // Towards the middle, as that is always inside. The lip crumbles: in places it has sunk or broken off, in others the wind has banked snow up.
       const o = back * (0.7 + 0.6 * hash(off + k * 2.3 + r)) / Math.hypot(e.x, e.z), x = (e.x - e.nx * e.worn) * (1 - o), z = (e.z - e.nz * e.worn) * (1 - o), sunk = r < 2 ? hash(off + k * 5.1) ** 3 * 0.045 * (2 - r) : 0, bank = r === 1 || r === 2 ? 0.075 * smooth(0.45, 0.8, value(e.s * 0.6, off, 5)) * (0.5 + hash(off + k * 1.3)) : 0; b.point(x, tall(x, z) + up - sunk + bank, z, x, z, 1, r === 0 ? 0.6 : r === 1 ? 0.25 : 0);
@@ -71,7 +94,7 @@ export function floeGeometry(f: Floe): BufferGeometry {
     if (last >= 0) join(last, n, from, n); last = from;
   });
   for (const [r, k] of inner.entries()) {
-    const from = b.points, fewer = Math.max(6, r === 1 || r === 3 ? wide >> 1 : wide); step = n / fewer;
+    const from = b.points, fewer = Math.max(6, r === 1 || r === 3 ? wide >> 1 : wide); step = n / fewer; tops.push({ from, count: fewer });
     for (let i = 0; i < fewer; i++) { const e = rim[Math.floor(i * step)]!, x = e.x * (1 - k), z = e.z * (1 - k); b.point(x, tall(x, z), z, x, z, 1, 0); }
     join(last, wide, from, fewer); last = from; wide = fewer;
   }
@@ -79,6 +102,7 @@ export function floeGeometry(f: Floe): BufferGeometry {
 
   // The side: snow that hangs over a little, ice, a notch that the waves have cut, and the foot that sticks out under it. The first column comes twice, where the pictures on the side meet themselves.
   const side: readonly [number, number, number, number][] = [[TOP - 0.05, 0, 0, 0.6], [0.37, 0.03, 0.09, 0.45], [0.23, 0.01, 0.13, 0.3], [0.12, 0.07, 0.08, 0.3], [0.055, 0.015, 0.05, 0.4], [-0.1, 0.004, 0.03, 0.2], [-0.9, 0.1, 0.1, 0]], base = b.points;
+  for (let r = 0; r < side.length; r++) sides.push({ from: base + r * (n + 1), count: n + 1 });
   const around = rim[0]!.whole, fit = (Math.max(1, Math.round(around / ROUND)) * ROUND) / around;
   for (const [r, [height, back, rough, thin]] of side.entries()) for (let k = 0; k <= n; k++) {
     const e = rim[k % n]!, x0 = e.x - e.nx * e.worn, z0 = e.z - e.nz * e.worn;
@@ -88,14 +112,15 @@ export function floeGeometry(f: Floe): BufferGeometry {
   }
   for (let r = 0; r + 1 < side.length; r++) for (let k = 0; k < n; k++) { const p = base + r * (n + 1) + k, q = p + n + 1; b.triangle(p, p + 1, q); b.triangle(p + 1, q + 1, q); }
 
+  const solid = b.corners;
   // Slabs that neighbours have pushed up, in a few short ridges, and crumbs beside them and along the rim.
   const length = rim.at(-1)!.s, ridges = Math.round(length / 11 + hash(off + 5) * 1.8), blocks = (at: number, seed: number, size: number) => {
     let k = 0; while (k < n - 1 && rim[k]!.s < at) k++; const e = rim[k]!, l = size * (0.7 + 0.6 * hash(seed)), w = Math.min(0.17, size * (0.3 + 0.2 * hash(seed + 1))), h = Math.min(0.12, size * (0.2 + 0.15 * hash(seed + 2))), room = e.worn + w + 0.03 + hash(seed + 3) * Math.max(0, 0.18 - w);
     slab(b, e.x - e.nx * room, e.z - e.nz * room, e, l / 2, w, h, seed, f, tall);
   };
   for (let r = 0; r < ridges; r++) { const middle = hash(off + r * 7.7 + 1) * length, many = 3 + Math.floor(hash(off + r * 3.1) * 6); let at = middle - many * 0.22; for (let k = 0; k < many; k++) { const size = 0.3 + 0.65 * hash(off + r * 13 + k * 2.9); at += size * 0.55; if (at > 0.5 && at < length - 0.5) blocks(at, off + r * 41 + k * 5.7, size); } }
-  const crumbs = Math.min(60, Math.round(length * 0.8)); for (let k = 0; k < crumbs; k++) blocks(hash(off + k * 9.1 + 3) * length, off + k * 6.3 + 500, 0.06 + 0.16 * hash(off + k * 4.7) ** 2);
-  return b.done();
+  const ridged = b.corners, crumbs = Math.min(60, Math.round(length * 0.8)); for (let k = 0; k < crumbs; k++) blocks(hash(off + k * 9.1 + 3) * length, off + k * 6.3 + 500, 0.06 + 0.16 * hash(off + k * 4.7) ** 2);
+  return b.done(LIGHTER.map((l) => [...lighter(l, tops, middle, sides), ...b.index.subarray(solid, l.loose === 2 ? b.corners : ridged)]));
 }
 /** A broken piece with an uneven outline, tipped up and half sunk into the snow. Flat faces, so each has corners of its own. */
 function slab(b: Build, x: number, z: number, e: Rim, l: number, w: number, h: number, seed: number, f: Floe, tall: (x: number, z: number) => number) {

@@ -1,4 +1,4 @@
-import { type EventDispatcher, Group, Mesh, type Object3D, type Texture, Vector4 } from 'three';
+import { type BufferGeometry, type EventDispatcher, Group, Mesh, type Object3D, type Texture, type Vector3, Vector4 } from 'three';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import { centre, RATE, TOP, type Field, type Floe } from '../sim/floes.ts';
 import { hummockGeometry, hummockMaterial } from './hummock.ts';
@@ -18,7 +18,11 @@ function lookOf(f: Floe, whole?: Look): Look {
 }
 /** Lets go of what the renderer keeps for something that is drawn no more. Its material lives on, so the renderer cannot know by itself. */
 export function release(o: Object3D) { o.traverse((m) => { if (m instanceof Mesh) (m as unknown as EventDispatcher<{ dispose: object }>).dispatchEvent({ type: 'dispose' }); }); }
-interface Piece { ice: Mesh; floe: Floe }
+/** Only the sun sees things on this layer. */
+export const SHADE = 2;
+/** From this many metres on a floe is drawn in a lighter form: what that leaves out is then smaller than a point of the screen or two. */
+const LIGHTER = [40, 95];
+interface Piece { ice: Mesh; forms: BufferGeometry[]; floe: Floe }
 /** Draws exactly the ice that the server knows. What has gone sinks, for the eye only. */
 export class IceView {
   readonly root = new Group();
@@ -30,7 +34,15 @@ export class IceView {
   /** How much the ice under something rises with the sea. */
   bob(field: Field, f: Floe, tick: number, seconds: number) { if (f.firm) return 0; const c = centre(field, f, tick); return swellAt(c.x, c.z, seconds) * 0.7; }
   clear() { for (const p of this.pieces.values()) this.drop(p); for (const s of this.sinking) this.drop(s.piece); this.pieces.clear(); this.sinking = []; for (const r of this.rocks.splice(0)) { this.root.remove(r); release(r); r.geometry.dispose(); } this.rev = -1; }
-  private drop(p: Piece) { this.root.remove(p.ice); release(p.ice); p.ice.geometry.dispose(); }
+  private drop(p: Piece) { this.root.remove(p.ice); release(p.ice); for (const g of p.forms) g.dispose(); }
+  /** Picks the form of each floe for the next picture, seen from `eye`, or lighter ones by `more` steps. Without an eye all get the lightest. */
+  grade(eye: Vector3 | null, more = 0) {
+    const pick = ({ ice, floe, forms }: Piece) => {
+      const away = eye ? Math.hypot(eye.x - ice.position.x, eye.z - ice.position.z) - floe.r * floe.scale : Infinity; let n = more; for (const l of LIGHTER) if (away > l) n++;
+      ice.geometry = forms[Math.min(n, forms.length - 1)]!;
+    };
+    for (const p of this.pieces.values()) pick(p); for (const s of this.sinking) pick(s.piece);
+  }
 
   /** `seconds` is the time of the sea, `passed` since the last picture. `calm` leaves out the trembling. */
   update(field: Field, tick: number, seconds: number, passed: number, calm: boolean) {
@@ -43,8 +55,8 @@ export class IceView {
         if (halves) this.drop(p); else this.sinking.push({ piece: p, age: 0, lean: hash(id) * 6.28 });
       }
       for (const f of field.floes) if (!this.pieces.has(f.id)) {
-        const ice = new Mesh(floeGeometry(f), this.material); ice.castShadow = ice.receiveShadow = true; ice.userData.look = lookOf(f, gone.find((g) => Math.hypot(f.x - g.floe.x, f.z - g.floe.z) < g.floe.r * g.floe.scale)?.ice.userData.look as Look | undefined); this.root.add(ice);
-        this.pieces.set(f.id, { ice, floe: first ? f : { ...f, crack: 0 } });
+        const forms = floeGeometry(f), ice = new Mesh(forms[0]!, this.material), /* What throws its shadow. */ shade = new Mesh(forms[1]!, this.material); ice.receiveShadow = shade.castShadow = true; shade.layers.set(SHADE); ice.add(shade); ice.userData.look = lookOf(f, gone.find((g) => Math.hypot(f.x - g.floe.x, f.z - g.floe.z) < g.floe.r * g.floe.scale)?.ice.userData.look as Look | undefined); this.root.add(ice);
+        this.pieces.set(f.id, { ice, forms, floe: first ? f : { ...f, crack: 0 } });
       }
     }
     for (const f of field.floes) {
