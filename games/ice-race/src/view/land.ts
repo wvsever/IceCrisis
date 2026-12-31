@@ -1,5 +1,5 @@
 /** What lies around the course: mountains, and a landmark for each part of the lap, so you know where you are. Nothing here can be hit. */
-import { BufferAttribute, BufferGeometry, Color, Euler, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector2, Vector3, type Material, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type Material, type Texture } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bank, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
 import type { Slab } from './collapse.ts';
@@ -9,14 +9,17 @@ import { mountains } from './mountain.ts';
 import { boulder, heap } from './rocks.ts';
 import { chunk } from './ice-shapes.ts';
 import { Air, type Flight } from './air.ts';
+import { resting, type Rest } from './animals.ts';
 
 /** Parts of the lap with a landmark, all on the left, which is the outside. */
 const CLIFFS = [0.492, 0.628] as const;
 /** Where seals rest: place on the lap, side, how many. The broken ice leaves these places free. */
-const SEALS = [[0.022, 1, 3], [0.185, -1, 4], [0.255, 1, 2], [0.437, 1, 4], [0.59, 1, 3], [0.76, 1, 3], [0.985, -1, 3]] as const;
-/** Where walruses lie: place on the lap, side, how many. */
-const WALRUSES = [[0.888, -1, 7], [0.9, 1, 6]] as const;
-export const sealsNear = (s: number, side: number) => SEALS.some(([part, way]) => way === side && Math.abs(part * LENGTH - s) < 5.5) || WALRUSES.some(([part, way]) => way === side && Math.abs(part * LENGTH - s) < 9);
+const SEALS = [[0.022, 1, 6], [0.255, 1, 6], [0.76, 1, 5], [0.985, -1, 5]] as const;
+/** Free of broken ice as well: basalt columns and boulders stand here, too close for an animal. */
+const BARE = [[0.185, -1], [0.437, 1], [0.59, 1]] as const;
+/** Where walruses lie: place on the lap, side, and which of the shapes in animals.ts. */
+const WALRUSES = [[0.888, -1, [0, 2, 3, 1, 2, 0, 1]], [0.9, 1, [1, 0, 2, 3, 1, 0]]] as const;
+export const sealsNear = (s: number, side: number) => [...SEALS, ...BARE].some(([part, way]) => way === side && Math.abs(part * LENGTH - s) < 5.5) || WALRUSES.some(([part, way]) => way === side && Math.abs(part * LENGTH - s) < 9);
 /** Whether a landmark stands here, so no iceberg can be put in it. */
 export const isBuilt = (x: number, z: number) => { const p = nearest(x, z), part = p.s / LENGTH; return p.far < 95 && ((p.side < 0 && [GLACIER, CLIFFS].some(([a, b]) => part > a - 0.03 && part < b + 0.03)) || (p.far < 48 && part > TUNNEL[0] - 0.02 && part < TUNNEL[1] + 0.02)); };
 
@@ -70,68 +73,6 @@ function cliffs() {
   const face = surface(at, wide, long, false); return mergeGeometries([face, heap(stones)])!;
 }
 
-/** A ringed seal lying on its belly with its head up, 1.5 metres long, nose towards +z. */
-function seal() {
-  const body = new LatheGeometry([[0, -0.78], [0.05, -0.76], [0.09, -0.66], [0.17, -0.45], [0.26, -0.18], [0.29, 0.06], [0.25, 0.28], [0.18, 0.44], [0.135, 0.54], [0.135, 0.63], [0.12, 0.71], [0.07, 0.77], [0.045, 0.82], [0, 0.835]].map(([r, y]) => new Vector2(r, y)), 18);
-  body.rotateX(Math.PI / 2);
-  const p = body.attributes.position!;
-  for (let n = 0; n < p.count; n++) { const z = p.getZ(n), y = p.getY(n), lift = Math.max(0, z - 0.2); p.setY(n, Math.max(-0.2, y * 0.86) + 0.2 + lift * lift * 0.95 + Math.max(0, -z - 0.55) * 0.35); }
-  const fin = (x: number, y: number, z: number, turn: number, w: number, l: number) => { const g = new SphereGeometry(1, 10, 6); g.scale(w, 0.022, l); g.rotateY(turn); g.rotateZ(x > 0 ? -0.35 : 0.35); g.translate(x, y, z); return g; };
-  const eye = (x: number) => { const g = new SphereGeometry(0.017, 8, 6); g.translate(x, 0.515, 0.742); return g; };
-  const skin = mergeGeometries([body, fin(0.27, 0.1, 0.2, 0.7, 0.07, 0.17), fin(-0.27, 0.1, 0.2, -0.7, 0.07, 0.17), fin(0.06, 0.25, -0.78, 0.3, 0.06, 0.16), fin(-0.06, 0.25, -0.78, -0.3, 0.06, 0.16)])!; skin.computeVertexNormals();
-  const eyes = mergeGeometries([eye(0.068), eye(-0.068)])!, all = mergeGeometries([skin, eyes])!;
-  // Dark back, pale belly, black eyes.
-  const q = all.attributes.position!, paint = new Float32Array(q.count * 3), last = skin.attributes.position!.count, c = new Color();
-  for (let n = 0; n < q.count; n++) { const spots = value(q.getX(n) * 14, q.getZ(n) * 14, 3); c.set(0x4d5359).lerp(new Color(0xa39f96), smooth(0.28, 0.05, q.getY(n)) * 0.8 + smooth(0.62, 0.75, spots) * 0.35); if (n >= last) c.set(0x050607); paint.set([c.r, c.g, c.b], n * 3); }
-  all.setAttribute('color', new BufferAttribute(paint, 3)); return all;
-}
-
-/** A walrus with a heavy neck, paired muzzle pads, curved ivory tusks and mottled skin. */
-function walrus(variant: number) {
-  const g = seal(), p = g.attributes.position!, c = g.attributes.color!, paint = new Color(), pale = new Color([0x9a7968, 0x856958, 0xa58474][variant]!);
-  for (let n = 0; n < p.count; n++) {
-    const x = p.getX(n), y = p.getY(n), z = p.getZ(n);
-    const bulk = 1 + 0.48 * smooth(-0.7, -0.05, z) * (1 - smooth(0.55, 0.75, z));
-    const neck = 1 + 0.25 * smooth(0.15, 0.44, z) * (1 - smooth(0.6, 0.77, z));
-    const fold = 1 + 0.025 * Math.sin(z * 38 + x * 7) * smooth(0.08, 0.3, z) * (1 - smooth(0.53, 0.69, z));
-    const head = smooth(0.42, 0.7, z), snout = 1 + 0.32 * smooth(0.66, 0.74, z) * (1 - smooth(0.8, 0.84, z));
-    p.setXYZ(n, x * bulk * neck * fold * snout, y * (1 + (bulk - 1) * 0.7) + head * 0.13, z - head * 0.05);
-    if (c.getX(n) > 0.002) {
-      paint.set(0x594137).lerp(pale, value(x * 13, z * 15, 5) * 0.65 + smooth(0.3, 0.05, y) * 0.25);
-      paint.multiplyScalar(0.94 + value(z * 38, x * 24, 8) * 0.1);
-      c.setXYZ(n, paint.r, paint.g, paint.b);
-    }
-  }
-  g.computeVertexNormals();
-  // Keep the same indexed position/normal/uv/color layout as the shared seal.
-  const coloured = (shape: BufferGeometry, colour: number) => {
-    const col = new Color(colour), a = new Float32Array(shape.attributes.position!.count * 3);
-    for (let n = 0; n < a.length; n += 3) a.set([col.r, col.g, col.b], n);
-    shape.setAttribute('color', new BufferAttribute(a, 3)); return shape;
-  };
-  const pad = (side: number) => coloured(new SphereGeometry(1, 16, 10).scale(0.083, 0.068, 0.074).translate(side * 0.065, 0.535, 0.765), 0x927969);
-  const nose = coloured(new SphereGeometry(1, 12, 8).scale(0.071, 0.032, 0.038).translate(0, 0.591, 0.805), 0x4c3b35);
-  const tusk = (side: number) => {
-    const t = new LatheGeometry([[0, -0.17], [0.008, -0.15], [0.015, -0.08], [0.021, 0.015], [0.024, 0.065], [0, 0.07]].map(([r, y]) => new Vector2(r, y)), 12);
-    const q = t.attributes.position!;
-    for (let n = 0; n < q.count; n++) {
-      const down = Math.max(0, 0.07 - q.getY(n));
-      q.setXYZ(n, q.getX(n) + side * (0.068 + down * 0.13), q.getY(n) + 0.482, q.getZ(n) + 0.788 - down * down * 1.15);
-    }
-    t.computeVertexNormals(); return coloured(t, 0xe2d4b8);
-  };
-  // Deform the assembled geometry, including the tusks and muzzle, so the facial features
-  // follow the head instead of floating when the animal rests lower or turns its neck.
-  const result = mergeGeometries([g, pad(-1), pad(1), nose, tusk(-1), tusk(1)])!, pos = result.attributes.position!;
-  const lift = [0, -0.15, 0.065][variant]!, yaw = [0, -0.12, 0.29][variant]!;
-  for (let n = 0; n < pos.count; n++) {
-    const x = pos.getX(n), y = pos.getY(n), z = pos.getZ(n), neckBlend = smooth(0.25, 0.65, z);
-    const a = yaw * neckBlend, forward = z - 0.32;
-    pos.setXYZ(n, x * Math.cos(a) + forward * Math.sin(a), y + lift * neckBlend, 0.32 + forward * Math.cos(a) - x * Math.sin(a));
-  }
-  result.computeVertexNormals(); return result;
-}
-
 export class Land {
   readonly root = new Group();
   /** The glacier and the cliffs, from which ice falls. */
@@ -147,22 +88,11 @@ export class Land {
     this.root.add(mountains(noise)); this.walls = [show(broken.stay, old), show(cliffs(), rock)]; show(tunnel(), blue);
     const blocks = rubble(ground), foot = new InstancedMesh(chunk(6), iceMaterial(noise, { light: 0xd0e2e8, deep: 0x5f9cb8, glow: 0.06 }), blocks.length); blocks.forEach((m, n) => foot.setMatrixAt(n, m)); foot.castShadow = foot.receiveShadow = true; this.root.add(foot);
 
-    // Seals, each turned a little towards the water.
-    let seed = 11; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const places: Matrix4[] = [], up = new Vector3(0, 1, 0);
-    for (const [part, side, count] of SEALS) for (let n = 0; n < count; n++) {
-      const s = part * LENGTH + (n - (count - 1) / 2) * 2.3 + random() * 0.8, p = pointAt(s, side * (bank(s, side).edge + 2.3 + random() * 1.8)), size = 0.95 + random() * 0.35;
-      places.push(new Matrix4().compose(new Vector3(p.x, ground(p.x, p.z) - 0.2, p.z), new Quaternion().setFromAxisAngle(up, Math.atan2(p.tz * side, -p.tx * side) + (random() - 0.5) * 1.9), new Vector3(size, size, size)));
-    }
-    const seals = new InstancedMesh(seal(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), places.length); places.forEach((m, n) => seals.setMatrixAt(n, m)); seals.castShadow = seals.receiveShadow = true; this.root.add(seals);
-    const herd: Matrix4[][] = [[], [], []];
-    for (const [part, side, count] of WALRUSES) for (let n = 0; n < count; n++) { const s = part * LENGTH + (n - (count - 1) / 2) * 2.1 + random() * 0.8, p = pointAt(s, side * (bank(s, side).edge + 2.8 + (n % 2) * 2.6 + random())), size = 1.75 + random() * 0.6; const variant = (n + (side > 0 ? 1 : 0)) % 3; herd[variant]!.push(new Matrix4().compose(new Vector3(p.x, ground(p.x, p.z) - 0.28, p.z), new Quaternion().setFromAxisAngle(up, Math.atan2(p.tz * side, -p.tx * side) + (random() - 0.5) * 2.4), new Vector3(size * (variant === 2 ? 1.12 : 1), size, size * (variant === 1 ? 1.12 : 1)))); }
-    // Three bounded instanced morphologies; reuse the existing material and preserve placement RNG consumption.
-    const walrusSkin = new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
-    herd.forEach((poses, variant) => {
-      const walruses = new InstancedMesh(walrus(variant), walrusSkin, poses.length);
-      poses.forEach((m, n) => walruses.setMatrixAt(n, m)); walruses.castShadow = walruses.receiveShadow = true; this.root.add(walruses);
-    });
+    // Seals and walruses, each turned a little towards the water. In a herd the grown ones lie almost side by side, and a calf stays with a cow.
+    let seed = 11; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647, seals: Rest[] = [], walruses: Rest[] = [];
+    for (const [part, side, count] of SEALS) for (let n = 0; n < count; n++) { const s = part * LENGTH + (n - (count - 1) / 2) * 2.3 + random() * 0.8, p = pointAt(s, side * (bank(s, side).edge + 2.3 + random() * 1.8)), size = 0.9 + random() * 0.35; seals.push({ shape: seals.length % 3, x: p.x, z: p.z, size, turn: Math.atan2(p.tz * side, -p.tx * side) + (random() - 0.5) * 1.9 }); }
+    for (const [part, side, herd] of WALRUSES) herd.forEach((shape, n) => { const s = part * LENGTH + (n - (herd.length - 1) / 2) * 2.1 + random() * 0.8, p = pointAt(s, side * (bank(s, side).edge + 2.8 + (n % 2) * 2.6 + random())), size = 0.82 + random() * 0.17; walruses.push({ shape, x: p.x, z: p.z, size, turn: Math.atan2(p.tz * side, -p.tx * side) + (random() - 0.5) * 1.3 }); });
+    this.root.add(resting(seals, walruses, ground));
 
     // Gulls: most of them around the cliffs, where they nest.
     const flights: Flight[] = [];
