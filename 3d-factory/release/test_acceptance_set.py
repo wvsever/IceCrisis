@@ -2,11 +2,13 @@
 import base64
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the factory itself
 import acceptance_evidence as evidence
 import acceptance_revocation as revocation
 import acceptance_set as combined

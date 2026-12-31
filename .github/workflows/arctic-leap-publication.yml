@@ -12,21 +12,21 @@ on:
   push:
     branches: [main]
     paths:
-      - '3d-factory/authority*.py'
-      - '3d-factory/test_authority*.py'
-      - '3d-factory/restoration_candidate.py'
-      - '3d-factory/claims.py'
-      - '3d-factory/publish_candidate.py'
-      - '3d-factory/verify_acceptance.py'
-      - '3d-factory/successor_revalidation.py'
-      - '3d-factory/projection_recovery.py'
-      - '3d-factory/recovery_journal.py'
-      - '3d-factory/orphan_ref_inventory.py'
+      - '3d-factory/release/authority*.py'
+      - '3d-factory/release/test_authority*.py'
+      - '3d-factory/release/restoration_candidate.py'
+      - '3d-factory/release/claims.py'
+      - '3d-factory/release/publish_candidate.py'
+      - '3d-factory/release/verify_acceptance.py'
+      - '3d-factory/release/successor_revalidation.py'
+      - '3d-factory/release/projection_recovery.py'
+      - '3d-factory/release/recovery_journal.py'
+      - '3d-factory/release/orphan_ref_inventory.py'
       - '3d-factory/runtime_preview.py'
-      - '3d-factory/test_publish_candidate.py'
-      - '3d-factory/test_integrated_lifecycle.py'
-      - '3d-factory/test_projection_recovery.py'
-      - '3d-factory/test_orphan_ref_inventory.py'
+      - '3d-factory/release/test_publish_candidate.py'
+      - '3d-factory/release/test_integrated_lifecycle.py'
+      - '3d-factory/release/test_projection_recovery.py'
+      - '3d-factory/release/test_orphan_ref_inventory.py'
       - '3d-factory/manifest.json'
       - '3d-factory/*.schema.json'
       - '3d-factory/*.cjs'
@@ -51,7 +51,7 @@ jobs:
       - name: Verify exact head
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - name: Test publication transaction without credentials
-        working-directory: 3d-factory
+        working-directory: 3d-factory/release
         run: python3 -m unittest -v test_publish_candidate test_authority test_authority_service
       # The structural PR workflow already runs these integration tests.
       # Run them here only for the combined main push or explicit dispatch.
@@ -65,5 +65,5 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Combined authority lifecycle (isolated synthetic Git)
         if: github.event_name != 'pull_request'
-        working-directory: 3d-factory
+        working-directory: 3d-factory/release
         run: python3 -m unittest -v test_integrated_lifecycle test_projection_recovery test_orphan_ref_inventory

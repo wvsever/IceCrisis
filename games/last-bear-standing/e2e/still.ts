@@ -63,7 +63,7 @@ async function show() {
     camera.position.set(focus.x - Math.sin(yaw) * Math.cos(chosen.pitch) * chosen.far, Math.max(0.75, focus.y + Math.sin(chosen.pitch) * chosen.far), focus.z - Math.cos(yaw) * Math.cos(chosen.pitch) * chosen.far);
     camera.lookAt(focus.x + Math.sin(yaw) * 1.5, focus.y, focus.z + Math.cos(yaw) * 1.5); camera.updateMatrixWorld(); stage.update(now, 1 / RATE, camera, focus, storm(), 1); stage.shore.update(s.field, s.tick, camera.position); eye.copy(camera.position);
   };
-  live(); look(); while (s.tick < end) { run(); live(); look(); }
+  live(); look(); while (s.tick < end) { run(); live(); look(); stage.flow(); }
   graphics.renderer.setPixelRatio(1); graphics.renderer.setSize(innerWidth, innerHeight, false);
   const draw = () => stage.render(camera);
   // To measure what a part costs: the same picture without it.

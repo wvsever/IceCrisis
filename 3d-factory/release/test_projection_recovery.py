@@ -202,7 +202,7 @@ class ProjectionRecoveryTests(unittest.TestCase):
         journal=RecoveryJournal(path)
         code=("import os,sys; from pathlib import Path; "
               "from authority import Authority; from recovery_journal import RecoveryJournal; "
-              "store=Authority(Path(sys.argv[1]),Path('manifest.json').read_bytes(),[1,2],None); "
+              "store=Authority(Path(sys.argv[1]),Path('../manifest.json').read_bytes(),[1,2],None); "
               "journal=RecoveryJournal(Path(sys.argv[2])); "
               "guard=journal.exclusive_worker(store); guard.__enter__(); "
               "journal.begin(store,sys.argv[3]); print('locked',flush=True); "
@@ -260,7 +260,7 @@ class ProjectionRecoveryTests(unittest.TestCase):
         initialize_journal(path,self.store)
         code=("import os,sys; from pathlib import Path; "
               "from authority import Authority; from recovery_journal import RecoveryJournal; "
-              "store=Authority(Path(sys.argv[1]),Path('manifest.json').read_bytes(),[1,2],None); "
+              "store=Authority(Path(sys.argv[1]),Path('../manifest.json').read_bytes(),[1,2],None); "
               "RecoveryJournal(Path(sys.argv[2])).begin(store,sys.argv[3]); os._exit(17)")
         child=subprocess.run([sys.executable,"-c",code,str(self.store.path),str(path),
                               self.requests[0][0]],cwd=Path(__file__).resolve().parent,
