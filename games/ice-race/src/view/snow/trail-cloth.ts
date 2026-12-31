@@ -4,9 +4,10 @@ import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cameraViewMatrix, cos, dot, faceDirection, float, max, normalize, normalLocal, positionLocal, sin, varying, vec3 } from 'three/tsl';
 import { SUN } from '../../../../../arctic-engine/picture/film.ts';
 import { shared } from '../../../../../arctic-engine/tsl/uniforms.ts';
+import { WIND as BLOWS } from './wind.ts';
 
-/** The wind blows this way, as the drifts on the ground say. */
-export const WIND = new Vector3(0.83, 0, 0.558).normalize();
+/** The way of the wind, one long. */
+export const WIND = new Vector3(BLOWS.x, 0, BLOWS.z).normalize();
 const ACROSS = new Vector3(-WIND.z, 0, WIND.x);
 type P3 = Vector3; type Vec3 = Node<'vec3'>;
 
