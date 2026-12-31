@@ -18,7 +18,7 @@ import { type Live, liveWater } from './live.ts';
 import { SeaTiles } from './sea-tiles.ts';
 import { MIRROR, Mirror, wipe } from './mirror.ts';
 import { yieldingNear } from './see-through.ts';
-import { NOISE, slopeOf } from './noise.ts';
+import { SLOPES } from './slopes.ts';
 import { place } from './order.ts';
 import { drawScene } from './picture.ts';
 import { QUIET, type Landscape, type Setting, type Traffic } from './setting.ts';
@@ -67,7 +67,7 @@ export class World {
   readonly scene = new Scene();
   // Making the slopes also puts them in the noise picture itself, as a copy of a texture shares its image. The heights of the ground, the sky and
   // the rock have always been read from it after that, so it has to happen before anything else reads it.
-  readonly noise = (slopeOf(NOISE), NOISE);
+  readonly noise = SLOPES;
   private readonly light: Light;
   private readonly sun: DirectionalLight;
   private readonly ice = iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07 });
