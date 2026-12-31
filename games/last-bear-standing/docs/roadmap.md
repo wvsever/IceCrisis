@@ -1,6 +1,6 @@
 # Roadmap and agent ownership
 
-Each workstream uses a scoped PR and updates its owned document with tests, explicit dependencies and blockers. LBS-01 coordinates shared interfaces and integration; LBS-10 is independent. All rows start **planned**.
+Each workstream uses a scoped PR and updates its owned document with tests, explicit dependencies and blockers. LBS-01 coordinates shared interfaces and integration; LBS-10 is independent. The rows were written before the work began; [what exists now](#state-on-31-december-2026) is below.
 
 | ID | Owner scope | Deliverable and acceptance | Dependencies |
 |---|---|---|---|

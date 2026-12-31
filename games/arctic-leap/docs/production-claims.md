@@ -1,5 +1,7 @@
 # Production claims — initial agent interface
 
+> For production only, and not active. Development needs no lease, claim or receipt ([root policy](../../../AGENTS.md#development-first-policy--proportionate-controls)). This part is parked until a release is planned.
+
 **Production stop:** the cooperative CLI is read-only (discover/check); claim, renew and release are disabled until protected authority deployment. Commands below document the historical interface only. Do not write lease refs directly. See [production authority](production-authority.md).
 
 Run the trusted client from the latest clean main checkout using an authorized GitHub user session and an operator-controlled external acceptance policy. No credentials are committed or extracted from the connector. GitHub's authenticated user ID must occur in the policy producerIds; installation tokens without a user identity fail closed. Same-account agents are not independently authenticated reviewers.

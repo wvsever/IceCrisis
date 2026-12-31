@@ -1,6 +1,6 @@
 # Arctic Factory agent instructions
 
-Read the root [AGENTS.md](../AGENTS.md), [factory plan](docs/arctic-factory.md), [roadmap](docs/roadmap.md) and relevant workstream brief. Root 2D artwork rules apply to their original scope; do not modify that inventory or the existing 3D Factory, its accepted assets or authority. The root WebGPU-first rule is mandatory.
+Read the root [AGENTS.md](../AGENTS.md), [factory plan](docs/arctic-factory.md), [roadmap](docs/roadmap.md) and relevant workstream brief. Root 2D artwork rules apply to their original scope; do not modify that inventory or the 3D Factory, its accepted assets or authority. [Who makes what](../docs/architecture/factories.md) divides the work: no characters here, and all new ice, land and structures here. The root WebGPU-first rule is mandatory.
 
 ## Development-first
 

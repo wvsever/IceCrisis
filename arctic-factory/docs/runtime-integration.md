@@ -6,7 +6,7 @@ AF-INT defines shared data-only loader and material interfaces, compatible with 
 
 Build adapter resolves explicit authorized immutable stage and dependency closure, verifies hashes, emits a local static package, rejects DEV/TST in release, never fetches live geography or reference images. Browser loads only bundled assets, records actual selected revision and backend, awaits asset/pipeline/frame readiness and reports errors. Avoid importing factory code or other games' state. Verify disposal, memory reuse, device loss and fallback, and unchanged game simulation/collision/networking.
 
-First integrate isolated test scene with fixed cameras before individual game integration PRs. For each of Arctic Leap, Ice Race and Last Ice, separately verify placement, scale, camera readability, transitions, deterministic replay and performance on the actual backend. Existing legacy renderer migration is a dependency, not assumed complete. Explicit WebGPU qualification fails if native WebGPU does not render.
+First integrate isolated test scene with fixed cameras before individual game integration PRs. For each game, separately verify placement, scale, camera readability, transitions, deterministic replay and performance on the actual backend. All games use WebGPURenderer; only the WebGL 2 path of Arctic Leap is still legacy. Explicit WebGPU qualification fails if native WebGPU does not render.
 
 ## Games on foot
 
@@ -17,4 +17,4 @@ First integrate isolated test scene with fixed cameras before individual game in
 - The camera is two to eight metres from snow, ice and fur, much closer than in Ice Race. Surfaces need detail for that distance.
 - The seconds of light in a match change, so light recipes have to blend from one to the next.
 
-Factory runtime parts that games need (materials, light, shadows, level of detail) get a place that both can import. AF-INT and the owners of the games agree on it once; no copies in each game.
+Factory runtime parts that games need (materials, light, shadows, level of detail) go to the [Arctic Engine](../../arctic-engine/docs/architecture.md), once; no copies in each game. The loader and package format stay here as the data contract, and the renderer here stays the viewer of the factory ([boundaries](../../docs/architecture/factories.md)).

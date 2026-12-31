@@ -1,0 +1,69 @@
+# CI and regression
+
+Only free GitHub runners, no paid service, no extra tools. Work is in [CI-01](../programme/statements/CI-01.md) and [AE-10](../programme/statements/AE-10.md).
+
+## Today
+
+71 workflows, of which 34 each serve one experiment on the bear. On 31 December 2026 about 1,500 runs finished before 19:00 UTC. Minutes are not the limit, because runners are free for a public repository. **Waiting is**: at most 20 jobs run at once, and at the busiest hour jobs waited up to 85 minutes. From a sample of 250 runs, Arctic Leap's game QA takes about 55% of the time and its graphics suite 18%.
+
+Gaps that matter for this programme:
+
+- A pull request that only touches `arctic-engine/` or `3d-factory/` starts nothing but the 2D artwork checks.
+- The release guard looks only in `games/`. Factory content could reach a game through the engine unseen.
+- Some real dependencies do not start tests, such as Ice Race's rules or Arctic Leap's `fur-base.ts` for the games on foot.
+- Pull requests are tested on their own head and not together. Nothing tests `main` as a whole.
+- No check looks at a picture. A black screen was found by eye.
+- `main` is not protected. A red check does not stop a merge; it is up to whoever merges.
+
+## Rule
+
+**A component is tested when it changes or when something it uses changes.** Unknown paths test everything.
+
+| Component | Uses |
+|---|---|
+| Engine module | Lower layers of the engine |
+| Ice Race, Last Ice, Last Bear Standing, Arctic Rescue | The engine modules they import, `games/common/` while it exists, the shared models |
+| Arctic Leap | The engine modules it imports, the stage resolver, its models |
+| 3D Factory, Arctic Factory | The Blender setup |
+| Remote Factory | The entrances named by its adapters |
+| 2D artwork | Its own folders and manifests only |
+
+Which engine modules a game uses is read from its imports, not kept by hand.
+
+## Levels
+
+| When | What runs |
+|---|---|
+| Every pull request | Rules, types, build and boundary checks of what is affected. One start of each affected game in software WebGPU that fails on a flat picture |
+| Changes to drawing, assets or shared modules | The full software suites of the affected games |
+| Once a day on `main`, if it changed | All games together |
+| By hand | Blender renders, bear reviews, large sets of views, the release reports |
+| On a real graphics card | Speed and final look. The owner's laptop; never claimed from a runner |
+
+## Order of the changes
+
+1. **Before any engine code:** the release guard and the path filters know `arctic-engine/` and `3d-factory/`. The guard takes its rules from the base branch, so this has to be merged first.
+2. Filters for the two artwork workflows; the release readiness report by hand only; the missing dependencies above.
+3. One component map, one entry workflow with a single final result, beside the old workflows until both agree.
+4. One action to set up Blender, one review workflow with the experiment as input. Finished experiments keep their folder and evidence.
+5. Remove what has been replaced.
+
+## Proving that a move is harmless
+
+| Subject | Proof |
+|---|---|
+| Rules and physics | The same input gives the same digest over a whole game, before and after |
+| Networking | The room and prediction tests of every game, and one played game in the browser check |
+| Drawing | Pictures from the same view, seed, tick, size and backend. After a pure move they should be equal in software WebGPU. Each difference is explained, not averaged away |
+| Assets | SHA-256 of every file in the build |
+| Speed | Old and new in turn on the same card, at least twice each. One run proves little: the same build once gave 30 and once 89 long frames |
+
+If two builds of the same commit already give different pictures, find out why first, or compare rules and scene data instead.
+
+## Sharing the runners
+
+- A pull request does one thing. Documentation does not travel with code that starts browser suites.
+- A newer push cancels the older run of the same pull request.
+- While several agents work: at most three browser lanes for one pull request, and at most two open pull requests that start Arctic Leap's suites.
+- Rerun only what failed. Reuse pictures and artifacts of the same commit.
+- Pictures that later work depends on are committed or kept in the project files with their hash. Artifacts disappear.

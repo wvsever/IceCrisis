@@ -1,0 +1,60 @@
+# AE-05A: One last pass
+
+**Objective.** Contact shadow, glare, fog, exposure and film in one pass that games configure, and that costs less than today.
+
+**Why.** Ice Race's last pass is used by three games and costs 3 to 4 milliseconds on the measured laptop. Last Ice and Arctic Leap each have their own. The three games cannot forget it without a black screen.
+
+## Before you start
+
+- [AE-01](AE-01.md): `picture/` and the light contract.
+- Timers per pass from [AE-10](AE-10.md).
+
+Read:
+
+- Issue [#941](https://github.com/wvsever/IceCrisis/issues/941): measurements and suspicions
+- `picture.ts` and `film.ts` after the move
+- `games/last-ice/src/view/light-pipeline.ts`, `light-screen.ts`
+- Arctic Leap `node-presentation.ts`, `glare.ts`, and its unused ambient occlusion
+
+## Boundaries
+
+Yours:
+
+- `arctic-engine/picture/`
+
+Not yours:
+
+- Sky and shadows ([AE-05B](AE-05B.md))
+- Temporal anti-aliasing. No game has it; it is a separate experiment for later
+- The look of a game. Its settings belong to the game
+
+## Deliverables
+
+1. Parts that can be switched on their own, each with a name in the timer.
+2. Settings come in as values. No globals; opening the renderer does not turn it on.
+3. Sun, cloud and fog come from the game. Today the light rays in both games on foot follow the sun of Ice Race.
+4. The bright, jagged edges in Arctic Leap (#948) and the fixed 28% of sky light in contact shadows are candidates for improvement, after the move.
+5. The speed ideas of #941 come only after the measurement for that game, as the owner decided.
+
+## Verification
+
+- Matched pictures in the three games: equal after the restructuring
+- Cost of each part on a real graphics card, before and after
+- A game without the pass fails with a clear error
+
+## Done when
+
+- The done list of [#941](https://github.com/wvsever/IceCrisis/issues/941) except its speed item
+- A trial with Last Ice shows whether it can adopt the pass and what it would lose
+
+**Existing work.** Takes over [#941](https://github.com/wvsever/IceCrisis/issues/941). Continues GPU-06, VQ-03 and AR-08.
+
+**Others wait for this.** GM-02, GM-04, GM-03, GM-01.
+
+## How to work
+
+- Start from the latest `main`. Look at open pull requests and at the [programme](../README.md) for work on the same files. Read the root [AGENTS.md](../../../AGENTS.md) and those of the folders you change.
+- One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers, approved files and frozen records stay as they are unless this page says otherwise.
+- Routine development needs no approval. Ask the owner before a release, a paid service, a changed approved file, or deleting something that Git does not keep.
+- Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
+- When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.
