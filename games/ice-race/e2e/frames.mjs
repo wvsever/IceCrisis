@@ -27,7 +27,7 @@ function take({ still, timers }) {
     if (!e) return null;
     const query = gl.createQuery(); gl.beginQuery(e.TIME_ELAPSED_EXT, query); return { gl, e, query };
   }
-  /** Gives the milliseconds from the first pass to the end of the last, once they are known. */
+  /** Gives the milliseconds of all passes added up (`work`), and from the start of the first to the end of the last (`span`), which has the waiting in between in it as well. */
   async function end(t) {
     current = null;
     if (!t) return null;
@@ -35,7 +35,7 @@ function take({ still, timers }) {
       const { gl, e, query } = t; gl.endQuery(e.TIME_ELAPSED_EXT);
       while (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) await new Promise((r) => setTimeout(r, 4));
       const ns = gl.getQueryParameter(query, gl.QUERY_RESULT); gl.deleteQuery(query);
-      return gl.getParameter(e.GPU_DISJOINT_EXT) ? null : ns / 1e6;
+      return gl.getParameter(e.GPU_DISJOINT_EXT) ? null : { work: ns / 1e6, span: null };
     }
     const { d, set, out, read, size, used, missed } = t, all = d.createCommandEncoder();
     t.used = t.missed = 0;
@@ -43,9 +43,9 @@ function take({ still, timers }) {
     all.resolveQuerySet(set, 0, used * 2, out, 0); all.copyBufferToBuffer(out, 0, read, 0, size); d.queue.submit([all.finish()]);
     await read.mapAsync(GPUMapMode.READ);
     const v = new BigUint64Array(read.getMappedRange().slice(0, used * 16)); read.unmap(); spare.push(t);
-    let from = null, to = null;
-    for (let n = 0; n < v.length; n += 2) { if (!v[n] || v[n + 1] < v[n]) continue; if (from === null || v[n] < from) from = v[n]; if (to === null || v[n + 1] > to) to = v[n + 1]; }
-    return from === null ? null : Number(to - from) / 1e6;
+    let from = null, to = null, work = 0n;
+    for (let n = 0; n < v.length; n += 2) { if (!v[n] || v[n + 1] < v[n]) continue; work += v[n + 1] - v[n]; if (from === null || v[n] < from) from = v[n]; if (to === null || v[n + 1] > to) to = v[n + 1]; }
+    return from === null ? null : { work: Number(work) / 1e6, span: Number(to - from) / 1e6 };
   }
   if (typeof GPUAdapter !== 'undefined') {
     const open = GPUAdapter.prototype.requestDevice, configure = GPUCanvasContext.prototype.configure;
@@ -99,7 +99,7 @@ function take({ still, timers }) {
     real(pump);
     if (f.held) return;
     const log = f.log, { cpu, gpu } = step(f.still ? 0 : stamp, false);
-    if (log) { const row = { interval: last ? stamp - last : null, cpu, gpu: null, ratio: window.iceRace?.ratio ?? null }; log.push(row); void gpu.then((ms) => { row.gpu = ms; }); }
+    if (log) { const row = { interval: last ? stamp - last : null, cpu, gpu: null, span: null, ratio: window.iceRace?.ratio ?? null }; log.push(row); void gpu.then((ms) => { row.gpu = ms?.work ?? null; row.span = ms?.span ?? null; }); }
     last = log ? stamp : 0;
   };
   real(pump);

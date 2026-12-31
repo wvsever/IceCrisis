@@ -11,6 +11,7 @@ import {
   builtinAOContext, exp, float, Fn, frontFacing, If, length, max, mix, normalWorldGeometry, positionWorld, select, shadowPositionWorld, smoothstep, texture, uniform, uv, vec2, vec4,
 } from 'three/tsl';
 import type { Course } from '../sim/track.ts';
+import { Kept } from './kept.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 
@@ -36,7 +37,9 @@ export class Still {
   due = true;
   private sky = true;
   private readonly views: [View, View];
-  private readonly things = new Set<Object3D>(); private readonly far = new Set<Object3D>();
+  /** Goes up whenever the scenery changes. */
+  version = 0;
+  readonly things = new Set<Object3D>(); private readonly far = new Set<Object3D>();
   private readonly ground: Object3D;
   private open: RenderTarget | null = null;
 
@@ -58,9 +61,9 @@ export class Still {
   }
 
   /** `things`: what stands still from now on. `far`: what also throws a shadow here though it does not in the map around the player. */
-  add(things: readonly Object3D[], far: readonly Object3D[] = []) { for (const o of things) this.things.add(o); for (const o of far) this.far.add(o); this.due = this.sky = true; }
+  add(things: readonly Object3D[], far: readonly Object3D[] = []) { for (const o of things) this.things.add(o); for (const o of far) this.far.add(o); this.due = this.sky = true; this.version++; }
   /** Part of the scenery has come down or is back. The sky over the ground hardly changes, so only the shadows are drawn again. */
-  changed() { this.due = true; }
+  changed() { this.due = true; this.version++; }
   /** Where the two pictures are. Known before the first drawing, so the materials can be made. */
   aim(renderer: WebGPURenderer) {
     const { coordinateSystem } = renderer, half = coordinateSystem === WebGPUCoordinateSystem ? 1 : 0.5;
@@ -147,6 +150,8 @@ export class Still {
 const SHADE = new NodeMaterial(); SHADE.name = 'Still shadow'; SHADE.colorNode = vec4(0, 0, 0, 1); SHADE.blending = NoBlending; SHADE.fog = false; (SHADE as unknown as { isShadowPassMaterial: boolean }).isShadowPassMaterial = true;
 const HEIGHT = new NodeMaterial(); HEIGHT.name = 'Heights'; HEIGHT.fragmentNode = vec4(positionWorld.y, select(frontFacing, 1, 0), 0, 1); HEIGHT.blending = NoBlending; HEIGHT.side = DoubleSide; HEIGHT.fog = false; HEIGHT.depthFunc = LessDepth;
 
+/** Off, to measure what it gives: `?debug&kept=0`. The map around the player is then drawn anew with everything in it. */
+export const KEPT = { on: true };
 /** Shadows of the sun: from a fine map that moves along with the player, with everything in it, and beyond that from the map of what stands still. */
 export class SunShadow extends ShadowNode {
   private readonly still: Still;
@@ -156,8 +161,19 @@ export class SunShadow extends ShadowNode {
     // While programs are only being made there is nothing to draw yet.
     const renderer = frame.renderer as WebGPURenderer & { _precompilationState: unknown };
     if (renderer._precompilationState !== null) return false;
-    if (this.still.due) this.still.draw(renderer, frame.scene!);
-    return super.updateBefore(frame);
+    // Everything drawn in between leaves its own scene in `frame`, down to the empty one of a single picture.
+    const { scene, camera } = frame, back = () => { frame.scene = scene; frame.camera = camera; };
+    if (this.still.due) { this.still.draw(renderer, scene!); back(); }
+    const done = super.updateBefore(frame); back(); return done;
+  }
+
+  private kept: Kept | null = null;
+  renderShadow(frame: NodeFrame) {
+    const renderer = frame.renderer as WebGPURenderer, light = this.light as DirectionalLight, mine = this as unknown as { shadowMap: RenderTarget; getShadowRenderObjectFunction(r: WebGPURenderer, s: object): (o: Object3D, ...rest: unknown[]) => void };
+    if (!KEPT.on || !(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) return (ShadowNode.prototype as unknown as { renderShadow(f: NodeFrame): void }).renderShadow.call(this, frame);
+    const { x: size } = light.shadow.mapSize; mine.shadowMap.setSize(size, size);
+    this.kept ??= new Kept(this.still.things, light.position.clone().sub(light.target.position).normalize(), size);
+    this.kept.render(renderer, frame.scene as Scene, light, mine.shadowMap, mine.getShadowRenderObjectFunction(renderer, light.shadow), this.still.version);
   }
 
   setupShadowFilter(builder: { renderer: WebGPURenderer }, inputs: { filterFn(i: object): Float; shadowCoord: Vec3; depthTexture: Texture }) {

@@ -19,7 +19,8 @@ import { SeaTiles } from './sea-tiles.ts';
 import { MIRROR, Mirror, wipe } from './mirror.ts';
 import { yieldingNear } from './see-through.ts';
 import { NOISE, slopeOf } from './noise.ts';
-import { lastPass } from './picture.ts';
+import { place } from './order.ts';
+import { drawScene } from './picture.ts';
 import { QUIET, type Landscape, type Setting, type Traffic } from './setting.ts';
 import { skyMaterial } from './sky.ts';
 import type { Spray } from './spray.ts';
@@ -104,7 +105,7 @@ export class World {
     scene.fogNode = finished();
     shadeEverything(renderer);
     this.sky = skyMaterial(renderer, false, this.light.sun, false, this.light.night);
-    this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = 10;
+    this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = 10; place(this.sky.material, 'sky');
     scene.environment = skyLight(renderer, this.dome.geometry, this.light); scene.environmentIntensity = this.light.ambient;
     scene.add(this.dome);
 
@@ -112,10 +113,10 @@ export class World {
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 190 });
     scene.add(this.sun, this.sun.target);
 
-    this.edges = await this.shore(); if (this.course.sea && setting.openSea) this.foam = new FoamField(this.course.sea, this.noise, this.edges); this.live = liveWater(renderer, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, setting.openSea, this.foam, this.live); await breathe();
+    this.edges = await this.shore(); if (this.course.sea && setting.openSea) this.foam = new FoamField(this.course.sea, this.noise, this.edges); this.live = liveWater(renderer, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, setting.openSea, this.foam, this.live); place(this.water.material, 'water'); await breathe();
     if (!setting.openSea) { this.tiles = new SeaTiles(this.water.material, this.edges, !!this.live); scene.add(this.tiles.root); }
     else { const sea = this.around = new Mesh(disc(), this.water.material); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
-    const pack = setting.openSea ? new Mesh() : new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); if (!setting.openSea) { pack.receiveShadow = pack.castShadow = true; scene.add(pack); this.slush(); await breathe(); await this.ridges(); }
+    const pack = setting.openSea ? new Mesh() : new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); if (!setting.openSea) { place(pack.material as Material, 'ground'); pack.receiveShadow = pack.castShadow = true; scene.add(pack); this.slush(); await breathe(); await this.ridges(); }
     this.growlers(); await breathe();
     this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth(), renderer, waves: this.water.waves }); scene.add(this.landscape.root); this.landscape.lamps?.light(renderer, scene);
     this.still = new Still(this.course, this.light.sun, pack);
@@ -352,7 +353,7 @@ export class World {
   churn(n: number, x: number, z: number, wide: number, power: number) { this.foam?.churn(n, x, z, wide, power); }
 
   /** Draws the picture. */
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(this.light); this.live?.run(renderer, this.edges); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); const last = lastPass(); if (last) last.draw(this.scene, camera, this.landscape.veil); else renderer.render(this.scene, camera); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(this.light); this.live?.run(renderer, this.edges); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); drawScene(renderer, this.scene, camera, this.landscape.veil); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic = QUIET) {
     const waves = falls.filter((f) => f.t > 0 && !f.sea && !f.wake), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; setWake(falls.find((f) => f.wake)?.wake); this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });

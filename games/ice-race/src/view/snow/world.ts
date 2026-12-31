@@ -12,8 +12,9 @@ import { drift } from '../drift.ts';
 import { finished, SUN } from '../film.ts';
 import { DAY, useLight } from '../light.ts';
 import type { Models } from '../models.ts';
-import { lastPass } from '../picture.ts';
+import { drawScene } from '../picture.ts';
 import { NOISE, slopeOf } from '../noise.ts';
+import { place } from '../order.ts';
 import { QUIET, type Landscape } from '../setting.ts';
 import { skyMaterial } from '../sky.ts';
 import { shadeEverything, show, Still, SunShadow } from '../still.ts';
@@ -44,7 +45,7 @@ export class SnowWorld {
   private async build(renderer: WebGPURenderer) {
     const { scene, course, sun } = this;
     scene.fogNode = finished(); useLight(DAY); shadeEverything(renderer);
-    this.sky = skyMaterial(renderer); this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); scene.add(this.dome);
+    this.sky = skyMaterial(renderer); this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); place(this.sky.material, 'sky'); scene.add(this.dome);
     // The sky is drawn last, behind everything: then it is only worked out where it shows.
     const spot = cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(positionLocal, 1)).toVar(); this.sky.material.vertexNode = vec4(spot.xy, spot.w, spot.w); this.dome.renderOrder = 9; this.dome.frustumCulled = false;
     scene.environment = skyLight(renderer, this.dome.geometry as BufferGeometry); scene.environmentIntensity = 1.15; await breathe();
@@ -102,7 +103,7 @@ export class SnowWorld {
     camera.position.set(p.x, snow.height(p.x, p.z) + 2.3 + Math.sin(time * 0.09) * 0.3, p.z); camera.lookAt(q.x, snow.height(q.x, q.z) + 0.7, q.z);
   }
 
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(DAY); this.ground.render(renderer); this.powder.render(renderer); const last = lastPass(); if (last) last.draw(this.scene, camera); else renderer.render(this.scene, camera); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(DAY); this.ground.render(renderer); this.powder.render(renderer); drawScene(renderer, this.scene, camera); }
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
     this.landscape.update(time, eye, height, falls, collapses, seconds, QUIET); this.ground.update(time, eye, height); this.powder.update(time, seconds, eye, height); show(this.still);
     this.sky.time.value = drift.value = time; this.dome.position.copy(eye);

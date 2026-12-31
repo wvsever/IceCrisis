@@ -22,6 +22,7 @@ import { loadModels, type Models } from './view/models.ts';
 import { LIVE } from './view/live.ts';
 import { DROP } from './view/jets.ts';
 import { MIRROR } from './view/mirror.ts';
+import { ORDER } from './view/order.ts';
 import { PICTURE } from './view/picture.ts';
 import { prepare } from './view/prepare.ts';
 import { RaceCamera } from './view/race-camera.ts';
@@ -32,6 +33,8 @@ import { foamTexture, SPRAY, Spray } from './view/spray.ts';
 import type { Racer } from './view/snow/racer.ts';
 import type { ScooterView } from './view/snow/scooter.ts';
 import type { SnowWorld } from './view/snow/world.ts';
+import { KEPT } from './view/still.ts';
+import { inOne, TOGETHER } from './view/together.ts';
 import { distant, World } from './view/world.ts';
 
 type Room = Extract<FromServer, { t: 'room' }>;
@@ -119,6 +122,7 @@ if ((query.has('debug') || captureMode) && query.get('air') === '0') AIR.on = fa
 const furry = !(query.has('debug') || captureMode) || query.get('fur') !== '0';
 if (query.has('debug') && query.get('clear') === '0') CLEAR.on = false;
 if (query.has('debug') || captureMode) for (const part of Object.keys(PICTURE) as (keyof typeof PICTURE)[]) if (query.get(part) === '0') PICTURE[part] = false;
+if (query.has('debug') || captureMode) for (const [part, what] of [['order', ORDER], ['kept', KEPT], ['together', TOGETHER]] as const) if (query.has(part)) what.on = query.get(part) !== '0';
 const LOSSES = 'ice-race:graphics', MEMORY = 10 * 60_000;
 /** When the graphics card was lost in this tab, as far as that still matters. */
 function losses(): number[] { try { const v = JSON.parse(sessionStorage.getItem(LOSSES) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } }
@@ -293,7 +297,7 @@ function frame(stamp: number) {
   try {
     world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds, { tick: race ? race.tick - 1 + part : 0, boats: race?.boats ?? [], ...(race && watched >= 0 ? { own: watched } : {}) });
     if (!stage.open) return;
-    comb(graphics.renderer, camera, now, seconds); world.draw(graphics.renderer, camera); frames++;
+    const { renderer } = graphics; inOne(renderer, () => { comb(renderer, camera, now, seconds); world.draw(renderer, camera); }); frames++;
   } catch (e) { console.error(e); return lost('The race could not be drawn.', true); }
   if (stage.shoal && !stage.drawn) { stage.drawn = drawn = true; ready(); }
 }
@@ -374,7 +378,7 @@ if (captureMode) {
       focus.copy(camera.position).lerp(new Vector3(...target), 0.5);
       const { renderer, canvas, backend, reason, gpu } = graphics, { world } = stage;
       world.update(time, camera.position, focus, canvas.height, seaOf(course, time * RATE), [], 0, { tick: time * RATE, boats: [] });
-      renderer.info.reset(); world.draw(renderer, camera); frames++;
+      renderer.info.reset(); inOne(renderer, () => world.draw(renderer, camera)); frames++;
       // The picture has to be read in the same task, before the browser clears it.
       const png = canvas.toDataURL('image/png'), { drawCalls: draws, triangles } = renderer.info.render;
       return { png, width: canvas.width, height: canvas.height, backend, requested, reason, gpu, draws, triangles, mirror: MIRROR.on && world.mirror ? { ...world.mirror.cost } : null };
