@@ -10,7 +10,8 @@ import { BOOST, roomOf, type Boat } from '../sim/race.ts';
 import type { Course } from '../sim/track.ts';
 import { Driver } from './driver.ts';
 import { swimmer } from './fish.ts';
-import { COWL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLOOR, lacquer, MATERIALS, numberPicture, NUMBERS, PAINTED, PROPELLER, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
+import { carry, type State } from './boat-skin.ts';
+import { COWL, COWL_DECAL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLAG, FLAG_AT, FLOOR, MATERIALS, numberPicture, NUMBERS, PROPELLER, REGISTRATION, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
 import type { Models } from './models.ts';
 import { hazed } from './film.ts';
 
@@ -69,8 +70,19 @@ class Wake {
 /** What happened to a boat since the last picture; `landed` is how high it had been. */
 export interface Moments { caught: boolean; fired: boolean; landed: number }
 
+/** Lets each bear look at a boat that comes past beside it. */
+function glances(views: Iterable<BoatView>) {
+  const all = [...views];
+  for (const v of all) {
+    let near = 11, to = 0; const { x, z } = v.root.position, s = Math.sin(v.root.rotation.y), c = Math.cos(v.root.rotation.y);
+    for (const o of all) { if (o === v) continue; const dx = o.root.position.x - x, dz = o.root.position.z - z, far = Math.hypot(dx, dz), a = Math.atan2(dx * c - dz * s, dx * s + dz * c); if (far < near && Math.abs(a) > 0.35 && Math.abs(a) < 2.1) { near = far; to = MathUtils.clamp(a, -1.15, 1.15); } }
+    v.glance = to;
+  }
+}
+
 /** Lifts names that would cover one another, seen from the camera; the nearest boat keeps its place. */
 export function spreadNames(views: Iterable<BoatView>, camera: PerspectiveCamera, seconds: number) {
+  glances(views);
   const taken: { x: number; y: number; w: number; h: number }[] = [], at = new Vector3(), tags = [...views].flatMap((v) => (v.tag?.visible ? [{ v, tag: v.tag, far: camera.position.distanceTo(v.root.position) }] : [])).sort((a, b) => a.far - b.far);
   for (const { v, tag, far } of tags) {
     const k = 1 / (far * Math.tan((camera.fov * Math.PI) / 360)), w = (tag.scale.x * k) / camera.aspect, h = tag.scale.y * k; tag.getWorldPosition(at).project(camera); if (at.z > 1) continue;
@@ -96,20 +108,23 @@ export class BoatView {
   private nose = 0; private peak = 0;
   /** What only this boat has and has to be cleaned up with it. */
   private readonly own: MeshStandardMaterial[];
+  /** What its materials show of the ride. */ private readonly state: State = { time: 0, wet: 0.4, fast: 0, run: 0, paint: new Color() };
+  /** Where the bear looks beside the boat, in radians to the left; see `glances`. */ glance = 0; private gaze = 0; private brace = 0;
   private readonly engine = new Group();
   readonly tag: Sprite | null; /** How far its name was lifted to stay readable. */ lifted = 0;
   private roll = 0; private pitch = 0; private helm = 0; private speed = 0; private readonly phase = Math.random() * 9;
 
   constructor(models: Models, foam: Texture, name: string, color: number, mine: boolean) {
-    const paint = lacquer(new Color(COLORS[color] ?? COLORS[0]).multiplyScalar(0.62)), badge = new MeshStandardMaterial({ map: numberPicture(color + 1), roughness: 0.35, alphaTest: 0.5, side: DoubleSide }), body = this.body;
-    this.own = [paint, badge];
-    const add = (g: BufferGeometry, m: Material, to: Group = body) => { const mesh = new Mesh(g, m); mesh.castShadow = m !== MATERIALS.glass && m !== badge; mesh.receiveShadow = m !== MATERIALS.glass; to.add(mesh); return mesh; };
+    const { paint } = MATERIALS, badge = new MeshStandardMaterial({ map: numberPicture(color + 1), roughness: 0.35, alphaTest: 0.5, side: DoubleSide }), body = this.body;
+    this.own = [badge]; this.state.paint = new Color(COLORS[color] ?? COLORS[0]).multiplyScalar(0.62);
+    const add = (g: BufferGeometry, m: Material, to: Group = body) => { const mesh = new Mesh(g, m); mesh.castShadow = m !== MATERIALS.glass && m !== badge && m !== MATERIALS.decal; mesh.receiveShadow = m !== MATERIALS.glass; to.add(mesh); return mesh; };
     for (const [material, g] of FIXED) add(g, MATERIALS[material]).renderOrder = material === 'glass' ? 2 : 0;
-    add(PAINTED, paint); add(NUMBERS, badge); add(STRIPES, color === 5 ? MATERIALS.dark : MATERIALS.white);
+    add(NUMBERS, badge); add(REGISTRATION, badge); add(FLAG, MATERIALS.cloth).position.set(...FLAG_AT); add(STRIPES, color === 5 ? MATERIALS.dark : MATERIALS.white);
     this.wheel.position.set(0, 1.08, 0.36); this.wheel.rotation.x = -0.5; body.add(this.wheel); add(WHEEL_RIM, MATERIALS.dark, this.wheel); add(WHEEL_SPOKES, MATERIALS.steel, this.wheel);
     this.engine.position.set(0, 0.45, STERN - 0.12); body.add(this.engine);
-    add(COWL, paint, this.engine); add(COWL_NUMBER, badge, this.engine); add(ENGINE_DARK, MATERIALS.dark, this.engine); add(ENGINE_WHITE, color === 5 ? MATERIALS.dark : MATERIALS.white, this.engine);
+    add(COWL, paint, this.engine); add(COWL_NUMBER, badge, this.engine); add(COWL_DECAL, MATERIALS.decal, this.engine); add(ENGINE_DARK, MATERIALS.dark, this.engine); add(ENGINE_WHITE, color === 5 ? MATERIALS.dark : MATERIALS.white, this.engine);
     this.propeller.position.set(0, -0.62, -0.44); this.engine.add(this.propeller); add(PROPELLER, MATERIALS.steel, this.propeller);
+    carry(body, this.state); carry(this.engine, this.state, 0.45);
     this.driver = new Driver(models.bear, mine); this.driver.root.position.set(0, FLOOR, 0); body.add(this.driver.root);
     this.prey = swimmer(models, 1.7); this.prey.root.visible = false; body.add(this.prey.root);
     this.tag = mine ? null : label(name, `#${new Color(COLORS[color]).getHexString()}`);
@@ -134,7 +149,10 @@ export class BoatView {
     // Leaning into the bend: turning left (spin above zero) lowers the left side.
     this.body.rotation.set(this.pitch - this.nose - Math.atan(this.up) * 0.8 + Math.sin(t * 7.3) * chop, 0, this.roll + Math.atan(this.lean) * 0.8 + Math.sin(t * 1.3) * 0.02);
     this.wheel.rotation.z = this.helm * 1.3; this.engine.rotation.y = this.helm * 0.35; this.propeller.rotation.z -= (4 + Math.abs(ahead)) * seconds * 2;
-    this.driver.look(this.helm); this.driver.root.rotation.z = -this.roll * 0.35;
+    Object.assign(this.state, { time: t, fast, run: (this.state.run + seconds * (0.12 + fast * 1.5)) % 1000, wet: damp(this.state.wet, 0.3 + fast * 0.7, 0.3, seconds) });
+    // The bear leans against the push of the engine and looks around, but the bend goes first.
+    this.gaze = damp(this.gaze, this.glance * (1 - Math.abs(this.helm) * 0.6), 5, seconds); this.brace = damp(this.brace, clamp(gain, -14, 14) / 14, 5, seconds);
+    const far = eye.distanceTo(this.root.position); this.driver.look(this.helm, this.gaze, this.brace, t, far < 24); if (far < 40) this.driver.breathe(t, fast); this.driver.root.rotation.z = -this.roll * 0.35; this.driver.fur?.feel(seconds);
     this.wake.update(pose, flying ? 0 : Math.abs(ahead), seconds, falls, room);
     if (this.tag) { const far = eye.distanceTo(this.root.position), s = Math.min(far * 0.026, 2.4); this.tag.scale.set(s * 5.33 * 1.5, s * 1.5, 1); this.tag.position.y = 2.55 + s + this.lifted; this.tag.visible = far > 9 && far < 170; }
     // A correction from the server can take a fish away and give it back: that is still one catch, or one use.
@@ -150,6 +168,7 @@ export class BoatView {
     return { caught, fired, landed };
   }
   dispose() {
+    this.driver.fur?.dispose();
     // The renderer remembers everything that it has drawn until it is told; shapes and materials that boats share stay.
     for (const top of [this.root, this.wake.mesh]) top.traverse((o) => { o.dispose(); if (o instanceof SkinnedMesh) o.skeleton.dispose(); });
     (this.wake.mesh.material as Material).dispose(); this.root.removeFromParent(); this.wake.mesh.removeFromParent(); this.wake.mesh.geometry.dispose(); for (const m of this.own) { m.map?.dispose(); m.dispose(); } this.tag?.material.dispose();
