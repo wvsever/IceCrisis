@@ -84,13 +84,13 @@ test('pause, focus loss, restart and exit', async ({ page }) => {
 
 test('the mouse is captured, aims, and is released by pausing', async ({ page }) => {
   await page.goto('/?debug&quality=low');
-  // Activate Start with the keyboard while the emulated mouse is already at
-  // the viewport centre. Chromium can report a synthetic recentering delta
-  // when acquiring pointer lock from a different screen position.
+  // Headless Chromium can reset its emulated pointer to the viewport origin
+  // during lock acquisition. Starting at the centre produced spurious
+  // (-width/2, -height/2) movement (sometimes twice) in hosted CI.
+  // Align the emulated pointer with that origin before keyboard activation;
+  // the game canvas fills the viewport, including the recovery click point.
   await page.bringToFront();
-  const viewport = page.viewportSize();
-  if (!viewport) throw Error('Pointer-lock test requires a fixed viewport');
-  await page.mouse.move(Math.floor(viewport.width / 2), Math.floor(viewport.height / 2));
+  await page.mouse.move(0, 0);
   await page.locator('#start').focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => 'arcticLeap' in window);

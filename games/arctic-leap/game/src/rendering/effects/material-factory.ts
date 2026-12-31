@@ -4,6 +4,7 @@ import { airMaterial, foamMaterial, printMaterial, snowfallMaterial, type Effect
 
 import { snowfallGust } from './snowfall-wind';
 import type { ComputeBursts } from './burst-compute';
+import type { Spindrift } from './spindrift-compute';
 
 export type EffectPassName = 'prints' | 'foam' | 'air' | 'snowfall';
 
@@ -19,6 +20,7 @@ export interface EffectMaterialPass {
 export interface EffectMaterialFactory {
   (kind: EffectPassName, uniforms: EffectUniforms, floes: readonly Vector4[], light: LightProfile, capacity?: number): EffectMaterialPass;
   burst?: (uniforms: EffectUniforms, light: LightProfile) => EffectMaterialPass & { workload: ComputeBursts };
+  spindrift?: (uniforms: EffectUniforms, light: LightProfile) => EffectMaterialPass & { workload: Spindrift };
 }
 
 export const legacyEffectMaterials: EffectMaterialFactory = (kind, uniforms, floes, light) => {

@@ -48,7 +48,7 @@ export function showRoom(room: Room, me: number, times: Times) {
   courses.replaceChildren(...COURSES.filter((c) => mayChoose || c === chosen).map((c) => {
     const b = make('button'), line = document.createElementNS(SVG, 'svg'), path = document.createElementNS(SVG, 'path'), about = make('span'), record = times.record(c);
     line.setAttribute('viewBox', '0 0 400 330'); line.setAttribute('aria-hidden', 'true'); path.setAttribute('d', outline(c)); line.append(path);
-    about.append(make('b', c.name), make('small', `${Math.round(c.LENGTH)} m, ${c.RAMPS.length} ramps`), make('small', record ? `Record ${time(record)}` : 'No record yet'));
+    about.append(make('b', c.name), make('small', `${Math.round(c.LENGTH)} m, ${c.RAMPS.length ? `${c.RAMPS.length} ramps` : 'high waves'}`), make('small', record ? `Record ${time(record)}` : 'No record yet'));
     b.type = 'button'; b.dataset.course = c.id; b.disabled = !mayChoose; b.setAttribute('aria-pressed', String(c === chosen)); b.append(line, about); return b;
   }));
   // The buttons are new, so whoever chose with the keyboard would lose their place.

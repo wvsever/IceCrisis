@@ -20,3 +20,7 @@ Produce reusable terrain tiles, mountains, coastlines, glaciers, sea ice, snow a
 Use a top-level arctic-factory directory because the consumers are peers. Prefer real DEM data when suitable; use deterministic synthetic terrain only for fixtures or explicitly labeled artistic source, never misrepresent it as surveyed geography. Licensing, dataset selection, numerical performance budgets and production authority must be qualified before corresponding production commitments. The initial docs do not authorize dataset downloads or create a release-ready pipeline.
 
 See [architecture](architecture.md), [catalogue](catalogue.md), [roadmap](roadmap.md) and [acceptance](acceptance.md).
+
+## Direction since 31 December 2026
+
+The games are in development without a release plan, and the owner wants them to make full use of the Factory. Last Bear Standing and Arctic Rescue join as consumers. Use in development builds is allowed under [these rules](lifecycle.md#use-in-development-builds-of-the-games); publication stays closed. See the [roadmap](roadmap.md#next-the-games-on-foot-owner-direction-31-december-2026).

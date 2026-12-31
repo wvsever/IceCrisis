@@ -21,6 +21,23 @@ class SculptTests(unittest.TestCase):
         p = export([EYE,EAR,[.06,.62,.503],[.1,.64,.36],[0.,.55,.45],[.03,.76,.43]])
         np.testing.assert_array_equal(displacement(p),0)
 
+    def test_component_ablation(self):
+        p = export([[.095,.640,.43],[-.095,.640,.43],[0.,.59,.43],
+                    EYE,EAR,[.06,.62,.503]])
+        cheek = displacement(p,1.,"cheek")
+        throat = displacement(p,1.,"throat")
+        self.assertGreater(np.max(np.abs(cheek[:,0])),0.)
+        self.assertGreater(np.max(np.abs(throat[:,1])),0.)
+        np.testing.assert_array_equal(cheek[:,1:],0.)
+        np.testing.assert_array_equal(throat[:,[0,2]],0.)
+        np.testing.assert_array_equal(cheek+throat,displacement(p))
+        np.testing.assert_array_equal(cheek[3:],0.)
+        np.testing.assert_array_equal(throat[3:],0.)
+        np.testing.assert_array_equal(displacement(p,0.,"cheek"),0.)
+        np.testing.assert_array_equal(displacement(p,0.,"throat"),0.)
+        with self.assertRaises(ValueError):
+            displacement(p,1.,"unknown")
+
     def test_invalid(self):
         with self.assertRaises(ValueError):
             displacement([[0.,0.,float('nan')]])

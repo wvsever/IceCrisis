@@ -60,3 +60,7 @@ Follow [client GPU architecture](docs/architecture.md#client-gpu-and-evidence-le
 ## Screenshot-driven visual development (VPT-01)
 
 Follow [VPT-01](docs/visual-playtesting.md) for all polar bear, scenery and game-rendering improvements. Inspect original exact-revision browser screenshots and matched baselines before making visual claims; request missing capture evidence and disclose inaccessible images. Submit before/after evidence and route defects to the owning workstream. PB-12 remains independent for bear visual acceptance; existing runtime/backend and production authority gates remain unchanged. VPT-01 owns shared capture infrastructure, not canonical assets. Use selective bounded GitHub Actions captures; no mandatory full visual matrix on unrelated PRs and no AI API dependency.
+
+## Development phase and photographic target
+
+Owner direction, 31 December 2026: all games are in development, no release is planned, and the target is a photographic picture that makes full use of native WebGPU and the [Arctic Factory](../../arctic-factory/README.md). The [root policy](../../AGENTS.md#development-phase-and-photographic-target) says what that changes and what it does not. Work on advanced rendering no longer waits for release acceptance. General parts are to be moved, step by step and with their tests, to a place that the [other games](../common/docs/photographic-visuals.md) can use. The rules for registered files, stages and production claims are unchanged.

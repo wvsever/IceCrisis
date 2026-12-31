@@ -1,0 +1,27 @@
+{
+  "head": "db6134deba05133ba88de11af923a29cf07570ee",
+  "variant": "guard",
+  "profileSha256": "77693a5b2c793116dddad4481edcf64c2cac19aff513ac5654b5ce6e5ab268eb",
+  "builderSha256": "21c035f50aaf8dd4c11e193d24244d8a0b1140c5f21430c3ad790fa3dce75e68",
+  "assemblySha256": "5a2d6a034b1502937709b8c85f3b2cbe1179888ed872b34b21422f86560e2ad6",
+  "renderModes": [
+    "cards-on",
+    "cards-off",
+    "clay"
+  ],
+  "cards": {
+    "cards": 3450,
+    "segments": 2,
+    "rootSha256": "eb620d07bb2a3e0c381171938f586d41e39b22dd1edb2ba2e182c7dcbfe001f7",
+    "originalRowsSha256": "4ff7dcd027b7eae830aa3aa81b18e4eb7f5ba0cca47b02162759c65dbeb6f65a",
+    "outputRowsSha256": "006bc09fd8e1365d06aed0646e2af4d865d273222d7c81e753cefbf71f581c3a",
+    "changedCards": 2576,
+    "maxDisplacementMetres": 0.027806734226712468,
+    "throatRoots": 133,
+    "flankRoots": 2471,
+    "maxShortening": 0.3725302937103251,
+    "maxNarrowing": 0.2941028634555198
+  },
+  "artisticAcceptance": false,
+  "runtimeAcceptance": false
+}

@@ -1,5 +1,5 @@
 /**
- * Plays a race in real browsers: node e2e/race.mjs [players] [seconds] [folder] [--backend=webgpu|webgl2] [--course=pack-ice|harbour] [--software]
+ * Plays a race in real browsers: node e2e/race.mjs [players] [seconds] [folder] [--backend=webgpu|webgl2] [--course=pack-ice|harbour|...] [--software]
  * The first creates it, the others open the link, and all drive with key presses. Without `seconds` they race to the end.
  * Without --backend the game chooses, and has to choose WebGPU. --software draws without a graphics card, slowly; then name a backend. Needs a build in dist/, a graphics card and Edge, or Chrome (CHANNEL=chrome).
  */
@@ -7,8 +7,9 @@ import { mkdirSync } from 'node:fs';
 import { bot } from '../tests/bot.ts';
 import { courseOf } from '../src/sim/courses.ts';
 import { launch, listen, options, seen, serve, witness } from './browser.mjs';
+import { courses } from './views.mjs';
 
-const { words, backend, course = 'pack-ice', software = false } = options({ backend: ['webgpu', 'webgl2'], course: ['pack-ice', 'harbour'], software: null }), players = Number(words[0] ?? 3), limit = Number(words[1] ?? 0), folder = words[2] ?? 'test-results';
+const { words, backend, course = 'pack-ice', software = false } = options({ backend: ['webgpu', 'webgl2'], course: courses, software: null }), players = Number(words[0] ?? 3), limit = Number(words[1] ?? 0), folder = words[2] ?? 'test-results';
 const want = backend ?? 'webgpu', debug = 'debug' + (backend ? `&backend=${backend}` : '');
 if (!software) process.env.CHANNEL ??= 'msedge';
 mkdirSync(folder, { recursive: true });
