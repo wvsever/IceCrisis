@@ -30,6 +30,9 @@ const races: Plugin = {
 
 export default defineConfig({
   base: './',
+  // The Arctic Engine lies outside the game, and uses the game's three.js.
+  resolve: { dedupe: ['three'] },
+  server: { fs: { allow: ['../..'] } },
   plugins: [models, races],
   test: { include: ['tests/**/*.test.ts'] },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200, modulePreload: false },

@@ -1,6 +1,6 @@
 # Arctic Engine: architecture and modules
 
-Status, 31 December 2026: a specification. Nothing below is in `arctic-engine/` yet. "Comes from" names code that exists on `main` at [`72fa4e0f`](https://github.com/wvsever/IceCrisis/tree/72fa4e0f7b3b9b0f67a2b40d84239fbb7f4657f4).
+Status, 31 December 2026: the [contracts](../contracts/README.md) and the check on layers are code. No module below is in `arctic-engine/` yet. "Comes from" names code that exists on `main` at [`72fa4e0f`](https://github.com/wvsever/IceCrisis/tree/72fa4e0f7b3b9b0f67a2b40d84239fbb7f4657f4).
 
 ## What it is
 
@@ -23,7 +23,7 @@ net  server                                          messages, prediction, rooms
 core  sim                                            pure: no browser, no three, no clock
 ```
 
-A module may use its own layer and the layers below it. Two exceptions make the server possible: `net` and `server` use only `core` and `sim`, and `core` and `sim` use nothing else. Modules in `scenes` do not import each other; what they share, such as the sun, the wind or the height of the water, is passed in by the game.
+A module may use its own layer and the layers below it. Two exceptions make the server possible: `net` and `server` use only `core` and `sim`, and `core` and `sim` use nothing else. Modules in `scenes` do not import each other; what they share, such as the sun, the wind or the height of the water, is passed in by the game. All may use the types in `contracts/`. A [test](../tests/boundaries.test.ts) checks this.
 
 ## Modules
 
@@ -49,7 +49,7 @@ A module may use its own layer and the layers below it. Two exceptions make the 
 
 ## Contracts that everyone needs first
 
-AE-01 writes these as TypeScript types with a short text. They are small on purpose.
+These are TypeScript types in [`contracts/`](../contracts/README.md). They are small on purpose.
 
 ### Light and colour
 The one real incompatibility today: Ice Race materials end with a finished colour on the film curve, while Arctic Leap and the factory viewer end with linear light. [Decision 0005](../../docs/architecture/decisions/0005-materials-give-light.md):
