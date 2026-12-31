@@ -2,6 +2,8 @@ name: Ice Race
 on:
   pull_request:
     paths:
+      - 'arctic-engine/**'
+      - '!arctic-engine/**/*.md'
       - 'games/ice-race/**'
       - 'games/arctic-leap/game/public/models/**'
       - '.github/workflows/ice-race.yml'

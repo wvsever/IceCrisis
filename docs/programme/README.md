@@ -12,7 +12,7 @@ One page for the state of the refactoring: which work there is, who owns which f
 | ID | What | Waits for | State |
 |---|---|---|---|
 | REFAC-00 | Architecture, plans and statements | - | In review |
-| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | Ready |
+| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: step 1 is [#958](https://github.com/wvsever/IceCrisis/pull/958) |
 | [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | CI-01 step 1, AE-10 step 1 | Contracts ready to start |
 | [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | AE-01 | Waiting |
 | [AE-03](statements/AE-03.md) | Shared TSL functions | AE-01 | Waiting |
@@ -129,6 +129,7 @@ Their numbers stay valid for what they started. New work in this programme uses 
 | Pull request | Workstream | State |
 |---|---|---|
 | [#956](https://github.com/wvsever/IceCrisis/pull/956) | REFAC-00 | Open |
+| [#958](https://github.com/wvsever/IceCrisis/pull/958) | CI-01, step 1 | Open |
 
 Add a row when you open one and set the state when it is merged. GitHub is right when this table disagrees.
 

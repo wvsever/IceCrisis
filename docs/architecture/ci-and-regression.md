@@ -8,8 +8,7 @@ Only free GitHub runners, no paid service, no extra tools. Work is in [CI-01](..
 
 Gaps that matter for this programme:
 
-- A pull request that only touches `arctic-engine/` or `3d-factory/` starts nothing but the 2D artwork checks.
-- The release guard looks only in `games/`. Factory content could reach a game through the engine unseen.
+- A pull request that only touches `3d-factory/` starts the release guard and the 2D artwork checks, and nothing that tests a producer. AF-R01 adds the paths when it moves the code.
 - Some real dependencies do not start tests, such as Ice Race's rules or Arctic Leap's `fur-base.ts` for the games on foot.
 - Pull requests are tested on their own head and not together. Nothing tests `main` as a whole.
 - No check looks at a picture. A black screen was found by eye.
@@ -42,11 +41,18 @@ Which engine modules a game uses is read from its imports, not kept by hand.
 
 ## Order of the changes
 
-1. **Before any engine code:** the release guard and the path filters know `arctic-engine/` and `3d-factory/`. The guard takes its rules from the base branch, so this has to be merged first.
+1. **Before any engine code:** the release guard and the path filters know `arctic-engine/` and `3d-factory/`. The guard takes its rules from the base branch, so this has to be merged first. See [below](#checks-of-the-engine).
 2. Filters for the two artwork workflows; the release readiness report by hand only; the missing dependencies above.
 3. One component map, one entry workflow with a single final result, beside the old workflows until both agree.
 4. One action to set up Blender, one review workflow with the experiment as input. Finished experiments keep their folder and evidence.
 5. Remove what has been replaced.
+
+## Checks of the engine
+
+- [`arctic-engine.yml`](../../.github/workflows/arctic-engine.yml) starts for every change in `arctic-engine/`. While the folder holds only documents it checks the boundary and stops. With code it also needs `package.json` and `package-lock.json`, and runs `npm run types` and `npm test` there.
+- `tools/ci/engine_imports.py boundary` refuses an import that leaves the engine. Modules may import `three`; `server/` also Node and `ws`; tests and settings any package. Finer rules are tests of the engine itself.
+- Ice Race and the two games on foot are tested when engine code changes, not when its documents change. **Last Ice and Arctic Leap are not listed yet**, because they do not use the engine and Arctic Leap's suites are the most expensive ones. The pull request in which a game first imports the engine adds `- 'arctic-engine/**'` to its workflows; `engine_imports.py consumers` runs with the release guard and names the workflows that lack it.
+- Partial checkouts that build Arctic Leap fetch `arctic-engine/` and `3d-factory/` already.
 
 ## Proving that a move is harmless
 
