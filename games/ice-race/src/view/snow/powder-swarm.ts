@@ -23,19 +23,23 @@ export class Swarm {
   private readonly first = uniform(0, 'uint'); private readonly fresh = uniform(0, 'uint'); private readonly room = uniform(1, 'uint'); private readonly lot = uniform(0, 'uint');
   private readonly dt = uniform(0); private readonly time = uniform(0);
   private readonly work; private next = 0; private rows = 0; private born = 0; private most: number; /** When the last one has gone, on the clock of `clock`. */ private until = -1; private clock = 0; private begun = false;
+  /** What came in one frame, the oldest first: how many, and when the last of them has gone. They lie in one row, so on WebGPU only that row is moved and drawn. */
+  private readonly rowsAlive: { n: number; until: number }[] = []; private alive = 0; private last = -1; private readonly oldest = uniform(0, 'uint'); private readonly whole: boolean;
 
-  constructor(habit: Habit, land: (at: Vec2) => Vec4) {
-    this.habit = habit; const count = this.count = this.most = habit.count, A = instancedArray(count, 'vec4'), B = instancedArray(count, 'vec4'), C = instancedArray(count, 'vec4');
-    [this.a, this.b, this.c] = [A, B, C].map((s) => s.toAttribute()) as unknown as [Vec4, Vec4, Vec4];
+  /** `whole`: without WebGPU, all are moved and drawn each time. */
+  constructor(habit: Habit, land: (at: Vec2) => Vec4, whole: boolean) {
+    this.habit = habit; this.whole = whole; const count = this.count = this.most = habit.count, A = instancedArray(count, 'vec4'), B = instancedArray(count, 'vec4'), C = instancedArray(count, 'vec4');
+    const place = instanceIndex.add(this.oldest).mod(this.room);
+    [this.a, this.b, this.c] = [A, B, C].map((s) => (whole ? s.toAttribute() : s.element(place))) as unknown as [Vec4, Vec4, Vec4];
     const all = uniformArray(this.list, 'vec4'), burst = (n: unknown) => all.element(n as never) as unknown as Vec4, { dt, time } = this, [light, heavy] = habit.drag, [slow, fast] = habit.fall;
     this.work = Fn(() => {
-      const a = A.element(instanceIndex).toVar(), b = B.element(instanceIndex).toVar(), c = C.element(instanceIndex).toVar();
-      const place = instanceIndex.add(this.room).sub(this.first).mod(this.room).toVar();
+      const own = whole ? instanceIndex : instanceIndex.add(this.oldest).mod(this.room).toVar(), a = A.element(own).toVar(), b = B.element(own).toVar(), c = C.element(own).toVar();
+      const place = own.add(this.room).sub(this.first).mod(this.room).toVar();
       If(place.lessThan(this.fresh), () => {
         const n = int(0).toVar();
         Loop(BURSTS, ({ i }) => { n.assign(i); If(float(place).lessThan(burst(i.mul(PARTS)).w), () => { Break(); }); });
         const row = n.mul(PARTS).toVar(), at = burst(row).toVar(), v = burst(row.add(1)).toVar(), w = burst(row.add(2)).toVar(), from = burst(row.add(3)).toVar();
-        let k = 0; const chance = () => hash(instanceIndex.mul(16).add(++k).add(this.lot)), ball = () => vec3(chance(), chance(), chance()).mul(2).sub(1) as unknown as Vec3;
+        let k = 0; const chance = () => hash(own.mul(16).add(++k).add(this.lot)), ball = () => vec3(chance(), chance(), chance()).mul(2).sub(1) as unknown as Vec3;
         // Born anywhere on the way since the last frame, and flying since then.
         const late = chance().toVar(), way = ball().toVar(), off = ball().toVar(), size = chance().toVar();
         // Not a round cloud: some hardly leave the ground and a few fly far.
@@ -73,7 +77,7 @@ export class Swarm {
         }
         a.xyz.assign(to); b.xyz.assign(v);
       });
-      A.element(instanceIndex).assign(a); B.element(instanceIndex).assign(b); C.element(instanceIndex).assign(c);
+      A.element(own).assign(a); B.element(own).assign(b); C.element(own).assign(c);
     })().compute(count);
   }
   /** Adds `n` new ones. `came` is the way of their source since the last frame. */
@@ -81,20 +85,28 @@ export class Swarm {
     n = Math.min(n, this.most - this.born); if (n <= 0 || this.rows >= BURSTS) return;
     this.born += n; const r = this.rows++ * PARTS, l = this.list;
     l[r]!.set(x, y, z, this.born); l[r + 1]!.set(vx, vy, vz, life); l[r + 2]!.set(wide, wild, size, icy ? 1 : 0); l[r + 3]!.set(came.x, came.y, came.z, 0);
-    this.until = Math.max(this.until, this.clock + life * 1.3 + 0.1);
+    const ends = this.clock + life * 1.3 + 0.1; this.until = Math.max(this.until, ends); this.last = Math.max(this.last, ends);
   }
   /** Whether anything still flies or lies there. */
   get busy() { return this.born > 0 || this.clock < this.until; }
   /** How many there are to draw. One that is not alive has no size; it only keeps the drawing itself ready. */
-  get shown() { return this.clock < this.until ? this.most : 1; }
+  get shown() { return this.whole ? (this.clock < this.until ? this.most : 1) : Math.max(1, this.alive); }
   /** Moves everything on by `seconds`. */
   move(renderer: WebGPURenderer, time: number, seconds: number) {
-    if (!this.begun) { if (!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) this.most = this.work.count = this.habit.fewer; this.room.value = this.most; }
+    if (!this.begun) { if (this.whole) this.most = this.work.count = this.habit.fewer; this.room.value = this.most; }
     // The first time it only gets the program ready, so nothing waits when the race begins.
-    else if (!seconds || !this.busy) { this.clock += seconds; return; }
+    else if (!seconds || !this.busy) { this.clock += seconds; if (!this.busy) { this.rowsAlive.length = 0; this.alive = 0; } return; }
     this.begun = true; this.clock += seconds;
     this.first.value = this.next; this.fresh.value = this.born; this.lot.value = Math.floor(Math.random() * 2 ** 31); this.dt.value = seconds; this.time.value = time;
-    renderer.compute(this.work);
+    if (this.whole) renderer.compute(this.work);
+    else {
+      const row = this.rowsAlive, drop = (n: number) => { row[0]!.n -= n; this.alive -= n; if (!row[0]!.n) row.shift(); };
+      while (row.length && row[0]!.until < this.clock) drop(row[0]!.n);
+      while (this.alive + this.born > this.most) drop(Math.min(row[0]!.n, this.alive + this.born - this.most));
+      this.oldest.value = (this.next + this.most - this.alive) % this.most;
+      if (this.born) { row.push({ n: this.born, until: this.last }); this.alive += this.born; this.last = -1; }
+      (this.work as unknown as { dispatchSize: number }).dispatchSize = Math.max(1, this.alive); renderer.compute(this.work);
+    }
     this.next = (this.next + this.born) % this.most; this.born = this.rows = 0;
   }
 }

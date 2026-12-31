@@ -63,9 +63,14 @@ export function makeSnowCourse(plan: SnowPlan, rules: Rules): SnowCourse {
     const near = nearest(x, z), i = Math.round((near.s / LENGTH) * N) % N, p = LINE[i]!, dx = x - p.x, dz = z - p.z, step = LENGTH / N, ahead = Math.max(-step / 2, Math.min(step / 2, dx * p.tx + dz * p.tz));
     return { s: base.wrap(near.s + ahead), side: dz * p.tx - dx * p.tz, far: near.far };
   }
-  const ice = (x: number, z: number) => { let most = 0; for (const [cx, cz, a, b] of plan.lakes) { const d = Math.hypot((x - cx) / a, (z - cz) / b) + (rolling(x * 0.07, z * 0.07, 3) - 0.5) * 0.16; most = Math.max(most, 1 - smooth(0.93, 1.0, d)); } return most; };
+  const lake = (x: number, z: number) => { let most = 0; for (const [cx, cz, a, b] of plan.lakes) { const d = Math.hypot((x - cx) / a, (z - cz) / b) + (rolling(x * 0.07, z * 0.07, 3) - 0.5) * 0.16; most = Math.max(most, 1 - smooth(0.93, 1.0, d)); } return most; };
 
-  const KICKERS = base.RAMPS, sparse = LINE.filter((_, n) => n % 6 === 0), low = sparse.map((_, n) => trail[n * 6]!);
+  /** What the kickers add to the ground at a place along the lap. */
+  const shovelled = (s: number, side: number) => { let y = 0; for (const k of base.RAMPS) { const d = between(k.s, s), out = Math.abs(side - k.side); if (d > KICKER.from && d < KICKER.to && out < KICKER.wide + KICKER.soft) { const u = d < 0 ? (d - KICKER.from) / -KICKER.from : 1 - smooth(0, 1, d / KICKER.to); y += KICKER.high * (d < 0 ? u * u * (1.55 - 0.55 * u) : u) * (1 - smooth(KICKER.wide, KICKER.wide + KICKER.soft, out)); } } return y; };
+  /** A kicker on a lake is a heap of snow, so there is no bare ice on it. */
+  const ice = (x: number, z: number) => { const bare = lake(x, z); if (!bare) return 0; const { s, side, far } = onLap(x, z); return far < LANE + 2 ? bare * (1 - smooth(0.02, 0.14, shovelled(s, side))) : bare; };
+
+  const  sparse = LINE.filter((_, n) => n % 6 === 0), low = sparse.map((_, n) => trail[n * 6]!);
   /** The height of the trail near by, as an average that far places hardly count in. It changes slowly, so it is worked out every eight metres. */
   const ROUGH = 8, RW = Math.ceil(LAND.w / ROUGH) + 2, RH = Math.ceil(LAND.h / ROUGH) + 2; let coarse: Float64Array | null = null;
   function lie(x: number, z: number) {
@@ -91,9 +96,9 @@ export function makeSnowCourse(plan: SnowPlan, rules: Rules): SnowCourse {
       own += smooth(LANE - 0.8, LANE + 1, off) * 0.16 + (rolling(x * 0.42, z * 0.42, 15) - 0.5) * 0.1 * smooth(LANE - 2, LANE + 2, off) + smooth(edge - 0.9, edge + 1.7, off) * (1.25 + (rolling(s * 0.12, way * 9, 16) - 0.4) * 1.5) * (1 - smooth(edge + 2.4, edge + 9, off));
     }
     let y = own + (wild - own) * smooth(edge + 1.8, edge + 24, far);
-    y += (0.4 - y) * ice(x, z);
+    y += (0.4 - y) * lake(x, z);
     // Kickers are shovelled up on snow and on ice alike.
-    if (far < edge) for (const k of KICKERS) { const d = between(k.s, s), out = Math.abs(side - k.side); if (d > KICKER.from && d < KICKER.to && out < KICKER.wide + KICKER.soft) { const u = d < 0 ? (d - KICKER.from) / -KICKER.from : 1 - smooth(0, 1, d / KICKER.to); y += KICKER.high * (d < 0 ? u * u * (1.55 - 0.55 * u) : u) * (1 - smooth(KICKER.wide, KICKER.wide + KICKER.soft, out)); } }
+    if (far < edge) y += shovelled(s, side);
     // The land goes down to the frozen sea all around.
     const rim = Math.min(x - LAND.x, LAND.x + LAND.w - x, z - LAND.z, LAND.z + LAND.h - z) + (rolling(x * 0.03, z * 0.03, 17) - 0.5) * 22;
     return Math.max(0.12, y) * smooth(2, 34, rim);

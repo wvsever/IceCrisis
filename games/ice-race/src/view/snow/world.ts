@@ -1,15 +1,18 @@
 /** A course over snow: the light, the ground, what stands on it, and what the scooters do to the snow. */
 import { DirectionalLight, InstancedMesh, MathUtils, Mesh, Scene, SphereGeometry, Vector3, type BufferGeometry, type Object3D, type PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
+import { cameraProjectionMatrix, modelViewMatrix, positionLocal, vec4 } from 'three/tsl';
 import type { Pose } from '../../net/pilot.ts';
 import type { Fall } from '../../sim/calving.ts';
 import { boostPower, speedOf, type Boat } from '../../sim/race.ts';
 import type { SnowCourse } from '../../sim/snow-course.ts';
 import type { Moments } from '../boat.ts';
 import { breathe } from '../breathe.ts';
+import { drift } from '../drift.ts';
 import { finished, SUN } from '../film.ts';
 import { DAY, useLight } from '../light.ts';
 import type { Models } from '../models.ts';
+import { lastPass } from '../picture.ts';
 import { NOISE, slopeOf } from '../noise.ts';
 import { QUIET, type Landscape } from '../setting.ts';
 import { skyMaterial } from '../sky.ts';
@@ -41,7 +44,9 @@ export class SnowWorld {
   private async build(renderer: WebGPURenderer) {
     const { scene, course, sun } = this;
     scene.fogNode = finished(); useLight(DAY); shadeEverything(renderer);
-    this.sky = skyMaterial(renderer); this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = -1; scene.add(this.dome);
+    this.sky = skyMaterial(renderer); this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); scene.add(this.dome);
+    // The sky is drawn last, behind everything: then it is only worked out where it shows.
+    const spot = cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(positionLocal, 1)).toVar(); this.sky.material.vertexNode = vec4(spot.xy, spot.w, spot.w); this.dome.renderOrder = 9; this.dome.frustumCulled = false;
     scene.environment = skyLight(renderer, this.dome.geometry as BufferGeometry); scene.environmentIntensity = 1.15; await breathe();
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.05;
     Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: NEAR, bottom: -NEAR, near: 1, far: 190 }); scene.add(sun, sun.target);
@@ -52,7 +57,7 @@ export class SnowWorld {
     // The mountains stand around everything, so the map around the player leaves them out.
     const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });
     this.still.add([this.ground.solid, this.landscape.root], far); sun.shadow.shadowNode = new SunShadow(sun, this.still);
-    this.powder = new Powder(course, this.noise, heights); scene.add(this.powder.root);
+    this.powder = new Powder(renderer, course, this.noise, heights); scene.add(this.powder.root);
   }
 
   /** The approved models are only used for the bears and the fish here. */
@@ -97,10 +102,10 @@ export class SnowWorld {
     camera.position.set(p.x, snow.height(p.x, p.z) + 2.3 + Math.sin(time * 0.09) * 0.3, p.z); camera.lookAt(q.x, snow.height(q.x, q.z) + 0.7, q.z);
   }
 
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(DAY); this.ground.render(renderer); this.powder.render(renderer); renderer.render(this.scene, camera); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(DAY); this.ground.render(renderer); this.powder.render(renderer); const last = lastPass(); if (last) last.draw(this.scene, camera); else renderer.render(this.scene, camera); }
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
     this.landscape.update(time, eye, height, falls, collapses, seconds, QUIET); this.ground.update(time, eye, height); this.powder.update(time, seconds, eye, height); show(this.still);
-    this.sky.time.value = time; this.dome.position.copy(eye);
+    this.sky.time.value = drift.value = time; this.dome.position.copy(eye);
     // The shadow map moves in whole steps, so edges do not crawl.
     const grid = (NEAR * 2) / 2048 * 16, x = Math.round(focus.x / grid) * grid, z = Math.round(focus.z / grid) * grid, y = Math.round(this.course.snow.height(x, z) / grid) * grid;
     this.sun.target.position.set(x, y, z); this.sun.position.set(x, y, z).addScaledVector(SUN, 120);
