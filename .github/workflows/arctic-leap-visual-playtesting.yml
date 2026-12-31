@@ -61,6 +61,7 @@ on:
       - 'games/arctic-leap/game/e2e/visual-capture*'
       - 'games/arctic-leap/game/e2e/bear-anatomy-catalogue*'
       - 'games/arctic-leap/game/e2e/visual-provenance*'
+      - 'games/arctic-leap/game/e2e/packaged-assets*'
       - 'games/arctic-leap/game/playwright.bear-anatomy.config.mjs'
       - 'games/arctic-leap/game/playwright.visual-animation.config.mjs'
       - 'games/arctic-leap/game/playwright.visual-capture-environment.config.mjs'
@@ -956,13 +957,18 @@ jobs:
                 '.schemaVersion == 1 and .stage == $stage and .revision == $rev and .gameCheckoutCommit == $head and .selectionCommit == $selection and .releaseEligible == false and .qualification == "UNVERIFIED" and ($stage != "TST" or .recordedGameCommit == $head) and .assets["models/polar-bear-cub.glb"] == $sha' \
                 dist/build-stage.json >/dev/null || return 1
               python3 - <<'PY' || return 1
-          import hashlib, json
+          import hashlib, json, re
           from pathlib import Path
           root = Path("dist")
           receipt = json.loads((root / "build-stage.json").read_text())
           assets = receipt["assets"]
-          actual = {p.relative_to(root).as_posix() for p in (root / "models").rglob("*") if p.is_file()}
-          if set(assets) != actual or not actual:
+          # Everything the bundler did not write itself must be in the receipt:
+          # models and, since #818, backdrops. Nothing else may be packaged.
+          bundler = re.compile(r"index\.html|build-stage\.json|assets/[A-Za-z0-9_.-]+\.(?:js|css)")
+          known = re.compile(r"models/[a-z0-9-]+\.(?:glb|levels)|backdrops/[a-z0-9-]+\.(?:webp|png)")
+          files = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+          actual = {path for path in files if not bundler.fullmatch(path)}
+          if set(assets) != actual or not actual or not all(known.fullmatch(path) for path in actual):
               raise SystemExit("Packaged runtime inventory differs from stage manifest")
           for path, digest in assets.items():
               if hashlib.sha256((root / path).read_bytes()).hexdigest() != digest:
