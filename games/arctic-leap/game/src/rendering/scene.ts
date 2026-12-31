@@ -368,7 +368,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.batchPose = null; this.bounce = undefined; this.presentedBearLighting = null; this.presentedAnimation = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+  reset() { this.nodePresentation?.resetTemporal('replay'); this.batchPose = null; this.bounce = undefined; this.presentedBearLighting = null; this.presentedAnimation = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Capture before old-device teardown, independently of native resources. */
   recoveryHistory(): SceneRecoveryHistory {
@@ -584,6 +584,7 @@ export class SceneView {
     };
     if (this.nodePresentation) {
       if (this.resizing) throw Error('Unexpected adaptive resolution change during camera batch');
+      this.nodePresentation.resetTemporal('camera-cut');
       return this.nodePresentation.render(this.scene, camera, this.stats ?? undefined).then(shown => {
         if (!shown) throw Error('Diagnostic redraw was not presented');
         publish();
