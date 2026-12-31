@@ -1,9 +1,9 @@
-import { BufferAttribute, CanvasTexture, DynamicDrawUsage, Euler, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, Quaternion, BoxGeometry, Vector3, type BufferGeometry, type Material } from 'three';
+import { BufferAttribute, CanvasTexture, DynamicDrawUsage, Euler, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
 import { attribute, clamp, cos, float, max, min, mix, modelViewMatrix, select, sin, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { COLLAPSES } from '../sim/calving.ts';
 import { bank, LENGTH, pointAt } from '../sim/pack-ice.ts';
 import type { Sound } from '../sound.ts';
-import { rough } from './calving.ts';
+import { chunk, value } from './ice-shapes.ts';
 import { cloud, inPoint, solid, whole, type Cloud } from './particles.ts';
 import type { Spray } from './spray.ts';
 
@@ -72,7 +72,7 @@ export class Collapse {
   constructor(slabs: readonly Slab[], old: Material, fresh: Material, loose: Material, ground: (x: number, z: number) => number, spray: Spray, sound: Sound) {
     this.spray = spray; this.sound = sound; this.root.add(this.dust.points);
     let seed = 71; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const block = rough(new BoxGeometry(1, 1, 1, 2, 2, 2), 0.17, 4);
+    const block = chunk(4); block.setAttribute('deep', new BufferAttribute(new Float32Array(block.attributes.position!.count), 1));
     slabs.forEach((slab, n) => {
       const [a, b] = COLLAPSES[n]!.part, s0 = a * LENGTH, s1 = b * LENGTH, front = new Mesh(slab.front, old), scar = new Mesh(slab.scar, fresh); front.castShadow = front.receiveShadow = scar.receiveShadow = scar.castShadow = true; front.frustumCulled = false; this.root.add(front, scar);
       // Every triangle belongs to a piece of a column; pieces fall one after the other, the middle and the lowest first.
@@ -83,7 +83,9 @@ export class Collapse {
       for (let t = 0; t < cell.length; t++) {
         let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += rest[t * 9 + k * 3]! / 3; y += rest[t * 9 + k * 3 + 1]! / 3; z += rest[t * 9 + k * 3 + 2]! / 3; high = Math.max(high, rest[t * 9 + k * 3 + 1]!); }
         const bin = place(x, z); rim[bin] = Math.max(rim[bin]!, y);
-        const along = (x - middle.x) * middle.tx + (z - middle.z) * middle.tz, column = Math.floor(along / 2.7 + hash(Math.floor(y / 4), n) * 0.9), row = Math.floor(y / 3.6 + hash(column, 3) * 0.8), name = `${column} ${row}`;
+        // Both triangles of a square go together, and the cracks between the pieces wander.
+        const mean = (axis: number) => { let sum = 0; for (let k = 0; k < 6; k++) sum += rest[(t & ~1) * 9 + k * 3 + axis]! / 6; return sum; }, qy = mean(1), along = (mean(0) - middle.x) * middle.tx + (mean(2) - middle.z) * middle.tz;
+        const column = Math.floor(along / 2.7 + hash(Math.floor(qy / 4), n) * 0.4 + value(qy * 0.45, along * 0.2, 5) * 0.9), row = Math.floor(qy / 3.6 + hash(column, 3) * 0.8 + value(along * 0.5, qy * 0.2, 6) * 0.7), name = `${column} ${row}`;
         let c = found.get(name);
         if (c === undefined) { c = cells.length; found.set(name, c); const far = Math.abs(column * 2.7) / ((s1 - s0) / 2); cells.push({ n: 0, x: 0, y: 0, z: 0, late: far * 1.5 + Math.max(0, row) * 0.13 + hash(column, row) * 0.3, out: 0.6 + hash(row, column) * 1.9, aside: (hash(column, row + 9) - 0.5) * 1.6, turn: (hash(column + 5, row) - 0.35) * 0.9 }); }
         cell[t] = c; const o = cells[c]!; o.n++; o.x += x; o.y += y; o.z += z;
