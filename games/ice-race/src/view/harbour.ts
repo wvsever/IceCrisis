@@ -1,16 +1,17 @@
 /** The landscape of Harbour Run: quays with a village on the slope behind them, a freight quay, jetties, and the open sea of ice outside. */
-import { BoxGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
+import { BoxGeometry, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HARBOUR } from '../sim/harbour.ts';
 import { swell } from '../sim/calving.ts';
 import { Air, type Flight } from './air.ts';
 import { hung } from './banner.ts';
-import { rough } from './calving.ts';
 import { box, lighthouse, pole } from './coast.ts';
 import { openObjects, type Objects } from './harbour-objects.ts';
 import { SIZES, SPOTS, type Thing } from './harbour-plan.ts';
 import { iceMaterial } from './ice.ts';
-import { mountains, surface } from './land.ts';
+import { surface } from './land.ts';
+import { mountains } from './mountain.ts';
+import { boulder, skerry } from './rocks.ts';
 import { NOISE } from './noise.ts';
 import type { Setting } from './setting.ts';
 
@@ -42,7 +43,7 @@ export const HARBOUR_SETTING: Setting = {
     const many = (g: BufferGeometry, m: Material, at: readonly Matrix4[]) => { const o = new InstancedMesh(g, m, at.length); at.forEach((p, n) => o.setMatrixAt(n, p)); o.castShadow = o.receiveShadow = true; root.add(o); };
     const up = new Vector3(0, 1, 0), stood = (x: number, y: number, z: number, turn: number, w = 1, h = w, d = w) => new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(up, turn), new Vector3(w, h, d));
     let seed = 17; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    show(mountains(), iceMaterial(noise, { light: 0x66717d, deep: 0x343e48, glow: 0, rough: 0.7, snow: 1, scale: 0.16, geology: 'rock' }), false);
+    root.add(mountains(noise));
 
     // Everything of the plan. Buoys are on their own, as they move.
     const things = new Map<Thing, Matrix4[]>(), buoys: { root: Group; x: number; z: number; turn: number }[] = [];
@@ -66,14 +67,14 @@ export const HARBOUR_SETTING: Setting = {
     show(mergeGeometries(walls)!, concrete); many(new BoxGeometry(0.3, 2.9, 0.34), timber, posts); many(new CylinderGeometry(0.24, 0.17, 0.5, 14), iron, bollards);
 
     // Boulders on the shores between them.
-    const rock = iceMaterial(noise, { light: 0x6b6762, deep: 0x26292b, glow: 0, rough: 0.6, snow: 0.95, geology: 'rock' }), stones: Matrix4[][] = [[], [], []];
+    const rock = iceMaterial(noise, { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.95, geology: 'rock' }), stones: Matrix4[][] = [[], [], []];
     for (let s = 0; s < LENGTH; s += 0.7) for (const side of [1, -1]) {
       if (quay(s, side) > 0 || random() > 0.95 - 0.6 * outside(s, side)) continue;
       const size = 0.3 + random() ** 2 * 1.1, p = pointAt(s, side * (bank(s, side).edge + 0.4 + size * 0.9 + random() * 2.2)), here = nearest(p.x, p.z);
       if (here.far - bank(here.s, here.side).edge < 0.3 + size * 0.9 || SPOTS.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < SIZES[o.thing][0] + size && o.thing !== 'buoy')) continue;
       stones[Math.floor(random() * 3)]!.push(stood(p.x, height(p.x, p.z) + size * 0.1, p.z, random() * 6, size * 1.1, size * (0.55 + random() * 0.4), size));
     }
-    [2, 9, 15].forEach((n, k) => many(rough(new IcosahedronGeometry(1, 1), 0.2, n), rock, stones[k]!));
+    [2, 9, 15].forEach((n, k) => many(boulder(n), rock, stones[k]!));
 
     // The start: a gantry over the water between the quays, with the banner.
     const start = pointAt(0), gantry = new Group(), red = new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), steel: BufferGeometry[] = [], at = (x: number, y: number, z: number) => new Vector3(x, y, z), RED = 0x9c2f22;
@@ -84,8 +85,8 @@ export const HARBOUR_SETTING: Setting = {
     gantry.add(frame, hung(banner)); gantry.position.set(start.x, 0, start.z); gantry.rotation.y = Math.atan2(start.tx, start.tz); root.add(gantry);
 
     // The lighthouse where the harbour opens to the sea.
-    const foot = height(LIGHT.x, LIGHT.z), base = show(rough(new IcosahedronGeometry(1, 2), 0.13, 5), rock), lamp = new MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffd98a, emissiveIntensity: 1 });
-    base.position.set(LIGHT.x, foot, LIGHT.z); base.scale.set(6, 2.3, 5.4);
+    const foot = height(LIGHT.x, LIGHT.z), base = show(skerry(), rock), lamp = new MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffd98a, emissiveIntensity: 1 });
+    base.position.set(LIGHT.x, foot, LIGHT.z);
     const tower = show(lighthouse(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.82 })), light = show(new CylinderGeometry(0.62, 0.62, 1.4, 16).translate(0, 11.8, 0), lamp, false); for (const o of [tower, light]) o.position.set(LIGHT.x, foot + 1.6, LIGHT.z);
 
     const flights: Flight[] = [];

@@ -1,10 +1,12 @@
 /** What lies around the course: mountains, and a landmark for each part of the lap, so you know where you are. Nothing here can be hit. */
-import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector2, Vector3, type Material, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Euler, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector2, Vector3, type Material, type Texture } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bank, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
 import { COLLAPSES } from '../sim/calving.ts';
 import type { Slab } from './collapse.ts';
 import { iceMaterial } from './ice.ts';
+import { mountains } from './mountain.ts';
+import { boulder, heap } from './rocks.ts';
 import { Air, type Flight } from './air.ts';
 
 /** Parts of the lap with a landmark, all on the left, which is the outside. */
@@ -28,22 +30,6 @@ export function surface(at: number[], wide: number, long: number, flat: boolean,
   let g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setIndex(index);
   if (flat) g = g.toNonIndexed();
   g.computeVertexNormals(); return g;
-}
-
-/** Ridges with snow on them, far away behind the pack ice. Towards the sun lies the open sea. */
-export function mountains() {
-  const N = 480, M = 34, at: number[] = [];
-  for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) {
-    const a = ((i % N) / N) * Math.PI * 2, r = 285 + (j / M) * 330, x = Math.cos(a) * r, z = Math.sin(a) * r;
-    let sum = 0, weight = 1, before = 1;
-    for (let o = 0, f = 0.0062; o < 5; o++, f *= 2.1) { const n = (1 - Math.abs(value(x * f + 40, z * f + 90, o) * 2 - 1)) ** 2 * before; sum += n * weight; before = Math.min(1, n * 1.6); weight *= 0.52; }
-    const off = Math.abs(Math.atan2(Math.sin(a - Math.atan2(-0.5, -0.55)), Math.cos(a - Math.atan2(-0.5, -0.55)))), open = smooth(0.35, 0.85, off);
-    // Broad glacial valleys, asymmetric ridge systems and smaller spurs, rather than equal isolated peaks.
-    const mass = value(x * 0.0038 + 17, z * 0.0038 - 13, 12), valley = 1 - 0.7 * smooth(0.63, 0.89, value(x * 0.009 + 25, z * 0.006 - 19, 16));
-    const height = (sum * 63 + mass * 38 - 20) * smooth(0, 0.37, j / M) * (1 - 0.8 * smooth(0.8, 1, j / M)) * open * valley * (0.58 + 0.76 * value(Math.cos(a) * 3 + 9, Math.sin(a) * 3 + 9, 7));
-    at.push(x, height - 2, z);
-  }
-  return surface(at, M, N, false);
 }
 
 /** A wall along the left bank: up from the ice, over the top and down again behind. */
@@ -72,12 +58,42 @@ const glacier = () => wall(GLACIER, 0.55, 13, 7, (s, u) => {
   return { out: hash(column, 1) * 2.6 + fissure * (1.1 + 1.7 * hash(column, 6)) + fracture * 0.75 + undercut,
     high: (hash(column, 2) - 0.35) * 6 * u - fissure * 2.1 * smooth(0.32, 1, u) };
 }, 15, 46);
-/** Dark cliffs in steps of uneven width, so ledges with snow come and go. */
-const cliffs = () => { const w = wall(CLIFFS, 1, 24, 7, (s, u) => {
-  const steps = 6, v = u * steps + value(s * 0.07, 4) * 2.2 + value(s * 0.31, u * 3, 9) * 0.5, ledge = Math.floor(v), part = v - ledge, bay = value(s * 0.075, 1) * 7, width = (n: number) => 0.15 + 3.2 * smooth(0.45, 0.8, value(s * 0.16 + n * 3.7, n * 1.9, 5)), rib = Math.abs(value(s * 0.32, ledge * 0.35, 6) * 2 - 1);
-  let out = width(ledge) * smooth(0.6, 1, part); for (let n = 0; n < ledge; n++) out += width(n);
-  return { out: out + bay * u + (1 - rib) * 2.6 + hash(Math.floor(s / 1.7), Math.floor(v * 2)) * 1.1, high: (value(s * 0.11, 8) - 0.4) * 9 + hash(Math.floor(s / 2.4), 3) * 1.4 };
-}, 21, 34); return piece(w, 0, w.long, 0, w.wide); };
+/**
+ * Dark cliffs: beds of rock on each other, cut by upright joints into blocks that stand out or have fallen out. Where a bed draws back lies a ledge.
+ * The rows and columns of points run along the edges of the blocks, so these are straight, and worn by a narrow slope of their own.
+ */
+function cliffs() {
+  const SHAPES = [2, 9, 15].map((n) => boulder(n));
+  const s0 = CLIFFS[0] * LENGTH, s1 = CLIFFS[1] * LENGTH, HEIGHT = 21, TOP = 9, BACK = 30, at: number[] = [], stones: { shape: BufferGeometry; at: Matrix4 }[] = [];
+  const along: { s: number; joint: number }[] = [], up: { y: number; bed: number; part: number }[] = [];
+  for (let s = s0, joint = 0; s < s1; joint++) { const wide = 0.9 + 2.3 * hash(joint, 11) ** 1.4; for (const f of [0.05, 0.36, 0.66, 0.95]) along.push({ s: Math.min(s1, s + wide * f), joint }); s += wide; }
+  for (let y = 0, bed = 0; y < 1; bed++) { const thick = (0.55 + 1.9 * hash(bed, 12) ** 1.6) / HEIGHT; for (const f of [0.04, 0.5, 0.96]) up.push({ y: Math.min(1, y + thick * f), bed, part: f }); y += thick; }
+  const long = along.length - 1, wide = up.length - 1 + TOP;
+  along.forEach(({ s, joint }, i) => {
+    const end = Math.min(1, Math.min(i, long - i) / (long * 0.2)), rise = Math.sqrt(end * (2 - end)) * (0.78 + 0.34 * value(s * 0.05, 3)), foot = bank(s, -1).edge + 3.6;
+    // Bays and buttresses, and here and there a chimney where the rock between two joints has gone.
+    const bay = value(s * 0.075, 1) * 6 + value(s * 0.19, 2.5) * 2.2, fault = Math.floor(joint / 6 + hash(Math.floor(joint / 6), 15) * 0.5), chimney = hash(joint, 13) < 0.13 ? 1.3 + hash(joint, 14) * 1.4 : 0, crest = (value(s * 0.11, 8) - 0.4) * 8 + hash(joint, 3) * 1.5 + (hash(fault, 16) - 0.5) * 3;
+    const pile = (1.6 + 3.8 * value(s * 0.1, 21) + chimney) * rise; let back = 0, last = -1, y = 0, out = 0;
+    for (const { y: v, bed, part } of up) {
+      // Beds are not level, are moved up or down along faults, and draw back by more in one place than in another.
+      if (bed !== last) { if (last >= 0) back += 0.03 + 3.4 * smooth(0.56, 0.86, value(s * 0.13 + bed * 3.7, bed * 1.9, 5)) * (0.35 + hash(joint >> 1, bed, 6)); last = bed; }
+      const group = hash(joint, bed, 1) < 0.4 ? joint - 1 : joint, block = (hash(group, bed, 2) - 0.5) * 0.9 + (hash(joint, Math.floor((bed + joint % 3) / 4), 4) - 0.5) * 1.7;
+      y = -1 + (HEIGHT * rise + 1) * v + (crest + (value(s * 0.06, 6) - 0.5) * 3) * rise * v + (hash(fault, 17) - 0.5) * 2.4 * rise * Math.min(1, v * 6) * Math.min(1, (1 - v) * 6); out = 3.4 + back + bay * v + chimney * (0.5 + 0.5 * v) - block + (value(s * 1.4, y * 1.4, 7) - 0.5) * 0.22 + (part === 0.5 ? -0.07 : 0);
+      // Fallen stone and snow lie against the foot at the slope at which they come to rest.
+      const lies = (pile - y) * 1.35 + (value(s * 0.8, y * 0.9, 17) - 0.5) * 0.5; if (y < pile) out = Math.max(0.1, out - Math.max(0, lies));
+      const p = pointAt(s, -(foot + out + (1 - rise) * 3)); at.push(p.x, y, p.z);
+    }
+    for (let k = 1; k <= TOP; k++) {
+      const f = k / TOP, p = pointAt(s, -(foot + out + (1 - rise) * 3 + f * BACK)), high = y + 0.25 + f * (1 - f) * HEIGHT * 0.75 * rise + (value(s * 0.2, k * 0.7, 9) - 0.5) * 0.9 * rise - (HEIGHT * rise + 5) * Math.max(0, f - 0.55) / 0.45; at.push(p.x, high, p.z);
+    }
+    // Blocks that came down, the largest at the bottom.
+    if (rise > 0.4) for (let n = 0; n < 2; n++) {
+      const f = hash(i, n, 31), size = (0.2 + 0.95 * hash(i, n, 32) ** 3) * (1.25 - f * 0.6), y = pile * (0.12 + 0.62 * f), p = pointAt(s, -(foot + 3.4 + bay * 0.1 + chimney * 0.5 - (pile - y) * 1.35 + 0.1)), q = new Quaternion().setFromEuler(new Euler(hash(i, n, 33) * 6, hash(i, n, 34) * 6, 0));
+      if (3.4 - (pile - y) * 1.35 > size * 0.5) stones.push({ shape: SHAPES[(i + n) % 3]!, at: new Matrix4().compose(new Vector3(p.x, y + size * 0.1, p.z), q, new Vector3(size * 1.15, size * 0.9, size)) });
+    }
+  });
+  const face = surface(at, wide, long, false); return mergeGeometries([face, heap(stones)])!;
+}
 
 /** The glacier in parts: what stays, and for each great collapse the front that comes down and the fresh ice behind it. */
 function brokenGlacier() {
@@ -184,11 +200,11 @@ export class Land {
   private readonly air: Air;
 
   constructor(noise: Texture, ground: (x: number, z: number) => number) {
-    const rock = iceMaterial(noise, { light: 0x67625c, deep: 0x25292c, glow: 0, rough: 0.65, snow: 1, geology: 'rock' }), far = iceMaterial(noise, { light: 0x66717d, deep: 0x343e48, glow: 0, rough: 0.7, snow: 1, scale: 0.16, geology: 'rock' });
+    const rock = iceMaterial(noise, { light: 0x776f67, deep: 0x2c2b2a, glow: 0, rough: 0.65, snow: 1, geology: 'rock' });
     const blue = iceMaterial(noise, { light: 0xa6dcee, deep: 0x286d91, glow: 0.09, snow: 0.95, geology: 'glacier' }), old = iceMaterial(noise, { light: 0xd3e8ef, deep: 0x4984a1, glow: 0.06, snow: 1, geology: 'glacier' }), broken = brokenGlacier();
     this.slabs = broken.slabs; this.old = old;
     const show = (g: BufferGeometry, m: Material, shadow = true) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = shadow; this.root.add(o); return o; };
-    show(mountains(), far, false); this.walls = [show(broken.stay, old), show(cliffs(), rock)]; show(tunnel(), blue);
+    this.root.add(mountains(noise)); this.walls = [show(broken.stay, old), show(cliffs(), rock)]; show(tunnel(), blue);
 
     // Seals, each turned a little towards the water.
     let seed = 11; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
