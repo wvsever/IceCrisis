@@ -17,6 +17,7 @@ import { call, get, newHud, ordinal, showLaps, showLoading, showRace, showRoom, 
 import { BoatView, spreadNames } from './view/boat.ts';
 import { Shoal } from './view/fish.ts';
 import { loadModels, type Models } from './view/models.ts';
+import { LIVE } from './view/live.ts';
 import { MIRROR } from './view/mirror.ts';
 import { PICTURE } from './view/picture.ts';
 import { prepare } from './view/prepare.ts';
@@ -106,6 +107,8 @@ get('copy').addEventListener('click', async () => {
 const wish = query.get('backend'), requested: Requested = (query.has('debug') || captureMode) && (wish === 'webgpu' || wish === 'webgl2') ? wish : 'auto';
 // To measure what the mirror image in the water costs.
 if ((query.has('debug') || captureMode) && query.get('mirror') === '0') MIRROR.on = false;
+// And what live water costs.
+if ((query.has('debug') || captureMode) && query.get('live') === '0') LIVE.on = false;
 if (query.has('debug') || captureMode) for (const part of Object.keys(PICTURE) as (keyof typeof PICTURE)[]) if (query.get(part) === '0') PICTURE[part] = false;
 const LOSSES = 'ice-race:graphics', MEMORY = 10 * 60_000;
 /** When the graphics card was lost in this tab, as far as that still matters. */

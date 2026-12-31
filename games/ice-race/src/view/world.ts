@@ -1,7 +1,7 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGBAFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D, type PerspectiveCamera, type Texture,
 } from 'three';
-import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
 import { onRamp, RAMP, type Course, type Ramp } from '../sim/track.ts';
 import { swell, type Fall } from '../sim/calving.ts';
@@ -14,6 +14,8 @@ import { iceMaterial } from './ice.ts';
 import { DAY, useLight, type Light } from './light.ts';
 import { chunk, pancake, plate, remnant, value } from './ice-shapes.ts';
 import { COARSE, type Forms, type Models } from './models.ts';
+import { type Live, liveWater } from './live.ts';
+import { SeaTiles } from './sea-tiles.ts';
 import { MIRROR, Mirror, wipe } from './mirror.ts';
 import { NOISE, slopeOf } from './noise.ts';
 import { lastPass } from './picture.ts';
@@ -24,7 +26,7 @@ import { shadeEverything, show, Still, SunShadow } from './still.ts';
 import { FoamField } from './foam-field.ts';
 import { disc, SEA_TIME } from './ocean.ts';
 import { setWake, FALLS } from './swell.ts';
-import { SHEET, waterMaterial, type Shore } from './water.ts';
+import { waterMaterial, type Shore } from './water.ts';
 
 const UP = new Vector3(0, 1, 0);
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -75,6 +77,7 @@ export class World {
   /** Foam that stays on an open sea. */
   private foam: FoamField | null = null;
   private edges!: Shore;
+  private tiles: SeaTiles | null = null; private live: Live | null = null;
   /** Is there once everything stands in its place. */
   mirror: Mirror | null = null;
   private landscape!: Landscape;
@@ -108,8 +111,9 @@ export class World {
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 190 });
     scene.add(this.sun, this.sun.target);
 
-    this.edges = await this.shore(); if (this.course.sea && setting.openSea) this.foam = new FoamField(this.course.sea, this.noise, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, setting.openSea, this.foam); await breathe();
-    { const sea = new Mesh(setting.openSea ? disc() : this.sea(), this.water.material); if (setting.openSea) this.around = sea; sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
+    this.edges = await this.shore(); if (this.course.sea && setting.openSea) this.foam = new FoamField(this.course.sea, this.noise, this.edges); this.live = liveWater(renderer, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, setting.openSea, this.foam, this.live); await breathe();
+    if (!setting.openSea) { this.tiles = new SeaTiles(this.water.material, this.edges, !!this.live); scene.add(this.tiles.root); }
+    else { const sea = this.around = new Mesh(disc(), this.water.material); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
     const pack = setting.openSea ? new Mesh() : new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); if (!setting.openSea) { pack.receiveShadow = pack.castShadow = true; scene.add(pack); this.slush(); await breathe(); await this.ridges(); }
     this.growlers(); await breathe();
     this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth(), renderer, waves: this.water.waves }); scene.add(this.landscape.root); this.landscape.lamps?.light(renderer, scene);
@@ -186,12 +190,6 @@ export class World {
       one.set(soft[n - 1]! - soft[n + 1]!, 2 * CELL, soft[n - W - 1]! - soft[n + W + 1]!).normalize(); own.fromBufferAttribute(normal as BufferAttribute, n).lerp(one, k).normalize(); normal.setXYZ(n, own.x, own.y, own.z);
     }
     return g;
-  }
-
-  /** The water: fine squares where waves can come, and four large sheets around them, all in one. */
-  private sea() {
-    const x0 = SHEET.x, x1 = x0 + SHEET.w, z0 = SHEET.z, z1 = z0 + SHEET.h, sheet = (a: number, b: number, c: number, d: number, cell = 0) => { const g = new PlaneGeometry(b - a, d - c, cell ? Math.round((b - a) / cell) : 1, cell ? Math.round((d - c) / cell) : 1); g.translate((a + b) / 2, -(c + d) / 2, 0); return g; };
-    return mergeGeometries([sheet(x0, x1, z0, z1, SHEET.cell), sheet(-750, 750, -750, z0), sheet(-750, 750, z1, 750), sheet(-750, x0, z0, z1), sheet(x1, 750, z0, z1)])!;
   }
 
   /** Measures once how far the ice is from every place in the channel. Four times as fine in the end, for what stands in the water; see `waterline`. */
@@ -339,7 +337,7 @@ export class World {
     for (let n = 0; n < FAR_BERGS; n++) { const a = (n / FAR_BERGS) * 6.283 + this.random() * 0.3, r = 270 + this.random() * 90, s = 1.8 + this.random() * 1.8; out.setMatrixAt(n, one.compose(new Vector3(Math.cos(a) * r, -2, Math.sin(a) * r), turn.setFromAxisAngle(UP, this.random() * 6.3), new Vector3(s, s, s))); }
     out.computeBoundingSphere(); this.scene.add(out);
     this.still.add(this.scene.children.slice(before), [out]);
-    this.mirror = new Mirror(this.scene.children.filter((o) => o !== this.dome && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz), this.light); if (this.sky.veil) this.mirror.glows(this.sky.veil.mirrored); if (this.landscape.lamps) this.mirror.glows(this.landscape.lamps.mirrored); for (const h of this.landscape.hulls ?? []) this.waterline(...h); this.edges.map.needsUpdate = true;
+    this.mirror = new Mirror(this.scene.children.filter((o) => o !== this.dome && o !== this.tiles?.root && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz), this.light); if (this.sky.veil) this.mirror.glows(this.sky.veil.mirrored); if (this.landscape.lamps) this.mirror.glows(this.landscape.lamps.mirrored); for (const h of this.landscape.hulls ?? []) this.waterline(...h); this.edges.map.needsUpdate = true;
   }
 
   /** Adds the lighter forms of a model next to it. */
@@ -351,7 +349,7 @@ export class World {
   churn(n: number, x: number, z: number, wide: number, power: number) { this.foam?.churn(n, x, z, wide, power); }
 
   /** Draws the picture. */
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); const last = lastPass(); if (last) last.draw(this.scene, camera, this.landscape.veil); else renderer.render(this.scene, camera); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(this.light); this.live?.run(renderer, this.edges); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); const last = lastPass(); if (last) last.draw(this.scene, camera, this.landscape.veil); else renderer.render(this.scene, camera); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic = QUIET) {
     const waves = falls.filter((f) => f.t > 0 && !f.sea && !f.wake), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; setWake(falls.find((f) => f.wake)?.wake); this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
@@ -362,7 +360,7 @@ export class World {
     // A form is used from where the error of its surface is about one point of the picture.
     const sharp = Math.max(1080, height) * 0.93;
     for (const { forms, x, z, size } of this.graded) { const away = Math.hypot(eye.x - x, eye.y, eye.z - z) - size / 2; let k = 0; while (k < COARSE.length && away > COARSE[k]! * size * sharp) k++; forms.forEach((o, n) => { o.visible = n === k; }); }
-    this.sky.time.value = drift.value = time; this.water.time.value = time;
+    this.sky.time.value = drift.value = time; this.water.time.value = time; this.tiles?.aim(focus.x, focus.z); this.live?.aim(eye, focus, seconds);
     this.dome.position.copy(eye); this.sky.veil?.mirrored.position.copy(eye);
     this.floes.forEach((f, n) => {
       const at = this.afloat[n]!, w = swell(falls, at.x, at.z, at.room), s = Math.sin(f.rotation.y), c = Math.cos(f.rotation.y);

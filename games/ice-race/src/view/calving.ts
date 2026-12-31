@@ -2,6 +2,7 @@ import { BoxGeometry, BufferGeometry, Group, Mesh, Raycaster, Vector3, type Mate
 import { SPOTS, waterAt, WARNING, type Fall } from '../sim/calving.ts';
 import type { Course } from '../sim/track.ts';
 import type { Sound } from '../sound.ts';
+import { live } from './live.ts';
 import type { Spray } from './spray.ts';
 
 /** Breaks up a shape: corners that touch move together, and every face stays flat. */
@@ -43,7 +44,7 @@ export class Calving {
       const before = set.last; set.last = t;
       const past = (at: number) => before < at && t >= at && t < at + 0.5;
       if (past(-spot.air - 1.4) || past(-spot.air)) this.sound.far('crack', near);
-      if (past(0)) { this.sound.far('calve', near * (spot.wall ? 0.75 : 1)); this.spray.plume(spot.x, spot.z, spot.power); }
+      if (past(0)) { this.sound.far('calve', near * (spot.wall ? 0.75 : 1)); this.spray.plume(spot.x, spot.z, spot.power); live()?.drop(spot.x, spot.z, 2.6, 7); }
       // Crumbs and powder while it comes loose and falls.
       const loose = t + spot.air;
       if (loose > -1.4 && t < 0.1 && near > 0) for (let k = 0; k < seconds * (loose > 0 ? 330 : 70); k++) { const a = (Math.random() - 0.5) * 6, down = loose > 0 ? 4.9 * loose * loose : 0; this.spray.emit(face.x + spot.dz * a + spot.dx * 1.5, Math.max(0.3, spot.high - down + (Math.random() - 0.3) * 4), face.z - spot.dx * a + spot.dz * 1.5, spot.dx * 2 * Math.random(), -Math.random() * 2, spot.dz * 2 * Math.random(), 0.15 + Math.random() * 0.55, 0.7 + Math.random() * 0.6); }

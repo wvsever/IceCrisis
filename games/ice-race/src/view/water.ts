@@ -1,11 +1,13 @@
 import type { Texture } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import {
-  cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, length, Loop, materialColor, max, min, mix, modelWorldMatrix, normalViewGeometry, positionGeometry, positionWorld,
+  cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, exp, float, Fn, If, length, Loop, materialColor, max, min, mix, modelWorldMatrix, normalViewGeometry, positionGeometry, positionWorld,
   pow, property, select, sin, smoothstep, specularColor, specularColorBlended, specularF90, sqrt, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { NOW } from './light.ts';
+import type { Live } from './live.ts';
 import { mirrored } from './mirror.ts';
+import { SQUARES, tilePlace } from './sea-tiles.ts';
 import type { Sea } from '../sim/sea.ts';
 import type { FoamField } from './foam-field.ts';
 import { cellAt, crests, oceanOf } from './ocean.ts';
@@ -16,9 +18,6 @@ type Vec2 = Node<'vec2'>;
 
 /** A map of how far things are, for the water: 0 at the thing, 1 at `far` metres or more. Red counts all ice, green only the banks. Blue: piles, hulls and walls where they meet the water, 1 at `line` metres. */
 export interface Shore { map: Texture; line: number; /** Corner and size of the map in the world. */ x: number; z: number; w: number; h: number; far: number }
-
-/** The fine squares of the water in the channel: their corner in the world, and how long and deep each is. See `sea` in world.ts. */
-export const SHEET = { x: -188, z: -152, w: 375, h: 295, cell: 1.5, deep: 295 / 197 } as const;
 
 /** Where the wind blows to, in the plane of the water, in radians. */
 const WIND = 0.62;
@@ -33,10 +32,12 @@ const LAYERS = [
   { size: 2.3, turn: -0.17, speed: 0.62, steep: 0.085 },
 ];
 let waves: Texture | undefined;
+/** The picture of waves and froth. */
+export const wavesOnce = () => waves ??= waveTexture();
 
 /** Open water: wind waves that mirror the sky over a dark, cold body. Near ice it is clear and turquoise, with froth that laps at the edge and thin new ice. */
-export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea = false, field?: FoamField | null): { material: MeshStandardNodeMaterial; time: { value: number }; waves(p: Vec2): Node<'vec3'> } {
-  const m = new MeshStandardNodeMaterial({ color: 0x0a2a31, roughness: 0.15, metalness: 0 }), time = uniform(0), picture = waves ??= waveTexture();
+export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea = false, field?: FoamField | null, live?: Live | null): { material: MeshStandardNodeMaterial; time: { value: number }; waves(p: Vec2): Node<'vec3'> } {
+  const m = new MeshStandardNodeMaterial({ color: 0x0a2a31, roughness: 0.15, metalness: 0 }), time = uniform(0), picture = wavesOnce();
   // Water mirrors half as much as three.js takes for granted when you look straight down on it.
   Object.assign(m, { setupSpecular() { specularColor.assign(vec3(0.02)); specularColorBlended.assign(vec3(0.02)); specularF90.assign(1); } });
   /** Metres to all ice (x), to the banks (y) and to what stands in the water (z), and how open the water is (w). Read first, chosen afterwards: WGSL forbids most reads inside a branch. The map has one level only, and a vertex shader must name it. */
@@ -48,12 +49,12 @@ export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea =
   const ocean = sea && oceanOf(sea), waves_ = (p: Vec2, away: Node<'vec4'>, cell?: Node<'float'>) => (!ocean ? swell(p, away.y) : openSea ? ocean(p, cell) : (swell(p, away.y) as unknown as Node<'vec3'>).add(ocean(p).mul(away.w))) as Node<'vec3'>;
   const froth = (p: Vec2) => float(texture(picture, p).b);
   // The colour is worked out first and leaves these for the roughness and the normal.
-  const foam = property('float', 'waterFoam'), wave = property('vec3', 'waterWave'), tilt = property('vec2', 'waterTilt'), mirror = property('vec4', 'waterMirror'), surfaceRough = property('float', 'waterSurfaceRough'), swing = property('vec2', 'waterSwing');
+  const foam = property('float', 'waterFoam'), wave = property('vec3', 'waterWave'), tilt = property('vec2', 'waterTilt'), mirror = property('vec4', 'waterMirror'), body = property('vec3', 'waterBody'), surfaceRough = property('float', 'waterSurfaceRough'), swing = property('vec2', 'waterSwing');
 
-  // The water lies flat in the model, so its height is z there.
   m.positionNode = Fn(() => {
-    const p = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz.toVar();
-    return positionGeometry.add(vec3(0, 0, waves_(vec2(p.x, p.y), distances(p).toVar(), cellAt(length(positionGeometry.xy))).x));
+    // The sheet of an open sea lies flat in its model, so its height is z there; the tiles of a channel stand in the world as they are.
+    const p = (openSea ? modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz : tilePlace()).toVar(), base = waves_(vec2(p.x, p.y), distances(p).toVar(), openSea ? cellAt(length(positionGeometry.xy)) : undefined).x, high = live ? base.add(live.height(p)) : base;
+    return openSea ? positionGeometry.add(vec3(0, 0, high)) : vec3(p.x, high, p.y);
   })();
 
   m.colorNode = Fn(() => {
@@ -115,6 +116,12 @@ export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea =
       });
     });
     }
+    if (live) {
+      // What boats have done: their waves, white foam that tears into lace as it gets old, and air under it that makes the water milky and green.
+      const done = live.seen(p).toVar(), white = done.z.toVar(); wave.yz.addAssign(done.xy);
+      c.assign(mix(c, vec3(0.075, 0.25, 0.275), clamp(done.w.mul(0.6).add(white.mul(0.2)), 0, 0.7)));
+      foam.assign(max(foam, covered(min(white.mul(0.8), 0.9)).mul(smoothstep(0.03, 0.3, white)).mul(white.mul(0.3).add(0.6)).min(0.92)));
+    }
     // The light of the sun and the picture of the sky spread as wide as the waves that are too small to see.
     surfaceRough.assign(pow(lost.add(m.roughness ** 4).add(grease.mul(0.012)), 0.25));
 
@@ -125,18 +132,19 @@ export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea =
     const there = positionWorld.add(ray.mul(reach)), seen = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(there.x, there.y.negate(), there.z, 1))).toVar(), spot = seen.xy.div(max(seen.w, 0.1)).mul(vec2(0.5, -0.5)).add(0.5);
     // Waves too small to see smear it, much more upwards than sideways.
     const spread = sqrt(lost.mul(0.5).add(0.0004)).toVar(), smear = spread.mul(reach).mul(cameraProjectionMatrix.mul(vec4(0, 1, 0, 0)).y).div(max(seen.w, 1)).mul(1.6).clamp(0.009, 0.16).toVar();
-    const image = (texture(mirrored, spot).grad(vec2(smear.mul(0.16), 0), vec2(0, smear)) as unknown as Node<'vec4'>).toVar();
+    const image = (texture(mirrored, spot).grad(vec2(smear.mul(0.32), 0), vec2(0, smear)) as unknown as Node<'vec4'>).toVar();
     // A rough sea mirrors less at a low angle than a smooth one.
     const share = float(0.02).add(pow(cosine.oneMinus(), exp(spread.mul(-2.69)).mul(5)).mul(0.98).div(pow(spread, 1.5).mul(22.7).add(1)));
     mirror.assign(vec4(image.rgb.mul(share), image.a).mul(foam.oneMinus()));
-    return vec4(mix(c, vec3(0.74, 0.81, 0.85), foam), 1);
+    c.assign(mix(c, vec3(0.74, 0.81, 0.85).mul(lace.mul(0.3).add(0.76)), foam)); body.assign(c.mul(vec3(0.3, 0.35, 0.42)).mul(image.a));
+    return vec4(c, 1);
   })();
 
   m.roughnessNode = mix(surfaceRough, 0.9, foam);
 
-  // Below a deck the water mirrors no sky, but daylight that came in around it still shines out of it.
-  m.emissiveNode = openSea ? mirror.rgb.add(vec3(0.006, 0.03, 0.036).add(foam.mul(0.2)).mul(mirror.a)) : mirror.rgb;
-  // Where something stands in the way, the water does not see the sky.
+  // Where something stands in the way, the water does not mirror the sky. That also takes the light of the sky from the water itself, which stays, so it is given back.
+  // On an open sea that is the daylight that came in around a deck and shines out of the water below it.
+  m.emissiveNode = mirror.rgb.add(openSea ? vec3(0.006, 0.03, 0.036).add(foam.mul(0.2)).mul(mirror.a) : body);
   m.aoNode = mirror.a.oneMinus();
   // Waves bend the edges of shadows. The step towards the sun changes no shadow, but tells `still.ts` to make the edges soft, so they do not cut the path of the sun.
   m.receivedShadowPositionNode = positionWorld.add(vec3(swing.x, 0, swing.y).mul(6)).add(NOW.sun.mul(1.5));
@@ -148,8 +156,10 @@ export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea =
   })();
   return { material: m, time, waves: (p) => Fn(() => {
     // Something thin that floats would go under where the squares of the water cut off a crest or fill a trough, so the height is that of their triangles.
-    const cell = vec2(SHEET.cell, SHEET.deep), at = p.sub(vec2(SHEET.x, SHEET.z)).div(cell).toVar(), low = at.floor().toVar(), f = at.fract().toVar(), far = f.x.add(f.y).greaterThan(1).toVar(), corner = low.add(select(far, vec2(1), vec2(0))).toVar();
-    const high = (q: Node) => { const w = vec2(SHEET.x, SHEET.z).add((q as Vec2).mul(cell)).toVar(); return waves_(w, distances(w).toVar()).x; }, along = high(vec2(select(far, low.x, low.x.add(1)), corner.y)), across = high(vec2(corner.x, select(far, low.y, low.y.add(1)))), h = high(corner).toVar(), much = mix(f, f.oneMinus(), float(far as unknown as Node<'float'>));
-    return vec3(h.add(along.sub(h).mul(much.x)).add(across.sub(h).mul(much.y)), waves_(p, distances(p).toVar()).yz);
+    const corner0 = vec2(SQUARES.x, SQUARES.z), cell = float(SQUARES.step), at = p.sub(corner0).div(cell).toVar(), low = at.floor().toVar(), f = at.fract().toVar(), far = f.x.add(f.y).greaterThan(1).toVar(), corner = low.add(select(far, vec2(1), vec2(0))).toVar();
+    const high = (q: Node) => { const w = corner0.add((q as Vec2).mul(cell)).toVar(); return waves_(w, distances(w).toVar()).x; }, along = high(vec2(select(far, low.x, low.x.add(1)), corner.y)), across = high(vec2(corner.x, select(far, low.y, low.y.add(1)))), h = high(corner).toVar(), much = mix(f, f.oneMinus(), float(far as unknown as Node<'float'>));
+    // The squares near the camera are so fine that the wave itself is right there, with what the live water adds.
+    const exact = waves_(p, distances(p).toVar()).toVar(), flat = h.add(along.sub(h).mul(much.x)).add(across.sub(h).mul(much.y));
+    return vec3(live ? select(SQUARES.fine(p), exact.x.add(live.height(p)), flat) : flat, exact.yz);
   })() as unknown as Node<'vec3'> };
 }
