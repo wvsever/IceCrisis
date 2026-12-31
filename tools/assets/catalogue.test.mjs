@@ -4,12 +4,14 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { ROOT, differences, find, readIndex } from './catalogue.mjs';
 import { buildIndex } from './sources.mjs';
+import { readModel } from './vite.ts';
 
 const REGISTER = 'games/arctic-leap/docs/owner-approved-models.md', FISH = 'games/arctic-leap/game/public/models/arctic-fish';
-const STAGE = 'games/arctic-leap/development/assets/polar-bear-cub/manifest.json', RACE = 'games/ice-race/vite.config.ts';
+const STAGE = 'games/arctic-leap/development/assets/polar-bear-cub/manifest.json', RACE = 'games/ice-race/models.ts';
 /** The index as it would be if one file had other content. */
-const withChange = (path, change) => buildIndex(ROOT, (p) => { const data = readFileSync(join(ROOT, p)); return p === path ? Buffer.from(change(data)) : data; });
-const replace = (from, to) => (data) => { const text = data.toString('utf8'); assert.ok(text.includes(from)); return text.replace(from, to); };
+const withChanges = (changes) => buildIndex(ROOT, (p) => { const data = readFileSync(join(ROOT, p)); return changes[p] ? Buffer.from(changes[p](data)) : data; });
+const withChange = (path, change) => withChanges({ [path]: change });
+const replace = (from, to) => (data) => { const text = data.toString('utf8'), now = text.replace(from, to); assert.notEqual(now, text); return now; };
 const flip = (data) => { const copy = Buffer.from(data); copy[copy.length - 1] ^= 1; return copy; };
 
 test('the index agrees with the inventories', () => assert.deepEqual(differences(readIndex(), buildIndex(ROOT)), []));
@@ -41,10 +43,33 @@ test('a change in an inventory shows up', () => {
   assert.deepEqual(differences(readIndex(), withChange('arctic-factory/contracts/catalogue.json', replace('AF-CAVE-002', 'AF-CAVE-009'))), ['AF-CAVE-002: is no longer in any inventory', 'AF-CAVE-009: is missing from the index']);
 });
 
+const BERG = "  iceberg: 'd0e7795a8cfa4c0f5165d33e3e716af755bc50f407afcc03a68361ce24dc8fb5',\n";
 test('a change in what a game uses shows up, and a list that cannot be read is an error', () => {
-  assert.deepEqual(differences(readIndex(), withChange(RACE, replace("'iceberg.glb', ", ''))), ['iceberg: differs from its inventory']);
-  assert.throws(() => withChange(RACE, replace("'iceberg.glb'", "'walrus.glb'")), /ice-race uses walrus/);
+  assert.deepEqual(differences(readIndex(), withChange(RACE, replace(BERG, ''))), ['iceberg: differs from its inventory']);
+  assert.throws(() => withChange(RACE, replace('iceberg:', 'walrus:')), /ice-race uses walrus at revision d0e7/);
+  assert.throws(() => withChange(RACE, replace("'d0e7795a", "'d0e7795b")), /ice-race uses iceberg at revision d0e7795b.*, which no inventory has/);
+  assert.throws(() => withChange(RACE, replace("'d0e7795a", "'0e7795a")), /not an ID with a revision/);
   assert.throws(() => withChange(RACE, replace('const MODELS', 'const THINGS')), /no list MODELS/);
+});
+
+test('a revoked revision in use, or one whose dependency is missing or revoked, is refused', () => {
+  const REGISTRY = 'arctic-factory/contracts/registry.json', index = readIndex(), fish = find(index, 'arctic-fish').stages.DEV, frost = find(index, 'polar-bear-cub').stages.DEV;
+  const json = (change) => (data) => { const value = JSON.parse(data); change(value); return JSON.stringify(value); };
+  const revoke = json((r) => r.revocations.push({ type: 'revision', assetId: 'polar-bear-cub', revision: frost, reason: 'test', revokedOn: '2026-12-31' }));
+  const pin = replace(/'arctic-fish': '\w+'/, `'arctic-fish': '${fish}'`), RECORD = `3d-factory/development/assets/arctic-fish/${fish}/descriptor.json`;
+  const needs = (revision) => json((d) => { d.dependencies = [{ assetId: 'polar-bear-cub', revision }]; });
+  assert.throws(() => withChange(REGISTRY, revoke), /arctic-leap uses polar-bear-cub at revision \w+, which is revoked/);
+  assert.throws(() => withChanges({ [RACE]: pin, [RECORD]: needs('0'.repeat(64)) }), /ice-race, through arctic-fish, needs polar-bear-cub at revision 0+, which no inventory has/);
+  assert.equal(find(withChanges({ [RACE]: pin, [RECORD]: needs(frost) }), 'arctic-fish').revisions.find((r) => r.revision === fish).needs.length, 1);
+});
+
+test('a game gets the exact bytes of a revision, or an error that says what is wrong', () => {
+  const { revision, files: [file] } = find(readIndex(), 'arctic-fish').revisions[0], changed = readIndex();
+  assert.deepEqual(readModel('arctic-fish', revision), readFileSync(join(ROOT, file.path)));
+  assert.throws(() => readModel('walrus', revision), /walrus: not in the catalogue/);
+  assert.throws(() => readModel('arctic-fish', '0'.repeat(64)), /no model of revision 0+/);
+  find(changed, 'arctic-fish').revisions[0].files[0].sha256 = '0'.repeat(64); // as if the file had other bytes than the catalogue knows
+  assert.throws(() => readModel('arctic-fish', revision, changed), /arctic-fish\.glb has SHA-256 \w+, the catalogue says 0+/);
 });
 
 test('the assets of Last Ice are listed with licence and origin', () => {

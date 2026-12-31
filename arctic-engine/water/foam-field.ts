@@ -4,8 +4,9 @@
  * green what is left of it later.
  */
 import { HalfFloatType, LinearFilter, NoBlending, RenderTarget, RGFormat, Vector4, type Texture } from 'three';
-import { NodeMaterial, QuadMesh, RendererUtils, type Node, type WebGPURenderer } from 'three/webgpu';
+import { NodeMaterial, QuadMesh, type Node, type WebGPURenderer } from 'three/webgpu';
 import { exp, float, Fn, length, Loop, max, min, smoothstep, texture, uniform, uniformArray, uv, vec2, vec4 } from 'three/tsl';
+import { aside } from '../gpu/three-internals.ts';
 import type { Sea } from '../sim/sea.ts';
 import type { Releasable } from '../contracts/memory.ts';
 import type { Shared } from '../tsl/uniforms.ts';
@@ -18,7 +19,6 @@ export interface Edges { map: Texture; line: number; /** Corner and size of the 
 export interface FoamOptions { sea: Sea; /** Seconds, the same that the waves have. `step` sets them. */ time: Shared<'float', number>; noise: Texture; edges: Edges; /** Points of the picture. */ width: number; height: number; /** Most things that leave a trail at one time. */ movers: number }
 /** After a jump in time the foam of the last seconds is made in steps this long. */
 const WARM = 14, STRIDE = 0.35;
-const STATE = RendererUtils as unknown as { resetRendererState(r: WebGPURenderer, s?: object): object; restoreRendererState(r: WebGPURenderer, s: object): void };
 const target = (wide: number, high: number) => { const t = new RenderTarget(wide, high, { format: RGFormat, type: HalfFloatType, depthBuffer: false, generateMipmaps: false }); t.texture.minFilter = t.texture.magFilter = LinearFilter; return t; };
 
 export class FoamField implements Releasable {
@@ -71,11 +71,11 @@ export class FoamField implements Releasable {
   step(renderer: WebGPURenderer, time: number) {
     if (time === this.time) return;
     this.much.forEach((m, n) => { if (!this.noted.has(n)) m.set(0, 0, 0, 0); }); this.noted.clear();
-    const jump = !(time > this.time && time < this.time + 1), state = STATE.resetRendererState(renderer), pass = (at: number, pace: number) => {
+    const jump = !(time > this.time && time < this.time + 1), back = aside(renderer), pass = (at: number, pace: number) => {
       this.clock.value = at; this.pace.value = pace; this.before.value = this.now.texture; renderer.setRenderTarget(this.next); this.quad.render(renderer); [this.now, this.next] = [this.next, this.now];
     };
     try { if (jump) { pass(time - WARM, 99); for (let t = time - WARM + STRIDE; t < time - 0.01; t += STRIDE) pass(t, STRIDE); pass(time, STRIDE); } else pass(time, time - this.time); }
-    finally { STATE.restoreRendererState(renderer, state); this.clock.value = time; this.time = time; this.picture.value = this.now.texture; }
+    finally { back(); this.clock.value = time; this.time = time; this.picture.value = this.now.texture; }
   }
   dispose() { this.now.dispose(); this.next.dispose(); this.material.dispose(); }
 }

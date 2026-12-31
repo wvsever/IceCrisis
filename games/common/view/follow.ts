@@ -2,8 +2,8 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
 import { turn } from '../../../arctic-engine/core/angles.ts';
 import type { Held } from '../../../arctic-engine/input/held.ts';
-import type { Pose } from '../net/pilot.ts';
-import type { Walker } from '../sim/walker.ts';
+import type { Pose } from '../../../arctic-engine/net/pilot.ts';
+import type { Walker } from '../../../arctic-engine/sim/walker.ts';
 import type { Actor } from './game.ts';
 
 const { clamp, damp } = MathUtils;

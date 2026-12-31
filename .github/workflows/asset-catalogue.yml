@@ -13,11 +13,12 @@ on:
       - 'games/arctic-leap/development/assets/polar-bear-cub/integration/**'
       - 'games/arctic-leap/test/assets/**'
       - 'games/arctic-leap/production/assets/**'
-      - 'games/ice-race/vite.config.ts'
+      - 'games/ice-race/models.ts'
       - 'games/last-ice/public/**'
-      - 'games/last-ice/vite.config.ts'
+      - 'games/last-ice/models.ts'
       - 'manifest.json'
-      - 'games/common/vite.ts'
+      - 'games/arctic-rescue/models.ts'
+      - 'games/last-bear-standing/models.ts'
       - 'arctic-factory/contracts/*.json'
       # The records of stages, and the code that checks them
       - 'arctic-factory/contracts/af_contracts/**'
@@ -43,7 +44,7 @@ jobs:
         with:
           node-version: '22.14.0'
       - run: node tools/assets/catalogue.mjs check
-      - run: node --test tools/assets/catalogue.test.mjs
+      - run: node --experimental-strip-types --test tools/assets/catalogue.test.mjs
   stages:
     name: Every registered revision resolves
     runs-on: ubuntu-24.04

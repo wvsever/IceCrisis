@@ -8,7 +8,7 @@ const requested = process.env.GPU_CI_BACKEND;
 test('native pack ice retains near and far instance selection on actual backend', async ({page,browser},info) => {
   const outDir = await mkdtemp(join(tmpdir(),'arctic-pack-')); let server;
   try {
-    await build({configFile:false,publicDir:false,base:'/',build:{outDir,target:'es2022',rollupOptions:{input:resolve('gpu-ci/fixtures/pack-node.html')}}});
+    await build({configFile:false, resolve: { dedupe: ['three'] },publicDir:false,base:'/',build:{outDir,target:'es2022',rollupOptions:{input:resolve('gpu-ci/fixtures/pack-node.html')}}});
     server = await preview({configFile:false,publicDir:false,base:'/',build:{outDir},preview:{host:'127.0.0.1',port:0,strictPort:true}});
     const address = server.httpServer?.address();
     if (!address || typeof address === 'string') throw Error('Fixture server has no TCP address');

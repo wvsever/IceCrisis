@@ -10,7 +10,7 @@ test('spatial brash node material renders on actual requested backend', async ({
   const outDir = await mkdtemp(join(tmpdir(), 'arctic-brash-'));
   let server;
   try {
-    await build({ configFile: false, publicDir: false, base: '/', build: {
+    await build({ configFile: false, resolve: { dedupe: ['three'] }, publicDir: false, base: '/', build: {
       outDir, target: 'es2022', rollupOptions: { input: resolve('gpu-ci/fixtures/brash-spatial.html') },
     } });
     server = await preview({ configFile: false, publicDir: false, base: '/', build: { outDir },
