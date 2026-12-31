@@ -12,8 +12,17 @@ What makes an animal look alive on top of the clips of its model, and the shape 
 | `body.ts` | The drawn body as rounded limbs, for things that must go round it |
 | `skeletons.ts` | One skeleton for all surfaces of an animal |
 | `fur-base.ts` | Simpler skins for the layers of hair, which keep the lie and height of the hair |
+| `fur.ts` | `Fur`: layers of hair over the skin, with loose locks, in one shading. Fewer layers from afar |
+| `fur-node.ts`, `fur-inputs.ts` | The hair of `Fur` in TSL, and the values it reads. `nodeHair()` makes one |
+| `fiber-optics.ts` | How a hair passes on light around its axis |
+| `strands.ts`, `locks.ts` | The repeating cube of hair, and how each loose lock lies in the coat |
+| `fur-weather.ts`, `fur-motion.ts` | What water, snow and wind do to the coat, step by step with the rules. They only read them |
 
 They came from Arctic Leap, which had the fullest set, and behave as they did there. Two things are now passed in: the speeds that the clips were made for (`Pace`) and what the animal is doing (`Doing`). `fur-base.ts` is also used by Last Bear Standing and Arctic Rescue.
+
+`Fur` gets its hair from the game: `nodeHair` for `WebGPURenderer`, on both of its backends. Arctic Leap also has one in GLSL for its older WebGL 2 path, which stays in that game. The strands on the graphics card (`strand-*.ts`, `fur-motion-compute.ts`) stay there too until a game shows them to players.
+
+Known limits: `fur-weather.ts` takes 1.85 m/s as a full run and steps of 1/60 s. `Fur` finds loose locks and eyes by the material names `bear-fur` and `bear-eye`.
 
 ## Order in one picture
 1. `release()` of every layer. It puts back the pose that the clips gave.
