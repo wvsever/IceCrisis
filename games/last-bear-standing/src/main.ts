@@ -1,8 +1,8 @@
 import { Group, MathUtils, Mesh, Vector3 } from 'three';
-import { centre, floeOf, RATE, TOP } from '../../common/sim/floes.ts';
-import { ADULT } from '../../common/sim/walker.ts';
+import { centre, floeOf, RATE, TOP } from '../../../arctic-engine/sim/floes.ts';
+import { ADULT } from '../../../arctic-engine/sim/walker.ts';
 import { run, type Game } from '../../common/view/client.ts';
-import { release } from '../../common/view/ice.ts';
+import { release } from '../../../arctic-engine/ice/floes.ts';
 import type { Result } from '../server/mode.ts';
 import { advance, icePart, newSurvival, phaseOf, TUNE, unpack, type Shapes, type State, type World } from './sim/survival.ts';
 import { furnish } from './view/scenery.ts';

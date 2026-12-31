@@ -2,9 +2,9 @@
 import { BufferAttribute, BufferGeometry, Mesh, type Material } from 'three';
 import type { Models } from '../../../common/view/assets.ts';
 import type { Stage } from '../../../common/view/stage.ts';
-import { iceMaterial } from '../../../ice-race/src/view/ice.ts';
-import { creased, hash, remnant, smooth, value } from '../../../ice-race/src/view/ice-shapes.ts';
-import { NOISE } from '../../../ice-race/src/view/noise.ts';
+import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
+import { creased, hash, remnant, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
+import { NOISE } from '../../../../arctic-engine/tsl/noise.ts';
 import { roll } from './coast.ts';
 
 /** Peaks that the sea has worn, x, z, size and turn. The model is 23 metres long and 10 high. */

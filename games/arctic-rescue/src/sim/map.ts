@@ -1,5 +1,5 @@
-import { floeOf, gap, makeFloe, nearby, packIce, play, type Field, type Floe } from '../../../common/sim/floes.ts';
-import { between, pick, randomOf, type Random } from '../../../common/sim/random.ts';
+import { floeOf, gap, makeFloe, nearby, packIce, play, type Field, type Floe } from '../../../../arctic-engine/sim/floes.ts';
+import { between, pick, randomOf, type Random } from '../../../../arctic-engine/core/random.ts';
 import { faults, type Mission } from '../missions/mission.ts';
 
 export const SWAY = 0.3;

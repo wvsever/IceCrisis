@@ -30,10 +30,10 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | Steps 1 and 2 merged, [the index](../../tools/assets/README.md); step 3 waits for AE-09 |
 | [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | - | In progress |
 | [AF-R05](statements/AF-R05.md) | Remote requests that really run | - | In progress: gateway switched on, with a second route, in [#962](https://github.com/wvsever/IceCrisis/pull/962); the first real request is open |
-| [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-09 step 1 for the client only | Ready: scenery first |
+| [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-09 step 1 for the client only | In progress: scenery and imports merged in [#983](https://github.com/wvsever/IceCrisis/pull/983); the rest of `games/common/` follows its movers |
 | [GM-02](statements/GM-02.md) | Ice Race | AE-08 step 3 | Waiting |
 | [GM-03](statements/GM-03.md) | Last Ice | AE-02, AE-03, AE-09 step 2 | Waiting |
-| [GM-01](statements/GM-01.md) | Arctic Leap | AF-R01, modules proven by two games | Waiting |
+| [GM-01](statements/GM-01.md) | Arctic Leap | AF-R01, modules proven by two games | In progress: the live water of the engine in [#1003](https://github.com/wvsever/IceCrisis/pull/1003) |
 | [INT-01](statements/INT-01.md) | Independent integration and acceptance | First merged move | Waiting |
 
 States: ready, waiting, in progress with a link to the pull request, merged, done. "Done" needs the evidence named in the statement. Merged is not done.

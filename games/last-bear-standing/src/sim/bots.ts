@@ -1,7 +1,7 @@
-import { areaOf, centre, depth, floeOf, gap, nearby, RATE, type Floe } from '../../../common/sim/floes.ts';
-import { next, randomOf, type Random } from '../../../common/sim/random.ts';
-import { cross, shoreOf, towards } from '../../../common/sim/travel.ts';
-import { LEAP } from '../../../common/sim/walker.ts';
+import { areaOf, centre, depth, floeOf, gap, nearby, RATE, type Floe } from '../../../../arctic-engine/sim/floes.ts';
+import { next, randomOf, type Random } from '../../../../arctic-engine/core/random.ts';
+import { cross, shoreOf, towards } from '../../../../arctic-engine/sim/travel.ts';
+import { LEAP } from '../../../../arctic-engine/sim/walker.ts';
 import type { World } from './survival.ts';
 
 /** A computer bear. It sees what a player sees, and answers with the same keys. */
