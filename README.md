@@ -1,5 +1,9 @@
 # Ice Crisis 2.3 — asset repository
 
+## Remote Execution Factory (planned)
+
+The [Remote Execution Factory](remote-factory/README.md) specifies shared connector-driven GitHub Actions execution for IceCrisis games, beginning with Frost visual playtesting. Its Git-backed typed requests, trusted execution and evidence receipts are based on Flie's existing pattern. This is a planned non-release infrastructure capability, separate from Arctic Factory and production asset authority; implementation and activation remain subject to [acceptance](remote-factory/docs/acceptance-criteria.md).
+
 ## Arctic Factory
 
 The shared [Arctic Factory](arctic-factory/README.md) is a separate planned environment asset pipeline for all three 3D games, alongside the existing [3D Factory](games/arctic-leap/factory/). Follow its [agent instructions](arctic-factory/AGENTS.md), [master plan](arctic-factory/docs/arctic-factory.md) and [roadmap](arctic-factory/docs/roadmap.md). Planning does not authorize production publication or change existing approved assets.
