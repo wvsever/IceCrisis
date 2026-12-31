@@ -3,10 +3,14 @@
  * the stage selector. Do not equate transport integrity with per-mesh visibility.
  */
 import { verifyServedBuild } from './served-build.mjs';
+import { createHash } from 'node:crypto';
 
 const hex = (value, length) => typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value);
 const require = (condition, message) => { if (!condition) throw Error('VPT provenance: ' + message); };
 const bear = 'models/polar-bear-cub';
+const hashJson = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const orderedFiles = rows => [...rows].sort((a,b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
+  .map(({ path, bytes, sha256 }) => ({ path, bytes, sha256 }));
 const requiredModelIds = ['polar-bear-cub', 'arctic-fish', 'ice-floe-a', 'ice-floe-b', 'iceberg'];
 const software = value => /swiftshader|llvmpipe|lavapipe|software rasterizer/i.test(value);
 const materialWitness = material => typeof material.type === 'string' &&
@@ -53,6 +57,10 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
   require(requiredModelIds.every(id => modelIds.has(id)) && modelPaths.length === modelIds.size * 2 &&
     [...modelIds].every(id => bundled.has('models/' + id + '.glb') && bundled.has('models/' + id + '.levels')),
     'incomplete paired model inventory');
+  if (model.stage !== 'legacy-approved') require(stage.assets && typeof stage.assets === 'object' &&
+    Object.keys(stage.assets).length === modelPaths.length &&
+    modelPaths.every(path => stage.assets[path] === bundled.get(path)?.sha256),
+    'stage inventory differs from full packaged assets');
   require(hex(evidence.stageManifestSha256, 64) &&
     bundled.get('build-stage.json')?.sha256 === evidence.stageManifestSha256, 'stage receipt differs from hashed build');
   require(runtimeAssets?.status === 'response-bytes-matched' && runtimeAssets.sessions?.length === 1,
@@ -117,6 +125,9 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
         asset.glbSha256 === loaded.get('models/' + asset.id + '.glb')?.sha256 &&
         asset.levelsSha256 === loaded.get('models/' + asset.id + '.levels')?.sha256),
       'missing or wrong decoded scene asset identity');
+    require(Array.isArray(policy.expectedSceneIds) && policy.expectedSceneIds.length === assets.length &&
+      policy.expectedSceneIds.every((id, index) => assets[index].id === id),
+      'scene asset roster differs from independently planned course');
     require(ready?.backend === backend && (backend === 'webgpu' ?
       ready.stage === 'presented' && ready.completedFrames === graphics.nodePresentedFrames && ready.completedFrames > 0 :
       ready.texturePreparation?.interrupted === false &&
@@ -151,7 +162,22 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
       sceneAssetIdentity: 'decoded-attached-source-geometry-and-backend-readiness' };
   });
   const servedBuild = verifyServedBuild(evidence.servedBuild, build);
-  return { schemaVersion: 6, status: 'verified-served-build-scene-assets-fur-and-backend', servedBuild, checkout: evidence.checkout,
+  // Cross-bind the independent inventories rather than trust two matching
+  // digest strings or allow a ledger to omit a loaded resource.
+  require(build.files.length === bundled.size && hashJson(orderedFiles(build.files)) === build.digest,
+    'static build inventory digest mismatch');
+  const runtimeFiles = orderedFiles(session.files);
+  require(hashJson(runtimeFiles) === session.digest && Array.isArray(evidence.assets?.files) &&
+    evidence.assets.count === runtimeFiles.length &&
+    JSON.stringify(orderedFiles(evidence.assets.files)) === JSON.stringify(runtimeFiles),
+    'runtime asset ledger digest or file set mismatch');
+  const servedModels = servedBuild.responses.filter(row => modelPaths.includes(row.path));
+  require(servedModels.length === runtimeFiles.length && new Set(servedModels.map(row => row.path)).size === runtimeFiles.length &&
+    JSON.stringify(orderedFiles(servedModels)) === JSON.stringify(runtimeFiles),
+    'served and decoded model response ledgers disagree');
+  const scenePlan = { ids: [...policy.expectedSceneIds], sha256: hashJson(policy.expectedSceneIds) };
+  return { schemaVersion: 7, status: 'verified-crossbound-scene-asset-provenance', servedBuild, scenePlan,
+    runtimeAssetInventorySha256: session.digest, checkout: evidence.checkout,
     buildInventorySha256: build.digest, stageReceiptSha256: evidence.stageManifestSha256,
     model: { ...model, observedGlbSha256: loaded.get(bear + '.glb').sha256,
       observedLevelsSha256: loaded.get(bear + '.levels').sha256, observation: 'decoded-buffer-and-live-instance-matched' },
@@ -160,5 +186,5 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
       'HTTP response bodies were matched before delivery; this does not attest individual JavaScript execution paths, inline blob contents or GPU execution.',
       'Scene asset roots and source geometry membership are observed; readiness is completed native presentation or WebGL texture-init/program readiness, not GPU storage or per-object rasterization.',
       'Synthetic frame clock and software rendering do not qualify physical hardware performance.',
-      'No independent visual acceptance or production authority.'] };
+      'Scene roster is compared with the independently planned course and near-berg decoration; no independent visual acceptance or production authority.'] };
 }
