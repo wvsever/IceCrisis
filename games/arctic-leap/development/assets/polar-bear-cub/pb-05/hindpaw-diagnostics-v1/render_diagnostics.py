@@ -77,6 +77,15 @@ def main():
     receipt = json.loads((artifact/"matched-review.json").read_text())
     require(receipt["head"] == SOURCE_HEAD and receipt["kind"] == "offline-blender-rest-review",
             "Wrong original review")
+    require(receipt["baselineGlbSha256"] == MODELS["baseline"][2] and
+            receipt["hindpawGlbSha256"] == MODELS["hindpaw"][2],
+            "Original comparison GLB identity mismatch")
+    require(len(receipt["pairs"]) == 12, "Original comparison incomplete")
+    for name, pair in receipt["pairs"].items():
+        require(Path(name).name == name, "Unsafe original PNG name")
+        for variant in MODELS:
+            require(describe_png(artifact/variant/"renders"/name)["sha256"] == pair[variant],
+                    "Original PNG hash mismatch: "+variant+"/"+name)
     # Verify both original model pairs before opening either master.
     for variant, (revision, master_hash, glb_hash) in MODELS.items():
         folder = artifact/variant/revision
@@ -112,6 +121,8 @@ def main():
     (out/"diagnostics.json").write_text(json.dumps({
         "head": head, "sourceHead": SOURCE_HEAD, "artifactId": ARTIFACT,
         "kind": "offline-exact-master-rest-diagnostic", "blender": bpy.app.version_string,
+        "originalReceiptSha256": sha(artifact/"matched-review.json"),
+        "originalPairs": receipt["pairs"],
         "renderHelperSha256": sha(GROOM/"build_review.py"),
         "scriptSha256": sha(Path(__file__)), "resolution": [512,512],
         "variants": results, "artisticAcceptance": False, "runtimeAcceptance": False,
