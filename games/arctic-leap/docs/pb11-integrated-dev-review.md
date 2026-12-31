@@ -22,11 +22,11 @@ Run manually from a clean checkout outside repository output paths:
 HEAD_SHA=$(git rev-parse HEAD)
 for variant in baseline integrated; do
   blender -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 \
-    -P games/arctic-leap/factory/pb11_assemble.py -- \
+    -P 3d-factory/pb11_assemble.py -- \
     --expected-head "$HEAD_SHA" --variant "$variant" --out "/tmp/pb11/$variant"
 done
-npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
-python3 games/arctic-leap/factory/pb11_qualify_assembly.py --head "$HEAD_SHA" \
+npm --prefix 3d-factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+python3 3d-factory/pb11_qualify_assembly.py --head "$HEAD_SHA" \
   --root /tmp/pb11 --blender /verified/blender
 ```
 

@@ -22,6 +22,6 @@ The [trusted-writer decision](../../remote-factory/docs/intake-security-decision
 ## Boundaries
 
 - The Remote Factory carries requests, limits, receipts and evidence. What a good picture is, and which views count, belongs to the game or factory.
-- Adapters import from a component only through a file that the component names as its public entrance. Today these are `polar_bear_stages.cjs` and `static-bear.mjs`; [the extraction plan](../../3d-factory/docs/extraction-plan.md) keeps their paths working.
+- Adapters import from a component only through a file that the component names as its public entrance. Today these are `polar_bear_stages.cjs` and `static-bear.mjs`. The first is in `3d-factory/` now.
 - No second capture tool, no paid runner, no secrets, no release or promotion.
 - Artifacts expire after 7 to 30 days. Evidence that must last is copied to the shared project files before that, with a manifest in Git ([decision 0006](decisions/0006-large-files-stay-out-of-git.md)). Records, and a few pictures that show the result, may be committed.

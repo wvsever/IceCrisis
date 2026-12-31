@@ -4,6 +4,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'games/arctic-leap/**'
+      - '3d-factory/**'
       - '.github/workflows/arctic-leap-structural.yml'
   workflow_dispatch:
 permissions:
@@ -28,37 +29,40 @@ jobs:
         with:
           node-version: '22.14.0'
           cache: npm
-          cache-dependency-path: games/arctic-leap/factory/package.json
+          cache-dependency-path: 3d-factory/package.json
       - name: Install pinned validator
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Contract tests
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         run: npm test
       - name: Classify exact-head lifecycle impact
         id: lifecycle
         shell: bash
         run: |
           set -euo pipefail
-          python3 games/arctic-leap/factory/structural_ci_scope.py \
+          python3 3d-factory/structural_ci_scope.py \
             --head "$HEAD_SHA" --base "$BASE_SHA" --event "$GITHUB_EVENT_NAME" \
             --out "$RUNNER_TEMP/arctic-leap-lifecycle-routing.json" >> "$GITHUB_OUTPUT"
       - name: Test lifecycle routing boundaries
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         run: python3 -m unittest -v test_structural_ci_scope
       - name: Integrated candidate lifecycle (isolated synthetic Git repository)
         if: steps.lifecycle.outputs.run_lifecycle == 'true'
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         run: python3 -m unittest -v test_integrated_lifecycle test_projection_recovery test_orphan_ref_inventory
       - name: Check conservative graphics CI routing contract
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         run: python3 -m unittest -v test_graphics_ci_scope
+      - name: Old factory path forwards to the 3D Factory
+        working-directory: 3d-factory
+        run: python3 -m unittest -v test_old_path
       - name: Validate exact head and inventory
         shell: bash
         run: |
           set -euo pipefail
           BASE="${BASE_SHA:-$(git merge-base origin/main HEAD)}"
-          node games/arctic-leap/factory/validate.cjs "$HEAD_SHA" "$BASE" "$RUNNER_TEMP/arctic-leap"
+          node 3d-factory/validate.cjs "$HEAD_SHA" "$BASE" "$RUNNER_TEMP/arctic-leap"
       - name: Retain lifecycle routing evidence
         if: always()
         shell: bash

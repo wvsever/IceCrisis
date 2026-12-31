@@ -1,85 +1,16 @@
-"""Build one asset, or re-export its saved master, inside Blender's Python."""
-import argparse
-import json
+"""Moved to 3d-factory/producer/worker.py. This file only forwards old review scripts to it (AF-R01)."""
+import importlib.util
 from pathlib import Path
+import runpy
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling modules
-
-
-def pair(folder, role, master, runtime, suffix):
-    """Write a master and runtime file for one role and describe them."""
-    names = {"runtime": role + suffix, "source": role + "-master" + suffix}
-    (folder / names["runtime"]).write_bytes(runtime)
-    (folder / names["source"]).write_bytes(master)
-    return {"role": role, **names}
-
-
-def build(asset, folder):
-    if asset == "polar-bear-cub":
-        import bear
-        make = bear.build
-    elif asset == "arctic-fish":
-        import fish
-        make = fish.build
-    elif asset in ("ice-floe-a", "ice-floe-b", "ice-floe-c", "ice-floe-d", "ice-floe-e"):
-        import ice
-        def make():
-            return ice.floe(asset)
-    elif asset == "iceberg":
-        import ice
-        make = ice.iceberg
-    else:
-        make = None
-    if make:
-        import blender_io
-        profile = None
-        if asset == "polar-bear-cub":
-            from bear_perf import StageProfile
-            profile = StageProfile("bear-worker")
-        facts = make()
-        if profile:
-            profile.mark("model-build")
-        report = blender_io.report()
-        if profile:
-            profile.mark("scene-report")
-        blender_io.save(folder / "master.blend")
-        if profile:
-            profile.mark("master-save")
-        blender_io.reexport(folder / "master.blend", folder / "model.glb")
-        if profile:
-            profile.mark("runtime-reexport")
-        return {**facts, "report": report}
-    if asset in ("arctic-ambience", "gameplay-effects"):
-        import audio
-        # PCM is already the runtime format, so master and runtime carry the same samples.
-        return {"files": [pair(folder, r, b, b, ".wav") for r, b in audio.tracks(asset).items()], "layout": None}
-    import flat
-    layout = None
-    if asset in flat.MATERIALS:
-        maps = flat.MATERIALS[asset]()
-    elif asset in flat.EFFECTS:
-        maps, layout = flat.EFFECTS[asset]()
-    elif asset == "game-hud":
-        maps = flat.hud()
-    else:
-        raise SystemExit("No producer for " + asset)
-    return {"files": [pair(folder, r, m, small, ".png") for r, (m, small) in maps.items()], "layout": layout}
-
-
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--asset", required=True)
-    parser.add_argument("--folder", type=Path, required=True)
-    parser.add_argument("--reexport", type=Path, help="Only export this existing master to the given GLB path")
-    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
-    if args.reexport:
-        import blender_io
-        blender_io.reexport(args.folder / "master.blend", args.reexport)
-        return
-    facts = build(args.asset, args.folder)
-    (args.folder / "facts.json").write_text(json.dumps(facts))
-
-
+HERE = Path(__file__).resolve()
+NEW = HERE.parents[4] / "3d-factory/producer/worker.py"
+# After the folders of the caller, so that its own modules keep winning.
+sys.path.append(str(NEW.parent))
 if __name__ == "__main__":
-    main()
+    runpy.run_path(str(NEW), run_name="__main__")
+else:
+    spec = importlib.util.spec_from_file_location(__name__, NEW)
+    sys.modules[__name__] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sys.modules[__name__])

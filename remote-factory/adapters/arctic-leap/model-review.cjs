@@ -6,7 +6,7 @@ const path = require('node:path');
 const os = require('node:os');
 const {execFileSync} = require('node:child_process');
 const root = path.resolve(__dirname, '../../..');
-const factory = path.join(root, 'games/arctic-leap/factory');
+const factory = path.join(root, '3d-factory');
 const stage = require(path.join(factory, 'polar_bear_stages.cjs'));
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 const hex = (x,n) => typeof x === 'string' && x.length === n && /^[a-f0-9]+$/.test(x);

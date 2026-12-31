@@ -7,7 +7,7 @@ Rules for every agent in this repository: five Arctic 3D games, a shared engine,
 | Folder | What it is | Read before you work there |
 |---|---|---|
 | `arctic-engine/` | Shared runtime modules. Specification now, code from AE-01 on | [Instructions](arctic-engine/AGENTS.md), [architecture](arctic-engine/docs/architecture.md) |
-| `3d-factory/` | Characters, animals, their rigs, clips and fur. The working code is still in `games/arctic-leap/factory/` | [Instructions](3d-factory/AGENTS.md) |
+| `3d-factory/` | Characters, animals, their rigs, clips and fur | [Instructions](3d-factory/AGENTS.md) |
 | `arctic-factory/` | Land, ice, structures, surfaces, scenes | [Instructions](arctic-factory/AGENTS.md) |
 | `remote-factory/` | Remote runs with receipts | [Instructions](remote-factory/AGENTS.md) |
 | `games/<game>/` | One game each, independent of the others | The `AGENTS.md` of that game |

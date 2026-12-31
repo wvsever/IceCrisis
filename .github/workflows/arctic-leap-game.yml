@@ -4,7 +4,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'games/arctic-leap/game/**'
-      - 'games/arctic-leap/factory/polar_bear_stages.cjs'
+      - '3d-factory/polar_bear_stages.cjs'
       - '.github/workflows/arctic-leap-game.yml'
   workflow_dispatch:
     inputs:
@@ -139,9 +139,8 @@ jobs:
           sparse-checkout: |
             .github/workflows
             games/arctic-leap/game
-            games/arctic-leap/factory
-            arctic-engine
             3d-factory
+            arctic-engine
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

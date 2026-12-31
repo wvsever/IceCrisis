@@ -27,7 +27,7 @@ This is **not the original owner-approved Windows master**. [PR #491](https://gi
 Download the original artifact from the link above using authorized GitHub access. Python 3.11+:
 
 ```sh
-python games/arctic-leap/factory/pb11_recover.py /path/to/producer-input.zip /tmp/pb11-linux-baseline
+python 3d-factory/pb11_recover.py /path/to/producer-input.zip /tmp/pb11-linux-baseline
 ```
 
 This checks the entire archive digest, three exact member paths, file sizes and digests, descriptor identity, dependency declaration and header signatures before writing a fresh external directory. No extract-all, network access, repository writes or overwrite. The historical approval values are pinned for this specific recovery, not a dynamic approval decision. Reconcile current main and owner register before any later integration.

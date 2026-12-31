@@ -1,7 +1,7 @@
 // ENV-02: Node/Vite tooling only; never imported by the browser or a release.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import factory from '../factory/polar_bear_stages.cjs';
+import factory from '../../../3d-factory/polar_bear_stages.cjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const { resolveStage, gitReader, sha256 } = factory;

@@ -47,6 +47,8 @@ OPERATIONS = {
 }
 SHARED = ["tools/blender_archive.py","tools/publish_artwork.py","tools/transfer_binary.py","tools/artwork_scope.py"]
 SETUP = ".github/actions/setup-blender/"
+# Documents and the manifests of saved masters live beside the code and start nothing.
+QUIET = [PREFIX + "**/*.md", PREFIX + "development/**"]
 # Explicit subprocess entry points plus the scripts/tests named by CI.
 GRAPHICS_ROOTS = {
     "produce", "produce_review", "producer_ci_review", "test_producer", "test_producer_ci_review",
@@ -72,13 +74,14 @@ def patterns(workflow):
 
 
 def selects(pats, paths):
-    # The policy uses only exact paths and terminal /** patterns.
+    # The policy uses only exact paths, terminal /** patterns and all Markdown below a folder.
     for path in paths:
         included = False
         for pattern in pats:
             excluded = pattern.startswith("!")
             p = pattern.removeprefix("!")
-            if path == p or (p.endswith("/**") and path.startswith(p[:-2])):
+            if (path == p or (p.endswith("/**") and path.startswith(p[:-2]))
+                    or (p.endswith("/**/*.md") and path.startswith(p[:-7]) and path.endswith(".md"))):
                 included = not excluded
         if included:
             return True
@@ -105,7 +108,7 @@ class ScopeTests(unittest.TestCase):
             with self.subTest(workflow=workflow):
                 pats = patterns(workflow)
                 expected = {PREFIX + "**", ".github/workflows/" + workflow + ".yml", *SHARED,
-                            *("!" + PREFIX + p for p in OPERATIONS)}
+                            *("!" + PREFIX + p for p in OPERATIONS), *("!" + p for p in QUIET)}
                 # Source verification unpacks Blender itself, next to its other setup.
                 if workflow != "arctic-leap-source-verification":
                     expected.add(SETUP + "**")
@@ -114,6 +117,8 @@ class ScopeTests(unittest.TestCase):
                     expected.add("games/arctic-leap/candidates/**")
                 self.assertEqual(set(pats), expected)
                 self.assertEqual(len(pats), len(expected))
+                for p in ("README.md", "docs/extraction-plan.md", "development/assets/iceberg/r/manifest.json"):
+                    self.assertFalse(selects(pats, [PREFIX + p]), p)
                 for p in OPERATIONS:
                     self.assertFalse(selects(pats, [PREFIX + p]))
                     self.assertTrue(selects(pats, [PREFIX + p, PREFIX + "producer/bear.py"]))

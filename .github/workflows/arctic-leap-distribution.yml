@@ -3,7 +3,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - 'games/arctic-leap/factory/**'
+      - '3d-factory/**'
+      - '!3d-factory/**/*.md'
+      - '!3d-factory/development/**'
       - '.github/workflows/arctic-leap-distribution.yml'
 permissions:
   contents: read
@@ -28,10 +30,10 @@ jobs:
         with:
           node-version: '22'
       - name: Install canonical validator
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Test reproducible package and independent integrity checks
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           ARCTIC_OPTIMIZED_PREVIEW_REPORT: ${{ runner.temp }}/arctic-optimized-preview.json

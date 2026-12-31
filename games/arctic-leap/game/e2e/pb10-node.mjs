@@ -35,7 +35,7 @@ export async function reviewBearSelection(head, env = process.env) {
     throw Error('PB-10 cannot mix staged review and local preview selection');
   }
   const { selectStaticBear } = await import('../static-bear.mjs');
-  const { default: factory } = await import('../../factory/polar_bear_stages.cjs');
+  const { default: factory } = await import('../../../../3d-factory/polar_bear_stages.cjs');
   const root = fileURLToPath(new URL('../../../../', import.meta.url));
   const selected = selectStaticBear({ stage, commit, gameCommit: head, read: factory.gitReader(root) });
   if (selected.receipt.revision !== revision) throw Error('PB-10 DEV revision mismatch');

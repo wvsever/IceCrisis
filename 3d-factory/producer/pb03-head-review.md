@@ -1,8 +1,8 @@
 # PB-03 — adult female head envelope, review increment
 
 Status: **experimental / not accepted / not published**. Base inspected:
-`0921502765c35076bc4a98b46bc9ed50f2953340`. Governed by [adult polar bear specification](../../docs/adult-polar-bear.md)
-and [owner-approved model exception](../../docs/owner-approved-models.md).
+`0921502765c35076bc4a98b46bc9ed50f2953340`. Governed by [adult polar bear specification](../../games/arctic-leap/docs/adult-polar-bear.md)
+and [owner-approved model exception](../../games/arctic-leap/docs/owner-approved-models.md).
 
 ## Observations and decision
 
@@ -49,8 +49,8 @@ From the repository root, with the established producer dependencies and Blender
 4.5 installed:
 
 ```sh
-python -m unittest discover -s games/arctic-leap/factory -p test_pb03_head.py
-blender -b -t 2 -P games/arctic-leap/factory/producer/pb03_review.py -- \
+python -m unittest discover -s 3d-factory -p test_pb03_head.py
+blender -b -t 2 -P 3d-factory/producer/pb03_review.py -- \
   --revision "$(git rev-parse HEAD)" --out /tmp/pb03-review
 ```
 
@@ -65,7 +65,7 @@ views diagnose the raw field sampling, not production facial edge loops.
 ## Reference handling
 
 Use the F01/F02 captioned 2013 sources and F04 gallery candidate in the
-[merged reference catalogue](../../docs/adult-polar-bear.md#external-photographic-references-links-only).
+[merged reference catalogue](../../games/arctic-leap/docs/adult-polar-bear.md#external-photographic-references-links-only).
 F04 identity/capture year is unverified. External hyperlinks only, no embedded
 images, frames, downloads, photographic mesh reconstruction or pixel matching.
 No direct photographic comparison is claimed by this increment.
@@ -84,4 +84,4 @@ No direct photographic comparison is claimed by this increment.
 
 ## PB-03 exact-head CI increment
 
-The dedicated [head review workflow](../../../../.github/workflows/arctic-leap-pb03-review.yml) runs only for PB-03 implementation/test/workflow changes or explicit dispatch. Dispatch again after changes to shared producer dependencies before relying on old evidence. It does not replace existing required checks or build canonical candidates. The report binds the actual clean checkout, render profile, mesh counts, PNG byte lengths and SHA-256. The verifier rejects missing/extra, stale, malformed, wrong-size and byte-identical paired artifacts. PNG validation is structural, not a decoded visual or anatomical assessment. Artifacts remain review-only and are not runtime or editable-master evidence. The review script now uses the repository's CPU Cycles approach instead of relying on a headless graphics context. Actual render success and independent visual inspection must still be recorded from the run.
+The dedicated [head review workflow](../../.github/workflows/arctic-leap-pb03-review.yml) runs only for PB-03 implementation/test/workflow changes or explicit dispatch. Dispatch again after changes to shared producer dependencies before relying on old evidence. It does not replace existing required checks or build canonical candidates. The report binds the actual clean checkout, render profile, mesh counts, PNG byte lengths and SHA-256. The verifier rejects missing/extra, stale, malformed, wrong-size and byte-identical paired artifacts. PNG validation is structural, not a decoded visual or anatomical assessment. Artifacts remain review-only and are not runtime or editable-master evidence. The review script now uses the repository's CPU Cycles approach instead of relying on a headless graphics context. Actual render success and independent visual inspection must still be recorded from the run.

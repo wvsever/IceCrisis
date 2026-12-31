@@ -46,8 +46,8 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 | D4 | `games/common/view/client.ts` does everything | Nobody can change one part safely | AE-09 |
 | D5 | Ice Race's server: no version or origin check, no limits for each address, and an error in one race can end the server | Fine for tests among friends, not beyond | AE-08 |
 | D6 | Arctic Leap has two sets of materials | Double work, and a WebGL 2 picture that differs | GM-01 |
-| D7 | The 3D Factory and Arctic Leap need each other | Neither can move | AF-R01 |
-| D8 | 2D artwork checks import a file of the 3D Factory | A move turns every pull request red | CI-01, AF-R01 |
+| D7 | The code of the 3D Factory has moved out of Arctic Leap, but it still reads revisions, candidates and the approval list there | New characters of other games have no place yet | AF-R04 |
+| D8 | 2D artwork checks import a file of the 3D Factory | A mistake in that file turns every pull request red | CI-01 |
 | D9 | 24 nearly equal review workflows. Ten more, which needed expiring artifacts, are [removed](../../3d-factory/docs/extraction-plan.md#originals-to-keep) | Every move has to edit them | CI-01 |
 | D10 | Code in Arctic Leap that is built but not in play | It ages without anybody noticing. Keep the tests, decide at the end of the programme | GM-01 |
 | D11 | Factory objects are large: about 177 MB in the Ice Race trial build ([#949](https://github.com/wvsever/IceCrisis/issues/949)) | Loading; not a problem during development | Arctic Factory |
