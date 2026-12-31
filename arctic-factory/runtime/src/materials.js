@@ -366,7 +366,8 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
   })();
 
   /**
-   * Broken glacier ice: conchoidal flakes at three sizes, vertical melt flutes, layers and thin clear blue veins.
+   * Broken glacier ice: conchoidal flakes at three sizes, short melt runnels, soft layers and thin clear blue veins.
+   * Only runnels have a direction in the relief: drawn-out noise in the normals looks like pencil hatching.
    * Returns extra lean of the normal, tone and additional metres of clear ice in the light path.
    */
   const fractureIce = () => {
@@ -374,11 +375,11 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     const patch = macro(37, 'a').toVar(), warp = vec3(macro(140, 'r'), macro(140, 'g'), macro(140, 'a')).mul(9).add(vec3(patch, macro(37, 'b'), macro(37, 'g')).mul(2.2));
     const large = pieces(flakes, 71, weights, 0.2, warp), middle = pieces(flakes, 19, weights, 0.5, warp), small = pieces(flakes, 5.3, weights, 0.8, warp);
     const k1 = nearness(1200, 4000), k2 = nearness(300, 1500).mul(smoothstep(0.3, 0.6, patch).mul(0.8).add(0.2)), k3 = nearness(60, 260).mul(smoothstep(0.62, 0.35, patch).mul(0.7).add(0.3));
-    // Flutes run down the face: noise drawn out thirteen to one, leaning along the horizontal.
-    const rib = across => texture(noise, vec2(across.div(24), p.y.div(310)).add(macro(560, 'r').mul(0.15))).r.sub(0.5).add(texture(noise, vec2(across.div(7), p.y.div(90))).g.sub(0.5).mul(nearness(150, 700).mul(0.8)));
+    // Runnels wander down the face, three times as long as wide; the producer models the large flutes.
+    const rib = across => texture(noise, vec2(across.add(warp.x.mul(0.6)).div(31), p.y.add(warp.y).div(95))).r.sub(0.5);
     const ribs = vec3(rib(p.x).mul(weights.z), 0, rib(p.z).mul(weights.x)).mul(steep).mul(macro(140, 'b').mul(1.6).add(0.4)).mul(nearness(1500, 5000));
     // Melt scallops and spalls of the tile set at 2.7 times their size, turned so the two never line up.
-    const melt = PLANES.map((plane, i) => { const a = plane.uv(p).div(32.4).add(0.23), b = unpack(texture(textures.get('af-glacial-ice').normal, vec2(a.y.negate(), a.x))); return plane.bump(vec2(b.y, b.x.negate())).mul(weights[['x', 'y', 'z'][i]]); }).reduce((x, y) => x.add(y)).mul(2.1);
+    const melt = PLANES.map((plane, i) => { const a = plane.uv(p).div(32.4).add(0.23), b = unpack(texture(textures.get('af-glacial-ice').normal, vec2(a.y.negate(), a.x))); return plane.bump(vec2(b.y, b.x.negate())).mul(weights[['x', 'y', 'z'][i]]); }).reduce((x, y) => x.add(y)).mul(1.1);
     // Annual layers, tilted and folded; between them single clear layers a few centimetres to decimetres thick.
     const level = p.y.add(p.x.mul(0.09)).sub(p.z.mul(0.05)).add(macro(140, 'r').mul(16)).add(macro(37, 'r').mul(2.4)).toVar();
     const along = p.x.add(p.z).div(1300), bands = texture(noise, vec2(along, level.div(47))).toVar(), laminae = texture(noise, vec2(along.mul(3).add(0.4), level.div(11))).toVar();
@@ -386,12 +387,14 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     // Veins crossing the layers: healed crevasses that dip steeply.
     const cross = texture(noise, vec2(p.x.add(p.z.mul(0.6)).add(p.y.mul(0.35)).add(macro(37, 'g').mul(5)).div(83), p.y.div(400))).b;
     const vein = thin(bands.g, 0.026).mul(0.8).add(thin(laminae.b, 0.035).mul(nearness(200, 900)).mul(0.5)).add(thin(cross, 0.02).mul(0.8)).mul(smoothstep(0.35, 0.6, macro(140, 'g').mul(0.6).add(patch.mul(0.4)))).saturate().toVar();
+    // Joints between the flakes, open in shattered patches only: narrow, dark and blue inside.
+    const joint = (piece, k) => smoothstep(0.55, 0.05, piece.face).mul(k), broken = smoothstep(0.42, 0.62, macro(140, 'a').mul(0.5).add(patch.mul(0.5)));
+    const crack = joint(middle, k2).mul(0.8).max(joint(small, k3).mul(0.5)).mul(broken).toVar();
     return {
-      bump: large.bump.mul(k1.mul(0.8)).add(middle.bump.mul(k2.mul(0.75))).add(small.bump.mul(k3.mul(0.35))).add(melt.mul(nearness(500, 2500))).add(ribs.mul(1.3))
-        .add(vec3(0, laminae.r.sub(0.5).mul(steep).mul(nearness(200, 1000)).mul(0.55), 0)).toVar(),
+      bump: large.bump.mul(k1.mul(0.8)).add(middle.bump.mul(k2.mul(0.75))).add(small.bump.mul(k3.mul(0.35))).add(melt.mul(nearness(500, 2500))).add(ribs.mul(0.9)).toVar(),
       tone: bands.r.sub(0.5).mul(0.46).add(laminae.a.sub(0.5).mul(0.22)).add(middle.tone.sub(0.5).mul(k2).mul(0.16)).add(small.tone.sub(0.5).mul(k3).mul(0.12)).add(0.96)
-        .mul(mix(1, middle.face.mul(0.28).add(0.72), k2)).mul(mix(1, small.face.mul(0.12).add(0.88), k3)).toVar(),
-      vein, fresh: smoothstep(0.80, 0.95, large.tone).mul(steep).mul(k1).toVar(),
+        .mul(mix(1, middle.face.mul(0.28).add(0.72), k2)).mul(mix(1, small.face.mul(0.12).add(0.88), k3)).mul(crack.mul(0.35).oneMinus()).toVar(),
+      vein: vein.add(crack.mul(0.35)).toVar(), grime: smoothstep(0.60, 0.74, bands.a).mul(steep).mul(smoothstep(0.3, 0.6, laminae.g)).toVar(), fresh: smoothstep(0.80, 0.95, large.tone).mul(steep).mul(k1).toVar(),
     };
   };
 
@@ -431,10 +434,10 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     // Metres of clear ice the light has crossed. Light in a cleft bounces from wall to wall, so it adds up there.
     const path = pow(mask.a, 2).mul(ICE_PATH_METRES).mul(macro(120, 'g').add(0.5)).mul(weather.oneMinus()).add(cleft.mul(5.5)).add(f.vein.mul(8)).add(f.fresh.mul(3.5)).mul(debris.oneMinus()).toVar();
     const absorbed = exp(vec3(...k.absorptionPerMetre).mul(path).negate()).toVar();
-    const dusty = mix(pale.mul(absorbed), vec3(0.23, 0.215, 0.19), film);
+    const dusty = mix(pale.mul(absorbed), vec3(0.23, 0.215, 0.19), film.max(f.grime.mul(0.34))); // ash and dust of single years band the walls
     const iced = { spec: s.spec, color: mix(dusty, stone, debris), roughness: mix(s.roughness.sub(f.fresh.add(f.vein).mul(0.08)), float(0.88), debris.max(film)) };
-    const wet = wetten(iced), cover = snowCover(0.4).mul(debris.oneMinus()).toVar();
-    const normal = normalize(mix(N, face, crease.mul(0.85).add(0.06).mul(nearness(900, 6000).mul(0.65).add(0.35))));
+    const wet = wetten(iced), cover = snowCover(0.4, { edge: texture(noise, p.xz.div(23)).b.sub(0.5).mul(1.6).add(s.orm.r.sub(0.9).mul(0.5)) }).mul(debris.oneMinus()).toVar();
+    const normal = normalize(mix(N, face, crease.mul(0.5).add(0.04).mul(nearness(900, 6000).mul(0.65).add(0.35))));
     const bump = mix(s.bump.mul(1.3).add(f.bump), heaps.bump.mul(0.5).add(rocks.bump.mul(far.mul(0.8))).add(grit.bump.mul(nearness(60, 300)).mul(0.6)), debris);
     const material = finish(new MeshSSSNodeMaterial({ name: 'af-glacial-ice', ior: k.ior }), {
       color: mix(wet.color, snow.color, cover), roughness: mix(wet.roughness, snow.roughness, cover),

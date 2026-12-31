@@ -219,11 +219,13 @@ def make_glacier(t, profile, seed):
     p, masks, uv, info = gl.build_glacier(t, profile, seed)
     # row order runs towards +Z like the terrain, so winding is shared
     p, masks, uv = p[::-1], masks[::-1], uv[::-1]
-    tile = 128 if profile.n > 1000 else 32
+    tile = 256 if profile.n > 1000 else 32
     g = GridLod(p.copy(), tile)
     scale = profile.lod_errors[0]
-    g.build((.5 * scale, 2 * scale, 5.5 * scale), gl.local_weight(p, masks, info["faceRows"]),
-            masks[..., :3].astype(F) * np.array([1.2, 1.2, .8], F) / 255)
+    weight = gl.local_weight(p, masks, info["faceRows"])
+    # The front asks for finer shape, not finer masks: occlusion alone would keep every sample.
+    g.build((.5 * scale, 2 * scale, 5.5 * scale), weight,
+            masks[..., :3].astype(F) * np.array([1.2, .7, .8], F) / 255 * np.minimum(weight, 1)[..., None] ** F(.6))
     return g, masks, uv, info
 
 

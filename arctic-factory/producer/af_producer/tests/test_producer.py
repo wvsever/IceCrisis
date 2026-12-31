@@ -271,6 +271,28 @@ class Landscape(Fixture):
         self.assertGreater(jump.sum(), 10); self.assertLess(gap[:-1][jump].max(), .02)
         self.assertLess(np.abs(np.diff(tilt))[~jump].max(), .02)
 
+    def test_solid_breaks_jump_at_joints_and_look_alike_on_every_axis(self):
+        t = np.linspace(0, 40, 8001, dtype=np.float32); swing = []
+        for axis in range(3):
+            p = np.full((len(t), 3), .4, np.float32); p[:, axis] = t
+            depth, gap, _ = glacier.breaks3(p, (2, 2, 2), 1); jump = np.abs(np.diff(depth)) > .05
+            self.assertGreater(jump.sum(), 5); self.assertLess(gap[:-1][jump].max(), .1)
+            swing.append(np.abs(np.diff(glacier.noise3(p, (2, 2, 2), 1))).mean())
+        self.assertLess(max(swing), 1.6 * min(swing))
+
+    def test_samples_crowd_onto_a_wall_and_stay_in_order(self):
+        y = np.where(np.arange(200)[:, None] < 100, 0, 30).repeat(40, 1).astype(np.float32)
+        at = glacier._crowd(y, np.float32(1), np.float32(2))
+        self.assertTrue((np.diff(at, axis=0) > 0).all())
+        self.assertTrue((at[0] == 0).all()); np.testing.assert_allclose(at[-1], 199, atol=1e-3)
+        spacing = np.diff(at[:, 20]); self.assertLess(spacing[90:110].min(), .7); self.assertGreater(spacing[20], .8)
+
+    def test_torn_sheets_sag_back(self):
+        x, z = np.meshgrid(np.arange(40.0), -np.arange(40.0))
+        p = np.stack([x, np.zeros_like(x), z], -1).astype(np.float32); p[18:21, 15:25, 2] += 4   # three rows folded over
+        folded = lambda q: int((glacier._normal(q)[..., 1] < 0).sum())
+        self.assertGreater(folded(p), 0); self.assertLess(folded(glacier._sag(p, 0, 5, 2)), folded(p) / 4)
+
     def test_glacier_margins_are_buried(self):
         p = glacier.build_glacier(self.terrain, self.profile)[0]
         nf = self.profile.glacier[0] // 6
