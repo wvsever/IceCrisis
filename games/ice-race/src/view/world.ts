@@ -49,7 +49,7 @@ const sunlit = new Map<Light, { renderer: WebGPURenderer; map: Texture }>();
 function skyLight(renderer: WebGPURenderer, dome: BufferGeometry, from: Light) {
   const had = sunlit.get(from); if (had?.renderer === renderer) return had.map;
   useLight(from);
-  const skies = new Scene(), light = new Mesh(dome, skyMaterial(renderer, true, from.sun, false).material); skies.add(light);
+  const skies = new Scene(), light = new Mesh(dome, skyMaterial(renderer, true, from.sun, false, from.night).material); skies.add(light);
   const pmrem = new PMREMGenerator(renderer), map = pmrem.fromScene(skies, 0, 1, 2000).texture; pmrem.dispose(); light.material.dispose();
   sunlit.set(from, { renderer, map }); return map;
 }
@@ -91,7 +91,7 @@ export class World {
     const { scene, setting } = this;
     scene.fogNode = finished();
     shadeEverything(renderer);
-    this.sky = skyMaterial(renderer, false, this.light.sun, false);
+    this.sky = skyMaterial(renderer, false, this.light.sun, false, this.light.night);
     this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = -1;
     scene.environment = skyLight(renderer, this.dome.geometry, this.light); scene.environmentIntensity = this.light.ambient;
     scene.add(this.dome);
@@ -104,7 +104,7 @@ export class World {
     { const sea = new Mesh(this.sea(), this.water.material); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
     const pack = new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); pack.receiveShadow = pack.castShadow = true; scene.add(pack);
     this.slush(); await breathe(); await this.ridges(); this.growlers(); await breathe();
-    this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth(), renderer }); scene.add(this.landscape.root);
+    this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth(), renderer }); scene.add(this.landscape.root); this.landscape.lamps?.light(renderer, scene);
     this.still = new Still(this.course, this.light.sun, pack);
     // The mountains stand around everything, so the map around the player leaves them out.
     const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });
@@ -327,7 +327,7 @@ export class World {
     for (let n = 0; n < FAR_BERGS; n++) { const a = (n / FAR_BERGS) * 6.283 + this.random() * 0.3, r = 270 + this.random() * 90, s = 1.8 + this.random() * 1.8; out.setMatrixAt(n, one.compose(new Vector3(Math.cos(a) * r, -2, Math.sin(a) * r), turn.setFromAxisAngle(UP, this.random() * 6.3), new Vector3(s, s, s))); }
     out.computeBoundingSphere(); this.scene.add(out);
     this.still.add(this.scene.children.slice(before), [out]);
-    this.mirror = new Mirror(this.scene.children.filter((o) => o !== this.dome && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz), this.light); this.edges.map.needsUpdate = true;
+    this.mirror = new Mirror(this.scene.children.filter((o) => o !== this.dome && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz), this.light); if (this.sky.veil) this.mirror.glows(this.sky.veil.mirrored); if (this.landscape.lamps) this.mirror.glows(this.landscape.lamps.mirrored); this.edges.map.needsUpdate = true;
   }
 
   /** Adds the lighter forms of a model next to it. */
@@ -336,7 +336,7 @@ export class World {
   }
 
   /** Draws the picture. */
-  draw(renderer: WebGPURenderer, camera: Camera) { useLight(this.light); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); renderer.render(this.scene, camera); }
+  draw(renderer: WebGPURenderer, camera: Camera) { useLight(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); renderer.render(this.scene, camera); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic = QUIET) {
     const waves = falls.filter((f) => f.t > 0); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
@@ -348,7 +348,7 @@ export class World {
     const sharp = Math.max(1080, height) * 0.93;
     for (const { forms, x, z, size } of this.graded) { const away = Math.hypot(eye.x - x, eye.y, eye.z - z) - size / 2; let k = 0; while (k < COARSE.length && away > COARSE[k]! * size * sharp) k++; forms.forEach((o, n) => { o.visible = n === k; }); }
     this.sky.time.value = time; this.water.time.value = time;
-    this.dome.position.copy(eye);
+    this.dome.position.copy(eye); this.sky.veil?.mirrored.position.copy(eye);
     this.floes.forEach((f, n) => {
       const at = this.afloat[n]!, w = swell(falls, at.x, at.z, at.room), s = Math.sin(f.rotation.y), c = Math.cos(f.rotation.y);
       f.position.y = 0.05 + Math.sin(time * 0.9 + n * 2) * 0.05 + w.h; f.rotation.z = Math.sin(time * 0.7 + n) * 0.015 + (w.sx * c - w.sz * s) * 0.6; f.rotation.x = -(w.sx * s + w.sz * c) * 0.6;

@@ -3,16 +3,17 @@ import type { Object3D, Texture, Vector3, Material } from 'three';
 import type { Fall } from '../sim/calving.ts';
 import type { Course } from '../sim/track.ts';
 import type { Sound } from '../sound.ts';
+import type { Lamps } from './lamps.ts';
 import type { Light } from './light.ts';
 import type { Spray } from './spray.ts';
 
 /** What a landscape gets to work with. */
 export interface Ground { noise: Texture; /** Height of the land. */ height(x: number, z: number): number; spray: Spray; sound: Sound; /** The cloth over the start. */ banner: Material; renderer: WebGPURenderer }
 /** What moves on the water now: the tick of the race, in fractions and 0 before there is one, and the boats. */
-export interface Traffic { tick: number; boats: readonly { x: number; z: number; yaw: number; y: number; vx: number; vz: number }[] }
+export interface Traffic { tick: number; boats: readonly { x: number; z: number; yaw: number; y: number; vx: number; vz: number }[]; /** The boat that the camera follows, if it is known. */ own?: number }
 export const QUIET: Traffic = { tick: 0, boats: [] };
 /** What stands around a course and what moves in it. */
-export interface Landscape { root: Object3D; update(time: number, eye: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic): void }
+export interface Landscape { root: Object3D; /** Lamps, already in `root`. */ lamps?: Lamps; update(time: number, eye: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic): void }
 
 /** How the land around a course looks. `s` is the place on the lap, `side` is 1 for the right bank and -1 for the left one. All numbers go from 0 to 1 unless it says otherwise. */
 export interface Setting {
