@@ -40,7 +40,7 @@ const SOFT = 0.8;
 /** At the bow of a boat: how far ahead and how high, and how far down it points: a little up, so it does not spend itself on the water in front. */
 const BOW = { ahead: 2.45, up: 0.95, down: -0.06 } as const;
 /** Bright enough to drive by, and just enough to be seen by. */
-const OWN = { strength: 2400, reach: 95, cone: 0.52, beam: 0.07 }, OTHER = { strength: 380, reach: 34, cone: 0.42, beam: 0.08 };
+const OWN = { strength: 800, reach: 95, cone: 0.52, beam: 0.07 }, OTHER = { strength: 150, reach: 34, cone: 0.42, beam: 0.08 };
 const WARM = new Color(0xffe2b8), UP = new Vector3(0, 1, 0);
 
 /** A lamp as it is now. */
