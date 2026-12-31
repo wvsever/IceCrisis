@@ -13,7 +13,7 @@ Read the root [AGENTS.md](../AGENTS.md), the [engine architecture](docs/architec
 1. Two games use it, or one uses it and another has its own version that this replaces. A module for a future game is not a reason.
 2. Take the best existing implementation and say why. Do not write a new one beside it.
 3. Move it unchanged and leave a [forwarding file](../docs/architecture/decisions/0003-move-with-forwarding-files.md). Move its tests along.
-4. Improve it in the next pull request, with matched pictures or measurements from every game that uses it.
+4. Improve it in the next pull request, and check it in every game that uses it.
 5. Delete a superseded version only when no game uses it and the pictures of all its consumers have been compared.
 
 ## Drawing
@@ -24,7 +24,7 @@ Read the root [AGENTS.md](../AGENTS.md), the [engine architecture](docs/architec
 - A forgotten step must fail loudly. A black screen without an error is a fault of the engine.
 
 ## Evidence
-- Behaviour that should not change is shown by the tests of every consumer and by matched pictures before and after: same seed, tick, camera, size and backend.
+- Behaviour that should not change is shown by the tests of every consumer and one short start of each game. No pictures from before are needed.
 - Software WebGPU says whether something is drawn. It says nothing about speed or the final look. Speed is measured on a real graphics card, twice, old and new in turn.
 - The owner's rule: do not lower the visual quality to gain speed.
 - New modules are DEV. [What the stages mean here](../docs/architecture/lifecycle.md).

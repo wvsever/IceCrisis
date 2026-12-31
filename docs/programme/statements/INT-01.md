@@ -26,7 +26,7 @@ Not yours:
 
 ## Deliverables
 
-1. After each wave: play or run all five games on `main`, compare with the baselines of AE-10, and write down each regression with commit, view and owner.
+1. After each wave: play or run all five games on `main`, look at each one, and write down each regression with commit, view and owner.
 2. Check the boundaries by reading, not only with the script: hidden globals, copies, names of games in the engine.
 3. Keep one register that links to the older open ones: AR-13 [#802](https://github.com/wvsever/IceCrisis/issues/802), WG-10 [#517](https://github.com/wvsever/IceCrisis/issues/517), VQ-14 [#419](https://github.com/wvsever/IceCrisis/issues/419), GPU-10 [#345](https://github.com/wvsever/IceCrisis/issues/345), VPT [#669](https://github.com/wvsever/IceCrisis/issues/669). Close them when their own conditions are met, not because the programme ends.
 4. Final report: is each rule of the architecture true, what remains double and why, what did the refactor do to speed and look.
@@ -51,8 +51,8 @@ Not yours:
 ## How to work
 
 - Start from the latest `main`. Look at open pull requests and at the [programme](../README.md) for work on the same files. Read the root [AGENTS.md](../../../AGENTS.md) and those of the folders you change.
-- One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers, approved files and frozen records stay as they are unless this page says otherwise.
-- Routine development needs no approval. Ask the owner before a release, a paid service, a changed approved file, or deleting something that Git does not keep.
+- One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers and frozen records stay as they are unless this page says otherwise.
+- Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
 - No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
 - Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
 - When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.

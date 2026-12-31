@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ComputeSchedule, orderComputeSteps, type ComputeStep } from '../src/rendering/compute-schedule';
-import type { NativeCompute } from '../src/rendering/native-compute';
+import { ComputeSchedule, orderComputeSteps, type ComputeStep } from '../../gpu/compute/compute-schedule.ts';
+import type { NativeCompute } from '../../gpu/compute/native-compute.ts';
 const step = (id: string, after: string[] = []): ComputeStep => ({ id, after, kind:'tsl', workload:id });
 describe('AR-01 persistent compute schedule', () => {
   it('orders dependencies deterministically and snapshots the plan', () => {
