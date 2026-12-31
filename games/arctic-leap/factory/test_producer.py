@@ -597,6 +597,31 @@ class BearMotion(unittest.TestCase):
                     np.testing.assert_allclose((channels(contact + h) - at) / h, 0, atol=1e-4)
             np.testing.assert_allclose(channels((duty + 1) / 2), (base + out, toe), atol=1e-12)
 
+    def test_gait_swing_lift_has_bounded_contact_acceleration(self):
+        # Exclude the separate authored heel-strike rise to isolate clearance.
+        h = 1e-5
+        for duty, speed, frames, lift in ((.72, .39, 26, .060),
+                                         (.72, .39, 26, .050),
+                                         (.43, 1.85, 13, .085),
+                                         (.43, 1.85, 13, .065)):
+            stride = speed * frames / bear_motion.FPS * duty
+
+            def height(t):
+                return bear_motion.step(t, duty, stride, lift)[1]
+
+            for contact, sign in ((duty, 1), (1., -1)):
+                with self.subTest(duty=duty, lift=lift, contact=contact):
+                    at = height(contact)
+                    one, two = height(contact + sign*h), height(contact + sign*2*h)
+                    self.assertAlmostEqual(at, 0., delta=1e-12)
+                    self.assertLess(abs((two - 2*one + at) / h**2), .01)
+            # Central clearance and peak phase are deliberately unchanged.
+            for u in (.15, .25, .5**(1/.85), .75, .85):
+                expected = lift * np.sin(np.pi * u**.85)**1.5
+                self.assertAlmostEqual(height(duty + (1-duty)*u), expected, delta=1e-12)
+            for u in np.linspace(0, 1, 101):
+                self.assertGreaterEqual(height(duty + (1-duty)*u), 0.)
+
     def test_planted_paws_move_back_at_the_documented_speed(self):
         for clip, speed, least in (("walk", .39, 15), ("run", 1.85, 4)):
             for tip in ("fingers.L", "fingers.R", "toes.L", "toes.R"):

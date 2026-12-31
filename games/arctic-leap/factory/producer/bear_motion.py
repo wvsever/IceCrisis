@@ -114,7 +114,15 @@ def step(phase, duty, stride, lift, peel=.55, center=0, fold=.45, out=0, toe=0, 
     # Lateral excursion and toe turn must also enter and leave stance at rest.
     # Preserve the mid-swing maximum, but avoid the contact velocity jump of sin(pi*u).
     arc, reach = np.sin(np.pi * u) ** 2, float(smoothstep(.55, 1, u))
-    return paw(center + stride * (-.5 + travel), lift * np.sin(np.pi * u ** .85) ** 1.5 + .13 * np.sin(strike) * reach,
+    # The original fractional-power lift has finite contact velocity but
+    # singular acceleration at both ends. Taper only the outer 15% of swing
+    # with a quintic envelope (zero first/second derivatives at its joins).
+    # Preserve the central lift, peak timing, and independent heel-strike rise.
+    def ease(t):
+        t = min(1., max(0., t))
+        return t**3 * (10 + t * (-15 + 6 * t))
+    clearance = lift * np.sin(np.pi * u ** .85) ** 1.5 * ease(u / .15) * ease((1 - u) / .15)
+    return paw(center + stride * (-.5 + travel), clearance + .13 * np.sin(strike) * reach,
                peel * float(smoothstep(.75, .15, u)) + fold * np.sin(np.pi * min(u / .75, 1)) ** 2 - strike * reach
                - .14 * np.sin(np.pi * max(u - .7, 0) / .3) ** 2, base + out * arc, toe * arc)
 
