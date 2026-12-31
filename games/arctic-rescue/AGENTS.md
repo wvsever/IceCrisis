@@ -9,3 +9,4 @@ Read [root instructions](../../AGENTS.md), [roadmap](docs/roadmap.md), and relev
 - Keep CI on standard GitHub Free CPU runners. Distinguish software and physical-device WebGPU; record exact head, case, actual backend and capture hashes. No mandatory paid services.
 - Each owner records tests, limitations and handoffs. ARC-10 is independent; implementers must not self-certify.
 - No deployment, asset promotion, root CI policy change, or release approval implied by planning.
+- The game now exists. Rules of this game live here; what both games on foot need lives in [`games/common`](../common/README.md). A change there needs the tests of both games.

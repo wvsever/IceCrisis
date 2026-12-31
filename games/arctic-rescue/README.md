@@ -1,12 +1,36 @@
 # Arctic Rescue
 
-**Status: planning only; no playable build, deployment or release approval.**
+**Status: playable first version for testing. Not deployed, not independently qualified, and not approved for release.**
 
-Standalone cooperative third-person desktop browser game in IceCrisis. Two to four polar bears work together to locate stranded cubs, cross deteriorating ice and escort vulnerable bears to safety. The environment is the opponent; no weapons, PvP, individual elimination competition or paid advantage.
+Two to four polar bears look for a stranded cub, calm it and lead it home over ice that breaks behind them. The ice is the opponent; there is one result for the whole team. A browser game on its own, separate from [Last Bear Standing](../last-bear-standing/README.md), [Ice Race](../ice-race/README.md) and [Last Ice](../last-ice/README.md).
 
-Separate from [Arctic Leap](../arctic-leap/README.md), [Ice Race](../ice-race/README.md), [Last Ice](../last-ice/README.md) and [Last Bear Standing](../last-bear-standing/README.md). Reuse qualified shared infrastructure and approved assets without copying binaries or inheriting game-specific rules.
+## Run it
+With [Node.js](https://nodejs.org) 22.18 or newer:
 
-## Planning index
+```sh
+cd games/arctic-rescue
+npm ci
+npm start
+```
+
+Open http://localhost:8092, enter a name and open a room. Send the link to others, or play with computer bears. `PORT=9000 npm start` uses another port. Behind a proxy or on another address, `ALLOWED_ORIGINS` lists the pages that may connect. Browsers give WebGPU only to https and localhost; someone on a plain http address gets WebGL 2.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Page and rooms while you change the code |
+| `npm test` | Rules, rooms, sockets and architecture |
+| `npm run build` | Types and build |
+| `npm run test:browser` | Backends, two players, loss of the graphics device, results; needs a build |
+
+## How it plays
+W A S D moves, Space jumps and climbs out of the water, Shift walks, holding E calms, guides, helps over wide water and pulls up an exhausted bear. The menu lists all keys. Follow the calls of the cub, which only say roughly where it is. It follows the bear that calmed it, slowly, and cannot jump far. Shelters give warmth. Everyone and the cub have to reach the shore within 15 minutes.
+
+## Where things are
+Rules in `src/sim`, words and drawing of this game in `src/main.ts`, the rest in [`games/common`](../common/README.md).
+
+The one mission is The Lost Cub. The cub is a stand-in: the approved bear model drawn smaller. A real one needs the owner's approval, and until then there can be no release. Computer bears finish in 3:26 to 6:23, less than the 8 to 12 minutes that were planned; how long people take has not been measured.
+
+## Documents
 - [Game design](docs/game-design.md)
 - [Mission catalogue and authoring](docs/missions.md)
 - [Technical architecture and reuse](docs/architecture.md)
@@ -18,5 +42,3 @@ Separate from [Arctic Leap](../arctic-leap/README.md), [Ice Race](../ice-race/RE
 - [Roadmap and ownership](docs/roadmap.md)
 - [Decision and risk register](docs/decisions.md)
 - [Agent instructions](AGENTS.md)
-
-Reserved source boundaries: [simulation](src/sim/README.md), [mission data](src/missions/README.md), [network](src/net/README.md), [view](src/view/README.md), [UI](src/ui/README.md), [server](server/README.md), [tests](tests/README.md), [browser evidence](e2e/README.md), [assets](assets/README.md). No executable scaffold or npm commands exist until ARC-01 implements them. Initial inspected main: 70ba77696fcb2d68d2ad3308a19d1d3544cf99a6.

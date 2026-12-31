@@ -1,3 +1,2 @@
-# Simulation boundary
-
-Reserved for pure deterministic movement, NPCs, hazards, resources, assistance and outcomes. See [simulation](../../docs/simulation.md). No renderer, network or wall-clock dependencies. Planning only.
+# Rules
+`map.ts` makes the ice of a mission and plans breaks that always leave the cub a way. `rescue.ts` holds the cub, helping, warmth, strength and the end. `companions.ts` plays the computer bears. Floes, routes and walking are in [`common/sim`](../../../common/README.md). No clock, chance, page or drawing: a test checks that. See the [simulation plan](../../docs/simulation.md).
