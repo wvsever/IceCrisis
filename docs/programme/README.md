@@ -13,7 +13,7 @@ One page for the state of the refactoring: which work there is, who owns which f
 |---|---|---|---|
 | REFAC-00 | Architecture, plans and statements | - | In review |
 | [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | Ready |
-| [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | CI-01 step 1, AE-10 step 1 | Contracts ready to start |
+| [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | CI-01 step 1; the first move: AE-10 step 1 | In progress: package, contracts and the check on imports |
 | [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | AE-01 | Waiting |
 | [AE-03](statements/AE-03.md) | Shared TSL functions | AE-01 | Waiting |
 | [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-01, AE-03 | Waiting |
