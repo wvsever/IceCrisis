@@ -77,9 +77,16 @@ class LedgerTests(unittest.TestCase):
         with self.assertRaises(Blocked):
             self.s.cancel(KEY, actor_id=8, session_id=REQUEST["sessionId"])
         self.s.cancel(KEY, actor_id=7, session_id=REQUEST["sessionId"])
-        self.assertEqual(self.s.recover()[0]["action"], "RECONCILE")
+        # Both requests share acceptedAt; recovery orders ties by request ID.
+        # Assert each request's instruction rather than assuming KEY is first.
+        def actions():
+            work = self.s.recover()
+            self.assertEqual(len(work), 2)
+            return {item["requestId"]: item["action"] for item in work}
+        self.assertEqual(actions(), {KEY: "RECONCILE", other["requestId"]: "ADMIT_EXECUTION"})
         self.s.bind(KEY, fence, workflow=WORKFLOW, run_id=42, run_attempt=1)
-        self.assertEqual(self.s.recover()[0]["action"], "CANCEL_AND_RECONCILE")
+        self.assertEqual(actions(), {KEY: "CANCEL_AND_RECONCILE",
+                                     other["requestId"]: "ADMIT_EXECUTION"})
         self.assertEqual(self.s.finish(KEY, fence, run_id=42, run_attempt=1, outcome="CANCELLED",
                                        runner_minutes=20, artifact_bytes=1)["status"], "CANCELLED")
         with self.assertRaises(Blocked):
