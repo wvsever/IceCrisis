@@ -23,8 +23,8 @@ import type { Spray } from './spray.ts';
 import { shadeEverything, show, Still, SunShadow } from './still.ts';
 import { FoamField } from './foam-field.ts';
 import { disc, SEA_TIME } from './ocean.ts';
-import { FALLS } from './swell.ts';
-import { waterMaterial, type Shore } from './water.ts';
+import { setWake, FALLS } from './swell.ts';
+import { SHEET, waterMaterial, type Shore } from './water.ts';
 
 const UP = new Vector3(0, 1, 0);
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -112,7 +112,7 @@ export class World {
     { const sea = new Mesh(setting.openSea ? disc() : this.sea(), this.water.material); if (setting.openSea) this.around = sea; sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
     const pack = setting.openSea ? new Mesh() : new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); if (!setting.openSea) { pack.receiveShadow = pack.castShadow = true; scene.add(pack); this.slush(); await breathe(); await this.ridges(); }
     this.growlers(); await breathe();
-    this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth(), renderer }); scene.add(this.landscape.root); this.landscape.lamps?.light(renderer, scene);
+    this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth(), renderer, waves: this.water.waves }); scene.add(this.landscape.root); this.landscape.lamps?.light(renderer, scene);
     this.still = new Still(this.course, this.light.sun, pack);
     // The mountains stand around everything, so the map around the player leaves them out.
     const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });
@@ -188,8 +188,8 @@ export class World {
 
   /** The water: fine squares where waves can come, and four large sheets around them, all in one. */
   private sea() {
-    const x0 = -188, x1 = 187, z0 = -152, z1 = 143, sheet = (a: number, b: number, c: number, d: number, cell = 0) => { const g = new PlaneGeometry(b - a, d - c, cell ? Math.round((b - a) / cell) : 1, cell ? Math.round((d - c) / cell) : 1); g.translate((a + b) / 2, -(c + d) / 2, 0); return g; };
-    return mergeGeometries([sheet(x0, x1, z0, z1, 1.5), sheet(-750, 750, -750, z0), sheet(-750, 750, z1, 750), sheet(-750, x0, z0, z1), sheet(x1, 750, z0, z1)])!;
+    const x0 = SHEET.x, x1 = x0 + SHEET.w, z0 = SHEET.z, z1 = z0 + SHEET.h, sheet = (a: number, b: number, c: number, d: number, cell = 0) => { const g = new PlaneGeometry(b - a, d - c, cell ? Math.round((b - a) / cell) : 1, cell ? Math.round((d - c) / cell) : 1); g.translate((a + b) / 2, -(c + d) / 2, 0); return g; };
+    return mergeGeometries([sheet(x0, x1, z0, z1, SHEET.cell), sheet(-750, 750, -750, z0), sheet(-750, 750, z1, 750), sheet(-750, x0, z0, z1), sheet(x1, 750, z0, z1)])!;
   }
 
   /** Measures once how far the ice is from every place in the channel. Four times as fine in the end, for what stands in the water; see `waterline`. */
@@ -352,7 +352,7 @@ export class World {
   draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); const last = lastPass(); if (last) last.draw(this.scene, camera); else renderer.render(this.scene, camera); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic = QUIET) {
-    const waves = falls.filter((f) => f.t > 0 && !f.sea), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
+    const waves = falls.filter((f) => f.t > 0 && !f.sea && !f.wake), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; setWake(falls.find((f) => f.wake)?.wake); this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
     this.landscape.update(time, eye, height, falls, collapses, seconds, traffic);
     // A front that has come down throws no shadow any more; its rubble does, once it lies still.
     const fallen = collapses.map((t) => (t > 27 ? 2 : t > 4 ? 1 : 0)).join('').replace(/0+$/, ''); if (fallen !== this.fallen) { this.fallen = fallen; this.still.changed(); }

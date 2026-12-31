@@ -11,6 +11,7 @@ import {
 } from 'three/tsl';
 import { SHIP } from '../sim/passage.ts';
 import { onRamp, RAMP, type Course, type Obstacle } from '../sim/track.ts';
+import { turning } from '../sim/wake.ts';
 import { breathe } from './breathe.ts';
 import { clouds } from './frozen.ts';
 import { chunk, pancake, plate, smooth, value } from './ice-shapes.ts';
@@ -27,7 +28,7 @@ export const SHIP_AT = new Vector4(0, 0, 1, 0);
 const shipAt = uniform(SHIP_AT), power = uniform(1);
 export const SAILING = { at: shipAt as unknown as Vec4, power: power as unknown as Float };
 /** How hard the screws turn at a tick. The ship waits for the start, and stops in the ice at the end of its way. */
-export const powerAt = (tick: number) => { const t = tick / 60, end = SHIP.travel / SHIP.pace; return t < end ? 0.7 + 0.3 * smooth(0, 6, t) : 0.3 + 0.7 * Math.exp((end - t) / 7); };
+export const powerAt = (tick: number) => turning(tick / 60, SHIP.travel / SHIP.pace);
 /** Notes where the ship is now. */
 export function sail(ship: Obstacle, tick: number) { SHIP_AT.set(ship.x, ship.z, ship.ax, ship.az); power.value = powerAt(tick); }
 /** Half the width of the ship at the water, `along` metres ahead of its middle: straight sides, a round bow. */
@@ -179,12 +180,12 @@ export class Brash {
   private camera: Camera | null = null; private readonly view = new Matrix4(); private readonly frustum = new Frustum(); private moved = 0;
 
   /** Lays out the ice and gets its programs ready. */
-  static async open({ renderer }: Pick<Ground, 'renderer'>, course: Course) {
-    const water = await fairway(course), b = new Brash(renderer, course, water); await breathe();
+  static async open({ renderer, waves }: Pick<Ground, 'renderer' | 'waves'>, course: Course) {
+    const water = await fairway(course), b = new Brash(renderer, course, water, waves); await breathe();
     await renderer.compileComputeAsync([...b.begin, ...b.step, ...b.sight] as never); return b;
   }
 
-  private constructor(renderer: WebGPURenderer, course: Course, water: Fairway) {
+  private constructor(renderer: WebGPURenderer, course: Course, water: Fairway, waves: Ground['waves']) {
     this.renderer = renderer; this.course = course; const neighbours = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true, count = neighbours ? PIECES.webgpu : PIECES.webgl2;
     // Place, turn, and how far it is under the ship; and the same one step earlier. Speed along x and z, spin, and how much it is shaken.
     const at = instancedArray(count, 'vec4'), was = instancedArray(count, 'vec4'), go = instancedArray(count, 'vec4'), own = instancedArray(scatter(course, water, count), 'vec4'); this.places = at.value as unknown as StorageBufferAttribute;
@@ -287,15 +288,15 @@ export class Brash {
     } else this.sight = [];
 
     g.setAttribute('position', new BufferAttribute(new Float32Array(many * 3), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(many * 3).fill(1), 3));
-    const mesh = new Mesh(g, this.material(map, (n) => { const k = neighbours ? one<'uint'>(read(seen, 'uint'), n) : n; return { at: one<'vec4'>(read(at, 'vec4'), k), was: one<'vec4'>(read(was, 'vec4'), k), go: one<'vec4'>(read(go, 'vec4'), k), own: one<'vec4'>(ownRead, k) }; }));
+    const mesh = new Mesh(g, this.material(map, waves, (n) => { const k = neighbours ? one<'uint'>(read(seen, 'uint'), n) : n; return { at: one<'vec4'>(read(at, 'vec4'), k), was: one<'vec4'>(read(was, 'vec4'), k), go: one<'vec4'>(read(go, 'vec4'), k), own: one<'vec4'>(ownRead, k) }; }));
     (mesh as unknown as { count: number }).count = count; mesh.name = 'brash'; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.userData.moves = true;
     mesh.onBeforeRender = (_, __, camera) => { if ((camera as PerspectiveCamera).isPerspectiveCamera) this.camera = camera; };
     this.root = mesh;
   }
 
   /** Snow and ice like all other ice of the game, but its pattern moves along with each piece. */
-  private material(map: DataTexture, piece: (n: Node) => { at: Vec4; was: Vec4; go: Vec4; own: Vec4 }) {
-    const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.5 }), DEEP_ICE = new Color(0x3f88a8), LIGHT_ICE = new Color(0xc4e0e8), spot = varying(vec4(0), 'brashSpot'), look = varying(vec3(0), 'brashLook'), time = this.time as unknown as Float;
+  private material(map: DataTexture, waves: Ground['waves'], piece: (n: Node) => { at: Vec4; was: Vec4; go: Vec4; own: Vec4 }) {
+    const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.5 }), DEEP_ICE = new Color(0x3f88a8), LIGHT_ICE = new Color(0xc4e0e8), spot = varying(vec4(0), 'brashSpot'), look = varying(vec4(0), 'brashLook'), time = this.time as unknown as Float;
     m.name = 'brash'; m.shadowSide = DoubleSide;
     m.positionNode = Fn(() => {
       const { at, was, go, own } = piece(instanceIndex), a = at.toVar(), b = was.toVar(), mine = own.toVar(), shake = go.w.toVar(), size = mine.z, kind = int(mine.w.floor()).toVar(), seed = mine.w.fract().toVar();
@@ -304,15 +305,15 @@ export class Brash {
       const s = sin(place.z).toVar(), c = cos(place.z).toVar(), wide = vec3(size, tall, size.mul(seed.mul(0.35).add(0.75)));
       const turned = (q: Vec3) => vec3(q.x.mul(c).add(q.z.mul(s)), q.y, q.z.mul(c).sub(q.x.mul(s))) as Vec3, body = turned(p.mul(wide) as Vec3).toVar(), face = turned(n.xyz.div(wide) as Vec3).normalize().toVar();
       // Each lies a little askew, rocks slowly, and much more after a wave. Large plates lie calmer.
-      const calm = float(1).div(size.mul(1.3).add(0.8)).toVar(), turn = seed.mul(40).toVar(), lean = vec2(sin(turn), cos(turn)).mul(mix(0.035, 0.22, lump)).add(vec2(sin(time.mul(0.9).add(turn)), sin(time.mul(0.77).add(turn.mul(1.7)))).mul(0.016)).add(vec2(sin(time.mul(4.3).add(turn.mul(2.1))), sin(time.mul(3.7).add(turn.mul(3.3)))).mul(shake.mul(0.17))).mul(calm).toVar();
-      const y = body.y.sub(tall).add(dry).add(body.x.mul(lean.x)).add(body.z.mul(lean.y)).add(sin(time.mul(1.1).add(turn)).mul(0.008)).add(sin(time.mul(3.9).add(turn.mul(1.3))).mul(shake).mul(0.035)).sub(place.w.mul(3));
+      const calm = float(1).div(size.mul(1.3).add(0.8)).toVar(), turn = seed.mul(40).toVar(), lean = vec2(sin(turn), cos(turn)).mul(mix(0.035, 0.22, lump)).add(vec2(sin(time.mul(0.9).add(turn)), sin(time.mul(0.77).add(turn.mul(1.7)))).mul(0.016)).add(vec2(sin(time.mul(4.3).add(turn.mul(2.1))), sin(time.mul(3.7).add(turn.mul(3.3)))).mul(shake.mul(0.17))).mul(calm).toVar(), wave = waves(place.xy as Vec2).toVar(); lean.addAssign(wave.yz);
+      const y = body.y.sub(tall).add(dry).add(body.x.mul(lean.x)).add(body.z.mul(lean.y)).add(sin(time.mul(1.1).add(turn)).mul(0.008)).add(sin(time.mul(3.9).add(turn.mul(1.3))).mul(shake).mul(0.035)).sub(place.w.mul(3)).add(wave.x);
       normalLocal.assign(vec3(face.x.sub(lean.x.mul(face.y)), face.y, face.z.sub(lean.y.mul(face.y))).normalize());
-      (spot as unknown as { assign(v: Node): void }).assign(vec4(p.x.mul(wide.x), p.y.mul(tall), p.z.mul(wide.z), seed)); (look as unknown as { assign(v: Node): void }).assign(vec3(lump, shake, size));
+      (spot as unknown as { assign(v: Node): void }).assign(vec4(p.x.mul(wide.x), p.y.mul(tall), p.z.mul(wide.z), seed)); (look as unknown as { assign(v: Node): void }).assign(vec4(lump, shake, size, wave.x));
       return vec3(place.x.add(body.x), y, place.y.add(body.z));
     })();
 
     const picture = clouds(), seed = spot.w, big = texture(picture, spot.xz.mul(0.21).add(vec2(seed.mul(7.3), seed.mul(3.1)))).toVar(), fine = texture(picture, spot.xz.add(spot.y.mul(0.7)).mul(0.9).add(seed.mul(5.7))).toVar();
-    const wn = normalize(normalWorldGeometry).toVar(), up = wn.y, high = positionWorld.y;
+    const wn = normalize(normalWorldGeometry).toVar(), up = wn.y, high = positionWorld.y.sub(look.w);
     // Some carry snow, some are bare and full of air, some clear. The sea keeps the rim wet, and a wave washes over the small ones.
     const milky = smoothstep(0.3, 0.62, big.z.mul(0.7).add(fine.z.mul(0.3))).toVar(), snowy = smoothstep(0.28, 0.6, seed.add(big.z.sub(0.5).mul(0.7))).mul(look.x.mul(0.75).oneMinus());
     const wet = smoothstep(0.05, 0.008, high.add(fine.z.sub(0.5).mul(0.035))).toVar(), cover = snowy.mul(smoothstep(0.62, 0.86, up)).mul(wet.oneMinus()).mul(look.y.mul(smoothstep(0.7, 0.25, look.z)).mul(0.5).oneMinus()).toVar();

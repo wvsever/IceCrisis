@@ -4,7 +4,7 @@
  */
 import { Mesh, PlaneGeometry, type Object3D, type Vector3 } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { abs, cameraViewMatrix, dot, exp, float, Fn, If, Loop, max, min, mix, normalize, normalViewGeometry, positionWorld, pow, property, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, cameraViewMatrix, dot, exp, float, Fn, If, Loop, max, min, mix, modelWorldMatrix, normalize, normalViewGeometry, positionGeometry, positionWorld, pow, property, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { SHIP } from '../sim/passage.ts';
 import type { Obstacle } from '../sim/track.ts';
 import { beam, fromShip, hull, powerAt, sail, SAILING } from './brash.ts';
@@ -20,7 +20,7 @@ const BEHIND = 105, AHEAD = 34, ASIDE = 17;
 /** How far the thin ice lies ahead of the bow. */
 const SHEET = 27;
 /** Metres that it lies above the water. Enough at the lowest look over it, and too little to be seen. */
-const LIFT = 0.012;
+const LIFT = 0.02;
 
 /** Two numbers from 0 to 1 for a cell. */
 const random2 = (c: Vec2) => sin(vec2(c.dot(vec2(127.1, 311.7)), c.dot(vec2(269.5, 183.3)))).mul(43758.5453).fract() as Vec2;
@@ -39,15 +39,16 @@ export class Wash {
   private readonly spray: Spray;
   private due = 0;
 
-  constructor({ spray }: Pick<Ground, 'spray'>) {
+  constructor({ spray, waves }: Pick<Ground, 'spray' | 'waves'>) {
     this.spray = spray;
-    const long = SHIP.long * 2 + BEHIND + AHEAD, g = new PlaneGeometry(long, ASIDE * 2, 1, 1); g.rotateX(-Math.PI / 2); g.translate((AHEAD - BEHIND) / 2, LIFT, 0);
-    const mesh = new Mesh(g, this.material()); mesh.name = 'wash'; mesh.receiveShadow = true; mesh.renderOrder = 0.5; mesh.userData.moves = true; this.root = mesh;
+    const long = SHIP.long * 2 + BEHIND + AHEAD, g = new PlaneGeometry(long, ASIDE * 2, Math.ceil(long / 0.6), Math.ceil((ASIDE * 2) / 0.6)); g.rotateX(-Math.PI / 2); g.translate((AHEAD - BEHIND) / 2, LIFT, 0);
+    const mesh = new Mesh(g, this.material(waves)); mesh.name = 'wash'; mesh.receiveShadow = true; mesh.renderOrder = 0.5; mesh.userData.moves = true; this.root = mesh;
   }
 
-  private material() {
+  private material(waves: Ground['waves']) {
     const m = new MeshStandardNodeMaterial({ transparent: true, depthWrite: false, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), time = this.time as unknown as Float, froth = waveTexture(), soft = clouds(); m.name = 'wash';
-    const rough = property('float', 'washRough'), air = property('vec3', 'washAir'), slope = property('vec2', 'washSlope');
+    const rough = property('float', 'washRough'), air = property('vec3', 'washAir'), slope = property('vec2', 'washSlope'), wave = varying(vec3(0), 'washWave');
+    m.positionNode = Fn(() => { const w = waves(modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz as Vec2).toVar(); (wave as unknown as { assign(v: Node): void }).assign(w); return positionGeometry.add(vec3(0, w.x, 0)); })();
     m.colorNode = Fn(() => {
       const p = positionWorld.xz.toVar(), q = fromShip(p as Vec2).toVar(), h = hull(q as Vec2).toVar(), aft = q.x.negate().sub(SHIP.long).toVar(), side = abs(q.y).toVar(), pace = SAILING.power, forward = SAILING.at.zw;
       // The white of the screws runs away behind the ship; what is older floats where it is and only turns a little.
@@ -97,7 +98,7 @@ export class Wash {
     })();
     m.maskNode = positionWorld.y.greaterThan(-1);
     m.roughnessNode = rough; m.emissiveNode = air;
-    m.normalNode = Fn(() => { const n = normalViewGeometry, v = cameraViewMatrix.mul(vec4(slope.x, 0, slope.y, 0)).xyz.toVar(); return normalize(n.sub(v.sub(n.mul(dot(v, n))))); })();
+    m.normalNode = Fn(() => { const n = normalViewGeometry, v = cameraViewMatrix.mul(vec4(slope.x.add(wave.y), 0, slope.y.add(wave.z), 0)).xyz.toVar(); return normalize(n.sub(v.sub(n.mul(dot(v, n))))); })();
     return m;
   }
 

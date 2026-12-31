@@ -1,14 +1,17 @@
+import { makeSea } from './sea.ts';
 import { cornered, makeCourse, type Mover, type Plan } from './track.ts';
 
 /** The icebreaker: metres from its middle to bow and stern, and half its width. It is under way for the first minute and a half. */
 export const SHIP = { part: 0.139, long: 52, wide: 10.5, high: 40, pace: 0.45, travel: 38 } as const;
-const ship = (long: number, side: number, half: number, radius: number, quiet: boolean): Mover => ({ kind: quiet ? 'hull' : 'icebreaker', part: SHIP.part + long / 850.3, side, half, radius, high: SHIP.high, pace: SHIP.pace, travel: SHIP.travel, quiet });
+const ship = (long: number, side: number, half: number, radius: number, quiet: boolean): Mover => ({ kind: quiet ? 'hull' : 'icebreaker', part: SHIP.part + long / 850.3, side, half, radius, high: SHIP.high, pace: SHIP.pace, travel: SHIP.travel, quiet, ...(quiet ? {} : { wash: { stern: SHIP.long, high: 0.62, long: 15, wide: 7.5, fades: 34, runs: 1.3 } }) });
 /** A floe that drifts across the channel and back: place on the lap, middle of its way, how far it swings, its radius, seconds for the way there and back, and where it begins. */
 const floe = (part: number, side: number, across: number, radius: number, seconds: number, phase: number): Mover => ({ kind: 'floe', part, side, half: 0, radius, high: 0.55, across, along: 1.2, seconds, phase });
 
 /** Dusk. A long lead with an icebreaker under way in it, and back through a narrow, winding passage full of ice that drifts and ramps to jump over it. */
 export const PLAN: Plan = {
   id: 'passage', name: 'Icebreaker Passage', lane: 11.5, shore: 15, opens: true, calves: false,
+  // What the pack lets through of the sea outside: long and low. The steep waves are those behind the ship.
+  sea: makeSea([{ long: 31, high: 0.3, way: 2.7 }, { long: 21, high: 0.2, way: 1.6 }, { long: 44, high: 0.24, way: 3.5 }]), sheltered: true,
   line: cornered([[-152, -86, 30], [152, -86, 36], [144, -14, 30], [70, -14, 32], [76, 74, 32], [4, 92, 34], [-20, 10, 30], [-90, 62, 34], [-152, 24, 30]], 22),
   // Two pairs that together make the lead wide where the ship sails; the others narrow the way back.
   headlands: [

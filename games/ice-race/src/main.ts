@@ -303,7 +303,7 @@ function frame(stamp: number) {
   if (!stage || !graphics || failure) return;
   const { world } = stage;
   try {
-    world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds, { tick: race ? race.tick - 1 + part : 0, boats: race?.boats ?? [] });
+    world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds, { tick: race ? race.tick - 1 + part : 0, boats: race?.boats ?? [], ...(race && watched >= 0 ? { own: watched } : {}) });
     if (!stage.open) return;
     world.draw(graphics.renderer, camera); frames++;
   } catch (e) { console.error(e); return lost('The race could not be drawn.', true); }

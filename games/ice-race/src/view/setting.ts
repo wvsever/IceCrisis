@@ -1,4 +1,4 @@
-import type { WebGPURenderer } from 'three/webgpu';
+import type { Node, WebGPURenderer } from 'three/webgpu';
 import type { Object3D, Texture, Vector3, Material } from 'three';
 import type { Fall } from '../sim/calving.ts';
 import type { Course } from '../sim/track.ts';
@@ -8,7 +8,7 @@ import type { Light } from './light.ts';
 import type { Spray } from './spray.ts';
 
 /** What a landscape gets to work with. */
-export interface Ground { noise: Texture; /** Height of the land. */ height(x: number, z: number): number; spray: Spray; sound: Sound; /** The cloth over the start. */ banner: Material; renderer: WebGPURenderer }
+export interface Ground { noise: Texture; /** Height of the land. */ height(x: number, z: number): number; spray: Spray; sound: Sound; /** The cloth over the start. */ banner: Material; renderer: WebGPURenderer; /** Height of the water at a place, and how it slopes along x and z, for shaders. */ waves(p: Node<'vec2'>): Node<'vec3'> }
 /** What moves on the water now: the tick of the race, in fractions and 0 before there is one, and the boats. */
 export interface Traffic { tick: number; boats: readonly { x: number; z: number; yaw: number; y: number; vx: number; vz: number }[]; /** The boat that the camera follows, if it is known. */ own?: number }
 export const QUIET: Traffic = { tick: 0, boats: [] };

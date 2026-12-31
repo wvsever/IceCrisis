@@ -13,6 +13,7 @@ import {
   attribute, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, directPointLight, exp, float, Fn, If, length, Loop, max, min, mx_noise_float, normalize, positionGeometry, positionView, positionWorld, screenCoordinate, select, smoothstep, sqrt, uniform, uniformArray, varying, vec2, vec3, vec4, viewportSize, viewZToPerspectiveDepth,
 } from 'three/tsl';
 import { shownOf } from './film.ts';
+import { noteSky } from './picture.ts';
 import type { Traffic } from './setting.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>; type Place = readonly [number, number, number];
@@ -46,6 +47,8 @@ const WARM = new Color(0xffe2b8), UP = new Vector3(0, 1, 0);
 interface Shine { from: Lamp | null; place: Vector3; aim: Vector3; colour: Color; strength: number; reach: number; cone: number; beam: number; halo: number; faint: boolean }
 const shine = (l: Lamp): Shine => ({ from: l, place: new Vector3(...l.at), aim: new Vector3(...(l.aim ?? [0, 0, 0])).normalize(), colour: new Color(l.colour), strength: l.strength, reach: l.reach, cone: l.aim ? l.cone ?? 0.6 : 0, beam: l.beam ?? 0, halo: l.halo ?? 0.9 + Math.min(2.2, Math.sqrt(l.strength) * 0.05), faint: l.faint ?? false });
 
+/** The sorted lights of WebGPU. */
+class Blocks extends ClusteredLightsNode { override setup(builder: NodeBuilder) { noteSky(builder); return super.setup(builder); } }
 /** The few lights of WebGL 2, in one loop: a light of three.js for each would put the whole surface that often into every program, which then take minutes to make. */
 class Few extends LightsNode {
   /** Place and reach; colour times strength; way back along the light, and where its edge begins, both scaled so that the middle is 1. */
@@ -82,7 +85,7 @@ export class Lamps {
 
   constructor(renderer: WebGPURenderer, { standing = [], ship = [] }: { standing?: readonly Lamp[]; ship?: readonly Lamp[] }) {
     this.fixed = standing.map(shine); this.aboard = ship.map(shine); this.all = [...this.bows, ...this.aboard, ...this.fixed]; this.root.name = 'lamps'; this.root.userData.mirrored = false; this.root.userData.moves = true;
-    this.node = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? new ClusteredLightsNode(MOST, TILE, SLICES, CROWD) : new Few();
+    this.node = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? new Blocks(MOST, TILE, SLICES, CROWD) : new Few();
     if (this.node instanceof ClusteredLightsNode) for (let n = Math.min(MOST, this.all.filter((l) => !l.faint).length); n > 0; n--) { const l = new SpotLight(0xffffff, 0, 1, 1, SOFT, 2); this.lights.push(l); this.root.add(l, l.target); }
     this.points = new Glints(this.all.length); this.beams = new Beams(this.all.filter((l) => l.beam || !l.from).length); this.root.add(this.points.air, this.beams.mesh); this.mirrored = this.points.water;
   }

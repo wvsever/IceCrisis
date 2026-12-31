@@ -1,3 +1,4 @@
+import type { Wash } from './wake.ts';
 import type { Boat, Bump, Race } from './race.ts';
 import type { Sea } from './sea.ts';
 
@@ -22,6 +23,7 @@ export interface Block { kind: string; part: number; side: number; half: number;
 export interface Mover extends Block {
   /** It swings this many metres to both sides across the channel, and along it, once in `seconds`; `phase` is where it begins, 0 to 1. */ across?: number; along?: number; seconds?: number; phase?: number;
   /** It sails on at `pace` metres a second from the start of the race, `travel` metres at most. */ pace?: number; travel?: number;
+  /** The waves behind it. */ wash?: Wash;
   /** Part of a larger thing that the computer bears already steer around. */ quiet?: boolean;
 }
 export const SAMPLES = 512;

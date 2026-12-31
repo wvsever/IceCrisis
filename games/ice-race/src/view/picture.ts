@@ -31,14 +31,15 @@ const DAZZLES = 2.6;
 /** The lights of a scene, which also note how much of the light on a surface comes from the sky. */
 class SkyLights extends LightsNode {
   static get type() { return 'SkyLights'; }
-  override setup(builder: NodeBuilder) {
-    const context = builder.context as unknown as { lightingModel?: { finish(b: NodeBuilder): void }; reflectedLight: { indirectDiffuse: Vec3; indirectSpecular: Vec3 } }, model = context.lightingModel;
-    if (model) {
-      const { finish } = model;
-      // The last thing a surface does with its lights: by then the light of the sky has been added up and dimmed.
-      model.finish = (b) => { finish.call(model, b); const { indirectDiffuse, indirectSpecular } = context.reflectedLight; skyShine.assign(brightness(indirectDiffuse.add(indirectSpecular) as Vec3)); };
-    }
-    return super.setup(builder);
+  override setup(builder: NodeBuilder) { noteSky(builder); return super.setup(builder); }
+}
+/** For the lights of a scene that has its own: lets the last pass know the light of the sky on each surface. Before they are set up. */
+export function noteSky(builder: NodeBuilder) {
+  const context = builder.context as unknown as { lightingModel?: { finish(b: NodeBuilder): void }; reflectedLight: { indirectDiffuse: Vec3; indirectSpecular: Vec3 } }, model = context.lightingModel;
+  if (model) {
+    const { finish } = model;
+    // The last thing a surface does with its lights: by then the light of the sky has been added up and dimmed.
+    model.finish = (b) => { finish.call(model, b); const { indirectDiffuse, indirectSpecular } = context.reflectedLight; skyShine.assign(brightness(indirectDiffuse.add(indirectSpecular) as Vec3)); };
   }
 }
 

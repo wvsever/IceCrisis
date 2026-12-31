@@ -11,7 +11,7 @@ import { finished, SUN } from '../film.ts';
 import { DAY, useLight } from '../light.ts';
 import type { Models } from '../models.ts';
 import { NOISE, slopeOf } from '../noise.ts';
-import type { Landscape } from '../setting.ts';
+import { QUIET, type Landscape } from '../setting.ts';
 import { skyMaterial } from '../sky.ts';
 import { shadeEverything, show, Still, SunShadow } from '../still.ts';
 import { skyLight } from '../world.ts';
@@ -99,7 +99,7 @@ export class SnowWorld {
 
   draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(DAY); this.ground.render(renderer); this.powder.render(renderer); renderer.render(this.scene, camera); }
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
-    this.landscape.update(time, eye, height, falls, collapses, seconds); this.ground.update(time, eye, height); this.powder.update(time, seconds, eye, height); show(this.still);
+    this.landscape.update(time, eye, height, falls, collapses, seconds, QUIET); this.ground.update(time, eye, height); this.powder.update(time, seconds, eye, height); show(this.still);
     this.sky.time.value = time; this.dome.position.copy(eye);
     // The shadow map moves in whole steps, so edges do not crawl.
     const grid = (NEAR * 2) / 2048 * 16, x = Math.round(focus.x / grid) * grid, z = Math.round(focus.z / grid) * grid, y = Math.round(this.course.snow.height(x, z) / grid) * grid;

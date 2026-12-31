@@ -413,6 +413,22 @@ describe('the icebreaker passage', () => {
     }); }
     expect(MOVERS.filter((m) => m.kind === 'floe').length).toBeGreaterThan(6); expect(LENGTH).toBeGreaterThan(800);
   });
+  it('has waves behind the ship that slope as they are high, and rise as the time says', () => {
+    const falls = fallsOf(raceOn(PASSAGE, 1), 900).filter((f) => f.wake), e = 1e-4, ship = movingAt(900)[0]!; expect(falls.length).toBe(1);
+    let top = 0;
+    for (let aft = 1; aft < 80; aft += 3) for (const side of [-6, 0, 5]) {
+      const x = ship.x - ship.ax * (SHIP.long + aft) - ship.az * side, z = ship.z - ship.az * (SHIP.long + aft) + ship.ax * side, at = swell(falls, x, z, 9); top = Math.max(top, at.h);
+      expect(at.sx).toBeCloseTo((swell(falls, x + e, z, 9).h - swell(falls, x - e, z, 9).h) / (2 * e), 4); expect(at.sz).toBeCloseTo((swell(falls, x, z + e, 9).h - swell(falls, x, z - e, 9).h) / (2 * e), 4);
+      expect(swell(falls, x, z, 9, 1).h).toBeCloseTo(swell(fallsOf(raceOn(PASSAGE, 1), 840).filter((f) => f.wake), x, z, 9).h, 2);
+    }
+    expect(top).toBeGreaterThan(0.35); expect(swell(falls, ship.x + ship.ax * 60, ship.z + ship.az * 60, 9).h).toBe(0);
+    for (const c of COURSES) if (c !== PASSAGE) expect(fallsOf(raceOn(c, 1), 900).some((f) => f.wake)).toBe(false);
+  });
+  it('makes fast boats fly off the waves behind the ship', () => {
+    const race = raceOn(PASSAGE, 1), b = race.boats[0]!; race.tick = 300; race.fish.fill(Infinity); const s = movingAt(300)[0]!.s - SHIP.long - 45, p = PASSAGE.pointAt(s, 2); let high = 0;
+    Object.assign(b, { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz), vx: p.tx * 26, vz: p.tz * 26, progress: s, side: 2 });
+    for (let n = 0; n < 1.4 * RATE; n++) { step(race, [encode(1, 0)]); high = Math.max(high, b.y); } expect(high).toBeGreaterThan(0.25); expect(high).toBeLessThan(2.5);
+  });
   it('stops boats at the ship, and pushes nobody through the ice', () => {
     const race = raceOn(PASSAGE, 1), b = race.boats[0]!; race.tick = 1; race.fish.fill(Infinity);
     for (let n = 0; n < 12 * RATE; n++) step(race, [encode(1, 0)]);

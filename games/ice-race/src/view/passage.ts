@@ -53,7 +53,7 @@ export const PASSAGE_SETTING: Setting = {
   isTaken: (x, z) => Math.hypot(x - LIGHT.x, z - LIGHT.z) < 13 || ROOM.some((o) => covers(o, x, z, o.r2)),
   isBuilt: (x, z) => { const p = nearest(x, z); return p.far < 30 || (p.far < 58 && inPart(p.s, p.side, CAMP) + inPart(p.s, p.side, SETTLEMENT) > 0.1) || Math.hypot(x - LIGHT.x, z - LIGHT.z) < 34 || ROOM.some((o) => covers(o, x, z, (Math.sqrt(o.r2) + 14) ** 2)); },
   async load() { objects ??= await openObjects(NOISE); },
-  async build({ noise, height, banner, renderer, spray }) {
+  async build({ noise, height, banner, renderer, spray, waves }) {
     const root = new Group(), show = (g: BufferGeometry, m: Material, shadow = true) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = shadow; root.add(o); return o; };
     const many = (g: BufferGeometry, m: Material, at: readonly Matrix4[]) => { if (!at.length) return; const o = new InstancedMesh(g, m, at.length); at.forEach((p, n) => o.setMatrixAt(n, p)); o.castShadow = o.receiveShadow = true; root.add(o); };
     const up = new Vector3(0, 1, 0), stood = (x: number, y: number, z: number, turn: number, w = 1, h = w, d = w) => new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(up, turn), new Vector3(w, h, d));
@@ -113,7 +113,7 @@ export const PASSAGE_SETTING: Setting = {
     sail(0, 0);
     const lamps = new Lamps(renderer, { standing: LAMPS.map(lightOf), ship: SHIP_LAMPS.map(lightOf) }); root.add(lamps.root);
     // What it leaves behind: loose ice that makes way and closes again, white water, and smoke.
-    const brash = await Brash.open({ renderer }, PASSAGE), wash = new Wash({ spray }), smoke = await Smoke.open({ renderer }, PASSAGE), trail = [brash, wash, smoke]; root.add(brash.root, wash.root, smoke.root); await breathe();
+    const brash = await Brash.open({ renderer, waves }, PASSAGE), wash = new Wash({ spray, waves }), smoke = await Smoke.open({ renderer }, PASSAGE), trail = [brash, wash, smoke]; root.add(brash.root, wash.root, smoke.root); await breathe();
 
     // A few late gulls: behind the ship, and over the settlement and the old ice.
     const flights: Flight[] = [];

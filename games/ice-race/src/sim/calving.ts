@@ -1,5 +1,6 @@
 import { bank, LENGTH, pointAt } from './pack-ice.ts';
 import { seaAt, type Sea } from './sea.ts';
+import { wakeAt, wakeOf, type Wake } from './wake.ts';
 import type { Course } from './track.ts';
 
 /**
@@ -13,10 +14,13 @@ const EVERY = 540;
 export const WARNING = 3, LASTS = 7.5;
 
 export interface Spot { /** 0 is the glacier, 1 the cliffs. */ wall: number; s: number; /** Where it hits the water. */ x: number; z: number; /** Direction of the fall, away from the wall. */ dx: number; dz: number; /** Height from which it falls. */ high: number; /** Seconds in the air. */ air: number; /** Height of the waves it makes, in metres. */ power: number }
-export interface Fall { /** The same for as long as this fall lasts. */ id: number; spot: Spot; /** Seconds since it hit the water; below zero before. */ t: number; /** One of the waves of a great collapse. */ big?: boolean; /** Not ice, but waves that never stop; `t` is then the time of the race. */ sea?: Sea; /** How much of those there is at a place, 0 to 1. */ open?: (x: number, z: number) => number }
+export interface Fall { /** The same for as long as this fall lasts. */ id: number; spot: Spot; /** Seconds since it hit the water; below zero before. */ t: number; /** One of the waves of a great collapse. */ big?: boolean; /** Not ice, but waves that never stop; `t` is then the time of the race. */ sea?: Sea; /** How much of those there is at a place, 0 to 1. */ open?: (x: number, z: number) => number; /** Not ice, but the wake of a ship. */ wake?: Wake }
 const NOWHERE: Spot = { wall: -1, s: 0, x: 1e6, z: 1e6, dx: 0, dz: 0, high: 0, air: 0, power: 0 };
 /** The waves that never stop travel in the same list as falling ice, so everything that floats finds them there. */
-export const seaOf = (course: Course, tick: number): Fall[] => (course.sea ? [{ id: -1, spot: NOWHERE, t: tick * TICK, sea: course.sea, open: course.open }] : []);
+export const seaOf = (course: Course, tick: number): Fall[] => {
+  const list: Fall[] = course.sea ? [{ id: -1, spot: NOWHERE, t: tick * TICK, sea: course.sea, open: course.open }] : [], wake = wakeOf(course, tick);
+  if (wake) list.push({ id: -2, spot: NOWHERE, t: tick * TICK, wake }); return list;
+};
 const spot = (wall: number, part: number, high: number, power: number): Spot => {
   const s = part * LENGTH, { x, z, tx, tz } = pointAt(s, -(bank(s, -1).edge - 3.5));
   return { wall, s, x, z, dx: -tz, dz: tx, high, air: Math.sqrt((2 * high) / G), power };
@@ -61,9 +65,10 @@ export interface Swell { /** Height of the water. */ h: number; /** How it slope
 export function swell(falls: readonly Fall[], x: number, z: number, room: number, ago = 0): Swell {
   const w: Swell = { h: 0, sx: 0, sz: 0 };
   let much = 0, hh = 0, sx = 0, sz = 0;
-  for (const { spot, t: when, sea, open } of falls) {
+  for (const { spot, t: when, sea, open, wake } of falls) {
     const t = when - ago;
     if (sea) { much = open ? open(x, z) : 1; if (much) ({ h: hh, sx, sz } = seaAt(sea, t, x, z)); continue; }
+    if (wake) { wakeAt(wake, ago, x, z, w); continue; }
     if (t <= 0) continue;
     const dx = x - spot.x, dz = z - spot.z, r = Math.hypot(dx, dz), u = r - WAVE.speed * t;
     if (Math.abs(u) > WAVE.wide * 2.6) continue;
