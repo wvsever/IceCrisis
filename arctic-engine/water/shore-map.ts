@@ -4,13 +4,13 @@
  */
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, HalfFloatType, LinearFilter, Mesh, NoBlending, OrthographicCamera, RenderTarget, RGFormat, Scene, type Vector3 } from 'three';
 import { attribute, float, texture, uniform, varying, vec2, vec4 } from 'three/tsl';
-import { NodeMaterial, RendererUtils, type Node, type WebGPURenderer } from 'three/webgpu';
+import { aside } from '../gpu/three-internals.ts';
+import { NodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
 import type { Releasable } from '../contracts/memory.ts';
 import { centre, type Field } from '../sim/floes.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>;
 /** The types that come with three.js leave out the second value. */
-const STATE = RendererUtils as unknown as { resetRendererState(r: WebGPURenderer, s?: object): object; restoreRendererState(r: WebGPURenderer, s: object): void };
 /** Metres from the ice up to which it is known, the side of the map in metres, and its points on a side. */
 export interface ShoreSize { far: number; wide: number; points: number }
 
@@ -53,8 +53,8 @@ export class ShoreMap implements Releasable {
   draw(renderer: WebGPURenderer) {
     const { target, points } = this; if (target.width !== points) target.setSize(points, points);
     const a = this.geometry.attributes.at as BufferAttribute | undefined; if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, this.count * 4); a.needsUpdate = true; } this.geometry.setDrawRange(0, this.count); this.mesh.visible = this.count > 0;
-    const state = STATE.resetRendererState(renderer); renderer.setClearColor(this.out, 1); renderer.setRenderTarget(target);
-    try { renderer.render(this.scene, this.camera); } finally { STATE.restoreRendererState(renderer, state); }
+    const back = aside(renderer); renderer.setClearColor(this.out, 1); renderer.setRenderTarget(target);
+    try { renderer.render(this.scene, this.camera); } finally { back(); }
   }
   dispose() { this.target.dispose(); this.geometry.dispose(); this.material.dispose(); }
 }

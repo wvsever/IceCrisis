@@ -1,6 +1,6 @@
 /** What a game on foot tells the client about itself, and what it gets to draw with. */
 import type { Vector3 } from 'three';
-import type { Afloat } from 'virtual:development-content';
+import type { Afloat } from '../../../arctic-engine/land/landscape.ts';
 import type { Model, Pose } from '../../../arctic-engine/net/pilot.ts';
 import type { FromServer, Player } from '../../../arctic-engine/net/protocol.ts';
 import type { Field } from '../../../arctic-engine/sim/floes.ts';
