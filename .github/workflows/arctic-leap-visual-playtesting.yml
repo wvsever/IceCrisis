@@ -58,6 +58,8 @@ on:
       - 'games/arctic-leap/game/ci/test_vpt_evidence.py'
       - 'games/arctic-leap/game/ci/vpt_resource_report.py'
       - 'games/arctic-leap/game/ci/test_vpt_resource_report.py'
+      - 'games/arctic-leap/game/ci/vpt_capture_process_resources.py'
+      - 'games/arctic-leap/game/ci/test_vpt_capture_process_resources.py'
       - 'games/arctic-leap/game/e2e/visual-capture*'
       - 'games/arctic-leap/game/e2e/bear-anatomy-catalogue*'
       - 'games/arctic-leap/game/e2e/visual-provenance*'
@@ -164,7 +166,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           cd games/arctic-leap/game/ci
-          python3 -m unittest test_vpt_resource_report
+          python3 -m unittest test_vpt_resource_report test_vpt_capture_process_resources
       - name: Freeze exact checkout, model and capture scope
         id: plan
         env:
@@ -1132,15 +1134,36 @@ jobs:
             *) exit 1 ;;
           esac
           printf 'VPT_RESULTS=%s\n' "$results" >> "$GITHUB_ENV"
-          set +e
+          command=(npx --no-install playwright test --config "$config" --forbid-only "${args[@]}")
           if [[ "$GPU_CI_BACKEND" == webgpu ]]; then
-            xvfb-run -a -s '-screen 0 1920x1080x24' npx --no-install playwright test --config "$config" --forbid-only "${args[@]}" 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
-          else
-            npx --no-install playwright test --config "$config" --forbid-only "${args[@]}" 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
+            command=(xvfb-run -a -s '-screen 0 1920x1080x24' "${command[@]}")
           fi
+          # Historical immutable checkouts may not contain the advisory sampler.
+          if [[ -f ci/vpt_capture_process_resources.py ]]; then
+            command=(python3 ci/vpt_capture_process_resources.py --out "$VPT_OUTPUT/capture-process-resources.json" -- "${command[@]}")
+          else
+            echo 'Process-tree sampling unavailable for this pinned checkout' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          set +e
+          "${command[@]}" 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
           status=$?
           set -e
-          if [[ -d "$results" ]]; then cp -a "$results" "$VPT_OUTPUT/visual-capture"; fi
+          if [[ -d "$results" ]]; then
+            # The command has exited; transfer ownership of the exact result tree
+            # rather than duplicating original PNGs on the same filesystem.
+            target="$VPT_OUTPUT/visual-capture"
+            test ! -e "$target" && test ! -L "$target"
+            transfer_start="$(date +%s%N)"
+            if [[ "$(stat -c %d "$results")" == "$(stat -c %d "$VPT_OUTPUT")" ]]; then
+              mv -T -- "$results" "$target"
+              method=rename
+            else
+              cp -a -- "$results" "$target"
+              method=copy
+            fi
+            transfer_end="$(date +%s%N)"
+            printf 'Capture result transfer: %s; elapsed milliseconds: %s\n' "$method" "$(( (transfer_end - transfer_start) / 1000000 ))" >> "$GITHUB_STEP_SUMMARY"
+          fi
           printf 'Playwright exit status: %s\n' "$status" >> "$GITHUB_STEP_SUMMARY"
           [[ "$status" == 0 ]]
           test -n "$(find "$VPT_OUTPUT" -type f -name capture-run.json -print -quit)"
