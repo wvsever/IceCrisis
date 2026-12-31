@@ -3,7 +3,7 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { prepare } from '../../ice-race/src/view/prepare.ts';
 import { PICTURE } from '../../ice-race/src/view/picture.ts';
 import { openGraphics, type Graphics, type Requested } from '../../ice-race/src/view/renderer.ts';
-import { Connection, ticket, type Status } from '../net/connection.ts';
+import { Connection, ROOMS, ticket, type Status } from '../net/connection.ts';
 import { Pilot, type Model, type Pose } from '../net/pilot.ts';
 import { openLand, type Afloat } from 'virtual:development-content';
 import { cleanName, isCode, MARKS, NAME_LENGTH, PINGS, type FromServer, type Ping, type Player } from '../net/protocol.ts';
@@ -75,7 +75,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     if (s === 'lost') note(room ? 'Connection lost. Trying again…' : 'The game server does not answer. Trying again…'); else if (s === 'elsewhere') { note('Your bear is played in another tab now.'); quit(); }
   };
   function quit() { connection?.close(); connection = null; room = null; pilot = null; slots = ''; get('join').hidden = false; get('lobby').hidden = get('results').hidden = true; aside(false); get('menu').hidden = false; get('hud').hidden = true; }
-  function enter(code: string | null) { if (failure) return; const name = cleanName((get('name') as HTMLInputElement).value); store.write('bear-name', name); quit(); note('Connecting…'); connection = new Connection(game.id, code, name, hear, status); }
+  function enter(code: string | null) { if (failure) return; const name = cleanName((get('name') as HTMLInputElement).value); store.write('bear-name', name); quit(); note('Connecting…'); connection = new Connection(ROOMS, game.id, code, name, hear, status); }
 
   // The menu. During a match it opens over the game, which goes on.
   let away = false;

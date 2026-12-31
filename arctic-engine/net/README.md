@@ -10,4 +10,6 @@ What the server and the browsers say to each other, and how a browser plays ahea
 
 They came from `games/common/net/`; `names.ts` from Ice Race's `src/net/protocol.ts`. Ice Race still has its own messages, connection and prediction, and keeps its messages when it comes over.
 
-Known limits: `pilot.ts` knows only `Walker` from `sim/`. `connection.ts` reads the page's address and keeps the player's token in `sessionStorage` itself. Both change when Ice Race comes over. The signs and colours of the players (`MARKS`) and the pings are those of the games on foot.
+A game with messages of its own gives the connection a `Talk`: how it joins, where a message has the room and the token, and how long to wait between tries. `ROOMS` is the one for the messages in `protocol.ts`.
+
+Known limits: `connection.ts` reads the page's address and keeps the player's token in `sessionStorage` itself. The signs and colours of the players (`MARKS`) and the pings are those of the games on foot.
