@@ -8,7 +8,8 @@ export function next(r: Random): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 export const between = (r: Random, a: number, b: number) => a + (b - a) * next(r);
-export const pick = (r: Random, count: number) => Math.min(count - 1, Math.floor(next(r) * count));
+/** A whole number from 0 up to `count`; there has to be something to pick. */
+export function pick(r: Random, count: number): number { if (!(count >= 1)) throw new RangeError(`Nothing to pick from: ${count}`); return Math.min(count - 1, Math.floor(next(r) * count)); }
 /** Fingerprint of a state (FNV-1a over its JSON): equal states give equal text. */
 export function digest(value: unknown): string {
   const text = JSON.stringify(value); let h = 0x811c9dc5;
