@@ -6,7 +6,7 @@ import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { BackendError, gpuIdle, startRenderer } from './backend.js';
 import { normalizeLighting } from './lighting.js';
 import { chooseLevel, distanceToBox, parseLodNode, summarizeLods } from './lod.js';
-import { MATERIAL_NAMES, createMaterials, createSnowField, createTexture, normalizeMaterials } from './materials.js';
+import { MATERIAL_NAMES, PLACED_ROCK, createMaterials, createSnowField, createTexture, normalizeMaterials } from './materials.js';
 import { createCellTexture, createNoiseTexture, createWaveTexture } from './noise.js';
 import { STRUCTURE_MATERIAL, createSurfaceTextures, normalizeSurfaces } from './structure.js';
 import { createSun, shadowReceiver } from './shadows.js';
@@ -74,6 +74,7 @@ export async function createRuntime(pkg, options) {
     const sun = owned.sun = createSun({ mapSize: shadowMapSize });
 
     // Materials
+    const snowy = new Set(); // assets whose snow comes from their own map
     // One table of landscape materials, and at most one of structure surfaces, told apart by surfaceIndex.
     const tables = file('material-table').map(([asset, table]) => ({ asset, json: pkg.json(table.bytes), folder: table.path.slice(0, table.path.lastIndexOf('/') + 1) }));
     const ofSurfaces = t => t.json.materials?.some?.(m => m.surfaceIndex !== undefined) ?? false;
@@ -120,6 +121,7 @@ export async function createRuntime(pkg, options) {
         };
         snowField = await createSnowField(map, read(map), read(map.ground), anisotropy);
         owned.textures.push(snowField.snow, snowField.ground);
+        snowy.add(a.descriptor.assetId);
       }
       owned.materials = createMaterials(specs, maps, { noise, stones, flakes, structures, snowField }, { shadowPosition: shadowReceiver(sun.shadow) });
     });
@@ -156,7 +158,7 @@ export async function createRuntime(pkg, options) {
               if (!mesh.geometry.getAttribute('normal')) throw new Error(`${l.node}: normals missing`);
               owned.geometries.add(mesh.geometry);
               mesh.material.dispose();
-              mesh.material = owned.materials.get(name);
+              mesh.material = (name === 'af-rock' && !snowy.has(assetId) && owned.materials.get(PLACED_ROCK)) || owned.materials.get(name);
             }
             levels.set(l.level, { node, meshes, error: l.geometricErrorMetres, bounds: l.bounds });
           }

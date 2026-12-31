@@ -11,6 +11,8 @@ import {
 } from 'three/tsl';
 
 export const MATERIAL_NAMES = ['af-rock', 'af-snow', 'af-sea-ice', 'af-glacial-ice'];
+// The variant of af-rock for assets without a snow map, in scenes that have one. Never named by an asset.
+export const PLACED_ROCK = 'af-rock/placed';
 // Optional scalars in materials.json and the values used when they are absent. Meanings: scalarDocs there.
 export const SCALAR_DEFAULTS = {
   normalStrength: 1, ior: 1.5, wetAlbedoScale: 0.6, wetRoughness: 0.25,
@@ -366,7 +368,8 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     };
   };
 
-  const rock = (() => {
+  /** `placed`: rock that was set down on the terrain, such as fill under a house. It carries its own snow, in mask R. */
+  const createRock = (name, placed = false) => {
     // Near by the mesh normals alone carry the shape: a face normal would draw the triangles, and, as it also steers the
     // projections and the joints below, cut those off along straight edges. Far off, where one triangle spans a whole
     // block, it keeps breaks sharp.
@@ -398,12 +401,12 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     const marked = mix(mix(grown, vec3(0.30, 0.295, 0.27).mul(s.ao), pale.mul(0.5)), mix(vec3(0.046, 0.044, 0.026), vec3(0.036, 0.038, 0.036), smoothstep(0.1, 0.5, tide)).mul(s.color.x.mul(3).add(0.5)), below.mul(0.85));
     const damp = wetten(s, marked), wet = { color: damp.color, roughness: mix(damp.roughness, float(0.42), below.mul(0.8)) }, snow = snowSurface();
     const lifted = normalize(normal.add(s.bump)).toVar();
-    const cover = groundCover({ edge: s.ao.sub(0.85).mul(-0.5), relief: lifted.y.sub(normal.y).mul(0.55), normal: mix(N, normal, 0.6) });
-    return finish(new MeshStandardNodeMaterial({ name: 'af-rock' }), {
+    const cover = (placed ? o => snowCover(0.6, o) : groundCover)({ edge: s.ao.sub(0.85).mul(-0.5), relief: lifted.y.sub(normal.y).mul(0.55), normal: mix(N, normal, 0.6) });
+    return finish(new MeshStandardNodeMaterial({ name }), {
       color: mix(wet.color, snow.color, cover), roughness: mix(wet.roughness, snow.roughness, cover),
       normal: normalize(mix(normal, N, cover.mul(0.8))), bump: mix(s.bump, snow.bump, cover), ao: mask.g.mul(mix(s.ao, float(1), cover)),
     });
-  })();
+  };
 
   const snow = (() => {
     const s = snowSurface();
@@ -514,7 +517,7 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
   })();
 
   return new Map([
-    ['af-rock', rock], ['af-snow', snow],
+    ['af-rock', createRock('af-rock')], ...(snowField ? [[PLACED_ROCK, createRock(PLACED_ROCK, true)]] : []), ['af-snow', snow],
     ['af-sea-ice', ice('af-sea-ice')], ['af-glacial-ice', glacier],
     ...(structures ? [[STRUCTURE_MATERIAL, createStructureMaterial(structures, { mask, macro, nearness, viewDistance, snowSurface, snowCover, finish })]] : []),
   ]);
