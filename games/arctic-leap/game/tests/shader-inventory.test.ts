@@ -44,8 +44,8 @@ describe('WG-03 shader inventory', () => {
       expect(report.legacyRoots).toContain('rendering/' + path);
     }
     expect(report.legacyConsumers).toContain('rendering/fur.ts');
-    expect(report.files.find(file => file.path === 'rendering/shaders/noise.ts')?.signals.tsl).toBeDefined();
-    expect(report.files.find(file => file.path === 'rendering/shaders/optics.ts')?.signals.tsl).toBeDefined();
+    expect(report.files.find(file => file.path === 'rendering/shaders/surface.ts')?.signals.tsl).toBeDefined();
+    expect(report.files.find(file => file.path === 'rendering/shaders/cloud-slab.ts')?.signals.tsl).toBeDefined();
   });
 
   it('has a reviewed counterpart in the live node scene for every legacy shader, and no shader that nobody has reviewed', () => {

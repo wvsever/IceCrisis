@@ -17,7 +17,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: step 1 merged in [#958](https://github.com/wvsever/IceCrisis/pull/958) |
 | [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | - | Merged: package, contracts and import check in [#965](https://github.com/wvsever/IceCrisis/pull/965), first drawing files in [#973](https://github.com/wvsever/IceCrisis/pull/973) |
 | [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | - | In progress |
-| [AE-03](statements/AE-03.md) | Shared TSL functions | - | In progress |
+| [AE-03](statements/AE-03.md) | Shared TSL functions | - | In progress: optics, film, haze, finishes and shared values merged in [#978](https://github.com/wvsever/IceCrisis/pull/978); Arctic Leap uses the shared optics and value noise |
 | [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-03 for optics only | Ready |
 | [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-03 for optics only | Ready |
 | [AE-05A](statements/AE-05A.md) | One last pass | - | Ready |
