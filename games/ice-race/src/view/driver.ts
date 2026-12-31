@@ -22,6 +22,7 @@ export class Driver {
   private readonly model: Object3D;
   private readonly rest = new Map<Object3D, Quaternion>();
 
+  private readonly found = new Map<string, Object3D | undefined>();
   private upright?: Quaternion;
   private readonly arms: { bone: Object3D; places: Quaternion[] }[];
 
@@ -80,7 +81,7 @@ export class Driver {
     for (const [name, part] of [['neck1', 0.12], ['neck2', 0.16], ['head', 0.22]] as const) { const b = this.bone(name); if (b) { b.quaternion.copy(this.rest.get(b)!); this.turn(b, UP, -helm * part); } }
   }
   // The loader removes dots from names.
-  private bone(name: string) { return this.model.getObjectByName(name); }
+  private bone(name: string) { if (!this.found.has(name)) this.found.set(name, this.model.getObjectByName(name)); return this.found.get(name); }
   private bend(name: string, angle: number) { const b = this.bone(name); if (b) this.turn(b, RIGHT, angle); }
   /** Turns two bones until the end of the limb is at a point. */
   private reach(chain: string[], end: string, goal: Vector3) {

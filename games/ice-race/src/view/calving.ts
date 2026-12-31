@@ -1,5 +1,5 @@
 import { BoxGeometry, BufferGeometry, Group, Mesh, Raycaster, Vector3, type Material, type Object3D } from 'three';
-import { SPOTS, swell, WARNING, type Fall } from '../sim/calving.ts';
+import { SPOTS, waterAt, WARNING, type Fall } from '../sim/calving.ts';
 import type { Course } from '../sim/track.ts';
 import type { Sound } from '../sound.ts';
 import type { Spray } from './spray.ts';
@@ -55,7 +55,7 @@ export class Calving {
         const x0 = face.x + spot.dx * start + spot.dz * aside, z0 = face.z + spot.dz * start - spot.dx * aside, x1 = spot.x + spot.dx * out + spot.dz * aside * 1.3, z1 = spot.z + spot.dz * out - spot.dx * aside * 1.3;
         let y = high - 4.9 * Math.min(wait, air) ** 2;
         // Down into the water, up again, and rocking until it has fallen apart.
-        if (wet > 0) y = swell(falls, x1, z1, 9).h - 3.4 * big.y / 6.4 * size ** 0.5 * Math.exp(-wet * 1.3) * Math.sin(Math.min(1.57, wet * 5)) * Math.cos(wet * 2.4) - 0.15 * big.y * size;
+        if (wet > 0) y = waterAt(falls, x1, z1, 9) - 3.4 * big.y / 6.4 * size ** 0.5 * Math.exp(-wet * 1.3) * Math.sin(Math.min(1.57, wet * 5)) * Math.cos(wet * 2.4) - 0.15 * big.y * size;
         const gone = wet > 0 ? 1 - ease((wet - 2.6 - k * 0.12) / 2.6) : 1;
         m.position.set(x0 + (x1 - x0) * fly + Math.sin(t * 61 + k) * shake, y, z0 + (z1 - z0) * fly + Math.sin(t * 53 + k * 2) * shake);
         m.rotation.set(fly * (0.9 + k * 0.35) + (wet > 0 ? Math.sin(wet * 2.1 + k) * 0.22 * Math.exp(-wet * 0.4) : 0), turn + fly * (k - 3) * 0.25, fly * (k % 2 ? 0.7 : -0.35));

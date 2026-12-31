@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOOST, decode, encode, IDLE, fallsOf, isControl, isFlying, LAPS, MOST_FISH, newRace as raceOn, pack, ranking, RATE, slipstream, speedOf, step, TAP, unpack, type Boat, type Race } from '../src/sim/race.ts';
-import { COLLAPSES, collapsesAt, CRUMBLES, fallsAt, LASTS, NEVER, SPOTS, swell, WARNING } from '../src/sim/calving.ts';
+import { COLLAPSES, collapsesAt, CRUMBLES, fallsAt, LASTS, NEVER, SPOTS, swell, WARNING, waterAt } from '../src/sim/calving.ts';
 import { FISH_AWAY, leapAt as leapOn } from '../src/sim/fish.ts';
 import { COURSES, TRIALS } from '../src/sim/courses.ts';
 import { seaAt } from '../src/sim/sea.ts';
@@ -304,6 +304,10 @@ describe('falling ice', () => {
       const fall = Math.abs(a.h) * 0.06; // The slope leaves out that the wave gets lower further out.
       expect(Math.abs((b.h - a.h) / 1e-4 - a.sx)).toBeLessThan(fall + 0.01); expect(Math.abs((c.h - a.h) / 1e-4 - a.sz)).toBeLessThan(fall + 0.01);
     }
+  });
+  it('has one height for the water, however it is asked for', () => {
+    const race = newRace(1); race.great = [2000, 1e9];
+    for (const tick of [700, 2090, 3333]) for (let n = 0; n < 300; n++) { const falls = fallsOf(race, tick), x = -120 + ((n * 37) % 240), z = -90 + ((n * 53) % 170); expect(waterAt(falls, x, z, n % 9, 0.1)).toBeCloseTo(swell(falls, x, z, n % 9, 0.1).h, 12); }
   });
   it('moves boats with the waves, and never leaves one under the ice', () => {
     let tick = 0; while (!fallsAt(1, tick).some((f) => f.t >= 0)) tick++;

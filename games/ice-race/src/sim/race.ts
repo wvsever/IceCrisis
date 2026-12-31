@@ -1,5 +1,5 @@
 import { autopilot } from './autopilot.ts';
-import { BLOCK, COLLAPSES, CRUMBLES, fallsAt, NEVER, seaOf, swell, type Fall } from './calving.ts';
+import { BLOCK, COLLAPSES, CRUMBLES, fallsAt, NEVER, seaOf, swell, waterAt, type Fall } from './calving.ts';
 import { FISH_AWAY, isThere, leapAt, REACH, SPREAD } from './fish.ts';
 import { heart, onRamp, RAMP, rampHeight, type Course } from './track.ts';
 
@@ -198,7 +198,7 @@ function hitRamps(course: Course, b: Boat, gas: number) {
 function lift(course: Course, b: Boat, falls: readonly Fall[]) {
   if (!falls.length) return 0;
   const room = roomOf(course, b);
-  return (swell(falls, b.x, b.z, room).h - swell(falls, b.x - b.vx * DT, b.z - b.vz * DT, room, DT).h) / DT;
+  return (waterAt(falls, b.x, b.z, room) - waterAt(falls, b.x - b.vx * DT, b.z - b.vz * DT, room, DT)) / DT;
 }
 /**
  * Up the ramps and over the waves, through the air and down again. `vy` is the speed in the world, `y` the height above the water.

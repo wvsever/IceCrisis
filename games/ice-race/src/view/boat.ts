@@ -5,7 +5,7 @@ import { MeshBasicNodeMaterial, SpriteNodeMaterial } from 'three/webgpu';
 import { attribute, texture, vec3, vec4 } from 'three/tsl';
 import { COLORS } from '../net/protocol.ts';
 import type { Pose } from '../net/pilot.ts';
-import { swell, type Fall } from '../sim/calving.ts';
+import { swell, waterAt, type Fall } from '../sim/calving.ts';
 import { BOOST, ground, roomOf, type Boat } from '../sim/race.ts';
 import type { Course } from '../sim/track.ts';
 import { Driver, WHEEL_AT, WHEEL_LEAN, WHEEL_TURN } from './driver.ts';
@@ -61,8 +61,10 @@ class Wake {
     this.way += speed * seconds; fresh.way = this.way; this.wait -= seconds;
     if (this.wait <= 0 || !this.points.length) { this.wait = 0.05; this.points.unshift(fresh); if (this.points.length > TRAIL) this.points.pop(); } else this.points[0] = fresh;
     for (let n = 0; n < TRAIL; n++) {
+      // What is not there yet lies unseen on the last point.
+      if (n > this.points.length) { this.at.copyWithin(n * 6, (n - 1) * 6, n * 6); this.tint[n * 8 + 3] = this.tint[n * 8 + 7] = 0; continue; }
       const o = this.points[Math.min(n, this.points.length - 1)]!, half = 0.55 + o.age * 1.25, life = MathUtils.clamp(1 - o.age / 2.7, 0, 1);
-      const y = (k: number) => 0.05 + (falls.length ? swell(falls, o.x + o.nx * half * k, o.z + o.nz * half * k, room).h : 0);
+      const y = (k: number) => 0.05 + (falls.length ? waterAt(falls, o.x + o.nx * half * k, o.z + o.nz * half * k, room) : 0);
       this.at.set([o.x + o.nx * half, y(1), o.z + o.nz * half, o.x - o.nx * half, y(-1), o.z - o.nz * half], n * 6);
       this.tint[n * 8 + 3] = this.tint[n * 8 + 7] = n >= this.points.length ? 0 : life * o.power * 0.95;
       this.uv.set([0, o.way * 0.11, 1, o.way * 0.11], n * 4);

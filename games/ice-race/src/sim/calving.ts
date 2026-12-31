@@ -1,5 +1,5 @@
 import { bank, LENGTH, pointAt } from './pack-ice.ts';
-import { seaAt, type Sea } from './sea.ts';
+import { seaAt, seaHigh, type Sea } from './sea.ts';
 import type { Course } from './track.ts';
 
 /**
@@ -57,6 +57,8 @@ export function fallsAt(seed: number, tick: number, great: readonly number[] = [
 /** Numbers of the wave; the shader of the water uses the same ones. */
 export const WAVE = { speed: 10, tight: 0.6, wide: 7, fade: 4, spread: 12, edge: 0.35, shoal: 3 } as const;
 export interface Swell { /** Height of the water. */ h: number; /** How it slopes along x and z. */ sx: number; sz: number }
+const sizeOf = (spot: Spot, t: number, r: number, u: number) => (spot.power * Math.exp(-t / WAVE.fade) * Math.min(1, (LASTS - t) / 1.5) * Math.min(1, t * 1.8) * Math.exp(-((u / WAVE.wide) ** 2))) / Math.sqrt(1 + r / WAVE.spread);
+const lowAt = (room: number) => { const v = Math.max(0, Math.min(1, room / WAVE.shoal)); return WAVE.edge + (1 - WAVE.edge) * v * v * (3 - 2 * v); };
 /** The waves at a place, all together; `room` is the distance to the ice, where they are lower. `ago`: as they were so many seconds before. */
 export function swell(falls: readonly Fall[], x: number, z: number, room: number, ago = 0): Swell {
   const w: Swell = { h: 0, sx: 0, sz: 0 };
@@ -65,16 +67,28 @@ export function swell(falls: readonly Fall[], x: number, z: number, room: number
     const t = when - ago;
     if (sea) { much = open ? open(x, z) : 1; if (much) ({ h: hh, sx, sz } = seaAt(sea, t, x, z)); continue; }
     if (t <= 0) continue;
-    const dx = x - spot.x, dz = z - spot.z, r = Math.hypot(dx, dz), u = r - WAVE.speed * t;
+    const dx = x - spot.x, dz = z - spot.z, r = Math.sqrt(dx * dx + dz * dz), u = r - WAVE.speed * t;
     if (Math.abs(u) > WAVE.wide * 2.6) continue;
-    const size = (spot.power * Math.exp(-t / WAVE.fade) * Math.min(1, (LASTS - t) / 1.5) * Math.min(1, t * 1.8) * Math.exp(-((u / WAVE.wide) ** 2))) / Math.sqrt(1 + r / WAVE.spread), c = Math.cos(WAVE.tight * u);
+    const size = sizeOf(spot, t, r, u), c = Math.cos(WAVE.tight * u);
     w.h += size * c;
     const rise = size * ((-2 * u * c) / WAVE.wide ** 2 - WAVE.tight * Math.sin(WAVE.tight * u)) / Math.max(r, 0.5);
     w.sx += rise * dx; w.sz += rise * dz;
   }
-  if (w.h || w.sx || w.sz) { const v = Math.max(0, Math.min(1, room / WAVE.shoal)), low = WAVE.edge + (1 - WAVE.edge) * v * v * (3 - 2 * v); w.h *= low; w.sx *= low; w.sz *= low; }
+  if (w.h || w.sx || w.sz) { const low = lowAt(room); w.h *= low; w.sx *= low; w.sz *= low; }
   w.h += hh * much; w.sx += sx * much; w.sz += sz * much;
   return w;
+}
+/** The height that `swell` gives, for a third of the work. Wakes and drops ask for it at hundreds of places in each picture. */
+export function waterAt(falls: readonly Fall[], x: number, z: number, room: number, ago = 0) {
+  let ice = 0, sea = 0;
+  for (let n = 0; n < falls.length; n++) {
+    const f = falls[n]!, t = f.t - ago;
+    if (f.sea) { const much = f.open ? f.open(x, z) : 1; if (much) sea = seaHigh(f.sea, t, x, z) * much; continue; }
+    if (t <= 0) continue;
+    const dx = x - f.spot.x, dz = z - f.spot.z, r = Math.sqrt(dx * dx + dz * dz), u = r - WAVE.speed * t;
+    if (Math.abs(u) <= WAVE.wide * 2.6) ice += sizeOf(f.spot, t, r, u) * Math.cos(WAVE.tight * u);
+  }
+  return (ice && ice * lowAt(room)) + sea;
 }
 /** How far ice that has just fallen keeps boats away, and for how long. */
 export const BLOCK = { radius: 4.6, seconds: 5 } as const;
