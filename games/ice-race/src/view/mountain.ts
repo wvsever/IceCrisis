@@ -2,13 +2,14 @@
  * The mountains around a course: ranges cut by water and ice, with ridges, spurs, gullies and flat tops, and the material that lies on them.
  * They stand for walls of a thousand metres that are some kilometres away; here everything is about an eighth of that size, and as much nearer.
  */
-import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, Sphere } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3 } from 'three';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node } from 'three/webgpu';
 import { abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, length, max, mix, normalize, normalView, normalWorldGeometry, output, positionWorld, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { horizon, shownOf, SUN as SUNLIGHT } from './film.ts';
 import { clouds } from './frozen.ts';
 
-const SUN = SUNLIGHT.toArray();
+/** What another game may want otherwise: where the sun stands, how far the ranges are turned around the upright, which way they leave open to the sea, over what angles they begin beside it, and how far from the middle anyone comes. */
+export interface Range { sun?: Vector3; turn?: number; open?: number; ends?: readonly [number, number]; wide?: number }
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Slopes at the corners of the noise below. */
 const TURN = Float32Array.from({ length: 512 }, (_, n) => (n & 1 ? Math.sin : Math.cos)(((n >> 1) * 2.399963) % 6.283185));
@@ -30,10 +31,10 @@ const radius = (j: number, step = STEP) => NEAR * Math.exp(j * step);
 const cos = Float32Array.from({ length: I }, (_, i) => Math.cos(i * STEP)), sin = Float32Array.from({ length: I }, (_, i) => Math.sin(i * STEP)), ring = Float32Array.from({ length: J }, (_, j) => radius(j));
 
 /** Heights of the land before water has run over it, and how much of it is mountain. */
-function plain(wide: number, long: number) {
-  const step = (Math.PI * 2) / wide, high = new Float32Array(wide * long), lift = new Float32Array(wide * long), toSun = Math.atan2(SUN[2], SUN[0]);
+function plain(wide: number, long: number, { open: way, ends = [0.42, 1.05] }: Range) {
+  const step = (Math.PI * 2) / wide, high = new Float32Array(wide * long), lift = new Float32Array(wide * long), toSun = way ?? Math.atan2(SUNLIGHT.z, SUNLIGHT.x);
   const column = (i: number) => {
-    const a = i * step, c = Math.cos(a), s = Math.sin(a), off = Math.abs(Math.atan2(Math.sin(a - toSun), Math.cos(a - toSun))), open = smooth(0.42, 1.05, off);
+    const a = i * step, c = Math.cos(a), s = Math.sin(a), off = Math.abs(Math.atan2(Math.sin(a - toSun), Math.cos(a - toSun))), open = smooth(ends[0], ends[1], off);
     if (open <= 0) return;
     // The shore comes nearer and draws back, and the ranges are higher in some places than in others.
     const shore = 318 + 62 * roll(c * 2.6 + 4, s * 2.6, 31) + 26 * roll(c * 8, s * 8 + 9, 32), tall = 0.8 + 0.5 * roll(c * 1.7 + 8, s * 1.7 + 3, 33);
@@ -104,8 +105,8 @@ function erode(high: Float32Array, lift: Float32Array, wide: number, long: numbe
 /** Hard beds and soft ones, from low to high: how steep each can stand. Their thickness differs, or a mountain looks like a pile of planks. */
 const BEDS = [1.9, 1.9, 0.75, 1.6, 0.9, 1.9, 1.9, 1.9, 0.7, 1.3, 1.9, 0.8, 1.9, 1.9, 1.1, 0.7, 1.9, 1.5, 0.8, 1.9, 1.9, 1.9, 0.75, 1.9];
 /** The land as it stands now: its heights. */
-export function relief() {
-  const half = I / 2, across = J / 2 + 1, coarse = plain(half, across);
+export function relief(range: Range = {}) {
+  const half = I / 2, across = J / 2 + 1, coarse = plain(half, across, range);
   erode(coarse.high, coarse.lift, half, across, 6, 2, 14.5, 0.12, (h) => 0.5 + 0.85 * smooth(5, 60, h));
   // Some of the land was a plain before the ice came: there the tops are cut off level and wide, under a cap of snow.
   const level = (j: number) => { for (let i = 0, n = j * half; i < half; i++, n++) if (coarse.high[n]! > 40) {
@@ -138,8 +139,8 @@ export function relief() {
 }
 
 /** Shadows of other mountains and the light of the sky, at every other place: both change slowly. */
-function daylight(high: Float32Array) {
-  const half = I / 2, across = J / 2, sun = new Float32Array(half * across), sky = new Float32Array(half * across), flat = Math.sqrt(SUN[0] ** 2 + SUN[2] ** 2), sx = SUN[0] / flat, sz = SUN[2] / flat, climb = SUN[1] / flat;
+function daylight(high: Float32Array, SUN: readonly number[]) {
+  const half = I / 2, across = J / 2, sun = new Float32Array(half * across), sky = new Float32Array(half * across), flat = Math.sqrt(SUN[0]! ** 2 + SUN[2]! ** 2), sx = SUN[0]! / flat, sz = SUN[2]! / flat, climb = SUN[1]! / flat;
   const row = (q: number) => { for (let p = 0, n = q * half; p < half; p++, n++) {
     const i = p * 2, j = q * 2, here = high[j * I + i]!; if (here <= 0) { sun[n] = sky[n] = 1; continue; }
     // Follow the way to the sun over the grid.
@@ -160,11 +161,11 @@ function daylight(high: Float32Array) {
 }
 
 /** What of the land can be seen from the course, with the light that reaches it. */
-function shape() {
-  const high = relief(), { sun, sky } = daylight(high), count = I * J, place = new Int32Array(count).fill(-1), from = new Int32Array(count), FOOT = 1.5; let used = 0;
+function shape(range: Range) {
+  const { turn = 0, wide: WIDE = 175 } = range, toSun = (range.sun ?? SUNLIGHT).clone().applyAxisAngle(new Vector3(0, 1, 0), -turn), high = relief(range), { sun, sky } = daylight(high, toSun.toArray()), count = I * J, place = new Int32Array(count).fill(-1), from = new Int32Array(count), FOOT = 1.5; let used = 0;
   const X = new Float32Array(count), Z = new Float32Array(count); for (let j = 0, n = 0; j < J; j++) for (let i = 0; i < I; i++, n++) { X[n] = cos[i]! * ring[j]!; Z[n] = sin[i]! * ring[j]!; }
   // Nobody comes further than this from the middle of the course, or higher: faces that look away from all of that are left out.
-  const WIDE = 175, UP = 40, SPAN = I / PARTS, corners = new Uint32Array(SPAN * J * 6), indices: Uint32Array[] = [], boxes: Box3[] = []; let many = 0;
+  const UP = 40, SPAN = I / PARTS, corners = new Uint32Array(SPAN * J * 6), indices: Uint32Array[] = [], boxes: Box3[] = []; let many = 0;
   const seen = (a: number, b: number, c: number) => {
     const ax = X[a]!, ay = high[a]! - FOOT, az = Z[a]!, ux = X[b]! - ax, uy = high[b]! - FOOT - ay, uz = Z[b]! - az, vx = X[c]! - ax, vy = high[c]! - FOOT - ay, vz = Z[c]! - az, nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     if (WIDE * Math.sqrt(nx * nx + nz * nz) + ny * UP - nx * ax - ny * ay - nz * az <= 0) return;
@@ -216,7 +217,7 @@ class Lit extends PhysicalLightingModel {
 class Rock extends MeshStandardNodeMaterial { override setupLightingModel() { return new Lit(); } }
 
 /** Broad faces of rock and calm fields of snow, and the air in between. Seven samples of the smooth picture of the ice: anything finer than this shows as a pattern from afar. */
-function material() {
+function material(SUN: readonly [number, number, number]) {
   const m = new Rock({ metalness: 0 }); m.name = 'mountain'; m.fog = false;
   const world = positionWorld, wn = normalize(normalWorldGeometry).toVar(), light = varying(attribute<'vec4'>('light', 'vec4')).toVar(), map = clouds();
   // Seen from the side: x or z runs along the face, whichever it faces less.
@@ -249,5 +250,5 @@ function material() {
 }
 
 let made: BufferGeometry[] | null = null;
-/** The mountains, made once and used by every course. */
-export function mountains() { const all = new Group(), m = material(); all.name = 'mountains'; for (const g of made ??= shape()) all.add(new Mesh(g, m)); return all; }
+/** The mountains, made once and used by every course. With a `range` of its own another game has them in its own light. */
+export function mountains(range?: Range) { const all = new Group(), m = material((range?.sun ?? SUNLIGHT).toArray()); all.name = 'mountains'; all.rotation.y = range?.turn ?? 0; for (const g of range ? shape(range) : made ??= shape({})) all.add(new Mesh(g, m)); return all; }
