@@ -4,7 +4,7 @@ Shared environmental asset development and qualification for [Arctic Leap](../ga
 
 **Status:** development pipeline (milestones M1 to M4, DEV only). Contracts, lifecycle guards, producers, scene composition and an isolated WebGPU runtime exist and build the first reference fjord from original synthetic terrain, and a second scene with generated houses, ships, drilling platforms and harbour scenery. One result is in a game: the owner allowed [five pictures of the fjord](../games/arctic-leap/docs/owner-approved-models.md#pictures-of-the-distant-land) as the distant land of Arctic Leap. No surveyed data, registered assets, production authority or other game integration exists, and nothing has been independently accepted. Evidence so far comes from a software WebGPU adapter, not from physical graphics hardware. No production publication or release use is authorized by merging these files.
 
-**Direction of the owner, 31 December 2026:** all games are in development, no release is planned, and the games should make full use of the Factory for photographic visuals. DEV content may therefore be used in development builds of every 3D game. The guard does not allow that yet; see [use in development builds](docs/lifecycle.md#use-in-development-builds-of-the-games).
+**Direction of the owner, 31 December 2026:** all games are in development, no release is planned, and the games should make full use of the Factory for photographic visuals. DEV content may therefore be used in development builds of every 3D game. The two games on foot do so since step V0; see [use in development builds](docs/lifecycle.md#use-in-development-builds-of-the-games).
 
 ## Start here
 

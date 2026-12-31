@@ -21,9 +21,11 @@ export function newDomainValue(w, head, backend) {
       afterDraw:account('ready',16,1,2,2,76),afterLoss:account('lost',0,0,2,2,76),
       replacement:account('ready',0,0,0,0,0),replacementFeatures:['timestamp-query'],scheduleValidation:null,
       schedule:{order:['add','multiply'],plan:{runs:3,lastTick:3},value:159,enabled:true,
-        baseline:account('ready',40,4,0,0,40),afterRuns:account('ready',40,4,6,0,40),
-        afterRelease:account('ready',32,2,7,0,40),timing:{status:'available',pending:0,discarded:0,samples:1,skipped:1,last:{label:'add',milliseconds:0.1}}},
-      scheduleDisposed:account('disposed',0,0,7,0,40),fallbackCompute:false,staleRejected:true,replacementDevice:true}};
+        baseline:account('ready',40,4,0,0,40),afterRuns:account('ready',40,4,3,0,40),
+        afterRelease:account('ready',32,2,4,0,40),timing:{status:'available',pending:0,discarded:0,samples:1,skipped:1,last:{label:'add',milliseconds:0.1}}},
+      residentValidation:null,resident:{baseline:account('ready',80,5,4,0,80),
+        ...Object.fromEntries([['first',9,[2581,3245,3189,2589]],['replay',15,[2581,3245,3189,2589]],['alternate',21,[3221,2557,2613,3213]]].map(([key,n,values])=>[key,{cursor:{tick:5,activeIndex:1,initialized:true,disposed:false},beforeRead:account('ready',80,5,n,0,80),values}]))},
+      residentReleased:account('ready',32,2,22,0,80),scheduleDisposed:account('disposed',0,0,22,0,80),fallbackCompute:false,staleRejected:true,replacementDevice:true}};
   }
   if (w.pb09) return syntheticPb09(head, backend);
   if (w.playableNight) {

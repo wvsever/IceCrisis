@@ -14,10 +14,11 @@ Independent review must use a distinct authorized identity and original evidence
 
 ## Use in development builds of the games
 
-Decided by the owner on 31 December 2026; to be implemented, together with its tests, before the first game uses it.
+Decided by the owner on 31 December 2026. It exists for the two games on foot, with tests; how to use it is in the [runtime](../runtime/README.md#a-landscape-in-a-game).
 
 - A game may load DEV content only in a build that is asked for as a development build. The ordinary default of the build command decides nothing silently: the page and the build record say which kind it is.
 - The package names scene, assets, exact revisions, producer commit and the SHA-256 of every file. The game checks them before use and stops with a clear message when something is missing, wrong or revoked.
-- A release build refuses all of it, as today. `tests/release_guard.py` keeps its negative tests and gets new ones for the development route: marked build accepted, unmarked build refused, changed byte refused, revoked revision refused.
+- A development build is written to `dist-development/`, never to `dist/`, and never committed. `af_contracts verify-development` checks it.
+- A release build refuses all of it, as before. `tests/release_guard.py` keeps its negative tests and has others for this route: marked build accepted, unmarked build refused, changed, missing or extra file refused, revoked revision refused.
 - Generated packages stay out of Git unless they go through the lossless transfer.
 - This changes no stage. DEV stays DEV, and PRD stays empty until a separate decision.

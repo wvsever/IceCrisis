@@ -11,14 +11,16 @@ on:
           - sampling-threads
           - parallel-workers
           - denoise-adaptive
+          - inspection-profiles
         default: persistence
   push:
     branches:
-      - perf/02-denoise-adaptive
+      - perf/02-inspection-profiles
     paths:
       - '.github/workflows/arctic-perf02-render-qualification.yml'
       - 'games/arctic-leap/factory/pb11_render_benchmark.py'
       - 'games/arctic-leap/factory/pb11_parallel_render_benchmark.py'
+      - 'games/arctic-leap/factory/pb11_inspect_saved.py'
 
 permissions:
   contents: read
@@ -37,7 +39,7 @@ jobs:
       BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
       SOURCE_HEAD: '5fed6fa04f7a75893c827d785e270477f853a407'
       SOURCE_ARTIFACT: '18250150747'
-      EXPERIMENT_SUITE: ${{ inputs.suite || 'denoise-adaptive' }}
+      EXPERIMENT_SUITE: ${{ inputs.suite || 'inspection-profiles' }}
       SOURCE_ARCHIVE_SHA256: '6d19add739ce3254de299fa31eb43603e86cbf1e6f09bf11bfea7b9403cde3bd'
     steps:
       - uses: actions/checkout@v4
@@ -93,6 +95,7 @@ jobs:
               stream.write(f"ASSEMBLY_ROOT={integrated[0]}\n")
           PY
       - name: Execute counterbalanced matched render trials
+        if: env.EXPERIMENT_SUITE != 'inspection-profiles'
         shell: bash
         run: |
           set -euo pipefail
@@ -142,6 +145,7 @@ jobs:
               --threads "$trial_threads" "${args[@]}" 2>&1 | tee "$evidence/$trial.log"
           done
       - name: Summarize measured trials
+        if: env.EXPERIMENT_SUITE != 'inspection-profiles'
         shell: bash
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
@@ -160,6 +164,51 @@ jobs:
               identical = sum(p["decodedPixelsIdentical"] for p in pairs)
               print(f"| {name} | {a:.2f} | {b:.2f} | {a/b:.3f}x | {identical}/24 | {r['candidateProfile']} |")
           print("\nReview original images and investigate every nonidentical pair before adoption.")
+          PY
+      - name: Exercise standalone saved-master inspection profiles
+        if: env.EXPERIMENT_SUITE == 'inspection-profiles'
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/perf02"
+          mkdir -p "$evidence"
+          for profile in reference fast-preview; do
+            "$BLENDER_BIN" -b --factory-startup --disable-autoexec --python-exit-code 1 \
+              -P games/arctic-leap/factory/pb11_inspect_saved.py -- \
+              --expected-head "$GITHUB_SHA" --source-head "$SOURCE_HEAD" \
+              --assembly-root "$ASSEMBLY_ROOT" --out "$evidence/$profile" \
+              --profile "$profile" 2>&1 | tee "$evidence/$profile.log"
+          done
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "perf02"
+          reports = {}
+          print("## Saved-master inspection profiles (not qualification)")
+          for profile in ("reference", "fast-preview"):
+              r = json.loads((root / profile / "inspection.json").read_text())
+              assert r["profile"] == profile and r["head"] == os.environ["GITHUB_SHA"]
+              assert r["sourceHead"] == os.environ["SOURCE_HEAD"]
+              assert all(r[k] is False for k in ("qualification", "artisticAcceptance", "stagePromotionAuthorized"))
+              assert set(r["variants"]) == {"integrated", "frost"}
+              for variant, v in r["variants"].items():
+                  assert v["facts"]["profile"] == "perf02-" + profile + "-v1"
+                  assert v["facts"]["qualification"] is False
+                  assert v["denoisingPrefilter"] == ("FAST" if profile == "fast-preview" else "ACCURATE")
+                  files = v["facts"]["files"]
+                  assert len(files) == 12
+                  for name, info in files.items():
+                      p = root / profile / variant / "renders" / name
+                      assert p.stat().st_size == info["bytes"]
+                      assert hashlib.sha256(p.read_bytes()).hexdigest() == info["sha256"]
+              reports[profile] = r
+              print(f"- {profile}: {r['wallSeconds']:.2f} seconds, 24 original PNGs.")
+          for variant in ("integrated", "frost"):
+              a, b = (reports[p]["variants"][variant] for p in ("reference", "fast-preview"))
+              assert a["masterSHA256"] == b["masterSHA256"]
+              for key in ("views", "lights", "resolution"):
+                  assert a["facts"][key] == b["facts"][key]
+          print("Both manifests explicitly prohibit qualification and stage promotion.")
           PY
       - name: Upload original matched PNGs and diagnostics
         if: always()

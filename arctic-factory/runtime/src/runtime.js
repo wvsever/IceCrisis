@@ -1,14 +1,13 @@
 // The isolated scene: verified package in, rendered fixed-camera frames and a receipt out.
-import { Box3, Group, InstancedMesh, LoadingManager, Matrix4, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Box3, Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { BackendError, gpuIdle, startRenderer } from './backend.js';
 import { normalizeLighting } from './lighting.js';
-import { chooseLevel, distanceToBox, parseLodNode, summarizeLods } from './lod.js';
-import { MATERIAL_NAMES, PLACED_ROCK, createMaterials, createSnowField, createTexture, normalizeMaterials } from './materials.js';
-import { createCellTexture, createNoiseTexture, createWaveTexture } from './noise.js';
-import { STRUCTURE_MATERIAL, createSurfaceTextures, normalizeSurfaces } from './structure.js';
+import { readContent } from './content.js';
+import { chooseLevel, distanceToBox, summarizeLods } from './lod.js';
+import { createNoiseTexture, createWaveTexture } from './noise.js';
+import { STRUCTURE_MATERIAL } from './structure.js';
 import { createSun, shadowReceiver } from './shadows.js';
 import { createAtmosphere } from './sky.js';
 import { createWater } from './water.js';
@@ -25,13 +24,6 @@ const syncDepthMode = (renderer, camera) => {
 /** Floes, bergs and brash: small closed pieces of ice across the waterline. Glacier tiles are open sheets hundreds of metres wide. */
 const isAfloat = ({ material, geometry: { boundingBox: { min, max } } }) =>
   /ice$/.test(material.name) && min.y < 0 && Math.max(max.x - min.x, max.z - min.z) < 120;
-
-const parseGlb = bytes => {
-  const manager = new LoadingManager();
-  // The GLB gate already refuses URIs; this makes any request from the parser impossible as well.
-  manager.setURLModifier(url => { throw new Error(`GLB tried to load ${url}`); });
-  return new GLTFLoader(manager).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
-};
 
 /**
  * Creates the runtime for a package returned by loadScenePackage().
@@ -50,7 +42,8 @@ export async function createRuntime(pkg, options) {
   }));
 
   const software = backend.adapter?.isFallbackAdapter === true || /swiftshader|llvmpipe/i.test(`${backend.adapter?.architecture} ${backend.adapter?.description}`);
-  let sampling = null;
+  // CPU rasterisers pay for every anisotropic tap; hardware barely does.
+  const sampling = { anisotropy: options.anisotropy ?? (software ? 4 : 8) };
   const owned = { textures: [], geometries: new Set(), materials: null, atmosphere: null, water: null, sun: null };
   const dispose = () => {
     if (state === 'disposed') return;
@@ -65,107 +58,11 @@ export async function createRuntime(pkg, options) {
 
   try {
     const scene = new Scene();
-    const file = role => {
-      const found = [];
-      for (const a of pkg.assets.values()) for (const f of a.files.values()) if (f.role === role) found.push([a, f]);
-      return found;
-    };
-
     const sun = owned.sun = createSun({ mapSize: shadowMapSize });
 
-    // Materials
-    const snowy = new Set(); // assets whose snow comes from their own map
-    // One table of landscape materials, and at most one of structure surfaces, told apart by surfaceIndex.
-    const tables = file('material-table').map(([asset, table]) => ({ asset, json: pkg.json(table.bytes), folder: table.path.slice(0, table.path.lastIndexOf('/') + 1) }));
-    const ofSurfaces = t => t.json.materials?.some?.(m => m.surfaceIndex !== undefined) ?? false;
-    const [landscape, ...extra] = tables.filter(t => !ofSurfaces(t)), [surfaceSet, ...more] = tables.filter(ofSurfaces);
-    if (!landscape || extra.length || more.length) throw new Error(`Expected one material table and at most one surface table, found ${tables.length}`);
-    const { asset: materialAsset, folder } = landscape;
-    const specs = normalizeMaterials(landscape.json);
     const noise = createNoiseTexture(), waves = createWaveTexture();
-    const stones = createCellTexture(), flakes = createCellTexture({ cells: 9, seed: 23, tilt: 0.45, dish: -0.55, edge: 0.7, rim: 0.12 });
-    owned.textures.push(noise, waves, stones, flakes);
-    await lap('texturesMs', async () => {
-      // CPU rasterisers pay for every anisotropic tap; hardware barely does.
-      const anisotropy = options.anisotropy ?? (software ? 4 : 8);
-      stones.anisotropy = flakes.anisotropy = anisotropy;
-      sampling = { anisotropy };
-      const maps = new Map();
-      for (const [name, spec] of specs) {
-        const set = {};
-        for (const [key, path] of Object.entries(spec.maps)) {
-          const f = materialAsset.files.get(folder + path);
-          if (!f) throw new Error(`Material map ${path} is not in ${materialAsset.descriptor.assetId}`);
-          set[key] = await createTexture(f.bytes, key === 'baseColor', `${name}/${key}`, anisotropy);
-          owned.textures.push(set[key]);
-        }
-        maps.set(name, set);
-      }
-      let structures = null;
-      if (surfaceSet) {
-        structures = await createSurfaceTextures(normalizeSurfaces(surfaceSet.json), path => {
-          const f = surfaceSet.asset.files.get(surfaceSet.folder + path);
-          if (!f) throw new Error(`Surface map ${path} is not in ${surfaceSet.asset.descriptor.assetId}`);
-          return f.bytes;
-        }, anisotropy);
-        owned.textures.push(...Object.values(structures));
-      }
-      const snowMaps = file('metadata').map(([a, f]) => [a, pkg.json(f.bytes).snowMap]).filter(([, map]) => map);
-      if (snowMaps.length > 1) throw new Error(`Expected at most one snow map, found ${snowMaps.length}`);
-      let snowField = null;
-      for (const [a, map] of snowMaps) {
-        const read = record => {
-          const f = a.files.get(record?.path?.slice(a.descriptor.assetId.length + 1));
-          if (!f) throw new Error(`Snow map ${record?.path} is not in ${a.descriptor.assetId}`);
-          return f.bytes;
-        };
-        snowField = await createSnowField(map, read(map), read(map.ground), anisotropy);
-        owned.textures.push(snowField.snow, snowField.ground);
-        snowy.add(a.descriptor.assetId);
-      }
-      owned.materials = createMaterials(specs, maps, { noise, stones, flakes, structures, snowField }, { shadowPosition: shadowReceiver(sun.shadow) });
-    });
-
-    // Geometry: <assetId>/<part> -> level -> { mesh, error, box }
-    const parts = new Map();
-    await lap('geometryMs', async () => {
-      for (const [assetId, a] of pkg.assets) {
-        if (!a.descriptor.geometry) continue;
-        const nodes = new Map();
-        for (const f of a.files.values()) {
-          if (f.role !== 'runtime-glb') continue;
-          const gltf = await parseGlb(f.bytes);
-          gltf.scene.updateMatrixWorld(true);
-          gltf.scene.traverse(o => { if (parseLodNode(o.userData.name)) nodes.set(`${f.path}#${o.userData.name}`, o); });
-        }
-        for (const { part, lods } of a.descriptor.geometry.parts) {
-          const levels = new Map();
-          for (const l of lods) {
-            const node = nodes.get(`${l.file}#${l.node}`), parsed = parseLodNode(l.node);
-            if (!node || parsed?.assetId !== assetId || parsed.part !== part || parsed.lod !== l.level) throw new Error(`${assetId}: node ${l.node} is not in ${l.file}`);
-            const meshes = [];
-            node.traverse(o => { if (o.isMesh) meshes.push(o); });
-            for (const mesh of meshes) {
-              const name = mesh.material.name;
-              if (name === STRUCTURE_MATERIAL) {
-                const tint = mesh.geometry.getAttribute('_aftint');
-                if (!owned.materials.has(name)) throw new Error(`${l.node}: the scene has no surface table`);
-                if (!tint || tint.itemSize !== 4 || !tint.normalized || !mesh.geometry.getAttribute('uv')) throw new Error(`${l.node}: _AFTINT must be a normalized VEC4, with TEXCOORD_0`);
-              } else if (!MATERIAL_NAMES.includes(name)) throw new Error(`${l.node}: unknown material ${name}`);
-              // GLTFLoader lowercases custom attributes, so _AFMASK arrives as _afmask.
-              const mask = mesh.geometry.getAttribute('_afmask');
-              if (!mask || mask.itemSize !== 4 || !mask.normalized) throw new Error(`${l.node}: _AFMASK must be a normalized VEC4`);
-              if (!mesh.geometry.getAttribute('normal')) throw new Error(`${l.node}: normals missing`);
-              owned.geometries.add(mesh.geometry);
-              mesh.material.dispose();
-              mesh.material = (name === 'af-rock' && !snowy.has(assetId) && owned.materials.get(PLACED_ROCK)) || owned.materials.get(name);
-            }
-            levels.set(l.level, { node, meshes, error: l.geometricErrorMetres, bounds: l.bounds });
-          }
-          parts.set(`${assetId}/${part}`, levels);
-        }
-      }
-    });
+    owned.textures.push(noise, waves);
+    const parts = await readContent(pkg, owned, { lap, noise, anisotropy: sampling.anisotropy, shadowPosition: shadowReceiver(sun.shadow) });
 
     const instances = pkg.scene.instances.map(instance => {
       const levels = parts.get(instance.node);

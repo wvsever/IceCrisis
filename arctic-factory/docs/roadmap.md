@@ -31,8 +31,8 @@ AF-ARCH, AF-DATA, AF-CI and AF-QA can begin immediately on contracts, source rev
 
 | Step | Owner | Result |
 | --- | --- | --- |
-| G0 | AF-ARCH, AF-CI | Development route in guard and packager, with tests |
-| G1 | AF-INT | One berg in both games on foot, from a verified package |
+| G0 | AF-ARCH, AF-CI | Development route in guard and packager, with tests. Done for the games on foot |
+| G1 | AF-INT | One berg in both games on foot, from a verified package. Done with the whole of AF-LANDSCAPE-001: each game lies at its own place in it |
 | G2 | AF-MAT | Close-up snow, sea ice, broken edge, wet rim and slush at two metres |
 | G3 | AF-PROD | Eight bergs, ridge and edge kits, rocky shore, snow shelter, ice hollow, camp remains |
 | G4 | AF-COMP | Two compositions: glacier bay for Last Bear Standing, way home for Arctic Rescue; five light states that blend |

@@ -36,6 +36,16 @@ class DefectRecordTests(unittest.TestCase):
         self.assertEqual(verify_record(record, data, self.now)['localOriginal'], 'VERIFIED_BYTES')
         self.assertEqual(record['acceptance'], 'NOT_ASSESSED')
 
+    def test_distinct_workflow_and_game_commits(self):
+        self.manifest["workflowHead"] = "f"*40
+        self.manifest["selectionVerification"] = "EXPECTED_DEV_SELECTION_MATCHED"
+        self.manifest["expectedSelection"] = {"gameCommit": self.manifest["checkout"]}
+        record, data = self.record()
+        self.assertEqual(record["workflowHead"], "f"*40)
+        self.assertEqual(record["checkout"], "a"*40)
+        self.assertEqual(record["expectedSelection"], self.manifest["expectedSelection"])
+        self.assertEqual(verify_record(record, data, self.now)["localOriginal"], "VERIFIED_BYTES")
+
     def test_retained_original_after_expiry(self):
         record, data = self.record()
         result = verify_record(record, data, datetime(2027, 1, 7, tzinfo=timezone.utc))

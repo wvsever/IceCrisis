@@ -7,7 +7,7 @@ if (process.env.PB10_BEAR_STAGE !== 'DEV') throw Error('Explicit DEV required fo
 const { webServer, ...config } = base;
 export default defineConfig({
   ...config,
-  testMatch: '**/pb10-presentation.spec.mjs',
+  testMatch: ['**/pb10-presentation.spec.mjs', '**/fr2-09-material.review.mjs'],
   outputDir: './frost-lighting-results',
   reporter: [['list'], ['json', { outputFile: 'frost-lighting-results/playwright.json' }]],
 });

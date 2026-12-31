@@ -4,11 +4,13 @@ on:
     paths:
       - 'remote-factory/**'
       - '.github/workflows/remote-factory-*.yml'
+      - '.github/workflows/arctic-leap-visual-playtesting.yml'
   push:
     branches: [main]
     paths:
       - 'remote-factory/**'
       - '.github/workflows/remote-factory-*.yml'
+      - '.github/workflows/arctic-leap-visual-playtesting.yml'
 permissions:
   contents: read
 jobs:
@@ -24,4 +26,4 @@ jobs:
         working-directory: remote-factory/contracts
         run: |
           python3 -m pip install -r requirements.txt
-          python3 -m unittest -v test_contracts test_route
+          python3 -m unittest -v test_contracts test_route test_dispatch_transport

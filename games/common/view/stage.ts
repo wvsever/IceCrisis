@@ -1,4 +1,4 @@
-import { DirectionalLight, Group, HemisphereLight, Mesh, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
+import { DirectionalLight, Group, HemisphereLight, Mesh, type Object3D, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, SphereGeometry, Vector3 } from 'three';
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
 import { NOISE } from '../../ice-race/src/view/noise.ts';
 import { skyMaterial } from '../../ice-race/src/view/sky.ts';
@@ -13,7 +13,7 @@ import { seaHeight, seaTime } from './swell.ts';
 import { weather } from './coat.ts';
 import { Tracks } from './tracks.ts';
 import { waterMaterial, wind } from './water.ts';
-import { around, setWeather, veil } from './weather.ts';
+import { around, setWeather, sight, veil } from './weather.ts';
 
 /** Sky, light, sea, ice and snow: what both games have around their bears. */
 export class Stage {
@@ -36,6 +36,11 @@ export class Stage {
   /** Icebergs that stand still: x, z, size and turn of each. */
   bergs(models: Models, places: readonly (readonly [number, number, number, number])[]) {
     for (const [x, z, size, turn] of places) { const b = models.berg.clone(); b.position.set(x, -0.4, z); b.scale.setScalar(size); b.rotation.y = turn; b.traverse((o) => { if (o instanceof Mesh) o.castShadow = o.receiveShadow = true; }); this.scenery.add(b); }
+  }
+  /** Real land up to the horizon, in place of the icebergs. The sea then reaches further too, and the air is clear. */
+  wide(land: Object3D, camera: PerspectiveCamera) {
+    this.scenery.clear(); this.scenery.add(land); sight.land = true; const far = new Mesh(new RingGeometry(690, 13_000, 96, 6), this.sea.material); far.rotation.x = -Math.PI / 2; far.position.y = -0.2; this.scenery.add(far);
+    camera.near = 0.2; camera.far = 16_000; camera.updateProjectionMatrix();
   }
   /** `storm` is 0 to 1. */
   update(seconds: number, passed: number, camera: PerspectiveCamera, focus: Vector3, storm: number, quality: number) {
