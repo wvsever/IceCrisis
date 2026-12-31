@@ -142,32 +142,69 @@ class Shore:
         return out
 
 
+def _void(a):
+    """Positions as sortable keys; adding zero turns -0 into 0."""
+    return np.ascontiguousarray(a + F(0)).view("V12").ravel()
+
+
+def folded(p, q, tri):
+    """Triangles that moving the points p to q has turned over, tipped by more than 75 degrees or drawn out threefold."""
+    def cross(v):
+        a, b, c = (v[tri[:, k]].astype(np.float64) for k in range(3))
+        return np.cross(b - a, c - a)
+    n, m = cross(p), cross(q); a, b = np.sqrt((n * n).sum(1)), np.sqrt((m * m).sum(1))
+    return ((n * m).sum(1) < .26 * a * b) | (b > 3 * a)
+
+
+def settle(p, move, tri, free, rounds=100):
+    """Even out the displacement ``move`` (n, 3) where it would fold the surface p, until no triangle is folded.
+
+    Points pushed along bent normals cross where they converge.  Points that move alike keep their order, so each
+    round gives the corners of a bad triangle the mean displacement around them.  Points that are not ``free`` stay.
+    """
+    move = move.astype(np.float64); e = np.concatenate([tri, tri[:, [1, 2, 0]], tri[:, [2, 0, 1]]])[:, :2]
+    for turn in range(rounds):
+        bad = folded(p, (p + move).astype(F), tri)
+        if not bad.any():
+            break
+        hit = np.zeros(len(p), bool); hit[tri[bad]] = True
+        near = hit.copy()
+        for _ in range(1 + turn // 12):                                            # a ring more, or the edge of the patch folds
+            near[e[near[e[:, 0]], 1]] = True
+        near &= free
+        k = near[e[:, 0]]; a, b = e[k].T; count = np.bincount(a, minlength=len(p)) + 1.0
+        mean = np.stack([np.bincount(a, move[b, c], len(p)) + move[:, c] for c in range(3)], 1) / count[:, None]
+        move[near] = mean[near]
+    return move.astype(F)
+
+
 def refine_levels(levels, shore):
     """Refine all meshes of all levels in place; returns the names of the parts that changed."""
-    changed, before = set(), []
+    changed, work = set(), []
     for k, meshes in enumerate(levels):
         for m in meshes:
             if not (shore.weight(m.positions) > 0).any():
                 continue
             p, tri, (uv, c), n = shore.split(m.positions, m.indices, k > 0, [m.uvs, m.colors], m.normals)
-            h = shore.relief(p); q = p + h[:, None] * n
+            h = shore.relief(p)
             c = c.copy(); c[:, 1] = c[:, 1] * (1 - F(.45) * smoothstep(-.35, -1.3, h)) + F(.5)       # less sky reaches the joints
-            m.positions, m.indices, m.uvs, m.colors, m.normals = np.ascontiguousarray(q), tri.astype(np.uint32), uv, c, n
-            before.append((k, m, shore.weight(p) > 0)); changed.add(m.name.rsplit("/", 1)[0])
-    fine = [(m, w) for k, m, w in before if k == 0]
+            m.indices, m.uvs, m.colors, m.normals = tri.astype(np.uint32), uv, c, n
+            work.append((k, m, p, h[:, None] * n, shore.weight(p) > 0)); changed.add(m.name.rsplit("/", 1)[0])
+    fine = [w[1:] for w in work if w[0] == 0]
     if not fine:
         return changed
-    # one set of normals for the welded LOD0 surface, looked up by position in every tile and level
-    void = lambda a: np.ascontiguousarray(a + F(0)).view("V12").ravel()
-    keys, inv = np.unique(np.concatenate([void(m.positions) for m, _ in fine]), return_inverse=True)
-    off = np.cumsum([0] + [len(m.positions) for m, _ in fine])
-    tri = inv.reshape(-1)[np.concatenate([m.indices.astype(np.int64) + o for (m, _), o in zip(fine, off)])]
-    first = np.frombuffer(keys.tobytes(), F).reshape(-1, 3)
-    normal = vertex_normals(first, tri)
-    for _, m, w in before:
-        i = np.searchsorted(keys, void(m.positions[w]))
-        if not (keys[np.minimum(i, len(keys) - 1)] == void(m.positions[w])).all():
+    # displacement and normals of the welded LOD0 surface, looked up by the undisplaced position in every tile and level
+    keys, first, inv = np.unique(np.concatenate([_void(p) for _, p, _, _ in fine]), return_index=True, return_inverse=True)
+    off = np.cumsum([0] + [len(p) for _, p, _, _ in fine])
+    tri = inv.reshape(-1)[np.concatenate([m.indices.astype(np.int64) + o for (m, *_), o in zip(fine, off)])]
+    p, move, free = (np.concatenate([f[i] for f in fine])[first] for i in (1, 2, 3))
+    move = settle(p, move, tri, free)
+    normal = vertex_normals(p + move, tri)
+    for _, m, q, _, w in work:
+        i = np.searchsorted(keys, _void(q[w]))
+        if not (keys[np.minimum(i, len(keys) - 1)] == _void(q[w])).all():
             raise RuntimeError(f"{m.name}: a vertex is not part of LOD0")
+        q = q.copy(); q[w] += move[i]; m.positions = np.ascontiguousarray(q)
         m.normals = m.normals.copy(); m.normals[w] = normal[i]
     return changed
 

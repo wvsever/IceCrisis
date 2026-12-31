@@ -337,6 +337,24 @@ class Foreshore(Fixture):
         self.assertEqual(rows(a[0], a[3]), rows(b_[0], b_[3])); self.assertGreater(a[0][:, 1].max(), 4.5)
         np.testing.assert_allclose((a[3] ** 2).sum(1), 1, atol=1e-5)
 
+    def test_settle_unfolds_without_moving_the_rest(self):
+        x, z = np.meshgrid(np.arange(41, dtype=np.float32), np.arange(41, dtype=np.float32))     # a notch: normals converge above it
+        p = np.stack([x, 2 * np.abs(x - 20), z], -1).reshape(-1, 3); i = np.arange(1640).reshape(40, 41)[:, :-1].ravel()
+        tri = np.concatenate([np.stack([i, i + 41, i + 42], 1), np.stack([i, i + 42, i + 1], 1)])
+        move = 3 * shore.vertex_normals(p, tri); free = (p[:, 2] > 0) & (p[:, 2] < 40)
+        self.assertGreater(shore.folded(p, p + move, tri)[(free[tri]).all(1)].sum(), 50)
+        move[~free] = 0; q = shore.settle(p, move, tri, free)
+        self.assertEqual(shore.folded(p, p + q, tri)[(free[tri]).all(1)].sum(), 0); self.assertTrue((q[~free] == 0).all())
+
+    def test_refined_ground_is_not_folded(self):
+        """Share of LOD0 triangles near the landings that oppose the mean of their vertex normals; boulders are closed and welded apart."""
+        at = [a["position"] for a in self.info[b.TERRAIN]["anchors"] if a["id"].startswith("shore-landing")][:3]
+        s = shore.Shore(at, 24.0, 1); bad = total = 0
+        for m in self.meshes[b.TERRAIN][0]:
+            x = m.positions[m.indices]; n = np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]); k = (s.weight(m.positions)[m.indices] > 0).all(1)
+            bad += int(((n * m.normals[m.indices].mean(1)).sum(1) < 0)[k].sum()); total += int(k.sum())
+        self.assertGreater(total, 100); self.assertLessEqual(bad, .0005 * total)
+
     def test_relief_has_no_sheer_steps(self):
         s = shore.Shore([[0, 4, 0]], 1.9, b.SEED); x = np.linspace(-60, 60, 60001, dtype=np.float32)
         h = s.relief(np.stack([x, np.full_like(x, 5), .3 * x], 1))
