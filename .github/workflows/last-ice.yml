@@ -3,6 +3,7 @@ on:
   workflow_call: # by the daily run
   pull_request:
     paths:
+      - 'arctic-engine/tsl/**'
       - 'games/last-ice/**'
       - 'games/arctic-leap/game/public/models/**'
       - '.github/workflows/last-ice.yml'

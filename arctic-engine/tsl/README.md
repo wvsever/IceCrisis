@@ -6,7 +6,7 @@ Functions for shaders that all materials can use. They keep no state: what belon
 |---|---|---|
 | [`optics.ts`](optics.ts) | Mirror share after Schlick, light lost in water and air | Arctic Leap |
 | [`value-noise.ts`](value-noise.ts) | Noise that is worked out in the shader, in one size or several. `skyNoise2D` and `sineNoise2D` match Arctic Leap's older GLSL; new work takes `valueNoise2D` | Arctic Leap |
-| [`noise.ts`](noise.ts) | One seamless picture of noise, and its slopes | Ice Race, Last Bear Standing, Arctic Rescue |
+| [`noise.ts`](noise.ts) | One seamless picture of noise, and its slopes | All games but Arctic Leap |
 | [`film.ts`](film.ts) | The curves from light to a finished colour, and back | nobody yet; `picture/film.ts` follows |
 | [`haze.ts`](haze.ts) | How thick air is at a height and along a way, how much it hides, light at the horizon | nobody yet; `picture/film.ts` follows |
 | [`finish.ts`](finish.ts) | The two ways to end a material: linear light, or on the curve of the film ([decision 0005](../../docs/architecture/decisions/0005-materials-give-light.md)) | nobody yet |
@@ -18,4 +18,4 @@ Functions for shaders that all materials can use. They keep no state: what belon
 
 **Tests.** `npm run test:shaders` compiles each function on WebGPU and on WebGL 2 and compares it with plain numbers in [`tests/tsl/plain.ts`](../tests/tsl/plain.ts). A new function gets a case in [`tests/tsl/page.ts`](../tests/tsl/page.ts). The value noise is compared in Arctic Leap's `e2e/shader-foundation.spec.ts`.
 
-`NOISE` never changes. Until 31 December 2026 asking for its slopes wrote them over it, so that Ice Race drew most things with slopes; it now asks for them by name.
+`NOISE` never changes. Until 31 December 2026 asking for its slopes wrote them over it, so that Ice Race and Last Ice drew most things with slopes; they now ask for them by name.

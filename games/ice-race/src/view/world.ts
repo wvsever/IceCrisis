@@ -14,9 +14,9 @@ import { iceMaterial } from './ice.ts';
 import { DAY, useLight, type Light } from './light.ts';
 import { chunk, pancake, plate, remnant, value } from './ice-shapes.ts';
 import { COARSE, type Forms, type Models } from './models.ts';
-import { type Live, liveWater } from './live.ts';
+import { type Live, liveWater, runLive } from './live.ts';
 import { SeaTiles } from './sea-tiles.ts';
-import { MIRROR, Mirror, wipe } from './mirror.ts';
+import { MIRROR, Mirror, reflections } from './mirror.ts';
 import { yieldingNear } from './see-through.ts';
 import { SLOPES } from './slopes.ts';
 import { place } from './order.ts';
@@ -353,7 +353,7 @@ export class World {
   churn(n: number, x: number, z: number, wide: number, power: number) { this.foam?.churn(n, x, z, wide, power); }
 
   /** Draws the picture. */
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(this.light); this.live?.run(renderer, this.edges); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); drawScene(renderer, this.scene, camera, this.landscape.veil); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(this.light); if (this.live) runLive(renderer, this.edges); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else reflections.wipe(renderer); drawScene(renderer, this.scene, camera, this.landscape.veil); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic = QUIET) {
     const waves = falls.filter((f) => f.t > 0 && !f.sea && !f.wake), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; setWake(falls.find((f) => f.wake)?.wake); this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });

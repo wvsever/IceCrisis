@@ -23,7 +23,7 @@ import { LIVE } from './view/live.ts';
 import { DROP } from './view/jets.ts';
 import { MIRROR } from './view/mirror.ts';
 import { ORDER } from './view/order.ts';
-import { PICTURE } from './view/picture.ts';
+import { withLastPass } from './view/last-pass.ts';
 import { prepare } from './view/prepare.ts';
 import { RaceCamera } from './view/race-camera.ts';
 import { openGraphics, type Graphics, type Requested } from './view/renderer.ts';
@@ -121,7 +121,8 @@ if ((query.has('debug') || captureMode) && query.get('spray') === '0') SPRAY.on 
 if ((query.has('debug') || captureMode) && query.get('air') === '0') AIR.on = false;
 const furry = !(query.has('debug') || captureMode) || query.get('fur') !== '0';
 if (query.has('debug') && query.get('clear') === '0') CLEAR.on = false;
-if (query.has('debug') || captureMode) for (const part of Object.keys(PICTURE) as (keyof typeof PICTURE)[]) if (query.get(part) === '0') PICTURE[part] = false;
+// The last pass or one of its parts: `?debug&picture=0`, and in the same way contact, rays, glare and grade. `apart` gives each part a compute pass with its name.
+const testing = query.has('debug') || captureMode, lastPass = withLastPass((part) => testing && query.get(part) === '0', testing && query.has('apart'));
 if (query.has('debug') || captureMode) for (const [part, what] of [['order', ORDER], ['kept', KEPT], ['together', TOGETHER]] as const) if (query.has(part)) what.on = query.get(part) !== '0';
 const LOSSES = 'ice-race:graphics', MEMORY = 10 * 60_000;
 /** When the graphics card was lost in this tab, as far as that still matters. */
@@ -150,7 +151,7 @@ function lost(why: string, again = false) {
 function quit() { join.disabled = true; connection?.close(); }
 // A page that closes also loses its graphics card.
 addEventListener('pagehide', () => { leaving = true; }); addEventListener('pageshow', () => { leaving = false; if (missed) lost(...missed); });
-const opening = openGraphics(get<HTMLCanvasElement>('view'), requested, losses().length > 1 ? 'repeated-loss' : '');
+const opening = openGraphics(get<HTMLCanvasElement>('view'), requested, losses().length > 1 ? 'repeated-loss' : '', lastPass);
 opening.catch(() => { /* Handled where it is awaited. */ });
 
 // ---- Keys ----
