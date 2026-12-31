@@ -302,6 +302,44 @@ class Kit:
         if not closed:
             self.pipe([p[-1], p[-1] + up], radius, surface, tint, wear, sides, caps=False)
 
+    def icicles(self, a, b, length=.35, key="ice", spacing=.11, cover=.7, tint=(.86, .93, .97), wear=.35):
+        """Icicles under an edge from a to b, in uneven clusters. `cover` is the share of the edge that has any. Close views only."""
+        if self.detail:
+            return
+        a, b = _v(a), _v(b); m = int(np.linalg.norm(b - a) / spacing)
+        for i in range(m):
+            t = (i + self.rand((key, i), .1, .9)) / m
+            j = t * m * spacing / 1.3; f = j % 1; j = int(j)         # clusters of about 1.3 m
+            here = self.rand((key, "c", j)) * (1 - f) + self.rand((key, "c", j + 1)) * f
+            if here > .2 + .6 * cover or self.rand((key, "s", i)) > cover + .2:
+                continue
+            h = length * (.15 + .85 * self.rand((key, "h", i)) ** 2.2) * (1.25 - here); r = .006 + .045 * h
+            p = a + (b - a) * t; lean = _v((self.rand((key, "x", i), -.03, .03), 0, self.rand((key, "z", i), -.03, .03))) * h
+            self.lathe([(0, 0), (r * .22, h * .06), (r * .5, h * .45), (r * .8, h * .8), (r * 1.7, h * 1.02)], "ice", tint, wear, 5, p - (0, h, 0) + lean, crease=80)
+
+    def rope(self, a, b, sag=.3, radius=.018, surface="moulded", tint=(.62, .55, .38), wear=.5, steps=10, sides=6):
+        """Slack line or chain from a to b that hangs `sag` metres below the straight line in the middle."""
+        a, b = _v(a), _v(b); n = (steps, max(3, steps // 3), 2)[self.detail]
+        t = np.linspace(0, 1, n + 1)[:, None]
+        self.pipe(a + (b - a) * t - np.array([[0, 4 * sag, 0]]) * t * (1 - t), radius * (1, 1.3, 1.6)[self.detail], surface, tint, wear, (sides, 3, 3)[self.detail], caps=False)
+
+    def bank(self, points, width=.8, height=.35, key="bank", taper=True):
+        """Ridge of loose snow along a path on the ground: ploughed up, or blown against a wall. Sinks into the ground at its rim."""
+        p = np.array([_v(q) for q in points]); step = (.22, .9, 3)[self.detail]
+        far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]); n = max(2, int(far[-1] / step))
+        s = np.linspace(0, far[-1], n + 1); mid = np.stack([np.interp(s, far, p[:, i]) for i in range(3)], 1)
+        d = np.gradient(mid, axis=0); d[:, 1] = 0; d = unit(d); side = np.stack([-d[:, 2], 0 * d[:, 0], d[:, 0]], 1)
+        m = (9, 5, 3)[self.detail]; q = np.linspace(-1, 1, m)
+        def wave(scale, salt):                                     # smooth noise along the path
+            x = s / scale; i = np.floor(x).astype(int); f = x - i; f = f * f * (3 - 2 * f)
+            v = np.array([self.rand((key, salt, j)) for j in range(i[-1] + 2)]); return v[i] * (1 - f) + v[i + 1] * f
+        end = np.clip(np.minimum(s, far[-1] - s) / max(width, 1e-6), 0, 1) ** .5 if taper else np.ones(n + 1)
+        h = height * (.55 + .9 * wave(1.7, "h")) * end; w = width / 2 * (.7 + .6 * wave(2.3, "w")); off = width * .25 * (wave(3.1, "o") - .5)
+        rough = np.array([[self.rand((key, i, j), -.12, .12) for j in range(m)] for i in range(n + 1)]) if self.detail == 0 else 0
+        up = h[:, None] * ((1 - q ** 2) ** 1.2 * (1 + rough) - .12)
+        g = mid[:, None] + side[:, None] * (w[:, None] * q + off[:, None])[..., None]; g[..., 1] += up
+        self.grid(g.transpose(1, 0, 2)[::-1], "snow", (.93, .95, .98), .1, crease=75)
+
     # ---- result ----------------------------------------------------------------------------------------------------
     def mesh(self, part, quality=(40, 400_000)):
         """Join everything and bake occlusion, settled snow and wetness into the masks."""
@@ -314,7 +352,7 @@ class Kit:
         mask = np.zeros((len(p), 4))
         flat = np.clip((n[:, 1] - .45) / .3, 0, 1)
         mask[:, 0] = np.where(surface == INDEX["snow"], 1, flat * np.clip(above * 1.5 - .3, 0, 1) * snow * part.snow)
-        mask[:, 0] *= surface != INDEX["glass"]
+        mask[:, 0] *= (surface != INDEX["glass"]) & (surface != INDEX["ice"])
         mask[:, 1] = around
         if part.kind == "water":
             mask[:, 2] = np.clip((1.1 - p[:, 1]) / .9, 0, 1)

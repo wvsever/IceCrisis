@@ -8,7 +8,7 @@ import { createNoiseTexture } from './noise.js';
 export const STRUCTURE_MATERIAL = 'af-structure';
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
 export const SURFACES = [['painted-boards', true], ['timber', true], ['painted-steel', true], ['corrugated', true], ['concrete', true],
-  ['roofing', true], ['masonry', true], ['metal', true], ['moulded', true], ['glass', false], ['snow', false]];
+  ['roofing', true], ['masonry', true], ['metal', true], ['moulded', true], ['glass', false], ['snow', false], ['ice', false]];
 const INDEX = Object.fromEntries(SURFACES.map(([name], i) => [name, i]));
 const MAPS = ['baseColor', 'normal', 'orm', 'paint'];
 /**
@@ -19,7 +19,7 @@ const MAPS = ['baseColor', 'normal', 'orm', 'paint'];
 const LOOK = {
   'painted-boards': { pieces: [0, 28], jitter: 0.16, paint: 0.58, show: 0.55 }, timber: { pieces: [0, 26], jitter: 0.22 },
   'painted-steel': { pieces: [2, 3], jitter: 0.07, paint: 0.42, show: 0.06 }, corrugated: { pieces: [4, 2], jitter: 0.10, paint: 0.46, show: 0.15 },
-  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {},
+  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {},
 };
 
 /** Validates the surface table: every textured surface once, at its index, all of one resolution. */
@@ -91,7 +91,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   const layer = surface.min(SURFACES.filter(([, t]) => t).length - 1).toInt();
   const at = uv(), N = normalWorldGeometry, P = positionWorld;
   const c = texture(colour, at).depth(layer).toVar(), r = texture(relief, at).depth(layer).toVar();
-  const painted = stats.w, glass = is('glass').toVar(), snowy = is('snow').toVar(), solid = glass.add(snowy).oneMinus().saturate().toVar();
+  const painted = stats.w, glass = is('glass').toVar(), snowy = is('snow').toVar(), icy = is('ice').toVar(), solid = glass.add(snowy).add(icy).oneMinus().saturate().toVar();
 
   // Tangent frame from screen derivatives, so mirrored and rotated instances need no tangents. T and B point along +U and +V.
   const dp1 = P.dFdx().toVar(), dp2 = P.dFdy().toVar(), d1 = at.dFdx().toVar(), d2 = at.dFdy().toVar();
@@ -155,9 +155,9 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   const snow = snowSurface(), lie = smoothstep(0.6, 0.95, N.y).toVar(), lifted = normalize(N.add(bump)).y.sub(N.y);
   const cover = snowCover(0.5, { edge: r.w.sub(0.9).mul(-0.5).mul(solid), relief: lifted.mul(0.5) }).max(snowy).toVar();
   const wet = mask.b.mul(glass.oneMinus());
-  const rough = mix(mix(filtered, float(0.07), glass), snow.roughness, cover);
+  const rough = mix(mix(mix(filtered, float(0.07), glass), wear.mul(0.35).add(0.10), icy), snow.roughness, cover);
   const material = finish(new StructureMaterial({ name: STRUCTURE_MATERIAL }), {
-    color: mix(mix(weathered, paint.mul(inside), glass).mul(mix(float(1), float(0.6), wet)), snow.color, cover),
+    color: mix(mix(mix(weathered, paint.mul(inside), glass), paint.mul(wear.mul(0.55).add(0.35)), icy).mul(mix(float(1), float(0.6), wet)), snow.color, cover),
     roughness: mix(rough, float(0.25), wet), bump: mix(bump, snow.bump.mul(lie), cover), ao: mask.g.mul(mix(r.w, float(1), cover.max(glass))), normal: normalize(N),
   });
   material.metalnessNode = is('metal').mul(cover.oneMinus()).mul(dirt.mul(0.6).oneMinus()).mul(0.8);
