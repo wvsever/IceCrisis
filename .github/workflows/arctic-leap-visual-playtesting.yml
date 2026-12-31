@@ -1,4 +1,6 @@
 name: Arctic Leap visual playtesting (optional)
+# Correlation is a label, never admission or authorization.
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.ref_correlation != '' && format('REF {0}', inputs.ref_correlation) || 'Arctic Leap visual playtesting (optional)' }}
 on:
   workflow_dispatch:
     inputs:
@@ -38,6 +40,11 @@ on:
         description: Successful exact-head Game QA run ID (blank = auto, off = fresh)
         type: string
         required: false
+      ref_correlation:
+        description: Optional REF attempt correlation (request ID and fence; not authorization)
+        type: string
+        required: false
+        default: ''
       resource_report:
         description: Allocate a final resource-report runner (comprehensive manual runs always report)
         type: boolean
@@ -94,6 +101,7 @@ jobs:
       REQUESTED_REVISION: ${{ inputs.model_revision }}
       REQUESTED_SELECTION: ${{ github.event_name == 'push' && github.sha || inputs.model_selection_commit }}
       REQUESTED_RUN: ${{ inputs.build_run }}
+      REF_CORRELATION: ${{ inputs.ref_correlation }}
       PROFILE: ${{ github.event_name == 'push' && 'comprehensive' || inputs.profile || 'targeted' }}
       BACKENDS: ${{ inputs.backend || 'both' }}
       CATALOGUE_SLICE: ${{ github.event_name == 'push' && 'adult-dev-initial' || inputs.catalogue_slice || 'all' }}
@@ -117,6 +125,13 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          if [[ -n "$REF_CORRELATION" ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main &&
+               "$REF_CORRELATION" =~ ^rf-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}:[0-9a-f]{32}$ &&
+               "$REQUESTED_STAGE" == DEV && "$PROFILE" == comprehensive &&
+               "$CATALOGUE_SLICE" == adult-dev-initial && "$BACKENDS" == both &&
+               "$REQUESTED_RUN" == off ]] || { echo "::error::Invalid REF correlation or capture scope"; exit 1; }
+          fi
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             [[ "$REQUESTED_REVISION" =~ ^[0-9a-f]{64}$ ]]
           fi
