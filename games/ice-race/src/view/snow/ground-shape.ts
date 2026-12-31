@@ -1,16 +1,25 @@
 /** The shapes of the ground: the whole land, a finer piece that goes along with the camera, and the frozen sea around them. */
-import { BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three';
 import { CELL, LAND, type Snow } from '../../sim/snow-course.ts';
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const made = (at: Float32Array, normal: Float32Array | null, index: Uint32Array) => { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(at, 3)); if (normal) g.setAttribute('normal', new BufferAttribute(normal, 3)); g.setIndex(new BufferAttribute(index, 1)); return g; };
 
-/** All land with a point for each point of the grid. */
-export function landShape(snow: Snow) {
-  const { width: W, height: H } = snow.grid, at = new Float32Array(W * H * 3), normal = new Float32Array(at.length), index = new Uint32Array((W - 1) * (H - 1) * 6);
+/** Squares of the grid along the side of one piece of the land. */
+const PIECE = 56;
+/** All land with a point for each point of the grid, in pieces that share their points, so what nobody sees is not drawn. */
+export function landShapes(snow: Snow) {
+  const { width: W, height: H } = snow.grid, at = new Float32Array(W * H * 3), normal = new Float32Array(at.length), pieces: BufferGeometry[] = [];
   for (let j = 0, n = 0; j < H; j++) for (let i = 0; i < W; i++, n += 3) { const x = LAND.x + i * CELL, z = LAND.z + j * CELL, g = snow.at(x, z), l = Math.hypot(g.dx, 1, g.dz); at[n] = x; at[n + 1] = g.y; at[n + 2] = z; normal[n] = -g.dx / l; normal[n + 1] = 1 / l; normal[n + 2] = -g.dz / l; }
-  for (let j = 0, n = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++, n += 6) { const a = j * W + i, c = a + W; index[n] = a; index[n + 1] = index[n + 4] = c; index[n + 2] = index[n + 3] = a + 1; index[n + 5] = c + 1; }
-  return made(at, normal, index);
+  const places = new BufferAttribute(at, 3), normals = new BufferAttribute(normal, 3);
+  for (let z0 = 0; z0 < H - 1; z0 += PIECE) for (let x0 = 0; x0 < W - 1; x0 += PIECE) {
+    const x1 = Math.min(W - 1, x0 + PIECE), z1 = Math.min(H - 1, z0 + PIECE), index = new Uint32Array((x1 - x0) * (z1 - z0) * 6), box = new Box3(), p = new Vector3();
+    for (let j = z0, n = 0; j < z1; j++) for (let i = x0; i < x1; i++, n += 6) { const a = j * W + i, c = a + W; index[n] = a; index[n + 1] = index[n + 4] = c; index[n + 2] = index[n + 3] = a + 1; index[n + 5] = c + 1; }
+    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) box.expandByPoint(p.fromArray(at, (j * W + i) * 3));
+    // Under the fine ground the land gives way by three metres.
+    box.min.y -= 3; const g = new BufferGeometry(); g.setAttribute('position', places); g.setAttribute('normal', normals); g.setIndex(new BufferAttribute(index, 1)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new Sphere()); pieces.push(g);
+  }
+  return pieces;
 }
 
 /** Rings of squares around the camera, from fine to coarse: metres between points, and how far the ring reaches. All sizes fit the grid of the land, so the last ring ends exactly on its lines. */

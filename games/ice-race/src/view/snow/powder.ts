@@ -28,12 +28,12 @@ export class Powder {
   private readonly sources = new Map<number, { puffs: number; grains: number; clods: number; frame: number; x: number; y: number; z: number }>();
   private frame = 0; private seconds = 0; private now = 0;
 
-  constructor(course: SnowCourse, noise: Texture, heights: Texture) {
+  constructor(renderer: WebGPURenderer, course: SnowCourse, noise: Texture, heights: Texture) {
     void noise; void heights;
-    const land = reader(landOf(course));
-    this.puffs = new Swarm({ count: 24576, fewer: 12288, drag: [2.6, 1.9], fall: [0.5, 1.5], eddy: 0.75, ground: 'drift' }, land);
-    this.grains = new Swarm({ count: 131072, fewer: 49152, drag: [3.4, 1.2], fall: [1.8, 7], eddy: 0.55, ground: 'stick' }, land);
-    this.clods = new Swarm({ count: 8192, fewer: 4096, drag: [0.3, 0.5], fall: [11, 11], eddy: 0, ground: 'bounce' }, land);
+    const land = reader(landOf(course)), whole = !(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
+    this.puffs = new Swarm({ count: 24576, fewer: 12288, drag: [2.6, 1.9], fall: [0.5, 1.5], eddy: 0.75, ground: 'drift' }, land, whole);
+    this.grains = new Swarm({ count: 131072, fewer: 49152, drag: [3.4, 1.2], fall: [1.8, 7], eddy: 0.55, ground: 'stick' }, land, whole);
+    this.clods = new Swarm({ count: 8192, fewer: 4096, drag: [0.3, 0.5], fall: [11, 11], eddy: 0, ground: 'bounce' }, land, whole);
     this.meshes = [this.cloud(land), this.sparkle(land), this.lumps(land)];
     this.root.add(...this.meshes, this.shade, veils(land, this.time), plumes(land, this.time), crystals(this.time, this.tall));
   }

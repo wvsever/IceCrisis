@@ -4,7 +4,7 @@ import { cameraProjectionMatrix, float, Fn, int, ivec2, max, mix, mod, normalWor
 import { CELL, LAND, type Snow, type SnowCourse } from '../../sim/snow-course.ts';
 import { clouds } from '../frozen.ts';
 import { layOf } from './ground-lay.ts';
-import { landShape, nearShape, RINGS, seaShape } from './ground-shape.ts';
+import { landShapes, nearShape, RINGS, seaShape } from './ground-shape.ts';
 import { CLODS, onLay, risen, snowSurface, wallAt } from './ground-surface.ts';
 import { FAR_POINT, Tracks } from './ground-tracks.ts';
 import type { Contact } from './racer.ts';
@@ -22,7 +22,7 @@ const REACH = RINGS.at(-1)![1];
 /** The snow on the ground, with the tracks in it. */
 export class SnowGround {
   readonly root = new Group();
-  /** The land as one mesh that never moves, for the shadows and for what is far away. */ readonly solid: Mesh;
+  /** The land that never moves, for the shadows and for what is far away. */ readonly solid = new Group();
   private readonly tracks: Tracks; private readonly middle = uniform(new Vector2()); private readonly eye = uniform(new Vector2());
 
   constructor(course: SnowCourse, noise: Texture, heights: Texture) {
@@ -36,8 +36,8 @@ export class SnowGround {
     far.positionNode = own.sub(vec3(float(0), under.mul(3), float(0))) as unknown as typeof positionLocal;
     // A track lies a little lower than this mesh, and must not lie in its shadow.
     far.castShadowPositionNode = own.sub(vec3(0, 0.14, 0));
-    this.solid = new Mesh(landShape(snow), far); this.solid.receiveShadow = this.solid.castShadow = true; this.solid.frustumCulled = false;
-    const sea = new Mesh(seaShape(snow), far); sea.receiveShadow = true; this.root.add(this.solid, sea);
+    for (const g of landShapes(snow)) { const m = new Mesh(g, far); m.receiveShadow = m.castShadow = true; m.matrixAutoUpdate = false; this.solid.add(m); }
+    const sea = new Mesh(seaShape(snow), far); sea.receiveShadow = true; sea.renderOrder = 4; this.root.add(this.solid, sea);
 
     // ---- The fine ground ----
     const { width, height } = lay, point = (i: Float, j: Float) => textureLoad(lay.heights, ivec2(int(i), int(j))).x;
@@ -63,7 +63,7 @@ export class SnowGround {
     });
     const close = snowSurface(course, lay, tracks, slopes as unknown as Vec3, 'Snow near by');
     close.positionNode = made() as unknown as typeof positionLocal;
-    const fine = new Mesh(nearShape(), close); fine.receiveShadow = true; fine.frustumCulled = false; this.root.add(fine);
+    const fine = new Mesh(nearShape(), close); fine.receiveShadow = true; fine.frustumCulled = false; fine.renderOrder = 1; this.root.add(fine);
   }
 
   /** Scooter number `id` touches the snow here now. A track runs from where the same contact was the last time, as long as it pressed there too. */
@@ -72,6 +72,8 @@ export class SnowGround {
   clear() { this.tracks.clear(); }
   update(time: number, eye: Vector3, tall: number) {
     void time; void tall; this.eye.value.set(eye.x, eye.z);
+    // A point of the snow costs more than one of anything else. So what stands on it is drawn first, then the snow from near to far, and nothing is worked out that something hides.
+    for (const o of this.solid.children) { const { center, radius } = (o as Mesh).geometry.boundingSphere!; o.renderOrder = 2 + Math.max(0, center.distanceTo(eye) - radius) / 1000; }
     // It goes along in whole steps of the land, so its points always lie on the same places.
     this.middle.value.set(LAND.x + Math.round((eye.x - LAND.x) / CELL) * CELL, LAND.z + Math.round((eye.z - LAND.z) / CELL) * CELL);
   }

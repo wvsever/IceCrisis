@@ -10,11 +10,12 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { launch, listen, options, seen, serve, SOFTWARE, witness } from './browser.mjs';
 import { sim, takeFrames } from './frames.mjs';
+import { courseOf } from '../src/sim/courses.ts';
 import { courses, height, width } from './views.mjs';
 
 const MOMENTS = ['start', 'pack', 'boost', 'jump', 'wave', 'turn'];
 const { words, course = 'pack-ice', backend = 'webgpu', gpu = false, only, root = '.' } = options({ course: courses, backend: ['webgpu', 'webgl2'], gpu: true, only: 'text', root: 'text' });
-const folder = resolve(words[0] ?? `test-results/moments-${course}-${backend}`), home = resolve(root), wanted = typeof only === 'string' ? only.split(',') : MOMENTS;
+const folder = resolve(words[0] ?? `test-results/moments-${course}-${backend}`), home = resolve(root), wanted = typeof only === 'string' ? only.split(',') : MOMENTS.filter((m) => m !== 'wave' || !courseOf(course).snow);
 if (wanted.some((w) => !MOMENTS.includes(w))) { console.error('The moments are ' + MOMENTS.join(', ')); process.exit(2); }
 
 /** Runs in the page before the game: a server for one player and seven computer bears that answers at once. */

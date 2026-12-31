@@ -129,9 +129,11 @@ async function measureRace(browser, url, run) {
   if (raw.failure || raw.fault) throw new Error(`Race: ${raw.failure || raw.fault}`);
   if (raw.boats !== 8 || (gpu && raw.progress < seconds)) throw new Error(`No proper race: ${raw.boats} boats, own boat at ${raw.progress} m`);
   const intervals = raw.log.map((r) => r.interval).filter((v) => v !== null), slower = (t) => intervals.filter((v) => v > t).length, ratios = [];
-  let at = 0; for (const r of raw.log) { at += r.interval ?? 0; if (r.ratio !== ratios.at(-1)?.ratio) ratios.push({ second: Math.round(at / 100) / 10, ratio: r.ratio }); }
+  // Each long frame: when it came, and what it and the two before it cost, so its cause can be told from it.
+  const cost = (r) => r && [r.cpu, r.gpu].map((v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : null)), long = [];
+  let at = 0; for (const r of raw.log) { at += r.interval ?? 0; if (r.interval > 33.4) { const n = raw.log.indexOf(r); long.push({ second: Math.round(at / 100) / 10, interval: Math.round(r.interval * 10) / 10, cpuGpu: [raw.log[n - 2], raw.log[n - 1], r].map((v) => cost(v) ?? null) }); } if (r.ratio !== ratios.at(-1)?.ratio) ratios.push({ second: Math.round(at / 100) / 10, ratio: r.ratio }); }
   const state = await check(page); run.graphics ??= state;
-  run.race = { fps: Math.round((intervals.length * 10_000) / intervals.reduce((a, b) => a + b, 0)) / 10, interval: spread(intervals), over20: slower(20), over33: slower(33.4), over50: slower(50), cpu: spread(raw.log.map((r) => r.cpu)), gpu: spread(raw.log.map((r) => r.gpu)), ratioAtStart: raw.before, ratio: ratios.at(-1)?.ratio, ratios, canvas: state.canvas, away: state.away, visibility: state.visibility, focus: state.focus, boats: raw.boats, progress: raw.progress };
+  run.race = { fps: Math.round((intervals.length * 10_000) / intervals.reduce((a, b) => a + b, 0)) / 10, interval: spread(intervals), over20: slower(20), over33: slower(33.4), over50: slower(50), long, cpu: spread(raw.log.map((r) => r.cpu)), gpu: spread(raw.log.map((r) => r.gpu)), ratioAtStart: raw.before, ratio: ratios.at(-1)?.ratio, ratios, canvas: state.canvas, away: state.away, visibility: state.visibility, focus: state.focus, boats: raw.boats, progress: raw.progress };
   const r = run.race; console.log(`   race                 ${r.fps} fps  interval ${ms(r.interval?.p50)} p99 ${ms(r.interval?.p99)}  ${r.over33} frames over 33 ms  card ${ms(r.gpu?.p50)}  drawn at ${Math.round(r.ratio * 100)}%`);
   run.graphics.errors.push(...state.errors); await page.close();
 }

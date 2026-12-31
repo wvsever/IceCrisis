@@ -58,19 +58,20 @@ function antlers(kit: Kit, x: number, y: number, z: number, size = 1) {
 export const TRAILGEAR: Partial<Record<Own, (n: number) => Kit>> = { icehut, sled, weather, wind, signpost };
 
 /** The gate over the start: two towers of aluminium lattice on their own ground, and a beam between them. `low` is the ground at the left leg (+x) and at the right one, `beam` the underside of the beam. */
-export function gate(half: number, low: readonly [number, number], beam: number) {
-  const kit = new Kit(), C = 0xaeb5b8, r = 0.32, add = (...g: BufferGeometry[]) => kit.add('steel', ...g), corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]] as const, top = beam + r * 2;
+export function gate(half: number, low: readonly [number, number], beam: number, light: Kit) {
+  const kit = new Kit(), C = 0xaeb5b8, r = 0.32, add = (...g: BufferGeometry[]) => light.add('steel', ...g), corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]] as const, top = beam + r * 2;
   for (const [k, s] of [[0, 1], [1, -1]] as const) {
     const y = low[k], X = s * half, n = Math.round((top - y) / 0.8), h = (top - y) / n;
     corners.forEach(([a, b], i) => { const [c, d] = corners[(i + 1) % 4]!; add(rod(0.032, v(X + a * r, y - 0.3, b * r), v(X + a * r, top, b * r), C, 7)); for (let m = 0; m < n; m++) { const p = m % 2; add(rod(0.014, v(X + (p ? a : c) * r, y + m * h, (p ? b : d) * r), v(X + (p ? c : a) * r, y + (m + 1) * h, (p ? d : b) * r), C, 4)); if (m % 2 === 0) add(rod(0.014, v(X + a * r, y + m * h, b * r), v(X + c * r, y + m * h, d * r), C, 4)); } });
     // Blocks of concrete hold the feet, with stays out to two more.
     kit.add('concrete', block(1.9, 0.7, 1.9, X, y + 0.05, 0, 0x96958e, 0.06)); kit.snow(X + s * 0.3, y + 0.4, 0, 1.2, 1.7, 0.16, k + 1);
-    for (const z of [3.6, -3.6]) { kit.add('steel', rope(v(X + s * r, top - 0.2, Math.sign(z) * r), v(X + s * 2.2, y + 0.45, z), 0.06, 0.012, 0x2b2f32, 6, 4)); kit.add('concrete', block(0.8, 0.9, 0.8, X + s * 2.2, y + 0.05, z, 0x96958e, 0.05)); }
+    for (const z of [3.6, -3.6]) { light.add('steel', rope(v(X + s * r, top - 0.2, Math.sign(z) * r), v(X + s * 2.2, y + 0.45, z), 0.06, 0.012, 0x2b2f32, 6, 4)); kit.add('concrete', block(0.8, 0.9, 0.8, X + s * 2.2, y + 0.05, z, 0x96958e, 0.05)); }
     kit.add('steel', slab(0.9, 0.05, 0.9, X, top + 0.03, 0, 0x8b9396)); kit.snow(X, top + 0.05, 0, 0.8, 0.8, 0.12, k + 5);
   }
-  const n = 38, w = (half * 2 - r * 2) / n; for (const [y, z] of [[beam, r], [beam, -r], [top, r], [top, -r]] as const) add(rod(0.032, v(-half + r, y, z), v(half - r, y, z), C, 7));
-  for (let k = 0; k < n; k++) { const a = -half + r + k * w, b = a + w, p = k % 2; for (const z of [r, -r]) add(rod(0.014, v(a, p ? top : beam, z), v(b, p ? beam : top, z), C, 4)); for (const y of [beam, top]) add(rod(0.014, v(a, y, p ? r : -r), v(b, y, p ? -r : r), C, 4)); if (!p) for (const z of [r, -r]) add(rod(0.014, v(a, beam, z), v(a, top, z), C, 4)); }
-  for (let k = 0; k < 6; k++) kit.snow(-11.5 + k * 4.6, top + 0.03, (k % 2 ? 1 : -1) * r, 2.6 + (k % 3), 0.13, 0.05, k); for (let x = -10.4; x <= 10.41; x += 2.6) kit.add('plain', rod(0.014, v(x, beam, 0), v(x, beam - 0.2, 0), 0xe9e7dd, 4));
+  // The sun is half a degree wide: from up here the shadows of tubes this thin are gone before they reach the snow. So the beam, the lattice of the towers and the stays go to `light`, which throws none.
+  const n = 38, w = (half * 2 - r * 2) / n; for (const [y, z] of [[beam, r], [beam, -r], [top, r], [top, -r]] as const) light.add('steel', rod(0.032, v(-half + r, y, z), v(half - r, y, z), C, 7));
+  for (let k = 0; k < n; k++) { const a = -half + r + k * w, b = a + w, p = k % 2; for (const z of [r, -r]) light.add('steel', rod(0.014, v(a, p ? top : beam, z), v(b, p ? beam : top, z), C, 4)); for (const y of [beam, top]) light.add('steel', rod(0.014, v(a, y, p ? r : -r), v(b, y, p ? -r : r), C, 4)); if (!p) for (const z of [r, -r]) light.add('steel', rod(0.014, v(a, beam, z), v(a, top, z), C, 4)); }
+  for (let k = 0; k < 6; k++) light.snow(-11.5 + k * 4.6, top + 0.03, (k % 2 ? 1 : -1) * r, 2.6 + (k % 3), 0.13, 0.05, k); for (let x = -10.4; x <= 10.41; x += 2.6) light.add('plain', rod(0.014, v(x, beam, 0), v(x, beam - 0.2, 0), 0xe9e7dd, 4));
   // Lamps that look down on the line, and two horns.
   for (const x of [-9, -3, 3, 9]) for (const z of [1, -1]) kit.add('paint', block(0.42, 0.3, 0.16, x, beam + 0.1, z * (r + 0.16), 0x23282b, 0.03, [z * 0.5, 0, 0])), kit.add('plain', slab(0.34, 0.22, 0.02, x, beam + 0.075, z * (r + 0.25), 0xf5efdc, [z * 0.5, 0, 0]));
   return kit.root(DRY);
