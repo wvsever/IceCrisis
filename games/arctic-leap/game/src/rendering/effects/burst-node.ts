@@ -15,7 +15,7 @@ import { WIND_ALONG, WIND_CROSS } from './snowfall-wind';
 
 type Float = Node<'float'>;
 /** Seconds that a camera would keep its shutter open: how far a drop is drawn out. */
-const SHUTTER = 0.026;
+const SHUTTER = 0.013;
 
 /** Everything that `ComputeBursts` throws into the air, in one draw call: water, snow, their shadows, rings on the water and breath. One texture read per pixel. */
 export function burstNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamSurfaceNode, light: LightProfile, bursts: ComputeBursts) {
@@ -82,7 +82,7 @@ export function burstNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamS
   // The shadow is weakest under a weak sun, and gets softer with the height.
   const beam = Math.min(1, light.night ? 0.5 : sun.intensity * (sun.color.r + sun.color.g + sun.color.b) / 3 / 3);
   const cast = mix(float(1), float(0.42 * beam).mul(float(1).sub(smoothstep(0.1, 0.8, high))), shade);
-  const strength = alive.mul(look.w).mul(fade).mul(above).mul(cast).mul(size.div(wide).min(1).pow(0.8)).mul(smoothstep(0.35, 1.1, distance));
+  const strength = alive.mul(look.w).mul(fade).mul(above).mul(cast).mul(size.div(wide).min(1).pow(0.8)).mul(mix(float(1), wide.mul(5).div(wide.mul(5).add(drawn)).pow(0.5), drop)).mul(smoothstep(0.35, 1.1, distance));
 
   // Light: from the front it is white, from behind it shines through, and single drops flash.
   const toEye = cameraPosition.sub(at).normalize(), toSun = vec3(sun.direction.x, sun.direction.y, sun.direction.z);
@@ -93,16 +93,21 @@ export function burstNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamS
   const outward = go.xz.div(max(go.xz.length(), 0.05)), bank = varying(outward.dot(vec2(sun.direction.x, sun.direction.z)).mul(0.5).add(0.5));
   const vKind = varying(kind), vU = varying(u), vAfter = varying(after), vFlat = varying(ring), vThrough = varying(through), vFlash = varying(flash);
   const vStrength = varying(strength), vLow = varying(at0.y.add(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xy.dot(off)).sub(ground));
+  const vShift = varying(fract(own.mul(17)).sub(0.5).mul(0.3));
+  // No two drops are equally bright.
+  const uneven = fract(own.mul(31.7)), vGlow = varying(uneven.mul(uneven));
   const vCell = varying(vec2(floor(own.mul(2)), floor(fract(own.mul(2)).mul(2))));
 
-  const p = varying(positionGeometry.xy.mul(2)), r2 = p.dot(p), puff = texture(clouds, p.mul(0.244).add(0.25).add(vCell.mul(0.5)));
+  const p = varying(positionGeometry.xy.mul(2)), r2 = p.dot(p), sheeted = step(BURST.sheet - 0.5, vKind).mul(float(1).sub(step(BURST.sheet + 0.5, vKind)));
+  // A sheet reads its threads drawn out along its way.
+  const puff = texture(clouds, p.mul(mix(vec2(0.244), vec2(0.13, 0.24), sheeted)).add(vec2(vShift.mul(sheeted), 0)).add(0.25).add(vCell.mul(0.5)));
   const kinds = (n: number): Float => step(n - 0.5, vKind).mul(float(1).sub(step(n + 0.5, vKind)));
   const isDrop = kinds(BURST.drop), isChunk = kinds(BURST.chunk), isGrain = kinds(BURST.grain), isSheet = kinds(BURST.sheet), isPowder = kinds(BURST.powder);
   const isShade = kinds(BURST.shade), isMist = kinds(BURST.mist), isBreath = kinds(BURST.breath), isPuff = isPowder.add(isMist).add(isBreath);
 
   const sunLight = vec3(sun.color.r, sun.color.g, sun.color.b), skyLight = vec3(...underSky(light, 0.20, 0.28, 0.38));
   // A lump is round; what is only a few pixels large would lose the slopes of the texture.
-  const slope = puff.rg.mul(2).sub(1).mul(float(1).sub(isChunk.mul(0.6))).add(p.mul(isChunk).mul(0.75)), normal = vec3(slope, max(float(1).sub(slope.dot(slope)), 0).sqrt());
+  const slope = puff.rg.mul(2).sub(1).mul(float(1).sub(isChunk.mul(0.1))).add(p.mul(isChunk).mul(0.5)), normal = vec3(slope, max(float(1).sub(slope.dot(slope)), 0).sqrt());
   const lit = normal.dot(vSun).mul(mix(float(0.7), float(0.45), isPuff)).add(mix(float(0.45), float(0.28), isChunk)).clamp(0, 1);
   // Snow: the side towards the sun is warm and bright, the other one takes its blue from the sky; thin edges let the light through.
   const deep = mix(float(1), bank.mul(0.55).add(0.45), isPowder);
@@ -110,8 +115,12 @@ export function burstNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamS
   const crystal = sunLight.mul(vec3(...SNOW_TINT)).mul(vFlash.mul(vThrough.mul(5).add(1.3)).add(0.75)).add(skyLight);
   // Water: clear in its middle, bright at its edge, and white where it is torn.
   const bead = float(1).sub(r2).clamp(0, 1);
-  const wet = sunLight.mul(vec3(...SNOW_TINT)).mul(vFlash.mul(vThrough.mul(9).add(1.6)).mul(bead).add(vThrough.mul(1.8)).add(0.6)).add(skyLight.mul(vec3(0.95, 1.15, 1.2)));
-  const veil = sunLight.mul(vec3(...SNOW_TINT)).mul(lit.mul(0.4).add(0.24).add(vThrough.mul(1.7))).add(skyLight.mul(vec3(0.6, 1.2, 1.25)));
+  // A drop is a lens: mostly the water and the sky behind it, and now and then the sun in its middle.
+  const share = markShare(light), behind = groundLight('water', share), seen = vec3(behind.steep.r, behind.steep.g, behind.steep.b).mul(share);
+  const core = vFlash.mul(smoothstep(0.45, 0.95, bead));
+  const wet = seen.mul(0.8).add(sunLight.mul(vec3(...SNOW_TINT)).mul(core.mul(vThrough.mul(9).add(1.7)).add(vThrough.mul(1.6)).add(vGlow.mul(0.95)).add(0.2))).add(skyLight.mul(vec3(0.85, 1.1, 1.15)));
+  const web = smoothstep(vU.mul(0.42).add(0.26), vU.mul(0.42).add(0.56), puff.a);
+  const veil = seen.add(sunLight.mul(vec3(...SNOW_TINT)).mul(web.mul(0.6).add(0.1).add(vThrough.mul(1.7)))).add(skyLight.mul(vec3(0.6, 1.2, 1.25)));
   const vapour = sunLight.mul(vec3(0.72, 0.95, 1.12)).mul(lit.mul(0.35).add(0.35).add(vThrough.mul(1.5))).add(skyLight.mul(vec3(1, 1.1, 1.15)));
   const color = snow.mul(isChunk.add(isPowder)).add(crystal.mul(isGrain)).add(wet.mul(isDrop)).add(veil.mul(isSheet))
     .add(vapour.mul(isMist.add(isBreath))).add(vec3(...underSky(light, 0.10, 0.19, 0.38)).mul(isShade));
@@ -119,15 +128,15 @@ export function burstNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamS
 
   const streak = smoothstep(0, 0.75, bead);
   const r = r2.sqrt(), circle = smoothstep(0.16, 0.03, r.sub(0.8).abs()).mul(float(1).sub(vAfter)).mul(0.3).add(smoothstep(0.55, 0.1, r).mul(float(1).sub(vAfter.mul(2.2)).clamp(0, 1)));
-  const lump = smoothstep(0.12, 0.3, puff.b.add(bead.mul(0.25)).mul(smoothstep(0, 0.3, bead)));
+  const lump = smoothstep(0.30, 0.46, puff.b.mul(1.1).add(puff.a.mul(0.25)).add(bead.mul(0.12)));
   // Powder is eaten away from its thin places instead of going grey as a whole.
   const gone = vU.mul(vU).mul(0.6), cloud = smoothstep(gone, gone.add(0.95), puff.b).mul(bead.sqrt());
-  const torn = vU.mul(0.5).add(0.22), web = smoothstep(torn, torn.add(0.2), puff.a.mul(bead.sqrt()));
   const over = smoothstep(0, 0.12, vLow);
-  const cover = mix(streak, circle, vFlat).mul(isDrop).add(streak.mul(isGrain)).add(lump.mul(isChunk)).add(web.mul(isSheet))
+  const drip = float(1).sub(p.y.mul(p.y)).clamp(0, 1).mul(float(1).sub(p.x.mul(p.x)).clamp(0, 1).pow(1.5)).mul(core.mul(0.5).add(vThrough.mul(0.25)).add(vGlow.mul(0.95)).add(0.2));
+  const cover = mix(drip, circle, vFlat).mul(isDrop).add(streak.mul(isGrain)).add(lump.mul(isChunk)).add(web.mul(bead.sqrt()).mul(isSheet))
     .add(cloud.mul(isPuff).mul(over)).add(bead.mul(bead).mul(isShade)).mul(vStrength).clamp(0, 1);
   // Water in the air is seen against water, and breath against what lies further away. Mixed as light they would be much too dense.
-  const share = markShare(light), speck = new Color(sun.color.r * 0.7, sun.color.g * 0.7, sun.color.b * 0.7).add(new Color(...underSky(light, 0.2, 0.28, 0.38))), behind = groundLight('water', share);
+  const speck = new Color(sun.color.r * 0.7, sun.color.g * 0.7, sun.color.b * 0.7).add(new Color(...underSky(light, 0.2, 0.28, 0.38)));
   const weight = varying(mix(mix(float(1), float(coverStrength(speck, behind.steep, share)), water.mul(onWater)), float(coverStrength(speck, behind.flat, share)), breath));
   material.opacityNode = mixedCoverNode(cover, weight);
 

@@ -66,7 +66,7 @@ export function createComputeBursts(compute: NativeCompute, capacity: number) {
             If(float(i).lessThan(shades), () => { look.z.assign(own.add(BURST.shade)); });
           }).ElseIf(place.lessThan(0.30), () => {
             go.assign(vec4(dirX.mul(out).mul(0.8).add(push.x), strength.mul(b.mul(1.7).add(0.8)), dirZ.mul(out).mul(0.8).add(push.y), 1));
-            const size = c.mul(c).mul(c).mul(0.050).add(0.010).mul(strength.mul(0.5).add(0.5));
+            const size = c.pow(5).mul(0.042).add(c.mul(0.010)).add(0.006).mul(strength.mul(0.5).add(0.5));
             look.assign(vec4(size, size, own.add(BURST.chunk), 1));
             more.y.assign(0.9);
           }).Else(() => {
@@ -82,31 +82,34 @@ export function createComputeBursts(compute: NativeCompute, capacity: number) {
           const uneven = angle.mul(2).add(once(3.1)).sin().mul(0.22).add(angle.mul(3).add(once(5.7)).sin().mul(0.16)).add(0.64);
           const finger = angle.mul(mix(float(7), float(15), body)).add(angle.mul(4).add(once(7.3)).sin().mul(1.1)).add(once(9.1)).sin().mul(0.5).add(0.5).toVar();
           const late = c.mul(0.95), rough = d.sub(0.5);
-          const up = force.mul(uneven.mul(3.4).add(2.2)).mul(finger.mul(finger).mul(0.62).add(0.38)).mul(float(1).sub(late.mul(0.62))).mul(rough.mul(0.22).add(1)).toVar();
-          const away = force.mul(mix(float(0.75), float(1.35), body)).mul(late.mul(0.35).add(0.8)).mul(rough.mul(0.5).add(1)).toVar();
+          // Some drops have torn off already and fly on their own, ahead of the wall and around it.
+          const single = step(0.68, b).mul(step(0.105, place));
+          const up = force.mul(uneven.mul(3.4).add(2.2)).mul(finger.mul(finger).mul(0.62).add(0.38)).mul(float(1).sub(late.mul(0.62))).mul(rough.mul(single.mul(0.9).add(0.22)).add(1)).toVar();
+          const away = force.mul(mix(float(0.75), float(1.35), body)).mul(late.mul(0.35).add(0.8)).mul(fract(d.mul(13)).sub(0.5).mul(single.mul(1.1).add(0.45)).add(1).add(single.mul(0.22))).toVar();
           from.assign(vec4(event.x.add(sn.mul(radius).mul(e.mul(0.18).add(0.86))), 0.01, event.z.add(cs.mul(radius).mul(e.mul(0.18).add(0.86))), event.w.add(late.mul(mix(float(0.04), float(0.10), body)))));
-          If(place.lessThan(0.02), () => {
+          If(place.lessThan(0.03), () => {
             go.assign(vec4(sn.mul(away).mul(1.3), up.mul(0.55), cs.mul(away).mul(1.3), d.mul(0.8).add(0.7)));
-            look.assign(vec4(radius.mul(0.35), radius.mul(b.mul(0.7).add(0.9)), own.add(BURST.mist), mix(float(0.07), float(0.13), body)));
+            look.assign(vec4(radius.mul(0.35), radius.mul(b.mul(0.7).add(0.9)), own.add(BURST.mist), mix(float(0.04), float(0.06), body)));
             more.y.assign(2.6);
-          }).ElseIf(place.lessThan(0.15), () => {
+          }).ElseIf(place.lessThan(0.105), () => {
             // Its thin wall, which tears while it rises.
-            go.assign(vec4(sn.mul(away), up.mul(0.95), cs.mul(away), d.mul(0.22).add(0.32)));
-            look.assign(vec4(radius.mul(e.mul(0.10).add(0.08)), radius.mul(e.mul(0.16).add(0.17)), own.add(BURST.sheet), 0.7));
+            go.assign(vec4(sn.mul(away), up.mul(0.95), cs.mul(away), d.mul(0.24).add(0.22)));
+            look.assign(vec4(radius.mul(e.mul(0.10).add(0.10)), radius.mul(e.mul(0.18).add(0.24)), own.add(BURST.sheet), 0.42));
             more.y.assign(0.9);
           }).ElseIf(place.greaterThan(mix(float(2), float(0.82), body)), () => {
             // The hole in the water closes a moment later and throws up a jet from its middle.
             const behind = late, thin = d.mul(0.06).add(0.01).mul(behind.mul(1.6).add(0.6)), wide = b.mul(b).mul(0.42).add(0.03);
             go.assign(vec4(sn.mul(wide), force.mul(4.5).mul(float(1).sub(behind.mul(0.75))).mul(b.mul(-0.12).add(1)), cs.mul(wide), 1));
             from.assign(vec4(event.x.add(sn.mul(thin)), 0, event.z.add(cs.mul(thin)), event.w.add(0.24).add(behind.mul(0.2))));
-            const size = e.mul(e).mul(e).mul(0.020).add(0.005);
+            const size = e.pow(4).mul(0.012).add(e.mul(0.004)).add(0.002);
             look.assign(vec4(size, size, own.add(BURST.drop), 1));
             more.y.assign(0.3);
             // Below its tip it is still one body of water.
-            If(place.greaterThan(0.975), () => { go.w.assign(d.mul(0.2).add(0.45)); look.assign(vec4(0.07, 0.15, own.add(BURST.sheet), 0.8)); });
+            If(place.greaterThan(0.988), () => { go.w.assign(d.mul(0.2).add(0.45)); look.assign(vec4(0.05, 0.13, own.add(BURST.sheet), 0.42)); });
           }).Else(() => {
             go.assign(vec4(sn.mul(away), up, cs.mul(away), 1));
-            const size = e.mul(e).mul(e).mul(mix(float(0.012), float(0.019), body)).add(mix(float(0.004), float(0.005), body));
+            // Nearly all drops are a few millimetres small, and only one in many is large.
+            const size = e.pow(5).mul(mix(float(0.006), float(0.011), body)).add(e.mul(0.003)).add(0.0018);
             look.assign(vec4(size, size, own.add(BURST.drop), 1));
             // Fine drops are slowed down by the air, large ones hardly.
             more.y.assign(mix(float(1.5), float(0.35), e));
@@ -120,7 +123,7 @@ export function createComputeBursts(compute: NativeCompute, capacity: number) {
           from.assign(vec4(event.x.add(sin.mul(length)).add(cos.mul(width)), event.y.add(mix(float(0.2), mix(float(0.38), float(0.52), force), pick(5.31))),
             event.z.add(cos.mul(length)).sub(sin.mul(width)), event.w.add(a.mul(range.z))));
           go.assign(vec4(c.sub(0.5).mul(0.12).add(cos.mul(outward)), force.mul(-0.5), d.sub(0.5).mul(0.12).sub(sin.mul(outward)), 1));
-          const size = e.mul(e).mul(0.010).add(0.005).mul(force.mul(0.6).add(1));
+          const size = e.mul(e).mul(0.006).add(0.003).mul(force.mul(0.6).add(1));
           look.assign(vec4(size, size, own.add(BURST.drop), 1));
           more.assign(vec4(0, 0.4, angle, 0));
           If(b.lessThan(force.sub(0.2).mul(0.22)), () => {
@@ -135,7 +138,7 @@ export function createComputeBursts(compute: NativeCompute, capacity: number) {
           from.assign(vec4(event.x.add(sin.mul(length)).add(cos.mul(width)), event.y.add(0.42).add(high.sin().mul(0.18)),
             event.z.add(cos.mul(length)).sub(sin.mul(width)), event.w.add(a.mul(0.05))));
           go.assign(vec4(cos.mul(outward).add(sin.mul(forward)), reach.mul(high.sin().mul(0.9).add(0.35)), cos.mul(forward).sub(sin.mul(outward)), 1));
-          const size = e.mul(e).mul(e).mul(0.012).add(0.004);
+          const size = e.mul(e).mul(e).mul(0.007).add(0.002);
           look.assign(vec4(size, size, own.add(BURST.drop), 1));
           more.assign(vec4(0, mix(float(2.6), float(0.6), e), angle, 0));
           If(place.lessThan(0.05), () => {
