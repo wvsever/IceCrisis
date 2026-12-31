@@ -7,9 +7,9 @@ Reconciled main at `1b8f8669472e66f41083f61b3efdb5d02eb27015`: PB-11 interface c
 From a clean checkout of the exact review commit containing this tool:
 
 ```sh
-npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
-npm --prefix games/arctic-leap/factory test
-node games/arctic-leap/factory/pb11_baseline.cjs "$(git rev-parse HEAD)" > /tmp/pb11-baseline.json
+npm --prefix 3d-factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+npm --prefix 3d-factory test
+node 3d-factory/pb11_baseline.cjs "$(git rev-parse HEAD)" > /tmp/pb11-baseline.json
 ```
 
 The optional second positional argument is the absolute directory of the exact registered Factory candidate, if recovered with its original descriptor and bytes. The existing candidate validator verifies its revision, source/runtime digests, header and structural constraints. The tool rejects a different regenerated revision or runtime hash, and refuses nonempty dependencies rather than pretending to resolve them. It reports source-header verification separately from editable-source inspection. Missing source is explicitly reported, not a successful source gate.

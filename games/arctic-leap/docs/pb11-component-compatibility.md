@@ -7,7 +7,7 @@ Reconciled main `60a1ee79e6dfa16bc9ded1426b8ba265af19f2b2`. #557 recovery toolin
 Run canonical structural QA separately for each exact candidate pair and preserve its evidence. Then:
 
 ```sh
-node games/arctic-leap/factory/pb11_compatibility.cjs \
+node 3d-factory/pb11_compatibility.cjs \
   /review/base/model.glb BASE_SHA256 \
   /review/next/model.glb NEXT_SHA256
 ```

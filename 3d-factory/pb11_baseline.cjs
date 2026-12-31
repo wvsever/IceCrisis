@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const manifest = require('./manifest.json');
 const ID = 'polar-bear-cub';
 const prefix = 'games/arctic-leap/';
-const root = require('./factory_paths.cjs').ROOT;
+const {ROOT:root, FACTORY_PATH} = require('./factory_paths.cjs');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const check = (v, m) => { if (!v) throw new Error(m); };
 const hex = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
@@ -58,7 +58,7 @@ function at(head,file) {
 async function inspect(head, candidate) {
   check(/^[a-f0-9]{40}$/.test(head),'Use a full commit SHA');
   check(git('rev-parse','HEAD').toString().trim()===head,'Exact checkout head mismatch');
-  check(git('status','--porcelain','--untracked-files=no','--',prefix+'factory').length===0,'Tracked Factory changes would invalidate evidence');
+  check(git('status','--porcelain','--untracked-files=no','--',FACTORY_PATH).length===0,'Tracked Factory changes would invalidate evidence');
   const record=approved(at(head,'docs/owner-approved-models.md').toString('utf8'));
   const bytes=at(head,'game/public/models/'+ID+'.glb');
   check(bytes.length<=manifest.budgets.maxFileBytes,'Runtime exceeds file budget');

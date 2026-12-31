@@ -24,7 +24,7 @@ All draw with `WebGPURenderer` and TSL on Three.js 0.188.0, WebGPU first. Only A
 | Arctic Rescue | Ice Race | Twelve files of `src/view/` |
 | `games/common/` | Arctic Leap | `game/src/rendering/fur-base.ts` |
 | Ice Race, Last Ice, `games/common/` | Arctic Leap | Model files in `game/public/models/`, by path in three Vite files |
-| Arctic Leap | 3D Factory | `factory/polar_bear_stages.cjs`, in build tools |
+| Arctic Leap | 3D Factory | `3d-factory/polar_bear_stages.cjs`, in build tools |
 | 3D Factory | Arctic Leap | The mesh simplifier in the game's `node_modules` |
 | Arctic Factory | Ice Race, 3D Factory | The local preview; the Blender download |
 | Remote Factory | Arctic Leap, 3D Factory | `static-bear.mjs`, the stage resolver |

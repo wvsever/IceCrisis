@@ -5,7 +5,7 @@ on:
       - 'tools/assets/**'
       - '.github/workflows/asset-catalogue.yml'
       # The inventories and files that the index is made from: tools/assets/sources.mjs
-      - 'games/arctic-leap/factory/manifest.json'
+      - '3d-factory/manifest.json'
       - 'games/arctic-leap/docs/owner-approved-models.md'
       - 'games/arctic-leap/game/public/**'
       - 'games/arctic-leap/game/src/assets/ids.ts'

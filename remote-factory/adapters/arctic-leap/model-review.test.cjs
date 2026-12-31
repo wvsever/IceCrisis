@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const stage=require('../../../games/arctic-leap/factory/polar_bear_stages.cjs');
+const stage=require('../../../3d-factory/polar_bear_stages.cjs');
 const {resolve}=require('./model-review.cjs');
 const sha=stage.sha256, commit='a'.repeat(40), candidateRevision='b'.repeat(64);
 function fixture(change){

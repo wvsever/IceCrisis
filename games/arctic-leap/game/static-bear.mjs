@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import factory from '../factory/polar_bear_stages.cjs';
+import factory from '../../../3d-factory/polar_bear_stages.cjs';
 import { selectStagedBear, checkGlb } from './staged-bear.mjs';
 
 const game = fileURLToPath(new URL('./', import.meta.url));
@@ -92,7 +92,7 @@ export function selectStaticBear({stage, commit, gameCommit, read, resolve = res
 export function configuredStaticBear({stage, drafts, sounds, env = process.env}) {
   requireCondition(!drafts.length && !sounds.length, 'remove local drafts before staged packaging');
   const gameCommit = execFileSync('git', ['-C',repo,'rev-parse','HEAD'], {encoding:'utf8'}).trim();
-  const dirty = execFileSync('git', ['-C',repo,'status','--porcelain','--untracked-files=normal','--','games/arctic-leap/game','games/arctic-leap/factory'], {encoding:'utf8'}).trim();
+  const dirty = execFileSync('git', ['-C',repo,'status','--porcelain','--untracked-files=normal','--','games/arctic-leap/game','3d-factory'], {encoding:'utf8'}).trim();
   requireCondition(!dirty, 'commit game and Factory changes before staged packaging');
   const commit = env.ARCTIC_LEAP_BEAR_COMMIT ?? gameCommit;
   return selectStaticBear({stage, commit, gameCommit, read:gitReader(repo)});

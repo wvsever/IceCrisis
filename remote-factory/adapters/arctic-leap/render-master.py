@@ -8,7 +8,7 @@ import sys
 import bpy
 
 ROOT = Path(__file__).resolve().parents[3]
-FACTORY = ROOT / "games/arctic-leap/factory"
+FACTORY = ROOT / "3d-factory"
 sys.path.insert(0, str(FACTORY))
 import pb11_assemble as producer
 

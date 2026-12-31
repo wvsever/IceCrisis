@@ -15,9 +15,9 @@ Save the API answers, the `arctic-leap-producer-scene-HEAD` artifact (sequential
 ```sh
 gh api repos/wvsever/IceCrisis/actions/runs/RUN > run.json
 gh api 'repos/wvsever/IceCrisis/actions/runs/RUN/jobs?per_page=100' > jobs.json
-python3 games/arctic-leap/factory/producer_ci_timing.py observe --run run.json --jobs jobs.json --scene SEQUENTIAL/scene --out sequential.json
-python3 games/arctic-leap/factory/producer_ci_timing.py observe --run run.json --jobs jobs.json --scene FINAL/review/scene --out sharded.json
-python3 games/arctic-leap/factory/producer_ci_timing.py compare --sequential sequential.json --sharded sharded.json
+python3 3d-factory/producer_ci_timing.py observe --run run.json --jobs jobs.json --scene SEQUENTIAL/scene --out sequential.json
+python3 3d-factory/producer_ci_timing.py observe --run run.json --jobs jobs.json --scene FINAL/review/scene --out sharded.json
+python3 3d-factory/producer_ci_timing.py compare --sequential sequential.json --sharded sharded.json
 ```
 
 `observe` records the exact head, queue and wall time per job and stage, runner time, render time per view and peak RSS. It refuses incomplete, failed, mixed-attempt or wrong-head evidence. `compare` covers the scene jobs only and refuses different runs, scene inputs, profiles or views. Each layout is one observation on shared runners, not a distribution.

@@ -62,9 +62,8 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             games/arctic-leap/game
-            games/arctic-leap/factory
-            arctic-engine
             3d-factory
+            arctic-engine
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -76,7 +75,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           git merge-base --is-ancestor "$PB10_BEAR_COMMIT" "$HEAD_SHA"
-          result=$(node games/arctic-leap/factory/polar_bear_stages.cjs DEV "$PB10_BEAR_COMMIT")
+          result=$(node 3d-factory/polar_bear_stages.cjs DEV "$PB10_BEAR_COMMIT")
           revision=$(printf '%s' "$result" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["stage"]=="DEV" and v["status"]=="VERIFIED_BYTES_ONLY"; print(v["revision"])')
           [[ "$revision" =~ ^[0-9a-f]{64}$ ]]
           if [[ -n "$REQUESTED_REVISION" ]]; then test "$revision" = "$REQUESTED_REVISION"; fi

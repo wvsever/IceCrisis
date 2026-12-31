@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
 const LEAP = 'games/arctic-leap', PUBLIC = `${LEAP}/game/public`, BEAR = 'polar-bear-cub';
-const FACTORY = `${LEAP}/factory/manifest.json`, APPROVED = `${LEAP}/docs/owner-approved-models.md`;
+const FACTORY = '3d-factory/manifest.json', APPROVED = `${LEAP}/docs/owner-approved-models.md`;
 const CREDITS = 'games/last-ice/public/CREDITS.md', ARTWORK = 'manifest.json';
 const LANES = { DEV: 'development', TST: 'test', PRD: 'production' };
 const CATALOGUE = 'arctic-factory/contracts/catalogue.json', REGISTRY = 'arctic-factory/contracts/registry.json';
