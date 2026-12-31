@@ -1,21 +1,25 @@
 // Stands in for a module such as games/ice-race/src/view/harbour-objects.ts: the same things at the same places, but as Factory objects.
-import { DoubleSide, Group, LoadingManager, LOD, Matrix4, Mesh, Vector3 } from 'three/webgpu';
-import { uniform, attribute, cameraPosition, cameraViewMatrix, float, mix, normalize, normalWorldGeometry, positionWorld, smoothstep, texture, vec3, vec4 } from 'three/tsl';
+import { BufferAttribute, Color, DoubleSide, Group, LoadingManager, LOD, Matrix4, Mesh, NodeMaterial, Vector3 } from 'three/webgpu';
+import { uniform, attribute, cameraPosition, cameraViewMatrix, context, float, mix, modelWorldMatrixInverse, normalize, normalWorldGeometry, positionWorld, smoothstep, texture, vec3, vec4 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createNoiseTexture } from '../../runtime/src/noise.js';
 import { createStructureMaterial, createSurfaceTextures, normalizeSurfaces, STRUCTURE_MATERIAL } from '../../runtime/src/structure.js';
 import { parseLodNode, projectedErrorPixels } from '../../runtime/src/lod.js';
-import { LEFT_OUT } from './parts.js';
+import { LEFT_OUT, SCREENS } from './parts.js';
 
 /** Window light in cd/m2 times this gives light in the game, whose sun is not measured in lux. */
 const LAMPS = 1 / 420;
+/** Numbers of surfaces, and the least light behind glass at dusk, of 255: a bridge has its instruments, an empty room the light from the corridor. */
+const GLASS = 9, SNOW = 10, ICE = 11, FAINT = 28;
 const AT_REST = new Matrix4();
+/** Two programs give a corner exactly the same place on the screen only when both ask for that. */
+const EXACT = context({ invariant: true });
 const HALF_TURN = new Matrix4().makeRotationY(Math.PI);
 
-/** What the Factory's landscape gives its structures, here made from the noise alone so that the snow has the colour of the game's. */
-function shared(noise) {
-  const mask = attribute('_afmask', 'vec4'), N = normalWorldGeometry, P = positionWorld, away = P.sub(cameraPosition).length();
-  const w = (a => a.div(a.x.add(a.y).add(a.z)).toVar())(N.abs().pow(5)), fields = new Map();
+/** What the Factory's landscape gives its structures, here made from the noise alone so that the snow has the colour of the game's. What `sails` takes its patterns along. */
+function shared(noise, sails) {
+  const mask = attribute('_afmask', 'vec4'), N = normalWorldGeometry, turned = v => modelWorldMatrixInverse.mul(v).xyz.toVar(), P = sails ? turned(vec4(positionWorld, 1)) : positionWorld, away = positionWorld.sub(cameraPosition).length();
+  const w = (a => a.div(a.x.add(a.y).add(a.z)).toVar())((sails ? turned(vec4(N, 0)) : N).abs().pow(5)), fields = new Map();
   const macro = (metres, channel) => {
     const size = metres < 70 ? 36 : 140;
     if (!fields.has(size)) { const p = P.div(size); fields.set(size, texture(noise, p.zy).mul(w.x).add(texture(noise, p.xz.add(0.37)).mul(w.y)).add(texture(noise, p.xy.add(0.71)).mul(w.z)).toVar()); }
@@ -35,7 +39,19 @@ function shared(noise) {
     m.colorNode = color; m.roughnessNode = roughness.clamp(0.06, 1); m.aoNode = ao; m.shadowSide = DoubleSide;
     m.normalNode = normalize(cameraViewMatrix.transformDirection(normalize(normal.add(bump)))); return m;
   };
-  return { mask, macro, snowSurface, snowCover, finish };
+  return { mask, macro, snowSurface, snowCover, finish, place: P };
+}
+
+/** Gets a shape ready for dusk: no window is quite dark, and every point has its colour in linear light, as the mirror in the water reads it. Windows count for much more than paint. */
+function dusk(g, lamps) {
+  const tint = g.attributes._aftint, mask = g.attributes._afmask, colour = new Float32Array(tint.count * 3), c = new Color(), own = tint.clone();
+  for (let n = 0; n < tint.count; n++) {
+    const surface = Math.round(mask.getW(n) * 255); c.setRGB(tint.getX(n), tint.getY(n), tint.getZ(n), 'srgb');
+    if (surface === GLASS) { const light = Math.max(FAINT / 255, tint.getW(n)); own.setW(n, light); c.multiplyScalar(light * lamps * 2.5); }
+    else if (surface === SNOW || surface === ICE || (mask.getX(n) > 0.6 && g.attributes.normal.getY(n) > 0.6)) c.setRGB(0.62, 0.7, 0.8);
+    c.toArray(colour, n * 3);
+  }
+  return g.clone().setAttribute('_aftint', own).setAttribute('color', new BufferAttribute(colour, 3));
 }
 
 /** The same shape without the triangles that parts.js leaves out. */
@@ -50,26 +66,27 @@ function without(geometry, matrix, { under, boxes }) {
 
 const read = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return new Uint8Array(await r.arrayBuffer()); };
 
-/** `source`: where the files of this landscape are. `PARTS`: which part stands for each thing, see parts.js. */
-export async function open(source, PARTS) {
+/** `source`: where the files of this landscape are. `PARTS`: which part stands for each thing, see parts.js. `lamps`: how many times as strong the light behind the windows is, for a landscape at dusk. `sails`: things that move. */
+export async function open(source, PARTS, { lamps = 0, sails = [] } = {}) {
   const manager = new LoadingManager(); manager.setURLModifier(url => { throw new Error(`An object tried to load ${url}`); });
   const loader = new GLTFLoader(manager), parts = new Map(), wanted = new Set(Object.values(PARTS).flat());
   const [scenes, images] = await Promise.all([
     Promise.all(source.models.map(async url => (await loader.parseAsync((await read(url)).buffer, '')).scene)),
     Promise.all(Object.entries(source.images).map(async ([path, url]) => [path, await read(url)])).then(list => new Map(list)),
   ]);
-  const material = createStructureMaterial(await createSurfaceTextures(normalizeSurfaces(source.surfaces), path => images.get(path), 8), shared(createNoiseTexture()));
-  material.userData.exposure.value = LAMPS;
-  // A ship that moves a little looks up its shadow where it lay when that was drawn; see `Ship` in the game's slalom.ts.
+  // A ship that moves a little looks up its shadow where it lay when that was drawn; see `Ship` in the game's slalom.ts. A landscape with things that sail does without: its surfaces already hand over as much from corner to pixel as a graphics card takes.
   const rest = uniform(new Matrix4()).onObjectUpdate(({ object }) => object.userData.rest ?? AT_REST);
-  material.receivedShadowPositionNode = rest.mul(vec4(positionWorld, 1)).xyz;
+  const surfaces = await createSurfaceTextures(normalizeSurfaces(source.surfaces), path => images.get(path), 8), noise = createNoiseTexture();
+  const [material, afloat] = [false, true].map(own => { if (own && !sails.length) return null; const m = createStructureMaterial(surfaces, shared(noise, own)); m.userData.exposure.value = LAMPS * (lamps || 1); m.contextNode = EXACT; if (!sails.length) m.receivedShadowPositionNode = rest.mul(vec4(positionWorld, 1)).xyz; return m; });
+  // Only how far away it is. Drawn before all else, it keeps the card from working out what stands behind it: the beams of a platform or the decks of a ship hide many others, and water.
+  const screen = new NodeMaterial(); screen.name = 'screen'; screen.colorWrite = false; screen.fog = screen.lights = false; screen.contextNode = EXACT;
   for (const scene of scenes) {
     scene.updateMatrixWorld(true);
     scene.traverse(node => {
       const found = parseLodNode(node.userData.name); if (!found) return;
       const { part, lod } = found; if (!wanted.has(part)) return;
       const levels = parts.get(part) ?? []; parts.set(part, levels); levels[lod] = [];
-      node.traverse(o => { if (!o.isMesh) return; if (o.material.name !== STRUCTURE_MATERIAL) throw new Error(`${part}: unknown material ${o.material.name}`); const own = new Matrix4().multiplyMatrices(HALF_TURN, o.matrixWorld); levels[lod].push([LEFT_OUT[part] ? without(o.geometry, own, LEFT_OUT[part]) : o.geometry, own]); });
+      node.traverse(o => { if (!o.isMesh) return; if (o.material.name !== STRUCTURE_MATERIAL) throw new Error(`${part}: unknown material ${o.material.name}`); const own = new Matrix4().multiplyMatrices(HALF_TURN, o.matrixWorld), shape = LEFT_OUT[part] ? without(o.geometry, own, LEFT_OUT[part]) : o.geometry; levels[lod].push([lamps ? dusk(shape, lamps) : shape, own]); });
     });
   }
   for (const part of wanted) if (parts.get(part)?.length !== 3) throw new Error(`${part} does not have three levels of detail`);
@@ -83,7 +100,9 @@ export async function open(source, PARTS) {
         const part = PARTS[thing][n % PARTS[thing].length], lod = new LOD(); lod.autoUpdate = false;
         parts.get(part).forEach((meshes, level) => {
           const g = new Group(); g.visible = level === 0;
-          for (const [geometry, own] of meshes) { const m = new Mesh(geometry, material); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.matrix.copy(own); g.add(m); }
+          for (const [geometry, own] of meshes) { const m = new Mesh(geometry, sails.includes(thing) ? afloat : material); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.matrix.copy(own); g.add(m);
+            if (SCREENS.has(part)) { const first = new Mesh(geometry, screen); first.renderOrder = -1; first.userData.mirrored = false; first.matrixAutoUpdate = false; first.matrix.copy(own); g.add(first); }
+          }
           lod.levels.push({ object: g, distance: 0, hysteresis: 0 }); lod.add(g);
         });
         matrix.decompose(lod.position, lod.quaternion, lod.scale); root.add(lod);

@@ -13,7 +13,8 @@ import {
   abs, acos, clamp, cos, cross, dot, exp, float, Fn, globalId, If, interleavedGradientNoise, ivec2, length, max, min, mix, normalize, PI, pow, screenCoordinate, select, sign, sin, smoothstep, texture, textureStore, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { sunThrough } from './drift.ts';
-import { brightness, CLEARS, DENSITY, developed, FILM, horizon, lightOf, skyShine, SUN } from './film.ts';
+import { brightness, CLEARS, DENSITY, developed, FILM, horizon, lightOf, skyShine } from './film.ts';
+import { NOW } from './light.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>; type Spot = Node<'ivec2'>;
 
@@ -30,14 +31,15 @@ const DAZZLES = 2.6;
 /** The lights of a scene, which also note how much of the light on a surface comes from the sky. */
 class SkyLights extends LightsNode {
   static get type() { return 'SkyLights'; }
-  override setup(builder: NodeBuilder) {
-    const context = builder.context as unknown as { lightingModel?: { finish(b: NodeBuilder): void }; reflectedLight: { indirectDiffuse: Vec3; indirectSpecular: Vec3 } }, model = context.lightingModel;
-    if (model) {
-      const { finish } = model;
-      // The last thing a surface does with its lights: by then the light of the sky has been added up and dimmed.
-      model.finish = (b) => { finish.call(model, b); const { indirectDiffuse, indirectSpecular } = context.reflectedLight; skyShine.assign(brightness(indirectDiffuse.add(indirectSpecular) as Vec3)); };
-    }
-    return super.setup(builder);
+  override setup(builder: NodeBuilder) { noteSky(builder); return super.setup(builder); }
+}
+/** For the lights of a scene that has its own: lets the last pass know the light of the sky on each surface. Before they are set up. */
+export function noteSky(builder: NodeBuilder) {
+  const context = builder.context as unknown as { lightingModel?: { finish(b: NodeBuilder): void }; reflectedLight: { indirectDiffuse: Vec3; indirectSpecular: Vec3 } }, model = context.lightingModel;
+  if (model) {
+    const { finish } = model;
+    // The last thing a surface does with its lights: by then the light of the sky has been added up and dimmed.
+    model.finish = (b) => { finish.call(model, b); const { indirectDiffuse, indirectSpecular } = context.reflectedLight; skyShine.assign(brightness(indirectDiffuse.add(indirectSpecular) as Vec3)); };
   }
 }
 
@@ -48,6 +50,12 @@ const each = (name: string, work: () => void) => (Fn(work)() as unknown as { com
 const store = (name: string) => { const t = new StorageTexture(1, 1); t.type = HalfFloatType; t.name = name; t.generateMipmaps = false; t.minFilter = t.magFilter = LinearFilter; return t; };
 interface Step { node: ComputeNode; size(w: number, h: number): [number, number] }
 
+/**
+ * Thin fog that lies in front of things. `light`: its light for a look. `covers`: how much it hides, 0 to 1, from the eye along a look up to what stands there after
+ * `wall` metres. `shift`, 0 to 1, moves its steps along the look; it differs between neighbours, and 16 of them together give the finished fog.
+ */
+export interface Veil { light(way: Vec3): Vec3; covers(eye: Vec3, way: Vec3, wall: Float, shift: Float): Float }
+
 export class Picture {
   private readonly scene = new RenderTarget(8, 8, { type: HalfFloatType, samples: 4, generateMipmaps: false, depthTexture: new DepthTexture(8, 8) });
   private readonly renderer: WebGPURenderer;
@@ -57,7 +65,8 @@ export class Picture {
   /** Half the width and height of what the camera sees at a distance of one metre; how to turn depth into 1 / metres. */
   private readonly lens = uniform(new Vector2()); private readonly depths = uniform(new Vector2()); private readonly half = uniform(new Vector2()); private readonly world = uniform(new Matrix4()); private readonly eye = uniform(new Vector3());
   private readonly steps: Step[] = [];
-  private readonly quad: QuadMesh; private readonly size = new Vector2();
+  private readonly quad: QuadMesh; private readonly ends = new Map<Veil | null, { material: NodeMaterial; steps: Step[] }>(); private veiled: Step[] = [];
+  private readonly mist = store('Fog, raw'); private readonly fog = store('Fog'); private readonly size = new Vector2();
 
   constructor(renderer: WebGPURenderer) {
     this.renderer = renderer; this.scene.texture.name = 'Scene'; this.scene.texture.minFilter = this.scene.texture.magFilter = LinearFilter;
@@ -67,7 +76,7 @@ export class Picture {
     if (contact) { this.steps.push(this.look()); }
     if (contact || rays) this.steps.push(this.calm());
     if (glare) this.steps.push(...this.spill());
-    this.quad = new QuadMesh(this.finish());
+    this.quad = new QuadMesh(this.ending(null).material);
     const { lighting } = renderer as unknown as { lighting: { createNode(lights?: never[]): LightsNode } };
     lighting.createNode = (lights = []) => new SkyLights().setLights(lights) as LightsNode;
     renderer.setOutputRenderTarget(this.scene);
@@ -149,6 +158,24 @@ export class Picture {
     return { node, size: (w, h) => [w / 2, h / 2] };
   }
 
+  /** The fog, at half the size as it is soft: each point takes its steps at another shift, and then four by four points of the same surface are brought together. */
+  private cloud(veil: Veil): Step[] {
+    const size: Step['size'] = (w, h) => [w / 2, h / 2], mist = each('Fog', () => {
+      const at = ivec2(globalId.xy).toVar() as unknown as Spot, here = max(this.away(within(at, ivec2(this.half).sub(1)).mul(2) as Spot), 1e-4).toVar(), there = this.world.mul(vec4(this.spot(at, here as Float), 0)).xyz.toVar(), wall = length(there).toVar();
+      const shift = float(at.x.add(at.y).bitAnd(3).mul(4).add(at.x.bitAnd(3))).add(0.5).div(16);
+      textureStore(this.mist, globalId.xy, vec4(veil.covers(this.eye as unknown as Vec3, there.div(wall).toVar() as Vec3, wall as Float, shift as Float), here, 0, 1));
+    }), calm = each('Fog, calm', () => {
+      const at = ivec2(globalId.xy).toVar() as unknown as Spot, last = ivec2(this.half).sub(1).toVar(), read = (x: number, y: number) => texture(this.mist).load(within(at.add(ivec2(x, y)), last)), here = read(0, 0).y.toVar(), sum = float(0).toVar(), all = float(0).toVar();
+      const lean = (x: number, y: number) => { const u = read(x, y).y.sub(here).toVar(), v = here.sub(read(-x, -y).y).toVar(); return select(abs(u).lessThan(abs(v)), u, v).toVar(); }, right = lean(1, 0), below = lean(0, 1);
+      for (let y = -2; y < 2; y++) for (let x = -2; x < 2; x++) {
+        const v = read(x, y).toVar(), w = max(abs(v.y.sub(here).sub(right.mul(x)).sub(below.mul(y))).div(here).mul(-4).add(1), 0.0005).toVar();
+        sum.addAssign(v.x.mul(w)); all.addAssign(w);
+      }
+      textureStore(this.fog, globalId.xy, vec4(sum.div(all), here, 0, 1));
+    });
+    return [{ node: mist, size }, { node: calm, size }];
+  }
+
   /** Takes what dazzles, blurs it smaller and smaller, and adds it up again on the way back. */
   private spill(): Step[] {
     const steps: Step[] = [], tap = (from: Node, at: Vec2) => ((from as ReturnType<typeof texture>).sample(at).level(float(0)) as unknown as Vec4).rgb as unknown as Vec3;
@@ -177,8 +204,10 @@ export class Picture {
     return steps;
   }
 
+  /** The last pass, with the fog of a landscape or without any. */
+  private ending(veil: Veil | null) { let m = this.ends.get(veil); if (!m) this.ends.set(veil, m = { material: this.finish(veil), steps: veil ? this.cloud(veil) : [] }); return m; }
   /** Puts everything together and develops it. */
-  private finish() {
+  private finish(veil: Veil | null) {
     const { contact, rays, glare, grade } = PICTURE, m = new NodeMaterial(); m.name = 'Picture'; m.blending = NoBlending; m.depthTest = m.depthWrite = m.fog = false;
     m.fragmentNode = Fn(() => {
       const at = ivec2(screenCoordinate.xy).toVar() as unknown as Spot, left = (texture(this.scene.texture).load(at) as unknown as Vec4).toVar(), light = lightOf(left.rgb as unknown as Vec3).toVar();
@@ -197,8 +226,18 @@ export class Picture {
         }
         if (rays) {
           const way = normalize(this.world.mul(vec4(this.spot(from as unknown as Spot, float(1)), 0)).xyz);
-          light.subAssign(min(horizon(dot(way, vec3(SUN.x, SUN.y, SUN.z)) as unknown as Float).mul(sum.y).mul(0.75), light.mul(0.5)));
+          light.subAssign(min(horizon(dot(way, NOW.sun) as unknown as Float).mul(sum.y).mul(0.75), light.mul(0.5)));
         }
+      }
+      if (veil) {
+        const here = max(this.away(at), 1e-4).toVar(), from = ivec2(at.x.shiftRight(1), at.y.shiftRight(1)).toVar(), f = vec2(ivec2(at.x.bitAnd(1), at.y.bitAnd(1))).mul(0.5).toVar(), last = ivec2(this.half).sub(1), sum = float(0).toVar(), all = float(0).toVar();
+        for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+          const v = texture(this.fog).load(within(from.add(ivec2(x, y)), last)).toVar(), w = (x ? f.x : f.x.oneMinus()).mul(y ? f.y : f.y.oneMinus()).add(0.002).div(abs(v.y.sub(here)).div(here).mul(12).add(0.2));
+          // Something thin that all four have missed stands nearer, and has that much less fog in front of it.
+          sum.addAssign(v.x.mul(clamp(v.y.div(here), 0, 1)).mul(w)); all.addAssign(w);
+        }
+        const way = normalize(this.world.mul(vec4(this.spot(vec2(at).div(2) as unknown as Spot, float(1)), 0)).xyz).toVar() as Vec3;
+        light.assign(mix(light, veil.light(way), sum.div(all)) as Vec3);
       }
       // The first bit of glare around something small says how bright it is; the wide part must stay thin, or it is a veil.
       if (glare) light.addAssign((texture(this.up[0]!).sample(vec2(at).add(0.5).div(this.half.mul(2))).level(float(0)).rgb as unknown as Vec3).mul(vec3(1, 0.93, 0.84)).mul(0.07));
@@ -215,18 +254,19 @@ export class Picture {
     return m;
   }
 
-  draw(scene: Scene, camera: PerspectiveCamera) {
+  draw(scene: Scene, camera: PerspectiveCamera, veil: Veil | null = null) {
+    const { material, steps } = this.ending(veil), other = steps !== this.veiled; this.quad.material = material; this.veiled = steps;
     const { renderer, size } = this, fit = (t: StorageTexture, w: number, h: number) => (t as unknown as { setSize(w: number, h: number): void }).setSize(Math.max(1, w), Math.max(1, h)); renderer.getDrawingBufferSize(size); const w = Math.max(8, size.x), h = Math.max(8, size.y);
-    if (this.scene.width !== w || this.scene.height !== h) {
+    if (other || this.scene.width !== w || this.scene.height !== h) {
       this.scene.setSize(w, h); const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2); this.half.value.set(w / 2, h / 2);
-      fit(this.rough, hw, hh); fit(this.near, hw, hh);
+      fit(this.rough, hw, hh); fit(this.near, hw, hh); if (steps.length) { fit(this.mist, hw, hh); fit(this.fog, hw, hh); }
       for (const list of [this.down, this.up]) list.forEach((t, n) => fit(t, Math.floor(w / (4 << n)), Math.floor(h / (4 << n))));
-      for (const { node, size } of this.steps) node.dispatchSize = size(w, h).map((v) => Math.ceil(Math.ceil(v) / 8));
+      for (const { node, size } of [...this.steps, ...steps]) node.dispatchSize = size(w, h).map((v) => Math.ceil(Math.ceil(v) / 8));
     }
     renderer.render(scene, camera);
     const { near, far } = camera, e = camera.projectionMatrix.elements;
     this.lens.value.set(1 / e[0]!, 1 / e[5]!); this.depths.value.set((near - far) / (near * far), 1 / near); this.world.value.copy(camera.matrixWorld); this.eye.value.setFromMatrixPosition(camera.matrixWorld);
-    if (this.steps.length) renderer.compute(this.steps.map((s) => s.node));
+    if (this.steps.length) renderer.compute([...this.steps, ...steps].map((s) => s.node));
     renderer.setOutputRenderTarget(null);
     try { this.quad.render(renderer); } finally { renderer.setOutputRenderTarget(this.scene); }
   }

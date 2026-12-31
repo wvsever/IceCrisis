@@ -303,7 +303,7 @@ function frame(stamp: number) {
   if (!stage || !graphics || failure) return;
   const { world } = stage;
   try {
-    world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds);
+    world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds, { tick: race ? race.tick - 1 + part : 0, boats: race?.boats ?? [], ...(race && watched >= 0 ? { own: watched } : {}) });
     if (!stage.open) return;
     world.draw(graphics.renderer, camera); frames++;
   } catch (e) { console.error(e); return lost('The race could not be drawn.', true); }
@@ -385,7 +385,7 @@ if (captureMode) {
       camera.fov = fov; camera.updateProjectionMatrix();
       focus.copy(camera.position).lerp(new Vector3(...target), 0.5);
       const { renderer, canvas, backend, reason, gpu } = graphics, { world } = stage;
-      world.update(time, camera.position, focus, canvas.height, seaOf(course, time * RATE), [], 0);
+      world.update(time, camera.position, focus, canvas.height, seaOf(course, time * RATE), [], 0, { tick: time * RATE, boats: [] });
       renderer.info.reset(); world.draw(renderer, camera); frames++;
       // The picture has to be read in the same task, before the browser clears it.
       const png = canvas.toDataURL('image/png'), { drawCalls: draws, triangles } = renderer.info.render;

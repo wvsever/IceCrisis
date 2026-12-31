@@ -25,7 +25,7 @@ function host({ course, place }) {
   for (const p of [me, ...crew]) p.color = (p.color + 1) % 8;
   const say = (m) => post.push(JSON.stringify(m)); let phase = 'lobby', race = null, keys = [], line = null;
   const room = () => say({ t: 'room', phase, host: 1, computers: 7, course, players: [me, ...crew], results: [], grid }), state = (ack) => say({ t: 'state', tick: race.tick, ack, boats: race.boats.map(sim.pack), fish: race.fish, seed: race.seed, great: race.great, keys });
-  const steer = (n, id) => { const [side, drift, rest] = LINES[-1 - id], now = race.tick + id * 23; if (now % 5 && keys[n] !== undefined) return keys[n]; const c = sim.decode(sim.autopilot(track, race.boats[n], side, drift)); return sim.encode(((now % 60) + 60) % 60 < rest ? Math.min(0, c.gas) : c.gas, c.wheel, c.space, c.boost); };
+  const steer = (n, id) => { const [side, drift, rest] = LINES[-1 - id], now = race.tick + id * 23; if (now % 5 && keys[n] !== undefined) return keys[n]; const c = sim.decode(sim.autopilot(track, race.boats[n], side, drift, race.tick)); return sim.encode(((now % 60) + 60) % 60 < rest ? Math.min(0, c.gas) : c.gas, c.wheel, c.space, c.boost); };
   window.__host = {
     get race() { return race; }, get ready() { return me.ready; }, place,
     /** Hands over what was said since the last frame, as a network would: between two frames. */
@@ -71,7 +71,7 @@ try {
       s = Math.imul(++frame, 0x9e3779b1);
       const p = iceRace.pilot, b = p?.race?.boats[p.mine];
       // Until it has been among the others it takes it a little easier, or it would be alone in front.
-      if (b) { const easy = !seen.has('pack') && ((p.race.tick % 60) + 60) % 60 < 10, { gas, wheel, space, boost } = sim.decode(sim.autopilot(iceRace.course, b, 0, true)); key('KeyW', gas > 0 && !easy); key('KeyA', wheel < 0); key('KeyD', wheel > 0); key('Space', space); key('KeyE', boost); }
+      if (b) { const easy = !seen.has('pack') && ((p.race.tick % 60) + 60) % 60 < 10, { gas, wheel, space, boost } = sim.decode(sim.autopilot(iceRace.course, b, 0, true, p.race.tick)); key('KeyW', gas > 0 && !easy); key('KeyA', wheel < 0); key('KeyD', wheel > 0); key('Space', space); key('KeyE', boost); }
       f.step(f.stamp + 1000 / 60, false); h.deliver();
     };
     const what = () => {

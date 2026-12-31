@@ -6,6 +6,7 @@ import { COURSES, TRIALS } from '../src/sim/courses.ts';
 import { seaAt } from '../src/sim/sea.ts';
 import { LEG_PLACES, SLALOM } from '../src/sim/slalom.ts';
 import { PACK_ICE } from '../src/sim/pack-ice.ts';
+import { PASSAGE, SHIP } from '../src/sim/passage.ts';
 import { HARBOUR } from '../src/sim/harbour.ts';
 import { SIZES, SPOTS as PLAN, type Spot } from '../src/view/harbour-plan.ts';
 import { heart, onRamp, RAMP, rampHeight, SAMPLES } from '../src/sim/track.ts';
@@ -212,7 +213,7 @@ describe('race', () => {
     for (let part = 0.02; part < 1; part += 0.005) {
       const race = newRace(1), b = race.boats[0]!, p = pointAt(part * LENGTH, -9); race.tick = 1; race.fish.fill(Infinity);
       Object.assign(b, { x: p.x, z: p.z, yaw: 1, vx: -8 * p.tx, vz: -8 * p.tz, progress: part * LENGTH, side: -9 }); step(race, [encode(0, 0, false, false, true)]);
-      const at = pointAt(b.progress); expect(Math.abs(b.side)).toBeLessThan(7); expect(b.y).toBeLessThan(0.1); expect(speedOf(b)).toBeLessThan(0.5); expect(Math.cos(b.yaw - Math.atan2(at.tx, at.tz))).toBeGreaterThan(0.99); expect(b.progress).toBeLessThan(part * LENGTH + 1);
+      const at = pointAt(b.progress), there = course.movingAt(race.tick).filter((o) => Math.abs(between(o.s, b.progress)) < o.deep + o.radius + 3.1); expect(Math.abs(b.side)).toBeLessThan(there.length ? bank(b.progress, Math.sign(b.side)).edge - 2 : 7); for (const o of there) expect(Math.abs(b.side - o.side)).toBeGreaterThan(o.radius + 1.05); expect(b.y).toBeLessThan(0.1); expect(speedOf(b)).toBeLessThan(0.5); expect(Math.cos(b.yaw - Math.atan2(at.tx, at.tz))).toBeGreaterThan(0.99); expect(b.progress).toBeLessThan(part * LENGTH + 1);
       Object.assign(b, { vx: at.tx * 20, vz: at.tz * 20 }); const { x, z } = b; step(race, [encode(1, 0, false, false, true)]); expect(Math.hypot(b.x - x, b.z - z)).toBeGreaterThan(0.2);
     }
   });
@@ -384,6 +385,54 @@ describe('the harbour', () => {
       const p = PLAN.find((p) => p.thing === o.kind && Math.hypot(p.x - o.x, p.z - o.z) < 16)!, [w, front] = SIZES[p.thing], across = o.kind === 'jetty' || o.kind === 'pier';
       expect(Math.abs((across ? w : front) - o.half - o.radius)).toBeLessThan(0.5); if (!across) expect(Math.abs(w - o.radius)).toBeLessThan(0.5);
     }
+  });
+});
+
+describe('the icebreaker passage', () => {
+  const { bank, LENGTH, movingAt, MOVERS, RAMPS } = PASSAGE;
+  it('moves the same way for everyone, whatever was asked before', () => {
+    const at = (tick: number) => JSON.stringify(movingAt(tick)), first = at(1234); at(7); at(-90); expect(at(1234)).toBe(first);
+    expect(new Set([0, 100, 200].map(at)).size).toBe(3);
+    for (const c of COURSES) if (c !== PASSAGE) expect(c.movingAt(500)).toEqual([]);
+  });
+  it('lets the ship sail on slowly, straight ahead, and stop in time', () => {
+    const ship = (tick: number) => movingAt(tick).find((o) => o.kind === 'icebreaker')!, from = ship(-200);
+    expect(ship(0).s).toBe(from.s); expect(ship(60 * RATE).s - from.s).toBeCloseTo(60 * SHIP.pace, 5); expect(ship(400 * RATE).s - from.s).toBeCloseTo(SHIP.travel, 5);
+    for (let t = 0; t < 200 * RATE; t += 600) expect(ship(t).ax).toBeGreaterThan(0.999);
+  });
+  it('leaves a way for two boats past the ship and the drifting ice at any time', () => {
+    for (let tick = 0; tick < 150 * RATE; tick += 47) for (const o of movingAt(tick).filter((o) => !o.quiet)) for (let d = -o.deep; d <= o.deep; d += 4) {
+      const left = o.side - o.wide + bank(o.s + d, -1).edge, right = bank(o.s + d, 1).edge - o.side - o.wide; expect(Math.max(left, right)).toBeGreaterThan(8); if (o.kind === 'icebreaker') expect(Math.min(left, right)).toBeGreaterThan(8);
+    }
+  });
+  it('never brings drifting ice to a ramp, to other ice or to the banks', () => {
+    for (let tick = 0; tick < 150 * RATE; tick += 47) { const all = movingAt(tick); all.filter((o) => o.kind === 'floe').forEach((o) => {
+      for (const r of RAMPS) { const { along, across } = onRamp(r, o.x, o.z); expect(Math.hypot(Math.max(0, Math.abs(along) - RAMP.half), Math.max(0, Math.abs(across) - RAMP.wide))).toBeGreaterThan(o.radius); }
+      for (const p of [...PASSAGE.OBSTACLES, ...all]) if (p !== o) expect(Math.hypot(p.x - o.x, p.z - o.z)).toBeGreaterThan(o.radius + p.radius + 1);
+      expect(bank(o.s, Math.sign(o.side) || 1).edge - Math.abs(o.side)).toBeGreaterThan(o.radius + 1);
+    }); }
+    expect(MOVERS.filter((m) => m.kind === 'floe').length).toBeGreaterThan(6); expect(LENGTH).toBeGreaterThan(800);
+  });
+  it('has waves behind the ship that slope as they are high, and rise as the time says', () => {
+    const falls = fallsOf(raceOn(PASSAGE, 1), 900).filter((f) => f.wake), e = 1e-4, ship = movingAt(900)[0]!; expect(falls.length).toBe(1);
+    let top = 0;
+    for (let aft = 1; aft < 80; aft += 3) for (const side of [-6, 0, 5]) {
+      const x = ship.x - ship.ax * (SHIP.long + aft) - ship.az * side, z = ship.z - ship.az * (SHIP.long + aft) + ship.ax * side, at = swell(falls, x, z, 9); top = Math.max(top, at.h);
+      expect(at.sx).toBeCloseTo((swell(falls, x + e, z, 9).h - swell(falls, x - e, z, 9).h) / (2 * e), 4); expect(at.sz).toBeCloseTo((swell(falls, x, z + e, 9).h - swell(falls, x, z - e, 9).h) / (2 * e), 4);
+      expect(swell(falls, x, z, 9, 1).h).toBeCloseTo(swell(fallsOf(raceOn(PASSAGE, 1), 840).filter((f) => f.wake), x, z, 9).h, 2);
+    }
+    expect(top).toBeGreaterThan(0.35); expect(swell(falls, ship.x + ship.ax * 60, ship.z + ship.az * 60, 9).h).toBe(0);
+    for (const c of COURSES) if (c !== PASSAGE) expect(fallsOf(raceOn(c, 1), 900).some((f) => f.wake)).toBe(false);
+  });
+  it('makes fast boats fly off the waves behind the ship', () => {
+    const race = raceOn(PASSAGE, 1), b = race.boats[0]!; race.tick = 300; race.fish.fill(Infinity); const s = movingAt(300)[0]!.s - SHIP.long - 45, p = PASSAGE.pointAt(s, 2); let high = 0;
+    Object.assign(b, { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz), vx: p.tx * 26, vz: p.tz * 26, progress: s, side: 2 });
+    for (let n = 0; n < 1.4 * RATE; n++) { step(race, [encode(1, 0)]); high = Math.max(high, b.y); } expect(high).toBeGreaterThan(0.25); expect(high).toBeLessThan(2.5);
+  });
+  it('stops boats at the ship, and pushes nobody through the ice', () => {
+    const race = raceOn(PASSAGE, 1), b = race.boats[0]!; race.tick = 1; race.fish.fill(Infinity);
+    for (let n = 0; n < 12 * RATE; n++) step(race, [encode(1, 0)]);
+    const ship = movingAt(race.tick)[0]!; expect(Math.hypot(heart(ship, b.x, b.z).x - b.x, heart(ship, b.x, b.z).z - b.z)).toBeGreaterThan(ship.radius);
   });
 });
 
