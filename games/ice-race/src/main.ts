@@ -19,7 +19,7 @@ import { prepare } from './view/prepare.ts';
 import { openGraphics, type Graphics, type Requested } from './view/renderer.ts';
 import { settingOf } from './view/settings.ts';
 import { foamTexture, Spray } from './view/spray.ts';
-import { World } from './view/world.ts';
+import { distant, World } from './view/world.ts';
 
 type Room = Extract<FromServer, { t: 'room' }>;
 /** What is wrong with the graphics. It stays on the page, whatever else there is to say. */
@@ -318,14 +318,14 @@ async function make(to: Course) {
   const g = graphics!, setting = await settingOf(to);
   // Lets the page show what it is doing, as building holds it up.
   await new Promise((done) => setTimeout(done, 30));
-  const w = new World(g.renderer, setting, spray, sound), s: Stage = { course: to, world: w, shoal: null, open: false, drawn: false };
+  const w = await World.open(g.renderer, setting, spray, sound), s: Stage = { course: to, world: w, shoal: null, open: false, drawn: false };
   foam ??= foamTexture(w.noise); stages.set(to.id, s); if (course === to) enterStage(s);
   const landscape = prepare(g.renderer, w.scene, camera, w.scene).then(() => { s.open = true; }), furniture = furnishing.then(async (m) => {
     if (!m) return;
     // Whether ice gets shadows is part of its program, so here it is as it will stand in the landscape.
     for (const ice of [m.floe, m.berg]) ice.traverse((o) => { o.castShadow = o.receiveShadow = true; });
     // One boat of each kind stays behind the scenes, so the programs for boats are kept.
-    const props = new Group(), fish = new Shoal(to, m, spray); props.add(m.floe, m.berg, fish.root);
+    const props = new Group(), fish = new Shoal(to, m, spray); props.add(m.floe, m.berg, distant(m), fish.root);
     for (const mine of [true, false]) { const v = new BoatView(m, foam, 'Ice Race', 0, mine); props.add(v.root, v.wake.mesh); }
     await prepare(g.renderer, props, camera, w.scene);
     w.furnish(m); w.scene.add(fish.root); s.shoal = fish; models = m;

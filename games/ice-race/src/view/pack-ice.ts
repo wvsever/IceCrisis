@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Material } from 'three';
 import { PACK_ICE } from '../sim/pack-ice.ts';
+import { breathe } from './breathe.ts';
 import { Calving } from './calving.ts';
 import { Coast, deepIce, isOpen, isTaken, level, stony } from './coast.ts';
 import { Collapse } from './collapse.ts';
@@ -12,8 +13,8 @@ import type { Setting } from './setting.ts';
 export const PACK_ICE_SETTING: Setting = {
   course: PACK_ICE, stony, level, deepIce, isTaken, isBuilt, quay: () => 0, raise: () => 0,
   isOpen: (s, side) => sealsNear(s, side) || isOpen(s, side),
-  build({ noise, height, spray, sound, banner }) {
-    const root = new Group(), land = new Land(noise, height), coast = new Coast(noise, height);
+  async build({ noise, height, spray, sound, banner }) {
+    const root = new Group(), land = new Land(noise, height); await breathe(); const coast = new Coast(noise, height); await breathe();
     const calving = new Calving(land.walls, iceMaterial(noise, { snow: 0.55, light: 0x5fb2da, deep: 0x0c4a80, glow: 0.12 }), spray, sound); calving.root.userData.moves = true;
     const collapse = new Collapse(land.slabs, land.old, iceMaterial(noise, { snow: 0.4, light: 0xa9d9e6, deep: 0x2b86ad, glow: 0.12, rough: 0.3, geology: 'glacier' }), iceMaterial(noise, { snow: 1, light: 0xd3e8ef, deep: 0x4aa0c4, glow: 0.08, floats: true }), height, spray, sound);
     root.add(gate(iceMaterial(noise, { snow: 0.9, light: 0xb4e4f1, deep: 0x2f86b0, glow: 0.12 }), banner), land.root, coast.root, calving.root, collapse.root);

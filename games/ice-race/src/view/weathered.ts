@@ -21,55 +21,91 @@ export interface WearLook {
   sheet?: boolean;
 }
 
+/** The largest place and the largest height that the short numbers in `piece` and `span` can hold, in metres. */
+const REACH = 256, TOPS = 128;
+/** Room to work in, kept from one part to the next. */
+let room = 0, first = new Int32Array(0), boss = first, mm = first, table = first;
+const frame = { axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], middle: [0, 0, 0], half: [0, 0, 0] };
 /**
  * Call this on a part while it still stands at its own origin with its foot at y = 0, before it is turned and moved to its place.
  * It keeps that position in the attribute `spot`, in metres, so the wear stays where it belongs: dirt near the foot, streaks downwards.
  * It also finds the separate pieces of the part, such as the planks of a deck. For each it keeps in `piece` the place from the middle
  * of the piece, longest side first, and a number of its own; and in `span` half of the size and the height of the top.
  * So grain runs along every beam, also a slanting one, and paint and rust know where the edges are.
+ * `lift` and `raise` move the marks up from the place of the part and from its top, `along` moves the pattern sideways, so twins differ.
  */
-export function rooted<G extends BufferGeometry>(g: G): G {
-  const at = g.attributes.position!, many = at.count, index = g.index, spot = new Float32Array(many * 3), piece = new Float32Array(many * 4), span = new Float32Array(many * 4);
+export function rooted<G extends BufferGeometry>(g: G, lift = 0, along = 0, raise = lift): G {
+  const at = g.attributes.position!, many = at.count, index = g.index, count = index ? index.count : many, spot = new Float32Array(many * 3), piece = new Float32Array(many * 4), span = new Float32Array(many * 4);
   for (let n = 0; n < many; n++) { spot[n * 3] = at.getX(n); spot[n * 3 + 1] = at.getY(n); spot[n * 3 + 2] = at.getZ(n); }
+  if (many > room) { room = Math.max(1024, many * 2); first = new Int32Array(room); boss = new Int32Array(room); mm = new Int32Array(room * 3); let size = 1; while (size < room * 2) size *= 2; table = new Int32Array(size); }
   // Corners in the same place, to a millimetre, are one corner; what triangles join is one piece.
-  const corners = new Map<number, number>(), own = new Int32Array(many), boss = new Int32Array(many), mm = (v: number) => Math.round(v * 1000) + 65536;
-  const head = (n: number) => { while (boss[n] !== n) n = boss[n] = boss[boss[n]!]!; return n; };
+  let size = 64; while (size < many * 2) size *= 2; table.fill(-1, 0, size);
   for (let n = 0; n < many; n++) {
-    const key = (mm(spot[n * 3]!) * 131072 + mm(spot[n * 3 + 1]!)) * 131072 + mm(spot[n * 3 + 2]!), first = corners.get(key);
-    if (first === undefined) corners.set(key, n); own[n] = first ?? n; boss[n] = n;
+    const x = mm[n * 3] = Math.round(spot[n * 3]! * 1000), y = mm[n * 3 + 1] = Math.round(spot[n * 3 + 1]! * 1000), z = mm[n * 3 + 2] = Math.round(spot[n * 3 + 2]! * 1000);
+    let slot = Math.imul(Math.imul(Math.imul(x, 73856093) ^ y, 19349663) ^ z, 83492791); slot = (slot ^ (slot >>> 15)) & (size - 1);
+    for (;;) { const k = table[slot]!; if (k < 0) { table[slot] = first[n] = n; break; } if (mm[k * 3] === x && mm[k * 3 + 1] === y && mm[k * 3 + 2] === z) { first[n] = k; break; } slot = (slot + 1) & (size - 1); }
+    boss[n] = n;
   }
-  const count = index ? index.count : many, corner = (n: number) => head(own[index ? index.getX(n) : n]!);
-  for (let n = 0; n + 2 < count; n += 3) { const a = corner(n); boss[corner(n + 1)] = a; boss[corner(n + 2)] = a; }
-  const pieces = new Map<number, number[]>();
-  for (let n = 0; n < many; n++) if (own[n] === n) { const h = head(n), list = pieces.get(h); if (list) list.push(n); else pieces.set(h, [n]); }
-  const frames = new Map<number, { axes: number[][]; middle: number[]; half: number[]; top: number; seed: number }>();
-  for (const [h, list] of pieces) {
-    const axes = direction(spot, list), low = [1e9, 1e9, 1e9], high = [-1e9, -1e9, -1e9]; let top = -1e9;
-    for (const n of list) { top = Math.max(top, spot[n * 3 + 1]!); axes.forEach((a, k) => { const d = along(spot, n, a); low[k] = Math.min(low[k]!, d); high[k] = Math.max(high[k]!, d); }); }
-    const order = [0, 1, 2].sort((a, b) => high[b]! - low[b]! - high[a]! + low[a]! || a - b), pick = <T>(of: (k: number) => T) => order.map(of);
-    const middle = pick((k) => (low[k]! + high[k]!) / 2), half = pick((k) => (high[k]! - low[k]!) / 2), v = Math.sin(middle[0]! * 12.9 + middle[1]! * 78.2 + middle[2]! * 37.7 + half[0]! * 53.1) * 43758.5453;
-    frames.set(h, { axes: pick((k) => axes[k]!), middle, half, top, seed: Math.floor((v - Math.floor(v)) * 1024) });
+  const head = (n: number) => { while (boss[n] !== n) n = boss[n] = boss[boss[n]!]!; return n; }, corners = index?.array;
+  for (let n = 0; n + 2 < count; n += 3) { const a = head(first[corners ? corners[n]! : n]!); boss[head(first[corners ? corners[n + 1]! : n + 1]!)] = a; boss[head(first[corners ? corners[n + 2]! : n + 2]!)] = a; }
+  // All corners of each piece, one after the other.
+  const pieces = new Map<number, number[]>(); let last = -1, list: number[] = [];
+  for (let n = 0; n < many; n++) { const h = head(first[n]!); if (h !== last) { last = h; const known = pieces.get(h); if (known) list = known; else pieces.set(h, list = []); } list.push(n); }
+  for (const list of pieces.values()) {
+    const { axes, middle, half } = measure(spot, list); let top = -1e9; for (const n of list) top = Math.max(top, spot[n * 3 + 1]!);
+    const v = Math.sin(middle[0]! * 12.9 + middle[1]! * 78.2 + middle[2]! * 37.7 + half[0]! * 53.1) * 43758.5453, seed = Math.floor((v - Math.floor(v)) * 1024);
+    for (const n of list) {
+      for (let k = 0; k < 3; k++) { const a = axes[k]!; piece[n * 4 + k] = spot[n * 3]! * a[0]! + spot[n * 3 + 1]! * a[1]! + spot[n * 3 + 2]! * a[2]! - middle[k]!; span[n * 4 + k] = Math.max(half[k]!, 1e-3); }
+      piece[n * 4 + 3] = seed; span[n * 4 + 3] = top + raise;
+    }
   }
-  for (let n = 0; n < many; n++) {
-    const f = frames.get(head(own[n]!))!;
-    f.axes.forEach((a, k) => { piece[n * 4 + k] = along(spot, n, a) - f.middle[k]!; span[n * 4 + k] = Math.max(f.half[k]!, 1e-3); });
-    piece[n * 4 + 3] = f.seed; span[n * 4 + 3] = f.top;
-  }
+  if (lift || along) for (let n = 0; n < many; n++) { spot[n * 3]! += along; spot[n * 3 + 1]! += lift; }
   g.setAttribute('spot', new BufferAttribute(spot, 3)); g.setAttribute('piece', new BufferAttribute(piece, 4)); g.setAttribute('span', new BufferAttribute(span, 4));
   return g;
 }
-const along = (p: Float32Array, n: number, a: readonly number[]) => p[n * 3]! * a[0]! + p[n * 3 + 1]! * a[1]! + p[n * 3 + 2]! * a[2]!;
+/**
+ * Keeps the numbers of a finished shape in 16 bits each, a third less for the graphics card to hold and to read. Call it last, as
+ * other shapes cannot be merged with it afterwards. `piece` becomes a share of half the size of its piece, and that a root, so a wire is as exact as a wall.
+ */
+export function compact<G extends BufferGeometry>(g: G): G {
+  const { piece, span, normal, color } = g.attributes, whole = (v: number) => Math.round(Math.max(-1, Math.min(1, v)) * 32767);
+  if (piece && span && !piece.normalized) {
+    const from = piece.array, size = span.array, p = new Int16Array(from.length), s = new Int16Array(p.length);
+    for (let n = 0; n < p.length; n += 4) {
+      // All corners of a piece have the same size, and they follow each other.
+      if (n && size[n] === size[n - 4] && size[n + 1] === size[n - 3] && size[n + 2] === size[n - 2] && size[n + 3] === size[n - 1]) s.copyWithin(n, n - 4, n);
+      else { for (let k = 0; k < 3; k++) s[n + k] = whole(Math.sqrt(size[n + k]! / REACH)); s[n + 3] = whole(size[n + 3]! / TOPS); }
+      for (let k = 0; k < 3; k++) p[n + k] = whole(from[n + k]! / size[n + k]!);
+      p[n + 3] = from[n + 3]! * 16;
+    }
+    g.setAttribute('piece', new BufferAttribute(p, 4, true)); g.setAttribute('span', new BufferAttribute(s, 4, true));
+  }
+  if (normal?.array instanceof Float32Array) { const from = normal.array, to = new Int16Array(from.length); for (let n = 0; n < to.length; n++) to[n] = whole(from[n]!); g.setAttribute('normal', new BufferAttribute(to, 3, true)); }
+  if (color?.array instanceof Float32Array) { const from = color.array, to = new Uint16Array(from.length); let top = 0; for (let n = 0; n < to.length; n++) { const v = from[n]!; if (v > top) top = v; to[n] = v * 65535 + 0.5; } if (top <= 1) g.setAttribute('color', new BufferAttribute(to, color.itemSize, true)); }
+  return g;
+}
+const PLAIN = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+/** The directions, the middle and half of the size of a piece, longest side first. */
+function measure(p: Float32Array, list: readonly number[]) {
+  const axes = direction(p, list), low = [1e9, 1e9, 1e9], high = [-1e9, -1e9, -1e9];
+  for (let k = 0; k < 3; k++) { const [a, b, c] = axes[k] as [number, number, number]; let l = 1e9, h = -1e9; for (const n of list) { const d = p[n * 3]! * a + p[n * 3 + 1]! * b + p[n * 3 + 2]! * c; if (d < l) l = d; if (d > h) h = d; } low[k] = l; high[k] = h; }
+  const order = [0, 1, 2].sort((a, b) => high[b]! - low[b]! - high[a]! + low[a]! || a - b);
+  order.forEach((k, n) => { frame.axes[n] = axes[k]!; frame.middle[n] = (low[k]! + high[k]!) / 2; frame.half[n] = (high[k]! - low[k]!) / 2; }); return frame;
+}
 /** The three directions of a piece: those of the room, but for a long, slanting one its own. */
 function direction(p: Float32Array, list: readonly number[]): number[][] {
-  const plain = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], mid = [0, 0, 0], c = [0, 0, 0, 0, 0, 0];
-  for (const n of list) for (let k = 0; k < 3; k++) mid[k]! += p[n * 3 + k]! / list.length;
-  for (const n of list) { const x = p[n * 3]! - mid[0]!, y = p[n * 3 + 1]! - mid[1]!, z = p[n * 3 + 2]! - mid[2]!; c[0]! += x * x; c[1]! += y * y; c[2]! += z * z; c[3]! += x * y; c[4]! += x * z; c[5]! += y * z; }
+  // Each corner counts once, however many faces meet in it.
+  let mx = 0, my = 0, mz = 0, many = 0, xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0;
+  for (const n of list) if (first[n] === n) { mx += p[n * 3]!; my += p[n * 3 + 1]!; mz += p[n * 3 + 2]!; many++; }
+  mx /= many; my /= many; mz /= many;
+  for (const n of list) if (first[n] === n) { const x = p[n * 3]! - mx, y = p[n * 3 + 1]! - my, z = p[n * 3 + 2]! - mz; xx += x * x; yy += y * y; zz += z * z; xy += x * y; xz += x * z; yz += y * z; }
+  const total = xx + yy + zz; if (Math.max(Math.abs(xy), Math.abs(xz), Math.abs(yz)) < total * 1e-7) return PLAIN;
   // The longest way through the corners, found by turning towards it step by step.
-  const total = c[0]! + c[1]! + c[2]!, widest = c[0]! >= Math.max(c[1]!, c[2]!) ? [c[0]!, c[3]!, c[4]!] : c[1]! >= c[2]! ? [c[3]!, c[1]!, c[5]!] : [c[4]!, c[5]!, c[2]!]; let a = widest, most = 0;
-  for (let n = 0; n < 12; n++) { most = Math.hypot(a[0]!, a[1]!, a[2]!) || 1; const [x, y, z] = a.map((v) => v / most) as [number, number, number]; a = [c[0]! * x + c[3]! * y + c[4]! * z, c[3]! * x + c[1]! * y + c[5]! * z, c[4]! * x + c[5]! * y + c[2]! * z]; }
-  most = Math.hypot(a[0]!, a[1]!, a[2]!); if (!(most > total * 0.9)) return plain;
-  a = a.map((v) => v / most); if (Math.max(...a.map(Math.abs)) > 0.9995) return plain;
-  const [x, y, z] = a as [number, number, number], flat = Math.hypot(x, z); if (flat < 1e-3) return plain;
+  let a = xx >= Math.max(yy, zz) ? [xx, xy, xz] : yy >= zz ? [xy, yy, yz] : [xz, yz, zz], most = 0;
+  for (let n = 0; n < 12; n++) { most = Math.hypot(a[0]!, a[1]!, a[2]!) || 1; const [x, y, z] = a.map((v) => v / most) as [number, number, number]; a = [xx * x + xy * y + xz * z, xy * x + yy * y + yz * z, xz * x + yz * y + zz * z]; }
+  most = Math.hypot(a[0]!, a[1]!, a[2]!); if (!(most > total * 0.9)) return PLAIN;
+  a = a.map((v) => v / most); if (Math.max(...a.map(Math.abs)) > 0.9995) return PLAIN;
+  const [x, y, z] = a as [number, number, number], flat = Math.hypot(x, z); if (flat < 1e-3) return PLAIN;
   const b = [z / flat, 0, -x / flat]; return [a, b, [y * b[2]!, z * b[0]! - x * b[2]!, -y * b[0]!]];
 }
 
@@ -84,21 +120,32 @@ const grounds = new WeakMap<Texture, Texture>();
  */
 function ground(noise: Texture): Texture {
   const made = grounds.get(noise); if (made) return made;
-  const size = 256, out = new Uint8Array(size * size * 4), dot = (i: number, j: number, s: number, x: number, y: number) => { const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453, a = (v - Math.floor(v)) * 2 * Math.PI; return Math.cos(a) * x + Math.sin(a) * y; };
-  // Slopes at the corners of a net, so there are neither squares nor creases.
-  const net = (x: number, y: number, period: number, s: number) => {
-    const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, soft = (t: number) => t * t * t * (t * (t * 6 - 15) + 10), u = soft(a), v = soft(b), i1 = (i + 1) % period, j1 = (j + 1) % period;
-    return (dot(i, j, s, a, b) * (1 - u) + dot(i1, j, s, a - 1, b) * u) * (1 - v) + (dot(i, j1, s, a, b - 1) * (1 - u) + dot(i1, j1, s, a - 1, b - 1) * u) * v;
+  const size = 256, out = new Uint8Array(size * size * 4), all = size * size, soft = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+  /** Adds one layer of a net of `period` by `period`, with slopes at its corners, so there are neither squares nor creases. */
+  const net = (sum: Float64Array, period: number, high: number, s: number) => {
+    const cos = new Float64Array(period * period), sin = new Float64Array(period * period);
+    for (let j = 0, n = 0; j < period; j++) for (let i = 0; i < period; i++, n++) { const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453, a = (v - Math.floor(v)) * 2 * Math.PI; cos[n] = Math.cos(a); sin[n] = Math.sin(a); }
+    for (let y = 0, n = 0; y < size; y++) {
+      const q = (y / size) * period, j = Math.floor(q), b = q - j, v = soft(b), low = j * period, up = ((j + 1) % period) * period;
+      for (let x = 0; x < size; x++, n++) {
+        const p = (x / size) * period, i = Math.floor(p), a = p - i, u = soft(a), i1 = (i + 1) % period, A = low + i, B = low + i1, C = up + i, D = up + i1;
+        sum[n]! += high * (((cos[A]! * a + sin[A]! * b) * (1 - u) + (cos[B]! * (a - 1) + sin[B]! * b) * u) * (1 - v) + ((cos[C]! * a + sin[C]! * (b - 1)) * (1 - u) + (cos[D]! * (a - 1) + sin[D]! * (b - 1)) * u) * v);
+      }
+    }
   };
   const clouds = (first: number, fade: number, s: number) => {
-    const v = new Float32Array(size * size), bins = new Uint32Array(4097); let low = 1e9, high = -1e9;
-    for (let n = 0; n < v.length; n++) { let sum = 0; for (let p = first, a = 1, o = s; p <= 64; p *= 2, a *= fade, o++) sum += a * net(((n % size) / size) * p, (Math.floor(n / size) / size) * p, p, o); v[n] = sum; low = Math.min(low, sum); high = Math.max(high, sum); }
+    const sum = new Float64Array(all), bins = new Uint32Array(4097); let low = 1e9, high = -1e9;
+    for (let p = first, a = 1, o = s; p <= 64; p *= 2, a *= fade, o++) net(sum, p, a, o);
+    const v = Float32Array.from(sum); for (const h of v) { low = Math.min(low, h); high = Math.max(high, h); }
     const bin = (h: number) => ((h - low) / (high - low)) * 4095.99; for (const h of v) bins[Math.floor(bin(h)) + 1]!++;
     for (let n = 1; n < bins.length; n++) bins[n]! += bins[n - 1]!;
     return v.map((h) => { const b = bin(h), n = Math.floor(b); return (bins[n]! + (bins[n + 1]! - bins[n]!) * (b - n)) / v.length; });
   };
-  const r = clouds(4, 0.58, 1), g = clouds(5, 0.7, 21), at = (x: number, y: number) => r[((y + size) % size) * size + ((x + size) % size)]!, tilt = (d: number) => 128 + Math.round(Math.max(-1, Math.min(1, (d * size) / 2 / STEEP)) * 127);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) out.set([at(x, y) * 255, g[y * size + x]! * 255, tilt(at(x + 1, y) - at(x - 1, y)), tilt(at(x, y + 1) - at(x, y - 1))], (y * size + x) * 4);
+  const r = clouds(4, 0.58, 1), g = clouds(5, 0.7, 21), last = size - 1, tilt = (d: number) => 128 + Math.round(Math.max(-1, Math.min(1, (d * size) / 2 / STEEP)) * 127);
+  for (let y = 0, n = 0; y < size; y++) for (let x = 0; x < size; x++, n++) {
+    const row = y * size; out[n * 4] = r[n]! * 255; out[n * 4 + 1] = g[n]! * 255;
+    out[n * 4 + 2] = tilt(r[row + ((x + 1) & last)]! - r[row + ((x - 1) & last)]!); out[n * 4 + 3] = tilt(r[((y + 1) & last) * size + x]! - r[((y - 1) & last) * size + x]!);
+  }
   const t = new DataTexture(out, size, size); t.wrapS = noise.wrapS; t.wrapT = noise.wrapT; t.magFilter = noise.magFilter; t.minFilter = noise.minFilter;
   t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; grounds.set(noise, t); return t;
 }
@@ -115,6 +162,12 @@ const under = (a: number, b: number, v: Node<'float'>) => smoothstep(a, b, v).on
 /** Whether a detail of this size, in metres, can still be told apart. */
 const seen = (size: number, wide: Float) => under(0.3, 0.8, wide.div(size));
 
+/** What `rooted` found, in metres, also when `compact` has been at it. */
+const found = (short: boolean) => {
+  const piece = varying(attribute<'vec4'>('piece', 'vec4')), span = varying(attribute<'vec4'>('span', 'vec4')); if (!short) return { q: piece, size: span };
+  const size = vec4(span.xyz.mul(span.xyz).mul(REACH), span.w.mul(TOPS)).toVar(); return { q: vec4(piece.xyz.mul(size.xyz), piece.w.mul(32767 / 16)), size };
+};
+
 /** The nodes of one kind of wear. All materials of that kind use the same ones, and so the same program. */
 function surface(noise: Texture, wear: Wear, tidal: boolean, sheet: boolean) {
   const picture = ground(noise), age = own('age'), snowy = own('snow');
@@ -123,8 +176,9 @@ function surface(noise: Texture, wear: Wear, tidal: boolean, sheet: boolean) {
 
   const colorNode = Fn((builder: NodeBuilder) => {
     const geometry = (builder as unknown as { geometry: BufferGeometry }).geometry, known = geometry.hasAttribute('piece') && geometry.hasAttribute('span');
+    const marks = known ? found(geometry.attributes.piece!.normalized) : { q: vec4(attribute<'vec3'>('spot', 'vec3'), 0), size: vec4(1e3, 1e3, 1e3, 1e3) };
     const spot = varying(attribute<'vec3'>('spot', 'vec3')).toVar(), paint = varying(attribute<'vec3'>('color', 'vec3')).toVar();
-    const q = (known ? varying(attribute<'vec4'>('piece', 'vec4')) : vec4(spot, 0)).toVar(), size = (known ? varying(attribute<'vec4'>('span', 'vec4')) : vec4(1e3, 1e3, 1e3, 1e3)).toVar();
+    const q = marks.q.toVar(), size = marks.size.toVar();
     /** The way a surface faces in its own room, whatever has been done to the part since: from how the position changes on the screen. */
     const facing = (dx: Vec3, dy: Vec3) => { const n = cross(dx, dy); return abs(n.div(max(length(n), 1e-20))); };
 

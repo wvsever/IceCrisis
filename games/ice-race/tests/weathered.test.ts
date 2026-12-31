@@ -1,8 +1,9 @@
-import { BoxGeometry, CylinderGeometry, type BufferGeometry } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
+import { joined } from '../src/view/kit.ts';
 import { NOISE } from '../src/view/noise.ts';
-import { rooted, weathered, type Wear } from '../src/view/weathered.ts';
+import { compact, rooted, weathered, type Wear } from '../src/view/weathered.ts';
 
 const row = (g: BufferGeometry, name: string, n: number) => { const a = g.attributes[name]!; return Array.from({ length: a.itemSize }, (_, k) => a.array[n * a.itemSize + k]!); };
 const near = (a: number[], b: number[]) => a.forEach((v, k) => expect(v).toBeCloseTo(b[k]!, 4));
@@ -28,6 +29,27 @@ describe('rooted', () => {
   it('follows a slanting beam', () => {
     const g = rooted(new CylinderGeometry(0.1, 0.1, 4, 8).rotateZ(0.7).translate(3, 2, 1)), [half, across] = row(g, 'span', 0) as [number, number];
     expect(half).toBeCloseTo(2, 3); expect(across).toBeCloseTo(0.1, 2);
+  });
+});
+
+describe('compact', () => {
+  it('keeps the marks in half the room, to less than a millimetre', () => {
+    const make = () => rooted(new BoxGeometry(0.2, 0.1, 9).translate(0, 1, 0)), a = make(), b = compact(make()), reach = 256, piece = b.attributes.piece!, span = b.attributes.span!;
+    expect(piece.array).toBeInstanceOf(Int16Array); expect(span.array).toBeInstanceOf(Int16Array); expect(b.attributes.normal!.array).toBeInstanceOf(Int16Array);
+    for (let n = 0; n < 24; n++) {
+      const size = [span.getX(n), span.getY(n), span.getZ(n)].map((k) => k * k * reach), old = row(a, 'span', n), at = row(a, 'piece', n);
+      size.forEach((k, i) => { expect(Math.abs(k - old[i]!)).toBeLessThan(0.001); }); expect(span.getW(n) * 128).toBeCloseTo(old[3]!, 2);
+      [piece.getX(n), piece.getY(n), piece.getZ(n)].forEach((k, i) => { expect(Math.abs(k * size[i]! - at[i]!)).toBeLessThan(0.001); }); expect(Math.round(piece.getW(n) * 32767 / 16)).toBe(at[3]);
+    }
+  });
+});
+
+describe('joined', () => {
+  it('puts small things of one material together where they stand', () => {
+    const wood = new MeshStandardMaterial(), glass = new MeshStandardMaterial(), root = new Group(), at = [[3, 0], [-40, 7]] as const;
+    for (const [x, z] of at) for (const m of [wood, glass]) { const o = new Mesh(new BoxGeometry(), m); o.position.set(x, 0, z); o.castShadow = m === wood; root.add(o); }
+    const all = joined(root).children as Mesh[]; expect(all).toHaveLength(2); expect(all.map((o) => o.castShadow)).toEqual([true, false]);
+    for (const { geometry: g } of all) { g.computeBoundingBox(); expect(g.boundingBox!.min.x).toBeCloseTo(-40.5); expect(g.boundingBox!.max.x).toBeCloseTo(3.5); }
   });
 });
 

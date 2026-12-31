@@ -1,5 +1,5 @@
-import { BackSide, LinearFilter, NoBlending, RenderTarget, RGFormat, type Texture } from 'three';
-import { exp, float, Fn, max, mix, mx_fractal_noise_float, normalize, positionLocal, pow, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { BackSide, HalfFloatType, LinearFilter, NoBlending, RenderTarget, RGFormat, type Texture } from 'three';
+import { exp, float, Fn, If, max, mix, mx_fractal_noise_float, normalize, positionLocal, pow, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type Node, type WebGPURenderer } from 'three/webgpu';
 import { horizon, shownOf, SUN } from './film.ts';
 
@@ -30,15 +30,20 @@ function clouds(renderer: WebGPURenderer): Texture {
     const low = smoothstep(0.1, 0.5, lump.add(0.13).sub(h.sub(0.085).abs().mul(3.6))).mul(smoothstep(0.004, 0.035, h)).mul(0.85);
     return vec2(high, low);
   });
-  const material = new NodeMaterial(); material.blending = NoBlending; material.depthTest = material.depthWrite = false;
-  material.fragmentNode = Fn(() => {
-    const q = uv().sub(0.5).mul(2 / RIM).toVar(), r = q.dot(q).toVar(), n = vec3(q.x.mul(2), float(1).sub(r), q.y.mul(2)).div(r.add(1)).toVar();
-    const here = thick(n as Vec3).toVar(), ahead = thick(normalize(n.add(toSun.sub(n).mul(0.045)) as Vec3) as Vec3), up = thick(normalize(n.add(vec3(0, 0.022, 0))) as Vec3);
+  // First how thick they are everywhere, and then the light, which needs that at three places. Outside the disc there is nothing to work out.
+  const deep = new RenderTarget(SIZE, SIZE, { format: RGFormat, type: HalfFloatType, depthBuffer: false, generateMipmaps: false }); deep.texture.minFilter = deep.texture.magFilter = LinearFilter;
+  const disc = () => { const q = uv().sub(0.5).mul(2 / RIM).toVar(), r = q.dot(q).toVar(); return { r, n: vec3(q.x.mul(2), float(1).sub(r), q.y.mul(2)).div(r.add(1)).toVar() as unknown as Vec3 }; };
+  const pass = (to: RenderTarget, node: Node) => { const m = new NodeMaterial(); m.blending = NoBlending; m.depthTest = m.depthWrite = false; m.fragmentNode = node; quad.material = m; renderer.setRenderTarget(to); quad.render(renderer); m.dispose(); };
+  const before = renderer.getRenderTarget(), quad = new QuadMesh(new NodeMaterial());
+  pass(deep, Fn(() => { const { r, n } = disc(), all = vec2(0, 0).toVar(); If(r.lessThan(1.02), () => { all.assign(thick(n)); }); return vec4(all, 0, 1); })());
+  const read = (n: Node<'vec3'>) => texture(deep.texture, n.xz.div(max(n.y, 0).add(1)).mul(0.5 * RIM).add(0.5) as Vec2).level(float(0));
+  pass(target, Fn(() => {
+    const { n } = disc(), here = texture(deep.texture, uv()).level(float(0)).toVar(), ahead = read(normalize(n.add(toSun.sub(n).mul(0.045)) as Vec3) as Vec3), up = read(normalize(n.add(vec3(0, 0.022, 0))) as Vec3);
     // A cloud is bright where less of it lies towards the sun and above.
     const lit = float(0.6).add(here.x.sub(ahead.x).mul(1.6)).add(here.y.sub(ahead.y).mul(0.5)).add(here.y.sub(up.y).mul(1.1)).sub(here.y.mul(0.24)).clamp(0, 1);
     return vec4(here.x.oneMinus().mul(here.y.oneMinus()).oneMinus(), lit, 0, 1);
-  })();
-  const before = renderer.getRenderTarget(), quad = new QuadMesh(material); renderer.setRenderTarget(target); quad.render(renderer); renderer.setRenderTarget(before); material.dispose();
+  })());
+  renderer.setRenderTarget(before); deep.dispose();
   made = { renderer, map: target.texture }; return target.texture;
 }
 
