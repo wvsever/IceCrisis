@@ -1,3 +1,4 @@
+import { comb, FUR } from '../../../arctic-engine/creatures/simulated-fur.ts';
 import { DirectionalLight, Group, HemisphereLight, Mesh, type Object3D, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
 import { vec3 } from 'three/tsl';
 import { type Node, PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
@@ -33,7 +34,7 @@ export class Stage {
   constructor(renderer: WebGPURenderer, direction: Vector3) {
     this.renderer = renderer; this.water = new Sea(renderer, NOISE);
     this.direction = direction.clone().normalize(); const { scene, sun } = this;
-    scene.fogNode = finished(); this.sky = skyMaterial(renderer, false, this.direction);
+    FUR.on = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true; scene.fogNode = finished(); this.sky = skyMaterial(renderer, false, this.direction);
     const ball = new SphereGeometry(900, 40, 24), light = skyMaterial(renderer, true, this.direction), skies = new Scene(); skies.add(new Mesh(ball, light.material));
     const pmrem = new PMREMGenerator(renderer); scene.environment = pmrem.fromScene(skies, 0, 1, 2000).texture; pmrem.dispose(); light.material.dispose(); scene.environmentNode = around(scene.environment) as typeof scene.environmentNode;
     this.dome = new Mesh(ball, this.sky.material); this.dome.frustumCulled = false; this.dome.renderOrder = 0.45; this.dome.scale.setScalar(2);
@@ -52,8 +53,10 @@ export class Stage {
   wide(land: Object3D, camera: PerspectiveCamera) {
     this.scenery.clear(); this.scenery.add(land); this.farSea.add(seaBeyond(this.water.material)); sight.land = true; this.dome.scale.setScalar(16); seeFar(camera);
   }
+  /** Seconds in the world, and since the last picture, for the fur. */ private now = 0; private passed = 0;
   /** `storm` is 0 to 1. */
   update(seconds: number, passed: number, camera: PerspectiveCamera, focus: Vector3, storm: number, quality: number) {
+    this.now = seconds; this.passed = passed;
     weather.storm = storm; seaTime.value = seconds; seaHeight.value = 1 + storm * storm * 2.2; camera.layers.enable(FINE);
     this.sky.time.value = seconds; setWeather(seconds, storm, this.direction, this.scene, this.sun, this.fill); this.ice.grade(null); this.heights.look(this.renderer, this.ice.root, camera.position);
     this.snow.set(storm, quality); this.bursts.update(passed); this.water.update(camera.position, focus, passed, storm); this.dome.position.copy(camera.position); this.cloud.position.copy(camera.position);
@@ -68,6 +71,6 @@ export class Stage {
   flow() { this.water.flow(this.renderer); }
   /** Draws one picture, with everything that has to be drawn before it. */
   render(camera: PerspectiveCamera) {
-    const { renderer, scene } = this; this.flow(); this.ice.grade(camera.position, 1); reflections.render(renderer, scene, camera, { lamps: [this.sun], hidden: [this.sea, this.farSea, this.snow.root, this.bursts.root, this.tracks.root] }); this.ice.grade(camera.position); drawScene(renderer, scene, camera);
+    const { renderer, scene } = this; comb(renderer, camera, this.now, this.passed); this.flow(); this.ice.grade(camera.position, 1); reflections.render(renderer, scene, camera, { lamps: [this.sun], hidden: [this.sea, this.farSea, this.snow.root, this.bursts.root, this.tracks.root] }); this.ice.grade(camera.position); drawScene(renderer, scene, camera);
   }
 }

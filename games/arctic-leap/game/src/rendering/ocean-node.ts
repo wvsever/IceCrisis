@@ -1,5 +1,5 @@
 import { HdrTargetAccounting } from './hdr-target-accounting';
-import { Color, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type BufferGeometry, type Object3D, type Scene } from 'three';
+import { Color, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type BufferGeometry, type Object3D, type Scene } from 'three';
 import { MeshBasicNodeMaterial, RenderTarget, type Node, type WebGPURenderer } from 'three/webgpu';
 import {
   cameraPosition, dFdx, dFdy, exp, exp2, float, floor, Fn, fract, If, length, max, min, mix, modelPosition, modelWorldMatrix, normalize, positionGeometry, positionWorld, pow, reflect, sin,
@@ -13,9 +13,9 @@ import { DAYLIGHT, type LightProfile, type Radiance } from './light';
 import { horizonNode } from './horizon-node';
 import { floeDistanceNode } from './floe-distance-node';
 import { foamTexture } from './foam-texture';
-import { clipAt } from './mirror-clip';
 import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { Patches, rippleTexture } from './ocean';
+import { clipBelow, intoMirror } from '../../../../../arctic-engine/water/mirror-camera.ts';
 import { oceanSurfaceHeightNode, oceanFadedSwellNode } from './ocean-surface-node';
 import { GLITTER, MOON_PATH, OCEAN, waterLight } from './ocean-palette';
 import type { Quality } from './quality';
@@ -95,6 +95,8 @@ const SPREAD = 1.9;
 
 /** The mirror image is wider than the picture by this factor, and has as many more columns: waves near the sides of the picture reflect what stands beyond them. */
 export const MIRROR_WIDER = 1.14;
+/** Metres above the water from which things are in the mirror image, so that no waterline shows. */
+const ABOVE = 0.01;
 
 /**
  * The water for WebGPU, by day and by night: swell, wind waves, foam, mirror image, and water that moves by itself around the bear.
@@ -123,8 +125,6 @@ export class NodeOcean {
   private readonly mirrorEdgeWidth = uniform(new Vector2(reflectionEdgeWidth(1), reflectionEdgeWidth(1)));
   /** Size of the mirror image in pixels. */
   private readonly mirrorSize = uniform(new Vector2(1, 1));
-  private readonly above = new Plane(new Vector3(0, 1, 0), -0.01);
-  private readonly target = new Vector3();
   private readonly previousClear = new Color();
   private passes = 0;
   private skipped = 0;
@@ -372,22 +372,14 @@ export class NodeOcean {
   /** Calls `draw` with everything set for the picture of what the water reflects: all that is above the surface, seen from below it, on a transparent ground. */
   private reflected<T>(renderer: WebGPURenderer, camera: PerspectiveCamera, hidden: readonly Object3D[], draw: (eye: PerspectiveCamera) => T): T | undefined {
     if (!this.mirror) return undefined;
-    const { eye, target } = this;
+    const { eye } = this;
     if (camera.coordinateSystem !== renderer.coordinateSystem) { camera.coordinateSystem = renderer.coordinateSystem; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
-    camera.getWorldDirection(target);
-    camera.getWorldPosition(eye.position);
-    eye.position.y *= -1;
-    target.set(eye.position.x + target.x, eye.position.y - target.y, eye.position.z + target.z);
-    eye.up.set(0, -1, 0);
-    eye.lookAt(target);
-    eye.updateMatrixWorld();
-    eye.coordinateSystem = camera.coordinateSystem;
-    eye.projectionMatrix.copy(camera.projectionMatrix);
+    intoMirror(eye, camera);
     for (const i of [0, 4, 8, 12]) eye.projectionMatrix.elements[i]! /= MIRROR_WIDER;
     // Keep the unmodified projection for texture coordinates. Clipping only changes depth.
     this.mirrorMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
-    if (!clipAt(eye, this.above)) return undefined;
+    if (!clipBelow(eye, ABOVE)) return undefined;
     const shown = [this.mesh, ...hidden].filter((o) => o.visible), before = renderer.getRenderTarget();
     const alpha = renderer.getClearAlpha();
     renderer.getClearColor(this.previousClear);
