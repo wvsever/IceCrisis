@@ -252,7 +252,7 @@ def preflight(git: Git, main: str, event: Push, event_sha: str) -> PreflightDeci
 
 
 def check_dispatch_mapping(request: dict, resolved: Mapping[str, str]) -> dict:
-    """The inputs of the workflow: fixed ones and resolved ones, both named in the registry.
+    """The inputs of the workflow: fixed, chosen from the list, or resolved; all named in the registry.
 
     `resolved` comes from the resolver of the component, never from the request.
     """
@@ -273,7 +273,8 @@ def check_dispatch_mapping(request: dict, resolved: Mapping[str, str]) -> dict:
     if "selection" in parameters:
         require(all(resolved.get(k) == v for k, v in parameters["selection"].items()),
                 "SELECTION_SUBSTITUTION")
-    return {**op["fixedInputs"], **{k: resolved[v] for k, v in op["resolvedInputMapping"].items()}}
+    return {**op["fixedInputs"], **{k: parameters[v] for k, v in op.get("parameterInputMapping", {}).items()},
+            **{k: resolved[v] for k, v in op["resolvedInputMapping"].items()}}
 
 
 def authorize_execution(operation: str) -> None:

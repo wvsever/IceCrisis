@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveLandscape } from './landscape-capture-cli.mjs';
+
+const main = 'a'.repeat(40), commit = 'b'.repeat(40);
+const layout = { sceneId: 'AF-LANDSCAPE-001', cameras: [{ id: 'fjord-overview' }], lighting: { profiles: [{ id: 'clear-daylight' }] } };
+const request = { operation: 'landscape.capture', baseCommit: commit,
+  parameters: { scene: 'AF-LANDSCAPE-001', camera: 'fjord-overview', lighting: 'clear-daylight' } };
+const world = (value = layout) => ({ ancestor: older => older === commit, read: () => Buffer.from(JSON.stringify(value)) });
+
+test('names the commit and the exact layout', () => {
+  const { resolved } = resolveLandscape(request, main, world());
+  assert.equal(resolved.sceneCommit, commit);
+  assert.match(resolved.layoutSha256, /^[0-9a-f]{64}$/);
+});
+test('refuses what does not exist at that commit', () => {
+  const ask = parameters => ({ ...request, parameters: { ...request.parameters, ...parameters } });
+  assert.throws(() => resolveLandscape(ask({ camera: 'other' }), main, world()), /no camera/);
+  assert.throws(() => resolveLandscape(ask({ lighting: 'other' }), main, world()), /no light/);
+  assert.throws(() => resolveLandscape(ask({ scene: '../x' }), main, world()), /unsupported/);
+  assert.throws(() => resolveLandscape(request, main, world({ ...layout, sceneId: 'AF-LANDSCAPE-002' })), /another scene/);
+  assert.throws(() => resolveLandscape({ ...request, baseCommit: main }, main, world()), /not on main/);
+  assert.throws(() => resolveLandscape(request, main, { ...world(), read: () => { throw Error('missing'); } }), /missing/);
+});

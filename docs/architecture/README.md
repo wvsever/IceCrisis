@@ -21,7 +21,7 @@ IceCrisis is a platform for Arctic games: several independent games, one shared 
 | `arctic-engine/` | Shared runtime modules in TypeScript on Three.js, native WebGPU and TSL | Specification only. The code still lives in the games |
 | `3d-factory/` | Characters, animals, props, their rigs, clips, fur and materials, made with Blender | Specification only. The working factory is in `games/arctic-leap/factory/` |
 | `arctic-factory/` | Land, ice, sea ice, shore, structures, their materials, light recipes and scenes | Exists, DEV only |
-| `remote-factory/` | Requests, runs, receipts and evidence through GitHub Actions | Components exist; the gateway is switched off |
+| `remote-factory/` | Requests, runs, receipts and evidence through GitHub Actions | Two routes: Frost in Arctic Leap, and views of an Arctic Factory landscape |
 | `games/` | Five 3D games. Rules, levels, networking semantics, art direction | Exists. `games/common/` is shared code that moves to the engine |
 | `docs/` | Architecture, programme, decisions, and guides for the 2D artwork | Exists |
 | `assets/`, `candidates/`, `references/`, `validation/`, `tools/`, the manifests | Ice Crisis 2.3, the 2D artwork | Exists and **does not change** in this programme |
