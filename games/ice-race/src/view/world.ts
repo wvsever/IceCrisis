@@ -17,6 +17,7 @@ import { COARSE, type Forms, type Models } from './models.ts';
 import { type Live, liveWater } from './live.ts';
 import { SeaTiles } from './sea-tiles.ts';
 import { MIRROR, Mirror, wipe } from './mirror.ts';
+import { yieldingNear } from './see-through.ts';
 import { NOISE, slopeOf } from './noise.ts';
 import { lastPass } from './picture.ts';
 import { QUIET, type Landscape, type Setting, type Traffic } from './setting.ts';
@@ -307,7 +308,7 @@ export class World {
     const q = new Quaternion(), put = (r: Ramp, along: number, across: number, y: number, turn: number, scale: Vector3) => new Matrix4().compose(new Vector3(r.x + r.tx * along - r.tz * across, y, r.z + r.tz * along + r.tx * across), q.setFromAxisAngle(UP, turn), scale);
     many(smoothed, this.clear, RAMPS.flatMap((r) => ([[1.9, -1.1, 1.15], [2.1, 1, 1.25], [0.3, 0.1, 0.95]] as const).map(([along, across, size]) => put(r, along, across, -0.35, along * 7 + across, new Vector3(size, size, size)))));
     // Marker flags at both corners of the high end, so a ramp shows from far away. They stand in the ice and stop nobody.
-    const pole = new CylinderGeometry(0.035, 0.035, 2.6, 6), flag = new PlaneGeometry(1.15, 0.7, 6, 1), wood = new MeshStandardMaterial({ color: 0x5b4630, roughness: 0.9 }), cloth = new MeshStandardMaterial({ color: 0xe2461c, roughness: 0.8, side: DoubleSide }), at = flag.attributes.position!;
+    const pole = new CylinderGeometry(0.035, 0.035, 2.6, 6), flag = new PlaneGeometry(1.15, 0.7, 6, 1), wood = yieldingNear(new MeshStandardMaterial({ color: 0x5b4630, roughness: 0.9 })), cloth = yieldingNear(new MeshStandardMaterial({ color: 0xe2461c, roughness: 0.8, side: DoubleSide })), at = flag.attributes.position!;
     for (let n = 0; n < at.count; n++) at.setZ(n, Math.sin((at.getX(n) + 0.57) * 4.2) * 0.1 * (at.getX(n) + 0.57)); flag.translate(0.6, 0, 0); flag.computeVertexNormals();
     // Turned by half a circle rather than mirrored, so both flags point outwards.
     const corners = RAMPS.flatMap((r) => [-1, 1].map((side) => ({ r, along: RAMP.half - 0.35, across: side * (RAMP.wide - 0.05), turn: Math.atan2(-r.tx, -r.tz) + (side < 0 ? Math.PI : 0) }))), one = new Vector3(1, 1, 1);

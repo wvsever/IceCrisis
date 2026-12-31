@@ -78,7 +78,7 @@ export function call(words: string, kind: string, more: string) {
   const e = get('big'), [main, sub] = e.children as unknown as [HTMLElement, HTMLElement];
   if (main.textContent === words && sub.textContent === more) return;
   e.className = kind; text(main, words); text(sub, more);
-  if (words) move(e, kind.startsWith('count') || kind === 'start' ? [{ transform: 'scale(1.35)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ transform: 'translateX(-40px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
+  if (words) move(e, kind.startsWith('count') || kind === 'start' ? [{ transform: 'scale(1.35)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ transform: 'translateY(-40px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
 }
 
 /** Before a course can be drawn, its line stands where the picture will be. */
@@ -134,7 +134,7 @@ export function showRace(race: Race, mine: number, watch: number, players: (Play
   const list = get('order'), key = order.map((n) => `${n}${race.boats[n]!.finish ? 'f' : ''}${players[n]?.name}`).join();
   if (list.dataset.key !== key) {
     list.dataset.key = key; const old = rows; rows = new Map(); gapsDue = 0;
-    list.replaceChildren(...order.map((n, k) => { const li = row(`${k + 1}`, players[n]?.color ?? 5, players[n]?.name ?? 'Left the race', make('span')), was = old.get(n)?.at ?? k; if (n === mine) li.className = 'me'; rows.set(n, { li, at: k }); if (was !== k) move(li, [{ transform: `translateY(${(was - k) * 100}%)` }, { transform: 'none' }], 320); return li; }));
+    list.replaceChildren(...order.map((n, k) => { const li = row(`${k + 1}`, players[n]?.color ?? 5, players[n]?.name ?? 'Left the race', make('span')), was = old.get(n)?.at ?? k; if (n === mine) li.className = 'me'; li.style.setProperty('--at', String(k)); rows.set(n, { li, at: k }); if (was !== k) move(li, [{ transform: `translateY(${(was - k) * 100}%)` }, { transform: 'none' }], 320); return li; }));
   }
   // How far the others are from the boat in the picture. Often enough to read, not so often that it flickers.
   if (--gapsDue <= 0) { gapsDue = 6; for (const [n, { li }] of rows) { const o = race.boats[n]!; text(li.lastElementChild!, o.finish ? time(o.finish / RATE) : n === watch || race.tick < 0 || b.finish ? '' : away(Math.abs(o.progress - b.progress), race.course.LENGTH)); } }

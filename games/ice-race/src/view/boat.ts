@@ -18,6 +18,7 @@ import type { Models } from './models.ts';
 import { wavesOnce } from './water.ts';
 import type { Racer } from './snow/racer.ts';
 import { hazed } from './film.ts';
+import { yielding, type Presence } from './see-through.ts';
 
 function label(name: string, color: string) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96;
@@ -28,7 +29,7 @@ function label(name: string, color: string) {
   x.fillStyle = '#f2fafd'; x.textBaseline = 'middle'; x.fillText(name, l + 44, 50, w - 60);
   // Its colours are those of the finished picture, so they are read as they are.
   const map = new CanvasTexture(c), m = new SpriteNodeMaterial({ transparent: true, depthWrite: false, fog: false }), at = texture(map); m.colorNode = at;
-  const s = new Sprite(m); s.renderOrder = 5; m.addEventListener('dispose', () => map.dispose());
+  const s = new Sprite(m); s.renderOrder = 5; s.userData.wide = w / 512; m.addEventListener('dispose', () => map.dispose());
   return s;
 }
 
@@ -101,17 +102,21 @@ function glances(views: Iterable<Racer>) {
 export function spreadNames(views: Iterable<Racer>, camera: PerspectiveCamera, seconds: number) {
   glances(views);
   const taken: { x: number; y: number; w: number; h: number }[] = [], at = new Vector3(), tags = [...views].flatMap((v) => (v.tag?.visible ? [{ v, tag: v.tag, far: camera.position.distanceTo(v.root.position) }] : [])).sort((a, b) => a.far - b.far);
-  for (const { v, tag, far } of tags) {
-    const k = 1 / (far * Math.tan((camera.fov * Math.PI) / 360)), w = (tag.scale.x * k) / camera.aspect, h = tag.scale.y * k; tag.getWorldPosition(at).project(camera); if (at.z > 1) continue;
+  camera.updateMatrixWorld();
+  for (const { v, tag } of tags) {
+    // How large its plate is in the picture; the label around it is wider.
+    const deep = tag.getWorldPosition(at).applyMatrix4(camera.matrixWorldInverse).z; if (deep > -1) continue;
+    const k = 1 / (-deep * Math.tan((camera.fov * Math.PI) / 360)), w = (tag.scale.x * (tag.userData.wide as number) * k) / camera.aspect + 0.008, h = tag.scale.y * 0.834 * k + 0.012; at.applyMatrix4(camera.projectionMatrix);
     const base = at.y - v.lifted * k; let y = base;
-    for (let n = 0; n < 8; n++) { const hit = taken.find((o) => Math.abs(o.x - at.x) < (o.w + w) * 0.42 && Math.abs(o.y - y) < (o.h + h) * 0.42); if (!hit) break; y = hit.y + (hit.h + h) * 0.43; }
-    taken.push({ x: at.x, y, w, h }); v.lifted = MathUtils.damp(v.lifted, (y - base) / k, 8, seconds);
+    for (let n = 0; n < 16; n++) { const hit = taken.find((o) => Math.abs(o.x - at.x) < (o.w + w) / 2 && Math.abs(o.y - y) < (o.h + h) / 2 - 1e-4); if (!hit) break; y = hit.y + (hit.h + h) / 2; }
+    taken.push({ x: at.x, y, w, h }); v.lifted = MathUtils.damp(v.lifted, (y - base) / k, y > base ? 20 : 8, seconds);
   }
 }
 
 export class BoatView {
   readonly root = new Group();
   readonly wake: Wake;
+  /** Less than one while it is in the way of the camera. */ readonly there: Presence;
   private readonly body = new Group();
   private readonly driver: Driver;
   private readonly wheel = new Group();
@@ -146,7 +151,7 @@ export class BoatView {
     this.prey = swimmer(models, 1.7); this.prey.root.visible = false; body.add(this.prey.root);
     this.tag = mine ? null : label(name, `#${new Color(COLORS[color]).getHexString()}`);
     if (this.tag) this.root.add(this.tag);
-    this.root.add(body); this.wake = new Wake();
+    this.root.add(body); this.wake = new Wake(); this.there = yielding(body);
   }
 
   /** Returns true when the bear has just caught a fish. */
@@ -174,7 +179,7 @@ export class BoatView {
     const far = eye.distanceTo(this.root.position); this.gaze = damp(this.gaze, this.glance * (1 - Math.abs(this.helm) * 0.6), 5, seconds); this.brace = damp(this.brace, clamp(gain, -14, 14) / 14, 5, seconds);
     this.driver.steer(this.helm); this.driver.look(this.helm, this.gaze, this.brace, t, far < 24); this.driver.seen(far); if (far < 40) this.driver.breathe(t, fast); this.driver.root.rotation.z = -this.roll * 0.35; this.driver.fur?.feel(seconds);
     this.wake.update(pose, boat, flying ? 0 : Math.abs(ahead), seconds, falls, room, !!course.sea && !course.open); if (landed) live()?.drop(pose.x, pose.z, 1.3, 3 + landed * 2);
-    if (this.tag) { const far = eye.distanceTo(this.root.position), s = Math.min(far * 0.026, 2.4); this.tag.scale.set(s * 5.33 * 1.5, s * 1.5, 1); this.tag.position.y = 2.55 + s + this.lifted; this.tag.visible = far > 9 && far < 170; }
+    if (this.tag) { const far = eye.distanceTo(this.root.position), s = Math.min(far * 0.026, 2.4); this.tag.scale.set(s * 5.33 * 1.5, s * 1.5, 1); this.tag.position.y = 2.55 + s + this.lifted; this.tag.visible = far > 9 && far < 170 && this.there.value > 0.5; }
     // A correction from the server can take a fish away and give it back: that is still one catch, or one use.
     const caught = boat.fish > this.fish && time - this.last.caught > 0.4, fired = boat.boost > this.boost + 9 && time - this.last.fired > 0.6;
     this.boost = boat.boost; this.fish = boat.fish; if (caught) this.last.caught = time; if (fired) this.last.fired = time;

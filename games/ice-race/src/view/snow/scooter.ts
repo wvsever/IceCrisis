@@ -33,7 +33,7 @@ function label(name: string, color: string) {
   x.fillStyle = color; x.beginPath(); x.roundRect(l + 16, 28, 14, 40, 5); x.fill();
   x.fillStyle = '#f2fafd'; x.textBaseline = 'middle'; x.fillText(name, l + 44, 50, w - 60);
   const map = new CanvasTexture(c), m = new SpriteNodeMaterial({ transparent: true, depthWrite: false, fog: false }); m.colorNode = texture(map);
-  const s = new Sprite(m); s.renderOrder = 5; m.addEventListener('dispose', () => map.dispose());
+  const s = new Sprite(m); s.renderOrder = 5; s.userData.wide = w / 512; m.addEventListener('dispose', () => map.dispose());
   return s;
 }
 
