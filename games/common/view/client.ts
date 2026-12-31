@@ -2,9 +2,9 @@
 /** Runs a game on foot: opens the graphics, keeps the steps and the pictures going, and ties the parts together. */
 import { MathUtils, PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import { prepare } from '../../ice-race/src/view/prepare.ts';
-import { openPicture, partsWithout } from '../../ice-race/src/view/picture.ts';
-import { openGraphics, type Graphics, type Requested } from '../../ice-race/src/view/renderer.ts';
+import { prepare } from '../../../arctic-engine/gpu/prepare.ts';
+import { openPicture, partsWithout } from '../../../arctic-engine/picture/picture.ts';
+import { openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { ticket } from '../net/connection.ts';
 import type { Pose } from '../net/pilot.ts';
 import { openLand } from 'virtual:development-content';

@@ -6,7 +6,7 @@
 import { HalfFloatType, LinearFilter, NoBlending, RenderTarget, RGFormat, Vector4, type Texture } from 'three';
 import { NodeMaterial, QuadMesh, RendererUtils, type Node, type WebGPURenderer } from 'three/webgpu';
 import { exp, float, Fn, length, Loop, max, min, smoothstep, texture, uniform, uniformArray, uv, vec2, vec4 } from 'three/tsl';
-import type { Sea } from '../sim/sea.ts';
+import type { Sea } from '../../../../arctic-engine/sim/sea.ts';
 import { breaking, oceanOf, SEA_TIME } from './ocean.ts';
 import type { Shore } from './water.ts';
 

@@ -8,14 +8,14 @@ import {
   cameraPosition, cameraProjectionMatrix, cos, cross, exp, float, floor, Fn, hash, If, instancedArray, instanceIndex, length, Loop, max, mix, normalize, positionGeometry, positionView, positionWorld, select, sin, smoothstep, sqrt,
   texture, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, viewportSize,
 } from 'three/tsl';
-import { shownOf } from './film.ts';
+import { shownOf } from '../../../../arctic-engine/picture/film.ts';
 import { CRUMB, DROP, MIST, SHEET, WIND, type Jet } from './jets.ts';
-import { SHARP, type Sea } from '../sim/sea.ts';
+import { SHARP, type Sea } from '../../../../arctic-engine/sim/sea.ts';
 import { SLOPES } from './slopes.ts';
 import { SEA_TIME } from './ocean.ts';
-import { NOW } from './light.ts';
-import { litDrop, SHADE } from './particles.ts';
-import { pictureOf } from './picture.ts';
+import { NOW } from '../../../../arctic-engine/sky/light.ts';
+import { litDrop, SHADE } from '../../../../arctic-engine/effects/particles.ts';
+import { pictureOf } from '../../../../arctic-engine/picture/picture.ts';
 import type { Still } from './still.ts';
 import { swell } from './swell.ts';
 

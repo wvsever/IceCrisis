@@ -2,8 +2,8 @@
 import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, Mesh } from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import { abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, floor, fract, instanceIndex, length, max, min, mix, mod, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { clouds } from '../frozen.ts';
-import { cloud, inPoint, whole } from '../particles.ts';
+import { clouds } from '../../../../../arctic-engine/ice/frozen.ts';
+import { cloud, inPoint, whole } from '../../../../../arctic-engine/effects/particles.ts';
 import { dusted, sunny, SUNWAY, WIND, within, type Float, type Vec2, type Vec3, type Vec4 } from './powder-land.ts';
 import { puffMesh } from './powder-puff.ts';
 

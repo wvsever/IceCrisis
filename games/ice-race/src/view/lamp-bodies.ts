@@ -3,7 +3,7 @@ import { BufferAttribute, Group, Matrix4, Mesh, Vector3, type BufferGeometry, ty
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, exp, float, fract, length, max, mix, sin, smoothstep, varying, vec2 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { GALV, Kit, lathe, rod, slab, tint, v, Yard, type Stuff } from './kit.ts';
+import { GALV, Kit, lathe, rod, slab, tint, v, Yard, type Stuff } from '../../../../arctic-engine/built/kit.ts';
 import type { Lamp } from './passage-plan.ts';
 
 /** Light that leaves the glass, as a share of its colour. The colours are much brighter than paint, so they also show in the water: the mirror sees them under a dim sky. */

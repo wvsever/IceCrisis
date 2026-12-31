@@ -12,8 +12,8 @@ import { LightsNode, NodeMaterial, type Node, type NodeBuilder, type UniformArra
 import {
   attribute, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, directPointLight, exp, float, Fn, If, length, Loop, max, min, normalize, positionGeometry, positionView, positionWorld, screenCoordinate, select, smoothstep, sqrt, texture3D, uniformArray, varying, vec2, vec3, vec4, viewportSize, viewZToPerspectiveDepth,
 } from 'three/tsl';
-import { shownOf } from './film.ts';
-import { noteSky } from './picture.ts';
+import { shownOf } from '../../../../arctic-engine/picture/film.ts';
+import { noteSky } from '../../../../arctic-engine/picture/picture.ts';
 import type { Traffic } from './setting.ts';
 import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 

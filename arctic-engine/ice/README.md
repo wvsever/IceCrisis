@@ -1,6 +1,6 @@
 # ice
 
-Used by Ice Race, Last Bear Standing and Arctic Rescue. Moved from Ice Race unchanged; the old paths forward to here.
+Used by Ice Race, Last Bear Standing and Arctic Rescue..
 
 - [`ice.ts`](ice.ts): `iceMaterial`, for ice, snow and rock by their place in the world. For rock the game passes a surface from [`land/`](../land/README.md) in. Loose ice gets the waves that lift it in `floats`.
 - [`frozen.ts`](frozen.ts): the surface of ice and snow.

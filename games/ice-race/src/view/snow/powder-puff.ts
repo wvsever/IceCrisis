@@ -2,7 +2,7 @@
 import { BufferAttribute, DataTexture, DoubleSide, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, RGBAFormat, type Texture } from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import { cameraPosition, cos, dot, length, max, mix, positionGeometry, select, sin, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { hazed } from '../film.ts';
+import { hazed } from '../../../../../arctic-engine/picture/film.ts';
 import { depthOf, dusted, RIGHT, sunny, SUNWAY, UP, BACK, type Float, type Vec2, type Vec3, type Vec4 } from './powder-land.ts';
 
 const POINTS = 80, DEEP = 40, KINDS = 2;
