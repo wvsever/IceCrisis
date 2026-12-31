@@ -504,8 +504,8 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     const dusty = mix(pale.mul(absorbed), vec3(0.23, 0.215, 0.19), film.max(f.grime.mul(0.34))); // ash and dust of single years band the walls
     const iced = { spec: s.spec, color: mix(dusty, stone, debris), roughness: mix(s.roughness.sub(f.fresh.add(f.vein).mul(0.08)), float(0.88), debris.max(film)) };
     const wet = wetten(iced), cover = snowCover(0.4, { edge: texture(noise, p.xz.div(23)).b.sub(0.5).mul(1.6).add(s.orm.r.sub(0.9).mul(0.5)) }).mul(debris.oneMinus()).toVar();
-    const normal = normalize(mix(N, face, crease.mul(0.5).add(0.04).mul(nearness(900, 6000).mul(0.65).add(0.35))));
-    const bump = mix(s.bump.mul(1.3).add(f.bump), heaps.bump.mul(0.5).add(rocks.bump.mul(far.mul(0.8))).add(grit.bump.mul(nearness(60, 300)).mul(0.6)), debris);
+    const normal = normalize(mix(N, face, crease.mul(0.8).add(0.04).mul(nearness(900, 6000).mul(0.65).add(0.35))));
+    const bump = mix(s.bump.mul(mix(1.1, 0.4, smoothstep(0.5, 0.75, mask.a))).add(f.bump) /* a fresh break is smooth, old crust is not */, heaps.bump.mul(0.5).add(rocks.bump.mul(far.mul(0.8))).add(grit.bump.mul(nearness(60, 300)).mul(0.6)), debris);
     const material = finish(new MeshSSSNodeMaterial({ name: 'af-glacial-ice', ior: k.ior }), {
       color: mix(wet.color, snow.color, cover), roughness: mix(wet.roughness, snow.roughness, cover),
       normal: mix(normal, N, cover), bump: mix(bump, snow.bump, cover), ao: pow(mask.g, 0.8).mul(mix(s.orm.r, float(1), cover)),

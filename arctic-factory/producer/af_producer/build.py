@@ -229,6 +229,21 @@ def make_glacier(t, profile, seed):
     return g, masks, uv, info
 
 
+def add_seracs(g, masks, levels, face_rows, profile, seed):
+    """Towers and rubble as closed shells inside the glacier tiles; levels they are missing from count that as error."""
+    blocks = gl.seracs(g.p[::-1], masks[::-1], face_rows, (160, 800) if profile.n > 1000 else (6, 12), seed)
+    size, rows = tile_metres("af-glacial-ice"), g.p.shape[0] - 1
+    points = gl.add_blocks(levels[0], [(b, b["fine"]) for b in blocks], g.s, rows, size)
+    gl.add_blocks(levels[1], [(b, b["coarse"]) for b in blocks if b["coarse"]], g.s, rows, size)
+    for level in levels[1:]:
+        surface = np.concatenate([m.positions[m.indices] for m in level])      # a block may lean over the next tile
+        for m in level:
+            if m.name.split("/")[1] in points:
+                e = measured_error(points[m.name.split("/")[1]], surface)
+                m.extras["geometricErrorMetres"] = round(max(e, m.extras["geometricErrorMetres"]), 4)
+    return len(blocks)
+
+
 def build(profile="full", seed=SEED, out=None, assets=ASSETS):
     """Build the requested assets into ``out`` and return the metadata."""
     prof = PROFILES[profile]; clock = Clock()
@@ -272,6 +287,7 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS):
         U = uvg.reshape(-1, 2)
         levels = [grid_level(g, k, GLACIER, lambda ix, iz: f"tile_{ix:02d}_{iz:02d}", "af-glacial-ice", masks,
                              lambda v: U[v], n, g.tile_errors(k)) for k in range(LEVELS)]
+        gi["blocks"] = add_seracs(g, masks, levels, gi["faceRows"], prof, seed)
         clock("glacier.mesh")
         files = _emit(out, GLACIER, "glacier", levels)
         info = {**base, "assetId": GLACIER, "files": files, "bounds": _bounds(levels), "tiles": _tile_table(levels), **gi,
