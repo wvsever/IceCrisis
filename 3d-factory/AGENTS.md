@@ -6,7 +6,7 @@ The code is here; `producer/` makes the models. Work on revisions of a model in 
 
 Rules:
 
-- **Bytes of accepted and registered files never change.** The eight models in `games/arctic-leap/game/public/models/` and their hashes change only with the owner's approval.
+- **Any model may be improved and replaced.** Nothing is approved ([decision 0007](../docs/architecture/decisions/0007-nothing-is-approved-yet.md)). A new version is a new revision; the old one stays. When a game gets it, update its hashes in the register in the same pull request and look at it in the game.
 - **Records are frozen.** Never edit a committed `stage.json`, `assembly.json`, `registration-inputs.json`, `qualification.json` or evidence file, not even a path in it. Its revision is a hash of its content.
 - **Masters stay out of Git.** New `.blend` files, archives and capture sets go to the shared project files, with a manifest in the revision folder ([decision 0006](../docs/architecture/decisions/0006-large-files-stay-out-of-git.md)). Committed ones stay.
 - **Identifiers stay.** `polar-bear-cub` is the ID of the adult bear. The PB and FR2 names stay too.
