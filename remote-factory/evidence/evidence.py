@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -56,11 +57,17 @@ def unique(pairs):
 
 
 def parse(data):
-    return json.loads(data, object_pairs_hook=unique)
+    return json.loads(data, object_pairs_hook=unique, parse_constant=lambda v: invalid_constant(v))
+
+
+def invalid_constant(value):
+    raise EvidenceError("MANIFEST_INVALID", "non-JSON constant: " + value)
 
 
 def identity(response, request_bytes):
     validate_response(response)
+    check(response["status"] in {"RUNNING", "SUCCEEDED"}, "EXECUTION_INCOMPLETE",
+          "only a running or successful trusted projection may be verified")
     request, digest = validate_request(
         request_bytes, "remote-factory/requests/" + response["sessionId"],
         "factory-requests/" + response["requestId"] + ".json")
@@ -115,7 +122,11 @@ def discover(response, run, listing):
 
 def read_lane(archive, artifact, resolved, backend, suite):
     check(archive.is_file() and not archive.is_symlink(), "ARTIFACT_MISSING", archive.name)
+    check(0 < archive.stat().st_size <= MAX_BYTES, "BUDGET_EXCEEDED", "ZIP size budget")
     check(archive.stat().st_size == artifact["size_in_bytes"], "ARTIFACT_CORRUPT", "ZIP size")
+    if artifact.get("digest"):
+        check(artifact["digest"] == "sha256:" + sha(archive.read_bytes()),
+              "ARTIFACT_CORRUPT", "ZIP SHA-256 mismatch")
     # VPT's existing reader conflates Actions dispatch head with checkout.
     # Preserve the authenticated metadata in the REF receipt; pass the separately
     # bound game checkout only to the VPT adapter. Origin still verifies run/attempt.
@@ -225,8 +236,30 @@ def verify(response, request_bytes, run, listing, archives, out):
             shutil.rmtree(temp)
 
 
+def load_local_receipt(path):
+    receipt = parse(path.read_bytes())
+    summary = parse((path.parent / "summary.json").read_bytes())
+    check(summary == dict(manifestSha256=sha(canonical(receipt)), verifiedCaseCount=14,
+                          backends=list(BACKENDS)), "MANIFEST_MISMATCH", "local receipt digest mismatch")
+    for item in receipt["manifests"]:
+        folder = item["directory"]
+        check(folder in {f"{b}-{s}" for b, s in LANES}, "MANIFEST_INVALID", "unknown lane")
+        for row in item["manifest"]["cases"]:
+            original = PurePosixPath(row["original"])
+            check(not original.is_absolute() and ".." not in original.parts and
+                  original.as_posix() == row["original"] and "\\" not in str(original),
+                  "MANIFEST_INVALID", "unsafe original path")
+            target = path.parent / folder / original
+            check(target.is_file() and target.resolve().is_relative_to(path.parent.resolve()) and
+                  not target.is_symlink(), "ARTIFACT_MISSING", str(original))
+            check(target.stat().st_size == row["bytes"] and row["bytes"] <= MAX_BYTES and
+                  sha(target.read_bytes()) == row["sha256"],
+                  "ARTIFACT_CORRUPT", "local original digest mismatch")
+    return receipt
+
+
 def matched(before, after):
-    """Use only previously verified local receipt files; no pixel-quality claim."""
+    """Only matched capture configurations, not a visual quality decision."""
     def lanes(receipt):
         check(receipt["verifiedCaseCount"] == 14, "CAPTURE_INVALID", "incomplete receipt")
         result = {m["directory"]: m["manifest"] for m in receipt["manifests"]}
@@ -234,7 +267,18 @@ def matched(before, after):
               set(result) == {f"{b}-{s}" for b, s in LANES}, "CAPTURE_INVALID", "missing lanes")
         return result
     a, b = lanes(before), lanes(after)
-    return {k: compare(a[k], b[k]) for k in sorted(a)}
+    result = {}
+    for k in sorted(a):
+        left, right = a[k], b[k]
+        check(left["scope"] == right["scope"], "CAPTURE_INVALID", "catalogue version mismatch")
+        # Existing VPT compare supports v2-v6, while the verified anatomy
+        # reader accepts v2-v8. Those versions share the exact same slice
+        # case IDs. Adapt only the comparison scope after checking equality.
+        if re.fullmatch(r"comprehensive-anatomy-slice-v[78]", left["scope"]):
+            left = {**left, "scope": "comprehensive-anatomy-slice-v6"}
+            right = {**right, "scope": "comprehensive-anatomy-slice-v6"}
+        result[k] = compare(left, right)
+    return result
 
 
 def main():
@@ -253,7 +297,7 @@ def main():
                             parse(args.run.read_bytes()), parse(args.listing.read_bytes()),
                             args.archives, args.out)
         else:
-            result = matched(parse(args.before.read_bytes()), parse(args.after.read_bytes()))
+            result = matched(load_local_receipt(args.before), load_local_receipt(args.after))
             if not all(row["matched"] for rows in result.values() for row in rows):
                 print(json.dumps({"status": "UNMATCHED", "matches": result}, indent=2))
                 return 1

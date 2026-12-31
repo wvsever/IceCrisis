@@ -1,5 +1,7 @@
 """REF-only negative fixtures. No generated screenshot is evidence."""
 import copy
+import zipfile
+import json
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -77,6 +79,106 @@ class DiscoveryTests(unittest.TestCase):
     def test_duplicate_manifest_key(self):
         with self.assertRaises(e.EvidenceError):
             e.parse(b'{"id":1,"id":2}')
+
+
+    def test_bad_zip_hash(self):
+        with TemporaryDirectory() as t:
+            p = Path(t) / "1.zip"
+            p.write_bytes(b"not evidence")
+            with self.assertRaises(e.EvidenceError) as ctx:
+                e.read_lane(p, {**self.rows[0], "size_in_bytes": p.stat().st_size,
+                               "digest": "sha256:" + "a"*64},
+                            self.response["resolved"], "webgpu", "engine")
+            self.assertEqual(ctx.exception.code, "ARTIFACT_CORRUPT")
+
+    def test_duplicate_zip_member(self):
+        with TemporaryDirectory() as t:
+            p = Path(t) / "1.zip"
+            with zipfile.ZipFile(p, "w") as z:
+                z.writestr("a.json", "{}")
+                z.writestr("a.json", "{}")
+            with self.assertRaises(e.EvidenceError) as ctx:
+                e.read_lane(p, {**self.rows[0], "size_in_bytes": p.stat().st_size},
+                            self.response["resolved"], "webgpu", "engine")
+            self.assertEqual(ctx.exception.code, "ARTIFACT_CORRUPT")
+
+
+class LaneBindingTests(unittest.TestCase):
+    """Mock the existing VPT verifier only to isolate REF-specific guards."""
+    def setUp(self):
+        self.resolved = dict(gameCommit="a"*40, selectionCommit="b"*40, revision="c"*64,
+                             glbSha256="d"*64, levelsSha256="e"*64)
+        self.model = dict(stage="DEV", selectionCommit="b"*40)
+        self.files = [dict(path=e.MODEL+ext, sha256=self.resolved[key])
+                      for ext, key in ((".glb", "glbSha256"), (".levels", "levelsSha256"))]
+        self.receipt = dict(settings=dict(model=self.model), assets=dict(files=self.files),
+                            runtimeAssets=dict(sessions=[dict(files=copy.deepcopy(self.files))]))
+        self.data = b"inert fixture, not PNG evidence"
+        rows = [dict(session=s, caseId=c, original=f"{s}/{c}.png",
+                     captureReceipt=f"{s}/capture-run.json", actualBackend="webgpu",
+                     sha256=e.sha(self.data), bytes=len(self.data))
+                for s in ("first", "second") for c in ("engine-spawn", "engine-tick-2")]
+        self.manifest = dict(origin=dict(stage="DEV", head="a"*40, selectionCommit="b"*40,
+                                         revision="c"*64, modelSha256="d"*64),
+                             transportVerification=dict(catalogueSlice="adult-dev-initial"), cases=rows)
+        self.originals = {r["original"]: self.data for r in rows}
+
+    def run_lane(self):
+        with TemporaryDirectory() as t:
+            p = Path(t) / "1.zip"
+            with zipfile.ZipFile(p, "w") as z:
+                z.writestr("ci-build.sha256", "\n".join(
+                    f"{f['sha256']}  dist/{f['path']}" for f in self.files))
+                for s in ("first", "second"):
+                    z.writestr(f"{s}/capture-run.json", json.dumps(self.receipt))
+            artifact = dict(size_in_bytes=p.stat().st_size, workflow_run={})
+            with patch.object(e, "read_bundle", return_value=(self.manifest, self.originals)):
+                return e.read_lane(p, artifact, self.resolved, "webgpu", "engine")
+
+    def reject(self, code):
+        with self.assertRaises(e.EvidenceError) as ctx:
+            self.run_lane()
+        self.assertEqual(ctx.exception.code, code)
+
+    def test_valid_ref_binding(self):
+        self.assertEqual(len(self.run_lane()[1]), 4)
+
+    def test_legacy_rejected(self):
+        self.manifest["origin"]["stage"] = "legacy"
+        self.reject("MODEL_MISMATCH")
+
+    def test_wrong_model_revision(self):
+        self.manifest["origin"]["revision"] = "f"*64
+        self.reject("MODEL_MISMATCH")
+
+    def test_wrong_levels_hash(self):
+        self.receipt["runtimeAssets"]["sessions"][0]["files"][1]["sha256"] = "f"*64
+        self.reject("MODEL_MISMATCH")
+
+    def test_wrong_selection(self):
+        self.model["selectionCommit"] = "f"*40
+        self.reject("MODEL_MISMATCH")
+
+    def test_wrong_backend(self):
+        self.manifest["cases"][0]["actualBackend"] = "webgl2"
+        self.reject("BACKEND_MISMATCH")
+
+    def test_wrong_original_hash(self):
+        self.manifest["cases"][0]["sha256"] = "f"*64
+        self.reject("ARTIFACT_CORRUPT")
+
+    def test_missing_original(self):
+        self.originals.pop(next(iter(self.originals)))
+        self.reject("CAPTURE_INVALID")
+
+    def test_duplicate_case(self):
+        self.manifest["cases"][0] = self.manifest["cases"][1]
+        self.reject("CAPTURE_INVALID")
+
+    def test_wrong_slice(self):
+        self.manifest["transportVerification"]["catalogueSlice"] = "engine"
+        self.reject("CAPTURE_INVALID")
+
 
 
 if __name__ == "__main__":
