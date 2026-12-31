@@ -1,6 +1,6 @@
 # Remote Execution Factory (REF)
 
-Status: proposed Phase 0 specification, 2026-12-31. No executor, branch ruleset or live operation is claimed implemented.
+Status: component implementation underway; live gateway remains disabled at the inspected baseline. Priority: bounded operational DEV capture, not production certification. The [development-first root policy](../AGENTS.md#development-first-policy--proportionate-controls) and [trusted-writer decision](docs/intake-security-decision.md) govern activation. Routine DEV operations require no individual owner approval once the bounded route is enabled.
 
 The repository-wide Factory lets GitHub-connected agents request approved non-release GitHub Actions operations using ordinary Git commits, then retrieve receipts and original artifacts without CLI, manual dispatch, issue-comment commands, external services or AI API keys. Arctic Leap Frost is the first vertical slice; Ice Race, Last Ice and future games can register adapters without duplicating orchestration.
 

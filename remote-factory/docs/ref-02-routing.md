@@ -1,5 +1,7 @@
 # REF-02 — inactive transport increment
 
+> Historical inactive increment. Follow the [revised implementation plan](implementation-plan.md) and [trusted-writer decision](intake-security-decision.md) for the next activation PR. The old isolation gate is superseded; the actual current code must still be inspected and tested before enabling. Do not treat this record as the latest interface or an authorization to bypass code.
+
 Pinned base c83474dfffed694a01402a18b03578dec2e7b227 (merged REF-01). Adapted from Flie's legal-factory-requests.yml, scripts/legal-factory-remote.py and remote agent instructions: Git-backed request-only branches, trusted-main code, immutable snapshots, bounded blob discovery and recovery from durable unanswered IDs. Unlike Flie, this increment allocates no privileged worker.
 
 - Native request trigger is wired but the sole job is literally disabled; the Python gateway independently refuses activation. No actions:write, contents:write, secrets, issue commands or connector dispatch. The workflow definition comes from the pushed ref; checkout of main does not solve that security boundary. Do not submit a real request yet.
