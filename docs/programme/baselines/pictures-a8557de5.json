@@ -1,0 +1,474 @@
+{
+ "schema": 1,
+ "size": "1280x720",
+ "parts": [
+  {
+   "part": "arctic-leap",
+   "good": true,
+   "commit": "5db707f611c846e0805a8bd2069787d627eb2cd3",
+   "changed": [],
+   "graphics": "software WebGPU (SwiftShader)",
+   "taken": "2026-12-31T21:10:04.693Z",
+   "pictures": [
+    {
+     "file": "daylight-away-high.png",
+     "bytes": 1194587,
+     "width": 1280,
+     "height": 720,
+     "sha256": "297bc8ce20fc00f97dd6c1c8d87febbf492e6473fb9a8a66f6501b93af0d29da"
+    },
+    {
+     "file": "daylight-climbing-high.png",
+     "bytes": 1251543,
+     "width": 1280,
+     "height": 720,
+     "sha256": "d87c6ee19834aadd2f4ebb7427fae25aba3ca4187f346100d8334df0af8266f4"
+    },
+    {
+     "file": "daylight-flight-high.png",
+     "bytes": 1189473,
+     "width": 1280,
+     "height": 720,
+     "sha256": "9741ee865556e229c90bb8cdd1551f372fc1861cb8077d623778cb83b291b811"
+    },
+    {
+     "file": "daylight-into-sun-high.png",
+     "bytes": 1271327,
+     "width": 1280,
+     "height": 720,
+     "sha256": "bf2bc974377f08abcaa83c82068c3667a121e6892dafca8ca9fee72bb0e54d2f"
+    },
+    {
+     "file": "daylight-landing-high.png",
+     "bytes": 1215440,
+     "width": 1280,
+     "height": 720,
+     "sha256": "be5b36549571088884c578df6bb15beafbf3ea1f7c6563879385d886c3552303"
+    },
+    {
+     "file": "daylight-out-high.png",
+     "bytes": 1248912,
+     "width": 1280,
+     "height": 720,
+     "sha256": "7af0d78832c8e071934931c81edbdf888905316a447c5f7106b0f027fa91e054"
+    },
+    {
+     "file": "daylight-running-high.png",
+     "bytes": 1228094,
+     "width": 1280,
+     "height": 720,
+     "sha256": "a9eac283b9816b65680c026a1613bacb58267097babb944c5b83dae326bc697c"
+    },
+    {
+     "file": "daylight-second-jump-high.png",
+     "bytes": 1203039,
+     "width": 1280,
+     "height": 720,
+     "sha256": "ff8b6eb86af980ddd9873bbf2f130f3183ea61a41d695fc96daadf6d000c9542"
+    },
+    {
+     "file": "daylight-settling-high.png",
+     "bytes": 1200754,
+     "width": 1280,
+     "height": 720,
+     "sha256": "fa35e3ce6a6e5ad01d5e77ce5eb89d9fe1d670796dc63fa33d34bb2acddfbf5d"
+    },
+    {
+     "file": "daylight-spawn-high.png",
+     "bytes": 1311345,
+     "width": 1280,
+     "height": 720,
+     "sha256": "9e101be274edadca739a7b3a079888fec1dd05b8bdc717b0268b413173fb8de9"
+    },
+    {
+     "file": "daylight-splash-high.png",
+     "bytes": 1220111,
+     "width": 1280,
+     "height": 720,
+     "sha256": "7bb379ba30d1f91973266c8af06c9d13ba93bffe37d40f450c84ea45427d2b2f"
+    },
+    {
+     "file": "daylight-sunward-high.png",
+     "bytes": 1277623,
+     "width": 1280,
+     "height": 720,
+     "sha256": "332ce1f3223963bb25b22278477967295ef3d358204bcd6317f1a5ae3d84963a"
+    },
+    {
+     "file": "daylight-swimming-high.png",
+     "bytes": 1219039,
+     "width": 1280,
+     "height": 720,
+     "sha256": "cce4ad02199a63bcfd80212eace1464f943f5b6f42d22f177983b4f9f8a729e2"
+    }
+   ]
+  },
+  {
+   "part": "arctic-leap-light",
+   "good": true,
+   "commit": "5db707f611c846e0805a8bd2069787d627eb2cd3",
+   "changed": [],
+   "graphics": "software WebGPU (SwiftShader)",
+   "taken": "2026-12-31T21:17:23.496Z",
+   "pictures": [
+    {
+     "file": "aurora-spawn-high.png",
+     "bytes": 1252232,
+     "width": 1280,
+     "height": 720,
+     "sha256": "4d72156051e651dee236e14f180c3fb1e0d784e0edd0aa95db798a10d5a423ef"
+    },
+    {
+     "file": "golden-hour-spawn-high.png",
+     "bytes": 1389684,
+     "width": 1280,
+     "height": 720,
+     "sha256": "5877b0e531059e040091c27845777864cc7f255546a96e9e36970624a4abb7fb"
+    },
+    {
+     "file": "overcast-spawn-high.png",
+     "bytes": 1052044,
+     "width": 1280,
+     "height": 720,
+     "sha256": "e26a7ea649d6c313db22cf65beeca9f3cad43280d067a0f857b96d6c70666803"
+    }
+   ]
+  },
+  {
+   "part": "arctic-rescue",
+   "good": true,
+   "commit": "5db707f611c846e0805a8bd2069787d627eb2cd3",
+   "changed": [],
+   "graphics": "software WebGPU (SwiftShader)",
+   "taken": "2026-12-31T20:55:30.710Z",
+   "pictures": [
+    {
+     "file": "above.png",
+     "bytes": 1333688,
+     "width": 1280,
+     "height": 720,
+     "sha256": "aaee69168fd7227f6fc33b30a0983d487a0bb56357c0d715f1637bc0f9af848b"
+    },
+    {
+     "file": "crack.png",
+     "bytes": 1259305,
+     "width": 1280,
+     "height": 720,
+     "sha256": "abd17d905d6a7ae7dd08e6555b01ea61550a8d9a3c60272723a81c0733120feb"
+    },
+    {
+     "file": "cub.png",
+     "bytes": 992931,
+     "width": 1280,
+     "height": 720,
+     "sha256": "f9b9aa4e92943fd1f25beab282beac15753e01f03c3a6a2c164cfb6577cce2e0"
+    },
+    {
+     "file": "play.png",
+     "bytes": 1061093,
+     "width": 1280,
+     "height": 720,
+     "sha256": "2e091614fcbedc8b5b3692f54dcd3e258f820fb3a0e5870284ca6e424e541b2e"
+    },
+    {
+     "file": "start.png",
+     "bytes": 1017017,
+     "width": 1280,
+     "height": 720,
+     "sha256": "221c8a7ffff01f10c35a07ba076a49db590a21f2c09b52bf80671a0a72f5484a"
+    },
+    {
+     "file": "station.png",
+     "bytes": 1196696,
+     "width": 1280,
+     "height": 720,
+     "sha256": "a07f3eb56f1cea045745464acdf961e0305f09a82ce041dddb066ee79eb31a6f"
+    },
+    {
+     "file": "storm.png",
+     "bytes": 873363,
+     "width": 1280,
+     "height": 720,
+     "sha256": "583ad9db74ff6afb5082c54ffe3f53eb7f2db6ff0d21056cf684ba253c5a743c"
+    },
+    {
+     "file": "sunward.png",
+     "bytes": 1203305,
+     "width": 1280,
+     "height": 720,
+     "sha256": "06249eb3a2ff8c9a91f82df4a9c7483467e4209b613a2a872b677f238dc1c809"
+    }
+   ]
+  },
+  {
+   "part": "ice-race-fjell",
+   "good": true,
+   "commit": "5db707f611c846e0805a8bd2069787d627eb2cd3",
+   "changed": [],
+   "graphics": "software WebGPU (SwiftShader)",
+   "taken": "2026-12-31T21:03:59.592Z",
+   "pictures": [
+    {
+     "file": "01-start.png",
+     "bytes": 1663659,
+     "width": 1280,
+     "height": 720,
+     "sha256": "ffe24b40423bb628eadd2be0f4e72051a98b80aa4cfb4a74520cb3dcd6a0dc67"
+    },
+    {
+     "file": "03-lake.png",
+     "bytes": 1837657,
+     "width": 1280,
+     "height": 720,
+     "sha256": "98ab3bab981fae8db9ada6dce6a103e0b6b72acc1df6a6bfae9d473b328ed37a"
+    },
+    {
+     "file": "07-valley.png",
+     "bytes": 1739583,
+     "width": 1280,
+     "height": 720,
+     "sha256": "50399cf3e7bbd03da28592b817d655ba522331ba7e2b3e2f176b4e8dc17aca20"
+    }
+   ]
+  },
+  {
+   "part": "ice-race-harbour",
+   "good": true,
+   "commit": "5db707f611c846e0805a8bd2069787d627eb2cd3",
+   "changed": [],
+   "graphics": "software WebGPU (SwiftShader)",
+   "taken": "2026-12-31T21:12:02.312Z",
+   "pictures": [
+    {
+     "file": "01-start.png",
+     "bytes": 1993317,
+     "width": 1280,
+     "height": 720,
+     "sha256": "67152c5717e9900befcea56acbff3de94bff57d80a07d7cf07a5e82d7beaac56"
+    },
+    {
+     "file": "02-village.png",
+     "bytes": 2056600,
+     "width": 1280,
+     "height": 720,
+     "sha256": "651d0558d4bd075486d9e28e7f317ada7c25eb071fe6bcf0cbb1771c5516f450"
+    },
+    {
+     "file": "03-freight-quay.png",
+     "bytes": 1974756,
+     "width": 1280,
+     "height": 720,
+     "sha256": "a754856df02f4dcfd57dcedcbc453303345651e5ddc42fc482282ad706f0a1bf"
+    },
+    {
+     "file": "05-first-corner.png",
+     "bytes": 1979256,
+     "width": 1280,
+     "height": 720,
+     "sha256": "aa89193147138f9deeed119fb90ee838c8d51d980cf3349b7e5e18f699dfb62d"
+    },
+    {
+     "file": "10-lighthouse.png",
+     "bytes": 1938325,
+     "width": 1280,
+     "height": 720,
+     "sha256": "13083716a35adf64851444bac54c5aff49773c5b437531046783148b135ca33f"
+    },
+    {
+     "file": "14-above.png",
+     "bytes": 2115152,
+     "width": 1280,
+     "height": 720,
+     "sha256": "a5ef44fd5864ab844d5af2e59139abb9cd1b15e5f8de6f4dd583e52f4eabec89"
+    }
+   ]
+  },
+  {
+   "part": "ice-race-pack-ice",
+   "good": true,
+   "commit": "5db707f611c846e0805a8bd2069787d627eb2cd3",
+   "changed": [],
+   "graphics": "software WebGPU (SwiftShader)",
+   "taken": "2026-12-31T21:14:49.716Z",
+   "pictures": [
+    {
+     "file": "01-village-wide.png",
+     "bytes": 1984553,
+     "width": 1280,
+     "height": 720,
+     "sha256": "e888ff43ef82bb1917a3548d10ca1790ee81c49245b7de7b10369f612b20cd46"
+    },
+    {
+     "file": "04-glacier-front.png",
+     "bytes": 1707881,
+     "width": 1280,
+     "height": 720,
+     "sha256": "6879d57ecb9cdab34a6b7adab2096e08c2624aa67a25717665df7e1aab2ca47f"
+    },
+    {
+     "file": "05-basalt-wide.png",
+     "bytes": 1966535,
+     "width": 1280,
+     "height": 720,
+     "sha256": "994383c3baba83285009b12ab9c0ab26920f20ca7021029464da2f9f62e4bbdb"
+    },
+    {
+     "file": "08-ice-tunnel.png",
+     "bytes": 2094036,
+     "width": 1280,
+     "height": 720,
+     "sha256": "b2dffaeea9bbec60a31fd7f4bf8797d21836bf09e78a520c6937d85f9c3a1769"
+    },
+    {
+     "file": "09-shipwreck.png",
+     "bytes": 1915302,
+     "width": 1280,
+     "height": 720,
+     "sha256": "b0a985f9f8f77899c228d7e12da3514dd8a2e27f02b1a0b7d1be10109ce92b7f"
+    },
+    {
+     "file": "10-walruses.png",
+     "bytes": 2049558,
+     "width": 1280,
+     "height": 720,
+     "sha256": "dc4e5d75622fd949bad6013966615d6cadb13d12ec88e23af858a8735fe75eec"
+    },
+    {
+     "file": "12-open-channel.png",
+     "bytes": 2130746,
+     "width": 1280,
+     "height": 720,
+     "sha256": "23613d45db6c875430fba2e809d83094a653fab4e10883f594a777e5379c0a88"
+    }
+   ]
+  },
+  {
+   "part": "ice-race-passage",
+   "good": true,
+   "commit": "5db707f611c846e0805a8bd2069787d627eb2cd3",
+   "changed": [],
+   "graphics": "software WebGPU (SwiftShader)",
+   "taken": "2026-12-31T21:06:32.466Z",
+   "pictures": [
+    {
+     "file": "01-start.png",
+     "bytes": 1878582,
+     "width": 1280,
+     "height": 720,
+     "sha256": "fd925620c151e99857fad8cee6d2803453332cd0f31bb5dee1e4416555775a4c"
+    },
+    {
+     "file": "04-ahead-of-the-bow.png",
+     "bytes": 1703529,
+     "width": 1280,
+     "height": 720,
+     "sha256": "1784ada204687de7e9b4749981dfe9edc13150400204cfbc0e349dfab94853f3"
+    },
+    {
+     "file": "07-first-bend.png",
+     "bytes": 1860613,
+     "width": 1280,
+     "height": 720,
+     "sha256": "90d4aba17145be1342c827095dfd8087a6540668155a3c944414957933c94a91"
+    }
+   ]
+  },
+  {
+   "part": "ice-race-slalom",
+   "good": true,
+   "commit": "5db707f611c846e0805a8bd2069787d627eb2cd3",
+   "changed": [],
+   "graphics": "software WebGPU (SwiftShader)",
+   "taken": "2026-12-31T21:09:16.792Z",
+   "pictures": [
+    {
+     "file": "01-start.png",
+     "bytes": 1818790,
+     "width": 1280,
+     "height": 720,
+     "sha256": "3cdc91d76b837560138b5e12047a54ca44560fc210a89b0fd01972708b7f27ce"
+    },
+    {
+     "file": "07-wellheads.png",
+     "bytes": 1848425,
+     "width": 1280,
+     "height": 720,
+     "sha256": "328f72f061ff8b1b3647e0d41ed958db1d0cfcf29093b72f2f990a46f3d87253"
+    },
+    {
+     "file": "10-under-gravity.png",
+     "bytes": 1645152,
+     "width": 1280,
+     "height": 720,
+     "sha256": "cf478e9e2b8ab0ff65f2a082cb8315d228cd5e8e3b875725e8b6f2a3cd8676ca"
+    }
+   ]
+  },
+  {
+   "part": "last-bear-standing",
+   "good": true,
+   "commit": "5db707f611c846e0805a8bd2069787d627eb2cd3",
+   "changed": [],
+   "graphics": "software WebGPU (SwiftShader)",
+   "taken": "2026-12-31T21:02:07.245Z",
+   "pictures": [
+    {
+     "file": "above.png",
+     "bytes": 1565283,
+     "width": 1280,
+     "height": 720,
+     "sha256": "29755955b7545ba7038a2f8f01f87aed26990e308657f4e52fbcc2e7dd85be8f"
+    },
+    {
+     "file": "close.png",
+     "bytes": 1064848,
+     "width": 1280,
+     "height": 720,
+     "sha256": "5be8915a7d4cec70651f224c7a26576cf9e4a21cce7f3ead50140a5e732d314d"
+    },
+    {
+     "file": "crack.png",
+     "bytes": 1121974,
+     "width": 1280,
+     "height": 720,
+     "sha256": "5fdefff063f100c80691b0679a69613fbd4c09e6c8067209bd97ef0bda5bfd70"
+    },
+    {
+     "file": "jump.png",
+     "bytes": 1261067,
+     "width": 1280,
+     "height": 720,
+     "sha256": "4103f67882175f4f69bb63c95a707959905443d57be142bbc4814ef6a80a5902"
+    },
+    {
+     "file": "start.png",
+     "bytes": 1079544,
+     "width": 1280,
+     "height": 720,
+     "sha256": "6faa7b1ee8464c8b21b1aa1d3eade84be50c89222b617707224f3734c77252b1"
+    },
+    {
+     "file": "storm.png",
+     "bytes": 928819,
+     "width": 1280,
+     "height": 720,
+     "sha256": "ae50eb396f7466b360c3d737994c4ccf259eb00863c10960d33a7b2a47ca5ac4"
+    },
+    {
+     "file": "sunward.png",
+     "bytes": 1004092,
+     "width": 1280,
+     "height": 720,
+     "sha256": "c1a778bd0abf993146affae379bc48b1df52e983f705cd77363ab244347d8216"
+    },
+    {
+     "file": "swim.png",
+     "bytes": 872059,
+     "width": 1280,
+     "height": 720,
+     "sha256": "5f099178dde6925f2ec1c035d84a36c5c4bbe24bef6879978292e2013bb6e115"
+    }
+   ]
+  }
+ ]
+}
