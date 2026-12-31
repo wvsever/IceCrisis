@@ -1,6 +1,6 @@
-# Planned canonical catalogue
+# Canonical catalogue
 
-Planning inventory, not a registry of existing assets. AF-01–13 are categories; concrete assets get stable IDs such as AF-TERRAIN-001. AF-ARCH implements the machine-readable inventory and validates uniqueness before production.
+IDs and categories, not a registry of revisions. Which entries a producer can make today is the `status` in [catalogue.json](../contracts/catalogue.json); icebergs are made as part of AF-SEAICE-001, the fjord and its mountains as part of AF-TERRAIN-001. AF-01–13 are categories; concrete assets get stable IDs such as AF-TERRAIN-001. AF-ARCH implements the machine-readable inventory and validates uniqueness before production.
 
 | Category | Target | Example first ID | Dependency |
 | --- | --- | --- | --- |
@@ -43,4 +43,4 @@ Reserved for the [games on foot](../../games/common/docs/photographic-visuals.md
 | AF-13 | Glacier bay for Last Bear Standing | AF-LANDSCAPE-004 |
 | AF-13 | Way home for Arctic Rescue | AF-LANDSCAPE-005 |
 
-First milestone: a small dependency-complete reference fjord, not all categories. Select terrain, coastal cliffs, glacier, rock/snow/ice materials and lighting recipe; reuse only existing explicitly authorized models when permitted. No requirement to generate every catalogue entry before initial visual qualification. All entries start planned; register concrete revisions with source and stage receipts rather than inventing approved assets.
+First milestone: a small dependency-complete reference fjord, not all categories. Select terrain, coastal cliffs, glacier, rock/snow/ice materials and lighting recipe; reuse only existing explicitly authorized models when permitted. No requirement to generate every catalogue entry before initial visual qualification. Entries start as `planned` and become `producer` when code makes them; register concrete revisions with source and stage receipts rather than inventing approved assets.

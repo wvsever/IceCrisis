@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:arctic-factory:schema:catalogue:1",
-  "title": "Arctic Factory planned catalogue, version 1",
+  "title": "Arctic Factory catalogue, version 1",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -43,7 +43,10 @@
             "$ref": "#/$defs/text"
           },
           "status": {
-            "const": "planned"
+            "enum": [
+              "planned",
+              "producer"
+            ]
           }
         }
       },

@@ -14,7 +14,9 @@ on:
       - 'games/arctic-leap/test/assets/**'
       - 'games/arctic-leap/production/assets/**'
       - 'games/ice-race/vite.config.ts'
+      - 'games/last-ice/public/**'
       - 'games/last-ice/vite.config.ts'
+      - 'manifest.json'
       - 'games/common/vite.ts'
       - 'arctic-factory/contracts/*.json'
   workflow_dispatch:

@@ -4,10 +4,11 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 const LEAP = 'games/arctic-leap', PUBLIC = `${LEAP}/game/public`, BEAR = 'polar-bear-cub';
 const FACTORY = `${LEAP}/factory/manifest.json`, APPROVED = `${LEAP}/docs/owner-approved-models.md`;
+const CREDITS = 'games/last-ice/public/CREDITS.md', ARTWORK = 'manifest.json';
 const LANES = { DEV: 'development', TST: 'test', PRD: 'production' };
 const CATALOGUE = 'arctic-factory/contracts/catalogue.json', REGISTRY = 'arctic-factory/contracts/registry.json';
 /** Where each game says which approved models it takes, as a list of names between brackets. */
@@ -88,6 +89,23 @@ export function buildIndex(root, open = (path) => readFileSync(join(root, path))
   // 4. The catalogue of the Arctic Factory. Its revisions are generated and not in Git, so there are no files to list.
   for (const { id, category, target, status } of json(CATALOGUE).entries) add({ id, maker: 'arctic-factory', kind: KINDS[category] ?? 'model', category, title: target, state: status, source: CATALOGUE });
   need(json(REGISTRY).entries.length === 0, `${REGISTRY}: has revisions now; teach the index to read them`);
+
+  // 5. The CC0 photographs and props of Last Ice. A name there is a folder and a name, and a photograph is three pictures.
+  const credits = text(CREDITS), folder = 'games/last-ice/public', found = new Set(['CREDITS.md']); need(credits.includes('released under CC0 1.0'), `${CREDITS}: no longer says CC0 1.0`);
+  const parts = { photos: ['material', ['color', 'normal', 'arm'].map((role) => [role, `-${role}.webp`])], sky: ['light', [['picture', '.webp']]], props: ['model', [['model', '.glb']]] };
+  for (const [, group, name, title, origin] of credits.matchAll(/^\| `(\w+)\/([\w-]+)` \| \[([^\]]+)\]\((https:[^)]+)\)/gm)) {
+    need(Object.hasOwn(parts, group), `${CREDITS}: ${group}/${name} is of an unknown kind`); const [kind, files] = parts[group], id = `last-ice/${group}/${name}`;
+    add({ id, maker: 'last-ice', kind, category: group, title, state: 'available', source: CREDITS });
+    for (const [, end] of files) found.add(`${group}/${name}${end}`);
+    assets.get(id).revisions.push({
+      revision: null, stage: 'DEV', ownerApproved: false, licence: 'CC0 1.0', origin, source: CREDITS, levels: null,
+      files: files.map(([role, end]) => file(role, `${folder}/${group}/${name}${end}`)), consumers: [{ game: 'last-ice', build: 'ordinary' }],
+    });
+  }
+  for (const name of readdirSync(join(root, folder), { recursive: true, withFileTypes: true }).filter((e) => !e.isDirectory()).map((e) => relative(join(root, folder), join(e.parentPath, e.name)).split(sep).join('/'))) need(found.has(name), `${folder}/${name}: not in ${CREDITS}`);
+
+  // 6. The 2D artwork has its own manifest, rules and approval. This is a pointer and nothing more.
+  json(ARTWORK); add({ id: 'ice-crisis-2d', maker: 'ice-crisis-2d', kind: 'family', category: '2d-artwork', title: 'Artwork of Ice Crisis 2.3, see docs/artwork/agent-guide.md', state: 'elsewhere', source: ARTWORK });
 
   for (const asset of assets.values()) if (asset.revisions.length) asset.state = 'available';
   return { schemaVersion: 1, kind: 'asset-index', assets: [...assets.values()] };

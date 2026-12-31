@@ -20,6 +20,8 @@ Node 22, no packages. [`index.json`](index.json) is **made from the inventories 
 | [Files approved by the owner](../../games/arctic-leap/docs/owner-approved-models.md) | Approved models and pictures, revisions, hashes |
 | Stage records of the bear, below `games/arctic-leap/development/`, `test/` and `production/` | Development revisions and which one is chosen |
 | `arctic-factory/contracts/catalogue.json` and `registry.json` | IDs and status of the Arctic Factory |
+| [Credits of Last Ice](../../games/last-ice/public/CREDITS.md) | CC0 photographs, skies and props, with their origin. They have IDs such as `last-ice/props/rack` |
+| `manifest.json` in the root | Nothing but a pointer: the 2D artwork is one entry and keeps its own rules |
 | `ids.ts` of Arctic Leap, the Vite files of the other games | Which game uses what |
 
 An inventory that moves or takes another form is an error, not a gap. The paths are at the top of [`sources.mjs`](sources.mjs) and in the workflow `asset-catalogue.yml`.
@@ -28,7 +30,7 @@ An inventory that moves or takes another form is an error, not a gap. The paths 
 
 | Field | Meaning |
 |---|---|
-| `state` | `planned`: a name only. `producer`: code can make it, no revision is kept in Git. `available`: at least one revision with files |
+| `state` | `planned`: a name only. `producer`: code can make it, no revision is kept in Git. `available`: at least one revision with files. `elsewhere`: kept under its own rules, see `source` |
 | `stage` | Everything is DEV unless a record says otherwise. `ownerApproved` is the separate decision about exact files; it is not PRD |
 | `stages` | The revision that each stage points to, for assets that have stage records |
 | `revision` | As its maker wrote it. `null` when the inventory gives none; the hash of the file is then its identity |
