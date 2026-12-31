@@ -18,7 +18,7 @@ export interface BurstAmounts {
 
 /** The game on WebGPU. Most of them are only a few pixels large; the few wide ones are a fixed share of an event. */
 export const BURSTS: Record<QualityName, BurstAmounts & { capacity: number; flakes: number }> = {
-  low: { capacity: 1600, splash: 520, fish: 70, stroke: 16, kick: 220, puff: 22, drips: 45, shake: 26, breath: 5, flakes: 1600 },
+  low: { capacity: 2048, splash: 850, fish: 90, stroke: 20, kick: 360, puff: 22, drips: 45, shake: 26, breath: 5, flakes: 1600 },
   medium: { capacity: 4096, splash: 1300, fish: 150, stroke: 36, kick: 560, puff: 46, drips: 120, shake: 60, breath: 8, flakes: 6000 },
   high: { capacity: 8192, splash: 2600, fish: 280, stroke: 64, kick: 1200, puff: 90, drips: 240, shake: 120, breath: 12, flakes: 14000 },
 };
