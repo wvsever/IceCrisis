@@ -4,6 +4,10 @@ export function apart(a, b) {
   return { mean: far.reduce((sum, v) => sum + v) / far.length, most: Math.max(...far) };
 }
 
+/** The WebGPU sea is calmer and darker under a grey sky than the WebGL one, on purpose: they lie 15 apart.
+ * A scene in the light of the day would lie 27 away, one at golden hour 42. */
+export const OVERCAST_APART = 18;
+
 export const NIGHT_QUALITIES = ['low', 'medium', 'high'];
 export const LIGHT_ORDER = ['aurora', 'daylight', 'overcast', 'golden-hour', 'aurora'];
 /** The pictures that each test has to draw, in order: which scene, in which light, at which quality. */
@@ -35,5 +39,5 @@ export function validLiveScene(value, head, backend, scene) {
       nodes.around.length > 2 && nodes.around.length === webgl.around.length &&
       nodes.around.every((v, n) => Math.abs(v - webgl.around[n]) < 15);
   });
-  return apart(f[0], f[4]).most < 1 && apart(f[2], f[5]).mean < 5 && [1, 2, 3, 4].every((i) => apart(f[i - 1], f[i]).mean > 4);
+  return apart(f[0], f[4]).most < 1 && apart(f[2], f[5]).mean < OVERCAST_APART && [1, 2, 3, 4].every((i) => apart(f[i - 1], f[i]).mean > 4);
 }

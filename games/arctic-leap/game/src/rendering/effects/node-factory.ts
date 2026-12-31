@@ -44,7 +44,8 @@ export function createNodeEffectMaterials(surface: FoamSurfaceNode = effectsWate
 
 /** The effects of the playable game: snowfall and bursts of snow and water are moved by the graphics card.
  * `tracks` presses the paw prints into the snow itself. */
-export function createGameEffects(compute: NativeCompute, quality: QualityName, light: LightProfile, tracks?: SnowTracks): EffectMaterialFactory {
+export function createGameEffects(compute: NativeCompute | undefined, quality: QualityName, light: LightProfile, tracks?: SnowTracks): EffectMaterialFactory {
+  if (!compute) return createNodeEffectMaterials();
   const amounts = BURSTS[quality], flakes = flakesIn(quality, light.name), bursts = createComputeBursts(compute, amounts.capacity);
   const factory = createNodeEffectMaterials(effectsWaterSurface, createComputeSnowfall(compute, flakes), bursts), { burst } = factory;
   factory.burst = (...given) => ({ ...burst!(...given), amounts });

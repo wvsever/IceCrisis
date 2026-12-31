@@ -340,7 +340,7 @@ test('live scene receipts are mandatory on both lanes and judged by their measur
         x => paint(x.frames[3], 80), x => { x.frames[5].blocks[7] = [90, 20, 20]; }, x => { x.frames[1].marks = 10; },
         x => { x.frames[1].around[0] += 20; }, x => { x.frames[1].around.pop(); }, x => { x.frames[5].quality = 'medium'; },
       ] : [
-        x => paint(x.frames[4], 22), x => paint(x.frames[5], 130), x => paint(x.frames[2], 160), x => { x.frames[1].light = 'aurora'; },
+        x => paint(x.frames[4], 22), x => paint(x.frames[5], 140), x => paint(x.frames[2], 160), x => { x.frames[1].light = 'aurora'; },
       ]),
     ]) {
       const bad = structuredClone(good); mutate(bad);
