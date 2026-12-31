@@ -7,14 +7,14 @@
  * spray, wakes and edges mix as before, and the pass can still read from it how much light there was.
  */
 import type { Node, WebGPURenderer } from 'three/webgpu';
-import { cameraPosition, emissive, Fn, length, mix, output, positionWorld, property } from 'three/tsl';
+import { cameraPosition, emissive, Fn, length, mix, output, positionWorld } from 'three/tsl';
 import { DAY, NOW } from '../sky/light.ts';
-import { brightness, developed as developedBy, lightBehind } from '../tsl/film.ts';
+import { brightness, developed as developedBy, lightBehind, skyShine } from '../tsl/film.ts';
 import { filmFinish, skyShareOf } from '../tsl/finish.ts';
 import { airAt, hidden, horizonLight, throughAir } from '../tsl/haze.ts';
 import { passOf, shownBy } from '../tsl/last-pass.ts';
 
-export { brightness };
+export { brightness, skyShine };
 export { asPass, PARTS, passOf, setPass, type Parts } from '../tsl/last-pass.ts';
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>;
 /** Where the sun stands by day. It is low, as it is all day here. A course can have its own light: `NOW.sun` is the sun that is there now. */
@@ -40,8 +40,6 @@ const air = () => {
 export const hazed = (shown: Vec3): Vec3 => { const { light, part } = air(); return mix(shown, shownOf(light), part); };
 
 interface Making { material: { transparent: boolean }; renderer: WebGPURenderer }
-/** How bright the light is that a surface gets from the sky and not from the sun. The lights of the scene note it, see picture.ts. */
-export const skyShine = property('float', 'skyShine') as unknown as Float & { assign(v: Float): void };
 /**
  * As the fog of a scene this finishes all its materials, except those with `fog: false`, which give finished colours themselves.
  * For the last pass, solid things say in their alpha which share of their light does not come from the sky: only the rest gets darker in a corner.

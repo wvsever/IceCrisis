@@ -3,7 +3,7 @@
  * What comes out is ready for the screen (sRGB). Nothing here keeps a value: the exposure is passed in.
  */
 import type { Node } from 'three/webgpu';
-import { acesFilmicToneMapping, dot, sqrt, sRGBTransferEOTF, sRGBTransferOETF, vec3 } from 'three/tsl';
+import { acesFilmicToneMapping, dot, property, sqrt, sRGBTransferEOTF, sRGBTransferOETF, vec3 } from 'three/tsl';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>;
 /** The types of three.js do not say that these give three numbers back. */
@@ -11,6 +11,8 @@ const encoded = sRGBTransferOETF as unknown as (light: Vec3) => Vec3, linear = s
 /** three.js brightens the light by this before its ACES curve, so the two curves here do it too. */
 const ACES = 0.6;
 
+/** How bright the light is that a surface gets from the sky and not from the sun. The lights of a scene note it (see `picture/picture.ts`), and a material may leave part of it out of the last pass. */
+export const skyShine = property('float', 'skyShine') as unknown as Float & { assign(v: Float): void };
 /** How bright a colour is to the eye. */
 export const brightness = (light: Vec3): Float => dot(light, vec3(0.2126, 0.7152, 0.0722));
 
