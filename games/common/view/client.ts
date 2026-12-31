@@ -224,7 +224,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
 
     // Another match has other ice, though its floes may have the same numbers.
     const owner = live ? pilot : still; if (owner !== shownFor) { stage.ice.clear(); stage.tracks.clear(); shownFor = owner; }
-    stage.ice.update(field, tick, now, seconds, calm); stage.tracks.update(field, stage.ice, tick, now, camera.position); stage.shore.update(field, tick, camera.position); stage.update(now, seconds, camera, focus, game.storm(world), quality()); sound.storm(game.storm(world));
+    stage.ice.update(field, tick, now, seconds, calm); stage.tracks.update(field, stage.ice, tick, now, camera.position); stage.water.shore.update(field, tick, camera.position); stage.update(now, seconds, camera, focus, game.storm(world), quality()); sound.storm(game.storm(world));
     for (const t of tags.values()) t.used = false; placed = [];
     if (now > boxesDue) { boxesDue = now + 0.5; boxes = ['top', 'side', 'low'].map((id) => get(id).getBoundingClientRect()).filter((b) => b.width > 0); }
     const scene: Scene<W, R> = { world, room, mine, watched, models, stage, sound, seconds, now, pose: poseOf, player: (n) => room?.players.find((p) => p.id === room!.slots[n]), lift, tag, big };
@@ -260,7 +260,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.splash(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6); };
     s.ice.onCrack = (x, z) => sound.play('crack', clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 45, 0, 1) * 0.8);
     // Everything that may appear is made ready first, so nothing holds up the game later.
-    const bears = game.actors(demo).slice(0, 2).map((a, n) => { const v = new BearView(m.bear, a.size, n === 0); s.scene.add(v.root); return v; }); s.ice.update(game.field(demo), 0, 0, 0, true); s.tracks.update(game.field(demo), s.ice, 0, 0, camera.position); s.shore.update(game.field(demo), 0, camera.position); s.update(0, 0, camera, focus, 0.5, 1); s.bursts.add(0, 0, 0, 1);
+    const bears = game.actors(demo).slice(0, 2).map((a, n) => { const v = new BearView(m.bear, a.size, n === 0); s.scene.add(v.root); return v; }); s.ice.update(game.field(demo), 0, 0, 0, true); s.tracks.update(game.field(demo), s.ice, 0, 0, camera.position); s.water.shore.update(game.field(demo), 0, camera.position); s.update(0, 0, camera, focus, 0.5, 1); s.bursts.add(0, 0, 0, 1);
     await prepare(g.renderer, s.scene, camera, s.scene); for (const v of bears) { s.scene.remove(v.root); v.dispose(); }
     stage = s; models = m;
   }
