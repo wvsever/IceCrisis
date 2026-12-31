@@ -12,7 +12,9 @@ test('golden hour is an explicit warm low-sun profile without night-only effects
   expect(GOLDEN_HOUR.sun.direction.y).toBeGreaterThan(0);
   expect(GOLDEN_HOUR.sun.direction.y).toBeLessThan(DAYLIGHT.sun.direction.y);
   expect(GOLDEN_HOUR.sun.color.r / GOLDEN_HOUR.sun.color.b).toBeGreaterThan(DAYLIGHT.sun.color.r / DAYLIGHT.sun.color.b);
-  expect(GOLDEN_HOUR.sun.intensity).toBeLessThan(DAYLIGHT.sun.intensity);
+  // Its light rakes: much less of it falls on level ice than by day, although the exposure for the hour makes the beam itself bright.
+  const level = ({ sun }: typeof DAYLIGHT) => sun.intensity * sun.direction.y;
+  expect(level(GOLDEN_HOUR)).toBeLessThan(level(DAYLIGHT) / 2);
   expect(GOLDEN_HOUR.exposure).toBe(DAYLIGHT.exposure);
   expect(GOLDEN_HOUR.night).toBeUndefined();
   expect(AURORA.night).toBeDefined();
@@ -20,9 +22,10 @@ test('golden hour is an explicit warm low-sun profile without night-only effects
 });
 
 test('golden hour shares a warm horizon and cool zenith across the sky and directional source', () => {
-  const horizon = clearSkyRadiance(1, 0, 0, GOLDEN_HOUR);
+  const { x, z } = GOLDEN_HOUR.sun.direction, horizon = clearSkyRadiance(x, 0, z, GOLDEN_HOUR), away = clearSkyRadiance(-x, 0, -z, GOLDEN_HOUR);
   const zenith = clearSkyRadiance(0, 1, 0, GOLDEN_HOUR);
-  expect(horizon[0]).toBeGreaterThan(horizon[2]);
+  expect(horizon[0]).toBeGreaterThan(horizon[2] * 1.5);
+  expect(away[2]).toBeGreaterThan(away[0]);
   expect(zenith[2]).toBeGreaterThan(zenith[0]);
   for (const value of [...horizon, ...zenith]) expect(Number.isFinite(value) && value >= 0).toBe(true);
   const sun = createDaylightSun(QUALITY.medium, GOLDEN_HOUR);

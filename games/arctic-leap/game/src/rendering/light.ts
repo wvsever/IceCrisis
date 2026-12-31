@@ -49,6 +49,12 @@ export interface LightProfile {
     /** Share of the daylight that snow throws up at the bear. */
     readonly bounce: number;
   };
+  /** How much the sides of the distant land that the sun reaches gain on their picture. */
+  readonly sunlitLand?: number;
+  /** Share of the daylight that reaches surfaces with their own fixed colours, like `night.fill`, for a day that is darker or of another colour. */
+  readonly fill?: Radiance;
+  /** Under thick cloud the air in front of the land is grey: the droplets in it scatter all colours alike. */
+  readonly greyAir?: boolean;
   /** How bright the picture is. */
   readonly exposure: number;
 }
@@ -79,19 +85,23 @@ export const OVERCAST: LightProfile = {
     cloud: [0.46, 0.50, 0.54], cloudAtSun: [0.53, 0.57, 0.61], disc: [0, 0, 0], discStrength: 0,
   },
   haze: new Color(0.46, 0.51, 0.56),
+  greyAir: true,
   exposure: 2.2,
 };
 
-/** Low Arctic sun: warm direct illumination, cooler upper sky and reduced direct intensity.
+/** Low Arctic sun: strong warm light that rakes over ice and mountainsides, under a cool sky that fills the long shadows.
+ * The air is warm only towards the sun, which `glow` adds; away from it the horizon is a dusty violet.
  * These are provisional artistic linear radiances, not calibrated photometry. */
 export const GOLDEN_HOUR: LightProfile = {
   name: 'golden-hour',
-  sun: { direction: towards(0.14, -1.85), color: new Color(1, 0.64, 0.36), intensity: 3.2 },
+  sun: { direction: towards(0.14, -1.85), color: new Color(1, 0.64, 0.36), intensity: 6.6 },
   sky: {
-    horizon: [0.46, 0.32, 0.23], middle: [0.14, 0.25, 0.43], zenith: [0.048, 0.105, 0.26], glow: [0.95, 0.46, 0.20],
-    cloud: [0.40, 0.36, 0.39], cloudAtSun: [0.90, 0.51, 0.28], disc: [1, 0.64, 0.32], discStrength: 9,
+    horizon: [0.25, 0.24, 0.30], middle: [0.13, 0.19, 0.32], zenith: [0.048, 0.095, 0.225], glow: [2.3, 1.08, 0.42],
+    cloud: [0.36, 0.30, 0.34], cloudAtSun: [1.25, 0.62, 0.30], disc: [1, 0.64, 0.32], discStrength: 14,
   },
-  haze: new Color(0.44, 0.31, 0.24),
+  haze: new Color(0.31, 0.26, 0.29),
+  sunlitLand: 0.6,
+  fill: [0.56, 0.42, 0.43],
   exposure: 2.2,
 };
 
@@ -121,8 +131,8 @@ export const VPT_NEUTRAL: LightProfile = {
 
 export const LIGHTS: Record<LightName, LightProfile> = { daylight: DAYLIGHT, overcast: OVERCAST, 'golden-hour': GOLDEN_HOUR, aurora: AURORA };
 
-/** Share of the daylight sky that is left for colours that a shader chose by daylight: all of it, except at night. */
-export const nightFill = ({ night }: LightProfile): Radiance => night?.fill ?? [1, 1, 1];
+/** Share of the daylight sky that is left for colours that a shader chose by daylight: all of it, except at night and under a low sun. */
+export const nightFill = ({ night, fill }: LightProfile): Radiance => night?.fill ?? fill ?? [1, 1, 1];
 
 /** Such a colour under this light, for the node materials. `dimmed` is the same for GLSL. */
 export const underSky = (light: LightProfile, r: number, g: number, b: number): Radiance => {
@@ -141,8 +151,8 @@ export function speckLight(light: LightProfile): Radiance {
  * safe, a doubtful and a wet landing would all come out nearly white. WebGL paints them after the film. */
 export const markShare = ({ exposure }: LightProfile): number => DAYLIGHT.exposure / exposure;
 
-/** For a colour in a shader that was chosen by daylight: dims it at night, and by day adds nothing at all. */
-export const dimmed = ({ night }: LightProfile) => night ? ` * vec3(${night.fill.map((n) => n.toFixed(4)).join(', ')})` : '';
+/** For a colour in a shader that was chosen by daylight: dims it at night, and by daylight adds nothing at all. */
+export const dimmed = (light: LightProfile) => light.night || light.fill ? ` * vec3(${nightFill(light).map((n) => n.toFixed(4)).join(', ')})` : '';
 
 /** Snow sends back most of what falls on it; about half of the ground that a bear sees is water, lies in shade or is hidden by its own legs. */
 const SNOW_ALBEDO = 0.85, SEEN = 0.5;
