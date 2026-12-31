@@ -54,10 +54,12 @@ export default defineConfig(({ command, mode, isPreview }) => {
   },
   plugins: [contentPolicy, fixtureIsolation, ...(staged ? [stagedBearPlugin(staged)] : []),
     ...(staticSelection ? [staticBearPlugin(staticSelection)] : [legacyBuildPlugin()])],
+  // The Arctic Engine lies outside the game, and uses the game's three.js.
+  resolve: { dedupe: ['three'] },
   test: { include: ['tests/**/*.test.ts'] },
   // Loaded on demand by the game; finding them late would reload the page while it starts.
   optimizeDeps: { include: ['three', 'three/webgpu', 'three/tsl', 'three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/utils/SkeletonUtils.js', 'three/examples/jsm/utils/BufferGeometryUtils.js', 'three/examples/jsm/libs/meshopt_simplifier.module.js'] },
-  server: { port: 5173, strictPort: true, watch: { ignored: ['**/gpu-ci-results/**', '**/test-results/**', '**/playwright-report/**'] } },
+  server: { port: 5173, strictPort: true, fs: { allow: ['../../..'] }, watch: { ignored: ['**/gpu-ci-results/**', '**/test-results/**', '**/playwright-report/**'] } },
   preview: { port: 4173, strictPort: true },
   build: { target: 'es2022', chunkSizeWarningLimit: 900,
     ...(staticSelection ? { outDir: staticOutDir(staticSelection.stage), emptyOutDir: true, copyPublicDir: false } : {}) },
