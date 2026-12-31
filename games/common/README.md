@@ -13,6 +13,8 @@ It uses these files of [Ice Race](../ice-race/README.md) without changing them: 
 
 The coat of the bears uses `game/src/rendering/fur-base.ts` of [Arctic Leap](../arctic-leap/README.md), unchanged, and the types in its `meshopt.d.ts`.
 
+The [plan for photographic visuals](docs/photographic-visuals.md) says how native WebGPU and the Arctic Factory change that. Known faults are in the [findings of the review](docs/review-findings.md).
+
 The renderer follows the [WebGPU-first policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games): WebGPU without being asked, WebGL 2 through the same `WebGPURenderer` when WebGPU is missing or only software, and no fallback at all when `?debug&backend=webgpu` asks for it.
 
 The ice in the picture is made from the shapes the server sends, and the browser check compares the two. Never add ice to the scenery that a bear could take for real.

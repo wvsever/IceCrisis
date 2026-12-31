@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Group, IcosahedronGeometry, Mesh, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, type EventDispatcher, Group, IcosahedronGeometry, Mesh, type Object3D, type Texture } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cameraViewMatrix, Fn, max, mix, normalViewGeometry, normalWorldGeometry, positionGeometry, positionLocal, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
@@ -75,6 +75,8 @@ export function rockGeometry(k: Rock, seed: number): BufferGeometry {
   g.computeVertexNormals(); return g;
 }
 
+/** Lets go of what the renderer keeps for something that is drawn no more. Its material lives on, so the renderer cannot know by itself. */
+export function release(o: Object3D) { o.traverse((m) => { if (m instanceof Mesh) (m as unknown as EventDispatcher<{ dispose: object }>).dispatchEvent({ type: 'dispose' }); }); }
 interface Piece { ice: Mesh; rim: Mesh; floe: Floe }
 /** Draws exactly the ice that the server knows. What has gone sinks, for the eye only. */
 export class IceView {
@@ -86,8 +88,8 @@ export class IceView {
 
   /** How much the ice under something rises with the sea. */
   bob(field: Field, f: Floe, tick: number, seconds: number) { if (f.firm) return 0; const c = centre(field, f, tick); return swellAt(c.x, c.z, seconds) * 0.7; }
-  clear() { for (const p of this.pieces.values()) this.drop(p); for (const s of this.sinking) this.drop(s.piece); this.pieces.clear(); this.sinking = []; for (const r of this.rocks.splice(0)) { this.root.remove(r); r.geometry.dispose(); } this.rev = -1; }
-  private drop(p: Piece) { this.root.remove(p.ice, p.rim); p.ice.geometry.dispose(); p.rim.geometry.dispose(); }
+  clear() { for (const p of this.pieces.values()) this.drop(p); for (const s of this.sinking) this.drop(s.piece); this.pieces.clear(); this.sinking = []; for (const r of this.rocks.splice(0)) { this.root.remove(r); release(r); r.geometry.dispose(); } this.rev = -1; }
+  private drop(p: Piece) { this.root.remove(p.ice, p.rim); release(p.ice); release(p.rim); p.ice.geometry.dispose(); p.rim.geometry.dispose(); }
 
   /** `seconds` is the time of the sea, `passed` since the last picture. `calm` leaves out the trembling. */
   update(field: Field, tick: number, seconds: number, passed: number, calm: boolean) {
@@ -97,7 +99,7 @@ export class IceView {
       for (const [id, p] of this.pieces) if (!now.has(id)) {
         const c = p.ice.position, halves = field.floes.some((f) => !this.pieces.has(f.id) && Math.hypot(f.x - p.floe.x, f.z - p.floe.z) < p.floe.r);
         this.onBreak(c.x, c.z, p.floe.r * p.floe.scale); this.pieces.delete(id);
-        if (halves) this.drop(p); else { this.root.remove(p.rim); this.sinking.push({ piece: p, age: 0, lean: hash(id) * 6.28 }); }
+        if (halves) this.drop(p); else { this.root.remove(p.rim); release(p.rim); this.sinking.push({ piece: p, age: 0, lean: hash(id) * 6.28 }); }
       }
       for (const f of field.floes) if (!this.pieces.has(f.id)) {
         const ice = new Mesh(floeGeometry(f), this.material), rim = new Mesh(rimGeometry(f), this.rimLook); ice.castShadow = ice.receiveShadow = true; rim.renderOrder = 1; this.root.add(ice, rim);
@@ -113,7 +115,8 @@ export class IceView {
       p.rim.position.set(c.x, 0, c.z); p.rim.scale.set(f.scale, 1, f.scale);
     }
     this.sinking = this.sinking.filter((s) => {
-      s.age += passed; const { ice } = s.piece, k = s.age; ice.position.y -= passed * (0.25 + k * 0.7); ice.rotation.x = Math.sin(s.lean) * Math.min(0.5, k * k * 0.12); ice.rotation.z = Math.cos(s.lean) * Math.min(0.5, k * k * 0.12);
+      s.age += passed; const { ice } = s.piece, k = s.age; // Quickly under water at first, so nobody takes it for ice that still holds.
+      ice.position.y -= passed * (1.1 + k * 0.5); ice.rotation.x = Math.sin(s.lean) * Math.min(0.5, k * k * 0.12); ice.rotation.z = Math.cos(s.lean) * Math.min(0.5, k * k * 0.12);
       if (k < 3) return true; this.drop(s.piece); return false;
     });
   }

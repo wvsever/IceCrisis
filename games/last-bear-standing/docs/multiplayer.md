@@ -9,3 +9,18 @@ Lifecycle: lobby -> countdown -> active -> results -> lobby/closed. Host can sta
 Validate all client data and legal transitions, cap message size/rate, input queue, rooms, bots and participants; reject stale/replayed sequences, impossible ranges, malformed JSON and client-claimed state. Escape names; no secrets or raw tokens in logs, screenshots or URLs. HTTPS/WSS, origin allowlist, invitation expiry/entropy, identity and access policy reviewed before Keystone exposure. Limit spectator load and backpressure; clean up abandoned rooms and sockets. Test spoofing, host abuse, duplicate sessions, queue flooding, slow clients, disconnection and concurrent joins. Store only necessary operational diagnostics; no hardware fingerprinting.
 
 Qualification includes 2, 4 and 8 participants; bots and real clients; latency/jitter/burst loss emulation and disconnect/reconnect; independent match completion and replay. Record measured tick headroom, snapshot bandwidth and resync counts, not invented capacity.
+
+## As built
+Both games on foot use [`common/server`](../../common/server/) and protocol 2. Every round and every new line has a number (`era`); keys with another number are ignored, so nothing from before can block steering. Everything that is random and still to come is drawn from a second seed that is never sent.
+
+| Limit | Value |
+|---|---|
+| Messages of one line, pings included | 60 a second, 120 at once |
+| What the server keeps for a client that does not read | 512 KB, then the line is closed |
+| Lines and rooms from one address, except the server's own | 40 and 10 |
+| A line that never joins | closed after 10 s |
+| Keys that wait | at most 16; the queue shrinks bit by bit and never drops a jump |
+
+A proxy on another machine counts as one address; put it on the same machine or raise the limits.
+
+The host can remove someone in the lobby. A start does not wait for people who only watch. After a lost connection the previous token works until the first message on the new line.

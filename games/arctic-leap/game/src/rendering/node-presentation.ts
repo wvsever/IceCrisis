@@ -5,6 +5,7 @@ import type { WebGPUGraphics } from './webgpu-graphics';
 import type { NodeStats } from './node-stats';
 import type { Stats } from './stats';
 import { ResolutionTiming } from './resolution-timing';
+import { HdrTargetAccounting } from './hdr-target-accounting';
 import { StartupTiming } from './startup-timing';
 import { TemporalSequence, type TemporalReset } from './temporal-sequence';
 import type { TimedRenderPass, WebGPUFrameTiming } from './webgpu-frame-timing';
@@ -34,6 +35,8 @@ export const SHOWING = 2;
 
 export class NodePresentation {
   private readonly target = new RenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
+  private readonly accounting = new HdrTargetAccounting(4, false);
+  get targetAccounting() { return this.accounting.report(); }
   private readonly material = new MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false });
   private readonly quad = new QuadMesh(this.material);
   private disposed = false;
@@ -52,14 +55,17 @@ export class NodePresentation {
   get completedFrames() { return this.presented; }
   stage: 'idle' | 'compile' | 'scene' | 'present' | 'presented' = 'idle';
 
-  constructor(private readonly graphics: WebGPUGraphics) {}
+  constructor(private readonly graphics: WebGPUGraphics) { this.accounting.configured(this.target.width, this.target.height); }
 
   /** Returns the size of the picture of the scene. */
   resize(share = 1) {
     const { width, height } = this.graphics.canvas;
     const w = Math.max(1, Math.round(width * share)), h = Math.max(1, Math.round(height * share));
     if (this.disposed) return { width: w, height: h };
-    if (w !== this.target.width || h !== this.target.height) this.target.setSize(w, h);
+    if (w !== this.target.width || h !== this.target.height) {
+      this.target.setSize(w, h);
+      this.accounting.configured(this.target.width, this.target.height);
+    }
     if (this.resolutionTiming.resize(w, h, width, height)) {
       this.resetTemporal('resolution');
       this.onResolutionChange?.();
@@ -184,7 +190,7 @@ export class NodePresentation {
     this.resetTemporal('disposed');
     this.graphics.nodes.setRenderTarget(null);
     this.material.dispose();
-    this.target.dispose();
+    try { this.target.dispose(); } finally { this.accounting.release(); }
     // QuadMesh uses Three's shared fullscreen geometry. Do not dispose it.
   }
 }

@@ -3,6 +3,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Pose } from '../net/pilot.ts';
 import type { Walker } from '../sim/walker.ts';
 import { Coat } from './coat.ts';
+import { release } from './ice.ts';
 
 const { clamp, damp, lerp } = MathUtils;
 /** Metres in one cycle of each gait, for a bear of size 1. */
@@ -45,5 +46,5 @@ export class BearView {
     this.coat.update(w, -pose.y / this.size + 0.1, seconds);
   }
   /** Gives back what this bear alone had. The model and the coat are shared with the others. */
-  dispose() { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.body); this.coat.dispose(); this.root.removeFromParent(); this.root.clear(); }
+  dispose() { release(this.root); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.body); this.coat.dispose(); this.root.removeFromParent(); this.root.clear(); }
 }

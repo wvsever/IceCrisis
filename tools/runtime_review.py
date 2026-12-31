@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """Build a read-only, exact-commit artwork SIMULATION and release inventory."""
 import argparse
-import hashlib
+from io import BytesIO
 import json
 import re
 import shutil
 import subprocess
 from pathlib import Path
-from PIL import Image
 from validate import check
-from artwork_factory import load_cells
 from artwork_qa import alpha_metrics, loop, BACKGROUNDS
 from transfer_binary import metadata
 
@@ -129,12 +127,16 @@ def build(root, out, commit):
             try:
                 data, receipt = exact_bytes(root, commit, full)
                 rec.update(receipt, binary_integrity="VERIFIED", artistic=disposition(full,receipt))
-                errors, frames = check(root/full, spec, m)
+                # Decode the exact bytes already verified against the Git blob.
+                # Reuse structural crops and normalized pose hashes, rather than
+                # reopening the path and repeating the same pixel operations.
+                cells, pose_digests = {}, {}
+                errors, frames = check(BytesIO(data), spec, m,
+                                       decoded_cells=cells, frame_digests=pose_digests)
                 rec.update(structural="FAIL" if errors else "PASS", errors=errors, frames=frames)
                 if errors:
                     report["errors"].extend(f"{full}: {e}" for e in errors)
                     continue
-                cells = load_cells(root/full, spec)
                 dest = site/folder/name
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(data)
@@ -155,11 +157,7 @@ def build(root, out, commit):
                 if name.startswith("characters/"):
                     role = name.split("/")[1][:-6]
                     pairs.setdefault((folder,role),{}).update(cells)
-                    for key, cell in cells.items():
-                        crop=cell.crop(cell.getchannel("A").getbbox())
-                        clean=Image.new("RGBA",crop.size)
-                        clean.alpha_composite(crop)
-                        digest=hashlib.sha256(str(clean.size).encode()+clean.tobytes()).hexdigest()
+                    for key, digest in pose_digests.items():
                         pair_hashes.setdefault((folder,role),{}).setdefault(digest,[]).append(key)
                     groups = {"sheet": list(cells)}
                     if name.endswith("-a.png"):

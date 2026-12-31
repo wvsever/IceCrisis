@@ -19,11 +19,18 @@ Each workstream uses a scoped PR and updates its owned document with tests, expl
 - M0 — contracts and package: LBS-01; no feature PR may invent parallel infrastructure.
 - M1 — offline greybox: LBS-02/03/04/06; pure simulation produces a complete seeded match.
 - M2 — private multiplayer: LBS-05/08; 2–8 clients/bots complete, spectate and rematch.
-- M3 — integrated WebGPU: LBS-07; gameplay readability and fallback verified, exact assets recorded.
+- M3 — integrated WebGPU (LBS-07): first version exists.
+- M3b — photographic picture (LBS-07 with the Arctic Factory and the Arctic Leap rendering workstreams): packages VA and V0 to V11 of the [shared plan](../../common/docs/photographic-visuals.md). This is now the main work.
 - M4 — qualification: LBS-09/10, independent defects resolved and owner fun check.
-- M5 — release only after owner authorization and deployment/security review.
+- M5 — release: not planned (owner, 31 December 2026). Nothing waits for it.
 
 Parallelize 02, 03, 04, 05, 07 and 08 after 01 publishes versioned contracts; use fixtures/stubs under tests until upstream interfaces land, never claim integrated acceptance from stubs. 06/09 can design cases early; integrate against pinned merged revisions. No direct main changes; reconcile open PRs and preserve existing game contracts. Avoid automatically launching competing agents before M0 contract handoff.
 
 ## State on 31 December 2026
 LBS-01 to LBS-08 have a first version in one branch, at the owner's request to implement the game. M0 to M3 are there to be reviewed; none is accepted. LBS-09 has replay digests and seeded runs but no measurements with people. LBS-10, M4 and M5 are open.
+
+## Next
+1. Left of the [findings of the review](../../common/docs/review-findings.md): P6 and P8, and the rest of P9. The others are fixed, not yet reviewed by someone else.
+2. VA, V0 and V1 of the visuals: the repairs, the route for Factory content, and a baseline on a real graphics card.
+3. V2 light, then V3 ice, V4 water and V6 the bay with the glacier.
+4. Beside it, play with people: when bears go out, how often a match ends in a draw.

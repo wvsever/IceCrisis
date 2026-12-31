@@ -22,3 +22,10 @@ Baseline: 9589bbab3cea5fd9d438529b570bec822a3bdde6. Inspect latest main before e
 Server owns match seed, tick, immutable ruleset version, participant identity, input validation, collision, floe topology, stamina and results. Clients send intent only. Rendering uses interpolated state; never feeds authoritative logic. Pure simulation can be run by CI and replay without a browser. Use an explicit composition root and no circular imports. Transport and rendering changes must not affect simulation digest. A common extraction, if justified, requires separate coordinated PRs and existing Ice Race/Arctic Leap regression tests.
 
 Target runtime/tooling: align with current Ice Race Node/TypeScript/Vite conventions and pinned Three.js compatibility after inventory. Separate game entry and port; HTTPS/WSS behind Keystone/VPN only after deployment review. Do not assume VPN confers authentication or secure context.
+
+## Picture and Factory
+As built, the shared code is in [`games/common`](../../common/README.md). For the [photographic picture](../../common/docs/photographic-visuals.md) the following is added:
+
+- A development build reads a package with Factory assets, checks every hash and hands geometry, surfaces and light recipes to `common/view`. The server and the rules never load it.
+- General parts of the Arctic Leap renderer (compute, ocean, fur strands, cloud, snow, temporal passes) move to a shared place in small steps, each with the tests of Arctic Leap. No copies.
+- Surfaces of floes are made in the browser from the server's outline and seed, so all players see the same ridges and nothing new is sent.

@@ -40,6 +40,9 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
     if (surface !== 'geometry' && surface !== 'coat') throw Error('Unsupported camera batch witness surface');
     const views = surface === 'coat' ? ['front', 'face', 'front-left-paw', 'left', 'front'] as const : ['front', 'left', 'rear'] as const;
     const sequence = environment.VPT_CAMERA_BATCH_SEQUENCE === '1';
+    const pose = environment.VPT_CAMERA_BATCH_POSE;
+    if (pose !== undefined && pose !== 'metrics' && pose !== 'skeleton') throw Error('Unsupported batch pose witness');
+    if (pose === 'skeleton' && backend !== 'webgl2') throw Error('Skeleton overlay requires explicit WebGL 2');
     const cases: CaptureCase[] = sequence ? [
       { id: 'batch-0', tick: 0, hud: false, diagnosticView: 'front' },
       { id: 'batch-1', tick: 1, hud: false, diagnosticView: 'front' },
@@ -49,7 +52,7 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
       { id: 'batch-5', tick: 2, hud: false, diagnosticView: 'front-left-paw' },
     ] : views.map((view,i) => ({ id: 'batch-' + i, tick: 0, hud: false, diagnosticView: view }));
     const fixed: CaptureSettings = { ...settings, diagnosticView: views[0], diagnosticLight: 'neutral',
-      diagnosticSurface: surface, diagnosticEnvironment: 'isolated', diagnosticPose: undefined, diagnosticCameraBatch: true, ...(sequence ? { diagnosticCameraSequence: true } : {}) };
+      diagnosticSurface: surface, diagnosticEnvironment: 'isolated', diagnosticPose: pose, diagnosticCameraBatch: true, ...(sequence ? { diagnosticCameraSequence: true } : {}) };
     await mkdir(out, { recursive: true });
     const run = (directory: string, selection: typeof cases, config: CaptureSettings) => {
       const last = Math.max(...selection.map(item => item.tick));
@@ -74,11 +77,17 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
         sameAnimation:JSON.stringify(item.frame.animation)===JSON.stringify(other.frame.animation),
         reusedSha256:item.sha256,freshSha256:other.sha256};
     });
-    const report = {schema:1,surface,sequence,reusedMs,freshMs,reusedContexts:1,freshContexts:fresh.length,matches};
+    const report = {schema:1,surface,sequence,pose:pose ?? null,reusedMs,freshMs,reusedContexts:1,freshContexts:fresh.length,matches};
     await writeFile(join(out,'camera-batch-comparison.json'),JSON.stringify(report,null,2),{flag:'wx'});
     await info.attach('camera-batch-comparison.json',{path:join(out,'camera-batch-comparison.json'),contentType:'application/json'});
     expect(reused.cameraBatch?.cameraRedraws).toBe(cases.length);
     for (const baseline of fresh) expect(baseline.cameraBatch?.cameraRedraws).toBe(1);
+    if (pose) {
+      expect(reused.captures.every(item=>item.frame.camera?.diagnostic?.pose?.mode===pose)).toBe(true);
+      expect(reused.motionAnalysis?.distinctTicks).toBe(sequence ? 3 : 1);
+      expect(reused.motionAnalysis?.duplicateTicks).toHaveLength(sequence ? 3 : cases.length-1);
+      if (sequence) expect(reused.motionAnalysis?.pairs.length).toBeGreaterThan(0);
+    }
     if (sequence) {
       expect(reused.captures.map(item=>item.tick)).toEqual([0,1,1,1,2,2]);
       expect(reused.captures[1]!.sha256).toBe(reused.captures[3]!.sha256);

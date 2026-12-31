@@ -13,6 +13,48 @@ const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 const hex = (s,n) => typeof s === 'string' && s.length === n && /^[0-9a-f]+$/.test(s);
 const validId = id => typeof id === 'string' && /^animation-(locomotion|catch|recovery)-[0-9]{5}$/.test(id);
 
+/** Model-dependent diagnostic observations must not be used as camera
+ * configuration. Keep every other camera field, including actual transform,
+ * projection, target, clipping planes, lighting and isolation, exact. */
+function cameraConfiguration(camera, settings) {
+  require(camera && typeof camera === 'object', 'missing camera frame');
+  if (!settings.diagnosticView) {
+    require(camera.diagnostic === undefined, 'unexpected diagnostic view');
+    return camera;
+  }
+  const diagnostic = camera.diagnostic;
+  require(diagnostic?.view === settings.diagnosticView &&
+    diagnostic.presentation?.surface === (settings.diagnosticSurface ?? 'coat') &&
+    diagnostic.presentation?.light?.profile === (settings.diagnosticLight === 'neutral' ? 'vpt-neutral-v1' : settings.light) &&
+    diagnostic.pose?.mode === settings.diagnosticPose, 'diagnostic camera/presentation mismatch');
+  require(diagnostic.presentation.light && Array.isArray(diagnostic.presentation.meshes) &&
+    (settings.diagnosticPose !== 'metrics' || (diagnostic.pose.overlaySegments === 0 &&
+      Array.isArray(diagnostic.pose.joints) && diagnostic.pose.joints.length > 0 &&
+      Array.isArray(diagnostic.pose.limbs) && diagnostic.pose.limbs.length === 4 &&
+      Array.isArray(diagnostic.pose.pawContacts) && diagnostic.pose.pawContacts.length === 4)),
+    'missing diagnostic observations');
+  const { pose, presentation, ...framing } = diagnostic;
+  // Only strip enumerated model observations; unknown future fields remain
+  // strict comparison inputs until their semantics have been reviewed.
+  const { shellLayers, furLocks, hiddenLocks, meshes, coatInputs, ...surface } = presentation;
+  if (!pose) return { ...camera, diagnostic: { ...framing, presentation: surface } };
+  const { joints, limbs, clips, pawContacts, ...poseConfig } = pose;
+  return { ...camera, diagnostic: { ...framing, presentation: surface, pose: poseConfig } };
+}
+
+function requireProfile(plan,index,settings) {
+  const profile = plan.profile ?? 'full';
+  require((index.profile ?? 'full') === profile &&
+    ['full','locomotion-qualification','locomotion-side-left','locomotion-side-right'].includes(profile),
+    'animation profile mismatch');
+  const view = profile === 'locomotion-side-left' ? 'left' : profile === 'locomotion-side-right' ? 'right' : undefined;
+  require(plan.diagnosticView === view && index.diagnosticView === view && settings.diagnosticView === view &&
+    settings.diagnosticPose === (view ? 'metrics' : undefined), 'animation view mismatch');
+  if (profile !== 'full') require(plan.scenario === 'locomotion' &&
+    same(plan.cases.map(c=>c.tick),[0,59,60,61,62,63,64]), 'incomplete bounded profile');
+  return profile;
+}
+
 export async function readAnimation(directory) {
   const read = async (...parts) => {
     const path = join(directory, ...parts);
@@ -34,6 +76,22 @@ export async function readAnimation(directory) {
     plan.tape.length > 0 && plan.tape.length <= 1500, 'invalid replay identity');
   require(Array.isArray(plan.cases) && plan.cases.length > 0 && plan.cases.length <= 64 &&
     plan.cases.length === run.captures.length && plan.cases.length === plan.checkpoints.length, 'incomplete case inventory');
+  const profile = requireProfile(plan,index,run.settings);
+  if (profile.startsWith('locomotion-side-')) require(run.motionAnalysis?.status === 'screened-for-review' &&
+    same(run.motionAnalysis,index.motionAnalysis), 'side-on motion receipt mismatch');
+  // Historical pre-telemetry evidence can still be inspected, but a declared
+  // metrics sidecar must exist and bind the same immutable identities.
+  if (index.animationObservationSchema !== undefined || index.metrics !== undefined) {
+    require(index.animationObservationSchema === 1 && index.metrics?.file === 'animation-metrics.json' &&
+      hex(index.metrics.sha256,64), 'missing motion metrics identity');
+    const raw = await read('animation-metrics.json');
+    require(sha256(raw) === index.metrics.sha256, 'motion metrics digest mismatch');
+    const metrics = JSON.parse(raw);
+    require(metrics.schema === 1 && metrics.checkout === run.checkout &&
+      metrics.planSha256 === index.planSha256 && metrics.backend === index.backend &&
+      same(metrics.model,index.model) && same(metrics.groups.map(g=>g.id),plan.groups.map(g=>g.id)),
+      'motion metrics identity mismatch');
+  }
   require((await lstat(join(directory,'frames'))).isDirectory(), 'invalid frames directory');
   const expectedFiles = new Set(), ids = new Set();
   for (const [i,c] of plan.cases.entries()) {
@@ -49,6 +107,7 @@ export async function readAnimation(directory) {
       observed.frame.state.score.fish === checkpoint.scoreFish &&
       Math.abs(observed.frame.state.bear.catchCooldown - checkpoint.catchCooldown) <= 1e-8 &&
       observed.stateSha256 === sha256(JSON.stringify(observed.frame.state)), 'checkpoint mismatch ' + c.id);
+    cameraConfiguration(observed.frame.camera,run.settings);
     expectedFiles.add(observed.file);
     const bytes = await read('frames', observed.file);
     require(bytes.length === observed.bytes && sha256(bytes) === observed.sha256 &&
@@ -86,7 +145,8 @@ export function compareAnimation(before,after) {
     const right=b.captures[i], pa=a.provenance.frames[i],pb=b.provenance.frames[i];
     require(left.id===right.id && left.tick===right.tick && left.hud===right.hud &&
       left.stateSha256===right.stateSha256 &&
-      same(left.frame.camera,right.frame.camera) && same(left.frame.desiredCamera,right.frame.desiredCamera) &&
+      same(cameraConfiguration(left.frame.camera,a.settings),cameraConfiguration(right.frame.camera,b.settings)) &&
+      same(left.frame.desiredCamera,right.frame.desiredCamera) &&
       pa.actualBackend===pb.actualBackend && pa.renderer===pb.renderer && pa.threeRevision===pb.threeRevision &&
       pa.environment===pb.environment && same(pa.adapter,pb.adapter) && same(pa.device,pb.device),
       'state, camera or renderer mismatch ' + left.id);
@@ -94,8 +154,14 @@ export function compareAnimation(before,after) {
       after:{file:right.file,sha256:right.sha256},identicalPng:left.sha256===right.sha256};
   });
   return {status:'matched-for-review',scenario:before.index.scenario,planSha256:before.index.planSha256,
+    profile:before.index.profile ?? 'full',
+    comparisonScope:a.checkout!==b.checkout ? 'cross-game-revision-context-only' :
+      modelA.stage!==modelB.stage ? 'cross-stage-context-only' : 'same-game-and-stage',
+    cameraComparison:'exact-framing-and-lighting; model observations excluded',
     before:{checkout:a.checkout,model:modelA},after:{checkout:b.checkout,model:modelB},frames,
     visualInspection:'NOT_ATTESTED',limitations:['PNG headers and hashes verified, not decoded pixels or artifact origin.',
+      'Diagnostic pose, mesh and coat observations may differ deliberately; actual camera transform and lighting must match.',
+      'Cross-game or cross-stage pairs are contextual, not a controlled adult revision comparison.',
       'A matched pair is not proof of improved or equivalent visual quality.']};
 }
 
