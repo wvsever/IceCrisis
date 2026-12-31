@@ -1,10 +1,11 @@
 /** What makes the parts of the lap differ: a stony shore with a village, basalt columns, a ship in the ice, a lighthouse. Nothing here can be hit. */
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RepeatWrapping, SRGBColorSpace, Vector2, Vector3, type Material, type Texture,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector2, Vector3, type Material, type Texture,
 } from 'three';
 import { attribute, cameraViewMatrix, float, fract, length, max, min, sin, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bank, between, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
+import { settlement, type Plan, type Plot } from './houses.ts';
 import { iceMaterial } from './ice.ts';
 import { boulder, columns, skerry, type Column } from './rocks.ts';
 import { steamer } from './vessels.ts';
@@ -31,50 +32,29 @@ export const isTaken = (x: number, z: number) => { if (keep.some(([p, r]) => Mat
 /** Loose ice and stones leave room for the ship and the landing place. */
 export const isOpen = (s: number, side: number) => side < 0 && (Math.abs(between(SHIP.s, s)) < 13 || Math.abs(between(0.118 * LENGTH, s)) < 7);
 
+/** The houses of the village: part of the lap, metres from the bank, and the form. `room` in front and `side` keep porches out of the neighbours. */
+const VILLAGERS: readonly (readonly [number, number, Plan])[] = [
+  [0.091, 9, { w: 6.6, d: 4.8, h: 2.6, rise: 2.5, colour: 0x7c231c, porch: 'entry', room: 6, side: 4.6 }],
+  [0.1, 15, { w: 5.8, d: 5, h: 2.6, rise: 2.6, colour: 0xa87630, porch: 'stoop', room: 5, side: 4.2, panes: 2 }],
+  [0.107, 7.5, { w: 6, d: 4.9, h: 2.6, rise: 2.7, colour: 0x3a566a, gable: true, porch: 'veranda', room: 5.6, side: 4, metal: true, roof: 0x4a4e50 }],
+  [0.128, 8.5, { w: 7.8, d: 5.4, h: 4.7, rise: 2.6, colour: 0x7c231c, porch: 'stoop', room: 6, side: 5, dormer: 'gable', chimneys: 2, panes: 2, stone: 0x86847d, door: 0x2d4b3d }],
+  [0.121, 19, { w: 5.8, d: 5, h: 2.6, rise: 2.5, colour: 0x3f5a47, gable: true, porch: 'stoop', room: 6, side: 4.2, roof: 0x5b2c25, metal: true }],
+  [0.138, 16, { w: 6.4, d: 5.2, h: 2.7, rise: 2.7, colour: 0xd6d4c8, trim: 0x9ea39c, porch: 'step', room: 5, side: 4.2, dormer: 'small', door: 0x3a566a }],
+  [0.142, 7.5, { w: 5.9, d: 4.8, h: 2.7, rise: 2.7, colour: 0xa87630, gable: true, porch: 'stoop', room: 5.6, side: 4, stone: 0x86847d, door: 0x6b2a20 }],
+  [0.152, 10, { w: 6.6, d: 5, h: 2.7, rise: 2.6, colour: 0x3a566a, porch: 'veranda', room: 6, side: 4.6, dormer: 'pair', panes: 3 }],
+  [0.113, 27, { w: 5.8, d: 4.8, h: 2.6, rise: 2.5, colour: 0x7c231c, porch: 'step', room: 5, side: 4.2, brick: false }],
+  [0.133, 29, { w: 5.6, d: 4.8, h: 2.6, rise: 2.4, colour: 0x7d4a2c, gable: true, porch: 'step', room: 5, side: 4 }],
+  [0.158, 21, { w: 5.8, d: 4.8, h: 2.6, rise: 2.5, colour: 0x7c231c, porch: 'entry', room: 5.6, side: 4.2 }],
+];
+const HUT: Plan = { w: 4.4, d: 3.6, h: 2.4, rise: 1.7, colour: 0xd6d4c8, trim: 0x8a2620, porch: 'step', room: 4, side: 3.4, brick: false };
+
 let seed = 29; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 export const paint = (g: BufferGeometry, colour: number) => { const flat = g.index ? g.toNonIndexed() : g, c = new Color(colour), n = flat.attributes.position!.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); flat.setAttribute('color', new BufferAttribute(a, 3)); return flat; };
 export const box = (w: number, h: number, d: number, x: number, y: number, z: number, colour: number) => { const g = new BoxGeometry(w, h, d); g.translate(x, y, z); return paint(g, colour); };
 export const pole = (r: number, a: Vector3, b: Vector3, colour: number, r2 = r) => { const d = b.clone().sub(a), g = new CylinderGeometry(r2, r, d.length(), 7); g.translate(0, d.length() / 2, 0); g.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.normalize())); g.translate(a.x, a.y, a.z); return paint(g, colour); };
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
-const TRIM = 0xd8d6ca, WOOD = 0x6d5a45, SNOW = 0xe4ecf2;
-/** A wooden house with its long side along x and its front towards +z. Returns the walls, and what is not made of boards. */
-export function house(w: number, d: number, h: number, colour: number) {
-  const top = h + d * 0.48, walls: BufferGeometry[] = [], rest: BufferGeometry[] = [], shell = new BoxGeometry(w, h, d); shell.translate(0, h / 2, 0);
-  // Boards run level: one repeat of the picture is a metre.
-  const uv = (g: BufferGeometry) => { const f = g.index ? g.toNonIndexed() : g, p = f.attributes.position!, n = f.attributes.normal!, a = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) a.set([Math.abs(n.getX(i)) > 0.5 ? p.getZ(i) : p.getX(i), p.getY(i)], i * 2); f.setAttribute('uv', new BufferAttribute(a, 2)); return paint(f, colour); };
-  walls.push(uv(shell));
-  for (const k of [1, -1]) {
-    const x = (w / 2) * k, g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(k > 0 ? [x, h, d / 2, x, h, -d / 2, x, top, 0] : [x, h, -d / 2, x, h, d / 2, x, top, 0]), 3)); g.computeVertexNormals(); g.setAttribute('uv', new BufferAttribute(new Float32Array(6), 2)); walls.push(uv(g));
-    // Roof with snow on it, and boards along the gable.
-    const run = Math.hypot(d / 2, top - h) + 0.45, slope = Math.atan2(top - h, d / 2), side = (thick: number, long: number, lift: number, colour: number) => { const r = new BoxGeometry(long, thick, run); r.translate(0, lift, run / 2 - 0.02); r.rotateX(slope); if (k < 0) r.rotateY(Math.PI); r.translate(0, top, 0); return paint(r, colour); };
-    rest.push(side(0.12, w + 0.7, 0.02, 0x3b3a3c), side(0.15, w + 0.25, 0.14, SNOW));
-    // Visible eaves, snow lips and irregular wind-scoured patches, all following the roof slope.
-    for (let i = 0; i < 5; i++) {
-      const x = ((i + 0.5) / 5 - 0.5) * w, length = 0.48 + 0.32 * Math.sin(i * 2.7 + w);
-      const lip = new BoxGeometry(w / 5 * 0.94, 0.12 + 0.06 * (i % 3), length);
-      lip.translate(x, 0.19, run - length / 2 - 0.15); lip.rotateX(slope); if (k < 0) lip.rotateY(Math.PI); lip.translate(0, top, 0);
-      rest.push(paint(lip, i % 2 ? 0xd5e1e9 : SNOW));
-    }
-    rest.push(box(w + 0.52, 0.14, 0.12, 0, h - 0.05, k * (d / 2 + 0.18), 0x45464a));
-    for (const e of [1, -1]) rest.push(box(0.14, h, 0.14, (w / 2) * k, h / 2, (d / 2) * e, TRIM));
-  }
-  rest.push(box(w + 0.15, 2.2, d + 0.15, 0, -1.05, 0, 0x5b5a58));
-  // Timber sill and individually coloured foundation stones break up the concrete-looking plinth.
-  for (const k of [-1, 1]) {
-    rest.push(box(w + 0.18, 0.18, 0.11, 0, 0.08, k * (d / 2 + 0.05), WOOD));
-    for (let i = 0; i < Math.ceil(w / 0.65); i++) {
-      const n = Math.ceil(w / 0.65), x = ((i + 0.5) / n - 0.5) * w;
-      rest.push(box(w / n * 0.91, 0.29, 0.13, x, -0.15 - (i % 2) * 0.12, k * (d / 2 + 0.08), [0x585a59, 0x686660, 0x44494a][i % 3]!));
-    }
-  }
-  const glass: BufferGeometry[] = [], window = (x: number, y: number, z: number, turned: boolean) => { const a = turned ? [0.08, 0.95, 0.85] : [0.85, 0.95, 0.08], b = turned ? [0.12, 0.72, 0.62] : [0.62, 0.72, 0.12]; rest.push(box(a[0]!, a[1]!, a[2]!, x, y, z, TRIM)); glass.push(box(b[0]!, b[1]!, b[2]!, x, y, z, 0xffffff)); rest.push(box(turned ? 0.14 : 0.05, 0.72, turned ? 0.05 : 0.14, x, y, z, TRIM), box(turned ? 0.15 : 0.72, 0.045, turned ? 0.72 : 0.15, x, y + 0.12, z, TRIM), box(turned ? 0.22 : 0.98, 0.09, turned ? 0.98 : 0.22, x, y - 0.48, z, TRIM)); };
-  const many = Math.max(2, Math.floor(w / 1.7)); for (let n = 0; n < many; n++) { const x = ((n + 0.5) / many - 0.5) * w; if (n === 1) rest.push(box(0.95, 1.95, 0.1, x, 1, d / 2, TRIM), box(0.75, 1.8, 0.14, x, 0.95, d / 2, 0x3f4a4d), box(1.5, 0.3, 1, x, -0.1, d / 2 + 0.5, WOOD)); else window(x, 1.45, d / 2, false); window(x, 1.45, -d / 2, false); }
-  for (const k of [1, -1]) { window((w / 2) * k, 1.45, 0, true); if (top > 4) window((w / 2) * k, h + 0.55, 0, true); }
-  rest.push(box(0.55, 1.5, 0.55, w * 0.24, top + 0.15, -0.3, 0x6e4a3f), box(0.65, 0.12, 0.65, w * 0.24, top + 0.92, -0.3, SNOW));
-  return { walls, rest, glass, smoke: v(w * 0.24, top + 1.1, -0.3) };
-}
-
+const WOOD = 0x6d5a45;
 /** An old steamer: 34 metres long, bow towards +z, keel at the bottom. */
 export const ship = steamer;
 
@@ -88,13 +68,6 @@ export function lighthouse() {
   return mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; }))!;
 }
 
-/** Level boards with a gap between them. */
-export function boards(noise: Texture) {
-  const { data, width: size } = noise.image as { data: Uint8Array; width: number }, c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!, p = x.createImageData(256, 256);
-  for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const row = Math.floor(j / 51.2), part = (j / 51.2) % 1, grain = data[(((j * 5) % size) * size + ((i + row * 71) % size)) * 4]! / 255, k = (part < 0.07 ? 0.42 : part < 0.14 ? 0.8 : 1) * (0.78 + grain * 0.3 + ((row * 37) % 5) * 0.02); p.data.set([255 * Math.min(1, k), 255 * Math.min(1, k), 255 * Math.min(1, k), 255], (j * 256 + i) * 4); }
-  x.putImageData(p, 0, 0); const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
-}
-
 export class Coast {
   readonly root = new Group();
   private readonly time = uniform(0);
@@ -103,18 +76,15 @@ export class Coast {
   constructor(noise: Texture, ground: (x: number, z: number) => number) {
     seed = 29; // Identical scenery when the view is reconstructed.
     const rock = iceMaterial(noise, { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.95, geology: 'rock' }), basalt = iceMaterial(noise, { light: 0x605c58, deep: 0x2b2b2d, glow: 0, rough: 0.69, snow: 0.92, geology: 'rock', bands: 0.1 });
-    const plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), wood = new MeshStandardMaterial({ vertexColors: true, map: boards(noise), roughness: 0.85 }), glass = new MeshStandardMaterial({ color: 0x3a2f22, emissive: 0xffb75e, emissiveIntensity: 0.75, roughness: 0.2 });
+    const plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
     const show = (g: BufferGeometry, m: Material, to = this.root) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
     const spread = (g: BufferGeometry, m: Material, list: Matrix4[]) => { if (!list.length) return; const o = new InstancedMesh(g, m, list.length); list.forEach((q, n) => o.setMatrixAt(n, q)); o.castShadow = o.receiveShadow = true; this.root.add(o); };
     const up = v(0, 1, 0), turned = (x: number, y: number, z: number, a: number, w: number, h = w, d = w) => new Matrix4().compose(v(x, y, z), new Quaternion().setFromAxisAngle(up, a), v(w, h, d));
 
     // The village: houses in two loose rows with their fronts to the water.
-    const walls: BufferGeometry[] = [], rest: BufferGeometry[] = [], panes: BufferGeometry[] = [], smoke: number[] = [], put = (list: BufferGeometry[], from: BufferGeometry[], m: Matrix4) => from.forEach((g) => { const f = g.index ? g.toNonIndexed() : g; f.applyMatrix4(m); list.push(f); });
-    const face = (p: { tx: number; tz: number }) => Math.atan2(p.tz * -1, p.tx) + Math.PI; // Front (+z) towards the middle of the channel, seen from the left bank.
-    ([[0.091, 9, 0x7c231c, 6.4], [0.1, 15, 0xa87630, 5.4], [0.107, 7.5, 0x35566e, 5.6], [0.128, 8.5, 0x7c231c, 7.6], [0.121, 19, 0x3f5a47, 5.6], [0.138, 16, 0xe0ddd2, 6], [0.142, 7.5, 0xa87630, 5.2], [0.152, 10, 0x35566e, 6.2], [0.113, 27, 0x7c231c, 5.6], [0.133, 29, 0x7d4a2c, 5.4], [0.158, 21, 0x7c231c, 5.6]] as const).forEach(([part, off, colour, wide], n) => {
-      const p = place(part * LENGTH, -1, off + 2), h = house(wide, 4.4 + (n % 3) * 0.4, 2.5 + (n % 4 === 3 ? 1.4 : 0), colour), m = turned(p.x, ground(p.x, p.z) + 0.25, p.z, face(p) + (random() - 0.5) * 0.5, 1);
-      put(walls, h.walls, m); put(rest, h.rest, m); put(panes, h.glass, m); if (n % 3 !== 1) { const s = h.smoke.applyMatrix4(m); for (let k = 0; k < 14; k++) smoke.push(s.x, s.y, s.z, k / 14 + n * 0.13); }
-    });
+    const rest: BufferGeometry[] = [], put = (list: BufferGeometry[], from: BufferGeometry[], m: Matrix4) => from.forEach((g) => { const f = g.index ? g.toNonIndexed() : g; f.applyMatrix4(m); list.push(f); });
+    const face = (p: { tx: number; tz: number }) => Math.atan2(p.tz * -1, p.tx) + Math.PI; // The back (-z) towards the middle of the channel, seen from the left bank.
+    const plots = VILLAGERS.map(([part, off, what], n): Plot => { const p = place(part * LENGTH, -1, off + 2); return { what, x: p.x, z: p.z, turn: face(p) + Math.PI + (random() - 0.5) * 0.5, n }; });
     // Racks to dry fish, crates, upturned boats and a landing stage.
     for (const [part, off] of [[0.0965, 6], [0.1475, 5.5], [0.133, 12]] as const) { const p = place(part * LENGTH, -1, off), m = turned(p.x, ground(p.x, p.z), p.z, face(p), 1), g: BufferGeometry[] = []; for (const x of [-2, 0, 2]) g.push(pole(0.06, v(x, -0.3, -0.9), v(x, 2.5, 0.08), WOOD), pole(0.06, v(x, -0.3, 0.9), v(x, 2.5, -0.08), WOOD)); for (const [y, z] of [[2.35, 0], [1.5, 0.42], [1.5, -0.42]] as const) { g.push(pole(0.045, v(-2.4, y, z), v(2.4, y, z), WOOD)); for (let k = 0; k < 13; k++) g.push(box(0.1, 0.42, 0.05, -2.1 + k * 0.35, y - 0.25, z, k % 3 ? 0xa89a84 : 0x8d7d68)); } put(rest, g, m); }
     for (let n = 0; n < 16; n++) { const p = place((0.114 + random() * 0.01) * LENGTH, -1, 1.6 + random() * 3.5), y = ground(p.x, p.z); put(rest, n % 2 ? [box(0.7, 0.6, 0.6, 0, 0.25, 0, n % 4 === 1 ? 0x3e6f8e : 0x9a7b52)] : [paint(new CylinderGeometry(0.3, 0.3, 0.85, 12).translate(0, 0.4, 0), n % 4 ? 0x2d5f7d : 0xb0432b)], turned(p.x, y, p.z, random() * 6, 1)); }
@@ -140,9 +110,7 @@ export class Coast {
       }
       put(rest, gear, turned(p.x, ground(p.x, p.z), p.z, face(p), 1));
     }
-    for (const list of [rest, panes]) list.forEach((g) => g.deleteAttribute('uv'));
-    show(mergeGeometries(walls)!, wood); show(mergeGeometries(rest)!, plain); show(mergeGeometries(panes)!, glass);
-    this.smoke(smoke);
+    rest.forEach((g) => g.deleteAttribute('uv')); show(mergeGeometries(rest)!, plain);
 
     // Boulders and outcrops along the stony shores, larger further inland.
     const stones = [2, 9, 15].map((n) => boulder(n)), lists: Matrix4[][] = [[], [], []];
@@ -174,7 +142,10 @@ export class Coast {
     // The lighthouse on its rock.
     const l = place(LIGHT.s, LIGHT.side, LIGHT.off), foot = ground(l.x, l.z), base = show(skerry(), rock); base.position.set(l.x, foot, l.z);
     const tower = new Group(); tower.position.set(l.x, foot + 1.6, l.z); show(lighthouse(), plain, tower); const lamp = show(new CylinderGeometry(0.62, 0.62, 1.4, 16).translate(0, 11.8, 0), this.lamp, tower); lamp.castShadow = false;
-    const hut = house(4.2, 3.6, 2.3, 0xe0ddd2), by = place(LIGHT.s + 8, -1, 13), m = turned(by.x, ground(by.x, by.z) + 0.3, by.z, face(by), 1), a: BufferGeometry[] = [], b: BufferGeometry[] = []; put(a, hut.walls, m); put(b, hut.rest, m); b.forEach((g) => g.deleteAttribute('uv')); show(mergeGeometries(a)!, wood); show(mergeGeometries(b)!, plain); this.root.add(tower);
+this.root.add(tower);
+    // All houses, with the hut of the keeper. Smoke from two out of three chimneys.
+    const by = place(LIGHT.s + 8, -1, 13), built = settlement(noise, [...plots, { what: HUT, x: by.x, z: by.z, turn: face(by) + Math.PI, n: 11 }], ground); this.root.add(built.root);
+    this.smoke(built.smoke.filter((_, n) => n % 3 !== 1).flatMap((s, n) => Array.from({ length: 14 }, (_, k) => [s.x, s.y, s.z, k / 14 + n * 0.13]).flat()));
   }
 
   /** Smoke from the chimneys: puffs that rise with the wind and thin out. */

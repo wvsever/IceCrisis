@@ -8,6 +8,7 @@ import { lighthouse } from './coast.ts';
 import { GEAR } from './harbour-gear.ts';
 import { openObjects, type Objects } from './harbour-objects.ts';
 import { SIZES, SPOTS, type Spot, type Thing } from './harbour-plan.ts';
+import { isHouse, settlement, type Kind, type Plot } from './houses.ts';
 import { iceMaterial } from './ice.ts';
 import { bar, Kit, ring, rod, rope, Yard } from './kit.ts';
 import { mountains } from './mountain.ts';
@@ -50,12 +51,14 @@ export const HARBOUR_SETTING: Setting = {
     const things = new Map<Thing, Matrix4[]>(), count = new Map<Thing, number>(), yard = new Yard(), moored: { spot: Spot; at: Matrix4; lines: readonly Vector3[] }[] = [], floats = new Yard(1e4), buoys: { root: Group; x: number; z: number; turn: number }[] = [];
     floats.add(GEAR.buoy!(0).kit); const float = floats.build(noise);
     for (const p of SPOTS) {
-      if (p.thing === 'buoy') { const g = new Group(); g.add(float.clone()); g.position.set(p.x, 0, p.z); g.rotation.order = 'YXZ'; root.add(g); buoys.push({ root: g, x: p.x, z: p.z, turn: p.turn }); continue; }
-      const at = stood(p.x, p.afloat ? 0 : height(p.x, p.z), p.z, p.turn), make = GEAR[p.thing], n = count.get(p.thing) ?? 0;
+      if (p.thing === 'buoy') { const g = new Group(); g.add(objects!.place?.('buoy', [new Matrix4()]) ?? float.clone()); g.position.set(p.x, 0, p.z); g.rotation.order = 'YXZ'; root.add(g); buoys.push({ root: g, x: p.x, z: p.z, turn: p.turn }); continue; }
+      const at = stood(p.x, p.afloat ? 0 : height(p.x, p.z), p.z, p.turn), make = objects!.place ? undefined : GEAR[p.thing], n = count.get(p.thing) ?? 0;
       if (!make) { things.set(p.thing, [...(things.get(p.thing) ?? []), at]); continue; }
       count.set(p.thing, n + 1); const { kit, lines } = make(n); yard.add(kit.move(at)); if (lines) moored.push({ spot: p, at, lines });
     }
-    for (const [thing, at] of things) root.add(objects!.place(thing, at));
+    if (objects!.place) for (const [thing, at] of things) root.add(objects!.place(thing, at));
+    // Every house is one of a kind: the number says which form of its kind it has.
+    const met = new Map<Thing, number>(), plots = objects!.place ? [] : SPOTS.flatMap(({ thing, x, z, turn }): Plot[] => { if (!isHouse(thing)) return []; const n = met.get(thing) ?? 0; met.set(thing, n + 1); return [{ what: thing satisfies Kind, x, z, turn, n }]; }); root.add(settlement(noise, plots, height).root);
 
     // The quays, two kinds of wall in turn.
     QUAYS.forEach(([from, to, side], n) => {
