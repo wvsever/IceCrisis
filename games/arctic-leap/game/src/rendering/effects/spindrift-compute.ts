@@ -3,14 +3,6 @@ import { StorageBufferAttribute } from 'three/webgpu';
 import { Fn, float, fract, instanceIndex, max, smoothstep, storage, uniform, vec2, vec4 } from 'three/tsl';
 import type { NativeCompute } from '../native-compute';
 import { snowfallGust } from './snowfall-wind';
-import { edgeInfo, FLOE_SHAPES, type FloeModel } from '../../simulation/shapes';
-
-/** A conservative support disk inside the existing convex collision outline.
- * Reserve space for soft sprite edges. This is a cosmetic flat-top
- * approximation, not a terrain height query or new collision geometry. */
-export function spindriftRadius(model: FloeModel): number {
-  return Math.max(0, edgeInfo(FLOE_SHAPES[model].outline, 0, 0).inset - 0.3);
-}
 
 /** Native-only low snow transport on one selected ice floe. Each slot
  * stores world xyz and opacity, regenerated from absolute game time.
