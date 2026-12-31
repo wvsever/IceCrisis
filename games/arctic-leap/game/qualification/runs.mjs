@@ -1,8 +1,9 @@
 import { buildCourseWitness } from '../src/world/course-witness';
 import { createGame, stepGame } from '../src/simulation/simulation';
 
-/** Small, because software draws every pixel; still large enough for the buttons of the pause panel. */
-export const VIEWPORT = { width: 320, height: 240 };
+/** Small, because software draws every pixel; still large enough for the buttons of the pause panel. `VIEW=1920x1080` is for a graphics card. */
+const [width, height] = (process.env.VIEW ?? '320x240').split('x').map(Number);
+export const VIEWPORT = { width, height };
 export const SEEDS = { catch: 20261227, recovery: 2 };
 
 /** From the start into the water on purpose, and back on the ice. */

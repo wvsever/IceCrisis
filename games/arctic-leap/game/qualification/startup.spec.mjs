@@ -27,7 +27,13 @@ const faults = {
   // The game starts to listen for errors just before its first picture. Work of a lost first picture may still be under way, so there is no second backend.
   lostInFirstFrame: { message: 'lost while drawing the first frame', forced: 'lost while drawing the first frame', install() {
     const add = EventTarget.prototype.addEventListener;
-    EventTarget.prototype.addEventListener = function (type, ...rest) { if (type === 'uncapturederror') setTimeout(() => this.destroy(), 400); return add.call(this, type, ...rest); };
+    EventTarget.prototype.addEventListener = function (type, ...rest) {
+      add.call(this, type, ...rest);
+      if (type !== 'uncapturederror') return;
+      // With its first work, not after a fixed time: a graphics card can finish the whole picture sooner than that.
+      const { queue } = this, { submit } = queue;
+      queue.submit = (...work) => { delete queue.submit; submit.apply(queue, work); this.destroy(); };
+    };
   } },
   firstFrameInvalid: { auto: 'first-frame-failed', forced: 'first WebGPU frame did not pass', install() {
     const add = EventTarget.prototype.addEventListener;
