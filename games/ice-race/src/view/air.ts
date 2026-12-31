@@ -58,7 +58,7 @@ export class Air {
     // Three.js has put the bird in its place by now, so only the difference is added.
     skin.positionNode = positionLocal.add(stand.mul(vec4(posed.sub(positionGeometry), 0)).xyz); skin.normalNode = normalize(varying(cameraViewMatrix.mul(vec4(stand.mul(vec4(lit, 0)).xyz, 0)).xyz));
     birds.setAttribute('phase', new InstancedBufferAttribute(new Float32Array(this.flights.map((f) => f.phase)), 1));
-    this.birds = new InstancedMesh(birds, skin, this.flights.length); this.birds.frustumCulled = false; this.root.add(this.birds);
+    this.birds = new InstancedMesh(birds, skin, this.flights.length); this.birds.frustumCulled = false; this.birds.userData.mirrored = false; this.root.add(this.birds);
 
     // Fine snow in the air: a box of it goes with the camera, and what leaves on one side comes back on the other.
     const COUNT = 1400, at = new Float32Array(COUNT * 3); for (let n = 0; n < at.length; n++) at[n] = random();

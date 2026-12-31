@@ -8,7 +8,7 @@ import {
 } from 'three';
 import { NodeMaterial, QuadMesh, RendererUtils, ShadowNode, type Node, type NodeFrame, type WebGPURenderer } from 'three/webgpu';
 import {
-  builtinAOContext, exp, float, Fn, frontFacing, If, max, mix, normalWorldGeometry, positionWorld, select, smoothstep, texture, uniform, uv, vec2, vec4,
+  builtinAOContext, exp, float, Fn, frontFacing, If, length, max, mix, normalWorldGeometry, positionWorld, select, shadowPositionWorld, smoothstep, texture, uniform, uv, vec2, vec4,
 } from 'three/tsl';
 import type { Course } from '../sim/track.ts';
 
@@ -158,22 +158,28 @@ export class SunShadow extends ShadowNode {
     return super.updateBefore(frame);
   }
 
-  setupShadowFilter(builder: { renderer: WebGPURenderer }, inputs: { filterFn(i: object): Float; shadowCoord: Vec3 }) {
-    const { shadowCoord: near, filterFn } = inputs, [fine, coarse] = this.still.aim(builder.renderer).map((m) => uniform(m)), map = this.still.shadows.depthTexture!;
+  setupShadowFilter(builder: { renderer: WebGPURenderer }, inputs: { filterFn(i: object): Float; shadowCoord: Vec3; depthTexture: Texture }) {
+    const { shadowCoord: near, filterFn, depthTexture } = inputs, wider = (this.light as DirectionalLight).shadow.camera, across = 0.5 / (wider.right - wider.left) / 1.37, [fine, coarse] = this.still.aim(builder.renderer).map((m) => uniform(m)), map = this.still.shadows.depthTexture!;
     // A function of its own: three.js keeps what this returns for all materials, and steps outside a function would be missing in all but the first.
     return Fn(() => {
       // 1 in the middle of the near map and 0 at its edge, so the two run into each other. Read by one of them alone outside that strip.
       const edge = near.xy.sub(0.5).abs().toVar(), close = smoothstep(0.42, 0.49, max(edge.x, edge.y)).oneMinus().mul(select(near.z.lessThanEqual(1), 1, 0)).toVar(), lit = float(1).toVar();
+      // Only water asks from another place than its own (see water.ts): the farther away, the softer the edges.
+      const apart = length((shadowPositionWorld as Vec3).sub(positionWorld)).toVar();
       If(close.lessThan(1), () => {
         // Lifted off the side that is seen: a hull or a sail that shows both sides has its normal on one of them only.
-        const n = normalWorldGeometry, up = select(frontFacing, n, n.negate()).toVar(), at = fine!.mul(vec4(positionWorld.add(up.mul(LIFT)), 1)).xyz.toVar();
+        const n = normalWorldGeometry, up = select(frontFacing, n, n.negate()).toVar(), at = fine!.mul(vec4((shadowPositionWorld as Vec3).add(up.mul(LIFT)), 1)).xyz.toVar();
         const inside = at.x.greaterThan(0.002).and(at.x.lessThan(0.998)).and(at.y.greaterThan(0.002)).and(at.y.lessThan(FINE / SIZE - 0.002));
-        at.assign(select(inside, at, coarse!.mul(vec4(positionWorld.add(up.mul(FAR_LIFT)), 1)).xyz));
-        const read = (x: number, y: number) => (texture(map, at.xy.add(vec2(x / SIZE, y / SIZE))) as unknown as { compare(z: Node): Float }).compare(at.z.sub(0.00006));
+        at.assign(select(inside, at, coarse!.mul(vec4((shadowPositionWorld as Vec3).add(up.mul(FAR_LIFT)), 1)).xyz));
+        const wide = apart.mul(3).add(1).div(SIZE).toVar();
+        const read = (x: number, y: number) => (texture(map, at.xy.add(vec2(x, y).mul(wide))) as unknown as { compare(z: Node): Float }).compare(at.z.sub(0.00006));
         // Four soft reads in a turned square: an edge of three to four points without a pattern.
         lit.assign(read(-0.45, -1.3).add(read(1.3, -0.45)).add(read(0.45, 1.3)).add(read(-1.3, 0.45)).mul(0.25));
       });
-      If(close.greaterThan(0), () => { lit.assign(mix(lit, filterFn(inputs), close)); });
+      If(close.greaterThan(0), () => {
+        const read = (x: number, y: number) => (texture(depthTexture, near.xy.add(vec2(x, y).mul(apart.mul(across)))) as unknown as { compare(z: Node): Float }).compare(near.z);
+        If(apart.greaterThan(0.01), () => { lit.assign(mix(lit, read(-0.45, -1.3).add(read(1.3, -0.45)).add(read(0.45, 1.3)).add(read(-1.3, 0.45)).mul(0.25), close)); }).Else(() => { lit.assign(mix(lit, filterFn(inputs), close)); });
+      });
       return lit;
     })();
   }
