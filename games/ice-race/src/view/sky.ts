@@ -1,7 +1,8 @@
 import { BackSide, HalfFloatType, LinearFilter, NoBlending, RenderTarget, RGFormat, type Texture, type Vector3 } from 'three';
 import { exp, float, Fn, If, max, mix, mx_fractal_noise_float, normalize, positionLocal, pow, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type Node, type WebGPURenderer } from 'three/webgpu';
-import { horizon, shownOf, SUN } from './film.ts';
+import { horizon, shownOf } from './film.ts';
+import { DAY, NOW } from './light.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 /** The map of the clouds is a disc with the horizon as its rim, a little inside the edge, so it has no seam. */
@@ -48,24 +49,24 @@ function clouds(renderer: WebGPURenderer, sun: Vector3): Texture {
 }
 
 /** The sky with its clouds and the sun, on a dome around the camera. `lights`: as the light on everything else, and not as part of the picture. The other games have their own sun. */
-export function skyMaterial(renderer: WebGPURenderer, lights = false, sun: Vector3 = SUN): { material: NodeMaterial; time: { value: number } } {
+export function skyMaterial(renderer: WebGPURenderer, lights = false, sun: Vector3 = DAY.sun, own = sun !== DAY.sun): { material: NodeMaterial; time: { value: number } } {
   const time = uniform(0), material = new NodeMaterial(), map = clouds(renderer, sun);
   material.name = 'sky'; material.side = BackSide; material.depthWrite = false; material.fog = false; material.lights = false;
   material.fragmentNode = Fn(() => {
-    const n = normalize(positionLocal.toVarying()).toVar(), h = max(n.y, 0).toVar(), ahead = n.dot(vec3(sun.x, sun.y, sun.z)).toVar(), s = max(ahead, 0).toVar();
+    const n = normalize(positionLocal.toVarying()).toVar(), h = max(n.y, 0).toVar(), ahead = n.dot(own ? vec3(sun.x, sun.y, sun.z) : NOW.sun).toVar(), s = max(ahead, 0).toVar();
     // Pale over the horizon, deep blue overhead, and paler again around the sun.
-    const c = mix(horizon(ahead as Float), vec3(0.17, 0.335, 0.56), smoothstep(-0.02, 0.3, h)).toVar();
-    c.assign(mix(c, vec3(0.05, 0.135, 0.31), smoothstep(0.18, 0.95, h)));
-    c.addAssign(vec3(0.95, 0.72, 0.48).mul(pow(s, 9).mul(0.2)));
+    const c = mix(horizon(ahead as Float), NOW.high, smoothstep(-0.02, 0.3, h)).toVar();
+    c.assign(mix(c, NOW.top, smoothstep(0.18, 0.95, h)));
+    c.addAssign(NOW.shine.mul(pow(s, 9)));
     // The clouds turn very slowly as a whole.
     const a = time.mul(0.0007), q = n.xz.div(h.add(1)).mul(0.5 * RIM).toVar(), cloud = texture(map, vec2(q.x.mul(a.cos()).sub(q.y.mul(a.sin())), q.x.mul(a.sin()).add(q.y.mul(a.cos()))).add(0.5) as Vec2).level(float(0)).toVar();
-    const white = mix(vec3(0.25, 0.32, 0.43), vec3(1.06, 0.94, 0.82), cloud.y).mul(pow(s, 6).mul(0.7).add(1));
+    const white = mix(NOW.dim, NOW.lit, cloud.y).mul(pow(s, 6).mul(0.7).add(1));
     c.assign(mix(c, white, cloud.x.mul(smoothstep(0, 0.02, n.y))));
     // Light from below comes back from snow and dark water; the sun itself is a lamp of its own, not a part of this light.
-    if (lights) return vec4(mix(c, vec3(0.42, 0.44, 0.48), smoothstep(0, 0.12, n.y.negate())), 1);
+    if (lights) return vec4(mix(c, NOW.below, smoothstep(0, 0.12, n.y.negate())), 1);
     // The glare falls off evenly from the small disc, so the disc has no edge that shows. A thick cloud takes the worst of it away.
     const away = ahead.oneMinus().mul(2), glare = float(0.0052).div(away.add(0.00035)).mul(exp(away.mul(-9)));
-    c.addAssign(vec3(1, 0.86, 0.68).mul(glare).mul(cloud.x.mul(0.45).oneMinus()));
+    c.addAssign(NOW.glare.mul(glare).mul(cloud.x.mul(0.45).oneMinus()));
     return vec4(shownOf(c as Vec3), 1);
   })();
   return { material, time };

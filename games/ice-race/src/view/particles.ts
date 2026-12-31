@@ -3,6 +3,8 @@ import { InstancedBufferGeometry, BufferAttribute, Mesh, type InstancedBufferAtt
 import { NodeMaterial, type Node } from 'three/webgpu';
 import { cameraProjectionMatrix, float, max, positionGeometry, select, texture, varying, vec2, vec4, viewportSize } from 'three/tsl';
 
+import { NOW } from './light.ts';
+
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
 export type Cloud = Mesh<InstancedBufferGeometry, NodeMaterial>;
 
@@ -23,7 +25,7 @@ export function cloud(data: Record<string, InstancedBufferAttribute>, order: num
   const m = new NodeMaterial(); m.transparent = true; m.depthWrite = false; m.fog = false;
   const clip = cameraProjectionMatrix.mul(view).toVar(), wide = select(size.greaterThan(0), max(size, 1), 0);
   m.vertexNode = vec4(clip.xy.add(positionGeometry.xy.mul(wide).mul(2).div(viewportSize).mul(clip.w)), clip.zw);
-  m.maskNode = alpha.greaterThan(least); m.colorNode = vec4(colour, alpha);
+  m.maskNode = alpha.greaterThan(least); m.colorNode = vec4(colour.mul(NOW.air), alpha);
   const mesh: Cloud = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = order; return mesh;
 }
 /** A value of the whole point, worked out once for each corner. */

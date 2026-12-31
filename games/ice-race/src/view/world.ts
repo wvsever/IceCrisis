@@ -7,10 +7,10 @@ import { onRamp, RAMP, type Course, type Ramp } from '../sim/track.ts';
 import { swell, type Fall } from '../sim/calving.ts';
 import type { Sound } from '../sound.ts';
 import { breathe } from './breathe.ts';
-import { finished, SUN } from './film.ts';
+import { finished } from './film.ts';
 import { roomAt } from './calving.ts';
-import { SUNWARD } from './frozen.ts';
 import { iceMaterial } from './ice.ts';
+import { DAY, useLight, type Light } from './light.ts';
 import { chunk, pancake, plate, remnant, value } from './ice-shapes.ts';
 import { COARSE, type Forms, type Models } from './models.ts';
 import { MIRROR, Mirror, wipe } from './mirror.ts';
@@ -44,13 +44,14 @@ const FAR_BERGS = 12;
 /** The bergs out at sea, without their places. */
 export function distant({ berg, bergs }: Models) { const m = new InstancedMesh(bergs[2], (berg.getObjectByProperty('isMesh', true) as Mesh).material as Material, FAR_BERGS); m.receiveShadow = true; return m; }
 
-let sunlit: { renderer: WebGPURenderer; map: Texture } | null = null;
-/** The light of the sky on everything, the same for all courses. */
-function skyLight(renderer: WebGPURenderer, dome: BufferGeometry) {
-  if (sunlit?.renderer === renderer) return sunlit.map;
-  const skies = new Scene(), light = new Mesh(dome, skyMaterial(renderer, true).material); skies.add(light);
+const sunlit = new Map<Light, { renderer: WebGPURenderer; map: Texture }>();
+/** The light of the sky on everything, the same for all courses with this light. */
+function skyLight(renderer: WebGPURenderer, dome: BufferGeometry, from: Light) {
+  const had = sunlit.get(from); if (had?.renderer === renderer) return had.map;
+  useLight(from);
+  const skies = new Scene(), light = new Mesh(dome, skyMaterial(renderer, true, from.sun, false).material); skies.add(light);
   const pmrem = new PMREMGenerator(renderer), map = pmrem.fromScene(skies, 0, 1, 2000).texture; pmrem.dispose(); light.material.dispose();
-  sunlit = { renderer, map }; return map;
+  sunlit.set(from, { renderer, map }); return map;
 }
 
 /** The land around a course, the channel through it and the light. */
@@ -59,7 +60,8 @@ export class World {
   // Making the slopes also puts them in the noise picture itself, as a copy of a texture shares its image. The heights of the ground, the sky and
   // the rock have always been read from it after that, so it has to happen before anything else reads it.
   readonly noise = (slopeOf(NOISE), NOISE);
-  private readonly sun = new DirectionalLight(0xffe3c0, 4.3);
+  private readonly light: Light;
+  private readonly sun: DirectionalLight;
   private readonly ice = iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07 });
   /** Old ice without air in it: darker and without snow. */
   private readonly clear = iceMaterial(this.noise, { snow: 0.25, light: 0xa5d3e0, deep: 0x2f7c9f, glow: 0.12, rough: 0.16 });
@@ -81,17 +83,17 @@ export class World {
   private fallen = '';
   private seed = 5;
 
-  private constructor(setting: Setting) { this.setting = setting; this.course = setting.course; }
+  private constructor(setting: Setting) { this.setting = setting; this.course = setting.course; this.light = setting.light ?? DAY; this.sun = new DirectionalLight(this.light.colour, this.light.strength); }
   /** Builds a course in steps, with pauses in which the page can draw and answer. */
   static async open(renderer: WebGPURenderer, setting: Setting, spray: Spray, sound: Sound) { const w = new World(setting); await w.build(renderer, spray, sound); return w; }
 
   private async build(renderer: WebGPURenderer, spray: Spray, sound: Sound) {
     const { scene, setting } = this;
-    scene.fogNode = finished(); SUNWARD.value.copy(SUN);
+    scene.fogNode = finished();
     shadeEverything(renderer);
-    this.sky = skyMaterial(renderer);
+    this.sky = skyMaterial(renderer, false, this.light.sun, false);
     this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = -1;
-    scene.environment = skyLight(renderer, this.dome.geometry); scene.environmentIntensity = 1.15;
+    scene.environment = skyLight(renderer, this.dome.geometry, this.light); scene.environmentIntensity = this.light.ambient;
     scene.add(this.dome);
 
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.05;
@@ -103,7 +105,7 @@ export class World {
     const pack = new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); pack.receiveShadow = pack.castShadow = true; scene.add(pack);
     this.slush(); await breathe(); await this.ridges(); this.growlers(); await breathe();
     this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth() }); scene.add(this.landscape.root);
-    this.still = new Still(this.course, SUN, pack);
+    this.still = new Still(this.course, this.light.sun, pack);
     // The mountains stand around everything, so the map around the player leaves them out.
     const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });
     this.still.add(scene.children.filter((o) => o !== this.dome && o !== this.sun && o !== this.sun.target), far);
@@ -325,7 +327,7 @@ export class World {
     for (let n = 0; n < FAR_BERGS; n++) { const a = (n / FAR_BERGS) * 6.283 + this.random() * 0.3, r = 270 + this.random() * 90, s = 1.8 + this.random() * 1.8; out.setMatrixAt(n, one.compose(new Vector3(Math.cos(a) * r, -2, Math.sin(a) * r), turn.setFromAxisAngle(UP, this.random() * 6.3), new Vector3(s, s, s))); }
     out.computeBoundingSphere(); this.scene.add(out);
     this.still.add(this.scene.children.slice(before), [out]);
-    this.mirror = new Mirror(this.scene.children.filter((o) => o !== this.dome && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz)); this.edges.map.needsUpdate = true;
+    this.mirror = new Mirror(this.scene.children.filter((o) => o !== this.dome && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz), this.light); this.edges.map.needsUpdate = true;
   }
 
   /** Adds the lighter forms of a model next to it. */
@@ -334,7 +336,7 @@ export class World {
   }
 
   /** Draws the picture. */
-  draw(renderer: WebGPURenderer, camera: Camera) { if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); renderer.render(this.scene, camera); }
+  draw(renderer: WebGPURenderer, camera: Camera) { useLight(this.light); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); renderer.render(this.scene, camera); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
     const waves = falls.filter((f) => f.t > 0); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
@@ -353,6 +355,6 @@ export class World {
     });
     // The shadow map moves in whole steps, so edges do not crawl.
     const grid = 52 / 2048 * 16, x = Math.round(focus.x / grid) * grid, z = Math.round(focus.z / grid) * grid;
-    this.sun.target.position.set(x, 0, z); this.sun.position.set(x, 0, z).addScaledVector(SUN, 120);
+    this.sun.target.position.set(x, 0, z); this.sun.position.set(x, 0, z).addScaledVector(this.light.sun, 120);
   }
 }

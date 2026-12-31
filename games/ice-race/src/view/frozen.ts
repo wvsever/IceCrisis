@@ -1,14 +1,13 @@
 /** The surface of ice and snow: compressed glacier ice, clear old ice, white ice full of air, and snow shaped by the wind. */
-import { DataTexture, type Texture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, Vector3 } from 'three';
+import { DataTexture, type Texture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat } from 'three';
 import type { Node } from 'three/webgpu';
 import {
-  abs, attribute, Fn, If, cameraPosition, cameraViewMatrix, dFdx, dFdy, dot, exp, float, length, max, min, mix, normalize, normalView, normalWorldGeometry, positionView, positionViewDirection, positionWorld, select, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
+  abs, attribute, Fn, If, cameraPosition, cameraViewMatrix, dFdx, dFdy, dot, exp, float, length, max, min, mix, normalize, normalView, normalWorldGeometry, positionView, positionViewDirection, positionWorld, select, smoothstep, texture, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { NOW } from './light.ts';
 import { gravel } from './rocks.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
-/** Where the sun stands. The world sets it. */
-export const SUNWARD = uniform(new Vector3(0, 1, 0));
 
 /** A seamless picture: RG how the surface slopes, B soft clouds, A a few long cracks. The small pictures of it are true averages, so nothing glitters far away. */
 function picture(size = 512) {
@@ -144,12 +143,12 @@ export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale,
   // Tilted in view space against a slope given in the world.
   const v = cameraViewMatrix.mul(vec4(mix(mix(relief, drifts, iceSnow), stones.xyz.mul(1.15), open), 0)).xyz.toVar(), plain = normalView;
   // Light that has gone through: most at edges and thin places, and when you look towards the sun. Blue is what is left of it.
-  const rim = abs(dot(normalView, positionViewDirection)).oneMinus().toVar(), ray = normalize(world.sub(cameraPosition)), against = dot(ray, SUNWARD).max(0).toVar(), wrap = dot(wn, SUNWARD).mul(0.5).add(0.5);
+  const rim = abs(dot(normalView, positionViewDirection)).oneMinus().toVar(), ray = normalize(world.sub(cameraPosition)), against = dot(ray, NOW.sun).max(0).toVar(), wrap = dot(wn, NOW.sun).mul(0.5).add(0.5);
   const through = rim.mul(rim).mul(0.9).add(thin).mul(against.mul(against).mul(2.2).add(0.5)).add(wrap.mul(0.5)).add(0.35);
   return {
     colorNode: mix(iceTone, snow, iceSnow),
     roughnessNode: mix(mix(shine, mix(0.14, 0.5, open), wet), 0.9, iceSnow),
     normalNode: normalize(plain.sub(v.sub(plain.mul(dot(v, plain))))),
-    emissiveNode: mix(iceTone, uLight.mul(vec3(0.55, 0.9, 1)), 0.4).mul(uGlow).mul(through).mul(iceSnow.oneMinus()),
+    emissiveNode: mix(iceTone, uLight.mul(vec3(0.55, 0.9, 1)), 0.4).mul(uGlow).mul(NOW.through).mul(through).mul(iceSnow.oneMinus()),
   };
 }

@@ -4,7 +4,7 @@ import {
   cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, length, Loop, materialColor, max, min, mix, modelWorldMatrix, normalViewGeometry, positionGeometry, positionWorld,
   pow, property, select, sin, smoothstep, specularColor, specularColorBlended, specularF90, sqrt, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
-import { SUN } from './film.ts';
+import { NOW } from './light.ts';
 import { mirrored } from './mirror.ts';
 import { falls, MOST, swell } from './swell.ts';
 import { STEEPEST, waveTexture } from './water-waves.ts';
@@ -124,7 +124,7 @@ export function waterMaterial(noise: Texture, shore: Shore): { material: MeshSta
   // Where something stands in the way, the water does not see the sky.
   m.aoNode = mirror.a.oneMinus();
   // Waves bend the edges of shadows. The step towards the sun changes no shadow, but tells `still.ts` to make the edges soft, so they do not cut the path of the sun.
-  m.receivedShadowPositionNode = positionWorld.add(vec3(swing.x, 0, swing.y).mul(6)).add(vec3(SUN.x, SUN.y, SUN.z).mul(1.5));
+  m.receivedShadowPositionNode = positionWorld.add(vec3(swing.x, 0, swing.y).mul(6)).add(NOW.sun.mul(1.5));
 
   m.normalNode = Fn(() => {
     // Tilts the normal in view space against a slope given in the world.

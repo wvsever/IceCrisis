@@ -8,8 +8,9 @@ import {
   type Camera, type Material, type Object3D, type Texture,
 } from 'three';
 import { NodeMaterial, RendererUtils, type WebGPURenderer } from 'three/webgpu';
-import { attribute, cameraPosition, exp, float, Fn, length, mix, positionWorld, varying, vec3, vec4 } from 'three/tsl';
-import { horizon, SUN } from './film.ts';
+import { attribute, cameraPosition, exp, float, Fn, length, mix, positionWorld, varying, vec4 } from 'three/tsl';
+import { horizon } from './film.ts';
+import { DAY, NOW, type Light, type Rgb } from './light.ts';
 
 /** Turns it off, to measure what it costs. Everything else about the water stays the same. */
 export const MIRROR = { on: true };
@@ -29,11 +30,10 @@ export const mirrored: Texture = picture.texture;
 const paint = new NodeMaterial(); paint.name = 'mirror'; paint.fog = false; paint.lights = false; paint.side = FrontSide;
 paint.fragmentNode = Fn(() => {
   const c = varying(attribute<'vec4'>('look', 'vec4')).xyz.toVar(), way = positionWorld.sub(cameraPosition).toVar(), far = length(way).toVar(), air = far.mul(0.0014);
-  return vec4(mix(c.mul(c).mul(BRIGHTEST), horizon(way.div(far).dot(vec3(SUN.x, SUN.y, SUN.z))), exp(air.mul(air).negate()).oneMinus()), float(1));
+  return vec4(mix(c.mul(c).mul(BRIGHTEST), horizon(way.div(far).dot(NOW.sun)), exp(air.mul(air).negate()).oneMinus()), float(1));
 })();
 
 const STATE = RendererUtils as unknown as { resetRendererState(r: WebGPURenderer, s?: object): object; restoreRendererState(r: WebGPURenderer, s: object): void };
-type Rgb = readonly [number, number, number];
 const SNOW: Rgb = [0.8, 0.85, 0.9], ROCK: Rgb = [0.2, 0.185, 0.17], BERG: Rgb = [0.5, 0.68, 0.77], EARTH: Rgb = [0.13, 0.1, 0.075];
 const soft = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -92,7 +92,8 @@ export class Mirror {
   private readonly size = new Vector2();
 
   /** `things`: all that may be seen in the water. `line` hears of every edge of something other than ice where it meets the water. */
-  constructor(things: readonly Object3D[], line: (ax: number, az: number, bx: number, bz: number) => void) {
+  constructor(things: readonly Object3D[], line: (ax: number, az: number, bx: number, bz: number) => void, light: Light = DAY) {
+    const SUN = light.sun, [SR, SG, SB] = light.mirrorSun, [AR, AG, AB] = light.mirrorSky;
     const points = new Points(), grid = new Grid(points), parts = new Map<number, number[]>(), alone: { from: Object3D; list: number[] }[] = [], m = new Matrix4(), one = new Matrix4(), less = new Map<BufferGeometry, BufferGeometry>(), box = new Sphere();
     const melt = (o: Object3D) => {
       if (!o.visible || o.userData.moves || o.userData.mirrored === false) return;
@@ -136,7 +137,7 @@ export class Mirror {
           red += (SNOW[0] - red) * snow; green += (SNOW[1] - green) * snow; blue += (SNOW[2] - blue) * snow;
           if (B) { const earth = soft(0.45, 0.8, B[n0]!); red += (EARTH[0] - red) * earth; green += (EARTH[1] - green) * earth; blue += (EARTH[2] - blue) * earth; }
           // The low sun, and the sky that is brighter above than below. Large faces count for more than narrow ones.
-          const sun = Math.max(0, nx * SUN.x + ny * SUN.y + nz * SUN.z), sky = 0.4 + 0.22 * ny; red *= area * (sun * 1.3 + sky * 0.78); green *= area * (sun * 1.05 + sky * 0.95); blue *= area * (sun * 0.72 + sky * 1.2);
+          const sun = Math.max(0, nx * SUN.x + ny * SUN.y + nz * SUN.z), sky = 0.4 + 0.22 * ny; red *= area * (sun * SR + sky * AR); green *= area * (sun * SG + sky * AG); blue *= area * (sun * SB + sky * AB);
           const a = grid.find(ax, Math.max(0, ay), az), b = grid.find(bx, Math.max(0, by), bz), d = grid.find(cx, Math.max(0, cy), cz);
           points.tint(a, red, green, blue, area); points.tint(b, red, green, blue, area); points.tint(d, red, green, blue, area);
           if (a === b || b === d || a === d) continue;
