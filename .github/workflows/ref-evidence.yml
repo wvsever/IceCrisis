@@ -4,6 +4,8 @@ on:
     paths:
       - 'remote-factory/evidence/**'
       - 'remote-factory/contracts/**'
+      - 'remote-factory/adapters/visual_capture_evidence.py'
+      - 'remote-factory/adapters/test_visual_capture_evidence.py'
       - 'games/arctic-leap/game/ci/vpt_evidence.py'
       - 'games/arctic-leap/game/ci/vpt_transport.py'
       - 'games/arctic-leap/game/ci/vpt_anatomy_slice.py'
