@@ -1,7 +1,7 @@
 /** What stands on and above the sea, seen in it: the scene itself, drawn from below the water into a smaller picture before each frame. */
 import { DirectionalLight, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix3, Matrix4, PerspectiveCamera, RenderTarget, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type Object3D, type Scene } from 'three';
 import { mat3, sRGBTransferEOTF, texture, uniform, vec2, vec4 } from 'three/tsl';
-import { FILM, lightOf as leftOf } from '../../ice-race/src/view/film.ts';
+import { FILM, lightOf as leftOf } from '../../../arctic-engine/picture/film.ts';
 import { exposure } from './finish.ts';
 import { RendererUtils, type Node, type WebGPURenderer } from 'three/webgpu';
 

@@ -1,8 +1,8 @@
 import { DirectionalLight, Group, HemisphereLight, Mesh, type Object3D, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, SphereGeometry, Vector3 } from 'three';
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
-import { NOISE } from '../../ice-race/src/view/noise.ts';
-import { lastPass } from '../../ice-race/src/view/picture.ts';
-import { skyMaterial } from '../../ice-race/src/view/sky.ts';
+import { NOISE } from '../../../arctic-engine/tsl/noise.ts';
+import { lastPass } from '../../../arctic-engine/picture/picture.ts';
+import { skyMaterial } from '../../../arctic-engine/sky/sky.ts';
 import type { Models } from './assets.ts';
 import { Bursts, Snow } from './drops.ts';
 import { finished } from './finish.ts';

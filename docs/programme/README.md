@@ -28,7 +28,7 @@ One page for the state of the refactoring: which work there is, who owns which f
 | [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | Steps 1 and 2 merged, [the index](../../tools/assets/README.md); step 3 waits for AE-09 |
 | [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | AF-R01, AF-R03 | Waiting |
 | [AF-R05](statements/AF-R05.md) | Remote requests that really run | - | In progress: gateway switched on, with a second route, in [#962](https://github.com/wvsever/IceCrisis/pull/962); the first real request is open |
-| [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-01, AE-08, AE-09 step 1 | Waiting |
+| [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-01, AE-08, AE-09 step 1 | In progress: scenery and imports; the client shell waits for AE-09 step 1 |
 | [GM-02](statements/GM-02.md) | Ice Race | AE-01, AE-08 | Waiting |
 | [GM-03](statements/GM-03.md) | Last Ice | AE-02, AE-03, AE-09 step 2 | Waiting |
 | [GM-01](statements/GM-01.md) | Arctic Leap | AF-R01, modules proven by two games | Waiting |

@@ -7,8 +7,8 @@ import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMes
 import { attribute, color, float, Fn, mix, positionLocal, positionWorld, sin, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { clouds, frozen, SUNWARD } from '../../../ice-race/src/view/frozen.ts';
-import { chunk, plate, remnant, smooth, value } from '../../../ice-race/src/view/ice-shapes.ts';
+import { clouds, frozen, SUNWARD } from '../../../../arctic-engine/ice/frozen.ts';
+import { chunk, plate, remnant, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
 import { slab } from '../../../common/view/hummock.ts';
 import { seaTime, swell } from '../../../common/view/swell.ts';
 import { FINE } from '../../../common/view/reflection.ts';

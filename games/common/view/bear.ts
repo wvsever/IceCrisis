@@ -1,7 +1,7 @@
 import { AnimationMixer, Group, MathUtils, Mesh, type AnimationAction, type AnimationClip, type MeshStandardMaterial, type Object3D } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Pose } from '../net/pilot.ts';
-import type { Walker } from '../sim/walker.ts';
+import type { Walker } from '../../../arctic-engine/sim/walker.ts';
 import { Coat } from './coat.ts';
 import { release } from './ice.ts';
 

@@ -1,9 +1,9 @@
 /** Icebergs. Each is made for the place where it stands, so no two are alike. All stand where no bear can swim to. */
 import { BufferAttribute, BufferGeometry, Group, Mesh, Vector3 } from 'three';
-import { breathe } from '../../../ice-race/src/view/breathe.ts';
-import { iceMaterial } from '../../../ice-race/src/view/ice.ts';
-import { creased, hash, smooth, value } from '../../../ice-race/src/view/ice-shapes.ts';
-import { NOISE } from '../../../ice-race/src/view/noise.ts';
+import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
+import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
+import { creased, hash, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
+import { NOISE } from '../../../../arctic-engine/tsl/noise.ts';
 import { rimMaterial } from '../../../common/view/water.ts';
 import { distant } from './air.ts';
 

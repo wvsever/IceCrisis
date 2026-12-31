@@ -5,7 +5,7 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, HalfFloatType, LinearFilter, Mesh, NoBlending, OrthographicCamera, RenderTarget, RGFormat, Scene, type Vector3 } from 'three';
 import { attribute, float, texture, uniform, varying, vec2, vec4 } from 'three/tsl';
 import { NodeMaterial, RendererUtils, type Node, type WebGPURenderer } from 'three/webgpu';
-import { centre, type Field } from '../sim/floes.ts';
+import { centre, type Field } from '../../../arctic-engine/sim/floes.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>;
 /** The types that come with three.js leave out the second value. */

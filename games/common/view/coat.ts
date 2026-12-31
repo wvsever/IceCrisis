@@ -5,7 +5,7 @@ import { attribute, cameraViewMatrix, diffuseColor, float, Fn, fwidth, instanceI
 import { FINE } from './reflection.ts';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu';
 import { furBases } from '../../arctic-leap/game/src/rendering/fur-base.ts';
-import type { Walker } from '../sim/walker.ts';
+import type { Walker } from '../../../arctic-engine/sim/walker.ts';
 
 type F = Node<'float'>; type V3 = Node<'vec3'>; type V4 = Node<'vec4'>;
 const { clamp } = MathUtils;

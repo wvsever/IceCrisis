@@ -19,9 +19,7 @@ All draw with `WebGPURenderer` and TSL on Three.js 0.188.0, WebGPU first. Only A
 
 | From | To | What |
 |---|---|---|
-| `games/common/` | Ice Race | Nine files of `src/view/`. `server/socket.ts` and the shared part of `src/net/protocol.ts` are in the engine since AE-08 |
-| Last Bear Standing | Ice Race | Seven files of `src/view/`; its browser test two more |
-| Arctic Rescue | Ice Race | Twelve files of `src/view/` |
+| `games/common/` | Ice Race | Six forwarding files, from `view/{client,hummock,drops,tracks}.ts` |
 | `games/common/` | Arctic Leap | `game/src/rendering/fur-base.ts` |
 | Ice Race, Last Ice, `games/common/` | Arctic Leap | Model files in `game/public/models/`, by path in three Vite files |
 | Arctic Leap | 3D Factory | `3d-factory/polar_bear_stages.cjs`, in build tools |
@@ -30,7 +28,7 @@ All draw with `WebGPURenderer` and TSL on Three.js 0.188.0, WebGPU first. Only A
 | Remote Factory | Arctic Leap, 3D Factory | `static-bear.mjs`, the stage resolver |
 | 2D artwork tools | 3D Factory | `structural_ci_scope.py` |
 
-Through these imports 30 Ice Race files reach the pages of the two games on foot, among them five with rules of its courses. With types and servers it is 37.
+The two games on foot draw through the engine since GM-04 began. No rules of a race course reach their pages any more.
 
 ## Done more than once
 

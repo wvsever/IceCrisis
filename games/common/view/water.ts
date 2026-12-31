@@ -4,7 +4,7 @@ import {
   texture, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { STEEPEST, waveTexture } from '../../ice-race/src/view/water-waves.ts';
+import { STEEPEST, waveTexture } from '../../../arctic-engine/water/water-waves.ts';
 import { mirrored } from './reflection.ts';
 import { FAR, shoreAt } from './shore.ts';
 import { seaTime as time, swell } from './swell.ts';
