@@ -94,7 +94,9 @@ export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale,
     tone = mix(tone, uDeep.mul(0.7), flow.crack.mul(smoothstep(0.7, 0.35, abs(up))).mul(0.42)) as unknown as Vec3;
     tone = mix(tone, uDeep.mul(vec3(0.62, 0.8, 0.92)), dark.mul(0.85)) as unknown as Vec3;
     // Less light reaches the foot, between the rubble and the overhang.
-    tone = tone.mul(mix(vec3(1), vec3(0.5, 0.68, 0.78), smoothstep(4.5, 0.4, world.y.add(mid.cloud)).mul(0.6))) as unknown as Vec3;
+    tone = tone.mul(mix(vec3(1), vec3(0.5, 0.68, 0.78), smoothstep(4.5, 0.4, world.y.add(mid.cloud)).mul(0.6).mul(thin.oneMinus()))) as unknown as Vec3;
+    // Sun and wind have turned the parts that stick out white and full of air, in patches.
+    tone = mix(tone, vec3(0.7, 0.77, 0.8), smoothstep(0.1, 0.75, thin.add(mid.cloud.sub(0.5).mul(0.8))).mul(0.8)) as unknown as Vec3;
     cover = uSnow.mul(smoothstep(0.52, 0.68, up.add(mid.cloud.sub(0.5).mul(0.5)))) as unknown as Float;
     relief = mid.slope.mul(0.55).add(flow.slope.mul(vec3(0.5, 0.15, 0.5))).add(fine.slope.mul(0.2).mul(near)) as unknown as Vec3;
     shine = mid.cloud.mul(0.35).add(uRough) as unknown as Float;

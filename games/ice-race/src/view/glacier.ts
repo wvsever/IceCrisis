@@ -111,11 +111,12 @@ export function rubble(ground: (x: number, z: number) => number) {
 /** A hill of ice that the channel runs through. */
 export function tunnel() {
   const N = 52, M = 60, s0 = TUNNEL[0] * LENGTH, s1 = TUNNEL[1] * LENGTH, arch = (v: number) => Math.sign(v) * Math.sqrt(Math.abs(v)), outer: Point[] = [], inner: Point[] = [];
-  // The arch is drawn from an angle. These angles lie so that the points are evenly far apart along it.
+  // The arch is drawn from an angle. These angles lie so that the points are evenly far apart along it. Near the middle and at both ends a small
+  // turn is a large step, so they are looked up in finer steps there.
   const angles = (() => {
-    const K = 900, run = [0], at = (k: number) => { const a = (k / K) * Math.PI; return [17 * arch(-Math.cos(a)), 11 * Math.sqrt(Math.sin(a) + 1e-9)] as const; };
+    const K = 900, all = Array.from({ length: K + 1 }, (_, k) => { const w = (k / K) * 2 - 1, t = 1 - (1 - Math.abs(w)) ** 4; return Math.acos(-Math.sign(w) * t * t); }), at = (k: number) => [17 * arch(-Math.cos(all[k]!)), 11 * Math.sqrt(Math.sin(all[k]!))] as const, run = [0];
     for (let k = 1; k <= K; k++) { const [x, y] = at(k), [u, v] = at(k - 1); run.push(run[k - 1]! + Math.hypot(x - u, y - v)); }
-    return Array.from({ length: M + 1 }, (_, j) => { let k = run.findIndex((l) => l >= (run[K]! * j) / M - 1e-9); if (j === M) k = K; return (k / K) * Math.PI; });
+    return Array.from({ length: M + 1 }, (_, j) => (j === M ? Math.PI : all[run.findIndex((l) => l >= (run[K]! * j) / M - 1e-9)]!));
   })();
   const add = (list: Point[], i: number, j: number, skin: number) => {
     const s = s0 + ((s1 - s0) * i) / N, a = angles[j]!, even = (j / M) * Math.PI, side = -Math.cos(a) < 0 ? -1 : 1, mouth = 1 - Math.min(1, Math.min(i, N - i) / (N * 0.2)), wide = value(s * 0.35 + 7, a * 3.2, 2), lump = wide + value(s * 0.9, a * 8, 4) * 0.4;
@@ -123,7 +124,7 @@ export function tunnel() {
     const cups = (value(s * 0.32, even * 4, 31) * 0.6 + value(s * 1.1, even * 11, 32) * 0.16) * (1 - skin), crag = skin * (0.9 + Math.max(-0.5, (breaks(s * 0.8 + 9, even * 7) - 0.4) * 1.5));
     const half = bank(s, side).edge + 0.9 + lump * 0.7 + mouth * 0.7 + cups + skin * (3.5 + 4.5 * (1 - mouth) + lump * 3) + crag, high = 7.4 + 3.4 * Math.sin(a) - wide * 0.9 + mouth * 0.8 + cups + skin * (1.6 + 2.6 * (1 - mouth) + lump * 2.6) + crag;
     const p = pointAt(s, half * arch(-Math.cos(a)));
-    list.push({ x: p.x, y: -1.2 + high * Math.sqrt(Math.sin(a) + 1e-9), z: p.z, deep: skin ? -0.25 : 0.7 * (1 - mouth) * (0.45 + 0.55 * smooth(0.2, 1, cups)) - mouth * 0.7 });
+    list.push({ x: p.x, y: -1.2 + high * Math.sqrt(Math.sin(a) + 1e-9), z: p.z, deep: skin ? -0.25 : 0.7 * (1 - mouth) * (0.45 + 0.55 * smooth(0.2, 1, cups)) - mouth * 0.3 });
   };
   // The first and last row of the outside lie on the inside too, so the ends are closed.
   for (let i = -1; i <= N + 1; i++) for (let j = 0; j <= M; j++) add(outer, Math.max(0, Math.min(N, i)), j, i < 0 || i > N ? 0 : 1);

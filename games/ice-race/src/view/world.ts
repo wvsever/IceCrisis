@@ -11,7 +11,7 @@ import { finished, SUN } from './film.ts';
 import { roomAt } from './calving.ts';
 import { SUNWARD } from './frozen.ts';
 import { iceMaterial } from './ice.ts';
-import { chunk, pancake, plate, serac, value } from './ice-shapes.ts';
+import { chunk, pancake, plate, remnant, value } from './ice-shapes.ts';
 import { COARSE, type Forms, type Models } from './models.ts';
 import { NOISE, slopeOf } from './noise.ts';
 import type { Landscape, Setting } from './setting.ts';
@@ -216,28 +216,40 @@ export class World {
 
   /** Broken ice pushed up along the banks: low on the straights, high on headlands and on the outside of bends, where it shows the way from afar. */
   private async ridges() {
-    const { bank, between, distanceToLine, LENGTH, pointAt, SHORE } = this.course, { deepIce, isBuilt, isOpen, isTaken, stony } = this.setting;
-    // Thin plates of young ice, thicker ones, and heavy blocks; whole and broken seracs.
-    const slab = [plate(12, 8, 0.2), plate(27, 7, 0.32), plate(41, 9, 0.5), chunk(14)], tower = [serac(11, false), serac(23, true), serac(52, false)];
-    const slabs: Matrix4[][] = slab.map(() => []), towers: Matrix4[][] = tower.map(() => []), blue: Matrix4[][] = tower.map(() => []), q = new Quaternion(), turn = new Quaternion(), tip = new Quaternion();
+    const { bank, between, LENGTH, pointAt, SHORE } = this.course, { deepIce, isBuilt, isOpen, isTaken, stony } = this.setting;
+    // Thin plates of young ice, thicker ones, and heavy blocks; what is left of seracs, high and worn down.
+    const slab = [plate(12, 8, 0.2), plate(27, 7, 0.32), plate(41, 9, 0.5), chunk(14)], old = [remnant(3), remnant(19), remnant(52), remnant(31, true), remnant(44, true)];
+    const slabs: Matrix4[][] = slab.map(() => []), olds: Matrix4[][] = old.map(() => []), q = new Quaternion(), turn = new Quaternion(), tip = new Quaternion();
     const any = (list: Matrix4[][]) => list[Math.floor(this.random() * list.length)]!;
     const lay = (list: Matrix4[], x: number, y: number, z: number, lean: number, w: number, h: number) => {
       const a = this.random() * 6.3, b = this.random() * 6.3; q.copy(tip.setFromAxisAngle(new Vector3(Math.cos(a), 0, Math.sin(a)), lean)).multiply(turn.setFromAxisAngle(UP, b));
       list.push(new Matrix4().compose(new Vector3(x, y, z), q, new Vector3(w, h, w * (0.7 + this.random() * 0.5))));
     };
+    // Old ice stands in the snow, `h` metres high. One in five has tipped over and sunk in. It keeps its whole foot on the bank.
+    const stand = (s: number, side: number, off: number, h: number, worn: boolean) => {
+      const wide = h * (worn ? 1.1 + this.random() * 0.5 : 0.8 + this.random() * 0.4), tipped = this.random() < 0.2, p = pointAt(s, side * (bank(s, side).edge + 0.9 + wide * 0.72 + off)), spot = this.course.nearest(p.x, p.z);
+      if (isTaken(p.x, p.z) || spot.far < bank(spot.s, spot.side).edge + 0.7 + wide * 0.68) return;
+      lay(olds[worn ? 3 + Math.floor(this.random() * 2) : Math.floor(this.random() * 3)]!, p.x, this.ground(p.x, p.z) - (tipped ? wide * 0.22 : h * 0.03), p.z, tipped ? 0.2 + this.random() * 0.22 : this.random() * 0.14, wide, h);
+    };
+    const rubble = (s: number, side: number, off: number, size: number) => { const p = pointAt(s, side * (bank(s, side).edge + 0.6 + size * 0.5 + off)); if (!isTaken(p.x, p.z)) lay(any(slabs), p.x, this.ground(p.x, p.z) + size * 0.1, p.z, 0.2 + this.random(), size, 0.8 + size * 0.45); };
+    // After the tunnel lie the remains of old bergs: groups around one high piece, with smaller ones and rubble that came off them, and open snow between.
+    for (const side of [1, -1]) for (let s = this.random() * 12; s < LENGTH; s += 13 + this.random() * 15) {
+      if (deepIce(s) < 0.6 || isOpen(s, side)) continue;
+      const h = this.random() < 0.12 ? 6.8 : 3.4 + this.random() * 2.4, reach = h * 1.1; stand(s, side, 1 + this.random() * 3, h, false);
+      for (let k = 2 + Math.floor(this.random() * 3); k > 0; k--) { const at = s + (this.random() < 0.5 ? -1 : 1) * reach * (0.6 + this.random() * 0.8); if (!isOpen(at, side)) stand(at, side, this.random() * 5, h * (0.25 + this.random() * 0.35), this.random() < 0.6); }
+      for (let k = 7 + Math.floor(this.random() * 6); k > 0; k--) { const at = s + (this.random() + this.random() - 1) * reach * 1.7; if (!isOpen(at, side)) rubble(at, side, this.random() * h, 0.3 + this.random() ** 2 * 1.5); }
+    }
     for (let s = 0; s < LENGTH; s += 0.5, await breathe()) for (const side of [1, -1]) {
       if (isOpen(s, side)) continue;
-      const stone = stony(s, side), deep = deepIce(s);
+      const stone = stony(s, side);
       const a = pointAt(s - 6), b = pointAt(s + 6), bend = Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz) / 12;
       const { edge } = bank(s, side), head = (SHORE - edge) / 5, outer = Math.max(0, -bend * side * 45), start = smooth(26, 40, Math.abs(between(0, s)));
       const high = Math.min(1, Math.max(head, outer * 0.75) + 0.12) * (0.35 + 0.65 * start) * (1 - 0.75 * stone);
       // The ice stands in heaps with quiet snow between them: a few high places, not a hedge.
-      const heap = smooth(0.3, 0.72, value(s * 0.1, side * 7, 71) * 0.6 + value(s * 0.27, side * 3, 72) * 0.4 + high * 0.18), group = smooth(0.5, 0.82, value(s * 0.06, side * 11, 73));
-      // After the tunnel stand groups of old blue ice, each around one tall tower.
-      if (deep > 0.5 && this.random() < 0.015 + 0.24 * group) { const h = 2 + (group ** 1.5 * 6.6 + 1) * this.random() ** 0.8, p = pointAt(s, side * (edge + 1.2 + h * 0.42 + this.random() * 6)); if (!isTaken(p.x, p.z) && distanceToLine(p.x, p.z) > edge + h * 0.36) lay(any(blue), p.x, h * 0.6, p.z, this.random() * 0.13, 0.85 + h * 0.25, h * 0.8); }
+      const heap = smooth(0.3, 0.72, value(s * 0.1, side * 7, 71) * 0.6 + value(s * 0.27, side * 3, 72) * 0.4 + high * 0.18);
       // Stones take the place of most ice on a stony shore.
       if (this.random() < (0.05 + 1.0 * heap * heap) * (1 - 0.85 * stone)) { const size = 0.5 + this.random() ** 1.6 * (0.9 + (high + heap * 0.35) * 1.9), p = pointAt(s, side * (edge + 0.9 + size * 0.2 + this.random() ** 1.5 * (1.4 + high * 3.5))); lay(any(slabs), p.x, 0.45 + this.random() * heap * heap * high, p.z, this.random() < 0.3 ? 0.1 + this.random() * 0.2 : 0.35 + this.random() * 0.95, size, 0.75 + size * 0.45); }
-      if (start > 0.9 && this.random() < Math.max(0, high - 0.3) * 0.5 * heap) { const h = 1 + this.random() * 2.6 * high, p = pointAt(s, side * (edge + 1.9 + h * 0.5 + this.random() * 2.6)); lay(any(towers), p.x, h * 0.72, p.z, this.random() * 0.16, 0.75 + h * 0.36, h); }
+      if (start > 0.9 && this.random() < Math.max(0, high - 0.3) * 0.2 * heap) stand(s, side, this.random() * 2.6, 0.9 + this.random() ** 1.5 * 2.6 * high, this.random() < 0.65);
     }
     // Slabs that stick out of the pressure ridges inland.
     for (let n = 0, found = 0; n < 9000 && found < 420; n++) {
@@ -246,8 +258,8 @@ export class World {
       const spot = this.course.nearest(x, z), d = this.inland(x, z, spot); if (d < 9 || isBuilt(x, z) || isTaken(x, z) || this.wild(x, z, d, spot) < 0.7) continue;
       const size = 0.7 + this.random() ** 2 * 2.6; found++; lay(any(slabs), x, this.ground(x, z) + size * 0.12, z, 0.3 + this.random() * 0.95, size, 0.9 + size * 0.4);
     }
-    this.spread(slab, this.ice, slabs); this.spread(tower, this.ice, towers);
-    this.spread(tower, iceMaterial(this.noise, { snow: 0.95, light: 0x8cc0d4, deep: 0x1c628c, glow: 0.1, rough: 0.2 }), blue);
+    this.spread(slab, this.ice, slabs);
+    this.spread(old, iceMaterial(this.noise, { snow: 1, light: 0xcfe3ea, deep: 0x4a94b8, glow: 0.07, geology: 'glacier' }), olds);
   }
 
   private growlers() {
@@ -279,13 +291,14 @@ export class World {
     }
     const berg = models.berg.getObjectByProperty('isMesh', true) as Mesh, put = (x: number, z: number, s: number, y: number) => { const m = new Mesh(berg.geometry, berg.material); m.position.set(x, y, z); m.scale.setScalar(s); m.rotation.y = this.random() * 6.3; m.castShadow = m.receiveShadow = true; const all = new Group(); all.add(m); this.scene.add(all); this.grade(m, models.bergs, x, z, 23 * s); };
     // Six large bergs far from each other, each with smaller ones that broke off it.
-    const free = (x: number, z: number, s: number) => distanceToLine(x, z) >= SHORE + 3 + s * 13.5 && !isBuilt(x, z) && !isTaken(x, z), large: [number, number][] = [];
+    const parts: Matrix4[][] = [[], []], free = (x: number, z: number, s: number) => distanceToLine(x, z) >= SHORE + 3 + s * 13.5 && !isBuilt(x, z) && !isTaken(x, z), large: [number, number][] = [];
     for (let n = 0; n < 1500 && large.length < 6; n++) {
       const x = -165 + this.random() * 320, z = -130 + this.random() * 250, s = 0.72 + this.random() * 0.42;
       if (!free(x, z, s) || large.some(([a, b]) => Math.hypot(a - x, b - z) < 62)) continue;
       large.push([x, z]); put(x, z, s, -0.4);
-      for (let k = 0, near = 0; k < 14 && near < 2; k++) { const a = this.random() * 6.3, r = s * 13 + 3 + this.random() * 9, t = 0.16 + this.random() * 0.24, bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r; if (free(bx, bz, t)) { near++; put(bx, bz, t, -0.3); } }
+      for (let k = 0, near = 0; k < 14 && near < 2; k++) { const a = this.random() * 6.3, r = s * 13 + 3 + this.random() * 9, t = 0.16 + this.random() * 0.24, bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r; if (free(bx, bz, t)) { near++; const h = t * 13, wide = h * (1.1 + this.random() * 0.4); parts[k % 2]!.push(new Matrix4().compose(new Vector3(bx, this.ground(bx, bz) - 0.1, bz), new Quaternion().setFromAxisAngle(UP, this.random() * 6.3), new Vector3(wide, h, wide))); } }
     }
+    this.spread([remnant(19), remnant(31, true)], iceMaterial(this.noise, { snow: 1, light: 0xcfe3ea, deep: 0x4a94b8, glow: 0.07, geology: 'glacier' }), parts);
     // Those out at sea are never near, and stand in one call.
     const out = distant(models), one = new Matrix4(), turn = new Quaternion();
     for (let n = 0; n < FAR_BERGS; n++) { const a = (n / FAR_BERGS) * 6.283 + this.random() * 0.3, r = 270 + this.random() * 90, s = 1.8 + this.random() * 1.8; out.setMatrixAt(n, one.compose(new Vector3(Math.cos(a) * r, -2, Math.sin(a) * r), turn.setFromAxisAngle(UP, this.random() * 6.3), new Vector3(s, s, s))); }
