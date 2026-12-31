@@ -13,7 +13,7 @@ import { lampBodies } from './lamp-bodies.ts';
 import { DUSK } from './dusk.ts';
 import { Lamps, type Lamp as Shine } from './lamps.ts';
 import { mountains } from './mountain.ts';
-import { NOISE } from './noise.ts';
+import { SLOPES } from './slopes.ts';
 import { openObjects, type Objects } from './passage-objects.ts';
 import { CAMP, HAVEN, isFloe, isShip, LAMPS, LIGHT, OLD_ICE, SETTLEMENT, SHIP_LAMPS, SIZES, SPOTS, type Lamp, type Spot, type Thing, WINTER } from './passage-plan.ts';
 import { gantry } from './quays.ts';
@@ -53,7 +53,7 @@ export const PASSAGE_SETTING: Setting = {
   isOpen: (s, side) => OPEN.some(([part, way, room]) => way === side && Math.abs(between(part * LENGTH, s)) < room),
   isTaken: (x, z) => Math.hypot(x - LIGHT.x, z - LIGHT.z) < 13 || ROOM.some((o) => covers(o, x, z, o.r2)),
   isBuilt: (x, z) => { const p = nearest(x, z); return p.far < 30 || (p.far < 58 && inPart(p.s, p.side, CAMP) + inPart(p.s, p.side, SETTLEMENT) > 0.1) || Math.hypot(x - LIGHT.x, z - LIGHT.z) < 34 || ROOM.some((o) => covers(o, x, z, (Math.sqrt(o.r2) + 14) ** 2)); },
-  async load() { objects ??= await openObjects(NOISE); },
+  async load() { objects ??= await openObjects(SLOPES); },
   async build({ noise, height, banner, renderer, spray, waves }) {
     const root = new Group(), show = (g: BufferGeometry, m: Material, shadow = true) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = shadow; root.add(o); return o; };
     const many = (g: BufferGeometry, m: Material, at: readonly Matrix4[]) => { if (!at.length) return; const o = new InstancedMesh(g, m, at.length); at.forEach((p, n) => o.setMatrixAt(n, p)); o.castShadow = o.receiveShadow = true; root.add(o); };

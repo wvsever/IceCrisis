@@ -4,7 +4,7 @@ import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cameraWorldMatrix, Fn, fract, mix, modelWorldMatrixInverse, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { NOW } from './light.ts';
 import { hazed } from './film.ts';
-import { NOISE } from './boat-skin.ts';
+import { NOISE } from './noise.ts';
 
 const PUFFS = 6;
 let made: { shape: BufferGeometry; look: MeshBasicNodeMaterial } | null = null;
