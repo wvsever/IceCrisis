@@ -66,6 +66,7 @@ export class Effects {
   private readonly meshes: { pool: Pool; mesh: Mesh }[];
   private readonly floes: Vector4[];
   private readonly size = new Vector2();
+  private snowfallPrepare?: (time: number) => void;
   private random = createRandom(1);
   private wakeRandom = createRandom(1);
   private shakeRandom = createRandom(1);
@@ -95,7 +96,11 @@ export class Effects {
       { pool: this.foam, mesh: this.add(this.foam, materials('foam', this.uniforms, this.floes, light), 0.5) },
       { pool: this.air, mesh: this.add(this.air, materials('air', this.uniforms, this.floes, light), 3) },
     ];
-    if (level.flakes) this.add(snowfallPool(level.flakes), materials('snowfall', this.uniforms, this.floes, light), 2);
+    if (level.flakes) {
+      const pass = materials('snowfall', this.uniforms, this.floes, light, level.flakes);
+      this.snowfallPrepare = pass.prepare;
+      this.add(snowfallPool(level.flakes), pass, 2);
+    }
     this.reset();
   }
 
@@ -119,6 +124,7 @@ export class Effects {
   reset() {
     for (const { pool, mesh } of this.meshes) { pool.clear(); mesh.visible = false; }
     this.uniforms.uTime.value = 0;
+    this.snowfallPrepare?.(0);
     this.uniforms.uWaterOrigin.value.set(0, 0);
     for (let i = 0; i < this.floes.length; i++) {
       const p = floePose(this.course.floes[i]!, 0);
@@ -164,6 +170,7 @@ export class Effects {
     const seconds = Math.min(0.25, Math.max(0, time - this.last));
     this.last = time;
     this.uniforms.uTime.value = time;
+    this.snowfallPrepare?.(time);
     this.uniforms.uWaterOrigin.value.set(at.x, at.z);
     for (let i = 0; i < poses.length; i++) { const p = poses[i]!; this.floes[i]!.set(p.x, p.z, p.cos, p.sin); }
     if (seconds > 0) {
