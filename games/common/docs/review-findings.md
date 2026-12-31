@@ -49,7 +49,20 @@ Length: the search takes only about a minute. After R1, R2 and R6: later and vag
 Found sound: equal starts, no overlapping floes, climbing out, prediction, repeatability, and standing still never wins.
 
 ## Picture and interface
-The report is still to come and will be added here.
+
+| ID | Weight | Finding | Direction | State |
+|---|---|---|---|---|
+| P1 | high | On windows from 900 px wide every match is drawn about a quarter too narrow, until the window is resized: the menu changes the camera's aspect and nothing sets it back | Set the aspect when the menu closes; a browser check at 1280 px | checked |
+| P2 | high | Whoever holds Space when the match ends presses "Back to the lobby" with it, for everyone when it is the host | Focus the heading; ignore keys until all are released | open |
+| P3 | high | With a full room the result heading is scrolled out of sight | Focus without scrolling; fold the controls away in a room | open |
+| P4 | medium | The alarm "The cub is in the water" is cut off at the edge of the screen | Keep the whole label inside, by its real width | open |
+| P5 | medium | Render objects pile up on shared materials when ice is rebuilt or breaks, until the page is reloaded | Send `dispose` for the mesh too | open |
+| P6 | medium | White text and meters on snow: contrast about 1.1 to 1.7 to 1 without the shadow | Dark plates by default, a strong alarm colour | open |
+| P7 | medium | Automatic quality only goes down; a steady 30 pictures a second ends at the lowest | Let it recover; record it with the pictures | open |
+| P8 | medium | Aim, prompts and calls for help are not read out; volume and leaving cannot be reached during a match | Live regions, a pause menu, wider reduced motion | open |
+| P9 | low | Good sound when a fish is lost with its ice; "breaks in 0"; sinking ice looks usable; only the own bear has fur; signs are not coloured in the match; no way out after repeated loss of the graphics; no real late picture of Arctic Rescue | One small change each | open |
+
+What looks wrong before any new asset: the vein pattern in water and snow, cracks that read as smears, icebergs cut off hard at the sea and repeated, a storm without snow or danger, shelters that are plain cones, swimmers without a waterline, and a cub that is often out of the picture.
 
 ## Tests that were too weak
-The second round was only tested for a running clock, and the browser check stops in the lobby. No test uses the real prediction together with a room, an idle person, one active bear, or delay and loss. Each fix above brings the missing test.
+The browser check plays at 800 px and so missed P1. The second round was only tested for a running clock, and the browser check stops in the lobby. No test uses the real prediction together with a room, an idle person, one active bear, or delay and loss. Each fix above brings the missing test.

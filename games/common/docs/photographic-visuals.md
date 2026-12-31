@@ -71,6 +71,7 @@ Each is one or more small pull requests with before and after pictures from the 
 | ID | Package | Done when | Needs |
 |---|---|---|---|
 | V0 | Factory route: development build switch, guard with tests, manifest with hashes, loader adapter | One berg from the Factory stands in both games in a development build, and a release build refuses it | - |
+| VA | Repair what is wrong now: P1 to P7 of the [findings](review-findings.md), the vein pattern, readable cracks, a storm that is one | The faults named there are gone in matched pictures | - |
 | V1 | Baseline: fixed cameras and ticks for both games, pictures and GPU time on a real card | A table that every later package adds to | - |
 | V2 | Light: physical exposure, AgX, cascaded shadows, light states, environment from the same sky | Snow keeps its texture in full sun, and shadow has blue sky light in it | V1, #883 |
 | V3 | Ice: surfaces and edges from Factory recipes on the server's shapes, displacement, light through ice, cracks as real relief | A floe fills the picture at two metres and holds up; the browser check that drawn ice is the ice of the rules still passes | V0, V2 |
@@ -83,7 +84,7 @@ Each is one or more small pull requests with before and after pictures from the 
 | V10 | Speed: GPU culling, levels of detail, compressed textures, async pipelines, quality levels made from the best picture | Measured on integrated and discrete cards; the targets are set from V1 numbers | all |
 | V11 | Photo mode and replay camera | Free camera, light and lens on a stopped match, full-size PNG | V8 |
 
-Order: V0 and V1 now. Then V2, then V3, V4 and V6 side by side, V5 and V9 beside them. V7 and V8 follow; V10 runs through all of them; V11 last.
+Order: VA first, then V0 and V1. The quickest gain from the Factory is the four finished fjord pictures as a horizon: they come with V0 and give way to real land in V6. Then V2, then V3, V4 and V6 side by side, V5 and V9 beside them. V7 and V8 follow; V10 runs through all of them; V11 last.
 
 ## Who decides whether it is good
 - Every package shows original full-size PNGs: same seed, tick, camera, light and backend, before and after, with commit and hash.

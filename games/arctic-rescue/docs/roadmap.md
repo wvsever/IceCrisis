@@ -20,7 +20,7 @@ ARC-01 coordinates contracts/integration; ARC-10 is independent. ARC prefix avoi
 - M1 — offline rescue greybox, deterministic mission completion and failure (02–04/06).
 - M2 — cooperative private rooms, 2–4 players/bots, reconnect, results (05/08).
 - M3 — integrated WebGPU (ARC-07): first version exists.
-- M3b — photographic picture (ARC-07 with the Arctic Factory and the Arctic Leap rendering workstreams): packages V0 to V11 of the [shared plan](../../common/docs/photographic-visuals.md). This is now the main work.
+- M3b — photographic picture (ARC-07 with the Arctic Factory and the Arctic Leap rendering workstreams): packages VA and V0 to V11 of the [shared plan](../../common/docs/photographic-visuals.md). This is now the main work.
 - M4 — independent qualification, balance and owner fun check (09/10).
 - M5 — release: not planned (owner, 31 December 2026). Nothing waits for it. More missions come as separate increments once The Lost Cub plays well.
 
@@ -30,7 +30,7 @@ Parallelize 02,03,04,05,07,08 after 01 publishes contracts; use fixtures against
 ARC-01 to ARC-08 have a first version in one branch, at the owner's request to implement the game. M0 to M3 are there to be reviewed; none is accepted. ARC-09 has replay digests and seeded runs but no measurements with people. ARC-10, M4 and M5 are open.
 
 ## Next
-1. Fix the [findings of the review](../../common/docs/review-findings.md), first N1 to N6 and R1 to R6.
-2. V0 and V1 of the visuals: the route for Factory content, and a baseline on a real graphics card.
+1. Fix the [findings of the review](../../common/docs/review-findings.md), first N1 to N6, P1 to P3 and R1 to R6.
+2. VA, V0 and V1 of the visuals: the repairs, the route for Factory content, and a baseline on a real graphics card.
 3. V2 light, then V3 ice, V4 water, V6 the shore and shelters, and V9 the cub.
 4. Beside it, play with people: how long a mission takes, whether every bear has something to do.
