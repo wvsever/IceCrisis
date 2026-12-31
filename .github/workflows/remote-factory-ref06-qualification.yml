@@ -1,0 +1,85 @@
+name: REF-06 offline model qualification
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'remote-factory/adapters/arctic-leap/**'
+      - '.github/workflows/remote-factory-ref06-qualification.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ref06-qualification-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: node --test remote-factory/adapters/arctic-leap/model-review.test.cjs
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      SELECTION: c83474dfffed694a01402a18b03578dec2e7b227
+      REVISION: 51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - run: npm ci --prefix games/arctic-leap/game --ignore-scripts --no-audit --no-fund
+      - run: npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - run: node remote-factory/adapters/arctic-leap/model-review.cjs model.validate "$SELECTION" "$REVISION" "$HEAD_SHA" "$RUNNER_TEMP/ref06-validate"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ref06-model-validation-${{ env.HEAD_SHA }}
+          path: |
+            ${{ runner.temp }}/ref06-validate/validation.json
+            ${{ runner.temp }}/ref06-validate/identity.json
+          if-no-files-found: error
+          retention-days: 30
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      SELECTION: c83474dfffed694a01402a18b03578dec2e7b227
+      REVISION: 51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d
+      BLENDER_VERSION: '4.5.14'
+      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: node remote-factory/adapters/arctic-leap/model-review.cjs blender.render "$SELECTION" "$REVISION" "$HEAD_SHA" "$RUNNER_TEMP/ref06-render"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Acquire checksum-pinned Blender and inspect original master
+        run: |
+          set -euo pipefail
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 -t 4 -P remote-factory/adapters/arctic-leap/render-master.py -- --input "$RUNNER_TEMP/ref06-render"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ref06-blender-render-${{ env.HEAD_SHA }}
+          path: |
+            ${{ runner.temp }}/ref06-render/renders/
+            ${{ runner.temp }}/ref06-render/render-evidence.json
+          if-no-files-found: error
+          retention-days: 30

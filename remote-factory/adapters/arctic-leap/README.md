@@ -1,0 +1,40 @@
+# REF-06 qualification increment (not registered)
+
+This is an isolated PR qualification harness, not a live REF dispatcher.
+REF-01 currently accepts only visual.capture. Do not modify its registry or
+request schema until the contract owner agrees. No request branch, dispatch
+permission, stage mutation or production write is introduced.
+
+| Operation | Existing implementation | Qualification state |
+| --- | --- | --- |
+| blender.render | PB-11 render_matched / PB-08 grooming review | Exact DEV original master, six views x cards-on/off/clay; independent hosted job; no browser evidence |
+| model.validate | stage resolver, validateCandidate, verifyLevels | Exact listed bytes, candidate structure and regenerated LOD verification; independent hosted job |
+| model.assemble | arctic-leap-pb11-assembly.yml and arctic-leap-fr2-01-coat-integration.yml | Blocked: existing dispatch accepts no pinned producer commit or correlation inputs. Do not dispatch main as a substitute for a pinned component closure. FR2-01 owns producer selection. |
+
+The qualification fixture selects registered DEV revision
+51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d
+at c83474dfffed694a01402a18b03578dec2e7b227, not the owner-approved legacy model. The adapter verifies
+reachable exact selection and source/dependency commits, canonical stage
+record, same-snapshot source/runtime and derivative hashes. Candidate revision
+is distinct from stage revision. The original source is materialized into a
+new runner-temporary directory and never saved over. Evidence files are isolated
+from canonical assets. The validator uses the canonical candidate and LOD tools;
+it does not assert completeness of all historical producer inputs.
+
+Before live registration, agree closed typed parameters with REF-01 (selection
+commit, stage revision, fixed profile, optional matched baseline), REF-03
+authorization and sandbox policy, REF-04 measured independent operation
+budgets, and REF-07 receipts including original artifact IDs and file hashes.
+REF-02 must bind the trusted workflow/code revision and request correlation.
+For assembly require FR2-01-approved immutable component plan, approved
+producer closure and an exact checkout contract on the existing workflows;
+regenerated output is a new review draft, never registered Frost bytes.
+Do not execute the command strings in a stage record. No requester script,
+workflow path, arbitrary flags, external URL or shell input is permitted.
+
+Remaining qualification: fresh Blender re-export comparison, full producer
+closure verification, rig/animation diagnostics, exact paired baseline rendering,
+and separately qualified assembly. Review actual hosted logs and original PNGs
+before asserting success; passing validation is not artistic or runtime
+acceptance. The jobs are intentionally separate and registry activation remains
+blocked.
