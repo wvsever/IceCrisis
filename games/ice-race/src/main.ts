@@ -15,6 +15,7 @@ import { call, get, newHud, ordinal, showLaps, showLoading, showRace, showRoom, 
 import { BoatView, spreadNames } from './view/boat.ts';
 import { Shoal } from './view/fish.ts';
 import { loadModels, type Models } from './view/models.ts';
+import { MIRROR } from './view/mirror.ts';
 import { prepare } from './view/prepare.ts';
 import { openGraphics, type Graphics, type Requested } from './view/renderer.ts';
 import { settingOf } from './view/settings.ts';
@@ -97,6 +98,8 @@ get('copy').addEventListener('click', async () => {
 // ---- Graphics ----
 // Only for tests: players always get the best that their computer has.
 const wish = query.get('backend'), requested: Requested = (query.has('debug') || captureMode) && (wish === 'webgpu' || wish === 'webgl2') ? wish : 'auto';
+// To measure what the mirror image in the water costs.
+if ((query.has('debug') || captureMode) && query.get('mirror') === '0') MIRROR.on = false;
 const LOSSES = 'ice-race:graphics', MEMORY = 10 * 60_000;
 /** When the graphics card was lost in this tab, as far as that still matters. */
 function losses(): number[] { try { const v = JSON.parse(sessionStorage.getItem(LOSSES) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } }
@@ -289,7 +292,7 @@ function frame(stamp: number) {
   try {
     world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds);
     if (!stage.open) return;
-    graphics.renderer.render(world.scene, camera); frames++;
+    world.draw(graphics.renderer, camera); frames++;
   } catch (e) { console.error(e); return lost('The race could not be drawn.', true); }
   if (stage.shoal && !stage.drawn) { stage.drawn = drawn = true; ready(); }
 }
@@ -370,10 +373,10 @@ if (captureMode) {
       focus.copy(camera.position).lerp(new Vector3(...target), 0.5);
       const { renderer, canvas, backend, reason, gpu } = graphics, { world } = stage;
       world.update(time, camera.position, focus, canvas.height, [], [], 0);
-      renderer.info.reset(); renderer.render(world.scene, camera); frames++;
+      renderer.info.reset(); world.draw(renderer, camera); frames++;
       // The picture has to be read in the same task, before the browser clears it.
       const png = canvas.toDataURL('image/png'), { drawCalls: draws, triangles } = renderer.info.render;
-      return { png, width: canvas.width, height: canvas.height, backend, requested, reason, gpu, draws, triangles };
+      return { png, width: canvas.width, height: canvas.height, backend, requested, reason, gpu, draws, triangles, mirror: MIRROR.on && world.mirror ? { ...world.mirror.cost } : null };
     },
   };
 }

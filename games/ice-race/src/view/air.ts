@@ -33,7 +33,7 @@ export class Air {
     const phase = attribute<'float'>('phase', 'float'), out = abs(positionGeometry.x), beat = smoothstep(-0.2, 0.5, sin(this.time.mul(0.9).add(phase.mul(3)))), stroke = sin(this.time.mul(9).add(phase.mul(7)).sub(out.mul(1.6)));
     white.positionNode = positionLocal.add((referenceAttribute('instanceMatrix', 'mat4') as unknown as Node<'mat4'>).mul(vec4(0, out.mul(stroke.mul(0.75).mul(beat).add(0.12)), 0, 0)).xyz);
     birds.setAttribute('phase', new InstancedBufferAttribute(new Float32Array(this.flights.map((f) => f.phase)), 1));
-    this.birds = new InstancedMesh(birds, white, this.flights.length); this.birds.frustumCulled = false; this.root.add(this.birds);
+    this.birds = new InstancedMesh(birds, white, this.flights.length); this.birds.frustumCulled = false; this.birds.userData.mirrored = false; this.root.add(this.birds);
 
     // Fine snow in the air: a box of it goes with the camera, and what leaves on one side comes back on the other.
     const COUNT = 1400, at = new Float32Array(COUNT * 3); for (let n = 0; n < at.length; n++) at[n] = random();

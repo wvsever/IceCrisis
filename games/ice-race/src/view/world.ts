@@ -1,15 +1,16 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D,
+  BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGBAFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Camera, type Material, type Object3D,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
-import { heart, onRamp, RAMP, type Course, type Ramp } from '../sim/track.ts';
+import { onRamp, RAMP, type Course, type Ramp } from '../sim/track.ts';
 import { swell, type Fall } from '../sim/calving.ts';
 import type { Sound } from '../sound.ts';
 import { finished, SUN } from './film.ts';
 import { roomAt } from './calving.ts';
 import { SUNWARD } from './frozen.ts';
 import { iceMaterial } from './ice.ts';
+import { MIRROR, Mirror, wipe } from './mirror.ts';
 import { chunk, pancake, plate, serac, value } from './ice-shapes.ts';
 import type { Models } from './models.ts';
 import { NOISE, slopeOf } from './noise.ts';
@@ -45,6 +46,9 @@ export class World {
   /** Old ice without air in it: darker and without snow. */
   private readonly clear = iceMaterial(this.noise, { snow: 0.25, light: 0xa5d3e0, deep: 0x2f7c9f, glow: 0.12, rough: 0.16 });
   private readonly water: ReturnType<typeof waterMaterial>;
+  private readonly edges: Shore;
+  /** Is there once everything stands in its place. */
+  mirror: Mirror | null = null;
   private readonly landscape: Landscape;
   private readonly setting: Setting;
   private readonly course: Course;
@@ -71,7 +75,7 @@ export class World {
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 190 });
     scene.add(this.sun, this.sun.target);
 
-    this.water = waterMaterial(this.noise, this.shore());
+    this.edges = this.shore(); this.water = waterMaterial(this.noise, this.edges);
     for (const g of this.sea()) { const sea = new Mesh(g, this.water.material); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
     const pack = new Mesh(this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); pack.receiveShadow = pack.castShadow = true; scene.add(pack);
     this.slush(); this.ridges(); this.growlers();
@@ -154,17 +158,34 @@ export class World {
     return [sheet(x0, x1, z0, z1, 1.5), sheet(-750, 750, -750, z0), sheet(-750, 750, z1, 750), sheet(-750, x0, z0, z1), sheet(x1, 750, z0, z1)];
   }
 
-  /** Measures once how far the ice is from every place in the channel. */
+  /** Measures once how far the ice is from every place in the channel. Four times as fine in the end, for what stands in the water; see `waterline`. */
   private shore(): Shore {
-    const W = 384, H = 304, x = -188, z = -152, w = 375, h = 295, far = 7, data = new Uint8Array(W * H * 2);
+    const W = 384, H = 304, K = 4, x = -188, z = -152, w = 375, h = 295, far = 7, line = 1.2, rough = new Float32Array(W * H * 2), data = new Uint8Array(W * H * K * K * 4);
     for (let j = 0, n = 0; j < H; j++) for (let i = 0; i < W; i++, n += 2) {
-      const px = x + ((i + 0.5) / W) * w, pz = z + ((j + 0.5) / H) * h; let d = -this.inland(px, pz); data[n + 1] = Math.max(0, Math.min(1, d / far)) * 255;
-      if (d > 0) for (const o of this.course.OBSTACLES) { const at = heart(o, px, pz); d = Math.min(d, Math.hypot(at.x - px, at.z - pz) - o.radius * 0.95); }
+      const px = x + ((i + 0.5) / W) * w, pz = z + ((j + 0.5) / H) * h; let d = -this.inland(px, pz); rough[n + 1] = Math.max(0, Math.min(1, d / far)) * 255;
+      if (d > 0) for (const o of this.course.GROWLERS) d = Math.min(d, Math.hypot(o.x - px, o.z - pz) - o.radius * 0.95);
       if (d > 0) for (const r of this.course.RAMPS) { const { along, across } = onRamp(r, px, pz); d = Math.min(d, Math.hypot(Math.max(0, Math.abs(along) - RAMP.half * 0.95), Math.max(0, Math.abs(across) - RAMP.wide * 0.95))); }
-      data[n] = Math.max(0, Math.min(1, d / far)) * 255;
+      rough[n] = Math.max(0, Math.min(1, d / far)) * 255;
     }
-    const map = new DataTexture(data, W, H, RGFormat); map.unpackAlignment = 1; map.minFilter = map.magFilter = LinearFilter; map.needsUpdate = true;
-    return { map, x, z, w, h, far };
+    for (let j = 0, n = 0; j < H * K; j++) {
+      const v = Math.max(0, Math.min(H - 1, (j + 0.5) / K - 0.5)), j0 = Math.floor(v), b = v - j0, r0 = j0 * W, r1 = Math.min(H - 1, j0 + 1) * W;
+      for (let i = 0; i < W * K; i++, n += 4) {
+        const u = Math.max(0, Math.min(W - 1, (i + 0.5) / K - 0.5)), i0 = Math.floor(u), a = u - i0, i1 = Math.min(W - 1, i0 + 1);
+        for (let c = 0; c < 2; c++) data[n + c] = (rough[(r0 + i0) * 2 + c]! * (1 - a) + rough[(r0 + i1) * 2 + c]! * a) * (1 - b) + (rough[(r1 + i0) * 2 + c]! * (1 - a) + rough[(r1 + i1) * 2 + c]! * a) * b;
+        data[n + 2] = data[n + 3] = 255;
+      }
+    }
+    const map = new DataTexture(data, W * K, H * K, RGBAFormat); map.minFilter = map.magFilter = LinearFilter; map.needsUpdate = true;
+    return { map, line, x, z, w, h, far };
+  }
+  /** Notes in the map that something meets the water along this line. */
+  private waterline(ax: number, az: number, bx: number, bz: number) {
+    const { map, line, x, z, w, h } = this.edges, { data, width: W, height: H } = map.image as { data: Uint8Array; width: number; height: number }, p = w / W, q = h / H, dx = bx - ax, dz = bz - az, long = dx * dx + dz * dz;
+    const i1 = Math.min(W - 1, Math.floor((Math.max(ax, bx) + line - x) / p)), j1 = Math.min(H - 1, Math.floor((Math.max(az, bz) + line - z) / q)), i0 = Math.max(0, Math.floor((Math.min(ax, bx) - line - x) / p)), j0 = Math.max(0, Math.floor((Math.min(az, bz) - line - z) / q));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const px = x + (i + 0.5) * p - ax, pz = z + (j + 0.5) * q - az, t = long ? Math.max(0, Math.min(1, (px * dx + pz * dz) / long)) : 0, d = Math.hypot(px - dx * t, pz - dz * t) / line * 255, n = (j * W + i) * 4 + 2;
+      if (d < data[n]!) data[n] = d;
+    }
   }
 
   /** The same shapes many times, each kind in one draw. */
@@ -264,7 +285,11 @@ export class World {
     }
     for (let n = 0; n < 12; n++) { const a = (n / 12) * 6.283 + this.random() * 0.3, r = 270 + this.random() * 90; put(Math.cos(a) * r, Math.sin(a) * r, 1.8 + this.random() * 1.8, -2); }
     this.still.add(this.scene.children.slice(before));
+    this.mirror = new Mirror(this.scene.children.filter((o) => o !== this.dome && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz)); this.edges.map.needsUpdate = true;
   }
+
+  /** Draws the picture. */
+  draw(renderer: WebGPURenderer, camera: Camera) { if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); renderer.render(this.scene, camera); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
     const waves = falls.filter((f) => f.t > 0); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
