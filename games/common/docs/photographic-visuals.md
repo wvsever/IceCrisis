@@ -18,7 +18,7 @@ A picture from the game camera, during play, that someone takes for a photograph
 | Bear | Approved model. Fur shells on the own bear only | The others look smooth. No wet fur, no snow on the coat, no strands |
 | Ice | Flat polygons made from the server's shapes, one noise texture | No snow relief, no layers in the edge, no depth of light in the ice |
 | Water | Standard material with sky reflection and a noise ripple | No reflection of ice or bears, nothing visible under water, regular ripples close by |
-| Sky and light | Procedural sky of Ice Race, one shadow map | No clouds with volume, little contact shadow, no light bounced from snow |
+| Sky and light | Sky with clouds of Ice Race, one shadow map | Clouds without volume, little contact shadow, no light bounced from snow |
 | Weather | Haze, snow sprites | Snow does not settle, drift or stream over the ice |
 | Land | A few copies of one iceberg | No place, no scale. Nothing from the Arctic Factory |
 | Traces | Splash and foam sprites | No footprints, no wake, no dripping |
@@ -31,7 +31,7 @@ Check main and the open pull requests again before each package. "On main" means
 |---|---|---|
 | Arctic Leap advanced rendering, AR-01 to AR-12 | Compute foundation, strand ribbons skinned on the GPU, fur dynamics, fibre light, spectral ocean (FFT), volumetric overcast, sun transmittance, sea mist, soft shadows, rough reflections, wet and powder snow, GPU snowfall and bursts, motion vectors and temporal lifecycle, GPU culling, GPU timestamps | Move what is general into a shared place. Do not write a second one |
 | Arctic Factory | Producers for fjord terrain, rock, glacier, sea ice, shore, structures and PBR surfaces with levels of detail; WebGPU runtime with physical light, cascaded shadows, planar water, AgX; a panorama tool | Land, shore, shelters, ice surfaces, distant pictures |
-| [#883](https://github.com/wvsever/IceCrisis/pull/883), in progress | Not on main. New water, sky, mountains, glacier and old ice in Ice Race; richer Factory producers; tools to compare speed and pictures. Touches `common/view/stage.ts` | Starts everything here that touches water, sky, film or Factory producers. Those packages wait for it or are agreed with it |
+| [#883](https://github.com/wvsever/IceCrisis/pull/883), merged on 31 December 2026 | Ice Race: water with its own wave picture (`water.ts`, `water-waves.ts`), a mirror image of the scene (`mirror.ts`), a sky with clouds, weathered old ice (`frozen.ts`), glacier, mountains, houses, ships, animals. Factory: fractured glacier front, seven shapes of iceberg and growler, four patches of brash, floes with ridges and a foot under water, a foreshore with worn rock, snowed-in houses, ships and harbour parts | The sky is already in both games. Mirror, waves and old ice are the first things to bring over; they are made for the course of Ice Race and need a general form. Factory bergs, brash, glacier and foreshore fill the landscape |
 
 ## The picture we want
 1. **Light first.** Physical sun and sky in lux with exposure in EV, AgX, low Arctic sun by default. Clear, golden hour, overcast, whiteout and night with aurora as light states that the weather of the match moves between.
@@ -54,10 +54,10 @@ The owner allows Factory content in development builds of all 3D games. How:
 |---|---|---|
 | Fjord walls and mountains around the arena | AF-LANDSCAPE-001, new compositions for each game | both |
 | Glacier front that calves in the distance | AF-GLACIER-001 | both |
-| Bergs, at least eight, with waterline | AF-05 | both |
+| Bergs, at least eight, with waterline | AF-SEAICE-001 has `iceberg_14` to `_16`, `growler_17` to `_20` and brash `raft_21` to `_24`; more shapes in AF-05 | both |
 | Snow, sea ice, broken edge, wet rim, slush surfaces | AF-MATERIAL-001 and new recipes | both |
 | Ridge and edge kits that follow any floe outline | AF-06 | both |
-| Rocky shore with snow, the safe place | AF-08 | Arctic Rescue |
+| Rocky shore with snow, the safe place | Start from the foreshore of AF-TERRAIN-001; own shape in AF-08 | Arctic Rescue |
 | Snow shelter and ice hollow | AF-09 | Arctic Rescue |
 | Remains of an expedition camp as a landmark | AF-10 | Arctic Rescue |
 | Drift field and pressure ridges far out | AF-SEAICE-001 | both |
@@ -73,11 +73,11 @@ Each is one or more small pull requests with before and after pictures from the 
 | V0 | Factory route: development build switch, guard with tests, manifest with hashes, loader adapter | One berg from the Factory stands in both games in a development build, and a release build refuses it | - |
 | VA | Repair what is wrong now: P1 to P7 of the [findings](review-findings.md), the vein pattern, readable cracks, a storm that is one | The faults named there are gone in matched pictures | - |
 | V1 | Baseline: fixed cameras and ticks for both games, pictures and GPU time on a real card | A table that every later package adds to | - |
-| V2 | Light: physical exposure, AgX, cascaded shadows, light states, environment from the same sky | Snow keeps its texture in full sun, and shadow has blue sky light in it | V1, #883 |
+| V2 | Light: physical exposure, AgX, cascaded shadows, light states, environment from the same sky | Snow keeps its texture in full sun, and shadow has blue sky light in it | V1 |
 | V3 | Ice: surfaces and edges from Factory recipes on the server's shapes, displacement, light through ice, cracks as real relief | A floe fills the picture at two metres and holds up; the browser check that drawn ice is the ice of the rules still passes | V0, V2 |
-| V4 | Water: spectral waves, reflection, refraction, rim ice, wakes. The sea that lifts floes and swimmers stays the same function for picture and pose | No visible repeat, bears and ice mirrored, foot of the floe visible | V2, AR-05, #883 |
+| V4 | Water: spectral waves, reflection, refraction, rim ice, wakes. The sea that lifts floes and swimmers stays the same function for picture and pose | No visible repeat, bears and ice mirrored, foot of the floe visible | V2, AR-05, mirror and waves of Ice Race |
 | V5 | Bears: strands, shells and dynamics for all bears, wet and snowy coat, breath, better blends, feet on the ice | Eight bears with fur on one screen, no smooth bear nearer than 25 m | V1, AR-02/03/04/11 |
-| V6 | Land: composed landscape for each game with levels of detail, distant pictures only beyond real geometry | No copy recognisable, right scale beside a bear | V0, V2, #883 |
+| V6 | Land: composed landscape for each game with levels of detail, distant pictures only beyond real geometry | No copy recognisable, right scale beside a bear | V0, V2 |
 | V7 | Weather: volumetric cloud and haze, GPU snowfall, spindrift, snow that settles, footprints and slide marks | The storm of Arctic Rescue feels dangerous, and every crack is still seen in time | V2, AR-06/07/10 |
 | V8 | Image: temporal anti-aliasing, ambient occlusion, bounced light, bloom, grain | No crawling edges on ice and fur, no ghosts behind bears | V2 to V5, AR-08/09 |
 | V9 | Cub: own model, rig, coat and movement | Approved by the owner from pictures | 3D Factory |

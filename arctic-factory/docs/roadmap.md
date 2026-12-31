@@ -38,4 +38,4 @@ AF-ARCH, AF-DATA, AF-CI and AF-QA can begin immediately on contracts, source rev
 | G4 | AF-COMP | Two compositions: glacier bay for Last Bear Standing, way home for Arctic Rescue; five light states that blend |
 | G5 | AF-LOD, AF-PERF | Levels of detail and measured cost on a real graphics card |
 
-G0 comes first. G2 to G4 build on [#883](https://github.com/wvsever/IceCrisis/pull/883), which changes the same producers. M4 and M5 go on beside this; M6 waits, as no release is planned.
+G0 comes first. G2 to G4 build on the round of [#883](https://github.com/wvsever/IceCrisis/pull/883), merged on 31 December 2026: three icebergs, four growlers and four brash patches already count towards the bergs of G3, and the foreshore of AF-TERRAIN-001 is the start for the rocky shore. M4 and M5 go on beside this; M6 waits, as no release is planned.
