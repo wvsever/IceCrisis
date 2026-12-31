@@ -8,6 +8,8 @@ import sys
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "full-head-review-v1"))
+# Blender -P does not automatically add this script directory to sys.path.
+sys.path.insert(0, str(HERE))
 import render_head as witness
 from cheek_profile import displacement, audit, author
 import numpy as np
