@@ -207,7 +207,7 @@ def verify_provenance(receipt, backend, origin):
             # Pre-backdrop historical schema 7 receipts remain readable;
             # once present, the complete known backdrop set is mandatory.
             require(all(_MODEL.fullmatch(path) or path in _BACKDROPS for path in packaged) and
-                    (not backdrops or backdrops == _BACKDROPS) and
+                    ((not backdrops and 'rigExtension' not in p) or backdrops == _BACKDROPS) and
                     receipt['stageManifest']['assets'] == packaged, 'stage inventory mismatch')
         plan = p.get('scenePlan', {})
         ids = plan.get('ids', [])

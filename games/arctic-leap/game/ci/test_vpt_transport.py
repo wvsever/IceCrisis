@@ -253,6 +253,25 @@ class ProvenanceTests(unittest.TestCase):
         p['servedBuild'] = dict(schemaVersion=1, status='verified-before-delivery', buildInventorySha256=build_digest,
                                 responseCount=len(rows), responses=rows, responseLedgerSha256=digest(rows))
         self.assertEqual(self.verify()['schemaVersion'], 7)
+        # A current staged build includes the full backdrop inventory even
+        # when only some of those files are requested in this capture.
+        original = copy.deepcopy(self.receipt)
+        backdrop_files = [dict(path='backdrops/' + path, bytes=42, sha256='c'*64) for path in
+                          ['fjord-daylight.webp', 'fjord-overcast.webp', 'fjord-golden-hour.webp',
+                           'fjord-aurora.webp', 'fjord-land.png']]
+        packaged = models + backdrop_files
+        build_files = sorted(build_files + backdrop_files, key=lambda row: row['path'])
+        build_digest = digest(build_files)
+        self.receipt['build'].update(files=build_files, digest=build_digest)
+        self.receipt['settings']['model']['stage'] = p['model']['stage'] = 'DEV'
+        p['buildInventorySha256'] = p['servedBuild']['buildInventorySha256'] = build_digest
+        self.receipt['stageManifest'] = dict(assets={row['path']: row['sha256'] for row in packaged})
+        self.assertEqual(self.verify()['schemaVersion'], 7)
+        self.receipt['stageManifest']['assets'].pop('backdrops/fjord-land.png')
+        with self.assertRaisesRegex(ValueError, 'stage inventory'):
+            self.verify()
+        self.receipt = original
+        p = self.receipt['provenance']
         p['scenePlan']['ids'] = ['polar-bear-cub', 'arctic-fish']
         p['scenePlan']['sha256'] = digest(p['scenePlan']['ids'])
         with self.assertRaisesRegex(ValueError, 'scene roster'):
