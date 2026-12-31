@@ -4,11 +4,14 @@ import { airNodeMaterial } from './air-node';
 import { foamNodeMaterial, type FoamSurfaceNode } from './foam-node';
 import type { EffectMaterialFactory } from './material-factory';
 import { printNodeMaterial } from './print-node';
+import { flakeNodeMaterial } from './flake-node';
 import { snowfallNodeMaterial } from './snowfall-node';
 import { createComputeSnowfall, type ComputeSnowfall } from './snowfall-compute';
 import { createComputeBursts, type ComputeBursts } from './burst-compute';
 import type { NativeCompute } from '../native-compute';
-import { EFFECTS } from '../effects';
+import { burstNodeMaterial } from './burst-node';
+import { BURSTS, flakesIn } from './burst-kinds';
+import type { LightProfile } from '../light';
 import type { QualityName } from '../quality';
 
 /** Same spectrum and radial fade as GPU-04's displaced ocean mesh.
@@ -30,16 +33,19 @@ export function createNodeEffectMaterials(surface: FoamSurfaceNode = effectsWate
       case 'air': return airNodeMaterial(uniforms, surface, light);
       case 'snowfall': {
         if (computed && capacity !== computed.capacity) throw new RangeError('Native snowfall capacity mismatch');
-        return snowfallNodeMaterial(uniforms, light, computed);
+        return computed ? flakeNodeMaterial(uniforms, light, computed) : snowfallNodeMaterial(uniforms, light);
       }
     }
   };
-  if (bursts) factory.burst = (uniforms, light) => ({ ...airNodeMaterial(uniforms, surface, light, bursts), workload: bursts });
+  if (bursts) factory.burst = (uniforms, light) => burstNodeMaterial(uniforms, surface, light, bursts);
   return factory;
 }
 
-/** The effects of the playable game: snowfall and bursts of snow and water are moved by the graphics card. */
-export function createGameEffects(compute: NativeCompute, quality: QualityName): EffectMaterialFactory {
-  const { flakes, air } = EFFECTS[quality];
-  return createNodeEffectMaterials(effectsWaterSurface, flakes ? createComputeSnowfall(compute, flakes) : undefined, createComputeBursts(compute, air));
+/** The effects of the playable game: snowfall and bursts of snow and water are moved by the graphics card.
+ * `prints: false` leaves the paw prints to the snow itself. */
+export function createGameEffects(compute: NativeCompute, quality: QualityName, light: LightProfile, { prints = true } = {}): EffectMaterialFactory {
+  const amounts = BURSTS[quality], flakes = flakesIn(quality, light.name), bursts = createComputeBursts(compute, amounts.capacity);
+  const factory = createNodeEffectMaterials(effectsWaterSurface, createComputeSnowfall(compute, flakes), bursts), { burst } = factory;
+  factory.burst = (...given) => ({ ...burst!(...given), amounts });
+  return Object.assign(factory, { flakes, prints });
 }

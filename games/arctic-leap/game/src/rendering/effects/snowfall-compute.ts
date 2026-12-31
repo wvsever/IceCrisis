@@ -2,6 +2,7 @@ import { Vector2 } from 'three';
 import { StorageBufferAttribute } from 'three/webgpu';
 import { Fn, float, fract, instanceIndex, storage, uniform, vec3, vec4 } from 'three/tsl';
 import type { NativeCompute } from '../native-compute';
+import { snowLayer } from './snowfall-layers';
 import { snowfallGust } from './snowfall-wind';
 
 /** Experimental session-owned ambient particle workload. The storage contains
@@ -20,14 +21,15 @@ export function createComputeSnowfall(compute: NativeCompute, capacity: number) 
   const output = storage(attribute, 'vec4');
   const input = storage(attribute, 'vec4').toReadOnly();
   const time = uniform(0), gust = uniform(new Vector2());
-  const box = vec3(17, 7, 17);
   const kernel = Fn(() => {
     const index = float(instanceIndex).add(1);
     // Stateless cosmetic seed per slot. Replay qualification is within one
     // adapter/backend; transcendental rounding may vary across GPUs.
     const hash = (factor: number) => fract(index.mul(factor).sin().mul(43758.5453));
     const seed = vec3(hash(12.9898), hash(78.233), hash(37.719));
-    const size = hash(93.989).mul(0.016).add(0.012);
+    const { box, near } = snowLayer();
+    // Many small flakes and a few large ones, as in nature.
+    const large = hash(93.989), size = large.mul(large).mul(large).mul(0.010).add(0.005).mul(near.mul(-0.3).add(1));
     const own = fract(seed.x.mul(7.31).add(seed.z.mul(3.17)));
     const drift = vec3(0.45, 0, 0.18).mul(own.mul(0.6).add(0.8))
       .sub(vec3(0, own.mul(0.5).add(0.55), 0));
