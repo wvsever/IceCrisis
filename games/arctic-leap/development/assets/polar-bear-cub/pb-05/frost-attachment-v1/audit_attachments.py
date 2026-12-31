@@ -1,6 +1,5 @@
 """Read-only paired attachment audit of the exact #790 Frost masters."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -66,11 +65,15 @@ def main():
             report["sourceSha256"]!=digest or report["runtimeSha256"]!=glb_hash or
             sha(master)!=digest or sha(folder/"model.glb")!=glb_hash):
         raise ValueError("Original model identity mismatch")
-    for name in ("bear_face.py","bear_rig.py","bear_distal.py","blender_io.py"):
+    assembly_hash={"baseline":"eabd3882577dbc125e9323c6f679ae27bccccd790cf21db0e7c3cd5a66287d11",
+                   "hindpaw":"40184e178c9d59a3e7f431b90b4b1a2e432b22cc9c618f548c1e023674972973"}
+    assembly_path=folder.parent/"assembly.json"
+    if sha(assembly_path)!=assembly_hash[args.variant]:
+        raise ValueError("Historical assembly receipt mismatch")
+    sources={x["path"]:x["sha256"] for x in json.loads(assembly_path.read_text())["producerInputs"]}
+    for name in ("bear_face.py","bear_rig.py","bear_distal.py","blender_io.py","core.py","rig.py"):
         path="games/arctic-leap/factory/producer/"+name
-        def blob(ref):
-            return subprocess.check_output(["git","-C",str(REPO),"rev-parse",ref+":"+path],text=True).strip()
-        if blob(head)!=blob(SOURCE_HEAD):
+        if sha(REPO/path)!=sources[path]:
             raise ValueError("Historical attachment source changed: "+name)
     bpy.ops.wm.open_mainfile(filepath=str(master),load_ui=False,use_scripts=False)
     obj=bpy.data.objects["Bear body"]
