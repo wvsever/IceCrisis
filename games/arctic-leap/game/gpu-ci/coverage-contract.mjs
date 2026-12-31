@@ -1,3 +1,4 @@
+import { AR01_TEST, AR01_WITNESS, validAr01Receipt } from './ar01-receipt-contract.mjs';
 import { validPlayableParity } from './playable-parity-contract.mjs';
 import { validCoreWitness } from './core-witness-contract.mjs';
 import { validPlayableLoss } from './playable-loss-contract.mjs';
@@ -26,6 +27,7 @@ export function requiredProbes(suite, backend) {
   ];
   if (suite !== 'capability') throw Error('Unknown suite: ' + suite);
   return [
+    ...(backend === 'webgpu' ? [requirement('native-compute.spec.mjs', AR01_TEST, [{ name: AR01_WITNESS, bound: true, ar01: true }])] : []),
     requirement('capability.spec.mjs', 'actual software graphics API, shader compilation, pipeline and readback', [{ name: 'capability', actual: backend, status: 'verified', bound: true, core: true }]),
     requirement('capability.spec.mjs', 'built game reports observed canvas backend and retains local-only startup', [{ name: 'game-startup', bound: true, gameStartup: true, core: true }]),
     requirement('negative-paths.spec.mjs', 'backend rejects invalid shader input and remains usable', [{ name: 'negative-shader-paths', actual: backend, bound: true, core: true }]),
@@ -75,6 +77,7 @@ export function requiredProbes(suite, backend) {
 
 function matches(w, value, head, backend) {
   if (!value || typeof value !== 'object') return false;
+  if (w.ar01) return validAr01Receipt(value, head, backend);
   if (w.replayParity) return validPlayableParity(value, head);
   if (w.array) return Array.isArray(value) && value.length > 0 && value.every(v => v?.actual === w.actual);
   if (Array.isArray(value)) return false;
