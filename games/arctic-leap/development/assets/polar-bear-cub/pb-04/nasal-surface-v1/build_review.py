@@ -63,7 +63,7 @@ def main():
         sys.argv=saved
         bear_coat.coat=original
     if args.variant=="nose" and (calls<1 or record.get("changedTexels",0)<1):
-        raise ValueError("Nasal correction did not execute exactly once")
+        raise ValueError("Nasal material correction did not affect any eligible texels")
     closeups=detail(args.out)
     report={"head":args.expected_head,"variant":args.variant,
             "profileSha256":assembly.sha(HERE/"nasal_surface.py"),
