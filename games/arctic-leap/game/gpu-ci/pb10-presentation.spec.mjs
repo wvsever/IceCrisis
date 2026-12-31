@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
-import { reviewHead, reviewAssetSha256 } from '../e2e/pb10-node.mjs';
+import { reviewHead, reviewBearSelection } from '../e2e/pb10-node.mjs';
 import { sha256 } from '../e2e/runtime-evidence.mjs';
 import { BEAR_REVIEW_LIGHTS } from '../src/rendering/bear-presentation-light.ts';
 import { REVIEW_ABLATIONS, REVIEW_PATCHES, reviewComponents, reviewSnowCoverage, reviewWetCoat } from '../src/rendering/bear-presentation-diagnostics.ts';
@@ -9,7 +9,9 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
   test.setTimeout(240_000);
   const requested = process.env.GPU_CI_BACKEND, head = reviewHead();
   expect(['webgpu', 'webgl2']).toContain(requested);
-  const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
+  const selection = await reviewBearSelection(head);
+  const staged = selection.identity.stage === 'DEV';
+  const server = await createServer({ plugins: selection.plugins, server: { host: '127.0.0.1', port: 0, strictPort: true } });
   try {
     await server.listen();
     const address = server.httpServer?.address();
@@ -22,12 +24,12 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
     page.on('response', r => { if (r.status() >= 400) failedResources.push(r.status() + ' ' + r.url()); });
     const assetNames = ['polar-bear-cub.glb', 'polar-bear-cub.levels'];
     const pending = assetNames.map(name => page.waitForResponse(r => r.url() === origin + '/models/' + name));
-    await page.goto(origin + '/e2e/fixtures/pb10-presentation.html?backend=' + requested);
+    await page.goto(origin + '/e2e/fixtures/pb10-presentation.html?backend=' + requested + (staged ? '&stage=DEV' : ''));
     const assets = await Promise.all(pending.map(async (response, i) => {
       const r = await response, name = assetNames[i];
       expect(r.ok()).toBe(true);
       const bytes = await r.body(), digest = sha256(bytes);
-      expect(digest).toBe(await reviewAssetSha256(name));
+      expect(digest).toBe(await selection.assetSha256(name));
       return { name, bytes: bytes.length, sha256: digest };
     }));
     await page.waitForFunction(() => window.pb10Status !== undefined, undefined, { timeout: 120_000 });
@@ -47,6 +49,7 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
         const f = await page.evaluate(({ profile, variant }) => window.pb10Draw(profile, variant), item);
         const first = frames[0] ?? f;
         expect(f.backend).toBe(requested);
+        expect(f.stage).toBe(selection.identity.stage);
         for (const key of ['camera','projection','quality','pose','exposure','width','height']) expect(f[key]).toEqual(first[key]);
         expect(f.profile).toBe(item.profile);
         expect(f.variant).toBe(item.variant);
@@ -70,7 +73,7 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
         if (!components.bounce) expect(f.bounce.strength).toBe(0);
         expect(f.bounce.snowCoverage).toBe(reviewSnowCoverage(item.variant));
         expect(f.wetCoat).toBe(reviewWetCoat(item.variant));
-        expect(f.readback.patches.map(p => [p.name,p.sampleCount])).toEqual(REVIEW_PATCHES.map(p => [p.name,p.width*p.height]));
+        expect(f.readback.patches.map(p => [p.name,p.sampleCount])).toEqual(staged ? [] : REVIEW_PATCHES.map(p => [p.name,p.width*p.height]));
         for (const patch of f.readback.patches) {
           expect(patch.rgbMean).toHaveLength(3);
           expect([...patch.rgbMean, patch.lumaMean, patch.lumaP10, patch.lumaP90].every(v => Number.isFinite(v) && v >= 0 && v <= 255)).toBe(true);
@@ -106,7 +109,7 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
         }));
         // A stronger reflected-snow input must visibly contribute to at least
         // one of the reviewed regions. No minimum artistic brightness target.
-        expect(patches.some(p => p.lumaDelta > 0)).toBe(true);
+        if (!staged) expect(patches.some(p => p.lumaDelta > 0)).toBe(true);
         snowComparisons.push({profile,baseline,candidate,patches});
       }
     } finally { await page.evaluate(() => { window.pb10Dispose(); window.pb10Dispose(); }); }
@@ -115,7 +118,7 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
     expect(external).toEqual([]);
     expect(failedResources).toEqual([]);
     await info.attach('pb10-node-presentation', { body: JSON.stringify({ head, requested, actual: status.actual,
-      status: 'rendered', browser: browser.version(), assets, frames, snowComparisons, errors, external, failedResources,
-      scope: 'exact-source controlled authored model fixture; not production build or physical GPU qualification' }, null, 2), contentType: 'application/json' });
+      status: 'rendered', model: selection.identity, browser: browser.version(), assets, frames, snowComparisons, errors, external, failedResources,
+      scope: 'exact-source controlled authored model fixture; not production build or physical GPU qualification; DEV regions require manual review' }, null, 2), contentType: 'application/json' });
   } finally { await server.close(); }
 });

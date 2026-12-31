@@ -1,6 +1,8 @@
 import { Mesh, PerspectiveCamera, Scene } from 'three';
 import { RenderTarget, WebGPURenderer } from 'three/webgpu';
-import { Effects } from '../../src/rendering/effects.ts';
+import { Effects, EFFECTS } from '../../src/rendering/effects.ts';
+import { NativeCompute } from '../../src/rendering/native-compute.ts';
+import { createComputeSnowfall } from '../../src/rendering/effects/snowfall-compute.ts';
 import { createNodeEffectMaterials } from '../../src/rendering/effects/node-factory.ts';
 import { floePose, floeTop } from '../../src/simulation/course.ts';
 import { createGame } from '../../src/simulation/simulation.ts';
@@ -60,7 +62,7 @@ async function initialize() {
   camera.coordinateSystem = renderer.coordinateSystem;
   camera.updateProjectionMatrix();
   const names = ['prints', 'foam', 'air', 'snowfall'];
-  let effects, meshes, baseline, disposed = false;
+  let effects, meshes, baseline, disposed = false, compute, computedSnowfall;
   const release = () => {
     if (!effects) return;
     scene.remove(effects.group);
@@ -73,7 +75,7 @@ async function initialize() {
     meshes = [];
   };
   const make = () => {
-    effects = new Effects(course, 'high', undefined, undefined, createNodeEffectMaterials());
+    effects = new Effects(course, 'high', undefined, undefined, createNodeEffectMaterials(undefined, computedSnowfall));
     meshes = effects.group.children.filter(child => child instanceof Mesh);
     if (meshes.length !== names.length || meshes.some(mesh => !mesh.material.isNodeMaterial)) throw Error('Expected four node material passes');
     scene.add(effects.group);
@@ -125,7 +127,7 @@ async function initialize() {
       }
       ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
       const submittedInstances = meshes.reduce((sum, mesh) => sum + (mesh.visible ? mesh.geometry.instanceCount : 0), 0);
-      return { actual, pass, time, changed, hash, draws, triangles, alive, visible: visibility, fullCapacity, submittedInstances, instanceAttributeBytes, capacities };
+      return { actual, pass, time, changed, hash, draws, triangles, alive, visible: visibility, fullCapacity, submittedInstances, instanceAttributeBytes, capacities, nativeSnowfall: computedSnowfall ? compute.snapshot() : null };
     } finally { meshes.forEach((mesh, i) => { mesh.visible = visibility[i]; mesh.geometry.instanceCount = counts[i]; }); }
   };
   window.drawEffects = frame;
@@ -148,6 +150,19 @@ async function initialize() {
     update(5);
   };
   window.recreateEffects = () => { release(); make(); seedEvents(); };
+  window.enableComputeSnowfall = () => checked(async () => {
+    if (!device || actual !== 'webgpu' || computedSnowfall) throw Error('Native snowfall requires a fresh WebGPU experiment');
+    const capacity = EFFECTS.high.flakes;
+    // Fixture-only exact storage ceiling, not a proposed hardware budget.
+    compute = new NativeCompute(renderer, device, capacity * 16);
+    computedSnowfall = createComputeSnowfall(compute, capacity);
+    release();
+    make();
+    seedEvents();
+    update(1.55);
+    await renderer.compileAsync(scene, camera);
+    return compute.snapshot();
+  });
   window.disposeEffects = () => {
     if (disposed) return;
     disposed = true;
@@ -155,6 +170,7 @@ async function initialize() {
     renderer.setRenderTarget(null);
     target.dispose();
     capture.remove();
+    compute?.dispose();
     renderer.dispose();
     renderer.domElement.remove();
   };

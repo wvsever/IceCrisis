@@ -10,6 +10,8 @@ on:
       - 'requirements.txt'
       - '.github/workflows/runtime-review.yml'
       - '.github/workflows/arctic-leap-ci-cache.yml'
+      - '.github/workflows/arctic-leap-game.yml'
+      - '.github/workflows/arctic-leap-gpu-capabilities.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,7 +22,8 @@ jobs:
   warm:
     # PR caches are scoped to their merge ref; seed main for future PRs.
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    # Match the browser jobs' pinned Ubuntu image and cache namespace.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
@@ -45,7 +48,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
+          key: arctic-chromium-ubuntu-24.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
       - name: Populate browser download cache
         run: npx playwright install chromium
       - uses: actions/setup-node@v4

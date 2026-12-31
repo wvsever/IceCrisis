@@ -89,6 +89,11 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('WG-05 native reflection cover
     }
     expect(value('cornerHalf')).toBeGreaterThan(0);
     expect(value('cornerHalf')).toBeLessThan(value('leftHalf'));
+    expect(value('roughLeftHalf')).toBeGreaterThan(0);
+    expect(value('roughLeftHalf')).toBeLessThan(value('leftHalf'));
+    expect(value('roughLeftInside')).toBeGreaterThanOrEqual(250);
+    expect(value('roughCenter')).toBeGreaterThanOrEqual(250);
+    expect(value('roughOutside')).toBeLessThanOrEqual(2);
     expect(errors).toEqual([]);
   } finally {
     await info.attach('wg05-reflection-edge', { body: JSON.stringify({ head: process.env.HEAD_SHA ?? null,
