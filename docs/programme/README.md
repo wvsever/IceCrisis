@@ -12,7 +12,7 @@ One page for the state of the refactoring: which work there is, who owns which f
 | ID | What | Waits for | State |
 |---|---|---|---|
 | REFAC-00 | Architecture, plans and statements | - | In review |
-| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: step 1 is [#958](https://github.com/wvsever/IceCrisis/pull/958) |
+| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: step 1 merged, step 2 and a trial of step 3 in [#968](https://github.com/wvsever/IceCrisis/pull/968) |
 | [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | CI-01 step 1; the first move: AE-10 step 1 | In progress: package, contracts and the check on imports |
 | [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | AE-01 | Waiting |
 | [AE-03](statements/AE-03.md) | Shared TSL functions | AE-01 | Waiting |
@@ -128,7 +128,8 @@ Their numbers stay valid for what they started. New work in this programme uses 
 
 | Pull request | Workstream | State |
 |---|---|---|
-| [#958](https://github.com/wvsever/IceCrisis/pull/958) | CI-01, step 1 | Open |
+| [#968](https://github.com/wvsever/IceCrisis/pull/968) | CI-01, step 2 and trial of step 3 | Open |
+| [#958](https://github.com/wvsever/IceCrisis/pull/958) | CI-01, step 1 | Merged |
 | [#956](https://github.com/wvsever/IceCrisis/pull/956) | REFAC-00 | Open |
 | [#957](https://github.com/wvsever/IceCrisis/pull/957) | AF-R03 step 1 | Merged |
 | [#961](https://github.com/wvsever/IceCrisis/pull/961) | AF-R01 step 0 | Merged |
