@@ -50,11 +50,10 @@ class Wake {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
   }
   clear() { this.points.length = 0; }
-  update(p: Pose, speed: number, seconds: number, falls: readonly Fall[], room: number) {
+  update(p: Pose, speed: number, seconds: number, falls: readonly Fall[], room: number, open: boolean) {
     this.power = MathUtils.damp(this.power, MathUtils.clamp(speed / 16, 0, 1), falls.some((f) => f.sea) ? 7 : 1000, seconds);
     const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), fresh = { x: p.x + fx * STERN * 0.8, z: p.z + fz * STERN * 0.8, nx: -fz, nz: fx, age: 0, power: this.power, way: this.way };
     // On an open sea the foam on the water itself is the long trail. This one stays narrow there, and high enough that no wave comes through between its corners.
-    const open = falls.some((f) => f.sea);
     if (this.points[0] && Math.hypot(this.points[0].x - fresh.x, this.points[0].z - fresh.z) > 9) this.clear();
     for (const o of this.points) o.age += seconds;
     this.way += speed * seconds; fresh.way = this.way; this.wait -= seconds;
@@ -143,7 +142,7 @@ export class BoatView {
     this.body.rotation.set(this.pitch - this.nose - Math.atan(this.up) * 0.8 + Math.sin(t * 7.3) * chop, 0, this.roll + Math.atan(this.lean) * 0.8 + Math.sin(t * 1.3) * 0.02);
     this.wheel.rotation.z = this.helm * WHEEL_TURN; this.engine.rotation.y = this.helm * 0.35; this.propeller.rotation.z -= (4 + Math.abs(ahead)) * seconds * 2;
     this.driver.look(this.helm); this.driver.steer(this.helm); this.driver.root.rotation.z = -this.roll * 0.35;
-    this.wake.update(pose, flying ? 0 : Math.abs(ahead), seconds, falls, room);
+    this.wake.update(pose, flying ? 0 : Math.abs(ahead), seconds, falls, room, !!course.sea && !course.open);
     if (this.tag) { const far = eye.distanceTo(this.root.position), s = Math.min(far * 0.026, 2.4); this.tag.scale.set(s * 5.33 * 1.5, s * 1.5, 1); this.tag.position.y = 2.55 + s + this.lifted; this.tag.visible = far > 9 && far < 170; }
     // A correction from the server can take a fish away and give it back: that is still one catch, or one use.
     const caught = boat.fish > this.fish && time - this.last.caught > 0.4, fired = boat.boost > this.boost + 9 && time - this.last.fired > 0.6;
