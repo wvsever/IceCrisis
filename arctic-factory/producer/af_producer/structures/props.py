@@ -689,10 +689,9 @@ def lamp_post(k):
         k.pipe([(-5.87, 1.41, .19), (-5.87, -.2, .19)], .025, "metal", GALV, .5, 6)
         for q in (.5, 1.2):
             k.box((-5.87, q, .175), (.12, .03, .07), "metal", GALV, .5)
-    _drift(k, [(-6.5, 0, .25), (-6.0, 0, .32), (-5.5, 0, .1)], .7, .30, "lpa"); _drift(k, [(5.6, 0, .3), (6.1, 0, .25), (6.5, 0, -.1)], .7, .26, "lpb")
     a, b = np.array([6.12, 6.5, 0]), np.array([9.0, .25, 0])           # stay
     k.pipe([a, b], _lod(k, .01, .012, .016), "metal", GALV, .4, _lod(k, 5, 3, 3), caps=False)
-    k.box((9.05, -.55, 0), (.4, 1.7, .4), "concrete", CONC, .4)
+    k.pipe([b, b + (b - a) * .55], _lod(k, .022, .026, .03), "painted-steel", RUST, .7, _lod(k, 7, 4, 3))         # anchor rod drilled into rock in line with the stay
     if d == 0:
         k.cylinder(b + (a - b) * .03, b + (a - b) * .09, .025, "metal", GALV, .4, 6)
         k.cylinder(b + (a - b) * .12, b + (a - b) * .42, .03, "moulded", YELLOW, .3, 8)
@@ -1313,7 +1312,7 @@ def jetty_concrete(k):
             on &= ~((u > x0) & (u < x1) & (-v > z0) & (-v < z1))
         return on
     _sheet(k, (0, Y, 0), (1, 0, 0), (0, 0, -1), xs, np.sort(-zs), "concrete", paint, .4, lambda u, v: -.03 * seam(v), lambda u, v: _lying(depth(u, -v)), open_)
-    _snowfield(k, xs, zs, Y, depth, holes); _clods(k, depth, Y, 260, (-4.1, -14.6, 4.1, 14), "clod")
+    _snowfield(k, xs, zs, Y, depth, holes); _clods(k, depth, Y, 150, (-4.1, -14.6, 4.1, 14), "clod")
     share = lambda x, z: _lying(depth(x, z))
     if d < 2:
         with _settled(k, share):
@@ -1515,8 +1514,8 @@ def buoy_navigation(k):
             ring = lambda y, r: np.stack([r * np.sin(a), np.broadcast_to(y, a.shape), r * np.cos(a)], 1)
             k.grid(np.array([ring(-.60, 1.30), ring(-.2, 1.35 + .03 * w(1, 9)), ring(.05, 1.35 + .03 * w(2, 11)), ring(.18 + .05 * w(3, 7), 1.29)]), "moulded", (.12, .13, .07), .7, 60, close=True)
             top = .29 + .08 * w(4, 2) + .05 * w(5, 5) + .035 * w(6, 13)
-            k.grid(np.array([ring(.02, 1.30), ring(.10, 1.40 + .035 * w(7, 6)), ring(.19, 1.42 + .04 * w(8, 5)), ring(top, 1.405 + .02 * w(9, 9)), ring(top + .05, 1.29)]), "ice", (.62, .70, .74), .4, 70, close=True)
-            k.grid(np.array([ring(top - .05 + .035 * w(10, 8), 1.40 + .035 * w(8, 5)), ring(top, 1.414 + .02 * w(9, 9)), ring(top + .055, 1.28)]), "snow", (.9, .93, .96), .1, 70, close=True)
+            k.grid(np.array([ring(.02, 1.30), ring(.10, 1.40 + .035 * w(7, 6)), ring(.19, 1.42 + .04 * w(8, 5)), ring(top, 1.405 + .02 * w(9, 9)), ring(top + .05, 1.29)]), "ice", (.60, .65, .66), .22, 70, close=True)
+            k.grid(np.array([ring(top - .05 + .035 * w(10, 8), 1.40 + .035 * w(8, 5)), ring(top, 1.414 + .02 * w(9, 9)), ring(top + .055, 1.28)]), "ice", (.80, .83, .83), .85, 70, close=True)
         for q in range(8 if d == 0 else 0):
             c = [np.array([.555 * np.sin(np.radians(45 * j)), 3.25, .555 * np.cos(np.radians(45 * j))]) for j in (q, q + 1)]; k.icicles(c[0], c[1], .30, f"byi{q}", .06, .85)
             c = [np.array([1.41 * np.sin(np.radians(45 * j)), .32, 1.41 * np.cos(np.radians(45 * j))]) for j in (q, q + 1)]; k.icicles(c[0], c[1], .14, f"byr{q}", .09, .7)
