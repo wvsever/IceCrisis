@@ -1,6 +1,7 @@
 import { REVISION, type Camera, type Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { GraphicsDiagnostics, GraphicsPhase, SceneRenderer } from './graphics';
+import { NativeCompute } from './native-compute';
 import { PendingReadings } from './pending-readings';
 import { observedBackend } from './shaders/capabilities';
 import { nativeTextureLimit } from './startup-requirements';
@@ -12,6 +13,7 @@ export type WebGPUOpen = { status: 'ready'; session: WebGPUGraphics } | { status
 /** A single renderer owns its device and canvas. Never use a fallback renderer as WebGPU. */
 export class WebGPUGraphics implements SceneRenderer {
   private phase: GraphicsPhase = 'ready';
+  private computeService?: NativeCompute;
   private lostDevice: DeviceLoss | null = null;
   /** What the device still has to hand over before it may be destroyed. */
   readonly readings = new PendingReadings();
@@ -26,6 +28,7 @@ export class WebGPUGraphics implements SceneRenderer {
       if (this.phase !== 'ready') return;
       this.lostDevice = classifyDeviceLoss(info);
       this.phase = 'lost';
+      this.computeService?.invalidate();
       this.onChange?.('lost');
     });
   }
@@ -91,6 +94,14 @@ export class WebGPUGraphics implements SceneRenderer {
     }
   }
 
+  /** One shared budget per admitted session; consumers must coordinate before allocation. */
+  computeArchitecture(budgetBytes: number): NativeCompute {
+    if (this.phase !== 'ready') throw new Error('Graphics session is ' + this.phase);
+    if (this.computeService && this.computeService.snapshot().limit !== budgetBytes)
+      throw new Error('Compute budget already configured for this session');
+    return this.computeService ??= new NativeCompute(this.nodes, this.device, budgetBytes);
+  }
+
   resize(width: number, height: number, density: number) {
     if (this.phase !== 'ready') return;
     this.nodes.setPixelRatio(density);
@@ -132,8 +143,9 @@ export class WebGPUGraphics implements SceneRenderer {
     if (this.phase === 'disposed') return;
     this.phase = 'disposed';
     this.onChange = undefined;
-    try { release(this.nodes, true, this.readings); }
-    finally { if (this.native) this.native = null; }
+    try { this.computeService?.dispose(); }
+    finally { try { release(this.nodes, true, this.readings); }
+      finally { if (this.native) this.native = null; } }
   }
 }
 

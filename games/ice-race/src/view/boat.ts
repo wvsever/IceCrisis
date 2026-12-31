@@ -7,6 +7,7 @@ import { COLORS } from '../net/protocol.ts';
 import type { Pose } from '../net/pilot.ts';
 import { swell, type Fall } from '../sim/calving.ts';
 import { BOOST, roomOf, type Boat } from '../sim/race.ts';
+import type { Course } from '../sim/track.ts';
 import { Driver } from './driver.ts';
 import { swimmer } from './fish.ts';
 import { COWL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLOOR, lacquer, MATERIALS, numberPicture, NUMBERS, PAINTED, PROPELLER, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
@@ -117,7 +118,7 @@ export class BoatView {
   }
 
   /** Returns true when the bear has just caught a fish. */
-  update(pose: Pose, boat: Boat, time: number, seconds: number, eye: Vector3, falls: readonly Fall[]): Moments {
+  update(course: Course, pose: Pose, boat: Boat, time: number, seconds: number, eye: Vector3, falls: readonly Fall[]): Moments {
     const { damp, clamp } = MathUtils, fx = Math.sin(pose.yaw), fz = Math.cos(pose.yaw), ahead = boat.vx * fx + boat.vz * fz, gain = (ahead - this.speed) / Math.max(seconds, 1e-3), t = time + this.phase;
     this.speed = ahead; this.helm = damp(this.helm, boat.helm, 14, seconds);
     const fast = clamp(Math.abs(ahead) / 28, 0, 1);
@@ -126,7 +127,7 @@ export class BoatView {
     this.nose = damp(this.nose, Math.atan2(boat.vy, Math.max(8, Math.abs(ahead))) * 0.85, pose.y > 0.02 ? 9 : 14, seconds);
     const flying = pose.y > 0.3; this.peak = Math.max(this.peak, pose.y); const landed = pose.y < 0.05 && this.peak > 0.8 ? this.peak : 0; if (pose.y < 0.05) this.peak = 0;
     this.roll = damp(this.roll, clamp(-boat.spin * 0.3 * fast, -0.34, 0.34), 7, seconds);
-    const room = roomOf(boat), wave = swell(falls, pose.x, pose.z, room); this.lift = damp(this.lift, wave.h, 16, seconds); this.up = damp(this.up, wave.sx * fx + wave.sz * fz, 9, seconds); this.lean = damp(this.lean, wave.sx * fz - wave.sz * fx, 9, seconds);
+    const room = roomOf(course, boat), wave = swell(falls, pose.x, pose.z, room); this.lift = damp(this.lift, wave.h, 16, seconds); this.up = damp(this.up, wave.sx * fx + wave.sz * fz, 9, seconds); this.lean = damp(this.lean, wave.sx * fz - wave.sz * fx, 9, seconds);
     const chop = 0.012 + 0.022 * fast;
     this.root.position.set(pose.x, 0.1 + fast * 0.12 + Math.sin(t * 1.7) * 0.035 + Math.sin(t * 9.1) * chop + Math.max(this.lift, pose.y), pose.z);
     this.root.rotation.y = pose.yaw;

@@ -1,4 +1,4 @@
-import { Box3, Vector3, type Frustum, type Sphere } from 'three';
+import { Box3, Frustum, Vector3, type Sphere } from 'three';
 
 /** Counts geometric queries, not CPU milliseconds, GPU work or bytes uploaded. */
 export interface BrashCullWork {
@@ -34,6 +34,11 @@ export class BrashCullIndex {
   private readonly order: number[];
   private readonly selected: Uint8Array;
   private readonly root?: Branch;
+  // Bounds are immutable for this index's lifetime. Keep one exact view
+  // snapshot; never reuse an approximate or stale visibility decision.
+  private readonly previousFrustum = new Frustum();
+  private readonly previousSelection: number[] = [];
+  private hasPrevious = false;
   readonly work: BrashCullWork = { boxes: 0, spheres: 0, selected: 0 };
 
   constructor(private readonly bounds: readonly Sphere[], leafSize = BRASH_CULL_LEAF) {
@@ -89,6 +94,14 @@ export class BrashCullIndex {
   select(frustum: Frustum, into: number[]): BrashCullWork {
     into.length = 0;
     this.work.boxes = this.work.spheres = this.work.selected = 0;
+    // Camera objects and their planes are mutable. Compare coefficients, not
+    // object identity, and retain an independent snapshot/output. This also
+    // covers animated pieces because their bounds enclose the entire motion.
+    if (this.hasPrevious && frustum.planes.every((plane, i) => plane.equals(this.previousFrustum.planes[i]!))) {
+      for (const index of this.previousSelection) into.push(index);
+      this.work.selected = into.length;
+      return this.work;
+    }
     if (this.root) {
       this.selected.fill(0);
       this.visit(this.root, frustum);
@@ -99,6 +112,10 @@ export class BrashCullIndex {
         if (frustum.intersectsSphere(this.bounds[i]!)) into.push(i);
       }
     }
+    this.previousFrustum.copy(frustum);
+    this.hasPrevious = true;
+    this.previousSelection.length = 0;
+    for (const index of into) this.previousSelection.push(index);
     this.work.selected = into.length;
     return this.work;
   }

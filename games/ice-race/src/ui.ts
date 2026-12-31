@@ -1,6 +1,7 @@
 import { COLORS, type FromServer, type Player } from './net/protocol.ts';
 import { BOOST, lapOf, LAPS, MAX_PLAYERS, ranking, RATE, speedOf, type Race } from './sim/race.ts';
-import { LINE, RAMPS } from './sim/track.ts';
+import { COURSES, courseOf } from './sim/courses.ts';
+import type { Course } from './sim/track.ts';
 
 type Room = Extract<FromServer, { t: 'room' }>;
 export const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -26,6 +27,13 @@ export function showRoom(room: Room, me: number) {
     ...(results_ ? results.map((r, n) => row(`${n + 1}`, r.color, mark(r.id, r.name), r.time === null ? 'Not finished' : time(r.time))) : []),
     ...players.filter((p) => !(results_ && p.computer)).filter((p) => !results_ || !results.some((r) => r.id === p.id)).map((p) => row('', p.color, mark(p.id, p.name), state(p))),
   );
+  const chosen = courseOf(room.course)!, mayChoose = host === me && !watching;
+  get('courses').hidden = watching; get('courses').setAttribute('aria-label', mayChoose ? 'Choose the course' : 'Course');
+  get('courses').replaceChildren(...COURSES.filter((c) => mayChoose || c === chosen).map((c) => {
+    const b = document.createElement('button'), line = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path'), name = document.createElement('span');
+    line.setAttribute('viewBox', '0 0 400 330'); line.setAttribute('aria-hidden', 'true'); path.setAttribute('d', `M${c.LINE.filter((_, n) => n % 6 === 0).map((p) => plan.get(c)!(p.x, p.z).map((v) => v.toFixed(0)).join(' ')).join('L')}Z`); line.append(path);
+    b.type = 'button'; b.className = 'quiet'; b.dataset.course = c.id; b.disabled = !mayChoose; b.setAttribute('aria-pressed', String(c === chosen)); name.textContent = c.name; b.append(line, name); return b;
+  }));
   const start = get<HTMLButtonElement>('start'); start.hidden = host !== me || watching; start.disabled = !players.find((p) => p.id === me)?.ready;
   get('computers').hidden = host !== me || watching; text(get('many'), String(room.computers)); get<HTMLButtonElement>('fewer').disabled = room.computers === 0; get<HTMLButtonElement>('more').disabled = room.computers >= MAX_PLAYERS - 1;
   text(start, results_ ? 'Race again' : 'Start race');
@@ -39,22 +47,24 @@ export function showLaps({ last, best, record }: { last: number; best: number; r
   get('laps').replaceChildren(...([['Last lap', last], ['Best lap', best], ['Record', record]] as const).filter(([, t]) => t).map(([name, t]) => { const p = document.createElement('span'), b = document.createElement('b'); b.textContent = time(t); p.append(name, b); return p; }));
 }
 
-const box = LINE.reduce((b, p) => ({ l: Math.min(b.l, p.x), r: Math.max(b.r, p.x), t: Math.min(b.t, p.z), b: Math.max(b.b, p.z) }), { l: 1e9, r: -1e9, t: 1e9, b: -1e9 });
-/** Seen from above, with the same turning direction as in the race. */
-const spot = (x: number, z: number): [number, number] => { const k = Math.min(360 / (box.r - box.l), 290 / (box.b - box.t)); return [200 + (x - (box.l + box.r) / 2) * k, 165 + (z - (box.t + box.b) / 2) * k]; };
+/** Seen from above, with the same turning direction as in the race. Returns where a place in the world is on the map. */
+const plan = new Map<Course, (x: number, z: number) => [number, number]>(COURSES.map((course) => {
+  const b = course.LINE.reduce((b, p) => ({ l: Math.min(b.l, p.x), r: Math.max(b.r, p.x), t: Math.min(b.t, p.z), b: Math.max(b.b, p.z) }), { l: 1e9, r: -1e9, t: 1e9, b: -1e9 }), k = Math.min(360 / (b.r - b.l), 290 / (b.b - b.t));
+  return [course, (x, z) => [200 + (x - (b.l + b.r) / 2) * k, 165 + (z - (b.t + b.b) / 2) * k]];
+}));
 
 export function showRace(race: Race, mine: number, watch: number, players: (Player | undefined)[]) {
   const order = ranking(race.boats), b = race.boats[watch]!;
   text(get('place').children[0]!, mine < 0 ? '' : ordinal(order.indexOf(mine) + 1)); text(get('place').children[1]!, mine < 0 ? 'Watching' : `of ${race.boats.length}`);
   const list = get('order'), key = order.map((n) => `${n}${race.boats[n]!.finish ? 'f' : ''}${players[n]?.name}`).join();
   if (list.dataset.key !== key) { list.dataset.key = key; list.replaceChildren(...order.map((n, k) => { const li = row(`${k + 1}`, players[n]?.color ?? 5, players[n]?.name ?? 'Left the race'); if (n === mine) li.className = 'me'; return li; })); }
-  text(get('clock').children[0]!, time((b.finish || Math.max(0, race.tick)) / RATE)); text(get('clock').children[1]!, `Lap ${lapOf(b)} of ${LAPS}`);
+  text(get('clock').children[0]!, time((b.finish || Math.max(0, race.tick)) / RATE)); text(get('clock').children[1]!, `Lap ${lapOf(race.course, b)} of ${LAPS}`);
   text(get('speed').children[0]!, String(Math.round(speedOf(b) * 3.6)));
   const boost = get('boost'), on = b.boost > 0, state = on ? 'on' : b.fish ? 'ready' : '';
   boost.hidden = mine < 0; if (boost.className !== state) boost.className = state; boost.style.setProperty('--left', `${(b.boost / BOOST) * 100}%`);
   boost.setAttribute('aria-label', on ? 'Boost' : b.fish ? `Boost ready, ${b.fish} fish` : 'No fish for a boost'); get('fish').hidden = !b.fish; get('fish').style.setProperty('--fish', String(b.fish));
   const c = get<HTMLCanvasElement>('map').getContext('2d')!; c.clearRect(0, 0, 400, 330); c.lineJoin = 'round';
-  const line = new Path2D(); LINE.forEach((p, n) => { if (n % 4 === 0) line.lineTo(...spot(p.x, p.z)); }); line.closePath();
+  const { LINE, RAMPS } = race.course, spot = plan.get(race.course)!, line = new Path2D(); LINE.forEach((p, n) => { if (n % 4 === 0) line.lineTo(...spot(p.x, p.z)); }); line.closePath();
   c.lineWidth = 22; c.strokeStyle = 'rgba(4,22,33,.7)'; c.stroke(line); c.lineWidth = 13; c.strokeStyle = 'rgba(242,250,253,.85)'; c.stroke(line);
   // The ramps, as arrows in the direction of the race.
   c.fillStyle = '#e2461c'; c.strokeStyle = '#fff'; c.lineWidth = 2; for (const o of RAMPS) { const [x, y] = spot(o.x, o.z), at = (a: number, r: number) => [x + (o.tx * a - o.tz * r), y + (o.tz * a + o.tx * r)] as const; c.beginPath(); c.moveTo(...at(13, 0)); c.lineTo(...at(-8, 9)); c.lineTo(...at(-8, -9)); c.closePath(); c.stroke(); c.fill(); }
