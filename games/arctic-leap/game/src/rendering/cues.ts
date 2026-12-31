@@ -7,6 +7,8 @@ import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import type { JumpPrediction } from '../simulation/simulation';
 import { fishRipple } from './fish-ripple';
 import type { NodeScene } from './node-scene';
+import { MARK_LIGHT } from './cue-light';
+import { groundLight, type Ground } from './picture-mix';
 import { BEAR_CLEARANCE, landingMarkSize, TRAJECTORY_DOTS, visitTrajectoryDots } from './cue-layout';
 
 const VERDICT_COLOR = { safe: 0x3ddc84, uncertain: 0xffc53d, water: 0xff5a4f } as const;
@@ -82,8 +84,9 @@ void main() {
 class Mark {
   readonly group = new Group();
   private readonly uniforms;
+  private ground: Ground = 'water';
 
-  constructor(plane: PlaneGeometry, color: number, outline: number, through: number, nodes?: NodeScene, share = 1) {
+  constructor(plane: PlaneGeometry, color: number | Color, outline: number, through: number, nodes?: NodeScene, share = 1) {
     this.uniforms = { uShape: { value: SHAPE.ring as number }, uColor: { value: new Color(color) }, uOpacity: { value: 1 }, uOutline: { value: outline }, uSize: { value: 1 } };
     if (nodes) {
       const add = (hidden: boolean) => {
@@ -92,7 +95,9 @@ class Mark {
         mesh.renderOrder = 5;
         if (hidden) mesh.name = 'through';
         mesh.onBeforeRender = () => owner.update(this.uniforms.uShape.value, this.uniforms.uColor.value,
-          this.uniforms.uOpacity.value * (hidden ? through : 1), this.uniforms.uOutline.value, this.uniforms.uSize.value);
+          this.uniforms.uOpacity.value * (hidden ? through : 1), this.uniforms.uOutline.value, this.uniforms.uSize.value,
+          // What hides a mark is nearly always the bear or a floe.
+          groundLight(hidden ? 'snow' : this.ground, share));
         this.group.add(mesh);
       };
       add(false);
@@ -116,13 +121,14 @@ class Mark {
     }
   }
 
-  show(at: Vec3, size: number, opacity: number, shape: number = SHAPE.ring, color?: number, strength = 1) {
+  show(at: Vec3, size: number, opacity: number, shape: number = SHAPE.ring, ground: Ground = 'water', color?: number | Color, strength = 1) {
     this.group.visible = opacity > 0.004;
     this.group.position.set(at.x, at.y, at.z);
     this.group.scale.setScalar(size);
     this.uniforms.uOpacity.value = opacity;
     this.uniforms.uSize.value = size;
     this.uniforms.uShape.value = shape;
+    this.ground = ground;
     if (color !== undefined) this.uniforms.uColor.value.set(color).multiplyScalar(strength);
   }
 
@@ -143,13 +149,15 @@ export class Cues {
   private readonly matrix = new Matrix4();
   private released: JumpPrediction | null = null;
   private left = 0;
+  private readonly verdicts: Record<JumpPrediction['verdict'], number | Color>;
 
   /** Strength makes the preview brighter at night; node selection is independent. `share` is that of `markShare`, for the nodes only. */
   constructor(private readonly course: Course, private readonly strength = 1, nodes?: NodeScene, private readonly share = 1) {
     const plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    this.fish = course.fish.map(() => new Mark(plane, 0xffffff, 0, 0.3, nodes, share));
+    this.verdicts = nodes ? MARK_LIGHT : VERDICT_COLOR;
+    this.fish = course.fish.map(() => new Mark(plane, nodes ? MARK_LIGHT.ring : 0xffffff, 0, 0.3, nodes, share));
     this.landing = new Mark(plane, 0xffffff, 0.016, 0.2, nodes, share);
-    this.shade = new Mark(plane, 0x0f3560, 0, 0, nodes, share);
+    this.shade = new Mark(plane, nodes ? MARK_LIGHT.shade : 0x0f3560, 0, 0, nodes, share);
     this.dots = new InstancedMesh(new SphereGeometry(0.027, 10, 8), this.paint, TRAJECTORY_DOTS);
     this.rims = new InstancedMesh(new SphereGeometry(0.036, 10, 8), new MeshBasicMaterial({ color: new Color(0x0a2230).multiplyScalar(share), side: BackSide, toneMapped: false, fog: false }), TRAJECTORY_DOTS);
     this.rims.instanceMatrix = this.dots.instanceMatrix;
@@ -184,7 +192,7 @@ export class Cues {
     if (jump) {
       const { path, end, verdict } = jump, start = path[0]!, reach = Math.hypot(end.x - start.x, end.z - start.z);
       const opacity = (preview ? clamp((reach - BEAR_CLEARANCE) / 0.5, 0, 1) : FLYING * clamp(this.left / LINGER, 0, 1) * (end.y < 0.1 ? flying ? clamp((bear.y - end.y) / ABOVE, 0, 1) : 0 : 1));
-      this.landing.show({ x: end.x, y: Math.max(0.02, end.y + 0.02), z: end.z }, landingMarkSize(jump), opacity, VERDICT_SHAPE[verdict], VERDICT_COLOR[verdict], this.strength);
+      this.landing.show({ x: end.x, y: Math.max(0.02, end.y + 0.02), z: end.z }, landingMarkSize(jump), opacity, VERDICT_SHAPE[verdict], verdict === 'water' ? 'water' : 'snow', this.verdicts[verdict], this.strength);
     } else this.landing.hide();
 
     if (flying) this.showShade(bear, poses);
@@ -213,7 +221,7 @@ export class Cues {
       if (edgeInfo(outline, local.x, local.z).inset > -0.1) ground = top;
     });
     const height = Math.max(0, bear.y - ground);
-    this.shade.show({ x: bear.x, y: ground + 0.02, z: bear.z }, 0.42 + 0.12 * height, 0.42 * clamp(height / 0.15, 0, 1) / (1 + 0.5 * height), SHAPE.shade);
+    this.shade.show({ x: bear.x, y: ground + 0.02, z: bear.z }, 0.42 + 0.12 * height, 0.42 * clamp(height / 0.15, 0, 1) / (1 + 0.5 * height), SHAPE.shade, ground > 0 ? 'snow' : 'water');
   }
 
   private showPath(preview: JumpPrediction | null) {
@@ -223,7 +231,7 @@ export class Cues {
         this.dots.setMatrixAt(count++, this.matrix.makeTranslation(x, y, z));
       });
       this.dots.instanceMatrix.needsUpdate = true;
-      this.paint.color.set(VERDICT_COLOR[preview.verdict]).multiplyScalar(this.strength * this.share);
+      this.paint.color.set(this.verdicts[preview.verdict]).multiplyScalar(this.strength * this.share);
     }
     this.dots.count = this.rims.count = count;
     this.dots.visible = this.rims.visible = count > 0;
