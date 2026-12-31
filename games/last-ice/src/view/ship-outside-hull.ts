@@ -71,6 +71,8 @@ export function plating(stage: Stage, paint: Paint) {
   }
   const top = new Shape(), line = RIM.filter((_, n) => n % 2 === 0 || n > RIM.length - 4); line.forEach((q, n) => (n ? top.lineTo(q.x, -q.z) : top.moveTo(q.x, -q.z))); for (const q of [...line].reverse()) if (q.x > 0) top.lineTo(-q.x, -q.z);
   const hatch = new Path(); hatch.moveTo(-4, -22); hatch.lineTo(-4, -32); hatch.lineTo(4, -32); hatch.lineTo(4, -22); hatch.closePath(); top.holes.push(hatch);
+  // Nor any inside the bridge building: the shaft to the bridge goes up through this height, and snow would lie in it.
+  const house = new Path(); house.moveTo(-6.95, -46.05); house.lineTo(-6.95, -69.95); house.lineTo(6.95, -69.95); house.lineTo(6.95, -46.05); house.closePath(); top.holes.push(house);
   stage.add(new Mesh(new ShapeGeometry(top).rotateX(-PI / 2).translate(0, 9.004, 0), paint.deck));
 }
 

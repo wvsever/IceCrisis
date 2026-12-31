@@ -16,6 +16,12 @@ export const COOKED: { readonly snow: N; readonly cliff: N; readonly inside: N }
 /** Metres that the snow covers before it repeats, and how high it is. */
 export const SNOW_TILE = 7.5, SNOW_HIGH = 0.075;
 
+/** Packed snow on flat things, from two readings of the picture above. X is the way of the wind, `at` is in metres. `fine`: ridges and scales a hand high and less; `wide`: low drifts, metres long. Without its small shapes, or they would be boulders. RG of both: lean, B: height, 0.32 on average, A: how open. */
+export const packed = (at: N): { fine: N; wide: N; /** How it leans, for a skin: the ridges die out on the smooth back of a drift. */ lean: N } => {
+  const p = at.div(SNOW_TILE).toVar(), fine = COOKED.snow.sample(p.mul(1.4)).toVar(), wide = COOKED.snow.sample(p.mul(0.27).add(vec2(0.37, 0.61))).level(4).toVar(), g = fine.rg.mul(smoothstep(0.24, 0.48, wide.b).mul(0.75).add(0.15)).add(wide.rg.mul(1.1));
+  return { fine, wide, lean: vec3(g.x, 0, g.y) };
+};
+
 /** A function of the shader, so that its lines are there only once. `takes`: a letter for each input, 2 for a vec2 and 1 for a number. */
 const word = (name: string, type: string, takes: string, body: (...a: N[]) => N): ((...a: N[]) => N) => Fn((a: N[]) => body(...a)).setLayout({ name, type, inputs: [...takes].map((t, n) => ({ name: `i${n}`, type: t === '2' ? 'vec2' : 'float' })) });
 const hash = word('cookHash', 'float', '2', (p) => { const q = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar(); q.addAssign(dot(q, q.yzx.add(33.33))); return fract(q.x.add(q.y).mul(q.z)); });
