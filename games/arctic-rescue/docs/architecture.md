@@ -4,7 +4,7 @@ Baseline inspected: 70ba77696fcb2d68d2ad3308a19d1d3544cf99a6. Re-evaluate curren
 
 | Source | Candidate reuse | Boundary |
 |---|---|---|
-| [Ice Race server](../../ice-race/server/room.ts) and socket.ts | Node.js/WebSocket rooms, input queues, lobby, reconnection | Extract mode-neutral transport only; no boat/race state |
+| [Shared rooms](../../../arctic-engine/server/room.ts), first in Ice Race, and socket.ts | Node.js/WebSocket rooms, input queues, lobby, reconnection | Extract mode-neutral transport only; no boat/race state |
 | [Ice Race protocol](../../ice-race/src/net/protocol.ts) and prediction | Sequence/ack, snapshots, connection handling | Separate versioned cooperative schema |
 | [Last Bear Standing plans](../../last-bear-standing/docs/architecture.md) | Pure simulation contracts, ice topology, stamina and multiplayer boundaries | Planning exists; depend only on merged, verified interfaces, coordinate common work |
 | [Arctic Leap](../../arctic-leap/README.md) | Bear locomotion, camera, approved models, ocean/ice and renderer patterns | No game-specific state or unapproved assets |

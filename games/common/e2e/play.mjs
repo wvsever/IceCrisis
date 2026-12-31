@@ -3,10 +3,9 @@
  * Without --gpu it draws in software: that shows which backend really runs and that it draws, nothing about graphics cards or speed.
  * Where WebGPU is asked for, it has to be there; nothing is skipped. Needs a build in dist/.
  */
-import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { sha256, revision } from '../../../arctic-engine/e2e/pictures.ts';
 import { drawn, launch, open, seen, serve, SOFTWARE } from './browser.mjs';
 
 /** How WebGPU is taken away before the game starts. */
@@ -19,7 +18,7 @@ export async function play({ name, late }) {
   const words = process.argv.slice(2), gpu = words.includes('--gpu'), folder = resolve(words.find((w) => !w.startsWith('--')) ?? 'test-results/play'); await mkdir(folder, { recursive: true });
   const results = [], pictures = []; let failed = 0;
   const check = (ok, what, detail) => { console.log(ok ? 'ok  ' : 'FAIL', what, ok || detail === undefined ? '' : JSON.stringify(detail)); results.push({ ok: !!ok, what, detail }); if (!ok) failed++; };
-  const shot = async (page, id) => { const file = join(folder, `${id}.png`), g = await seen(page); await page.screenshot({ path: file, timeout: 120_000 }); const data = await readFile(file); pictures.push({ file: `${id}.png`, sha256: createHash('sha256').update(data).digest('hex'), bytes: data.length, context: g.context, adapter: g.adapter }); };
+  const shot = async (page, id) => { const file = join(folder, `${id}.png`), g = await seen(page); await page.screenshot({ path: file, timeout: 120_000 }); const data = await readFile(file); pictures.push({ file: `${id}.png`, sha256: sha256(data), bytes: data.length, backend: g.backend, card: g.card }); };
   const state = (page) => page.evaluate(() => window.game && { ...window.game.graphics });
   const clean = async (at, id) => { const g = await seen(at.page); check(!at.problems.length && !g.errors.length, `${id}: no errors`, [...at.problems, ...g.errors].slice(0, 5)); };
   /** The ice in the picture has to be the ice of the rules: the same pieces with the same shapes. */
@@ -41,15 +40,15 @@ export async function play({ name, late }) {
       const at = await open(browser, `${server.url}/${query}`, { size: { width: 960, height: 540 }, before: WITHOUT[without] }), { page } = at;
       if (want) {
         await drawn(page, 5); const g = await state(page), real = await seen(page);
-        check(g.backend === want && real.context === want && g.reason === reason && real.presented > 5, `${id}: draws with ${want}, ${reason}`, { g, real }); if (!gpu) check(SOFTWARE.test(real.adapter ?? '') || SOFTWARE.test(g.gpu), `${id}: is known to be software`, { g, real });
+        check(g.backend === want && real.backend === want && g.reason === reason && real.presented > 5, `${id}: draws with ${want}, ${reason}`, { g, real }); if (!gpu) check(SOFTWARE.test(real.card) || SOFTWARE.test(g.gpu), `${id}: is known to be software`, { g, real });
         await shot(page, id.replaceAll(' ', '-')); await clean(at, id);
       } else {
         await page.waitForFunction(() => window.game?.graphics?.failure, null, { timeout: 60_000 }); await page.waitForTimeout(1500); const g = await state(page), real = await seen(page);
-        check(real.context !== 'webgl2' && g.backend !== 'webgl2' && !g.frames, `${id}: fails and does not fall back`, { g, real }); check(await page.isDisabled('#enter') && /cannot draw/.test(await page.textContent('#note')), `${id}: the page says so`);
+        check(real.backend !== 'webgl2' && g.backend !== 'webgl2' && !g.frames, `${id}: fails and does not fall back`, { g, real }); check(await page.isDisabled('#enter') && /cannot draw/.test(await page.textContent('#note')), `${id}: the page says so`);
       }
       await at.context.close();
     });
-    part('player', async (browser) => { const at = await open(browser, `${server.url}/?backend=${gpu ? 'webgl2' : 'webgpu'}`); await at.page.waitForFunction(() => window.__graphics.presented > 5, null, { timeout: 90_000 }); check((await seen(at.page)).context === own && !(await at.page.evaluate(() => 'game' in window)), 'player: the address does not choose the backend, and shows no tools for checks'); await at.context.close(); });
+    part('player', async (browser) => { const at = await open(browser, `${server.url}/?backend=${gpu ? 'webgl2' : 'webgpu'}`); await at.page.waitForFunction(() => window.__graphics.presented > 5, null, { timeout: 90_000 }); check((await seen(at.page)).backend === own && !(await at.page.evaluate(() => 'game' in window)), 'player: the address does not choose the backend, and shows no tools for checks'); await at.context.close(); });
 
     part('together', async (browser) => {
       const query = '/?debug&backend=webgpu', a = await open(browser, server.url + query, { size: { width: 800, height: 450 } }); await drawn(a.page); await enter(a.page, 'Nora'); await a.page.waitForFunction(() => location.hash.length > 3);
@@ -83,8 +82,7 @@ export async function play({ name, late }) {
     // The part with two players has two browsers already, so it runs by itself.
     const others = parts.splice(0).filter((p) => p.id !== 'together' || !parts.push(p)); others.reverse(); await Promise.all([1, 2].map(async () => { for (let p; (p = others.shift());) await p(); })); for (const p of parts) await p();
   } finally {
-    const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
-    await writeFile(join(folder, 'record.json'), JSON.stringify({ schema: 1, game: name, commit: git('rev-parse', 'HEAD'), changed: git('status', '--porcelain', '--', '.', '../common') !== '', graphics: gpu ? 'graphics card' : 'software', browser: version, failed, results, pictures }, null, 1));
+    await writeFile(join(folder, 'record.json'), JSON.stringify({ schema: 1, game: name, ...revision('.', '../common', '../../arctic-engine'), graphics: gpu ? 'graphics card' : 'software', browser: version, failed, results, pictures }, null, 1));
     server.stop();
   }
   console.log(failed ? `${failed} failed` : 'All fine', `- ${folder}`); process.exitCode = failed ? 1 : 0;
