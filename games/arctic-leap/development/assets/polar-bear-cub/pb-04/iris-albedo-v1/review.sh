@@ -7,5 +7,5 @@ blender=("$BLENDER_DIR/blender" -b --factory-startup --disable-autoexec -t 1 --p
 for variant in baseline iris; do
   "${blender[@]}" -P "$here/build_review.py" -- --expected-head "$HEAD_SHA" --variant "$variant" --out "$1/$variant"
 done
-npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+npm --prefix 3d-factory install --ignore-scripts --no-audit --no-fund --package-lock=false
 python3 "$here/verify_review.py" --head "$HEAD_SHA" --root "$1" --blender "$BLENDER_DIR/blender"

@@ -99,14 +99,6 @@ class BlenderArchiveTests(unittest.TestCase):
                 self.assertLessEqual(set(re.findall(r"^\s*BLENDER_VERSION: '([^']+)'$", text, re.M)), set(version))
                 self.assertLessEqual(set(re.findall(r"^\s*BLENDER_SHA256: '([^']+)'$", text, re.M)), set(digest))
 
-    def test_old_path_forwards_the_command_line(self):
-        self.output.write_bytes(self.data)
-        old = Path(__file__).resolve().parents[1] / "games/arctic-leap/factory/blender_archive.py"
-        run = lambda digest: subprocess.run([sys.executable, str(old), "--version", "4.5.14", "--sha256", digest,
-                                             "--output", str(self.output)], capture_output=True, text=True)
-        self.assertEqual(run(self.digest).returncode, 0)
-        self.assertIn("checksum mismatch", run("0" * 64).stderr)
-
 
 if __name__ == "__main__":
     unittest.main()

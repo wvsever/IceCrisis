@@ -8,7 +8,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 PROJECT = next(p for p in HERE.parents if p.name == "arctic-leap")
-sys.path.insert(0,str(PROJECT/"factory"))
+sys.path.insert(0,str(PROJECT.parents[1]/"3d-factory"))
 from pb11_qualify_assembly import qualify, require
 from pb11_assemble import sha
 
@@ -67,7 +67,7 @@ def main():
         require(reviews[0][key] == reviews[1][key],"Unmatched review configuration: "+key)
     base,candidate = [qualify(root,args.head,"frost",args.blender.resolve()) for root in roots]
     require(base[1] != candidate[1],"Nasal intervention did not change GLB")
-    r = subprocess.run(["node",str(PROJECT/"factory/pb11_compatibility.cjs"),
+    r = subprocess.run(["node",str(PROJECT.parents[1]/"3d-factory/pb11_compatibility.cjs"),
                         str(base[0]),base[1],str(candidate[0]),candidate[1]],
                        text=True,capture_output=True,timeout=180)
     (args.root/"compatibility.json").write_text(r.stdout)

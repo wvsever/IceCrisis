@@ -3,7 +3,7 @@ import sys
 import unittest
 import numpy as np
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[5]/"factory"/"producer"))
+sys.path.insert(0,str(Path(__file__).resolve().parents[7]/"3d-factory"/"producer"))
 from bear_rig import skeleton
 from distal_weights import correct, regions, skin_points, area_metrics
 

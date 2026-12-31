@@ -104,7 +104,7 @@ One workstream writes in a folder at a time. Others ask by a comment on the pull
 | `games/last-ice/` | GM-03 | Last Ice |
 | `games/last-bear-standing/`, `games/arctic-rescue/`, `games/common/` | GM-04. AE-08 and AE-09 for the files they move | Each game |
 | `games/arctic-leap/game/` | GM-01 | Arctic Leap |
-| `games/arctic-leap/factory/`, `3d-factory/`, `tools/blender_archive.py` | AF-R01, then AF-R04 for stages | 3D Factory |
+| `3d-factory/`, `tools/blender_archive.py` | AF-R01, then AF-R04 for stages | 3D Factory |
 | `games/arctic-leap/development/`, `test/`, `production/` | Bear work (PB, FR2); records are frozen | 3D Factory |
 | `arctic-factory/` | Its own workstreams (AF-ARCH and others). AF-R03 and AF-R04 in `contracts/` | Arctic Factory |
 | `remote-factory/` | AF-R05 with the REF numbers | Remote Factory |

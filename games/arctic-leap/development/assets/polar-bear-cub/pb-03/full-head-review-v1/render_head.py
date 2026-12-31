@@ -69,7 +69,7 @@ def main():
     require(git("rev-parse", "HEAD") == args.expected_head and not git("status", "--porcelain"),
             "Require exact clean checkout")
     sys.dont_write_bytecode = True
-    sys.path.insert(0, str(GROOM))
+    sys.path[:0] = [str(GROOM), str(REPO / "3d-factory/producer")]
     import bpy
     import build_review as review
     require(tuple(bpy.app.version) == (4, 5, 14), "Unexpected Blender version")
