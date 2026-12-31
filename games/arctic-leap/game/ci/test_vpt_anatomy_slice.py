@@ -35,10 +35,10 @@ class AnatomySliceTests(unittest.TestCase):
         index, plan = self.plan()
         self.assertEqual(len(plan), 3)
         self.index["baseLight"] = self.index.pop("light")
-        for version in (3, 4, 5, 6, 7, 8):
+        for version in (3, 4, 5, 6, 7, 8, 9):
             self.index["catalogueVersion"] = version
             self.assertEqual(len(self.plan()[1]), 3)
-        self.index["catalogueVersion"] = 9
+        self.index["catalogueVersion"] = 10
         with self.assertRaises(ValueError):
             self.plan()
 
@@ -89,6 +89,10 @@ class AnatomySliceTests(unittest.TestCase):
         self.assertEqual(verify_anatomy_case(receipt,capture,spec,result,index)["diagnosticView"],"left")
         wrong_receipt = copy.deepcopy(receipt)
         wrong_receipt["settings"]["diagnosticCameraBatch"] = True
+        with self.assertRaises(ValueError):
+            verify_anatomy_case(wrong_receipt,capture,spec,result,index)
+        wrong_receipt = copy.deepcopy(receipt)
+        wrong_receipt["settings"]["diagnosticCameraSequence"] = True
         with self.assertRaises(ValueError):
             verify_anatomy_case(wrong_receipt,capture,spec,result,index)
         wrong = copy.deepcopy(capture)

@@ -381,7 +381,8 @@ jobs:
 
           known_profiles = {"full", "preview", "slice", "extended", "reference", "geometry",
                             "wireframe", "metrics", "skeleton", "features",
-                            "isolated", "isolated-geometry", "isolated-topology"}
+                            "isolated", "isolated-geometry", "isolated-topology",
+                            "isolated-detail-geometry", "isolated-features", "isolated-features-geometry"}
           def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False, side_on=False, camera_batch=False, environment_ids=None):
               anatomy_profiles = anatomy_profiles if anatomy_profiles is not None else {"full", "preview", "slice"}
               if profile not in ("targeted", "comprehensive", "preflight") or requested not in ("both", "webgpu", "webgl2"):
@@ -501,6 +502,15 @@ jobs:
           assert len(plan("comprehensive", "both", "orchestration-qualification", extended_environment=True)) == 5
           assert plan("comprehensive", "webgl2", "anatomy:geometry", {"geometry"}) == [dict(backend="webgl2", suite="anatomy", case="geometry")]
           assert plan("comprehensive", "webgl2", "anatomy:isolated-topology", {"isolated-topology"}) == [dict(backend="webgl2", suite="anatomy", case="isolated-topology")]
+          for case in ("isolated-detail-geometry", "isolated-features", "isolated-features-geometry"):
+              assert plan("comprehensive", "both", "anatomy:" + case, {case}) == [
+                  dict(backend=backend, suite="anatomy", case=case) for backend in ("webgpu", "webgl2")]
+              try:
+                  plan("comprehensive", "both", "anatomy:" + case, {"slice"})
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("Unavailable pinned isolated detail profile accepted")
           for args in [
               ("comprehensive", "webgpu", "anatomy:wireframe", {"wireframe"}),
               ("comprehensive", "both", "anatomy:isolated", {"slice"}),

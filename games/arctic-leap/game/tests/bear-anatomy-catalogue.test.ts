@@ -17,7 +17,10 @@ describe('VPT-01C anatomical case registry', () => {
     expect(selectAnatomyCases('extended')).toHaveLength(16);
     expect(selectAnatomyCases('extended').map(c => c.view)).toEqual([...EXTENDED_DIAGNOSTIC_VIEWS]);
     expect(ANATOMY_CASES.filter(c => c.kind === 'diagnostic-preview').map(c => c.view)).toEqual(DIAGNOSTIC_VIEWS.filter(view => !FEATURE_DIAGNOSTIC_VIEWS.some(feature => feature === view)));
-    expect(selectAnatomyCases('full')).toHaveLength(134);
+    expect(selectAnatomyCases('full')).toHaveLength(161);
+    expect(selectAnatomyCases('isolated-detail-geometry')).toHaveLength(7);
+    expect(selectAnatomyCases('isolated-features')).toHaveLength(10);
+    expect(selectAnatomyCases('isolated-features-geometry')).toHaveLength(10);
     expect(selectAnatomyCases('isolated')).toHaveLength(11);
     expect(selectAnatomyCases('isolated-geometry')).toHaveLength(4);
     expect(selectAnatomyCases('isolated-topology')).toHaveLength(2);
@@ -253,5 +256,44 @@ describe('VPT-01C experimental coat camera reuse', () => {
     const glResult = { ...gl, settings: { ...gl.settings, backend: 'webgl2' as const } };
     for (const c of glResult.captures) c.frame.camera.diagnostic.presentation.coatInputs.pipeline = 'webgl2-glsl';
     expect(() => requireAnatomyBatch(plan, glResult)).not.toThrow();
+  });
+});
+
+describe('VPT-01C matched isolated feature and bare detail profiles', () => {
+  it('preserves earlier profiles and matches coat/bare cameras without changing the original IDs', () => {
+    const coat = [...selectAnatomyCases('isolated'), ...selectAnatomyCases('isolated-features')];
+    const bare = [...selectAnatomyCases('isolated-geometry'), ...selectAnatomyCases('isolated-detail-geometry'),
+      ...selectAnatomyCases('isolated-features-geometry')];
+    expect(coat).toHaveLength(21);
+    expect(bare).toHaveLength(21);
+    expect(new Set(coat.map(c => c.view)).size).toBe(21);
+    for (const item of bare) {
+      const match = coat.find(c => c.view === item.view)!;
+      expect(match).toBeDefined();
+      expect(match).toMatchObject({ tick: item.tick, hud: item.hud, profile: item.profile,
+        diagnosticLight: item.diagnosticLight, diagnosticEnvironment: 'isolated' });
+      expect(item.id).toBe('pb-isolated-geometry-' + item.view);
+      expect(match.id).toBe('pb-isolated-coat-' + item.view);
+      for (const backend of ['webgpu', 'webgl2'] as const) {
+        expect(anatomyBlocker(item, backend)).toBeUndefined();
+        expect(anatomyBlocker(match, backend)).toBeUndefined();
+      }
+    }
+    expect(selectAnatomyCases('isolated-detail-geometry').map(c => c.view)).toEqual([
+      'head-front', 'head-left', 'head-right', 'front-left-paw', 'front-right-paw', 'rear-left-paw', 'rear-right-paw']);
+    expect(selectAnatomyCases('isolated-features').map(c => c.view)).toEqual([...FEATURE_DIAGNOSTIC_VIEWS]);
+    expect(selectAnatomyCases('isolated-features-geometry').map(c => c.view)).toEqual([...FEATURE_DIAGNOSTIC_VIEWS]);
+    expect(() => selectAnatomyCases('isolated-geometry', 'pb-isolated-geometry-rear-left-paw')).toThrow('not in selected');
+  });
+  it('permits explicit homogeneous batches but rejects mixed or incomplete new profiles', () => {
+    for (const profile of ['isolated-detail-geometry', 'isolated-features', 'isolated-features-geometry'] as const) {
+      const items = selectAnatomyCases(profile);
+      const plan = planAnatomyBatch(profile, items, '1')!;
+      expect(plan.surface).toBe(profile === 'isolated-features' ? 'coat' : 'geometry');
+      expect(plan.items.map(c => c.id)).toEqual([...items.map(c => c.id)].sort());
+      expect(planAnatomyBatch(profile, items, undefined)).toBeUndefined();
+      expect(() => planAnatomyBatch(profile, items.slice(1), '1')).toThrow('complete isolated');
+      expect(() => planAnatomyBatch(profile, [...items.slice(1), selectAnatomyCases('isolated')[0]!], '1')).toThrow();
+    }
   });
 });
