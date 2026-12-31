@@ -1,250 +1,13 @@
-"""AF-PROP-001: harbour, storage and settlement objects."""
-from contextlib import contextmanager
+"""AF-PROP-001: harbour, storage and settlement objects. Quay-side parts and the shared helpers are in harbour.py."""
 import numpy as np
+from ..fields import fbm, smoothstep
 from .ground import PARTS as GROUND
+from .harbour import (BED, BLACK, CONC, GALV, HARBOUR, ORANGE, QUAY, ROPE, RUST, TARRED, YELLOW, _bar, _barrel, _bollard, _bump, _buoy, _chain,
+                      _cleared, _clods, _coil, _collar, _cope, _corrugated, _curve, _drain, _drift, _eye, _forklift, _grain, _great_tyre, _hawser,
+                      _ladder, _letters, _life_ring, _lines, _lod, _loft, _lying, _pallet, _panel_fender, _pole, _puddle, _quay_kerb, _recess, _ribbon,
+                      _ringed, _rod_plate, _service_post, _settled, _sheet, _snowfield, _stain_lines, _stained, _stone, _street_lamp, _torus, _tub,
+                      _tyre, _wall_ladder, _wave, _wheel_bin, _wrapped)
 from .kit import Part
-from .surfaces import INDEX, TILE
-
-WHITE, BLACK, RUST = (.80, .80, .77), (.07, .07, .075), (.33, .20, .13)
-RED, BLUE, ORANGE, YELLOW, GREEN = (.52, .13, .09), (.10, .22, .38), (.80, .30, .09), (.80, .58, .12), (.17, .31, .24)
-GALV, GREYWOOD, TARRED = (.72, .73, .73), (.78, .75, .70), (.42, .35, .29)
-CONC, ROPE = (.80, .79, .76), (.60, .51, .36)
-
-
-# ---- helpers -------------------------------------------------------------------------------------------------------
-def _lod(k, *values):
-    return values[min(k.detail, len(values) - 1)]
-
-
-def _bar(k, a, b, r, surface="metal", tint=GALV, wear=.3, sides=(8, 4, 3), caps=False):
-    k.pipe([a, b], r, surface, tint, wear, _lod(k, *sides), caps=caps and k.detail == 0)
-
-
-@contextmanager
-def _grain(k, key=""):
-    """Timber pipes, lathes and swept bars drawn inside get their grain lengthwise, from within one board of the set.
-
-    The kit unrolls them with U round the section, but boards run along U.
-    """
-    first, board = len(k.chunks), TILE["timber"] / 26
-    yield
-    for i in range(first, len(k.chunks)):
-        c = list(k.chunks[i])
-        if c[4][0] == INDEX["timber"] and np.ptp(c[1], axis=0).max() > 1e-3:           # not the flat ends
-            round_, length = (c[2] * TILE["timber"]).T; q = (round_ - round_.min()) / max(np.ptp(round_), 1e-9)
-            across = board * (int(k.rand(key + "board") * 26) + .1 + .8 * np.abs(1 - 2 * q))
-            c[2] = np.stack([length * .5 + k.rand(key + "along", 0, 4), across], 1) / TILE["timber"]; k.chunks[i] = tuple(c)
-
-
-def _wave(k, p, key, scale=1.0):
-    """Smooth noise of about -1 to 1 at points (..., 3); the same at every level of detail."""
-    p, out = np.asarray(p, float) / scale, 0
-    for i in range(4):
-        d = np.array([k.rand(f"{key}{i}{j}", -1, 1) for j in range(3)]); d /= np.linalg.norm(d) + .05
-        out = out + np.sin(p @ d * (3 + 2.3 * i) + k.rand(f"{key}{i}p", 0, 6.28)) / (1 + .6 * i)
-    return out / 1.9
-
-
-def _loft(k, stations, surface, tint, wear=.2, sides=16, power=2.0, crease=50, noise=None, caps=True):
-    """Body along +Z from (z, x, y, half width, half height) stations; `power` above 2 squares the section."""
-    t = np.arange(sides) * 2 * np.pi / sides; c, s = np.cos(t), np.sin(t)
-    ex, ey = np.sign(c) * np.abs(c) ** (2 / power), np.sign(s) * np.abs(s) ** (2 / power)
-    g = np.array([np.stack([x + w * ex, y + h * ey, np.full(sides, z)], 1) for z, x, y, w, h in stations], float)
-    if noise:
-        g += _wave(k, g, noise[0], noise[2])[..., None] * noise[1] * np.stack([ex, ey, 0 * ex], 1)
-    k.grid(g, surface, tint, wear, crease, close=True)
-    if caps:
-        k.poly(g[-1], surface, tint, wear); k.poly(g[0][::-1], surface, tint, wear)
-
-
-def _ribbon(k, points, width, thick, surface, tint, wear=.2, side=(1, 0, 0), closed=False, crease=35):
-    """Flat bar swept along a path; `side` (one or one per point) is square to the path and spans the width."""
-    p = np.asarray(points, float); side = np.broadcast_to(np.asarray(side, float), p.shape)
-    d = np.roll(p, -1, 0) - p; d /= np.linalg.norm(d, axis=1, keepdims=True)
-    a, b = np.roll(d, 1, 0), d
-    if not closed:
-        a, b = a.copy(), b.copy(); a[0], b[-1] = b[0], a[-1]
-    m = a + b; m /= np.linalg.norm(m, axis=1, keepdims=True)
-    n = np.cross(m, side); n /= np.linalg.norm(n, axis=1, keepdims=True); n /= np.maximum((a * m).sum(1), .5)[:, None]
-    g = np.stack([p + side * u * width / 2 + n * v * thick / 2 for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 1)
-    with _grain(k, f"{p[0].round(1)}"):
-        k.grid(np.concatenate([g, g[:1]]) if closed else g, surface, tint, wear, crease, close=True)
-    if not closed:
-        k.poly(g[-1], surface, tint, wear); k.poly(g[0][::-1], surface, tint, wear)
-
-
-def _stone(k, centre, size, key, surface="masonry", tint=(.62, .60, .57), wear=.3):
-    n, m = _lod(k, (8, 5), (5, 3), (4, 2)); t = np.arange(n) * 2 * np.pi / n
-    v = np.linspace(-1, 1, m + 1) * np.pi / 2
-    sq = lambda x: np.sign(x) * np.abs(x) ** .55
-    g = np.stack([sq(np.cos(v))[:, None] * sq(np.sin(t)), np.broadcast_to(sq(np.sin(v))[:, None], (m + 1, n)),
-                  sq(np.cos(v))[:, None] * sq(np.cos(t))], -1)
-    g = g * (1 + .16 * _wave(k, g + np.array(centre), key, 1.2)[..., None])
-    k.grid(np.array(centre) + g * np.array(size) / 2, surface, tint, wear, 40, close=True)
-
-
-def _recess(k, u0, v0, u1, v1, depth, surface, tint, wear=.3, back=None, skip=""):
-    """Inside faces of a niche behind a hole in a wall at local z = 0 that faces +Z."""
-    q = -depth
-    k.panel((u0, v0, q), (u1, v0, q), (u0, v1, q), *(back or (surface, tint, wear)))
-    k.panel((u0, v0, 0), (u0, v0, q), (u0, v1, 0), surface, tint, wear)
-    k.panel((u1, v0, q), (u1, v0, 0), (u1, v1, q), surface, tint, wear)
-    if "b" not in skip:
-        k.panel((u0, v0, 0), (u1, v0, 0), (u0, v0, q), surface, tint, wear)
-    if "t" not in skip:
-        k.panel((u0, v1, q), (u1, v1, q), (u0, v1, 0), surface, tint, wear)
-
-
-GLYPHS = {
-    "0": [[(0, .8), (0, 3.2), (.5, 4), (1.5, 4), (2, 3.2), (2, .8), (1.5, 0), (.5, 0), (0, .8)]],
-    "1": [[(.3, 3.3), (1, 4), (1, 0)]], "2": [[(0, 3.2), (.5, 4), (1.5, 4), (2, 3.2), (2, 2.6), (0, 0), (2, 0)]],
-    "4": [[(1.5, 0), (1.5, 4), (0, 1.3), (2, 1.3)]], "7": [[(0, 4), (2, 4), (.7, 0)]],
-    "A": [[(0, 0), (1, 4), (2, 0)], [(.4, 1.4), (1.6, 1.4)]], "F": [[(0, 0), (0, 4), (2, 4)], [(0, 2.1), (1.6, 2.1)]],
-    "C": [[(2, 3.2), (1.5, 4), (.5, 4), (0, 3.2), (0, .8), (.5, 0), (1.5, 0), (2, .8)]],
-    "N": [[(0, 0), (0, 4), (2, 0), (2, 4)]], " ": []}
-
-
-def _letters(k, text, x, y, height, tint, z=.016, wear=.25):
-    """Painted signs on a wall that faces +Z; x is the left end."""
-    s = height / 4; w = height * .075
-    for i, ch in enumerate(text):
-        for line in GLYPHS[ch]:
-            for a, b in zip(line, line[1:]):
-                a, b = [np.array([x + (i * 2.9 + q[0]) * s, y + q[1] * s, z]) for q in (a, b)]
-                d = (b - a) / np.linalg.norm(b - a); n = np.array([-d[1], d[0], 0]) * w
-                k.panel(a - n - d * w, b - n + d * w, a + n - d * w, "moulded", tint, wear)
-
-
-def _corrugated(k, width, height, pitch, depth, tint, wear, rows=3):
-    """Folded sheet facing +Z, centred on x, upwards from y = 0; ribs run along y."""
-    n = max(2, round(width / pitch)); p = width / n
-    x = np.concatenate([-width / 2 + p * (i + np.array([0, .32, .5, .82])) for i in range(n)] + [[width / 2]])
-    z = np.concatenate([np.tile([0, 0, -depth, -depth], n), [0]]); y = np.linspace(0, height, _lod(k, rows, 2) + (k.detail == 0))
-    # the painted-steel set has welds every 2 x 1.33 m, which folded sheet lacks: stay within one of its plates
-    u = np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(z)))]) % 3.8; u = .05 + np.minimum(u, 3.8 - u)
-    v = 1.29 - 1.25 * y / max(height, 1.25)
-    k.grid(np.stack(np.broadcast_arrays(x, y[:, None], z), -1), "painted-steel", tint, wear, 25, uv=np.stack(np.broadcast_arrays(u, v[:, None]), -1))
-
-
-def _torus(k, centre, axis, radius, half, tint=BLACK, wear=.35, square=False, sides=(16, 8, 6), surface="moulded"):
-    """Tyre or ring; `half` is half the thickness."""
-    n = _lod(k, 8, 5, 3); t = np.pi + np.arange(n + 1) * 2 * np.pi / n
-    c, s = np.cos(t), np.sin(t)
-    if square:
-        c, s = np.sign(c) * np.abs(c) ** .6, np.sign(s) * np.abs(s) ** .6
-    k.lathe(list(zip(radius + half * c, half * (1.15 if square else 1) * s)), surface, tint, wear, _lod(k, *sides), centre, axis, crease=50)
-
-
-def _tyre(k, centre, axis, radius=.46, drop=None):
-    """Tyre fender on ropes; `drop` is the height where the ropes are fixed."""
-    _torus(k, centre, axis, radius - .13, .13, (.09, .09, .095), .5, True)
-    if drop and k.detail == 0:
-        c = np.array(centre, float); s = np.cross(axis, (0, 1, 0)) * .13
-        for e in (-1, 1):
-            q = c + e * s; k.pipe([c + e * s * .6 + (0, radius - .16, 0), (q[0], drop, q[2])], .018, "moulded", ROPE, .4, 5, caps=False)
-
-
-def _coil(k, centre, radius, turns, r=.022, tint=ROPE, key="coil"):
-    """Rope laid in a loose coil on the ground, in layers."""
-    if k.detail:
-        _torus(k, (centre[0], centre[1] + r * turns * .5, centre[2]), (0, 1, 0), radius * .85, r * turns * .5, tint, .4, sides=(12, 9, 5))
-        return
-    n, pts = 18, []
-    for i in range(turns * n + 1):
-        a, layer = i * 2 * np.pi / n, i // n
-        rr = radius * (.98 - .13 * (layer % 3)) + .02 * np.sin(a * 2.3 + k.rand(f"{key}{layer}", 0, 6))
-        pts.append((centre[0] + rr * np.sin(a), centre[1] + r + r * 1.7 * (layer / 3 + .12 * np.sin(a * 3 + layer)), centre[2] + rr * np.cos(a)))
-    a = turns * 2 * np.pi
-    pts += [(centre[0] + radius * 1.35 * np.sin(a + .5), centre[1] + r, centre[2] + radius * 1.35 * np.cos(a + .5)),
-            (centre[0] + radius * 1.9 * np.sin(a + .7), centre[1] + r, centre[2] + radius * 1.9 * np.cos(a + .7))]
-    with k.using(snow=.3):
-        k.pipe(pts, r, "moulded", tint, .4, 5)
-
-
-def _buoy(k, centre, radius, tint, axis=(0, 1, 0)):
-    """Inflatable net buoy with a moulded eye."""
-    r = radius
-    full = [(0, -r), (.55 * r, -.86 * r), (.92 * r, -.42 * r), (r, .05 * r), (.86 * r, .55 * r), (.5 * r, .98 * r), (.2 * r, 1.25 * r),
-            (.18 * r, 1.5 * r), (0, 1.52 * r)]
-    k.lathe(full if k.detail == 0 else [full[i] for i in _lod(k, 0, (0, 2, 4, 6, 8), (0, 3, 8))], "moulded", tint, .3, _lod(k, 16, 9, 4), centre,
-            axis, 60)
-    if k.detail == 0:
-        a = np.array(axis, float) / np.linalg.norm(axis); side = np.cross(a, (.3, .2, .9)); side /= np.linalg.norm(side)
-        k.lathe([(.14 * r, 1.18 * r), (.27 * r, 1.2 * r), (.27 * r, 1.5 * r), (.14 * r, 1.54 * r)], "moulded", (.12, .2, .42), .3, 10, centre, axis)
-
-
-def _pole(k, a, b, r, key, tint=GREYWOOD, sides=(7, 4, 3), bend=.012):
-    """Round timber that is not quite straight."""
-    a, b = np.array(a, float), np.array(b, float); n = _lod(k, 3, 1, 1); length = np.linalg.norm(b - a)
-    off = np.array([k.rand(key + c, -bend, bend) * length * (abs((b - a)[i]) < .8 * length) for i, c in enumerate("xyz")])
-    with _grain(k, key):
-        k.pipe([a + (b - a) * i / n + off * 4 * (i / n) * (1 - i / n) for i in range(n + 1)], r * k.rand(key, .88, 1.12), "timber", tint, .5,
-               _lod(k, *sides))
-
-
-def _ladder(k, y0, y1, width=.42, tint=GALV, r=.022, pitch=.3, hoop=.0):
-    """Ladder in the plane z = 0; its climber stands at +Z."""
-    for x in (-width / 2, width / 2):
-        pts = [(x, y0, 0), (x, y1, 0)] + ([(x, y1 + hoop, -.05), (x, y1 + hoop, -.45)] if hoop else [])
-        k.pipe(pts, r, "metal", tint, .4, _lod(k, 6, 3, 3), caps=k.detail == 0)
-    if k.detail < 2:
-        n = int((y1 - y0) / (pitch * _lod(k, 1, 2)))
-        for i in range(n):
-            y = y0 + (i + .5) * (y1 - y0) / n
-            _bar(k, (-width / 2, y, 0), (width / 2, y, 0), r * .8, "metal", tint, .4, (5, 3, 3))
-
-
-def _barrel(k, centre, tint, surface="moulded", height=.88, radius=.29):
-    p, r = height, radius
-    if k.detail == 0:
-        prof = [(0, .02), (r * .93, .02), (r * .95, 0), (r, .02)]
-        for y in (.31, .63):
-            prof += [(r, y * p - .03), (r + .016, y * p), (r, y * p + .03)]
-        prof += [(r, p - .02), (r * .97, p), (r * .93, p - .02), (0, p - .02)]
-    else:
-        prof = [(0, 0), (r, 0), (r, p), (0, p)]
-    k.lathe(prof, surface, tint, .3, _lod(k, 18, 11, 5), centre)
-    if k.detail == 0:
-        for x in (-.15, .14):
-            k.cylinder((centre[0] + x, centre[1] + p - .02, centre[2]), (centre[0] + x, centre[1] + p + .012, centre[2]), .035, surface, (.2, .2, .2),
-                       .2, 8)
-
-
-def _tub(k, centre, size, tint, key="", fill=None):
-    """Open fish box with a turned rim, drawn from its underside."""
-    (x, y, z), (w, h, d) = centre, size
-    if k.detail == 2:
-        k.box((x, y + h / 2, z), (w, h, d), "moulded", tint, .3); return
-    with k.at((x, y, z)):
-        ring = lambda a, b, yy: [(-a / 2, yy, b / 2), (a / 2, yy, b / 2), (a / 2, yy, -b / 2), (-a / 2, yy, -b / 2)]
-        if k.detail:
-            g = np.array([ring(w * .94, d * .92, 0), ring(w, d, h), ring(w - .07, d - .07, h), ring(w * .85, d * .85, h * .5)], float)
-            k.grid(g, "moulded", tint, .3, 20, close=True); k.poly(g[-1], "moulded", [c * .8 for c in tint], .3); return
-        i = .035
-        g = [ring(w * .92, d * .9, 0), ring(w * .97, d * .96, h - .07), ring(w, d, h - .07), ring(w, d, h), ring(w - 2 * i, d - 2 * i, h),
-             ring(w * .9 - i, d * .88 - i, .04)]
-        k.grid(np.array(g, float), "moulded", tint, .3, 20, close=True)
-        k.poly(g[-1], "moulded", [c * .8 for c in tint], .3); k.poly(g[0][::-1], "moulded", tint, .3)
-        for s in (-1, 1):                                              # hand holds and stiffening ribs
-            k.box((s * (w * .475 + .002), h * .62, 0), (.03, .05, d * .34), "moulded", [c * .35 for c in tint], .2)
-            for u in (-.3, 0, .3):
-                k.beam((u * w, .03, s * d * .455), (u * w, h - .07, s * d * .485), .035, .024, "moulded", tint, .3, up=(0, 0, 1), caps=False)
-        if fill:
-            k.box((0, h * .4, 0), (w * .88, h * .5, d * .84), "snow", (1, 1, 1), 0)
-
-
-def _pallet(k, centre, yaw=0.0, key="p"):
-    """1.2 x 0.8 m pallet, 14 cm high."""
-    with k.at(centre, yaw):
-        if k.detail:
-            k.box((0, .075, 0), (1.2, .15, .8), "timber", (.72, .62, .48), .4, along="x"); return
-        for i in range(6):
-            k.box((0, .133, -.355 + i * .142), (1.2, .022, .1), "timber", (.78, .68, .53 + k.rand(f"{key}{i}", -.05, .05)), .45, along="x")
-        for x in (-.53, 0, .53):
-            k.box((x, .111, 0), (.1, .021, .8), "timber", (.72, .62, .48), .4, along="z")
-            k.box((x, .011, 0), (.1, .021, .8), "timber", (.6, .52, .4), .5, along="z")
-            for z in (-.35, 0, .35):
-                k.box((x, .06, z), (.1, .078, .1), "timber", (.68, .58, .45), .4)
 
 
 # ---- boats ---------------------------------------------------------------------------------------------------------
@@ -402,6 +165,18 @@ def boathouse(k):
                 _buoy(k, (u, 1.62 - r * .3, .06 + r), r, t); k.pipe([(u, 1.62 + r, .06 + r), (u, 2.06, .1)], .01, "moulded", ROPE, .3, 4)
             for j in range(4):
                 _torus(k, (.62, 1.55 + j * .012, .09 + .03 * j), (0, .1, 1), .24 + .015 * (j % 2), .017, ROPE, .4, sides=(16,))
+        k.pipe([(0, 4.17, -z - .45), (.02, 3.1, -z - .47), (.05, 1.9, -z - .46)], .013, "moulded", ROPE, .4, 5, caps=False)       # hoisting tackle
+        k.cylinder((-.05, 3.95, -z - .45), (.05, 3.95, -z - .45), .09, "timber", (.5, .42, .32), .5, 12); k.cylinder((-.035, 1.82, -z - .46), (.095, 1.82, -z - .46), .08, "timber", (.5, .42, .32), .5, 12)
+        for s in (-1, 1):
+            k.icicles((s * (ex + .03), ey - .02, -ez + .1), (s * (ex + .03), ey - .02, ez - .1), .55, f"eave{s}", .085, .8)
+        with k.at((-x, 0, .4), yaw=-90):                               # the lee wall keeps the ladder and the spars
+            for y in (1.15, 2.0):
+                k.box((0, y, .10), (.07, .07, .22), "timber", (.5, .45, .4), .5); k.box((2.2, y, .10), (.07, .07, .22), "timber", (.5, .45, .4), .5)
+            for y in (1.24, 2.09):
+                for q in (0, .34) if y < 2 else (0,):
+                    _pole(k, (-.7, y, .10 + q * .3), (3.1, y + .02, .12 + q * .3), .035, f"spar{y}{q}", (.80, .70, .55))
+    _drift(k, [(x + .35, .0, -3.6), (x + .45, 0, -.8), (x + .35, 0, 2.6), (x + .2, 0, 4.4), (.6, 0, z + .55), (-1.9, 0, z + .5)], 1.0, .50, "bh1")
+    _drift(k, [(-x - .4, 0, 3.9), (-x - .45, 0, 1.0), (-x - .35, 0, -2.4)], .85, .36, "bh2"); _drift(k, [(-2.7, 0, -z - .5), (-1.7, 0, -z - .55)], .7, .26, "bh3")
 
 
 def _window_trim(k, u0, v0, u1, v1, tint):
@@ -456,7 +231,7 @@ def _container(k, tint, key, wear=.24):
                     _casting(k, sx, y, sz, L, W, dark, low)
             with k.at((sx * (W / 2 - .01), 0, 0), yaw=90 * sx):       # long side: floor beam, sheet, roof rail
                 with k.at((0, 0, -.02)):
-                    _corrugated_side(k, L - .24, H, tint, wear)
+                    _corrugated_side(k, L - .24, H, tint, wear, f"{key}{sx}")
                 pockets = [(q - .18, .025, q + .18, .14) for q in (-1.03 + L / 2 - .12, 1.03 + L / 2 - .12)] if d == 0 else ()
                 e = L / 2 - .12
                 k.panel((-e, .03, 0), (e, .03, 0), (-e, .195, 0), steel, dark, low, holes=pockets)
@@ -480,9 +255,11 @@ def _container(k, tint, key, wear=.24):
                     _container_leaf(k, s, 1.09, H - .285, tint, wear, key)
 
 
-def _corrugated_side(k, length, H, tint, wear):
+def _corrugated_side(k, length, H, tint, wear, key):
+    """Long side with the knocks of a working life."""
+    dents = [(k.rand(f"{key}x{i}", -.42, .42) * length, k.rand(f"{key}y{i}", .25, 1.9), k.rand(f"{key}r{i}", .22, .5), k.rand(f"{key}d{i}", .025, .07)) for i in range(4)]
     with k.at((0, .19, 0)):
-        _corrugated(k, length, H - .27, .275, .036, tint, wear, 3)
+        _corrugated(k, length, H - .27, .275, .036, tint, wear, 9, dents if k.detail == 0 else ())
 
 
 def _casting(k, sx, y, sz, L, W, tint, wear):
@@ -535,13 +312,20 @@ def _container_leaf(k, s, w, h, tint, wear, key):
 CONTAINER_RED, CONTAINER_BLUE, CONTAINER_WHITE = (.45, .12, .08), (.09, .21, .36), (.74, .75, .73)
 
 
-def container_red(k): _container(k, CONTAINER_RED, "red", .30)
+def _landed(k, key):
+    """Snow and ice round a container that has stood for a while: drifts along two sides, icicles under the roof rails."""
+    _drift(k, [(1.42, 0, -2.7), (1.38, 0, 0), (1.45, 0, 2.4), (1.1, 0, 3.2), (-.6, 0, 3.28)], .75, .34, key); _drift(k, [(-1.36, 0, .4), (-1.36, 0, 2.7)], .5, .20, key + "b")
+    for s in (-1, 1):
+        k.icicles((s * 1.215, 2.50, -2.85), (s * 1.215, 2.50, 2.85), .26, f"{key}{s}", .13, .55)
 
 
-def container_blue(k): _container(k, CONTAINER_BLUE, "blue", .26)
+def container_red(k): _container(k, CONTAINER_RED, "red", .36); _landed(k, "lr")
 
 
-def container_white(k): _container(k, CONTAINER_WHITE, "white", .28)
+def container_blue(k): _container(k, CONTAINER_BLUE, "blue", .32); _landed(k, "lb")
+
+
+def container_white(k): _container(k, CONTAINER_WHITE, "white", .36); _landed(k, "lw")
 
 
 def container_stack(k):
@@ -549,7 +333,16 @@ def container_stack(k):
     for x, y, z, yaw, tint, key in ((-1.32, 0, .05, .5, (.16, .29, .24), "a"), (1.30, 0, -.10, -.4, CONTAINER_RED, "b"),
                                     (-1.25, 2.6, -.14, -.9, (.70, .34, .10), "c"), (1.36, 2.6, .16, 181.1, CONTAINER_BLUE, "d")):
         with k.at((x, y, z), yaw=yaw):
-            _container(k, tint, key, .24 + .12 * k.rand(key + "w"))
+            _container(k, tint, key, .28 + .14 * k.rand(key + "w"))
+            if y and k.detail == 0:
+                for s in (-1, 1):
+                    k.icicles((s * 1.215, 2.50, -2.85), (s * 1.215, 2.50, 2.85), .26, f"{key}{s}", .13, .55)
+    if k.detail < 2:                                                   # crossed lashing rods with turnbuckles at the door end
+        for x in (-1.28, 1.32):
+            for s in (-1, 1):
+                a, b = np.array([x + s * 1.12, .10, -3.22]), np.array([x - s * 1.06, 2.70, -3.24]); m = a + (b - a) * .30
+                k.pipe([a, b], .014, "metal", GALV, .5, _lod(k, 6, 3), caps=False); k.pipe([a + (b - a) * .06, m], .030, "painted-steel", RUST, .7, _lod(k, 7, 3))
+    _drift(k, [(2.75, 0, -2.6), (2.72, 0, .3), (2.8, 0, 2.6), (2.2, 0, 3.4), (.2, 0, 3.35)], .8, .36, "stackbank")
 
 
 # ---- fuel ----------------------------------------------------------------------------------------------------------
@@ -885,6 +678,18 @@ def lamp_post(k):
         t = np.linspace(0, 1, _lod(k, 17, 6, 3))[:, None]
         k.pipe(a + (b - a) * t - np.array([0, 1, 0]) * 4 * t * (1 - t) * .62, _lod(k, .013, .014, .02), "moulded", BLACK, .2, _lod(k, 5, 3, 3),
                caps=False)
+    if d == 0:
+        for i, x in enumerate((-6.0, 6.0)):                            # ice under the arms, straps, a number plate
+            k.icicles((x, H - .51, -.82), (x, H - .51, .82), .24, f"arm{i}", .08, .8)
+            for y in (.5, .62):
+                k.lathe([(.146, y), (.156, y), (.156, y + .035), (.146, y + .035)], "metal", GALV, .6, 14, (x - .012 * y, 0, 0))
+        k.icicles((-6.0, 6.52, -1.25), (-6.0, 6.50, -2.3), .20, "head", .06, .8); k.icicles((-6.0, 6.1, -.5), (-6.0, 6.5, -1.2), .12, "bow", .07, .7)
+        _hawser(k, [(-5.93, 6.9, .10), (-5.9, 5.0, .16), (-5.88, 3.0, .17), (-5.87, 1.9, .165)], .012, BLACK)                    # service cable to the fuse box
+        k.box((-5.87, 1.62, .20), (.26, .42, .15), "painted-steel", (.50, .53, .52), .5); k.box((-5.87, 1.85, .21), (.30, .03, .20), "painted-steel", (.50, .53, .52), .5)
+        k.pipe([(-5.87, 1.41, .19), (-5.87, -.2, .19)], .025, "metal", GALV, .5, 6)
+        for q in (.5, 1.2):
+            k.box((-5.87, q, .175), (.12, .03, .07), "metal", GALV, .5)
+    _drift(k, [(-6.5, 0, .25), (-6.0, 0, .32), (-5.5, 0, .1)], .7, .30, "lpa"); _drift(k, [(5.6, 0, .3), (6.1, 0, .25), (6.5, 0, -.1)], .7, .26, "lpb")
     a, b = np.array([6.12, 6.5, 0]), np.array([9.0, .25, 0])           # stay
     k.pipe([a, b], _lod(k, .01, .012, .016), "metal", GALV, .4, _lod(k, 5, 3, 3), caps=False)
     k.box((9.05, -.55, 0), (.4, 1.7, .4), "concrete", CONC, .4)
@@ -971,6 +776,19 @@ def drying_rack(k):
         for i in range(4):
             a, b = -X + i * X / 2, -X + (i + 1) * X / 2; a, b = (a, b) if (i + (s > 0)) % 2 else (b, a)
             _pole(k, (a, .3, s * (Z * 1.04 + .1)), (b, y2 - .2, s * (Z + .1)), .042, f"x{s}{i}")
+    if d == 0:
+        for j, z in enumerate((-Z + .1, 0, Z - .1)):                    # ice on the cross poles, tails of the lashings
+            k.icicles((-X, y2 - .03, z), (X, y2 - .03, z), .24, f"r1{j}", .12, .6); k.icicles((-X, y1 - .03, z), (X, y1 - .03, z), .20, f"r2{j}", .16, .5)
+        for i in range(5):
+            x = -X + i * X / 2
+            for j, z in enumerate((-Z, Z)):
+                k.pipe(_curve([(x + .09, y1 - .10, z), (x + .13 + k.rand(f"ta{i}{j}", 0, .06), y1 - .32, z + .03), (x + .10, y1 - .55 - k.rand(f"tl{i}{j}", 0, .3), z + k.rand(f"tz{i}{j}", -.06, .06))], 3), .008,
+                       "moulded", (.22, .38, .46), .4, 4)
+        for i, (x, z) in enumerate(((-3.4, -2.6), (-1.2, .2), (2.6, 2.6))):                                        # spare line hung up in hanks
+            for q in range(3):
+                _torus(k, (x + .02 * q, y1 - .33, z), (.3, 0, 1), .25 + .012 * q, .009, (.24, .42, .50), .4, sides=(14,))
+    for i, x in enumerate((-X, -X / 2, X / 2, X)):                      # drifts at the feet
+        _drift(k, [(x - .55, 0, -Z - .1), (x, 0, -Z - .22), (x + .6, 0, -Z - .05)], .6, .22, f"dr{i}"); _drift(k, [(x - .5, 0, Z + .1), (x, 0, Z + .2), (x + .5, 0, Z)], .6, .20, f"ds{i}")
     # loose poles that carry the fish
     n = 24
     for t, y in enumerate((y2, y1)):
@@ -1075,6 +893,10 @@ def crates_pile(k):
     if d < 2:
         with k.at((-1.62, 1.29, .95), yaw=2):
             _coil(k, (0, .0, 0), .19, 5, .014, (.18, .38, .50), "c2")
+    if d == 0:                                                         # lashing over the pallet load, frost on the rims
+        _hawser(k, [(-1.98, .10, .72), (-1.94, .66, .74), (-1.90, 1.24, .80), (-1.36, 1.30, .84), (-.83, 1.02, .80), (-.80, .50, .74), (-.78, .10, .72)], .010, (.80, .42, .10))
+        k.icicles((-1.36, .855, .52), (-.84, .855, .52), .12, "cr1", .06, .8); k.icicles((-1.88, 1.04, .54), (-1.38, 1.04, .54), .12, "cr2", .06, .8); k.icicles((-.30, 1.13, .53), (.26, 1.13, .53), .14, "cr3", .06, .8)
+    _drift(k, [(-2.05, 0, 1.25), (-.6, 0, 1.52), (.9, 0, 1.55), (1.9, 0, 1.40)], .7, .30, "crb"); _drift(k, [(2.02, 0, 1.0), (2.05, 0, .0)], .5, .20, "crc")
 
 
 def snowmobile_sled(k):
@@ -1246,23 +1068,16 @@ def _qamutik(k):
 
 
 # ---- water ---------------------------------------------------------------------------------------------------------
-def _bollard(k, x, y, z, tint=(.13, .13, .14), s=1.0):
-    full = [(.24, 0), (.24, .04), (.13, .07), (.115, .28), (.19, .36), (.20, .42), (.15, .47), (0, .49)]
-    k.lathe([(r * s, h * s) for r, h in (full if k.detail == 0 else [full[0], full[3], full[5], full[7]] if k.detail == 1 else [(.17, 0), (.17, .45),
-            (0, .45)])],
-            "painted-steel", tint, .5, _lod(k, 16, 7, 4), (x, y, z))
-
-
 def jetty_timber(k):
     """Timber pier, 24 m from the shore (+Z) to a T-head; deck at 1.8 m."""
-    d = k.detail; Y, W = 1.8, 4.0; pile, plank = (.46, .40, .34), (.74, .70, .64)
+    d = k.detail; Y, W = 1.8, 4.0; pile, plank = (.46, .40, .34), (.74, .70, .64); steel = "painted-steel"
     rows = [(z, (-1.65, 1.65)) for z in (11.2, 8.2, 5.2, 2.2, -.8, -3.8, -6.8)] + [(z, (-5.5, -1.9, 1.9, 5.5)) for z in (-8.35, -11.55)]
     for i, (z, xs) in enumerate(rows):
         for j, x in enumerate(xs):
-            lx = k.rand(f"l{i}{j}", -.10, .10)
+            lx, lz = k.rand(f"l{i}{j}", -.10, .10), k.rand(f"m{i}{j}", -.1, .1); r = .15 * k.rand(f"r{i}{j}", .92, 1.1)
             with _grain(k, f"{i}{j}"):
-                k.pipe([(x + lx, -6.2, z + k.rand(f"m{i}{j}", -.1, .1)), (x, Y - .52, z)], .15 * k.rand(f"r{i}{j}", .92, 1.1), "timber", pile, .55,
-                       _lod(k, 12, 6, 4), caps=d == 0)
+                k.pipe([(x + lx, -6.2, z + lz), (x, Y - .52, z)], r, "timber", pile, .55, _lod(k, 12, 6, 4), caps=d == 0)
+            q = (Y - .52) / (Y - .52 + 6.2); _ringed(k, x + lx * q, z + lz * q, r, f"ring{i}{j}", .26)
         wide = xs[-1] + .3
         for s in ((-.19, .19) if d == 0 else (0,)):                     # pair of cap beams bolted to the piles
             k.box((0, Y - .52, z + s), (2 * wide, .28, .13 if d == 0 else .4), "timber", pile, .5, along="x")
@@ -1273,42 +1088,86 @@ def jetty_timber(k):
         if d == 0:
             for x in xs:
                 for s in (-1, 1):
-                    k.cylinder((x, Y - .52, z + s * .25), (x, Y - .52, z + s * .285), .028, "painted-steel", RUST, .7, 6)
+                    for y in (Y - .46, Y - .59):
+                        k.cylinder((x + .05 * (y < Y - .5), y, z + s * .25), (x + .05 * (y < Y - .5), y, z + s * .262), .045, steel, RUST, .8, 8)
+                        k.cylinder((x + .05 * (y < Y - .5), y, z + s * .26), (x + .05 * (y < Y - .5), y, z + s * .30), .026, steel, RUST, .8, 6)
+            for a, b in zip(xs, xs[1:]):                               # through bolts where the braces cross and end
+                for x, y, s in (((a + b) / 2, (Y - 1.65) / 2, 1), ((a + b) / 2, (Y - 1.65) / 2, -1), (a + .08, Y - .80, 1), (b - .08, Y - .80, -1)):
+                    k.cylinder((x, y, z + s * .235), (x, y, z + s * .26), .045, steel, RUST, .8, 8); k.cylinder((x, y, z + s * .26), (x, y, z + s * .29), .024, steel, RUST, .8, 6)
+            k.icicles((-wide, Y - .66, z - .22), (wide, Y - .66, z - .22), .34, f"cap{i}", .10, .7)
     if d < 2:
         for s in (-1, 1):
             for i in range(0, 6, 1):
                 z0, z1 = 11.2 - 3 * i, 8.2 - 3 * i; a, b = (-1.0, Y - .8) if i % 2 else (Y - .8, -1.0)
                 k.beam((s * 1.86, a, z0), (s * 1.86, b, z1), .07, .16, "timber", pile, .55)
+                if d == 0:
+                    top = z0 if a > b else z1; k.cylinder((s * 1.90, Y - .84, top + .06 * (1 if top == z1 else -1)), (s * 1.93, Y - .84, top + .06 * (1 if top == z1 else -1)), .042, steel, RUST, .8, 8)
     for x in _lod(k, (-1.7, -.6, .6, 1.7), (-1.7, 1.7), (-1.7, 1.7)):   # stringers
         k.box((x, Y - .23, 2.1), (.14, .30, 19.9), "timber", (.52, .46, .40), .5, along="z")
+        k.icicles((x * 1.03, Y - .385, 11.9), (x * 1.03, Y - .385, -7.6), .42, f"str{x}", .13, .6) if abs(x) > 1 else None
     for z in _lod(k, (-8.35, -9.4, -10.5, -11.55), (-8.35, -11.55), (-8.35, -11.55)):
         k.box((0, Y - .23, z), (11.9, .30, .14), "timber", (.52, .46, .40), .5, along="x")
+        k.icicles((-5.9, Y - .385, z - .04), (5.9, Y - .385, z - .04), .40, f"head{z}", .12, .65)
+
+    # one trodden path down the middle that spreads to the bollards and the ladder of the head; drifts lie along the toe rails
+    def depth(x, z):
+        n = lambda sx, sz, i: fbm(x / sx, z / sz, 800 + i, 4); head = smoothstep(-6.6, -8.8, z)
+        q = np.abs(x - .25 * n(9, 4, 1) - .12 * n(9, 1.1, 2) - .1); across = np.hypot((x + .3) / 4.4, (z + 9.75 + .3 * n(1.6, 1, 3)) / .85)
+        way = np.maximum(smoothstep(.72, .30, q) * smoothstep(-11.4, -10.6, z), head * smoothstep(1.15, .75, across))
+        h = .045 + .06 * n(1.1, 1.5, 4) + .03 * n(.35, .4, 5) - .115 * way * (1 + .6 * n(.6, .5, 6))
+        h = h + .15 * _bump(np.abs(x), 1.72, .32) * (1 + 1.2 * n(1.5, 2.2, 7)) * (1 - head) + .16 * _bump(z, -11.7, .40) * (1 + 1.2 * n(1.8, 1, 8)) * head
+        h = h + .14 * _bump(np.abs(x), 5.7, .35) * head * (1 + n(1, 1, 9)); step = np.hypot((np.mod(x * 3.1 + 40, 1) - .5), (np.mod(z * 1.45 + .5 * np.floor(x * 3.1) + 40, 1) - .5))
+        h = h - .035 * smoothstep(.34, .12, step) * smoothstep(1.25, .55, q) * smoothstep(-.02, .03, h)                    # single footprints beside it
+        return _cleared(h, x, z, [(s * 1.5, zz, .34) for s in (-1, 1) for zz in (4, -4)] + [(x0, -11.35, .36) for x0 in (-5.4, 0, 5.4)] + [(1.9, -5.3, .5), (1.85, -11.8, .55), (4.9, -8.6, .4)])
+    bare = lambda x, z: _lying(depth(x, z) + .012)
     # deck
+    new = (.98, .84, .62)
     if d == 0:
         p = .205; n = int((12 + 7.85) / p)
-        for i in range(n):
-            key = f"p{i}"; g = k.rand(key + "g", .86, 1.08); h = k.rand(key + "h", -.006, .006)
-            k.box((k.rand(key, -.03, .03), Y - .035 + h, 12 - (i + .5) * p), (W + k.rand(key + "w", -.05, .08), .06, p - .018), "timber",
-                  tuple(c * g for c in plank), .5, along="x", cell=2.1)
-        n = int(12.1 / p)
-        for i in range(n):
-            key = f"t{i}"; g = k.rand(key + "g", .86, 1.08)
-            k.box((-6.05 + (i + .5) * p, Y - .035 + k.rand(key + "h", -.006, .006), -9.95), (p - .018, .06, 4.1 + k.rand(key + "w", -.04, .06)),
-                  "timber", tuple(c * g for c in plank), .5, along="z", cell=2.1)
+        with _settled(k, bare, lambda x, z: 1 - .22 * smoothstep(-.02, -.07, depth(x, z))):
+            for i in range(n):
+                key = f"p{i}"; g = k.rand(key + "g", .80, 1.08); h = k.rand(key + "h", -.008, .008); fresh = i in (17, 18, 41, 70); z = 12 - (i + .5) * p
+                k.box((k.rand(key, -.04, .04), Y - .035 + h, z), (W + k.rand(key + "w", -.07, .10), .06, p - k.rand(key + "gap", .012, .026)), "timber",
+                      tuple(c * (1 if fresh else g) for c in (new if fresh else plank)), .25 if fresh else .55, along="x", cell=.42)
+            n = int(12.1 / p)
+            for i in range(n):
+                key = f"t{i}"; g = k.rand(key + "g", .80, 1.08); fresh = i in (9, 36, 37)
+                k.box((-6.05 + (i + .5) * p, Y - .035 + k.rand(key + "h", -.008, .008), -9.95), (p - k.rand(key + "gap", .012, .026), .06, 4.1 + k.rand(key + "w", -.05, .08)),
+                      "timber", tuple(c * (1 if fresh else g) for c in (new if fresh else plank)), .25 if fresh else .55, along="z", cell=.42)
+        for i in range(96):                                            # spike heads over the outer stringers, in the trodden part only
+            z = 12 - (i + .5) * p
+            for x in (-.6, .6):
+                if float(depth(np.array([[x]]), np.array([[z]]))[0, 0]) < -.03:
+                    k.cylinder((x + k.rand(f"sp{i}{x}", -.02, .02), Y - .006, z), (x, Y + .004, z), .013, steel, RUST, .8, 5)
     else:
-        k.box((0, Y - .035, 2.08), (W, .06, 19.84), "timber", plank, .5, along="x")
-        k.box((0, Y - .035, -9.95), (12.1, .06, 4.1), "timber", plank, .5, along="z")
+        with _settled(k, bare):
+            k.box((0, Y - .035, 2.08), (W, .06, 19.84), "timber", plank, .5, along="x", cell=_lod(k, 1, .8, 1.1)); k.box((0, Y - .035, -9.95), (12.1, .06, 4.1), "timber", plank, .5, along="z", cell=_lod(k, 1, .8, 1.1))
+    _snowfield(k, _lines(-1.86, 1.86, _lod(k, .11, .45)), _lines(-7.9, 11.95, _lod(k, .16, .8)), Y - .004, depth)
+    _snowfield(k, _lines(-5.88, 5.88, _lod(k, .16, .7)), _lines(-11.88, -7.9, _lod(k, .13, .6)), Y - .004, depth)
     # toe rails on blocks
     edges = [((s * 1.9, 11.9), (s * 1.9, -7.8)) for s in (-1, 1)] + [((s * 2.1, -7.95), (s * 5.95, -7.95)) for s in (-1, 1)] + [((s * 5.95, -8.1),
             (s * 5.95, -11.9)) for s in (-1, 1)] + [((-5.8, -11.93), (5.8, -11.93))]
-    for (x0, a), (x1, b) in edges:
-        k.beam((x0, Y + .17, a), (x1, Y + .17, b), .14, .14, "timber", (.62, .57, .50), .5)
-        L = np.hypot(x1 - x0, b - a); m = int(L / 1.6)
+    for e, ((x0, a), (x1, b)) in enumerate(edges):
+        L = np.hypot(x1 - x0, b - a); m = int(L / 1.6); parts = max(1, round(L / 5)) if d == 0 else 1
+        for i in range(parts):                                         # scarfed lengths, one of them renewed
+            p0, p1 = ((x0 + (x1 - x0) * t, Y + .17, a + (b - a) * t) for t in (i / parts + .001, (i + 1) / parts - .001)); fresh = (e, i) == (1, 2)
+            k.beam(p0, p1, .14, .14, "timber", new if fresh else (.62, .57, .50), .3 if fresh else .5)
+            if d == 0:                                                 # edges chafed pale by ropes and boots
+                o = np.array([(b - a) / L, 0, -(x1 - x0) / L]) * .062
+                for q in (-1, 1):
+                    k.beam(np.array(p0) + q * o + (0, .060, 0), np.array(p1) + q * o + (0, .060, 0), .030, .030, "timber", (.92, .84, .72), .35, up=(q * o[0], .062, q * o[2]))
         for i in range(m + 1 if d == 0 else 0):
-            t = (.2 + i * (L - .4) / m) / L
-            k.box((x0 + (x1 - x0) * t, Y + .045, a + (b - a) * t), (.14, .11, .3) if x0 == x1 else (.3, .11, .14), "timber", (.55, .5, .44), .5)
-    for x, z in ((-1.5, 4), (1.5, 4), (-1.5, -4.0), (1.5, -4.0), (-5.4, -11.35), (0, -11.35), (5.4, -11.35)):
-        _bollard(k, x, Y, z)
+            t = (.2 + i * (L - .4) / m) / L; x, z = x0 + (x1 - x0) * t, a + (b - a) * t
+            k.box((x, Y + .045, z), (.14, .11, .3) if x0 == x1 else (.3, .11, .14), "timber", (.55, .5, .44), .5)
+            k.cylinder((x, Y + .235, z), (x, Y + .258, z), .030, steel, RUST, .8, 6)
+        k.icicles((x0, Y - .07, a), (x1, Y - .07, b), .24, f"rail{e}", .16, .5)
+    ropes = {(-1.5, -4.0): 3, (1.5, 4): 3, (5.4, -11.35): 3, (-5.4, -11.35): 2}
+    for i, (x, z) in enumerate(((-1.5, 4), (1.5, 4), (-1.5, -4.0), (1.5, -4.0), (-5.4, -11.35), (0, -11.35), (5.4, -11.35))):
+        _bollard(k, x, Y, z, (.13, .13, .14), 1, ropes.get((x, z), 0), f"b{i}")
+    y = Y + .22                                                       # lines over the toe rail and down into the water
+    _hawser(k, [(-1.40, y, -4.15), (-1.63, y, -4.12), (-1.93, Y + .265, -3.7), (-2.12, 1.45, -3.45), (-2.30, .75, -3.1), (-2.45, .1, -2.8), (-2.55, -.9, -2.5)])
+    _hawser(k, [(1.40, y, 4.15), (1.63, y, 4.12), (1.93, Y + .265, 4.6), (2.12, 1.45, 4.9), (2.32, .75, 5.3), (2.45, .1, 5.7), (2.55, -.9, 6.1)])
+    _hawser(k, [(5.26, y, -11.25), (5.28, y, -11.5), (4.6, Y + .265, -11.95), (4.1, 1.55, -12.4), (3.7, .8, -12.52), (3.55, .1, -12.55), (3.5, -.9, -12.6)])
     # fenders and ladders
     with k.using(snow=.5):
         for i, x in enumerate((-4.7, -2.8, -.95, .95, 2.8, 4.7)):
@@ -1316,183 +1175,317 @@ def jetty_timber(k):
         for s in (-1, 1):
             for z in (-9.2, -10.9):
                 _tyre(k, (s * 6.24, .85, z), (1, 0, 0), .47, Y - .02) if d < 2 else None
-        for x in (-3.75, 0, 3.75) if d < 2 else ():                      # rubbing timbers
-            k.box((x, .1, -12.12), (.24, 3.2, .2), "timber", (.42, .37, .32), .6, along="y")
+        for i, x in enumerate((-3.75, 0, 3.75) if d < 2 else ()):         # rubbing timbers with a steel strap
+            k.box((x, .1, -12.12), (.24, 3.2, .2), "timber", (.50, .44, .38), .6, along="y"); k.box((x, 1.35, -12.13), (.27, .07, .215), steel, RUST, .8)
+            _ringed(k, x, -12.10, .15, f"rub{i}", .20, False)
     for x, z, yaw in ((2.06, -5.3, 90), (1.85, -12.12, 180)):
         with k.at((x, 0, z), yaw=yaw):
             with k.at((0, 0, .06)):
                 _ladder(k, -1.6, Y + .05, .45, (.55, .54, .52), .026, hoop=.95 if d < 2 else 0)
-    # lamp at the head
+                k.icicles((-.2, .62, 0), (.2, .62, 0), .25, f"lad{z}", .06, .8); k.icicles((-.2, 1.23, 0), (.2, 1.23, 0), .2, f"lae{z}", .06, .7)
+    # lamp at the head: an enamelled shade on a bracket
     k.box((4.9, Y + .06, -8.6), (.36, .12, .36), "concrete", CONC, .3) if d < 2 else None
-    k.lathe([(.07, 0), (.05, 3.4), (.05, 3.7), (0, 3.7)], "painted-steel", (.16, .24, .22), .35, _lod(k, 10, 5, 3), (4.9, Y, -8.6))
-    k.lathe([(0, 3.62), (.07, 3.62), (.13, 3.95), (0, 3.95)], "glass", (.70, .62, .44), .6, _lod(k, 12, 6, 4), (4.9, Y, -8.6))
-    k.lathe([(0, 3.94), (.24, 3.94), (.2, 4.0), (.06, 4.12), (0, 4.14)] if d == 0 else [(0, 3.94), (.24, 3.94), (0, 4.14)], "painted-steel",
-            (.16, .24, .22), .35, _lod(k, 16, 7, 4), (4.9, Y, -8.6))
+    green = (.13, .22, .19)
+    k.lathe([(.085, .12), (.085, .9), (.06, .95), (.045, 3.95), (0, 3.97)] if d == 0 else [(.07, 0), (.05, 3.95), (0, 3.95)], steel, green, .4, _lod(k, 12, 5, 3), (4.9, Y, -8.6))
+    k.pipe(_curve([(4.9, Y + 3.55, -8.6), (4.9, Y + 4.05, -8.72), (4.9, Y + 4.12, -9.1), (4.9, Y + 3.98, -9.34)], _lod(k, 5, 2, 1)), .024, steel, green, .4, _lod(k, 8, 3, 3))
+    with k.at((4.9, Y + 3.98, -9.36)):
+        k.lathe([(.27, -.21), (.285, -.22), (.27, -.19), (.17, -.10), (.075, -.05), (.07, .03), (0, .05)] if d == 0 else [(.28, -.21), (.07, -.05), (0, .05)], steel, green, .4, _lod(k, 22, 8, 4))
+        k.lathe([(0, -.27), (.06, -.25), (.085, -.18), (.06, -.10)], "glass", (.85, .80, .66), .95, _lod(k, 12, 6, 4))
+        if d == 0:
+            for a in range(6):                                         # wire guard
+                k.pipe(_curve([(.10 * np.cos(a * np.pi / 3), -.10, .10 * np.sin(a * np.pi / 3)), (.11 * np.cos(a * np.pi / 3), -.21, .11 * np.sin(a * np.pi / 3)), (0, -.30, 0)], 3), .005, "metal", GALV, .4, 3)
+            k.icicles((-.22, -.215, -.12), (.22, -.215, -.12), .14, "lamp", .05, .8)
     # gear left on the deck
     if d < 2:
-        _coil(k, (-4.7, Y, -10.9), .33, 9, .024, ROPE); _coil(k, (.55, Y, -11.0), .24, 6, .02, (.20, .36, .42), "j2")
-        _buoy(k, (-5.35, Y + .2, -9.3), .2, ORANGE, (.5, .6, .4))
+        _coil(k, (-4.7, Y, -10.9), .36, 9, .024, ROPE); _coil(k, (.62, Y, -10.95), .26, 6, .02, (.20, .36, .42), "j2"); _coil(k, (-1.35, Y, 6.4), .30, 7, .022, ROPE, "j3")
+        _buoy(k, (-5.35, Y + .2, -9.3), .2, ORANGE, (.5, .6, .4)); _buoy(k, (-5.2, Y + .17, -9.72), .17, (.74, .20, .12), (-.3, .5, .8))
+        _pallet(k, (3.35, Y, -8.75), 7, "jp")
     if d == 0:
         with k.at((-4.5, Y, -8.75), yaw=6):
             for i in range(3):
                 _tub(k, (0, i * .278, 0), (.84, .29, .56), ((.13, .30, .47), (.60, .63, .64), (.13, .30, .47))[i])
         with k.at((-3.5, Y, -8.75), yaw=-12):
             _tub(k, (0, 0, 0), (.84, .29, .56), (.74, .56, .16), fill=True)
-        with k.at((4.9, Y + 1.25, -8.72), yaw=180):                   # life ring
-            k.box((0, 0, .02), (.6, .75, .04), "painted-boards", (.80, .80, .77), .3)
-            for i in range(8):
-                a = np.linspace(i, i + 1, 4) * np.pi / 4
-                k.pipe([(.24 * np.cos(q), .24 * np.sin(q), .1) for q in a], .055, "moulded", (.80, .20, .08) if i % 2 else (.86, .86, .83), .25, 8)
+        with k.at((3.35, Y + .144, -8.75), yaw=9):                     # lobster creels lashed to a pallet
+            for x, y in ((-.28, 0), (.28, 0), (.02, .40)):
+                _creel(k, x, y)
+            _hawser(k, [(-.62, .0, -.1), (-.60, .42, -.1), (-.2, .80, -.08), (.25, .80, -.08), (.62, .40, -.1), (.63, .0, -.1)], .009, (.18, .38, .50))
+        _life_ring(k, 4.9, Y + 1.25, -8.72, 180)
+
+
+def _creel(k, x, y):
+    """Netted crab pot, 0.75 m long on Z, with half-round hoops."""
+    t = np.linspace(0, np.pi, 9); arch = lambda z, r=.0: [(x + (.25 + r) * np.cos(a), y + .05 + (.34 + r) * np.sin(a), z) for a in t]
+    k.box((x, y + .025, 0), (.52, .04, .76), "timber", (.62, .54, .44), .5, along="z")
+    for z in (-.36, 0, .36):
+        k.pipe(arch(z), .014, "moulded", (.24, .24, .23), .5, 5)
+    net = (.12, .30, .28)
+    for i in range(9):                                                 # slack netting between the hoops
+        k.pipe([(x + .25 * np.cos(t[i]), y + .05 + .34 * np.sin(t[i]), z) for z in (-.36, .36)], .006, "moulded", net, .5, 3, caps=False)
+    for z in np.linspace(-.30, .30, 7):
+        k.pipe(arch(z, -.012), .006, "moulded", net, .5, 3, caps=False)
+    for z in (-.36, .36):
+        for q in (-.12, 0, .12):
+            k.pipe([(x + q, y + .05, z), (x + q, y + .05 + .34 * np.sqrt(1 - (q / .25) ** 2), z)], .006, "moulded", net, .5, 3, caps=False)
+        k.pipe([(x - .22, y + .20, z), (x + .22, y + .20, z)], .006, "moulded", net, .5, 3, caps=False)
 
 
 def jetty_concrete(k):
     """Concrete quay, 30 m along Z and 9 m wide, solid to the sea bed; deck at 1.8 m."""
-    d = k.detail; Y, X, Z, B = 1.8, 4.5, 15.0, -7.0; m = 5; L = 2 * Z / m; face = (.72, .71, .68); slot = (-.36, .36, -1.9, .42)
+    d = k.detail; Y, X, Z, B = QUAY, 4.5, 15.0, BED; face = (.72, .71, .68)
+    # what hangs where on the two long sides, by z
+    ladders = {-1: (-6.0, 6.0), 1: (-12.0, 0.0)}
+    panels = {-1: (-12.6, -2.7, 2.5, 12.2), 1: (-8.7, -3.6, 4.4, 12.2)}; tyres = {-1: (-9.2, .0, 8.9), 1: (-5.95, 2.1, 8.6)}
+    drains = {-1: (-10.9, -4.3, 10.4), 1: (-6.95, 6.3, 10.3)}; rods = [-13.6 + 1.7 * i for i in range(17)]
     if d < 2:
-        k.box((0, (Y - .12 + B) / 2, 0), (2 * X - 1.0, Y - .12 - B, 2 * Z - 1.0), "concrete", (.42, .41, .39), .5, cell=9)
-        for i in range(m):                                             # cast sections with open joints
-            zc = -Z + L * (i + .5); half = L / 2 - .02
-            for s in (-1, 1):
-                ladder = (i in (1, 3) and s < 0) or (i in (0, 2) and s > 0)
-                with k.at((s * X, B, zc), yaw=90 * s):
-                    hole = [(half + slot[0], slot[2] - B, half + slot[1], Y - B)] if ladder else ()
-                    k.panel((-half, 0, 0), (half, 0, 0), (-half, Y - B, 0), "concrete", face, .35, holes=hole)
-                    for e in (-1, 1):                                  # cheeks of the joint
-                        if abs(zc - s * e * half) > Z - .1:
-                            continue
-                        with k.at((e * half, 0, 0), yaw=90 * e):
-                            k.panel((0, 0, 0), (.5, 0, 0), (0, Y - B, 0), "concrete", (.5, .49, .47), .4) if e > 0 else k.panel((-.5, 0, 0),
-                                    (0, 0, 0), (-.5, Y - B, 0), "concrete", (.5, .49, .47), .4)
-                    if ladder:
-                        with k.at((0, -B, 0)):
-                            _recess(k, slot[0], slot[2], slot[1], Y, slot[3], "concrete", (.5, .49, .46), .45, skip="t")
-                            with k.at((0, 0, -.10)):
-                                _ladder(k, slot[2] + .1, Y - .06, .46, (.62, .56, .30), .026)
-            holes = [(0 if s < 0 else 2 * X - slot[3], half + slot[0], slot[3] if s < 0 else 2 * X, half + slot[1]) for s,
-                     on in ((-1, i in (1, 3)), (1, i in (0, 2))) if on]
-            k.panel((-X, Y, zc + half), (X, Y, zc + half), (-X, Y, zc - half), "concrete", CONC, .3, holes=holes)
         for s in (-1, 1):
-            with k.at((0, B, s * (Z - .02)), yaw=0 if s > 0 else 180):
-                k.panel((-X, 0, 0), (X, 0, 0), (-X, Y - B, 0), "concrete", face, .35)
-        k.panel((-X, B, -Z), (X, B, -Z), (-X, B, Z), "concrete", face, .4, cell=9)
+            u = lambda z: -s * z                                       # along the wall in its own frame, whose +Z is the water
+            niche = [u(z) for z in ladders[s]]; sites = [(u(z), .92, 1.0) for z in drains[s]]
+            taken = [*ladders[s], *panels[s], *drains[s]]; plates = [u(z) for z in rods if min(abs(z - q) for q in taken) > .75]
+            joints = [-9.0, -3.0, 3.0, 9.0]; marks = [(q, .82, .55) for q in plates]
+            with k.at((s * X, 0, 0), yaw=90 * s):
+                lines = [q + e for q in niche for e in (-.36, .36)] + [j + e for j in joints for e in (-.05, -.018, .018, .05)] + (_stain_lines(sites + marks) if d == 0 else [])
+                us = _lines(-Z, Z, _lod(k, .45, 1.5), lines); vs = np.array([B, -1.9, -.7, -.3, 0, .3, .6, .82, .92, 1.15, Y - .48] if d == 0 else [B, -1.9, .2, Y - .48])
+                gap = lambda q: np.min([np.abs(q - j) for j in joints], axis=0)
+                stained = _stained(sites + marks, face, 40 + s, 99)
+                with k.at((0, 0, -.08)):
+                    _sheet(k, (0, 0, 0), (1, 0, 0), (0, 1, 0), us, vs, "concrete", lambda q, v: stained(q, v) * (1 - .5 * (gap(q) < .03))[..., None], .4,
+                           lambda q, v: -.05 * (gap(q) < .03), None, lambda q, v: ~((np.min([np.abs(q - n) for n in niche], axis=0) < .36) & (v > -1.9)))
+                    _collar(k, Z, f"jc{s}", None, [(n, .47) for n in niche])
+                    for q in plates if d == 0 else ():
+                        _rod_plate(k, q, .82)
+                    for i, (q, v, _) in enumerate(sites):
+                        _drain(k, q, v, .12, f"jd{s}{i}")
+                _cope(k, list(zip([-Z] + [n + .345 for n in sorted(niche)], [n - .345 for n in sorted(niche)] + [Z])), Y, .5, .42, f"jc{s}")
+                for i, n in enumerate(niche):
+                    _wall_ladder(k, n, -1.9, Y, key=f"jl{s}{i}")
+                for i, z in enumerate(panels[s]):
+                    _panel_fender(k, u(z), -.45, 1.30, 1.05, f"jp{s}{i}")
+                for i, z in enumerate(tyres[s]):
+                    _great_tyre(k, u(z), .62 + k.rand(f"jt{s}{i}", -.06, .08), -.08, .64, 1.54, f"jt{s}{i}")
+        for s in (-1, 1):                                              # sea end and shore end
+            with k.at((0, 0, s * Z), yaw=0 if s > 0 else 180):
+                us = _lines(-X, X, _lod(k, .45, 1.5)); vs = np.array([B, -1.0, -.3, .3, .8, Y - .48] if d == 0 else [B, .3, Y - .48])
+                _sheet(k, (0, 0, -.02), (1, 0, 0), (0, 1, 0), us, vs, "concrete", _stained([], face, 50 + s, 99), .4)
+                _cope(k, ((-X, X),), Y, .5, .42, f"je{s}")
+                with k.at((0, 0, -.02)):
+                    _collar(k, X, f"je{s}")
+                if s < 0:
+                    for i, x in enumerate((-3.0, 0, 3.0)):             # long rubber cylinders slung on chains through the bore
+                        k.lathe([(0, .3), (.08, .3), (.08, 0), (.22, .02), (.24, .05), (.24, 1.65), (.22, 1.68), (.08, 1.70), (.08, 1.4), (0, 1.4)] if d == 0 else [(0, 0), (.24, 0), (.24, 1.7), (0, 1.7)], "moulded",
+                                (.105, .105, .11), .65, _lod(k, 18, 6), (x - .85, .72, .25), (1, 0, 0), 40)
+                        for e in (-1, 1):
+                            _eye(k, x + e * 1.15, 1.52, 0, .17); _chain(k, (x + e * 1.13, 1.48, .05), (x + e * .84, .74, .25), .04)
     else:
-        k.box((0, (Y + B) / 2, 0), (2 * X, Y - B, 2 * Z), "concrete", face, .35, cell=11)
-    # kerbs with gaps at the ladders, painted at the sea end
-    gaps = {-1: (-Z + 1.5 * L, -Z + 3.5 * L), 1: (-Z + .5 * L, -Z + 2.5 * L)}
+        k.box((0, (Y + B) / 2, 0), (2 * X, Y - B, 2 * Z), "concrete", (.55, .54, .51), .35, cell=11, skip="+y")
+
+    # deck: a lane ploughed from the shore to the crane and round it, wheel tracks, banks along both kerbs
+    lane = lambda z: np.interp(z, [-14, -11.5, -8, -5, 1, 15], [.2, -.6, -1.05, -.7, .35, .5])
+    digs = [(s * 3.75, z, .36) for s in (-1, 1) for z in (-13.2, -7.4 + s * .8, -.6, 5.6 + s, 11.8)] + [(-3.95, z, .85) for z in ladders[-1]] + [(3.95, z, .85) for z in ladders[1]]
+    digs += [(-3.35, 5.2, .55), (1.9, -8.6, 1.15), (1.35, -7.2, .7), (2.95, 1.15, .75), (-3.2, 4.45, .45), (.1, -13.3, .9)]
+
+    def depth(x, z):
+        n = lambda sx, sz, i: fbm(x / sx, z / sz, 700 + i, 4); q = x - lane(z) - .22 * n(5, 4, 1); side = np.abs(q)
+        way = smoothstep(1.85, 1.45, side) * smoothstep(-14.2, -12.6, z + .8 * n(2, 9, 2)); near = np.abs(x)
+        h = .07 + .075 * n(1.3, 1.9, 3) + .03 * n(.4, .5, 4) - .100 * way
+        h = h + .30 * _bump(near, 3.55, .55) * (1 + 1.1 * n(1.7, 1.6, 5)) * (1 - way) + .10 * _bump(side, 1.95, .22) * (1 + 1.2 * n(.8, .9, 6)) * smoothstep(-13, -12, z)
+        for c, w in ((-.80, .19), (.80, .19), (-.42, .13), (1.12, .13)):                                            # lorry and forklift
+            m = c + .16 * n(7, 9, 7 + int(c * 5)); h = h - .12 * _bump(q, m, w) + .030 * _bump(np.abs(q - m), w * 1.75, .07) * (1 + n(.4, .5, 9))
+        for cx, cz, r in ((-4.0, -9.4, 3.1), (-4.0, -9.4, 2.15), (4.2, 5.2, 3.6), (4.2, 5.2, 2.65)):               # turning in and out of the store and the fish tubs
+            h = h - .11 * _bump(np.hypot(x - cx, z - cz), r, .15) * smoothstep(3.4, 2.6, near)
+        h = h + .16 * _bump(np.hypot(x - 1.9, z + 8.6), 1.55, .30) * (1 + n(.8, .8, 10)) * (1 - way)                # thrown out from the foot of the crane
+        h = np.where(z > 14.2, h * smoothstep(15.0, 14.2, z) - .03 * smoothstep(14.4, 15, z), h)
+        return _cleared(h, x, z, digs)
+    holes = [(s * X - .36 * (s > 0), z - .36, s * X + .36 * (s < 0), z + .36) for s in (-1, 1) for z in ladders[s]] if d < 2 else []
+    hatches = ((.55, 7.9), (-.75, -3.2)); slabs = [-9.0, -3.0, 3.0, 9.0]
+    xs = _lines(-X, X, _lod(k, .125, .45, 1.3), [q for h in holes for q in (h[0], h[2])]); zs = _lines(-Z, Z, _lod(k, .25, .95, 2.6), [q for h in holes for q in (h[1], h[3])] +
+                                                                                             ([j + e for j in slabs for e in (-.05, -.012, .012, .05)] if d == 0 else []))
+    seam = lambda v: (np.min([np.abs(v + j) for j in slabs], axis=0) < .02) & (d == 0)
+
+    def paint(u, v):
+        h = depth(u, -v); wet = smoothstep(-.02, -.075, h); t = .72 + .12 * fbm(u / 3, -v / 3, 720, 3) + .035 * np.sin(np.floor((v + 15) / 6) * 2.3)
+        t = t * (1 - .42 * wet) * (1 - .22 * smoothstep(.1, .5, fbm(u / .9 + 9, -v / .9, 721, 3)) * wet) * (1 - .6 * seam(v))
+        return t[..., None] * np.array([1, .985, .95])
+
+    def open_(u, v):
+        on = np.minimum.reduce([depth(u + a, -v + b) for a in (-.07, .07) for b in (-.14, .14)]) < .05 if d < 2 else np.ones(u.shape, bool)
+        for x0, z0, x1, z1 in holes:
+            on &= ~((u > x0) & (u < x1) & (-v > z0) & (-v < z1))
+        return on
+    _sheet(k, (0, Y, 0), (1, 0, 0), (0, 0, -1), xs, np.sort(-zs), "concrete", paint, .4, lambda u, v: -.03 * seam(v), lambda u, v: _lying(depth(u, -v)), open_)
+    _snowfield(k, xs, zs, Y, depth, holes); _clods(k, depth, Y, 260, (-4.1, -14.6, 4.1, 14), "clod")
+    share = lambda x, z: _lying(depth(x, z))
+    if d < 2:
+        with _settled(k, share):
+            for x, z in hatches:                                       # chequer plate over the valve pits, flush in a frame
+                k.box((x, Y + .004, z), (1.1, .02, 1.1), "metal", (.34, .33, .32), .7, skip="-y", cell=.3)
+                if d == 0:
+                    for a, b, w, l in ((0, -.55, 1.18, .05), (0, .55, 1.18, .05), (-.55, 0, .05, 1.18), (.55, 0, .05, 1.18)):
+                        k.box((x + a, Y + .008, z + b), (w, .02, l), "painted-steel", RUST, .8, skip="-y", cell=.3)
+            k.box((-2.35, Y + .006, 1.0), (.36, .018, 26), "metal", (.40, .40, .39), .6, skip="-y", cell=_lod(k, .5, 2))
+        for i, (x, z, rx, rz) in enumerate(((1.25, 11.0, .24, 1.1), (-.35, 5.4, .22, .8), (-1.6, -7.9, .35, .8), (-.5, -10.9, .8, .4), (.4, -1.2, .26, .6), (2.95, .95, .5, .3))):
+            _puddle(k, x, z, Y, rx, rz, f"jpu{i}")
+
+    # kerbs with gaps at the ladders, striped beside them
     for s in (-1, 1):
-        cuts = [-Z + .0] + [q for g in gaps[s] for q in (g - .6, g + .6)] + [Z] if d < 2 else [-Z, Z]
-        for a, b in zip(cuts[::2], cuts[1::2]):
-            _kerb(k, (s * (X - .16), Y, a), (s * (X - .16), Y, b))
-    _kerb(k, (-X + .34, Y, -Z + .16), (X - .34, Y, -Z + .16))
+        x, a = s * (X - .17), -Z
+        for z in ladders[s] if d < 2 else ():
+            _quay_kerb(k, (x, Y, a), (x, Y, z - 1.62)); _quay_kerb(k, (x, Y, z - 1.6), (x, Y, z - .6), True); _quay_kerb(k, (x, Y, z + .6), (x, Y, z + 1.6), True); a = z + 1.62
+        _quay_kerb(k, (x, Y, a), (x, Y, Z))
+    _quay_kerb(k, (-X + .33, Y, -Z + .17), (X - .33, Y, -Z + .17))
+    moored = {(-1, 1): 3, (-1, 3): 3, (1, 0): 3, (1, 2): 3, (1, 4): 2}
     for s in (-1, 1):
         for i, z in enumerate((-13.2, -7.4 + s * .8, -.6, 5.6 + s, 11.8)):
-            _bollard(k, s * (X - .75), Y, z, (.62, .50, .14) if i == 0 else (.14, .14, .15), 1.15)
-    # fenders: timber posts with rubber cylinders on chains, tyres at the end
-    for s in (-1, 1):
-        for i in range(_lod(k, 5, 5, 0)):
-            for e in (-1.9, 1.9):
-                z = -Z + L * (i + .5) + e; k.box((s * (X + .09), .05, z), (.2, 3.3, .3), "timber", (.40, .35, .30), .6, along="y")
-                if d == 0:
-                    for y in (1.25, -.6):
-                        k.box((s * (X + .195), y, z), (.03, .09, .36), "painted-steel", RUST, .7)
-        for i in range(_lod(k, 5, 5, 0)):
-            z = -Z + L * (i + .5) + .95 * (1 if i % 2 else -1)
-            with k.using(snow=.4):
-                _tyre(k, (s * (X + .17), .72, z), (1, 0, 0), .5, Y - .05)
-    if d < 2:
-        for x in (-3.2, -1.1, 1.1, 3.2):
-            k.pipe([(x - .75, .75, -Z - .22), (x + .75, .75, -Z - .22)], .2, "moulded", (.09, .09, .095), .45, _lod(k, 14, 6))
-            if d == 0:
-                for e in (-1, 1):
-                    k.pipe([(x + e * .75, .75, -Z - .22), (x + e * .95, 1.45, -Z + .0)], .022, "painted-steel", RUST, .7, 5)
+            _bollard(k, s * (X - .75), Y, z, (.60, .46, .12) if i in (0, 3) else (.13, .13, .14), 1.15, moored.get((s, i), 0), f"jb{s}{i}")
+    # lines made fast on the bollards: over the kerb, down the face and away under water, or along to the next bollard
+    for s, z, run in ((-1, -8.2, 1.9), (-1, 4.6, -1.7), (1, -13.2, 1.8), (1, -.6, 1.5), (1, 11.8, -2.2)):
+        g = np.sign(run); x = s * (X - .75); y = Y + .25; c = s * X
+        _hawser(k, [(x - s * .1, y, z - g * .16), (x + s * .13, y, z - g * .12), (c - s * .17, Y + .245, z + run * .22), (c + s * .06, 1.55, z + run * .36), (c + s * .13, .85, z + run * .58),
+                    (c + s * .22, .2, z + run * .74), (c + s * .5, -.9, z + run)])
     with k.at((1.9, Y, -8.6)):
         _harbour_crane(k)
-    # lamps, cabinet, cargo
-    for z in (-12.6, 3.4):
-        with k.at((-3.35, Y, z)):
-            k.lathe([(.16, 0), (.16, .03), (.075, .04), (.05, 5.2), (0, 5.2)] if d == 0 else [(.075, 0), (.05, 5.2), (0, 5.2)], "metal", GALV, .3,
-                    _lod(k, 10, 5, 3))
-            k.pipe([(0, 5.15, 0), (.4, 5.35, 0), (.95, 5.4, 0)], .035, "metal", GALV, .3, _lod(k, 7, 3, 3))
-            k.box((1.15, 5.38, 0), (.6, .09, .26), "moulded", (.5, .52, .52), .3)
-            if d < 2:
-                k.box((1.18, 5.325, 0), (.46, .04, .2), "glass", (.72, .66, .5), .6)
-    if d < 2:                                                          # cable trench and hatches in the deck
-        k.box((-2.35, Y + .012, .6), (.42, .03, 27.4), "metal", (.42, .42, .41), .5, cell=3)
-        for z in (-3.0, 7.6):
-            k.box((.9, Y + .014, z), (1.1, .035, 1.1), "metal", (.46, .46, .45), .55)
-    k.box((-3.35, Y + .6, 5.2), (.5, 1.2, .36), "painted-steel", (.24, .36, .34), .3)
+    # lamps, posts, stores
+    for i, z in enumerate((-12.6, 3.4)):
+        _street_lamp(k, -3.35, Y, z, 0, 5.2, f"jl{i}")
+    k.box((-3.35, Y + .6, 5.2), (.5, 1.2, .36), "painted-steel", (.24, .36, .34), .4)
     if d < 2:
-        _coil(k, (3.0, Y, -12.4), .36, 9, .026, ROPE); _coil(k, (-3.0, Y, 9.9), .32, 7, .024, (.20, .36, .42), "q2")
-        for i in range(3):
-            _pallet(k, (-2.7, Y + .144 * i, -4.6), k.rand(f"qp{i}", -4, 4), f"qp{i}")
+        _service_post(k, 3.25, Y, 1.35, -90, "jsp0"); _service_post(k, -3.35, Y, -4.9, 90, "jsp1")
+        _wheel_bin(k, -3.4, Y, 6.1, 90, (.12, .23, .17), "b0"); _wheel_bin(k, -3.42, Y, 6.78, 84, (.30, .31, .32), "b1")
+        _coil(k, (2.95, Y, -11.9), .40, 10, .026, ROPE); _coil(k, (-3.0, Y, 9.9), .34, 7, .024, (.20, .36, .42), "q2")
+        for i in range(5):
+            _pallet(k, (-2.95, Y + .144 * i, -3.45), 90 + k.rand(f"qp{i}", -4, 4), f"qp{i}")
+        _wrapped(k, 3.05, Y, 8.35, 4, key="w0"); _wrapped(k, 2.95, Y, 9.55, -3, (1.14, 1.25, .78), "w1", (.13, .15, .17))
+        for i, (x, z, yaw, n, t) in enumerate(((3.1, 3.55, 3, 3, (.13, .30, .47)), (3.15, 4.62, -4, 2, (.60, .63, .64)))):     # insulated fish tubs
+            for j in range(n):
+                with k.at((x + k.rand(f"ft{i}{j}", -.03, .03), Y + .60 * j, z), yaw=yaw + k.rand(f"fy{i}{j}", -2, 2)):
+                    _tub(k, (0, .08, 0), (1.15, .52, .92), t if j < 2 else (.74, .56, .16), fill=j == n - 1)
+                    for e in (-.42, 0, .42) if d == 0 else ():
+                        k.box((e, .04, 0), (.14, .10, .86), "moulded", [c * .8 for c in t], .4)
+        _forklift(k, 1.35, Y, 5.35, 58)
+        for i, (x, z) in enumerate(((-2.75, -6.35), (-3.05, -5.75))):
+            _barrel(k, (x, Y, z), ((.10, .24, .44), (.42, .14, .09))[i], ("moulded", "painted-steel")[i])
+    else:
+        k.box((3.1, Y + .8, 4.0), (1.15, 1.6, 2.0), "moulded", (.13, .30, .47), .4); k.box((3.0, Y + .6, 8.95), (1.1, 1.2, 1.95), "moulded", (.55, .58, .60), .4)
+        with k.at((1.35, Y, 5.35)):
+            _forklift(k, 0, 0, 0, 58)
     if d == 0:
-        k.box((-3.35, Y + 1.22, 5.2), (.58, .05, .44), "painted-steel", (.24, .36, .34), .3)
-        k.box((-3.09, Y + .62, 5.2), (.02, .95, .28), "painted-steel", (.28, .42, .40), .3)
-        with k.at((-2.62, Y + .43, -4.6), yaw=3):
-            for x in (-.29, .29):
-                for i in range(3 if x < 0 else 2):
-                    _tub(k, (x, i * .278, 0), (.54, .29, .78), ((.60, .63, .64), (.13, .30, .47), (.60, .63, .64))[i], fill=i == (2 if x < 0 else 1))
-        for x, z in ((-2.0, -6.2), (-1.5, -5.7)):
-            _barrel(k, (x, Y, z), (.10, .24, .44))
-
-
-def _kerb(k, a, b):
-    """Chamfered concrete kerb between two points at deck level."""
-    a, b = np.array(a, float), np.array(b, float); L = np.linalg.norm(b - a); yaw = np.degrees(np.arctan2(b[0] - a[0], b[2] - a[2]))
-    with k.at(a, yaw=yaw):
-        k.prism([(-.15, -.01), (.15, -.01), (.15, .17), (.10, .22), (-.10, .22), (-.15, .17)] if k.detail == 0 else [(-.15, -.01), (.15, -.01),
-                (.15, .22), (-.15, .22)], 0, L, "concrete", (.82, .78, .62), .4)
+        k.box((-3.35, Y + 1.22, 5.2), (.58, .05, .44), "painted-steel", (.24, .36, .34), .4); k.box((-3.09, Y + .62, 5.2), (.02, .95, .28), "painted-steel", (.28, .42, .40), .4)
+        k.icicles((-3.09, Y + 1.195, 5.0), (-3.09, Y + 1.195, 5.4), .14, "cab", .05, .8)
+        with k.at((-3.8, Y, 1.9), yaw=90):                             # life ring on its own post at the west side
+            k.box((0, .75, 0), (.09, 1.5, .09), "metal", GALV, .4); _life_ring(k, 0, 1.25, .05)
 
 
 def _harbour_crane(k):
-    """Pedestal crane with a knuckle-free box boom, about 7 m of reach over the west side."""
-    d = k.detail; steel = "painted-steel"; yellow, dark = (.76, .52, .11), (.20, .21, .22)
-    k.box((0, .12, 0), (1.9, .24, 1.9), "concrete", CONC, .3) if d < 2 else None
-    k.lathe([(.72, .24), (.72, .30), (.50, .33), (.44, 2.3), (.62, 2.42), (.62, 2.56), (0, 2.56)] if d == 0 else [(.5, 0), (.46, 2.3), (.62, 2.5),
-            (0, 2.5)], steel, yellow, .32, _lod(k, 24, 9, 6))
+    """Pedestal crane with a stiff box boom, about 7 m of reach over the west side."""
+    d = k.detail; steel = "painted-steel"; yellow, dark = (.74, .49, .10), (.20, .21, .22); worn = (.70, .45, .10); hose = (.07, .07, .075)
+    k.box((0, .12, 0), (1.9, .24, 1.9), "concrete", CONC, .4) if d < 2 else None
+    k.lathe([(.74, .24), (.74, .30), (.50, .33), (.46, 1.28), (.475, 1.29), (.475, 1.33), (.455, 1.34), (.44, 2.26), (.62, 2.38), (.66, 2.40), (.66, 2.52), (0, 2.56)] if d == 0
+            else [(.5, 0), (.46, 2.3), (.62, 2.5), (0, 2.5)], steel, yellow, .38, _lod(k, 28, 9, 6))
     if d == 0:
         for i in range(12):
-            a = i * np.pi / 6; k.cylinder((.63 * np.cos(a), .30, .63 * np.sin(a)), (.63 * np.cos(a), .36, .63 * np.sin(a)), .03, "metal", GALV, .5, 6)
-        with k.at((0, 0, .56)):
+            a = i * np.pi / 6; c, s = np.cos(a), np.sin(a); k.cylinder((.63 * c, .30, .63 * s), (.63 * c, .37, .63 * s), .032, "painted-steel", RUST, .7, 6)
+            with k.at((0, 0, 0), yaw=i * 30 + 15):                     # gussets of the foot
+                k.prism([(.47, .30), (.70, .30), (.70, .34), (.47, .62)], -.012, .012, steel, worn, .6)
+        with k.at((0, 0, .60)):
             _ladder(k, .3, 2.5, .4, yellow)
+            for y in (.7, 1.5, 2.3):
+                for x in (-.2, .2):
+                    _bar(k, (x, y, 0), (x, y, -.16), .018, steel, yellow, .5, (5, 3, 3))
+        for i in range(20):                                            # hazard band round the pedestal, sheared like the real tape
+            a0, a1 = (i + np.array([0, .5])) * 2 * np.pi / 20; r = .468
+            p = lambda a, y, t: (r * np.sin(a + t), y, r * np.cos(a + t))
+            k.poly([p(a0, .95, 0), p(a1, .95, 0), p(a1, 1.19, .10), p(a0, 1.19, .10)], "moulded", BLACK, .5)
+        k.box((.0, 1.65, .47), (.24, .32, .05), "moulded", (.78, .78, .74), .4); k.box((0, 1.65, .498), (.18, .10, .006), "moulded", (.62, .12, .08), .4)
+        k.pipe([(.36, .24, .36), (.36, 2.4, .32)], .022, "moulded", hose, .3, 6)
+        k.icicles((-.45, 2.40, .47), (.45, 2.40, .47), .24, "cr0", .08, .8); k.icicles((.47, 2.40, -.45), (.47, 2.40, .45), .24, "cr1", .08, .8)
     with k.at((0, 2.56, 0), yaw=48):                                   # slewing part; the boom points to -Z here
-        k.box((0, .08, .1), (1.3, .16, 2.1), steel, yellow, .32)
+        k.box((0, .08, .1), (1.3, .16, 2.1), steel, yellow, .38, cell=_lod(k, .7, 3))
         for s in (-1, 1):
             with k.at((s * .26, 0, 0), yaw=90):
-                k.prism([(-.60, .16), (.62, .16), (.30, 1.45), (.05, 1.55), (-.22, 1.35)], -.03, .03, steel, yellow, .32)
-        k.box((0, .55, .92), (1.2, .85, .55), steel, dark, .35)         # machinery and counterweight
-        # cab
-        with k.at((-.98, .2, -.35)):
-            k.box((0, .72, 0), (.86, 1.44, 1.15), steel, yellow, .28)
+                k.prism([(-.60, .16), (.62, .16), (.30, 1.45), (.05, 1.55), (-.22, 1.35)], -.03, .03, steel, yellow, .38)
+                if d == 0:                                             # rubbed flanges, pins
+                    for a, b in (((-.60, .18), (-.22, 1.35)), ((.62, .18), (.30, 1.45)), ((.30, 1.45), (.05, 1.55)), ((.05, 1.55), (-.22, 1.35))):
+                        k.beam((*a, 0), (*b, 0), .09, .022, steel, worn, .72, up=(0, 0, 1))
+                    k.cylinder((-.06, 1.38, -.075), (-.06, 1.38, .075), .085, "metal", (.45, .43, .40), .5, 14); k.cylinder((.62, .30, -.07), (.62, .30, .07), .07, "metal", (.45, .43, .40), .5, 12)
+        k.box((0, .55, .92), (1.2, .85, .55), steel, dark, .42, cell=_lod(k, .7, 3))    # machinery and counterweight
+        if d == 0:
+            for i in range(7):                                         # louvres and doors of the machinery
+                k.box((-.30, .36 + i * .07, 1.20), (.44, .022, .03), steel, (.12, .125, .13), .5)
+            k.box((.28, .55, 1.198), (.48, .68, .012), steel, (.24, .25, .26), .45); k.box((.46, .55, 1.215), (.03, .14, .03), "metal", GALV, .4)
+            for i in range(8):
+                k.poly([(-.58 + i * .15, 0, 1.152), (-.51 + i * .15, 0, 1.152), (-.44 + i * .15, .16, 1.152), (-.51 + i * .15, .16, 1.152)], "moulded", BLACK, .5)
+            k.pipe([(.45, .97, .85), (.45, 1.30, .85), (.45, 1.36, .93)], .04, steel, RUST, .8, 9); k.rail([(.62, .16, 1.1), (.62, .16, -.55)], .95, .8, steel, yellow, .5, radius=.018)
+            # winch drum with its rope behind the boom foot
+            k.lathe([(0, -.17), (.19, -.17), (.19, -.15), (.115, -.15)] + [(.115 + .012 * (i % 2), -.14 + i * .0187) for i in range(16)] + [(.115, .15), (.19, .15), (.19, .17), (0, .17)], "metal",
+                    (.30, .29, .28), .5, 16, (0, 1.10, .42), (1, 0, 0))
+        with k.at((-.98, .2, -.35)):                                   # cab
+            k.box((0, .72, 0), (.86, 1.44, 1.15), steel, yellow, .35, cell=_lod(k, .75, 3))
             if d < 2:
-                for p, yaw, w in (((0, .92, -.575), 180, .70), ((-.43, .92, 0), 270, .92), ((.43, .92, .0), 90, .92)):
-                    with k.at(p, yaw=yaw):
-                        k.box((0, 0, .0), (w, .82, .03), "moulded", BLACK, .2); k.box((0, 0, .013), (w - .08, .74, .03), "glass", (.10, .14, .16), 0)
-                k.box((0, 1.47, -.05), (.98, .06, 1.35), steel, yellow, .3)
-        # boom, drawn along its own axis
-        with k.at((0, 1.38, -.12), pitch=34):
-            R = 7.2
-            sec = [(-R, 0, 0, .10, .10), (-R * .55, 0, 0, .14, .17), (-R * .5, 0, 0, .15, .20), (0, 0, 0, .16, .20)]
-            g = np.array([[(x + w * a, y + h * b, z) for a, b in ((1, -1), (1, 1), (-1, 1), (-1, -1))] for z, x, y, w, h in sec])
-            k.grid(g, steel, yellow, .3, 25, close=True); k.poly(g[-1], steel, yellow, .3); k.poly(g[0][::-1], steel, yellow, .3)
+                for p, yaw, w, h, y in (((0, 0, -.575), 180, .74, .96, .88), ((-.43, 0, .12), 270, .70, .74, 1.0), ((.43, 0, .0), 90, .92, .74, 1.0), ((0, 0, .575), 0, .50, .40, 1.15)):
+                    with k.at((p[0], y, p[2]), yaw=yaw):
+                        k.box((0, 0, .008), (w - .06, h - .06, .02), "glass", (.13, .17, .19), .02)
+                        for s in (-1, 1) if d == 0 else ():            # rubber frame round the pane
+                            k.box((s * (w / 2 - .02), 0, .012), (.04, h, .04), "moulded", BLACK, .3); k.box((0, s * (h / 2 - .02), .012), (w, .04, .04), "moulded", BLACK, .3)
+                        if d == 0 and yaw in (180, 90):                # wiper, bars before the lower pane
+                            k.beam((.05, -h / 2 + .06, .05), (-.16, h / 2 - .22, .035), .014, .012, "moulded", BLACK, .3, up=(0, 0, 1))
+                k.box((0, 1.47, -.05), (.98, .06, 1.35), steel, yellow, .4)
             if d == 0:
-                k.cylinder((-.13, -.02, -R + .02), (.13, -.02, -R + .02), .15, steel, dark, .4, 16)
-                for q in (-.5, -2.4, -4.4, -6.5):
-                    k.box((0, .22, q), (.16, .05, .1), steel, yellow, .3)
-                k.pipe([(.17, .06, -.3), (.18, .06, -3.0), (.15, .03, -6.6)], .022, "moulded", BLACK, .2, 6)
+                k.box((-.44, .58, -.02), (.02, .03, .14), "metal", GALV, .4); k.box((0, 1.52, .15), (.42, .10, .34), "moulded", (.70, .71, .70), .4)
+                for x in (-.32, .32):                                  # work lamps under the roof edge
+                    with k.at((x, 1.36, -.72), pitch=18):
+                        k.box((0, 0, 0), (.16, .11, .08), "moulded", BLACK, .3); k.box((0, 0, -.043), (.13, .085, .01), "glass", (.82, .80, .72), .5)
+                k.icicles((-.48, 1.44, -.715), (.48, 1.44, -.715), .20, "cab0", .07, .8); k.icicles((-.48, 1.44, -.7), (-.48, 1.44, .6), .16, "cab1", .08, .7)
+                k.pipe([(-.43, 1.05, -.62), (-.56, 1.10, -.78)], .009, "moulded", BLACK, .3, 5); k.box((-.58, 1.10, -.80), (.14, .20, .03), "moulded", BLACK, .3)
+        with k.at((0, 1.38, -.12), pitch=34):                          # boom, drawn along its own axis
+            R = 7.2; box = ((1, -1), (1, 1), (-1, 1), (-1, -1))
+            sec = [(-R, .10, .10), (-R * .55, .14, .17), (-R * .5, .15, .20), (0, .16, .20)]
+            g = np.array([[(w * a, h * b, z) for a, b in box] for z, w, h in sec])
+            k.grid(g, steel, yellow, .36, 25, close=True); k.poly(g[-1], steel, yellow, .3); k.poly(g[0][::-1], steel, yellow, .3)
+            tip_ = np.array([[(w * a * 1.02, h * b * 1.02, z) for a, b in box] for z, w, h in ((-R + .15, .102, .105), (-R + 1.25, .115, .126))])
+            if d < 2:                                                  # red and white head, so that crews see it swing
+                for i in range(4):
+                    k.grid(tip_[0] + (tip_[1] - tip_[0]) * np.array([i / 4, (i + 1) / 4])[:, None, None], steel, ((.62, .11, .07), (.80, .79, .75))[i % 2], .35, 25, close=True)
+            if d == 0:
+                k.cylinder((-.05, .0, -R + .02), (.05, .0, -R + .02), .17, steel, dark, .5, 18)
+                for s in (-1, 1):
+                    k.cylinder((s * .06, 0, -R + .02), (s * .13, 0, -R + .02), .10, steel, worn, .6, 12)
+                    for (z0, w0, h0), (z1, w1, h1) in zip(sec, sec[1:]):     # paint gone from the lower flange edges
+                        k.beam((s * w0, -h0, z0), (s * w1, -h1, z1), .024, .03, steel, worn, .8)
+                for q, w, h in ((-.5, .16, .20), (-2.0, .155, .20), (-3.6, .15, .20), (-4.9, .13, .15), (-6.1, .115, .125)):   # weld collars and hose clips
+                    k.box((0, 0, q), (2 * w + .035, 2 * h + .035, .055), steel, worn, .6)
+                    k.box((w + .035, .03, q), (.05, .16, .07), "metal", GALV, .5)
+                for i in range(3):                                     # hoses to the head
+                    k.pipe(_curve([(.20, .08 - .05 * i, z) if j % 2 == 0 else (.205, .055 - .05 * i, z) for j, z in enumerate((-.3, -1.25, -2.0, -2.8, -3.6, -4.3, -4.9, -5.5, -6.1))], 2), .016, "moulded",
+                           hose, .3, 5)
+                k.pipe([(0, .31, .30), (0, .27, -R * .5), (0, .17, -R + .02)], .010, "metal", dark, .3, 4, caps=False)              # hoist rope along the boom, on rollers
+                for z, h in ((-1.8, .27), (-3.6, .25), (-5.4, .20)):
+                    k.cylinder((-.05, h - .03, z), (.05, h - .03, z), .025, "metal", GALV, .4, 8)
         c, s = np.cos(np.radians(34)), np.sin(np.radians(34)); tip = np.array([0, 1.38 + 7.2 * s, -.12 - 7.2 * c])
         mid = np.array([0, 1.38 + 2.9 * s - .17 * c, -.12 - 2.9 * c])
+        below = lambda q: (0, 1.38 + q * s - .19 * c, -.12 - q * c - .19 * s); k.icicles(below(3.2), below(6.0), .24, "boom", .12, .65)
         foot = np.array([0, .30, -.62]); h = foot + (mid - foot) * .55
-        k.pipe([foot, h], .10, steel, yellow, .3, _lod(k, 14, 5, 3))
+        k.pipe([foot, h], .10, steel, yellow, .38, _lod(k, 14, 5, 3))
         k.pipe([h, mid], .06, "metal", (.80, .81, .81), .1, _lod(k, 12, 4, 3), caps=False)
-        drop = 3.6; r = _lod(k, .012, .016, .03)
+        if d == 0:
+            v = (mid - foot) / np.linalg.norm(mid - foot)
+            k.cylinder(h - v * .07, h + v * .02, .118, steel, worn, .7, 14)
+            for x, e in ((-.045, .15), (.045, .50)):                   # feed hoses that swing with the cylinder
+                a = foot + (h - foot) * e + (x, .10, 0); k.pipe(_curve([a, a + (x, .16, .04), (x * 2, .75, -.42), (x * 3, .62, .10), (x * 3, .40, .55)], 5), .018, "moulded", hose, .3, 6)
+        drop = 3.6; r = _lod(k, .011, .016, .03)
         for x in (-.07, .07) if d == 0 else (0,):
             k.pipe([tip + (x, -.05, -.12), tip + (x * .7, -drop, -.12)], r, "metal", dark, .3, _lod(k, 5, 3, 3), caps=False)
         with k.at(tip + (0, -drop, -.12)):
-            k.box((0, -.14, 0), (.16, .34, .24), steel, (.72, .12, .08), .3)
+            if d == 0:                                                 # hook block: two cheeks over a sheave, swivel, safety hook
+                with k.at(yaw=90):
+                    for x in (-.075, .075):
+                        k.prism([(-.10, -.32), (.10, -.32), (.15, -.12), (.12, .04), (-.12, .04), (-.15, -.12)], x - .015, x + .015, steel, (.70, .12, .08), .45)
+                k.cylinder((-.05, -.10, 0), (.05, -.10, 0), .13, "metal", (.30, .29, .28), .5, 16); k.cylinder((-.10, -.10, 0), (.10, -.10, 0), .035, "metal", GALV, .5, 8)
+                k.box((0, -.27, 0), (.13, .10, .12), steel, dark, .5)
+            else:
+                k.box((0, -.14, 0), (.16, .34, .24), steel, (.70, .12, .08), .3)
             if d < 2:
-                k.pipe([(0, -.3, 0), (0, -.45, 0), (0, -.52, .09), (0, -.65, .11), (0, -.75, .02), (0, -.72, -.09),
-                        (0, -.63, -.12)] if d == 0 else [(0, -.3, 0), (0, -.72, 0)], .03, steel, dark, .3, _lod(k, 8, 3))
+                k.pipe(_curve([(0, -.3, 0), (0, -.45, 0), (0, -.52, .09), (0, -.65, .11), (0, -.75, .02), (0, -.72, -.09), (0, -.63, -.12)], 2) if d == 0 else [(0, -.3, 0), (0, -.72, 0)], .03, steel,
+                       dark, .5, _lod(k, 9, 3))
 
 
 def buoy_navigation(k):
@@ -1517,6 +1510,16 @@ def buoy_navigation(k):
             for i in range(10):
                 a = i * np.pi / 5
                 k.cylinder((.28 * np.cos(a), .99, .28 * np.sin(a)), (.28 * np.cos(a), 1.02, .28 * np.sin(a)), .018, "metal", GALV, .5, 6)
+        if d < 2:                                                      # weed and shells below, the ice of the last gale above
+            m = _lod(k, 48, 16); a = np.arange(m) * 2 * np.pi / m; w = lambda s_, f: np.sin(f * a + k.rand(f"by{s_}", 0, 6.28))
+            ring = lambda y, r: np.stack([r * np.sin(a), np.broadcast_to(y, a.shape), r * np.cos(a)], 1)
+            k.grid(np.array([ring(-.60, 1.30), ring(-.2, 1.35 + .03 * w(1, 9)), ring(.05, 1.35 + .03 * w(2, 11)), ring(.18 + .05 * w(3, 7), 1.29)]), "moulded", (.12, .13, .07), .7, 60, close=True)
+            top = .29 + .08 * w(4, 2) + .05 * w(5, 5) + .035 * w(6, 13)
+            k.grid(np.array([ring(.02, 1.30), ring(.10, 1.40 + .035 * w(7, 6)), ring(.19, 1.42 + .04 * w(8, 5)), ring(top, 1.405 + .02 * w(9, 9)), ring(top + .05, 1.29)]), "ice", (.62, .70, .74), .4, 70, close=True)
+            k.grid(np.array([ring(top - .05 + .035 * w(10, 8), 1.40 + .035 * w(8, 5)), ring(top, 1.414 + .02 * w(9, 9)), ring(top + .055, 1.28)]), "snow", (.9, .93, .96), .1, 70, close=True)
+        for q in range(8 if d == 0 else 0):
+            c = [np.array([.555 * np.sin(np.radians(45 * j)), 3.25, .555 * np.cos(np.radians(45 * j))]) for j in (q, q + 1)]; k.icicles(c[0], c[1], .30, f"byi{q}", .06, .85)
+            c = [np.array([1.41 * np.sin(np.radians(45 * j)), .32, 1.41 * np.cos(np.radians(45 * j))]) for j in (q, q + 1)]; k.icicles(c[0], c[1], .14, f"byr{q}", .09, .7)
         # tower
         y0, y1, r0, r1 = .84, 3.25, .92, .36
         leg = lambda i, y: np.array([(q := np.interp(y, [y0, y1], [r0, r1])) * np.sin(np.radians(45 + 90 * i)), y,
@@ -1546,8 +1549,12 @@ def buoy_navigation(k):
                    closed=True)
         # lantern and top mark
         k.lathe([(.15, 0), (.15, .10), (.10, .12), (.10, .2), (0, .2)], steel, black, .25, _lod(k, 16, 6, 4), (0, y1 + .05, 0)) if d < 2 else None
-        k.lathe([(0, .19), (.115, .19), (.125, .26), (.125, .36), (.10, .43), (0, .47)], "glass", (.72, .74, .70), .35, _lod(k, 18, 7, 4),
-                (0, y1 + .05, 0)) if d < 2 else None
+        k.lathe([(0, .19), (.105, .19)] + [(.105 + .022 * (i % 2), .215 + i * .026) for i in range(8)] + [(.09, .42), (0, .44)] if d == 0 else [(0, .19), (.12, .2), (.12, .42), (0, .45)], "glass", (.80, .80, .74),
+                .8, _lod(k, 18, 7), (0, y1 + .05, 0)) if d < 2 else None
+        if d == 0:
+            k.lathe([(0, .435), (.135, .435), (.13, .46), (.05, .50), (0, .505)], steel, black, .3, 16, (0, y1 + .05, 0))
+            for a in range(9):                                         # spikes keep the gulls off
+                k.cylinder((.09 * np.sin(a * .7), y1 + .52, .09 * np.cos(a * .7)), (.17 * np.sin(a * .7), y1 + .68, .17 * np.cos(a * .7)), .004, "metal", GALV, .3, 3, caps=False)
         k.pipe([(-.40, y1, .0), (-.40, 5.35, .0)], _lod(k, .024, .026, .04), steel, black, .3, _lod(k, 8, 4, 3))
         for y in (4.02, 4.68):
             k.lathe([(0, y), (.29, y), (.30, y + .02), (.02, y + .56), (0, y + .56)] if d < 2 else [(0, y), (.30, y), (0, y + .56)], steel, black, .3,
@@ -1577,4 +1584,5 @@ PARTS = (*GROUND,
     Part("jetty_timber", "Timber pier with T-head", "water", jetty_timber),
     Part("jetty_concrete", "Concrete quay with crane", "water", jetty_concrete),
     Part("buoy_navigation", "Navigation buoy", "water", buoy_navigation, .45),
+    *HARBOUR,
 )
