@@ -70,3 +70,22 @@ Reused original PNGs from both archives above. Local execution with Pillow 12.3.
 The selected coat patch is darker than adjacent snow, rather than identically bright; regional differences do not quantify silhouette contrast along its actual contour. The shadow patch differs more across these two backends than the coat/snow separation does; this is a reason to compare shadow profiles, not proof of a shadow-filter fault. Reviewers must choose and verify new regions when Frost geometry or camera framing changes. No claim of scene-linear irradiance, HDR clipping or a visual improvement.
 
 For the initial controlled lighting axis use **medium for every profile** (daylight, overcast, golden hour, aurora); the high/low daylight pair is a distinct quality-axis comparison. Do not mix quality levels to attribute a difference to lighting. Keep neutral references separate, and record actual exposure. No new runtime modifications or current Frost screenshots in this increment; CI pending.
+
+
+## FR2-10C — immutable DEV controlled lighting witness
+
+#788 registered Frost and its adult comparator. At main `c6e1f86b2d8852da7cc5ad1241e75a40f1bcfd32`, DEV selects `51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d`, GLB SHA-256 `c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711`, levels SHA-256 `30b4d3642f036560bb3c0045f68a06e34d2ebe9c6c5b13f4fe4a32f522d990`. TST remains empty. This supersedes the earlier missing DEV pointer blocker, but does not establish a rendered frame.
+
+The existing controlled PB-10 node fixture now accepts explicit review-only DEV selection via ENV-03's byte verifier, including the registered same-snapshot levels rather than regenerated or legacy derivatives. The loopback Vite test middleware serves only the two verified model files; other model requests fail closed. Browser response bodies must match their exact selected hashes. Evidence records stage, selection commit and revision. Unconfigured legacy tests are unchanged; partial, PRD/TST or mixed preview configuration is rejected for the new route. For adult frames, the old cheek/flank rectangles and brightness-improvement assertion are deliberately not reused. All existing fixed-exposure profiles, component ablations and dry/wet controls still capture; manual review must choose adult-specific regions. This is a controlled fixture, not an actual playable static-build capture; its camera is bounds-relative and cross-model pixel equality is not asserted.
+
+From a full clean game checkout with the immutable selection objects available and Chromium installed, after the normal legacy build:
+
+```sh
+PB10_BEAR_STAGE=DEV \
+PB10_BEAR_COMMIT=5fd2f275a2cc4d26b00f5947756de7ddf5f0a9de \
+PB10_BEAR_REVISION=51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d \
+GPU_CI_BACKEND=webgpu HEAD_SHA=$(git rev-parse HEAD) \
+npx playwright test --config playwright.gpu-ci.config.mjs gpu-ci/pb10-presentation.spec.mjs
+```
+
+Repeat with webgl2. For the adult comparator use selection commit `2e43a99cc0e387e6ce86aeea8786e547edb80121` and revision `4af7d06f4fa18c1ca75cf15b9adf00dfae74fd0992ba7d024be0d1e21f327682`. Keep outputs separate. #777 and #785 retain workflow and playable capture ownership; ordinary sparse software lanes do not yet enable this opt-in route. No new workflow dispatch capability, actual DEV browser render, local browser test or physical GPU measurement is claimed. Preserve neutral profile and all runtime lighting coefficients until inspected evidence supports a change.
