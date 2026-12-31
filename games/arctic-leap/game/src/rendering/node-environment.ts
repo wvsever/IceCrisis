@@ -99,7 +99,7 @@ export class NodeEnvironment {
       this.sun = createDaylightSun(quality, profile);
       // The shadows are drawn once per picture and shared with the mirror image.
       this.sun.shadow.autoUpdate = false;
-      this.tracking = new StableSunShadow(this.sun);
+      this.tracking = new StableSunShadow(this.sun, profile.sun.shadowFilterScale);
       this.releases.push(() => {
         this.sun.removeFromParent(); this.sun.target.removeFromParent(); this.sun.shadow.dispose();
       });

@@ -4,7 +4,7 @@
 import { Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
 import { MeshBasicNodeMaterial, OrthographicCamera, RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { uniform, vec3 } from 'three/tsl';
-import { DAYLIGHT } from '../../src/rendering/light.ts';
+import { DAYLIGHT, OVERCAST } from '../../src/rendering/light.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
 import { cloudOctaves, cloudTransmission, cloudTransmissionNode, createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, daylightHazeFactor, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
 
@@ -242,6 +242,25 @@ async function initialize() {
         draws: [narrow.draws, calibrated.draws], triangles: [narrow.triangles, calibrated.triangles] };
     } finally {
       sun.shadow.radius = radius;
+    }
+  };
+  // Isolate only the profile filter multiplier on the same daylight scene:
+  // do not conflate changes in light intensity, exposure or environment with
+  // a successful change in actual shadow filtering.
+  window.sampleOvercastShadowFilter = async () => {
+    if (!frameTarget) throw Error('Profile filter comparison requires strict readback');
+    tracking.follow(anchor, DAYLIGHT.sun.direction);
+    const broader = new StableSunShadow(sun, OVERCAST.sun.shadowFilterScale);
+    const baseRadius = sun.shadow.radius;
+    try {
+      const baselineFrame = await window.drawDaylight('combined');
+      broader.follow(anchor, DAYLIGHT.sun.direction);
+      const candidate = await window.drawDaylight('shadow-overcast-filter-only');
+      return { baseRadius, radius: sun.shadow.radius, footprint: sun.shadow.radius * texel,
+        candidate: candidate.readback, draws: [baselineFrame.draws, candidate.draws],
+        triangles: [baselineFrame.triangles, candidate.triangles] };
+    } finally {
+      tracking.follow(anchor, DAYLIGHT.sun.direction);
     }
   };
   window.sampleShadowStability = async () => {
