@@ -25,7 +25,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only | Ready |
 | [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | In progress: steps 1 and 2, the move, in [#970](https://github.com/wvsever/IceCrisis/pull/970) |
 | [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Waiting |
-| [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | In progress: [baseline](baselines/README.md) of four games; Last Ice and steps 2 to 6 open |
+| [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | In progress: step 1, the [baseline](baselines/README.md), closed by the owner; step 2 merged; steps 3 to 6 open |
 | [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | In progress: steps 0 to 4 merged, the code is in `3d-factory/`; next: 4b of the [plan](../../3d-factory/docs/extraction-plan.md#steps) |
 | [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | Steps 1 and 2 merged, [the index](../../tools/assets/README.md); step 3 waits for AE-09 |
 | [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | - | In progress |

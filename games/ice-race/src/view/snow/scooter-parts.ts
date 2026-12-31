@@ -8,7 +8,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Node, type NodeFrame } from 'three/webgpu';
 import { abs, attribute, clamp, cos, cross, float, Fn, fwidth, max, mix, normalize, normalWorld, positionGeometry, sin, smoothstep, step, texture, transformNormalToView, uniform, vec2, vec3 } from 'three/tsl';
-import { NOISE } from '../noise.ts';
+import { SLOPES } from '../slopes.ts';
 
 type P = readonly [number, number, number];
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
@@ -295,7 +295,7 @@ const numbers = () => {
 
 /** Soft patches, 0 to 1, that stay where they are on the part. The noise picture holds slopes, which run in streaks; two of them laid across each other do not. */
 const snowed = () => {
-  const p = positionGeometry, a = vec2(p.x.add(p.y.mul(0.8)), p.z.sub(p.y.mul(0.5))), read = (k: number, off: number) => texture(NOISE, a.mul(k).add(off)).r.add(texture(NOISE, vec2(a.y, a.x.negate()).mul(k * 1.13).add(off + 0.37)).r).mul(0.5);
+  const p = positionGeometry, a = vec2(p.x.add(p.y.mul(0.8)), p.z.sub(p.y.mul(0.5))), read = (k: number, off: number) => texture(SLOPES, a.mul(k).add(off)).r.add(texture(SLOPES, vec2(a.y, a.x.negate()).mul(k * 1.13).add(off + 0.37)).r).mul(0.5);
   return read(0.6, 0.1).mul(0.6).add(read(2.3, 0.6).mul(0.4)) as Float;
 };
 export const LACQUER = (() => {
