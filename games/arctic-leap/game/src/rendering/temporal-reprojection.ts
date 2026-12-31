@@ -11,7 +11,8 @@ type Scalar = Node<'float'>;
 export function nativeClipMatrix(camera: Camera): Matrix4 | null {
   if (camera.coordinateSystem !== WebGPUCoordinateSystem) return null;
   const clip = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-  return finiteMatrix(clip) && clip.determinant() !== 0 ? clip : null;
+  const determinant = clip.determinant();
+  return finiteMatrix(clip) && Number.isFinite(determinant) && determinant !== 0 ? clip : null;
 }
 
 function finiteMatrix(matrix: Matrix4) { return matrix.elements.every(Number.isFinite); }
