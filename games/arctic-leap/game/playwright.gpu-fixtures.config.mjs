@@ -8,7 +8,7 @@ const { webServer: _preview, ...common } = capability;
 export default defineConfig({
   ...common,
   testDir: './e2e',
-  testMatch: ['**/shader-foundation.spec.ts', '**/fur-node-skin.spec.ts', '**/fur-node-lock.spec.ts'],
+  testMatch: ['**/shader-foundation.spec.ts', '**/fur-node-skin.spec.ts', '**/fur-node-lock.spec.ts', '**/ar09-temporal-reprojection.spec.ts'],
   outputDir: './gpu-ci-results/tsl-fixtures',
   timeout: 180_000,
   reporter: [['list'], ['./gpu-ci/coverage-reporter.mjs', { suite: 'tsl-fixtures' }]],

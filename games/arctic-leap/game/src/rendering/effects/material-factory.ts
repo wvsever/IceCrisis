@@ -3,6 +3,7 @@ import type { LightProfile } from '../light';
 import { airMaterial, foamMaterial, printMaterial, snowfallMaterial, type EffectUniforms } from './materials';
 
 import { snowfallGust } from './snowfall-wind';
+import type { ComputeBursts } from './burst-compute';
 
 export type EffectPassName = 'prints' | 'foam' | 'air' | 'snowfall';
 
@@ -15,8 +16,10 @@ export interface EffectMaterialPass {
 }
 
 /** One renderer-specific material set for the same event producers and buffers. */
-export type EffectMaterialFactory = (kind: EffectPassName, uniforms: EffectUniforms,
-  floes: readonly Vector4[], light: LightProfile, capacity?: number) => EffectMaterialPass;
+export interface EffectMaterialFactory {
+  (kind: EffectPassName, uniforms: EffectUniforms, floes: readonly Vector4[], light: LightProfile, capacity?: number): EffectMaterialPass;
+  burst?: (uniforms: EffectUniforms, light: LightProfile) => EffectMaterialPass & { workload: ComputeBursts };
+}
 
 export const legacyEffectMaterials: EffectMaterialFactory = (kind, uniforms, floes, light) => {
   switch (kind) {

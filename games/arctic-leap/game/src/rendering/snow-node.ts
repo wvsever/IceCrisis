@@ -19,6 +19,7 @@ export interface SnowNodeFeatures {
   readonly waterlineWetness?: boolean;
   readonly filteredStrata?: boolean;
   readonly wetSnowResponse?: boolean;
+  readonly powderDiffusion?: boolean;
 }
 
 /**
@@ -286,9 +287,24 @@ export class SnowNodeMaterials {
     // Compression changes diffuse albedo and roughness, not gameplay height.
     // No persistent footprints here: VQ-09 owns their event-driven lifetime.
     m.colorNode = mix(snowColor, snowColor.mul(vec3(0.79, 0.85, 0.91)), packed.mul(0.65));
-    m.roughnessNode = mix(mix(baseRoughness, 0.27, crystals.mul(0.58)), 0.48, packed.mul(0.8));
+    // Multiple scattering in dry powder reduces high-frequency normal contrast.
+    // Approximate that spatial averaging before the existing direct/indirect
+    // BRDF, with no additive radiance or view-dependent albedo. Keep compressed,
+    // glazed, dirty and water-washed snow closer to the original response.
+    const powder = snow.mul(hard.oneMinus()).mul(max(glaze, wet).oneMinus())
+      .mul(dirt.oneMinus()).mul(packed.oneMinus()).clamp(0, 1)
+      .mul(uniform(features.powderDiffusion !== false ? 1 : 0));
+    // Broadening the effective microfacet distribution avoids replacing the
+    // softened relief with an artificially sharp specular surface.
+    const powderRoughness = mix(baseRoughness, max(baseRoughness, 0.92), powder.mul(0.35));
+    m.roughnessNode = mix(mix(powderRoughness, 0.27, crystals.mul(0.58)), 0.48, packed.mul(0.8));
     // The slopes come with the samples above. Glazed, bare and washed places are smooth; the snow in a crack is level.
-    const slope = driftRelief.xy.mul(0.85).add(broadRelief.xy.mul(1.2)).add(grain.xy.mul(0.055).mul(hard.mul(1.4).add(1))).add(cut).mul(max(glaze, wet).mul(0.75).oneMinus()).mul(bare.mul(0.88).oneMinus()).add(edge.xy.mul(coverage));
+    const mesoSlope = driftRelief.xy.mul(0.85).mul(powder.mul(0.30).oneMinus());
+    const microSlope = grain.xy.mul(0.055).mul(hard.mul(1.4).add(1))
+      .mul(powder.mul(0.60).oneMinus());
+    const slope = mesoSlope.add(broadRelief.xy.mul(1.2)).add(microSlope)
+      .add(cut.mul(powder.mul(0.35).oneMinus()))
+      .mul(max(glaze, wet).mul(0.75).oneMinus()).mul(bare.mul(0.88).oneMinus()).add(edge.xy.mul(coverage));
     // From the floe's own directions to the world's: floes only drift and turn.
     const lean = modelWorldMatrix.mul(vec4(slope.x, 0, slope.y, 0)).xyz.add(vec3(rim.x, 0, rim.y));
     const level = mix(materialNormal as unknown as Node<'vec3'>, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, max(fill, bare).mul(0.85)).normalize();

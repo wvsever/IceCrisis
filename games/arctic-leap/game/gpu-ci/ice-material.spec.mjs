@@ -49,7 +49,7 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
     expect(status.status, status.reason).toBe('ready');
     expect(status.actual).toBe(backend);
     const images = new Map(), receipts = new Map();
-    for (const [kind, detail, distance, variant = 'full', features = {}, pressure = 'none', seeded = 123, waterline = null] of [
+    for (const [kind, detail, distance, variant = 'full', features = {}, pressure = 'none', seeded = 123, waterline = null, lighting = 'standard'] of [
       ['proxy', 'authored', 4], ['proxy', 'low', 4], ['proxy', 'medium', 4], ['proxy', 'high', 4],
       ['model', 'authored', 6], ['model', 'high', 6], ['model', 'low', 12],
       ['proxy', 'high', 4, 'no-optics', { iceOptics: false }],
@@ -57,6 +57,9 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       ['proxy', 'high', 16],
       ['proxy', 'high', 16, 'no-crystals', { crystalDetail: false }],
       ['pressure', 'high', 4],
+      ['pressure', 'high', 4, 'no-powder-diffusion', { powderDiffusion: false }],
+      ['pressure', 'high', 4, 'grazing', {}, 'none', 123, null, 'grazing'],
+      ['pressure', 'high', 4, 'grazing-no-powder-diffusion', { powderDiffusion: false }, 'none', 123, null, 'grazing'],
       ['pressure', 'high', 4, 'legacy-dry-snow', { wetSnowResponse: false }],
       ['pressure', 'high', 4, 'paw', {}, 'paw'],
       ['pressure', 'high', 4, 'paw-no-compression', { contactCompression: false }, 'paw'],
@@ -79,8 +82,10 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       ['waterline', 'low', 4, 'legacy-strata', { waterlineWetness: false, filteredStrata: false }, 'none', 123, { time: 0 }],
       ['waterline', 'low', 4, 'raised-wet', {}, 'none', 123, { time: 0, elevation: 0.8 }],
       ['waterline', 'low', 4, 'raised-dry', { waterlineWetness: false }, 'none', 123, { time: 0, elevation: 0.8 }],
+      ['waterline', 'low', 4, 'bare-wall', { waterlineWetness: false }, 'none', 123, { time: 0, wallOnly: true }],
+      ['waterline', 'low', 4, 'bare-wall-no-powder-diffusion', { waterlineWetness: false, powderDiffusion: false }, 'none', 123, { time: 0, wallOnly: true }],
     ]) {
-      const settings = { kind, detail, distance, seeded, features, pressure, waterline };
+      const settings = { kind, detail, distance, seeded, features, pressure, waterline, lighting };
       const result = await page.evaluate(s => window.drawIce(s), settings);
       measurements.push(result);
       expect(result.actual).toBe(backend);
@@ -109,6 +114,24 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
     // Compression is distinguishable from the pre-existing AO because each
     // pair has identical contact depth, position, camera and geometry.
     const untouched = receipts.get('pressure-high-4');
+    // Powder diffusion must affect dry snow under both illumination angles,
+    // with no topology changes. A horizontal camera sees only vertical
+    // ice faces, on which the snow mask and new response must be zero.
+    for (const [active, disabled] of [
+      ['pressure-high-4', 'pressure-high-4-no-powder-diffusion'],
+      ['pressure-high-4-grazing', 'pressure-high-4-grazing-no-powder-diffusion'],
+    ]) {
+      const a = receipts.get(active), b = receipts.get(disabled);
+      expect(a.lighting).toBe(b.lighting);
+      expect(a.pixelHash, active + ' must respond to powder diffusion').not.toBe(b.pixelHash);
+      expect(a.draws).toBe(b.draws);
+      expect(a.triangles).toBe(b.triangles);
+    }
+    const wall = receipts.get('waterline-low-4-bare-wall');
+    const wallDisabled = receipts.get('waterline-low-4-bare-wall-no-powder-diffusion');
+    expect(wall.pixelHash, 'vertical bare ice must be invariant').toBe(wallDisabled.pixelHash);
+    expect(wall.draws).toBe(wallDisabled.draws);
+    expect(wall.triangles).toBe(wallDisabled.triangles);
     const paw = receipts.get('pressure-high-4-paw');
     const without = receipts.get('pressure-high-4-paw-no-compression');
     expect(paw.pixelHash, 'paw compression must change near-field pixels').not.toBe(without.pixelHash);
