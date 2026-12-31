@@ -1,6 +1,6 @@
 # sky
 
-Used by Ice Race, Last Bear Standing and Arctic Rescue. Moved from Ice Race unchanged; the old paths forward to here.
+Used by Ice Race, Last Bear Standing and Arctic Rescue..
 
 - [`light.ts`](light.ts): the light of a landscape.
 - [`sky.ts`](sky.ts), [`aurora.ts`](aurora.ts): the sky with clouds and stars, and northern lights.

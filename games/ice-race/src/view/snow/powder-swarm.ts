@@ -4,7 +4,7 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { Break, exp, float, Fn, hash, If, instanceIndex, instancedArray, int, Loop, max, min, mix, select, sin, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import type { Burst } from './powder.ts';
 import { WIND, type Vec2, type Vec3, type Vec4 } from './powder-land.ts';
-import { SUN } from '../film.ts';
+import { SUN } from '../../../../../arctic-engine/picture/film.ts';
 
 export interface Habit {
   count: number; /** How many there may be without WebGPU. */ fewer: number;

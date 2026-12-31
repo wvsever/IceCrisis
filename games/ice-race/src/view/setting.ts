@@ -4,8 +4,8 @@ import type { Fall } from '../sim/calving.ts';
 import type { Course } from '../sim/track.ts';
 import type { Sound } from '../sound.ts';
 import type { Lamps } from './lamps.ts';
-import type { Light } from './light.ts';
-import type { Veil } from './picture.ts';
+import type { Light } from '../../../../arctic-engine/sky/light.ts';
+import type { Veil } from '../../../../arctic-engine/picture/picture.ts';
 import type { Spray } from './spray.ts';
 
 /** What a landscape gets to work with. */

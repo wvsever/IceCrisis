@@ -1,9 +1,5 @@
 /** Imports from one game into another that existed when this check was made, 31 December 2026. Take a line out when its import is gone. Add none. */
-export const BETWEEN_GAMES: readonly string[] = [
-  'games/common/view/client.ts -> games/ice-race/src/view/picture.ts',
-  'games/common/view/client.ts -> games/ice-race/src/view/prepare.ts',
-  'games/common/view/client.ts -> games/ice-race/src/view/renderer.ts',
-];
+export const BETWEEN_GAMES: readonly string[] = [];
 
 /** Imports in the engine that go against the layers. The files came from Ice Race unchanged, with these in them. Take a line out when its import is gone. Add none. */
 export const UPWARD: readonly string[] = [

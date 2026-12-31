@@ -3,8 +3,8 @@ import { attribute, clamp, cos, float, max, min, mix, modelViewMatrix, select, s
 import { COLLAPSES } from '../sim/calving.ts';
 import { bank, LENGTH, pointAt } from '../sim/pack-ice.ts';
 import type { Sound } from '../sound.ts';
-import { chunk, value } from './ice-shapes.ts';
-import { cloud, inPoint, solid, whole, type Cloud } from './particles.ts';
+import { chunk, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
+import { cloud, inPoint, solid, whole, type Cloud } from '../../../../arctic-engine/effects/particles.ts';
 import { CRUMB, DROP, MIST, SHEET } from './jets.ts';
 import type { Spray } from './spray.ts';
 import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';

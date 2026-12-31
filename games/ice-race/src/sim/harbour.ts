@@ -1,4 +1,4 @@
-import { makeSea } from './sea.ts';
+import { makeSea } from '../../../../arctic-engine/sim/sea.ts';
 import { cornered, makeCourse, type Block } from './track.ts';
 
 /** Ships that lie along a quay, with their size: half the length of the straight part of the side, half the width. */

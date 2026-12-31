@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Race } from '../../sim/race.ts';
 import type { SnowCourse } from '../../sim/snow-course.ts';
 import { swimmer } from '../fish.ts';
-import { tint } from '../kit.ts';
+import { tint } from '../../../../../arctic-engine/built/kit.ts';
 import type { Models } from '../models.ts';
 import { FISH_AT, HANGS } from './plan.ts';
 import { clothMaterial, Flags, WIND } from './trail-cloth.ts';
