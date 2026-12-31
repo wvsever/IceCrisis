@@ -55,10 +55,12 @@ def rock(resolution: int, seed: int, tile: float):
     scales = ((11, 14, 0.10, 0.26), (19, 33, 0.055, 0.15), (43, 71, 0.026, 0.065), (110, 170, 0.007, 0.022))
     for i, (nx, ny, lift, tilt) in enumerate(scales):
         salt = 20 + 10 * i
-        # Shearing alternate joint sets keeps faces oblique rather than brick-like.
-        shear = (1, -1, 1, -1)[i] * s
-        fade = 0.5 ** i
-        _, gap, cell, dx, dy = cellular(t + shear + ragged_u * fade, s + ragged_v * fade, nx, ny, seed, salt)
+        # Shear, now to one side and now to the other, keeps faces oblique rather than brick-like. A full shear would
+        # draw every block out into a diagonal sliver; this triangle wave still closes at the tile's edge.
+        wave = (s + 0.37 * i) % 1
+        shear = 0.55 * np.minimum(wave, 1 - wave)
+        fade = 0.5 ** i                                  # half a cell of offset: or joints of all scales gather at u = 0
+        _, gap, cell, dx, dy = cellular(t + 0.5 / nx + shear + ragged_u * fade, s + ragged_v * fade, nx, ny, seed, salt)
         gx = per_cell(cell, nx, ny, seed, salt + 2) - 0.5
         gy = per_cell(cell, nx, ny, seed, salt + 3) - 0.30
         block = lift * (per_cell(cell, nx, ny, seed, salt + 1) - 0.5) + tilt * (gx * dx + gy * dy)
@@ -71,16 +73,17 @@ def rock(resolution: int, seed: int, tile: float):
         tone += (0.16, 0.22, 0.25, 0.20)[i] * (per_cell(cell, nx, ny, seed, salt + 5) - 0.5)
     facets = soften(facets)
 
-    # Foliation: noise stretched along strata at metre to centimetre thickness.
+    # Foliation: noise stretched along strata at metre to centimetre thickness. The thinner the layer the shorter it
+    # runs, and it hardly shows in the relief: long fine ridges look like fur on every slope.
     coarse = fbm(t, s, 3, 13, seed, 60, 3)
-    medium = fbm(t, s, 7, 60, seed, 61, 2)
-    fine = fbm(t, s, 24, 190, seed, 62, 2)
+    medium = fbm(t, s, 22, 60, seed, 61, 3)
+    fine = fbm(t, s, 120, 190, seed, 62, 2)
     band = 0.75 * coarse + 0.80 * medium + 0.45 * fine
     rough = fbm(u, v, 24, 30, seed, 63, 5, 0.65)
     grain = gradient(u, v, resolution * 3 // 8, resolution * 3 // 8, seed, 64)
     grain2 = gradient(2 * u + v, 2 * v - u, resolution // 13, resolution // 13, seed, 65)
 
-    height = facets + 0.020 * medium + 0.009 * fine + 0.055 * rough + 0.0025 * grain2 + 0.0014 * grain
+    height = facets + 0.012 * medium + 0.004 * fine + 0.065 * rough + 0.0025 * grain2 + 0.0014 * grain
     height -= 0.035 * joint
 
     mafic = smoothstep(0.10, 0.52, band)
