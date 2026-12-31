@@ -39,11 +39,17 @@ export function cloudSlabOpacityNode(coverage: Float, elevation: Float, envelope
     .mul(slant).mul(-CLOUD_SLAB.extinction).exp().oneMinus();
 }
 
-/** A small, direction-anchored volumetric approximation. Sample a finite
- * sheared density slab at different heights along the ray; two independent
- * continuous 2D fields form a height-varying density proxy. Normalize the
- * midpoint weights so changing sample count does not rescale optical depth.
- * No screen-space jitter, time, textures, or extra render pass. */
+/** The turned and scaled lookup of the next finer octave, as in the projected middle layer. */
+const finer = (p: Node<'vec2'>) =>
+  vec2(p.x.mul(1.73).sub(p.y.mul(1.05)), p.x.mul(1.05).add(p.y.mul(1.73))).add(7.3);
+
+/** A small, direction-anchored volumetric approximation. The two broad octaves
+ * are integrated through a finite sheared slab along the ray; midpoint weights
+ * are normalized, so the sample count does not rescale the density. The finer
+ * octaves of the projected layer are read once, at mid-height: averaged over
+ * the slab they cancel out and the overcast sky loses its cloud structure.
+ * For the same reason the edge is applied to the integrated density, not to
+ * each sample. No screen-space jitter, time, textures, or extra render pass. */
 export function cloudSlabCoverageNode(direction: Vec3, elevation: Float, steps: number) {
   const samples = cloudSlabSamples(steps);
   const total = samples.reduce((sum, sample) => sum + sample.weight, 0);
@@ -53,13 +59,20 @@ export function cloudSlabCoverageNode(direction: Vec3, elevation: Float, steps: 
       const projected = direction.xz.div(elevation.add(0.24));
       const base = vec2(projected.x.mul(1.7).add(projected.y.mul(0.42)),
         projected.y.mul(2.5).sub(projected.x.mul(0.28))).add(vec2(13.7, 7.1)).toVar();
+      const density = float(0).toVar();
       for (const { height, weight } of samples) {
-        const p = base.add(projected.mul((height - 0.5) * 0.7)).add(vec2(height * 0.6, -height * 0.4)).toVar();
-        const density = valueNoise2D(p).mul(0.72)
-          .add(valueNoise2D(p.mul(2.07).add(vec2(7.3 + height, 11.1 - height))).mul(0.28));
-        coverage.addAssign(smoothstep(0.24, 0.72, density).mul(weight / total));
+        const p = base.add(projected.mul((height - 0.5) * 0.5)).add(vec2((height - 0.5) * 0.3, (0.5 - height) * 0.2)).toVar();
+        density.addAssign(valueNoise2D(p).mul(0.5).add(valueNoise2D(finer(p)).mul(0.25)).mul(weight / total));
       }
+      const third = finer(finer(base)).toVar();
+      let weight = 0.875;
+      density.addAssign(valueNoise2D(third).mul(0.125));
+      if (steps === 4) {
+        density.addAssign(valueNoise2D(finer(third)).mul(0.0625));
+        weight += 0.0625;
+      }
+      coverage.assign(smoothstep(0.32, 0.68, density.div(weight)));
     });
-    return coverage.clamp(0, 1);
+    return coverage;
   })();
 }
