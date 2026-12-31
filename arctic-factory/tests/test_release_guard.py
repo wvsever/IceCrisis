@@ -63,7 +63,10 @@ class ReleaseGuard(unittest.TestCase):
             self.assertEqual(check(REPO), [])
 
     def test_unmodified_copy_is_clean(self):
-        self.assertEqual(len(list((self.repo / "games").iterdir())), len(list((REPO / "games").iterdir())))
+        # Every game that is built, so a new one is guarded as well.
+        copied = {p.name for p in (self.repo / "games").iterdir()}
+        self.assertEqual(copied, {p.name for p in (REPO / "games").iterdir() if any(p.glob("vite.config.*")) or any(p.glob("*/vite.config.*"))})
+        self.assertLessEqual({"arctic-leap", "arctic-rescue", "ice-race", "last-bear-standing", "last-ice"}, copied)
         self.assertEqual(self.main(), 0)
 
     def test_game_references_to_the_factory(self):
