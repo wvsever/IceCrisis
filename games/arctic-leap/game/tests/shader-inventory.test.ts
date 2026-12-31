@@ -44,15 +44,15 @@ describe('WG-03 shader inventory', () => {
       expect(report.legacyRoots).toContain('rendering/' + path);
     }
     expect(report.legacyConsumers).toContain('rendering/fur.ts');
-    expect(report.files.find(file => file.path === 'rendering/shaders/noise.ts')?.signals.tsl).toBeDefined();
-    expect(report.files.find(file => file.path === 'rendering/shaders/optics.ts')?.signals.tsl).toBeDefined();
+    expect(report.files.find(file => file.path === 'rendering/shaders/surface.ts')?.signals.tsl).toBeDefined();
+    expect(report.files.find(file => file.path === 'rendering/shaders/cloud-slab.ts')?.signals.tsl).toBeDefined();
   });
 
   it('has a reviewed counterpart in the live node scene for every legacy shader, and no shader that nobody has reviewed', () => {
     const report = scanShaderInventory(readShaderSources());
     expect(retirementGaps(report)).toEqual([]);
     // Retire these only with reviewed replacement and evidence. What the node scene still imports from them has to move out first.
-    expect(sharedWithNodes(report)).toEqual(['effects/materials.ts', 'film.ts', 'fur-shader.ts', 'moonlit-fish.ts', 'ocean.ts', 'pack-ice.ts', 'sky.ts'].map((path) => 'rendering/' + path));
+    expect(sharedWithNodes(report)).toEqual(['effects/materials.ts', 'film.ts', 'moonlit-fish.ts', 'ocean.ts', 'pack-ice.ts', 'sky.ts'].map((path) => 'rendering/' + path));
   });
 
   it('keeps the reviewed fur provenance observer visible without allowing shader installation', () => {
