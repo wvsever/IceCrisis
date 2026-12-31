@@ -4,13 +4,15 @@ import {
   cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, exp, float, Fn, If, length, Loop, materialColor, max, min, mix, modelWorldMatrix, positionGeometry, positionWorld,
   pow, property, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
-import { NOW } from './light.ts';
+import { NOW } from '../../../../arctic-engine/sky/light.ts';
 import type { Live } from './live.ts';
 import { reflections } from './mirror.ts';
 import { SQUARES, tilePlace } from './sea-tiles.ts';
-import type { Sea } from '../sim/sea.ts';
-import type { FoamField } from './foam-field.ts';
-import { cellAt, crests, oceanOf } from './ocean.ts';
+import type { Sea } from '../../../../arctic-engine/sim/sea.ts';
+import { SUN } from '../../../../arctic-engine/picture/film.ts';
+import { oceanOf } from './ocean.ts';
+import type { Edges, FoamField } from '../../../../arctic-engine/water/foam-field.ts';
+import { cellAt, crests } from '../../../../arctic-engine/water/wave-trains.ts';
 import { falls, MOST, swell } from './swell.ts';
 import { tornFoam } from '../../../../arctic-engine/water/live-water.ts';
 import { lace as laceOf, mirrorShare, mirrorsLikeWater, roughWater, seenSlope, tilted, windWaves } from '../../../../arctic-engine/water/surface.ts';
@@ -18,8 +20,8 @@ import { waveTexture } from '../../../../arctic-engine/water/water-waves.ts';
 
 type Vec2 = Node<'vec2'>;
 
-/** A map of how far things are, for the water: 0 at the thing, 1 at `far` metres or more. Red counts all ice, green only the banks. Blue: piles, hulls and walls where they meet the water, 1 at `line` metres. */
-export interface Shore { map: Texture; line: number; /** Corner and size of the map in the world. */ x: number; z: number; w: number; h: number; far: number }
+/** How far the ice, the banks and what stands in the water are. */
+export type Shore = Edges;
 
 /** Where the wind blows to, in the plane of the water, in radians. */
 const WIND = 0.62;
@@ -83,7 +85,7 @@ export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea =
     const ring = away.z.sub(lace.mul(0.3)).toVar(); foam.assign(max(foam, smoothstep(0.02, 0.24, ring).oneMinus().mul(smoothstep(0.25, 0.6, young)).mul(0.7)));
     // Falling ice: green light through the crests, white tops, and churned water where it went in.
     wave.assign(waves_(vec2(p.x, p.y), away));
-    if (sea && openSea) crests(sea, { p, c, foam, wave, lost, eye, gust, old, young, covered, froth }, field);
+    if (sea && openSea) crests(sea, SUN, { p, c, foam, wave, lost, eye, gust, old, young, covered, froth }, field);
     else {
     c.assign(mix(c, vec3(0.035, 0.24, 0.28), wave.x.mul(0.55).clamp(0, 0.7)));
     foam.assign(max(foam, covered(smoothstep(0.4, 1.7, wave.x).mul(0.8)).mul(smoothstep(0.35, 0.8, wave.x))));

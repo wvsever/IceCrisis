@@ -6,27 +6,28 @@ import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
 import { onRamp, RAMP, type Course, type Ramp } from '../sim/track.ts';
 import { swell, type Fall } from '../sim/calving.ts';
 import type { Sound } from '../sound.ts';
-import { breathe } from './breathe.ts';
-import { drift } from './drift.ts';
-import { finished } from './film.ts';
+import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
+import { drift } from '../../../../arctic-engine/sky/drift.ts';
+import { finished } from '../../../../arctic-engine/picture/film.ts';
 import { roomAt } from './calving.ts';
-import { iceMaterial } from './ice.ts';
-import { DAY, useLight, type Light } from './light.ts';
-import { chunk, pancake, plate, remnant, value } from './ice-shapes.ts';
+import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
+import { DAY, useLight, type Light } from '../../../../arctic-engine/sky/light.ts';
+import { chunk, pancake, plate, remnant, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
 import { COARSE, type Forms, type Models } from './models.ts';
 import { type Live, liveWater, runLive } from './live.ts';
 import { SeaTiles } from './sea-tiles.ts';
 import { MIRROR, Mirror, reflections } from './mirror.ts';
 import { yieldingNear } from './see-through.ts';
 import { SLOPES } from './slopes.ts';
-import { place } from './order.ts';
-import { drawScene } from './picture.ts';
+import { place } from '../../../../arctic-engine/gpu/order.ts';
+import { drawScene } from '../../../../arctic-engine/picture/picture.ts';
 import { QUIET, type Landscape, type Setting, type Traffic } from './setting.ts';
-import { skyMaterial } from './sky.ts';
+import { skyMaterial } from '../../../../arctic-engine/sky/sky.ts';
 import type { Spray } from './spray.ts';
 import { shadeEverything, show, Still, SunShadow } from './still.ts';
-import { FoamField } from './foam-field.ts';
-import { disc, SEA_TIME } from './ocean.ts';
+import { FoamField } from '../../../../arctic-engine/water/foam-field.ts';
+import { disc } from '../../../../arctic-engine/water/wave-trains.ts';
+import { SEA_TIME } from './ocean.ts';
 import { setWake, FALLS, lift } from './swell.ts';
 import { waterMaterial, type Shore } from './water.ts';
 
@@ -113,7 +114,7 @@ export class World {
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 190 });
     scene.add(this.sun, this.sun.target);
 
-    this.edges = await this.shore(); if (this.course.sea && setting.openSea) this.foam = new FoamField(this.course.sea, this.noise, this.edges); this.live = liveWater(renderer, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, setting.openSea, this.foam, this.live); place(this.water.material, 'water'); await breathe();
+    this.edges = await this.shore(); if (this.course.sea && setting.openSea) this.foam = new FoamField({ sea: this.course.sea, time: SEA_TIME, noise: this.noise, edges: this.edges, width: 1536, height: 1208, movers: 8 }); this.live = liveWater(renderer, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, setting.openSea, this.foam, this.live); place(this.water.material, 'water'); await breathe();
     if (!setting.openSea) { this.tiles = new SeaTiles(this.water.material, this.edges, !!this.live); scene.add(this.tiles.root); }
     else { const sea = this.around = new Mesh(disc(), this.water.material); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
     const pack = setting.openSea ? new Mesh() : new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); if (!setting.openSea) { place(pack.material as Material, 'ground'); pack.receiveShadow = pack.castShadow = true; scene.add(pack); this.slush(); await breathe(); await this.ridges(); }

@@ -1,7 +1,7 @@
 /** Dusk, for Icebreaker Passage: the sun stands on the ice ahead of the ship, and the night comes up behind it. */
 import { Vector3 } from 'three';
-import { aurora } from './aurora.ts';
-import type { Light } from './light.ts';
+import { aurora } from '../../../../arctic-engine/sky/aurora.ts';
+import type { Light } from '../../../../arctic-engine/sky/light.ts';
 
 const sun = new Vector3(0.93, 0.07, -0.36).normalize();
 export const DUSK: Light = {

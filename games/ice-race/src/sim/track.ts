@@ -1,6 +1,6 @@
 import type { Wash } from './wake.ts';
 import type { Boat, Bump, Race } from './race.ts';
-import type { Sea } from './sea.ts';
+import type { Sea } from '../../../../arctic-engine/sim/sea.ts';
 
 /** What a course is made of. All distances are in metres; boats race in the direction of the line. */
 export interface Plan {

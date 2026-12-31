@@ -1,8 +1,8 @@
 /** What stands around the water of a course, seen in the water: the coarse mirror of the engine, with what the things of this game look like from far. */
 import type { Color, Material, Mesh, Object3D } from 'three';
 import { CoarseMirror, CoarsePicture, type Coarse } from '../../../../arctic-engine/water/coarse-mirror.ts';
-import { DENSITY, horizon } from './film.ts';
-import { DAY, NOW, type Light, type Rgb } from './light.ts';
+import { DENSITY, horizon } from '../../../../arctic-engine/picture/film.ts';
+import { DAY, NOW, type Light, type Rgb } from '../../../../arctic-engine/sky/light.ts';
 
 /** Turns it off, to measure what it costs. Everything else about the water stays the same. */
 export const MIRROR = { on: true };
