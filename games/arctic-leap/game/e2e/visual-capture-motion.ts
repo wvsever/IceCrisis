@@ -2,7 +2,7 @@
  * This module is not part of gameplay or the animation scenario catalogue. */
 import type { CameraFrame } from '../src/camera/evidence';
 import type { AnimationFrame } from '../src/rendering/animation-evidence';
-import type { BearPoseFrame } from '../src/rendering/diagnostic-bear-pose';
+import { poseMeasurements, type BearPoseFrame } from '../src/rendering/diagnostic-bear-pose';
 import { DT } from '../src/simulation/constants';
 import { floePose, toLocal, type Course } from '../src/simulation/course';
 
@@ -114,15 +114,26 @@ function analyzePair(a: Sample, b: Sample, course: Course) {
 export function analyzeCapturedMotion(captures: readonly MotionCapture[], course: Course) {
   if (!captures.length || captures.length>64) throw Error('Invalid motion capture count');
   const samples = captures.map(c=>read(c,course));
-  const distinct: Sample[] = [], duplicateTicks: { tick:number; id:string; retainedId:string }[] = [];
+  const distinct: Sample[] = [], duplicateTicks: { tick:number; id:string; retainedId:string; sha256:string; retainedSha256:string }[] = [];
+  const viewsAtTick = new Map<string | undefined, Sample>();
   for (const sample of samples) {
     const prior=distinct.at(-1);
     if (prior && sample.source.tick < prior.source.tick) throw Error('Motion captures are out of order');
     if (prior && sample.source.tick === prior.source.tick) {
-      if (JSON.stringify(sample.pose)!==JSON.stringify(prior.pose) || JSON.stringify(sample.animation)!==JSON.stringify(prior.animation))
+      const view = sample.source.frame.camera?.diagnostic?.view;
+      const sameView = viewsAtTick.get(view);
+      if (JSON.stringify(poseMeasurements(sample.pose)) !== JSON.stringify(poseMeasurements(prior.pose)) ||
+          JSON.stringify(sample.animation) !== JSON.stringify(prior.animation) ||
+          (sameView && JSON.stringify(sample.pose) !== JSON.stringify(sameView.pose)))
         throw Error('Conflicting same-tick motion observations');
-      duplicateTicks.push({tick:sample.source.tick,id:sample.source.id,retainedId:prior.source.id});
-    } else distinct.push(sample);
+      viewsAtTick.set(view, sample);
+      duplicateTicks.push({tick:sample.source.tick,id:sample.source.id,retainedId:prior.source.id,
+        sha256:sample.source.sha256,retainedSha256:prior.source.sha256});
+    } else {
+      distinct.push(sample);
+      viewsAtTick.clear();
+      viewsAtTick.set(sample.source.frame.camera?.diagnostic?.view, sample);
+    }
   }
   const pairs: ReturnType<typeof analyzePair>[] = [];
   const skipped: {from:string;to:string;reason:'nonconsecutive-ticks'|'render-time-gap'}[]=[];
