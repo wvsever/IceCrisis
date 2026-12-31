@@ -260,10 +260,17 @@ def glacial_ice(resolution: int, seed: int, tile: float):
     specks = smoothstep(-0.10, 0.45, fbm(u, v, 40, 40, seed, 61, 5, 0.85) + 0.35 * grain)
     dirt = dirt_line * specks * smoothstep(0.0, 0.35, fbm(u, v, 5, 5, seed, 62, 4))
 
+    # Sun and melt leave old ice as a rind of coarse, loosely bonded crystals: isotropic lumps from a hand down to a
+    # fingertip. The folia stay a matter of colour; as relief, repeated at several scales, they read as pen strokes.
+    _, c2, cell, _, _ = cellular(wu, wv, 72, 72, seed, 80)
+    _, d2, _, _, _ = cellular(wu + 0.5 * wv, wv, 170, 170, seed, 81)
+    rind = smoothstep(-0.45, 0.25, fbm(u, v, 7, 7, seed, 82, 5, 0.7))
+    lumps = 0.030 * smoothstep(0, 0.45, c2) * per_cell(cell, 72, 72, seed, 83) + 0.010 * smoothstep(0, 0.45, d2)
     height = (
-        facet + cups + 0.016 * layer + 0.004 * lamina - 0.010 * clear + 0.016 * patchy
-        + 0.0015 * grain * crust - 0.003 * trace
+        facet + cups + rind * lumps + 0.006 * layer - 0.002 * clear + 0.022 * patchy
+        + 0.0025 * grain * np.maximum(crust, rind) - 0.003 * trace
     )
+    clear = 0.6 * blur(clear, 0.05 * resolution / tile) + 0.12 * clear
     albedo = np.broadcast_to(_rgb(0.520, 0.598, 0.638), u.shape + (3,)).copy()
     albedo = _blend(albedo, _rgb(0.690, 0.728, 0.748), 0.80 * np.maximum(milky, 0.8 * crust))
     albedo = _blend(albedo, _rgb(0.155, 0.325, 0.435), 0.78 * clear * (1 - 0.35 * crust))
