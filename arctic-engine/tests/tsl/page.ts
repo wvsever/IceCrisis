@@ -7,7 +7,9 @@ import { filmFinish, linearFinish, skyShareOf } from '../../tsl/finish.ts';
 import { airAt, airBetween, hidden, horizonLight, throughAir } from '../../tsl/haze.ts';
 import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from '../../tsl/optics.ts';
 import { shared, sharedList } from '../../tsl/uniforms.ts';
+import { makeSea, seaAt } from '../../sim/sea.ts';
 import { LongWaves } from '../../water/long-waves.ts';
+import { trainsAt } from '../../water/wave-trains.ts';
 import * as P from './plain.ts';
 
 const SIZE = 32;
@@ -23,7 +25,11 @@ const SWELL = new LongWaves([[0.075, 0.11, 0.03, 0.9], [0.06, -0.05, 0.16, -0.75
 /** What floats is put on the plain height, so the water that is drawn has to have the same. The slopes are laid next to small steps in it. */
 const swellOf = (x: number, z: number) => { const h = (a: number, b: number) => SWELL.heightAt(a, b, 61.3), e = 1e-3; return [h(x, z), (h(x + e, z) - h(x - e, z)) / (2 * e), (h(x, z + e) - h(x, z - e)) / (2 * e)]; };
 
+/** The waves that carry boats: those of the rules, and those that are drawn. A sine on the card is only good to about 0.0005, so they may be a millimetre apart. */
+const SEA = makeSea([{ long: 38, high: 0.9, way: 0.5 }, { long: 23, high: 0.4, way: 0.9 }, { long: 14, high: 0.2, way: -0.1 }]);
+
 const CASES: Case[] = [
+  { name: 'trainsAt', node: (v) => three(trainsAt(SEA, float(61.3))(v.xy.mul(200).sub(100))), plain: (v) => { const w = seaAt(SEA, 61.3, v[0] * 200 - 100, v[1] * 200 - 100); return [w.h, w.sx, w.sz]; }, off: 1e-3 },
   { name: 'LongWaves', node: (v) => three(SWELL.at(v.xy.mul(80).sub(40))), plain: (v) => swellOf(v[0] * 80 - 40, v[1] * 80 - 40), off: 1e-4 },
   { name: 'fresnelSchlick', node: (v) => one(fresnelSchlick(v.x.mul(1.4).sub(0.2), v.y.mul(0.2))), plain: (v) => [P.fresnel(v[0] * 1.4 - 0.2, v[1] * 0.2)] },
   { name: 'absorptionTransmission', node: (v) => three(absorptionTransmission(vec3(...LOST), v.x.mul(30).sub(1))), plain: (v) => LOST.map((l) => P.left(l, v[0] * 30 - 1)) },
