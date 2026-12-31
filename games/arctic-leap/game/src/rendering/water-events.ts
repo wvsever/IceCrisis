@@ -37,7 +37,7 @@ export class WaterEvents {
     const beside = (forward: number, left: number, radius: number, push: number, foam: number) =>
       found.push({ x: at.x + ahead.x * forward + ahead.z * left, z: at.z + ahead.z * forward - ahead.x * left, radius, push, foam });
     if (bear.mode === 'swim') {
-      if (before?.mode === 'air') { beside(0, 0, 1.0, -9, 0.60); this.stroke = 0; }
+      if (before?.mode === 'air') { beside(0, 0, 1.1, -9, 1.4); this.stroke = 0; }
       const { strength } = swimWake((before ?? bear) as Bear, bear), last = Math.floor(this.stroke);
       this.stroke += (DT / STROKE) * (TREAD + (1 - TREAD) * strength);
       const count = Math.floor(this.stroke);

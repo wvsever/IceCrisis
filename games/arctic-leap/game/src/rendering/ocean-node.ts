@@ -9,6 +9,7 @@ import type { Vec3 } from '../simulation/math';
 import type { GameState } from '../simulation/simulation';
 import { auroraSoftNode } from './aurora-node';
 import { DAYLIGHT, type LightProfile, type Radiance } from './light';
+import { horizonNode } from './horizon-node';
 import { floeDistanceNode } from './floe-distance-node';
 import { foamTexture } from './foam-texture';
 import { clipAt } from './mirror-clip';
@@ -17,7 +18,8 @@ import { Patches, rippleTexture } from './ocean';
 import { oceanSurfaceHeightNode, oceanFadedSwellNode } from './ocean-surface-node';
 import { GLITTER, MOON_PATH, OCEAN, waterLight } from './ocean-palette';
 import type { Quality } from './quality';
-import { HORIZON_RISE } from './sky';
+import { daylightHazeNode } from './shaders/atmosphere';
+import { valueNoise2D } from './shaders/noise';
 import { WaterCompute } from './water-compute';
 import { daylightRadianceNode } from './webgpu-lighting';
 import { SWELL_COMPONENTS } from './water-surface';
@@ -83,6 +85,10 @@ const WIND = [Math.sin(1.1), Math.cos(1.1)] as const;
 /** Direction at this angle from the wind, as in the shader of `ocean`. */
 const along = (angle: number) => vec2(Math.sin(1.1 + angle), Math.cos(1.1 + angle));
 
+/** Wind waves run up to this many radians to each side of the wind. In a fjord the sea is short: no crest is much longer than the way to the next one,
+ * and from a low camera long ones would lie on the water as parallel stripes. */
+const SPREAD = 1.9;
+
 /** The mirror image is wider than the picture by this factor, and has as many more columns: waves near the sides of the picture reflect what stands beyond them. */
 export const MIRROR_WIDER = 1.14;
 
@@ -93,7 +99,7 @@ export const MIRROR_WIDER = 1.14;
 export class NodeOcean {
   readonly mesh: Mesh<BufferGeometry, MeshBasicNodeMaterial>;
   private readonly patches: Patches;
-  private readonly ripples = rippleTexture();
+  private readonly ripples = rippleTexture(256, SPREAD, 3);
   private readonly lace = foamTexture();
   /** Null only where nothing can compute, as in a test. */
   private readonly interactive: WaterCompute | null;
@@ -128,8 +134,10 @@ export class NodeOcean {
     // The surface follows the moving water where its triangles are small enough, right around the bear, and never far: a deep hollow would stand there as a funnel.
     const stirred = (height: Float) => {
       if (!this.interactive) return height;
-      const moved = this.interactive.at(base.xz).z.toVar();
-      return height.add(moved.div(moved.abs().mul(9).add(1)).mul(smoothstep(2.5, 5, length(positionGeometry.xz)).oneMinus()));
+      const out = length(positionGeometry.xz), sunk = this.interactive.at(base.xz).z;
+      // It never falls away from the bear itself, whose wet coat below the water would lie dry in the hollow.
+      const moved = max(sunk, sunk.mul(smoothstep(0.6, 1.5, out))).toVar();
+      return height.add(moved.div(moved.abs().mul(9).add(1)).mul(smoothstep(2.5, 5, out).oneMinus()));
     };
     material.positionNode = positionGeometry.add(vec3(0, stirred(oceanSurfaceHeightNode(base.xz, this.time, modelPosition.xz)), 0));
     const water = this.water(course, light).toVar();
@@ -145,6 +153,8 @@ export class NodeOcean {
     const { sun, night } = light, SUN = vec3(sun.direction.x, sun.direction.y, sun.direction.z), fine = this.mirror !== null, { time, auroraTime } = this;
     // The colours of the palette under the light of this time of day.
     const lit = waterLight(light), own = (c: Radiance) => vec3(c[0] * lit.body[0], c[1] * lit.body[1], c[2] * lit.body[2]);
+    /** 0 with a sun in the sky, towards 1 under a closed one. Its light is the same from all sides, so what is left are broad, faint reflections. */
+    const soft = night ? 0 : Math.min(1, Math.max(0, 1.2 - 1.6 * lit.direct));
     const skyColor = (d: Node<'vec3'>) => daylightRadianceNode(d, light, 0, false);
     const shore = floeDistanceNode(course, this.floes), base = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz.xz;
     // Match the displaced mesh: the macro crest height and slope both fade
@@ -167,24 +177,27 @@ export class NodeOcean {
       // Two seas that cross, each bent by the longer waves: neither can run on in long parallel streaks.
       const r1 = wind(p.add(broad.xy.mul(1.4)).add(r3 ? r3.xy.mul(0.6) : vec2(0)), along(0.26), 0.137, 0.75);
       const r2 = wind(p.add(r1.xy.mul(0.16)), along(-0.95), 0.33, 0.45);
+      // Waves come in groups. Each sea is high where the pattern of the other says so, so its crests end after a few metres.
+      const group = (z: Float) => smoothstep(0.18, 0.82, z).mul(1.15).add(0.40);
       if (r3) {
         const r4 = wind(p.add(r2.xy.mul(0.035)), along(0.85), 1.05, 0.28);
         // Ripples of a few centimetres, for the water right below the camera only.
         const r5 = wind(p.add(r2.xy.mul(0.03)), along(-0.35), 2.9, 0.20);
-        slope.addAssign(r1.xy.mul(0.14).add(r2.xy.mul(fade(0.010)).mul(0.24)).add(r3.xy.mul(0.10)).mul(strength));
+        slope.addAssign(r1.xy.mul(0.15).mul(group(r2.z)).add(r2.xy.mul(fade(0.010)).mul(0.24).mul(group(r1.z))).add(r3.xy.mul(0.10)).mul(strength));
         // Calm patches keep their finest ripples; without them the water near the camera looks smeared.
-        slope.addAssign(r4.xy.mul(fade(0.05)).mul(0.27).add(r5.xy.mul(fade(0.08)).mul(0.28)).mul(strength.mul(0.5).add(0.5)));
+        slope.addAssign(r4.xy.mul(fade(0.022)).mul(0.25).add(r5.xy.mul(fade(0.05)).mul(0.25)).mul(strength.mul(0.5).add(0.5)));
       } else {
         const r4 = wind(p.add(r2.xy.mul(0.035)), along(0.85), 1.35, 0.28);
-        slope.addAssign(r1.xy.mul(0.17).add(r2.xy.mul(fade(0.015)).mul(0.20)).mul(strength).add(r4.xy.mul(fade(0.06)).mul(0.30).mul(strength.mul(0.5).add(0.5))));
+        slope.addAssign(r1.xy.mul(0.17).mul(group(r2.z)).add(r2.xy.mul(fade(0.015)).mul(0.20).mul(group(r1.z))).mul(strength).add(r4.xy.mul(fade(0.06)).mul(0.30).mul(strength.mul(0.5).add(0.5))));
       }
-      // Rings around the bear, the fish and the ice, a little steeper than they are, so that they show among the wind waves. These die down in water that was stirred.
+      if (soft) slope.mulAssign(1 - 0.45 * soft);
+      // Rings around the bear, the fish and the ice, a little steeper than they are, so that they show among the wind waves. These die down on a clean ring, and boil where the water is full of air.
       const moved = this.interactive ? this.interactive.at(p).toVar() : vec4(0), steep = length(moved.xy).toVar();
-      slope.assign(slope.mul(steep.mul(1.6).add(moved.w.mul(0.4)).min(0.45).oneMinus()).add(moved.xy.mul(1.8).div(steep.mul(1.3).add(1))));
+      slope.assign(slope.mul(steep.mul(1.6).sub(moved.w.mul(3)).clamp(-0.9, 0.45).oneMinus()).add(moved.xy.mul(1.8).div(steep.mul(1.3).add(1))));
       const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
 
       // Fresnel averaged over the waves that are too small to draw. They are higher in a gust, so it lies on the far sea as a dark patch between bright calm ones.
-      const sigma = fade(0.02).oneMinus().mul(0.10).add(0.10).mul(gust.mul(0.62).add(0.66)).toVar(), facing = normal.dot(view).clamp(0, 1);
+      const sigma = fade(0.02).oneMinus().mul(0.10).add(0.10 + 0.05 * soft).mul(gust.mul(0.62 - 0.30 * soft).add(0.66 + 0.15 * soft)).toVar(), facing = normal.dot(view).clamp(0, 1);
       const fresnel = pow(facing.oneMinus(), exp(sigma.mul(-2.69)).mul(5)).mul(0.98).div(pow(sigma, 1.5).mul(22.7).add(1)).add(0.02).toVar();
 
       const bounce = reflect(view.negate(), normal).toVar();
@@ -203,7 +216,7 @@ export class NodeOcean {
         // mipmapped target and one filtered RGBA lookup; RGB and coverage
         // must be filtered together to avoid dark object silhouettes.
         const filter = reflectionFilterNode(sigma);
-        const objects = texture(mirror.texture, sampleUV.clamp(0, 1)).bias(filter.bias).toVar();
+        const objects = texture(mirror.texture, sampleUV.clamp(0, 1)).bias(filter.bias.add(1.4 * soft)).toVar();
         // Broader filtering also needs a wider sky transition at the capture
         // boundary. Do not extend coverage beyond the captured rectangle.
         const coverage = reflectionEdgeCoverageNode(sampleUV, q.w, this.mirrorEdgeWidth.mul(filter.edgeScale));
@@ -211,7 +224,7 @@ export class NodeOcean {
       });
 
       // Sun glitter, broader where the waves blur together.
-      const halfway = normalize(view.add(SUN)).toVar(), nh = normal.dot(halfway).max(0).toVar(), a2 = mix(0.0018, 0.02, fade(0.03).oneMinus()).mul(gust.mul(0.8).add(0.6)).toVar();
+      const halfway = normalize(view.add(SUN)).toVar(), nh = normal.dot(halfway).max(0).toVar(), a2 = mix(0.0018, 0.02, fade(0.03).oneMinus()).mul(gust.mul(0.8).add(0.6)).add(0.10 * soft).toVar();
       const spread = nh.mul(nh).mul(a2.sub(1)).add(1).toVar(), sunFresnel = pow(view.dot(halfway).max(0).oneMinus(), 5).mul(0.98).add(0.02).toVar();
       const glitter = a2.div(spread.mul(spread).mul(Math.PI)).min(60).toVar();
       // From near by it breaks into points: single facets, scattered over the water, that catch the sun for a moment. A point is as
@@ -269,6 +282,8 @@ export class NodeOcean {
         const skin = length(vec2(aside, forward.sub(forward.clamp(-0.30, 0.30)))).sub(0.115).toVar();
         // A resting bear still treads water, so its foam stays. The rest of its wake lies in the moving water.
         foam.assign(max(foam, swimmer.w.mul(0.52).mul(exp(skin.sub(0.03).abs().mul(-8))).mul(smoothstep(-0.15, 0.12, edge))));
+        // The paws push the foam away, so the bear is never lost in the white of its own splash.
+        foam.mulAssign(swimmer.w.mul(smoothstep(0.10, 0.42, skin).oneMinus()).mul(0.62).oneMinus());
         // Paddling clouds the water with bubbles: the legs still show just under the surface, and the body sinks out of sight below them.
         const churned = swimmer.w.mul(smoothstep(0.08, 0.35, skin).oneMinus()).toVar();
         cover.assign(mix(cover, mix(0.58, 1, closed), churned));
@@ -276,7 +291,10 @@ export class NodeOcean {
       });
       If(foam.greaterThan(0.02), () => {
         // Bubbles below the surface make the water milky before any of them float on it.
-        color.assign(mix(color, own(OCEAN.churned).mul(1.25), foam.min(1).mul(0.34)));
+        // They scatter so much light that nothing is mirrored there any more; the clouds of them have edges of their own.
+        const air = smoothstep(0.10, 0.85, foam.add(r2.z.sub(0.5).mul(0.35))).toVar();
+        color.assign(mix(color, mix(own(OCEAN.churned).mul(1.25), vec3(...lit.foam).mul(vec3(0.24, 0.46, 0.52)), air).mul(sunny.mul(1.6).add(1).clamp(0.6, 1.6)), foam.min(1).mul(0.34).max(air.mul(0.80))));
+        cover.assign(max(cover, air.mul(0.9)));
         const net = (at: Vec2, scale: number) => texture(this.lace, at.mul(scale)).grad(px.mul(scale), py.mul(scale));
         const at = p.sub(vec2(wx, wz).mul(time.mul(0.05))).add(slope.mul(0.05)).add(r2.xy.mul(0.05)).toVar(), wide = net(at, 0.36), close = net(vec2(at.x.mul(0.8).sub(at.y.mul(0.6)), at.x.mul(0.6).add(at.y.mul(0.8))).add(0.37), 1.17).toVar();
         // Thinner foam keeps only the threads of its net, and around them a film with holes as small as bubbles.
@@ -289,8 +307,13 @@ export class NodeOcean {
         cover.assign(max(cover, veil));
       });
       If(distance.greaterThan(25), () => {
-        const haze = exp(pow(distance.div(230), 1.6).negate()).oneMinus();
-        color.assign(mix(color, skyColor(normalize(vec3(view.x.negate(), HORIZON_RISE, view.z.negate())).toVar()), haze));
+        // The same air as before the ice that floats here and the land behind it. Smoke lies on the water in the bays where it hides the foot of the land
+        // (`createFjordNodeMaterial`); off the other shores the sea stays dark up to the ice along them.
+        const away = view.negate().toVar(), at = away.xz.normalize(), bay = smoothstep(0.24, 0.92, valueNoise2D(at.mul(11).add(vec2(40, 60))));
+        const wisps = valueNoise2D(p.mul(0.011).add(vec2(time.mul(-0.010), time.mul(-0.005)))).toVar();
+        const smoke = smoothstep(260, 900, distance).mul(bay).mul(wisps.mul(0.9).add(0.45)).min(1);
+        const haze = daylightHazeNode(distance).mul(smoothstep(500, 1080, distance).mul(0.24).add(0.80)).min(1).toVar();
+        color.assign(mix(color, horizonNode(away, light), haze.oneMinus().mul(smoke.oneMinus()).oneMinus()));
       });
       return vec4(color, cover);
     })();

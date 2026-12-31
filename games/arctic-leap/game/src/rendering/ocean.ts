@@ -199,12 +199,13 @@ ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` :
   #include <colorspace_fragment>
 }`;
 
-/** Repeating ripple slopes (red, green) and a cloudy pattern (blue), from seeded random waves. */
-export function rippleTexture(size = 256): DataTexture {
+/** Repeating ripple slopes (red, green) and a cloudy pattern (blue), from seeded random waves. `spread`: radians to each side of the wind that they can run;
+ * `least`: waves of the longest ones side by side in the picture. */
+export function rippleTexture(size = 256, spread = 1, least = 1): DataTexture {
   const random = createRandom(41), slopes = new Float32Array(size * size * 2), pattern = new Float32Array(size * size);
   const table = Float32Array.from({ length: size }, (_, i) => Math.sin((2 * Math.PI * i) / size));
-  const add = (reach: number, falloff: number, spread: number, write: (i: number, a: number, b: number, height: number, s: number, c: number) => void) => {
-    const angle = (random() + random() - 1) * spread, k = 1 + reach * random() ** 1.6, a = Math.round(Math.cos(angle) * k), b = Math.round(Math.sin(angle) * k), phase = Math.floor(random() * size);
+  const add = (from: number, reach: number, falloff: number, spread: number, write: (i: number, a: number, b: number, height: number, s: number, c: number) => void) => {
+    const angle = (random() + random() - 1) * spread, k = from + reach * random() ** 1.6, a = Math.round(Math.cos(angle) * k), b = Math.round(Math.sin(angle) * k), phase = Math.floor(random() * size);
     if (!a && !b) return;
     const height = Math.hypot(a, b) ** -falloff;
     // The place in the table is (a x + b y + phase) modulo the size; going from one point to the next adds the same step.
@@ -219,9 +220,9 @@ export function rippleTexture(size = 256): DataTexture {
       }
     }
   };
-  // Waves run with the wind, within about 45 degrees. Their crests are more pointed than their troughs.
-  for (let n = 0; n < 72; n++) add(40, 1.35, 1.0, (i, a, b, h, s, c) => { const peaked = c * (1 + 0.75 * s); slopes[i * 2]! += a * h * peaked; slopes[i * 2 + 1]! += b * h * peaked; });
-  for (let n = 0; n < 36; n++) add(22, 0.9, Math.PI, (i, _a, _b, h, s) => { pattern[i]! += h * s; });
+  // Waves run with the wind. Their crests are more pointed than their troughs.
+  for (let n = 0; n < 72; n++) add(least, 40, 1.35, spread, (i, a, b, h, s, c) => { const peaked = c * (1 + 0.75 * s); slopes[i * 2]! += a * h * peaked; slopes[i * 2 + 1]! += b * h * peaked; });
+  for (let n = 0; n < 36; n++) add(1, 22, 0.9, Math.PI, (i, _a, _b, h, s) => { pattern[i]! += h * s; });
   const deviation = (values: Float32Array) => Math.sqrt(values.reduce((sum, v) => sum + v * v, 0) / values.length);
   const steep = deviation(slopes) * 3, deep = deviation(pattern) * 4.4, data = new Uint8Array(size * size * 4);
   const pack = (v: number) => Math.min(255, Math.max(0, Math.round((v * 0.5 + 0.5) * 255)));

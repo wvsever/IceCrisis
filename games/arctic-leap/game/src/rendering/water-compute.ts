@@ -6,6 +6,7 @@ import { floePose, type Course } from '../simulation/course';
 import type { GameState } from '../simulation/simulation';
 import { floeDistanceNode } from './floe-distance-node';
 import type { NativeCompute } from './native-compute';
+import { valueNoise2D } from './shaders/noise';
 import { PUSHES, WaterEvents, type WaterPush } from './water-events';
 
 type Float = Node<'float'>;
@@ -94,13 +95,16 @@ export class WaterCompute {
       foam.subAssign(c.z.sub(l.z).mul(DRIFT[0]).add(c.z.sub(d.z).mul(DRIFT[1])).mul(DT / WATER_CELL));
       foam.addAssign(l.z.add(r.z).add(d.z).add(u.z).sub(c.z.mul(4)).mul(0.006));
       // Dense foam bursts sooner than its last threads.
-      foam.mulAssign(float(1).sub(foam.mul(0.30).add(FADING).mul(DT)));
+      foam.mulAssign(float(1).sub(foam.mul(0.8).add(FADING).mul(DT)));
+      // Water that is thrown up breaks and takes air in, here more and there less.
+      const rough = valueNoise2D(p.mul(3.1).add(now.x.mul(vec2(0.9, -0.7)))).toVar();
+      foam.addAssign(v.abs().sub(rough.mul(1.4).add(0.5)).max(0).mul(3.5 * DT).mul(foam.oneMinus().max(0)));
       foam.addAssign(lap.mul(v.abs().sub(0.05).max(0)).mul(0.9 * DT));
       Loop(int(count), ({ i }) => {
-        const spot = pushed.element(i) as unknown as Node<'vec4'>, off = p.sub(spot.xy).toVar(), q = off.dot(off).div(spot.z.mul(spot.z)).toVar();
+        const spot = pushed.element(i) as unknown as Node<'vec4'>, off = p.sub(spot.xy).toVar(), q = off.dot(off).div(spot.z.mul(spot.z)).mul(rough.mul(0.9).add(0.55)).toVar();
         If(q.lessThan(1), () => {
           const bump = q.oneMinus().pow(2).toVar();
-          // What goes down in the middle comes up around it: the sum over the spot is zero.
+          // What goes down in the middle comes up around it: the sum over the spot is nearly zero. Its border is ragged.
           v.addAssign(spot.w.mul(bump).mul(q.mul(4).oneMinus()));
           // Bubbles pile up on open water, not on each other.
           foam.addAssign((foamed.element(i) as unknown as Node<'vec4'>).x.mul(bump).mul(foam.oneMinus().max(0)));
