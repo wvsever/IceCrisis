@@ -6,7 +6,7 @@ import { openPicture, partsWithout } from '../../../arctic-engine/picture/pictur
 import { Mesh, PerspectiveCamera, Vector3, type DirectionalLight, type Object3D } from 'three';
 import { floeOf, RATE } from '../../../arctic-engine/sim/floes.ts';
 import { ADULT } from '../../../arctic-engine/sim/walker.ts';
-import { MODELS } from '../src/view/models.ts';
+import { FILES } from '../src/view/models.ts';
 import { loadModels } from '../../../arctic-engine/client/assets.ts';
 import { BearView } from '../../../arctic-engine/creatures/bear.ts';
 import { weather } from '../../../arctic-engine/creatures/coat.ts';
@@ -44,7 +44,7 @@ const chosen = CASES[query.get('case') ?? 'start']!;
 async function show() {
   // The last pass, as the game has it; a part of it is left out before the graphics start.
   const left = query.get('without') ?? '', passParts = partsWithout((p) => p === left);
-  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested, '', left === 'picture' ? {} : { smooth: false, opened: (r) => { openPicture(r, { parts: passParts }); } }), models = await loadModels(MODELS), stage = new Stage(graphics.renderer, sun);
+  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested, '', left === 'picture' ? {} : { smooth: false, opened: (r) => { openPicture(r, { parts: passParts }); } }), models = await loadModels(FILES), stage = new Stage(graphics.renderer, sun);
   const { furnish } = await import('../src/view/scenery.ts'); const started = performance.now(); await furnish(stage, models); const furnished = performance.now() - started;
   const s = newSurvival(SEED, 8), bots = s.bears.map((_, n) => newBot(SEED, n)), run = () => step(s, bots.map((b, n) => think(b, s, n)));
   // The bears are seen from some time before, as water, snow and footprints stay with them.

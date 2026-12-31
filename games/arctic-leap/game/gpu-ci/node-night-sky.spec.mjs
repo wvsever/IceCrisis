@@ -9,7 +9,7 @@ test('VQ-07 node night sky responds to explicit time and celestial visibility', 
   const outDir = await mkdtemp(join(tmpdir(), 'arctic-night-'));
   let server;
   try {
-    await build({ configFile: false, publicDir: false, base: '/', build: { outDir, target: 'es2022',
+    await build({ configFile: false, resolve: { dedupe: ['three'] }, publicDir: false, base: '/', build: { outDir, target: 'es2022',
       rollupOptions: { input: resolve('gpu-ci/fixtures/node-night-sky.html') } } });
     server = await preview({ configFile: false, publicDir: false, base: '/', build: { outDir },
       preview: { host: '127.0.0.1', port: 0, strictPort: true } });

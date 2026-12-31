@@ -26,6 +26,8 @@ import './style.css';
 
 export type { Actor, Game, Meter, Scene } from './game.ts';
 const { clamp } = MathUtils;
+/** Where a development build keeps its landscape, seen from the page. */
+const CONTENT = 'content/package/';
 
 export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   const query = new URLSearchParams(location.search), debug = query.has('debug'), sound = new Sound(), calmly = matchMedia('(prefers-reduced-motion: reduce)');
@@ -116,7 +118,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     lobby.note('Loading…'); const loading = loadModels(game.models); loading.catch(() => {});
     const g = graphics = await opening; void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3) lost(what); }); resize();
     const s = new Stage(g.renderer, (openLand && game.land.sun) || game.sun), m = await loading; await game.furnish(s, m);
-    if (openLand) { lobby.note('Loading the landscape…'); const l = await openLand(new URL('content/package/', document.baseURI).href, { at: game.land.at, eyes: game.land.eyes, keep: game.land.keep, scale: g.backend === 'webgpu' ? 1 : 2 }); s.wide(l.root, camera); land = l.receipt; }
+    if (openLand) { lobby.note('Loading the landscape…'); const l = await openLand(new URL(CONTENT, document.baseURI).href, { at: game.land.at, eyes: game.land.eyes, keep: game.land.keep, scale: g.backend === 'webgpu' ? 1 : 2 }); s.wide(l.root, camera); land = l.receipt; }
     s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.splash(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6); };
     s.ice.onCrack = (x, z) => sound.play('crack', clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 45, 0, 1) * 0.8);
     // Everything that may appear is made ready first, so nothing holds up the game later.

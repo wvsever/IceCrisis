@@ -7,7 +7,7 @@ node tools/assets/catalogue.mjs list [WORD]   # one line for each asset
 node tools/assets/catalogue.mjs show ID       # everything about one asset
 node tools/assets/catalogue.mjs check         # do the index and the inventories agree?
 node tools/assets/catalogue.mjs write         # make index.json again
-node --test tools/assets/catalogue.test.mjs
+node --experimental-strip-types --test tools/assets/catalogue.test.mjs
 ```
 
 Node 22, no packages. [`index.json`](index.json) is **made from the inventories and never edited by hand**. To change an ID, revision, hash or approval, change it in its inventory and run `write`. The index approves nothing.
@@ -23,9 +23,15 @@ Node 22, no packages. [`index.json`](index.json) is **made from the inventories 
 | `arctic-factory/contracts/registry.json` | Revisions and stages of models and engine modules, with their `descriptor.json` |
 | [Credits of Last Ice](../../games/last-ice/public/CREDITS.md) | CC0 photographs, skies and props, with their origin. They have IDs such as `last-ice/props/rack` |
 | `manifest.json` in the root | Nothing but a pointer: the 2D artwork is one entry and keeps its own rules |
-| `ids.ts` of Arctic Leap, the Vite files of the other games | Which game uses what |
+| `ids.ts` of Arctic Leap, `models.ts` of the other games | Which game uses what |
 
 An inventory that moves or takes another form is an error, not a gap. The paths are at the top of [`sources.mjs`](sources.mjs) and in the workflow `asset-catalogue.yml`.
+
+## Models in a game
+
+A game names each model with its exact revision in its `models.ts`, and gives that to `sharedModels` of [`vite.ts`](vite.ts). The build and the development server read the file through the index and stop with a message if the revision is unknown or a byte differs. To use another revision, change the line in `models.ts` and run `write`. Arctic Leap still serves the files from its own `public/` folder.
+
+`check` also stops when a game uses a revision that is revoked, or that needs one which is missing or revoked.
 
 ## What a field means
 
@@ -36,6 +42,7 @@ An inventory that moves or takes another form is an error, not a gap. The paths 
 | `stages` | The revision that each stage points to, for assets that have stage records |
 | `revision` | As its maker wrote it. `null` when the inventory gives none; the hash of the file is then its identity |
 | `levels` | How the levels of detail are stored, see below. `null` when there are none |
+| `needs` | Other revisions that this one is made for or from. Left out where the inventory does not say |
 | `consumers` | Games, with `ordinary` or `development` build. Tests, review tools and content that somebody chooses at build time are not listed |
 
 The index compares the bytes in the working tree with the hashes. Whether a stage record is valid at its own commit is checked by `polar_bear_stages.cjs`, and for everything in the registry by `python -m af_contracts verify-registry`.

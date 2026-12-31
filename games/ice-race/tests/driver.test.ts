@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { AnimationClip, Bone, Group, Object3D, Vector3 } from 'three';
 import { Driver, FLOOR, WHEEL_AT, WHEEL_LEAN, WHEEL_TURN } from '../src/view/driver.ts';
+import { readModel } from '../../../tools/assets/vite.ts';
+import { MODELS } from '../models.ts';
 
-/** The bones of the approved bear, read from its file. */
+/** The bones of the bear, read from its file. */
 function bones() {
-  const file = readFileSync(new URL('../../arctic-leap/game/public/models/polar-bear-cub.glb', import.meta.url)), json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()) as { scene?: number; scenes: { nodes: number[] }[]; nodes: { name?: string; children?: number[]; translation?: number[]; rotation?: number[]; scale?: number[] }[] };
+  const file = readModel('polar-bear-cub', MODELS['polar-bear-cub']), json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()) as { scene?: number; scenes: { nodes: number[] }[]; nodes: { name?: string; children?: number[]; translation?: number[]; rotation?: number[]; scale?: number[] }[] };
   const make = (n: number): Object3D => { const d = json.nodes[n]!, o = new Bone(); o.name = (d.name ?? '').replace(/[.[\]:/]/g, ''); if (d.translation) o.position.fromArray(d.translation); if (d.rotation) o.quaternion.fromArray(d.rotation as [number, number, number, number]); if (d.scale) o.scale.fromArray(d.scale); for (const c of d.children ?? []) o.add(make(c)); return o; };
   const scene = new Group(); for (const n of json.scenes[json.scene ?? 0]!.nodes) scene.add(make(n)); return scene;
 }

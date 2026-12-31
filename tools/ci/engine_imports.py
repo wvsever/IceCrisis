@@ -28,7 +28,7 @@ TEST = re.compile(r"(?:^|/)(?:tests|e2e)/|\.(?:test|spec)\.[cm]?[jt]sx?$")
 ON_FOOT, LEAP = ("games-on-foot",), ("arctic-leap-quick",)
 CONSUMERS = {
     "ice-race": ("ice-race",) + ON_FOOT,
-    "common": ON_FOOT, "last-bear-standing": ON_FOOT, "arctic-rescue": ON_FOOT,
+    "last-bear-standing": ON_FOOT, "arctic-rescue": ON_FOOT,
     "last-ice": ("last-ice",),
     "arctic-leap": LEAP,
 }

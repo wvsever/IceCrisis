@@ -8,7 +8,7 @@ import type { Result } from '../server/mode.ts';
 import { advance, icePart, newSurvival, phaseOf, TUNE, unpack, type Shapes, type State, type World } from './sim/survival.ts';
 import { furnish } from './view/scenery.ts';
 import { openLand } from 'virtual:development-content';
-import { MODELS } from './view/models.ts';
+import { FILES } from './view/models.ts';
 import './style.css';
 
 const SIZE = 1.6, fish = new Map<number, Group>();
@@ -22,7 +22,7 @@ const game: Game<World, Shapes, State, Result> = {
   model: { unpack, advance, walkers: (w) => w.bears }, field: (w) => w.field, storm: (w) => MathUtils.clamp(w.tick / RATE / 280, 0.08, 0.72),
   actors: (w) => w.bears.map((walker, n) => ({ walker, size: SIZE, climbs: ADULT.climb, hidden: !!w.out[n] && w.tick - w.out[n]! > 90 })),
   demo() { const s = newSurvival(11, 4); s.tick = 0; s.bears.forEach((b, n) => { const a = n * 1.9 + 0.4, f = s.field.floes[0]!, c = centre(s.field, f, 0); Object.assign(b, { x: c.x + Math.sin(a) * (2 + n * 0.5), z: c.z + Math.cos(a) * (2 + n * 0.5), on: f.id, yaw: a + 2.2 }); }); return s; },
-  models: MODELS, openLand, furnish,
+  models: FILES, openLand, furnish,
   // Open water 400 m from the front of the glacier.
   land: { at: [-470, -6620], eyes: [[0, 3, 0], [-40, 3, -40], [40, 3, -40]], keep: (kind, x, z, r) => Math.hypot(x, z) - r > (kind === 'iceberg' ? 130 : 95) },
   draw({ world, models, stage, sound, now, watched, pose }) {
