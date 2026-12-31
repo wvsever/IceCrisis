@@ -1,8 +1,8 @@
-"""REF-04 trusted-worker lifecycle. No request branch execution or network dispatch.
+"""The life of a request, from acceptance to receipt. No network here.
 
-All mutations are one transaction on the response ref; callers must reload after
-any uncertain commit. Auth, immutable resolution and provider evidence belong
-to REF-03/02/07. Do not expose this module to untrusted input as an RPC.
+Every change is one transaction on the response branch; after an uncertain
+commit the caller reads again. The gateway supplies who asked, what the request
+resolves to, and what GitHub says about the run.
 """
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -13,7 +13,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "contracts"))
 from validate import validate_request, validate_response, REGISTRY
-from route import dispatch_plan, correlate, RouteError
+from dispatch_transport import prepare, reconcile as match, RouteError
 
 TERMINAL = frozenset(("SUCCEEDED", "FAILED", "REJECTED", "CANCELLED", "EXPIRED"))
 ACTIVE = frozenset(("QUEUED", "RUNNING", "UNKNOWN"))
@@ -23,6 +23,10 @@ DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 
 class Conflict(RuntimeError):
     pass
+
+
+class Stale(Conflict):
+    """Another worker wrote first. Nothing of this transaction is stored."""
 
 
 class Blocked(RuntimeError):
@@ -39,6 +43,15 @@ def parse(s):
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
+def policy_of(registry):
+    return {**registry["limits"],
+            "budget": {name: op["budget"] for name, op in registry["operations"].items()}}
+
+
+def component(operation):
+    return REGISTRY["operations"][operation]["component"]
+
+
 def initial():
     return {"version": 1, "revision": 0, "records": {}}
 
@@ -46,8 +59,8 @@ def initial():
 class Scheduler:
     """Pure mutations on a private snapshot. Persist using store.transact().
 
-    A policy must be explicitly supplied by a trusted, qualified caller; the
-    current registry is disabled, so the real gateway must not supply one.
+    The policy is `limits` of the registry plus the budget of each operation,
+    see policy_of(). Without a policy nothing can be started.
     """
     def __init__(self, state, now, policy=None):
         if state["version"] != 1:
@@ -84,7 +97,7 @@ class Scheduler:
             raise ValueError("immutable request commit required")
         if not actor or not resolved:
             raise Blocked("verified actor and immutable resolution required")
-        if parse(request["createdAt"]) > self.now:
+        if (parse(request["createdAt"]) - self.now).total_seconds() > 300:  # clocks differ a little
             raise Blocked("request timestamp is in the future")
         if "selection" in request["parameters"] and any(
                 resolved.get(k) != v for k, v in request["parameters"]["selection"].items()):
@@ -101,22 +114,51 @@ class Scheduler:
                     "observedDigest": digest, "actorId": actor["id"], "commit": commit}))
                 return {"conflict": True, "requestId": key}
             return deepcopy(p)
+        if self.policy is not None and sum(
+                (self.now - parse(rec["acceptedAt"])).total_seconds() < 86400
+                for rec in self.state["records"].values()
+                if rec["response"]["status"] != "REJECTED") >= self.policy["maxRequestsPerDay"]:
+            return self._reject(request, digest, commit, actor, resolved, "DAILY_REQUEST_LIMIT")
+        rec = self._new(request, digest, commit, actor, resolved)
+        self._event(rec, "ADMITTED", "ACCEPTED")
+        return deepcopy(rec["response"])
+
+    def reject(self, raw, branch, path, commit, actor, code):
+        """A well-formed request that cannot be carried out. It keeps its ID."""
+        request, digest = validate_request(raw, branch, path)
+        if request["requestId"] in self.state["records"]:
+            return deepcopy(self.record(request["requestId"])["response"])
+        return self._reject(request, digest, commit, actor, None, code)
+
+    def refuse(self, commit, branch, code, actor):
+        """A push that is no valid request: there is no ID to answer under, so
+        the answer is filed under the commit."""
+        self.state["revision"] += 1
+        self.events.append((commit, "refusal", {"version": 1, "type": "REFUSED", "code": code,
+            "ledgerRevision": self.state["revision"], "at": stamp(self.now),
+            "branch": branch, "commit": commit, "actor": deepcopy(actor)}))
+
+    def _reject(self, request, digest, commit, actor, resolved, code):
+        rec = self._new(request, digest, commit, actor, resolved)
+        return self._event(rec, "REJECTED", "REJECTED", code)
+
+    def _new(self, request, digest, commit, actor, resolved):
+        key = request["requestId"]
         p = {"schemaVersion": "1.0.0", "requestId": key, "sessionId": request["sessionId"],
              "operation": request["operation"], "requestSha256": digest, "actor": deepcopy(actor),
              "parameters": deepcopy(request["parameters"]), "resolved": deepcopy(resolved),
              "status": "REQUESTED", "createdAt": request["createdAt"], "updatedAt": stamp(self.now),
              "sequence": 0, "runs": [], "artifacts": [], "errors": [], "limitations": [], "evidence": None}
-        rec = {"response": p, "requestCommit": commit, "acceptedAt": stamp(self.now),
+        rec = {"response": p, "request": deepcopy(request), "requestCommit": commit, "acceptedAt": stamp(self.now),
                "attempts": [], "cancelRequested": False, "expirationRequested": False}
         self.state["records"][key] = rec
-        self._event(rec, "ADMITTED", "ACCEPTED")
-        return deepcopy(p)
+        return rec
 
     def _limits(self):
         p = self.policy
         fields = ("globalActive", "operationActive", "gameActive", "dailyMinutes",
-                  "artifactBytes", "reserveMinutes", "reserveBytes", "maxAttempts",
-                  "maxAgeSeconds", "attemptTimeoutSeconds")
+                  "artifactBytes", "artifactDays", "maxAttempts", "maxRequestsPerDay",
+                  "maxAgeSeconds", "attemptTimeoutSeconds", "abandonSeconds")
         if not p or any(type(p.get(k)) is not int or p[k] <= 0 for k in fields):
             raise Blocked("no qualified resource policy")
         return p
@@ -137,7 +179,7 @@ class Scheduler:
             raise Conflict("closed attempt")
         return rec, a
 
-    def reserve(self, key, *, mandatory_ci_available, trusted_main):
+    def reserve(self, key, *, mandatory_ci_available, trusted_main, workflow_id):
         """Persist intent BEFORE external dispatch. Returned fence is single-use
         by the winning transaction; never dispatch from a reread/recovery."""
         p = self._limits()
@@ -154,36 +196,33 @@ class Scheduler:
         active = [(r, a) for r, a in self._attempts() if a["endedAt"] is None]
         if (len(active) >= p["globalActive"]
                 or sum(r["response"]["operation"] == response["operation"] for r, _ in active) >= p["operationActive"]
-                or sum(r["response"]["parameters"]["game"] == response["parameters"]["game"] for r, _ in active) >= p["gameActive"]):
+                or sum(component(r["response"]["operation"]) == component(response["operation"]) for r, _ in active) >= p["gameActive"]):
             raise Blocked("concurrency capacity exhausted")
-        # Rolling 24h actual + outstanding reservations; unresolved intents
-        # never release capacity. Storage is conservatively cumulative until
-        # a separately qualified retention/accounting adapter exists.
+        # Minutes count for a day, bytes until GitHub has deleted the artifacts.
+        # An unresolved intent keeps its whole reservation.
+        budget = p["budget"][response["operation"]]
         minutes = byte_count = 0
         for _, a in self._attempts():
             if a["endedAt"] is None:
                 minutes += a["reservedMinutes"]
                 byte_count += a["reservedBytes"]
             else:
-                if (self.now - parse(a["endedAt"])).total_seconds() < 86400:
+                age = (self.now - parse(a["endedAt"])).total_seconds()
+                if age < 86400:
                     minutes += a["runnerMinutes"]
-                byte_count += a["artifactBytes"]
-        if minutes + p["reserveMinutes"] > p["dailyMinutes"] or byte_count + p["reserveBytes"] > p["artifactBytes"]:
+                if age < 86400 * p["artifactDays"]:
+                    byte_count += a["artifactBytes"]
+        if minutes + budget["minutes"] > p["dailyMinutes"] or byte_count + budget["bytes"] > p["artifactBytes"]:
             raise Blocked("resource budget exhausted")
-        # Freeze the complete trusted routing plan in the same commit as
-        # the intent. Recovery never recomputes it from a later main.
-        plan = dispatch_plan({"request": {"requestId": key,
-                             "operation": response["operation"],
-                             "parameters": response["parameters"]},
-                             "requestSha256": response["requestSha256"],
-                             "requestCommit": rec["requestCommit"]},
-                             response["resolved"], trusted_main)
+        # The whole intent is stored in the same commit as the reservation.
+        # Recovery reads it back and never computes it again.
         fence = uuid.uuid4().hex
-        a = {"dispatchPlan": plan,"fence": fence, "ordinal": len(rec["attempts"]) + 1,
-             "workflow": REGISTRY["operations"][response["operation"]]["workflow"],
+        intent = prepare(response, fence, trusted_main, workflow_id)
+        a = {"intent": intent, "fence": fence, "ordinal": len(rec["attempts"]) + 1,
+             "workflow": intent["workflow"],
              "intentAt": stamp(self.now), "startedAt": None, "endedAt": None,
-             "runId": None, "runAttempt": None, "reservedMinutes": p["reserveMinutes"],
-             "reservedBytes": p["reserveBytes"], "runnerMinutes": None,
+             "runId": None, "runAttempt": None, "reservedMinutes": budget["minutes"],
+             "reservedBytes": budget["bytes"], "runnerMinutes": None,
              "artifactBytes": None, "outcome": None}
         rec["attempts"].append(a)
         # UNKNOWN from the moment intent is committed, including crash before
@@ -191,26 +230,31 @@ class Scheduler:
         self._event(rec, "DISPATCH_INTENT", "UNKNOWN", "DISPATCH_UNRECONCILED")
         return deepcopy(a)
 
-    def reconcile(self, key, fence, runs):
-        """Use REF-02's exact correlation against persisted intent only.
+    def reconcile(self, key, fence, runs, hint=None):
+        """Find the run of a stored intent in the complete list of runs since then.
 
-        runs must be a complete authenticated provider inventory for the
-        intent, not request data or a partial page. No match is not proof
-        of non-dispatch. Untracked GitHub reruns remain blocked.
+        No match does not prove that nothing was started.
         """
         rec, a = self._current(key, fence)
-        if "dispatchPlan" not in a:
-            raise Blocked("legacy intent lacks immutable dispatch plan")
         try:
-            binding = correlate(a["dispatchPlan"], runs)
+            binding = match(a["intent"], runs, hint)
         except RouteError as exc:
             raise Blocked("ambiguous or invalid run correlation") from exc
         if binding is None:
             return deepcopy(rec["response"])
-        if binding["attempt"] != 1:
-            raise Blocked("untracked provider rerun")
         return self._bind(key, fence, workflow=binding["workflow"],
-                          run_id=binding["runId"], run_attempt=binding["attempt"])
+                          run_id=binding["runId"], run_attempt=binding["runAttempt"])
+
+    def abandon(self, key, fence):
+        """No run appeared in a complete list, long after GitHub would have made
+        one. Ends the request, so that it does not hold its place forever."""
+        rec, a = self._current(key, fence)
+        if a["runId"] is not None:
+            raise Conflict("run bound")
+        if (self.now - parse(a["intentAt"])).total_seconds() < self._limits()["abandonSeconds"]:
+            raise Blocked("too early to give up")
+        a.update(endedAt=stamp(self.now), runnerMinutes=0, artifactBytes=0, outcome="ABANDONED")
+        return self._event(rec, "ABANDONED", "FAILED", "RUN_NEVER_APPEARED")
 
     def _bind(self, key, fence, *, workflow, run_id, run_attempt):
         rec, a = self._current(key, fence)
@@ -324,7 +368,8 @@ class Scheduler:
         return self.recovery_batch()["work"]
 
     def finish(self, key, fence, *, run_id, run_attempt, outcome, runner_minutes,
-               artifact_bytes, artifacts=(), evidence=None):
+               artifact_bytes, artifacts=(), evidence=None, error="DOWNSTREAM_FAILED",
+               limitations=()):
         """Collector must verify exact run, attempt and original evidence.
         No retry after external execution in v1; even failure may have effects."""
         rec, a = self._current(key, fence)
@@ -343,8 +388,9 @@ class Scheduler:
             outcome = "EXPIRED"
         p["artifacts"] = deepcopy(artifact_list)
         p["evidence"] = deepcopy(evidence) if outcome == "SUCCEEDED" else None
+        p["limitations"].extend(limitations)
         a.update(endedAt=stamp(self.now), runnerMinutes=runner_minutes,
                  artifactBytes=artifact_bytes, outcome=outcome)
         if runner_minutes > a["reservedMinutes"] or artifact_bytes > a["reservedBytes"]:
             p["limitations"].append("Measured resource use exceeded reservation")
-        return self._event(rec, "RUN_COMPLETED", outcome, "DOWNSTREAM_FAILED" if outcome == "FAILED" else None)
+        return self._event(rec, "RUN_COMPLETED", outcome, error if outcome == "FAILED" else None)

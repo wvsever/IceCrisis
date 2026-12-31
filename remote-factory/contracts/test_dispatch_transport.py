@@ -2,13 +2,15 @@
 import copy
 import json
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from dispatch_transport import (API, API_VERSION, WORKFLOW, WORKFLOW_PATH, prepare,
-                                build_post, response_hint, match_run, reconcile, send_once)
-from route import RouteError
+from dispatch_transport import (API, API_VERSION, RouteError, prepare, build_post,
+                                response_hint, match_run, reconcile, send_once)
 from security import Denied, REPOSITORY_ID
-from validate import ROOT
+from validate import REGISTRY, ROOT
+
+WORKFLOW = "arctic-leap-visual-playtesting.yml"
+FENCE = "1" * 32
 
 
 class Transport(unittest.TestCase):
@@ -18,26 +20,23 @@ class Transport(unittest.TestCase):
                          "resolved": {"gameCommit": "b" * 40, "selectionCommit": "c" * 40,
                                       "revision": "d" * 64, "glbSha256": "e" * 64,
                                       "levelsSha256": "f" * 64}}
-        self.reservation = {"workflow": WORKFLOW, "fence": "1" * 32,
-                            "intentAt": "2026-12-31T12:00:00Z", "runId": None,
-                            "runAttempt": None, "endedAt": None}
-        self.plan = prepare(self.response, self.reservation, "2" * 40, 35, 42)
+        self.plan = prepare(self.response, FENCE, "2" * 40, 35, 42)
         self.run = {"id": 123, "workflow_id": 35, "run_attempt": 1,
                     "head_branch": "main", "head_sha": "2" * 40,
-                    "event": "workflow_dispatch", "path": WORKFLOW_PATH + "@main",
+                    "event": "workflow_dispatch", "path": ".github/workflows/" + WORKFLOW + "@main",
                     "display_title": self.plan["expectedRunName"],
                     "repository": {"id": REPOSITORY_ID},
                     "head_repository": {"id": REPOSITORY_ID}, "actor": {"id": 42}}
 
     def test_exact_payload(self):
-        request = build_post(self.plan, "fixture-not-a-token")
+        request = build_post(self.plan, self.response, "fixture-not-a-token")
         self.assertEqual(request.get_method(), "POST")
         self.assertEqual(request.full_url, f"{API}/workflows/{WORKFLOW}/dispatches")
         self.assertEqual(request.get_header("X-github-api-version"), API_VERSION)
         payload = json.loads(request.data)
         self.assertEqual(payload["ref"], "main")
         self.assertEqual(payload["inputs"]["ref_correlation"],
-                         self.response["requestId"] + ":" + self.reservation["fence"])
+                         self.response["requestId"] + ":" + FENCE)
         self.assertIs(payload["inputs"]["resource_report"], False)
         self.assertEqual(payload["inputs"]["commit"], "b" * 40)
 
@@ -48,20 +47,20 @@ class Transport(unittest.TestCase):
             plan = copy.deepcopy(self.plan)
             plan["payload"]["inputs"][key] = value
             with self.subTest(key=key), self.assertRaises(RouteError):
-                build_post(plan, "fixture")
+                build_post(plan, self.response, "fixture")
         plan = copy.deepcopy(self.plan)
         plan["payload"]["ref"] = "remote-factory/requests/session"
         with self.assertRaises(RouteError):
-            build_post(plan, "fixture")
+            build_post(plan, self.response, "fixture")
 
-    def test_reservation_and_scope(self):
+    def test_status_and_scope(self):
         with self.assertRaises(RouteError):
-            prepare(dict(self.response, status="ACCEPTED"), self.reservation, "2" * 40, 35, 42)
-        with self.assertRaises(RouteError):
-            prepare(self.response, dict(self.reservation, runId=123), "2" * 40, 35, 42)
-        with self.assertRaises(Denied):
-            prepare(dict(self.response, parameters=dict(self.response["parameters"], stage="PRD")),
-                    self.reservation, "2" * 40, 35, 42)
+            prepare(dict(self.response, status="SUCCEEDED"), FENCE, "2" * 40, 35, 42)
+        for change in (dict(parameters=dict(self.response["parameters"], stage="PRD")),
+                       dict(parameters=dict(self.response["parameters"], workflow="other.yml")),
+                       dict(operation="execution.cancel")):
+            with self.subTest(change=change), self.assertRaises(Denied):
+                prepare({**self.response, **change}, FENCE, "2" * 40, 35, 42)
 
     def test_response_hint_is_not_binding(self):
         self.assertEqual(response_hint(200, b'{"workflow_run_id":123}'), 123)
@@ -73,7 +72,7 @@ class Transport(unittest.TestCase):
     def test_run_matching(self):
         self.assertEqual(match_run(self.plan, self.run), {"workflow": WORKFLOW,
                          "runId": 123, "runAttempt": 1})
-        for key, value in (("head_sha", "3" * 40), ("head_branch", "other"),
+        for key, value in (("head_sha", None), ("head_branch", "other"),
                            ("workflow_id", 36), ("event", "push"), ("path", "other"),
                            ("repository", {"id": 2}), ("head_repository", None),
                            ("actor", {"id": 43}), ("run_attempt", 2),
@@ -85,11 +84,18 @@ class Transport(unittest.TestCase):
         with self.assertRaises(RouteError):
             reconcile(self.plan, [self.run, dict(self.run, id=124)], 123)
 
-    def test_hard_stop_precedes_network(self):
-        sender = Mock()
-        with self.assertRaisesRegex(Denied, "EXECUTOR_DISABLED"):
-            send_once(self.plan, "fixture", sender)
+    def test_main_may_move_before_the_run_starts(self):
+        self.assertEqual(match_run(self.plan, dict(self.run, head_sha="3" * 40))["runId"], 123)
+
+    def test_switched_off_stops_before_the_network(self):
+        sender = Mock(return_value=(200, b'{"workflow_run_id":123}'))
+        entry = REGISTRY["operations"]["visual.capture"]
+        with patch.dict(entry, activation="disabled"), self.assertRaisesRegex(Denied, "EXECUTOR_DISABLED"):
+            send_once(self.plan, self.response, "fixture", sender)
         sender.assert_not_called()
+        with patch.dict(entry, activation="enabled"):
+            self.assertEqual(send_once(self.plan, self.response, "fixture", sender), (200, 123))
+        sender.assert_called_once()
 
 
 if __name__ == "__main__":

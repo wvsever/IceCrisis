@@ -1,4 +1,6 @@
-# REF-05: initial Frost capture adapter (not activated)
+# REF-05: the Frost capture adapter
+
+> The [gateway](gateway.md) calls this adapter. Two things changed on 31 December 2026: a request without `selection` means Frost at its `baseCommit`, and the registered revision is `e2b7ec1689c2fe05ddf0c4c14af29b432ba9a34bcf201d95e37883db7dc19de9`. The rest of this page records the first version.
 
 Inspected main c83474dfffed694a01402a18b03578dec2e7b227. Registered DEV pointer: `51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d`. Stage record declares GLB `c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711` and matching levels `30b4d3642f036560bb3c0045f68a06e34d2ebe9c6c5b13f4fe4a32f522d990`. The stage's same-snapshot registration-inputs.json declares variant frost. These are inspected metadata, not a local byte readback or screenshot qualification.
 
