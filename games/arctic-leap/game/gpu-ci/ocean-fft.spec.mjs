@@ -34,12 +34,19 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('AR-05 native spectral evoluti
       expect(c.maxEvolutionError,context).toBeLessThan(c.t===0 ? 1e-6 : 1e-5);
       expect(c.maxError,context).toBeLessThan(c.t===0 ? 1e-6 : 1e-5);
       expect(Math.abs(c.mean)).toBeLessThan(1e-6);
+      expect(c.surface.texels,context).toBe(1024);
+      expect(c.surface.maxNormalError,context).toBeLessThan(2e-6);
+      expect(c.surface.maxUnitError,context).toBeLessThan(2e-6);
+      expect(c.surface.maxMapHeightError,context).toBe(0);
+      expect(c.surface.minNormalY,context).toBeGreaterThan(0);
     }
     for (let i=0;i<6;i+=3) {
       expect(result.cases[i+1].maxReplayDelta).toBeGreaterThan(1e-5);
       expect(result.cases[i+2].maxReplayDelta).toBe(0);
+      expect(result.cases[i+1].surface.maxMapReplayDelta).toBeGreaterThan(1e-5);
+      expect(result.cases[i+2].surface.maxMapReplayDelta).toBe(0);
     }
-    expect(result.beforeRelease).toMatchObject({reservedBytes:49168,peakReservedBytes:49168,resourceCount:5,submissions:6,uncapturedErrors:0});
+    expect(result.beforeRelease).toMatchObject({reservedBytes:81936,peakReservedBytes:81936,resourceCount:6,submissions:6,uncapturedErrors:0});
     expect(result.afterRelease).toMatchObject({reservedBytes:0,resourceCount:0});
   } finally {
     const path=info.outputPath('ar05-ocean-fft.json');
