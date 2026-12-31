@@ -21,6 +21,7 @@ from .surfaces import INDEX, TILE
 
 MATERIAL = "af-structure"
 LEVELS = 3
+UPRIGHT, REACH, PANE = np.float32(.45), 8.0, 4.0   # shared with runtime/src/structure.js: see Kit.mesh
 
 
 @dataclass(frozen=True)
@@ -119,7 +120,10 @@ class Kit:
             return
         used, tri = np.unique(tri, return_inverse=True)
         t = np.empty((len(used), 4)); t[:, :3] = tint; t[:, 3] = wear
-        self.chunks.append((q[used], unit(n[used]), (np.asarray(uv, np.float64)[used] + self.shift) / TILE[surface],
+        uv = np.asarray(uv, np.float64)[used] + self.shift
+        if surface == "snow":
+            uv = _even(q[used], uv, tri.reshape(-1, 3))
+        self.chunks.append((q[used], unit(n[used]), uv / TILE[surface],
                             t, np.full(len(used), INDEX[surface]), np.full(len(used), self.snow), tri.reshape(-1, 3)))
 
     def panel(self, a, b, d, surface, tint=(1, 1, 1), wear=.2, holes=(), along=None, cell=None):
@@ -302,6 +306,50 @@ class Kit:
         if not closed:
             self.pipe([p[-1], p[-1] + up], radius, surface, tint, wear, sides, caps=False)
 
+    def icicles(self, a, b, length=.35, key="ice", spacing=.11, cover=.7, tint=(.86, .93, .97), wear=.35):
+        """Icicles under an edge from a to b, in uneven clusters. `cover` is the share of the edge that has any. Close views only."""
+        if self.detail:
+            return
+        a, b = _v(a), _v(b); m = int(np.linalg.norm(b - a) / spacing)
+        for i in range(m):
+            t = (i + self.rand((key, i), .1, .9)) / m
+            j = t * m * spacing / 1.3; f = j % 1; j = int(j)         # clusters of about 1.3 m
+            here = self.rand((key, "c", j)) * (1 - f) + self.rand((key, "c", j + 1)) * f
+            if here > .2 + .6 * cover or self.rand((key, "s", i)) > cover + .2:
+                continue
+            h = length * (.15 + .85 * self.rand((key, "h", i)) ** 2.2) * (1.25 - here); r = .006 + .045 * h
+            p = a + (b - a) * t; lean = _v((self.rand((key, "x", i), -.03, .03), 0, self.rand((key, "z", i), -.03, .03))) * h
+            self.lathe([(0, 0), (r * .22, h * .06), (r * .5, h * .45), (r * .8, h * .8), (r * 1.7, h * 1.02)], "ice", tint, wear, 5, p - (0, h, 0) + lean, crease=80)
+
+    def rope(self, a, b, sag=.3, radius=.018, surface="moulded", tint=(.62, .55, .38), wear=.5, steps=10, sides=6):
+        """Slack line or chain from a to b that hangs `sag` metres below the straight line in the middle."""
+        a, b = _v(a), _v(b); n = (steps, max(3, steps // 3), 2)[self.detail]
+        t = np.linspace(0, 1, n + 1)[:, None]
+        self.pipe(a + (b - a) * t - np.array([[0, 4 * sag, 0]]) * t * (1 - t), radius * (1, 1.3, 1.6)[self.detail], surface, tint, wear, (sides, 3, 3)[self.detail], caps=False)
+
+    def bank(self, points, width=.8, height=.35, key="bank", taper=True, skirt=0.0):
+        """Ridge of loose snow along a path on the ground: ploughed up, or blown against a wall. Sinks into the ground at its rim.
+
+        `skirt` continues both sides that many metres down, at 50 degrees, for places where the ground may fall away.
+        """
+        p = np.array([_v(q) for q in points]); step = (.22, .9, 3)[self.detail]
+        far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]); n = max(2, int(far[-1] / step))
+        s = np.linspace(0, far[-1], n + 1); mid = np.stack([np.interp(s, far, p[:, i]) for i in range(3)], 1)
+        d = np.gradient(mid, axis=0); d[:, 1] = 0; d = unit(d); side = np.stack([-d[:, 2], 0 * d[:, 0], d[:, 0]], 1)
+        m = (9, 5, 3)[self.detail]; q = np.linspace(-1, 1, m)
+        def wave(scale, salt):                                     # smooth noise along the path
+            x = s / scale; i = np.floor(x).astype(int); f = x - i; f = f * f * (3 - 2 * f)
+            v = np.array([self.rand((key, salt, j)) for j in range(i[-1] + 2)]); return v[i] * (1 - f) + v[i + 1] * f
+        end = np.clip(np.minimum(s, far[-1] - s) / max(width, 1e-6), 0, 1) ** .5 if taper else np.ones(n + 1)
+        h = height * (.55 + .9 * wave(1.7, "h")) * end; w = width / 2 * (.7 + .6 * wave(2.3, "w")); off = width * .25 * (wave(3.1, "o") - .5)
+        rough = np.array([[self.rand((key, i, j), -.12, .12) for j in range(m)] for i in range(n + 1)]) if self.detail == 0 else 0
+        up = h[:, None] * ((1 - q ** 2) ** 1.2 * (1 + rough) - .12)
+        g = mid[:, None] + side[:, None] * (w[:, None] * q + off[:, None])[..., None]; g[..., 1] += up
+        if skirt:
+            out = side * skirt / 1.2 + np.array([0, -skirt, 0])
+            g = np.concatenate([(g[:, 0] + out * (-1, 1, -1))[:, None], g, (g[:, -1] + out)[:, None]], 1)
+        self.grid(g.transpose(1, 0, 2)[::-1], "snow", (.93, .95, .98), .1, crease=75)
+
     # ---- result ----------------------------------------------------------------------------------------------------
     def mesh(self, part, quality=(40, 400_000)):
         """Join everything and bake occlusion, settled snow and wetness into the masks."""
@@ -310,17 +358,27 @@ class Kit:
         size = np.cumsum([0] + [len(c[0]) for c in self.chunks])
         p, n, uv, tint, surface, snow = (np.concatenate([c[i] for c in self.chunks]) for i in range(6))
         tri = np.concatenate([c[6] + s for c, s in zip(self.chunks, size)])
-        around, above = occlusion(p, n, tri, part.kind, *quality)
-        mask = np.zeros((len(p), 4))
-        flat = np.clip((n[:, 1] - .45) / .3, 0, 1)
-        mask[:, 0] = np.where(surface == INDEX["snow"], 1, flat * np.clip(above * 1.5 - .3, 0, 1) * snow * part.snow)
-        mask[:, 0] *= surface != INDEX["glass"]
+        cloud = _samples(p, tri, quality[1])
+        around, above = occlusion(p, n, cloud, quality[0])
+        mask = np.zeros((len(p), 4)); land = part.kind == "land"
+        flat = np.clip((n[:, 1] - .45) / .3, 0, 1); plain = (surface != INDEX["glass"]) & (surface != INDEX["ice"])
+        mask[:, 0] = np.where(surface == INDEX["snow"], 1, flat * np.clip(above * 1.5 - .3, 0, 1) * snow * part.snow) * plain
         mask[:, 1] = around
-        if part.kind == "water":
-            mask[:, 2] = np.clip((1.1 - p[:, 1]) / .9, 0, 1)
-        bytes_ = (np.clip(mask, 0, 1) * 255 + .5).astype(np.uint8)
+        mask[:, 2] = 0 if land else np.clip((1.1 - p[:, 1]) / .9, 0, 1)
         if part.material != MATERIAL:
-            return Mesh(p, n, uv, tri, part.material, bytes_)
+            return Mesh(p, n, uv, tri, part.material, (np.clip(mask, 0, 1) * 255 + .5).astype(np.uint8))
+        # Upright faces hold no snow and need no wetness as such, so there R and B carry the causes of weathering instead.
+        # Both are lengths, which interpolate exactly over a large face; the shader decodes them at the vertices.
+        steep = n[:, 1].astype(np.float32) < UPRIGHT
+        islands = _islands(tri, len(p)); top = np.full(len(p), -1.0); np.maximum.at(top, islands, n[:, 1])
+        edge = steep & plain & (surface != INDEX["snow"]) & (top[islands] < UPRIGHT)
+        mask[edge, 0] = 1 - drips(p[edge], n[edge], cloud) / REACH
+        mask[steep, 2] = .5 - p[steep, 1] / REACH
+        glass = np.nonzero(surface == INDEX["glass"])[0]
+        if len(glass):
+            uv = uv.copy(); uv[glass], mask[glass, 0], mask[glass, 2] = _panes(p, n, uv, tri, glass)
+        bytes_ = (np.clip(mask, 0, 1) * 255 + .5).astype(np.uint8)
+        bytes_[:, 2] = np.minimum(np.floor(np.clip(mask[:, 2], 0, 1) * 127 + .5), 127) * 2 + land     # the lowest bit tells land from water
         bytes_[:, 3] = surface
         return Mesh(p, n, uv, tri, MATERIAL, bytes_, tints=(np.clip(tint, 0, 1) * 255 + .5).astype(np.uint8))
 
@@ -352,8 +410,20 @@ def _ears(q):
     return np.array(out + [tuple(ids)])
 
 
-def occlusion(p, n, tri, kind, directions, samples):
-    """(open share of the hemisphere, open share of the sky overhead) per vertex, from depth maps of surface samples."""
+def _even(p, uv, tri):
+    """UVs in metres along the surface on average, whatever projection they came from: relief on a steep roof must not stretch."""
+    e, w = p[tri[:, 1:]] - p[tri[:, :1]], uv[tri[:, 1:]] - uv[tri[:, :1]]
+    det = np.linalg.det(w); good = np.abs(det) > 1e-9
+    if not good.any():
+        return uv
+    j = np.linalg.solve(w[good], e[good]); area = np.linalg.norm(np.cross(e[good][:, 0], e[good][:, 1]), axis=1)
+    # The mean of the inverse metric, because the nearly upright rim of a snow cap, seen edge-on, would outweigh everything else.
+    value, axes = np.linalg.eigh(np.einsum("n,nij->ij", area / area.sum(), np.linalg.pinv(j @ j.transpose(0, 2, 1))))
+    return uv @ (axes / np.sqrt(np.clip(value, .01, 100))) @ axes.T
+
+
+def _samples(p, tri, samples):
+    """Points spread evenly over the surface, the normals of their triangles and the spacing that suits a depth map of them."""
     c = p[tri]; cross = np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]); area = np.linalg.norm(cross, axis=1) / 2
     total = area.sum(); cell = max(.07, float(np.sqrt(3 * total / samples)))
     at = (np.arange(samples) + .5) / samples * total         # stratified by area, no random state needed
@@ -361,6 +431,89 @@ def occlusion(p, n, tri, kind, directions, samples):
     i = np.arange(samples); a, b = (i * .7548776662466927) % 1, (i * .5698402909980532) % 1
     over = a + b > 1; a, b = np.where(over, 1 - a, a), np.where(over, 1 - b, b)
     s = c[f, 0] + a[:, None] * (c[f, 1] - c[f, 0]) + b[:, None] * (c[f, 2] - c[f, 0])
+    return s, (cross / np.maximum(2 * area, 1e-12)[:, None])[f], cell
+
+
+def _islands(tri, count):
+    """The lowest vertex of the connected piece that each vertex belongs to."""
+    label = np.arange(count)
+    while True:
+        old = label.copy(); corner = label[tri]; low = np.repeat(corner.min(1), 3)
+        np.minimum.at(label, corner.ravel(), low); np.minimum.at(label, tri.ravel(), low); label = label[label]
+        if np.array_equal(old, label):
+            return label
+
+
+def _panes(p, n, uv, tri, glass):
+    """UVs of windows in metres from the middle of the window, and its width and height in PANE metres.
+
+    Panes that touch in one plane are one window. A cell of 16 m of UV space per window tells windows apart in the shader.
+    Lamps and other curved or edge-on glass get the full size, which means that there is no room behind it.
+    """
+    key = np.concatenate([np.round(p[glass] * 1e3), np.round(n[glass] * 20)], 1).astype(np.int64)
+    _, first, same = np.unique(key, axis=0, return_index=True, return_inverse=True); same = same.reshape(-1)
+    where = np.full(len(p), -1); where[glass] = same
+    face = where[tri]; face = face[face[:, 0] >= 0]
+    _, group = np.unique(_islands(face, len(first))[same], return_inverse=True); m = group.max() + 1
+    def span(x):
+        lo, hi = np.full((m, x.shape[1]), np.inf), np.full((m, x.shape[1]), -np.inf)
+        np.minimum.at(lo, group, x); np.maximum.at(hi, group, x); return lo, hi
+    lo, hi = span(uv[glass]); nl, nh = span(n[glass]); pl, ph = span(p[glass])
+    size = hi - lo; size[((nh - nl).max(1) > .1) | (size.max(1) >= PANE) | (np.abs(nl[:, 1]) > .7)] = PANE
+    # The place in steps of half a metre, so that a window keeps its room from one level of detail to the next.
+    spot = np.floor((pl + ph) + .5).astype(np.int64) @ (7, 113, 1009); cell = np.stack([spot % 61, spot // 61 % 61], 1)
+    return uv[glass] - ((lo + hi) / 2)[group] + (cell[group] + .5) * 16, size[group, 0] / PANE, size[group, 1] / PANE
+
+
+def drips(p, n, cloud):
+    """Metres below the edge from which rain and melt water run down an upright face; REACH where the face stays dry.
+
+    That edge is the top of the wall, if it stands in the open, or a sill, strake or other narrow ledge closer above.
+    """
+    s, face, cell = cloud; out = np.full(len(p), REACH)
+    side = n * (1, 0, 1); side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
+    low = s.min(0) - 4; pack = lambda q: q[:, 0] * (1 << 40) + q[:, 1] * (1 << 20) + q[:, 2]
+    # Climb the wall through a grid of the upright samples, following its flare, until there is no more wall.
+    g = max(.25, 2.5 * cell); wall = np.abs(face[:, 1]) < .7
+    keys, back = np.unique(pack(np.floor((s[wall] - low) / g).astype(np.int64)), return_inverse=True)
+    crest = np.full(len(keys) + 1, -np.inf); np.maximum.at(crest, back.reshape(-1), s[wall, 1])
+    def find(q):
+        k = pack(np.floor((q - low) / g).astype(np.int64)); i = np.minimum(np.searchsorted(keys, k), len(keys) - 1)
+        return np.where(keys[i] == k, i, len(keys))
+    if len(keys):
+        q = p.copy(); top = np.maximum(p[:, 1], crest[find(q)]); climbing = np.ones(len(p), bool)
+        for _ in range(int(REACH / g) + 1):
+            stay = q + (0, g, 0); hit = np.full(len(p), len(keys)); step = stay
+            for shift in (0, .7, -.7):
+                there = stay + side * g * shift; i = find(there); new = (hit == len(keys)) & (i < len(keys))
+                hit = np.where(new, i, hit); step = np.where(new[:, None], there, step)
+            climbing &= hit < len(keys)
+            if not climbing.any():
+                break
+            q = np.where(climbing[:, None], step, q); top = np.where(climbing, np.maximum(top, crest[hit]), top)
+        # Eaves and decks above that edge keep it dry.
+        plan = lambda x: pack(np.floor((x * (1, 0, 1) - low * (1, 0, 1)) / g).astype(np.int64))
+        roof, back = np.unique(plan(s), return_inverse=True); high = np.full(len(roof), -np.inf); np.maximum.at(high, back.reshape(-1), s[:, 1])
+        k = plan(q + side * .3); i = np.minimum(np.searchsorted(roof, k), len(roof) - 1)
+        out = np.where((roof[i] == k) & (high[i] > top + .3), out, np.minimum(out, top - p[:, 1]))
+    flat = np.abs(face[:, 1]) > .7; e = max(.1, 1.2 * cell)
+    if flat.any() and e < .25:                                    # coarser samples cannot tell a sill from an eave
+        f = s[flat]; column = lambda x: (np.floor((x[:, 0] - low[0]) / e) * (1 << 20) + np.floor((x[:, 2] - low[2]) / e)) * 4096
+        order = np.sort(column(f) + f[:, 1] + 1024)
+        def ledge(x):
+            c = column(x); i = np.minimum(np.searchsorted(order, c + x[:, 1] + 1024), len(order) - 1); h = order[i] - c - 1024 - x[:, 1]
+            return np.where((h >= 0) & (h < REACH), h, np.inf)
+        near = ledge(p + side * e * .5 + (0, .01, 0)); near = np.where(near < 4, near, 1e3)
+        broad = ledge(p + side * .4 + np.stack([0 * near, near - .25, 0 * near], 1)) < .5
+        out = np.where(broad, out, np.minimum(out, near))
+    return out
+
+
+def occlusion(p, n, cloud, directions):
+    """(open share of the hemisphere, open share of the sky overhead) per vertex, from depth maps of surface samples.
+
+    The ground is left out: it may lie metres below the origin of a part, and then what is under Y = 0 stands in the light too."""
+    s, _, cell = cloud
     v = p + n * cell * 1.5
     k = np.arange(directions) + .5
     y = 1 - 1.15 * k / directions; r = np.sqrt(np.maximum(0, 1 - y * y)); g = k * np.pi * (3 - np.sqrt(5))
@@ -374,8 +527,6 @@ def occlusion(p, n, tri, kind, directions, samples):
             return np.clip(j[:, 0], 0, size[0] - 1) * size[1] + np.clip(j[:, 1], 0, size[1] - 1)
         depth = np.full(size[0] * size[1], -np.inf); np.maximum.at(depth, index(s), s @ q)
         free = depth[index(v)] <= v @ q + cell * 1.5
-        if q[1] < 0:
-            free &= (v[:, 1] > 0) if kind == "land" else True
         w = np.maximum(n @ q, 0); open_ += w * free; weight += w
         if q[1] > .75:
             sky += free; skyweight += 1

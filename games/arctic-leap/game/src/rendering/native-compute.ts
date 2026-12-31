@@ -1,6 +1,7 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { ComputeSchedule, type ComputeStep } from './compute-schedule';
 import { ComputePassTiming } from './compute-pass-timing';
+import { ComputeProfile, timestampMilliseconds } from './compute-profile';
 import { observedBackend } from './shaders/capabilities';
 
 type ComputeNode = Parameters<WebGPURenderer['compute']>[0];
@@ -47,6 +48,9 @@ export class NativeCompute {
   private readonly resources = new Map<string, Reservation>();
   private readonly budget: ComputeBudget;
   private timing?: ComputePassTiming;
+  private readonly profile = new ComputeProfile();
+  private profiling = false;
+  private timestampResources?: { query: GPUQuerySet; resolve: GPUBuffer; read: GPUBuffer };
   private submissions = 0;
   private tslDispatches = 0;
   private lastCpuSubmitMs: number | null = null;
@@ -88,7 +92,7 @@ export class NativeCompute {
   snapshot() {
     return { phase: this.phase, ...this.budget.snapshot(), resourceCount: this.resources.size,
       submissions: this.submissions, tslDispatches: this.tslDispatches,
-      lastCpuSubmitMs: this.lastCpuSubmitMs, uncapturedErrors: this.errorCount, lastError: this.lastError };
+      lastCpuSubmitMs: this.lastCpuSubmitMs, profiling: this.profile.report(), uncapturedErrors: this.errorCount, lastError: this.lastError };
   }
   allocate(id: string, bytes: number, usage: GPUBufferUsageFlags): GPUBuffer {
     this.unique(id);
@@ -117,6 +121,7 @@ export class NativeCompute {
     this.renderer.compute(node);
     this.tslDispatches++;
     this.lastCpuSubmitMs = performance.now() - start;
+    this.profile.submitted('tsl:' + id, this.lastCpuSubmitMs);
   }
   release(id: string) {
     if (id.startsWith('@ar01/')) throw new Error('Internal compute resource');
@@ -140,14 +145,22 @@ export class NativeCompute {
   /** Startup/registration only; compilation diagnostics are returned to the owner. */
   async compile(label: string, code: string, entryPoint = 'main') {
     this.assertReady();
-    const module = this.device.createShaderModule({ label, code });
-    const messages = (await module.getCompilationInfo()).messages.map(m =>
-      ({ type: m.type, message: m.message, line: m.lineNum, column: m.linePos }));
-    this.assertReady();
-    if (messages.some(m => m.type === 'error')) throw new Error(label + ': ' + JSON.stringify(messages));
-    const pipeline = await this.device.createComputePipelineAsync({ label, layout: 'auto', compute: { module, entryPoint } });
-    this.assertReady();
-    return { pipeline, messages };
+    const start = performance.now();
+    let shaderMs = NaN, pipelineMs = NaN, success = false;
+    try {
+      const module = this.device.createShaderModule({ label, code });
+      const messages = (await module.getCompilationInfo()).messages.map(m =>
+        ({ type: m.type, message: m.message, line: m.lineNum, column: m.linePos }));
+      shaderMs = performance.now() - start;
+      this.assertReady();
+      if (messages.some(m => m.type === 'error')) throw new Error(label + ': ' + JSON.stringify(messages));
+      const pipelineStart = performance.now();
+      const pipeline = await this.device.createComputePipelineAsync({ label, layout: 'auto', compute: { module, entryPoint } });
+      pipelineMs = performance.now() - pipelineStart;
+      this.assertReady();
+      success = true;
+      return { pipeline, messages };
+    } finally { this.profile.compiled('compile:' + label, shaderMs, pipelineMs, success); }
   }
   createSchedule(steps: readonly ComputeStep[]) {
     this.assertReady();
@@ -206,20 +219,24 @@ export class NativeCompute {
     this.device.queue.submit([encoder.finish()]);
     this.submissions++;
     this.lastCpuSubmitMs = performance.now() - start;
+    this.profile.submitted('native:' + label, this.lastCpuSubmitMs);
   }
   dispatch(pass: GPUComputePassEncoder, x: number, y = 1, z = 1) {
     this.assertReady();
     checkDispatch([x, y, z], this.device.limits.maxComputeWorkgroupsPerDimension);
     pass.dispatchWorkgroups(x, y, z);
+    this.profile.dispatch(false);
   }
   dispatchIndirect(pass: GPUComputePassEncoder, args: GPUBuffer, offset = 0) {
     this.owned(args, GPUBufferUsage.INDIRECT, offset, 12);
     pass.dispatchWorkgroupsIndirect(args, offset);
+    this.profile.dispatch(true);
   }
   drawIndirect(pass: GPURenderPassEncoder, args: GPUBuffer, offset = 0, indexed = false) {
     this.owned(args, GPUBufferUsage.INDIRECT, offset, indexed ? 20 : 16);
     if (indexed) pass.drawIndexedIndirect(args, offset);
     else pass.drawIndirect(args, offset);
+    this.profile.draw(indexed);
   }
   copy(encoder: GPUCommandEncoder, source: GPUBuffer, destination: GPUBuffer, bytes: number,
     sourceOffset = 0, destinationOffset = 0) {
@@ -228,6 +245,65 @@ export class NativeCompute {
     if (source === destination) throw new Error('Compute copies require distinct buffers');
     encoder.copyBufferToBuffer(source, sourceOffset, destination, destinationOffset, bytes);
   }
+  /** Explicit isolated benchmark only: one pass, one outstanding readback, same admitted device.
+   * Do not await this in a gameplay frame. Unsupported devices still execute the requested pass. */
+  async profileComputePass(label: string, encode: (pass: GPUComputePassEncoder) => void):
+    Promise<{ status: 'available' | 'unsupported' | 'discarded'; elapsedMs: number | null }> {
+    this.assertReady();
+    if (this.profiling) throw new Error('Compute timestamp probe already pending');
+    this.profiling = true;
+    try {
+      if (!this.device.features.has('timestamp-query')) {
+        this.submit(label, encoder => {
+          const pass = encoder.beginComputePass({ label });
+          try { encode(pass); } finally { pass.end(); }
+        });
+        return { status: 'unsupported', elapsedMs: null };
+      }
+      this.budget.reserve(32);
+      let query: GPUQuerySet | undefined, resolve: GPUBuffer | undefined, read: GPUBuffer | undefined;
+      try {
+        query = this.device.createQuerySet({ label, type: 'timestamp', count: 2 });
+        resolve = this.device.createBuffer({ label, size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+        read = this.device.createBuffer({ label, size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      } catch (error) {
+        query?.destroy(); resolve?.destroy(); read?.destroy(); this.budget.release(32);
+        throw error;
+      }
+      const resources = { query, resolve, read };
+      this.timestampResources = resources;
+      this.submit(label, encoder => {
+        const pass = encoder.beginComputePass({ label, timestampWrites: {
+          querySet: resources.query, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1,
+        } });
+        try { encode(pass); } finally { pass.end(); }
+        encoder.resolveQuerySet(resources.query, 0, 2, resources.resolve, 0);
+        encoder.copyBufferToBuffer(resources.resolve, 0, resources.read, 0, 16);
+      });
+      try { await read.mapAsync(GPUMapMode.READ); }
+      catch (error) {
+        if (this.phase !== 'ready') return { status: 'discarded', elapsedMs: null };
+        throw error;
+      }
+      if (this.phase !== 'ready') return { status: 'discarded', elapsedMs: null };
+      const values = new BigUint64Array(read.getMappedRange());
+      const elapsedMs = timestampMilliseconds(values[0]!, values[1]!);
+      read.unmap();
+      return { status: elapsedMs === null ? 'discarded' : 'available', elapsedMs };
+    } finally {
+      this.releaseTimestampResources();
+      this.profiling = false;
+    }
+  }
+
+  private releaseTimestampResources() {
+    const resources = this.timestampResources;
+    if (!resources) return;
+    this.timestampResources = undefined;
+    resources.query.destroy(); resources.resolve.destroy(); resources.read.destroy();
+    this.budget.release(32);
+  }
+
   /** Explicit qualification/transition fence only; never wait every gameplay frame. */
   async completed() {
     this.assertReady();
@@ -239,6 +315,7 @@ export class NativeCompute {
   private finish(phase: Phase) {
     this.phase = phase;
     this.timing?.dispose();
+    this.releaseTimestampResources();
     this.device.removeEventListener('uncapturederror', this.onError);
     for (const entry of this.resources.values()) {
       entry.buffer?.destroy();

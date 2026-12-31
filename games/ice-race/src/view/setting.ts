@@ -20,6 +20,6 @@ export interface Setting {
   /** Keeps broken ice away from a place on the bank. */ isOpen(s: number, side: number): boolean;
   /** Something stands here, so no iceberg or ridge is put in its way. */ isTaken(x: number, z: number): boolean;
   isBuilt(x: number, z: number): boolean;
-  /** Builds the landscape. It may have to load something first. */ build(ground: Ground): Landscape;
+  /** Builds the landscape. It may have to load something first. */ build(ground: Ground): Promise<Landscape>;
   load?(): Promise<void>;
 }

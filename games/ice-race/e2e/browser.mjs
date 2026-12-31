@@ -1,16 +1,18 @@
 /** What the browser checks share: options, the server, the browser, and a witness that sees for itself which graphics a page uses. */
 import { spawn } from 'node:child_process';
+import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 
 export const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
 
-/** `--backend=webgpu`, `--gpu` and the like, and the other words in order. Unknown options are an error. */
+/** `--backend=webgpu`, `--gpu` and the like, and the other words in order. Unknown options are an error, and a `list` may be given more than once. */
 export function options(known) {
   const words = [], found = {};
   for (const a of process.argv.slice(2)) {
     const [, name, value] = /^--([^=]+)(?:=(.*))?$/.exec(a) ?? [];
     if (!name) words.push(a);
     else if (!(name in known) || (Array.isArray(known[name]) && !known[name].includes(value))) { console.error(`Unknown option ${a}`); process.exit(2); }
+    else if (known[name] === 'list') (found[name] ??= []).push(value ?? '');
     else found[name] = value ?? true;
   }
   return { words, ...found };
@@ -20,21 +22,21 @@ export function options(known) {
  * Real graphics card: installed Chrome (or CHANNEL=msedge), without a switch that turns WebGPU on, as players have it.
  * Software: Playwright's Chromium with SwiftShader (or CHANNEL=chrome), for computers without a graphics card.
  */
-export function launch({ gpu, backend = 'webgpu', args = [] }) {
-  if (gpu) return chromium.launch({ channel: process.env.CHANNEL ?? 'chrome', args });
+export function launch({ gpu, backend = 'webgpu', args = [], headless = true }) {
+  if (gpu) return chromium.launch({ channel: process.env.CHANNEL ?? 'chrome', headless, args });
   const flags = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
   if (backend === 'webgpu') {
     flags.push('--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader');
     // On Linux the page and WebGPU have to share Vulkan, as in Arctic Leap's software checks.
     if (process.platform === 'linux') flags.push('--enable-gpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader');
   }
-  return chromium.launch({ channel: process.env.CHANNEL ?? 'chromium', args: [...flags, ...args] });
+  return chromium.launch({ channel: process.env.CHANNEL ?? 'chromium', headless, args: [...flags, ...args] });
 }
 
-/** Runs the server on a free port. */
-export async function serve() {
+/** Runs the server on a free port. `root` is the game folder it belongs to, and `before` are words for Node itself. */
+export async function serve(root = '.', before = []) {
   const port = 8100 + Math.floor(Math.random() * 800), url = `http://localhost:${port}`;
-  const server = spawn(process.execPath, ['server/main.ts'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'ignore', 'inherit'] });
+  const server = spawn(process.execPath, [...before, join(root, 'server/main.ts')], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'ignore', 'inherit'] });
   const until = Date.now() + 60_000;
   for (;;) {
     if (server.exitCode !== null) throw new Error(`The server stopped: ${server.exitCode}`);

@@ -1,0 +1,53 @@
+/** The fixed cameras of the scenery pictures. The speed check uses the same ones, so a slow view can be looked at. */
+import { courseOf } from '../src/sim/courses.ts';
+
+/** The size of every picture, and the time in the world at which it is taken. */
+export const width = 1920, height = 1080, time = 12;
+
+/** All views of a course: [name, position, target, field of view]. They do not depend on frame rate or driving. */
+export function viewsOf(course) {
+  const { LENGTH, pointAt, bank } = courseOf(course);
+  const point = (fraction, offset, y) => { const p = pointAt(fraction * LENGTH, offset); return [p.x, y, p.z]; };
+  const shore = (fraction, side, inland) => side * (bank(fraction * LENGTH, side).edge + inland);
+  // Locations are in track fractions and offsets: camera, offset, height, what it looks at, offset, height, field of view.
+  const cases = course === 'harbour' ? [
+    ['01-start', .955, 0, 3.5, .02, 0, 4, 64],
+    ['02-village', .985, -9, 5, .03, shore(.03,1,20), 4, 66],
+    ['03-freight-quay', .015, 8, 4, .05, shore(.05,-1,6), 3, 60],
+    ['04-trawler', .06, -2, 3.5, .106, 14, 5, 62],
+    ['05-first-corner', .15, 0, 3.5, .21, 2, 2, 68],
+    ['06-cabins', .2, -4, 3.5, .235, shore(.235,1,8), 3, 58],
+    ['07-jetty', .275, 0, 3.5, .313, 10, 1.5, 64],
+    ['08-middle-quays', .37, 0, 3.5, .43, 0, 2, 68],
+    ['09-open-side', .46, -3, 4, .52, 4, 3, 68],
+    ['10-lighthouse', .455, -8, 3.5, .49, shore(.49,1,18), 7, 58],
+    ['11-pier', .585, 0, 3.5, .62, 8, 2, 66],
+    ['12-fish-racks', .7, 2, 3.5, .732, shore(.732,1,5), 3, 58],
+    ['13-last-jetty', .775, 0, 3.5, .82, 4, 2, 68],
+    ['14-above', .93, -4, 34, .06, 4, 0, 62],
+  ] : [
+    ['01-village-wide', .073, 0, 3.5, .115, shore(.115,-1,8), 3, 64],
+    ['02-village-harbour', .118, 5, 3.5, .118, shore(.118,-1,4), 2.5, 58],
+    ['03-village-houses', .136, -4, 4, .136, shore(.136,-1,11), 4, 52],
+    ['04-glacier-front', .325, 4, 4, .325, shore(.325,-1,3), 9, 64],
+    ['05-basalt-wide', .443, -3, 3.5, .468, shore(.468,1,7), 5, 65],
+    ['06-basalt-detail', .468, -5, 4, .468, shore(.468,1,9), 5, 56],
+    ['07-dark-cliffs', .555, 3, 4, .555, shore(.555,-1,4), 8, 65],
+    ['08-ice-tunnel', .681, 0, 3.5, .706, 0, 4, 65],
+    ['09-shipwreck', .774, 5, 4, .79, shore(.79,-1,11), 5, 64],
+    ['10-walruses', .888, -2, 3, .888, shore(.888,-1,4), 1.5, 52],
+    ['11-lighthouse', .923, 3, 3.5, .945, shore(.945,-1,11), 7, 64],
+    ['12-open-channel', .835, 0, 3.5, .87, 0, 1, 68],
+    // The original village camera remains a matched historical view. The extra view avoids the ramp at .07.
+    ['13-village-clear', .088, 3, 4.2, .125, shore(.125,-1,8), 3, 65],
+    ['14-walrus-detail', .888, -8, 2.8, .888, shore(.888,-1,4), 1.5, 43],
+    ['15-shipwreck-detail', .79, -4, 4.1, .79, shore(.79,-1,11), 4.8, 52],
+  ];
+  return cases.map(([id, at, offset, y, aim, aimOffset, aimY, fov]) => ({ id, position: point(at, offset, y), target: point(aim, aimOffset, aimY), fov }));
+}
+/** The views whose names begin with one of these words, or all. Stops the script when there is none. */
+export function choose(views, only) {
+  const wanted = typeof only === 'string' ? views.filter(({ id }) => only.split(',').some((w) => w && id.startsWith(w))) : views;
+  if (!wanted.length) { console.error('No such view: ' + only); process.exit(2); }
+  return wanted;
+}

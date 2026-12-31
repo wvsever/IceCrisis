@@ -1,6 +1,6 @@
 """Vectorised drainage, incision, glacial and thermal processes."""
 import numpy as np
-from .fields import F, shifted, perlin
+from .fields import F, shifted, perlin, smoothstep, blur, grad
 
 NB = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
 
@@ -110,6 +110,36 @@ def cones(apex, tan, d, iters):
         if np.array_equal(s, prev):
             break
     return s
+
+
+def couloirs(h, d, area, tan=1.5, depth=62.0, start=2.5e3, full=1.6e5, reach=110.0):
+    """Metres to remove so that wall drainage runs in branching, V-shaped couloirs between buttresses.
+
+    Beds deepen with the upstream area and stop where the ground is no longer steep; flanks rise at ``tan``
+    above the bed and never above the old surface.
+    """
+    gx, gz = grad(blur(h, 1, 1), d); slope = np.sqrt(gx * gx + gz * gz)
+    grow = smoothstep(np.log(start), np.log(full), np.log(area)) * smoothstep(8e6, 1.5e6, area)
+    cut = depth * grow * smoothstep(.5, 1.15, blur(slope, 2, 1))
+    bed = np.where(cut > 1.5, h - cut, F(1e6)).astype(F)
+    return np.maximum(h - np.minimum(h, -cones(-bed, tan, d, int(reach / d))), 0)
+
+
+def avalanche(h, d, steps, start=.95, stop=.78):
+    """Relative amount of snow that slides across each cell: shed by steep ground, gathered by gullies, spent on cones."""
+    gx, gz = grad(blur(h, 1, 1), d); slope = np.sqrt(gx * gx + gz * gz)
+    drop = [np.maximum(h - shifted(h, r, c, F(1e6)), 0) ** F(1.6) / F((r * r + c * c) ** .8) for r, c in NB]
+    total = sum(drop) + F(1e-6)
+    drop = [a / total for a in drop]
+    keep = F(.72) + F(.28) * smoothstep(stop - .22, stop, slope)      # friction on gentle ground
+    move = smoothstep(start, start + .5, slope); out = np.zeros_like(h)
+    for _ in range(steps):
+        nxt = np.zeros_like(h)
+        for (r, c), a in zip(NB, drop):
+            nxt += shifted(move * a, -r, -c, F(0))
+        move = nxt * keep
+        out += move
+    return out
 
 
 def thermal(h, d, tan, iters, mask=1.0):

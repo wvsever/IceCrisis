@@ -2,15 +2,17 @@
 // on cliffs and across tiles, LODs and instances, so nothing here depends on UV layout.
 import { STRUCTURE_MATERIAL, createStructureMaterial } from './structure.js';
 import {
-  DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshSSSNodeMaterial, MeshStandardNodeMaterial,
-  NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture,
+  DataTexture, DataUtils, DoubleSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshSSSNodeMaterial, MeshStandardNodeMaterial,
+  NoColorSpace, RedFormat, RepeatWrapping, SRGBColorSpace, Texture, UnsignedByteType,
 } from 'three/webgpu';
 import {
-  abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, floor, fract, mix, normalWorldGeometry, normalize,
-  positionWorld, pow, saturate, smoothstep, texture, vec2, vec3,
+  abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, exp, float, floor, fract, fwidth, log2, mix, mx_noise_vec3, normalWorldGeometry, normalize,
+  positionWorld, pow, saturate, screenSize, smoothstep, texture, vec2, vec3,
 } from 'three/tsl';
 
 export const MATERIAL_NAMES = ['af-rock', 'af-snow', 'af-sea-ice', 'af-glacial-ice'];
+// The variant of af-rock for assets without a snow map, in scenes that have one. Never named by an asset.
+export const PLACED_ROCK = 'af-rock/placed';
 // Optional scalars in materials.json and the values used when they are absent. Meanings: scalarDocs there.
 export const SCALAR_DEFAULTS = {
   normalStrength: 1, ior: 1.5, wetAlbedoScale: 0.6, wetRoughness: 0.25,
@@ -20,6 +22,8 @@ export const SCALAR_DEFAULTS = {
 const DETILE_DEFAULTS = { blendMetres: 9, blendWidth: 0.25, offset: [0.37, 0.61], rotationDegrees: 7, scale: 0.73 };
 // Light meanders between bubbles, so its path is longer than the thickness. Path at mask A = 1; artistic estimate.
 const ICE_PATH_METRES = 9;
+// Metres between samples and number of samples for finding the ground that a line of sight meets, see groundCover().
+const SIGHT_STEP = 10, SIGHT_TAPS = 12;
 // Mean linear albedo of the rock tile set, about which the larger octaves modulate. See `measured` in materials.json.
 const ROCK_MEAN = [0.181, 0.173, 0.162], ROCK_BASE = [0.166, 0.168, 0.170];
 
@@ -72,6 +76,37 @@ export async function createTexture(bytes, srgb, name, anisotropy = 1) {
   return t;
 }
 
+/** Raw RGBA bytes of a square PNG. */
+async function readPixels(bytes, size, name) {
+  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  if (image.width !== size || image.height !== size) throw new Error(`${name} is ${image.width}x${image.height}, not ${size}`);
+  const context = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
+  context.drawImage(image, 0, 0); image.close();
+  return context.getImageData(0, 0, size, size).data;
+}
+
+/**
+ * Snow of a terrain, from `snowMap` in terrain.json: snow.png holds one grey value per spot of ground, 0.5 at the edge of the
+ * cover; ground.png the height of that ground. One channel each, a quarter of the memory of RGBA. Row 0 is the smallest z.
+ */
+export async function createSnowField(map, snowBytes, groundBytes, anisotropy = 1) {
+  const { size, origin, extentMetres, ground } = map;
+  if (!(extentMetres > 0) || origin?.length !== 2 || !origin.every(Number.isFinite) || !(ground?.stepMetres > 0)) throw new Error('Snow map: origin, extent or ground');
+  const make = (data, side, type, name) => {
+    const t = new DataTexture(data, side, side, RedFormat, type);
+    t.name = name; t.unpackAlignment = 1; t.colorSpace = NoColorSpace; t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true;
+    return t;
+  };
+  const grey = await readPixels(snowBytes, size, 'Snow map'), snow = new Uint8Array(size * size);
+  for (let i = 0; i < snow.length; i++) snow[i] = grey[i * 4];
+  // Half floats resolve half a metre at 1000, so heights are kept relative to the middle of the relief.
+  const high = await readPixels(groundBytes, ground.size, 'Ground map'), height = new Uint16Array(ground.size ** 2), datum = 800;
+  for (let i = 0; i < height.length; i++) height[i] = DataUtils.toHalfFloat(ground.lowestMetres + ground.stepMetres * (256 * high[i * 4] + high[i * 4 + 1]) - datum);
+  const field = make(snow, size, UnsignedByteType, 'snow-field');
+  field.anisotropy = anisotropy; field.minFilter = LinearMipmapLinearFilter; field.generateMipmaps = true;
+  return { snow: field, ground: make(height, ground.size, HalfFloatType, 'snow-ground'), datum, origin, extentMetres };
+}
+
 const viewDistance = positionWorld.sub(cameraPosition).length();
 
 const unpack = t => t.xy.mul(2).sub(1);
@@ -84,9 +119,10 @@ const toView = n => normalize(cameraViewMatrix.transformDirection(normalize(n)))
  * stones and flakes: createCellTexture() maps of loose blocks and of broken ice.
  * shadowPosition: world position used for shadow lookups, see shadowReceiver() in shadows.js.
  * structures: createSurfaceTextures() arrays, only for scenes with structures.
+ * snowField: createSnowField() of the scene's terrain. Without one, rock takes its snow from the vertex mask.
  * Geometry must carry `_afmask` (R snow, G ambient occlusion, B wetness, A relative light path in ice).
  */
-export function createMaterials(specs, textures, { noise, stones, flakes, structures = null }, { shadowPosition = positionWorld } = {}) {
+export function createMaterials(specs, textures, { noise, stones, flakes, structures = null, snowField = null }, { shadowPosition = positionWorld } = {}) {
   const mask = attribute('_afmask', 'vec4');
   const N = normalWorldGeometry;
   /**
@@ -190,6 +226,40 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     return smoothstep(soft.negate(), soft, amount).mul(smoothstep(soft.negate(), soft, lie)).mul(mask.b.mul(1.4).oneMinus().saturate()).toVar();
   };
 
+  /**
+   * Snow on terrain, from the snow field. Neither vertices nor their normals decide it, because both change with the level of
+   * detail: only the place on the ground does. A coarse level lies metres beside the true surface, so follow the line of sight
+   * to where it meets the ground map. Seen from above the noise is round; on a face it runs down in thin streaks.
+   */
+  const groundCover = ({ edge = float(0), relief = float(0), normal = N } = {}) => {
+    if (!snowField) return snowCover(0.6, { edge, relief, normal });
+    const at = q => q.xz.sub(vec2(...snowField.origin)).div(snowField.extentMetres);
+    const above = q => q.y.sub(texture(snowField.ground, at(q)).level(0).r).sub(snowField.datum);
+    // Samples along the line of sight lie at fixed distances from the eye, the same ones whatever surface was drawn, and the
+    // first crossing counts: a rib that a coarse level has cut off still hides the gully behind it.
+    const view = positionWorld.sub(cameraPosition).div(viewDistance).toVar(), start = floor(viewDistance.div(SIGHT_STEP)).sub(SIGHT_TAPS >> 1).toVar();
+    const gaps = Array.from({ length: SIGHT_TAPS + 1 }, (_, i) => above(cameraPosition.add(view.mul(start.add(i).mul(SIGHT_STEP)))).toVar());
+    const crossing = gaps.slice(1).reduceRight((next, gap, i) => gaps[i].greaterThan(0).and(gap.lessThanEqual(0))
+      .select(start.add(i).add(gaps[i].div(gaps[i].sub(gap).max(1e-3))).mul(SIGHT_STEP), next), viewDistance);
+    // Close by, snow must sit on the stones that are really drawn.
+    const p = cameraPosition.add(view.mul(mix(viewDistance, crossing, smoothstep(300, 700, viewDistance)))).toVar();
+    // Size of a pixel out there, metres. It picks the mip levels, because p jumps from pixel to pixel at the edge of a rib.
+    const pixel = viewDistance.mul(2).div(cameraProjectionMatrix.element(1).y.mul(screenSize.y)).toVar();
+    const tap = (map, uv, metres) => texture(map, uv).level(log2(pixel.mul(map.image.width / metres)).add(0.5).max(0));
+    const field = tap(snowField.snow, at(p), snowField.extentMetres).r;
+    const drift = tap(noise, p.xz.div(210), 210), grain = tap(noise, p.xz.div(47).add(0.4), 47);
+    const level = p.y.add(p.x.mul(0.11)).sub(p.z.mul(0.05)).add(drift.b.mul(34)).toVar(), bed = tap(noise, vec2(p.x.add(p.z).div(260), level.div(61)), 61); // beds dip and swell
+    const crumb = tap(noise, p.xz.div(11), 11).a.sub(0.5).mul(nearness(700, 2600));
+    const ragged = drift.g.sub(0.5).mul(0.55).add(grain.r.sub(0.5).mul(0.95)).add(bed.b.sub(0.5).mul(1.1)).add(crumb);
+    // Cracks and small ledges hold snow: close by those of the rock as drawn, before the first change of level those of the same
+    // tile set laid along the ground map.
+    const { tileMetres } = specs.get('af-rock'), wall = vec2(p.x.add(p.z).mul(0.75), level), near = nearness(400, 780);
+    const ledges = [5.3, 23].map(k => tap(textures.get('af-rock').normal, wall.div(tileMetres * k).add(1 / k), tileMetres * k).g.sub(0.5).mul(2)).reduce((x, y) => x.add(y));
+    const held = mix(ledges.mul(0.6), edge.mul(0.8).add(relief.mul(0.6)).add(normal.y.sub(0.45).min(0).mul(nearness(250, 700)).mul(1.2)), near);
+    const amount = field.sub(0.5).mul(1.5).add(ragged).add(held).toVar(), soft = fwidth(amount).mul(0.7).clamp(0.03, 0.3);
+    return smoothstep(soft.negate(), soft, amount).mul(mask.b.mul(1.4).oneMinus().saturate()).toVar();
+  };
+
   const wetten = (s, color = s.color) => {
     const wet = saturate(mask.b), k = s.spec.scalars;
     return { color: color.mul(mix(float(1), float(k.wetAlbedoScale), wet)), roughness: mix(s.roughness, float(k.wetRoughness), wet) };
@@ -227,21 +297,27 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     const spec = specs.get('af-rock'), maps = textures.get('af-rock');
     // Few blended projections, so fractures stay legible. From afar the strata seen from above would run along +X
     // whatever the slope and turn into fur on a talus face, so there that projection only gets nearly level ground;
-    // near by, the same bias would stretch the side projections down every slope.
-    const w = crispWeights(normal.mul(vec3(1, mix(1.05, 0.5, smoothstep(40, 400, viewDistance)), 1)), 9), share = [w.x, w.y, w.z];
+    // near by, a weaker bias shares the stretching between the projections.
+    const w = crispWeights(normal.mul(vec3(1, mix(0.8, 0.5, smoothstep(40, 400, viewDistance)), 1)), 9), share = [w.x, w.y, w.z];
     const reach = (from, to, least = 0) => smoothstep(from, to, viewDistance).mul(1 - least).add(least).toVar();
+    // Seen edge on, small bumps would hide each other; painted ones only crowd into hairs that run down every flank.
+    const close = nearness(70, 320).toVar(), facing = mix(1, smoothstep(0.03, 0.5, N.dot(cameraPosition.sub(positionWorld).normalize())).mul(0.65).add(0.35), close).toVar(), square = facing.mul(facing).toVar(); // the tile also stretches there
     // [scale, turn in degrees, offset, bump, colour contrast, share of the bump and of the colour in use]
     const OCTAVES = [
-      [4.7, 33, [0.19, 0.43], 0.8, 0.8, nearness(14, 55).toVar(), nearness(14, 55).toVar()],
-      [1, 0, [0, 0], 0.9, 0.7, reach(10, 90, 0.9), reach(10, 90, 0.6)],
-      [1 / 5.3, -8, [0.37, 0.61], 1.15, 0.85, reach(15, 110, 0.35), reach(25, 140)],
-      [1 / 23, 5, [0.71, 0.13], 1.15, 0.9, reach(80, 500, 0.15), reach(100, 600)],
+      [4.7, 33, [0.19, 0.43], 0.6, 0.8, nearness(14, 55).mul(square).toVar(), nearness(14, 55).mul(square).toVar()],
+      [1, 0, [0, 0], 0.9, 0.7, reach(10, 90, 0.9).mul(square), reach(10, 90, 0.6).mul(square)],
+      [1 / 5.3, -8, [0.37, 0.61], 1.15, 0.85, reach(15, 110, 0.12), reach(25, 140)],
+      [1 / 23, 5, [0.71, 0.13], 1.15, 0.9, reach(80, 500, 0.05), reach(100, 600)],
     ];
     // Loose debris lies at or below its angle of repose; anything steeper is bedrock.
-    const loose = smoothstep(0.64, 0.80, N.y.add(macro(140, 'a').sub(0.5).mul(0.16))).mul(crease.mul(nearness(200, 900)).oneMinus()).toVar(); // nor are the tops of single blocks
+    const slack = smoothstep(0.64, 0.80, N.y.add(macro(140, 'a').sub(0.5).mul(0.16))).mul(crease.mul(nearness(200, 900)).oneMinus()).toVar(); // nor are the tops of single blocks
+    // Close by, ground is bedrock swept clean by ice; gravel collects where the producer darkened a hollow.
+    const loose = slack.mul(mix(1, smoothstep(0, 0.3, macro(37, 'a').sub(0.62).add(mask.g.oneMinus().mul(1.1))), close)).toVar();
     const taps = OCTAVES.map(([scale, degrees, offset, strength, contrast, bumpShare, toneShare]) => {
       const cos = Math.cos(degrees * Math.PI / 180), sin = Math.sin(degrees * Math.PI / 180);
-      const at = plane => { const a = plane.uv(positionWorld).div(spec.tileMetres).mul(scale); return vec2(a.x.mul(cos).sub(a.y.mul(sin)), a.x.mul(sin).add(a.y.mul(cos))).add(vec2(...offset)); };
+      // Seen from above the bands would run down every slope that faces east or west, like fur. Squeezed along their
+      // length they come out as blotches.
+      const at = plane => { const a = plane.uv(positionWorld).div(spec.tileMetres).mul(scale).mul(plane === PLANES[1] ? vec2(1.4, 1) : 1); return vec2(a.x.mul(cos).sub(a.y.mul(sin)), a.x.mul(sin).add(a.y.mul(cos))).add(vec2(...offset)); };
       const all = f => PLANES.map((plane, i) => f(plane, at(plane)).mul(share[i])).reduce((x, y) => x.add(y));
       return {
         bump: all((plane, uv) => { const b = unpack(texture(maps.normal, uv)); return plane.bump(vec2(b.x.mul(cos).add(b.y.mul(sin)), b.y.mul(cos).sub(b.x.mul(sin)))); }).mul(bumpShare.mul(strength)).toVar(),
@@ -250,28 +326,54 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
       };
     });
     const [grain, fine, block, crag] = taps;
-    const cavity = grain.orm.r.mul(fine.orm.r).mul(block.orm.r).mul(crag.orm.r).pow(smoothstep(40, 400, viewDistance).mul(0.45).add(1.15)).toVar(); // near by, foreshortened cracks would merge into dark streaks
+    // Pits and knobs of 45, 14 and 4 cm from noise in the solid, which no slope can stretch. They stand in for part of the
+    // tile close by, where a steep flank would draw it out into streaks.
+    const lumps = [[2.2, 0.30, 45, 160], [7.1, 0.26, 18, 70], [23, 0.34, 12, 45]].map(([scale, lean, from, to]) => mx_noise_vec3(positionWorld.mul(scale)).mul(nearness(from, to).mul(facing).mul(lean)));
+    const solid = lumps.reduce((x, y) => x.add(y)).toVar(), speckle = solid.x.add(solid.y).mul(0.5).add(1).toVar();
+    const cavity = grain.orm.r.pow(0.4).mul(fine.orm.r.pow(mix(1, 0.6, close))).mul(block.orm.r).mul(crag.orm.r).pow(smoothstep(40, 400, viewDistance).mul(0.45).add(1.15)).toVar(); // near by, small cracks and foreshortened ones would merge into dark hairs
     // Talus: angular stones of 0.1, 0.45 and 2 m instead of strata, paler and dustier, in patches of coarse and fine.
     const p = positionWorld, patch = texture(noise, p.xz.div(38).add(0.1)).toVar();
     const rubble = smoothstep(0.32, 0.6, patch.r.mul(0.6).add(macro(140, 'b').mul(0.4))).toVar();
     const warp = vec3(patch.g, patch.b, patch.a).mul(0.7);
     const gravel = pieces(stones, 2.3, w, 0.3), cobbles = pieces(stones, 9.1, w, 0.7, warp), boulders = pieces(stones, 43, w, 0.1, warp.mul(3));
-    const g1 = nearness(12, 45).mul(rubble.mul(0.7).add(0.3)).toVar(), g2 = nearness(90, 420).mul(rubble).toVar(), g3 = nearness(500, 2600).mul(rubble).mul(0.55).toVar();
+    const g1 = nearness(12, 45).mul(rubble.mul(0.7).add(0.3)).toVar(), g2 = nearness(90, 420).mul(rubble).mul(mix(1, 0.45, close)).toVar(), g3 = nearness(500, 2600).mul(rubble).mul(0.55).toVar();
+    // Bedrock close by: chipped faces of 0.25 and 0.9 m, in zones, between smoother ground polished by the ice.
+    const broken = smoothstep(0.38, 0.62, macro(37, 'r').mul(0.7).add(macro(140, 'g').mul(0.3))).mul(close).mul(slack.mul(0.4).oneMinus()).toVar();
+    const skew = vec3(macro(37, 'g'), macro(37, 'b'), macro(37, 'a')).mul(1.6), chips = pieces(flakes, 2.3, w, 0.2, skew), slabs = pieces(flakes, 8.3, w, 0.6, skew);
+    const c1 = nearness(14, 60).mul(broken).mul(facing).toVar(), c2 = broken.mul(0.65).add(close.mul(0.35)).toVar();
     const shade = (piece, weight, contrast) => mix(float(1), piece.face.mul(0.55).add(0.45).mul(piece.tone.sub(0.5).mul(contrast).add(1)), weight);
     const debris = shade(gravel, g1.mul(0.8), 0.6).mul(shade(cobbles, g2, 0.9)).mul(shade(boulders, g3, 0.7)).toVar();
+    // Triplanar noise of centimetres to metres: any single projection would draw hairs along some slope.
+    const spot = PLANES.map((plane, i) => texture(noise, plane.uv(p).div(5.3).add(i * 0.31)).mul(share[i])).reduce((x, y) => x.add(y)).toVar();
+    // Joints as planes cut through the solid: open, wavering cracks with worn edges that turn round every corner of the
+    // rock, where a texture would stretch. [direction, metres apart, crack width, noise channels]
+    const JOINTS = [[[0.86, 0.22, 0.46], 2.6, 0.03, 'r', 'g'], [[-0.45, 0.3, 0.84], 3.4, 0.03, 'g', 'b'], [[0.16, 0.96, -0.22], 1.5, 0.022, 'b', 'r'], [[0.6, 0.1, -0.79], 1.1, 0.012, 'a', 'g']];
+    const bedrock = close.mul(loose.oneMinus()).toVar();
+    const cuts = JOINTS.map(([along, metres, width, a, b]) => {
+      const d = vec3(...along).normalize(), c = dot(p, d).add(macro(37, a).sub(0.5).mul(1.9)).add(spot[b].sub(0.5).mul(0.35)).div(metres).add(0.4).toVar(), k = floor(c.add(0.5)).toVar();
+      const lean = dot(normal, d), flat = lean.mul(lean).oneMinus().sqrt().max(0.4), away = c.sub(k).mul(metres).div(flat).toVar(), dist = abs(away); // metres along the surface to the nearest plane
+      const pixel = fwidth(c).mul(metres * 0.7).div(flat).clamp(0, 0.5).toVar(), drawn = smoothstep(0.12, 0.03, pixel).mul(smoothstep(0.6, 0.9, flat)).mul(smoothstep(0.45, 0.85, facing)); // edge on, thin cracks would flicker as dots; on a face along the joint they would draw islands
+      const open = smoothstep(0.42, 0.56, fract(k.mul(0.7549).add(metres)).mul(0.5).add(macro(140, b).mul(0.5))).mul(bedrock).mul(drawn).toVar();
+      return { dark: smoothstep(pixel.add(width), pixel.mul(0.5).add(width * 0.3), dist).mul(open).mul(smoothstep(0, 0.02, pixel).mul(-0.3).add(0.78)), lean: d.mul(away.sign().negate()).mul(smoothstep(0.16, 0.02, dist).mul(open).mul(0.7)) };
+    });
+    const cracks = cuts.reduce((x, { dark }) => x.mul(dark.oneMinus()), float(1)).toVar(), worn = cuts.reduce((x, cut) => x.add(cut.lean), vec3(0)).toVar();
     return {
-      spec, loose,
-      color: vec3(...ROCK_BASE).mul(mix(grain.tone.mul(fine.tone).mul(block.tone).mul(crag.tone),
+      spec, loose, close, spot,
+      color: vec3(...ROCK_BASE).mul(speckle).mul(mix(grain.tone.mul(fine.tone).mul(block.tone).mul(crag.tone).mul(shade(chips, c1.mul(0.5), 0.5)).mul(shade(slabs, c2.mul(0.6), 0.5)),
         grain.tone.mul(0.6).add(0.4).mul(fine.tone.mul(0.7).add(0.3)).mul(block.tone.mul(0.4).add(0.6)).mul(debris).mul(mix(1.05, 1.45, rubble)).mul(vec3(1.05, 1, 0.94)), loose)).toVar(),
-      ao: mix(cavity, grain.orm.r.mul(fine.orm.r).mul(mix(1, cobbles.face, g2.mul(0.5))), loose).toVar(),
+      ao: mix(cavity.mul(cracks), grain.orm.r.pow(0.4).mul(fine.orm.r).mul(mix(1, cobbles.face, g2.mul(0.5))), loose).toVar(),
       roughness: fine.orm.g.toVar(),
-      bump: mix(grain.bump.add(fine.bump).add(block.bump).add(crag.bump),
-        grain.bump.mul(0.7).add(fine.bump.mul(mix(0.9, 0.5, rubble))).add(block.bump.mul(mix(0.8, 0.4, rubble))).add(gravel.bump.mul(g1.mul(0.55))).add(cobbles.bump.mul(g2.mul(0.8))).add(boulders.bump.mul(g3)), loose).toVar(),
+      bump: mix(solid.add(grain.bump.mul(0.5)).add(fine.bump.mul(mix(1, 0.4, close))).add(block.bump).add(crag.bump).add(chips.bump.mul(c1.mul(0.55))).add(slabs.bump.mul(c2.mul(0.8))).add(worn),
+        solid.mul(0.7).add(grain.bump.mul(0.5)).add(fine.bump.mul(mix(0.9, 0.5, rubble))).add(block.bump.mul(mix(0.8, 0.4, rubble))).add(gravel.bump.mul(g1.mul(0.55))).add(cobbles.bump.mul(g2.mul(0.8))).add(boulders.bump.mul(g3)), loose).toVar(),
     };
   };
 
-  const rock = (() => {
-    const normal = fractured(macro(140, 'g').mul(0.5).add(0.45).max(crease.mul(0.95))).toVar(), s = rockSurface(normal);
+  /** `placed`: rock that was set down on the terrain, such as fill under a house. It carries its own snow, in mask R. */
+  const createRock = (name, placed = false) => {
+    // Near by the mesh normals alone carry the shape: a face normal would draw the triangles, and, as it also steers the
+    // projections and the joints below, cut those off along straight edges. Far off, where one triangle spans a whole
+    // block, it keeps breaks sharp.
+    const normal = fractured(macro(140, 'g').mul(0.5).add(0.45).max(crease.mul(0.95)).mul(smoothstep(70, 420, viewDistance))).toVar(), s = rockSurface(normal);
     // Bedding on the scale of cliffs: broad, tilted, warped layers with uneven thickness.
     const bed = positionWorld.y.add(positionWorld.x.mul(0.11)).add(macro(2500, 'a').mul(190)).div(900).toVar();
     const strata = texture(noise, vec2(bed, positionWorld.z.div(21000))).b.mul(0.6).add(texture(noise, vec2(bed.mul(3.7), 0.31)).r.mul(0.4)).sub(0.5);
@@ -282,14 +384,29 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     // Cool grey gneiss with warmer weathered zones; never one beige.
     const hue = mix(vec3(0.90, 0.97, 1.07), vec3(1.10, 1.0, 0.88), smoothstep(0.42, 0.72, macro(560, 'g').mul(0.6).add(macro(140, 'r').mul(0.4))));
     const layered = s.color.mul(strata.mul(1.3).add(1)).mul(stain.add(1)).mul(hue).mul(mix(0.42, 1.04, s.ao));
-    const wet = wetten(s, layered), snow = snowSurface();
+    // Growth and stains in patches of decimetres to metres.
+    const q = positionWorld, spot = s.spot;
+    const crust = smoothstep(0.5, 0.62, spot.r.mul(0.65).add(macro(37, 'b').mul(0.35))).mul(s.close).mul(s.loose.oneMinus()); // black lichen
+    const iron = smoothstep(0.52, 0.72, spot.g.mul(0.5).add(macro(37, 'g').mul(0.5))).mul(s.close);
+    // Gneiss: folded pale and dark layers of decimetres to metres and a few thin pegmatite veins, cut through the solid
+    // so that they run on across every face.
+    const lay = q.x.mul(0.52).add(q.y.mul(0.66)).sub(q.z.mul(0.44)).add(macro(37, 'a').mul(5)).add(macro(140, 'r').mul(14)).add(spot.r.mul(0.5)).toVar();
+    const gneiss = texture(noise, vec2(macro(140, 'b').add(spot.a.mul(0.03)), lay.div(13))).toVar();
+    const vein = smoothstep(0.022, 0.008, abs(gneiss.b.sub(0.47))).mul(smoothstep(0.45, 0.6, macro(37, 'g'))).mul(s.close).mul(s.loose.oneMinus());
+    const banded = mix(layered.mul(gneiss.r.sub(0.5).mul(1.5).mul(s.close).mul(s.loose.mul(0.7).oneMinus()).add(1)), vec3(0.34, 0.32, 0.29).mul(s.ao), vein.mul(0.6));
+    const grown = banded.mul(mix(vec3(1), vec3(0.56, 0.57, 0.56), crust.mul(0.75)).mul(mix(vec3(1), vec3(1.16, 0.97, 0.76), iron.mul(0.7))).mul(mix(1, smoothstep(0.25, 0.75, mask.g).mul(0.4).add(0.6), s.close))).toVar();
+    // Tide marks: weed, a black film of algae, then a pale line of salt and barnacles. Swell blurs their height.
+    const tide = q.y.sub(macro(37, 'r').sub(0.5).mul(1.6)).sub(spot.b.sub(0.5).mul(0.9)).toVar(), below = smoothstep(1.25, 0.75, tide).toVar();
+    const pale = smoothstep(0.9, 1.4, tide).mul(smoothstep(2.3, 1.5, tide)).mul(smoothstep(0.35, 0.6, spot.a));
+    const marked = mix(mix(grown, vec3(0.30, 0.295, 0.27).mul(s.ao), pale.mul(0.5)), mix(vec3(0.046, 0.044, 0.026), vec3(0.036, 0.038, 0.036), smoothstep(0.1, 0.5, tide)).mul(s.color.x.mul(3).add(0.5)), below.mul(0.85));
+    const damp = wetten(s, marked), wet = { color: damp.color, roughness: mix(damp.roughness, float(0.42), below.mul(0.8)) }, snow = snowSurface();
     const lifted = normalize(normal.add(s.bump)).toVar();
-    const cover = snowCover(0.6, { edge: s.ao.sub(0.85).mul(-0.5), relief: lifted.y.sub(normal.y).mul(0.55), normal: mix(N, normal, 0.6) });
-    return finish(new MeshStandardNodeMaterial({ name: 'af-rock' }), {
+    const cover = (placed ? o => snowCover(0.6, o) : groundCover)({ edge: s.ao.sub(0.85).mul(-0.5), relief: lifted.y.sub(normal.y).mul(0.55), normal: mix(N, normal, 0.6) });
+    return finish(new MeshStandardNodeMaterial({ name }), {
       color: mix(wet.color, snow.color, cover), roughness: mix(wet.roughness, snow.roughness, cover),
       normal: normalize(mix(normal, N, cover.mul(0.8))), bump: mix(s.bump, snow.bump, cover), ao: mask.g.mul(mix(s.ao, float(1), cover)),
     });
-  })();
+  };
 
   const snow = (() => {
     const s = snowSurface();
@@ -298,7 +415,8 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
   })();
 
   /**
-   * Broken glacier ice: conchoidal flakes at three sizes, vertical melt flutes, layers and thin clear blue veins.
+   * Broken glacier ice: conchoidal flakes at three sizes, short melt runnels, soft layers and thin clear blue veins.
+   * Only runnels have a direction in the relief: drawn-out noise in the normals looks like pencil hatching.
    * Returns extra lean of the normal, tone and additional metres of clear ice in the light path.
    */
   const fractureIce = () => {
@@ -306,11 +424,11 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     const patch = macro(37, 'a').toVar(), warp = vec3(macro(140, 'r'), macro(140, 'g'), macro(140, 'a')).mul(9).add(vec3(patch, macro(37, 'b'), macro(37, 'g')).mul(2.2));
     const large = pieces(flakes, 71, weights, 0.2, warp), middle = pieces(flakes, 19, weights, 0.5, warp), small = pieces(flakes, 5.3, weights, 0.8, warp);
     const k1 = nearness(1200, 4000), k2 = nearness(300, 1500).mul(smoothstep(0.3, 0.6, patch).mul(0.8).add(0.2)), k3 = nearness(60, 260).mul(smoothstep(0.62, 0.35, patch).mul(0.7).add(0.3));
-    // Flutes run down the face: noise drawn out thirteen to one, leaning along the horizontal.
-    const rib = across => texture(noise, vec2(across.div(24), p.y.div(310)).add(macro(560, 'r').mul(0.15))).r.sub(0.5).add(texture(noise, vec2(across.div(7), p.y.div(90))).g.sub(0.5).mul(nearness(150, 700).mul(0.8)));
+    // Runnels wander down the face, three times as long as wide; the producer models the large flutes.
+    const rib = across => texture(noise, vec2(across.add(warp.x.mul(0.6)).div(31), p.y.add(warp.y).div(95))).r.sub(0.5);
     const ribs = vec3(rib(p.x).mul(weights.z), 0, rib(p.z).mul(weights.x)).mul(steep).mul(macro(140, 'b').mul(1.6).add(0.4)).mul(nearness(1500, 5000));
     // Melt scallops and spalls of the tile set at 2.7 times their size, turned so the two never line up.
-    const melt = PLANES.map((plane, i) => { const a = plane.uv(p).div(32.4).add(0.23), b = unpack(texture(textures.get('af-glacial-ice').normal, vec2(a.y.negate(), a.x))); return plane.bump(vec2(b.y, b.x.negate())).mul(weights[['x', 'y', 'z'][i]]); }).reduce((x, y) => x.add(y)).mul(2.1);
+    const melt = PLANES.map((plane, i) => { const a = plane.uv(p).div(32.4).add(0.23), b = unpack(texture(textures.get('af-glacial-ice').normal, vec2(a.y.negate(), a.x))); return plane.bump(vec2(b.y, b.x.negate())).mul(weights[['x', 'y', 'z'][i]]); }).reduce((x, y) => x.add(y)).mul(1.1);
     // Annual layers, tilted and folded; between them single clear layers a few centimetres to decimetres thick.
     const level = p.y.add(p.x.mul(0.09)).sub(p.z.mul(0.05)).add(macro(140, 'r').mul(16)).add(macro(37, 'r').mul(2.4)).toVar();
     const along = p.x.add(p.z).div(1300), bands = texture(noise, vec2(along, level.div(47))).toVar(), laminae = texture(noise, vec2(along.mul(3).add(0.4), level.div(11))).toVar();
@@ -318,28 +436,51 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     // Veins crossing the layers: healed crevasses that dip steeply.
     const cross = texture(noise, vec2(p.x.add(p.z.mul(0.6)).add(p.y.mul(0.35)).add(macro(37, 'g').mul(5)).div(83), p.y.div(400))).b;
     const vein = thin(bands.g, 0.026).mul(0.8).add(thin(laminae.b, 0.035).mul(nearness(200, 900)).mul(0.5)).add(thin(cross, 0.02).mul(0.8)).mul(smoothstep(0.35, 0.6, macro(140, 'g').mul(0.6).add(patch.mul(0.4)))).saturate().toVar();
+    // Joints between the flakes, open in shattered patches only: narrow, dark and blue inside.
+    const joint = (piece, k) => smoothstep(0.55, 0.05, piece.face).mul(k), broken = smoothstep(0.42, 0.62, macro(140, 'a').mul(0.5).add(patch.mul(0.5)));
+    const crack = joint(middle, k2).mul(0.8).max(joint(small, k3).mul(0.5)).mul(broken).toVar();
     return {
-      bump: large.bump.mul(k1.mul(0.8)).add(middle.bump.mul(k2.mul(0.75))).add(small.bump.mul(k3.mul(0.35))).add(melt.mul(nearness(500, 2500))).add(ribs.mul(1.3))
-        .add(vec3(0, laminae.r.sub(0.5).mul(steep).mul(nearness(200, 1000)).mul(0.55), 0)).toVar(),
+      bump: large.bump.mul(k1.mul(0.8)).add(middle.bump.mul(k2.mul(0.75))).add(small.bump.mul(k3.mul(0.35))).add(melt.mul(nearness(500, 2500))).add(ribs.mul(0.9)).toVar(),
       tone: bands.r.sub(0.5).mul(0.46).add(laminae.a.sub(0.5).mul(0.22)).add(middle.tone.sub(0.5).mul(k2).mul(0.16)).add(small.tone.sub(0.5).mul(k3).mul(0.12)).add(0.96)
-        .mul(mix(1, middle.face.mul(0.28).add(0.72), k2)).mul(mix(1, small.face.mul(0.12).add(0.88), k3)).toVar(),
-      vein, fresh: smoothstep(0.80, 0.95, large.tone).mul(steep).mul(k1).toVar(),
+        .mul(mix(1, middle.face.mul(0.28).add(0.72), k2)).mul(mix(1, small.face.mul(0.12).add(0.88), k3)).mul(crack.mul(0.35).oneMinus()).toVar(),
+      vein: vein.add(crack.mul(0.35)).toVar(), grime: smoothstep(0.60, 0.74, bands.a).mul(steep).mul(smoothstep(0.3, 0.6, laminae.g)).toVar(), fresh: smoothstep(0.80, 0.95, large.tone).mul(steep).mul(k1).toVar(),
     };
   };
 
-  /** Beer-Lambert tint along a thickness-dependent path, plus transmission through thin or back-lit parts. */
-  const ice = (name, breakup, whiten) => {
-    const s = surface(name, PLANES);
-    const path = mask.a.mul(ICE_PATH_METRES).mul(macro(120, 'g').add(0.5));
-    // Weathered faces scatter at the surface and stay whiter; fresh fractures and undersides show colour.
-    const weather = smoothstep(0.35, 0.7, macro(170, 'b').add(N.y.mul(0.25))).mul(whiten);
-    const absorbed = exp(vec3(...s.spec.scalars.absorptionPerMetre).mul(path).mul(weather.oneMinus()).negate()).toVar();
-    const wet = wetten(s, s.color.mul(absorbed)), snow = snowSurface(), cover = snowCover(breakup);
+  /**
+   * Sea ice: wind-packed snow over bubbly ice that shows at chipped lips and layered walls, soaked dark at the water.
+   * Mask A is the light path: low under a crust, high in the foot and in slush hollows, which mask B marks as wet.
+   */
+  const ice = name => {
+    const s = surface(name, PLANES), p = positionWorld, snow = snowSurface();
+    const patch = texture(noise, p.xz.div(6.1).add(0.3)).toVar(), wall = smoothstep(0.85, 0.4, abs(N.y)).toVar();
+    // Breaks: conchoidal flakes at two sizes, and the layers in which the ice grew, a few centimetres to decimetres thick.
+    const large = pieces(flakes, 4.7, weights, 0.2, vec3(patch.g, patch.b, patch.a).mul(0.8)), small = pieces(flakes, 1.3, weights, 0.6);
+    const k1 = nearness(120, 600).toVar(), k2 = nearness(25, 110).toVar();
+    const layers = texture(noise, vec2(p.x.add(p.z).div(23), p.y.add(patch.r.mul(0.12)).div(2.1))).toVar();
+    const slush = smoothstep(0.25, 0.7, mask.b).mul(smoothstep(0.80, 0.95, N.y)).toVar();
+    // The sea keeps a hand's breadth of the wall wet whatever the vertices say; spray and melt make its edge uneven.
+    const soaked = smoothstep(0.20, 0.03, p.y.add(patch.b.sub(0.5).mul(0.22))).mul(slush.oneMinus()).toVar();
+    // Clear layers and the thin ice at the water pass light on, so it gathers colour there.
+    const path = pow(mask.a, 1.5).mul(ICE_PATH_METRES).mul(patch.g.add(0.5)).add(soaked.mul(2.6)).add(smoothstep(0.52, 0.62, layers.b).mul(wall).mul(k1).mul(2.2)).add(slush.mul(2.5)).toVar();
+    const absorbed = exp(vec3(...s.spec.scalars.absorptionPerMetre).add(vec3(0.02, 0.004, 0.012)).mul(path).negate()).toVar(); // brine and algae turn the blue greenish
+    const tone = layers.r.sub(0.5).mul(wall).mul(0.5).add(large.tone.sub(0.5).mul(k1).mul(0.22)).add(small.tone.sub(0.5).mul(k2).mul(0.16)).add(1).mul(mix(1, large.face.mul(0.25).add(0.75), k1)).toVar();
+    const bare = s.color.mul(tone).mul(absorbed).mul(mix(1, 0.62, soaked)).mul(mix(1, 0.72, slush));
+    // Crust: grey-blue where the wind has thinned or the sea has soaked it, clean and faintly warm in the drifts.
+    const thin = smoothstep(0.70, 0.30, mask.r.mul(0.5).add(patch.r.mul(0.35)).add(macro(37, 'b').mul(0.25))).toVar();
+    const drifted = PLANES[1].bump(unpack(texture(textures.get('af-snow').normal, p.xz.div(27).add(0.4)))).mul(nearness(150, 700)); // long sastrugi between the mesh and the snow tile
+    const crust = snow.color.mul(mix(vec3(1.0, 0.985, 0.96), vec3(0.70, 0.79, 0.86), thin)).mul(patch.a.sub(0.5).mul(0.16).add(1));
+    // It feathers out over the lip in grains and small clods; the terrain's crisp snow edge looks cut out at this size.
+    const cover = smoothstep(-0.13, 0.13, mask.r.sub(0.40).add(patch.r.sub(0.5).mul(0.45)).add(small.tone.sub(0.5).mul(k2.mul(0.3))).add(s.orm.g.sub(0.6).mul(0.5)).sub(smoothstep(0.85, 0.35, N.y).mul(0.55)))
+      .mul(slush.oneMinus()).mul(soaked.oneMinus()).toVar();
+    const sharp = normalize(mix(N, face, crease.mul(0.85).add(0.06)));
     const material = finish(new MeshSSSNodeMaterial({ name, ior: s.spec.scalars.ior }), {
-      color: mix(wet.color, snow.color, cover), roughness: mix(wet.roughness, snow.roughness, cover),
-      normal: N, bump: mix(s.bump, snow.bump, cover), ao: mask.g.mul(mix(s.orm.r, float(1), cover)),
+      color: mix(bare, crust, cover), roughness: mix(mix(s.roughness, float(s.spec.scalars.wetRoughness), soaked.max(slush.mul(0.9))), snow.roughness, cover),
+      normal: normalize(mix(sharp, N, cover.mul(0.5))),
+      bump: mix(s.bump.add(large.bump.mul(k1.mul(0.55))).add(small.bump.mul(k2.mul(0.4))).add(vec3(0, layers.r.sub(0.5).mul(wall).mul(k1).mul(0.8), 0)).mul(slush.mul(0.85).oneMinus()), snow.bump.add(drifted.mul(0.9)), cover),
+      ao: mask.g.mul(mix(s.orm.r, float(1), cover)),
     });
-    return scatter(material, s.spec, absorbed.mul(luminance(s.color)), cover.oneMinus());
+    return scatter(material, s.spec, absorbed.mul(luminance(s.color)), cover.mul(0.8).oneMinus());
   };
 
   const glacier = (() => {
@@ -363,11 +504,11 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     // Metres of clear ice the light has crossed. Light in a cleft bounces from wall to wall, so it adds up there.
     const path = pow(mask.a, 2).mul(ICE_PATH_METRES).mul(macro(120, 'g').add(0.5)).mul(weather.oneMinus()).add(cleft.mul(5.5)).add(f.vein.mul(8)).add(f.fresh.mul(3.5)).mul(debris.oneMinus()).toVar();
     const absorbed = exp(vec3(...k.absorptionPerMetre).mul(path).negate()).toVar();
-    const dusty = mix(pale.mul(absorbed), vec3(0.23, 0.215, 0.19), film);
+    const dusty = mix(pale.mul(absorbed), vec3(0.23, 0.215, 0.19), film.max(f.grime.mul(0.34))); // ash and dust of single years band the walls
     const iced = { spec: s.spec, color: mix(dusty, stone, debris), roughness: mix(s.roughness.sub(f.fresh.add(f.vein).mul(0.08)), float(0.88), debris.max(film)) };
-    const wet = wetten(iced), cover = snowCover(0.4).mul(debris.oneMinus()).toVar();
-    const normal = normalize(mix(N, face, crease.mul(0.85).add(0.06).mul(nearness(900, 6000).mul(0.65).add(0.35))));
-    const bump = mix(s.bump.mul(1.3).add(f.bump), heaps.bump.mul(0.5).add(rocks.bump.mul(far.mul(0.8))).add(grit.bump.mul(nearness(60, 300)).mul(0.6)), debris);
+    const wet = wetten(iced), cover = snowCover(0.4, { edge: texture(noise, p.xz.div(23)).b.sub(0.5).mul(1.6).add(s.orm.r.sub(0.9).mul(0.5)) }).mul(debris.oneMinus()).toVar();
+    const normal = normalize(mix(N, face, crease.mul(0.8).add(0.04).mul(nearness(900, 6000).mul(0.65).add(0.35))));
+    const bump = mix(s.bump.mul(mix(1.1, 0.4, smoothstep(0.5, 0.75, mask.a))).add(f.bump) /* a fresh break is smooth, old crust is not */, heaps.bump.mul(0.5).add(rocks.bump.mul(far.mul(0.8))).add(grit.bump.mul(nearness(60, 300)).mul(0.6)), debris);
     const material = finish(new MeshSSSNodeMaterial({ name: 'af-glacial-ice', ior: k.ior }), {
       color: mix(wet.color, snow.color, cover), roughness: mix(wet.roughness, snow.roughness, cover),
       normal: mix(normal, N, cover), bump: mix(bump, snow.bump, cover), ao: pow(mask.g, 0.8).mul(mix(s.orm.r, float(1), cover)),
@@ -376,8 +517,8 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
   })();
 
   return new Map([
-    ['af-rock', rock], ['af-snow', snow],
-    ['af-sea-ice', ice('af-sea-ice', 0.35, 0.35)], ['af-glacial-ice', glacier],
+    ['af-rock', createRock('af-rock')], ...(snowField ? [[PLACED_ROCK, createRock(PLACED_ROCK, true)]] : []), ['af-snow', snow],
+    ['af-sea-ice', ice('af-sea-ice')], ['af-glacial-ice', glacier],
     ...(structures ? [[STRUCTURE_MATERIAL, createStructureMaterial(structures, { mask, macro, nearness, viewDistance, snowSurface, snowCover, finish })]] : []),
   ]);
 }

@@ -10,10 +10,12 @@ import struct
 import sys
 import tempfile
 import unittest
+from collections import Counter
+import zlib
 
 import numpy as np
 
-from af_producer import __main__ as cli, build as b, glacier, lod, shore
+from af_producer import __main__ as cli, build as b, erosion, glacier, lod, seaice, shore
 from af_producer.fields import facets
 from af_producer.glb import GlbError, read_glb, validate, write_glb
 from af_producer.mesh import Mesh, edge_use, signed_volume, unit
@@ -28,6 +30,18 @@ def tree_hashes(root):
                 p = os.path.join(d, n)
                 out[os.path.relpath(p, root)] = hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
     return out
+
+
+def read_png(path):
+    """Bytes of a PNG written by encode_png as (H, W, bytes per pixel); 16-bit grey has its high byte first."""
+    data = pathlib.Path(path).read_bytes(); w, h, depth, colour = struct.unpack_from(">IIBB", data, 16)
+    k = {0: 2, 2: 3}[colour]; raw = np.frombuffer(zlib.decompress(data[data.index(b"IDAT") + 4:-16]), np.uint8).reshape(h, 1 + w * k)
+    assert depth == (16 if colour == 0 else 8)
+    out = np.zeros((h, w * k), np.uint8)
+    for r in range(h):                                       # filters 1 (left) and 2 (up) are the only ones used
+        line = raw[r, 1:]
+        out[r] = line + out[r - 1] if raw[r, 0] == 2 and r else line if raw[r, 0] == 2 else np.cumsum(line.reshape(w, k), 0, np.uint8).ravel()
+    return out.reshape(h, w, k)
 
 
 def simple_mesh(name="AF-TERRAIN-001/tile_00_00/lod0"):
@@ -117,7 +131,10 @@ class Lods(Fixture):
                 for m in level:
                     raw = zip(m.positions.view("V12").ravel().tolist(), m.normals.view("V12").ravel().tolist(),
                               m.colors.view("V4").ravel().tolist())
+                    uses = Counter(m.positions.view("V12").ravel().tolist())
                     for p, n, c in raw:
+                        if uses[p] > 1:                  # an edge of a separate ice block, sharp inside one mesh
+                            self.assertEqual(asset, b.GLACIER); continue
                         if p in seen:
                             shared += 1; self.assertEqual(seen[p], (n, c))
                         else:
@@ -196,6 +213,34 @@ class Landscape(Fixture):
         e = np.abs(self.terrain.height_at(p[:, 0], p[:, 2]) - p[:, 1])
         self.assertLess(np.percentile(e, 99), .5)
 
+    def test_snow_map_lies_on_the_ground(self):
+        """Read back as a browser would: the height belongs to its texel, and the tide keeps the shore bare."""
+        info = self.info[b.TERRAIN]["snowMap"]; g = info["ground"]; n, m = info["size"], g["size"]
+        self.assertEqual((n, m), (self.terrain.n, self.terrain.n // 2))
+        rgb, snow = (read_png(os.path.join(self.out, k["path"])) for k in (g, info))
+        y = g["lowestMetres"] + g["stepMetres"] * (256.0 * rgb[..., 0] + rgb[..., 1])
+        c = (np.arange(m) + .5) * info["extentMetres"] / m
+        ground = self.terrain.height_at(info["origin"][0] + c[None], info["origin"][1] + c[:, None])
+        e = np.median(np.abs(y - ground))                                                # texels are 62 m wide here
+        for axis in (0, 1):                                                              # one texel off would be far worse
+            self.assertLess(4 * e, np.median(np.abs(y - np.roll(ground, 1, axis))))
+        cover = snow[..., 0].reshape(m, 2, m, 2).mean((1, 3)) / 255
+        self.assertLess(cover[(y > 0) & (y < 1)].mean(), .4)
+        self.assertGreater(cover[self.terrain.masks[1::2, 1::2, 3] > 90].mean(), .9)     # the plateau ice cap is white
+
+    def test_avalanches_gather_in_a_gully_and_stop_below_it(self):
+        z, x = np.mgrid[0:80, 0:41].astype(np.float32) * 10
+        h = np.maximum(700 - 1.5 * z, 0) + np.minimum(np.abs(x - 200), 60) * .8
+        flow = erosion.avalanche(h, 10.0, 60)
+        self.assertGreater(flow[35, 20], 4 * flow[35, 5])                                # gully against open slope
+        self.assertGreater(flow[48:52, 20].max(), 1); self.assertLess(flow[70, 20], .01)  # a cone, and an end to it
+
+    def test_couloirs_only_remove_ground_and_follow_the_drainage(self):
+        z, x = np.mgrid[0:60, 0:60].astype(np.float32) * 15
+        h = 1500 - 1.5 * z; area = np.full_like(h, 900); area[:, 30] = 1e5
+        cut = erosion.couloirs(h, 15.0, area)
+        self.assertGreaterEqual(cut.min(), 0); self.assertGreater(cut[30, 30], 30); self.assertEqual(cut[30, 5], 0)
+
     def test_extent(self):
         lo, hi = self.info[b.TERRAIN]["bounds"]
         self.assertEqual((lo[0], lo[2], hi[0], hi[2]), (-6000, -11000, 6000, 1000))
@@ -229,6 +274,40 @@ class Landscape(Fixture):
         jump = np.abs(np.diff(offset)) > 0
         self.assertGreater(jump.sum(), 10); self.assertLess(gap[:-1][jump].max(), .02)
         self.assertLess(np.abs(np.diff(tilt))[~jump].max(), .02)
+
+    def test_solid_breaks_meet_in_edges_without_steps(self):
+        t = np.linspace(0, 40, 8001, dtype=np.float32); swing = []
+        for axis in range(3):
+            p = np.full((len(t), 3), .4, np.float32); p[:, axis] = t
+            h, gap, _ = glacier.shells3(p, (2, 2, 2), 1); slope = np.diff(h) / (t[1] - t[0])
+            self.assertLess(np.abs(slope).max(), 3)                       # a step would fold the sheet
+            edge = np.abs(np.diff(slope)) > .3
+            self.assertGreater(edge.sum(), 5); self.assertLess(np.median(gap[1:-1][edge]), .02)
+            swing.append(np.abs(np.diff(glacier.noise3(p, (2, 2, 2), 1))).mean())
+        self.assertLess(max(swing), 1.6 * min(swing))
+
+    def test_separate_blocks_are_closed_and_stand_in_the_ice(self):
+        p, masks, _, info = glacier.build_glacier(self.terrain, self.profile)
+        blocks = glacier.seracs(p, masks, info["faceRows"], (8, 20))
+        self.assertGreater(len(blocks), 20)
+        for b in blocks:
+            for v, n, c, tri in filter(None, (b["fine"], b["coarse"])):
+                _, weld = np.unique(np.round(v, 3), axis=0, return_inverse=True)
+                self.assertEqual(edge_use(weld.reshape(-1)[tri]), (0, 0, 0)); self.assertGreater(signed_volume(v, tri), 0)
+                base = p[b["sample"]]; self.assertTrue((v.min(0) < base).all() and (v.max(0) > base).all())
+
+    def test_samples_crowd_onto_a_wall_and_stay_in_order(self):
+        y = np.where(np.arange(200)[:, None] < 100, 0, 30).repeat(40, 1).astype(np.float32)
+        at = glacier._crowd(y, np.float32(1), np.float32(2))
+        self.assertTrue((np.diff(at, axis=0) > 0).all())
+        self.assertTrue((at[0] == 0).all()); np.testing.assert_allclose(at[-1], 199, atol=1e-3)
+        spacing = np.diff(at[:, 20]); self.assertLess(spacing[90:110].min(), .7); self.assertGreater(spacing[20], .8)
+
+    def test_torn_sheets_sag_back(self):
+        x, z = np.meshgrid(np.arange(40.0), -np.arange(40.0))
+        p = np.stack([x, np.zeros_like(x), z], -1).astype(np.float32); p[18:21, 15:25, 2] += 4   # three rows folded over
+        folded = lambda q: int((glacier._normal(q)[..., 1] < 0).sum())
+        self.assertGreater(folded(p), 0); self.assertLess(folded(glacier._sag(p, 0, 5, 2)), folded(p) / 4)
 
     def test_glacier_margins_are_buried(self):
         p = glacier.build_glacier(self.terrain, self.profile)[0]
@@ -266,6 +345,37 @@ class Foreshore(Fixture):
             area = np.cross(q[k[:, 1]] - q[k[:, 0]], q[k[:, 2]] - q[k[:, 0]])[:, 1]
             self.assertTrue((area > 0).all()); self.assertAlmostEqual(float(area.sum()) / 2, 1600, places=2)
 
+    def test_curved_split_is_symmetric_and_bows_outwards(self):
+        s = shore.Shore([[0, 4, 0]], 4.0, 1); k = np.float32(.6)
+        p = np.float32([[-8, 4, 0], [8, 4, 0], [0, 4, 9]]); n = np.float32([[-k, .8, 0], [k, .8, 0], [0, .8, k]])
+        rows = lambda q, m: {tuple(a) for a in np.concatenate([q, m], 1).tolist()}
+        a = s.split(p, np.array([[0, 2, 1]]), False, [], n); b_ = s.split(p[::-1], np.array([[2, 0, 1]]), False, [], n[::-1])
+        self.assertEqual(rows(a[0], a[3]), rows(b_[0], b_[3])); self.assertGreater(a[0][:, 1].max(), 4.5)
+        np.testing.assert_allclose((a[3] ** 2).sum(1), 1, atol=1e-5)
+
+    def test_settle_unfolds_without_moving_the_rest(self):
+        x, z = np.meshgrid(np.arange(41, dtype=np.float32), np.arange(41, dtype=np.float32))     # a notch: normals converge above it
+        p = np.stack([x, 2 * np.abs(x - 20), z], -1).reshape(-1, 3); i = np.arange(1640).reshape(40, 41)[:, :-1].ravel()
+        tri = np.concatenate([np.stack([i, i + 41, i + 42], 1), np.stack([i, i + 42, i + 1], 1)])
+        move = 3 * shore.vertex_normals(p, tri); free = (p[:, 2] > 0) & (p[:, 2] < 40)
+        self.assertGreater(shore.folded(p, p + move, tri)[(free[tri]).all(1)].sum(), 50)
+        move[~free] = 0; q = shore.settle(p, move, tri, free)
+        self.assertEqual(shore.folded(p, p + q, tri)[(free[tri]).all(1)].sum(), 0); self.assertTrue((q[~free] == 0).all())
+
+    def test_refined_ground_is_not_folded(self):
+        """Share of LOD0 triangles near the landings that oppose the mean of their vertex normals; boulders are closed and welded apart."""
+        at = [a["position"] for a in self.info[b.TERRAIN]["anchors"] if a["id"].startswith("shore-landing")][:3]
+        s = shore.Shore(at, 24.0, 1); bad = total = 0
+        for m in self.meshes[b.TERRAIN][0]:
+            x = m.positions[m.indices]; n = np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]); k = (s.weight(m.positions)[m.indices] > 0).all(1)
+            bad += int(((n * m.normals[m.indices].mean(1)).sum(1) < 0)[k].sum()); total += int(k.sum())
+        self.assertGreater(total, 100); self.assertLessEqual(bad, .0005 * total)
+
+    def test_relief_has_no_sheer_steps(self):
+        s = shore.Shore([[0, 4, 0]], 1.9, b.SEED); x = np.linspace(-60, 60, 60001, dtype=np.float32)
+        h = s.relief(np.stack([x, np.full_like(x, 5), .3 * x], 1))
+        self.assertGreater(np.ptp(h), 1.5); self.assertLess(np.abs(np.diff(h)).max(), .02)    # a jump would come out as a saw blade
+
     def test_mask_a_of_terrain_is_a_light_path(self):
         a = self.terrain.masks[..., 3] / 255
         self.assertLess(a.max(), .41); self.assertGreater(a.max(), .35)               # crusted ice cap at most
@@ -288,6 +398,46 @@ class SeaIce(Fixture):
         gap = np.abs(q[:, 0] - centreline(q[:, 1])) - q[:, 2]
         self.assertGreater(gap.min(), info["clearChannelHalfWidthMetres"] - .01)
         self.assertLess(self.terrain.height_at(q[:, 0], q[:, 1]).max(), 0)
+
+    def test_placements_do_not_overlap(self):
+        info = self.info[b.SEAICE]; shape = {f["part"]: np.array(f["outlineMetres"]) for f in info["floes"]}
+        q = np.array([[p["x"], p["z"], shape[p["part"]].max() * p["scale"]] for p in info["placements"]]); a = np.arange(seaice.BINS) * 2 * np.pi / seaice.BINS
+        near = 0
+        for i, p in enumerate(info["placements"]):
+            r = shape[p["part"]] * p["scale"]; t = a - p["yawRadians"]
+            edge = q[i, :2] + np.stack([r * np.cos(t), r * np.sin(t)], 1)
+            for j in np.flatnonzero(np.hypot(*(q[:, :2] - q[i, :2]).T) < q[:, 2] + q[i, 2]):
+                if j != i:
+                    o = info["placements"][j]; d = edge - q[j, :2]; near += 1
+                    k = np.floor((np.arctan2(d[:, 1], d[:, 0]) + o["yawRadians"]) / (2 * np.pi) * seaice.BINS + .5).astype(int) % seaice.BINS
+                    self.assertTrue((np.hypot(*d.T) > shape[o["part"]][k] * o["scale"]).all(), (i, j))
+        self.assertGreater(near, 0)
+
+    def test_outlines_contain_the_mesh_as_placed(self):
+        """The angle convention of outlineMetres: +X first, towards +Z."""
+        info = {f["part"]: f for f in self.info[b.SEAICE]["floes"]}
+        for m in self.meshes[b.SEAICE][0]:
+            p = m.positions; k = np.floor(np.arctan2(p[:, 2], p[:, 0]) / (2 * np.pi) * seaice.BINS + .5).astype(int) % seaice.BINS
+            self.assertTrue((np.hypot(p[:, 0], p[:, 2]) <= np.array(info[m.name.split("/")[1]]["outlineMetres"])[k] + .01).all(), m.name)
+
+    def test_part_order_and_icebergs(self):
+        names = [f["part"] for f in self.info[b.SEAICE]["floes"]]
+        self.assertEqual(names[:14], [f"floe_{i:02d}" for i in range(10)] + [f"brash_{i}" for i in range(10, 14)])   # layouts name these
+        placed = {p["part"] for p in self.info[b.SEAICE]["placements"]}
+        for m in self.meshes[b.SEAICE][0]:
+            part = m.name.split("/")[1]; ice = part.startswith(("iceberg", "growler"))
+            self.assertEqual(m.material, "af-glacial-ice" if ice else "af-sea-ice")
+            if ice:
+                self.assertGreater(seaice.submerged(m.positions.astype(np.float64), m.indices), .7); self.assertLess(seaice.submerged(m.positions.astype(np.float64), m.indices), .92)
+                self.assertGreater(m.colors[:, 3].min(), .33 * 255)                                                   # less would be drawn as debris
+        self.assertTrue({"iceberg_14", "iceberg_15", "iceberg_16"} <= placed)
+
+    def test_level_errors_are_measured(self):
+        fine = {m.name.split("/")[1]: m for m in self.meshes[b.SEAICE][0]}
+        for level in self.meshes[b.SEAICE][1:]:
+            for m in level[::4]:
+                e = lod.measured_error(fine[m.name.split("/")[1]].positions.astype(np.float64), m.positions[m.indices].astype(np.float64))
+                self.assertAlmostEqual(e, m.extras["geometricErrorMetres"], delta=.002, msg=m.name)
 
 
 class Glb(unittest.TestCase):

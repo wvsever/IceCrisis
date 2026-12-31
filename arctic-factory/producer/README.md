@@ -19,23 +19,30 @@ Run these from `producer/`. The build needs only NumPy and refuses an `--out` in
 | --- | --- |
 | `fields.py`, `erosion.py` | Seeded noise, grids, drainage, incision, glacial carving, debris cones, gullies |
 | `terrain.py` | `build_terrain(profile, seed)`, `Terrain.heightAt(x, z)`, `centreline(z)` |
-| `glacier.py`, `seaice.py` | Calving front and tongue; closed floes and their placements |
+| `glacier.py`, `seaice.py` | Calving front and tongue; closed floes, icebergs, brash and their placements |
 | `lod.py` | `GridLod`: adaptive levels with locked borders; exact vertex-to-surface error |
-| `shore.py` | Refined foreshore near the landings, angular boulders |
+| `shore.py` | Refined foreshore near the landings, worn boulders |
 | `mesh.py`, `glb.py` | `Mesh`, `write_glb`, `read_glb`, `validate` |
 | `build.py` | `build(profile, seed, out, assets)`, metadata, anchors, timings |
 
-Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file (`terrain.json`, `glacier.json`, `seaice.json`). `timings.json` holds measured stage times and peak RSS; it is the only output that differs between runs.
+Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file (`terrain.json`, `glacier.json`, `seaice.json`); the terrain adds `snow.png` and `ground.png`. `timings.json` holds measured stage times and peak RSS; it is the only output that differs between runs.
 
 - **Terrain:** 12 x 12 tiles of 1 km, cut from a 3.9 m working grid. Triangles concentrate on cliffs near the channel; ground that cannot be seen from the water is coarser. Ledges are shifted sideways, so `heightAt` undoes that shift and is approximate under overhangs. The outer edges are open.
 - **Borders:** all levels of a tile share its LOD0 border vertices, normals and masks. Any mix of levels closes without skirts.
-- **LOD error:** `geometricErrorMetres` is the largest exact distance from an LOD0 vertex, boulders included, to the triangles of the coarser surface, per tile. Coarser levels also keep vertices where snow cover changes, so patches survive a switch. Floe errors compare equal surface parameters, which can only overstate them.
+- **LOD error:** `geometricErrorMetres` is the largest exact distance from an LOD0 vertex, boulders included, to the triangles of the coarser surface, per tile. Ice parts are measured the same way.
 - **Rock structure:** bed thickness, dip, faults and lateral pinch-out all vary, and chutes cut through the ledges. `fields.facets` breaks faces into blocks with sharp joints and drops stones of 15 to 34 m spacing on the aprons. The 3.9 m grid cannot hold smaller blocks; the runtime material adds them.
-- **LOD0 budget:** detail is weighted towards ground below about 260 m beside the channel. The full profile's GLBs total 41.2 MB.
-- **Foreshore:** within 115 m of the first three shore landings LOD0 is split to edges of about 1.9 m and broken into tilted blocks, fading out at 175 m. Coarser levels split only the shared border edges, so any mix still closes. Boulders of 0.4 to 7.5 m are closed 48-triangle solids merged into the LOD0 tile meshes, on shores, fans and scree. `heightAt` and the anchors ignore both.
-- **Terrain masks:** A is 0 on rock and scree and 0.4 on the crusted plateau ice cap.
-- **Glacier:** fracture spacing is uneven and rows are staggered; seracs tilt, lean or have collapsed, and the face carries flutes and fracture facets.
-- **Glacier masks:** A is the relative path of light in the ice: about 0.4 on weathered crust, up to 1 in fresh breaks and deep crevasses, below 0.3 on debris. Moraines are separate ribbons along the flow with low snow (R) and darkened occlusion (G).
+- **High relief:** above 130 m, fading in up to 330 m, wall drainage cuts branching couloirs between buttresses, single horns lose their tips and one broken massif closes the valley head. Ground below 130 m does not change with any of this.
+- **Snow map:** `snow.png` is one snow field for the whole terrain, 3.9 m a texel, 0.5 at the edge of the cover. It holds snow on ledges and gentle ground, lets it slide off steep faces into gullies, couloirs and cones, and lets wind from -X scour crests and fill lee sides. `ground.png` is the height under it. `snowMap` in `terrain.json` gives the scale. No level of detail affects either. Both files total 9 MB; `snow.png` is 16-bit grey with an empty low byte.
+- **LOD0 budget:** detail is weighted towards ground below about 260 m beside the channel. The full profile's GLBs total about 88 MB, 44 MB of them terrain LOD0; the five foreshore tiles hold 0.75 of its 1.63 million triangles.
+- **Foreshore:** within 115 m of the first three shore landings LOD0 becomes ice-worn, jointed rock, fading out at 175 m. New vertices follow the curve between their neighbours' normals, `Shore.relief` adds whalebacks and joint-bounded blocks, and edges split (down to about 0.4 m) only where a straight edge would miss that relief by more than some 12 cm. The rule sees nothing but an edge's two ends, and coarser levels split only the shared border edges, so any mix still closes. Where the relief would fold or stretch the surface, `settle` evens it out on the welded LOD0 mesh before any tile looks it up. Stones of 0.4 to 7.5 m are closed solids with rounded edges, 48 to 768 triangles by size, merged into the LOD0 tile meshes; near the landings they gather in hollows and beside larger ones. `heightAt` and the anchors ignore both.
+- **Settlement:** AF-LANDSCAPE-002 stands on this relief. After any change to `Shore.relief`, run `af_scenes check` on it.
+- **Terrain masks:** R is a coarse snow cover for tools and boulder placement; the runtime draws the snow map. A is 0 on rock and scree and 0.4 on the crusted plateau ice cap.
+- **Glacier:** fracture spacing is uneven and rows are staggered; seracs tilt, lean or have collapsed, split along secondary cracks, and the face carries flutes and fracture facets. Grid samples crowd onto crevasse walls. Conchoidal breaks of about 10, 4 and 2 m are solid 3D fields pushed along the normal: tilted bowls whose lowest envelope is continuous, so breaks meet in sharp edges without steps or streaks; sheets that would fold over sag back. Towers, toppled slabs and rubble are separate closed shells in the LOD0 tiles (towers also coarsely in LOD1), split by random planes with hard edges; `blocks` in `glacier.json` counts them. Snow is a body that levels hollows, not only a mask. LOD0 keeps relief of about 0.45 m at the front and relaxes up-glacier.
+- **Glacier masks:** A is the relative path of light in the ice: about 0.4 on weathered crust, up to 1 in fresh breaks and deep crevasses, below 0.3 on debris. G comes from how enclosed the final shape is, plus the depth of the crevasses. Moraines are separate ribbons along the flow with low snow (R) and darkened occlusion (G).
+- **Floes:** angular plates with matching jagged joints, frozen into a thinner sheet whose foot reaches out under water, with tilted ridge blocks and rafted plates. Each is a closed shell; shells overlap instead of being merged. Freeboards and ridge heights are artistic estimates.
+- **Icebergs:** `iceberg_14` tabular, `_15` pinnacled (carved from a distance field and meshed with surface nets at 0.5, 1 and 2 m), `_16` tilted with old waterlines, and `growler_17` to `_20`, all in af-glacial-ice with 87% of the volume under water. `raft_21` to `_24` are patches of loose brash in one mesh.
+- **Sea ice masks:** B above 0.25 on level ice marks slush hollows; A rises from 0.2 under snow to 0.9 in the submerged foot, which the water uses to tell ice from rock.
+- **Drift:** `concentration` sets patches, streaks, shore belts and the melange at the front. Large ice stands at fixed `SITES`. An occupancy grid of `outlineMetres` (48 directions, +X towards +Z) keeps pieces apart.
 - **Floe placement:** rotate by yaw about +Y, scale uniformly, then translate to (x, 0, z). No floe enters the 85 m either side of the centreline.
 - **Reproducibility:** repeated runs give identical bytes with the same NumPy build on the same machine. NumPy 2.5.3 and Blender's 1.26.4 do not match each other, so pin the interpreter that makes a revision.
 
@@ -51,15 +58,19 @@ python ../scenes/preview_structures.py --out DIR --part trawler [--views front34
 | Module | Role |
 | --- | --- |
 | `structures/kit.py` | `Kit`: boxes, pipes, lofts, roofs and frames with UVs in metres, surface, paint and wear |
-| `structures/houses.py`, `platforms.py`, `ships.py`, `ships_hull.py`, `props.py`, `ground.py` | One function per part, listed in `PARTS` |
+| `structures/houses.py`, `houses_snow.py`, `houses_things.py` | Buildings; roof snow, drifts and paths; what hangs on or stands by a house |
+| `structures/ships.py`, `ships_hull.py`, `ships_details.py` | Vessels; hulls; ice, lettering, lights and deck gear |
+| `structures/props.py`, `harbour.py` | Small scenery and jetties; quay wall, pontoon, light, signs, race gantry, moorings and shared harbour details |
+| `structures/platforms.py`, `ground.py` | Platforms; rock fills. One function per part, listed in `PARTS` |
 | `structures/build.py` | Levels of detail, baked occlusion, settled snow, measured errors, GLB and JSON |
 | `structures/surfaces.py`, `textures.py`, `textures_recipes.py` | The surface order and the tile sets of AF-MATERIAL-002 |
 | `structures/yard.py` | The review islet |
 
 - **Add a part:** write `def name(k)`, add a `Part` to `PARTS`, and look at it with `preview_structures.py`, which renders single parts in the real runtime.
 - **Levels:** a part function runs once per level and draws less when `k.detail` is 1 or 2. `k.rand(key)` depends on the key only, so the levels agree.
-- **Snow, wetness and occlusion** are computed from the finished shape, not drawn by hand.
-- **Known limits:** `platform_gravity` has about 258,000 triangles at LOD0, 3% over its budget. Ships have no propellers. Platform legs end under water, not on the bed.
+- **Snow, wetness and occlusion** are computed from the finished shape, not drawn by hand. Upright faces carry the height and the distance below the edge that drips on them instead, which the shader turns into damp, dirt, algae and runs.
+- **Drifts** are modelled snow. They do not count in `groundFootprint`, by which a scene places a part, and have a short skirt for ground that falls away.
+- **Known limits:** `platform_gravity` has about 258,000 triangles at LOD0, 3% over its budget. The icebreaker has about 264,500, 2% over. Platform legs end under water, not on the bed.
 
 ## Materials (AF-MATERIAL-001)
 

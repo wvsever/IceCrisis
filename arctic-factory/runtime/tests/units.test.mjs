@@ -5,7 +5,7 @@ import { Matrix4, PerspectiveCamera, Plane, Vector3, Vector4 } from 'three/webgp
 import { canonicalJson, descriptorIdentity, parseStrictJson, sha256Hex } from '../src/canonical.js';
 import { exposureFromEv100, normalizeLighting, skyIlluminance, sunDirection } from '../src/lighting.js';
 import { chooseLevel, distanceToBox, parseLodNode, projectedErrorPixels, selectLod, summarizeLods } from '../src/lod.js';
-import { MATERIAL_NAMES, normalizeMaterials } from '../src/materials.js';
+import { MATERIAL_NAMES, createSnowField, normalizeMaterials } from '../src/materials.js';
 import { SURFACES, normalizeSurfaces } from '../src/structure.js';
 import { createCellTexture } from '../src/noise.js';
 import { cascadeSplits, createSun } from '../src/shadows.js';
@@ -125,6 +125,12 @@ test('material table: defaults, unknown, duplicate and missing entries', () => {
   assert.throws(broken(m => m.pop()), /Missing material/); assert.throws(broken(m => m.push(m[0])), /Duplicate/);
   assert.throws(broken(m => { m[0].name = 'lava'; }), /Unknown/); assert.throws(broken(m => { delete m[1].maps.orm; }), /missing orm/);
   assert.throws(broken(m => { m[2].scalars = { ior: 'x' }; }), /ior/);
+});
+
+test('snow map: a bad place, extent or height scale is refused before anything is decoded', async () => {
+  const good = { size: 4, origin: [0, 0], extentMetres: 12, ground: { size: 4, stepMetres: 0.1, lowestMetres: 0 } };
+  for (const change of [{ extentMetres: 0 }, { origin: [0] }, { origin: [0, NaN] }, { ground: undefined }, { ground: { stepMetres: 0 } }])
+    await assert.rejects(createSnowField({ ...good, ...change }, new Uint8Array(), new Uint8Array()), /Snow map/);
 });
 
 test('surface table: order, gaps, sizes and missing maps are refused', async () => {
