@@ -69,3 +69,34 @@ Requires Python 3.10+ and Pillow, already used in visual evidence review. Checks
 The gameplay-view evidence from artifact 18253212479 cannot establish paw contact or weight transfer. Two separate bounded profiles, `locomotion-side-left` and `locomotion-side-right`, use the existing fixed 40-degree diagnostic camera on the actual presented rig, with unchanged daylight/low coat rendering, gameplay surroundings, HUD-free originals and pose metrics (no skeleton overlay). The input tape and seven ticks match the existing gameplay witness exactly. The plan/index record the requested view; the capture engine and workflow verify the observed camera, skin-bound pose and motion screening. This is diagnostic framing, not a different animation or replacement for the complete catalogue. It exercises only the idle-to-walk transition, not full gait cycles.
 
 Manual optional workflow: `profile=comprehensive`, `catalogue_slice=animation:locomotion-side-left` (or right), explicit backend and exact model/game selection as before. Prefer WebGPU; WebGL 2 remains a compatibility comparison. A pinned checkout without these profiles is rejected. The bounded orchestration workflow qualification additionally runs the left view on WebGPU when requested, otherwise the explicitly selected backend. Ordinary PRs and full catalogue case counts remain unchanged. Separate views are not directly pixel-comparable; matched revision comparison requires identical view and settings. Contact screening uses render proxies, not observed sole pressure, and does not establish artistic acceptance. Full locomotion/catch/recovery and adult DEV/TST remain separate qualifications.
+
+## Verified WebGPU left-side witness and FR2-07 handoff
+
+[Run 52827389930](https://github.com/wvsever/IceCrisis/actions/runs/52827389930), [job 163532241998](https://github.com/wvsever/IceCrisis/actions/runs/52827389930/job/163532241998), [artifact 18274527887](https://github.com/wvsever/IceCrisis/actions/runs/52827389930/artifacts/18274527887) passed. Retrieved ZIP 11,139,044 bytes; independently decoded all seven 1920 × 1080 PNGs and verified SHA-256 and byte counts, metrics sidecar digest and index/receipt motion agreement. Exact game checkout `1b4d61426e7477a3d89a980953888af824c1cbec`, legacy-approved GLB `d86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a`, observed software WebGPU, daylight/low, left view, metrics. The profile covers only idle-to-walk ticks 0 and 59–64. Both sides are not qualified; the far paws are partially occluded.
+
+Observed five sliding candidates among 16 comparable contact-proxy pairs; four near-side hind-toe intervals and one far-side fore-digit interval. No joint, segment or blend flags. Independent recalculation from the recorded floe-local joint origins agrees with the five reported displacements. At ticks 59–60 the idle displacement is below 0.00004 mm; do not confuse ice drift with the observed transition.
+
+| Joint | From–to tick | Horizontal proxy displacement |
+|---|---|---:|
+| toes.L | 60–61 | 23.575 mm |
+| toes.L | 61–62 | 27.239 mm |
+| toes.L | 62–63 | 25.703 mm |
+| toes.L | 63–64 | 23.578 mm |
+| fingers.R | 61–62 | 13.399 mm |
+
+Source case IDs are `animation-locomotion-00060` etc. Original SHA-256s at ticks 60–64 respectively:
+- 60: `8f6e74562024cc79e0bcc6b5a3aa31afd96c9c407b54d88d195ceba3d5fee5c2`
+- 61: `bbf52a24c5c7836d7ec5c91e39085cc844bbb569f9d7867efd5bb15d64535005`
+- 62: `8bda88309d9440f81855abf6cffbf1976e671e9b4260239c0a5cd089e9b86f16`
+- 63: `a8f8cba69676a6bd6ee0bdedb8202ab1b45aae07b5e0a8c15e94f041e162f56e`
+- 64: `aa8c347580a5eeb3375a863bb07a7b5a23764c4acdc704f8576bda7b6f5c4ef2`
+
+The shaded side-on frames show a progressive gait transition but not an unambiguous planted sole. Contact is a cosmetic render proxy based on joint/rest offsets and snow sinking: the left hind clearance is about -22 to -24 mm during these intervals. Prioritize a matched bilateral capture and full gait cycles with stable-phase contact and actual sole geometry assessment. Do not prescribe an animation correction based solely on these heuristic flags. FR2-07 owns animation changes; FR2-11 owns independent acceptance. At inspected main `c8bdf2e26c285190f280a2d653c3a8221e1142d3` DEV and TST registry pointers are null (#727 remains open). This is a legacy comparison witness, **not Frost**.
+
+Performance receipt: Playwright 471.900 s; actual capture-engine replay-and-capture intervals total 439.004 s, game startup 27.342 s, seven screenshot API acquisitions total 3.615 s. The whole job took 515 s. Replay is the dominant measured wall-clock phase; increasing PNG encoding speed cannot materially address this run. The separate Playwright API reporter categorized all 108 steps as other-api, so use the engine's phase receipt instead; no trace-profile speedup established. Keep actual frame completion and deterministic replay checks intact.
+
+After downloading and verifying the original artifact, produce a per-candidate handoff:
+```sh
+python ci/review_animation_motion.py /path/to/animation /path/to/new-motion-review.json
+```
+The offline utility checks original PNG bytes/dimensions/decode, expected adjacent interval inventory, original pair hashes, named proxy/joint identity, fixed screening thresholds, floe-local displacement and aggregate candidate counts. It records source image hashes and endpoint clearance/shade for each candidate. It consumes observed telemetry, not independent simulation or authenticated artifact provenance; verify the latter through VPT-01F/G. No new runtime or model change.

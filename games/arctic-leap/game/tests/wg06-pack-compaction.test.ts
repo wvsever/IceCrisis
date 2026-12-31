@@ -80,3 +80,50 @@ test('static pack retains ordered near/far prefixes and skips redundant upload r
     pack.dispose();
   }
 });
+
+test('pack LOD hysteresis retains near detail without repeated prefix uploads or slot-dependent history', () => {
+  const pack = new PackIce([piece(-60, 0.25), piece(-62, 0.75)]);
+  const [near, far] = pack.group.children as [InstancedMesh, InstancedMesh];
+  const camera = new PerspectiveCamera(58, 16 / 9, 0.15, 600);
+  // Radius + 1 = 3 m. Set the first sphere's surface distance exactly.
+  const look = (distance: number) => {
+    camera.position.set(0, 0, -60 + 3 + distance);
+    pack.look(camera);
+  };
+  const membership = () => [translations(near), translations(far)];
+  try {
+    look(44);
+    expect(membership()).toEqual([[-60], [-62]]);
+    const stable = [versions(near), versions(far)];
+    for (const distance of [45.5, 44.5, 46.5, 44.5, 45.5]) {
+      look(distance);
+      expect(membership()).toEqual([[-60], [-62]]);
+      expect([versions(near), versions(far)]).toEqual(stable);
+    }
+
+    // Frustum rejection must not exchange LOD history between source slots.
+    camera.rotation.y = Math.PI;
+    pack.look(camera);
+    expect(membership()).toEqual([[], []]);
+    camera.rotation.y = 0;
+    look(46);
+    expect(membership()).toEqual([[-60], [-62]]);
+    expect(snapshot(near).looks).toEqual([0.25, 0.25]);
+
+    look(47);
+    expect(membership()).toEqual([[], [-60, -62]]);
+    look(45);
+    expect(membership()).toEqual([[], [-60, -62]]);
+    look(44.5);
+    expect(membership()).toEqual([[-60], [-62]]);
+    look(42);
+    expect(membership()).toEqual([[-60, -62], []]);
+    look(45);
+    expect(membership()).toEqual([[-60], [-62]]);
+  } finally {
+    near.geometry.dispose();
+    far.geometry.dispose();
+    if (!Array.isArray(near.material)) near.material.dispose();
+    pack.dispose();
+  }
+});

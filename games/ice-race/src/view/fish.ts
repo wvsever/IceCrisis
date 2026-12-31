@@ -1,8 +1,9 @@
 import { AnimationMixer, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, type Vector3 } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { swell, type Fall } from '../sim/calving.ts';
-import { FISH, isThere, leapAt, nextLeap } from '../sim/fish.ts';
+import { isThere, leapAt, nextLeap } from '../sim/fish.ts';
 import type { Race } from '../sim/race.ts';
+import type { Course } from '../sim/track.ts';
 import type { Models } from './models.ts';
 import type { Spray } from './spray.ts';
 
@@ -23,10 +24,11 @@ export class Shoal {
   readonly root = new Group();
   private readonly fish: { root: Group; mixer: AnimationMixer; ring: Mesh<RingGeometry, MeshBasicMaterial>; up: boolean; x: number; z: number }[];
   private readonly spray: Spray;
-  constructor(models: Models, spray: Spray) {
-    this.spray = spray;
+  private readonly course: Course;
+  constructor(course: Course, models: Models, spray: Spray) {
+    this.course = course; this.spray = spray;
     const circle = new RingGeometry(0.8, 1, 40); circle.rotateX(-Math.PI / 2);
-    this.fish = FISH.map(() => {
+    this.fish = course.FISH.map(() => {
       const ring = new Mesh(circle, new MeshBasicMaterial({ color: 0xeaf7fc, transparent: true, depthWrite: false, side: DoubleSide })), f = swimmer(models, SIZE);
       ring.renderOrder = 1; this.root.add(f.root, ring);
       return { ...f, ring, up: false, x: 0, z: 0 };
@@ -37,7 +39,7 @@ export class Shoal {
     if (!race) return;
     const tick = race.tick - 1 + part;
     this.fish.forEach((f, n) => {
-      const spot = FISH[n]!, near = Math.hypot(spot.a.x - eye.x, spot.a.z - eye.z) < FAR, away = race.fish[n]!, leap = near ? leapAt(n, tick) : null, here = !!leap && isThere(leap.from, away);
+      const spot = this.course.FISH[n]!, near = Math.hypot(spot.a.x - eye.x, spot.a.z - eye.z) < FAR, away = race.fish[n]!, leap = near ? leapAt(this.course, n, tick) : null, here = !!leap && isThere(leap.from, away);
       f.root.visible = here;
       if (here) {
         f.root.position.set(leap.x, leap.y + swell(falls, leap.x, leap.z, 6).h, leap.z); f.root.rotation.set(-leap.pitch, leap.yaw, 0); f.mixer.update(seconds * 2.2);
@@ -45,7 +47,7 @@ export class Shoal {
         f.x = leap.x; f.z = leap.z;
       } else if (f.up && near && !leap) this.spray.burst(f.x, f.z, 4);
       f.up = here;
-      const next = nextLeap(n, tick), sign = 1 - next.wait / 66;
+      const next = nextLeap(this.course, n, tick), sign = 1 - next.wait / 66;
       f.ring.visible = near && !here && sign > 0 && isThere(tick + next.wait, away);
       if (f.ring.visible) { const k = (sign * 2.5) % 1; f.ring.position.set(next.at.x, 0.06 + swell(falls, next.at.x, next.at.z, 6).h, next.at.z); f.ring.scale.setScalar(0.3 + k * 2); f.ring.material.opacity = (1 - k) * 0.75; }
     });

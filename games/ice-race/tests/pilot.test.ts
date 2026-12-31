@@ -3,6 +3,7 @@ import { Room, type Line } from '../server/room.ts';
 import { Pilot } from '../src/net/pilot.ts';
 import type { FromServer } from '../src/net/protocol.ts';
 import { encode, RATE } from '../src/sim/race.ts';
+import { PACK_ICE } from '../src/sim/pack-ice.ts';
 import { bot } from './bot.ts';
 
 /** Two players with a slow and uneven connection, in simulated time. */
@@ -13,8 +14,8 @@ function drive(delay: () => number, seconds: number) {
   const post = (way: number, go: () => void) => { later[way] = Math.max(later[way] ?? 0, now + delay()); mail.push({ at: later[way]!, go }); };
   for (let n = 0; n < 2; n++) {
     let grid: number[] | null = null;
-    const line: Line = { heard: 0, close() {}, send(text) { const m = JSON.parse(text) as FromServer; post(n, () => { if (m.t === 'room' && m.phase === 'race' && !grid) { grid = m.grid; pilots.set(n, new Pilot(grid.indexOf(ids[n]!))); } if (m.t === 'state') pilots.get(n)?.hear(m); }); } };
-    ids.push(room.join(line, `P${n}`, null, [])!); room.hear(ids[n]!, { t: 'ready' });
+    const line: Line = { heard: 0, close() {}, send(text) { const m = JSON.parse(text) as FromServer; post(n, () => { if (m.t === 'room' && m.phase === 'race' && !grid) { grid = m.grid; pilots.set(n, new Pilot(PACK_ICE, grid.indexOf(ids[n]!))); } if (m.t === 'state') pilots.get(n)?.hear(m); }); } };
+    ids.push(room.join(line, `P${n}`, null, [])!); room.hear(ids[n]!, { t: 'ready', course: PACK_ICE.id });
   }
   room.hear(ids[0]!, { t: 'start' });
   const jumps: number[] = [], apart: number[] = [];
@@ -23,7 +24,7 @@ function drive(delay: () => number, seconds: number) {
     for (let n = 0; n < mail.length;) if (mail[n]!.at <= now) mail.splice(n, 1)[0]!.go(); else n++;
     for (const [n, p] of pilots) {
       if (!p.race) continue;
-      const was = p.pose(p.mine, 1), b = p.race.boats[p.mine]!, key = bot(b, n ? 3 : -3);
+      const was = p.pose(p.mine, 1), b = p.race.boats[p.mine]!, key = bot(PACK_ICE, b, n ? 3 : -3);
       p.tick(key); p.settle(1 / RATE);
       const at = p.pose(p.mine, 1), v = p.race.boats[p.mine]!;
       if (p.race.tick > 60) jumps.push(Math.hypot(at.x - was.x, at.z - was.z) - Math.hypot(v.vx, v.vz) / RATE);
@@ -46,7 +47,7 @@ describe('pilot', () => {
     expect(Math.max(...apart)).toBeLessThan(25); expect(Math.min(...apart)).toBeGreaterThanOrEqual(0);
   });
   it('waits when the server falls silent', () => {
-    const p = new Pilot(0); p.hear({ t: 'state', tick: 1, ack: 0, fish: [], seed: 1, great: [], keys: [4], boats: [[0, 0, 0, 5, 0, 0, 0, 0, 0, 0]] });
+    const p = new Pilot(PACK_ICE, 0); p.hear({ t: 'state', tick: 1, ack: 0, fish: [], seed: 1, great: [], keys: [4], boats: [[0, 0, 0, 5, 0, 0, 0, 0, 0, 0]] });
     for (let n = 0; n < 500; n++) p.tick(encode(1, 0));
     expect(p.race!.tick).toBe(61);
   });

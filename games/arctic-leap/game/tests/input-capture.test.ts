@@ -57,3 +57,23 @@ it('aims by dragging as soon as the browser has refused every request', async ()
   expect(input.aimYaw).toBeLessThan(0);
   input.dispose();
 });
+
+it('does not swing the view by a jump between the answer of the browser and its announcement', async () => {
+  const { canvas, input, answers } = setup();
+  input.activate();
+  answers[0]!.reject();
+  await settled();
+  const { aimYaw, aimPitch } = input;
+  canvas.dispatchEvent(new Mouse('mousedown'));
+  // Chromium answers first and announces the capture with the next picture, which can take long on a slow computer.
+  page.pointerLockElement = canvas;
+  answers[1]!.resolve();
+  await settled();
+  view.dispatchEvent(new Mouse('mousemove', -320, -180, 0, 1));
+  expect([input.aimYaw, input.aimPitch]).toEqual([aimYaw, aimPitch]);
+  page.dispatchEvent(new Event('pointerlockchange'));
+  view.dispatchEvent(new Mouse('mousemove', 40, -20));
+  expect(input.aimYaw).toBeLessThan(aimYaw);
+  expect(input.aimPitch).toBeGreaterThan(aimPitch);
+  input.dispose();
+});

@@ -61,3 +61,39 @@ test('unknown, cutout, already-physical and mapped claw materials retain authore
   for (const material of materials) material.dispose();
   geometry.dispose(); texture.dispose();
 });
+
+test('packed bear coat and mouth ORM retain authored maps but cannot introduce metalness', () => {
+  const packed = new Texture(), color = new Texture(), normal = new Texture(), geometry = new BoxGeometry();
+  // glTF defaults metallicFactor to 1 when a metallic-roughness map is present.
+  const coat = new MeshStandardMaterial({ name: 'bear-coat', metalness: 1, roughness: 0.83,
+    map: color, normalMap: normal, aoMap: packed, roughnessMap: packed, metalnessMap: packed });
+  const mouth = new MeshStandardMaterial({ name: 'bear-mouth', metalness: 1, roughness: 0.37,
+    aoMap: packed, roughnessMap: packed, metalnessMap: packed });
+  const unknown = new MeshStandardMaterial({ name: 'unknown-coat', metalness: 0.6, metalnessMap: packed });
+  const cutout = new MeshStandardMaterial({ name: 'bear-coat', metalness: 0.7, alphaTest: 0.5 });
+  const materials = [coat, mouth, unknown, cutout];
+  const root = new Mesh(geometry, materials);
+  const disposed = vi.spyOn(packed, 'dispose');
+  refineBearAnatomyMaterials([root]);
+  refineBearAnatomyMaterials([root]);
+  expect(root.material).toBe(materials);
+  for (const material of [coat, mouth]) {
+    expect(material.metalness).toBe(0);
+    expect(material.metalnessMap).toBe(packed);
+    expect(material.roughnessMap).toBe(packed);
+    expect(material.aoMap).toBe(packed);
+    const clone = material.clone();
+    expect(clone.metalness).toBe(0);
+    expect(clone.metalnessMap).toBe(packed);
+    clone.dispose();
+  }
+  expect(coat.roughness).toBe(0.83);
+  expect(mouth.roughness).toBe(0.37);
+  expect(coat.map).toBe(color);
+  expect(coat.normalMap).toBe(normal);
+  expect(unknown.metalness).toBe(0.6);
+  expect(cutout.metalness).toBe(0.7);
+  expect(disposed).not.toHaveBeenCalled();
+  materials.forEach(material => material.dispose());
+  geometry.dispose(); packed.dispose(); color.dispose(); normal.dispose();
+});

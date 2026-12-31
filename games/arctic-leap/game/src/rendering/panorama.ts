@@ -8,7 +8,12 @@ import { snowDetailFade, snowReflectance, terrainReflectance } from './panorama-
 /** The land is computed at its true size, 2 to 11 km away, and painted on a cylinder this far from the bear. */
 const RADIUS = 1000, REACH = 0.15, NEAR = 1.9, FAR = 11;
 /** Brightest colour the texture can hold; at night a smaller range keeps the dark colours apart. */
-const rangeOf = (light: LightProfile) => light.night ? 0.28 : 1.4;
+export const rangeOf = (light: LightProfile) => light.night ? 0.28 : 1.4;
+
+/** Share of the light of land that comes through this many kilometres of air. */
+export const clearness = (km: number) => Math.exp(-((km / 15) ** 1.15));
+/** Mist lies on the water, so the land rises out of it without a hard line. */
+export const risesFromMist = (slope: number) => 1 - 0.6 * Math.exp(-Math.max(slope, 0) / 0.0045);
 
 const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -110,8 +115,7 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
     const sunward = Math.sin(sun - heading);
     let filled = 0;
     const mix = (into: number[], r: number, g: number, b: number, far: number, slope: number) => {
-      // Mist lies on the water, so the land rises out of it without a hard line.
-      const air = 1 - (1 - (1 - Math.exp(-((far / 15) ** 1.15)))) * (1 - 0.6 * Math.exp(-Math.max(slope, 0) / 0.0045));
+      const air = 1 - clearness(far) * risesFromMist(slope);
       into[0] = lerp(r, haze[0], air); into[1] = lerp(g, haze[1], air); into[2] = lerp(b, haze[2], air);
     };
     // One spot between two steps. A steep slope covers many pixels in one step, so each gets its own rock and snow, from its place on the mountainside in kilometres.
@@ -217,16 +221,18 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
   return texture;
 }
 
-/** The painted land on a cylinder that travels with the bear. */
-export function createPanorama(horizon: Horizon, columns: number, light: LightProfile = DAYLIGHT): Mesh<BufferGeometry, MeshBasicMaterial> {
+export const createPanorama = (horizon: Horizon, columns: number, light: LightProfile = DAYLIGHT) => landOnCylinder(paintHorizon(horizon, columns, light), REACH, light);
+
+/** A picture of the land on a cylinder that travels with the bear, up to `reach` times as high as it is wide. */
+export function landOnCylinder(map: DataTexture, reach: number, light: LightProfile): Mesh<BufferGeometry, MeshBasicMaterial> {
   const sides = 72, positions: number[] = [], uvs: number[] = [], index: number[] = [];
   for (let i = 0; i <= sides; i++) {
     const a = (i / sides) * 2 * Math.PI;
-    for (const v of [0, 1]) { positions.push(Math.sin(a) * RADIUS, v * REACH * RADIUS, Math.cos(a) * RADIUS); uvs.push(i / sides, v); }
+    for (const v of [0, 1]) { positions.push(Math.sin(a) * RADIUS, v * reach * RADIUS, Math.cos(a) * RADIUS); uvs.push(i / sides, v); }
     if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
   }
   const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(positions), 3)).setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2)).setIndex(index);
-  const material = new MeshBasicMaterial({ map: paintHorizon(horizon, columns, light), transparent: true, depthWrite: false, fog: false, side: DoubleSide });
+  const material = new MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false, side: DoubleSide });
   material.color.setScalar(rangeOf(light));
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;

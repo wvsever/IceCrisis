@@ -1,0 +1,13 @@
+# Authoritative simulation and cooperative mechanics
+
+Proposed fixed 60 Hz simulation, subject to measured tick headroom; deterministic seeded PRNG streams, stable iteration, versioned ruleset, no wall clock/GPU dependency inside step. Canonical serialization and replay digest with defined numeric tolerances. Bounded catch-up and explicit overload/abort policy.
+
+State: stable player and NPC IDs, position/velocity, support ID, grounded/airborne/swimming/stranded/extracted transitions, stamina and exposure, guide assignment, interaction reservations, hazard topology revision, objective progress and mission result. NPCs use bounded deterministic pathfinding across safe nodes and edges with dynamic invalidation. Cub route requirements reflect its own movement abilities. Replanning must be bounded and not oscillate; if route is temporarily blocked, wait and expose a recovery cue. No teleportation as a normal rescue mechanic.
+
+Ice supports: stable IDs, collision polygons, thickness/integrity, velocity, warnings and deterministic fractures; resolve support changes on the authoritative tick. Decorative ocean or particles do not change collision. Ensure viable recovery routes and safe shelter; only scripted, telegraphed failures may remove routes and must preserve mission solvability or explicitly fail.
+
+Assist: server validates distance, reachability, states, cooldown and duration; assistance cannot create infinite stamina, move through geometry, duplicate an NPC or override another guide silently. Resolve simultaneous requests by deterministic priority and stable tie-break; interrupted interaction rolls back safely. Bounded fatigue/cold resources and rest recovery; stranded teammates can request help and have an explicit rescue window. No exploitation by disconnect, duplicate actions or resource transfers.
+
+Tick order proposal: validated inputs -> hazards/topology -> player motion -> NPC planning/motion -> assistance/resources -> objective transitions -> terminal team result. Success/failure conflict in same tick resolves by documented authoritative rule (required targets and team safe at end of tick before hard-cap evaluation; irrecoverable target defeats success). Test boundary ticks and idempotent terminal result. Replay includes mission digest, seed, roster/bots, inputs, authoritative lifecycle events and outcome.
+
+Tune via repeated scripted and human playtests: completion rate, target losses, time to assistance, recovery opportunities, idle player effect, role contribution, unreachable routes, disconnects, duration and server tick cost. All numeric limits remain proposals until qualified.

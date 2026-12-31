@@ -7,7 +7,7 @@ import {
 } from 'three/tsl';
 import { oceanSurfaceHeightNode } from './ocean-surface-node';
 import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from './shaders/optics';
-import type { Contact } from './contact';
+import { CONTACT_AO_HEIGHT, type Contact } from './contact';
 import { reliefTexture, SNOW_LAYERS, snowPatterns, type SnowPattern } from './snow-pattern';
 
 /** Static feature switches for controlled comparisons; default enables the qualified quality profile. */
@@ -17,6 +17,8 @@ export interface SnowNodeFeatures {
   readonly contactCompression?: boolean;
   readonly floeHistory?: boolean;
   readonly waterlineWetness?: boolean;
+  readonly filteredStrata?: boolean;
+  readonly wetSnowResponse?: boolean;
 }
 
 /**
@@ -42,6 +44,7 @@ export class SnowNodeMaterials {
       depths: contact.uniforms.uContactDepth.value.map((v) => uniform(v)),
       turn: uniform(contact.uniforms.uContactTurn.value),
       soles: contact.uniforms.uContactSole.value.map((v) => uniform(v)),
+      supports: contact.supportHeights.map((v) => uniform(v)),
     };
     const patterns = snowPatterns(seed, floes.length);
     for (const [i, floe] of floes.entries()) {
@@ -206,7 +209,16 @@ export class SnowNodeMaterials {
     // Irregular horizontal strata suggest refrozen layers and trapped frost.
     // They follow the floe, not the camera or world XZ position.
     const bandPhase = positionLocal.y.mul(19).add(broad.mul(2.5)).add(place.x.mul(6.28));
-    const bands = smoothstep(0.68, 0.98, bandPhase.sin());
+    // The compressed-ice layers are not perfectly parallel. Reuse the
+    // existing mipmapped drift field; no extra texture or random stream.
+    // Fade unresolved bands toward their approximate cycle mean rather than
+    // erasing their diffuse contribution as the projected footprint grows.
+    // Derivatives are evaluated outside divergent flow; no time-based noise.
+    const refinedPhase = bandPhase.add(drift.sub(0.5).mul(1.8));
+    const resolved = smoothstep(0.20, 1.0, fwidth(refinedPhase)).oneMinus();
+    const refinedBands = mix(0.18, smoothstep(0.68, 0.98, refinedPhase.sin()), resolved);
+    const bands = mix(smoothstep(0.68, 0.98, bandPhase.sin()), refinedBands,
+      uniform(features.filteredStrata !== false ? 1 : 0));
     const fissure = float(1).sub(smoothstep(0.025, 0.08, across));
     const layered = mix(interiorIce, vec3(0.52, 0.68, 0.74), wall.mul(bands).mul(0.18));
     const ice = mix(layered, vec3(0.27, 0.46, 0.57), wall.mul(fissure).mul(0.16));
@@ -214,12 +226,20 @@ export class SnowNodeMaterials {
     const drifted = filled.mul(mix(vec3(1), mix(vec3(0.90, 0.935, 0.965), vec3(1.03), drift), coverage));
     const glazed = mix(drifted.mul(mix(vec3(1.05), vec3(0.56, 0.68, 0.79), hard)), vec3(0.55, 0.76, 0.87), glaze.mul(0.7));
     const exposed = mix(glazed, bareIce, bare);
-    const washed = mix(exposed, vec3(0.46, 0.65, 0.74), wet.mul(0.7));
+    // Liquid water between snow grains reduces diffuse scattering. Model the
+    // resulting darkening relative to the existing snow albedo, not as a
+    // uniform blue paint layer. Retain the old wash on exposed/bare ice.
+    const wetSnow = wet.mul(snow).clamp(0, 1)
+      .mul(uniform(features.wetSnowResponse !== false ? 1 : 0));
+    const legacyWash = mix(exposed, vec3(0.46, 0.65, 0.74), wet.mul(0.7));
+    const snowWash = exposed.mul(vec3(0.65, 0.69, 0.73));
+    const washed = mix(legacyWash, snowWash, wetSnow);
     const soiled = mix(washed, washed.mul(vec3(0.50, 0.40, 0.28)), dirt.mul(0.8));
     const dryColor = mix(soiled, vec3(0.50, 0.73, 0.85), crack.mul(0.75));
     const snowColor = mix(dryColor, dryColor.mul(vec3(0.67, 0.81, 0.89)), waterWet.mul(0.8));
     const dryRoughness = mix(mix(mix(materialRoughness, 0.88, coverage.mul(0.55)), 0.62, hard.mul(0.6)), 0.34, glaze.mul(0.8));
-    const historyRoughness = mix(mix(dryRoughness, 0.27, wet.mul(0.85)), 0.16, bare.mul(0.92));
+    const washRoughness = mix(mix(dryRoughness, 0.27, wet.mul(0.85)), 0.46, wetSnow);
+    const historyRoughness = mix(washRoughness, 0.16, bare.mul(0.92));
     const baseRoughness = mix(historyRoughness, 0.22, waterWet.mul(0.85));
     // A single mipmapped fine sample is shared by relief and crystal roughness.
     // Roughness variation creates real light-dependent highlights, not emissive
@@ -231,7 +251,7 @@ export class SnowNodeMaterials {
     // when the distance fade is exactly zero.
     const crystalEnabled = uniform(features.crystalDetail !== false ? 1 : 0);
     const crystals = fine
-      ? smoothstep(0.48, 0.68, fine).mul(snow).mul(glaze.oneMinus()).mul(crystalFade).mul(crystalEnabled)
+      ? smoothstep(0.48, 0.68, fine).mul(snow).mul(glaze.oneMinus()).mul(wetSnow.mul(0.75).oneMinus()).mul(crystalFade).mul(crystalEnabled)
       : float(0);
     // Four paw contacts create temporary compacted snow and a shallow raised
     // rim. Belly/chest retain ambient occlusion but cannot compress snow.
@@ -247,7 +267,12 @@ export class SnowNodeMaterials {
       const radius = ellipse.length();
       const weight = float(1).sub(smoothstep(0.2, 1, radius));
       const depth = this.contacts.depths[i]!.clamp(0, 1);
-      shade = shade.mul(float(1).sub(depth.mul(weight)));
+      // The ambient contact cue belongs to the actual supporting height, not
+      // every upward-facing surface at the same X/Z. Use support rather than
+      // the moving sole so a partially lifted paw fades by its existing depth.
+      const supportGate = smoothstep(CONTACT_AO_HEIGHT.inner, CONTACT_AO_HEIGHT.outer,
+        abs(positionWorld.y.sub(this.contacts.supports[i]!))).oneMinus();
+      shade = shade.mul(float(1).sub(depth.mul(weight).mul(supportGate)));
       if (i < 4) {
         const heightGate = smoothstep(0.06, 0.14, abs(positionWorld.y.sub(this.contacts.soles[i]!))).oneMinus();
         const pressure = depth.mul(heightGate).mul(compressionEnabled);
@@ -276,6 +301,7 @@ export class SnowNodeMaterials {
   updateContact() {
     this.contacts.depths.forEach((node, i) => { node.value = this.contact.uniforms.uContactDepth.value[i]!; });
     this.contacts.soles.forEach((node, i) => { node.value = this.contact.uniforms.uContactSole.value[i]!; });
+    this.contacts.supports.forEach((node, i) => { node.value = this.contact.supportHeights[i]!; });
   }
 
   /** Same fixed presentation time and world origin as the node ocean.

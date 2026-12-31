@@ -1,5 +1,6 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { Recent, type Drawn, type Report } from './stats';
+import { FrameCadence, type FrameCadenceReport } from './frame-cadence';
 import { WebGPUFrameTiming } from './webgpu-frame-timing';
 import type { StartupTimingReport } from './startup-timing';
 import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
@@ -14,12 +15,11 @@ export type NodeReflectionReport = { dimensions: readonly [number, number]; pass
  * counts only: do not claim independent shadow or mirror timings, or GPU elapsed
  * measurements, from CPU submission time. */
 export class NodeStats {
-  private readonly frames = new Recent(600);
+  private readonly frames = new FrameCadence();
   private readonly cpu = new Recent(600);
   private readonly timing = new WebGPUFrameTiming();
   private startup?: StartupTimingReport;
   recordStartup(value: StartupTimingReport) { this.startup = value; }
-  private last = -1;
   private started = 0;
   private playing = false;
   private readonly passes = { shadow: nothing(), mirror: nothing(), main: nothing(), total: nothing() };
@@ -46,8 +46,7 @@ export class NodeStats {
     };
   }
   frame(now: number, playing: boolean) {
-    if (playing && this.last >= 0) this.frames.add(now - this.last);
-    this.last = playing ? now : -1;
+    this.frames.observe(now, playing);
     this.playing = playing;
   }
   /** Only steady-state frames submitted during play contribute timing samples. */
@@ -81,11 +80,11 @@ export class NodeStats {
   }
   shadowTracking(value: ShadowTrackingDiagnostics) { this.shadowFocus = value; }
   /** `share` is the part of the full width and height that the scene is drawn at. */
-  report(): Report & { nodeCoat: NodeCoatReport | null; nodeReflection: NodeReflectionReport | null; share: number } {
+  report(): Report & { nodeCoat: NodeCoatReport | null; nodeReflection: NodeReflectionReport | null; share: number; frameCadence: FrameCadenceReport } {
     const { width, height } = this.renderer.domElement;
     return structuredClone({ renderer: 'WebGPU',
       nodeCoat: this.coatReport(), nodeReflection: this.reflectionReport(), share: this.share(), quality: this.quality, width, height, pixelRatio: this.renderer.getPixelRatio(),
-      frame: this.frames.spread(), cpu: this.cpu.spread(), webgpuTiming: this.timing.report(),
+      frame: this.frames.spread(), frameCadence: this.frames.report(), cpu: this.cpu.spread(), webgpuTiming: this.timing.report(),
       ...(this.startup ? { webgpuStartup: this.startup } : {}),
       ...(this.shadowFocus ? { shadowTracking: this.shadowFocus } : {}),
       passes: this.passes, peak: this.peak });

@@ -50,10 +50,12 @@ Observed session timings from the exact-head capture logs:
 
 Worker lifetime peak is not browser/scene memory. The screenshot API includes readback, compositor and encoding; startup includes loading/compilation/readiness. The first and second sessions are independent contexts, not optimized-versus-control pairs. Original image inspection and matched optimization comparisons remain separate gates.
 
-Routine PRs now skip only the advisory final report runner; manual comprehensive dispatch retains it, and other explicit manual dispatches can request `resource_report=true`. No capture matrix, readiness, required check, artifact or evidence validation change. The per-lane summaries remain; Chromium exact-cache hits and dependency-install branch are now explicit. Reconstruct workflow-level resource accounting after completion without allocating a runner using the authenticated GitHub CLI helper, for example:
+Routine PRs now skip only the advisory final report runner; automatic registered DEV captures and manual comprehensive dispatch retain it, and other explicit manual dispatches can request `resource_report=true`. No capture matrix, readiness, required check, artifact or evidence validation change. The per-lane summaries remain; Chromium exact-cache hits and dependency-install branch are now explicit. Reconstruct workflow-level resource accounting after completion without allocating a runner using the authenticated GitHub CLI helper, for example:
 
 ```sh
 python3 games/arctic-leap/game/ci/vpt_resource_report.py --run 52827364405
 ```
 
 The helper paginates exact attempt jobs and run artifacts, separates execution from queue time, rejects incomplete/mixed observations and labels run-level artifact inventory across attempts. It does not estimate absent job times, physical GPU performance or critical-path dependencies. Its fixtures run on the existing PR planning job. The existing final report's aggregation remains available on manual qualification. The observed 838s reporting queue delay is historical avoidable exposure, not a promised saving on the next run. Validate the skipped report and retained lane outputs on exact-head PR CI; manually exercise the opt-in report and compare matched capture originals before claiming performance qualification.
+
+Reconciled with main `7e960ebfe4c8b241e65a2105eb07133180676d49` (including #785 automatic DEV capture and newer camera-batch/animation and provenance checks). The previous PR run 52911676866 failed WebGL 2 camera-batch exact PNG equivalence; its ordinary engine witnesses and WebGPU camera batch passed. Exact-head post-reconciliation qualification is pending; no pixel gate was relaxed.

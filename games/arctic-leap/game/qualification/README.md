@@ -16,3 +16,15 @@ xvfb-run -a npx playwright test --config playwright.qualification.config.mjs
 | `startup.spec.mjs` | Twelve faults at startup, for automatic and forced WebGPU, and models that do not arrive. | `-g noAdapter` |
 
 `ON=webgl2` runs the lifecycle and the sessions on WebGL 2. Receipts and pictures are in `test-results/qualification`.
+
+## On a real graphics card
+
+`playwright.hardware.config.mjs` makes the same runs in the installed Chrome, or in Edge with `HW_CHANNEL=msedge`. It stops at once if WebGPU or WebGL 2 of that browser is not drawn by a graphics card, and prints which card it is. `VIEW=1920x1080` takes the pictures of the tapes at full size.
+
+```sh
+npm run build
+export HEAD_SHA=$(git rev-parse HEAD) GPU_CI_BACKEND=webgpu
+npx playwright test --config playwright.hardware.config.mjs
+```
+
+Not more than two at a time on a laptop. The clock of a tape is artificial, so none of these runs measures speed.

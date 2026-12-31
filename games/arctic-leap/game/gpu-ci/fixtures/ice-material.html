@@ -160,7 +160,11 @@ async function initialize() {
       u.uContact.value[paw].set(0, 0.25, 0.17, 0.20);
       u.uContactTurn.value.set(0, 1);
       u.uContactDepth.value[paw] = 0.6;
-      if (paw < 4) u.uContactSole.value[paw] = pressure === 'other-level' ? 1.33 : 0.33;
+      // Supply the complete synthetic contact contract after the reset.
+      // The coupon top is 0.33 m; other-level contact belongs one metre above it.
+      const support = snowBox.position.y + geometry.parameters.height / 2 + (pressure === 'other-level' ? 1 : 0);
+      contact.supportHeights[paw] = support;
+      if (paw < 4) u.uContactSole.value[paw] = support;
     }
     if (detail !== 'authored') {
       // Keep established optical and pressure ablations independent of this

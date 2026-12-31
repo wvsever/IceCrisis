@@ -1,0 +1,14 @@
+# FR2-01 — integrated coat review v1
+
+Refs #727, #770, #805, #794, #835, #788. Pinned main c6e1f86b2d8852da7cc5ad1241e75a40f1bcfd32. #788 merged with original snapshot and both selection ancestors preserved. Verification run [52846203983](https://github.com/wvsever/IceCrisis/actions/runs/52846203983), artifact 18280451221, confirms both DEV selections and isolated builds, emitted GLB/levels hashes and all six pair-planner tests. Common game commit c8bdf2e26c285190f280a2d653c3a8221e1142d3. Actual matched adult browser captures still outstanding; #785 auto capture is not yet merged and does not replace the pair. Keep original selection records unchanged.
+
+FR2-08 verified the v5 orientation correction offline: 13,800 inverted guard triangles to zero, side darkening proxy 3421 to 164, cards-off/clay pixel-identical. See original run [52847406788](https://github.com/wvsever/IceCrisis/actions/runs/52847406788), artifact 18282295608. FR2-09's #794 isolated localized atlas coverage workflow [52846555218](https://github.com/wvsever/IceCrisis/actions/runs/52846555218) succeeded; this does not establish a combined visual result.
+
+## Matched review
+
+- Winding-only: existing canonical Frost assembly plus v4 guard relief and v5 corrected winding, atlas wrapper in witness-only mode.
+- Combined: identical current producer and guard recipe, enabling only the existing localized atlas rescue. Verify matching proposed witnesses, protected texels, guard arrays, geometry, skin and animation accessor bytes, material/scene contracts, exact embedded image changes, and exported guard orientation. Verify fresh re-export, structural qualification, 36 original matched offline PNGs, and compatibility against both control and exact registered Frost. Derive and independently reproduce the combined .levels from the validated candidate.
+- Current producer includes changes since historical assembly; comparison to the exact registered Frost is not an isolated atlas experiment. The same-head winding-only/combined pair is the isolated atlas experiment. Do not mix torso-v3, paw, iris or further grooming proposals here; qualify those separately with the specialist interfaces.
+- No main asset pointer or approved runtime mutation. No automatic registration. Only after actual outputs and review are available, preserve the exact combined master/GLB/levels and complete provenance in a new DEV registration. Runtime evidence and applicable TST gates remain outstanding.
+
+Workflow: .github/workflows/arctic-leap-fr2-01-coat-integration.yml. Pinned Blender 4.5.14, exact clean PR head, read-only permissions. All generated assets and receipts stay outside the checkout; original artifacts retained for 30 days. No new required branch protection checks. No execution or visual acceptance claimed during authoring.

@@ -1,0 +1,297 @@
+"""Recipes for the surfaces of structures. Image right is +U, image down is +V; drips run down.
+
+A recipe takes a Grid and returns linear albedo (H, W, 3), height in metres, roughness, cavity strength and `hold`: how long
+paint stays, in any scale, or None for a surface that is never painted. Boards, plates, sheets and strips lie on the lattice
+CELLS (columns, rows per tile), which the shader uses too, to vary the colour of whole pieces.
+"""
+import numpy as np
+from ..materials_noise import blur, cellular, fbm, gradient, hash_grid, mix, per_cell, smoothstep, soften
+
+CELLS = {"painted-boards": (1, 28), "timber": (1, 26), "painted-steel": (2, 3), "corrugated": (4, 2), "concrete": (2, 3),
+         "roofing": (1, 4), "masonry": (0, 0), "metal": (0, 0), "moulded": (0, 0)}
+
+
+class Grid:
+    """Texel centres of one tile with noise bound to a seed."""
+
+    def __init__(self, n, seed, tile):
+        c = (np.arange(n, dtype=np.float64) + .5) / n
+        self.u, self.v = np.meshgrid(c, c); self.n, self.seed, self.tile, self.texel = n, seed, tile, tile / n
+
+    def fbm(self, nx, ny, salt, octaves=4, gain=.5, u=None, v=None):
+        return fbm(self.u if u is None else u, self.v if v is None else v, nx, ny, self.seed, salt, octaves, gain)
+
+    def grain(self, salt=900):
+        """Noise at the scale of three texels."""
+        k = self.n * 3 // 8
+        return gradient(self.u, self.v, k, k, self.seed, salt)
+
+    def line(self, distance, width):
+        """1 within `width` metres of a line, never thinner than the texels can hold."""
+        w = max(width, .75 * self.texel)
+        return np.minimum(1, width / w) * (1 - smoothstep(w * .5, w * 1.5, distance))
+
+    def hash(self, nx, ny, salt):
+        return hash_grid(nx, ny, self.seed, salt)
+
+
+def _rgb(*c):
+    return np.array(c, np.float32)
+
+
+def _fill(g, *c):
+    return np.broadcast_to(_rgb(*c), g.u.shape + (3,)).copy()
+
+
+def _blend(base, colour, t):
+    return base + (colour - base) * np.asarray(t, np.float32)[..., None]
+
+
+def _round(x):
+    return np.abs(x - np.floor(x + .5))
+
+
+def _runs(source, reach):
+    """Smear a source down the image; strength falls to 1/e after `reach` rows. Twice round the tile makes it seamless."""
+    out, keep, row = np.zeros_like(source), np.float32(1 - 1 / max(reach, 1.01)), np.zeros(source.shape[1], source.dtype)
+    for _ in range(2):
+        for i in range(source.shape[0]):
+            row = np.maximum(source[i], row * keep); out[i] = row
+    return out
+
+
+def _boards(g, rows, salt):
+    """Boards along U with two staggered butt joints per row: row, place across the board 0..1, metres to a joint, board id, noise u."""
+    y = g.v * rows; row = np.floor(y).astype(np.int32) % rows; f = (y - np.floor(y)).astype(np.float32)
+    a = g.hash(1, rows, salt)[:, 0]; b = a + .36 + .28 * g.hash(1, rows, salt + 1)[:, 0]
+    du = [(g.u - s[row]) - np.floor(g.u - s[row]) for s in (a, b)]                  # distance past each joint
+    joint = np.minimum(np.minimum(du[0], 1 - du[0]), np.minimum(du[1], 1 - du[1])) * g.tile
+    board = row * 2 + (du[0] > du[1])
+    return row, f, joint.astype(np.float32), board, g.u + g.hash(2, rows, salt + 2).ravel()[board]
+
+
+def _each(g, board, rows, salt):
+    return g.hash(2, rows, salt).ravel()[board]
+
+
+def painted_boards(g):
+    """Horizontal clapboards 14 cm wide, each lapping over the one below."""
+    rows = CELLS["painted-boards"][1]; wide = g.tile / rows
+    row, f, joint, board, u = _boards(g, rows, 10)
+    fibre = g.fbm(5, 170, 20, 2, .7, u=u); fine = g.fbm(14, 380, 21, 1, u=u); broad = g.fbm(5, 7, 22, 4, .55)
+    stud = _round(g.u * 8 + (g.hash(1, rows, 23)[:, 0][row] - .5) * .08) / 8 * g.tile
+    nail = 1 - smoothstep(.0035, .0085, np.hypot(stud, (f - .85) * wide))
+    gap = g.line(joint, .0022)
+    lip, tuck = smoothstep(.86, 1, f), 1 - smoothstep(0, .13, f)
+    sit = _each(g, board, rows, 24) - .5
+    height = .0125 * f + .002 * sit + .0011 * fibre + .0005 * fine + .0012 * g.fbm(7, rows, 25, 1, u=u) - .007 * gap - .001 * nail
+    albedo = _fill(g, .335, .318, .290)
+    albedo = _blend(albedo, _rgb(.175, .158, .138), smoothstep(-.05, .55, fibre + .35 * fine))
+    albedo = _blend(albedo, _rgb(.43, .415, .385), .6 * smoothstep(.1, .6, -fibre))
+    albedo *= (1 + .30 * (_each(g, board, rows, 26) - .5) + .10 * broad)[..., None]
+    iron = _runs(nail * (g.hash(8, rows, 27)[row, np.floor(g.u * 8 + .5).astype(int) % 8] > .55), .035 / g.texel)
+    albedo = _blend(albedo, _rgb(.20, .105, .055), .55 * iron)
+    albedo *= (1 - .62 * tuck * tuck - .5 * gap)[..., None]
+    hold = (.9 * broad + .55 * fibre + .25 * fine + .10 * g.grain() + .5 * (_each(g, board, rows, 28) - .5)
+            - .55 * lip - .15 * tuck - .55 * np.exp(-joint / .05) - .35 * nail - .25 * iron)
+    return albedo, height, .82 + .06 * fibre, 1.3, hold
+
+
+def timber(g):
+    """Bare planks 15 cm wide, silvered by weather, with gaps, drying checks and knots."""
+    rows = CELLS["timber"][1]; wide = g.tile / rows
+    row, f, joint, board, u = _boards(g, rows, 110)
+    across = (f - .5) * wide
+    # Knots: at most one in each of six stretches of a plank. The grain swells round them.
+    nk = 6; place = u * nk; stretch = np.floor(place).astype(np.int32) % nk
+    pick = lambda salt: g.hash(nk, rows, salt)[row, stretch]
+    size = .008 + .015 * pick(120) ** 2; here = pick(121) < .42
+    kx = ((place - np.floor(place)) - .3 - .4 * pick(122)) * g.tile / nk; ky = across - (pick(123) - .5) * wide * .6
+    knot_r = np.hypot(kx / 1.35, ky) / size
+    swell = np.where(here, np.exp(-(kx / (size * 5)) ** 2) * np.sign(ky) * size * 1.1 * np.exp(-np.abs(ky) / (size * 3)), 0)
+    v = g.v - swell / g.tile
+    fibre = g.fbm(3, 140, 124, 2, .8, u=u, v=v); fine = g.fbm(6, 400, 125, 1, u=u, v=v); rings = g.fbm(2, 60, 126, 2, .6, u=u, v=v)
+    knot = np.where(here, 1 - smoothstep(.75, 1.1, knot_r), 0); halo = np.where(here, np.exp(-(knot_r / 2) ** 2), 0)
+    check = smoothstep(.30, .52, g.fbm(3, 300, 127, 1, u=u, v=v)) * smoothstep(.02, .3, g.fbm(4, 52, 128, 2, u=u)) * (1 - knot)
+    edge = np.minimum(f, 1 - f) * wide
+    gap = np.maximum(g.line(edge, .0035), g.line(joint, .0025))
+    worn = 1 - smoothstep(0, .016, edge)
+    sit = _each(g, board, rows, 129) - .5; tone = _each(g, board, rows, 130) - .5
+    height = (.004 * sit + .2 * across * (_each(g, board, rows, 131) - .5) + .0018 * fibre + .0014 * fine - .004 * check
+              - .004 * worn * worn - .018 * gap + .0015 * knot)
+    albedo = _fill(g, .385, .368, .340)
+    albedo = _blend(albedo, _rgb(.215, .190, .162), np.clip(smoothstep(-.15, .6, fibre + .55 * fine + .35 * rings) + .10 * g.grain(), 0, 1))
+    albedo = _blend(albedo, _rgb(.52, .505, .478), .55 * smoothstep(.05, .5, -fibre - .3 * rings))
+    albedo = _blend(albedo, _rgb(.33, .245, .170), .45 * smoothstep(-.1, .5, g.fbm(4, 9, 132, 3)) * _each(g, board, rows, 133))
+    albedo = _blend(albedo, _rgb(.115, .085, .062), .75 * knot + .25 * halo * (1 - knot))
+    albedo *= ((1 + .55 * tone) * (1 - .72 * check) * (1 - .80 * gap) * (1 - .18 * worn))[..., None]
+    return 1.08 * albedo, height, .84 + .06 * fibre + .05 * check, 1.2, None
+
+
+def painted_steel(g):
+    """Welded plates of 2 by 1.33 m, dished between their frames, over mill scale and rust."""
+    nx, ny = CELLS["painted-steel"]
+    butt = _round(g.u * nx) / nx * g.tile; seam = _round(g.v * ny) / ny * g.tile
+    wander = .0016 * g.fbm(40, 40, 210, 2)
+    near = np.minimum(butt, seam)
+    bead = np.exp(-((near + wander) / .0065) ** 2)
+    ripple = np.where(butt < seam, np.sin(2 * np.pi * 330 * g.v), np.sin(2 * np.pi * 330 * g.u))
+    # Frames every 0.67 m, two stiffened bays per plate height: thin plate sinks in between them when it is welded.
+    bay = (np.sin(np.pi * 6 * g.u) ** 2) * (np.sin(np.pi * 6 * g.v) ** 2)
+    i, j = np.floor(g.u * 6).astype(int) % 6, np.floor(g.v * 6).astype(int) % 6
+    dish = bay * (.35 + .65 * g.hash(6, 6, 211)[j, i])
+    blotch = g.fbm(6, 6, 212, 5, .6); mottle = g.fbm(34, 34, 213, 4, .7); fine = g.grain()
+    # Rust starts at welds, chips and points, and runs down.
+    f1, _, cell, _, _ = cellular(g.u, g.v, 26, 26, g.seed, 214, 1.0)
+    chip = (1 - smoothstep(.6, 1.2, f1 / (.03 + .17 * per_cell(cell, 26, 26, g.seed, 215) ** 3) + .5 * mottle)) * (per_cell(cell, 26, 26, g.seed, 216) < .28)
+    weak = bead * smoothstep(-.15, .45, g.fbm(17, 17, 217, 3, .6))
+    column = smoothstep(.05, .55, g.fbm(150, 3, 218, 1)) * smoothstep(-.1, .4, g.fbm(23, 4, 219, 2))
+    run = _runs(np.float32(np.maximum(.95 * weak, chip) * (.25 + .75 * column)), .42 / g.texel)
+    # Scuffs of fenders and lines: long, shallow, nearly level.
+    scuff = smoothstep(.46, .62, gradient(g.u, g.v + .02 * g.fbm(2, 2, 220, 1), 5, 260, g.seed, 221)) * smoothstep(.1, .45, g.fbm(3, 5, 222, 2))
+    height = -.0038 * dish + .0019 * bead * (1 + .25 * ripple) - .0011 * np.exp(-((near - .011) / .006) ** 2) + .00025 * mottle - .0006 * chip + .00006 * fine
+    albedo = _fill(g, .235, .078, .029)
+    albedo = _blend(albedo, _rgb(.385, .128, .036), smoothstep(-.1, .5, mottle + .3 * blotch))
+    albedo = _blend(albedo, _rgb(.125, .049, .028), smoothstep(.0, .55, -mottle - .4 * blotch))
+    albedo = _blend(albedo, _rgb(.37, .135, .042), .55 * run)
+    albedo *= (1 + .16 * fine)[..., None]
+    hold = .42 * blotch + .42 * mottle + .10 * fine - .85 * weak - .9 * chip - .95 * run - .42 * scuff
+    return albedo, height, .84 + .08 * mottle, .9, hold
+
+
+def corrugated(g):
+    """Trapezoidal sheets one metre wide and two high, ridges every 7.7 cm."""
+    ridges = 52; x = g.u * ridges; f = x - np.floor(x)
+    wave = smoothstep(.10, .34, f) - smoothstep(.66, .90, f)
+    lap = (g.v * 2) % 1.0                                      # 0 just below a sheet's end lap
+    below, above = lap * g.tile / 2, (1 - lap) * g.tile / 2
+    side = _round(g.u * 4) / 4 * g.tile
+    screw = 1 - smoothstep(.0045, .0095, np.hypot(_round(x / 2 + .25) * 2 / ridges * g.tile, _round(g.v * 6 + .12) / 6 * g.tile))
+    broad = g.fbm(5, 5, 310, 5, .6); mottle = g.fbm(40, 30, 311, 4, .7); fine = g.grain()
+    dent = blur(smoothstep(.45, .8, g.fbm(9, 7, 312, 2)), 6 * g.n / 1024)
+    end = np.exp(-above / .035) ; edge = np.exp(-side / .010)
+    source = np.maximum(np.maximum(.9 * screw, .75 * end * smoothstep(-.2, .35, mottle)), .6 * edge * smoothstep(-.1, .4, broad + .4 * mottle))
+    run = _runs(np.float32(source * smoothstep(-.35, .3, g.fbm(110, 3, 313, 1))), .22 / g.texel)
+    height = .017 * wave * (1 - .25 * dent) + .0022 * (1 - lap) + .0016 * screw - .0025 * g.line(side, .002) + .0002 * mottle
+    zinc = _fill(g, .40, .41, .42) * (1 + .10 * mottle + .05 * fine)[..., None]
+    rust = _blend(_fill(g, .205, .092, .040), _rgb(.095, .052, .036), smoothstep(-.1, .5, mottle))
+    rusty = smoothstep(.18, .62, run + .55 * broad + .45 * mottle - .05)
+    albedo = zinc + (rust - zinc) * rusty[..., None]
+    albedo *= (1 - .45 * np.exp(-below / .012) - .35 * g.line(side, .003))[..., None]
+    hold = .55 * broad + .45 * mottle + .08 * fine - .85 * run - .7 * end - .45 * edge - .4 * screw + .12 * wave
+    return albedo, height, mix(.50, .86, rusty) + .04 * mottle, .55, hold
+
+
+def concrete(g):
+    """Cast between boards and panels: faint fins, tie holes, pores, water stains, hairline cracks."""
+    nx, ny = CELLS["concrete"]
+    butt, seam = _round(g.u * nx) / nx * g.tile, _round(g.v * ny) / ny * g.tile
+    plank = g.v * 27; pf = plank - np.floor(plank); k = np.floor(plank).astype(np.int32) % 27
+    step = g.hash(1, 27, 410)[:, 0][k] - .5
+    fin = g.line(np.minimum(pf, 1 - pf) * g.tile / 27, .002) * smoothstep(-.2, .3, g.fbm(9, 27, 411, 2))
+    joint = g.line(np.minimum(butt, seam), .0035)
+    broad = g.fbm(4, 4, 412, 5, .6); mottle = g.fbm(27, 27, 413, 5, .7); fine = g.grain()
+    wood = g.fbm(4, 330, 414, 1, u=g.u + g.hash(1, 27, 415)[:, 0][k])
+    pore = np.zeros(g.u.shape, np.float32)
+    for salt, n, share in ((420, 100, .13), (425, 230, .16)):
+        f1, _, cell, _, _ = cellular(g.u, g.v, n, n, g.seed, salt, 1.0)
+        size = .06 + .20 * per_cell(cell, n, n, g.seed, salt + 1) ** 4
+        pore = np.maximum(pore, (1 - smoothstep(.7, 1.25, f1 / size)) * (per_cell(cell, n, n, g.seed, salt + 2) < share))
+    warp = .018
+    _, gap, _, _, _ = cellular(g.u + warp * g.fbm(9, 9, 430, 6, .6), g.v + warp * g.fbm(9, 9, 431, 6, .6), 4, 4, g.seed, 432, 1.0)
+    crack = g.line(gap / 4 * g.tile, .0016) * smoothstep(.02, .30, g.fbm(4, 4, 433, 3))
+    tie = np.hypot((_round(g.u * 4 + .5)) / 4 * g.tile, (_round(g.v * 3 + .5)) / 3 * g.tile)
+    hole = 1 - smoothstep(.010, .016, tie)
+    source = np.maximum(np.maximum(crack, .8 * hole), np.exp(-seam / .02) * .7)
+    run = _runs(np.float32(source * smoothstep(-.2, .5, g.fbm(80, 3, 434, 2))), .55 / g.texel)
+    height = .0022 * step + .0018 * fin + .0010 * mottle + .0004 * wood - .0032 * pore - .004 * joint - .003 * crack - .012 * hole + .00025 * fine
+    albedo = _fill(g, .425, .415, .392)
+    albedo = _blend(albedo, _rgb(.30, .292, .275), .8 * smoothstep(-.1, .55, broad + .5 * mottle))
+    albedo = _blend(albedo, _rgb(.56, .555, .535), .55 * smoothstep(.12, .6, -broad + .3 * mottle))
+    albedo = _blend(albedo, _rgb(.185, .178, .160), .50 * run)
+    albedo = _blend(albedo, _rgb(.62, .61, .59), .45 * smoothstep(.3, .7, _runs(np.float32(crack * (broad > .05)), .2 / g.texel)))
+    albedo *= ((1 + .10 * step + .05 * wood + .07 * fine + .06 * mottle) * (1 - .38 * pore) * (1 - .45 * joint) * (1 - .55 * crack) * (1 - .6 * hole))[..., None]
+    return 1.12 * albedo, height, .86 + .05 * mottle - .04 * run, .9, None
+
+
+def roofing(g):
+    """Bitumen felt: four strips of one metre, grit, blisters and tarred laps."""
+    strips = CELLS["roofing"][1]; y = g.v * strips; k = np.floor(y).astype(np.int32) % strips
+    wander = .006 * g.fbm(7, 4, 510, 3); f = (y + wander) % 1.0
+    up, down = f * g.tile / strips, (1 - f) * g.tile / strips                     # metres below the lap above, and above its own lower edge
+    end = np.abs(((g.u - g.hash(1, strips, 511)[:, 0][k]) + .5) % 1.0 - .5) * g.tile
+    broad = g.fbm(5, 6, 512, 5, .6); mottle = g.fbm(34, 34, 513, 4, .7); fine = g.grain()
+    k2 = g.n * 3 // 7; grit = gradient(g.u + g.v, g.v - g.u, k2 // 2, k2 // 2, g.seed, 514)
+    wrinkle = smoothstep(.15, .7, g.fbm(26, 5, 515, 2)) * smoothstep(-.1, .4, g.fbm(4, 5, 516, 2))
+    bald = smoothstep(.10, .42, broad + .35 * mottle)
+    tar = np.exp(-(down / .018) ** 2) * smoothstep(-.35, .15, g.fbm(24, 9, 517, 3)) + g.line(end, .012) * .8
+    tar = np.clip(tar, 0, 1)
+    height = .0045 * f + .0032 * wrinkle + .0012 * broad + (.0007 * grit + .0005 * fine) * (1 - .6 * bald) + .0012 * tar - .001 * bald
+    albedo = _fill(g, .335, .335, .330)
+    albedo = _blend(albedo, _rgb(.225, .222, .218), .85 * bald)
+    albedo *= (1 + (.34 * grit + .22 * fine) * (1 - .55 * bald) + .12 * mottle + .18 * (g.hash(1, strips, 518)[:, 0][k] - .5))[..., None]
+    albedo = _blend(albedo, _rgb(.105, .102, .100), .85 * tar)
+    albedo = _blend(albedo, _rgb(.27, .285, .200), .35 * smoothstep(.2, .6, g.fbm(19, 21, 519, 4, .65)) * smoothstep(0, .4, -broad))   # lichen
+    albedo *= (1 - .45 * np.exp(-up / .010))[..., None]
+    return 1.35 * albedo, height, .92 - .16 * tar - .05 * bald + .03 * grit, 1.1, None
+
+
+def masonry(g):
+    """Rubble laid roughly in courses with worn lime mortar."""
+    nx, ny = 11, 17
+    wu, wv = g.u + .0085 * g.fbm(15, 19, 610, 4, .6), g.v + .0055 * g.fbm(15, 19, 611, 4, .6)
+    f1, gap, cell, dx, dy = cellular(wu, wv, nx, ny, g.seed, 612, .74)
+    joint = gap / np.sqrt(nx * ny) * g.tile                                        # metres between opposite faces, roughly
+    face = smoothstep(.012, .046, joint + .012 * g.fbm(40, 48, 625, 3, .6))
+    pick = lambda salt: per_cell(cell, nx, ny, g.seed, salt)
+    rough = g.fbm(21, 24, 613, 5, .62); fine = g.grain(); chisel = g.fbm(60, 70, 614, 3, .7)
+    dome = blur(np.sqrt(np.clip(joint / .34, 0, 1)), .02 / g.texel)           # the nearest joint changes abruptly inside a stone
+    lean = (pick(615) - .5) * dx + (pick(616) - .5) * dy
+    stone = .016 * (pick(617) - .3) + .030 * dome + .030 * lean + .017 * rough + .0065 * chisel + .0012 * fine
+    mortar = .004 * g.fbm(50, 50, 618, 3, .7) + .004 * rough
+    height = mix(mortar, .012 + stone, face)
+    hue = pick(619); tone = pick(620)
+    albedo = _fill(g, .335, .330, .320)
+    albedo = _blend(albedo, _rgb(.365, .325, .280), smoothstep(.55, .95, hue))
+    albedo = _blend(albedo, _rgb(.262, .268, .270), 1 - smoothstep(.05, .45, hue))
+    albedo *= (.52 + .90 * tone)[..., None]
+    vein = g.fbm(9, 60, 621, 3, .6, v=g.v + lean * .05)
+    albedo *= (1 + .34 * rough + .32 * chisel + .14 * fine + .20 * vein * pick(622))[..., None]
+    lichen = smoothstep(.12, .42, g.fbm(23, 25, 623, 5, .7)) * smoothstep(-.1, .3, g.fbm(4, 4, 624, 2)) * face
+    albedo = _blend(albedo, _rgb(.40, .405, .345), .55 * lichen)
+    lime = _fill(g, .47, .455, .42) * (1 + .18 * chisel + .16 * rough + .10 * fine)[..., None]
+    albedo = lime + (albedo - lime) * face[..., None]
+    albedo *= (1 - .22 * np.exp(-((joint - .016) / .012) ** 2))[..., None]
+    return 1.20 * albedo, height, .87 + .05 * rough - .02 * face, .6, None
+
+
+def metal(g):
+    """Hot-dip galvanised steel gone dull: spangle under a grey bloom."""
+    wu, wv = g.u + .003 * g.fbm(60, 60, 710, 2), g.v + .003 * g.fbm(60, 60, 711, 2)
+    _, gap, cell, dx, dy = cellular(wu, wv, 170, 170, g.seed, 712, 1.0)
+    tone = per_cell(cell, 170, 170, g.seed, 713); feather = np.sin(9 * (dx * (tone - .5) + dy * (per_cell(cell, 170, 170, g.seed, 714) - .5)))
+    broad = g.fbm(6, 6, 715, 5, .6); mottle = g.fbm(38, 38, 716, 4, .7); fine = g.grain()
+    bloom = smoothstep(-.35, .45, broad + .5 * mottle)
+    source = smoothstep(.36, .60, g.fbm(24, 24, 717, 3, .6)); run = _runs(np.float32(source), .10 / g.texel)
+    albedo = _fill(g, .60, .61, .62) * (1 + (.26 * (tone - .5) + .05 * feather) * (1 - .55 * bloom) + .05 * mottle + .03 * fine)[..., None]
+    albedo = _blend(albedo, _rgb(.47, .48, .485), .6 * bloom)
+    albedo = _blend(albedo, _rgb(.36, .30, .25), .30 * run)
+    height = .00016 * mottle + .00008 * (tone - .5) + .00003 * fine
+    return albedo, soften(height), .43 + .14 * bloom + .09 * (tone - .5) + .18 * run + .04 * mottle, .3, None
+
+
+def moulded(g):
+    """Gel coat, plastic, rubber or cloth: nearly even, with fine scratches and a film of dirt."""
+    broad = g.fbm(4, 4, 810, 4, .55); mottle = g.fbm(26, 26, 811, 4, .65); fine = g.grain()
+    scratch = np.zeros(g.u.shape, np.float32)
+    for salt, a, b in ((820, 1, 0), (821, 2, 1), (822, 1, -1), (823, 1, 3)):
+        n = gradient(a * g.u + b * g.v, a * g.v - b * g.u, 7, 230, g.seed, salt)
+        scratch = np.maximum(scratch, smoothstep(.55, .68, n) * smoothstep(.15, .5, g.fbm(6, 6, salt + 10, 2)))
+    film = smoothstep(-.2, .6, .7 * broad + .6 * mottle)
+    albedo = _fill(g, .82, .82, .815) * (1 - .10 * film - .06 * scratch + .015 * fine)[..., None]
+    height = .0009 * broad + .00018 * mottle - .00022 * scratch + .00003 * fine
+    return albedo, height, .42 + .13 * film + .16 * scratch + .02 * mottle, .4, None
+
+
+RECIPES = {"painted-boards": painted_boards, "timber": timber, "painted-steel": painted_steel, "corrugated": corrugated,
+           "concrete": concrete, "roofing": roofing, "masonry": masonry, "metal": metal, "moulded": moulded}

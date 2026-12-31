@@ -47,7 +47,8 @@ export function waterMaterial(noise: Texture, shore: Shore): { material: MeshSta
     const broken = smoothstep(0.36, 0.71, fine.mul(0.65).add(grain.mul(0.35))).toVar();
     foam.assign(smoothstep(0.16, 0.52, broken.add(ice.div(lap).oneMinus().mul(0.36))).mul(smoothstep(lap.mul(0.38), lap.mul(1.5), ice).oneMinus()).mul(0.86));
     foam.assign(max(foam, smoothstep(0.55, 0.78, broken).mul(smoothstep(0.34, 0.66, a)).mul(0.28).mul(smoothstep(0.5, 3.8, ice).oneMinus())));
-    surfaceRough.assign(float(0.12).add(a.mul(0.14)).add(b.mul(0.045)).add(iceHalo.mul(0.035)));
+    // Break up the broad mirror-like glare observed in the matched post-merge views.
+    surfaceRough.assign(float(0.18).add(a.mul(0.15)).add(b.mul(0.045)).add(iceHalo.mul(0.035)));
     // Falling ice: green light through the crests, white tops, and churned water where it went in.
     wave.assign(swell(vec2(p.x, p.y), float(away.y))); c.assign(mix(c, vec3(0.06, 0.34, 0.4), wave.x.mul(0.55).clamp(0, 0.7)));
     foam.assign(max(foam, smoothstep(0.25, 0.6, fine.add(smoothstep(0.35, 1.5, wave.x).sub(0.75).mul(0.4))).mul(smoothstep(0.35, 1.1, wave.x))));
@@ -67,7 +68,7 @@ export function waterMaterial(noise: Texture, shore: Shore): { material: MeshSta
     const p = positionWorld.xz, cross = lean(near(p)).toVar();
     // Rotate the directional slope back into world coordinates; keep the authoritative impact waves unchanged.
     const crossWorld = vec2(cross.x.mul(0.84).sub(cross.y.mul(0.54)), cross.x.mul(0.54).add(cross.y.mul(0.84)));
-    const g = lean(wide(p)).mul(0.16).add(crossWorld.mul(0.19)).add(lean(p.mul(0.23).add(time.mul(vec2(-0.03, 0.02)))).mul(0.11)).div(length(positionView).mul(0.015).add(1)).toVar();
+    const g = lean(wide(p)).mul(0.16).add(crossWorld.mul(0.19)).add(lean(p.mul(0.23).add(time.mul(vec2(-0.03, 0.02)))).mul(0.15)).div(length(positionView).mul(0.015).add(1)).toVar();
     // Tilts the normal in view space against a slope given in the world.
     const n = normalViewGeometry, v = cameraViewMatrix.mul(vec4(g.x.add(wave.y), 0, g.y.add(wave.z), 0)).xyz.toVar();
     return n.sub(v.sub(n.mul(v.dot(n)))).normalize();
