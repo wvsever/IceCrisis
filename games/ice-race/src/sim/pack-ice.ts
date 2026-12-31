@@ -1,3 +1,4 @@
+import { makeSea } from './sea.ts';
 import { flowing, makeCourse } from './track.ts';
 
 /** The channel through the pack ice: glacier, cliffs, village, tunnel. Its landscape and its falling ice are made for this course alone. */
@@ -15,5 +16,6 @@ export const PACK_ICE = makeCourse({
   // The bends carry a boat to the outside while it is in the air, so most ramps lie on the inside.
   ramps: [[0.07, 3], [0.165, 2.5], [0.265, 3], [0.415, 3.5], [0.6, 4], [0.74, 2.5], [0.91, 3]],
   fish: [0.035, 0.095, 0.145, 0.225, 0.305, 0.385, 0.47, 0.54, 0.62, 0.675, 0.78, 0.83, 0.95], apart: 4.5,
+  sea: makeSea([{ long: 26, high: 0.42, way: 2.6 }, { long: 18, high: 0.24, way: 1.5 }, { long: 34, high: 0.3, way: 3.6 }]), sheltered: true,
 });
 export const { LENGTH, between, pointAt, bank, nearest } = PACK_ICE;

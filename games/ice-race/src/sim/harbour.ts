@@ -1,3 +1,4 @@
+import { makeSea } from './sea.ts';
 import { cornered, makeCourse, type Block } from './track.ts';
 
 /** Ships that lie along a quay, with their size: half the length of the straight part of the side, half the width. */
@@ -21,4 +22,5 @@ export const HARBOUR = makeCourse({
   ],
   ramps: [[0.115, -4], [0.415, -2], [0.525, 1.5], [0.918, -3.5]],
   fish: [0.045, 0.15, 0.22, 0.285, 0.38, 0.48, 0.56, 0.67, 0.735, 0.83, 0.96], apart: 3.5,
+  sea: makeSea([{ long: 26, high: 0.42, way: 3.0 }, { long: 18, high: 0.24, way: 2.1 }, { long: 34, high: 0.3, way: 4.0 }]), sheltered: true,
 });
