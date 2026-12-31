@@ -56,6 +56,16 @@ animation/environment catalogue qualification or independent acceptance.
   hashes are exact byte identity, not a tolerance-equivalence claim; the
   continuous comparison and exact discrete identifiers remain authoritative.
   Existing raw capture hashes and manifest schemas are unchanged.
+- Successful shared visual captures retain an additive schema-1 replayWitness in
+  capture-run.json: independent planned and observed static courses, the exact
+  recorded tape, its effective canonical oracle tape digest, and planned and
+  observed state digests at each capture case. The Node oracle independently
+  replays from spawn and compares the full checkpoint state before accepting
+  the receipt, including exact discrete tick/floe/score fields. The verifier
+  can reconstruct the witness using a freshly generated course at the exact
+  checkout and matching runtime. Raw course, tape and observed state digests
+  are checked against the existing capture receipt. This is simulation evidence,
+  not screenshot-byte authenticity or artistic acceptance.
 
 ## Qualification outstanding
 
@@ -64,8 +74,12 @@ Merged #734 passed [simulation CI](https://github.com/wvsever/IceCrisis/actions/
 [software graphics QA](https://github.com/wvsever/IceCrisis/actions/runs/52789800541).
 [Run 52792541583](https://github.com/wvsever/IceCrisis/actions/runs/52792541583)
 also passed the bounded WebGL2 locomotion and landscape lanes and both engine
-witnesses. The new planned-input and canonical-identity regressions need
-their own exact-head qualification; then coordinate with A/D/E to
+witnesses. Merged #755 passed all exact-head checks, including
+[simulation QA](https://github.com/wvsever/IceCrisis/actions/runs/52828494833),
+[game QA](https://github.com/wvsever/IceCrisis/actions/runs/52828494894),
+[software graphics QA](https://github.com/wvsever/IceCrisis/actions/runs/52828494935)
+and [both engine capture witnesses](https://github.com/wvsever/IceCrisis/actions/runs/52828494869).
+The retained replay witness requires its own CI qualification; coordinate with A/D/E to
 capture representative locomotion and daylight-low landscape on both actual
 rendering backends, preserving independent plans, original PNGs and failure
 diagnostics. H independently reviews the resulting evidence. Do not close #701
