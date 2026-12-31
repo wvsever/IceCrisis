@@ -62,7 +62,7 @@ test('environmental visual capture: explicit bounded slice', async ({ browser, b
       visualDisposition: 'unreviewed',
     })), unsupported: ENV_UNSUPPORTED,
     limitations: ['Intended features may be occluded or absent; inspect original PNGs.',
-      'Observed witnesses derive from actual browser course and captured simulation state, not GPU visibility or effect activation.'],
+      'Observed witnesses derive from actual browser course and captured simulation state, not GPU visibility or effect activation.',
       'No cross-backend pixel equivalence, artistic acceptance or physical GPU performance claim.'],
   };
   await writeFile(join(out, 'environment-index.json'), JSON.stringify(index, null, 2), { flag: 'wx' });
