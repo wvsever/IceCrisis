@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { ComputeProfile, timestampMilliseconds } from '../src/rendering/compute-profile';
+import { ComputeProfile, timestampMilliseconds } from '../../gpu/compute/compute-profile.ts';
 
 test('workload attribution separates submission, compile phases and encoded operations', () => {
   const p = new ComputeProfile();
