@@ -20,7 +20,8 @@ export class Forms {
     for (const skin of skins) void formsOf(skin.geometry).then((all) => {
       if (this.gone || all.includes(skin.geometry)) return;
       const g = skin.geometry; g.computeBoundingBox(); const { min, max } = g.boundingBox!, size = Math.max(max.x - min.x, max.y - min.y, max.z - min.z) * scale;
-      const forms = [skin, ...all.map((f) => { const o = new SkinnedMesh(f, skin.material); o.name = skin.name; o.bind(skin.skeleton, skin.bindMatrix); o.boundingSphere = skin.boundingSphere ?? new Sphere(); o.frustumCulled = skin.frustumCulled; o.castShadow = skin.castShadow; o.receiveShadow = skin.receiveShadow; o.visible = false; skin.parent!.add(o); return o; })];
+      // They come after the boat was told to give way (`yielding`), and have to fade with the rest of it.
+      const forms = [skin, ...all.map((f) => { const o = new SkinnedMesh(f, skin.material); o.name = skin.name; o.userData.there = skin.userData.there; o.bind(skin.skeleton, skin.bindMatrix); o.boundingSphere = skin.boundingSphere ?? new Sphere(); o.frustumCulled = skin.frustumCulled; o.castShadow = skin.castShadow; o.receiveShadow = skin.receiveShadow; o.visible = false; skin.parent!.add(o); return o; })];
       this.parts.push({ size, forms }); this.seen(this.far);
     });
   }

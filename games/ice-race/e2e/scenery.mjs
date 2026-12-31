@@ -26,7 +26,8 @@ try {
   await witness(page); listen(page, p => issues.push(p));
   page.on('requestfailed', r => issues.push('request failed: ' + r.url() + ' ' + r.failure()?.errorText));
   await page.goto(server.url + '/?capture=1&course=' + course + '&backend=' + backend, { timeout: 120_000 });
-  await page.waitForFunction(() => window.iceRaceCapture?.ready, null, { timeout: 180_000 });
+  // In software on a shared machine, building a landscape for WebGL 2 took up to 200 seconds.
+  await page.waitForFunction(() => window.iceRaceCapture?.ready, null, { timeout: 420_000 });
   manifest.browser = browser.version();
   // What the canvas of the game really is, seen from outside the game.
   const real = await seen(page); manifest.backend.actual = real.backend; manifest.card = real.card;
