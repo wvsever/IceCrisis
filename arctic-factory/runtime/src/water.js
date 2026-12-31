@@ -107,9 +107,10 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   const body = mix(bed, sunken.rgb, sunken.a).toVar();
   // Broken slush next to ice and rock: contact only sets how likely it is, two noises decide where.
   const froth = texture(noise, positionWorld.xz.div(17).add(slope.mul(0.4))).b.mul(0.55).add(texture(noise, positionWorld.xz.div(3.1).add(slope)).g.mul(0.45));
+  const seam = texture(fine.target.texture, nearUv).level(1.3).toVar();
   const foam = smoothstep(0, 0.16, froth.add(contact.mul(0.42)).sub(0.80)).mul(smoothstep(0.04, 0.4, contact)).mul(0.5)
-    // A hand-wide seam of slush and wet rime where the water touches.
-    .max(smoothstep(0.10, 0.42, texture(fine.target.texture, nearUv).level(1.3).g).mul(useNear).mul(smoothstep(0.42, 0.62, froth)).mul(0.6)).toVar();
+    // A hand-wide seam of slush and wet rime where the water touches ice; on rock only traces of it, or it reads as a drawn line.
+    .max(smoothstep(0.10, 0.42, seam.g).mul(useNear).mul(smoothstep(0.42, 0.62, froth)).mul(smoothstep(0, 0.25, seam.b).mul(0.45).add(0.15))).toVar();
 
   const albedo = mix(body, vec3(0.62, 0.66, 0.68), foam);
   // Light entering water spreads sideways before it returns: a cast shadow dims the body only in part.

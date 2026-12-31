@@ -435,9 +435,9 @@ def _raft(R, rng):
     pieces, at = [], np.zeros((0, 3)); squash = rng.uniform(.36, .5); ox = rng.uniform(0, 90)
     for size in np.sort(np.clip(.24 * rng.random(int(30 + 17 * R)) ** -.66, .22, 2.6))[::-1]:
         for _ in range(40):
-            r = rng.random() ** .7 * (R - size); a = rng.uniform(0, 6.28); q = np.array([r * np.cos(a), r * np.sin(a) * squash])
+            r = min(abs(rng.normal()) * .42, 1) * (R - size); a = rng.uniform(0, 6.28); q = np.array([r * np.cos(a), r * np.sin(a) * squash])
             if perlin(q[0] / 3.7 + ox, q[1] / 2.3, 5) < rng.uniform(-.45, .15):
-                continue                                             # clots and gaps, never an even disc
+                continue                                             # clots and gaps, thinning outwards, never an even disc
             if not len(at) or (np.hypot(at[:, 0] - q[0], at[:, 1] - q[1]) > (at[:, 2] + size) * .80).all():
                 break
         else:
