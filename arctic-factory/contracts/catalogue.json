@@ -7,7 +7,7 @@
       "category": "AF-01",
       "target": "Terrain tiles",
       "dependency": "Original synthetic source; a DEM needs a licence and approval",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-MOUNTAIN-001",
@@ -28,7 +28,7 @@
       "category": "AF-04",
       "target": "Glaciers and crevasses",
       "dependency": "Terrain, ice materials",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-ICEBERG-001",
@@ -42,7 +42,7 @@
       "category": "AF-06",
       "target": "Sea ice and pressure ridges",
       "dependency": "Snow/ice materials; coordinate existing floe",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-SNOWFIELD-001",
@@ -77,77 +77,77 @@
       "category": "AF-11",
       "target": "Environmental PBR",
       "dependency": "Original or licensed maps",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-LIGHT-001",
       "category": "AF-12",
       "target": "Sky and HDR lighting inputs",
       "dependency": "Licensed HDRI or original recipe",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-LANDSCAPE-001",
       "category": "AF-13",
       "target": "Cinematic compositions",
       "dependency": "Exact accepted component revisions",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-HOUSE-001",
       "category": "AF-10",
       "target": "Greenlandic and Norwegian houses",
       "dependency": "Original design, structure surfaces",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-PLATFORM-001",
       "category": "AF-10",
       "target": "Drilling platforms",
       "dependency": "Original design, structure surfaces",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-SHIP-001",
       "category": "AF-10",
       "target": "Static ships",
       "dependency": "Original design, structure surfaces",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-PROP-001",
       "category": "AF-10",
       "target": "Harbour, storage and settlement scenery",
       "dependency": "Original design, structure surfaces",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-TERRAIN-002",
       "category": "AF-01",
       "target": "Review islet for single objects",
       "dependency": "Original synthetic source",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-MATERIAL-002",
       "category": "AF-11",
       "target": "Structure surfaces: painted wood, steel, concrete, roofing",
       "dependency": "Original maps",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-LANDSCAPE-002",
       "category": "AF-13",
       "target": "Fjord settlement with harbour, ships and platform",
       "dependency": "Exact accepted component revisions",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-LANDSCAPE-003",
       "category": "AF-13",
       "target": "Object review scene, generated on demand",
       "dependency": "Exact component revisions",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-SEAICE-002",

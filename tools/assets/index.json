@@ -724,7 +724,7 @@
       "kind": "model",
       "category": "AF-01",
       "title": "Terrain tiles",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -754,7 +754,7 @@
       "kind": "model",
       "category": "AF-04",
       "title": "Glaciers and crevasses",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -774,7 +774,7 @@
       "kind": "model",
       "category": "AF-06",
       "title": "Sea ice and pressure ridges",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -824,7 +824,7 @@
       "kind": "material",
       "category": "AF-11",
       "title": "Environmental PBR",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -834,7 +834,7 @@
       "kind": "light",
       "category": "AF-12",
       "title": "Sky and HDR lighting inputs",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -844,7 +844,7 @@
       "kind": "scene",
       "category": "AF-13",
       "title": "Cinematic compositions",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -854,7 +854,7 @@
       "kind": "model",
       "category": "AF-10",
       "title": "Greenlandic and Norwegian houses",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -864,7 +864,7 @@
       "kind": "model",
       "category": "AF-10",
       "title": "Drilling platforms",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -874,7 +874,7 @@
       "kind": "model",
       "category": "AF-10",
       "title": "Static ships",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -884,7 +884,7 @@
       "kind": "model",
       "category": "AF-10",
       "title": "Harbour, storage and settlement scenery",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -894,7 +894,7 @@
       "kind": "model",
       "category": "AF-01",
       "title": "Review islet for single objects",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -904,7 +904,7 @@
       "kind": "material",
       "category": "AF-11",
       "title": "Structure surfaces: painted wood, steel, concrete, roofing",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -914,7 +914,7 @@
       "kind": "scene",
       "category": "AF-13",
       "title": "Fjord settlement with harbour, ships and platform",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -924,7 +924,7 @@
       "kind": "scene",
       "category": "AF-13",
       "title": "Object review scene, generated on demand",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -996,6 +996,1646 @@
       "title": "Way home for Arctic Rescue",
       "state": "planned",
       "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "last-ice/photos/snow",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "Snow010A",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://ambientcg.com/a/Snow010A",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/snow-color.webp",
+              "bytes": 57084,
+              "sha256": "02c8a03f76a9adf2ee73d5ede49dd30b1052d044cd2480ecae9dcad941507a1c"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/snow-normal.webp",
+              "bytes": 336780,
+              "sha256": "6c00eec799c3a5815915298feb2bedb99bb330ed0b7c5e901f59014845058d3c"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/snow-arm.webp",
+              "bytes": 170564,
+              "sha256": "f26b4542451230aacb1a38d1f61225623a3c9705f8e61ea347727fc15258bd8f"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/photos/ice",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "Ice003",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://ambientcg.com/a/Ice003",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/ice-color.webp",
+              "bytes": 234836,
+              "sha256": "d7f9248547fb99a277d6875460d01e7ef34865a8ca416fc452f03eab3af48255"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/ice-normal.webp",
+              "bytes": 137758,
+              "sha256": "0f1ac6f99bf8b3e65b2b237fbe2e63c44af10b5e57d7790affac37d1d27332d6"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/ice-arm.webp",
+              "bytes": 33950,
+              "sha256": "fdb72400e55fbd97b3c578846112287222f64d2d0e2e2fbb4c5065bb70825142"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/photos/snow-crust",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "snow_02",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/snow_02",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/snow-crust-color.webp",
+              "bytes": 247470,
+              "sha256": "f23a3ca3203736cc22250a1fc510ae18c4e3349227e50815fbef0f476c43947e"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/snow-crust-normal.webp",
+              "bytes": 1241228,
+              "sha256": "05988421fd3629813a5f1cc8e7be0ee526902e72e003752afd4e69b25d0839f5"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/snow-crust-arm.webp",
+              "bytes": 17798,
+              "sha256": "f2c20a1f8f0067d063be9aba69869270681e407102b6f9f8226552425dbc1dec"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/photos/sea-ice",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "snow_field_aerial",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/snow_field_aerial",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/sea-ice-color.webp",
+              "bytes": 963784,
+              "sha256": "ef490349fcbe20c70ed3904c1145725f16136ef2dab55b9dacdb2467493dc0a3"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/sea-ice-normal.webp",
+              "bytes": 478188,
+              "sha256": "1c624899353a79c313c419809292e8e31766cb4d31b01ed033893b3282d7042f"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/sea-ice-arm.webp",
+              "bytes": 149462,
+              "sha256": "e33e7e744376851e2ef81b60a20eccc1e86b57e6e574694b18f65674a484a0c1"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/photos/paint",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "green_metal_rust",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/green_metal_rust",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/paint-color.webp",
+              "bytes": 68246,
+              "sha256": "1593e3cdb317044132f319a0d594134a5e978fa6b9927c80f3042cc0dad392dd"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/paint-normal.webp",
+              "bytes": 26456,
+              "sha256": "2235bdce4f8857c75cdb6ed090f44253134ab8c07b193da4b5305f4bccfc4079"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/paint-arm.webp",
+              "bytes": 20886,
+              "sha256": "67a0233a716ecacc4fca63ae91ba7e7e6faede0e3132efe367df25f541cff5bb"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/photos/panel",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "blue_metal_plate",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/blue_metal_plate",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/panel-color.webp",
+              "bytes": 65840,
+              "sha256": "a0534658fc6069dfb891e2e0c219623638e3a34727c484e47df109bd2c6bb9dd"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/panel-normal.webp",
+              "bytes": 27762,
+              "sha256": "a4edb1dc97c4683ef041413ff02b628dc5ecf32d74d6058acc6cc44ff0609df4"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/panel-arm.webp",
+              "bytes": 19754,
+              "sha256": "db069c1cde48e31cf03d93b7878aa0bf396103db6b26b5a9e0b974a96c463372"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/photos/plates",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "metal_plate_02",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/metal_plate_02",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/plates-color.webp",
+              "bytes": 282068,
+              "sha256": "c351a82d6693ccb1d87f4e30e65dd29a1352585cf873284076e1c03258c45c65"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/plates-normal.webp",
+              "bytes": 37886,
+              "sha256": "3c3ddc84fcceec2dd2327e4a660acdc3083c51acf4885a98a27ae64475c63395"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/plates-arm.webp",
+              "bytes": 207444,
+              "sha256": "63cc089c678fb365aa001ae3260a7754c1f45ae78ecd0f0bb34014d1d7e0003a"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/photos/peeling",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "rusty_metal_04",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/rusty_metal_04",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/peeling-color.webp",
+              "bytes": 215362,
+              "sha256": "2a61d3b8cfcf1d7d8be5e018bad5ec3723639a6950d0b6094ed0b3af5dc3c8fc"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/peeling-normal.webp",
+              "bytes": 192446,
+              "sha256": "ae69e6d9c38f26562b458418f1037ddd9239a4277f6a1752798732dca3c57d8f"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/peeling-arm.webp",
+              "bytes": 83594,
+              "sha256": "603e13c0f4f3e96534d0d8bba4dec520164f85f3a64e96b05aba2a260d728d2c"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/photos/rust",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "rust_coarse_01",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/rust_coarse_01",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/rust-color.webp",
+              "bytes": 561786,
+              "sha256": "9790bb964bc0133980728b68b717f5501b7013d780ac48c973c722895eb595e8"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/rust-normal.webp",
+              "bytes": 576418,
+              "sha256": "e97dd2e8a77a21f9ddc78e655509aed374f5882f1029645d67707889b6ace318"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/rust-arm.webp",
+              "bytes": 75376,
+              "sha256": "801ffe3d3f163f86871d719b287b7c66a25bad4b83a6adeb96c83e2710c0e1cb"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/photos/tread",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "metal_plate",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/metal_plate",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/tread-color.webp",
+              "bytes": 267226,
+              "sha256": "ee5fc3d6dc933814bb11fab076af2c90e287beb5e9e17a6b68b62550f180257a"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/tread-normal.webp",
+              "bytes": 300154,
+              "sha256": "4f1428425453826b8f88353b5a3cb0f18fada88d4cc804872d3b3ea88c9e56b2"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/tread-arm.webp",
+              "bytes": 164204,
+              "sha256": "d828de678d1ae412ff3a2a106a3f2ecc31832bfd5f28034117a7596ddb31f7b0"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/photos/grate",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "metal_grate_rusty",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/metal_grate_rusty",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/grate-color.webp",
+              "bytes": 650472,
+              "sha256": "ab98d886793624f88919728c875bb90492e154ad23bebff8f6af05f23eab2666"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/grate-normal.webp",
+              "bytes": 433292,
+              "sha256": "8664d30590fe7dfc50594aeb46d0a67191e4dc3995a5a0f7db048e8438a10542"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/grate-arm.webp",
+              "bytes": 138432,
+              "sha256": "3fd3018bdfdcc2d1d33d3b93681eea03ad02e3cade14e9cf47a6c6e3d03c8a98"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/photos/container",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "container_side",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/container_side",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/container-color.webp",
+              "bytes": 32836,
+              "sha256": "7f6662c6c9606e17990897a511828845b9346bab106995d31477d5407d16dc55"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/container-normal.webp",
+              "bytes": 114796,
+              "sha256": "97ab5a1f30152afe21ce4519c876eecfc9c634c1d6b55561be5fa28553d253d3"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/container-arm.webp",
+              "bytes": 11162,
+              "sha256": "188afaf881f40acb86f5810e52e628b2a289f1099f71280e8dd529468c881b07"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/photos/corrugated",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "factory_wall",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/factory_wall",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/corrugated-color.webp",
+              "bytes": 124548,
+              "sha256": "606fd283543fc3d1d93efd4352f7fc617c2dcd3d578c8338f43b42893241c546"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/corrugated-normal.webp",
+              "bytes": 59820,
+              "sha256": "d1d7659f1517f978fdf3e8e3f3046abe9cfdb8bf6f2faea63015a0e24dda7528"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/corrugated-arm.webp",
+              "bytes": 60342,
+              "sha256": "1a2135e92bca93e21f7102097ad66f7437a6499905001e2c5102aa873374c714"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/sky/day-b",
+      "maker": "last-ice",
+      "kind": "light",
+      "category": "sky",
+      "title": "snow_field_puresky",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/snow_field_puresky",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "picture",
+              "path": "games/last-ice/public/sky/day-b.webp",
+              "bytes": 64914,
+              "sha256": "b87db9bc22178304055391c60700e3a5120d044101d23012f8337b5f9f6e5246"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/sky/night-b",
+      "maker": "last-ice",
+      "kind": "light",
+      "category": "sky",
+      "title": "qwantani_moonrise_puresky",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/qwantani_moonrise_puresky",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "picture",
+              "path": "games/last-ice/public/sky/night-b.webp",
+              "bytes": 206872,
+              "sha256": "dcb6182f64c24899b6dd7f6a571866c2bf9015bf3805d6543f01bff638cd35a3"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/barrel-steel",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "Barrel_01",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/Barrel_01",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/barrel-steel.glb",
+              "bytes": 154864,
+              "sha256": "6348fee4793a77af762815c413bf792d3060faf14f2003630e8b4c3712763104"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/barrel-plastic",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "barrel_03",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/barrel_03",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/barrel-plastic.glb",
+              "bytes": 123784,
+              "sha256": "c6e1148ca61dcbc39341792a1be26008ed0c59c027998f427d952ecd04eeb732"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/extinguisher",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "korean_fire_extinguisher_01",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/korean_fire_extinguisher_01",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/extinguisher.glb",
+              "bytes": 299900,
+              "sha256": "60a1e93b857010535398523f90b1a3f98f4286904673073e8d8cf34cc5c977b3"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/jerrycan",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "metal_jerrycan_green",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/metal_jerrycan_green",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/jerrycan.glb",
+              "bytes": 200988,
+              "sha256": "4de3e7fa4957f04ae682dc2e34246463744293bc9a4e8c47705c7467e7bf1aab"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/crate-metal",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "old_military_crate",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/old_military_crate",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/crate-metal.glb",
+              "bytes": 281820,
+              "sha256": "943c8e4f8e969c1ede3d1c3c6eaa352a3cc450a5a5eb3de4b81f62291d6191de"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/propane",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "propane_tank",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/propane_tank",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/propane.glb",
+              "bytes": 191496,
+              "sha256": "ff0d43e635141b7a18b3dc3e39f9b2e3a95c794409415cf862829150d6f24b69"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/utility-a",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "utility_box_01",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/utility_box_01",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/utility-a.glb",
+              "bytes": 117968,
+              "sha256": "dfc9a7253bced984c298e8294ac0656f96744f8ad81bd6eb416aec160c2a3b3e"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/utility-b",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "utility_box_02",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/utility_box_02",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/utility-b.glb",
+              "bytes": 141048,
+              "sha256": "1fce892c901ffc64ac8498136d66fc61452a4ee92a5839c9063abc31b638cfce"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/crate-wood",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "wooden_crate_02",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/wooden_crate_02",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/crate-wood.glb",
+              "bytes": 160020,
+              "sha256": "a821cd6852af3e60170514900b5aecd0ca56e5bfe165aa4a5deca7d8e9bcaf5d"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/rack",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "worn_metal_rack",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/worn_metal_rack",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/rack.glb",
+              "bytes": 238360,
+              "sha256": "04b1af15a80ec0827e5b4a14999b4351e805c226deac62cf080f25d1e1e35c72"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/lifebuoy",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "lifebuoy",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/lifebuoy",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/lifebuoy.glb",
+              "bytes": 208476,
+              "sha256": "b7ba9a17fd09ca81bb563c8f920a13c6202456b524dcb0ac68f5dfd6bae386c1"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/photos/diamond",
+      "maker": "last-ice",
+      "kind": "material",
+      "category": "photos",
+      "title": "DiamondPlate008C",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://ambientcg.com/a/DiamondPlate008C",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "color",
+              "path": "games/last-ice/public/photos/diamond-color.webp",
+              "bytes": 66904,
+              "sha256": "426a09864fab5522d46fd50333d72effdfe9bed0cf5272a6d509818e34498c0d"
+            },
+            {
+              "role": "normal",
+              "path": "games/last-ice/public/photos/diamond-normal.webp",
+              "bytes": 125702,
+              "sha256": "94c322a26d244bd13e3f2511d00f78718e85cfcebfc204dafe06b441e11e5363"
+            },
+            {
+              "role": "arm",
+              "path": "games/last-ice/public/photos/diamond-arm.webp",
+              "bytes": 139328,
+              "sha256": "d0fa72d8e21fc0c2b619348af236fe74e2e3f692a0459b0694c46147fcabde02"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/tool-chest",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "metal_tool_chest",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/metal_tool_chest",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/tool-chest.glb",
+              "bytes": 249984,
+              "sha256": "e2374b634af3b9a5e1e1288efc08c4daf7d48f47181128f06858a067385bf2a9"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/vice",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "bench_vice_01",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/bench_vice_01",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/vice.glb",
+              "bytes": 128084,
+              "sha256": "c775753825a69d2ce4bd6e5b8761489de332ca51424b3d4105b0cd802d629e0f"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/sack",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "cement_bag",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/cement_bag",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/sack.glb",
+              "bytes": 54364,
+              "sha256": "f34c60f730102337263f776fb9948622e95d4709b1411e981f0187482fbecd15"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/binoculars",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "binoculars",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/binoculars",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/binoculars.glb",
+              "bytes": 246560,
+              "sha256": "7c114bffa8f7e9c5c2688d1ce20d3a4826f9ab02f2a5126264e7e960414810d9"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/radio",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "vintage_radio_transceiver",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/vintage_radio_transceiver",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/radio.glb",
+              "bytes": 642584,
+              "sha256": "d5dd1090330480b129689358664b84d2548d6063efb47d3641f83da03fd66d1e"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/notebook",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "binder_notebook",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/binder_notebook",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/notebook.glb",
+              "bytes": 116960,
+              "sha256": "70f416390d8b6c5fc594d7ada2e1de1ac026ab842d273aa68b46f68973549142"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/life-jacket",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "life_jacket",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/life_jacket",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/life-jacket.glb",
+              "bytes": 163688,
+              "sha256": "8869051e110473138a90d5dc06c9571732b3e20fae56112c1f720fadb4b8b953"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/wrench",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "pipe_wrench",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/pipe_wrench",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/wrench.glb",
+              "bytes": 100564,
+              "sha256": "b9e1c9981e2c406892001294992e4059dbd06029b346f0f4aa516b35df86f41d"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/desk-lamp",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "desk_lamp_arm_01",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/desk_lamp_arm_01",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/desk-lamp.glb",
+              "bytes": 231896,
+              "sha256": "af7b3c09ca2be31e8209b7ded47c93e6d26c445cc0f7a1d7fe686a8b5ebaa4e6"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/thermos",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "modified_thermos",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/modified_thermos",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/thermos.glb",
+              "bytes": 197936,
+              "sha256": "d4ee7fd081181f86a280a990da69573789a249cf161968e9fc65c3f8be4dedf7"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/toolbox",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "metal_toolbox",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/metal_toolbox",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/toolbox.glb",
+              "bytes": 191212,
+              "sha256": "ac6a31465f26410263aca7470471b9bcf64b9488061989033f3f3583a7f484e2"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/oil-tin",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "oil_tin",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/oil_tin",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/oil-tin.glb",
+              "bytes": 72360,
+              "sha256": "822712c898f429dc8d7f58480a189e69fb4d6f396ecd59f0973527a80e9fa7b8"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/carton",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "cardboard_box_01",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/cardboard_box_01",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/carton.glb",
+              "bytes": 137284,
+              "sha256": "fee8cc9a29e911651d180b13286f605fdf34603079dbd5b42bbeac4c0aa7d567"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/clipboard",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "clipboard",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/clipboard",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/clipboard.glb",
+              "bytes": 69288,
+              "sha256": "4571f08ebdac1e10968678192e9ec985fb4987832deb5e307c13e2c9fcf2350b"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/fire-alarm",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "fire_alarm",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/fire_alarm",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/fire-alarm.glb",
+              "bytes": 105768,
+              "sha256": "5d3c5b5b8a2ca275970ce9d50ef3280d599221173126a2f79e48608e60c18fa0"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-ice/props/tool-cart",
+      "maker": "last-ice",
+      "kind": "model",
+      "category": "props",
+      "title": "tool_cart",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "CC0 1.0",
+          "origin": "https://polyhaven.com/a/tool_cart",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/props/tool-cart.glb",
+              "bytes": 349204,
+              "sha256": "9920af8fedd7c6e3a85745d38710c13247327e0beda3939257ff8999f1547eb7"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ice-crisis-2d",
+      "maker": "ice-crisis-2d",
+      "kind": "family",
+      "category": "2d-artwork",
+      "title": "Artwork of Ice Crisis 2.3, see docs/artwork/agent-guide.md",
+      "state": "elsewhere",
+      "source": "manifest.json",
       "revisions": []
     }
   ]
