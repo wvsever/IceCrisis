@@ -2,13 +2,14 @@
 import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector2, Vector3, type Material, type Texture } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bank, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
-import { COLLAPSES } from '../sim/calving.ts';
 import type { Slab } from './collapse.ts';
+import { brokenGlacier, GLACIER, rubble, TUNNEL, tunnel } from './glacier.ts';
 import { iceMaterial } from './ice.ts';
+import { chunk } from './ice-shapes.ts';
 import { Air, type Flight } from './air.ts';
 
 /** Parts of the lap with a landmark, all on the left, which is the outside. */
-const GLACIER = [0.262, 0.412] as const, CLIFFS = [0.492, 0.628] as const, TUNNEL = [0.694, 0.719] as const;
+const CLIFFS = [0.492, 0.628] as const;
 /** Where seals rest: place on the lap, side, how many. The broken ice leaves these places free. */
 const SEALS = [[0.022, 1, 3], [0.185, -1, 4], [0.255, 1, 2], [0.437, 1, 4], [0.59, 1, 3], [0.76, 1, 3], [0.985, -1, 3]] as const;
 /** Where walruses lie: place on the lap, side, how many. */
@@ -63,56 +64,12 @@ function piece(w: ReturnType<typeof wall>, i0: number, i1: number, j0: number, j
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const n = (i * (w.wide + 1) + j) * 3, p: [number, number, number] = [w.at[n]!, w.at[n + 1]!, w.at[n + 2]!]; at.push(...(move ? move(i, j, p) : p)); }
   return surface(at, j1 - j0, i1 - i0, true);
 }
-/** The front of a glacier: tall columns with cracks between them, leaning out where the water has eaten the foot away. */
-const glacier = () => wall(GLACIER, 0.55, 13, 7, (s, u) => {
-  // Vary the widths of seracs and continue deep fissures vertically through the face.
-  const c = s / 3.8 + value(s * 0.075, 2, 5) * 1.4 + (value(s * 0.17, u * 2.1, 5) - 0.5) * 0.32;
-  const column = Math.floor(c), gap = Math.abs(c - column - 0.5) * 2, fissure = smooth(0.57, 0.96, gap);
-  const fracture = value(s * 0.65, u * 5, 2), undercut = 1.8 * (1 - smooth(0, 0.24, u));
-  return { out: hash(column, 1) * 2.6 + fissure * (1.1 + 1.7 * hash(column, 6)) + fracture * 0.75 + undercut,
-    high: (hash(column, 2) - 0.35) * 6 * u - fissure * 2.1 * smooth(0.32, 1, u) };
-}, 15, 46);
 /** Dark cliffs in steps of uneven width, so ledges with snow come and go. */
 const cliffs = () => { const w = wall(CLIFFS, 1, 24, 7, (s, u) => {
   const steps = 6, v = u * steps + value(s * 0.07, 4) * 2.2 + value(s * 0.31, u * 3, 9) * 0.5, ledge = Math.floor(v), part = v - ledge, bay = value(s * 0.075, 1) * 7, width = (n: number) => 0.15 + 3.2 * smooth(0.45, 0.8, value(s * 0.16 + n * 3.7, n * 1.9, 5)), rib = Math.abs(value(s * 0.32, ledge * 0.35, 6) * 2 - 1);
   let out = width(ledge) * smooth(0.6, 1, part); for (let n = 0; n < ledge; n++) out += width(n);
   return { out: out + bay * u + (1 - rib) * 2.6 + hash(Math.floor(s / 1.7), Math.floor(v * 2)) * 1.1, high: (value(s * 0.11, 8) - 0.4) * 9 + hash(Math.floor(s / 2.4), 3) * 1.4 };
 }, 21, 34); return piece(w, 0, w.long, 0, w.wide); };
-
-/** The glacier in parts: what stays, and for each great collapse the front that comes down and the fresh ice behind it. */
-function brokenGlacier() {
-  const w = glacier(), EDGE = 14, stay: BufferGeometry[] = [], slabs: Slab[] = []; let from = 0;
-  for (const { part: [a, b] } of COLLAPSES) {
-    const i0 = Math.round((a * LENGTH - w.s0) / w.step), i1 = Math.round((b * LENGTH - w.s0) / w.step); stay.push(piece(w, from, i0, 0, w.wide), piece(w, i0, i1, EDGE, w.wide)); from = i1;
-    slabs.push({ front: piece(w, i0, i1, 0, EDGE), scar: piece(w, i0, i1, 0, EDGE, (i, j, p) => {
-      // A hollow face, deepest in the middle; it meets the old front at both ends and the top behind the edge.
-      const u = (i - i0) / (i1 - i0), v = j / EDGE, deep = smooth(0, 0.2, Math.min(u, 1 - u)), n = (i * (w.wide + 1) + EDGE) * 3, s = w.s0 + i * w.step, q = pointAt(s, 0), top = [w.at[n]!, w.at[n + 1]!, w.at[n + 2]!] as const;
-      const flute = Math.floor(s / 2.3 + value(s * 0.3, v * 2, 4)), back = (1 - v) * (-2.4 + value(s * 0.35, v * 4, 8) * 1.8) + (v > 0 && v < 1 ? hash(flute, 3) * 1.5 + hash(i, j, 6) * 0.45 - Math.sin(v * 3.14) * 1.2 : 0), y = -1 + (top[1] + 1) * v;
-      // Left of the course is along (tz, -tx).
-      const to = [top[0] - q.tz * back, y, top[2] + q.tx * back] as const, k = Math.max(0.03, deep);
-      return [p[0] + (to[0] - p[0]) * k, p[1] + (to[1] - p[1]) * k, p[2] + (to[2] - p[2]) * k];
-    }) });
-  }
-  stay.push(piece(w, from, w.long, 0, w.wide));
-  return { stay: mergeGeometries(stay)!, slabs };
-}
-
-/** A hill of ice that the channel runs through. */
-function tunnel() {
-  const N = 30, M = 30, s0 = TUNNEL[0] * LENGTH, s1 = TUNNEL[1] * LENGTH, at: number[] = [], arch = (v: number) => Math.sign(v) * Math.sqrt(Math.abs(v));
-  for (let i = -1; i <= N + 1; i++) for (let j = 0; j <= M; j++) {
-    // The first and last row lie on the inside too, so the ends are closed.
-    const n = Math.max(0, Math.min(N, i)), s = s0 + ((s1 - s0) * n) / N, a = (j / M) * Math.PI, side = -Math.cos(a) < 0 ? -1 : 1, lump = value(s * 0.35 + 7, a * 3.2, 2) + value(s * 0.9, a * 8, 4) * 0.4, skin = i < 0 || i > N ? 0 : 1, mouth = 1 - Math.min(1, Math.min(n, N - n) / 6);
-    const half = bank(s, side).edge + 0.9 + lump * 0.7 + mouth * 0.7 + skin * (3.5 + 4.5 * (1 - mouth) + lump * 3), high = 6.2 + 3.4 * Math.sin(a) - lump * 0.9 + mouth * 0.8 + skin * (1.6 + 2.6 * (1 - mouth) + lump * 2.6);
-    const p = pointAt(s, half * arch(-Math.cos(a))); at.push(p.x, -1.2 + (high + 1.2) * Math.sqrt(Math.sin(a) + 1e-9), p.z);
-  }
-  const shell = surface(at, M, N + 2, true, true), inside: number[] = [];
-  for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) {
-    const s = s0 + ((s1 - s0) * i) / N, a = (j / M) * Math.PI, side = -Math.cos(a) < 0 ? -1 : 1, lump = value(s * 0.35 + 7, a * 3.2, 2) + value(s * 0.9, a * 8, 4) * 0.4, mouth = 1 - Math.min(1, Math.min(i, N - i) / 6);
-    const p = pointAt(s, (bank(s, side).edge + 0.9 + lump * 0.7 + mouth * 0.7) * arch(-Math.cos(a))); inside.push(p.x, -1.2 + (7.4 + 3.4 * Math.sin(a) - lump * 0.9 + mouth * 0.8) * Math.sqrt(Math.sin(a) + 1e-9), p.z);
-  }
-  return mergeGeometries([shell, surface(inside, M, N, true)])!;
-}
 
 /** A ringed seal lying on its belly with its head up, 1.5 metres long, nose towards +z. */
 function seal() {
@@ -189,6 +146,7 @@ export class Land {
     this.slabs = broken.slabs; this.old = old;
     const show = (g: BufferGeometry, m: Material, shadow = true) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = shadow; this.root.add(o); return o; };
     show(mountains(), far, false); this.walls = [show(broken.stay, old), show(cliffs(), rock)]; show(tunnel(), blue);
+    const blocks = rubble(ground), foot = new InstancedMesh(chunk(6), iceMaterial(noise, { light: 0xd0e2e8, deep: 0x5f9cb8, glow: 0.06 }), blocks.length); blocks.forEach((m, n) => foot.setMatrixAt(n, m)); foot.castShadow = foot.receiveShadow = true; this.root.add(foot);
 
     // Seals, each turned a little towards the water.
     let seed = 11; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
