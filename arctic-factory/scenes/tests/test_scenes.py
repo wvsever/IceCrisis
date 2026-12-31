@@ -108,6 +108,8 @@ class Composition(unittest.TestCase):
 
     def test_changed_files_are_refused(self):
         for path, pattern in ((self.built / c.SEAICE / "seaice-lod0.glb", "incomplete or mixed"),
+                              (self.built / c.TERRAIN / "snow.png", "incomplete or mixed"),
+                              (self.built / c.TERRAIN / "ground.png", "incomplete or mixed"),
                               (self.materials / "af-rock" / "orm.png", "differs from materials.json")):
             original = path.read_bytes()
             path.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))

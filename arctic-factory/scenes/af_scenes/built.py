@@ -70,6 +70,13 @@ class BuiltAsset:
                 raise ContractError(f"{self.directory / name}: differs from {self.stem}.json; the build is incomplete or mixed")
             self.glb[item["lod"]], self.roles[name] = name, "runtime-glb"
             nodes[item["lod"]] = read_nodes(self.directory / name)
+        snow = self.meta.get("snowMap")  # one field for the whole ground, so snow does not depend on the level
+        for record, role in ((snow, "mask"), (snow["ground"], "heightfield")) if snow else ():
+            name = paths.check_relative_path(record["path"]).removeprefix(f"{asset_id}/")
+            data = (self.directory / name).read_bytes()
+            if len(data) != record["bytes"] or hashlib.sha256(data).hexdigest() != record["sha256"]:
+                raise ContractError(f"{self.directory / name}: differs from {self.stem}.json; the build is incomplete or mixed")
+            self.roles[name] = role
         if sorted(self.glb) != list(range(len(self.glb))) or not self.glb:
             raise ContractError(f"{self.directory}: LOD files must cover levels 0 to n without gaps")
         self.materials = sorted({node["material"] for level in nodes.values() for node in level.values()})

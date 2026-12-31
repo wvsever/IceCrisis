@@ -6,7 +6,7 @@ import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { BackendError, gpuIdle, startRenderer } from './backend.js';
 import { normalizeLighting } from './lighting.js';
 import { chooseLevel, distanceToBox, parseLodNode, summarizeLods } from './lod.js';
-import { MATERIAL_NAMES, createMaterials, createTexture, normalizeMaterials } from './materials.js';
+import { MATERIAL_NAMES, PLACED_ROCK, createMaterials, createSnowField, createTexture, normalizeMaterials } from './materials.js';
 import { createCellTexture, createNoiseTexture, createWaveTexture } from './noise.js';
 import { STRUCTURE_MATERIAL, createSurfaceTextures, normalizeSurfaces } from './structure.js';
 import { createSun, shadowReceiver } from './shadows.js';
@@ -21,6 +21,10 @@ const syncDepthMode = (renderer, camera) => {
   camera.coordinateSystem = renderer.coordinateSystem; camera._reversedDepth = renderer.reversedDepthBuffer;
   camera.updateProjectionMatrix();
 };
+
+/** Floes, bergs and brash: small closed pieces of ice across the waterline. Glacier tiles are open sheets hundreds of metres wide. */
+const isAfloat = ({ material, geometry: { boundingBox: { min, max } } }) =>
+  /ice$/.test(material.name) && min.y < 0 && Math.max(max.x - min.x, max.z - min.z) < 120;
 
 const parseGlb = bytes => {
   const manager = new LoadingManager();
@@ -70,6 +74,7 @@ export async function createRuntime(pkg, options) {
     const sun = owned.sun = createSun({ mapSize: shadowMapSize });
 
     // Materials
+    const snowy = new Set(); // assets whose snow comes from their own map
     // One table of landscape materials, and at most one of structure surfaces, told apart by surfaceIndex.
     const tables = file('material-table').map(([asset, table]) => ({ asset, json: pkg.json(table.bytes), folder: table.path.slice(0, table.path.lastIndexOf('/') + 1) }));
     const ofSurfaces = t => t.json.materials?.some?.(m => m.surfaceIndex !== undefined) ?? false;
@@ -105,7 +110,20 @@ export async function createRuntime(pkg, options) {
         }, anisotropy);
         owned.textures.push(...Object.values(structures));
       }
-      owned.materials = createMaterials(specs, maps, { noise, stones, flakes, structures }, { shadowPosition: shadowReceiver(sun.shadow) });
+      const snowMaps = file('metadata').map(([a, f]) => [a, pkg.json(f.bytes).snowMap]).filter(([, map]) => map);
+      if (snowMaps.length > 1) throw new Error(`Expected at most one snow map, found ${snowMaps.length}`);
+      let snowField = null;
+      for (const [a, map] of snowMaps) {
+        const read = record => {
+          const f = a.files.get(record?.path?.slice(a.descriptor.assetId.length + 1));
+          if (!f) throw new Error(`Snow map ${record?.path} is not in ${a.descriptor.assetId}`);
+          return f.bytes;
+        };
+        snowField = await createSnowField(map, read(map), read(map.ground), anisotropy);
+        owned.textures.push(snowField.snow, snowField.ground);
+        snowy.add(a.descriptor.assetId);
+      }
+      owned.materials = createMaterials(specs, maps, { noise, stones, flakes, structures, snowField }, { shadowPosition: shadowReceiver(sun.shadow) });
     });
 
     // Geometry: <assetId>/<part> -> level -> { mesh, error, box }
@@ -140,7 +158,7 @@ export async function createRuntime(pkg, options) {
               if (!mesh.geometry.getAttribute('normal')) throw new Error(`${l.node}: normals missing`);
               owned.geometries.add(mesh.geometry);
               mesh.material.dispose();
-              mesh.material = owned.materials.get(name);
+              mesh.material = (name === 'af-rock' && !snowy.has(assetId) && owned.materials.get(PLACED_ROCK)) || owned.materials.get(name);
             }
             levels.set(l.level, { node, meshes, error: l.geometricErrorMetres, bounds: l.bounds });
           }
@@ -232,7 +250,10 @@ export async function createRuntime(pkg, options) {
         scene.environment = atmosphere.environment(renderer);
         const lods = chooseLods(spec);
         placeLods(lods);
-        water.bakeHeights(renderer, scene, camera, bounds, drawn.children.filter(m => m.material.name === STRUCTURE_MATERIAL));
+        water.bakeHeights(renderer, scene, camera, bounds, {
+          structures: drawn.children.filter(m => m.material.name === STRUCTURE_MATERIAL),
+          afloat: drawn.children.filter(isAfloat), solid: drawn.children.filter(m => m.material.name !== STRUCTURE_MATERIAL && !isAfloat(m)),
+        });
         shadowView.elements[0] = NaN; // new light, new maps
         current = { camera: spec, profile, lods, light };
       },

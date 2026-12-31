@@ -6,7 +6,7 @@
   "origin": "On the water in the fjord mouth; -Z is up-fjord, +X is right, sea level is Y = 0",
   "extent": {"min": [-6000, -300, -11000], "max": [6000, 2000, 1000]},
   "lodPolicies": [
-    {"id": "landform", "maxErrorPixels": 4, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [800, 2500]},
+    {"id": "landform", "maxErrorPixels": 2.5, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [800, 2500]},
     {"id": "glacier-ice", "maxErrorPixels": 3, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [600, 2000]},
     {"id": "floe", "maxErrorPixels": 1.5, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [60, 250]},
     {"id": "structure", "maxErrorPixels": 3, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [60, 250]}
