@@ -1,15 +1,17 @@
 // Stands in for a module such as games/ice-race/src/view/harbour-objects.ts: the same things at the same places, but as Factory objects.
-import { DoubleSide, Group, LoadingManager, LOD, Matrix4, Mesh, Vector3 } from 'three/webgpu';
-import { uniform, attribute, cameraPosition, cameraViewMatrix, float, mix, normalize, normalWorldGeometry, positionWorld, smoothstep, texture, vec3, vec4 } from 'three/tsl';
+import { DoubleSide, Group, LoadingManager, LOD, Matrix4, Mesh, NodeMaterial, Vector3 } from 'three/webgpu';
+import { uniform, attribute, cameraPosition, cameraViewMatrix, context, float, mix, normalize, normalWorldGeometry, positionWorld, smoothstep, texture, vec3, vec4 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createNoiseTexture } from '../../runtime/src/noise.js';
 import { createStructureMaterial, createSurfaceTextures, normalizeSurfaces, STRUCTURE_MATERIAL } from '../../runtime/src/structure.js';
 import { parseLodNode, projectedErrorPixels } from '../../runtime/src/lod.js';
-import { LEFT_OUT } from './parts.js';
+import { LEFT_OUT, SCREENS } from './parts.js';
 
 /** Window light in cd/m2 times this gives light in the game, whose sun is not measured in lux. */
 const LAMPS = 1 / 420;
 const AT_REST = new Matrix4();
+/** Two programs give a corner exactly the same place on the screen only when both ask for that. */
+const EXACT = context({ invariant: true });
 const HALF_TURN = new Matrix4().makeRotationY(Math.PI);
 
 /** What the Factory's landscape gives its structures, here made from the noise alone so that the snow has the colour of the game's. */
@@ -63,6 +65,8 @@ export async function open(source, PARTS) {
   // A ship that moves a little looks up its shadow where it lay when that was drawn; see `Ship` in the game's slalom.ts.
   const rest = uniform(new Matrix4()).onObjectUpdate(({ object }) => object.userData.rest ?? AT_REST);
   material.receivedShadowPositionNode = rest.mul(vec4(positionWorld, 1)).xyz;
+  // Only how far away it is. Drawn before all else, it keeps the card from working out what stands behind it: the beams of a platform hide many others, and water.
+  const screen = new NodeMaterial(); screen.name = 'screen'; screen.colorWrite = false; screen.fog = screen.lights = false; screen.contextNode = material.contextNode = EXACT;
   for (const scene of scenes) {
     scene.updateMatrixWorld(true);
     scene.traverse(node => {
@@ -83,7 +87,9 @@ export async function open(source, PARTS) {
         const part = PARTS[thing][n % PARTS[thing].length], lod = new LOD(); lod.autoUpdate = false;
         parts.get(part).forEach((meshes, level) => {
           const g = new Group(); g.visible = level === 0;
-          for (const [geometry, own] of meshes) { const m = new Mesh(geometry, material); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.matrix.copy(own); g.add(m); }
+          for (const [geometry, own] of meshes) { const m = new Mesh(geometry, material); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.matrix.copy(own); g.add(m);
+            if (SCREENS.has(part)) { const first = new Mesh(geometry, screen); first.renderOrder = -1; first.userData.mirrored = false; first.matrixAutoUpdate = false; first.matrix.copy(own); g.add(first); }
+          }
           lod.levels.push({ object: g, distance: 0, hysteresis: 0 }); lod.add(g);
         });
         matrix.decompose(lod.position, lod.quaternion, lod.scale); root.add(lod);
