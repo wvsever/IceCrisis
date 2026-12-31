@@ -7,7 +7,7 @@ import {
 } from 'three/tsl';
 import { oceanSurfaceHeightNode } from './ocean-surface-node';
 import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from './shaders/optics';
-import type { Contact } from './contact';
+import { CONTACT_AO_HEIGHT, type Contact } from './contact';
 import { reliefTexture, SNOW_LAYERS, snowPatterns, type SnowPattern } from './snow-pattern';
 
 /** Static feature switches for controlled comparisons; default enables the qualified quality profile. */
@@ -42,6 +42,7 @@ export class SnowNodeMaterials {
       depths: contact.uniforms.uContactDepth.value.map((v) => uniform(v)),
       turn: uniform(contact.uniforms.uContactTurn.value),
       soles: contact.uniforms.uContactSole.value.map((v) => uniform(v)),
+      supports: contact.supportHeights.map((v) => uniform(v)),
     };
     const patterns = snowPatterns(seed, floes.length);
     for (const [i, floe] of floes.entries()) {
@@ -247,7 +248,12 @@ export class SnowNodeMaterials {
       const radius = ellipse.length();
       const weight = float(1).sub(smoothstep(0.2, 1, radius));
       const depth = this.contacts.depths[i]!.clamp(0, 1);
-      shade = shade.mul(float(1).sub(depth.mul(weight)));
+      // The ambient contact cue belongs to the actual supporting height, not
+      // every upward-facing surface at the same X/Z. Use support rather than
+      // the moving sole so a partially lifted paw fades by its existing depth.
+      const supportGate = smoothstep(CONTACT_AO_HEIGHT.inner, CONTACT_AO_HEIGHT.outer,
+        abs(positionWorld.y.sub(this.contacts.supports[i]!))).oneMinus();
+      shade = shade.mul(float(1).sub(depth.mul(weight).mul(supportGate)));
       if (i < 4) {
         const heightGate = smoothstep(0.06, 0.14, abs(positionWorld.y.sub(this.contacts.soles[i]!))).oneMinus();
         const pressure = depth.mul(heightGate).mul(compressionEnabled);
@@ -276,6 +282,7 @@ export class SnowNodeMaterials {
   updateContact() {
     this.contacts.depths.forEach((node, i) => { node.value = this.contact.uniforms.uContactDepth.value[i]!; });
     this.contacts.soles.forEach((node, i) => { node.value = this.contact.uniforms.uContactSole.value[i]!; });
+    this.contacts.supports.forEach((node, i) => { node.value = this.contact.supportHeights[i]!; });
   }
 
   /** Same fixed presentation time and world origin as the node ocean.
