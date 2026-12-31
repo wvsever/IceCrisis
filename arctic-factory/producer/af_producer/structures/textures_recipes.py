@@ -85,15 +85,16 @@ def painted_boards(g):
     lip, tuck = smoothstep(.86, 1, f), 1 - smoothstep(0, .13, f)
     sit = _each(g, board, rows, 24) - .5
     height = .0125 * f + .002 * sit + .0011 * fibre + .0005 * fine + .0012 * g.fbm(7, rows, 25, 1, u=u) - .007 * gap - .001 * nail
-    albedo = _fill(g, .335, .318, .290)
-    albedo = _blend(albedo, _rgb(.175, .158, .138), smoothstep(-.05, .55, fibre + .35 * fine))
-    albedo = _blend(albedo, _rgb(.43, .415, .385), .6 * smoothstep(.1, .6, -fibre))
+    albedo = _fill(g, .285, .268, .243)
+    albedo = _blend(albedo, _rgb(.160, .143, .124), smoothstep(-.05, .55, fibre + .35 * fine))
+    albedo = _blend(albedo, _rgb(.37, .355, .328), .6 * smoothstep(.1, .6, -fibre))
     albedo *= (1 + .30 * (_each(g, board, rows, 26) - .5) + .10 * broad)[..., None]
     iron = _runs(nail * (g.hash(8, rows, 27)[row, np.floor(g.u * 8 + .5).astype(int) % 8] > .55), .035 / g.texel)
     albedo = _blend(albedo, _rgb(.20, .105, .055), .55 * iron)
     albedo *= (1 - .62 * tuck * tuck - .5 * gap)[..., None]
-    hold = (.9 * broad + .55 * fibre + .25 * fine + .10 * g.grain() + .5 * (_each(g, board, rows, 28) - .5)
-            - .55 * lip - .15 * tuck - .55 * np.exp(-joint / .05) - .35 * nail - .25 * iron)
+    # Paint goes first along the open grain and on the lower lip of a board, where water hangs; joints only add to that.
+    hold = (.35 * broad + .80 * fibre + .45 * fine + .15 * g.grain() + .7 * (_each(g, board, rows, 28) - .5) + .5 * g.fbm(9, rows, 29, 2, u=u)
+            - .45 * lip - .10 * tuck - .16 * np.exp(-joint / .02) - .25 * nail - .20 * iron)
     return albedo, height, .82 + .06 * fibre, 1.3, hold
 
 
@@ -143,19 +144,19 @@ def painted_steel(g):
     blotch = g.fbm(6, 6, 212, 5, .6); mottle = g.fbm(34, 34, 213, 4, .7); fine = g.grain()
     # Rust starts at welds, chips and points, and runs down.
     f1, _, cell, _, _ = cellular(g.u, g.v, 26, 26, g.seed, 214, 1.0)
-    chip = (1 - smoothstep(.6, 1.2, f1 / (.03 + .17 * per_cell(cell, 26, 26, g.seed, 215) ** 3) + .5 * mottle)) * (per_cell(cell, 26, 26, g.seed, 216) < .28)
+    chip = (1 - smoothstep(.6, 1.2, f1 / (.03 + .17 * per_cell(cell, 26, 26, g.seed, 215) ** 3) + .5 * mottle)) * (per_cell(cell, 26, 26, g.seed, 216) < .14)
     weak = bead * smoothstep(-.15, .45, g.fbm(17, 17, 217, 3, .6))
     column = smoothstep(.05, .55, g.fbm(150, 3, 218, 1)) * smoothstep(-.1, .4, g.fbm(23, 4, 219, 2))
     run = _runs(np.float32(np.maximum(.95 * weak, chip) * (.25 + .75 * column)), .42 / g.texel)
     # Scuffs of fenders and lines: long, shallow, nearly level.
     scuff = smoothstep(.46, .62, gradient(g.u, g.v + .02 * g.fbm(2, 2, 220, 1), 5, 260, g.seed, 221)) * smoothstep(.1, .45, g.fbm(3, 5, 222, 2))
-    height = -.0038 * dish + .0019 * bead * (1 + .25 * ripple) - .0011 * np.exp(-((near - .011) / .006) ** 2) + .00025 * mottle - .0006 * chip + .00006 * fine
-    albedo = _fill(g, .235, .078, .029)
-    albedo = _blend(albedo, _rgb(.385, .128, .036), smoothstep(-.1, .5, mottle + .3 * blotch))
-    albedo = _blend(albedo, _rgb(.125, .049, .028), smoothstep(.0, .55, -mottle - .4 * blotch))
-    albedo = _blend(albedo, _rgb(.37, .135, .042), .55 * run)
+    height = -.0055 * dish + .0019 * bead * (1 + .25 * ripple) - .0011 * np.exp(-((near - .011) / .006) ** 2) + .00025 * mottle - .0006 * chip + .00006 * fine
+    albedo = _fill(g, .150, .062, .032)
+    albedo = _blend(albedo, _rgb(.245, .103, .043), smoothstep(-.1, .5, mottle + .3 * blotch))
+    albedo = _blend(albedo, _rgb(.090, .045, .032), smoothstep(.0, .55, -mottle - .4 * blotch))
+    albedo = _blend(albedo, _rgb(.29, .135, .058), .55 * run)
     albedo *= (1 + .16 * fine)[..., None]
-    hold = .42 * blotch + .42 * mottle + .10 * fine - .85 * weak - .9 * chip - .95 * run - .42 * scuff
+    hold = .16 * blotch + .26 * mottle + .12 * fine - 1.1 * weak - .8 * chip - 1.0 * run - .24 * scuff
     return albedo, height, .84 + .08 * mottle, .9, hold
 
 
@@ -174,7 +175,7 @@ def corrugated(g):
     run = _runs(np.float32(source * smoothstep(-.35, .3, g.fbm(110, 3, 313, 1))), .22 / g.texel)
     height = .017 * wave * (1 - .25 * dent) + .0022 * (1 - lap) + .0016 * screw - .0025 * g.line(side, .002) + .0002 * mottle
     zinc = _fill(g, .40, .41, .42) * (1 + .10 * mottle + .05 * fine)[..., None]
-    rust = _blend(_fill(g, .205, .092, .040), _rgb(.095, .052, .036), smoothstep(-.1, .5, mottle))
+    rust = _blend(_fill(g, .165, .076, .036), _rgb(.080, .052, .036), smoothstep(-.1, .5, mottle))
     rusty = smoothstep(.18, .62, run + .55 * broad + .45 * mottle - .05)
     albedo = zinc + (rust - zinc) * rusty[..., None]
     albedo *= (1 - .45 * np.exp(-below / .012) - .35 * g.line(side, .003))[..., None]
@@ -204,13 +205,16 @@ def concrete(g):
     hole = 1 - smoothstep(.010, .016, tie)
     source = np.maximum(np.maximum(crack, .8 * hole), np.exp(-seam / .02) * .7)
     run = _runs(np.float32(source * smoothstep(-.2, .5, g.fbm(80, 3, 434, 2))), .55 / g.texel)
-    height = .0022 * step + .0018 * fin + .0010 * mottle + .0004 * wood - .0032 * pore - .004 * joint - .003 * crack - .012 * hole + .00025 * fine
+    height = .0050 * step + .0028 * fin + .0010 * mottle + .0004 * wood - .0032 * pore - .004 * joint - .003 * crack - .012 * hole + .00025 * fine
     albedo = _fill(g, .425, .415, .392)
     albedo = _blend(albedo, _rgb(.30, .292, .275), .8 * smoothstep(-.1, .55, broad + .5 * mottle))
     albedo = _blend(albedo, _rgb(.56, .555, .535), .55 * smoothstep(.12, .6, -broad + .3 * mottle))
-    albedo = _blend(albedo, _rgb(.185, .178, .160), .50 * run)
+    albedo = _blend(albedo, _rgb(.185, .178, .160), .60 * run)
+    iron = hole * (g.hash(4, 3, 435)[np.floor(g.v * 3).astype(int) % 3, np.floor(g.u * 4).astype(int) % 4] > .55)     # ties cut short rust
+    weep = _runs(np.float32(np.maximum(iron, .5 * crack * smoothstep(.1, .4, -broad))), .16 / g.texel) * smoothstep(-.3, .3, g.fbm(120, 4, 436, 1))
+    albedo = _blend(albedo, _rgb(.29, .150, .070), .55 * weep)
     albedo = _blend(albedo, _rgb(.62, .61, .59), .45 * smoothstep(.3, .7, _runs(np.float32(crack * (broad > .05)), .2 / g.texel)))
-    albedo *= ((1 + .10 * step + .05 * wood + .07 * fine + .06 * mottle) * (1 - .38 * pore) * (1 - .45 * joint) * (1 - .55 * crack) * (1 - .6 * hole))[..., None]
+    albedo *= ((1 + .26 * step + .11 * wood + .07 * fine + .06 * mottle) * (1 - .38 * pore) * (1 - .6 * joint) * (1 - .22 * fin) * (1 - .55 * crack) * (1 - .6 * hole))[..., None]
     return 1.12 * albedo, height, .86 + .05 * mottle - .04 * run, .9, None
 
 
