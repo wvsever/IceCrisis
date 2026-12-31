@@ -7,6 +7,7 @@ import { floeOf, RATE } from '../../common/sim/floes.ts';
 import { ADULT } from '../../common/sim/walker.ts';
 import { loadModels } from '../../common/view/assets.ts';
 import { BearView } from '../../common/view/bear.ts';
+import { weather } from '../../common/view/coat.ts';
 import { Stage } from '../../common/view/stage.ts';
 import { swellAt } from '../../common/view/swell.ts';
 import { openGraphics, type Requested } from '../../ice-race/src/view/renderer.ts';
@@ -27,6 +28,9 @@ const CASES: Record<string, Case> = {
   crack: { from: 60, when: (s) => s.bears.findIndex((b, n) => { const f = s.out[n] ? null : floeOf(s.field, b.on); return !!f?.crack && f.due - s.tick < 90; }), far: 7.4, pitch: 0.45, turn: 0 },
   storm: { from: 200, when: alive, far: 7.4, pitch: 0.28, turn: 0 },
   above: { from: 30, when: alive, far: 46, pitch: 0.75, turn: 0 },
+  afloat: { from: 40, when: (s) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === 'swim' && b.since > 20), far: 5, pitch: 0.3, turn: 0.9, wait: 1 },
+  wet: { from: 40, when: mode('climb'), far: 4.6, pitch: 0.2, turn: 2.3, wait: 90 },
+  tracks: { from: 30, when: (s) => s.bears.findIndex((b, n) => !s.out[n] && Math.hypot(b.vx, b.vz) > 4 && floeOf(s.field, b.on)?.r! > 7), far: 7.4, pitch: 0.5, turn: 2.8, wait: 30 },
   low: { from: 9, when: alive, far: 11, pitch: 0.02, turn: 1.2 },
 };
 const chosen = CASES[query.get('case') ?? 'start']!;
@@ -35,18 +39,24 @@ async function show() {
   const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested), models = await loadModels(), stage = new Stage(graphics.renderer, sun);
   const { furnish } = await import('../src/view/scenery.ts'); await furnish(stage, models);
   const s = newSurvival(SEED, 8), bots = s.bears.map((_, n) => newBot(SEED, n)), run = () => step(s, bots.map((b, n) => think(b, s, n)));
-  while (s.tick < chosen.from * RATE) run(); let who = chosen.when(s); while (who < 0 && !s.over) { run(); who = chosen.when(s); } if (who < 0) throw new Error('No such moment');
+  // The bears are seen from some time before, as water, snow and footprints stay with them.
+  const views = s.bears.map(() => new BearView(models.bear, SIZE, true)); views.forEach((v) => stage.scene.add(v.root));
+  const storm = () => Math.min(0.72, Math.max(0.08, s.tick / RATE / 280)), eye = new Vector3(), live = () => {
+    now = 100 + s.tick / RATE; weather.storm = storm(); stage.ice.update(s.field, s.tick, now, 1 / RATE, false); stage.ice.root.updateMatrixWorld();
+    s.bears.forEach((w, n) => { const v = views[n]!, f = w.on ? floeOf(s.field, w.on) : null; v.root.visible = !(s.out[n] && s.tick - s.out[n]! > 90); v.update(w, w, f ? stage.ice.bob(s.field, f, s.tick, now) : w.mode === 'air' ? 0 : swellAt(w.x, w.z, now), ADULT.climb, 1 / RATE); if (v.root.visible) stage.tracks.follow(v, w, SIZE, stage.ice, s.field, s.tick, 1 / RATE); });
+    stage.tracks.update(s.field, stage.ice, s.tick, now, eye);
+  }; let now = 0;
+  const past = () => { run(); if (s.tick > (chosen.from - 30) * RATE) live(); };
+  while (s.tick < chosen.from * RATE) past(); let who = chosen.when(s); while (who < 0 && !s.over) { past(); who = chosen.when(s); } if (who < 0) throw new Error('No such moment');
+  views.forEach((v, n) => { v.coat.closely = n === who; });
   // The last two seconds are lived through, so the bears are in their stride and the ice shows what happened to it.
-  const views = s.bears.map((_, n) => new BearView(models.bear, SIZE, n === who)); views.forEach((v) => stage.scene.add(v.root));
-  const camera = new PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2200), focus = new Vector3(), storm = () => Math.min(0.72, Math.max(0.08, s.tick / RATE / 280)), end = s.tick + (chosen.wait ?? 90); let now = 0;
-  const live = () => {
-    now = 100 + s.tick / RATE; stage.ice.update(s.field, s.tick, now, 1 / RATE, false);
-    s.bears.forEach((w, n) => { const v = views[n]!, f = w.on ? floeOf(s.field, w.on) : null; v.root.visible = !(s.out[n] && s.tick - s.out[n]! > 90); v.update(w, w, f ? stage.ice.bob(s.field, f, s.tick, now) : w.mode === 'air' ? 0 : swellAt(w.x, w.z, now), ADULT.climb, 1 / RATE); });
+  const camera = new PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2200), focus = new Vector3(), end = s.tick + (chosen.wait ?? 90);
+  const look = () => {
     const b = s.bears[who]!, yaw = chosen.turn === -99 ? Math.atan2(sun.x, sun.z) + 0.25 : b.yaw + chosen.turn; focus.set(b.x, Math.max(0.2, b.y * 0.45 + 0.3) + (chosen.far < 5 ? 0.55 : 1.05), b.z);
     camera.position.set(focus.x - Math.sin(yaw) * Math.cos(chosen.pitch) * chosen.far, Math.max(0.75, focus.y + Math.sin(chosen.pitch) * chosen.far), focus.z - Math.cos(yaw) * Math.cos(chosen.pitch) * chosen.far);
-    camera.lookAt(focus.x + Math.sin(yaw) * 1.5, focus.y, focus.z + Math.cos(yaw) * 1.5); camera.updateMatrixWorld(); stage.update(now, 1 / RATE, camera, focus, storm(), 1);
+    camera.lookAt(focus.x + Math.sin(yaw) * 1.5, focus.y, focus.z + Math.cos(yaw) * 1.5); camera.updateMatrixWorld(); stage.update(now, 1 / RATE, camera, focus, storm(), 1); eye.copy(camera.position);
   };
-  live(); while (s.tick < end) { run(); live(); }
+  live(); look(); while (s.tick < end) { run(); live(); look(); }
   graphics.renderer.setPixelRatio(1); graphics.renderer.setSize(innerWidth, innerHeight, false);
   const draw = () => stage.render(camera);
   await graphics.renderer.compileAsync(stage.scene, camera); let times: number[] = [];

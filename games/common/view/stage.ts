@@ -8,6 +8,8 @@ import { Bursts, Snow } from './drops.ts';
 import { finished, haze, hazeColor } from './finish.ts';
 import { IceView } from './ice.ts';
 import { seaTime } from './swell.ts';
+import { weather } from './coat.ts';
+import { Tracks } from './tracks.ts';
 import { waterMaterial } from './water.ts';
 
 /** Sky, light, sea, ice and snow: what both games have around their bears. */
@@ -15,6 +17,7 @@ export class Stage {
   readonly scene = new Scene(); readonly ice = new IceView(NOISE); readonly snow = new Snow(); readonly bursts = new Bursts(); readonly scenery = new Group();
   private readonly sun = new DirectionalLight(0xffe0b8, 3.1); private readonly fill = new HemisphereLight(0xc8e0f2, 0x6d97a8, 0.75); private readonly direction: Vector3; private readonly sky: ReturnType<typeof skyMaterial>; private readonly dome: Mesh; private readonly cloud: Mesh; private readonly grey = uniform(0); private readonly sea: Mesh;
   private readonly renderer: WebGPURenderer;
+  /** What bears leave in the snow and in the air. */ readonly tracks: Tracks;
   constructor(renderer: WebGPURenderer, direction: Vector3) {
     this.renderer = renderer;
     this.direction = direction.clone().normalize(); const { scene, sun } = this;
@@ -28,6 +31,7 @@ export class Stage {
     this.sea = new Mesh(new PlaneGeometry(1400, 1400, 280, 280), waterMaterial(NOISE)); this.sea.rotation.x = -Math.PI / 2; this.sea.receiveShadow = true;
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 190 });
     scene.add(this.dome, this.cloud, this.sea, sun, sun.target, this.fill, this.ice.root, this.snow.sprite, this.bursts.root, this.scenery);
+    this.tracks = new Tracks(this.direction); scene.add(this.tracks.root);
   }
   /** Icebergs that stand still: x, z, size and turn of each. */
   bergs(models: Models, places: readonly (readonly [number, number, number, number])[]) {
@@ -35,6 +39,7 @@ export class Stage {
   }
   /** `storm` is 0 to 1. */
   update(seconds: number, passed: number, camera: PerspectiveCamera, focus: Vector3, storm: number, quality: number) {
+    weather.storm = storm;
     seaTime.value = seconds; this.sky.time.value = seconds; haze.value = 0.0022 + storm * storm * 0.013;
     this.sun.intensity = 3.1 - storm * 1.9; this.fill.intensity = 0.75 + storm * 0.5; this.snow.set(storm, quality); this.bursts.update(passed); this.dome.position.copy(camera.position); this.cloud.position.copy(camera.position); this.grey.value = Math.min(0.96, storm * 1.15);
     // In steps of its own squares, so the waves do not swim along with the camera.

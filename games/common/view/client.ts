@@ -173,6 +173,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
       const id = `${n}:${a.size}:${n === mine}`; let v = views.get(id); if (!v) { for (const [k, o] of views) if (k.startsWith(`${n}:`)) { stage!.scene.remove(o.root); views.delete(k); } v = new BearView(models!.bear, a.size, n === mine || (!live && n === 0)); views.set(id, v); stage!.scene.add(v.root); }
       v.root.visible = !a.hidden; if (a.hidden) return; const w = a.walker, p = poseOf(n), near = clamp(1.2 - Math.hypot(p.x - camera.position.x, p.z - camera.position.z) / 34, 0, 1);
       v.update(w, p, lift(w), a.climbs, seconds);
+      stage!.tracks.follow(v, w, a.size, stage!.ice, field, tick, seconds);
       if (v.stepped && w.mode === 'ground') { if (n === mine) sound.play('step', near); if (Math.hypot(w.vx, w.vz) > 4 && near > 0.3) stage!.bursts.add(p.x, TOP + 0.03, p.z, 0.22, true); }
       const inWater = w.mode === 'swim' || w.mode === 'out'; if (inWater && wet[n] === false) { stage!.bursts.add(p.x, 0, p.z, 1.3); sound.play('splash', near); } wet[n] = inWater;
     });
@@ -191,8 +192,8 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     const wide = get('menu').hidden || innerWidth < 900 ? 0 : get('menu').clientWidth; if (wide) camera.setViewOffset(innerWidth + wide, innerHeight, 0, 0, innerWidth, innerHeight); else if (camera.view) camera.clearViewOffset();
 
     // Another match has other ice, though its floes may have the same numbers.
-    const owner = live ? pilot : null; if (owner !== shownFor) { stage.ice.clear(); shownFor = owner; }
-    stage.ice.update(field, tick, now, seconds, calm); stage.update(now, seconds, camera, focus, game.storm(world), quality); sound.storm(game.storm(world));
+    const owner = live ? pilot : null; if (owner !== shownFor) { stage.ice.clear(); stage.tracks.clear(); shownFor = owner; }
+    stage.ice.update(field, tick, now, seconds, calm); stage.tracks.update(field, stage.ice, tick, now, camera.position); stage.update(now, seconds, camera, focus, game.storm(world), quality); sound.storm(game.storm(world));
     for (const t of tags.values()) t.used = false; placed = [];
     if (now > boxesDue) { boxesDue = now + 0.5; boxes = ['top', 'side', 'low'].map((id) => get(id).getBoundingClientRect()).filter((b) => b.width > 0); }
     const scene: Scene<W, R> = { world, room, mine, watched, models, stage, sound, seconds, now, pose: poseOf, player: (n) => room?.players.find((p) => p.id === room!.slots[n]), lift, tag, big };
@@ -223,7 +224,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.bursts.add(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6); };
     s.ice.onCrack = (x, z) => sound.play('crack', clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 45, 0, 1) * 0.8);
     // Everything that may appear is made ready first, so nothing holds up the game later.
-    const bears = game.actors(demo).slice(0, 2).map((a, n) => { const v = new BearView(m.bear, a.size, n === 0); s.scene.add(v.root); return v; }); s.ice.update(game.field(demo), 0, 0, 0, true); s.update(0, 0, camera, focus, 0.5, 1); s.bursts.add(0, 0, 0, 1);
+    const bears = game.actors(demo).slice(0, 2).map((a, n) => { const v = new BearView(m.bear, a.size, n === 0); s.scene.add(v.root); return v; }); s.ice.update(game.field(demo), 0, 0, 0, true); s.tracks.update(game.field(demo), s.ice, 0, 0, camera.position); s.update(0, 0, camera, focus, 0.5, 1); s.bursts.add(0, 0, 0, 1);
     await prepare(g.renderer, s.scene, camera, s.scene); for (const v of bears) s.scene.remove(v.root);
     stage = s; models = m;
   }
