@@ -1,5 +1,7 @@
 # AF-R01: Move the 3D Factory out of Arctic Leap
 
+**State.** Steps 0 to 4b merged, the code is in `3d-factory/`. Left: step 7 of the [plan](../../../3d-factory/docs/extraction-plan.md#steps), after AF-R03 and AF-R04.
+
 **Objective.** The code of the 3D Factory lives in `3d-factory/`, no game or other factory depends on its old place, and no asset has changed.
 
 **Why.** The factory makes models for all five games but sits inside one of them. The two depend on each other, and the 2D artwork checks even import one of its files, so a careless move would turn every pull request red.
@@ -65,4 +67,4 @@ Not yours:
 - Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
 - No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
 - Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
-- When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.
+- Keep the line "State" at the top of this page true, in the same pull request as the work. Leave the table of the [programme](../README.md) alone. Update a [register](../registers.md) only when a line there became wrong.
