@@ -31,6 +31,10 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test(AR01_TEST, async ({ browser },
     expect(result.replacementDevice).toBe(true);
     expect(result.replacement).toMatchObject({ phase: 'ready', reservedBytes: 0, resourceCount: 0 });
     expect(result.fallbackCompute).toBe(false);
+    expect(result.schedule.value).toBe(159);
+    expect(result.schedule.order).toEqual(['add','multiply']);
+    expect(result.scheduleValidation).toBeNull();
+    expect(result.scheduleDisposed.reservedBytes).toBe(0);
     expect(result.draw.direct).toEqual([255,0,0,255]);
     expect(result.draw.indexed).toEqual([255,0,0,255]);
     expect(result.draw.zeroInstances).toEqual([0,0,0,255]);
@@ -40,7 +44,7 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test(AR01_TEST, async ({ browser },
     const path = info.outputPath('ar01-native-compute.json');
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, JSON.stringify({ head: process.env.HEAD_SHA ?? null, requested: 'webgpu',
-      browser: browser.version(), environment: 'software CI; CPU submit time and logical reservations, not GPU timings or VRAM', result, errors }, null, 2));
+      browser: browser.version(), environment: 'software CI; native pass timestamps where available, CPU submit time separately, logical reservations not VRAM or hardware performance', result, errors }, null, 2));
     await info.attach(AR01_WITNESS, { path, contentType: 'application/json' });
     await page.close();
     await server.close();
