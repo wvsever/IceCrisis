@@ -5,6 +5,7 @@ import { FILM_SHOULDER } from './film';
 import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 import { valueNoise2D } from './shaders/noise';
+import { crepuscularFactorNode, shaftGain } from './shaders/crepuscular';
 import { cloudSlabCoverageNode, cloudSlabOpacityNode, cloudSlabSteps } from './shaders/cloud-slab';
 import { daylightHazeNode } from './shaders/atmosphere';
 import { combineMistNode, seaMistOpacityNode } from './shaders/sea-mist';
@@ -98,7 +99,8 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   const d = direction;
   const octaves = cloudOctaves(cloudDetail);
   const h = d.y.max(0);
-  const mu = d.dot(vec3(light.sun.direction.x, light.sun.direction.y, light.sun.direction.z));
+  const source = vec3(light.sun.direction.x, light.sun.direction.y, light.sun.direction.z);
+  const mu = d.dot(source);
   const s = mu.max(0);
   const response = atmosphericResponseNode(h, mu);
   const clear = mix(mix(rgb(light.sky.horizon), rgb(light.sky.middle), h.mul(-8).exp().oneMinus()),
@@ -141,7 +143,13 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   const celestial = light.night && nightOptions
     ? nodeNightRadiance(d, s, light.night, cloudDetail, nightOptions).mul(transmission)
     : vec3(0, 0, 0);
-  return mix(upper.add(disc).add(celestial), rgb(lowerSkyRadiance(light)), smoothstep(-0.04, 0, d.y).oneMinus());
+  // Match dome and indirect bake; the analytic water path requests detail 0–2
+  // and therefore never evaluates this optional directional approximation.
+  const gain = shaftGain(light.name, cloudDetail);
+  const shafts = gain > 0
+    ? rgb(light.sky.glow).mul(crepuscularFactorNode(d, source, transmission, layeredStrength)).mul(gain)
+    : vec3(0, 0, 0);
+  return mix(upper.add(disc).add(celestial).add(shafts), rgb(lowerSkyRadiance(light)), smoothstep(-0.04, 0, d.y).oneMinus());
 }
 
 /** Scene-level aerial perspective, without a post-processing pass or depth texture.
