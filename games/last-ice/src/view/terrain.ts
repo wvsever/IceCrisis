@@ -146,17 +146,19 @@ export function surface(mass: Mass, look: SurfaceLook): BufferGeometry[] {
     p[side < 2 ? 0 : side < 4 ? 1 : 2] += side % 2 === 0 ? 0.05 : -0.05; return p;
   };
   // Points first, so that edges can be rounded and normals agree where two parts of the drawing meet.
-  const ids = new Map<number, number>(), points: number[] = [], air: number[] = [], stiff: number[] = [], faces: { name: string; v: [number, number, number, number] }[] = [];
+  const ids = new Map<number, number>(), /** Where each place went in `points`. */ hung = new Map<P3, number>(), points: number[] = [], air: number[] = [], stiff: number[] = [], faces: { name: string; v: [number, number, number, number] }[] = [];
   for (const [side, corners] of quads) {
     const c = corners[0]!, name = look.part ? look.part(front(side, corners)) : `${Math.floor(X.at[c[0]!]! / 28)},${Math.floor(Z.at[c[2]!]! / 28)}`;
     const v = corners.map(([i, j, k]) => {
       const id = key(i!, j!, k!) * 6 + (plain ? side : 0); let at = ids.get(id);
-      if (at === undefined) { const p = place(i!, j!, k!); at = points.length / 3; points.push(...p.at); air.push(...p.air); ids.set(id, at); stiff.push((touching.get(key(i!, j!, k!))! >> 2) & 1 ? 3 : (f => (f & 3) && (f & 48))(touching.get(key(i!, j!, k!))!) ? 9 : 4); }
+      if (at === undefined) { const p = place(i!, j!, k!); at = points.length / 3; hung.set(p.at, points.length); points.push(...p.at); air.push(...p.air); ids.set(id, at); stiff.push((touching.get(key(i!, j!, k!))! >> 2) & 1 ? 3 : (f => (f & 3) && (f & 48))(touching.get(key(i!, j!, k!))!) ? 9 : 4); }
       return at;
     });
     faces.push({ name, v: v as [number, number, number, number] });
   }
   if (soft) relax(points, faces.map((f) => f.v), stiff, 9);
+  // Rounding moves an edge by centimetres, but the open one along the top by metres: icicles go with it, or they would hang in the air.
+  for (const s of [...(look.eaves ?? []), ...(look.lips ?? [])]) { const n = hung.get(s.at); if (n === undefined) continue; const now: P3 = [points[n]!, points[n + 1]!, points[n + 2]!]; if (Math.hypot(now[0] - s.at[0], now[1] - s.at[1], now[2] - s.at[2]) > LOOSE) s.at = now; }
   const count = points.length / 3, turned = new Float32Array(count * 3);
   for (const { v: [a, b, c, d] } of faces) {
     const ex = points[c * 3]! - points[a * 3]!, ey = points[c * 3 + 1]! - points[a * 3 + 1]!, ez = points[c * 3 + 2]! - points[a * 3 + 2]!, fx = points[d * 3]! - points[b * 3]!, fy = points[d * 3 + 1]! - points[b * 3 + 1]!, fz = points[d * 3 + 2]! - points[b * 3 + 2]!;
@@ -185,6 +187,8 @@ function relax(points: number[], faces: readonly (readonly number[])[], /** Roun
     for (let p = 0; p < n; p++) { const c = many[(p / 3) | 0]!; if (c && t < rounds[(p / 3) | 0]!) points[p] = points[p]! * 0.5 + (sum[p]! / c) * 0.5; }
   }
 }
+/** Metres from the drawn ice at which an icicle is seen to hang loose. */
+const LOOSE = 0.5;
 const BESIDE = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const REACH = [0.45, 1.1, 2.2, 3.8], ROOF = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]] as const;
 
