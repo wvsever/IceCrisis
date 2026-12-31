@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { faults, look } from '../../../arctic-engine/debug/picture.ts';
+import { examine } from '../../../arctic-engine/e2e/pictures.ts';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '../../..');
 const { size, parts } = JSON.parse(readFileSync(join(here, 'views.json'), 'utf8'));
@@ -27,7 +27,6 @@ const trials = { VITE_ICE_RACE_TRIALS: '1' };
 
 /** A page of a browser, to read pictures with. */
 const reader = async () => { const { chromium } = createRequire(join(root, 'games/ice-race/package.json'))('@playwright/test'), browser = await chromium.launch(); return { browser, page: await browser.newPage() }; };
-const text = (file) => readFileSync(file).toString('base64');
 /** With what the scripts of the games say they drew. They write it down in different places. */
 function drawnWith(folder) {
   const said = new Set(readdirSync(folder).filter((f) => f.endsWith('.json') && f !== 'part.json').flatMap((f) => { const d = JSON.parse(readFileSync(join(folder, f), 'utf8')); return d.backend?.actual ?? d.info?.backend ?? d.graphics?.backend ?? d.pictures?.map((p) => p.backend ?? d.backend) ?? null; }));
@@ -37,8 +36,7 @@ function drawnWith(folder) {
 async function wrong(page, folder) {
   const [width, height] = size.split('x').map(Number), backend = drawnWith(folder), found = [];
   for (const file of readdirSync(folder).filter((f) => f.endsWith('.png'))) {
-    const seen = await page.evaluate(`(async (look, png) => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); return { width: i.width, height: i.height, ...look(c.getImageData(0, 0, i.width, i.height)) }; })(${look}, '${text(join(folder, file))}')`);
-    found.push(...faults({ ...seen, backend }, { width, height, backend: 'webgpu' }).map((f) => `${file} ${f}`));
+    found.push(...(await examine(page, readFileSync(join(folder, file)), backend, { width, height, backend: 'webgpu' })).map((f) => `${file} ${f}`));
   }
   return found;
 }
@@ -83,7 +81,7 @@ if (what === 'build') {
       if (p.width !== q.width || p.height !== q.height) return 'another size'; let any = 0, clear = 0, most = 0, box = [1e9, 1e9, -1, -1];
       for (let n = 0; n < p.data.length; n += 4) { const d = Math.max(...[0, 1, 2].map((k) => Math.abs(p.data[n + k] - q.data[n + k]))); if (!d) continue; any++; if (d > 8) clear++; most = Math.max(most, d); const at = n / 4, u = at % p.width, v = (at - u) / p.width; box = [Math.min(box[0], u), Math.min(box[1], v), Math.max(box[2], u), Math.max(box[3], v)]; }
       const all = p.data.length / 4; return any <= 10 && most <= 1 ? { hair: `${any} points of ${all}, by 1 of 255` } : any ? `${(any / all * 100).toFixed(2)}% of the points, ${(clear / all * 100).toFixed(2)}% by more than 8 of 255, at most ${most}, within ${box}` : 'the same picture in another file';
-    }, [a, b].map((d) => text(join(d, name))));
+    }, [a, b].map((d) => readFileSync(join(d, name)).toString('base64')));
     // Drawing in software on several cores does not always round the last step the same way.
     if (seen.hair) { other--; equal++; console.log('nearly  ', name, seen.hair); } else console.log('DIFFERS ', name, seen);
   }

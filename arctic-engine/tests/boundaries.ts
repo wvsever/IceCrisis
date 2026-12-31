@@ -27,8 +27,8 @@ export function imports({ path, text }: Source): string[] {
 }
 
 const ENGINE = 'arctic-engine/', inEngine = (p: string) => p.startsWith(ENGINE), moduleOf = (p: string) => p.slice(ENGINE.length).split('/')[0]!;
-/** Tests and settings may use any package. */
-const isTool = (p: string) => !p.slice(ENGINE.length).includes('/') || moduleOf(p) === 'tests';
+/** Tests, the tools for them and settings may use any package. No module may use them. */
+const TOOLS = ['tests', 'e2e'], isTool = (p: string) => !p.slice(ENGINE.length).includes('/') || TOOLS.includes(moduleOf(p));
 
 const PURE = ['core', 'sim'], RULES = [...PURE, 'net', 'server'], SCENES = ['water', 'ice', 'land', 'sky', 'light', 'creatures', 'effects', 'visibility'];
 /** From below to above. A module uses its own layer and those below; see docs/architecture.md. */
@@ -37,6 +37,7 @@ const layerOf = (module: string) => LAYERS.findIndex((l) => l.includes(module));
 /** Whether files in module `a` may import from module `b`. */
 export function mayUse(a: string, b: string): boolean {
   if (a === b || b === 'contracts') return true;
+  if (TOOLS.includes(b)) return false;
   // The browser must not get the server, and what the scenes share is passed in by the game.
   if (b === 'server' || (SCENES.includes(a) && SCENES.includes(b))) return false;
   if (a === 'net') return PURE.includes(b);

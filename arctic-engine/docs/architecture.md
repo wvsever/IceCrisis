@@ -23,7 +23,7 @@ net  server                                          messages, prediction, rooms
 core  sim                                            pure: no browser, no three, no clock
 ```
 
-A module may use its own layer and the layers below it. Two exceptions make the server possible: `net` and `server` use only `core` and `sim`, and `core` and `sim` use nothing else. Modules in `scenes` do not import each other; what they share, such as the sun, the wind or the height of the water, is passed in by the game. All may use the types in `contracts/`. A [test](../tests/boundaries.test.ts) checks this.
+A module may use its own layer and the layers below it. Two exceptions make the server possible: `net` and `server` use only `core` and `sim`, and `core` and `sim` use nothing else. Modules in `scenes` do not import each other; what they share, such as the sun, the wind or the height of the water, is passed in by the game. All may use the types in `contracts/`. A [test](../tests/boundaries.test.ts) checks this. [`e2e/`](../e2e/README.md) is outside the layers: it holds the tools for browser checks, which run in Node, and no module may use it.
 
 ## Modules
 

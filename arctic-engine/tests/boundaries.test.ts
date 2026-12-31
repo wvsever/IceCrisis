@@ -51,6 +51,6 @@ describe('the check itself', () => {
   it('knows the layers', () => {
     for (const [a, b] of [['sky', 'tsl'], ['tsl', 'gpu'], ['picture', 'sky'], ['debug', 'picture'], ['server', 'net'], ['net', 'core'], ['water', 'sim'], ['core', 'contracts']] as const) { expect(mayUse(a, b), `${a} ${b}`).toBe(true); expect(mayUse(b, a), `${b} ${a}`).toBe(false); }
     expect(mayUse('core', 'sim')).toBe(true);
-    for (const [a, b] of [['picture', 'server'], ['server', 'tsl'], ['net', 'server'], ['water', 'sky'], ['camera', 'gpu']] as const) expect(mayUse(a, b), `${a} ${b}`).toBe(false);
+    for (const [a, b] of [['picture', 'server'], ['server', 'tsl'], ['net', 'server'], ['water', 'sky'], ['camera', 'gpu'], ['debug', 'e2e']] as const) expect(mayUse(a, b), `${a} ${b}`).toBe(false);
   });
 });
