@@ -214,6 +214,12 @@
         ".github/workflows/action-pilot-reference.yml"
       ]
     },
+    "bear-review": {
+      "paths": [
+        "games/arctic-leap/development/assets/**",
+        ".github/workflows/bear-review.yml"
+      ]
+    },
     "arctic-leap-structural": {
       "paths": [
         "games/arctic-leap/**",

@@ -1,5 +1,6 @@
 name: Last Ice
 on:
+  workflow_call: # by the daily run
   pull_request:
     paths:
       - 'games/last-ice/**'
@@ -8,9 +9,9 @@ on:
 permissions:
   contents: read
 env:
-  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 concurrency:
-  group: last-ice-${{ github.event.pull_request.number }}
+  group: last-ice-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 jobs:
   test:

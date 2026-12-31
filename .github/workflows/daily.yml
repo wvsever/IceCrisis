@@ -1,0 +1,59 @@
+name: Daily run of all games
+# Pull requests are tested alone. This tests what they are together, once a day and only if main changed since the last run that passed.
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: daily
+jobs:
+  changed:
+    name: Look for changes on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/daily.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq .total_count)"
+          if [ "$passed" = 0 ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then run=true; else run=false; fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+  games-on-foot:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/games-on-foot.yml
+  ice-race:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/ice-race.yml
+  last-ice:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/last-ice.yml
+  arctic-leap:
+    # After the others, so that pull requests find free runners.
+    needs: [changed, games-on-foot, ice-race, last-ice]
+    if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
+    uses: ./.github/workflows/arctic-leap-game.yml
+  result:
+    name: All games passed
+    needs: [changed, games-on-foot, ice-race, last-ice, arctic-leap]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RUN: ${{ needs.changed.outputs.run }}
+          RESULTS: ${{ needs.changed.result }} ${{ needs.games-on-foot.result }} ${{ needs.ice-race.result }} ${{ needs.last-ice.result }} ${{ needs.arctic-leap.result }}
+        # A game that failed, was cancelled or did not run is not a pass.
+        run: |
+          echo "$RESULTS"
+          if [ "$RUN" = false ]; then test "$RESULTS" = "success skipped skipped skipped skipped"
+          else test "$RESULTS" = "success success success success success"; fi

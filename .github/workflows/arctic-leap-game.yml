@@ -1,5 +1,6 @@
 name: Arctic Leap game QA
 on:
+  workflow_call: # by the daily run
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:

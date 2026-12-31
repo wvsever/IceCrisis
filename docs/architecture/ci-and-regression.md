@@ -61,6 +61,12 @@ Which engine modules a game uses is read from its imports, not kept by hand.
 
 `large-files.yml` refuses what [decision 0006](decisions/0006-large-files-stay-out-of-git.md) keeps out of Git. It looks at all commits of a pull request, because a large file that is deleted again stays in Git.
 
+## Bear experiments and the daily run
+
+`bear-review.yml` reviews any experiment: a folder below `games/arctic-leap/development/assets/` with a `review.sh`, which gets the folder for its evidence as its only argument. A pull request that changes such a folder starts it; by hand it takes the folder as input. A new experiment needs no workflow of its own.
+
+`daily.yml` runs all games together on `main` each night, unless that commit passed before. A game that failed, was cancelled or did not run makes the last job fail.
+
 ## Proving that a move is harmless
 
 | Subject | Proof |
