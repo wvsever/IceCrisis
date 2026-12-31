@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGBAFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Camera, type Material, type Object3D, type Texture,
+  BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGBAFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D, type PerspectiveCamera, type Texture,
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
@@ -7,6 +7,7 @@ import { onRamp, RAMP, type Course, type Ramp } from '../sim/track.ts';
 import { swell, type Fall } from '../sim/calving.ts';
 import type { Sound } from '../sound.ts';
 import { breathe } from './breathe.ts';
+import { drift } from './drift.ts';
 import { finished, SUN } from './film.ts';
 import { roomAt } from './calving.ts';
 import { SUNWARD } from './frozen.ts';
@@ -15,6 +16,7 @@ import { chunk, pancake, plate, remnant, value } from './ice-shapes.ts';
 import { COARSE, type Forms, type Models } from './models.ts';
 import { MIRROR, Mirror, wipe } from './mirror.ts';
 import { NOISE, slopeOf } from './noise.ts';
+import { lastPass } from './picture.ts';
 import type { Landscape, Setting } from './setting.ts';
 import { skyMaterial } from './sky.ts';
 import type { Spray } from './spray.ts';
@@ -345,7 +347,7 @@ export class World {
   churn(n: number, x: number, z: number, wide: number, power: number) { this.foam?.churn(n, x, z, wide, power); }
 
   /** Draws the picture. */
-  draw(renderer: WebGPURenderer, camera: Camera) { this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); renderer.render(this.scene, camera); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); const last = lastPass(); if (last) last.draw(this.scene, camera); else renderer.render(this.scene, camera); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
     const waves = falls.filter((f) => f.t > 0 && !f.sea), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
@@ -356,7 +358,7 @@ export class World {
     // A form is used from where the error of its surface is about one point of the picture.
     const sharp = Math.max(1080, height) * 0.93;
     for (const { forms, x, z, size } of this.graded) { const away = Math.hypot(eye.x - x, eye.y, eye.z - z) - size / 2; let k = 0; while (k < COARSE.length && away > COARSE[k]! * size * sharp) k++; forms.forEach((o, n) => { o.visible = n === k; }); }
-    this.sky.time.value = time; this.water.time.value = time;
+    this.sky.time.value = drift.value = time; this.water.time.value = time;
     this.dome.position.copy(eye);
     this.floes.forEach((f, n) => {
       const at = this.afloat[n]!, w = swell(falls, at.x, at.z, at.room), s = Math.sin(f.rotation.y), c = Math.cos(f.rotation.y);
