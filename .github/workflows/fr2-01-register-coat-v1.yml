@@ -1,0 +1,227 @@
+name: FR2-01 register qualified Frost coat DEV revision
+on:
+  push:
+    branches: ['fr2-01/register-coat-v1-runner']
+    paths: ['.github/workflows/fr2-01-register-coat-v1.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: fr2-01-register-coat-v1
+  cancel-in-progress: false
+jobs:
+  register:
+    if: github.ref == 'refs/heads/fr2-01/register-coat-v1-runner'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      BASE: 048a92ec59b1f801585a3364fb02a6eb79e93556
+      SOURCE: db6134deba05133ba88de11af923a29cf07570ee
+      PREVIOUS: 51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d
+      TARGET: fr2-01/frost-coat-dev-v1
+      ARCHIVE_SHA: cc0a59685fad9d24114923867e0da14efba69fa9707fc5d46c05f1850303c93e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Recover original qualified artifact
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BASE"
+          git merge-base --is-ancestor "$SOURCE" "$BASE"
+          printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" | curl --config - --fail --silent --show-error --location \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/wvsever/IceCrisis/actions/artifacts/18308906124/zip" \
+            -o "$RUNNER_TEMP/coat.zip"
+          echo "$ARCHIVE_SHA  $RUNNER_TEMP/coat.zip" | sha256sum --check
+      - name: Verify and publish exact combined master, GLB and derivative in DEV only
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, subprocess, urllib.request, urllib.error, zipfile, struct
+          tmp=pathlib.Path(os.environ["RUNNER_TEMP"])
+          base,source,previous,target=(os.environ[k] for k in ("BASE","SOURCE","PREVIOUS","TARGET"))
+          root="games/arctic-leap/development/assets/polar-bear-cub/"
+          project="games/arctic-leap/"
+          candidate="c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb"
+          master="a1d1396de468a63bbb8e7d9cbbafd9e2dc192b1bbbe4a920abec7576e12f67f4"
+          runtime="493f6f32ec488970f829a7ca326e3072f96830895c18e130dc12a90ecbc556ad"
+          levels="30b4d3642f036560bb3c0045f68a06e34d2ebe9c6c6c5b13f4fe4a32f522d990"
+          old_runtime="c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711"
+          prefix=root+"integration/"+candidate+"/"
+          def require(ok,message):
+              if not ok: raise RuntimeError(message)
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          def git(*args): return subprocess.check_output(["git",*args])
+          def packed(o): return (json.dumps(o,indent=2,ensure_ascii=True)+"\n").encode()
+          def canonical(o): return json.dumps(o,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()
+          def api(method,path,body=None):
+              req=urllib.request.Request("https://api.github.com/repos/wvsever/IceCrisis"+path,
+                  data=json.dumps(body).encode() if body is not None else None,method=method,
+                  headers={"Authorization":"Bearer "+os.environ["GITHUB_TOKEN"],"Accept":"application/vnd.github+json",
+                           "Content-Type":"application/json","X-GitHub-Api-Version":"2022-11-28"})
+              with urllib.request.urlopen(req,timeout=180) as resp: return json.load(resp)
+          require(git("rev-parse","HEAD").decode().strip()==base,"wrong checkout")
+          manifest=json.loads(git("show",base+":"+root+"manifest.json"))
+          require(manifest=={"schemaVersion":1,"id":"polar-bear-cub","stage":"DEV","revision":previous},
+                  "unexpected previous DEV pointer")
+          require(json.loads(git("show",base+":"+root+"integration/"+previous+"/stage.json"))["runtime"]["sha256"]==old_runtime,
+                  "previous runtime identity mismatch")
+          try: api("GET","/git/ref/heads/"+target)
+          except urllib.error.HTTPError as e: require(e.code==404,"unexpected branch lookup error")
+          else: raise RuntimeError("target exists; reconcile instead of overwriting")
+          run=api("GET","/actions/runs/52912673466")
+          require(run["head_sha"]==source and run["conclusion"]=="success","wrong source workflow")
+          z=zipfile.ZipFile(tmp/"coat.zip")
+          require(z.testzip() is None,"archive CRC failure")
+          def read(n): return z.read(n)
+          def parse(n): return json.loads(read(n))
+          qa=parse("combined-qualification.json")
+          require(qa["head"]==source and qa["combinedSha256"]==runtime and qa["registeredFrostSha256"]==old_runtime
+                  and qa["geometry"]["accessorsVerified"]==884 and qa["guard"]["triangles"]==13800
+                  and qa["guard"]["reversed"]==0 and qa["coverage"]["addedTexels"]==510
+                  and qa["coverage"]["rescuedTriangles"]==10 and qa["pairCompatibility"]=="unchanged-interfaces"
+                  and qa["registeredCompatibility"]=="review-required" and not qa["artisticAcceptance"]
+                  and not qa["runtimeAcceptance"],"combined qualification mismatch")
+          report=parse("combined/assembly.json")
+          q=parse("combined/qualification.json")
+          review=parse("combined/combined-review.json")
+          descriptor=parse("combined/"+candidate+"/candidate.json")
+          deriv=parse("combined-levels/levels.json")
+          require(report["head"]==q["head"]==review["head"]==source and review["variant"]=="combined",
+                  "assembly head mismatch")
+          require(q["revision"]==descriptor["revision"]==candidate and q["freshReexport"]
+                  and q["visualReviewVerified"] and not q["published"] and not q["artisticAcceptance"]
+                  and not q["runtimeAcceptance"] and not descriptor["dependencies"],"invalid candidate receipt")
+          require(review["assemblySha256"]==sha(read("combined/assembly.json"))
+                  and review["windingSha256"]==sha(read("combined/winding-review.json"))
+                  and review["guardSha256"]==sha(read("combined/guard-review.json")),"review binding mismatch")
+          files={}
+          for n,d,k in (("master.blend",master,"source"),("model.glb",runtime,"runtime")):
+              b=read("combined/"+candidate+"/"+n)
+              require(sha(b)==d==descriptor[k]["sha256"]==q[k+"Sha256"]==report["files"][n]["sha256"]
+                      and len(b)==report["files"][n]["bytes"],"original bytes mismatch "+n)
+              files[n]=b
+          ident=deriv["identity"]
+          require(ident["sourceRevision"]==candidate and ident["sourceMasterSHA256"]==master
+                  and ident["sourceRuntimeSHA256"]==runtime and ident["derivedLevelsSHA256"]==levels,
+                  "derivative binding mismatch")
+          files["model.levels"]=read("combined-levels/"+levels+".levels")
+          require(sha(files["model.levels"])==levels and len(files["model.levels"])==deriv["levelsBytes"],
+                  "derivative bytes mismatch")
+          historical={}
+          for item in report["componentInputs"]+report["producerInputs"]+report["visualReview"]["renderInputs"]+review["inputs"]:
+              path=item["path"]; digest=item["sha256"]
+              require(path.startswith(project) and sha(git("show",source+":"+path))==digest,
+                      "historical input mismatch: "+path)
+              require(path not in historical or historical[path]==digest,"inconsistent duplicate input")
+              historical[path]=digest
+          # Original renders verified in full. Retain the decisive face pair and clay controls in Git,
+          # plus the original image hash inventories for both complete sets.
+          for v in ("winding-only","combined"):
+              a=parse(v+"/assembly.json")
+              require(a["head"]==source and len(a["visualReview"]["files"])==18,"unexpected image inventory")
+              for name,m in a["visualReview"]["files"].items():
+                  b=read(v+"/renders/"+name)
+                  require(sha(b)==m["sha256"] and len(b)==m["bytes"] and b[:8]==b"\x89PNG\r\n\x1a\n"
+                          and struct.unpack(">II",b[16:24])==(512,512),"render mismatch "+v+"/"+name)
+                  if name in ("face-cards-on.png","face-cards-off.png","face-clay.png"):
+                      files["evidence/"+v+"/"+name]=b
+              if v=="winding-only": files["winding-only-assembly.json"]=read(v+"/assembly.json")
+          for n in ("candidate.json",):
+              files[n]=read("combined/"+candidate+"/"+n)
+          for n in ("assembly.json","qualification.json","combined-review.json","guard-review.json","winding-review.json"):
+              files[n]=read("combined/"+n)
+          for n in ("combined-qualification.json","compatibility.json","registered-compatibility.json"):
+              files[n]=read(n)
+          files["levels.json"]=read("combined-levels/levels.json")
+          files["registration-inputs.json"]=packed({
+              "schemaVersion":1,"assemblyCommit":source,"registrationBase":base,
+              "previousStageRevision":previous,"assemblyRun":52912673466,"artifactId":18308906124,
+              "archiveSHA256":os.environ["ARCHIVE_SHA"],"historicalInputs":[{"path":p,"sha256":d} for p,d in sorted(historical.items())],
+              "comparison":"same-head winding-only vs winding plus atlas; registered comparison remains review-required",
+              "offlineImagesVerified":36,"offlineImagesRetained":6,"runtimeAcceptance":False,"artisticAcceptance":False})
+          def blob(b):
+              expected=hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest()
+              require(api("POST","/git/blobs",{"encoding":"base64","content":base64.b64encode(b).decode()})["sha"]==expected,
+                      "uploaded blob identity mismatch")
+              response=api("GET","/git/blobs/"+expected)
+              require(response["encoding"]=="base64" and base64.b64decode(response["content"])==b,"blob readback mismatch")
+              return expected
+          def commit(parent,contents,message):
+              tree=api("GET","/git/commits/"+parent)["tree"]["sha"]
+              entries=[{"path":p,"mode":"100644","type":"blob","sha":blob(b)} for p,b in sorted(contents.items())]
+              new_tree=api("POST","/git/trees",{"base_tree":tree,"tree":entries})["sha"]
+              made=api("POST","/git/commits",{"message":message,"tree":new_tree,"parents":[parent]})["sha"]
+              observed=api("GET","/git/commits/"+made)
+              require(observed["tree"]["sha"]==new_tree and observed["parents"][0]["sha"]==parent,"commit mismatch")
+              t=api("GET","/git/trees/"+new_tree+"?recursive=1")
+              require(not t["truncated"],"tree truncated")
+              paths={e["path"]:e for e in t["tree"]}
+              for e in entries:
+                  actual=paths[e["path"]]
+                  require(actual["sha"]==e["sha"] and actual["type"]=="blob" and actual["mode"]=="100644","path readback mismatch")
+              return made
+          snapshot=commit(base,{prefix+n:b for n,b in files.items()},"FR2-01: preserve qualified combined Frost coat bytes and evidence")
+          def ref(n): return {"commit":snapshot,"path":prefix+n,"sha256":sha(files[n])}
+          deps=[ref(n) for n in sorted(files) if n not in ("master.blend","model.glb")]
+          deps += [{"commit":source,"path":p,"sha256":d} for p,d in sorted(historical.items()) if p.startswith(root)]
+          record={"schemaVersion":1,"id":"polar-bear-cub","stage":"DEV","source":ref("master.blend"),
+                  "runtime":ref("model.glb"),"dependencies":deps,"rigVersion":"PB-06 1.0.0; 37 joints",
+                  "animationVersion":"PB-06 canonical ten clips; exact producer "+source,
+                  "exporter":descriptor["exporter"],"author":descriptor["author"],"license":descriptor["license"],
+                  "provenance":descriptor["provenance"]+" Exact qualified #841 run 52912673466 artifact 18308906124; prior DEV "+previous+
+                    "; winding-only pair unchanged interfaces; registered comparison review-required. Historical inputs and original image digests retained. DEV only.",
+                  "commands":["Checkout "+source+"; Blender 4.5.14 -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 -P "+
+                    root+"fr2-01-coat-integration-v1/review.py -- --head "+source+" --variant combined --out /tmp/coat/combined",
+                    "Same checkout: generate winding-only control; qualify via review.py --head "+source+" --out /tmp/coat --blender /verified/blender",
+                    "node "+project+"factory/derive_lods.cjs CANDIDATE_DIR OUTPUT_DIR; node "+project+"factory/derive_lods.cjs verify CANDIDATE_DIR OUTPUT_DIR"],
+                  "changedRegions":["guard-relief-v4","guard-winding-v5","localized throat atlas coverage-v1; three coat images"]}
+          record["revision"]=sha(canonical(record))
+          selection=commit(snapshot,{root+"integration/"+record["revision"]+"/stage.json":packed(record),
+                        root+"manifest.json":packed({**manifest,"revision":record["revision"]})},
+                        "FR2-01: register combined Frost coat as immutable DEV selection")
+          api("POST","/git/refs",{"ref":"refs/heads/"+target,"sha":selection})
+          require(api("GET","/git/ref/heads/"+target)["object"]["sha"]==selection,"branch readback mismatch")
+          receipt={"snapshotCommit":snapshot,"selectionCommit":selection,"stageRevision":record["revision"],
+                   "masterSHA256":master,"runtimeSHA256":runtime,"levelsSHA256":levels,"previousRevision":previous,
+                   "sourceCommit":source,"archiveSHA256":os.environ["ARCHIVE_SHA"],"branch":target}
+          (tmp/"coat-registration.json").write_bytes(packed(receipt))
+          print(json.dumps(receipt,indent=2))
+          PY
+      - name: Validate published revision and clean isolated DEV build
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "refs/heads/$TARGET"
+          sel="$(jq -er .selectionCommit "$RUNNER_TEMP/coat-registration.json")"
+          rev="$(jq -er .stageRevision "$RUNNER_TEMP/coat-registration.json")"
+          git merge-base --is-ancestor "$sel" FETCH_HEAD
+          node games/arctic-leap/factory/polar_bear_stages.cjs DEV "$sel" | tee "$RUNNER_TEMP/coat-stage.json"
+          jq -e --arg rev "$rev" '.status=="VERIFIED_BYTES_ONLY" and .revision==$rev' "$RUNNER_TEMP/coat-stage.json"
+          npm ci --prefix games/arctic-leap/game --ignore-scripts --no-audit --no-fund
+          test -z "$(git status --porcelain --untracked-files=normal -- games/arctic-leap/game games/arctic-leap/factory)"
+          ARCTIC_LEAP_BEAR_COMMIT="$sel" npm --prefix games/arctic-leap/game run build:dev
+          out=games/arctic-leap/game/dist-staged/dev
+          cp "$out/build-stage.json" "$RUNNER_TEMP/coat-build.json"
+          glb="$(jq -er .runtimeSHA256 "$RUNNER_TEMP/coat-registration.json")"
+          levels="$(jq -er .levelsSHA256 "$RUNNER_TEMP/coat-registration.json")"
+          jq -e --arg rev "$rev" --arg sel "$sel" --arg base "$BASE" --arg glb "$glb" --arg levels "$levels" \
+            '.stage=="DEV" and .releaseEligible==false and .revision==$rev and .selectionCommit==$sel and .gameCheckoutCommit==$base and .assets["models/polar-bear-cub.glb"]==$glb and .assets["models/polar-bear-cub.levels"]==$levels' "$out/build-stage.json"
+          echo "$glb  $out/models/polar-bear-cub.glb" | sha256sum --check
+          echo "$levels  $out/models/polar-bear-cub.levels" | sha256sum --check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fr2-01-coat-registration-evidence
+          path: |
+            ${{ runner.temp }}/coat-registration.json
+            ${{ runner.temp }}/coat-stage.json
+            ${{ runner.temp }}/coat-build.json
+          if-no-files-found: warn
+          retention-days: 30
