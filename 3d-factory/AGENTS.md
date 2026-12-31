@@ -2,7 +2,7 @@
 
 Read the root [AGENTS.md](../AGENTS.md), [which factory makes what](../docs/architecture/factories.md) and the [extraction plan](docs/extraction-plan.md).
 
-The code is here; `producer/` makes the models. Work on revisions of a model in the [development asset lane of Arctic Leap](../games/arctic-leap/AGENTS.md#development-asset-lane-owner-directed), under its rules. Nothing new goes into `games/arctic-leap/factory/`, which only forwards old review scripts.
+The code is here; `producer/` makes the models. Work on revisions of a model in the [development asset lane of Arctic Leap](../games/arctic-leap/AGENTS.md#development-asset-lane-owner-directed), under its rules.
 
 Rules:
 

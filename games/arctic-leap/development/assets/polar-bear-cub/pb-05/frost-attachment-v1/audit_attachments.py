@@ -15,7 +15,7 @@ sys.dont_write_bytecode=True
 sys.path[:0]=[str(HERE.parent/"pad-attachment-v1"),str(HERE.parent/"paw-review-v2"),str(HERE.parent/"hindpaw-diagnostics-v1")]
 from review_metrics import claw_groups
 from render_diagnostics import MODELS, SOURCE_HEAD, sha
-sys.path.insert(0,str(REPO/"games/arctic-leap/factory/producer"))
+sys.path.insert(0,str(REPO/"3d-factory/producer"))
 from attachment_metrics import pad_components, match_source, summarize
 import bear_face
 import bear_rig
@@ -72,8 +72,8 @@ def main():
         raise ValueError("Historical assembly receipt mismatch")
     sources={x["path"]:x["sha256"] for x in json.loads(assembly_path.read_text())["producerInputs"]}
     for name in ("bear_face.py","bear_rig.py","bear_distal.py","blender_io.py","core.py","rig.py"):
-        path="games/arctic-leap/factory/producer/"+name
-        if sha(REPO/path)!=sources[path]:
+        # The record names the place where the factory was then.
+        if sha(REPO/"3d-factory/producer"/name)!=sources["games/arctic-leap/factory/producer/"+name]:
             raise ValueError("Historical attachment source changed: "+name)
     bpy.ops.wm.open_mainfile(filepath=str(master),load_ui=False,use_scripts=False)
     obj=bpy.data.objects["Bear body"]

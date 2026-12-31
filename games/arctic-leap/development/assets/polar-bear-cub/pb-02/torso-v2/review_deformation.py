@@ -44,7 +44,7 @@ def frames(start,end):
 
 def capture(path, out, identity):
     import bpy
-    sys.path.insert(0,str(REPO/"games/arctic-leap/factory"))
+    sys.path.insert(0,str(REPO/"3d-factory"))
     from visual_render import world_geometry, animation_sources, activate_clip, mute_all
     from deformation_metrics import Deformation, new_deformation_budget, topology_matches
 

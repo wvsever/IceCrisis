@@ -13,7 +13,7 @@ PROJECT = next(p for p in HERE.parents if p.name == "arctic-leap")
 ROOT = PROJECT.parents[1]
 # Resolve the sibling workstream without importing the PB-05 builder.
 GROOM = PROJECT / "development/assets/polar-bear-cub/pb-08/groom-review-v1"
-sys.path[:0] = [str(GROOM), str(PROJECT / "factory/producer")]
+sys.path[:0] = [str(GROOM), str(PROJECT.parents[1] / "3d-factory/producer")]
 
 SOURCE_HEAD = "64dfcb1ced1247016268550072a87b9c2c6139c6"
 ARTIFACT = 18281211705

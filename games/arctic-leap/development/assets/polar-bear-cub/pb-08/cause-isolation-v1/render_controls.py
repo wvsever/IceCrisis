@@ -11,7 +11,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 PROJECT = next(p for p in HERE.parents if p.name == "arctic-leap")
-sys.path.insert(0, str(HERE.parent / "groom-review-v1"))
+sys.path[:0] = [str(HERE.parent / "groom-review-v1"), str(PROJECT.parents[1] / "3d-factory/producer")]
 
 HEAD = "6546e4b42ce1c875dfcfb24e64189469869c8e0d"
 REVISION = "f41ec0c7a627e5a8100acf72b1e3717d02cab3dcb1279a41f694a2625017d7b3"

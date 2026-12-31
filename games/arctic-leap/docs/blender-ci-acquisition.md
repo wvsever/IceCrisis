@@ -1,6 +1,6 @@
 # Shared Blender acquisition
 
-Since AF-R01 step 1 the code is `tools/blender_archive.py`, and workflows unpack Blender with the action [`setup-blender`](../../../.github/actions/setup-blender/action.yml). The old file in `games/arctic-leap/factory/` only forwards the command line for the bear review workflows.
+Since AF-R01 step 1 the code is `tools/blender_archive.py`, and workflows unpack Blender with the action [`setup-blender`](../../../.github/actions/setup-blender/action.yml).
 
 The producer, visual, source and integrated scene workflows use the same SHA-256-addressed original compressed Blender archive. A cache written by a pull request is scoped to its merge ref, so another PR cannot reuse it. On source run 52227997437 and visual run 52227997405, the same cache key missed in both jobs; the source job subsequently lost the cache reservation race. Their setup steps took 30 and 15 seconds respectively. The isolated scene setup took 19 seconds in run 52227997441.
 

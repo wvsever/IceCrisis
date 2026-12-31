@@ -7,7 +7,7 @@ import sys
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 PROJECT = next(p for p in HERE.parents if p.name == "arctic-leap")
-sys.path[:0] = [str(HERE), str(PROJECT/"factory"), str(PROJECT/"factory/producer")]
+sys.path[:0] = [str(HERE), str(PROJECT.parents[1]/"3d-factory"), str(PROJECT.parents[1]/"3d-factory/producer")]
 import pb11_assemble as assembly
 from lid_rim_profile import wrap, refine
 

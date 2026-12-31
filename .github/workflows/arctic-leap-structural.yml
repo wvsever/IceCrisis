@@ -54,9 +54,6 @@ jobs:
       - name: Check conservative graphics CI routing contract
         working-directory: 3d-factory
         run: python3 -m unittest -v test_graphics_ci_scope
-      - name: Old factory path forwards to the 3D Factory
-        working-directory: 3d-factory
-        run: python3 -m unittest -v test_old_path
       - name: Validate exact head and inventory
         shell: bash
         run: |

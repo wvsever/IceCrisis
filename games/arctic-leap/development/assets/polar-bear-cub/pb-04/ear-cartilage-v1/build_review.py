@@ -13,7 +13,7 @@ from mathutils import Vector
 HERE = Path(__file__).resolve().parent
 PROJECT = next(p for p in HERE.parents if p.name == "arctic-leap")
 REPO = PROJECT.parents[1]
-PRODUCER = PROJECT / "factory" / "producer"
+PRODUCER = PROJECT.parents[1] / "3d-factory" / "producer"
 sys.path.insert(0, str(PRODUCER))
 sys.path.insert(0, str(HERE))
 import bear

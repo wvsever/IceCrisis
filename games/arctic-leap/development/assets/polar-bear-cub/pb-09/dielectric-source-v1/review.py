@@ -162,7 +162,7 @@ def verify_export(before, after, decode):
 
 def render_pair(master, out, original):
     import bpy
-    sys.path.insert(0, str(GROOM))
+    sys.path[:0] = [str(GROOM), str(REPO / "3d-factory/producer")]
     import build_review as review
     for row in original["renderInputs"]:
         path = REPO / row["path"]
@@ -197,7 +197,7 @@ def main():
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     import bpy
     import numpy as np
-    sys.path.insert(0, str(PROJECT / "factory/producer"))
+    sys.path.insert(0, str(PROJECT.parents[1] / "3d-factory/producer"))
     import blender_io
     require(tuple(bpy.app.version) == (4,5,14), "Unexpected Blender version")
     require(subprocess.check_output(["git","-C",str(REPO),"rev-parse","HEAD"], text=True).strip()

@@ -10,7 +10,7 @@ V1 = HERE.parent/"groom-review-v1"
 V2 = HERE.parent/"finer-cards-v2"
 sys.path.insert(0,str(V1))
 sys.path.insert(0,str(V2))
-sys.path.insert(0,str(PROJECT/"factory/producer"))
+sys.path.insert(0,str(PROJECT.parents[1]/"3d-factory/producer"))
 sys.path.insert(0,str(HERE))
 from card_profile import wrap as wrap_cards
 from length_profile import wrap as wrap_lengths
@@ -44,6 +44,8 @@ def main():
     import build_review
     bear_coat.card_rows = wrap_cards(bear_coat.card_rows)
     bear_coat.fur_length = wrap_lengths(bear_coat.fur_length,bear_coat.regions)
+    # That script is kept as it was run, with the old place of the factory.
+    build_review.PRODUCER = PROJECT.parents[1]/"3d-factory/producer"
     build_review.main()
     path = args.out/"report.json"
     report = json.loads(path.read_text())
