@@ -4,7 +4,7 @@
  */
 import { SphereGeometry, type BufferGeometry, type Vector3 } from 'three';
 import { bar, block, chance, faces, GALV, IRON, Kit, letters, mix, ring, rod, rope, shade, sheet, sides, slab, smooth, solid, tint, v, type Plan } from './kit.ts';
-import { lightUp } from './lamps.ts';
+import { lightUp } from './lamp-bodies.ts';
 import { hullOf, mirrored, radar, shell, strake, type Lines } from './vessels.ts';
 
 const RED = 0x8e2413, WHITE = 0xcdd0cb, BLACK = 0x191b1d, YELLOW = 0xb98a2c, DECK = 0x3c4a45, ORANGE = 0xc4511f, GREY = 0x858c8c, FRAME = 0x34393b;

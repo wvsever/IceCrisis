@@ -9,7 +9,7 @@ import { Floes } from './floes.ts';
 import { chunk, plate } from './ice-shapes.ts';
 import { iceMaterial } from './ice.ts';
 import { Kit, shade, slab, TAR, Yard } from './kit.ts';
-import { lampBodies } from './lamps.ts';
+import { lampBodies } from './lamp-bodies.ts';
 import type { Light } from './light.ts';
 import { mountains } from './mountain.ts';
 import { NOISE } from './noise.ts';

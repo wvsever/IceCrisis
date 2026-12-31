@@ -8,7 +8,7 @@ import { GEAR } from './harbour-gear.ts';
 import { settlement, type Plan, type Plot } from './houses.ts';
 import { icebreaker } from './icebreaker.ts';
 import { chance, joined, Yard } from './kit.ts';
-import { lightUp, shining } from './lamps.ts';
+import { lightUp, shining } from './lamp-bodies.ts';
 import type { Thing } from './passage-plan.ts';
 import { boat, trawler } from './vessels.ts';
 
