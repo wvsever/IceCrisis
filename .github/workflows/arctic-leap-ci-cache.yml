@@ -37,6 +37,8 @@ jobs:
             games/arctic-leap/game
             games/arctic-leap/factory
             .github/workflows
+            arctic-engine
+            3d-factory
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

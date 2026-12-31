@@ -97,6 +97,39 @@ class ReleaseGuard(unittest.TestCase):
                 self.rejects(guard.check_games, f"games/ice-race/{name}")
                 (self.game / name).unlink()
 
+    def test_engine_and_3d_factory_are_checked_like_a_game(self):
+        texture = b"\x89PNG no marker in here"
+        store = self.repo.parent / "store"
+        self.write(store / "AF-MATERIAL-001/r-0/af-snow/orm.png", texture)
+        for folder in guard.SHARED:
+            self.write(self.repo / folder / "AGENTS.md", "Never import from `arctic-factory/`.")
+            self.write(self.repo / folder / "ice/ice.ts", "export * from '../../games/ice-race/src/view/ice.ts';")
+            self.assertEqual(self.main("--clean-checkout", "--games-only"), 0, self.output)
+            for name, content, expected in (
+                ("ice/lod.ts", "import x from '../../arctic-factory/runtime/src/lod.js';", "refers to arctic-factory"),
+                ("ice/all.ts", "import.meta.glob('../../**/*.glb')", "includes arctic-factory/"),
+                ("ice/scene.glb", b"glTF\x02\0\0\0AF-TERRAIN-001/tile_00_00/lod0", "carries Arctic Factory marker"),
+                ("land.png", (REPO / guard.BACKDROPS / "fjord-land.png").read_bytes(), "an approved picture in another place"),
+                ("dist-development/content/x.bin", b"\0_AFMASK", "carries Arctic Factory marker"),
+            ):
+                with self.subTest(f"{folder}/{name}"):
+                    self.write(self.repo / folder / name, content)
+                    self.rejects(guard.check_games, f"{folder}/{name}")
+                    self.assertTrue(any(expected in p for p in guard.check_games(self.repo)))
+                    (self.repo / folder / name).unlink()
+            with self.subTest(f"{folder} with a store"):
+                self.write(self.repo / folder / "snow.png", texture)
+                self.assertEqual(self.main("--store", store), 1)
+                (self.repo / folder / "snow.png").unlink()
+            link = self.repo / folder / "land"
+            link.symlink_to(self.factory / "runtime", target_is_directory=True)
+            self.rejects(guard.check_games, f"{folder}/land: symbolic link reaches arctic-factory/")
+            link.unlink()
+            shutil.rmtree(self.repo / folder)
+            (self.repo / folder).symlink_to(self.factory / "runtime", target_is_directory=True)
+            self.rejects(guard.check_games, f"{folder}: not a directory")
+            (self.repo / folder).unlink()
+
     def test_game_links_to_the_factory(self):
         (self.game / "public").mkdir()
         for target in ("arctic-factory/development", "."):
@@ -202,6 +235,8 @@ class ReleaseGuard(unittest.TestCase):
         self.assertIn("ref: ${{ github.event.pull_request.base.ref || github.sha }}\n          path: trusted", text)
         self.assertIn("python3 -I trusted/arctic-factory/tests/release_guard.py --root head ", text)
         self.assertNotIn("python3 -I head", text)
+        for folder in ("games", *guard.SHARED):
+            self.assertIn(f"- '{folder}/**'\n", text)
 
     def test_relative_paths_between_games_stay_allowed(self):
         self.write(self.game / "src/a.ts", "const x = import.meta.glob('../../arctic-leap/*.glb');")

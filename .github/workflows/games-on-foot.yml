@@ -2,6 +2,8 @@ name: Games on foot
 on:
   pull_request:
     paths:
+      - 'arctic-engine/**'
+      - '!arctic-engine/**/*.md'
       - 'games/common/**'
       - 'games/last-bear-standing/**'
       - 'games/arctic-rescue/**'
