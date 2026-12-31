@@ -135,7 +135,7 @@ export class ScooterView implements Racer {
     // Where they are now that everything leans.
     this.contacts.forEach((p, n) => { AT.copy(bones[(['hubL', 'hubR', 'skid'] as const)[n]!].position).applyMatrix4(body.matrix); p.x = pose.x + s * AT.z + c * AT.x; p.z = pose.z + c * AT.z - s * AT.x; p.y = snow.height(p.x, p.z); });
 
-    const far = eye.distanceTo(root.position), plain = far > PLAIN; this.near.visible = !plain; this.far.visible = plain; this.glass.visible = far < 90; this.rider.seen(far); if (far < 40) this.rider.breathe(time + this.phase, fast);
+    const far = eye.distanceTo(root.position), plain = far > PLAIN; this.near.visible = !plain; this.far.visible = plain; this.glass.visible = far < 90; this.rider.seen(far); if (far < 40) this.rider.breathe(pose.yaw, boat.vx, boat.vz, time + this.phase, fast);
     if (this.tag) { const k = Math.min(far * 0.026, 2.4); this.tag.scale.set(k * 5.33 * 1.5, k * 1.5, 1); this.tag.position.y = 2.75 + k + this.lifted; this.tag.visible = far > 9 && far < 170; }
     // A correction from the server can take a fish away and give it back: that is still one catch, or one use.
     const caught = boat.fish > this.fish && time - this.last.caught > 0.4, fired = boat.boost > this.boost + 9 && time - this.last.fired > 0.6;

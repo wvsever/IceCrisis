@@ -15,6 +15,7 @@ import { gamepad } from './pad.ts';
 import { LapBook } from './laps.ts';
 import { call, get, newHud, ordinal, showLaps, showLoading, showRace, showRoom, text, time as clock } from './ui.ts';
 import { AIR } from './view/air.ts';
+import { BREATH } from './view/breath.ts';
 import { comb, FUR, warm } from './view/fur.ts';
 import { BoatView, spreadNames } from './view/boat.ts';
 import { Shoal } from './view/fish.ts';
@@ -292,7 +293,7 @@ function frame(stamp: number) {
   if (!racing && said) big('');
   const menu = !racing; if (get('menu').hidden === menu) { get('menu').hidden = !menu; get('hud').hidden = menu; }
   showLoading(stage?.open || captureMode ? null : course, !!failure);
-  spray.update(seconds, camera.position);
+  spray.update(seconds, camera.position); BREATH.update(now);
   if (!stage || !graphics || failure) return;
   const { world } = stage;
   try {
@@ -314,7 +315,7 @@ function go(to: Course) {
 }
 /** The boats belong to one landscape; they are made again in the next. */
 function clear() { for (const v of views.values()) v.dispose(); views.clear(); looks.clear(); }
-function enterStage(s: Stage) { stage = s; s.world.scene.add(spray.root); spray.enter(graphics!.renderer, s.world.still, graphics!.backend === 'webgpu', s.course); if (note.waits) { note.waits = false; note(''); } }
+function enterStage(s: Stage) { stage = s; s.world.scene.add(spray.root, BREATH.mesh); BREATH.clear(); spray.enter(graphics!.renderer, s.world.still, graphics!.backend === 'webgpu', s.course); if (note.waits) { note.waits = false; note(''); } }
 /** One course after the other. Someone who has chosen another one meanwhile does not wait for this one. */
 function build(to: Course) {
   note.waits = true; if (room) note(`Loading ${to.name}…`, true);
