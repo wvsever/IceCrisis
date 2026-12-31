@@ -24,6 +24,10 @@ The shared programme is [photographic visuals](../../common/docs/photographic-vi
 Briefing, search, first sight of the cub, escort, help over the water, cracked floe, swimming, shelter, whiteout, shore, result, WebGL 2, return after loss. Each with commit, seed, tick, camera, light, backend, adapter, model hashes and the SHA-256 of the original PNG.
 
 ## As implemented
+![Five moments before and after](before-after.jpg)
+
+The same match, tick and camera in main (left) and in commit 54103e11 (right), native WebGPU on a software adapter, 1920x1080, made smaller here.
+
 `WebGPURenderer` from Ice Race, TSL materials in `games/common/view`, models read unchanged from Arctic Leap. The shore with the rescue station, the glacier, the mountains, the icebergs and the drift ice are made in code in [`src/view`](../src/view/README.md). On WebGPU the last pass of Ice Race adds contact shadows, glare and the colours of film; its rays stay off, as they follow another sun. Cracks, shapes and sinking follow the ticks of the server. The pictures of the browser check come with `record.json`. `node e2e/views.mjs` draws the same moments from the same places to compare, and with `--frames=300` it times them. Not there yet: quality settings by hand, neutral inspection light, and the full list of capture cases above.
 
 Models as read at build time (SHA-256):

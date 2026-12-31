@@ -32,7 +32,7 @@ export async function play({ name, late }) {
   const begun = (page, ticks = 0) => page.waitForFunction((t) => window.game.pilot?.world?.tick > t, ticks, { timeout: 90_000 });
   const own = gpu ? 'webgpu' : 'webgl2', server = await serve(); let version = '';
   // Every part has a browser of its own, as software graphics are slow to clean up after a page. Two run at a time.
-  const only = words.find((w) => w.startsWith('--only='))?.slice(7), parts = [], part = (id, run) => (only && id !== only) || parts.push(async () => { const browser = await launch(gpu); version = browser.version(); try { await run(browser); } catch (e) { check(false, id, String(e).slice(0, 600)); } finally { await browser.close(); } });
+  const only = words.find((w) => w.startsWith('--only='))?.slice(7), parts = [], part = (id, run) => (only && id !== only) || parts.push(Object.assign(async () => { const browser = await launch(gpu); version = browser.version(); try { await run(browser); } catch (e) { check(false, id, String(e).slice(0, 600)); } finally { await browser.close(); } }, { id }));
   try {
     for (const [id, query, without, want, reason] of [
       ['auto', '?debug', null, own, gpu ? 'native-webgpu' : 'software-adapter'], ['webgpu', '?debug&backend=webgpu', null, 'webgpu', 'native-webgpu'], ['webgl2', '?debug&backend=webgl2', null, 'webgl2', 'explicit-webgl2'],
@@ -76,7 +76,8 @@ export async function play({ name, late }) {
         await page.waitForSelector('#results:not([hidden])', { timeout: 150_000 }); await page.keyboard.up('Space'); await page.waitForTimeout(500); check(await page.isVisible('#results'), 'to the end: letting go of the jump key does not leave the results'); check(await page.evaluate(() => document.getElementById('result-title').getBoundingClientRect().top >= 0), 'to the end: the outcome is in sight'); await shot(page, 'results'); check((await page.textContent('#result-title')).trim().length > 3, 'to the end: shows how it ended'); await page.click('#again'); await page.waitForSelector('#lobby:not([hidden])'); check(true, 'to the end: back to the lobby'); await clean(at, 'to the end');
       } finally { end.stop(); }
     });
-    parts.reverse(); await Promise.all([1, 2].map(async () => { for (let p; (p = parts.shift());) await p(); }));
+    // The part with two players has two browsers already, so it runs by itself.
+    const others = parts.splice(0).filter((p) => p.id !== 'together' || !parts.push(p)); others.reverse(); await Promise.all([1, 2].map(async () => { for (let p; (p = others.shift());) await p(); })); for (const p of parts) await p();
   } finally {
     const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
     await writeFile(join(folder, 'record.json'), JSON.stringify({ schema: 1, game: name, commit: git('rev-parse', 'HEAD'), changed: git('status', '--porcelain', '--', '.', '../common') !== '', graphics: gpu ? 'graphics card' : 'software', browser: version, failed, results, pictures }, null, 1));
