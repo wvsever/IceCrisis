@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Object3D, Vector3 } from 'three';
-import { BearBody, type Limb } from '../src/rendering/bear-body';
+import { BearBody, type Limb } from '../../../../arctic-engine/creatures/body.ts';
 import { FishDodge, gulp, GULP, leapHeight, lowered, MOST } from '../src/rendering/fish-dodge';
 import { DT, FISH } from '../src/simulation/constants';
 import { fishPose, type Fish } from '../src/simulation/course';

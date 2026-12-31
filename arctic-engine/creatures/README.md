@@ -1,0 +1,27 @@
+# creatures
+What makes an animal look alive on top of the clips of its model, and the shape of its coat. Only for drawing: where an animal is and what it does is decided by the rules of the game.
+
+| File | What it is |
+|---|---|
+| `clips.ts` | `ClipBlender` plays clips at chosen times and weights. The game says which, so nothing drifts out of step |
+| `springs.ts` | Belly, hams, tail, ears and head lag behind and swing |
+| `paw-level.ts` | Bends each leg so that its paw follows uneven snow |
+| `look.ts` | Turns neck and head towards something |
+| `ears.ts`, `breathing.ts` | Small life at rest: an ear that flicks, the belly after a run |
+| `shake.ts` | A wet animal shakes the water out of its coat, once, when it stands still. Holds `ears.ts` and `breathing.ts` |
+| `body.ts` | The drawn body as rounded limbs, for things that must go round it |
+| `skeletons.ts` | One skeleton for all surfaces of an animal |
+| `fur-base.ts` | Simpler skins for the layers of hair, which keep the lie and height of the hair |
+
+They came from Arctic Leap, which had the fullest set, and behave as they did there. Two things are now passed in: the speeds that the clips were made for (`Pace`) and what the animal is doing (`Doing`). `fur-base.ts` is also used by Last Bear Standing and Arctic Rescue.
+
+## Order in one picture
+1. `release()` of every layer. It puts back the pose that the clips gave.
+2. The clips, with `ClipBlender.show`.
+3. The place of the model.
+4. `apply()`: shake, look, springs, paws.
+
+A step that is left out adds up from picture to picture, because the mixer skips joints whose value did not change.
+
+## Which skeletons
+Joints are found by the names in the [rig contract](../../games/arctic-leap/docs/pb-06-rig-interface.md), with or without the dot that the loader leaves out. A joint that a model lacks is skipped, so a simpler animal gets fewer effects and no error. Measures are those of a bear 1 m long at scale 1.

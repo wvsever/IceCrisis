@@ -20,7 +20,7 @@ One page for the state of the refactoring: which work there is, who owns which f
 | [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-01, AE-03 | Waiting |
 | [AE-05A](statements/AE-05A.md) | One last pass | AE-01, AE-10 | Waiting |
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-01, AE-03 | Waiting |
-| [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-01, AE-02 | Waiting |
+| [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-01, AE-02 | In progress: `creatures/` exists, with the movement of Arctic Leap's bear |
 | [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | In progress: steps 1 and 2, the move, in [#970](https://github.com/wvsever/IceCrisis/pull/970) |
 | [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Waiting |
 | [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | In progress: [baseline](baselines/README.md) of four games; Last Ice and steps 2 to 6 open |

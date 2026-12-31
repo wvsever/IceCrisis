@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 import { Object3D, Quaternion, Vector3 } from 'three';
-import { BearLook } from '../src/rendering/bear-look';
-import { DT } from '../src/simulation/constants';
+import { BearLook } from '../../creatures/look.ts';
+
+/** Seconds in a step. */
+const DT = 1 / 60;
 
 /** A neck of three joints that points ahead, +Z, like that of the bear. */
 function setup() {

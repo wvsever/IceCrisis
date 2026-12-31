@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments, Vecto
   type PerspectiveCamera, type SkinnedMesh } from 'three';
 import { screenPoint } from '../camera/evidence';
 import type { DiagnosticPose } from '../camera/diagnostic-presentation';
-import type { ClipBlendSnapshot } from './animation';
+import type { ClipBlendSnapshot } from '../../../../../arctic-engine/creatures/clips.ts';
 import type { PawContactDiagnostic } from './contact';
 
 type XYZ = [number, number, number];

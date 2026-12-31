@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import { MODEL_IDS } from '../src/assets/ids';
 import { packLevels, unpackLevels } from '../src/assets/levels';
 import { addLevels } from '../src/assets/simplify';
-import { addFurBase } from '../src/rendering/fur-base';
+import { addFurBase } from '../../../../arctic-engine/creatures/fur-base.ts';
 import { read, readShape, write } from './model-files.mjs';
 
 const load = async (id: string): Promise<Object3D> => (await new GLTFLoader().parseAsync(readShape(`${id}.glb`).buffer, '')).scene;

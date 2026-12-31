@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 import { expect, test } from 'vitest';
-import { groomAttributes } from '../src/rendering/fur-base';
+import { groomAttributes } from '../../../../arctic-engine/creatures/fur-base.ts';
 import { measureLocks } from '../src/rendering/fur-locks';
 
 test('shell simplification preserves regional clumping and standing height without adding runtime attributes', () => {
