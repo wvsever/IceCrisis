@@ -40,7 +40,7 @@ export class NodePresentation {
   private timer?: GPUTimer;
   private readonly resolutionTiming = new ResolutionTiming();
   /** Graphics time of a picture. Return true if the sample selected a new resolution, immediately fencing old queries. */
-  onTime?: (milliseconds: number) => boolean | void;
+  onTime?: (milliseconds: number, begun: number) => boolean | void;
   /** Actual render or canvas dimensions changed, so the adaptation window must restart. */
   onResolutionChange?: () => void;
   get completedFrames() { return this.presented; }
@@ -74,7 +74,7 @@ export class NodePresentation {
     // Warm-up and unsupported devices do not need a timestamp query at all.
     const timer = !first && supported ? this.timer ??= new GPUTimer(renderer) : undefined;
     const times: Promise<PassTime>[] = [];
-    const began = timing && !first ? performance.now() : undefined;
+    const begun = performance.now(), began = timing && !first ? begun : undefined;
     renderer.setRenderTarget(this.target);
     try {
       if (first) {
@@ -127,7 +127,7 @@ export class NodePresentation {
       const live = this.live();
       tracked?.queryFinished(live ? measured : undefined);
       if (!first && measured !== undefined && live) {
-        this.resolutionTiming.accept(generation, () => this.onTime?.(measured + SHOWING));
+        this.resolutionTiming.accept(generation, () => this.onTime?.(measured + SHOWING, begun));
       }
     }, () => { tracked?.queryFinished(undefined); });
     await device.queue.onSubmittedWorkDone();
