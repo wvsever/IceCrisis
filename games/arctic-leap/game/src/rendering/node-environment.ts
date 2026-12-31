@@ -1,4 +1,4 @@
-import { Mesh, type BufferGeometry, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three';
+import { Color, Mesh, type BufferGeometry, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { NightIllumination } from './night-illumination';
@@ -15,7 +15,7 @@ import { NodeReflectionScene } from './node-reflection-scene';
 import type { Quality } from './quality';
 import { SnowNodeMaterials } from './snow-node';
 import { StableSunShadow } from './stable-sun-shadow';
-import { createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, useNodeFilm } from './webgpu-lighting';
+import { colourBelowSky, createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, skyAboveWater, useNodeFilm } from './webgpu-lighting';
 
 /** Shared node-renderer environment composition. The scene owner still owns
  * simulation projection, camera, model instances, geometry, animation and effects.
@@ -85,6 +85,12 @@ export class NodeEnvironment {
         if (scene.environment === environment.texture) scene.environment = oldEnvironment;
         environment.dispose();
       });
+      // Below the horizon the sky has one colour. The picture starts with it, so that nothing has to be drawn there before the water.
+      this.sky.geometry.dispose();
+      this.sky.geometry = skyAboveWater();
+      const oldClear = renderer.getClearColor(new Color()), oldAlpha = renderer.getClearAlpha();
+      renderer.setClearColor(colourBelowSky(profile), 1);
+      this.releases.push(() => renderer.setClearColor(oldClear, oldAlpha));
       const oldFog = scene.fogNode;
       const fog = createDaylightFog(profile);
       scene.fogNode = fog;

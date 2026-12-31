@@ -35,8 +35,9 @@ export class Input {
       if (!this.active || (!this.captured && !this.dragging)) return;
       // Movement from before the capture can arrive late and would swing the view.
       if (this.captured && e.timeStamp < this.capturedAt) return;
-      // So can the browser's own jump to the capture point, before it announces the capture. A drag aims once capturing is refused.
-      if (!this.captured && this.asked) return;
+      // So can the browser's own jump to the capture point, before it announces the capture; its answer may come earlier still.
+      // A drag aims once capturing is refused.
+      if (!this.captured && (this.asked || document.pointerLockElement === this.canvas)) return;
       if (!this.captured) this.dragged = true;
       this.aim(e.movementX, e.movementY);
     }, { signal });
