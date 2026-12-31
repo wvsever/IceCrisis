@@ -10,9 +10,9 @@ Functions for shaders that all materials can use. They keep no state: what belon
 | [`film.ts`](film.ts) | The curves from light to a finished colour, and back | nobody yet; `picture/film.ts` follows |
 | [`haze.ts`](haze.ts) | How thick air is at a height and along a way, how much it hides, light at the horizon | nobody yet; `picture/film.ts` follows |
 | [`finish.ts`](finish.ts) | The two ways to end a material: linear light, or on the curve of the film ([decision 0005](../../docs/architecture/decisions/0005-materials-give-light.md)) | nobody yet |
-| [`uniforms.ts`](uniforms.ts) | `shared()`: a value that is the same in a whole picture | nobody yet |
+| [`uniforms.ts`](uniforms.ts) | `shared()`: a value that is the same in a whole picture | Ice Race, `sky/` |
 
-**Values from the game.** Use `shared()` for what is the same for everything in one picture. With a plain `uniform()` three.js sends a copy for every object, which made WebGPU twice as slow in Last Ice. `uniform().onObjectUpdate()` is for what differs for each object, `materialReference()` for what differs for each material.
+**Values from the game.** Use `shared()` for what is the same for everything in one picture. With a plain `uniform()` three.js sends a copy for every object, which made WebGPU twice as slow in Last Ice. `uniform().onObjectUpdate()` is for what differs for each object, `materialReference()` for what differs for each material. In Ice Race the change saved 29% of the parcels in the first picture (3,162 to 2,246, with the same 831 draws) and 17% in a picture that also draws the reflections (294 to 243, 495 draws). Counted on software WebGPU, so this says nothing about time.
 
 **Types.** The types of three.js 0.188 follow a vector through most sums, so a cast is seldom needed. The exceptions are colours and the film functions of three.js; `shared()` and `film.ts` hide those.
 

@@ -2,7 +2,7 @@
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector2, Vector3, type Material, type Texture,
 } from 'three';
-import { attribute, cameraViewMatrix, float, fract, length, max, min, sin, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraViewMatrix, float, fract, length, max, min, sin, smoothstep, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bank, between, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
 import { settlement, type Plan, type Plot } from './houses.ts';
@@ -13,6 +13,7 @@ import { steamer } from './vessels.ts';
 import { weathered } from './weathered.ts';
 import { wreckSteel } from './wreck-steel.ts';
 import { cloud, inPoint, whole } from './particles.ts';
+import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** 1 in a part of the lap, 0 outside it, with soft ends. */
@@ -74,7 +75,7 @@ const MASSES = [[-6, 1.6, 5.2, 4.3, 9.4], [-10.8, 2.6, 4, 3.6, 6.9], [-0.8, 3, 4
 
 export class Coast {
   readonly root = new Group();
-  private readonly time = uniform(0);
+  private readonly time = shared(0);
   private readonly lamp = new MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffd98a, emissiveIntensity: 1 });
 
   constructor(noise: Texture, ground: (x: number, z: number) => number) {
@@ -169,7 +170,7 @@ this.root.add(tower);
       view, size: min(200, t.mul(3.2).add(0.6).mul(this.height).div(max(float(1), view.z.negate()))), colour: vec3(0.78, 0.8, 0.83), alpha: seen.mul(float(1).sub(smoothstep(0, 1, r))),
     }));
   }
-  private readonly height = uniform(800);
+  private readonly height = shared(800);
 
   update(time: number, height: number) { this.time.value = time; this.height.value = height; this.lamp.emissiveIntensity = 0.5 + 5 * Math.max(0, Math.sin(time * 1.5)) ** 16; }
 }

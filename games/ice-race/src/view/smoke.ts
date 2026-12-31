@@ -5,7 +5,7 @@
 import { BackSide, BoxGeometry, BufferAttribute, DoubleSide, Group, InstancedBufferGeometry, Mesh, PlaneGeometry, type Object3D, type Vector3 } from 'three';
 import { NodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
 import {
-  cameraPosition, cameraProjectionMatrixInverse, cameraWorldMatrix, dot, exp, float, Fn, getViewPosition, If, instanceIndex, interleavedGradientNoise, length, log2, Loop, max, min, mix, normalize, positionGeometry, positionWorld, pow, screenCoordinate, screenUV, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4, viewportDepthTexture,
+  cameraPosition, cameraProjectionMatrixInverse, cameraWorldMatrix, dot, exp, float, Fn, getViewPosition, If, instanceIndex, interleavedGradientNoise, length, log2, Loop, max, min, mix, normalize, positionGeometry, positionWorld, pow, screenCoordinate, screenUV, select, sin, smoothstep, sqrt, texture, varying, vec2, vec3, vec4, viewportDepthTexture,
 } from 'three/tsl';
 import { SHIP } from '../sim/passage.ts';
 import type { Course, Obstacle } from '../sim/track.ts';
@@ -15,6 +15,7 @@ import { FILM, hazed, horizon, shownOf } from './film.ts';
 import { clouds } from './frozen.ts';
 import { NOW } from './light.ts';
 import type { Ground, Traffic } from './setting.ts';
+import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 /** The fog ends at this height, and this far away; nearer than `CLEAR` metres there is hardly any. All in metres. */
@@ -33,7 +34,7 @@ const lit = (way: Vec3) => { const ahead = max(way.dot(NOW.sun), 0).toVar(), glo
 
 export class Smoke {
   readonly root: Object3D;
-  private readonly time = uniform(0);
+  private readonly time = shared(0);
   private readonly fog: Mesh | null;
   /** The fog for the last pass, which knows how far everything is. Without that pass it is a thing in `root`. */ readonly veil: Veil | null;
 

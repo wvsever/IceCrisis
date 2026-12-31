@@ -1,14 +1,15 @@
 /** The waves of an open sea on the graphics card, the same as `seaAt` in the rules, and what they look like. */
 import { BufferAttribute, BufferGeometry } from 'three';
 import type { Node } from 'three/webgpu';
-import { cos, float, Fn, length, max, mix, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { cos, float, Fn, length, max, mix, sin, smoothstep, vec2, vec3 } from 'three/tsl';
 import { SHARP, type Sea } from '../sim/sea.ts';
 import { SUN } from './film.ts';
 import type { FoamField } from './foam-field.ts';
+import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 /** Time of the race in seconds, as the rules count it. */
-export const SEA_TIME = uniform(0);
+export const SEA_TIME = shared(0);
 
 /** Height of the water, and its slope along x and z. `cell`: how far apart the points of the shape are here, in metres; waves that these cannot show are left out. */
 export function oceanOf(sea: Sea) {

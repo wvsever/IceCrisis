@@ -1,7 +1,7 @@
 /** What floats, burns and splashes on the platform course and is made by the game itself. */
 import { AdditiveBlending, CapsuleGeometry, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3, type Material, type Texture } from 'three';
 import { MeshStandardNodeMaterial, NodeMaterial, type Node } from 'three/webgpu';
-import { float, Fn, instanceIndex, mix, positionLocal, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { float, Fn, instanceIndex, mix, positionLocal, smoothstep, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { waterAt, type Fall } from '../sim/calving.ts';
 import { LEG_PLACES, SLALOM } from '../sim/slalom.ts';
 import { hung } from './banner.ts';
@@ -9,6 +9,7 @@ import { oceanOf } from './ocean.ts';
 import { GATE } from './slalom-plan.ts';
 import { DROP, MIST, SHEET } from './jets.ts';
 import type { Spray } from './spray.ts';
+import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 
 const { LENGTH, SHORE, pointAt, sea } = SLALOM, UP = new Vector3(0, 1, 0);
 
@@ -45,7 +46,7 @@ export function startWire(cloth: Material) {
 
 /** A gas flame that leans with the wind, in a glow. */
 export function flare(noise: Texture, x: number, y: number, z: number) {
-  const root = new Group(), time = uniform(0), flame = new NodeMaterial(), glow = new NodeMaterial();
+  const root = new Group(), time = shared(0), flame = new NodeMaterial(), glow = new NodeMaterial();
   for (const m of [flame, glow]) { m.transparent = true; m.depthWrite = false; m.fog = false; m.lights = false; m.blending = AdditiveBlending; m.side = DoubleSide; }
   flame.colorNode = Fn(() => {
     const at = uv().toVar(), up = at.y, read = (sx: number, sy: number, pace: number, k: 'r' | 'g') => float((texture(noise, vec2(at.x.mul(sx), up.mul(sy).sub(time.mul(pace)))) as unknown as Node<'vec4'>)[k]);
