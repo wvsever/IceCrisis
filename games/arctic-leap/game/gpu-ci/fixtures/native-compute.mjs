@@ -1,3 +1,4 @@
+import { indirectDrawWitness } from './native-compute-draw.mjs';
 import { StorageBufferAttribute } from 'three/webgpu';
 import { Fn, instanceIndex, storage, uint } from 'three/tsl';
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
@@ -60,6 +61,8 @@ try {
     result.beforeRelease = c.snapshot();
     c.release('output'); c.release('args'); c.release('intermediate'); c.release('readback');
     result.afterRelease = c.snapshot();
+    result.draw = await indirectDrawWitness(c, device);
+    result.afterDraw = c.snapshot();
     result.fallbackCompute = computeAvailable({ isWebGLBackend: true });
   } finally { result.validation = (await device.popErrorScope())?.message ?? null; }
   device.destroy();

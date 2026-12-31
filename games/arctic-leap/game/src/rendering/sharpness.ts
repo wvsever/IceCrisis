@@ -1,19 +1,27 @@
-/** Milliseconds of graphics time in one picture: above the first it gets less sharp, aiming for the second. It gets sharper if it would stay below the third. A picture at 60 per second lasts 16.7. */
-const TOO_LONG = 15, AIM = 12.5, ROOM = 14;
+/** Milliseconds of graphics time in one picture: above the first it gets less sharp if pictures also come late, above the second always, aiming for the third.
+ * It gets sharper if it would stay below the last. A picture at 60 per second lasts 16.7. */
+const TOO_LONG = 15, FULL = 16.7, AIM = 12.5, ROOM = 14;
+/** Milliseconds between two pictures from which the second came late, and how many of those in one decision are more than a hiccup. */
+const LATE = 25, HICCUPS = 1;
 /** Smallest share of the full width and height. */
 const LEAST = 0.6;
 const STEP = 0.05;
 /** Pictures that one decision is based on, and those left out after a change. */
 const SAMPLES = 16, SETTLE = 6;
+/** Heavy decisions in a row before it gives way. Graphics cards slow down for a quarter of a second now and then; that is over before less sharpness could help. */
+const HEAVY = 2;
 /** Milliseconds before the picture may become sharper again. It waits longer each time that turned out to be too early. */
 const PATIENCE = 3000, MOST_PATIENCE = 60_000, TOO_EARLY = 10_000;
 
 /**
  * Chooses how many pixels are drawn from how long the graphics card takes, so that a heavy view costs sharpness instead of smoothness.
- * It gives way at once and recovers slowly: a picture that keeps changing its sharpness is worse than a soft one.
+ * It gives way within a second and recovers slowly: a picture that keeps changing its sharpness is worse than a soft one.
  */
 export class Sharpness {
   private times: number[] = [];
+  private late = 0;
+  private heavy = 0;
+  private begun: number | undefined;
   private skip = SETTLE;
   private changed = -Infinity;
   private raised = -Infinity;
@@ -27,6 +35,8 @@ export class Sharpness {
    * and selected share, but never mix the previous measurement window. */
   resetMeasurements() {
     this.times = [];
+    this.late = this.heavy = 0;
+    this.begun = undefined;
     this.skip = SETTLE;
     this.fullSince = undefined;
   }
@@ -37,8 +47,9 @@ export class Sharpness {
       windowSamples: this.times.length };
   }
 
-  /** `time` is the graphics time of one finished picture, `now` the clock, both in milliseconds. True when `share` has changed. */
-  measured(time: number, now: number): boolean {
+  /** `time` is the graphics time of one finished picture, `now` the clock and `begun` the clock when the game began to draw it, all in
+   * milliseconds. Without `begun` every picture counts as late. True when `share` has changed. */
+  measured(time: number, now: number, begun?: number): boolean {
     if (!Number.isFinite(time) || time <= 0 || !Number.isFinite(now)) return false;
     if (this.lastValid !== undefined) {
       if (now < this.lastValid) return false;
@@ -52,18 +63,24 @@ export class Sharpness {
     }
     this.lastValid = now;
     if (this.skip > 0) { this.skip--; return false; }
+    if (begun === undefined || (this.begun !== undefined && begun - this.begun > LATE)) this.late++;
+    this.begun = begun;
     this.times.push(time);
     if (this.times.length < SAMPLES) return false;
     const usual = this.times.sort((a, b) => a - b)[SAMPLES >> 1]!;
+    // A card that is almost busy but always in time loses nothing by staying sharp. It also lowers its clock until it is almost busy.
+    const behind = this.late > HICCUPS;
     this.times = [];
-    if (usual > TOO_LONG) {
+    this.late = 0;
+    if (usual > FULL || (usual > TOO_LONG && behind)) {
       this.fullSince = undefined;
-      if (this.share <= LEAST) return false;
+      if (this.share <= LEAST || ++this.heavy < HEAVY) return false;
       if (now - this.raised < TOO_EARLY) this.patience = Math.min(MOST_PATIENCE, this.patience * 2);
       // A failed recovery probe is charged once, not once per subsequent drop.
       this.raised = -Infinity;
       return this.change(Math.min(this.share - STEP, this.share * Math.sqrt(AIM / usual)), now);
     }
+    this.heavy = 0;
     if (this.share >= 1) {
       // A long, continuously observed healthy full-resolution period forgives
       // earlier failed probes. Keep the existing maximum patience as the horizon.
@@ -84,6 +101,8 @@ export class Sharpness {
     // Whole steps, rounded down; the small addition is for shares like 0.7 that are not exact.
     this.share = Math.max(LEAST, Math.floor(share / STEP + 1e-6) * STEP);
     this.changed = now;
+    this.heavy = 0;
+    this.begun = undefined;
     this.skip = SETTLE;
     this.fullSince = undefined;
     return true;

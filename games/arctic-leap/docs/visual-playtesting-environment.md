@@ -59,6 +59,12 @@ node e2e/visual-capture-environment-compare.mjs BEFORE AFTER '["models/iceberg.g
 
 The declared paths must exactly match the changed loaded non-bear assets; bear bytes/revision and level inventory remain fixed unless a separately scoped bear review is performed. Shader/source changes can legitimately change the static build digest, which is reported, not required to match. The report lists each pair's original path, PNG SHA-256, checkout and asset differences; identical hashes are not a visual pass. Deliberately different quality/lighting/backend configurations require explicit controlled-axis review, not strict before/after revision comparison. Both paths enforce the independent pinned registry's complete case inventory; two equally incomplete receipts cannot pass. Older provenance schemas require their original verifier or recapture; do not silently upgrade them.
 
+### Bounded CI daylight comparison
+
+The optional workflow supports `profile=comprehensive`, `catalogue_slice=environment:daylight-comparison`, with explicit `backend=both` or one backend. Both selects exactly four lanes (low/high × WebGPU/WebGL 2) on one immutable build; one backend selects two. Following #785, automatic workflow-definition PR qualification retains only the two comprehensive engine witnesses; ordinary targeted game PRs remain unchanged. The explicit manual `orchestration-qualification` slice retains the low reference and adds one high-quality landscape lane per requested backend when the pinned registry exists (up to ten representative lanes with both optional animation/camera-batch capabilities). Use the four-lane daylight comparison dispatch for scoped environmental qualification. Automatic DEV registration retains its four-lane initial capture. Max-parallel two, per-lane time and artifact budgets unchanged. No production model fallback or new mandatory check.
+
+The planner uses the pinned JSON registry rather than its older source-marker list when the registry is present. Publication checks exact registered case IDs and slice settings. The environment plan also retains the independently planned course-model response paths required by provenance schema 6. Historical artifacts must use the compatible pinned verifier; missing expectedPaths is not accepted as current evidence. Successful CI execution and actual high-quality visual review remain unverified at implementation time.
+
 ### Controlled quality, light or backend comparison
 
 Capture both profiles at the **same immutable checkout**, exact model, build, seed, replay, viewport and camera. For example, collect daylight-low and daylight-high on WebGL 2 and run:
@@ -72,3 +78,5 @@ Use `--axis light` for two lighting profiles at the same quality/backend, or `--
 ## Verification status
 
 The three original full-resolution PNGs from the successful representative lane have been retrieved, hash-verified, decoded and visually inspected. See [initial environmental visual review](visual-playtesting-environment-review.md) for precise evidence references, six actionable observations and next bounded captures. This is one legacy-approved daylight-low software WebGL 2 slice; the broader matrix, unsupported cases and independent before/after review remain open.
+
+Reconciled with main `7e960ebfe4c8b241e65a2105eb07133180676d49` on 31 December 2026. Preserve main's stronger TypeScript camera-batch witness, independent normalized provenance verification, and schema-7 cross-bound scene asset contract. The previous #777 run 52904904167 passed both high-quality daylight captures; its optional WebGPU camera-batch failed independent verification. Fresh exact-head CI and matched manual daylight captures are still required; no visual acceptance is claimed.

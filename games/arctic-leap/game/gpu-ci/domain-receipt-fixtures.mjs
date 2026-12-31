@@ -7,6 +7,20 @@ import { syntheticPb09 } from './pb09-receipt-fixtures.mjs';
 export function newDomainValue(w, head, backend) {
   const base = { head, requested: backend, actual: backend, status: 'verified', errors: [], external: [] };
   const frame = { requested: backend, actual: backend, draws: 1, triangles: 2, distinctColors: 17 };
+  if (w.ar01) {
+    const account=(phase,reservedBytes,resourceCount,submissions,tslDispatches,peakReservedBytes)=>({
+      phase,limit:4096,reservedBytes,resourceCount,submissions,tslDispatches,peakReservedBytes,
+      uncapturedErrors:0,lastError:null,lastCpuSubmitMs:submissions+tslDispatches?1:null});
+    return {...base,browser:'synthetic',result:{actual:backend,status:'executed',errors:[],validation:null,
+      identity:{threeRevision:'188',adapter:{isFallbackAdapter:true}},
+      capabilities:{backend,features:[],indirectDispatch:true,indirectDraw:true,maxBufferSize:4096,
+        maxStorageBufferBindingSize:4096,maxComputeWorkgroupsPerDimension:4},
+      compilation:[],native:[17,20,23,26],tsl:[7,11,15,19],
+      draw:{direct:[255,0,0,255],indexed:[255,0,0,255],zeroInstances:[0,0,0,255],compilation:[]},
+      beforeRelease:account('ready',76,5,1,2,76),afterRelease:account('ready',16,1,1,2,76),
+      afterDraw:account('ready',16,1,2,2,76),afterLoss:account('lost',0,0,2,2,76),
+      replacement:account('ready',0,0,0,0,0),fallbackCompute:false,staleRejected:true,replacementDevice:true}};
+  }
   if (w.pb09) return syntheticPb09(head, backend);
   if (w.playableNight) {
     const graphics = { backend, phase: 'ready', gpuFailure: null, gpuFramesCompleted: 2 };

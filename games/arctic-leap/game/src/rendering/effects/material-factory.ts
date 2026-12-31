@@ -10,11 +10,13 @@ export interface EffectMaterialPass {
   material: Material;
   /** Called immediately before a visible pass draws, after drawing-buffer size is known. */
   sync?: () => void;
+  /** Optional native workload, submitted before rendering on the owning device. */
+  prepare?: (gameTime: number) => void;
 }
 
 /** One renderer-specific material set for the same event producers and buffers. */
 export type EffectMaterialFactory = (kind: EffectPassName, uniforms: EffectUniforms,
-  floes: readonly Vector4[], light: LightProfile) => EffectMaterialPass;
+  floes: readonly Vector4[], light: LightProfile, capacity?: number) => EffectMaterialPass;
 
 export const legacyEffectMaterials: EffectMaterialFactory = (kind, uniforms, floes, light) => {
   switch (kind) {

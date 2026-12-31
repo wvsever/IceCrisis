@@ -25,7 +25,7 @@ on:
         options: [targeted, comprehensive, preflight]
         default: targeted
       catalogue_slice:
-        description: Comprehensive only - all, orchestration-qualification, anatomy:profile, animation:scenario, environment:slice, engine, or engine:camera-batch
+        description: Comprehensive only - all, orchestration-qualification, anatomy:profile, animation:scenario, environment:slice, environment:daylight-comparison, engine, engine:camera-batch, or adult-dev-initial (DEV only)
         type: string
         required: false
         default: all
@@ -38,6 +38,16 @@ on:
         description: Successful exact-head Game QA run ID (blank = auto, off = fresh)
         type: string
         required: false
+      resource_report:
+        description: Allocate a final resource-report runner (comprehensive manual runs always report)
+        type: boolean
+        default: false
+  # A new registered DEV revision gets immediate review-only screenshots.
+  # Component-only changes, TST promotion and ordinary main merges do not trigger this route.
+  push:
+    branches: [main]
+    paths:
+      - 'games/arctic-leap/development/assets/polar-bear-cub/manifest.json'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -46,6 +56,8 @@ on:
       - 'games/arctic-leap/game/ci/visual-playtesting/**'
       - 'games/arctic-leap/game/ci/vpt_evidence.py'
       - 'games/arctic-leap/game/ci/test_vpt_evidence.py'
+      - 'games/arctic-leap/game/ci/vpt_resource_report.py'
+      - 'games/arctic-leap/game/ci/test_vpt_resource_report.py'
       - 'games/arctic-leap/game/e2e/visual-capture*'
       - 'games/arctic-leap/game/e2e/bear-anatomy-catalogue*'
       - 'games/arctic-leap/game/e2e/visual-provenance*'
@@ -74,14 +86,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha }}
-      REQUESTED_STAGE: ${{ inputs.model_stage || 'legacy' }}
+      HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha || github.sha }}
+      REQUESTED_STAGE: ${{ github.event_name == 'push' && 'DEV' || inputs.model_stage || 'legacy' }}
       REQUESTED_REVISION: ${{ inputs.model_revision }}
-      REQUESTED_SELECTION: ${{ inputs.model_selection_commit }}
+      REQUESTED_SELECTION: ${{ github.event_name == 'push' && github.sha || inputs.model_selection_commit }}
       REQUESTED_RUN: ${{ inputs.build_run }}
-      PROFILE: ${{ inputs.profile || 'targeted' }}
+      PROFILE: ${{ github.event_name == 'push' && 'comprehensive' || inputs.profile || 'targeted' }}
       BACKENDS: ${{ inputs.backend || 'both' }}
-      CATALOGUE_SLICE: ${{ inputs.catalogue_slice || 'all' }}
+      CATALOGUE_SLICE: ${{ github.event_name == 'push' && 'adult-dev-initial' || inputs.catalogue_slice || 'all' }}
     outputs:
       head: ${{ steps.plan.outputs.head }}
       revision: ${{ steps.plan.outputs.revision }}
@@ -104,6 +116,15 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             [[ "$REQUESTED_REVISION" =~ ^[0-9a-f]{64}$ ]]
           fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$REQUESTED_STAGE" == DEV &&
+               "$REQUESTED_SELECTION" == "$HEAD_SHA" && "$PROFILE" == comprehensive &&
+               "$CATALOGUE_SLICE" == adult-dev-initial && "$BACKENDS" == both &&
+               -z "$REQUESTED_RUN" && -z "$REQUESTED_REVISION" ]]
+          fi
+          [[ "$CATALOGUE_SLICE" != adult-dev-initial || "$REQUESTED_STAGE" == DEV ]] || {
+            echo "::error::Adult DEV initial capture requires DEV; no legacy or TST substitution"; exit 1;
+          }
           case "$PROFILE" in targeted|comprehensive|preflight) ;; *) exit 1 ;; esac
           case "$BACKENDS" in both|webgpu|webgl2) ;; *) exit 1 ;; esac
           [[ "$PROFILE" == comprehensive || "$CATALOGUE_SLICE" == all ]] || { echo "::error::Catalogue slice requires comprehensive profile"; exit 1; }
@@ -112,7 +133,8 @@ jobs:
               [[ -z "$REQUESTED_SELECTION" ]] || { echo "::error::Legacy does not accept a Factory selection commit"; exit 1; }
               ;;
             DEV|TST)
-              [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$REQUESTED_SELECTION" =~ ^[0-9a-f]{40}$ ]] || {
+              [[ ( "$GITHUB_EVENT_NAME" == workflow_dispatch || ( "$GITHUB_EVENT_NAME" == push && "$REQUESTED_STAGE" == DEV ) ) &&
+                 "$REQUESTED_SELECTION" =~ ^[0-9a-f]{40}$ ]] || {
                 echo "::error::Explicit immutable Factory selection commit required for DEV/TST"; exit 1;
               }
               [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || {
@@ -133,15 +155,82 @@ jobs:
         if: env.REQUESTED_STAGE != 'legacy'
         with:
           node-version: '22'
+      - name: Verify resource accounting helper
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          cd games/arctic-leap/game/ci
+          python3 -m unittest test_vpt_resource_report
       - name: Freeze exact checkout, model and capture scope
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          # Run the pointer transition policy fixtures even on ordinary PRs.
+          python3 - <<'PY'
+          import json, os, re, subprocess
+
+          def revision(pointer):
+              if (not isinstance(pointer, dict) or set(pointer) != {"schemaVersion", "id", "stage", "revision"}
+                  or type(pointer["schemaVersion"]) is not int or pointer["schemaVersion"] != 1
+                  or pointer["id"] != "polar-bear-cub" or pointer["stage"] != "DEV"):
+                  raise ValueError("Invalid DEV pointer identity")
+              value = pointer["revision"]
+              if value is not None and (not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value)):
+                  raise ValueError("Invalid DEV revision")
+              return value
+
+          def transition(before, after):
+              old, new = revision(before), revision(after)
+              return new if new is not None and new != old else None
+
+          empty = {"schemaVersion": 1, "id": "polar-bear-cub", "stage": "DEV", "revision": None}
+          first, second = dict(empty, revision="a"*64), dict(empty, revision="b"*64)
+          assert transition(empty, first) == "a"*64
+          assert transition(first, second) == "b"*64
+          assert transition(first, first) is None
+          assert transition(first, empty) is None
+          assert transition(empty, empty) is None
+          for invalid in [dict(first, stage="TST"), dict(first, revision="main"), dict(first, schemaVersion=True)]:
+              try:
+                  transition(empty, invalid)
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("Invalid DEV pointer accepted")
+
+          if os.environ["GITHUB_EVENT_NAME"] == "push":
+              before, after = os.environ["PUSH_BEFORE"], os.environ["HEAD_SHA"]
+              if not re.fullmatch(r"[a-f0-9]{40}", before) or before == "0"*40:
+                  raise ValueError("Missing immutable previous main commit")
+              subprocess.run(["git", "merge-base", "--is-ancestor", before, after], check=True)
+              path = "games/arctic-leap/development/assets/polar-bear-cub/manifest.json"
+              def pointer(commit):
+                  entry = subprocess.check_output(["git", "ls-tree", "--full-tree", commit, "--", path], text=True)
+                  if not re.fullmatch(r"100644 blob [a-f0-9]{40}\t" + re.escape(path) + r"\n", entry):
+                      raise ValueError("DEV pointer is not a regular committed file")
+                  return json.loads(subprocess.check_output(["git", "show", commit + ":" + path]))
+              selected = transition(pointer(before), pointer(after))
+              with open(os.path.join(os.environ["RUNNER_TEMP"], "vpt-dev-transition"), "w") as out:
+                  out.write(selected or "")
+          PY
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            REQUESTED_REVISION="$(cat "$RUNNER_TEMP/vpt-dev-transition")"
+            if [[ -z "$REQUESTED_REVISION" ]]; then
+              echo "::notice::DEV pointer empty or unchanged; no browser captures or legacy substitution."
+              printf 'proceed=false\n' >> "$GITHUB_OUTPUT"
+              printf 'DEV pointer empty or unchanged; no capture scheduled.\n' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Registered DEV transition at immutable main checkout $HEAD_SHA: $REQUESTED_REVISION"
+          fi
           stage="$REQUESTED_STAGE"
           selection="$REQUESTED_SELECTION"
           receipt_hash=""
@@ -184,8 +273,9 @@ jobs:
           proceed=true
           adapter=none
           diagnostic=false
-          # Only orchestration-definition changes exercise the new optional
-          # catalogue routes automatically. Never expand normal game PRs.
+          # Workflow-definition PRs exercise both engine witnesses and the
+          # comprehensive provenance verifier, not the full adapter catalogue.
+          # Full orchestration qualification remains explicitly dispatchable.
           if [[ "$GITHUB_EVENT_NAME" == pull_request && "$PROFILE" == targeted &&
                 -f games/arctic-leap/game/playwright.bear-anatomy.config.mjs &&
                 -f games/arctic-leap/game/playwright.visual-animation.config.mjs &&
@@ -200,15 +290,17 @@ jobs:
               --jq '[.files[] | select(.filename == ".github/workflows/arctic-leap-visual-playtesting.yml" and .status != "removed")] | length')"; then
               if [[ "$changed" == 1 ]]; then
                 PROFILE=comprehensive
-                CATALOGUE_SLICE=orchestration-qualification
-                echo "::notice::Workflow-definition change: exercising bounded catalogue adapter qualification."
+                CATALOGUE_SLICE=engine
+                echo "::notice::Workflow-definition change: qualifying both engine witnesses; dispatch orchestration-qualification for the full adapter matrix."
               fi
             else
               echo "::notice::Could not establish exact workflow change; preserving ordinary targeted capture."
             fi
           fi
           if [[ "$PROFILE" == comprehensive ]]; then
-            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$CATALOGUE_SLICE" == orchestration-qualification ]]
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ||
+               ( "$GITHUB_EVENT_NAME" == pull_request && "$CATALOGUE_SLICE" == engine ) ||
+               ( "$GITHUB_EVENT_NAME" == push && "$CATALOGUE_SLICE" == adult-dev-initial ) ]]
             [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || { echo "::error::Comprehensive diagnostic builds cannot reuse ordinary Game QA artifacts"; exit 1; }
             for file in playwright.visual-capture.config.mjs playwright.bear-anatomy.config.mjs playwright.visual-animation.config.mjs playwright.visual-capture-environment.config.mjs e2e/bear-anatomy-catalogue.vpt.ts e2e/visual-capture-animation.vpt.ts e2e/visual-capture-environment.vpt.ts; do
               test -f "games/arctic-leap/game/$file" || { echo "::error::Missing pinned catalogue entry: $file"; exit 1; }
@@ -267,12 +359,28 @@ jobs:
               witness = game / "e2e/visual-capture.vpt.ts"
               batch = witness.is_file() and all(marker in witness.read_text() for marker in
                   ("VPT_CAMERA_BATCH", "camera-batch-comparison.json", "diagnosticCameraBatch: true"))
-              return profiles, extra, side_on, batch
+              registry_path = game / "e2e/visual-capture-environment-registry.json"
+              registry = json.loads(registry_path.read_text()) if registry_path.is_file() else None
+              if registry is not None:
+                  if (registry.get("schemaVersion") != 1 or registry.get("catalogueVersion") != 1
+                      or registry.get("backends") != ["webgpu", "webgl2"]
+                      or registry.get("maxOriginalsPerSlice") != 3):
+                      raise ValueError("Unsupported pinned environmental registry")
+                  entries = registry.get("slices", [])
+                  ids = [entry["id"] for entry in entries]
+                  if (len(ids) != 22 or len(set(ids)) != 22 or not extra or
+                      any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", sid) for sid in ids) or
+                      any(len(entry["caseIds"]) != 3 or len(set(entry["caseIds"])) != 3 or
+                          any(not re.fullmatch(r"env-[a-z0-9-]+", cid) for cid in entry["caseIds"]) for entry in entries)):
+                      raise ValueError("Incomplete or invalid pinned environmental registry")
+                  if not {"landscape-daylight-low", "landscape-daylight-high"} <= set(ids):
+                      raise ValueError("Missing controlled daylight profiles")
+              return profiles, extra, side_on, batch, registry
 
           known_profiles = {"full", "preview", "slice", "extended", "reference", "geometry",
                             "wireframe", "metrics", "skeleton", "features",
                             "isolated", "isolated-geometry", "isolated-topology"}
-          def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False, side_on=False, camera_batch=False):
+          def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False, side_on=False, camera_batch=False, environment_ids=None):
               anatomy_profiles = anatomy_profiles if anatomy_profiles is not None else {"full", "preview", "slice"}
               if profile not in ("targeted", "comprehensive", "preflight") or requested not in ("both", "webgpu", "webgl2"):
                   raise ValueError("Unknown capture profile/backend")
@@ -289,18 +397,26 @@ jobs:
                           lanes.append(dict(backend=backend, suite="anatomy", case="full"))
                           lanes.extend(dict(backend=backend, suite="animation", case=x)
                                        for x in ("locomotion", "catch", "recovery"))
-                          lanes.extend(dict(backend=backend, suite="environment", case=f"landscape-{light}-{quality}")
-                                       for light in ("daylight", "overcast", "golden-hour", "aurora")
-                                       for quality in ("low", "medium", "high"))
-                          lanes.extend(dict(backend=backend, suite="environment", case=x)
-                                       for x in ("gameplay-daylight-medium", "gameplay-catch-daylight-medium",
-                                                 "gameplay-recovery-daylight-medium"))
-                          if extended_environment:
-                              lanes.extend(dict(backend=backend, suite="environment", case=f"drift-{light}-{quality}")
-                                           for light in ("daylight", "aurora") for quality in ("low", "medium"))
+                          if environment_ids is not None:
+                              lanes.extend(dict(backend=backend, suite="environment", case=x) for x in environment_ids)
+                          else:
+                              lanes.extend(dict(backend=backend, suite="environment", case=f"landscape-{light}-{quality}")
+                                           for light in ("daylight", "overcast", "golden-hour", "aurora")
+                                           for quality in ("low", "medium", "high"))
                               lanes.extend(dict(backend=backend, suite="environment", case=x)
-                                           for x in ("fish-leap-daylight-medium", "splash-daylight-medium", "wake-daylight-medium"))
-              if profile == "comprehensive" and selected == "orchestration-qualification":
+                                           for x in ("gameplay-daylight-medium", "gameplay-catch-daylight-medium",
+                                                     "gameplay-recovery-daylight-medium"))
+                              if extended_environment:
+                                  lanes.extend(dict(backend=backend, suite="environment", case=f"drift-{light}-{quality}")
+                                               for light in ("daylight", "aurora") for quality in ("low", "medium"))
+                                  lanes.extend(dict(backend=backend, suite="environment", case=x)
+                                               for x in ("fish-leap-daylight-medium", "splash-daylight-medium", "wake-daylight-medium"))
+              if profile == "comprehensive" and selected == "adult-dev-initial":
+                  if "slice" not in anatomy_profiles:
+                      raise ValueError("Pinned anatomy slice is unavailable")
+                  lanes = [dict(backend=backend, suite=suite, case=case)
+                           for backend in backends for suite, case in (("engine", "witness"), ("anatomy", "slice"))]
+              elif profile == "comprehensive" and selected == "orchestration-qualification":
                   # Both engine witnesses plus one representative route per
                   # catalogue. Software WebGL2 is the cheaper execution witness
                   # for the extra routes; this is not full backend coverage.
@@ -310,12 +426,22 @@ jobs:
                       dict(backend=qualification_backend, suite="animation", case="locomotion-qualification"),
                       dict(backend=qualification_backend, suite="environment", case="landscape-daylight-low"),
                   ]
+                  if environment_ids is not None:
+                      # Both high-quality sets on the same verified build,
+                      # alongside the existing low reference.
+                      lanes.extend(dict(backend=backend, suite="environment", case="landscape-daylight-high")
+                                   for backend in backends)
                   if side_on:
                       # Qualify the new camera on the primary backend when requested.
                       lanes.append(dict(backend="webgpu" if "webgpu" in backends else backends[0],
                                         suite="animation", case="locomotion-side-left"))
                   if camera_batch:
                       lanes.extend(dict(backend=backend, suite="engine", case="camera-batch") for backend in backends)
+              elif profile == "comprehensive" and selected == "environment:daylight-comparison":
+                  if environment_ids is None or not {"landscape-daylight-low", "landscape-daylight-high"} <= set(environment_ids):
+                      raise ValueError("Pinned daylight comparison registry unavailable")
+                  lanes = [dict(backend=backend, suite="environment", case=case)
+                           for backend in backends for case in ("landscape-daylight-low", "landscape-daylight-high")]
               elif profile == "comprehensive" and selected in ("animation:locomotion-side-left", "animation:locomotion-side-right"):
                   if not side_on:
                       raise ValueError("Pinned game does not support side-on animation")
@@ -338,6 +464,16 @@ jobs:
                   raise ValueError("Unknown or invalid catalogue slice")
               return lanes
 
+          assert plan("comprehensive", "both", "adult-dev-initial", side_on=True, camera_batch=True) == [
+              dict(backend=backend, suite=suite, case=case)
+              for backend in ("webgpu", "webgl2") for suite, case in (("engine", "witness"), ("anatomy", "slice"))]
+          assert len(plan("comprehensive", "webgpu", "adult-dev-initial")) == 2
+          try:
+              plan("comprehensive", "both", "adult-dev-initial", {"full"})
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("Missing initial anatomy slice accepted")
           assert len(plan("targeted", "both")) == 2
           assert len(plan("preflight", "both")) == 1
           assert len(plan("comprehensive", "both")) == 40
@@ -399,14 +535,36 @@ jobs:
               pass
           else:
               raise AssertionError("Unavailable camera-batch witness was accepted")
+          # Automatic workflow PRs retain both engine witnesses even when
+          # additional experimental catalogue routes are available.
+          assert plan("comprehensive", "both", "engine", extended_environment=True, side_on=True, camera_batch=True) == [
+              dict(backend=backend, suite="engine", case="witness") for backend in ("webgpu", "webgl2")]
           assert len(plan("comprehensive", "both", "orchestration-qualification", side_on=True, camera_batch=True)) == 8
           assert len(plan("comprehensive", "webgpu", "orchestration-qualification", side_on=True, camera_batch=True)) == 6
           assert len(plan("comprehensive", "webgl2", "orchestration-qualification", side_on=True, camera_batch=True)) == 6
           assert len(plan("targeted", "both", side_on=True, camera_batch=True)) == 2
           assert len(plan("comprehensive", "both", extended_environment=True, side_on=True, camera_batch=True)) == 54
-          profiles, extended, side_on, batch = contracts() if sys.argv[1] == "comprehensive" else (None, False, False, False)
+          fixture_ids = ["landscape-daylight-low", "landscape-daylight-high"]
+          assert len(plan("comprehensive", "both", "environment:daylight-comparison", environment_ids=fixture_ids)) == 4
+          assert len(plan("comprehensive", "webgpu", "environment:daylight-comparison", environment_ids=fixture_ids)) == 2
+          assert len(plan("comprehensive", "both", "orchestration-qualification", environment_ids=fixture_ids, side_on=True, camera_batch=True)) == 10
+          assert len(plan("targeted", "both", environment_ids=fixture_ids)) == 2
+          assert plan("comprehensive", "both", "engine", environment_ids=fixture_ids, side_on=True, camera_batch=True) == [
+              dict(backend=backend, suite="engine", case="witness") for backend in ("webgpu", "webgl2")]
+          assert len(plan("comprehensive", "both", "adult-dev-initial", environment_ids=fixture_ids, side_on=True, camera_batch=True)) == 4
+          try:
+              plan("comprehensive", "both", "environment:daylight-comparison")
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("Unavailable daylight comparison was accepted")
+          profiles, extended, side_on, batch, registry = contracts() if sys.argv[1] == "comprehensive" else (None, False, False, False, None)
+          ids = [entry["id"] for entry in registry["slices"]] if registry is not None else None
+          if ids is not None:
+              assert [lane["case"] for lane in plan("comprehensive", "webgl2", "environment", environment_ids=ids)] == ids
+              assert len(plan("comprehensive", "both", environment_ids=ids)) == 54
           print(json.dumps({"include": plan(*sys.argv[1:], anatomy_profiles=profiles, extended_environment=extended,
-                                      side_on=side_on, camera_batch=batch)}, separators=(",", ":")))
+                                      side_on=side_on, camera_batch=batch, environment_ids=ids)}, separators=(",", ":")))
           PY
           )"
           printf 'head=%s\nrevision=%s\nstage=%s\nmodel_sha256=%s\nselection_commit=%s\nstage_manifest_sha256=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\ndiagnostic=%s\ncatalogue_slice=%s\n' \
@@ -863,6 +1021,7 @@ jobs:
           fi
           printf 'Verified build artifact ID: %s\nInventory digest: %s\n' "$BUILD_ARTIFACT_ID" "$(jq -r .inventoryDigest build-origin.json)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/cache@v4
+        id: chromium_cache
         if: matrix.backend != 'preflight'
         with:
           path: ~/.cache/ms-playwright
@@ -870,11 +1029,16 @@ jobs:
       - name: Install pinned Chromium and Linux dependencies
         if: matrix.backend != 'preflight'
         shell: bash
+        env:
+          CHROMIUM_CACHE_HIT: ${{ steps.chromium_cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
+          printf 'Chromium exact cache hit: %s\n' "${CHROMIUM_CACHE_HIT:-unavailable}" >> "$GITHUB_STEP_SUMMARY"
           if npx playwright install-deps chromium --dry-run; then
+            echo 'Chromium OS dependencies: dry-run satisfied' >> "$GITHUB_STEP_SUMMARY"
             npx playwright install chromium
           else
+            echo 'Chromium OS dependencies: full install required' >> "$GITHUB_STEP_SUMMARY"
             npx playwright install --with-deps chromium
           fi
       - name: Execute capture adapter
@@ -1105,6 +1269,8 @@ jobs:
               3: ("verified-served-build-decoded-instance-and-backend", 1),
               4: ("verified-served-build-decoded-material-bindings-and-backend", 2),
               5: ("verified-served-build-decoded-fur-pipeline-and-backend", 3),
+              6: ("verified-served-build-scene-assets-fur-and-backend", 3),
+              7: ("verified-crossbound-scene-asset-provenance", 3),
           }
           def pinned_provenance_schema(source):
               matches = re.findall(r"return\s*\{\s*schemaVersion:\s*([0-9]+),\s*status:\s*'([^']+)'", source)
@@ -1155,6 +1321,16 @@ jobs:
                           and isinstance(served.get("responseCount"), int)
                           and served["responseCount"] == len(served.get("responses", [])) > 0,
                           "Missing or inconsistent pinned comprehensive VPT-01F provenance")
+                  if expected_schema >= 7:
+                      scene = provenance.get("scenePlan", {})
+                      scene_ids = scene.get("ids")
+                      require(isinstance(scene_ids, list) and len(scene_ids) > 1
+                              and all(isinstance(s, str) and re.fullmatch(r"[a-z0-9-]+", s) for s in scene_ids)
+                              and scene_ids[0] == "polar-bear-cub"
+                              and scene.get("sha256") == hashlib.sha256(json.dumps(scene_ids, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+                              and provenance.get("runtimeAssetInventorySha256") == receipt["assets"]["digest"]
+                              and re.fullmatch(r"[0-9a-f]{64}", provenance["runtimeAssetInventorySha256"]),
+                              "Missing or inconsistent schema-7 cross-bound inventory")
                   witnesses = provenance.get("frames", [])
                   require(len(witnesses) == len(receipt["captures"])
                           and all(w.get("id") == c["id"] and w.get("tick") == c["tick"]
@@ -1166,6 +1342,12 @@ jobs:
                                       w.get("materialVariantIdentity") == "authorized-source-or-presentation-variant"
                                       and w.get("textureVariantIdentity") == "decoded-source-pixel-digests-and-live-slot-identity"))
                                   and (expected_schema < 5 or w.get("furPipelineIdentity") == "procedural-volume-digest-and-registered-shader-configuration")
+                                  and (expected_schema < 6 or (
+                                      w.get("sceneAssetIdentity") == "decoded-attached-source-geometry-and-backend-readiness"
+                                      and w.get("bearInstance") == c["frame"].get("bearProvenance")
+                                      and len(w["bearInstance"].get("sceneAssets", [])) > 1
+                                      and w["bearInstance"].get("readiness", {}).get("backend") == backend))
+                                  and (expected_schema < 7 or [a["id"] for a in w["bearInstance"]["sceneAssets"]] == scene_ids)
                                   for w, c in zip(witnesses, receipt["captures"])),
                           "Inconsistent per-frame VPT-01F provenance")
               cases = receipt["captures"]
@@ -1206,6 +1388,12 @@ jobs:
                       return type(value) in (int, float) and math.isfinite(value) and value >= 0
                   require(all(finite_ms(comparison.get(key)) for key in ("freshMs", "reusedMs")),
                           "Invalid camera-batch elapsed times")
+                  # Historical producers counted only changes after the initial view.
+                  # Current producers explicitly redraw each requested view, including the first.
+                  batch_source = Path("e2e/visual-capture.vpt.ts").read_text()
+                  every_view = "expect(reused.cameraBatch?.cameraRedraws).toBe(cases.length)" in batch_source
+                  require(not every_view or comparison.get("sequence") is False,
+                          "Unexpected sequence mode for fixed-view qualification")
                   reused, reused_ids = sessions["reused"]
                   require(reused_ids == expected, "Missing reused camera cases")
                   for name, (receipt, ids) in sessions.items():
@@ -1217,7 +1405,7 @@ jobs:
                               and settings.get("diagnosticLight") == "neutral"
                               and not settings.get("diagnosticPose")
                               and ledger.get("schema") == 1 and ledger.get("contexts") == 1
-                              and ledger.get("cameraRedraws") == (2 if name == "reused" else 0)
+                              and ledger.get("cameraRedraws") == ((3 if name == "reused" else 1) if every_view else (2 if name == "reused" else 0))
                               and all(finite_ms(ledger.get(key)) for key in ("startupMs", "captureMs")),
                               "Wrong frozen camera-batch session configuration or ledger")
                       require(all(c["tick"] == 0 and c["hud"] is False
@@ -1238,7 +1426,11 @@ jobs:
                               and item["reusedSha256"] == actual["sha256"] == other["sha256"] == item["freshSha256"]
                               and actual["stateSha256"] == other["stateSha256"]
                               and actual["frame"]["camera"] == other["frame"]["camera"]
-                              and actual["frame"]["bearProvenance"] == other["frame"]["bearProvenance"]
+                              and isinstance(actual["frame"].get("bearProvenance"), dict)
+                              and isinstance(other["frame"].get("bearProvenance"), dict)
+                              and dict(actual["frame"]["bearProvenance"], readiness=None) == dict(other["frame"]["bearProvenance"], readiness=None)
+                              and reused["assets"]["digest"] == fresh["assets"]["digest"]
+                              and (not every_view or (item.get("sameAnimation") is True and actual["frame"].get("animation") == other["frame"].get("animation")))
                               and reused["courseSha256"] == fresh["courseSha256"]
                               and reused["tapeSha256"] == fresh["tapeSha256"],
                               "Fresh/reused camera original or provenance mismatch")
@@ -1298,6 +1490,16 @@ jobs:
               _, index = single("environment-index.json")
               _, plan = single("environment-plan.json")
               expected = {c["id"] for c in plan["cases"]}
+              registry_path = Path("e2e/visual-capture-environment-registry.json")
+              if registry_path.is_file():
+                  registry = load(registry_path)
+                  matches = [entry for entry in registry["slices"] if entry["id"] == case]
+                  require(registry.get("schemaVersion") == 1 and registry.get("catalogueVersion") == plan["version"]
+                          and len(matches) == 1, "Missing pinned environmental case registry")
+                  entry = matches[0]
+                  require(expected == set(entry["caseIds"]) and len(expected) == len(entry["caseIds"]) == registry["maxOriginalsPerSlice"]
+                          and plan["slice"] == index["slice"] == {k:v for k,v in entry.items() if k != "caseIds"},
+                          "Environment cases or configuration differ from pinned registry")
               require(index["slice"]["id"] == case and plan["slice"]["id"] == case
                       and index["settings"]["backend"] == backend
                       and len(expected) == len(plan["cases"]) == len(index["cases"])
@@ -1357,7 +1559,9 @@ jobs:
   report:
     name: Optional visual playtest resource report
     needs: [plan, build, capture]
-    if: always() && !cancelled() && needs.plan.outputs.proceed == 'true'
+    # Ordinary PRs retain lane evidence without an additional advisory runner.
+    # Preserve registered DEV push reports and comprehensive manual qualification.
+    if: always() && !cancelled() && needs.plan.outputs.proceed == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.resource_report || inputs.profile == 'comprehensive')))
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:

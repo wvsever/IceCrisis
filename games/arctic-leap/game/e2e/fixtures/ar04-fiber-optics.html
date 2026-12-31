@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>AR-04 fiber optical witness</title></head>
+<body><script type="module">
+import { Mesh, MeshBasicNodeMaterial, PerspectiveCamera, PlaneGeometry, RenderTarget, Scene, WebGPURenderer } from 'three/webgpu';
+import { uniform, vec3 } from 'three/tsl';
+import { fiberAzimuthNode } from '../../src/rendering/shaders/fiber-optics.ts';
+import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { captureGeneratedShaders } from './generated-shader-capture.js';
+
+window.fiberWitness = async (requested, inputs) => {
+  const renderer = new WebGPURenderer({ forceWebGL: requested === 'webgl2', antialias: false });
+  let target, capture, geometry, material, device;
+  const gpuErrors = [];
+  const onError = e => gpuErrors.push(e.error.message);
+  try {
+    await renderer.init();
+    const actual = observedBackend(renderer.backend);
+    if (actual !== requested) throw Error('AR-04 backend mismatch: ' + actual);
+    device = actual === 'webgpu' ? renderer.backend.device : undefined;
+    device?.addEventListener('uncapturederror', onError);
+    renderer.setPixelRatio(1);
+    renderer.setSize(16, 16);
+    target = new RenderTarget(16, 16);
+    renderer.setRenderTarget(target);
+    const scene = new Scene(), camera = new PerspectiveCamera(50, 1, 0.1, 10);
+    camera.position.z = 3;
+    const [tl, tv, lv, far] = inputs[0].map(v => uniform(v));
+    const graph = fiberAzimuthNode(tl, tv, lv, far);
+    material = new MeshBasicNodeMaterial({ toneMapped: false, fog: false });
+    material.colorNode = vec3(graph.reflection, graph.transmission, graph.internal);
+    geometry = new PlaneGeometry(4, 4);
+    scene.add(new Mesh(geometry, material));
+    capture = captureGeneratedShaders(device, device ? undefined : renderer.domElement.getContext('webgl2'));
+    capture.mark('cold');
+    await renderer.compileAsync(scene, camera);
+    const pixels = [];
+    for (const [a, b, c, d] of inputs) {
+      tl.value = a; tv.value = b; lv.value = c; far.value = d;
+      renderer.render(scene, camera);
+      const row = await renderer.readRenderTargetPixelsAsync(target, 0, 8, 16, 1);
+      if (row.length !== 64 || gpuErrors.length) throw Error('AR-04 readback failed: ' + gpuErrors.join('; '));
+      pixels.push(Array.from(row).slice(32, 36));
+      capture.mark('steady');
+    }
+    const generated = await capture.finish();
+    if (gpuErrors.length || generated.shaders.some(s => s.error || s.messages.some(m => m.type === 'error'))) {
+      throw Error('AR-04 shader diagnostics failed: ' + gpuErrors.join('; '));
+    }
+    const cold = generated.shaders.filter(s => s.label === 'cold');
+    if (!cold.some(s => s.stage.includes('vertex')) || !cold.some(s => s.stage.includes('fragment'))) throw Error('Missing native stages');
+    const steadyModules = generated.shaders.filter(s => s.label === 'steady').length;
+    const coldFragmentCharacters = cold.filter(s => s.stage.includes('fragment')).reduce((n, s) => n + s.metrics.characters, 0);
+    return { actual, pixels, steadyModules, coldFragmentCharacters, generated };
+  } finally {
+    capture?.close();
+    device?.removeEventListener('uncapturederror', onError);
+    renderer.setRenderTarget(null);
+    target?.dispose(); geometry?.dispose(); material?.dispose();
+    renderer.dispose();
+  }
+};
+</script></body></html>

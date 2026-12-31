@@ -5,6 +5,7 @@ import { foamNodeMaterial, type FoamSurfaceNode } from './foam-node';
 import type { EffectMaterialFactory } from './material-factory';
 import { printNodeMaterial } from './print-node';
 import { snowfallNodeMaterial } from './snowfall-node';
+import type { ComputeSnowfall } from './snowfall-compute';
 
 /** Same spectrum and radial fade as GPU-04's displaced ocean mesh.
  *  Fine normal-only ripples do not displace particles or the support surface.
@@ -17,13 +18,16 @@ export const effectsWaterSurface: FoamSurfaceNode = (point, time, origin) => {
 };
 
 /** Opt in only from a qualified node renderer. Never infer support from navigator.gpu. */
-export function createNodeEffectMaterials(surface: FoamSurfaceNode = effectsWaterSurface): EffectMaterialFactory {
-  return (kind, uniforms, floes, light) => {
+export function createNodeEffectMaterials(surface: FoamSurfaceNode = effectsWaterSurface, computed?: ComputeSnowfall): EffectMaterialFactory {
+  return (kind, uniforms, floes, light, capacity) => {
     switch (kind) {
       case 'prints': return printNodeMaterial(uniforms, floes, light);
       case 'foam': return foamNodeMaterial(uniforms, surface, light);
       case 'air': return airNodeMaterial(uniforms, surface, light);
-      case 'snowfall': return snowfallNodeMaterial(uniforms, light);
+      case 'snowfall': {
+        if (computed && capacity !== computed.capacity) throw new RangeError('Native snowfall capacity mismatch');
+        return snowfallNodeMaterial(uniforms, light, computed);
+      }
     }
   };
 }

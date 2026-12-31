@@ -18,6 +18,7 @@ export interface SnowNodeFeatures {
   readonly floeHistory?: boolean;
   readonly waterlineWetness?: boolean;
   readonly filteredStrata?: boolean;
+  readonly wetSnowResponse?: boolean;
 }
 
 /**
@@ -225,12 +226,20 @@ export class SnowNodeMaterials {
     const drifted = filled.mul(mix(vec3(1), mix(vec3(0.90, 0.935, 0.965), vec3(1.03), drift), coverage));
     const glazed = mix(drifted.mul(mix(vec3(1.05), vec3(0.56, 0.68, 0.79), hard)), vec3(0.55, 0.76, 0.87), glaze.mul(0.7));
     const exposed = mix(glazed, bareIce, bare);
-    const washed = mix(exposed, vec3(0.46, 0.65, 0.74), wet.mul(0.7));
+    // Liquid water between snow grains reduces diffuse scattering. Model the
+    // resulting darkening relative to the existing snow albedo, not as a
+    // uniform blue paint layer. Retain the old wash on exposed/bare ice.
+    const wetSnow = wet.mul(snow).clamp(0, 1)
+      .mul(uniform(features.wetSnowResponse !== false ? 1 : 0));
+    const legacyWash = mix(exposed, vec3(0.46, 0.65, 0.74), wet.mul(0.7));
+    const snowWash = exposed.mul(vec3(0.65, 0.69, 0.73));
+    const washed = mix(legacyWash, snowWash, wetSnow);
     const soiled = mix(washed, washed.mul(vec3(0.50, 0.40, 0.28)), dirt.mul(0.8));
     const dryColor = mix(soiled, vec3(0.50, 0.73, 0.85), crack.mul(0.75));
     const snowColor = mix(dryColor, dryColor.mul(vec3(0.67, 0.81, 0.89)), waterWet.mul(0.8));
     const dryRoughness = mix(mix(mix(materialRoughness, 0.88, coverage.mul(0.55)), 0.62, hard.mul(0.6)), 0.34, glaze.mul(0.8));
-    const historyRoughness = mix(mix(dryRoughness, 0.27, wet.mul(0.85)), 0.16, bare.mul(0.92));
+    const washRoughness = mix(mix(dryRoughness, 0.27, wet.mul(0.85)), 0.46, wetSnow);
+    const historyRoughness = mix(washRoughness, 0.16, bare.mul(0.92));
     const baseRoughness = mix(historyRoughness, 0.22, waterWet.mul(0.85));
     // A single mipmapped fine sample is shared by relief and crystal roughness.
     // Roughness variation creates real light-dependent highlights, not emissive
@@ -242,7 +251,7 @@ export class SnowNodeMaterials {
     // when the distance fade is exactly zero.
     const crystalEnabled = uniform(features.crystalDetail !== false ? 1 : 0);
     const crystals = fine
-      ? smoothstep(0.48, 0.68, fine).mul(snow).mul(glaze.oneMinus()).mul(crystalFade).mul(crystalEnabled)
+      ? smoothstep(0.48, 0.68, fine).mul(snow).mul(glaze.oneMinus()).mul(wetSnow.mul(0.75).oneMinus()).mul(crystalFade).mul(crystalEnabled)
       : float(0);
     // Four paw contacts create temporary compacted snow and a shallow raised
     // rim. Belly/chest retain ambient occlusion but cannot compress snow.

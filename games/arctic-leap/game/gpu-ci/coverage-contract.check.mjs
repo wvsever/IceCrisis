@@ -31,7 +31,7 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
 });
 test('capability inventory includes both lifecycle probes and domain fixtures', () => {
   const rows = requiredProbes('capability', backend);
-  assert.equal(rows.length, 26);
+  assert.equal(rows.length, 27);
   assert.equal(requiredProbes('capability', 'webgl2').length, 23);
   for (const file of ['gpu10-playable-parity.spec.mjs', 'gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'wg04-playable-night.spec.mjs', 'live-scene.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs', 'pb09-registered.spec.mjs'])
     assert.ok(rows.some(r => r.file === file));
@@ -341,4 +341,27 @@ test('live scene receipts are mandatory on both lanes and judged by their measur
       assert.equal(accepted(input(bad)), false, api + ' ' + scene + ' ' + mutate.toString());
     }
   }
+});
+
+test('AR-01 mandatory compute receipt requires real native results and fails closed', () => {
+  const row=requiredProbes('capability',backend).find(r=>r.witnesses.some(w=>w.ar01));
+  assert.ok(row);
+  assert.ok(!requiredProbes('capability','webgl2').some(r=>r.witnesses.some(w=>w.ar01)));
+  const w=row.witnesses[0],good=newDomainValue(w,head,backend);
+  const input=value=>({suite:'capability',backend,head,tests:[{name:row.file+' > '+row.title,
+    outcome:'expected',attempts:[{status:'passed',witnesses:[record(w.name,value)]}]}]});
+  const accepted=x=>!inspectRequired(x).some(m=>m.title===row.title);
+  assert.ok(accepted(input(good)));
+  assert.equal(accepted({...input(good),tests:[]}),false);
+  const skipped=input(good); skipped.tests[0].attempts[0].status='skipped'; assert.equal(accepted(skipped),false);
+  const duplicate=input(good); duplicate.tests[0].attempts[0].witnesses.push(record(w.name,good)); assert.equal(accepted(duplicate),false);
+  for(const mutate of [
+    x=>{x.head='b'.repeat(40);},x=>{x.result.actual='webgl2';},x=>{x.result.identity.adapter={vendor:'hardware'};},
+    x=>{x.result.native[0]=0;},x=>{x.result.tsl[0]=0;},x=>{x.result.draw.indexed=[0,0,0,255];},
+    x=>{x.result.draw.zeroInstances=[255,0,0,255];},x=>{delete x.result.draw;},
+    x=>{x.result.afterDraw.reservedBytes=20;},x=>{x.result.afterLoss.resourceCount=1;},
+    x=>{x.result.replacementDevice=false;},x=>{x.result.staleRejected=false;},
+    x=>{x.result.fallbackCompute=true;},x=>{x.result.validation='invalid';},
+    x=>{x.result.compilation.push({type:'error',message:'invalid'});},x=>{x.errors.push('page error');}
+  ]) {const bad=structuredClone(good);mutate(bad);assert.equal(accepted(input(bad)),false,mutate.toString());}
 });

@@ -16,6 +16,8 @@ const width = 640, height = 360, quality = QUALITY.medium;
 const requested = new URLSearchParams(location.search).get('backend') ?? 'legacy';
 if (!['legacy', 'webgpu', 'webgl2'].includes(requested)) throw Error('Unknown PB-10 backend');
 const nodes = requested !== 'legacy';
+const stage = new URLSearchParams(location.search).get('stage') ?? 'legacy-approved';
+if (!['legacy-approved', 'DEV'].includes(stage) || (stage === 'DEV' && !nodes)) throw Error('Invalid PB-10 review stage');
 let renderer, device, nodeApi, useNodeFilm, createNodeSkyLight, nodeHair, renderOutput, texture, vec4;
 const gpuErrors = [];
 let loss = null;
@@ -150,7 +152,7 @@ async function captureNodeFrame() {
   const hash = async data => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), b => b.toString(16).padStart(2, '0')).join('');
   const digest = await hash(pixels), nativeSha256 = await hash(new Uint8Array(bytes));
   ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
-  return { calls, triangles, readback: { sha256: digest, nativeSha256, nativeOrigin: backend === 'webgl2' ? 'bottom-left' : 'top-left', displayOrigin: 'top-left', bytes: pixels.length, distinctColors: colors.size, orientationProbe: reviewOrientationProbe(pixels, width, height), patches: reviewPatchStatistics(pixels, width, height) } };
+  return { calls, triangles, readback: { sha256: digest, nativeSha256, nativeOrigin: backend === 'webgl2' ? 'bottom-left' : 'top-left', displayOrigin: 'top-left', bytes: pixels.length, distinctColors: colors.size, orientationProbe: reviewOrientationProbe(pixels, width, height), patches: stage === 'DEV' ? [] : reviewPatchStatistics(pixels, width, height) } };
 }
 window.pb10Draw = async (name, variant = 'dry') => {
   if (disposed) throw Error('PB-10 review already disposed');
@@ -184,7 +186,7 @@ window.pb10Draw = async (name, variant = 'dry') => {
     renderer.render(scene, camera);
     statistics = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
   }
-  return { profile: name, variant, backend: nodes ? observedBackend(renderer.backend) : renderer.getContext().getParameter(renderer.getContext().VERSION),
+  return { profile: name, variant, stage, backend: nodes ? observedBackend(renderer.backend) : renderer.getContext().getParameter(renderer.getContext().VERSION),
     exposure: renderer.toneMappingExposure, width, height, quality: quality.name, pose: 'authored rest pose',
     camera: camera.matrixWorld.toArray(), projection: camera.projectionMatrix.toArray(),
     components, environmentIntensity: scene.environmentIntensity,
