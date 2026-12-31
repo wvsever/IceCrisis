@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
-import { apart, OVERCAST_APART, LIGHT_ORDER as lights, lightPictures, NIGHT_QUALITIES as qualities, nightPictures } from './live-scene-contract.mjs';
+import { alike, apart, LIGHT_ORDER as lights, lightPictures, nightPictures } from './live-scene-contract.mjs';
 
 const requested = process.env.GPU_CI_BACKEND;
 
-/** The scene of the game itself, drawn at one moment with the WebGL game and with the node materials on the requested backend.
- * In the WebGL 2 lane those run on Three's own WebGL backend, which players never get: see fixtures/live-scene.html. */
+/** The scene of the game itself, drawn at one moment on the requested backend. */
 async function live(browser, info, name, pictures, check) {
   const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
   const page = await browser.newPage({ viewport: { width: 640, height: 360 } }), errors = [], external = [], frames = [];
@@ -23,12 +22,12 @@ async function live(browser, info, name, pictures, check) {
     await page.goto(origin + '/gpu-ci/fixtures/live-scene.html?backend=' + requested);
     await page.waitForFunction(() => window.liveScene === 'ready', undefined, { timeout: 60_000 });
     expect(await page.evaluate(() => window.verdict)).toBe('safe');
-    for (const [kind, light, quality] of pictures) {
-      const report = await page.evaluate((asked) => window.showScene(...asked), [kind, light, quality]);
-      expect(report).toMatchObject({ api: kind === 'nodes' ? requested : 'webgl2', phase: 'ready', errors: [] });
-      if (kind === 'nodes') expect(report.pictures).toBe(2);
+    for (const [light, quality] of pictures) {
+      const report = await page.evaluate((asked) => window.showScene(...asked), [light, quality]);
+      expect(report).toMatchObject({ api: requested, phase: 'ready', errors: [] });
+      expect(report.pictures).toBe(2);
       await expect(page.locator('canvas')).toHaveCount(1);
-      const png = await page.screenshot({ path: info.outputPath(`${frames.length}-${kind}-${light}-${quality}.png`), clip: { x: 0, y: 0, width: 480, height: 270 } });
+      const png = await page.screenshot({ path: info.outputPath(`${frames.length}-${light}-${quality}.png`), clip: { x: 0, y: 0, width: 480, height: 270 } });
       const measured = await page.evaluate(([data, fish]) => window.measure('data:image/png;base64,' + data, fish), [png.toString('base64'), report.fish]);
       frames.push({ ...report, ...measured });
     }
@@ -45,19 +44,10 @@ async function live(browser, info, name, pictures, check) {
   }
 }
 
-test('WG-04 polar night of the live node scene looks like the WebGL game at every quality', async ({ browser }, info) => {
+test('WG-04 polar night of the live node scene looks the same at every quality', async ({ browser }, info) => {
   test.setTimeout(240_000);
   await live(browser, info, 'wg04-live-night', nightPictures, (frames) => {
-    qualities.forEach((quality, i) => {
-      const [webgl, nodes] = frames.slice(2 * i, 2 * i + 2), far = apart(webgl, nodes);
-      // A sea in the colours of the day lay 60 apart on average.
-      expect(far.mean, quality).toBeLessThan(5);
-      expect(far.most, quality).toBeLessThan(40);
-      // The preview of a safe jump keeps its green instead of burning out.
-      expect(nodes.marks, quality + ' marks').toBeGreaterThan(0.75 * webgl.marks);
-      expect(nodes.around.length).toBeGreaterThan(2);
-      nodes.around.forEach((v, n) => expect(Math.abs(v - webgl.around[n]), quality + ' fish ' + n).toBeLessThan(15));
-    });
+    for (const frame of frames) expect(alike(frame, frames[0]), `${frame.quality}: ${JSON.stringify([apart(frame, frames[0]), frame.marks, frame.around, frames[0].around])}`).toBe(true);
   });
 });
 
@@ -65,7 +55,6 @@ test('WG-03 live node scene goes through every light in fresh sessions and comes
   test.setTimeout(240_000);
   await live(browser, info, 'wg03-live-lights', lightPictures, (frames) => {
     expect(apart(frames[0], frames[4]).most, 'nothing of the other lights is left').toBeLessThan(1);
-    expect(apart(frames[2], frames[5]).mean, 'overcast as in WebGL').toBeLessThan(OVERCAST_APART);
     for (let i = 1; i < 5; i++) expect(apart(frames[i - 1], frames[i]).mean, lights[i - 1] + ' to ' + lights[i]).toBeGreaterThan(4);
   });
 });

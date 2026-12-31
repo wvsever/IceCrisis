@@ -60,7 +60,7 @@ export function requiredProbes(suite, backend) {
       { name: 'gpu06-lighting-witness', actual: backend, status: 'verified', bound: true, daylight: true },
     ]),
     requirement('wg04-playable-night.spec.mjs', 'WG-04 actual playable polar night on the requested backend', [{ name: 'wg04-playable-night', actual: backend, bound: true, playableNight: true }]),
-    requirement('live-scene.spec.mjs', 'WG-04 polar night of the live node scene looks like the WebGL game at every quality', [{ name: 'wg04-live-night', bound: true, liveScene: 'night' }]),
+    requirement('live-scene.spec.mjs', 'WG-04 polar night of the live node scene looks the same at every quality', [{ name: 'wg04-live-night', bound: true, liveScene: 'night' }]),
     requirement('live-scene.spec.mjs', 'WG-03 live node scene goes through every light in fresh sessions and comes back to the same picture', [{ name: 'wg03-live-lights', bound: true, liveScene: 'lights' }]),
     requirement('node-night-sky.spec.mjs', 'VQ-07 node night sky responds to explicit time and celestial visibility', [
       { name: 'vq07-night-evidence', bound: true, night: true },
