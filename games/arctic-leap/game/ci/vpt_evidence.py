@@ -33,6 +33,24 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def validate_selection(selection):
+    """Validate an explicit DEV resolution from the trusted Factory selector, not the ZIP."""
+    fields = {"gameCommit": HEX40, "selectionCommit": HEX40, "revision": HEX64,
+              "glbSha256": HEX64, "levelsSha256": HEX64}
+    require(isinstance(selection, dict) and set(selection) == set(fields),
+            "invalid explicit DEV selection fields")
+    require(all(isinstance(selection[k], str) and pattern.fullmatch(selection[k])
+                for k, pattern in fields.items()), "invalid immutable DEV selection")
+    return selection
+
+
+def selection_args(path):
+    if path is None:
+        return {}
+    selection = validate_selection(json.loads(path.read_text(encoding="utf-8")))
+    return dict(expected_checkout=selection["gameCommit"], expected_selection=selection)
+
+
 def read_bundle(archive, artifact, expected_backend, profile='targeted', suite='engine', *,
                 expected_checkout=None, expected_selection=None):
     """Metadata must originate from the authenticated Actions run artifact listing."""
@@ -40,8 +58,11 @@ def read_bundle(archive, artifact, expected_backend, profile='targeted', suite='
     workflow_head = run["head_sha"]
     require(HEX40.fullmatch(workflow_head), "invalid workflow head")
     head = expected_checkout if expected_checkout is not None else workflow_head
-    require(expected_selection is None or expected_checkout == expected_selection["gameCommit"],
-            "admitted game checkout mismatch")
+    if expected_selection is not None:
+        validate_selection(expected_selection)
+        require(expected_checkout == expected_selection["gameCommit"], "admitted game checkout mismatch")
+        require(re.fullmatch(r"sha256:[0-9a-f]{64}", artifact.get("digest") or ""),
+                "admitted selection requires an authenticated-source archive digest")
     require(HEX40.fullmatch(head), "invalid checkout")
     require(type(artifact["id"]) is int and artifact["id"] > 0 and
             type(run["id"]) is int and run["id"] > 0, "invalid IDs")
@@ -189,6 +210,9 @@ def read_bundle(archive, artifact, expected_backend, profile='targeted', suite='
                     artifactUrl=f"https://github.com/{REPO}/actions/runs/{run['id']}/artifacts/{artifact['id']}",
                     origin=origin, backend=expected_backend, cases=rows, reporterCopies=copies,
                     transportVerification=transport,
+                    selectionVerification="EXPECTED_DEV_SELECTION_MATCHED" if expected_selection is not None
+                    else "NO_EXTERNAL_SELECTION",
+                    expectedSelection=expected_selection,
                     visualInspection="NOT_ATTESTED_BY_TOOL")
     return manifest, originals
 
@@ -225,7 +249,7 @@ def require_complete_comparison_cases(scope, keys):
     """Match the authoritative catalogue, not merely two mutually equal subsets."""
     if scope in {"targeted-engine-witness-v1", "comprehensive-engine-witness-v1"}:
         expected = {(session, case) for session in ("first", "second") for case in CASE_IDS}
-    elif re.fullmatch(r"comprehensive-anatomy-slice-v[2-6]", scope):
+    elif re.fullmatch(r"comprehensive-anatomy-slice-v[2-8]", scope):
         expected = {("anatomy", case) for case in SLICE}
     else:
         raise ValueError("unsupported comparison scope")
@@ -258,6 +282,7 @@ def main():
     inspect.add_argument("--backend", required=True, choices=["webgpu", "webgl2"])
     inspect.add_argument('--profile', choices=['targeted', 'comprehensive'], default='targeted')
     inspect.add_argument('--suite', choices=['engine', 'anatomy'], default='engine')
+    inspect.add_argument('--selection', type=Path, help='Exact trusted Factory DEV resolution JSON')
     inspect.add_argument("--out", required=True, type=Path)
     comparison = sub.add_parser("compare")
     comparison.add_argument("before", type=Path)
@@ -265,7 +290,7 @@ def main():
     args = parser.parse_args()
     if args.command == "inspect":
         manifest, originals = read_bundle(args.archive, json.loads(args.artifact_metadata.read_text()),
-                                          args.backend, args.profile, args.suite)
+                                          args.backend, args.profile, args.suite, **selection_args(args.selection))
         write_review(args.out, manifest, originals)
         print("Originals verified and decoded; visual inspection still requires an agent.")
     else:
