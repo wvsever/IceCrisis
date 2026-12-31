@@ -5,6 +5,7 @@ import { FILM_SHOULDER } from './film';
 import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 import { valueNoise2D } from './shaders/noise';
+import { cloudSlabCoverageNode, cloudSlabOpacityNode, cloudSlabSteps } from './shaders/cloud-slab';
 import { daylightHazeNode } from './shaders/atmosphere';
 import { combineMistNode, seaMistOpacityNode } from './shaders/sea-mist';
 export { DAYLIGHT_EXTINCTION, daylightHazeFactor, daylightHazeNode } from './shaders/atmosphere';
@@ -47,25 +48,32 @@ export function cloudOctaves(detail: number) {
 
 /** A stylized single-scattering cloud approximation: thicker optical depth
  * increases opacity while the sun-facing edge is lit more strongly.
- * No volumetric ray march, temporal jitter, textures or additional pass.
+ * Overcast medium/high replace the single projected layer with a bounded
+ * density slab. No temporal jitter, textures or additional pass.
  */
 function middleCloud(direction: Node<'vec3'>, elevation: Node<'float'>, sunAlignment: Node<'float'>,
-  light: LightProfile, octaves: number, strength: Node<'float'>) {
-  const projected = direction.xz.div(elevation.add(0.24));
-  let p: Node<'vec2'> = vec2(projected.x.mul(1.7).add(projected.y.mul(0.42)),
-    projected.y.mul(2.5).sub(projected.x.mul(0.28))).add(vec2(13.7, 7.1));
-  let density: Node<'float'> = float(0);
-  let weight = 0;
-  for (let i = 0; i < octaves; i++) {
-    const w = 0.5 ** (i + 1);
-    density = density.add(valueNoise2D(p).mul(w));
-    weight += w;
-    p = vec2(p.x.mul(1.73).sub(p.y.mul(1.05)), p.x.mul(1.05).add(p.y.mul(1.73))).add(7.3);
+  light: LightProfile, octaves: number, strength: Node<'float'>, slabSteps: number) {
+  let cover: Node<'float'>;
+  if (slabSteps > 0) {
+    cover = cloudSlabCoverageNode(direction, elevation, slabSteps);
+  } else {
+    const projected = direction.xz.div(elevation.add(0.24));
+    let p: Node<'vec2'> = vec2(projected.x.mul(1.7).add(projected.y.mul(0.42)),
+      projected.y.mul(2.5).sub(projected.x.mul(0.28))).add(vec2(13.7, 7.1));
+    let density: Node<'float'> = float(0);
+    let weight = 0;
+    for (let i = 0; i < octaves; i++) {
+      const w = 0.5 ** (i + 1);
+      density = density.add(valueNoise2D(p).mul(w));
+      weight += w;
+      p = vec2(p.x.mul(1.73).sub(p.y.mul(1.05)), p.x.mul(1.05).add(p.y.mul(1.73))).add(7.3);
+    }
+    cover = smoothstep(0.32, 0.68, density.div(Math.max(weight, 0.001)));
   }
-  const cover = smoothstep(0.32, 0.68, density.div(Math.max(weight, 0.001)));
   const envelope = smoothstep(0.025, 0.12, elevation).mul(smoothstep(0.42, 0.8, elevation).oneMinus());
   const opticalDepth = cover.mul(envelope).mul(strength.clamp(0, 1));
-  const opacity = opticalDepth.mul(-1.7).exp().oneMinus();
+  const opacity = slabSteps > 0 ? cloudSlabOpacityNode(cover, elevation, envelope, strength)
+    : opticalDepth.mul(-1.7).exp().oneMinus();
   const rim = sunAlignment.pow(6).mul(cover.oneMinus()).mul(0.24);
   const shaded = rgb(light.sky.cloud).mul(mix(float(0.65), float(0.95), cover.oneMinus()));
   const color = mix(shaded, rgb(light.sky.cloudAtSun), sunAlignment.pow(4)).add(rgb(light.sky.glow).mul(rim));
@@ -120,7 +128,7 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   }
   const cirrus = smoothstep(0.56, 0.98, sum).mul(smoothstep(0.03, 0.22, h)).mul(0.55);
   const high = mix(broad, lit, cirrus);
-  const layer = octaves.middle > 0 ? middleCloud(d, h, s, light, octaves.middle, layeredStrength) : null;
+  const layer = octaves.middle > 0 ? middleCloud(d, h, s, light, octaves.middle, layeredStrength, cloudSlabSteps(light.name, cloudDetail)) : null;
   const upper = layer ? mix(high, layer.color, layer.opacity) : high;
   // The direct disc is behind all cloud layers; do not add unattenuated sunlight
   // on top of a cloud. The broad atmospheric glow remains part of sky radiance.
