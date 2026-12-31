@@ -1,6 +1,7 @@
 /**
  * Render fixed scenery viewpoints from the built game, on the graphics that is asked for and no other.
- * Run after npm run build: node e2e/scenery.mjs [output-directory] [--backend=webgpu|webgl2] [--course=pack-ice|harbour] [--gpu]
+ * Run after npm run build: node e2e/scenery.mjs [output-directory] [--backend=webgpu|webgl2] [--course=pack-ice|harbour] [--gpu] [--only=01,03-freight-quay]
+ * --only draws the views whose names begin with these words. That is for work in progress: the manifest then says partial, and the review sheet refuses it.
  * In software (SwiftShader) with Playwright's Chromium, or with --gpu on the graphics card in the installed Chrome (or CHANNEL=msedge).
  */
 import { execFileSync } from 'node:child_process';
@@ -10,7 +11,7 @@ import { resolve, join } from 'node:path';
 import { courseOf } from '../src/sim/courses.ts';
 import { launch, listen, options, seen, serve, SOFTWARE, witness } from './browser.mjs';
 
-const { words, backend = 'webgpu', course = 'pack-ice', gpu = false } = options({ course: ['pack-ice', 'harbour'], backend: ['webgpu', 'webgl2'], gpu: true });
+const { words, backend = 'webgpu', course = 'pack-ice', gpu = false, only } = options({ only: 'text', course: ['pack-ice', 'harbour'], backend: ['webgpu', 'webgl2'], gpu: true });
 const folder = resolve(words[0] ?? 'test-results/scenery-' + (course === 'pack-ice' ? '' : course + '-') + backend), { LENGTH, pointAt, bank } = courseOf(course);
 await mkdir(folder, { recursive: true });
 const issues = [], captures = [];
@@ -52,7 +53,9 @@ const cases = course === 'harbour' ? [
   ['14-walrus-detail', .888, -8, 2.8, .888, shore(.888,-1,4), 1.5, 43],
   ['15-shipwreck-detail', .79, -4, 4.1, .79, shore(.79,-1,11), 4.8, 52],
 ];
-const manifest = { schema: 2, backend: { requested: backend, actual: null }, course, graphics: gpu ? 'graphics card' : 'software', commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), run: process.env.GITHUB_RUN_ID ?? null, width, height, time, expectedCases: cases.map(([id]) => id), captures, issues };
+const wanted = typeof only === 'string' ? cases.filter(([id]) => only.split(',').some((w) => w && id.startsWith(w))) : cases;
+if (!wanted.length) { console.error('No such view: ' + only); process.exit(2); }
+const manifest = { schema: 2, ...(wanted.length < cases.length ? { partial: true } : {}), backend: { requested: backend, actual: null }, course, graphics: gpu ? 'graphics card' : 'software', commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), run: process.env.GITHUB_RUN_ID ?? null, width, height, time, expectedCases: cases.map(([id]) => id), captures, issues };
 try {
   server = await serve();
   browser = await launch({ gpu, backend });
@@ -66,7 +69,7 @@ try {
   const real = await seen(page); manifest.backend.actual = real.backend; manifest.card = real.card;
   if (real.backend !== backend) throw new Error('Asked for ' + backend + ', got ' + real.backend);
   if ((SOFTWARE.test(real.card) || real.software) === gpu) throw new Error('Not drawn ' + (gpu ? 'by the graphics card: ' : 'in software: ') + real.card);
-  for (const [id, at, offset, y, aim, aimOffset, aimY, fov] of cases) {
+  for (const [id, at, offset, y, aim, aimOffset, aimY, fov] of wanted) {
     const position = point(at, offset, y), target = point(aim, aimOffset, aimY);
     const { png, ...render } = await page.evaluate(({ position, target, fov, time }) => window.iceRaceCapture.capture(position, target, fov, time), { position, target, fov, time });
     if (render.width !== width || render.height !== height || render.backend !== backend || render.requested !== backend || !render.gpu || render.draws < 1 || render.triangles < 1) throw new Error('Invalid render receipt: ' + id + ' ' + JSON.stringify(render));
@@ -85,4 +88,4 @@ finally {
   try { await browser?.close(); } finally { server?.stop(); }
   await writeFile(join(folder, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 }
-if (captures.length !== cases.length || issues.length) { console.error(issues); process.exitCode = 1; }
+if (captures.length !== wanted.length || issues.length) { console.error(issues); process.exitCode = 1; }
