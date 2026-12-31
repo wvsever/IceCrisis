@@ -37,6 +37,8 @@ class Wake {
   private readonly points: { x: number; z: number; nx: number; nz: number; age: number; power: number; way: number }[] = [];
   private way = 0;
   private wait = 0;
+  /** How white the trail is now. It changes slowly, or a boat that skips over the waves leaves a row of blocks. */
+  private power = 0;
   constructor(foam: Texture) {
     const g = new BufferGeometry(), index: number[] = [];
     for (let n = 0; n < TRAIL - 1; n++) { const k = n * 2; index.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
@@ -49,7 +51,8 @@ class Wake {
   }
   clear() { this.points.length = 0; }
   update(p: Pose, speed: number, seconds: number, falls: readonly Fall[], room: number) {
-    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), fresh = { x: p.x + fx * STERN * 0.8, z: p.z + fz * STERN * 0.8, nx: -fz, nz: fx, age: 0, power: MathUtils.clamp(speed / 16, 0, 1), way: this.way };
+    this.power = MathUtils.damp(this.power, MathUtils.clamp(speed / 16, 0, 1), falls.some((f) => f.sea) ? 7 : 1000, seconds);
+    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), fresh = { x: p.x + fx * STERN * 0.8, z: p.z + fz * STERN * 0.8, nx: -fz, nz: fx, age: 0, power: this.power, way: this.way };
     // On an open sea the foam on the water itself is the long trail. This one stays narrow there, and high enough that no wave comes through between its corners.
     const open = falls.some((f) => f.sea);
     if (this.points[0] && Math.hypot(this.points[0].x - fresh.x, this.points[0].z - fresh.z) > 9) this.clear();
