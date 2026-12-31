@@ -31,7 +31,7 @@ IDs in use beyond the first of a category. AF-LANDMARK-001 stays reserved for a 
 | AF-13 | Fjord settlement with harbour, ships and platform | AF-LANDSCAPE-002 |
 | AF-13 | Object review scene, generated on demand | AF-LANDSCAPE-003 |
 
-Reserved for the [games on foot](../../games/common/docs/photographic-visuals.md); planned, nothing exists yet.
+Reserved for the [games on foot](../../docs/programme/photographic-visuals.md); planned, nothing exists yet.
 
 | Category | Target | ID |
 | --- | --- | --- |

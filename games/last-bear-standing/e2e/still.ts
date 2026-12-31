@@ -2,17 +2,17 @@
  * One moment of a real match, drawn from a fixed place at a fixed time, so pictures from two versions can be laid beside each other.
  * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu&lens=58&light=night&gone=0.5 (half way there)
  */
-import { openPicture, partsWithout } from '../../ice-race/src/view/picture.ts';
+import { openPicture, partsWithout } from '../../../arctic-engine/picture/picture.ts';
 import { Mesh, PerspectiveCamera, Vector3, type DirectionalLight, type Object3D } from 'three';
-import { floeOf, RATE } from '../../common/sim/floes.ts';
-import { ADULT } from '../../common/sim/walker.ts';
+import { floeOf, RATE } from '../../../arctic-engine/sim/floes.ts';
+import { ADULT } from '../../../arctic-engine/sim/walker.ts';
 import { loadModels } from '../../common/view/assets.ts';
-import { BearView } from '../../common/view/bear.ts';
-import { weather } from '../../common/view/coat.ts';
+import { BearView } from '../../../arctic-engine/creatures/bear.ts';
+import { weather } from '../../../arctic-engine/creatures/coat.ts';
 import { reflections } from '../../common/view/reflection.ts';
 import { Stage } from '../../common/view/stage.ts';
 import { swellAt } from '../../common/view/swell.ts';
-import { openGraphics, type Requested } from '../../ice-race/src/view/renderer.ts';
+import { openGraphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { DUSK, GOLDEN, NIGHT } from '../../../arctic-engine/sky/states.ts';
 import { newBot, think } from '../src/sim/bots.ts';
 import { newSurvival, step, type Survival } from '../src/sim/survival.ts';

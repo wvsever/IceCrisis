@@ -30,6 +30,6 @@ try {
   } }));
 } finally {
   const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
-  await writeFile(join(folder, 'record.json'), JSON.stringify({ schema: 1, commit: git('rev-parse', 'HEAD'), changed: git('status', '--porcelain', '--', '.', '../common', '../ice-race') !== '', graphics: gpu ? 'graphics card' : 'software', backend, width, height, pictures }, null, 1)); await server.close();
+  await writeFile(join(folder, 'record.json'), JSON.stringify({ schema: 1, commit: git('rev-parse', 'HEAD'), changed: git('status', '--porcelain', '--', '.', '../common', '../../arctic-engine') !== '', graphics: gpu ? 'graphics card' : 'software', backend, width, height, pictures }, null, 1)); await server.close();
 }
 process.exitCode = failed ? 1 : 0;

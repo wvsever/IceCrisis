@@ -49,7 +49,7 @@ Not yours:
 - Three games use the modules
 - Cracks and edges are readable in a storm, looked at in original pictures
 
-**Existing work.** Continues GPU-05, GPU-07, WG-06, VQ-05, VQ-06, AR-06, AR-10 and packages V3, V6 and V7 of the [photographic plan](../../../games/common/docs/photographic-visuals.md).
+**Existing work.** Continues GPU-05, GPU-07, WG-06, VQ-05, VQ-06, AR-06, AR-10 and packages V3, V6 and V7 of the [photographic plan](../photographic-visuals.md).
 
 **Others wait for this.** GM-02, GM-04, then GM-01 and GM-03.
 
