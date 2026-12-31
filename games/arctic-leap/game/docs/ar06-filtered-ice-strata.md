@@ -1,0 +1,18 @@
+# AR-06 — compressed sea-ice strata, increment 1
+
+Pinned main: `c8bdf2e26c285190f280a2d653c3a8221e1142d3`. Reuses GPU-05's `SnowNodeMaterials`, shared optics, VQ-06 granular relief and existing steep-face mask. Existing code already implements bounded absorption/internal scattering, wind-scoured lanes, cracks, bubble-cloud tint, snow layers, transient paw compression, waterline wetness and mipmapped crystal roughness. Do not duplicate these systems. The current material remains an opaque approximation, not volumetric transmission.
+
+## Change and rationale
+
+The previous compressed-ice strata use a sinusoidal phase (19 radians per local metre) with a broad relief offset and fixed smoothstep thresholds. This can produce overly regular bands and unresolved spatial frequencies at grazing or distant views; these are source-level hypotheses, not observed screenshot defects.
+
+Add bounded drift-based phase variation using the existing relief sample. Blend the band mask toward its approximate cycle mean (0.18) as the screen-space phase footprint grows from 0.20 to 1.0 radians per pixel. Evaluate derivatives outside conditional control flow. This is a conservative spatial filter, not an exact integral of the layered scattering function; temporal stability and visual benefit require moving-camera evidence. The existing steep-face mask and tint strength remain intact. No additional texture allocation, texture sample, geometry, draw pass, random stream, time input or collision change. A static comparison feature controls the original/refined mask; both native WebGPU and WebGL 2 use the same TSL graph. No new legacy material.
+
+## Verification and outstanding gates
+
+- The existing actual-backend GPU-05 browser fixture now captures a paired legacy-strata control against the default dry waterline coupon at identical seed, geometry, camera and lighting. It requires different raw RGBA hashes and identical draw/triangle counts; all existing waterline, pressure, optics and crystal controls remain. The fixture records actual backend, asset hash, head, PNG output and CPU submission samples. Pixel differences prove only that the change rendered, not improvement.
+- CI must qualify both requested backends without silent fallback. Inspect the original PNGs, not just hashes; request exact-revision matched playable VPT environment captures with day, overcast/twilight and polar night where supported, near/far and grazing/moving viewpoints. Preserve seed, model bytes, replay tick, camera, quality, resolution, exposure and actual backend. Compare the strata with the original and inspect waterline contrast and landing readability. VPT-01E owns shared capture profiles; do not fork them.
+- No new allocated texture bytes are introduced by this change by construction; resident GPU memory, actual GPU execution time and physical-device performance remain unmeasured. Compare matched physical-device frame/timer/resource evidence before acceptance. Software CI is functional evidence only. The comparison uniform, derivative and additional arithmetic are not claimed to be free.
+- The existing opaque approximation, true thickness/transmission, snow scattering, persistent accumulation and footprint lifetimes require separate coordinated increments. AR-05 owns ocean optics/wave synchronization; AR-07 lighting; AR-08 environment; AR-09 and AR-10 shared optimization/qualification; AR-11 integrated review. Confirm responsibilities against their current work before overlapping edits.
+
+Status at submission: source implementation and browser assertions authored; no local typecheck, actual screenshot inspection, exact-head CI outcome, hardware measurement or independent acceptance established. No asset promotion or release authorization.

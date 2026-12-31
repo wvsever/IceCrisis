@@ -20,15 +20,17 @@ concurrency:
 jobs:
   capture:
     # Drawn in software (SwiftShader). A job fails when the game uses another backend than its own.
-    name: Capture fourteen full-HD views, ${{ matrix.backend }} in software
+    name: Capture full-HD views of ${{ matrix.course }}, ${{ matrix.backend }} in software
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         backend: [webgpu, webgl2]
+        course: [pack-ice, harbour]
     env:
       BACKEND: ${{ matrix.backend }}
+      COURSE: ${{ matrix.course }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     defaults:
       run:
@@ -49,7 +51,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Render scenery
         # Chromium needs a display to find a graphics card on Linux, also one in software.
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' node e2e/scenery.mjs test-results/scenery "--backend=$BACKEND"
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' node e2e/scenery.mjs test-results/scenery "--backend=$BACKEND" "--course=$COURSE"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -60,7 +62,7 @@ jobs:
       - name: Upload compact contact sheet
         uses: actions/upload-artifact@v4
         with:
-          name: ice-race-review-${{ matrix.backend }}-${{ env.HEAD_SHA }}
+          name: ice-race-review-${{ matrix.course }}-${{ matrix.backend }}-${{ env.HEAD_SHA }}
           path: games/ice-race/test-results/scenery-review/
           retention-days: 14
           if-no-files-found: error
@@ -68,7 +70,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ice-race-scenery-${{ matrix.backend }}-${{ env.HEAD_SHA }}
+          name: ice-race-scenery-${{ matrix.course }}-${{ matrix.backend }}-${{ env.HEAD_SHA }}
           path: games/ice-race/test-results/scenery/
           retention-days: 14
           if-no-files-found: warn

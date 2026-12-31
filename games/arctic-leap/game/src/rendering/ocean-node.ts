@@ -11,7 +11,7 @@ import { auroraSoftNode } from './aurora-node';
 import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import { clipAt } from './mirror-clip';
 import { Patches, rippleTexture } from './ocean';
-import { oceanSurfaceHeightNode, oceanSwellNode } from './ocean-surface-node';
+import { oceanSurfaceHeightNode, oceanFadedSwellNode } from './ocean-surface-node';
 import { GLITTER, MOON_PATH, OCEAN } from './ocean-palette';
 import type { Quality } from './quality';
 import { HORIZON_RISE } from './sky';
@@ -34,6 +34,24 @@ export function reflectionEdgeCoverageNode(uv: Vec2, w: Float, width: Vec2) {
   const margin = min(uv, uv.oneMinus());
   const edge = smoothstep(vec2(0), width, margin);
   return edge.x.mul(edge.y).mul(w.greaterThan(0.0001).select(float(1), float(0)));
+}
+
+/** Candidate filter policy using the existing unresolved-wave slope sigma.
+ * This is a bounded mip bias, not a calibrated roughness-to-BRDF convolution.
+ * At the minimum sigma preserve the previous 0.4 bias and edge width. */
+const REFLECTION_SIGMA_MIN = 0.10, REFLECTION_SIGMA_MAX = 0.20;
+const REFLECTION_BASE_BIAS = 0.4, REFLECTION_EXTRA_BIAS = 1;
+
+/** CPU witness of the node policy; no renderer or allocation required. */
+export function reflectionFilter(sigma: number) {
+  const t = Number.isFinite(sigma) ? Math.min(1, Math.max(0,
+    (sigma - REFLECTION_SIGMA_MIN) / (REFLECTION_SIGMA_MAX - REFLECTION_SIGMA_MIN))) : 0;
+  return { bias: REFLECTION_BASE_BIAS + REFLECTION_EXTRA_BIAS * t, edgeScale: 1 + t };
+}
+
+export function reflectionFilterNode(sigma: Float) {
+  const t = sigma.sub(REFLECTION_SIGMA_MIN).div(REFLECTION_SIGMA_MAX - REFLECTION_SIGMA_MIN).clamp(0, 1).toVar();
+  return { bias: t.mul(REFLECTION_EXTRA_BIAS).add(REFLECTION_BASE_BIAS), edgeScale: t.add(1) };
 }
 
 // The ocean geometry starts at world y=0. Radial attenuation never increases the
@@ -131,7 +149,9 @@ export class NodeOcean {
     const { sun, night } = light, own = (c: Radiance) => vec3(...underSky(light, ...c)), SUN = vec3(sun.direction.x, sun.direction.y, sun.direction.z), fine = this.mirror !== null, { time, auroraTime } = this;
     const skyColor = (d: Node<'vec3'>) => daylightRadianceNode(d, light, 0, false);
     const shore = this.shore(course), base = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz.xz;
-    const surface = oceanSwellNode(base, time), height = varying(surface.height), coarse = varying(surface.slope);
+    // Match the displaced mesh: the macro crest height and slope both fade
+    // relative to the moving mesh origin. Low quality interpolates the same field.
+    const surface = oceanFadedSwellNode(base, time, modelPosition.xz), height = varying(surface.height), coarse = varying(surface.slope);
     return Fn(() => {
       const toEye = cameraPosition.sub(positionWorld).toVar(), distance = length(toEye).toVar(), view = toEye.div(distance).toVar(), p = positionWorld.xz.toVar();
       // Steps between pixels, taken where every pixel comes by: the foam below is only computed near ice.
@@ -141,7 +161,7 @@ export class NodeOcean {
         const t = texture(this.ripples, vec2(at.dot(turn).sub(time.mul(speed)), turn.x.mul(at.y).sub(turn.y.mul(at.x))).mul(scale)).toVar(), s = t.xy.sub(0.5).mul(2).toVar();
         return vec3(s.x.mul(turn.x).sub(s.y.mul(turn.y)), s.x.mul(turn.y).add(s.y.mul(turn.x)), t.z).toVar();
       };
-      const slope = (fine ? oceanSwellNode(p, time).slope : coarse).toVar();
+      const slope = (fine ? oceanFadedSwellNode(p, time, modelPosition.xz).slope : coarse).toVar();
       const fade = (reach: number) => exp(distance.mul(-reach));
       const r1 = wind(p, along(0), 0.137, 0.75);
       // Smaller waves ride on the larger ones and cross them, so crests break up instead of running on as streaks.
@@ -176,8 +196,14 @@ export class NodeOcean {
         const uv = q.xy.div(max(q.w, float(0.0001))).add(slope.mul(vec2(0.12, 0.40)).div(distance.mul(0.05).add(1)));
         // Objects only, already weighted by their coverage; the sky between them varies with every wave.
         const sampleUV = vec2(uv.x, uv.y.oneMinus()).toVar();
-        const objects = texture(mirror.texture, sampleUV.clamp(0, 1)).bias(float(0.4)).toVar();
-        const coverage = reflectionEdgeCoverageNode(sampleUV, q.w, this.mirrorEdgeWidth);
+        // Unresolved waves broaden reflection detail. Reuse the existing
+        // mipmapped target and one filtered RGBA lookup; RGB and coverage
+        // must be filtered together to avoid dark object silhouettes.
+        const filter = reflectionFilterNode(sigma);
+        const objects = texture(mirror.texture, sampleUV.clamp(0, 1)).bias(filter.bias).toVar();
+        // Broader filtering also needs a wider sky transition at the capture
+        // boundary. Do not extend coverage beyond the captured rectangle.
+        const coverage = reflectionEdgeCoverageNode(sampleUV, q.w, this.mirrorEdgeWidth.mul(filter.edgeScale));
         reflected.assign(mix(reflected, reflected.mul(objects.a.oneMinus()).add(objects.rgb), coverage));
       });
 

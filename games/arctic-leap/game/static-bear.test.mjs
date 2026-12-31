@@ -34,13 +34,14 @@ function fixture(stage='DEV') {
     if(file===runtime.path) return bear;
     if(file===dep.path) return derivative;
     if(ref===gameCommit && /game\/public\/models\/(arctic-fish|ice-floe-[a-e]|iceberg)\.(glb|levels)$/.test(file)) return file.endsWith('.glb')?glb():levels();
+    if(ref===gameCommit && file.startsWith('games/arctic-leap/game/public/backdrops/fjord-')) return Buffer.from(file.endsWith('.png')?'\x89PNG':'RIFF0000WEBP','latin1');
   };
   return {stage,commit,gameCommit,read,resolve:()=>record,record,dep,bear,derivative,calls};
 }
 test('isolated DEV/TST static selections include only exact runtime pairs',()=>{
   for(const stage of ['DEV','TST']){
     const f=fixture(stage), selected=selectStaticBear(f);
-    assert.equal(selected.files.size,16);
+    assert.equal(selected.files.size,21);
     assert.deepEqual(selected.files.get('models/polar-bear-cub.glb'),f.bear);
     assert.deepEqual(selected.files.get('models/polar-bear-cub.levels'),f.derivative);
     assert.equal(selected.receipt.assets['models/polar-bear-cub.glb'],digest(f.bear));
@@ -65,6 +66,7 @@ test('empty stage, unavailable companions and PRD fail closed',()=>{
   const f=fixture();
   assert.throws(()=>selectStaticBear({...f,resolve:()=>({stage:'DEV',status:'EMPTY'})}),/empty/);
   assert.throws(()=>selectStaticBear({...f,read:(c,p)=>c===gameCommit?undefined:f.read(c,p)}),/missing companion/);
+  assert.throws(()=>selectStaticBear({...f,read:(c,p)=>p.includes('/backdrops/')?undefined:f.read(c,p)}),/missing backdrop/);
   assert.throws(()=>selectStaticBear({...f,stage:'PRD'}),/non-release/);
   assert.throws(assertReleaseEligible,/Production release blocked/);
 });
@@ -93,7 +95,7 @@ test('stage output is fixed; public copying, SSR and symlinks are rejected',()=>
 test('build emits stage receipt and marks title, without legacy bear or editable files',()=>{
   const selected=selectStaticBear(fixture('TST')), plugin=staticBearPlugin(selected), assets=[];
   plugin.generateBundle.call({emitFile(file){assets.push(file);}}, {}, {});
-  assert.equal(assets.length,17);
+  assert.equal(assets.length,22);
   const receipt=JSON.parse(assets.find(file=>file.fileName==='build-stage.json').source);
   assert.equal(receipt.stage,'TST'); assert.equal(receipt.releaseEligible,false);
   assert.ok(!assets.some(file=>/\.blend$|stage\.json$/.test(file.fileName)&&file.fileName!=='build-stage.json'));

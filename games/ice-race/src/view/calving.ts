@@ -1,6 +1,6 @@
 import { BoxGeometry, BufferGeometry, Group, Mesh, Raycaster, Vector3, type Material, type Object3D } from 'three';
 import { SPOTS, swell, WARNING, type Fall } from '../sim/calving.ts';
-import { bank } from '../sim/track.ts';
+import type { Course } from '../sim/track.ts';
 import type { Sound } from '../sound.ts';
 import type { Spray } from './spray.ts';
 
@@ -65,4 +65,4 @@ export class Calving {
   }
 }
 /** Distance from any place in the channel to the ice, for the swell. */
-export const roomAt = (s: number, side: number) => bank(s, side < 0 ? -1 : 1).edge - Math.abs(side);
+export const roomAt = ({ bank }: Course, s: number, side: number) => bank(s, side < 0 ? -1 : 1).edge - Math.abs(side);

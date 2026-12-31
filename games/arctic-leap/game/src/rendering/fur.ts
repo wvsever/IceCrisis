@@ -8,6 +8,7 @@ import type { Quality } from './quality';
 import { measureLocks } from './fur-locks';
 import { furnish, furShadow, furUniforms, type FurPart, type FurUniforms } from './fur-shader';
 import type { Weathering } from './fur-weather';
+import type { FurMotionSample } from './fur-motion';
 import { strandTexture } from './fur-strands';
 
 export type Picture = 'main' | 'mirror';
@@ -46,6 +47,9 @@ export interface Hair {
   readonly pipeline: 'webgl2-glsl' | 'webgpu-tsl';
   readonly uniforms: FurUniforms;
   readonly strands: Data3DTexture;
+  /** Optional cosmetic guides; the compatibility shader deliberately remains static. */
+  motion?(sample: FurMotionSample | undefined): void;
+  motionDetail?(scale: number): void;
   /** `soft` for a picture with smoothed edges. `mesh` is what the material will be used on. */
   material(source: MeshStandardMaterial, part: FurPart, soft: boolean, steps: number, mesh: SkinnedMesh): Material;
 }
@@ -79,6 +83,7 @@ export class Fur {
   private readonly looks: { mesh: SkinnedMesh; main: Material; mirror: Material }[] = [];
   private readonly made: Material[] = [];
   private readonly at = new Vector3();
+  private readonly motionScale: number;
 
   /** Null for a model without hair data, which is then drawn as it is. */
   static grow(model: Object3D, quality: Quality['fur'], asked: number | null = null, hair: () => Hair = shaderHair): Fur | null {
@@ -92,6 +97,7 @@ export class Fur {
 
   private constructor(model: Object3D, skin: SkinnedMesh, quality: Quality['fur'], asked: number | null, private readonly hairs: Hair) {
     this.uniforms = hairs.uniforms;
+    this.motionScale = quality.layers <= 5 ? 0 : quality.layers <= 10 ? 0.6 : 1;
     const base = baseOf(skin.geometry, quality.triangles), geometry = new InstancedBufferGeometry();
     // A model without a surface simple enough gets fewer layers instead of more triangles.
     const affordable = Math.min(1, quality.triangles * 1.05 / triangles(base));
@@ -149,11 +155,12 @@ export class Fur {
   }
 
   /** Shows what water and snow have done to the coat. */
-  weather({ wet, line, snow, coatSnow }: Weathering) {
+  weather({ wet, line, snow, coatSnow, motion }: Weathering) {
     this.uniforms.uWet.value = wet;
     this.uniforms.uWetLine.value = line;
     this.uniforms.uSnow.value = snow;
     this.uniforms.uCoatSnow.value = coatSnow;
+    this.hairs.motion?.(motion);
   }
 
   /** Light that comes up from the snow (bounded by the caller), and what snow sends up at 1. */
@@ -175,6 +182,8 @@ export class Fur {
   use(picture: Picture, camera?: Camera) {
     const distance = camera ? this.shell.getWorldPosition(this.at).distanceTo(camera.position) : 0;
     const layers = layersAt(this.layers[picture], distance);
+    // Smooth distance fade; mirror and main sample the same committed guide state.
+    this.hairs.motionDetail?.(this.motionScale * Math.max(0, Math.min(1, (18 - distance) / 8)));
     this.shell.visible = layers > 0;
     this.shell.geometry.instanceCount = layers;
     this.uniforms.uLayers.value = layers;

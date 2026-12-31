@@ -162,6 +162,27 @@ test('the first moving pose starts with the requested mix, not a partially initi
   expect(first.idle).toBeCloseTo(0);
 });
 
+test('sustained slow movement does not attenuate distance-driven gait travel twice', () => {
+  for (const fraction of [0.1, 0.25, 0.5, 0.9]) {
+    const { frame, markers } = setup(), speed = BEAR.walkSpeed * fraction;
+    frame(DT);
+    const started = frame(0.12, {}, speed);
+    expect(started.walk).toBeCloseTo(1);
+    expect(started.idle).toBeCloseTo(0);
+    // The marker's linear track represents normalized gait travel. No
+    // wrap occurs during this short sample, so the change must match
+    // actual ground-distance phase, not phase times a second speed factor.
+    const before = markers.walk.position.x;
+    const after = frame(0.05, {}, speed);
+    expect(after.walk).toBeCloseTo(1);
+    expect(markers.walk.position.x - before).toBeCloseTo(strideOver(speed, 0.05), 6);
+    const stopping = frame(0.06, {}, 0);
+    expect(stopping.walk).toBeCloseTo(0.5);
+    expect(stopping.idle).toBeCloseTo(0.5);
+    expect(frame(0.06, {}, 0).idle).toBeCloseTo(1);
+  }
+});
+
 test('crossfading from a mixed gait preserves the proportions of the outgoing pose', () => {
   const { frame } = setup();
   const speed = BEAR.walkSpeed + (BEAR.runSpeed - BEAR.walkSpeed) * 0.25;

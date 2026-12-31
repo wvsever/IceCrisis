@@ -25,7 +25,7 @@ on:
         options: [targeted, comprehensive, preflight]
         default: targeted
       catalogue_slice:
-        description: Comprehensive only - all, orchestration-qualification, anatomy:profile, animation:scenario, environment:slice, environment:daylight-comparison, engine, or engine:camera-batch
+        description: Comprehensive only - all, orchestration-qualification, anatomy:profile, animation:scenario, environment:slice, environment:daylight-comparison, engine, engine:camera-batch, or adult-dev-initial (DEV only)
         type: string
         required: false
         default: all
@@ -38,6 +38,12 @@ on:
         description: Successful exact-head Game QA run ID (blank = auto, off = fresh)
         type: string
         required: false
+  # A new registered DEV revision gets immediate review-only screenshots.
+  # Component-only changes, TST promotion and ordinary main merges do not trigger this route.
+  push:
+    branches: [main]
+    paths:
+      - 'games/arctic-leap/development/assets/polar-bear-cub/manifest.json'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -74,14 +80,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha }}
-      REQUESTED_STAGE: ${{ inputs.model_stage || 'legacy' }}
+      HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha || github.sha }}
+      REQUESTED_STAGE: ${{ github.event_name == 'push' && 'DEV' || inputs.model_stage || 'legacy' }}
       REQUESTED_REVISION: ${{ inputs.model_revision }}
-      REQUESTED_SELECTION: ${{ inputs.model_selection_commit }}
+      REQUESTED_SELECTION: ${{ github.event_name == 'push' && github.sha || inputs.model_selection_commit }}
       REQUESTED_RUN: ${{ inputs.build_run }}
-      PROFILE: ${{ inputs.profile || 'targeted' }}
+      PROFILE: ${{ github.event_name == 'push' && 'comprehensive' || inputs.profile || 'targeted' }}
       BACKENDS: ${{ inputs.backend || 'both' }}
-      CATALOGUE_SLICE: ${{ inputs.catalogue_slice || 'all' }}
+      CATALOGUE_SLICE: ${{ github.event_name == 'push' && 'adult-dev-initial' || inputs.catalogue_slice || 'all' }}
     outputs:
       head: ${{ steps.plan.outputs.head }}
       revision: ${{ steps.plan.outputs.revision }}
@@ -104,6 +110,15 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             [[ "$REQUESTED_REVISION" =~ ^[0-9a-f]{64}$ ]]
           fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$REQUESTED_STAGE" == DEV &&
+               "$REQUESTED_SELECTION" == "$HEAD_SHA" && "$PROFILE" == comprehensive &&
+               "$CATALOGUE_SLICE" == adult-dev-initial && "$BACKENDS" == both &&
+               -z "$REQUESTED_RUN" && -z "$REQUESTED_REVISION" ]]
+          fi
+          [[ "$CATALOGUE_SLICE" != adult-dev-initial || "$REQUESTED_STAGE" == DEV ]] || {
+            echo "::error::Adult DEV initial capture requires DEV; no legacy or TST substitution"; exit 1;
+          }
           case "$PROFILE" in targeted|comprehensive|preflight) ;; *) exit 1 ;; esac
           case "$BACKENDS" in both|webgpu|webgl2) ;; *) exit 1 ;; esac
           [[ "$PROFILE" == comprehensive || "$CATALOGUE_SLICE" == all ]] || { echo "::error::Catalogue slice requires comprehensive profile"; exit 1; }
@@ -112,7 +127,8 @@ jobs:
               [[ -z "$REQUESTED_SELECTION" ]] || { echo "::error::Legacy does not accept a Factory selection commit"; exit 1; }
               ;;
             DEV|TST)
-              [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$REQUESTED_SELECTION" =~ ^[0-9a-f]{40}$ ]] || {
+              [[ ( "$GITHUB_EVENT_NAME" == workflow_dispatch || ( "$GITHUB_EVENT_NAME" == push && "$REQUESTED_STAGE" == DEV ) ) &&
+                 "$REQUESTED_SELECTION" =~ ^[0-9a-f]{40}$ ]] || {
                 echo "::error::Explicit immutable Factory selection commit required for DEV/TST"; exit 1;
               }
               [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || {
@@ -138,10 +154,69 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          # Run the pointer transition policy fixtures even on ordinary PRs.
+          python3 - <<'PY'
+          import json, os, re, subprocess
+
+          def revision(pointer):
+              if (not isinstance(pointer, dict) or set(pointer) != {"schemaVersion", "id", "stage", "revision"}
+                  or type(pointer["schemaVersion"]) is not int or pointer["schemaVersion"] != 1
+                  or pointer["id"] != "polar-bear-cub" or pointer["stage"] != "DEV"):
+                  raise ValueError("Invalid DEV pointer identity")
+              value = pointer["revision"]
+              if value is not None and (not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value)):
+                  raise ValueError("Invalid DEV revision")
+              return value
+
+          def transition(before, after):
+              old, new = revision(before), revision(after)
+              return new if new is not None and new != old else None
+
+          empty = {"schemaVersion": 1, "id": "polar-bear-cub", "stage": "DEV", "revision": None}
+          first, second = dict(empty, revision="a"*64), dict(empty, revision="b"*64)
+          assert transition(empty, first) == "a"*64
+          assert transition(first, second) == "b"*64
+          assert transition(first, first) is None
+          assert transition(first, empty) is None
+          assert transition(empty, empty) is None
+          for invalid in [dict(first, stage="TST"), dict(first, revision="main"), dict(first, schemaVersion=True)]:
+              try:
+                  transition(empty, invalid)
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("Invalid DEV pointer accepted")
+
+          if os.environ["GITHUB_EVENT_NAME"] == "push":
+              before, after = os.environ["PUSH_BEFORE"], os.environ["HEAD_SHA"]
+              if not re.fullmatch(r"[a-f0-9]{40}", before) or before == "0"*40:
+                  raise ValueError("Missing immutable previous main commit")
+              subprocess.run(["git", "merge-base", "--is-ancestor", before, after], check=True)
+              path = "games/arctic-leap/development/assets/polar-bear-cub/manifest.json"
+              def pointer(commit):
+                  entry = subprocess.check_output(["git", "ls-tree", "--full-tree", commit, "--", path], text=True)
+                  if not re.fullmatch(r"100644 blob [a-f0-9]{40}\t" + re.escape(path) + r"\n", entry):
+                      raise ValueError("DEV pointer is not a regular committed file")
+                  return json.loads(subprocess.check_output(["git", "show", commit + ":" + path]))
+              selected = transition(pointer(before), pointer(after))
+              with open(os.path.join(os.environ["RUNNER_TEMP"], "vpt-dev-transition"), "w") as out:
+                  out.write(selected or "")
+          PY
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            REQUESTED_REVISION="$(cat "$RUNNER_TEMP/vpt-dev-transition")"
+            if [[ -z "$REQUESTED_REVISION" ]]; then
+              echo "::notice::DEV pointer empty or unchanged; no browser captures or legacy substitution."
+              printf 'proceed=false\n' >> "$GITHUB_OUTPUT"
+              printf 'DEV pointer empty or unchanged; no capture scheduled.\n' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Registered DEV transition at immutable main checkout $HEAD_SHA: $REQUESTED_REVISION"
+          fi
           stage="$REQUESTED_STAGE"
           selection="$REQUESTED_SELECTION"
           receipt_hash=""
@@ -184,8 +259,9 @@ jobs:
           proceed=true
           adapter=none
           diagnostic=false
-          # Only orchestration-definition changes exercise the new optional
-          # catalogue routes automatically. Never expand normal game PRs.
+          # Workflow-definition PRs exercise both engine witnesses and the
+          # comprehensive provenance verifier, not the full adapter catalogue.
+          # Full orchestration qualification remains explicitly dispatchable.
           if [[ "$GITHUB_EVENT_NAME" == pull_request && "$PROFILE" == targeted &&
                 -f games/arctic-leap/game/playwright.bear-anatomy.config.mjs &&
                 -f games/arctic-leap/game/playwright.visual-animation.config.mjs &&
@@ -200,15 +276,17 @@ jobs:
               --jq '[.files[] | select(.filename == ".github/workflows/arctic-leap-visual-playtesting.yml" and .status != "removed")] | length')"; then
               if [[ "$changed" == 1 ]]; then
                 PROFILE=comprehensive
-                CATALOGUE_SLICE=orchestration-qualification
-                echo "::notice::Workflow-definition change: exercising bounded catalogue adapter qualification."
+                CATALOGUE_SLICE=engine
+                echo "::notice::Workflow-definition change: qualifying both engine witnesses; dispatch orchestration-qualification for the full adapter matrix."
               fi
             else
               echo "::notice::Could not establish exact workflow change; preserving ordinary targeted capture."
             fi
           fi
           if [[ "$PROFILE" == comprehensive ]]; then
-            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$CATALOGUE_SLICE" == orchestration-qualification ]]
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ||
+               ( "$GITHUB_EVENT_NAME" == pull_request && "$CATALOGUE_SLICE" == engine ) ||
+               ( "$GITHUB_EVENT_NAME" == push && "$CATALOGUE_SLICE" == adult-dev-initial ) ]]
             [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || { echo "::error::Comprehensive diagnostic builds cannot reuse ordinary Game QA artifacts"; exit 1; }
             for file in playwright.visual-capture.config.mjs playwright.bear-anatomy.config.mjs playwright.visual-animation.config.mjs playwright.visual-capture-environment.config.mjs e2e/bear-anatomy-catalogue.vpt.ts e2e/visual-capture-animation.vpt.ts e2e/visual-capture-environment.vpt.ts; do
               test -f "games/arctic-leap/game/$file" || { echo "::error::Missing pinned catalogue entry: $file"; exit 1; }
@@ -319,7 +397,12 @@ jobs:
                                                for light in ("daylight", "aurora") for quality in ("low", "medium"))
                                   lanes.extend(dict(backend=backend, suite="environment", case=x)
                                                for x in ("fish-leap-daylight-medium", "splash-daylight-medium", "wake-daylight-medium"))
-              if profile == "comprehensive" and selected == "orchestration-qualification":
+              if profile == "comprehensive" and selected == "adult-dev-initial":
+                  if "slice" not in anatomy_profiles:
+                      raise ValueError("Pinned anatomy slice is unavailable")
+                  lanes = [dict(backend=backend, suite=suite, case=case)
+                           for backend in backends for suite, case in (("engine", "witness"), ("anatomy", "slice"))]
+              elif profile == "comprehensive" and selected == "orchestration-qualification":
                   # Both engine witnesses plus one representative route per
                   # catalogue. Software WebGL2 is the cheaper execution witness
                   # for the extra routes; this is not full backend coverage.
@@ -367,6 +450,16 @@ jobs:
                   raise ValueError("Unknown or invalid catalogue slice")
               return lanes
 
+          assert plan("comprehensive", "both", "adult-dev-initial", side_on=True, camera_batch=True) == [
+              dict(backend=backend, suite=suite, case=case)
+              for backend in ("webgpu", "webgl2") for suite, case in (("engine", "witness"), ("anatomy", "slice"))]
+          assert len(plan("comprehensive", "webgpu", "adult-dev-initial")) == 2
+          try:
+              plan("comprehensive", "both", "adult-dev-initial", {"full"})
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("Missing initial anatomy slice accepted")
           assert len(plan("targeted", "both")) == 2
           assert len(plan("preflight", "both")) == 1
           assert len(plan("comprehensive", "both")) == 40
@@ -428,6 +521,10 @@ jobs:
               pass
           else:
               raise AssertionError("Unavailable camera-batch witness was accepted")
+          # Automatic workflow PRs retain both engine witnesses even when
+          # additional experimental catalogue routes are available.
+          assert plan("comprehensive", "both", "engine", extended_environment=True, side_on=True, camera_batch=True) == [
+              dict(backend=backend, suite="engine", case="witness") for backend in ("webgpu", "webgl2")]
           assert len(plan("comprehensive", "both", "orchestration-qualification", side_on=True, camera_batch=True)) == 8
           assert len(plan("comprehensive", "webgpu", "orchestration-qualification", side_on=True, camera_batch=True)) == 6
           assert len(plan("comprehensive", "webgl2", "orchestration-qualification", side_on=True, camera_batch=True)) == 6
@@ -438,6 +535,9 @@ jobs:
           assert len(plan("comprehensive", "webgpu", "environment:daylight-comparison", environment_ids=fixture_ids)) == 2
           assert len(plan("comprehensive", "both", "orchestration-qualification", environment_ids=fixture_ids, side_on=True, camera_batch=True)) == 10
           assert len(plan("targeted", "both", environment_ids=fixture_ids)) == 2
+          assert plan("comprehensive", "both", "engine", environment_ids=fixture_ids, side_on=True, camera_batch=True) == [
+              dict(backend=backend, suite="engine", case="witness") for backend in ("webgpu", "webgl2")]
+          assert len(plan("comprehensive", "both", "adult-dev-initial", environment_ids=fixture_ids, side_on=True, camera_batch=True)) == 4
           try:
               plan("comprehensive", "both", "environment:daylight-comparison")
           except ValueError:
@@ -1150,6 +1250,7 @@ jobs:
               4: ("verified-served-build-decoded-material-bindings-and-backend", 2),
               5: ("verified-served-build-decoded-fur-pipeline-and-backend", 3),
               6: ("verified-served-build-scene-assets-fur-and-backend", 3),
+              7: ("verified-crossbound-scene-asset-provenance", 3),
           }
           def pinned_provenance_schema(source):
               matches = re.findall(r"return\s*\{\s*schemaVersion:\s*([0-9]+),\s*status:\s*'([^']+)'", source)
@@ -1200,6 +1301,16 @@ jobs:
                           and isinstance(served.get("responseCount"), int)
                           and served["responseCount"] == len(served.get("responses", [])) > 0,
                           "Missing or inconsistent pinned comprehensive VPT-01F provenance")
+                  if expected_schema >= 7:
+                      scene = provenance.get("scenePlan", {})
+                      scene_ids = scene.get("ids")
+                      require(isinstance(scene_ids, list) and len(scene_ids) > 1
+                              and all(isinstance(s, str) and re.fullmatch(r"[a-z0-9-]+", s) for s in scene_ids)
+                              and scene_ids[0] == "polar-bear-cub"
+                              and scene.get("sha256") == hashlib.sha256(json.dumps(scene_ids, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+                              and provenance.get("runtimeAssetInventorySha256") == receipt["assets"]["digest"]
+                              and re.fullmatch(r"[0-9a-f]{64}", provenance["runtimeAssetInventorySha256"]),
+                              "Missing or inconsistent schema-7 cross-bound inventory")
                   witnesses = provenance.get("frames", [])
                   require(len(witnesses) == len(receipt["captures"])
                           and all(w.get("id") == c["id"] and w.get("tick") == c["tick"]
@@ -1216,6 +1327,7 @@ jobs:
                                       and w.get("bearInstance") == c["frame"].get("bearProvenance")
                                       and len(w["bearInstance"].get("sceneAssets", [])) > 1
                                       and w["bearInstance"].get("readiness", {}).get("backend") == backend))
+                                  and (expected_schema < 7 or [a["id"] for a in w["bearInstance"]["sceneAssets"]] == scene_ids)
                                   for w, c in zip(witnesses, receipt["captures"])),
                           "Inconsistent per-frame VPT-01F provenance")
               cases = receipt["captures"]
@@ -1256,6 +1368,12 @@ jobs:
                       return type(value) in (int, float) and math.isfinite(value) and value >= 0
                   require(all(finite_ms(comparison.get(key)) for key in ("freshMs", "reusedMs")),
                           "Invalid camera-batch elapsed times")
+                  # Historical producers counted only changes after the initial view.
+                  # Current producers explicitly redraw each requested view, including the first.
+                  batch_source = Path("e2e/visual-capture.vpt.ts").read_text()
+                  every_view = "expect(reused.cameraBatch?.cameraRedraws).toBe(cases.length)" in batch_source
+                  require(not every_view or comparison.get("sequence") is False,
+                          "Unexpected sequence mode for fixed-view qualification")
                   reused, reused_ids = sessions["reused"]
                   require(reused_ids == expected, "Missing reused camera cases")
                   for name, (receipt, ids) in sessions.items():
@@ -1267,7 +1385,7 @@ jobs:
                               and settings.get("diagnosticLight") == "neutral"
                               and not settings.get("diagnosticPose")
                               and ledger.get("schema") == 1 and ledger.get("contexts") == 1
-                              and ledger.get("cameraRedraws") == (2 if name == "reused" else 0)
+                              and ledger.get("cameraRedraws") == ((3 if name == "reused" else 1) if every_view else (2 if name == "reused" else 0))
                               and all(finite_ms(ledger.get(key)) for key in ("startupMs", "captureMs")),
                               "Wrong frozen camera-batch session configuration or ledger")
                       require(all(c["tick"] == 0 and c["hud"] is False
@@ -1288,7 +1406,11 @@ jobs:
                               and item["reusedSha256"] == actual["sha256"] == other["sha256"] == item["freshSha256"]
                               and actual["stateSha256"] == other["stateSha256"]
                               and actual["frame"]["camera"] == other["frame"]["camera"]
-                              and actual["frame"]["bearProvenance"] == other["frame"]["bearProvenance"]
+                              and isinstance(actual["frame"].get("bearProvenance"), dict)
+                              and isinstance(other["frame"].get("bearProvenance"), dict)
+                              and dict(actual["frame"]["bearProvenance"], readiness=None) == dict(other["frame"]["bearProvenance"], readiness=None)
+                              and reused["assets"]["digest"] == fresh["assets"]["digest"]
+                              and (not every_view or (item.get("sameAnimation") is True and actual["frame"].get("animation") == other["frame"].get("animation")))
                               and reused["courseSha256"] == fresh["courseSha256"]
                               and reused["tapeSha256"] == fresh["tapeSha256"],
                               "Fresh/reused camera original or provenance mismatch")

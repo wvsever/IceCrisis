@@ -13,6 +13,7 @@ class Mesh:
     colors: np.ndarray | None = None
     name: str = ""
     extras: dict = field(default_factory=dict)
+    tints: np.ndarray | None = None
 
     def __post_init__(self):
         self.positions = np.ascontiguousarray(self.positions, np.float32)
@@ -21,6 +22,8 @@ class Mesh:
         self.indices = np.ascontiguousarray(self.indices, np.uint32).reshape(-1, 3)
         if self.colors is not None:
             self.colors = np.ascontiguousarray(self.colors, np.uint8)
+        if self.tints is not None:
+            self.tints = np.ascontiguousarray(self.tints, np.uint8)
 
     @property
     def bounds(self):

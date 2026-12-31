@@ -1,15 +1,17 @@
-import { BackSide, CustomToneMapping, DirectionalLight, Mesh, Scene, SphereGeometry } from 'three';
+import { BackSide, Color, CustomToneMapping, DirectionalLight, Mesh, Scene, SphereGeometry } from 'three';
 import { MeshBasicNodeMaterial, PMREMGenerator, type Node, type WebGPURenderer } from 'three/webgpu';
-import { agxToneMapping, cameraProjectionMatrix, float, Fn, fog, If, max, mix, modelViewMatrix, positionLocal, positionView, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
+import { agxToneMapping, cameraPosition, cameraProjectionMatrix, float, Fn, fog, If, max, mix, modelViewMatrix, positionLocal, positionView, positionWorld, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
 import { FILM_SHOULDER } from './film';
 import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 import { valueNoise2D } from './shaders/noise';
 import { daylightHazeNode } from './shaders/atmosphere';
+import { combineMistNode, seaMistOpacityNode } from './shaders/sea-mist';
 export { DAYLIGHT_EXTINCTION, daylightHazeFactor, daylightHazeNode } from './shaders/atmosphere';
 import { nodeNightRadiance, type NodeNightOptions } from './node-night-sky';
 import { moonDiscNode } from './node-moon';
 import { atmosphericResponseNode } from './shaders/scattering';
+import { solarDiscTransmission } from './solar-transmittance';
 export { atmosphericResponseNode } from './shaders/scattering';
 
 const rgb = (c: Radiance) => vec3(c[0], c[1], c[2]);
@@ -18,6 +20,16 @@ const rgb = (c: Radiance) => vec3(c[0], c[1], c[2]);
  * Keep the default for existing daylight and profiles without an override. */
 export function lightDiscEdges(light: LightProfile): readonly [number, number] {
   return light.sky.discEdge ?? [0.99955, 0.9998];
+}
+
+/** Visible celestial disc behind the existing cloud layers. The residual
+ * solar spectrum is evaluated once per profile during graph construction.
+ * Lunar radiance and the indirect-only sky bake retain their prior contract. */
+export function directDiscRadianceNode(light: LightProfile, mask: Node<'float'>, transmission: Node<'float'>) {
+  const spectral = solarDiscTransmission(light);
+  const c = light.sky.disc;
+  return vec3(c[0] * spectral[0], c[1] * spectral[1], c[2] * spectral[2])
+    .mul(mask).mul(light.sky.discStrength).mul(transmission);
 }
 
 /** Linear lower-hemisphere water radiance, not a second ambient light.
@@ -117,7 +129,7 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   const discMask = solarDisc
     ? (light.night ? moonDiscNode(d, s, light.sun.direction, discRim, discCore) : smoothstep(discRim, discCore, s))
     : float(0);
-  const disc = rgb(light.sky.disc).mul(discMask).mul(light.sky.discStrength).mul(transmission);
+  const disc = directDiscRadianceNode(light, discMask, transmission);
   const celestial = light.night && nightOptions
     ? nodeNightRadiance(d, s, light.night, cloudDetail, nightOptions).mul(transmission)
     : vec3(0, 0, 0);
@@ -130,10 +142,26 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
  * diagnostic/quality control, normally 1; pass a uniform to compare without rebuilding.
  * View depth deliberately matches the legacy extinction convention.
  */
-export function createDaylightFog(light: LightProfile = DAYLIGHT, strength: Node<'float'> = float(1)) {
-  return fog(vec3(light.haze.r, light.haze.g, light.haze.b),
-    daylightHazeNode(positionView.z.negate()).mul(strength.clamp(0, 1)));
+export function createDaylightFog(light: LightProfile = DAYLIGHT, strength: Node<'float'> = float(1), enableSeaMist = false) {
+  const depth = positionView.z.negate();
+  const baseline = daylightHazeNode(depth);
+  // The mirrored camera is below the water plane: use its virtual above-water
+  // height so the same node is meaningful in the reflection proxy scene.
+  const amount = enableSeaMist && light.name === 'overcast'
+    ? combineMistNode(baseline, seaMistOpacityNode(depth, cameraPosition.y.abs(), positionWorld.y))
+    : baseline;
+  return fog(vec3(light.haze.r, light.haze.g, light.haze.b), amount.mul(strength.clamp(0, 1)));
 }
+
+/** Rows of the sphere of the sky, and how many of them, from the top, reach to where it has only one colour left. */
+const SKY_ROWS = 32, SKY_ROWS_SHOWN = 17;
+
+/** The sphere of `createNodeSky` without the part below, which has the colour of `colourBelowSky` everywhere. The rows that stay are the same. */
+export const skyAboveWater = () => new SphereGeometry(10, 48, SKY_ROWS_SHOWN, 0, 2 * Math.PI, 0, (Math.PI * SKY_ROWS_SHOWN) / SKY_ROWS);
+
+/** What a picture has to start with if its sky is only `skyAboveWater`. The water blends with it, and that is much cheaper
+ * over a colour that a picture starts with than over one that was drawn. */
+export const colourBelowSky = (light: LightProfile) => new Color().setRGB(...lowerSkyRadiance(light));
 
 /** The sky never writes depth or casts shadows. The one in view lies at the far end of the depth range and is drawn after
  * the other solid objects, so that hidden sky costs nothing. The one for the environment is alone in its scene. */
@@ -152,7 +180,7 @@ export function createNodeSky(cloudDetail: number, light: LightProfile = DAYLIGH
     const place = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(positionLocal, 1)));
     material.vertexNode = vec4(place.xy, place.w, place.w);
   }
-  const sky = new Mesh(new SphereGeometry(10, 48, 32), material);
+  const sky = new Mesh(new SphereGeometry(10, 48, SKY_ROWS), material);
   sky.frustumCulled = false;
   sky.renderOrder = display ? 1 : -1000;
   return sky;

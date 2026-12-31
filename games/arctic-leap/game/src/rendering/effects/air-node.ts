@@ -8,6 +8,7 @@ import { DAYLIGHT, speckLight, underSky, type LightProfile } from '../light';
 import type { FoamSurfaceNode } from './foam-node';
 import type { EffectUniforms } from './materials';
 import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
+import { WIND_ALONG, WIND_CROSS } from './snowfall-wind';
 
 /**
  * GPU-07: the existing air pool's five sprite kinds, using analytic drag and
@@ -37,7 +38,17 @@ export function airNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamSur
   const fall = mix(float(9.81), float(-0.5), breath);
   const decay = k.mul(age).negate().exp();
   const slow = float(1).sub(decay).div(k);
-  const terminal = vec3(0.45, 0, 0.18).sub(vec3(0, fall.div(k), 0));
+  // Match the ambient snowfall wind field. Sample its velocity at birth:
+  // short-lived particles retain their initial launch velocity and approach
+  // this local-in-time wind with their existing drag coefficient. This is a
+  // GPU-evaluated analytical approximation, not persistent compute state.
+  const a = WIND_ALONG, c = WIND_CROSS;
+  const alongGust = from.w.mul(a.frequency).add(a.phase).cos().mul(a.frequency);
+  const crossGust = from.w.mul(c.frequency).add(c.phase).cos().mul(c.frequency);
+  const wind = vec3(0.45, 0, 0.18)
+    .add(vec3(a.x, 0, a.z).mul(alongGust))
+    .add(vec3(c.x, 0, c.z).mul(crossGust));
+  const terminal = wind.sub(vec3(0, fall.div(k), 0));
   const relative = go.xyz.sub(terminal);
   const at = from.xyz.add(relative.mul(slow)).add(terminal.mul(age));
   const velocity = relative.mul(decay).add(terminal);

@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AR-02 rest-space ribbon witness</title><link rel="icon" href="data:,"></head><body style="margin:0"><script type="module">
+import { BufferAttribute, Mesh, PerspectiveCamera, Scene, SphereGeometry, DoubleSide } from 'three';
+import { MeshBasicNodeMaterial, WebGPURenderer, RenderTarget } from 'three/webgpu';
+import { attribute, mix, vec3 } from 'three/tsl';
+import { sampleStrandRoots } from '../../src/rendering/strand-roots.ts';
+import { strandRibbons, strandPrefix, strandPositionNode } from '../../src/rendering/strand-ribbons.ts';
+import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
+const requested = new URLSearchParams(location.search).get('backend');
+async function start(){
+  const session = requested === 'webgpu' ? await WebGPUGraphics.openForGame() : null;
+  if(session && session.status !== 'ready') throw Error(session.status);
+  const renderer = session ? session.session.nodes : new WebGPURenderer({forceWebGL:true,antialias:false});
+  if(!session) await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend?'webgpu':renderer.backend.isWebGLBackend?'webgl2':'unknown';
+  if(actual!==requested) throw Error('Backend mismatch '+actual);
+  const device = session?.session.device;
+  const errors = [];
+  device?.addEventListener('uncapturederror', e=>errors.push(e.error.message));
+  const width=400,height=300;
+  renderer.setPixelRatio(1);renderer.setSize(width,height);
+  renderer.setClearColor(0x243b52);renderer.info.autoReset=false;
+  const target=new RenderTarget(width,height);renderer.setRenderTarget(target);
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;document.body.append(canvas);
+  const ctx=canvas.getContext('2d');
+  const skin=new SphereGeometry(.12,32,24);
+  const normal=skin.getAttribute('normal'),xy=[],zw=[];
+  for(let i=0;i<normal.count;i++){
+    const x=normal.getX(i),y=normal.getY(i),z=normal.getZ(i);
+    const coverage=y < -.45 ? 0 : .018;
+    xy.push(x*coverage+.005*(1-x*x),y*coverage-.005*x*y);zw.push(z*coverage-.005*x*z,0);
+    if(!coverage){xy[xy.length-2]=0;xy[xy.length-1]=0;zw[zw.length-2]=0;}
+  }
+  skin.setAttribute('uv1',new BufferAttribute(new Float32Array(xy),2));
+  skin.setAttribute('uv2',new BufferAttribute(new Float32Array(zw),2));
+  const roots=sampleStrandRoots(skin,5000,1907), ribbons=strandRibbons(roots);
+  const scene=new Scene(), base=new MeshBasicNodeMaterial({color:0x9a8b78});
+  scene.add(new Mesh(skin,base));
+  const material=new MeshBasicNodeMaterial({side:DoubleSide});
+  material.positionNode=strandPositionNode();
+  material.colorNode=mix(vec3(.82,.76,.65),vec3(.99,.97,.90),attribute('strandDetail','vec2').y);
+  const strands=new Mesh(ribbons.geometry,material);strands.frustumCulled=false;scene.add(strands);
+  const camera=new PerspectiveCamera(38,width/height,.01,2);camera.position.set(.22,.12,.43);camera.lookAt(0,0,0);
+  camera.coordinateSystem=renderer.coordinateSystem;camera.updateProjectionMatrix();
+  window.drawStrands=async(count)=>{
+    if(requested==='webgl2' && count!==0) throw Error('Compatibility retains surface-only witness');
+    strandPrefix(ribbons,count);strands.visible=count>0;
+    device?.pushErrorScope('validation');
+    try{
+      await renderer.compileAsync(scene,camera);
+      renderer.info.reset();
+      const start=performance.now();renderer.render(scene,camera);
+      const cpuSubmitMs=performance.now()-start;
+      const bytes=await renderer.readRenderTargetPixelsAsync(target,0,0,width,height);
+      await device?.queue.onSubmittedWorkDone();
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes),width,height),0,0);
+      let hash=2166136261;for(const b of bytes)hash=Math.imul(hash^b,16777619);
+      const {triangles,drawCalls}=renderer.info.render;
+      return {actual,count,triangles,drawCalls,logicalBytes:ribbons.logicalBytes,hash:hash>>>0,cpuSubmitMs,gpuExecutionMs:null,physicalVramBytes:null};
+    }finally{if(device){const e=await device.popErrorScope();if(e)errors.push(e.message);}if(errors.length)throw Error(errors.join('; '));}
+  };
+  window.disposeStrands=()=>{skin.dispose();base.dispose();material.dispose();ribbons.geometry.dispose();renderer.setRenderTarget(null);target.dispose();if(session)session.session.dispose();else renderer.dispose();};
+  window.strandStatus={status:'ready',actual,identity:session?.session.diagnostics.rendererIdentity??null};
+}
+start().catch(e=>window.strandStatus={status:'failed',reason:String(e)});
+</script></body></html>

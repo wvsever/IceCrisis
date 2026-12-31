@@ -22,6 +22,10 @@ button:disabled { background: #48606c; color: var(--ink); cursor: default; }
 .quiet { background: rgb(255 255 255 / .16); color: var(--ink); font-weight: 600; }
 #other, #wait { margin: 8px 0 0; font-size: 15px; overflow-wrap: anywhere; }
 #other:empty, #wait:empty { display: none; }
+#courses { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 16px; }
+#courses button { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 6px 12px; border: 2px solid transparent; font-size: 16px; }
+#courses button[aria-pressed='true'] { border-color: var(--rust); background: rgb(255 106 61 / .22); }
+#courses svg { flex: none; width: 58px; height: 48px; fill: none; stroke: var(--ink); stroke-width: 20; stroke-linejoin: round; }
 #computers { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; } #computers span { margin-right: auto; }
 #computers button { min-height: 36px; padding: 0 14px; } #computers output { min-width: 1.5em; font-weight: 700; text-align: center; }
 #help { display: grid; gap: 14px; }

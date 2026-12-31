@@ -1,4 +1,5 @@
 import type { FromServer } from './protocol.ts';
+import type { Course } from '../sim/track.ts';
 import { step, unpack, type Bump, type Race } from '../sim/race.ts';
 
 type State = Extract<FromServer, { t: 'state' }>;
@@ -24,10 +25,11 @@ export class Pilot {
   private outbox: number[] = [];
   private before: Pose[] = [];
   private off: Pose[] = [];
-  constructor(mine: number) { this.mine = mine; }
+  readonly course: Course;
+  constructor(course: Course, mine: number) { this.course = course; this.mine = mine; }
 
   hear(state: State) {
-    const old = this.race, race: Race = { tick: state.tick, boats: state.boats.map(unpack), fish: [...state.fish], seed: state.seed, great: [...state.great] };
+    const old = this.race, race: Race = { course: this.course, tick: state.tick, boats: state.boats.map(unpack), fish: [...state.fish], seed: state.seed, great: [...state.great] };
     this.keys = [...state.keys];
     while (this.pending.length && this.pending[0]!.seq <= state.ack) this.pending.shift();
     if (this.mine >= 0) for (const p of this.pending) this.play(race, p.key);

@@ -57,6 +57,7 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       ['proxy', 'high', 16],
       ['proxy', 'high', 16, 'no-crystals', { crystalDetail: false }],
       ['pressure', 'high', 4],
+      ['pressure', 'high', 4, 'legacy-dry-snow', { wetSnowResponse: false }],
       ['pressure', 'high', 4, 'paw', {}, 'paw'],
       ['pressure', 'high', 4, 'paw-no-compression', { contactCompression: false }, 'paw'],
       ['pressure', 'high', 4, 'other-level', {}, 'other-level'],
@@ -68,11 +69,14 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
         ['history', 'low', 7, history, {}, 'none', status.historySeeds[history]],
         ['history', 'low', 7, history + '-neutral', { floeHistory: false }, 'none', status.historySeeds[history]],
       ]),
+      ['history', 'low', 7, 'legacy-wet-snow', { wetSnowResponse: false }, 'none', status.historySeeds.washed],
       ['waterline', 'low', 4, 'wet-start', {}, 'none', 123, { time: 0 }],
       ['waterline', 'low', 4, 'wet-later', {}, 'none', 123, { time: 1.7, reuse: true }],
       ['waterline', 'low', 4, 'wet-reset', {}, 'none', 123, { time: 0, reuse: true }],
       ['waterline', 'low', 4, 'dry-start', { waterlineWetness: false }, 'none', 123, { time: 0 }],
       ['waterline', 'low', 4, 'dry-later', { waterlineWetness: false }, 'none', 123, { time: 1.7, reuse: true }],
+      // A fresh ablation must follow the dry-start/dry-later reuse pair.
+      ['waterline', 'low', 4, 'legacy-strata', { waterlineWetness: false, filteredStrata: false }, 'none', 123, { time: 0 }],
       ['waterline', 'low', 4, 'raised-wet', {}, 'none', 123, { time: 0, elevation: 0.8 }],
       ['waterline', 'low', 4, 'raised-dry', { waterlineWetness: false }, 'none', 123, { time: 0, elevation: 0.8 }],
     ]) {
@@ -115,6 +119,8 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       expect(receipts.get('pressure-high-4-' + variant).pixelHash, variant + ' must not compress snow')
         .toBe(receipts.get('pressure-high-4-' + variant + '-no-compression').pixelHash);
     }
+    expect(receipts.get('pressure-high-4-other-level').pixelHash, 'contact on another level must not shade snow').toBe(untouched.pixelHash);
+    expect(receipts.get('pressure-high-4-body').pixelHash, 'supported body contact must shade without compression').not.toBe(untouched.pixelHash);
     expect(receipts.get('pressure-high-4-released').pixelHash, 'released paw must restore untouched snow').toBe(untouched.pixelHash);
     // Each history is compared to the same seed, view, geometry and quality.
     for (const history of ['drifted', 'swept', 'soiled', 'washed']) {
@@ -127,12 +133,25 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       expect(active.triangles).toBe(neutral.triangles);
     }
     expect(new Set(['drifted', 'swept', 'soiled', 'washed'].map(history => receipts.get('history-low-7-' + history).pixelHash)).size).toBe(4);
+    // Wet-snow optical response changes washed snow but not a neutral dry
+    // coupon. This isolates the new response from the existing wash history.
+    const washedSnow = receipts.get('history-low-7-washed');
+    const legacyWetSnow = receipts.get('history-low-7-legacy-wet-snow');
+    expect(washedSnow.pixelHash, 'wet snow response must affect rendered pixels').not.toBe(legacyWetSnow.pixelHash);
+    expect(washedSnow.draws).toBe(legacyWetSnow.draws);
+    expect(washedSnow.triangles).toBe(legacyWetSnow.triangles);
+    expect(receipts.get('pressure-high-4-legacy-dry-snow').pixelHash, 'dry snow must remain invariant').toBe(untouched.pixelHash);
     // Same material instance follows the shared wave clock and can rewind
     // deterministically. Disabled and above-water controls must be invariant.
     const water = variant => receipts.get('waterline-low-4-' + variant);
     expect(water('wet-start').pixelHash, 'waterline wetness must change pixels').not.toBe(water('dry-start').pixelHash);
     expect(water('wet-later').pixelHash, 'live wave clock must move the wet band').not.toBe(water('wet-start').pixelHash);
     expect(water('wet-reset').pixelHash).toBe(water('wet-start').pixelHash);
+    // AR-06: isolate the strata change on steep ice with no moving wetness.
+    // The exact same seeded geometry and illumination must render differently.
+    expect(water('legacy-strata').pixelHash, 'refined strata must affect actual ice pixels').not.toBe(water('dry-start').pixelHash);
+    expect(water('legacy-strata').draws).toBe(water('dry-start').draws);
+    expect(water('legacy-strata').triangles).toBe(water('dry-start').triangles);
     expect(water('dry-later').pixelHash).toBe(water('dry-start').pixelHash);
     expect(water('raised-wet').pixelHash, 'dry ice above the wave band must be unaffected').toBe(water('raised-dry').pixelHash);
     for (const variant of ['wet-later', 'wet-reset', 'dry-start', 'dry-later', 'raised-wet', 'raised-dry']) {

@@ -132,3 +132,19 @@ describe('unsupported capture classification', () => {
     expect(() => validateCapturePlan({ ...settings, seed: -1 }, [spawn])).toThrow('Invalid');
   });
 });
+
+describe('multi-checkpoint camera sequence', () => {
+  const batch = { ...settings, diagnosticView:'front' as const, diagnosticLight:'neutral' as const,
+    diagnosticSurface:'coat' as const, diagnosticEnvironment:'isolated' as const, diagnosticCameraBatch:true as const };
+  const cases = [{id:'a',tick:0,hud:false,diagnosticView:'front' as const},
+    {id:'b',tick:1,hud:false,diagnosticView:'face' as const},
+    {id:'c',tick:1,hud:false,diagnosticView:'front' as const}];
+  it('requires explicit sequence authorization and bounded ordered checkpoints', () => {
+    const sequence = {...batch,diagnosticCameraSequence:true as const};
+    expect(validateCapturePlan(sequence,[cases[2]!,cases[0]!,cases[1]!])).toEqual(cases);
+    expect(() => validateCapturePlan(batch,cases)).toThrow('spawn-only');
+    expect(() => validateCapturePlan({...sequence,diagnosticCameraBatch:undefined},cases)).toThrow('requires explicit camera batch');
+    expect(() => validateCapturePlan(sequence,[cases[0]!,{...cases[1]!,tick:241}])).toThrow('240-tick');
+    expect(() => validateCapturePlan(sequence,[cases[0]!,{...cases[1]!,hud:true}])).toThrow('HUD-free');
+  });
+});

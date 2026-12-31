@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""One command from a checkout to a runtime package of AF-LANDSCAPE-001.
+"""One command from a checkout to a runtime package of a landscape.
 
-    python scenes/build_landscape.py --out DIR [--profile full|fixture] [--allow-dirty]
+    python scenes/build_landscape.py --out DIR [--scene AF-LANDSCAPE-001] [--profile full|fixture] [--allow-dirty]
 
 Stages: producer build, materials, compose, clearance check, contract validation, package. Packaging resolves the scene
 first and applies the revocations of the committed contracts/registry.json.
@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENE = "AF-LANDSCAPE-001"
+SCENES = ("AF-LANDSCAPE-001", "AF-LANDSCAPE-002")
 # Blender 4.5.14 for Linux x64, taken from the archive with SHA-256 9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3.
 CANONICAL_PATH = ("4.5", "python", "bin", "python3.11")
 CANONICAL_NUMPY = "lib/python3.11/site-packages/numpy"
@@ -77,7 +77,7 @@ def tree_bytes(directory: Path) -> int:
     return sum(path.stat().st_size for path in directory.rglob("*") if path.is_file())
 
 
-def build(out: Path, profile: str, allow_dirty: bool) -> dict:
+def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0]) -> dict:
     out = out.resolve()
     if out.is_relative_to(ROOT.parent):
         raise BuildError(f"--out must be outside the repository: {out}")
@@ -88,7 +88,7 @@ def build(out: Path, profile: str, allow_dirty: bool) -> dict:
         raise BuildError("arctic-factory/ has uncommitted changes; commit them or pass --allow-dirty:\n" + "\n".join(changes[:20]))
     out.mkdir(parents=True, exist_ok=True)
     built, materials, store, package, registry = (out / name for name in ("built", "materials", "store", "package", "registry.json"))
-    layout, python = ROOT / "scenes" / f"{SCENE}.layout.json", sys.executable
+    layout, python = ROOT / "scenes" / f"{scene}.layout.json", sys.executable
     stages: list[dict] = []
 
     def stage(name: str, command: list[str], cwd: Path) -> str:
@@ -100,22 +100,28 @@ def build(out: Path, profile: str, allow_dirty: bool) -> dict:
 
     stage("producer", [python, "-m", "af_producer", "build", "--profile", profile, "--out", str(built)], ROOT / "producer")
     stage("materials", [python, "-m", "af_producer.materials", "--profile", profile, "--out", str(materials)], ROOT / "producer")
+    surfaces, extra = out / "surfaces", []
+    if "structures" in json.loads(layout.read_text(encoding="utf-8")):
+        stage("structures", [python, "-m", "af_producer.structures", "--profile", profile, "--out", str(built),
+                             *(x for asset in ("HOUSE", "PLATFORM", "SHIP", "PROP") for x in ("--asset", f"AF-{asset}-001"))], ROOT / "producer")
+        stage("surfaces", [python, "-m", "af_producer.structures.textures", "--profile", profile, "--out", str(surfaces)], ROOT / "producer")
+        extra = ["--surfaces", str(surfaces)]
     composed = json.loads(stage("compose", [
         python, "-m", "af_scenes", "compose", "--layout", str(layout), "--built", str(built), "--materials", str(materials),
         "--commit", commit, "--store", str(store), "--registry", str(registry), "--profile", profile,
-        *(["--dirty"] if changes else [])], ROOT / "scenes"))
+        *extra, *(["--dirty"] if changes else [])], ROOT / "scenes"))
     revision = composed["revision"]
     descriptors = [str(store / name / value / "descriptor.json") for name, value in composed["revisions"].items()]
     clearance = json.loads(stage("clearance", [python, "-m", "af_scenes", "check", "--scene", descriptors[-1],
                                                "--layout", str(layout), "--built", str(built)], ROOT / "scenes"))
     stage("validate", [python, "-m", "af_contracts", "validate", "--with-files", *descriptors], ROOT / "contracts")
     stage("package", ["node", str(ROOT / "runtime" / "tools" / "package.mjs"), "--store", str(store), "--registry", str(registry),
-                      "--scene", SCENE, "--revision", revision, "--out", str(package)], ROOT / "runtime")
+                      "--scene", scene, "--revision", revision, "--out", str(package)], ROOT / "runtime")
     differences = current_interpreter_differences()
     toolchain = {"python": platform.python_version(), "numpy": importlib.metadata.version("numpy"),
                  "node": run(["node", "--version"], ROOT).strip()}
     return {
-        "scene": SCENE, "profile": profile, "commit": commit, "workingTreeDirty": bool(changes), "uncommitted": changes,
+        "scene": scene, "profile": profile, "commit": commit, "workingTreeDirty": bool(changes), "uncommitted": changes,
         "toolchain": toolchain, "machine": f"{platform.system()} {platform.machine()}, {os.cpu_count()} CPUs",
         "canonicalInterpreter": not differences, "interpreterDifferences": differences,
         "revisions": composed["revisions"], "instances": composed["instances"], "clearance": clearance, "stages": stages,
@@ -128,11 +134,12 @@ def build(out: Path, profile: str, allow_dirty: bool) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--scene", choices=SCENES, default=SCENES[0])
     parser.add_argument("--profile", choices=("fixture", "full"), default="full")
     parser.add_argument("--allow-dirty", action="store_true", help="build uncommitted work and say so in the report and every descriptor")
     arguments = parser.parse_args()
     try:
-        report = build(arguments.out, arguments.profile, arguments.allow_dirty)
+        report = build(arguments.out, arguments.profile, arguments.allow_dirty, arguments.scene)
     except (BuildError, subprocess.CalledProcessError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
@@ -143,7 +150,7 @@ def main() -> int:
               + "; ".join(report["interpreterDifferences"]))
     if report["workingTreeDirty"]:
         print("note: built from a worktree with uncommitted changes")
-    print(f"{SCENE} {report['revisions'][SCENE]}")
+    print(f"{arguments.scene} {report['revisions'][arguments.scene]}")
     return 0
 
 

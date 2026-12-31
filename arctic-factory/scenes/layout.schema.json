@@ -4,7 +4,7 @@
   "title": "Arctic Factory scene layout, version 1",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "kind", "sceneId", "title", "origin", "extent", "lodPolicies", "tileSets", "floes", "cameras", "lighting", "clearanceAnchors", "adapters", "limitations"],
+  "required": ["schemaVersion", "kind", "sceneId", "title", "origin", "extent", "lodPolicies", "tileSets", "cameras", "lighting", "clearanceAnchors", "adapters", "limitations"],
   "properties": {
     "schemaVersion": {"const": 1},
     "kind": {"const": "scene-layout"},
@@ -66,6 +66,29 @@
             "properties": {
               "id": {"$ref": "#/$defs/slug"}, "part": {"$ref": "#/$defs/slug"}, "x": {"type": "number"}, "z": {"type": "number"},
               "yawDegrees": {"type": "number", "minimum": 0, "exclusiveMaximum": 360}, "scale": {"type": "number", "minimum": 0.5, "maximum": 2}
+            }
+          }
+        }
+      }
+    },
+    "structures": {
+      "description": "Buildings, platforms, ships and small scenery. The front or bow faces -Z at yaw 0.",
+      "type": "object", "additionalProperties": false, "required": ["lodPolicy", "maxGroundRangeMetres", "placements"],
+      "properties": {
+        "lodPolicy": {"$ref": "#/$defs/slug"},
+        "maxGroundRangeMetres": {"description": "Refuse a part on ground that rises more than this under it; its foundation would show a gap.", "type": "number", "exclusiveMinimum": 0},
+        "placements": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "assetId", "part", "x", "y", "z", "yawDegrees"],
+            "properties": {
+              "id": {"$ref": "#/$defs/slug"}, "assetId": {"$ref": "#/$defs/assetId"}, "part": {"$ref": "#/$defs/slug"},
+              "x": {"type": "number"}, "z": {"type": "number"},
+              "y": {"description": "Metres above the sea; ground: the highest ground under the part; beside: the level of the part named by beside.", "anyOf": [{"type": "number"}, {"enum": ["ground", "beside"]}]},
+              "lift": {"description": "Metres above that level.", "type": "number"},
+              "beside": {"$ref": "#/$defs/slug"},
+              "fill": {"description": "Ground part of AF-PROP-001 laid under this one, for rough or sloping rock.", "$ref": "#/$defs/slug"},
+              "yawDegrees": {"type": "number", "minimum": 0, "exclusiveMaximum": 360}
             }
           }
         }

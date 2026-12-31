@@ -4,7 +4,7 @@ CI tools and cross-component checks, owned by AF-CI. Unit tests of a component l
 
 | File | Role |
 | --- | --- |
-| release_guard.py | Fails if anything in `games/` names, imports, links to or carries Factory content, if `development/` or `assets/` hold more than their README, if the registry holds PRD, or if `runtime/` uses a legacy WebGL API |
+| release_guard.py | Fails if anything in `games/` names, imports, links to or carries Factory content other than the pictures in its list `APPROVED`, if `development/` or `assets/` hold more than their README, if the registry holds PRD, or if `runtime/` uses a legacy WebGL API |
 | check_captures.py | Verifies one `runtime/capture.mjs` output directory: PNG integrity and size, SHA-256, exact case list, backend, commit, the package's producer commit, errors |
 | ci_report.py | `run` measures a command; `summary` merges measurements, asset sizes and capture counts into Markdown and JSON |
 | test_*.py | Passing and failing cases for the three tools |

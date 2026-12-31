@@ -35,6 +35,6 @@ test('a ring turns copies about the eye and leaves the first alone', () => {
 
 test('arguments are checked', () => {
   const base = ['--package', 'p', '--out', 'o', '--eye', '0,3,4500'];
-  assert.deepEqual(parseArguments(base).eye, [0, 3, 4500]); assert.equal(parseArguments(base).columns, 8192);
-  for (const bad of [[...base, '--reach', 'x'], [...base, '--ring', '2.5'], [...base, '--range', '0'], [...base, '--nope', '1'], base.slice(0, 4), ['--package', 'p', '--out', 'o', '--eye', '0,-3,0']]) assert.throws(() => parseArguments(bad));
+  assert.deepEqual(parseArguments(base).eye, [0, 3, 4500]); assert.equal(parseArguments(base).columns, 8192); assert.equal(parseArguments([...base, '--white', '45000']).white, 45000);
+  for (const bad of [[...base, '--reach', 'x'], [...base, '--ring', '2.5'], [...base, '--range', '0'], [...base, '--white', '0'], [...base, '--nope', '1'], base.slice(0, 4), ['--package', 'p', '--out', 'o', '--eye', '0,-3,0']]) assert.throws(() => parseArguments(bad));
 });

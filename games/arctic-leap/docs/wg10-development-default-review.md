@@ -162,3 +162,66 @@ Receipt SHA-256 (first 12), WebGL 2 / WebGPU: catch low `26f8a306bfa4` / `598f2a
 3. **Repaired.** Pictures of the replays were meant to hide the debug timing panel, but the content policy of the built game refused the style, so the panel covered half of every WebGL picture. Pictures from before this change are of little use for a comparison.
 4. **Open, for the visual review.** The rings that announce a leap fade in. WebGPU mixes light where WebGL mixes picture colours, so faint rings are clearly brighter and greyer in WebGPU. They are easier to see, not harder, but the two games differ.
 5. **Open here, repaired in PR 692.** Node and Chromium round differently, so the same seed can put a fish on another spot: 2 cm away in the course of the standard captures. On this branch `landscape-aurora-medium` therefore stops at its check of the course before the first picture. With the `src` and `e2e` changes of PR 692 added, `landscape-aurora-medium` and `landscape-aurora-high` both passed on WebGPU.
+
+
+## Increment 5 — one physical laptop, 30 December 2026
+
+Run on [main 58e83e04](https://github.com/wvsever/IceCrisis/commit/58e83e04b453603c9f70f34dc1bb27e0ca7abcb1), built game with inventory digest `a269ae89…`, on one Windows 11 laptop: Intel Core Ultra 7 155H with integrated Intel Arc graphics, driver 32.0.101.6556, 1920 × 1080 at 60 Hz, on mains power, Windows power plan "Balanced". Chrome 159.0.8154.113 and Edge 159.0.4402.78. Every run first checked the adapter: WebGPU `intel` / `xe-lpg`, not a fallback adapter; WebGL 2 `ANGLE (Intel, Intel(R) Arc(TM) Graphics … D3D11)`.
+
+**Read this with care.** The runs were made and read by an agent. It is not an independent reviewer, so no row is marked A. One laptop says nothing about AMD, NVIDIA or another driver. The game was served from localhost, not from Keystone.
+
+### What the game does
+
+| Run | Chrome | Edge |
+| --- | --- | --- |
+| Whole tapes, WebGL 2 against WebGPU, every tick equal | catch at low, medium by night, high, and without time measurement; swim and climb at low and high: 6 of 6. Again at 1920 × 1080 and high, also by night: 3 of 3 | catch at low, swim and climb at high: 2 of 2 |
+| Loss of the graphics on WebGPU, a crash of the GPU process, eight sessions | 7 of 7 | 7 of 7 |
+| Loss of the graphics on WebGL 2, eight sessions | 3 of 3 | not run |
+| Every light at medium and high | WebGPU 2 of 2, WebGL 2 2 of 2 | not run |
+| Faults at startup and models that do not arrive | 25 of 26, see below | 26 of 26, with the repaired test |
+
+The one that failed was `lostInFirstFrame` with WebGPU forced. The test took the device away 400 ms after the first picture began, and most likely this card had finished the picture by then. The test now takes the device away with the first work of that picture. After that change the fault passed in every run: four in Chrome and two in Edge. The game itself was not changed.
+
+### How fast
+
+Visible window, 1920 × 1080, `DPR` 1, seed 20261227, standing still, 6 s of warm-up and then 10 or 15 s. One run at a time. The game keeps at most the last 600 pictures, about ten seconds. The screen limits every run to 60 per second.
+
+| Browser, backend, quality, light | Time between pictures p50 / p95 / p99 (ms) | Graphics time p50 / p95 / p99 (ms) | Share of the full width | Start, first / second (ms) |
+| --- | --- | --- | --- | --- |
+| Chrome WebGPU low, daylight (first / second run) | 16.7 / 16.8 / 16.9, both | 14.2 / 15.6 / 16.4 and 12.7 / 15.5 / 16.5 | 0.60 and 1.00 | 3031 / 2601 and 2936 / 2911 |
+| Chrome WebGPU medium, daylight | 16.7 / 16.8 / 16.9 | 13.7 / 15.6 / 16.3 | 0.85 | 2992 / 2900 |
+| Chrome WebGPU high, northern lights | 16.7 / 16.8 / 16.9 | 12.2 / 16.8 / 18.4 | 0.60 | 5038 / 3791 |
+| Chrome WebGL 2 low, daylight | 16.7 / 16.8 / 16.9 | 11.1 / 12.1 / 12.4 | not reported | 5989 / 1310 |
+| Chrome WebGL 2 high, northern lights | 16.7 / 16.8 / 16.9 | 13.0 / 13.7 / 14.2 | not reported | 7936 / 2933 |
+| Edge WebGPU low, daylight | 16.7 / 16.8 / 16.9 | 12.6 / 15.5 / 16.4 | 0.70 | 2917 / 3007 |
+| Edge WebGPU medium, daylight | 16.7 / 16.8 / 16.9 | 13.4 / 16.5 / 17.6 | 0.60 | 2661 / 3187 |
+| Edge WebGPU high, daylight | 16.7 / 16.8 / 16.9 | 13.2 / 15.1 / 15.7 | 0.75 | 2715 / 3733 |
+| Edge WebGPU high, northern lights | 16.7 / 16.9 / 17.0 | 13.4 / 16.4 / 18.1 | 0.60 | 3765 / 3391 |
+| Edge WebGL 2 high, daylight | 16.7 / 16.8 / 16.9 | 11.5 / 12.5 / 13.5 | not reported | 10067 / 2637 |
+
+"Start" is from the button to the second tick, in a new browser profile and then again in the same page. One start each, so this is not yet a distribution. Graphics times of the two backends are measured in different ways, and the card changes its clock, so they are no contest between the backends.
+
+**Ten minutes of play**, Chrome, WebGPU, high, daylight, walking, jumping, swimming and 27 restarts: 37 windows of about 16 s. In every window p95 was at most 16.9 ms and p99 at most 33.5 ms. 55 to 60 pictures per second were completed, restarts included. The drawn share stayed between 0.60 and 0.85, so on this laptop WebGPU at high is smooth because it is less sharp. No error, no loss.
+
+**Open: two slow runs that did not come back.** Twice, the first WebGPU run of a series, at low, drew far below 60 per second: 13 per second in the one where that was counted, with a graphics time p50 of 63 and 65 ms although the share was already 0.60. In the same series the next run, at medium, was still at 46 per second once. Thirteen later WebGPU runs, seven of them at low, did not show it. A query of the system ran beside the second slow run, but nothing recorded what else used the graphics card at those moments, so the cause is unknown.
+
+### What it looks like
+
+Matched pictures at 1920 × 1080, high, same seed and tick, WebGL 2 beside WebGPU. The finds of the [software review](visual-review-2026-12-30.md) are also there on a real card, so they do not come from software rendering:
+
+- R10: by day the WebGPU sky has large grey clouds where WebGL 2 is clear blue.
+- R6: spray is clearly denser in WebGPU. After the splash it lies on the water as a flat grey patch (swim and climb, ticks 116 and 165).
+- New, same cause as defect 4 of increment 4: during the jump the landing marker, drawn at 70%, is much paler on the snow in WebGPU (catch, tick 129). Before the jump it is drawn in full.
+
+### What this changes per row
+
+| Row | Now | What the row still asks |
+| --- | --- | --- |
+| A02 | Hardware seen on one Intel laptop, in two browsers | independent review |
+| A14 | A crash of the GPU process and lost devices survived on a physical card | a loss that the driver itself causes; none was seen |
+| A18 | One first and one second start per case, above | repeats, bytes and stages |
+| A19 | Ten minutes on WebGPU at high, above | WebGL 2, battery, heat, the cause of the slow runs, targets of the owner |
+| A20 | The share went down and up again during play on a real card | a comparison at equal quality |
+| A22 | Intel integrated in Chrome and Edge | AMD integrated and discrete, NVIDIA discrete |
+
+A17 (independent review) and A21 (Keystone) were not touched. Receipt SHA-256 (first 12), WebGL 2 / WebGPU at 1920 × 1080 and high: catch `e34b39f5ac21` / `58d0a1f9fe0e`, catch by night `358ed7f0521a` / `d449a0d886e3`, swim and climb `cc8494d91099` / `e69d01d30692`. The files are not kept.

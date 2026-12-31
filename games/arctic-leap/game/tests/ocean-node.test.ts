@@ -2,7 +2,7 @@ import { Color, PerspectiveCamera, Object3D, Scene, Vector3, WebGLCoordinateSyst
 import type { RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { expect, test, vi } from 'vitest';
 import { surface } from '../src/rendering/ocean';
-import { NodeOcean, reflectionEdgeWidth, waterMayBeVisible } from '../src/rendering/ocean-node';
+import { NodeOcean, reflectionEdgeWidth, reflectionFilter, waterMayBeVisible } from '../src/rendering/ocean-node';
 import { QUALITY } from '../src/rendering/quality';
 import { generateCourse } from '../src/world/generate';
 
@@ -152,5 +152,19 @@ test('reflection edge fade follows the physical target size with bounded limits'
     expect(reflectionEdgeWidth(size)).toBeGreaterThanOrEqual(0.01);
     expect(reflectionEdgeWidth(size)).toBeLessThanOrEqual(0.05);
     expect(reflectionEdgeWidth(size * 2)).toBeLessThanOrEqual(reflectionEdgeWidth(size));
+  }
+});
+
+
+test('AR-08 roughness proxy preserves the baseline at minimum sigma and broadens monotonically', () => {
+  expect(reflectionFilter(0.10)).toEqual({ bias: 0.4, edgeScale: 1 });
+  expect(reflectionFilter(0.15).bias).toBeCloseTo(0.9);
+  expect(reflectionFilter(0.15).edgeScale).toBeCloseTo(1.5);
+  expect(reflectionFilter(0.20)).toEqual({ bias: 1.4, edgeScale: 2 });
+  expect(reflectionFilter(-1)).toEqual(reflectionFilter(0.10));
+  expect(reflectionFilter(1)).toEqual(reflectionFilter(0.20));
+  expect(reflectionFilter(NaN)).toEqual(reflectionFilter(0.10));
+  for (const size of [1, 80, 200, 400, 1920]) {
+    expect(reflectionEdgeWidth(size) * reflectionFilter(0.20).edgeScale).toBeLessThanOrEqual(0.1);
   }
 });

@@ -133,7 +133,10 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
     surface, reflectionTarget: reflection,
     setTime(seconds) { phase.value = seconds; },
     /** Bakes solid heights: once for the landscape, and again near each new camera. */
-    bakeHeights(renderer, scene, camera, bounds) {
+    bakeHeights(renderer, scene, camera, bounds, floating = []) {
+      // Seen from above, a deck, a boom or a hull would pass for a shore and draw surf under its whole outline.
+      const shown = floating.filter(o => o.visible);
+      for (const o of shown) o.visible = false;
       const size = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z, 100) * 1.02;
       wide.window.value.set((bounds.min.x + bounds.max.x) / 2, (bounds.min.z + bounds.max.z) / 2, size, 0);
       const ahead = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion).setY(0).normalize();
@@ -147,6 +150,7 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
         hidden(scene, renderer, target, ortho, { color: SEABED_CLEAR, alpha: 1 }, { backgroundNode: null, overrideMaterial: heightMaterial });
         scene.fogNode = fog;
       }
+      for (const o of shown) o.visible = true;
     },
     /** Renders the scene mirrored at sea level, clipped to what lies above the water. */
     renderReflection(renderer, scene, camera) {

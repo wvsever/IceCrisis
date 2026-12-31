@@ -1,6 +1,6 @@
 import { Object3D } from 'three';
 import { describe, expect, test } from 'vitest';
-import { Contact, shadeAt } from '../src/rendering/contact';
+import { Contact, contactAOHeightWeight, shadeAt } from '../src/rendering/contact';
 
 function bear() {
   const model = new Object3D();
@@ -54,5 +54,46 @@ describe('the shade under the paws', () => {
     const contact = new Contact(new Object3D());
     contact.update(new Object3D(), 0.25);
     expect(contact.uniforms.uContactDepth.value.every((x) => x === 0)).toBe(true);
+  });
+});
+
+
+describe('AR-08 support-plane contact visibility', () => {
+  test('keeps supported shading but rejects vertically separated surfaces', () => {
+    expect(contactAOHeightWeight(0.25, 0.25)).toBe(1);
+    expect(contactAOHeightWeight(0.29, 0.25)).toBe(1);
+    expect(contactAOHeightWeight(0.35, 0.25)).toBeCloseTo(0.5);
+    expect(contactAOHeightWeight(0.15, 0.25)).toBeCloseTo(0.5);
+    expect(contactAOHeightWeight(0.42, 0.25)).toBe(0);
+    expect(contactAOHeightWeight(0.08, 0.25)).toBe(0);
+    expect(contactAOHeightWeight(NaN, 0.25)).toBe(0);
+  });
+
+  test('tracks actual support height, independently of moving soles, for all six parts', () => {
+    const model = bear(), contact = new Contact(model);
+    model.position.y = 0.25;
+    model.getObjectByName('fingersL')!.position.y += 0.04;
+    contact.update(model, 0.25, () => 0.02);
+    expect(contact.supportHeights).toEqual(Array(6).fill(0.27));
+    expect(contact.uniforms.uContactSole.value[0]).toBeCloseTo(0.29);
+    expect(contact.uniforms.uContactDepth.value[0]).toBeGreaterThan(0);
+    contact.update(model, 0.25, null, (_, z) => z > 0 ? 1 : 0);
+    expect(contact.supportHeights[2]).toBeGreaterThan(10);
+    expect(contact.uniforms.uContactDepth.value[2]).toBe(0);
+    contact.update(model, null);
+    expect(contact.supportHeights.every(y => y > 10)).toBe(true);
+    expect(contact.uniforms.uContactDepth.value.every(d => d === 0)).toBe(true);
+  });
+
+  test('nonfinite support and invalid coverage cannot leave active contact shading', () => {
+    const model = bear(), contact = new Contact(model);
+    contact.update(model, 0);
+    contact.update(model, 0, () => NaN);
+    expect(contact.uniforms.uContactDepth.value).toEqual(Array(6).fill(0));
+    expect(contact.supportHeights.every(y => y > 10)).toBe(true);
+    contact.update(model, 0, null, () => 2);
+    expect(contact.uniforms.uContactDepth.value[0]).toBeCloseTo(0.6);
+    contact.update(model, 0, null, () => NaN);
+    expect(contact.uniforms.uContactDepth.value).toEqual(Array(6).fill(0));
   });
 });

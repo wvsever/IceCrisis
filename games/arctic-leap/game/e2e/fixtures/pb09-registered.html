@@ -60,6 +60,18 @@ async function initialize() {
   const [glb, levels] = await Promise.all([asset('polar-bear-cub.glb'), asset('polar-bear-cub.levels')]);
   const { scene: bear, scenes, animations } = await new GLTFLoader().parseAsync(glb.bytes, '/models/');
   unpackLevels(bear, levels.bytes);
+  // Bind the dielectric witness to the actual parsed material slots, not
+  // a synthetic replacement. Preserve references before the shared refinement.
+  const sourceMaps = new Map([['bear-coat', []], ['bear-mouth', []]]);
+  const mapSlots = ['map', 'aoMap', 'roughnessMap', 'metalnessMap', 'normalMap'];
+  bear.traverse(o => {
+    if (!o.isMesh) return;
+    for (const material of Array.isArray(o.material) ? o.material : [o.material]) {
+      const maps = sourceMaps.get(material.name);
+      if (maps) maps.push(mapSlots.map(slot => material[slot]));
+    }
+  });
+  if ([...sourceMaps.values()].some(maps => !maps.length)) throw Error('Missing parsed dielectric material');
   refineBearAnatomyMaterials(new Set([...scenes, bear]));
   const geometries = new Set(), materials = new Set(), textures = new Set(), skeletons = new Set();
   for (const root of new Set([...scenes, bear])) root.traverse(o => {
@@ -95,6 +107,28 @@ async function initialize() {
   const fur = Fur.grow(bear, QUALITY.high.fur, null, nodeHair);
   if (!fur || fur.drawn().locks < 1 || !fur.shell.material.isNodeMaterial) throw Error('Live shell or authored lock cards missing');
   releases.push(() => { fur.dispose(); fur.shell.geometry.dispose(); });
+  const observeDielectric = () => {
+    const observation = { coat: [], mouth: [], shell: null };
+    const inspect = (material, shell) => ({
+      metalness: material.metalness,
+      mapsPreserved: sourceMaps.get(shell ? 'bear-coat' : material.name).some(maps =>
+        mapSlots.every((slot, i) => shell && slot === 'normalMap'
+          ? material[slot] === null : material[slot] === maps[i])),
+    });
+    bear.traverse(o => {
+      if (!o.isMesh || o === fur.shell) return;
+      for (const material of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (material.name === 'bear-coat') observation.coat.push(inspect(material, false));
+        if (material.name === 'bear-mouth') observation.mouth.push(inspect(material, false));
+      }
+    });
+    if (fur.shell.material.name !== 'bear-coat') throw Error('Unexpected shell source material name');
+    observation.shell = inspect(fur.shell.material, true);
+    if (!observation.coat.length || !observation.mouth.length ||
+        [...observation.coat, ...observation.mouth, observation.shell].some(m =>
+          m.metalness !== 0 || !m.mapsPreserved)) throw Error('Invalid live dielectric material state');
+    return observation;
+  };
   const mixer = new AnimationMixer(bear), walk = animations.find(c => c.name === 'walk');
   if (!walk || !(walk.duration > 0)) throw Error('Missing authored walk clip');
   releases.push(() => { mixer.stopAllAction(); mixer.uncacheRoot(bear); });
@@ -159,11 +193,11 @@ async function initialize() {
     references.set(name, pixels);
     return { name, actual, distance, meters, phase, angle, wet, snow, poseTime: action.time, duration: walk.duration,
       camera: camera.position.toArray(), sun: sun.position.toArray(), width, height,
-      ...fur.drawn(), draws, triangles, submissionMs, completedMs, comparison,
+      ...fur.drawn(), draws, triangles, submissionMs, completedMs, comparison, dielectric: observeDielectric(),
       readback: { sha256: await digest(pixels), bytes: pixels.length, distinctColors: colors.size } };
   };
   window.pb09RegisteredStatus = { status: 'ready', actual, glbSha256: glb.sha256, levelsSha256: levels.sha256,
-    scale, clips: animations.map(c => c.name), locks: fur.drawn().locks };
+    scale, clips: animations.map(c => c.name), locks: fur.drawn().locks, dielectric: observeDielectric() };
 }
 initialize().catch(error => { window.pb09RegisteredStatus = { status:'failed', reason: String(error) }; });
 </script></body></html>
