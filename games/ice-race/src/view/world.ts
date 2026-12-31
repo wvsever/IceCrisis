@@ -104,7 +104,7 @@ export class World {
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 190 });
     scene.add(this.sun, this.sun.target);
 
-    this.edges = await this.shore(); if (this.course.sea) this.foam = new FoamField(this.course.sea, this.noise, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, this.foam); await breathe();
+    this.edges = await this.shore(); if (this.course.sea && setting.openSea) this.foam = new FoamField(this.course.sea, this.noise, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, setting.openSea, this.foam); await breathe();
     { const sea = new Mesh(setting.openSea ? disc() : this.sea(), this.water.material); if (setting.openSea) this.around = sea; sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
     const pack = setting.openSea ? new Mesh() : new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); if (!setting.openSea) { pack.receiveShadow = pack.castShadow = true; scene.add(pack); this.slush(); await breathe(); await this.ridges(); }
     this.growlers(); await breathe();
@@ -190,7 +190,7 @@ export class World {
 
   /** Measures once how far the ice is from every place in the channel. Four times as fine in the end, for what stands in the water; see `waterline`. */
   private async shore(): Promise<Shore> {
-    const W = 384, H = 304, K = 4, x = -188, z = -152, w = 375, h = 295, far = 7, line = 1.2, rough = new Float32Array(W * H * 2), data = new Uint8Array(W * H * K * K * 4);
+    const W = 384, H = 304, K = 4, x = -188, z = -152, w = 375, h = 295, far = 7, line = 1.2, { open } = this.course, rough = new Float32Array(W * H * 2), data = new Uint8Array(W * H * K * K * 4);
     for (let j = 0, n = 0; j < H; j++, await breathe()) for (let i = 0; i < W; i++, n += 2) {
       const px = x + ((i + 0.5) / W) * w, pz = z + ((j + 0.5) / H) * h; let d = -this.inland(px, pz); rough[n + 1] = Math.max(0, Math.min(1, d / far)) * 255;
       if (d > 0 || this.setting.openSea) for (const o of this.course.GROWLERS) d = Math.min(d, Math.hypot(o.x - px, o.z - pz) - o.radius * 0.95);
@@ -202,7 +202,8 @@ export class World {
       for (let i = 0; i < W * K; i++, n += 4) {
         const u = Math.max(0, Math.min(W - 1, (i + 0.5) / K - 0.5)), i0 = Math.floor(u), a = u - i0, i1 = Math.min(W - 1, i0 + 1);
         for (let c = 0; c < 2; c++) data[n + c] = (rough[(r0 + i0) * 2 + c]! * (1 - a) + rough[(r0 + i1) * 2 + c]! * a) * (1 - b) + (rough[(r1 + i0) * 2 + c]! * (1 - a) + rough[(r1 + i1) * 2 + c]! * a) * b;
-        data[n + 2] = data[n + 3] = 255;
+        // How much of the waves is left here, from the same map as in the rules.
+        data[n + 2] = 255; data[n + 3] = open ? open(x + ((i + 0.5) / (W * K)) * w, z + ((j + 0.5) / (H * K)) * h) * 255 : 255;
       }
     }
     const map = new DataTexture(data, W * K, H * K, RGBAFormat); map.minFilter = map.magFilter = LinearFilter; map.needsUpdate = true;
