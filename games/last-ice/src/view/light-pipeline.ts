@@ -4,7 +4,8 @@ import { LAMPS, lightGrain, SHARE, sunReaches } from './light-shade';
 import { without } from './light-cull';
 import { Step } from './light-screen';
 import { AIR } from './light-smoke';
-import { abs, acos, atan, clamp, cos, cross, dot, exp, float, floor, fract, If, int, ivec2, length, log, Loop, mat3, max, min, mix, normalize, normalView, pow, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, vec2, vec3, vec4, type N } from './tsl';
+import { Picture } from '../../../../arctic-engine/picture/picture.ts';
+import { abs, acos, atan, clamp, cos, cross, dot, exp, float, floor, fract, If, int, ivec2, length, log, Loop, mat3, max, min, mix, normalize, normalView, pow, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, uniform, vec2, vec3, vec4, type N } from './tsl';
 
 const SOLID = 1, LEVELS = 6;
 /** One broken point (not a number, or endless) would otherwise spread over the picture through every blur. */
@@ -13,6 +14,34 @@ const BRIGHT = vec3(0.299, 0.587, 0.114);
 
 /** What the air is like around her: how much of the light it catches. */
 export interface Haze { dust: number; sun: Vector3; /** How far the eye opens in the dark. */ most: number }
+
+/** Light that the cold air catches along a look `d`, up to what stands after `wall` metres: the sun where its shadow leaves a way through, and the glow around lamps. */
+const inAir = (eyeAt: N, d: N, wall: N, jump: N, { sunTone, dust, clock }: Record<'sunTone' | 'dust' | 'clock', N>): N => {
+  const l = min(wall, 46).toVar(), sum = float(0).toVar(), COUNT = 40;
+  If(dust.greaterThan(0), () => { Loop(COUNT, ({ i }: N) => {
+    const t = float(i).add(jump).div(COUNT).toVar(), w = t.mul(2 / COUNT), p = eyeAt.add(d.mul(t.mul(t)).mul(l)).toVar();
+    const drift = sin(p.x.mul(0.9).add(clock.mul(0.21)).add(sin(p.z.mul(0.7).sub(clock.mul(0.13))).mul(1.6))).mul(sin(p.y.mul(0.8).sub(clock.mul(0.17)).add(p.z.mul(0.5)))).mul(0.25).add(0.75); sum.addAssign(sunReaches(p, 0.0002).mul(w).mul(drift));
+  }); });
+  const c = dot(d, SHARE.toSun), phase = pow(c.mul(0.5).add(0.5), 4).mul(0.65 * 1.6).add(0.35), color = sunTone.mul(sum).mul(l).mul(dust).mul(phase).toVar(), far = min(wall, 60).toVar();
+  Loop(LAMPS, ({ i }: N) => {
+    const o = AIR.lampAt.element(i).xyz.sub(eyeAt).toVar(), b = dot(o, d).toVar(), h = sqrt(max(dot(o, o).sub(b.mul(b)), 0.02).add(0.05)).toVar();
+    If(h.lessThanEqual(9), () => { color.addAssign(AIR.lampTone.element(i).xyz.mul(atan(far.sub(b).div(h)).sub(atan(b.negate().div(h)))).div(h).mul(0.0016).mul(smoothstep(3, 9, h).oneMinus())); });
+  });
+  return color;
+};
+/** The film: darker towards the corners, the curve of ACES, a little more contrast and grain. `l` is how bright it is. */
+const onFilm = (light: N, uv: N, clock: N): { shown: N; l: N } => {
+  const c = light.toVar();
+  const q = uv.sub(0.5); c.mulAssign(dot(q, q).mul(0.34).oneMinus());
+  // Unlike in GLSL the numbers go row by row.
+  const into = mat3(0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777), out = mat3(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602);
+  const v = into.mul(c.div(0.6)).toVar(); c.assign(clamp(out.mul(v.mul(v.add(0.0245786)).sub(0.000090537).div(v.mul(v.mul(0.983729).add(0.4329510)).add(0.238081))), 0, 1));
+  c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), 0.16)); // A little more contrast in the middle, as film has.
+  c.assign(mix(c.mul(12.92), pow(max(c, vec3(1e-5)), vec3(1 / 2.4)).mul(1.055).sub(0.055), step(0.0031308, c)));
+  const hash = (p: N) => { const r = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar(); r.addAssign(dot(r, r.yzx.add(33.33))); return fract(r.x.add(r.y).mul(r.z)); }, px = floor(screenCoordinate.xy).add(0.5).toVar();
+  const l = dot(c, BRIGHT).toVar(), g = hash(px.add(fract(clock.mul(7.13)).mul(611))).add(hash(px.yx.add(fract(clock.mul(3.71)).mul(317)))).sub(1);
+  return { shown: c.add(g.mul(mix(0.017, 0.007, l))), l };
+};
 
 /** Draws one picture: how open everything is, the scene, light in the air, glow, the eye getting used to the dark, and the film. */
 export class Pipeline {
@@ -61,17 +90,7 @@ export class Pipeline {
   }));
   /** Light that the cold air catches: the sun where its shadow leaves a way through, and the glow around lamps. */
   private readonly air = new Step({ ao: this.ao[0]!.texture, lens: new Vector2(), world: new Matrix4(), eyeAt: new Vector3(), sunTone: new Vector3(), dust: 0, clock: 0 }, ({ ao, lens, world, eyeAt, sunTone, dust, clock }, uv) => {
-    const z = ao.sample(uv).level(0).g.toVar(), ray = vec3(uv.mul(2).sub(1).mul(vec2(1, -1)).mul(lens), -1).toVar(), stretch = length(ray).toVar(), d = mat3(world).mul(ray.div(stretch)).toVar(), l = min(z.mul(stretch), 46).toVar();
-    const jump = lightGrain(screenCoordinate.xy).toVar(), sum = float(0).toVar(), COUNT = 40;
-    If(dust.greaterThan(0), () => { Loop(COUNT, ({ i }: N) => {
-      const t = float(i).add(jump).div(COUNT).toVar(), w = t.mul(2 / COUNT), p = eyeAt.add(d.mul(t.mul(t)).mul(l)).toVar();
-      const drift = sin(p.x.mul(0.9).add(clock.mul(0.21)).add(sin(p.z.mul(0.7).sub(clock.mul(0.13))).mul(1.6))).mul(sin(p.y.mul(0.8).sub(clock.mul(0.17)).add(p.z.mul(0.5)))).mul(0.25).add(0.75); sum.addAssign(sunReaches(p, 0.0002).mul(w).mul(drift));
-    }); });
-    const c = dot(d, SHARE.toSun), phase = pow(c.mul(0.5).add(0.5), 4).mul(0.65 * 1.6).add(0.35), color = sunTone.mul(sum).mul(l).mul(dust).mul(phase).toVar(), far = min(z.mul(stretch), 60).toVar();
-    Loop(LAMPS, ({ i }: N) => {
-      const o = AIR.lampAt.element(i).xyz.sub(eyeAt).toVar(), b = dot(o, d).toVar(), h = sqrt(max(dot(o, o).sub(b.mul(b)), 0.02).add(0.05)).toVar();
-      If(h.lessThanEqual(9), () => { color.addAssign(AIR.lampTone.element(i).xyz.mul(atan(far.sub(b).div(h)).sub(atan(b.negate().div(h)))).div(h).mul(0.0016).mul(smoothstep(3, 9, h).oneMinus())); });
-    });
+    const z = ao.sample(uv).level(0).g.toVar(), ray = vec3(uv.mul(2).sub(1).mul(vec2(1, -1)).mul(lens), -1).toVar(), stretch = length(ray).toVar(), d = mat3(world).mul(ray.div(stretch)).toVar(), color = inAir(eyeAt, d, z.mul(stretch).toVar(), lightGrain(screenCoordinate.xy).toVar(), { sunTone, dust, clock });
     return vec4(sane(color), z);
   });
   private readonly airSmooth = [0, 1].map((n) => new Step({ from: this.beams[n]!.texture, way: new Vector2() }, ({ from, way }, uv) => {
@@ -100,15 +119,7 @@ export class Pipeline {
     const c = sane(from.sample(uv).level(0).rgb).toVar(), bright = glow.sample(uv).level(0).rgb.toVar(), lit = air.sample(uv).level(0).rgb.toVar(); c.assign(mix(c, mix(c.add(lit), bright, 0.05), glowing));
     // Half way to what the eye would do: dark rooms stay dark, open snow stays bright.
     const seen = exp(eye.load(ivec2(0, 0)).r); c.mulAssign(base.mul(clamp(pow(float(0.72).div(seen), 0.4), 1, most)));
-    const q = uv.sub(0.5); c.mulAssign(dot(q, q).mul(0.34).oneMinus());
-    // Unlike in GLSL the numbers go row by row.
-    const into = mat3(0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777), out = mat3(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602);
-    const v = into.mul(c.div(0.6)).toVar(); c.assign(clamp(out.mul(v.mul(v.add(0.0245786)).sub(0.000090537).div(v.mul(v.mul(0.983729).add(0.4329510)).add(0.238081))), 0, 1));
-    c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), 0.16)); // A little more contrast in the middle, as film has.
-    c.assign(mix(c.mul(12.92), pow(max(c, vec3(1e-5)), vec3(1 / 2.4)).mul(1.055).sub(0.055), step(0.0031308, c)));
-    const hash = (p: N) => { const r = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar(); r.addAssign(dot(r, r.yzx.add(33.33))); return fract(r.x.add(r.y).mul(r.z)); }, px = floor(screenCoordinate.xy).add(0.5).toVar();
-    const l = dot(c, BRIGHT).toVar(), g = hash(px.add(fract(clock.mul(7.13)).mul(611))).add(hash(px.yx.add(fract(clock.mul(3.71)).mul(317)))).sub(1);
-    return vec4(c.add(g.mul(mix(0.017, 0.007, l))), l);
+    const { shown, l } = onFilm(c, uv, clock); return vec4(shown, l);
   });
   /** Smooths the stairs that are left on bright edges, along the edge. */
   private readonly edges = new Step({ from: this.film.texture, size: SHARE.size }, ({ from, size }, uv) => {
@@ -122,11 +133,19 @@ export class Pipeline {
   });
 
   /** `quick`: gets used to the light at once, for single pictures in tests. */
+  /** The last pass of the engine, on WebGPU. WebGL 2 and low graphics take the steps here. */
+  private shared: Picture | null = null;
+  private readonly tones = { sunTone: uniform(new Vector3()), dust: uniform(0), clock: uniform(0), most: uniform(1.62), base: uniform(1) };
   constructor(private readonly renderer: WebGPURenderer, private readonly scene: Scene, private readonly camera: PerspectiveCamera, private low: boolean, private readonly quick: boolean) {
     this.picture = new RenderTarget(4, 4, { type: HalfFloatType, samples: low ? 0 : 4 }); this.set(low);
   }
   /** Low graphics: only the picture itself, the eye and the film. */
-  set(low: boolean) { this.low = low; SHARE.lite.value = low ? 1 : 0; if (this.picture.samples !== (low ? 0 : 4)) { this.picture.samples = low ? 0 : 4; this.picture.dispose(); } }
+  set(low: boolean) { this.low = low; SHARE.lite.value = low ? 1 : 0; if (this.picture.samples !== (low ? 0 : 4)) { this.picture.samples = low ? 0 : 4; this.picture.dispose(); }
+    const shares = !low && (this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true; if (shares === !!this.shared) return;
+    if (!shares) { this.shared!.dispose(); this.shared = null; return; }
+    const { tones } = this, air = (eye: N, way: N, wall: N, shift: N): N => sane(inAir(eye, way, wall, shift, tones));
+    this.shared = new Picture(this.renderer, { light: 'linear', shine: air as never, eye: { usual: 0.72, most: tones.most, quick: 1.1 }, look: { dazzles: 0, washes: 0.05 }, film: ((c: N, at: N) => onFilm(c.mul(tones.base), at, tones.clock).shown) as never, edges: true });
+  }
   resize(w: number, h: number) {
     SHARE.size.value.set(w, h); for (const t of [this.solid, this.picture, this.film, ...this.ao]) t.setSize(w, h);
     const half = (n: number) => [Math.max(1, Math.round(w / 2 ** n)), Math.max(1, Math.round(h / 2 ** n))] as const; for (const t of this.beams) t.setSize(...half(1));
@@ -146,13 +165,19 @@ export class Pipeline {
       this.openness.draw(renderer, this.ao[0]!, { lens, near: camera.near, far: camera.far });
       this.smooth[0]!.draw(renderer, this.ao[1]!, { way: new Vector2(1 / size.value.x, 0) }); this.smooth[1]!.draw(renderer, this.ao[0]!, { way: new Vector2(0, 1 / size.value.y) }); SHARE.ao.value = this.ao[0]!.texture;
     }
-    renderer.setRenderTarget(this.picture);
-    if (!low) { // The big things in front go first, as depth alone: light is dear, and is then worked out only for what can be seen.
-      const { background } = scene, mask = camera.layers.mask; scene.background = null; scene.overrideMaterial = this.behind; camera.layers.set(SOLID);
-      without(renderer, 0.06, () => renderer.render(scene, camera), (o) => ((o as Mesh).material as Material).side === FrontSide);
-      scene.background = background; scene.overrideMaterial = null; camera.layers.mask = mask; renderer.autoClear = false;
+    const things = () => {
+      if (!low) { // The big things in front go first, as depth alone: light is dear, and is then worked out only for what can be seen.
+        const { background } = scene, mask = camera.layers.mask; scene.background = null; scene.overrideMaterial = this.behind; camera.layers.set(SOLID);
+        without(renderer, 0.06, () => renderer.render(scene, camera), (o) => ((o as Mesh).material as Material).side === FrontSide);
+        scene.background = background; scene.overrideMaterial = null; camera.layers.mask = mask; renderer.autoClear = false;
+      }
+      without(renderer, 0.0012, () => renderer.render(scene, camera)); renderer.autoClear = true;
+    };
+    if (this.shared) {
+      const { tones, haze } = this; tones.sunTone.value.copy(haze.sun); tones.dust.value = haze.dust; tones.clock.value = time; tones.most.value = haze.most; tones.base.value = renderer.toneMappingExposure;
+      renderer.setRenderTarget(null); this.shared.draw(scene, camera, null, { render: things, seconds: this.quick ? undefined : seconds }); return;
     }
-    without(renderer, 0.0012, () => renderer.render(scene, camera)); renderer.autoClear = true;
+    renderer.setRenderTarget(this.picture); things();
     if (!low) {
       const [a, b] = this.beams as [RenderTarget, RenderTarget], e = texel(a);
       this.air.draw(renderer, a, { lens, world: camera.matrixWorld, eyeAt: camera.position, sunTone: this.haze.sun, dust: this.haze.dust, clock: time });
@@ -167,6 +192,7 @@ export class Pipeline {
     if (renderer.info.calls !== count) { this.turn = 1 - this.turn; this.used = ++this.count > 3; }
   }
   dispose() {
+    this.shared?.dispose(); this.shared = null;
     for (const t of [this.solid, this.picture, this.film, ...this.ao, ...this.beams, ...this.glow, ...this.glowUp, ...this.eye]) t.dispose(); for (const s of [this.openness, ...this.smooth, this.air, ...this.airSmooth, ...this.shrink, ...this.spread, this.meter, this.develop, this.edges]) s.dispose();
     this.flat.dispose(); this.behind.dispose(); SHARE.ao.value = SHARE.ao.none;
   }
