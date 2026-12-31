@@ -89,3 +89,14 @@ npx playwright test --config playwright.gpu-ci.config.mjs gpu-ci/pb10-presentati
 ```
 
 Repeat with webgl2. For the adult comparator use selection commit `2e43a99cc0e387e6ce86aeea8786e547edb80121` and revision `4af7d06f4fa18c1ca75cf15b9adf00dfae74fd0992ba7d024be0d1e21f327682`. Keep outputs separate. #777 and #785 retain workflow and playable capture ownership; ordinary sparse software lanes do not yet enable this opt-in route. No new workflow dispatch capability, actual DEV browser render, local browser test or physical GPU measurement is claimed. Preserve neutral profile and all runtime lighting coefficients until inspected evidence supports a change.
+
+
+## FR2-10D — isolated optional CI qualification
+
+#842 merged; all seven exact-head workflows completed successfully, including [software graphics 52912786133](https://github.com/wvsever/IceCrisis/actions/runs/52912786133). Those software lanes were legacy, not Frost. #777 and #785 are merged; their final PR runs 52925393488 and 52923673287 retained engine-witness artifacts, not the registered DEV lighting matrix.
+
+Add **Arctic Leap Frost lighting review (optional)** for the controlled PB-10 fixture only. It runs on its own narrowly scoped PR paths or explicit dispatch with full game commit, reachable DEV selection commit and expected revision. PR qualification resolves the actual exact-head DEV pointer; no empty-stage or legacy fallback. Sparse working tree with full Git history supplies the immutable Factory references. Two CPU/software lanes use the existing Chromium launch flags and independent actual-backend checks. Reuse the PB-10 test and avoid its mandatory full-suite coverage reporter and static preview server, which are inappropriate for this single-fixture invocation. Ordinary software capability CI remains intact.
+
+Each successful lane retains 16 original 640×360 PNGs, a standalone model-bound receipt and Playwright diagnostics for seven days. The verifier checks the committed stage pointer, GLB and derivative response digests, actual backend, exact original inventory, PNG SHA-256 and dimensions. Failed runs retain available diagnostics, not acceptance. PNG headers/hashes do not establish full decode or visual inspection. Software launch configuration does not establish physical acceleration. This is not a playable VPT capture or a matched visual improvement.
+
+Use the new isolated config instead of the full capability config when running the opt-in commands above: `npx playwright test --config playwright.frost-lighting.config.mjs`. No new light values, model, stage or runtime changes. Exact-head new workflow execution, original screenshot review and runtime corrections remain pending; VPT-01A/E retain playable evidence and AR-08 retains directional shadow ownership.
