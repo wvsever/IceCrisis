@@ -57,6 +57,7 @@ import { LegacyGraphics, renderPasses } from './graphics';
 import { drawnIn, initializeTextures, shadersReady, startShaders, texturesOf, type TexturePreparationReport } from './prepare';
 import type { WebGPUGraphics } from './webgpu-graphics';
 import type { NodeEnvironment } from './node-environment';
+import type { NativeCompute } from './native-compute';
 import type { NodeOcean } from './ocean-node';
 import { NodeStats } from './node-stats';
 import type { NodePresentation } from './node-presentation';
@@ -89,6 +90,8 @@ export class SceneView {
   private readonly nodeEnvironment?: NodeEnvironment;
   private readonly nodeWater?: BufferGeometry;
   private readonly nodeOcean?: NodeOcean;
+  /** The one compute service of this session: snow, water and particles share its budget. */
+  private readonly nodeCompute?: NativeCompute;
   private disposed = false;
   private preparationReport?: TexturePreparationReport;
   /** CPU-side WebGL startup preparation; not a native GPU timing receipt. */
@@ -227,6 +230,7 @@ export class SceneView {
     } else {
       container.append(this.graphics.canvas);
       if (nodes && parts) {
+        this.nodeCompute = nodes.computeArchitecture(parts.COMPUTE_BYTES);
         this.nodePresentation = new parts.NodePresentation(nodes);
         this.nodePresentation.onResolutionChange = () => this.sharpness.resetMeasurements();
         this.nodePresentation.onTime = (time, begun) => {
@@ -269,7 +273,7 @@ export class SceneView {
     this.contact = new Contact(this.bear);
     if (nodes && parts) {
       this.nodeWater = surface(...quality.ocean, 1100);
-      this.nodeOcean = new parts.NodeOcean(course, quality, this.nodeWater, profile);
+      this.nodeOcean = new parts.NodeOcean(course, quality, this.nodeWater, profile, this.nodeCompute!);
       this.nodeEnvironment = new parts.NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
         this.bear, course.seed, quality, profile, undefined, this.nodeOcean);
       if (profile.night) parts.moonlitFishNodes(this.fish, this.nodeOcean.floes, profile.night.shimmer);
@@ -295,7 +299,7 @@ export class SceneView {
 
     this.cues = new Cues(course, profile.night?.marks, parts, parts ? markShare(profile) : 1);
     this.scene.add(this.cues.group);
-    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, parts?.createNodeEffectMaterials());
+    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, parts?.createGameEffects(this.nodeCompute!, quality.name));
     this.scene.add(this.effects.group);
 
     const wire = new LineBasicMaterial({ color: 0xff2fd0, depthTest: false });

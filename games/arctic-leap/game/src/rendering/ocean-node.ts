@@ -10,6 +10,7 @@ import { FLOE_MODELS, ICE_EDGE } from '../simulation/shapes';
 import { auroraSoftNode } from './aurora-node';
 import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import { clipAt } from './mirror-clip';
+import type { NativeCompute } from './native-compute';
 import { Patches, rippleTexture } from './ocean';
 import { oceanSurfaceHeightNode, oceanFadedSwellNode } from './ocean-surface-node';
 import { GLITTER, MOON_PATH, OCEAN } from './ocean-palette';
@@ -107,7 +108,7 @@ export class NodeOcean {
   private offscreen = 0;
   private readonly frustumCorner = new Vector3();
 
-  constructor(course: Course, private readonly quality: Quality, geometry: BufferGeometry, light: LightProfile = DAYLIGHT) {
+  constructor(course: Course, private readonly quality: Quality, geometry: BufferGeometry, light: LightProfile = DAYLIGHT, protected readonly compute?: NativeCompute) {
     this.floes = course.floes.map(() => new Vector4());
     this.mirror = quality.mirror ? new RenderTarget(1, 1, {
       type: HalfFloatType, samples: quality.mirror === 1 ? 4 : 0, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, resolveDepthBuffer: false,
