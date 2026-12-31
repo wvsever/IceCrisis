@@ -11,7 +11,7 @@ import { auroraSoftNode } from './aurora-node';
 import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import { clipAt } from './mirror-clip';
 import { Patches, rippleTexture } from './ocean';
-import { oceanSurfaceHeightNode, oceanSwellNode } from './ocean-surface-node';
+import { oceanSurfaceHeightNode, oceanFadedSwellNode } from './ocean-surface-node';
 import { GLITTER, MOON_PATH, OCEAN } from './ocean-palette';
 import type { Quality } from './quality';
 import { HORIZON_RISE } from './sky';
@@ -131,7 +131,9 @@ export class NodeOcean {
     const { sun, night } = light, own = (c: Radiance) => vec3(...underSky(light, ...c)), SUN = vec3(sun.direction.x, sun.direction.y, sun.direction.z), fine = this.mirror !== null, { time, auroraTime } = this;
     const skyColor = (d: Node<'vec3'>) => daylightRadianceNode(d, light, 0, false);
     const shore = this.shore(course), base = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz.xz;
-    const surface = oceanSwellNode(base, time), height = varying(surface.height), coarse = varying(surface.slope);
+    // Match the displaced mesh: the macro crest height and slope both fade
+    // relative to the moving mesh origin. Low quality interpolates the same field.
+    const surface = oceanFadedSwellNode(base, time, modelPosition.xz), height = varying(surface.height), coarse = varying(surface.slope);
     return Fn(() => {
       const toEye = cameraPosition.sub(positionWorld).toVar(), distance = length(toEye).toVar(), view = toEye.div(distance).toVar(), p = positionWorld.xz.toVar();
       // Steps between pixels, taken where every pixel comes by: the foam below is only computed near ice.
@@ -141,7 +143,7 @@ export class NodeOcean {
         const t = texture(this.ripples, vec2(at.dot(turn).sub(time.mul(speed)), turn.x.mul(at.y).sub(turn.y.mul(at.x))).mul(scale)).toVar(), s = t.xy.sub(0.5).mul(2).toVar();
         return vec3(s.x.mul(turn.x).sub(s.y.mul(turn.y)), s.x.mul(turn.y).add(s.y.mul(turn.x)), t.z).toVar();
       };
-      const slope = (fine ? oceanSwellNode(p, time).slope : coarse).toVar();
+      const slope = (fine ? oceanFadedSwellNode(p, time, modelPosition.xz).slope : coarse).toVar();
       const fade = (reach: number) => exp(distance.mul(-reach));
       const r1 = wind(p, along(0), 0.137, 0.75);
       // Smaller waves ride on the larger ones and cross them, so crests break up instead of running on as streaks.
