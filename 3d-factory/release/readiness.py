@@ -11,11 +11,11 @@ import subprocess
 import sys
 import time
 
-from factory_paths import FACTORY_PATH
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the factory itself
+from factory_paths import FACTORY as HERE, FACTORY_PATH
 from runtime_preview import GitSource, parse, canonical, HEX, ID, PREFIX
 from publish_candidate import API, token
 
-HERE = Path(__file__).resolve().parent
 REPO = "wvsever/IceCrisis"
 
 def need(ok, message):

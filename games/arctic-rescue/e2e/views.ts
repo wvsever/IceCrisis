@@ -1,5 +1,5 @@
 /** The moments and places of the pictures that are compared. Computer bears play the match up to the moment. */
-import { centre, floeOf } from '../../common/sim/floes.ts';
+import { centre, floeOf } from '../../../arctic-engine/sim/floes.ts';
 import { LOST_CUB } from '../src/missions/mission.ts';
 import { newCompanion, think } from '../src/sim/companions.ts';
 import { newRescue, step, type Rescue } from '../src/sim/rescue.ts';

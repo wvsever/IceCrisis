@@ -10,11 +10,12 @@ import {
 import ClusteredLightsNode from 'three/examples/jsm/tsl/lighting/ClusteredLightsNode.js';
 import { LightsNode, NodeMaterial, type Node, type NodeBuilder, type UniformArrayNode, type WebGPURenderer } from 'three/webgpu';
 import {
-  attribute, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, directPointLight, exp, float, Fn, If, length, Loop, max, min, normalize, positionGeometry, positionView, positionWorld, screenCoordinate, select, smoothstep, sqrt, texture3D, uniform, uniformArray, varying, vec2, vec3, vec4, viewportSize, viewZToPerspectiveDepth,
+  attribute, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, directPointLight, exp, float, Fn, If, length, Loop, max, min, normalize, positionGeometry, positionView, positionWorld, screenCoordinate, select, smoothstep, sqrt, texture3D, uniformArray, varying, vec2, vec3, vec4, viewportSize, viewZToPerspectiveDepth,
 } from 'three/tsl';
 import { shownOf } from './film.ts';
 import { noteSky } from './picture.ts';
 import type { Traffic } from './setting.ts';
+import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>; type Place = readonly [number, number, number];
 export interface Lamp {
@@ -205,7 +206,7 @@ const STEPS = 12;
 /** Light that the crystals in the air throw back out of a beam. One shape for all beams; the light is added up on the way of the look through it. */
 class Beams {
   readonly mesh: Mesh;
-  private readonly from: InstancedBufferAttribute; private readonly way: InstancedBufferAttribute; private readonly look: InstancedBufferAttribute; private readonly time = uniform(0); private readonly count: number;
+  private readonly from: InstancedBufferAttribute; private readonly way: InstancedBufferAttribute; private readonly look: InstancedBufferAttribute; private readonly time = shared(0); private readonly count: number;
   constructor(count: number) {
     this.count = count;
     const cone = new CylinderGeometry(1, 0, 1, 24, 1).translate(0, 0.5, 0), g = new InstancedBufferGeometry(); g.setIndex(cone.index); g.setAttribute('position', cone.attributes.position!);

@@ -1,9 +1,9 @@
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
-import { joined } from '../src/view/kit.ts';
-import { NOISE } from '../src/view/noise.ts';
-import { compact, rooted, weathered, type Wear } from '../src/view/weathered.ts';
+import { joined } from '../../built/kit.ts';
+import { NOISE } from '../../tsl/noise.ts';
+import { compact, rooted, weathered, type Wear } from '../../built/weathered.ts';
 
 const row = (g: BufferGeometry, name: string, n: number) => { const a = g.attributes[name]!; return Array.from({ length: a.itemSize }, (_, k) => a.array[n * a.itemSize + k]!); };
 const near = (a: number[], b: number[]) => a.forEach((v, k) => expect(v).toBeCloseTo(b[k]!, 4));

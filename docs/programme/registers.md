@@ -40,8 +40,7 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 
 | No. | Debt | Risk | Owner |
 |---|---|---|---|
-| D1 | The games on foot still draw some scenery of Ice Race's courses (`kit`, `houses`, `harbour-gear`, `weathered`). The shared drawing files no longer import a course | A change in a race course can break two other games | GM-04 |
-| D2 | Globals `NOW` and `NOISE`, now in the engine, and [10 imports against its layers](../../arctic-engine/tests/known.ts) | Result depends on load order | AE-03, AE-04B, AE-05B |
+| D2 | Globals `NOW` and `NOISE`, now in the engine, and [8 imports against its layers](../../arctic-engine/tests/known.ts) | Result depends on load order | AE-03, AE-04B, AE-05B |
 | D3 | Use of undocumented parts of Three.js in at least eight files | An update breaks them without a warning | AE-02 |
 | D5 | Ice Race's server: no version or origin check, no limits for each address, and an error in one race can end the server | Fine for tests among friends, not beyond | AE-08 |
 | D6 | Arctic Leap has two sets of materials | Double work, and a WebGL 2 picture that differs | GM-01 |

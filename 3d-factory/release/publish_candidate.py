@@ -11,6 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the factory itself
 from factory_paths import FACTORY as HERE, FACTORY_PATH, ROOT
 
 sys.path.insert(0, str(ROOT / "tools"))

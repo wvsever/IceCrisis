@@ -11,6 +11,7 @@ import {
   attribute, cameraPosition, computeKernel, cos, cross, diffuseColor, dot, float, floor, Fn, fract, If, instanceIndex, length, max, mix, modelWorldMatrixInverse, normalize, normalLocal, normalView, positionLocal, positionViewDirection,
   fwidth, sin, smoothstep, storage, texture, transformNormalToView, uint, uniform, uniformArray, unpackSnorm4x8, unpackUnorm4x8, varying, vec3, vec4,
 } from 'three/tsl';
+import { shared as inPicture } from '../../../../arctic-engine/tsl/uniforms.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
 /** Four small numbers out of one; the types of three.js do not know what comes out. */
@@ -141,7 +142,7 @@ function make(coat: Coat) {
   const parts = Array.from({ length: BEARS }, () => new Vector4(1e9, 0, 0, 1)), feels = Array.from({ length: BEARS }, () => new Vector4()), part = uniformArray<'vec4'>(parts, 'vec4'), feel = uniformArray<'vec4'>(feels, 'vec4');
   /** Where a scarf presses the fur down: its middle and half its width, less than 0 without one, and then the line through it. */
   const scarves = Array.from({ length: BEARS * 2 }, () => new Vector4(0, 0, 0, -1)), wraps = uniformArray<'vec4'>(scarves, 'vec4');
-  const step = uniform(new Vector4(1, 0, 0, 1)), time = uniform(0);
+  const step = uniform(new Vector4(1, 0, 0, 1)), time = inPicture(0);
 
   const kernel = Fn(() => {
     const me = uint(0).toVar(); for (let k = 1; k < BEARS; k++) If(instanceIndex.greaterThanEqual(uint(part.element(k).x)), () => { me.assign(uint(k)); });
