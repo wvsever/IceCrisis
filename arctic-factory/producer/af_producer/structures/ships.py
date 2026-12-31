@@ -6,7 +6,7 @@ from contextlib import contextmanager
 import numpy as np
 from ..mesh import unit
 from .kit import Part
-from .ships_details import (anchor_wash, bilge_keels, cable_tray, chafe, crust, draught_marks, drift, eaves_ice, fire_point, frosted_rail, glaze, hull_ice, hull_text,
+from .ships_details import (anchor_wash, bilge_keels, cable_tray, chafe, crust, draught_marks, drift, eaves_ice, fire_point, foot_ice, frosted_rail, glaze, hull_ice, hull_text,
                             lettering, load_line, lump, nav_light, noise, on_plate, pane_view, patch, propeller, rudder, scuppers, stain, streak, wiper)
 from .ships_hull import (ALU, ANTIFOUL, BLACK, CREAM, DARK, DECK, GALV, GREY, ORANGE, PANE, RUBBER, STEEL, WHITE, WOOD, YELLOW, Hull, curve, pick, quads,
                          ring, smooth, spar)
@@ -86,7 +86,7 @@ def door(u, tint=None, w=.75, h=1.85, window=True):
 def wall(k, length, height, items=(), tint=WHITE, wear=.09, skew=(0, 0), frame=None, surface=STEEL, key="", lamp=.12, gear=True, ice=0.0, helm=False):
     """Wall in the frame of on_wall, widening by `skew` at the top. Windows are real recesses at close range.
 
-    `ice` is how high frozen spray has built up from the deck below, away from the heated windows; negative for a wall with ice only on its ledges. `helm` marks the windows as those of a steering position whatever their size.
+    `ice` above .25 or below 0 puts ice on the ledges of the windows; the bank at the foot of the walls is drawn by `house`. `helm` marks the windows as those of a steering position whatever their size.
     """
     X = lambda u, v: np.array((u + (skew[0] * (1 - u / length) + skew[1] * u / length) * v / height, v, 0.0))
     frame = frame or tint; panes = []
@@ -156,16 +156,6 @@ def wall(k, length, height, items=(), tint=WHITE, wear=.09, skew=(0, 0), frame=N
 
     if k.detail == 0 and surface == STEEL and gear and length > 3:
         wall_gear(k, length, height, items, panes, X, tint, key)
-    if ice > 0 and k.detail < 2:                                   # spray that froze on; heated windows and warm doors keep clear
-        c = pick(k, float(np.clip(length / 45, .07, .19)), .7); nu, nv = max(3, int(length / c)), max(3, int(height / c)); gu, gv = np.meshgrid(np.linspace(-.09, length + .09, nu), np.linspace(0, height, nv))      # past the ends, so that it closes round the corners
-        clear = np.full(gu.shape, 9.0)
-        for a in [(p[0], p[1], p[2], p[3]) for p in panes] + [(it[1] - it[2] / 2, 0, it[1] + it[2] / 2, it[3]) for it in items if it[0] == "door"] + \
-                [(it[1] - it[3], it[2] - it[3], it[1] + it[3], it[2] + it[3]) for it in items if it[0] == "port"]:
-            clear = np.minimum(clear, np.hypot(np.maximum(np.maximum(a[0] - gu, gu - a[2]), 0), np.maximum(np.maximum(a[1] - gv, gv - a[3]), 0)))
-        # it builds a foot on the deck below and thins out upwards; the wall above stays bare
-        reach = min(height, .25 + 1.05 * ice) * (.55 + .9 * noise(k, f"foot{key}", gu / 1.1, 0 * gu)); up = gv / reach; cover = 1.15 * (1 - smooth(.35, 1, up)) * smooth(.03, .2, clear)
-        crust(k, np.stack([gu + (skew[0] * (1 - gu / length) + skew[1] * gu / length) * gv / height, gv, np.zeros_like(gu)], -1),
-              np.broadcast_to((0, 0, 1.0), gu.shape + (3,)), cover, .05 + .16 * np.clip(1 - up, 0, 1) ** 1.4, np.stack([gu, -gv], -1), f"spray{key}", (.5, .5), tint)
     if (ice > .25 or ice < 0) and k.detail < 2:
         for j, a in enumerate(panes):                            # ledges on the window sills and heads
             glaze(k, [X(a[0] - .05, a[1] - .05) + (0, 0, .05), X(a[2] + .05, a[1] - .05) + (0, 0, .05)], .035, (key, "sill", j), .012, .12, .75); glaze(k, [X(a[0] - .05, a[3] + .06) + (0, 0, .03), X(a[2] + .05, a[3] + .06) + (0, 0, .03)], .026, (key, "head", j), .01, 0, .55)
@@ -264,30 +254,43 @@ def house(k, plan, y, height, items=None, flare=0.0, tint=WHITE, wear=.09, frame
         with on_wall(k, (a[0], y, a[1]), (b[0], y, b[1]), np.degrees(np.arcsin(lean / slope))) as length:
             wall(k, length, slope, items.get(i, ()), tint, wear, ((top[i] - a) @ e, (top[(i + 1) % count] - b) @ e), frame, surface, f"{key}{i}",
                     lamp, ice=dict(ice).get(i, 0.0), helm=helm)
+    if ice and k.detail < 2:                                        # spray that froze on; windows, doors and scuttles keep clear
+        holes = {}
+        for i, its in items.items():
+            size = float(np.linalg.norm(base[(i + 1) % count] - base[i])); q = holes[i] = []
+            for it in its:
+                if it[0] == "row":
+                    q.append((it[5], it[4], size - it[6], it[4] + it[3]))
+                elif it[0] == "door":
+                    q.append((it[1] - it[2] / 2, 0, it[1] + it[2] / 2, it[3]))
+                elif it[0] == "port":
+                    q.append((it[1] - it[3], it[2] - it[3], it[1] + it[3], it[2] + it[3]))
+        foot_ice(k, base, top, y, height, dict(ice), holes, f"foot{key}", tint)
 
 
 def rails(k, plan, y, inset=.08, gaps=(), **kw):
     """Hand rail round an outline without the edges in `gaps`."""
-    p = offset(plan, -inset); n = len(p); runs = []
-    if k.detail == 2:                                            # only the top bar, to keep the outline of the decks
-        for i in range(n):
-            if i not in gaps:
-                a, b = p[i], p[(i + 1) % n]; k.pipe([(a[0], y + 1.0, a[1]), (b[0], y + 1.0, b[1])], .035, ALU, (.75, .76, .76), .3, 3, caps=False)
-        return
-    if not gaps:
-        k.rail([(x, y, z) for x, z in p], closed=True, bars=kw.pop("bars", 3), **kw); return
-    start = (max(gaps) + 1) % n; run = []
-    for i in [(start + j) % n for j in range(n)]:
-        if i in gaps:
-            if len(run) > 1:
-                runs.append(run)
-            run = []
-        else:
-            run = run or [p[i]]; run.append(p[(i + 1) % n])
-    if len(run) > 1:
-        runs.append(run)
-    for r in runs:
-        k.rail([(x, y, z) for x, z in r], bars=kw.get("bars", 3), **{a: b for a, b in kw.items() if a != "bars"})
+    with k.using(snow=0.0):                                      # settled snow would break such thin bars into dots
+        p = offset(plan, -inset); n = len(p); runs = []
+        if k.detail == 2:                                            # only the top bar, to keep the outline of the decks
+            for i in range(n):
+                if i not in gaps:
+                    a, b = p[i], p[(i + 1) % n]; k.pipe([(a[0], y + 1.0, a[1]), (b[0], y + 1.0, b[1])], .035, ALU, (.75, .76, .76), .3, 3, caps=False)
+            return
+        if not gaps:
+            k.rail([(x, y, z) for x, z in p], closed=True, bars=kw.pop("bars", 3), **kw); return
+        start = (max(gaps) + 1) % n; run = []
+        for i in [(start + j) % n for j in range(n)]:
+            if i in gaps:
+                if len(run) > 1:
+                    runs.append(run)
+                run = []
+            else:
+                run = run or [p[i]]; run.append(p[(i + 1) % n])
+        if len(run) > 1:
+            runs.append(run)
+        for r in runs:
+            k.rail([(x, y, z) for x, z in r], bars=kw.get("bars", 3), **{a: b for a, b in kw.items() if a != "bars"})
 
 
 # ---- deck fittings ---------------------------------------------------------------------------------------------------
@@ -1268,7 +1271,7 @@ def supply_ship(k):
     side_ports(k, h, [Z(m) for m in (16.6, 18.0, 19.4, 20.8)], 5.7, .2)
     discharges(k, h, ((Z(17), 1.95), (Z(17.7), 1.95), (Z(31), 1.85), (Z(52), 1.8)), hull)
     # frozen spray, heaviest at the bow and to starboard
-    hull_ice(k, h, Z(.05), Z(22), 1.5, .14, "bow", .95, (1,), icicles=.7, under=hull, lid=hull); hull_ice(k, h, Z(.05), Z(18), 1.1, .12, "bowp", .75, (-1,), icicles=.55, under=hull, lid=hull)
+    hull_ice(k, h, Z(.05), Z(22), 1.1, .14, "bow", .95, (1,), icicles=.7, under=hull, lid=hull); hull_ice(k, h, Z(.05), Z(18), 1.1, .12, "bowp", .75, (-1,), icicles=.55, under=hull, lid=hull)
     for i, (q, yy, tail) in enumerate(((d2, y2, 7.0), (d3, y3, 3.5), (d4, yb, 2.0), (roof, ry - .02, 1.5))):
         p = offset(q, -.08); run = [(x, yy + .02, z) for x, z in p[[5, 0, 1]]]
         frosted_rail(k, [np.add(run[0], (0, 0, tail)), *run, np.add(run[-1], (0, 0, tail * .4))], 1.05, ("r", i), .045 - .006 * i, (1.0, .66) if i < 2 else (1.0,), .2 - .03 * i, .8 - .12 * i)
@@ -1356,19 +1359,20 @@ def helideck(k, z0, z1, half, y, below):
         e, f = offset(plan, -.45), offset(plan, -.7); up = lambda p: np.stack([p[:, 0], np.full(len(p), y + .025), p[:, 1]], 1); e, f = up(e), up(f)
         white(np.stack([e, np.roll(e, -1, 0), np.roll(f, -1, 0), f], 1))
     o = offset(plan, 1.35); b = np.array(plan)                          # safety net: tilted frames with cords
-    for i in range(8):
-        p, q, r_, s_ = b[i], b[(i + 1) % 8], o[(i + 1) % 8], o[i]; pt = lambda v, h: np.array((v[0], y - .25 + h, v[1]))
-        P, Q, R, S = pt(p, 0), pt(q, 0), pt(r_, .22), pt(s_, .22)
-        bar(k, [S, R], .035, ALU, GALV, .3, 6)
-        m = max(2, int(np.linalg.norm(Q - P) / pick(k, 1.4, 3, 7)))
-        for j in range(m):
-            bar(k, [P + (Q - P) * j / m, S + (R - S) * j / m], .03, ALU, GALV, .3, 5, caps=False)
-        if k.detail == 0:
-            for f_ in (.25, .5, .75):
-                k.pipe([P + (S - P) * f_, Q + (R - Q) * f_], .012, ALU, DARK, .3, 3, caps=False)
-            m2 = max(3, int(np.linalg.norm(Q - P) / .45))
-            for j in range(m2):
-                k.pipe([P + (Q - P) * j / m2, S + (R - S) * j / m2], .012, ALU, DARK, .3, 3, caps=False)
+    with k.using(snow=0.0):
+        for i in range(8):
+            p, q, r_, s_ = b[i], b[(i + 1) % 8], o[(i + 1) % 8], o[i]; pt = lambda v, h: np.array((v[0], y - .25 + h, v[1]))
+            P, Q, R, S = pt(p, 0), pt(q, 0), pt(r_, .22), pt(s_, .22)
+            bar(k, [S, R], .045, STEEL, (.34, .38, .38), .15, 6)
+            m = max(2, int(np.linalg.norm(Q - P) / pick(k, 1.4, 3, 7)))
+            for j in range(m):
+                bar(k, [P + (Q - P) * j / m, S + (R - S) * j / m], .03, STEEL, (.34, .38, .38), .15, 5, caps=False)
+            if k.detail == 0:
+                for f_ in (.25, .5, .75):
+                    k.pipe([P + (S - P) * f_, Q + (R - Q) * f_], .014, RUBBER, (.20, .23, .23), .2, 3, caps=False)
+                m2 = max(3, int(np.linalg.norm(Q - P) / .9))
+                for j in range(m2):
+                    k.pipe([P + (Q - P) * j / m2, S + (R - S) * j / m2], .014, RUBBER, (.20, .23, .23), .2, 3, caps=False)
     for z in np.linspace(z0 + 2.2, z1 - 2.5, pick(k, 5, 5, 3)):
         w = half - .7 - max(0, c - min(z - z0, z1 - z)); k.box((0, y - .6, z), (2 * w, .5, .3), STEEL, WHITE, .25, skip="+y")
         for x in (-w + .6, w - .6):
@@ -1381,6 +1385,7 @@ def helideck(k, z0, z1, half, y, below):
 
 def icebreaker(k):
     """Polar research icebreaker with a spoon bow, five house tiers, a wide bridge and a landing deck over the stern."""
+    dull = dict(surface=STEEL, tint=(.40, .44, .44), wear=.12, bars=2, radius=.03)      # painted rails: bare metal glitters in dots at this distance
     L = 104.0; Z = lambda m: m - L / 2; red, trim, yel, drab = (.60, .145, .075), (.84, .85, .83), (.80, .60, .20), (.34, .40, .39)
     h = Hull(L, 21.0, stem=[(-7.7, 33), (-7.0, 25.5), (-4, 16.5), (0, 8.8), (4, 4.6), (8, 1.9), (13.2, 0)],
             stern=[(-7.7, 86), (-2, 100), (0, 102.4), (5, 103.6), (9, 104)],
@@ -1444,9 +1449,9 @@ def icebreaker(k):
         house(k, plan, ys[i], high, {0: front, 1: cut, 5: cut, 2: long_, 4: long_, 3: back}, tint=trim, wear=.1, frame=(.62, .65, .65), key=f"t{i}",
                 lamp=.1, ice={0: (.7, .5, .36, .28)[i], 1: (.4, .3, .2, 0)[i], 5: (.6, .42, .3, .2)[i], 4: (.16, .1, 0, 0)[i]})
         out = (.95, 1.05, 1.2, 1.5)[i]; tail = (1.0, 1.4, 1.6, 3.2)[i]; plate = outline(half + out, Z(a - .7), Z(b + tail), nose + .3, cham + .4)
-        slab(k, plate, ys[i + 1] + .02, .2, 0, DECK, trim); rails(k, plate, ys[i + 1] + .02); brackets(k, plan, ys[i + 1] - .18, plate)
+        slab(k, plate, ys[i + 1] + .02, .2, 0, DECK, trim); rails(k, plate, ys[i + 1] + .02, **dull); brackets(k, plan, ys[i + 1] - .18, plate)
         p = offset(plate, -.08); run = [(x, ys[i + 1] + .02, z) for x, z in p[[5, 0, 1]]]
-        frosted_rail(k, [np.add(run[0], (0, 0, 9 - 2 * i)), *run, np.add(run[-1], (0, 0, 2.5))], 1.05, ("r", i), .046 - .006 * i, (1.0, .66) if i < 2 else (1.0,), .2 - .03 * i, .8 - .1 * i)
+        frosted_rail(k, [np.add(run[0], (0, 0, 4 - i)), *run, np.add(run[-1], (0, 0, 1.5))], 1.05, ("r", i), .046 - .006 * i, (1.0,), .2 - .03 * i, .8 - .1 * i, True)
         eaves_ice(k, plate, ys[i + 1] - .18, (5, 0, 1), .5 - .07 * i, ("e", i), .7 - .1 * i)
     # bridge with wings across the full breadth
     yb = ys[4]; pb = outline(10.3, Z(33.4), Z(43.6), 2.6, 5.6); c = float(np.hypot(5.6, 2.6)); s_ = 10.2 - 2.6
@@ -1459,10 +1464,10 @@ def icebreaker(k):
     if k.detail == 0:
         bar(k, [(x, yb + .75, z) for x, z in offset(pb, .25)[[5, 0, 1, 2]]], .03, ALU)
         q = offset(pb, .44); k.pipe([(x, yb + 2.72, z) for x, z in q[[5, 0, 1, 2]]], .05, STEEL, trim, .2, 6)
-    roof = offset(pb, .85); ry = yb + 3.2; slab(k, roof, ry, .25, 0, (.58, .61, .59), trim); rails(k, roof, ry)
+    roof = offset(pb, .85); ry = yb + 3.2; slab(k, roof, ry, .25, 0, (.58, .61, .59), trim); rails(k, roof, ry, **dull)
     # mast block with lookout cabin, radars and domes
     block = outline(1.9, Z(38.2), Z(42.6), .8, .8); house(k, block, ry, 2.5, {2: [door(1.2, dc)], 0: [row(2, .5, .6, 1.2, .4)]}, tint=trim, key="mb")
-    slab(k, block, ry + 2.62, .14, .5, DECK, trim); rails(k, offset(block, .5), ry + 2.62)
+    slab(k, block, ry + 2.62, .14, .5, DECK, trim); rails(k, offset(block, .5), ry + 2.62, **dull)
     pole_mast(k, (0, ry + 2.6, Z(40.6)), 11.5, .5, trim, ((.66, 3.0), (.80, 2.2), (.93, 1.2)), 2.2, ((.17, 3.6, -1), (.34, 2.8, -1), (.52, 2.0, 1)),
             ((.45, 2.1, .55), (.45, -2.1, .55), (.6, 1.5, .35), (.6, -1.5, .35)),
               [(x, ry + 1, Z(43.2)) for x in (-9.5, 9.5)])
@@ -1482,11 +1487,11 @@ def icebreaker(k):
     aft = outline(6.0, Z(61.6), Z(66.0))
     house(k, aft, ys[2] - .02, 2.7, {2: [door(2, dc), row(4, .68, .82, 1.2, 3)], 1: [row(2, .68, .82, 1.2, .8)], 3: [row(2, .68, .82, 1.2, .8)]},
             tint=trim, key="aft")
-    slab(k, aft, ys[2] + 2.8, .16, .4, DECK, trim); rails(k, offset(aft, .4), ys[2] + 2.8)
+    slab(k, aft, ys[2] + 2.8, .16, .4, DECK, trim); rails(k, offset(aft, .4), ys[2] + 2.8, **dull)
     # hangar facing the landing deck
     hy = ys[1] + .02; hang = outline(4.6, Z(68.8), Z(75.4))
     house(k, hang, y(72) - .1, 7.4, {1: [door(1.0, dc)], 3: [door(5.4, dc)]}, tint=trim, wear=.1, key="hang")
-    slab(k, hang, y(72) + 7.4, .2, .3, DECK, trim); rails(k, offset(hang, .3), y(72) + 7.4)
+    slab(k, hang, y(72) + 7.4, .2, .3, DECK, trim); rails(k, offset(hang, .3), y(72) + 7.4, **dull)
     deck = 11.35; k.box((0, deck + 1.75, Z(75.4) + .06), (6.6, 3.3, .12), "corrugated", (.60, .63, .62), .25, skip="-z-y")
     if k.detail == 0:
         for s in (-1, 1):
@@ -1520,7 +1525,7 @@ def icebreaker(k):
     fairleads(k, h, [Z(m) for m in (4.5, 11.5, 27.9, 78.4, 100.2)])
     # frozen spray, heaviest at the bow and to starboard, and drifts in the lee
     hull_ice(k, h, Z(.05), Z(31), 1.7, .17, "bow", .95, (1,), cap=(.09, .1), icicles=.8, under=red, lid=trim); hull_ice(k, h, Z(.05), Z(24), 1.2, .14, "bowp", .75, (-1,), cap=(.09, .1), icicles=.6, under=red, lid=trim)
-    p = offset(roof, -.08); run = [(x, ry, z) for x, z in p[[5, 0, 1]]]; frosted_rail(k, run, 1.05, "roof", .03, (1.0,), .12, .5); eaves_ice(k, roof, ry - .24, (5, 0, 1), .35, "er", .5)
+    p = offset(roof, -.08); run = [(x, ry, z) for x, z in p[[5, 0, 1]]]; frosted_rail(k, run, 1.05, "roof", .03, (1.0,), .12, .5, True); eaves_ice(k, roof, ry - .24, (5, 0, 1), .35, "er", .5)
     for x, m, a, b, c in ((0, 9.2, 4.2, .5, 1.7), (2.1, 9.0, 1.4, .7, 1.4), (-2.0, 9.4, 1.3, .6, 1.4), (0, 3.6, 1.6, .5, 1.8), (3.4, 6.4, 1.3, .3, 1.8), (-3.4, 6.4, 1.2, .26, 1.8), (2.6, 12.9, 4.0, .5, 1.4),
                           (-2.8, 13.1, 3.6, .4, 1.3), (6.4, 17.6, 2.0, .35, 4.5), (7.6, 24.6, 1.4, .3, 5.0)):
         lump(k, (x, y(m) + .08, Z(m)), (a, b, c), ("fd", x, m))
@@ -1667,8 +1672,13 @@ def rescue_boat(k):
             k.beam((s * 1.31, y(14.8) + .045, Z(14.7)), (s * 1.31, y(20.2) + .045, Z(20.2)), .1, .05, GRP, YELLOW, .4); k.beam((s * 1.24, y(14.7) + .22, Z(14.7)), (s * 1.24, y(20.2) + .2, Z(20.2)), .07, .36, GRP, high, .3)
     # recovery platform folded down to starboard: grating on arms, scramble net to the water, hoist above
     a0, a1 = Z(13.0), Z(15.0); hx, hy = edge(14.0) + .30, y(14.0) - .04; px = hx + .86; py = .62
-    for z in (a0, a1):
-        bar(k, [(hx - .35, hy + .12, z), (hx, hy + .1, z), (hx + .12, py, z), (px, py, z)], .035, STEEL, YELLOW, .4, 8)
+    for z, m in ((a0, 13.0), (a1, 15.0)):                               # arms: from a foot on the deck over the collar, down the side against a pad
+        x, u = edge(m) - .24, y(m); q = hx + .12
+        bar(k, [(x, u, z), (x, u + .36, z), (x + .07, u + .43, z), (q - .07, u + .43, z), (q, u + .36, z), (q, py, z), (px, py, z)], .035, STEEL, YELLOW, .4, 8)
+        if k.detail < 2:
+            k.box((x, u + .035, z), (.2, .04, .2), STEEL, YELLOW, .4); g = on_plate(h, 1, z, .98, .0)[0]
+            bar(k, [(q, .98, z), g], .028, STEEL, YELLOW, .4, 6); round_(k, g - (.02, 0, 0), g + (.06, 0, 0), .09, RUBBER, BLACK, .4, 10)
+            round_(k, (q, u + .16, z - .06), (q, u + .16, z + .06), .06, STEEL, GALV, .4, 10)          # hinge
     for x in np.linspace(hx + .12, px, pick(k, 9, 3, 2)):
         k.beam((x, py, a0), (x, py, a1), .03 if k.detail == 0 else .09, .045, ALU, GALV, .4)
     if k.detail < 2:
