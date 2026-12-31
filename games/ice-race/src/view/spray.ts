@@ -9,7 +9,10 @@ export class Spray {
   private readonly at = new Float32Array(COUNT * 3); private readonly look = new Float32Array(COUNT * 2);
   private readonly v = new Float32Array(COUNT * 3); private readonly life = new Float32Array(COUNT * 2);
   private readonly tall = uniform(800);
+  private readonly floor = new Float32Array(COUNT);
   private next = 0;
+  /** Height of the water, where drops come from and where they end. */
+  level: (x: number, z: number) => number = () => 0;
   constructor() {
     const c = document.createElement('canvas'); c.width = c.height = 64;
     const x = c.getContext('2d')!, r = x.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(0.4, 'rgba(255,255,255,.4)'); r.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = r; x.fillRect(0, 0, 64, 64);
@@ -22,6 +25,7 @@ export class Spray {
   set height(v: number) { this.tall.value = v; }
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, seconds: number) {
     const n = this.next; this.next = (n + 1) % COUNT;
+    const level = this.floor[n] = this.level(x, z); y += level;
     this.at.set([x, y, z], n * 3); this.v.set([vx, vy, vz], n * 3); this.life[n * 2] = this.life[n * 2 + 1] = seconds; this.look[n * 2] = size;
   }
   burst(x: number, z: number, power: number) { for (let n = 0; n < 12 + power * 3; n++) { const a = Math.random() * 6.3, r = Math.random() * (1 + power * 0.25); this.emit(x + Math.cos(a) * 0.8, 0.3, z + Math.sin(a) * 0.8, Math.cos(a) * r, 1.5 + Math.random() * (1 + power * 0.25), Math.sin(a) * r, 0.12 + Math.random() * 0.2, 0.5 + Math.random() * 0.5); } }
@@ -35,7 +39,7 @@ export class Spray {
       if (left <= 0) { this.look[n * 2 + 1] = 0; continue; }
       this.life[n * 2] = left - dt; this.v[n * 3 + 1]! -= 9 * dt;
       for (let a = 0; a < 3; a++) this.at[n * 3 + a]! += this.v[n * 3 + a]! * dt;
-      if (this.at[n * 3 + 1]! < 0) this.life[n * 2] = 0;
+      if (this.at[n * 3 + 1]! < this.floor[n]!) this.life[n * 2] = 0;
       this.look[n * 2]! += 0.35 * dt; this.look[n * 2 + 1] = 0.7 * Math.min(1, (left / this.life[n * 2 + 1]!) * 1.6);
     }
     for (const a of Object.values(this.points.geometry.attributes)) a.needsUpdate = true;

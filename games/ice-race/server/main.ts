@@ -8,7 +8,7 @@ import { addresses, runGame } from './game.ts';
 
 if (process.env.VITE_ICE_RACE_TRIALS) tryOut();
 
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.svg': 'image/svg+xml' };
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const root = fileURLToPath(new URL('../dist', import.meta.url)), port = Number(process.env.PORT ?? 8090);
 
 if (!existsSync(join(root, 'index.html'))) { console.error('The game is not built yet. Run "npm start", or "npm run build" first.'); process.exit(1); }

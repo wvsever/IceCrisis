@@ -3,7 +3,7 @@ import { Group, MathUtils, PerspectiveCamera, Vector3, type Texture } from 'thre
 import { Connection, ticket } from './net/connection.ts';
 import { Pilot, type Pose } from './net/pilot.ts';
 import { cleanName, isCode, type FromServer } from './net/protocol.ts';
-import { collapsesAt, swell, type Fall } from './sim/calving.ts';
+import { collapsesAt, seaOf, swell, type Fall } from './sim/calving.ts';
 import { COURSES, courseOf } from './sim/courses.ts';
 import { leapAt } from './sim/fish.ts';
 import { boostPower, drifts, DT, encode, fallsOf, isFlying, lapOf, LAST_CALL, LAPS, MAX_PLAYERS, newRace, ranking, RATE, slipstream, speedOf, type Race } from './sim/race.ts';
@@ -209,7 +209,8 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
     if (is.caught) { if (!stage!.snow) spray.burst(pose.x, pose.z, 6); if (own) { sound.play('fish'); if (!taught) { taught = true; big('Tap space to boost', 1.8, 'hint'); } } }
     if (is.fired && own) sound.play('boost');
     if (stage!.snow) { if (race) stage!.snow.moved(n, v as ScooterView, pose, boat, is, seconds, eye); if (is.landed && own) { sound.play('thud', is.landed); shake = Math.min(1, is.landed * 0.3); } return; }
-    if (is.landed) { spray.burst(pose.x, pose.z, 8 + is.landed * 7); if (own) { sound.play('splash', is.landed); shake = Math.min(1, is.landed * 0.35); } }
+    if (is.landed) { spray.burst(pose.x, pose.z, 2 + is.landed * 14); if (own) { sound.play('splash', is.landed); shake = Math.max(shake, Math.min(1, (is.landed - 0.3) * 0.5)); } }
+    if (course.sea && 'churn' in world) world.churn(n, pose.x - Math.sin(pose.yaw) * 2.4, pose.z - Math.cos(pose.yaw) * 2.4, 1.5 + slip * 0.06 + (boat.boost > 0 ? 0.5 : 0), wet ? Math.min(1, speed / 16) * 0.85 : 0);
     // Drifting throws a sheet of water to the outside.
     if (wet && slip > 6 && eye.distanceTo(v.root.position) < 90) for (let k = 0; k < (slip - 5) * seconds * 22; k++) {
       const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), out = Math.sign(boat.vz * s - boat.vx * c), along = 0.6 - Math.random() * 3;
@@ -250,7 +251,8 @@ function frame(stamp: number) {
     pilot.settle(seconds);
   }
   const race = pilot?.race ?? null, part = due / DT;
-  falls = race ? fallsOf(race, race.tick - 1 + part) : []; collapses = race ? collapsesAt(race.great, race.tick - 1 + part) : [];
+  falls = race ? fallsOf(race, race.tick - 1 + part) : seaOf(course, now * RATE); collapses = race ? collapsesAt(race.great, race.tick - 1 + part) : [];
+  spray.level = (x, z) => swell(falls, x, z, 9).h;
   // The ground shakes when ice hits the water near by.
   for (const f of falls) if (f.t > (f.big ? -1.5 : 0) && f.t < (f.big ? 1.5 : 0.12)) shake = Math.max(shake, (f.big && f.t < 0 ? 0.6 : 1.1) - Math.hypot(f.spot.x - camera.position.x, f.spot.z - camera.position.z) / 70);
   if (race && pilot) {
@@ -381,7 +383,7 @@ if (captureMode) {
       camera.fov = fov; camera.updateProjectionMatrix();
       focus.copy(camera.position).lerp(new Vector3(...target), 0.5);
       const { renderer, canvas, backend, reason, gpu } = graphics, { world } = stage;
-      world.update(time, camera.position, focus, canvas.height, [], [], 0);
+      world.update(time, camera.position, focus, canvas.height, seaOf(course, time * RATE), [], 0);
       renderer.info.reset(); world.draw(renderer, camera); frames++;
       // The picture has to be read in the same task, before the browser clears it.
       const png = canvas.toDataURL('image/png'), { drawCalls: draws, triangles } = renderer.info.render;

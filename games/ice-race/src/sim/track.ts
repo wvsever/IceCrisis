@@ -1,4 +1,5 @@
 import type { Boat, Bump, Race } from './race.ts';
+import type { Sea } from './sea.ts';
 
 /** What a course is made of. All distances are in metres; boats race in the direction of the line. */
 export interface Plan {
@@ -11,6 +12,8 @@ export interface Plan {
   /** Ramps: place on the lap and metres to the right. */ ramps: readonly (readonly [number, number])[];
   /** Places on the lap with two fish each, `apart` metres to the left and the right of the middle. */ fish: readonly number[]; apart: number;
   /** Ice falls off the glacier and the cliffs here. */ calves: boolean;
+  /** Waves that never stop. */ sea?: Sea;
+  /** The course lies between banks: those waves are lower along the ice, behind ramps and in sharp bends. */ sheltered?: boolean;
 }
 export interface Block { kind: string; part: number; side: number; half: number; radius: number; turn?: number; high: number }
 export const SAMPLES = 512;
@@ -147,5 +150,27 @@ export function makeCourse(plan: Plan) {
   ];
   /** Two fish at each place, one left and one right of the middle. While one of the two is under water, the other one is in the air. */
   const FISH: readonly FishSpot[] = plan.fish.flatMap((part, n) => [-plan.apart, plan.apart].map((side, k) => { const s = part * LENGTH; return { s, side, a: pointAt(s - 1.5, side - 2.6), b: pointAt(s + 1.5, side + 2.6), shift: n * 47 + k * (PERIOD / 2) }; }));
-  return { id: plan.id, name: plan.name, calves: plan.calves, LENGTH, LANE, SHORE, LINE, HEADLANDS, GROWLERS, RAMPS, OBSTACLES, FISH, wrap, between, pointAt, locate, bank, slushFrom, nearest, distanceToLine };
+  /** How open the water is at a place, 0 to 1: that much of the waves is left there. Measured once, when it is first asked for, and the same for the rules and the drawing. */
+  let map: Float32Array | null = null;
+  const CELL = 1.5, EDGE = SHORE + 4, x0 = Math.min(...LINE.map((p) => p.x)) - EDGE, z0 = Math.min(...LINE.map((p) => p.z)) - EDGE, W = Math.ceil((Math.max(...LINE.map((p) => p.x)) + EDGE - x0) / CELL) + 1, H = Math.ceil((Math.max(...LINE.map((p) => p.z)) + EDGE - z0) / CELL) + 1;
+  function measure() {
+    const soft = (a: number, b: number, v: number) => { const u = Math.max(0, Math.min(1, (v - a) / (b - a))); return u * u * (3 - 2 * u); }, step = LENGTH / SAMPLES, at = (n: number) => LINE[(n + SAMPLES) % SAMPLES]!;
+    // Steering needs the boat on the water, so the waves are low in a sharp bend and for a while before it.
+    const wide = LINE.map((_, n) => { const a = at(n - 6), b = at(n + 6), bend = Math.abs(Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz)); return 0.2 + 0.8 * soft(26, 50, (12 * step) / Math.max(bend, 1e-6)); });
+    const over = (n: number, from: number, to: number, with_: (list: number[]) => number, list: number[]) => with_(Array.from({ length: to - from + 1 }, (_, k) => list[(n + from + k + SAMPLES) % SAMPLES]!));
+    const before = wide.map((_, n) => over(n, 0, Math.round(12 / step), (l) => Math.min(...l), wide)), r = Math.round(7 / step), calm = before.map((_, n) => over(n, -r, r, (l) => l.reduce((a, b) => a + b) / l.length, before));
+    const grid = new Float32Array(W * H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const x = x0 + i * CELL, z = z0 + j * CELL, p = nearest(x, z); let v = soft(3.5, 8, bank(p.s, p.side).edge - p.far) * calm[Math.round((p.s / LENGTH) * SAMPLES) % SAMPLES]!;
+      if (v) for (const ramp of RAMPS) { const { along, across } = onRamp(ramp, x, z); v *= soft(1, 8, Math.hypot(Math.max(0, Math.abs(along) - RAMP.half), Math.max(0, Math.abs(across) - RAMP.wide))); }
+      grid[j * W + i] = v;
+    }
+    return grid;
+  }
+  const open = plan.sheltered ? (x: number, z: number) => {
+    const m = (map ??= measure()), u = (x - x0) / CELL, v = (z - z0) / CELL, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+    if (!(i >= 0 && j >= 0 && i < W - 1 && j < H - 1)) return 0;
+    const n = j * W + i; return (m[n]! * (1 - a) + m[n + 1]! * a) * (1 - b) + (m[n + W]! * (1 - a) + m[n + W + 1]! * a) * b;
+  } : undefined;
+  return { open, id: plan.id, name: plan.name, calves: plan.calves, sea: plan.sea, LENGTH, LANE, SHORE, LINE, HEADLANDS, GROWLERS, RAMPS, OBSTACLES, FISH, wrap, between, pointAt, locate, bank, slushFrom, nearest, distanceToLine };
 }

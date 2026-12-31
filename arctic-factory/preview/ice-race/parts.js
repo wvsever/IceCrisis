@@ -9,6 +9,20 @@ const HARBOUR = {
 
 /** The village, the ships in the ice and the huts along the snow trail need only these; what shows the way there is the game's own. */
 const TRAIL = ['house-red', 'house-blue', 'house-yellow', 'house-green', 'farmhouse', 'cabin', 'church', 'hut', 'boathouse', 'mast', 'rack', 'tanks', 'skiff', 'crates', 'flag', 'snowmobile', 'trawler', 'boat'];
+/** The same for the platform course. */
+const SLALOM = {
+  gravity: ['platform_gravity'], jackup: ['platform_jackup'], wellhead: ['platform_wellhead'], supply: ['supply_ship'], icebreaker: ['icebreaker'],
+  trawler: ['trawler'], boat: ['fishing_boat'], rescue: ['rescue_boat'], buoy: ['buoy_navigation'],
+};
+
+/**
+ * Pipes that hang from a platform into the water where the course goes through it. The rules know only the legs, so these are left out: every triangle
+ * that reaches below `under` and lies in one of the `boxes` [x from, x to, z from, z to], in metres from the middle of the part.
+ */
+export const LEFT_OUT = {
+  platform_gravity: { under: 10, boxes: [[-15.2, 15.2, -40, 40]] },
+  platform_jackup: { under: 10, boxes: [[-28, -20, -7, 1], [-7, 1, -26, -18]] },
+};
 
 /**
  * Landscapes that get Factory objects. `view`: the module in games/ice-race/src/view that builds it; its import of a module named `...-objects.ts` is replaced.
@@ -16,6 +30,7 @@ const TRAIL = ['house-red', 'house-blue', 'house-yellow', 'house-green', 'farmho
  */
 export const SCENERY = {
   harbour: { view: 'harbour.ts', course: 'Harbour Run', parts: HARBOUR },
+  slalom: { view: 'slalom.ts', course: 'Platform Slalom', parts: SLALOM },
   fjell: { view: 'snow/scenery.ts', course: 'Fjell Trail', parts: Object.fromEntries(TRAIL.map(thing => [thing, HARBOUR[thing]])) },
 };
 /** The parts that a landscape uses, each once. */

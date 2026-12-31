@@ -5,6 +5,7 @@ import type { Setting } from './setting.ts';
 /** Landscapes that not everyone sees are fetched when they are needed. */
 const OTHERS: Record<string, () => Promise<Setting>> = {
   harbour: async () => (await import('./harbour.ts')).HARBOUR_SETTING,
+  slalom: async () => (await import('./slalom.ts')).SLALOM_SETTING,
 };
 
 /** The landscape of a course. */
