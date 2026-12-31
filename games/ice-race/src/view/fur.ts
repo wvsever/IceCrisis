@@ -2,7 +2,12 @@
 import type { PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { comb as move } from '../../../../arctic-engine/creatures/simulated-fur.ts';
+import { SIMULATED } from '../../../../arctic-engine/creatures/coat.ts';
 import { SIGHT } from './bear-forms.ts';
+
+/** All eight bears may have locks; from further away they wear layers of hair. */
+SIMULATED.most = 8; SIMULATED.reach = 12;
+export { Coat } from '../../../../arctic-engine/creatures/coat.ts';
 
 export { Fur, FUR, locks, swing, warm } from '../../../../arctic-engine/creatures/simulated-fur.ts';
 /** Before each picture: moves the fur of all bears in one pass. */
