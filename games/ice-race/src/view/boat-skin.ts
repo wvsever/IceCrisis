@@ -3,15 +3,12 @@
  * All boats share the shapes, so a place on a boat is known by its position, and the traces of weather and use are worked out from that: the wet lower
  * part, drops that run off, salt, scuffs, and frost where it is out of the wind. Two reads of the noise picture for each pixel.
  */
-import { Color, DataTexture, DoubleSide, type Mesh, type Object3D, type Texture } from 'three';
+import { Color, DoubleSide, type Mesh, type Object3D, type Texture } from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { abs, attribute, cameraPosition, cos, float, Fn, fract, floor, frontFacing, max, min, mix, normalGeometry, normalize, normalLocal, normalWorldGeometry, positionGeometry, positionLocal, positionWorld, property, reflect, select, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3 } from 'three/tsl';
-import { NOISE as SHARED } from './noise.ts';
+import { NOISE } from './noise.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
-
-/** The clouds, cracks and grain of the shared noise. The shared picture itself is turned into slopes when a world opens, so the boats keep one of their own. */
-export const NOISE = (() => { const { data, width } = SHARED.image as { data: Uint8Array; width: number }, t = new DataTexture(data, width, width, SHARED.format as never); t.wrapS = SHARED.wrapS; t.wrapT = SHARED.wrapT; t.magFilter = SHARED.magFilter; t.minFilter = SHARED.minFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; })();
 
 /** How a boat is doing. Its parts carry this along, so the materials need not be made for each boat. */
 export interface State { /** Seconds of the world. */ time: number; /** 0 to 1. */ wet: number; /** Speed, 1 at 28 m/s. */ fast: number; /** How far drops have run. */ run: number; /** The colour of its player. */ paint: Color }
