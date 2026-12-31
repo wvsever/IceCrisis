@@ -66,6 +66,8 @@ Nothing has moved, so nothing here is caused by the refactoring. These known fau
 | Last Bear Standing | 43 to 53 frames per second | [#945](https://github.com/wvsever/IceCrisis/issues/945) |
 | Arctic Rescue | Lowers its own resolution; speed not known | [#946](https://github.com/wvsever/IceCrisis/issues/946) |
 | Games on foot | Light rays follow the sun of Ice Race | [#941](https://github.com/wvsever/IceCrisis/issues/941) |
+| Last Bear Standing | Browser check "the same bear after the graphics were lost" failed once on a slow runner and passed on the next run | [#956](https://github.com/wvsever/IceCrisis/pull/956#issuecomment-8263655410), CI-01 |
+| Last Ice | Browser check "WebGPU and fallback in software (start)" ran out of time once and passed on a re-run | [#956](https://github.com/wvsever/IceCrisis/pull/956#issuecomment-8264051641), CI-01 |
 
 All speeds were measured on one laptop with Intel Arc integrated graphics.
 
@@ -97,4 +99,4 @@ Answered on 31 December 2026:
 
 - The saved Frost evidence stays in the shared project files only, and nothing of it is published.
 - The editable Blender file of the approved bear was found on the owner's computer and copied to the shared project files. [AF-R01](statements/AF-R01.md) writes its manifest.
-- Large files are not stored in Git. [Decision 0006](../architecture/decisions/0006-large-files-stay-out-of-git.md) has the rule and proposes the limits.
+- Large files are not stored in Git. [Decision 0006](../architecture/decisions/0006-large-files-stay-out-of-git.md) has the rule and the limits.
