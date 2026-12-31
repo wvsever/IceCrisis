@@ -7,7 +7,7 @@ Version 1 of the Arctic Factory contracts, owned by AF-ARCH. [INTERFACES.md](INT
 | schemas/ | JSON Schema 2020-12 for asset, scene, source-receipt, stage-receipt, registry and catalogue. The only definition of document structure. |
 | af_contracts/ | Validator, hashing, closure, stage guard, builder and CLI. Python 3.11+, standard library only. Reads schemas/ at run time and adds the rules a schema cannot express. |
 | registry.json | Stage registry. Empty: no revision is registered. |
-| catalogue.json | Planned IDs from [docs/catalogue.md](../docs/catalogue.md). Every entry is planned; none is an existing asset. |
+| catalogue.json | IDs from [docs/catalogue.md](../docs/catalogue.md). Status `planned`: a name only. `producer`: code in this repository makes it. Neither means that a revision is registered or accepted. |
 | vectors/canonical.json | Canonical JSON and revision vectors for any implementation. |
 | tests/ | Unit tests and synthetic fixtures. |
 
