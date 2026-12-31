@@ -6,12 +6,13 @@ import {
 } from 'three/tsl';
 import { NOW } from './light.ts';
 import type { Live } from './live.ts';
-import { mirrored } from './mirror.ts';
+import { reflections } from './mirror.ts';
 import { SQUARES, tilePlace } from './sea-tiles.ts';
 import type { Sea } from '../sim/sea.ts';
 import type { FoamField } from './foam-field.ts';
 import { cellAt, crests, oceanOf } from './ocean.ts';
 import { falls, MOST, swell } from './swell.ts';
+import { tornFoam } from '../../../../arctic-engine/water/live-water.ts';
 import { lace as laceOf, mirrorShare, mirrorsLikeWater, roughWater, seenSlope, tilted, windWaves } from '../../../../arctic-engine/water/surface.ts';
 import { waveTexture } from '../../../../arctic-engine/water/water-waves.ts';
 
@@ -100,7 +101,7 @@ export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea =
       // What boats have done: their waves, white foam that tears into lace as it gets old, and air under it that makes the water milky and green.
       const done = live.seen(p).toVar(), white = done.z.toVar(); wave.yz.addAssign(done.xy);
       c.assign(mix(c, vec3(0.075, 0.25, 0.275), clamp(done.w.mul(0.6).add(white.mul(0.2)), 0, 0.7)));
-      foam.assign(max(foam, covered(min(white.mul(0.8), 0.9)).mul(smoothstep(0.03, 0.3, white)).mul(white.mul(0.3).add(0.6)).min(0.92)));
+      foam.assign(max(foam, tornFoam(white, covered)));
     }
     surfaceRough.assign(roughWater(lost, m.roughness, grease.mul(0.012)));
 
@@ -108,10 +109,10 @@ export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea =
     const slope = tilt.add(wave.yz).toVar(), up = vec3(slope.x.negate(), 1, slope.y.negate()).normalize().toVar(), look = eye.normalize().toVar(), cosine = max(up.dot(look), 0.02).toVar();
     const ray = up.mul(cosine.mul(2)).sub(look).toVar(), room = min(ice, away.z.add(1.5)), reach = room.mul(room).mul(0.45).add(1.2).toVar();
     ray.y.assign(max(ray.y, 0.02));
-    const there = positionWorld.add(ray.mul(reach)), seen = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(there.x, there.y.negate(), there.z, 1))).toVar(), spot = seen.xy.div(max(seen.w, 0.1)).mul(vec2(0.5, -0.5)).add(0.5);
+    const there = positionWorld.add(ray.mul(reach)), deep = cameraViewMatrix.mul(vec4(there.x, there.y.negate(), there.z, 1)).z.negate();
     // Waves too small to see smear it, much more upwards than sideways.
-    const spread = sqrt(lost.mul(0.5).add(0.0004)).toVar(), smear = spread.mul(reach).mul(cameraProjectionMatrix.mul(vec4(0, 1, 0, 0)).y).div(max(seen.w, 1)).mul(1.6).clamp(0.009, 0.16).toVar();
-    const image = (texture(mirrored, spot).grad(vec2(smear.mul(0.32), 0), vec2(0, smear)) as unknown as Node<'vec4'>).toVar();
+    const spread = sqrt(lost.mul(0.5).add(0.0004)).toVar(), smear = spread.mul(reach).mul(cameraProjectionMatrix.mul(vec4(0, 1, 0, 0)).y).div(max(deep, 1)).mul(1.6).clamp(0.009, 0.16).toVar();
+    const image = reflections.at(there, vec2(smear.mul(0.32), smear)).toVar();
     const share = mirrorShare(cosine, spread);
     mirror.assign(vec4(image.rgb.mul(share), image.a).mul(foam.oneMinus()));
     c.assign(mix(c, vec3(0.74, 0.81, 0.85).mul(lace.mul(0.3).add(0.76)), foam)); body.assign(c.mul(vec3(0.3, 0.35, 0.42)).mul(image.a));

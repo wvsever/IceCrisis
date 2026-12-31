@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 import { expect, test } from 'vitest';
-import { groomAttributes } from '../src/rendering/fur-base';
-import { measureLocks } from '../src/rendering/fur-locks';
+import { groomAttributes } from '../../creatures/fur-base.ts';
+import { measureLocks } from '../../creatures/locks.ts';
 
 test('shell simplification preserves regional clumping and standing height without adding runtime attributes', () => {
   const n = [0, 1, 0], short = [0.003, 0.004, 0], long = [0.03, 0.025, 0];

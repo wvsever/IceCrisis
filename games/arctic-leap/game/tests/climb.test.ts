@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { BearAnimation, climbLead } from '../src/rendering/animation';
 import { Afloat } from '../src/rendering/bear-afloat';
-import { PawLevel } from '../src/rendering/bear-paws';
+import { PawLevel } from '../../../../arctic-engine/creatures/paw-level.ts';
 import { pawAbove, SnowLevel, snowUnder, weightOnIce } from '../src/rendering/snow-level';
 import { BEAR, DT, RECOVERY } from '../src/simulation/constants';
 import { floePose, toLocal, toWorld, type Course } from '../src/simulation/course';

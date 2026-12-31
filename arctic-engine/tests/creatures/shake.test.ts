@@ -1,9 +1,12 @@
 import { Object3D, Vector3 } from 'three';
 import { expect, test } from 'vitest';
-import { rollAt, Shake } from '../src/rendering/bear-shake';
-import { DT } from '../src/simulation/constants';
-import { createGame, type Bear } from '../src/simulation/simulation';
-import { defaultCourse } from './helpers';
+import type { Doing } from '../../creatures/breathing.ts';
+import { rollAt, Shake } from '../../creatures/shake.ts';
+
+/** Seconds in a step. */
+const DT = 1 / 60;
+const PACE = { walkSpeed: 0.39, runSpeed: 1.85, swimSpeed: 1.1 };
+type Bear = { -readonly [K in keyof Doing]: Doing[K] };
 
 function setup() {
   const model = new Object3D(), chest = new Object3D(), leg = new Object3D(), paw = new Object3D(), head = new Object3D();
@@ -11,7 +14,7 @@ function setup() {
   model.add(chest); chest.add(leg, head); leg.add(paw);
   chest.rotation.x = Math.PI / 2;
   leg.position.set(0.075, 0.1, 0); paw.position.set(0, 0, 0.5);
-  const shake = new Shake(model), bear: Bear = createGame(defaultCourse()).bear, rest = head.quaternion.clone(), start = paw.getWorldPosition(new Vector3());
+  const shake = new Shake(model, PACE), bear: Bear = { mode: 'ice', charge: -1 }, rest = head.quaternion.clone(), start = paw.getWorldPosition(new Vector3());
   let most = 0, slid = 0;
   const play = (seconds: number, change: Partial<Bear> = {}, speed = 0) => {
     Object.assign(bear, change);

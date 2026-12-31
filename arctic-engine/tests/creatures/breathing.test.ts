@@ -1,10 +1,9 @@
 import { Bone, Object3D, Vector3 } from 'three';
 import { expect, test } from 'vitest';
-import { RecoveryBreathing } from '../src/rendering/bear-recovery-breathing';
-import { Shake } from '../src/rendering/bear-shake';
-import { BEAR } from '../src/simulation/constants';
-import { createGame } from '../src/simulation/simulation';
-import { defaultCourse } from './helpers';
+import { RecoveryBreathing } from '../../creatures/breathing.ts';
+import { Shake } from '../../creatures/shake.ts';
+
+const BEAR = { walkSpeed: 0.39, runSpeed: 1.85, swimSpeed: 1.1 };
 
 function fixture() {
   const model = new Object3D(), belly = new Bone(), paw = new Bone(), jaw = new Bone();
@@ -12,7 +11,7 @@ function fixture() {
   model.add(belly, paw, jaw);
   belly.scale.set(1.1, 0.95, 1.2);
   paw.position.set(0.1, 0, 0.2); jaw.position.set(0, 0.5, 0.4);
-  const rest = belly.scale.clone(), breathing = new RecoveryBreathing(model);
+  const rest = belly.scale.clone(), breathing = new RecoveryBreathing(model, BEAR);
   const frame = (speed = 0, dt = 1 / 60, mode: 'ice' | 'swim' | 'climb' | 'air' = 'ice', charge = -1, quiet = true) => {
     breathing.release();
     breathing.apply({ mode, charge }, speed, dt, quiet);
@@ -78,7 +77,7 @@ test('only an isolated belly bone is eligible', () => {
     const model = new Object3D(), belly = nonLeaf ? new Bone() : new Object3D();
     belly.name = 'belly'; model.add(belly);
     if (nonLeaf) belly.add(new Bone());
-    const breathing = new RecoveryBreathing(model);
+    const breathing = new RecoveryBreathing(model, BEAR);
     for (let i = 0; i < 360; i++) {
       breathing.release();
       breathing.apply({ mode: 'ice', charge: -1 }, i < 180 ? BEAR.runSpeed : 0, 1 / 60, true);
@@ -88,7 +87,7 @@ test('only an isolated belly bone is eligible', () => {
 });
 
 test('existing scene shake layer runs and restores recovery breathing', () => {
-  const { model, belly, rest } = fixture(), shake = new Shake(model), bear = createGame(defaultCourse()).bear;
+  const { model, belly, rest } = fixture(), shake = new Shake(model, BEAR), bear = { mode: 'ice', charge: -1 } as const;
   const before = structuredClone(bear);
   let peak = 0;
   for (let i = 0; i < 360; i++) {

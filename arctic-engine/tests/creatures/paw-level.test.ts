@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 import { Object3D, Vector3 } from 'three';
-import { PawLevel } from '../src/rendering/bear-paws';
-import { DT } from '../src/simulation/constants';
+import { PawLevel } from '../../creatures/paw-level.ts';
+
+/** Seconds in a step. */
+const DT = 1 / 60;
 
 /** One hind leg: hip at 0.45 m, knee a little ahead, foot below. */
 function setup() {
