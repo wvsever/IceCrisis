@@ -9,8 +9,10 @@ const {performance}=require('node:perf_hooks');
 const {parseGlb,inspectModel}=require('./validate.cjs');
 const {encode,outputDirectory,loadCandidate}=require('./optimize_glb.cjs');
 const ALGORITHM='arctic-shared-vertex-levels-v1';
-// The simplifier that the game already pins; the factory adds no dependency.
-const SIMPLIFIER=path.resolve(__dirname,'../game/node_modules/three/examples/jsm/libs/meshopt_simplifier.module.js');
+// The simplifier as Three.js 0.188.0 ships it. Its digest is part of the identity of
+// every set of levels, so other bytes, also of the same version, make other records.
+const SIMPLIFIER=path.join(__dirname,'vendor/meshopt_simplifier.module.js');
+const SIMPLIFIER_SHA256='614402ffac05c8a40711f0d9a5d9a904dadc3ee2e7ed56d4568751dbd7fc8c35';
 // Attribute weights and smallest surface as in the game.
 const WEIGHTS=[.5,.5,.5,.5,.5],SMALLEST=300;
 // Quality limits, not performance targets: how far a level may stray from the
@@ -25,10 +27,11 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const requireThat=(ok,msg)=>{if(!ok)throw new Error(msg);};
 
 async function loadSimplifier(){
-  requireThat(fs.existsSync(SIMPLIFIER),'Missing mesh simplifier: run npm ci in games/arctic-leap/game');
+  const digest=sha(fs.readFileSync(SIMPLIFIER));
+  requireThat(digest===SIMPLIFIER_SHA256,'Mesh simplifier differs from the pinned bytes');
   const {MeshoptSimplifier}=await import(pathToFileURL(SIMPLIFIER).href);
   await MeshoptSimplifier.ready;
-  return {simplifier:MeshoptSimplifier,digest:sha(fs.readFileSync(SIMPLIFIER))};
+  return {simplifier:MeshoptSimplifier,digest};
 }
 function floats(j,bin,id,type,width){
   const a=j.accessors[id],v=j.bufferViews[a?.bufferView];
