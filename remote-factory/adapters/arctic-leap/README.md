@@ -38,3 +38,22 @@ and separately qualified assembly. Review actual hosted logs and original PNGs
 before asserting success; passing validation is not artistic or runtime
 acceptance. The jobs are intentionally separate and registry activation remains
 blocked.
+
+## Second qualification increment: original source and historical receipts
+
+PR #880's exact-head run 52938979103 passed contract, original master render
+and structural/LOD jobs. Artifacts 18318792679 and 18319975835 were present;
+individual images have not been independently reviewed.
+
+The separate source-qualification job now invokes the existing bubblewrap-based
+source_verify.verify implementation against the same immutable DEV pair. It
+requires exact re-export, packed source constraints, skeleton, skin weights,
+inverse bind and sampled animation correspondence; any refusal fails the job.
+No source verifier resource or acceptance gate is relaxed. Its report is not a
+runtime or artistic pass. A historical-provenance report independently checks
+bound registration, assembly and qualification receipts, all recorded producer
+and grooming Python inventories, component hashes and recorded tool identities
+at the original assembly and derivative commits. It never executes old scripts.
+It does not prove a complete historical import graph or re-download the original
+archive. Full assembly admission remains blocked, and no registry activation
+is requested. Source and historical evidence are distinct from the original PNGs.

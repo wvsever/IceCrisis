@@ -58,10 +58,16 @@ def verify_capture(resolved, run, run_id, attempt, workflow_head, bundles):
         manifests[lane] = manifest
         artifact_ids.add(artifact['id'])
     require(set(manifests) == LANES, 'missing backend or capture suite')
+    return summarize_verified_lanes(resolved, run_id, attempt, workflow_head, manifests)
+
+
+def summarize_verified_lanes(resolved, run_id, attempt, workflow_head, manifests):
+    """Single canonical projection of already verified VPT lanes; not a verification boundary."""
+    require(set(manifests) == LANES, 'missing backend or capture suite')
     ordered = [manifests[lane] for lane in sorted(LANES)]
     count = sum(len(m['cases']) for m in ordered)
     require(count == 14, 'wrong original count')
-    result = {'schemaVersion': 1, 'resolved': resolved, 'runId': run['id'], 'attempt': attempt,
+    result = {'schemaVersion': 1, 'resolved': resolved, 'runId': run_id, 'attempt': attempt,
               'workflowHead': workflow_head, 'lanes': ordered, 'verifiedCaseCount': count,
               'backends': ['webgpu', 'webgl2'], 'visualInspection': 'NOT_ATTESTED_BY_TOOL'}
     raw = json.dumps(result, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')

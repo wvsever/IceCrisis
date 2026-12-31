@@ -47,7 +47,7 @@ describe('room', () => {
   it('lets one person race against computer bears, who drive to the finish by themselves', () => {
     const { room, lines, ids } = party(1, 4); let seq = 0;
     room.hear(ids[0]!, { t: 'start' }); const { grid } = lines[0]!.last('room'); expect(grid).toHaveLength(5);
-    for (let n = 0; n < 200 * RATE && room.phase === 'race'; n++) { room.hear(ids[0]!, { t: 'keys', seq: ++seq, keys: [bot(room.course, room.race!.boats[grid.indexOf(ids[0]!)]!, 0, true)] }); room.tick(); lines[0]!.all.splice(0, lines[0]!.all.length - 5); }
+    for (let n = 0; n < 200 * RATE && room.phase === 'race'; n++) { room.hear(ids[0]!, { t: 'keys', era: 2, seq: ++seq, keys: [bot(room.course, room.race!.boats[grid.indexOf(ids[0]!)]!, 0, true)] }); room.tick(); lines[0]!.all.splice(0, lines[0]!.all.length - 5); }
     const { results } = lines[0]!.last('room');
     expect(results).toHaveLength(5); expect(results.every((r) => r.time! > 65 && r.time! < 125)).toBe(true); expect(new Set(results.map((r) => r.name)).size).toBe(5);
   });
@@ -70,7 +70,7 @@ describe('room', () => {
     room.hear(ids[0]!, { t: 'start' });
     const grid = lines[0]!.last('room').grid;
     for (let n = 0; n < 200 * RATE && room.phase === 'race'; n++) {
-      grid.forEach((id, boat) => room.hear(id, { t: 'keys', seq: ++seq[boat]!, keys: [bot(room.course, room.race!.boats[boat]!, (boat - 3.5) * 2)] }));
+      grid.forEach((id, boat) => room.hear(id, { t: 'keys', era: 2, seq: ++seq[boat]!, keys: [bot(room.course, room.race!.boats[boat]!, (boat - 3.5) * 2)] }));
       room.tick();
       for (const l of lines) l.all.splice(0, l.all.length - 5);
     }
@@ -82,6 +82,10 @@ describe('room', () => {
     room.hear(ids[0]!, { t: 'start' });
     expect(room.phase).toBe('race'); expect(room.race!.tick).toBeLessThan(0);
   });
+  it('listens in the second race as in the first, and not to keys from before', () => {
+    const { room, lines, ids } = party(1), go = () => { room.hear(ids[0]!, { t: 'start' }); const { era } = lines[0]!.last('room'); room.hear(ids[0]!, { t: 'keys', era: era - 1, seq: 60, keys: Array(60).fill(0) as number[] }); for (let n = 1; n <= 7 * RATE; n++) { room.hear(ids[0]!, { t: 'keys', era, seq: n, keys: [encode(1, 0)] }); room.tick(); } return speedOf(room.race!.boats[0]!); };
+    const first = go(); expect(first).toBeGreaterThan(3); room.phase = 'results'; expect(go()).toBeGreaterThan(first * 0.8);
+  });
   it('gives no advantage to someone who sends keys faster than time passes', () => {
     const { room, lines, ids } = party(2);
     room.hear(ids[0]!, { t: 'start' });
@@ -89,8 +93,8 @@ describe('room', () => {
     room.race!.course = { ...room.race!.course, sea: undefined };
     const cheat = lines[0]!.last('room').grid.indexOf(ids[0]!), honest = 1 - cheat;
     for (let n = 1; n <= 7 * RATE; n++) {
-      room.hear(ids[0]!, { t: 'keys', seq: n * 5, keys: Array(5).fill(encode(1, 0)) as number[] });
-      room.hear(ids[1]!, { t: 'keys', seq: n, keys: [encode(1, 0)] });
+      room.hear(ids[0]!, { t: 'keys', era: 2, seq: n * 5, keys: Array(5).fill(encode(1, 0)) as number[] });
+      room.hear(ids[1]!, { t: 'keys', era: 2, seq: n, keys: [encode(1, 0)] });
       room.tick();
     }
     expect(speedOf(room.race!.boats[cheat]!)).toBeLessThan(speedOf(room.race!.boats[honest]!) + 1);
@@ -98,7 +102,7 @@ describe('room', () => {
   it('ignores nonsense', () => {
     const { room, ids } = party(2);
     room.hear(ids[0]!, { t: 'start' });
-    for (const m of [{ t: 'keys' }, { t: 'keys', seq: 1, keys: [99] }, { t: 'keys', seq: 'x', keys: [1] }, { t: 'keys', seq: 1, keys: Array(500).fill(1) }, { t: 'what' }, []]) room.hear(ids[0]!, m as unknown as FromClient);
+    for (const m of [{ t: 'keys' }, { t: 'keys', era: 2, seq: 1, keys: [99] }, { t: 'keys', era: 2, seq: 'x', keys: [1] }, { t: 'keys', era: 2, seq: 1, keys: Array(500).fill(1) }, { t: 'what' }, []]) room.hear(ids[0]!, m as unknown as FromClient);
     const from = room.race!.boats.map(({ x, z }) => ({ x, z }));
     for (let n = 0; n < 300; n++) room.tick();
     // Only the waves move them a little.
@@ -168,7 +172,7 @@ describe('server', () => {
     a.say({ t: 'start' });
     const { grid } = await b.wait('room', (m) => m.phase === 'race'), begin = Date.now(), first = await b.wait('state');
     let seq = 0;
-    const keys = setInterval(() => { seq += 3; a.say({ t: 'keys', seq, keys: Array(3).fill(encode(1, 0)) as number[] }); }, 50);
+    const keys = setInterval(() => { seq += 3; a.say({ t: 'keys', era: 2, seq, keys: Array(3).fill(encode(1, 0)) as number[] }); }, 50);
     const later = await b.wait('state', (m) => m.tick > 90);
     clearInterval(keys);
     // The race runs in real time.
@@ -177,6 +181,13 @@ describe('server', () => {
     expect(boats[grid.indexOf(id)]!.progress).toBeGreaterThan(boats[grid.indexOf(other)]!.progress + 5);
     expect((await a.wait('state', (m) => m.ack > 0)).ack).toBeGreaterThan(100);
   }, 12_000);
+
+  it('survives odd addresses and lines that break off', async () => {
+    const port = Number(new URL(url).port), ask = (path: string) => new Promise<string>((done) => { let text = ''; const s = connect(port, '127.0.0.1', () => s.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n`)); s.on('data', (d) => { text += d.toString(); }); s.on('close', () => done(text)); s.on('error', () => {}); });
+    expect(await ask('//')).toContain('400');
+    await new Promise<void>((done) => { const s = connect(port, '127.0.0.1', () => { s.write('GET /other HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\nx'); setTimeout(() => { s.resetAndDestroy(); setTimeout(done, 50); }, 30); }); s.on('error', () => {}); });
+    expect((await (await client(null, 'ok')).wait('you')).race).toHaveLength(5);
+  });
 
   it('hangs up on broken, unmasked and oversized messages and goes on for others', async () => {
     const port = Number(new URL(url).port), hello = 'GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n';

@@ -68,8 +68,11 @@ export async function play({ name, late }) {
     });
     part('to the end', async (browser) => {
       const end = await serve(late); try {
-        const at = await open(browser, end.url + '/?debug&backend=webgpu', { size: { width: 800, height: 450 } }), { page } = at; await drawn(page); await enter(page, 'Nora'); await page.click('#start:not([disabled])'); await begun(page); await ice(page, 'to the end'); await shot(page, 'late');
-        await page.waitForSelector('#results:not([hidden])', { timeout: 150_000 }); await page.waitForTimeout(500); await shot(page, 'results'); check((await page.textContent('#result-title')).trim().length > 3, 'to the end: shows how it ended'); await page.click('#again'); await page.waitForSelector('#lobby:not([hidden])'); check(true, 'to the end: back to the lobby'); await clean(at, 'to the end');
+        const at = await open(browser, end.url + '/?debug&backend=webgpu', { size: { width: 960, height: 540 } }), { page } = at; await drawn(page); await enter(page, 'Nora'); await page.click('#start:not([disabled])'); await begun(page); await ice(page, 'to the end'); await shot(page, 'late');
+        // This window is wide enough for the menu to stand beside the picture, which changes the camera.
+        const shape = await page.evaluate(() => { const c = window.game.camera; return [c.projectionMatrix.elements[5] / c.projectionMatrix.elements[0], innerWidth / innerHeight]; }); check(Math.abs(shape[0] - shape[1]) < 0.01, 'to the end: the picture is not squeezed', shape);
+        await page.keyboard.down('Space');
+        await page.waitForSelector('#results:not([hidden])', { timeout: 150_000 }); await page.keyboard.up('Space'); await page.waitForTimeout(500); check(await page.isVisible('#results'), 'to the end: letting go of the jump key does not leave the results'); check(await page.evaluate(() => document.getElementById('result-title').getBoundingClientRect().top >= 0), 'to the end: the outcome is in sight'); await shot(page, 'results'); check((await page.textContent('#result-title')).trim().length > 3, 'to the end: shows how it ended'); await page.click('#again'); await page.waitForSelector('#lobby:not([hidden])'); check(true, 'to the end: back to the lobby'); await clean(at, 'to the end');
       } finally { end.stop(); }
     });
     parts.reverse(); await Promise.all([1, 2].map(async () => { for (let p; (p = parts.shift());) await p(); }));

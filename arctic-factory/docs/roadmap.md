@@ -26,3 +26,16 @@ Planning only. Register issues and reconcile active work before claiming impleme
 - M6: separately authorized trusted production publication and release decisions; no automatic activation.
 
 AF-ARCH, AF-DATA, AF-CI and AF-QA can begin immediately on contracts, source review, fixture CI and qualification matrix. AF-PROD, AF-MAT, AF-LOD, AF-COMP, AF-INT and AF-PERF can prepare independent fixtures and interface proposals, then implement against frozen contracts. Integration owner alone assembles canonical scene revision. Existing games and 3D Factory remain unchanged except explicit coordinated integration PRs.
+
+## Next: the games on foot (owner direction, 31 December 2026)
+
+| Step | Owner | Result |
+| --- | --- | --- |
+| G0 | AF-ARCH, AF-CI | Development route in guard and packager, with tests |
+| G1 | AF-INT | One berg in both games on foot, from a verified package |
+| G2 | AF-MAT | Close-up snow, sea ice, broken edge, wet rim and slush at two metres |
+| G3 | AF-PROD | Eight bergs, ridge and edge kits, rocky shore, snow shelter, ice hollow, camp remains |
+| G4 | AF-COMP | Two compositions: glacier bay for Last Bear Standing, way home for Arctic Rescue; five light states that blend |
+| G5 | AF-LOD, AF-PERF | Levels of detail and measured cost on a real graphics card |
+
+G0 comes first. G2 to G4 build on the round of [#883](https://github.com/wvsever/IceCrisis/pull/883), merged on 31 December 2026: three icebergs, four growlers and four brash patches already count towards the bergs of G3, and the foreshore of AF-TERRAIN-001 is the start for the rocky shore. M4 and M5 go on beside this; M6 waits, as no release is planned.

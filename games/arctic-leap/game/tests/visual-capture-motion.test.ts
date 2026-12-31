@@ -46,6 +46,22 @@ describe('consecutive motion screening',()=>{
     duplicate.frame.camera!.diagnostic!.pose!.joints[0]!.local[0]=1;
     expect(()=>analyzeCapturedMotion([a,duplicate],course)).toThrow('Conflicting same-tick');
   });
+  it('groups different camera projections without duplicating motion or accepting altered measurements',()=>{
+    const a=frame(1), b=frame(2);
+    a.frame.camera!.diagnostic!.view='front';
+    const side=structuredClone(a); side.id='side'; side.sha256='f'.repeat(64);
+    side.frame.camera!.diagnostic!.view='left';
+    side.frame.camera!.diagnostic!.pose!.joints[0]!.projection.ndc=[0.1,0,0];
+    const report=analyzeCapturedMotion([a,side,b],course);
+    expect(report.distinctTicks).toBe(2);
+    expect(report.pairs).toHaveLength(1);
+    expect(report.duplicateTicks[0]).toMatchObject({id:'side',sha256:side.sha256,retainedSha256:a.sha256});
+    const repeated=structuredClone(side);repeated.id='repeat';
+    repeated.frame.camera!.diagnostic!.pose!.joints[0]!.projection.ndc=[0.2,0,0];
+    expect(()=>analyzeCapturedMotion([a,side,repeated,b],course)).toThrow('Conflicting same-tick');
+    side.frame.camera!.diagnostic!.pose!.pawContacts[0]!.shade=0.1;
+    expect(()=>analyzeCapturedMotion([a,side,b],course)).toThrow('Conflicting same-tick');
+  });
   it('does not screen swing or unsupported contact',()=>{
     const a=frame(1),b=frame(2,0.1);
     for(const paw of b.frame.camera!.diagnostic!.pose!.pawContacts) paw.clearanceMetres=0.1;
