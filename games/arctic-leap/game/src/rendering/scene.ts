@@ -59,7 +59,7 @@ import type { WebGPUGraphics } from './webgpu-graphics';
 import type { NodeEnvironment } from './node-environment';
 import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import type { NodeOcean } from './ocean-node';
-import type { SnowTracks } from './snow-tracks';
+import type { ReliefPrints } from '../../../../../arctic-engine/ice/relief-prints.ts';
 import { NodeStats } from './node-stats';
 import type { NodePresentation } from './node-presentation';
 import type { NodeScene } from './node-scene';
@@ -83,7 +83,7 @@ export interface SceneRecoveryHistory {
   obstruction: number;
   water: ReturnType<Afloat['snapshot']>;
   cues: ReturnType<Cues['snapshot']>;
-  tracks?: ReturnType<SnowTracks['snapshot']>;
+  tracks?: ReturnType<ReliefPrints['snapshot']>;
 }
 
 /** Draws a game state. Reads the simulation, never changes it. */

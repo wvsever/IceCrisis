@@ -1,4 +1,4 @@
-import type { SnowTracks } from '../src/rendering/snow-tracks';
+import type { ReliefPrints } from '../../../../arctic-engine/ice/relief-prints.ts';
 import { Mesh } from 'three';
 import { describe, expect, test, vi } from 'vitest';
 import { Effects } from '../src/rendering/effects';
@@ -54,7 +54,7 @@ describe('the effects of the game on WebGPU', () => {
   });
 
   test('paw prints can be left to the snow', () => {
-    const added: unknown[] = [], tracks = { add: (track: unknown) => { added.push(track); }, reset() {} } as unknown as SnowTracks;
+    const added: unknown[] = [], tracks = { add: (track: unknown) => { added.push(track); }, reset() {} } as unknown as ReliefPrints;
     const course = defaultCourse(), effects = new Effects(course, 'high', undefined, LIGHTS.aurora, createGameEffects(service().compute, 'high', LIGHTS.aurora, tracks));
     expect(effects.group.children.filter((o) => o instanceof Mesh)).toHaveLength(4);
     effects.handle({ type: 'land', position: at, yaw: 0, floe: 0, speed: 6, inset: 1 }, 1);

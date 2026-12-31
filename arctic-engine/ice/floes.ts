@@ -3,9 +3,9 @@ import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import { centre, RATE, TOP, type Field, type Floe } from '../sim/floes.ts';
 import { hummockGeometry, hummockMaterial } from './hummock.ts';
 import { floeGeometry } from './floe-shape.ts';
-import { iceMaterial, type Look } from './floe-surface.ts';
+import { floeMaterial, type Look } from './floe-surface.ts';
 
-export { iceMaterial };
+export { floeMaterial };
 
 const hash = (n: number) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 
@@ -29,7 +29,7 @@ export class IceView {
   readonly material: MeshStandardNodeMaterial; private readonly swell: (x: number, z: number, seconds: number) => number;
   /** Told when ice breaks or starts to crack: where and how big. */ onBreak: (x: number, z: number, r: number) => void = () => {}; onCrack: (x: number, z: number, r: number) => void = () => {};
   /** `swell` is the height of the sea in metres at a place and a time: the same that the game draws its water with. */
-  constructor(noise: Texture, swell: (x: number, z: number, seconds: number) => number) { this.swell = swell; this.material = iceMaterial(noise); }
+  constructor(noise: Texture, swell: (x: number, z: number, seconds: number) => number) { this.swell = swell; this.material = floeMaterial(noise); }
 
   /** How much the ice under something rises with the sea. */
   bob(field: Field, f: Floe, tick: number, seconds: number) { if (f.firm) return 0; const c = centre(field, f, tick); return this.swell(c.x, c.z, seconds) * 0.7; }
