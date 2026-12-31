@@ -7,8 +7,9 @@ import {
   BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, FrontSide, HalfFloatType, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, RenderTarget, Scene, SkinnedMesh, Sphere, Vector2, InterleavedBufferAttribute,
   type Camera, type Object3D, type Vector3,
 } from 'three';
-import { NodeMaterial, RendererUtils, type Node, type WebGPURenderer } from 'three/webgpu';
+import { NodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
 import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, length, max, mix, positionWorld, texture, varying, vec2, vec4 } from 'three/tsl';
+import { aside } from '../gpu/three-internals.ts';
 import type { Releasable } from '../contracts/memory.ts';
 import type { Reflections } from './reflections.ts';
 
@@ -21,7 +22,6 @@ const PART = 90;
 const BRIGHTEST = 2.5;
 /** Metres of a floating thing under the water that count for its reflection. */
 const DRAUGHT = 4;
-const STATE = RendererUtils as unknown as { resetRendererState(r: WebGPURenderer, s?: object): object; restoreRendererState(r: WebGPURenderer, s: object): void };
 const NOTHING = new Color(0), SNOW: Rgb = [0.8, 0.85, 0.9];
 const soft = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -62,8 +62,8 @@ export class CoarsePicture implements Reflections, Releasable {
     return texture(this.target.texture, spot).grad(vec2(smear.x, 0), vec2(0, smear.y)) as unknown as Node<'vec4'>;
   }
   private into(renderer: WebGPURenderer, draw: () => void) {
-    const state = STATE.resetRendererState(renderer); renderer.setClearColor(NOTHING, 0); renderer.setRenderTarget(this.target);
-    try { draw(); } finally { STATE.restoreRendererState(renderer, state); }
+    const back = aside(renderer); renderer.setClearColor(NOTHING, 0); renderer.setRenderTarget(this.target);
+    try { draw(); } finally { back(); }
   }
   draw(renderer: WebGPURenderer, scene: Scene, camera: Camera) {
     renderer.getDrawingBufferSize(this.size); const w = Math.ceil(this.size.x / SHRINK), h = Math.ceil(this.size.y / SHRINK); if (this.target.width !== w || this.target.height !== h) this.target.setSize(w, h);
