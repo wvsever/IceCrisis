@@ -58,6 +58,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
+      - 'arctic-engine/**'
+      - '!arctic-engine/**/*.md'
+      - '!arctic-engine/tests/**'
       - 'games/arctic-leap/game/src/**'
       - 'games/arctic-leap/game/public/**'
       - 'games/arctic-leap/game/ci/visual-playtesting/**'
