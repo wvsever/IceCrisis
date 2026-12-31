@@ -62,7 +62,7 @@ export class Wash {
       // The track: as wide as the ship, wandering a little, and fading with the time since it was broken.
       const edge = side.sub(wide.z.sub(0.5).mul(5)).sub(9.1).sub(max(aft, 0).mul(0.018)).toVar(), inside = smoothstep(1.2, -1.4, edge).toVar(), begun = smoothstep(-3, 1.5, aft).toVar(), young = exp(max(aft, 0).div(-21)).mul(pace).toVar(), old = exp(max(aft, 0).div(-42)).mul(smoothstep(BEHIND, BEHIND * 0.55, aft)).toVar();
       const jets = exp(pow(side.sub(4.4).div(min(max(aft, 0).mul(0.09).add(2.1), 5)), 2).negate()).toVar();
-      const white = covered(young.mul(jets.mul(0.7).add(0.62)), boil).mul(begun).mul(inside).toVar();
+      const white = covered(exp(max(aft, 0).div(-38)).mul(pace).mul(jets.mul(0.55).add(0.72)), boil).mul(begun).mul(inside).toVar();
       // Milky with air, and green blue, as the light comes back from the bubbles.
       const milk = begun.mul(inside).mul(max(young, old.mul(0.55))).toVar();
       // Slush: ground ice in torn streaks that pulls itself together the older it gets.

@@ -36,9 +36,9 @@ const OPEN = [[0, 1, 5], [0, -1, 5], [0.75, -1, 6]] as const;
 
 /** The light of a lamp of the plan. The narrow beams show in the cold air; those of the ship look slowly around, and that of the lighthouse goes round. */
 const lightOf = (l: Lamp, n: number): Shine => ({
-  // A lamp on a flag pole must not burn a hole in its flag.
-  at: [l.x, l.y + (l.kind === 'ramp' ? 0.7 : 0), l.z], colour: l.colour, strength: l.kind === 'ramp' ? 2.5 : l.strength, reach: l.reach, ...(l.to ? { aim: l.to, cone: l.cone ?? 0.85 } : {}),
-  ...(l.kind === 'search' ? { beam: 1.7, sweep: [0.2, 17 + (n % 2) * 6, (n % 2) * 0.5] as const, halo: 5 } : l.kind === 'beacon' ? { aim: [1, -0.03, 0] as const, cone: 0.05, beam: 1.2, turns: 12, halo: 5 } : l.kind === 'flood' ? {} : { halo: 0.5 + l.size * 4 }),
+  at: [l.x, l.y, l.z], colour: l.colour, strength: l.strength, reach: l.reach, ...(l.to ? { aim: l.to, cone: l.cone ?? 0.85 } : {}),
+  // A lamp on a flag pole would burn a hole in the flag beside it, so it is only seen.
+  ...(l.kind === 'ramp' ? { faint: true, halo: 1.1 } : l.kind === 'search' ? { beam: 1.7, sweep: [0.2, 17 + (n % 2) * 6, (n % 2) * 0.5] as const, halo: 5 } : l.kind === 'beacon' ? { aim: [1, -0.03, 0] as const, cone: 0.05, beam: 1.2, turns: 12, halo: 5 } : l.kind === 'flood' ? {} : { halo: 0.5 + l.size * 4 }),
 });
 
 let objects: Objects | null = null;
