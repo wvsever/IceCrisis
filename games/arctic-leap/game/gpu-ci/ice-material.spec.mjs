@@ -57,6 +57,7 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       ['proxy', 'high', 16],
       ['proxy', 'high', 16, 'no-crystals', { crystalDetail: false }],
       ['pressure', 'high', 4],
+      ['pressure', 'high', 4, 'legacy-dry-snow', { wetSnowResponse: false }],
       ['pressure', 'high', 4, 'paw', {}, 'paw'],
       ['pressure', 'high', 4, 'paw-no-compression', { contactCompression: false }, 'paw'],
       ['pressure', 'high', 4, 'other-level', {}, 'other-level'],
@@ -68,6 +69,7 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
         ['history', 'low', 7, history, {}, 'none', status.historySeeds[history]],
         ['history', 'low', 7, history + '-neutral', { floeHistory: false }, 'none', status.historySeeds[history]],
       ]),
+      ['history', 'low', 7, 'legacy-wet-snow', { wetSnowResponse: false }, 'none', status.historySeeds.washed],
       ['waterline', 'low', 4, 'wet-start', {}, 'none', 123, { time: 0 }],
       ['waterline', 'low', 4, 'wet-later', {}, 'none', 123, { time: 1.7, reuse: true }],
       ['waterline', 'low', 4, 'wet-reset', {}, 'none', 123, { time: 0, reuse: true }],
@@ -131,6 +133,14 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       expect(active.triangles).toBe(neutral.triangles);
     }
     expect(new Set(['drifted', 'swept', 'soiled', 'washed'].map(history => receipts.get('history-low-7-' + history).pixelHash)).size).toBe(4);
+    // Wet-snow optical response changes washed snow but not a neutral dry
+    // coupon. This isolates the new response from the existing wash history.
+    const washedSnow = receipts.get('history-low-7-washed');
+    const legacyWetSnow = receipts.get('history-low-7-legacy-wet-snow');
+    expect(washedSnow.pixelHash, 'wet snow response must affect rendered pixels').not.toBe(legacyWetSnow.pixelHash);
+    expect(washedSnow.draws).toBe(legacyWetSnow.draws);
+    expect(washedSnow.triangles).toBe(legacyWetSnow.triangles);
+    expect(receipts.get('pressure-high-4-legacy-dry-snow').pixelHash, 'dry snow must remain invariant').toBe(untouched.pixelHash);
     // Same material instance follows the shared wave clock and can rewind
     // deterministically. Disabled and above-water controls must be invariant.
     const water = variant => receipts.get('waterline-low-4-' + variant);
