@@ -1,4 +1,5 @@
 import type { WebGPURenderer } from 'three/webgpu';
+import type { HdrTargetReport } from './hdr-target-accounting';
 import { Recent, type Drawn, type Report } from './stats';
 import { FrameCadence, type FrameCadenceReport } from './frame-cadence';
 import { WebGPUFrameTiming } from './webgpu-frame-timing';
@@ -7,6 +8,7 @@ import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
 
 const nothing = (): Drawn => ({ calls: 0, triangles: 0 });
 
+export interface TargetAccountingReport { presentation: HdrTargetReport | null; reflection: HdrTargetReport | null }
 export interface NodeCoatReport { shellLayers: number; shellBudget: number; locks: number }
 /** The mirror image on the water: size, pictures drawn so far, and what they show: the scene itself, or simplified stand-ins that are counted. */
 export type NodeReflectionReport = { dimensions: readonly [number, number]; passes: number } & ({ source: 'scene' } | { source: 'proxies'; proxies: number; visibleProxies: number; triangles: number })
@@ -31,7 +33,8 @@ export class NodeStats {
   private drawing = false;
   constructor(private readonly renderer: WebGPURenderer, private readonly quality: string,
     private readonly coatReport: () => NodeCoatReport | null = () => null,
-    private readonly reflectionReport: () => NodeReflectionReport | null = () => null, private readonly share: () => number = () => 1) {
+    private readonly reflectionReport: () => NodeReflectionReport | null = () => null, private readonly share: () => number = () => 1,
+    private readonly targets: () => TargetAccountingReport = () => ({ presentation: null, reflection: null })) {
     renderer.info.autoReset = false;
     // Three draws a shadow map from inside the first picture that needs it, so a picture within a picture is a shadow.
     this.render = renderer.render;
@@ -80,10 +83,10 @@ export class NodeStats {
   }
   shadowTracking(value: ShadowTrackingDiagnostics) { this.shadowFocus = value; }
   /** `share` is the part of the full width and height that the scene is drawn at. */
-  report(): Report & { nodeCoat: NodeCoatReport | null; nodeReflection: NodeReflectionReport | null; share: number; frameCadence: FrameCadenceReport } {
+  report(): Report & { nodeCoat: NodeCoatReport | null; nodeReflection: NodeReflectionReport | null; share: number; frameCadence: FrameCadenceReport; targetAccounting: TargetAccountingReport } {
     const { width, height } = this.renderer.domElement;
     return structuredClone({ renderer: 'WebGPU',
-      nodeCoat: this.coatReport(), nodeReflection: this.reflectionReport(), share: this.share(), quality: this.quality, width, height, pixelRatio: this.renderer.getPixelRatio(),
+      targetAccounting: this.targets(), nodeCoat: this.coatReport(), nodeReflection: this.reflectionReport(), share: this.share(), quality: this.quality, width, height, pixelRatio: this.renderer.getPixelRatio(),
       frame: this.frames.spread(), frameCadence: this.frames.report(), cpu: this.cpu.spread(), webgpuTiming: this.timing.report(),
       ...(this.startup ? { webgpuStartup: this.startup } : {}),
       ...(this.shadowFocus ? { shadowTracking: this.shadowFocus } : {}),

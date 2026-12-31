@@ -12,6 +12,10 @@ type Reservation = { bytes: number; buffer?: GPUBuffer; node?: ComputeNode };
 export class ComputeBudget {
   private used = 0;
   private high = 0;
+  private reservations = 0;
+  private releases = 0;
+  private cumulativeReservedBytes = 0;
+  private cumulativeReleasedBytes = 0;
   constructor(readonly limit: number) {
     if (!Number.isSafeInteger(limit) || limit < 4) throw new RangeError('Invalid compute budget');
   }
@@ -19,14 +23,20 @@ export class ComputeBudget {
     if (!Number.isSafeInteger(bytes) || bytes < 4 || bytes % 4 || bytes > this.limit - this.used)
       throw new RangeError('Compute allocation exceeds budget or alignment');
     this.used += bytes;
+    this.reservations++;
+    this.cumulativeReservedBytes += bytes;
     this.high = Math.max(this.high, this.used);
   }
   release(bytes: number) {
     if (!Number.isSafeInteger(bytes) || bytes < 4 || bytes % 4 || bytes > this.used)
       throw new RangeError('Invalid compute release');
     this.used -= bytes;
+    this.releases++;
+    this.cumulativeReleasedBytes += bytes;
   }
   snapshot() { return { limit: this.limit, reservedBytes: this.used, peakReservedBytes: this.high }; }
+  activity() { return { reservations: this.reservations, releases: this.releases,
+    cumulativeReservedBytes: this.cumulativeReservedBytes, cumulativeReleasedBytes: this.cumulativeReleasedBytes }; }
 }
 
 export function checkDispatch(groups: readonly number[], limit: number) {
@@ -90,7 +100,15 @@ export class NativeCompute {
       indirectDispatch: true, indirectDraw: true };
   }
   snapshot() {
-    return { phase: this.phase, ...this.budget.snapshot(), resourceCount: this.resources.size,
+    let ownedBufferBytes = 0, declaredTslBytes = 0, ownedBuffers = 0, tslRegistrations = 0;
+    for (const entry of this.resources.values()) {
+      if (entry.buffer) { ownedBufferBytes += entry.bytes; ownedBuffers++; }
+      else { declaredTslBytes += entry.bytes; tslRegistrations++; }
+    }
+    const isolatedProbeBytes = this.timestampResources ? 32 : 0;
+    return { resourceAccounting: { kind: 'logical-reservations' as const, ownedBufferBytes, declaredTslBytes,
+      ownedBuffers, tslRegistrations, isolatedProbeBytes, ...this.budget.activity(), actualResidentBytes: null },
+      phase: this.phase, ...this.budget.snapshot(), resourceCount: this.resources.size,
       submissions: this.submissions, tslDispatches: this.tslDispatches,
       lastCpuSubmitMs: this.lastCpuSubmitMs, profiling: this.profile.report(), uncapturedErrors: this.errorCount, lastError: this.lastError };
   }
