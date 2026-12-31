@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from security import (Candidate, Denied, Git, Push, authorize_cancel,
                       authorize_execution, check_dispatch_mapping, inspect_history,
-                      replay_decision, verify_identity)
+                      preflight, replay_decision, verify_identity)
 
 REQUEST_ID = "rf-8e4c40ab-5703-4ba5-8a7b-8bc0f264a387"
 REF = "refs/heads/remote-factory/requests/test-session"
@@ -158,6 +158,70 @@ class SecurityTests(unittest.TestCase):
                 replay_decision(changed, c)
         with self.assertRaisesRegex(Denied, "CANCELLATION_NOT_ENABLED"):
             authorize_cancel(c, c)
+
+    def preflight_for(self, tip, event=None, event_sha=None, tracking=True):
+        if tracking:
+            self.git("update-ref", "refs/remotes/origin/" + REF.removeprefix("refs/heads/"), tip)
+        self.git("switch", "main")
+        with patch("security.APPROVED_IDENTITIES", frozenset({(123, "fixture", 456)})):
+            return preflight(Git(self.root), self.main, event or self.event(tip),
+                             event_sha or tip)
+
+    def test_combined_preflight_is_not_authority(self):
+        tip = self.add_request()
+        decision = self.preflight_for(tip)
+        self.assertEqual(decision.code, "PREFLIGHT_VALID_EXECUTOR_DISABLED")
+        self.assertEqual(decision.observed_tip, tip)
+        self.assertFalse(decision.dispatch_enabled)
+        self.assertEqual(decision.candidates[0].request_commit, tip)
+        self.assertEqual(decision.audit()["actor_id"], 123)
+        with self.assertRaisesRegex(Denied, "EXECUTOR_DISABLED"):
+            authorize_execution(decision)
+
+    def test_combined_preflight_rejects_mismatched_event_sha(self):
+        tip = self.add_request()
+        decision = self.preflight_for(tip, event_sha=self.main)
+        self.assertEqual(decision.code, "EVENT_SHA_MISMATCH")
+        self.assertEqual(decision.candidates, ())
+
+    def test_combined_preflight_rejects_moved_tip(self):
+        tip = self.add_request()
+        decision = self.preflight_for(self.main, event=self.event(tip), event_sha=tip)
+        self.assertEqual(decision.code, "REQUEST_TIP_MOVED")
+        self.assertFalse(decision.dispatch_enabled)
+
+    def test_combined_preflight_rejects_missing_tracking(self):
+        tip = self.add_request()
+        decision = self.preflight_for(tip, tracking=False)
+        self.assertEqual(decision.code, "GIT_OBJECT_UNAVAILABLE")
+        self.assertEqual(decision.candidates, ())
+
+    def test_combined_preflight_redacts_invalid_ref(self):
+        tip = self.add_request()
+        decision = self.preflight_for(tip, event=replace(self.event(tip), ref="bad\nref"))
+        self.assertEqual(decision.code, "INVALID_REQUEST_REF")
+        self.assertIsNone(decision.audit()["ref"])
+
+    def test_combined_preflight_rejects_unknown_actor(self):
+        tip = self.add_request()
+        decision = self.preflight_for(tip, event=replace(self.event(tip), sender_id=999))
+        self.assertEqual(decision.code, "IDENTITY_NOT_ALLOWLISTED")
+        self.assertEqual(decision.candidates, ())
+
+    def test_combined_preflight_rejects_missing_event_flags(self):
+        tip = self.add_request()
+        decision = self.preflight_for(tip, event=replace(self.event(tip), forced=None))
+        self.assertEqual(decision.code, "INVALID_EVENT")
+
+    def test_trusted_base_request_namespace_rejected(self):
+        self.git("switch", "main")
+        self.write("factory-requests/existing.json", b"{}")
+        self.main = self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", self.main)
+        self.git("switch", "-c", "fixture-new")
+        self.request["baseCommit"] = self.main
+        tip = self.add_request()
+        self.assertEqual(self.preflight_for(tip).code, "BASE_REQUEST_NAMESPACE")
 
     def test_fixed_mapping(self):
         resolved = dict(gameCommit=self.main, selectionCommit=self.main,
