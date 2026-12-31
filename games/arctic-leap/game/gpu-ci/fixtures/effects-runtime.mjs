@@ -176,6 +176,13 @@ async function initialize() {
     await renderer.compileAsync(scene, camera);
     return compute.snapshot();
   });
+  window.inspectNativeBursts = () => checked(async () => {
+    if (!computedBursts) throw Error('Native burst experiment not enabled');
+    const data = new Float32Array(await renderer.getArrayBufferAsync(computedBursts.storageAttribute));
+    let occupied = 0;
+    for (let i = 0; i < computedBursts.capacity; i++) if (data[i * 16 + 7] > 0) occupied++;
+    return { occupied, finite: data.every(Number.isFinite), bytes: data.byteLength, allZero: data.every(v => v === 0) };
+  });
   window.seedNativeSplash = (count = 1) => {
     effects.reset();
     for (let i = 0; i < count; i++)
