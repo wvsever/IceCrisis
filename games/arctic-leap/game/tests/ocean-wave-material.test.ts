@@ -42,3 +42,33 @@ test('TSL wave material constructs independent node graphs without allocating a 
     a.setTime(2); b.setTime(0); a.setTime(0);
   } finally { a.material.dispose(); b.material.dispose(); }
 });
+
+// CPU witness for the product rule used by oceanFadedSwellNode. The radial
+// derivative is undefined at the exact origin; the node uses a finite convention.
+test('macro swell slope and crest height decay with distance from a translated mesh origin', () => {
+  const ox = 8, oz = -12, t = 3.75;
+  const maxHeight = SWELL_COMPONENTS.reduce((a, w) => a + Math.abs(w.amplitude), 0);
+  const maxSlope = SWELL_COMPONENTS.reduce((a, w) => a + Math.abs(w.amplitude) * Math.hypot(w.kx, w.kz), 0);
+  for (const r of [0, 0.00001, 0.1, 5, 50, 250, 1000]) {
+    for (const angle of [0, 0.9, 2.8]) {
+      const x = ox + r * Math.cos(angle), z = oz + r * Math.sin(angle);
+      const dx = x - ox, dz = z - oz, radius = Math.hypot(dx, dz);
+      const h = swellAt(x, z, t), fade = Math.exp(-radius * SWELL_FADE);
+      let sx = 0, sz = 0;
+      for (const w of SWELL_COMPONENTS) {
+        const g = w.amplitude * Math.cos(w.kx * x + w.kz * z - w.omega * t);
+        sx += g * w.kx; sz += g * w.kz;
+      }
+      sx = fade * (sx - h * SWELL_FADE * dx / Math.max(radius, 0.0001));
+      sz = fade * (sz - h * SWELL_FADE * dz / Math.max(radius, 0.0001));
+      expect(Number.isFinite(sx) && Number.isFinite(sz)).toBe(true);
+      expect(Math.abs(waterSurfaceAt(x, z, t, ox, oz))).toBeLessThanOrEqual(maxHeight * fade + 1e-12);
+      expect(Math.hypot(sx, sz)).toBeLessThanOrEqual((maxSlope + maxHeight * SWELL_FADE) * fade + 1e-12);
+      if (r >= 0.1) {
+        const e = 0.00001;
+        expect(sx).toBeCloseTo((waterSurfaceAt(x+e,z,t,ox,oz)-waterSurfaceAt(x-e,z,t,ox,oz))/(2*e), 7);
+        expect(sz).toBeCloseTo((waterSurfaceAt(x,z+e,t,ox,oz)-waterSurfaceAt(x,z-e,t,ox,oz))/(2*e), 7);
+      }
+    }
+  }
+});

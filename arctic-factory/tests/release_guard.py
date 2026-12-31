@@ -32,6 +32,17 @@ FACTORY_REFERENCE = re.compile(rb"arctic[-_]factory", re.IGNORECASE)
 # '../../**' or publicDir: '../..' would pull the Factory in without naming it.
 CLIMBING_GLOB = re.compile(r"""['"`]((?:\.\./)+[^'"`*\n]*)\*""")
 PUBLIC_DIRECTORY = re.compile(r"""\bpublicDir\s*:\s*['"`]([^'"`\n]+)['"`]""")
+# Pictures made by runtime/panorama.mjs that the owner allows in a game. Exactly these bytes, at exactly these places.
+# The decision is recorded in games/arctic-leap/docs/owner-approved-models.md. Only the owner may add to this list.
+BACKDROPS = "games/arctic-leap/game/public/backdrops/"
+BUILT = re.compile(r"^games/arctic-leap/game/(?:dist|dist-staged/(?:dev|tst))/backdrops/")  # builds of that game, never committed
+APPROVED = {
+    BACKDROPS + "fjord-daylight.webp": "2a7424ef7f65aebe6bc2c2190c65d03c117b19b5ccecb61a9d044c1582dca65c",
+    BACKDROPS + "fjord-overcast.webp": "7f3b89da1ffc1a00816af7eb2e9a60811f9d8a01ec84b2c71540054f604fb277",
+    BACKDROPS + "fjord-golden-hour.webp": "80450ad05591aa6b065026b67562def5430131922f6b7ab89421316d5960e1cb",
+    BACKDROPS + "fjord-aurora.webp": "39b2f67aecc76adf6f5bc93b3c3df5d3f4c5cae7834b56bcbc5e589643cd2ada",
+    BACKDROPS + "fjord-land.png": "7410e29443a5ce9ae2bb8925caf203f7e5fae45bfa4c011ae17a20ce0f204e33",
+}
 LEGACY_WEBGL = re.compile(
     r"\bWebGL1?Renderer\b|\bWebGL(?:Cube|3D|Array)?RenderTarget\b|\b(?:Raw)?ShaderMaterial\b|\bonBeforeCompile\b"
     r"|\bShaderChunk\b|\bEffectComposer\b|\bgetContext\(\s*['\"`](?:experimental-)?webgl"
@@ -59,7 +70,7 @@ def reaches(target: Path, factory: Path) -> bool:
 
 
 def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: frozenset[str] = INSTALLED) -> list[str]:
-    """Nothing in games/ may name, import, link to or carry Arctic Factory content.
+    """Nothing in games/ may name, import, link to or carry Arctic Factory content, except the files in APPROVED.
 
     `known` maps the SHA-256 of Factory files to their names. Markdown is not packaged, so only its bytes are compared.
     """
@@ -82,9 +93,14 @@ def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: fro
             problems.append(f"{name}: not a regular file")
             continue
         data = path.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        if name.startswith(BACKDROPS) and APPROVED.get(name) != digest:
+            problems.append(f"{name}: not a file that the owner approved")
+        elif digest in APPROVED.values() and APPROVED.get(BUILT.sub(BACKDROPS, name)) != digest:
+            problems.append(f"{name}: an approved picture in another place")
         if len(relative.parts) > 1:
             scanned[relative.parts[0]] += 1
-        if known and (origin := known.get(hashlib.sha256(data).hexdigest())):
+        if known and (origin := known.get(digest)):
             problems.append(f"{name}: has the same bytes as Factory file {origin}")
         if path.suffix.lower() == ".md":
             continue
@@ -162,7 +178,7 @@ def line(data: bytes, offset: int) -> int:
     return data.count(b"\n", 0, offset) + 1
 
 
-GAMES = "games are free of Arctic Factory content"
+GAMES = "games carry no Arctic Factory content but the approved pictures"
 CHECKS = {
     GAMES: check_games,
     "development/ and assets/ hold only README.md": check_lanes,

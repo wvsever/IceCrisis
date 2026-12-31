@@ -72,13 +72,13 @@ class BuiltAsset:
             nodes[item["lod"]] = read_nodes(self.directory / name)
         if sorted(self.glb) != list(range(len(self.glb))) or not self.glb:
             raise ContractError(f"{self.directory}: LOD files must cover levels 0 to n without gaps")
-        self.parts = self._parts(nodes)
         self.materials = sorted({node["material"] for level in nodes.values() for node in level.values()})
+        self.parts = self._parts(nodes)
         self.bounds = union([part["lods"][0]["bounds"] for part in self.parts])
 
     def _parts(self, nodes: dict[int, dict[str, dict[str, Any]]]) -> list[dict[str, Any]]:
         parts, scale = [], pixel_scale(1080, 50)
-        for entry in sorted(self.meta.get("tiles") or self.meta.get("floes"), key=lambda item: item["part"]):
+        for entry in sorted(self.meta.get("tiles") or self.meta.get("floes") or self.meta["parts"], key=lambda item: item["part"]):
             errors = [lod["geometricErrorMetres"] for lod in entry["lods"]] if "lods" in entry else entry["geometricErrorMetres"]
             lods, start = [], 0
             for level, error in enumerate(errors):
@@ -119,6 +119,7 @@ class BuiltMaterials:
             if self.meta.get(field) != expected:
                 raise ContractError(f"{self.directory}: {field} is {self.meta.get(field)!a}, expected {expected!a}")
         self.names = sorted(item["name"] for item in self.meta["materials"])
+        self.order = [item["name"] for item in sorted(self.meta["materials"], key=lambda item: item.get("surfaceIndex", 0))]
         self.roles = {"materials.json": "material-table"}
         for material in self.meta["materials"]:
             for record in material["maps"].values():

@@ -19,7 +19,18 @@ xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package PACKAGE --out
 
 `capture.mjs` takes `--cameras a,b`, `--profiles a,b` or `--cases camera:profile,...` (default: every pair), `--backend webgpu|webgl2`, `--threshold PIXELS` (only for instances whose descriptor has no LOD policy), `--timeout SECONDS`, `--no-build` and `--hardware` (visible browser, no software flags). Each case gives `<camera>--<profile>.png` and `.json`; `captures.json` lists them. The exit code is 1 for a wrong backend, any page or GPU error, an external request, a missing or duplicate case, a wrong size, a corrupt or blank image, or a page built from another commit. The output directory must be empty. `AF_COMMIT` overrides `git rev-parse HEAD`; `workingTreeDirty` in the receipt says whether runtime/ had uncommitted changes. `packageProducer` lists the commits that produced the package's revisions and whether any came from a modified worktree. `--no-build` reuses `dist/` and refuses at once if `dist/af-build.json` names another commit.
 
-`panorama.mjs` draws the scene in every direction from one point: `colour.png` (light without haze, sRGB-encoded after division by `range`), `data.png` (red: horizontal distance, green: share of land), a lossy `colour.webp` and a receipt. `--ring N` surrounds the eye with N turned copies of the scene. The [game preview](../preview/README.md) uses it.
+`panorama.mjs` draws the scene in every direction from one point: `colour.png` (light without haze, sRGB-encoded after division by `range`), `data.png` (red: horizontal distance, green: share of land), a lossy `colour.webp` and a receipt. `--ring N` surrounds the eye with N turned copies of the scene. `--white LUX` sets which illuminance becomes 1; by default that of the sun.
+
+The backdrop of Arctic Leap is made of four of these pictures, all with `--eye 0,3,4500 --ring 3`: an eye on the open sea 3.5 km outside the fjord mouth, and three copies of the landscape around it. The land keeps its place in all of them, and each sun stands where the game has it.
+
+| Light | Arguments |
+| --- | --- |
+| daylight | `--sun-azimuth 117` |
+| overcast | `--profile neutral-overcast --sun-azimuth 117 --sun-elevation 28.65 --white 45000` |
+| golden-hour | `--profile golden-hour --sun-azimuth 117 --sun-elevation 8.02` |
+| aurora | `--sun-azimuth 65.43 --sun-elevation 13.46`; the game gives it the colour of its moon |
+
+`colour.webp` becomes `fjord-<light>.webp`. `data.png` is the same for every light, because only the light differs, and becomes `fjord-land.png`. The game accepts only the files that the owner approved, see [release_guard.py](../tests/release_guard.py).
 
 `node tests/from-producer.mjs --geometry DIR --materials DIR --out DIR` wraps raw producer output in provisional descriptors for an interface check. Its output is not an asset revision.
 
@@ -36,7 +47,7 @@ AF-LANDSCAPE-001/<revision>/descriptor.json    scene descriptor, schemas/scene.s
 
 The loader recomputes every descriptor identity and the size and SHA-256 of every file before use. It refuses other origins, redirects, unsafe paths, unknown versions, undeclared or cyclic dependencies, two revisions of one asset, GLB files with URIs or extensions, every stage but DEV, and every release build. TST is refused too: receipts are checked by the build side, not in the browser.
 
-The scene needs exactly one file with role `material-table` (materials.json); map paths are relative to it. Geometry comes from `geometry.parts[].lods[]` (`file`, `node`, `geometricErrorMetres`).
+The scene needs one file with role `material-table` (materials.json) for the landscape, and a second one for the surfaces if it has structures; map paths are relative to each. Geometry comes from `geometry.parts[].lods[]` (`file`, `node`, `geometricErrorMetres`).
 
 ## API
 
@@ -62,6 +73,7 @@ runtime.dispose();
 - Rock: one tile set at 0.21, 1, 5.3 and 23 times its size, added rather than cross-faded. The small octave fades in below 55 m; the two large ones fade in with distance, because enlarged bands on near ground look like motion blur. Talus shows angular stones at three sizes instead of strata. The triangles' own face normal is mixed in, fully where it leans away from the vertex normal, so breaks stay sharp. All of this is shading only: it casts no shadows and does not change silhouettes.
 - Snow edges: mask R is thresholded against world-space noise, so edges do not depend on vertex spacing.
 - Glacial ice: mask A drives colour. Below about 0.3 it is debris, near 0.4 grey-white crust, towards 1 blue ice. Dark mask G (clefts) and thin veins lengthen the light path, which is what turns ice blue. Conchoidal flakes at three sizes, melt scallops, flutes and layers are procedural normals and tones. Debris is thresholded against streaks and single stones, so moraines fray at the edge.
+- Structures (`structure.js`): everything built shares one material, so a house or ship is one draw. Its nine surfaces are layers of two texture arrays, chosen per vertex by mask A. `_AFTINT` paints them; wear bares the material below along the `paint` map. Glass and snow need no maps. Paint chips and board grain fade to their mean with distance instead of flickering. Calculated memory of the two arrays at 1024 px: about 100 MB.
 - `createCellTexture` in `noise.js` makes the stone and flake maps on the CPU at start-up.
 - Water: planar mirror pass at half resolution, filtered over the spread of wave slopes with eight taps. Only waves longer than about a metre bend the image; shorter ones blur it, because folding it over and over drew rings round every shape. three's `reflector()` is not used because its clip plane does not support reversed depth.
 - LOD: the descriptor's policy is obeyed. `distance` compares its switch distances with the distance to the instance's bounding box; `fixed` names the level. `threshold` pixels (default 1) of projected error decide only for an instance without a policy. The receipt lists level, policy, distance and projected error per instance and a count per asset (`lod.summary`). The distances are metres, so a narrow lens or a taller image than the composer's reference (1080 lines, 50°) sees more error than the policy's budget.

@@ -9,6 +9,7 @@ import { placePack } from '../world/pack';
 import { decorate, type FarBerg } from '../world/decoration';
 import { airAt, BERG_AIR } from './film';
 import { createPanorama } from './panorama';
+import { createBackdrop, type Backdrop } from './backdrop';
 import type { NodeScene } from './node-scene';
 import { PackIce } from './pack-ice';
 import { brokenIce, iceVariant, ICE_VARIANTS } from './brash-ice';
@@ -49,10 +50,10 @@ export class Scenery {
   private readonly nodeCull?: InstanceType<NodeScene['SceneryCullCamera']>;
 
   /** Explicit opt-in; callers must use WebGPURenderer, including its WebGL backend. */
-  constructor(course: Course, quality: Quality, assets: AssetLibrary, light: LightProfile = DAYLIGHT, nodes?: NodeScene) {
+  constructor(course: Course, quality: Quality, assets: AssetLibrary, light: LightProfile = DAYLIGHT, nodes?: NodeScene, backdrop?: Backdrop | null) {
     const plan = decorate(course), level = SCENERY[quality.name];
     if (nodes) this.nodeCull = new nodes.SceneryCullCamera();
-    const land = createPanorama(plan.horizon, level.columns, light);
+    const land = backdrop ? createBackdrop(backdrop, light) : createPanorama(plan.horizon, level.columns, light);
     this.land = land;
     if (nodes) {
       const original = land.material;

@@ -9,7 +9,8 @@ CT = {5121: np.dtype("<u1"), 5123: np.dtype("<u2"), 5125: np.dtype("<u4"), 5126:
 NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 MATERIALS = {   # neutral preview factors; runtime PBR sets replace them by name
     "af-rock": ([0.26, 0.235, 0.21, 1], 0.92), "af-snow": ([0.86, 0.88, 0.91, 1], 0.85),
-    "af-sea-ice": ([0.72, 0.79, 0.83, 1], 0.55), "af-glacial-ice": ([0.60, 0.74, 0.82, 1], 0.45)}
+    "af-sea-ice": ([0.72, 0.79, 0.83, 1], 0.55), "af-glacial-ice": ([0.60, 0.74, 0.82, 1], 0.45),
+    "af-structure": ([0.45, 0.45, 0.45, 1], 0.7)}
 
 
 class GlbError(ValueError):
@@ -53,6 +54,8 @@ def write_glb(meshes, path=None):
                  "TEXCOORD_0": add(m.uvs, 5126, "VEC2", 34962)}
         if m.colors is not None:
             attrs["_AFMASK"] = add(m.colors, 5121, "VEC4", 34962, normalized=True)
+        if m.tints is not None:
+            attrs["_AFTINT"] = add(m.tints, 5121, "VEC4", 34962, normalized=True)
         idx = m.indices.reshape(-1)
         ct = 5123 if len(m.positions) < 65535 else 5125
         prim = {"attributes": attrs, "indices": add(idx, ct, "SCALAR", 34963),
@@ -131,7 +134,8 @@ def read_glb(source):
         pos, acc = arr(at["POSITION"], "VEC3")
         m = Mesh(pos, arr(at["NORMAL"], "VEC3")[0], arr(at["TEXCOORD_0"], "VEC2")[0],
                  arr(prim["indices"], "SCALAR")[0], doc["materials"][prim["material"]]["name"],
-                 arr(at["_AFMASK"], "VEC4")[0] if "_AFMASK" in at else None, node["name"], node.get("extras", {}))
+                 arr(at["_AFMASK"], "VEC4")[0] if "_AFMASK" in at else None, node["name"], node.get("extras", {}),
+                 arr(at["_AFTINT"], "VEC4")[0] if "_AFTINT" in at else None)
         m.declared_bounds = [acc.get("min"), acc.get("max")]
         meshes.append(m)
     return meshes
@@ -142,7 +146,8 @@ def validate(meshes, min_area=1e-7):
     bad = []
     for m in meshes:
         n = len(m.positions)
-        if not (len(m.normals) == len(m.uvs) == n and (m.colors is None or len(m.colors) == n)):
+        if not (len(m.normals) == len(m.uvs) == n and (m.colors is None or len(m.colors) == n)
+                and (m.tints is None or len(m.tints) == n)):
             bad.append(f"{m.name}: attribute counts differ"); continue
         if not all(np.isfinite(a).all() for a in (m.positions, m.normals, m.uvs)):
             bad.append(f"{m.name}: non-finite data"); continue
@@ -158,6 +163,8 @@ def validate(meshes, min_area=1e-7):
             bad.append(f"{m.name}: {k} degenerate triangles")
         if m.material not in MATERIALS:
             bad.append(f"{m.name}: unknown material {m.material}")
+        if (m.material == "af-structure") != (m.tints is not None):
+            bad.append(f"{m.name}: af-structure and tints belong together")
         b = getattr(m, "declared_bounds", None)
         if b is not None and (b[0] is None or not (np.allclose(b[0], m.positions.min(0), atol=1e-3)
                                                    and np.allclose(b[1], m.positions.max(0), atol=1e-3))):

@@ -39,6 +39,28 @@ Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file
 - **Floe placement:** rotate by yaw about +Y, scale uniformly, then translate to (x, 0, z). No floe enters the 85 m either side of the centreline.
 - **Reproducibility:** repeated runs give identical bytes with the same NumPy build on the same machine. NumPy 2.5.3 and Blender's 1.26.4 do not match each other, so pin the interpreter that makes a revision.
 
+## Structures (AF-HOUSE-001, AF-PLATFORM-001, AF-SHIP-001, AF-PROP-001)
+
+```
+python -m af_producer.structures --profile fixture|full --out DIR [--asset AF-SHIP-001] [--part trawler]
+python -m af_producer.structures.textures --profile fixture|full --out DIR
+python -m unittest af_producer.tests.test_structures
+python ../scenes/preview_structures.py --out DIR --part trawler [--views front34,near] [--light golden-hour]
+```
+
+| Module | Role |
+| --- | --- |
+| `structures/kit.py` | `Kit`: boxes, pipes, lofts, roofs and frames with UVs in metres, surface, paint and wear |
+| `structures/houses.py`, `platforms.py`, `ships.py`, `ships_hull.py`, `props.py`, `ground.py` | One function per part, listed in `PARTS` |
+| `structures/build.py` | Levels of detail, baked occlusion, settled snow, measured errors, GLB and JSON |
+| `structures/surfaces.py`, `textures.py`, `textures_recipes.py` | The surface order and the tile sets of AF-MATERIAL-002 |
+| `structures/yard.py` | The review islet |
+
+- **Add a part:** write `def name(k)`, add a `Part` to `PARTS`, and look at it with `preview_structures.py`, which renders single parts in the real runtime.
+- **Levels:** a part function runs once per level and draws less when `k.detail` is 1 or 2. `k.rand(key)` depends on the key only, so the levels agree.
+- **Snow, wetness and occlusion** are computed from the finished shape, not drawn by hand.
+- **Known limits:** `platform_gravity` has about 258,000 triangles at LOD0, 3% over its budget. Ships have no propellers. Platform legs end under water, not on the bed.
+
 ## Materials (AF-MATERIAL-001)
 
 ```

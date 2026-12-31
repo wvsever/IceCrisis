@@ -1,3 +1,4 @@
+import { FurMotionHistory, type FurMotionSample, type FurMotionSnapshot } from './fur-motion';
 import { BEAR, DT } from '../simulation/constants';
 import { clamp, lerp } from '../simulation/math';
 import type { BearMode, GameState } from '../simulation/simulation';
@@ -12,6 +13,8 @@ export interface Weathering {
   snow: number;
   /** Loose snow retained by exposed upper fur, 0 to 1. */
   coatSnow: number;
+  /** Optional fixed-tick regional guides; absent at initial/reset state. */
+  motion?: FurMotionSample;
 }
 
 /** Artistic response constants, not measured thermodynamic properties. */
@@ -59,22 +62,25 @@ export interface CoatHistorySnapshot {
   tick: number;
   previous: Weathering;
   current: Weathering;
+  motion?: FurMotionSnapshot;
 }
 
 /** Fixed-tick cosmetic history. Consume each completed simulation tick before its events
  * are overwritten. Rendering only interpolates between the two committed samples. */
 export class CoatHistory {
   private tick = 0;
+  private readonly motion = new FurMotionHistory();
   private current = dryCoat();
   private previous = this.current;
 
   reset(): void {
     this.tick = 0;
+    this.motion.reset();
     this.previous = this.current = dryCoat();
   }
 
   snapshot(): CoatHistorySnapshot {
-    return { tick: this.tick, previous: { ...this.previous }, current: { ...this.current } };
+    return { tick: this.tick, previous: { ...this.previous }, current: { ...this.current }, motion: this.motion.snapshot() };
   }
 
   /** Restore both interpolation endpoints and the exact fixed-tick cursor. */
@@ -82,6 +88,10 @@ export class CoatHistory {
     const { tick, previous, current } = snapshot;
     if (!Number.isSafeInteger(tick) || tick < 0 || current.time !== tick * DT ||
         previous.time !== Math.max(0, tick - 1) * DT) throw Error('invalid coat history cursor');
+    if (snapshot.motion && snapshot.motion.tick !== tick) throw Error('invalid coat motion cursor');
+    if (snapshot.motion) this.motion.restore(snapshot.motion);
+    else if (tick === 0) this.motion.reset();
+    else throw Error('missing nonzero coat motion history');
     this.tick = tick;
     this.previous = { ...previous };
     this.current = { ...current };
@@ -96,7 +106,7 @@ export class CoatHistory {
         splash: state.events.some(event => event.type === 'splash'),
         land: state.events.some(event => event.type === 'land'),
       });
-    if (next === this.current) return false;
+    if (next === this.current || !this.motion.advance(state, next)) return false;
     this.previous = this.current;
     this.current = next;
     this.tick = state.tick;
@@ -109,6 +119,7 @@ export class CoatHistory {
     const a = this.previous, b = this.current;
     return { time: lerp(a.time, b.time, u), mode: u < 1 ? a.mode : b.mode,
       wet: lerp(a.wet, b.wet, u), line: lerp(a.line, b.line, u),
-      snow: lerp(a.snow, b.snow, u), coatSnow: lerp(a.coatSnow, b.coatSnow, u) };
+      snow: lerp(a.snow, b.snow, u), coatSnow: lerp(a.coatSnow, b.coatSnow, u),
+      ...(this.tick > 0 ? { motion: this.motion.sample(u) } : {}) };
   }
 }

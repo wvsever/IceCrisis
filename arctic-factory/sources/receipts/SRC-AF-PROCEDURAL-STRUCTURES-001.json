@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-PROCEDURAL-STRUCTURES-001",
+  "title": "Original procedural structures and their surfaces",
+  "sourceType": "original-procedural",
+  "provider": "IceCrisis Arctic Factory",
+  "product": "Houses, drilling platforms, ships, small scenery, their surface maps and a review islet computed by the Arctic Factory producer from its own code, configuration and seed",
+  "edition": "1",
+  "itemId": null,
+  "url": null,
+  "retrievedOn": null,
+  "artisticSource": true,
+  "geographicClaim": false,
+  "spatial": null,
+  "bytes": null,
+  "sha256": null,
+  "licence": {
+    "name": "Original project work; no public licence has been granted",
+    "version": null,
+    "url": null,
+    "attribution": "IceCrisis Arctic Factory",
+    "modification": "permitted",
+    "redistribution": "unresolved",
+    "obligations": [
+      "Do not present an object as a real building, vessel or installation, or as engineering data."
+    ]
+  },
+  "accessRequirements": "None. No model, drawing, photograph or dataset is read. Generic knowledge of building and ship types informed proportions.",
+  "transformations": [],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "Structures workstream agent, not an owner decision",
+    "decidedOn": "2026-12-30",
+    "rationale": "All geometry and pixels are computed by project code, with no third-party input and no names, logos or liveries of real companies. Covers isolated DEV and TST work only. The owner has not decided on distribution."
+  },
+  "limitations": [
+    "Valid only while the generators read no external model, drawing, texture or photograph.",
+    "Dimensions are plausible, not measured from any real object."
+  ]
+}

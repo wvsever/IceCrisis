@@ -249,7 +249,11 @@ export class BearAnimation {
       wanted.land = 1;
     } else {
       // Walk and run share one phase, and each step covers the ground it should, so the paws do not slide.
-      const moving = clamp(speed / BEAR.walkSpeed, 0, 1), fast = clamp((speed - BEAR.walkSpeed) / (BEAR.runSpeed - BEAR.walkSpeed), 0, 1);
+      // Ground-distance phase already slows the walk at sub-walk speeds.
+      // Blending idle in as well scales planted-paw travel a second time,
+      // causing steady-state sliding. Use the existing temporal crossfade
+      // for starts/stops, but retain the full walk once movement is sustained.
+      const moving = speed > 0 ? 1 : 0, fast = clamp((speed - BEAR.walkSpeed) / (BEAR.runSpeed - BEAR.walkSpeed), 0, 1);
       if (stride === undefined) this.stride += strideOver(speed, elapsed);
       Object.assign(wanted, { idle: 1 - moving, walk: moving * (1 - fast), run: moving * fast });
     }

@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile, join, checkoutHead, environment, resolveCap
 import type { DebugView } from '../src/game';
 import { MODEL_IDS, modelsFor } from '../src/assets/ids';
 import { generateCourse } from '../src/world/generate';
+import { decorate } from '../src/world/decoration';
 import type { Course } from '../src/simulation/course';
 import type { Controls } from '../src/simulation/simulation';
 import { courseProfile } from '../src/world/generate';
@@ -161,7 +162,12 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
   try {
     const cases = validateCapturePlan(settings, run.cases);
     enter('static-assets');
-    const expectedPaths = modelsFor(generateCourse(settings.seed)).flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
+    const plannedCourse = generateCourse(settings.seed);
+    const expectedPaths = modelsFor(plannedCourse).flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
+    // Independent of the browser and its scene witness. Decoration uses
+    // separate random streams, so skipping drift ice cannot change near bergs.
+    const expectedSceneIds = ['polar-bear-cub', ...plannedCourse.floes.map(floe => floe.model),
+      ...plannedCourse.fish.map(() => 'arctic-fish'), ...decorate(plannedCourse, 0).nearBergs.map(() => 'iceberg')];
     // The requested immutable revision must match the owner register, not
     // merely be a syntactically valid but unrelated digest.
     const staged = settings.model.stage === 'DEV' || settings.model.stage === 'TST' ? settings.model.stage : undefined;
@@ -322,7 +328,10 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
               throw Error('Camera batch model binding changed between checkpoints');
             frozen = prior;
           }
-          if (prior.camera?.diagnostic?.view !== item.diagnosticView) {
+          // Use the identical camera-only submission path for every original,
+          // including the first/same-angle frame in a fresh context. This avoids
+          // comparing a startup render with a camera-only redraw.
+          {
             enter('camera-redraw:' + item.id);
             const completed = prior.graphics.gpuFramesCompleted ?? 0;
             await page.evaluate(({ view, tick }) => {
@@ -398,7 +407,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       servedBuild: { buildInventorySha256: frozenBuild.digest, responses: servedResponses },
       limitations: ['Synthetic frame clock; not a performance benchmark', 'Diagnostic views use fixed physical framing and posed landmarks; frustum projection and CPU-side presentation receipts do not prove pixel visibility or calibrated illumination',
         'Successful loaded responses and actual gameplay startup do not establish Factory acceptance or per-mesh GPU visibility'] };
-    await writeRuntimeEvidence(join(run.outputDir, 'capture-run.json'), result, { expectedPaths, sessions: [assetReceipts] }, staged);
+    await writeRuntimeEvidence(join(run.outputDir, 'capture-run.json'), result, { expectedPaths, expectedSceneIds, sessions: [assetReceipts] }, staged);
     completed = true;
     return result;
   } catch (error) {

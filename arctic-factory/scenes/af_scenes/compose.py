@@ -21,6 +21,9 @@ ROOT = Path(__file__).resolve().parents[2]
 PROFILES = ("fixture", "full")
 TERRAIN, GLACIER, SEAICE, MATERIAL, LIGHT = (
     "AF-TERRAIN-001", "AF-GLACIER-001", "AF-SEAICE-001", "AF-MATERIAL-001", "AF-LIGHT-001")
+HOUSES, PLATFORMS, SHIPS, PROPS = STRUCTURES = ("AF-HOUSE-001", "AF-PLATFORM-001", "AF-SHIP-001", "AF-PROP-001")
+YARD, SURFACES = "AF-TERRAIN-002", "AF-MATERIAL-002"
+STRUCTURE_MATERIAL = "af-structure"
 # The glacier is fitted to the synthetic terrain and floes are placed on its water.
 SOURCES = {
     TERRAIN: ("SRC-AF-SYNTHETIC-TERRAIN-001",),
@@ -28,11 +31,15 @@ SOURCES = {
     SEAICE: ("SRC-AF-SYNTHETIC-SEAICE-001", "SRC-AF-SYNTHETIC-TERRAIN-001"),
     MATERIAL: ("SRC-AF-PROCEDURAL-MATERIALS-001",),
     LIGHT: ("SRC-AF-ORIGINAL-LIGHTING-001",),
+    **{asset_id: ("SRC-AF-PROCEDURAL-STRUCTURES-001",) for asset_id in (*STRUCTURES, YARD, SURFACES)},
 }
 TITLES = {
     TERRAIN: "Synthetic Greenland-inspired fjord terrain", GLACIER: "Synthetic tidewater glacier front and tongue",
     SEAICE: "Synthetic sea-ice floes and brash", MATERIAL: "Procedural rock, snow, sea-ice and glacial-ice materials",
     LIGHT: "Lighting recipes for the reference fjord",
+    HOUSES: "Greenlandic and Norwegian timber houses", PLATFORMS: "Offshore drilling platforms", SHIPS: "Moored and anchored ships",
+    PROPS: "Harbour, storage and settlement scenery", YARD: "Review islet for single objects",
+    SURFACES: "Procedural painted wood, steel, concrete and other structure surfaces",
 }
 LICENCE = {"name": "Original project work; no public licence has been granted", "attribution": "IceCrisis Arctic Factory"}
 LIMITATIONS = {
@@ -41,6 +48,10 @@ LIMITATIONS = {
     SEAICE: ["Not a replacement for the approved floe model.", "Freeboard and distribution are artistic estimates."],
     MATERIAL: ["Rock albedo, roughness ranges and most scalars are artistic estimates; materials.json marks them."],
     LIGHT: ["Illuminance, luminance and haze are artistic estimates, not measurements."],
+    **{asset_id: ["Generic original designs; not a real building, vessel or installation, and not engineering data.",
+                  "Static scenery without collision geometry; that belongs to the games."] for asset_id in STRUCTURES},
+    YARD: ["Review ground only; not part of any landscape."],
+    SURFACES: ["Colours, wear and roughness are artistic estimates."],
 }
 VIEW_DISTANCES = "Intended view distances put the measured LOD error at one pixel for 1080 lines and a 50 degree field of view."
 DIRTY = "Built from a worktree with uncommitted changes, so the recorded commit does not identify the exact input."
@@ -108,25 +119,71 @@ def place_floes(layout: dict[str, Any], seaice: BuiltAsset, terrain_meta: dict[s
     return placed
 
 
+def place_structures(layout: dict[str, Any], assets: dict[str, BuiltAsset], built: Path, ground: str) -> list[dict[str, Any]]:
+    """Fixed heights as given; "ground" is the highest LOD0 ground under the footprint, "beside" the level of another part."""
+    spec, surface, placed = layout["structures"], None, []
+    for item in spec["placements"]:
+        asset = assets.get(item["assetId"])
+        entry = next((part for part in asset.meta["parts"] if part["part"] == item["part"]), None) if asset else None
+        if entry is None:
+            raise ContractError(f"structure {item['id']}: part {item['assetId']}/{item['part']} was not built")
+        yaw, y = math.radians(item["yawDegrees"]), item["y"]
+        if y == "ground":
+            from .clearance import Surface, asset_triangles  # needs NumPy
+            if surface is None:
+                surface = Surface(asset_triangles(built, ground))
+            (x0, _, z0), (x1, _, z1) = entry["groundFootprint"] if "groundFootprint" in entry else entry["bounds"]
+            steps = [i / 4 for i in range(5)]
+            heights = [surface.top(item["x"] + x * math.cos(yaw) + z * math.sin(yaw), item["z"] - x * math.sin(yaw) + z * math.cos(yaw))
+                       for x in (x0 + (x1 - x0) * i for i in steps) for z in (z0 + (z1 - z0) * i for i in steps)]
+            if max(heights) - min(heights) > spec["maxGroundRangeMetres"]:
+                raise ContractError(f"structure {item['id']}: the ground under it varies by {max(heights) - min(heights):.1f} m")
+            y = round(max(heights) + item.get("lift", 0), 3)
+        elif y == "beside":
+            host = next((other for other in placed if other["id"] == item.get("beside")), None)
+            if host is None:
+                raise ContractError(f"structure {item['id']}: beside must name an earlier structure")
+            y = round(host["y"] + item.get("lift", 0), 3)
+        elif "lift" in item:
+            raise ContractError(f"structure {item['id']}: lift is only for a part on the ground or beside another")
+        placed.append({**item, "yaw": yaw, "scale": 1, "y": y})
+        if "fill" in item:
+            if item["y"] != "ground" or not any(part["part"] == item["fill"] for part in assets[PROPS].meta["parts"]):
+                raise ContractError(f"structure {item['id']}: fill {item['fill']} needs a ground height and that part of {PROPS}")
+            placed.append({**placed[-1], "id": f"{item['id']}-fill", "assetId": PROPS, "part": item["fill"]})
+    return placed
+
+
 def _matrix(floe: dict[str, Any]) -> list[float]:
     c, s = (round(f(floe["yaw"]) * floe["scale"], 7) for f in (math.cos, math.sin))  # hides last-bit libm differences
-    return [c, 0, -s, 0, 0, floe["scale"], 0, 0, s, 0, c, 0, floe["x"], 0, floe["z"], 1]
+    return [c, 0, -s, 0, 0, floe["scale"], 0, 0, s, 0, c, 0, floe["x"], floe.get("y", 0), floe["z"], 1]
 
 
 def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, store: Path, profile: str,
-            dirty: bool = False) -> dict[str, dict[str, Any]]:
+            dirty: bool = False, surfaces: Path | None = None) -> dict[str, dict[str, Any]]:
     """Store all revisions and return their descriptors by ID, the scene last."""
     built, store = Path(built), Path(store)
     receipts = load_source_receipts(ROOT / "sources" / "receipts")
     categories = {entry["id"]: entry["category"] for entry in canonical.read_json(ROOT / "contracts" / "catalogue.json")["entries"]}
     tile_sets = {item["assetId"]: item for item in layout["tileSets"]}
-    if set(tile_sets) != {TERRAIN, GLACIER} or layout["floes"]["assetId"] != SEAICE or layout["lighting"]["assetId"] != LIGHT:
-        raise ContractError(f"this composer builds {TERRAIN}, {GLACIER}, {SEAICE} and {LIGHT} only")
+    floes, structures = layout.get("floes"), layout.get("structures")
+    if set(tile_sets) not in ({TERRAIN, GLACIER}, {YARD}) or layout["lighting"]["assetId"] != LIGHT or (floes and floes["assetId"] != SEAICE):
+        raise ContractError(f"this composer builds {TERRAIN} with {GLACIER}, or {YARD}, plus {SEAICE} and {LIGHT} only")
+    if floes and TERRAIN not in tile_sets:
+        raise ContractError(f"floes need the channel of {TERRAIN}")
+    placements = structures["placements"] if structures else []
+    placed_assets = sorted({item["assetId"] for item in placements} | {PROPS for item in placements if "fill" in item})
+    if not set(placed_assets) <= set(STRUCTURES):
+        raise ContractError(f"unknown structure assets {sorted(set(placed_assets) - set(STRUCTURES))}")
+    if structures and surfaces is None:
+        raise ContractError(f"structures need the output of af_producer.structures.textures ({SURFACES})")
+    geometry = [asset_id for asset_id in (TERRAIN, GLACIER, YARD) if asset_id in tile_sets] + ([SEAICE] if floes else []) + placed_assets
     python, numpy = platform.python_version(), importlib.metadata.version("numpy")
-    timings = canonical.read_json(built / "timings.json")
-    if (timings.get("python"), timings.get("numpy")) != (python, numpy):
-        raise ContractError(f"{built} was built by Python {timings.get('python')} with NumPy {timings.get('numpy')}; "
-                            f"compose with that interpreter, not Python {python} with NumPy {numpy}")
+    wanted = (["timings.json"] if TERRAIN in tile_sets else []) + (["timings-structures.json"] if structures or YARD in tile_sets else [])
+    for timings in (canonical.read_json(built / name) for name in wanted):
+        if (timings.get("python"), timings.get("numpy")) != (python, numpy):
+            raise ContractError(f"{built} was built by Python {timings.get('python')} with NumPy {timings.get('numpy')}; "
+                                f"compose with that interpreter, not Python {python} with NumPy {numpy}")
     toolchain = {"python": python, "numpy": numpy}
     extra = [DIRTY] if dirty else []
 
@@ -139,22 +196,28 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
         return descriptor
 
     result: dict[str, dict[str, Any]] = {}
-    library = BuiltMaterials(materials, MATERIAL, profile)
-    seed = library.meta["seed"]
-    result[MATERIAL] = finish(
-        MATERIAL, library.directory, command=f"python -m af_producer.materials --profile {profile} --seed {seed} --out OUT",
-        seed=seed, configuration={"profile": profile, "materials": library.names},
-        toolchain={**toolchain, "zlib": zlib.ZLIB_RUNTIME_VERSION}, file_roles=library.roles, bounds=None, geometry=None)
-    material = build.dependency_reference(result[MATERIAL], "materials")
+    libraries, references = {}, {}
+    for asset_id, directory, module in ((MATERIAL, materials, "materials"), (SURFACES, surfaces if structures else None, "structures.textures")):
+        if directory is None:
+            continue
+        library = libraries[asset_id] = BuiltMaterials(directory, asset_id, profile)
+        seed = library.meta["seed"]
+        result[asset_id] = finish(
+            asset_id, library.directory, command=f"python -m af_producer.{module} --profile {profile} --seed {seed} --out OUT",
+            seed=seed, configuration={"profile": profile, "materials": library.names},
+            toolchain={**toolchain, "zlib": zlib.ZLIB_RUNTIME_VERSION}, file_roles=library.roles, bounds=None, geometry=None)
+        references[asset_id] = build.dependency_reference(result[asset_id], "materials")
 
-    assets = {asset_id: BuiltAsset(built, asset_id, profile) for asset_id in (TERRAIN, GLACIER, SEAICE)}
-    seeds = {asset.meta["seed"] for asset in assets.values()}
-    if len(seeds) != 1:
+    assets = {asset_id: BuiltAsset(built, asset_id, profile) for asset_id in geometry}
+    seeds = {asset.meta["seed"] for asset_id, asset in assets.items() if asset_id in (TERRAIN, GLACIER, SEAICE)}
+    if len(seeds) > 1:
         raise ContractError(f"{built}: assets were built with different seeds {sorted(seeds)}")
     for asset_id, asset in assets.items():
-        missing = sorted(set(asset.materials) - set(library.names))
-        if missing:
-            raise ContractError(f"{asset_id}: materials {missing} are not in {MATERIAL}")
+        structure = asset_id in STRUCTURES
+        missing = sorted(set(asset.materials) - set(libraries[MATERIAL].names) - ({STRUCTURE_MATERIAL} if structure else set()))
+        if missing or (structure and asset.meta["surfaces"][:len(libraries[SURFACES].order)] != libraries[SURFACES].order):
+            raise ContractError(f"{asset_id}: materials {missing or 'or their order'} are not in {SURFACES if structure else MATERIAL}")
+        needed = ([references[MATERIAL]] if set(asset.materials) - {STRUCTURE_MATERIAL} else []) + ([references[SURFACES]] if structure else [])
         edges = None
         if asset_id == TERRAIN:
             grid = asset.meta["tileGrid"]
@@ -163,8 +226,8 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
         seed = asset.meta["seed"]
         result[asset_id] = finish(
             asset_id, asset.directory, seed=seed, configuration={"profile": profile}, toolchain=toolchain, file_roles=asset.roles,
-            command=f"python -m af_producer build --profile {profile} --seed {seed} --out OUT", bounds=asset.bounds,
-            geometry={"materials": asset.materials, "parts": asset.parts, "tileEdges": edges}, dependencies=[material],
+            command=f"python -m af_producer{'.structures' if asset_id in (*STRUCTURES, YARD) else ' build'} --profile {profile} --seed {seed} --out OUT", bounds=asset.bounds,
+            geometry={"materials": asset.materials, "parts": asset.parts, "tileEdges": edges}, dependencies=needed,
             anchors=[{"id": a["id"], "position": a["position"]} for a in asset.meta.get("anchors", [])],
             limitations=[VIEW_DISTANCES])
 
@@ -176,13 +239,13 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
             configuration={"profiles": [p["id"] for p in layout["lighting"]["profiles"]]}, toolchain={"python": python},
             file_roles={"lighting.json": "lighting-recipe"}, bounds=None, geometry=None)
 
-    scene = _scene(layout, assets, result, commit, profile, receipts, extra)
+    scene = _scene(layout, assets, result, commit, profile, receipts, extra, built)
     build.store_revision(None, store, scene)
     result[layout["sceneId"]] = scene
     return result
 
 
-def _scene(layout, assets, descriptors, commit, profile, receipts, extra) -> dict[str, Any]:
+def _scene(layout, assets, descriptors, commit, profile, receipts, extra, built) -> dict[str, Any]:
     references = {asset_id: build.registry_entry(descriptor) for asset_id, descriptor in descriptors.items()}
     policies = {policy["id"]: policy for policy in layout["lodPolicies"]}
 
@@ -194,18 +257,23 @@ def _scene(layout, assets, descriptors, commit, profile, receipts, extra) -> dic
     for tiles in layout["tileSets"]:
         for part in assets[tiles["assetId"]].parts:
             instances.append(instance(f"{tiles['idPrefix']}-{part['part']}", tiles["assetId"], part["part"], tiles["lodPolicy"], IDENTITY))
-    terrain = assets[TERRAIN].meta
-    for floe in place_floes(layout, assets[SEAICE], terrain):
+    ground = next(asset_id for asset_id in (TERRAIN, YARD) if asset_id in assets)
+    terrain = assets[ground].meta
+    for floe in place_floes(layout, assets[SEAICE], terrain) if layout.get("floes") else []:
         instances.append(instance(floe["id"], SEAICE, floe["part"], layout["floes"]["lodPolicy"], _matrix(floe)))
         if floe["explicit"]:
             hints.append({"instanceId": floe["id"], "note": f"Floating ice, visual radius {floe['r']:.1f} m. The game decides whether it collides."})
+    if layout.get("structures"):
+        for item in place_structures(layout, assets, built, ground):
+            instances.append(instance(item["id"], item["assetId"], item["part"], layout["structures"]["lodPolicy"], _matrix(item)))
+            hints.append({"instanceId": item["id"], "note": "Solid object. The game decides whether and how it collides."})
     points = {anchor["id"]: anchor["position"] for anchor in terrain["anchors"]}
     clearance = []
     for anchor in layout["clearanceAnchors"]:
         if anchor["terrainAnchor"] not in points:
             raise ContractError(f"clearance anchor {anchor['id']}: the terrain has no anchor {anchor['terrainAnchor']!a}")
         clearance.append({"id": anchor["id"], "position": points[anchor["terrainAnchor"]], "radiusMetres": anchor["radiusMetres"]})
-    roles = {MATERIAL: "materials", LIGHT: "lighting"}
+    roles = {MATERIAL: "materials", SURFACES: "materials", LIGHT: "lighting"}
     names = sorted({name for asset_id in descriptors for name in SOURCES[asset_id]})
     return build.build_scene_descriptor(
         scene_id=layout["sceneId"], title=layout["title"], producer_commit=commit,

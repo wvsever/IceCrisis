@@ -1,0 +1,29 @@
+# AR-12 — Native WebGPU performance qualification
+
+Tracking [#804](https://github.com/wvsever/IceCrisis/issues/804). Source audit pinned main `c8bdf2e26c285190f280a2d653c3a8221e1142d3`. Follow [rendering strategy](rendering-strategy.md); coordinate with GPU-10 (#345), WG-10 (#517), WG-09 (#636), VQ-14 (#419), WG-08 and AR-01–14. No exclusive claim or physical-GPU result.
+
+## First increment: frame cadence
+
+NodeStats already reports rolling active-frame p50/p95/p99, CPU render submission, delayed WebGPU timestamps, queue fences, startup phases, draw/triangle counters and scene resolution share. Preserve these contracts. The additive `frameCadence` diagnostic reports the lifetime of the current NodeStats collector, not across renderer recovery/reconstruction. `intervals` and `activeIntervalMs` cover only valid consecutive active-frame intervals; `longestIntervalMs` is null before measurements. `relativeSlowdowns/comparablePairs` describes intervals at least twice their immediate predecessor. This ratio is descriptive, not an FPS budget, GPU bottleneck classifier or acceptance threshold. Sustained slow rendering may show no relative spikes; inspect percentiles and elapsed time as well. Pause and invalid clock boundaries break continuity. The existing rolling 600-sample percentiles remain. No new GPU queries, readback, waits, frame allocation or quality decisions.
+
+## Benchmark protocol
+
+Use the existing exact-head runtime/visual evidence receipts, deterministic replay and actual backend diagnostics. Before/after runs must match hardware and power mode, OS, browser and version, backend, viewport/DPR, model stage and revision, seed, camera, light/weather, quality, workload toggles, warmup and sample window. Record exact commit/build hash and asset receipts for each variant. Keep cold startup, warm startup, steady play and recovery separate. Capture reports at segment boundaries; a rolling report is not a full long-session distribution. For long tests also retain interval counts and longest gaps, report renderer reconstruction separately, and do not infer missing data from zero percentiles.
+
+- Functional CI: strict actual native backend, validation, lifecycle, deterministic gameplay and structural budgets. Existing mandatory checks unchanged.
+- Software-rendered benchmark: record software evidence and exact browser environment; compare only matched software conditions, not physical-GPU FPS.
+- Physical GPU benchmark: local, opt-in integrated/discrete devices, no production fingerprint telemetry. Mark unknown device class as unknown; a native WebGPU backend alone does not establish hardware acceleration.
+
+Run stationary inspection, deterministic locomotion/jump/swim and water exit, demanding ocean/ice scenery, snowfall/aurora and combined advanced features. For each optional component use paired enabled/disabled cases, then the combined workload; retain matched original screenshots and gameplay outcome. Repeat fixed quality/resolution before testing adaptive quality separately. Record resolution changes and delayed-sample validity. Do not mix screenshot encoding or startup with active gameplay timing.
+
+## Attribution and remaining work
+
+| Signal | Current evidence and constraint |
+|---|---|
+| Frame pacing | Rolling active-frame distribution plus lifetime cadence observations |
+| CPU | Render submission elapsed, not whole-frame CPU execution |
+| GPU | Optional delayed timestamp samples; queue fences are wall latency, not execution |
+| Startup | Sequential compilation/submission/fence phases; not isolated GPU compile costs |
+| Complexity | Draw/triangle counts; not complete dispatch, particle or residency metrics |
+
+Next increments: coordinate AR-01 per-pass query ownership and bounded sampling; explicitly handle unsupported timestamp features and disjoint/invalid generations. Add compile diagnostics and cold/warm measurements, compute dispatch and feature complexity counters, resource ownership and estimated byte ledger with WG-08; distinguish estimated allocation size from actual residency. Collect representative physical-device evidence before setting numerical regression budgets with AR-14. Use same-class repeat distributions and reviewed thresholds; never derive physical performance gates from software CI. Keep expensive feature activation conditional on reviewed visual and performance evidence. No optimization or release acceptance established here.

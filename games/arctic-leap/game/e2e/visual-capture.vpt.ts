@@ -68,14 +68,17 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
       const other = fresh[i]!.captures[0]!;
       return {id:item.id, samePixels:item.sha256===other.sha256, sameState:item.stateSha256===other.stateSha256,
         sameCamera:JSON.stringify(item.frame.camera)===JSON.stringify(other.frame.camera),
-        sameModel:JSON.stringify({...item.frame.bearProvenance,readiness:null})===JSON.stringify({...other.frame.bearProvenance,readiness:null}),
+        sameModel:!!item.frame.bearProvenance && !!other.frame.bearProvenance &&
+          reused.assets.digest===fresh[i]!.assets.digest &&
+          JSON.stringify({...item.frame.bearProvenance,readiness:null})===JSON.stringify({...other.frame.bearProvenance,readiness:null}),
         sameAnimation:JSON.stringify(item.frame.animation)===JSON.stringify(other.frame.animation),
         reusedSha256:item.sha256,freshSha256:other.sha256};
     });
     const report = {schema:1,surface,sequence,reusedMs,freshMs,reusedContexts:1,freshContexts:fresh.length,matches};
     await writeFile(join(out,'camera-batch-comparison.json'),JSON.stringify(report,null,2),{flag:'wx'});
     await info.attach('camera-batch-comparison.json',{path:join(out,'camera-batch-comparison.json'),contentType:'application/json'});
-    expect(reused.cameraBatch?.cameraRedraws).toBe(sequence ? 3 : views.length-1);
+    expect(reused.cameraBatch?.cameraRedraws).toBe(cases.length);
+    for (const baseline of fresh) expect(baseline.cameraBatch?.cameraRedraws).toBe(1);
     if (sequence) {
       expect(reused.captures.map(item=>item.tick)).toEqual([0,1,1,1,2,2]);
       expect(reused.captures[1]!.sha256).toBe(reused.captures[3]!.sha256);

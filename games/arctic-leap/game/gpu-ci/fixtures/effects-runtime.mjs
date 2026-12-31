@@ -112,6 +112,12 @@ async function initialize() {
     for (let i = 0; i < meshes.length; i++) meshes[i].visible = visibility[i] && (pass === 'all' || pass === names[i]);
     try {
       const { bytes, draws, triangles } = await pixels();
+      // Report actual CPU-side instance storage, not claimed GPU allocation.
+      // The legacy alias and node origin refer to the same buffer.
+      const instanceAttributeBytes = meshes.reduce((sum, mesh) => sum +
+        [...new Set(Object.values(mesh.geometry.attributes))]
+          .filter(attribute => attribute.isInstancedBufferAttribute)
+          .reduce((n, attribute) => n + attribute.array.byteLength, 0), 0);
       let changed = 0, hash = 2166136261;
       for (let i = 0; i < bytes.length; i += 4) {
         if (bytes[i] !== baseline[i] || bytes[i+1] !== baseline[i+1] || bytes[i+2] !== baseline[i+2]) changed++;
@@ -119,11 +125,22 @@ async function initialize() {
       }
       ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
       const submittedInstances = meshes.reduce((sum, mesh) => sum + (mesh.visible ? mesh.geometry.instanceCount : 0), 0);
-      return { actual, pass, time, changed, hash, draws, triangles, alive, visible: visibility, fullCapacity, submittedInstances };
+      return { actual, pass, time, changed, hash, draws, triangles, alive, visible: visibility, fullCapacity, submittedInstances, instanceAttributeBytes, capacities };
     } finally { meshes.forEach((mesh, i) => { mesh.visible = visibility[i]; mesh.geometry.instanceCount = counts[i]; }); }
   };
   window.drawEffects = frame;
   window.replayEffects = () => { seedEvents(); };
+  window.seedLandingEffects = () => {
+    effects.reset();
+    effects.handle({ type: 'land', position: at, yaw: 0, floe: 0, speed: 5, inset: 1 }, 0.1);
+  };
+  window.seedBurstEffects = () => {
+    effects.reset();
+    for (let i = 0; i < 80; i++) {
+      effects.handle({ type: 'fish-out', position: water, fish: 0 }, 0.1);
+      effects.handle({ type: 'fish-in', position: water, fish: 0 }, 0.1);
+    }
+  };
   window.seedWetEffects = () => {
     effects.reset();
     effects.handle({ type: 'climb', position: at, yaw: 0, floe: 0 }, 5);

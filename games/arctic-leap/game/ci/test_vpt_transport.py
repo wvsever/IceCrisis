@@ -218,3 +218,46 @@ class ProvenanceTests(unittest.TestCase):
         frame['bearProvenance'] = copy.deepcopy(witness)
         with self.assertRaisesRegex(ValueError, 'native readiness'):
             self.verify()
+
+    def test_crossbound_schema_7(self):
+        p = self.receipt['provenance']
+        p.update(schemaVersion=7, status='verified-crossbound-scene-asset-provenance')
+        def digest(value):
+            return sha(json.dumps(value, separators=(',', ':'), ensure_ascii=False).encode())
+        models = [dict(path='models/' + id + '.' + ext, bytes=42, sha256='b'*64)
+                  for id in ['ice-floe-a', 'polar-bear-cub'] for ext in ['glb', 'levels']]
+        ids = ['polar-bear-cub', 'ice-floe-a']
+        assets = [dict(index=i, id=id, meshes=1, glbSha256='b'*64, levelsSha256='b'*64)
+                  for i, id in enumerate(ids)]
+        witness = dict(tick=0, instance=dict(schemaVersion=3, source=dict(glbSha256='b'*64)),
+                       sceneAssets=assets, readiness=dict(backend='webgpu', stage='presented', completedFrames=1))
+        p['frames'][0].update(bearInstance=witness,
+                             materialVariantIdentity='authorized-source-or-presentation-variant',
+                             textureVariantIdentity='decoded-source-pixel-digests-and-live-slot-identity',
+                             furPipelineIdentity='procedural-volume-digest-and-registered-shader-configuration',
+                             sceneAssetIdentity='decoded-attached-source-geometry-and-backend-readiness')
+        frame = self.receipt['captures'][0]['frame']
+        frame['bearProvenance'] = copy.deepcopy(witness)
+        frame['graphics']['nodePresentedFrames'] = 1
+        rows = [dict(path=path, type=kind, status=200, bytes=42, sha256='e'*64)
+                for path, kind in [('index.html', 'document'), ('assets/main.js', 'script'), ('assets/main.css', 'stylesheet')]]
+        rows.extend(dict(path=f['path'], type='fetch', status=200, bytes=f['bytes'], sha256=f['sha256']) for f in models)
+        rows.sort(key=lambda f: f['path'])
+        build_files = [{k: row[k] for k in ('path', 'bytes', 'sha256')} for row in rows]
+        build_digest, runtime_digest = digest(build_files), digest(models)
+        self.receipt['build'].update(files=build_files, digest=build_digest)
+        self.receipt['assets'] = dict(files=copy.deepcopy(models), count=len(models), digest=runtime_digest)
+        self.receipt['runtimeAssets']['sessions'][0].update(files=models, count=len(models), digest=runtime_digest)
+        p.update(buildInventorySha256=build_digest, runtimeAssetInventorySha256=runtime_digest,
+                 scenePlan=dict(ids=ids, sha256=digest(ids)))
+        p['servedBuild'] = dict(schemaVersion=1, status='verified-before-delivery', buildInventorySha256=build_digest,
+                                responseCount=len(rows), responses=rows, responseLedgerSha256=digest(rows))
+        self.assertEqual(self.verify()['schemaVersion'], 7)
+        p['scenePlan']['ids'] = ['polar-bear-cub', 'arctic-fish']
+        p['scenePlan']['sha256'] = digest(p['scenePlan']['ids'])
+        with self.assertRaisesRegex(ValueError, 'scene roster'):
+            self.verify()
+        p['scenePlan'] = dict(ids=ids, sha256=digest(ids))
+        self.receipt['assets']['digest'] = 'f'*64
+        with self.assertRaisesRegex(ValueError, 'runtime inventory'):
+            self.verify()

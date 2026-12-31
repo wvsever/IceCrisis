@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, ShaderLib, Skeleton, SkinnedMesh, SphereGeometry, Texture } from 'three';
 import { describe, expect, test } from 'vitest';
 import { Fur, layersAsked, layersAt } from '../src/rendering/fur';
+import { refineBearAnatomyMaterials } from '../src/rendering/bear-anatomy-materials';
 import { furBases } from '../src/rendering/fur-base';
 import { measureLocks } from '../src/rendering/fur-locks';
 import { FUR_DIRECT_OPTICS, furnish, furShadow, furUniforms, type FurPart } from '../src/rendering/fur-shader';
@@ -289,11 +290,24 @@ test('live legacy skin retains its authored roughness and texture, fiber shells 
   const { model, body, coat, skeleton } = bear(), map = new Texture();
   coat.roughness = 0.27;
   coat.roughnessMap = map;
+  coat.aoMap = map;
+  coat.metalness = 1;
+  coat.metalnessMap = map;
+  refineBearAnatomyMaterials([model]);
   const fur = Fur.grow(model, QUALITY.high.fur)!;
   const material = body.material as MeshStandardMaterial;
   expect(material.roughness).toBe(0.27);
   expect(material.roughnessMap).toBe(map);
   expect((fur.shell.material as MeshStandardMaterial).roughness).toBe(1);
+  for (const variant of [material, fur.shell.material as MeshStandardMaterial]) {
+    expect(variant.metalness).toBe(0);
+    expect(variant.metalnessMap).toBe(map);
+    expect(variant.roughnessMap).toBe(map);
+    expect(variant.aoMap).toBe(map);
+  }
+  fur.use('mirror');
+  expect((fur.shell.material as MeshStandardMaterial).metalness).toBe(0);
+  fur.use('main');
   const shader = { ...ShaderLib.physical, uniforms: {} };
   material.onBeforeCompile(shader as never, null as never);
   expect(shader.fragmentShader).toContain('vFur.y / (1.0 - 0.35 * furWet)) * furPaleMask');

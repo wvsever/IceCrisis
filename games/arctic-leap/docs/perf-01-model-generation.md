@@ -125,3 +125,42 @@ done
 ```
 
 Next inspect actual substage telemetry, particularly coat evaluation and encoding, before further changes. Exact-head full producer QA and integrated Frost matched qualification remain outstanding for this increment. No changes to rendering workflows or approved assets.
+
+
+## Fourth increment: exact lattice noise reuse
+
+Merged #759 passed [Producer QA 52830133947](https://github.com/wvsever/IceCrisis/actions/runs/52830133947), job 163537458481, exact head `972c81f922ce72356d073b3c94553f75d8be7d3d`. Canonical bear production 47.7s; model build 39.931s; peak Blender RSS 1253296 KiB. Prior observed production times 80.0s and 69.9s are from different CI runs, not controlled causal measurements.
+
+| Stage | Wall seconds |
+|---|---:|
+| Implicit geometry | 10.914 |
+| Rasterize | 1.279 |
+| Coat evaluation | 18.447 |
+| Normal and map assembly | 0.410 |
+| Atlas padding | 0.558 |
+| Encode and material | 1.418 |
+| Groom payload | 0.056 |
+
+Coat evaluation and implicit geometry comprise 74% of build time. The existing value noise recomputes three lattice products for each of eight corners and allocates signed 64-bit intermediates, although every hash stage is reduced modulo 2**32. Bear-specific noise now uses unsigned 32-bit modular arithmetic, reuses the lattice products and adds each corner's constant offset. The original seed, interpolation polynomial, float32 accumulation order, octave progression and noise field are unchanged. Scalar calls fall back to the original implementation. Shared core noise remains unchanged for other assets.
+
+Local NumPy 2.3.5 experiment, OPENBLAS_NUM_THREADS=1, 54 evaluations of 400,000 synthetic coordinates, three fresh processes per version. Bitwise equality checked against the original noise across multiple seeds, negative and lattice-boundary points, strided/empty and multidimensional inputs. Timing excludes fixture generation.
+
+| Metric | Before | After |
+|---|---:|---:|
+| Individual wall times (s) | 6.818, 6.500, 6.163 | 2.402, 2.415, 2.376 |
+| Median wall time (s) | 6.500 | 2.402 |
+| Median peak RSS (KiB) | 142936 | 138208 |
+| Checksum (all runs) | 1063.7341468349314 | 1063.7341468349314 |
+
+63.0% lower isolated kernel time, 2.71× speedup. This is not a measured total coat or Blender speedup. The committed regression additionally checks scalar and FBM cases; run it at exact head.
+
+```sh
+export OPENBLAS_NUM_THREADS=1
+python3 games/arctic-leap/factory/benchmark_bear_noise.py --mode verify
+for i in 1 2 3; do
+  python3 games/arctic-leap/factory/benchmark_bear_noise.py --mode before
+  python3 games/arctic-leap/factory/benchmark_bear_noise.py --mode after
+done
+```
+
+Exact-head Producer QA, actual integrated Frost timings, matched runtime bytes and independent visual qualification remain pending. No changes to rendering workflows or approved assets.

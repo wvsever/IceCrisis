@@ -70,6 +70,21 @@ test('GPU-07 all pooled effect passes render on the actual requested backend', a
     const replayedShake = await draw('air', 5.6, 'wet-shake-reset', 0.6);
     expect(replayedShake.hash).toBe(shake.hash);
     expect(replayedShake.alive).toEqual(shake.alive);
+    // AR-10: isolated snow ejection at fixed event time and bounded burst
+    // saturation, with exact same-backend replay (not cross-backend pixel equality).
+    await page.evaluate(() => window.seedLandingEffects());
+    const landing = await draw('air', 0.25, 'ar10-landing-gust');
+    expect(landing.alive.air).toBeGreaterThan(0);
+    await page.evaluate(() => window.seedLandingEffects());
+    const landingReplay = await draw('air', 0.25, 'ar10-landing-replay');
+    expect(landingReplay.hash).toBe(landing.hash);
+    expect(landingReplay.alive).toEqual(landing.alive);
+    await page.evaluate(() => window.seedBurstEffects());
+    const burst = await draw('air', 0.35, 'ar10-saturated-burst');
+    expect(burst.alive.air).toBe(burst.capacities[2]);
+    expect(burst.submittedInstances).toBe(burst.capacities[2]);
+    expect(burst.instanceAttributeBytes).toBe(landing.instanceAttributeBytes);
+    expect(burst.instanceAttributeBytes).toBeGreaterThan(0);
     await page.evaluate(() => { window.disposeEffects(); window.disposeEffects(); });
     await expect(page.locator('canvas')).toHaveCount(0);
     expect(errors).toEqual([]);
