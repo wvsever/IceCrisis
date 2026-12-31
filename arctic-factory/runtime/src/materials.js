@@ -295,21 +295,27 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     const spec = specs.get('af-rock'), maps = textures.get('af-rock');
     // Few blended projections, so fractures stay legible. From afar the strata seen from above would run along +X
     // whatever the slope and turn into fur on a talus face, so there that projection only gets nearly level ground;
-    // near by, the same bias would stretch the side projections down every slope.
-    const w = crispWeights(normal.mul(vec3(1, mix(1.05, 0.5, smoothstep(40, 400, viewDistance)), 1)), 9), share = [w.x, w.y, w.z];
+    // near by, a weaker bias shares the stretching between the projections.
+    const w = crispWeights(normal.mul(vec3(1, mix(0.8, 0.5, smoothstep(40, 400, viewDistance)), 1)), 9), share = [w.x, w.y, w.z];
     const reach = (from, to, least = 0) => smoothstep(from, to, viewDistance).mul(1 - least).add(least).toVar();
+    // Seen edge on, small bumps would hide each other; painted ones only crowd into hairs that run down every flank.
+    const close = nearness(70, 320).toVar(), facing = mix(1, smoothstep(0.03, 0.5, N.dot(cameraPosition.sub(positionWorld).normalize())).mul(0.65).add(0.35), close).toVar();
     // [scale, turn in degrees, offset, bump, colour contrast, share of the bump and of the colour in use]
     const OCTAVES = [
-      [4.7, 33, [0.19, 0.43], 0.8, 0.8, nearness(14, 55).toVar(), nearness(14, 55).toVar()],
-      [1, 0, [0, 0], 0.9, 0.7, reach(10, 90, 0.9), reach(10, 90, 0.6)],
+      [4.7, 33, [0.19, 0.43], 0.6, 0.8, nearness(14, 55).mul(facing).toVar(), nearness(14, 55).mul(facing).toVar()],
+      [1, 0, [0, 0], 0.9, 0.7, reach(10, 90, 0.9).mul(facing), reach(10, 90, 0.6).mul(facing)],
       [1 / 5.3, -8, [0.37, 0.61], 1.15, 0.85, reach(15, 110, 0.35), reach(25, 140)],
       [1 / 23, 5, [0.71, 0.13], 1.15, 0.9, reach(80, 500, 0.15), reach(100, 600)],
     ];
     // Loose debris lies at or below its angle of repose; anything steeper is bedrock.
-    const loose = smoothstep(0.64, 0.80, N.y.add(macro(140, 'a').sub(0.5).mul(0.16))).mul(crease.mul(nearness(200, 900)).oneMinus()).toVar(); // nor are the tops of single blocks
+    const slack = smoothstep(0.64, 0.80, N.y.add(macro(140, 'a').sub(0.5).mul(0.16))).mul(crease.mul(nearness(200, 900)).oneMinus()).toVar(); // nor are the tops of single blocks
+    // Close by, ground is bedrock swept clean by ice; gravel collects where the producer darkened a hollow.
+    const loose = slack.mul(mix(1, smoothstep(0, 0.3, macro(37, 'a').sub(0.62).add(mask.g.oneMinus().mul(1.1))), close)).toVar();
     const taps = OCTAVES.map(([scale, degrees, offset, strength, contrast, bumpShare, toneShare]) => {
       const cos = Math.cos(degrees * Math.PI / 180), sin = Math.sin(degrees * Math.PI / 180);
-      const at = plane => { const a = plane.uv(positionWorld).div(spec.tileMetres).mul(scale); return vec2(a.x.mul(cos).sub(a.y.mul(sin)), a.x.mul(sin).add(a.y.mul(cos))).add(vec2(...offset)); };
+      // Seen from above the bands would run down every slope that faces east or west, like fur. Squeezed along their
+      // length they come out as blotches.
+      const at = plane => { const a = plane.uv(positionWorld).div(spec.tileMetres).mul(scale).mul(plane === PLANES[1] ? vec2(1.4, 1) : 1); return vec2(a.x.mul(cos).sub(a.y.mul(sin)), a.x.mul(sin).add(a.y.mul(cos))).add(vec2(...offset)); };
       const all = f => PLANES.map((plane, i) => f(plane, at(plane)).mul(share[i])).reduce((x, y) => x.add(y));
       return {
         bump: all((plane, uv) => { const b = unpack(texture(maps.normal, uv)); return plane.bump(vec2(b.x.mul(cos).add(b.y.mul(sin)), b.y.mul(cos).sub(b.x.mul(sin)))); }).mul(bumpShare.mul(strength)).toVar(),
@@ -318,28 +324,47 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
       };
     });
     const [grain, fine, block, crag] = taps;
-    const cavity = grain.orm.r.mul(fine.orm.r).mul(block.orm.r).mul(crag.orm.r).pow(smoothstep(40, 400, viewDistance).mul(0.45).add(1.15)).toVar(); // near by, foreshortened cracks would merge into dark streaks
+    const cavity = grain.orm.r.pow(0.4).mul(fine.orm.r.pow(mix(1, 0.6, close))).mul(block.orm.r).mul(crag.orm.r).pow(smoothstep(40, 400, viewDistance).mul(0.45).add(1.15)).toVar(); // near by, small cracks and foreshortened ones would merge into dark hairs
     // Talus: angular stones of 0.1, 0.45 and 2 m instead of strata, paler and dustier, in patches of coarse and fine.
     const p = positionWorld, patch = texture(noise, p.xz.div(38).add(0.1)).toVar();
     const rubble = smoothstep(0.32, 0.6, patch.r.mul(0.6).add(macro(140, 'b').mul(0.4))).toVar();
     const warp = vec3(patch.g, patch.b, patch.a).mul(0.7);
     const gravel = pieces(stones, 2.3, w, 0.3), cobbles = pieces(stones, 9.1, w, 0.7, warp), boulders = pieces(stones, 43, w, 0.1, warp.mul(3));
-    const g1 = nearness(12, 45).mul(rubble.mul(0.7).add(0.3)).toVar(), g2 = nearness(90, 420).mul(rubble).toVar(), g3 = nearness(500, 2600).mul(rubble).mul(0.55).toVar();
+    const g1 = nearness(12, 45).mul(rubble.mul(0.7).add(0.3)).toVar(), g2 = nearness(90, 420).mul(rubble).mul(mix(1, 0.45, close)).toVar(), g3 = nearness(500, 2600).mul(rubble).mul(0.55).toVar();
+    // Bedrock close by: chipped faces of 0.25 and 0.9 m, in zones, between smoother ground polished by the ice.
+    const broken = smoothstep(0.38, 0.62, macro(37, 'r').mul(0.7).add(macro(140, 'g').mul(0.3))).mul(close).mul(slack.mul(0.4).oneMinus()).toVar();
+    const skew = vec3(macro(37, 'g'), macro(37, 'b'), macro(37, 'a')).mul(1.6), chips = pieces(flakes, 2.3, w, 0.2, skew), slabs = pieces(flakes, 8.3, w, 0.6, skew);
+    const c1 = nearness(14, 60).mul(broken).mul(facing).toVar(), c2 = broken.mul(0.65).add(close.mul(0.35)).toVar();
     const shade = (piece, weight, contrast) => mix(float(1), piece.face.mul(0.55).add(0.45).mul(piece.tone.sub(0.5).mul(contrast).add(1)), weight);
     const debris = shade(gravel, g1.mul(0.8), 0.6).mul(shade(cobbles, g2, 0.9)).mul(shade(boulders, g3, 0.7)).toVar();
+    // Triplanar noise of centimetres to metres: any single projection would draw hairs along some slope.
+    const spot = PLANES.map((plane, i) => texture(noise, plane.uv(p).div(5.3).add(i * 0.31)).mul(share[i])).reduce((x, y) => x.add(y)).toVar();
+    // Joints as planes cut through the solid: open, wavering cracks with worn edges that turn round every corner of the
+    // rock, where a texture would stretch. [direction, metres apart, crack width, noise channels]
+    const JOINTS = [[[0.86, 0.22, 0.46], 2.6, 0.03, 'r', 'g'], [[-0.45, 0.3, 0.84], 3.4, 0.03, 'g', 'b'], [[0.16, 0.96, -0.22], 1.5, 0.022, 'b', 'r'], [[0.6, 0.1, -0.79], 1.1, 0.012, 'a', 'g']];
+    const bedrock = close.mul(loose.oneMinus()).toVar(), pixel = viewDistance.mul(0.0009);
+    const cuts = JOINTS.map(([along, metres, width, a, b]) => {
+      const d = vec3(...along).normalize(), c = dot(p, d).add(macro(37, a).sub(0.5).mul(3.2)).add(spot[b].sub(0.5).mul(0.45)).div(metres).toVar(), k = floor(c.add(0.5)).toVar();
+      const lean = dot(normal, d), away = c.sub(k).mul(metres).div(lean.mul(lean).oneMinus().sqrt().max(0.4)).toVar(), dist = abs(away); // metres along the surface to the nearest plane
+      const open = smoothstep(0.42, 0.56, fract(k.mul(0.7549).add(metres)).mul(0.5).add(macro(140, b).mul(0.5))).mul(bedrock).toVar();
+      return { dark: smoothstep(pixel.add(width), pixel.mul(0.5).add(width * 0.3), dist).mul(open).mul(smoothstep(0, 0.02, pixel).mul(-0.3).add(0.78)), lean: d.mul(away.sign().negate()).mul(smoothstep(0.16, 0.02, dist).mul(open).mul(0.7)) };
+    });
+    const cracks = cuts.reduce((x, { dark }) => x.mul(dark.oneMinus()), float(1)).toVar(), worn = cuts.reduce((x, cut) => x.add(cut.lean), vec3(0)).toVar();
     return {
-      spec, loose,
-      color: vec3(...ROCK_BASE).mul(mix(grain.tone.mul(fine.tone).mul(block.tone).mul(crag.tone),
+      spec, loose, close, spot,
+      color: vec3(...ROCK_BASE).mul(mix(grain.tone.mul(fine.tone).mul(block.tone).mul(crag.tone).mul(shade(chips, c1.mul(0.5), 0.5)).mul(shade(slabs, c2.mul(0.6), 0.5)),
         grain.tone.mul(0.6).add(0.4).mul(fine.tone.mul(0.7).add(0.3)).mul(block.tone.mul(0.4).add(0.6)).mul(debris).mul(mix(1.05, 1.45, rubble)).mul(vec3(1.05, 1, 0.94)), loose)).toVar(),
-      ao: mix(cavity, grain.orm.r.mul(fine.orm.r).mul(mix(1, cobbles.face, g2.mul(0.5))), loose).toVar(),
+      ao: mix(cavity.mul(cracks), grain.orm.r.pow(0.4).mul(fine.orm.r).mul(mix(1, cobbles.face, g2.mul(0.5))), loose).toVar(),
       roughness: fine.orm.g.toVar(),
-      bump: mix(grain.bump.add(fine.bump).add(block.bump).add(crag.bump),
+      bump: mix(grain.bump.add(fine.bump.mul(mix(1, 0.75, close))).add(block.bump).add(crag.bump).add(chips.bump.mul(c1.mul(0.55))).add(slabs.bump.mul(c2.mul(0.8))).add(worn),
         grain.bump.mul(0.7).add(fine.bump.mul(mix(0.9, 0.5, rubble))).add(block.bump.mul(mix(0.8, 0.4, rubble))).add(gravel.bump.mul(g1.mul(0.55))).add(cobbles.bump.mul(g2.mul(0.8))).add(boulders.bump.mul(g3)), loose).toVar(),
     };
   };
 
   const rock = (() => {
-    const normal = fractured(macro(140, 'g').mul(0.5).add(0.45).max(crease.mul(0.95))).toVar(), s = rockSurface(normal);
+    // Near by the mesh normals carry the shape and a face normal would only draw the triangles, but for true breaks; far off, where one
+    // triangle spans a whole block, it keeps breaks sharp.
+    const normal = fractured(macro(140, 'g').mul(0.5).add(0.45).max(crease.mul(0.95)).mul(smoothstep(70, 420, viewDistance)).max(smoothstep(0.92, 0.74, face.dot(N)).mul(0.6))).toVar(), s = rockSurface(normal);
     // Bedding on the scale of cliffs: broad, tilted, warped layers with uneven thickness.
     const bed = positionWorld.y.add(positionWorld.x.mul(0.11)).add(macro(2500, 'a').mul(190)).div(900).toVar();
     const strata = texture(noise, vec2(bed, positionWorld.z.div(21000))).b.mul(0.6).add(texture(noise, vec2(bed.mul(3.7), 0.31)).r.mul(0.4)).sub(0.5);
@@ -350,7 +375,22 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     // Cool grey gneiss with warmer weathered zones; never one beige.
     const hue = mix(vec3(0.90, 0.97, 1.07), vec3(1.10, 1.0, 0.88), smoothstep(0.42, 0.72, macro(560, 'g').mul(0.6).add(macro(140, 'r').mul(0.4))));
     const layered = s.color.mul(strata.mul(1.3).add(1)).mul(stain.add(1)).mul(hue).mul(mix(0.42, 1.04, s.ao));
-    const wet = wetten(s, layered), snow = snowSurface();
+    // Growth and stains in patches of decimetres to metres.
+    const q = positionWorld, spot = s.spot;
+    const crust = smoothstep(0.5, 0.62, spot.r.mul(0.65).add(macro(37, 'b').mul(0.35))).mul(s.close).mul(s.loose.oneMinus()); // black lichen
+    const iron = smoothstep(0.52, 0.72, spot.g.mul(0.5).add(macro(37, 'g').mul(0.5))).mul(s.close);
+    // Gneiss: folded pale and dark layers of decimetres to metres and a few thin pegmatite veins, cut through the solid
+    // so that they run on across every face.
+    const lay = q.x.mul(0.52).add(q.y.mul(0.66)).sub(q.z.mul(0.44)).add(macro(37, 'a').mul(5)).add(macro(140, 'r').mul(14)).add(spot.r.mul(0.5)).toVar();
+    const gneiss = texture(noise, vec2(macro(140, 'b').add(spot.a.mul(0.03)), lay.div(13))).toVar();
+    const vein = smoothstep(0.022, 0.008, abs(gneiss.b.sub(0.47))).mul(smoothstep(0.45, 0.6, macro(37, 'g'))).mul(s.close).mul(s.loose.oneMinus());
+    const banded = mix(layered.mul(gneiss.r.sub(0.5).mul(1.5).mul(s.close).mul(s.loose.mul(0.7).oneMinus()).add(1)), vec3(0.34, 0.32, 0.29).mul(s.ao), vein.mul(0.6));
+    const grown = banded.mul(mix(vec3(1), vec3(0.56, 0.57, 0.56), crust.mul(0.75)).mul(mix(vec3(1), vec3(1.16, 0.97, 0.76), iron.mul(0.7))).mul(mix(1, smoothstep(0.25, 0.75, mask.g).mul(0.4).add(0.6), s.close))).toVar();
+    // Tide marks: weed, a black film of algae, then a pale line of salt and barnacles. Swell blurs their height.
+    const tide = q.y.sub(macro(37, 'r').sub(0.5).mul(1.6)).sub(spot.b.sub(0.5).mul(0.9)).toVar(), below = smoothstep(1.25, 0.75, tide).toVar();
+    const pale = smoothstep(0.9, 1.4, tide).mul(smoothstep(2.3, 1.5, tide)).mul(smoothstep(0.35, 0.6, spot.a));
+    const marked = mix(mix(grown, vec3(0.30, 0.295, 0.27).mul(s.ao), pale.mul(0.5)), mix(vec3(0.046, 0.044, 0.026), vec3(0.036, 0.038, 0.036), smoothstep(0.1, 0.5, tide)).mul(s.color.x.mul(3).add(0.5)), below.mul(0.85));
+    const damp = wetten(s, marked), wet = { color: damp.color, roughness: mix(damp.roughness, float(0.42), below.mul(0.8)) }, snow = snowSurface();
     const lifted = normalize(normal.add(s.bump)).toVar();
     const cover = groundCover({ edge: s.ao.sub(0.85).mul(-0.5), relief: lifted.y.sub(normal.y).mul(0.55), normal: mix(N, normal, 0.6) });
     return finish(new MeshStandardNodeMaterial({ name: 'af-rock' }), {

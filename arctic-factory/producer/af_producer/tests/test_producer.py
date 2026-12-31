@@ -329,6 +329,19 @@ class Foreshore(Fixture):
             area = np.cross(q[k[:, 1]] - q[k[:, 0]], q[k[:, 2]] - q[k[:, 0]])[:, 1]
             self.assertTrue((area > 0).all()); self.assertAlmostEqual(float(area.sum()) / 2, 1600, places=2)
 
+    def test_curved_split_is_symmetric_and_bows_outwards(self):
+        s = shore.Shore([[0, 4, 0]], 4.0, 1); k = np.float32(.6)
+        p = np.float32([[-8, 4, 0], [8, 4, 0], [0, 4, 9]]); n = np.float32([[-k, .8, 0], [k, .8, 0], [0, .8, k]])
+        rows = lambda q, m: {tuple(a) for a in np.concatenate([q, m], 1).tolist()}
+        a = s.split(p, np.array([[0, 2, 1]]), False, [], n); b_ = s.split(p[::-1], np.array([[2, 0, 1]]), False, [], n[::-1])
+        self.assertEqual(rows(a[0], a[3]), rows(b_[0], b_[3])); self.assertGreater(a[0][:, 1].max(), 4.5)
+        np.testing.assert_allclose((a[3] ** 2).sum(1), 1, atol=1e-5)
+
+    def test_relief_has_no_sheer_steps(self):
+        s = shore.Shore([[0, 4, 0]], 1.9, b.SEED); x = np.linspace(-60, 60, 60001, dtype=np.float32)
+        h = s.relief(np.stack([x, np.full_like(x, 5), .3 * x], 1))
+        self.assertGreater(np.ptp(h), 1.5); self.assertLess(np.abs(np.diff(h)).max(), .02)    # a jump would come out as a saw blade
+
     def test_mask_a_of_terrain_is_a_light_path(self):
         a = self.terrain.masks[..., 3] / 255
         self.assertLess(a.max(), .41); self.assertGreater(a.max(), .35)               # crusted ice cap at most
