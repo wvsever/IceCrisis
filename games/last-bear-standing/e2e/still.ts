@@ -1,6 +1,6 @@
 /**
  * One moment of a real match, drawn from a fixed place at a fixed time, so pictures from two versions can be laid beside each other.
- * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu
+ * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu&lens=58
  */
 import { PerspectiveCamera, Vector3 } from 'three';
 import { floeOf, RATE } from '../../common/sim/floes.ts';
@@ -32,12 +32,14 @@ const CASES: Record<string, Case> = {
   wet: { from: 40, when: mode('climb'), far: 4.6, pitch: 0.2, turn: 2.3, wait: 90 },
   tracks: { from: 30, when: (s) => s.bears.findIndex((b, n) => !s.out[n] && Math.hypot(b.vx, b.vz) > 4 && floeOf(s.field, b.on)?.r! > 7), far: 7.4, pitch: 0.5, turn: 2.8, wait: 30 },
   low: { from: 9, when: alive, far: 11, pitch: 0.02, turn: 1.2 },
+  // Once around, for what lies outside the arena: `turn` counts on from the way the bear of `low` faces.
+  round1: { from: 9, when: alive, far: 11, pitch: 0.06, turn: 2.2 }, round2: { from: 9, when: alive, far: 11, pitch: 0.06, turn: 3.4 }, round3: { from: 9, when: alive, far: 11, pitch: 0.06, turn: 4.6 }, round4: { from: 9, when: alive, far: 11, pitch: 0.06, turn: 5.8 },
 };
 const chosen = CASES[query.get('case') ?? 'start']!;
 
 async function show() {
   const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested), models = await loadModels(), stage = new Stage(graphics.renderer, sun);
-  const { furnish } = await import('../src/view/scenery.ts'); await furnish(stage, models);
+  const { furnish } = await import('../src/view/scenery.ts'); const started = performance.now(); await furnish(stage, models); const furnished = performance.now() - started;
   const s = newSurvival(SEED, 8), bots = s.bears.map((_, n) => newBot(SEED, n)), run = () => step(s, bots.map((b, n) => think(b, s, n)));
   // The bears are seen from some time before, as water, snow and footprints stay with them.
   const views = s.bears.map(() => new BearView(models.bear, SIZE, true)); views.forEach((v) => stage.scene.add(v.root));
@@ -50,7 +52,7 @@ async function show() {
   while (s.tick < chosen.from * RATE) past(); let who = chosen.when(s); while (who < 0 && !s.over) { past(); who = chosen.when(s); } if (who < 0) throw new Error('No such moment');
   views.forEach((v, n) => { v.coat.closely = n === who; });
   // The last two seconds are lived through, so the bears are in their stride and the ice shows what happened to it.
-  const camera = new PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2200), focus = new Vector3(), end = s.tick + (chosen.wait ?? 90);
+  const camera = new PerspectiveCamera(Number(query.get('lens') ?? 58), innerWidth / innerHeight, 0.1, 2200), focus = new Vector3(), end = s.tick + (chosen.wait ?? 90);
   const look = () => {
     const b = s.bears[who]!, yaw = chosen.turn === -99 ? Math.atan2(sun.x, sun.z) + 0.25 : b.yaw + chosen.turn; focus.set(b.x, Math.max(0.2, b.y * 0.45 + 0.3) + (chosen.far < 5 ? 0.55 : 1.05), b.z);
     camera.position.set(focus.x - Math.sin(yaw) * Math.cos(chosen.pitch) * chosen.far, Math.max(0.75, focus.y + Math.sin(chosen.pitch) * chosen.far), focus.z - Math.cos(yaw) * Math.cos(chosen.pitch) * chosen.far);
@@ -61,6 +63,6 @@ async function show() {
   const draw = () => stage.render(camera);
   await graphics.renderer.compileAsync(stage.scene, camera); let times: number[] = [];
   for (let n = 0; n < Number(query.get('frames') ?? 3); n++) { await new Promise(requestAnimationFrame); const t = performance.now(); draw(); times.push(performance.now() - t); }
-  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, calls: graphics.renderer.info.render.drawCalls, triangles: graphics.renderer.info.render.triangles, times } });
+  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, furnished, calls: graphics.renderer.info.render.drawCalls, triangles: graphics.renderer.info.render.triangles, times } });
 }
 show().catch((e: unknown) => { console.error(e); Object.assign(window, { still: { failure: String(e) } }); });
