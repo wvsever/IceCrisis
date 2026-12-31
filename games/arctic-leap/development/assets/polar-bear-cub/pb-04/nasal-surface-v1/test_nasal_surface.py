@@ -1,9 +1,12 @@
 import unittest
+import struct
+import zlib
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import numpy as np
 from nasal_surface import refine,wrap
+from clay_png import clay_payload
 
 
 class SurfaceTest(unittest.TestCase):
@@ -38,6 +41,42 @@ class SurfaceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             refine(np.zeros((1,3)),np.zeros(2), (np.zeros((1,3)),)*4,
                    np.zeros(3),lambda q:q[:,0],lambda q,s:q[:,0],1)
+
+
+class ClayEvidenceTest(unittest.TestCase):
+    @staticmethod
+    def chunk(kind, payload):
+        return (struct.pack(">I",len(payload)) + kind + payload
+                + struct.pack(">I",zlib.crc32(kind+payload)))
+
+    def png(self, pixel=b"\x01\x02\x03", path=b"baseline", date=b"first",
+            stable=b"camera", render_time=b"1.0"):
+        chunk=self.chunk
+        return (b"\x89PNG\r\n\x1a\n"
+                + chunk(b"IHDR",struct.pack(">IIBBBBB",1,1,8,2,0,0,0))
+                + chunk(b"tEXt",b"File\0"+path)
+                + chunk(b"tEXt",b"Date\0"+date)
+                + chunk(b"tEXt",b"RenderTime\0"+render_time)
+                + chunk(b"tEXt",b"Camera\0"+stable)
+                + chunk(b"IDAT",zlib.compress(b"\0"+pixel))
+                + chunk(b"IEND",b""))
+
+    def test_only_volatile_metadata_is_excluded(self):
+        base=self.png()
+        other=self.png(path=b"nose",date=b"later",render_time=b"2.0")
+        self.assertNotEqual(base,other)
+        self.assertEqual(clay_payload(base),clay_payload(other))
+        self.assertNotEqual(clay_payload(base),clay_payload(self.png(pixel=b"\x01\x02\x04")))
+        self.assertNotEqual(clay_payload(base),clay_payload(self.png(stable=b"other camera")))
+
+    def test_rejects_corrupted_or_incomplete_png(self):
+        base=self.png()
+        damaged=bytearray(base)
+        damaged[damaged.index(b"baseline")] ^= 1
+        for invalid in (bytes(damaged),base[:-12],base+b"trailing"):
+            with self.assertRaises(ValueError):
+                clay_payload(invalid)
+
 
 if __name__=="__main__":
     result=unittest.main(argv=[__file__],exit=False).result

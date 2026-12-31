@@ -11,6 +11,7 @@ PROJECT = next(p for p in HERE.parents if p.name == "arctic-leap")
 sys.path.insert(0,str(PROJECT/"factory"))
 from pb11_qualify_assembly import qualify, require
 from pb11_assemble import sha
+from clay_png import clay_payload
 
 
 def main():
@@ -67,8 +68,9 @@ def main():
     for folder,key in (("renders",reviews),("nasal-renders",details)):
         for name in key[0]["files"]:
             if name.endswith("-clay.png"):
-                require(sha(roots[0]/folder/name)==sha(roots[1]/folder/name),
-                        "Clay evidence changed: "+name)
+                require(clay_payload((roots[0]/folder/name).read_bytes()) ==
+                        clay_payload((roots[1]/folder/name).read_bytes()),
+                        "Clay image or stable metadata changed: "+name)
     base,candidate = [qualify(root,args.head,"frost",args.blender.resolve()) for root in roots]
     require(base[1] != candidate[1],"Nasal intervention did not change GLB")
     r = subprocess.run(["node",str(PROJECT/"factory/pb11_compatibility.cjs"),
