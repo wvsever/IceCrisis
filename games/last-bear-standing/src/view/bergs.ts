@@ -4,7 +4,6 @@ import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { creased, hash, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
 import { NOISE } from '../../../../arctic-engine/tsl/noise.ts';
-import { rimMaterial } from '../../../common/view/water.ts';
 import { distant } from './air.ts';
 
 /** `table`: broken off a shelf not long ago. `wedge`: tipped over, a cliff on one side and a ramp into the sea on the other. `dock`: two walls with a hollow worn between them. `peak`: a ruin with a few towers. `dome`: rolled over and washed smooth. */
@@ -39,7 +38,7 @@ function broken(s: number, y: number, seed: number) {
   return most;
 }
 
-/** The part of a berg above the water, and the line along which it stands in it. */
+/** The part of a berg above the water. */
 function shape({ kind, long, high }: Berg, seed: number, sides: number) {
   const own = (n: number, salt: number) => hash(n, salt, seed), UP = Math.round(sides * (kind === 'dome' ? 0.06 : 0.13)), OVER = Math.round(sides * (kind === 'table' ? 0.12 : 0.24)), rows = UP + OVER, table = kind === 'table', soft = kind === 'dome';
   // Seen from above: straight breaks that meet in corners, and a bay or two.
@@ -62,7 +61,7 @@ function shape({ kind, long, high }: Berg, seed: number, sides: number) {
     return Math.max(0.06, y + wide * 0.22 + fine * 0.14 - 0.16 * smooth(0.3, 0, rough));
   };
   // Where the edge of the top lies, seen from the water line: the walls of a ruin lean back more than those of a table.
-  const inset = table ? 0.035 : soft ? 0.12 : 0.1, block = Math.max(2.4, high * (table ? 0.3 : 0.36)), at: number[] = [], index: number[] = [], line: [number, number][] = [];
+  const inset = table ? 0.035 : soft ? 0.12 : 0.1, block = Math.max(2.4, high * (table ? 0.3 : 0.36)), at: number[] = [], index: number[] = [];
   for (let i = 0; i < sides; i++) {
     const a = (i / sides) * 6.283185, c = Math.cos(a), s = Math.sin(a), r = reach(a), edge = r * (1 - inset), top = Math.max(0.5, roof(c * edge, s * edge) * high), run = a * long * 0.8;
     for (let j = 0; j < rows; j++) {
@@ -76,7 +75,7 @@ function shape({ kind, long, high }: Berg, seed: number, sides: number) {
         const v = (j - UP) / OVER, f = v ** (table ? 1.7 : 1.15); rho = edge * (1 - f); y = roof(c * rho, s * rho) * high; const v0 = Math.max(0, 1 - v * 7), w = value(run * 0.75, top * 0.06, seed + 6); back = v0 * v0 * (0.8 + (w - 0.5) * 0.9 + block * 0.12);
         if (!table) y += (broken(c * rho * long / block + 40, s * rho * long * slim / block + 40, seed + 13) - 0.35) * high * 0.13 * smooth(0, 0.2, v) * (soft ? 0.25 : 1);
       }
-      const px = Math.max(0, rho * long - back); at.push(c * px, j > UP ? Math.max(0.3, y) : y, s * px * slim); if (j === Math.round(UP * 1.6 / (top + 1.4))) line.push([c * px, s * px * slim]);
+      const px = Math.max(0, rho * long - back); at.push(c * px, j > UP ? Math.max(0.3, y) : y, s * px * slim);
       if (j) { const l = (i + 1) % sides, p = i * rows + j, q = l * rows + j; index.push(p - 1, p, q - 1, p, q, q - 1); }
     }
   }
@@ -89,26 +88,16 @@ function shape({ kind, long, high }: Berg, seed: number, sides: number) {
     const n = i * rows + j, near = [((i + 2) % sides) * rows + j, ((i + sides - 2) % sides) * rows + j, i * rows + Math.min(rows - 1, j + 2), i * rows + Math.max(0, j - 2)], x = at[n * 3]!, y = at[n * 3 + 1]!, z = at[n * 3 + 2]!; let mx = 0, my = 0, mz = 0; for (const k of near) { mx += at[k * 3]! / 4; my += at[k * 3 + 1]! / 4; mz += at[k * 3 + 2]! / 4; }
     const cx = x, cy = Math.max(0.5, y - high * 0.3), cz = z, l = Math.hypot(cx, cy, cz) || 1; deep[n] = Math.max(-1, Math.min(1, (((mx - x) * cx + (my - y) * cy + (mz - z) * cz) / l / size) * 1.5 - 0.3 + 0.7 * smooth(2.2, 0.4, y)));
   }
-  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setAttribute('deep', new BufferAttribute(deep, 1)); g.setIndex(index); return { g, line };
-}
-
-/** Shallow ice under the water around a berg, and foam where the swell breaks on it. */
-function rim(list: readonly { line: [number, number][]; x: number; z: number; turn: number; wide: number }[]) {
-  const at: number[] = [], edge: number[] = [], index: number[] = [];
-  for (const { line, x, z, turn, wide } of list) {
-    const from = at.length / 3, c = Math.cos(turn), s = Math.sin(turn);
-    line.forEach(([px, pz], n) => { const l = Math.hypot(px, pz) || 1; for (const [out, k] of [[-1.5, 1], [wide * (0.6 + 0.8 * hash(n >> 2, from)), 0]] as const) { const qx = px + (px / l) * out, qz = pz + (pz / l) * out; at.push(x + qx * c + qz * s, 0.03, z - qx * s + qz * c); edge.push(k); } const p = from + n * 2, q = from + ((n + 1) % line.length) * 2; index.push(p, q, p + 1, q, q + 1, p + 1); });
-  }
-  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setAttribute('rim', new BufferAttribute(new Float32Array(edge), 1)); g.setIndex(index); const m = new Mesh(g, rimMaterial(NOISE)); m.renderOrder = 1; return m;
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setAttribute('deep', new BufferAttribute(deep, 1)); g.setIndex(index); return g;
 }
 
 export const BERGS: readonly Berg[] = [...PLACED, ...scattered()];
 export async function bergs() {
-  const root = new Group(), looks = [{ light: 0xdcecf1, deep: 0x3d82a6, glow: 0.05, snow: 1 }, { light: 0xa8d6e4, deep: 0x26749c, glow: 0.1, snow: 0.7 }].map((l) => distant(iceMaterial(NOISE, { ...l, geology: 'glacier', scale: 0.55 }))), rims: Parameters<typeof rim>[0][number][] = []; root.name = 'bergs';
+  const root = new Group(), looks = [{ light: 0xdcecf1, deep: 0x3d82a6, glow: 0.05, snow: 1 }, { light: 0xa8d6e4, deep: 0x26749c, glow: 0.1, snow: 0.7 }].map((l) => distant(iceMaterial(NOISE, { ...l, geology: 'glacier', scale: 0.55 }))); root.name = 'bergs';
   for (const [n, b] of BERGS.entries()) {
     // As fine as can be seen from the arena, and no finer.
-    const sides = Math.max(72, Math.min(260, Math.round((b.long / (b.far - 45)) * 1150))), { g, line } = shape(b, 100 + n * 17, sides), berg = new Mesh(b.far < 260 ? creased(g, 0.7) : (g.computeVertexNormals(), g), looks[b.look]), x = Math.cos(b.way) * b.far, z = Math.sin(b.way) * b.far, turn = hash(n, 9, 72) * 6.283;
-    berg.position.set(x, 0, z); berg.rotation.y = turn; root.add(berg); if (b.far < 360) rims.push({ line, x, z, turn, wide: 1.5 + b.long * 0.1 }); await breathe();
+    const sides = Math.max(72, Math.min(260, Math.round((b.long / (b.far - 45)) * 1150))), g = shape(b, 100 + n * 17, sides), berg = new Mesh(b.far < 260 ? creased(g, 0.7) : (g.computeVertexNormals(), g), looks[b.look]), x = Math.cos(b.way) * b.far, z = Math.sin(b.way) * b.far, turn = hash(n, 9, 72) * 6.283;
+    berg.position.set(x, 0, z); berg.rotation.y = turn; root.add(berg); await breathe();
   }
-  root.add(rim(rims)); return root;
+  return root;
 }
