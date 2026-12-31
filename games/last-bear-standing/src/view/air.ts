@@ -18,9 +18,11 @@ const storm = haze.sub(0.0022).max(0).div(0.013).sqrt() as unknown as Float;
  * In a storm all of it goes the way of everything else.
  */
 const aired = () => {
-  const way = positionWorld.sub(cameraPosition).toVar(), far = length(way).toVar(), sky = mix(shownOf(horizon(way.div(far).dot(sunward) as Float)), hazeColor, storm.mul(1.15).min(0.96)) as unknown as Vec3;
-  const clear = mix(0.74, 0.44, smoothstep(0, 75, positionWorld.y)), depth = far.mul(haze).mul(mix(clear, 1, smoothstep(0.1, 0.5, storm)));
-  return vec4(mix(shownOf(output.rgb as Vec3), sky, exp(depth.mul(depth).negate()).oneMinus()), 1);
+  const way = positionWorld.sub(cameraPosition).toVar(), far = length(way).toVar(), cloud = storm.mul(1.15).min(0.96).toVar(), sky = mix(shownOf(horizon(way.div(far).dot(sunward) as Float)), hazeColor, cloud) as unknown as Vec3;
+  const clear = mix(0.74, 0.44, smoothstep(0, 75, positionWorld.y)), depth = far.mul(haze).mul(mix(clear, 1, smoothstep(0.35, 0.75, storm)));
+  // A summit goes hardly sooner than the clouds behind it, or it would stand against them as if cut out of paper.
+  const most = mix(1, cloud.max(0.7).add(smoothstep(0.45, 0.72, storm).mul(0.1)).min(1), smoothstep(12, 70, positionWorld.y));
+  return vec4(mix(shownOf(output.rgb as Vec3), sky, exp(depth.mul(depth).negate()).oneMinus().min(most)), 1);
 };
 /** Puts a material far away. */
 export function distant<M extends MeshStandardNodeMaterial>(m: M): M { m.fog = false; m.outputNode = aired(); return m; }
