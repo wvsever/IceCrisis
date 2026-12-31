@@ -48,7 +48,7 @@ export function createTslSpectralOcean(compute: NativeCompute, id: string, seed:
   };
   const index = (x: Uint,z: Uint) => z.mul(uint(N)).add(x);
   const reverse = (v: Uint) => {
-    let r = uint(0);
+    let r: Uint = uint(0);
     for(let i=0;i<BITS;i++) r = uint(r.mul(uint(2)).add(v.div(uint(2**i)).mod(uint(2))));
     return r;
   };
