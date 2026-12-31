@@ -259,8 +259,9 @@ jobs:
           proceed=true
           adapter=none
           diagnostic=false
-          # Only orchestration-definition changes exercise the new optional
-          # catalogue routes automatically. Never expand normal game PRs.
+          # Workflow-definition PRs exercise both engine witnesses and the
+          # comprehensive provenance verifier, not the full adapter catalogue.
+          # Full orchestration qualification remains explicitly dispatchable.
           if [[ "$GITHUB_EVENT_NAME" == pull_request && "$PROFILE" == targeted &&
                 -f games/arctic-leap/game/playwright.bear-anatomy.config.mjs &&
                 -f games/arctic-leap/game/playwright.visual-animation.config.mjs &&
@@ -275,8 +276,8 @@ jobs:
               --jq '[.files[] | select(.filename == ".github/workflows/arctic-leap-visual-playtesting.yml" and .status != "removed")] | length')"; then
               if [[ "$changed" == 1 ]]; then
                 PROFILE=comprehensive
-                CATALOGUE_SLICE=orchestration-qualification
-                echo "::notice::Workflow-definition change: exercising bounded catalogue adapter qualification."
+                CATALOGUE_SLICE=engine
+                echo "::notice::Workflow-definition change: qualifying both engine witnesses; dispatch orchestration-qualification for the full adapter matrix."
               fi
             else
               echo "::notice::Could not establish exact workflow change; preserving ordinary targeted capture."
@@ -284,7 +285,7 @@ jobs:
           fi
           if [[ "$PROFILE" == comprehensive ]]; then
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ||
-               ( "$GITHUB_EVENT_NAME" == pull_request && "$CATALOGUE_SLICE" == orchestration-qualification ) ||
+               ( "$GITHUB_EVENT_NAME" == pull_request && "$CATALOGUE_SLICE" == engine ) ||
                ( "$GITHUB_EVENT_NAME" == push && "$CATALOGUE_SLICE" == adult-dev-initial ) ]]
             [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || { echo "::error::Comprehensive diagnostic builds cannot reuse ordinary Game QA artifacts"; exit 1; }
             for file in playwright.visual-capture.config.mjs playwright.bear-anatomy.config.mjs playwright.visual-animation.config.mjs playwright.visual-capture-environment.config.mjs e2e/bear-anatomy-catalogue.vpt.ts e2e/visual-capture-animation.vpt.ts e2e/visual-capture-environment.vpt.ts; do
@@ -491,6 +492,10 @@ jobs:
               pass
           else:
               raise AssertionError("Unavailable camera-batch witness was accepted")
+          # Automatic workflow PRs retain both engine witnesses even when
+          # additional experimental catalogue routes are available.
+          assert plan("comprehensive", "both", "engine", extended_environment=True, side_on=True, camera_batch=True) == [
+              dict(backend=backend, suite="engine", case="witness") for backend in ("webgpu", "webgl2")]
           assert len(plan("comprehensive", "both", "orchestration-qualification", side_on=True, camera_batch=True)) == 8
           assert len(plan("comprehensive", "webgpu", "orchestration-qualification", side_on=True, camera_batch=True)) == 6
           assert len(plan("comprehensive", "webgl2", "orchestration-qualification", side_on=True, camera_batch=True)) == 6
