@@ -87,3 +87,73 @@ Production readiness requires exact integrated release build and approved asset 
 ## Initial disposition
 
 No AR feature is independently accepted by this register. No new runtime, model, CI workflow, budget threshold, feature switch, renderer or production authorization is introduced. Next integration candidates are #799 and #798 after exact-head evidence, shared-interface and cross-PR review; other independently qualified corrections may proceed in parallel. Reconcile this register on each integration PR rather than declaring completion on merge.
+
+
+## Increment 2 — first-wave integration reconciliation (31 December 2026)
+
+Observation base [c6e1f86](https://github.com/wvsever/IceCrisis/commit/c6e1f86b2d8852da7cc5ad1241e75a40f1bcfd32), after #823. #812 is merged. The preceding inventory is historical, not the current active queue. Reconciled merged PR metadata, their exact-head Actions run inventories, selected job steps and artifact inventories, and the changed filenames of all 19 observed open PRs. This is a point-in-time coordination snapshot, not an authenticated engineering lease or independent acceptance. No original archive bytes or screenshots were inspected in this increment.
+
+### First-wave status and evidence pointers
+
+All PRs below are reported merged by GitHub. The run IDs link to the PR-head workflow, **not** to the integrated main commit. Game QA and software capability QA report success for every row. VPT reports success where a run ID is shown; the absence of a run for AR-09's diagnostics-only change is not a pass. These statuses attest workflow outcomes only; they do not prove every domain pass executed or independently establish quality.
+
+| AR / merged PR | Implemented increment (not full workstream closure) | Game QA | Software graphics QA | VPT optional |
+| --- | --- | --- | --- | --- |
+| AR-01 [#801](https://github.com/wvsever/IceCrisis/pull/801) | Native resource accounting, compute/copy/dispatch and TSL witness | [52847272295](https://github.com/wvsever/IceCrisis/actions/runs/52847272295) | [52847272145](https://github.com/wvsever/IceCrisis/actions/runs/52847272145) | [52847272148](https://github.com/wvsever/IceCrisis/actions/runs/52847272148) |
+| AR-03 [#811](https://github.com/wvsever/IceCrisis/pull/811) | CPU fixed-tick regional guides with TSL deformation, not native guide compute | [52847596199](https://github.com/wvsever/IceCrisis/actions/runs/52847596199) | [52847596196](https://github.com/wvsever/IceCrisis/actions/runs/52847596196) | [52847595996](https://github.com/wvsever/IceCrisis/actions/runs/52847595996) |
+| AR-04 [#799](https://github.com/wvsever/IceCrisis/pull/799) | Bounded fiber azimuth and wet glint, not measured physical BSDF | [52904597934](https://github.com/wvsever/IceCrisis/actions/runs/52904597934) | [52904597943](https://github.com/wvsever/IceCrisis/actions/runs/52904597943) | [52904597999](https://github.com/wvsever/IceCrisis/actions/runs/52904597999) |
+| AR-05 [#798](https://github.com/wvsever/IceCrisis/pull/798) | Analytic gradient consistent with displaced ocean, not FFT | [52847182288](https://github.com/wvsever/IceCrisis/actions/runs/52847182288) | [52847182293](https://github.com/wvsever/IceCrisis/actions/runs/52847182293) | [52847182486](https://github.com/wvsever/IceCrisis/actions/runs/52847182486) |
+| AR-06 [#800](https://github.com/wvsever/IceCrisis/pull/800) | Footprint-filtered sea-ice strata | [52853599516](https://github.com/wvsever/IceCrisis/actions/runs/52853599516) | [52853599662](https://github.com/wvsever/IceCrisis/actions/runs/52853599662) | [52853599487](https://github.com/wvsever/IceCrisis/actions/runs/52853599487) |
+| AR-07 [#807](https://github.com/wvsever/IceCrisis/pull/807) | Height-dependent medium/high overcast sea mist | [52847435501](https://github.com/wvsever/IceCrisis/actions/runs/52847435501) | [52847435364](https://github.com/wvsever/IceCrisis/actions/runs/52847435364) | [52847435459](https://github.com/wvsever/IceCrisis/actions/runs/52847435459) |
+| AR-08 [#803](https://github.com/wvsever/IceCrisis/pull/803) | Height-gated snow contact occlusion | [52904446151](https://github.com/wvsever/IceCrisis/actions/runs/52904446151) | [52904446186](https://github.com/wvsever/IceCrisis/actions/runs/52904446186) | [52904446119](https://github.com/wvsever/IceCrisis/actions/runs/52904446119) |
+| AR-09 [#808](https://github.com/wvsever/IceCrisis/pull/808) | Original PNG temporal screening; no runtime TAA/history | [52847441339](https://github.com/wvsever/IceCrisis/actions/runs/52847441339) | [52847441547](https://github.com/wvsever/IceCrisis/actions/runs/52847441547) | No run observed |
+| AR-10 [#809](https://github.com/wvsever/IceCrisis/pull/809) | GPU analytical trajectory wind, CPU bounded pools | [52847505583](https://github.com/wvsever/IceCrisis/actions/runs/52847505583) | [52847505356](https://github.com/wvsever/IceCrisis/actions/runs/52847505356) | [52847505360](https://github.com/wvsever/IceCrisis/actions/runs/52847505360) |
+| AR-11 [#806](https://github.com/wvsever/IceCrisis/pull/806) | Exact repeated-frustum visibility reuse, not GPU culling | [52904379780](https://github.com/wvsever/IceCrisis/actions/runs/52904379780) | [52904379807](https://github.com/wvsever/IceCrisis/actions/runs/52904379807) | [52904379788](https://github.com/wvsever/IceCrisis/actions/runs/52904379788) |
+| AR-12 [#810](https://github.com/wvsever/IceCrisis/pull/810) | Bounded frame cadence and long-session diagnostics | [52847551095](https://github.com/wvsever/IceCrisis/actions/runs/52847551095) | [52847551038](https://github.com/wvsever/IceCrisis/actions/runs/52847551038) | [52847551319](https://github.com/wvsever/IceCrisis/actions/runs/52847551319) |
+
+AR-02 and AR-13: no corresponding merged/open PR identified in this bounded discovery. Do not interpret that as inactivity, implementation absence, or acceptance. The independent acceptance register remains AR-13-owned. First-wave state is merged implementation with successful observed PR workflow outcomes; exact integrated-head, domain visual, representative hardware and independent acceptance remain open. At observation the main push run [52911153174](https://github.com/wvsever/IceCrisis/actions/runs/52911153174) was queued (operational readiness only); no combined rendering qualification inferred.
+
+### Artifact triage: first fur, ocean and compute increments
+
+Artifact IDs below were listed as unexpired at observation. The VPT jobs inspected for #798 and #799 both used targeted **engine / witness** scope on WebGPU and WebGL 2, successfully indexed originals and verified the published case inventory. These are not comprehensive matched adult/near-water/lighting/motion cases. Names bind the exact candidate head; verify receipts, original bytes and scope before reusing them. Do not elevate artifact existence to original-image inspection.
+
+| Exact PR head | Run | WebGPU artifact | WebGL 2 artifact | Other |
+| --- | --- | --- | --- | --- |
+| 17838c3992c7932fe393bf86e6b2d616ba952cb6 (#798) | 52847182486 | [18285146108](https://github.com/wvsever/IceCrisis/actions/runs/52847182486/artifacts/18285146108) | [18283441514](https://github.com/wvsever/IceCrisis/actions/runs/52847182486/artifacts/18283441514) | Build 18282632112 |
+| 4a2978758664eccd85b536261609dcc062886f61 (#799) | 52904597999 | [18305900778](https://github.com/wvsever/IceCrisis/actions/runs/52904597999/artifacts/18305900778) | [18305391855](https://github.com/wvsever/IceCrisis/actions/runs/52904597999/artifacts/18305391855) | Build 18304647968 |
+| f7f8ca9abe40b8cd2544aa341683090c03cc3e3e (#801) | 52847272145 | [18280848682](https://github.com/wvsever/IceCrisis/actions/runs/52847272145/artifacts/18280848682) | [18282073361](https://github.com/wvsever/IceCrisis/actions/runs/52847272145/artifacts/18282073361) | Reconciliation 18283985803 |
+
+The #801 software workflow's native TSL fixture-witness step and backend reconciliation job reported success; it does not yet prove mandatory AR-01-specific receipt coverage or actual indirect draw execution. #825 explicitly addresses that gap. Do not make any new feature depend on an inferred indirect execution result. #824 adds an isolated actual-backend fiber angular witness; it does not replace matched gameplay evidence.
+
+### Current integration contention and sequencing
+
+The 19-open-PR snapshot includes #840, #839, #838, #837, #834, #833, #832, #831, #830, #829, #828, #827, #826, #825, #824, #785, #782, #778 and #777. No overlap with this register was observed. Several open PRs share runtime paths, so merge order and exact-head requalification matter even if GitHub reports a clean textual merge:
+
+| Shared path | Open PRs | Required reconciliation before combined qualification |
+| --- | --- | --- |
+| game/src/rendering/node-presentation.ts | #830 AR-09, #831 AR-12, #837 adaptive sharpness | Coordinate pass timing ownership first; preserve existing timestamp/fence semantics, temporal invalidation and adaptive resolution. Rebase successors and verify all three behaviors together. |
+| game/src/rendering/scene.ts | #830 AR-09, #837 adaptive sharpness, #782 VPT-01B | Preserve deterministic capture controls and replay, freeze temporal histories for diagnostic sequences, verify startup/restart/loss. |
+| Native compute contracts and fixture inventory | #825 AR-01, #829 FFT, #834 guides, #833 snowfall | Separate synthetic witnesses from playable consumers. Verify exact shared compute lifetime, bound limits, deterministic numerical witnesses and no fallback masquerading as native. Do not duplicate device ownership. |
+| Frost material/groom interaction | merged #799, #794, #797; open #824, #834, #840, #839, #838 | Compare same model revision when assessing optics/dynamics, and same game build when assessing model changes. Preserve original registered bytes. |
+| Ocean/ice/light coupling | merged #798/#800/#803/#807; open #826/#827/#829/#832 | Evaluate reflection/roughness and contact independently; keep analytic water compatibility and shared light profile, measure combined pass cost. |
+
+Suggested sequence (not a merge authorization): qualify/reconcile #825 native evidence first for consumers that need new compute; continue independently scoped #824, #826–828 and #832 when their own checks permit. Integrate #831 timing, #837 adaptive policy and #830 temporal lifecycle serially against fresh main with #782 capture coordination; the exact ordering should be agreed by their owners based on current conflicts and dependencies. Keep #829/#834 numerical experiments isolated from default gameplay until their runtime and budget gates are met. #833 native snowfall remains experimental. Do not wait for all AR workstreams to finish. Recheck new PRs and changed paths after each merge; no forced conflict resolution or changes to required checks.
+
+### Next targeted capture milestone — registered adult pair
+
+[#788](https://github.com/wvsever/IceCrisis/pull/788) is merged (merge commit de59c34313f99100d2b93442a8b0f160f0d11319). Per its PR metadata the original immutable DEV pair was registered, not artistically accepted. #794/#797 are also merged; #789 provenance, #787 retention, #780 replay and #779 motion review are merged. #785 automatic DEV capture, #777 environmental slices and #782 sequence work remain open at observation. Use the existing VPT manual dispatch rather than create another workflow or rely on automation not yet merged. The clean isolated build and exact selected revision must be verified; #727 stays open.
+
+| Variant | Exact DEV selection commit | Exact stage revision |
+| --- | --- | --- |
+| Comparator | 2e43a99cc0e387e6ce86aeea8786e547edb80121 | 4af7d06f4fa18c1ca75cf15b9adf00dfae74fd0992ba7d024be0d1e21f327682 |
+| Frost | 5fd2f275a2cc4d26b00f5947756de7ddf5f0a9de | 51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d |
+
+Dispatch [existing optional VPT workflow](https://github.com/wvsever/IceCrisis/actions/workflows/arctic-leap-visual-playtesting.yml) after reconciling its current input schema. Use the same immutable integrated game commit for both variants (initial target c6e1f86b2d8852da7cc5ad1241e75a40f1bcfd32 if compatible), model_stage DEV, corresponding model_revision and model_selection_commit above, profile comprehensive, build_run off, backend webgpu and matching camera/light/quality/seed settings. Start with anatomy:slice on each variant, then select supported wet/coat and movement slices through the actual pinned catalogue (do not claim a case that is unavailable). Use WebGL 2 separately for compatibility. Retain the original PNG digests and complete selection/build receipts for AR-13/FR2-12, not just artifact IDs. If a staged build or slice cannot be prepared, record failure and preserve the exact requested selection; never substitute legacy. This is a capture plan, not a dispatched run.
+
+For AR-04 shader-only attribution use the same immutable adult model on a pre-#799 compatible build and the candidate/integrated build, checking for intervening material, groom or light changes; for AR-05 use the same model and matched wave phase, near-water/horizon, low/high and daylight/overcast/night, followed by recovery/swim and ice-edge frames. If compatibility or missing capture controls prevents isolated A/B comparison, label it a combined regression baseline, not a causal visual claim. The earlier targeted engine witnesses cannot close either domain's visual acceptance.
+
+### Physical evidence and budget handoff
+
+Merged #823 reports an Intel Arc xe-lpg laptop / Chrome / 1920x1080 high northern-lights measurement: main pass 9.37/9.18 ms before versus 8.72/8.59 ms after, sky-alone 3.47/3.47 versus 2.88/2.82 ms; the author reports near-identical pixels and no demonstrated sharpness improvement. This is a PR-author-reported single-device result (lowest of four samples), not an independently reviewed multi-device distribution or approved frame-time budget. AR-12 should retain exact build/capture and timing receipts, reproduce full distributions and combine the result with #831 per-pass timing after shared-path reconciliation. Do not extrapolate to other GPUs, profiles or the combined AR workload. All budget thresholds remain UNESTABLISHED pending representative physical-device review.
+
+No runtime changes, new screenshots, original-byte hash verification, feature activation, production authorization or independent acceptance in this increment. The next actionable integration gate is combined exact-head qualification of the serially reconciled presentation/lifecycle work plus bounded adult-pair captures. Existing independent improvements may merge in parallel.
