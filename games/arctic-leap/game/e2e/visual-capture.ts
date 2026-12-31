@@ -10,6 +10,7 @@ import type { Controls } from '../src/simulation/simulation';
 import { courseProfile } from '../src/world/generate';
 import { canonicalTape, divergence, requireGameplayBackend } from './replay-contract';
 import { driveTape, startReplay } from './replay-harness';
+import { buildCaptureReplayWitness } from './capture-replay-witness';
 import { analyzeCapturedMotion } from './visual-capture-motion';
 import { ISOLATED_BACKGROUND } from '../src/rendering/diagnostic-isolation';
 import { sha256, verifyAssetReceipts, requireExactHead, writeRuntimeEvidence, captureBuildInventory, type AssetReceipt } from './runtime-evidence.mjs';
@@ -263,7 +264,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       throw Error('Preview stage receipt differs from selected static build');
     enter('game-startup');
     const startupBegan = performance.now();
-    const { identity } = await startReplay(page, { seed: settings.seed, quality: settings.quality,
+    const { identity, expectedCourse } = await startReplay(page, { seed: settings.seed, quality: settings.quality,
       light: settings.light, expectedBackend: settings.backend,
       backendParameters: { backend: settings.backend, camera: settings.camera,
         ...(settings.diagnosticView ? { vptCamera: settings.diagnosticView } : {}),
@@ -398,9 +399,11 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     enter('motion-analysis');
     const motionAnalysis = settings.diagnosticPose ? analyzeCapturedMotion(captures, identity.course) : undefined;
     enter('evidence');
+    const replayWitness = buildCaptureReplayWitness(settings.seed, expectedCourse, identity.course, tape,
+      { courseSha256, tapeSha256, captures });
     const result = { captureProtocol: CAPTURE_PROTOCOL, status: 'captured', checkout: actualHead,
       settings, stageManifest, stageManifestSha256: stageDigest, browser: browser.version(), userAgent: identity.userAgent, courseProfile: courseProfile(settings.seed),
-      courseSha256, tapeSha256, assets, captures,
+      courseSha256, tapeSha256, assets, captures, replayWitness,
       ...(settings.diagnosticCameraBatch ? { cameraBatch: { schema: 1, contexts: 1, cameraRedraws, startupMs, captureMs: performance.now() - captureBegan,
         ...(settings.diagnosticCameraSequence ? { mode: 'checkpoint-sequence', checkpoints: [...new Set(cases.map(item => item.tick))] } : {}) } } : {}),
       ...(motionAnalysis ? { motionAnalysis } : {}),
