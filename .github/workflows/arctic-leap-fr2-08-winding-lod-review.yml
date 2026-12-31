@@ -38,6 +38,7 @@ jobs:
         with:
           run-id: '52847406788'
           artifact-ids: '18282295608'
+          merge-multiple: true # Extract the pinned single artifact directly into path.
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/fr2-v5-source
       - name: Derive and reproduce existing Factory levels
