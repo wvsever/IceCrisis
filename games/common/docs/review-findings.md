@@ -35,8 +35,21 @@ Four review agents looked at commit a355ce5 on 31 December 2026. They work under
 
 Length: the search takes only about a minute. After R1, R2 and R6: later and vaguer calls, more hiding places, and a stage in a shelter; only then a slower cub.
 
-## Last Bear Standing, and picture and interface
-The reports are still to come and will be added here.
+## Last Bear Standing
+
+| ID | Weight | Finding | Direction | State |
+|---|---|---|---|---|
+| L1 | high | Little is at stake for four minutes: half of the bears that go out do so after 275 s, and in 80 matches of computer bears all eight were still in at 180 s. The planned ice areas themselves are too generous | Steeper ice table, here and in the game design; allow cracks without an easy way out sooner | open |
+| L2 | high | Draws come from the rules: the last floe goes under everyone in one tick, and all have the same strength. 14 of 14 draws studied | After 235 s a cracked floe melts away during its warning. Tried by the reviewer: 2 draws in 80 instead of 15 | open |
+| L3 | medium | The tests still pass when jumps cost nothing, no fish appear, resting gives nothing or the way out is ignored | Test each of these directly, and the balance over 20 seeds | open |
+| L4 | low | When the last two leave in the same moment, the result names a winner that there is not | Count it as cancelled | open |
+| L5 | low | The halves of a floe jump apart by up to 0.44 m when it splits | Ease the shift in | open |
+| L6 | low | Drift can widen the only gap by a few centimetres beyond a leap after the warning | Check with 0.15 m to spare | open |
+
+Found sound: equal starts, no overlapping floes, climbing out, prediction, repeatability, and standing still never wins.
+
+## Picture and interface
+The report is still to come and will be added here.
 
 ## Tests that were too weak
 The second round was only tested for a running clock, and the browser check stops in the lobby. No test uses the real prediction together with a room, an idle person, one active bear, or delay and loss. Each fix above brings the missing test.
