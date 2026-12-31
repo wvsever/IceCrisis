@@ -92,7 +92,8 @@ export class NodeEnvironment {
       renderer.setClearColor(colourBelowSky(profile), 1);
       this.releases.push(() => renderer.setClearColor(oldClear, oldAlpha));
       const oldFog = scene.fogNode;
-      const fog = createDaylightFog(profile);
+      // Preserve the existing low-quality and neutral inspection fog graphs.
+      const fog = createDaylightFog(profile, undefined, quality.name !== 'low');
       scene.fogNode = fog;
       this.releases.push(() => { if (scene.fogNode === fog) scene.fogNode = oldFog; });
       this.sun = createDaylightSun(quality, profile);
