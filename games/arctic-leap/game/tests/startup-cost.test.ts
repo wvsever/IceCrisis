@@ -38,6 +38,7 @@ test('the game starts without the code of the WebGPU renderer', () => {
   // The walk works at all.
   expect(files.size).toBeGreaterThan(50);
   expect(packages).toContain('three');
+  expect([...arrivingWith('rendering/node-scene.ts').files].some((f) => f.includes('/arctic-engine/tsl/'))).toBe(true);
   expect([...packages].filter((p) => /^three\/(webgpu|tsl)/.test(p))).toEqual([]);
   expect(arrivingWith('rendering/node-scene.ts').packages).toContain('three/webgpu');
 });
