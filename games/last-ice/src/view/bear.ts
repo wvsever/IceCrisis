@@ -1,4 +1,4 @@
-import { AnimationMixer, DoubleSide, Group, MathUtils, Mesh, Vector3, type AnimationAction, type AnimationClip, type MeshStandardMaterial, type Object3D } from 'three';
+import { AnimationMixer, DoubleSide, Group, MathUtils, Mesh, SkinnedMesh, Vector3, type AnimationAction, type AnimationClip, type MeshStandardMaterial, type Object3D } from 'three';
 import { raycast, type V3 } from '../sim/solid';
 import { TUNE, type Game } from '../sim/game';
 import type { Effects } from './effects';
@@ -19,7 +19,8 @@ export class Clips {
   constructor(model: Object3D, clips: AnimationClip[]) {
     this.mixer = new AnimationMixer(model);
     for (const c of clips) { const a = this.mixer.clipAction(c); a.play(); a.setEffectiveWeight(c.name === 'idle' ? 1 : 0); this.actions.set(c.name, a); this.weights.set(c.name, c.name === 'idle' ? 1 : 0); }
-    model.traverse((o) => { o.frustumCulled = false; });
+    // No clip takes her out of this ball, and it saves working out where every hair is.
+    model.traverse((o) => { if (o instanceof SkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere!.radius *= 1.6; } });
   }
   length(name: string) { return this.actions.get(name)!.getClip().duration; }
   at(name: string, time: number, loop = false) { const l = this.length(name); this.actions.get(name)!.time = loop ? ((time % l) + l) % l : clamp(time, 0, l - 1e-3); }

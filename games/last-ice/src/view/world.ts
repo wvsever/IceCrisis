@@ -6,6 +6,7 @@ import type { Box, V3 } from '../sim/solid';
 import type { Models } from './assets';
 import { Clips, dress } from './bear';
 import type { Effects } from './effects';
+import { CULL } from './light-cull';
 import { LAMPS, SHARE, Shadows, type Bulb } from './light-shade';
 import type { Ready } from './light-ready';
 import type { Haze } from './light-pipeline';
@@ -88,7 +89,7 @@ export class World {
   /** Has everything ready that the graphics card needs for this level. `draw` draws one picture. */
   async prepare(ready: Ready, draw: () => void, tell: (part: number) => void) {
     const { stage } = this; await Promise.race([this.nature.sky.ready, new Promise((go) => setTimeout(go, 8000))]);
-    stage.whole = true; try { await ready.prepare(this.scene, draw, tell); } finally { stage.whole = false; for (const f of stage.prepared) f(); }
+    stage.whole = CULL.off = true; try { await ready.prepare(this.scene, draw, tell); } finally { stage.whole = CULL.off = false; for (const f of stage.prepared) f(); }
   }
   /** Draws the shadows. Comes before anything else of a picture is drawn, but after `update`. */
   shade() { const { sun, around } = this.nature; this.shadows.draw({ toSun: this.nature.toSun, color: sun.color, intensity: sun.intensity }, around, this.lights, this.stage.whole); }

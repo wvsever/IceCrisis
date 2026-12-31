@@ -1,6 +1,7 @@
-import { Box3, Color, CubeTexture, DataTexture, DataUtils, HalfFloatType, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, RenderTarget, RepeatWrapping, RGBAFormat, SkinnedMesh, Sprite, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type InstancedBufferGeometry, type MeshStandardMaterial, type Object3D, type Scene, type Texture } from 'three';
-import type { CubeRenderTarget, WebGPURenderer } from 'three/webgpu';
+import { CubeCamera, Box3, Color, CubeTexture, DataTexture, DataUtils, HalfFloatType, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, RenderTarget, RepeatWrapping, RGBAFormat, SkinnedMesh, Sprite, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type InstancedBufferGeometry, type MeshStandardMaterial, type Object3D, type Scene, type Texture } from 'three';
+import { CubeRenderTarget, type WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
+import { Held, without } from './light-cull';
 import { place, toPicture } from './light-screen';
 import { GameLights, normalWorldOf, SHARE, type Reflected, type Shining } from './light-shade';
 import { LITE } from './materials';
@@ -142,7 +143,12 @@ export class RoomLight {
     this.asked = undefined; this.taken++;
     const { renderer, scene } = asked, group = asked.group(), hidden: Object3D[] = [], seen = group?.visible; if (group) group.visible = true;
     scene.traverse((o) => { if (fleeting(o) && o.visible) { o.visible = false; hidden.push(o); } });
-    mirror.aside(renderer, scene, () => { this.shot = renderer.getPMREMGenerator().fromScene(scene, 0, 0.15, 90, { position: u.uMid.value, size: 256, renderTarget: this.shot }); });
+    mirror.aside(renderer, scene, () => {
+      // With smoothed edges, like the main picture: without them every material would need a second program. The other backend has no such programs, and cannot smooth a cube.
+      const raw = new CubeRenderTarget(256, { type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, samples: LITE.value || renderer.coordinateSystem !== WebGPUCoordinateSystem ? 0 : 4 }), eye = new CubeCamera(0.15, 90, raw), back = scene.background;
+      if (!back) scene.background = new Color(0); eye.position.copy(u.uMid.value); eye.update(renderer as N, scene); scene.background = back;
+      this.shot = renderer.getPMREMGenerator().fromCubemap(raw.texture, this.shot); raw.dispose();
+    });
     u.uRoom.value = this.shot!.texture; u.uRoomPower.value = 1;
     for (const o of hidden) o.visible = true; if (group) group.visible = seen!;
     return true;
@@ -171,7 +177,7 @@ export class Mirror {
   busy = false;
   /** The floor that was seen first in the last picture. */
   asked?: { renderer: WebGPURenderer; scene: Scene; camera: PerspectiveCamera; y: number };
-  private readonly reach = new Map<Mesh, Box3>();
+  private readonly reach = new Map<Mesh, Box3>(); private readonly held = new Held();
   private readonly camera = new PerspectiveCamera(); private target?: RenderTarget; private readonly size = new Vector2();
   /** From far away a floor may be drawn, behind the walls of the ship, but nobody sees what it mirrors. */
   near(floor: Mesh, eye: Vector3): boolean {
@@ -182,18 +188,19 @@ export class Mirror {
   /** Draws what the last picture asked for. Call it once before every picture, when everything has its place. */
   draw() {
     this.rooms.some((r) => r.capture()); // One at a time.
-    const { asked } = this; this.asked = undefined; if (asked && LITE.value === 0) this.reflect(asked.renderer, asked.scene, asked.camera, asked.y); else this.uniforms.uMirrorOn.value = 0;
+    const { asked } = this; this.asked = undefined; if (asked && LITE.value === 0) this.reflect(asked.renderer, asked.scene, asked.camera, asked.y); else { this.uniforms.uMirrorOn.value = 0; this.held.drop(); }
   }
   /** Draws another picture of the scene than the main one: without its openness, and without a mirror in it. */
   aside(renderer: WebGPURenderer, scene: Scene, draw: () => void) {
-    const { uMirror, uMirrorOn } = this.uniforms, target = renderer.getRenderTarget(), open = SHARE.ao.value as Texture; this.busy = true; uMirror.value = uMirror.none; uMirrorOn.value = 0; SHARE.ao.value = OPEN;
+    const { uMirror, uMirrorOn } = this.uniforms, target = renderer.getRenderTarget(), open = SHARE.ao.value as Texture; this.busy = true; this.held.drop(); uMirror.value = uMirror.none; uMirrorOn.value = 0; SHARE.ao.value = OPEN; SHARE.quick.value = 1;
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; draw(); scene.matrixWorldAutoUpdate = true;
-    SHARE.ao.value = open; renderer.setRenderTarget(target); this.busy = false;
+    SHARE.ao.value = open; SHARE.quick.value = 0; renderer.setRenderTarget(target); this.busy = false;
   }
   private reflect(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, y: number) {
     const { uniforms: u, camera: c } = this; camera.updateMatrixWorld();
-    const from = new Vector3().setFromMatrixPosition(camera.matrixWorld); if (from.y <= y + 0.05) { u.uMirrorOn.value = 0; return; }
-    const w = renderer.getDrawingBufferSize(this.size), t = this.target ??= new RenderTarget(4, 4, { type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, samples: 4 });
+    const from = new Vector3().setFromMatrixPosition(camera.matrixWorld); if (from.y <= y + 0.05) { u.uMirrorOn.value = 0; this.held.drop(); return; }
+    const w = renderer.getDrawingBufferSize(this.size), of = `${y} ${w.x} ${w.y}`; if (!this.held.due(camera, of)) return;
+    const t = this.target ??= new RenderTarget(4, 4, { type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, samples: 4 });
     t.setSize(Math.max(4, Math.round(w.x * 0.6)), Math.max(4, Math.round(w.y * 0.6)));
     // The same way as Reflector in three: the camera under the floor, with the floor as its near plane.
     const turn = new Matrix4().extractRotation(camera.matrixWorld), look = new Vector3(0, 0, -1).applyMatrix4(turn), up = new Vector3(0, 1, 0).applyMatrix4(turn), near = renderer.coordinateSystem === WebGPUCoordinateSystem;
@@ -204,8 +211,8 @@ export class Mirror {
     const plane = new Plane(new Vector3(0, 1, 0), -y - 0.004).applyMatrix4(c.matrixWorldInverse), e = c.projectionMatrix.elements, clip = new Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
     const q = new Vector4((Math.sign(clip.x) + e[8]!) / e[0]!, (Math.sign(clip.y) + e[9]!) / e[5]!, -1, (1 + e[10]!) / e[14]!); clip.multiplyScalar((near ? 1 : 2) / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + (near ? 0 : 1); e[14] = clip.w; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     const was = this.floors.map((f) => f.mesh.visible); for (const f of this.floors) if (f.y === y) f.mesh.visible = false;
-    this.aside(renderer, scene, () => { renderer.setRenderTarget(t); renderer.render(scene, c); });
-    this.floors.forEach((f, n) => { f.mesh.visible = was[n]!; }); u.uMirror.value = t.texture; u.uMirrorOn.value = 1; u.uMirrorY.value = y;
+    this.aside(renderer, scene, () => { renderer.setRenderTarget(t); without(renderer, 0.012, () => renderer.render(scene, c)); });
+    this.floors.forEach((f, n) => { f.mesh.visible = was[n]!; }); u.uMirror.value = t.texture; u.uMirrorOn.value = 1; u.uMirrorY.value = y; this.held.keep(of);
   }
 }
 
