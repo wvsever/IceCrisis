@@ -235,28 +235,8 @@
               "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be"
             }
           ],
-          "consumers": [
-            {
-              "game": "arctic-leap",
-              "build": "ordinary"
-            },
-            {
-              "game": "ice-race",
-              "build": "ordinary"
-            },
-            {
-              "game": "last-ice",
-              "build": "ordinary"
-            },
-            {
-              "game": "last-bear-standing",
-              "build": "ordinary"
-            },
-            {
-              "game": "arctic-rescue",
-              "build": "ordinary"
-            }
-          ]
+          "needs": [],
+          "consumers": []
         }
       ],
       "stages": {
@@ -1109,6 +1089,7 @@
               "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be"
             }
           ],
+          "needs": [],
           "consumers": [
             {
               "game": "arctic-engine/net",

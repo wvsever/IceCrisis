@@ -1,12 +1,12 @@
 import type { Server } from 'node:http';
 import type { Plugin } from 'vite';
 import { sharedModels } from '../../tools/assets/vite.ts';
+import { MODELS } from './models.ts';
 import { defineConfig } from 'vitest/config';
 import { runRooms } from '../../arctic-engine/server/host.ts';
 import { MODE } from './server/mode.ts';
 import { tryOut } from './src/sim/courses.ts';
 
-const MODELS = ['polar-bear-cub.glb', 'ice-floe-a.glb', 'iceberg.glb', 'arctic-fish.glb'];
 /** `npm run dev` also runs the races. */
 const races: Plugin = {
   name: 'races',

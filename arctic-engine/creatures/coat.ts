@@ -199,13 +199,13 @@ export class Coat {
   /** Wetness, up to which height, snow on the back, snow on the legs. */ readonly state = new Vector4(0, 0, 0, 0);
   private readonly body: Group; private readonly shell: SkinnedMesh; private readonly plain: SkinnedMesh; private from = 'ground';
   /** `closely` is for the bear that is watched all the time. */ closely: boolean;
-  /** Locks that swing, for close by; null without WebGPU or when there are enough. */ private readonly locks: Fur | null = null;
+  /** Locks that swing, for close by; null without WebGPU or when there are enough. */ readonly locks: Fur | null = null;
   /** `root` is what the body stands in, when it may have simulated locks. */
-  constructor(body: Group, size: number, closely: boolean, root: Object3D | null = null) {
+  constructor(body: Group, size: number, closely: boolean, root: Object3D | null = null, /** The one that gets the most locks; there may be one. */ mine = true) {
     this.closely = closely; this.body = body; let skin!: SkinnedMesh, cards!: SkinnedMesh;
     body.traverse((o: Object3D) => { if (!(o instanceof SkinnedMesh)) return; const { name } = o.material as MeshStandardMaterial; if (name === 'bear-coat') skin = o; else if (name === 'bear-fur') cards = o; });
-    const locks = root && closely && FUR.on && simulated < SIMULATED.most ? new Fur(root, skin, size, true, true) : null;
-    if (locks) { this.locks = locks; simulated++; }
+    const locks = root && closely && FUR.on && simulated < SIMULATED.most ? new Fur(root, skin, size, mine, true) : null;
+    if (locks) { this.locks = locks; locks.reach = SIMULATED.reach; simulated++; }
     const kit = kitOf(skin, cards), far = (camera: Camera) => eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(here.setFromMatrixPosition(body.matrixWorld)) / size;
     const shell = this.shell = new SkinnedMesh(kit.layer, kit.shell); shell.name = 'coat'; shell.bind(skin.skeleton, skin.bindMatrix); skin.parent!.add(shell); shell.layers.set(FINE); cards.layers.set(FINE); skin.layers.set(FINE);
     // The mirror, the shadow and the view from afar get the simpler skin, and no eyes and claws of their own.
@@ -237,7 +237,7 @@ export class Coat {
       s.x = Math.max(0, s.x - seconds / DRY); s.y = s.x ? Math.max(0.3, s.y - (seconds * 0.7) / DRY) : 0;
       s.z = clamp(s.z + seconds * (storm > 0.15 ? (storm / GATHER) * (1 - s.x) * (1 - Math.min(0.8, speed / 8)) : -0.02) - (this.from === 'air' && w.mode === 'ground' ? 0.05 : 0), 0, 0.75); s.w = clamp(s.w + seconds * (w.mode === 'ground' ? speed * 0.02 - 0.01 : 0), 0, 1 - s.x);
     }
-    this.from = w.mode; if (this.locks) { this.locks.reach = SIMULATED.reach; this.locks.feel(seconds); this.locks.wet = s.x; }
+    this.from = w.mode; if (this.locks) { this.locks.feel(seconds); this.locks.wet = s.x; }
   }
   /** The skeletons of this bear are all that belongs to it alone. */
   dispose() { if (this.locks) { this.locks.dispose(); this.locks.mesh.removeFromParent(); this.locks.below!.removeFromParent(); simulated--; } this.body.traverse((o) => { if (o instanceof SkinnedMesh) o.skeleton.dispose(); }); this.shell.removeFromParent(); this.plain.removeFromParent(); }

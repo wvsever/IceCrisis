@@ -9,6 +9,7 @@ on:
       - 'games/last-ice/**'
       - 'games/arctic-leap/game/public/models/**'
       - 'tools/assets/vite.ts'
+      - 'tools/assets/index.json'
       - '.github/workflows/last-ice.yml'
 permissions:
   contents: read
