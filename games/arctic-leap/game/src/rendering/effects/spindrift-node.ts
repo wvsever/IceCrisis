@@ -16,7 +16,7 @@ export function spindriftNodeMaterial(uniforms: EffectUniforms, light: LightProf
   const axis = mix(vec2(1, 0), along, smoothstep(0.01, 0.1, wind.length()));
   const offset = axis.mul(positionGeometry.x.mul(0.30))
     .add(vec2(axis.y.negate(), axis.x).mul(positionGeometry.y.mul(0.085)));
-  material.vertexNode = cameraProjectionMatrix.mul(vec4(view.xy.add(offset), view.z, view.w));
+  material.vertexNode = cameraProjectionMatrix.mul(vec4(view.x.add(offset.x), view.y.add(offset.y), view.z, view.w));
   const distance = view.z.negate();
   material.colorNode = mix(vec3(...speckLight(light)), vec3(light.haze.r, light.haze.g, light.haze.b),
     smoothstep(40, 420, varying(distance)));
