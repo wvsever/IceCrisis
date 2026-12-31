@@ -65,7 +65,8 @@ function streams(count: number) {
     thread.assign(vec2(s.sub(windGone.mul(0.85)).mul(0.09).add(chance(6)), v.mul(wide).mul(0.28).add(chance(7))));
     return cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(lifted, 1)));
   })();
-  m.fragmentNode = Fn(() => { const x = look.x.mul(look.x).oneMinus().toVar(), u = look.y.mul(look.y.oneMinus()).mul(4).toVar(), fine = texture(NOISE, thread).r; return vec4(white, look.z.mul(x).mul(x).mul(u).mul(smoothstep(0.3, 0.7, fine)).mul(1.3)); })();
+  // A band is often thinner than a point of the screen, and then these run far past its edges.
+  m.fragmentNode = Fn(() => { const x = look.x.mul(look.x).oneMinus().max(0).toVar(), u = look.y.mul(look.y.oneMinus()).mul(4).max(0).toVar(), fine = texture(NOISE, thread).r; return vec4(white, look.z.mul(x).mul(x).mul(u).mul(smoothstep(0.3, 0.7, fine)).mul(1.3).clamp(0, 1)); })();
   g.material = m; g.frustumCulled = false; g.renderOrder = 2; return g;
 }
 /** Diamond dust: on a clear cold day crystals flash here and there, mostly towards the sun. */

@@ -38,7 +38,7 @@ interface Making { material: { transparent: boolean; blending: number; alphaToCo
  * Hair and the marks in the snow need their own alpha to be drawn.
  */
 export const finished = () => (Fn as unknown as (f: (builder: Making) => Node) => () => Node<'vec4'>)(({ material: { transparent, blending, alphaToCoverage } }) => {
-  const of = output.rgb as unknown as V3; let alpha = output.a as unknown as F;
+  const of = output.rgb.clamp(0, 500) as unknown as V3; let alpha = output.a as unknown as F;
   if (FILM.open && !transparent && !alphaToCoverage && blending === NormalBlending) alpha = skyShine.add(brightness(emissive as unknown as V3)).div(brightness(of).add(1e-4)).clamp(0, 1).mul(hazeAt(positionWorld as unknown as V3).oneMinus()).mul(0.72).oneMinus() as F;
   return vec4(hazed(shownOf(of.mul(exposure) as unknown as Node<'vec3'>)), alpha);
 })();
