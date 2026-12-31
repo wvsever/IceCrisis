@@ -149,7 +149,7 @@ export class Kit {
 }
 
 let looks: Record<Stuff, Material> | null = null;
-function materials(noise: Texture): Record<Stuff, Material> {
+export function materials(noise: Texture): Record<Stuff, Material> {
   if (looks) return looks;
   const paint = weathered(noise, 'painted-steel', { age: 0.5, snow: 0.35 }), plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: DoubleSide }), glass = new MeshStandardMaterial({ color: 0x1a2428, roughness: 0.08, metalness: 0.25 });
   return looks = {
