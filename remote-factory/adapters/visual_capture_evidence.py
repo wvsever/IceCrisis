@@ -17,7 +17,7 @@ def require(ok, message):
     if not ok:
         raise ValueError(message)
 
-def verify_capture(resolved, run, attempt, workflow_head, bundles):
+def verify_capture(resolved, run, run_id, attempt, workflow_head, bundles):
     """Run and artifact metadata MUST be authenticated GitHub API results.
     REF-04 must bind run ID/attempt to request before invoking; no latest-run lookup.
     bundles: iterable of (backend, suite, archive Path, artifact metadata).
@@ -25,9 +25,11 @@ def verify_capture(resolved, run, attempt, workflow_head, bundles):
     require(re.fullmatch(r'[0-9a-f]{40}', workflow_head) and run['head_sha'] == workflow_head
             and run['event'] == 'workflow_dispatch' and run['status'] == 'completed'
             and run['conclusion'] == 'success' and run['run_attempt'] == attempt
-            and run['path'] == '.github/workflows/arctic-leap-visual-playtesting.yml',
+            and run['path'] == '.github/workflows/arctic-leap-visual-playtesting.yml'
+            and run['repository']['full_name'] == run['head_repository']['full_name'] == 'wvsever/IceCrisis',
             'wrong correlated workflow or failed/unsupported capture')
-    require(type(run['id']) is int and run['id'] > 0 and type(attempt) is int and attempt > 0,
+    require(type(run_id) is int and run_id > 0 and run['id'] == run_id
+            and type(attempt) is int and attempt > 0,
             'invalid run identity')
     manifests = {}
     artifact_ids = set()
@@ -39,7 +41,11 @@ def verify_capture(resolved, run, attempt, workflow_head, bundles):
                 artifact['id'] not in artifact_ids, 'wrong artifact run or duplicate ID')
         manifest, originals = read_bundle(Path(archive), artifact, backend, 'comprehensive', suite,
                                           expected_checkout=resolved['gameCommit'], expected_selection=resolved)
-        require(manifest['runAttempt'] == attempt, 'wrong artifact attempt')
+        require(manifest['runAttempt'] == attempt and manifest['workflowRun'] == run_id
+                and manifest['checkout'] == resolved['gameCommit']
+                and manifest['workflowHead'] == workflow_head, 'wrong artifact attempt or checkout')
+        require(manifest['transportVerification'].get('catalogueSlice') == 'adult-dev-initial',
+                'wrong capture catalogue slice')
         origin = manifest['origin']
         require(origin['stage'] == 'DEV' and origin['selectionCommit'] == resolved['selectionCommit']
                 and origin['revision'] == resolved['revision'] and origin['modelSha256'] == resolved['glbSha256'],
