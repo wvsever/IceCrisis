@@ -5,6 +5,17 @@ import { SPECTRAL_GRID } from './ocean-spectrum';
 // prototype, not a bandwidth-optimized Stockham FFT or a rendering integration.
 const N = SPECTRAL_GRID;
 const BITS = Math.log2(N);
+// Fixed-grid roots of unity: calculate once in CPU double precision and round
+// to f32, rather than evaluating approximate backend trig in each butterfly.
+// Cardinal roots are exact; mirrored roots share identical magnitudes.
+const inverseRoots = Array.from({ length: N / 2 }, (_, k) => {
+  const q = Math.min(k, N / 2 - k);
+  const angle = 2 * Math.PI * q / N;
+  const re = q === N / 4 ? 0 : (k > N / 4 ? -1 : 1) * Math.cos(angle);
+  const im = q === 0 ? 0 : Math.sin(angle);
+  return `vec2f(${Math.fround(re).toPrecision(10)}, ${Math.fround(im).toPrecision(10)})`;
+}).join(',\n  ');
+
 export const OCEAN_EVOLVE_WGSL = /* wgsl */ `
 @group(0) @binding(0) var<storage, read> modes: array<vec4f>;
 @group(0) @binding(1) var<uniform> clock: vec4f;
@@ -29,6 +40,9 @@ export function oceanInverseFftWgsl(axis: 'row' | 'column'): string {
   return /* wgsl */ `
 @group(0) @binding(0) var<storage, read> source: array<vec2f>;
 @group(0) @binding(1) var<storage, read_write> output: array<vec2f>;
+const inverseRoots = array<vec2f, ${N / 2}>(
+  ${inverseRoots}
+);
 fn address(line: u32, index: u32) -> u32 { return ${address}; }
 @compute @workgroup_size(32)
 fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -42,8 +56,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     let halfSpan = span / 2u;
     for (var start = 0u; start < ${N}u; start += span) {
       for (var j = 0u; j < halfSpan; j++) {
-        let theta = 6.283185307179586 * f32(j) / f32(span);
-        let twiddle = vec2f(cos(theta), sin(theta));
+        let twiddle = inverseRoots[j * (${N}u / span)];
         let even = values[start+j];
         let odd = values[start+j+halfSpan];
         let product = vec2f(odd.x*twiddle.x-odd.y*twiddle.y, odd.x*twiddle.y+odd.y*twiddle.x);
