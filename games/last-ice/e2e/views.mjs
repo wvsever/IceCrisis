@@ -31,6 +31,8 @@ await page.addInitScript(() => {
 });
 await page.goto(`${server.url}/?debug${extra}`);
 await page.waitForFunction(() => window.lastIce, null, { timeout: 600000 });
+// On the way nobody sees the picture, so in software only the shadows are drawn: a frame with everything takes half a minute there. No pass uses the picture before it.
+if (quick) await page.evaluate(() => { const g = window.lastIce, r = g.renderer, render = r.render; window.blind = true; r.render = function (scene, camera) { if (!window.blind || camera !== g.follow.camera) return render.call(this, scene, camera); }; });
 await page.addStyleTag({ content: 'body > :not(canvas):not(script) { visibility: hidden !important; } body > :not(canvas) * { visibility: hidden !important; } canvas { visibility: visible !important; }' });
 await page.evaluate((n) => n > 1 ? window.freely(() => window.lastIce.load(n)) : undefined, level);
 await page.evaluate(async (count) => { window.reseed(3); if (count < 240) window.pace = 100; await window.frames(count); window.pace = 1000 / 60; }, !quick ? 240 : !only.length || only.includes('title') ? 30 : 2); // The light of a new level settles.
@@ -38,7 +40,7 @@ const { inputs, marks } = await recording(level), speed = {};
 await page.evaluate((all) => { window.recording = all; }, inputs);
 /** The size reaches the game as a resize event, which comes with the next frame of the browser. */
 const resize = async (size) => { if (small === large) return; await page.setViewportSize(size); await page.waitForFunction((w) => innerWidth === w && document.getElementById('view').width === w, size.width, { polling: 50 }); };
-const shoot = async (name) => { await resize(large); await page.evaluate(() => window.frames(3)); await page.screenshot({ path: `${out}/${name}.png` }); await resize(small); console.log(name); };
+const shoot = async (name) => { await resize(large); await page.evaluate(async () => { window.blind = false; await window.frames(3); window.blind = true; }); await page.screenshot({ path: `${out}/${name}.png` }); await resize(small); console.log(name); };
 if (!only.length || only.includes('title')) await shoot('00-title');
 await page.evaluate(() => window.lastIce.run([], 1));
 let at = 0, n = 0;

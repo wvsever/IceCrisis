@@ -1,9 +1,10 @@
 /**
- * Pictures of all five games to lay beside those of another commit, in software WebGPU. They say how a game looks and nothing about how fast it is.
+ * Pictures of the games to lay beside those of another commit, in software WebGPU. They say how a game looks and nothing about how fast it is.
  *
- *   node docs/programme/baselines/baseline.mjs build                      installs and builds the five games
+ *   node docs/programme/baselines/baseline.mjs build                      installs and builds these games
  *   node docs/programme/baselines/baseline.mjs take <folder> [part,part]  draws the views of views.json, or only these parts of it
  *   node docs/programme/baselines/baseline.mjs compare <folder> <folder>  fails when two sets differ, and says where
+ *   node docs/programme/baselines/baseline.mjs manifest <folder> <file>   puts what `take` noted for each part into one file for Git
  *
  * The pictures stay out of Git (decision 0006). For a baseline, the manifest goes here and the pictures go to the shared project files.
  */
@@ -31,6 +32,8 @@ if (what === 'build') {
   for (const name of wanted) {
     const { folder, env, run, pictures } = parts[name] ?? stop(`No part ${name}`), to = join(out, name), from = Date.now(); if (existsSync(to)) stop(`${to} is there already; a set is never overwritten`);
     mkdirSync(to, { recursive: true });
+    // Arctic Leap's own server may need a moment to stop after the part before, and refuses to start until then.
+    for (let n = 0; n < 60 && folder.includes('arctic-leap') && await fetch('http://localhost:4173').then(() => true, () => false); n++) await new Promise((r) => setTimeout(r, 1000));
     const fill = (s) => s.replace('SIZE', size).replace('OUT', to), [command, ...args] = run.map(fill);
     // `--only=` and the like hold neither word, so nothing else is replaced.
     const { status } = spawnSync(command, args, { cwd: join(root, folder), stdio: 'inherit', env: { ...process.env, ...trials, ...Object.fromEntries(Object.entries(env).map(([k, v]) => [k, fill(v)])) } });
@@ -43,6 +46,9 @@ if (what === 'build') {
 } else if (what === 'compare') {
   if (words.length !== 2) stop('Which two folders?');
   const [a, b] = words.map((w) => resolve(w)), read = (d) => new Map(readdirSync(d).filter((p) => existsSync(join(d, p, 'part.json'))).flatMap((p) => JSON.parse(readFileSync(join(d, p, 'part.json'), 'utf8')).pictures.map((f) => [`${p}/${f.file}`, f]))), [one, two] = [read(a), read(b)];
+  // A part that was not taken again is named and does not count; a picture missing from a part does.
+  const partsOf = (m) => new Set([...m.keys()].map((k) => k.split('/')[0])), again = partsOf(two), left = [...partsOf(one)].filter((q) => !again.has(q)); if (!again.size) stop(`No pictures in ${b}`);
+  if (left.length) console.log('not taken again:', left.join(', ')); for (const k of [...one.keys()]) if (left.includes(k.split('/')[0])) one.delete(k);
   const { chromium } = createRequire(join(root, 'games/ice-race/package.json'))('@playwright/test'), browser = await chromium.launch(), page = await browser.newPage(); let equal = 0, other = 0;
   for (const name of [...new Set([...one.keys(), ...two.keys()])].sort()) {
     const x = one.get(name), y = two.get(name); if (!x || !y) { other++; console.log('MISSING ', name, 'in', x ? b : a); continue; }
@@ -56,4 +62,8 @@ if (what === 'build') {
     console.log('DIFFERS ', name, seen);
   }
   await browser.close(); console.log(`${equal} equal, ${other} not`); process.exitCode = other ? 1 : 0;
-} else stop('build, take or compare?');
+} else if (what === 'manifest') {
+  if (words.length !== 2) stop('Which folder, and which file?');
+  const folder = resolve(words[0]), all = readdirSync(folder).filter((p) => existsSync(join(folder, p, 'part.json'))).sort().map((p) => JSON.parse(readFileSync(join(folder, p, 'part.json'), 'utf8'))), bad = all.filter((p) => !p.good); if (bad.length) stop(`Not complete: ${bad.map((p) => p.part)}`);
+  writeFileSync(words[1], JSON.stringify({ schema: 1, size, parts: all }, null, 1) + '\n'); console.log(all.length, 'parts,', all.reduce((n, p) => n + p.pictures.length, 0), 'pictures');
+} else stop('build, take, compare or manifest?');
