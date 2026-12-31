@@ -25,7 +25,7 @@ on:
         options: [targeted, comprehensive, preflight]
         default: targeted
       catalogue_slice:
-        description: Comprehensive only - all, orchestration-qualification, anatomy:profile, animation:scenario, environment:slice, engine, engine:camera-batch, or adult-dev-initial (DEV only)
+        description: Comprehensive only - all, orchestration-qualification, anatomy:profile, animation:scenario, environment:slice, environment:daylight-comparison, engine, engine:camera-batch, or adult-dev-initial (DEV only)
         type: string
         required: false
         default: all
@@ -345,12 +345,28 @@ jobs:
               witness = game / "e2e/visual-capture.vpt.ts"
               batch = witness.is_file() and all(marker in witness.read_text() for marker in
                   ("VPT_CAMERA_BATCH", "camera-batch-comparison.json", "diagnosticCameraBatch: true"))
-              return profiles, extra, side_on, batch
+              registry_path = game / "e2e/visual-capture-environment-registry.json"
+              registry = json.loads(registry_path.read_text()) if registry_path.is_file() else None
+              if registry is not None:
+                  if (registry.get("schemaVersion") != 1 or registry.get("catalogueVersion") != 1
+                      or registry.get("backends") != ["webgpu", "webgl2"]
+                      or registry.get("maxOriginalsPerSlice") != 3):
+                      raise ValueError("Unsupported pinned environmental registry")
+                  entries = registry.get("slices", [])
+                  ids = [entry["id"] for entry in entries]
+                  if (len(ids) != 22 or len(set(ids)) != 22 or not extra or
+                      any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", sid) for sid in ids) or
+                      any(len(entry["caseIds"]) != 3 or len(set(entry["caseIds"])) != 3 or
+                          any(not re.fullmatch(r"env-[a-z0-9-]+", cid) for cid in entry["caseIds"]) for entry in entries)):
+                      raise ValueError("Incomplete or invalid pinned environmental registry")
+                  if not {"landscape-daylight-low", "landscape-daylight-high"} <= set(ids):
+                      raise ValueError("Missing controlled daylight profiles")
+              return profiles, extra, side_on, batch, registry
 
           known_profiles = {"full", "preview", "slice", "extended", "reference", "geometry",
                             "wireframe", "metrics", "skeleton", "features",
                             "isolated", "isolated-geometry", "isolated-topology"}
-          def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False, side_on=False, camera_batch=False):
+          def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False, side_on=False, camera_batch=False, environment_ids=None):
               anatomy_profiles = anatomy_profiles if anatomy_profiles is not None else {"full", "preview", "slice"}
               if profile not in ("targeted", "comprehensive", "preflight") or requested not in ("both", "webgpu", "webgl2"):
                   raise ValueError("Unknown capture profile/backend")
@@ -367,17 +383,20 @@ jobs:
                           lanes.append(dict(backend=backend, suite="anatomy", case="full"))
                           lanes.extend(dict(backend=backend, suite="animation", case=x)
                                        for x in ("locomotion", "catch", "recovery"))
-                          lanes.extend(dict(backend=backend, suite="environment", case=f"landscape-{light}-{quality}")
-                                       for light in ("daylight", "overcast", "golden-hour", "aurora")
-                                       for quality in ("low", "medium", "high"))
-                          lanes.extend(dict(backend=backend, suite="environment", case=x)
-                                       for x in ("gameplay-daylight-medium", "gameplay-catch-daylight-medium",
-                                                 "gameplay-recovery-daylight-medium"))
-                          if extended_environment:
-                              lanes.extend(dict(backend=backend, suite="environment", case=f"drift-{light}-{quality}")
-                                           for light in ("daylight", "aurora") for quality in ("low", "medium"))
+                          if environment_ids is not None:
+                              lanes.extend(dict(backend=backend, suite="environment", case=x) for x in environment_ids)
+                          else:
+                              lanes.extend(dict(backend=backend, suite="environment", case=f"landscape-{light}-{quality}")
+                                           for light in ("daylight", "overcast", "golden-hour", "aurora")
+                                           for quality in ("low", "medium", "high"))
                               lanes.extend(dict(backend=backend, suite="environment", case=x)
-                                           for x in ("fish-leap-daylight-medium", "splash-daylight-medium", "wake-daylight-medium"))
+                                           for x in ("gameplay-daylight-medium", "gameplay-catch-daylight-medium",
+                                                     "gameplay-recovery-daylight-medium"))
+                              if extended_environment:
+                                  lanes.extend(dict(backend=backend, suite="environment", case=f"drift-{light}-{quality}")
+                                               for light in ("daylight", "aurora") for quality in ("low", "medium"))
+                                  lanes.extend(dict(backend=backend, suite="environment", case=x)
+                                               for x in ("fish-leap-daylight-medium", "splash-daylight-medium", "wake-daylight-medium"))
               if profile == "comprehensive" and selected == "adult-dev-initial":
                   if "slice" not in anatomy_profiles:
                       raise ValueError("Pinned anatomy slice is unavailable")
@@ -393,12 +412,22 @@ jobs:
                       dict(backend=qualification_backend, suite="animation", case="locomotion-qualification"),
                       dict(backend=qualification_backend, suite="environment", case="landscape-daylight-low"),
                   ]
+                  if environment_ids is not None:
+                      # Both high-quality sets on the same verified build,
+                      # alongside the existing low reference.
+                      lanes.extend(dict(backend=backend, suite="environment", case="landscape-daylight-high")
+                                   for backend in backends)
                   if side_on:
                       # Qualify the new camera on the primary backend when requested.
                       lanes.append(dict(backend="webgpu" if "webgpu" in backends else backends[0],
                                         suite="animation", case="locomotion-side-left"))
                   if camera_batch:
                       lanes.extend(dict(backend=backend, suite="engine", case="camera-batch") for backend in backends)
+              elif profile == "comprehensive" and selected == "environment:daylight-comparison":
+                  if environment_ids is None or not {"landscape-daylight-low", "landscape-daylight-high"} <= set(environment_ids):
+                      raise ValueError("Pinned daylight comparison registry unavailable")
+                  lanes = [dict(backend=backend, suite="environment", case=case)
+                           for backend in backends for case in ("landscape-daylight-low", "landscape-daylight-high")]
               elif profile == "comprehensive" and selected in ("animation:locomotion-side-left", "animation:locomotion-side-right"):
                   if not side_on:
                       raise ValueError("Pinned game does not support side-on animation")
@@ -501,9 +530,27 @@ jobs:
           assert len(plan("comprehensive", "webgl2", "orchestration-qualification", side_on=True, camera_batch=True)) == 6
           assert len(plan("targeted", "both", side_on=True, camera_batch=True)) == 2
           assert len(plan("comprehensive", "both", extended_environment=True, side_on=True, camera_batch=True)) == 54
-          profiles, extended, side_on, batch = contracts() if sys.argv[1] == "comprehensive" else (None, False, False, False)
+          fixture_ids = ["landscape-daylight-low", "landscape-daylight-high"]
+          assert len(plan("comprehensive", "both", "environment:daylight-comparison", environment_ids=fixture_ids)) == 4
+          assert len(plan("comprehensive", "webgpu", "environment:daylight-comparison", environment_ids=fixture_ids)) == 2
+          assert len(plan("comprehensive", "both", "orchestration-qualification", environment_ids=fixture_ids, side_on=True, camera_batch=True)) == 10
+          assert len(plan("targeted", "both", environment_ids=fixture_ids)) == 2
+          assert plan("comprehensive", "both", "engine", environment_ids=fixture_ids, side_on=True, camera_batch=True) == [
+              dict(backend=backend, suite="engine", case="witness") for backend in ("webgpu", "webgl2")]
+          assert len(plan("comprehensive", "both", "adult-dev-initial", environment_ids=fixture_ids, side_on=True, camera_batch=True)) == 4
+          try:
+              plan("comprehensive", "both", "environment:daylight-comparison")
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("Unavailable daylight comparison was accepted")
+          profiles, extended, side_on, batch, registry = contracts() if sys.argv[1] == "comprehensive" else (None, False, False, False, None)
+          ids = [entry["id"] for entry in registry["slices"]] if registry is not None else None
+          if ids is not None:
+              assert [lane["case"] for lane in plan("comprehensive", "webgl2", "environment", environment_ids=ids)] == ids
+              assert len(plan("comprehensive", "both", environment_ids=ids)) == 54
           print(json.dumps({"include": plan(*sys.argv[1:], anatomy_profiles=profiles, extended_environment=extended,
-                                      side_on=side_on, camera_batch=batch)}, separators=(",", ":")))
+                                      side_on=side_on, camera_batch=batch, environment_ids=ids)}, separators=(",", ":")))
           PY
           )"
           printf 'head=%s\nrevision=%s\nstage=%s\nmodel_sha256=%s\nselection_commit=%s\nstage_manifest_sha256=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\ndiagnostic=%s\ncatalogue_slice=%s\n' \
@@ -1423,6 +1470,16 @@ jobs:
               _, index = single("environment-index.json")
               _, plan = single("environment-plan.json")
               expected = {c["id"] for c in plan["cases"]}
+              registry_path = Path("e2e/visual-capture-environment-registry.json")
+              if registry_path.is_file():
+                  registry = load(registry_path)
+                  matches = [entry for entry in registry["slices"] if entry["id"] == case]
+                  require(registry.get("schemaVersion") == 1 and registry.get("catalogueVersion") == plan["version"]
+                          and len(matches) == 1, "Missing pinned environmental case registry")
+                  entry = matches[0]
+                  require(expected == set(entry["caseIds"]) and len(expected) == len(entry["caseIds"]) == registry["maxOriginalsPerSlice"]
+                          and plan["slice"] == index["slice"] == {k:v for k,v in entry.items() if k != "caseIds"},
+                          "Environment cases or configuration differ from pinned registry")
               require(index["slice"]["id"] == case and plan["slice"]["id"] == case
                       and index["settings"]["backend"] == backend
                       and len(expected) == len(plan["cases"]) == len(index["cases"])

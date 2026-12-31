@@ -13,13 +13,14 @@ function fixture() {
   const cases=[{id:'env-spawn-clean',tick:0,hud:false,targets:['ice'],labels:['spawn']},
     {id:'env-spawn-gameplay',tick:0,hud:true,targets:['gameplay'],labels:['spawn']},
     {id:'env-tick-2-clean',tick:2,hud:false,targets:['ice'],labels:['advanced frame']}];
-  const plan={version:1,slice,settings,cases,unsupported:[]};
+  const plan={version:1,slice,settings,cases,unsupported:[],expectedPaths:files.map(f=>f.path)};
   const frame={state:{tick:0},camera:{tick:0,resolved:{x:1}},desiredCamera:{profile:'wide'},aim:{yaw:0},
     context:'webgpu',drawn:{renderer:'WebGPU',quality:'low',main:{calls:1,triangles:1}},
     graphics:{backend:'webgpu',phase:'ready',startup:{requested:'webgpu',selected:'webgpu',reason:'native-webgpu'},
       gpuStage:'ready',gpuFramesCompleted:1,nodePresentedFrames:1,
       rendererIdentity:{threeRevision:'188',adapter:{architecture:'swiftshader'},device:{features:[],maxTextureDimension2D:8192,maxBindGroups:4}}}};
-  frame.bearProvenance={tick:0,surface:'coat',coat:{shellLayers:1},instance:{schemaVersion:3,
+  frame.bearProvenance={tick:0,surface:'coat',sceneAssets:['polar-bear-cub','ice-floe-a'].map((id,index)=>({id,index,meshes:1,glbSha256:hash,levelsSha256:hash})),
+    readiness:{backend:'webgpu',stage:'presented',completedFrames:1},coat:{shellLayers:1},instance:{schemaVersion:3,
     source:{glbSha256:hash,levelsSha256:hash},animationClips:['idle'],
     meshes:[{index:0,lod:0,lodCount:1,positions:3,triangles:1,visible:true,
       materials:[{type:'MeshStandardMaterial',variant:{kind:'decoded-source'},textures:[]}]}],
@@ -37,7 +38,7 @@ function fixture() {
     build:{status:'hashed-static-build',commit:head,digest:hash,files:[...files,...['build-stage.json','index.html','assets/main.js','assets/main.css'].map(path=>({path,bytes:42,sha256:hash}))]},
     servedBuild:{buildInventorySha256:hash,responses:['document','script','stylesheet'].map((type,i)=>({type,path:['index.html','assets/main.js','assets/main.css'][i],status:200,bytes:42,sha256:hash}))},
     runtimeAssets:{status:'response-bytes-matched',sessions:[{count:files.length,digest:hash,files}]},captures};
-  run.provenance=verifyCaptureProvenance(run,run.build,run.runtimeAssets,{expectedHead:head,expectedBackend:'webgpu',requireSoftware:false});
+  run.provenance=verifyCaptureProvenance(run,run.build,run.runtimeAssets,{expectedHead:head,expectedBackend:'webgpu',requireSoftware:false,expectedPaths:plan.expectedPaths});
   const index={version:1,slice,checkout:head,settings,planSha256:sha256(JSON.stringify(plan)),courseSha256:hash,tapeSha256:hash,
     assetsDigest:hash,engineReceipt:'originals/capture-run.json',unsupported:[],cases:captures.map((c,i)=>({
       id:c.id,tick:c.tick,hud:c.hud,file:'originals/'+c.file,sha256:c.sha256,bytes:c.bytes,width:c.width,height:c.height,
