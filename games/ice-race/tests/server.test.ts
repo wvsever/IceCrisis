@@ -85,6 +85,8 @@ describe('room', () => {
   it('gives no advantage to someone who sends keys faster than time passes', () => {
     const { room, lines, ids } = party(2);
     room.hear(ids[0]!, { t: 'start' });
+    // Without waves, as each boat meets its own.
+    room.race!.course = { ...room.race!.course, sea: undefined };
     const cheat = lines[0]!.last('room').grid.indexOf(ids[0]!), honest = 1 - cheat;
     for (let n = 1; n <= 7 * RATE; n++) {
       room.hear(ids[0]!, { t: 'keys', seq: n * 5, keys: Array(5).fill(encode(1, 0)) as number[] });
@@ -97,8 +99,10 @@ describe('room', () => {
     const { room, ids } = party(2);
     room.hear(ids[0]!, { t: 'start' });
     for (const m of [{ t: 'keys' }, { t: 'keys', seq: 1, keys: [99] }, { t: 'keys', seq: 'x', keys: [1] }, { t: 'keys', seq: 1, keys: Array(500).fill(1) }, { t: 'what' }, []]) room.hear(ids[0]!, m as unknown as FromClient);
+    const from = room.race!.boats.map(({ x, z }) => ({ x, z }));
     for (let n = 0; n < 300; n++) room.tick();
-    expect(room.race!.boats.every((b) => speedOf(b) < 0.01)).toBe(true);
+    // Only the waves move them a little.
+    expect(room.race!.boats.every((b, n) => Math.hypot(b.x - from[n]!.x, b.z - from[n]!.z) < 2)).toBe(true);
   });
   it('lets someone come back to their own boat, stops their boat meanwhile, and passes the host on', () => {
     const { room, lines, ids } = party(2), token = lines[0]!.last('you').token;
