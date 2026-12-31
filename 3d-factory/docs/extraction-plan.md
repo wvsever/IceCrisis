@@ -58,8 +58,8 @@ On 31 December 2026 the archive of [producer run 52551637891](https://github.com
 |---|---|---|
 | Fish, floe A, floe B, iceberg | The approved models: their GLBs in the archive are byte for byte the registered files | Saved, not yet in Git |
 | Linux baseline bear, 18 MB, SHA-256 `be749966…` ([recovery page](../../games/arctic-leap/docs/pb11-master-recovery.md)) | A bear of the same source commit as the approved one, with **other bytes**. Never label it as the approved bear | Saved, not yet in Git |
-| The owner-approved bear | Built on Windows | **Not found.** Perhaps on the computer that built it |
-| Floes C, D and E | The approved models | **Not found.** Can perhaps be made again from their commit; nobody has tried |
+| The owner-approved bear, 18 MB, SHA-256 `a38c54c3…` | Revision `9459e9e3…` of the [approved models](../../games/arctic-leap/docs/owner-approved-models.md), built on Windows. Its record names this master by digest, and its GLB is byte for byte the registered file | Found on the owner's computer on 31 December 2026 and saved, not yet in Git. Not yet opened in Blender |
+| Floes C, D and E | The approved models | **Not found**, also not in the source, temporary and Blender folders of the owner's computer. Can perhaps be made again from their commit; nobody has tried |
 
 Frost evidence was copied on the same day: 214 archives that documents, issues or workflows refer to (2.5 GB) and 321 others from the same days (3.3 GB), each checked against the digest that GitHub gives. The originals disappear from GitHub on these dates:
 

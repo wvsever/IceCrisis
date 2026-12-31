@@ -2,6 +2,8 @@
 
 Baseline main: `ead6d58ec0696c16c4c8c29b17cbc3aebc2cc86b`. PB-11B #532 is merged; its exact-head Actions runs report success. The approved register still identifies revision `9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad` and GLB SHA-256 `d86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a`.
 
+**Update, 31 December 2026:** the original Windows master of the approved revision has since been found (`master.blend` SHA-256 `a38c54c3ba0589127b227b1aa0f96d02f933589ca71e35b03b45f0ec6bb7fe68`). [The extraction plan](../../../3d-factory/docs/extraction-plan.md#originals-to-keep) says where it is and where it goes. What follows is about the Linux baseline, which stays a different bear.
+
 ## Actual recovered bytes
 
 [Producer run 52551637891](https://github.com/wvsever/IceCrisis/actions/runs/52551637891) completed successfully for source commit `820725ea9b8581d800546b9ede4f0bfa30e6fa71`. Downloaded artifact [18157732929](https://github.com/wvsever/IceCrisis/actions/runs/52551637891/artifacts/18157732929), producer input, 77,334,861 bytes. Archive SHA-256 computed from downloaded bytes matches GitHub metadata: `945ec14f92e235a1342180d60d8ac2dc958d0a30bf688fbcb8d9bda2559ca47a`. Listed expiration: 2027-01-28 15:28:39 UTC.

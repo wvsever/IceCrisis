@@ -89,9 +89,11 @@ Nothing waits for these except where it says so. Until there is an answer, the l
 
 | Question | Why | Until then |
 |---|---|---|
-| Is the editable Blender file of the approved bear still on the computer that built it? | It is not in the repository. Without it the approved bear can be used, not edited | Work goes on with Frost and the Linux baseline |
 | May workflows of finished bear experiments be deleted? Results and history stay | 34 workflows, many edits for every move | CI-01 prepares the pull request and waits |
 | Shall `main` require one check before a merge? | Nothing stops a red merge today | It stays a habit |
 | May about 600 branches of merged pull requests be deleted? | It makes real work easier to find | Nothing is deleted |
 
-Answered on 31 December 2026: the saved Frost evidence stays in the shared project files only, and nothing of it is published.
+Answered on 31 December 2026:
+
+- The saved Frost evidence stays in the shared project files only, and nothing of it is published.
+- The editable Blender file of the approved bear was found on the owner's computer and copied to the shared project files. [AF-R01](statements/AF-R01.md) brings it into the repository.
