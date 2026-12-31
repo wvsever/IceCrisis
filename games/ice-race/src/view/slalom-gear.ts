@@ -2,11 +2,12 @@
 import { AdditiveBlending, CapsuleGeometry, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3, type Material, type Texture } from 'three';
 import { MeshStandardNodeMaterial, NodeMaterial, type Node } from 'three/webgpu';
 import { float, Fn, instanceIndex, mix, positionLocal, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
-import { swell, type Fall } from '../sim/calving.ts';
+import { waterAt, type Fall } from '../sim/calving.ts';
 import { LEG_PLACES, SLALOM } from '../sim/slalom.ts';
 import { hung } from './banner.ts';
 import { oceanOf } from './ocean.ts';
 import { GATE } from './slalom-plan.ts';
+import { DROP, MIST, SHEET } from './jets.ts';
 import type { Spray } from './spray.ts';
 
 const { LENGTH, SHORE, pointAt, sea } = SLALOM, UP = new Vector3(0, 1, 0);
@@ -36,7 +37,7 @@ export function startWire(cloth: Material) {
   flag.position.set(p.x, 0, p.z); flag.rotation.y = Math.atan2(p.tx, p.tz); root.add(flag); root.userData.moves = true;
   const ends = [a, b].map((q) => new Vector3(q.x, 9, q.z)), middle = new Vector3(), way = new Vector3();
   return { root, update(falls: readonly Fall[]) {
-    ends.forEach((e, n) => { const q = GATE[n]!; e.set(q.x, 9 + swell(falls, q.x, q.z, 9).h, q.z); });
+    ends.forEach((e, n) => { const q = GATE[n]!; e.set(q.x, 9 + waterAt(falls, q.x, q.z, 9), q.z); });
     flag.position.y = (ends[0]!.y + ends[1]!.y) / 2 - 9.2;
     wires.forEach((w, n) => { middle.set(p.x, flag.position.y + 8.9, p.z); way.copy(middle).sub(ends[n]!); w.position.copy(ends[n]!); w.scale.y = way.length(); w.quaternion.setFromUnitVectors(UP, way.normalize()); });
   } };
@@ -67,12 +68,13 @@ export class Legs {
     if (seconds <= 0) return;
     const { waves, top } = sea!, { kx, kz } = waves[0]!, k = Math.hypot(kx, kz), wx = kx / k, wz = kz / k;
     LEG_PLACES.forEach((l, n) => {
-      const x = l.x - wx * l.radius, z = l.z - wz * l.radius, h = swell(falls, x, z, 9).h / top, far = Math.hypot(eye.x - x, eye.z - z), was = this.was[n]!; this.was[n] = h;
+      const x = l.x - wx * l.radius, z = l.z - wz * l.radius, h = waterAt(falls, x, z, 9) / top, far = Math.hypot(eye.x - x, eye.z - z), was = this.was[n]!; this.was[n] = h;
       if (far > 130 || h < 0.12 || h <= was) return;
       // The whole front of the leg is hit, more in the middle than at its sides.
-      for (let m = (h - 0.1) * seconds * 420 * (1 - far / 160); m > Math.random(); m--) {
-        const a = (Math.random() + Math.random() - 1) * 1.3, c = Math.cos(a), s = Math.sin(a), ox = -(wx * c - wz * s), oz = -(wz * c + wx * s), up = 2.5 + Math.random() * 7 * h, r = l.radius * (l.platform.kind === 'wellhead' ? 0.8 : 1);
-        this.spray.emit(l.x + ox * r, 0.2, l.z + oz * r, ox * (1 + Math.random() * 2), up, oz * (1 + Math.random() * 2), 0.12 + Math.random() * 0.3, 0.7 + Math.random() * 0.8);
+      const hard = (h - 0.1) * (1 - far / 160), r = l.radius * (l.platform.kind === 'wellhead' ? 0.8 : 1), level = h * top;
+      for (let m = 0; m < 3; m++) {
+        const a = (Math.random() + Math.random() - 1) * 1.3, c = Math.cos(a), s = Math.sin(a), ox = -(wx * c - wz * s), oz = -(wz * c + wx * s), from = { x: l.x + ox * r + oz * r * 0.4, y: level + 0.1, z: l.z + oz * r - ox * r * 0.4, ax: -oz * r * 0.8, az: ox * r * 0.8, wide: 0.3, tall: 0.4, ox: ox * 3, oz: oz * 3, loose: 1.4, floor: level };
+        this.spray.jet({ ...from, kind: DROP, count: hard * seconds * 1700, up: 3 + 8 * h, size: 0.05, life: 1.7 }); this.spray.jet({ ...from, kind: SHEET, count: hard * seconds * 60, up: 2.5 + 6 * h, size: 0.5, life: 0.8 }); this.spray.jet({ ...from, kind: MIST, count: hard * seconds * 9, up: 2 + 3 * h, size: 1, life: 2.4 });
       }
     });
   }

@@ -1,9 +1,9 @@
 import './trials.ts';
 import { Group, MathUtils, PerspectiveCamera, Vector3, type Texture } from 'three';
 import { Connection, ticket } from './net/connection.ts';
-import { Pilot, type Pose } from './net/pilot.ts';
+import { Pilot } from './net/pilot.ts';
 import { cleanName, isCode, type FromServer } from './net/protocol.ts';
-import { collapsesAt, seaOf, swell, type Fall } from './sim/calving.ts';
+import { collapsesAt, seaOf, waterAt, type Fall } from './sim/calving.ts';
 import { COURSES, courseOf } from './sim/courses.ts';
 import { leapAt } from './sim/fish.ts';
 import { boostPower, drifts, DT, encode, fallsOf, isFlying, lapOf, LAST_CALL, LAPS, MAX_PLAYERS, newRace, ranking, RATE, slipstream, speedOf, type Race } from './sim/race.ts';
@@ -14,18 +14,27 @@ import './style.css';
 import { gamepad } from './pad.ts';
 import { LapBook } from './laps.ts';
 import { call, get, newHud, ordinal, showLaps, showLoading, showRace, showRoom, text, time as clock } from './ui.ts';
+import { AIR } from './view/air.ts';
+import { comb, FUR, warm } from './view/fur.ts';
 import { BoatView, spreadNames } from './view/boat.ts';
 import { Shoal } from './view/fish.ts';
 import { loadModels, type Models } from './view/models.ts';
+import { LIVE } from './view/live.ts';
+import { DROP } from './view/jets.ts';
 import { MIRROR } from './view/mirror.ts';
+import { ORDER } from './view/order.ts';
 import { PICTURE } from './view/picture.ts';
 import { prepare } from './view/prepare.ts';
+import { RaceCamera } from './view/race-camera.ts';
 import { openGraphics, type Graphics, type Requested } from './view/renderer.ts';
 import { settingOf } from './view/settings.ts';
-import { foamTexture, Spray } from './view/spray.ts';
+import { CLEAR } from './view/see-through.ts';
+import { foamTexture, SPRAY, Spray } from './view/spray.ts';
 import type { Racer } from './view/snow/racer.ts';
 import type { ScooterView } from './view/snow/scooter.ts';
 import type { SnowWorld } from './view/snow/world.ts';
+import { KEPT } from './view/still.ts';
+import { inOne, TOGETHER } from './view/together.ts';
 import { distant, World } from './view/world.ts';
 
 type Room = Extract<FromServer, { t: 'room' }>;
@@ -38,7 +47,7 @@ const captureMode = query.get('capture') === '1' && ['localhost', '127.0.0.1', '
 let capturePaused = false;
 const store = { read: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, write: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* The name is then asked again. */ } } };
 
-const spray = new Spray(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500);
+const spray = new Spray(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500), chase = new RaceCamera(camera);
 
 // ---- The room ----
 let connection: Connection | null = null, me = 0, room: Room | null = null, pilot: Pilot | null = null, models: Models | null = null, drawn = false;
@@ -66,7 +75,7 @@ function hear(m: FromServer) {
   } else if (m.t === 'room') {
     const fresh = m.phase === 'race' && room?.phase !== 'race', was = room?.phase;
     room = m;
-    if (fresh) { pilot = new Pilot(courseOf(m.course)!, m.grid.indexOf(me)); for (const v of views.values()) v.wake?.clear(); stages.get(m.course)?.snow?.clear(); lap = 0; book = new LapBook(); newHud(); laps.last = laps.best = 0; laps.record = record(courseOf(m.course)!); showLaps(laps); done = false; shown = 9; watched = -1; camera.userData.fresh = true; (document.activeElement as HTMLElement | null)?.blur(); }
+    if (fresh) { pilot = new Pilot(courseOf(m.course)!, m.grid.indexOf(me)); for (const v of views.values()) v.wake?.clear(); stages.get(m.course)?.snow?.clear(); lap = 0; book = new LapBook(); newHud(); laps.last = laps.best = 0; laps.record = record(courseOf(m.course)!); showLaps(laps); done = false; shown = 9; watched = -1; chase.cut(); (document.activeElement as HTMLElement | null)?.blur(); }
     if (m.phase === 'lobby') pilot = null;
     if (pilot?.race) book.hear(pilot.race);
     showRoom(m, me, { best: (n) => book.best(n), record }); if (m.phase === 'results' && was !== 'results') get('menu').scrollTop = 0; greeted(); go(courseOf(m.course)!);
@@ -106,7 +115,14 @@ get('copy').addEventListener('click', async () => {
 const wish = query.get('backend'), requested: Requested = (query.has('debug') || captureMode) && (wish === 'webgpu' || wish === 'webgl2') ? wish : 'auto';
 // To measure what the mirror image in the water costs.
 if ((query.has('debug') || captureMode) && query.get('mirror') === '0') MIRROR.on = false;
+// And what live water costs.
+if ((query.has('debug') || captureMode) && query.get('live') === '0') LIVE.on = false;
+if ((query.has('debug') || captureMode) && query.get('spray') === '0') SPRAY.on = false;
+if ((query.has('debug') || captureMode) && query.get('air') === '0') AIR.on = false;
+const furry = !(query.has('debug') || captureMode) || query.get('fur') !== '0';
+if (query.has('debug') && query.get('clear') === '0') CLEAR.on = false;
 if (query.has('debug') || captureMode) for (const part of Object.keys(PICTURE) as (keyof typeof PICTURE)[]) if (query.get(part) === '0') PICTURE[part] = false;
+if (query.has('debug') || captureMode) for (const [part, what] of [['order', ORDER], ['kept', KEPT], ['together', TOGETHER]] as const) if (query.has(part)) what.on = query.get(part) !== '0';
 const LOSSES = 'ice-race:graphics', MEMORY = 10 * 60_000;
 /** When the graphics card was lost in this tab, as far as that still matters. */
 function losses(): number[] { try { const v = JSON.parse(sessionStorage.getItem(LOSSES) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } }
@@ -152,9 +168,9 @@ const down = (what: string) => [...held].some((k) => KEYS[k] === what), gas = ()
 const keys = () => encode(gas(), wheel(), space(), down('boost') || pad.boost, down('back') || pad.back);
 
 // ---- Drawing ----
-const { damp, clamp } = MathUtils, eye = new Vector3(), aim = new Vector3(), focus = new Vector3();
-let watched = -1, falls: Fall[] = [], collapses: number[] = [], heave = 0;
-let heading = 0, lap = 1, done = false, shown = 9, bigUntil = 0, wrong = 0, shake = 0, calm = 0, taught = false, soar = 0, stuck = 0, book = new LapBook();
+const { clamp } = MathUtils, eye = camera.position, focus = new Vector3();
+let watched = -1, falls: Fall[] = [], collapses: number[] = [];
+let lap = 1, done = false, shown = 9, bigUntil = 0, wrong = 0, calm = 0, taught = false, stuck = 0, book = new LapBook();
 /** Each course has its own best lap; the first one keeps the name from before there were more. */
 const recordKey = (c: Course) => (c === COURSES[0] ? 'ice-race:lap' : `ice-race:lap:${c.id}`), record = (c: Course) => Number(store.read(recordKey(c))) || 0;
 const laps = { last: 0, best: 0, record: 0 };
@@ -162,24 +178,9 @@ const laps = { last: 0, best: 0, record: 0 };
 const big = (s: string, seconds = 0, kind = '', more = '') => { call(s, kind, more); said = s; bigUntil = seconds ? now + seconds : 0; };
 let said = '';
 
-function follow(p: Pose, slip: number, speed: number, boost: number, seconds: number) {
-  const jumped = !!camera.userData.fresh; if (jumped) { heading = p.yaw; camera.userData.fresh = false; }
-  // In a drift it looks more along the way the boat goes than along the boat.
-  const to = p.yaw - slip * 0.6 - heading; heading += Math.atan2(Math.sin(to), Math.cos(to)) * (1 - Math.exp(-5.5 * seconds));
-  shake = Math.max(0, shake - seconds * 1.6);
-  const fov = damp(camera.fov, 58 + clamp(speed / 30, 0, 1) * 13 + boost * 12, 4, seconds); if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  if (stage?.snow) { stage.snow.chase(camera, p, heading, speed, seconds, jumped, aim.set(Math.sin(now * 47) * shake * 0.12, Math.sin(now * 61) * shake * 0.12, 0)); eye.copy(camera.position); return; }
-  const s = Math.sin(heading), c = Math.cos(heading), back = 7.4 + speed * 0.045;
-  // The camera goes up and down with the boat, and never into a wave.
-  heave = damp(heave, Math.max(-0.4, (views.get(room!.grid[watched]!)?.lift ?? 0) * 0.8), 6, seconds);
-  soar = damp(soar, p.y * 0.8, 7, seconds);
-  const x = p.x - s * back, z = p.z - c * back; eye.set(x, Math.max(3.5 + heave + soar, swell(falls, x, z, 9).h + 1.6), z); aim.set(p.x + s * 5, 1.15 + heave + soar, p.z + c * 5);
-  eye.y += Math.sin(now * 61) * shake * 0.12; eye.x += Math.sin(now * 47) * shake * 0.12;
-  camera.position.copy(eye); camera.lookAt(aim);
-}
 /** The boat to look at: your own, and once you have finished, the first one that is still racing. */
 function watchedBoat(race: Race, mine: number) {
-  const own = race.boats[mine]; if (own && (!own.finish || race.tick < own.finish + 4 * RATE)) return mine;
+  const own = race.boats[mine]; if (own && (room?.phase === 'results' || !own.finish || race.tick < own.finish + 4 * RATE)) return mine;
   const racing = ranking(race.boats).find((n) => !race.boats[n]!.finish);
   return racing ?? (mine >= 0 ? mine : 0);
 }
@@ -208,22 +209,12 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
     if (!views.has(id) || (player && looks.get(id) !== look)) { views.get(id)?.dispose(); const called = player?.name ?? 'Left the race', color = player?.color ?? 5, v: Racer = stage!.snow?.racer(models!, called, color, id === me) ?? new BoatView(models!, foam, called, color, id === me); views.set(id, v); looks.set(id, look); world.scene.add(v.root); if (v.wake) world.scene.add(v.wake.mesh); }
     const pose = pilot?.race ? pilot.pose(n, part) : boat, v = views.get(id)!, speed = speedOf(boat);
     const own = n === (pilot?.mine ?? -1), is = v.update(course, pose, boat, now, seconds, camera.position, falls), slip = Math.abs(boat.vz * Math.sin(pose.yaw) - boat.vx * Math.cos(pose.yaw)), wet = pose.y < 0.3;
-    if (is.caught) { if (!stage!.snow) spray.burst(pose.x, pose.z, 6); if (own) { sound.play('fish'); if (!taught) { taught = true; big('Tap space to boost', 1.8, 'hint'); } } }
+    if (is.caught) { if (!stage!.snow) spray.splash(pose.x, pose.z, 3); if (own) { sound.play('fish'); if (!taught) { taught = true; big('Tap space to boost', 1.8, 'hint'); } } }
     if (is.fired && own) sound.play('boost');
-    if (stage!.snow) { if (race) stage!.snow.moved(n, v as ScooterView, pose, boat, is, seconds, eye); if (is.landed && own) { sound.play('thud', is.landed); shake = Math.min(1, is.landed * 0.3); } return; }
-    if (is.landed) { spray.burst(pose.x, pose.z, 2 + is.landed * 14); if (own) { sound.play('splash', is.landed); shake = Math.max(shake, Math.min(1, (is.landed - 0.3) * 0.5)); } }
+    if (stage!.snow) { if (race) stage!.snow.moved(n, v as ScooterView, pose, boat, is, seconds, eye); if (is.landed && own) { sound.play('thud', is.landed); chase.shake(is.landed * 0.3); } return; }
+    if (is.landed) { spray.splash(pose.x, pose.z, 2 + is.landed * 14, boat.vx, boat.vz); if (own) { sound.play('splash', is.landed); chase.land(is.landed); } }
     if (course.sea && 'churn' in world) world.churn(n, pose.x - Math.sin(pose.yaw) * 2.4, pose.z - Math.cos(pose.yaw) * 2.4, 1.5 + slip * 0.06 + (boat.boost > 0 ? 0.5 : 0), wet ? Math.min(1, speed / 16) * 0.85 : 0);
-    // Drifting throws a sheet of water to the outside.
-    if (wet && slip > 6 && eye.distanceTo(v.root.position) < 90) for (let k = 0; k < (slip - 5) * seconds * 22; k++) {
-      const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), out = Math.sign(boat.vz * s - boat.vx * c), along = 0.6 - Math.random() * 3;
-      spray.emit(pose.x + s * along - c * out, 0.15, pose.z + c * along + s * out, boat.vx * 0.5 - c * out * slip * 0.5, 1 + Math.random() * slip * 0.28, boat.vz * 0.5 + s * out * slip * 0.5, 0.1 + Math.random() * 0.2, 0.4 + Math.random() * 0.45);
-    }
-    // A high tail of water behind a boat with a boost.
-    if (wet && boat.boost > 0 && speed > 6) for (let k = 0; k < seconds * (50 + 270 * boostPower(boat)); k++) { const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), out = (Math.random() - 0.5) * 2.4; spray.emit(pose.x - s * 2.7, 0.15, pose.z - c * 2.7, boat.vx * 0.35 + c * out, 2.2 + Math.random() * 3.2, boat.vz * 0.35 - s * out, 0.12 + Math.random() * 0.2, 0.5 + Math.random() * 0.5); }
-    if (wet && speed > 6 && eye.distanceTo(v.root.position) < 90) for (let k = 0; k < speed * seconds * 5; k++) {
-      const side = Math.random() < 0.5 ? 1 : -1, s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), along = 0.9 - Math.random() * 2.2, out = 1.2 + Math.random() * speed * 0.13;
-      spray.emit(pose.x + s * along - c * side * 0.95, 0.15, pose.z + c * along + s * side * 0.95, boat.vx * 0.55 - c * side * out, 0.7 + Math.random() * speed * 0.085, boat.vz * 0.55 + s * side * out, 0.07 + Math.random() * 0.13, 0.35 + Math.random() * 0.4);
-    }
+    if (wet) spray.boat({ x: pose.x, y: v.lift, z: pose.z, yaw: pose.yaw, vx: boat.vx, vz: boat.vz, speed, slip, boost: boat.boost > 0 ? boostPower(boat) : 0 }, seconds, eye);
   });
 }
 
@@ -245,8 +236,8 @@ function frame(stamp: number) {
     for (; due >= DT; due -= DT) {
       for (const b of pilot.tick(keys())) {
         const at = pilot.race!.boats[b.boat]!;
-        if (b.power > 1.5) { if (stage?.snow) stage.snow.bump(at, b.power); else spray.burst(at.x, at.z, b.power); }
-        if (b.boat === mine && b.power > 1.5 && now - calm > 0.15) { calm = now; sound.play('bump', b.power); shake = Math.min(1, b.power * 0.08); }
+        if (b.power > 1.5) { if (stage?.snow) stage.snow.bump(at, b.power); else spray.splash(at.x, at.z, b.power); }
+        if (b.boat === mine && b.power > 1.5 && now - calm > 0.15) { calm = now; sound.play('bump', b.power); chase.shake(b.power * 0.08); }
       }
       const post = pilot.post(); if (post && racing) connection?.send({ t: 'keys', era: room!.era, ...post });
     }
@@ -254,17 +245,18 @@ function frame(stamp: number) {
   }
   const race = pilot?.race ?? null, part = due / DT;
   falls = race ? fallsOf(race, race.tick - 1 + part) : seaOf(course, now * RATE); collapses = race ? collapsesAt(race.great, race.tick - 1 + part) : [];
-  spray.level = (x, z) => swell(falls, x, z, 9).h;
+  spray.level = (x, z) => waterAt(falls, x, z, 9);
   // The ground shakes when ice hits the water near by.
-  for (const f of falls) if (f.t > (f.big ? -1.5 : 0) && f.t < (f.big ? 1.5 : 0.12)) shake = Math.max(shake, (f.big && f.t < 0 ? 0.6 : 1.1) - Math.hypot(f.spot.x - camera.position.x, f.spot.z - camera.position.z) / 70);
+  for (const f of falls) if (f.t > (f.big ? -1.5 : 0) && f.t < (f.big ? 1.5 : 0.12)) chase.shake((f.big && f.t < 0 ? 0.6 : 1.1) - Math.hypot(f.spot.x - camera.position.x, f.spot.z - camera.position.z) / 70);
   if (race && pilot) {
     draw(race, room!.grid, part, seconds);
-    const watch = watchedBoat(race, mine), b = race.boats[watch]!, own = race.boats[mine]; if (watch !== watched) { watched = watch; camera.userData.fresh = true; } const p = pilot.pose(watch, part), speed = speedOf(b);
-    follow(p, speed > 6 && b.vx * Math.sin(p.yaw) + b.vz * Math.cos(p.yaw) > 0 ? Math.atan2(Math.sin(p.yaw - Math.atan2(b.vx, b.vz)), Math.cos(p.yaw - Math.atan2(b.vx, b.vz))) : 0, speed, boostPower(b), seconds); focus.set(p.x + Math.sin(heading) * 14, 0, p.z + Math.cos(heading) * 14);
+    const watch = watchedBoat(race, mine), b = race.boats[watch]!, own = race.boats[mine]; if (watch !== watched) { watched = watch; chase.cut(); } const p = pilot.pose(watch, part), speed = speedOf(b);
+    const others = race.boats.flatMap((_, n) => { const v = views.get(room!.grid[n]!); if (n === watch && v?.there) v.there.value = 1; return n === watch || !v?.there ? [] : [{ x: v.root.position.x, z: v.root.position.z, yaw: v.root.rotation.y, there: v.there }]; });
+    chase.follow({ course, pose: p, boat: b, lift: views.get(room!.grid[watch]!)?.lift ?? 0, others, falls, tick: race.tick - 1 + part, finished: own === b && !!b.finish, results: !racing, snow: stage?.snow ?? null }, seconds); focus.set(p.x + Math.sin(chase.heading) * 14, 0, p.z + Math.cos(chase.heading) * 14);
     const tow = racing && own === b ? slipstream(race, watch) : 0;
     sound.drive(racing && own === b && !b.finish, gas(), speed, course.rules ? isFlying(course, b) : p.y > 0.3, own === b && drifts(course, b, keys()), course.rules ? (course as SnowCourse).snow.ice(b.x, b.z) : null);
     // Wind along the boat in the slipstream of another one.
-    if (tow > 0.25) for (let k = 0; k < tow * seconds * 70; k++) { const s = Math.sin(p.yaw), c = Math.cos(p.yaw), out = (Math.random() < 0.5 ? -1 : 1) * (1.3 + Math.random() * 0.9), on = 5 + Math.random() * 3; spray.emit(p.x + s * on - c * out, (course.rules ? p.y : 0) + 0.7 + Math.random() * 1.5, p.z + c * on + s * out, b.vx * 0.45, 1.6, b.vz * 0.45, 0.05 + Math.random() * 0.05, 0.4); }
+    if (tow > 0.25) { const s = Math.sin(p.yaw), c = Math.cos(p.yaw); spray.jet({ kind: DROP, count: tow * seconds * 260, x: p.x + s * 5, y: (course.rules ? p.y : spray.level(p.x, p.z)) + 0.7, z: p.z + c * 5, ax: s * 3, az: c * 3, tall: 1.5, ox: -c * 0.3, oz: s * 0.3, apart: 1.75, wide: 0.9, mx: b.vx, mz: b.vz, carry: 0.45, up: 1.6, loose: 0.3, size: 0.02, life: 0.45 }); }
     hudDue -= seconds; if (hudDue <= 0) { hudDue = 0.08; text(get('watch'), telling(race, mine, watch)); showRace(race, mine, watch, room!.grid.map((id) => room!.players.find((q) => q.id === id))); }
     book.hear(race);
     if (racing) {
@@ -291,7 +283,7 @@ function frame(stamp: number) {
     }
   } else {
     const ids = room?.players.filter((p) => p.online).map((p) => p.id) ?? [];
-    draw(ids.length ? newRace(course, ids.length) : null, ids, 0, seconds); around(now); focus.copy(camera.position); const p = course.pointAt(-7); focus.set(p.x, 0, p.z); sound.drive(false, 0, 0);
+    draw(ids.length ? newRace(course, ids.length) : null, ids, 0, seconds); around(now); for (const v of views.values()) if (v.there) v.there.value = 1; focus.copy(camera.position); const p = course.pointAt(-7); focus.set(p.x, 0, p.z); sound.drive(false, 0, 0);
   }
   spreadNames(views.values(), camera, seconds);
   stage?.shoal?.update(race, part, seconds, camera.position, falls);
@@ -299,13 +291,13 @@ function frame(stamp: number) {
   if (!racing && said) big('');
   const menu = !racing; if (get('menu').hidden === menu) { get('menu').hidden = !menu; get('hud').hidden = menu; }
   showLoading(stage?.open || captureMode ? null : course, !!failure);
-  spray.update(seconds);
+  spray.update(seconds, camera.position);
   if (!stage || !graphics || failure) return;
   const { world } = stage;
   try {
-    world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds);
+    world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds, { tick: race ? race.tick - 1 + part : 0, boats: race?.boats ?? [], ...(race && watched >= 0 ? { own: watched } : {}) });
     if (!stage.open) return;
-    world.draw(graphics.renderer, camera); frames++;
+    const { renderer } = graphics; inOne(renderer, () => { comb(renderer, camera, now, seconds); world.draw(renderer, camera); }); frames++;
   } catch (e) { console.error(e); return lost('The race could not be drawn.', true); }
   if (stage.shoal && !stage.drawn) { stage.drawn = drawn = true; ready(); }
 }
@@ -321,7 +313,7 @@ function go(to: Course) {
 }
 /** The boats belong to one landscape; they are made again in the next. */
 function clear() { for (const v of views.values()) v.dispose(); views.clear(); looks.clear(); }
-function enterStage(s: Stage) { stage = s; s.world.scene.add(spray.points); if (note.waits) { note.waits = false; note(''); } }
+function enterStage(s: Stage) { stage = s; s.world.scene.add(spray.root); spray.enter(graphics!.renderer, s.world.still, graphics!.backend === 'webgpu', s.course); if (note.waits) { note.waits = false; note(''); } }
 /** One course after the other. Someone who has chosen another one meanwhile does not wait for this one. */
 function build(to: Course) {
   note.waits = true; if (room) note(`Loading ${to.name}…`, true);
@@ -343,7 +335,7 @@ async function make(to: Course) {
     // One boat of each kind stays behind the scenes, so the programs for boats are kept.
     const props = new Group(), fish = over?.fish(m) ?? new Shoal(to, m, spray); props.add(fish.root); if (!over) props.add(m.floe, m.berg, distant(m));
     for (const mine of [true, false]) { const v: Racer = over?.racer(m, 'Ice Race', 0, mine) ?? new BoatView(m, foam, 'Ice Race', 0, mine); props.add(v.root); if (v.wake) props.add(v.wake.mesh); }
-    await prepare(g.renderer, props, camera, w.scene);
+    warm(g.renderer); await prepare(g.renderer, props, camera, w.scene);
     w.furnish(m); w.scene.add(fish.root); s.shoal = fish; models = m;
   });
   await Promise.all([landscape, furniture]);
@@ -353,7 +345,7 @@ async function show(loading: Promise<Models | null>) {
   furnishing = loading;
   // Building the landscape holds up the page. Someone who comes back in a race first gets their boat again, as it is kept for only two seconds.
   if (connection) await Promise.race([welcome, new Promise((done) => setTimeout(done, 1500))]);
-  const g = graphics = await opening; void g.lost.then((why) => lost(why)); resize();
+  const g = graphics = await opening; FUR.on = furry && g.backend === 'webgpu'; void g.lost.then((why) => lost(why)); resize();
   // Before the first picture there is still time for another way to draw.
   void g.fault.then((what) => { fault = what; if (!drawn) lost(what, true); });
   await build(course);
@@ -385,8 +377,8 @@ if (captureMode) {
       camera.fov = fov; camera.updateProjectionMatrix();
       focus.copy(camera.position).lerp(new Vector3(...target), 0.5);
       const { renderer, canvas, backend, reason, gpu } = graphics, { world } = stage;
-      world.update(time, camera.position, focus, canvas.height, seaOf(course, time * RATE), [], 0);
-      renderer.info.reset(); world.draw(renderer, camera); frames++;
+      world.update(time, camera.position, focus, canvas.height, seaOf(course, time * RATE), [], 0, { tick: time * RATE, boats: [] });
+      renderer.info.reset(); inOne(renderer, () => world.draw(renderer, camera)); frames++;
       // The picture has to be read in the same task, before the browser clears it.
       const png = canvas.toDataURL('image/png'), { drawCalls: draws, triangles } = renderer.info.render;
       return { png, width: canvas.width, height: canvas.height, backend, requested, reason, gpu, draws, triangles, mirror: MIRROR.on && world.mirror ? { ...world.mirror.cost } : null };

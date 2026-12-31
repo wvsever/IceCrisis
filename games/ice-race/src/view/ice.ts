@@ -2,7 +2,7 @@
 import { Color, DoubleSide, type Texture } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import {
-  float, length, materialReference, max, positionLocal, referenceAttribute, vec4,
+  float, length, materialReference, max, positionGeometry, positionLocal, positionWorld, referenceAttribute, vec3, vec4,
 } from 'three/tsl';
 import { frozen } from './frozen.ts';
 import { rockSurface } from './rocks.ts';
@@ -17,6 +17,8 @@ export interface Look {
   scale?: number;
   /** Loose ice that the waves lift: only for an InstancedMesh. */
   floats?: boolean;
+  /** One piece that moves about and has the size of its shape: the pattern stays on it. */
+  drifts?: boolean;
   /** Ground without snow where the attribute `bare` is above zero. */
   bare?: boolean;
   /** Rock, basalt in columns, which needs the attribute `column`, or the ice of a glacier in layers. A glacier needs the attribute `deep`, see `frozen`. */
@@ -38,10 +40,10 @@ const lifted = (() => {
 })();
 
 /** The nodes of one kind of ice. All materials of that kind use the same ones, and so the same programs. */
-function surface({ floats, bare, geology }: Look) {
+function surface({ floats, bare, geology, drifts }: Look) {
   const uSnow = own('snow', 'float'), uGlow = own('glow', 'float'), uRough = own('rough', 'float'), uScale = own('scale', 'float'), uDeep = own('deep', 'color'), uLight = own('light', 'color');
   if (geology === 'rock' || geology === 'basalt') return { ...rockSurface({ snow: uSnow, rough: uRough, bands: own('bands', 'float'), deep: uDeep, light: uLight }, geology === 'basalt'), positionNode: floats ? lifted : null };
-  return { ...frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale, deep: uDeep, light: uLight }, geology === 'glacier', bare ?? false), positionNode: floats ? lifted : null };
+  return { ...frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale, deep: uDeep, light: uLight }, geology === 'glacier', bare ?? false, drifts ? vec3(positionGeometry.x, positionWorld.y, positionGeometry.z) : undefined), positionNode: floats ? lifted : null };
 }
 
 const kinds = new WeakMap<Texture, Map<string, ReturnType<typeof surface>>>();
@@ -49,7 +51,7 @@ const kinds = new WeakMap<Texture, Map<string, ReturnType<typeof surface>>>();
 /** Ice where it is steep, snow where it is flat, from the position in the world; needs no texture coordinates. */
 export function iceMaterial(noise: Texture, look: Look = {}): MeshStandardNodeMaterial {
   let all = kinds.get(noise); if (!all) kinds.set(noise, all = new Map());
-  const kind = `${look.floats ?? false} ${look.bare ?? false} ${look.geology ?? 'ice'}`;
+  const kind = `${look.floats ?? false} ${look.drifts ?? false} ${look.bare ?? false} ${look.geology ?? 'ice'}`;
   let nodes = all.get(kind); if (!nodes) all.set(kind, nodes = surface(look));
   const m = new MeshStandardNodeMaterial({ roughness: 0.5, metalness: 0 });
   m.shadowSide = DoubleSide;

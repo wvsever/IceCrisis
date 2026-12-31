@@ -7,7 +7,7 @@ import { LAPS, newRace, RATE, step } from '../src/sim/race.ts';
 const drive = (every: number, late = 0) => {
   const race = newRace(COURSES[0]!, 2, 7), book = new LapBook(), sum = [0, 0], seen = [0, 0];
   for (let n = 0; n < 6 * 60 * RATE && race.boats.some((b) => !b.finish); n++) {
-    step(race, race.boats.map((b, k) => autopilot(race.course, b, k * 3, true)));
+    step(race, race.boats.map((b, k) => autopilot(race.course, b, k * 3, true, race.tick)));
     if (race.tick < late || (n % every && race.boats.some((b) => !b.finish))) continue;
     const before = race.boats.map((_, k) => book.last(k)); book.hear(race);
     race.boats.forEach((_, k) => { if (book.last(k) !== before[k]) { sum[k]! += book.last(k); seen[k]!++; } });

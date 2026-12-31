@@ -17,8 +17,15 @@ export const makeSea = (trains: readonly Train[]): Sea => ({
 export function seaAt(sea: Sea, t: number, x: number, z: number) {
   let h = 0, sx = 0, sz = 0, up = 0;
   for (const { a, kx, kz, w, phase } of sea.waves) {
-    const p = kx * x + kz * z - w * t + phase, turn = -a * (Math.sin(p) + 2 * SHARP * Math.sin(2 * p));
-    h += a * (Math.cos(p) + SHARP * Math.cos(2 * p)); sx += turn * kx; sz += turn * kz; up -= turn * w;
+    // The wave of half the length follows from the sine and cosine of the long one.
+    const p = kx * x + kz * z - w * t + phase, s = Math.sin(p), c = Math.cos(p), turn = -a * s * (1 + 4 * SHARP * c);
+    h += a * (c + SHARP * (2 * c * c - 1)); sx += turn * kx; sz += turn * kz; up -= turn * w;
   }
   return { h, sx, sz, up };
+}
+/** Only the height, for the many places where nothing else is asked. */
+export function seaHigh({ waves }: Sea, t: number, x: number, z: number) {
+  let h = 0;
+  for (let n = 0; n < waves.length; n++) { const v = waves[n]!, c = Math.cos(v.kx * x + v.kz * z - v.w * t + v.phase); h += v.a * (c + SHARP * (2 * c * c - 1)); }
+  return h;
 }

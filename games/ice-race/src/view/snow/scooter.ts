@@ -33,7 +33,7 @@ function label(name: string, color: string) {
   x.fillStyle = color; x.beginPath(); x.roundRect(l + 16, 28, 14, 40, 5); x.fill();
   x.fillStyle = '#f2fafd'; x.textBaseline = 'middle'; x.fillText(name, l + 44, 50, w - 60);
   const map = new CanvasTexture(c), m = new SpriteNodeMaterial({ transparent: true, depthWrite: false, fog: false }); m.colorNode = texture(map);
-  const s = new Sprite(m); s.renderOrder = 5; m.addEventListener('dispose', () => map.dispose());
+  const s = new Sprite(m); s.renderOrder = 5; s.userData.wide = w / 512; m.addEventListener('dispose', () => map.dispose());
   return s;
 }
 
@@ -53,7 +53,7 @@ const AT = new Vector3(), IN = new Matrix4(), LIE = new Quaternion(), STEER = ne
 
 /** A snow scooter with its bear and name. */
 export class ScooterView implements Racer {
-  readonly root = new Group(); readonly tag: Sprite | null; lifted = 0; readonly lift = 0;
+  readonly root = new Group(); readonly tag: Sprite | null; lifted = 0; readonly lift = 0; glance = 0; private gaze = 0;
   /** Left ski, right ski and track, where they are now. */
   readonly contacts: Contact[] = [{ kind: 'ski', x: 0, y: 0, z: 0, half: SKI.half, press: 0 }, { kind: 'ski', x: 0, y: 0, z: 0, half: SKI.half, press: 0 }, { kind: 'track', x: 0, y: 0, z: 0, half: SKID.half, press: 0 }];
   /** What stands on the springs. */
@@ -131,11 +131,11 @@ export class ScooterView implements Racer {
     this.tuck = damp(this.tuck, clamp((fast - 0.45) * 1.1 + power * 0.45, 0, 1) * (1 - this.air), 4, seconds); this.rise = damp(this.rise, clamp(this.air * 0.9 - this.heave.at * 2.2 + Math.abs(rise - this.pitch) * 1.5, 0, 1), 11, seconds);
     this.bite = boat.fish > 0 ? 1 : clamp((boat.boost - BOOST + 20) / 20, 0, 1);
     const wind = clamp(Math.hypot(boat.vx, boat.vy, boat.vz) / 20, 0, 1); own.wind = damp(own.wind, wind, 3, seconds); own.flow += (1.2 + 15 * own.wind) * seconds;
-    this.pose(time, fast);
+    this.gaze = damp(this.gaze, this.glance * 0.8 * (1 - Math.abs(this.helm) * 0.6), 5, seconds); this.pose(time, fast); this.rider.fur?.feel(seconds);
     // Where they are now that everything leans.
     this.contacts.forEach((p, n) => { AT.copy(bones[(['hubL', 'hubR', 'skid'] as const)[n]!].position).applyMatrix4(body.matrix); p.x = pose.x + s * AT.z + c * AT.x; p.z = pose.z + c * AT.z - s * AT.x; p.y = snow.height(p.x, p.z); });
 
-    const far = eye.distanceTo(root.position), plain = far > PLAIN; this.near.visible = !plain; this.far.visible = plain; this.glass.visible = far < 90; this.rider.seen(far);
+    const far = eye.distanceTo(root.position), plain = far > PLAIN; this.near.visible = !plain; this.far.visible = plain; this.glass.visible = far < 90; this.rider.seen(far); if (far < 40) this.rider.breathe(time + this.phase, fast);
     if (this.tag) { const k = Math.min(far * 0.026, 2.4); this.tag.scale.set(k * 5.33 * 1.5, k * 1.5, 1); this.tag.position.y = 2.75 + k + this.lifted; this.tag.visible = far > 9 && far < 170; }
     // A correction from the server can take a fish away and give it back: that is still one catch, or one use.
     const caught = boat.fish > this.fish && time - this.last.caught > 0.4, fired = boat.boost > this.boost + 9 && time - this.last.fired > 0.6;
@@ -161,7 +161,7 @@ export class ScooterView implements Racer {
     bones.bars.rotation.y = -this.helm * 0.5; bones.bars.rotation.order = 'XYZ'; bones.skid.position.y = this.sag; bones.skid.rotation.x = -this.slope; bones.idler.rotation.x = this.rolled; bones.flap.rotation.x = 0.03 + (0.16 + Math.sin(time * 17 + this.phase) * 0.05) * fast;
     own.way = this.way; own.brake = this.brake;
     bones.bars.updateMatrix(); this.grips.forEach((g, n) => { const k = n ? -1 : 1; g.at.set(BARS.grip[0] * k, BARS.grip[1], BARS.grip[2]).applyMatrix4(bones.bars.matrix); g.along.set(1, 0, -0.14 * k).transformDirection(bones.bars.matrix); });
-    this.rider.pose({ tuck: this.tuck, rise: this.rise, lean: -this.bend * 1.1, turn: -this.helm * 0.42 * (0.35 + 0.65 * fast), pitch: this.pitch, bite: this.bite }, this.grips);
+    this.rider.pose({ tuck: this.tuck, rise: this.rise, lean: -this.bend * 1.1, turn: -this.helm * 0.42 * (0.35 + 0.65 * fast) + this.gaze, pitch: this.pitch, bite: this.bite, brace: clamp(this.gain, -14, 14) / 14, time: time + this.phase }, this.grips);
   }
 
   dispose() {

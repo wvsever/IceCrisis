@@ -7,6 +7,13 @@ const HARBOUR = {
   boat: ['fishing_boat'], trawler: ['trawler'], buoy: ['buoy_navigation'],
 };
 
+/** The same for the passage: a camp on the ice, a settlement, two ships that lie fast and the icebreaker that sails. */
+const PASSAGE = {
+  'house-red': ['greenland_small_red'], 'house-blue': ['greenland_small_blue'], 'house-yellow': ['greenland_small_yellow'], 'house-large': ['greenland_large'], hut: ['hut'],
+  containers: ['container_stack'], container: ['container_blue', 'container_white', 'container_red'], tanks: ['fuel_tanks_small'], mast: ['radio_mast'], rack: ['drying_rack'],
+  skiff: ['boat_ashore'], crates: ['crates_pile'], flag: ['flagpole'], snowmobile: ['snowmobile_sled'], 'supply-ship': ['supply_ship'], 'rescue-boat': ['rescue_boat'], icebreaker: ['icebreaker'],
+};
+
 /** The village, the ships in the ice and the huts along the snow trail need only these; what shows the way there is the game's own. */
 const TRAIL = ['house-red', 'house-blue', 'house-yellow', 'house-green', 'farmhouse', 'cabin', 'church', 'hut', 'boathouse', 'mast', 'rack', 'tanks', 'skiff', 'crates', 'flag', 'snowmobile', 'trawler', 'boat'];
 /** The same for the platform course. */
@@ -24,12 +31,17 @@ export const LEFT_OUT = {
   platform_jackup: { under: 14.5, boxes: [[-28, -20, -7, 1], [-7, 1, -26, -18]] },
 };
 
+/** Large parts with much behind them. Their distance is drawn first, so that what they hide costs nothing; see objects.js. */
+export const SCREENS = new Set(['platform_gravity', 'platform_jackup', 'platform_wellhead', 'supply_ship', 'icebreaker']);
+
 /**
  * Landscapes that get Factory objects. `view`: the module in games/ice-race/src/view that builds it; its import of a module named `...-objects.ts` is replaced.
  * `course`: which trial or course it belongs to, only to say so when it starts.
+ * `look`: at dusk the lamps behind the windows are `lamps` times as strong as by day; things that `sails` names move, and their dirt and snow go along.
  */
 export const SCENERY = {
   harbour: { view: 'harbour.ts', course: 'Harbour Run', parts: HARBOUR },
+  passage: { view: 'passage.ts', course: 'Icebreaker Passage', parts: PASSAGE, look: { lamps: 5, sails: ['icebreaker'] } },
   slalom: { view: 'slalom.ts', course: 'Platform Slalom', parts: SLALOM },
   fjell: { view: 'snow/scenery.ts', course: 'Fjell Trail', parts: Object.fromEntries(TRAIL.map(thing => [thing, HARBOUR[thing]])) },
 };

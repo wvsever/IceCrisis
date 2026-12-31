@@ -1,14 +1,13 @@
 /** The surface of ice and snow: compressed glacier ice, clear old ice, white ice full of air, and snow shaped by the wind. */
-import { DataTexture, type Texture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, Vector3 } from 'three';
+import { DataTexture, type Texture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, type Vector3 } from 'three';
 import type { Node } from 'three/webgpu';
 import {
-  abs, attribute, Fn, If, cameraPosition, cameraViewMatrix, dFdx, dFdy, dot, exp, float, length, max, min, mix, normalize, normalView, normalWorldGeometry, positionView, positionViewDirection, positionWorld, select, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
+  abs, attribute, Fn, If, cameraPosition, cameraViewMatrix, dFdx, dFdy, dot, exp, float, length, max, min, mix, normalize, normalView, normalWorldGeometry, positionView, positionViewDirection, positionWorld, select, smoothstep, texture, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { NOW } from './light.ts';
 import { gravel } from './rocks.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
-/** Where the sun stands. The world sets it. */
-export const SUNWARD = uniform(new Vector3(0, 1, 0));
 
 /** A seamless picture: RG how the surface slopes, B soft clouds, A a few long cracks. The small pictures of it are true averages, so nothing glitters far away. */
 function picture(size = 512) {
@@ -46,6 +45,8 @@ function picture(size = 512) {
   return t;
 }
 let shared: DataTexture | null = null;
+/** Where the sun stands. The other games set it for theirs. */
+export const SUNWARD = NOW.sun as unknown as Node<'vec3'> & { value: Vector3 };
 /** The picture, also for others: smooth, so it shows no pattern of its own on large things. */
 export const clouds = () => shared ??= picture();
 
@@ -54,9 +55,10 @@ export interface Mine { snow: Float; glow: Float; rough: Float; scale: Float; de
 /**
  * The nodes of ice, or of a glacier, which needs the attribute `deep`: 1 in the heart of a crevasse, 0 on open faces, below zero where the ice is thin.
  * Samples of the picture in each pixel: 7 for ice, 9 for a glacier, 8 for ground with bare earth, and 4 more where the earth shows.
+ * `world` is where the pattern lies: ice that drifts gives its own place, with the height over the sea, so the pattern goes along.
  */
-export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale, deep: uDeep, light: uLight }: Mine, glacier: boolean, bare: boolean) {
-  const map = clouds(), world = positionWorld;
+export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale, deep: uDeep, light: uLight }: Mine, glacier: boolean, bare: boolean, world: Vec3 = positionWorld) {
+  const map = clouds();
   // The normal of the shape itself, also seen from behind: snow lies on what points up.
   const wn = normalize(normalWorldGeometry).toVar(), up = wn.y, n = abs(wn).toVar(), least = min(n.x, min(n.y, n.z)).toVar();
   // The two sides that the surface faces most. The third would hardly show, and at the change its share is nothing.
@@ -104,6 +106,8 @@ export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale,
     cover = uSnow.mul(smoothstep(0.52, 0.68, up.add(mid.cloud.sub(0.5).mul(0.5)))) as unknown as Float;
     relief = mid.slope.mul(0.55).add(flow.slope.mul(vec3(0.5, 0.15, 0.5))).add(fine.slope.mul(0.2).mul(near)) as unknown as Vec3;
     shine = mid.cloud.mul(0.35).add(uRough) as unknown as Float;
+    // Old snow is coarse and grey: on a slope right in the sun fresh snow would be a white hole in the picture.
+    snow = snow.mul(mix(vec3(1), vec3(0.58, 0.62, 0.67), smoothstep(0.4, 0.9, dot(wn, SUNWARD)))) as unknown as Vec3;
   } else {
     // Dense ice is blue; where air is left in it, it is milky. Light catches on the cracks inside.
     const milky = smoothstep(0.36, 0.6, big.cloud.mul(0.72).add(mid.cloud.mul(0.28))).mul(0.62).add(0.38).toVar();
@@ -144,12 +148,12 @@ export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale,
   // Tilted in view space against a slope given in the world.
   const v = cameraViewMatrix.mul(vec4(mix(mix(relief, drifts, iceSnow), stones.xyz.mul(1.15), open), 0)).xyz.toVar(), plain = normalView;
   // Light that has gone through: most at edges and thin places, and when you look towards the sun. Blue is what is left of it.
-  const rim = abs(dot(normalView, positionViewDirection)).oneMinus().toVar(), ray = normalize(world.sub(cameraPosition)), against = dot(ray, SUNWARD).max(0).toVar(), wrap = dot(wn, SUNWARD).mul(0.5).add(0.5);
+  const rim = abs(dot(normalView, positionViewDirection)).oneMinus().toVar(), ray = normalize(positionWorld.sub(cameraPosition)), against = dot(ray, NOW.sun).max(0).toVar(), wrap = dot(wn, NOW.sun).mul(0.5).add(0.5);
   const through = rim.mul(rim).mul(0.9).add(thin).mul(against.mul(against).mul(2.2).add(0.5)).add(wrap.mul(0.5)).add(0.35);
   return {
     colorNode: mix(iceTone, snow, iceSnow),
     roughnessNode: mix(mix(shine, mix(0.14, 0.5, open), wet), 0.9, iceSnow),
     normalNode: normalize(plain.sub(v.sub(plain.mul(dot(v, plain))))),
-    emissiveNode: mix(iceTone, uLight.mul(vec3(0.55, 0.9, 1)), 0.4).mul(uGlow).mul(through).mul(iceSnow.oneMinus()),
+    emissiveNode: mix(iceTone, uLight.mul(vec3(0.55, 0.9, 1)), 0.4).mul(uGlow).mul(NOW.through).mul(through).mul(iceSnow.oneMinus()),
   };
 }

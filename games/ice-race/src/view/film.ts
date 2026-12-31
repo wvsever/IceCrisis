@@ -6,16 +6,15 @@
  * their colours on the curve of the film, but not yet mixed and cut off as film does it. For white and grey that is the finished colour, so
  * spray, wakes and edges mix as before, and the pass can still read from it how much light there was.
  */
-import { Vector3 } from 'three';
 import type { Node } from 'three/webgpu';
 import { acesFilmicToneMapping, cameraPosition, dot, emissive, exp, float, Fn, length, max, min, mix, output, positionWorld, property, sqrt, sRGBTransferEOTF, sRGBTransferOETF, vec3, vec4 } from 'three/tsl';
+import { DAY, NOW } from './light.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>;
-export const EXPOSURE = 0.95;
 /** Whether the last pass of the picture is there. Set before the first material is made. */
 export const FILM = { open: false };
-/** Where the sun stands. It is low, as it is all day here. */
-export const SUN = new Vector3(-0.55, 0.42, -0.5).normalize();
+/** Where the sun stands by day. It is low, as it is all day here. A course can have its own light: `NOW.sun` is the sun that is there now. */
+export const SUN = DAY.sun;
 /** Share of the light that the air takes away in a metre at sea level, and how fast it clears with height. */
 export const DENSITY = 0.0014, CLEARS = 0.009;
 
@@ -23,18 +22,18 @@ export const DENSITY = 0.0014, CLEARS = 0.009;
 const curve = (v: Vec3) => v.mul(v.add(0.0245786)).sub(0.000090537).div(v.mul(v.mul(0.983729).add(0.432951)).add(0.238081)) as Vec3;
 const back = (y: Vec3) => { const a = y.mul(-0.983729).add(1).toVar(), b = y.mul(-0.432951).add(0.0245786).toVar(), c = y.mul(0.238081).add(0.000090537); return sqrt(b.mul(b).add(a.mul(c).mul(4))).sub(b).div(a.mul(2)) as Vec3; };
 /** The light behind a colour that a material has left for the last pass. White is about 16 times as bright as a sheet of paper in the sun. */
-export const lightOf = (left: Vec3) => back((sRGBTransferEOTF as unknown as (c: Vec3) => Vec3)(min(left, 1) as Vec3)).mul(0.6 / EXPOSURE) as Vec3;
+export const lightOf = (left: Vec3) => back((sRGBTransferEOTF as unknown as (c: Vec3) => Vec3)(min(left, 1) as Vec3)).mul(float(0.6).div(NOW.exposure)) as Vec3;
 /** What film makes of light (ACES film, sRGB). */
-export const developed = (light: Vec3) => sRGBTransferOETF(acesFilmicToneMapping(light, float(EXPOSURE)) as unknown as Vec3) as unknown as Vec3;
+export const developed = (light: Vec3) => sRGBTransferOETF(acesFilmicToneMapping(light, NOW.exposure) as unknown as Vec3) as unknown as Vec3;
 
 /** The colour that a material gives for this light. */
-export const shownOf = (light: Vec3) => (FILM.open ? sRGBTransferOETF(curve(max(light, 0).mul(EXPOSURE / 0.6) as Vec3).clamp(0, 1) as Vec3) as unknown as Vec3 : developed(light));
+export const shownOf = (light: Vec3) => (FILM.open ? sRGBTransferOETF(curve(max(light, 0).mul(NOW.exposure.div(0.6)) as Vec3).clamp(0, 1) as Vec3) as unknown as Vec3 : developed(light));
 /** Light from the sky low over the horizon, `ahead` being how far you look towards the sun (-1 to 1). Far things fade into the same colour. */
-export const horizon = (ahead: Float) => { const a = max(ahead, 0).toVar(), b = a.mul(a).toVar(); return vec3(0.38, 0.5, 0.64).add(vec3(0.56, 0.32, 0.1).mul(b.mul(b))) as Vec3; };
+export const horizon = (ahead: Float) => { const a = max(ahead, 0).toVar(), b = a.mul(a).toVar(); return NOW.horizon.add(NOW.glow.mul(b.mul(b))) as Vec3; };
 /** The air between the eye and a place: its light, and how much of it. Clear near by, thickest over the ice, thin around the summits. */
 const air = () => {
   const way = positionWorld.sub(cameraPosition).toVar(), far = length(way).toVar(), depth = far.mul(DENSITY).mul(exp(max(positionWorld.y, 0).mul(-CLEARS)));
-  return { light: horizon(way.div(far).dot(vec3(SUN.x, SUN.y, SUN.z)) as Float), part: exp(depth.mul(depth).negate()).oneMinus() };
+  return { light: horizon(way.div(far).dot(NOW.sun) as Float), part: exp(depth.mul(depth).negate()).oneMinus() };
 };
 /** Haze over a finished colour that hides things far away. */
 export const hazed = (shown: Vec3) => { const { light, part } = air(); return mix(shown, shownOf(light), part) as Vec3; };

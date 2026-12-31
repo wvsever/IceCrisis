@@ -3,22 +3,22 @@ import { SphereGeometry, type BufferGeometry, type Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bar, block, chance, faces, GALV, IRON, Kit, lathe, letters, mix, ring, rod, rope, shade, sheet, slab, smooth, sides, solid, tint, v, YELLOW, type Plan, type Stuff } from './kit.ts';
 
-interface Lines {
+export interface Lines {
   /** Behind and ahead at the water, and at the height of the rail. */ stern: readonly [number, number]; bow: readonly [number, number];
   /** Half the width at the rail, t from the stern (0) to the bow (1). */ wide(t: number): number; /** And at the water. */ low(t: number): number;
   /** Height of the rail over the sea, and depth of the keel. */ top(t: number): number; deep: number;
 }
 /** A place on the right side of the hull. Up to `flat` lines run level, above that they follow the rail. */
-const hullOf = (l: Lines, flat: number) => {
+export const hullOf = (l: Lines, flat: number) => {
   const high = (t: number, k: number) => k <= 1 ? k * flat : flat + (l.top(t) - flat) * (k - 1);
   return (t: number, k: number, side = 1) => {
     const y = high(t, k), h = Math.max(0, y / l.top(t)), under = Math.max(0, -y / l.deep), x = (l.low(t) + (l.wide(t) - l.low(t)) * h ** 1.5) * Math.sqrt(Math.max(0, 1 - under ** 2.2));
     return v(side * x, y, mix(mix(l.stern[0], l.stern[1], h), mix(l.bow[0], l.bow[1], h ** 1.25), t));
   };
 };
-type Hull = ReturnType<typeof hullOf>;
+export type Hull = ReturnType<typeof hullOf>;
 /** Shell, bulwark, deck and rail of a hull. `paint` gives the bands from the keel up; the last one goes on to the rail. */
-function shell(kit: Kit, hull: Hull, l: Lines, flat: number, paint: readonly (readonly [number, number])[], o: { inside: number; deck: number; cap: number; board: (t: number) => number; N?: number; deckStuff?: 'timber' | 'hull' }) {
+export function shell(kit: Kit, hull: Hull, l: Lines, flat: number, paint: readonly (readonly [number, number])[], o: { inside: number; deck: number; cap: number; board: (t: number) => number; N?: number; deckStuff?: 'timber' | 'hull' }) {
   const N = o.N ?? 44, thick = 0.09;
   for (const s of [1, -1]) {
     let from = -l.deep / flat;
@@ -32,12 +32,12 @@ function shell(kit: Kit, hull: Hull, l: Lines, flat: number, paint: readonly (re
   }
 }
 /** A bar along the hull, outside it. */
-const strake = (kit: Kit, hull: Hull, k: (t: number) => number, t0: number, t1: number, r: number, colour: number, N = 30) => { for (const s of [1, -1]) kit.add('hull', sheet((u, w) => { const t = mix(t0, t1, u), p = hull(t, k(t), s), a = (w - 0.5) * Math.PI; return v(p.x + s * r * Math.cos(a), p.y + r * 1.25 * Math.sin(a), p.z); }, N, 5, colour, s > 0)); };
+export const strake = (kit: Kit, hull: Hull, k: (t: number) => number, t0: number, t1: number, r: number, colour: number, N = 30) => { for (const s of [1, -1]) kit.add('hull', sheet((u, w) => { const t = mix(t0, t1, u), p = hull(t, k(t), s), a = (w - 0.5) * Math.PI; return v(p.x + s * r * Math.cos(a), p.y + r * 1.25 * Math.sin(a), p.z); }, N, 5, colour, s > 0)); };
 const thing = (g: BufferGeometry, colour: number, x: number, y: number, z: number) => tint(g.translate(x, y, z), colour);
 /** Half an outline with positive x, from the back to the front, made whole. It runs from +z to +x. */
-const mirrored = (half: Plan): Plan => [...[...half].reverse(), ...half.map(([x, z]) => [-x, z] as const)];
+export const mirrored = (half: Plan): Plan => [...[...half].reverse(), ...half.map(([x, z]) => [-x, z] as const)];
 /** A dome with an antenna in it, a turning radar and so on, on what carries them. */
-function radar(kit: Kit, p: Vector3, wide: number, turn: number) { kit.add('paint', slab(0.3, 0.24, 0.3, p.x, p.y + 0.12, p.z, 0xd8d8d0), block(wide, 0.13, 0.16, p.x, p.y + 0.33, p.z, 0xe2e0d8, 0.04, [0, turn, 0])); }
+export function radar(kit: Kit, p: Vector3, wide: number, turn: number) { kit.add('paint', slab(0.3, 0.24, 0.3, p.x, p.y + 0.12, p.z, 0xd8d8d0), block(wide, 0.13, 0.16, p.x, p.y + 0.33, p.z, 0xe2e0d8, 0.04, [0, turn, 0])); }
 function drum(kit: Kit, x: number, y: number, z: number, wide: number, R: number, r: number, load: number, frame: number, stuff: 'cable' | 'net') {
   const a = (r: number, x0: number, x1: number, colour: number, sides = 18) => rod(r, v(x0, y, z), v(x1, y, z), colour, sides, r, true);
   for (const k of [-1, 1]) { kit.add('paint', a(R, x + k * wide / 2, x + k * (wide / 2 + 0.05), frame)); for (let n = 0; n < 6; n++) { const q = (n / 6) * Math.PI * 2; kit.add('paint', bar(0.05, 0.07, v(x + k * (wide / 2 + 0.06), y, z), v(x + k * (wide / 2 + 0.06), y + Math.sin(q) * R * 0.92, z + Math.cos(q) * R * 0.92), shade(frame, 0.8))); } kit.add('paint', solid([[x + k * (wide / 2 + 0.2) + 0.07, z - R * 0.8], [x + k * (wide / 2 + 0.2) - 0.07, z - R * 0.8], [x + k * (wide / 2 + 0.2) - 0.07, z + R * 0.8], [x + k * (wide / 2 + 0.2) + 0.07, z + R * 0.8]] as Plan, y - R * 1.15, [[x + k * (wide / 2 + 0.2) + 0.07, z - 0.18], [x + k * (wide / 2 + 0.2) - 0.07, z - 0.18], [x + k * (wide / 2 + 0.2) - 0.07, z + 0.18], [x + k * (wide / 2 + 0.2) + 0.07, z + 0.18]] as Plan, y + 0.16, shade(frame, 0.9))); }

@@ -6,10 +6,13 @@ import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3 } f
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node } from 'three/webgpu';
 import { abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, length, max, mix, normalize, normalView, normalWorldGeometry, output, positionWorld, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { sunThrough } from './drift.ts';
-import { FILM, horizon, shownOf, SUN as SUNLIGHT } from './film.ts';
+import { FILM, horizon, shownOf } from './film.ts';
 import { clouds } from './frozen.ts';
+import { DAY, NOW } from './light.ts';
 import { PICTURE } from './picture.ts';
 
+/** Where the sun stands in Ice Race by day. */
+const SUNLIGHT = DAY.sun;
 /** What another game may want otherwise: where the sun stands, how far the ranges are turned around the upright, which way they leave open to the sea, over what angles they begin beside it, and how far from the middle anyone comes. */
 export interface Range { sun?: Vector3; turn?: number; open?: number; ends?: readonly [number, number]; wide?: number }
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -233,7 +236,9 @@ class Lit extends PhysicalLightingModel {
 class Rock extends MeshStandardNodeMaterial { override setupLightingModel() { return new Lit(); } }
 
 /** Broad faces of rock and calm fields of snow, and the air in between. Seven samples of the smooth picture of the ice: anything finer than this shows as a pattern from afar. */
-function material(SUN: readonly [number, number, number]) {
+function material(from?: Vector3) {
+  // Another game has a sun of its own; here it is that of the course.
+  const sun = from ? vec3(from.x, from.y, from.z) : NOW.sun;
   const m = new Rock({ metalness: 0 }); m.name = 'mountain'; m.fog = false;
   const world = positionWorld, wn = normalize(normalWorldGeometry).toVar(), light = varying(attribute<'vec4'>('light', 'vec4')).toVar(), map = clouds();
   // Seen from the side: x or z runs along the face, whichever it faces less.
@@ -247,10 +252,10 @@ function material(SUN: readonly [number, number, number]) {
   const kind = mix(vec3(0.062, 0.066, 0.075), vec3(0.16, 0.13, 0.108), smoothstep(0.4, 0.6, large.mul(0.75).add(bed.mul(0.25)))).mul(smoothstep(0.35, 0.65, bed).mul(0.35).add(0.82));
   const rock = kind.mul(falls.b.mul(0.7).add(broken.b.mul(0.85)).add(broken.a.mul(-0.3)).add(0.24)).mul(light.z.mul(-1.1).add(1.55));
   // Snow: how steep the land is in the large decides, so a face is bare and a slope is white as a whole. It fills the gullies.
-  const lies = mix(wn.y, light.w, 0.65).sub(0.7).add(light.z.sub(0.5).mul(0.6)).add(large.sub(0.5).mul(0.4)).add(falls.b.sub(0.5).mul(-0.3)).add(patch.b.sub(0.5).mul(0.22)).add(broken.b.sub(0.5).mul(0.12)).add(smoothstep(20, 130, world.y).mul(0.06)).sub(dot(wn, vec3(...SUN)).mul(0.04)).toVar();
+  const lies = mix(wn.y, light.w, 0.65).sub(0.7).add(light.z.sub(0.5).mul(0.6)).add(large.sub(0.5).mul(0.4)).add(falls.b.sub(0.5).mul(-0.3)).add(patch.b.sub(0.5).mul(0.22)).add(broken.b.sub(0.5).mul(0.12)).add(smoothstep(20, 130, world.y).mul(0.06)).sub(dot(wn, sun).mul(0.04)).toVar();
   const cover = max(smoothstep(-0.03, 0.035, lies), smoothstep(-0.2, 0, lies).mul(0.1)).toVar();
   // In the shade snow has the colour of the sky.
-  m.colorNode = mix(rock, mix(vec3(0.62, 0.73, 0.87), vec3(0.83, 0.86, 0.89), light.x.mul(smoothstep(-0.1, 0.4, dot(wn, vec3(...SUN))))), cover);
+  m.colorNode = mix(rock, mix(vec3(0.62, 0.73, 0.87), vec3(0.83, 0.86, 0.89), light.x.mul(smoothstep(-0.1, 0.4, dot(wn, sun)))), cover);
   m.roughnessNode = float(0.92);
   m.aoNode = light.y.mul(light.y).mul(0.45).add(light.y.mul(0.55));
   // Relief finer than the grid; on a face it is along and up.
@@ -261,10 +266,10 @@ function material(SUN: readonly [number, number, number]) {
   // The air takes the colour of the sky low in the same direction, and is thickest down at the sea, so the foot fades out behind the pack ice.
   // It is thicker than over the course: the mountains stand for others that are much further away.
   const way = world.sub(cameraPosition).toVar(), far = length(way).toVar(), thick = far.mul(mix(0.0018, 0.00098, smoothstep(0, 85, world.y)));
-  m.outputNode = vec4(shownOf(mix(output.rgb as Vec3, horizon(dot(way.div(far), vec3(...SUN)) as Node<'float'>), exp(thick.mul(thick).negate()).oneMinus()) as Vec3), 1);
+  m.outputNode = vec4(shownOf(mix(output.rgb as Vec3, horizon(dot(way.div(far), sun) as Node<'float'>), exp(thick.mul(thick).negate()).oneMinus()) as Vec3), 1);
   return m;
 }
 
 let made: BufferGeometry[] | null = null;
 /** The mountains, made once and used by every course. With a `range` of its own another game has them in its own light. */
-export function mountains(range?: Range) { const all = new Group(), m = material((range?.sun ?? SUNLIGHT).toArray()); all.name = 'mountains'; all.rotation.y = range?.turn ?? 0; for (const g of range ? shape(range) : made ??= shape({})) all.add(new Mesh(g, m)); return all; }
+export function mountains(range?: Range) { const all = new Group(), m = material(range?.sun); all.name = 'mountains'; all.rotation.y = range?.turn ?? 0; for (const g of range ? shape(range) : made ??= shape({})) all.add(new Mesh(g, m)); return all; }

@@ -5,6 +5,7 @@ import { bank, LENGTH, pointAt } from '../sim/pack-ice.ts';
 import type { Sound } from '../sound.ts';
 import { chunk, value } from './ice-shapes.ts';
 import { cloud, inPoint, solid, whole, type Cloud } from './particles.ts';
+import { CRUMB, DROP, MIST, SHEET } from './jets.ts';
 import type { Spray } from './spray.ts';
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -117,7 +118,7 @@ export class Collapse {
       // The cracks open and ice pours out of them, more and more.
       if (t > -5.5 && t < 0.6 && near > 0) for (const [k, [u, top, wide, slant]] of ([[0.52, 0.86, 1.5, 0.12], [0.24, 0.55, 0.6, -0.1], [0.71, 0.7, 0.8, 0.2]] as const).entries()) {
         const since = t + 5.5 - k * 1.4; if (since < 0) continue; const p = foot(u, -1.3), dx = p.tz * -1, dz = p.tx;
-        for (let i = puff((130 + since * 110) * wide); i > 0; i--) { const low = Math.random() ** 0.8, y = high * top * low, a = (Math.random() + Math.random() - 1) * wide * (0.5 + since * 0.3) * (1.6 - low) + (1 - low) * high * slant + Math.sin(y * 0.9 + k * 2) * 0.35; this.spray.emit(p.x + p.tx * a + dx * Math.random(), y, p.z + p.tz * a + dz * Math.random(), dx * (0.4 + Math.random() * 1.6), -2 - Math.random() * 5, dz * (0.4 + Math.random() * 1.6), 0.07 + Math.random() ** 3 * 0.75, 1.2); }
+        for (let i = 0; i < 3; i++) { const low = Math.random() ** 0.8, y = high * top * low, a = (Math.random() + Math.random() - 1) * wide * (0.5 + since * 0.3) * (1.6 - low) + (1 - low) * high * slant + Math.sin(y * 0.9 + k * 2) * 0.35; this.spray.jet({ kind: CRUMB, count: seconds * (130 + since * 110) * wide, x: p.x + p.tx * a + dx * 0.5, y, z: p.z + p.tz * a + dz * 0.5, wide: 1.7, tall: 2.2, ox: dx * 2, oz: dz * 2, up: -7, loose: 0.7, size: 0.09 + Math.random() ** 3 * 0.38, life: 1.4 }); }
         for (let i = puff((2 + since * 1.6) * wide); i > 0; i--) this.dust.emit(p.x + dx * 2 + p.tx * (Math.random() - 0.5) * 3, 1 + Math.random() * 3, p.z + dz * 2 + p.tz * (Math.random() - 0.5) * 3, dx * 2 * Math.random(), 0.4, dz * 2 * Math.random(), 2.5 + Math.random() * 2, 2.5 + Math.random() * 1.5, 0.3);
       }
       // The front goes down into a cloud that rolls out over the water.
@@ -127,7 +128,10 @@ export class Collapse {
           const u = 0.5 + (Math.random() - 0.5) * wide, p = foot(u, -1 - Math.random() * 3), dx = -p.tz, dz = p.tx, low = Math.random(), push = 3 + (1 - low) * 9;
           this.dust.emit(p.x, low * high * (0.75 - fall * 0.13), p.z, dx * push + p.tx * (u - 0.5) * 9, 0.4 + Math.random() * 1.6, dz * push + p.tz * (u - 0.5) * 9, 4 + Math.random() * 4, 4.5 + Math.random() * 3.5, 0.42);
         }
-        for (let i = puff(420); i > 0; i--) { const p = foot(0.5 + (Math.random() - 0.5) * wide, 1.5 + Math.random() * 2), r = 2 + Math.random() * 5; this.spray.emit(p.x, 0.3, p.z, -p.tz * r + (Math.random() - 0.5) * 3, 3 + Math.random() * 7, p.tx * r + (Math.random() - 0.5) * 3, 0.3 + Math.random() * 0.8, 1.3 + Math.random()); }
+        for (let i = 0; i < 3; i++) {
+          const p = foot(0.5 + (Math.random() - 0.5) * wide, 1.5 + Math.random() * 2), r = 2 + Math.random() * 5, from = { x: p.x, y: 0.2, z: p.z, wide: 3, ox: -p.tz * r, oz: p.tx * r, up: 9, loose: 2.5 };
+          this.spray.jet({ ...from, kind: DROP, count: seconds * 2600, size: 0.07, life: 2.3 }); this.spray.jet({ ...from, kind: SHEET, count: seconds * 60, up: 7, size: 0.8, life: 1 }); this.spray.jet({ ...from, kind: MIST, count: seconds * 14, up: 4, size: 1.6, life: 3 });
+        }
       }
 
       const { front, rest, cells, cell } = part, gone = fall > 5.2, at = front.geometry.attributes.position!; front.visible = !gone;

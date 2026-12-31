@@ -4,7 +4,8 @@ import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node } from 'thre
 import { abs, cameraPosition, cameraViewMatrix, dFdx, dFdy, dot, exp, float, floor, Fn, fract, If, int, ivec2, length, log2, max, mix, normalize, normalView, positionWorld, property, select, smoothstep, sqrt, texture, textureLoad, vec2, vec3, vec4 } from 'three/tsl';
 import { CELL, LAND, type SnowCourse } from '../../sim/snow-course.ts';
 import { SUN } from '../film.ts';
-import { clouds, SUNWARD } from '../frozen.ts';
+import { clouds } from '../frozen.ts';
+import { NOW } from '../light.ts';
 import type { Lay } from './ground-lay.ts';
 import { DEEPEST, FAR_POINT, type Tracks } from './ground-tracks.ts';
 
@@ -157,7 +158,7 @@ export function snowSurface({ LANE }: SnowCourse, lay: Lay, tracks: Tracks, shap
     // ---- Crystals ----
     const spark = float(0).toVar(), bounce = V.negate().reflect(N).toVar(), peak = texture(map, vec2(bounce.x.atan(bounce.z).mul(0.95), 0.37)).level(float(2)).z; PEAKS.assign(snow.oneMinus().mul(smoothstep(-0.015, 0.015, peak.sub(0.5).mul(0.5).add(0.15).sub(bounce.y))));
     If(away.lessThan(70).and(snow.greaterThan(0.1)), () => {
-      const H = normalize(SUNWARD.add(V)).toVar(), level = log2(max(thin.mul(2.2).add(span.mul(0.25)), 0.007).div(0.007)).toVar(), k = floor(level).toVar();
+      const H = normalize(NOW.sun.add(V)).toVar(), level = log2(max(thin.mul(2.2).add(span.mul(0.25)), 0.007).div(0.007)).toVar(), k = floor(level).toVar();
       for (const n of [0, 1]) {
         const cell = float(0.007).mul(k.add(n).exp2()).toVar(), g = p.div(cell).toVar(), i = floor(g).toVar(), r = textureLoad(glints(), ivec2(int(i.x.add(k.add(n).mul(37)).mod(128)), int(i.y.add(k.add(n).mul(71)).mod(128)))).toVar();
         // Each crystal has a face of its own and flashes for the few directions that fit it.

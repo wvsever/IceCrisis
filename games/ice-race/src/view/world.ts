@@ -1,29 +1,33 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGBAFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D, type PerspectiveCamera, type Texture,
 } from 'three';
-import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
 import { onRamp, RAMP, type Course, type Ramp } from '../sim/track.ts';
 import { swell, type Fall } from '../sim/calving.ts';
 import type { Sound } from '../sound.ts';
 import { breathe } from './breathe.ts';
 import { drift } from './drift.ts';
-import { finished, SUN } from './film.ts';
+import { finished } from './film.ts';
 import { roomAt } from './calving.ts';
-import { SUNWARD } from './frozen.ts';
 import { iceMaterial } from './ice.ts';
+import { DAY, useLight, type Light } from './light.ts';
 import { chunk, pancake, plate, remnant, value } from './ice-shapes.ts';
 import { COARSE, type Forms, type Models } from './models.ts';
+import { type Live, liveWater } from './live.ts';
+import { SeaTiles } from './sea-tiles.ts';
 import { MIRROR, Mirror, wipe } from './mirror.ts';
+import { yieldingNear } from './see-through.ts';
 import { NOISE, slopeOf } from './noise.ts';
-import { lastPass } from './picture.ts';
-import type { Landscape, Setting } from './setting.ts';
+import { place } from './order.ts';
+import { drawScene } from './picture.ts';
+import { QUIET, type Landscape, type Setting, type Traffic } from './setting.ts';
 import { skyMaterial } from './sky.ts';
 import type { Spray } from './spray.ts';
 import { shadeEverything, show, Still, SunShadow } from './still.ts';
 import { FoamField } from './foam-field.ts';
 import { disc, SEA_TIME } from './ocean.ts';
-import { FALLS } from './swell.ts';
+import { setWake, FALLS } from './swell.ts';
 import { waterMaterial, type Shore } from './water.ts';
 
 const UP = new Vector3(0, 1, 0);
@@ -48,13 +52,14 @@ const FAR_BERGS = 12;
 /** The bergs out at sea, without their places. */
 export function distant({ berg, bergs }: Models) { const m = new InstancedMesh(bergs[2], (berg.getObjectByProperty('isMesh', true) as Mesh).material as Material, FAR_BERGS); m.receiveShadow = true; return m; }
 
-let sunlit: { renderer: WebGPURenderer; map: Texture } | null = null;
-/** The light of the sky on everything, the same for all courses. */
-export function skyLight(renderer: WebGPURenderer, dome: BufferGeometry) {
-  if (sunlit?.renderer === renderer) return sunlit.map;
-  const skies = new Scene(), light = new Mesh(dome, skyMaterial(renderer, true).material); skies.add(light);
+const sunlit = new Map<Light, { renderer: WebGPURenderer; map: Texture }>();
+/** The light of the sky on everything, the same for all courses with this light. */
+export function skyLight(renderer: WebGPURenderer, dome: BufferGeometry, from: Light = DAY) {
+  const had = sunlit.get(from); if (had?.renderer === renderer) return had.map;
+  useLight(from);
+  const skies = new Scene(), light = new Mesh(dome, skyMaterial(renderer, true, from.sun, false, from.night).material); skies.add(light);
   const pmrem = new PMREMGenerator(renderer), map = pmrem.fromScene(skies, 0, 1, 2000).texture; pmrem.dispose(); light.material.dispose();
-  sunlit = { renderer, map }; return map;
+  sunlit.set(from, { renderer, map }); return map;
 }
 
 /** The land around a course, the channel through it and the light. */
@@ -63,7 +68,8 @@ export class World {
   // Making the slopes also puts them in the noise picture itself, as a copy of a texture shares its image. The heights of the ground, the sky and
   // the rock have always been read from it after that, so it has to happen before anything else reads it.
   readonly noise = (slopeOf(NOISE), NOISE);
-  private readonly sun = new DirectionalLight(0xffe3c0, 4.3);
+  private readonly light: Light;
+  private readonly sun: DirectionalLight;
   private readonly ice = iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07 });
   /** Old ice without air in it: darker and without snow. */
   private readonly clear = iceMaterial(this.noise, { snow: 0.25, light: 0xa5d3e0, deep: 0x2f7c9f, glow: 0.12, rough: 0.16 });
@@ -73,6 +79,7 @@ export class World {
   /** Foam that stays on an open sea. */
   private foam: FoamField | null = null;
   private edges!: Shore;
+  private tiles: SeaTiles | null = null; private live: Live | null = null;
   /** Is there once everything stands in its place. */
   mirror: Mirror | null = null;
   private landscape!: Landscape;
@@ -85,33 +92,34 @@ export class World {
   /** Models that are drawn with fewer triangles from far away. */
   private readonly graded: { forms: Mesh[]; x: number; z: number; size: number }[] = [];
   /** The shadows and the sky light of all that stands still. */
-  private still!: Still;
+  still!: Still;
   private fallen = '';
   private seed = 5;
 
-  private constructor(setting: Setting) { this.setting = setting; this.course = setting.course; }
+  private constructor(setting: Setting) { this.setting = setting; this.course = setting.course; this.light = setting.light ?? DAY; this.sun = new DirectionalLight(this.light.colour, this.light.strength); }
   /** Builds a course in steps, with pauses in which the page can draw and answer. */
   static async open(renderer: WebGPURenderer, setting: Setting, spray: Spray, sound: Sound) { const w = new World(setting); await w.build(renderer, spray, sound); return w; }
 
   private async build(renderer: WebGPURenderer, spray: Spray, sound: Sound) {
     const { scene, setting } = this;
-    scene.fogNode = finished(); SUNWARD.value.copy(SUN);
+    scene.fogNode = finished();
     shadeEverything(renderer);
-    this.sky = skyMaterial(renderer);
-    this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = -1;
-    scene.environment = skyLight(renderer, this.dome.geometry); scene.environmentIntensity = 1.15;
+    this.sky = skyMaterial(renderer, false, this.light.sun, false, this.light.night);
+    this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = 10; place(this.sky.material, 'sky');
+    scene.environment = skyLight(renderer, this.dome.geometry, this.light); scene.environmentIntensity = this.light.ambient;
     scene.add(this.dome);
 
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.05;
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 190 });
     scene.add(this.sun, this.sun.target);
 
-    this.edges = await this.shore(); if (this.course.sea && setting.openSea) this.foam = new FoamField(this.course.sea, this.noise, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, setting.openSea, this.foam); await breathe();
-    { const sea = new Mesh(setting.openSea ? disc() : this.sea(), this.water.material); if (setting.openSea) this.around = sea; sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
-    const pack = setting.openSea ? new Mesh() : new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); if (!setting.openSea) { pack.receiveShadow = pack.castShadow = true; scene.add(pack); this.slush(); await breathe(); await this.ridges(); }
+    this.edges = await this.shore(); if (this.course.sea && setting.openSea) this.foam = new FoamField(this.course.sea, this.noise, this.edges); this.live = liveWater(renderer, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, setting.openSea, this.foam, this.live); place(this.water.material, 'water'); await breathe();
+    if (!setting.openSea) { this.tiles = new SeaTiles(this.water.material, this.edges, !!this.live); scene.add(this.tiles.root); }
+    else { const sea = this.around = new Mesh(disc(), this.water.material); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
+    const pack = setting.openSea ? new Mesh() : new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); if (!setting.openSea) { place(pack.material as Material, 'ground'); pack.receiveShadow = pack.castShadow = true; scene.add(pack); this.slush(); await breathe(); await this.ridges(); }
     this.growlers(); await breathe();
-    this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth() }); scene.add(this.landscape.root);
-    this.still = new Still(this.course, SUN, pack);
+    this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth(), renderer, waves: this.water.waves }); scene.add(this.landscape.root); this.landscape.lamps?.light(renderer, scene);
+    this.still = new Still(this.course, this.light.sun, pack);
     // The mountains stand around everything, so the map around the player leaves them out.
     const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });
     this.still.add(scene.children.filter((o) => o !== this.dome && o !== this.around && o !== this.sun && o !== this.sun.target), far);
@@ -128,6 +136,8 @@ export class World {
   }
   /** Metres from the edge of the ice; below zero over water. */
   private inland(x: number, z: number, spot = this.course.nearest(x, z)) { return this.setting.openSea ? -99 : spot.far - (spot.far < 40 ? this.course.bank(spot.s, spot.side).edge : this.course.SHORE) + (this.wave(x, z, 0.06) - 0.5) * 1.6 * (1 - this.setting.quay(spot.s, spot.side)); }
+  /** Metres to where the pack ice sinks into the sea on its far side, in an uneven line; below zero on the ice. See `rim` in `packIce`. */
+  private beyond(x: number, z: number) { if (this.setting.openSea) return -99; const side = Math.min(x + 188, 187 - x, z + 152, 143 - z); return side > 60 ? -99 : Math.max(16 - side - (this.wave(x, z, 0.013) - 0.62) * 40, 7 - side * 0.5); }
   /** Height of the snow; `rim` is lower where the pack ice ends. */
   private ground(x: number, z: number, rim = 1, spot = this.course.nearest(x, z), d = this.inland(x, z, spot)) {
     if (this.setting.openSea) return 0;
@@ -184,17 +194,11 @@ export class World {
     return g;
   }
 
-  /** The water: fine squares where waves can come, and four large sheets around them, all in one. */
-  private sea() {
-    const x0 = -188, x1 = 187, z0 = -152, z1 = 143, sheet = (a: number, b: number, c: number, d: number, cell = 0) => { const g = new PlaneGeometry(b - a, d - c, cell ? Math.round((b - a) / cell) : 1, cell ? Math.round((d - c) / cell) : 1); g.translate((a + b) / 2, -(c + d) / 2, 0); return g; };
-    return mergeGeometries([sheet(x0, x1, z0, z1, 1.5), sheet(-750, 750, -750, z0), sheet(-750, 750, z1, 750), sheet(-750, x0, z0, z1), sheet(x1, 750, z0, z1)])!;
-  }
-
   /** Measures once how far the ice is from every place in the channel. Four times as fine in the end, for what stands in the water; see `waterline`. */
   private async shore(): Promise<Shore> {
     const W = 384, H = 304, K = 4, x = -188, z = -152, w = 375, h = 295, far = 7, line = 1.2, { open } = this.course, rough = new Float32Array(W * H * 2), data = new Uint8Array(W * H * K * K * 4);
     for (let j = 0, n = 0; j < H; j++, await breathe()) for (let i = 0; i < W; i++, n += 2) {
-      const px = x + ((i + 0.5) / W) * w, pz = z + ((j + 0.5) / H) * h; let d = -this.inland(px, pz); rough[n + 1] = Math.max(0, Math.min(1, d / far)) * 255;
+      const px = x + ((i + 0.5) / W) * w, pz = z + ((j + 0.5) / H) * h; let d = Math.max(-this.inland(px, pz), this.beyond(px, pz)); rough[n + 1] = Math.max(0, Math.min(1, d / far)) * 255;
       if (d > 0 || this.setting.openSea) for (const o of this.course.GROWLERS) d = Math.min(d, Math.hypot(o.x - px, o.z - pz) - o.radius * 0.95);
       if (d > 0) for (const r of this.course.RAMPS) { const { along, across } = onRamp(r, px, pz); d = Math.min(d, Math.hypot(Math.max(0, Math.abs(along) - RAMP.half * 0.95), Math.max(0, Math.abs(across) - RAMP.wide * 0.95))); }
       rough[n] = Math.max(0, Math.min(1, d / far)) * 255;
@@ -262,7 +266,9 @@ export class World {
       if (isTaken(p.x, p.z) || spot.far < bank(spot.s, spot.side).edge + 0.7 + wide * 0.68) return;
       lay(olds[worn ? 3 + Math.floor(this.random() * 2) : Math.floor(this.random() * 3)]!, p.x, this.ground(p.x, p.z) - (tipped ? wide * 0.22 : h * 0.03), p.z, tipped ? 0.2 + this.random() * 0.22 : this.random() * 0.14, wide, h);
     };
-    const rubble = (s: number, side: number, off: number, size: number) => { const p = pointAt(s, side * (bank(s, side).edge + 0.6 + size * 0.5 + off)); if (!isTaken(p.x, p.z)) lay(any(slabs), p.x, this.ground(p.x, p.z) + size * 0.1, p.z, 0.2 + this.random(), size, 0.8 + size * 0.45); };
+    /** The lowest ground under a piece of this size, so that it lies on a slope and shows no empty space below. */
+    const under = (x: number, z: number, size: number) => { const r = size * 0.42; return Math.min(this.ground(x, z), this.ground(x + r, z), this.ground(x - r, z), this.ground(x, z + r), this.ground(x, z - r)); };
+    const rubble = (s: number, side: number, off: number, size: number) => { const p = pointAt(s, side * (bank(s, side).edge + 0.6 + size * 0.5 + off)); if (!isTaken(p.x, p.z)) lay(any(slabs), p.x, under(p.x, p.z, size) + size * 0.1, p.z, 0.2 + this.random(), size, 0.8 + size * 0.45); };
     // After the tunnel lie the remains of old bergs: groups around one high piece, with smaller ones and rubble that came off them, and open snow between.
     for (const side of [1, -1]) for (let s = this.random() * 12; s < LENGTH; s += 13 + this.random() * 15) {
       if (deepIce(s) < 0.6 || isOpen(s, side)) continue;
@@ -279,7 +285,7 @@ export class World {
       // The ice stands in heaps with quiet snow between them: a few high places, not a hedge.
       const heap = smooth(0.3, 0.72, value(s * 0.1, side * 7, 71) * 0.6 + value(s * 0.27, side * 3, 72) * 0.4 + high * 0.18);
       // Stones take the place of most ice on a stony shore.
-      if (this.random() < (0.05 + 1.0 * heap * heap) * (1 - 0.85 * stone)) { const size = 0.5 + this.random() ** 1.6 * (0.9 + (high + heap * 0.35) * 1.9), p = pointAt(s, side * (edge + 0.9 + size * 0.2 + this.random() ** 1.5 * (1.4 + high * 3.5))); lay(any(slabs), p.x, 0.45 + this.random() * heap * heap * high, p.z, this.random() < 0.3 ? 0.1 + this.random() * 0.2 : 0.35 + this.random() * 0.95, size, 0.75 + size * 0.45); }
+      if (this.random() < (0.05 + 1.0 * heap * heap) * (1 - 0.85 * stone)) { const size = 0.5 + this.random() ** 1.6 * (0.9 + (high + heap * 0.35) * 1.9), p = pointAt(s, side * (edge + 0.9 + size * 0.2 + this.random() ** 1.5 * (1.4 + high * 3.5))); lay(any(slabs), p.x, Math.min(0.45 + this.random() * heap * heap * high, Math.max(under(p.x, p.z, size), -0.15) + size * 0.2), p.z, this.random() < 0.3 ? 0.1 + this.random() * 0.2 : 0.35 + this.random() * 0.95, size, 0.75 + size * 0.45); }
       if (start > 0.9 && this.random() < Math.max(0, high - 0.3) * 0.2 * heap) stand(s, side, this.random() * 2.6, 0.9 + this.random() ** 1.5 * 2.6 * high, this.random() < 0.65);
     }
     // Slabs that stick out of the pressure ridges inland.
@@ -287,7 +293,7 @@ export class World {
       const x = -180 + this.random() * 360, z = -145 + this.random() * 282, much = this.pressed(x, z); if (much < 0.45 || this.random() > much) continue;
       await breathe();
       const spot = this.course.nearest(x, z), d = this.inland(x, z, spot); if (d < 9 || isBuilt(x, z) || isTaken(x, z) || this.wild(x, z, d, spot) < 0.7) continue;
-      const size = 0.7 + this.random() ** 2 * 2.6; found++; lay(any(slabs), x, this.ground(x, z) + size * 0.12, z, 0.3 + this.random() * 0.95, size, 0.9 + size * 0.4);
+      const size = 0.7 + this.random() ** 2 * 2.6; found++; lay(any(slabs), x, under(x, z, size) + size * 0.15, z, 0.3 + this.random() * 0.95, size, 0.9 + size * 0.4);
     }
     this.spread(slab, this.ice, slabs);
     this.spread(old, iceMaterial(this.noise, { snow: 1, light: 0xcfe3ea, deep: 0x4a94b8, glow: 0.07, geology: 'glacier' }), olds);
@@ -303,7 +309,7 @@ export class World {
     const q = new Quaternion(), put = (r: Ramp, along: number, across: number, y: number, turn: number, scale: Vector3) => new Matrix4().compose(new Vector3(r.x + r.tx * along - r.tz * across, y, r.z + r.tz * along + r.tx * across), q.setFromAxisAngle(UP, turn), scale);
     many(smoothed, this.clear, RAMPS.flatMap((r) => ([[1.9, -1.1, 1.15], [2.1, 1, 1.25], [0.3, 0.1, 0.95]] as const).map(([along, across, size]) => put(r, along, across, -0.35, along * 7 + across, new Vector3(size, size, size)))));
     // Marker flags at both corners of the high end, so a ramp shows from far away. They stand in the ice and stop nobody.
-    const pole = new CylinderGeometry(0.035, 0.035, 2.6, 6), flag = new PlaneGeometry(1.15, 0.7, 6, 1), wood = new MeshStandardMaterial({ color: 0x5b4630, roughness: 0.9 }), cloth = new MeshStandardMaterial({ color: 0xe2461c, roughness: 0.8, side: DoubleSide }), at = flag.attributes.position!;
+    const pole = new CylinderGeometry(0.035, 0.035, 2.6, 6), flag = new PlaneGeometry(1.15, 0.7, 6, 1), wood = yieldingNear(new MeshStandardMaterial({ color: 0x5b4630, roughness: 0.9 })), cloth = yieldingNear(new MeshStandardMaterial({ color: 0xe2461c, roughness: 0.8, side: DoubleSide })), at = flag.attributes.position!;
     for (let n = 0; n < at.count; n++) at.setZ(n, Math.sin((at.getX(n) + 0.57) * 4.2) * 0.1 * (at.getX(n) + 0.57)); flag.translate(0.6, 0, 0); flag.computeVertexNormals();
     // Turned by half a circle rather than mirrored, so both flags point outwards.
     const corners = RAMPS.flatMap((r) => [-1, 1].map((side) => ({ r, along: RAMP.half - 0.35, across: side * (RAMP.wide - 0.05), turn: Math.atan2(-r.tx, -r.tz) + (side < 0 ? Math.PI : 0) }))), one = new Vector3(1, 1, 1);
@@ -335,7 +341,7 @@ export class World {
     for (let n = 0; n < FAR_BERGS; n++) { const a = (n / FAR_BERGS) * 6.283 + this.random() * 0.3, r = 270 + this.random() * 90, s = 1.8 + this.random() * 1.8; out.setMatrixAt(n, one.compose(new Vector3(Math.cos(a) * r, -2, Math.sin(a) * r), turn.setFromAxisAngle(UP, this.random() * 6.3), new Vector3(s, s, s))); }
     out.computeBoundingSphere(); this.scene.add(out);
     this.still.add(this.scene.children.slice(before), [out]);
-    this.mirror = new Mirror(this.scene.children.filter((o) => o !== this.dome && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz)); for (const h of this.landscape.hulls ?? []) this.waterline(...h); this.edges.map.needsUpdate = true;
+    this.mirror = new Mirror(this.scene.children.filter((o) => o !== this.dome && o !== this.tiles?.root && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz), this.light); if (this.sky.veil) this.mirror.glows(this.sky.veil.mirrored); if (this.landscape.lamps) this.mirror.glows(this.landscape.lamps.mirrored); for (const h of this.landscape.hulls ?? []) this.waterline(...h); this.edges.map.needsUpdate = true;
   }
 
   /** Adds the lighter forms of a model next to it. */
@@ -347,25 +353,25 @@ export class World {
   churn(n: number, x: number, z: number, wide: number, power: number) { this.foam?.churn(n, x, z, wide, power); }
 
   /** Draws the picture. */
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); const last = lastPass(); if (last) last.draw(this.scene, camera); else renderer.render(this.scene, camera); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(this.light); this.live?.run(renderer, this.edges); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); drawScene(renderer, this.scene, camera, this.landscape.veil); }
 
-  update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
-    const waves = falls.filter((f) => f.t > 0 && !f.sea), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
-    this.landscape.update(time, eye, height, falls, collapses, seconds);
+  update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic = QUIET) {
+    const waves = falls.filter((f) => f.t > 0 && !f.sea && !f.wake), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; setWake(falls.find((f) => f.wake)?.wake); this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
+    this.landscape.update(time, eye, height, falls, collapses, seconds, traffic);
     // A front that has come down throws no shadow any more; its rubble does, once it lies still.
     const fallen = collapses.map((t) => (t > 27 ? 2 : t > 4 ? 1 : 0)).join('').replace(/0+$/, ''); if (fallen !== this.fallen) { this.fallen = fallen; this.still.changed(); }
     show(this.still);
     // A form is used from where the error of its surface is about one point of the picture.
     const sharp = Math.max(1080, height) * 0.93;
     for (const { forms, x, z, size } of this.graded) { const away = Math.hypot(eye.x - x, eye.y, eye.z - z) - size / 2; let k = 0; while (k < COARSE.length && away > COARSE[k]! * size * sharp) k++; forms.forEach((o, n) => { o.visible = n === k; }); }
-    this.sky.time.value = drift.value = time; this.water.time.value = time;
-    this.dome.position.copy(eye);
+    this.sky.time.value = drift.value = time; this.water.time.value = time; this.tiles?.aim(focus.x, focus.z); this.live?.aim(eye, focus, seconds);
+    this.dome.position.copy(eye); this.sky.veil?.mirrored.position.copy(eye);
     this.floes.forEach((f, n) => {
       const at = this.afloat[n]!, w = swell(falls, at.x, at.z, at.room), s = Math.sin(f.rotation.y), c = Math.cos(f.rotation.y);
       f.position.y = 0.05 + Math.sin(time * 0.9 + n * 2) * 0.05 + w.h; f.rotation.z = Math.sin(time * 0.7 + n) * 0.015 + (w.sx * c - w.sz * s) * 0.6; f.rotation.x = -(w.sx * s + w.sz * c) * 0.6;
     });
     // The shadow map moves in whole steps, so edges do not crawl.
     const grid = 52 / 2048 * 16, x = Math.round(focus.x / grid) * grid, z = Math.round(focus.z / grid) * grid;
-    this.sun.target.position.set(x, 0, z); this.sun.position.set(x, 0, z).addScaledVector(SUN, 120);
+    this.sun.target.position.set(x, 0, z); this.sun.position.set(x, 0, z).addScaledVector(this.light.sun, 120);
   }
 }

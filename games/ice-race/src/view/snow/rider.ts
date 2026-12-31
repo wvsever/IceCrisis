@@ -1,22 +1,18 @@
 import { AnimationMixer, BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, Quaternion, SkinnedMesh, Sphere, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { lighter } from '../lighter.ts';
+import { Forms } from '../bear-forms.ts';
+import { breath } from '../breath.ts';
+import { FUR, Fur } from '../fur.ts';
 import type { Models } from '../models.ts';
 import { BOARD, TAILS, WOOL, type Own } from './scooter-parts.ts';
 
 const SIZE = 1.75, X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
-/** A bear farther away than this is drawn with fewer triangles. */
-const FAR = 24;
 
 /** How the bear sits: everything from 0 to 1, but for the turns. */
-export interface Ride { /** Flat over the bars, for speed. */ tuck: number; /** Up from the seat, for bumps and jumps. */ rise: number; /** Out to the left, in radians. */ lean: number; /** Where it looks, to the left, in radians. */ turn: number; /** The nose of the scooter against the horizon, so the head stays level. */ pitch: number; /** Something in its mouth, 0 to 1. */ bite: number }
+export interface Ride { /** Flat over the bars, for speed. */ tuck: number; /** Up from the seat, for bumps and jumps. */ rise: number; /** Out to the left, in radians. */ lean: number; /** Where it looks, to the left, in radians. */ turn: number; /** The nose of the scooter against the horizon, so the head stays level. */ pitch: number; /** Something in its mouth, 0 to 1. */ bite: number; /** How hard it speeds up, 1, or brakes, -1. */ brace: number; /** Seconds, for its breath. */ time: number }
 
 interface Bone { o: Object3D; /** As it is in the model at rest. */ local: Quaternion; /** The same, but turned as in the whole model. */ world: Quaternion; /** To the next joint, turned as in the whole model, and how far that is. */ way: Vector3; long: number }
 interface Limb { upper: Bone; lower: Bone; end: Bone; tip: Bone; /** Which way its middle joint bends. */ bends: 1 | -1; side: 1 | -1 }
-
-/** The coat with fewer triangles: for near by, where nobody can tell, and for far away. */
-const shapes = new WeakMap<BufferGeometry, Promise<BufferGeometry[]>>();
-const lightened = (g: BufferGeometry) => { let p = shapes.get(g); if (!p) shapes.set(g, p = Promise.all([0.001, 0.004].map((e) => lighter(g, e)))); return p; };
 
 const scarves = new WeakMap<BufferGeometry, BufferGeometry>();
 /** A scarf around the neck of the bear, measured on its coat as it stands at rest: from the root of a bone, across its line. For the space of that bone. */
@@ -48,22 +44,19 @@ export class Rider {
   readonly root = new Group();
   private readonly model: Object3D; private readonly bones = new Map<string, Bone>();
   private readonly legs: Limb[]; private readonly arms: Limb[]; private readonly hip = new Vector3();
-  private readonly coat: SkinnedMesh; private coats: SkinnedMesh[] = []; private far = 0; private readonly neck: Object3D; private readonly knot: Vector3; private readonly tails: Mesh; private readonly little: Mesh[] = []; private gone = false;
+  private readonly coat: SkinnedMesh; private readonly forms: Forms; private air: ReturnType<typeof breath> | null = null; readonly fur: Fur | null = null; private readonly neck: Object3D; private readonly knot: Vector3; private readonly tails: Mesh; private readonly little: SkinnedMesh[] = [];
 
-  /** The fur costs a lot to draw, so only the player's own bear has it. */
-  constructor(bear: Models['bear'], fur: boolean, own: Own) {
+  /** Without real fur, only the player's own bear has the fur of the model, as that costs a lot to draw. */
+  constructor(bear: Models['bear'], mine: boolean, own: Own) {
     const model = this.model = clone(bear.scene), mixer = new AnimationMixer(model); mixer.clipAction(bear.animations.find((a) => a.name === 'idle')!).play(); mixer.update(0); let coat: SkinnedMesh | null = null;
     model.traverse((o) => {
       if (!(o instanceof SkinnedMesh)) return;
       const m = o.material as MeshStandardMaterial; m.envMapIntensity = 0.7; o.receiveShadow = true; o.castShadow = m.name !== 'bear-fur';
       // It never gets out of this ball, so nobody has to measure it again.
       o.boundingSphere = new Sphere(new Vector3(0, 0.4, 0), 1.3);
-      if (m.name === 'bear-fur') { m.alphaTest = 0.4; o.visible = fur; } else if (m.name === 'bear-coat') coat = o; else { o.castShadow = false; this.little.push(o); }
+      if (m.name === 'bear-fur') { m.alphaTest = 0.4; o.visible = mine && !FUR.on; } else if (m.name === 'bear-coat') coat = o; else { o.castShadow = false; this.little.push(o); }
     });
-    this.coat = coat!; void lightened(this.coat.geometry).then((all) => {
-      if (this.gone || all.includes(this.coat.geometry)) return;
-      this.coats = all.map((g) => { const o = new SkinnedMesh(g, this.coat.material); o.bind(this.coat.skeleton, this.coat.bindMatrix); o.boundingSphere = this.coat.boundingSphere; o.castShadow = o.receiveShadow = true; o.visible = false; this.coat.parent!.add(o); return o; }); this.seen(this.far);
-    });
+    this.coat = coat!; if (FUR.on) { this.fur = new Fur(this.root, this.coat, SIZE, mine); this.fur.dry = true; } this.forms = new Forms([this.coat, ...this.little], SIZE, !!this.fur);
     model.updateMatrixWorld(true);
     const inverse = model.getWorldQuaternion(new Quaternion()).invert(), next: Record<string, string> = { shin: 'foot', thigh: 'shin', foot: 'toes', upperarm: 'forearm', forearm: 'paw', paw: 'fingers', neck1: 'neck2', neck2: 'head' };
     model.traverse((o) => {
@@ -73,7 +66,7 @@ export class Rider {
     model.worldToLocal(this.bone('pelvis').o.getWorldPosition(this.hip));
     const limb = (names: string[], bends: 1 | -1) => ([['L', 1], ['R', -1]] as const).map(([k, side]): Limb => { const [upper, lower, end, tip] = names.map((n) => this.bone(n + k)); return { upper: upper!, lower: lower!, end: end!, tip: tip!, bends, side }; });
     this.legs = limb(['thigh', 'shin', 'foot', 'toes'], 1); this.arms = limb(['upperarm', 'forearm', 'paw', 'fingers'], -1);
-    const neck = this.bone('neck2'), ring = new Mesh(scarf(this.coat, neck.o, neck.o.worldToLocal(this.bone('head').o.getWorldPosition(new Vector3())).normalize()), WOOL); this.neck = neck.o; this.knot = ring.geometry.userData.knot as Vector3; neck.o.add(ring);
+    const neck = this.bone('neck2'), ring = new Mesh(scarf(this.coat, neck.o, neck.o.worldToLocal(this.bone('head').o.getWorldPosition(new Vector3())).normalize()), WOOL); this.neck = neck.o; this.knot = ring.geometry.userData.knot as Vector3; neck.o.add(ring); if (this.fur) this.fur.scarf = { on: neck.o, at: neck.o.worldToLocal(this.bone('head').o.getWorldPosition(new Vector3())).normalize().multiplyScalar(0.03), half: 0.08 };
     this.tails = new Mesh(TAILS, WOOL); this.root.add(this.tails); for (const o of [ring, this.tails]) { o.castShadow = o.receiveShadow = true; o.userData.own = own; }
     model.scale.setScalar(SIZE); this.root.add(model);
   }
@@ -107,12 +100,12 @@ export class Rider {
 
   /** `grips`: where the hands go, left and right, and along which line the bars lie there. */
   pose(ride: Ride, grips: readonly { at: Vector3; along: Vector3 }[]) {
-    const { tuck, rise, lean, turn, pitch, bite } = ride, { model } = this, back = 0.6 - 0.2 * tuck - 0.04 * rise;
+    const { tuck, rise, lean, turn, pitch, bite, brace, time } = ride, { model } = this, back = 0.6 - 0.2 * tuck - 0.04 * rise + 0.05 * brace;
     model.quaternion.setFromAxisAngle(X, -back).premultiply(Q.setFromAxisAngle(Z, -lean));
     this.goal.set(lean * 0.3, 1.12 + 0.15 * rise - 0.02 * tuck, -0.75 + 0.14 * rise - 0.13 * tuck);
     model.position.copy(this.hip).multiplyScalar(SIZE).applyQuaternion(model.quaternion).negate().add(this.goal);
     // The back is round: the chest bends forward again.
-    const chest = this.bone('chest'); chest.o.quaternion.copy(chest.local); this.where(chest.o.parent!, null, P); this.turn(chest, P, X, 0.22 + 0.06 * tuck);
+    const chest = this.bone('chest'); chest.o.quaternion.copy(chest.local); this.where(chest.o.parent!, null, P); this.turn(chest, P, X, 0.22 + 0.06 * tuck - 0.05 * brace + Math.sin(time * 2.6) * 0.012);
     // Both ends of the neck share the way back to level, and the head looks where it goes.
     ([['neck1', 0.35], ['neck2', 0.6], ['head', 1]] as const).forEach(([name, part]) => {
       const b = this.bone(name); this.where(b.o.parent!, null, P); Q.copy(P).multiply(b.local);
@@ -120,8 +113,8 @@ export class Rider {
       this.where(b.o.parent!, null, P); this.stand(b, Q, P);
     });
     const jaw = this.bone('jaw'); jaw.o.quaternion.copy(jaw.local); if (bite) { this.where(jaw.o.parent!, null, P); this.turn(jaw, P, X, 0.34 * bite); }
-    // Its tails fly from the nape.
-    this.where(this.neck, A, P); this.tails.position.copy(this.knot).multiplyScalar(SIZE).applyQuaternion(P).add(A);
+    // Its tails fly from the nape, over the fur.
+    this.where(this.neck, A, P); this.tails.position.copy(this.knot).multiplyScalar(SIZE).applyQuaternion(P).add(A); if (this.fur) this.tails.position.y += 0.055;
     for (const l of this.legs) {
       // A foot stays on the board and slides back along it before the leg gets too short.
       this.where(l.upper.o, A, Q); const g = this.goal.set(BOARD.x * l.side, BOARD.y + 0.13, -0.44 - 0.1 * tuck), most = (l.upper.long + l.lower.long) * 0.97, room = Math.sqrt(Math.max(0, most * most - (g.x - A.x) ** 2 - (g.y - A.y) ** 2)); g.z = Math.min(g.z, A.z + room);
@@ -136,6 +129,8 @@ export class Rider {
   /** Between the jaws, in the world. */
   mouth(to: Vector3) { this.bone('jaw').o.getWorldPosition(to); return to.lerp(this.bone('tongue').o.getWorldPosition(A), 3); }
   /** From how far it is seen decides how much of it is drawn. */
-seen(far: number) { this.far = far; const [near, plain] = this.coats; if (near && plain) { this.coat.visible = false; near.visible = far <= FAR; plain.visible = far > FAR; } for (const o of this.little) o.visible = far < 60; }
-  dispose() { this.gone = true; }
+  seen(far: number) { this.forms.seen(far); }
+  /** Its breath shows in the cold air. */
+  breathe(time: number, fast: number) { if (!this.air) { this.air = breath(); this.root.add(this.air.mesh); } this.air.update(this.root.worldToLocal(this.mouth(this.goal)), time, fast); }
+  dispose() { this.fur?.dispose(); this.forms.dispose(); }
 }

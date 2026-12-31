@@ -3,10 +3,9 @@ import { BufferAttribute, BufferGeometry, DataTexture, LinearFilter, LinearMipma
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Node } from 'three/webgpu';
 import { abs, attribute, cameraViewMatrix, dot, exp, floor, fract, length, max, mix, normalize, normalView, normalWorldGeometry, positionView, positionWorld, sin, smoothstep, texture, varying, vec3, vec4 } from 'three/tsl';
-import { SUN } from './film.ts';
+import { NOW } from './light.ts';
 
 type Vec3 = Node<'vec3'>; type Float = Node<'float'>;
-const SUN_WAY = vec3(SUN.x, SUN.y, SUN.z);
 const chance = (a: number, b: number, c = 0) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c + 1, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 /**
@@ -115,7 +114,7 @@ export function rockSurface(own: { snow: Float; rough: Float; bands: Float; deep
     stand = plain.mul(shade).mul(c.y.mul(0.3).add(0.85)).mul(c.z).mul(joint.mul(0.62).oneMinus()).mul(smoothstep(0.16, 0.05, gap).mul(joint.oneMinus()).mul(0.16).add(1)) as unknown as Vec3;
   }
   // The half of the sky where the sun stands is brighter, which tells one face from the next in the shade.
-  stand = stand.mul(dot(wn, SUN_WAY).mul(0.24).add(0.96)) as unknown as Vec3;
+  stand = stand.mul(dot(wn, NOW.sun).mul(0.24).add(0.96)) as unknown as Vec3;
   const up = world.y.add(big.a.sub(0.59).mul(1.3)).toVar(), wet = smoothstep(0.35, 0.95, up).oneMinus().toVar();
   const old = wide.mul(0.35).add(big.a.mul(0.3)).add(fine.a.mul(0.35)).toVar(), crust = smoothstep(0.66, 0.75, old).mul(smoothstep(1.7, 3, up)).mul(smoothstep(-0.2, 0.35, wn.y)).mul(0.32), rust = smoothstep(0.745, 0.8, old).mul(smoothstep(1.2, 2, up)).mul(0.45);
   const grown = mix(mix(stand, vec3(0.27, 0.275, 0.225), crust), vec3(0.36, 0.17, 0.045), rust);

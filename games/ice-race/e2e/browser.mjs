@@ -1,6 +1,9 @@
 /** What the browser checks share: options, the server, the browser, and a witness that sees for itself which graphics a page uses. */
 import { spawn } from 'node:child_process';
-import { join } from 'node:path';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { extname, join, resolve, sep } from 'node:path';
 import { chromium } from '@playwright/test';
 
 export const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
@@ -44,6 +47,19 @@ export async function serve(root = '.', before = []) {
     if (Date.now() > until) { server.kill(); throw new Error('The server does not answer. Is there a build in dist/?'); }
     await new Promise((r) => setTimeout(r, 200));
   }
+}
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary' };
+/** Serves the files of a build in another folder, such as the preview with Factory objects. There is no race server behind it: for pictures only. */
+export async function files(folder) {
+  const root = resolve(folder); await stat(join(root, 'index.html'));
+  const server = createServer(async (request, response) => {
+    const path = decodeURIComponent(new URL(request.url, 'http://x').pathname), file = join(root, path === '/' ? 'index.html' : path), info = file.startsWith(root + sep) ? await stat(file).catch(() => null) : null;
+    if (!info?.isFile()) return void response.writeHead(404).end();
+    response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': info.size }); createReadStream(file).pipe(response);
+  });
+  await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done));
+  const { port } = server.address(); return { url: `http://localhost:${port}`, port, stop: () => server.close() };
 }
 
 /** Runs in the page before the game. It does not ask the game: it notes what the game asks of the browser. */

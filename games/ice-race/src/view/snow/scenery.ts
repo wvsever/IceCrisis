@@ -28,7 +28,7 @@ let objects: Objects | null = null;
 
 export async function scenery(course: SnowCourse, noise: Texture): Promise<Landscape> {
   objects ??= await openObjects(noise);
-  const { bank, pointAt, snow } = course, { height } = snow, made = objects, root = new Group(), yard = new Yard(140), prints = new Prints(), flags = new Flags(), random = chance(77);
+  const { bank, pointAt, snow } = course, { height } = snow, made = objects, root = new Group(), yard = new Yard(140), /** Too thin and too high up for a shadow. */ airy = new Yard(140), prints = new Prints(), flags = new Flags(), random = chance(77);
   // Lines so thin that their shadows would only be dots in the map of what stands still. They are drawn without any.
   const thin = new Kit();
   root.add(mountains()); await breathe();
@@ -59,7 +59,7 @@ export async function scenery(course: SnowCourse, noise: Texture): Promise<Lands
 
   // The gate over the start with its banner, readable from both sides, and tall flags on the way to it.
   const start = pointAt(0), turn = Math.atan2(start.tx, start.tz), across = (x: number, y: number, z = 0) => v(start.x + x * start.tz + z * start.tx, y, start.z - x * start.tx + z * start.tz), feet = [1, -1].map((s) => { const p = across(s * GATE, 0); return height(p.x, p.z); }) as [number, number], beam = Math.max(height(start.x, start.z) + 7.4, Math.max(...feet) + 5.6);
-  yard.add(gate(GATE, feet, beam).move(new Matrix4().makeRotationY(turn).setPosition(start.x, 0, start.z)));
+  const light = new Kit(), place = new Matrix4().makeRotationY(turn).setPosition(start.x, 0, start.z); yard.add(gate(GATE, feet, beam, light).move(place)); airy.add(light.root(9).move(place));
   for (const s of [1, -1]) {
     prints.add('banner', (u, w) => across(s * (0.5 - u) * 21, beam - 2.5 + w * 2.3, -s * 0.025));
     for (const k of [1, -1]) { prints.add('start', (u, w) => across(k * GATE + s * (0.5 - u) * 2.6, beam + 0.76 + w * 0.76, -s * 0.36)); const y = feet[k > 0 ? 0 : 1]; for (const [a, b] of [[[1, -1], [-1, -1]], [[-1, -1], [-1, 1]], [[-1, 1], [1, 1]], [[1, 1], [1, -1]]] as const) if (s > 0) prints.add('pad', (u, w) => across(k * GATE + (a[0] + (b[0] - a[0]) * u) * 0.47, y + 0.42 + w * 1.5, (a[1] + (b[1] - a[1]) * u) * 0.47), [[0, 0], [1, 0], [1, 1], [0, 1]]); }
@@ -95,7 +95,7 @@ export async function scenery(course: SnowCourse, noise: Texture): Promise<Lands
   for (const o of course.OBSTACLES) { const p = pointAt(o.s, o.side), q = Math.sign(o.side), x = o.x + o.ox * 0.35, z = o.z + o.oz * 0.35, y = height(o.x, o.z), k = [p.tz, -p.tx] as const; for (const e of [1, -1]) { const at = (h: number, w: number) => v(x + k[0] * w * e + p.tx * 0.05 * e, y + h, z + k[1] * w * e + p.tz * 0.05 * e); poles.add('plain', rod(0.045, at(0, -0.62), at(1.75, 0.35), 0xd9c08a, 8, 0.043), rod(0.047, at(1.75, 0.35), at(2.7, 0.876), e * q > 0 ? RED : ORANGE, 8, 0.045, true)); } }
   yard.add(poles.root(9)); await breathe();
 
-  FENCES.forEach(([a, b, c, d], n) => yard.add(fence(a, b, c, d, height, n))); yard.add(power(POWER, height, thin)); HOLES.forEach(([x, z], n) => yard.add(hole(x, height(x, z), z, n))); await yard.build(noise, root);
+  FENCES.forEach(([a, b, c, d], n) => yard.add(fence(a, b, c, d, height, n))); yard.add(power(POWER, height, thin)); HOLES.forEach(([x, z], n) => yard.add(hole(x, height(x, z), z, n))); await yard.build(noise, root); const high = await airy.build(noise); for (const o of high.children) o.castShadow = false; root.add(high);
   { const o = new Mesh(mergeGeometries(thin.parts.get('plain')!)!, new MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); o.name = 'lines'; root.add(o); }
   root.add(prints.build());
 

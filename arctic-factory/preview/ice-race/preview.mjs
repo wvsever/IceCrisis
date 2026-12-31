@@ -64,7 +64,7 @@ export function objectsPlugin({ models, images, errors, files, surfaces }) {
       const url = (path, source) => { if (!sent.has(path)) sent.set(path, this.emitFile({ type: 'asset', name: path.replaceAll('/', '-'), source })); return `import.meta.ROLLUP_FILE_URL_${sent.get(path)}`; };
       const own = [...new Set(parts.flatMap(p => files[p]))], sizes = Object.fromEntries(parts.map(p => [p, errors[p]]));
       return `import { open } from ${JSON.stringify(posix(OBJECTS))};
-export const openObjects = () => open({ models: [${own.map(p => url(p, models[p]))}], images: { ${Object.entries(images).map(([p, b]) => `${JSON.stringify(p)}: ${url(p, b)}`)} }, errors: ${JSON.stringify(sizes)}, surfaces: ${JSON.stringify(surfaces)} }, ${JSON.stringify(SCENERY[name].parts)});`;
+export const openObjects = () => open({ models: [${own.map(p => url(p, models[p]))}], images: { ${Object.entries(images).map(([p, b]) => `${JSON.stringify(p)}: ${url(p, b)}`)} }, errors: ${JSON.stringify(sizes)}, surfaces: ${JSON.stringify(surfaces)} }, ${JSON.stringify(SCENERY[name].parts)}, ${JSON.stringify(SCENERY[name].look ?? {})});`;
     },
     transformIndexHtml: html => html.replace(/<title>[^<]*/, '$& - scenery test, not a release'),
     generateBundle() { if (waiting.size) this.error(`${[...waiting].map(n => SCENERY[n].view).join(', ')} no longer imports its objects; the preview needs an update`); },
