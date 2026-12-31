@@ -30,7 +30,7 @@ export class NativeFurGuides {
     ]);
     if (data.length !== 16 || !data.every(Number.isFinite)) throw new RangeError('Invalid guide state');
     this.attribute = new StorageBufferAttribute(data, 4);
-    const values = this.values = storage(this.attribute, 'vec4', 4);
+    const values = this.values = storage(this.attribute, 'vec4');
     const bound = (v: Vec2, limit: number) => v.mul(min(1, float(limit).div(max(length(v), 1e-8))));
     const kernel = Fn(() => {
       const i = instanceIndex;
