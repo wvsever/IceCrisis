@@ -28,6 +28,11 @@ class SnowNodeMaterial extends MeshStandardNodeMaterial {
   }
 }
 
+/** How a print is lit: the share of the sun that its bottom loses, and the steepest slope that its shading may have: a little less under a low sun, which would cut every wall into one lit and one black half. */
+const PRINT = { shade: 0.5, steepest: (rise: number) => Math.min(0.5, 0.38 + 0.25 * rise) } as const;
+/** Light wanders through loose snow and evens a steep wall out. Shaded as steep as it is, the wall would lose all of the sun and only see the dark sea beyond the floe, as deep blue spots. */
+const gentle = (slope: Node<'vec2'>, steepest: number) => slope.div(slope.dot(slope).div(steepest ** 2).add(1).sqrt());
+
 /** Light that is thrown back is held between these two, before the exposure of the picture. Snow in full sun lies just below the first. */
 const GLARE = { knee: 2.2, most: 4.8 } as const;
 
@@ -334,13 +339,13 @@ export class SnowNodeMaterials {
     }
     const loose = snow.mul(hard.mul(0.45).oneMinus()).mul(max(glaze.mul(0.5), wet.mul(0.6)).oneMinus()).mul(up).toVar();
     const pressed = track ? track.relief.z.negate().clamp(0, 1.2).toVar() : float(0), hole = pressed.mul(loose).toVar();
-    const packed = max(compact.mul(snow), hole.mul(0.8));
+    const packed = max(compact.mul(snow), hole.mul(0.45));
     // Compression changes diffuse albedo and roughness, not gameplay height.
     // No persistent footprints here: VQ-09 owns their event-driven lifetime.
-    const trodden = mix(snowColor, snowColor.mul(vec3(0.79, 0.85, 0.91)), packed.mul(0.65)).mul(mix(vec3(1), vec3(0.80, 0.90, 0.97), hole.clamp(0, 1)));
+    const trodden = mix(snowColor, snowColor.mul(vec3(0.79, 0.85, 0.91)), packed.mul(0.65)).mul(mix(vec3(1), vec3(0.93, 0.965, 0.99), hole.clamp(0, 1)));
     // On bare ice only the claws leave a mark, and the pads a little of the snow that stuck to them.
     const scratches = track ? track.relief.w.mul(bare).mul(up) : float(0);
-    m.colorNode = mix(trodden, vec3(0.80, 0.89, 0.93), track ? max(scratches.mul(0.55), pressed.mul(bare).mul(up).mul(smoothstep(0.42, 0.62, grain.z)).mul(0.28)) : float(0)).mul(under);
+    m.colorNode = mix(trodden, vec3(0.80, 0.89, 0.93), track ? max(scratches.mul(0.55), pressed.mul(bare).mul(up).mul(smoothstep(0.42, 0.62, grain.z)).mul(0.28)) : float(0)).mul(vec3(under.pow(0.85), under.pow(0.95), under.pow(1.1)));
     if (track) m.receivedShadowNode = ((shadow: Node<'float'>) => shadow.mul(track.lit(loose))) as never;
     // Multiple scattering in dry powder reduces high-frequency normal contrast.
     // Approximate that spatial averaging before the existing direct/indirect
@@ -363,14 +368,16 @@ export class SnowNodeMaterials {
     const mesoSlope = driftRelief.xy.mul(0.85).mul(powder.mul(0.30).oneMinus());
     const microSlope = grain.xy.mul(0.055).mul(hard.mul(1.4).add(1))
       .mul(powder.mul(0.60).oneMinus());
+    const { x, y, z } = this.light.sun.direction, steepest = PRINT.steepest(y / Math.max(1e-4, Math.hypot(x, z)));
     const slope = mesoSlope.add(broadRelief.xy.mul(1.2)).add(microSlope)
       .add(cut.mul(powder.mul(0.35).oneMinus()))
-      .mul(max(glaze, wet).mul(0.75).oneMinus()).mul(bare.mul(0.88).oneMinus()).add(edge.xy.mul(coverage)).add(track ? track.relief.xy.mul(loose) : vec2(0));
+      .mul(max(glaze, wet).mul(0.75).oneMinus()).mul(bare.mul(0.88).oneMinus()).add(edge.xy.mul(coverage)).add(track ? gentle(track.relief.xy, steepest).mul(loose) : vec2(0));
+    const pushed = gentle(rim, steepest);
     // From the floe's own directions to the world's: floes only drift and turn.
-    const lean = modelWorldMatrix.mul(vec4(slope.x, 0, slope.y, 0)).xyz.add(vec3(rim.x, 0, rim.y).mul(loose));
+    const lean = modelWorldMatrix.mul(vec4(slope.x, 0, slope.y, 0)).xyz.add(vec3(pushed.x, 0, pushed.y).mul(loose));
     const level = mix(materialNormal as unknown as Node<'vec3'>, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, max(fill, bare).mul(0.85)).normalize();
     m.normalNode = level.sub(cameraViewMatrix.mul(vec4(lean, 0)).xyz.mul(coverage)).normalize();
-    m.aoNode = materialAO.mul(mix(1, shade, up)).mul(hole.mul(0.4).oneMinus());
+    m.aoNode = materialAO.mul(mix(1, shade, up)).mul(hole.mul(0.15).oneMinus());
     return m;
   }
 
@@ -389,10 +396,10 @@ export class SnowNodeMaterials {
     const lit = (loose: Node<'float'>) => Fn(() => {
       const light = float(1).toVar();
       If(trodden.greaterThan(0).and(loose.greaterThan(0.02)), () => {
-        // The rim and the wall of a print stand between its bottom and a low sun.
+        // The rim and the wall of a print stand between its bottom and a low sun. Light comes through the snow and off the other wall, so it never gets dark.
         const sun = vec3(x / level, 0, z / level), towards = vec2(modelWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz.dot(sun), modelWorldMatrix.mul(vec4(0, 0, 1, 0)).xyz.dot(sun));
         const above = [0.03, 0.075].map((far) => map.sample(at.add(towards.mul(far / TRACK_SPAN))).level(int(0)).z.sub(FLAT).mul(HEIGHT_RANGE).sub(relief.z).mul(TRACK_DEPTH).sub(far * rise));
-        light.assign(smoothstep(-0.004, 0.010, max(above[0]!, above[1]!)).mul(loose).mul(0.85).oneMinus());
+        light.assign(smoothstep(-0.012, 0.016, max(above[0]!, above[1]!)).mul(loose).mul(PRINT.shade).oneMinus());
       });
       return light;
     })();

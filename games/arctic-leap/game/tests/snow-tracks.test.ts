@@ -1,3 +1,4 @@
+import { LinearMipmapLinearFilter } from 'three';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { NativeCompute } from '../src/rendering/native-compute';
 import { SnowTracks, touching, TRACK_SPAN, TRACK_SIZE, type PawMark } from '../src/rendering/snow-tracks';
@@ -46,6 +47,14 @@ describe('tracks in the snow', () => {
     });
     expect(orders[0]).toEqual([0.5, 0.66, 1]);
     expect(orders[1]).toEqual(orders[0]);
+  });
+
+  test('level snow is filtered like the maps that replace it, because the shader is made with it', () => {
+    tracks = new SnowTracks(fake().compute, 1, 'low');
+    const { minFilter, magFilter } = tracks.maps[0]!.value;
+    tracks.add(mark(0)); tracks.update(0);
+    expect({ minFilter, magFilter }).toEqual({ minFilter: tracks.maps[0]!.value.minFilter, magFilter: tracks.maps[0]!.value.magFilter });
+    expect(minFilter).toBe(LinearMipmapLinearFilter);
   });
 
   test('a new run starts on fresh snow and reuses the texture', () => {

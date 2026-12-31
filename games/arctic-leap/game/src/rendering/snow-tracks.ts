@@ -14,7 +14,7 @@ export const TRACK_SIZE: Record<QualityName, number> = { low: 256, medium: 512, 
 /** What the texture holds: slope along x and z in red and green, height in blue, scratches in the ice in alpha. Level snow is `FLAT`. */
 export const FLAT = 128 / 255, SLOPE_RANGE = 5, HEIGHT_RANGE = 2.6;
 /** A height of 1 in the texture is this many metres of loose snow. */
-export const TRACK_DEPTH = 0.05;
+export const TRACK_DEPTH = 0.045;
 /** Around a new print everything is worked out again within this distance, from the prints that reach into it: at most so many, the latest ones. */
 const REACH = 0.24, TOUCHING = 24;
 
@@ -63,6 +63,9 @@ export class SnowTracks {
 
   constructor(private readonly compute: NativeCompute, floes: number, quality: QualityName) {
     this.size = TRACK_SIZE[quality];
+    // The shader is made with this one. With the nearest texel, as a data texture has by default, it would never smooth the real maps that follow.
+    this.level.magFilter = LinearFilter;
+    this.level.minFilter = LinearMipmapLinearFilter;
     this.level.needsUpdate = true;
     this.maps = Array.from({ length: floes }, () => texture2D(this.level));
     this.trodden = Array.from({ length: floes }, () => uniform(0));
@@ -108,24 +111,24 @@ export class SnowTracks {
         const place = this.places.element(i) as unknown as Node<'vec4'>, kind = this.kinds.element(i) as unknown as Node<'vec4'>;
         const d = at.sub(place.xy).toVar(), seed = kind.w;
         If(d.dot(d).lessThan(REACH * REACH), () => {
-          // Loose snow never breaks along a clean line: the whole outline is bent, its edge is ragged, and crumbs lie around it.
-          const bent = grain(at.mul(17).add(seed.mul(11))).toVar(), rough = grain(at.mul(46).add(seed.mul(17))).toVar(), lumps = grain(at.mul(85).add(seed.mul(31))).z.toVar();
-          const forward = d.dot(place.zw).add(rough.y.sub(0.5).mul(0.010)).add(bent.y.sub(0.5).mul(0.030)).toVar();
-          const across = d.x.mul(place.w).sub(d.y.mul(place.z)).mul(kind.x).add(rough.x.sub(0.5).mul(0.010)).add(bent.x.sub(0.5).mul(0.026)).toVar();
+          // Loose snow never breaks along a clean line: the whole outline is bent, its edge is ragged, and crumbs lie around it. Nothing here is finer than two texels: the map could not hold it.
+          const bent = grain(at.mul(15).add(seed.mul(11))).toVar(), rough = grain(at.mul(38).add(seed.mul(17))).toVar();
+          const forward = d.dot(place.zw).add(rough.y.sub(0.5).mul(0.006)).add(bent.y.sub(0.5).mul(0.026)).toVar();
+          const across = d.x.mul(place.w).sub(d.y.mul(place.z)).mul(kind.x).add(rough.x.sub(0.5).mul(0.006)).add(bent.x.sub(0.5).mul(0.022)).toVar();
           const long = mix(0.082, 0.100, kind.y).toVar(), wide = 0.074;
           const r = vec2(across.div(wide), forward.add(kind.y.mul(0.012)).div(long)).length().toVar();
           // The hole that the whole foot leaves, deeper under the pad and the toes.
-          const foot = smoothstep(0.84, 1.06, r).oneMinus();
-          const pad = smoothstep(0.7, 1.1, vec2(across.div(0.052), forward.add(mix(0.020, 0.034, kind.y)).div(mix(0.036, 0.054, kind.y))).length()).oneMinus();
+          const foot = smoothstep(0.66, 1.12, r).oneMinus();
+          const pad = smoothstep(0.45, 1.2, vec2(across.div(0.052), forward.add(mix(0.020, 0.034, kind.y)).div(mix(0.036, 0.054, kind.y))).length()).oneMinus();
           const off = across.add(0.062).div(0.031).floor().clamp(0, 3).sub(1.5).toVar();
-          const toes = smoothstep(0.5, 1.15, vec2(across.sub(off.mul(0.031)).div(0.0155), forward.sub(long.mul(0.70).sub(off.mul(off).mul(0.008))).div(0.024)).length()).oneMinus();
-          const deep = foot.mul(0.55).add(max(pad, toes).mul(0.60)).mul(kind.z);
+          const toes = smoothstep(0.3, 1.25, vec2(across.sub(off.mul(0.031)).div(0.0165), forward.sub(long.mul(0.68).sub(off.mul(off).mul(0.008))).div(0.026)).length()).oneMinus();
+          const deep = foot.mul(0.62).add(max(pad, toes).mul(0.46)).mul(kind.z);
           // Snow that had to go somewhere: in uneven lumps around the hole, most of it behind.
-          const away = r.sub(1.17).toVar(), behind = smoothstep(-1, 0.5, forward.div(long)).oneMinus().toVar();
-          const band = away.mul(away).mul(away.lessThan(0).select(float(60), float(16))).negate().exp();
-          const wall = band.mul(smoothstep(0.25, 0.75, bent.z)).mul(behind.mul(0.45).add(0.25)).mul(rough.z.mul(0.6).add(0.7));
-          const crumbs = smoothstep(0.74, 0.92, lumps).mul(smoothstep(1.15, 1.4, r)).mul(smoothstep(1.35, 2.1, r.sub(behind.mul(0.35))).oneMinus()).mul(smoothstep(0.45, 0.7, bent.z)).mul(0.2);
-          const cover = smoothstep(1.0, 1.14, r).oneMinus();
+          const away = r.sub(1.22).toVar(), behind = smoothstep(-1, 0.5, forward.div(long)).oneMinus().toVar();
+          const band = away.mul(away).mul(away.lessThan(0).select(float(30), float(9))).negate().exp();
+          const wall = band.mul(smoothstep(0.2, 0.8, bent.z)).mul(behind.mul(0.30).add(0.20)).mul(rough.z.mul(0.4).add(0.8));
+          const crumbs = smoothstep(0.72, 0.95, rough.z).mul(smoothstep(1.2, 1.5, r)).mul(smoothstep(1.4, 2.2, r.sub(behind.mul(0.35))).oneMinus()).mul(smoothstep(0.45, 0.7, bent.z)).mul(0.16);
+          const cover = smoothstep(0.95, 1.22, r).oneMinus();
           height.assign(mix(height, deep.negate(), cover).add(wall.add(crumbs).mul(cover.oneMinus()).mul(kind.z)));
           // Claws only scratch the ice: four short, uneven lines in front of the toes, drawn back as the paw pushes off.
           const line = smoothstep(0.0025, 0.0085, across.sub(off.mul(0.031).mul(forward.mul(1.2).add(1))).abs()).oneMinus();
