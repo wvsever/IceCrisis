@@ -5,6 +5,7 @@ import {
   abs, attribute, cameraViewMatrix, dot, exp, float, length, materialReference, max, mix, normalize, normalView, normalWorldGeometry, positionLocal, positionView, positionViewDirection, positionWorld, referenceAttribute, sin, smoothstep, texture, varying, vec3, vec4,
 } from 'three/tsl';
 import { slopeOf } from './noise.ts';
+import { rockSurface } from './rocks.ts';
 import { swell } from './swell.ts';
 
 type Vec3 = Node<'vec3'>;
@@ -20,6 +21,8 @@ export interface Look {
   bare?: boolean;
   /** Distinct surface character for rock and glacial ice; other ice keeps its existing look. */
   geology?: 'rock' | 'glacier';
+  /** Only for rock: how strongly it is banded, 1 for gneiss and near 0 for basalt. */
+  bands?: number;
 }
 
 /** A number or colour of the material that is being drawn, from `userData.ice`. It is not part of the program. */
@@ -37,6 +40,7 @@ const lifted = (() => {
 /** The nodes of one kind of ice. All materials of that kind use the same ones, and so the same programs. */
 function surface(noise: Texture, { floats, bare, geology }: Look) {
   const uSnow = own('snow', 'float'), uGlow = own('glow', 'float'), uRough = own('rough', 'float'), uScale = own('scale', 'float'), uDeep = own('deep', 'color'), uLight = own('light', 'color');
+  if (geology === 'rock') return rockSurface({ snow: uSnow, rough: uRough, bands: own('bands', 'float'), deep: uDeep, light: uLight });
   const slopes = slopeOf(noise), world = positionWorld;
   // The normal of the shape itself, also seen from behind: snow lies on what points up.
   const wn = normalize(normalWorldGeometry).toVar(), w2 = wn.mul(wn), w4 = w2.mul(w2).toVar(), w = w4.div(w4.x.add(w4.y).add(w4.z)).toVar();
@@ -56,11 +60,6 @@ function surface(noise: Texture, { floats, bare, geology }: Look) {
     tone = mix(uDeep, uLight, flow.r.mul(0.43).add(0.28).add(bands.mul(0.27)).clamp(0, 1)).mul(veins.mul(0.32).oneMinus());
     tone = mix(tone, uLight.mul(1.06), layers.g.mul(0.15));
     cover = uSnow.mul(smoothstep(0.48, 0.83, wn.y.add(mid.r.sub(0.5).mul(0.35))));
-  } else if (geology === 'rock') {
-    // Low-chroma weathered rock with horizontal mineral bands and snow on actual ledges.
-    const beds = tri(world.mul(vec3(0.055, 0.22, 0.055)).mul(uScale)), mineral = smoothstep(0.25, 0.8, big.r.mul(0.65).add(beds.r.mul(0.35)));
-    tone = mix(uDeep, uLight, mineral).mul(mid.r.mul(0.24).add(0.88)).mul(smoothstep(0.65, 0.95, beds.g).mul(0.18).oneMinus());
-    cover = uSnow.mul(smoothstep(0.48, 0.78, wn.y.add(mid.r.sub(0.5).mul(0.3))));
   } else {
     const strata = sin(world.y.mul(2.6).mul(uScale).add(big.r.mul(16)).add(mid.r.mul(3))).mul(0.5).add(0.5);
     tone = mix(uDeep, uLight, smoothstep(0.28, 0.78, big.r.mul(0.68).add(mid.r.mul(0.2)).add(strata.mul(0.14))));
@@ -77,7 +76,7 @@ function surface(noise: Texture, { floats, bare, geology }: Look) {
   const iceTone = tone.toVar(), iceSnow = cover.toVar();
 
   // Tilted in view space against a slope given in the world.
-  const relief = slope(world.mul(0.13).mul(uScale)).mul(mix(geology === 'glacier' ? 0.48 : geology === 'rock' ? 0.72 : 1, 0.6, iceSnow)).add(slope(world.mul(0.71).mul(uScale)).mul(mix(0.42, 0.34, iceSnow)));
+  const relief = slope(world.mul(0.13).mul(uScale)).mul(mix(geology === 'glacier' ? 0.48 : 1, 0.6, iceSnow)).add(slope(world.mul(0.71).mul(uScale)).mul(mix(0.42, 0.34, iceSnow)));
   const v = cameraViewMatrix.mul(vec4(relief.mul(exp(length(positionView).mul(-0.016).mul(uScale).mul(uScale))), 0)).xyz.toVar(), n = normalView;
   // Here `normalView` is the plain normal; in the glow below it is the tilted one.
   const rim = abs(dot(normalView, positionViewDirection)).oneMinus();
@@ -99,6 +98,6 @@ export function iceMaterial(noise: Texture, look: Look = {}): MeshStandardNodeMa
   let nodes = all.get(kind); if (!nodes) all.set(kind, nodes = surface(noise, look));
   const m = new MeshStandardNodeMaterial({ roughness: 0.5, metalness: 0 });
   m.shadowSide = DoubleSide;
-  m.userData.ice = { snow: look.snow ?? 1, glow: look.glow ?? 0.05, rough: look.rough ?? 0.24, scale: look.scale ?? 1, deep: new Color(look.deep ?? 0x1c5f86), light: new Color(look.light ?? 0xa9d8e6) };
+  m.userData.ice = { snow: look.snow ?? 1, glow: look.glow ?? 0.05, rough: look.rough ?? 0.24, bands: look.bands ?? 1, scale: look.scale ?? 1, deep: new Color(look.deep ?? 0x1c5f86), light: new Color(look.light ?? 0xa9d8e6) };
   return Object.assign(m, nodes);
 }
