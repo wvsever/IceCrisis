@@ -79,7 +79,13 @@ witnesses. Merged #755 passed all exact-head checks, including
 [game QA](https://github.com/wvsever/IceCrisis/actions/runs/52828494894),
 [software graphics QA](https://github.com/wvsever/IceCrisis/actions/runs/52828494935)
 and [both engine capture witnesses](https://github.com/wvsever/IceCrisis/actions/runs/52828494869).
-The retained replay witness requires its own CI qualification; coordinate with A/D/E to
+Merged #780 passed all 17 exact-head checks, including [simulation](https://github.com/wvsever/IceCrisis/actions/runs/52845700488), [game QA](https://github.com/wvsever/IceCrisis/actions/runs/52845700494) and [both engine witnesses](https://github.com/wvsever/IceCrisis/actions/runs/52845700491).
+
+Downloaded original engine artifacts 18280834430 (WebGL2) and 18281570639 (WebGPU), exact head `7bdefb0e629b79ad4032c780011319c2cb97c248`. Both ZIP CRC checks passed; all eight original PNGs (four per backend) decoded at 1920x1080 and matched recorded SHA-256 and length. First/second replay witnesses matched exactly on both backends. Recomputed raw course/tape/state and canonical course hashes from the first receipts matched. Maximum absolute planned-vs-observed course number difference was 5.551115123125783e-17 at course.fish.0.center.x. This is bounded engine evidence only, using the legacy model, not an independent rerun of the Node oracle outside hosted CI.
+
+Run [52845169844](https://github.com/wvsever/IceCrisis/actions/runs/52845169844) passed both daylight-high lanes, WebGL2 locomotion-qualification and WebGPU locomotion-side-left (different case inventories). Camera batching failed with sameState=true on both: WebGL2 samePixels=false and WebGPU sameModel=false. These remain B/C presentation/provenance concerns, not a demonstrated simulation divergence.
+
+The matched replay comparator requires an independent exact case inventory, checkout, regenerated course, equal build/model/environment and actual backend identity. It revalidates each retained witness and exact cross-backend state/tape consistency without asserting equal PNG pixels. It is not a replacement for artifact integrity or independent acceptance. New comparator CI is pending; coordinate with A/D/E to
 capture representative locomotion and daylight-low landscape on both actual
 rendering backends, preserving independent plans, original PNGs and failure
 diagnostics. H independently reviews the resulting evidence. Do not close #701
