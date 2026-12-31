@@ -8,7 +8,7 @@ on:
     branches: ['remote-factory/requests/**']
     paths: ['factory-requests/**']
   workflow_run:
-    workflows: ['Arctic Leap visual playtesting (optional)']
+    workflows: ['Arctic Leap visual playtesting (optional)', 'Remote Factory landscape capture']
     types: [completed]
   schedule:
     - cron: '23 */2 * * *'
@@ -26,12 +26,12 @@ permissions:
   contents: read
 jobs:
   gateway:
-    # Off until the pull request that switches it on.
-    if: ${{ false }}
-    # When on:
-    # github.repository == 'wvsever/IceCrisis' && !github.event.deleted &&
-    # (github.event_name != 'workflow_run' ||
-    #  (github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.display_title, 'REF rf-')))
+    # Of the capture workflows, only runs that the gateway itself started matter.
+    if: >-
+      github.repository == 'wvsever/IceCrisis' && !github.event.deleted &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'workflow_dispatch' &&
+      startsWith(github.event.workflow_run.display_title, 'REF rf-')))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -53,6 +53,7 @@ jobs:
             games/arctic-leap/factory
             arctic-engine
             3d-factory
+            arctic-factory/tests
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

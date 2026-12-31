@@ -8,7 +8,8 @@ on:
       - '.github/workflows/arctic-leap-visual.yml'
       - '.github/workflows/arctic-leap-source-verification.yml'
       - '.github/workflows/arctic-leap-scene-preview.yml'
-      - 'games/arctic-leap/factory/blender_archive.py'
+      - '.github/actions/setup-blender/**'
+      - 'tools/blender_archive.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,7 +30,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Check consumer pin and cache identity
-        working-directory: games/arctic-leap/factory
+        working-directory: tools
         run: python3 -m unittest -v test_blender_archive
       - name: Restore shared checksum-addressed archive
         id: restore
@@ -44,7 +45,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           started=$SECONDS
           archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
-          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          python3 tools/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
           printf 'Verified archive acquisition: %ss\n' "$((SECONDS-started))"
           printf 'Archive bytes: %s\n' "$(stat -c %s "$RUNNER_TEMP/$archive")"
       - name: Publish verified archive on default branch

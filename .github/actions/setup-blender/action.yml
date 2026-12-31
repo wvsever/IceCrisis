@@ -1,0 +1,48 @@
+name: Set up Blender
+description: Pinned Blender from the shared cache or blender.org, checked by SHA-256 before it is unpacked. Needs a checkout.
+inputs:
+  content:
+    description: "'blender' for everything, 'python' for the bundled Python with NumPy only"
+    default: blender
+  version:
+    description: Pinned version. The cache workflow and the review workflows name the same one
+    default: '4.5.14'
+  sha256:
+    description: SHA-256 of the Linux archive of that version
+    default: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+outputs:
+  receipt:
+    description: SHA-256 and name of the archive, as sha256sum prints it
+    value: ${{ steps.unpack.outputs.receipt }}
+runs:
+  using: composite
+  steps:
+    - name: Restore checksum-addressed Blender archive
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/blender-${{ inputs.version }}-linux-x64.tar.xz
+        key: arctic-blender-linux-x64-${{ inputs.version }}-${{ inputs.sha256 }}
+    - name: Verify and unpack Blender
+      id: unpack
+      shell: bash
+      env:
+        CONTENT: ${{ inputs.content }}
+        VERSION: ${{ inputs.version }}
+        SHA256: ${{ inputs.sha256 }}
+      run: |
+        set -euo pipefail
+        release="blender-$VERSION-linux-x64"
+        python="$release/${VERSION%.*}/python"
+        case "$CONTENT" in
+          blender) member="$release" ;;
+          python) member="$python" ;;
+          *) echo "::error::content must be 'blender' or 'python'"; exit 1 ;;
+        esac
+        python3 tools/blender_archive.py --version "$VERSION" --sha256 "$SHA256" --output "$RUNNER_TEMP/$release.tar.xz"
+        # The sandbox of the producer runs as another user and must be able to read this folder.
+        install_root="$(mktemp -d /tmp/arctic-blender.XXXXXXXX)"
+        chmod 755 "$install_root"
+        tar -xJf "$RUNNER_TEMP/$release.tar.xz" -C "$install_root" "$member"
+        echo "BLENDER_DIR=$install_root/$release" >> "$GITHUB_ENV"
+        echo "BLENDER_PYTHON=$(ls "$install_root/$python"/bin/python3.*[0-9])" >> "$GITHUB_ENV"
+        echo "receipt=$SHA256  $release.tar.xz" >> "$GITHUB_OUTPUT"
