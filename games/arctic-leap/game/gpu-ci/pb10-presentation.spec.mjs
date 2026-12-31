@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
+import { writeFile } from 'node:fs/promises';
 import { reviewHead, reviewBearSelection } from '../e2e/pb10-node.mjs';
 import { sha256 } from '../e2e/runtime-evidence.mjs';
 import { BEAR_REVIEW_LIGHTS } from '../src/rendering/bear-presentation-light.ts';
@@ -117,8 +118,10 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
     expect(errors).toEqual([]);
     expect(external).toEqual([]);
     expect(failedResources).toEqual([]);
-    await info.attach('pb10-node-presentation', { body: JSON.stringify({ head, requested, actual: status.actual,
+    const receipt = JSON.stringify({ head, requested, actual: status.actual,
       status: 'rendered', model: selection.identity, browser: browser.version(), assets, frames, snowComparisons, errors, external, failedResources,
-      scope: 'exact-source controlled authored model fixture; not production build or physical GPU qualification; DEV regions require manual review' }, null, 2), contentType: 'application/json' });
+      scope: 'exact-source controlled authored model fixture; not production build or physical GPU qualification; DEV regions require manual review' }, null, 2);
+    if (staged) await writeFile(info.outputPath('pb10-node-presentation.json'), receipt + '\n');
+    await info.attach('pb10-node-presentation', { body: receipt, contentType: 'application/json' });
   } finally { await server.close(); }
 });
