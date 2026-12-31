@@ -12,12 +12,12 @@ export type FromClient =
   | { t: 'start' }
   /** How many computer bears the host wants. */
   | { t: 'computers'; count: number }
-  /** Keys for ticks in a row; `seq` numbers the last one. */
-  | { t: 'keys'; seq: number; keys: number[] };
+  /** Keys for ticks in a row; `seq` numbers the last one since `era` began. */
+  | { t: 'keys'; era: number; seq: number; keys: number[] };
 
 export type FromServer =
   | { t: 'you'; id: number; token: string; race: string; /** Addresses others can use, for a host who opened the game as localhost. */ addresses: string[] }
-  | { t: 'room'; phase: Phase; host: number; /** How many computer bears the host asked for; fewer race when there is no room. */ computers: number; course: string; players: Player[]; results: Result[]; /** Player number of each boat in the race. */ grid: number[] }
+  | { t: 'room'; /** Goes up when the browser has to number its keys from the start: with a new race or connection. */ era: number; phase: Phase; host: number; /** How many computer bears the host asked for; fewer race when there is no room. */ computers: number; course: string; players: Player[]; results: Result[]; /** Player number of each boat in the race. */ grid: number[] }
   /** `ack` is the number of the last keys of this player that are in the state. */
   | { t: 'state'; tick: number; ack: number; boats: number[][]; fish: number[]; seed: number; great: number[]; keys: number[] }
   | { t: 'refused'; reason: 'full' | 'busy' };

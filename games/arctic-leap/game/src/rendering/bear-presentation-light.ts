@@ -21,10 +21,13 @@ function diffuseSky(name: string, overcast: boolean): LightProfile {
 
 /** A single exposure for cross-profile comparison; night at gameplay exposure
  * must be captured separately and labelled, never silently normalized. */
-export function bearReviewLight(name: BearReviewLight): LightProfile {
+export function bearReviewLight(name: BearReviewLight, exposureMode: 'fixed' | 'gameplay-night' = 'fixed'): LightProfile {
+  if (exposureMode !== 'fixed' && (exposureMode !== 'gameplay-night' || name !== 'polar-night')) {
+    throw Error('Gameplay exposure is only supported for the polar-night review');
+  }
   const source = name === 'neutral' ? diffuseSky(name, false) : name === 'overcast' ? diffuseSky(name, true)
     : name === 'daylight' ? DAYLIGHT : name === 'golden-hour' ? GOLDEN_HOUR : AURORA;
-  return { ...source, name, exposure: DAYLIGHT.exposure,
+  return { ...source, name, exposure: exposureMode === 'gameplay-night' ? AURORA.exposure : DAYLIGHT.exposure,
     sun: { ...source.sun, color: source.sun.color.clone(), direction: source.sun.direction.clone() },
     haze: source.haze.clone() };
 }

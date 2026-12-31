@@ -29,7 +29,7 @@ On 30 December 2026 the owner played a test build with a prerendered fjord as th
 | `fjord-aurora.webp` | `39b2f67aecc76adf6f5bc93b3c3df5d3f4c5cae7834b56bcbc5e589643cd2ada` |
 | `fjord-land.png` | `7410e29443a5ce9ae2bb8925caf203f7e5fae45bfa4c011ae17a20ce0f204e33` |
 
-They are original procedural work from this repository: renders of the landscape of the [Arctic Factory](../../../arctic-factory/README.md), without outside images, models or measurements. How to make them again is described with [its panorama tool](../../../arctic-factory/runtime/README.md). A changed picture needs the owner's approval again, and its new hash here and in the [release guard](../../../arctic-factory/tests/release_guard.py). Nothing else of the Arctic Factory may be in a game.
+They are original procedural work from this repository: renders of the landscape of the [Arctic Factory](../../../arctic-factory/README.md), without outside images, models or measurements. How to make them again is described with [its panorama tool](../../../arctic-factory/runtime/README.md). A changed picture needs the owner's approval again, and its new hash here and in the [release guard](../../../arctic-factory/tests/release_guard.py). Nothing else of the Arctic Factory may be in a release of a game. For development builds the owner widened this on 31 December 2026, see the [root policy](../../../AGENTS.md#development-phase-and-photographic-target).
 
 ## What the exception covers
 - Exactly these files, and the `.levels` files that `npm run models` calculates from them. A changed model needs the owner's approval again, and its new hash in this table. The bear was replaced seven times, each time by a version that the owner approved.

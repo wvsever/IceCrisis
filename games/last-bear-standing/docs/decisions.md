@@ -34,3 +34,11 @@ Open questions: final title/branding, exact movement and stamina tuning, map cou
 | D12 | Ice shrinks and breaks by a fixed schedule; the next cracks stay on the server | Fair warning without giving the plan away |
 
 Known limits: five draws in 20 matches between computer bears; one map layout rule; no buoyancy or tilt that changes the rules; no server-side persistence, so a restart ends all rooms.
+
+## Owner decisions, 31 December 2026
+| ID | Decision | Consequence |
+|---|---|---|
+| O01 | Everything is in development; no release is planned | Release gates wait. They no longer block work |
+| O02 | Photographic visuals with full use of WebGPU | [Shared plan](../../common/docs/photographic-visuals.md). No effect is dropped for the sake of WebGL 2 or before it has been measured |
+| O03 | Full use of the Arctic Factory | Factory content in development builds. Replaces the earlier rule to use only approved assets in ordinary builds |
+| O04 | "No limits" | Read as: no ceiling on the ambition and cost of the picture. Not read as: weaker security, hidden hazards, unlicensed sources or paid services; those would need a separate word from the owner |

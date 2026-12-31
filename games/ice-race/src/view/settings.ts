@@ -6,6 +6,7 @@ import type { Setting } from './setting.ts';
 const OTHERS: Record<string, () => Promise<Setting>> = {
   harbour: async () => (await import('./harbour.ts')).HARBOUR_SETTING,
   passage: async () => (await import('./passage.ts')).PASSAGE_SETTING,
+  slalom: async () => (await import('./slalom.ts')).SLALOM_SETTING,
 };
 
 /** The landscape of a course. */

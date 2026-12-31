@@ -100,3 +100,38 @@ Add **Arctic Leap Frost lighting review (optional)** for the controlled PB-10 fi
 Each successful lane retains 16 original 640×360 PNGs, a standalone model-bound receipt and Playwright diagnostics for seven days. The verifier checks the committed stage pointer, GLB and derivative response digests, actual backend, exact original inventory, PNG SHA-256 and dimensions. Failed runs retain available diagnostics, not acceptance. PNG headers/hashes do not establish full decode or visual inspection. Software launch configuration does not establish physical acceleration. This is not a playable VPT capture or a matched visual improvement.
 
 Use the new isolated config instead of the full capability config when running the opt-in commands above: `npx playwright test --config playwright.frost-lighting.config.mjs`. No new light values, model, stage or runtime changes. Exact-head new workflow execution, original screenshot review and runtime corrections remain pending; VPT-01A/E retain playable evidence and AR-08 retains directional shadow ownership.
+
+
+## FR2-10E — verified first registered Frost lighting captures
+
+All eight #866 exact-head workflows passed. Retrieved both original [run 52934519854](https://github.com/wvsever/IceCrisis/actions/runs/52934519854) archives at checkout/selection `ee5f304d4acb2f3665f8147111f3ac32a92febbc`. Archive hashes independently match GitHub metadata; CRC checks clean, all 32 original PNGs match their receipt SHA-256, decode to 640×360 and were inspected in contact sheets. Ignore duplicate Playwright attachment copies when counting originals.
+
+| Backend / original artifact | ZIP SHA-256 |
+| --- | --- |
+| [WebGPU 18318035234](https://github.com/wvsever/IceCrisis/actions/runs/52934519854/artifacts/18318035234) | `2d22ff4bb0aeae656464905d9d806b7643e824d800e8595d6010fe3f2b818dce` |
+| [WebGL 2 18317077890](https://github.com/wvsever/IceCrisis/actions/runs/52934519854/artifacts/18317077890) | `38d1ee1f7e1a94af778f5ca8926daeccefb26d0b6930f47e8fe7a7f368724ec0` |
+
+Both receipts bind the registered adult DEV revision `51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d` and GLB/levels hashes documented above; actual requested backend, fixed exposure 2.2, medium quality, same rest pose and camera world matrix, nine shell layers. Projection matrices have expected different depth conventions. Neither software backend is a physical device qualification. #886 is a separate upcoming coat revision; do not silently reuse the current patch coordinates for it.
+
+Manually checked interior cheek [247,131,267,146], flank [346,146,366,171] and snow [440,150,460,175] (half-open top-left rectangles) against the original neutral image. Same camera and bounds for this revision; these are sampled display-code measurements, not masks or linear radiance. All sampled WebGL 2 mean codes differ from WebGPU by at most 0.21 in the following cases.
+
+| WebGPU case | Cheek mean | Flank mean | Snow mean |
+| --- | ---: | ---: | ---: |
+| neutral dry | 142.43 | 142.63 | 215.37 |
+| daylight dry | 137.79 | 131.16 | 213.76 |
+| daylight no bounce | 94.24 | 105.92 | 213.76 |
+| daylight snow rich | 151.87 | 140.87 | 213.76 |
+| daylight wet | 114.58 | 121.05 | 213.76 |
+| overcast dry | 135.40 | 149.59 | 197.10 |
+| golden hour dry | 78.65 | 79.55 | 136.83 |
+| polar night dry | 20.79 | 13.86 | 58.77 |
+
+Findings:
+- Daylight reflected-snow input materially lifts both selected coat patches without changing the sampled snow plane. Snow-rich is +14.08 cheek / +9.71 flank versus normal dry. Do not globally increase fur albedo or remove the existing spatial bound on this basis. Wet reduces selected coat codes; matched water-entry recovery remains outstanding.
+- Neutral and overcast images reveal persistent directional texture/coat relief; the low-resolution rest view does not identify whether individual marks are guard cards, normals, or atlas coverage. Coordinate FR2-08/09/01 and #886 rather than hiding these using light.
+- Daylight and golden-hour cast shadows are long and sharply defined in this historical fixture. Recent AR-08 profile-aware shadow changes postdate the capture; use current playable matched high/low captures for shadow assessment, not an arbitrary change to this fixture.
+- Night side coat is very dark at fixed 2.2 exposure. The fixture lacks playable scene camera-relative night lighting and other scene context; its dry image is **not** evidence that the actual game at exposure 5.5 has the same readability defect. Preserve the fixed night frame as an exposure-controlled reference.
+
+### Next qualification increment
+
+Add one DEV-only polar-night gameplay-exposure capture per backend, same isolated scene, same model, same pose and same light/bounce/coat inputs, but use the existing AURORA profile exposure (5.5). Verify exact exposure mode, distinct readback and original PNG hashes, unchanged camera and illumination receipts, and restoration of the fixed exposure/readback afterward. This is an exposure-only ablation, not full gameplay illumination. Legacy case inventory remains 16; the staged inventory becomes 17 per backend. Historical 16-case archives remain verifiable with the #866 pinned verifier. The new tests and resulting screenshots have not run yet. No runtime exposure, light, shadow or material coefficients changed; do not claim new cinematic improvement until the actual pair is inspected.

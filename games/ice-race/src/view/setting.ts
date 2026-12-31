@@ -13,12 +13,13 @@ export interface Ground { noise: Texture; /** Height of the land. */ height(x: n
 export interface Traffic { tick: number; boats: readonly { x: number; z: number; yaw: number; y: number; vx: number; vz: number }[]; /** The boat that the camera follows, if it is known. */ own?: number }
 export const QUIET: Traffic = { tick: 0, boats: [] };
 /** What stands around a course and what moves in it. */
-export interface Landscape { root: Object3D; /** Lamps, already in `root`. */ lamps?: Lamps; update(time: number, eye: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic): void }
+export interface Landscape { root: Object3D; /** Where things that ride the waves meet the water, as lines between two places. */ hulls?: readonly (readonly [ax: number, az: number, bx: number, bz: number])[]; /** Lamps, already in `root`. */ lamps?: Lamps; update(time: number, eye: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic): void }
 
 /** How the land around a course looks. `s` is the place on the lap, `side` is 1 for the right bank and -1 for the left one. All numbers go from 0 to 1 unless it says otherwise. */
 export interface Setting {
   course: Course;
   /** Without it there is daylight. */ light?: Light;
+  /** No land and no pack ice around the course, only water with waves; see `sea` in the plan of the course. */ openSea?: boolean;
   /** How bare the ground is. */ stony(s: number, side: number): number;
   /** How flat the land is, so houses can stand on it. */ level(s: number, side: number): number;
   /** Old blue ice along the banks. */ deepIce(s: number): number;

@@ -18,6 +18,11 @@ if (!['legacy', 'webgpu', 'webgl2'].includes(requested)) throw Error('Unknown PB
 const nodes = requested !== 'legacy';
 const stage = new URLSearchParams(location.search).get('stage') ?? 'legacy-approved';
 if (!['legacy-approved', 'DEV'].includes(stage) || (stage === 'DEV' && !nodes)) throw Error('Invalid PB-10 review stage');
+// Explicit controlled material experiment; ordinary PB-10 captures unchanged.
+const materialControl = new URLSearchParams(location.search).get('materialControl');
+if (materialControl !== null && (stage !== 'DEV' || !nodes ||
+    !['authored', 'ao-off', 'normal-off'].includes(materialControl)))
+  throw Error('Invalid staged material control');
 let renderer, device, nodeApi, useNodeFilm, createNodeSkyLight, nodeHair, renderOutput, texture, vec4;
 const gpuErrors = [];
 let loss = null;
@@ -87,9 +92,48 @@ releases.push(() => {
   for (const item of materials) item.dispose();
   for (const item of textures) item.dispose();
 });
+// Mutate only the fixture's unpublished instance before node graph creation.
+// Never flatten base color: fur coverage itself depends on that texture.
+let coatControl = null;
+if (materialControl !== null) {
+  const matches = [];
+  bear.traverse(o => {
+    if (o.isSkinnedMesh && !Array.isArray(o.material) && o.material.name === 'bear-coat') matches.push(o);
+  });
+  if (matches.length !== 1) throw Error('Expected one decoded bear-coat mesh');
+  const mesh = matches[0], source = mesh.material;
+  const slots = ['map','aoMap','roughnessMap','metalnessMap','normalMap'];
+  const maps = slots.map(slot => source[slot]);
+  const authored = { aoIntensity: source.aoMapIntensity, normalScale: source.normalScale.toArray() };
+  if (!source.map || !source.aoMap || !source.roughnessMap || !source.normalMap ||
+      !(authored.aoIntensity > 0) || !authored.normalScale.every(Number.isFinite) ||
+      !authored.normalScale.some(v => v !== 0)) throw Error('Missing active authored coat maps');
+  if (materialControl === 'ao-off') source.aoMapIntensity = 0;
+  if (materialControl === 'normal-off') source.normalScale.set(0, 0);
+  coatControl = { mesh, slots, maps, authored };
+}
 const fur = Fur.grow(bear, quality.fur, null, nodes ? nodeHair : undefined);
 if (!fur) throw Error('Missing authored coat data');
 releases.push(() => { fur.dispose(); fur.shell.geometry.dispose(); });
+function observeMaterialControl() {
+  if (!coatControl) return null;
+  const {mesh, slots, maps, authored} = coatControl;
+  const observe = (m, shell) => ({
+    name: m.name, metalness: m.metalness, aoIntensity: m.aoMapIntensity,
+    normalScale: m.normalScale.toArray(),
+    mapsPreserved: slots.every((slot,i) => m[slot] === (shell && slot === 'normalMap' ? null : maps[i])),
+    normalMapPresent: m.normalMap !== null
+  });
+  const skin = observe(mesh.material, false), shell = observe(fur.shell.material, true);
+  const ao = materialControl === 'ao-off' ? 0 : authored.aoIntensity;
+  const normal = materialControl === 'normal-off' ? [0,0] : authored.normalScale;
+  if ([skin,shell].some(m => m.name !== 'bear-coat' || m.metalness !== 0 ||
+        !m.mapsPreserved || m.aoIntensity !== ao ||
+        !m.normalScale.every((v,i) => v === normal[i])) ||
+      !skin.normalMapPresent || shell.normalMapPresent)
+    throw Error('Invalid live material control binding');
+  return { control: materialControl, authored, skin, shell };
+}
 const ground = new Mesh(new PlaneGeometry(scale * 16, scale * 16), new MeshStandardMaterial({ color: 0xdce5eb, roughness: 0.95 }));
 ground.rotation.x = -Math.PI / 2;
 ground.position.set(center.x, bounds.min.y - 0.005, center.z);
@@ -158,8 +202,10 @@ window.pb10Draw = async (name, variant = 'dry') => {
   if (disposed) throw Error('PB-10 review already disposed');
   if (device) device.pushErrorScope('validation');
   try {
-  if (!BEAR_REVIEW_LIGHTS.includes(name) || !['dry','wet','no-bounce','hidden', ...REVIEW_ABLATIONS, ...REVIEW_SNOW_VARIANTS].includes(variant)) throw Error('Unknown PB-10 review case');
-  const profile = bearReviewLight(name);
+  if (!BEAR_REVIEW_LIGHTS.includes(name) || !['dry','wet','no-bounce','hidden', 'gameplay-exposure', ...REVIEW_ABLATIONS, ...REVIEW_SNOW_VARIANTS].includes(variant)) throw Error('Unknown PB-10 review case');
+  if (variant === 'gameplay-exposure' && (stage !== 'DEV' || name !== 'polar-night')) throw Error('Gameplay exposure requires DEV polar-night review');
+  const exposureMode = variant === 'gameplay-exposure' ? 'gameplay-night' : 'fixed';
+  const profile = bearReviewLight(name, exposureMode);
   if (nodes) useNodeFilm(renderer, profile); else useFilm(renderer, profile);
   if (current !== name) {
     const next = nodes ? createNodeSkyLight(renderer, quality.cloudDetail, profile) : skyLight(renderer, quality.cloudDetail, profile);
@@ -187,12 +233,12 @@ window.pb10Draw = async (name, variant = 'dry') => {
     statistics = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
   }
   return { profile: name, variant, stage, backend: nodes ? observedBackend(renderer.backend) : renderer.getContext().getParameter(renderer.getContext().VERSION),
-    exposure: renderer.toneMappingExposure, width, height, quality: quality.name, pose: 'authored rest pose',
+    exposure: renderer.toneMappingExposure, exposureMode, width, height, quality: quality.name, pose: 'authored rest pose',
     camera: camera.matrixWorld.toArray(), projection: camera.projectionMatrix.toArray(),
     components, environmentIntensity: scene.environmentIntensity,
     sun: { direction: profile.sun.direction.toArray(), color: profile.sun.color.toArray(), intensity: sun.intensity },
     bounce: { strength: bounce.strength, ground: bounce.ground.toArray(), snowCoverage }, wetCoat: reviewWetCoat(variant), coat: fur.drawn(),
-    ...statistics };
+    ...(coatControl ? { materialControl: observeMaterialControl() } : {}), ...statistics };
   } finally {
     if (device) {
       const validation = await device.popErrorScope();

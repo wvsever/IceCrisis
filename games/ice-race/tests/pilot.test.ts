@@ -28,7 +28,7 @@ function drive(delay: () => number, seconds: number) {
       p.tick(key); p.settle(1 / RATE);
       const at = p.pose(p.mine, 1), v = p.race.boats[p.mine]!;
       if (p.race.tick > 60) jumps.push(Math.hypot(at.x - was.x, at.z - was.z) - Math.hypot(v.vx, v.vz) / RATE);
-      const out = p.post(); if (out) post(2 + n, () => room.hear(ids[n]!, { t: 'keys', ...out }));
+      const out = p.post(); if (out) post(2 + n, () => room.hear(ids[n]!, { t: 'keys', era: 2, ...out }));
     }
     room.tick();
     const [a, b] = [pilots.get(0)?.race, pilots.get(1)?.race];

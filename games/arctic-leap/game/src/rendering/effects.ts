@@ -1,5 +1,7 @@
 import { Group, InstancedBufferGeometry, Mesh, PlaneGeometry, Vector2, Vector4 } from 'three';
 import type { ComputeBursts } from './effects/burst-compute';
+import type { Spindrift } from './effects/spindrift-compute';
+import { spindriftRadius } from './effects/spindrift-support';
 import type { Moment, Paw } from '../feedback/moments';
 import type { SwimWake } from '../feedback/swim-wake';
 import { directionToWorld, floePose, floeTop, toLocal, toWorld, type Course, type FloePose } from '../simulation/course';
@@ -69,6 +71,7 @@ export class Effects {
   private readonly size = new Vector2();
   private snowfallPrepare?: (time: number) => void;
   private nativeBursts?: { workload: ComputeBursts; mesh: Mesh };
+  private nativeDrift?: { workload: Spindrift; mesh: Mesh };
   private random = createRandom(1);
   private wakeRandom = createRandom(1);
   private shakeRandom = createRandom(1);
@@ -111,6 +114,13 @@ export class Effects {
       geometry.instanceCount = level.air;
       this.nativeBursts = { workload: pass.workload, mesh: this.add({ geometry }, pass, 3) };
     }
+    if (materials.spindrift) {
+      const pass = materials.spindrift(this.uniforms, light);
+      const geometry = new InstancedBufferGeometry(), quad = new PlaneGeometry(1, 1);
+      geometry.setIndex(quad.index).setAttribute('position', quad.getAttribute('position')).setAttribute('uv', quad.getAttribute('uv'));
+      geometry.instanceCount = pass.workload.capacity;
+      this.nativeDrift = { workload: pass.workload, mesh: this.add({ geometry }, pass, 1.5) };
+    }
     this.reset();
   }
 
@@ -135,6 +145,7 @@ export class Effects {
     for (const { pool, mesh } of this.meshes) { pool.clear(); mesh.visible = false; }
     this.uniforms.uTime.value = 0;
     this.snowfallPrepare?.(0);
+    if (this.nativeDrift) { this.nativeDrift.workload.prepare(0); this.nativeDrift.mesh.visible = false; }
     if (this.nativeBursts) { this.nativeBursts.workload.reset(); this.nativeBursts.mesh.visible = false; }
     this.uniforms.uWaterOrigin.value.set(0, 0);
     for (let i = 0; i < this.floes.length; i++) {
@@ -192,6 +203,18 @@ export class Effects {
       this.drip(time, at, yaw, bear);
       this.shakeSpray(time, at, yaw, bear, shakePhase);
       this.breathe(time, yaw, mouth, bear);
+    }
+    if (this.nativeDrift) {
+      const { workload, mesh } = this.nativeDrift;
+      const floe = this.course.floes[bear.floe], pose = poses[bear.floe];
+      if (bear.mode === 'ice' && floe && pose) {
+        const radius = spindriftRadius(floe.model);
+        workload.prepare(time, pose.x, floeTop(floe), pose.z, radius);
+        mesh.visible = radius > 0;
+      } else {
+        mesh.visible = false;
+        workload.prepare(time);
+      }
     }
     if (this.nativeBursts) this.nativeBursts.mesh.visible = this.nativeBursts.workload.busy(time);
     for (const { pool, mesh } of this.meshes) {

@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGBAFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Camera, type Material, type Object3D, type Texture,
+  BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGBAFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D, type PerspectiveCamera, type Texture,
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
@@ -7,6 +7,7 @@ import { onRamp, RAMP, type Course, type Ramp } from '../sim/track.ts';
 import { swell, type Fall } from '../sim/calving.ts';
 import type { Sound } from '../sound.ts';
 import { breathe } from './breathe.ts';
+import { drift } from './drift.ts';
 import { finished } from './film.ts';
 import { roomAt } from './calving.ts';
 import { iceMaterial } from './ice.ts';
@@ -15,10 +16,13 @@ import { chunk, pancake, plate, remnant, value } from './ice-shapes.ts';
 import { COARSE, type Forms, type Models } from './models.ts';
 import { MIRROR, Mirror, wipe } from './mirror.ts';
 import { NOISE, slopeOf } from './noise.ts';
+import { lastPass } from './picture.ts';
 import { QUIET, type Landscape, type Setting, type Traffic } from './setting.ts';
 import { skyMaterial } from './sky.ts';
 import type { Spray } from './spray.ts';
 import { shadeEverything, show, Still, SunShadow } from './still.ts';
+import { FoamField } from './foam-field.ts';
+import { disc, SEA_TIME } from './ocean.ts';
 import { FALLS } from './swell.ts';
 import { waterMaterial, type Shore } from './water.ts';
 
@@ -46,7 +50,7 @@ export function distant({ berg, bergs }: Models) { const m = new InstancedMesh(b
 
 const sunlit = new Map<Light, { renderer: WebGPURenderer; map: Texture }>();
 /** The light of the sky on everything, the same for all courses with this light. */
-function skyLight(renderer: WebGPURenderer, dome: BufferGeometry, from: Light) {
+export function skyLight(renderer: WebGPURenderer, dome: BufferGeometry, from: Light = DAY) {
   const had = sunlit.get(from); if (had?.renderer === renderer) return had.map;
   useLight(from);
   const skies = new Scene(), light = new Mesh(dome, skyMaterial(renderer, true, from.sun, false, from.night).material); skies.add(light);
@@ -66,6 +70,10 @@ export class World {
   /** Old ice without air in it: darker and without snow. */
   private readonly clear = iceMaterial(this.noise, { snow: 0.25, light: 0xa5d3e0, deep: 0x2f7c9f, glow: 0.12, rough: 0.16 });
   private water!: ReturnType<typeof waterMaterial>;
+  /** The open sea, which goes along with the camera. */
+  private around: Mesh | null = null;
+  /** Foam that stays on an open sea. */
+  private foam: FoamField | null = null;
   private edges!: Shore;
   /** Is there once everything stands in its place. */
   mirror: Mirror | null = null;
@@ -100,15 +108,15 @@ export class World {
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 190 });
     scene.add(this.sun, this.sun.target);
 
-    this.edges = await this.shore(); this.water = waterMaterial(this.noise, this.edges); await breathe();
-    { const sea = new Mesh(this.sea(), this.water.material); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
-    const pack = new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); pack.receiveShadow = pack.castShadow = true; scene.add(pack);
-    this.slush(); await breathe(); await this.ridges(); this.growlers(); await breathe();
+    this.edges = await this.shore(); if (this.course.sea && setting.openSea) this.foam = new FoamField(this.course.sea, this.noise, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, setting.openSea, this.foam); await breathe();
+    { const sea = new Mesh(setting.openSea ? disc() : this.sea(), this.water.material); if (setting.openSea) this.around = sea; sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
+    const pack = setting.openSea ? new Mesh() : new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); if (!setting.openSea) { pack.receiveShadow = pack.castShadow = true; scene.add(pack); this.slush(); await breathe(); await this.ridges(); }
+    this.growlers(); await breathe();
     this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth(), renderer }); scene.add(this.landscape.root); this.landscape.lamps?.light(renderer, scene);
     this.still = new Still(this.course, this.light.sun, pack);
     // The mountains stand around everything, so the map around the player leaves them out.
     const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });
-    this.still.add(scene.children.filter((o) => o !== this.dome && o !== this.sun && o !== this.sun.target), far);
+    this.still.add(scene.children.filter((o) => o !== this.dome && o !== this.around && o !== this.sun && o !== this.sun.target), far);
     this.sun.shadow.shadowNode = new SunShadow(this.sun, this.still);
   }
 
@@ -121,9 +129,10 @@ export class World {
     return (data[(r0 + i0) * 4]! / 255 * (1 - u + i) + data[(r0 + i1) * 4]! / 255 * (u - i)) * (1 - v + j) + (data[(r1 + i0) * 4]! / 255 * (1 - u + i) + data[(r1 + i1) * 4]! / 255 * (u - i)) * (v - j);
   }
   /** Metres from the edge of the ice; below zero over water. */
-  private inland(x: number, z: number, spot = this.course.nearest(x, z)) { return spot.far - (spot.far < 40 ? this.course.bank(spot.s, spot.side).edge : this.course.SHORE) + (this.wave(x, z, 0.06) - 0.5) * 1.6 * (1 - this.setting.quay(spot.s, spot.side)); }
+  private inland(x: number, z: number, spot = this.course.nearest(x, z)) { return this.setting.openSea ? -99 : spot.far - (spot.far < 40 ? this.course.bank(spot.s, spot.side).edge : this.course.SHORE) + (this.wave(x, z, 0.06) - 0.5) * 1.6 * (1 - this.setting.quay(spot.s, spot.side)); }
   /** Height of the snow; `rim` is lower where the pack ice ends. */
   private ground(x: number, z: number, rim = 1, spot = this.course.nearest(x, z), d = this.inland(x, z, spot)) {
+    if (this.setting.openSea) return 0;
     const rough = spot.far < 60 ? 1 - 0.93 * this.setting.level(spot.s, spot.side < 0 ? -1 : 1) * (1 - smooth(48, 60, spot.far)) : 1;
     // The picture is too rough for hills from near by, so they come from a wider average.
     const soft = (x: number, z: number) => { let sum = 0; for (const [a, b] of AROUND) sum += this.wave(x + a, z + b, 0.017); return sum / 9; };
@@ -185,10 +194,10 @@ export class World {
 
   /** Measures once how far the ice is from every place in the channel. Four times as fine in the end, for what stands in the water; see `waterline`. */
   private async shore(): Promise<Shore> {
-    const W = 384, H = 304, K = 4, x = -188, z = -152, w = 375, h = 295, far = 7, line = 1.2, rough = new Float32Array(W * H * 2), data = new Uint8Array(W * H * K * K * 4);
+    const W = 384, H = 304, K = 4, x = -188, z = -152, w = 375, h = 295, far = 7, line = 1.2, { open } = this.course, rough = new Float32Array(W * H * 2), data = new Uint8Array(W * H * K * K * 4);
     for (let j = 0, n = 0; j < H; j++, await breathe()) for (let i = 0; i < W; i++, n += 2) {
       const px = x + ((i + 0.5) / W) * w, pz = z + ((j + 0.5) / H) * h; let d = -this.inland(px, pz); rough[n + 1] = Math.max(0, Math.min(1, d / far)) * 255;
-      if (d > 0) for (const o of this.course.GROWLERS) d = Math.min(d, Math.hypot(o.x - px, o.z - pz) - o.radius * 0.95);
+      if (d > 0 || this.setting.openSea) for (const o of this.course.GROWLERS) d = Math.min(d, Math.hypot(o.x - px, o.z - pz) - o.radius * 0.95);
       if (d > 0) for (const r of this.course.RAMPS) { const { along, across } = onRamp(r, px, pz); d = Math.min(d, Math.hypot(Math.max(0, Math.abs(along) - RAMP.half * 0.95), Math.max(0, Math.abs(across) - RAMP.wide * 0.95))); }
       rough[n] = Math.max(0, Math.min(1, d / far)) * 255;
     }
@@ -197,7 +206,8 @@ export class World {
       for (let i = 0; i < W * K; i++, n += 4) {
         const u = Math.max(0, Math.min(W - 1, (i + 0.5) / K - 0.5)), i0 = Math.floor(u), a = u - i0, i1 = Math.min(W - 1, i0 + 1);
         for (let c = 0; c < 2; c++) data[n + c] = (rough[(r0 + i0) * 2 + c]! * (1 - a) + rough[(r0 + i1) * 2 + c]! * a) * (1 - b) + (rough[(r1 + i0) * 2 + c]! * (1 - a) + rough[(r1 + i1) * 2 + c]! * a) * b;
-        data[n + 2] = data[n + 3] = 255;
+        // How much of the waves is left here, from the same map as in the rules.
+        data[n + 2] = 255; data[n + 3] = open ? open(x + ((i + 0.5) / (W * K)) * w, z + ((j + 0.5) / (H * K)) * h) * 255 : 255;
       }
     }
     const map = new DataTexture(data, W * K, H * K, RGBAFormat); map.minFilter = map.magFilter = LinearFilter; map.needsUpdate = true;
@@ -327,7 +337,7 @@ export class World {
     for (let n = 0; n < FAR_BERGS; n++) { const a = (n / FAR_BERGS) * 6.283 + this.random() * 0.3, r = 270 + this.random() * 90, s = 1.8 + this.random() * 1.8; out.setMatrixAt(n, one.compose(new Vector3(Math.cos(a) * r, -2, Math.sin(a) * r), turn.setFromAxisAngle(UP, this.random() * 6.3), new Vector3(s, s, s))); }
     out.computeBoundingSphere(); this.scene.add(out);
     this.still.add(this.scene.children.slice(before), [out]);
-    this.mirror = new Mirror(this.scene.children.filter((o) => o !== this.dome && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz), this.light); if (this.sky.veil) this.mirror.glows(this.sky.veil.mirrored); if (this.landscape.lamps) this.mirror.glows(this.landscape.lamps.mirrored); this.edges.map.needsUpdate = true;
+    this.mirror = new Mirror(this.scene.children.filter((o) => o !== this.dome && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz), this.light); if (this.sky.veil) this.mirror.glows(this.sky.veil.mirrored); if (this.landscape.lamps) this.mirror.glows(this.landscape.lamps.mirrored); for (const h of this.landscape.hulls ?? []) this.waterline(...h); this.edges.map.needsUpdate = true;
   }
 
   /** Adds the lighter forms of a model next to it. */
@@ -335,11 +345,14 @@ export class World {
     const forms = shapes.map((g, n) => { if (!n) return m; const o = m.clone(false); o.geometry = g; o.visible = false; m.parent!.add(o); return o; }); this.graded.push({ forms, x, z, size });
   }
 
+  /** A boat churns the water of an open sea here; `n` tells the boats apart. */
+  churn(n: number, x: number, z: number, wide: number, power: number) { this.foam?.churn(n, x, z, wide, power); }
+
   /** Draws the picture. */
-  draw(renderer: WebGPURenderer, camera: Camera) { useLight(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); renderer.render(this.scene, camera); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); const last = lastPass(); if (last) last.draw(this.scene, camera); else renderer.render(this.scene, camera); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic = QUIET) {
-    const waves = falls.filter((f) => f.t > 0); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
+    const waves = falls.filter((f) => f.t > 0 && !f.sea), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
     this.landscape.update(time, eye, height, falls, collapses, seconds, traffic);
     // A front that has come down throws no shadow any more; its rubble does, once it lies still.
     const fallen = collapses.map((t) => (t > 27 ? 2 : t > 4 ? 1 : 0)).join('').replace(/0+$/, ''); if (fallen !== this.fallen) { this.fallen = fallen; this.still.changed(); }
@@ -347,7 +360,7 @@ export class World {
     // A form is used from where the error of its surface is about one point of the picture.
     const sharp = Math.max(1080, height) * 0.93;
     for (const { forms, x, z, size } of this.graded) { const away = Math.hypot(eye.x - x, eye.y, eye.z - z) - size / 2; let k = 0; while (k < COARSE.length && away > COARSE[k]! * size * sharp) k++; forms.forEach((o, n) => { o.visible = n === k; }); }
-    this.sky.time.value = time; this.water.time.value = time;
+    this.sky.time.value = drift.value = time; this.water.time.value = time;
     this.dome.position.copy(eye); this.sky.veil?.mirrored.position.copy(eye);
     this.floes.forEach((f, n) => {
       const at = this.afloat[n]!, w = swell(falls, at.x, at.z, at.room), s = Math.sin(f.rotation.y), c = Math.cos(f.rotation.y);

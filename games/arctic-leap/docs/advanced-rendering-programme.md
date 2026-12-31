@@ -170,3 +170,11 @@ The scoped correction shares the existing GPU submission capacity rather than in
 Regression tests exercise the actual GpuFrames admission class with controlled asynchronous callbacks, plus out-of-order completion, duplicate completion, buffered-successor failure, reset, disposal and capacity overflow. These are unit-level lifecycle witnesses, not original screenshots or native GPU execution. Existing mandatory CI remains unchanged; verify exact-head Game QA/software backend results, then the actual combined presentation/recovery/replay witness. Coordinate subsequent depth/motion/reprojection #858 against this contract before enabling history or relying on temporal stability. Do not equate this CPU bookkeeping correction with accepted TAA.
 
 New native compute work #852 (persistent scheduling and optional native timestamps) and #854 (compute profiling and isolated timestamp probe) needs shared resource ownership and timing reconciliation before integrating consumers #856 (ocean), #857 (visibility), #859 (fur guides/ribbons) and later playable effects. No duplicate scheduler, buffer budget or timestamp slot. Continue independently scoped work when qualified. The adult capture plan and independent visual/hardware budget gates above remain outstanding; no new capture dispatched in this increment.
+
+## Owner direction, 31 December 2026
+
+The owner wants the [photographic target](../../../AGENTS.md#development-phase-and-photographic-target) without release gates in the way. For this programme:
+
+- A feature that runs without errors on native WebGPU and looks better in matched pictures may be on by default in development builds. The full matrix of AR-13 stays for a release. This replaces "default off for unqualified advanced effects" for development builds.
+- Combining comes next: strands with dynamics and fibre light on the bear, spectral ocean with reflections, cloud with light and shadows, temporal passes over all of it.
+- AR owners name which parts are general. They move to a shared place for Last Bear Standing, Arctic Rescue, Ice Race and Last Ice, see the [plan of the games on foot](../../common/docs/photographic-visuals.md).

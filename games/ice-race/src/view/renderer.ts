@@ -1,5 +1,6 @@
 import { LinearSRGBColorSpace, NoToneMapping, PCFShadowMap, setConsoleFunction } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
+import { closePicture, openPicture, PICTURE } from './picture.ts';
 
 export type Backend = 'webgpu' | 'webgl2';
 export type Requested = 'auto' | Backend;
@@ -37,7 +38,7 @@ let refused: (what: string) => void = () => {};
 setConsoleFunction((type: 'log' | 'warn' | 'error', message: string, ...more: unknown[]) => { console[type](message, ...more); if (type === 'error' && /shader|pipeline|program/i.test(message)) refused(message); });
 
 function finish(renderer: WebGPURenderer, gpu: string, gone: Promise<string> | null, release: () => void): Opened {
-  // The materials give finished colours (see film.ts), so the renderer has nothing left to do to them.
+  // The materials or the last pass give finished colours (see film.ts), so the renderer has nothing left to do to them.
   renderer.toneMapping = NoToneMapping; renderer.outputColorSpace = LinearSRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
   let closed = false;
   const usual = renderer.onDeviceLost, lost = new Promise<string>((tell) => {
@@ -66,17 +67,20 @@ async function openWebGPU(canvas: HTMLCanvasElement, software: boolean): Promise
     if (late) throw new Refusal('timed-out');
     device = await adapter.requestDevice().catch((e: unknown) => { throw new Refusal('device-unavailable', e); });
     if (late) { device.destroy(); throw new Refusal('timed-out'); }
-    const gone = device.lost.then((i) => `WebGPU: ${i.reason}: ${i.message}`), renderer = new WebGPURenderer({ canvas, device, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    const gone = device.lost.then((i) => `WebGPU: ${i.reason}: ${i.message}`), renderer = new WebGPURenderer({ canvas, device, antialias: !PICTURE.picture, alpha: false, powerPreference: 'high-performance' });
     await Promise.race([renderer.init(), gone.then(() => { throw new Refusal('device-lost'); })]);
     if (real(renderer) !== 'webgpu') throw new Refusal('initialization-failed');
     // Takes the canvas now, while there is still a way back.
     renderer.getContext();
     const mine = device;
-    return finish(renderer, [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ') || 'unknown', gone, () => mine.destroy());
+    const opened = finish(renderer, [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ') || 'unknown', gone, () => mine.destroy());
+    // The scene then has its own picture with smooth edges, and the canvas needs none.
+    if (PICTURE.picture) openPicture(renderer);
+    return opened;
   };
   try {
     return await Promise.race([work(), new Promise<never>((_, no) => { timer = window.setTimeout(() => { late = true; no(new Refusal('timed-out')); }, PATIENCE); })]);
-  } catch (e) { late = true; device?.destroy(); throw e instanceof Refusal ? e : new Refusal('initialization-failed', e); }
+  } catch (e) { late = true; closePicture(); device?.destroy(); throw e instanceof Refusal ? e : new Refusal('initialization-failed', e); }
   finally { clearTimeout(timer); }
 }
 

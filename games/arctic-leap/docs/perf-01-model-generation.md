@@ -164,3 +164,32 @@ done
 ```
 
 Exact-head Producer QA, actual integrated Frost timings, matched runtime bytes and independent visual qualification remain pending. No changes to rendering workflows or approved assets.
+
+
+## Fifth increment: reduce rasterization peak allocations
+
+Merged #783 passed [Producer QA 52845907883](https://github.com/wvsever/IceCrisis/actions/runs/52845907883), job 163591045025, exact head `ec6b29ba9efa89135d9c2ce9c171203c3b324b65`. Canonical bear production 50.9s, model build 42.624s, coat evaluation 17.507s, implicit geometry 11.956s. The preceding run took 47.7s overall and 18.447s for coat evaluation: no demonstrated overall speedup from #783 in these uncontrolled comparisons. Peak RSS reached 1088432 KiB during rasterization, rising to 1258456 KiB at material encoding.
+
+The shared rasterizer accepts a keyword-only pixel-work budget with its original 3,000,000 default. Only the bear opts into 750,000. Triangle order, barycentric arithmetic, resolution, clipping and attribute writes stay unchanged. A single oversized triangle still runs whole, so this is not a hard memory cap for arbitrary UVs. Release bear-only baked attributes, coat results, mask and maps after their final use; this does not change arithmetic or the material inputs. No renderer or approved asset changes.
+
+Local experiment (NumPy 2.3.5, OPENBLAS_NUM_THREADS=1, fresh processes, exact rasterizer code reproduced from repository): 2048 × 2048 atlas, seven float32 attributes, 18,432 triangles, float64 UVs, all 4,194,304 pixels covered. Verified bitwise equality of the atlas and mask on the full fixture and float32/64 overlapping, degenerate, clipped, oversized-triangle and empty fixtures.
+
+| Metric | Before | After |
+|---|---:|---:|
+| Individual wall times (s) | 3.381468, 3.385040, 3.562833 | 2.998398, 3.315090, 3.290126 |
+| Median wall time (s) | 3.385040 | 3.290126 |
+| Median peak RSS (KiB) | 1140680 | 480848 |
+| Float64 atlas sum (all runs) | 14676960.485357523 | 14676960.485357523 |
+
+57.8% lower isolated peak RSS and 2.8% lower median wall time. Synthetic fixture, not actual bear UVs or full Blender memory. The lifetime changes have not separately been timed. Reproduce using the committed harness:
+
+```sh
+export OPENBLAS_NUM_THREADS=1
+python3 games/arctic-leap/factory/benchmark_bear_rasterize.py --mode verify
+for i in 1 2 3; do
+  python3 games/arctic-leap/factory/benchmark_bear_rasterize.py --mode before
+  python3 games/arctic-leap/factory/benchmark_bear_rasterize.py --mode after
+done
+```
+
+Exact-head full Blender QA, actual after-generation RSS, matched integrated Frost source/runtime qualification and independent visual acceptance remain outstanding.
