@@ -1257,6 +1257,25 @@ jobs:
                   matched = comparison.get("matches", [])
                   require(len(matched) == len(expected) and {m["id"] for m in matched} == expected,
                           "Incomplete camera-batch comparison")
+                  # The original per-frame receipt retains readiness. Native GPU
+                  # submission counts advance on each redraw and are not an
+                  # immutable model identity across independently started contexts.
+                  def same_batch_provenance(left, right):
+                      if not isinstance(left, dict) or not isinstance(right, dict):
+                          return False
+                      if backend != "webgpu" or expected_schema is None or expected_schema < 6:
+                          return left == right
+                      def stable(value):
+                          readiness = value.get("readiness")
+                          if not isinstance(readiness, dict) or readiness.get("backend") != "webgpu":
+                              return None
+                          count = readiness.get("completedFrames")
+                          if type(count) is not int or count <= 0:
+                              return None
+                          return {**value, "readiness": {k: v for k, v in readiness.items() if k != "completedFrames"}}
+                      a, b = stable(left), stable(right)
+                      return a is not None and b is not None and a == b
+
                   for item in matched:
                       cid = item["id"]
                       actual = next(c for c in reused["captures"] if c["id"] == cid)
@@ -1266,10 +1285,10 @@ jobs:
                               and item["reusedSha256"] == actual["sha256"] == other["sha256"] == item["freshSha256"]
                               and actual["stateSha256"] == other["stateSha256"]
                               and actual["frame"]["camera"] == other["frame"]["camera"]
-                              and actual["frame"]["bearProvenance"] == other["frame"]["bearProvenance"]
+                              and same_batch_provenance(actual["frame"]["bearProvenance"], other["frame"]["bearProvenance"])
                               and reused["courseSha256"] == fresh["courseSha256"]
                               and reused["tapeSha256"] == fresh["tapeSha256"],
-                              "Fresh/reused camera original or provenance mismatch")
+                              f"Fresh/reused camera original or provenance mismatch: {cid}")
                   with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
                       summary.write(f"\nCamera batch: 1 reused / 3 fresh contexts; "
                                     f"{comparison['reusedMs']:.0f} / {comparison['freshMs']:.0f} ms observed. "
