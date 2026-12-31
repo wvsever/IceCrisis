@@ -269,18 +269,16 @@ def _lines(lo, hi, step, extra=()):
     return np.unique(np.concatenate([np.linspace(a, b, max(1, int(np.ceil((b - a) / step - 1e-6))) + 1) for a, b in zip(c, c[1:])]))
 
 
-def _sheet(k, origin, U, V, us, vs, surface, tint=(1, 1, 1), wear=.2, lift=None, snow=None, keep=None, across=None):
+def _sheet(k, origin, U, V, us, vs, surface, tint=(1, 1, 1), wear=.2, lift=None, snow=None, keep=None):
     """Uneven sheet over the lattice `us` x `vs` along the unit vectors U and V, seen from U x V.
 
     Unlike the kit's surfaces its paint, wear and settled snow vary from vertex to vertex, which is what traffic, stains
-    and drifts need. tint, wear, lift and snow are values or functions of (u, v); keep(u, v) picks the cells to draw. `across(u, v)` moves
-    the columns sideways to where they are drawn.
+    and drifts need. tint, wear, lift and snow are values or functions of (u, v); keep(u, v) picks the cells to draw.
     """
     U, V = np.asarray(U, float), np.asarray(V, float); N = np.cross(U, V); u, v = np.meshgrid(us, vs); nu = len(us)
     value = lambda f, *more: np.broadcast_to(np.asarray(f(u, v) if callable(f) else f, float), (*u.shape, *more)).reshape(-1, *more)
     h = value(0 if lift is None else lift).reshape(u.shape)
-    s = u if across is None else across(u, v)
-    p = np.asarray(origin, float) + s[..., None] * U + v[..., None] * V + h[..., None] * N
+    p = np.asarray(origin, float) + u[..., None] * U + v[..., None] * V + h[..., None] * N
     n = N - np.gradient(h, us, axis=1)[..., None] * U - np.gradient(h, vs, axis=0)[..., None] * V
     mu, mv = np.meshgrid((us[1:] + us[:-1]) / 2, (vs[1:] + vs[:-1]) / 2)
     r, c = np.nonzero(np.ones(mu.shape, bool) if keep is None else keep(mu, mv)); i = r * nu + c
@@ -346,11 +344,28 @@ def _clods(k, depth, y, n, area, key, size=(.05, .17)):
             _stone(k, (x, y + h + s * .15, z), (s * k.rand(f"{key}{i}w", 1.1, 1.8), s * .8, s * 1.2), f"{key}{i}", "snow", (.93, .95, .98), .1, fine=(6, 3), blocky=.85)
 
 
-def _drift(k, points, width, height, key):
-    """Snow bank on natural ground, set 8 cm into it. Its skirt and the cones at its ends follow ground that falls away."""
-    p = [(x, y - .08, z) for x, y, z in points]; w = width * 1.15; k.bank(p, w, height + .09, key, skirt=2.5)
-    for x, y, z in (p[0], p[-1]):
-        k.lathe([(w * .45 + 2.5 / 1.2, -2.5), (w * .45, -.02), (0, .02)], "snow", (.93, .95, .98), .1, _lod(k, 10, 6, 4), (x, y, z), crease=75)
+def _drift(k, points, width, height, key, skirt=1.0):
+    """Wind-laid snow along a path on natural ground: a low lumpy ridge that thins out to nothing, so its rim frays on the ground.
+
+    Past the rim it goes on falling, just as unevenly, for ground that lies lower.
+    """
+    p = np.array(points, float)[:, [0, 2]]; y = points[0][1]; seed = 1200 + int(k.rand(key) * 900); reach = .5 * width + skirt * 1.3
+    step = _lod(k, .125, .46, 1.05); lo, hi = p.min(0) - reach, p.max(0) + reach
+
+    def away(x, z):
+        """How far off the path, and how near its ends."""
+        q = np.stack([x, z], -1); best, share = np.full(x.shape, 9e9), np.zeros(x.shape); run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+        for i, (a, b) in enumerate(zip(p[:-1], p[1:])):
+            t = np.clip((q - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1); e = np.linalg.norm(q - a - t[..., None] * (b - a), axis=-1); near = e < best
+            best = np.where(near, e, best); share = np.where(near, run[i] + t * (run[i + 1] - run[i]), share)
+        return best, np.minimum(share, run[-1] - share)
+
+    def lift(z, x):
+        n = lambda c, i: fbm(x / c, z / c, seed + i, 3); e, end = away(x, z)
+        half = .56 * width * (1 + .9 * n(.9, 0)) * (.55 + .45 * smoothstep(0, width, end)); t = e / np.maximum(half, .05)
+        crest = np.clip(1 - t ** 1.6, 0, 1) ** 1.3 * (.45 + .55 * smoothstep(0, width, end)); over = np.maximum(e - half, 0)
+        return .85 * height * crest * (1 + 1.0 * n(.8, 1)) + .11 * n(.42, 2) + .06 * n(.16, 3) - .03 - .62 * over * np.clip(over / .35, .35, 1)
+    _sheet(k, (0, y, 0), (0, 0, 1), (1, 0, 0), _lines(lo[1], hi[1], step), _lines(lo[0], hi[0], step), "snow", (.93, .95, .98), .1, lift, 1, lambda z, x: away(x, z)[0] < reach)
 
 
 def _puddle(k, x, z, y, rx, rz, key):
@@ -369,11 +384,14 @@ def _ends(u, half, soft=1.2):
     return smoothstep(half, half - soft, np.abs(u))
 
 
-def _collar(k, half, key, base=None, gaps=(), extra=(), reach=1.0):
-    """Growth on the tidal strip of a wall at local z = 0 that faces +Z, and the ice foot that builds up over it."""
+def _collar(k, half, key, base=None, gaps=(), extra=(), reach=1.0, corner=0.0):
+    """Growth on the tidal strip of a wall at local z = 0 that faces +Z, and the ice foot that builds up over it.
+
+    `corner` is how far both run on at the ends, to meet those of the next face of a block.
+    """
     if k.detail == 2:
         return
-    seed = 60 + int(k.rand(key) * 900); us = _lines(-half, half, _lod(k, .105, .8), extra); front = base or (lambda u: 0 * u)
+    half += corner; seed = 60 + int(k.rand(key) * 900); us = _lines(-half, half, _lod(k, .105, .8), extra); front = base or (lambda u: 0 * u)
     away = lambda u, v: np.all([np.abs(u - g) > w for g, w in gaps], axis=0) if gaps else np.ones(u.shape, bool)
     n = lambda u, v, s, scale: fbm(u / scale, v / scale + 7.3, seed + s, 3) * _ends(u, half)
     vs = np.array([-.85, -.25, .02, .16, .26, .40] if k.detail == 0 else [-.7, 0, .30, .45])
@@ -393,7 +411,7 @@ def _collar(k, half, key, base=None, gaps=(), extra=(), reach=1.0):
         t = .66 + .34 * n(u, v, 11, .5) + .12 * smoothstep(.05, .3, v); dirt = np.clip(.45 + 1.3 * n(u, v * 2, 15, .35), 0, 1)
         return t[..., None] * (np.array([.93, .99, 1.02]) - dirt[..., None] * np.array([.16, .20, .27]))
     glassy = lambda u, v: np.clip(.32 + 1.1 * n(u, v * 1.6, 12, .45) + .25 * smoothstep(.0, .25, v), .06, .85)
-    _sheet(k, (0, 0, 0), (1, 0, 0), (0, 1, 0), us, vs, "ice", tint, glassy, lambda u, v: front(u) - .012 + 1.1 * ledges(u, v), 1, lambda u, v: away(u, v) & (ledges(u, v) > .006))
+    _sheet(k, (0, 0, 0), (1, 0, 0), (0, 1, 0), us, vs, "ice", tint, glassy, lambda u, v: front(u) - .012 + 1.1 * ledges(u, v), 1, lambda u, v: away(u, v) & (ledges(u, v) > .006) & (np.abs(u) < half - 4 * corner))
 
 
 def _ringed(k, x, z, r, key, height=.30, grow=True):
@@ -418,19 +436,17 @@ def _icefall(k, x, y0, y1, width, key, z=0.0):
     """Frozen run-off that spreads down a wall at local z = 0 from y0 to y1, in ribs, with icicles where it hangs free."""
     if k.detail == 2:
         return
-    seed = 30 + int(k.rand(key) * 900); us = np.linspace(-1, 1, _lod(k, 21, 6)); vs = np.linspace(y1, y0, _lod(k, 12, 4)); f = lambda u, v, s, sc: fbm(u / sc, v / sc + 3.1, seed + s, 3)
-    fall = lambda v: (y0 - v) / (y0 - y1)
-
-    def across(u, v):
-        q = fall(v); return u * width * (.24 + .62 * q ** .8) * (1 + .5 * f(0 * u + np.sign(u), v, 1, .4)) + .5 * width * f(0 * u, v, 3, .6) * q
-
-    def lift(u, v):
-        return (.05 + .07 * fall(v)) * np.sqrt(np.maximum(1 - u ** 2, 0)) * (1 + 1.3 * f(u, v * .3, 4, .36)) + .018 * f(u, v, 8, .12) - .06 * smoothstep(.8, 1, np.abs(u))
-
-    def tint(u, v):                                                    # rusty water leaves brown threads in it
-        t = (.70 + .30 * f(u, v * .4, 5, .4))[..., None] * np.array([.93, .98, 1.0]); return t * (1 - smoothstep(.0, .35, f(u, v * .3, 6, .5))[..., None] * np.array([.10, .25, .38]))
-    _sheet(k, (x, 0, z), (1, 0, 0), (0, 1, 0), us, vs, "ice", tint, lambda u, v: np.clip(.66 + .35 * f(u, v * .5, 7, .5), .4, .9), lift, 1, across=across)
-    k.icicles((x - width * .3, y0 - .02, z + .05), (x + width * .3, y0 - .02, z + .05), .5, key + "i", .05, .9)
+    count = _lod(k, 13, 4); rings, sides = _lod(k, (11, 7), (4, 3)); v = np.linspace(0, 1, rings)
+    for i in range(count):                                             # columns that have grown together at the top and end one by one
+        r = lambda c, lo=0.0, hi=1.0: k.rand(f"{key}{i}{c}", lo, hi); u = -1 + 2 * (i + r("u", .2, .8)) / count; mid = 1 - abs(u) ** 1.3
+        length = (y0 - y1) * (.35 + .75 * r("l")) * (.55 + .5 * mid) if i % 3 else (y0 - y1) * (.62 + .50 * mid)
+        thick = width * (.15 + .10 * mid) * r("t", .7, 1.2) * _lod(k, 1, 1.7); t = np.arange(sides) * 2 * np.pi / sides
+        knob = 1 + .07 * np.sin(v * r("f", 9, 17) + r("p", 0, 6)) + .04 * np.sin(v * r("g", 21, 33)); body = thick * (1 - .25 * v) * knob * np.clip((1 - v) / .8, 0, 1) ** .8 + .002
+        cx = x + width * (.50 * u + .10 * u * v ** .8) + .018 * np.sin(v * 5 + r("s", 0, 6)); cz = z + .012 + .035 * mid + .03 * v * r("z")
+        g = np.stack([cx[:, None] + body[:, None] * np.cos(t), np.broadcast_to((y0 - length * v)[:, None], (rings, sides)), cz[:, None] + .85 * body[:, None] * np.sin(t)], -1)
+        rust = r("c") < .28                                            # some of them carry the brown of the pipe
+        k.grid(g[::-1, ::-1], "ice", (.66, .56, .44) if rust else (.78, .84, .86), r("w", .12, .34), 75, close=True)
+    k.icicles((x - width * .45, y0 - .01, z + .07), (x + width * .45, y0 - .01, z + .07), .45, key + "i", .06, .9, wear=.2)
 
 
 # ---- quay fittings -------------------------------------------------------------------------------------------------
@@ -899,8 +915,8 @@ def race_gantry(k):
         if d == 0:                                                     # lamps on short arms light the panels from above
             for x in (-6.2, -3.7, -1.3, 1.3, 3.7, 6.2):
                 with k.at((x, y0 + .74, 0), yaw=yaw):
-                    k.pipe([(0, 0, .25), (0, .12, .50), (0, .12, .80)], .016, "metal", BLACK, .3, 6)
-                    with k.at((0, .10, .84), pitch=50):
+                    k.pipe([(0, 0, .25), (0, .42, .44), (0, .60, .80)], .016, "metal", BLACK, .3, 6)
+                    with k.at((0, .58, .85), pitch=140):
                         k.box((0, 0, 0), (.30, .20, .07), "moulded", (.10, .10, .11), .3); k.box((0, 0, .037), (.26, .16, .008), "glass", (.88, .86, .80), .9)
                         for i in range(5):
                             k.box((-.10 + i * .05, 0, -.045), (.012, .18, .03), "moulded", (.10, .10, .11), .3)
@@ -942,7 +958,8 @@ def pontoon(k):
         k.box((0, Y - .16, s * (Z - .05)), (2 * X, .20, .10), "metal", GALV, .45)
     def depth(x, z):
         n = lambda sx, sz, i: fbm(x / sx, z / sz, 900 + i, 4); q = np.abs(x + .22 * n(9, 2.2, 1))
-        h = .035 + .05 * n(.9, 1.3, 2) + .02 * n(.3, .3, 3) - .10 * smoothstep(.62, .30, q) * smoothstep(-5.6, -4.4, z) + .09 * _bump(np.abs(x), 1.10, .22) * (1 + 1.2 * n(.9, 1.6, 4)) + .11 * _bump(z, -5.7, .3)
+        h = .035 + .05 * n(.9, 1.3, 2) + .02 * n(.3, .3, 3) - .10 * smoothstep(.62, .30, q) * smoothstep(-5.6, -4.4, z) + .09 * _bump(np.abs(x), .92, .22) * (1 + 1.2 * n(.9, 1.6, 4)) + .10 * _bump(z, -5.45, .3)
+        rim = np.maximum(np.abs(x) - X + .02 * n(.4, .4, 5), np.abs(z) - Z + .03 * n(.4, .4, 6)); h = h * smoothstep(-.03, -.24, rim) - .10 * smoothstep(-.17, -.05, rim)     # it has slipped off along the edges
         return _cleared(h, x, z, [(0, 5.1, .75)] + [(s * 1.05, c, .2) for s in (-1, 1) for c in (-5.2, -1.8, 1.8, 5.2)])
     with _settled(k, lambda x, z: _lying(depth(x, z) + .012), (lambda x, z: 1 - .2 * smoothstep(-.02, -.07, depth(x, z))) if d == 0 else None):
         n = _lod(k, 82, 0, 0); p = 2 * Z / 82
@@ -953,12 +970,12 @@ def pontoon(k):
         if d:
             k.box((0, Y - .03, 0), (2 * X - .06, .045, 2 * Z), "timber", plank, .5, along="x", cell=_lod(k, 1, .8, 2.2))
     _snowfield(k, _lines(-1.25, 1.25, _lod(k, .11, .4)), _lines(-5.95, 5.95, _lod(k, .16, .8)), Y - .006, depth)
-    # waterline: weed and a skin of ice on the floats
+    F = 5.775                                                          # waterline: weed and a skin of ice on the floats, whose ends stand back from the frame
     for s in (-1, 1):
         with k.at((s * 1.18, 0, 0), yaw=90 * s):
-            _collar(k, Z - .02, f"pc{s}", None, [(q, .24) for q in (-3, 0, 3)], reach=.45)
-        with k.at((0, 0, s * (Z - .02)), yaw=0 if s > 0 else 180):
-            _collar(k, 1.18, f"pe{s}", reach=.45)
+            _collar(k, F, f"pc{s}", None, [(q, .24) for q in (-3, 0, 3)], reach=.45, corner=.03)
+        with k.at((0, 0, s * F), yaw=0 if s > 0 else 180):
+            _collar(k, 1.18, f"pe{s}", reach=.45, corner=.03)
         k.icicles((s * (X + .05), Y - .17, -Z + .1), (s * (X + .05), Y - .17, Z - .1), .22, f"pi{s}", .13, .6)
     for s in (-1, 1):                                                  # cleats and small fenders
         for i, z in enumerate((-5.2, -1.8, 1.8, 5.2)):
