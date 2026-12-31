@@ -19,6 +19,10 @@ const PLANFORMS = [
 
 /** Metres from the camera beyond which the simple shapes are enough. */
 export const PACK_FAR = 45;
+/** Keep already detailed floes for a small outward band. Never simplify
+ * sooner than the original 45 m boundary, or delay restoring near detail.
+ * This is a conservative presentation choice, not a measured performance target. */
+export const PACK_FAR_EXIT = PACK_FAR + 2;
 
 /** A floe of radius 1 whose snow lies at height 1. Broken floes have straight sides and corners, not a round rim. Everything stays within a radius of 1. The distant version retains the major outline corners and representative ridge slabs within the established triangle budget. */
 export function packGeometry(shape: number, simple = false): BufferGeometry {
@@ -177,7 +181,7 @@ function after(source: string, find: string, more: string) {
 }
 
 interface Selection { current: number[]; next: number[] }
-interface Batch { near: InstancedMesh; far: InstancedMesh; matrices: Float32Array; looks: Float32Array; spheres: Sphere[]; culler: BrashCullIndex; visibleIndices: number[]; nearSelection: Selection; farSelection: Selection }
+interface Batch { near: InstancedMesh; far: InstancedMesh; matrices: Float32Array; looks: Float32Array; spheres: Sphere[]; culler: BrashCullIndex; visibleIndices: number[]; detailed: Uint8Array; nearSelection: Selection; farSelection: Selection }
 const selection = (): Selection => ({ current: [], next: [] });
 
 /** Static instance data changes only when the ordered visible prefix changes.
@@ -239,10 +243,10 @@ export class PackIce {
       };
       // Reuse the existing sphere hierarchy: pack spheres are static, so
       // the same conservative branch rejection and ordered leaves apply.
-      // Keep the exact legacy sphere envelope and LOD predicate.
+      // Keep the exact legacy sphere envelope; LOD history is per source instance.
       const spheres = mine.map((f) => new Sphere(new Vector3(f.x, 0, f.z), f.radius + 1));
       return [{ near: draw(false), far: draw(true), matrices, looks, spheres,
-        culler: new BrashCullIndex(spheres), visibleIndices: [], nearSelection: selection(), farSelection: selection() }];
+        culler: new BrashCullIndex(spheres), visibleIndices: [], detailed: new Uint8Array(mine.length), nearSelection: selection(), farSelection: selection() }];
     });
   }
 
@@ -252,7 +256,7 @@ export class PackIce {
     this.frustum.setFromProjectionMatrix(this.seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const totals = this.cullWork;
     totals.linearSpheres = totals.boxes = totals.spheres = totals.selected = 0;
-    for (const { near, far, matrices, looks, spheres, culler, visibleIndices, nearSelection, farSelection } of this.batches) {
+    for (const { near, far, matrices, looks, spheres, culler, visibleIndices, detailed, nearSelection, farSelection } of this.batches) {
       nearSelection.next.length = farSelection.next.length = 0;
       const work = culler.select(this.frustum, visibleIndices);
       totals.linearSpheres += spheres.length;
@@ -260,8 +264,13 @@ export class PackIce {
       totals.spheres += work.spheres;
       totals.selected += work.selected;
       for (const i of visibleIndices) {
-        const chosen = spheres[i]!.distanceToPoint(camera.position) < PACK_FAR ? nearSelection : farSelection;
-        chosen.next.push(i);
+        // Offscreen instances retain their last choice; when visible again,
+        // evaluate distance before submission. History belongs to the source
+        // instance, never its mutable compacted slot. Pack ice is not reflected.
+        const distance = spheres[i]!.distanceToPoint(camera.position);
+        const useNear = distance < (detailed[i] ? PACK_FAR_EXIT : PACK_FAR);
+        detailed[i] = Number(useNear);
+        (useNear ? nearSelection : farSelection).next.push(i);
       }
       compact(near, nearSelection, matrices, looks);
       compact(far, farSelection, matrices, looks);
