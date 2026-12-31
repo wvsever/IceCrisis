@@ -8,9 +8,9 @@ const files = (folder: URL) => readdirSync(folder, { recursive: true, encoding: 
 
 /** `game` is the address of a test in the game's folder. */
 export const architecture = (game: string) => describe('architecture', () => {
-  const src = new URL('../src/', game), view = new URL('../../common/view/', game), rules = [new URL('../src/sim/', game), new URL('../../../arctic-engine/core/', game), new URL('../../../arctic-engine/sim/', game)];
+  const src = new URL('../src/', game), rules = [new URL('../src/sim/', game), new URL('../../../arctic-engine/core/', game), new URL('../../../arctic-engine/sim/', game)];
   it('draws with node materials only', () => {
-    const all = [...files(src), ...files(view)]; expect(all.length).toBeGreaterThan(10);
+    const all = files(src); expect(all.length).toBeGreaterThan(4);
     expect(all.filter((f) => LEGACY.test(f.text)).map((f) => f.name)).toEqual([]);
     for (const bad of ['new WebGLRenderer()', 'new ShaderMaterial({})', 'm.onBeforeCompile = f', 'void main() {}', 'wgslFn(`x`)']) expect(LEGACY.test(bad)).toBe(true);
   });

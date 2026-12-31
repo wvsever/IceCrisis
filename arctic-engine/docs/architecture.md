@@ -13,6 +13,7 @@ All five games already draw with `WebGPURenderer` and TSL on Three.js 0.188.0. T
 ## Layers
 
 ```text
+client       optional: runs a multiplayer game on foot   may read everything but the server; nothing depends on it
 debug        capture, timers, diagnostics            may read everything; nothing depends on it
 picture      last pass, exposure, tone, smoothing
 scenes       water  ice  land  sky  light  creatures  effects  built  visibility
@@ -44,6 +45,7 @@ A module may use its own layer and the layers below it. Two exceptions make the 
 | `visibility/` | AE-10 | Levels of detail, culling, spatial index | `arctic-factory/runtime/src/lod.js` (as a new TypeScript version), Arctic Leap `lod.ts`, `brash-cull-index.ts` |
 | `debug/` | AE-10 | Timer for each pass, frame statistics, adaptive resolution, fixed-view capture with a check for flat pictures | Arctic Leap `gpu-timer.ts`, `webgpu-frame-timing.ts`; Ice Race `e2e/speed.mjs`, `scenery.mjs`; `games/common/view/pace.ts`, `e2e/browser.mjs` |
 | `assets/` | AE-09 | Loading a package by ID and hash, levels, sharing and releasing, streaming when a game needs it | `games/common/content.ts`, `view/assets.ts`; Arctic Leap `assets/` |
+| `client/` | GM-04 | Optional: runs a multiplayer game on foot that describes itself as one object. Three games do not use it | `games/common/view/` |
 | `audio/`, `input/`, `camera/` | AE-09 | Sound synthesis and mixing; keys, pointer and pad; camera obstruction and smoothing | `games/common/view/sound.ts`; Arctic Leap `audio/`, `camera/obstruction.ts`; Ice Race `pad.ts` |
 
 "Comes from" is a list of candidates. Which one becomes the module is decided by the owner of the module by looking at them in the games, and written in the module's README.

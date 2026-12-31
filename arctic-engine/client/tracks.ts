@@ -1,14 +1,14 @@
 import { Group, MathUtils, Vector3, type Object3D } from 'three';
-import { groundAt } from '../../../arctic-engine/creatures/ground.ts';
-import { Breath } from '../../../arctic-engine/effects/breath.ts';
-import { Prints, PRINTS_NEAR } from '../../../arctic-engine/ice/prints.ts';
-import { centre, depth, floeOf, TOP, type Field, type Floe } from '../../../arctic-engine/sim/floes.ts';
-import type { Walker } from '../../../arctic-engine/sim/walker.ts';
-import type { BearView } from '../../../arctic-engine/creatures/bear.ts';
-import { weather } from '../../../arctic-engine/creatures/coat.ts';
-import type { Body } from '../../../arctic-engine/water/live-water.ts';
+import { groundAt } from '../creatures/ground.ts';
+import { Breath } from '../effects/breath.ts';
+import { Prints, PRINTS_NEAR } from '../ice/prints.ts';
+import { centre, depth, floeOf, TOP, type Field, type Floe } from '../sim/floes.ts';
+import type { Walker } from '../sim/walker.ts';
+import type { BearView } from '../creatures/bear.ts';
+import { weather } from '../creatures/coat.ts';
+import type { Body } from '../water/live-water.ts';
 import { swimmer, type Sea } from './sea.ts';
-import type { IceView } from '../../../arctic-engine/ice/floes.ts';
+import type { IceView } from '../ice/floes.ts';
 
 const { clamp } = MathUtils;
 interface Follower { paws: { bone: Object3D; rest: number; down: boolean; front: boolean }[]; ribs: Object3D; jaw: Object3D; breath: number; puffs: number; tired: number; height: number; /** What the water knows of it. */ body: Body }

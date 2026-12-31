@@ -9,4 +9,4 @@ Read [root instructions](../../AGENTS.md), [roadmap](docs/roadmap.md), and relev
 - Keep CI on standard GitHub Free CPU runners. Distinguish software and physical-device WebGPU; record exact head, case, actual backend and capture hashes. No mandatory paid services.
 - Each owner records tests, limitations and handoffs. ARC-10 is independent; implementers must not self-certify.
 - These plans authorize no deployment, no release, no change of required checks. Routine merges follow the [root rule](../../AGENTS.md#repository-structure-and-where-to-read-on).
-- The game now exists. Rules of this game live here; what both games on foot need lives in [`games/common`](../common/README.md) and moves to the [Arctic Engine](../../arctic-engine/docs/architecture.md) in [GM-04](../../docs/programme/statements/GM-04.md). A change there needs the tests of both games. Add no imports from Ice Race or Arctic Leap.
+- The game now exists. Rules of this game live here; what both games on foot need lives in [`arctic-engine/client`](../../arctic-engine/client/README.md). A change there needs the tests of both games. Add no imports from Ice Race or Arctic Leap.

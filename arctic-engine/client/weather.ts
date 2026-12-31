@@ -2,7 +2,7 @@
 import { BackSide, Color, Mesh, SphereGeometry, type DirectionalLight, type HemisphereLight, type Scene, type Texture, type Vector3 } from 'three';
 import { dot, float, Fn, interleavedGradientNoise, max, mix, normalize, pmremTexture, positionLocal, pow, screenCoordinate, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial, type Node } from 'three/webgpu';
-import { NOISE } from '../../../arctic-engine/tsl/noise.ts';
+import { NOISE } from '../tsl/noise.ts';
 import { ceiling, closed, exposure, fine, glow, grey, haze, hazeToward, toSun } from './finish.ts';
 import { blow, windGone, windWay } from './wind.ts';
 

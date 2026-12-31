@@ -1,9 +1,9 @@
 /** The browser checks of the engine for the games on foot. Run from the folder of a game: its packages and its server are used. */
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { launch as start, listen, run, witness } from '../../../arctic-engine/e2e/browser.ts';
+import { launch as start, listen, run, witness } from './browser.ts';
 
-export { demand, seen, SOFTWARE } from '../../../arctic-engine/e2e/browser.ts';
+export { demand, seen, SOFTWARE } from './browser.ts';
 const { chromium } = createRequire(join(process.cwd(), 'package.json'))('@playwright/test');
 export const launch = (gpu) => start(chromium, { gpu });
 /** Waiting for the page, a button or a picture in software: a busy runner needs more than the usual 30 seconds. */

@@ -5,8 +5,8 @@
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { sha256, revision } from '../../../arctic-engine/e2e/pictures.ts';
-import { drawn, launch, open, seen, serve, SOFTWARE } from './browser.mjs';
+import { sha256, revision } from './pictures.ts';
+import { drawn, launch, open, seen, serve, SOFTWARE } from './on-foot.mjs';
 
 /** How WebGPU is taken away before the game starts. */
 const WITHOUT = {

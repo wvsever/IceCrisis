@@ -1,9 +1,9 @@
 import { Color, NormalBlending, Vector3 } from 'three';
 import { cameraPosition, dot, emissive, float, Fn, length, max, mix, output, positionWorld, pow, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import type { Node, WebGPURenderer } from 'three/webgpu';
-import { brightness, horizon, passOf, shownOf, skyShine } from '../../../arctic-engine/picture/film.ts';
-import { skyShareOf } from '../../../arctic-engine/tsl/finish.ts';
-import { airBetween, hidden } from '../../../arctic-engine/tsl/haze.ts';
+import { brightness, horizon, passOf, shownOf, skyShine } from '../picture/film.ts';
+import { skyShareOf } from '../tsl/finish.ts';
+import { airBetween, hidden } from '../tsl/haze.ts';
 
 type F = Node<'float'>; type V3 = Node<'vec3'>;
 /** How thick the air is over the ice: about 1.5 divided by the metres you can see. Hazards nearby stay visible in every weather. */
@@ -16,7 +16,7 @@ export const toSun = uniform(new Vector3(0, 1, 0));
 /** The finished colour of far air when you look this way. Sky, haze and what fades into it all take it from here, so nothing is cut out against the sky. */
 export const hazeToward = (way: V3) => Fn(() => {
   const ahead = dot(way, toSun as unknown as V3).toVar(), s = max(ahead, 0).toVar(), wide = s.mul(s).toVar();
-  // On a clear day the same light as the sky of Ice Race has over the horizon.
+  // On a clear day the same light as the sky itself has over the horizon.
   const clear = shownOf(horizon(ahead as unknown as F).add(vec3(0.95, 0.72, 0.48).mul(pow(s, 9).mul(0.2))) as unknown as V3);
   return mix(clear, vec3(grey as unknown as V3).add(vec3(glow as unknown as V3).mul(wide.mul(wide).mul(0.6).add(pow(s, 14).mul(0.4)))), closed as unknown as F);
 })() as unknown as V3;
@@ -41,7 +41,7 @@ export const hazeColor = Fn(() => {
 export const hazed = (shown: Node<'vec3'>) => mix(shown, hazeColor, hazeAt(positionWorld as unknown as V3)) as unknown as Node<'vec3'>;
 interface Making { material: { transparent: boolean; blending: number; alphaToCoverage: boolean }; renderer: WebGPURenderer }
 /**
- * As the fog of a scene this turns the light of every material into the finished picture, as in Ice Race. Where its last pass is there (see picture.ts),
+ * As the fog of a scene this turns the light of every material into the finished picture. Where its last pass is there (see picture.ts),
  * solid things say in their alpha which share of their light does not come from the sky, so only the rest gets darker in a corner.
  * Snow throws light back from all around, also under a belly, so a part of it always stays.
  * Hair and the marks in the snow need their own alpha to be drawn.

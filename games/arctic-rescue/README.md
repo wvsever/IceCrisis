@@ -20,14 +20,14 @@ Open http://localhost:8092, enter a name and open a room. Send the link to other
 | `npm run dev` | Page and rooms while you change the code |
 | `npm test` | Rules, rooms, sockets and architecture |
 | `npm run build` | Types and build |
-| `npm run build:development`, then `npm run serve:development` | The game in the [landscape under review](../common/README.md#landscape-of-a-development-build); needs `DEVELOPMENT_CONTENT` |
+| `npm run build:development`, then `npm run serve:development` | The game in the [landscape under review](../../tools/assets/README.md#landscape-of-a-development-build); needs `DEVELOPMENT_CONTENT` |
 | `npm run test:browser` | Backends, two players, loss of the graphics device, results; needs a build |
 
 ## How it plays
 W A S D moves, Space jumps and climbs out of the water, Shift walks, holding E calms, guides, helps over wide water and pulls up an exhausted bear. The menu lists all keys; Escape opens it while the game goes on. Follow the calls of the cub, which only say roughly where it is. It follows the bear that calmed it, slowly, and cannot jump far. Shelters give warmth. Someone who does nothing for 45 seconds is played by the computer until the next key. Everyone and the cub have to reach the shore within 15 minutes.
 
 ## Where things are
-Rules in `src/sim`, words and drawing of this game in `src/main.ts`, the rest in [`games/common`](../common/README.md).
+Rules in `src/sim`, words and drawing of this game in `src/main.ts`, the rest in [`arctic-engine/client`](../../arctic-engine/client/README.md).
 
 The one mission is The Lost Cub. The cub is a stand-in: the approved bear model drawn smaller. A real cub is planned as package V9 of the visuals. Computer bears finish in 3:20 to 5:35, less than the 8 to 12 minutes that were planned; how long people take has not been measured.
 

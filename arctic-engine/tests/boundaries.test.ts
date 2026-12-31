@@ -45,11 +45,11 @@ describe('the check itself', () => {
     expect(impure(at('arctic-engine/net/a.ts', 'new WebSocket(location.href); sessionStorage.x;'))).toEqual([]); expect(impure(at('arctic-engine/net/a.ts', 'document.title;'))).toHaveLength(1);
     for (const bad of ['new WebGLRenderer()', 'new RawShaderMaterial({})', 'm.onBeforeCompile = f', 'void main() {}', 'glslFn(`x`)']) expect(legacy(at('arctic-engine/gpu/a.ts', bad)), bad).toHaveLength(1);
     expect(between(at('games/last-ice/src/a.ts', use('../../ice-race/src/view/sky.ts')))).toEqual(['games/last-ice/src/a.ts -> games/ice-race/src/view/sky.ts']);
-    expect(between(at('games/common/view/a.ts', use('../../ice-race/src/view/sky.ts')))).toHaveLength(1);
-    expect(between(at('games/last-ice/src/a.ts', use('../../common/view/a.ts', './b.ts', '../../../arctic-engine/tsl/noise.ts')))).toEqual([]);
+    expect(between(at('games/arctic-rescue/view/a.ts', use('../../ice-race/src/view/sky.ts')))).toHaveLength(1);
+    expect(between(at('games/last-ice/src/a.ts', use('./b.ts', '../../../arctic-engine/tsl/noise.ts')))).toEqual([]);
   });
   it('knows the layers', () => {
-    for (const [a, b] of [['sky', 'tsl'], ['tsl', 'gpu'], ['picture', 'sky'], ['debug', 'picture'], ['server', 'net'], ['net', 'core'], ['water', 'sim'], ['core', 'contracts']] as const) { expect(mayUse(a, b), `${a} ${b}`).toBe(true); expect(mayUse(b, a), `${b} ${a}`).toBe(false); }
+    for (const [a, b] of [['sky', 'tsl'], ['tsl', 'gpu'], ['picture', 'sky'], ['debug', 'picture'], ['client', 'debug'], ['client', 'net'], ['server', 'net'], ['net', 'core'], ['water', 'sim'], ['core', 'contracts']] as const) { expect(mayUse(a, b), `${a} ${b}`).toBe(true); expect(mayUse(b, a), `${b} ${a}`).toBe(false); }
     expect(mayUse('core', 'sim')).toBe(true);
     for (const [a, b] of [['picture', 'server'], ['server', 'tsl'], ['net', 'server'], ['water', 'sky'], ['camera', 'gpu'], ['debug', 'e2e']] as const) expect(mayUse(a, b), `${a} ${b}`).toBe(false);
   });

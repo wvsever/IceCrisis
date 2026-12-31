@@ -2,12 +2,12 @@
 import type { Texture, Vector3 } from 'three';
 import { exp, length, max, sin, smoothstep, uniform, vec2 } from 'three/tsl';
 import type { MeshStandardNodeMaterial, Node, WebGPURenderer } from 'three/webgpu';
-import type { Releasable } from '../../../arctic-engine/contracts/memory.ts';
-import { iceWater } from '../../../arctic-engine/water/ice-water.ts';
-import { canLive, LiveWater, type Beside, type Body } from '../../../arctic-engine/water/live-water.ts';
-import { ShoreMap } from '../../../arctic-engine/water/shore-map.ts';
-import { Trails } from '../../../arctic-engine/water/trails.ts';
-import { waveTexture } from '../../../arctic-engine/water/water-waves.ts';
+import type { Releasable } from '../contracts/memory.ts';
+import { iceWater } from '../water/ice-water.ts';
+import { canLive, LiveWater, type Beside, type Body } from '../water/live-water.ts';
+import { ShoreMap } from '../water/shore-map.ts';
+import { Trails } from '../water/trails.ts';
+import { waveTexture } from '../water/water-waves.ts';
 import { reflections } from './reflection.ts';
 import { seaTime, SWELL } from './swell.ts';
 

@@ -1,10 +1,10 @@
 /** What is written over the picture: words at places in the world, big words, clock, meters and the prompt. */
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
-import type { Pose } from '../../../arctic-engine/net/pilot.ts';
-import { MARKS, type Ping, type Player } from '../../../arctic-engine/net/protocol.ts';
-import { floeOf, RATE, type Field } from '../../../arctic-engine/sim/floes.ts';
+import type { Pose } from '../net/pilot.ts';
+import { MARKS, type Ping, type Player } from '../net/protocol.ts';
+import { floeOf, RATE, type Field } from '../sim/floes.ts';
 import type { Actor, Game, Scene } from './game.ts';
-import { secondsLeft } from '../../../arctic-engine/ice/floes.ts';
+import { secondsLeft } from '../ice/floes.ts';
 import { element, get } from './page.ts';
 import type { Sound } from './sound.ts';
 

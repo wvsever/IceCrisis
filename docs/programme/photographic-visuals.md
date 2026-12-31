@@ -46,7 +46,7 @@ Check main and the open pull requests again before each package. "On main" means
 The owner allows Factory content in development builds of all 3D games. How:
 
 - Build from an exact commit with the Factory's own commands; the game package names the asset, revision and SHA-256 of every file it takes. Generated files stay out of Git; exceptions go through the lossless transfer in the root AGENTS.md.
-- The release guard refuses any mention of the Factory in the code of `games/`. A development build is the one exception: marked, in `dist-development/`, with every file checked by hash. [How to make one](../../games/common/README.md#landscape-of-a-development-build).
+- The release guard refuses any mention of the Factory in the code of `games/`. A development build is the one exception: marked, in `dist-development/`, with every file checked by hash. [How to make one](../../tools/assets/README.md#landscape-of-a-development-build).
 - The Factory runtime is read, not copied: what games need from its materials, light and level-of-detail code goes to the [Arctic Engine](../../arctic-engine/docs/architecture.md) once. No second engine.
 - **Scenery never pretends to be ground.** Bears stand only on ice that the server knows. Factory sea ice inside or near the play area is used as surface and edge detail on the server's shapes, not as extra floes. Drift ice as scenery begins where no bear can swim to, and looks different: brash, ridges, bergs.
 

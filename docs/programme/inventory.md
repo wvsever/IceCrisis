@@ -11,7 +11,6 @@
 | Last Ice | 9,400 | 1 | Two complete levels with saves | Speed work |
 | Last Bear Standing | 600 + common | 2 to 8 | Shrinking ice, computer bears, spectators | Test with people, photographic packages |
 | Arctic Rescue | 850 + common | 2 to 4 | One mission | More missions, a real cub |
-| `games/common/` | 2,700 | | Floes, walkers, rooms, client, drawing for the last two | |
 
 All draw with `WebGPURenderer` and TSL on Three.js 0.188.0, WebGPU first. Only Arctic Leap still has a second set of GLSL materials, for WebGL 2. No game has been accepted by an independent reviewer.
 
@@ -19,8 +18,7 @@ All draw with `WebGPURenderer` and TSL on Three.js 0.188.0, WebGPU first. Only A
 
 | From | To | What |
 |---|---|---|
-| `games/common/` | Ice Race | Gone since GM-02 (it was three forwarding files, from `view/client.ts`) |
-| Ice Race, Last Ice, `games/common/` | Arctic Leap | Model files in `game/public/models/`, by path in three Vite files |
+| The other four games | Arctic Leap | Model files in `game/public/models/`, by path in three Vite files |
 | Arctic Leap | 3D Factory | `3d-factory/polar_bear_stages.cjs`, in build tools |
 | 3D Factory | Arctic Leap | The mesh simplifier in the game's `node_modules` |
 | Arctic Factory | Ice Race, 3D Factory | The local preview; the Blender download |

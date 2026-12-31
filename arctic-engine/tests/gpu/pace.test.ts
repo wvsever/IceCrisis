@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Pace } from '../view/pace.ts';
+import { Pace } from '../../gpu/pace.ts';
 
 const run = (p: Pace, seconds: number, picture: (level: number) => number) => { for (let t = 0; t < seconds;) { const s = picture(p.level); t += s; p.feed(s); } return p.level; };
-export const pace = () => describe('quality', () => {
+describe('quality', () => {
   it('stays at the best on a card that keeps up', () => { expect(run(new Pace(), 60, () => 1 / 60)).toBe(0); });
   it('goes down on a slow card until it keeps up', () => { expect(run(new Pace(), 60, (l) => [0.05, 0.035, 0.0166, 0.0166][l]!)).toBeGreaterThanOrEqual(1); });
   it('keeps the best picture when the screen shows 30 a second whatever is drawn', () => { expect(run(new Pace(), 120, () => 1 / 30)).toBe(0); });

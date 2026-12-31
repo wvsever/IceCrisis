@@ -10,8 +10,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { clouds, frozen, SUNWARD } from '../../../../arctic-engine/ice/frozen.ts';
 import { chunk, plate, remnant, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
 import { slab } from '../../../../arctic-engine/ice/hummock.ts';
-import { seaTime, swell } from '../../../common/view/swell.ts';
-import { FINE } from '../../../common/view/reflection.ts';
+import { seaTime, swell } from '../../../../arctic-engine/client/swell.ts';
+import { FINE } from '../../../../arctic-engine/client/reflection.ts';
 import { SWAY } from '../sim/map.ts';
 
 /** Metres of open water between brash and the ice of the rules, whichever way that sways, and the distance from which larger pieces lie. */

@@ -1,7 +1,7 @@
 /** The player's place in a room: the connection, what the server last said, and the pilot that plays ahead of it. */
-import { Connection, ROOMS, type Status } from '../../../arctic-engine/net/connection.ts';
-import { Pilot } from '../../../arctic-engine/net/pilot.ts';
-import type { FromServer, Ping } from '../../../arctic-engine/net/protocol.ts';
+import { Connection, ROOMS, type Status } from '../net/connection.ts';
+import { Pilot } from '../net/pilot.ts';
+import type { FromServer, Ping } from '../net/protocol.ts';
 import type { Game, Room, World } from './game.ts';
 
 export interface Told {

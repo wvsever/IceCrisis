@@ -22,7 +22,7 @@ IceCrisis is a platform for Arctic games: several independent games, one shared 
 | `3d-factory/` | Characters, animals, props, their rigs, clips, fur and materials, made with Blender | In use. Revisions and evidence of the bear stay in `games/arctic-leap/` |
 | `arctic-factory/` | Land, ice, sea ice, shore, structures, their materials, light recipes and scenes | Exists, DEV only |
 | `remote-factory/` | Requests, runs, receipts and evidence through GitHub Actions | Two routes: Frost in Arctic Leap, and views of an Arctic Factory landscape |
-| `games/` | Five 3D games. Rules, levels, networking semantics, art direction | Exists. `games/common/` is shared code that moves to the engine |
+| `games/` | Five 3D games. Rules, levels, networking semantics, art direction | Exists. |
 | `docs/` | Architecture, programme, decisions, and guides for the 2D artwork | Exists |
 | `assets/`, `candidates/`, `references/`, `validation/`, `tools/`, the manifests | Ice Crisis 2.3, the 2D artwork | Exists and **does not change** in this programme |
 
@@ -53,7 +53,7 @@ Rules 1 and 2 are broken today. [The inventory](../programme/inventory.md) lists
 
 The six folders fit the repository. Four points needed a choice:
 
-- **`games/common/` is not a second engine.** It serves two games and borrows from two others. Its general parts move to `arctic-engine/`, and the folder disappears when it is empty. Nothing new goes in unless both games on foot need it and no engine module exists for it yet.
+- **Shared code lives in the engine, not in `games/`.** `games/common/` is gone since GM-04.
 - **`arctic-factory/runtime/` is a preview, not a third engine.** It stays where it is as the factory's own viewer. Parts that games need go to the engine, once.
 - **The code of `3d-factory/` moves; frozen asset records do not.** Stage records name exact commits and paths. Those remain valid only if nobody rewrites them.
 - **No npm workspace at the root.** See [decision 0002](decisions/0002-engine-as-source-modules.md).

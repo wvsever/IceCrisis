@@ -16,8 +16,8 @@ const USES = {
   'arctic-leap': [`${LEAP}/game/src/assets/ids.ts`, 'MODEL_IDS'],
   'ice-race': ['games/ice-race/vite.config.ts', 'MODELS'],
   'last-ice': ['games/last-ice/vite.config.ts', 'MODELS'],
-  'last-bear-standing': ['games/last-bear-standing/vite.config.ts', 'MODELS'],
-  'arctic-rescue': ['games/arctic-rescue/vite.config.ts', 'MODELS'],
+  'last-bear-standing': ['games/last-bear-standing/src/view/models.ts', 'MODELS'],
+  'arctic-rescue': ['games/arctic-rescue/src/view/models.ts', 'MODELS'],
 };
 /** Categories of the Arctic Factory that are not models. */
 const KINDS = { 'AF-11': 'material', 'AF-12': 'light', 'AF-13': 'scene' };
@@ -44,7 +44,7 @@ export function buildIndex(root, open = (path) => readFileSync(join(root, path))
 
   // 2. The register of files that the owner approved: hashes, revisions, and who uses them.
   const uses = Object.entries(USES).map(([game, [path, name]]) => {
-    const list = new RegExp(`\\b${name} = \\[([^\\]]*)\\]`).exec(text(path))?.[1];
+    const list = new RegExp(`\\b${name} = [[{]([^\\]}]*)[\\]}]`).exec(text(path))?.[1];
     need(list, `${path}: no list ${name}, from which the index reads what ${game} uses`);
     return { game, ids: [...list.matchAll(/'([^']+)'/g)].map(([, m]) => m.replace(/\.glb$/, '')) };
   });
