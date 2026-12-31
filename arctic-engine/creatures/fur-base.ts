@@ -1,3 +1,4 @@
+/// <reference path="./meshopt.d.ts" />
 import { BufferAttribute, BufferGeometry, type Mesh, type Object3D } from 'three';
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 

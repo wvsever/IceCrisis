@@ -40,7 +40,7 @@ class ThisRepository(unittest.TestCase):
     def test_code_of_one_game_reaches_the_games_that_import_it(self):
         self.assertEqual(self.needs("games/ice-race/src/sim/race.ts") & HEAVY, {"ice-race", "ice-race-scenery", "games-on-foot"})
         self.assertEqual(self.needs("games/last-ice/src/main.ts") & HEAVY, {"last-ice"})
-        self.assertLessEqual({"games-on-foot", "arctic-leap-game"}, self.needs("games/arctic-leap/game/src/rendering/fur-base.ts"))
+        self.assertLessEqual({"games-on-foot", "ice-race"}, self.needs("games/ice-race/src/view/noise.ts"))
         self.assertNotIn("games-on-foot", self.needs("games/arctic-leap/game/src/rendering/ocean-spectrum.ts"))
         self.assertLessEqual({"ice-race", "games-on-foot", "last-ice", "arctic-leap-game"}, self.needs("games/arctic-leap/game/public/models/polar-bear-cub.glb"))
 
