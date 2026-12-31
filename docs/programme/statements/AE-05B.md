@@ -1,5 +1,7 @@
 # AE-05B: Sky, weather, sun, shadows and lamps
 
+**State.** In progress: [#996](https://github.com/wvsever/IceCrisis/pull/996).
+
 **Objective.** Shared light for clear, golden, overcast, storm and night that games can blend during play.
 
 **Why.** There are five skies, two auroras and several ways to keep shadows stable or cheap. Ice Race's sky serves three games but is tied to its course.
@@ -58,4 +60,4 @@ Not yours:
 - Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
 - No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
 - Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
-- When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.
+- Keep the line "State" at the top of this page true, in the same pull request as the work. Leave the table of the [programme](../README.md) alone. Update a [register](../registers.md) only when a line there became wrong.

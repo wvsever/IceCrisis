@@ -42,7 +42,6 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 |---|---|---|---|
 | D2 | Globals `NOW` and `NOISE`, now in the engine, and [7 imports against its layers](../../arctic-engine/tests/known.ts) | Result depends on load order | AE-03, AE-04B, AE-05B |
 | D3 | Use of undocumented parts of Three.js in at least eight files | An update breaks them without a warning | AE-02 |
-| D4 | `games/common/view/client.ts` does everything | Nobody can change one part safely | AE-09 |
 | D5 | Ice Race's server: no version or origin check, no limits for each address, and an error in one race can end the server | Fine for tests among friends, not beyond | AE-08 |
 | D6 | Arctic Leap has two sets of materials | Double work, and a WebGL 2 picture that differs | GM-01 |
 | D7 | The code of the 3D Factory has moved out of Arctic Leap, but it still reads revisions, candidates and the approval list there | New characters of other games have no place yet | AF-R04 |
