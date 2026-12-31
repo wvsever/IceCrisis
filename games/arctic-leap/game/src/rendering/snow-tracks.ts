@@ -1,7 +1,7 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, Vector4, type Texture } from 'three';
 import { StorageTexture, type Node } from 'three/webgpu';
 import { float, Fn, If, instanceIndex, int, Loop, max, mix, smoothstep, storageTexture, texture, textureStore, uint, uniform, uniformArray, uvec2, vec2, vec4 } from 'three/tsl';
-import type { NativeCompute } from './native-compute';
+import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import type { QualityName } from './quality';
 
 /** One paw in the snow of a floe, in the floe's own directions and metres; `turn` is where the paw points, `born` the game time at which it shows. */

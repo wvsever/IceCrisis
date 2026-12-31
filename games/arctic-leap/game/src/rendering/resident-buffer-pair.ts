@@ -1,4 +1,4 @@
-import type { NativeCompute } from './native-compute';
+import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 
 /** Two persistent, equal-size buffers for cosmetic GPU-resident state.
  * Consumers prepare both directional bind groups once. The initial bytes

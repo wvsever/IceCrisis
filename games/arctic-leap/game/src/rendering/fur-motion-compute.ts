@@ -2,8 +2,8 @@ import { Vector2, Vector4 } from 'three';
 import { StorageBufferAttribute, type Node } from 'three/webgpu';
 import { Fn, instanceIndex, storage, uint, uniform, vec4, min, length, max, float } from 'three/tsl';
 import { DT } from '../simulation/constants';
-import { FUR_MOTION_LIMIT, type FurMotionForcing, type FurMotionSnapshot } from './fur-motion';
-import type { NativeCompute } from './native-compute';
+import { FUR_MOTION_LIMIT, type FurMotionForcing, type FurMotionSnapshot } from '../../../../../arctic-engine/creatures/fur-motion.ts';
+import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 
 export const REGIONAL_GUIDE_BYTES = 64;
 type Vec2 = Node<'vec2'>;

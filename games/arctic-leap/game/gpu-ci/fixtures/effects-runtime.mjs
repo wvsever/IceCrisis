@@ -1,7 +1,7 @@
 import { Mesh, PerspectiveCamera, Scene } from 'three';
 import { RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { Effects, EFFECTS } from '../../src/rendering/effects.ts';
-import { NativeCompute } from '../../src/rendering/native-compute.ts';
+import { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { createComputeSnowfall } from '../../src/rendering/effects/snowfall-compute.ts';
 import { createComputeBursts } from '../../src/rendering/effects/burst-compute.ts';
 import { createSpindrift } from '../../src/rendering/effects/spindrift-compute.ts';

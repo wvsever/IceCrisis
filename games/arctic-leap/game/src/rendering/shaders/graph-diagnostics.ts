@@ -1,4 +1,4 @@
-import { observedBackend, type ShaderBackend } from './capabilities';
+import { observedBackend, type ShaderBackend } from '../../../../../../arctic-engine/gpu/capabilities.ts';
 
 export type GraphBuildResult =
   | { status: 'completed'; actual: ShaderBackend; label: string }

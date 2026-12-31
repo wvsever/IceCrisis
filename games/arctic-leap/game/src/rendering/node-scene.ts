@@ -5,7 +5,7 @@
 export { NodeEnvironment } from './node-environment';
 export { NodeOcean } from './ocean-node';
 export { NodePresentation } from './node-presentation';
-export { nodeHair } from './fur-node';
+export { nodeHair } from '../../../../../arctic-engine/creatures/fur-node.ts';
 export { createNodeEffectMaterials, createGameEffects } from './effects/node-factory';
 export { COMPUTE_BYTES } from './compute-bytes';
 export { moonlitFishNodes } from './fish-node';

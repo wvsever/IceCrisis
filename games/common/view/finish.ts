@@ -1,7 +1,9 @@
 import { Color, NormalBlending, Vector3 } from 'three';
-import { cameraPosition, dot, emissive, exp, float, Fn, length, max, mix, output, positionWorld, pow, select, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, dot, emissive, float, Fn, length, max, mix, output, positionWorld, pow, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import type { Node, WebGPURenderer } from 'three/webgpu';
 import { brightness, horizon, passOf, shownOf, skyShine } from '../../../arctic-engine/picture/film.ts';
+import { skyShareOf } from '../../../arctic-engine/tsl/finish.ts';
+import { airBetween, hidden } from '../../../arctic-engine/tsl/haze.ts';
 
 type F = Node<'float'>; type V3 = Node<'vec3'>;
 /** How thick the air is over the ice: about 1.5 divided by the metres you can see. Hazards nearby stay visible in every weather. */
@@ -23,9 +25,8 @@ export const hazeToward = (way: V3) => Fn(() => {
  * kinder to a player than real fog, which would already grey the edges of the ice at his feet. It lies on the ice and thins out upwards.
  */
 export const hazeAt = (place: V3) => Fn(() => {
-  const way = place.sub(cameraPosition).toVar(), a = max(cameraPosition.y, 0).toVar(), b = max(place.y, 0).toVar(), rise = b.sub(a).toVar(), high = 11;
-  const low = select(rise.abs().lessThan(0.05), exp(a.div(-high)), exp(a.div(-high)).sub(exp(b.div(-high))).mul(high).div(rise));
-  return exp(pow(length(way).mul(haze).mul(low.mul(0.5).add(0.6)), closed.add(2)).negate()).oneMinus();
+  const thick = airBetween(cameraPosition.y, place.y, 11).mul(0.5).add(0.6);
+  return hidden(length(place.sub(cameraPosition)).mul(haze).mul(thick), closed.add(2));
 })() as unknown as F;
 /** How much of the dark and light of a closed sky can be told apart. */
 export const fine = uniform(0);
@@ -47,6 +48,6 @@ interface Making { material: { transparent: boolean; blending: number; alphaToCo
  */
 export const finished = () => (Fn as unknown as (f: (builder: Making) => Node) => () => Node<'vec4'>)(({ material: { transparent, blending, alphaToCoverage }, renderer }) => {
   const of = output.rgb.clamp(0, 500) as unknown as V3; let alpha = output.a as unknown as F;
-  if (passOf(renderer) && !transparent && !alphaToCoverage && blending === NormalBlending) alpha = skyShine.add(brightness(emissive as unknown as V3)).div(brightness(of).add(1e-4)).clamp(0, 1).mul(hazeAt(positionWorld as unknown as V3).oneMinus()).mul(0.72).oneMinus() as F;
+  if (passOf(renderer) && !transparent && !alphaToCoverage && blending === NormalBlending) alpha = skyShareOf(of, skyShine.add(brightness(emissive))).mul(hazeAt(positionWorld as unknown as V3).oneMinus()).mul(0.72).oneMinus() as F;
   return vec4(hazed(shownOf(of.mul(exposure) as unknown as Node<'vec3'>)), alpha);
 })();

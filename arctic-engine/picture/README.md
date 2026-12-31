@@ -3,7 +3,7 @@
 Used by Ice Race, Last Bear Standing and Arctic Rescue.
 
 - [`picture.ts`](picture.ts): the last pass on WebGPU: contact shadow, rays, glare, fog and development. WebGL 2 has none of it.
-- [`film.ts`](film.ts): the film curve, haze, and `finished`, with which materials develop their own colour, or leave their light for the last pass.
+- [`film.ts`](film.ts): the film curve, haze, and `finished`, with which materials develop their own colour, or leave their light for the last pass. The curves, the haze and that choice are in [`tsl/`](../tsl/README.md); this file fills in the light of the moment.
 
 ## Using it
 
@@ -27,4 +27,4 @@ drawScene(graphics.renderer, scene, camera); // with the last pass if this rende
 - **What it would lose.** The light in the air around the sun's beams and lamps, the eye that gets used to the dark, its own contact shadow, its softer film with darker corners and grain, and the smoothing of edges afterwards. The shore gets darker and harder, and the hall loses its haze.
 - **Advice for GM-03.** Keep Last Ice's own pipeline for now. Move its air and its eye here as parts first, then switch.
 
-**Still to do:** exposure and the light of the horizon in `film.ts` come from the global `NOW` in `sky/` (AE-05B). The curves move to `tsl/` (AE-03). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
+**Still to do:** exposure and the light of the horizon in `film.ts` come from the global `NOW` in `sky/` (AE-05B). The curves themselves are in [`tsl/`](../tsl/README.md). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).

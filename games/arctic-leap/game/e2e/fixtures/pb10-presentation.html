@@ -6,10 +6,10 @@ import { loadAssets } from '../../src/assets/loader.ts';
 import { bearReviewLight, bearReviewBounce, BEAR_REVIEW_LIGHTS } from '../../src/rendering/bear-presentation-light.ts';
 import { useFilm } from '../../src/rendering/film.ts';
 import { Fur } from '../../src/rendering/fur.ts';
-import { dryCoat } from '../../src/rendering/fur-weather.ts';
+import { dryCoat } from '../../../../../arctic-engine/creatures/fur-weather.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
 import { skyLight } from '../../src/rendering/sky.ts';
-import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { REVIEW_ABLATIONS, REVIEW_SNOW_VARIANTS, reviewComponents, reviewPatchStatistics, reviewSnowCoverage, reviewWetCoat, normalizeReviewReadback, reviewOrientationProbe } from '../../src/rendering/bear-presentation-diagnostics.ts';
 
 const width = 640, height = 360, quality = QUALITY.medium;
@@ -42,7 +42,7 @@ if (nodes) {
   nodeApi = await import('three/webgpu');
   ({ renderOutput, texture, vec4 } = await import('three/tsl'));
   ({ useNodeFilm, createNodeSkyLight } = await import('../../src/rendering/webgpu-lighting.ts'));
-  ({ nodeHair } = await import('../../src/rendering/fur-node.ts'));
+  ({ nodeHair } = await import('../../../../../arctic-engine/creatures/fur-node.ts'));
   if (requested === 'webgpu' && (!isSecureContext || !navigator.gpu)) throw Error('Native WebGPU unavailable');
   renderer = new nodeApi.WebGPURenderer({ antialias: false, forceWebGL: requested === 'webgl2' });
   releases.push(() => { renderer.dispose(); renderer.domElement.remove(); });

@@ -2,10 +2,10 @@
 import { BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type Material, type Object3D, type Texture } from 'three';
 import { mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FJELL } from '../../sim/fjell.ts';
-import { iceMaterial } from '../ice.ts';
-import { chunk, plate } from '../ice-shapes.ts';
-import { chance } from '../kit.ts';
-import { boulder, footing, heap, rockSurface } from '../rocks.ts';
+import { iceMaterial } from '../../../../../arctic-engine/ice/ice.ts';
+import { chunk, plate } from '../../../../../arctic-engine/ice/ice-shapes.ts';
+import { chance } from '../../../../../arctic-engine/built/kit.ts';
+import { boulder, footing, heap, rockSurface } from '../../../../../arctic-engine/land/rocks.ts';
 import { CRAGS, free, inland, SPOTS } from './plan.ts';
 
 const UP = new Vector3(0, 1, 0), { bank, LENGTH, pointAt, snow } = FJELL;

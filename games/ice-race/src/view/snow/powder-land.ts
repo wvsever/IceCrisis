@@ -3,7 +3,7 @@ import { ClampToEdgeWrapping, DataTexture, DataUtils, HalfFloatType, LinearFilte
 import type { Node } from 'three/webgpu';
 import { cameraPosition, cameraWorldMatrix, dot, float, length, max, mix, normalize, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import { CELL, LAND, type SnowCourse } from '../../sim/snow-course.ts';
-import { hazed, shownOf, SUN } from '../film.ts';
+import { hazed, shownOf, SUN } from '../../../../../arctic-engine/picture/film.ts';
 
 export type Float = Node<'float'>; export type Vec2 = Node<'vec2'>; export type Vec3 = Node<'vec3'>; export type Vec4 = Node<'vec4'>;
 /** The way the wind blows, along the drifts in the snow (see frozen.ts), and its speed two metres over the ground. */

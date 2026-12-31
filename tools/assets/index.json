@@ -204,8 +204,66 @@
               "build": "ordinary"
             }
           ]
+        },
+        {
+          "revision": "0ea9561cfeda9b5c898d0a665da7d156c76ba2b0b0fd4212dba389f7121ca5cd",
+          "stage": "TST",
+          "ownerApproved": true,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "3d-factory/development/assets/arctic-fish/0ea9561cfeda9b5c898d0a665da7d156c76ba2b0b0fd4212dba389f7121ca5cd/descriptor.json",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/arctic-fish/d0eae2239c431757d4cfda1a84bd0e842139a341894db3415b13cd8cdc5c7a4d/manifest.json",
+              "bytes": 2617,
+              "sha256": "55bda23f62970dc182b86095807e3bc0e612ca83406b896cfc64b996d2f0c373",
+              "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be"
+            },
+            {
+              "role": "runtime-glb",
+              "path": "games/arctic-leap/game/public/models/arctic-fish.glb",
+              "bytes": 1182572,
+              "sha256": "41d83920da183074a540d5ffd44fce6d8c1afbad4029aba946800c132aced729",
+              "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be"
+            },
+            {
+              "role": "levels",
+              "path": "games/arctic-leap/game/public/models/arctic-fish.levels",
+              "bytes": 149544,
+              "sha256": "825c399d068a63bb0645f71c548f4ece6185111c001e0154342639e5e002855b",
+              "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            },
+            {
+              "game": "ice-race",
+              "build": "ordinary"
+            },
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            },
+            {
+              "game": "last-bear-standing",
+              "build": "ordinary"
+            },
+            {
+              "game": "arctic-rescue",
+              "build": "ordinary"
+            }
+          ]
         }
-      ]
+      ],
+      "stages": {
+        "DEV": "0ea9561cfeda9b5c898d0a665da7d156c76ba2b0b0fd4212dba389f7121ca5cd",
+        "TST": "0ea9561cfeda9b5c898d0a665da7d156c76ba2b0b0fd4212dba389f7121ca5cd",
+        "PRD": null
+      }
     },
     {
       "id": "ice-floe-a",
@@ -997,6 +1055,93 @@
       "state": "planned",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
+    },
+    {
+      "id": "arctic-engine/core",
+      "maker": "arctic-engine",
+      "kind": "engine-module",
+      "category": "engine",
+      "title": "Chance from a seed, even steps, angles",
+      "state": "available",
+      "source": "arctic-factory/contracts/registry.json",
+      "revisions": [
+        {
+          "revision": "6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035",
+          "stage": "TST",
+          "ownerApproved": false,
+          "licence": null,
+          "source": "arctic-engine/development/core/6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035/descriptor.json",
+          "levels": null,
+          "files": [
+            {
+              "role": "module",
+              "path": "arctic-engine/core/README.md",
+              "bytes": 741,
+              "sha256": "7541cf9e6a78fda59a6a60b6c29ce7cd35de109d96ae1f88bead1418c5029ea9",
+              "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be"
+            },
+            {
+              "role": "module",
+              "path": "arctic-engine/core/angles.ts",
+              "bytes": 136,
+              "sha256": "8502a81337f1f05170131d7ade37ee43e4437046ae1e34aedf80dbb94ae5e038",
+              "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be"
+            },
+            {
+              "role": "module",
+              "path": "arctic-engine/core/random.ts",
+              "bytes": 1042,
+              "sha256": "7eb7793acc42675ca078089310fea1c4e103b6697db9867d21c21e2b0e30912f",
+              "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be"
+            },
+            {
+              "role": "module",
+              "path": "arctic-engine/core/steps.ts",
+              "bytes": 644,
+              "sha256": "fb08ef9e47276064680b21b71e75ee0a8d5f9986c2a5cfa037cc3c843cc60bbf",
+              "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be"
+            },
+            {
+              "role": "test",
+              "path": "arctic-engine/tests/core/core.test.ts",
+              "bytes": 1772,
+              "sha256": "54c7cb8706fc1d10a5d48a2b26e339f34a872deb5b7a60c69815b823864e8d6a",
+              "commit": "095fc6ebf4ed3e655c0a1f93b31a86fdac5216be"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-engine/net",
+              "build": "ordinary"
+            },
+            {
+              "game": "arctic-engine/server",
+              "build": "ordinary"
+            },
+            {
+              "game": "arctic-engine/sim",
+              "build": "ordinary"
+            },
+            {
+              "game": "arctic-rescue",
+              "build": "ordinary"
+            },
+            {
+              "game": "common",
+              "build": "ordinary"
+            },
+            {
+              "game": "last-bear-standing",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ],
+      "stages": {
+        "DEV": "6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035",
+        "TST": "6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035",
+        "PRD": null
+      }
     },
     {
       "id": "last-ice/photos/snow",

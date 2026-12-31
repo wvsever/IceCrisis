@@ -2,9 +2,9 @@
 import { BufferAttribute, BufferGeometry, Mesh, type Object3D, type Vector3 } from 'three';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cameraWorldMatrix, Fn, fract, mix, modelWorldMatrixInverse, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { NOW } from './light.ts';
-import { hazed } from './film.ts';
-import { NOISE } from './noise.ts';
+import { NOW } from '../../../../arctic-engine/sky/light.ts';
+import { hazed } from '../../../../arctic-engine/picture/film.ts';
+import { NOISE } from '../../../../arctic-engine/tsl/noise.ts';
 
 const PUFFS = 6;
 let made: { shape: BufferGeometry; look: MeshBasicNodeMaterial } | null = null;

@@ -1,4 +1,4 @@
-import type { NativeCompute } from './native-compute';
+import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 
 const WIDTH = 64;
 // Bound the serial block-total scan pending representative profiling.
