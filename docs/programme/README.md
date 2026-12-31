@@ -21,7 +21,7 @@ One page for the state of the refactoring: which work there is, who owns which f
 | [AE-05A](statements/AE-05A.md) | One last pass | AE-01, AE-10 | Waiting |
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-01, AE-03 | Waiting |
 | [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-01, AE-02 | Waiting |
-| [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | In progress: steps 1 and 2, the move, in [#970](https://github.com/wvsever/IceCrisis/pull/970) |
+| [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | In progress: steps 1 and 2 merged, steps 3 to 6 in [#974](https://github.com/wvsever/IceCrisis/pull/974) |
 | [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Waiting |
 | [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | In progress: [baseline](baselines/README.md) of four games; Last Ice and steps 2 to 6 open |
 | [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | In progress: steps 0 to 4 merged, the code is in `3d-factory/`; next: 4b of the [plan](../../3d-factory/docs/extraction-plan.md#steps) |
