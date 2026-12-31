@@ -86,7 +86,7 @@ for (const light of LOOK_LIGHTS.split(',') as LightName[]) for (const name of LO
     page.on('pageerror', (e) => problems.push(e.message));
     const planned = SCENES[name]!(), shots = LOOK_SHOTS ? planned.shots.filter((s) => LOOK_SHOTS.split(',').includes(s.name)) : planned.shots;
     test.skip(!shots.length, 'None of the asked moments is in this scene');
-    const scene = { ...planned, shots, tape: planned.tape.slice(0, shots.at(-1)?.tick ?? 0) };
+    const scene = { ...planned, shots, tape: planned.tape.slice(0, Math.max(1, shots.at(-1)!.tick)) };
     const { identity } = await startReplay(page, { seed: scene.seed, quality: LOOK_QUALITY as QualityName, light, expectedBackend: 'webgpu', backendParameters: { backend: 'webgpu', camera: 'auto' } });
     await mkdir(LOOK_OUT, { recursive: true });
     await page.evaluate(() => { const sheet = new CSSStyleSheet(); sheet.replaceSync('#stats { visibility: hidden !important; }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; });
