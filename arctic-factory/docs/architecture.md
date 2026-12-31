@@ -23,7 +23,7 @@ Each stage consumes immutable dependency IDs, revisions and hashes. The producer
 
 Game code consumes data only. Shared runtime adapters must remain independent of authoritative simulation, multiplayer networking and specific game state. Terrain bounds and anchors may inform game-owned collision placement, but runtime visuals are never the authoritative collision surface without a separate game contract. Keep offline tools out of browser bundles.
 
-Use root WebGPU-first policy and [Arctic Leap rendering strategy](../../games/arctic-leap/docs/rendering-strategy.md). Dynamic ocean, atmosphere, weather, particles and camera execution belong to shared runtime components; Factory may supply parameters, textures and fixed reference cameras. Do not build a parallel WebGL feature renderer.
+Use root WebGPU-first policy and [Arctic Leap rendering strategy](../../games/arctic-leap/docs/rendering-strategy.md). Dynamic ocean, atmosphere, weather, particles and camera execution belong to the [Arctic Engine](../../arctic-engine/docs/architecture.md); Factory may supply parameters, textures and fixed reference cameras. Do not build a parallel WebGL feature renderer.
 
 ## Coordinate contract
 

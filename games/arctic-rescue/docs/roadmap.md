@@ -1,6 +1,6 @@
 # Roadmap and agent ownership
 
-ARC-01 coordinates contracts/integration; ARC-10 is independent. ARC prefix avoids Arctic Leap AR workstream collision. All rows planned; each agent uses scoped PRs and records tests and handoffs.
+ARC-01 coordinates contracts/integration; ARC-10 is independent. ARC prefix avoids Arctic Leap AR workstream collision. The rows were written before the work began; [what exists now](#state-on-31-december-2026) is below. Each agent uses scoped PRs and records tests and handoffs.
 
 | ID | Owner scope | Deliverable and acceptance | Dependencies |
 |---|---|---|---|

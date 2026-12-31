@@ -1,5 +1,7 @@
 # REF-02 fenced transport increment (inactive)
 
+> Historical inactive increment, from before the development-first policy. Follow the [trusted-writer decision](intake-security-decision.md) and the [revised implementation plan](implementation-plan.md) for activation. Demands below for enforced path protection or a separate owner activation are superseded for DEV; the code still has to be inspected and tested before it is enabled.
+
 Follow-up to #877 (all three hosted workflows passed, contract run 52938920896), merged REF-03 #879, REF-04 #881 and REF-05 #878. Base 7dc3a7c4c0602bb9ba245c57b86d40ed7820b545.
 
 The existing push gateway retains its literal false job and read-only permissions. REF-03 reports no verified request workflow path protection on the public personal repository. Do not remove the guard or introduce an actions:write job. A main-owned wake/sweep alternative needs independent review and demonstrable protection from arbitrary branch workflow authority; workflow_run alone is not protection. No owner settings changed.

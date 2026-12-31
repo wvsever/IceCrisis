@@ -1,0 +1,100 @@
+# Registers
+
+Short tables that every workstream keeps up to date. A line is added when it matters to someone else, and removed when it is settled and the decision or pull request is linked elsewhere.
+
+## Interface contracts
+
+| Contract | Between | Written down in | State |
+|---|---|---|---|
+| Light, sky share and finish | Materials and last pass | [Decision 0005](../architecture/decisions/0005-materials-give-light.md) | To be typed by AE-01 |
+| Frame inputs: sun, wind, time, height of the water | Game and engine | [Engine architecture](../../arctic-engine/docs/architecture.md#contracts-that-everyone-needs-first) | To be typed by AE-01 |
+| Waves in the rules and in the picture | Rules and water | The same | To be typed by AE-01 |
+| `Mode`, `Match`, `Model` | Game, server, prediction | `games/common/server/room.ts`, `net/pilot.ts` | Proven by two games; AE-08 extends it for Ice Race |
+| Rig 1.0.0: 37 joints, 10 clips | 3D Factory and AE-06 | [PB-06](../../games/arctic-leap/docs/pb-06-rig-interface.md) | In use |
+| `.levels` files | 3D Factory and loader | `factory/derive_lods.cjs`, `src/assets/levels.ts` | In use without an owner. AF-R03 describes it, AE-09 reads it |
+| Descriptor, revision, package | Arctic Factory and games | [`INTERFACES.md`](../../arctic-factory/contracts/INTERFACES.md) | Frozen, version 1 |
+| Stage records of the bear | 3D Factory and Arctic Leap | [Lifecycle of the bear](../../games/arctic-leap/docs/polar-bear-lifecycle.md) | In use |
+| Requests and receipts | Agents and Remote Factory | [Protocol](../../remote-factory/docs/execution-protocol.md) | Never used for real |
+
+## Compatibility
+
+Which game uses which shared module. `own` is its own code, `from X` is taken from another game's folder today, `engine` is the goal.
+
+| Module | Arctic Leap | Ice Race | Last Ice | Last Bear Standing | Arctic Rescue |
+|---|---|---|---|---|---|
+| Three.js | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 |
+| `gpu` | own | own | own, near copy | from Ice Race | from Ice Race |
+| `picture` | own | own | own | from Ice Race | from Ice Race |
+| `tsl` | own | own | own, near copy of noise | from Ice Race | from Ice Race |
+| `water` | own | own | own | common, waves from Ice Race | common, waves from Ice Race |
+| `ice`, `land` | own | own | own | common and Ice Race | common and Ice Race |
+| `sky`, `light` | own | own | own | common and Ice Race | common and Ice Race |
+| `creatures` | own | own | own | common and Arctic Leap | common and Arctic Leap |
+| `net`, `server` | none | own | none | common, socket from Ice Race | common, socket from Ice Race |
+| `sim` | own | own | own | common | common |
+| `audio`, `input` | own | own | own | common | common |
+| WebGL 2 fallback | old renderer, GLSL | same renderer | same renderer | same renderer | same renderer |
+| After loss of the device | rebuilds in the session | reloads | reloads from the save | reloads | reloads |
+
+## Technical debt
+
+| No. | Debt | Risk | Owner |
+|---|---|---|---|
+| D1 | Drawing files of Ice Race import rules of its courses; the games on foot get them too | A change in a race course can break two other games | AE-01 |
+| D2 | Globals `PICTURE`, `FILM`, `NOW`, `NOISE` | Black screen without an error; result depends on load order | AE-01, AE-02, AE-03, AE-05A |
+| D3 | Use of undocumented parts of Three.js in at least eight files | An update breaks them without a warning | AE-02 |
+| D4 | `games/common/view/client.ts` does everything | Nobody can change one part safely | AE-09 |
+| D5 | Ice Race's server: no version or origin check, no limits for each address, and an error in one race can end the server | Fine for tests among friends, not beyond | AE-08 |
+| D6 | Arctic Leap has two sets of materials | Double work, and a WebGL 2 picture that differs | GM-01 |
+| D7 | The 3D Factory and Arctic Leap need each other | Neither can move | AF-R01 |
+| D8 | 2D artwork checks import a file of the 3D Factory | A move turns every pull request red | CI-01, AF-R01 |
+| D9 | 34 nearly equal review workflows; ten need artifacts that expire | They stop working from 29 January 2027 | CI-01, AF-R01 |
+| D10 | Code in Arctic Leap that is built but not in play | It ages without anybody noticing. Keep the tests, decide at the end of the programme | GM-01 |
+| D11 | Factory objects are large: about 177 MB in the Ice Race trial build ([#949](https://github.com/wvsever/IceCrisis/issues/949)) | Loading; not a problem during development | Arctic Factory |
+| D12 | Stages exist for one bear and in an empty registry | The lifecycle is policy more than practice | AF-R04 |
+
+## Regressions
+
+Nothing has moved, so nothing here is caused by the refactoring. These known faults from before must not be mistaken for new ones.
+
+| Game | Known before the refactoring | Issue |
+|---|---|---|
+| Arctic Leap | Dense spray, grey sky, pale landing marker, two slow runs. To be checked again after later fixes | [#813](https://github.com/wvsever/IceCrisis/issues/813) to [#816](https://github.com/wvsever/IceCrisis/issues/816) |
+| Arctic Leap | Jagged bright edges against dark water; about 56 frames per second | [#948](https://github.com/wvsever/IceCrisis/issues/948) |
+| Ice Race | Around 300 long frames in 40 seconds on both player courses | [#942](https://github.com/wvsever/IceCrisis/issues/942) |
+| Last Ice | Level 2 at about 26 frames per second at 1280×720 | [#947](https://github.com/wvsever/IceCrisis/issues/947) |
+| Last Bear Standing | 43 to 53 frames per second | [#945](https://github.com/wvsever/IceCrisis/issues/945) |
+| Arctic Rescue | Lowers its own resolution; speed not known | [#946](https://github.com/wvsever/IceCrisis/issues/946) |
+| Games on foot | Light rays follow the sun of Ice Race | [#941](https://github.com/wvsever/IceCrisis/issues/941) |
+
+All speeds were measured on one laptop with Intel Arc integrated graphics.
+
+New regressions get a row with: first bad commit, game, view or test, owner, state.
+
+## Risks
+
+| Risk | What we do |
+|---|---|
+| Two agents edit the same file | [Folder ownership](README.md#who-owns-which-folder); AE owners move, GM owners switch |
+| A move changes the look and nobody sees it | Baseline first, matched pictures, a check for flat pictures |
+| The engine becomes a framework | Two users before anything moves; no central class; INT-01 reads for it |
+| Pull requests pass alone and break `main` together | Daily run of all games (CI-01) |
+| A shared change slows a game | Timers by pass; one measurement for each game after its migration |
+| Originals disappear with CI artifacts | [Saved copies](../../3d-factory/docs/extraction-plan.md#originals-to-keep) are in the shared project files, the only copy of some of them. Nobody deletes there without asking the owner; workflows cannot read them |
+| Runners are full | At most two workstreams with Arctic Leap suites at once |
+
+## Questions for the owner
+
+Nothing waits for these except where it says so. Until there is an answer, the last column is what happens.
+
+| Question | Why | Until then |
+|---|---|---|
+| May workflows of finished bear experiments be deleted? Results and history stay | 34 workflows, many edits for every move | CI-01 prepares the pull request and waits |
+| Shall `main` require one check before a merge? | Nothing stops a red merge today | It stays a habit |
+| May about 600 branches of merged pull requests be deleted? | It makes real work easier to find | Nothing is deleted |
+
+Answered on 31 December 2026:
+
+- The saved Frost evidence stays in the shared project files only, and nothing of it is published.
+- The editable Blender file of the approved bear was found on the owner's computer and copied to the shared project files. [AF-R01](statements/AF-R01.md) writes its manifest.
+- Large files are not stored in Git. [Decision 0006](../architecture/decisions/0006-large-files-stay-out-of-git.md) has the rule and proposes the limits.

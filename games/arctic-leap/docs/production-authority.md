@@ -1,5 +1,7 @@
 # Production authority — transactional core, not deployed
 
+> For production only, and not active. Development needs no lease, claim or receipt ([root policy](../../../AGENTS.md#development-first-policy--proportionate-controls)). This part is parked until a release is planned.
+
 Issue #60. Main at reconciliation: 400a8e8377c5cf4b52e6903f22dc97c34c0a8b91. The GitHub ruleset API returned an empty list and main reported unprotected. Infrastructure activation is tracked separately in #70. Direct Git publication and cooperative claim mutations are disabled in supported CLI paths; acceptance verification refuses until trusted receipt verification exists. This does not prevent direct Git operations by repository writers.
 
 ## Development versus production

@@ -29,7 +29,7 @@ broad negative globs, workflow success as artwork acceptance, or a skipped run
 as satisfying a required workflow policy.
 
 GitHub's native path filtering has platform diff limits (including the first
-300 changed files); keep PRs focused and explicitly dispatch full verification for
+3,000 changed files); keep PRs focused and explicitly dispatch full verification for
 large or ambiguous diffs. If repository-level protection globally requires a
 filtered workflow, reconcile that policy before relying on routing; this change
 does not edit branch protection or issue-specific required-workflow policy.

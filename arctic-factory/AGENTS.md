@@ -1,6 +1,6 @@
 # Arctic Factory agent instructions
 
-Read the root [AGENTS.md](../AGENTS.md), [factory plan](docs/arctic-factory.md), [roadmap](docs/roadmap.md) and relevant workstream brief. Root 2D artwork rules apply to their original scope; do not modify that inventory or the existing 3D Factory, its accepted assets or authority. The root WebGPU-first rule is mandatory.
+Read the root [AGENTS.md](../AGENTS.md), [factory plan](docs/arctic-factory.md), [roadmap](docs/roadmap.md) and relevant workstream brief. Root 2D artwork rules apply to their original scope; do not modify that inventory or the 3D Factory, its accepted assets or authority. [Who makes what](../docs/architecture/factories.md) divides the work: no characters here, and all new ice, land and structures here. The root WebGPU-first rule is mandatory.
 
 ## Development-first
 
@@ -15,7 +15,7 @@ Follow the [root development-first policy](../AGENTS.md#development-first-policy
 - Verify reproducible commands, actual output and exact-head CI. Inspect original full-resolution screenshots, matched before/after views and visual defect evidence. Missing evidence blocks claims of verified results or TST acceptance, not further DEV experiments; a merge or structural pass is not approval.
 - All new runtime shaders use Three.js WebGPURenderer and TSL; actual native WebGPU is the default target, WebGL 2 compatibility only. Forced WebGPU qualification must fail on fallback. No external runtime data requests or paid GPU/AI API dependencies.
 - Keep authoritative simulation, collision and networking game-owned. Rendering-only changes must not silently change courses, collisions or gameplay. Do not import game-specific state into the Factory.
-- No production credentials, authority activation, licence assumptions, asset promotion or release packaging without separate approval. Use the root lossless binary transfer procedure; preserve original PNG evidence and source masters.
+- No production credentials, authority activation, licence assumptions, asset promotion or release packaging without separate approval. Use the root lossless binary transfer procedure for files that belong in Git; preserve original PNG evidence and source masters, [large ones and new masters outside Git with a manifest](../docs/architecture/decisions/0006-large-files-stay-out-of-git.md).
 
 Report measured vs estimated performance, unsupported coverage and unresolved dependencies. Do not claim independent acceptance by another agent operating under the same identity.
 

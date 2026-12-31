@@ -15,21 +15,21 @@ A picture from the game camera, during play, that someone takes for a photograph
 
 | Part | Today | Why it does not look like a photograph |
 |---|---|---|
-| Bear | Approved model. Fur shells on the own bear only | The others look smooth. No wet fur, no snow on the coat, no strands |
+| Bear | Approved model. Fur shells on every bear | No strands |
 | Ice | Flat polygons made from the server's shapes, one noise texture | No snow relief, no layers in the edge, no depth of light in the ice |
 | Water | Standard material with sky reflection and a noise ripple | No reflection of ice or bears, nothing visible under water, regular ripples close by |
 | Sky and light | Sky with clouds of Ice Race, one shadow map | Clouds without volume, little contact shadow, no light bounced from snow |
 | Weather | Haze, snow sprites | Snow does not settle, drift or stream over the ice |
 | Land | A few copies of one iceberg | No place, no scale. Nothing from the Arctic Factory |
-| Traces | Splash and foam sprites | No footprints, no wake, no dripping |
+| Traces | Splash and foam sprites, footprints | Little wake |
 | Cub | The approved bear, smaller | Wrong proportions, no coat of a cub |
 
 ## What we build on
-Check main and the open pull requests again before each package. "On main" means that the code exists, not that it works in these games.
+Check main and the open pull requests again before each package. "On main" means that the code exists, not that it works in these games, and not even that Arctic Leap shows it to players: its strand ribbons, fur dynamics on the graphics card, FFT ocean, ambient occlusion, temporal reprojection, spindrift and GPU culling are [built but not in play](../../../docs/programme/inventory.md#built-but-not-in-play).
 
 | Source | On main | Use here |
 |---|---|---|
-| Arctic Leap advanced rendering, AR-01 to AR-12 | Compute foundation, strand ribbons skinned on the GPU, fur dynamics, fibre light, spectral ocean (FFT), volumetric overcast, sun transmittance, sea mist, soft shadows, rough reflections, wet and powder snow, GPU snowfall and bursts, motion vectors and temporal lifecycle, GPU culling, GPU timestamps | Move what is general into a shared place. Do not write a second one |
+| Arctic Leap advanced rendering, AR-01 to AR-12 | Compute foundation, strand ribbons skinned on the GPU, fur dynamics, fibre light, spectral ocean (FFT), volumetric overcast, sun transmittance, sea mist, soft shadows, rough reflections, wet and powder snow, GPU snowfall and bursts, motion vectors and temporal lifecycle, GPU culling, GPU timestamps | The [engine workstreams](../../../docs/programme/README.md) move what is general. Do not write a second one |
 | Arctic Factory | Producers for fjord terrain, rock, glacier, sea ice, shore, structures and PBR surfaces with levels of detail; WebGPU runtime with physical light, cascaded shadows, planar water, AgX; a panorama tool | Land, shore, shelters, ice surfaces, distant pictures |
 | [#883](https://github.com/wvsever/IceCrisis/pull/883), merged on 31 December 2026 | Ice Race: water with its own wave picture (`water.ts`, `water-waves.ts`), a mirror image of the scene (`mirror.ts`), a sky with clouds, weathered old ice (`frozen.ts`), glacier, mountains, houses, ships, animals. Factory: fractured glacier front, seven shapes of iceberg and growler, four patches of brash, floes with ridges and a foot under water, a foreshore with worn rock, snowed-in houses, ships and harbour parts | The sky is already in both games. Mirror, waves and old ice are the first things to bring over; they are made for the course of Ice Race and need a general form. Factory bergs, brash, glacier and foreshore fill the landscape |
 
@@ -47,7 +47,7 @@ The owner allows Factory content in development builds of all 3D games. How:
 
 - Build from an exact commit with the Factory's own commands; the game package names the asset, revision and SHA-256 of every file it takes. Generated files stay out of Git; exceptions go through the lossless transfer in the root AGENTS.md.
 - The release guard refuses any mention of the Factory in the code of `games/`. A development build is the one exception: marked, in `dist-development/`, with every file checked by hash. [How to make one](../README.md#landscape-of-a-development-build).
-- The Factory runtime is read, not copied: its materials, light and level-of-detail code move to a place both can import, or stay behind a small adapter. No second engine.
+- The Factory runtime is read, not copied: what games need from its materials, light and level-of-detail code goes to the [Arctic Engine](../../../arctic-engine/docs/architecture.md) once. No second engine.
 - **Scenery never pretends to be ground.** Bears stand only on ice that the server knows. Factory sea ice inside or near the play area is used as surface and edge detail on the server's shapes, not as extra floes. Drift ice as scenery begins where no bear can swim to, and looks different: brash, ridges, bergs.
 
 | Needed asset | Factory ID or category | For |

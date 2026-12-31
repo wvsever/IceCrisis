@@ -1,6 +1,6 @@
 # Roadmap and parallel ownership
 
-Planning only. Register issues and reconcile active work before claiming implementation. Each workstream has a separate [brief](../workstreams/README.md). Agents may proceed in parallel on fixtures and isolated components after interface agreement; no duplicate ownership of shared files.
+State on 31 December 2026: M1 to M3 have working DEV results, M4 is under way with software evidence only, G0 and G1 are done, M5 is open and M6 waits. Shared runtime code for games goes to the [Arctic Engine](../../arctic-engine/docs/architecture.md); see the [programme](../../docs/programme/README.md). Register issues and reconcile active work before claiming implementation. Each workstream has a separate [brief](../workstreams/README.md). Agents may proceed in parallel on fixtures and isolated components after interface agreement; no duplicate ownership of shared files.
 
 | Workstream | Primary ownership | Dependency / exit |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ Use the root development-first policy: prioritize usable DEV scenery, game integ
 - M5: per-game adapter integration and measured physical-device evidence. Legacy migration and authorization dependencies remain explicit.
 - M6: separately authorized trusted production publication and release decisions; no automatic activation.
 
-AF-ARCH, AF-DATA, AF-CI and AF-QA can begin immediately on contracts, source review, fixture CI and qualification matrix. AF-PROD, AF-MAT, AF-LOD, AF-COMP, AF-INT and AF-PERF can prepare independent fixtures and interface proposals, then implement against frozen contracts. Integration owner alone assembles canonical scene revision. Existing games and 3D Factory remain unchanged except explicit coordinated integration PRs.
+AF-ARCH, AF-DATA, AF-CI and AF-QA can begin immediately on contracts, source review, fixture CI and qualification matrix. AF-PROD, AF-MAT, AF-LOD, AF-COMP, AF-INT and AF-PERF can prepare independent fixtures and interface proposals, then implement against frozen contracts. Integration owner alone assembles canonical scene revision. Games change only through coordinated integration PRs.
 
 ## Next: the games on foot (owner direction, 31 December 2026)
 

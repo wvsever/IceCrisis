@@ -1,0 +1,73 @@
+# Extracting the 3D Factory from Arctic Leap
+
+Plan for [AF-R01](../../docs/programme/statements/AF-R01.md), with the later steps in [AF-R03](../../docs/programme/statements/AF-R03.md) and [AF-R04](../../docs/programme/statements/AF-R04.md). Based on `main` at `72fa4e0f` and on a trial move in a scratch copy. No Blender or hosted run was part of that trial.
+
+## What is there
+
+`games/arctic-leap/factory/` holds about 36,000 lines. The producer builds all 19 IDs of the inventory. About 10,000 of the lines, in 39 files, are a release authority that was never switched on: claims, leases, receipts, recovery.
+
+| Coupling to undo | Where |
+|---|---|
+| The game's build tools import the stage resolver | `game/staged-bear.mjs`, `static-bear.mjs`, `vpt-adult-pair.mjs`, two files in `e2e/` |
+| The factory borrows the mesh simplifier from the game's `node_modules` | `factory/derive_lods.cjs` |
+| The Arctic Factory downloads Blender through this factory | `blender_archive.py`, named 43 times in workflows |
+| The Remote Factory imports the resolver and render code | `remote-factory/adapters/` |
+| **The 2D artwork checks import a file from it** | `tools/runtime_ci_scope.py` imports `structural_ci_scope.py` |
+| Scripts find the repository by counting parent folders | at least 11 files, listed in the statement |
+| Paths in the stage resolver | `polar_bear_stages.cjs` accepts only `games/arctic-leap/` |
+| Workflows | 55 name the factory, 33 the development lane |
+
+In the trial, a plain `git mv` made 14 factory test files, the game's stage tests, the remote adapters and the 2D artwork checks fail. Because the artwork checks run on every pull request, **every** pull request in the repository would have turned red.
+
+## Steps
+
+Each step is one pull request that leaves everything working.
+
+| Step | What | Shown by |
+|---|---|---|
+| 0 | Commit a manifest for each saved master, see [below](#originals-to-keep). The files themselves stay in the project files | Size and SHA-256 of each file agree with its manifest |
+| 1 | Move `blender_archive.py` to `tools/`, with one reusable action that sets up Blender. A forwarding file stays | A producer run and an Arctic Factory run |
+| 2 | Give the factory its own pinned mesh simplifier | All eight `.levels` files come out byte for byte the same |
+| 3 | One helper finds the repository root. No file moves | All factory tests |
+| 4 | Move the code to `3d-factory/`. Change every path filter and every clean-checkout check in the same pull request. The dormant release code goes along unchanged into its own subfolder | The tests from the trial, one hosted producer run, and proof that an edit in `3d-factory/` starts the same workflows as before |
+| 5 | The resolver also accepts new revisions below `3d-factory/development/assets/<id>/` (AF-R04) | Frost gives the same revision as before |
+| 6 | Games find models through the catalogue and no longer by a path into Arctic Leap (AF-R03) | Same hashes in all five builds |
+| 7 | Remove the forwarding files | Nothing but frozen records names the old path, and a check keeps it so |
+
+### Forwarding files, not a link
+
+A symbolic link at the old path passed the import tests in the trial. We still do not use one: games are built and played on Windows, where Git usually writes such a link as a text file, and checks for changed files would look at the link and miss the real folder. Small forwarding files stay for what is imported from outside: `polar_bear_stages.cjs`, `blender_archive.py`, `structural_ci_scope.py`, and the modules that committed review scripts in the development lane import. Step 3 lists them exactly.
+
+### What fails without a sound
+
+- Path filters that still name the old folder: the workflows just stop starting.
+- `git status -- games/arctic-leap/factory` in build scripts: always clean, whatever changed in `3d-factory/`.
+- Sparse checkouts that fetch `game/` and `factory/` only.
+
+## What stays where it is
+
+- `games/arctic-leap/development/`, `test/` and `production/`: masters, revisions, evidence and records ([decision 0004](../../docs/architecture/decisions/0004-frozen-asset-records-stay.md)).
+- `games/arctic-leap/game/public/models/`: the approved files.
+- Identifiers, schemas, hash rules and rig interface 1.0.0.
+
+## Originals to keep
+
+On 31 December 2026 the archive of [producer run 52551637891](https://github.com/wvsever/IceCrisis/actions/runs/52551637891) was copied to the shared files of the project, and its SHA-256 matches the one GitHub gives. It holds editable masters that are in no Git path. They [stay out of Git](../../docs/architecture/decisions/0006-large-files-stay-out-of-git.md): step 0 commits only their manifests, below `3d-factory/development/assets/<id>/<revision>/`.
+
+| Master | Belongs to | State |
+|---|---|---|
+| Fish, floe A, floe B, iceberg | The approved models: their GLBs in the archive are byte for byte the registered files | Saved; manifest to be written |
+| Linux baseline bear, 18 MB, SHA-256 `be749966…` ([recovery page](../../games/arctic-leap/docs/pb11-master-recovery.md)) | A bear of the same source commit as the approved one, with **other bytes**. Never label it as the approved bear | Saved; manifest to be written |
+| The owner-approved bear, 18 MB, SHA-256 `a38c54c3…` | Revision `9459e9e3…` of the [approved models](../../games/arctic-leap/docs/owner-approved-models.md), built on Windows. Its record names this master by digest, and its GLB is byte for byte the registered file | Found on the owner's computer on 31 December 2026 and saved; manifest to be written. Not yet opened in Blender |
+| Floes C, D and E | The approved models | **Not found**, also not in the source, temporary and Blender folders of the owner's computer. Can perhaps be made again from their commit; nobody has tried |
+
+Frost evidence was copied on the same day: 214 archives that documents, issues or workflows refer to (2.5 GB) and 321 others from the same days (3.3 GB), each checked against the digest that GitHub gives. The originals disappear from GitHub on these dates:
+
+| What | Gone from GitHub |
+|---|---|
+| 174 captures from play that documents and issues refer to, such as [#668](https://github.com/wvsever/IceCrisis/issues/668) and [#770](https://github.com/wvsever/IceCrisis/issues/770) | 6 and 7 January 2027 |
+| 6 archives that FR2 workflows download by run number, and most of the other Frost reviews | 29 and 30 January 2027 |
+
+The README beside the copies lists what was not copied, such as test builds.
+
+The owner decided on 31 December 2026 that it stays in the shared project files and is not published. GitHub workflows and agents outside the project cannot reach it there. The FR2 workflows that name a run by number therefore stop working on those dates, and AF-R01 retires them or gives them newly produced inputs.

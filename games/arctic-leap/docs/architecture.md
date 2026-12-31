@@ -3,11 +3,11 @@
 Status: stack confirmed in M0; M1 uses it with placeholder shapes. The game is a standalone browser application in this repository (owner decision, 27 December 2026; Keystone has no engine). Dependencies and their licenses are listed in the [game README](../game/README.md).
 
 ## Stack and separation
-TypeScript, Three.js with WebGL 2 baseline, Vite for the development server and static build, GLB/glTF 2.0 models and skeletal animation. Owner decision, 28 December 2026: retain Three.js as the rendering foundation; invest in a specialized graphics layer rather than migrate to Babylon.js or build a replacement engine. WebGPU is the strategic high-fidelity development target, not a claim of existing support. WebGL 2 is the existing compatibility path; WebGPU-first development and fallback qualification are governed by the [rendering strategy](rendering-strategy.md). Pin exact dependency versions with a lockfile and bundle everything; no runtime CDN or external service.
+TypeScript, Three.js with native WebGPU first and WebGL 2 as fallback, Vite for the development server and static build, GLB/glTF 2.0 models and skeletal animation. Owner decision, 28 December 2026: retain Three.js as the rendering foundation; invest in a specialized graphics layer rather than migrate to Babylon.js or build a replacement engine. WebGPU is implemented and on by default in development builds, without independent qualification; WebGL 2 is the compatibility path. The [rendering strategy](rendering-strategy.md) governs both. General modules move to the [Arctic Engine](../../../arctic-engine/docs/architecture.md); this page describes what is special to Arctic Leap. Pin exact dependency versions with a lockfile and bundle everything; no runtime CDN or external service.
 
 Physics starts as a small fixed-step simulation written for this game: ballistic jumps, moving convex floes, swept contact and water level. That is enough for M1, is easy to test deterministically and needs no WASM. Adopt Rapier only if a later milestone shows a concrete need, such as buoyancy or colliding ice.
 
-Game code lives in `games/arctic-leap/game/` with its own package file and its own CI workflow. It does not import factory code and does not write to `candidates/` or `assets/`.
+Game code lives in `games/arctic-leap/game/` with its own package file and its own CI workflow. At run time it imports no factory code; build tools use the stage resolver only. It does not write to `candidates/` or `assets/`.
 
 ## Runtime module boundaries
 - Input/camera: scoped keyboard/mouse, focus, pause, orbit, aim and accessibility.
@@ -28,7 +28,7 @@ Request the high-performance graphics adapter where supported (already requested
 
 No numerical FPS, resolution, frame-time, memory or asset-payload performance targets are established in advance. Establish baselines on representative physical laptops (integrated and discrete GPUs where available), with exact build and asset revisions, browser/OS/adapter information, renderer backend, seed, camera, viewport, quality, warm-up, sample counts and repeatable playback. Record frame-time distributions, CPU preparation time, actual GPU timings where supported, draw calls, triangles by pass, loading/transfer data and memory observations; label estimates, unavailable metrics and software-rendered CI separately. Derive and review performance targets only after evidence exists. Existing executable browser checks (250k main-view triangles on low and medium, 300k on high, and 200 combined draw calls) are historical structural regression guardrails, not hardware performance targets; do not silently remove or relax them. The limit on high was raised from 250k by the owner on 27 December 2026, for the bear's coat; frame times on physical laptops are still to be measured. Any replacement must be evidence-backed and reviewed. Pause on hidden tabs and dispose of GPU/WASM resources on exit.
 
-## Proposed layout (created from M0)
+## Layout
 ```
 games/arctic-leap/game/
   package.json  index.html
@@ -40,7 +40,7 @@ games/arctic-leap/game/
 The simulation runs in Node without a browser, so its tests are fast and reproducible. Create folders when they are needed, not in advance.
 
 ## Draft and accepted assets
-The [producer](producer.md) writes draft assets outside the repository. A local development build may read that output folder through the asset loader. Do not commit draft binaries with the game or include them in a released build: the production stop in [AGENTS.md](../AGENTS.md) and issue #70 still apply. The one exception is the [five models approved by the owner](owner-approved-models.md), which are part of every build.
+The [producer](producer.md) writes draft assets outside the repository. A local development build may read that output folder through the asset loader. Do not commit draft binaries with the game or include them in a released build: the production stop in [AGENTS.md](../AGENTS.md) and issue #70 still apply. The one exception is the [eight models approved by the owner](owner-approved-models.md), which are part of every build.
 
 Older factory documents refer to a "private engine" for runtime compatibility and performance. For Arctic Leap that engine is now this game. The runtime acceptance gate itself is unchanged and still needs measured evidence and an independent reviewer.
 
