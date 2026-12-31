@@ -13,7 +13,8 @@ import { Prints } from './view/light-prints';
 import { Ready } from './view/light-ready';
 import { prepare, SHARE } from './view/light-shade';
 import { LITE } from './view/materials';
-import { openGraphics, type Graphics, type Requested } from './view/renderer';
+import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
+import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { HEART_COLORS } from './view/things';
 import { World } from './view/world';
 
@@ -35,23 +36,17 @@ const store = (change: Stored) => { stored = { ...stored, ...change }; try { loc
 let graphics: Graphics, renderer: WebGPURenderer;
 /** For tests: `?debug&backend=webgpu` or `webgl2` gets that one or nothing. */
 const wish = new URLSearchParams(location.search).get('backend'), requested: Requested = debug && (wish === 'webgpu' || wish === 'webgl2') ? wish : 'auto';
-const LOSSES = 'last-ice:graphics', MEMORY = 10 * 60_000;
-/** When the graphics card was lost in this tab, as far as that still matters. */
-function losses(): number[] { try { const v = JSON.parse(sessionStorage.getItem(LOSSES) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } }
-let failure = '', fault = '', frames = 0, leaving = false, missed: [string, boolean] | null = null;
-/** Drawing has stopped. A reload brings everything back, with the game where it was last saved; after the second loss it uses the other backend. `again`: a second try with the same backend is of no use. */
-function lost(why: string, again = false) {
+let failure = '', fault = '', frames = 0;
+/** Drawing has stopped. A reload brings everything back, with the game where it was last saved; after the second loss it uses the other backend. */
+const { lost, avoid } = recovery({ key: 'last-ice:graphics', requested, backend: () => graphics?.backend ?? null, stopped(why, reload) {
   if (failure) return;
-  if (leaving) { missed ??= [why, again]; return; }
   failure = why; console.error(`The graphics card is lost: ${why}`); playing = false; sound.pause(true); if (document.pointerLockElement) document.exitPointerLock();
-  const auto = requested === 'auto' && graphics?.backend === 'webgpu', all = [...losses(), Date.now(), ...(again && auto ? [Date.now()] : [])];
-  try { sessionStorage.setItem(LOSSES, JSON.stringify(all)); } catch { /* Then it cannot count, and must not reload. */ }
-  if (losses().length === all.length && (auto || (!again && all.length < (requested === 'webgpu' ? 2 : 3)))) { location.reload(); return; }
+  if (reload) { location.reload(); return; }
   menu.hidden = false; hud.hidden = true; busy(true); start.textContent = 'The graphics card has stopped'; $('pitch').textContent = 'Reload the page to go on where the game was last saved.';
-}
-// A page that closes also loses its graphics card.
-addEventListener('pagehide', () => { leaving = true; }); addEventListener('pageshow', () => { leaving = false; if (missed) lost(...missed); });
-const opening = openGraphics(canvas, requested, losses().length > 1 ? 'repeated-loss' : '').then((g) => { graphics = g; renderer = g.renderer; canvas = g.canvas; prepare(renderer); ready = new Ready(renderer); aim(canvas); void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3 || (g.backend === 'webgpu' && requested === 'auto' && (preparing || frames < shownAt + 3))) lost(what, true); }); return g; });
+} });
+/** The light pipeline makes the shadows, the order and the exposure itself. */
+function own(r: WebGPURenderer) { r.shadowMap.enabled = false; r.setOpaqueSort(null); r.toneMappingExposure = 0.92; }
+const opening = openGraphics(canvas, requested, avoid, { bare: true }).then((g) => { graphics = g; renderer = g.renderer; canvas = g.canvas; own(renderer); prepare(renderer); ready = new Ready(renderer); aim(canvas); void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3 || (g.backend === 'webgpu' && requested === 'auto' && (preparing || frames < shownAt + 3))) lost(what, true); }); return g; });
 opening.catch((error: unknown) => {
   failure = String(error); console.error(error); start.textContent = 'This browser cannot draw 3D';
   $('pitch').textContent = 'Last Ice needs WebGPU or WebGL 2. Turn on hardware acceleration in the browser settings, or try another browser.';
@@ -343,7 +338,7 @@ Promise.all([loadModels((part) => { if (!failure) start.textContent = `Loading $
   if (await open(stored.save)) welcome(stored.save ? 'Continue' : 'Start');
   if (debug) Object.assign(window, { lastIce: {
     get game() { return game; }, get world() { return world; }, get bear() { return bear; }, get prints() { return prints; }, follow, script, light: SHARE, get renderer() { return renderer; },
-    get graphics() { return { backend: graphics.backend, requested, reason: graphics.reason, gpu: graphics.gpu, frames, failure, fault }; },
+    get graphics() { return { ...describe(graphics), frames, failure, fault }; },
     /** Runs a recorded input at some steps per picture. */
     run(inputs: Input[], perFrame: number) { menu.hidden = true; hud.hidden = false; script.push(...inputs); scripted = perFrame; },
     load(level: number) { return open(undefined, level); },
