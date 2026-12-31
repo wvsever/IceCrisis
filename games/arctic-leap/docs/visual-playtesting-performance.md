@@ -36,3 +36,26 @@ Exact head `f91c752ce27d828b138c95e07bdd716ce52de328` (PR #730) passed both engi
 The CI engine witness no longer copies its four original PNGs into Playwright attachment files. Both independent capture directories, original PNGs, hashes, comparison assertions, JSON attachment and workflow evidence gates are preserved. Local runs retain image attachments. The workflow's existing verified deduplication remains necessary for older checkouts and other adapters.
 
 Each session logs a bounded `[vpt-performance]` JSON line alongside the existing sidecar, with aggregated exclusive phase wall durations, completed image durations/bytes, Node-worker CPU deltas, RSS at entry/exit, and worker lifetime peak RSS. The lifetime peak may include earlier sessions in the same worker; these counters exclude Chromium, preview server and GPU. A context-close failure is now marked failed in the timing sidecar. Diagnostic logs do not establish image integrity or independent acceptance. Browser process-tree memory, cache effectiveness, runner grouping and controlled before/after image comparison remain open. The separately implemented diagnostic camera batching path is experimental; retain its fresh-context matching qualification before adopting it in catalogue workflows.
+
+## Third increment — remove routine reporting-runner allocation
+
+Merged #750 passed exact head `df9b5e98f8b6d3b6be53043a393a2d3e7656f8fe` in [run 52827364405](https://github.com/wvsever/IceCrisis/actions/runs/52827364405). Both original backend witness lanes succeeded. Actual Actions API metadata: 2,111s creation-to-update, 242s summed execution (including report), WebGPU/WebGL2 capture adapter 79s/57s, shared build 12,822,745 bytes, GPU/GL2 artifacts 8,693,174/8,927,885 bytes. The last capture completed at 20:11:44 UTC; the report started at 20:25:42 UTC (838s later), then ran 7s. Both npm and Chromium exact caches hit, as observed in the actual job logs. This is not a controlled comparison with #730.
+
+Observed session timings from the exact-head capture logs:
+
+| Backend | Session elapsed s (first / second) | Game startup s | Screenshot API latency s (all four) | Worker lifetime peak RSS MiB |
+| --- | --- | --- | --- | --- |
+| WebGPU | 37.88 / 36.51 | 24.41 / 23.16 | 0.77 / 0.77 / 0.77 / 0.83 | 355.2 |
+| WebGL2 | 28.34 / 25.12 | 10.61 / 10.06 | 5.88 / 4.92 / 4.57 / 4.44 | 359.6 |
+
+Worker lifetime peak is not browser/scene memory. The screenshot API includes readback, compositor and encoding; startup includes loading/compilation/readiness. The first and second sessions are independent contexts, not optimized-versus-control pairs. Original image inspection and matched optimization comparisons remain separate gates.
+
+Routine PRs now skip only the advisory final report runner; automatic registered DEV captures and manual comprehensive dispatch retain it, and other explicit manual dispatches can request `resource_report=true`. No capture matrix, readiness, required check, artifact or evidence validation change. The per-lane summaries remain; Chromium exact-cache hits and dependency-install branch are now explicit. Reconstruct workflow-level resource accounting after completion without allocating a runner using the authenticated GitHub CLI helper, for example:
+
+```sh
+python3 games/arctic-leap/game/ci/vpt_resource_report.py --run 52827364405
+```
+
+The helper paginates exact attempt jobs and run artifacts, separates execution from queue time, rejects incomplete/mixed observations and labels run-level artifact inventory across attempts. It does not estimate absent job times, physical GPU performance or critical-path dependencies. Its fixtures run on the existing PR planning job. The existing final report's aggregation remains available on manual qualification. The observed 838s reporting queue delay is historical avoidable exposure, not a promised saving on the next run. Validate the skipped report and retained lane outputs on exact-head PR CI; manually exercise the opt-in report and compare matched capture originals before claiming performance qualification.
+
+Reconciled with main `7e960ebfe4c8b241e65a2105eb07133180676d49` (including #785 automatic DEV capture and newer camera-batch/animation and provenance checks). The previous PR run 52911676866 failed WebGL 2 camera-batch exact PNG equivalence; its ordinary engine witnesses and WebGPU camera batch passed. Exact-head post-reconciliation qualification is pending; no pixel gate was relaxed.
