@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 import numpy as np
 from . import houses_things as things
-from .houses_snow import FLOWN, SNOW, cut, drifts, lumps, noise, pillow, roof_snow, smooth
+from .houses_snow import FLOWN, SNOW, cut, drifts, lumps, noise, pillow, roof_snow, sheet, smooth
 from .kit import Part
 
 BOARDS, TIMBER = "painted-boards", "timber"
@@ -789,7 +789,7 @@ def greenland_red(k):
         vents(k, (-2.4, 2.2), .75); dish(k, 3.4, 3.6); oil_tank(k, -.2)
     with face(k, b, "B"):
         things.hatch(k, 2.0, .62); things.gas(k, -2.35, .05); things.grille(k, -2.5, 3.3)
-    lie = drifts(k, [(-3.2, -4.1, 3.2, 4.1), (3.2, -.5, 5.4, 3.5)], (-1, .35), .75, 1.2,
+    lie = drifts(k, [(-3.2, -4.1, 3.2, 4.1), (3.2, -.5, 5.4, 3.5)], (-1, .35), .75, 1.0,
         [([(4.1, -4.8), (4.9, -5.0), (5.1, -5.8)], .55), ([(4.55, -2.5), (5.0, -3.7), (5.3, -4.9)], .45)], [([(3.72, -2.75), (3.8, -1.5)], .75, .62)])
     lumps(k, lie, [(3.9, -2.9), (4.0, -1.2)], .45, 9, "fall")
     things.sled(k, .2, max(lie(.2, 5.3), 0) + .05, 5.3, 4)
@@ -803,7 +803,7 @@ def greenland_blue(k):
             "L": [Win(-3.0, .9, 1.05, 1.2, 2, 2), Win(0, 1.15, .65, .8, 1, 1, curtain=1), Win(2.7, .9, 1.05, 1.2, 2, 2, curtain=.5)],
             "F": [Win(-1.5, .85, 1.05, 1.25, 2, 2), Win(1.5, .85, 1.05, 1.25, 2, 2, curtain=.5), Win(0, 3.2, 1.0, 1.1, 2, 2)],
             "B": [Win(0, .85, 1.7, 1.25, 3, 2, curtain=.35), Win(-.75, 3.25, .7, 1.0, 2, 2), Win(.75, 3.25, .7, 1.0, 2, 2, curtain=1)]},
-            plinth=ROUGH, snow=(.22, .45, 1.0), melt=((-.55, -1.6, .5),), gutter=True, weather="RB", slides=((-1, -3.4, -1.3, 1.6),), ice=(.35, .6))
+            plinth=ROUGH, snow=(.22, .62, 1.0), melt=((-.55, -1.6, .5),), gutter=True, weather="RB", slides=((-1, -3.4, -1.3, 1.6), (1, 1.9, 3.7, 2.2)), ice=(.35, .6))
         block(k, b); chimney(k, -.55, -1.6, b.ridge + .75, b.ridge - 1.3)
         with face(k, b, "L"):
             oil_tank(k, 1.3); dish(k, -1.6, 3.4); things.grille(k, .9, 3.4)
@@ -820,7 +820,7 @@ def greenland_blue(k):
         block(k, p, "porch")
         with face(k, p, "L"):
             entrance(k, -.1, 1.45, "out", 1.6, 1.1, "h"); lamp(k, .62, 3.4); things.scraper(k, -.72, 1.43, .85)
-    lie = drifts(k, [(-4.4, -3.1, 4.4, 3.1), (-1.15, -4.8, 1.15, -3)], (.45, -1), .85, 1.35, [([(-4.4, -3.75), (-5.3, -4.0), (-6.0, -5.0)], .55)],
+    lie = drifts(k, [(-4.4, -3.1, 4.4, 3.1), (-1.15, -4.8, 1.15, -3)], (.45, -1), .85, 1.1, [([(-4.4, -3.75), (-5.2, -4.0), (-5.7, -4.6)], .55)],
         [([(-3.1, 3.75), (-1.5, 3.8)], .75, .6)])
     lumps(k, lie, [(-3.2, 3.9), (-1.4, 3.9)], .45, 8, "fall")
 
@@ -849,8 +849,8 @@ def greenland_yellow(k):
             block(k, s, "shed")
             with face(k, s, "B"):
                 entrance(k, -1.2, 1.1, "out", 1.1, .5, "", flight=1.0); things.gas(k, .9, .05)
-        lie = drifts(k, [(-3.3, -4.2, 3.3, 4.2), (-5.2, -3.5, -3.2, .1)], (1, .35), .75, 1.35,
-            [([(-4.3, -4.95), (-5.6, -5.2), (-6.3, -6.0)], .55), ([(-4.5, 2.2), (-4.7, 3.4), (-5.4, 4.6)], .45)], [([(3.95, 1.8), (3.95, 3.1)], .72, .6)])
+        lie = drifts(k, [(-3.3, -4.2, 3.3, 4.2), (-5.2, -3.5, -3.2, .1)], (1, .35), .75, 1.1,
+            [([(-4.3, -4.95), (-5.0, -5.1), (-5.5, -5.6)], .55), ([(-4.5, 2.2), (-4.7, 3.4), (-5.4, 4.6)], .45)], [([(3.95, 1.8), (3.95, 3.1)], .72, .6)])
         lumps(k, lie, [(4.05, 1.7), (4.05, 3.2)], .4, 9, "fall")
     with k.at((.2, 0, -1.55)):                                       # dormer, its floor inside the roof
         d = replace(b, w=2.0, l=3.0, floor=4.35, eave=1.8, pitch=40, over=.18, gable=.2, walls="FRL", ends="F", plinth=None, melt=(), slides=(), weather="F", ice=(.3, .3),
@@ -894,7 +894,7 @@ def greenland_green(k):
         things.hatch(k, -2.1, .7, tint=(.20, .30, .23)); things.meter(k, -2.55, 2.75, 4.05, .9); things.antlers(k, 0, 3.7)
     with face(k, b, "L"):
         oil_tank(k, -.45, 0, 1.4, (.50, .47, .40)); things.grille(k, 2.4, 3.5)
-    lie = drifts(k, [(-3, -3.8, 3, 3.8), (3, -.75, 5.2, 2.95)], (-1, .3), .85, 1.2, [([(-.9, -7.3), (-.7, -7.9), (-.4, -8.5)], .55)], [([(3.6, -3.2), (3.6, -1.9)], .72, .62)])
+    lie = drifts(k, [(-3, -3.8, 3, 3.8), (3, -.75, 5.2, 2.95)], (-1, .3), .85, 1.05, [([(-.9, -7.3), (-.7, -7.9), (-.4, -8.5)], .55)], [([(3.6, -3.2), (3.6, -1.9)], .72, .62)])
     lumps(k, lie, [(3.7, -3.3), (3.75, -1.7)], .45, 9, "fall")
     with face(k, b, "F"):
         with k.at((0, 0, 0), 90):                                   # shed roof: the slope that looks away from the wall
@@ -976,7 +976,7 @@ def greenland_large(k):
                 k.rail([(s * 1.5, top - .02, .12), (s * 1.5, top - .02, 1.45), (s * 1.5, 0, 1.45 + 5.9 * run)], 1.0, 1.4, "metal", STEEL, .3, 2)
                 lamp(k, s * 1.35, top + 2.25)
             hood(k, 0, top + 2.68, 3.0, 1.25, c); things.sign(k, -1.72, top + 1.5, .52, .74)
-    lie = drifts(k, [(-8, -4.5, 8, 4.5), (-2.2, -5.55, 2.2, -4)], (-.45, 1), 1.0, 1.7,
+    lie = drifts(k, [(-8, -4.5, 8, 4.5), (-2.2, -5.55, 2.2, -4)], (-.45, 1), 1.0, 1.4,
         [([(0, -8.6), (.1, -9.6), (.6, -10.6)], .9), ([(-2.6, 5.35), (-3.6, 5.7), (-4.6, 6.8)], .5), ([(8.75, -5.9), (8.3, -7.4)], .5)], [([(4.1, -5.3), (6.0, -5.3)], .95, .85)])
     lumps(k, lie, [(3.9, -5.5), (6.3, -5.5)], .55, 14, "fall", .2)
 
@@ -1132,18 +1132,21 @@ def spire(k, half, y, apex, tint, eave=.32, wear=.3, wind=(1, 0)):
     r = prof(0); k.poly(q(r + (.02 if d == 0 else 0), y)[::-1], BOARDS, WHITE, .2)
     hips = (.13, .17, .22, .5, .985)
     for c in range(4 if d == 0 else 0):
-        k.pipe([q(prof(t) + .02, y + H * t + .01)[c] for t in hips], .038, "metal", (.36, .37, .39), .6, 6)
+        k.pipe([q(prof(t) + .02, y + H * t + .01)[c] for t in hips], .026, "metal", (.58, .59, .60), .5, 6)
     out = ((1, 0, 0), (0, 0, -1), (-1, 0, 0), (0, 0, 1)); w = np.array((wind[0], 0, wind[1])) / np.hypot(*wind)
-    T, U = np.meshgrid(np.linspace(-.004, .72, 76) if d == 0 else (-.004, .02, .08, .15, .24, .33, .45) if d == 1 else (-.004, .06, .16, .30), np.linspace(0, 1, (21, 5, 3)[d]), indexing="ij")
+    # the steep faces shed everything; only the flared foot holds snow, thinning out to nothing where it steepens
+    T, U = np.meshgrid(np.linspace(-.004, .19, 34) if d == 0 else (-.004, .02, .06, .11, .16) if d == 1 else (-.004, .05, .14), np.linspace(0, 1, (41, 7, 3)[d]), indexing="ij")
+    rr = np.interp(np.maximum(T, 0), ts, [prof(t) for t in ts]) + .035
     for j, o in enumerate(out):
-        face_, lee = np.array(o, float), -float(np.dot(o, w))
-        g = .84 - 3.1 * np.maximum(T, 0) ** .75 + .34 * lee + 1.5 * (noise(k, f"sp{j}", T * 13, U * 1.7 + j) - .5) + .28 * (noise(k, f"sq{j}", T * 40, U * 5) - .5)
-        g = np.minimum(g, np.minimum(U, 1 - U) * 9 + .1 - .5 * T); deep = np.where(T < .16, .15 - .55 * T, .05)
-        h = deep * (.3 + .7 * np.tanh(3 * np.maximum(g, 0))) * (.7 + .6 * noise(k, f"sr{j}", T * 20, U * 4)); h = np.where(T < 0, -.03, h)
-        rr = np.vectorize(prof)(np.maximum(T, 0)) + .035; a, b = (np.array([q(1, 0)[(j + x) % 4] * (1, 0, 1) for x in (0, 1)]))
+        face_, lee = np.array(o, float), -float(np.dot(o, w)); ragged = noise(k, f"sp{j}", U * 3.2, T * 0) - .5, noise(k, f"sq{j}", U * 11, T * 18) - .5
+        g = (.088 + .022 * lee + .06 * ragged[0] + (.035 * ragged[1] if d == 0 else 0) - T) * 12
+        h = (.13 - .6 * np.clip(T, 0, .16)) * smooth(-.05, .95, g) * (.7 + .6 * noise(k, f"sr{j}", T * 20, U * 4)) + .008; h = np.where(T < 0, -.03, h)
+        a, b = (np.array([q(1, 0)[(j + x) % 4] * (1, 0, 1) for x in (0, 1)]))
         def lay(h):
-            p = (a + (b - a) * U[..., None]) * rr[..., None] + face_ * (h * .8)[..., None]; p[..., 1] += y + H * np.maximum(T, 0) + .02 + h * np.where(T < .16, .9, .45); return p
+            p = (a + (b - a) * U[..., None]) * rr[..., None] + face_ * (h * .5)[..., None]; p[..., 1] += y + H * np.maximum(T, 0) + .02 + h * .9; return p
         cut(k, lay(h), lay(h * 0 - .06), g)
+    if d:
+        return
     for (x0, z0), (x1, z1) in (((r, r), (r, -r)), ((r, -r), (-r, -r)), ((-r, -r), (-r, r))):
         k.icicles((x0, y + .01, z0), (x1, y + .01, z1), .45, f"spire{x0:.1f}{z0:.1f}", .09, .45)
 
@@ -1157,6 +1160,10 @@ def lucarne(k, r, y, w=.46, h=.62, white=WHITE, slate=SLATE):
     for s in (-1, 1):
         k.beam((s * (a + .10), y + h - .13, (z0 + z1) / 2 - .05), (0, y + h + t + .03, (z0 + z1) / 2 - .05), z1 - z0 + .1, .045, "roofing", slate, .3, up=(s * t, a, 0), caps=k.detail == 0)
     if k.detail == 0:
+        # snow on its little roof, heaped against the face of the spire behind it
+        X, Z = np.meshgrid(np.linspace(-1, 1, 15), np.linspace(1, 0, 8)); X, Z = X * (a + .07), Z * (z1 - z0 - .12) + z0 - .06
+        th = np.sqrt(np.clip(1 - (X / (a + .07)) ** 4, 0, 1)) * (.035 + .16 * smooth(z0 + .25, z1 - .3, Z)) * smooth(z0 - .08, z0 + .05, Z) * (.7 + .6 * noise(k, f"lu{r:.2f}", X * 5 + 9, Z * 4 + 90))
+        sheet(k, np.stack([X, y + h + t + .055 - np.sqrt(X * X + .0015) * t / a + th - .02, Z], -1))
         k.panel((a - .09, y + .08, z0 - .004), (-a + .09, y + .08, z0 - .004), (a - .09, y + h, z0 - .004), BOARDS, (.16, .16, .16), .3)
         for i in range(5):
             k.box((0, y + .13 + i * .10, z0 - .015), (w - .17, .03, .05), BOARDS, tuple(x * .8 for x in white), .35)
