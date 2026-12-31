@@ -100,7 +100,7 @@ export class World {
     scene.fogNode = finished();
     shadeEverything(renderer);
     this.sky = skyMaterial(renderer, false, this.light.sun, false, this.light.night);
-    this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = -1;
+    this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = 10;
     scene.environment = skyLight(renderer, this.dome.geometry, this.light); scene.environmentIntensity = this.light.ambient;
     scene.add(this.dome);
 
@@ -130,6 +130,8 @@ export class World {
   }
   /** Metres from the edge of the ice; below zero over water. */
   private inland(x: number, z: number, spot = this.course.nearest(x, z)) { return this.setting.openSea ? -99 : spot.far - (spot.far < 40 ? this.course.bank(spot.s, spot.side).edge : this.course.SHORE) + (this.wave(x, z, 0.06) - 0.5) * 1.6 * (1 - this.setting.quay(spot.s, spot.side)); }
+  /** Metres to where the pack ice sinks into the sea on its far side, in an uneven line; below zero on the ice. See `rim` in `packIce`. */
+  private beyond(x: number, z: number) { if (this.setting.openSea) return -99; const side = Math.min(x + 188, 187 - x, z + 152, 143 - z); return side > 60 ? -99 : Math.max(16 - side - (this.wave(x, z, 0.013) - 0.62) * 40, 7 - side * 0.5); }
   /** Height of the snow; `rim` is lower where the pack ice ends. */
   private ground(x: number, z: number, rim = 1, spot = this.course.nearest(x, z), d = this.inland(x, z, spot)) {
     if (this.setting.openSea) return 0;
@@ -196,7 +198,7 @@ export class World {
   private async shore(): Promise<Shore> {
     const W = 384, H = 304, K = 4, x = -188, z = -152, w = 375, h = 295, far = 7, line = 1.2, { open } = this.course, rough = new Float32Array(W * H * 2), data = new Uint8Array(W * H * K * K * 4);
     for (let j = 0, n = 0; j < H; j++, await breathe()) for (let i = 0; i < W; i++, n += 2) {
-      const px = x + ((i + 0.5) / W) * w, pz = z + ((j + 0.5) / H) * h; let d = -this.inland(px, pz); rough[n + 1] = Math.max(0, Math.min(1, d / far)) * 255;
+      const px = x + ((i + 0.5) / W) * w, pz = z + ((j + 0.5) / H) * h; let d = Math.max(-this.inland(px, pz), this.beyond(px, pz)); rough[n + 1] = Math.max(0, Math.min(1, d / far)) * 255;
       if (d > 0 || this.setting.openSea) for (const o of this.course.GROWLERS) d = Math.min(d, Math.hypot(o.x - px, o.z - pz) - o.radius * 0.95);
       if (d > 0) for (const r of this.course.RAMPS) { const { along, across } = onRamp(r, px, pz); d = Math.min(d, Math.hypot(Math.max(0, Math.abs(along) - RAMP.half * 0.95), Math.max(0, Math.abs(across) - RAMP.wide * 0.95))); }
       rough[n] = Math.max(0, Math.min(1, d / far)) * 255;

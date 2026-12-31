@@ -4,13 +4,13 @@
  * lamps that matter most to the camera take turns in a few fixed lights. Scenes without lamps know nothing of this, and nor do their programs.
  */
 import {
-  AddEquation, BackSide, BufferAttribute, Color, CustomBlending, CylinderGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcColorFactor, SpotLight, Vector2, Vector3, Vector4, ZeroFactor,
+  AddEquation, BackSide, BufferAttribute, Color, CustomBlending, CylinderGeometry, Data3DTexture, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, OneFactor, OneMinusSrcColorFactor, RedFormat, RepeatWrapping, SpotLight, Vector2, Vector3, Vector4, ZeroFactor,
   type Matrix4, type Object3D, type Scene,
 } from 'three';
 import ClusteredLightsNode from 'three/examples/jsm/tsl/lighting/ClusteredLightsNode.js';
 import { LightsNode, NodeMaterial, type Node, type NodeBuilder, type UniformArrayNode, type WebGPURenderer } from 'three/webgpu';
 import {
-  attribute, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, directPointLight, exp, float, Fn, If, length, Loop, max, min, mx_noise_float, normalize, positionGeometry, positionView, positionWorld, screenCoordinate, select, smoothstep, sqrt, uniform, uniformArray, varying, vec2, vec3, vec4, viewportSize, viewZToPerspectiveDepth,
+  attribute, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, directPointLight, exp, float, Fn, If, length, Loop, max, min, normalize, positionGeometry, positionView, positionWorld, screenCoordinate, select, smoothstep, sqrt, texture3D, uniform, uniformArray, varying, vec2, vec3, vec4, viewportSize, viewZToPerspectiveDepth,
 } from 'three/tsl';
 import { shownOf } from './film.ts';
 import { noteSky } from './picture.ts';
@@ -181,6 +181,25 @@ class Glints {
 }
 const to = new Vector3();
 
+/** Soft noise in space, from -1 to 1 with a bump in each unit, that comes again after `CELLS`. As a picture it costs a beam one look, and not the work of eight corners at each step. */
+const CELLS = 8;
+let drifts: Data3DTexture | undefined;
+function noiseInSpace() {
+  if (drifts) return drifts;
+  const FINE = 8, size = CELLS * FINE, data = new Uint8Array(size ** 3), ways = new Float32Array(CELLS ** 3 * 3), ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10); let seed = 8191; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < ways.length; n += 3) { const z = random() * 2 - 1, a = random() * Math.PI * 2, r = Math.sqrt(1 - z * z); ways[n] = Math.cos(a) * r; ways[n + 1] = Math.sin(a) * r; ways[n + 2] = z; }
+  for (let k = 0, n = 0; k < size; k++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++, n++) {
+    const at = [i / FINE, j / FINE, k / FINE] as const, low = at.map(Math.floor) as [number, number, number], d = at.map((v, c) => v - low[c]!) as [number, number, number], e = d.map(ease); let sum = 0;
+    for (let c = 0; c < 8; c++) {
+      const x = c & 1, y = (c >> 1) & 1, z = c >> 2, w = (((low[2] + z) % CELLS) * CELLS + ((low[1] + y) % CELLS)) * CELLS + ((low[0] + x) % CELLS);
+      sum += (ways[w * 3]! * (d[0] - x) + ways[w * 3 + 1]! * (d[1] - y) + ways[w * 3 + 2]! * (d[2] - z)) * (x ? e[0]! : 1 - e[0]!) * (y ? e[1]! : 1 - e[1]!) * (z ? e[2]! : 1 - e[2]!);
+    }
+    data[n] = Math.max(0, Math.min(255, Math.round(128 + sum * 1.35 * 127)));
+  }
+  const t = drifts = new Data3DTexture(data, size, size, size); t.format = RedFormat; t.minFilter = t.magFilter = LinearFilter; t.wrapS = t.wrapT = t.wrapR = RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+}
+const drift = (p: Node) => (texture3D(noiseInSpace(), (p as Vec3).div(CELLS)).level(float(0)) as unknown as Vec4).r.mul(255 / 127).sub(128 / 127) as Float;
+
 /** Steps through the beam on each look. */
 const STEPS = 12;
 /** Light that the crystals in the air throw back out of a beam. One shape for all beams; the light is added up on the way of the look through it. */
@@ -213,7 +232,7 @@ class Beams {
         Loop(STEPS, ({ i }: { i: Node }) => {
           const p = cameraPosition.add(look.mul(start.add(step.mul(float(i as Node<'int'>).add(jitter))))).toVar(), q = p.sub(tip).toVar(), s = q.dot(line).max(0.02).toVar(), off = length(q.sub(line.mul(s))).div(s.mul(open).add(0.05)).toVar();
           // Thin mist drifts through it.
-          const air = mx_noise_float(p.mul(0.11).add(vec3(this.time.mul(0.05), 0, this.time.mul(0.03)))) as unknown as Float, fine = mx_noise_float(p.mul(0.37).sub(vec3(this.time.mul(0.09), this.time.mul(0.04), 0))) as unknown as Float;
+          const air = drift(p.mul(0.11).add(vec3(this.time.mul(0.05), 0, this.time.mul(0.03)))), fine = drift(p.mul(0.37).sub(vec3(this.time.mul(0.09), this.time.mul(0.04), 0)));
           const mist = air.mul(0.75).add(fine.mul(0.35)).add(0.7).max(0.12), end = s.div(long).clamp(0, 1).toVar();
           sum.addAssign(exp(off.mul(off).mul(-3.4)).mul(off.oneMinus().max(0).mul(3).min(1)).mul(mist).mul(end.mul(end).oneMinus()).div(s.mul(s).mul(open).add(s.mul(0.35)).add(0.6)));
         });

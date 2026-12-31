@@ -31,6 +31,9 @@ export const LEFT_OUT = {
   platform_jackup: { under: 14.5, boxes: [[-28, -20, -7, 1], [-7, 1, -26, -18]] },
 };
 
+/** Large parts with much behind them. Their distance is drawn first, so that what they hide costs nothing; see objects.js. */
+export const SCREENS = new Set(['platform_gravity', 'platform_jackup', 'platform_wellhead', 'supply_ship', 'icebreaker']);
+
 /**
  * Landscapes that get Factory objects. `view`: the module in games/ice-race/src/view that builds it; its import of a module named `...-objects.ts` is replaced.
  * `course`: which trial or course it belongs to, only to say so when it starts.

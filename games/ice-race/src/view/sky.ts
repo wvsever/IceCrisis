@@ -1,5 +1,5 @@
 import { BackSide, HalfFloatType, LinearFilter, NoBlending, RenderTarget, RGFormat, type Texture, type Vector3 } from 'three';
-import { exp, float, Fn, fwidth, hash, If, length, max, mix, mx_fractal_noise_float, normalize, positionLocal, pow, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraProjectionMatrix, exp, float, Fn, fwidth, hash, If, length, max, mix, modelViewMatrix, mx_fractal_noise_float, normalize, positionLocal, pow, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type Node, type WebGPURenderer } from 'three/webgpu';
 import { horizon, shownOf } from './film.ts';
 import type { Aurora } from './aurora.ts';
@@ -66,6 +66,8 @@ const stars = (at: Vec2, point: Float, time: Node) => {
 export function skyMaterial(renderer: WebGPURenderer, lights = false, sun: Vector3 = DAY.sun, own = sun !== DAY.sun, night?: Night): { material: NodeMaterial; time: { value: number }; veil: Aurora | null } {
   const time = uniform(0), material = new NodeMaterial(), map = clouds(renderer, sun), veil = night?.veil?.(renderer) ?? null;
   material.name = 'sky'; material.side = BackSide; material.depthWrite = false; material.fog = false; material.lights = false;
+  // As far away as can be. The picture draws it after all that is solid, and so nothing of it is worked out where something stands in front.
+  if (!lights) material.vertexNode = Fn(() => { const p = cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(positionLocal, 1)).toVar(); return vec4(p.xy, p.w, p.w); })();
   material.fragmentNode = Fn(() => {
     const n = normalize(positionLocal.toVarying()).toVar(), h = max(n.y, 0).toVar(), ahead = n.dot(own ? vec3(sun.x, sun.y, sun.z) : NOW.sun).toVar(), s = max(ahead, 0).toVar();
     // Pale over the horizon, deep blue overhead, and paler again around the sun.

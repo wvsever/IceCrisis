@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PASSAGE, SHIP } from '../src/sim/passage.ts';
-import { beam, Clock, fairway, PIECES, powerAt, scatter } from '../src/view/brash.ts';
+import { beam, Clock, fairway, PIECES, powerAt, scatter, STEP } from '../src/view/brash.ts';
 
 const water = await fairway(PASSAGE), all = scatter(PASSAGE, water, PIECES.webgpu), pieces = Array.from({ length: PIECES.webgpu }, (_, n) => ({ x: all[n * 4]!, z: all[n * 4 + 1]!, size: all[n * 4 + 2]!, kind: all[n * 4 + 3]! })), found = pieces.filter((p) => p.size > 0);
 
@@ -37,11 +37,11 @@ describe('the map of the open water', () => {
 
 describe('the clock of the ice', () => {
   it('takes even steps at any speed, and no more than it can', () => {
-    for (const fps of [30, 60, 144]) { const c = new Clock(); let steps = 0; c.next(0, 0); for (let n = 1; n <= fps * 10; n++) { steps += c.next((n / fps) * 60, 1 / fps); expect(c.part).toBeGreaterThanOrEqual(0); expect(c.part).toBeLessThanOrEqual(1); } expect(Math.abs(steps - 600)).toBeLessThanOrEqual(1); }
+    for (const fps of [30, 60, 144]) { const c = new Clock(); let steps = 0; c.next(0, 0); for (let n = 1; n <= fps * 10; n++) { steps += c.next((n / fps) * 60, 1 / fps); expect(c.part).toBeGreaterThanOrEqual(0); expect(c.part).toBeLessThanOrEqual(1); } expect(Math.abs(steps - 10 / STEP)).toBeLessThanOrEqual(1); }
     const c = new Clock(); c.next(0, 0); expect(c.next(60, 0.25)).toBeLessThanOrEqual(4);
   });
   it('begins anew when the time is set, and stands still in a still picture', () => {
-    const c = new Clock(); expect(c.next(720, 0)).toBe(-1); expect(c.next(720, 0)).toBe(0); expect(c.next(5000, 0)).toBe(-1); expect(c.next(-180, 1 / 60)).toBe(-1); expect(c.next(-179, 1 / 60)).toBe(1);
+    const c = new Clock(); expect(c.next(720, 0)).toBe(-1); expect(c.next(720, 0)).toBe(0); expect(c.next(5000, 0)).toBe(-1); expect(c.next(-180, 1 / 60)).toBe(-1); expect(c.next(-178, STEP)).toBe(1);
   });
 });
 

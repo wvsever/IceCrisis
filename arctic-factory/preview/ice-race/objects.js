@@ -1,17 +1,19 @@
 // Stands in for a module such as games/ice-race/src/view/harbour-objects.ts: the same things at the same places, but as Factory objects.
-import { BufferAttribute, Color, DoubleSide, Group, LoadingManager, LOD, Matrix4, Mesh, Vector3 } from 'three/webgpu';
-import { uniform, attribute, cameraPosition, cameraViewMatrix, float, mix, modelWorldMatrixInverse, normalize, normalWorldGeometry, positionWorld, smoothstep, texture, vec3, vec4 } from 'three/tsl';
+import { BufferAttribute, Color, DoubleSide, Group, LoadingManager, LOD, Matrix4, Mesh, NodeMaterial, Vector3 } from 'three/webgpu';
+import { uniform, attribute, cameraPosition, cameraViewMatrix, context, float, mix, modelWorldMatrixInverse, normalize, normalWorldGeometry, positionWorld, smoothstep, texture, vec3, vec4 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createNoiseTexture } from '../../runtime/src/noise.js';
 import { createStructureMaterial, createSurfaceTextures, normalizeSurfaces, STRUCTURE_MATERIAL } from '../../runtime/src/structure.js';
 import { parseLodNode, projectedErrorPixels } from '../../runtime/src/lod.js';
-import { LEFT_OUT } from './parts.js';
+import { LEFT_OUT, SCREENS } from './parts.js';
 
 /** Window light in cd/m2 times this gives light in the game, whose sun is not measured in lux. */
 const LAMPS = 1 / 420;
 /** Numbers of surfaces, and the least light behind glass at dusk, of 255: a bridge has its instruments, an empty room the light from the corridor. */
 const GLASS = 9, SNOW = 10, ICE = 11, FAINT = 28;
 const AT_REST = new Matrix4();
+/** Two programs give a corner exactly the same place on the screen only when both ask for that. */
+const EXACT = context({ invariant: true });
 const HALF_TURN = new Matrix4().makeRotationY(Math.PI);
 
 /** What the Factory's landscape gives its structures, here made from the noise alone so that the snow has the colour of the game's. What `sails` takes its patterns along. */
@@ -75,7 +77,9 @@ export async function open(source, PARTS, { lamps = 0, sails = [] } = {}) {
   // A ship that moves a little looks up its shadow where it lay when that was drawn; see `Ship` in the game's slalom.ts. A landscape with things that sail does without: its surfaces already hand over as much from corner to pixel as a graphics card takes.
   const rest = uniform(new Matrix4()).onObjectUpdate(({ object }) => object.userData.rest ?? AT_REST);
   const surfaces = await createSurfaceTextures(normalizeSurfaces(source.surfaces), path => images.get(path), 8), noise = createNoiseTexture();
-  const [material, afloat] = [false, true].map(own => { if (own && !sails.length) return null; const m = createStructureMaterial(surfaces, shared(noise, own)); m.userData.exposure.value = LAMPS * (lamps || 1); if (!sails.length) m.receivedShadowPositionNode = rest.mul(vec4(positionWorld, 1)).xyz; return m; });
+  const [material, afloat] = [false, true].map(own => { if (own && !sails.length) return null; const m = createStructureMaterial(surfaces, shared(noise, own)); m.userData.exposure.value = LAMPS * (lamps || 1); m.contextNode = EXACT; if (!sails.length) m.receivedShadowPositionNode = rest.mul(vec4(positionWorld, 1)).xyz; return m; });
+  // Only how far away it is. Drawn before all else, it keeps the card from working out what stands behind it: the beams of a platform or the decks of a ship hide many others, and water.
+  const screen = new NodeMaterial(); screen.name = 'screen'; screen.colorWrite = false; screen.fog = screen.lights = false; screen.contextNode = EXACT;
   for (const scene of scenes) {
     scene.updateMatrixWorld(true);
     scene.traverse(node => {
@@ -96,7 +100,9 @@ export async function open(source, PARTS, { lamps = 0, sails = [] } = {}) {
         const part = PARTS[thing][n % PARTS[thing].length], lod = new LOD(); lod.autoUpdate = false;
         parts.get(part).forEach((meshes, level) => {
           const g = new Group(); g.visible = level === 0;
-          for (const [geometry, own] of meshes) { const m = new Mesh(geometry, sails.includes(thing) ? afloat : material); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.matrix.copy(own); g.add(m); }
+          for (const [geometry, own] of meshes) { const m = new Mesh(geometry, sails.includes(thing) ? afloat : material); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.matrix.copy(own); g.add(m);
+            if (SCREENS.has(part)) { const first = new Mesh(geometry, screen); first.renderOrder = -1; first.userData.mirrored = false; first.matrixAutoUpdate = false; first.matrix.copy(own); g.add(first); }
+          }
           lod.levels.push({ object: g, distance: 0, hysteresis: 0 }); lod.add(g);
         });
         matrix.decompose(lod.position, lod.quaternion, lod.scale); root.add(lod);

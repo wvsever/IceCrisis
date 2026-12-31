@@ -14,7 +14,7 @@ import { onRamp, RAMP, type Course, type Obstacle } from '../sim/track.ts';
 import { turning } from '../sim/wake.ts';
 import { breathe } from './breathe.ts';
 import { clouds } from './frozen.ts';
-import { chunk, pancake, plate, smooth, value } from './ice-shapes.ts';
+import { chunk, creased, pancake, plate, smooth, value } from './ice-shapes.ts';
 import { NOW } from './light.ts';
 import { NOISE } from './noise.ts';
 import type { Ground, Traffic } from './setting.ts';
@@ -131,10 +131,10 @@ export function scatter(course: Course, water: Fairway, count: number): Float32A
 
 // ---- The clock ----
 
-/** One step of the ice, in seconds, and the most steps for one picture. */
-const STEP = 1 / 60, MOST = 4;
+/** One step of the ice, in seconds, and the most steps for one picture. The picture lies between two steps, so ice moves as smoothly as everything else. */
+export const STEP = 1 / 30; const MOST = 2;
 /** Steps after which the ice lies as if it had been there all along. */
-export const SETTLE = 90;
+export const SETTLE = 60;
 /** Decides how many steps a picture needs. After a pause, or when the time is set, the ice begins anew and settles at once. */
 export class Clock {
   /** How far the picture is between the last two steps, 0 to 1. */ part = 1;
@@ -151,21 +151,46 @@ export class Clock {
 
 // ---- The pieces ----
 
-/** All shapes with the same number of points, one row of places and one of normals for each, so all pieces are one draw. They are 1 wide and 1 high. */
+/** Every shape in three levels: whole; without its worn edge, up to 10 points wide on the screen; and only what shows from above, up to 4. That is nowhere a point off. */
+const LEVELS = 3, WIDTHS = [10, 4] as const;
+/** One row of places and one of normals for each shape, so all pieces of a level are one draw. They are 1 wide and 1 high. `many`: the points of each level. */
 function shapes() {
-  const list: BufferGeometry[] = [plate(3, 9, 0.2, true), plate(8, 7, 0.26, true), plate(21, 5, 0.24, true), plate(34, 6, 0.3, true), pancake(2), chunk(5, 0), chunk(9, 0)], many = Math.max(...list.map((g) => g.attributes.position!.count)), data = new Float32Array(many * KINDS * 2 * 4);
-  list.forEach((g, k) => {
-    // A pancake is hollow on top; the water would stand in it.
-    if (k === 4) { const a = g.attributes.position!; for (let v = 0; v < a.count; v++) if (a.getY(v) > 0) a.setY(v, 0.05 + (a.getY(v) - 0.05) * 0.35); g.computeVertexNormals(); }
-    g.computeBoundingBox(); const { min: low, max: top } = g.boundingBox!, tall = top.y - low.y, p = g.attributes.position!, n = g.attributes.normal!;
-    for (let v = 0; v < p.count; v++) { data.set([p.getX(v), (p.getY(v) - low.y) / tall, p.getZ(v)], (k * 2 * many + v) * 4); data.set([n.getX(v), n.getY(v) * tall, n.getZ(v), tall], ((k * 2 + 1) * many + v) * 4); }
-  });
-  const map = new DataTexture(data, many, KINDS * 2, RGBAFormat, FloatType); map.minFilter = map.magFilter = NearestFilter; map.needsUpdate = true;
+  const whole: BufferGeometry[] = [plate(3, 9, 0.2, true), plate(8, 7, 0.26, true), plate(21, 5, 0.24, true), plate(34, 6, 0.3, true), pancake(2), chunk(5, 0), chunk(9, 0)];
+  // A pancake is hollow on top; the water would stand in it.
+  { const g = whole[4]!, a = g.attributes.position!; for (let v = 0; v < a.count; v++) if (a.getY(v) > 0) a.setY(v, 0.05 + (a.getY(v) - 0.05) * 0.35); g.computeVertexNormals(); }
+  const all = [whole, whole.map((g, k) => (k < LUMPS ? prism(g, k === 4 ? 9 : 99, true) : g)), whole.map((g, k) => (k < LUMPS ? prism(g, 8, false) : prism(g, 4, true)))], many = all.map((list) => Math.max(...list.map((g) => g.attributes.position!.count))), wide = many[0]!, data = new Float32Array(wide * KINDS * 2 * LEVELS * 4);
+  all.forEach((list, level) => list.forEach((g, k) => {
+    // All levels of a shape lie at the same height.
+    whole[k]!.computeBoundingBox(); const { min: low, max: top } = whole[k]!.boundingBox!, tall = top.y - low.y, p = g.attributes.position!, n = g.attributes.normal!, row = (level * KINDS + k) * 2;
+    for (let v = 0; v < p.count; v++) { data.set([p.getX(v), (p.getY(v) - low.y) / tall, p.getZ(v)], (row * wide + v) * 4); data.set([n.getX(v), n.getY(v) * tall, n.getZ(v), tall], ((row + 1) * wide + v) * 4); }
+  }));
+  const map = new DataTexture(data, wide, KINDS * 2 * LEVELS, RGBAFormat, FloatType); map.minFilter = map.magFilter = NearestFilter; map.needsUpdate = true;
   return { map, many };
+}
+/** The outline of a shape as a plain slab, with at most `sides` corners, and with or without its sides. */
+function prism(g: BufferGeometry, sides: number, standing: boolean) {
+  const p = g.attributes.position!, round = new Map<string, [number, number]>(); g.computeBoundingBox(); const { min: low, max: top } = g.boundingBox!;
+  for (let v = 0; v < p.count; v++) { const x = p.getX(v), z = p.getZ(v); round.set(`${x.toFixed(4)} ${z.toFixed(4)}`, [x, z]); }
+  // The points that are farthest out, seen from above.
+  const cross = (o: readonly number[], a: readonly number[], b: readonly number[]) => (a[0]! - o[0]!) * (b[1]! - o[1]!) - (a[1]! - o[1]!) * (b[0]! - o[0]!), sorted = [...round.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (list: typeof sorted) => { const h: typeof sorted = []; for (const q of list) { while (h.length > 1 && cross(h.at(-2)!, h.at(-1)!, q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+  const rim = [...half(sorted), ...half([...sorted].reverse())];
+  const area = () => rim.reduce((sum, a, n) => { const b = rim[(n + 1) % rim.length]!; return sum + a[0] * b[1] - a[1] * b[0]; }, 0), full = area();
+  // Corners that change the outline least go first.
+  while (rim.length > sides) { let least = Infinity, at = 0; rim.forEach((q, n) => { const c = Math.abs(cross(rim.at(n - 1)!, q, rim[(n + 1) % rim.length]!)); if (c < least) { least = c; at = n; } }); rim.splice(at, 1); }
+  // What they took along is given back, so that ice far away covers as much water.
+  const k = Math.sqrt(full / area()); for (const q of rim) { q[0] *= k; q[1] *= k; }
+  const at: number[] = [], up = top.y * 0.85 + low.y * 0.15; rim.forEach((a, n) => {
+    const b = rim[(n + 1) % rim.length]!; at.push(0, top.y, 0, b[0], up, b[1], a[0], up, a[1]);
+    if (standing) at.push(a[0], up, a[1], b[0], up, b[1], a[0] * 0.94, low.y, a[1] * 0.94, b[0], up, b[1], b[0] * 0.94, low.y, b[1] * 0.94, a[0] * 0.94, low.y, a[1] * 0.94);
+  });
+  const made = new BufferGeometry(); made.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); return creased(made, 0.65);
 }
 
 /** Squares in which a piece looks for others. None is wider than one. */
 const CELL = LARGEST, ACROSS = Math.ceil(LAND.w / CELL), DOWN = Math.ceil(LAND.h / CELL);
+/** Nearly all pieces are far smaller, and have squares of their own, so that each finds a handful of others and not a hundred. A large one takes no notice of them: they give way. */
+const FINE = 0.64, FINE_ACROSS = Math.ceil(LAND.w / FINE), FINE_DOWN = Math.ceil(LAND.h / FINE), SQUARES = ACROSS * DOWN;
 const BOATS = 8, FLOES = 8;
 
 export class Brash {
@@ -199,12 +224,13 @@ export class Brash {
     })().compute(count)];
 
     // The first piece in each square, and for each piece the next one in the same square; one more than the number of the piece, and 0 for none.
-    const heads = instancedArray(neighbours ? ACROSS * DOWN : 1, 'uint'), nexts = instancedArray(neighbours ? count : 1, 'uint'), firsts = read(heads, 'uint'), others = read(nexts, 'uint'); const atomic = (storage(heads.value, 'uint') as unknown as { toAtomic(): unknown }).toAtomic();
-    const square = (p: Vec2) => p.sub(vec2(LAND.x, LAND.z)).div(CELL).floor().clamp(vec2(0), vec2(ACROSS - 1, DOWN - 1));
+    const heads = instancedArray(neighbours ? SQUARES + FINE_ACROSS * FINE_DOWN : 1, 'uint'), nexts = instancedArray(neighbours ? count : 1, 'uint'), firsts = read(heads, 'uint'), others = read(nexts, 'uint'); const atomic = (storage(heads.value, 'uint') as unknown as { toAtomic(): unknown }).toAtomic();
+    const square = (p: Vec2, fine: boolean) => p.sub(vec2(LAND.x, LAND.z)).div(fine ? FINE : CELL).floor().clamp(vec2(0), fine ? vec2(FINE_ACROSS - 1, FINE_DOWN - 1) : vec2(ACROSS - 1, DOWN - 1));
+    const numbered = (q: Vec2, fine: boolean) => uint(fine ? q.y.mul(FINE_ACROSS).add(q.x).add(SQUARES) : q.y.mul(ACROSS).add(q.x));
     const sort = !neighbours ? [] : [
-      Fn(() => { atomicStore(one<'uint'>(atomic, instanceIndex), uint(0)); })().compute(ACROSS * DOWN),
+      Fn(() => { atomicStore(one<'uint'>(atomic, instanceIndex), uint(0)); })().compute(SQUARES + FINE_ACROSS * FINE_DOWN),
       Fn(() => {
-        const p = one<'vec4'>(at, instanceIndex).toVar(), q = square(p.xy as Vec2).toVar(), cell = uint(q.y.mul(ACROSS).add(q.x)).toVar();
+        const p = one<'vec4'>(at, instanceIndex).toVar(), cell = select(one<'vec4'>(ownRead, instanceIndex).z.lessThan(FINE), numbered(square(p.xy as Vec2, true).toVar() as Vec2, true), numbered(square(p.xy as Vec2, false).toVar() as Vec2, false)).toVar();
         one<'vec4'>(was, instanceIndex).assign(p);
         one<'uint'>(nexts, instanceIndex).assign(atomicExchange(one<'uint'>(atomic, cell), uint(instanceIndex.add(uint(1)))));
       })().compute(count),
@@ -221,7 +247,7 @@ export class Brash {
       // The ship. What is close to its side goes along with it; what gets far under it dives and comes up again behind it.
       const q = fromShip(p as Vec2).toVar(), h = hull(q as Vec2).toVar(), ahead = SAILING.at.zw, right = vec2(ahead.y.negate(), ahead.x), under = smoothstep(1, 2.4, h.x.negate().add(size.mul(0.3))).toVar();
       const out = ahead.mul(h.y).add(right.mul(h.z)).toVar(), near = r.sub(h.x).toVar(), pace = SAILING.power;
-      If(near.greaterThan(0), () => { shift.addAssign(out.mul(near).mul(under.oneMinus()).mul(0.22)); stir.assign(max(stir, pace.mul(0.6))); });
+      If(near.greaterThan(0), () => { shift.addAssign(out.mul(near).mul(under.oneMinus()).mul(0.39)); stir.assign(max(stir, pace.mul(0.6))); });
       const beside = smoothstep(3.2, 0.2, h.x).mul(pace).toVar(); want.addAssign(ahead.mul(beside.mul(0.3))); stir.assign(max(stir, beside.mul(smoothstep(8, 34, q.x)).mul(0.75)));
       // The two screws push the ice back and apart.
       const aft = q.x.negate().sub(SHIP.long).toVar(), jet = exp(max(aft, 0).div(-13)).mul(smoothstep(-2, 1.5, aft)).mul(exp(pow(abs(q.y).sub(4.4).div(3.6), 2).negate())).mul(pace).toVar();
@@ -233,36 +259,43 @@ export class Brash {
         If(b.w.greaterThan(0).and(dot(d, d).lessThan(400)), () => {
           const way = vec2(sin(b.z), cos(b.z)).toVar(), along = d.dot(way).toVar(), across = d.y.mul(way.x).sub(d.x.mul(way.y)).negate().toVar(), fast = s.z;
           const to = d.sub(way.mul(along.clamp(-1.7, 1.7))).toVar(), far = max(length(to), 1e-3).toVar(), n = to.div(far).toVar(), deep = r.add(0.95).sub(far).toVar();
-          If(deep.greaterThan(0), () => { shift.addAssign(n.mul(deep.mul(0.4))); v.addAssign(n.mul(max(fast.mul(0.3).add(0.4).sub(v.dot(n)), 0))); spin.addAssign(across.sign().mul(fast).mul(seed.sub(0.4)).mul(0.12)); stir.assign(1); });
+          If(deep.greaterThan(0), () => { shift.addAssign(n.mul(deep.mul(0.64))); v.addAssign(n.mul(max(fast.mul(0.3).add(0.4).sub(v.dot(n)), 0))); spin.addAssign(across.sign().mul(fast).mul(seed.sub(0.4)).mul(0.12)); stir.assign(1); });
           // The bow wave runs out to the sides at a slant.
           const back = along.negate().add(1.5).toVar(), wide = back.mul(0.26).add(1).toVar(), wave = exp(pow(abs(across).sub(wide).div(0.9), 2).negate()).mul(smoothstep(-0.4, 0.6, back)).mul(smoothstep(20, 5, back)).mul(min(fast.div(16), 1.4)).toVar();
-          v.addAssign(vec2(way.y, way.x.negate()).mul(across.sign()).mul(wave.mul(0.16))); stir.assign(max(stir, wave));
+          v.addAssign(vec2(way.y, way.x.negate()).mul(across.sign()).mul(wave.mul(0.32))); stir.assign(max(stir, wave));
           // The water that the boat drags along.
-          const wake = exp(pow(across.div(1.1), 2).negate()).mul(smoothstep(0.5, 2, back)).mul(smoothstep(16, 3, back)).mul(min(fast.div(16), 1.4)); v.addAssign(way.mul(wake.mul(0.1))); stir.assign(max(stir, wake));
+          const wake = exp(pow(across.div(1.1), 2).negate()).mul(smoothstep(0.5, 2, back)).mul(smoothstep(16, 3, back)).mul(min(fast.div(16), 1.4)); v.addAssign(way.mul(wake.mul(0.2))); stir.assign(max(stir, wake));
         });
       });
 
       // The others: whoever overlaps moves apart, the lighter one more.
       if (neighbours) {
-        const push = vec2(0).toVar(), cell = square(p as Vec2).toVar(), weight = size.mul(size).toVar();
-        Loop({ start: int(-1), end: int(1), condition: '<=', name: 'gy' } as never, { start: int(-1), end: int(1), condition: '<=', name: 'gx' } as never, (({ gx, gy }: { gx: Node<'int'>; gy: Node<'int'> }) => {
-          const c = cell.add(vec2(float(gx), float(gy))).toVar();
-          If(c.x.greaterThanEqual(0).and(c.y.greaterThanEqual(0)).and(c.x.lessThan(ACROSS)).and(c.y.lessThan(DOWN)), () => {
-            const n = one<'uint'>(firsts, uint(c.y.mul(ACROSS).add(c.x))).toVar() as unknown as Uint & { assign(v: Node): void };
-            Loop(n.greaterThan(uint(0)) as never, (() => {
-              const other = n.sub(uint(1)).toVar(), o = one<'vec4'>(wasRead, other).toVar(), d = p.sub(o.xy).toVar(), wide = one<'vec4'>(ownRead, other).z.toVar(), reach = wide.mul(0.5 * TIGHT).add(r).toVar(), l2 = dot(d, d).toVar();
-              If(l2.lessThan(reach.mul(reach)).and(l2.greaterThan(1e-8)), () => { const l = sqrt(l2).toVar(), theirs = wide.mul(wide); push.addAssign(d.div(l).mul(reach.sub(l)).mul(theirs.div(theirs.add(weight))).mul(o.w.oneMinus())); });
-              n.assign(one<'uint'>(others, other));
-            }) as never);
-          });
-        }) as never);
-        push.mulAssign(0.55); const much = max(length(push), 1e-5).toVar(); push.mulAssign(min(float(0.06).div(much), 1)); push.mulAssign(under.oneMinus()); shift.addAssign(push); v.addAssign(push.mul(7)); spin.addAssign(push.x.sub(push.y).mul(seed.sub(0.5)).mul(9));
+        const push = vec2(0).toVar(), weight = size.mul(size).toVar();
+        const look = (fine: boolean) => {
+          const cell = square(p as Vec2, fine).toVar(), name = fine ? 'f' : 'g';
+          Loop({ start: int(-1), end: int(1), condition: '<=', name: `${name}y` } as never, { start: int(-1), end: int(1), condition: '<=', name: `${name}x` } as never, ((at: Record<string, Node<'int'>>) => {
+            const c = cell.add(vec2(float(at[`${name}x`]!), float(at[`${name}y`]!))).toVar();
+            If(c.x.greaterThanEqual(0).and(c.y.greaterThanEqual(0)).and(c.x.lessThan(fine ? FINE_ACROSS : ACROSS)).and(c.y.lessThan(fine ? FINE_DOWN : DOWN)), () => {
+              const n = one<'uint'>(firsts, numbered(c as Vec2, fine)).toVar() as unknown as Uint & { assign(v: Node): void };
+              Loop(n.greaterThan(uint(0)) as never, (() => {
+                const other = n.sub(uint(1)).toVar(), o = one<'vec4'>(wasRead, other).toVar(), d = p.sub(o.xy).toVar(), l2 = dot(d, d).toVar(), most = r.add((fine ? FINE : LARGEST) * 0.5 * TIGHT);
+                If(l2.lessThan(most.mul(most)).and(l2.greaterThan(1e-8)), () => {
+                  const wide = one<'vec4'>(ownRead, other).z.toVar(), reach = wide.mul(0.5 * TIGHT).add(r).toVar(), l = sqrt(l2).toVar(), theirs = wide.mul(wide);
+                  If(l.lessThan(reach), () => { push.addAssign(d.div(l).mul(reach.sub(l)).mul(theirs.div(theirs.add(weight))).mul(o.w.oneMinus())); });
+                });
+                n.assign(one<'uint'>(others, other));
+              }) as never);
+            });
+          }) as never);
+        };
+        look(false); If(size.lessThan(FINE), () => look(true));
+        push.mulAssign(0.55); const much = max(length(push), 1e-5).toVar(); push.mulAssign(min(float(0.1).div(much), 1)); push.mulAssign(under.oneMinus()); shift.addAssign(push); v.addAssign(push.mul(11)); spin.addAssign(push.x.sub(push.y).mul(seed.sub(0.5)).mul(9));
       }
 
       // What stands still, and the floes.
       const land = fairwayAt(water, p as Vec2).toVar(), over = r.sub(land.x).add(0.05).toVar();
-      If(over.greaterThan(0), () => { shift.addAssign(land.yz.mul(min(over.mul(0.25), 0.25))); v.subAssign(land.yz.mul(min(v.dot(land.yz), 0))); });
-      Loop(FLOES, ({ i }) => { const f = one<'vec4'>(floes, i).toVar(), d = p.sub(f.xy).toVar(), l = max(length(d), 1e-3).toVar(), deep = f.z.add(r).sub(l).toVar(); If(f.z.greaterThan(0).and(deep.greaterThan(0)), () => { shift.addAssign(d.div(l).mul(deep.mul(0.25))); }); });
+      If(over.greaterThan(0), () => { shift.addAssign(land.yz.mul(min(over.mul(0.44), 0.44))); v.subAssign(land.yz.mul(min(v.dot(land.yz), 0))); });
+      Loop(FLOES, ({ i }) => { const f = one<'vec4'>(floes, i).toVar(), d = p.sub(f.xy).toVar(), l = max(length(d), 1e-3).toVar(), deep = f.z.add(r).sub(l).toVar(); If(f.z.greaterThan(0).and(deep.greaterThan(0)), () => { shift.addAssign(d.div(l).mul(deep.mul(0.44))); }); });
 
       v.addAssign(want.sub(v).mul(min(grip.mul(STEP), 1))); const fast = max(length(v), 1e-4).toVar(); v.mulAssign(min(float(9).div(fast), 1));
       p.addAssign(v.mul(STEP).add(shift)); spin.mulAssign(1 - 0.9 * STEP); spin.assign(spin.clamp(-3, 3)); shake.assign(max(shake.mul(Math.exp(-STEP / 0.9)), stir));
@@ -271,45 +304,59 @@ export class Brash {
     })().compute(count);
     this.step = [...sort, move];
 
-    // Only what can be seen, or throws a shadow into the picture, is drawn: a list and its length, both written by the graphics card.
-    const { map, many } = shapes(), g = new BufferGeometry(), seen = instancedArray(neighbours ? count : 1, 'uint');
+    // Only what can be seen, or throws a shadow into the picture, is drawn, each piece in the level that fits its size there: three lists and their lengths, written by the graphics card. How a piece lies is worked out here as well, once, and not again at each of its points.
+    const { map, many } = shapes(), wide = many[0]!, g = new BufferGeometry(), lie = this.lie(waves), posed = instancedArray(neighbours ? count * LEVELS * 3 : 1, 'vec4');
     if (neighbours) {
-      const draw = new IndirectStorageBufferAttribute(new Uint32Array([many, 0, 0, 0]), 1), order = (storage(draw as never, 'uint') as unknown as { toAtomic(): unknown }).toAtomic(), planes = uniformArray<'vec4'>(this.planes, 'vec4'); g.setIndirect(draw);
+      // A draw for each level; the number of its first point says which one it is.
+      const draw = new IndirectStorageBufferAttribute(new Uint32Array(many.flatMap((n, level) => [n, 0, level * wide, 0])), 1), order = (storage(draw as never, 'uint') as unknown as { toAtomic(): unknown }).toAtomic(), planes = uniformArray<'vec4'>(this.planes, 'vec4'); g.setIndirect(draw, many.map((_, level) => level * 16));
       this.sight = [
-        Fn(() => { atomicStore(one<'uint'>(order, uint(1)), uint(0)); })().compute(1),
+        Fn(() => { for (let level = 0; level < LEVELS; level++) atomicStore(one<'uint'>(order, uint(level * 4 + 1)), uint(0)); })().compute(1),
         Fn(() => {
-          const p = one<'vec4'>(wasRead, instanceIndex), size = one<'vec4'>(ownRead, instanceIndex).z.toVar(), here = vec3(p.x, 0, p.y).toVar(), eye = this.eye as unknown as Vec4;
+          const p = one<'vec4'>(wasRead, instanceIndex).toVar(), size = one<'vec4'>(ownRead, instanceIndex).z.toVar(), here = vec3(p.x, 0, p.y).toVar(), eye = this.eye as unknown as Vec4;
           // Smaller than about half a point of the picture, so nothing pops up. Shadows are up to ten times as long as the ice is high.
-          const shows = size.mul(eye.w).greaterThan(length(here.sub(eye.xyz)).mul(0.55)).and(size.greaterThan(0)).and(p.w.lessThan(0.97)).toVar();
+          const points = size.mul(eye.w).div(max(length(here.sub(eye.xyz)), 0.01)).toVar(), shows = points.greaterThan(0.55).and(size.greaterThan(0)).and(p.w.lessThan(0.97)).toVar();
           Loop(6, ({ i }) => { const plane = one<'vec4'>(planes, i); shows.assign(shows.and(plane.xyz.dot(here).add(plane.w).greaterThan(size.mul(-1).sub(3)))); });
-          If(shows, () => { one<'uint'>(seen, atomicAdd(one<'uint'>(order, uint(1)), uint(1))).assign(instanceIndex); });
+          If(shows, () => {
+            const level = uint(select(points.greaterThan(WIDTHS[0]), 0, select(points.greaterThan(WIDTHS[1]), 1, 2))).toVar(), all = lie({ at: one<'vec4'>(read(at, 'vec4'), instanceIndex), was: p, go: one<'vec4'>(read(go, 'vec4'), instanceIndex), own: one<'vec4'>(ownRead, instanceIndex) }).map((v) => v.toVar());
+            const slot = level.mul(count).add(atomicAdd(one<'uint'>(order, level.mul(4).add(1)), uint(1))).mul(3).toVar(); all.forEach((v, n) => { one<'vec4'>(posed, slot.add(uint(n))).assign(v); });
+          });
         })().compute(count),
       ];
     } else this.sight = [];
 
-    g.setAttribute('position', new BufferAttribute(new Float32Array(many * 3), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(many * 3).fill(1), 3));
-    const mesh = new Mesh(g, this.material(map, waves, (n) => { const k = neighbours ? one<'uint'>(read(seen, 'uint'), n) : n; return { at: one<'vec4'>(read(at, 'vec4'), k), was: one<'vec4'>(read(was, 'vec4'), k), go: one<'vec4'>(read(go, 'vec4'), k), own: one<'vec4'>(ownRead, k) }; }));
+    const points = neighbours ? wide * LEVELS : wide; g.setAttribute('position', new BufferAttribute(new Float32Array(points * 3), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(points * 3).fill(1), 3));
+    const lies = read(posed, 'vec4'), mesh = new Mesh(g, this.material(map, neighbours
+      ? () => { const level = vertexIndex.div(uint(wide)).toVar(), slot = level.mul(count).add(instanceIndex).mul(3).toVar(); return { pose: [0, 1, 2].map((n) => one<'vec4'>(lies, slot.add(uint(n)))), level, point: vertexIndex.mod(uint(wide)) }; }
+      : () => ({ pose: lie({ at: one<'vec4'>(read(at, 'vec4'), instanceIndex), was: one<'vec4'>(read(was, 'vec4'), instanceIndex), go: one<'vec4'>(read(go, 'vec4'), instanceIndex), own: one<'vec4'>(ownRead, instanceIndex) }), level: uint(0), point: vertexIndex })));
     (mesh as unknown as { count: number }).count = count; mesh.name = 'brash'; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.userData.moves = true;
     mesh.onBeforeRender = (_, __, camera) => { if ((camera as PerspectiveCamera).isPerspectiveCamera) this.camera = camera; };
     this.root = mesh;
   }
 
-  /** Snow and ice like all other ice of the game, but its pattern moves along with each piece. */
-  private material(map: DataTexture, waves: Ground['waves'], piece: (n: Node) => { at: Vec4; was: Vec4; go: Vec4; own: Vec4 }) {
-    const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.5 }), DEEP_ICE = new Color(0x3f88a8), LIGHT_ICE = new Color(0xc4e0e8), spot = varying(vec4(0), 'brashSpot'), look = varying(vec4(0), 'brashLook'), time = this.time as unknown as Float;
-    m.name = 'brash'; m.shadowSide = DoubleSide;
-    m.positionNode = Fn(() => {
-      const { at, was, go, own } = piece(instanceIndex), a = at.toVar(), b = was.toVar(), mine = own.toVar(), shake = go.w.toVar(), size = mine.z, kind = int(mine.w.floor()).toVar(), seed = mine.w.fract().toVar();
-      const place = mix(b, a, this.part as unknown as Float).toVar(), p = textureLoad(map, ivec2(int(vertexIndex), kind.mul(2))).xyz.toVar(), n = (textureLoad(map, ivec2(int(vertexIndex), kind.mul(2).add(1))) as unknown as Vec4).toVar();
-      const lump = float(kind.greaterThanEqual(int(LUMPS)) as unknown as Float).toVar(), tall = mix(size.mul(0.1).add(0.07).mul(seed.mul(0.7).add(0.65)), size.mul(0.6), lump).toVar(), dry = mix(size.mul(0.035).add(0.022).mul(seed.mul(0.8).add(0.6)), size.mul(0.2), lump).toVar();
-      const s = sin(place.z).toVar(), c = cos(place.z).toVar(), wide = vec3(size, tall, size.mul(seed.mul(0.35).add(0.75)));
-      const turned = (q: Vec3) => vec3(q.x.mul(c).add(q.z.mul(s)), q.y, q.z.mul(c).sub(q.x.mul(s))) as Vec3, body = turned(p.mul(wide) as Vec3).toVar(), face = turned(n.xyz.div(wide) as Vec3).normalize().toVar();
+  /** How a piece lies now. First its place (xz) and the sine and cosine of its turn; then the height of its foot, how it leans (yz) and how much it is shaken; then its width, how tall it is, its kind with its own number, and the height of the sea. */
+  private lie(waves: Ground['waves']) {
+    const time = this.time as unknown as Float;
+    return ({ at, was, go, own }: { at: Vec4; was: Vec4; go: Vec4; own: Vec4 }): Vec4[] => {
+      const mine = own.toVar(), shake = go.w.toVar(), size = mine.z, seed = mine.w.fract().toVar(), place = mix(was, at, this.part as unknown as Float).toVar(), lump = float(mine.w.greaterThanEqual(LUMPS) as unknown as Float).toVar();
+      const tall = mix(size.mul(0.1).add(0.07).mul(seed.mul(0.7).add(0.65)), size.mul(0.6), lump).toVar(), dry = mix(size.mul(0.035).add(0.022).mul(seed.mul(0.8).add(0.6)), size.mul(0.2), lump);
       // Each lies a little askew, rocks slowly, and much more after a wave. Large plates lie calmer.
       const calm = float(1).div(size.mul(1.3).add(0.8)).toVar(), turn = seed.mul(40).toVar(), lean = vec2(sin(turn), cos(turn)).mul(mix(0.035, 0.22, lump)).add(vec2(sin(time.mul(0.9).add(turn)), sin(time.mul(0.77).add(turn.mul(1.7)))).mul(0.016)).add(vec2(sin(time.mul(4.3).add(turn.mul(2.1))), sin(time.mul(3.7).add(turn.mul(3.3)))).mul(shake.mul(0.17))).mul(calm).toVar(), wave = waves(place.xy as Vec2).toVar(); lean.addAssign(wave.yz);
-      const y = body.y.sub(tall).add(dry).add(body.x.mul(lean.x)).add(body.z.mul(lean.y)).add(sin(time.mul(1.1).add(turn)).mul(0.008)).add(sin(time.mul(3.9).add(turn.mul(1.3))).mul(shake).mul(0.035)).sub(place.w.mul(3)).add(wave.x);
+      const foot = dry.sub(tall).add(sin(time.mul(1.1).add(turn)).mul(0.008)).add(sin(time.mul(3.9).add(turn.mul(1.3))).mul(shake).mul(0.035)).sub(place.w.mul(3)).add(wave.x);
+      return [vec4(place.xy, sin(place.z), cos(place.z)), vec4(foot, lean, shake), vec4(size, tall, mine.w, wave.x)] as unknown as Vec4[];
+    };
+  }
+
+  /** Snow and ice like all other ice of the game, but its pattern moves along with each piece. */
+  private material(map: DataTexture, piece: () => { pose: Vec4[]; level: Uint; point: Uint }) {
+    const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.5 }), DEEP_ICE = new Color(0x3f88a8), LIGHT_ICE = new Color(0xc4e0e8), spot = varying(vec4(0), 'brashSpot'), look = varying(vec4(0), 'brashLook');
+    m.name = 'brash'; m.shadowSide = DoubleSide;
+    m.positionNode = Fn(() => {
+      const { pose, level, point } = piece(), [place, lies, is] = pose.map((v) => v.toVar()) as unknown as [Vec4, Vec4, Vec4], size = is.x, tall = is.y, seed = is.z.fract().toVar(), row = int(is.z.floor()).add(int(level).mul(KINDS)).mul(2).toVar(), s = place.z, c = place.w;
+      const p = textureLoad(map, ivec2(int(point), row)).xyz.toVar(), n = (textureLoad(map, ivec2(int(point), row.add(1))) as unknown as Vec4).toVar(), wide = vec3(size, tall, size.mul(seed.mul(0.35).add(0.75)));
+      const turned = (q: Vec3) => vec3(q.x.mul(c).add(q.z.mul(s)), q.y, q.z.mul(c).sub(q.x.mul(s))) as Vec3, body = turned(p.mul(wide) as Vec3).toVar(), face = turned(n.xyz.div(wide) as Vec3).normalize().toVar(), lean = lies.yz;
       normalLocal.assign(vec3(face.x.sub(lean.x.mul(face.y)), face.y, face.z.sub(lean.y.mul(face.y))).normalize());
-      (spot as unknown as { assign(v: Node): void }).assign(vec4(p.x.mul(wide.x), p.y.mul(tall), p.z.mul(wide.z), seed)); (look as unknown as { assign(v: Node): void }).assign(vec4(lump, shake, size, wave.x));
-      return vec3(place.x.add(body.x), y, place.y.add(body.z));
+      (spot as unknown as { assign(v: Node): void }).assign(vec4(p.x.mul(wide.x), p.y.mul(tall), p.z.mul(wide.z), seed)); (look as unknown as { assign(v: Node): void }).assign(vec4(float(is.z.greaterThanEqual(LUMPS) as unknown as Float), lies.w, size, is.w));
+      return vec3(place.x.add(body.x), body.y.add(body.x.mul(lean.x)).add(body.z.mul(lean.y)).add(lies.x), place.y.add(body.z));
     })();
 
     const picture = clouds(), seed = spot.w, big = texture(picture, spot.xz.mul(0.21).add(vec2(seed.mul(7.3), seed.mul(3.1)))).toVar(), fine = texture(picture, spot.xz.add(spot.y.mul(0.7)).mul(0.9).add(seed.mul(5.7))).toVar();
@@ -330,7 +377,7 @@ export class Brash {
   /** `height`: of the picture, in points. `ship`: the icebreaker, where it is at this tick. */
   update(time: number, seconds: number, eye: Vector3, height: number, traffic: Traffic, ship: Obstacle) {
     const { renderer, camera } = this; sail(ship, traffic.tick); this.time.value = time % 3600;
-    this.boats.forEach((v, n) => { const b = traffic.boats[n]; if (b && b.y < 0.35) { v.set(b.x, b.z, b.yaw, 1); this.speeds[n]!.set(b.vx, b.vz, Math.hypot(b.vx, b.vz), 0); } else v.w = 0; });
+    this.boats.forEach((v, n) => { const b = traffic.boats[n]; if (b && b.y < 0.35) { v.set(b.x + b.vx * STEP * 0.5, b.z + b.vz * STEP * 0.5, b.yaw, 1); this.speeds[n]!.set(b.vx, b.vz, Math.hypot(b.vx, b.vz), 0); } else v.w = 0; });
     const ice = this.course.movingAt(traffic.tick).filter((o) => o.kind === 'floe'); this.floes.forEach((v, n) => { const f = ice[n]; if (f) v.set(f.x, f.z, f.radius, 0); else v.z = 0; });
     let steps = this.clock.next(traffic.tick, seconds);
     if (steps < 0) { this.moved = 0; renderer.compute(this.begin as never); steps = SETTLE; }
