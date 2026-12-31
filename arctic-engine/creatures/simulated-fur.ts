@@ -79,7 +79,7 @@ function groom(skin: SkinnedMesh): Coat {
     looks[n * 4] = pack(best[0]![0], best[1]![0], best[2]![0], best[3]![0]); looks[n * 4 + 1] = pack(...(best.map(([, w]) => (w / whole) * 255) as [number, number, number, number]));
     // Cream, yellower where the coat is long and old, and each lock a little of its own.
     const px = (Math.min(size - 1, Math.floor((((tv % 1) + 1) % 1) * size)) * size + Math.min(size - 1, Math.floor((((tu % 1) + 1) % 1) * size))) * 4, old = Math.max(0, Math.min(1, smooth(0.02, 0.05, len) * 0.55 + 0.5 * Math.sin(a.x * 9 + a.z * 7 + 1) * Math.sin(a.y * 8 + a.z * 5) + (hash(n, 7) - 0.5) * 0.7));
-    const shade = (0.9 + 0.14 * hash(n, 8)) * (0.75 + 0.25 * Math.min(1, picture[px + 1]! / 210)); colours[n] = pack((236 - 9 * old) * shade, (229 - 21 * old) * shade, (212 - 52 * old) * shade, 0);
+    const shade = (0.9 + 0.14 * hash(n, 8)) * (0.75 + 0.25 * Math.min(1, picture[px + 1]! / 210)); colours[n] = pack((238 - 8 * old) * shade, (231 - 15 * old) * shade, (217 - 32 * old) * shade, 0);
   }
   // Clumps: the first locks are also the middles, and the others bend their tips towards the nearest one.
   const CELL = 0.034, cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => (Math.floor(x / CELL) + 64) * 65536 + (Math.floor(y / CELL) + 64) * 256 + Math.floor(z / CELL) + 64, MIDDLES = 2600;
@@ -206,19 +206,23 @@ function under(from: MeshStandardMaterial): Material {
 export class Fur {
   readonly mesh: Mesh;
   readonly mine: boolean; private readonly skin: SkinnedMesh; private readonly root: Object3D; private readonly size: number;
-  slot = -1; count = 0; wet = 0.15;
+  slot = -1; count = 0; wet = 0.15; /** Metres from the eye within which the locks are drawn. */ reach = 160;
   /** Over snow the fur stays dry. */ dry = false;
   /** A scarf: the bone it hangs on, its middle in the space of that bone, which is also the line through it, and half its width in metres. */ scarf: { on: Object3D; at: Vector3; half: number } | null = null;
   private readonly was = new Vector3(); private readonly speed = new Vector3(); private readonly push = new Vector3(); private wind = 0; private fresh = true;
 
-  constructor(root: Object3D, skin: SkinnedMesh, size: number, mine: boolean) {
+  /** The skin below the locks, when the bear has another skin for when they are not drawn. */ readonly below: SkinnedMesh | null = null;
+  /** `beside`: the bear has a coat of layers too, which hides while these locks are drawn (see `Coat`), so its own skin stays as it is. */
+  constructor(root: Object3D, skin: SkinnedMesh, size: number, mine: boolean, beside = false) {
     this.root = root; this.skin = skin; this.size = size; this.mine = mine;
     shared ??= (() => { const coat = groom(skin); return { ...coat, ...make(coat), ...ribbons() }; })();
     const g = new BufferGeometry(); g.setAttribute('position', shared.at); g.setAttribute('normal', shared.up); g.setIndex(mine ? shared.full : shared.less);
     this.mesh = new Mesh(g, shared.material); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.userData = { at: 0, count: 1, wide: 1 }; root.add(this.mesh);
     // One shape below the fur for all bears, so that its lighter forms are made once.
     const old = skin.geometry; let below = belows.get(old); if (!below) { below = new BufferGeometry(); for (const [name, a] of Object.entries(old.attributes)) below.setAttribute(name, a); below.setAttribute('thick', new BufferAttribute(shared.thick, 1)); below.setIndex(old.index); below.boundingSphere = old.boundingSphere; belows.set(old, below); }
-    skin.geometry = below; skin.material = under(skin.material as MeshStandardMaterial);
+    const bare = under(skin.material as MeshStandardMaterial);
+    if (beside) { const o = this.below = new SkinnedMesh(below, bare); o.name = 'bare'; o.bind(skin.skeleton, skin.bindMatrix); o.frustumCulled = false; o.receiveShadow = true; skin.parent!.add(o); }
+    else { skin.geometry = below; skin.material = bare; }
   }
 
   /** What the fur feels: the wind of the ride, and every push that the boat gets. */
@@ -235,7 +239,7 @@ export class Fur {
   /** Writes down where the bones are, seen from the root, and how many locks this distance asks for. */
   lay(from: number, eye: Vector3): number {
     const { mesh, skin, slot } = this, s = shared!, far = here.setFromMatrixPosition(this.root.matrixWorld).distanceTo(eye);
-    this.count = locks(far, this.mine); mesh.visible = slot >= 0 && far < 160; if (!mesh.visible) return 0; this.root.updateWorldMatrix(true, true);
+    this.count = locks(far, this.mine); mesh.visible = slot >= 0 && far < this.reach; if (this.below) this.below.visible = mesh.visible; if (!mesh.visible) return 0; this.root.updateWorldMatrix(true, true);
     // Fewer locks are wider ones.
     const at = slot === 0 ? 0 : OWN + OTHER * (slot - 1); mesh.userData.at = at; mesh.userData.count = this.count; mesh.userData.wide = Math.min(5, (OWN / this.count) ** 0.45); mesh.geometry.setDrawRange(0, this.count * (this.mine ? 15 : 9));
     s.parts[slot]!.set(from, at, this.wet, this.size); s.feels[slot]!.set(this.push.x, this.push.y, this.push.z, this.wind);
@@ -244,7 +248,7 @@ export class Fur {
     bones.forEach((b, n) => { one.multiplyMatrices(base, b.matrixWorld).multiply(boneInverses[n]!).multiply(skin.bindMatrix); const e = one.elements; for (let r = 0; r < 3; r++) s.rows[(slot * BONES + n) * 3 + r]!.set(e[r]!, e[r + 4]!, e[r + 8]!, e[r + 12]!); });
     return this.count;
   }
-  dispose() { if (this.slot >= 0) taken[this.slot] = null; this.slot = -1; }
+  dispose() { if (this.slot >= 0) taken[this.slot] = null; this.slot = -1; this.mesh.geometry.dispose(); }
 }
 const here = new Vector3(), moved = new Vector3(), shove = new Vector3(), turn = new Quaternion(), base = new Matrix4(), one = new Matrix4();
 
