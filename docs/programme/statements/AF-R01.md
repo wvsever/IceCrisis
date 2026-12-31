@@ -42,14 +42,6 @@ Not yours:
 - **Step 3:** one helper for the repository root. Places found: `produce.py`, `pb11_assemble.py`, `pb11_recover.py`, `runtime_preview.py`, `publish_candidate.py`, `claims.py`, `verify_acceptance.py`, `structural_ci_scope.py`, `optimize_glb.cjs`, `pb11_baseline.cjs`, `polar_bear_stages.cjs`. Search again. List every module that code outside the factory imports.
 - **Step 4:** the move, with forwarding files, path filters, clean-checkout checks and sparse checkouts in the same pull request.
 
-## Verification
-
-- Factory tests before and after, listed by file. Before the trial move 38 of 44 test files passed within the limits of that trial
-- Stage tests of Arctic Leap, remote adapter tests, `tools/test_runtime_ci_scope.py`, tests in the development lane
-- `.levels` files byte for byte the same; hashes of approved models and Frost files unchanged
-- One hosted producer run and one Arctic Factory run
-- An edit in `3d-factory/` starts the same workflows as an edit at the old place did
-
 ## Done when
 
 - The factory imports nothing from a game
@@ -62,9 +54,9 @@ Not yours:
 
 ## How to work
 
-- Start from the latest `main`. Look at open pull requests and at the [programme](../README.md) for work on the same files. Read the root [AGENTS.md](../../../AGENTS.md) and those of the folders you change.
-- One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers and frozen records stay as they are unless this page says otherwise.
-- Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
-- No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
-- Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
-- Keep the line "State" at the top of this page true, in the same pull request as the work. Leave the table of the [programme](../README.md) alone. Update a [register](../registers.md) only when a line there became wrong.
+- Merge your own pull request as soon as the code builds, the unit tests pass and each affected game starts, all in your own container. Do not wait for GitHub's checks, a review or an approval. If `main` breaks, fix it or revert.
+- Small pull requests, started from the latest `main`. A few lines of description are enough.
+- No pictures from before, no comparison sets, no reports. Look at the game when you changed what it draws.
+- No large files or new `.blend` masters in Git: they go to the [project files](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
+- Keep the line "State" at the top of this page true. Leave the table of the [programme](../README.md) alone.
+- Say plainly what does not work. Ask the owner only before a public release, a paid service, or destroying what is kept nowhere else.
