@@ -1,8 +1,9 @@
 /** Parts from which harbour things are built, sorted by what they are made of, so everything of one kind can be drawn at once. */
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, TorusGeometry, Vector2, Vector3, type Material, type Texture } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, TorusGeometry, Vector2, Vector3, type Material, type Object3D, type Texture } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { breathe } from './breathe.ts';
 import { iceMaterial } from './ice.ts';
-import { rooted, weathered } from './weathered.ts';
+import { compact, rooted, weathered } from './weathered.ts';
 
 /** `hull` is the plating of a ship: painted steel, which floats and so has no marks of the tide. Steel, timber and concrete know the height of the water too. `plain` is rope, rubber, cloth, plastic and snow. */
 export type Stuff = 'paint' | 'hull' | 'steel' | 'timber' | 'concrete' | 'plain' | 'glass' | 'ice';
@@ -105,7 +106,8 @@ export class Kit {
   add(stuff: Stuff, ...list: (BufferGeometry | BufferGeometry[])[]) { let all = this.parts.get(stuff); if (!all) this.parts.set(stuff, all = []); all.push(...list.flat()); return this; }
   /** Fixes the wear to the thing as it stands now, at its own origin. `lift` keeps the marks of the sea off what stands on land, `along` makes twins differ. */
   root(lift = 0, along = 0) {
-    for (const [stuff, list] of this.parts) for (const g of list) if (!g.attributes.spot) { rooted(g); if (lift || along) { const s = g.getAttribute('spot') as BufferAttribute, span = g.getAttribute('span') as BufferAttribute | undefined, up = stuff === 'paint' ? 0 : lift; for (let n = 0; n < s.count; n++) s.setXYZ(n, s.getX(n) + along, s.getY(n) + up, s.getZ(n)); if (span) for (let n = 0; n < span.count; n++) span.setW(n, span.getW(n) + up); if (span) for (let n = 0; n < span.count; n++) span.setW(n, span.getW(n) + up); } }
+    // The top moves up twice as far, so rain leaves no streaks below it.
+    for (const [stuff, list] of this.parts) for (const g of list) if (!g.attributes.spot) { const up = stuff === 'paint' ? 0 : lift; rooted(g, up, along, up * 2); }
     return this;
   }
   move(m: Matrix4) { for (const list of this.parts.values()) for (const g of list) g.applyMatrix4(m); return this; }
@@ -156,6 +158,20 @@ function materials(noise: Texture): Record<Stuff, Material> {
   };
 }
 
+/** So many triangles of one kind are drawn all at once, however far apart they are. */
+const FEW = 26000;
+const triangles = (list: readonly BufferGeometry[]) => list.reduce((n, g) => n + (g.index ?? g.attributes.position!).count / 3, 0);
+/** Finished meshes that never move, with the small ones of the same material put together. */
+export function joined(root: Object3D) {
+  const sets = new Map<string, Mesh[]>(), all = new Group(); root.updateMatrixWorld(true);
+  root.traverse((o) => { if (!(o instanceof Mesh)) return; const g = o.geometry as BufferGeometry, key = [(o.material as Material).uuid, o.castShadow, o.receiveShadow, !!g.index, ...Object.entries(g.attributes).map(([name, a]) => `${name} ${a.itemSize} ${a.normalized} ${a.array.constructor.name}`).sort()].join(); sets.set(key, [...(sets.get(key) ?? []), o]); });
+  for (const list of sets.values()) {
+    const placed = list.map((o) => (o.geometry as BufferGeometry).applyMatrix4(o.matrixWorld)), few = triangles(placed) <= FEW;
+    for (const g of few ? [mergeGeometries(placed)!] : placed) { const { material, castShadow, receiveShadow, name } = list[0]!, o = new Mesh(g.attributes.piece ? compact(g) : g, material); Object.assign(o, { castShadow, receiveShadow, name }); all.add(o); }
+  }
+  return all;
+}
+
 /** Collects finished things and draws them by stuff and by part of the harbour, so few calls draw much and what is far behind the camera is left out. */
 export class Yard {
   private readonly heaps = new Map<string, [Stuff, BufferGeometry[]]>();
@@ -164,9 +180,12 @@ export class Yard {
   add(kit: Kit) {
     for (const [kind, list] of kit.root().parts) for (const g of list) { const p = g.attributes.position!, stuff = kind === 'hull' ? 'paint' : kind, name = `${stuff} ${Math.floor(p.getX(0) / this.cell)} ${Math.floor(p.getZ(0) / this.cell)}`; let heap = this.heaps.get(name); if (!heap) this.heaps.set(name, heap = [stuff, []]); heap[1].push(g); }
   }
-  build(noise: Texture, root = new Group()) {
-    const all = materials(noise);
-    for (const [stuff, list] of this.heaps.values()) { const g = mergeGeometries(list); if (!g) throw new Error('Parts of ' + stuff + ' do not fit together'); const o = new Mesh(g, all[stuff]); o.name = 'harbour ' + stuff; o.castShadow = stuff !== 'glass' && stuff !== 'ice'; o.receiveShadow = true; root.add(o); }
+  async build(noise: Texture, root = new Group()) {
+    const all = materials(noise), total = new Map<Stuff, [Stuff, BufferGeometry[], number]>();
+    for (const [stuff, list] of this.heaps.values()) { let t = total.get(stuff); if (!t) total.set(stuff, t = [stuff, [], 0]); t[1].push(...list); t[2] += triangles(list); }
+    // One call for all of it costs less than leaving out a few triangles.
+    for (const [stuff, list] of [...[...total.values()].filter((t) => t[2] <= FEW), ...[...this.heaps.values()].filter(([stuff]) => total.get(stuff)![2] > FEW)]) {
+      await breathe(); const g = mergeGeometries(list); if (!g) throw new Error('Parts of ' + stuff + ' do not fit together'); const o = new Mesh(compact(g), all[stuff]); o.name = 'harbour ' + stuff; o.castShadow = stuff !== 'glass' && stuff !== 'ice'; o.receiveShadow = true; root.add(o); }
     this.heaps.clear(); return root;
   }
 }

@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { bank, between, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
 import { settlement, type Plan, type Plot } from './houses.ts';
 import { iceMaterial } from './ice.ts';
+import { joined } from './kit.ts';
 import { boulder, columns, skerry, type Column } from './rocks.ts';
 import { steamer } from './vessels.ts';
 import { weathered } from './weathered.ts';
@@ -144,7 +145,7 @@ export class Coast {
     const tower = new Group(); tower.position.set(l.x, foot + 1.6, l.z); show(lighthouse(), plain, tower); const lamp = show(new CylinderGeometry(0.62, 0.62, 1.4, 16).translate(0, 11.8, 0), this.lamp, tower); lamp.castShadow = false;
 this.root.add(tower);
     // All houses, with the hut of the keeper. Smoke from two out of three chimneys.
-    const by = place(LIGHT.s + 8, -1, 13), built = settlement(noise, [...plots, { what: HUT, x: by.x, z: by.z, turn: face(by) + Math.PI, n: 11 }], ground); this.root.add(built.root);
+    const by = place(LIGHT.s + 8, -1, 13), built = settlement(noise, [...plots, { what: HUT, x: by.x, z: by.z, turn: face(by) + Math.PI, n: 11 }], ground); this.root.add(joined(built.root));
     this.smoke(built.smoke.filter((_, n) => n % 3 !== 1).flatMap((s, n) => Array.from({ length: 14 }, (_, k) => [s.x, s.y, s.z, k / 14 + n * 0.13]).flat()));
   }
 
