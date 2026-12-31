@@ -9,7 +9,7 @@ import { snowfallNodeMaterial } from './snowfall-node';
 import { createComputeSnowfall, type ComputeSnowfall } from './snowfall-compute';
 import { createComputeBursts, type ComputeBursts } from './burst-compute';
 import type { NativeCompute } from '../../../../../../arctic-engine/gpu/compute/native-compute.ts';
-import type { SnowTracks } from '../snow-tracks';
+import type { ReliefPrints } from '../../../../../../arctic-engine/ice/relief-prints.ts';
 import { burstNodeMaterial } from './burst-node';
 import { BURSTS, flakesIn } from './burst-kinds';
 import type { LightProfile } from '../light';
@@ -47,7 +47,7 @@ export function createNodeEffectMaterials(surface: FoamSurfaceNode = effectsWate
 
 /** The effects of the playable game: snowfall and bursts of snow and water are moved by the graphics card.
  * `tracks` presses the paw prints into the snow itself. */
-export function createGameEffects(compute: NativeCompute | undefined, quality: QualityName, light: LightProfile, tracks?: SnowTracks): EffectMaterialFactory {
+export function createGameEffects(compute: NativeCompute | undefined, quality: QualityName, light: LightProfile, tracks?: ReliefPrints): EffectMaterialFactory {
   if (!compute) return createNodeEffectMaterials();
   const amounts = BURSTS[quality], flakes = flakesIn(quality, light.name), bursts = createComputeBursts(compute, amounts.capacity);
   const factory = createNodeEffectMaterials(effectsWaterSurface, createComputeSnowfall(compute, flakes), bursts), { burst } = factory;

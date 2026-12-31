@@ -16,7 +16,7 @@ import type { Game, Scene, World } from './game.ts';
 import { Hud } from './hud.ts';
 import { Input } from './input.ts';
 import { invited, Lobby } from './lobby.ts';
-import { Pace } from '../gpu/pace.ts';
+import { Pace } from '../debug/pace.ts';
 import { build, get } from './page.ts';
 import { Session } from './session.ts';
 import { Sound } from './sound.ts';

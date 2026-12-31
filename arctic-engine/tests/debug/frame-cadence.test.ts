@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { FrameCadence } from '../src/rendering/frame-cadence';
+import { FrameCadence } from '../../debug/frame-cadence.ts';
 
 test('reports relative slowdowns separately from ordinary frame percentiles', () => {
   const c = new FrameCadence();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Pace } from '../../gpu/pace.ts';
+import { Pace } from '../../debug/pace.ts';
 
 const run = (p: Pace, seconds: number, picture: (level: number) => number) => { for (let t = 0; t < seconds;) { const s = picture(p.level); t += s; p.feed(s); } return p.level; };
 describe('quality', () => {

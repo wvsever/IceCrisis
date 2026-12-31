@@ -1,5 +1,5 @@
 import type { WebGLRenderer } from 'three';
-import type { WebGPUFrameTimingReport } from './webgpu-frame-timing';
+import type { WebGPUFrameTimingReport } from '../../../../../arctic-engine/debug/pass-timing.ts';
 import type { StartupTimingReport } from './startup-timing';
 import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
 import { createGpuTimer, type GpuDiagnostics, type GpuTimer } from './gpu-timer';

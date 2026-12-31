@@ -43,3 +43,17 @@ A step that is left out adds up from picture to picture, because the mixer skips
 
 ## Which skeletons
 Joints are found by the names in the [rig contract](../../games/arctic-leap/docs/pb-06-rig-interface.md), with or without the dot that the loader leaves out. A joint that a model lacks is skipped, so a simpler animal gets fewer effects and no error. Measures are those of a bear 1 m long at scale 1. `Mover` reads the scale of the model, so a larger bear moves alike.
+
+## Which coat
+The same bear in the same light, drawn at 2, 8 and 25 m, dry and wet, with WebGPU in software on 31 December 2026:
+
+| Coat | Near (2 to 4 m) | Far (from 8 m) |
+|---|---|---|
+| Layers of `coat.ts` | Soft, but smooth like paint | **Kept.** Calm and white; fewest triangles |
+| Simulated locks of `simulated-fur.ts` | **Kept.** Single locks that swing, a real outline | Speckled |
+| Layers of `fur.ts`, from Arctic Leap | Much like `coat.ts` | Much like `coat.ts`, with more triangles |
+| Strands of Arctic Leap ([#897](https://github.com/wvsever/IceCrisis/issues/897)) | Not drawn here. In their own test 2,048 unlit strands changed 57 of 307,200 pixels | - |
+
+The strands are not worth repairing: the simulated locks do the same with 51,200 lit locks, and players see them already. `fur.ts` goes when Arctic Leap wears `Coat` (GM-01), and the strand files of that game with it. [#339](https://github.com/wvsever/IceCrisis/issues/339) ends there too: its hair in TSL exists, only the old WebGL 2 path is left.
+
+Speed on a real graphics card is not measured yet, also not with eight bears.

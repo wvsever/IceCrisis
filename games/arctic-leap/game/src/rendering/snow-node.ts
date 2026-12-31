@@ -10,7 +10,7 @@ import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from '
 import { CONTACT_AO_HEIGHT, type Contact } from './contact';
 import { DAYLIGHT, type LightProfile } from './light';
 import { SOFT_SHADOW } from './sun-shadow-filter';
-import { FLAT, HEIGHT_RANGE, SLOPE_RANGE, TRACK_DEPTH, TRACK_SPAN, type SnowTracks } from './snow-tracks';
+import { FLAT, HEIGHT_RANGE, SLOPE_RANGE, TRACK_DEPTH, TRACK_SPAN, type ReliefPrints } from '../../../../../arctic-engine/ice/relief-prints.ts';
 import { reliefTexture, SNOW_LAYERS, snowPatterns, type SnowPattern } from './snow-pattern';
 
 const fractOf = (v: Node<'float'>) => v.fract();
@@ -79,7 +79,7 @@ export class SnowNodeMaterials {
 
   constructor(
     floes: readonly Object3D[], seed: number, private readonly contact: Contact, detail: 'low' | 'medium' | 'high', features: SnowNodeFeatures = {},
-    private readonly tracks?: SnowTracks, private readonly light: LightProfile = DAYLIGHT,
+    private readonly tracks?: ReliefPrints, private readonly light: LightProfile = DAYLIGHT,
   ) {
     this.wetnessEnabled = features.waterlineWetness !== false;
     // Reuse the world-space contact positions and heading, rather than invent a
