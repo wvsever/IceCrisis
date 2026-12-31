@@ -7,7 +7,7 @@ What [Last Bear Standing](../last-bear-standing/README.md) and [Arctic Rescue](.
 | `view/` | Drawing, sound, input, HUD and menu. `client.ts` runs a game that is described as one object |
 | `tests/`, `e2e/` | Checks that both games run |
 
-It uses these files of [Ice Race](../ice-race/README.md) without changing them: `src/view/{renderer,prepare,picture,film,sky,noise,frozen,ice-shapes}.ts`. They bring others along, also some rules of its courses. Each game names the files that its own scenery uses. Whoever changes one of them should run the tests of all three games; the workflow of the games on foot starts for `src/view/`, but not yet for `src/sim/`.
+Drawing comes from the [Arctic Engine](../../arctic-engine/README.md). `view/client.ts` still reaches it through old paths in Ice Race, which only forward. Whoever changes a file of the engine should run the tests of all games that use it.
 
 The bears, their coat and their movement are in [`arctic-engine/creatures/`](../../arctic-engine/creatures/README.md).
 

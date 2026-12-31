@@ -38,9 +38,9 @@ class ThisRepository(unittest.TestCase):
                                     "games/arctic-leap/game/README.md", "arctic-factory/docs/x.md") & HEAVY, set())
 
     def test_code_of_one_game_reaches_the_games_that_import_it(self):
-        self.assertEqual(self.needs("games/ice-race/src/sim/race.ts") & HEAVY, {"ice-race", "games-on-foot"})
+        self.assertEqual(self.needs("games/ice-race/src/sim/race.ts") & HEAVY, {"ice-race"})
         self.assertEqual(self.needs("games/last-ice/src/main.ts") & HEAVY, {"last-ice"})
-        self.assertLessEqual({"games-on-foot", "ice-race"}, self.needs("games/ice-race/src/view/noise.ts"))
+        self.assertLessEqual({"games-on-foot", "ice-race"}, self.needs("arctic-engine/tsl/noise.ts"))
         self.assertNotIn("games-on-foot", self.needs("games/arctic-leap/game/src/rendering/ocean-spectrum.ts"))
         self.assertLessEqual({"ice-race", "games-on-foot", "last-ice", "arctic-leap-quick"}, self.needs("games/arctic-leap/game/public/models/polar-bear-cub.glb"))
 
@@ -51,7 +51,7 @@ class ThisRepository(unittest.TestCase):
 
     def test_full_suites_run_daily_and_not_on_pull_requests(self):
         daily = lambda *paths: set(check.select(REPO, paths, PLAN, daily=True))
-        self.assertEqual(daily("games/ice-race/src/sim/race.ts"), {"ice-race", "ice-race-scenery", "games-on-foot"})
+        self.assertEqual(daily("games/ice-race/src/sim/race.ts"), {"ice-race", "ice-race-scenery"})
         self.assertEqual(daily("games/arctic-leap/game/src/main.ts"), {"arctic-leap-game", "arctic-leap-gpu-capabilities"})
         self.assertEqual(daily("docs/x.md"), set())
         suites = {name for name, entry in PLAN["checks"].items() if entry.get("daily") or entry.get("both")}

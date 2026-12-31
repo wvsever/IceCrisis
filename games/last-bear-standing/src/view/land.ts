@@ -2,13 +2,13 @@
 import { Box3, BufferAttribute, BufferGeometry, Color, Group, Mesh, Sphere } from 'three';
 import { abs, attribute, cameraViewMatrix, dot, float, max, mix, normalize, normalView, normalWorldGeometry, positionWorld, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node } from 'three/webgpu';
-import { clouds } from '../../../ice-race/src/view/frozen.ts';
-import { breathe } from '../../../ice-race/src/view/breathe.ts';
-import { iceMaterial } from '../../../ice-race/src/view/ice.ts';
-import { hash, smooth, value } from '../../../ice-race/src/view/ice-shapes.ts';
-import { mountains } from '../../../ice-race/src/view/mountain.ts';
-import { SUN as THERE } from '../../../ice-race/src/view/film.ts';
-import { NOISE } from '../../../ice-race/src/view/noise.ts';
+import { clouds } from '../../../../arctic-engine/ice/frozen.ts';
+import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
+import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
+import { hash, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
+import { mountains } from '../../../../arctic-engine/land/mountain.ts';
+import { SUN as THERE } from '../../../../arctic-engine/picture/film.ts';
+import { NOISE } from '../../../../arctic-engine/tsl/noise.ts';
 import { distant, SUN, sunward } from './air.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>;

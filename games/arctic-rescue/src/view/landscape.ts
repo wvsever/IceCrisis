@@ -2,7 +2,7 @@
 import type { Vector3 } from 'three';
 import type { Models } from '../../../common/view/assets.ts';
 import type { Stage } from '../../../common/view/stage.ts';
-import { SUNWARD } from '../../../ice-race/src/view/frozen.ts';
+import { SUNWARD } from '../../../../arctic-engine/ice/frozen.ts';
 import { coast, ground } from './coast.ts';
 import { icebergs } from './icebergs.ts';
 import { free, PADS, station } from './station.ts';

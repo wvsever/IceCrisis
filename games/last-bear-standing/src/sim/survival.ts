@@ -1,6 +1,6 @@
-import { areaOf, centre, depth, floeOf, gap, nearby, packFloes, packShapes, RATE, split, unpackFloes, type Field, type Floe, type PackedFloe } from '../../../common/sim/floes.ts';
-import { between, next, pick, randomOf, type Random } from '../../../common/sim/random.ts';
-import { ADULT, LEAP, makeRoom, newWalker, packWalker, unpackWalker, walk, type Walker } from '../../../common/sim/walker.ts';
+import { areaOf, centre, depth, floeOf, gap, nearby, packFloes, packShapes, RATE, split, unpackFloes, type Field, type Floe, type PackedFloe } from '../../../../arctic-engine/sim/floes.ts';
+import { between, next, pick, randomOf, type Random } from '../../../../arctic-engine/core/random.ts';
+import { ADULT, LEAP, makeRoom, newWalker, packWalker, unpackWalker, walk, type Walker } from '../../../../arctic-engine/sim/walker.ts';
 import { newArena, SLOTS } from './arena.ts';
 
 export const RULES = 'last-bear-standing/1';
