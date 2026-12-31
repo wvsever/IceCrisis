@@ -8,7 +8,7 @@ Short tables that every workstream keeps up to date. A line is added when it mat
 |---|---|---|---|
 | Light, sky share and finish | Materials and last pass | [Decision 0005](../architecture/decisions/0005-materials-give-light.md) | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); no module uses it yet |
 | Frame inputs: sun, wind, time, height of the water | Game and engine | [Engine architecture](../../arctic-engine/docs/architecture.md#contracts-that-everyone-needs-first) | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); no module uses it yet |
-| Waves in the rules and in the picture | Rules and water | The same | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); no module uses it yet |
+| Waves in the rules and in the picture | Rules and water | The same | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); `npm run test:shaders` in the engine checks that the waves of `sim/sea.ts` and `long-waves.ts` are drawn less than 1 mm off |
 | `Mode`, `Match`, `Model` | Game, server, prediction | [`arctic-engine/server`](../../arctic-engine/server/README.md), [`net`](../../arctic-engine/net/README.md) | In use by three games |
 | Rig 1.0.0: 37 joints, 10 clips | 3D Factory and AE-06 | [PB-06](../../games/arctic-leap/docs/pb-06-rig-interface.md) | In use |
 | `.levels` files | 3D Factory and loader | [Catalogue](../../tools/assets/README.md#formats-of-the-levels-of-detail) | In use. AE-09 reads it |
@@ -26,7 +26,7 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 | `gpu` | own | engine | own, near copy | engine | engine |
 | `picture` | own | engine | own | engine | engine |
 | `tsl` | own | engine | own, noise from engine | engine | engine |
-| `water` | engine's live water and mirror camera, own surface | own, waves from engine | own | common, waves from engine | common, waves from engine |
+| `water` | engine's live water and mirror camera, own surface | engine, own material | own | engine | engine |
 | `ice`, `land` | own | engine and own | own | common and engine | common and engine |
 | `sky`, `light` | own | engine and own | own | common and engine | common and engine |
 | `creatures` | own | own | movement from engine, own coat | common and Arctic Leap | common and Arctic Leap |
@@ -41,7 +41,7 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 | No. | Debt | Risk | Owner |
 |---|---|---|---|
 | D2 | Globals `NOW` and `NOISE`, now in the engine, and [8 imports against its layers](../../arctic-engine/tests/known.ts) | Result depends on load order | AE-03, AE-04B, AE-05B |
-| D3 | Use of undocumented parts of Three.js in at least eight files | An update breaks them without a warning | AE-02 |
+| D3 | Use of undocumented parts of Three.js in the games. The engine has them in one file, `gpu/three-internals.ts` | An update breaks them without a warning | GM-02, GM-03 |
 | D6 | Arctic Leap has two sets of materials | Double work, and a WebGL 2 picture that differs | GM-01 |
 | D7 | The code of the 3D Factory has moved out of Arctic Leap, but it still reads revisions, candidates and the approval list there | New characters of other games have no place yet | AF-R04 |
 | D8 | 2D artwork checks import a file of the 3D Factory | A mistake in that file turns every pull request red | CI-01 |

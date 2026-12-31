@@ -6,6 +6,7 @@
 import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, Vector2, Vector4, type Vector3 } from 'three';
 import { StorageTexture, type ComputeNode, type Node, type WebGPURenderer } from 'three/webgpu';
 import { abs, clamp, exp, float, floor, Fn, globalId, If, ivec2, length, Loop, max, min, mix, select, smoothstep, texture, textureLoad, textureStore, uniform, uniformArray, uvec2, vec2, vec4 } from 'three/tsl';
+import { isNative } from '../gpu/three-internals.ts';
 import type { Releasable } from '../contracts/memory.ts';
 
 type Vec2 = Node<'vec2'>; type Float = Node<'float'>; type Vec4 = Node<'vec4'>;
@@ -42,7 +43,7 @@ const picture = (size: number, mips: boolean) => {
 /** White water on the surface: it tears into lace as it gets old. `white`: the foam of `seen`; `covered`: see `lace` in surface.ts. */
 export const tornFoam = (white: Float, covered: (share: Float) => Float): Float => covered(min(white.mul(0.8), 0.9)).mul(smoothstep(0.03, 0.3, white)).mul(white.mul(0.3).add(0.6)).min(0.92);
 /** Whether this renderer can have live water. */
-export const canLive = (renderer: WebGPURenderer) => !!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
+export const canLive = isNative;
 
 export class LiveWater implements Releasable {
   // The pictures repeat over the world, and each point stands for the one place in the square that falls on it. So nothing has to be moved along.

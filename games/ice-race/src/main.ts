@@ -11,10 +11,13 @@ import type { SnowCourse } from './sim/snow-course.ts';
 import type { Course } from './sim/track.ts';
 import { Sound } from './sound.ts';
 import './style.css';
+import { Held } from '../../../arctic-engine/input/held.ts';
 import { gamepad } from './pad.ts';
 import { LapBook } from './laps.ts';
 import { call, get, newHud, ordinal, showLaps, showLoading, showRace, showRoom, text, time as clock } from './ui.ts';
 import { AIR } from './view/air.ts';
+import { FINE } from '../../../arctic-engine/contracts/layers.ts';
+import { BREATH } from './view/breath.ts';
 import { comb, FUR, warm } from './view/fur.ts';
 import { BoatView, spreadNames } from './view/boat.ts';
 import { Shoal } from './view/fish.ts';
@@ -22,11 +25,13 @@ import { loadModels, type Models } from './view/models.ts';
 import { LIVE } from './view/live.ts';
 import { DROP } from './view/jets.ts';
 import { MIRROR } from './view/mirror.ts';
+import { LEVELS, Pace } from '../../../arctic-engine/debug/pace.ts';
 import { ORDER } from '../../../arctic-engine/gpu/order.ts';
 import { withLastPass } from './view/last-pass.ts';
 import { prepare } from '../../../arctic-engine/gpu/prepare.ts';
 import { RaceCamera } from './view/race-camera.ts';
-import { openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
+import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
+import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { settingOf } from './view/settings.ts';
 import { CLEAR } from './view/see-through.ts';
 import { foamTexture, Spray } from './view/spray.ts';
@@ -47,7 +52,7 @@ const captureMode = query.get('capture') === '1' && ['localhost', '127.0.0.1', '
 let capturePaused = false;
 const store = { read: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, write: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* The name is then asked again. */ } } };
 
-const spray = new Spray(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500), chase = new RaceCamera(camera);
+const spray = new Spray(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500), chase = new RaceCamera(camera); camera.layers.enable(FINE);
 
 // ---- The room ----
 let connection: Connection | null = null, me = 0, room: Room | null = null, pilot: Pilot | null = null, models: Models | null = null, drawn = false;
@@ -56,7 +61,7 @@ let graphics: Graphics | null = null, foam: Texture;
 /** A course with everything on it. Those that were built stay, so going back to one takes no time. */
 interface Stage { course: Course; world: World | SnowWorld; /** The same world, when it is raced on scooters. */ snow: SnowWorld | null; shoal: Pick<Shoal, 'root' | 'update'> | null; /** Whether the landscape can be drawn without a long wait. */ open: boolean; /** Whether all of it has been drawn. */ drawn: boolean }
 const stages = new Map<string, Stage>();
-let course: Course = COURSES[0]!, stage: Stage | null = null, frames = 0, failure = '', fault = '', leaving = false, missed: [string, boolean] | null = null, ended = false;
+let course: Course = COURSES[0]!, stage: Stage | null = null, frames = 0, failure = '', fault = '', ended = false;
 const views = new Map<number, Racer>(), looks = new Map<number, string>();
 
 let greeted = () => {};
@@ -124,48 +129,37 @@ if (query.has('debug') && query.get('clear') === '0') CLEAR.on = false;
 // The last pass or one of its parts: `?debug&picture=0`, and in the same way contact, rays, glare and grade. `apart` gives each part a compute pass with its name.
 const testing = query.has('debug') || captureMode, lastPass = withLastPass((part) => testing && query.get(part) === '0', testing && query.has('apart'));
 if (query.has('debug') || captureMode) for (const [part, what] of [['order', ORDER], ['kept', KEPT], ['together', TOGETHER]] as const) if (query.has(part)) what.on = query.get(part) !== '0';
-const LOSSES = 'ice-race:graphics', MEMORY = 10 * 60_000;
-/** When the graphics card was lost in this tab, as far as that still matters. */
-function losses(): number[] { try { const v = JSON.parse(sessionStorage.getItem(LOSSES) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } }
 /**
  * Drawing has stopped, the race has not. A reload brings everything back, and also the boat, as the server keeps it for two seconds.
- * The second time WebGPU is passed over; when WebGL 2 does not last either, the page stays as it is. `again`: a new attempt would go wrong in the same way.
+ * The second time WebGPU is passed over; when WebGL 2 does not last either, the page stays as it is.
  */
-function lost(why: string, again = false) {
+const { lost, avoid } = recovery({ key: 'ice-race:graphics', requested, backend: () => graphics?.backend ?? null, stopped(why, reload) {
   if (failure) return;
-  if (leaving) { missed ??= [why, again]; return; }
   failure = why; console.error(`Drawing has stopped. ${why}`);
-  const before = losses(), all = [...before, ...Array<number>(again ? 2 : 1).fill(Date.now())];
-  try { sessionStorage.setItem(LOSSES, JSON.stringify(all)); } catch { /* Then it cannot count, and must not reload. */ }
-  const counted = losses().length === all.length, other = requested === 'auto' && graphics?.backend === 'webgpu', hopeless = !other && (all.length > 2 || (all.length > 1 && (requested === 'webgpu' || again)));
   // A reload would take the boat away from another tab, or spoil a test picture.
-  if (counted && !hopeless && !ended && !captureMode) {
+  if (reload && !ended && !captureMode) {
     if (!connection && name.value) store.write('ice-race:name', cleanName(name.value));
     // Joining a race took these off the address.
     if (requested !== 'auto') { const url = new URL(location.href); url.searchParams.set('debug', ''); url.searchParams.set('backend', requested); history.replaceState(null, '', url); }
     return location.reload();
   }
   trouble = 'The graphics card has stopped drawing the race. Reload the page to try again.'; note(''); if (!drawn) quit();
-}
+} });
 /** Someone who cannot see the race must not keep a place in it, least of all as the host. */
 function quit() { join.disabled = true; connection?.close(); }
-// A page that closes also loses its graphics card.
-addEventListener('pagehide', () => { leaving = true; }); addEventListener('pageshow', () => { leaving = false; if (missed) lost(...missed); });
-const opening = openGraphics(get<HTMLCanvasElement>('view'), requested, losses().length > 1 ? 'repeated-loss' : '', lastPass);
+const opening = openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, lastPass);
 opening.catch(() => { /* Handled where it is awaited. */ });
 
 // ---- Keys ----
-const held = new Set<string>(), KEYS: Record<string, string> = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'space', KeyE: 'boost', KeyR: 'back' };
+const held = new Held(), KEYS: Record<string, string> = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'space', KeyE: 'boost', KeyR: 'back' };
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return;
   sound.start();
   if (e.code === 'KeyM' && !e.repeat) sound.mute(!sound.muted);
-  if (KEYS[e.code]) { held.add(e.code); if (room?.phase === 'race') e.preventDefault(); }
+  if (KEYS[e.code]) { held.press(e.code); if (room?.phase === 'race') e.preventDefault(); }
 });
-addEventListener('keyup', (e) => held.delete(e.code));
-addEventListener('blur', () => held.clear());
 let pad = gamepad();
-const down = (what: string) => [...held].some((k) => KEYS[k] === what), gas = () => (down('brake') ? -1 : down('gas') ? 1 : pad.gas), wheel = () => Number(down('right')) - Number(down('left')) || pad.wheel, space = () => down('space') || pad.space;
+const down = (what: string) => [...held.codes].some((k) => KEYS[k] === what), gas = () => (down('brake') ? -1 : down('gas') ? 1 : pad.gas), wheel = () => Number(down('right')) - Number(down('left')) || pad.wheel, space = () => down('space') || pad.space;
 const keys = () => encode(gas(), wheel(), space(), down('boost') || pad.boost, down('back') || pad.back);
 
 // ---- Drawing ----
@@ -219,8 +213,10 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
   });
 }
 
-let now = 0, last = performance.now(), due = 0, hudDue = 0, slow = 0, ratio = captureMode ? 1 : Math.min(devicePixelRatio, 1.5);
-function resize() { document.documentElement.style.setProperty('--ui', String(clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.75, 2))); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (graphics) { graphics.renderer.setPixelRatio(ratio); graphics.renderer.setSize(innerWidth, innerHeight, false); } }
+let now = 0, last = performance.now(), due = 0, hudDue = 0;
+/** Points drawn for each point of the page. A graphics card that cannot keep up draws fewer, down to 0.6, and more again once it can. */
+const pace = new Pace(), full = captureMode ? 1 : Math.min(devicePixelRatio, 1.5), ratio = () => full * Math.min(1, 0.6 / full) ** (pace.level / LEVELS);
+function resize() { document.documentElement.style.setProperty('--ui', String(clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.75, 2))); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (graphics) { graphics.renderer.setPixelRatio(ratio()); graphics.renderer.setSize(innerWidth, innerHeight, false); } }
 addEventListener('resize', resize); resize();
 
 function frame(stamp: number) {
@@ -229,7 +225,7 @@ function frame(stamp: number) {
   pad = gamepad(); if (pad.gas || pad.space) sound.start();
   const seconds = Math.min(0.25, Math.max(0, (stamp - last) / 1000)); last = stamp; now += seconds;
   // A graphics card that cannot keep up draws fewer pixels.
-  if (!captureMode && document.hasFocus() && drawn) { slow = seconds > 0.024 ? slow + seconds : Math.max(0, slow - seconds * 2); if (slow > 3 && ratio > 0.6) { ratio = Math.max(0.6, ratio * 0.8); slow = 0; resize(); } }
+  if (!captureMode && document.hasFocus() && drawn && seconds && pace.feed(seconds)) resize();
 
   const racing = !!pilot && room?.phase === 'race', mine = pilot?.mine ?? -1;
   if (pilot) {
@@ -292,7 +288,7 @@ function frame(stamp: number) {
   if (!racing && said) big('');
   const menu = !racing; if (get('menu').hidden === menu) { get('menu').hidden = !menu; get('hud').hidden = menu; }
   showLoading(stage?.open || captureMode ? null : course, !!failure);
-  spray.update(seconds, camera.position);
+  spray.update(seconds, camera.position); BREATH.update(now);
   if (!stage || !graphics || failure) return;
   const { world } = stage;
   try {
@@ -314,7 +310,7 @@ function go(to: Course) {
 }
 /** The boats belong to one landscape; they are made again in the next. */
 function clear() { for (const v of views.values()) v.dispose(); views.clear(); looks.clear(); }
-function enterStage(s: Stage) { stage = s; s.world.scene.add(spray.root); spray.enter(graphics!.renderer, s.world.still, graphics!.backend === 'webgpu', s.course); if (note.waits) { note.waits = false; note(''); } }
+function enterStage(s: Stage) { stage = s; s.world.scene.add(spray.root, BREATH.mesh); BREATH.clear(); spray.enter(graphics!.renderer, s.world.still, graphics!.backend === 'webgpu', s.course); if (note.waits) { note.waits = false; note(''); } }
 /** One course after the other. Someone who has chosen another one meanwhile does not wait for this one. */
 function build(to: Course) {
   note.waits = true; if (room) note(`Loading ${to.name}…`, true);
@@ -348,7 +344,7 @@ async function show(loading: Promise<Models | null>) {
   if (connection) await Promise.race([welcome, new Promise((done) => setTimeout(done, 1500))]);
   const g = graphics = await opening; FUR.on = furry && g.backend === 'webgpu'; void g.lost.then((why) => lost(why)); resize();
   // Before the first picture there is still time for another way to draw.
-  void g.fault.then((what) => { fault = what; if (!drawn) lost(what, true); });
+  g.faults((what) => { fault ||= what; if (!drawn) lost(what, true); });
   await build(course);
 }
 function broken(e: unknown) {
@@ -360,7 +356,7 @@ function broken(e: unknown) {
 }
 if (captureMode) course = courseOf(query.get('course')) ?? course;
 show(loadModels(() => {}).catch((e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); return null; })).catch(broken);
-if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, get renderer() { return graphics?.renderer; }, get graphics() { return { backend: graphics?.backend ?? null, requested, reason: graphics?.reason ?? '', gpu: graphics?.gpu ?? '', frames, failure, fault }; }, get course() { return course; }, courses: COURSES, pointAt: (s: number, side = 0) => course.pointAt(s, side), views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => course.FISH.map((_, n) => leapAt(course, n, tick)) };
+if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio(); }, get renderer() { return graphics?.renderer; }, get graphics() { return { backend: null, requested, reason: '', gpu: '', ...(graphics && describe(graphics)), frames, failure, fault }; }, get course() { return course; }, courses: COURSES, pointAt: (s: number, side = 0) => course.pointAt(s, side), views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => course.FISH.map((_, n) => leapAt(course, n, tick)) };
 
 /** Fixed-camera, fixed-time evidence from the actual game renderer, with no menus or HUD. */
 if (captureMode) {

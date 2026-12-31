@@ -3,7 +3,7 @@ import { vec3 } from 'three/tsl';
 import { describe, expect, it } from 'vitest';
 import { CoarseMirror, CoarsePicture } from '../../water/coarse-mirror.ts';
 import { FlatMirror } from '../../water/flat-mirror.ts';
-import { clipBelow, intoMirror } from '../../water/mirror-camera.ts';
+import { clipAbove, clipBelow, intoMirror } from '../../water/mirror-camera.ts';
 
 describe('the eye below the water', () => {
   for (const system of [WebGLCoordinateSystem, WebGPUCoordinateSystem]) for (const height of [0, 3]) it(`sees things where the water shows them, and nothing under it (${system === WebGPUCoordinateSystem ? 'WebGPU' : 'WebGL'}, water at ${height})`, () => {
@@ -12,6 +12,14 @@ describe('the eye below the water', () => {
     for (const [x, y, z] of [[-6, 0.5, -20], [-2, 4, -9], [-9, 1, -40], [-5, -0.5, -20], [-2, -1, -9]] as const) {
       const shown = new Vector3(x, height - y, z).project(eye), seen = new Vector3(x, height + y, z).project(mirror);
       expect(seen.x).toBeCloseTo(-shown.x, 4); expect(seen.y).toBeCloseTo(shown.y, 4); expect(seen.z > front, `${y} above the water`).toBe(y > 0);
+    }
+  });
+  for (const system of [WebGLCoordinateSystem, WebGPUCoordinateSystem]) it(`can also leave out what is above the water (${system === WebGPUCoordinateSystem ? 'WebGPU' : 'WebGL'})`, () => {
+    const eye = new PerspectiveCamera(58, 1.7, 0.1, 500); eye.coordinateSystem = system; eye.updateProjectionMatrix(); eye.position.set(4, 6, 9); eye.lookAt(-6, 3.4, -20); eye.updateMatrixWorld(true); const view = eye.clone(); view.coordinateSystem = system;
+    expect(clipAbove(view, 3)).toBe(true); expect(clipAbove(view, 7)).toBe(false); const front = system === WebGPUCoordinateSystem ? 0 : -1;
+    for (const [x, y, z] of [[-6, 0.5, -20], [-2, 2, -9], [-5, -0.5, -20], [-2, -4, -9]] as const) {
+      const shown = new Vector3(x, 3 + y, z).project(eye), seen = new Vector3(x, 3 + y, z).project(view);
+      expect(seen.x).toBeCloseTo(shown.x, 4); expect(seen.y).toBeCloseTo(shown.y, 4); expect(seen.z > front, `${y} above the water`).toBe(y < 0);
     }
   });
   it('leaves the view alone when it is not below the water', () => { const c = new PerspectiveCamera(); c.position.y = 2; c.updateMatrixWorld(true); const was = c.projectionMatrix.clone(); expect(clipBelow(c, 0)).toBe(false); expect(c.projectionMatrix).toEqual(was); });

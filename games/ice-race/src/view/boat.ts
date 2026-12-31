@@ -177,7 +177,7 @@ export class BoatView {
     Object.assign(this.state, { time: t, fast, run: (this.state.run + seconds * (0.12 + fast * 1.5)) % 1000, wet: damp(this.state.wet, 0.3 + fast * 0.7, 0.3, seconds) });
     // The bear leans against the push of the engine and looks around, but the bend goes first.
     const far = eye.distanceTo(this.root.position); this.gaze = damp(this.gaze, this.glance * (1 - Math.abs(this.helm) * 0.6), 5, seconds); this.brace = damp(this.brace, clamp(gain, -14, 14) / 14, 5, seconds);
-    this.driver.steer(this.helm); this.driver.look(this.helm, this.gaze, this.brace, t, far < 24); this.driver.seen(far); if (far < 40) this.driver.breathe(t, fast); this.driver.root.rotation.z = -this.roll * 0.35; this.driver.fur?.feel(seconds);
+    this.driver.steer(this.helm); this.driver.look(this.helm, this.gaze, this.brace, t, far < 24); this.driver.seen(far); if (far < 40) this.driver.breathe(pose.yaw, boat.vx, boat.vz, t, fast); this.driver.root.rotation.z = -this.roll * 0.35; this.driver.fur?.feel(seconds);
     this.wake.update(pose, boat, flying ? 0 : Math.abs(ahead), seconds, falls, room, !!course.sea && !course.open); if (landed) live()?.drop(pose.x, pose.z, 1.3, 3 + landed * 2);
     if (this.tag) { const far = eye.distanceTo(this.root.position), s = Math.min(far * 0.026, 2.4); this.tag.scale.set(s * 5.33 * 1.5, s * 1.5, 1); this.tag.position.y = 2.55 + s + this.lifted; this.tag.visible = far > 9 && far < 170 && this.there.value > 0.5; }
     // A correction from the server can take a fish away and give it back: that is still one catch, or one use.

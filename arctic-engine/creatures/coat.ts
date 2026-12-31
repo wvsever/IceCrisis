@@ -5,6 +5,7 @@ import { attribute, cameraViewMatrix, diffuseColor, float, Fn, fwidth, instanceI
 import { FINE } from '../contracts/layers.ts';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu';
 import { furBases } from './fur-base.ts';
+import { Fur, FUR } from './simulated-fur.ts';
 import type { Walker } from '../sim/walker.ts';
 
 type F = Node<'float'>; type V3 = Node<'vec3'>; type V4 = Node<'vec4'>;
@@ -189,15 +190,22 @@ function kitOf(skin: SkinnedMesh, cards: SkinnedMesh): Kit {
   kits.set(skin.geometry, kit); return kit;
 }
 
+/** Coats of simulated locks at once, for the bears that are watched, and how near they are drawn, in metres. From further away locks are speckled, and the layers look better. */
+export const SIMULATED = { most: 1, reach: 5 };
+let simulated = 0;
 const DRY = 20, GATHER = 40, eye = new Vector3(), here = new Vector3();
 /** The coat of one bear, which remembers water and snow. Layers of hair that could not be told apart from afar are left out. */
 export class Coat {
   /** Wetness, up to which height, snow on the back, snow on the legs. */ readonly state = new Vector4(0, 0, 0, 0);
   private readonly body: Group; private readonly shell: SkinnedMesh; private readonly plain: SkinnedMesh; private from = 'ground';
   /** `closely` is for the bear that is watched all the time. */ closely: boolean;
-  constructor(body: Group, size: number, closely: boolean) {
+  /** Locks that swing, for close by; null without WebGPU or when there are enough. */ readonly locks: Fur | null = null;
+  /** `root` is what the body stands in, when it may have simulated locks. */
+  constructor(body: Group, size: number, closely: boolean, root: Object3D | null = null, /** The one that gets the most locks; there may be one. */ mine = true) {
     this.closely = closely; this.body = body; let skin!: SkinnedMesh, cards!: SkinnedMesh;
     body.traverse((o: Object3D) => { if (!(o instanceof SkinnedMesh)) return; const { name } = o.material as MeshStandardMaterial; if (name === 'bear-coat') skin = o; else if (name === 'bear-fur') cards = o; });
+    const locks = root && closely && FUR.on && simulated < SIMULATED.most ? new Fur(root, skin, size, mine, true) : null;
+    if (locks) { this.locks = locks; locks.reach = SIMULATED.reach; simulated++; }
     const kit = kitOf(skin, cards), far = (camera: Camera) => eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(here.setFromMatrixPosition(body.matrixWorld)) / size;
     const shell = this.shell = new SkinnedMesh(kit.layer, kit.shell); shell.name = 'coat'; shell.bind(skin.skeleton, skin.bindMatrix); skin.parent!.add(shell); shell.layers.set(FINE); cards.layers.set(FINE); skin.layers.set(FINE);
     // The mirror, the shadow and the view from afar get the simpler skin, and no eyes and claws of their own.
@@ -209,15 +217,16 @@ export class Coat {
     skin.geometry.computeBoundingSphere(); const { center, radius } = skin.geometry.boundingSphere!; for (const o of [skin, cards, shell, plain]) { o.boundingSphere = new Sphere(center.clone(), radius * 1.6); o.frustumCulled = true; }
     // After the marks in the snow, so those never lie over its paws.
     body.traverse((o) => { o.renderOrder = 0.7; });
+    if (locks) for (const o of [locks.mesh, locks.below!]) { o.visible = false; o.castShadow = false; o.layers.set(FINE); o.renderOrder = 0.7; }
     // How many layers there are is settled just before the bear is drawn: about one for each half pixel of the depth of its coat.
     const count = (o: Object3D, n: number) => { (o as Object3D & { count: number }).count = n; }; count(shell, 24); count(cards, 1); count(plain, 1);
-    shell.onBeforeRender = (_r, _s, camera) => { const d = far(camera); count(shell, d > 42 ? 0 : Math.round(clamp((this.closely ? 135 : 110) / d, 3, 28))); };
+    shell.onBeforeRender = (_r, _s, camera) => { const d = far(camera); count(shell, d > 42 || locks?.mesh.visible ? 0 : Math.round(clamp((this.closely ? 135 : 110) / d, 3, 28))); };
     // The sun looks from farther away than that.
-    const AFAR = 14; skin.onBeforeRender = (_r, _s, camera) => count(skin, far(camera) > AFAR ? 0 : 1);
+    const AFAR = 14; skin.onBeforeRender = (_r, _s, camera) => count(skin, far(camera) > AFAR || locks?.mesh.visible ? 0 : 1);
     plain.onBeforeRender = (_r, _s, camera) => count(plain, camera.layers.isEnabled(FINE) && far(camera) <= AFAR ? 0 : 1);
     // Claws and the inside of the mouth are smaller than a point of the screen from here on.
     body.traverse((o) => { if (o instanceof SkinnedMesh && ['bear-claw', 'bear-mouth'].includes((o.material as MeshStandardMaterial).name)) o.onBeforeRender = (_r, _s, camera) => count(o, far(camera) > 32 ? 0 : 1); });
-    cards.onBeforeRender = (_r, _s, camera) => count(cards, far(camera) > 22 ? 0 : 1);
+    cards.onBeforeRender = (_r, _s, camera) => count(cards, far(camera) > 22 || locks?.mesh.visible ? 0 : 1);
   }
   /** `height` is that of the water along the bear, measured in the model from its paws. */
   update(w: Walker, height: number, seconds: number) {
@@ -228,8 +237,8 @@ export class Coat {
       s.x = Math.max(0, s.x - seconds / DRY); s.y = s.x ? Math.max(0.3, s.y - (seconds * 0.7) / DRY) : 0;
       s.z = clamp(s.z + seconds * (storm > 0.15 ? (storm / GATHER) * (1 - s.x) * (1 - Math.min(0.8, speed / 8)) : -0.02) - (this.from === 'air' && w.mode === 'ground' ? 0.05 : 0), 0, 0.75); s.w = clamp(s.w + seconds * (w.mode === 'ground' ? speed * 0.02 - 0.01 : 0), 0, 1 - s.x);
     }
-    this.from = w.mode;
+    this.from = w.mode; if (this.locks) { this.locks.feel(seconds); this.locks.wet = s.x; }
   }
   /** The skeletons of this bear are all that belongs to it alone. */
-  dispose() { this.body.traverse((o) => { if (o instanceof SkinnedMesh) o.skeleton.dispose(); }); this.shell.removeFromParent(); this.plain.removeFromParent(); }
+  dispose() { if (this.locks) { this.locks.dispose(); this.locks.mesh.removeFromParent(); this.locks.below!.removeFromParent(); simulated--; } this.body.traverse((o) => { if (o instanceof SkinnedMesh) o.skeleton.dispose(); }); this.shell.removeFromParent(); this.plain.removeFromParent(); }
 }

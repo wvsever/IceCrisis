@@ -35,3 +35,10 @@ it('has no rays without the air of a game', () => {
   expect(openPicture(fake().renderer).parts).toEqual({ contact: true, rays: false, glare: true, grade: true });
   expect(partsWithout(() => false).rays).toBe(true);
 });
+it('adds the air, the eye, a film and edges only for a game that asks for them', () => {
+  const { renderer, log } = fake(), drawn: string[] = [], light = { x: 1 } as never;
+  const p = openPicture(renderer, { apart: true, light: 'linear', shine: () => light, eye: { usual: 0.72, most: 1.6, quick: 1 }, film: (c) => c, edges: true });
+  expect(p.parts.contact).toBe(false); expect(passOf(renderer)).toBeNull(); expect(log).toEqual(['scene', 'compute Glare', 'compute Air', 'compute Eye', 'scene', 'screen']);
+  log.length = 0; p.draw(scene, camera, null, { render: () => { drawn.push('mine'); } }); expect(drawn).toEqual(['mine']); expect(log.at(-1)).toBe('screen');
+  p.dispose(); openPicture(renderer);
+});

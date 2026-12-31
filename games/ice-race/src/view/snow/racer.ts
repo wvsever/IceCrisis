@@ -17,5 +17,3 @@ export interface Racer {
   update(course: Course, pose: Pose, boat: Boat, time: number, seconds: number, eye: Vector3, falls: readonly Fall[]): Moments;
   dispose(): void;
 }
-/** A part of a scooter that touches the snow, in the world. */
-export interface Contact { kind: 'ski' | 'track'; x: number; y: number; z: number; /** Half its width in metres. */ half: number; /** How hard it presses, 0 in the air to 1. */ press: number }
