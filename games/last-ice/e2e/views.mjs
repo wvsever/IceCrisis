@@ -1,11 +1,10 @@
 // Draws the moments of the walkthrough on the real graphics card, the same way each time, so that two versions of the game can be compared.
 // node e2e/views.mjs <folder of a built game> <folder for the pictures> [level] [names,with,commas] [extra address, such as backend=webgl2]
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { launch, serve } from './browser.mjs';
+import { examine } from '../../../arctic-engine/e2e/pictures.ts';
+import { chromium, launch, serve } from './browser.mjs';
 import { recording } from './record.mjs';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
 const dist = process.argv[2] ?? 'dist', out = process.argv[3] ?? 'test-results/views', level = Number(process.argv[4] ?? 1), only = process.argv[5]?.split(',').filter(Boolean) ?? [], extra = process.argv[6] ? `&${process.argv[6]}` : '';
 mkdirSync(out, { recursive: true });
 const server = await serve(dist);
@@ -40,7 +39,7 @@ const { inputs, marks } = await recording(level), speed = {};
 await page.evaluate((all) => { window.recording = all; }, inputs);
 /** The size reaches the game as a resize event, which comes with the next frame of the browser. */
 const resize = async (size) => { if (small === large) return; await page.setViewportSize(size); await page.waitForFunction((w) => innerWidth === w && document.getElementById('view').width === w, size.width, { polling: 50 }); };
-const shoot = async (name) => { await resize(large); await page.evaluate(async () => { window.blind = false; await window.frames(3); window.blind = true; }); await page.screenshot({ path: `${out}/${name}.png` }); await resize(small); console.log(name); };
+const shoot = async (name) => { await resize(large); await page.evaluate(async () => { window.blind = false; await window.frames(3); window.blind = true; }); const png = await page.screenshot({ path: `${out}/${name}.png` }), drew = await page.evaluate(() => document.getElementById('view').dataset.backend ?? null); errors.push(...(await examine(page, png, drew, { ...large, backend: drew })).map((f) => `${name} ${f}`)); await resize(small); console.log(name); };
 if (!only.length || only.includes('title')) await shoot('00-title');
 await page.evaluate(() => window.lastIce.run([], 1));
 let at = 0, n = 0;

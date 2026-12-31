@@ -7,7 +7,6 @@ interface Simplifier { ready: Promise<void>; simplifyWithAttributes(index: Uint3
 export async function lighter(g: BufferGeometry, error: number): Promise<BufferGeometry> {
   const { position, normal, uv } = g.attributes; if (!g.index || !(position?.array instanceof Float32Array) || !normal || !uv) return g;
   try {
-    // @ts-expect-error This part of three.js comes without types.
     const { MeshoptSimplifier } = await import('three/examples/jsm/libs/meshopt_simplifier.module.js') as { MeshoptSimplifier: Simplifier }; await MeshoptSimplifier.ready;
     const n = position.count, more = new Float32Array(n * 5); for (let i = 0; i < n; i++) more.set([normal.getX(i), normal.getY(i), normal.getZ(i), uv.getX(i), uv.getY(i)], i * 5);
     const [index] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(g.index.array), position.array, 3, more, 5, [0.5, 0.5, 0.5, 0.5, 0.5], null, 0, error), far = new BufferGeometry();

@@ -2,7 +2,7 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { ComputeSchedule, type ComputeStep } from './compute-schedule.ts';
 import { ComputePassTiming } from './compute-pass-timing.ts';
 import { ComputeProfile, timestampMilliseconds } from './compute-profile.ts';
-import { observedBackend } from '../capabilities.ts';
+import { deviceOf, observedBackend } from '../capabilities.ts';
 
 type ComputeNode = Parameters<WebGPURenderer['compute']>[0];
 type Phase = 'ready' | 'lost' | 'disposed';
@@ -76,7 +76,7 @@ export class NativeCompute {
     this.renderer = renderer;
     this.device = device;
     if (!computeAvailable(renderer.backend) ||
-        (renderer.backend as unknown as { device?: GPUDevice }).device !== device)
+        deviceOf(renderer) !== device)
       throw new Error('Compute requires the admitted native WebGPU device');
     this.budget = new ComputeBudget(limit);
     device.addEventListener('uncapturederror', this.onError);

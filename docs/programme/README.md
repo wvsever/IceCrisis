@@ -20,11 +20,11 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [AE-03](statements/AE-03.md) | Shared TSL functions | - |
 | [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-03 for optics only |
 | [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-03 for optics only |
-| [AE-05A](statements/AE-05A.md) | One last pass | - |
+| [AE-05A](statements/AE-05A.md) | One last pass | - | Merged: [#982](https://github.com/wvsever/IceCrisis/pull/982) and the switch of Last Ice. Open: [timing](../../arctic-engine/picture/README.md#to-be-timed) after the refactoring, then the speed ideas of #941 |
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-03 for scattering only |
 | [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only |
 | [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | - |
-| [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | - |
+| [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Steps 1 to 5: the client in parts [#984](https://github.com/wvsever/IceCrisis/pull/984), one loader and one Vite plugin for models, sound, keys, mouse and camera shake in the engine. Clear view stays in two games: [why](../../arctic-engine/camera/README.md) |
 | [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 |
 | [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 |
 | [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 |

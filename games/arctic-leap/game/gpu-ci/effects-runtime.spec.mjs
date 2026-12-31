@@ -10,7 +10,7 @@ test('GPU-07 all pooled effect passes render on the actual requested backend', a
   let server, status;
   const errors = [], external = [], frames = [], nativeSnowfallFrames = [], nativeBurstFrames = [], nativeWeatherFrames = [];
   try {
-    await build({ configFile: false, publicDir: false, base: '/', build: {
+    await build({ configFile: false, resolve: { dedupe: ['three'] }, publicDir: false, base: '/', build: {
       outDir, target: 'es2022', rollupOptions: { input: resolve('gpu-ci/fixtures/effects-runtime.html') },
     } });
     server = await preview({ configFile: false, publicDir: false, base: '/', build: { outDir },

@@ -18,7 +18,7 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
   const { channel, launchOptions, viewport } = info.project.use;
   try {
     await build({
-      configFile: false,
+      configFile: false, resolve: { dedupe: ['three'] },
       base: '/',
       build: {
         outDir, target: 'es2022',

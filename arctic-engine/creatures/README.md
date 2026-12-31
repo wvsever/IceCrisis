@@ -14,7 +14,7 @@ What makes an animal look alive on top of the clips of its model, and the shape 
 | `shake.ts` | A wet animal shakes the water out of its coat, once, when it stands still. Holds `ears.ts` and `breathing.ts` |
 | `body.ts` | The drawn body as rounded limbs, for things that must go round it |
 | `skeletons.ts` | One skeleton for all surfaces of an animal |
-| `coat.ts` | `Coat`: layers of hair whose number follows from the size of the bear on the screen, with water and snow in it. All bears of a model share one set of materials |
+| `coat.ts` | `Coat`: layers of hair whose number follows from the size of the bear on the screen, with water and snow in it. Within `SIMULATED.reach` metres the watched bears, `SIMULATED.most` at once, wear the locks of `simulated-fur.ts` instead. The game calls `comb` before each picture and sets `FUR.on` on WebGPU. All bears of a model share one set of materials |
 | `simulated-fur.ts` | Thousands of locks that swing in one compute pass, only on WebGPU. Ice Race uses it. Room for eight bears of 41 bones |
 | `fur-base.ts` | Simpler skins for the layers of hair, which keep the lie and height of the hair |
 | `fur.ts` | `Fur`: layers of hair over the skin, with loose locks, in one shading. Fewer layers from afar |

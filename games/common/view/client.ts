@@ -2,9 +2,10 @@
 /** Runs a game on foot: opens the graphics, keeps the steps and the pictures going, and ties the parts together. */
 import { MathUtils, PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
+import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
 import { prepare } from '../../../arctic-engine/gpu/prepare.ts';
 import { openPicture, partsWithout } from '../../../arctic-engine/picture/picture.ts';
-import { openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
+import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { ticket } from '../net/connection.ts';
 import type { Pose } from '../net/pilot.ts';
 import { openLand } from 'virtual:development-content';
@@ -18,7 +19,7 @@ import { Hud } from './hud.ts';
 import { Input } from './input.ts';
 import { invited, Lobby } from './lobby.ts';
 import { Pace } from './pace.ts';
-import { build, get, store } from './page.ts';
+import { build, get } from './page.ts';
 import { Session } from './session.ts';
 import { Sound } from './sound.ts';
 import { Stage } from './stage.ts';
@@ -26,13 +27,13 @@ import { swellAt } from './swell.ts';
 import './style.css';
 
 export type { Actor, Game, Meter, Scene } from './game.ts';
-const { clamp } = MathUtils, LOSSES = 'graphics-losses', MEMORY = 60_000;
+const { clamp } = MathUtils;
 
 export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   const query = new URLSearchParams(location.search), debug = query.has('debug'), sound = new Sound(), calmly = matchMedia('(prefers-reduced-motion: reduce)');
   const asked = debug ? query.get('backend') : null, requested: Requested = asked === 'webgpu' || asked === 'webgl2' ? asked : 'auto';
   build(game);
-  let graphics: Graphics | null = null, stage: Stage | null = null, models: Models | null = null, frames = 0, failure = '', fault = '', leaving = false, land: unknown = null, now = 0;
+  let graphics: Graphics | null = null, stage: Stage | null = null, models: Models | null = null, frames = 0, failure = '', fault = '', land: unknown = null, now = 0;
   const camera = new PerspectiveCamera(58, 1, 0.1, 2200), views = new Map<string, BearView>(), demo = game.demo(), follow = new Follow(camera), hud = new Hud(camera, sound);
 
   const session: Session<W, T, S, R> = new Session(game, {
@@ -41,9 +42,9 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     ping: (from, what, x, z) => hud.ping(from, what, x, z, session.player(from)?.name ?? '', now), net: (text) => { get('net').textContent = text; }, ended: quit,
   });
   const lobby = new Lobby(game, session, {
-    enter, quit, retry: () => { store.write(LOSSES, '[]', tab); location.reload(); }, release: () => input.clear(), touched: () => sound.start(), volume: (part) => { sound.level = part; },
+    enter, quit, retry: () => { forget(); location.reload(); }, release: () => input.held.clear(), touched: () => sound.start(), volume: (part) => { sound.level = part; },
   });
-  const input = new Input({
+  const input = new Input(() => get('view'), {
     playing: () => session.playing, away: () => lobby.away, aside: (on) => lobby.aside(on), touched: () => sound.start(), ping: (what) => session.send({ t: 'ping', what }),
     mute: () => { sound.mute(!sound.muted); hud.say(sound.muted ? 'Sound off' : 'Sound on'); }, watch: (step) => { if (!isOut()) return false; watch(step); return true; }, turn: (x, y) => { follow.turn(x, y); follow.free = 2.5; },
   });
@@ -53,17 +54,14 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   const isOut = () => { const mine = session.pilot?.mine ?? -1; return mine < 0 || !!actors()[mine]?.hidden; };
 
   // Graphics that go away: a reload brings everything back, the bear as well, as the server keeps it.
-  const tab = () => sessionStorage, losses = (): number[] => { try { const v = JSON.parse(store.read(LOSSES, tab) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } };
-  addEventListener('pagehide', () => { leaving = true; });
-  function lost(why: string) {
-    if (failure || leaving) return; failure = why; console.warn(`Graphics lost: ${why}`);
-    const all = [...losses(), Date.now()]; store.write(LOSSES, JSON.stringify(all), tab);
-    if (losses().length && all.length <= (requested === 'webgpu' ? 1 : 2)) { store.write('graphics-return', '1', tab); location.reload(); return; }
+  const { lost, avoid, forget } = recovery({ key: 'graphics-losses', memory: 60_000, requested, backend: () => graphics?.backend ?? null, stopped(why, reload) {
+    if (failure) return; failure = why; console.warn(`Graphics lost: ${why}`);
+    if (reload) { location.reload(); return; }
     graphics?.close(); lobby.trouble = 'The graphics stopped working. Close other programs and try again.'; lobby.note(''); get('menu').hidden = get('retry').hidden = false;
-  }
+  } });
   // The last pass, or without some of it to measure what that costs. It gets no air, so it has no rays: those need the shadows of clouds.
   const off = (part: string) => debug && query.get(part) === '0', lastPass = off('picture') ? {} : { smooth: false, opened: (r: WebGPURenderer) => { openPicture(r, { parts: partsWithout(off), apart: debug && query.has('apart') }); } };
-  const opening = openGraphics(get('view') as HTMLCanvasElement, requested, requested === 'auto' && losses().length >= 2 ? 'repeated-loss' : '', lastPass);
+  const opening = openGraphics(get('view') as HTMLCanvasElement, requested, avoid, lastPass);
 
   // The picture.
   /** Pictures that may be on their way to the screen at once, how many are, and the time since the last one was begun. */
@@ -98,7 +96,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     });
     for (const [k, v] of views) if (Number(k.split(':')[0]) >= all.length) { stage.scene.remove(v.root); v.dispose(); views.delete(k); }
 
-    const { watched } = follow; if (live && all[watched]) follow.behind(poseOf(watched), all[watched].walker, watched === mine, input, seconds); else follow.around(game.look, now, calm);
+    const { watched } = follow; if (live && all[watched]) follow.behind(poseOf(watched), all[watched].walker, watched === mine, input.held, seconds); else follow.around(game.look, now, calm);
     if (still) follow.hold(still.eye, still.at, still.fov);
     camera.updateMatrixWorld();
     const wide = get('menu').hidden || innerWidth < 900 ? 0 : get('menu').clientWidth; if (wide) camera.setViewOffset(innerWidth + wide, innerHeight, 0, 0, innerWidth, innerHeight); else if (camera.view?.enabled) { camera.aspect = innerWidth / innerHeight; camera.clearViewOffset(); } // The offset had changed the shape of the picture.
@@ -118,7 +116,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     // Someone who comes back is announced first: getting everything ready can keep the page busy for longer than the server keeps a bear.
     if (invited() && ticket(game.id, invited()!)) await Promise.race([session.welcome, new Promise((done) => setTimeout(done, 3000))]);
     lobby.note('Loading…'); const loading = loadModels(); loading.catch(() => {});
-    const g = graphics = await opening; void g.lost.then(lost); void g.fault.then((what) => { fault = what; if (frames < 3) lost(what); }); resize();
+    const g = graphics = await opening; void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3) lost(what); }); resize();
     const s = new Stage(g.renderer, (openLand && game.land.sun) || game.sun), m = await loading; await game.furnish(s, m);
     if (openLand) { lobby.note('Loading the landscape…'); const l = await openLand(new URL('content/package/', document.baseURI).href, { at: game.land.at, eyes: game.land.eyes, keep: game.land.keep, scale: g.backend === 'webgpu' ? 1 : 2 }); s.wide(l.root, camera); land = l.receipt; }
     s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.splash(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6); };
@@ -134,7 +132,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   const back = invited(); if (back && ticket(game.id, back)) enter(back);
   if (debug) (window as unknown as { game: unknown }).game = {
     get room() { return session.room; }, get still() { return still; }, set still(v: typeof still) { still = v; frames = 0; }, get me() { return session.me; }, get pilot() { return session.pilot; }, get camera() { return camera; }, turn: (x: number, y: number) => follow.turn(x, y), get stage() { return stage; }, get renderer() { return graphics?.renderer; },
-    get graphics() { return { backend: graphics?.backend ?? null, requested, reason: graphics?.reason ?? '', gpu: graphics?.gpu ?? '', frames, failure, fault, ratio: ratio(), quality: quality(), land }; },
-    /** Plays by itself, for checks. */ press: (codes: string[]) => { input.clear(); for (const c of codes) input.held.add(c); }, face: (a: number) => { follow.yaw = a; follow.free = 9; }, get pitch() { return follow.pitch; }, set pitch(v: number) { follow.pitch = v; },
+    get graphics() { return { backend: null, requested, reason: '', gpu: '', ...(graphics && describe(graphics)), frames, failure, fault, ratio: ratio(), quality: quality(), land }; },
+    /** Plays by itself, for checks. */ press: (codes: string[]) => { input.held.clear(); for (const c of codes) input.held.press(c); }, face: (a: number) => { follow.yaw = a; follow.free = 9; }, get pitch() { return follow.pitch; }, set pitch(v: number) { follow.pitch = v; },
   };
 }

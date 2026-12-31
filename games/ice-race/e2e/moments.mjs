@@ -8,7 +8,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { launch, listen, options, seen, serve, SOFTWARE, witness } from './browser.mjs';
+import { demand, launch, listen, options, seen, serve, witness } from './browser.mjs';
+import { examine } from '../../../arctic-engine/e2e/pictures.ts';
 import { sim, takeFrames } from './frames.mjs';
 import { courseOf } from '../src/sim/courses.ts';
 import { courses, height, width } from './views.mjs';
@@ -61,8 +62,7 @@ try {
   await page.waitForFunction(() => window.__host.ready, null, { timeout: 600_000 });
   manifest.browser = browser.version();
   const real = await seen(page); manifest.backend.actual = real.backend; manifest.card = real.card;
-  if (real.backend !== backend) throw new Error(`Asked for ${backend}, got ${real.backend}`);
-  if ((SOFTWARE.test(real.card) || real.software) === gpu) throw new Error(`Not drawn ${gpu ? 'by the graphics card' : 'in software'}: ${real.card}`);
+  demand(real, { backend, gpu });
   await page.evaluate(() => {
     const { __frames: f, __host: h, __sim: sim, iceRace } = window, { renderer } = iceRace, held = new Set(), seen = new Set(), key = (code, on) => { if (on === held.has(code)) return; if (on) held.add(code); else held.delete(code); dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, cancelable: true })); };
     f.held = true; document.activeElement?.blur();
@@ -114,6 +114,7 @@ try {
     const render = await page.evaluate((w) => window.__moment(w), wanted), file = `${render.id}.png`;
     if (render.width !== width || render.height !== height || render.draws < 1) throw new Error('Invalid render: ' + JSON.stringify(render));
     const bytes = await page.screenshot({ path: join(folder, file), animations: 'disabled', timeout: 120_000 });
+    issues.push(...(await examine(page, bytes, real.backend, { width, height, backend })).map((f) => `${render.id} ${f}`));
     captures.push({ file, sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length, ...render });
     console.log(render.id, 'tick', render.tick, render.backend, render.gpu, render.draws, render.triangles);
   }

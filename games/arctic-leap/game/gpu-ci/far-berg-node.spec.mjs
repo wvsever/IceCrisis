@@ -9,7 +9,7 @@ test('distant iceberg node material renders all quality variants on requested ba
   const outDir = await mkdtemp(join(tmpdir(), 'arctic-bergs-'));
   let server;
   try {
-    await build({ configFile: false, publicDir: false, base: '/', build: {
+    await build({ configFile: false, resolve: { dedupe: ['three'] }, publicDir: false, base: '/', build: {
       outDir, target: 'es2022', rollupOptions: { input: resolve('gpu-ci/fixtures/far-berg-node.html') },
     } });
     server = await preview({ configFile: false, publicDir: false, base: '/', build: { outDir },
@@ -54,7 +54,7 @@ test('WG-06 compacted iceberg indices render equivalently with independent view 
   const outDir = await mkdtemp(join(tmpdir(), 'arctic-berg-compaction-'));
   let server;
   try {
-    await build({ configFile: false, publicDir: false, base: '/', build: {
+    await build({ configFile: false, resolve: { dedupe: ['three'] }, publicDir: false, base: '/', build: {
       outDir, target: 'es2022', rollupOptions: { input: resolve('gpu-ci/fixtures/far-berg-compaction.html') },
     } });
     server = await preview({ configFile: false, publicDir: false, base: '/', build: { outDir },

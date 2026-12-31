@@ -3,8 +3,7 @@ import { Vector4 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { Break, exp, float, Fn, hash, If, instanceIndex, instancedArray, int, Loop, max, min, mix, select, sin, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import type { Burst } from './powder.ts';
-import { WIND, type Vec2, type Vec3, type Vec4 } from './powder-land.ts';
-import { SUN } from '../../../../../arctic-engine/picture/film.ts';
+import type { Snowfield, Vec2, Vec3, Vec4 } from './snowfield.ts';
 
 export interface Habit {
   count: number; /** How many there may be without WebGPU. */ fewer: number;
@@ -27,7 +26,7 @@ export class Swarm {
   private readonly rowsAlive: { n: number; until: number }[] = []; private alive = 0; private last = -1; private readonly oldest = uniform(0, 'uint'); private readonly whole: boolean;
 
   /** `whole`: without WebGPU, all are moved and drawn each time. */
-  constructor(habit: Habit, land: (at: Vec2) => Vec4, whole: boolean) {
+  constructor(habit: Habit, { land, sun, wind: blows }: Snowfield, whole: boolean) {
     this.habit = habit; this.whole = whole; const count = this.count = this.most = habit.count, A = instancedArray(count, 'vec4'), B = instancedArray(count, 'vec4'), C = instancedArray(count, 'vec4');
     const place = instanceIndex.add(this.oldest).mod(this.room);
     [this.a, this.b, this.c] = [A, B, C].map((s) => (whole ? s.toAttribute() : s.element(place))) as unknown as [Vec4, Vec4, Vec4];
@@ -47,14 +46,14 @@ export class Swarm {
         a.assign(vec4(at.xyz.sub(from.xyz.mul(late)).add(off.mul(vec3(1, 0.5, 1)).mul(w.x)).add(speed.mul(late).mul(dt)), late.mul(dt)));
         b.assign(vec4(speed, v.w.mul(chance().mul(0.8).add(0.5))));
         const near = way.mul(0.75).add(off.mul(0.25)).toVar();
-        c.assign(vec4(w.z.mul(size.mul(size).mul(size).mul(1.25).add(0.5)), near.dot(vec3(SUN.x, SUN.y, SUN.z)).clamp(-1, 1), chance(), select(w.w.greaterThan(0.5), -1, chance())));
+        c.assign(vec4(w.z.mul(size.mul(size).mul(size).mul(1.25).add(0.5)), near.dot(vec3(sun.x, sun.y, sun.z)).clamp(-1, 1), chance(), select(w.w.greaterThan(0.5), -1, chance())));
       }).ElseIf(a.w.lessThan(b.w), () => {
         a.w.addAssign(dt);
         // Chips are ice: heavier than any flake. They are marked by a turn below zero.
         const weight = select(c.w.lessThan(0), 1.5, c.z).toVar(), hold = mix(light, heavy, weight).max(0.3), ground = land(a.xz as unknown as Vec2).x.toVar(), high = a.y.sub(ground).toVar();
         // Streams that turn into each other without gathering anywhere, as no part of them depends on its own direction.
         const p = a.xyz, q = (f: number, s: number) => vec3(sin(p.y.mul(f).add(p.z.mul(f * 0.8)).add(time.mul(s))), sin(p.z.mul(f * 0.9).add(p.x.mul(f * 0.7)).sub(time.mul(s * 0.8))).mul(0.55), sin(p.x.mul(f * 0.85).add(p.y.mul(f * 1.1)).add(time.mul(s * 1.2))));
-        const wind = float(WIND.speed).mul(min(max(high, 0).mul(0.55).add(0.25), 1.3)), air = vec3(WIND.x, 0, WIND.z).mul(wind).add(q(1.1, 1.3).add(q(2.9, 2.3).mul(0.6)).mul(habit.eddy)).toVar();
+        const wind = float(blows.speed).mul(min(max(high, 0).mul(0.55).add(0.25), 1.3)), air = vec3(blows.x, 0, blows.z).mul(wind).add(q(1.1, 1.3).add(q(2.9, 2.3).mul(0.6)).mul(habit.eddy)).toVar();
         const v = air.add(b.xyz.sub(air).mul(exp(hold.mul(dt).negate()))).toVar(); v.y.subAssign(mix(slow, fast, weight).mul(dt));
         const to = a.xyz.add(v.mul(dt)).toVar(), under = land(to.xz as unknown as Vec2).toVar();
         if (habit.ground === 'drift') {

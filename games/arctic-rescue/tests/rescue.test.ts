@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { centre, floeOf, makeFloe } from '../../common/sim/floes.ts';
-import { digest } from '../../common/sim/random.ts';
-import { encode } from '../../common/sim/walker.ts';
+import { centre, floeOf, makeFloe } from '../../../arctic-engine/sim/floes.ts';
+import { digest } from '../../../arctic-engine/core/random.ts';
+import { encode } from '../../../arctic-engine/sim/walker.ts';
 import { MODE } from '../server/mode.ts';
 import { faults, LOST_CUB, MISSIONS } from '../src/missions/mission.ts';
 import { newCompanion, think } from '../src/sim/companions.ts';

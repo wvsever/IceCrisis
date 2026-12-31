@@ -1,4 +1,6 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
+import { Shake } from '../../../../arctic-engine/camera/shake.ts';
+import { turn } from '../../../../arctic-engine/core/angles.ts';
 import type { Pose } from '../net/pilot.ts';
 import { waterAt, type Fall } from '../sim/calving.ts';
 import { boostPower, COUNTDOWN, RATE, speedOf, type Boat } from '../sim/race.ts';
@@ -34,7 +36,7 @@ export class RaceCamera {
   /** The way it looks, which is where the shadows are needed. */ heading = 0;
   private fresh = true; private time = 0;
   private high = 0; private rise = 0; private above = 0; private wet = 0; private sway = 0; private over = 0; private power = 0; private fast = 0;
-  private jolt = 0; private landed = -9; private fell = 0; private round = 0; private turn = 0; private way = 1; private aside = 0;
+  private readonly jolt = new Shake({ most: 1, fade: 1.6, reach: 0.12, pace: [47, 61] }); private landed = -9; private fell = 0; private round = 0; private turn = 0; private way = 1; private aside = 0;
   private readonly eye = new Vector3(); private readonly aim = new Vector3(); private readonly from = new Vector3(); private readonly to = new Vector3();
   private readonly camera: PerspectiveCamera;
   constructor(camera: PerspectiveCamera) { this.camera = camera; }
@@ -42,7 +44,7 @@ export class RaceCamera {
   /** The next picture is of another boat or another race. */
   cut() { this.fresh = true; }
   /** Shakes it, 0 to 1. */
-  shake(power: number) { this.jolt = Math.max(this.jolt, Math.min(1, power)); }
+  shake(power: number) { this.jolt.add(power); }
   /** Your boat came down from this many metres. Boats hop off waves all the time, so only a real jump is felt, and not twice in a row. */
   land(high: number) { this.shake((high - 0.5) * 0.25); if (high > 0.9 && this.time - this.landed > 1.5) { this.landed = this.time; this.fell = Math.min(0.35, (high - 0.6) * 0.2); } }
   /** Goes to a height softly, without a kink and without swinging past it. The same however long the steps are. */
@@ -51,14 +53,14 @@ export class RaceCamera {
   follow({ course, pose: p, boat, lift, others, falls, tick, finished, results, snow }: Scene, seconds: number) {
     const { eye, aim, camera } = this, quiet = still.matches, speed = speedOf(boat), ahead = boat.vx * Math.sin(p.yaw) + boat.vz * Math.cos(p.yaw); this.time += seconds;
     const jumped = this.fresh, height = lift + p.y;
-    if (this.fresh) { this.fresh = false; this.heading = p.yaw; this.high = height; this.rise = this.above = this.wet = this.sway = this.over = this.round = this.turn = this.aside = this.jolt = 0; this.power = boostPower(boat); this.fast = clamp(speed / 30, 0, 1); this.landed = -9; }
+    if (this.fresh) { this.fresh = false; this.heading = p.yaw; this.high = height; this.rise = this.above = this.wet = this.sway = this.over = this.round = this.turn = this.aside = 0; this.jolt.stop(); this.power = boostPower(boat); this.fast = clamp(speed / 30, 0, 1); this.landed = -9; }
     // In a drift it looks more along the way the boat goes than along the boat.
-    const slip = speed > 6 && ahead > 0 ? wrap(p.yaw - Math.atan2(boat.vx, boat.vz)) : 0;
-    this.heading += wrap(p.yaw - slip * 0.6 - this.heading) * (1 - Math.exp(-5.5 * seconds));
+    const slip = speed > 6 && ahead > 0 ? turn(p.yaw - Math.atan2(boat.vx, boat.vz)) : 0;
+    this.heading += turn(p.yaw - slip * 0.6 - this.heading) * (1 - Math.exp(-5.5 * seconds));
     this.power = damp(this.power, boostPower(boat), 3, seconds); this.fast = damp(this.fast, clamp(speed / 30, 0, 1), 3, seconds);
     if (snow) {
-      this.jolt = Math.max(0, this.jolt - seconds * 1.6); const much = quiet ? 0 : this.jolt * 0.12;
-      snow.chase(camera, p, this.heading, speed, seconds, jumped, aim.set(Math.sin(this.time * 47) * much, Math.sin(this.time * 61) * much, 0)); return this.open(58 + clamp(speed / 30, 0, 1) * (quiet ? 7 : 13) + (quiet ? 0 : boostPower(boat) * 12), seconds);
+      const [aside, up] = this.jolt.step(seconds, this.time);
+      snow.chase(camera, p, this.heading, speed, seconds, jumped, aim.set(quiet ? 0 : aside, quiet ? 0 : up, 0)); return this.open(58 + clamp(speed / 30, 0, 1) * (quiet ? 7 : 13) + (quiet ? 0 : boostPower(boat) * 12), seconds);
     }
     this.sway = damp(this.sway, clamp(boat.spin * 0.8, -1, 1) * this.fast, 3, seconds);
     // The boat hops from wave to wave; the camera goes along with the long ones and evens out the rest.
@@ -76,7 +78,7 @@ export class RaceCamera {
     // Down with the boat when it lands, and never quite still on the waves.
     const t = (this.time - this.landed) / 0.24, dip = this.fell * t * t * Math.exp(2 - 2 * t) * life, chop = (this.wet = damp(this.wet, p.y < 0.05 ? this.fast : 0, 4, seconds)) * life;
     eye.y += Math.sin(this.time * 7.9) * Math.sin(this.time * 3.1) * 0.035 * chop - dip; aim.y -= dip * 0.4;
-    this.jolt = Math.max(0, this.jolt - seconds * 1.6); eye.y += Math.sin(this.time * 61) * this.jolt * 0.12 * life; eye.x += Math.sin(this.time * 47) * this.jolt * 0.12 * life;
+    const [across, jump] = this.jolt.step(seconds, this.time); eye.x += across * life; eye.y += jump * life;
 
     // After the finish it goes slowly around the boat, on the side where there is water.
     if (finished && !this.round) this.way = boat.side > 0 ? -1 : 1;
@@ -119,4 +121,3 @@ export class RaceCamera {
     aim.set(lerp(far.x, aim.x, k), lerp(3, aim.y, k), lerp(far.z, aim.z, k));
   }
 }
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
