@@ -21,6 +21,7 @@ python -m af_contracts validate [--with-files] [--stage-receipt FILE] FILE...
 python -m af_contracts hash FILE
 python -m af_contracts resolve ASSET_ID REVISION --stage DEV --build isolated --store DIR [--registry FILE]
 python -m af_contracts verify-package DIR [--store DIR]
+python -m af_contracts verify-development DIR [--registry FILE]
 ```
 
 Two tests skip with a message when `jsonschema` or `node` is missing.
@@ -54,6 +55,7 @@ registry["entries"].append(build.registry_entry(descriptor))
 - TST needs one unrevoked receipt whose closure equals the verified one. A dependency listed as TST needs its own receipt, checked the same way at every depth.
 - A release build accepts PRD only, and PRD always fails because no authority exists. No release can currently include Arctic Factory content.
 - `verify-package` fails on Factory IDs, revisions, mask attributes and documents in any file, also in UTF-16 and UTF-32 text, and on archives it cannot look into.
+- `verify-development` accepts a game build with Factory content only if it is marked as a development build, holds exactly the listed files with their hashes, names DEV revisions whose descriptors verify, and none is revoked.
 
 ## Limits
 
