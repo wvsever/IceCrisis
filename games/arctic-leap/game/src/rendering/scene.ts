@@ -14,7 +14,7 @@ import { diagnosticCamera } from '../camera/diagnostic-camera';
 import type { DiagnosticView } from '../camera/diagnostic-view';
 import { DiagnosticIsolation } from './diagnostic-isolation';
 import type { DiagnosticSurface, DiagnosticPose, DiagnosticEnvironment } from '../camera/diagnostic-presentation';
-import { BearPoseDiagnostics } from './diagnostic-bear-pose';
+import { BearPoseDiagnostics, poseMeasurements } from './diagnostic-bear-pose';
 import { inspectBareBear, observeDiagnosticSurface } from './diagnostic-bear-surface';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, toLocal, type Course, type FloePose } from '../simulation/course';
@@ -105,7 +105,8 @@ export class SceneView {
   private readonly poseDiagnostics: BearPoseDiagnostics | null;
   private readonly isolation: DiagnosticIsolation | null;
   private readonly bearDetailIndex: number;
-  private batchPose: { tick: number; yaw: number; aspect: number; landing: Vec3 | null } | null = null;
+  private batchPose: { tick: number; yaw: number; aspect: number; landing: Vec3 | null;
+    supportTop: number | null; higher: ((x: number, z: number) => number) | null } | null = null;
   private readonly springs: Springs;
   private readonly contact: Contact;
   private readonly snow?: Snow;
@@ -315,7 +316,7 @@ export class SceneView {
       throw Error('Isolated scene requires authorized neutral diagnostic view');
     this.isolation = diagnosticEnvironment === 'isolated' ? new DiagnosticIsolation(this.scene, this.bear, this.poseDiagnostics?.overlay ?? null) : null;
     if (cameraSequence && !cameraBatch) throw Error('Camera sequence requires camera batch');
-    if (cameraBatch && (!this.isolation || !diagnosticView || (diagnosticSurface !== 'geometry' && diagnosticSurface !== 'coat') || diagnosticPose || !debug || (diagnosticSurface === 'coat' && !this.fur)))
+    if (cameraBatch && (!this.isolation || !diagnosticView || (diagnosticSurface !== 'geometry' && diagnosticSurface !== 'coat') || !debug || (diagnosticSurface === 'coat' && !this.fur)))
       throw Error('Invalid isolated camera batch scene');
   }
 
@@ -484,7 +485,7 @@ export class SceneView {
     if (this.cameraBatch) {
       if (!this.cameraSequence && state.tick !== 0) throw Error('Camera batch cannot advance gameplay');
       const landing = bear.mode === 'air' ? this.cameraLanding : preview && preview.verdict !== 'water' ? preview.end : null;
-      this.batchPose = { tick: state.tick, yaw, aspect: camera.aspect, landing: landing ? { ...landing } : null };
+      this.batchPose = { tick: state.tick, yaw, aspect: camera.aspect, landing: landing ? { ...landing } : null, supportTop, higher };
     }
     const observePresentation = () => {
       if (evidence?.diagnostic) evidence.diagnostic.presentation = observeDiagnosticSurface(this.bear,
@@ -575,6 +576,18 @@ export class SceneView {
     const evidence = measureCamera(tick, prior.mode, camera, camera,
       { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z }, posed.landing);
     evidence.diagnostic = diagnostic;
+    if (this.poseDiagnostics) {
+      // Read the same posed rig and bound contact uniforms again, without
+      // calling animation, IK, contact.update or the simulation. Only the
+      // view-dependent projection and owned overlay buffer can be refreshed.
+      const frozen = prior.diagnostic?.pose;
+      if (!frozen) throw Error('Missing frozen diagnostic skeletal evidence');
+      const observed = this.poseDiagnostics.sample(camera, this.bearClips!.snapshot().clips,
+        this.contact.pawDiagnostics(posed.supportTop, posed.higher));
+      if (JSON.stringify(poseMeasurements(frozen)) !== JSON.stringify(poseMeasurements(observed)))
+        throw Error('Diagnostic redraw changed frozen skeletal measurements');
+      diagnostic.pose = observed;
+    }
     this.detail.use('main', camera, this.bearDetailIndex);
     // Identical quality-budgeted main-pass coat on every angle; no weather/lighting update.
     this.fur?.use('main');
