@@ -21,3 +21,5 @@ Functions for shaders that all materials can use. They keep no state: what belon
 **Tests.** `npm run test:shaders` compiles each function on WebGPU and on WebGL 2 and compares it with plain numbers in [`tests/tsl/plain.ts`](../tests/tsl/plain.ts). A new function gets a case in [`tests/tsl/page.ts`](../tests/tsl/page.ts). The value noise is compared in Arctic Leap's `e2e/shader-foundation.spec.ts`.
 
 `NOISE` never changes. Until 31 December 2026 asking for its slopes wrote them over it, so that Ice Race and Last Ice drew most things with slopes; they now ask for them by name.
+
+**Light through ice** has no function here. The two places that draw it, `ice/frozen.ts` and `ice/floe-surface.ts`, are both in the engine and each weighs edges, thin places and the sun in its own way. One function would change how one of them looks. The loss of light over a distance is in `optics.ts`.
