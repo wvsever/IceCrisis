@@ -3,7 +3,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - 'games/arctic-leap/factory/**'
+      - '3d-factory/**'
+      - '!3d-factory/**/*.md'
+      - '!3d-factory/development/**'
       - '.github/workflows/arctic-leap-optimization.yml'
 permissions:
   contents: read
@@ -24,14 +26,14 @@ jobs:
         with:
           node-version: '22'
       - name: Verify exact head and install validator
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Run optimization regressions
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           ARCTIC_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-optimization.json
@@ -47,7 +49,7 @@ jobs:
           ARCTIC_TIMELINE_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-timeline-optimization.json
         run: node --max-old-space-size=768 --test optimize_glb.test.cjs
       - name: Run level of detail regressions
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           ARCTIC_LEVELS_REPORT: ${{ runner.temp }}/arctic-levels.json

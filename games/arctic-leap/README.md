@@ -21,7 +21,7 @@ A realistic, desktop-only, third-person 3D arcade game, built in this repository
 - [Roadmap and acceptance criteria](docs/roadmap.md)
 - [Keystone integration](docs/keystone-integration.md)
 - [Asset directory guide](assets/README.md)
-- [Canonical asset inventory](factory/manifest.json)
+- [Canonical asset inventory](../../3d-factory/manifest.json)
 - [Agent instructions](AGENTS.md)
 - [Operational readiness](docs/operational-readiness.md)
 

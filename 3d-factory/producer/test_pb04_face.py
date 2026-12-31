@@ -1,6 +1,6 @@
 """PB-04 focused source checks; run with the pinned Blender Python.
 
-blender --background --python-exit-code 1 --python games/arctic-leap/factory/producer/test_pb04_face.py
+blender --background --python-exit-code 1 --python 3d-factory/producer/test_pb04_face.py
 """
 from pathlib import Path
 import sys

@@ -2,9 +2,9 @@
 
 Read the root [AGENTS.md](../AGENTS.md), [which factory makes what](../docs/architecture/factories.md) and the [extraction plan](docs/extraction-plan.md).
 
-Until AF-R01 is merged there is no code here. Work on models in the [development asset lane of Arctic Leap](../games/arctic-leap/AGENTS.md#development-asset-lane-owner-directed), under its rules. Do not start a second producer in this folder.
+The code is here; `producer/` makes the models. Work on revisions of a model in the [development asset lane of Arctic Leap](../games/arctic-leap/AGENTS.md#development-asset-lane-owner-directed), under its rules. Nothing new goes into `games/arctic-leap/factory/`, which only forwards old review scripts.
 
-These rules hold before and after the move:
+Rules:
 
 - **Bytes of accepted and registered files never change.** The eight models in `games/arctic-leap/game/public/models/` and their hashes change only with the owner's approval.
 - **Records are frozen.** Never edit a committed `stage.json`, `assembly.json`, `registration-inputs.json`, `qualification.json` or evidence file, not even a path in it. Its revision is a hash of its content.

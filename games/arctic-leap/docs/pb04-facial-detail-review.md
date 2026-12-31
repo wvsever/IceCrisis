@@ -22,7 +22,7 @@ PB-09: qualify real eye reflections and nose response under the shared lighting 
 Run the pinned Blender 4.5.14 producer for polar-bear-cub outside the repository following [producer.md](producer.md). Run the focused source checks:
 
 ```sh
-blender --background --python-exit-code 1 --python games/arctic-leap/factory/producer/test_pb04_face.py
+blender --background --python-exit-code 1 --python 3d-factory/producer/test_pb04_face.py
 ```
 
 Record exact source revision, generated master and GLB hashes, geometry/material counts, eye/lid and nostril intersections, and validator output. Compare original before/after model renders at identical camera, exposure, distance and pose. Required original-render review matrix:

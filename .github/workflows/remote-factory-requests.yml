@@ -50,9 +50,8 @@ jobs:
           sparse-checkout: |
             remote-factory
             games/arctic-leap/game
-            games/arctic-leap/factory
-            arctic-engine
             3d-factory
+            arctic-engine
             arctic-factory/tests
       - uses: actions/setup-node@v4
         with:

@@ -1,6 +1,6 @@
 # Arctic Engine: architecture and modules
 
-Status, 31 December 2026: the [contracts](../contracts/README.md) and the check on layers are code. No module below is in `arctic-engine/` yet. "Comes from" names code that exists on `main` at [`72fa4e0f`](https://github.com/wvsever/IceCrisis/tree/72fa4e0f7b3b9b0f67a2b40d84239fbb7f4657f4).
+Status, 31 December 2026: the [contracts](../contracts/README.md) and the check on layers are code. Of the modules below, `core`, `sim`, `net` and `server` are here. "Comes from" names code that exists on `main` at [`72fa4e0f`](https://github.com/wvsever/IceCrisis/tree/72fa4e0f7b3b9b0f67a2b40d84239fbb7f4657f4).
 
 ## What it is
 

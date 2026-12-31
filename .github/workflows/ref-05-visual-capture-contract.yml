@@ -11,7 +11,7 @@ on:
       - 'games/arctic-leap/game/ci/vpt_anatomy_slice.py'
       - 'games/arctic-leap/game/static-bear.mjs'
       - 'games/arctic-leap/game/staged-bear.mjs'
-      - 'games/arctic-leap/factory/polar_bear_stages.cjs'
+      - '3d-factory/polar_bear_stages.cjs'
       - '.github/workflows/ref-05-visual-capture-contract.yml'
 permissions:
   contents: read
@@ -30,9 +30,8 @@ jobs:
           sparse-checkout: |
             remote-factory
             games/arctic-leap/game
-            games/arctic-leap/factory
-            arctic-engine
             3d-factory
+            arctic-engine
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -65,9 +64,8 @@ jobs:
             remote-factory/adapters
             remote-factory/contracts
             games/arctic-leap/game
-            games/arctic-leap/factory
-            arctic-engine
             3d-factory
+            arctic-engine
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -78,9 +76,8 @@ jobs:
             remote-factory/adapters
             remote-factory/contracts
             games/arctic-leap/game
-            games/arctic-leap/factory
-            arctic-engine
             3d-factory
+            arctic-engine
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

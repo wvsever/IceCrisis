@@ -16,7 +16,7 @@ class ScopeTests(unittest.TestCase):
         self.git("config", "user.name", "Synthetic QA")
         self.git("config", "user.email", "qa@example.invalid")
         self.put("games/arctic-leap/game/index.ts", "original")
-        self.put("games/arctic-leap/factory/manifest.json", "{}")
+        self.put("3d-factory/manifest.json", "{}")
         self.base = self.commit("baseline")
 
     def git(self, *args):
@@ -42,7 +42,7 @@ class ScopeTests(unittest.TestCase):
         self.assertTrue(classify(self.root, head, "", "workflow_dispatch")["runLifecycle"])
 
     def test_mixed_and_unknown(self):
-        for path in ("games/arctic-leap/factory/manifest.json", "tools/artwork_scope.py",
+        for path in ("3d-factory/manifest.json", "tools/artwork_scope.py",
                      ".github/workflows/arctic-leap-structural.yml", "unknown.txt"):
             with self.subTest(path=path):
                 self.git("reset", "--hard", self.base)
@@ -56,12 +56,12 @@ class ScopeTests(unittest.TestCase):
         self.put("games/arctic-leap/game/index.ts", "game")
         head = self.commit("game")
         self.git("switch", "main")
-        self.put("games/arctic-leap/factory/manifest.json", '{"changed":true}')
+        self.put("3d-factory/manifest.json", '{"changed":true}')
         advanced = self.commit("factory base drift")
         self.git("switch", "game")
         self.assertTrue(classify(self.root, head, advanced, "pull_request")["runLifecycle"])
         self.git("reset", "--hard", self.base)
-        self.git("mv", "games/arctic-leap/factory/manifest.json", "games/arctic-leap/game/manifest.json")
+        self.git("mv", "3d-factory/manifest.json", "games/arctic-leap/game/manifest.json")
         head = self.commit("cross-boundary rename")
         self.assertTrue(classify(self.root, head, self.base, "pull_request")["runLifecycle"])
 

@@ -3,7 +3,7 @@ Refs #66. This opt-in tool removes unreferenced binary gaps and compacts core GL
 
 Run from a verified immutable candidate snapshot (not a writable production master):
 ```sh
-node games/arctic-leap/factory/optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR
+node 3d-factory/optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR
 ```
 The original canonical candidate must validate; both original and derived GLB pass the canonical model inspector. The output directory must not exist and must be outside the source snapshot and repository (including symlink-resolved parent paths). The derivative identity binds the original candidate revision, source and runtime SHA-256, algorithm version and derived SHA-256. Output is a review-only GLB and measured JSON report; it is not a new candidate or preview distribution manifest. Use an independently verified committed snapshot for production measurement.
 
@@ -12,7 +12,7 @@ Metrics: GLB bytes, scene-instance triangle and vertex counts, draw calls, estim
 ## Opt-in exact index-width profile (refs #66)
 
 ```sh
-node games/arctic-leap/factory/optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR --profile core-glb-u16-indices-v1
+node 3d-factory/optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR --profile core-glb-u16-indices-v1
 ```
 
 The default gap-repack profile remains unchanged. The explicit core index profile attempts to convert eligible unsigned 32-bit triangle index accessors to unsigned 16-bit indices. Only exclusive, entire, tightly packed index views with no overlap, sparse, image, attribute, skin or animation sharing qualify. Values above 65534 are not converted (primitive-restart sentinel); scanning is bounded to one million index elements. Other layouts are left intact rather than guessed. The smaller of the ordinary repack and converted package is selected, with the original preferred on ties. Both inputs and results pass canonical structural validation. An independent comparison verifies every decoded index in the same order, every other buffer-view byte, alignment and all other core JSON properties. This is exact core geometry data equality, not a rendered comparison. The profile uses only baseline glTF component types; private engine decoder and index-buffer compatibility are unverified.
@@ -64,8 +64,8 @@ Optimization evidence now records `geometryReferencedViewBytes` for all declared
 `derive_lods.cjs` makes simpler levels of a verified candidate. It is separate from the lossless profiles above. It uses its own copy of the mesh simplifier, the exact file that Three.js 0.188.0 ships:
 
 ```sh
-node games/arctic-leap/factory/derive_lods.cjs CANDIDATE_DIR NEW_OUTPUT_DIR
-node games/arctic-leap/factory/derive_lods.cjs verify CANDIDATE_DIR OUTPUT_DIR
+node 3d-factory/derive_lods.cjs CANDIDATE_DIR NEW_OUTPUT_DIR
+node 3d-factory/derive_lods.cjs verify CANDIDATE_DIR OUTPUT_DIR
 ```
 
 The method and the file layout are those of the game (`game/src/assets/simplify.ts` and `levels.ts`): each level is a shorter index list over the unchanged vertices, at 50%, 25% and 10% of the triangles. The master, the runtime GLB, its textures and its animations are not rewritten, and no glTF extension or new decoder is involved. On the owner-approved models the index lists that pass equal the ones the game ships. Fur base surfaces are not made here.

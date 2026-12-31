@@ -46,7 +46,7 @@ Each model now receives three additional same-camera, same-initial-pose renders 
 
 Retain the complete visual evidence directories and independently anchor their visual-summary.json SHA-256 values (e.g. operator-retained exact-head evidence). Compare two revisions offline with:
 ```sh
-node games/arctic-leap/factory/lighting_compare.cjs historical BASE/visual-summary.json BASE_SHA256 NEW/visual-summary.json NEW_SHA256 ASSET_ID BASE_REV NEW_REV
+node 3d-factory/lighting_compare.cjs historical BASE/visual-summary.json BASE_SHA256 NEW/visual-summary.json NEW_SHA256 ASSET_ID BASE_REV NEW_REV
 ```
 The command requires exact summary digests, distinct unambiguous production revision identities for the same asset ID, SHA-256 verified lighting PNGs, and an identical recorded renderer/camera/light profile. Incompatible framing or renderer settings explicitly yield unmeasured status; no image alignment, rescaling or implicit tolerance. It returns per-view pixel deltas, source head/revision/runtime and summary digests, elapsed time and process RSS. Inputs are bounded to 16 MiB per summary and 8 MiB per PNG, with fixed three-view inventory and redirected paths rejected. It does not retrieve expired Actions artifacts, authenticate independent acceptance or certify identical results across CPU architectures. Old evidence without this profile cannot be compared. Retention and real production comparisons remain operator-dependent.
 

@@ -4,8 +4,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       # No release is planned, so the report is made by hand. Its own code is still tested.
-      - 'games/arctic-leap/factory/readiness.py'
-      - 'games/arctic-leap/factory/test_readiness.py'
+      - '3d-factory/readiness.py'
+      - '3d-factory/test_readiness.py'
       - '.github/workflows/arctic-leap-readiness.yml'
   workflow_dispatch:
 permissions:
@@ -35,17 +35,17 @@ jobs:
         with:
           node-version: '22.14.0'
           cache: npm
-          cache-dependency-path: games/arctic-leap/factory/package.json
+          cache-dependency-path: 3d-factory/package.json
       - name: Install pinned validator
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Readiness contract tests
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         run: python3 -m unittest -v test_readiness
       - name: Generate full exact-head operational report
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 games/arctic-leap/factory/readiness.py --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-leap-readiness"
+        run: python3 3d-factory/readiness.py --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-leap-readiness"
       - name: Upload readiness evidence
         if: always()
         uses: actions/upload-artifact@v4

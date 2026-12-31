@@ -26,10 +26,10 @@ Reproduce from a clean checkout with NumPy installed:
 
 ```sh
 export OPENBLAS_NUM_THREADS=1
-python3 games/arctic-leap/factory/benchmark_bear_relief.py --mode verify
+python3 3d-factory/benchmark_bear_relief.py --mode verify
 for i in 1 2 3; do
-  python3 games/arctic-leap/factory/benchmark_bear_relief.py --mode before
-  python3 games/arctic-leap/factory/benchmark_bear_relief.py --mode after
+  python3 3d-factory/benchmark_bear_relief.py --mode before
+  python3 3d-factory/benchmark_bear_relief.py --mode after
 done
 ```
 
@@ -70,10 +70,10 @@ Approximately 83.1% lower median kernel time and 25.1% lower process peak RSS on
 
 ```sh
 export OPENBLAS_NUM_THREADS=1
-python3 games/arctic-leap/factory/benchmark_bear_nearest.py --mode verify
+python3 3d-factory/benchmark_bear_nearest.py --mode verify
 for i in 1 2 3; do
-  python3 games/arctic-leap/factory/benchmark_bear_nearest.py --mode before
-  python3 games/arctic-leap/factory/benchmark_bear_nearest.py --mode after
+  python3 3d-factory/benchmark_bear_nearest.py --mode before
+  python3 3d-factory/benchmark_bear_nearest.py --mode after
 done
 ```
 
@@ -117,10 +117,10 @@ Local NumPy 2.3.5 experiment, one OpenBLAS thread, separate processes, 2048 × 2
 
 ```sh
 export OPENBLAS_NUM_THREADS=1
-python3 games/arctic-leap/factory/benchmark_bear_padding.py --mode verify
+python3 3d-factory/benchmark_bear_padding.py --mode verify
 for i in 1 2 3; do
-  python3 games/arctic-leap/factory/benchmark_bear_padding.py --mode before
-  python3 games/arctic-leap/factory/benchmark_bear_padding.py --mode after
+  python3 3d-factory/benchmark_bear_padding.py --mode before
+  python3 3d-factory/benchmark_bear_padding.py --mode after
 done
 ```
 
@@ -156,10 +156,10 @@ Local NumPy 2.3.5 experiment, OPENBLAS_NUM_THREADS=1, 54 evaluations of 400,000 
 
 ```sh
 export OPENBLAS_NUM_THREADS=1
-python3 games/arctic-leap/factory/benchmark_bear_noise.py --mode verify
+python3 3d-factory/benchmark_bear_noise.py --mode verify
 for i in 1 2 3; do
-  python3 games/arctic-leap/factory/benchmark_bear_noise.py --mode before
-  python3 games/arctic-leap/factory/benchmark_bear_noise.py --mode after
+  python3 3d-factory/benchmark_bear_noise.py --mode before
+  python3 3d-factory/benchmark_bear_noise.py --mode after
 done
 ```
 
@@ -185,10 +185,10 @@ Local experiment (NumPy 2.3.5, OPENBLAS_NUM_THREADS=1, fresh processes, exact ra
 
 ```sh
 export OPENBLAS_NUM_THREADS=1
-python3 games/arctic-leap/factory/benchmark_bear_rasterize.py --mode verify
+python3 3d-factory/benchmark_bear_rasterize.py --mode verify
 for i in 1 2 3; do
-  python3 games/arctic-leap/factory/benchmark_bear_rasterize.py --mode before
-  python3 games/arctic-leap/factory/benchmark_bear_rasterize.py --mode after
+  python3 3d-factory/benchmark_bear_rasterize.py --mode before
+  python3 3d-factory/benchmark_bear_rasterize.py --mode after
 done
 ```
 

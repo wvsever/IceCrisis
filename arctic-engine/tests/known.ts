@@ -19,8 +19,6 @@ export const BETWEEN_GAMES: readonly string[] = [
   'games/arctic-rescue/src/view/station.ts -> games/ice-race/src/view/noise.ts',
   'games/arctic-rescue/src/view/station.ts -> games/ice-race/src/view/particles.ts',
   'games/arctic-rescue/src/view/station.ts -> games/ice-race/src/view/weathered.ts',
-  'games/common/net/protocol.ts -> games/ice-race/src/net/protocol.ts',
-  'games/common/server/host.ts -> games/ice-race/server/socket.ts',
   'games/common/view/client.ts -> games/ice-race/src/view/picture.ts',
   'games/common/view/client.ts -> games/ice-race/src/view/prepare.ts',
   'games/common/view/client.ts -> games/ice-race/src/view/renderer.ts',

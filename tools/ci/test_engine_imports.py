@@ -87,7 +87,7 @@ class EngineImports(unittest.TestCase):
         for path in sorted((REPO / ".github/workflows").glob("*.yml")):
             for block in path.read_text().split(SPARSE)[1:]:
                 folders = {line.strip() for line in block.split("\n      - ")[0].splitlines()}
-                if {"games/arctic-leap/game", "games/arctic-leap/factory"} <= folders:
+                if "games/arctic-leap/game" in folders:
                     found += 1
                     with self.subTest(f"{path.name} {found}"):
                         self.assertLessEqual({"arctic-engine", "3d-factory"}, folders)

@@ -12,7 +12,7 @@ Use the original matched PB-11 output artifact, extracted outside the repository
 
 ```sh
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
-  -P games/arctic-leap/factory/pb11_render_benchmark.py -- \
+  -P 3d-factory/pb11_render_benchmark.py -- \
   --expected-head "$(git rev-parse HEAD)" \
   --source-head 5fed6fa04f7a75893c827d785e270477f853a407 \
   --assembly-root /tmp/pb11-assembly \
@@ -103,7 +103,7 @@ The optional `pb11_inspect_saved.py` entry point reuses the benchmark's exact re
 
 ```sh
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
-  -P games/arctic-leap/factory/pb11_inspect_saved.py -- \
+  -P 3d-factory/pb11_inspect_saved.py -- \
   --expected-head "$(git rev-parse HEAD)" \
   --source-head 5fed6fa04f7a75893c827d785e270477f853a407 \
   --assembly-root /tmp/pb11-assembly \

@@ -2,9 +2,9 @@
 
 Plan for [AF-R01](../../docs/programme/statements/AF-R01.md), with the later steps in [AF-R03](../../docs/programme/statements/AF-R03.md) and [AF-R04](../../docs/programme/statements/AF-R04.md). Based on `main` at `72fa4e0f` and on a trial move in a scratch copy. No Blender or hosted run was part of that trial.
 
-## What is there
+## What was there
 
-`games/arctic-leap/factory/` holds about 36,000 lines. The producer builds all 19 IDs of the inventory. About 10,000 of the lines, in 39 files, are a release authority that was never switched on: claims, leases, receipts, recovery.
+Before step 4, `games/arctic-leap/factory/` held about 36,000 lines. The producer builds all 19 IDs of the inventory. About 10,000 of the lines, in 39 files, are a release authority that was never switched on: claims, leases, receipts, recovery.
 
 | Coupling to undo | Where |
 |---|---|
@@ -29,18 +29,19 @@ Each step is one pull request that leaves everything working.
 | 1 | Move `blender_archive.py` to `tools/`, with one reusable action, [`setup-blender`](../../.github/actions/setup-blender/action.yml). The bear review workflows keep calling the forwarding file, because an edit would start all of them again | A producer run and an Arctic Factory run |
 | 2 | Give the factory its own mesh simplifier: the exact file of Three.js 0.188.0, in `factory/vendor/`. The npm package `meshoptimizer` 1.1.1 has other bytes, and the digest is part of the records of Frost | The levels of all eight models come out byte for byte the same as before |
 | 3 | One helper, `factory_paths.py` and `factory_paths.cjs`, finds the repository root and says where the factory is. No file moves | All factory tests |
-| 4 | Move the code to `3d-factory/`. Change every path filter and every clean-checkout check in the same pull request. The dormant release code goes along unchanged into its own subfolder | The tests from the trial, one hosted producer run, and proof that an edit in `3d-factory/` starts the same workflows as before |
+| 4 | Move the code to `3d-factory/`. Change every path filter and every clean-checkout check in the same pull request. The dormant release code goes along unchanged | The tests from the trial, one hosted producer run, and proof that an edit in `3d-factory/` starts the same workflows as before |
+| 4b | Give the dormant release code its own subfolder. Not in step 4, because the live preview and lifecycle tools import some of it and the other way round, so it needs edits and a move should have none | All factory tests |
 | 5 | The resolver also accepts new revisions below `3d-factory/development/assets/<id>/` (AF-R04) | Frost gives the same revision as before |
 | 6 | Games find models through the catalogue and no longer by a path into Arctic Leap (AF-R03) | Same hashes in all five builds |
 | 7 | Remove the forwarding files | Nothing but frozen records names the old path, and a check keeps it so |
 
 ### Forwarding files, not a link
 
-A symbolic link at the old path passed the import tests in the trial. We still do not use one: games are built and played on Windows, where Git usually writes such a link as a text file, and checks for changed files would look at the link and miss the real folder. Small forwarding files stay for what is imported from outside: `polar_bear_stages.cjs`, `blender_archive.py`, `structural_ci_scope.py`, and the modules that committed review scripts in the development lane import. They are listed [below](#what-is-used-from-outside).
+A symbolic link at the old path passed the import tests in the trial. We still do not use one: games are built and played on Windows, where Git usually writes such a link as a text file, and checks for changed files would look at the link and miss the real folder. Small forwarding files stay for what the committed review scripts in the development lane and their workflows use. Games, the Remote Factory and the artwork checks use the new place directly. [`test_old_path.py`](../test_old_path.py) checks each forwarding file, and [their README](../../games/arctic-leap/factory/README.md) says what to know about digests in old reviews.
 
 ### What is used from outside
 
-Found on 31 December 2026 by reading every tracked script and workflow. Workflow files are not in the list, because step 4 changes their paths, except for the bear review workflows.
+Found on 31 December 2026 by reading every tracked script and workflow. Workflow files are not in the list, because step 4 changed their paths, except for the bear review workflows.
 
 | Used by | Files of the factory |
 |---|---|
@@ -52,7 +53,9 @@ Found on 31 December 2026 by reading every tracked script and workflow. Workflow
 | `games/arctic-leap/review/` | `contact_metrics.py`, `visual_qa.py`, `visual_render.py` |
 | Bear review workflows | `blender_archive.py`, and `package.json` for `npm install` |
 
-Two things look like paths but must stay when the code moves: the text `games/arctic-leap/factory/producer` in `produce.py`, which is part of every revision, and all paths in committed records.
+Two things look like paths but had to stay when the code moved: the text `games/arctic-leap/factory/producer` in `produce.py`, which is part of every revision, and all paths in committed records.
+
+Still to do in AF-R04: `source-qualification.py` of the Remote Factory reads the provenance of a bear at its old commit, so it knows only the old paths. It refuses a bear that is assembled after the move until it accepts both.
 
 ### What fails without a sound
 
