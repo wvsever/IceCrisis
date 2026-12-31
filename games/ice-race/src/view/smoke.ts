@@ -10,10 +10,10 @@ import {
 import { SHIP } from '../sim/passage.ts';
 import type { Course, Obstacle } from '../sim/track.ts';
 import { fairway, fairwayAt, sail, SAILING, type Fairway } from './brash.ts';
-import { pictureOf, type Veil } from './picture.ts';
-import { hazed, horizon, shownOf } from './film.ts';
-import { clouds } from './frozen.ts';
-import { NOW } from './light.ts';
+import { pictureOf, type Veil } from '../../../../arctic-engine/picture/picture.ts';
+import { hazed, horizon, shownOf } from '../../../../arctic-engine/picture/film.ts';
+import { clouds } from '../../../../arctic-engine/ice/frozen.ts';
+import { NOW } from '../../../../arctic-engine/sky/light.ts';
 import type { Ground, Traffic } from './setting.ts';
 import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 

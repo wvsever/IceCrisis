@@ -1,9 +1,9 @@
 import { ClampToEdgeWrapping, DataTexture, DataUtils, Group, HalfFloatType, LinearFilter, Mesh, RedFormat, Vector2, type Texture, type Vector3 } from 'three';
-import { place } from '../order.ts';
+import { place } from '../../../../../arctic-engine/gpu/order.ts';
 import type { Node, WebGPURenderer } from 'three/webgpu';
 import { cameraProjectionMatrix, float, Fn, int, ivec2, max, mix, mod, normalWorldGeometry, positionGeometry, select, smoothstep, texture, textureLoad, uniform, varyingProperty, vec2, vec3, type positionLocal } from 'three/tsl';
 import { CELL, LAND, type Snow, type SnowCourse } from '../../sim/snow-course.ts';
-import { clouds } from '../frozen.ts';
+import { clouds } from '../../../../../arctic-engine/ice/frozen.ts';
 import { layOf } from './ground-lay.ts';
 import { landShapes, nearShape, RINGS, seaShape } from './ground-shape.ts';
 import { CLODS, onLay, risen, snowSurface, wallAt } from './ground-surface.ts';

@@ -1,4 +1,4 @@
-import type { Mode } from '../../common/server/room.ts';
+import type { Mode } from '../../../arctic-engine/server/room.ts';
 import { LOST_CUB } from '../src/missions/mission.ts';
 import { newCompanion, think } from '../src/sim/companions.ts';
 import { newRescue, packState, packTopology, step, TUNE, withdraw, type Outcome } from '../src/sim/rescue.ts';

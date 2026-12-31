@@ -45,6 +45,7 @@ const CASES: Case[] = [
   { name: 'airAt', node: (v) => one(airAt(v.x.mul(200).sub(20), 111)), plain: (v) => [P.airAt(v[0] * 200 - 20, 111)] },
   { name: 'airBetween', node: (v) => one(airBetween(v.x.mul(40).sub(4), v.y.mul(90).sub(4), 11)), plain: (v) => [P.airBetween(v[0] * 40 - 4, v[1] * 90 - 4, 11)], off: 2e-3 },
   { name: 'hidden', node: (v) => one(hidden(v.x.mul(3).sub(0.1), v.y.mul(2).add(1))), plain: (v) => [P.hidden(v[0] * 3 - 0.1, v[1] * 2 + 1)] },
+  { name: 'hidden, as usual', node: (v) => one(hidden(v.x.mul(3).sub(0.1))), plain: (v) => [P.hidden(v[0] * 3 - 0.1)] },
   { name: 'horizonLight', node: (v) => three(horizonLight(v.x.mul(2).sub(1), vec3(...SKY), vec3(...GLOW))), plain: (v) => P.horizonLight(v[0] * 2 - 1, SKY, GLOW) },
   { name: 'throughAir', node: (v) => { const s = throughAir(surface(v), vec3(...SKY), v.x); return vec4(s.light.xy, s.skyShare, s.opacity); }, plain: (v) => { const l = light(v); return [P.mix(l[0], SKY[0], v[0]), P.mix(l[1], SKY[1], v[0]), v[3] * (1 - v[0]), v[3] * 0.5]; } },
   { name: 'skyShareOf', node: (v) => one(skyShareOf(lightNode(v), v.w)), plain: (v) => [P.skyShare(light(v), v[3])] },

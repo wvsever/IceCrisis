@@ -1,9 +1,9 @@
 import { REVISION, type Camera, type Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { GraphicsDiagnostics, GraphicsPhase, SceneRenderer } from './graphics';
-import { NativeCompute } from './native-compute';
+import { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { PendingReadings } from './pending-readings';
-import { observedBackend } from './shaders/capabilities';
+import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { nativeTextureLimit } from './startup-requirements';
 import { classifyDeviceLoss, type DeviceLoss } from './recovery-lifecycle';
 

@@ -1,7 +1,7 @@
 import { Matrix4, type SkinnedMesh } from 'three';
 import { StorageBufferAttribute, type Node } from 'three/webgpu';
 import { attribute, Fn, instanceIndex, positionGeometry, storage, uint, vec4 } from 'three/tsl';
-import type { NativeCompute } from './native-compute';
+import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import type { StrandRoot } from './strand-roots';
 import { strandSkinInputs, updateStrandPalette } from './strand-skin';
 

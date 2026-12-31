@@ -739,7 +739,7 @@
      "path": [
       "assetId"
      ],
-     "value": "\u0410F-TERRAIN-001"
+     "value": "АF-TERRAIN-001"
     }
    ],
    "expect": "does not match",
@@ -755,7 +755,7 @@
       0,
       "id"
      ],
-     "value": "\u0410F-TERRAIN-001"
+     "value": "АF-TERRAIN-001"
     }
    ],
    "expect": "does not match",
@@ -769,7 +769,7 @@
      "path": [
       "assetId"
      ],
-     "value": "AF-TERRAIN-00\uff11"
+     "value": "AF-TERRAIN-00１"
     }
    ],
    "expect": "does not match",
@@ -785,7 +785,7 @@
       0,
       "id"
      ],
-     "value": "AF-TERRAIN-00\uff11"
+     "value": "AF-TERRAIN-00１"
     }
    ],
    "expect": "does not match",
@@ -799,7 +799,7 @@
      "path": [
       "assetId"
      ],
-     "value": "AF-TERRAIN-00\u0661"
+     "value": "AF-TERRAIN-00١"
     }
    ],
    "expect": "does not match",
@@ -815,7 +815,7 @@
       0,
       "id"
      ],
-     "value": "AF-TERRAIN-00\u0661"
+     "value": "AF-TERRAIN-00١"
     }
    ],
    "expect": "does not match",
@@ -919,7 +919,7 @@
      "path": [
       "assetId"
      ],
-     "value": "AF-TERRAIN\u200b-001"
+     "value": "AF-TERRAIN​-001"
     }
    ],
    "expect": "does not match",
@@ -935,7 +935,7 @@
       0,
       "id"
      ],
-     "value": "AF-TERRAIN\u200b-001"
+     "value": "AF-TERRAIN​-001"
     }
    ],
    "expect": "does not match",
@@ -1751,7 +1751,7 @@
       0,
       "path"
      ],
-     "value": "a\u202egnp.x"
+     "value": "a‮gnp.x"
     }
    ],
    "expect": "invisible",
@@ -1831,7 +1831,7 @@
       0,
       "path"
      ],
-     "value": "a\u030a.png"
+     "value": "å.png"
     }
    ],
    "expect": "NFC",
@@ -3691,6 +3691,123 @@
     {
      "path": [
       "entries"
+     ],
+     "value": []
+    }
+   ],
+   "expect": "at least 1",
+   "schema": "rejects"
+  },
+  {
+   "name": "model: ID of the Arctic Factory",
+   "base": "model",
+   "changes": [
+    {
+     "path": [
+      "assetId"
+     ],
+     "value": "AF-TERRAIN-001"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "model: file without a commit",
+   "base": "model",
+   "changes": [
+    {
+     "path": [
+      "files",
+      1,
+      "commit"
+     ],
+     "value": "main"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "model: address outside the repository",
+   "base": "model",
+   "changes": [
+    {
+     "path": [
+      "provenance"
+     ],
+     "value": "https://example.invalid/fish"
+    }
+   ],
+   "expect": "external URI",
+   "schema": "accepts"
+  },
+  {
+   "name": "model: PRD",
+   "base": "model",
+   "changes": [
+    {
+     "path": [
+      "stage"
+     ],
+     "value": "PRD"
+    }
+   ],
+   "expect": "no production authority",
+   "schema": "accepts"
+  },
+  {
+   "name": "engine-module: folder of a game",
+   "base": "engine-module",
+   "changes": [
+    {
+     "path": [
+      "assetId"
+     ],
+     "value": "games/common"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "engine-module: TST without a receipt",
+   "base": "engine-module",
+   "changes": [
+    {
+     "path": [
+      "stage"
+     ],
+     "value": "TST"
+    }
+   ],
+   "expect": "without a matching stage receipt",
+   "schema": "accepts"
+  },
+  {
+   "name": "qualification: failed check",
+   "base": "qualification",
+   "changes": [
+    {
+     "path": [
+      "checks",
+      0,
+      "status"
+     ],
+     "value": "failed"
+    }
+   ],
+   "expect": "failed: ['structure']",
+   "schema": "accepts"
+  },
+  {
+   "name": "qualification: review without findings",
+   "base": "qualification",
+   "changes": [
+    {
+     "path": [
+      "review",
+      "findings"
      ],
      "value": []
     }

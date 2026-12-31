@@ -5,7 +5,7 @@ import { FILM_SHOULDER } from './film';
 import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 import { sunShadowFilter } from './sun-shadow-filter';
-import { valueNoise2D } from './shaders/noise';
+import { valueNoise2D } from '../../../../../arctic-engine/tsl/value-noise.ts';
 import { crepuscularFactorNode, shaftGain } from './shaders/crepuscular';
 import { cloudSlabCoverageNode, cloudSlabOpacityNode, cloudSlabSteps } from './shaders/cloud-slab';
 import { horizonNode } from './horizon-node';

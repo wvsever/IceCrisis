@@ -121,11 +121,11 @@
     },
     "assetId": {
       "type": "string",
-      "pattern": "^AF-[A-Z]+-[0-9]{3}$"
+      "pattern": "^(AF-[A-Z]+-[0-9]{3}|(arctic-engine/)?[a-z0-9]+(-[a-z0-9]+)*)$"
     },
     "revision": {
       "type": "string",
-      "pattern": "^r-[0-9a-f]{32}$"
+      "pattern": "^(r-[0-9a-f]{32}|[0-9a-f]{64})$"
     },
     "sha256": {
       "type": "string",

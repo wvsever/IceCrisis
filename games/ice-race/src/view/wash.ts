@@ -8,12 +8,12 @@ import { abs, cameraViewMatrix, dot, exp, float, Fn, If, Loop, max, min, mix, mo
 import { SHIP } from '../sim/passage.ts';
 import type { Obstacle } from '../sim/track.ts';
 import { beam, fromShip, hull, powerAt, sail, SAILING } from './brash.ts';
-import { clouds } from './frozen.ts';
-import { NOW } from './light.ts';
+import { clouds } from '../../../../arctic-engine/ice/frozen.ts';
+import { NOW } from '../../../../arctic-engine/sky/light.ts';
 import type { Ground, Traffic } from './setting.ts';
 import { CRUMB, DROP, MIST } from './jets.ts';
 import type { Spray } from './spray.ts';
-import { waveTexture } from './water-waves.ts';
+import { waveTexture } from '../../../../arctic-engine/water/water-waves.ts';
 import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>;

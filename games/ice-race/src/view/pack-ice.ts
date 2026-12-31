@@ -1,10 +1,10 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Material } from 'three';
 import { PACK_ICE } from '../sim/pack-ice.ts';
-import { breathe } from './breathe.ts';
+import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
 import { Calving } from './calving.ts';
 import { Coast, deepIce, isOpen, isTaken, level, stony } from './coast.ts';
 import { Collapse } from './collapse.ts';
-import { iceMaterial } from './ice.ts';
+import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { isBuilt, Land, sealsNear } from './land.ts';
 import { hung } from './banner.ts';
 import type { Setting } from './setting.ts';

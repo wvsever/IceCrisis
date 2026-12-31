@@ -7,8 +7,8 @@ import {
 import { baseOf, layersAt, triangles, type Picture } from './fur';
 import { hasNodeGroom } from './fur-node-skin';
 import { groomTangents } from './fur-node-groom';
-import { STRAND_TILE, strandTexture } from './fur-strands';
-import type { Weathering } from './fur-weather';
+import { STRAND_TILE, strandTexture } from '../../../../../arctic-engine/creatures/strands.ts';
+import type { Weathering } from '../../../../../arctic-engine/creatures/fur-weather.ts';
 import type { Quality } from './quality';
 
 const unit = (value: number) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;

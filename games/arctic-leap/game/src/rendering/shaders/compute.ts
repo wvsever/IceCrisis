@@ -1,4 +1,4 @@
-import { supportsShader, type ShaderCapabilities } from './capabilities';
+import { supportsShader, type ShaderCapabilities } from '../../../../../../arctic-engine/gpu/capabilities.ts';
 
 /** Read these limits from the initialized device, never from adapter maxima. */
 export interface StorageDispatchLimits {

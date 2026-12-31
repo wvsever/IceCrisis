@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shaderCapabilities } from '../src/rendering/shaders/capabilities';
+import { shaderCapabilities } from '../../../../arctic-engine/gpu/capabilities.ts';
 import { planStorageDispatch, type StorageDispatchLimits } from '../src/rendering/shaders/compute';
 
 const webgpu = shaderCapabilities({ isWebGPUBackend: true }, ['shader-f16']);

@@ -3,7 +3,7 @@
  * Its lamps are not here but in SHIP_LAMPS of passage-plan.ts, as a test build shows another ship with the same ones.
  */
 import { SphereGeometry, type BufferGeometry, type Vector3 } from 'three';
-import { bar, block, chance, faces, GALV, IRON, Kit, letters, mix, ring, rod, rope, shade, sheet, sides, slab, smooth, solid, tint, v, type Plan } from './kit.ts';
+import { bar, block, chance, faces, GALV, IRON, Kit, letters, mix, ring, rod, rope, shade, sheet, sides, slab, smooth, solid, tint, v, type Plan } from '../../../../arctic-engine/built/kit.ts';
 import { lightUp } from './lamp-bodies.ts';
 import { hullOf, mirrored, radar, shell, strake, type Lines } from './vessels.ts';
 
