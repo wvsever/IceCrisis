@@ -101,7 +101,8 @@ GLYPHS = {
     "4": [[(1.5, 0), (1.5, 4), (0, 1.3), (2, 1.3)]], "7": [[(0, 4), (2, 4), (.7, 0)]],
     "A": [[(0, 0), (1, 4), (2, 0)], [(.4, 1.4), (1.6, 1.4)]], "F": [[(0, 0), (0, 4), (2, 4)], [(0, 2.1), (1.6, 2.1)]],
     "C": [[(2, 3.2), (1.5, 4), (.5, 4), (0, 3.2), (0, .8), (.5, 0), (1.5, 0), (2, .8)]],
-    "N": [[(0, 0), (0, 4), (2, 0), (2, 4)]], " ": [], "I": [[(1, 0), (1, 4)]], "T": [[(0, 4), (2, 4)], [(1, 4), (1, 0)]],
+    "N": [[(0, 0), (0, 4), (2, 0), (2, 4)]], " ": [], "L": [[(0, 4), (0, 0), (2, 0)]],
+    "O": [[(0, .8), (0, 3.2), (.5, 4), (1.5, 4), (2, 3.2), (2, .8), (1.5, 0), (.5, 0), (0, .8)]], "I": [[(1, 0), (1, 4)]], "T": [[(0, 4), (2, 4)], [(1, 4), (1, 0)]],
     "S": [[(2, 3.3), (1.5, 4), (.5, 4), (0, 3.4), (0, 2.6), (.5, 2.1), (1.5, 1.9), (2, 1.4), (2, .6), (1.5, 0), (.5, 0), (0, .7)]],
     "R": [[(0, 0), (0, 4), (1.5, 4), (2, 3.4), (2, 2.6), (1.5, 2), (0, 2)], [(1.1, 2), (2, 0)]], "H": [[(0, 0), (0, 4)], [(2, 0), (2, 4)], [(0, 2), (2, 2)]],
     "E": [[(2, 0), (0, 0), (0, 4), (2, 4)], [(0, 2.1), (1.6, 2.1)]], "!": [[(1, 4), (1, 1.3)], [(1, .3), (1, 0)]], "P": [[(0, 0), (0, 4), (1.5, 4),
@@ -346,8 +347,10 @@ def _clods(k, depth, y, n, area, key, size=(.05, .17)):
 
 
 def _drift(k, points, width, height, key):
-    """Snow bank on natural ground, set 8 cm into it: the ground under a part is not level."""
-    k.bank([(x, y - .08, z) for x, y, z in points], width * 1.15, height + .09, key)
+    """Snow bank on natural ground, set 8 cm into it. Its skirt and the cones at its ends follow ground that falls away."""
+    p = [(x, y - .08, z) for x, y, z in points]; w = width * 1.15; k.bank(p, w, height + .09, key, skirt=2.5)
+    for x, y, z in (p[0], p[-1]):
+        k.lathe([(w * .45 + 2.5 / 1.2, -2.5), (w * .45, -.02), (0, .02)], "snow", (.93, .95, .98), .1, _lod(k, 10, 6, 4), (x, y, z), crease=75)
 
 
 def _puddle(k, x, z, y, rx, rz, key):
@@ -375,24 +378,22 @@ def _collar(k, half, key, base=None, gaps=(), extra=(), reach=1.0):
     n = lambda u, v, s, scale: fbm(u / scale, v / scale + 7.3, seed + s, 3) * _ends(u, half)
     vs = np.array([-.85, -.25, .02, .16, .26, .40] if k.detail == 0 else [-.7, 0, .30, .45])
     _sheet(k, (0, 0, 0), (1, 0, 0), (0, 1, 0), us, vs, "moulded", lambda u, v: np.stack([.105 + .05 * n(u, v, 1, .5), .11 + .05 * n(u, v, 2, .4),
-           .065 + 0 * u], -1), .7, lambda u, v: front(u) + .030 + .03 * n(u, v, 3, .22) - .055 * smoothstep(.12, .40, v + .16 * n(u, 0 * v, 4, .28) + .22 * n(u, 0 * v, 9, 1.6)), .2, away)
-    vs = np.array([-.42, -.24, -.10, 0, .07, .14, .21, .29, .38, .48] if k.detail == 0 else [-.4, -.1, .1, .25, .5])
-    billow = lambda u, v: .5 - 2.2 * np.abs(n(u, v * 1.2, 8, .30))      # knobs with creases between them, as spray builds it up
+           .065 + 0 * u], -1), .7, lambda u, v: front(u) + .030 + .03 * n(u, v, 3, .22) - .055 * smoothstep(.12, .40, v + .16 * n(u, 0 * v, 4, .28) + .22 * n(u, 0 * v, 9, 1.6)), .2, lambda u, v: away(u, v) & (v < .36 + .22 * np.abs(n(u, 0 * v, 9, 1.6)) - .12))
+    vs = np.array([-.40, -.16, -.05, .02, .06, .10, .14, .18, .22, .27, .32, .38] if k.detail == 0 else [-.4, -.05, .1, .2, .35])
 
-    def top(u):
-        return .15 + .34 * n(u, 0 * u, 5, 2.1) + .14 * n(u, 0 * u, 6, .5)
+    def ledges(u, v):
+        """Thickness of the foot: one thin, broken shelf for each height the tide has stood at."""
+        h, some = 0 * v, .10 + .55 * n(u, 0 * v, 5, 2.4)                # whole stretches have broken away
+        for j, (y, t) in enumerate(((.07, .040), (.16, .030), (.25, .024))):
+            edge = y + .05 * n(u, 0 * v, 20 + j, .35) + .035 * n(u, 0 * v, 23 + j, .13); here = smoothstep(-.10 + .10 * j, .10 + .10 * j, some + .30 * n(u, 0 * v, 26 + j, .6))
+            h = h + here * t * reach * (1 + 1.1 * n(u, 0 * v, 29 + j, .4)) * smoothstep(edge + .018, edge - .022, v)
+        return h * (1 - .7 * smoothstep(.02, -.3, v)) + (.016 * n(u, v, 10, .16)) * (h > .01)
 
-    def ice(u, v):
-        on = smoothstep(top(u) + .03, top(u) - .16, v)
-        return front(u) * (1 - .25 * on) - .03 + on * (.055 + reach * (.075 + .08 * n(u, 0 * v, 7, 1.3)) * smoothstep(top(u), top(u) - .30, v) * (1 - .6 * smoothstep(-.02, -.4, v))
-                                                       + .075 * billow(u, v) + .05 * n(u, v, 10, .6))
-
-    def clear(u, v):                                                   # dark and glassy where the swell washes it
-        t = .52 + .30 * n(u, v, 11, .7) + .22 * billow(u, v) * smoothstep(-.1, .1, v); return t[..., None] * np.array([.86, .985, 1.05])
-    _sheet(k, (0, 0, 0), (1, 0, 0), (0, 1, 0), us, vs, "ice", clear, lambda u, v: np.clip(.25 + .5 * n(u, v, 12, .9), .05, .6), ice, 1, away)
-    # frozen spray, dull and white, on the shoulder above it; its lower edge dives under the clear ice
-    rime = lambda u, v: np.clip((v - .07 - .22 * n(u, 0 * v, 13, .5) - .08 * n(u, v, 14, .18)) * .3, -.03, .008)
-    _sheet(k, (0, 0, 0), (1, 0, 0), (0, 1, 0), us, vs[3 if k.detail == 0 else 1:], "snow", (.9, .93, .96), .1, lambda u, v: ice(u, v) + rime(u, v), 1, away)
+    def tint(u, v):                                                    # grey with harbour dirt, browner in the seams between the shelves
+        t = .66 + .34 * n(u, v, 11, .5) + .12 * smoothstep(.05, .3, v); dirt = np.clip(.45 + 1.3 * n(u, v * 2, 15, .35), 0, 1)
+        return t[..., None] * (np.array([.93, .99, 1.02]) - dirt[..., None] * np.array([.16, .20, .27]))
+    glassy = lambda u, v: np.clip(.32 + 1.1 * n(u, v * 1.6, 12, .45) + .25 * smoothstep(.0, .25, v), .06, .85)
+    _sheet(k, (0, 0, 0), (1, 0, 0), (0, 1, 0), us, vs, "ice", tint, glassy, lambda u, v: front(u) - .012 + 1.1 * ledges(u, v), 1, lambda u, v: away(u, v) & (ledges(u, v) > .006))
 
 
 def _ringed(k, x, z, r, key, height=.30, grow=True):
@@ -407,10 +408,10 @@ def _ringed(k, x, z, r, key, height=.30, grow=True):
                60, close=True)
     if k.rand(key + "on") < .18:                                       # a few piles have shed their ice
         return
-    fat = r * .30 + .025
+    fat = r * .22 + .018
     k.grid(np.array([ring(-.30, .0), ring(-.10, fat * (.9 + .25 * w("a", 3))), ring(.06, fat * (1.1 + .3 * w("b", 2))),
-                     ring(top * .6, fat * (.75 + .25 * w("c", 3))), ring(top, .03 + .02 * w("d", 5)), ring(top + .08, -.01)]), "ice", (.60, .68, .73), .45, 70, close=True)
-    k.grid(np.array([ring(top * .42, fat * (.80 + .25 * w("c", 3)) - .004), ring(top * .6, fat * (.75 + .25 * w("c", 3)) + .008), ring(top, .036 + .02 * w("d", 5)), ring(top + .08, -.01)]), "snow", (.9, .93, .96), .1, 70, close=True)
+                     ring(top * .6, fat * (.75 + .25 * w("c", 3))), ring(top, .03 + .02 * w("d", 5)), ring(top + .08, -.01)]), "ice", (.62, .66, .66), .25, 70, close=True)
+    k.grid(np.array([ring(top * .5, fat * (.82 + .25 * w("c", 3)) - .006), ring(top * .8, fat * (.55 + .2 * w("c", 3)) + .012), ring(top + .01, .012 + .02 * w("d", 5))]), "ice", (.76, .79, .79), .75, 70, close=True)
 
 
 def _icefall(k, x, y0, y1, width, key, z=0.0):
@@ -428,7 +429,7 @@ def _icefall(k, x, y0, y1, width, key, z=0.0):
 
     def tint(u, v):                                                    # rusty water leaves brown threads in it
         t = (.70 + .30 * f(u, v * .4, 5, .4))[..., None] * np.array([.93, .98, 1.0]); return t * (1 - smoothstep(.0, .35, f(u, v * .3, 6, .5))[..., None] * np.array([.10, .25, .38]))
-    _sheet(k, (x, 0, z), (1, 0, 0), (0, 1, 0), us, vs, "ice", tint, lambda u, v: np.clip(.40 + .8 * f(u, v * .5, 7, .5), .05, .85), lift, 1, across=across)
+    _sheet(k, (x, 0, z), (1, 0, 0), (0, 1, 0), us, vs, "ice", tint, lambda u, v: np.clip(.66 + .35 * f(u, v * .5, 7, .5), .4, .9), lift, 1, across=across)
     k.icicles((x - width * .3, y0 - .02, z + .05), (x + width * .3, y0 - .02, z + .05), .5, key + "i", .05, .9)
 
 
@@ -441,7 +442,7 @@ def _chain(k, a, b, sag=.05, r=.018, link=.15, tint=RUST):
     c = a + (b - a) * t[:, None] - np.array([0, 4 * sag, 0]) * (t * (1 - t))[:, None]; d = (b - a) - np.array([0, 4 * sag, 0]) * (1 - 2 * t)[:, None]
     for i, (p, f) in enumerate(zip(c, d)):
         f = f / np.linalg.norm(f); s = np.cross(f, (.23, .31, .92)); s /= np.linalg.norm(s); s = np.cross(f, s) if i % 2 else s; h, w = link / 2 - r, link * .27
-        k.pipe([p + f * h * e + s * w * g for e, g in ((.55, 1), (1, .45), (1, -.45), (.55, -1), (-.55, -1), (-1, -.45), (-1, .45), (-.55, 1))], r, "painted-steel", tint, .85,
+        k.pipe([p + f * h * e + s * w * g for e, g in ((.6, 1), (1.05, 0), (.6, -1), (-.6, -1), (-1.05, 0), (-.6, 1))], r, "painted-steel", tint, .85,
                3, closed=True)
 
 
@@ -890,7 +891,7 @@ def race_gantry(k):
             for s in (-1, 1):
                 with k.at((s * 4.70, 0, 0)):
                     _checker(k, 5.0, .92, _lod(k, 22, 22, 6), _lod(k, 4, 4, 2), f"{word}{s}")
-            _sheet(k, (0, 0, 0), (1, 0, 0), (0, 1, 0), np.linspace(-2.18, 2.18, _lod(k, 15, 4, 2)), np.linspace(-.46, .46, _lod(k, 5, 2, 2)), "moulded", teal, .25, lambda u, v: .02 * np.sin(u * 2) * np.cos(v * 3))
+            _sheet(k, (0, 0, 0), (1, 0, 0), (0, 1, 0), np.linspace(-2.18, 2.18, _lod(k, 31, 4, 2)), np.linspace(-.46, .46, _lod(k, 9, 2, 2)), "moulded", teal, .25, lambda u, v: .02 * np.sin(u * 2) * np.cos(v * 3))
             if d < 2:
                 w = (len(word) * 2.9 - .9) * .56 / 4; _letters(k, word, -w / 2, -.28, .56, (.88, .88, .86), .03, .2)
                 for v in (-.49, .49):                                  # aluminium edge
@@ -906,9 +907,11 @@ def race_gantry(k):
             k.icicles((-7.1, y0 - .13, .30), (7.1, y0 - .13, .30), .30, f"gan{yaw}", .13, .6)
     if d < 2:                                                          # start lights and two horns under the beam, still above 6 m
         for x, t in ((-.42, (.75, .04, .03)), (0, (.80, .42, .03)), (.42, (.03, .55, .14))):
-            k.box((x, H + .13, 0), (.36, .30, .30), "moulded", BLACK, .3)
-            for z in (-1, 1):
-                k.cylinder((x, H + .13, z * .14), (x, H + .13, z * .165), .11, "glass", t, .12 if x else .06, _lod(k, 14, 6))
+            k.box((x, H + .10, 0), (.36, .20, .42), "moulded", BLACK, .3)
+            for z in (-1, 1):                                          # coloured lenses in deep hoods; the red one is lit
+                c = np.array([x, H + .10, z * .21]); k.cylinder(c, c + (0, 0, z * .012), .078, "glass" if x < 0 else "moulded", t, .9 if x < 0 else .1, _lod(k, 16, 6))
+                if d == 0:
+                    a = np.linspace(-.5, np.pi + .5, 11); k.grid(np.array([[(c[0] + .088 * np.cos(q), c[1] + .088 * np.sin(q), c[2] + z * e) for q in a] for e in (0, .12)]), "moulded", BLACK, .4, both=True)
         for s in (-1, 1) if d == 0 else ():
             for z in (-1, 1):
                 k.lathe([(.05, 0), (.06, .16), (.10, .26), (.17, .34), (.16, .345), (.05, .2), (0, .2)], "moulded", (.70, .71, .70), .3, 14, (s * 5.9, H + 1.10, z * .1), (-s * .35, -.25, z))
@@ -928,10 +931,10 @@ def race_gantry(k):
 
 
 def pontoon(k):
-    """Floating pontoon, 12 m along Z and 2.6 m wide with its deck at 0.55 m, and a gangway up to a landing at 1.8 m at +Z."""
-    d = k.detail; Y, X, Z = .55, 1.3, 6.0; plank = (.74, .69, .61); steel = "painted-steel"
+    """Floating pontoon, 12 m along Z and 2.6 m wide with its deck at 0.72 m, and a gangway up to a landing at 1.8 m at +Z."""
+    d = k.detail; Y, X, Z = .72, 1.3, 6.0; plank = (.74, .69, .61); steel = "painted-steel"
     for i in range(4 if d < 2 else 1):                                 # concrete floats with gaps where water shows
-        z, l = ((-4.5 + 3 * i, 2.55) if d < 2 else (0, 11.7)); k.box((0, -.42, z), (2.36, 1.24, l), "concrete", (.62, .61, .58), .5, cell=_lod(k, .7, 3, 9))
+        z, l = ((-4.5 + 3 * i, 2.55) if d < 2 else (0, 11.7)); k.box((0, -.29, z), (2.36, 1.50, l), "concrete", (.62, .61, .58), .5, cell=_lod(k, .7, 3, 9))
     for s in (-1, 1):
         k.box((s * (X - .05), Y - .16, 0), (.10, .20, 2 * Z), "metal", GALV, .45, cell=_lod(k, 1.2, 4, 9))
         k.box((s * (X + .02), Y - .10, 0), (.06, .13, 2 * Z - .05), "timber", (.66, .58, .48), .45, along="z") if d < 2 else None
@@ -1065,8 +1068,19 @@ def harbour_light(k):
         k.box((.0, .92, -.44), (.52, .92, .10), steel, (.70, .70, .67), .5); k.box((.19, .92, -.495), (.03, .12, .03), "metal", GALV, .4)
         with k.at((0, 2.12, -.44), yaw=180):
             _letters(k, "2", -.13, -.02, .46, BLACK, .0)
-    if d < 2:
-        k.box((.68, .66, -.10), (.36, .52, .46), "moulded", (.55, .57, .57), .4)
+        k.box((.0, .92, -.40), (.62, 1.02, .10), steel, white, .75)                                                        # frame and hinges of the door
+        for y in (.62, 1.22):
+            k.cylinder((-.27, y - .06, -.50), (-.27, y + .06, -.50), .02, steel, RUST, .7, 8)
+    if d < 2:                                                          # battery chest on feet, with a lapped lid, clips and its cable
+        k.box((.70, .72, -.10), (.36, .46, .52), "moulded", (.33, .37, .36), .5)
+    if d == 0:
+        with k.at((.70, 0, -.10), yaw=90):
+            k.prism([(-.30, .92), (.30, .92), (.30, .98), (.0, 1.03), (-.30, .98)], -.21, .21, "moulded", (.42, .46, .45), .45)
+        for z in (-.27, .07):
+            k.box((.70, .44, z), (.40, .09, .07), "metal", GALV, .6); k.box((.888, .90, z), (.02, .12, .05), "metal", GALV, .5)
+        with k.at((.881, .68, -.10), yaw=90):
+            k.poly([(-.10, -.08, 0), (.10, -.08, 0), (0, .10, 0)], "moulded", (.82, .60, .08), .3)
+        k.pipe(_curve([(.66, .62, -.36), (.60, .50, -.44), (.40, .48, -.42), (.30, .62, -.36)], 4), .013, "moulded", BLACK, .3, 5); k.icicles((.54, .92, -.40), (.86, .92, -.40), .16, "hbx", .05, .8)
     _drift(k, [(-.95, 0, -.8), (-1.15, 0, .1), (-.75, 0, .95)], .8, .34, "hb"); _drift(k, [(.3, 0, 1.12), (1.0, 0, .75), (1.2, 0, -.2)], .7, .24, "hb2")
 
 
@@ -1101,8 +1115,7 @@ def harbour_signs(k):
             _sign_disc(k, .62, 1.92, .13, white, .019, black, .86); k.poly([(.62, 2.04, .023), (.585, 1.92, .023), (.655, 1.92, .023)], "moulded", (.62, .12, .08), .2)
             for i in range(4):                                         # legend
                 _sign_disc(k, -.76, 1.23 - i * .055, .016, ((.62, .12, .08), blue, (.10, .42, .22), black)[i], .0195); k.box((-.62, 1.23 - i * .055, .019), (.18, .016, .002), "moulded", black, .2)
-            for x, w in ((-.55, .4), (-.02, .5), (.45, .28)):          # words too far off to read
-                k.box((x, 2.32, .013), (w, .05, .002), "moulded", white, .2)
+            _letters(k, "PORT PLAN", -.62, 2.262, .12, white, .0150)
     with k.at((1.6, 0, 0), yaw=180 - 9):
         post(0, 2.95, -.055); board(0, 1.52, .72, .46, white)
         if d < 2:
@@ -1111,7 +1124,7 @@ def harbour_signs(k):
             k.box((0, 1.98, -.005), (.44, .012, .022), "metal", GALV, .3)
             for x, tint in ((-.18, blue), (.18, (.62, .10, .07))):
                 _sign_disc(k, x, 1.56, .14, tint if x < 0 else white, .0145, None if x < 0 else tint, .80)
-            _letters(k, "ICE", -.14, 1.33, .055, black, .0150)
+            _letters(k, "ICE", -.083, 1.318, .08, black, .0150)
         if d == 0:
             # slipping figure
             _sign_disc(k, .03, 2.52, .036, black, .0165)
