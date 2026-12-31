@@ -13,7 +13,7 @@ import { launch, open } from '../../common/e2e/browser.mjs';
 const words = process.argv.slice(2), option = (name, usual) => words.find((w) => w.startsWith(`--${name}=`))?.slice(name.length + 3) ?? usual;
 const gpu = words.includes('--gpu'), folder = resolve(words.find((w) => !w.startsWith('--')) ?? 'test-results/still'), [width, height] = option('size', '1280x720').split('x').map(Number), backend = option('backend', 'webgpu'), lens = option('lens', '58');
 const cases = option('only', 'start,sunward,close,jump,swim,crack,storm,above,low').split(',');
-const PARTS = 'nothing,mirror,shore,sea,sky,shadows,land,bergs,drift,fur,bears,ice,snow,tracks,pixels'; if (words.some((w) => w.startsWith('--parts'))) cases.splice(0, Infinity, ...cases.flatMap((id) => [id, ...option('parts', PARTS).split(',').map((part) => `${id}&without=${part}`), `${id}&again`]));
+const PARTS = 'nothing,mirror,shore,sea,sky,shadows,land,bergs,drift,fur,bears,ice,snow,tracks,pixels,picture,contact,glare'; if (words.some((w) => w.startsWith('--parts'))) cases.splice(0, Infinity, ...cases.flatMap((id) => [id, ...option('parts', PARTS).split(',').map((part) => `${id}&without=${part}`), `${id}&again`]));
 await mkdir(folder, { recursive: true });
 const server = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' }); await server.listen(); const url = server.resolvedUrls.local[0], pictures = []; let failed = 0;
 try {
