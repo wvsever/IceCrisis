@@ -106,6 +106,8 @@ export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale,
     cover = uSnow.mul(smoothstep(0.52, 0.68, up.add(mid.cloud.sub(0.5).mul(0.5)))) as unknown as Float;
     relief = mid.slope.mul(0.55).add(flow.slope.mul(vec3(0.5, 0.15, 0.5))).add(fine.slope.mul(0.2).mul(near)) as unknown as Vec3;
     shine = mid.cloud.mul(0.35).add(uRough) as unknown as Float;
+    // Old snow is coarse and grey: on a slope right in the sun fresh snow would be a white hole in the picture.
+    snow = snow.mul(mix(vec3(1), vec3(0.58, 0.62, 0.67), smoothstep(0.4, 0.9, dot(wn, SUNWARD)))) as unknown as Vec3;
   } else {
     // Dense ice is blue; where air is left in it, it is milky. Light catches on the cracks inside.
     const milky = smoothstep(0.36, 0.6, big.cloud.mul(0.72).add(mid.cloud.mul(0.28))).mul(0.62).add(0.38).toVar();

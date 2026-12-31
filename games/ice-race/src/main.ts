@@ -14,16 +14,18 @@ import './style.css';
 import { gamepad } from './pad.ts';
 import { LapBook } from './laps.ts';
 import { call, get, newHud, ordinal, showLaps, showLoading, showRace, showRoom, text, time as clock } from './ui.ts';
+import { AIR } from './view/air.ts';
 import { BoatView, spreadNames } from './view/boat.ts';
 import { Shoal } from './view/fish.ts';
 import { loadModels, type Models } from './view/models.ts';
 import { LIVE } from './view/live.ts';
+import { DROP } from './view/jets.ts';
 import { MIRROR } from './view/mirror.ts';
 import { PICTURE } from './view/picture.ts';
 import { prepare } from './view/prepare.ts';
 import { openGraphics, type Graphics, type Requested } from './view/renderer.ts';
 import { settingOf } from './view/settings.ts';
-import { foamTexture, Spray } from './view/spray.ts';
+import { foamTexture, SPRAY, Spray } from './view/spray.ts';
 import type { Racer } from './view/snow/racer.ts';
 import type { ScooterView } from './view/snow/scooter.ts';
 import type { SnowWorld } from './view/snow/world.ts';
@@ -109,6 +111,8 @@ const wish = query.get('backend'), requested: Requested = (query.has('debug') ||
 if ((query.has('debug') || captureMode) && query.get('mirror') === '0') MIRROR.on = false;
 // And what live water costs.
 if ((query.has('debug') || captureMode) && query.get('live') === '0') LIVE.on = false;
+if ((query.has('debug') || captureMode) && query.get('spray') === '0') SPRAY.on = false;
+if ((query.has('debug') || captureMode) && query.get('air') === '0') AIR.on = false;
 if (query.has('debug') || captureMode) for (const part of Object.keys(PICTURE) as (keyof typeof PICTURE)[]) if (query.get(part) === '0') PICTURE[part] = false;
 const LOSSES = 'ice-race:graphics', MEMORY = 10 * 60_000;
 /** When the graphics card was lost in this tab, as far as that still matters. */
@@ -211,22 +215,12 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
     if (!views.has(id) || (player && looks.get(id) !== look)) { views.get(id)?.dispose(); const called = player?.name ?? 'Left the race', color = player?.color ?? 5, v: Racer = stage!.snow?.racer(models!, called, color, id === me) ?? new BoatView(models!, foam, called, color, id === me); views.set(id, v); looks.set(id, look); world.scene.add(v.root); if (v.wake) world.scene.add(v.wake.mesh); }
     const pose = pilot?.race ? pilot.pose(n, part) : boat, v = views.get(id)!, speed = speedOf(boat);
     const own = n === (pilot?.mine ?? -1), is = v.update(course, pose, boat, now, seconds, camera.position, falls), slip = Math.abs(boat.vz * Math.sin(pose.yaw) - boat.vx * Math.cos(pose.yaw)), wet = pose.y < 0.3;
-    if (is.caught) { if (!stage!.snow) spray.burst(pose.x, pose.z, 6); if (own) { sound.play('fish'); if (!taught) { taught = true; big('Tap space to boost', 1.8, 'hint'); } } }
+    if (is.caught) { if (!stage!.snow) spray.splash(pose.x, pose.z, 3); if (own) { sound.play('fish'); if (!taught) { taught = true; big('Tap space to boost', 1.8, 'hint'); } } }
     if (is.fired && own) sound.play('boost');
     if (stage!.snow) { if (race) stage!.snow.moved(n, v as ScooterView, pose, boat, is, seconds, eye); if (is.landed && own) { sound.play('thud', is.landed); shake = Math.min(1, is.landed * 0.3); } return; }
-    if (is.landed) { spray.burst(pose.x, pose.z, 2 + is.landed * 14); if (own) { sound.play('splash', is.landed); shake = Math.max(shake, Math.min(1, (is.landed - 0.3) * 0.5)); } }
+    if (is.landed) { spray.splash(pose.x, pose.z, 2 + is.landed * 14, boat.vx, boat.vz); if (own) { sound.play('splash', is.landed); shake = Math.max(shake, Math.min(1, (is.landed - 0.3) * 0.5)); } }
     if (course.sea && 'churn' in world) world.churn(n, pose.x - Math.sin(pose.yaw) * 2.4, pose.z - Math.cos(pose.yaw) * 2.4, 1.5 + slip * 0.06 + (boat.boost > 0 ? 0.5 : 0), wet ? Math.min(1, speed / 16) * 0.85 : 0);
-    // Drifting throws a sheet of water to the outside.
-    if (wet && slip > 6 && eye.distanceTo(v.root.position) < 90) for (let k = 0; k < (slip - 5) * seconds * 22; k++) {
-      const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), out = Math.sign(boat.vz * s - boat.vx * c), along = 0.6 - Math.random() * 3;
-      spray.emit(pose.x + s * along - c * out, 0.15, pose.z + c * along + s * out, boat.vx * 0.5 - c * out * slip * 0.5, 1 + Math.random() * slip * 0.28, boat.vz * 0.5 + s * out * slip * 0.5, 0.1 + Math.random() * 0.2, 0.4 + Math.random() * 0.45);
-    }
-    // A high tail of water behind a boat with a boost.
-    if (wet && boat.boost > 0 && speed > 6) for (let k = 0; k < seconds * (50 + 270 * boostPower(boat)); k++) { const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), out = (Math.random() - 0.5) * 2.4; spray.emit(pose.x - s * 2.7, 0.15, pose.z - c * 2.7, boat.vx * 0.35 + c * out, 2.2 + Math.random() * 3.2, boat.vz * 0.35 - s * out, 0.12 + Math.random() * 0.2, 0.5 + Math.random() * 0.5); }
-    if (wet && speed > 6 && eye.distanceTo(v.root.position) < 90) for (let k = 0; k < speed * seconds * 5; k++) {
-      const side = Math.random() < 0.5 ? 1 : -1, s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), along = 0.9 - Math.random() * 2.2, out = 1.2 + Math.random() * speed * 0.13;
-      spray.emit(pose.x + s * along - c * side * 0.95, 0.15, pose.z + c * along + s * side * 0.95, boat.vx * 0.55 - c * side * out, 0.7 + Math.random() * speed * 0.085, boat.vz * 0.55 + s * side * out, 0.07 + Math.random() * 0.13, 0.35 + Math.random() * 0.4);
-    }
+    if (wet) spray.boat({ x: pose.x, y: v.lift, z: pose.z, yaw: pose.yaw, vx: boat.vx, vz: boat.vz, speed, slip, boost: boat.boost > 0 ? boostPower(boat) : 0 }, seconds, eye);
   });
 }
 
@@ -248,7 +242,7 @@ function frame(stamp: number) {
     for (; due >= DT; due -= DT) {
       for (const b of pilot.tick(keys())) {
         const at = pilot.race!.boats[b.boat]!;
-        if (b.power > 1.5) { if (stage?.snow) stage.snow.bump(at, b.power); else spray.burst(at.x, at.z, b.power); }
+        if (b.power > 1.5) { if (stage?.snow) stage.snow.bump(at, b.power); else spray.splash(at.x, at.z, b.power); }
         if (b.boat === mine && b.power > 1.5 && now - calm > 0.15) { calm = now; sound.play('bump', b.power); shake = Math.min(1, b.power * 0.08); }
       }
       const post = pilot.post(); if (post && racing) connection?.send({ t: 'keys', era: room!.era, ...post });
@@ -267,7 +261,7 @@ function frame(stamp: number) {
     const tow = racing && own === b ? slipstream(race, watch) : 0;
     sound.drive(racing && own === b && !b.finish, gas(), speed, course.rules ? isFlying(course, b) : p.y > 0.3, own === b && drifts(course, b, keys()), course.rules ? (course as SnowCourse).snow.ice(b.x, b.z) : null);
     // Wind along the boat in the slipstream of another one.
-    if (tow > 0.25) for (let k = 0; k < tow * seconds * 70; k++) { const s = Math.sin(p.yaw), c = Math.cos(p.yaw), out = (Math.random() < 0.5 ? -1 : 1) * (1.3 + Math.random() * 0.9), on = 5 + Math.random() * 3; spray.emit(p.x + s * on - c * out, (course.rules ? p.y : 0) + 0.7 + Math.random() * 1.5, p.z + c * on + s * out, b.vx * 0.45, 1.6, b.vz * 0.45, 0.05 + Math.random() * 0.05, 0.4); }
+    if (tow > 0.25) { const s = Math.sin(p.yaw), c = Math.cos(p.yaw); spray.jet({ kind: DROP, count: tow * seconds * 260, x: p.x + s * 5, y: (course.rules ? p.y : spray.level(p.x, p.z)) + 0.7, z: p.z + c * 5, ax: s * 3, az: c * 3, tall: 1.5, ox: -c * 0.3, oz: s * 0.3, apart: 1.75, wide: 0.9, mx: b.vx, mz: b.vz, carry: 0.45, up: 1.6, loose: 0.3, size: 0.02, life: 0.45 }); }
     hudDue -= seconds; if (hudDue <= 0) { hudDue = 0.08; text(get('watch'), telling(race, mine, watch)); showRace(race, mine, watch, room!.grid.map((id) => room!.players.find((q) => q.id === id))); }
     book.hear(race);
     if (racing) {
@@ -302,7 +296,7 @@ function frame(stamp: number) {
   if (!racing && said) big('');
   const menu = !racing; if (get('menu').hidden === menu) { get('menu').hidden = !menu; get('hud').hidden = menu; }
   showLoading(stage?.open || captureMode ? null : course, !!failure);
-  spray.update(seconds);
+  spray.update(seconds, camera.position);
   if (!stage || !graphics || failure) return;
   const { world } = stage;
   try {
@@ -324,7 +318,7 @@ function go(to: Course) {
 }
 /** The boats belong to one landscape; they are made again in the next. */
 function clear() { for (const v of views.values()) v.dispose(); views.clear(); looks.clear(); }
-function enterStage(s: Stage) { stage = s; s.world.scene.add(spray.points); if (note.waits) { note.waits = false; note(''); } }
+function enterStage(s: Stage) { stage = s; s.world.scene.add(spray.root); spray.enter(graphics!.renderer, s.world.still, graphics!.backend === 'webgpu', s.course); if (note.waits) { note.waits = false; note(''); } }
 /** One course after the other. Someone who has chosen another one meanwhile does not wait for this one. */
 function build(to: Course) {
   note.waits = true; if (room) note(`Loading ${to.name}…`, true);

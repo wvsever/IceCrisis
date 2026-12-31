@@ -1,8 +1,7 @@
 /** Clouds of soft points. WebGPU knows no points larger than one pixel, so each one is a square that faces the screen. */
 import { InstancedBufferGeometry, BufferAttribute, Mesh, type InstancedBufferAttribute, type Texture } from 'three';
 import { NodeMaterial, type Node } from 'three/webgpu';
-import { cameraProjectionMatrix, float, max, positionGeometry, select, texture, varying, vec2, vec4, viewportSize } from 'three/tsl';
-
+import { cameraProjectionMatrix, float, max, positionGeometry, select, texture, varying, vec2, vec3, vec4, viewportSize } from 'three/tsl';
 import { NOW } from './light.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
@@ -32,3 +31,7 @@ export function cloud(data: Record<string, InstancedBufferAttribute>, order: num
 export const whole = (v: Float) => varying(v) as unknown as Float;
 /** How solid a picture is at this place. */
 export const solid = (map: Texture, at: Node<'vec2'>) => texture(map, at).a as unknown as Float;
+/** Light that water or snow in the air gets from the sky, also in shade. */
+export const SHADE = [0.25, 0.37, 0.53] as const;
+/** What the sun adds, seen in this direction. Drops pass its light on ahead, so they shine when the sun stands behind them. */
+export const litDrop = (ahead: Vec3) => { const a = max(ahead.dot(NOW.sun), 0).toVar(), b = a.mul(a); return vec3(1.2, 0.95, 0.66).mul(b.mul(b).mul(2.3).add(0.36)) as Vec3; };

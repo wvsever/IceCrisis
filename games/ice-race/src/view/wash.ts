@@ -11,6 +11,7 @@ import { beam, fromShip, hull, powerAt, sail, SAILING } from './brash.ts';
 import { clouds } from './frozen.ts';
 import { NOW } from './light.ts';
 import type { Ground, Traffic } from './setting.ts';
+import { CRUMB, DROP, MIST } from './jets.ts';
 import type { Spray } from './spray.ts';
 import { waveTexture } from './water-waves.ts';
 
@@ -108,9 +109,12 @@ export class Wash {
     const power = powerAt(traffic.tick); if (seconds <= 0 || power < 0.5 || Math.hypot(eye.x - ship.x, eye.z - ship.z) > 170) return;
     this.due -= seconds; if (this.due > 0) return; this.due = 0.9 + Math.random() * 2.6;
     const side = Math.random() < 0.5 ? 1 : -1, hard = 0.5 + Math.random();
-    for (let n = 0; n < 26 * hard; n++) {
-      const along = 34 + Math.random() * 17, off = side * (beam(along) + 0.25), out = 0.6 + Math.random() * 1.9 * hard, { ax, az } = ship;
-      this.spray.emit(ship.x + ax * along - az * off, 0.12, ship.z + az * along + ax * off, ax * 0.6 - az * side * out, 1 + Math.random() * 2.3 * hard, az * 0.6 + ax * side * out, 0.15 + Math.random() * 0.4, 0.5 + Math.random() * 0.7);
+    for (let n = 0; n < 5; n++) {
+      const along = 34 + n * 3.4 + Math.random() * 3, off = side * (beam(along) + 0.25), out = (1 + Math.random() * 1.2) * hard, { ax, az } = ship;
+      const from = { x: ship.x + ax * along - az * off, y: 0.12, z: ship.z + az * along + ax * off, mx: ax * 0.6, mz: az * 0.6, carry: 1, ax: ax * 2, az: az * 2, ox: -az * side * out, oz: ax * side * out, wide: 0.3, loose: 0.8 };
+      this.spray.jet({ ...from, kind: DROP, count: 90 * hard, up: 1.4 + 2 * hard, size: 0.04, life: 1 });
+      this.spray.jet({ ...from, kind: CRUMB, count: 5 * hard, up: 1.2 + 1.2 * hard, size: 0.09, life: 1.1 });
+      this.spray.jet({ ...from, kind: MIST, count: 1.2 * hard, up: 0.8, size: 0.6, life: 1.6 });
     }
   }
 }

@@ -66,7 +66,7 @@ export const SLALOM_SETTING: Setting = {
     // Gulls around the platforms, where fish gather.
     let seed = 23; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647, flights: Flight[] = [];
     for (const { thing, x, z } of FIXED) for (let n = 0; n < 6; n++) flights.push({ x: x + (random() - 0.5) * 40, z: z + (random() - 0.5) * 40, r: SIZES[thing][1] * 0.6 + 8 + random() * 14, y: 9 + random() * 16, speed: (random() < 0.5 ? -1 : 1) * (6 + random() * 3), phase: random() * 6.3 });
-    const air = new Air(flights); root.add(air.root);
+    const air = new Air(flights, SLALOM, () => -2); root.add(air.root);
     return { root, hulls: AFLOAT.flatMap(outline), update(time, eye, tall, falls, _collapses, seconds) { for (const r of riders) r.update(falls); for (const s of ships) s.update(time, falls); wire.update(falls); fire.update(time, eye); legs.update(falls, eye, seconds); air.update(time, eye, tall); objects!.update?.(eye, tall); } };
   },
 };

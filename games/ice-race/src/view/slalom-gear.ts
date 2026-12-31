@@ -7,6 +7,7 @@ import { LEG_PLACES, SLALOM } from '../sim/slalom.ts';
 import { hung } from './banner.ts';
 import { oceanOf } from './ocean.ts';
 import { GATE } from './slalom-plan.ts';
+import { DROP, MIST, SHEET } from './jets.ts';
 import type { Spray } from './spray.ts';
 
 const { LENGTH, SHORE, pointAt, sea } = SLALOM, UP = new Vector3(0, 1, 0);
@@ -70,9 +71,10 @@ export class Legs {
       const x = l.x - wx * l.radius, z = l.z - wz * l.radius, h = waterAt(falls, x, z, 9) / top, far = Math.hypot(eye.x - x, eye.z - z), was = this.was[n]!; this.was[n] = h;
       if (far > 130 || h < 0.12 || h <= was) return;
       // The whole front of the leg is hit, more in the middle than at its sides.
-      for (let m = (h - 0.1) * seconds * 420 * (1 - far / 160); m > Math.random(); m--) {
-        const a = (Math.random() + Math.random() - 1) * 1.3, c = Math.cos(a), s = Math.sin(a), ox = -(wx * c - wz * s), oz = -(wz * c + wx * s), up = 2.5 + Math.random() * 7 * h, r = l.radius * (l.platform.kind === 'wellhead' ? 0.8 : 1);
-        this.spray.emit(l.x + ox * r, 0.2, l.z + oz * r, ox * (1 + Math.random() * 2), up, oz * (1 + Math.random() * 2), 0.12 + Math.random() * 0.3, 0.7 + Math.random() * 0.8);
+      const hard = (h - 0.1) * (1 - far / 160), r = l.radius * (l.platform.kind === 'wellhead' ? 0.8 : 1), level = h * top;
+      for (let m = 0; m < 3; m++) {
+        const a = (Math.random() + Math.random() - 1) * 1.3, c = Math.cos(a), s = Math.sin(a), ox = -(wx * c - wz * s), oz = -(wz * c + wx * s), from = { x: l.x + ox * r + oz * r * 0.4, y: level + 0.1, z: l.z + oz * r - ox * r * 0.4, ax: -oz * r * 0.8, az: ox * r * 0.8, wide: 0.3, tall: 0.4, ox: ox * 3, oz: oz * 3, loose: 1.4, floor: level };
+        this.spray.jet({ ...from, kind: DROP, count: hard * seconds * 1700, up: 3 + 8 * h, size: 0.05, life: 1.7 }); this.spray.jet({ ...from, kind: SHEET, count: hard * seconds * 60, up: 2.5 + 6 * h, size: 0.5, life: 0.8 }); this.spray.jet({ ...from, kind: MIST, count: hard * seconds * 9, up: 2 + 3 * h, size: 1, life: 2.4 });
       }
     });
   }

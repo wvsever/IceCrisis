@@ -106,7 +106,7 @@ export const HARBOUR_SETTING: Setting = {
 
     const flights: Flight[] = [];
     for (const [part, side, count, high] of [[0.1, 14, 9, 13], [0.61, 10, 6, 10], [0.72, 22, 7, 9], [0.95, 26, 7, 16], [0.5, 30, 6, 16]] as const) for (let n = 0; n < count; n++) { const p = pointAt(part * LENGTH, side); flights.push({ x: p.x + (random() - 0.5) * 20, z: p.z + (random() - 0.5) * 20, r: 6 + random() * 13, y: high + (random() - 0.5) * 7, speed: (random() < 0.5 ? -1 : 1) * (6 + random() * 3), phase: random() * 6.3 }); }
-    const air = new Air(flights); root.add(air.root);
+    const air = new Air(flights, HARBOUR, height); root.add(air.root);
 
     return { root, update(time, eye, tall, falls) {
       air.update(time, eye, tall); objects!.update?.(eye, tall); lamp.emissiveIntensity = 0.5 + 5 * Math.max(0, Math.sin(time * 1.5)) ** 16;

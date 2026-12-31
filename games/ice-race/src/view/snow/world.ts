@@ -35,7 +35,7 @@ export class SnowWorld {
   readonly mirror = null;
   private readonly course: SnowCourse;
   private readonly sun = new DirectionalLight(0xffe3c0, 4.3);
-  private ground!: SnowGround; private powder!: Powder; private landscape!: Landscape; private still!: Still;
+  private ground!: SnowGround; private powder!: Powder; private landscape!: Landscape; still!: Still;
   private sky!: ReturnType<typeof skyMaterial>; private dome!: Mesh;
   private soar = 0; private tilt = 0;
 

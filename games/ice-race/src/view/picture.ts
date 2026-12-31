@@ -84,6 +84,8 @@ export class Picture {
 
   /** Distance of a point of the scene, as 1 / metres. */
   private away(at: Spot) { const d = texture(this.scene.depthTexture!).load(at).x; return d.mul(this.depths.x).add(this.depths.y) as unknown as Float; }
+  /** For what is drawn in the scene: how many metres off that was which this point of the screen showed one picture ago. Null when nothing measures it. */
+  before() { return PICTURE.contact || PICTURE.rays ? float(1).div(max(texture(this.near).load(ivec2(screenCoordinate.xy.mul(0.5)) as unknown as Spot).z, 1e-4)) as Float : null; }
   /** Where a point of the small picture lies, as the camera sees it. */
   private spot(at: Spot, inverse: Float) { const p = vec2(at).mul(2).add(0.5).div(this.half.mul(2)).mul(2).sub(1); return vec3(p.x.mul(this.lens.x), p.y.negate().mul(this.lens.y), -1).div(max(inverse, 1e-4)) as unknown as Vec3; }
 
