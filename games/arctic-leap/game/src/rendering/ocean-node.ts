@@ -46,8 +46,9 @@ export function reflectionEdgeCoverageNode(uv: Vec2, w: Float, width: Vec2) {
  * This is a bounded mip bias, not a calibrated roughness-to-BRDF convolution.
  * At the minimum sigma preserve the previous 0.4 bias and edge width. */
 const REFLECTION_SIGMA_MIN = 0.10, REFLECTION_SIGMA_MAX = 0.20;
-/** Share of the sway of unresolved waves, and of rings that the bear makes, that a pixel blurs the reflection by. */
-const WAVE_BLUR = 0.25;
+/** Share of the sway of unresolved waves, and of rings that the bear makes, that a pixel blurs the reflection by. Close to the camera one ripple
+ * throws the reflection far to the side, so a sharp image would be torn into dark specks there. */
+const WAVE_BLUR = { near: 1.6, far: 0.25 } as const;
 const REFLECTION_BASE_BIAS = 0.4, REFLECTION_EXTRA_BIAS = 1;
 
 /** CPU witness of the node policy; no renderer or allocation required. */
@@ -228,7 +229,7 @@ export class NodeOcean {
         const filter = reflectionFilterNode(sigma);
         // How much of the image one pixel sees: that of level water, and what the waves within the pixel spread. Left to the graphics card it would follow
         // the difference between neighbours, which jumps with every ripple: sharp and blurred squares of two by two pixels.
-        const size = this.mirrorSize, seen = max(length(dFdx(still).mul(size)), length(dFdy(still).mul(size))).add(length(sway.mul(size)).mul(sigma.add(steep).mul(WAVE_BLUR)));
+        const size = this.mirrorSize, seen = max(length(dFdx(still).mul(size)), length(dFdy(still).mul(size))).add(length(sway.mul(size)).mul(sigma.add(steep).mul(mix(WAVE_BLUR.near, WAVE_BLUR.far, smoothstep(8, 30, distance)))));
         const objects = texture(mirror.texture, sampleUV.clamp(0, 1)).level(max(seen, 1).log2().add(filter.bias).add(1.4 * soft)).toVar();
         // Broader filtering also needs a wider sky transition at the capture
         // boundary. Do not extend coverage beyond the captured rectangle.
