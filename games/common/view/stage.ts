@@ -15,7 +15,7 @@ import { liveSea } from './live.ts';
 import { FINE, reflections } from './reflection.ts';
 import { Shore } from './shore.ts';
 import { seaHeight, seaTime, swellAt } from './swell.ts';
-import { weather } from './coat.ts';
+import { weather } from '../../../arctic-engine/creatures/coat.ts';
 import { Tracks } from './tracks.ts';
 import { waterMaterial, wind } from './water.ts';
 import { airy, around, setWeather, sight, veil } from './weather.ts';

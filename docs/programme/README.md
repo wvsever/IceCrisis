@@ -20,9 +20,9 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [AE-03](statements/AE-03.md) | Shared TSL functions | - | In progress: optics, film, haze, finishes and shared values merged in [#978](https://github.com/wvsever/IceCrisis/pull/978); Arctic Leap uses the shared optics and value noise |
 | [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-03 for optics only | Under way: Ice Race and the games on foot share the surface of the water ([#986](https://github.com/wvsever/IceCrisis/pull/986)) |
 | [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-03 for optics only | Ready |
-| [AE-05A](statements/AE-05A.md) | One last pass | - | In progress: a last pass for each renderer, without globals, in [#982](https://github.com/wvsever/IceCrisis/pull/982) |
+| [AE-05A](statements/AE-05A.md) | One last pass | - | In progress: a last pass for each renderer merged in [#982](https://github.com/wvsever/IceCrisis/pull/982); [trial with Last Ice](../../arctic-engine/picture/README.md#trial-with-last-ice) done. Open: timing on a real graphics card, then the speed ideas of #941 |
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-03 for scattering only | Ready |
-| [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only | In progress: movement and coat of Arctic Leap merged ([#981](https://github.com/wvsever/IceCrisis/pull/981)). Next: one driver for the bears of the games on foot, then one coat |
+| [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only | In progress: movement and coat of Arctic Leap ([#981](https://github.com/wvsever/IceCrisis/pull/981)), one driver ([#997](https://github.com/wvsever/IceCrisis/pull/997)) and the bear of the games on foot are in the engine. Next: one coat, also for Ice Race |
 | [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | In progress: steps 1 and 2, the move, in [#970](https://github.com/wvsever/IceCrisis/pull/970) |
 | [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Waiting |
 | [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | In progress: step 1, the [baseline](baselines/README.md), closed by the owner; step 2 merged; steps 3 to 6 open |

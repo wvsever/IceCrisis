@@ -7,8 +7,8 @@ import { Mesh, PerspectiveCamera, Vector3, type DirectionalLight, type Object3D 
 import { floeOf, RATE } from '../../../arctic-engine/sim/floes.ts';
 import { ADULT } from '../../../arctic-engine/sim/walker.ts';
 import { loadModels } from '../../common/view/assets.ts';
-import { BearView } from '../../common/view/bear.ts';
-import { weather } from '../../common/view/coat.ts';
+import { BearView } from '../../../arctic-engine/creatures/bear.ts';
+import { weather } from '../../../arctic-engine/creatures/coat.ts';
 import { reflections } from '../../common/view/reflection.ts';
 import { Stage } from '../../common/view/stage.ts';
 import { swellAt } from '../../common/view/swell.ts';
