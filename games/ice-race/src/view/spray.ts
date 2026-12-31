@@ -42,8 +42,8 @@ export class Spray {
   /** Water thrown up around something that comes down on it or leaps out of it. */
   splash(x: number, z: number, power: number, vx = 0, vz = 0) {
     const y = this.level(x, z), ring = 0.9 + power * 0.24, up = 1.6 + power * 0.27, wide = 0.5 + power * 0.05, at = { x, y: y + 0.1, z, wide, floor: y, mx: vx, mz: vz, carry: 0.5 };
-    this.jet({ ...at, kind: DROP, count: 50 + power * 55, ring: ring * 1.2, up: up * 1.25, loose: 0.7, size: 0.035 + power * 0.0012, life: 0.7 + power * 0.045 });
-    this.jet({ ...at, kind: SHEET, count: 5 + power * 1.6, ring, up: up * 0.8, loose: 0.4, size: 0.2 + power * 0.018, life: 0.4 + power * 0.012 });
+    this.jet({ ...at, kind: DROP, count: 50 + power * 75, ring: ring * 1.2, up: up * 1.25, loose: 1 + power * 0.06, size: 0.033 + power * 0.0008, life: 0.7 + power * 0.045 });
+    this.jet({ ...at, kind: SHEET, count: 5 + power * 1.6, ring, up: up * 0.8, loose: 0.6 + power * 0.04, size: 0.2 + power * 0.014, life: 0.4 + power * 0.012 });
     this.jet({ ...at, kind: MIST, count: power * 0.7, ring: ring * 0.6, up: up * 0.5, loose: 0.5, size: 0.5 + power * 0.05, life: 1.2 + power * 0.06 });
   }
   /** A column of water with mist around it, where something heavy fell in. */

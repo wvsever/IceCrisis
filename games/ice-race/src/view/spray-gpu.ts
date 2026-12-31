@@ -88,7 +88,7 @@ export class Drops {
       const way = chance(1).mul(Math.PI * 2).toVar(), round = vec2(cos(way), sin(way)).toVar(), ringed = d.w.greaterThan(0).toVar(), other = select(f.w.greaterThan(0).and(chance(2).lessThan(0.5)), -1, 1).toVar();
       const hard = chance(3).toVar(), r = vec3(chance(4), chance(5), chance(6)).sub(0.5).toVar(), little = vec3(lone(1), lone(2), lone(3)).sub(0.5).toVar(), aside = d.xy.div(max(length(d.xy), 0.001));
       const out = select(ringed, round.mul(d.w).mul(hard), d.xy.mul(other).mul(mix(0.4, 1, hard))).toVar(), up = d.z.mul(select(ringed, hard.mul(0.65).oneMinus().mul(mix(0.45, 1, chance(7))), mix(0.35, 1, chance(7))));
-      const v = vec3(out.x, up, out.y).add(r.mul(c.w)).mul(along.mul(0.5).add(0.75)).add(vec3(b.x, 0, b.y).mul(b.z)).add(little.mul(select(string, 0.22, 0))).toVar();
+      const v = vec3(out.x, up, out.y).add(r.mul(c.w)).mul(along.mul(0.5).add(0.75)).add(vec3(b.x, 0, b.y).mul(b.z)).add(little.mul(select(string, select(ringed, 1.6, 0.22), 0))).toVar();
       const from = a.xyz.add(vec3(c.x, 0, c.y).mul(chance(1))).add(vec3(aside.x, 0, aside.y).mul(f.w).mul(other)).add(select(ringed, vec3(round.x, 0, round.y).mul(c.z).mul(sqrt(chance(2))), r.mul(c.z).mul(vec3(1, 0.4, 1)))).add(vec3(0, f.x.mul(lone(4)), 0)).toVar();
       // It left some time during this frame, when the boat was not yet here.
       const since = chance(0).add(along.mul(0.3)).mul(this.seconds);
@@ -127,9 +127,9 @@ export class Drops {
         // Drawn out along its flight as the camera sees it, which moves too, as in a short exposure.
         const seenMove = v.xyz.sub(this.eyeMoves.mul(0.5)).toVar(), flight = seenMove.sub(ahead.mul(seenMove.dot(ahead))).toVar(), pace = length(flight).toVar(), on = select(pace.greaterThan(0.05), flight.div(max(pace, 0.001)), vec3(0.001, 1, 0)).toVar(), side = normalize(cross(ahead, on)).toVar();
         const point = far.mul(1.1).div((cameraProjectionMatrix as unknown as { element(n: number): Node<'vec4'> }).element(1).y.mul(viewportSize.y)), size = v.w.mul(0.5).toVar(), across = max(size, point).toVar(), left = p.w.div(k.y).clamp(0, 1).toVar();
-        const long = broad ? select(first, across.mul(1.5).add(pace.mul(0.035)), across) : select(first, across, across.add(pace.mul(0.011)));
+        const long = broad ? select(first, across.mul(1.5).add(pace.mul(0.018)), across) : select(first, across, across.add(pace.mul(0.011)));
         // Thinner than a point it becomes fainter, not wider. A drop close by is clear water and no white grain, and what is right before the eye is left out.
-        const much = broad ? select(first, smoothstep(0, 0.5, left).mul(0.75), smoothstep(0, 0.75, left).mul(smoothstep(0.8, 1, left).oneMinus()).mul(0.2)) : smoothstep(0, 0.3, left).mul(0.85);
+        const much = broad ? select(first, smoothstep(0, 0.6, left).mul(0.6), smoothstep(0, 0.75, left).mul(smoothstep(0.8, 1, left).oneMinus()).mul(0.2)) : smoothstep(0, 0.3, left).mul(0.85);
         const seen = much.mul(size.div(across)).mul(smoothstep(broad ? 3 : 2, broad ? 9 : 6.5, far)).mul(broad ? 1 : select(first, 1, smoothstep(2, 9, across.div(point)).mul(0.65).oneMinus())).toVar();
         look.assign(vec4(seen, select(first, 1, 0), k.x.sub(what), left)); sunny.assign(litDrop(ahead)); shadow.assign(this.sunward.mul(vec4(at, 1)).xyz); foot.assign(vec2(k.w, across.mul(0.8).add(0.03)));
         return at.add(on.mul(q.x.mul(long)).add(side.mul(q.y.mul(across))).mul(select(p.w.greaterThan(0).and(seen.greaterThan(0.004)), 1, 0)));
