@@ -7,12 +7,11 @@ import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMes
 import { attribute, color, float, mix, positionLocal, positionWorld, sin, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { NOISE } from '../../../ice-race/src/view/noise.ts';
 import { clouds, frozen, SUNWARD } from '../../../ice-race/src/view/frozen.ts';
 import { chunk, plate, remnant, smooth, value } from '../../../ice-race/src/view/ice-shapes.ts';
 import { slab } from '../../../common/view/hummock.ts';
 import { seaTime, swell } from '../../../common/view/swell.ts';
-import { rimMaterial } from '../../../common/view/water.ts';
+import { FINE } from '../../../common/view/reflection.ts';
 import { SWAY } from '../sim/map.ts';
 
 /** Metres of open water between brash and the ice of the rules, whichever way that sways, and the distance from which larger pieces lie. */
@@ -60,7 +59,7 @@ export function driftIce({ width, length }: { width: number; length: number }, s
   };
 
   // Larger ice first, as brash gathers around it.
-  const lumps: { x: number; z: number; r: number }[] = [], heaps = new Map<string, BufferGeometry[]>(), edge: number[] = [], rim: number[] = [], ring: number[] = [];
+  const lumps: { x: number; z: number; r: number }[] = [], heaps = new Map<string, BufferGeometry[]>();
   const heap = (kind: string, x: number, z: number, g: BufferGeometry) => { const key = `${kind} ${cellOf(x, z)}`; let list = heaps.get(key); if (!list) heaps.set(key, list = []); list.push(g); };
   const growlers = [2, 5].map((n) => remnant(n, n === 5, 3)), slabs = [11, 12, 13, 14].map(slab);
   for (let t = 9; t < all - 9; t += 7 + random() * 17) {
@@ -74,9 +73,6 @@ export function driftIce({ width, length }: { width: number; length: number }, s
         turn.setFromUnitVectors(up, way.set(Math.cos(b) * Math.sin(tilt), Math.cos(tilt), Math.sin(b) * Math.sin(tilt))).multiply(tip.setFromAxisAngle(up, random() * 6.3));
         heap('slab', x, z, slabs[Math.floor(random() * 4)]!.clone().applyMatrix4(new Matrix4().compose(at.set(x + Math.cos(a) * o, high * 0.16, z + Math.sin(a) * o), turn, size.set(high, 0.35 + random() * 0.3, high * (0.7 + random() * 0.3))))); }
     }
-    // The ice below shines through the water around it.
-    const from = edge.length / 3, N = 18; for (const [out, v] of [[0.7, 1], [1.1, 0.62], [1.7, 0]] as const) for (let k = 0; k < N; k++) { const a = (k / N) * 6.2832, l = r * out * (0.85 + 0.3 * value(Math.cos(a) * 1.4 + x, Math.sin(a) * 1.4 + z)); edge.push(x + Math.cos(a) * l, 0.03, z + Math.sin(a) * l); rim.push(v); }
-    for (let k = 0; k < N * 2; k++) { const a = from + k, b = from + Math.floor(k / N) * N + ((k + 1) % N); ring.push(a, b, a + N, b, b + N, a + N); }
     for (let n = 0; n < 14; n++) { const a = random() * 6.3, l = r * 0.9 + random() ** 1.7 * 3.5; if (off(x + Math.cos(a) * l, z + Math.sin(a) * l) > 5) brash(x + Math.cos(a) * l, z + Math.sin(a) * l, 0.15 + 0.6 * random() ** 2); }
   }
   // Between the pieces the sea is full of crumbs and slush, too thin to be anything but water. The same net says how thick the brash lies.
@@ -92,12 +88,11 @@ export function driftIce({ width, length }: { width: number; length: number }, s
   for (let n = 0; n < 700; n++) brash((n % 2 ? 1 : -1) * (half + 1 + random() * 26), CLEAR + random() ** 2 * 9, 0.12 + 0.75 * random() ** 2.2);
 
   film.setAttribute('position', new BufferAttribute(new Float32Array(place), 3)); film.setAttribute('normal', new BufferAttribute(new Float32Array(place.map((_, n) => (n % 3 === 1 ? 1 : 0))), 3)); film.setAttribute('thick', new BufferAttribute(new Float32Array(thick), 1)); film.setIndex(net);
-  const mush = new Mesh(film, slush()); mush.receiveShadow = true; root.add(mush);
+  const mush = new Mesh(film, slush()); mush.receiveShadow = true; mush.layers.set(FINE); root.add(mush);
 
   const ice = afloat(0x3f8fb0, 0xc3e2ea, 0.95, false), berg = afloat(0x2f7fa6, 0xb9deea, 0.95, true), show = (o: Mesh) => { o.castShadow = o.receiveShadow = true; root.add(o); };
   const bits = [plate(4, 7, 1, true), chunk(5, 1)];
-  for (const [key, list] of cells) { const o = new InstancedMesh(bits[Number(key[0])]!, ice, list.length); list.forEach((m, n) => o.setMatrixAt(n, m)); o.computeBoundingSphere(); show(o); }
+  for (const [key, list] of cells) { const o = new InstancedMesh(bits[Number(key[0])]!, ice, list.length); list.forEach((m, n) => o.setMatrixAt(n, m)); o.computeBoundingSphere(); o.layers.set(FINE); show(o); }
   for (const [key, list] of heaps) show(new Mesh(mergeGeometries(list)!, key.startsWith('g') ? berg : ice));
-  const glow = new BufferGeometry(); glow.setAttribute('position', new BufferAttribute(new Float32Array(edge), 3)); glow.setAttribute('rim', new BufferAttribute(new Float32Array(rim), 1)); glow.setIndex(ring); const around = new Mesh(glow, rimMaterial(NOISE)); around.renderOrder = 1; root.add(around);
   root.name = 'drift ice'; return root;
 }

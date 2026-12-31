@@ -148,6 +148,55 @@
       "target": "Object review scene, generated on demand",
       "dependency": "Exact component revisions",
       "status": "planned"
+    },
+    {
+      "id": "AF-SEAICE-002",
+      "category": "AF-06",
+      "target": "Ridge and edge kits for any convex floe outline",
+      "dependency": "Snow/ice materials",
+      "status": "planned"
+    },
+    {
+      "id": "AF-COAST-002",
+      "category": "AF-08",
+      "target": "Rocky shore with snow, landing place",
+      "dependency": "Terrain, rock materials",
+      "status": "planned"
+    },
+    {
+      "id": "AF-CAVE-002",
+      "category": "AF-09",
+      "target": "Snow shelter and hollow of blue ice",
+      "dependency": "Ice materials; game clearance",
+      "status": "planned"
+    },
+    {
+      "id": "AF-PROP-002",
+      "category": "AF-10",
+      "target": "Remains of an expedition camp",
+      "dependency": "Original design, structure surfaces",
+      "status": "planned"
+    },
+    {
+      "id": "AF-MATERIAL-003",
+      "category": "AF-11",
+      "target": "Close-up snow, sea ice, broken edge, wet rim, slush",
+      "dependency": "Original maps",
+      "status": "planned"
+    },
+    {
+      "id": "AF-LANDSCAPE-004",
+      "category": "AF-13",
+      "target": "Glacier bay for Last Bear Standing",
+      "dependency": "Exact accepted component revisions",
+      "status": "planned"
+    },
+    {
+      "id": "AF-LANDSCAPE-005",
+      "category": "AF-13",
+      "target": "Way home for Arctic Rescue",
+      "dependency": "Exact accepted component revisions",
+      "status": "planned"
     }
   ]
 }

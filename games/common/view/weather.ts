@@ -10,10 +10,10 @@ type F = Node<'float'>; type V2 = Node<'vec2'>; type V3 = Node<'vec3'>;
 const c = (hex: number) => { const k = new Color(); k.r = (hex >> 16) / 255; k.g = ((hex >> 8) & 255) / 255; k.b = (hex & 255) / 255; return k; };
 /** One row for each stage of a storm. In between everything moves together. `sees` is in metres; `grey` and `glow` are colours of the finished picture, `disc` how clearly the sun itself is seen through the cloud. */
 const STAGES = [
-  { storm: 0, sees: 1500, closed: 0, sun: 3.1, warm: c(0xffe0b8), fill: 0.75, around: 1, film: 1, grey: c(0xb6c5d0), glow: c(0x3c3324), disc: 0, shade: 1 },
-  { storm: 0.12, sees: 1000, closed: 0.06, sun: 3, warm: c(0xffe0ba), fill: 0.76, around: 1, film: 1, grey: c(0xb4c4d0), glow: c(0x3c3324), disc: 0.2, shade: 1 },
-  { storm: 0.25, sees: 450, closed: 0.5, sun: 1.9, warm: c(0xfbe2c6), fill: 0.7, around: 0.92, film: 0.96, grey: c(0xb4c3ce), glow: c(0x3c342a), disc: 1, shade: 0.85 },
-  { storm: 0.4, sees: 200, closed: 0.86, sun: 0.95, warm: c(0xf0e2d2), fill: 0.62, around: 0.8, film: 0.9, grey: c(0xaebdc8), glow: c(0x38322a), disc: 0.8, shade: 0.62 },
+  { storm: 0, sees: 1500, closed: 0, sun: 3.7, warm: c(0xffddb0), fill: 0.4, around: 1, film: 1, grey: c(0xb6c5d0), glow: c(0x3c3324), disc: 0, shade: 1 },
+  { storm: 0.12, sees: 1000, closed: 0.06, sun: 3.6, warm: c(0xffddb2), fill: 0.42, around: 1, film: 1, grey: c(0xb4c4d0), glow: c(0x3c3324), disc: 0.2, shade: 1 },
+  { storm: 0.25, sees: 450, closed: 0.5, sun: 2.3, warm: c(0xfbe0c0), fill: 0.5, around: 0.92, film: 0.96, grey: c(0xb4c3ce), glow: c(0x3c342a), disc: 1, shade: 0.85 },
+  { storm: 0.4, sees: 200, closed: 0.86, sun: 1.05, warm: c(0xf0e2d2), fill: 0.58, around: 0.8, film: 0.9, grey: c(0xaebdc8), glow: c(0x38322a), disc: 0.8, shade: 0.62 },
   { storm: 0.7, sees: 90, closed: 1, sun: 0.35, warm: c(0xdfe2e4), fill: 0.5, around: 0.72, film: 0.84, grey: c(0xa3b3bf), glow: c(0x2a2722), disc: 0.12, shade: 0.35 },
   { storm: 1, sees: 55, closed: 1, sun: 0.16, warm: c(0xd2dce4), fill: 0.45, around: 0.68, film: 0.78, grey: c(0x8e9fad), glow: c(0x1c1b18), disc: 0, shade: 0.2 },
 ];

@@ -1,0 +1,72 @@
+/**
+ * One moment of a real match, drawn from a fixed place at a fixed time, so pictures from two versions can be laid beside each other.
+ * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu&lens=58
+ */
+import { PerspectiveCamera, Vector3 } from 'three';
+import { floeOf, RATE } from '../../common/sim/floes.ts';
+import { ADULT } from '../../common/sim/walker.ts';
+import { loadModels } from '../../common/view/assets.ts';
+import { BearView } from '../../common/view/bear.ts';
+import { weather } from '../../common/view/coat.ts';
+import { Stage } from '../../common/view/stage.ts';
+import { swellAt } from '../../common/view/swell.ts';
+import { openGraphics, type Requested } from '../../ice-race/src/view/renderer.ts';
+import { newBot, think } from '../src/sim/bots.ts';
+import { newSurvival, step, type Survival } from '../src/sim/survival.ts';
+
+const query = new URLSearchParams(location.search), SEED = 7, SIZE = 1.6, sun = new Vector3(-0.62, 0.3, 0.6);
+let random = 12345; Math.random = () => (random = (random * 16807) % 2147483647) / 2147483647;
+/** `when` finds the moment and the bear; `turn` is where the camera looks, seen from the way the bear faces, in radians. */
+interface Case { from: number; when(s: Survival): number; far: number; pitch: number; turn: number; wait?: number }
+const alive = (s: Survival) => s.out.findIndex((o) => !o), mode = (m: string) => (s: Survival) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === m);
+const CASES: Record<string, Case> = {
+  start: { from: 1, when: alive, far: 7.4, pitch: 0.32, turn: 0 },
+  sunward: { from: 9, when: alive, far: 7.4, pitch: 0.16, turn: -99 },
+  close: { from: 9, when: alive, far: 3.4, pitch: 0.12, turn: 2.2 },
+  jump: { from: 20, when: mode('air'), far: 7.4, pitch: 0.25, turn: 0.5, wait: 16 },
+  swim: { from: 40, when: mode('swim'), far: 7.4, pitch: 0.32, turn: 0.4, wait: 40 },
+  crack: { from: 60, when: (s) => s.bears.findIndex((b, n) => { const f = s.out[n] ? null : floeOf(s.field, b.on); return !!f?.crack && f.due - s.tick < 90; }), far: 7.4, pitch: 0.45, turn: 0 },
+  storm: { from: 200, when: alive, far: 7.4, pitch: 0.28, turn: 0 },
+  above: { from: 30, when: alive, far: 46, pitch: 0.75, turn: 0 },
+  // A swimmer from the side and from behind, well on its way to other ice.
+  afloat: { from: 40, when: (s) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === 'swim' && b.since > 70 && Math.hypot(b.vx, b.vz) > 0.8), far: 5, pitch: 0.2, turn: 1.5, wait: 1 }, swimmer: { from: 40, when: (s) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === 'swim' && b.since > 70 && Math.hypot(b.vx, b.vz) > 0.8), far: 7.4, pitch: 0.32, turn: 0, wait: 1 },
+  wet: { from: 40, when: mode('climb'), far: 4.6, pitch: 0.2, turn: 2.3, wait: 90 },
+  tracks: { from: 30, when: (s) => s.bears.findIndex((b, n) => !s.out[n] && Math.hypot(b.vx, b.vz) > 4 && floeOf(s.field, b.on)?.r! > 7), far: 7.4, pitch: 0.5, turn: 2.8, wait: 30 },
+  low: { from: 9, when: alive, far: 11, pitch: 0.02, turn: 1.2 },
+  // Once around, for what lies outside the arena: `turn` counts on from the way the bear of `low` faces.
+  round1: { from: 9, when: alive, far: 11, pitch: 0.06, turn: 2.2 }, round2: { from: 9, when: alive, far: 11, pitch: 0.06, turn: 3.4 }, round3: { from: 9, when: alive, far: 11, pitch: 0.06, turn: 4.6 }, round4: { from: 9, when: alive, far: 11, pitch: 0.06, turn: 5.8 },
+};
+const chosen = CASES[query.get('case') ?? 'start']!;
+
+async function show() {
+  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested), models = await loadModels(), stage = new Stage(graphics.renderer, sun);
+  const { furnish } = await import('../src/view/scenery.ts'); const started = performance.now(); await furnish(stage, models); const furnished = performance.now() - started;
+  const s = newSurvival(SEED, 8), bots = s.bears.map((_, n) => newBot(SEED, n)), run = () => step(s, bots.map((b, n) => think(b, s, n)));
+  // The bears are seen from some time before, as water, snow and footprints stay with them.
+  const views = s.bears.map(() => new BearView(models.bear, SIZE, true)); views.forEach((v) => stage.scene.add(v.root));
+  const storm = () => Math.min(0.72, Math.max(0.08, s.tick / RATE / 280)), eye = new Vector3(), live = () => {
+    now = 100 + s.tick / RATE; weather.storm = storm(); stage.ice.update(s.field, s.tick, now, 1 / RATE, false); stage.ice.root.updateMatrixWorld();
+    s.bears.forEach((w, n) => { const v = views[n]!, f = w.on ? floeOf(s.field, w.on) : null; v.root.visible = !(s.out[n] && s.tick - s.out[n]! > 90); v.update(w, w, f ? stage.ice.bob(s.field, f, s.tick, now) : w.mode === 'air' ? 0 : swellAt(w.x, w.z, now), ADULT.climb, 1 / RATE); if (v.root.visible) stage.tracks.follow(v, w, SIZE, stage.ice, s.field, s.tick, 1 / RATE); });
+    stage.tracks.update(s.field, stage.ice, s.tick, now, eye);
+  }; let now = 0;
+  const past = () => { run(); if (s.tick > (chosen.from - 30) * RATE) live(); };
+  while (s.tick < chosen.from * RATE) past(); let who = chosen.when(s); while (who < 0 && !s.over) { past(); who = chosen.when(s); } if (who < 0) throw new Error('No such moment');
+  views.forEach((v, n) => { v.coat.closely = n === who; });
+  // The last two seconds are lived through, so the bears are in their stride and the ice shows what happened to it.
+  const camera = new PerspectiveCamera(Number(query.get('lens') ?? 58), innerWidth / innerHeight, 0.1, 2200), focus = new Vector3(), end = s.tick + (chosen.wait ?? 90);
+  const look = () => {
+    const b = s.bears[who]!, yaw = chosen.turn === -99 ? Math.atan2(sun.x, sun.z) + 0.25 : b.yaw + chosen.turn; focus.set(b.x, Math.max(0.2, b.y * 0.45 + 0.3) + (chosen.far < 5 ? 0.55 : 1.05), b.z);
+    camera.position.set(focus.x - Math.sin(yaw) * Math.cos(chosen.pitch) * chosen.far, Math.max(0.75, focus.y + Math.sin(chosen.pitch) * chosen.far), focus.z - Math.cos(yaw) * Math.cos(chosen.pitch) * chosen.far);
+    camera.lookAt(focus.x + Math.sin(yaw) * 1.5, focus.y, focus.z + Math.cos(yaw) * 1.5); camera.updateMatrixWorld(); stage.update(now, 1 / RATE, camera, focus, storm(), 1); stage.shore.update(s.field, s.tick, camera.position); eye.copy(camera.position);
+  };
+  live(); look(); while (s.tick < end) { run(); live(); look(); }
+  graphics.renderer.setPixelRatio(1); graphics.renderer.setSize(innerWidth, innerHeight, false);
+  const draw = () => stage.render(camera);
+  await graphics.renderer.compileAsync(stage.scene, camera); const times: number[] = [];
+  // Each picture is waited for, so the time is what the processor and the graphics card need together. The first ones make programs ready and do not count.
+  let cost = { calls: 0, triangles: 0 }; const count = Number(query.get('frames') ?? 3), device = (graphics.renderer.backend as { device?: GPUDevice }).device;
+  for (let n = 0; n < count; n++) { await new Promise(requestAnimationFrame); if (count > 20) stage.update(now + n / RATE, 1 / RATE, camera, focus, storm(), 1); const t = performance.now(); draw(); const { drawCalls, triangles } = graphics.renderer.info.render; cost = { calls: drawCalls, triangles }; await device?.queue.onSubmittedWorkDone(); if (count <= 20 || n >= 20) times.push(performance.now() - t); }
+  times.sort((x, y) => x - y); const part = (p: number) => Math.round(times[Math.floor((times.length - 1) * p)]! * 100) / 100;
+  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, furnished, ...cost, ms: { median: part(0.5), p95: part(0.95), pictures: times.length } } });
+}
+show().catch((e: unknown) => { console.error(e); Object.assign(window, { still: { failure: String(e) } }); });

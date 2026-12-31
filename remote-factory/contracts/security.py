@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Mapping
 
@@ -68,9 +68,9 @@ class Push:
 
 
 def verify_identity(event: Push) -> None:
-    require(event.repository_id == REPOSITORY_ID and event.repository == REPOSITORY,
+    require(type(event.repository_id) is int and event.repository_id == REPOSITORY_ID and event.repository == REPOSITORY,
             "WRONG_REPOSITORY")
-    require(event.event_name == "push" and not event.forced and not event.deleted,
+    require(event.event_name == "push" and event.forced is False and event.deleted is False,
             "INVALID_EVENT")
     require(isinstance(event.ref, str) and REF.fullmatch(event.ref) is not None,
             "INVALID_REQUEST_REF")
@@ -168,13 +168,18 @@ def inspect_history(git: Git, main: str, event: Push) -> list[Candidate]:
     the current pusher. REF-04 owns durable event/admission/CAS state.
     """
     main, before, after = sha(main), sha(event.before), sha(event.after)
-    require(REF.fullmatch(event.ref) is not None, "INVALID_REQUEST_REF")
+    require(isinstance(event.ref, str) and REF.fullmatch(event.ref) is not None, "INVALID_REQUEST_REF")
     require(git.run("rev-parse", "--verify", "HEAD").strip().decode() == main,
             "NOT_PINNED_TRUSTED_CHECKOUT")
     require(git.run("rev-parse", "--verify", "refs/remotes/origin/main").strip().decode() == main,
             "NOT_PINNED_MAIN")
     require(not git.ancestor(after, main), "REQUEST_IS_MAIN_HISTORY")
-    base = sha(git.run("merge-base", main, after).strip().decode())
+    for oid in (main, before, after):
+        require(git.run("cat-file", "-t", oid).strip() == b"commit", "NOT_COMMIT")
+    bases = git.run("merge-base", "--all", main, after).decode("ascii").splitlines()
+    require(len(bases) == 1, "AMBIGUOUS_MERGE_BASE")
+    base = sha(bases[0])
+    require(not git.run("ls-tree", base, "--", "factory-requests"), "BASE_REQUEST_NAMESPACE")
     history = git.run("rev-list", "--reverse", "--max-count=" + str(MAX_HISTORY + 1),
                       base + ".." + after).decode().splitlines()
     require(0 < len(history) <= MAX_HISTORY and history[-1] == after, "HISTORY_LIMIT")
@@ -204,6 +209,63 @@ def inspect_history(git: Git, main: str, event: Push) -> list[Candidate]:
                                             event.installation_id))
         parent = commit
     return candidates
+
+
+@dataclass(frozen=True)
+class PreflightDecision:
+    """Redacted, non-authorizing result; persist only through trusted REF-04."""
+    code: str
+    repository_id: int
+    actor_id: int | None
+    installation_id: int | None
+    ref: str | None
+    before: str | None
+    after: str | None
+    trusted_main: str | None
+    observed_tip: str | None
+    candidates: tuple[Candidate, ...] = ()
+    dispatch_enabled: bool = False
+
+    def audit(self) -> dict:
+        return asdict(self)
+
+
+def preflight(git: Git, main: str, event: Push, event_sha: str) -> PreflightDecision:
+    """One read-only entry point for REF-02/04, never an admission capability.
+
+    Caller must independently acquire GitHub service identity and permission
+    evidence, event SHA, and fetch the exact branch into origin tracking ref.
+    For the first slice a moved branch fails closed; recovery needs its own
+    durable authenticated event, not reattribution to a later actor.
+    """
+    tip = None
+    candidates = ()
+    try:
+        verify_identity(event)
+        require(sha(event_sha) == event.after, "EVENT_SHA_MISMATCH")
+        main = sha(main)
+        tracking = "refs/remotes/origin/" + event.ref.removeprefix("refs/heads/")
+        tip = sha(git.run("rev-parse", "--verify", tracking).strip().decode("ascii"))
+        require(tip == event.after, "REQUEST_TIP_MOVED")
+        candidates = tuple(inspect_history(git, main, event))
+        code = "PREFLIGHT_VALID_EXECUTOR_DISABLED"
+    except Denied as exc:
+        code = str(exc)
+    except (OSError, ValueError, TypeError, UnicodeError, subprocess.SubprocessError):
+        code = "PREFLIGHT_EVIDENCE_UNAVAILABLE"
+    def safe_sha(value):
+        return value if isinstance(value, str) and SHA.fullmatch(value) else None
+
+    def safe_id(value):
+        return value if type(value) is int and value > 0 else None
+
+    return PreflightDecision(
+        code, REPOSITORY_ID,
+        safe_id(event.sender_id), safe_id(event.installation_id),
+        event.ref if isinstance(event.ref, str) and REF.fullmatch(event.ref) else None,
+        safe_sha(event.before), safe_sha(event.after), safe_sha(main), safe_sha(tip),
+        candidates,
+    )
 
 
 def replay_decision(candidate: Candidate, existing: Candidate | None) -> str:
