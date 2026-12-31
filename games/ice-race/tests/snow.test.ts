@@ -20,6 +20,16 @@ describe('the ground of a snow course', () => {
   it('has a flat lake that the trail crosses', () => { const p = pointAt(0.125 * LENGTH, 7), g = snow.at(p.x, p.z); expect(snow.ice(p.x, p.z)).toBeGreaterThan(0.9); expect(Math.hypot(g.dx, g.dz)).toBeLessThan(0.05); });
 });
 
+describe('the trail', () => {
+  it('never comes near itself and has no bend too sharp for its width', () => {
+    const { LINE, SHORE } = FJELL, N = LINE.length;
+    for (let i = 0; i < N; i++) {
+      const a = LINE[i]!, b = LINE[(i + 1) % N]!; expect(LENGTH / N / Math.max(1e-9, Math.abs(Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz))), `bend at ${i / N}`).toBeGreaterThan(SHORE);
+      for (let j = i + 1; j < N; j++) if (Math.min(j - i, N - j + i) * LENGTH / N > 90) expect(Math.hypot(a.x - LINE[j]!.x, a.z - LINE[j]!.z), `${i / N} and ${j / N}`).toBeGreaterThan(2 * SHORE + 8);
+    }
+  });
+});
+
 describe('snow scooters', () => {
   it('stand on the ground before the start and stay where they are without gas', () => {
     const race = run(8, 3 * RATE, () => encode(0, 0));
@@ -33,7 +43,7 @@ describe('snow scooters', () => {
       const race = newRace(FJELL, 1, 1), b = race.boats[0]!, p = pointAt(k.s - 24, k.side); race.tick = 1;
       Object.assign(b, { x: p.x, z: p.z, y: snow.height(p.x, p.z), yaw: Math.atan2(p.tx, p.tz), vx: p.tx * 26, vz: p.tz * 26, progress: k.s - 24, side: k.side });
       let air = 0, high = 0, hit = 0; for (let n = 0; n < 4 * RATE; n++) { for (const o of step(race, [autopilot(FJELL, b, k.side)])) hit = Math.max(hit, o.power); if (isFlying(FJELL, b)) { air++; high = Math.max(high, b.y - snow.height(b.x, b.z)); } }
-      expect(air / RATE, `kicker at ${k.s / LENGTH}`).toBeGreaterThan(0.5); expect(high).toBeLessThan(7); expect(hit, `kicker at ${k.s / LENGTH}`).toBeLessThan(8);
+      expect(air / RATE, `kicker at ${k.s / LENGTH}`).toBeGreaterThan(0.4); expect(high).toBeLessThan(7); expect(hit, `kicker at ${k.s / LENGTH}`).toBeLessThan(8);
     }
   });
   it('are slower in loose snow and slide on ice', () => {

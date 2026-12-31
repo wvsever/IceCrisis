@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BOOST, decode, encode, IDLE, fallsOf, isControl, LAPS, MOST_FISH, newRace as raceOn, pack, ranking, RATE, slipstream, speedOf, step, TAP, unpack, type Boat, type Race } from '../src/sim/race.ts';
 import { COLLAPSES, collapsesAt, CRUMBLES, fallsAt, LASTS, NEVER, SPOTS, swell, WARNING } from '../src/sim/calving.ts';
 import { FISH_AWAY, leapAt as leapOn } from '../src/sim/fish.ts';
-import { COURSES } from '../src/sim/courses.ts';
+import { COURSES, TRIALS } from '../src/sim/courses.ts';
 import { PACK_ICE } from '../src/sim/pack-ice.ts';
 import { HARBOUR } from '../src/sim/harbour.ts';
 import { SIZES, SPOTS as PLAN, type Spot } from '../src/view/harbour-plan.ts';
@@ -12,7 +12,8 @@ import { bot as botOn } from './bot.ts';
 const lines = [0, 5, -5, 2.5, -2.5, 7, -7, 1];
 const go = (race: Race) => { while (race.tick < 0) step(race, []); };
 
-describe.each(COURSES.map((c) => [c.name, c] as const))('%s', (_, course) => {
+// Scooters have rules of their own, see snow.test.ts.
+describe.each([...COURSES, ...TRIALS].filter((c) => !c.rules).map((c) => [c.name, c] as const))('%s', (_, course) => {
 const { bank, between, distanceToLine, FISH, LENGTH, LINE, locate, OBSTACLES, pointAt, RAMPS, SHORE, slushFrom } = course;
 const newRace = (boats: number, seed = 1) => raceOn(course, boats, seed), leapAt = (n: number, tick: number) => leapOn(course, n, tick), bot = (b: Boat, line = 0) => botOn(course, b, line);
 const start = course.LINE.map((_, n) => (n / SAMPLES) * LENGTH), edge = Math.max(...start.flatMap((s) => [bank(s, -1).edge, bank(s, 1).edge]));

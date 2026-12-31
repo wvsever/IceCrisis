@@ -113,6 +113,9 @@ export function makeSnowCourse(plan: SnowPlan, rules: Rules): SnowCourse {
   const snow: Snow = { get grid() { return { data: points(), width: W, height: H }; }, at, height: (x, z) => at(x, z).y, ice, onLap };
   // What stops a scooter does so up to its own top, which lies higher on a hill. Asked for later, as the ground takes a moment.
   let stones: Course['OBSTACLES'] | null = null;
-  return { ...base, get OBSTACLES() { return stones ??= base.OBSTACLES.map((o) => ({ ...o, high: o.high + at(o.x, o.z).y })); }, FISH: plan.fish.flatMap((part, n) => [-plan.apart, plan.apart].map((side) => { const p = pointAt(part * LENGTH, side); return { s: part * LENGTH, side, a: p, b: p, shift: n }; })), snow, rules };
+  return { ...base, get OBSTACLES() { return stones ??= base.OBSTACLES.map((o) => {
+      // Behind a stone that lies too near the wall there is no way through; it counts as part of the wall, so nobody gets caught there.
+      const p = pointAt(o.s), way = Math.sign(o.side) || 1, gap = bank(o.s, way).edge - Math.abs(o.side); return { ...o, high: o.high + at(o.x, o.z).y, shut: gap - o.radius < 3.4, gap, ox: -p.tz * way, oz: p.tx * way };
+    }); }, FISH: plan.fish.flatMap((part, n) => [-plan.apart, plan.apart].map((side) => { const p = pointAt(part * LENGTH, side); return { s: part * LENGTH, side, a: p, b: p, shift: n }; })), snow, rules };
 }
 export { flowing };

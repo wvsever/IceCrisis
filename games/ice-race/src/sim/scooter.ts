@@ -1,6 +1,6 @@
 import { FISH_AWAY, REACH } from './fish.ts';
 import { autopilot } from './autopilot.ts';
-import { boostPower, decode, DT, encode, finishOf, follow, hitBoats, hitIce, IDLE, MOST_FISH, press, ranking, reachOf, slipstream, speedOf, type Boat, type Bump, type Race } from './race.ts';
+import { boostPower, decode, DT, encode, finishOf, follow, hitBoats, hitIce, IDLE, MOST_FISH, press, ranking, reachOf, roomOf, slipstream, speedOf, type Boat, type Bump, type Race } from './race.ts';
 import type { SnowCourse } from './snow-course.ts';
 import type { Course, Rules } from './track.ts';
 
@@ -58,7 +58,8 @@ function drive(course: Course, b: Boat, control: number, tow: number) {
 
 /** Follows the ground, leaves it over a crest and comes down on it again. */
 function fall(course: Course, b: Boat) {
-  const g = snowOf(course).at(b.x, b.z), rise = g.dx * b.vx + g.dz * b.vz;
+  // The walls beside the trail stop a scooter; they do not throw it into the air.
+  const g = snowOf(course).at(b.x, b.z), rise = Math.min(g.dx * b.vx + g.dz * b.vz, roomOf(course, b) < 2.4 ? 1.5 : 9);
   b.vy -= TUNE.gravity * DT; b.y += b.vy * DT;
   if (b.y > g.y) {
     // The springs keep it down over small bumps.
