@@ -1,3 +1,4 @@
+import { scheduleWitness } from './native-compute-schedule.mjs';
 import { indirectDrawWitness } from './native-compute-draw.mjs';
 import { StorageBufferAttribute } from 'three/webgpu';
 import { Fn, instanceIndex, storage, uint } from 'three/tsl';
@@ -96,6 +97,12 @@ try {
     result.profileAfter = fresh.snapshot();
     result.profileTimestampSupported = session.device.features.has('timestamp-query');
   } finally { result.profileValidation = (await session.device.popErrorScope())?.message ?? null; }
+  session.device.pushErrorScope('validation');
+  try { result.schedule = await scheduleWitness(fresh, session.device); }
+  finally { result.scheduleValidation = (await session.device.popErrorScope())?.message ?? null; }
+  result.replacementFeatures = Array.from(session.device.features);
+  session.dispose();
+  result.scheduleDisposed = fresh.snapshot();
   result.replacementDevice = device !== session.device;
   result.status = 'executed';
 } catch (error) { result.errors.push(String(error)); }

@@ -1,3 +1,2 @@
-# Browser evidence
-
-Reserved for multi-client play, backend qualification and reproducible screenshots. See [qualification plan](../docs/qualification.md). No captures or browser test results yet.
+# Browser checks
+`npm run test:browser` (needs a build) runs [`common/e2e/play.mjs`](../../common/README.md). It writes pictures and `record.json`, with commit, backend, adapter and SHA-256, to `test-results/play`. Add `-- --gpu` for the graphics card in Chrome, or `-- --only=together` for one part. `at.ts` is a server for checks that begins in the middle of a match. See the [qualification register](../docs/qualification.md).

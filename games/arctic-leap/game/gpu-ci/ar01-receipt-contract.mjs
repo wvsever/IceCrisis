@@ -11,6 +11,22 @@ const account = (s,phase,bytes,count,submissions,tsl,peak) => s?.phase === phase
   s.uncapturedErrors === 0 && s.lastError === null &&
   (submissions+tsl===0?s.lastCpuSubmitMs===null:Number.isFinite(s.lastCpuSubmitMs)&&s.lastCpuSubmitMs>=0);
 
+function validSchedule(r) {
+  const s=r.schedule, t=s?.timing;
+  if (!s || !Array.isArray(r.replacementFeatures) || r.scheduleValidation!==null ||
+    !eq(s.order,['add','multiply']) || s.plan?.runs!==3 || s.plan.lastTick!==3 || s.value!==159 ||
+    s.enabled!==r.replacementFeatures.includes('timestamp-query')) return false;
+  const bytes=s.enabled?40:8, count=s.enabled?4:2;
+  if (!account(s.baseline,'ready',bytes,count,0,0,bytes) ||
+      !account(s.afterRuns,'ready',bytes,count,6,0,bytes) ||
+      !account(s.afterRelease,'ready',bytes-8,count-2,7,0,bytes) ||
+      !account(r.scheduleDisposed,'disposed',0,0,7,0,bytes) ||
+      t?.pending!==0 || t.discarded!==0) return false;
+  return s.enabled ? t.status==='available' && t.samples===1 && t.skipped===1 &&
+    t.last?.label==='add' && Number.isFinite(t.last.milliseconds) && t.last.milliseconds>=0 :
+    t.status==='unsupported' && t.samples===0 && t.skipped===0 && t.last===null;
+}
+
 /** Functional software evidence only. Exact-head and observed backend are mandatory. */
 export function validAr01Receipt(value,head,backend) {
   const r=value?.result, c=r?.capabilities, draw=r?.draw;
@@ -31,5 +47,5 @@ export function validAr01Receipt(value,head,backend) {
     account(r.afterDraw,'ready',16,1,2,2,76) &&
     account(r.afterLoss,'lost',0,0,2,2,76) &&
     account(r.replacement,'ready',0,0,0,0,0) &&
-    r.fallbackCompute===false && r.staleRejected===true && r.replacementDevice===true;
+    r.fallbackCompute===false && r.staleRejected===true && r.replacementDevice===true && validSchedule(r);
 }

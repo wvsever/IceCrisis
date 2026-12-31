@@ -1,3 +1,2 @@
-# Simulation boundary
-
-Reserved for pure deterministic TypeScript rules. See [simulation plan](../../docs/simulation.md). No renderer, transport or wall-clock dependencies. LBS-01–04/06 own contracts and rules. Planning only.
+# Rules
+`arena.ts` lays out the ice, the same from all eight starts. `survival.ts` holds the schedule, cracks, strength, fish and who wins. `bots.ts` plays the computer bears. Floes and walking are in [`common/sim`](../../../common/README.md). No clock, chance, page or drawing: a test checks that. See the [simulation plan](../../docs/simulation.md).

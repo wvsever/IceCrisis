@@ -1,4 +1,6 @@
 import type { WebGPURenderer } from 'three/webgpu';
+import { ComputeSchedule, type ComputeStep } from './compute-schedule';
+import { ComputePassTiming } from './compute-pass-timing';
 import { ComputeProfile, timestampMilliseconds } from './compute-profile';
 import { observedBackend } from './shaders/capabilities';
 
@@ -45,6 +47,7 @@ export class NativeCompute {
   private phase: Phase = 'ready';
   private readonly resources = new Map<string, Reservation>();
   private readonly budget: ComputeBudget;
+  private timing?: ComputePassTiming;
   private readonly profile = new ComputeProfile();
   private profiling = false;
   private timestampResources?: { query: GPUQuerySet; resolve: GPUBuffer; read: GPUBuffer };
@@ -66,11 +69,11 @@ export class NativeCompute {
     this.errorCount++;
     this.lastError = (event as GPUUncapturedErrorEvent).error.message;
   };
-  private ready() {
+  assertReady() {
     if (this.phase !== 'ready') throw new Error('Compute session is ' + this.phase);
   }
   private unique(id: string) {
-    this.ready();
+    this.assertReady();
     if (!id || this.resources.has(id)) throw new Error('Invalid or duplicate compute resource: ' + id);
   }
   get capabilities() {
@@ -111,7 +114,7 @@ export class NativeCompute {
     this.resources.set(id, { bytes: declaredBytes, node });
   }
   submitTsl(id: string) {
-    this.ready();
+    this.assertReady();
     const node = this.resources.get(id)?.node;
     if (!node) throw new Error('Unknown TSL compute workload: ' + id);
     const start = performance.now();
@@ -121,7 +124,11 @@ export class NativeCompute {
     this.profile.submitted('tsl:' + id, this.lastCpuSubmitMs);
   }
   release(id: string) {
-    this.ready();
+    if (id.startsWith('@ar01/')) throw new Error('Internal compute resource');
+    this.releaseOwned(id);
+  }
+  private releaseOwned(id: string) {
+    this.assertReady();
     const entry = this.resources.get(id);
     if (!entry?.buffer) throw new Error('Only owned native buffers can be released individually');
     entry.buffer.destroy();
@@ -129,7 +136,7 @@ export class NativeCompute {
     this.budget.release(entry.bytes);
   }
   private owned(buffer: GPUBuffer, usage: number, offset: number, bytes: number) {
-    this.ready();
+    this.assertReady();
     if (![...this.resources.values()].some(entry => entry.buffer === buffer) ||
         (buffer.usage & usage) !== usage || !Number.isSafeInteger(offset) || offset < 0 ||
         offset % 4 || !Number.isSafeInteger(bytes) || bytes < 4 || bytes % 4 || bytes > buffer.size - offset)
@@ -137,7 +144,7 @@ export class NativeCompute {
   }
   /** Startup/registration only; compilation diagnostics are returned to the owner. */
   async compile(label: string, code: string, entryPoint = 'main') {
-    this.ready();
+    this.assertReady();
     const start = performance.now();
     let shaderMs = NaN, pipelineMs = NaN, success = false;
     try {
@@ -145,30 +152,77 @@ export class NativeCompute {
       const messages = (await module.getCompilationInfo()).messages.map(m =>
         ({ type: m.type, message: m.message, line: m.lineNum, column: m.linePos }));
       shaderMs = performance.now() - start;
-      this.ready();
+      this.assertReady();
       if (messages.some(m => m.type === 'error')) throw new Error(label + ': ' + JSON.stringify(messages));
       const pipelineStart = performance.now();
       const pipeline = await this.device.createComputePipelineAsync({ label, layout: 'auto', compute: { module, entryPoint } });
       pipelineMs = performance.now() - pipelineStart;
-      this.ready();
+      this.assertReady();
       success = true;
       return { pipeline, messages };
     } finally { this.profile.compiled('compile:' + label, shaderMs, pipelineMs, success); }
   }
+  createSchedule(steps: readonly ComputeStep[]) {
+    this.assertReady();
+    return new ComputeSchedule(this, steps);
+  }
+  /** Explicit setup; optional timestamps use 32 reserved bytes plus a query set.
+   * Do not enable in the ordinary frame path. */
+  enablePassTiming(): boolean {
+    this.assertReady();
+    if (!this.device.features.has('timestamp-query')) return false;
+    if (this.timing) return true;
+    const queries = this.device.createQuerySet({ type: 'timestamp', count: 2 });
+    let resolve: GPUBuffer | undefined, read: GPUBuffer | undefined;
+    try {
+      resolve = this.allocate('@ar01/timestamp-resolve', 16, GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC);
+      read = this.allocate('@ar01/timestamp-read', 16, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ);
+      this.timing = new ComputePassTiming(queries, resolve, read);
+      return true;
+    } catch (error) {
+      if (resolve) this.releaseOwned('@ar01/timestamp-resolve');
+      if (read) this.release('@ar01/timestamp-read');
+      queries.destroy();
+      throw error;
+    }
+  }
+  timingReport() {
+    return this.timing?.report() ?? { status: this.device.features.has('timestamp-query') ? 'disabled' : 'unsupported',
+      pending: 0, samples: 0, skipped: 0, discarded: 0, last: null };
+  }
+  /** Explicit native pass boundary, optionally sample one previously enabled slot.
+   * A busy slot skips instrumentation, never the workload. */
+  submitPass(label: string, encode: (pass: GPUComputePassEncoder) => void, sample = false): Promise<void> | undefined {
+    this.assertReady();
+    const timer = sample ? this.timing : undefined;
+    const writes = timer?.begin();
+    try {
+      this.submit(label, encoder => {
+        const pass = encoder.beginComputePass(writes ? { label, timestampWrites: writes } : { label });
+        encode(pass);
+        pass.end();
+        if (writes) timer!.encode(encoder);
+      });
+    } catch (error) {
+      if (writes) timer!.cancel();
+      throw error;
+    }
+    return writes ? timer!.collect(label) : undefined;
+  }
   /** Encoder creation is per submission; pipelines, bind groups and buffers are persistent. */
   submit(label: string, encode: (encoder: GPUCommandEncoder) => void) {
-    this.ready();
+    this.assertReady();
     const start = performance.now();
     const encoder = this.device.createCommandEncoder({ label });
     encode(encoder);
-    this.ready();
+    this.assertReady();
     this.device.queue.submit([encoder.finish()]);
     this.submissions++;
     this.lastCpuSubmitMs = performance.now() - start;
     this.profile.submitted('native:' + label, this.lastCpuSubmitMs);
   }
   dispatch(pass: GPUComputePassEncoder, x: number, y = 1, z = 1) {
-    this.ready();
+    this.assertReady();
     checkDispatch([x, y, z], this.device.limits.maxComputeWorkgroupsPerDimension);
     pass.dispatchWorkgroups(x, y, z);
     this.profile.dispatch(false);
@@ -195,7 +249,7 @@ export class NativeCompute {
    * Do not await this in a gameplay frame. Unsupported devices still execute the requested pass. */
   async profileComputePass(label: string, encode: (pass: GPUComputePassEncoder) => void):
     Promise<{ status: 'available' | 'unsupported' | 'discarded'; elapsedMs: number | null }> {
-    this.ready();
+    this.assertReady();
     if (this.profiling) throw new Error('Compute timestamp probe already pending');
     this.profiling = true;
     try {
@@ -252,14 +306,15 @@ export class NativeCompute {
 
   /** Explicit qualification/transition fence only; never wait every gameplay frame. */
   async completed() {
-    this.ready();
+    this.assertReady();
     await this.device.queue.onSubmittedWorkDone();
-    this.ready();
+    this.assertReady();
   }
   invalidate() { if (this.phase === 'ready') this.finish('lost'); }
   dispose() { if (this.phase !== 'disposed') this.finish('disposed'); }
   private finish(phase: Phase) {
     this.phase = phase;
+    this.timing?.dispose();
     this.releaseTimestampResources();
     this.device.removeEventListener('uncapturederror', this.onError);
     for (const entry of this.resources.values()) {

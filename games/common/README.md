@@ -1,0 +1,16 @@
+# Shared parts of the games on foot
+What [Last Bear Standing](../last-bear-standing/README.md) and [Arctic Rescue](../arctic-rescue/README.md) have in common. Not a game and not a package: the games import the files and use their own `node_modules`.
+
+| Folder | What is in it |
+|---|---|
+| `sim/` | Floes that drift, crack and split; bears that run, jump, swim and climb; routes over the ice; seeded chance. Pure and in fixed steps of 1/60 s |
+| `net/` | Protocol, connection, and `Pilot`, which moves the own bear ahead of the server and corrects it |
+| `server/` | Rooms with lobby, bots, spectators, resume and results, and the host with its origin check and limits |
+| `view/` | Drawing, sound, input, HUD and menu. `client.ts` runs a game that is described as one object |
+| `tests/`, `e2e/` | Checks that both games run |
+
+It uses these files of [Ice Race](../ice-race/README.md) without changing them: `server/socket.ts`, `src/net/protocol.ts` and `src/view/{renderer,prepare,film,sky,noise}.ts`. Whoever changes one of them should run the tests of all three games; the workflow of the games on foot starts for them too.
+
+The renderer follows the [WebGPU-first policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games): WebGPU without being asked, WebGL 2 through the same `WebGPURenderer` when WebGPU is missing or only software, and no fallback at all when `?debug&backend=webgpu` asks for it.
+
+The ice in the picture is made from the shapes the server sends, and the browser check compares the two. Never add ice to the scenery that a bear could take for real.
