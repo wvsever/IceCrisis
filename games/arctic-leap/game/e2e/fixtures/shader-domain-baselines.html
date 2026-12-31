@@ -14,7 +14,7 @@ import { summarizeShaders } from '../../src/rendering/shaders/shader-baseline.ts
 import { createOceanWaveMaterial } from '../../src/rendering/ocean-wave-material.ts';
 import { createNodeSky, directDiscRadianceNode } from '../../src/rendering/webgpu-lighting.ts';
 import { brashNodeResources } from '../../src/rendering/brash-node.ts';
-import { DAYLIGHT, GOLDEN_HOUR } from '../../src/rendering/light.ts';
+import { DAYLIGHT, GOLDEN_HOUR, OVERCAST } from '../../src/rendering/light.ts';
 import { NodeCoatSkin } from '../../src/rendering/fur-node-skin.ts';
 import { NodeCoatShell } from '../../src/rendering/fur-node-shell.ts';
 import { dryCoat } from '../../src/rendering/fur-weather.ts';
@@ -262,6 +262,15 @@ window.cloudSlabWitness = requested => scenario(requested, 'ar07-cloud-slab', ca
     cloudSlabCoverageNode(vec3(0, 0, 1), float(0), 4));
   return { mesh: new Mesh(new PlaneGeometry(4, 4), material),
     update: () => { strength.value = 0; } };
+});
+
+window.overcastSlabSkyWitness = requested => scenario(requested, 'ar07-overcast-sky', camera => {
+  camera.position.set(0, 0, 0);
+  camera.lookAt(0, 0.4, Math.sqrt(0.84));
+  const strength = uniform(1);
+  const mesh = createNodeSky(5, OVERCAST, true, strength);
+  mesh.position.copy(camera.position);
+  return { mesh, update: () => { strength.value = 0; } };
 });
 
 window.opticsConsolidationWitness = async requested => {
