@@ -184,7 +184,7 @@ function watchedBoat(race: Race, mine: number) {
 /** What someone who watches should know. */
 function telling(race: Race, mine: number, watch: number) {
   if (watch === mine || room?.phase !== 'race') return '';
-  const who = room.players.find((p) => p.id === room!.grid[watch])?.name ?? 'a boat', first = Math.min(...race.boats.map((b) => b.finish || Infinity)), left = Math.ceil((first + LAST_CALL - race.tick) / RATE);
+  const who = room.players.find((p) => p.id === room!.grid[watch])?.name ?? (course.rules ? 'a scooter' : 'a boat'), first = Math.min(...race.boats.map((b) => b.finish || Infinity)), left = Math.ceil((first + LAST_CALL - race.tick) / RATE);
   return `${mine < 0 ? 'You are in the next race. ' : ''}Watching ${who}.${left < 60 ? ` The race ends in ${Math.max(0, left)} seconds at the latest.` : ''}`;
 }
 function around(time: number) {
