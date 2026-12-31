@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'arctic-engine/**'
+      # The tests also look at who imports whom among the games, and at their version of three.js.
+      - 'games/**/*.ts'
+      - 'games/**/*.mjs'
+      - 'games/**/package.json'
       - 'tools/ci/**'
       - '.github/workflows/**'
 permissions:
