@@ -5,8 +5,7 @@
  */
 import type { Material } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-
-interface RenderItem { groupOrder: number; renderOrder: number; material: Material; z: number; id: number }
+import { sortSolid } from './three-internals.ts';
 
 /** Houses, boats and all else are 0. */
 const LATE = { iceberg: 5, ground: 10, mountain: 40, water: 50, sky: 60 } as const;
@@ -18,5 +17,5 @@ export function place<M extends Material>(m: M, as: keyof typeof LATE): M { late
 
 const of = (m: Material) => (ORDER.on ? late.get(m) ?? NAMED[m.name] ?? 0 : 0);
 export function inOrder(renderer: WebGPURenderer) {
-  renderer.setOpaqueSort(((a: RenderItem, b: RenderItem) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || of(a.material) - of(b.material) || a.z - b.z || a.id - b.id) as never);
+  sortSolid(renderer, (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || of(a.material) - of(b.material) || a.z - b.z || a.id - b.id);
 }

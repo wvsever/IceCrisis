@@ -1,6 +1,8 @@
 import { LinearSRGBColorSpace, NoToneMapping, PCFShadowMap, setConsoleFunction } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
+import { observedBackend } from './capabilities.ts';
 import { inOrder } from './order.ts';
+import { onRefusal } from './three-internals.ts';
 
 export type Backend = 'webgpu' | 'webgl2';
 export type Requested = 'auto' | Backend;
@@ -43,7 +45,6 @@ class Refusal extends Error {
   readonly reason: string;
   constructor(reason: string, cause?: unknown) { super(`Graphics: ${reason}`, { cause }); this.reason = reason; }
 }
-const real = (r: WebGPURenderer): Backend | null => { const b = r.backend as { isWebGPUBackend?: boolean; isWebGLBackend?: boolean }; return b.isWebGPUBackend ? 'webgpu' : b.isWebGLBackend ? 'webgl2' : null; };
 /** A canvas keeps the kind of context it had first, so another kind needs a new element. */
 function renew(canvas: HTMLCanvasElement) { const fresh = canvas.cloneNode(false) as HTMLCanvasElement; canvas.replaceWith(fresh); return fresh; }
 
@@ -64,10 +65,10 @@ function finish(renderer: WebGPURenderer, card: Pick<Opened, 'gpu' | 'features' 
     void gone?.then(say);
   });
   // What was refused before anyone listened is kept, but not without end.
-  const early: string[] = [], report = renderer.onError; let tell: ((what: string) => void) | null = null;
+  const early: string[] = []; let tell: ((what: string) => void) | null = null;
   const refused = (what: string) => { if (closed) return; if (tell) tell(what); else if (early.length < 20) early.push(what); };
   hearing.add(refused);
-  renderer.onError = (info: unknown) => { const { api, type, message } = info as { api: string; type: string; message: string }; report.call(renderer, info as never); refused(`${api} ${type}: ${message}`); };
+  onRefusal(renderer, refused);
   return {
     renderer, ...card, lost, faults(to) { tell = to; early.splice(0).forEach(to); },
     close() { if (closed) return; closed = true; hearing.delete(refused); void renderer.dispose().catch(() => {}).then(release); },
@@ -98,7 +99,7 @@ async function openWebGPU(canvas: HTMLCanvasElement, { smooth = true, bare = fal
     if (late) { device.destroy(); throw new Refusal('timed-out'); }
     const gone = device.lost.then((i) => `WebGPU: ${i.reason}: ${i.message}`), renderer = new WebGPURenderer({ canvas, device, antialias: smooth && !bare, depth: !bare, alpha: false, powerPreference: 'high-performance' });
     await Promise.race([renderer.init(), gone.then(() => { throw new Refusal('device-lost'); })]);
-    if (real(renderer) !== 'webgpu') throw new Refusal('initialization-failed');
+    if (observedBackend(renderer.backend) !== 'webgpu') throw new Refusal('initialization-failed');
     const mine = device;
     // Takes the canvas now, while there is still a way back.
     renderer.getContext();
@@ -118,7 +119,7 @@ async function openWebGL(canvas: HTMLCanvasElement, { bare = false }: GraphicsSe
   if (!gl) throw new Refusal('webgl2-unavailable');
   const renderer = new WebGPURenderer({ canvas, context: gl, forceWebGL: true, antialias: !bare, depth: !bare, alpha: false });
   await renderer.init();
-  if (real(renderer) !== 'webgl2') throw new Refusal('initialization-failed');
+  if (observedBackend(renderer.backend) !== 'webgl2') throw new Refusal('initialization-failed');
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
   return finish(renderer, { gpu: String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), features: [...(gl.getSupportedExtensions() ?? [])].sort(), limits: {} }, null, () => gl.getExtension('WEBGL_lose_context')?.loseContext());
 }

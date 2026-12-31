@@ -16,8 +16,8 @@ const USES = {
   'arctic-leap': [`${LEAP}/game/src/assets/ids.ts`, 'MODEL_IDS'],
   'ice-race': ['games/ice-race/models.ts', 'MODELS'],
   'last-ice': ['games/last-ice/models.ts', 'MODELS'],
-  'last-bear-standing': ['games/common/models.ts', 'MODELS'],
-  'arctic-rescue': ['games/common/models.ts', 'MODELS'],
+  'last-bear-standing': ['games/last-bear-standing/models.ts', 'MODELS'],
+  'arctic-rescue': ['games/arctic-rescue/models.ts', 'MODELS'],
 };
 /** Categories of the Arctic Factory that are not models. */
 const KINDS = { 'AF-11': 'material', 'AF-12': 'light', 'AF-13': 'scene' };

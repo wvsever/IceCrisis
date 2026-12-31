@@ -1,5 +1,5 @@
 import { comb, FUR } from '../../../arctic-engine/creatures/simulated-fur.ts';
-import { DirectionalLight, Group, HemisphereLight, Mesh, type Object3D, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, SphereGeometry, Vector3 } from 'three';
+import { DirectionalLight, Group, HemisphereLight, Mesh, type Object3D, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
 import { vec3 } from 'three/tsl';
 import { type Node, PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
 import { NOISE } from '../../../arctic-engine/tsl/noise.ts';
@@ -11,6 +11,7 @@ import { Heights } from '../../../arctic-engine/effects/heights.ts';
 import { Snow } from '../../../arctic-engine/effects/snowfall.ts';
 import type { Models } from './assets.ts';
 import { finished, grey, hazeAt, toSun } from './finish.ts';
+import { seaBeyond, seeFar } from '../../../arctic-engine/land/landscape.ts';
 import { IceView, SHADE } from '../../../arctic-engine/ice/floes.ts';
 import { Sea } from './sea.ts';
 import { FINE, reflections } from './reflection.ts';
@@ -26,7 +27,7 @@ const airOver = (ice: Heights) => ({ time: seaTime, sun: toSun, white: vec3(airy
 /** Sky, light, sea, ice and snow: what both games have around their bears. */
 export class Stage {
   readonly scene = new Scene(); readonly ice = new IceView(NOISE, swellAt); private readonly heights = new Heights(); private readonly air = airOver(this.heights); readonly snow = new Snow(this.air); readonly bursts = new Bursts(this.air); readonly scenery = new Group();
-  private readonly sun = new DirectionalLight(0xffddb0, 3.7); private readonly fill = new HemisphereLight(0xc8e0f2, 0x6d97a8, 0.4); private readonly direction: Vector3; private readonly sky: ReturnType<typeof skyMaterial>; private readonly dome: Mesh; private readonly cloud = veil(); private readonly sea: Mesh;
+  private readonly sun = new DirectionalLight(0xffddb0, 3.7); private readonly fill = new HemisphereLight(0xc8e0f2, 0x6d97a8, 0.4); private readonly direction: Vector3; private readonly sky: ReturnType<typeof skyMaterial>; private readonly dome: Mesh; private readonly cloud = veil(); private readonly sea: Mesh; private readonly farSea = new Group();
   private readonly renderer: WebGPURenderer;
   /** What bears leave in the snow and in the air. */ readonly tracks: Tracks;
   readonly water: Sea;
@@ -41,7 +42,7 @@ export class Stage {
     // Water and sky come after everything solid, so no work goes into what is hidden behind ice and land.
     this.sea.renderOrder = 0.4;
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 190 }); for (const layer of [0, FINE, SHADE]) sun.shadow.camera.layers.enable(layer);
-    scene.add(this.dome, this.cloud, this.sea, sun, sun.target, this.fill, this.ice.root, this.snow.root, this.bursts.root, this.scenery);
+    scene.add(this.dome, this.cloud, this.sea, this.farSea, sun, sun.target, this.fill, this.ice.root, this.snow.root, this.bursts.root, this.scenery);
     this.tracks = new Tracks(this.direction, this.water, !!pictureOf(renderer)?.parts.contact); scene.add(this.tracks.root);
   }
   /** Icebergs that stand still: x, z, size and turn of each. */
@@ -50,8 +51,7 @@ export class Stage {
   }
   /** Real land up to the horizon, in place of the icebergs. The sea then reaches further too, and the air is clear. */
   wide(land: Object3D, camera: PerspectiveCamera) {
-    this.scenery.clear(); this.scenery.add(land); sight.land = true; const far = new Mesh(new RingGeometry(690, 13_000, 96, 6), this.sea.material); far.rotation.x = -Math.PI / 2; far.position.y = -0.2; this.scenery.add(far);
-    this.dome.scale.setScalar(16); camera.near = 0.2; camera.far = 16_000; camera.updateProjectionMatrix();
+    this.scenery.clear(); this.scenery.add(land); this.farSea.add(seaBeyond(this.water.material)); sight.land = true; this.dome.scale.setScalar(16); seeFar(camera);
   }
   /** Seconds in the world, and since the last picture, for the fur. */ private now = 0; private passed = 0;
   /** `storm` is 0 to 1. */
@@ -71,6 +71,6 @@ export class Stage {
   flow() { this.water.flow(this.renderer); }
   /** Draws one picture, with everything that has to be drawn before it. */
   render(camera: PerspectiveCamera) {
-    const { renderer, scene } = this; comb(renderer, camera, this.now, this.passed); this.flow(); this.ice.grade(camera.position, 1); reflections.render(renderer, scene, camera, { lamps: [this.sun], hidden: [this.sea, this.snow.root, this.bursts.root, this.tracks.root] }); this.ice.grade(camera.position); drawScene(renderer, scene, camera);
+    const { renderer, scene } = this; comb(renderer, camera, this.now, this.passed); this.flow(); this.ice.grade(camera.position, 1); reflections.render(renderer, scene, camera, { lamps: [this.sun], hidden: [this.sea, this.farSea, this.snow.root, this.bursts.root, this.tracks.root] }); this.ice.grade(camera.position); drawScene(renderer, scene, camera);
   }
 }

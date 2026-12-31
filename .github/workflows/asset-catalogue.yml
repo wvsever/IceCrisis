@@ -17,7 +17,8 @@ on:
       - 'games/last-ice/public/**'
       - 'games/last-ice/models.ts'
       - 'manifest.json'
-      - 'games/common/models.ts'
+      - 'games/arctic-rescue/models.ts'
+      - 'games/last-bear-standing/models.ts'
       - 'arctic-factory/contracts/*.json'
       # The records of stages, and the code that checks them
       - 'arctic-factory/contracts/af_contracts/**'

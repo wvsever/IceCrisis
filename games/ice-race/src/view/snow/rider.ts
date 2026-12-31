@@ -1,7 +1,7 @@
 import { AnimationMixer, BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, Quaternion, SkinnedMesh, Sphere, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Forms } from '../bear-forms.ts';
-import { breath } from '../breath.ts';
+import { Breathing } from '../breath.ts';
 import { FUR, Fur } from '../fur.ts';
 import type { Models } from '../models.ts';
 import { BOARD, TAILS, WOOL, type Own } from './scooter-parts.ts';
@@ -44,7 +44,7 @@ export class Rider {
   readonly root = new Group();
   private readonly model: Object3D; private readonly bones = new Map<string, Bone>();
   private readonly legs: Limb[]; private readonly arms: Limb[]; private readonly hip = new Vector3();
-  private readonly coat: SkinnedMesh; private readonly forms: Forms; private air: ReturnType<typeof breath> | null = null; readonly fur: Fur | null = null; private readonly neck: Object3D; private readonly knot: Vector3; private readonly tails: Mesh; private readonly little: SkinnedMesh[] = [];
+  private readonly coat: SkinnedMesh; private readonly forms: Forms; private readonly breath = new Breathing(); readonly fur: Fur | null = null; private readonly neck: Object3D; private readonly knot: Vector3; private readonly tails: Mesh; private readonly little: SkinnedMesh[] = [];
 
   /** Without real fur, only the player's own bear has the fur of the model, as that costs a lot to draw. */
   constructor(bear: Models['bear'], mine: boolean, own: Own) {
@@ -131,6 +131,6 @@ export class Rider {
   /** From how far it is seen decides how much of it is drawn. */
   seen(far: number) { this.forms.seen(far); }
   /** Its breath shows in the cold air. */
-  breathe(time: number, fast: number) { if (!this.air) { this.air = breath(); this.root.add(this.air.mesh); } this.air.update(this.root.worldToLocal(this.mouth(this.goal)), time, fast); }
+  breathe(yaw: number, vx: number, vz: number, time: number, fast: number) { this.breath.update(this.mouth(this.goal), yaw, vx, vz, time, fast); }
   dispose() { this.fur?.dispose(); this.forms.dispose(); }
 }
