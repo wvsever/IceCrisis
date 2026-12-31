@@ -12,9 +12,11 @@ export function launch(gpu) {
   if (process.platform === 'linux') args.push('--enable-gpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader');
   return chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args } : { channel: 'chromium', args });
 }
+/** Waiting for the page, a button or a picture in software: a busy runner needs more than the usual 30 seconds. */
+const PATIENCE = 120_000;
 /** `at` is a seed and a second at which the match is met, played by computer bears. */
 export async function serve(at) {
-  const port = 8200 + Math.floor(Math.random() * 1500), url = `http://localhost:${port}`, server = spawn(process.execPath, at ? ['e2e/at.ts', ...at.map(String)] : ['server/main.ts'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'ignore', 'inherit'] });
+  const port = 8200 + Math.floor(Math.random() * 1500), url = `http://localhost:${port}`, server = spawn(process.execPath, at ? ['e2e/at.ts', ...at.map(String)] : ['server/main.ts'], { env: { ...process.env, PORT: String(port), GRACE_SECONDS: process.env.GRACE_SECONDS ?? '180' }, stdio: ['ignore', 'ignore', 'inherit'] });
   for (const until = Date.now() + 30_000; ;) {
     if (server.exitCode !== null) throw new Error(`The server stopped: ${server.exitCode}`);
     try { if ((await fetch(url, { signal: AbortSignal.timeout(2000) })).ok) return { url, stop: () => server.kill() }; } catch { /* Not there yet. */ }
@@ -34,7 +36,7 @@ function watch() {
 }
 /** A page that is watched, with everything that goes wrong in it. */
 export async function open(browser, url, { size = { width: 1280, height: 720 }, before, context } = {}) {
-  const c = context ?? await browser.newContext({ viewport: size }), page = await c.newPage(), problems = []; await page.addInitScript(watch); if (before) await page.addInitScript(before);
+  const c = context ?? await browser.newContext({ viewport: size }), page = await c.newPage(), problems = []; page.setDefaultTimeout(PATIENCE); await page.addInitScript(watch); if (before) await page.addInitScript(before);
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
   page.on('console', (m) => { const t = m.text(); if (/GL Driver Message \(OpenGL, Performance/.test(t)) return; if (m.type() === 'error' || (m.type() === 'warning' && /shader|WebGL|WebGPU|WGSL|pipeline|TSL|THREE\./i.test(t))) problems.push(`${m.type()}: ${t.slice(0, 500)}`); });
   await page.goto(url); return { page, context: c, problems };
