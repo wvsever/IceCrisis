@@ -109,7 +109,7 @@ class Hull:
         self.keel, self.deck, self.top = scale(keel), scale(deck), scale(top); self.ref = scale(reference or deck)
         self.bow, self.entry, self.sd, self.sw, self.wl = bow, entry, stern_deck, stern_water, waterline
         self.flare, self.bilge, self.forefoot, self.cruiser = flare, bilge, forefoot, cruiser
-        self.t, self.bands = thickness, bands
+        self.t, self.bands = thickness, bands; self.lift = max(.005, length / 3400); self.rusty, self.runs = RUST, 1.0      # lift clears the facets of big plates; colour and size of the rust runs
 
     # ---- surface ---------------------------------------------------------------------------------------------------
     def _plan(self, s, fore, aft):
@@ -207,6 +207,7 @@ class Hull:
         self.plates = plates if d == 0 else None
         fine_s = self._frames(s) if self.plates else s; lo, hi = self.bands; yk, yd, yt = self.keel(s), self.deck(s), self.top(s)
         under = [yk * np.cos(a) ** (2 / self.bilge[0]) for a in np.linspace(0, np.pi / 2, nu + 1)]      # even steps round the bilge
+        self.aft = [float(np.asarray(u)[-1]) for u in under]           # the transom ends on the same points
         self.low = low = 1.15 if hi < 1.15 and yd.min() > 2 else hi    # the wet mask ends here, so every level needs this row
         yf = self.deck(fine_s); tf = self.top(fine_s)
         side = [np.full_like(fine_s, hi)] * (low > hi) + [np.minimum(low + (yf - low) * v, tf) for v in np.linspace(0, 1, nt + 1)]
@@ -253,12 +254,12 @@ class Hull:
         """Brightness of the paint there: plates were painted, patched and bleached at different times."""
         if not self.plates:
             return np.ones(np.broadcast(s, y).shape)
-        return np.vectorize(lambda a, b: 1 + k.rand(f"plate{a}.{b}", -1, 1) ** 3 * .22, otypes=[float])(*self.plate(s, y))
+        return np.vectorize(lambda a, b: 1 + k.rand(f"plate{a}.{b}", -1, 1) ** 3 * .23, otypes=[float])(*self.plate(s, y))
 
     def _plating(self, k, s, y, p, n, uv, surface, color, w, r, tint):
         """Plates with their own shade, hollows between the frames, and proud welds along seams and butts."""
         extra = len(y) - 1 - self.strakes; f = (s * self.bays) % 1; along = unit(np.gradient(p, axis=1)).astype(np.float64)
-        mid = (s[1:] + s[:-1]) / 2; welds = []
+        mid = (s[1:] + s[:-1]) / 2; welds = []; w_ = max(.03, self.L / 1900)       # dirt and rust gather along the welds, wider on bigger plates
         for j in range((self.strakes + 1) // 2):
             top = min(len(y) - 1, extra + 2 * j + 2); a = 0 if j == 0 else extra + 2 * j; rows_ = slice(a, top + 1)
             height = np.array([0 if q in (a, top) else 1.0 for q in range(a, top + 1)])
@@ -272,14 +273,14 @@ class Hull:
                 sheet(k, p[rows_, cols], unit(m), uv[rows_, cols] + (k.rand(f"cut{i}{j}") * 4, 0), surface, np.clip(color[rows_, cols] * shade, 0, 1),
                       w + r[rows_, cols] + k.rand(f"old{j}.{i}", -.03, .10))
                 if c[0] > 0:                                           # butt weld at the forward edge of the plate
-                    welds.append(np.stack([p[rows_, c[0]] + along[rows_, c[0]] * x + n[rows_, c[0]] * o for x, o in ((-.03, -.002), (0, .011), (.03, -.002))]))
+                    welds.append(np.stack([p[rows_, c[0]] + along[rows_, c[0]] * x + n[rows_, c[0]] * o for x, o in ((-w_, -.002), (0, .011), (w_, -.002))]))
             q = [np.interp(np.arange(0, len(s), 3), np.arange(len(s)), v) for v in (s, y[top])]
             line, nn = self.point(*q), self.normal(*q)
             if line[:, 0].max() > .1:
-                welds.append(np.stack([line + (0, x, 0) + nn * o for x, o in ((-.03, -.002), (0, .011), (.03, -.002))]))
+                welds.append(np.stack([line + (0, x, 0) + nn * o for x, o in ((-w_, -.002), (0, .011), (w_, -.002))]))
         for g in welds:
             m = loft_normals(g, np.broadcast_to((1.0, 0, 0), g.shape))
-            sheet(k, g, m, g[..., [2, 1]], surface, np.multiply(tint, .97), .42)
+            sheet(k, g, m, g[..., [2, 1]], surface, np.multiply(tint, .78), .5)
 
     def bulwark(self, k, tint, floor=None, z0=None, z1=None, surface="painted-steel", wear=.25, cap=None, cap_size=(.06, .07), stays=0, depth=.42):
         """Inside of the bulwark from the deck (or the curve `floor`) to the plate edge, freeing port edges, cap rail and stays."""
@@ -365,7 +366,7 @@ class Hull:
         """Flat stern plate with its inside above the deck. ramp = (half width, height of the sill)."""
         floor = float((floor or self.deck)(1.0)); top, yk = float(self.top(1.0)), float(self.keel(1.0)); lo, hi = self.bands; d = k.detail
         zs = lambda y: self.z(1.0, y)
-        levels = [(np.linspace(yk, lo, 4 if d == 0 else 2), paint[0]), (np.array([lo, hi]), paint[1]),
+        levels = [(np.array([*self.aft, lo]), paint[0]), (np.array([lo, hi]), paint[1]),
                   (np.linspace(hi, floor, rows if d == 0 else 2), paint[2]), (np.linspace(floor, top, 3 if d == 0 else 2), paint[3])]
         for y, tint in levels:
             y = np.unique(np.concatenate([y, [v for v in (1.15, *(ramp or ())[1:]) if y[0] < v < y[-1]]]))

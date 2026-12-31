@@ -24,13 +24,13 @@ def noise(k, key, u, v):
 
 def crust(k, base, n, cover, thick, uv, key, grain=(.5, .8), under=WHITE, surface="ice"):
     """Ice frozen onto a surface given as a grid of points and normals. `cover` runs from 0 (bare) to 1 (thick all over); the
-    ice dips under the surface where there is none, so its edge is as ragged as the noise. `uv` in metres. Thin ice is clear and
-    shows the paint `under` it, thick ice is white."""
+    ice dips under the surface where there is none, so its edge is as ragged as the noise. `uv` in metres, `thick` may vary by point.
+    Only its thin rim shows the paint `under` it; the rest is milky."""
     base, n, uv = np.asarray(base, np.float64), np.asarray(n, np.float64), np.asarray(uv, np.float64)
-    fine = noise(k, (key, "f"), uv[..., 0] / .16, uv[..., 1] / .22) if k.detail == 0 else .5
+    fine = noise(k, (key, "f"), uv[..., 0] / .27, uv[..., 1] / .36) if k.detail == 0 else .5
     cover = np.asarray(cover); e = np.where(cover > .05, cover * 1.35 - noise(k, key, uv[..., 0] / grain[0], uv[..., 1] / grain[1]) + (fine - .5) * .3, -1)
-    p = base + n * (thick * np.where(e > 0, np.clip(e, 0, 1.2) ** .8 * (.7 + .6 * np.asarray(fine)) + .04, np.clip(e * 3, -.4, 0)))[..., None]
-    w = (smooth(.02, .3, e) * (.8 + .4 * (np.asarray(fine) - .5)))[..., None]; tint = np.asarray(under) * (1 - w) + np.asarray(FROST) * w; wear = .3 + (MILK - .3) * w[..., 0]
+    p = base + n * (thick * np.where(e > 0, np.clip(e, 0, 1.2) ** .8 * (.8 + .4 * np.asarray(fine)) + .04, np.clip(e * 3, -.4, 0)))[..., None]
+    w = (.55 + .45 * smooth(.0, .14, e))[..., None]; tint = np.asarray(under) * (1 - w) + np.asarray(FROST) * w; wear = MILK + .13 * w[..., 0]
     on = e > 0; keep = on[:-1, :-1] | on[1:, :-1] | on[:-1, 1:] | on[1:, 1:]
     if keep.any():
         sheet(k, p, loft_normals(p, n), uv, surface, tint, wear, keep)
@@ -52,14 +52,16 @@ def hull_ice(k, h, z0, z1, drop, thick, key, strength=1.0, side=(1, -1), line=No
     base, n = np.stack(rows), np.stack(norm); near = np.array(near)[:, None]; along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(base[m], axis=0), axis=1))])
     down = np.concatenate([-v[:-1], [0, .08, .2, .28, .28 + inside]]); uv = np.stack(np.broadcast_arrays(along[None], down[:, None]), -1)
     t = np.linspace(0, 1, len(s)); cover = (.12 + .88 * near ** 1.8) * strength * (1 - smooth(1 - fade, 1, t)) * (1 - .35 * t)
+    heavy = noise(k, (key, "heavy"), along / 2.3, 0 * along); broken = noise(k, (key, "broken"), along / .9, 0 * along)      # great lumps, thin glaze and bare gaps in turn
+    cover = cover * (.35 + .8 * smooth(.12, .5, .6 * heavy + .4 * broken)); body = thick * (.3 + 1.5 * heavy ** 1.5)
     paint = np.where((np.arange(len(base)) < m - 1)[:, None, None], under, lid)
     for sg in side:
         with k.mirror() if sg < 0 else k.at():
-            crust(k, base, n, cover, thick, uv, (key, sg), (.32, 1.9), paint)
+            crust(k, base, n, cover, body, uv, (key, sg), (.62, 1.9), paint)
             if icicles and k.detail == 0:
                 q = h.point(s, yt) + flat * (o + thick * .4) - (0, .02, 0)
                 for i in range(0, len(s) - 9, 8):
-                    k.icicles(q[i], q[i + 8], icicles * (1 - .8 * t[i]), (key, sg, i), .10, .8 * strength * (1 - .6 * t[i]), FROST, .55)
+                    k.icicles(q[i], q[i + 8], icicles * (1 - .8 * t[i]), (key, sg, i), .10, min(.95, 1.5 * strength * float(heavy[i + 4])) * (1 - .6 * t[i]), FROST, .55)
 
 
 def glaze(k, points, r, key, bar=.024, drops=.22, cover=.8, spacing=.16):
@@ -116,6 +118,14 @@ def eaves_ice(k, plan, y, edges, length, key, cover=.7):
         k.icicles(a, b, length, (key, "i", i), .10, cover, FROST, .5)
 
 
+def chafe(k, h, side, z0, z1, y0, y1, tint, strength, key, surface="painted-boards"):
+    """Paint worn off the planking where gear is hauled over it: strongest in the middle, each plank in its own measure."""
+    if k.detail:
+        return
+    z, y = np.meshgrid(np.linspace(z0, z1, 15), np.linspace(y0, y1, max(3, int((y1 - y0) / .06)))); u = np.linspace(-1, 1, 15)[None]; p, n = on_plate(h, side, z, y, .004)
+    wear = .2 + strength * np.clip(1 - u ** 2, 0, 1) * (.35 + .9 * noise(k, key, z / .35, np.floor(y / .143))); sheet(k, p, n, np.stack([z * side, -y], -1), surface, tint, wear)
+
+
 # ---- on the plating ----------------------------------------------------------------------------------------------------
 def on_plate(h, side, z, y, out=0.0):
     """Points and outward normals on the shell of either side."""
@@ -134,18 +144,19 @@ def patch(k, h, side, z0, z1, y0, y1, out, tint, wear=.3, surface=STEEL):
             g = np.stack([a, b]); sheet(k, g, np.broadcast_to(np.array(o, np.float64), g.shape), g[..., [2, 1]], surface, tint, wear + .2)
 
 
-def streak(k, h, side, z, y, length, width, strength, base, key="", tint=RUST):
+def streak(k, h, side, z, y, length, width, strength, base, key="", tint=None):
     """Rust that has run down the shell from (z, y); its edges take the colour of the paint beside it."""
     if k.detail:
         return
-    z = float(z); key = (key, side, round(z, 2)); f = np.linspace(0, 1, 7); yy = y - f * length; yy = yy[yy > .25]; f = f[:len(yy)]
+    z = float(z); key = (key, side, round(z, 2)); tint = h.rusty if tint is None else tint; length, width = length * h.runs, width * h.runs; f = np.linspace(0, 1, 7); yy = y - f * length; yy = yy[yy > .25]; f = f[:len(yy)]
     if len(yy) < 3:
         return
     wander = np.array([k.rand((key, "w", i), -.25, .25) for i in range(len(f))]) * width * f
     w = width / 2 * (1 - .55 * f) * (1 + .5 * np.array([k.rand((key, "v", i), -1, 1) for i in range(len(f))]))
-    zz = np.stack([z + wander - w, z + wander - w * .3, z + wander + w * .3, z + wander + w], 1); p, n = on_plate(h, side, zz, yy[:, None], .005)
+    w = w * 1.9; zz = np.stack([z + wander + w * c for c in (-1, -.5, -.12, .16, .55, 1)], 1)      # dark core in a wide faint wash
+    p, n = on_plate(h, side, zz, yy[:, None], h.lift)
     tone = h.shade(k, h.s_of(zz, yy[:, None]), yy[:, None])[..., None]; paint = np.clip(np.asarray(base) * tone, 0, 1)
-    a = np.outer(strength * (1 - f) ** 1.2, (0, 1, .85, 0)) * (1 - .3 * np.outer(f > .5, (0, 0, 1, 0)))
+    a = np.outer(strength * (1 - f) ** .8, (0, .42, 1, .85, .36, 0))
     sheet(k, p, n, np.stack(np.broadcast_arrays(zz * side, -yy[:, None]), -1), STEEL, paint * (1 - a[..., None]) + np.asarray(tint) * a[..., None], .1 + .6 * a)
 
 
@@ -176,8 +187,9 @@ def anchor_wash(k, h, z, y, size, base):
     for side in (1, -1):
         patch(k, h, side, z - size * 1.1, z + size * 1.1, y - size * 1.25, y + size * .95, .014, np.multiply(base, .92), .36)
         for i in range(5):
-            streak(k, h, side, z + size * (-.7 + .35 * i), y - size * (1.1 + .15 * (i % 2)), size * k.rand(("aw", side, i), 1.6, 3.4), size * k.rand(("ab", side, i), .22, .5),
-                   k.rand(("as", side, i), .5, .95), base, ("a", i))
+            streak(k, h, side, z + size * (-.7 + .35 * i), y - size * (1.1 + .15 * (i % 2)), size * k.rand(("aw", side, i), .9, 3.4), size * k.rand(("ab", side, i), .14, .5),
+                   k.rand(("as", side, i), .3, .8), base, ("a", i))
+        streak(k, h, side, z, y - size, size * 2.6, size * 1.3, .4, base, "wash")
 
 
 # strokes of each character on a field 4 wide and 6 high
@@ -210,7 +222,7 @@ def hull_text(k, h, text, size, z, y, tint, wear=.32, out=.009, sides=(1, -1), w
         return
     for side in sides:
         _, n = on_plate(h, side, z, y); run = float(np.hypot(n[0], 1e-6) / np.hypot(n[0], n[2]))
-        lettering(k, text, size, lambda u, v: on_plate(h, side, z - side * u * run, y + v, out * pick(k, 1, 2.5))[0], tint, wear, weight)
+        lettering(k, text, size, lambda u, v: on_plate(h, side, z - side * u * run, y + v, max(out, h.lift * 1.3) * pick(k, 1, 2.5))[0], tint, wear, weight)
 
 
 def draught_marks(k, h, places, depth, tint=WHITE, top=3.0, size=.2):
@@ -229,7 +241,7 @@ def load_line(k, h, z, y, tint=WHITE, r=.17):
         return
     a = np.linspace(0, 2 * np.pi, 21)
     for side in (1, -1):
-        at = lambda u, v: on_plate(h, side, z - side * np.asarray(u), y + np.asarray(v), .007)[0]
+        at = lambda u, v: on_plate(h, side, z - side * np.asarray(u), y + np.asarray(v), h.lift * 1.3)[0]
         i, o = (np.stack([np.cos(a) * q, np.sin(a) * q], -1) for q in (r - .035, r)); g = np.stack([i[:-1], o[:-1], o[1:], i[1:]], 1)
         flat = lambda u0, u1, v0, v1: [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]; f = side * .6; b = [flat(-r * 1.5, r * 1.5, -.02, .02), flat(f - .015, f + .015, -.32, .22)]
         b += [flat(*sorted((f, f + side * .24)), v - .014, v + .014) for v in (-.32, -.2, -.08, .02, .12, .22)]
