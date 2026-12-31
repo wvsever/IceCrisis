@@ -115,7 +115,7 @@ export function createTslSpectralOcean(compute: NativeCompute, id: string, seed:
     sample(point: Node<'vec2'>) {
       const grid=fract(point.div(SPECTRAL_PATCH_METRES)).mul(N).toVar();
       const base=grid.floor().toVar(), f=fract(grid).toVar();
-      const x=uint(base.x),z=uint(base.y), x1=uint(x.add(1).mod(uint(N))),z1=uint(z.add(1).mod(uint(N)));
+      const x=uint(uint(base.x).mod(uint(N))),z=uint(uint(base.y).mod(uint(N))), x1=uint(x.add(1).mod(uint(N))),z1=uint(z.add(1).mod(uint(N)));
       const value=mix(mix(read.element(index(x,z)),read.element(index(x1,z)),f.x),
         mix(read.element(index(x,z1)),read.element(index(x1,z1)),f.x),f.y).toVar();
       return vec4(value.xyz.normalize(),value.w);
