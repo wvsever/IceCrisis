@@ -43,8 +43,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # start: what starts, falls back and stops. whole: every shader of both levels.
-        part: [start, whole]
+        # quick: starts and draws with WebGPU. start: what starts, falls back and stops. whole: every shader of both levels.
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '["quick"]' || '["start","whole"]') }}
     defaults:
       run:
         working-directory: games/last-ice

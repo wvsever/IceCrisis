@@ -12,7 +12,7 @@ One page for the state of the refactoring: which work there is, who owns which f
 | ID | What | Waits for | State |
 |---|---|---|---|
 | REFAC-00 | Architecture, plans and statements | - | Merged: [#956](https://github.com/wvsever/IceCrisis/pull/956) |
-| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: steps 1 and 2 and the trial of step 3 merged, steps 4 and 5 in [#972](https://github.com/wvsever/IceCrisis/pull/972) |
+| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: steps 1 and 2 and the trial of step 3 merged, steps 4 and 5 and light checks on pull requests in [#972](https://github.com/wvsever/IceCrisis/pull/972) |
 | [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | CI-01 step 1; the first move: AE-10 step 1 | In progress: package, contracts and the check on imports merged in [#965](https://github.com/wvsever/IceCrisis/pull/965) |
 | [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | AE-01 | Waiting |
 | [AE-03](statements/AE-03.md) | Shared TSL functions | AE-01 | Waiting |

@@ -1,5 +1,6 @@
 name: Daily run of all games
-# Pull requests are tested alone. This tests what they are together, once a day and only if main changed since the last run that passed.
+# Pull requests only run short checks. This runs the full suites on main, once a day, of everything that changed since the last
+# run that passed. Started by hand it runs all of them.
 on:
   schedule:
     - cron: '23 3 * * *'
@@ -11,49 +12,80 @@ concurrency:
   group: daily
 jobs:
   changed:
-    name: Look for changes on main
+    name: What changed since the last run that passed
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      run: ${{ steps.look.outputs.run }}
+      needed: ${{ steps.look.outputs.needed }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
       - id: look
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/daily.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq .total_count)"
-          if [ "$passed" = 0 ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then run=true; else run=false; fi
-          echo "run=$run" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+          passed=""
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/daily.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')"
+          fi
+          # Without a run that passed, compare with the empty tree of the first commit: everything has changed.
+          if [ -z "$passed" ] || ! git merge-base --is-ancestor "$passed" HEAD; then passed="$(git rev-list --max-parents=0 HEAD | tail -1)"; fi
+          needed="$(python3 tools/ci/select_checks.py select --daily --json --base "$passed")"
+          echo "needed=$needed" | tee -a "$GITHUB_OUTPUT"
+          echo "Since $passed: $needed" >> "$GITHUB_STEP_SUMMARY"
+  # The long ones start after the others, so that pull requests find free runners.
   games-on-foot:
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
+    needs: [changed]
+    if: ${{ contains(fromJSON(needs.changed.outputs.needed || '[]'), 'games-on-foot') }}
     uses: ./.github/workflows/games-on-foot.yml
   ice-race:
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
+    needs: [changed]
+    if: ${{ contains(fromJSON(needs.changed.outputs.needed || '[]'), 'ice-race') }}
     uses: ./.github/workflows/ice-race.yml
   last-ice:
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
+    needs: [changed]
+    if: ${{ contains(fromJSON(needs.changed.outputs.needed || '[]'), 'last-ice') }}
     uses: ./.github/workflows/last-ice.yml
-  arctic-leap:
-    # After the others, so that pull requests find free runners.
+  ice-race-scenery:
     needs: [changed, games-on-foot, ice-race, last-ice]
-    if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
+    if: ${{ !cancelled() && contains(fromJSON(needs.changed.outputs.needed || '[]'), 'ice-race-scenery') }}
+    uses: ./.github/workflows/ice-race-scenery.yml
+  arctic-leap-producer:
+    needs: [changed, games-on-foot, ice-race, last-ice]
+    if: ${{ !cancelled() && contains(fromJSON(needs.changed.outputs.needed || '[]'), 'arctic-leap-producer') }}
+    uses: ./.github/workflows/arctic-leap-producer.yml
+  arctic-leap-game:
+    needs: [changed, games-on-foot, ice-race, last-ice]
+    if: ${{ !cancelled() && contains(fromJSON(needs.changed.outputs.needed || '[]'), 'arctic-leap-game') }}
     uses: ./.github/workflows/arctic-leap-game.yml
+  arctic-leap-gpu-capabilities:
+    needs: [changed, games-on-foot, ice-race, last-ice]
+    if: ${{ !cancelled() && contains(fromJSON(needs.changed.outputs.needed || '[]'), 'arctic-leap-gpu-capabilities') }}
+    uses: ./.github/workflows/arctic-leap-gpu-capabilities.yml
   result:
     name: All games passed
-    needs: [changed, games-on-foot, ice-race, last-ice, arctic-leap]
+    needs: [changed, games-on-foot, ice-race, last-ice, ice-race-scenery, arctic-leap-producer, arctic-leap-game, arctic-leap-gpu-capabilities]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - env:
-          RUN: ${{ needs.changed.outputs.run }}
-          RESULTS: ${{ needs.changed.result }} ${{ needs.games-on-foot.result }} ${{ needs.ice-race.result }} ${{ needs.last-ice.result }} ${{ needs.arctic-leap.result }}
-        # A game that failed, was cancelled or did not run is not a pass.
+      - name: A suite that failed, was cancelled or did not run is not a pass
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo "$RESULTS"
-          if [ "$RUN" = false ]; then test "$RESULTS" = "success skipped skipped skipped skipped"
-          else test "$RESULTS" = "success success success success success"; fi
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["NEEDS"])
+          changed = needs.pop("changed")
+          if changed["result"] != "success":
+              sys.exit("It is not known what changed")
+          needed = json.loads(changed["outputs"]["needed"])
+          wrong = {name: job["result"] for name, job in needs.items() if job["result"] != ("success" if name in needed else "skipped")}
+          wrong |= {name: "not in this workflow" for name in needed if name not in needs}
+          print("Needed:", needed, "Wrong:", wrong)
+          sys.exit(bool(wrong))
+          PY

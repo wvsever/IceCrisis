@@ -31,9 +31,8 @@ Which engine modules a game uses is read from its imports, not kept by hand.
 
 | When | What runs |
 |---|---|
-| Every pull request | Rules, types, build and boundary checks of what is affected. One start of each affected game in software WebGPU that fails on a flat picture |
-| Changes to drawing, assets or shared modules | The full software suites of the affected games |
-| Once a day on `main`, if it changed | All games together |
+| Every pull request | Rules, types, build and boundary checks of what is affected, and one short start of each affected game with WebGPU in software |
+| Once a day on `main` | The full browser and render suites of everything that changed since the last daily run that passed |
 | By hand | Blender renders, bear reviews, large sets of views, the release reports |
 | On a real graphics card | Speed and final look. The owner's laptop; never claimed from a runner |
 
@@ -64,7 +63,9 @@ Which engine modules a game uses is read from its imports, not kept by hand.
 
 `bear-review.yml` reviews any experiment: a folder below `games/arctic-leap/development/assets/` with a `review.sh`, which gets the folder for its evidence as its only argument. A pull request that changes such a folder starts it; by hand it takes the folder as input. A new experiment needs no workflow of its own.
 
-`daily.yml` runs all games together on `main` each night, unless that commit passed before. A game that failed, was cancelled or did not run makes the last job fail.
+Nothing is released, so speed comes first: a pull request may break something that only the full suites see, and it stays unnoticed for at most a day. `daily.yml` runs those suites on `main` each night, for everything that changed since the last daily run that passed. A suite that failed, was cancelled or did not run makes the last job fail. Whoever sees that fixes it or reverts the change that caused it. Before a risky change, start the suite of the game by hand on the branch.
+
+In `checks.json`, `"daily": true` marks a suite that never runs on pull requests, and `"both": true` one with a short part for pull requests.
 
 ## Proving that a move is harmless
 
@@ -72,16 +73,14 @@ Which engine modules a game uses is read from its imports, not kept by hand.
 |---|---|
 | Rules and physics | The same input gives the same digest over a whole game, before and after |
 | Networking | The room and prediction tests of every game, and one played game in the browser check |
-| Drawing | Pictures from the same view, seed, tick, size and backend. After a pure move they should be equal in software WebGPU. Each difference is explained, not averaged away |
+| Drawing | Types, unit tests, one short start of each affected game, and a look at the result. No pictures from before (owner, 31 December 2026) |
 | Assets | SHA-256 of every file in the build |
 | Speed | Old and new in turn on the same card, at least twice each. One run proves little: the same build once gave 30 and once 89 long frames |
-
-If two builds of the same commit already give different pictures, find out why first, or compare rules and scene data instead.
 
 ## Sharing the runners
 
 - A pull request does one thing. Documentation does not travel with code that starts browser suites.
 - A newer push cancels the older run of the same pull request.
-- While several agents work: at most three browser lanes for one pull request, and at most two open pull requests that start Arctic Leap's suites.
+- While several agents work: start full suites by hand only for a reason, and at most two at once.
 - Rerun only what failed. Reuse pictures and artifacts of the same commit.
 - Pictures that later work depends on are committed or kept in the project files with their hash. Artifacts disappear.

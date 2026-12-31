@@ -9,7 +9,7 @@ import select_checks as check
 
 REPO = Path(__file__).resolve().parents[2]
 PLAN = json.loads(check.MAP.read_text(encoding="utf-8"))
-HEAVY = {"ice-race", "ice-race-scenery", "games-on-foot", "last-ice", "arctic-leap-game", "arctic-leap-gpu-capabilities", "arctic-leap-visual-playtesting",
+HEAVY = {"ice-race", "ice-race-scenery", "games-on-foot", "last-ice", "arctic-leap-quick", "arctic-leap-game", "arctic-leap-gpu-capabilities", "arctic-leap-visual-playtesting",
          "arctic-factory", "arctic-leap-producer", "arctic-leap-scene-preview", "arctic-leap-source-verification", "arctic-leap-visual"}
 
 
@@ -38,15 +38,30 @@ class ThisRepository(unittest.TestCase):
                                     "games/arctic-leap/game/README.md", "arctic-factory/docs/x.md") & HEAVY, set())
 
     def test_code_of_one_game_reaches_the_games_that_import_it(self):
-        self.assertEqual(self.needs("games/ice-race/src/sim/race.ts") & HEAVY, {"ice-race", "ice-race-scenery", "games-on-foot"})
+        self.assertEqual(self.needs("games/ice-race/src/sim/race.ts") & HEAVY, {"ice-race", "games-on-foot"})
         self.assertEqual(self.needs("games/last-ice/src/main.ts") & HEAVY, {"last-ice"})
-        self.assertLessEqual({"games-on-foot", "arctic-leap-game"}, self.needs("games/arctic-leap/game/src/rendering/fur-base.ts"))
+        self.assertLessEqual({"games-on-foot", "arctic-leap-quick"}, self.needs("games/arctic-leap/game/src/rendering/fur-base.ts"))
         self.assertNotIn("games-on-foot", self.needs("games/arctic-leap/game/src/rendering/ocean-spectrum.ts"))
-        self.assertLessEqual({"ice-race", "games-on-foot", "last-ice", "arctic-leap-game"}, self.needs("games/arctic-leap/game/public/models/polar-bear-cub.glb"))
+        self.assertLessEqual({"ice-race", "games-on-foot", "last-ice", "arctic-leap-quick"}, self.needs("games/arctic-leap/game/public/models/polar-bear-cub.glb"))
 
     def test_unknown_paths_need_everything(self):
-        self.assertEqual(self.needs("new-folder/x.ts"), set(PLAN["checks"]))
-        self.assertEqual(self.needs("docs/x.md", "x.bin"), set(PLAN["checks"]))
+        everything = {name for name, entry in PLAN["checks"].items() if not entry.get("daily")}
+        self.assertEqual(self.needs("new-folder/x.ts"), everything)
+        self.assertEqual(self.needs("docs/x.md", "x.bin"), everything)
+
+    def test_full_suites_run_daily_and_not_on_pull_requests(self):
+        daily = lambda *paths: set(check.select(REPO, paths, PLAN, daily=True))
+        self.assertEqual(daily("games/ice-race/src/sim/race.ts"), {"ice-race", "ice-race-scenery", "games-on-foot"})
+        self.assertEqual(daily("games/arctic-leap/game/src/main.ts"), {"arctic-leap-game", "arctic-leap-gpu-capabilities"})
+        self.assertEqual(daily("docs/x.md"), set())
+        suites = {name for name, entry in PLAN["checks"].items() if entry.get("daily") or entry.get("both")}
+        self.assertEqual(daily("new-folder/x.ts"), suites)
+        run = (REPO / ".github/workflows/daily.yml").read_text()
+        for name, entry in PLAN["checks"].items():
+            text = (REPO / f".github/workflows/{name}.yml").read_text()
+            self.assertEqual(f"uses: ./.github/workflows/{name}.yml" in run, name in suites, name)
+            self.assertEqual("\n  workflow_call:" in text, name in suites, name)
+            self.assertEqual("\n  pull_request:" in text, not entry.get("daily"), name)
 
     def test_nothing_changed(self):
         self.assertEqual(self.needs(), set())

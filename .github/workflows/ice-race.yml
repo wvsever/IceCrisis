@@ -63,7 +63,8 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: Check the backends
-        run: xvfb-run -a -s '-screen 0 1280x720x24' node e2e/backend.mjs test-results/backend
+        # A pull request only shows that the game starts and draws with WebGPU. The daily run checks everything.
+        run: xvfb-run -a -s '-screen 0 1280x720x24' node e2e/backend.mjs test-results/backend ${{ github.event_name == 'pull_request' && '--only=quick' || '' }}
       - name: Upload pictures and receipts
         if: always()
         uses: actions/upload-artifact@v4
