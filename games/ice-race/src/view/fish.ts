@@ -43,9 +43,9 @@ export class Shoal {
       f.root.visible = here;
       if (here) {
         f.root.position.set(leap.x, leap.y + swell(falls, leap.x, leap.z, 6).h, leap.z); f.root.rotation.set(-leap.pitch, leap.yaw, 0); f.mixer.update(seconds * 2.2);
-        if (!f.up) this.spray.burst(leap.x, leap.z, 2.5);
+        if (!f.up) this.spray.splash(leap.x, leap.z, 1.2);
         f.x = leap.x; f.z = leap.z;
-      } else if (f.up && near && !leap) this.spray.burst(f.x, f.z, 4);
+      } else if (f.up && near && !leap) this.spray.splash(f.x, f.z, 2);
       f.up = here;
       const next = nextLeap(this.course, n, tick), sign = 1 - next.wait / 66;
       f.ring.visible = near && !here && sign > 0 && isThere(tick + next.wait, away);

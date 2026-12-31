@@ -1,7 +1,7 @@
 /** What lies around the course: mountains, and a landmark for each part of the lap, so you know where you are. Nothing here can be hit. */
 import { BufferAttribute, BufferGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type Material, type Texture } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bank, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
+import { PACK_ICE, bank, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
 import type { Slab } from './collapse.ts';
 import { brokenGlacier, GLACIER, rubble, TUNNEL, tunnel } from './glacier.ts';
 import { iceMaterial } from './ice.ts';
@@ -99,7 +99,7 @@ export class Land {
     // Gulls: most of them around the cliffs, where they nest.
     const flights: Flight[] = [];
     for (const [part, side, count, high] of [[0.53, -20, 11, 14], [0.59, -24, 12, 17], [0.33, -16, 5, 17], [0.08, 6, 4, 11], [0.86, -4, 5, 12]] as const) for (let n = 0; n < count; n++) { const p = pointAt(part * LENGTH, side); flights.push({ x: p.x + (random() - 0.5) * 22, z: p.z + (random() - 0.5) * 22, r: 7 + random() * 15, y: high + (random() - 0.5) * 9, speed: (random() < 0.5 ? -1 : 1) * (6 + random() * 3), phase: random() * 6.3 }); }
-    this.air = new Air(flights); this.root.add(this.air.root);
+    this.air = new Air(flights, PACK_ICE, ground); this.root.add(this.air.root);
   }
 
   update(time: number, eye: Vector3, height: number) { this.air.update(time, eye, height); }

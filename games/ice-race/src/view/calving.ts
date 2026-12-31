@@ -2,6 +2,7 @@ import { BoxGeometry, BufferGeometry, Group, Mesh, Raycaster, Vector3, type Mate
 import { SPOTS, swell, WARNING, type Fall } from '../sim/calving.ts';
 import type { Course } from '../sim/track.ts';
 import type { Sound } from '../sound.ts';
+import { CRUMB, MIST } from './jets.ts';
 import type { Spray } from './spray.ts';
 
 /** Breaks up a shape: corners that touch move together, and every face stays flat. */
@@ -46,7 +47,10 @@ export class Calving {
       if (past(0)) { this.sound.far('calve', near * (spot.wall ? 0.75 : 1)); this.spray.plume(spot.x, spot.z, spot.power); }
       // Crumbs and powder while it comes loose and falls.
       const loose = t + spot.air;
-      if (loose > -1.4 && t < 0.1 && near > 0) for (let k = 0; k < seconds * (loose > 0 ? 330 : 70); k++) { const a = (Math.random() - 0.5) * 6, down = loose > 0 ? 4.9 * loose * loose : 0; this.spray.emit(face.x + spot.dz * a + spot.dx * 1.5, Math.max(0.3, spot.high - down + (Math.random() - 0.3) * 4), face.z - spot.dx * a + spot.dz * 1.5, spot.dx * 2 * Math.random(), -Math.random() * 2, spot.dz * 2 * Math.random(), 0.15 + Math.random() * 0.55, 0.7 + Math.random() * 0.6); }
+      if (loose > -1.4 && t < 0.1 && near > 0) {
+        const down = loose > 0 ? 4.9 * loose * loose : 0, from = { x: face.x - spot.dz * 3 + spot.dx * 1.5, y: Math.max(0.3, spot.high - down - 1.2), z: face.z + spot.dx * 3 + spot.dz * 1.5, ax: spot.dz * 6, az: -spot.dx * 6, tall: 4, ox: spot.dx * 2, oz: spot.dz * 2 }, many = seconds * (loose > 0 ? 1 : 0.2);
+        this.spray.jet({ ...from, kind: CRUMB, count: many * 700, up: -2, loose: 0.8, size: 0.16, life: 1.6 }); this.spray.jet({ ...from, kind: MIST, count: many * 34, up: -1.5, loose: 1, size: 0.8, life: 1.8 });
+      }
 
       const big = SIZE[spot.wall]!, turn = Math.atan2(spot.dx, spot.dz);
       set.pieces.forEach((m, k) => {

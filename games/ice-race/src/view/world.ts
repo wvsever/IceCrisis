@@ -77,7 +77,7 @@ export class World {
   /** Models that are drawn with fewer triangles from far away. */
   private readonly graded: { forms: Mesh[]; x: number; z: number; size: number }[] = [];
   /** The shadows and the sky light of all that stands still. */
-  private still!: Still;
+  still!: Still;
   private fallen = '';
   private seed = 5;
 
@@ -252,7 +252,9 @@ export class World {
       if (isTaken(p.x, p.z) || spot.far < bank(spot.s, spot.side).edge + 0.7 + wide * 0.68) return;
       lay(olds[worn ? 3 + Math.floor(this.random() * 2) : Math.floor(this.random() * 3)]!, p.x, this.ground(p.x, p.z) - (tipped ? wide * 0.22 : h * 0.03), p.z, tipped ? 0.2 + this.random() * 0.22 : this.random() * 0.14, wide, h);
     };
-    const rubble = (s: number, side: number, off: number, size: number) => { const p = pointAt(s, side * (bank(s, side).edge + 0.6 + size * 0.5 + off)); if (!isTaken(p.x, p.z)) lay(any(slabs), p.x, this.ground(p.x, p.z) + size * 0.1, p.z, 0.2 + this.random(), size, 0.8 + size * 0.45); };
+    /** The lowest ground under a piece of this size, so that it lies on a slope and shows no empty space below. */
+    const under = (x: number, z: number, size: number) => { const r = size * 0.42; return Math.min(this.ground(x, z), this.ground(x + r, z), this.ground(x - r, z), this.ground(x, z + r), this.ground(x, z - r)); };
+    const rubble = (s: number, side: number, off: number, size: number) => { const p = pointAt(s, side * (bank(s, side).edge + 0.6 + size * 0.5 + off)); if (!isTaken(p.x, p.z)) lay(any(slabs), p.x, under(p.x, p.z, size) + size * 0.1, p.z, 0.2 + this.random(), size, 0.8 + size * 0.45); };
     // After the tunnel lie the remains of old bergs: groups around one high piece, with smaller ones and rubble that came off them, and open snow between.
     for (const side of [1, -1]) for (let s = this.random() * 12; s < LENGTH; s += 13 + this.random() * 15) {
       if (deepIce(s) < 0.6 || isOpen(s, side)) continue;
@@ -269,7 +271,7 @@ export class World {
       // The ice stands in heaps with quiet snow between them: a few high places, not a hedge.
       const heap = smooth(0.3, 0.72, value(s * 0.1, side * 7, 71) * 0.6 + value(s * 0.27, side * 3, 72) * 0.4 + high * 0.18);
       // Stones take the place of most ice on a stony shore.
-      if (this.random() < (0.05 + 1.0 * heap * heap) * (1 - 0.85 * stone)) { const size = 0.5 + this.random() ** 1.6 * (0.9 + (high + heap * 0.35) * 1.9), p = pointAt(s, side * (edge + 0.9 + size * 0.2 + this.random() ** 1.5 * (1.4 + high * 3.5))); lay(any(slabs), p.x, 0.45 + this.random() * heap * heap * high, p.z, this.random() < 0.3 ? 0.1 + this.random() * 0.2 : 0.35 + this.random() * 0.95, size, 0.75 + size * 0.45); }
+      if (this.random() < (0.05 + 1.0 * heap * heap) * (1 - 0.85 * stone)) { const size = 0.5 + this.random() ** 1.6 * (0.9 + (high + heap * 0.35) * 1.9), p = pointAt(s, side * (edge + 0.9 + size * 0.2 + this.random() ** 1.5 * (1.4 + high * 3.5))); lay(any(slabs), p.x, Math.min(0.45 + this.random() * heap * heap * high, Math.max(under(p.x, p.z, size), -0.15) + size * 0.2), p.z, this.random() < 0.3 ? 0.1 + this.random() * 0.2 : 0.35 + this.random() * 0.95, size, 0.75 + size * 0.45); }
       if (start > 0.9 && this.random() < Math.max(0, high - 0.3) * 0.2 * heap) stand(s, side, this.random() * 2.6, 0.9 + this.random() ** 1.5 * 2.6 * high, this.random() < 0.65);
     }
     // Slabs that stick out of the pressure ridges inland.
@@ -277,7 +279,7 @@ export class World {
       const x = -180 + this.random() * 360, z = -145 + this.random() * 282, much = this.pressed(x, z); if (much < 0.45 || this.random() > much) continue;
       await breathe();
       const spot = this.course.nearest(x, z), d = this.inland(x, z, spot); if (d < 9 || isBuilt(x, z) || isTaken(x, z) || this.wild(x, z, d, spot) < 0.7) continue;
-      const size = 0.7 + this.random() ** 2 * 2.6; found++; lay(any(slabs), x, this.ground(x, z) + size * 0.12, z, 0.3 + this.random() * 0.95, size, 0.9 + size * 0.4);
+      const size = 0.7 + this.random() ** 2 * 2.6; found++; lay(any(slabs), x, under(x, z, size) + size * 0.15, z, 0.3 + this.random() * 0.95, size, 0.9 + size * 0.4);
     }
     this.spread(slab, this.ice, slabs);
     this.spread(old, iceMaterial(this.noise, { snow: 1, light: 0xcfe3ea, deep: 0x4a94b8, glow: 0.07, geology: 'glacier' }), olds);
