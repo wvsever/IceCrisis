@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { Room, type Line } from '../server/room.ts';
+import type { Line } from '../../../arctic-engine/server/room.ts';
 import { Pilot } from '../src/net/pilot.ts';
 import type { FromServer } from '../src/net/protocol.ts';
 import { encode, RATE } from '../src/sim/race.ts';
 import { PACK_ICE } from '../src/sim/pack-ice.ts';
 import { bot } from './bot.ts';
+import { RaceRoom as Room } from './room.ts';
 
 /** Two players with a slow and uneven connection, in simulated time. */
 function drive(delay: () => number, seconds: number) {
@@ -15,9 +16,9 @@ function drive(delay: () => number, seconds: number) {
   for (let n = 0; n < 2; n++) {
     let grid: number[] | null = null;
     const line: Line = { heard: 0, close() {}, send(text) { const m = JSON.parse(text) as FromServer; post(n, () => { if (m.t === 'room' && m.phase === 'race' && !grid) { grid = m.grid; pilots.set(n, new Pilot(PACK_ICE, grid.indexOf(ids[n]!))); } if (m.t === 'state') pilots.get(n)?.hear(m); }); } };
-    ids.push(room.join(line, `P${n}`, null, [])!); room.hear(ids[n]!, { t: 'ready', course: PACK_ICE.id });
+    ids.push(room.join(line, `P${n}`, null)!); room.told(ids[n]!, { t: 'ready', course: PACK_ICE.id });
   }
-  room.hear(ids[0]!, { t: 'start' });
+  room.told(ids[0]!, { t: 'start' });
   const jumps: number[] = [], apart: number[] = [];
   for (let tick = 0; tick < seconds * RATE; tick++) {
     now = tick / RATE;
@@ -28,7 +29,7 @@ function drive(delay: () => number, seconds: number) {
       p.tick(key); p.settle(1 / RATE);
       const at = p.pose(p.mine, 1), v = p.race.boats[p.mine]!;
       if (p.race.tick > 60) jumps.push(Math.hypot(at.x - was.x, at.z - was.z) - Math.hypot(v.vx, v.vz) / RATE);
-      const out = p.post(); if (out) post(2 + n, () => room.hear(ids[n]!, { t: 'keys', era: 2, ...out }));
+      const out = p.post(); if (out) post(2 + n, () => room.told(ids[n]!, { t: 'keys', era: 2, ...out }));
     }
     room.tick();
     const [a, b] = [pilots.get(0)?.race, pilots.get(1)?.race];

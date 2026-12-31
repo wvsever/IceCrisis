@@ -41,7 +41,6 @@ The two games on foot draw through the engine since GM-04 began. No rules of a r
 | Particles on the graphics card | Two | AE-04A, AE-04B |
 | Sky, aurora, shadows | Five skies, two auroras, four approaches to shadow | AE-05B |
 | Bear: coat and movement | Four of each | AE-06 |
-| Server, rooms, connection, prediction | Ice Race; `arctic-engine/`, from `games/common/` | AE-08 |
 | Seeded chance, fixed step, angles | Small pieces in every game | AE-08 |
 | Sound primitives, model loading, model plugin for Vite | Three of each | AE-09 |
 | Capture tools | Six | AE-10 |
