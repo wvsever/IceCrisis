@@ -113,6 +113,7 @@ test('GPU-07 all pooled effect passes render on the actual requested backend', a
       const gpuLanding = await draw('native-burst', 0.25, 'ar10-gpu-landing');
       expect(gpuLanding.nativeBursts).toMatchObject({ capacity: 400, events: 1, emitted: 40, overwritten: 0 });
       expect(gpuLanding.alive.air).toBe(0);
+      expect(await page.evaluate(() => window.inspectNativeBursts())).toMatchObject({ occupied: 40, finite: true, bytes: 25600 });
       const gpuPaused = await draw('native-burst', 0.25, 'ar10-gpu-landing-paused');
       expect(gpuPaused.hash).toBe(gpuLanding.hash);
       expect(gpuPaused.nativeSnowfall.tslDispatches).toBe(gpuLanding.nativeSnowfall.tslDispatches);
@@ -129,10 +130,12 @@ test('GPU-07 all pooled effect passes render on the actual requested backend', a
       expect(gpuSaturated.submittedInstances).toBe(400);
       expect(gpuSaturated.nativeSnowfall.reservedBytes).toBe(burstInit.reservedBytes);
       expect(gpuSaturated.nativeSnowfall.uncapturedErrors).toBe(0);
+      expect(await page.evaluate(() => window.inspectNativeBursts())).toMatchObject({ occupied: 400, finite: true, bytes: 25600 });
       await page.evaluate(() => window.seedNativeSplash(0));
       const empty = await page.evaluate(() => window.drawEffects('native-burst', 0.3));
       expect(empty.changed).toBe(0);
       expect(empty.submittedInstances).toBe(0);
+      expect(await page.evaluate(() => window.inspectNativeBursts())).toMatchObject({ occupied: 0, allZero: true });
     } else {
       expect(first.nativeSnowfall).toBeNull();
       await expect(page.evaluate(() => window.enableComputeSnowfall())).rejects.toThrow('Native snowfall requires');
