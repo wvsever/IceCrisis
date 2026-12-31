@@ -4,15 +4,17 @@
 // reversedDepthBuffer, which this runtime needs for the 14 km view. The mirror pass below is therefore
 // done here, with the oblique plane expressed for both depth conventions.
 import {
-  Color, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, OrthographicCamera,
+  Color, DoubleSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, OrthographicCamera,
   PerspectiveCamera, Plane, PlaneGeometry, RenderTarget, Vector2, Vector3, Vector4, WebGPUCoordinateSystem,
 } from 'three/webgpu';
 import {
-  Fn, attribute, cameraPosition, cameraViewMatrix, float, max, mix, normalize, positionWorld, pow, screenUV, smoothstep, texture, textureSize, uniform, vec2, vec3, vec4,
+  Fn, attribute, cameraPosition, cameraViewMatrix, float, frontFacing, max, mix, normalize, positionWorld, pow, screenUV, smoothstep, texture, textureSize, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 
 // Red carries metres: where nothing was drawn the sea is deep and open.
 const SEABED_CLEAR = new Color(-200, 0, 0);
+/** Draw over what the target already holds. */
+const KEEP = Symbol('keep');
 
 /** Third row of a projection whose near plane is replaced by a view-space plane (Lengyel). */
 export function obliqueProjection(projection, plane, { reversedDepth = false, zeroToOne = true } = {}) {
@@ -100,7 +102,7 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
     for (const [d, blur] of [[1.5, 3.4], [1.1, 3], [0.78, 2.7], [0.5, 2.3], [0.28, 1.7], [0.1, 0.8]]) { // the shallowest hit covers those below; murk blurs deep ones, which also hides the steps
       const at = texture(fine.target.texture, nearUv.add(sight.mul(d).div(fine.window.z))).level(blur).b.toVar();
       const hit = smoothstep(-0.36, 0.12, at.sub(1 - d / 3));
-      lit.assign(mix(lit, vec4(vec3(0.70, 0.20, 0.17).mul(-2 * d).exp().mul(vec3(0.26, 0.40, 0.41)), 0.85 * Math.exp(-0.55 * d)), hit));
+      lit.assign(mix(lit, vec4(vec3(0.70, 0.20, 0.17).mul(-2 * d).exp().mul(vec3(0.17, 0.32, 0.34)), 0.85 * Math.exp(-0.55 * d)), hit));
     }
     return lit.mul(useNear);
   })().toVar();
@@ -110,14 +112,16 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   const seam = texture(fine.target.texture, nearUv).level(1.3).toVar();
   const foam = smoothstep(0, 0.16, froth.add(contact.mul(0.42)).sub(0.80)).mul(smoothstep(0.04, 0.4, contact)).mul(0.5)
     // A hand-wide seam of slush and wet rime where the water touches ice; on rock only traces of it, or it reads as a drawn line.
-    .max(smoothstep(0.10, 0.42, seam.g).mul(useNear).mul(smoothstep(0.42, 0.62, froth)).mul(smoothstep(0, 0.25, seam.b).mul(0.45).add(0.15))).toVar();
+    .max(smoothstep(0.10, 0.42, seam.g).mul(useNear).mul(smoothstep(0.46, 0.66, froth)).mul(smoothstep(0, 0.25, seam.b).mul(0.25).add(0.15))).toVar();
+  // Under the lip little sky or sun arrives: the last hand's breadth of water before the ice is dark, which seats it.
+  const nook = smoothstep(0.04, 0.55, seam.g).mul(smoothstep(0.05, 0.3, seam.b)).mul(useNear).mul(0.6).oneMinus().toVar();
 
   const albedo = mix(body, vec3(0.62, 0.66, 0.68), foam);
   // Light entering water spreads sideways before it returns: a cast shadow dims the body only in part.
-  material.colorNode = mix(body.mul(0.45), albedo, foam);
+  material.colorNode = mix(body.mul(0.45), albedo, foam).mul(nook);
   material.roughnessNode = mix(lost.mul(0.17).add(0.09), 0.7, foam);
   material.normalNode = normalize(cameraViewMatrix.transformDirection(normal));
-  material.emissiveNode = reflected.mul(fresnel).mul(foam.oneMinus()).add(albedo.mul(vec3(u.ambient)).div(Math.PI));
+  material.emissiveNode = reflected.mul(fresnel).mul(foam.oneMinus()).add(albedo.mul(vec3(u.ambient)).div(Math.PI)).mul(nook);
 
   // Multisampled shoreline pixels are shaded at their centre, which can lie under the mountain. Terrain is an open
   // sheet, so such a point may see the sun; test the shadow on the ground above it instead.
@@ -127,21 +131,26 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   surface.name = 'water'; surface.receiveShadow = true; surface.frustumCulled = false;
 
   const heightMaterial = new MeshBasicNodeMaterial({ name: 'af-water-bake', fog: false });
-  // Red: height, green: solid at the waterline, blue: ice, 1 at the surface to 0 at 3 m down; mask A, the light path, tells it from rock.
+  // Red: height, green: solid at the waterline, blue: ice, 1 at the surface to 0 at 3 m down. Mask A, the light path, tells it from rock.
   heightMaterial.fragmentNode = vec4(positionWorld.y, smoothstep(-0.25, 0.05, positionWorld.y), smoothstep(0.1, 0.2, attribute('_afmask', 'vec4').w).mul(positionWorld.y.div(3).add(1).saturate()), 1);
+  // Ice afloat is a closed shell, cut at sea level by the camera's near plane. Where the cut shows a back face the water
+  // meets ice; a front face is ice below. From full height, an overhanging lip would pass for ice at the waterline.
+  const floatMaterial = new MeshBasicNodeMaterial({ name: 'af-water-bake-afloat', fog: false, side: DoubleSide });
+  floatMaterial.fragmentNode = frontFacing.select(heightMaterial.fragmentNode, vec4(0.05, 1, 1, 1));
 
   const mirror = new PerspectiveCamera();
   const hidden = (scene, renderer, target, camera, clear, changes) => {
-    const saved = { background: scene.backgroundNode, override: scene.overrideMaterial, target: renderer.getRenderTarget(), alpha: renderer.getClearAlpha(), visible: surface.visible, shadow: renderer.shadowMap.enabled };
+    const saved = { background: scene.backgroundNode, override: scene.overrideMaterial, target: renderer.getRenderTarget(), alpha: renderer.getClearAlpha(), visible: surface.visible, clears: renderer.autoClearColor };
     const color = renderer.getClearColor(new Color());
     surface.visible = false;
     Object.assign(scene, changes);
+    if (clear === KEEP) renderer.autoClearColor = false;
     try {
-      if (clear) renderer.setClearColor(clear.color, clear.alpha);
+      if (clear && clear !== KEEP) renderer.setClearColor(clear.color, clear.alpha);
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
     } finally {
-      renderer.setRenderTarget(saved.target); renderer.setClearColor(color, saved.alpha);
+      renderer.setRenderTarget(saved.target); renderer.setClearColor(color, saved.alpha); renderer.autoClearColor = saved.clears;
       scene.backgroundNode = saved.background; scene.overrideMaterial = saved.override; surface.visible = saved.visible;
     }
   };
@@ -150,10 +159,10 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
     surface, reflectionTarget: reflection,
     setTime(seconds) { phase.value = seconds; },
     /** Bakes solid heights: once for the landscape, and again near each new camera. */
-    bakeHeights(renderer, scene, camera, bounds, floating = []) {
+    bakeHeights(renderer, scene, camera, bounds, { structures = [], afloat = [], solid = [] } = {}) {
       // Seen from above, a deck, a boom or a hull would pass for a shore and draw surf under its whole outline.
-      const shown = floating.filter(o => o.visible);
-      for (const o of shown) o.visible = false;
+      const show = (list, visible) => { for (const o of list) o.visible = visible; };
+      show(structures, false);
       const size = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z, 100) * 1.02;
       wide.window.value.set((bounds.min.x + bounds.max.x) / 2, (bounds.min.z + bounds.max.z) / 2, size, 0);
       const ahead = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion).setY(0).normalize();
@@ -161,13 +170,19 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
       fine.window.value.set(camera.position.x + ahead.x * span * 0.42, camera.position.z + ahead.z * span * 0.42, span, 0);
       for (const { target, window } of [wide, fine]) {
         const w = window.value, half = w.z / 2, top = bounds.max.y + 10;
-        const ortho = new OrthographicCamera(-half, half, half, -half, 1, top - bounds.min.y + 20);
-        ortho.position.set(w.x, top, w.y); ortho.up.set(0, 0, -1); ortho.lookAt(w.x, 0, w.y); ortho.updateMatrixWorld();
+        const above = y => {
+          const ortho = new OrthographicCamera(-half, half, half, -half, 1, y - bounds.min.y + 20);
+          ortho.position.set(w.x, y, w.y); ortho.up.set(0, 0, -1); ortho.lookAt(w.x, 0, w.y); ortho.updateMatrixWorld();
+          return ortho;
+        };
         const fog = scene.fogNode; scene.fogNode = null;
-        hidden(scene, renderer, target, ortho, { color: SEABED_CLEAR, alpha: 1 }, { backgroundNode: null, overrideMaterial: heightMaterial });
+        show(afloat, false);
+        hidden(scene, renderer, target, above(top), { color: SEABED_CLEAR, alpha: 1 }, { backgroundNode: null, overrideMaterial: heightMaterial });
+        show(afloat, true);
+        if (afloat.length) { show(solid, false); hidden(scene, renderer, target, above(1), KEEP, { backgroundNode: null, overrideMaterial: floatMaterial }); show(solid, true); }
         scene.fogNode = fog;
       }
-      for (const o of shown) o.visible = true;
+      show(structures, true);
     },
     /** Renders the scene mirrored at sea level, clipped to what lies above the water. */
     renderReflection(renderer, scene, camera) {
@@ -191,7 +206,7 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
         { reversedDepth: camera.reversedDepth, zeroToOne: camera.coordinateSystem === WebGPUCoordinateSystem }));
       hidden(scene, renderer, reflection, mirror, null, {});
     },
-    dispose() { surface.geometry.dispose(); material.dispose(); heightMaterial.dispose(); for (const t of [reflection, wide.target, fine.target]) t.dispose(); },
+    dispose() { surface.geometry.dispose(); material.dispose(); heightMaterial.dispose(); floatMaterial.dispose(); for (const t of [reflection, wide.target, fine.target]) t.dispose(); },
   };
 }
 

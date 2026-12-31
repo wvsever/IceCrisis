@@ -17,12 +17,15 @@ BERGS = ("tabular", "pinnacled", "tilted")
 GROWLER_RADII = (9.5, 5.0, 3.0, 1.9)
 RAFT_RADII = (5.0, 7.5, 10.0, 13.0)
 CHANNEL_HALF_WIDTH = 85.0
+# Horns of the pinnacled berg in units of its size: foot (x, z), top (x, z), height, half width at sea level, sides.
+PINNACLES = ((-.16, -.02, -.30, .04, 1.0, .56, 7), (.16, -.08, .12, -.14, .74, .44, 6), (.42, -.02, .46, .06, .47, .36, 6),
+             (-.52, .10, -.60, .16, .42, .32, 6), (.08, .30, .16, .38, .34, .36, 5))
 WATER_SHARE = .87                 # of an iceberg's volume: ice 0.90, less for bubbles and crevasses
 BINS = 48                         # directions of a part's published outline
 # Large ice by hand: (part, z, metres right of the centreline, yaw in degrees, scale). Off the line from the boat camera
 # to the glacier front; those that a layout needs the room of are dropped by its keep-out circles.
 SITES = (
-    ("iceberg_15", 190, 330, 20, 1.0), ("iceberg_15", -1000, -262, 140, 1.15), ("iceberg_14", -1290, 152, 62, 1.15),
+    ("iceberg_15", 190, 330, 310, 1.0), ("iceberg_15", -1000, -262, 343, 1.15), ("iceberg_14", -1290, 152, 62, 1.15),
     ("iceberg_16", -190, -315, 300, .8), ("iceberg_14", -2250, 236, 15, .8), ("iceberg_15", -3050, -300, 200, .8),
     ("iceberg_16", -3900, 235, 80, .9), ("iceberg_14", -4750, 215, 115, 1.1), ("iceberg_15", -5450, 250, 310, 1.1),
     ("iceberg_16", -5900, -230, 10, .8), ("iceberg_14", -6330, 235, 170, .75), ("iceberg_15", -6560, 330, 75, .7),
@@ -252,6 +255,14 @@ class _Floe:
             C.append(np.broadcast_to([0, ao, 1, lum], (n, 4)).astype(np.float64))
         return _lathe(P, C)
 
+    def carried(self, q):
+        """Whether a plate lies under this point; over a joint or a bite a block would hang in the air."""
+        for c in self.cells:
+            e = np.roll(c, -1, 0) - c; d = q - c; s = (e[:, 0] * d[:, 1] - e[:, 1] * d[:, 0]) / np.linalg.norm(e, axis=1)
+            if (s > .22).all() or (s < -.22).all():
+                return True
+        return False
+
     def rubble(self):
         """Blocks of the pressure ridges and a few along the edge, largest first."""
         rng, out = _rng(self.seed, 1), []; d, reach = self.outline(64)
@@ -260,12 +271,14 @@ class _Floe:
                 L = np.linalg.norm(b - a)
                 for _ in range(int(L * 3.6)):
                     q = a + (b - a) * rng.random() + rng.normal(0, .30 + .022 * self.R, 2); r = self.ridge(q[None])[0]
-                    if r > .2 and np.hypot(*q) < reach[int(round(-np.arctan2(q[1], q[0]) / (2 * np.pi) * 64)) % 64] - .3:
+                    if r > .2 and np.hypot(*q) < reach[int(round(-np.arctan2(q[1], q[0]) / (2 * np.pi) * 64)) % 64] - .3 and self.carried(q):
                         size = (.22 + .55 * rng.random() ** 2) * (.75 + .02 * self.R) * (.6 + .5 * r)
-                        y = self.free + self.crest_height * r * rng.uniform(.25, .95)
+                        y = self.free + self.crest_height * r * rng.uniform(.15, .6) + .12 * size    # the lowest stand in the mound, others lean on them
                         out.append((size, _chunk(rng, [q[0], y, q[1]], size, size * rng.uniform(.3, .55), rng.uniform(.1, 1.2), rng.uniform(.25, .75), rng.uniform(0, .75))))
         for _ in range(int(3 + self.R * 1.1)):
             i = int(rng.integers(64)); size = rng.uniform(.18, .5) * min(1, self.R / 6); q = d[i] * (reach[i] - rng.uniform(0, 1.2) * min(1, self.R / 6))
+            if not self.carried(q):
+                continue
             out.append((size, _chunk(rng, [q[0], self.free * rng.uniform(.7, 1.15) + size * .15, q[1]], size, size * .5, rng.uniform(0, .5), rng.uniform(.3, .6), rng.uniform(.1, .7))))
         return [c for _, c in sorted(out, key=lambda c: -c[0])]
 
@@ -370,14 +383,6 @@ def _berg(kind, size, rng, seed, n):
         if kind == "tilted":
             frame = _turn(rng.uniform(.17, .22), rng.uniform(-.16, -.10)); lines = [-.02 * size, .10 * size, .19 * size]
             bodies = [(b @ frame.T, d) for b, d in bodies]
-    elif kind == "pinnacled":
-        bodies = []
-        for at, tall, k in (((-.22, .10), 1.02, 7), ((.34, -.18), .72, 6), ((.08, .44), .46, 6)):
-            nrm, _ = _planes(rng, k, 1, (.26, .58)); peak = np.array([at[0] * size, tall * size, at[1] * size])
-            wide = _planes(rng, 8, size * .92, (-.1, .1), .8, 1.0)
-            body = (np.concatenate([nrm, wide[0], deep]), np.concatenate([np.maximum(nrm @ peak, .16 * size), wide[1], [size]]))
-            bodies.append(_chips(rng, body, u, 12, (.02, .14), (.05, .95)))
-        lines = [.13 * size]; frame = _turn(.07, -.09)
     else:                                                           # growlers are melt-smoothed, brash is broken slab
         low = .42 if kind == "brash" else .62
         body = (np.concatenate([_planes(rng, 7, size, (-.15, .5), .75)[0], [[.12, .98, .1]], deep]), np.concatenate([_planes(rng, 7, size, (0, .1), .75)[1], [low * size], [size]]))
@@ -389,7 +394,7 @@ def _berg(kind, size, rng, seed, n):
     # flutes run down the cliffs, melt undercuts them at the water
     arc = np.arctan2(p[:, 2], p[:, 0]) * np.hypot(p[:, 0], p[:, 2])
     grow -= detail * steep * .75 * np.abs(perlin(arc / (4.2 * detail + .4), p[:, 1] / 40, seed + 44)) * (p[:, 1] > 0)
-    notch, foot = .42 + .5 * detail, .35 + .75 * detail
+    notch, foot = min(.42 + .5 * detail, .11 * size), min(.35 + .75 * detail, .16 * size)    # small pieces are not undercut to a stem
     bite = np.exp(-((p[:, 1] - .25 * notch) / (.75 * notch)) ** 2) * np.clip(steep * 1.4, 0, 1)
     grow += -notch * 1.15 * bite + foot * np.exp(-((p[:, 1] + 1.9 * foot) / (1.3 * foot)) ** 2)
     old = np.zeros(len(p)); level_y = p @ frame[:, 1] + .5 * detail * _noise(p, 8, seed + 52)
@@ -420,6 +425,106 @@ def _berg(kind, size, rng, seed, n):
     if kind != "brash" and not big:
         c[:, 3] = np.clip(c[:, 3] + .18, .4, 1)
     return p, c, levels
+
+
+def _net(f, axes):
+    """Closed surface of f > 0 on a grid by naive surface nets: a vertex per cell that the surface crosses."""
+    inside = f > 0; v = np.zeros(tuple(n - 1 for n in f.shape) + (3,)); count = np.zeros(v.shape[:3])
+    cell = tuple(slice(0, n) for n in v.shape[:3]); steps = []
+    for ax in range(3):
+        a, b = [slice(None)] * 3, [slice(None)] * 3; a[ax], b[ax] = slice(0, -1), slice(1, None)
+        cross = inside[tuple(a)] != inside[tuple(b)]; fa, fb = f[tuple(a)], f[tuple(b)]
+        at = np.where(cross, fa / np.where(cross, fa - fb, 1), 0); steps.append((cross, inside[tuple(a)]))
+        o, q = [k for k in range(3) if k != ax]
+        for i in (0, 1):
+            for j in (0, 1):                                       # the four edges of a cell along this axis
+                s = [slice(None)] * 3; s[o], s[q] = slice(i, i + v.shape[o]), slice(j, j + v.shape[q]); c = cross[tuple(s)]
+                count += c; v[..., ax] += at[tuple(s)]; v[..., o] += i * c; v[..., q] += j * c
+    used = count > 0; index = np.full(count.shape, -1); index[used] = np.arange(used.sum())
+    p = v[used] / count[used][:, None] + np.argwhere(used)
+    tri = []
+    for ax, (cross, first) in enumerate(steps):
+        o, q = [k for k in range(3) if k != ax]; e = np.argwhere(cross); e = e[(e[:, o] > 0) & (e[:, q] > 0)]
+        corner = lambda i, j: index[tuple((e - np.eye(3, dtype=int)[o] * i - np.eye(3, dtype=int)[q] * j).T)]
+        a, b, c, d = corner(1, 1), corner(0, 1), corner(0, 0), corner(1, 0); flip = first[tuple(e.T)] == (ax == 1)
+        b, d = np.where(flip, d, b), np.where(flip, b, d)
+        short = np.linalg.norm(p[a] - p[c], axis=1) <= np.linalg.norm(p[b] - p[d], axis=1); s = short[:, None]
+        tri += [np.where(s, np.stack([a, b, c], 1), np.stack([a, b, d], 1)), np.where(s, np.stack([a, c, d], 1), np.stack([b, c, d], 1))]
+    return np.stack([np.interp(p[:, k], np.arange(len(axes[k])), axes[k]) for k in range(3)], 1), np.concatenate(tri)
+
+
+def _pinnacled(size, rng, seed, h):
+    """Weathered berg of several horns, carved from a distance field so that gullies, ribs and ledges can be any shape.
+
+    A crooked crest steps down from one tall horn; melt has cut runnels down the walls, falls left flat breaks, and
+    former waterlines cross it at a tilt because it has rolled since.
+    """
+    wide = _planes(rng, 11, .84 * size, (-.16, .08), .74, .2); horns = []
+    for x, z, tx, tz, tall, half, k in PINNACLES:
+        a = (np.arange(k) + rng.uniform(-.34, .34, k)) * 2 * np.pi / k + rng.uniform(0, 1); w = half * rng.uniform(.55, 1.15, k) * (1 + .35 * np.cos(a) ** 2)
+        axis = np.array([tx - x, tall, tz - z]); tip = rng.uniform(-.06, .05, k)              # planes from the foot to a blunt, broken top
+        out = np.stack([np.cos(a), 0 * a, np.sin(a)], 1); foot = np.array([x, 0, z]) + out * w[:, None]; top = np.array([x, 0, z]) + axis + out * (w * tip)[:, None]
+        n = np.cross(top - foot, np.stack([-np.sin(a), 0 * a, np.cos(a)], 1)); n /= np.linalg.norm(n, axis=1)[:, None]; n *= np.sign((n * out).sum(1))[:, None]
+        y = rng.uniform(.3, .8, 3); b = rng.uniform(0, 6.28, 3); m = np.stack([np.cos(b) * np.sqrt(1 - y * y), y, np.sin(b) * np.sqrt(1 - y * y)], 1)
+        d = m @ (np.array([x, 0, z]) + axis * rng.uniform(.90, 1.0)); cap = np.array([[rng.uniform(-.5, .5), 1, rng.uniform(-.5, .5)]]); cap /= np.linalg.norm(cap)
+        horns.append((np.concatenate([n, m, cap]), np.concatenate([(n * foot).sum(1), d + .03, cap @ (np.array([x, 0, z]) + 1.02 * axis)]) * size))
+    ramp = np.array([.26, .95, .20]); ramp /= np.linalg.norm(ramp); frame = _turn(.13, -.11)[:, 1]
+    detail = size / 26
+
+    def field(p):
+        side = np.min(wide[1] - p @ wide[0].T, axis=1); base = np.minimum(np.minimum(side, .15 * size - p @ ramp), p[:, 1] + 1.15 * size)
+        f = base
+        for n, d in horns:
+            g = np.minimum(np.min(d - p @ n.T, axis=1), side + .8); s = np.clip(.5 + (g - f) / 1.8, 0, 1); f = f + (g - f) * s + .45 * s * (1 - s)
+        x, y, z = p.T; dry = smoothstep(-.5, 2.5, y)
+        f = f + detail * (1.0 * _noise(p, 9, seed + 40) + .32 * _noise(p, 3.1, seed + 42) + .14 * _noise(p, 1.35, seed + 43))
+        # runnels: channels that follow the fall line, wide and narrow, wandering a little
+        wx, wz = x + .10 * y + 1.6 * _noise(p, 9, seed + 44), z - .07 * y + 1.6 * _noise(p, 9, seed + 45)
+        deep = np.abs(perlin(wx / 5.2, wz / 5.2 + y / 55, seed + 46)); fine = np.abs(perlin(wx / 1.9 + y / 40, wz / 1.9, seed + 47))
+        f = f - dry * detail * (1.9 * np.clip(1 - 3.2 * deep, 0, 1) ** 1.5 + .55 * np.clip(1 - 2.6 * fine, 0, 1)) * smoothstep(1.05 * size, .7 * size, y)
+        block, lean, _ = facets((x * .8 - z * .6) / 6 + y / 14, y / 7 + (x * .6 + z * .8) / 8, seed + 48)
+        f = f + dry * detail * (.65 * block + .8 * lean)
+        level = p @ frame + .5 * _noise(p, 9, seed + 52); kept = smoothstep(-.45, .35, _noise(p, 14, seed + 54))
+        for y0, depth in ((.115 * size, .9), (.20 * size, .7), (.255 * size, .45)):
+            f = f - kept * dry * depth * (np.exp(-((level - y0) / .55) ** 2) + .45 * smoothstep(0, .8, level - y0))
+        return f - 1.0 * np.exp(-((y - .25) / .75) ** 2) + 1.0 * np.exp(-((y + 2.0) / 1.4) ** 2)
+    shells = []
+    for step in (h, 2 * h, 4 * h):
+        half = 1.4 * size; x = np.arange(-half, half + step, step)
+        y = np.concatenate([np.linspace(-1.3 * size, -4, int(np.ceil(1.3 * size / (5 * step))) + 1)[:-1], np.arange(-4, 1.25 * size + step, step)])
+        grid = np.stack(np.meshgrid(x, y, x, indexing="ij"), -1); f = field(grid.reshape(-1, 3)).reshape(grid.shape[:3])
+        for ax in range(3):                                        # melt leaves no needles thinner than a cell
+            f = .7 * f + .15 * (np.roll(f, 1, ax) + np.roll(f, -1, ax))
+        f[np.abs(f) < 1e-3 * step] = 1e-3 * step; edge = np.ones(f.shape, bool); edge[1:-1, 1:-1, 1:-1] = False; f[edge] = -step
+        body = np.zeros(f.shape, bool); body[len(x) // 2, int(np.searchsorted(y, -3)), len(x) // 2] = True; count = 0
+        while count != (count := body.sum()):                      # keep what hangs together with the core
+            for ax in range(3):
+                body |= np.roll(body, 1, ax) | np.roll(body, -1, ax); body &= f > 0
+        f = np.where(body, f, -np.abs(f))
+        for _ in range(40):                                        # two sheets may meet in one cell: open such pinches
+            p, tri = _net(f, (x, y, x)); e = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), 1)
+            pair, times = np.unique(e, axis=0, return_counts=True); bad = p[np.unique(pair[times > 2])]
+            if not len(bad):
+                break
+            i = [np.clip(np.searchsorted(a, bad[:, k]), 1, len(a) - 2) for k, a in enumerate((x, y, x))]
+            for a in (-1, 0):
+                for b in (-1, 0):
+                    for c in (-1, 0):
+                        at = (i[0] + a, i[1] + b, i[2] + c); f[at] = np.maximum(f[at], .25 * step)
+        shells.append((p, tri))
+    lo, hi = .1, 9.0; deepen = lambda p, k: np.stack([p[:, 0], np.where(p[:, 1] < -3, -3 + (p[:, 1] + 3) * k, p[:, 1]), p[:, 2]], 1)
+    for _ in range(24):
+        k = (lo + hi) / 2; lo, hi = (k, hi) if submerged(deepen(shells[0][0], k), shells[0][1]) < WATER_SHARE else (lo, k)
+    out = []
+    for p, tri in shells:
+        p = deepen(p, k); nrm = vertex_normals(p, tri).astype(np.float64); level = p @ frame; c = np.zeros((len(p), 4))
+        # open to the sky or in a gully: the field a few metres out along the normal
+        cleft = np.mean([np.clip(field(p + nrm * r) / r + 1, 0, 1) for r in (1.2, 3.0)], axis=0)
+        c[:, 0] = np.clip(smoothstep(.62, .92, nrm[:, 1]) * .95 + .25 * _noise(p, 5, seed + 60) - .1, 0, 1) * (p[:, 1] > .8)
+        c[:, 1] = np.clip(1.05 - .75 * cleft, .42, 1); c[:, 2] = smoothstep(1.3, .2, p[:, 1])
+        c[:, 3] = np.clip(.44 + .32 * smoothstep(.15, .5, _noise(p, 11, seed + 61)) + .30 * cleft + .12 * _noise(p, 2.6, seed + 62), .4, .95)
+        out.append((p, c, tri))
+    return out
 
 
 def submerged(p, tri):
@@ -483,6 +588,9 @@ def _part(index, seed, detail):
             kind = BERGS[i - len(BRASH_RADII)]; name, R, n, material = "iceberg", {"tabular": 29.0, "pinnacled": 23.0, "tilted": 25.0}[kind], 40, "af-glacial-ice"
         else:
             kind, name, R, material = "growler", "growler", GROWLER_RADII[i - len(BRASH_RADII) - len(BERGS)], "af-glacial-ice"; n = 24 if R > 6 else 16
+        if kind == "pinnacled":
+            out = _pinnacled(R, rng, seed + 61 * index, .5 if full else 1.2); k = R / np.hypot(out[0][0][:, 0], out[0][0][:, 2]).max()
+            return f"{name}_{index:02d}", name, material, [(p * [k, 1, k], c, tri) for p, c, tri in out]
         p, c, levels = _berg(kind, R, rng, seed + 61 * index, n if full else 8)
         k = R / np.hypot(p[:, 0], p[:, 2]).max(); out = []
         for tri in levels:

@@ -22,6 +22,10 @@ const syncDepthMode = (renderer, camera) => {
   camera.updateProjectionMatrix();
 };
 
+/** Floes, bergs and brash: small closed pieces of ice across the waterline. Glacier tiles are open sheets hundreds of metres wide. */
+const isAfloat = ({ material, geometry: { boundingBox: { min, max } } }) =>
+  /ice$/.test(material.name) && min.y < 0 && Math.max(max.x - min.x, max.z - min.z) < 120;
+
 const parseGlb = bytes => {
   const manager = new LoadingManager();
   // The GLB gate already refuses URIs; this makes any request from the parser impossible as well.
@@ -244,7 +248,10 @@ export async function createRuntime(pkg, options) {
         scene.environment = atmosphere.environment(renderer);
         const lods = chooseLods(spec);
         placeLods(lods);
-        water.bakeHeights(renderer, scene, camera, bounds, drawn.children.filter(m => m.material.name === STRUCTURE_MATERIAL));
+        water.bakeHeights(renderer, scene, camera, bounds, {
+          structures: drawn.children.filter(m => m.material.name === STRUCTURE_MATERIAL),
+          afloat: drawn.children.filter(isAfloat), solid: drawn.children.filter(m => m.material.name !== STRUCTURE_MATERIAL && !isAfloat(m)),
+        });
         shadowView.elements[0] = NaN; // new light, new maps
         current = { camera: spec, profile, lods, light };
       },
