@@ -170,6 +170,8 @@ jobs:
           sparse-checkout: |
             games/arctic-leap/game
             games/arctic-leap/factory
+            arctic-engine
+            3d-factory
       - uses: actions/setup-node@v4
         if: env.REQUESTED_STAGE != 'legacy'
         with:
@@ -934,6 +936,8 @@ jobs:
             games/arctic-leap/game
             games/arctic-leap/factory
             games/arctic-leap/docs
+            arctic-engine
+            3d-factory
       - uses: actions/setup-node@v4
         if: matrix.backend != 'preflight'
         with:
