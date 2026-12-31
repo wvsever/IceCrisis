@@ -4,15 +4,15 @@ import { networkInterfaces } from 'node:os';
 import { isCode, makeCode, REFUSED, type FromClient, type FromServer } from '../src/net/protocol.ts';
 import { DT } from '../src/sim/race.ts';
 import { AWAY, Room } from './room.ts';
-import { Socket } from './socket.ts';
+import { isForGame, Socket } from './socket.ts';
 
-const MAX_ROOMS = 100, FORGET = 10 * 60_000;
+const MAX_ROOMS = 100, FORGET = 30_000;
 
 /** Addresses of this computer on its networks. */
 export const addresses = () => Object.values(networkInterfaces()).flatMap((list) => list ?? []).filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')).map((a) => a.address);
 
-/** Runs all races on a web server, at the address `ws`. Returns a function that stops it. */
-export function runGame(server: Server) {
+/** Runs all races on a web server, at the address `ws`. `alone`: nothing else on the server opens sockets. Returns a function that stops it. */
+export function runGame(server: Server, alone = false) {
   const rooms = new Map<string, Room>(), sockets = new Set<Socket>();
 
   const connect = (socket: Socket, local: boolean) => {
@@ -40,7 +40,7 @@ export function runGame(server: Server) {
     };
   };
   const upgrade: Parameters<Server['on']>[1] = (request, stream, head) => {
-    if (!new URL(request.url ?? '/', 'http://x').pathname.endsWith('/ws')) return; // Vite has a socket of its own.
+    if (!isForGame(request, stream, alone)) return;
     const socket = Socket.accept(request, stream, head), from = request.socket.remoteAddress ?? '';
     if (socket) connect(socket, ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(from));
   };

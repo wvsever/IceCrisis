@@ -1,15 +1,15 @@
-// A playable, local-only build of Ice Race whose harbour is made of Factory objects. Nothing in games/ is changed or written.
+// A playable, local-only build of Ice Race with Factory objects, and with the courses that are on trial. Nothing in games/ is changed or written.
 // Usage: node preview.mjs --objects DIR --surfaces DIR --out DIR [--serve] [--port 4182]     (after `npm ci` in games/ice-race)
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { PARTS } from './parts.js';
+import { partsOf, SCENERY } from './parts.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), REPOSITORY = resolve(HERE, '../../..'), GAME = join(REPOSITORY, 'games/ice-race');
-const HARBOUR = join(GAME, 'src/view/harbour.ts'), OBJECTS = join(HERE, 'objects.js'), VIRTUAL = '\0harbour-objects';
-const ASSETS = { 'AF-HOUSE-001': 'house', 'AF-PROP-001': 'prop', 'AF-SHIP-001': 'ship' };
+const VIEW = join(GAME, 'src/view'), OBJECTS = join(HERE, 'objects.js'), VIRTUAL = '\0objects:';
+const ASSETS = { 'AF-HOUSE-001': 'house', 'AF-PROP-001': 'prop', 'AF-SHIP-001': 'ship', 'AF-PLATFORM-001': 'platform' };
 const posix = path => path.split(sep).join('/');
 
 export function parseArguments(argv) {
@@ -34,37 +34,40 @@ const proven = async (path, sha256) => {
 
 /** Reads the objects and their surfaces, and proves that the files are the ones their descriptions name. */
 export async function readObjects(objects, surfaces) {
-  const models = {}, images = {}, errors = {};
+  const models = {}, images = {}, errors = {}, files = {};
   for (const [id, name] of Object.entries(ASSETS)) {
     const about = JSON.parse(await readFile(join(objects, id, `${name}.json`), 'utf8'));
     for (const f of about.files) models[f.path] = await proven(join(objects, f.path), f.sha256);
-    for (const { part, lods } of about.parts) errors[part] = [...lods].sort((a, b) => a.lod - b.lod).map(l => l.geometricErrorMetres);
+    for (const { part, lods } of about.parts) files[part] = about.files.map(f => f.path), errors[part] = [...lods].sort((a, b) => a.lod - b.lod).map(l => l.geometricErrorMetres);
   }
   const table = JSON.parse(await readFile(join(surfaces, 'materials.json'), 'utf8'));
   for (const { maps } of table.materials) for (const { path, sha256 } of Object.values(maps)) images[path] = await proven(join(surfaces, path), sha256);
-  for (const part of Object.values(PARTS).flat()) if (errors[part]?.length !== 3) throw new Error(`There is no ${part} with three levels of detail`);
-  return { models, images, errors, surfaces: table };
+  for (const part of Object.keys(SCENERY).flatMap(partsOf)) if (errors[part]?.length !== 3) throw new Error(`There is no ${part} with three levels of detail`);
+  return { models, images, errors, files, surfaces: table };
 }
 
-/** Puts objects.js in the place of the module that makes the harbour's things, for harbour.ts only. */
-export function objectsPlugin({ models, images, errors, surfaces }) {
-  let replaced = 0;
+/** Puts objects.js in the place of the modules that make the things of each landscape in SCENERY, and turns the trials on. */
+export function objectsPlugin({ models, images, errors, files, surfaces }) {
+  const waiting = new Set(Object.keys(SCENERY)), sent = new Map();
   return {
-    name: 'harbour-objects-preview', enforce: 'pre',
+    name: 'factory-objects-preview', enforce: 'pre',
+    config: () => ({ define: { 'import.meta.env.VITE_ICE_RACE_TRIALS': '"1"' } }),
     async resolveId(source, importer) {
-      const from = posix(importer ?? '').split('?')[0];
-      if (source === './harbour-objects.ts' && from === posix(HARBOUR)) { replaced++; return posix(OBJECTS); }
-      if (source === 'virtual:harbour-objects') return VIRTUAL;
+      const from = posix(importer ?? '').split('?')[0], name = /^\.[\w./-]*-objects\.ts$/.test(source) && Object.keys(SCENERY).find(n => from === posix(join(VIEW, SCENERY[n].view)));
+      if (name) { waiting.delete(name); return VIRTUAL + name; }
       // The Factory's modules use the game's three.js: two copies would not know each other's nodes.
-      if (/^three(\/|$)/.test(source) && from.startsWith(posix(join(REPOSITORY, 'arctic-factory', '/')))) return this.resolve(source, posix(HARBOUR), { skipSelf: true });
+      if (/^three(\/|$)/.test(source) && from.startsWith(posix(join(REPOSITORY, 'arctic-factory', '/')))) return this.resolve(source, posix(join(VIEW, 'world.ts')), { skipSelf: true });
     },
     load(id) {
-      if (id !== VIRTUAL) return;
-      const url = (path, source) => `import.meta.ROLLUP_FILE_URL_${this.emitFile({ type: 'asset', name: path.replaceAll('/', '-'), source })}`;
-      return `export default { models: [${Object.entries(models).map(([p, b]) => url(p, b))}], images: { ${Object.entries(images).map(([p, b]) => `${JSON.stringify(p)}: ${url(p, b)}`)} }, errors: ${JSON.stringify(errors)}, surfaces: ${JSON.stringify(surfaces)} };`;
+      if (!id.startsWith(VIRTUAL)) return;
+      const name = id.slice(VIRTUAL.length), parts = partsOf(name);
+      const url = (path, source) => { if (!sent.has(path)) sent.set(path, this.emitFile({ type: 'asset', name: path.replaceAll('/', '-'), source })); return `import.meta.ROLLUP_FILE_URL_${sent.get(path)}`; };
+      const own = [...new Set(parts.flatMap(p => files[p]))], sizes = Object.fromEntries(parts.map(p => [p, errors[p]]));
+      return `import { open } from ${JSON.stringify(posix(OBJECTS))};
+export const openObjects = () => open({ models: [${own.map(p => url(p, models[p]))}], images: { ${Object.entries(images).map(([p, b]) => `${JSON.stringify(p)}: ${url(p, b)}`)} }, errors: ${JSON.stringify(sizes)}, surfaces: ${JSON.stringify(surfaces)} }, ${JSON.stringify(SCENERY[name].parts)});`;
     },
     transformIndexHtml: html => html.replace(/<title>[^<]*/, '$& - scenery test, not a release'),
-    generateBundle() { if (!replaced) this.error('harbour.ts no longer imports ./harbour-objects.ts; the preview needs an update'); },
+    generateBundle() { if (waiting.size) this.error(`${[...waiting].map(n => SCENERY[n].view).join(', ')} no longer imports its objects; the preview needs an update`); },
   };
 }
 
@@ -90,9 +93,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     console.log(`Built ${o.out}`);
     if (o.serve) {
       const server = await (await vite()).preview({ root: GAME, configFile: false, base: './', build: { outDir: o.out }, preview: { host: 'localhost', port: o.port, strictPort: true } });
-      const { runGame } = await import(pathToFileURL(join(GAME, 'server/game.ts')).href);
+      const { runGame } = await import(pathToFileURL(join(GAME, 'server/game.ts')).href), { tryOut } = await import(pathToFileURL(join(GAME, 'src/sim/courses.ts')).href);
+      tryOut();
       runGame(server.httpServer);
-      console.log(`Play at http://localhost:${o.port}/ and choose Harbour Run. Ctrl+C stops.`);
+      console.log(`Play at http://localhost:${o.port}/ and choose ${Object.values(SCENERY).map(s => s.course).join(' or ')}. Ctrl+C stops.`);
     }
   } catch (e) { console.error(e.message); process.exitCode = 1; }
 }

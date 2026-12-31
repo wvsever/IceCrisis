@@ -9,3 +9,7 @@ Follow the [repository-wide WebGPU-first policy](../../AGENTS.md#mandatory-webgp
 ## Migration and evidence
 
 Inventory the existing WebGL/GLSL implementation and coordinate a bounded migration to the shared WebGPU-first architecture. Do not claim WebGPU support based on a standalone probe or WebGL screenshots. Document requested and actual backend, exact revision, capture settings, failures and unsupported coverage. Keep the existing playable compatibility path until replacement is verified; do not extend legacy rendering or alter other games without a coordinated scoped change. No new paid GPU or remote rendering dependency.
+
+## Development phase and photographic target
+
+Owner direction, 31 December 2026: all games are in development, no release is planned, and the target is a photographic picture that makes full use of native WebGPU and the [Arctic Factory](../../arctic-factory/README.md). The [root policy](../../AGENTS.md#development-phase-and-photographic-target) says what that changes and what it does not. First finish the move to WebGPU where it is still open, then bring in shared light, ice, water and Factory land instead of making new ones for this game.

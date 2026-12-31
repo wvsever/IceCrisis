@@ -29,4 +29,9 @@ describe('spray', () => {
   it('leaves a boat alone that lies still or is far away', () => {
     const { spray, list } = written(); spray.boat({ ...boat, speed: 0 }, 1 / 60, eye); spray.boat({ ...boat, x: 300 }, 1 / 60, eye); expect(list).toHaveLength(0);
   });
+  it('starts and ends the drops at the waves, and on land nowhere', () => {
+    const levels = (course: object) => { const spray = new Spray(), list: number[][] = []; Object.assign(spray, { course, level: () => 1.5, drops: { add: (j: Jet, _: number, level: number, open: number) => { list.push([j.y, level, open]); } } }); spray.splash(0, 0, 10); return list; };
+    for (const [y, level, open] of levels({ sea: {}, open: () => 0.4 })) { expect(y).toBeCloseTo(1.6); expect([level, open]).toEqual([1.5, 0.4]); }
+    for (const [, level, open] of levels({ rules: {} })) { expect(level).toBeLessThan(-50); expect(open).toBe(-1); }
+  });
 });

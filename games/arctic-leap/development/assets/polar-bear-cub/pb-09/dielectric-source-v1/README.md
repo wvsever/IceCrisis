@@ -1,0 +1,19 @@
+# FR2-09 dielectric source v1 (DEV review only)
+
+Base inspected: `048a92ec59b1f801585a3364fb02a6eb79e93556`. #847 merged; latest seven exact-head workflows passed (including Game QA 52923673369 and software graphics 52923673442). The runtime safeguard #797 remains in place.
+
+## Recovered combined Frost evidence
+
+#841 [run 52912673466](https://github.com/wvsever/IceCrisis/actions/runs/52912673466), [artifact 18308906124](https://github.com/wvsever/IceCrisis/actions/runs/52912673466/artifacts/18308906124), head `db6134deba05133ba88de11af923a29cf07570ee`. Verified downloaded archive SHA-256 `cc0a59685fad9d24114923867e0da14efba69fa9707fc5d46c05f1850303c93e`, clean ZIP CRC, both original source/runtime hashes, and all 36 original PNG hashes/dimensions. Six clay pairs pixel-identical. Face cards-off witness pixels (466,439) and (450,448) change RGB [32,30,28] to [130,126,117] and [39,37,36] to [133,129,120]; opened original combined face image, dark triangular throat marks absent. Combined qualification reports 884 equal accessor payloads against same-head winding-only control, 510 added atlas texels and 0/13,800 inverted guard triangles. Pair unchanged-interfaces; comparison with historically registered Frost remains review-required, not acceptance.
+
+Combined GLB SHA-256 `493f6f32ec488970f829a7ca326e3072f96830895c18e130dc12a90ecbc556ad`: coat JPEG ORM 278,120 of 1,048,576 nonzero blue texels, max 18/255; mouth 83,015 of 262,144, max 6/255. Both omit metallicFactor, which defaults to 1. Guard, claw and eye already explicitly use zero. These are whole atlas measurements, not visible screen coverage. Source producer's shared material builder links JPEG ORM blue to Metallic even for authored zero-B coat/mouth. Do not change the shared builder globally or duplicate AR-04 scattering.
+
+## Isolated authoring correction
+
+Run the new bounded CPU review against the pinned, exact combined master; no full regeneration. After proving the original fresh re-export, remove only the Blue→Metallic links in the named coat and mouth materials and set both Metallic inputs to zero. Retain all other graph links; save a separate uncompressed review master, export it twice and require identical bytes. Require explicit zero factors, unchanged mesh/rig/animation/scene contracts, equal accessor payloads and untouched non-ORM image bytes, texture sampler/transforms and other material properties. An exporter ORM repack is permitted only with unchanged dimensions and red/green decoded channel differences at most 1/255 (one code value, a provisional engineering tolerance; not an artistic threshold). Reject failure rather than modifying more inputs. Blue values need not be zero because the factor is zero. Runtime safety net remains intact.
+
+Generate twelve original 512×512 images: face, side, hindpaw with cards on/off, both baseline and candidate, reloading exact saved masters and verifying original neutral cameras/lights and renderer source hashes. No edits to approved GLBs, stage records, shared producer, shaders or gameplay. New exact-head tests, Blender execution, image inspection and actual exports are pending; no fresh photorealism improvement claimed. Artifact source expires 2027-01-29; fail if unavailable. No additional mandatory PR checks or paid runners.
+
+## Handoff
+
+FR2-01 owns integration of accepted experimental source corrections and separate immutable DEV registration. Current registered Frost pointer `51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d` still binds original GLB `c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711`. The combined correction and this proposal are not yet registered. Retain #727, #770 and #496 open. Coordinate #841, #805, #794, #785 and AR-04 #853; stage-specific actual VPT captures, physical GPU timings, independent visual review and acceptance remain required.

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { centre, floeOf } from '../../common/sim/floes.ts';
+import { centre, floeOf, makeFloe } from '../../common/sim/floes.ts';
 import { digest } from '../../common/sim/random.ts';
 import { encode } from '../../common/sim/walker.ts';
+import { MODE } from '../server/mode.ts';
 import { faults, LOST_CUB, MISSIONS } from '../src/missions/mission.ts';
 import { newCompanion, think } from '../src/sim/companions.ts';
 import { newMap, solvable } from '../src/sim/map.ts';
-import { advance, COUNTDOWN, most, newRescue, offer, packState, packTopology, step, TUNE, unpack, withdraw, type Rescue } from '../src/sim/rescue.ts';
+import { advance, COUNTDOWN, foresee, most, newRescue, offer, packState, packTopology, step, TUNE, unpack, withdraw, type Rescue } from '../src/sim/rescue.ts';
 
 const E = encode({ act: true });
 function play(seed: number, count: number, each: (s: Rescue) => void = () => {}) { const s = newRescue(LOST_CUB, seed, count), minds = s.bears.map(newCompanion), bots = s.bears.map(() => true); while (!s.over) { const seen = s.seen ? s : { ...s, cub: null }; step(s, minds.map((m, n) => think(m, seen, n, bots))); each(s); } return s; }
@@ -33,11 +34,33 @@ describe('the cub', () => {
     const near = atCub(); step(near, [0, 0]); expect(packState(near).cub).not.toBeNull();
   });
   it('needs a steady hand: letting go starts over', () => { const s = atCub(); run(s, TUNE.calm - 5, E); expect(s.cub.mode).toBe('lost'); run(s, 1, 0); run(s, TUNE.calm - 5, E); expect(s.cub.mode).toBe('lost'); run(s, 5, E); expect([s.cub.mode, s.cub.guide]).toEqual(['follow', 0]); });
-  it('has one helper at a time, and the first one goes on', () => { const s = atCub(); run(s, 10, 0, E); run(s, 10, E, E); expect(s.work.map((w) => w.by)).toEqual([1]); run(s, TUNE.calm, E, E); expect([0, 1]).toContain(s.cub.guide); });
-  it('changes its guide only for someone who asks', () => { const s = atCub(); run(s, TUNE.calm, E); run(s, 60, 0, 0); expect(s.cub.guide).toBe(0); run(s, TUNE.hand, 0, E); expect(s.cub.guide).toBe(1); });
+  it('has one helper at a time, and the first one goes on', () => { const s = atCub(); run(s, 10, 0, E); run(s, 10, E, E); expect(s.work.map((w) => w.by)).toEqual([1]); run(s, TUNE.calm - 11, E, E); expect(s.cub.guide).toBe(1);
+    // Both still hold the button: the cub stays with the one who calmed it, until the other asks anew.
+    run(s, TUNE.keep + 60, E, E); expect(s.cub.guide).toBe(1); run(s, 1, 0, 0); run(s, TUNE.hand, E, 0); expect(s.cub.guide).toBe(0); run(s, 1, 0, 0); run(s, 60, 0, E); expect(s.cub.guide).toBe(0); });
+  it('changes its guide only for someone who asks', () => { const s = atCub(); run(s, TUNE.calm, E); run(s, TUNE.keep, 0, 0); expect(s.cub.guide).toBe(0); run(s, TUNE.hand, 0, E); expect(s.cub.guide).toBe(1); });
   it('waits when its guide goes for good, and takes another', () => { const s = atCub(3); run(s, TUNE.calm, E); withdraw(s, 0); run(s, 30, 0, 0, 0); expect([s.cub.mode, s.cub.guide]).toEqual(['wait', -1]); run(s, TUNE.hand, 0, 0, E); expect(s.cub.guide).toBe(2); expect(s.over).toBe(false); });
   it('gets over wide water only with help', () => { let helped = 0; play(1, 2, (s) => { const w = s.work.find((o) => o.need === TUNE.boost); if (w) helped++; }); expect(helped).toBeGreaterThan(30); }, 30_000);
-  it('is lost when it freezes', () => { const s = atCub(); s.cub.warmth = 0.05; s.tick = 60 * 500; run(s, 200, 0, 0); expect(s.outcome).toBe('cub-lost'); });
+  it.each([1, 2, 3, 4])('comes home with one bear, with seed %i', (seed) => {
+    const s = newRescue(LOST_CUB, seed, 2), minds = s.bears.map(newCompanion); let gone = false;
+    while (!s.over) { const seen = s.seen ? s : { ...s, cub: null }; step(s, minds.map((m, n) => think(m, seen, n, [true, true]))); if (!gone && s.cub.guide >= 0) { gone = true; withdraw(s, s.cub.guide); } } expect(s.outcome).toBe('rescued');
+  }, 30_000);
+  it('is not left on ice that leads nowhere', () => {
+    for (const seed of [1, 2, 3]) {
+      const s = newRescue(LOST_CUB, seed, 1); s.seen = true; s.cub.mode = 'wait'; s.bears[0]!.z = -10; const f = s.field.floes.find((o) => !o.firm && !s.breaks.some((b) => b.id === o.id))! ?? s.field.floes[1]!; const last = s.breaks.at(-1)!.tick + 600;
+      // Everywhere in turn, as far as the breaks leave ice there.
+      Object.assign(s.cub.body, { x: f.x, z: f.z, on: f.id }); while (s.tick < last) { s.cub.warmth = s.warmth[0] = 100; step(s, [0]); } expect(solvable(s.field, s.cub.body.on, s.shore)).toBe(true);
+    }
+  }, 30_000);
+  it('does not freeze before anyone has found it, but does once it is led', () => { const s = newRescue(LOST_CUB, 3, 2); s.breaks = []; while (!s.over) step(s, [0, 0]); expect(s.outcome).toBe('too-late'); expect(s.cub.warmth).toBeGreaterThanOrEqual(TUNE.patient); }, 30_000);
+  it('goes on by itself once it is on the shore', () => { const s = atCub(); run(s, TUNE.calm, E); run(s, 1, 0); Object.assign(s.cub.body, { x: 0, z: -0.5, on: s.shore }); for (const [n, b] of s.bears.entries()) Object.assign(b, { x: 2 + n * 2, z: -1.6, on: s.shore }); run(s, 240, 0, 0); expect(s.outcome).toBe('rescued'); });
+  it('lands where it hops by itself', () => { for (const width of [1.2, 1.5, 1.7, 1.85]) { const s = atCub(1); run(s, TUNE.calm, E); const a = makeFloe(501, [-5, -5, 5, -5, 5, 5, -5, 5])!, b = makeFloe(502, [-5, 5 + width, 5, 5 + width, 5, 15 + width, -5, 15 + width])!; s.field = { floes: [{ ...a }, { ...b }, s.field.floes[0]!], rev: 9, nextId: 600, sway: 0, spread: 0 }; Object.assign(s.cub.body, { x: 0, z: 0, on: 501, vx: 0, vz: 0 }); Object.assign(s.bears[0]!, { x: 0, z: 11, on: 502 }); let wet = false; for (let n = 0; n < 500; n++) { s.cub.warmth = 90; step(s, [0]); wet ||= s.cub.body.mode === 'swim'; } expect([width, s.cub.body.on, wet]).toEqual([width, 502, false]); } });
+  it('is lost when it freezes', () => { const s = atCub(); run(s, TUNE.calm, E); run(s, 1, 0); s.cub.warmth = 0.05; s.tick = 60 * 500; run(s, 200, 0, 0); expect(s.outcome).toBe('cub-lost'); });
+});
+describe('someone who does nothing', () => {
+  it('is played by the computer after a while, so the mission still ends well, and takes over with any key', () => {
+    const m = MODE.start(3, [false, true], 9), bear = () => m.where(0).z; for (let n = 0; n < COUNTDOWN + TUNE.idle - 5; n++) m.step([0, 0]); const z = bear(); expect(m.minded!(0)).toBe(false); for (let n = 0; n < 600; n++) m.step([0, 0]); expect(m.minded!(0)).toBe(true); expect(bear()).not.toBe(z);
+    m.step([encode({ heading: 1 }), 0]); expect(m.minded!(0)).toBe(false); while (!m.over) m.step([0, 0]); expect((m.result() as { outcome: string }).outcome).toBe('rescued');
+  }, 30_000);
 });
 describe('bears', () => {
   const tired = () => { const s = atCub(); Object.assign(s.bears[1]!, { x: 400, z: 400, y: -0.42, mode: 'swim', on: 0, stamina: 0.05 }); run(s, 3, 0, 0); return s; };
@@ -53,6 +76,13 @@ describe('the end', () => {
   it('needs everyone who is still in', () => { const s = home(atCub(3)); Object.assign(s.bears[2]!, { x: 400, z: 400, y: -0.42, on: 0, mode: 'swim' }); run(s, 5, 0, 0, 0); expect(s.over).toBe(false); expect(s.cub.mode).toBe('safe'); withdraw(s, 2); expect(s.outcome).toBe('rescued'); });
   it('comes with the time', () => { const s = atCub(); s.tick = LOST_CUB.cap * 60 - 1; run(s, 1, 0, 0); expect(s.outcome).toBe('too-late'); });
   it('comes when nobody is left', () => { const s = atCub(); withdraw(s, 0); expect(s.over).toBe(false); withdraw(s, 1); expect(s.outcome).toBe('nobody-left'); });
+});
+it('replays from the keys alone', () => {
+  const s = newRescue(LOST_CUB, 103, 2), minds = s.bears.map(newCompanion), keys: number[][] = []; while (!s.over) { const seen = s.seen ? s : { ...s, cub: null }, k = minds.map((m, n) => think(m, seen, n, [true, true])); keys.push(k); step(s, k); }
+  const t = newRescue(LOST_CUB, 103, 2); for (const k of keys) step(t, k); expect(digest(packState(t))).toBe(digest(packState(s)));
+}, 30_000);
+it('lets a browser know that its bear stands still to help', () => {
+  const s = atCub(), go = encode({ heading: 1, act: true }); const w = unpack(s.tick, s.field.rev, structuredClone(packTopology(s)), structuredClone(packState({ ...s, seen: true }))); for (let n = 0; n < 12; n++) { step(s, [go, 0]); foresee(w, [go, 0]); } expect(Math.hypot(s.bears[0]!.x - w.bears[0]!.x, s.bears[0]!.z - w.bears[0]!.z)).toBeLessThan(0.02); expect(w.work).toEqual(s.work);
 });
 it('lets a browser play the same ticks ahead', () => {
   const s = newRescue(LOST_CUB, 3, 2), key = encode({ heading: 0.2 }); while (s.tick < 60) step(s, [key, 0]); const w = unpack(s.tick, s.field.rev, structuredClone(packTopology(s)), structuredClone(packState(s))); for (let n = 0; n < 12; n++) { step(s, [key, 0]); advance(w, [key, 0]); } s.bears.forEach((b, n) => expect(Math.hypot(b.x - w.bears[n]!.x, b.z - w.bears[n]!.z)).toBeLessThan(0.02));

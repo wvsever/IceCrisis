@@ -1,0 +1,244 @@
+{
+  "schemaVersion": 1,
+  "id": "polar-bear-cub",
+  "stage": "DEV",
+  "source": {
+    "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+    "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/master.blend",
+    "sha256": "a1d1396de468a63bbb8e7d9cbbafd9e2dc192b1bbbe4a920abec7576e12f67f4"
+  },
+  "runtime": {
+    "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+    "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/model.glb",
+    "sha256": "493f6f32ec488970f829a7ca326e3072f96830895c18e130dc12a90ecbc556ad"
+  },
+  "dependencies": [
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/assembly.json",
+      "sha256": "5a2d6a034b1502937709b8c85f3b2cbe1179888ed872b34b21422f86560e2ad6"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/candidate.json",
+      "sha256": "d762ba05c426bfc8ff764239cc9e99c9520f7b48e8a3de8b3ae39d86adec6f0e"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/combined-qualification.json",
+      "sha256": "7098b9b089bb5c9cd91ced41671527b9a4e757cefb1f4842b73b85344593a008"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/combined-review.json",
+      "sha256": "f63efa629a6004d80d9717893dce9909296d2990b82e3062dd604193818c748a"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/compatibility.json",
+      "sha256": "8e804b08df60b425fa6399ccb4b1993ebad9853cf62418f39778a3475bc74819"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/evidence/combined/face-cards-off.png",
+      "sha256": "ea52ea8b10e4e4343186173375602a2149926f4cf2bc901ca71610ce990a795b"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/evidence/combined/face-cards-on.png",
+      "sha256": "83f60ed7f7286cacfe22ca374e8487f099ce4f6f3c00b14d4ca472fad894c645"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/evidence/combined/face-clay.png",
+      "sha256": "ae19f48e3cabc0d45da6efc219631a665cf0f2c43cb70c0707d1631186813f02"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/evidence/winding-only/face-cards-off.png",
+      "sha256": "9d9220469a7957f5d7cfafd18d28056451e2ec12c586776eaa8209f1b3b482e2"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/evidence/winding-only/face-cards-on.png",
+      "sha256": "b7d59f0c8459a2fb96cac38215427cdc1786a4ce9f2356862d90f5183284c6c0"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/evidence/winding-only/face-clay.png",
+      "sha256": "fc7b97faa469daaf165563674db5ab6cc42796eef09b290db4e091d8491ca348"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/guard-review.json",
+      "sha256": "8323b51f0cb1f37cb9e6e6fed76f24f19dd5a5744bf1ad5035311371d71b92d9"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/levels.json",
+      "sha256": "3b3c923a2a3abe7cbd9556610947151fdd31a06d35f5b56c248aa56222d5bb3d"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/model.levels",
+      "sha256": "30b4d3642f036560bb3c0045f68a06e34d2ebe9c6c6c5b13f4fe4a32f522d990"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/qualification.json",
+      "sha256": "2b94c43f30324c2ae56dfdf31fee56c3a516aa7b81f3df93dc7dd30e92bdc3d8"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/registered-compatibility.json",
+      "sha256": "e43678ea6212113b76a267f6cd61170fac2b4905ba367077019ef7ccb699f24a"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/registration-inputs.json",
+      "sha256": "fc5d8d1fdd6f3d882c2f4a5ed8fe0fcd718383f7608ac243d5524b710febed10"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/winding-only-assembly.json",
+      "sha256": "82b8ebf55af4e550c63104459077098b97e7213f591298323285e7116c42d509"
+    },
+    {
+      "commit": "248ea3caa54f5d265006985cbcf69fddd80efd3c",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/winding-review.json",
+      "sha256": "7db10d8673dd4d0958a55fcf279ac0533ba3bd6284b0a1669ded2b9c893a8c9a"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/fr2-01-coat-integration-v1/review.py",
+      "sha256": "2c7ef905fe02c8b55acecbb6b7c12a1b1b4cae8efa18e89a1c0a933e495ff89b"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-02/torso-v2/adult_body_profile.py",
+      "sha256": "d662a28db03cf937e579fd2c6e44d65bc5e7407eb6269ac095745c2c5eb08801"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-03/head-v4/head_profile_v4.py",
+      "sha256": "11e506c5ec7736dc6fd971c38d0089e559ab0b41dfa5f0241ab195e187807cc1"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-05/limb-v1/limb_profile.py",
+      "sha256": "07ff96eaa2075bcbbf8400b6dcadf179f1488bdc31fd36a0c44f38e6f4def949"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-06/shoulder-weights-v1/shoulder_weights.py",
+      "sha256": "9beac53f08605bc36509d779488e565b343450c2a78af84e39d8a5811885c743"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/compact-regions-v3/length_profile.py",
+      "sha256": "93d340dd8c3d5f0a55c914a5836ccddf8e999ccbb9a34818ffb8451754334487"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/finer-cards-v2/card_profile.py",
+      "sha256": "5d58ae4de7864638e9f529786efe47d94797d4b76efa34eb181ef3fb78d224f9"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/groom-review-v1/build_review.py",
+      "sha256": "02d681409a45ab9d2f767046fbd79db6b2383b2442eb8dcc8d284056eb447c1e"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/groom-review-v1/groom_statistics.py",
+      "sha256": "95b7ebd1d75ba767afcfe200a490e025446e8ad3b7fe13c621bf1b6401b56dba"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/groom-review-v1/review_contract.py",
+      "sha256": "162dc112e0a4b10ec9d7e35054fb7c61a0516a692b0a3495eb7b6b76e14c479d"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/groom-review-v1/test_groom_statistics.py",
+      "sha256": "55a42f9ba4ca87e735f2cf4365340ae1328485bc886fbe9650d12c1a50493d30"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-relief-v4/build_review.py",
+      "sha256": "21c035f50aaf8dd4c11e193d24244d8a0b1140c5f21430c3ad790fa3dce75e68"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-relief-v4/guard_relief_profile.py",
+      "sha256": "77693a5b2c793116dddad4481edcf64c2cac19aff513ac5654b5ce6e5ab268eb"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-relief-v4/test_guard_relief_profile.py",
+      "sha256": "69d154f1a741ef45473a79cc25887a7eeeacf1130a2852f65d13a0d89e32775a"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-relief-v4/verify_review.py",
+      "sha256": "3f6b1cf558c7b3b6886a8ced43d4ece6fa47f156cf0c88ac16bfb0e721111d8a"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-winding-v5/build_winding.py",
+      "sha256": "1cb136353dd1b233f39a0e7be3eb0f2d1f1eb8df9df37a4bd6152df36f95fd6d"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-winding-v5/test_winding.py",
+      "sha256": "049c6d906ee4ddf984906d41efecf14f1d968d772befc6da6954728b5df40d19"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-winding-v5/verify_winding.py",
+      "sha256": "7fe168aa6b91e473d1f29cc5e3bed0e7497f6d7e51c3ca5a2d53ea86792001c7"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-winding-v5/winding_profile.py",
+      "sha256": "c1fccdaaa10e2845b75857e0ea265bf584b22bfcb86a14313c7f55da35d9f621"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-09/atlas-coverage-v1/atlas_coverage_profile.py",
+      "sha256": "ed32108a3b3a806e1b8a4442fe24e98cef7683d5fcba31a419e4023b4b8bd02b"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-09/atlas-coverage-v1/build_review.py",
+      "sha256": "6e4688ea4dd6726b63bad6aa7f3a3d7ae65f8d1961a9dc6278a622acbe1c8f14"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-09/atlas-coverage-v1/test_atlas_coverage_profile.py",
+      "sha256": "84e4fa562e54bd9556ee93beab7be8c7f39c32f7ad6a983ba59eab8aba94cf6b"
+    },
+    {
+      "commit": "db6134deba05133ba88de11af923a29cf07570ee",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-09/atlas-coverage-v1/verify_review.py",
+      "sha256": "d4f06e7a6b0e1323afde5fca297d3c2f7096ed8bd6d62328d75f8c666c7a65ef"
+    }
+  ],
+  "rigVersion": "PB-06 1.0.0; 37 joints",
+  "animationVersion": "PB-06 canonical ten clips; exact producer db6134deba05133ba88de11af923a29cf07570ee",
+  "exporter": "Blender 4.5.14 glTF exporter",
+  "author": "IceCrisis Arctic Leap Factory",
+  "license": "Proprietary - IceCrisis project",
+  "provenance": "Authored procedurally by games/arctic-leap/factory/producer; no third-party geometry, textures, recordings or generative-model output. Draft for independent artistic review. Exact qualified #841 run 52912673466 artifact 18308906124; prior DEV 51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d; winding-only pair unchanged interfaces; registered comparison review-required. Historical inputs and original image digests retained. DEV only.",
+  "commands": [
+    "Checkout db6134deba05133ba88de11af923a29cf07570ee; Blender 4.5.14 -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 -P games/arctic-leap/development/assets/polar-bear-cub/fr2-01-coat-integration-v1/review.py -- --head db6134deba05133ba88de11af923a29cf07570ee --variant combined --out /tmp/coat/combined",
+    "Same checkout: generate winding-only control; qualify via review.py --head db6134deba05133ba88de11af923a29cf07570ee --out /tmp/coat --blender /verified/blender",
+    "node games/arctic-leap/factory/derive_lods.cjs CANDIDATE_DIR OUTPUT_DIR; node games/arctic-leap/factory/derive_lods.cjs verify CANDIDATE_DIR OUTPUT_DIR"
+  ],
+  "changedRegions": [
+    "guard-relief-v4",
+    "guard-winding-v5",
+    "localized throat atlas coverage-v1; three coat images"
+  ],
+  "revision": "e2b7ec1689c2fe05ddf0c4c14af29b432ba9a34bcf201d95e37883db7dc19de9"
+}

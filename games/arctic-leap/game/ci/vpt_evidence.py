@@ -33,10 +33,15 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def read_bundle(archive, artifact, expected_backend, profile='targeted', suite='engine'):
+def read_bundle(archive, artifact, expected_backend, profile='targeted', suite='engine', *,
+                expected_checkout=None, expected_selection=None):
     """Metadata must originate from the authenticated Actions run artifact listing."""
     run = artifact["workflow_run"]
-    head = run["head_sha"]
+    workflow_head = run["head_sha"]
+    require(HEX40.fullmatch(workflow_head), "invalid workflow head")
+    head = expected_checkout if expected_checkout is not None else workflow_head
+    require(expected_selection is None or expected_checkout == expected_selection["gameCommit"],
+            "admitted game checkout mismatch")
     require(HEX40.fullmatch(head), "invalid checkout")
     require(type(artifact["id"]) is int and artifact["id"] > 0 and
             type(run["id"]) is int and run["id"] > 0, "invalid IDs")
@@ -114,6 +119,16 @@ def read_bundle(archive, artifact, expected_backend, profile='targeted', suite='
                     and HEX40.fullmatch(origin["selectionCommit"])
                     and receipt["stageManifestSha256"] == origin["stageManifestSha256"],
                     "staged identity mismatch")
+        if expected_selection is not None:
+            require(origin["stage"] == "DEV" and model.get("selectionCommit") == expected_selection["selectionCommit"]
+                    and origin["selectionCommit"] == expected_selection["selectionCommit"]
+                    and model["revision"] == expected_selection["revision"]
+                    and model["sha256"] == expected_selection["glbSha256"],
+                    "wrong admitted Frost selection")
+            for ledger in (receipt["assets"]["files"], receipt["runtimeAssets"]["sessions"][0]["files"]):
+                levels = [f for f in ledger if f["path"] == "models/polar-bear-cub.levels"]
+                require(len(levels) == 1 and levels[0]["sha256"] == expected_selection["levelsSha256"],
+                        "wrong or missing admitted levels bytes")
         require(settings["backend"] == expected_backend, "requested backend mismatch")
         loaded = [f for f in receipt["assets"]["files"] if f["path"] == "models/polar-bear-cub.glb"]
         require(len(loaded) == 1 and loaded[0]["sha256"] == model["sha256"], "observed model receipt mismatch")
@@ -168,7 +183,7 @@ def read_bundle(archive, artifact, expected_backend, profile='targeted', suite='
     manifest = dict(schemaVersion=1, scope=scope, repository=REPO,
                     captureProfile=profile, suite=suite, catalogueCase=case_scope,
                     catalogueLimitations=anatomy_index['limitations'] if anatomy_index else [],
-                    checkout=head, workflowRun=run["id"], runAttempt=attempt,
+                    checkout=head, workflowHead=workflow_head, workflowRun=run["id"], runAttempt=attempt,
                     artifactId=artifact["id"], artifactName=artifact["name"],
                     artifactExpiresAt=artifact["expires_at"], artifactDigest=artifact.get("digest"),
                     artifactUrl=f"https://github.com/{REPO}/actions/runs/{run['id']}/artifacts/{artifact['id']}",

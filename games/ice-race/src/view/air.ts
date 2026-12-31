@@ -8,6 +8,7 @@ import type { Course } from '../sim/track.ts';
 import { hazed, shownOf } from './film.ts';
 import { WIND } from './jets.ts';
 import { NOISE } from './noise.ts';
+import { oceanOf } from './ocean.ts';
 import { cloud, inPoint, litDrop, SHADE, whole } from './particles.ts';
 
 /** `on`: to measure what snow, sea smoke and drifts cost. */
@@ -52,8 +53,8 @@ export class Air {
   private readonly birds: InstancedMesh;
   private readonly flights: readonly Flight[];
 
-  /** `height`: of the land; well below zero over open water. */
-  constructor(flights: readonly Flight[], course: Course, height: (x: number, z: number) => number) {
+  /** `height`: of the land; well below zero over open water. Without a course there is no sea smoke and no drifting snow. */
+  constructor(flights: readonly Flight[], course?: Course, height?: (x: number, z: number) => number) {
     this.flights = flights; let seed = 23; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const skin = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75 }), birds = gull(), stand = referenceAttribute('instanceMatrix', 'mat4') as unknown as Node<'mat4'>;
     // A few strokes, then a glide on stiff wings. The hand follows the arm late, and it folds a little on the way up.
@@ -77,11 +78,11 @@ export class Air {
     this.root.add(cloud({ place: new InstancedBufferAttribute(at, 3) }, 4, {
       view, size: this.tall.mul(mix(0.045, 0.03, crystal)).div(max(float(0.5), view.z.negate())).clamp(1, 7), colour: shownOf(vec3(...SHADE).add(light).mul(flash.mul(2).add(1)) as Node<'vec3'>).toVarying(), alpha: whole(smoothstep(1.5, 4, d).mul(mix(0.5, flash.mul(0.8).add(0.12), crystal)).mul(float(1).sub(smoothstep(14, 22, d)))).mul(float(1).sub(r.mul(2))),
     }));
-    this.root.add(this.wisps(course, height, random));
+    if (course && height) this.root.add(this.wisps(course, height, random));
   }
 
   /** Sea smoke that creeps over the open water far away, and snow that gusts blow low over the banks. */
-  private wisps({ bank, LENGTH, pointAt }: Course, height: (x: number, z: number) => number, random: () => number) {
+  private wisps({ bank, LENGTH, pointAt, sea: waves, open }: Course, height: (x: number, z: number) => number, random: () => number) {
     const SEA = 130, SNOW = 170, PATH = 11, from: number[] = [], kind: number[] = [], way = Math.hypot(...WIND), wx = WIND[0] / way, wz = WIND[1] / way;
     for (let n = 0, sea = 0, snow = 0; n < 5000 && sea + snow < SEA + SNOW; n++) {
       const wet = sea < SEA && (snow >= SNOW || n % 2 === 0), s = random() * LENGTH, side = random() < 0.5 ? 1 : -1, edge = bank(s, side).edge, p = pointAt(s, side * (wet ? edge * random() * 1.3 : edge + 3 + random() * 24)), chance = random(), size = 0.6 + random() * 0.7;
@@ -89,14 +90,14 @@ export class Air {
       // Smoke needs water all along its way, and drifting snow a bank without a steep step.
       if (wet ? Math.max(a, m, b) > -1 : Math.min(a, m, b) < 0.4 || Math.abs(a - m) + Math.abs(m - b) > 1.6) continue;
       if (wet) sea++; else snow++;
-      from.push(p.x, wet ? 0 : a, p.z); kind.push(wet ? 1 : 0, chance, size, wet ? 0 : b);
+      from.push(p.x, wet ? 0 : a, p.z); kind.push(wet ? 1 : 0, chance, size, wet ? (open?.(p.x, p.z) ?? 1) : b);
     }
     const g = new InstancedBufferGeometry(); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
     g.setAttribute('begin', new InstancedBufferAttribute(new Float32Array(from), 3)); g.setAttribute('wisp', new InstancedBufferAttribute(new Float32Array(kind), 4)); g.instanceCount = from.length / 3;
     const m = new NodeMaterial(); m.name = 'Sea smoke and drifting snow'; m.transparent = true; m.depthWrite = m.fog = false; m.side = DoubleSide;
     const start = attribute<'vec3'>('begin', 'vec3'), k = attribute<'vec4'>('wisp', 'vec4'), sea = k.x.greaterThan(0.5), q = positionGeometry, turn = this.time.mul(select(sea, 0.11, 0.16)).add(k.y);
     // A gust passes in a third of its turn; the rest of the time the snow lies still.
-    const part = select(sea, fract(turn), fract(turn).mul(3)), t = min(part, 1), middle = start.add(vec3(t.sub(0.5).mul(PATH * wx), select(sea, 0, k.w.sub(start.y).mul(t)), t.sub(0.5).mul(PATH * wz))), ahead = middle.sub(cameraPosition), far = length(ahead);
+    const part = select(sea, fract(turn), fract(turn).mul(3)), t = min(part, 1), middle = start.add(vec3(t.sub(0.5).mul(PATH * wx), select(sea, waves ? oceanOf(waves)(start.xz.add(vec2(PATH * wx, PATH * wz).mul(t.sub(0.5)))).x.mul(k.w) : 0, k.w.sub(start.y).mul(t)), t.sub(0.5).mul(PATH * wz))), ahead = middle.sub(cameraPosition), far = length(ahead);
     const across = normalize(cross(ahead, vec3(0, 1, 0))), long = k.z.mul(select(sea, 9, 5.5)), high = k.z.mul(select(sea, 2.1, 0.9)).mul(t.mul(0.5).add(0.75));
     // They are thin upright pictures, so from high above they are left out.
     const strong = smoothstep(0.17, 0.36, ahead.y.negate().div(far)).oneMinus().mul(sin(t.mul(Math.PI)).mul(select(sea, smoothstep(12, 34, far).mul(smoothstep(130, 210, far).oneMinus()).mul(1.1), smoothstep(7, 16, far).mul(smoothstep(70, 120, far).oneMinus()).mul(1.6)))), much = varying(strong), light = varying(shownOf(vec3(...SHADE).add(litDrop(normalize(ahead) as Node<'vec3'>).mul(0.8)) as Node<'vec3'>));

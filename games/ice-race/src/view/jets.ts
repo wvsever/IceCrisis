@@ -12,5 +12,5 @@ export interface Jet {
   /** Speed to the side, and up. */ ox?: number; oz?: number; up?: number; /** Speed in a ring to all sides, in place of that to the side. */ ring?: number;
   /** Half of them go the other way, this far apart from the middle. */ apart?: number;
   /** How much the speeds differ. */ loose?: number;
-  size: number; /** Seconds. */ life: number; /** Height of the water; drops end there. */ floor?: number;
+  size: number; /** Seconds. */ life: number; /** Height of the water here, if it is known already; `y` counts from zero and not from this. */ floor?: number;
 }

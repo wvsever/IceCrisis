@@ -8,7 +8,7 @@ const requested = process.env.GPU_CI_BACKEND;
 test('GPU-07 all pooled effect passes render on the actual requested backend', async ({ page, browser }, info) => {
   const outDir = await mkdtemp(join(tmpdir(), 'arctic-effects-'));
   let server, status;
-  const errors = [], external = [], frames = [], nativeSnowfallFrames = [], nativeBurstFrames = [];
+  const errors = [], external = [], frames = [], nativeSnowfallFrames = [], nativeBurstFrames = [], nativeWeatherFrames = [];
   try {
     await build({ configFile: false, publicDir: false, base: '/', build: {
       outDir, target: 'es2022', rollupOptions: { input: resolve('gpu-ci/fixtures/effects-runtime.html') },
@@ -30,7 +30,7 @@ test('GPU-07 all pooled effect passes render on the actual requested backend', a
       const result = await page.evaluate(({ pass, time, phase, fullCapacity }) => window.drawEffects(pass, time, phase, fullCapacity), { pass, time, phase, fullCapacity });
       // Only comparable shared-pool frames belong in the cross-backend projection.
       // Preserve native-only captures in the same exact-head witness separately.
-      (result.nativeBursts ? nativeBurstFrames : result.nativeSnowfall === null ? frames : nativeSnowfallFrames).push(result);
+      (result.nativeWeather ? nativeWeatherFrames : result.nativeBursts ? nativeBurstFrames : result.nativeSnowfall === null ? frames : nativeSnowfallFrames).push(result);
       expect(result.actual).toBe(requested);
       expect(result.draws, JSON.stringify(result)).toBeGreaterThan(0);
       expect(result.changed, JSON.stringify(result)).toBeGreaterThan(0);
@@ -136,19 +136,43 @@ test('GPU-07 all pooled effect passes render on the actual requested backend', a
       expect(empty.changed).toBe(0);
       expect(empty.submittedInstances).toBe(0);
       expect(await page.evaluate(() => window.inspectNativeBursts())).toMatchObject({ occupied: 0, allZero: true });
+      const weatherInit = await page.evaluate(() => window.enableNativeWeather());
+      expect(weatherInit).toMatchObject({ resourceCount: 3, reservedBytes: 600 * 16 + 400 * 64 + 240 * 16, uncapturedErrors: 0 });
+      const calm = await draw('snowfall', 1.55, 'ar10-weather-calm');
+      await page.evaluate(() => window.setStormSeverity(1));
+      const storm = await draw('snowfall', 1.55, 'ar10-weather-storm');
+      expect(storm.hash).not.toBe(calm.hash);
+      expect(storm.nativeWeather.severity).toBe(1);
+      const drift = await draw('spindrift', 1.55, 'ar10-spindrift');
+      expect(drift.submittedInstances).toBe(240);
+      const support = await page.evaluate(() => window.inspectSpindrift(1.55));
+      expect(support).toMatchObject({ outside: 0, finite: true, bytes: 3840 });
+      expect(support.active).toBeGreaterThan(0);
+      const pausedDrift = await draw('spindrift', 1.55, 'ar10-spindrift-paused');
+      expect(pausedDrift.hash).toBe(drift.hash);
+      expect(pausedDrift.nativeSnowfall.tslDispatches).toBe(drift.nativeSnowfall.tslDispatches);
+      const laterDrift = await draw('spindrift', 2.75, 'ar10-spindrift-later');
+      expect(laterDrift.hash).not.toBe(drift.hash);
+      await page.evaluate(() => window.replayEffects());
+      const replayDrift = await draw('spindrift', 1.55, 'ar10-spindrift-replay');
+      expect(replayDrift.hash).toBe(drift.hash);
+      expect(replayDrift.nativeSnowfall.reservedBytes).toBe(weatherInit.reservedBytes);
+      await page.evaluate(() => window.resetNativeWeather());
+      expect(await page.evaluate(() => window.inspectSpindrift(0))).toMatchObject({ active: 0, outside: 0, finite: true });
     } else {
       expect(first.nativeSnowfall).toBeNull();
       await expect(page.evaluate(() => window.enableComputeSnowfall())).rejects.toThrow('Native snowfall requires');
     }
     expect(nativeSnowfallFrames).toHaveLength(requested === 'webgpu' ? 5 : 0);
     expect(nativeBurstFrames).toHaveLength(requested === 'webgpu' ? 5 : 0);
+    expect(nativeWeatherFrames).toHaveLength(requested === 'webgpu' ? 6 : 0);
     expect(frames.every(frame => frame.nativeSnowfall === null)).toBe(true);
     await page.evaluate(() => { window.disposeEffects(); window.disposeEffects(); });
     await expect(page.locator('canvas')).toHaveCount(0);
     expect(errors).toEqual([]);
     expect(external).toEqual([]);
   } finally {
-    const report = { head: process.env.HEAD_SHA ?? null, browser: browser.version(), requested, status, frames, nativeSnowfallFrames, nativeBurstFrames, errors, external,
+    const report = { head: process.env.HEAD_SHA ?? null, browser: browser.version(), requested, status, frames, nativeSnowfallFrames, nativeBurstFrames, nativeWeatherFrames, errors, external,
       environment: 'software CI, isolated shared Effects runtime, not integrated gameplay or hardware performance' };
     await writeFile(info.outputPath('effects-runtime.json'), JSON.stringify(report, null, 2));
     await info.attach('effects-runtime-witness', { body: JSON.stringify(report), contentType: 'application/json' });
