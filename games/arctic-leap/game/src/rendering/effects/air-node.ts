@@ -1,11 +1,12 @@
-import { DoubleSide } from 'three';
+import { Color, DoubleSide } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   attribute, cameraProjectionMatrix, cameraViewMatrix, float, max, mix, positionGeometry,
   smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { DAYLIGHT, speckLight, underSky, type LightProfile } from '../light';
-import type { FoamSurfaceNode } from './foam-node';
+import { DAYLIGHT, markShare, speckLight, underSky, type LightProfile } from '../light';
+import { coverStrength, groundLight } from '../picture-mix';
+import { mixedCoverNode, type FoamSurfaceNode } from './foam-node';
 import type { EffectUniforms } from './materials';
 import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
 import { WIND_ALONG, WIND_CROSS } from './snowfall-wind';
@@ -20,7 +21,7 @@ export function airNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamSur
   const origin = uniform(uniforms.uWaterOrigin.value);
   const pixels = uniform(uniforms.uPixels.value);
   const material = new MeshBasicNodeMaterial({
-    transparent: true, depthWrite: false, side: DoubleSide, fog: false, alphaTest: 0.004,
+    transparent: true, depthWrite: false, side: DoubleSide, fog: false, alphaTest: 0.001,
   });
   const from = attribute(EFFECT_ORIGIN_ATTRIBUTE, 'vec4'), go = attribute('go', 'vec4');
   const look = attribute('look', 'vec4'), more = attribute('more', 'vec4');
@@ -96,7 +97,11 @@ export function airNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamSur
   const sprayMask = step(2.5, vKind).mul(float(1).sub(step(3.5, vKind)));
   const tear = mix(float(1), smoothstep(torn.sub(0.10), torn.add(0.10), net.add(shape.mul(0.22))), sprayMask);
   const groundFade = mix(float(1), smoothstep(0, 0.14, varying(high)), step(1.5, vKind));
-  material.opacityNode = shape.mul(varying(opacity)).mul(tear).mul(groundFade);
+  // Water in the air is seen against water, and breath against what lies further away. Mixed as light they would be much too dense.
+  // Snow and drips over ice are as bright as what lies behind them, which makes no difference.
+  const share = markShare(light), speck = new Color(...speckLight(light)).multiplyScalar(0.95), sea = groundLight('water', share);
+  const strength = varying(mix(mix(float(1), float(coverStrength(speck, sea.steep, share)), waterMask), float(coverStrength(speck, sea.flat, share)), breath));
+  material.opacityNode = mixedCoverNode(shape.mul(varying(opacity)).mul(tear).mul(groundFade), strength);
 
   return {
     material,

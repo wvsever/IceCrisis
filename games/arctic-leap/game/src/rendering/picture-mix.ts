@@ -26,3 +26,8 @@ const NIGHT = { snow: both(lightOf(0x7791a2)), water: { steep: lightOf(0x040e1b)
 export const LOOK = { flat: 0.12, steep: 0.34 } as const;
 /** `share` is that of `markShare`: only the night takes something away. */
 export const groundLight = (ground: Ground, share: number): GroundLight => (share < 1 ? NIGHT : DAY)[ground];
+
+/** For something bright and nearly white in front of a darker ground, such as spray, a weaker cover is enough to look mixed like picture colours, and its
+ * own colour stays right in front of anything else. This is the strength against the ground that it needs, for `mixedCover`. `color` is in the light of the scene. */
+export const coverStrength = (color: Color, ground: Color, share: number) => (1 + SHOWN.bend * ground.g) / (1 + SHOWN.bend * color.g / share);
+export const mixedCover = (cover: number, strength: number) => cover * strength / (1 - cover + cover * strength);

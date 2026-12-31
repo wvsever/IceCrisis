@@ -1,7 +1,7 @@
 import { Color, type Mesh } from 'three';
 import { expect, test, vi } from 'vitest';
 import { MARK_LIGHT } from '../src/rendering/cue-light';
-import { groundLight, lightBehind, shownLight } from '../src/rendering/picture-mix';
+import { coverStrength, groundLight, lightBehind, mixedCover, shownLight } from '../src/rendering/picture-mix';
 import { Cues } from '../src/rendering/cues';
 import { filmHighlightShoulder } from '../src/rendering/film';
 import { DAYLIGHT } from '../src/rendering/light';
@@ -58,5 +58,16 @@ test('every node mark is told what it lies on', () => {
     // The bear hides it.
     expect(through![5]).toBe(groundLight('snow', share));
     cues.dispose();
+  }
+});
+
+test('spray over water covers as much of the picture as in WebGL', () => {
+  for (const share of [1, 0.4]) {
+    const white = new Color(0.8, 0.8, 0.8), ground = groundLight('water', share).steep, strength = coverStrength(white, ground, share);
+    const behind = shownLight(ground.g), own = shownLight(white.g / share);
+    for (const cover of [0, 0.1, 0.3, 0.6, 1]) {
+      const weaker = mixedCover(cover, strength), seen = shownLight(ground.g * (1 - weaker) + white.g / share * weaker);
+      expect(seen).toBeCloseTo(behind + (own - behind) * cover, 6);
+    }
   }
 });
