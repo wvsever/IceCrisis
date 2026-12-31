@@ -1,4 +1,4 @@
-import { DirectionalLight, Group, HemisphereLight, Mesh, type Object3D, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, SphereGeometry, Vector3 } from 'three';
+import { DirectionalLight, Group, HemisphereLight, Mesh, type Object3D, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
 import { vec3 } from 'three/tsl';
 import { type Node, PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
 import { NOISE } from '../../../arctic-engine/tsl/noise.ts';
@@ -10,6 +10,7 @@ import { Heights } from '../../../arctic-engine/effects/heights.ts';
 import { Snow } from '../../../arctic-engine/effects/snowfall.ts';
 import type { Models } from './assets.ts';
 import { finished, grey, hazeAt, toSun } from './finish.ts';
+import { landAndSea, seeFar } from '../../../arctic-engine/land/landscape.ts';
 import { IceView, SHADE } from '../../../arctic-engine/ice/floes.ts';
 import { Sea } from './sea.ts';
 import { FINE, reflections } from './reflection.ts';
@@ -49,8 +50,7 @@ export class Stage {
   }
   /** Real land up to the horizon, in place of the icebergs. The sea then reaches further too, and the air is clear. */
   wide(land: Object3D, camera: PerspectiveCamera) {
-    this.scenery.clear(); this.scenery.add(land); sight.land = true; const far = new Mesh(new RingGeometry(690, 13_000, 96, 6), this.sea.material); far.rotation.x = -Math.PI / 2; far.position.y = -0.2; this.scenery.add(far);
-    this.dome.scale.setScalar(16); camera.near = 0.2; camera.far = 16_000; camera.updateProjectionMatrix();
+    this.scenery.clear(); this.scenery.add(...landAndSea(land, this.water.material)); sight.land = true; this.dome.scale.setScalar(16); seeFar(camera);
   }
   /** `storm` is 0 to 1. */
   update(seconds: number, passed: number, camera: PerspectiveCamera, focus: Vector3, storm: number, quality: number) {
