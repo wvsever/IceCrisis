@@ -8,7 +8,9 @@ import sys
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[2]
+sys.path.insert(0, str(HERE))  # Blender does not add the folder of the script.
+from factory_paths import ROOT as REPO
+
 LANE = REPO / "games/arctic-leap/development/assets/polar-bear-cub"
 COMPONENTS = [
     LANE / "pb-02/torso-v2/adult_body_profile.py",

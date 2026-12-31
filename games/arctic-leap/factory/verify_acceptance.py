@@ -12,8 +12,9 @@ import re
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2] / "tools"))
+from factory_paths import FACTORY_PATH, ROOT
+
+sys.path.insert(0, str(ROOT / "tools"))
 from publish_artwork import API, token, tree_entry
 from transfer_binary import git_blob_sha
 
@@ -189,7 +190,7 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir, autho
     base_commit = api.get("git/commits/" + base)
     need(base_commit["sha"] == base, "Base commit identity mismatch")
     base_tree = base_commit["tree"]["sha"]
-    inventory_raw = blob(api, base_tree, "games/arctic-leap/factory/manifest.json", 65536)
+    inventory_raw = blob(api, base_tree, FACTORY_PATH + "/manifest.json", 65536)
     inventory = strict_json(inventory_raw)
     specs = [s for s in inventory["assets"] if s["id"] == asset and s["kind"] in {"model", "material", "effect", "audio", "ui"}]
     need(len(specs) == 1 and ID.fullmatch(specs[0]["category"]), "Unsupported asset contract")
@@ -251,7 +252,7 @@ def main():
     api = API(REPO, token())
     info = api.get("pulls/" + str(args.pr))
     base_tree = api.get("git/commits/" + info["base"]["sha"])["tree"]["sha"]
-    manifest = blob(api, base_tree, "games/arctic-leap/factory/manifest.json", 65536)
+    manifest = blob(api, base_tree, FACTORY_PATH + "/manifest.json", 65536)
     authority = Authority(args.authority_db, manifest, load_policy(policy)["producerIds"], api)
     result = verify(api, args.pr, args.head, args.asset, args.revision, args.gate, policy, args.evidence, authority)
     print(json.dumps(result, indent=2))

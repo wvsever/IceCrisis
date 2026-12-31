@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import time
 
+from factory_paths import FACTORY_PATH
 import runtime_preview as preview
 from rigged_lifecycle import blender_run, candidate
 from source_verify_glb import (verify_inverse_binds, mutation_regressions,
@@ -437,7 +438,7 @@ def main():
     args = parser.parse_args()
     require(bool(args.asset) == bool(args.revision), "Specify asset and revision together")
     source = preview.GitSource(args.head)
-    require(not source.git("status", "--porcelain", "--untracked-files=no", "--", "games/arctic-leap/factory").strip(),
+    require(not source.git("status", "--porcelain", "--untracked-files=no", "--", FACTORY_PATH).strip(),
             "Modified trusted Factory checkout")
     require(not args.out.resolve().is_relative_to(preview.ROOT), "Output must remain outside repository")
     if args.asset:

@@ -11,8 +11,8 @@ import sys
 import zlib
 from contact_metrics import read_contacts
 from anatomical_regions import read_anatomy
+from factory_paths import ASSETS, FACTORY
 
-ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = Path(__file__).with_name("visual_render.py")
 
 
@@ -246,7 +246,7 @@ def main():
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
     report = json.loads(args.structural.read_text())
-    actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=FACTORY, text=True).strip()
     require(report["head"] == args.head == actual and not report["findings"],
             "Structural report does not authorize preview of this exact head")
     candidates = [c for c in report["validated"] if c.get("kind", "model") == "model"]
@@ -256,7 +256,7 @@ def main():
     require(estimated <= 240, "Visual batch exceeds 240 render frames; split candidate PR")
     require(sum(math.ceil(d * 24) + 1 for c in candidates for d in c["metrics"]["clips"].values()) <= 6000,
             "Visual batch exceeds 6000 motion samples; split candidate PR")
-    manifest = json.loads((ROOT / "factory" / "manifest.json").read_text())
+    manifest = json.loads((FACTORY / "manifest.json").read_text())
     specs = {a["id"]: a for a in manifest["assets"]}
     extents = {}
     for c in candidates:
@@ -336,7 +336,7 @@ def main():
     for c in candidates:
         spec = specs[c["id"]]
         revision = c["revision"]
-        folder = ROOT / "candidates" / spec["category"] / c["id"] / revision
+        folder = ASSETS / "candidates" / spec["category"] / c["id"] / revision
         meta = json.loads((folder / "candidate.json").read_text())
         require(meta["id"] == c["id"] and meta["revision"] == revision, "Candidate identity mismatch")
         glb = folder / meta["runtime"]["path"]

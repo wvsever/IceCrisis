@@ -11,10 +11,11 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from factory_paths import FACTORY_PATH, ROOT
+
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
 PREFIX = "games/arctic-leap/candidates/"
-INVENTORY = "games/arctic-leap/factory/manifest.json"
+INVENTORY = FACTORY_PATH + "/manifest.json"
 SHA = re.compile(r"[a-f0-9]{40}")
 HEX = re.compile(r"[a-f0-9]{64}")
 ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -428,7 +429,7 @@ def main():
         print(summary(m))
         return
     source = GitSource(args.head)
-    require(not source.git("status", "--porcelain", "--untracked-files=no", "--", "games/arctic-leap/factory").strip(), "Modified factory checkout")
+    require(not source.git("status", "--porcelain", "--untracked-files=no", "--", FACTORY_PATH).strip(), "Modified factory checkout")
     if args.mode == "verify-rebuild":
         print(summary(verify_rebuild(args.package, args.manifest_sha256, source)))
         return

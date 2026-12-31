@@ -10,7 +10,7 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const specOf=id=>manifest.assets.find(a=>a.id===id);
 const descriptor=(id,bytes,origin='center')=>({id,revision:'a'.repeat(64),origin,source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(bytes)}});
 const input=levelsFixture(),spec=specOf('ice-floe-a'),floe=descriptor('ice-floe-a',input);
-const game=(id,type)=>fs.readFileSync(path.join(__dirname,'../game/public/models',id+'.'+type));
+const game=(id,type)=>fs.readFileSync(path.join(require('./factory_paths.cjs').ASSETS,'game/public/models',id+'.'+type));
 
 test('levels are deterministic, within their limits, and leave the source alone',async()=>{
   const before=Buffer.from(input),{bytes,report}=await deriveLevels(input,spec,floe);

@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import time
 
+from factory_paths import FACTORY_PATH
 import runtime_preview as preview
 from rigged_lifecycle import blender_run, candidate
 from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
@@ -243,7 +244,7 @@ def main():
     p.add_argument("--landmarks",type=Path,help="Explicit runtime-bound reviewer mapping JSON")
     args=p.parse_args()
     source=preview.GitSource(args.head)
-    require(not source.git("status","--porcelain","--untracked-files=no","--","games/arctic-leap/factory").strip(),"Modified Factory checkout")
+    require(not source.git("status","--porcelain","--untracked-files=no","--",FACTORY_PATH).strip(),"Modified Factory checkout")
     require(not args.out.resolve().is_relative_to(preview.ROOT),"Output must remain outside repository")
     if args.selection:
         require(args.selection.stat().st_size<=65536,"Selection byte limit")

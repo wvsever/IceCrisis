@@ -6,7 +6,7 @@ const {execFileSync}=require('node:child_process');
 const n=require('./nonmodel.cjs');
 const loudness=require('./audio_loudness.cjs');
 const manifest=require('./manifest.json');
-const ROOT=path.resolve(__dirname,'..');
+const ROOT=require('./factory_paths.cjs').ASSETS;
 const limits={bytes:128*1024*1024,pixels:64*1024*1024,samples:24*1024*1024,atlasColorPixels:16*1024*1024,...loudness.budgets()};
 function check(ok,msg){if(!ok)throw new Error(msg);}
 function budget(){return {...limits};}

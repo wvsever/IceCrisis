@@ -11,14 +11,14 @@ import sys
 import tempfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
+from factory_paths import FACTORY as HERE, FACTORY_PATH, ROOT
+
 sys.path.insert(0, str(ROOT / "tools"))
 from publish_artwork import API, token, optional_ref, verify_blob, verify_commit
 from transfer_binary import metadata, payload
 
 PREFIX = "games/arctic-leap/candidates/"
-MANIFEST = "games/arctic-leap/factory/manifest.json"
+MANIFEST = FACTORY_PATH + "/manifest.json"
 MAX_FILE = 50 * 1024 * 1024
 MAX_TOTAL = 250 * 1024 * 1024
 MAX_REVISIONS = 32
