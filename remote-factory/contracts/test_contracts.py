@@ -1,0 +1,90 @@
+"""Contract fixtures only; no GitHub calls or live execution."""
+import copy
+import json
+import unittest
+
+from jsonschema import ValidationError
+
+from validate import ROOT, REGISTRY, MAX_REQUEST_BYTES, validate_request, validate_response
+
+
+class Contracts(unittest.TestCase):
+    def setUp(self):
+        self.raw = (ROOT / "examples/visual-capture.request.json").read_bytes()
+        self.req = json.loads(self.raw)
+        self.branch = "remote-factory/requests/" + self.req["sessionId"]
+        self.path = "factory-requests/" + self.req["requestId"] + ".json"
+
+    def check(self, req):
+        return validate_request(json.dumps(req).encode(), self.branch, self.path)
+
+    def test_canonical_identity(self):
+        request, digest = validate_request(self.raw, self.branch, self.path)
+        self.assertEqual(self.check(request)[1], digest)
+        self.assertEqual(len(digest), 64)
+
+    def test_exact_selection(self):
+        self.req["parameters"]["selection"] = {
+            "gameCommit": "a" * 40, "selectionCommit": "b" * 40, "revision": "c" * 64
+        }
+        self.check(self.req)
+        del self.req["parameters"]["selection"]["revision"]
+        with self.assertRaises(ValidationError):
+            self.check(self.req)
+
+    def test_invalid_inputs(self):
+        for key, value in (("stage", "PRD"), ("backend", "webgpu"), ("model", "legacy"),
+                           ("profile", "all"), ("command", "echo bad")):
+            with self.subTest(key=key):
+                req = copy.deepcopy(self.req)
+                req["parameters"][key] = value
+                with self.assertRaises(ValidationError):
+                    self.check(req)
+        for key, value in (("operation", "game.build"), ("createdAt", "2026-02-30T00:00:00Z"),
+                           ("baseCommit", "main"), ("schemaVersion", "2.0.0")):
+            with self.subTest(key=key):
+                req = dict(self.req, **{key: value})
+                with self.assertRaises(ValidationError):
+                    self.check(req)
+
+    def test_transport(self):
+        for raw, branch, path in (
+            (self.raw, "main", self.path),
+            (self.raw, self.branch, "factory-requests/other.json"),
+            (b'{"a":1,"a":2}', self.branch, self.path),
+            (b" " * (MAX_REQUEST_BYTES + 1), self.branch, self.path),
+            (b"\xff", self.branch, self.path),
+        ):
+            with self.assertRaises(ValueError):
+                validate_request(raw, branch, path)
+
+    def test_registry_disabled(self):
+        entry = REGISTRY["operations"]["visual.capture"]
+        self.assertEqual(entry["activation"], "disabled-until-owner-approval-and-live-qualification")
+        self.assertEqual(entry["fixedInputs"]["model_stage"], "DEV")
+        self.assertEqual(entry["fixedInputs"]["backend"], "both")
+        self.assertEqual(entry["fixedInputs"]["catalogue_slice"], "adult-dev-initial")
+
+    def test_receipt_requires_verified_success(self):
+        _, digest = self.check(self.req)
+        receipt = {
+            "schemaVersion": "1.0.0", "requestId": self.req["requestId"],
+            "sessionId": self.req["sessionId"], "operation": "visual.capture",
+            "requestSha256": digest, "actor": None, "parameters": self.req["parameters"],
+            "resolved": None, "status": "REQUESTED", "createdAt": self.req["createdAt"],
+            "updatedAt": self.req["createdAt"], "sequence": 0, "runs": [],
+            "artifacts": [], "errors": [], "limitations": [], "evidence": None
+        }
+        validate_response(receipt)
+        receipt["status"] = "SUCCEEDED"
+        with self.assertRaises(ValidationError):
+            validate_response(receipt)
+        receipt["status"] = "REJECTED"
+        with self.assertRaises(ValidationError):
+            validate_response(receipt)
+        receipt["errors"] = [{"code": "INVALID_SELECTION", "message": "Selection refused"}]
+        validate_response(receipt)
+
+
+if __name__ == "__main__":
+    unittest.main()

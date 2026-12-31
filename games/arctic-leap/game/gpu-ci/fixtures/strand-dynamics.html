@@ -1,0 +1,75 @@
+<!doctype html><meta charset="utf-8"><title>AR-03 compute-to-ribbon witness</title><link rel="icon" href="data:,"><body style="margin:0"><script type="module">
+import { BufferAttribute, Mesh, PerspectiveCamera, Scene, SphereGeometry, DoubleSide } from 'three';
+import { MeshBasicNodeMaterial, RenderTarget } from 'three/webgpu';
+import { attribute, mix, vec3 } from 'three/tsl';
+import { sampleStrandRoots } from '../../src/rendering/strand-roots.ts';
+import { strandRibbons, strandPrefix } from '../../src/rendering/strand-ribbons.ts';
+import { dynamicStrandPosition } from '../../src/rendering/strand-dynamics-node.ts';
+import { NativeFurGuides } from '../../src/rendering/fur-motion-compute.ts';
+import { FurMotionHistory } from '../../src/rendering/fur-motion.ts';
+import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
+
+async function start() {
+  const opened = await WebGPUGraphics.openForGame();
+  if (opened.status !== 'ready') throw Error('Native session: ' + opened.status);
+  const session = opened.session, { nodes: renderer, device } = session;
+  const compute = session.computeArchitecture(4096);
+  const guides = new NativeFurGuides(compute, 'ar03-ribbon-guides', new FurMotionHistory().snapshot());
+  const dynamic = dynamicStrandPosition(guides);
+  const width = 400, height = 300;
+  renderer.setPixelRatio(1); renderer.setSize(width, height);
+  renderer.setClearColor(0x243b52); renderer.info.autoReset = false;
+  const target = new RenderTarget(width, height);
+  const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height; document.body.append(canvas);
+  const ctx = canvas.getContext('2d');
+  const skin = new SphereGeometry(.12, 32, 24), normal = skin.getAttribute('normal'), xy = [], zw = [];
+  for (let i = 0; i < normal.count; i++) {
+    const x = normal.getX(i), y = normal.getY(i), z = normal.getZ(i), length = y < -.45 ? 0 : .025;
+    xy.push(x * length, y * length); zw.push(z * length, 0);
+  }
+  skin.setAttribute('uv1', new BufferAttribute(new Float32Array(xy), 2));
+  skin.setAttribute('uv2', new BufferAttribute(new Float32Array(zw), 2));
+  const roots = sampleStrandRoots(skin, 5000, 1907), ribbons = strandRibbons(roots);
+  const scene = new Scene(), base = new MeshBasicNodeMaterial({ color: 0x9a8b78 });
+  scene.add(new Mesh(skin, base));
+  const material = new MeshBasicNodeMaterial({ side: DoubleSide });
+  material.positionNode = dynamic.position;
+  material.colorNode = mix(vec3(.82,.76,.65), vec3(.99,.97,.90), attribute('strandDetail','vec2').y);
+  const strands = new Mesh(ribbons.geometry, material); strands.frustumCulled = false; scene.add(strands);
+  const camera = new PerspectiveCamera(38,width/height,.01,2); camera.position.set(.22,.12,.43); camera.lookAt(0,0,0);
+  camera.coordinateSystem = renderer.coordinateSystem; camera.updateProjectionMatrix();
+  const errors = [];
+  device.addEventListener('uncapturederror', e => errors.push(e.error.message));
+
+  window.advanceGuides = (end, sign) => {
+    for (let tick = guides.committedTick + 1; tick <= end; tick++)
+      if (!guides.advance(tick, { short: [.06 * sign, 0], long: [.17 * sign, 0], shortRate: 16, longRate: 8 }))
+        throw Error('Rejected guide tick ' + tick);
+    return compute.snapshot();
+  };
+  window.drawDynamics = async (input, count = 5000) => {
+    dynamic.setFrame(input); strandPrefix(ribbons, count);
+    device.pushErrorScope('validation');
+    try {
+      renderer.setRenderTarget(target);
+      await renderer.compileAsync(scene, camera);
+      renderer.info.reset();
+      renderer.render(scene, camera);
+      const bytes = await renderer.readRenderTargetPixelsAsync(target,0,0,width,height);
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes),width,height),0,0);
+      let hash = 2166136261; for (const b of bytes) hash = Math.imul(hash ^ b, 16777619);
+      return { hash: hash >>> 0, tick: guides.committedTick, input, count,
+        triangles: renderer.info.render.triangles, logicalRibbonBytes: ribbons.logicalBytes, compute: compute.snapshot() };
+    } finally {
+      const e = await device.popErrorScope(); if (e) errors.push(e.message);
+      if (errors.length) throw Error(errors.join('; '));
+    }
+  };
+  window.disposeDynamics = () => {
+    renderer.setRenderTarget(null); target.dispose(); skin.dispose(); ribbons.geometry.dispose();
+    base.dispose(); material.dispose(); session.dispose();
+  };
+  window.dynamicsStatus = { status: 'ready', actual: session.diagnostics.backend, identity: session.diagnostics.rendererIdentity };
+}
+start().catch(e => window.dynamicsStatus = { status:'failed', reason:String(e) });
+</script></body>

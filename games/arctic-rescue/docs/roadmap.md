@@ -24,3 +24,6 @@ ARC-01 coordinates contracts/integration; ARC-10 is independent. ARC prefix avoi
 - M5 — release only after owner authorization and deployment review; expand mission catalogue via separately scoped increments.
 
 Parallelize 02,03,04,05,07,08 after 01 publishes contracts; use fixtures against pinned interfaces until implementations merge. 06/09 can design cases early. Coordinate cross-game common code with LBS and AR/WG owners; do not rely on unmerged work or create competing infrastructure. No direct main changes or overlapping CI edits. Do not auto-launch agents before M0 handoff.
+
+## State on 31 December 2026
+ARC-01 to ARC-08 have a first version in one branch, at the owner's request to implement the game. M0 to M3 are there to be reviewed; none is accepted. ARC-09 has replay digests and seeded runs but no measurements with people. ARC-10, M4 and M5 are open.

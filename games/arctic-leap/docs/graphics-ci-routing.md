@@ -46,3 +46,7 @@ PRs and compare PR critical path, total job runtime and runner queue observation
 ## Optional runtime screenshot evidence
 
 [VPT-01](visual-playtesting.md) defines a bounded browser screenshot job: targeted captures on visual changes, a full matrix on explicit dispatch or coordinated milestones, and lightweight contract regressions for capture-code changes. Reuse existing verified builds and backend setup; do not modify mandatory check coverage, treat a skipped capture as evidence or run the full catalogue on every PR. Record exact checkout, actual backend, loaded model and capture cost; reconcile routing and required checks before implementation.
+
+## Remote Factory routing (planned)
+
+[REF scheduling](../../../remote-factory/docs/scheduling.md) supplements existing optional capture and build routing, not mandatory checks. Requests are typed and admitted by trusted code under bounded concurrency, runner-minute, retry and artifact budgets. Request-only commits must not trigger ordinary application CI; avoid duplicate dispatch, wake-up pushes and indiscriminate full matrices. Preserve exact-head requirements, record actual costs and qualify existing and new trigger paths before activation. REF-02/04 coordinate with graphics CI and VPT owners.

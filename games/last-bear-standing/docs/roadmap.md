@@ -24,3 +24,6 @@ Each workstream uses a scoped PR and updates its owned document with tests, expl
 - M5 — release only after owner authorization and deployment/security review.
 
 Parallelize 02, 03, 04, 05, 07 and 08 after 01 publishes versioned contracts; use fixtures/stubs under tests until upstream interfaces land, never claim integrated acceptance from stubs. 06/09 can design cases early; integrate against pinned merged revisions. No direct main changes; reconcile open PRs and preserve existing game contracts. Avoid automatically launching competing agents before M0 contract handoff.
+
+## State on 31 December 2026
+LBS-01 to LBS-08 have a first version in one branch, at the owner's request to implement the game. M0 to M3 are there to be reviewed; none is accepted. LBS-09 has replay digests and seeded runs but no measurements with people. LBS-10, M4 and M5 are open.

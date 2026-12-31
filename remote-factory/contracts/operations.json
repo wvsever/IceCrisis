@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "1.0.0",
+  "operations": {
+    "visual.capture": {
+      "activation": "disabled-until-owner-approval-and-live-qualification",
+      "adapter": "arctic-leap-vpt",
+      "workflow": "arctic-leap-visual-playtesting.yml",
+      "dispatchRef": "main",
+      "requestSchema": "request.schema.json",
+      "responseSchema": "response.schema.json",
+      "allowedStages": [
+        "DEV"
+      ],
+      "allowedGames": [
+        "arctic-leap"
+      ],
+      "allowedModels": [
+        "frost"
+      ],
+      "fixedInputs": {
+        "model_stage": "DEV",
+        "profile": "comprehensive",
+        "catalogue_slice": "adult-dev-initial",
+        "backend": "both",
+        "build_run": "off",
+        "resource_report": false
+      },
+      "resolvedInputMapping": {
+        "commit": "gameCommit",
+        "model_revision": "revision",
+        "model_selection_commit": "selectionCommit"
+      },
+      "expectedCaseCount": 14,
+      "limits": {
+        "maxRequestBytes": 8192,
+        "maxRequestsPerCommit": 4
+      },
+      "resourceBudgets": "unset-block-admission-until-REF-04-qualifies",
+      "authority": "non-release-review-only"
+    }
+  },
+  "plannedOperations": [
+    "visual.compare",
+    "blender.render",
+    "model.assemble",
+    "model.validate",
+    "game.build",
+    "game.test",
+    "performance.benchmark",
+    "execution.status",
+    "execution.cancel",
+    "artifact.list"
+  ]
+}

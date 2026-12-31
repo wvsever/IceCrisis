@@ -1,0 +1,90 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AR-02 exact adult DEV strand attachment</title><link rel="icon" href="data:,"></head><body style="margin:0"><script type="module">
+import { AnimationMixer, Box3, DirectionalLight, DoubleSide, HemisphereLight, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { MeshBasicNodeMaterial, RenderTarget } from 'three/webgpu';
+import { attribute,mix,vec3 } from 'three/tsl';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
+import { hasNodeGroom } from '../../src/rendering/fur-node-skin.ts';
+import { sampleStrandRoots } from '../../src/rendering/strand-roots.ts';
+import { strandRibbons } from '../../src/rendering/strand-ribbons.ts';
+import { posedStrandReference } from '../../src/rendering/strand-skin.ts';
+import { createNativeStrandSkin } from '../../src/rendering/strand-skin-compute.ts';
+const expected='c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711';
+let session;
+async function initialize(){
+  const response=await fetch('/__ar02-frost.glb');
+  if(!response.ok)throw Error('Missing pinned adult DEV GLB');
+  const bytes=await response.arrayBuffer();
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+  if(hash!==expected)throw Error('Frost hash mismatch '+hash);
+  const {scene:model,animations}=await new GLTFLoader().parseAsync(bytes,'/');
+  const bodies=[],cards=[],meshes=[],materials=new Set(),textures=new Set(),skeletons=new Set();
+  model.traverse(o=>{
+    if(!o.isMesh)return;
+    o.frustumCulled=false;meshes.push(o);
+    if(o.skeleton)skeletons.add(o.skeleton);
+    for(const material of Array.isArray(o.material)?o.material:[o.material]){
+      materials.add(material);for(const v of Object.values(material))if(v?.isTexture)textures.add(v);
+    }
+    if(o.material?.name==='bear-fur')cards.push(o);
+    else if(o.isSkinnedMesh&&hasNodeGroom(o.geometry))bodies.push(o);
+  });
+  if(bodies.length!==1||!cards.length)throw Error('Expected one groomed skin and authored guard cards');
+  const body=bodies[0],rootCount=2048,roots=sampleStrandRoots(body.geometry,rootCount,1907);
+  if(roots.length!==rootCount)throw Error('Missing roots');
+  const opened=await WebGPUGraphics.openForGame();
+  if(opened.status!=='ready')throw Error('Native admission '+opened.status);
+  session=opened.session;const {nodes:renderer,device}=session;
+  const compute=session.computeArchitecture(64*1024*1024),attached=createNativeStrandSkin(compute,'ar02-adult-attachment',body,roots);
+  const ribbons=strandRibbons(roots),material=new MeshBasicNodeMaterial({side:DoubleSide});
+  material.positionNode=attached.positionNode();
+  material.colorNode=mix(vec3(.82,.76,.65),vec3(.99,.97,.90),attribute('strandDetail','vec2').y);
+  const overlay=new Mesh(ribbons.geometry,material);overlay.frustumCulled=false;overlay.visible=false;body.add(overlay);
+  const scene=new Scene();scene.add(model);
+  const mixer=new AnimationMixer(model),clip=animations.find(a=>/walk/i.test(a.name));
+  if(!clip||clip.duration<=0)throw Error('Missing walk clip');
+  mixer.clipAction(clip).play();mixer.setTime(0);scene.updateMatrixWorld(true);
+  const bounds=new Box3().setFromObject(model),center=bounds.getCenter(new Vector3()),size=bounds.getSize(new Vector3()).length();
+  if(!Number.isFinite(size)||size<=0)throw Error('Invalid bear bounds');
+  const width=640,height=480,target=new RenderTarget(width,height);
+  renderer.setPixelRatio(1);renderer.setSize(width,height);renderer.setClearColor(0x26374a);renderer.info.autoReset=false;renderer.setRenderTarget(target);
+  const camera=new PerspectiveCamera(38,width/height,.01,size*8);
+  camera.position.copy(center).add(new Vector3(.9,.35,1.15).multiplyScalar(size));camera.lookAt(center);camera.coordinateSystem=renderer.coordinateSystem;camera.updateProjectionMatrix();
+  scene.add(new HemisphereLight(0xe4f0ff,0xa9a196,2));const key=new DirectionalLight(0xffefd7,3);key.position.set(3,5,4);scene.add(key);
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;document.body.append(canvas);const ctx=canvas.getContext('2d');
+  const errors=[];device.addEventListener('uncapturederror',e=>errors.push(e.error.message));
+  window.drawFrostStrands=async(time,showCards,showStrands)=>{
+    mixer.setTime(time);scene.updateMatrixWorld(true);
+    for(const card of cards)card.visible=showCards;overlay.visible=showStrands;
+    device.pushErrorScope('validation');
+    try{
+      attached.prepare();await renderer.compileAsync(scene,camera);renderer.info.reset();
+      renderer.render(scene,camera);
+      const rgba=await renderer.readRenderTargetPixelsAsync(target,0,0,width,height);
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba),width,height),0,0);
+      // Diagnostic readback only, never part of normal prepare/render.
+      await compute.completed();
+      const actual=new Float32Array(await renderer.getArrayBufferAsync(attached.outputAttribute));
+      let maxError=0,maxRootError=0,finite=true;
+      for(let i=0;i<roots.length;i++){
+        const reference=posedStrandReference(body,roots[i]);
+        for(let j=0;j<16;j++){
+          const value=actual[i*16+j];finite&&=Number.isFinite(value);
+          const delta=Math.abs(value-reference[j]);maxError=Math.max(maxError,delta);
+          if(j<3)maxRootError=Math.max(maxRootError,delta);
+        }
+      }
+      let pixelHash=2166136261;for(const value of rgba)pixelHash=Math.imul(pixelHash^value,16777619);
+      let frameHash=2166136261;for(const value of new Uint8Array(actual.buffer))frameHash=Math.imul(frameHash^value,16777619);
+      return {actual:session.diagnostics.backend,time,showCards,showStrands,finite,maxError,maxRootError,pixelHash:pixelHash>>>0,frameHash:frameHash>>>0,
+        triangles:renderer.info.render.triangles,rootCount,logicalBytes:attached.logicalBytes,paletteUploadBytes:attached.paletteUploadBytes,
+        snapshot:compute.snapshot(),gpuExecutionMs:null,physicalVramBytes:null};
+    }finally{const validation=await device.popErrorScope();if(validation)errors.push(validation.message);if(errors.length)throw Error(errors.join('; '));}
+  };
+  window.disposeFrostStrands=()=>{mixer.stopAllAction();body.remove(overlay);ribbons.geometry.dispose();material.dispose();
+    for(const g of new Set(meshes.map(m=>m.geometry)))g.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();for(const s of skeletons)s.dispose();
+    renderer.setRenderTarget(null);target.dispose();session.dispose();session=null;};
+  window.frostStrandStatus={status:'ready',actual:session.diagnostics.backend,identity:session.diagnostics.rendererIdentity,stage:'DEV',revision:'51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d',runtimeSha256:hash,clip:clip.name,duration:clip.duration,cards:cards.length};
+}
+initialize().catch(e=>{session?.dispose();window.frostStrandStatus={status:'failed',reason:String(e)};});
+</script></body></html>
