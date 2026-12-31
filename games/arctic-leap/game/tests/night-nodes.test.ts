@@ -10,7 +10,7 @@ import { moonlitFishNodes } from '../src/rendering/fish-node';
 import { AURORA, DAYLIGHT, dimmed, LIGHTS, markShare, speckLight, underSky, type LightProfile } from '../src/rendering/light';
 import { airAt } from '../src/rendering/film';
 import { Ocean } from '../src/rendering/ocean';
-import { OCEAN } from '../src/rendering/ocean-palette';
+import { OCEAN, waterLight } from '../src/rendering/ocean-palette';
 import { QUALITY } from '../src/rendering/quality';
 import { DAYLIGHT_EXTINCTION } from '../src/rendering/shaders/atmosphere';
 import { createSlushNodeMaterial } from '../src/rendering/slush-node';
@@ -31,7 +31,7 @@ const uniforms = { uTime: { value: 0 }, uWaterOrigin: { value: new Vector2() }, 
 const flat = (point: Node<'vec2'>) => point.x.mul(0);
 
 const UNLIT: Record<string, { make(light: LightProfile): { material: Material }; own: readonly (readonly [number, number, number])[]; speck?: boolean }> = {
-  foam: { make: (light) => foamNodeMaterial(uniforms, flat, light), own: [[1, 1.18, 1.30]] },
+  foam: { make: (light) => foamNodeMaterial(uniforms, flat, light), own: [] },
   prints: { make: (light) => printNodeMaterial(uniforms, [new Vector4(0, 0, 1, 0)], light), own: [[0.26, 0.43, 0.70]], speck: true },
   air: { make: (light) => airNodeMaterial(uniforms, flat, light), own: [[0.42, 0.60, 0.86], [0.62, 0.80, 1.02]], speck: true },
   snowfall: { make: (light) => snowfallNodeMaterial(uniforms, light), own: [], speck: true },
@@ -44,6 +44,16 @@ test.each(Object.entries(UNLIT))('%s glows by night in no colour of the day', (_
       if (light.night) expect(found).not.toContain(text(c));
     }
     if (speck) expect(found).toContain(text(speckLight(light)));
+    material.dispose();
+  }
+});
+
+test('foam takes the light of the water around it, and glows by night in no colour of the day', () => {
+  for (const light of [DAYLIGHT, AURORA]) {
+    const { material } = UNLIT.foam!.make(light), found = colours((material as unknown as { colorNode: unknown }).colorNode);
+    const own = (at: LightProfile) => { const [r, g, b] = waterLight(at).foam; return text([r, g, b]); };
+    expect(found).toContain(own(light));
+    if (light.night) expect(found).not.toContain(own(DAYLIGHT));
     material.dispose();
   }
 });
