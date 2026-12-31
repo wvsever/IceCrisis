@@ -5,7 +5,7 @@ import {
   attribute, cameraProjectionMatrix, cameraViewMatrix, float, max, mix, positionGeometry,
   positionWorld, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { DAYLIGHT, markShare, underSky, type LightProfile } from '../light';
+import { DAYLIGHT, markShare, type LightProfile } from '../light';
 import { coverStrength, groundLight } from '../picture-mix';
 import type { EffectUniforms } from './materials';
 import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';

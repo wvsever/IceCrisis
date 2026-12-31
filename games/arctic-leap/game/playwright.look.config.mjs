@@ -10,5 +10,5 @@ export default defineConfig({
   timeout: 1_200_000,
   reporter: 'list',
   use: { ...gpu.use, trace: 'off', ...(process.env.LOOK_HARDWARE === '1' ? { launchOptions: { args: ['--enable-unsafe-webgpu'] } } : {}) },
-  webServer: { command: `npm run preview -- --port ${process.env.LOOK_PORT ?? 4173}`, url: `http://localhost:${process.env.LOOK_PORT ?? 4173}`, reuseExistingServer: false },
+  webServer: { command: `npm run preview -- --port ${process.env.LOOK_PORT ?? 4173}`, url: `http://localhost:${process.env.LOOK_PORT ?? 4173}`, reuseExistingServer: true },
 });
