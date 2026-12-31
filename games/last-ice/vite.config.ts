@@ -1,8 +1,8 @@
 import type { Plugin } from 'vite';
 import { sharedModels } from '../../tools/assets/vite.ts';
+import { MODELS } from './models.ts';
 import { defineConfig } from 'vitest/config';
 
-const MODELS = ['polar-bear-cub.glb', 'arctic-fish.glb', 'ice-floe-a.glb', 'iceberg.glb'];
 /** A plain deferred script also runs where the page has no origin of its own, such as a sandboxed frame. */
 const classicScript: Plugin = {
   name: 'classic-script',

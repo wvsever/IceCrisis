@@ -3,9 +3,9 @@ import { defineConfig } from 'vitest/config';
 import { runRooms } from '../../arctic-engine/server/host.ts';
 import { developmentContent } from '../../tools/assets/development-content.ts';
 import { sharedModels } from '../../tools/assets/vite.ts';
+import { MODELS } from './models.ts';
 import { MODE } from './server/mode.ts';
 
-const MODELS = ['polar-bear-cub.glb', 'iceberg.glb', 'arctic-fish.glb'];
 /** The rooms of the game, in the development server. */
 const rooms = { name: 'rooms', configureServer(server: { httpServer: unknown }) { if (server.httpServer && !process.env.VITEST) { const http = server.httpServer as Server, stop = runRooms(http, MODE); http.on('close', stop); } } };
 

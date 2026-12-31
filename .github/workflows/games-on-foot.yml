@@ -13,6 +13,7 @@ on:
       - 'games/arctic-leap/game/src/assets/meshopt.d.ts'
       - 'games/arctic-leap/game/public/models/**'
       - 'tools/assets/*.ts'
+      - 'tools/assets/index.json'
       - '.github/workflows/games-on-foot.yml'
 permissions:
   contents: read
