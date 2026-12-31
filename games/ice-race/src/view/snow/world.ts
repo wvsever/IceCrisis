@@ -11,6 +11,7 @@ import { finished, SUN } from '../film.ts';
 import { SUNWARD } from '../frozen.ts';
 import type { Models } from '../models.ts';
 import { NOISE, slopeOf } from '../noise.ts';
+import { lastPass } from '../picture.ts';
 import type { Landscape } from '../setting.ts';
 import { skyMaterial } from '../sky.ts';
 import { shadeEverything, show, Still, SunShadow } from '../still.ts';
@@ -97,7 +98,7 @@ export class SnowWorld {
     camera.position.set(p.x, snow.height(p.x, p.z) + 2.3 + Math.sin(time * 0.09) * 0.3, p.z); camera.lookAt(q.x, snow.height(q.x, q.z) + 0.7, q.z);
   }
 
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { this.ground.render(renderer); this.powder.render(renderer); renderer.render(this.scene, camera); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { this.ground.render(renderer); this.powder.render(renderer); const last = lastPass(); if (last) last.draw(this.scene, camera); else renderer.render(this.scene, camera); }
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
     this.landscape.update(time, eye, height, falls, collapses, seconds); this.ground.update(time, eye, height); this.powder.update(time, seconds, eye, height); show(this.still);
     this.sky.time.value = time; this.dome.position.copy(eye);
