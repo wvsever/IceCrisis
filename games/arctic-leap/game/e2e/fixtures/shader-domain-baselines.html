@@ -11,9 +11,9 @@ import { atmosphericResponse, ATMOSPHERIC_SCATTERING_GLSL } from '../../src/rend
 import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
 import { summarizeShaders } from '../../src/rendering/shaders/shader-baseline.ts';
 import { createOceanWaveMaterial } from '../../src/rendering/ocean-wave-material.ts';
-import { createNodeSky } from '../../src/rendering/webgpu-lighting.ts';
+import { createNodeSky, directDiscRadianceNode } from '../../src/rendering/webgpu-lighting.ts';
 import { brashNodeResources } from '../../src/rendering/brash-node.ts';
-import { DAYLIGHT } from '../../src/rendering/light.ts';
+import { DAYLIGHT, GOLDEN_HOUR } from '../../src/rendering/light.ts';
 import { NodeCoatSkin } from '../../src/rendering/fur-node-skin.ts';
 import { NodeCoatShell } from '../../src/rendering/fur-node-shell.ts';
 import { dryCoat } from '../../src/rendering/fur-weather.ts';
@@ -231,6 +231,19 @@ window.seaMistWitness = requested => scenario(requested, 'ar07-sea-mist', camera
     seaMistOpacityNode(float(0), height, height));
   return { mesh: new Mesh(new PlaneGeometry(4, 4), material),
     update: () => { height.value = 20; } };
+});
+
+window.solarDiscWitness = requested => scenario(requested, 'ar07-solar-disc', camera => {
+  camera.position.set(0, 0, 3);
+  camera.lookAt(0, 0, 0);
+  // White, unit-radiance test source isolates transmission from the authored
+  // golden-hour palette. Production composition and cloud mask are unchanged.
+  const profile = { ...GOLDEN_HOUR, sky: { ...GOLDEN_HOUR.sky, disc: [1, 1, 1], discStrength: 1 } };
+  const cloud = uniform(1);
+  const material = new MeshBasicNodeMaterial({ toneMapped: false, fog: false });
+  material.colorNode = directDiscRadianceNode(profile, float(1), cloud);
+  return { mesh: new Mesh(new PlaneGeometry(4, 4), material),
+    update: () => { cloud.value = 0; } };
 });
 
 window.opticsConsolidationWitness = async requested => {

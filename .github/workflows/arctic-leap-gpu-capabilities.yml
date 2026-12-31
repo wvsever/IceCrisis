@@ -15,7 +15,8 @@ concurrency:
 jobs:
   software:
     name: Software ${{ matrix.backend }} capability
-    runs-on: ubuntu-latest
+    # Use the same stable LTS browser image as Game QA and the cache warmer.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -50,7 +51,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
+          key: arctic-chromium-ubuntu-24.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
       - name: Install Chromium and system dependencies if missing
         shell: bash
         run: |

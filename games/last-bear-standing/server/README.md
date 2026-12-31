@@ -1,3 +1,2 @@
-# Authoritative server
-
-Reserved for Node.js rooms, tick scheduling, WebSocket admission and lifecycle. See [multiplayer plan](../docs/multiplayer.md). LBS-05. Planning only.
+# Server
+`mode.ts` ties the rules of Last Bear Standing to the shared rooms in [`common/server`](../../common/README.md); `main.ts` starts it on port 8091. Rooms, resume, fencing, origin check and limits are in `common/server/room.ts` and `host.ts`. See the [multiplayer plan](../docs/multiplayer.md).

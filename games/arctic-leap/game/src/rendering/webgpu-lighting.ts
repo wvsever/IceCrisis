@@ -11,6 +11,7 @@ export { DAYLIGHT_EXTINCTION, daylightHazeFactor, daylightHazeNode } from './sha
 import { nodeNightRadiance, type NodeNightOptions } from './node-night-sky';
 import { moonDiscNode } from './node-moon';
 import { atmosphericResponseNode } from './shaders/scattering';
+import { solarDiscTransmission } from './solar-transmittance';
 export { atmosphericResponseNode } from './shaders/scattering';
 
 const rgb = (c: Radiance) => vec3(c[0], c[1], c[2]);
@@ -19,6 +20,16 @@ const rgb = (c: Radiance) => vec3(c[0], c[1], c[2]);
  * Keep the default for existing daylight and profiles without an override. */
 export function lightDiscEdges(light: LightProfile): readonly [number, number] {
   return light.sky.discEdge ?? [0.99955, 0.9998];
+}
+
+/** Visible celestial disc behind the existing cloud layers. The residual
+ * solar spectrum is evaluated once per profile during graph construction.
+ * Lunar radiance and the indirect-only sky bake retain their prior contract. */
+export function directDiscRadianceNode(light: LightProfile, mask: Node<'float'>, transmission: Node<'float'>) {
+  const spectral = solarDiscTransmission(light);
+  const c = light.sky.disc;
+  return vec3(c[0] * spectral[0], c[1] * spectral[1], c[2] * spectral[2])
+    .mul(mask).mul(light.sky.discStrength).mul(transmission);
 }
 
 /** Linear lower-hemisphere water radiance, not a second ambient light.
@@ -118,7 +129,7 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   const discMask = solarDisc
     ? (light.night ? moonDiscNode(d, s, light.sun.direction, discRim, discCore) : smoothstep(discRim, discCore, s))
     : float(0);
-  const disc = rgb(light.sky.disc).mul(discMask).mul(light.sky.discStrength).mul(transmission);
+  const disc = directDiscRadianceNode(light, discMask, transmission);
   const celestial = light.night && nightOptions
     ? nodeNightRadiance(d, s, light.night, cloudDetail, nightOptions).mul(transmission)
     : vec3(0, 0, 0);

@@ -230,6 +230,21 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       expect(Math.abs(mist.second[0]! - mist.second[1]!)).toBeLessThanOrEqual(1);
       expect(mist.second[2]!).toBeLessThanOrEqual(1);
       await info.attach('ar07-sea-mist-shader-witness', { body: JSON.stringify(mist), contentType: 'application/json' });
+      const solarDisc = await page.evaluate(requested => {
+        const fixture = window as unknown as { solarDiscWitness(backend: string): Promise<{
+          actual: string; first: number[]; second: number[]; steadyModules: number;
+        }> };
+        return fixture.solarDiscWitness(requested);
+      }, backend);
+      expect(solarDisc.actual).toBe(backend);
+      expect(solarDisc.steadyModules).toBe(0);
+      expect(solarDisc.first[0]!).toBeGreaterThan(solarDisc.first[1]!);
+      expect(solarDisc.first[1]!).toBeGreaterThan(solarDisc.first[2]!);
+      expect(solarDisc.first[2]!).toBeGreaterThan(0);
+      expect(solarDisc.first[3]).toBe(255);
+      expect(Math.max(...solarDisc.second.slice(0, 3))).toBeLessThanOrEqual(1);
+      expect(solarDisc.second[3]).toBe(255);
+      await info.attach('ar07-solar-disc-witness', { body: JSON.stringify(solarDisc), contentType: 'application/json' });
       const opticalParity = await page.evaluate(async requested => {
         const fixture = window as unknown as { opticsConsolidationWitness(backend: string): Promise<{
           name: string; actual: string; first: number[]; second: number[]; steadyModules: number;
@@ -304,6 +319,47 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       }
       expect(scattering.graph.first[1]).toBeGreaterThan(scattering.graph.second[1]! + 50);
       await info.attach('wg03-scattering-parity', { body: JSON.stringify(scattering, null, 2), contentType: 'application/json' });
+      // AR-04 uses the active fiber angular helper, not the opt-in coat materials.
+      await page.goto(`http://127.0.0.1:${address.port}/e2e/fixtures/ar04-fiber-optics.html`);
+      await page.waitForFunction(() => 'fiberWitness' in window);
+      const fiberInputs = [
+        [0, 0, 1, 0], [0, 0, -1, 0], [0, 0, 0, 0],
+        [0, 0, -1, 1], [1, 0, 0, 0], [0.99, 0, 0, 0],
+        [0.6, -0.8, -0.48 + 0.48 * 0.3, 0.4],
+        [-0.6, 0.8, -0.48 + 0.48 * 0.3, 0.4],
+        [-0.8, 0.6, -0.48 + 0.48 * 0.3, 0.4],
+        [0.99999, 0, 0, 0], [0, 0, 1, 0],
+      ];
+      const fiber = await page.evaluate(async ({ requested, inputs }) => {
+        const fixture = window as unknown as { fiberWitness(backend: string, inputs: number[][]): Promise<{
+          actual: string; pixels: number[][]; steadyModules: number; coldFragmentCharacters: number;
+          generated: { shaders: { error: string | null; messages: { type: string }[]; stage: string }[] };
+        }> };
+        return fixture.fiberWitness(requested, inputs);
+      }, { requested: backend, inputs: fiberInputs });
+      await info.attach('ar04-fiber-optics', { body: JSON.stringify({ inputs: fiberInputs, ...fiber }, null, 2), contentType: 'application/json' });
+      expect(fiber.actual).toBe(backend);
+      expect(fiber.steadyModules).toBe(0);
+      expect(fiber.coldFragmentCharacters).toBeGreaterThan(0);
+      expect(fiber.generated.shaders.some(s => s.stage.includes('fragment'))).toBe(true);
+      expect(fiber.generated.shaders.every(s => !s.error && !s.messages.some(m => m.type === 'error'))).toBe(true);
+      expect(fiber.pixels).toHaveLength(fiberInputs.length);
+      for (let i = 0; i < fiberInputs.length; i++) {
+        const [tl, tv, lv, far] = fiberInputs[i]! as [number, number, number, number];
+        // Frozen independent oracle: RGB encodes R-like, TT-like and secondary
+        // factors in a linear target, not a photograph or a normalized BSDF.
+        const radial = Math.max(0, 1 - tl * tl) * Math.max(0, 1 - tv * tv);
+        const x = Math.min(1, radial / 0.05);
+        const weight = x * x * (3 - 2 * x) * (1 - 0.75 * far);
+        const same = (1 + Math.max(-1, Math.min(1, (lv - tl * tv) / Math.sqrt(Math.max(0.0001, radial))))) / 2;
+        const expected = [1 - 0.65 * weight * (1 - same), 1 - 0.55 * weight * same, 1 - 0.35 * weight * (1 - same), 1];
+        const pixel = fiber.pixels[i]!;
+        expect(pixel).toHaveLength(4);
+        for (let c = 0; c < 4; c++) expect(Math.abs(pixel[c]! - expected[c]! * 255)).toBeLessThanOrEqual(2);
+      }
+      expect(fiber.pixels[0]).toEqual(fiber.pixels.at(-1));
+      expect(fiber.pixels[4]).toEqual([255, 255, 255, 255]);
+      expect(fiber.pixels[3]![0]).toBeGreaterThan(fiber.pixels[1]![0]!);
       expect(errors).toEqual([]);
     } finally { await server.close(); }
   });

@@ -114,7 +114,8 @@ jobs:
   browser:
     name: Browser lane ${{ matrix.shard }}
     needs: calibration
-    runs-on: ubuntu-latest
+    # Keep browser dependencies on a stable LTS runner instead of the moving ubuntu-latest image.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       max-parallel: 5
@@ -191,7 +192,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
+          key: arctic-chromium-ubuntu-24.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
       - name: Install Chromium and system dependencies if missing
         shell: bash
         run: |

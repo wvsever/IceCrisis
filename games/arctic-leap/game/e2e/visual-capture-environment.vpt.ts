@@ -4,6 +4,7 @@ import { sha256 } from './runtime-evidence.mjs';
 import { runVisualCapture } from './visual-capture';
 import type { CaptureSettings } from './visual-capture-contract';
 import { divergence } from './replay-contract';
+import { modelsFor } from '../src/assets/ids';
 import { ENV_CATALOGUE_VERSION, ENV_UNSUPPORTED, environmentSlice, planEnvironment } from './visual-capture-environment';
 
 test('environmental visual capture: explicit bounded slice', async ({ browser, baseURL }, info) => {
@@ -30,7 +31,8 @@ test('environmental visual capture: explicit bounded slice', async ({ browser, b
   await mkdir(out, { recursive: true });
   const plan = planEnvironment(slice);
   // Persist the intended case set even if actual startup/capture fails.
-  const planReceipt = { version: ENV_CATALOGUE_VERSION, slice, settings, cases: plan.cases, unsupported: ENV_UNSUPPORTED };
+  const expectedPaths = modelsFor(plan.course).flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
+  const planReceipt = { version: ENV_CATALOGUE_VERSION, slice, settings, cases: plan.cases, unsupported: ENV_UNSUPPORTED, expectedPaths };
   await writeFile(join(out, 'environment-plan.json'), JSON.stringify(planReceipt, null, 2), { flag: 'wx' });
   const result = await runVisualCapture(browser, { settings, cases: plan.cases, baseURL: baseURL!,
     outputDir: join(out, 'originals'), tape: course => {

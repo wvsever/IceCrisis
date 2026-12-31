@@ -1,3 +1,5 @@
+import { scheduleWitness } from './native-compute-schedule.mjs';
+import { indirectDrawWitness } from './native-compute-draw.mjs';
 import { StorageBufferAttribute } from 'three/webgpu';
 import { Fn, instanceIndex, storage, uint } from 'three/tsl';
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
@@ -60,6 +62,8 @@ try {
     result.beforeRelease = c.snapshot();
     c.release('output'); c.release('args'); c.release('intermediate'); c.release('readback');
     result.afterRelease = c.snapshot();
+    result.draw = await indirectDrawWitness(c, device);
+    result.afterDraw = c.snapshot();
     result.fallbackCompute = computeAvailable({ isWebGLBackend: true });
   } finally { result.validation = (await device.popErrorScope())?.message ?? null; }
   device.destroy();
@@ -73,9 +77,12 @@ try {
   session = replacement.session;
   const fresh = session.computeArchitecture(4096);
   result.replacement = fresh.snapshot();
-  const witness = fresh.allocate('fresh', 4, GPUBufferUsage.COPY_DST);
-  device !== session.device && session.device.queue.writeBuffer(witness, 0, new Uint32Array([42]));
-  await fresh.completed();
+  session.device.pushErrorScope('validation');
+  try { result.schedule = await scheduleWitness(fresh, session.device); }
+  finally { result.scheduleValidation = (await session.device.popErrorScope())?.message ?? null; }
+  result.replacementFeatures = Array.from(session.device.features);
+  session.dispose();
+  result.scheduleDisposed = fresh.snapshot();
   result.replacementDevice = device !== session.device;
   result.status = 'executed';
 } catch (error) { result.errors.push(String(error)); }

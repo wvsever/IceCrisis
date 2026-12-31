@@ -9,3 +9,4 @@ Read [root instructions](../../AGENTS.md), the [roadmap](docs/roadmap.md) and re
 - Keep CI on standard GitHub Free CPU runners; distinguish software WebGPU from physical-device evidence. Record exact head, case, actual backend and capture hashes. No mandatory paid services.
 - Each workstream updates its owned plan with changed interfaces, tests, evidence, limitations and handoffs. LBS-10 is independent of implementation and must not self-certify.
 - No deployment, release, root CI policy change or main merge authorized by these plans.
+- The game now exists. Rules of this game live here; what both games on foot need lives in [`games/common`](../common/README.md). A change there needs the tests of both games.

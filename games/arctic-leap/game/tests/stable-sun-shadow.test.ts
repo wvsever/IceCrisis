@@ -1,6 +1,6 @@
 import { DirectionalLight, Vector3 } from 'three';
 import { expect, test } from 'vitest';
-import { DAYLIGHT } from '../src/rendering/light';
+import { AURORA, DAYLIGHT, GOLDEN_HOUR, OVERCAST, VPT_NEUTRAL } from '../src/rendering/light';
 import { QUALITY } from '../src/rendering/quality';
 import { StableSunShadow, SUN_FILTER_METRES, sunFilterRadius } from '../src/rendering/stable-sun-shadow';
 import { createDaylightSun } from '../src/rendering/webgpu-lighting';
@@ -109,4 +109,41 @@ test('shadow filter radius preserves its metric footprint across quality presets
   expect(sunFilterRadius(1, 1)).toBe(1);
   expect(() => sunFilterRadius(0, 1)).toThrow();
   expect(() => sunFilterRadius(NaN, 1)).toThrow();
+});
+
+
+test('AR-08 overcast broadens the existing metric PCF footprint, without changing tracking or bias', () => {
+  for (const quality of Object.values(QUALITY)) {
+    const clear = createDaylightSun(quality, DAYLIGHT);
+    const diffuse = createDaylightSun(quality, OVERCAST);
+    const a = new StableSunShadow(clear), b = new StableSunShadow(diffuse, OVERCAST.sun.shadowFilterScale);
+    const focus = { x: 2.371, y: 0.1, z: -5.337 };
+    a.follow(focus, DAYLIGHT.sun.direction);
+    b.follow(focus, DAYLIGHT.sun.direction);
+    expect(diffuse.shadow.radius).toBeCloseTo(clear.shadow.radius * 1.5, 12);
+    expect(diffuse.shadow.radius * b.diagnostics().texel[0]).toBeCloseTo(SUN_FILTER_METRES * 1.5, 12);
+    expect(b.diagnostics()).toEqual(a.diagnostics());
+    expect(diffuse.target.position.equals(clear.target.position)).toBe(true);
+    expect(diffuse.shadow.normalBias).toBe(clear.shadow.normalBias);
+    expect(diffuse.shadow.bias).toBe(clear.shadow.bias);
+    expect(diffuse.shadow.mapSize.equals(clear.shadow.mapSize)).toBe(true);
+    clear.shadow.dispose(); diffuse.shadow.dispose();
+  }
+});
+
+test('AR-08 neutral, clear, golden-hour and night retain the exact baseline filter', () => {
+  for (const light of [DAYLIGHT, GOLDEN_HOUR, AURORA, VPT_NEUTRAL]) {
+    expect(light.sun.shadowFilterScale).toBeUndefined();
+    const sun = createDaylightSun(QUALITY.medium, light);
+    const tracker = new StableSunShadow(sun, light.sun.shadowFilterScale);
+    tracker.follow(new Vector3(), light.sun.direction);
+    expect(sun.shadow.radius).toBe(3);
+    sun.shadow.dispose();
+  }
+  expect(sunFilterRadius(0.001, 0.001, 1.5)).toBe(9);
+  expect(sunFilterRadius(1, 1, 1.5)).toBe(1);
+  for (const invalid of [NaN, Infinity, 0.5, 2]) {
+    expect(() => sunFilterRadius(0.01, 0.01, invalid)).toThrow();
+    expect(() => new StableSunShadow(new DirectionalLight(), invalid)).toThrow();
+  }
 });

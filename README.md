@@ -1,5 +1,9 @@
 # Ice Crisis 2.3 — asset repository
 
+## Remote Execution Factory (planned)
+
+The [Remote Execution Factory](remote-factory/README.md) specifies shared connector-driven GitHub Actions execution for IceCrisis games, beginning with Frost visual playtesting. Its Git-backed typed requests, trusted execution and evidence receipts are based on Flie's existing pattern. This is a planned non-release infrastructure capability, separate from Arctic Factory and production asset authority; implementation and activation remain subject to [acceptance](remote-factory/docs/acceptance-criteria.md).
+
 ## Arctic Factory
 
 The shared [Arctic Factory](arctic-factory/README.md) is a separate planned environment asset pipeline for all three 3D games, alongside the existing [3D Factory](games/arctic-leap/factory/). Follow its [agent instructions](arctic-factory/AGENTS.md), [master plan](arctic-factory/docs/arctic-factory.md) and [roadmap](arctic-factory/docs/roadmap.md). Planning does not authorize production publication or change existing approved assets.
@@ -8,7 +12,7 @@ The shared [Arctic Factory](arctic-factory/README.md) is a separate planned envi
 
 All 3D games (Arctic Leap, Ice Race and Last Ice) follow the [mandatory WebGPU-first policy](AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games). WebGPU is the required default target; existing WebGL 2 implementations are migration debt and compatibility paths, not the standard for new rendering work. See individual game documentation for actual implementation status.
 
-Standalone asset repository for Ice Crisis, separate from the game engine. No agent briefs, and no Ice Crisis 2.3 game code. The separate 3D game Arctic Leap is developed in [`games/arctic-leap/`](games/arctic-leap/README.md), the adventure game Last Ice in [`games/last-ice/`](games/last-ice/README.md), and the multiplayer game Ice Race in [`games/ice-race/`](games/ice-race/README.md).
+Standalone asset repository for Ice Crisis, separate from the game engine. No agent briefs, and no Ice Crisis 2.3 game code. The separate 3D game Arctic Leap is developed in [`games/arctic-leap/`](games/arctic-leap/README.md), the adventure game Last Ice in [`games/last-ice/`](games/last-ice/README.md), and the multiplayer game Ice Race in [`games/ice-race/`](games/ice-race/README.md). Two games on foot have a first version for testing: [Last Bear Standing](games/last-bear-standing/README.md) and [Arctic Rescue](games/arctic-rescue/README.md).
 
 **Import complete:** The 15 PNG sheets (seven originals, eight candidates) and six JPG reference screenshots of the starter archive are present, unchanged, and verified against their expected SHA-256 and size. All eight candidates pass structural validation; see `validation/candidates.json`. Two sheets are accepted in `assets/`: `environment/breakup.png` and `ui/achievement-badges.png` (18 sprites; see `validation/breakup-badges/acceptance.json`). The versions as supplied stay in `candidates/`. The 12 sheets of the other six bear roles are still missing. The archive itself must not be committed.
 

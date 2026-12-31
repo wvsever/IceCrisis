@@ -1,5 +1,11 @@
 # AGENTS.md — Ice Crisis artwork repository
 
+## Remote Execution Factory (REF)
+
+Follow the [repository-wide REF specification](remote-factory/README.md) and [agent instructions](remote-factory/AGENTS.md) for implementation of connector-driven, non-release remote execution. Reuse Flie's Git-backed request/response pattern, not issue-comment commands or arbitrary execution. GitHub-hosted Actions run approved operations; agents use existing connector branch, file and artifact operations. No external service, AI API key or paid runner.
+
+Phase 0 establishes documentation only. Do not submit live REF requests until protected request branches, trusted dispatch, evidence receipts and connector-only end-to-end acceptance are verified. Preserve production stop, asset approvals, exact-head CI and independent review. The first milestone is real Frost DEV gameplay and anatomy screenshots on separately verified WebGPU and WebGL 2. See [workstreams](remote-factory/docs/implementation-plan.md) and [acceptance](remote-factory/docs/acceptance-criteria.md).
+
 ## Mandatory WebGPU-first policy for all 3D games
 
 Owner direction (30 December 2026): WebGPU is the mandatory default rendering target for Arctic Leap, Ice Race, Last Ice and every future 3D game in this repository. This policy applies to all agents, including visual, gameplay, asset, CI and maintenance workstreams. It does not change the separate 2D artwork contracts.

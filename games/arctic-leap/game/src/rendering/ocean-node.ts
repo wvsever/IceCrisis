@@ -36,6 +36,24 @@ export function reflectionEdgeCoverageNode(uv: Vec2, w: Float, width: Vec2) {
   return edge.x.mul(edge.y).mul(w.greaterThan(0.0001).select(float(1), float(0)));
 }
 
+/** Candidate filter policy using the existing unresolved-wave slope sigma.
+ * This is a bounded mip bias, not a calibrated roughness-to-BRDF convolution.
+ * At the minimum sigma preserve the previous 0.4 bias and edge width. */
+const REFLECTION_SIGMA_MIN = 0.10, REFLECTION_SIGMA_MAX = 0.20;
+const REFLECTION_BASE_BIAS = 0.4, REFLECTION_EXTRA_BIAS = 1;
+
+/** CPU witness of the node policy; no renderer or allocation required. */
+export function reflectionFilter(sigma: number) {
+  const t = Number.isFinite(sigma) ? Math.min(1, Math.max(0,
+    (sigma - REFLECTION_SIGMA_MIN) / (REFLECTION_SIGMA_MAX - REFLECTION_SIGMA_MIN))) : 0;
+  return { bias: REFLECTION_BASE_BIAS + REFLECTION_EXTRA_BIAS * t, edgeScale: 1 + t };
+}
+
+export function reflectionFilterNode(sigma: Float) {
+  const t = sigma.sub(REFLECTION_SIGMA_MIN).div(REFLECTION_SIGMA_MAX - REFLECTION_SIGMA_MIN).clamp(0, 1).toVar();
+  return { bias: t.mul(REFLECTION_EXTRA_BIAS).add(REFLECTION_BASE_BIAS), edgeScale: t.add(1) };
+}
+
 // The ocean geometry starts at world y=0. Radial attenuation never increases the
 // sum of the wave amplitudes; include a small numerical guard for GPU arithmetic.
 const WATER_BOUND = SWELL_COMPONENTS.reduce((sum, wave) => sum + Math.abs(wave.amplitude), 0) + 0.001;
@@ -178,8 +196,14 @@ export class NodeOcean {
         const uv = q.xy.div(max(q.w, float(0.0001))).add(slope.mul(vec2(0.12, 0.40)).div(distance.mul(0.05).add(1)));
         // Objects only, already weighted by their coverage; the sky between them varies with every wave.
         const sampleUV = vec2(uv.x, uv.y.oneMinus()).toVar();
-        const objects = texture(mirror.texture, sampleUV.clamp(0, 1)).bias(float(0.4)).toVar();
-        const coverage = reflectionEdgeCoverageNode(sampleUV, q.w, this.mirrorEdgeWidth);
+        // Unresolved waves broaden reflection detail. Reuse the existing
+        // mipmapped target and one filtered RGBA lookup; RGB and coverage
+        // must be filtered together to avoid dark object silhouettes.
+        const filter = reflectionFilterNode(sigma);
+        const objects = texture(mirror.texture, sampleUV.clamp(0, 1)).bias(filter.bias).toVar();
+        // Broader filtering also needs a wider sky transition at the capture
+        // boundary. Do not extend coverage beyond the captured rectangle.
+        const coverage = reflectionEdgeCoverageNode(sampleUV, q.w, this.mirrorEdgeWidth.mul(filter.edgeScale));
         reflected.assign(mix(reflected, reflected.mul(objects.a.oneMinus()).add(objects.rgb), coverage));
       });
 

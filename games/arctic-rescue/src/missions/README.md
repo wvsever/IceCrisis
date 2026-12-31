@@ -1,3 +1,2 @@
-# Mission data boundary
-
-Reserved for versioned declarative missions, objective validation and fixtures. See [mission catalogue](../../docs/missions.md). ARC-02 owns implementation after contracts. No executable missions yet.
+# Missions
+`mission.ts` holds The Lost Cub as data with a version, and `faults`, which lists what is wrong with a mission. A mission with faults does not start. See the [mission catalogue](../../docs/missions.md).

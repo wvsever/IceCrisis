@@ -16,8 +16,11 @@ export function chooseProfile(request,demand) {
   if(!Number.isSafeInteger(games)||games<0||!Number.isSafeInteger(all)||all<games||typeof truncated!=='boolean') throw new Error('Invalid repository workload observation');
   const gameProfile=games>=8?2:games>=4?3:games>=2?4:5;
   const nonGame=all-games;
-  // Broad contention caps a lane count, but never forces two lanes by itself.
-  const repositoryCap=truncated||nonGame>=12?3:nonGame>=6?4:5;
+  // Severe repository-wide pressure can consume the same hosted-runner pool
+  // even when few Game QA runs are visible. A truncated observation is a
+  // lower bound, not evidence that runners are available. Preserve the full
+  // two-lane test inventory; explicit operator overrides remain available.
+  const repositoryCap=truncated||nonGame>=24?2:nonGame>=12?3:nonGame>=6?4:5;
   const profile=Math.min(gameProfile,repositoryCap);
   return {version:2,profile,reason:profile<gameProfile?'repository-wide-pressure':'repository-game-demand',
     otherActiveGameRuns:games,otherActiveRepositoryRuns:all,repositoryListingTruncated:truncated};
