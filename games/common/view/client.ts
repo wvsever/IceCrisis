@@ -158,6 +158,8 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   function resize() { document.documentElement.style.setProperty('--ui', String(clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.8, 1.7))); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (graphics) { graphics.renderer.setPixelRatio(ratio); graphics.renderer.setSize(innerWidth, innerHeight, false); } }
   addEventListener('resize', resize); resize();
 
+  /** For pictures to compare: a world, a moment and a place to look from, held still. */
+  let still: { world: W; now: number; eye: [number, number, number]; at: [number, number, number]; fov?: number } | null = null;
   function frame(stamp: number) {
     requestAnimationFrame(frame);
     const seconds = Math.min(0.25, Math.max(0, (stamp - last) / 1000)); last = stamp; now += seconds;
@@ -165,7 +167,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     if (!stage || !graphics || !models || failure) return;
     // A graphics card that cannot keep up draws fewer pixels and less snow, never less ice.
     if (document.hasFocus()) { slow = seconds > 0.026 ? slow + seconds : Math.max(0, slow - seconds * 2); if (slow > 3 && ratio > 0.6) { ratio = Math.max(0.6, ratio * 0.8); quality = Math.max(0.35, quality * 0.75); slow = 0; resize(); } }
-    const live = pilot?.world ?? null, world = live ?? demo, part = live ? due / DT : 1, all = game.actors(world), field = game.field(world), mine = live ? pilot!.mine : -1, tick = world.tick - 1 + part, calm = calmly.matches;
+    if (still) now = still.now; const live = still ? null : pilot?.world ?? null, world = live ?? still?.world ?? demo, part = live ? due / DT : 1, all = game.actors(world), field = game.field(world), mine = live ? pilot!.mine : -1, tick = world.tick - 1 + part, calm = calmly.matches;
     if (live && all[watched]?.hidden && isOut()) watch(1);
     const lift = (w: Walker) => { const f = w.on ? floeOf(field, w.on) : null, sea = swellAt(w.x, w.z, now); return f ? (w.mode === 'climb' ? stage!.ice.bob(field, f, tick, now) * clamp((w.y + 0.4) / 0.9, 0, 1) + sea * clamp((TOP - w.y) / 0.9, 0, 1) : stage!.ice.bob(field, f, tick, now)) : w.mode === 'air' ? 0 : sea; };
     const poseOf = (n: number): Pose => (live ? pilot!.pose(n, part) : all[n]!.walker);
@@ -187,11 +189,12 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
       if (fresh || focus.distanceTo(aim) > 30) { camera.position.copy(eye); focus.copy(aim); fresh = false; } else { const k = 1 - Math.exp(-14 * seconds); focus.lerp(aim, k); camera.position.lerp(eye, k); camera.position.y = damp(camera.position.y, eye.y, 8, seconds); }
       camera.lookAt(focus.x + Math.sin(yaw) * 1.5, focus.y, focus.z + Math.cos(yaw) * 1.5); camera.rotateY(0);
     } else { const l = game.look, a = 0.6 + (calm ? 0 : now * 0.03); camera.position.set(l.at.x + Math.sin(a) * l.far, l.high, l.at.z + Math.cos(a) * l.far); camera.lookAt(l.at); focus.copy(l.at); fresh = true; }
+    if (still) { camera.position.set(...still.eye); focus.set(...still.at); camera.lookAt(focus); camera.fov = still.fov ?? 58; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
     const wide = get('menu').hidden || innerWidth < 900 ? 0 : get('menu').clientWidth; if (wide) camera.setViewOffset(innerWidth + wide, innerHeight, 0, 0, innerWidth, innerHeight); else if (camera.view) camera.clearViewOffset();
 
     // Another match has other ice, though its floes may have the same numbers.
-    const owner = live ? pilot : null; if (owner !== shownFor) { stage.ice.clear(); shownFor = owner; }
+    const owner = live ? pilot : still; if (owner !== shownFor) { stage.ice.clear(); shownFor = owner; }
     stage.ice.update(field, tick, now, seconds, calm); stage.update(now, seconds, camera, focus, game.storm(world), quality); sound.storm(game.storm(world));
     for (const t of tags.values()) t.used = false; placed = [];
     if (now > boxesDue) { boxesDue = now + 0.5; boxes = ['top', 'side', 'low'].map((id) => get(id).getBoundingClientRect()).filter((b) => b.width > 0); }
@@ -232,7 +235,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   // Back after a reload: straight to the bear that is waiting.
   const back = invited(); if (back && ticket(game.id, back)) enter(back);
   if (debug) (window as unknown as { game: unknown }).game = {
-    get room() { return room; }, get me() { return me; }, get pilot() { return pilot; }, get camera() { return camera; }, turn: turnBy, get stage() { return stage; }, get renderer() { return graphics?.renderer; },
+    get room() { return room; }, get still() { return still; }, set still(v: typeof still) { still = v; frames = 0; }, get me() { return me; }, get pilot() { return pilot; }, get camera() { return camera; }, turn: turnBy, get stage() { return stage; }, get renderer() { return graphics?.renderer; },
     get graphics() { return { backend: graphics?.backend ?? null, requested, reason: graphics?.reason ?? '', gpu: graphics?.gpu ?? '', frames, failure, fault }; },
     /** Plays by itself, for checks. */ press: (codes: string[]) => { held.clear(); for (const c of codes) held.add(c); }, face: (a: number) => { yaw = a; free = 9; }, get pitch() { return pitch; }, set pitch(v: number) { pitch = v; },
   };
