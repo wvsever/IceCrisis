@@ -5,11 +5,11 @@ import type { CaptureSettings } from './visual-capture-contract';
 import { sha256 } from './runtime-evidence.mjs';
 import type { DebugView } from '../src/game';
 
-type Fault = 'wrong-checkout' | 'wrong-revision' | 'unauthorized-stage' | 'corrupt-glb' | 'missing-glb' | 'webgl-context-loss' | 'webgpu-device-loss' | 'webgpu-shader-error' | 'webgpu-adapter-unavailable' | 'unexpected-webgl-fallback' | 'screenshot-timeout' | 'decoded-glb-substitution' | 'decoded-levels-substitution' | 'invalid-decoded-levels' | 'missing-decoded-geometry' | 'placeholder-substitution' | 'unauthorized-diagnostics';
+type Fault = 'wrong-checkout' | 'wrong-revision' | 'unauthorized-stage' | 'corrupt-glb' | 'missing-glb' | 'webgl-context-loss' | 'webgpu-device-loss' | 'webgpu-shader-error' | 'webgpu-adapter-unavailable' | 'unexpected-webgl-fallback' | 'screenshot-timeout' | 'decoded-glb-substitution' | 'decoded-levels-substitution' | 'invalid-decoded-levels' | 'missing-decoded-geometry' | 'placeholder-substitution' | 'unauthorized-diagnostics' | 'missing-decoded-textures' | 'renderer-shader-compilation';
 type Injection = { kind: string; [key: string]: unknown };
 type FaultWindow = Window & { arcticLeap: DebugView; vptNativeDevice: () => GPUDevice | undefined; vptRejectAdapter: () => Promise<void>; gpu10Context?: () => string; vptRecordMutation: (data: Record<string, unknown>) => Promise<void> };
-const decodedFaults: Fault[] = ['decoded-glb-substitution', 'decoded-levels-substitution', 'invalid-decoded-levels', 'missing-decoded-geometry'];
-const gpuFaults: Fault[] = ['webgpu-device-loss', 'webgpu-shader-error', 'webgpu-adapter-unavailable', 'unexpected-webgl-fallback'];
+const decodedFaults: Fault[] = ['decoded-glb-substitution', 'decoded-levels-substitution', 'invalid-decoded-levels', 'missing-decoded-geometry', 'missing-decoded-textures'];
+const gpuFaults: Fault[] = ['webgpu-device-loss', 'webgpu-shader-error', 'webgpu-adapter-unavailable', 'unexpected-webgl-fallback', 'renderer-shader-compilation'];
 
 // Only the Playwright-side object is wrapped. No application or approved asset
 // is patched; all requests still travel through the real capture orchestration.
@@ -84,12 +84,13 @@ function injectedBrowser(browser: Browser, fault: Fault, injections: Injection[]
                 n => n.toString(16).padStart(2, '0')).join('');
               Response.prototype.arrayBuffer = async function(this: Response) {
                 const original = await Reflect.apply(nativeArrayBuffer, this, []) as ArrayBuffer;
+                if (!this.url) return original;
                 const target = new URL(this.url).pathname;
                 const isLevels = mode === 'decoded-levels-substitution' || mode === 'invalid-decoded-levels';
                 if (target !== '/models/polar-bear-cub.' + (isLevels ? 'levels' : 'glb')) return original;
                 const header = new DataView(original);
                 let changed: ArrayBuffer;
-                let removedMeshes = 0;
+                let removedMeshes = 0, removedTextures = 0;
                 if (mode === 'invalid-decoded-levels') {
                   changed = original.slice(0);
                   new DataView(changed).setUint32(0, 0, true);
@@ -115,7 +116,7 @@ function injectedBrowser(browser: Browser, fault: Fault, injections: Injection[]
                     throw Error('VPT-01J invalid original GLB');
                   const length = header.getUint32(12, true);
                   const json = JSON.parse(new TextDecoder().decode(new Uint8Array(original, 20, length))) as {
-                    asset: Record<string, unknown>; nodes?: Record<string, unknown>[];
+                    asset: Record<string, unknown>; nodes?: Record<string, unknown>[]; materials?: Record<string, unknown>[];
                   };
                   if (mode === 'missing-decoded-geometry') {
                     for (const node of json.nodes ?? []) if (Object.hasOwn(node, 'mesh')) {
@@ -123,6 +124,16 @@ function injectedBrowser(browser: Browser, fault: Fault, injections: Injection[]
                       removedMeshes++;
                     }
                     if (!removedMeshes) throw Error('VPT-01J no source mesh nodes to remove');
+                  } else if (mode === 'missing-decoded-textures') {
+                    const strip = (record: Record<string, unknown>) => {
+                      for (const [key, value] of Object.entries(record)) {
+                        if (key.endsWith('Texture') && value && typeof value === 'object' && Object.hasOwn(value, 'index')) {
+                          delete record[key]; removedTextures++;
+                        } else if (value && typeof value === 'object' && !Array.isArray(value)) strip(value as Record<string, unknown>);
+                      }
+                    };
+                    for (const material of json.materials ?? []) strip(material);
+                    if (!removedTextures) throw Error('VPT-01J no source material texture references to remove');
                   } else {
                     json.asset.extras = { vptNegativeOnly: true };
                   }
@@ -141,11 +152,41 @@ function injectedBrowser(browser: Browser, fault: Fault, injections: Injection[]
                 }
                 await h.vptRecordMutation({ path: target, originalSha256: await digest(original),
                   injectedSha256: await digest(changed), originalBytes: original.byteLength,
-                  injectedBytes: changed.byteLength, removedMeshes,
+                  injectedBytes: changed.byteLength, removedMeshes, removedTextures,
                   boundary: 'browser-response-arraybuffer-after-http-verification' });
                 return changed;
               };
             }, fault);
+            return page;
+          }
+          if (fault === 'renderer-shader-compilation') {
+            await page.exposeFunction('vptRecordMutation', (data: Record<string, unknown>) => {
+              injections.push({ kind: fault, ...data });
+            });
+            await page.addInitScript(() => {
+              const h = window as unknown as FaultWindow;
+              const create = GPUDevice.prototype.createShaderModule;
+              let injected = false;
+              GPUDevice.prototype.createShaderModule = function(descriptor: GPUShaderModuleDescriptor) {
+                if (injected || !/@(?:vertex|fragment)\\b/.test(descriptor.code))
+                  return Reflect.apply(create, this, [descriptor]);
+                injected = true;
+                // Corrupt an actual renderer-supplied render shader before
+                // native compilation. Do not compile a separate test module.
+                const code = descriptor.code + '\\nfn vptNegativeFault() { vptUndefinedFunction(); }';
+                const module = Reflect.apply(create, this, [{ ...descriptor, code }]) as GPUShaderModule;
+                const digest = async (value: string) => Array.from(
+                  new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))),
+                  n => n.toString(16).padStart(2, '0')).join('');
+                void module.getCompilationInfo().then(async info => {
+                  await h.vptRecordMutation({ boundary: 'renderer-supplied-wgsl-before-native-compilation',
+                    shaderLabel: descriptor.label ?? null, originalSourceSha256: await digest(descriptor.code),
+                    injectedSourceSha256: await digest(code),
+                    compilationErrors: info.messages.filter(m => m.type === 'error').map(m => m.message) });
+                }).catch(async error => { await h.vptRecordMutation({ witnessError: String(error) }); });
+                return module;
+              };
+            });
             return page;
           }
           if (fault === 'placeholder-substitution') return override<Page>(page, {
@@ -339,6 +380,8 @@ const faults: { id: string; fault: Fault; expected: RegExp; stage?: string }[] =
   { id: 'J-B15', fault: 'missing-decoded-geometry', expected: /The simpler versions belong to another model|Decoded bear has no meshes or clips/i, stage: 'game-startup' },
   { id: 'J-B16', fault: 'placeholder-substitution', expected: /Missing runtime asset receipt/i, stage: 'loaded-asset-verification' },
   { id: 'J-B17', fault: 'unauthorized-diagnostics', expected: /Diagnostic camera requires explicit non-release loopback debug build/i, stage: 'game-startup' },
+  { id: 'J-B18', fault: 'missing-decoded-textures', expected: /Missing or wrong decoded bear instance/i, stage: 'capture:engine-spawn' },
+  { id: 'J-B19', fault: 'renderer-shader-compilation', expected: /Explicit WebGPU startup failed: (scene-validation-failed|scene-construction-failed|first-frame-failed)|WebGPU startup frame failed|shader error|validation error/i, stage: 'game-startup' },
 ];
 
 for (const { id, fault, expected, stage } of faults) {
@@ -417,6 +460,14 @@ for (const { id, fault, expected, stage } of faults) {
           injectedSha256: expect.stringMatching(/^[a-f0-9]{64}$/) });
         expect(injections[0]?.originalSha256).not.toBe(injections[0]?.injectedSha256);
         if (fault === 'missing-decoded-geometry') expect(Number(injections[0]?.removedMeshes)).toBeGreaterThan(0);
+        if (fault === 'missing-decoded-textures') expect(Number(injections[0]?.removedTextures)).toBeGreaterThan(0);
+      }
+      if (fault === 'renderer-shader-compilation') {
+        expect(injections).toHaveLength(1);
+        expect(injections[0]).toMatchObject({ kind: fault, boundary: 'renderer-supplied-wgsl-before-native-compilation',
+          originalSourceSha256: expect.stringMatching(/^[a-f0-9]{64}$/), injectedSourceSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+          compilationErrors: expect.arrayContaining([expect.stringMatching(/vptUndefinedFunction/i)]) });
+        expect(injections[0]?.originalSourceSha256).not.toBe(injections[0]?.injectedSourceSha256);
       }
       if (fault === 'placeholder-substitution') {
         expect(injections).toEqual(expect.arrayContaining([
