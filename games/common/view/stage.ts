@@ -15,13 +15,11 @@ import { NOISE } from '../../../arctic-engine/tsl/noise.ts';
 import type { Models } from './assets.ts';
 import { finished, grey, hazeAt, toSun } from './finish.ts';
 import { IceView, SHADE } from './ice.ts';
-import { liveSea } from './live.ts';
+import { Sea } from './sea.ts';
 import { FINE, reflections } from './reflection.ts';
-import { Shore } from './shore.ts';
 import { seaHeight, seaTime, swellAt } from './swell.ts';
 import { weather } from './coat.ts';
 import { Tracks } from './tracks.ts';
-import { waterMaterial, wind } from './water.ts';
 import { around, CLEAR, setWeather, sight, veil } from './weather.ts';
 import { across, along, gust, windGone, windSpeed, windWay } from './wind.ts';
 
@@ -34,22 +32,22 @@ export class Stage {
   private readonly sun = new DirectionalLight(); private readonly fill = new HemisphereLight(0xc8e0f2, 0x6d97a8); private readonly side: Vector3; private readonly sky: ReturnType<typeof skyMaterial>; private readonly around: SkyAround;
   /** The time of day, before any weather: the one it was, the one it becomes, and how far it is, 0 to 1. */ private from: LightState; private to: LightState; private gone = 1; private takes = 1;
   private readonly dome: Mesh; private readonly cloud = veil(); private readonly sea: Mesh;
-  /** Where the ice is, for the water. */ readonly shore = new Shore(); private readonly renderer: WebGPURenderer;
+  private readonly renderer: WebGPURenderer;
   /** What bears leave in the snow and in the air. */ readonly tracks: Tracks;
-  /** Water that answers to bears and splashes, or null where nothing can compute it. */ private readonly live;
+  readonly water: Sea;
   /** `direction`: to the sun of a clear day. At other times it stands on the same side, unless the light says otherwise. `night`: whether it can get dark here. */
   constructor(renderer: WebGPURenderer, direction: Vector3, { night = false } = {}) {
-    this.renderer = renderer; this.live = liveSea(renderer);
+    this.renderer = renderer; this.water = new Sea(renderer, NOISE);
     this.side = direction.clone().normalize(); const { scene, sun } = this; this.from = this.to = { ...CLEAR, sun: this.side }; useLight(this.to);
     scene.fogNode = finished(); this.sky = skyMaterial(renderer, { shown: shownOf, ...(night ? { night, aurora: { ...AURORA, from: this.side } } : {}) });
     const ball = new SphereGeometry(900, 40, 24), sky = this.around = new SkyAround(renderer, this.to, { night }); scene.environment = sky.texture; scene.environmentNode = around(scene.environment) as typeof scene.environmentNode;
     this.dome = new Mesh(ball, this.sky.material); this.dome.frustumCulled = false; this.dome.renderOrder = 0.45; this.dome.scale.setScalar(2);
-    this.sea = new Mesh(new PlaneGeometry(1400, 1400, 280, 280), waterMaterial(NOISE, this.live)); this.sea.rotation.x = -Math.PI / 2; this.sea.receiveShadow = true;
+    this.sea = new Mesh(new PlaneGeometry(1400, 1400, 280, 280), this.water.material); this.sea.rotation.x = -Math.PI / 2; this.sea.receiveShadow = true;
     // Water and sky come after everything solid, so no work goes into what is hidden behind ice and land.
     this.sea.renderOrder = 0.4;
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 190 }); for (const layer of [0, FINE, SHADE]) sun.shadow.camera.layers.enable(layer);
     scene.add(this.dome, this.cloud, this.sea, sun, sun.target, this.fill, this.ice.root, this.snow.root, this.bursts.root, this.scenery);
-    this.tracks = new Tracks(this.side, this.live, !!pictureOf(renderer)?.parts.contact); scene.add(this.tracks.root);
+    this.tracks = new Tracks(this.side, this.water, !!pictureOf(renderer)?.parts.contact); scene.add(this.tracks.root);
   }
   /** Icebergs that stand still: x, z, size and turn of each. */
   bergs(models: Models, places: readonly (readonly [number, number, number, number])[]) {
@@ -66,18 +64,18 @@ export class Stage {
   get light(): LightState { return blend(this.from, this.to, this.gone); }
   /** `storm` is 0 to 1. */
   update(seconds: number, passed: number, camera: PerspectiveCamera, focus: Vector3, storm: number, quality: number) {
-    weather.storm = storm; seaTime.value = seconds; seaHeight.value = 1 + storm * storm * 2.2; wind.value = storm; camera.layers.enable(FINE);
+    weather.storm = storm; seaTime.value = seconds; seaHeight.value = 1 + storm * storm * 2.2; camera.layers.enable(FINE);
     this.sky.time.value = seconds; if (this.gone < 1) this.gone = Math.min(1, this.gone + passed / this.takes); const { light } = this; setWeather(seconds, storm, light, this.scene, this.sun, this.fill); this.ice.grade(null); this.heights.look(this.renderer, this.ice.root, camera.position);
-    this.snow.set(storm, quality); this.bursts.update(passed); this.live?.aim(camera.position, focus, passed); this.dome.position.copy(camera.position); this.cloud.position.copy(camera.position);
+    this.snow.set(storm, quality); this.bursts.update(passed); this.water.update(camera.position, focus, passed, storm); this.dome.position.copy(camera.position); this.cloud.position.copy(camera.position);
     // In steps of its own squares, so the waves do not swim along with the camera.
     this.sea.position.set(Math.round(camera.position.x / 5) * 5, 0, Math.round(camera.position.z / 5) * 5);
     // In steps as well, or the edges of shadows crawl.
     this.sun.target.position.set(Math.round(focus.x * 2) / 2, 0, Math.round(focus.z * 2) / 2); this.sun.position.copy(this.sun.target.position).addScaledVector(light.sun, 90);
   }
   /** Something falls into the water. `size` is about that of what falls, in metres. */
-  splash(x: number, y: number, z: number, size: number) { this.bursts.add(x, y, z, size); this.live?.drop(x, z, size * 0.5, 2 + size); }
+  splash(x: number, y: number, z: number, size: number) { this.bursts.add(x, y, z, size); this.water.splash(x, z, size); }
   /** Brings the sea to the present: where its ice is, and what moves in it. */
-  flow() { this.shore.draw(this.renderer); this.live?.run(this.renderer); }
+  flow() { this.water.flow(this.renderer); }
   /** Draws one picture, with everything that has to be drawn before it. */
   render(camera: PerspectiveCamera) {
     const { renderer, scene } = this; this.around.follow(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.flow(); this.ice.grade(camera.position, 1); reflections.render(renderer, scene, camera, { lamps: [this.sun], hidden: [this.sea, this.snow.root, this.bursts.root, this.tracks.root] }); this.ice.grade(camera.position); drawScene(renderer, scene, camera);
