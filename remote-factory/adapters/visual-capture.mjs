@@ -10,7 +10,7 @@ const repo = fileURLToPath(new URL('../../', import.meta.url));
 const registry = JSON.parse(readFileSync(new URL('../contracts/operations.json', import.meta.url))).operations['visual.capture'];
 const assert = (ok, message) => { if (!ok) throw Error(message); };
 const hex = (value, n) => typeof value === 'string' && value.length === n && /^[a-f0-9]+$/.test(value);
-const git = args => execFileSync('git', ['--literal-pathspecs', '-C', repo, ...args], {encoding:'utf8'}).trim();
+const gitAt = (checkout, args) => execFileSync('git', ['--literal-pathspecs', '-C', checkout, ...args], {encoding:'utf8'}).trim();
 
 export function selectionFor(request, trustedMain) {
   assert(hex(trustedMain,40) && hex(request.baseCommit,40), 'immutable trusted main and base required');
@@ -27,13 +27,45 @@ export function selectionFor(request, trustedMain) {
 }
 
 export function frostRegistration(record, read) {
-  const path = posix.join(posix.dirname(record.runtime.path), 'registration-inputs.json');
-  const refs = record.dependencies.filter(d => d.path === path && d.commit === record.runtime.commit);
-  assert(refs.length === 1, 'missing hash-bound Frost registration');
-  const bytes = read(refs[0].commit, path);
-  assert(factory.sha256(bytes) === refs[0].sha256, 'registration hash mismatch');
-  const registration = JSON.parse(bytes.toString('utf8'));
-  assert(registration.schemaVersion === 1 && registration.variant === 'frost', 'not registered Frost');
+  const directory = posix.dirname(record.runtime.path);
+  function boundJson(name, label) {
+    const path = posix.join(directory, name);
+    const refs = record.dependencies.filter(d => d.path === path && d.commit === record.runtime.commit);
+    assert(refs.length === 1, 'missing hash-bound Frost ' + label);
+    const bytes = read(refs[0].commit, path);
+    assert(factory.sha256(bytes) === refs[0].sha256, label + ' hash mismatch');
+    return JSON.parse(bytes.toString('utf8'));
+  }
+  const registration = boundJson('registration-inputs.json', 'registration');
+  assert(registration.schemaVersion === 1, 'not registered Frost');
+  // Original integrated registration carries an explicit variant. Never let a
+  // contrary variant fall through to the successor format.
+  if (Object.hasOwn(registration, 'variant')) {
+    assert(registration.variant === 'frost', 'not registered Frost');
+    return;
+  }
+  // FR2-01 successor registration carries the variant in its separately
+  // hash-bound assembly receipt, and binds its previous registered DEV pointer.
+  assert(hex(registration.assemblyCommit,40) && hex(registration.registrationBase,40) &&
+    hex(registration.previousStageRevision,64) && registration.runtimeAcceptance === false &&
+    registration.artisticAcceptance === false, 'not registered Frost successor');
+  const assembly = boundJson('assembly.json', 'assembly');
+  assert(assembly.schemaVersion === 1 && assembly.variant === 'frost' &&
+    assembly.head === registration.assemblyCommit &&
+    assembly.classification === 'regenerated-review-only-dev-draft' &&
+    assembly.approvedMaster === false && assembly.published === false &&
+    assembly.artisticAcceptance === false &&
+    record.source?.commit === record.runtime.commit &&
+    posix.dirname(record.source.path) === directory &&
+    assembly.files?.[posix.basename(record.source.path)]?.sha256 === record.source.sha256 &&
+    assembly.files?.[posix.basename(record.runtime.path)]?.sha256 === record.runtime.sha256,
+    'not registered Frost successor: assembly identity mismatch');
+  // read() enforces immutable ancestry in the production resolver.
+  const previous = JSON.parse(read(registration.registrationBase,
+    factory.stageRoot('DEV') + 'manifest.json').toString('utf8'));
+  assert(previous.schemaVersion === 1 && previous.id === 'polar-bear-cub' &&
+    previous.stage === 'DEV' && previous.revision === registration.previousStageRevision,
+    'Frost successor previous DEV pointer mismatch');
 }
 
 export function dispatchInputs(resolved) {
@@ -44,7 +76,14 @@ export function dispatchInputs(resolved) {
 }
 
 export function resolveCapture(request, trustedMain) {
-  assert(git(['rev-parse','HEAD']) === trustedMain, 'adapter must run at pinned trusted main');
+  return resolveCaptureAgainstCheckout(request, trustedMain, repo);
+}
+
+// Read-only qualification seam: CI can exercise the exact PR implementation
+// against a separate immutable main checkout. Never accept checkout from a request.
+export function resolveCaptureAgainstCheckout(request, trustedMain, checkout) {
+  const git = args => gitAt(checkout, args);
+  assert(git(['rev-parse','HEAD']) === trustedMain, 'adapter must run against pinned trusted main');
   const selection = selectionFor(request,trustedMain);
   const ancestor = commit => {
     assert(hex(commit,40) && git(['cat-file','-t',commit]) === 'commit', 'not an immutable commit');
@@ -53,7 +92,7 @@ export function resolveCapture(request, trustedMain) {
   ancestor(request.baseCommit);
   ancestor(selection.gameCommit);
   ancestor(selection.selectionCommit);
-  const rawRead = factory.gitReader(repo);
+  const rawRead = factory.gitReader(checkout);
   const checked = new Set();
   const read = (commit,path) => {
     if (!checked.has(commit)) { ancestor(commit); checked.add(commit); }
