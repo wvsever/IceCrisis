@@ -8,6 +8,7 @@ These rules hold before and after the move:
 
 - **Bytes of accepted and registered files never change.** The eight models in `games/arctic-leap/game/public/models/` and their hashes change only with the owner's approval.
 - **Records are frozen.** Never edit a committed `stage.json`, `assembly.json`, `registration-inputs.json`, `qualification.json` or evidence file, not even a path in it. Its revision is a hash of its content.
+- **Masters stay out of Git.** New `.blend` files, archives and capture sets go to the shared project files, with a manifest in the revision folder ([decision 0006](../docs/architecture/decisions/0006-large-files-stay-out-of-git.md)). Committed ones stay.
 - **Identifiers stay.** `polar-bear-cub` is the ID of the adult bear. The PB and FR2 names stay too.
 - The factory imports nothing from a game. It delivers data: an editable master, a GLB, levels of detail, a record with hashes, source and licence.
 - Characters, animals, rigs, clips, fur, skin, eyes and carried objects belong here. Land, ice, shore, buildings, ships and surfaces belong to the [Arctic Factory](../arctic-factory/README.md).

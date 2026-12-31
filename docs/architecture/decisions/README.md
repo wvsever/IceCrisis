@@ -9,6 +9,7 @@ One short file for each decision that others build on. A decision is changed by 
 | [0003](0003-move-with-forwarding-files.md) | Code moves in one step and leaves a forwarding file behind | Proposed in REFAC-00 |
 | [0004](0004-frozen-asset-records-stay.md) | Frozen asset records keep their paths | Proposed in REFAC-00 |
 | [0005](0005-materials-give-light.md) | Materials give light, the picture finishes it | Proposed in REFAC-00 |
+| [0006](0006-large-files-stay-out-of-git.md) | Large files stay out of Git; a manifest takes their place | Owner direction, 31 December 2026; the limits are proposed in REFAC-00 |
 
 "Proposed in REFAC-00" becomes accepted when that pull request is merged.
 

@@ -20,6 +20,7 @@ Rules for every agent in this repository: five Arctic 3D games, a shared engine,
 - **A move changes nothing else.** Improvements come in the next pull request. [How code moves](docs/architecture/migration.md).
 - **Start from the latest `main`** and look at open pull requests for the same files. One purpose for each pull request.
 - **Merging:** an agent may merge a routine pull request when the checks of the affected parts pass and the description shows the evidence. GitHub does not enforce this today, so check it yourself. The owner decides about releases, approved files and their hashes, paid services, and destroying what Git does not keep.
+- **No large files in Git** (owner, 31 December 2026). New files over 10 MiB, more than 25 MiB in one pull request, and new `.blend` masters, archives and full capture sets go to the shared project files. Git gets a manifest with path, size, SHA-256 and origin. [Decision 0006](docs/architecture/decisions/0006-large-files-stay-out-of-git.md).
 - **Report truthfully:** what ran, on which commit and backend, and what was not checked. Do not call work started, accepted or finished without a pull request, run or picture that shows it.
 
 ## Mandatory game-name verification
@@ -121,6 +122,6 @@ These rules are for the 2D artwork of Ice Crisis.
 
 ## Binary files
 
-PNG, GIF, GLB, `.blend` and other binary files reach the repository byte for byte. Commit them with Git where you can. Through a connector, use the [lossless transfer](docs/artwork/agent-guide.md#mandatory-lossless-binary-transfer-into-a-pull-request): prepare with `tools/transfer_binary.py`, create the blob, compare its SHA with your own, and check the committed bytes. Never paste, retype, shorten or regenerate encoded content, and never commit Base64 text or a placeholder in place of the file.
+Large files and new `.blend` masters [stay out of Git](docs/architecture/decisions/0006-large-files-stay-out-of-git.md). PNG, GIF, GLB and other binary files that do belong in the repository reach it byte for byte. Commit them with Git where you can. Through a connector, use the [lossless transfer](docs/artwork/agent-guide.md#mandatory-lossless-binary-transfer-into-a-pull-request): prepare with `tools/transfer_binary.py`, create the blob, compare its SHA with your own, and check the committed bytes. Never paste, retype, shorten or regenerate encoded content, and never commit Base64 text or a placeholder in place of the file.
 
 The [artwork guide](docs/artwork/agent-guide.md) also covers publishing from Python, the ChatGPT bridge, artwork QA and smaller versions for players.

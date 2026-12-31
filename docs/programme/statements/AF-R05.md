@@ -32,7 +32,8 @@ Not yours:
 2. Set budgets for time, number and size. Update the pinned Frost revision from `51af657a…` to the current one.
 3. Remove `if: ${{ false }}` in a reviewed pull request after the focused tests pass, and make one real request through the connector.
 4. Second adapter: a fixed view of an Arctic Factory landscape.
-5. Later: one capture operation for all games on the core of AE-10.
+5. Pictures come back as artifacts with their end date in the receipt, not as commits. What must last goes to the project files with a manifest ([decision 0006](../../architecture/decisions/0006-large-files-stay-out-of-git.md)).
+6. Later: one capture operation for all games on the core of AE-10.
 
 ## Verification
 
@@ -54,5 +55,6 @@ Not yours:
 - Start from the latest `main`. Look at open pull requests and at the [programme](../README.md) for work on the same files. Read the root [AGENTS.md](../../../AGENTS.md) and those of the folders you change.
 - One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers, approved files and frozen records stay as they are unless this page says otherwise.
 - Routine development needs no approval. Ask the owner before a release, a paid service, a changed approved file, or deleting something that Git does not keep.
+- No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
 - Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
 - When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.

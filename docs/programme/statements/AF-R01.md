@@ -31,7 +31,10 @@ Not yours:
 
 ## Deliverables
 
-- **Step 0, with a date:** commit the saved masters with their record, using the lossless transfer of the root AGENTS.md. The archive and its manifest are in the shared project files under `refac-00/bear-master/`. The approved bear is in `windows-original/` there: commit its `master.blend`, `model.glb` and `candidate.json` unchanged to `3d-factory/development/assets/polar-bear-cub/9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad/`. Check the digests against `candidate.json`, open the master once in Blender 4.5.14, and leave the shipped GLB and the approval register as they are. The Linux baseline bear is not the approved bear; keep the two apart. The Frost evidence that expires is copied to `refac-00/frost-evidence/`; the owner decided that it stays there and is not published. GitHub workflows cannot read the project files, so before 29 January 2027 retire the FR2 workflows that download a run by number, or give them newly produced inputs.
+- **Step 0, before 29 January 2027:**
+  - Commit a manifest for each saved master, as [decision 0006](../../architecture/decisions/0006-large-files-stay-out-of-git.md) describes, below `3d-factory/development/assets/<id>/<revision>/`. No `.blend` file and no archive goes into Git. The files are in the shared project files under `refac-00/bear-master/`; leave them there, and compare size and SHA-256 when you write the manifest.
+  - The approved bear is in `windows-original/` there, revision `9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad`. Open a copy of its master once in Blender 4.5.14. The shipped GLB and the approval register stay as they are. The Linux baseline bear is not the approved bear; keep the two apart.
+  - The Frost evidence stays in `refac-00/frost-evidence/` and is not published, by decision of the owner. GitHub workflows cannot read the project files, so retire the FR2 workflows that download a run by number, or give them newly produced inputs.
 - **Step 1:** Blender setup to `tools/`.
 - **Step 2:** own pinned mesh simplifier.
 - **Step 3:** one helper for the repository root. Places found: `produce.py`, `pb11_assemble.py`, `pb11_recover.py`, `runtime_preview.py`, `publish_candidate.py`, `claims.py`, `verify_acceptance.py`, `structural_ci_scope.py`, `optimize_glb.cjs`, `pb11_baseline.cjs`, `polar_bear_stages.cjs`. Search again. List every module that code outside the factory imports.
@@ -60,5 +63,6 @@ Not yours:
 - Start from the latest `main`. Look at open pull requests and at the [programme](../README.md) for work on the same files. Read the root [AGENTS.md](../../../AGENTS.md) and those of the folders you change.
 - One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers, approved files and frozen records stay as they are unless this page says otherwise.
 - Routine development needs no approval. Ask the owner before a release, a paid service, a changed approved file, or deleting something that Git does not keep.
+- No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
 - Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
 - When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.

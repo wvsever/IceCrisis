@@ -80,7 +80,7 @@ New regressions get a row with: first bad commit, game, view or test, owner, sta
 | The engine becomes a framework | Two users before anything moves; no central class; INT-01 reads for it |
 | Pull requests pass alone and break `main` together | Daily run of all games (CI-01) |
 | A shared change slows a game | Timers by pass; one measurement for each game after its migration |
-| Originals disappear with CI artifacts | [Saved copies](../../3d-factory/docs/extraction-plan.md#originals-to-keep) are in the shared project files, where the owner keeps the Frost evidence. Workflows cannot read them there |
+| Originals disappear with CI artifacts | [Saved copies](../../3d-factory/docs/extraction-plan.md#originals-to-keep) are in the shared project files, the only copy of some of them. Nobody deletes there without asking the owner; workflows cannot read them |
 | Runners are full | At most two workstreams with Arctic Leap suites at once |
 
 ## Questions for the owner
@@ -96,4 +96,5 @@ Nothing waits for these except where it says so. Until there is an answer, the l
 Answered on 31 December 2026:
 
 - The saved Frost evidence stays in the shared project files only, and nothing of it is published.
-- The editable Blender file of the approved bear was found on the owner's computer and copied to the shared project files. [AF-R01](statements/AF-R01.md) brings it into the repository.
+- The editable Blender file of the approved bear was found on the owner's computer and copied to the shared project files. [AF-R01](statements/AF-R01.md) writes its manifest.
+- Large files are not stored in Git. [Decision 0006](../architecture/decisions/0006-large-files-stay-out-of-git.md) has the rule and proposes the limits.
