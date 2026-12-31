@@ -1,6 +1,6 @@
 /**
  * Plain stand-ins for the platforms and ships of the platform course, so it can be driven without anything else. The course is on trial: its
- * test build puts another module in the place of this one, see arctic-factory/preview/ice-race.
+ * test build puts another module in the place of this one.
  */
 import { BoxGeometry, Group, InstancedMesh, MeshStandardMaterial, type BufferGeometry, type Matrix4, type Object3D, type Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
