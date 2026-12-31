@@ -6,7 +6,7 @@ import {
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { lace as laceOf, mirrorShare, mirrorsLikeWater, roughWater, seenSlope, tilted, windWaves } from '../../../arctic-engine/water/surface.ts';
 import { waveTexture } from '../../../arctic-engine/water/water-waves.ts';
-import { mirrored } from './reflection.ts';
+import { reflections } from './reflection.ts';
 import { FAR, shoreAt } from './shore.ts';
 import { seaTime as time, swell } from './swell.ts';
 
@@ -103,7 +103,7 @@ export function waterMaterial(noise: Texture): MeshStandardNodeMaterial {
     const reach = ice.max(0).mul(1.6).add(1).mul(mix(1, 6, smoothstep(FAR * 0.7, FAR, ice))).toVar(), there = positionWorld.add(ray.mul(reach)) as unknown as Vec3;
     const spread = sqrt(lost.mul(0.5).add(0.0003)).toVar(), smear = spread.mul(reach).mul(cameraProjectionMatrix.mul(vec4(0, 1, 0, 0)).y).div(max(length(eye).add(reach), 1)).mul(1.4).clamp(0.003, 0.14).toVar();
     const share = mirrorShare(cosine, spread).mul(grease.mul(0.45).oneMinus()).mul(foam.oneMinus()).toVar();
-    const image = mirrored(there, vec2(smear.mul(0.22), smear) as unknown as Vec2);
+    const image = reflections.at(there, vec2(smear.mul(0.22), smear) as unknown as Vec2).rgb;
 
     // Into the water: the look bends down.
     const calm = normalize(mix(vec3(0, 1, 0), up, 0.3)).toVar(), bent = normalize(look.negate().div(1.333).add(calm.mul(float(cosine).div(1.333).sub(sqrt(float(1).sub(float(1).sub(cosine.mul(cosine)).div(1.777))))))).toVar(), under = vec4(0).toVar();

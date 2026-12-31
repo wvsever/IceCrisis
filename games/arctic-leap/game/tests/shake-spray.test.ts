@@ -1,7 +1,8 @@
 import { Group, Mesh } from 'three';
 import { describe, expect, test } from 'vitest';
-import { Shake } from '../src/rendering/bear-shake';
+import { Shake } from '../../../../arctic-engine/creatures/shake.ts';
 import { Effects, EFFECTS } from '../src/rendering/effects';
+import { BEAR } from '../src/simulation/constants';
 import { floePose, floeTop } from '../src/simulation/course';
 import { createGame } from '../src/simulation/simulation';
 import { makeCourse, makeFloe } from './helpers';
@@ -74,7 +75,7 @@ describe('GPU-07 wet coat shake spray', () => {
   });
 
   test('actual animation phase becomes available only during uninterrupted shaking', () => {
-    const shake = new Shake(new Group());
+    const shake = new Shake(new Group(), BEAR);
     shake.apply(bear, 0, 0.5);
     expect(shake.sprayPhase).toBe(0);
     shake.apply({ ...bear, mode: 'climb' }, 0, 0.1);

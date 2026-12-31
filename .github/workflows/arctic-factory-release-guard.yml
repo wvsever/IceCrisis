@@ -37,10 +37,10 @@ jobs:
           python3 -I trusted/arctic-factory/tests/release_guard.py --root head --games-only --clean-checkout
       - name: Games that import the engine are tested when it changes
         if: ${{ !cancelled() }}
-        # A base without the script is older than this check; the Arctic Engine workflow tests the head itself then.
+        # From the head, unlike the guard: which workflows count changes together with the workflows themselves.
         run: |
-          if [ -f trusted/tools/ci/engine_imports.py ]; then
-            python3 -I trusted/tools/ci/engine_imports.py consumers --root head
+          if [ -f head/tools/ci/engine_imports.py ]; then
+            python3 -I head/tools/ci/engine_imports.py consumers --root head
           else
-            echo '::notice::The base has no tools/ci/engine_imports.py yet, so this was not checked here'
+            echo '::notice::This branch is older than tools/ci/engine_imports.py, so this was not checked'
           fi
