@@ -1,6 +1,7 @@
 /** What stands on and above the sea, seen in it: the scene itself, drawn from below the water into a smaller picture before each frame. */
 import { DirectionalLight, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix3, Matrix4, PerspectiveCamera, RenderTarget, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type Object3D, type Scene } from 'three';
 import { mat3, sRGBTransferEOTF, texture, uniform, vec2, vec4 } from 'three/tsl';
+import { FILM, lightOf as leftOf } from '../../ice-race/src/view/film.ts';
 import { exposure } from './finish.ts';
 import { RendererUtils, type Node, type WebGPURenderer } from 'three/webgpu';
 
@@ -17,6 +18,8 @@ const look = uniform(new Matrix4());
 const inverse = (...m: [number, number, number, number, number, number, number, number, number]) => { const e = new Matrix3().set(...m).invert().elements; return mat3(e[0], e[3], e[6], e[1], e[4], e[7], e[2], e[5], e[8]) as unknown as Node<'mat3'>; };
 const INPUT = inverse(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777), OUTPUT = inverse(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602), EXPOSURE = 0.95;
 export const lightOf = (shown: Vec3): Vec3 => {
+  // For the last pass materials leave their light in a way that is simpler to read.
+  if (FILM.open) return leftOf(shown.clamp(0, 0.985) as unknown as Vec3).div(exposure).max(0) as unknown as Vec3;
   const y = OUTPUT.mul(sRGBTransferEOTF(shown.clamp(0, 0.985)) as unknown as Vec3).clamp(0, 0.985).toVar() as unknown as Vec3, a = y.mul(-0.983729).add(1).toVar(), b = y.mul(-0.432951).add(0.0245786).toVar(), c = y.mul(0.238081).add(0.000090537);
   return INPUT.mul(b.negate().add(b.mul(b).add(a.mul(c).mul(4)).sqrt()).div(a.mul(2))).mul(0.6 / EXPOSURE).div(exposure).max(0) as unknown as Vec3;
 };

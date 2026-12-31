@@ -1,6 +1,7 @@
 import { DirectionalLight, Group, HemisphereLight, Mesh, type Object3D, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, SphereGeometry, Vector3 } from 'three';
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
 import { NOISE } from '../../ice-race/src/view/noise.ts';
+import { lastPass } from '../../ice-race/src/view/picture.ts';
 import { skyMaterial } from '../../ice-race/src/view/sky.ts';
 import type { Models } from './assets.ts';
 import { Bursts, Snow } from './drops.ts';
@@ -54,6 +55,6 @@ export class Stage {
   }
   /** Draws one picture, with everything that has to be drawn before it. */
   render(camera: PerspectiveCamera) {
-    const { renderer, scene } = this; this.shore.draw(renderer); this.reflection.render(renderer, scene, camera, this.sun, [this.sea, this.snow.root, this.bursts.root, this.tracks.root]); renderer.render(scene, camera);
+    const { renderer, scene } = this; this.shore.draw(renderer); this.reflection.render(renderer, scene, camera, this.sun, [this.sea, this.snow.root, this.bursts.root, this.tracks.root]); const last = lastPass(); if (last) last.draw(scene, camera); else renderer.render(scene, camera);
   }
 }

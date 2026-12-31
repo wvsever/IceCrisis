@@ -1,7 +1,7 @@
 import { Color, Vector3 } from 'three';
-import { cameraPosition, dot, exp, Fn, length, max, mix, output, positionWorld, pow, select, uniform, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, dot, emissive, exp, Fn, length, max, mix, output, positionWorld, pow, select, uniform, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import { horizon, shownOf } from '../../ice-race/src/view/film.ts';
+import { brightness, FILM, horizon, shownOf, skyShine } from '../../ice-race/src/view/film.ts';
 
 type F = Node<'float'>; type V3 = Node<'vec3'>;
 /** How thick the air is over the ice: about 1.5 divided by the metres you can see. Hazards nearby stay visible in every weather. */
@@ -30,5 +30,13 @@ export const hazeAt = (place: V3) => Fn(() => {
 export const hazeColor = hazeToward(positionWorld.sub(cameraPosition).normalize() as unknown as V3);
 /** Haze over a finished colour. */
 export const hazed = (shown: Node<'vec3'>) => mix(shown, hazeColor, hazeAt(positionWorld as unknown as V3)) as unknown as Node<'vec3'>;
-/** As the fog of a scene this turns the light of every material into the finished picture, as in Ice Race. */
-export const finished = () => Fn(() => vec4(hazed(shownOf(output.rgb.mul(exposure) as unknown as Node<'vec3'>)), output.a))();
+interface Making { material: { transparent: boolean } }
+/**
+ * As the fog of a scene this turns the light of every material into the finished picture, as in Ice Race. Where its last pass is there (see picture.ts),
+ * solid things say in their alpha which share of their light does not come from the sky, so only the rest gets darker in a corner.
+ */
+export const finished = () => (Fn as unknown as (f: (builder: Making) => Node) => () => Node<'vec4'>)((builder) => {
+  const of = output.rgb as unknown as V3; let alpha = output.a as unknown as F;
+  if (FILM.open && !builder.material.transparent) alpha = skyShine.add(brightness(emissive as unknown as V3)).div(brightness(of).add(1e-4)).clamp(0, 1).mul(hazeAt(positionWorld as unknown as V3).oneMinus()).oneMinus() as F;
+  return vec4(hazed(shownOf(of.mul(exposure) as unknown as Node<'vec3'>)), alpha);
+})();
