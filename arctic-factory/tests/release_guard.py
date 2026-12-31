@@ -44,6 +44,8 @@ APPROVED = {
     BACKDROPS + "fjord-aurora.webp": "39b2f67aecc76adf6f5bc93b3c3df5d3f4c5cae7834b56bcbc5e589643cd2ada",
     BACKDROPS + "fjord-land.png": "7410e29443a5ce9ae2bb8925caf203f7e5fae45bfa4c011ae17a20ce0f204e33",
 }
+# Folders whose code games import, so what is in them reaches a game. They have no development builds and no approved pictures.
+SHARED = ("arctic-engine", "3d-factory")
 # Local development builds of a game: they may hold DEV content, but only as they list it, and they are never committed.
 DEVELOPMENT = "dist-development"
 LEGACY_WEBGL = re.compile(
@@ -73,7 +75,7 @@ def reaches(target: Path, factory: Path) -> bool:
 
 
 def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: frozenset[str] = INSTALLED) -> list[str]:
-    """Nothing in games/ may name, import, link to or carry Arctic Factory content, except the files in APPROVED.
+    """Nothing in games/ or SHARED may name, import, link to or carry Arctic Factory content, except the files in APPROVED.
 
     A development build in games/<game>/dist-development/ is checked by its own rules, and refused in a clean checkout.
     `known` maps the SHA-256 of Factory files to their names. Markdown is not packaged, so only its bytes are compared.
@@ -85,9 +87,16 @@ def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: fro
     if not scanned:
         problems.append("games/: no game package found, nothing was checked")
     builds: set[str] = set()
-    for path in walk(games, skipped):
-        name, relative = path.relative_to(root).as_posix(), path.relative_to(games)
-        if len(relative.parts) > 2 and relative.parts[1] == DEVELOPMENT:
+    trees = [games]
+    for shared in (root / name for name in SHARED):
+        if shared.is_symlink() or shared.exists() and not shared.is_dir():
+            problems.append(f"{shared.name}: not a directory, nothing was checked")
+        elif shared.is_dir():  # a branch may be older than the folder
+            trees.append(shared)
+    for path in (path for tree in trees for path in walk(tree, skipped)):
+        name, in_game = path.relative_to(root).as_posix(), games in path.parents
+        relative = path.relative_to(games if in_game else root)
+        if in_game and len(relative.parts) > 2 and relative.parts[1] == DEVELOPMENT:
             builds.add(relative.parts[0])
             continue
         if path.is_symlink():
@@ -106,7 +115,7 @@ def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: fro
             problems.append(f"{name}: not a file that the owner approved")
         elif digest in APPROVED.values() and APPROVED.get(BUILT.sub(BACKDROPS, name)) != digest:
             problems.append(f"{name}: an approved picture in another place")
-        if len(relative.parts) > 1:
+        if in_game and len(relative.parts) > 1:
             scanned[relative.parts[0]] += 1
         if known and (origin := known.get(digest)):
             problems.append(f"{name}: has the same bytes as Factory file {origin}")
@@ -194,7 +203,7 @@ def line(data: bytes, offset: int) -> int:
     return data.count(b"\n", 0, offset) + 1
 
 
-GAMES = "games carry no Arctic Factory content but the approved pictures"
+GAMES = "games, engine and 3D Factory carry no Arctic Factory content but the approved pictures"
 CHECKS = {
     GAMES: check_games,
     "development/ and assets/ hold only README.md": check_lanes,
@@ -206,8 +215,8 @@ CHECKS = {
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
     parser.add_argument("--root", type=Path, default=HERE.parent.parent, help="repository tree to check; default: this one")
-    parser.add_argument("--store", type=Path, help="Factory store or package whose files must not appear in games/ under any name")
-    parser.add_argument("--games-only", action="store_true", help="check games/ only, for a tree without a complete Factory")
+    parser.add_argument("--store", type=Path, help="Factory store or package whose files must not appear in games/, arctic-engine/ or 3d-factory/ under any name")
+    parser.add_argument("--games-only", action="store_true", help="check games/, arctic-engine/ and 3d-factory/ only, for a tree without a complete Factory")
     parser.add_argument("--clean-checkout", action="store_true", help="nothing is installed in the tree, so check node_modules too")
     arguments = parser.parse_args(argv)
     root, skipped = arguments.root.resolve(), frozenset() if arguments.clean_checkout else INSTALLED
