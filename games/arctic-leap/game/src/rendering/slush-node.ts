@@ -3,7 +3,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { attribute, cameraPosition, Fn, max, mix, positionWorld, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { horizonNode, whiteUnder } from './horizon-node';
 import { DAYLIGHT, type LightProfile } from './light';
-import { valueNoise2D as noise } from './shaders/noise';
+import { valueNoise2D as noise } from '../../../../../arctic-engine/tsl/value-noise.ts';
 
 /** Metres from the ice that the ring around an iceberg reaches. */
 export const BERG_FOOT = 6;

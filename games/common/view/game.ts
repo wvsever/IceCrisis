@@ -1,10 +1,10 @@
 /** What a game on foot tells the client about itself, and what it gets to draw with. */
 import type { Vector3 } from 'three';
 import type { Afloat } from 'virtual:development-content';
-import type { Model, Pose } from '../net/pilot.ts';
-import type { FromServer, Player } from '../net/protocol.ts';
-import type { Field } from '../sim/floes.ts';
-import type { Walker } from '../sim/walker.ts';
+import type { Model, Pose } from '../../../arctic-engine/net/pilot.ts';
+import type { FromServer, Player } from '../../../arctic-engine/net/protocol.ts';
+import type { Field } from '../../../arctic-engine/sim/floes.ts';
+import type { Walker } from '../../../arctic-engine/sim/walker.ts';
 import type { Models } from './assets.ts';
 import type { Sound } from './sound.ts';
 import type { Stage } from './stage.ts';

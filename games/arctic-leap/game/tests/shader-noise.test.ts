@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { vec2 } from 'three/tsl';
-import { fractalNoise2D, MAX_NOISE_OCTAVES, NOISE_PERIOD } from '../src/rendering/shaders/noise';
+import { fractalNoise2D, MAX_NOISE_OCTAVES, NOISE_PERIOD } from '../../../../arctic-engine/tsl/value-noise.ts';
 
 describe('procedural noise graph budget', () => {
   it('rejects invalid topology rather than expanding an unbounded graph', () => {

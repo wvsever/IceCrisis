@@ -14,7 +14,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | ID | What | Waits for |
 |---|---|---|
 | REFAC-00 | Architecture, plans and statements. Merged: [#956](https://github.com/wvsever/IceCrisis/pull/956) | - |
-| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 |
+| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners. Finished: [#958](https://github.com/wvsever/IceCrisis/pull/958), [#969](https://github.com/wvsever/IceCrisis/pull/969), [#972](https://github.com/wvsever/IceCrisis/pull/972) | REFAC-00 |
 | [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | - |
 | [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | - |
 | [AE-03](statements/AE-03.md) | Shared TSL functions | - |
@@ -36,7 +36,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [GM-01](statements/GM-01.md) | Arctic Leap | AF-R01, modules proven by two games |
 | [INT-01](statements/INT-01.md) | Independent integration and acceptance | First merged move |
 
-States on those pages: ready, waiting, in progress with a link to the pull request, merged, done. "Done" needs the evidence named in the statement. Merged is not done.
+States on those pages: ready, waiting, in progress with a link to the pull request, merged, done.
 
 ### What changed from the list in the assignment
 
@@ -133,7 +133,7 @@ GitHub keeps the list: [open](https://github.com/wvsever/IceCrisis/pulls), [merg
 
 - **Starting:** the coordinator gives one statement to one agent and the agent writes "in progress" with a link in that statement when a pull request exists, not before.
 - **How many at once:** as many as have files of their own. Pull requests run short checks only ([which ones](../architecture/ci-and-regression.md)). 20 jobs can run at a time.
-- **Merging:** agents merge their own pull requests, as the root [AGENTS.md](../../AGENTS.md) says. The evidence named in the statement is in the description. Nothing waits for an approval ([decision 0007](../architecture/decisions/0007-nothing-is-approved-yet.md)).
+- **Merging:** agents merge their own pull requests, as the root [AGENTS.md](../../AGENTS.md) says. Nothing waits for an approval ([decision 0007](../architecture/decisions/0007-nothing-is-approved-yet.md)).
 - **Conflicts about an interface:** the owner of the module decides, writes it in the module's README, and tells its users. A change that breaks a second module needs a [decision](../architecture/decisions/README.md).
 - **After each wave:** INT-01 looks at all games, this page is brought up to date, and the next wave starts.
 

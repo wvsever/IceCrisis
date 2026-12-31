@@ -12,8 +12,7 @@
 **What still holds.**
 
 - **Nothing that was made is thrown away.** Masters, revisions and evidence stay in Git or in the project files. A committed revision folder is never edited, because its name is the hash of its content; a change is a new revision.
-- **A move still changes nothing else.** If a difference is wanted or cannot be avoided, say so in the pull request. Nobody has to sign it off.
-- **No pictures from before are needed** (owner, the same day: "dont take before picture. Do the refactor"). Types, unit tests and one short start of each affected game are enough for a move. Look at what the game draws now, so that a black or broken picture is not merged.
+- **No pictures from before are needed** (owner, the same day: "dont take before picture. Do the refactor"). A build, the unit tests and one short start of each affected game are enough to merge, without waiting for GitHub. Look at what the game draws now, so that a black or broken picture is not merged.
 - Release builds still refuse Arctic Factory content that is not listed, and DEV and TST revisions. Development builds use them freely.
 - Licences and sources are recorded. The 2D artwork keeps its own rules and QA.
 

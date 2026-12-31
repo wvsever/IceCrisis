@@ -1,6 +1,6 @@
 import type { RenderTarget as ThreeRenderTarget, Texture } from 'three';
 import { WebGPUGraphics } from './webgpu-graphics';
-import { observedBackend } from './shaders/capabilities';
+import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { RecoveryLifecycle } from './recovery-lifecycle';
 
 /** Experimental isolated backend qualification, never selection of the playable scene. */

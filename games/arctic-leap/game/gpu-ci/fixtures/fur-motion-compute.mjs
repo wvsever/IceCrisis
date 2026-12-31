@@ -1,7 +1,7 @@
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
 import { NativeFurGuides } from '../../src/rendering/fur-motion-compute.ts';
-import { FurMotionHistory, furMotionForcing } from '../../src/rendering/fur-motion.ts';
-import { dryCoat, weather } from '../../src/rendering/fur-weather.ts';
+import { FurMotionHistory, furMotionForcing } from '../../../../../arctic-engine/creatures/fur-motion.ts';
+import { dryCoat, weather } from '../../../../../arctic-engine/creatures/fur-weather.ts';
 import { DT } from '../../src/simulation/constants.ts';
 
 const result = { status: 'failed', errors: [], comparisons: [] };

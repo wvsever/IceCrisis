@@ -1,6 +1,6 @@
 import type { Node } from 'three/webgpu';
 import { float, Fn, If, smoothstep, vec2 } from 'three/tsl';
-import { valueNoise2D } from './noise';
+import { valueNoise2D } from '../../../../../../arctic-engine/tsl/value-noise.ts';
 
 type Float = Node<'float'>;
 type Vec3 = Node<'vec3'>;

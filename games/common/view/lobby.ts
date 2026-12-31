@@ -1,5 +1,5 @@
 /** The menu: name, room, who is there, how a match ended. During a match it opens over the game, which goes on. */
-import { cleanName, isCode, MARKS } from '../net/protocol.ts';
+import { cleanName, isCode, MARKS } from '../../../arctic-engine/net/protocol.ts';
 import type { Game, World } from './game.ts';
 import { element, get, store } from './page.ts';
 import type { Session } from './session.ts';
