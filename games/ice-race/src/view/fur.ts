@@ -5,7 +5,8 @@
  */
 import { BufferAttribute, BufferGeometry, Int8BufferAttribute, Matrix4, Mesh, Quaternion, SkinnedMesh, Vector3, Vector4, type Material, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three';
 import { SIGHT } from './bear-forms.ts';
-import { MeshStandardNodeMaterial, PhysicalLightingModel, StorageBufferAttribute, type ComputeNode, type Node, type WebGPURenderer } from 'three/webgpu';
+import { skyShine } from './film.ts';
+import { MeshStandardNodeMaterial, PhysicalLightingModel, StorageBufferAttribute, type ComputeNode, type Node, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import {
   attribute, cameraPosition, computeKernel, cos, cross, diffuseColor, dot, float, floor, Fn, fract, If, instanceIndex, length, max, mix, modelWorldMatrixInverse, normalize, normalLocal, normalView, positionLocal, positionViewDirection,
   fwidth, sin, smoothstep, storage, texture, transformNormalToView, uint, uniform, uniformArray, unpackSnorm4x8, unpackUnorm4x8, varying, vec3, vec4,
@@ -123,7 +124,14 @@ class Hair extends PhysicalLightingModel {
     reflectedLight.directSpecular.addAssign(lightColor.mul(soft).mul(gleam.pow(28).mul(0.03).add(gleam.pow(110).mul(this.wet).mul(0.16))));
   }
 }
-class Pelt extends MeshStandardNodeMaterial { model!: () => Hair; override setupLightingModel() { return this.model() as never; } }
+/**
+ * The last pass takes the light of the sky from places between near things. Between hairs that is worked out here already, and there it would only see
+ * blots, so hair and the skin below it leave most of their share out of that.
+ */
+class Under extends MeshStandardNodeMaterial {
+  override setupLighting(builder: NodeBuilder) { const light = super.setupLighting(builder) as unknown as Vec3; return Fn(() => { const c = vec3(light).toVar(); skyShine.assign(skyShine.mul(0.15) as Float); return c; })() as never; }
+}
+class Pelt extends Under { model!: () => Hair; override setupLightingModel() { return this.model() as never; } }
 
 function make(coat: Coat) {
   const two = (data: Float32Array | Uint32Array, wide: number, type: string) => { const a = new StorageBufferAttribute(data, wide), get = () => storage(a, type as 'vec4') as unknown as { element(n: Node): Vec4; toReadOnly(): { element(n: Node): Vec4 } }; return { write: get(), read: get().toReadOnly() }; };
@@ -189,7 +197,7 @@ const skins = new Map<string, Material>(), belows = new WeakMap<BufferGeometry, 
 /** The skin below the fur: a little thinner, as the model is as wide as the fur should be, and in the shade of the hair. */
 function under(from: MeshStandardMaterial): Material {
   let m = skins.get(from.uuid) as MeshStandardNodeMaterial | undefined; if (m) return m;
-  m = new MeshStandardNodeMaterial({ map: from.map, normalMap: from.normalMap, aoMap: from.aoMap, roughnessMap: from.roughnessMap, metalnessMap: from.metalnessMap, roughness: from.roughness, metalness: from.metalness }); m.name = 'bear below its fur'; m.envMapIntensity = 0.7;
+  m = new Under({ map: from.map, normalMap: from.normalMap, aoMap: from.aoMap, roughnessMap: from.roughnessMap, metalnessMap: from.metalnessMap, roughness: from.roughness, metalness: from.metalness }); m.name = 'bear below its fur'; m.envMapIntensity = 0.7;
   const thick = attribute<'float'>('thick', 'float'), v = varying(smoothstep(0.004, 0.02, thick)); m.positionNode = positionLocal.sub(normalLocal.mul(thick).mul(0.42));
   m.colorNode = texture(from.map!).rgb.mul(mix(vec3(1), vec3(0.78, 0.71, 0.6), v)); skins.set(from.uuid, m); return m;
 }

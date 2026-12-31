@@ -113,8 +113,8 @@ export class Rider {
       this.where(b.o.parent!, null, P); this.stand(b, Q, P);
     });
     const jaw = this.bone('jaw'); jaw.o.quaternion.copy(jaw.local); if (bite) { this.where(jaw.o.parent!, null, P); this.turn(jaw, P, X, 0.34 * bite); }
-    // Its tails fly from the nape.
-    this.where(this.neck, A, P); this.tails.position.copy(this.knot).multiplyScalar(SIZE).applyQuaternion(P).add(A);
+    // Its tails fly from the nape, over the fur.
+    this.where(this.neck, A, P); this.tails.position.copy(this.knot).multiplyScalar(SIZE).applyQuaternion(P).add(A); if (this.fur) this.tails.position.y += 0.055;
     for (const l of this.legs) {
       // A foot stays on the board and slides back along it before the leg gets too short.
       this.where(l.upper.o, A, Q); const g = this.goal.set(BOARD.x * l.side, BOARD.y + 0.13, -0.44 - 0.1 * tuck), most = (l.upper.long + l.lower.long) * 0.97, room = Math.sqrt(Math.max(0, most * most - (g.x - A.x) ** 2 - (g.y - A.y) ** 2)); g.z = Math.min(g.z, A.z + room);
