@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "iceberg",
+  "revision": "02507c9ce36f9e8b6ca8c84bccdadb1db5ae5b4c69578eeab9d39a6ced440a9e",
+  "state": "model approved by the owner",
+  "license": "Proprietary - IceCrisis project",
+  "storage": "shared project files",
+  "note": "The model has the bytes of the approved file; the register knows it as revision d0e7795a8cfa4c0f5165d33e3e716af755bc50f407afcc03a68361ce24dc8fb5. So this record differs from the registered one, and this is the best known master, not proven to be the original one.",
+  "origin": {
+    "sourceCommit": "820725ea9b8581d800546b9ede4f0bfa30e6fa71",
+    "run": "https://github.com/wvsever/IceCrisis/actions/runs/52551637891",
+    "artifact": 18157732929,
+    "artifactExpires": "2027-01-28",
+    "tool": "Blender 4.5.14 glTF exporter",
+    "built": "2026-12-29",
+    "saved": "2026-12-31"
+  },
+  "runtime": {
+    "path": "games/arctic-leap/game/public/models/iceberg.glb",
+    "sha256": "1762917cac509e6176b67d5bc54b76fc8959c471c034cdbfdf903b7118d278e0",
+    "registeredRevision": "d0e7795a8cfa4c0f5165d33e3e716af755bc50f407afcc03a68361ce24dc8fb5",
+    "sameBytes": true
+  },
+  "opened": {
+    "blender": "4.5.14",
+    "date": "2026-12-31",
+    "sha256AfterOpening": "unchanged",
+    "triangles": 30942
+  },
+  "files": [
+    {
+      "role": "master",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "archiveMember": "candidates/environment/iceberg/02507c9ce36f9e8b6ca8c84bccdadb1db5ae5b4c69578eeab9d39a6ced440a9e/master.blend",
+      "bytes": 3779639,
+      "sha256": "9cfd36d41106ad0a8f7f70cc0bacc5c0a0752565bfc59d992b9b8deb905aaae3"
+    },
+    {
+      "role": "model",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "archiveMember": "candidates/environment/iceberg/02507c9ce36f9e8b6ca8c84bccdadb1db5ae5b4c69578eeab9d39a6ced440a9e/model.glb",
+      "bytes": 1913128,
+      "sha256": "1762917cac509e6176b67d5bc54b76fc8959c471c034cdbfdf903b7118d278e0"
+    },
+    {
+      "role": "record",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "archiveMember": "candidates/environment/iceberg/02507c9ce36f9e8b6ca8c84bccdadb1db5ae5b4c69578eeab9d39a6ced440a9e/candidate.json",
+      "bytes": 854,
+      "sha256": "ee93bc3df8010ad1dd8e89741a11bd3b32f30c0d7239a1c12b71702865c67905"
+    },
+    {
+      "role": "archive",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "bytes": 77334861,
+      "sha256": "945ec14f92e235a1342180d60d8ac2dc958d0a30bf688fbcb8d9bda2559ca47a"
+    }
+  ]
+}

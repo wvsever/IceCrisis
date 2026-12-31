@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "ice-floe-a",
+  "revision": "8d6d914d82c52e0517d23843f806095832d18370b86da95990f9ebfcec41398a",
+  "state": "model approved by the owner",
+  "license": "Proprietary - IceCrisis project",
+  "storage": "shared project files",
+  "note": "The model has the bytes of the approved file; the register knows it as revision ab9e8c91a68592b982c0448d77ecf77c4f2514e98658190a44c2c5159ee8fcae. So this record differs from the registered one, and this is the best known master, not proven to be the original one.",
+  "origin": {
+    "sourceCommit": "820725ea9b8581d800546b9ede4f0bfa30e6fa71",
+    "run": "https://github.com/wvsever/IceCrisis/actions/runs/52551637891",
+    "artifact": 18157732929,
+    "artifactExpires": "2027-01-28",
+    "tool": "Blender 4.5.14 glTF exporter",
+    "built": "2026-12-29",
+    "saved": "2026-12-31"
+  },
+  "runtime": {
+    "path": "games/arctic-leap/game/public/models/ice-floe-a.glb",
+    "sha256": "6e73074c028490c200841179f54dfd64c49f31850cbf52c806691febb9e78c88",
+    "registeredRevision": "ab9e8c91a68592b982c0448d77ecf77c4f2514e98658190a44c2c5159ee8fcae",
+    "sameBytes": true
+  },
+  "opened": {
+    "blender": "4.5.14",
+    "date": "2026-12-31",
+    "sha256AfterOpening": "unchanged",
+    "triangles": 23896
+  },
+  "files": [
+    {
+      "role": "master",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "archiveMember": "candidates/environment/ice-floe-a/8d6d914d82c52e0517d23843f806095832d18370b86da95990f9ebfcec41398a/master.blend",
+      "bytes": 4457460,
+      "sha256": "10cbb48743cb1a2559c300caf1d851afc1b73d3672be22fd90a8d1fd14c3728e"
+    },
+    {
+      "role": "model",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "archiveMember": "candidates/environment/ice-floe-a/8d6d914d82c52e0517d23843f806095832d18370b86da95990f9ebfcec41398a/model.glb",
+      "bytes": 2922988,
+      "sha256": "6e73074c028490c200841179f54dfd64c49f31850cbf52c806691febb9e78c88"
+    },
+    {
+      "role": "record",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "archiveMember": "candidates/environment/ice-floe-a/8d6d914d82c52e0517d23843f806095832d18370b86da95990f9ebfcec41398a/candidate.json",
+      "bytes": 988,
+      "sha256": "9e99ed03ab1b84c06921150a04c9583415c5b5c08987218a5b3f5bedda0c8574"
+    },
+    {
+      "role": "archive",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "bytes": 77334861,
+      "sha256": "945ec14f92e235a1342180d60d8ac2dc958d0a30bf688fbcb8d9bda2559ca47a"
+    }
+  ]
+}

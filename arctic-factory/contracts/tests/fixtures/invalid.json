@@ -3681,7 +3681,7 @@
      "value": "approved"
     }
    ],
-   "expect": "must be 'planned'",
+   "expect": "is not one of ['planned', 'producer']",
    "schema": "rejects"
   },
   {

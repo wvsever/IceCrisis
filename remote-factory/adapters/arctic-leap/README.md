@@ -12,8 +12,8 @@ permission, stage mutation or production write is introduced.
 | model.assemble | arctic-leap-pb11-assembly.yml and arctic-leap-fr2-01-coat-integration.yml | Blocked: existing dispatch accepts no pinned producer commit or correlation inputs. Do not dispatch main as a substitute for a pinned component closure. FR2-01 owns producer selection. |
 
 The qualification fixture selects registered DEV revision
-51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d
-at c83474dfffed694a01402a18b03578dec2e7b227, not the owner-approved legacy model. The adapter verifies
+e2b7ec1689c2fe05ddf0c4c14af29b432ba9a34bcf201d95e37883db7dc19de9
+at a8557de58feea949e53ce0349f7b0b610e535e4f, not the owner-approved legacy model. The adapter verifies
 reachable exact selection and source/dependency commits, canonical stage
 record, same-snapshot source/runtime and derivative hashes. Candidate revision
 is distinct from stage revision. The original source is materialized into a

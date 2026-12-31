@@ -4,13 +4,13 @@ The [specification](../../remote-factory/README.md) stays as it is. This page sa
 
 ## Today
 
-Schemas, routing, checks, ledger, evidence client and a capture adapter for Arctic Leap exist and have tests. The request workflow is switched off with `if: ${{ false }}` and has never run. `operations.json` knows one operation, `visual.capture`, without budgets. The other ten names are plans.
+The [gateway](../../remote-factory/docs/gateway.md) takes a request, starts the workflow and collects the receipt. It is tested with an invented GitHub, still switched off with `if: ${{ false }}`, and has never run. `operations.json` knows one operation, `visual.capture`, with a budget. The other ten names are plans.
 
 Agents that can push a branch or start a workflow already get pictures from the existing workflows. The gateway matters for agents that can only commit files through a connector. That is why it does not hold up anything else in this programme.
 
 ## Which document rules
 
-The [trusted-writer decision](../../remote-factory/docs/intake-security-decision.md) and the root development-first policy rule for DEV. Text in `operations.json`, `gateway.py`, `ref-02-dispatch-transport.md` and `scheduler/README.md` that still asks for owner activation or enforced path protection is older. AF-R05 changes the code; the documents carry a note since REFAC-00.
+The [trusted-writer decision](../../remote-factory/docs/intake-security-decision.md) and the root development-first policy rule for DEV. Records that still ask for owner activation or enforced path protection are older.
 
 ## Steps
 

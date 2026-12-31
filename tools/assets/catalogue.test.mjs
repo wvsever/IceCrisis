@@ -47,4 +47,11 @@ test('a change in what a game uses shows up, and a list that cannot be read is a
   assert.throws(() => withChange(RACE, replace('const MODELS', 'const THINGS')), /no list MODELS/);
 });
 
+test('the assets of Last Ice are listed with licence and origin', () => {
+  const own = readIndex().assets.filter((a) => a.maker === 'last-ice'), count = (kind) => own.filter((a) => a.kind === kind).length;
+  assert.deepEqual([count('material'), count('light'), count('model')], [14, 2, 27]);
+  for (const { id, revisions: [r] } of own) assert.ok(r.licence === 'CC0 1.0' && /^https:\/\/(ambientcg|polyhaven)\.com\/a\//.test(r.origin) && r.files.length === (id.includes('/photos/') ? 3 : 1), id);
+  assert.throws(() => withChange('games/last-ice/public/CREDITS.md', (d) => d.toString().replace(/^\| `props\/rack.*\n/m, '')), /props\/rack\.glb: not in/);
+});
+
 test('an unknown ID is an error', () => assert.throws(() => find(readIndex(), 'walrus'), /walrus: not in the catalogue/));
