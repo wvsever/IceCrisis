@@ -17,8 +17,8 @@ export function createComputeSnowfall(compute: NativeCompute, capacity: number) 
     throw new RangeError('Invalid native snowfall capacity');
   const bytes = capacity * 16;
   const attribute = new StorageBufferAttribute(new Float32Array(capacity * 4), 4);
-  const output = storage(attribute, 'vec4', capacity);
-  const input = storage(attribute, 'vec4', capacity).toReadOnly();
+  const output = storage(attribute, 'vec4');
+  const input = storage(attribute, 'vec4').toReadOnly();
   const time = uniform(0), gust = uniform(new Vector2());
   const box = vec3(17, 7, 17);
   const kernel = Fn(() => {
