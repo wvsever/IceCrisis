@@ -1,4 +1,4 @@
-import { makeSea } from './sea.ts';
+import { makeSea } from '../../../../arctic-engine/sim/sea.ts';
 import { flowing, makeCourse } from './track.ts';
 
 /** The channel through the pack ice: glacier, cliffs, village, tunnel. Its landscape and its falling ice are made for this course alone. */

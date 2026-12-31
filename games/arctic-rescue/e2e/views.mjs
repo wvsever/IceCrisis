@@ -3,10 +3,9 @@
  * node e2e/views.mjs [folder] [--gpu] [--only=name,name] [--size=1920x1080] [--backend=webgl2] [--frames=300] [--query=contact=0]. Needs a build in dist/.
  * With --frames each view is also drawn that many times in a row, and the record says how many milliseconds one picture takes. --query goes to the page, to leave parts out.
  */
-import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { examine, sha256, revision } from '../../../arctic-engine/e2e/pictures.ts';
 import { launch, open, seen, serve } from '../../common/e2e/browser.mjs';
 import { VIEWS, world } from './views.ts';
 
@@ -39,10 +38,10 @@ try {
         for (let i = 0; i < 20; i++) stage.render(camera); await done(); const start = performance.now(); let at = start;
         for (let i = 0; i < n; i++) { stage.render(camera); if (i % 20 === 19) await done(); } await done(); at = performance.now(); return +((at - start) / n).toFixed(2);
       }, frames); if (frames) console.log(`${ms} ms`);
-      const file = join(folder, `${name}.png`); await page.screenshot({ path: file, timeout: 300_000 }); const data = await readFile(file); pictures.push({ name, ...(frames && { ms }), sha256: createHash('sha256').update(data).digest('hex'), ...view, tick: w.tick, eye, at: to }); console.log(name);
+      const file = join(folder, `${name}.png`); await page.screenshot({ path: file, timeout: 300_000 }); const data = await readFile(file); pictures.push({ name, ...(frames && { ms }), sha256: sha256(data), ...view, tick: w.tick, eye, at: to }); problems.push(...(await examine(page, data, (await seen(page)).backend, { width, height, backend })).map((f) => `${name} ${f}`)); console.log(name);
     }
-    const g = await seen(page); problems.push(...at.problems, ...g.errors); const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
-    await writeFile(join(folder, 'record.json'), JSON.stringify({ commit: git('rev-parse', 'HEAD'), changed: git('status', '--porcelain', '--', '.', '../common', '../ice-race') !== '', backend: g.context, adapter: g.adapter, graphics: gpu ? 'graphics card' : 'software', browser: browser.version(), size: [width, height], problems, pictures }, null, 1));
+    const g = await seen(page); problems.push(...at.problems, ...g.errors);
+    await writeFile(join(folder, 'record.json'), JSON.stringify({ ...revision('.', '../common', '../../arctic-engine'), backend: g.backend, card: g.card, graphics: gpu ? 'graphics card' : 'software', browser: browser.version(), size: [width, height], problems, pictures }, null, 1));
   } finally { await browser.close(); }
 } finally { server.stop(); }
 if (problems.length) { console.log(problems.slice(0, 5).join('\n')); process.exitCode = 1; }

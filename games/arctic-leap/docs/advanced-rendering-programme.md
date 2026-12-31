@@ -192,7 +192,7 @@ The owner wants the [photographic target](../../../AGENTS.md#development-phase-a
 
 - A feature that runs without errors on native WebGPU and looks better in matched pictures may be on by default in development builds. The full matrix of AR-13 stays for a release. This replaces "default off for unqualified advanced effects" for development builds.
 - Combining comes next: strands with dynamics and fibre light on the bear, spectral ocean with reflections, cloud with light and shadows, temporal passes over all of it.
-- AR owners name which parts are general. They move to a shared place for Last Bear Standing, Arctic Rescue, Ice Race and Last Ice, see the [plan of the games on foot](../../common/docs/photographic-visuals.md).
+- AR owners name which parts are general. They move to a shared place for Last Bear Standing, Arctic Rescue, Ice Race and Last Ice, see the [plan of the games on foot](../../../docs/programme/photographic-visuals.md).
 
 ### Increment 4 reconciliation
 

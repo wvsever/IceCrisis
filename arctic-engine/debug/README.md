@@ -4,4 +4,4 @@ Tools that look at a game from outside. They may read every module, and nothing 
 
 | File | Does |
 |---|---|
-| [`picture.ts`](picture.ts) | `look` counts what a captured picture consists of, `faults` says why it may not be compared: one flat colour, another size, another backend than asked. It does not say whether a picture is good. Used by the [baselines](../../docs/programme/baselines/README.md) |
+| [`picture.ts`](picture.ts) | `look` counts what a captured picture consists of, `faults` says why it may not be compared: one flat colour, another size, another backend than asked. It does not say whether a picture is good. Used by [`e2e/`](../e2e/README.md) |

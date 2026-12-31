@@ -3,7 +3,7 @@
 Used by Ice Race, Last Bear Standing, Arctic Rescue and Last Ice.
 
 - [`picture.ts`](picture.ts): the last pass on WebGPU: contact shadow, rays, glare, fog and development. WebGL 2 has none of it.
-- [`film.ts`](film.ts): the film curve, haze, and `finished`, with which materials develop their own colour, or leave their light for the last pass.
+- [`film.ts`](film.ts): the film curve, haze, and `finished`, with which materials develop their own colour, or leave their light for the last pass. The curves, the haze and that choice are in [`tsl/`](../tsl/README.md); this file fills in the light of the moment.
 
 ## Using it
 
@@ -32,4 +32,4 @@ Once, after the refactoring, on a real graphics card at 1920 x 1080, with the ti
 
 `light-pipeline.ts` still works out how open each place is before it draws, because its materials need that and the distance for soft particles. Its other steps are used only by WebGL 2 and low graphics.
 
-**Still to do:** exposure and the light of the horizon in `film.ts` come from the global `NOW` in `sky/` (AE-05B). The curves move to `tsl/` (AE-03). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
+**Still to do:** exposure and the light of the horizon in `film.ts` come from the global `NOW` in `sky/` (AE-05B). The curves themselves are in [`tsl/`](../tsl/README.md). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).

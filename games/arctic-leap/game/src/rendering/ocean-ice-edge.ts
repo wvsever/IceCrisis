@@ -2,7 +2,7 @@ import { DataTexture, LinearFilter, RGBAFormat, UnsignedByteType, Vector4 } from
 import type { Node } from 'three/webgpu';
 import { float, mix, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { FLOE_MODELS as MODELS, ICE_EDGE, type FloeModel } from '../simulation/shapes';
-import { valueNoise2D } from './shaders/noise';
+import { valueNoise2D } from '../../../../../arctic-engine/tsl/value-noise.ts';
 import { DAYLIGHT, type LightProfile } from './light';
 import type { QualityName } from './quality';
 

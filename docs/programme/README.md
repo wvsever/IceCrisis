@@ -2,7 +2,7 @@
 
 One page for the state of the refactoring: which work there is, who owns which folder, what waits for what, and how far it is. [The architecture](../architecture/README.md) says what we are building; the [statements](statements/) are complete instructions for one agent each.
 
-**State.** REFAC-00, this specification, was merged on 31 December 2026 and the work has begun. The table shows how far each workstream is.
+**State.** REFAC-00, this specification, was merged on 31 December 2026 and the work has begun. How far a workstream is stands at the top of its own page, so that two agents never change the same line. `grep -h "State\." docs/programme/statements/*.md` shows them all.
 
 - [What exists today](inventory.md): implementations, duplicates, imports between games
 - [Registers](registers.md): contracts, compatibility, technical debt, regressions, risks, questions for the owner
@@ -11,32 +11,32 @@ One page for the state of the refactoring: which work there is, who owns which f
 
 Nothing waits for pictures from before or for an approval ([decision 0007](../architecture/decisions/0007-nothing-is-approved-yet.md)). "Waits for" names the files that somebody else moves first. If they are on an open branch, build on that branch.
 
-| ID | What | Waits for | State |
-|---|---|---|---|
-| REFAC-00 | Architecture, plans and statements | - | Merged: [#956](https://github.com/wvsever/IceCrisis/pull/956) |
-| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: steps 1 and 2 and the trial of step 3 merged, steps 4 and 5 and light checks on pull requests in [#972](https://github.com/wvsever/IceCrisis/pull/972) |
-| [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | - | Merged: package, contracts and import check in [#965](https://github.com/wvsever/IceCrisis/pull/965), first drawing files in [#973](https://github.com/wvsever/IceCrisis/pull/973) |
-| [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | - | In progress |
-| [AE-03](statements/AE-03.md) | Shared TSL functions | - | In progress: optics, film, haze, finishes and shared values merged in [#978](https://github.com/wvsever/IceCrisis/pull/978); Arctic Leap uses the shared optics and value noise |
-| [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-03 for optics only | Under way: Ice Race and the games on foot share the surface of the water ([#986](https://github.com/wvsever/IceCrisis/pull/986)) |
-| [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-03 for optics only | Ready |
+| ID | What | Waits for |
+|---|---|---|
+| REFAC-00 | Architecture, plans and statements. Merged: [#956](https://github.com/wvsever/IceCrisis/pull/956) | - |
+| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners. Finished: [#958](https://github.com/wvsever/IceCrisis/pull/958), [#969](https://github.com/wvsever/IceCrisis/pull/969), [#972](https://github.com/wvsever/IceCrisis/pull/972) | REFAC-00 |
+| [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | - |
+| [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | - |
+| [AE-03](statements/AE-03.md) | Shared TSL functions | - |
+| [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-03 for optics only |
+| [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-03 for optics only |
 | [AE-05A](statements/AE-05A.md) | One last pass | - | Merged: [#982](https://github.com/wvsever/IceCrisis/pull/982) and the switch of Last Ice. Open: [timing](../../arctic-engine/picture/README.md#to-be-timed) after the refactoring, then the speed ideas of #941 |
-| [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-03 for scattering only | Ready |
-| [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only | In progress: movement and coat of Arctic Leap ([#981](https://github.com/wvsever/IceCrisis/pull/981)), one driver ([#997](https://github.com/wvsever/IceCrisis/pull/997)) and the bear of the games on foot are in the engine. Next: one coat, also for Ice Race |
-| [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | In progress: steps 1 and 2, the move, in [#970](https://github.com/wvsever/IceCrisis/pull/970) |
-| [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Waiting |
-| [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | In progress: step 1, the [baseline](baselines/README.md), closed by the owner; step 2 merged; steps 3 to 6 open |
-| [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | Steps 0 to 4b merged, the code is in `3d-factory/`. Left: step 7 of the [plan](../../3d-factory/docs/extraction-plan.md#steps), after AF-R03 and AF-R04 |
-| [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | Steps 1 and 2 merged, [the index](../../tools/assets/README.md); step 3 waits for AE-09 |
-| [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | - | In progress |
-| [AF-R05](statements/AF-R05.md) | Remote requests that really run | - | In progress: gateway switched on, with a second route, in [#962](https://github.com/wvsever/IceCrisis/pull/962); the first real request is open |
-| [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-09 step 1 for the client only | Ready: scenery first |
-| [GM-02](statements/GM-02.md) | Ice Race | AE-08 step 3 | Waiting |
-| [GM-03](statements/GM-03.md) | Last Ice | AE-02, AE-03, AE-09 step 2 | Waiting |
-| [GM-01](statements/GM-01.md) | Arctic Leap | AF-R01, modules proven by two games | Waiting |
-| [INT-01](statements/INT-01.md) | Independent integration and acceptance | First merged move | Waiting |
+| [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-03 for scattering only |
+| [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only |
+| [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | - |
+| [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | - |
+| [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 |
+| [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 |
+| [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 |
+| [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | - |
+| [AF-R05](statements/AF-R05.md) | Remote requests that really run | - |
+| [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-09 step 1 for the client only |
+| [GM-02](statements/GM-02.md) | Ice Race | AE-08 step 3 |
+| [GM-03](statements/GM-03.md) | Last Ice | AE-02, AE-03, AE-09 step 2 |
+| [GM-01](statements/GM-01.md) | Arctic Leap | AF-R01, modules proven by two games |
+| [INT-01](statements/INT-01.md) | Independent integration and acceptance | First merged move |
 
-States: ready, waiting, in progress with a link to the pull request, merged, done. "Done" needs the evidence named in the statement. Merged is not done.
+States on those pages: ready, waiting, in progress with a link to the pull request, merged, done.
 
 ### What changed from the list in the assignment
 
@@ -92,7 +92,7 @@ One workstream writes in a folder at a time. Others ask by a comment on the pull
 
 | Folder | During the programme | Afterwards |
 |---|---|---|
-| `AGENTS.md`, `docs/architecture/`, `docs/programme/` | Programme coordination. Each workstream updates its own row and registers | The same |
+| `AGENTS.md`, `docs/architecture/`, `docs/programme/` | Programme coordination. Each workstream keeps its own statement and the registers true | The same |
 | `.github/workflows/`, `tools/ci/` | CI-01. A workstream changes path lines for its own part | CI-01's successor |
 | `arctic-engine/gpu/`, `tsl/`, `picture/` | AE-02, AE-03, AE-05A | Engine maintenance |
 | `arctic-engine/water/` · `ice/`, `land/` · `sky/`, `light/` | AE-04A · AE-04B · AE-05B | Engine maintenance |
@@ -127,13 +127,13 @@ Their numbers stay valid for what they started. New work in this programme uses 
 
 ## Pull requests
 
-GitHub keeps the list: [open](https://github.com/wvsever/IceCrisis/pulls), [merged since the start](https://github.com/wvsever/IceCrisis/pulls?q=is%3Apr+is%3Amerged+merged%3A%3E%3D2026-12-31). There is no table here, because every agent would change the same lines. Name the workstream and step in the title, and link the pull request in your own row above.
+GitHub keeps the list: [open](https://github.com/wvsever/IceCrisis/pulls), [merged since the start](https://github.com/wvsever/IceCrisis/pulls?q=is%3Apr+is%3Amerged+merged%3A%3E%3D2026-12-31). There is no table here, because every agent would change the same lines. Name the workstream and step in the title, and link the pull request in the state of your own statement.
 
 ## How it is coordinated
 
-- **Starting:** the coordinator gives one statement to one agent and writes "in progress" with a link here when a pull request exists, not before.
-- **How many at once:** as many as have files of their own. At most two whose changes start Arctic Leap's browser suites. That suite and its graphics checks take about 70% of the runner time, and 20 jobs can run at a time.
-- **Merging:** agents merge their own pull requests, as the root [AGENTS.md](../../AGENTS.md) says. The evidence named in the statement is in the description. Nothing waits for an approval ([decision 0007](../architecture/decisions/0007-nothing-is-approved-yet.md)).
+- **Starting:** the coordinator gives one statement to one agent and the agent writes "in progress" with a link in that statement when a pull request exists, not before.
+- **How many at once:** as many as have files of their own. Pull requests run short checks only ([which ones](../architecture/ci-and-regression.md)). 20 jobs can run at a time.
+- **Merging:** agents merge their own pull requests, as the root [AGENTS.md](../../AGENTS.md) says. Nothing waits for an approval ([decision 0007](../architecture/decisions/0007-nothing-is-approved-yet.md)).
 - **Conflicts about an interface:** the owner of the module decides, writes it in the module's README, and tells its users. A change that breaks a second module needs a [decision](../architecture/decisions/README.md).
 - **After each wave:** INT-01 looks at all games, this page is brought up to date, and the next wave starts.
 

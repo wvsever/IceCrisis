@@ -1,6 +1,6 @@
 # Arctic Engine: architecture and modules
 
-Status, 31 December 2026: the [contracts](../contracts/README.md), the check on layers and `core`, `sim`, `net`, `server` and the first files of `gpu`, `tsl`, `ice`, `land`, `water`, `sky` and `picture` are code. The rest is still in the games. "Comes from" names code that exists on `main` at [`72fa4e0f`](https://github.com/wvsever/IceCrisis/tree/72fa4e0f7b3b9b0f67a2b40d84239fbb7f4657f4).
+Status, 31 December 2026: the [contracts](../contracts/README.md), the check on layers and `core`, `sim`, `net`, `server` and the first files of `gpu`, `tsl`, `ice`, `land`, `water`, `sky`, `built`, `effects` and `picture` are code. The rest is still in the games. "Comes from" names code that exists on `main` at [`72fa4e0f`](https://github.com/wvsever/IceCrisis/tree/72fa4e0f7b3b9b0f67a2b40d84239fbb7f4657f4).
 
 ## What it is
 
@@ -15,7 +15,7 @@ All five games already draw with `WebGPURenderer` and TSL on Three.js 0.188.0. T
 ```text
 debug        capture, timers, diagnostics            may read everything; nothing depends on it
 picture      last pass, exposure, tone, smoothing
-scenes       water  ice  land  sky  light  creatures  effects  visibility
+scenes       water  ice  land  sky  light  creatures  effects  built  visibility
 tsl          noise, optics, haze, film curves, material helpers
 gpu          opening the renderer, limits, loss, compute, Three.js internals
 assets  audio  input                                 browser, no drawing rules
@@ -23,7 +23,7 @@ net  server                                          messages, prediction, rooms
 core  sim                                            pure: no browser, no three, no clock
 ```
 
-A module may use its own layer and the layers below it. Two exceptions make the server possible: `net` and `server` use only `core` and `sim`, and `core` and `sim` use nothing else. Modules in `scenes` do not import each other; what they share, such as the sun, the wind or the height of the water, is passed in by the game. All may use the types in `contracts/`. A [test](../tests/boundaries.test.ts) checks this.
+A module may use its own layer and the layers below it. Two exceptions make the server possible: `net` and `server` use only `core` and `sim`, and `core` and `sim` use nothing else. Modules in `scenes` do not import each other; what they share, such as the sun, the wind or the height of the water, is passed in by the game. All may use the types in `contracts/`. A [test](../tests/boundaries.test.ts) checks this. [`e2e/`](../e2e/README.md) is outside the layers: it holds the tools for browser checks, which run in Node, and no module may use it.
 
 ## Modules
 
@@ -39,6 +39,7 @@ A module may use its own layer and the layers below it. Two exceptions make the 
 | `ice/`, `land/` | AE-04B | Surfaces of ice, snow and rock; floe and berg shapes; drift ice; mountains; prints; snowfall and blowing snow | Ice Race `frozen.ts`, `ice.ts`, `ice-shapes.ts`, `rocks.ts`, `mountain.ts`, `snow/`; Arctic Leap `snow-*`, `effects/snowfall*`; `games/common/view/ice-*`, `tracks.ts` |
 | `sky/`, `light/` | AE-05B | Sky, clouds, aurora, weather, sun, shadows, lamps, light states that blend | Ice Race `sky.ts`, `light.ts`, `aurora.ts`, `still.ts`, `lamps.ts`; Arctic Leap `atmospheric-scattering.ts`, `stable-sun-shadow.ts`; Last Ice `light-*` |
 | `picture/` | AE-05A | One last pass with parts that can be switched: contact shadow, glare, fog, exposure, tone, edges | Ice Race `picture.ts`; Last Ice `light-pipeline.ts`; Arctic Leap `node-presentation.ts`, `glare.ts` |
+| `built/`, `effects/` | GM-04, then whoever needs them | Houses, gear on the shore, weathered surfaces and the parts they are made from; clouds of soft points | Ice Race `kit.ts`, `weathered.ts`, `houses.ts`, `harbour-gear.ts`, `particles.ts` |
 | `creatures/` | AE-06 | Coat near and far, wetness, blending of clips, feet on the ground, springs | Arctic Leap `fur-node.ts`, `fur-base.ts`, `animation.ts`, `bear-*.ts`; Ice Race `fur.ts`; `games/common/view/{bear,coat}.ts`; Last Ice `bear*.ts` |
 | `visibility/` | AE-10 | Levels of detail, culling, spatial index | `arctic-factory/runtime/src/lod.js` (as a new TypeScript version), Arctic Leap `lod.ts`, `brash-cull-index.ts` |
 | `debug/` | AE-10 | Timer for each pass, frame statistics, adaptive resolution, fixed-view capture with a check for flat pictures | Arctic Leap `gpu-timer.ts`, `webgpu-frame-timing.ts`; Ice Race `e2e/speed.mjs`, `scenery.mjs`; `games/common/view/pace.ts`, `e2e/browser.mjs` |

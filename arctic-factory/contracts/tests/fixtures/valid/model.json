@@ -1,0 +1,54 @@
+{
+  "assetId": "arctic-fish",
+  "dependencies": [
+    {
+      "assetId": "arctic-engine/core",
+      "contentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "role": "rules"
+    }
+  ],
+  "exporter": "Fixture",
+  "files": [
+    {
+      "bytes": 2,
+      "commit": "0000000000000000000000000000000000000000",
+      "path": "3d-factory/development/assets/arctic-fish/first/manifest.json",
+      "role": "manifest",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "bytes": 2,
+      "commit": "0000000000000000000000000000000000000000",
+      "path": "3d-factory/development/assets/arctic-fish/first/model.glb",
+      "role": "runtime-glb",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "kind": "model",
+  "licence": {
+    "attribution": "Fixture",
+    "name": "Fixture"
+  },
+  "limitations": [
+    "Fixture"
+  ],
+  "outside": [
+    {
+      "bytes": 2,
+      "manifest": "3d-factory/development/assets/arctic-fish/first/manifest.json",
+      "role": "editable-master",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "provenance": "Fixture",
+  "rig": {
+    "animations": "1",
+    "version": "1"
+  },
+  "schemaVersion": 1,
+  "title": "Fish",
+  "revision": "61719081c0e12d31ababf42f518dd046dcb277be6064dd35146611f81cb147f2",
+  "stage": "DEV",
+  "stageReceipt": null
+}

@@ -17,13 +17,13 @@ Rules for every agent in this repository: five Arctic 3D games, a shared engine,
 
 - **A game never imports from another game, and the engine never from a game or factory.** Imports that already do are listed in the [inventory](docs/programme/inventory.md#imports-that-cross-a-boundary) and disappear step by step. Add none.
 - **Look before you build.** If the engine, a factory or another game has it, move or use that. No second engine, factory, catalogue or authority.
-- **A move changes nothing else.** Improvements come in the next pull request. [How code moves](docs/architecture/migration.md).
+- **Move code first, improve it after.** Both may be in one pull request if it stays readable. [How code moves](docs/architecture/migration.md).
 - **Start from the latest `main`** and look at open pull requests for the same files. One purpose for each pull request.
 - **Nothing is approved and nothing is released** (owner, 31 December 2026). No work waits for an approval, and any model or picture may be replaced in an ordinary pull request. This goes before every older sentence, here or elsewhere, that asks for approval. Keep what was made: masters, revisions, evidence. [Decision 0007](docs/architecture/decisions/0007-nothing-is-approved-yet.md).
-- **Merging:** an agent merges its own pull request when the checks that started have passed, or when it explains there why a failure does not come from it. [Which checks run when](docs/architecture/ci-and-regression.md). Whoever sees a run on `main` fail fixes it, or reverts the change that caused it.
+- **Merging: this is a game, not aviation** (owner, 31 December 2026). Merge your own pull request as soon as the code builds, the unit tests pass and each affected game starts, all in your own container. Do not wait for GitHub's checks, a review or an approval, and write no proof beyond that. The full suites run [once a day on `main`](docs/architecture/ci-and-regression.md); whoever sees `main` broken fixes it or reverts the change. During development this goes before every rule below that asks for more evidence, qualification or records.
 - **Ask the owner only** before a public release or publication, a paid service, or destroying what neither Git nor the project files keep.
 - **No large files in Git** (owner, 31 December 2026). New files over 10 MiB, more than 25 MiB in one pull request, and new `.blend` masters, archives and full capture sets go to the shared project files. Git gets a manifest with path, size, SHA-256 and origin. [Decision 0006](docs/architecture/decisions/0006-large-files-stay-out-of-git.md).
-- **Report truthfully:** what ran, on which commit and backend, and what was not checked. Do not call work started, accepted or finished without a pull request, run or picture that shows it.
+- **Say truthfully** what works and what does not. Never call something done that you did not run.
 
 ## Mandatory game-name verification
 
@@ -102,7 +102,7 @@ Owner direction (31 December 2026): "It's all development phase for the moment. 
 - Advanced rendering that works and has been looked at may be on by default in development builds. Record what it costs on a real graphics card when one is available.
 - Unchanged: authoritative rules and networking, readable hazards, licences and recorded sources, lossless transfer, truthful evidence, no paid services without asking, and the 2D artwork rules.
 
-The programme for the games on foot is in [photographic visuals](games/common/docs/photographic-visuals.md).
+The programme for the games on foot is in [photographic visuals](docs/programme/photographic-visuals.md).
 
 ## Arctic Factory scope
 

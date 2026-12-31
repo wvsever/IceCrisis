@@ -6,7 +6,7 @@ import { texture, uniform, vec3, mix } from 'three/tsl';
 import { nativeClipMatrix, staticReprojectionNode } from '../../src/rendering/temporal-reprojection.ts';
 import { TemporalSequence } from '../../src/rendering/temporal-sequence.ts';
 import { RigidMotionHistory } from '../../src/rendering/temporal-rigid-motion.ts';
-import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { captureGeneratedShaders } from './generated-shader-capture.js';
 
 window.rigidDepthWitness=async()=>{

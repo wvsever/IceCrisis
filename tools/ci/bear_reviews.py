@@ -8,11 +8,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 from typing import Iterable
-
-from select_checks import changes
 
 EXPERIMENTS, SCRIPT, MOST = PurePosixPath("games/arctic-leap/development/assets"), "review.sh", 4
 
@@ -30,6 +29,13 @@ def experiment(root: Path, path: str) -> str | None:
 
 def reviews(root: Path, changed: Iterable[str]) -> list[str]:
     return sorted({found for path in changed if (found := experiment(root, path))})
+
+
+def changes(root: Path, base: str, head: str) -> list[str]:
+    git = lambda *a: subprocess.run(["git", *a], cwd=root, stdout=subprocess.PIPE, check=True).stdout.decode("utf-8", "surrogateescape")
+    start = git("merge-base", base, head).strip()
+    # Without renames, a move shows the old path and the new one.
+    return [p for p in git("diff", "--name-only", "--no-renames", "-z", start, head).split("\0") if p]
 
 
 def main(argv: list[str] | None = None) -> int:

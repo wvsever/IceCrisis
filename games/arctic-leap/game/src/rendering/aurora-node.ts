@@ -1,7 +1,7 @@
 import type { Node } from 'three/webgpu';
 import { exp, float, Fn, If, Loop, mix, sin, smoothstep, vec2, vec3 } from 'three/tsl';
 import { AURORA_STEPS } from './aurora';
-import { skyNoise2D as skyNoise } from './shaders/noise';
+import { skyNoise2D as skyNoise } from '../../../../../arctic-engine/tsl/value-noise.ts';
 
 type Float = Node<'float'>;
 type Vec2 = Node<'vec2'>;

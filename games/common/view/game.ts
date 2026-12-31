@@ -1,0 +1,33 @@
+/** What a game on foot tells the client about itself, and what it gets to draw with. */
+import type { Vector3 } from 'three';
+import type { Afloat } from 'virtual:development-content';
+import type { Model, Pose } from '../../../arctic-engine/net/pilot.ts';
+import type { FromServer, Player } from '../../../arctic-engine/net/protocol.ts';
+import type { Field } from '../../../arctic-engine/sim/floes.ts';
+import type { Walker } from '../../../arctic-engine/sim/walker.ts';
+import type { Models } from './assets.ts';
+import type { Sound } from './sound.ts';
+import type { Stage } from './stage.ts';
+
+export type Room<R> = Extract<FromServer<unknown, unknown, R>, { t: 'room' }>;
+export interface World { tick: number; field: Field }
+export interface Actor { walker: Walker; size: number; /** Ticks for a climb. */ climbs: number; hidden: boolean }
+/** What a game gets to draw with, once for each picture. */
+export interface Scene<W, R> {
+  world: W; room: Room<R> | null; /** The player's own bear, or -1. */ mine: number; /** The bear that is watched. */ watched: number; models: Models; stage: Stage; sound: Sound;
+  seconds: number; now: number; pose(n: number): Pose; player(n: number): Player | undefined; lift(w: Walker): number;
+  /** A word at a place in the world; `keep` holds it on the screen when the place is not. */ tag(id: string, text: string, x: number, y: number, z: number, look?: 'goal' | 'alarm' | '', keep?: boolean, /** Of the player it is about. */ color?: string): void;
+  big(text: string, seconds: number, less?: boolean, alarm?: boolean): void;
+}
+export interface Meter { name: string; value: number; low: boolean }
+export interface Game<W extends World, T, S, R> {
+  id: string; title: string; lead: string; /** Key and what it does, besides moving. */ keys: readonly (readonly [string, string])[]; least: number; most: number; model: Model<W, T, S>;
+  sun: Vector3; field(w: W): Field;
+  /** Bears of players first, in their order, then others. */ actors(w: W): Actor[]; storm(w: W): number;
+  /** The scene behind the menu. */ demo(): W; look: { at: Vector3; far: number; high: number };
+  furnish(stage: Stage, models: Models): void | Promise<void>;
+  /** Where the game lies in the landscape of a development build, and which loose ice may stand around it. */ land: { at: readonly [number, number]; /** Where the sun stands there, if mountains would hide it. */ sun?: Vector3; eyes: readonly (readonly [number, number, number])[]; keep(kind: Afloat, x: number, z: number, radius: number): boolean };
+  draw(s: Scene<W, R>): void;
+  hud(s: Scene<W, R>): { phase: string; clock: string; side: string[]; meters: Meter[]; prompt: string; part: number };
+  /** Heading, and what stands under it. */ results(r: R, room: Room<R>, me: number): { title: string; lines: string[]; table: { player: Player | undefined; text: string }[]; good: boolean };
+}

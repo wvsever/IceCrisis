@@ -3,11 +3,10 @@
  * With more than 20 frames it also says how long a picture takes, in milliseconds; --parts then draws each case again without one part at a time.
  * Without --gpu it draws in software, which shows what the picture looks like and nothing about speed.
  */
-import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
+import { examine, sha256, revision } from '../../../arctic-engine/e2e/pictures.ts';
 import { launch, open } from '../../common/e2e/browser.mjs';
 
 const words = process.argv.slice(2), option = (name, usual) => words.find((w) => w.startsWith(`--${name}=`))?.slice(name.length + 3) ?? usual;
@@ -24,12 +23,13 @@ try {
     try {
       const { page, problems } = await open(browser, `${url}e2e/still.html?case=${id}&backend=${backend}&frames=${option('frames', 3)}&lens=${lens}`, { size: { width, height } });
       const seen = await page.waitForFunction(() => window.still, null, { timeout: 240_000 }).then((h) => h.jsonValue()); if (seen.failure) throw new Error(seen.failure);
-      const file = join(folder, `${id.replace(/&(without=)?/, '-')}.png`); await page.screenshot({ path: file, timeout: 120_000 }); if (problems.length) failed++;
-      pictures.push({ id, sha256: createHash('sha256').update(await readFile(file)).digest('hex'), ...seen, problems }); console.log(problems.length ? 'FAIL' : 'ok  ', id, JSON.stringify({ tick: seen.tick, calls: seen.calls, triangles: seen.triangles, ms: seen.ms }), problems.slice(0, 3).join('\n'));
+      const file = join(folder, `${id.replace(/&(without=)?/, '-')}.png`); const data = await page.screenshot({ path: file, timeout: 120_000 });
+      // Without one of its parts a picture may well be empty.
+      if (!id.includes('&without')) problems.push(...await examine(page, data, seen.backend, { width, height, backend })); if (problems.length) failed++;
+      pictures.push({ id, sha256: sha256(data), ...seen, problems }); console.log(problems.length ? 'FAIL' : 'ok  ', id, JSON.stringify({ tick: seen.tick, calls: seen.calls, triangles: seen.triangles, ms: seen.ms }), problems.slice(0, 3).join('\n'));
     } catch (e) { failed++; console.log('FAIL', id, String(e).slice(0, 900)); } finally { await browser.close(); }
   } }));
 } finally {
-  const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
-  await writeFile(join(folder, 'record.json'), JSON.stringify({ schema: 1, commit: git('rev-parse', 'HEAD'), changed: git('status', '--porcelain', '--', '.', '../common', '../ice-race') !== '', graphics: gpu ? 'graphics card' : 'software', backend, width, height, pictures }, null, 1)); await server.close();
+  await writeFile(join(folder, 'record.json'), JSON.stringify({ schema: 1, ...revision('.', '../common', '../../arctic-engine'), graphics: gpu ? 'graphics card' : 'software', backend, width, height, pictures }, null, 1)); await server.close();
 }
 process.exitCode = failed ? 1 : 0;

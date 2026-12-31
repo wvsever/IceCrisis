@@ -1,5 +1,5 @@
 import { HdrTargetAccounting } from './hdr-target-accounting';
-import { Color, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type BufferGeometry, type Object3D, type Scene } from 'three';
+import { Color, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type BufferGeometry, type Object3D, type Scene } from 'three';
 import { MeshBasicNodeMaterial, RenderTarget, type Node, type WebGPURenderer } from 'three/webgpu';
 import {
   cameraPosition, dFdx, dFdy, exp, exp2, float, floor, Fn, fract, If, length, max, min, mix, modelPosition, modelWorldMatrix, normalize, positionGeometry, positionWorld, pow, reflect, sin,
@@ -13,14 +13,14 @@ import { DAYLIGHT, type LightProfile, type Radiance } from './light';
 import { horizonNode } from './horizon-node';
 import { floeDistanceNode } from './floe-distance-node';
 import { foamTexture } from './foam-texture';
-import { clipAt } from './mirror-clip';
-import type { NativeCompute } from './native-compute';
+import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { Patches, rippleTexture } from './ocean';
+import { clipBelow, intoMirror } from '../../../../../arctic-engine/water/mirror-camera.ts';
 import { oceanSurfaceHeightNode, oceanFadedSwellNode } from './ocean-surface-node';
 import { GLITTER, MOON_PATH, OCEAN, waterLight } from './ocean-palette';
 import type { Quality } from './quality';
 import { daylightHazeNode } from './shaders/atmosphere';
-import { valueNoise2D } from './shaders/noise';
+import { valueNoise2D } from '../../../../../arctic-engine/tsl/value-noise.ts';
 import { WaterCompute } from './water-compute';
 import { daylightRadianceNode } from './webgpu-lighting';
 import { SWELL_COMPONENTS } from './water-surface';
@@ -95,6 +95,8 @@ const SPREAD = 1.9;
 
 /** The mirror image is wider than the picture by this factor, and has as many more columns: waves near the sides of the picture reflect what stands beyond them. */
 export const MIRROR_WIDER = 1.14;
+/** Metres above the water from which things are in the mirror image, so that no waterline shows. */
+const ABOVE = 0.01;
 
 /**
  * The water for WebGPU, by day and by night: swell, wind waves, foam, mirror image, and water that moves by itself around the bear.
@@ -123,8 +125,6 @@ export class NodeOcean {
   private readonly mirrorEdgeWidth = uniform(new Vector2(reflectionEdgeWidth(1), reflectionEdgeWidth(1)));
   /** Size of the mirror image in pixels. */
   private readonly mirrorSize = uniform(new Vector2(1, 1));
-  private readonly above = new Plane(new Vector3(0, 1, 0), -0.01);
-  private readonly target = new Vector3();
   private readonly previousClear = new Color();
   private passes = 0;
   private skipped = 0;
@@ -144,7 +144,7 @@ export class NodeOcean {
     // The surface follows the moving water where its triangles are small enough, right around the bear, and never far: a deep hollow would stand there as a funnel.
     const stirred = (height: Float) => {
       if (!this.interactive) return height;
-      const out = length(positionGeometry.xz), sunk = this.interactive.at(base.xz).z;
+      const out = length(positionGeometry.xz), sunk = this.interactive.height(base.xz).toVar();
       // It never falls away from the bear itself, whose wet coat below the water would lie dry in the hollow.
       const moved = max(sunk, sunk.mul(smoothstep(0.6, 1.5, out))).toVar();
       return height.add(moved.div(moved.abs().mul(9).add(1)).mul(smoothstep(2.5, 5, out).oneMinus()));
@@ -202,8 +202,8 @@ export class NodeOcean {
       }
       if (soft) slope.mulAssign(1 - 0.45 * soft);
       // Rings around the bear, the fish and the ice, a little steeper than they are, so that they show among the wind waves. These die down on a clean ring, and boil where the water is full of air.
-      const moved = this.interactive ? this.interactive.at(p).toVar() : vec4(0), steep = length(moved.xy).toVar();
-      slope.assign(slope.mul(steep.mul(1.6).sub(moved.w.mul(3)).clamp(-0.9, 0.45).oneMinus()).add(moved.xy.mul(1.8).div(steep.mul(1.3).add(1))));
+      const moved = this.interactive ? this.interactive.seen(p).toVar() : vec4(0), heave = this.interactive ? this.interactive.height(p) : float(0), steep = length(moved.xy).toVar();
+      slope.assign(slope.mul(steep.mul(1.6).sub(moved.z.mul(3)).clamp(-0.9, 0.45).oneMinus()).add(moved.xy.mul(1.8).div(steep.mul(1.3).add(1))));
       const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
 
       // Fresnel averaged over the waves that are too small to draw. They are higher in a gust, so it lies on the far sea as a dark patch between bright calm ones.
@@ -259,7 +259,7 @@ export class NodeOcean {
       const ice = vec3(9, 0, 0).toVar();
       If(distance.lessThan(60), () => { ice.assign(shore(p)); });
       const edge = ice.x, nearIce = exp(edge.max(0).mul(-1.5)).toVar();
-      const crest = height.add(moved.z).mul(5).add(0.45).clamp(0, 1).toVar();
+      const crest = height.add(heave).mul(5).add(0.45).clamp(0, 1).toVar();
       // Light scattered back out of the water, stronger in the crests and beside the ice.
       const deep = own(OCEAN.deep).add(own(OCEAN.crest).mul(crest)).add(own(OCEAN.shore).mul(nearIce)).toVar();
       // A low sun behind a thin crest shines through the side that faces the eye.
@@ -280,7 +280,7 @@ export class NodeOcean {
 
       // Foam: how much of it lies here, from 0 to a little over 1. The sea washes it against the side of a floe that meets the wind. On the
       // other side it drifts off in streaks, and in between there is none, so no floe has a white outline.
-      const [wx, wz] = WIND, foam = moved.w.toVar();
+      const [wx, wz] = WIND, foam = moved.z.toVar();
       If(edge.lessThan(3.2), () => {
         const against = ice.y.mul(-wx).add(ice.z.mul(-wz)).toVar(), wash = edge.sub(sin(time.mul(1.3).add(p.x.mul(1.7)).add(p.y.mul(1.1))).mul(0.05)).sub(height.mul(0.5)).toVar();
         const patch = smoothstep(0.36, 0.70, r1.z.mul(0.6).add(broad.z.mul(0.4)).add(against.mul(0.20))).toVar();
@@ -354,9 +354,9 @@ export class NodeOcean {
   /** Forgets the previous run. */
   reset() { this.interactive?.reset(); }
 
-  /** `share`: how far the picture lies between the last two ticks. Submits compute work, so call it before any pass begins. */
-  update(time: number, at: Vec3, yaw: number, afloat: number, poses: readonly FloePose[], share: number) {
-    this.interactive?.prepare(share);
+  /** Submits compute work, so call it before any pass begins. */
+  update(time: number, at: Vec3, yaw: number, afloat: number, poses: readonly FloePose[]) {
+    this.interactive?.prepare();
     this.time.value = time;
     this.mesh.position.set(at.x, 0, at.z);
     poses.forEach((p, i) => this.floes[i]!.set(p.x, p.z, p.cos, p.sin));
@@ -372,22 +372,14 @@ export class NodeOcean {
   /** Calls `draw` with everything set for the picture of what the water reflects: all that is above the surface, seen from below it, on a transparent ground. */
   private reflected<T>(renderer: WebGPURenderer, camera: PerspectiveCamera, hidden: readonly Object3D[], draw: (eye: PerspectiveCamera) => T): T | undefined {
     if (!this.mirror) return undefined;
-    const { eye, target } = this;
+    const { eye } = this;
     if (camera.coordinateSystem !== renderer.coordinateSystem) { camera.coordinateSystem = renderer.coordinateSystem; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
-    camera.getWorldDirection(target);
-    camera.getWorldPosition(eye.position);
-    eye.position.y *= -1;
-    target.set(eye.position.x + target.x, eye.position.y - target.y, eye.position.z + target.z);
-    eye.up.set(0, -1, 0);
-    eye.lookAt(target);
-    eye.updateMatrixWorld();
-    eye.coordinateSystem = camera.coordinateSystem;
-    eye.projectionMatrix.copy(camera.projectionMatrix);
+    intoMirror(eye, camera);
     for (const i of [0, 4, 8, 12]) eye.projectionMatrix.elements[i]! /= MIRROR_WIDER;
     // Keep the unmodified projection for texture coordinates. Clipping only changes depth.
     this.mirrorMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
-    if (!clipAt(eye, this.above)) return undefined;
+    if (!clipBelow(eye, ABOVE)) return undefined;
     const shown = [this.mesh, ...hidden].filter((o) => o.visible), before = renderer.getRenderTarget();
     const alpha = renderer.getClearAlpha();
     renderer.getClearColor(this.previousClear);

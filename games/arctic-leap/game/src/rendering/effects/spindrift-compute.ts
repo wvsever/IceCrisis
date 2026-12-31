@@ -1,7 +1,7 @@
 import { Vector2, Vector4 } from 'three';
 import { StorageBufferAttribute } from 'three/webgpu';
 import { Fn, float, fract, instanceIndex, max, smoothstep, storage, uniform, vec2, vec4 } from 'three/tsl';
-import type { NativeCompute } from '../native-compute';
+import type { NativeCompute } from '../../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { snowfallGust } from './snowfall-wind';
 
 /** Native-only low snow transport on one selected ice floe. Each slot

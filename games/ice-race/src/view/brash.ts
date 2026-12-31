@@ -12,12 +12,13 @@ import {
 import { SHIP } from '../sim/passage.ts';
 import { onRamp, RAMP, type Course, type Obstacle } from '../sim/track.ts';
 import { turning } from '../sim/wake.ts';
-import { breathe } from './breathe.ts';
-import { clouds } from './frozen.ts';
-import { chunk, creased, pancake, plate, smooth, value } from './ice-shapes.ts';
-import { NOW } from './light.ts';
+import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
+import { clouds } from '../../../../arctic-engine/ice/frozen.ts';
+import { chunk, creased, pancake, plate, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
+import { NOW } from '../../../../arctic-engine/sky/light.ts';
 import { SLOPES } from './slopes.ts';
 import type { Ground, Traffic } from './setting.ts';
+import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>; type Uint = Node<'uint'>;
 
@@ -25,7 +26,7 @@ type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; 
 
 /** Where the ship is (x, z) and where it heads, and how hard its screws turn: 1 under way, less when it lies still. */
 export const SHIP_AT = new Vector4(0, 0, 1, 0);
-const shipAt = uniform(SHIP_AT), power = uniform(1);
+const shipAt = shared(SHIP_AT), power = shared(1);
 export const SAILING = { at: shipAt as unknown as Vec4, power: power as unknown as Float };
 /** How hard the screws turn at a tick. The ship waits for the start, and stops in the ice at the end of its way. */
 export const powerAt = (tick: number) => turning(tick / 60, SHIP.travel / SHIP.pace);
@@ -200,7 +201,7 @@ export class Brash {
   private readonly clock = new Clock();
   private readonly boats = Array.from({ length: BOATS }, () => new Vector4()); private readonly speeds = Array.from({ length: BOATS }, () => new Vector4()); private readonly floes = Array.from({ length: FLOES }, () => new Vector4());
   private readonly planes = Array.from({ length: 6 }, () => new Vector4(0, 0, 0, 1e6)); private readonly eye = uniform(new Vector4());
-  private readonly time = uniform(0); private readonly now = uniform(0); private readonly part = uniform(1); private readonly course: Course;
+  private readonly time = shared(0); private readonly now = shared(0); private readonly part = uniform(1); private readonly course: Course;
   private readonly begin: ComputeNode[]; private readonly step: ComputeNode[]; private readonly sight: ComputeNode[];
   private camera: Camera | null = null; private readonly view = new Matrix4(); private readonly frustum = new Frustum(); private moved = 0;
 
