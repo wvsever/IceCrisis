@@ -58,8 +58,8 @@ describe('the cub', () => {
 });
 describe('someone who does nothing', () => {
   it('is played by the computer after a while, so the mission still ends well, and takes over with any key', () => {
-    const m = MODE.start(3, [false, true], 9), bear = () => m.where(0).z; for (let n = 0; n < COUNTDOWN + TUNE.idle - 5; n++) m.step([0, 0]); const z = bear(); expect(m.minded!(0)).toBe(false); for (let n = 0; n < 600; n++) m.step([0, 0]); expect(m.minded!(0)).toBe(true); expect(bear()).not.toBe(z);
-    m.step([encode({ heading: 1 }), 0]); expect(m.minded!(0)).toBe(false); while (!m.over) m.step([0, 0]); expect((m.result() as { outcome: string }).outcome).toBe('rescued');
+    const m = MODE.start(3, [false, true], 9, { slots: [1, -1], course: '' }), bear = () => m.where(0).z; for (let n = 0; n < COUNTDOWN + TUNE.idle - 5; n++) m.step([0, 0]); const z = bear(); expect(m.minded!(0)).toBe(false); for (let n = 0; n < 600; n++) m.step([0, 0]); expect(m.minded!(0)).toBe(true); expect(bear()).not.toBe(z);
+    m.step([encode({ heading: 1 }), 0]); expect(m.minded!(0)).toBe(false); while (!m.over) m.step([0, 0]); expect((m.result([]) as { outcome: string }).outcome).toBe('rescued');
   }, 30_000);
 });
 describe('bears', () => {

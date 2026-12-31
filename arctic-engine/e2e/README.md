@@ -1,0 +1,14 @@
+# Tools for browser checks
+
+What the browser checks and capture scripts of the games share. They run in Node and may use any package; no module of the engine and no game may use them while it runs. Owner: [AE-10](../../docs/programme/statements/AE-10.md).
+
+| File | Does |
+|---|---|
+| [`browser.ts`](browser.ts) | Options, a server for a game or a build, a browser with a graphics card or in software, errors of a page, and `witness` and `seen`: what really draws, noted outside the game. `demand` refuses anything else than was asked for |
+| [`pictures.ts`](pictures.ts) | `examine` says why a picture may not be compared, by the rules of [`debug/picture.ts`](../debug/picture.ts). `revision` is the commit for a record |
+
+Used by all five games' baselines, and by the scripts in `e2e/` of Ice Race, Last Ice, Last Bear Standing and Arctic Rescue. Arctic Leap has its own capture protocol.
+
+A game keeps a short `e2e/browser.mjs` that hands in its own Playwright and its own server. Its views and how it gets to them stay in the game. The canvas has to be called `view`.
+
+Came from Ice Race, whose witness told drawing to the canvas from drawing to a target. The versions of Last Ice and of the games on foot are replaced.
