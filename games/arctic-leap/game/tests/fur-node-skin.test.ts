@@ -1,7 +1,7 @@
 import { BufferAttribute, MeshStandardMaterial, SphereGeometry, Texture } from 'three';
 import { describe, expect, test } from 'vitest';
 import { hasNodeGroom, NodeCoatSkin } from '../src/rendering/fur-node-skin';
-import { dryCoat } from '../src/rendering/fur-weather';
+import { dryCoat } from '../../../../arctic-engine/creatures/fur-weather.ts';
 
 function groom() {
   const geometry = new SphereGeometry(), count = geometry.attributes.position!.count;

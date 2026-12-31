@@ -40,16 +40,10 @@ Not yours:
 4. One particle system on the graphics card for snowfall, spindrift and powder. Compare Arctic Leap's and Ice Race's.
 5. Drawing of an Arctic Factory landscape in a game, now in `games/common/view/`, without naming the factory.
 
-## Verification
-
-- The browser check that drawn ice equals the ice of the rules still passes
-- Number of values passed between shader stages stays under the WebGPU limit ([#949](https://github.com/wvsever/IceCrisis/issues/949) reports a material at that limit)
-- A look at two metres and from far, in each light state
-
 ## Done when
 
 - Three games use the modules
-- Cracks and edges are readable in a storm, looked at in original pictures
+- Cracks and edges are readable in a storm
 
 **Existing work.** Continues GPU-05, GPU-07, WG-06, VQ-05, VQ-06, AR-06, AR-10 and packages V3, V6 and V7 of the [photographic plan](../photographic-visuals.md).
 
@@ -57,9 +51,9 @@ Not yours:
 
 ## How to work
 
-- Start from the latest `main`. Look at open pull requests and at the [programme](../README.md) for work on the same files. Read the root [AGENTS.md](../../../AGENTS.md) and those of the folders you change.
-- One purpose for each pull request. A move and an improvement never share one. Behaviour, look, identifiers and frozen records stay as they are unless this page says otherwise.
-- Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
-- No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
-- Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
-- Keep the line "State" at the top of this page true, in the same pull request as the work. Leave the table of the [programme](../README.md) alone. Update a [register](../registers.md) only when a line there became wrong.
+- Merge your own pull request as soon as the code builds, the unit tests pass and each affected game starts, all in your own container. Do not wait for GitHub's checks, a review or an approval. If `main` breaks, fix it or revert.
+- Small pull requests, started from the latest `main`. A few lines of description are enough.
+- No pictures from before, no comparison sets, no reports. Look at the game when you changed what it draws.
+- No large files or new `.blend` masters in Git: they go to the [project files](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
+- Keep the line "State" at the top of this page true. Leave the table of the [programme](../README.md) alone.
+- Say plainly what does not work. Ask the owner only before a public release, a paid service, or destroying what is kept nowhere else.

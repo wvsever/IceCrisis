@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { Object3D } from 'three';
 import { sampleAnimationFrame } from '../src/rendering/animation-evidence';
-import { dryCoat } from '../src/rendering/fur-weather';
+import { dryCoat } from '../../../../arctic-engine/creatures/fur-weather.ts';
 import { requireAnimationFrame, summarizeAnimationFrames } from '../e2e/visual-capture-animation-observations';
 import type { BearAnimationSnapshot } from '../src/rendering/animation';
 

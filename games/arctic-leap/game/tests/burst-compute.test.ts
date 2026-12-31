@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import type { NativeCompute } from '../src/rendering/native-compute';
+import type { NativeCompute } from '../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { Vector4 } from 'three';
 import { floePose, floeTop, toWorld } from '../src/simulation/course';
 import { edgeInfo, FLOE_SHAPES } from '../src/simulation/shapes';

@@ -3,9 +3,9 @@
 <body style="margin:0"><script type="module">
 import { AmbientLight, Color, DataTexture, Mesh, OrthographicCamera, PlaneGeometry, Scene, MeshBasicNodeMaterial, RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { float, vec3 } from 'three/tsl';
-import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from '../../src/rendering/shaders/optics.ts';
+import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from '../../../../../arctic-engine/tsl/optics.ts';
 import { createSurface } from '../../src/rendering/shaders/surface.ts';
-import { observedBackend, shaderCapabilities } from '../../src/rendering/shaders/capabilities.ts';
+import { observedBackend, shaderCapabilities } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { planStorageDispatch } from '../../src/rendering/shaders/compute.ts';
 import { inspectWgsl } from '../../src/rendering/shaders/diagnostics.ts';
 import { inspectGlslProgram } from '../../src/rendering/shaders/glsl-diagnostics.ts';

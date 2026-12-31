@@ -5,7 +5,7 @@ import { Effects } from '../src/rendering/effects';
 import { BURSTS, flakesIn } from '../src/rendering/effects/burst-kinds';
 import { createGameEffects } from '../src/rendering/effects/node-factory';
 import { DAYLIGHT, LIGHTS } from '../src/rendering/light';
-import type { NativeCompute } from '../src/rendering/native-compute';
+import type { NativeCompute } from '../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { floePose } from '../src/simulation/course';
 import { createGame } from '../src/simulation/simulation';
 import { defaultCourse } from './helpers';

@@ -1,4 +1,4 @@
-import { Recent, type Spread } from './stats';
+import { Recent, type Spread } from '../../../../../arctic-engine/gpu/recent.ts';
 
 export interface FrameCadenceReport {
   /** Valid intervals between consecutive active frames over this collector's lifetime. */
