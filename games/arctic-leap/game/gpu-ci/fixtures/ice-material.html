@@ -137,7 +137,7 @@ async function initialize() {
   });
   if (!eligible) throw Error('Fixture model has no eligible textured material');
   const contact = new Contact(new Object3D());
-  window.drawIce = async ({ kind, detail, distance, seeded, features = {}, pressure = 'none', waterline = null }) => {
+  window.drawIce = async ({ kind, detail, distance, seeded, features = {}, pressure = 'none', waterline = null, lighting = 'standard' }) => {
     const reuse = waterline?.reuse === true;
     if (reuse && (!owner || kind !== 'waterline')) throw Error('Invalid waterline reuse');
     if (!reuse) { owner?.dispose(); owner = undefined; }
@@ -147,9 +147,13 @@ async function initialize() {
     // Preserve lighting for the existing optical controls.
     scene.children.find(o => o.isAmbientLight).intensity = ['pressure', 'history', 'waterline'].includes(kind) ? 0.6 : 2;
     sun.intensity = ['pressure', 'history', 'waterline'].includes(kind) ? 1.2 : 3;
+    // Deterministic grazing-light control; restore the original direction
+    // for every ordinary capture so case order cannot contaminate comparisons.
+    if (!['standard', 'grazing'].includes(lighting)) throw Error('Invalid lighting profile');
+    sun.position.set(-3, lighting === 'grazing' ? 0.65 : 5, 2);
     if (kind === 'waterline') waterlineBox.position.y = waterline?.elevation ?? 0;
     scene.add(object);
-    camera.position.set(distance * 0.48, distance * 0.40, distance * 0.78);
+    camera.position.set(distance * 0.48, waterline?.wallOnly ? 0 : distance * 0.40, distance * 0.78);
     camera.lookAt(0, 0, 0);
     // Deterministic isolated pressure stimulus, not a simulated bear pose.
     // Always start from the real Contact reset path before applying the stimulus.
@@ -221,7 +225,7 @@ async function initialize() {
     }
     window.iceProgress.phase = 'rendered';
     return { requested, actual, kind, detail, distance, seeded, nodeCount, ...stats,
-      distinctColors, pixelHash, features, pressure, waterline, history: pastsOf(seeded, 1)[0], submissions, assetHash, gpuTime: 'not measured', hardware: 'software CI' };
+      distinctColors, pixelHash, features, pressure, waterline, lighting, history: pastsOf(seeded, 1)[0], submissions, assetHash, gpuTime: 'not measured', hardware: 'software CI' };
   };
   window.iceStatus = { status: 'ready', requested, actual, assetHash, eligible, historySeeds };
 }
