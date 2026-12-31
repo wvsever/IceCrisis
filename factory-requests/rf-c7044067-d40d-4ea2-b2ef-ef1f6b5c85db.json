@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-c7044067-d40d-4ea2-b2ef-ef1f6b5c85db",
+  "sessionId": "af-r05-landscape-1",
+  "operation": "landscape.capture",
+  "baseCommit": "8c0e405aa2d9add73d40de91f8190ed8480feec4",
+  "createdAt": "2026-12-31T22:29:50Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-001",
+    "camera": "fjord-glacier",
+    "lighting": "golden-hour",
+    "backend": "webgpu"
+  }
+}
