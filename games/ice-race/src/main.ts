@@ -201,7 +201,7 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
     const own = n === (pilot?.mine ?? -1), is = v.update(course, pose, boat, now, seconds, camera.position, falls), slip = Math.abs(boat.vz * Math.sin(pose.yaw) - boat.vx * Math.cos(pose.yaw)), wet = pose.y < 0.3;
     if (is.caught) { spray.burst(pose.x, pose.z, 6); if (own) { sound.play('fish'); if (!taught) { taught = true; big('Tap space to boost', 1.8, 'hint'); } } }
     if (is.fired && own) sound.play('boost');
-    if (is.landed) { spray.burst(pose.x, pose.z, 8 + is.landed * 7); if (own) { sound.play('splash', is.landed); shake = Math.min(1, is.landed * 0.35); } }
+    if (is.landed) { spray.burst(pose.x, pose.z, 2 + is.landed * 14); if (own) { sound.play('splash', is.landed); shake = Math.max(shake, Math.min(1, (is.landed - 0.3) * 0.5)); } }
     if (course.sea) world.churn(n, pose.x - Math.sin(pose.yaw) * 2.4, pose.z - Math.cos(pose.yaw) * 2.4, 1.5 + slip * 0.06 + (boat.boost > 0 ? 0.5 : 0), wet ? Math.min(1, speed / 16) * 0.85 : 0);
     // Drifting throws a sheet of water to the outside.
     if (wet && slip > 6 && eye.distanceTo(v.root.position) < 90) for (let k = 0; k < (slip - 5) * seconds * 22; k++) {
@@ -244,7 +244,7 @@ function frame(stamp: number) {
   }
   const race = pilot?.race ?? null, part = due / DT;
   falls = race ? fallsOf(race, race.tick - 1 + part) : seaOf(course, now * RATE); collapses = race ? collapsesAt(race.great, race.tick - 1 + part) : [];
-  spray.level = course.sea ? (x, z) => swell(falls, x, z, 9).h : () => 0;
+  spray.level = (x, z) => swell(falls, x, z, 9).h;
   // The ground shakes when ice hits the water near by.
   for (const f of falls) if (f.t > (f.big ? -1.5 : 0) && f.t < (f.big ? 1.5 : 0.12)) shake = Math.max(shake, (f.big && f.t < 0 ? 0.6 : 1.1) - Math.hypot(f.spot.x - camera.position.x, f.spot.z - camera.position.z) / 70);
   if (race && pilot) {

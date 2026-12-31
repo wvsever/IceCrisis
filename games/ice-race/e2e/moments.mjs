@@ -1,5 +1,5 @@
 /**
- * Pictures of a real race, with the camera behind the boat and the race display: node e2e/moments.mjs [folder] [--course=pack-ice|harbour|...] [--backend=webgpu|webgl2] [--gpu] [--only=start,pack,jump,boost] [--root=<games/ice-race of a worktree>]
+ * Pictures of a real race, with the camera behind the boat and the race display: node e2e/moments.mjs [folder] [--course=pack-ice|harbour|...] [--backend=webgpu|webgl2] [--gpu] [--only=start,pack,jump,boost,wave,turn] [--root=<games/ice-race of a worktree>]
  * The game runs as it is, with key presses. Only its surroundings are ours: this page plays the server, with the same rules and always the same race, and one step of
  * the clock is one frame. So two builds are at the same place at the same moment, however fast they draw. The frames between the moments are played but not drawn.
  * Needs a build in dist/ of the root. compare.py puts two folders side by side. It says nothing about speed or about playing over a network.
@@ -12,7 +12,7 @@ import { launch, listen, options, seen, serve, SOFTWARE, witness } from './brows
 import { sim, takeFrames } from './frames.mjs';
 import { courses, height, width } from './views.mjs';
 
-const MOMENTS = ['start', 'pack', 'boost', 'jump'];
+const MOMENTS = ['start', 'pack', 'boost', 'jump', 'wave', 'turn'];
 const { words, course = 'pack-ice', backend = 'webgpu', gpu = false, only, root = '.' } = options({ course: courses, backend: ['webgpu', 'webgl2'], gpu: true, only: 'text', root: 'text' });
 const folder = resolve(words[0] ?? `test-results/moments-${course}-${backend}`), home = resolve(root), wanted = typeof only === 'string' ? only.split(',') : MOMENTS;
 if (wanted.some((w) => !MOMENTS.includes(w))) { console.error('The moments are ' + MOMENTS.join(', ')); process.exit(2); }
@@ -78,10 +78,13 @@ try {
       const { race, place } = h, b = race.boats[place], s = Math.sin(b.yaw), c = Math.cos(b.yaw);
       if (race.tick >= 50 && !seen.has('start')) return 'start';
       if (race.tick < 330) return null;
-      if (b.y > 1.6 && !seen.has('jump')) return 'jump';
-      if (b.y < 0.05 && sim.boostPower(b) > 0.85 && !seen.has('boost')) return 'boost';
+      if (b.y > 1.6 && b.leap !== 0 && !seen.has('jump')) return 'jump';
+      // Off a wave, and with the wheel hard over.
+      if (b.y > 0.55 && b.vy < 0.5 && b.leap === 0 && !seen.has('wave')) return 'wave';
+      if (Math.abs(b.helm) > 0.95 && b.y < 0.3 && !seen.has('turn')) return 'turn';
+      if (b.y < 0.3 && sim.boostPower(b) > 0.85 && !seen.has('boost')) return 'boost';
       const ahead = race.boats.filter((o) => { const x = o.x - b.x, z = o.z - b.z, far = x * s + z * c; return far > 5 && far < 38 && Math.abs(z * s - x * c) < far * 0.55; }).length;
-      return race.tick > 420 && b.y < 0.05 && ahead > 2 && !seen.has('pack') ? 'pack' : null;
+      return race.tick > 420 && b.y < 0.3 && ahead > 2 && !seen.has('pack') ? 'pack' : null;
     };
     h.start(); h.deliver();
     /** Plays on to the next moment and draws that. */

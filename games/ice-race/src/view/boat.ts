@@ -6,9 +6,9 @@ import { attribute, texture, vec3, vec4 } from 'three/tsl';
 import { COLORS } from '../net/protocol.ts';
 import type { Pose } from '../net/pilot.ts';
 import { swell, type Fall } from '../sim/calving.ts';
-import { BOOST, roomOf, type Boat } from '../sim/race.ts';
+import { BOOST, ground, roomOf, type Boat } from '../sim/race.ts';
 import type { Course } from '../sim/track.ts';
-import { Driver } from './driver.ts';
+import { Driver, WHEEL_AT, WHEEL_LEAN, WHEEL_TURN } from './driver.ts';
 import { swimmer } from './fish.ts';
 import { COWL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLOOR, lacquer, MATERIALS, numberPicture, NUMBERS, PAINTED, PROPELLER, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
 import type { Models } from './models.ts';
@@ -103,7 +103,7 @@ export class BoatView {
   private readonly own: MeshStandardMaterial[];
   private readonly engine = new Group();
   readonly tag: Sprite | null; /** How far its name was lifted to stay readable. */ lifted = 0;
-  private roll = 0; private pitch = 0; private helm = 0; private speed = 0; private readonly phase = Math.random() * 9;
+  private roll = 0; private pitch = 0; private afloat = 1; private helm = 0; private speed = 0; private readonly phase = Math.random() * 9;
 
   constructor(models: Models, foam: Texture, name: string, color: number, mine: boolean) {
     const paint = lacquer(new Color(COLORS[color] ?? COLORS[0]).multiplyScalar(0.62)), badge = new MeshStandardMaterial({ map: numberPicture(color + 1), roughness: 0.35, alphaTest: 0.5, side: DoubleSide }), body = this.body;
@@ -111,7 +111,7 @@ export class BoatView {
     const add = (g: BufferGeometry, m: Material, to: Group = body) => { const mesh = new Mesh(g, m); mesh.castShadow = m !== MATERIALS.glass && m !== badge; mesh.receiveShadow = m !== MATERIALS.glass; to.add(mesh); return mesh; };
     for (const [material, g] of FIXED) add(g, MATERIALS[material]).renderOrder = material === 'glass' ? 2 : 0;
     add(PAINTED, paint); add(NUMBERS, badge); add(STRIPES, color === 5 ? MATERIALS.dark : MATERIALS.white);
-    this.wheel.position.set(0, 1.08, 0.36); this.wheel.rotation.x = -0.5; body.add(this.wheel); add(WHEEL_RIM, MATERIALS.dark, this.wheel); add(WHEEL_SPOKES, MATERIALS.steel, this.wheel);
+    this.wheel.position.copy(WHEEL_AT); this.wheel.rotation.x = WHEEL_LEAN; body.add(this.wheel); add(WHEEL_RIM, MATERIALS.dark, this.wheel); add(WHEEL_SPOKES, MATERIALS.steel, this.wheel);
     this.engine.position.set(0, 0.45, STERN - 0.12); body.add(this.engine);
     add(COWL, paint, this.engine); add(COWL_NUMBER, badge, this.engine); add(ENGINE_DARK, MATERIALS.dark, this.engine); add(ENGINE_WHITE, color === 5 ? MATERIALS.dark : MATERIALS.white, this.engine);
     this.propeller.position.set(0, -0.62, -0.44); this.engine.add(this.propeller); add(PROPELLER, MATERIALS.steel, this.propeller);
@@ -128,21 +128,21 @@ export class BoatView {
     this.speed = ahead; this.helm = damp(this.helm, boat.helm, 14, seconds);
     const fast = clamp(Math.abs(ahead) / 28, 0, 1);
     this.pitch = damp(this.pitch, -0.03 - 0.09 * fast * (1 - fast * 0.45) - clamp(gain, -12, 12) * 0.006, 4, seconds);
-    // The bow follows the ramp up and the flight down.
-    if (!course.sea || pose.y > 0.12) this.nose = damp(this.nose, Math.atan2(boat.vy, Math.max(8, Math.abs(ahead))) * 0.85, pose.y > 0.02 ? 9 : 14, seconds);
-    const flying = pose.y > 0.3; this.peak = Math.max(this.peak, pose.y); const landed = pose.y < 0.05 && this.peak > 0.8 ? this.peak : 0; if (pose.y < 0.05) this.peak = 0;
+    // The bow follows the water; on a ramp and in the air it goes where the boat goes, up and down again.
+    const high = pose.y > 0.12, room = roomOf(course, boat), wave = swell(falls, pose.x, pose.z, room);
+    this.nose = damp(this.nose, high ? Math.atan2(boat.vy, Math.max(8, Math.abs(ahead))) * 0.85 : 0, 9, seconds);
+    const flying = pose.y > 0.3; this.peak = Math.max(this.peak, pose.y); const landed = pose.y < 0.05 && this.peak > 0.35 ? this.peak : 0; if (pose.y < 0.05) this.peak = 0;
     this.roll = damp(this.roll, clamp(-boat.spin * 0.3 * fast, -0.34, 0.34), 7, seconds);
-    const room = roomOf(course, boat), wave = swell(falls, pose.x, pose.z, room), off = course.sea && pose.y > 0.12 ? 0 : 1;
-    // On the open sea the bow follows the water, and what the boat does in the air only while it is there. Its height is that above the water, everywhere.
-    if (course.sea) this.nose = off ? damp(this.nose, 0, 9, seconds) : this.nose;
-    this.lift = course.sea ? wave.h : damp(this.lift, wave.h, 16, seconds); this.up = damp(this.up, (wave.sx * fx + wave.sz * fz) * off, 9, seconds); this.lean = damp(this.lean, (wave.sx * fz - wave.sz * fx) * off, 9, seconds);
+    // The height is that above the water, everywhere but on a ramp, which stands still between the waves.
+    this.afloat = damp(this.afloat, ground(course, boat).high ? 0 : 1, 16, seconds); this.lift = wave.h * this.afloat;
+    this.up = damp(this.up, high ? 0 : wave.sx * fx + wave.sz * fz, 9, seconds); this.lean = damp(this.lean, high ? 0 : wave.sx * fz - wave.sz * fx, 9, seconds);
     const chop = 0.012 + 0.022 * fast;
-    this.root.position.set(pose.x, 0.1 + fast * 0.12 + Math.sin(t * 1.7) * 0.035 + Math.sin(t * 9.1) * chop + (course.sea ? this.lift + pose.y : Math.max(this.lift, pose.y)), pose.z);
+    this.root.position.set(pose.x, 0.1 + fast * 0.12 + Math.sin(t * 1.7) * 0.035 + Math.sin(t * 9.1) * chop + this.lift + pose.y, pose.z);
     this.root.rotation.y = pose.yaw;
     // Leaning into the bend: turning left (spin above zero) lowers the left side.
     this.body.rotation.set(this.pitch - this.nose - Math.atan(this.up) * 0.8 + Math.sin(t * 7.3) * chop, 0, this.roll + Math.atan(this.lean) * 0.8 + Math.sin(t * 1.3) * 0.02);
-    this.wheel.rotation.z = this.helm * 1.3; this.engine.rotation.y = this.helm * 0.35; this.propeller.rotation.z -= (4 + Math.abs(ahead)) * seconds * 2;
-    this.driver.look(this.helm); this.driver.root.rotation.z = -this.roll * 0.35;
+    this.wheel.rotation.z = this.helm * WHEEL_TURN; this.engine.rotation.y = this.helm * 0.35; this.propeller.rotation.z -= (4 + Math.abs(ahead)) * seconds * 2;
+    this.driver.look(this.helm); this.driver.steer(this.helm); this.driver.root.rotation.z = -this.roll * 0.35;
     this.wake.update(pose, flying ? 0 : Math.abs(ahead), seconds, falls, room);
     if (this.tag) { const far = eye.distanceTo(this.root.position), s = Math.min(far * 0.026, 2.4); this.tag.scale.set(s * 5.33 * 1.5, s * 1.5, 1); this.tag.position.y = 2.55 + s + this.lifted; this.tag.visible = far > 9 && far < 170; }
     // A correction from the server can take a fish away and give it back: that is still one catch, or one use.
