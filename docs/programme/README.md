@@ -18,7 +18,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | - | Merged: package, contracts and import check in [#965](https://github.com/wvsever/IceCrisis/pull/965), first drawing files in [#973](https://github.com/wvsever/IceCrisis/pull/973) |
 | [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | - | In progress |
 | [AE-03](statements/AE-03.md) | Shared TSL functions | - | In progress: optics, film, haze, finishes and shared values merged in [#978](https://github.com/wvsever/IceCrisis/pull/978); Arctic Leap uses the shared optics and value noise |
-| [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-03 for optics only | Under way: surface, mirrors, live water and the sea of the games on foot are in the engine. Foam and spray of Ice Race are next |
+| [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-03 for optics only | Under way: surface, mirrors, live water and the sea of the games on foot are in the engine. So are the open sea, foam and spray of Ice Race. Next is one material for both |
 | [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-03 for optics only | Ready |
 | [AE-05A](statements/AE-05A.md) | One last pass | - | In progress: a last pass for each renderer merged in [#982](https://github.com/wvsever/IceCrisis/pull/982); [trial with Last Ice](../../arctic-engine/picture/README.md#trial-with-last-ice) done. Open: timing on a real graphics card, then the speed ideas of #941 |
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-03 for scattering only | Ready |
