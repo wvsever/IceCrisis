@@ -134,11 +134,12 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   const reached = min(go.x, min(go.y, go.z)).toVar(), hit = vec3(pane.x, pane.y.negate(), 0).add(ray.mul(reached)).toVar();
   const onFloor = step(go.y, min(go.x, go.z)).mul(step(ray.y, 0)).toVar(), onBack = step(go.z, min(go.x, go.y)).toVar();
 
+  const sheet = is('corrugated').toVar();
   // One noise lookup serves both: streaks down a wall, or what stands in the room behind a window. A second one is the finest
   // break-up of stains, drawn out into runs on steel, the frost on a pane, or the relief of snow.
   const own = at.mul(mix(float(1), float(4), solid)).toVar();                     // metres along the surface
-  const grimeAt = texture(grime, select(glass.greaterThan(0.5), hit.xy.add(vec2(hit.z.mul(0.8), window_.x)).div(4.2), select(snowy.greaterThan(0.5), vec2(own.dot(vec2(0.86, 0.5)), own.dot(vec2(-0.5, 0.86))).div(1.31), vec2(P.x.add(P.z.mul(0.62)).div(4.3), P.y.div(43))))).toVar();
-  const fine = texture(grime, select(glass.greaterThan(0.5), pane.div(0.34).add(window_.mul(0.37)), own.div(mix(mix(vec2(2.3), vec2(1.4, 11), is('painted-steel')), vec2(0.47), snowy.add(icy))))).toVar();
+  const grimeAt = texture(grime, select(glass.greaterThan(0.5), hit.xy.add(vec2(hit.z.mul(0.8), window_.x)).div(4.2), select(snowy.add(icy).add(is('roofing')).greaterThan(0.5), vec2(own.dot(vec2(0.86, 0.5)), own.dot(vec2(-0.5, 0.86))).div(mix(mix(float(1.31), float(0.29), icy), float(2.3), is('roofing'))), vec2(P.x.add(P.z.mul(0.62)).div(4.3), P.y.div(43))))).toVar();
+  const fine = texture(grime, select(glass.greaterThan(0.5), pane.div(0.34).add(window_.mul(0.37)), own.div(mix(mix(vec2(2.3), vec2(1.4, 11), is('painted-steel')), vec2(0.47), snowy.add(icy)).mul(is('roofing').add(sheet.mul(N.y.max(0))).mul(-0.7).add(1))))).toVar();
   const wall = N.y.abs().oneMinus().mul(3).saturate().toVar(), streak = smoothstep(0.42, 0.75, grimeAt.r).mul(wall).toVar();
   const patchy = macro(36, 'a').toVar(), large = macro(140, 'g').toVar();
 
@@ -146,7 +147,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   const sunny = smoothstep(-0.3, 0.9, N.dot(SOUTH)).toVar(), open = smoothstep(0.45, 0.9, mask.g).toVar();
   const splash = smoothstep(0.75, 0, height.add(grimeAt.g.sub(0.5).mul(0.6))).mul(smoothstep(-1.2, -0.1, height).mul(0.6).add(0.4)).mul(land).mul(wall).toVar();
   const runs = exp(below.negate().div(grimeAt.g.mul(2).add(0.25).mul(is('concrete').add(1)))).mul(wall).toVar();   // water that came over the edge, in fingers of uneven length
-  const steel = is('painted-steel').toVar(), sheet = is('corrugated').toVar(), stone = is('concrete').toVar(), boards = is('painted-boards').toVar();
+  const steel = is('painted-steel').toVar(), stone = is('concrete').toVar(), boards = is('painted-boards').toVar();
 
   // Each board, plate or sheet has faded in its own way.
   const vary = chance.sub(0.5).mul(piece.z).mul(smoothstep(1, 0.75, spread)).add(patchy.sub(0.5).mul(0.20)).add(large.sub(0.5).mul(0.16)).toVar();
@@ -167,8 +168,9 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   const creep = over.mul(8).oneMinus().saturate().mul(covered).mul(smoothstep(0, 0.03, bared)).toVar();
   const rim = covered.mul(covered.oneMinus()).mul(sharp).toVar();
   const layered = mix(c.rgb, mix(coat, c.rgb, creep.mul(0.5).max(thin.mul(0.42))), covered).mul(rim.mul(0.9).oneMinus());
-  const felt = is('roofing').toVar();                                             // dark felt is greyed by its grit and by dust
-  const built = mix(c.rgb.mul(mix(paint, vec3(0.17, 0.165, 0.155), felt.mul(0.7))), layered, painted).mul(vec3(1.06, 1, 0.9).mul(vary).add(1)).toVar();
+  // Roofs that a person could climb: grit and dust grey their covering. A spire sheds both and stays as dark as its slate.
+  const pitched = smoothstep(0.57, 0.67, N.y).toVar(), felt = is('roofing').mul(pitched).toVar(), ribbed = sheet.mul(pitched).toVar();
+  const built = mix(c.rgb.mul(mix(paint, vec3(0.14, 0.137, 0.13), felt.mul(0.5))), mix(layered, layered.dot(vec3(0.3, 0.6, 0.1)).mul(vec3(1.06, 1, 0.97)), ribbed.mul(0.55)), painted).mul(vec3(1.06, 1, 0.9).mul(vary).add(1)).toVar();
 
   // Dirt keeps to sheltered corners and joints, and runs down walls from their edges.
   const sheltered = mask.g.oneMinus().mul(0.75).add(r.w.oneMinus().mul(0.35)).mul(grimeAt.g.mul(0.9).add(0.45)).toVar();
@@ -203,7 +205,8 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   // up a little, because the environment map has only dark ground just below the horizon, where a real window mirrors far snow, sea and sky.
   const leaf = dice(3).add(step(0, pane.x).mul(0.41)).fract(), tilt = vec2(leaf.sub(0.5), leaf.mul(7).fract().sub(0.5)).mul(0.05).add(pane.mul(0.03).mul(behind));
   const leaning = T.mul(tilt.x).add(B.mul(tilt.y)).add(vec3(0, 0.07, 0)).add(vec3(macro(36, 'r'), 0, macro(36, 'b')).sub(vec3(0.5, 0, 0.5)).mul(0.03));
-  const bump = T.mul(slope.x).sub(B.mul(slope.y)).add(flake.clamp(-0.5, 0.5)).add(leaning.mul(glass)).add(T.mul(fine.r.sub(0.5)).add(B.mul(fine.g.sub(0.5))).mul(icy).mul(0.7)).toVar();
+  const bump = T.mul(slope.x).sub(B.mul(slope.y)).add(flake.clamp(-0.5, 0.5)).add(leaning.mul(glass)).add(T.mul(fine.r.sub(0.5)).add(B.mul(fine.g.sub(0.5))).mul(mix(float(0.6), float(0.14), smoothstep(0.1, 0.5, wear))).mul(icy))
+    .add(T.mul(grimeAt.r.sub(0.5)).add(B.mul(grimeAt.g.sub(0.5))).mul(icy).mul(0.22)).toVar();
 
   // Inside: a hanging lamp lights walls, floor and ceiling, or grey daylight falls in and fades with depth. Cloth hangs in folds.
   const lamp = vec3(dice(4).sub(0.5).mul(walls), ceiling.sub(0.45), deep.mul(0.55)).toVar(), start = vec3(pane.x, pane.y.negate(), 0);
@@ -225,7 +228,9 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   // wear are clear: a dark core inside a bright rim, because light passes along their skin.
   const rimLight = pow(view.dot(normalize(N.add(bump))).abs().oneMinus(), 1.6).toVar(), milky = smoothstep(0.08, 0.5, wear.add(fine.b.sub(0.5).mul(0.22)).add(N.y.max(0).mul(0.12))).toVar();
   const pale = mix(paint, vec3(0.76, 0.81, 0.85), milky.mul(0.75)).toVar();
-  const ice = mix(paint.mul(vec3(0.10, 0.17, 0.21)), pale, max(rimLight, milky)).mul(fine.r.mul(0.16).add(0.92)).toVar();
+  // Between the two lies ice frozen from running water: light goes in and comes back blue-green, in uneven columns.
+  const watery = smoothstep(0.88, 0.5, wear.add(fine.a.sub(0.5).mul(0.5))).mul(rimLight.mul(0.7).oneMinus()).toVar();
+  const ice = mix(paint.mul(vec3(0.10, 0.17, 0.21)), pale.mul(mix(vec3(1), vec3(0.40, 0.60, 0.67), watery)), max(rimLight, milky)).mul(grimeAt.b.mul(0.08).add(0.96)).toVar();
 
   const gloss = mix(r.z, stats.z.add(r.z.sub(0.8).mul(0.5)).add(chalk).add(thin.mul(0.2)).add(grimeAt.g.sub(0.5).mul(0.22)), painted.mul(covered)).add(dirt.mul(0.2)).add(rust.mul(0.3)).add(bloom.mul(0.3)).toVar();
   // Black moulded things are rubber, not gel coat.
@@ -243,14 +248,17 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   const drifted = mix(lumps, snow.bump.mul(flicker).add(lumps.mul(0.35)), lie);
   const white = mix(vec3(0.888, 0.90, 0.912).mul(fine.b.mul(0.07).add(0.955)), snow.color, lie);
 
+  const ridge = fract(dealt.x.mul(52)).sub(0.5).abs().oneMinus().sub(0.5).toVar();       // 0 in the middle of a valley of the sheet, 0.5 on a ridge
   // Rime: a dusting on the upper and windward side of thin things that stand in the open. Curvature tells how thin they are.
-  // Felt keeps a broken dusting of snow in its grit, more of it beside the lying snow, where the sky is less open.
+  // Felt keeps a broken dusting of snow in its grit, more of it beside the lying snow, where the sky is less open; on sheet it
+  // fills the valleys between the ridges. Neither ever hides the covering.
   const bend = N.dFdx().length().max(N.dFdy().length()).div(footprint.max(1e-6)).toVar();
   const rime = smoothstep(9, 24, bend).mul(smoothstep(1.1, 0.35, bend.mul(footprint))).mul(solid).mul(smoothstep(0.35, 1.05, N.y.mul(0.5).add(N.dot(WIND).mul(0.45)).add(fine.r.mul(0.55)))).mul(open).mul(slime.oneMinus()).mul(0.75)
-    .max(felt.mul(smoothstep(0.1, 0.55, N.y)).mul(smoothstep(0.34, 0.54, fine.r.mul(0.45).add(fine.a.mul(0.25)).add(shade.mul(0.10)).add(mask.g.oneMinus().mul(0.35)).add(patchy.mul(0.12)))).mul(0.7)).toVar();
+    .max(felt.mul(smoothstep(0.47, 0.60, fine.r.mul(0.42).add(grimeAt.r.mul(0.33)).add(shade.mul(0.14)).add(mask.g.oneMinus().mul(0.2)))).mul(0.33))
+    .max(ribbed.mul(mix(smoothstep(0.02, -0.02, ridge.sub(0.13).add(fine.r.sub(0.5).mul(0.12))), float(0.3), smoothstep(0.25, 0.42, spread))).mul(0.48)).toVar();
 
   const wet = slime.max(damp.mul(0.45)).max(mask.b.mul(sea).mul(varying(select(upright, 0, 1)))).mul(solid).toVar();
-  const rough = mix(mix(mix(mix(filtered, float(0.9), rime), mix(float(0.07), float(0.65), frost), glass), milky.mul(0.5).add(0.07), icy), snow.roughness, cover);
+  const rough = mix(mix(mix(mix(filtered, float(0.9), rime), mix(float(0.07), float(0.65), frost), glass), milky.mul(watery.mul(-0.32).add(0.5)).add(0.07), icy), snow.roughness, cover);
   const looks = mix(mix(weathered, vec3(0.80, 0.82, 0.84), rime), mix(paint.mul(room), vec3(0.74, 0.78, 0.82), frost), glass);
   const material = finish(new StructureMaterial({ name: STRUCTURE_MATERIAL }), {
     color: mix(mix(looks, ice, icy).mul(mix(float(1), float(0.7), wet)), white, cover),
