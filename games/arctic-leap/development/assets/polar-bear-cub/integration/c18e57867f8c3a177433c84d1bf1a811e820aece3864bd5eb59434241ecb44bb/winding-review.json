@@ -1,0 +1,26 @@
+{
+  "head": "db6134deba05133ba88de11af923a29cf07570ee",
+  "variant": "winding",
+  "profileSha256": "c1fccdaaa10e2845b75857e0ea265bf584b22bfcb86a14313c7f55da35d9f621",
+  "builderSha256": "1cb136353dd1b233f39a0e7be3eb0f2d1f1eb8df9df37a4bd6152df36f95fd6d",
+  "priorReceiptSha256": "8323b51f0cb1f37cb9e6e6fed76f24f19dd5a5744bf1ad5035311371d71b92d9",
+  "assemblySha256": "5a2d6a034b1502937709b8c85f3b2cbe1179888ed872b34b21422f86560e2ad6",
+  "orientation": {
+    "triangles": 13800,
+    "reversedBefore": 13800,
+    "reversedAfter": 0,
+    "minBefore": -0.9979111059785064,
+    "maxBefore": -0.4867088413105647,
+    "minAfter": 0.4867088413105647,
+    "maxAfter": 0.9979111059785064,
+    "positionsSha256": "5389bc0bf624ab0648accad77f70e04d176408f0643c53153bd81b4c71407891",
+    "normalsSha256": "188f0669709ddc3ec613e5d97327d7b23edd992386e7f0bfed599cec165c643d",
+    "originalTrianglesSha256": "e0ba8657f93c16805fe0051be1a315b92fa98fdd1f50e9b4a04dd2285b244d4d",
+    "originalCornerUVSha256": "d8c34df68fc1207971cf4c118ade8b35466e131e9a217e04e518c70301b03342",
+    "outputTrianglesSha256": "665dbf2dd7a37ec84db1187fd14e59b0a325640aad389cfcbaeb621fd49af0a7",
+    "outputCornerUVSha256": "17062dd8c07877b183c635c19ae424f0b2add5d3275c9c8cda35ad97701f402e",
+    "weightsSha256": "1180e30cbd0f15bbb53f8878f463226bea223192d519b9d03e249bac060e8b61"
+  },
+  "artisticAcceptance": false,
+  "runtimeAcceptance": false
+}
