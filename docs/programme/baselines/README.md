@@ -33,7 +33,7 @@ node docs/programme/baselines/baseline.mjs compare /mnt/project-files/ae-10/base
 On one machine, 4 cores with SwiftShader, browser 159.0.8154.112, with other captures running beside it: **57 pictures were taken twice, and 52 of them are equal byte for byte.**
 
 - One of Last Ice (`thin`) differs in a single point by one step of 255. `compare` calls that nearly equal. The other seven of Last Ice were taken once.
-- **Four cannot be used:** Arctic Leap in the water (`splash`, `swimming`, `climbing`, `out`). The game draws fewer pixels when its timers say that drawing takes long. Without the `timestamp-query` feature it never finds out, and two runs of these four were equal. `look.vpt.ts` does not do that yet; add it with the next change there.
+- **Four cannot be used:** Arctic Leap in the water (`splash`, `swimming`, `climbing`, `out`). The game draws fewer pixels when its timers say that drawing takes long. Without the `timestamp-query` feature it never finds out, and two runs of these four were equal. The five along the course (`running` to `second-jump`) were equal twice, but at such a lowered resolution: without the feature `running` and `flight` came out different. So a faster or slower computer can change them too. `look.vpt.ts` does not leave the feature out yet; add it with the next change there.
 
 This was not so at first. Three capture scripts let time and chance into the picture, and were corrected before the baseline was taken:
 

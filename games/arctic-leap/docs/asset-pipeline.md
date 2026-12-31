@@ -22,7 +22,7 @@ Authoritative production candidates use ../candidates/; final assets under ../as
 - environment/ice-floe-a.glb to ice-floe-e.glb — visual geometry plus collision metadata.
 - environment/iceberg.glb — distant scenery.
 - textures/ — approved PBR maps; effects/ — splash/foam assets; audio/ — approved ambience and effects.
-The authoritative [manifest](../factory/manifest.json) defines all 16 required IDs, including HUD, and three optional ones, `ice-floe-c`, `ice-floe-d` and `ice-floe-e`. These are logical asset names; immutable candidate paths and revisions follow the applicable schema. Use the exact-head readiness inventory to determine actual presence and acceptance. No binary placeholders.
+The authoritative [manifest](../../../3d-factory/manifest.json) defines all 16 required IDs, including HUD, and three optional ones, `ice-floe-c`, `ice-floe-d` and `ice-floe-e`. These are logical asset names; immutable candidate paths and revisions follow the applicable schema. Use the exact-head readiness inventory to determine actual presence and acceptance. No binary placeholders.
 
 ## CI
 The existing 2D Artwork QA remains unchanged. Dedicated read-only exact-head Arctic Leap structural, visual, publication, acceptance, claims, distribution and readiness workflows exist. Use the supported 3D publication flow and verified binary transfer; see [agent instructions](../AGENTS.md). No automatic promotion. CI generates review artifacts rather than silently replacing masters.

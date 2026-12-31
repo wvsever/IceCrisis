@@ -22,11 +22,5 @@ export type FromServer =
   | { t: 'state'; tick: number; ack: number; boats: number[][]; fish: number[]; seed: number; great: number[]; keys: number[] }
   | { t: 'refused'; reason: 'full' | 'busy' };
 
-/** Closed because the same player opened the race somewhere else. */
-export const TAKEN_OVER = 4001, REFUSED = 4002;
+export { cleanName, isCode, makeCode, NAME_LENGTH, REFUSED, TAKEN_OVER } from '../../../../arctic-engine/net/names.ts';
 export const COLORS = [0xff5a36, 0x1f7ae0, 0xffc21a, 0x17a673, 0xc13bd6, 0xf2f5f7, 0x20262b, 0xff8fc0] as const;
-export const NAME_LENGTH = 16;
-const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const isCode = (v: unknown): v is string => typeof v === 'string' && v.length === 5 && [...v].every((c) => LETTERS.includes(c));
-export const makeCode = (random: (max: number) => number) => Array.from({ length: 5 }, () => LETTERS[random(LETTERS.length)]).join('');
-export const cleanName = (v: unknown) => (typeof v === 'string' ? [...v.replace(/[\p{C}\p{Z}]+/gu, ' ').trim()].slice(0, NAME_LENGTH).join('').trim() : '');

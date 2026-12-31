@@ -1,10 +1,8 @@
 {
-  "name": "arctic-leap-asset-factory",
+  "name": "arctic-leap-old-factory-path",
   "private": true,
   "version": "0.1.0",
-  "scripts": {
-    "test": "node --test test.cjs nonmodel.test.cjs surface_diagnostics.test.cjs pb11_baseline.test.cjs polar_bear_stages.test.cjs pb11_compatibility.test.cjs"
-  },
+  "description": "Only for the bear review workflows that still install here. The factory is in 3d-factory.",
   "dependencies": {
     "gltf-validator": "2.0.0-dev.3.10"
   }

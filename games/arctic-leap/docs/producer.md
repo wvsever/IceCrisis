@@ -1,10 +1,10 @@
 # Asset producer
 
-`factory/produce.py` builds all 16 required assets and three optional floes from source code and puts each one through the canonical validator. The rest of the factory checks, publishes and accepts candidates; this is the part that makes them.
+`3d-factory/produce.py` builds all 16 required assets and three optional floes from source code and puts each one through the canonical validator. The rest of the factory checks, publishes and accepts candidates; this is the part that makes them.
 
 ```sh
-npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
-python3 games/arctic-leap/factory/produce.py --blender /verified/blender --out /output/produced --jobs 3
+npm --prefix 3d-factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+python3 3d-factory/produce.py --blender /verified/blender --out /output/produced --jobs 3
 ```
 
 Add `--asset ID` (repeatable) to build a subset. Blender 4.5.14 is required for the models. Everything is seeded.
@@ -21,13 +21,13 @@ It never writes into the repository, publishes, takes a lease, accepts or promot
 
 ## Review the drafts
 ```sh
-python3 games/arctic-leap/factory/produce_review.py --produced /output/produced --blender /verified/blender \
+python3 3d-factory/produce_review.py --produced /output/produced --blender /verified/blender \
   --head "$(git rev-parse HEAD)" --out /output/review --source --scene
 ```
 This runs the drafts through the existing publication core in a temporary local Git repository, the sandboxed source verifier (`--source`, needs bubblewrap and passwordless sudo) and the integrated scene render (`--scene`). The **Arctic Leap producer QA** workflow generates all assets once, then runs sandboxed source review and integrated scene review on separate runners consuming the same exact-head production artifact. Both independently revalidate the candidate bytes. The original `produce` check fails unless both jobs pass and their full inventory, head and production report SHA-256 agree. The combined artifact retains `produced/` and `review/`, with separate review receipts. This reduces the critical path at the cost of another Blender setup and additional runner capacity; compare actual Actions durations and runner consumption before claiming a speedup.
 
 ## Where to change things
-| File in `factory/producer/` | Contents |
+| File in `3d-factory/producer/` | Contents |
 |---|---|
 | `bear.py`, `bear_coat.py`, `bear_face.py` | Anatomy and assembly; colours, hair data and locks; eyes, nose, mouth, pads and claws |
 | `bear_rig.py`, `bear_motion.py` | Joints and landmarks; ten clips |
