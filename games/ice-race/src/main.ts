@@ -1,8 +1,8 @@
 import { Group, MathUtils, PerspectiveCamera, Vector3, type Texture } from 'three';
 import { Connection, ticket } from './net/connection.ts';
-import { Pilot, type Pose } from './net/pilot.ts';
+import { Pilot } from './net/pilot.ts';
 import { cleanName, isCode, type FromServer } from './net/protocol.ts';
-import { collapsesAt, swell, type Fall } from './sim/calving.ts';
+import { collapsesAt, type Fall } from './sim/calving.ts';
 import { COURSES, courseOf } from './sim/courses.ts';
 import { leapAt } from './sim/fish.ts';
 import { boostPower, drifts, DT, encode, fallsOf, lapOf, LAST_CALL, LAPS, MAX_PLAYERS, newRace, ranking, RATE, slipstream, speedOf, type Race } from './sim/race.ts';
@@ -17,8 +17,10 @@ import { Shoal } from './view/fish.ts';
 import { loadModels, type Models } from './view/models.ts';
 import { MIRROR } from './view/mirror.ts';
 import { prepare } from './view/prepare.ts';
+import { RaceCamera } from './view/race-camera.ts';
 import { openGraphics, type Graphics, type Requested } from './view/renderer.ts';
 import { settingOf } from './view/settings.ts';
+import { CLEAR } from './view/see-through.ts';
 import { foamTexture, Spray } from './view/spray.ts';
 import { distant, World } from './view/world.ts';
 
@@ -32,7 +34,7 @@ const captureMode = query.get('capture') === '1' && ['localhost', '127.0.0.1', '
 let capturePaused = false;
 const store = { read: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, write: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* The name is then asked again. */ } } };
 
-const spray = new Spray(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500);
+const spray = new Spray(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500), chase = new RaceCamera(camera);
 
 // ---- The room ----
 let connection: Connection | null = null, me = 0, room: Room | null = null, pilot: Pilot | null = null, models: Models | null = null, drawn = false;
@@ -60,7 +62,7 @@ function hear(m: FromServer) {
   } else if (m.t === 'room') {
     const fresh = m.phase === 'race' && room?.phase !== 'race', was = room?.phase;
     room = m;
-    if (fresh) { pilot = new Pilot(courseOf(m.course)!, m.grid.indexOf(me)); for (const v of views.values()) v.wake.clear(); lap = 0; book = new LapBook(); newHud(); laps.last = laps.best = 0; laps.record = record(courseOf(m.course)!); showLaps(laps); done = false; shown = 9; watched = -1; camera.userData.fresh = true; (document.activeElement as HTMLElement | null)?.blur(); }
+    if (fresh) { pilot = new Pilot(courseOf(m.course)!, m.grid.indexOf(me)); for (const v of views.values()) v.wake.clear(); lap = 0; book = new LapBook(); newHud(); laps.last = laps.best = 0; laps.record = record(courseOf(m.course)!); showLaps(laps); done = false; shown = 9; watched = -1; chase.cut(); (document.activeElement as HTMLElement | null)?.blur(); }
     if (m.phase === 'lobby') pilot = null;
     if (pilot?.race) book.hear(pilot.race);
     showRoom(m, me, { best: (n) => book.best(n), record }); if (m.phase === 'results' && was !== 'results') get('menu').scrollTop = 0; greeted(); go(courseOf(m.course)!);
@@ -100,6 +102,7 @@ get('copy').addEventListener('click', async () => {
 const wish = query.get('backend'), requested: Requested = (query.has('debug') || captureMode) && (wish === 'webgpu' || wish === 'webgl2') ? wish : 'auto';
 // To measure what the mirror image in the water costs.
 if ((query.has('debug') || captureMode) && query.get('mirror') === '0') MIRROR.on = false;
+if (query.has('debug') && query.get('clear') === '0') CLEAR.on = false;
 const LOSSES = 'ice-race:graphics', MEMORY = 10 * 60_000;
 /** When the graphics card was lost in this tab, as far as that still matters. */
 function losses(): number[] { try { const v = JSON.parse(sessionStorage.getItem(LOSSES) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } }
@@ -145,9 +148,9 @@ const down = (what: string) => [...held].some((k) => KEYS[k] === what), gas = ()
 const keys = () => encode(gas(), wheel(), space(), down('boost') || pad.boost, down('back') || pad.back);
 
 // ---- Drawing ----
-const { damp, clamp } = MathUtils, eye = new Vector3(), aim = new Vector3(), focus = new Vector3();
-let watched = -1, falls: Fall[] = [], collapses: number[] = [], heave = 0;
-let heading = 0, lap = 1, done = false, shown = 9, bigUntil = 0, wrong = 0, shake = 0, calm = 0, taught = false, soar = 0, stuck = 0, book = new LapBook();
+const { clamp } = MathUtils, eye = camera.position, focus = new Vector3();
+let watched = -1, falls: Fall[] = [], collapses: number[] = [];
+let lap = 1, done = false, shown = 9, bigUntil = 0, wrong = 0, calm = 0, taught = false, stuck = 0, book = new LapBook();
 /** Each course has its own best lap; the first one keeps the name from before there were more. */
 const recordKey = (c: Course) => (c === COURSES[0] ? 'ice-race:lap' : `ice-race:lap:${c.id}`), record = (c: Course) => Number(store.read(recordKey(c))) || 0;
 const laps = { last: 0, best: 0, record: 0 };
@@ -155,22 +158,9 @@ const laps = { last: 0, best: 0, record: 0 };
 const big = (s: string, seconds = 0, kind = '', more = '') => { call(s, kind, more); said = s; bigUntil = seconds ? now + seconds : 0; };
 let said = '';
 
-function follow(p: Pose, slip: number, speed: number, boost: number, seconds: number) {
-  if (camera.userData.fresh) { heading = p.yaw; camera.userData.fresh = false; }
-  // In a drift it looks more along the way the boat goes than along the boat.
-  const to = p.yaw - slip * 0.6 - heading; heading += Math.atan2(Math.sin(to), Math.cos(to)) * (1 - Math.exp(-5.5 * seconds));
-  const s = Math.sin(heading), c = Math.cos(heading), back = 7.4 + speed * 0.045;
-  // The camera goes up and down with the boat, and never into a wave.
-  heave = damp(heave, Math.max(-0.4, (views.get(room!.grid[watched]!)?.lift ?? 0) * 0.8), 6, seconds);
-  soar = damp(soar, p.y * 0.8, 7, seconds);
-  const x = p.x - s * back, z = p.z - c * back; eye.set(x, Math.max(3.5 + heave + soar, swell(falls, x, z, 9).h + 1.6), z); aim.set(p.x + s * 5, 1.15 + heave + soar, p.z + c * 5);
-  shake = Math.max(0, shake - seconds * 1.6); eye.y += Math.sin(now * 61) * shake * 0.12; eye.x += Math.sin(now * 47) * shake * 0.12;
-  camera.position.copy(eye); camera.lookAt(aim);
-  const fov = damp(camera.fov, 58 + clamp(speed / 30, 0, 1) * 13 + boost * 12, 4, seconds); if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-}
 /** The boat to look at: your own, and once you have finished, the first one that is still racing. */
 function watchedBoat(race: Race, mine: number) {
-  const own = race.boats[mine]; if (own && (!own.finish || race.tick < own.finish + 4 * RATE)) return mine;
+  const own = race.boats[mine]; if (own && (room?.phase === 'results' || !own.finish || race.tick < own.finish + 4 * RATE)) return mine;
   const racing = ranking(race.boats).find((n) => !race.boats[n]!.finish);
   return racing ?? (mine >= 0 ? mine : 0);
 }
@@ -200,7 +190,7 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
     const own = n === (pilot?.mine ?? -1), is = v.update(course, pose, boat, now, seconds, camera.position, falls), slip = Math.abs(boat.vz * Math.sin(pose.yaw) - boat.vx * Math.cos(pose.yaw)), wet = pose.y < 0.3;
     if (is.caught) { spray.burst(pose.x, pose.z, 6); if (own) { sound.play('fish'); if (!taught) { taught = true; big('Tap space to boost', 1.8, 'hint'); } } }
     if (is.fired && own) sound.play('boost');
-    if (is.landed) { spray.burst(pose.x, pose.z, 8 + is.landed * 7); if (own) { sound.play('splash', is.landed); shake = Math.min(1, is.landed * 0.35); } }
+    if (is.landed) { spray.burst(pose.x, pose.z, 8 + is.landed * 7); if (own) { sound.play('splash', is.landed); chase.land(is.landed); chase.shake(is.landed * 0.2); } }
     // Drifting throws a sheet of water to the outside.
     if (wet && slip > 6 && eye.distanceTo(v.root.position) < 90) for (let k = 0; k < (slip - 5) * seconds * 22; k++) {
       const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), out = Math.sign(boat.vz * s - boat.vx * c), along = 0.6 - Math.random() * 3;
@@ -234,7 +224,7 @@ function frame(stamp: number) {
       for (const b of pilot.tick(keys())) {
         const at = pilot.race!.boats[b.boat]!;
         if (b.power > 1.5) spray.burst(at.x, at.z, b.power);
-        if (b.boat === mine && b.power > 1.5 && now - calm > 0.15) { calm = now; sound.play('bump', b.power); shake = Math.min(1, b.power * 0.08); }
+        if (b.boat === mine && b.power > 1.5 && now - calm > 0.15) { calm = now; sound.play('bump', b.power); chase.shake(b.power * 0.08); }
       }
       const post = pilot.post(); if (post && racing) connection?.send({ t: 'keys', ...post });
     }
@@ -243,11 +233,12 @@ function frame(stamp: number) {
   const race = pilot?.race ?? null, part = due / DT;
   falls = race ? fallsOf(race, race.tick - 1 + part) : []; collapses = race ? collapsesAt(race.great, race.tick - 1 + part) : [];
   // The ground shakes when ice hits the water near by.
-  for (const f of falls) if (f.t > (f.big ? -1.5 : 0) && f.t < (f.big ? 1.5 : 0.12)) shake = Math.max(shake, (f.big && f.t < 0 ? 0.6 : 1.1) - Math.hypot(f.spot.x - camera.position.x, f.spot.z - camera.position.z) / 70);
+  for (const f of falls) if (f.t > (f.big ? -1.5 : 0) && f.t < (f.big ? 1.5 : 0.12)) chase.shake((f.big && f.t < 0 ? 0.6 : 1.1) - Math.hypot(f.spot.x - camera.position.x, f.spot.z - camera.position.z) / 70);
   if (race && pilot) {
     draw(race, room!.grid, part, seconds);
-    const watch = watchedBoat(race, mine), b = race.boats[watch]!, own = race.boats[mine]; if (watch !== watched) { watched = watch; camera.userData.fresh = true; } const p = pilot.pose(watch, part), speed = speedOf(b);
-    follow(p, speed > 6 && b.vx * Math.sin(p.yaw) + b.vz * Math.cos(p.yaw) > 0 ? Math.atan2(Math.sin(p.yaw - Math.atan2(b.vx, b.vz)), Math.cos(p.yaw - Math.atan2(b.vx, b.vz))) : 0, speed, boostPower(b), seconds); focus.set(p.x + Math.sin(heading) * 14, 0, p.z + Math.cos(heading) * 14);
+    const watch = watchedBoat(race, mine), b = race.boats[watch]!, own = race.boats[mine]; if (watch !== watched) { watched = watch; chase.cut(); } const p = pilot.pose(watch, part), speed = speedOf(b);
+    const others = race.boats.flatMap((_, n) => { const v = views.get(room!.grid[n]!); if (n === watch && v) v.there.value = 1; return n === watch || !v ? [] : [{ x: v.root.position.x, z: v.root.position.z, yaw: v.root.rotation.y, there: v.there }]; });
+    chase.follow({ course, pose: p, boat: b, lift: views.get(room!.grid[watch]!)?.lift ?? 0, others, falls, tick: race.tick - 1 + part, finished: own === b && !!b.finish, results: !racing }, seconds); focus.set(p.x + Math.sin(chase.heading) * 14, 0, p.z + Math.cos(chase.heading) * 14);
     const tow = racing && own === b ? slipstream(race, watch) : 0;
     sound.drive(racing && own === b && !b.finish, gas(), speed, p.y > 0.3, own === b && drifts(course, b, keys()));
     // Wind along the boat in the slipstream of another one.
@@ -278,7 +269,7 @@ function frame(stamp: number) {
     }
   } else {
     const ids = room?.players.filter((p) => p.online).map((p) => p.id) ?? [];
-    draw(ids.length ? newRace(course, ids.length) : null, ids, 0, seconds); around(now); focus.copy(camera.position); const p = course.pointAt(-7); focus.set(p.x, 0, p.z); sound.drive(false, 0, 0);
+    draw(ids.length ? newRace(course, ids.length) : null, ids, 0, seconds); around(now); for (const v of views.values()) v.there.value = 1; focus.copy(camera.position); const p = course.pointAt(-7); focus.set(p.x, 0, p.z); sound.drive(false, 0, 0);
   }
   spreadNames(views.values(), camera, seconds);
   stage?.shoal?.update(race, part, seconds, camera.position, falls);
