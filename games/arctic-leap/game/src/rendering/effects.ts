@@ -1,4 +1,5 @@
-import { Group, Mesh, Vector2, Vector4 } from 'three';
+import { Group, InstancedBufferGeometry, Mesh, PlaneGeometry, Vector2, Vector4 } from 'three';
+import type { ComputeBursts } from './effects/burst-compute';
 import type { Moment, Paw } from '../feedback/moments';
 import type { SwimWake } from '../feedback/swim-wake';
 import { directionToWorld, floePose, floeTop, toLocal, toWorld, type Course, type FloePose } from '../simulation/course';
@@ -67,6 +68,7 @@ export class Effects {
   private readonly floes: Vector4[];
   private readonly size = new Vector2();
   private snowfallPrepare?: (time: number) => void;
+  private nativeBursts?: { workload: ComputeBursts; mesh: Mesh };
   private random = createRandom(1);
   private wakeRandom = createRandom(1);
   private shakeRandom = createRandom(1);
@@ -101,10 +103,18 @@ export class Effects {
       this.snowfallPrepare = pass.prepare;
       this.add(snowfallPool(level.flakes), pass, 2);
     }
+    if (materials.burst) {
+      const pass = materials.burst(this.uniforms, light);
+      if (pass.workload.capacity !== level.air) throw new RangeError('Native burst capacity mismatch');
+      const geometry = new InstancedBufferGeometry(), quad = new PlaneGeometry(1, 1);
+      geometry.setIndex(quad.index).setAttribute('position', quad.getAttribute('position')).setAttribute('uv', quad.getAttribute('uv'));
+      geometry.instanceCount = level.air;
+      this.nativeBursts = { workload: pass.workload, mesh: this.add({ geometry }, pass, 3) };
+    }
     this.reset();
   }
 
-  private add(pool: Pool, pass: EffectMaterialPass, order: number): Mesh {
+  private add(pool: { geometry: InstancedBufferGeometry }, pass: EffectMaterialPass, order: number): Mesh {
     const mesh = new Mesh(pool.geometry, pass.material);
     mesh.frustumCulled = false;
     // Water is drawn at 0 and would cover anything transparent beyond the bear.
@@ -125,6 +135,7 @@ export class Effects {
     for (const { pool, mesh } of this.meshes) { pool.clear(); mesh.visible = false; }
     this.uniforms.uTime.value = 0;
     this.snowfallPrepare?.(0);
+    if (this.nativeBursts) { this.nativeBursts.workload.reset(); this.nativeBursts.mesh.visible = false; }
     this.uniforms.uWaterOrigin.value.set(0, 0);
     for (let i = 0; i < this.floes.length; i++) {
       const p = floePose(this.course.floes[i]!, 0);
@@ -182,6 +193,7 @@ export class Effects {
       this.shakeSpray(time, at, yaw, bear, shakePhase);
       this.breathe(time, yaw, mouth, bear);
     }
+    if (this.nativeBursts) this.nativeBursts.mesh.visible = this.nativeBursts.workload.busy(time);
     for (const { pool, mesh } of this.meshes) {
       const count = pool.drawCount(time);
       pool.geometry.instanceCount = count;
@@ -202,6 +214,11 @@ export class Effects {
 
   /** A crown of drops thrown up and out, a little spray in the middle, and torn foam that stays behind. */
   private splash(at: Vec3, time: number, drops: number, foam: number, force: number, radius: number) {
+    if (this.nativeBursts) {
+      this.nativeBursts.workload.splash(at.x, at.z, time, drops, radius, force);
+      this.foamPatch(at, time, foam, radius * 1.5, Math.min(0.62, 0.62 * force));
+      return;
+    }
     // A body throws up a wall of white water, a fish mostly loose drops.
     const body = radius > 0.3, spray = Math.ceil(drops * (body ? 0.42 : 0.24)), lean = this.between(0, 2 * Math.PI);
     for (let i = 0; i < drops; i++) {
@@ -325,7 +342,9 @@ export class Effects {
 
   /** Powder pushed out by the paws. `along` is its speed in the direction the bear faces. */
   private kick(at: Vec3, yaw: number, time: number, floe: number, count: number, along: number) {
-    const ground = floe >= 0 ? floeTop(this.course.floes[floe]!) : at.y, sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const ground = floe >= 0 ? floeTop(this.course.floes[floe]!) : at.y;
+    if (this.nativeBursts) { this.nativeBursts.workload.snow(at.x, ground, at.z, time, count, yaw, along); return; }
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
     for (let i = 0; i < count; i++) {
       const angle = this.between(0, 2 * Math.PI), ahead = Math.cos(angle), aside = Math.sin(angle), out = this.between(1, 2.8);
       // From around the paws outwards, or the body would hide all of it from the camera behind.
