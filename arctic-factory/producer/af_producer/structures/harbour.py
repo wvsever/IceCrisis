@@ -410,7 +410,7 @@ def _ringed(k, x, z, r, key, height=.30, grow=True):
     fat = r * .30 + .025
     k.grid(np.array([ring(-.30, .0), ring(-.10, fat * (.9 + .25 * w("a", 3))), ring(.06, fat * (1.1 + .3 * w("b", 2))),
                      ring(top * .6, fat * (.75 + .25 * w("c", 3))), ring(top, .03 + .02 * w("d", 5)), ring(top + .08, -.01)]), "ice", (.60, .68, .73), .45, 70, close=True)
-    k.grid(np.array([ring(.10, fat * (.95 + .3 * w("b", 2)) + .004), ring(top * .6, fat * (.75 + .25 * w("c", 3)) + .008), ring(top, .036 + .02 * w("d", 5)), ring(top + .08, -.01)]), "snow", (.9, .93, .96), .1, 70, close=True)
+    k.grid(np.array([ring(top * .42, fat * (.80 + .25 * w("c", 3)) - .004), ring(top * .6, fat * (.75 + .25 * w("c", 3)) + .008), ring(top, .036 + .02 * w("d", 5)), ring(top + .08, -.01)]), "snow", (.9, .93, .96), .1, 70, close=True)
 
 
 def _icefall(k, x, y0, y1, width, key, z=0.0):
@@ -792,6 +792,7 @@ def quay_wall(k):
         for s in (-1, 1):                                              # close the snow at the open ends
             x = np.full(len(zs), s * H); top = np.stack([x, Y + np.maximum(depth(x, zs), 0), zs], 1); foot = np.stack([x, 0 * x + Y - .01, zs], 1)
             k.grid(np.array([foot, top])[:, ::-1 if s > 0 else 1], "snow", (.93, .95, .98), .1)
+        h = np.maximum(depth(xs, 0 * xs + F), 0); k.grid(np.array([[(x, Y - .01, F) for x in xs], [(x, Y + a, F) for x, a in zip(xs, h)]]), "snow", (.93, .95, .98), .1)
         _clods(k, depth, Y, 120, (-9.4, -2.3, 9.4, 2.95), "qclod")
         for i, (x, z, rx, rz) in enumerate(((-6.1, 1.05, .8, .26), (1.7, .95, .6, .22), (4.1, .30, .9, .14), (-1.9, 1.62, .7, .13))):
             _puddle(k, x, z, Y, rx, rz, f"qpu{i}")
@@ -1060,7 +1061,7 @@ def harbour_light(k):
     if d == 0:
         for x in (-.25, .25):
             _bar(k, (x, 3.12, -.36), (x, 3.12, -.66), .018); _bar(k, (x, 2.85, -.38), (x, 3.08, -.60), .014)
-        k.pipe([(.1, 3.0, -.38), (.1, 1.62, -.44)], .012, "moulded", BLACK, .3, 5)
+        k.pipe([(.32, 3.0, -.21), (.32, 1.62, -.285), (.22, 1.30, -.40)], .012, "moulded", BLACK, .3, 5)
         k.box((.0, .92, -.44), (.52, .92, .10), steel, (.70, .70, .67), .5); k.box((.19, .92, -.495), (.03, .12, .03), "metal", GALV, .4)
         with k.at((0, 2.12, -.44), yaw=180):
             _letters(k, "2", -.13, -.02, .46, BLACK, .0)

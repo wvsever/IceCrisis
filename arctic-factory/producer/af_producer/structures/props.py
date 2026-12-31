@@ -1141,7 +1141,7 @@ def jetty_timber(k):
                     k.cylinder((x + k.rand(f"sp{i}{x}", -.02, .02), Y - .006, z), (x, Y + .004, z), .013, steel, RUST, .8, 5)
     else:
         with _settled(k, bare):
-            k.box((0, Y - .035, 2.08), (W, .06, 19.84), "timber", plank, .5, along="x", cell=_lod(k, 1, .8, 2.2)); k.box((0, Y - .035, -9.95), (12.1, .06, 4.1), "timber", plank, .5, along="z", cell=_lod(k, 1, .8, 2.2))
+            k.box((0, Y - .035, 2.08), (W, .06, 19.84), "timber", plank, .5, along="x", cell=_lod(k, 1, .8, 1.1)); k.box((0, Y - .035, -9.95), (12.1, .06, 4.1), "timber", plank, .5, along="z", cell=_lod(k, 1, .8, 1.1))
     _snowfield(k, _lines(-1.86, 1.86, _lod(k, .11, .45)), _lines(-7.9, 11.95, _lod(k, .16, .8)), Y - .004, depth)
     _snowfield(k, _lines(-5.88, 5.88, _lod(k, .16, .7)), _lines(-11.88, -7.9, _lod(k, .13, .6)), Y - .004, depth)
     # toe rails on blocks
