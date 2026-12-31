@@ -2,7 +2,7 @@
 
 Shared runtime modules for the 3D games of this repository: TypeScript on Three.js, native WebGPU and TSL.
 
-**Status, 31 December 2026: specification only. There is no code here yet.** The code that will move here works today inside the games, mostly in Ice Race, Arctic Leap and `games/common/`.
+**Status, 31 December 2026:** the package, the [contracts](contracts/README.md) and the check on imports are here. No game uses a module yet. The code that will move here works today inside the games, mostly in Ice Race, Arctic Leap and `games/common/`.
 
 - [Architecture and modules](docs/architecture.md)
 - [Instructions for agents](AGENTS.md)
@@ -10,3 +10,11 @@ Shared runtime modules for the 3D games of this repository: TypeScript on Three.
 - [The programme and its workstreams](../docs/programme/README.md)
 
 It is a set of modules, not a framework. A game picks the modules it needs, keeps its own rules, world and look, and decides itself how a frame is put together.
+
+## Working on it
+
+`npm ci`, then `npm run types` and `npm test` in this folder. That installation is only for the engine's own tests: a game imports a file by its path, such as `../../../../arctic-engine/tsl/noise.ts`, and uses its own `three`.
+
+- One folder for each module, with a short `README.md`. Tests are in `tests/<module>/`.
+- [`tests/boundaries.test.ts`](tests/boundaries.test.ts) says who may import what: the layers, rules without drawing or clocks, no legacy rendering, and no imports between games. The imports between games that exist today are in [`tests/known.ts`](tests/known.ts). Take out the lines of those that you remove, and add none.
+- TypeScript that Node can strip: no `enum`, no parameter properties, and `import type` for types.
