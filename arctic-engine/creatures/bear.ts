@@ -28,7 +28,7 @@ export class BearView {
   constructor(model: BearModel, size: number, fur: boolean) {
     this.size = size; const body = clone(model.scene) as Group; body.animations = model.animations;
     body.traverse((o: Object3D) => { o.frustumCulled = false; if (!(o instanceof Mesh)) return; const m = o.material as MeshStandardMaterial; m.envMapIntensity = 0.75; o.receiveShadow = true; o.castShadow = true; });
-    this.coat = new Coat(body, size, fur);
+    this.coat = new Coat(body, size, fur, this.root);
     body.scale.setScalar(size); this.tilt.add(body); this.root.add(this.tilt); this.mover = new Mover(body, { walkSpeed: PACE.walkSpeed * size, runSpeed: PACE.runSpeed * size, swimSpeed: PACE.swimSpeed * size }); this.mover.pose({ idle: 1 }, 0);
   }
   private at(name: string, time: number, loop: boolean) { this.mover.clips.at(name, time, loop); }

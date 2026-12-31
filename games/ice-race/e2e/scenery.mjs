@@ -9,7 +9,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
-import { files, launch, listen, options, seen, serve, SOFTWARE, witness } from './browser.mjs';
+import { demand, files, launch, listen, options, seen, serve, witness } from './browser.mjs';
+import { examine } from '../../../arctic-engine/e2e/pictures.ts';
 import { choose, courses, height, time, viewsOf, width } from './views.mjs';
 
 const { words, backend = 'webgpu', course = 'pack-ice', gpu = false, only, build } = options({ only: 'text', build: 'text', course: courses, backend: ['webgpu', 'webgl2'], gpu: true });
@@ -33,8 +34,7 @@ try {
   manifest.browser = browser.version();
   // What the canvas of the game really is, seen from outside the game.
   const real = await seen(page); manifest.backend.actual = real.backend; manifest.card = real.card;
-  if (real.backend !== backend) throw new Error('Asked for ' + backend + ', got ' + real.backend);
-  if ((SOFTWARE.test(real.card) || real.software) === gpu) throw new Error('Not drawn ' + (gpu ? 'by the graphics card: ' : 'in software: ') + real.card);
+  demand(real, { backend, gpu });
   for (const { id, position, target, fov } of wanted) {
     const { png, ...render } = await page.evaluate(({ position, target, fov, time }) => window.iceRaceCapture.capture(position, target, fov, time), { position, target, fov, time });
     if (render.width !== width || render.height !== height || render.backend !== backend || render.requested !== backend || !render.gpu || render.draws < 1 || render.triangles < 1) throw new Error('Invalid render receipt: ' + id + ' ' + JSON.stringify(render));
@@ -43,6 +43,7 @@ try {
     if (bytes.length < 24 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' || bytes.readUInt32BE(16) !== width || bytes.readUInt32BE(20) !== height) throw new Error('Invalid PNG dimensions: ' + id);
     const file = id + '.png', sha256 = createHash('sha256').update(bytes).digest('hex');
     if (captures.some(c => c.sha256 === sha256)) throw new Error('Duplicate framebuffer: ' + id);
+    issues.push(...(await examine(page, bytes, real.backend, { width, height, backend })).map((f) => id + ' ' + f));
     await writeFile(join(folder, file), bytes);
     captures.push({ id, file, sha256, bytes: bytes.length, position, target, fov, ...render });
     console.log(id, render.backend, render.gpu, bytes.length, sha256);

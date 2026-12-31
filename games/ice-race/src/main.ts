@@ -27,10 +27,11 @@ import { ORDER } from '../../../arctic-engine/gpu/order.ts';
 import { withLastPass } from './view/last-pass.ts';
 import { prepare } from '../../../arctic-engine/gpu/prepare.ts';
 import { RaceCamera } from './view/race-camera.ts';
-import { openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
+import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
+import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { settingOf } from './view/settings.ts';
 import { CLEAR } from './view/see-through.ts';
-import { foamTexture, SPRAY, Spray } from './view/spray.ts';
+import { foamTexture, Spray } from './view/spray.ts';
 import type { Racer } from './view/snow/racer.ts';
 import type { ScooterView } from './view/snow/scooter.ts';
 import type { SnowWorld } from './view/snow/world.ts';
@@ -57,7 +58,7 @@ let graphics: Graphics | null = null, foam: Texture;
 /** A course with everything on it. Those that were built stay, so going back to one takes no time. */
 interface Stage { course: Course; world: World | SnowWorld; /** The same world, when it is raced on scooters. */ snow: SnowWorld | null; shoal: Pick<Shoal, 'root' | 'update'> | null; /** Whether the landscape can be drawn without a long wait. */ open: boolean; /** Whether all of it has been drawn. */ drawn: boolean }
 const stages = new Map<string, Stage>();
-let course: Course = COURSES[0]!, stage: Stage | null = null, frames = 0, failure = '', fault = '', leaving = false, missed: [string, boolean] | null = null, ended = false;
+let course: Course = COURSES[0]!, stage: Stage | null = null, frames = 0, failure = '', fault = '', ended = false;
 const views = new Map<number, Racer>(), looks = new Map<number, string>();
 
 let greeted = () => {};
@@ -81,7 +82,7 @@ function hear(m: FromServer) {
     if (pilot?.race) book.hear(pilot.race);
     showRoom(m, me, { best: (n) => book.best(n), record }); if (m.phase === 'results' && was !== 'results') get('menu').scrollTop = 0; greeted(); go(courseOf(m.course)!);
   } else if (m.t === 'state') { pilot?.hear(m); if (pilot?.race) book.hear(pilot.race); }
-  else note(m.reason === 'full' ? 'This race already has eight players.' : 'There are too many races right now. Try again later.');
+  else note(m.reason === 'full' ? 'This race already has eight players.' : m.reason === 'version' ? 'There is a newer version of the game. Reload this page.' : 'There are too many races right now. Try again later.');
 }
 function status(s: 'open' | 'lost' | 'elsewhere' | 'refused') {
   ended = s === 'elsewhere' || s === 'refused';
@@ -118,41 +119,32 @@ const wish = query.get('backend'), requested: Requested = (query.has('debug') ||
 if ((query.has('debug') || captureMode) && query.get('mirror') === '0') MIRROR.on = false;
 // And what live water costs.
 if ((query.has('debug') || captureMode) && query.get('live') === '0') LIVE.on = false;
-if ((query.has('debug') || captureMode) && query.get('spray') === '0') SPRAY.on = false;
+if ((query.has('debug') || captureMode) && query.get('spray') === '0') spray.on = false;
 if ((query.has('debug') || captureMode) && query.get('air') === '0') AIR.on = false;
 const furry = !(query.has('debug') || captureMode) || query.get('fur') !== '0';
 if (query.has('debug') && query.get('clear') === '0') CLEAR.on = false;
 // The last pass or one of its parts: `?debug&picture=0`, and in the same way contact, rays, glare and grade. `apart` gives each part a compute pass with its name.
 const testing = query.has('debug') || captureMode, lastPass = withLastPass((part) => testing && query.get(part) === '0', testing && query.has('apart'));
 if (query.has('debug') || captureMode) for (const [part, what] of [['order', ORDER], ['kept', KEPT], ['together', TOGETHER]] as const) if (query.has(part)) what.on = query.get(part) !== '0';
-const LOSSES = 'ice-race:graphics', MEMORY = 10 * 60_000;
-/** When the graphics card was lost in this tab, as far as that still matters. */
-function losses(): number[] { try { const v = JSON.parse(sessionStorage.getItem(LOSSES) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } }
 /**
  * Drawing has stopped, the race has not. A reload brings everything back, and also the boat, as the server keeps it for two seconds.
- * The second time WebGPU is passed over; when WebGL 2 does not last either, the page stays as it is. `again`: a new attempt would go wrong in the same way.
+ * The second time WebGPU is passed over; when WebGL 2 does not last either, the page stays as it is.
  */
-function lost(why: string, again = false) {
+const { lost, avoid } = recovery({ key: 'ice-race:graphics', requested, backend: () => graphics?.backend ?? null, stopped(why, reload) {
   if (failure) return;
-  if (leaving) { missed ??= [why, again]; return; }
   failure = why; console.error(`Drawing has stopped. ${why}`);
-  const before = losses(), all = [...before, ...Array<number>(again ? 2 : 1).fill(Date.now())];
-  try { sessionStorage.setItem(LOSSES, JSON.stringify(all)); } catch { /* Then it cannot count, and must not reload. */ }
-  const counted = losses().length === all.length, other = requested === 'auto' && graphics?.backend === 'webgpu', hopeless = !other && (all.length > 2 || (all.length > 1 && (requested === 'webgpu' || again)));
   // A reload would take the boat away from another tab, or spoil a test picture.
-  if (counted && !hopeless && !ended && !captureMode) {
+  if (reload && !ended && !captureMode) {
     if (!connection && name.value) store.write('ice-race:name', cleanName(name.value));
     // Joining a race took these off the address.
     if (requested !== 'auto') { const url = new URL(location.href); url.searchParams.set('debug', ''); url.searchParams.set('backend', requested); history.replaceState(null, '', url); }
     return location.reload();
   }
   trouble = 'The graphics card has stopped drawing the race. Reload the page to try again.'; note(''); if (!drawn) quit();
-}
+} });
 /** Someone who cannot see the race must not keep a place in it, least of all as the host. */
 function quit() { join.disabled = true; connection?.close(); }
-// A page that closes also loses its graphics card.
-addEventListener('pagehide', () => { leaving = true; }); addEventListener('pageshow', () => { leaving = false; if (missed) lost(...missed); });
-const opening = openGraphics(get<HTMLCanvasElement>('view'), requested, losses().length > 1 ? 'repeated-loss' : '', lastPass);
+const opening = openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, lastPass);
 opening.catch(() => { /* Handled where it is awaited. */ });
 
 // ---- Keys ----
@@ -347,7 +339,7 @@ async function show(loading: Promise<Models | null>) {
   if (connection) await Promise.race([welcome, new Promise((done) => setTimeout(done, 1500))]);
   const g = graphics = await opening; FUR.on = furry && g.backend === 'webgpu'; void g.lost.then((why) => lost(why)); resize();
   // Before the first picture there is still time for another way to draw.
-  void g.fault.then((what) => { fault = what; if (!drawn) lost(what, true); });
+  g.faults((what) => { fault ||= what; if (!drawn) lost(what, true); });
   await build(course);
 }
 function broken(e: unknown) {
@@ -359,7 +351,7 @@ function broken(e: unknown) {
 }
 if (captureMode) course = courseOf(query.get('course')) ?? course;
 show(loadModels(() => {}).catch((e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); return null; })).catch(broken);
-if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, get renderer() { return graphics?.renderer; }, get graphics() { return { backend: graphics?.backend ?? null, requested, reason: graphics?.reason ?? '', gpu: graphics?.gpu ?? '', frames, failure, fault }; }, get course() { return course; }, courses: COURSES, pointAt: (s: number, side = 0) => course.pointAt(s, side), views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => course.FISH.map((_, n) => leapAt(course, n, tick)) };
+if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, get renderer() { return graphics?.renderer; }, get graphics() { return { backend: null, requested, reason: '', gpu: '', ...(graphics && describe(graphics)), frames, failure, fault }; }, get course() { return course; }, courses: COURSES, pointAt: (s: number, side = 0) => course.pointAt(s, side), views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => course.FISH.map((_, n) => leapAt(course, n, tick)) };
 
 /** Fixed-camera, fixed-time evidence from the actual game renderer, with no menus or HUD. */
 if (captureMode) {
