@@ -10,24 +10,18 @@ import { chunk, plate } from './ice-shapes.ts';
 import { iceMaterial } from './ice.ts';
 import { Kit, shade, slab, TAR, Yard } from './kit.ts';
 import { lampBodies } from './lamp-bodies.ts';
-import type { Light } from './light.ts';
+import { DUSK } from './dusk.ts';
+import { Lamps, type Lamp as Shine } from './lamps.ts';
 import { mountains } from './mountain.ts';
 import { NOISE } from './noise.ts';
 import { openObjects, type Objects } from './passage-objects.ts';
-import { CAMP, HAVEN, isFloe, isShip, LAMPS, LIGHT, OLD_ICE, SETTLEMENT, SHIP_LAMPS, SIZES, SPOTS, type Spot, type Thing, WINTER } from './passage-plan.ts';
+import { CAMP, HAVEN, isFloe, isShip, LAMPS, LIGHT, OLD_ICE, SETTLEMENT, SHIP_LAMPS, SIZES, SPOTS, type Lamp, type Spot, type Thing, WINTER } from './passage-plan.ts';
 import { gantry } from './quays.ts';
 import { bedded, seated, skerry } from './rocks.ts';
 import type { Setting } from './setting.ts';
 import { Brash } from './brash.ts';
 import { Smoke } from './smoke.ts';
 import { Wash } from './wash.ts';
-
-/** The sun touches the horizon ahead of the ship; behind it the night comes up. */
-export const DUSK: Light = {
-  sun: new Vector3(0.93, 0.085, -0.36).normalize(), colour: 0xff9a58, strength: 1.9, horizon: [0.12, 0.15, 0.27], glow: [0.95, 0.36, 0.1], high: [0.055, 0.085, 0.2], top: [0.012, 0.026, 0.085],
-  shine: [0.24, 0.1, 0.035], glare: [1, 0.55, 0.26], dim: [0.075, 0.085, 0.15], lit: [0.8, 0.36, 0.24], below: [0.1, 0.12, 0.19], ambient: 1.3, exposure: 1.1, air: [0.5, 0.52, 0.66], through: 0.4,
-  mirrorSun: [0.55, 0.26, 0.12], mirrorSky: [0.2, 0.25, 0.42],
-};
 
 const { bank, between, LENGTH, movingAt, nearest, pointAt } = PASSAGE;
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -39,6 +33,12 @@ const ROOM = SPOTS.map(({ thing, x, z, turn }) => { const [w, a, b] = SIZES[thin
 const covers = (o: (typeof ROOM)[number], x: number, z: number, r2: number) => { const dx = x - o.x, dz = z - o.z, k = Math.max(-o.half, Math.min(o.half, dx * o.ax + dz * o.az)); return (dx - o.ax * k) ** 2 + (dz - o.az * k) ** 2 < r2; };
 /** Here loose ice makes room: for the feet of the gate and the landing place of the settlement. */
 const OPEN = [[0, 1, 5], [0, -1, 5], [0.75, -1, 6]] as const;
+
+/** The light of a lamp of the plan. The narrow beams show in the cold air; those of the ship look slowly around, and that of the lighthouse goes round. */
+const lightOf = (l: Lamp, n: number): Shine => ({
+  at: [l.x, l.y, l.z], colour: l.colour, strength: l.strength, reach: l.reach, ...(l.to ? { aim: l.to, cone: l.cone ?? 0.85 } : {}),
+  ...(l.kind === 'search' ? { beam: 1.7, sweep: [0.2, 17 + (n % 2) * 6, (n % 2) * 0.5] as const, halo: 5 } : l.kind === 'beacon' ? { aim: [1, -0.03, 0] as const, cone: 0.05, beam: 1.2, turns: 12, halo: 5 } : l.kind === 'flood' ? {} : { halo: 0.5 + l.size * 4 }),
+});
 
 let objects: Objects | null = null;
 export const PASSAGE_SETTING: Setting = {
@@ -111,6 +111,7 @@ export const PASSAGE_SETTING: Setting = {
       ship.position.set(o.x, Math.sin(time * 0.5) * 0.04, o.z); ship.rotation.set(Math.sin(time * 0.43 + 1) * 0.0022, Math.atan2(o.ax, o.az), Math.sin(time * 0.61) * 0.006);
     };
     sail(0, 0);
+    const lamps = new Lamps(renderer, { standing: LAMPS.map(lightOf), ship: SHIP_LAMPS.map(lightOf) }); root.add(lamps.root);
     // What it leaves behind: loose ice that makes way and closes again, white water, and smoke.
     const brash = await Brash.open({ renderer }, PASSAGE), wash = new Wash({ spray }), smoke = await Smoke.open({ renderer }, PASSAGE), trail = [brash, wash, smoke]; root.add(brash.root, wash.root, smoke.root); await breathe();
 
@@ -119,10 +120,12 @@ export const PASSAGE_SETTING: Setting = {
     for (const [part, side, count, high] of [[0.05, -4, 5, 15], [0.765, -22, 4, 13], [0.58, 20, 3, 14]] as const) for (let n = 0; n < count; n++) { const p = pointAt(part * LENGTH, side); flights.push({ x: p.x + (random() - 0.5) * 22, z: p.z + (random() - 0.5) * 18, r: 7 + random() * 13, y: high + (random() - 0.5) * 7, speed: (random() < 0.5 ? -1 : 1) * (6 + random() * 3), phase: random() * 6.3 }); }
     const air = new Air(flights); root.add(air.root);
 
-    return { root, update(time, eye, tall, falls, _collapses, seconds, traffic) {
+    return { root, lamps, update(time, eye, tall, falls, _collapses, seconds, traffic) {
       sail(time, traffic.tick); const o = movingAt(traffic.tick).find(isShip)!; for (const e of trail) e.update(time, seconds, eye, tall, traffic, o);
+      ship.updateMatrix(); lamps.update(time, eye, traffic, ship.matrix);
       floes.update(time, falls, movingAt(traffic.tick).filter(isFloe)); air.update(time, eye, tall); objects!.update?.(eye, tall);
-      lantern.emissiveIntensity = 0.9 + 8 * Math.max(0, Math.sin(time * 1.5)) ** 16;
+      // The lantern is bright when its beam comes by.
+      { const a = (time / 12) * Math.PI * 2, dx = eye.x - LIGHT.x, dz = eye.z - LIGHT.z, on = (dx * Math.cos(a) - dz * Math.sin(a)) / (Math.hypot(dx, dz) || 1); lantern.emissiveIntensity = 0.9 + 8 * Math.max(0, on) ** 60; }
     } };
   },
 };

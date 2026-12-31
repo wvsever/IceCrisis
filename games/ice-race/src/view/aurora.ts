@@ -1,0 +1,101 @@
+/**
+ * Northern lights. High above the course lie thin, folded lines of light; each reaches up for as far as it is high above the ground, along the
+ * lines of the earth's field, and what you see is all of that light on the way of one look. So first the lines are drawn as a map, seen from
+ * below, and then a second map for the whole sky adds up the light on each look through them. The sky and the water read that second map once.
+ */
+import { BackSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NoBlending, RenderTarget, RGFormat, SphereGeometry, type Vector3 } from 'three';
+import { NodeMaterial, QuadMesh, RendererUtils, type Node, type WebGPURenderer } from 'three/webgpu';
+import { exp, float, Fn, If, length, Loop, max, mx_noise_float, normalize, positionLocal, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import type { Rgb } from './light.ts';
+
+type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
+const STATE = RendererUtils as unknown as { resetRendererState(r: WebGPURenderer, s?: object): object; restoreRendererState(r: WebGPURenderer, s: object): void };
+
+export interface Veil { /** Light of the main part, of the thin lower edge, and of the tops. */ body: Rgb; hem: Rgb; crown: Rgb; strength: number }
+export interface Aurora {
+  /** The light in a direction, one long. */ of(n: Vec3): Vec3;
+  /** Lies in the mirror picture of the water, around the camera. It adds light and hides nothing. */ mirrored: Mesh;
+  /** Lets it move on. */ update(renderer: WebGPURenderer, time: number): void;
+}
+/** Points of the map of the lines and how much sky it covers, in heights of the lower edge; points of the map of the sky, which is a disc like that of the clouds. */
+const LINES = 768, WIDE = 13, SKY = 896, RIM = 0.97;
+/** Looks through the light at this many heights, more where the graphics may not smooth along the way of the look, from the lower edge (1) up to TOP. */
+const STEPS = 32, MORE = 56, TOP = 2.7;
+/** It moves so slowly that each map is drawn only about 15 times a second. */
+const PACE = 1 / 30;
+
+let made: { renderer: WebGPURenderer; aurora: Aurora } | null = null;
+/** The northern lights on the side away from the sun and overhead. */
+export function aurora(renderer: WebGPURenderer, sun: Vector3, { body, hem, crown, strength }: Veil): Aurora {
+  if (made?.renderer === renderer) return made.aurora;
+  const time = uniform(0), flat = Math.hypot(sun.x, sun.z), ax = -sun.x / flat, az = -sun.z / flat;
+  const lines = new RenderTarget(LINES, LINES, { type: HalfFloatType, format: RGFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter }), sky = new RenderTarget(SKY, SKY, { type: HalfFloatType, depthBuffer: false, generateMipmaps: false });
+  lines.texture.name = 'Northern lights from below'; lines.texture.anisotropy = 6; sky.texture.name = 'Northern lights'; sky.texture.minFilter = sky.texture.magFilter = LinearFilter;
+  const steps = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? STEPS : MORE, noise = (x: Node, y: Node, z: Node | number) => mx_noise_float(vec3(x as Float, y as Float, z as Float)) as unknown as Float;
+  const drawn = (name: string, node: Node) => { const m = new NodeMaterial(); m.name = name; m.blending = NoBlending; m.depthTest = m.depthWrite = m.fog = false; m.fragmentNode = node; return m; };
+
+  // Red: how bright. Green: how far up the light reaches here, 0 to 1. x runs away from the sun, y across.
+  const draw = drawn('northern lines', Fn(() => {
+    const p = uv().sub(0.5).mul(WIDE).toVar(), t = time;
+    // Wide bows, then folds that turn back on themselves, then curls.
+    const bend = vec2(noise(p.x.mul(0.21), p.y.mul(0.24), t.mul(0.011)), noise(p.x.mul(0.21).add(7), p.y.mul(0.24), t.mul(0.011))).mul(vec2(1.7, 1.1)).toVar(), q = p.add(bend).toVar();
+    q.addAssign(vec2(noise(q.x.mul(0.8), q.y.mul(0.95), t.mul(0.03).add(3)), noise(q.x.mul(0.8).add(9), q.y.mul(0.95), t.mul(0.03).add(3))).mul(vec2(0.62, 0.5)));
+    q.addAssign(vec2(noise(q.x.mul(2.6), q.y.mul(2.9), t.mul(0.07).add(5)), noise(q.x.mul(2.6).add(4), q.y.mul(2.9), t.mul(0.07).add(5))).mul(0.17));
+    const light = float(0).toVar(), tall = float(0).toVar();
+    // [how far away from the sun it runs, how bright, how wide its lower edge is]
+    ([[-0.15, 0.45, 0.038], [1.35, 1, 0.034], [2.7, 0.8, 0.042], [4.6, 0.9, 0.065]] as const).forEach(([away, much, wide], n) => {
+      const d = q.x.sub(away).toVar(), along = q.y.add(n * 5.3).toVar();
+      // Sharp on one side and soft on the other, with a faint glow around it.
+      const edge = exp(d.abs().div(d.greaterThan(0).select(wide * 1.5, wide * 0.6)).negate()), glow = exp(d.mul(d).mul(-6)).mul(0.07);
+      // Far from the line there is nothing to work out.
+      If(d.abs().lessThan(0.95), () => {
+        const part = smoothstep(-0.5, 0.3, noise(along.mul(0.33), t.mul(0.017), n * 3 + 11)).toVar();
+        const rays = noise(along.mul(5.2), t.mul(0.09), n + 20).mul(0.75).add(noise(along.mul(13), t.mul(0.16), n + 30).mul(0.6)).toVar();
+        const here = edge.mul(rays.mul(1.25).add(0.6).clamp(0.06, 1.9)).add(glow).mul(part).mul(much).toVar();
+        light.addAssign(here); tall.addAssign(here.mul(noise(along.mul(2.1), t.mul(0.05), n + 40).mul(0.55).add(rays.mul(0.25)).add(0.5).clamp(0, 1)));
+      });
+    });
+    // None towards the sun, where the sky is still bright, and none at the rim of the map.
+    const rim = max(p.x.abs(), p.y.abs());
+    return vec4(light.mul(smoothstep(-1.5, 0.5, p.x)).mul(smoothstep(WIDE * 0.5, WIDE * 0.4, rim)), tall.div(max(light, 1e-3)), 0, 1);
+  })());
+
+  const add = drawn('northern sky', Fn(() => {
+    const s = uv().sub(0.5).mul(2 / RIM).toVar(), r = s.dot(s).toVar(), sum = vec3(0).toVar();
+    If(r.lessThan(1.04), () => {
+      const n = vec3(s.x.mul(2), float(1).sub(r), s.y.mul(2)).div(r.add(1)).toVar(), up = max(n.y, 0).add(0.13).toVar();
+      // The way of the look over the map for one height more.
+      const way = vec2(n.x.mul(ax).add(n.z.mul(az)), n.z.mul(ax).sub(n.x.mul(az))).div(up).toVar(), span = TOP - 1;
+      // Each look at the map covers its share of that way, so far curtains do not fall apart into stripes.
+      const side = normalize(vec2(way.y.negate(), way.x).add(1e-5)).mul(max(length(way).mul(0.0022 / WIDE), 1 / LINES)).toVar();
+      // A look towards the sun meets none of the lines.
+      If(way.x.greaterThan(-1.5), () => { Loop(steps, ({ i }: { i: Node }) => {
+        // Close together at the lower edge, which is sharp, and wider apart above.
+        const u = float(i as Node<'int'>).add(0.5).div(steps).toVar(), h = u.mul(u).mul(span).toVar(), step = u.mul(2 * span / steps).toVar(), reach = way.mul(step.div(WIDE)), at = way.mul(h.add(1)).add(vec2(h.mul(-0.22), 0)).div(WIDE).add(0.5) as Vec2;
+        const read = (texture(lines.texture, at).grad(reach, side) as unknown as Node<'vec4'>).toVar(), tall = read.y.mul(0.5).add(0.09).toVar();
+        // Bright just above the lower edge, fading upwards; high rays turn red and violet.
+        const main = smoothstep(0, 0.07, h).mul(exp(h.div(tall).negate())), low = smoothstep(0, 0.02, h).mul(smoothstep(0.09, 0.03, h)), high = smoothstep(0.15, 0.75, h).mul(exp(h.div(tall.mul(1.9)).negate()));
+        sum.addAssign(vec3(...body).mul(main).add(vec3(...hem).mul(low)).add(vec3(...crown).mul(high)).mul(read.x).mul(step));
+      }); });
+      // A slanting look goes a longer way through the light, but low over the ice the air takes it away.
+      sum.mulAssign(float(strength).div(up.sqrt()).mul(smoothstep(0.02, 0.22, n.y)));
+    });
+    return vec4(sum, 1);
+  })());
+
+  const quad = new QuadMesh(draw), of = (n: Vec3) => texture(sky.texture, n.xz.div(max(n.y, 0).add(1)).mul(0.5 * RIM).add(0.5) as Vec2).level(float(0)).rgb as unknown as Vec3;
+  const glow = new NodeMaterial(); glow.name = 'northern lights in the water'; glow.side = BackSide; glow.fog = glow.lights = glow.depthWrite = false; glow.blending = NoBlending;
+  glow.fragmentNode = Fn(() => { const n = normalize(positionLocal.toVarying()).toVar(); return vec4(of(vec3(n.x, n.y.negate(), n.z)), 0); })();
+  const dome = new Mesh(new SphereGeometry(650, 32, 16), glow); dome.renderOrder = -1; dome.frustumCulled = false;
+  let last = NaN, turn = 0, rest = false;
+  const all: Aurora = { of, mirrored: dome, update(renderer, now) {
+    const both = !(Math.abs(now - last) < 0.6);
+    // Never in two pictures running, also where each of them takes long.
+    rest = !rest; if (!both && (Math.abs(now - last) < PACE || rest)) return;
+    // The two take turns, so no picture has to wait for both; except at first, and when time has made a leap.
+    const passes = [[lines, draw], [sky, add]] as const; last = time.value = now; turn = 1 - turn;
+    const state = STATE.resetRendererState(renderer);
+    try { for (const [to, m] of both ? passes : [passes[turn]!]) { quad.material = m; renderer.setRenderTarget(to); quad.render(renderer); } } finally { STATE.restoreRendererState(renderer, state); }
+  } };
+  made = { renderer, aurora: all }; return all;
+}

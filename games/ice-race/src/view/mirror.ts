@@ -91,6 +91,7 @@ export class Mirror {
   private readonly scene = new Scene();
   /** Things that may disappear, with their shapes. Those that `sail` have their shape in their own room and take it along. */
   private readonly loose: { from: Object3D; shape: Mesh; sails: boolean }[] = [];
+  private readonly lights: Object3D[] = [];
   /** What the last picture cost. */
   readonly cost = { draws: 0, triangles: 0 };
   private readonly size = new Vector2();
@@ -194,11 +195,14 @@ export class Mirror {
       if (sails) { from.updateWorldMatrix(true, false); const e = shape.matrixWorld.copy(from.matrixWorld).elements; for (const n of [1, 4, 6, 9, 13]) e[n]! *= -1; }
     }
   }
+  /** Something that only gives light, already upside down: with alpha 0 it lies over the sky and hides nothing. */
+  glows(o: Object3D) { this.scene.add(o); this.lights.push(o); }
 
   /** Draws the picture for this camera. */
   render(renderer: WebGPURenderer, camera: Camera) {
     const { info } = renderer, { drawCalls, triangles } = info.render;
     this.follow();
+    for (const o of this.lights) o.updateMatrixWorld();
     renderer.getDrawingBufferSize(this.size); const w = Math.ceil(this.size.x / SHRINK), h = Math.ceil(this.size.y / SHRINK); if (picture.width !== w || picture.height !== h) picture.setSize(w, h);
     const state = STATE.resetRendererState(renderer);
     renderer.setClearColor(NOTHING, 0); renderer.setRenderTarget(picture); empty = false;

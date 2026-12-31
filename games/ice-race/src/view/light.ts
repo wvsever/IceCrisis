@@ -1,7 +1,8 @@
 /** The light of a course: where the sun stands, and the colours of the sky and the air. One course is drawn at a time, so all materials read the same values. */
 import { Vector3 } from 'three';
-import type { Node } from 'three/webgpu';
+import type { Node, WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
+import type { Aurora } from './aurora.ts';
 
 export type Rgb = readonly [number, number, number];
 export interface Light {
@@ -17,6 +18,14 @@ export interface Light {
   /** Colour of spray, snow and dust in the finished picture, as a share of what they have by day. */ air: Rgb;
   /** Light that ice lets through, as a share of what it is by day. */ through: number;
   /** The sun and the sky on the coarse shapes that are seen in the water. */ mirrorSun: Rgb; mirrorSky: Rgb;
+  /** What only a sky at dusk has. Without it none of this is in the program of the sky. */
+  night?: Night;
+}
+export interface Night {
+  /** Added between the glow and the dark sky, on the side of the sun. */ rose: Rgb;
+  /** On the other side: the last light on the air, and below it the shadow of the earth. */ belt: Rgb; shade: Rgb;
+  /** How bright the stars are. */ stars: number;
+  /** Northern lights. */ veil?(renderer: WebGPURenderer): Aurora;
 }
 
 /** The low sun that stands there all day. */
