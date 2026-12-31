@@ -51,14 +51,18 @@ python ../scenes/preview_structures.py --out DIR --part trawler [--views front34
 | Module | Role |
 | --- | --- |
 | `structures/kit.py` | `Kit`: boxes, pipes, lofts, roofs and frames with UVs in metres, surface, paint and wear |
-| `structures/houses.py`, `platforms.py`, `ships.py`, `ships_hull.py`, `ships_details.py`, `props.py`, `ground.py` | One function per part, listed in `PARTS` |
+| `structures/houses.py`, `houses_snow.py`, `houses_things.py` | Buildings; roof snow, drifts and paths; what hangs on or stands by a house |
+| `structures/ships.py`, `ships_hull.py`, `ships_details.py` | Vessels; hulls; ice, lettering, lights and deck gear |
+| `structures/props.py`, `harbour.py` | Small scenery and jetties; quay wall, pontoon, light, signs, race gantry, moorings and shared harbour details |
+| `structures/platforms.py`, `ground.py` | Platforms; rock fills. One function per part, listed in `PARTS` |
 | `structures/build.py` | Levels of detail, baked occlusion, settled snow, measured errors, GLB and JSON |
 | `structures/surfaces.py`, `textures.py`, `textures_recipes.py` | The surface order and the tile sets of AF-MATERIAL-002 |
 | `structures/yard.py` | The review islet |
 
 - **Add a part:** write `def name(k)`, add a `Part` to `PARTS`, and look at it with `preview_structures.py`, which renders single parts in the real runtime.
 - **Levels:** a part function runs once per level and draws less when `k.detail` is 1 or 2. `k.rand(key)` depends on the key only, so the levels agree.
-- **Snow, wetness and occlusion** are computed from the finished shape, not drawn by hand.
+- **Snow, wetness and occlusion** are computed from the finished shape, not drawn by hand. Upright faces carry the height and the distance below the edge that drips on them instead, which the shader turns into damp, dirt, algae and runs.
+- **Drifts** are modelled snow. They do not count in `groundFootprint`, by which a scene places a part, and have a short skirt for ground that falls away.
 - **Known limits:** `platform_gravity` has about 258,000 triangles at LOD0, 3% over its budget. The icebreaker has about 264,500, 2% over. Platform legs end under water, not on the bed.
 
 ## Materials (AF-MATERIAL-001)
