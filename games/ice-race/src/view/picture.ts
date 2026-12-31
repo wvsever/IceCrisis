@@ -10,7 +10,7 @@
 import { DepthTexture, HalfFloatType, LinearFilter, Matrix4, NoBlending, PerspectiveCamera, RenderTarget, Scene, Vector2, Vector3 } from 'three';
 import { type ComputeNode, LightsNode, NodeMaterial, QuadMesh, StorageTexture, type Node, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import {
-  abs, acos, clamp, cos, cross, dot, exp, float, Fn, globalId, If, interleavedGradientNoise, ivec2, length, max, min, mix, normalize, PI, screenCoordinate, select, sign, sin, smoothstep, texture, textureStore, uniform, vec2, vec3, vec4,
+  abs, acos, clamp, cos, cross, dot, exp, float, Fn, globalId, If, interleavedGradientNoise, ivec2, length, max, min, mix, normalize, PI, pow, screenCoordinate, select, sign, sin, smoothstep, texture, textureStore, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { sunThrough } from './drift.ts';
 import { brightness, CLEARS, DENSITY, developed, FILM, horizon, lightOf, skyShine, SUN } from './film.ts';
@@ -191,8 +191,8 @@ export class Picture {
         }
         sum.divAssign(all);
         if (contact) {
-          // Light also comes back out of a white corner: snow hardly darkens, a dark hull does.
-          const see = sum.x, pale = clamp(brightness(light), 0, 1).mul(0.8).toVar(), more = max(see, see.mul(pale.mul(2.0404).sub(0.3324)).add(pale.mul(-4.7951).add(0.6417)).mul(see).add(pale.mul(2.7552).add(0.6903)).mul(see));
+          // Light also comes back out of a white corner: snow hardly darkens, a dark hull does. A little stronger than measured, as the way to the sky is only known close by.
+          const see = pow(sum.x, 1.4), pale = clamp(brightness(light), 0, 1).mul(0.8).toVar(), more = max(see, see.mul(pale.mul(2.0404).sub(0.3324)).add(pale.mul(-4.7951).add(0.6417)).mul(see).add(pale.mul(2.7552).add(0.6903)).mul(see));
           light.mulAssign(left.a.oneMinus().mul(more.oneMinus()).oneMinus());
         }
         if (rays) {
