@@ -5,18 +5,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { PARTS } from './parts.js';
+import { partsOf, SCENERY } from './parts.js';
 import { build, objectsPlugin, parseArguments, readObjects } from './preview.mjs';
 
 const path = p => fileURLToPath(new URL(`../../../${p}`, import.meta.url)), sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const nothing = { models: {}, images: {}, errors: {}, surfaces: {} };
+const nothing = { models: {}, images: {}, errors: {}, files: {}, surfaces: {} }, everything = [...new Set(Object.keys(SCENERY).flatMap(partsOf))];
 
 /** Small stand-ins for the Factory's output: every part is described with the houses. */
 async function fixture(use, change = () => {}) {
   const folder = await mkdtemp(join(tmpdir(), 'harbour-'));
   try {
-    const lods = [0, 1, 2].map(lod => ({ lod, geometricErrorMetres: lod })), parts = [...new Set(Object.values(PARTS).flat())].map(part => ({ part, lods }));
-    const about = Object.fromEntries([['AF-HOUSE-001', 'house', parts], ['AF-PROP-001', 'prop', []], ['AF-SHIP-001', 'ship', []]].map(([id, name, own]) => [name, { id, parts: own, files: [{ path: `${id}/${name}.glb`, sha256: sha256(name) }] }]));
+    const lods = [0, 1, 2].map(lod => ({ lod, geometricErrorMetres: lod })), parts = everything.map(part => ({ part, lods }));
+    const about = Object.fromEntries([['AF-HOUSE-001', 'house', parts], ['AF-PROP-001', 'prop', []], ['AF-SHIP-001', 'ship', []], ['AF-PLATFORM-001', 'platform', []]].map(([id, name, own]) => [name, { id, parts: own, files: [{ path: `${id}/${name}.glb`, sha256: sha256(name) }] }]));
     change(about);
     for (const [name, { id, ...rest }] of Object.entries(about)) { await mkdir(join(folder, id)); await writeFile(join(folder, id, `${name}.glb`), name); await writeFile(join(folder, id, `${name}.json`), JSON.stringify(rest)); }
     await writeFile(join(folder, 'a.png'), 'a'); await writeFile(join(folder, 'materials.json'), JSON.stringify({ materials: [{ maps: { baseColor: { path: 'a.png', sha256: sha256('a') } } }] }));
@@ -41,13 +41,19 @@ test('a folder with other files is never emptied', () => fixture(f => assert.rej
 
 test('every thing in the plan of the harbour has a part', async () => {
   const plan = await readFile(path('games/ice-race/src/view/harbour-plan.ts'), 'utf8'), sizes = /export const SIZES = \{([\s\S]*?)\} as const/.exec(plan)[1];
-  assert.deepEqual([...sizes.matchAll(/'?([\w-]+)'?: \[/g)].map(m => m[1]).sort(), Object.keys(PARTS).sort());
+  assert.deepEqual([...sizes.matchAll(/'?([\w-]+)'?: \[/g)].map(m => m[1]).sort(), Object.keys(SCENERY.harbour.parts).sort());
 });
 
-test('only the import in harbour.ts is replaced, and a build without it fails', async () => {
-  const plugin = objectsPlugin(nothing), harbour = path('games/ice-race/src/view/harbour.ts');
-  assert.match(await readFile(harbour, 'utf8'), /from '\.\/harbour-objects\.ts'/);
-  assert.equal(await plugin.resolveId('./harbour-objects.ts', path('games/ice-race/src/view/world.ts')), undefined);
-  assert.throws(() => plugin.generateBundle.call({ error: m => { throw new Error(m); } }), /no longer imports/);
-  assert.match(await plugin.resolveId('./harbour-objects.ts', harbour), /objects\.js$/);
+test('only the import of the objects is replaced, and a build without it fails', async () => {
+  for (const name of Object.keys(SCENERY)) {
+    const plugin = objectsPlugin({ ...nothing, files: Object.fromEntries(everything.map(p => [p, []])) }), file = SCENERY[name].view, view = path(`games/ice-race/src/view/${file}`), objects = /from '(\.[\w./-]*-objects\.ts)'/.exec(await readFile(view, 'utf8'))?.[1];
+    assert.ok(objects, file);
+    assert.equal(await plugin.resolveId(objects, path('games/ice-race/src/view/world.ts')), undefined);
+    assert.throws(() => plugin.generateBundle.call({ error: m => { throw new Error(m); } }), e => e.message.includes(file) && /no longer imports/.test(e.message));
+    const id = await plugin.resolveId(objects, view), code = plugin.load(id);
+    assert.match(code, /objects\.js"/); for (const thing of Object.keys(SCENERY[name].parts)) assert.ok(code.includes(`"${thing}"`));
+    assert.equal(plugin.load(view), undefined);
+  }
 });
+
+test('the trials are turned on', () => assert.match(JSON.stringify(objectsPlugin(nothing).config()), /VITE_ICE_RACE_TRIALS/));

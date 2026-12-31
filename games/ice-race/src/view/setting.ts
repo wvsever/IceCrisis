@@ -7,11 +7,12 @@ import type { Spray } from './spray.ts';
 /** What a landscape gets to work with. */
 export interface Ground { noise: Texture; /** Height of the land. */ height(x: number, z: number): number; spray: Spray; sound: Sound; /** The cloth over the start. */ banner: Material }
 /** What stands around a course and what moves in it. */
-export interface Landscape { root: Object3D; update(time: number, eye: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number): void }
+export interface Landscape { root: Object3D; /** Where things that ride the waves meet the water, as lines between two places. */ hulls?: readonly (readonly [ax: number, az: number, bx: number, bz: number])[]; update(time: number, eye: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number): void }
 
 /** How the land around a course looks. `s` is the place on the lap, `side` is 1 for the right bank and -1 for the left one. All numbers go from 0 to 1 unless it says otherwise. */
 export interface Setting {
   course: Course;
+  /** No land and no pack ice around the course, only water with waves; see `sea` in the plan of the course. */ openSea?: boolean;
   /** How bare the ground is. */ stony(s: number, side: number): number;
   /** How flat the land is, so houses can stand on it. */ level(s: number, side: number): number;
   /** Old blue ice along the banks. */ deepIce(s: number): number;

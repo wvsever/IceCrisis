@@ -5,6 +5,8 @@ import { run, type Game } from '../../common/view/client.ts';
 import type { Result } from '../server/mode.ts';
 import { LOST_CUB } from './missions/mission.ts';
 import { ashore, CUB, foresee, newRescue, offer, sheltered, unpack, type Outcome, type Shapes, type State, type World } from './sim/rescue.ts';
+import { driftIce } from './view/drift.ts';
+import { landscape } from './view/landscape.ts';
 import './style.css';
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -18,7 +20,7 @@ const game: Game<World, Shapes, State, Result> = {
   model: { unpack, advance: foresee, walkers: (w) => (w.cub ? [...w.bears, w.cub.body] : w.bears) }, field: (w) => w.field, storm: (w) => w.storm,
   actors: (w) => [...w.bears.map((walker, n) => ({ walker, size: 1.7, climbs: ADULT.climb, hidden: w.away[n]! })), ...(w.cub ? [{ walker: w.cub.body, size: 0.82, climbs: CUB.climb, hidden: false }] : [])],
   demo() { const s = newRescue(LOST_CUB, 5, 2); s.tick = 0; s.storm = 0.1; Object.assign(s.bears[0]!, { x: -1.4, z: -3.4, yaw: 0.5 }); Object.assign(s.bears[1]!, { x: 2.7, z: -5.2, yaw: -0.3 }); Object.assign(s.cub.body, { x: 0.3, z: -2.7, yaw: 0.8, on: s.shore }); return s; },
-  furnish(stage, models) { const { width: w, length: l } = LOST_CUB; stage.bergs(models, [[-62, -38, 1.5, 0.2], [-34, -42, 1.9, 3.3], [-3, -44, 2.1, 0.1], [30, -42, 1.8, 3], [60, -38, 1.6, 0.4], [-w, 60, 1.8, 1.2], [w + 20, 120, 2.6, 2.2], [-w - 30, 190, 2.8, 0.7], [w + 5, 260, 1.9, 4.4], [-60, l + 60, 2.7, 2.9], [55, l + 90, 3.2, 0.9]]); },
+  furnish(stage, models) { landscape(stage, models, game.sun); stage.scenery.add(driftIce(LOST_CUB, game.sun)); },
   // A low beach with mountains behind it; the pack ice lies on the open sea before it.
   land: { at: [1880, 420], sun: new Vector3(-0.78, 0.42, 0.34), eyes: [[-45, 3, -20], [0, 3, -20], [45, 3, -20], [0, 3, 150], [0, 3, 320]], keep: (kind, x, z, r) => { const out = Math.max(Math.abs(x) - LOST_CUB.width / 2, z - LOST_CUB.length, -30 - z) - r; return out > (kind === 'iceberg' ? 70 : 45); } },
   draw({ world: w, tag, mine, sound, big }) {

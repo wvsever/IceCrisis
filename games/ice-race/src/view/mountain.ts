@@ -2,13 +2,16 @@
  * The mountains around a course: ranges cut by water and ice, with ridges, spurs, gullies and flat tops, and the material that lies on them.
  * They stand for walls of a thousand metres that are some kilometres away; here everything is about an eighth of that size, and as much nearer.
  */
-import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, Sphere } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3 } from 'three';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node } from 'three/webgpu';
 import { abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, length, max, mix, normalize, normalView, normalWorldGeometry, output, positionWorld, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { horizon, shownOf, SUN as SUNLIGHT } from './film.ts';
+import { sunThrough } from './drift.ts';
+import { FILM, horizon, shownOf, SUN as SUNLIGHT } from './film.ts';
 import { clouds } from './frozen.ts';
+import { PICTURE } from './picture.ts';
 
-const SUN = SUNLIGHT.toArray();
+/** What another game may want otherwise: where the sun stands, how far the ranges are turned around the upright, which way they leave open to the sea, over what angles they begin beside it, and how far from the middle anyone comes. */
+export interface Range { sun?: Vector3; turn?: number; open?: number; ends?: readonly [number, number]; wide?: number }
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Slopes at the corners of the noise below. */
 const TURN = Float32Array.from({ length: 512 }, (_, n) => (n & 1 ? Math.sin : Math.cos)(((n >> 1) * 2.399963) % 6.283185));
@@ -30,10 +33,10 @@ const radius = (j: number, step = STEP) => NEAR * Math.exp(j * step);
 const cos = Float32Array.from({ length: I }, (_, i) => Math.cos(i * STEP)), sin = Float32Array.from({ length: I }, (_, i) => Math.sin(i * STEP)), ring = Float32Array.from({ length: J }, (_, j) => radius(j));
 
 /** Heights of the land before water has run over it, and how much of it is mountain. */
-function plain(wide: number, long: number) {
-  const step = (Math.PI * 2) / wide, high = new Float32Array(wide * long), lift = new Float32Array(wide * long), toSun = Math.atan2(SUN[2], SUN[0]);
+function plain(wide: number, long: number, { open: way, ends = [0.42, 1.05] }: Range) {
+  const step = (Math.PI * 2) / wide, high = new Float32Array(wide * long), lift = new Float32Array(wide * long), toSun = way ?? Math.atan2(SUNLIGHT.z, SUNLIGHT.x);
   const column = (i: number) => {
-    const a = i * step, c = Math.cos(a), s = Math.sin(a), off = Math.abs(Math.atan2(Math.sin(a - toSun), Math.cos(a - toSun))), open = smooth(0.42, 1.05, off);
+    const a = i * step, c = Math.cos(a), s = Math.sin(a), off = Math.abs(Math.atan2(Math.sin(a - toSun), Math.cos(a - toSun))), open = smooth(ends[0], ends[1], off);
     if (open <= 0) return;
     // The shore comes nearer and draws back, and the ranges are higher in some places than in others.
     const shore = 318 + 62 * roll(c * 2.6 + 4, s * 2.6, 31) + 26 * roll(c * 8, s * 8 + 9, 32), tall = 0.8 + 0.5 * roll(c * 1.7 + 8, s * 1.7 + 3, 33);
@@ -104,8 +107,8 @@ function erode(high: Float32Array, lift: Float32Array, wide: number, long: numbe
 /** Hard beds and soft ones, from low to high: how steep each can stand. Their thickness differs, or a mountain looks like a pile of planks. */
 const BEDS = [1.9, 1.9, 0.75, 1.6, 0.9, 1.9, 1.9, 1.9, 0.7, 1.3, 1.9, 0.8, 1.9, 1.9, 1.1, 0.7, 1.9, 1.5, 0.8, 1.9, 1.9, 1.9, 0.75, 1.9];
 /** The land as it stands now: its heights. */
-export function relief() {
-  const half = I / 2, across = J / 2 + 1, coarse = plain(half, across);
+export function relief(range: Range = {}) {
+  const half = I / 2, across = J / 2 + 1, coarse = plain(half, across, range);
   erode(coarse.high, coarse.lift, half, across, 6, 2, 14.5, 0.12, (h) => 0.5 + 0.85 * smooth(5, 60, h));
   // Some of the land was a plain before the ice came: there the tops are cut off level and wide, under a cap of snow.
   const level = (j: number) => { for (let i = 0, n = j * half; i < half; i++, n++) if (coarse.high[n]! > 40) {
@@ -134,12 +137,23 @@ export function relief() {
     const m = (n >> 11) * half + ((n & (I - 1)) >> 1), show = clear[m]!, bed = BEDS[Math.max(0, (h * 0.13 + slant[m]!) | 0) % BEDS.length]!, low = (h - 6) / (24 + 34 * show), soft = low <= 0 ? 0 : low >= 1 ? 1 : low * low * (3 - 2 * low);
     return (0.42 + 0.5 * soft) * (1.45 + (bed - 1.45) * 0.45 * show * show);
   });
-  return high;
+  return combed(high);
+}
+/** Water can only run along the grid here, so ribs that lie across it come out as rows of teeth, one place high and one low. An average with the places around takes just these out; what is wider than two places stays. */
+function combed(high: Float32Array) {
+  const even = Float32Array.from(high);
+  const row = (j: number) => { for (let i = 0, n = j * I; i < I; i++, n++) {
+    if (high[n]! <= 0) continue;
+    const e = i < I - 1 ? 1 : 1 - I, w = i ? -1 : I - 1;
+    even[n] = high[n]! * 0.25 + (high[n + e]! + high[n + w]! + high[n - I]! + high[n + I]!) * 0.125 + (high[n - I + e]! + high[n - I + w]! + high[n + I + e]! + high[n + I + w]!) * 0.0625;
+  } };
+  for (let j = 1; j < J - 1; j++) row(j);
+  return even;
 }
 
 /** Shadows of other mountains and the light of the sky, at every other place: both change slowly. */
-function daylight(high: Float32Array) {
-  const half = I / 2, across = J / 2, sun = new Float32Array(half * across), sky = new Float32Array(half * across), flat = Math.sqrt(SUN[0] ** 2 + SUN[2] ** 2), sx = SUN[0] / flat, sz = SUN[2] / flat, climb = SUN[1] / flat;
+function daylight(high: Float32Array, SUN: readonly number[]) {
+  const half = I / 2, across = J / 2, sun = new Float32Array(half * across), sky = new Float32Array(half * across), flat = Math.sqrt(SUN[0]! ** 2 + SUN[2]! ** 2), sx = SUN[0]! / flat, sz = SUN[2]! / flat, climb = SUN[1]! / flat;
   const row = (q: number) => { for (let p = 0, n = q * half; p < half; p++, n++) {
     const i = p * 2, j = q * 2, here = high[j * I + i]!; if (here <= 0) { sun[n] = sky[n] = 1; continue; }
     // Follow the way to the sun over the grid.
@@ -160,11 +174,11 @@ function daylight(high: Float32Array) {
 }
 
 /** What of the land can be seen from the course, with the light that reaches it. */
-function shape() {
-  const high = relief(), { sun, sky } = daylight(high), count = I * J, place = new Int32Array(count).fill(-1), from = new Int32Array(count), FOOT = 1.5; let used = 0;
+function shape(range: Range) {
+  const { turn = 0, wide: WIDE = 175 } = range, toSun = (range.sun ?? SUNLIGHT).clone().applyAxisAngle(new Vector3(0, 1, 0), -turn), high = relief(range), { sun, sky } = daylight(high, toSun.toArray()), count = I * J, place = new Int32Array(count).fill(-1), from = new Int32Array(count), FOOT = 1.5; let used = 0;
   const X = new Float32Array(count), Z = new Float32Array(count); for (let j = 0, n = 0; j < J; j++) for (let i = 0; i < I; i++, n++) { X[n] = cos[i]! * ring[j]!; Z[n] = sin[i]! * ring[j]!; }
   // Nobody comes further than this from the middle of the course, or higher: faces that look away from all of that are left out.
-  const WIDE = 175, UP = 40, SPAN = I / PARTS, corners = new Uint32Array(SPAN * J * 6), indices: Uint32Array[] = [], boxes: Box3[] = []; let many = 0;
+  const UP = 40, SPAN = I / PARTS, corners = new Uint32Array(SPAN * J * 6), indices: Uint32Array[] = [], boxes: Box3[] = []; let many = 0;
   const seen = (a: number, b: number, c: number) => {
     const ax = X[a]!, ay = high[a]! - FOOT, az = Z[a]!, ux = X[b]! - ax, uy = high[b]! - FOOT - ay, uz = Z[b]! - az, vx = X[c]! - ax, vy = high[c]! - FOOT - ay, vz = Z[c]! - az, nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     if (WIDE * Math.sqrt(nx * nx + nz * nz) + ny * UP - nx * ax - ny * ay - nz * az <= 0) return;
@@ -190,7 +204,9 @@ function shape() {
   const corner3 = (start: number, end: number) => { for (let k = start; k < end; k++) {
     const n = from[k]!, i = n & (I - 1), j = (n - i) / I, r = ring[j]!, cell = r * STEP, here = high[n]!, c = cos[i]!, s = sin[i]!, row = j * I, o = k * 3, q = k * 4;
     const e = row + ((i + 1) & (I - 1)), w = row + ((i - 1) & (I - 1)), e2 = row + ((i + 3) & (I - 1)), w2 = row + ((i - 3) & (I - 1)), up = Math.min(J - 1, j + 1) * I + i, low = Math.max(0, j - 1) * I + i, up2 = Math.min(J - 1, j + 3) * I + i, low2 = Math.max(0, j - 3) * I + i;
-    const out = (high[up]! - high[low]!) / 2, along = (high[e]! - high[w]!) / 2, nx = -(out * c - along * s), nz = -(out * s + along * c), long = Math.sqrt(nx * nx + cell * cell + nz * nz);
+    // Measured over three rows, so a rib that lies across the grid gets even light.
+    const ue = up - i + ((i + 1) & (I - 1)), uw = up - i + ((i - 1) & (I - 1)), de = low - i + ((i + 1) & (I - 1)), dw = low - i + ((i - 1) & (I - 1));
+    const out = (high[up]! * 2 + high[ue]! + high[uw]! - high[low]! * 2 - high[de]! - high[dw]!) / 8, along = (high[e]! * 2 + high[ue]! + high[de]! - high[w]! * 2 - high[uw]! - high[dw]!) / 8, nx = -(out * c - along * s), nz = -(out * s + along * c), long = Math.sqrt(nx * nx + cell * cell + nz * nz);
     spots[o] = X[n]!; spots[o + 1] = here - FOOT; spots[o + 2] = Z[n]!; normals[o] = nx / long; normals[o + 1] = cell / long; normals[o + 2] = nz / long;
     // How steep the land is around here in the large, and whether this is a hollow or a rib: snow fills the one and is blown from the other.
     const out2 = (high[up2]! - high[low2]!) / 6, along2 = (high[e2]! - high[w2]!) / 6, hollow = 0.5 + (((high[e2]! + high[w2]! + high[up2]! + high[low2]!) / 4 - here) / cell) * 0.32;
@@ -210,13 +226,14 @@ type Vec3 = Node<'vec3'>;
 /** Sunlight that the other mountains hold back. It lies in the geometry, as the shadow map only covers the boats. */
 class Lit extends PhysicalLightingModel {
   override direct(data: Parameters<PhysicalLightingModel['direct']>[0], builder: Parameters<PhysicalLightingModel['direct']>[1]) {
-    super.direct({ ...data, lightColor: (data.lightColor as Vec3).mul(varying(attribute<'vec4'>('light', 'vec4')).x) }, builder);
+    let held = varying(attribute<'vec4'>('light', 'vec4')).x as Node<'float'>; if (FILM.open && PICTURE.rays) held = held.mul(sunThrough(positionWorld as Vec3));
+    super.direct({ ...data, lightColor: (data.lightColor as Vec3).mul(held) }, builder);
   }
 }
 class Rock extends MeshStandardNodeMaterial { override setupLightingModel() { return new Lit(); } }
 
 /** Broad faces of rock and calm fields of snow, and the air in between. Seven samples of the smooth picture of the ice: anything finer than this shows as a pattern from afar. */
-function material() {
+function material(SUN: readonly [number, number, number]) {
   const m = new Rock({ metalness: 0 }); m.name = 'mountain'; m.fog = false;
   const world = positionWorld, wn = normalize(normalWorldGeometry).toVar(), light = varying(attribute<'vec4'>('light', 'vec4')).toVar(), map = clouds();
   // Seen from the side: x or z runs along the face, whichever it faces less.
@@ -230,7 +247,7 @@ function material() {
   const kind = mix(vec3(0.062, 0.066, 0.075), vec3(0.16, 0.13, 0.108), smoothstep(0.4, 0.6, large.mul(0.75).add(bed.mul(0.25)))).mul(smoothstep(0.35, 0.65, bed).mul(0.35).add(0.82));
   const rock = kind.mul(falls.b.mul(0.7).add(broken.b.mul(0.85)).add(broken.a.mul(-0.3)).add(0.24)).mul(light.z.mul(-1.1).add(1.55));
   // Snow: how steep the land is in the large decides, so a face is bare and a slope is white as a whole. It fills the gullies.
-  const lies = mix(wn.y, light.w, 0.5).sub(0.7).add(light.z.sub(0.5).mul(0.6)).add(large.sub(0.5).mul(0.4)).add(falls.b.sub(0.5).mul(-0.3)).add(patch.b.sub(0.5).mul(0.22)).add(broken.b.sub(0.5).mul(0.12)).add(smoothstep(20, 130, world.y).mul(0.06)).sub(dot(wn, vec3(...SUN)).mul(0.04)).toVar();
+  const lies = mix(wn.y, light.w, 0.65).sub(0.7).add(light.z.sub(0.5).mul(0.6)).add(large.sub(0.5).mul(0.4)).add(falls.b.sub(0.5).mul(-0.3)).add(patch.b.sub(0.5).mul(0.22)).add(broken.b.sub(0.5).mul(0.12)).add(smoothstep(20, 130, world.y).mul(0.06)).sub(dot(wn, vec3(...SUN)).mul(0.04)).toVar();
   const cover = max(smoothstep(-0.03, 0.035, lies), smoothstep(-0.2, 0, lies).mul(0.1)).toVar();
   // In the shade snow has the colour of the sky.
   m.colorNode = mix(rock, mix(vec3(0.62, 0.73, 0.87), vec3(0.83, 0.86, 0.89), light.x.mul(smoothstep(-0.1, 0.4, dot(wn, vec3(...SUN))))), cover);
@@ -249,5 +266,5 @@ function material() {
 }
 
 let made: BufferGeometry[] | null = null;
-/** The mountains, made once and used by every course. */
-export function mountains() { const all = new Group(), m = material(); all.name = 'mountains'; for (const g of made ??= shape()) all.add(new Mesh(g, m)); return all; }
+/** The mountains, made once and used by every course. With a `range` of its own another game has them in its own light. */
+export function mountains(range?: Range) { const all = new Group(), m = material((range?.sun ?? SUNLIGHT).toArray()); all.name = 'mountains'; all.rotation.y = range?.turn ?? 0; for (const g of range ? shape(range) : made ??= shape({})) all.add(new Mesh(g, m)); return all; }

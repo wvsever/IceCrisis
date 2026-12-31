@@ -3,6 +3,9 @@ import { FloatType, NearestFilter, NoBlending, RenderTarget, Vector2 } from 'thr
 import { NodeMaterial, QuadMesh, WebGPURenderer } from 'three/webgpu';
 import { floor, mod, screenCoordinate, uniform, vec4, type float, type vec2 } from 'three/tsl';
 import { fallsAt, swell as rules, WAVE, type Fall } from '../src/sim/calving.ts';
+import { PACK_ICE } from '../src/sim/pack-ice.ts';
+import { seaAt } from '../src/sim/sea.ts';
+import { oceanOf, SEA_TIME } from '../src/view/ocean.ts';
 import { FALLS, swell } from '../src/view/swell.ts';
 
 const SIZE = 96;
@@ -34,6 +37,13 @@ async function compare(webgl2: boolean) {
       points++; highest = Math.max(highest, Math.abs(want.h)); apart = d <= apart ? apart : d; control = Math.max(control, off(rules(late, x, z, r)));
       if (Number.isNaN(d)) apart = Infinity;
     }
+  }
+  // The waves that never stop, over a whole race.
+  const sea = PACK_ICE.sea!, ocean = oceanOf(sea);
+  for (const t of [0, 7.3, 61.1, 118.6]) {
+    SEA_TIME.value = t; moments++;
+    const at = await read(vec4(p, room, 1)), got = await read(vec4(ocean(p as ReturnType<typeof vec2>), 1));
+    for (let n = 0; n < at.length; n += 4) { const w = seaAt(sea, t, at[n]!, at[n + 1]!), d = Math.max(Math.abs(w.h - got[n]!), Math.abs(w.sx - got[n + 1]!), Math.abs(w.sz - got[n + 2]!)); points++; if (!(d <= apart)) apart = Number.isNaN(d) ? Infinity : d; }
   }
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
   target.dispose(); renderer.dispose();
