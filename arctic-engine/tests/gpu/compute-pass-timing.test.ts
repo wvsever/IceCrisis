@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { ComputePassTiming } from '../src/rendering/compute-pass-timing';
+import { ComputePassTiming } from '../../gpu/compute/compute-pass-timing.ts';
 
 function setup() {
   vi.stubGlobal('GPUMapMode', { READ: 1 });

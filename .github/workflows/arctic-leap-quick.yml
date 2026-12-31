@@ -4,6 +4,8 @@ name: Arctic Leap
 on:
   pull_request:
     paths:
+      - 'arctic-engine/**'
+      - '!arctic-engine/tests/**'
       - 'games/arctic-leap/game/**'
       - '3d-factory/polar_bear_stages.cjs'
       - '3d-factory/factory_paths.cjs'
