@@ -2,7 +2,7 @@
 
 Shared runtime modules for the 3D games of this repository: TypeScript on Three.js, native WebGPU and TSL.
 
-**Status, 31 December 2026:** the package, the [contracts](contracts/README.md) and the check on imports are here. No game uses a module yet. The code that will move here works today inside the games, mostly in Ice Race, Arctic Leap and `games/common/`.
+**Status, 31 December 2026:** the package, the [contracts](contracts/README.md) and the check on imports are here. `core/`, `sim/`, `net/` and `server/` are here too and used by the multiplayer games. The rest works today inside the games, mostly in Ice Race, Arctic Leap and `games/common/`.
 
 - [Architecture and modules](docs/architecture.md)
 - [Instructions for agents](AGENTS.md)
