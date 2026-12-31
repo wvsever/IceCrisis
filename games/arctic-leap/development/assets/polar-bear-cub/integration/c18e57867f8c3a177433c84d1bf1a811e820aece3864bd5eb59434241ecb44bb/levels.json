@@ -1,0 +1,219 @@
+{
+  "version": 1,
+  "identity": {
+    "algorithm": "arctic-shared-vertex-levels-v1",
+    "assetId": "polar-bear-cub",
+    "sourceRevision": "c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb",
+    "sourceMasterSHA256": "a1d1396de468a63bbb8e7d9cbbafd9e2dc192b1bbbe4a920abec7576e12f67f4",
+    "sourceRuntimeSHA256": "493f6f32ec488970f829a7ca326e3072f96830895c18e130dc12a90ecbc556ad",
+    "simplifierSHA256": "614402ffac05c8a40711f0d9a5d9a904dadc3ee2e7ed56d4568751dbd7fc8c35",
+    "limits": [
+      {
+        "share": 0.5,
+        "maxRelativeDeviation": 0.01,
+        "maxNormalP95Degrees": 20
+      },
+      {
+        "share": 0.25,
+        "maxRelativeDeviation": 0.02,
+        "maxNormalP95Degrees": 35
+      },
+      {
+        "share": 0.1,
+        "maxRelativeDeviation": 0.04,
+        "maxNormalP95Degrees": 50
+      }
+    ],
+    "derivedLevelsSHA256": "30b4d3642f036560bb3c0045f68a06e34d2ebe9c6c6c5b13f4fe4a32f522d990"
+  },
+  "derivativeId": "06a049f24d7ec2d68bc46deb3754c994ce9d6d72d3a8a77a437ef05e3d0cc34d",
+  "status": "reduced",
+  "levelsBytes": 361592,
+  "sourceRuntimeBytes": 6131668,
+  "surfaces": [
+    {
+      "vertices": 22366,
+      "triangles": 33838,
+      "levels": [
+        {
+          "share": 0.5,
+          "triangles": 16919,
+          "estimatedError": 0.0011039710502249722,
+          "quality": {
+            "maxDeviation": 0.0017233573510218878,
+            "relativeDeviation": 0.001221107504316911,
+            "normalP95Degrees": 3.4911596813588415,
+            "normalMaxDegrees": 90.05226268796723
+          }
+        },
+        {
+          "share": 0.25,
+          "triangles": 8458,
+          "estimatedError": 0.0026219598208272465,
+          "quality": {
+            "maxDeviation": 0.00362830751194878,
+            "relativeDeviation": 0.0025708849810997816,
+            "normalP95Degrees": 11.303159417961437,
+            "normalMaxDegrees": 117.13993921118572
+          }
+        },
+        {
+          "share": 0.1,
+          "triangles": 3383,
+          "estimatedError": 0.007966290090671624,
+          "quality": {
+            "maxDeviation": 0.008722871260406972,
+            "relativeDeviation": 0.006180705092276584,
+            "normalP95Degrees": 23.57205512613219,
+            "normalMaxDegrees": 118.10036026895497
+          }
+        }
+      ],
+      "rejected": []
+    },
+    {
+      "vertices": 20700,
+      "triangles": 13800,
+      "levels": [],
+      "rejected": [
+        {
+          "share": 0.5,
+          "triangles": 6900,
+          "estimatedError": 0.0034680780443969716,
+          "quality": {
+            "maxDeviation": 0.044894353910796714,
+            "relativeDeviation": 0.039180702694998425,
+            "normalP95Degrees": 1.5320672265234407,
+            "normalMaxDegrees": 58.17964196996375
+          },
+          "reasons": [
+            "surface deviation"
+          ]
+        }
+      ]
+    },
+    {
+      "vertices": 894,
+      "triangles": 1566,
+      "levels": [
+        {
+          "share": 0.5,
+          "triangles": 782,
+          "estimatedError": 0.00020457281534398686,
+          "quality": {
+            "maxDeviation": 0.00023981797662475158,
+            "relativeDeviation": 0.0018107617262506336,
+            "normalP95Degrees": 0.4876231836875494,
+            "normalMaxDegrees": 2.7662430622071605
+          }
+        },
+        {
+          "share": 0.25,
+          "triangles": 390,
+          "estimatedError": 0.0005351126074608636,
+          "quality": {
+            "maxDeviation": 0.0007116517988211477,
+            "relativeDeviation": 0.005373374664648682,
+            "normalP95Degrees": 2.7644739576739363,
+            "normalMaxDegrees": 3.2073912128164177
+          }
+        },
+        {
+          "share": 0.1,
+          "triangles": 155,
+          "estimatedError": 0.0016816848353114477,
+          "quality": {
+            "maxDeviation": 0.0021239547907179923,
+            "relativeDeviation": 0.016037063182034503,
+            "normalP95Degrees": 2.8324631230686577,
+            "normalMaxDegrees": 3.925406684777524
+          }
+        }
+      ],
+      "rejected": []
+    },
+    {
+      "vertices": 840,
+      "triangles": 1200,
+      "levels": [],
+      "rejected": [
+        {
+          "share": 0.5,
+          "triangles": 600,
+          "estimatedError": 0.0013659517941660843,
+          "quality": {
+            "maxDeviation": 0.001443194059351354,
+            "relativeDeviation": 0.0023463232838442662,
+            "normalP95Degrees": 50.0668493861743,
+            "normalMaxDegrees": 58.6319548972955
+          },
+          "reasons": [
+            "shading normals"
+          ]
+        }
+      ]
+    },
+    {
+      "vertices": 3303,
+      "triangles": 5104,
+      "levels": [],
+      "rejected": [
+        {
+          "share": 0.5,
+          "triangles": 2552,
+          "estimatedError": 0.0009288641039696122,
+          "quality": {
+            "maxDeviation": 0.001498844729686087,
+            "relativeDeviation": 0.006654420505916602,
+            "normalP95Degrees": 22.473008375092185,
+            "normalMaxDegrees": 107.50890392649866
+          },
+          "reasons": [
+            "shading normals"
+          ]
+        }
+      ]
+    }
+  ],
+  "estimates": [
+    {
+      "level": 0,
+      "triangles": 55508,
+      "drawCalls": 5,
+      "indexBufferBytes": 333048,
+      "vertexBufferBytes": 3628860,
+      "textureMemoryBytes": 54897328
+    },
+    {
+      "level": 1,
+      "triangles": 37805,
+      "drawCalls": 5,
+      "indexBufferBytes": 226830,
+      "vertexBufferBytes": 3628860,
+      "textureMemoryBytes": 54897328
+    },
+    {
+      "level": 2,
+      "triangles": 28952,
+      "drawCalls": 5,
+      "indexBufferBytes": 173712,
+      "vertexBufferBytes": 3628860,
+      "textureMemoryBytes": 54897328
+    },
+    {
+      "level": 3,
+      "triangles": 23642,
+      "drawCalls": 5,
+      "indexBufferBytes": 141852,
+      "vertexBufferBytes": 3628860,
+      "textureMemoryBytes": 54897328
+    }
+  ],
+  "qualityInterpretation": "sampled maximum distance in mesh units, both ways, in the bind pose; posed skin, texture shift and rendered difference not measured",
+  "estimateInterpretation": "per copy of the model; draw calls and buffer sizes computed from the file, not measured on a GPU",
+  "visualRegression": "not-rendered",
+  "engineCompatibility": "not-verified",
+  "releaseReady": false,
+  "elapsedMilliseconds": 6644.330150000001,
+  "processPeakRSSKiB": 291220
+}

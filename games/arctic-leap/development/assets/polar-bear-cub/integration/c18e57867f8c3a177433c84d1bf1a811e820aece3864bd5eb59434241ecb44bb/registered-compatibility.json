@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "baseSha256": "c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711",
+  "nextSha256": "493f6f32ec488970f829a7ca326e3072f96830895c18e130dc12a90ecbc556ad",
+  "status": "review-required",
+  "blockers": [],
+  "review": [
+    "Geometry/UV correspondence changed: Bear fur cards/bear-fur; verify seam, skin and groom remapping",
+    "Animation samples/timing changed: run; verify motion and transitions",
+    "Animation samples/timing changed: walk; verify motion and transitions"
+  ],
+  "editableInspection": false,
+  "structuralAcceptance": false,
+  "artisticAcceptance": false,
+  "runtimeAcceptance": false,
+  "publicationAuthorized": false
+}
