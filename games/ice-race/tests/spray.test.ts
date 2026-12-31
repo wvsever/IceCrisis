@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Jet } from '../src/view/jets.ts';
-import { JETS, Ring } from '../src/view/spray-gpu.ts';
+import type { Jet } from '../../../arctic-engine/water/jets.ts';
+import { JETS, Ring } from '../../../arctic-engine/water/drops.ts';
 import { Spray } from '../src/view/spray.ts';
 
 /** A spray that only writes down what it is asked for. */

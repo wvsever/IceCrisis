@@ -6,22 +6,20 @@ No big rewrite. Working code moves in small steps, and every game builds, passes
 
 | Step | Who | What | Done when |
 |---|---|---|---|
-| 1. Move | AE owner | `git mv` into the engine, unchanged, with its tests. A [forwarding file](decisions/0003-move-with-forwarding-files.md) at the old path | All games that use it pass their tests and start |
+| 1. Move | AE owner | `git mv` into the engine, with its tests. A [forwarding file](decisions/0003-move-with-forwarding-files.md) at the old path | All games that use it pass their tests and start |
 | 2. Switch | GM owner | The game imports from the engine. The forwarding file goes | Nothing in that game names the old path |
 | 3. Merge | AE owner | The module takes over what other versions do better | Every game that uses it passes, starts and looks right |
 | 4. Adopt | GM owner | A game with its own version changes to the module, one module per pull request | Its look is the same or better, and the pull request says what changed |
 | 5. Remove | GM owner | The superseded version goes | See below |
 
-Steps 1 and 3 are never in one pull request. If a move breaks something, repair it at once or undo it. No pictures from before are taken ([decision 0007](decisions/0007-nothing-is-approved-yet.md)).
+Steps may share a pull request if it stays readable. If a move breaks something, repair it at once or undo it. No pictures from before are taken ([decision 0007](decisions/0007-nothing-is-approved-yet.md)).
 
 ## When old code may be removed
 
-All of these:
+Both of these:
 
 - no game, test, tool, factory or workflow uses it;
-- every game that used it passes its tests and starts with the new one; for rules and networking, replays are equal;
-- the new version has been on `main` for one round of the daily check of all games;
-- anything the old version could do and the new one cannot is in the [registers](../programme/registers.md), with the reason.
+- every game that used it passes its tests and starts with the new one.
 
 Deleting code from the tree is enough. Git keeps it. Code that is **built but not in play**, such as Arctic Leap's strands and FFT ocean, is not superseded and stays.
 

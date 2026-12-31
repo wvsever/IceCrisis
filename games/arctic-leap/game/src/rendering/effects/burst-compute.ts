@@ -1,7 +1,7 @@
 import { Vector4 } from 'three';
 import { StorageBufferAttribute, type Node } from 'three/webgpu';
 import { Fn, If, exp, float, floor, fract, instanceIndex, max, min, mix, select, smoothstep, step, storage, uint, uniform, vec2, vec4 } from 'three/tsl';
-import type { NativeCompute } from '../native-compute';
+import type { NativeCompute } from '../../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { BURST, BURST_SECONDS, PULL } from './burst-kinds';
 import { ICE_PLANES } from './ice-planes';
 

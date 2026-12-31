@@ -5,14 +5,14 @@ import {
 import { attribute, cameraViewMatrix, float, fract, length, max, min, sin, smoothstep, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bank, between, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
-import { settlement, type Plan, type Plot } from './houses.ts';
-import { iceMaterial } from './ice.ts';
-import { joined } from './kit.ts';
-import { basaltSurface, bedded, type Column, columns, rockSurface, seated, skerry } from './rocks.ts';
+import { settlement, type Plan, type Plot } from '../../../../arctic-engine/built/houses.ts';
+import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
+import { joined } from '../../../../arctic-engine/built/kit.ts';
+import { basaltSurface, bedded, type Column, columns, rockSurface, seated, skerry } from '../../../../arctic-engine/land/rocks.ts';
 import { steamer } from './vessels.ts';
-import { weathered } from './weathered.ts';
+import { weathered } from '../../../../arctic-engine/built/weathered.ts';
 import { wreckSteel } from './wreck-steel.ts';
-import { cloud, inPoint, whole } from './particles.ts';
+import { cloud, inPoint, whole } from '../../../../arctic-engine/effects/particles.ts';
 import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };

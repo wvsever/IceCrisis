@@ -2,7 +2,7 @@ import { DT, RECOVERY } from '../simulation/constants';
 import { createGame, previewJump, stepGame, timeOf, type Controls } from '../simulation/simulation';
 import { buildCourseWitness } from '../world/course-witness';
 import { generateCourse } from '../world/generate';
-import { CoatHistory } from './fur-weather';
+import { CoatHistory } from '../../../../../arctic-engine/creatures/fur-weather.ts';
 import { BearAnimation } from './animation';
 import type { Object3D } from 'three';
 import type { NodeBearCoat } from './fur-node-coat';

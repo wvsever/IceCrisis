@@ -1,6 +1,6 @@
 /** The things that only a snow scooter course has. Each looks along +z and stands on the ground at a height of 0, unless it is built in place. */
 import { SphereGeometry, Vector3, type BufferGeometry } from 'three';
-import { bar, block, chance, faces, GALV, IRON, Kit, lathe, letters, mix, OLD, ring, rod, ROPE, rope, shade, sheet, slab, SNOW, TAR, tint, v } from '../kit.ts';
+import { bar, block, chance, faces, GALV, IRON, Kit, lathe, letters, mix, OLD, ring, rod, ROPE, rope, shade, sheet, slab, SNOW, TAR, tint, v } from '../../../../../arctic-engine/built/kit.ts';
 import type { Own } from './plan.ts';
 
 export const ORANGE = 0xf0530f, BLUE = 0x17506f, WHITE = 0xe6e8e4, RED = 0xc01f1a, BAMBOO = 0xb0965c;

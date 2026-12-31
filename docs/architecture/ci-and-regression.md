@@ -2,19 +2,19 @@
 
 Only free GitHub runners, no paid service, no extra tools. Work is in [CI-01](../programme/statements/CI-01.md) and [AE-10](../programme/statements/AE-10.md).
 
-## Today
+## Before the refactoring
 
 71 workflows, of which 34 each serve one experiment on the bear (AF-R01 has since removed ten that needed expiring artifacts). On 31 December 2026 about 1,500 runs finished before 19:00 UTC. Minutes are not the limit, because runners are free for a public repository. **Waiting is**: at most 20 jobs run at once, and at the busiest hour jobs waited up to 85 minutes. From a sample of 250 runs, Arctic Leap's game QA takes about 55% of the time and its graphics suite 18%.
 
 Gaps that matter for this programme:
 
-- Pull requests are tested on their own head and not together. Nothing tests `main` as a whole.
+- Pull requests are tested on their own head and not together. Only the daily run tests `main` as a whole.
 - No check looks at a picture. A black screen was found by eye.
 - `main` is not protected. A red check does not stop a merge; it is up to whoever merges.
 
 ## Rule
 
-**A component is tested when it changes or when something it uses changes.** Unknown paths test everything.
+**A component is tested when it changes or when something it uses changes.**
 
 | Component | Uses |
 |---|---|
@@ -25,24 +25,16 @@ Gaps that matter for this programme:
 | Remote Factory | The entrances named by its adapters |
 | 2D artwork | Its own folders and manifests only |
 
-Which engine modules a game uses is read from its imports, not kept by hand.
+A game that imports the engine is tested for every change in `arctic-engine/`; `engine_imports.py` refuses a workflow that leaves it out.
 
 ## Levels
 
 | When | What runs |
 |---|---|
 | Every pull request | Rules, types, build and boundary checks of what is affected, and one short start of each affected game with WebGPU in software |
-| Once a day on `main` | The full browser and render suites of everything that changed since the last daily run that passed |
+| Once a day on `main` | All full browser and render suites, if more than documents changed since the last daily run that passed |
 | By hand | Blender renders, bear reviews, large sets of views, the release reports |
 | On a real graphics card | Speed and final look. The owner's laptop; never claimed from a runner |
-
-## Order of the changes
-
-1. **Before any engine code:** the release guard and the path filters know `arctic-engine/` and `3d-factory/`. The guard takes its rules from the base branch, so this has to be merged first. See [below](#checks-of-the-engine).
-2. Filters for the two artwork workflows; the release readiness report by hand only; the missing dependencies above.
-3. One component map, one entry workflow with a single final result, beside the old workflows until both agree.
-4. One action to set up Blender, one review workflow with the experiment as input. Finished experiments keep their folder and evidence.
-5. Remove what has been replaced.
 
 ## Checks of the engine
 
@@ -53,9 +45,7 @@ Which engine modules a game uses is read from its imports, not kept by hand.
 
 ## Which checks a change needs
 
-[`tools/ci/checks.json`](../../tools/ci/checks.json) maps folders to checks. For the games, `select_checks.py` also follows the relative imports of their code, so an engine module or a file of another game counts for exactly the games that use it. Documents start no browser and no Blender; an unknown path starts everything. Try it on a branch: `python3 tools/ci/select_checks.py select --base origin/main`.
-
-**On trial:** the workflows still start by their own path filters. The workflow `Checks` lists in its summary where the map disagrees with them. Whoever changes a path filter changes the map as well. When both agree, the map takes over and one final result remains.
+Each workflow says so itself, in its `paths`. Whoever lets a game use a file outside its folder adds that path to the workflow of the game. `engine_imports.py` checks this for the engine.
 
 `large-files.yml` refuses what [decision 0006](decisions/0006-large-files-stay-out-of-git.md) keeps out of Git. It looks at all commits of a pull request, because a large file that is deleted again stays in Git.
 
@@ -63,9 +53,7 @@ Which engine modules a game uses is read from its imports, not kept by hand.
 
 `bear-review.yml` reviews any experiment: a folder below `games/arctic-leap/development/assets/` with a `review.sh`, which gets the folder for its evidence as its only argument. A pull request that changes such a folder starts it; by hand it takes the folder as input. A new experiment needs no workflow of its own.
 
-Nothing is released, so speed comes first: a pull request may break something that only the full suites see, and it stays unnoticed for at most a day. `daily.yml` runs those suites on `main` each night, for everything that changed since the last daily run that passed. A suite that failed, was cancelled or did not run makes the last job fail. Whoever sees that fixes it or reverts the change that caused it. Before a risky change, start the suite of the game by hand on the branch.
-
-In `checks.json`, `"daily": true` marks a suite that never runs on pull requests, and `"both": true` one with a short part for pull requests.
+Nothing is released, so speed comes first: a pull request may break something that only the full suites see, and it stays unnoticed for at most a day. `daily.yml` runs those suites on `main` each night, if more than documents changed since the last daily run that passed. A suite that failed, was cancelled or did not run makes the last job fail. Whoever sees that fixes it or reverts the change that caused it. Before a risky change, start the suite of the game by hand on the branch.
 
 ## Proving that a move is harmless
 

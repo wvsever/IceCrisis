@@ -12,10 +12,10 @@ import {
 import { SHIP } from '../sim/passage.ts';
 import { onRamp, RAMP, type Course, type Obstacle } from '../sim/track.ts';
 import { turning } from '../sim/wake.ts';
-import { breathe } from './breathe.ts';
-import { clouds } from './frozen.ts';
-import { chunk, creased, pancake, plate, smooth, value } from './ice-shapes.ts';
-import { NOW } from './light.ts';
+import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
+import { clouds } from '../../../../arctic-engine/ice/frozen.ts';
+import { chunk, creased, pancake, plate, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
+import { NOW } from '../../../../arctic-engine/sky/light.ts';
 import { SLOPES } from './slopes.ts';
 import type { Ground, Traffic } from './setting.ts';
 import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';

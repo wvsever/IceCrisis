@@ -22,15 +22,15 @@ import { loadModels, type Models } from './view/models.ts';
 import { LIVE } from './view/live.ts';
 import { DROP } from './view/jets.ts';
 import { MIRROR } from './view/mirror.ts';
-import { ORDER } from './view/order.ts';
+import { ORDER } from '../../../arctic-engine/gpu/order.ts';
 import { withLastPass } from './view/last-pass.ts';
-import { prepare } from './view/prepare.ts';
+import { prepare } from '../../../arctic-engine/gpu/prepare.ts';
 import { RaceCamera } from './view/race-camera.ts';
 import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
-import { describe, openGraphics, type Graphics, type Requested } from './view/renderer.ts';
+import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { settingOf } from './view/settings.ts';
 import { CLEAR } from './view/see-through.ts';
-import { foamTexture, SPRAY, Spray } from './view/spray.ts';
+import { foamTexture, Spray } from './view/spray.ts';
 import type { Racer } from './view/snow/racer.ts';
 import type { ScooterView } from './view/snow/scooter.ts';
 import type { SnowWorld } from './view/snow/world.ts';
@@ -118,7 +118,7 @@ const wish = query.get('backend'), requested: Requested = (query.has('debug') ||
 if ((query.has('debug') || captureMode) && query.get('mirror') === '0') MIRROR.on = false;
 // And what live water costs.
 if ((query.has('debug') || captureMode) && query.get('live') === '0') LIVE.on = false;
-if ((query.has('debug') || captureMode) && query.get('spray') === '0') SPRAY.on = false;
+if ((query.has('debug') || captureMode) && query.get('spray') === '0') spray.on = false;
 if ((query.has('debug') || captureMode) && query.get('air') === '0') AIR.on = false;
 const furry = !(query.has('debug') || captureMode) || query.get('fur') !== '0';
 if (query.has('debug') && query.get('clear') === '0') CLEAR.on = false;

@@ -4,7 +4,7 @@
  */
 import { BoxGeometry, Group, InstancedMesh, MeshStandardMaterial, type BufferGeometry, type Matrix4, type Object3D, type Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { rod, slab, v } from './kit.ts';
+import { rod, slab, v } from '../../../../arctic-engine/built/kit.ts';
 import type { Thing } from './slalom-plan.ts';
 
 export interface Objects {

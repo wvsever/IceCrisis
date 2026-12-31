@@ -15,7 +15,7 @@ import { NodeReflectionScene } from './node-reflection-scene';
 import type { Quality } from './quality';
 import { SnowNodeMaterials } from './snow-node';
 import { SnowTracks } from './snow-tracks';
-import type { NativeCompute } from './native-compute';
+import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { StableSunShadow } from './stable-sun-shadow';
 import { colourBelowSky, createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, skyAboveWater, useNodeFilm } from './webgpu-lighting';
 

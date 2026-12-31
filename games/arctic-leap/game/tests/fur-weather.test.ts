@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { CoatHistory, DRYING, dryCoat, SHEDDING, weather, type Weathering } from '../src/rendering/fur-weather';
+import { CoatHistory, DRYING, dryCoat, SHEDDING, weather, type Weathering } from '../../../../arctic-engine/creatures/fur-weather.ts';
 import { BEAR, DT } from '../src/simulation/constants';
 import { createGame, idleControls, stepGame, type BearMode, type Controls } from '../src/simulation/simulation';
 import { makeCourse, makeFloe, standAt } from './helpers';

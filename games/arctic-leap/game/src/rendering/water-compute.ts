@@ -6,8 +6,8 @@ import { DT } from '../simulation/constants';
 import { floePose, type Course } from '../simulation/course';
 import type { GameState } from '../simulation/simulation';
 import { floeDistanceNode } from './floe-distance-node';
-import type { NativeCompute } from './native-compute';
-import { valueNoise2D } from './shaders/noise';
+import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
+import { valueNoise2D } from '../../../../../arctic-engine/tsl/value-noise.ts';
 import { PUSHES, WaterEvents, type WaterPush } from './water-events';
 
 type Float = Node<'float'>;

@@ -6,7 +6,7 @@
 import { Color, DoubleSide, type Mesh, type Object3D, type Texture } from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { abs, attribute, cameraPosition, cos, float, Fn, fract, floor, frontFacing, max, min, mix, normalGeometry, normalize, normalLocal, normalWorldGeometry, positionGeometry, positionLocal, positionWorld, property, reflect, select, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3 } from 'three/tsl';
-import { NOISE } from './noise.ts';
+import { NOISE } from '../../../../arctic-engine/tsl/noise.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 

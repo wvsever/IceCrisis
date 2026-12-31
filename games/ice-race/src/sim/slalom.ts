@@ -1,4 +1,4 @@
-import { makeSea } from './sea.ts';
+import { makeSea } from '../../../../arctic-engine/sim/sea.ts';
 import { flowing, makeCourse, type Block } from './track.ts';
 
 /** Where the platforms stand, as seen from above: `turn` is where the front looks, 0 is +z and a quarter turn is +x. */

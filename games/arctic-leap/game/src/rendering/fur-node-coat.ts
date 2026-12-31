@@ -3,7 +3,7 @@ import { NodeCoatSkin, hasNodeGroom } from './fur-node-skin';
 import { NodeCoatShell } from './fur-node-shell';
 import { NodeCoatLock } from './fur-node-lock';
 import type { Quality } from './quality';
-import type { Weathering } from './fur-weather';
+import type { Weathering } from '../../../../../arctic-engine/creatures/fur-weather.ts';
 import type { Picture } from './fur';
 
 /** Opt-in character material composition for a qualified node renderer.

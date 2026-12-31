@@ -1,4 +1,4 @@
-import { makeSea } from './sea.ts';
+import { makeSea } from '../../../../arctic-engine/sim/sea.ts';
 import { cornered, makeCourse, type Mover, type Plan } from './track.ts';
 
 /** The icebreaker: metres from its middle to bow and stern, and half its width. It is under way for the first minute and a half. */
