@@ -1,5 +1,5 @@
 /**
- * Measures how fast built games draw: node e2e/speed.mjs [out.json] [--course=pack-ice|harbour] [--backend=webgpu|webgl2] [--gpu] [--only=01,03] [--root=<games/ice-race of a worktree>]...
+ * Measures how fast built games draw: node e2e/speed.mjs [out.json] [--course=pack-ice|harbour|...] [--backend=webgpu|webgl2] [--gpu] [--only=01,03] [--root=<games/ice-race of a worktree>]...
  * Two roots are compared, one after the other and again: A B A B. Each needs its own build in dist/. The measured build needs nothing special in it; this script brings all it uses.
  *   --part=views|race   only the fixed views, or only the real race with 7 computer bears
  *   --frames=240 --warm=60 --seconds=40 --repeat=2
@@ -17,9 +17,9 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { launch, listen, options, seen, serve, SOFTWARE, witness } from './browser.mjs';
 import { SAME_LOTS, sim, takeFrames } from './frames.mjs';
-import { choose, height, viewsOf, width } from './views.mjs';
+import { choose, courses, height, viewsOf, width } from './views.mjs';
 
-const o = options({ course: ['pack-ice', 'harbour'], backend: ['webgpu', 'webgl2'], gpu: true, only: 'text', root: 'list', part: ['views', 'race'], frames: 'number', warm: 'number', seconds: 'number', repeat: 'number', 'fixed-ratio': true, 'no-vsync': true, headless: true });
+const o = options({ course: courses, backend: ['webgpu', 'webgl2'], gpu: true, only: 'text', root: 'list', part: ['views', 'race'], frames: 'number', warm: 'number', seconds: 'number', repeat: 'number', 'fixed-ratio': true, 'no-vsync': true, headless: true });
 const { course = 'pack-ice', backend = 'webgpu', gpu = false, part, root = ['.'] } = o, number = (name, usual) => { const v = Number(o[name] ?? usual); if (!Number.isInteger(v) || v < 1) { console.error(`--${name} has to be a whole number`); process.exit(2); } return v; };
 const count = number('frames', 240), warm = number('warm', 60), seconds = number('seconds', 40), repeat = number('repeat', 2), views = choose(viewsOf(course), o.only);
 if (root.length > 2) { console.error('One or two roots'); process.exit(2); }

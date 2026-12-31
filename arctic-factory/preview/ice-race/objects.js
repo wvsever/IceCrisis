@@ -1,12 +1,11 @@
-// Stands in for games/ice-race/src/view/harbour-objects.ts: the same things at the same places, but as Factory objects.
+// Stands in for a module such as games/ice-race/src/view/harbour-objects.ts: the same things at the same places, but as Factory objects.
 import { DoubleSide, Group, LoadingManager, LOD, Matrix4, Mesh, Vector3 } from 'three/webgpu';
 import { attribute, cameraPosition, cameraViewMatrix, float, mix, normalize, normalWorldGeometry, positionWorld, smoothstep, texture, vec3 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createNoiseTexture } from '../../runtime/src/noise.js';
 import { createStructureMaterial, createSurfaceTextures, normalizeSurfaces, STRUCTURE_MATERIAL } from '../../runtime/src/structure.js';
 import { parseLodNode, projectedErrorPixels } from '../../runtime/src/lod.js';
-import { PARTS } from './parts.js';
-import source from 'virtual:harbour-objects';
+import { LEFT_OUT } from './parts.js';
 
 /** Window light in cd/m2 times this gives light in the game, whose sun is not measured in lux. */
 const LAMPS = 1 / 420;
@@ -38,9 +37,20 @@ function shared(noise) {
   return { mask, macro, snowSurface, snowCover, finish };
 }
 
+/** The same shape without the triangles that parts.js leaves out. */
+function without(geometry, matrix, { under, boxes }) {
+  const at = geometry.attributes.position, index = geometry.index, kept = [], p = [new Vector3(), new Vector3(), new Vector3()];
+  for (let t = 0; t < index.count; t += 3) {
+    p.forEach((v, n) => v.fromBufferAttribute(at, index.getX(t + n)).applyMatrix4(matrix));
+    if (!(p.some(v => v.y < under) && boxes.some(([x0, x1, z0, z1]) => p.every(v => v.x > x0 && v.x < x1 && v.z > z0 && v.z < z1)))) kept.push(index.getX(t), index.getX(t + 1), index.getX(t + 2));
+  }
+  const g = geometry.clone(); g.setIndex(kept); return g;
+}
+
 const read = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return new Uint8Array(await r.arrayBuffer()); };
 
-export async function openObjects() {
+/** `source`: where the files of this landscape are. `PARTS`: which part stands for each thing, see parts.js. */
+export async function open(source, PARTS) {
   const manager = new LoadingManager(); manager.setURLModifier(url => { throw new Error(`An object tried to load ${url}`); });
   const loader = new GLTFLoader(manager), parts = new Map(), wanted = new Set(Object.values(PARTS).flat());
   const [scenes, images] = await Promise.all([
@@ -55,7 +65,7 @@ export async function openObjects() {
       const found = parseLodNode(node.userData.name); if (!found) return;
       const { part, lod } = found; if (!wanted.has(part)) return;
       const levels = parts.get(part) ?? []; parts.set(part, levels); levels[lod] = [];
-      node.traverse(o => { if (!o.isMesh) return; if (o.material.name !== STRUCTURE_MATERIAL) throw new Error(`${part}: unknown material ${o.material.name}`); levels[lod].push([o.geometry, new Matrix4().multiplyMatrices(HALF_TURN, o.matrixWorld)]); });
+      node.traverse(o => { if (!o.isMesh) return; if (o.material.name !== STRUCTURE_MATERIAL) throw new Error(`${part}: unknown material ${o.material.name}`); const own = new Matrix4().multiplyMatrices(HALF_TURN, o.matrixWorld); levels[lod].push([LEFT_OUT[part] ? without(o.geometry, own, LEFT_OUT[part]) : o.geometry, own]); });
     });
   }
   for (const part of wanted) if (parts.get(part)?.length !== 3) throw new Error(`${part} does not have three levels of detail`);

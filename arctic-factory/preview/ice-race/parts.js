@@ -1,8 +1,37 @@
-/** Which Factory parts stand for each thing in Ice Race's harbour plan. More than one: they take turns. */
-export const PARTS = {
+/** Which Factory parts stand for each thing in the plan of the harbour. More than one: they take turns. */
+const HARBOUR = {
   'house-red': ['greenland_small_red'], 'house-blue': ['greenland_small_blue'], 'house-yellow': ['greenland_small_yellow'], 'house-green': ['greenland_small_green'],
   'house-large': ['greenland_large'], farmhouse: ['norway_farmhouse'], cabin: ['norway_rorbu'], church: ['church'], hut: ['hut'], boathouse: ['boathouse'],
   containers: ['container_stack'], container: ['container_blue', 'container_white', 'container_red'], tank: ['fuel_tank_large'], tanks: ['fuel_tanks_small'], mast: ['radio_mast'], rack: ['drying_rack'],
   skiff: ['boat_ashore'], crates: ['crates_pile'], flag: ['flagpole'], snowmobile: ['snowmobile_sled'], jetty: ['jetty_timber'], pier: ['jetty_concrete'],
   boat: ['fishing_boat'], trawler: ['trawler'], buoy: ['buoy_navigation'],
 };
+
+/** The village, the ships in the ice and the huts along the snow trail need only these; what shows the way there is the game's own. */
+const TRAIL = ['house-red', 'house-blue', 'house-yellow', 'house-green', 'farmhouse', 'cabin', 'church', 'hut', 'boathouse', 'mast', 'rack', 'tanks', 'skiff', 'crates', 'flag', 'snowmobile', 'trawler', 'boat'];
+/** The same for the platform course. */
+const SLALOM = {
+  gravity: ['platform_gravity'], jackup: ['platform_jackup'], wellhead: ['platform_wellhead'], supply: ['supply_ship'], icebreaker: ['icebreaker'],
+  trawler: ['trawler'], boat: ['fishing_boat'], rescue: ['rescue_boat'], buoy: ['buoy_navigation'],
+};
+
+/**
+ * Pipes that hang from a platform into the water where the course goes through it. The rules know only the legs, so these are left out: every triangle
+ * that reaches below `under` and lies in one of the `boxes` [x from, x to, z from, z to], in metres from the middle of the part.
+ */
+export const LEFT_OUT = {
+  platform_gravity: { under: 10, boxes: [[-15.2, 15.2, -40, 40]] },
+  platform_jackup: { under: 10, boxes: [[-28, -20, -7, 1], [-7, 1, -26, -18]] },
+};
+
+/**
+ * Landscapes that get Factory objects. `view`: the module in games/ice-race/src/view that builds it; its import of a module named `...-objects.ts` is replaced.
+ * `course`: which trial or course it belongs to, only to say so when it starts.
+ */
+export const SCENERY = {
+  harbour: { view: 'harbour.ts', course: 'Harbour Run', parts: HARBOUR },
+  slalom: { view: 'slalom.ts', course: 'Platform Slalom', parts: SLALOM },
+  fjell: { view: 'snow/scenery.ts', course: 'Fjell Trail', parts: Object.fromEntries(TRAIL.map(thing => [thing, HARBOUR[thing]])) },
+};
+/** The parts that a landscape uses, each once. */
+export const partsOf = name => [...new Set(Object.values(SCENERY[name].parts).flat())];
