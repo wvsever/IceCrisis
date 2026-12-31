@@ -1,0 +1,32 @@
+# REF-02: the pushed workflow definition itself is untrusted until REF-03
+# proves repository-side protection. Do not remove the literal false guard.
+name: Remote Factory requests (inactive)
+on:
+  push:
+    branches: ['remote-factory/requests/**']
+    paths: ['factory-requests/**']
+  workflow_dispatch:
+    inputs:
+      request_branch:
+        description: Exact request branch for operator recovery
+        type: string
+        required: true
+      request_commit:
+        description: Immutable request snapshot commit
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  route:
+    # No runner or token with write authority is allocated for request pushes.
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: python3 -m pip install -r remote-factory/contracts/requirements.txt
+      - run: python3 remote-factory/contracts/gateway.py
