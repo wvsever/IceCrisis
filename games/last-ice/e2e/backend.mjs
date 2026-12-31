@@ -38,6 +38,8 @@ const cases = [
 const state = (page) => page.evaluate(() => { const d = document.querySelector('#view')?.dataset ?? {}, g = window.lastIce?.graphics; return { dataset: { backend: d.backend, requested: d.backendRequested, reason: d.backendReason }, hook: g ? { backend: g.backend, requested: g.requested, reason: g.reason, gpu: g.gpu, frames: g.frames, failure: g.failure, fault: g.fault } : null, note: /cannot|stopped/.test(document.querySelector('#start')?.textContent) ? `${document.querySelector('#start').textContent}. ${document.querySelector('#pitch').textContent}` : '' }; });
 /** Low graphics in software, where a picture takes seconds. */
 const modest = (page) => gpu ? undefined : page.addInitScript(() => { if (!localStorage.getItem('last-ice-1')) localStorage.setItem('last-ice-1', '{"low":true}'); });
+/** Loading a page in software on a busy runner takes more than the usual 30 seconds. */
+const PATIENCE = 240_000;
 const size = gpu ? { width: 960, height: 540 } : { width: 480, height: 300 };
 /** How many colours a picture of the page has, and how far its brightness is spread. */
 const colours = async (page, png) => page.evaluate(async (data) => {
@@ -48,7 +50,7 @@ const colours = async (page, png) => page.evaluate(async (data) => {
 }, png.toString('base64'));
 
 async function play(browser, blank, url, { id, query, without, want, requested, reason, about }) {
-  const context = await browser.newContext({ viewport: size }), page = await context.newPage(), problems = [];
+  const context = await browser.newContext({ viewport: size }), page = await context.newPage(), problems = []; page.setDefaultTimeout(PATIENCE);
   try {
     await witness(page); await modest(page); if (without) await page.addInitScript(WITHOUT[without]);
     // Where the check takes WebGPU away itself, a message that says so is right.
@@ -86,7 +88,7 @@ async function play(browser, blank, url, { id, query, without, want, requested, 
 
 /** Prepares both levels whole, on high graphics, so that every shader of the game is made once. What the graphics card refuses would otherwise only be missing from the picture. */
 async function whole(browser, url, want) {
-  const id = `whole-${want}`, context = await browser.newContext({ viewport: { width: 320, height: 180 } }), page = await context.newPage(), problems = [], took = [];
+  const id = `whole-${want}`, context = await browser.newContext({ viewport: { width: 320, height: 180 } }), page = await context.newPage(), problems = [], took = []; page.setDefaultTimeout(PATIENCE);
   try {
     await witness(page); listen(page, (p) => problems.push(p)); await page.goto(`${url}/?debug&backend=${want}`);
     await page.waitForFunction(() => window.lastIce, null, { timeout: 600_000 });
@@ -99,14 +101,14 @@ async function whole(browser, url, want) {
 
 /** Takes the graphics card away while the game draws, twice. The game reloads itself, and never changes to another backend than it may. */
 async function lose(browser, url, { id, query, after }) {
-  const context = await browser.newContext({ viewport: size }), page = await context.newPage(), backends = [];
+  const context = await browser.newContext({ viewport: size }), page = await context.newPage(), backends = []; page.setDefaultTimeout(PATIENCE);
   try {
     await witness(page); await modest(page); await page.goto(url + '/' + query);
     const draws = () => page.waitForFunction(() => window.lastIce?.graphics?.frames > 5, null, { timeout: 240_000 });
     for (let n = 0; n < 2; n++) {
       await draws(); backends.push((await seen(page)).backend);
       await page.evaluate(() => { window.__before = true; window.__graphics.lose(); });
-      if (n === 0 || after) await page.waitForFunction(() => !window.__before && window.lastIce, null, { timeout: 60_000 });
+      if (n === 0 || after) await page.waitForFunction(() => !window.__before && window.lastIce, null, { timeout: PATIENCE });
     }
     if (after) { await draws(); const now = await state(page); backends.push((await seen(page)).backend); check(now.dataset.backend === after && now.dataset.reason === 'repeated-loss', `${id}: after two losses ${now.dataset.backend} because of ${now.dataset.reason}`); }
     else { await page.waitForFunction(() => /cannot|stopped/.test(document.querySelector('#start').textContent), null, { timeout: 30_000 }); await page.waitForTimeout(2000); const now = await state(page); check(!!now.hook?.failure && now.dataset.backend !== 'webgl2', `${id}: after two losses it stops and says so: ${JSON.stringify(now.note)}`); }

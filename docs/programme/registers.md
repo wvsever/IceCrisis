@@ -6,9 +6,9 @@ Short tables that every workstream keeps up to date. A line is added when it mat
 
 | Contract | Between | Written down in | State |
 |---|---|---|---|
-| Light, sky share and finish | Materials and last pass | [Decision 0005](../architecture/decisions/0005-materials-give-light.md) | To be typed by AE-01 |
-| Frame inputs: sun, wind, time, height of the water | Game and engine | [Engine architecture](../../arctic-engine/docs/architecture.md#contracts-that-everyone-needs-first) | To be typed by AE-01 |
-| Waves in the rules and in the picture | Rules and water | The same | To be typed by AE-01 |
+| Light, sky share and finish | Materials and last pass | [Decision 0005](../architecture/decisions/0005-materials-give-light.md) | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); no module uses it yet |
+| Frame inputs: sun, wind, time, height of the water | Game and engine | [Engine architecture](../../arctic-engine/docs/architecture.md#contracts-that-everyone-needs-first) | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); no module uses it yet |
+| Waves in the rules and in the picture | Rules and water | The same | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); no module uses it yet |
 | `Mode`, `Match`, `Model` | Game, server, prediction | `games/common/server/room.ts`, `net/pilot.ts` | Proven by two games; AE-08 extends it for Ice Race |
 | Rig 1.0.0: 37 joints, 10 clips | 3D Factory and AE-06 | [PB-06](../../games/arctic-leap/docs/pb-06-rig-interface.md) | In use |
 | `.levels` files | 3D Factory and loader | [Catalogue](../../tools/assets/README.md#formats-of-the-levels-of-detail) | In use. AE-09 reads it |
@@ -66,6 +66,8 @@ Nothing has moved, so nothing here is caused by the refactoring. These known fau
 | Last Bear Standing | 43 to 53 frames per second | [#945](https://github.com/wvsever/IceCrisis/issues/945) |
 | Arctic Rescue | Lowers its own resolution; speed not known | [#946](https://github.com/wvsever/IceCrisis/issues/946) |
 | Games on foot | Light rays follow the sun of Ice Race | [#941](https://github.com/wvsever/IceCrisis/issues/941) |
+| Last Bear Standing | Browser check "the same bear after the graphics were lost" failed once on a slow runner and passed on the next run | [#956](https://github.com/wvsever/IceCrisis/pull/956#issuecomment-8263655410), CI-01 |
+| Last Ice | Browser check "WebGPU and fallback in software (start)" ran out of time once and passed on a re-run | [#956](https://github.com/wvsever/IceCrisis/pull/956#issuecomment-8264051641), CI-01 |
 
 All speeds were measured on one laptop with Intel Arc integrated graphics.
 
@@ -95,6 +97,7 @@ Nothing waits for these except where it says so. Until there is an answer, the l
 
 Answered on 31 December 2026:
 
+- The refactoring has the highest priority. Its agents merge their own pull requests, as many as needed, when the affected checks pass. Accepted assets and public releases still go to the owner.
 - The saved Frost evidence stays in the shared project files only, and nothing of it is published.
 - The editable Blender file of the approved bear was found on the owner's computer and copied to the shared project files. Its [manifest](../../3d-factory/development/assets/polar-bear-cub/9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad/manifest.json) is in Git.
-- Large files are not stored in Git. [Decision 0006](../architecture/decisions/0006-large-files-stay-out-of-git.md) has the rule and proposes the limits.
+- Large files are not stored in Git. [Decision 0006](../architecture/decisions/0006-large-files-stay-out-of-git.md) has the rule and the limits.

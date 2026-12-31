@@ -1,0 +1,51 @@
+name: Arctic Engine
+on:
+  pull_request:
+    paths:
+      - 'arctic-engine/**'
+      - 'tools/ci/**'
+      - '.github/workflows/**'
+permissions:
+  contents: read
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+concurrency:
+  group: arctic-engine-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Boundaries, types and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - name: Test the import checks
+        working-directory: tools/ci
+        run: python3 -m unittest
+      - name: The engine imports only itself and three
+        run: python3 tools/ci/engine_imports.py boundary
+      - name: Look for code
+        id: code
+        # While the folder holds only documents there is nothing to build. Code without a package file fails in the next step.
+        run: |
+          count=$(find arctic-engine -type f ! -name '*.md' ! -path 'arctic-engine/docs/*' | wc -l)
+          echo "$count files that are no documents" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "found=$([ "$count" -gt 0 ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.code.outputs.found == 'yes'
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: arctic-engine/package-lock.json
+      - name: Types and unit tests
+        if: steps.code.outputs.found == 'yes'
+        working-directory: arctic-engine
+        # The package has to offer both scripts.
+        run: |
+          npm ci
+          npm run types
+          npm test

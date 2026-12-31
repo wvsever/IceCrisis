@@ -26,8 +26,9 @@ const ONCE = encode({ jump: true, act: true });
 /** The people around one game. The server alone decides what happens; browsers only send keys. */
 export class Room {
   readonly code: string; phase: Phase = 'lobby'; match: Match | null = null; empty = Date.now();
-  private readonly mode: Mode; private readonly members: Member[] = []; private slots: number[] = []; private bots: number; private next = 1; private sent = 0; private left = new Set<number>();
-  constructor(code: string, mode: Mode) { this.code = code; this.mode = mode; this.bots = mode.usual; }
+  private readonly mode: Mode; private readonly members: Member[] = []; private slots: number[] = []; private bots: number; private next = 1; private sent = 0; private left = new Set<number>(); private readonly grace: number;
+  /** `grace`: how long, in milliseconds, a bear waits for someone who lost the connection. */
+  constructor(code: string, mode: Mode, grace = GRACE) { this.code = code; this.mode = mode; this.grace = grace; this.bots = mode.usual; }
 
   /** Lets someone in, or back in. Null when there is no place. */
   join(line: Line, name: unknown, token: unknown): number | null {
@@ -101,7 +102,7 @@ export class Room {
   }
   /** Removes people who stayed away. Their bears leave the game, whatever was waiting for them. */
   tidy(now = Date.now()) {
-    const gone = this.members.filter((m) => !m.line && now - m.lost > (this.phase === 'active' && this.slots.includes(m.id) ? GRACE : 5000)); if (!gone.length) return;
+    const gone = this.members.filter((m) => !m.line && now - m.lost > (this.phase === 'active' && this.slots.includes(m.id) ? this.grace : 5000)); if (!gone.length) return;
     for (const m of gone) { this.members.splice(this.members.indexOf(m), 1); const slot = this.slots.indexOf(m.id); if (slot >= 0 && this.phase === 'active') { this.left.add(slot); this.match!.leave(slot); } }
     this.tell();
   }
