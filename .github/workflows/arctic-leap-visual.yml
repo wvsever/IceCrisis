@@ -77,7 +77,7 @@ jobs:
       - name: Test archive acquisition and checksum enforcement
         working-directory: 3d-factory
         run: |
-          python3 -m unittest discover -v -s ../../../tools -p test_blender_archive.py
+          python3 -m unittest discover -v -s ../tools -p test_blender_archive.py
           python3 -m unittest -v test_contact_metrics test_crossing_metrics test_joint_metrics
       - uses: ./.github/actions/setup-blender
         id: blender
