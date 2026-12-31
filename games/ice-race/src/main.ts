@@ -202,6 +202,7 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
     if (is.caught) { spray.burst(pose.x, pose.z, 6); if (own) { sound.play('fish'); if (!taught) { taught = true; big('Tap space to boost', 1.8, 'hint'); } } }
     if (is.fired && own) sound.play('boost');
     if (is.landed) { spray.burst(pose.x, pose.z, 8 + is.landed * 7); if (own) { sound.play('splash', is.landed); shake = Math.min(1, is.landed * 0.35); } }
+    if (course.sea) world.churn(n, pose.x - Math.sin(pose.yaw) * 2.4, pose.z - Math.cos(pose.yaw) * 2.4, 1.5 + slip * 0.06 + (boat.boost > 0 ? 0.5 : 0), wet ? Math.min(1, speed / 16) * 0.85 : 0);
     // Drifting throws a sheet of water to the outside.
     if (wet && slip > 6 && eye.distanceTo(v.root.position) < 90) for (let k = 0; k < (slip - 5) * seconds * 22; k++) {
       const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), out = Math.sign(boat.vz * s - boat.vx * c), along = 0.6 - Math.random() * 3;

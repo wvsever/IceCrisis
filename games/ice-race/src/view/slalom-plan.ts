@@ -17,5 +17,5 @@ export const FIXED: readonly Spot[] = [
 export const GATE: readonly [Spot, Spot] = [along('rescue', 0, -27.5), along('rescue', 0, 27.5)];
 export const AFLOAT: readonly Spot[] = [
   ...OBSTACLES.filter((o) => o.kind === 'buoy').map(({ x, z }, n): Spot => ({ thing: 'buoy', x, z, turn: n * 1.3 })), ...GATE,
-  along('boat', 0.985, -31, 0.4), along('boat', 0.05, -29, 2.6), along('trawler', 0.71, 41, 0.5), along('boat', 0.44, -34, 1), along('boat', 0.87, -33, -0.6),
+  along('boat', 0.94, -33, 0.4), along('boat', 0.05, -34, 2.6), along('trawler', 0.71, 41, 0.5), along('boat', 0.44, -34, 1), along('boat', 0.87, -33, -0.6),
 ];

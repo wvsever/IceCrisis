@@ -7,6 +7,7 @@ import {
 import { SUN } from './film.ts';
 import { mirrored } from './mirror.ts';
 import type { Sea } from '../sim/sea.ts';
+import type { FoamField } from './foam-field.ts';
 import { cellAt, crests, oceanOf } from './ocean.ts';
 import { falls, MOST, swell } from './swell.ts';
 import { STEEPEST, waveTexture } from './water-waves.ts';
@@ -31,7 +32,7 @@ const LAYERS = [
 let waves: Texture | undefined;
 
 /** Open water: wind waves that mirror the sky over a dark, cold body. Near ice it is clear and turquoise, with froth that laps at the edge and thin new ice. */
-export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea): { material: MeshStandardNodeMaterial; time: { value: number } } {
+export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, field?: FoamField | null): { material: MeshStandardNodeMaterial; time: { value: number } } {
   const m = new MeshStandardNodeMaterial({ color: 0x0a2a31, roughness: 0.15, metalness: 0 }), time = uniform(0), picture = waves ??= waveTexture();
   // Water mirrors half as much as three.js takes for granted when you look straight down on it.
   Object.assign(m, { setupSpecular() { specularColor.assign(vec3(0.02)); specularColorBlended.assign(vec3(0.02)); specularF90.assign(1); } });
@@ -97,7 +98,7 @@ export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea): { materi
     const ring = away.z.sub(lace.mul(0.3)).toVar(); foam.assign(max(foam, smoothstep(0.02, 0.24, ring).oneMinus().mul(smoothstep(0.25, 0.6, young)).mul(0.7)));
     // Falling ice: green light through the crests, white tops, and churned water where it went in.
     wave.assign(waves_(vec2(p.x, p.y), float(away.y)));
-    if (sea) crests(sea, { c, foam, wave, lost, eye, gust, old, young, covered });
+    if (sea) crests(sea, { p, c, foam, wave, lost, eye, gust, old, young, covered }, field);
     else {
     c.assign(mix(c, vec3(0.035, 0.24, 0.28), wave.x.mul(0.55).clamp(0, 0.7)));
     foam.assign(max(foam, covered(smoothstep(0.4, 1.7, wave.x).mul(0.8)).mul(smoothstep(0.35, 0.8, wave.x))));

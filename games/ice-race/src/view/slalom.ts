@@ -7,7 +7,8 @@ import { breathe } from './breathe.ts';
 import { mountains } from './mountain.ts';
 import type { Setting } from './setting.ts';
 import { openObjects, type Objects } from './slalom-objects.ts';
-import { AFLOAT, FIXED, SIZES } from './slalom-plan.ts';
+import { boom, flare, Legs, startWire } from './slalom-gear.ts';
+import { AFLOAT, FIXED, SIZES, type Spot } from './slalom-plan.ts';
 
 const { nearest } = SLALOM, UP = new Vector3(0, 1, 0);
 let objects: Objects | null = null;
@@ -22,22 +23,33 @@ export class Rider {
   }
 }
 
+/** The outline of a hull at the water, pointed at the bow. */
+function outline({ thing, x, z, turn }: Spot) {
+  const [l, w] = SIZES[thing], s = Math.sin(turn), c = Math.cos(turn), round = ([[-w * 0.8, -l], [w * 0.8, -l], [w, -l * 0.5], [w, l * 0.35], [0, l], [-w, l * 0.35], [-w, -l * 0.5]] as const).map(([a, b]) => [x + a * c + b * s, z - a * s + b * c] as const);
+  return round.map(([a, b], n) => { const [d, e] = round[(n + 1) % round.length]!; return [a, b, d, e] as const; });
+}
+
 export const SLALOM_SETTING: Setting = {
   course: SLALOM, openSea: true, stony: () => 0, level: () => 0, deepIce: () => 0, quay: () => 0, raise: () => 0, isOpen: () => true,
   isTaken: (x, z) => FIXED.some((p) => Math.hypot(p.x - x, p.z - z) < Math.max(...SIZES[p.thing]) + 9) || AFLOAT.some((p) => Math.hypot(p.x - x, p.z - z) < SIZES[p.thing][0] + 6),
   isBuilt: (x, z) => nearest(x, z).far < 34,
   async load() { objects ??= await openObjects(); },
-  async build() {
+  async build({ banner, spray, noise }) {
     const root = new Group(), riders: Rider[] = [], turned = new Quaternion(), one = new Vector3(1, 1, 1);
     root.add(mountains()); await breathe();
     for (const { thing, x, z, turn } of FIXED) root.add(objects!.place(thing, [new Matrix4().compose(new Vector3(x, 0, z), turned.setFromAxisAngle(UP, turn), one)]));
     for (const { thing, x, z, turn } of AFLOAT) { const g = new Group(); g.add(objects!.place(thing, [new Matrix4()])); g.position.set(x, 0, z); g.userData.moves = true; root.add(g); riders.push(new Rider(g, SIZES[thing][0], SIZES[thing][1], turn)); }
     await breathe();
 
+    root.add(boom()); const wire = startWire(banner); root.add(wire.root);
+    // The gas that burns off at the end of the long arm of the largest platform.
+    const big = FIXED.find((p) => p.thing === 'gravity')!, fire = flare(noise, big.x - 91.5 * Math.cos(big.turn) - 19 * Math.sin(big.turn), 88, big.z + 91.5 * Math.sin(big.turn) - 19 * Math.cos(big.turn)); root.add(fire.root);
+    const legs = new Legs(spray); await breathe();
+
     // Gulls around the platforms, where fish gather.
     let seed = 23; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647, flights: Flight[] = [];
     for (const { thing, x, z } of FIXED) for (let n = 0; n < 6; n++) flights.push({ x: x + (random() - 0.5) * 40, z: z + (random() - 0.5) * 40, r: SIZES[thing][1] * 0.6 + 8 + random() * 14, y: 9 + random() * 16, speed: (random() < 0.5 ? -1 : 1) * (6 + random() * 3), phase: random() * 6.3 });
     const air = new Air(flights); root.add(air.root);
-    return { root, update(time, eye, tall, falls) { for (const r of riders) r.update(falls); air.update(time, eye, tall); objects!.update?.(eye, tall); } };
+    return { root, hulls: AFLOAT.flatMap(outline), update(time, eye, tall, falls, _collapses, seconds) { for (const r of riders) r.update(falls); wire.update(falls); fire.update(time, eye); legs.update(falls, eye, seconds); air.update(time, eye, tall); objects!.update?.(eye, tall); } };
   },
 };

@@ -4,14 +4,14 @@ import { flowing, makeCourse, type Block } from './track.ts';
 /** Where the platforms stand, as seen from above: `turn` is where the front looks, 0 is +z and a quarter turn is +x. */
 export interface Platform { kind: 'gravity' | 'jackup' | 'wellhead'; x: number; z: number; turn: number }
 export const PLATFORMS: readonly Platform[] = [
-  { kind: 'jackup', x: 139, z: 2, turn: Math.PI / 2 },
+  { kind: 'jackup', x: 139, z: 2, turn: -Math.PI / 2 },
   { kind: 'wellhead', x: 37, z: -106.5, turn: 0.3 }, { kind: 'wellhead', x: -13, z: -91.5, turn: -0.2 }, { kind: 'wellhead', x: -63, z: -104.5, turn: 0.1 },
   { kind: 'gravity', x: -129, z: -9, turn: 0 },
 ];
 /** What of each platform stands in the water: x and z from its middle, and the radius. A wellhead platform has braces all around, so nobody gets through it. */
 const LEGS: Record<Platform['kind'], readonly (readonly [number, number, number])[]> = {
   gravity: [[-22, -13, 6.9], [22, -13, 6.9], [-22, 13, 6.9], [22, 13, 6.9]],
-  jackup: [[0, -17.5, 5.2], [21, 15.5, 5.2], [-21, 15.5, 5.2]],
+  jackup: [[0, 17.5, 5.2], [21, -15.5, 5.2], [-21, -15.5, 5.2]],
   wellhead: [[0, 0, 8.6]],
 };
 export const LEG_PLACES = PLATFORMS.flatMap((p) => LEGS[p.kind].map(([a, b, radius]) => { const s = Math.sin(p.turn), c = Math.cos(p.turn); return { platform: p, x: p.x + a * c + b * s, z: p.z - a * s + b * c, radius }; }));
@@ -29,7 +29,7 @@ const plan = {
   growlers: [[0.075, 12.5, 1.5], [0.083, 14.6, 1], [0.415, -13, 1.6], [0.72, 12, 1.4], [0.728, 14.4, 1], [0.925, -13.5, 1.5]] as const,
   fish: [0.05, 0.125, 0.2, 0.265, 0.36, 0.44, 0.495, 0.555, 0.615, 0.69, 0.765, 0.87, 0.95], apart: 4,
   /** Wind and waves come from the left of the start and run against the boats on the far side: with them you surf, against them you jump. */
-  sea: makeSea([{ long: 47, high: 0.75, way: 0.5 }, { long: 36, high: 0.42, way: 0.95 }, { long: 63, high: 0.5, way: 0.2 }, { long: 21, high: 0.18, way: 0.05 }]),
+  sea: makeSea([{ long: 52, high: 0.95, way: 0.5 }, { long: 38, high: 0.45, way: 0.95 }, { long: 74, high: 1, way: 0.2 }, { long: 21, high: 0.2, way: 0.05 }]),
 };
 /** The legs lie where the platforms stand, so their places on the lap are looked up on the bare course. */
 const bare = makeCourse(plan), legs = LEG_PLACES.map(({ platform, x, z, radius }): Block => { const p = bare.locate(x, z, bare.nearest(x, z).s); return { kind: platform.kind, part: p.s / bare.LENGTH, side: p.side, half: 0, radius, high: 99 }; });

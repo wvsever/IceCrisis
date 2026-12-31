@@ -14,6 +14,15 @@ const SLALOM = {
 };
 
 /**
+ * Pipes that hang from a platform into the water where the course goes through it. The rules know only the legs, so these are left out: every triangle
+ * that reaches below `under` and lies in one of the `boxes` [x from, x to, z from, z to], in metres from the middle of the part.
+ */
+export const LEFT_OUT = {
+  platform_gravity: { under: 10, boxes: [[-15.2, 15.2, -40, 40]] },
+  platform_jackup: { under: 10, boxes: [[-28, -20, -7, 1], [-7, 1, -26, -18]] },
+};
+
+/**
  * Landscapes that get Factory objects. `view`: the module in games/ice-race/src/view that builds it; its import of a module named `...-objects.ts` is replaced.
  * `course`: which trial or course it belongs to, only to say so when it starts.
  */

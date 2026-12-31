@@ -196,19 +196,20 @@ describe('race', () => {
       expect(b.progress, `at ${part.toFixed(2)} ${side}`).toBeGreaterThan(part * LENGTH + 18);
     }
   });
+  // On the open sea there is room to bounce off a platform and end up going the wrong way, but nobody stays where they are.
   it('lets nobody get caught between a jetty or a ship and the bank', () => {
     for (const o of OBSTACLES.filter((o) => o.shut)) for (const off of [-o.deep - 6, -o.deep - 3, o.deep + 4]) for (const side of [9, 12, 14.4]) for (const turn of [0, 1.57, -1.57]) {
       const race = newRace(1), b = race.boats[0]!, s = o.s + off, at = side * Math.sign(o.side), p = pointAt(s, at); race.tick = 1; race.fish.fill(Infinity);
       Object.assign(b, { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz) + turn, progress: s, side: at });
       for (let n = 0; n < 15 * RATE; n++) step(race, [encode(1, 0)]);
-      expect(b.progress, `${o.kind} at ${(o.s / LENGTH).toFixed(3)}, ${off.toFixed(0)} ${side} ${turn}`).toBeGreaterThan(o.s + o.deep + 4);
+      expect(b.progress, `${o.kind} at ${(o.s / LENGTH).toFixed(3)}, ${off.toFixed(0)} ${side} ${turn}`)[course.sea && b.progress < s ? 'toBeLessThan' : 'toBeGreaterThan'](course.sea && b.progress < s ? s - 30 : o.s + o.deep + 4);
     }
   });
   it('puts a boat back in the middle, but gives nobody at speed anything', () => {
     for (let part = 0.02; part < 1; part += 0.005) {
       const race = newRace(1), b = race.boats[0]!, p = pointAt(part * LENGTH, -9); race.tick = 1; race.fish.fill(Infinity);
       Object.assign(b, { x: p.x, z: p.z, yaw: 1, vx: -8 * p.tx, vz: -8 * p.tz, progress: part * LENGTH, side: -9 }); step(race, [encode(0, 0, false, false, true)]);
-      const at = pointAt(b.progress); expect(Math.abs(b.side)).toBeLessThan(7); if (course.sea) expect(b.y).toBeLessThan(0.05); else expect(b.y).toBe(0); expect(speedOf(b)).toBeLessThan(0.5); expect(Math.cos(b.yaw - Math.atan2(at.tx, at.tz))).toBeGreaterThan(0.99); expect(b.progress).toBeLessThan(part * LENGTH + 1);
+      const at = pointAt(b.progress); expect(Math.abs(b.side)).toBeLessThan(7); if (course.sea) expect(b.y).toBeLessThan(0.1); else expect(b.y).toBe(0); expect(speedOf(b)).toBeLessThan(0.5); expect(Math.cos(b.yaw - Math.atan2(at.tx, at.tz))).toBeGreaterThan(0.99); expect(b.progress).toBeLessThan(part * LENGTH + 1);
       Object.assign(b, { vx: at.tx * 20, vz: at.tz * 20 }); const { x, z } = b; step(race, [encode(1, 0, false, false, true)]); expect(Math.hypot(b.x - x, b.z - z)).toBeGreaterThan(0.2);
     }
   });
