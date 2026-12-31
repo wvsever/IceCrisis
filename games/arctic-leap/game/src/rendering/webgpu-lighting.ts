@@ -1,4 +1,4 @@
-import { BackSide, CustomToneMapping, DirectionalLight, Mesh, Scene, SphereGeometry } from 'three';
+import { BackSide, Color, CustomToneMapping, DirectionalLight, Mesh, Scene, SphereGeometry } from 'three';
 import { MeshBasicNodeMaterial, PMREMGenerator, type Node, type WebGPURenderer } from 'three/webgpu';
 import { agxToneMapping, cameraProjectionMatrix, float, Fn, fog, If, max, mix, modelViewMatrix, positionLocal, positionView, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
 import { FILM_SHOULDER } from './film';
@@ -135,6 +135,16 @@ export function createDaylightFog(light: LightProfile = DAYLIGHT, strength: Node
     daylightHazeNode(positionView.z.negate()).mul(strength.clamp(0, 1)));
 }
 
+/** Rows of the sphere of the sky, and how many of them, from the top, reach to where it has only one colour left. */
+const SKY_ROWS = 32, SKY_ROWS_SHOWN = 17;
+
+/** The sphere of `createNodeSky` without the part below, which has the colour of `colourBelowSky` everywhere. The rows that stay are the same. */
+export const skyAboveWater = () => new SphereGeometry(10, 48, SKY_ROWS_SHOWN, 0, 2 * Math.PI, 0, (Math.PI * SKY_ROWS_SHOWN) / SKY_ROWS);
+
+/** What a picture has to start with if its sky is only `skyAboveWater`. The water blends with it, and that is much cheaper
+ * over a colour that a picture starts with than over one that was drawn. */
+export const colourBelowSky = (light: LightProfile) => new Color().setRGB(...lowerSkyRadiance(light));
+
 /** The sky never writes depth or casts shadows. The one in view lies at the far end of the depth range and is drawn after
  * the other solid objects, so that hidden sky costs nothing. The one for the environment is alone in its scene. */
 export function createNodeSky(cloudDetail: number, light: LightProfile = DAYLIGHT, display = true, layeredStrength: Node<'float'> = float(1), time: Node<'float'> = float(0), nightStrength: Node<'float'> = float(1)) {
@@ -152,7 +162,7 @@ export function createNodeSky(cloudDetail: number, light: LightProfile = DAYLIGH
     const place = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(positionLocal, 1)));
     material.vertexNode = vec4(place.xy, place.w, place.w);
   }
-  const sky = new Mesh(new SphereGeometry(10, 48, 32), material);
+  const sky = new Mesh(new SphereGeometry(10, 48, SKY_ROWS), material);
   sky.frustumCulled = false;
   sky.renderOrder = display ? 1 : -1000;
   return sky;

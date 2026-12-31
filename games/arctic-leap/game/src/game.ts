@@ -24,6 +24,7 @@ import { RecoveryLifecycle, type DeviceLoss } from './rendering/recovery-lifecyc
 import { prepareRecoveryScene, type PreparedRecoveryScene } from './rendering/recovery-scene';
 import { leaseScene, ownRecoverySceneSource, type SceneLease } from './rendering/recovery-scene-owner';
 import { FrameClock } from './rendering/frame-clock';
+import { loadBackdrop, type Backdrop } from './rendering/backdrop';
 import { LIGHTS, VPT_NEUTRAL } from './rendering/light';
 import type { LightName } from './rendering/light-names';
 import type { GraphicsDiagnostics } from './rendering/graphics';
@@ -53,15 +54,18 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   const probe: ProbeResult = options.graphicsProbe ? await probeWebGPU(options.graphicsRecoveryProbe) : { status: 'not-requested' };
   // The sounds are made beside all the rest, and are needed last. Opening them never fails.
   const opening = Sound.open(options.audio, host, !!options.onDebug);
+  // Arrives beside the models. It never fails either: without it the land is painted.
+  const fjord = loadBackdrop(host.backdropBaseUrl, profile);
   let nodes: WebGPUGraphics | undefined;
   let parts: Promise<NodeScene> | undefined;
   let scene: SceneView;
   let startup: StartupSelection;
   let constructed: SceneView | undefined;
   // One library for the whole session; every scene borrows it for its lifetime.
-  let sessionAssets: SessionAssets | undefined, lease: SceneLease | undefined;
+  let sessionAssets: SessionAssets | undefined, lease: SceneLease | undefined, backdrop: Backdrop | null;
   try {
     const assets = sessionAssets = ownSessionAssets(await loadAssets({ ...host, models: host.models?.filter((id) => needed.includes(id)) }, undefined, !!options.onDebug && ['localhost', '127.0.0.1'].includes(location.hostname)));
+    backdrop = await fjord;
     const dimensions = startupDimensions(container, { width: window.innerWidth, height: window.innerHeight,
       density: devicePixelRatio }, QUALITY[options.quality ?? 'medium']);
     const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_ENABLED,
@@ -77,7 +81,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     // Read the active session anew so rejected native scenes rebuild in WebGL.
     const buildScene = () => {
       lease = leaseScene(assets.acquire());
-      return new SceneView(container, lease.library, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes && loaded ? { graphics: nodes, parts: loaded } : undefined, diagnosticView, presentation.surface, presentation.pose, presentation.environment, presentation.cameraBatch);
+      return new SceneView(container, lease.library, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes && loaded ? { graphics: nodes, parts: loaded } : undefined, diagnosticView, presentation.surface, presentation.pose, presentation.environment, presentation.cameraBatch, backdrop);
     };
     if (nodes) {
       // Bound the environment bake before input, simulation or game visibility.
@@ -224,7 +228,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
         const parts = await import('./rendering/node-scene');
         signal.throwIfAborted();
         return ownRecoverySceneSource(activeAssets.acquire(), (staging, library, graphics) =>
-          new SceneView(staging, library, course, quality, !!options.onDebug, profile, { graphics, parts }, diagnosticView, presentation.surface, presentation.pose, presentation.environment, presentation.cameraBatch));
+          new SceneView(staging, library, course, quality, !!options.onDebug, profile, { graphics, parts }, diagnosticView, presentation.surface, presentation.pose, presentation.environment, presentation.cameraBatch, backdrop));
       },
     };
     const result = await recovery.recover(generation, signal => prepareRecoveryScene(request, signal), candidate => {
