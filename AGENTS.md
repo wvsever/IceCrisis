@@ -1,10 +1,20 @@
 # AGENTS.md — Ice Crisis artwork repository
 
+## Development-first policy — proportionate controls
+
+Owner direction (31 December 2026): IceCrisis is an open-source game in intensive development, not safety-critical software. Optimize for gameplay, photographic visual quality, rapid experimentation and modest private expenditure. Do not turn routine development into a production certification programme.
+
+- DEV: agents may autonomously create, modify, assemble, render, build, playtest, benchmark and inspect models, sprites, scenery, shaders, engines and game code using approved non-release paths. No per-run owner approval, production lease, formal independent acceptance or release readiness prerequisite. Failed experiments are normal; record useful results and fix failures.
+- TST: nominate an immutable integrated revision when technical checks and appropriate visual evidence support comparison. A second agent may review evidence under the same owner account; do not misrepresent that as independent security identity. TST is not release approval.
+- PRD: explicit owner authorization, existing accepted-asset and release controls; no current release plan. Do not modify accepted bytes, production authority, release guards or registered approved runtime assets without the applicable approval.
+- Keep ordinary engineering safeguards: scoped branches/PRs, existing CI, source licences, exact revisions and original evidence, safe handling of credentials, bounded concurrency and spending. Use existing free GitHub resources; no paid services or runners without owner approval. Do not bypass actual security controls, execute arbitrary request-supplied commands, expose secrets or perform destructive repository operations.
+- Authorized repository writers acting under the owner's GitHub account are trusted development collaborators, not mutually isolated adversarial tenants. Protect against public/fork input and malformed requests. Document residual writer risk and actual controls; do not require unavailable enterprise path rulesets, separate identities, a new mailbox repository or production-grade isolation merely for routine DEV work.
+
 ## Remote Execution Factory (REF)
 
-Follow the [repository-wide REF specification](remote-factory/README.md) and [agent instructions](remote-factory/AGENTS.md) for implementation of connector-driven, non-release remote execution. Reuse Flie's Git-backed request/response pattern, not issue-comment commands or arbitrary execution. GitHub-hosted Actions run approved operations; agents use existing connector branch, file and artifact operations. No external service, AI API key or paid runner.
+Follow the [REF specification](remote-factory/README.md), [trusted-writer decision](remote-factory/docs/intake-security-decision.md) and [implementation plan](remote-factory/docs/implementation-plan.md). Reuse Flie's Git-backed request pattern with fixed trusted-main workflow mapping, validated data-only request convention, least privilege and bounded resources. The priority is a real connector-initiated Frost DEV screenshot, then autonomous repeatable captures and other DEV operations.
 
-Phase 0 establishes documentation only. Do not submit live REF requests until protected request branches, trusted dispatch, evidence receipts and connector-only end-to-end acceptance are verified. Preserve production stop, asset approvals, exact-head CI and independent review. The first milestone is real Frost DEV gameplay and anatomy screenshots on separately verified WebGPU and WebGL 2. See [workstreams](remote-factory/docs/implementation-plan.md) and [acceptance](remote-factory/docs/acceptance-criteria.md).
+Merge this policy to authorize implementation and a bounded DEV smoke execution under the stated safeguards; no separate owner approval per routine request or second production-style activation ceremony. Keep the current inactive executor until its implementation PR passes focused authorization, mapping, budget and smoke-readiness checks; then enable the bounded DEV route and record real evidence. No claim that a documentation merge itself activates code. Preserve mandatory CI, WebGPU-first policy, exact-revision evidence and PRD stop.
 
 ## Mandatory WebGPU-first policy for all 3D games
 
