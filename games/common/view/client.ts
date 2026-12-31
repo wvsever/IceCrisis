@@ -2,6 +2,7 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { prepare } from '../../ice-race/src/view/prepare.ts';
 import { PICTURE } from '../../ice-race/src/view/picture.ts';
+import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
 import { openGraphics, type Graphics, type Requested } from '../../ice-race/src/view/renderer.ts';
 import { Connection, ticket, type Status } from '../net/connection.ts';
 import { Pilot, type Model, type Pose } from '../net/pilot.ts';
@@ -42,7 +43,6 @@ export interface Game<W extends World, T, S, R> {
   /** Heading, and what stands under it. */ results(r: R, room: Room<R>, me: number): { title: string; lines: string[]; table: { player: Player | undefined; text: string }[]; good: boolean };
 }
 const SAY: Record<Ping, string> = { regroup: 'Regroup here', help: 'Help me', danger: 'Danger here', safe: 'Safe way', found: 'Found something' };
-const LOSSES = 'graphics-losses', MEMORY = 60_000;
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', name = '') => { const e = document.createElement(tag); if (text) e.textContent = text; if (name) e.className = name; return e; };
 const get = (id: string) => document.getElementById(id)!;
 const store = { read(k: string, s: () => Storage = () => localStorage) { try { return s().getItem(k); } catch { return null; } }, write(k: string, v: string, s: () => Storage = () => localStorage) { try { s().setItem(k, v); } catch { /* Not kept then. */ } } };
@@ -52,7 +52,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   const asked = debug ? query.get('backend') : null, requested: Requested = asked === 'webgpu' || asked === 'webgl2' ? asked : 'auto';
   build(game);
   let room: Room<R> | null = null, era = 0, me = 0, connection: Connection | null = null, pilot: Pilot<W, T, S> | null = null, slots = '', trouble = '', settled = false;
-  let graphics: Graphics | null = null, stage: Stage | null = null, models: Models | null = null, frames = 0, failure = '', fault = '', leaving = false, land: unknown = null;
+  let graphics: Graphics | null = null, stage: Stage | null = null, models: Models | null = null, frames = 0, failure = '', fault = '', land: unknown = null;
   const camera = new PerspectiveCamera(58, 1, 0.1, 2200), views = new Map<string, BearView>(), demo = game.demo(), pings: { from: number; what: Ping; x: number; z: number; until: number }[] = [];
   const note = (s: string) => { get('note').textContent = trouble || s; };
 
@@ -117,7 +117,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   get('less').addEventListener('click', () => connection?.send({ t: 'bots', count: (room?.bots ?? 0) - 1 })); get('more').addEventListener('click', () => connection?.send({ t: 'bots', count: (room?.bots ?? 0) + 1 })); get('again').addEventListener('click', () => connection?.send({ t: 'lobby' }));
   get('copy').addEventListener('click', () => { void navigator.clipboard?.writeText(location.origin + location.pathname + location.hash).then(() => { get('copy').textContent = 'Copied'; }, () => {}); });
   get('back').addEventListener('click', () => aside(false)); get('leave').addEventListener('click', () => { quit(); note('You left the room. Your bear waits a while for you.'); get('name').focus(); });
-  get('retry').addEventListener('click', () => { store.write(LOSSES, '[]', session); location.reload(); });
+  get('retry').addEventListener('click', () => { forget(); location.reload(); });
   (get('volume') as HTMLInputElement).addEventListener('input', (e) => { sound.level = Number((e.target as HTMLInputElement).value) / 100; });
 
   // Keys and the camera.
@@ -147,18 +147,15 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   }
 
   // Graphics that go away: a reload brings everything back, the bear as well, as the server keeps it.
-  const session = () => sessionStorage, losses = (): number[] => { try { const v = JSON.parse(store.read(LOSSES, session) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } };
-  addEventListener('pagehide', () => { leaving = true; });
-  function lost(why: string) {
-    if (failure || leaving) return; failure = why; console.warn(`Graphics lost: ${why}`);
-    const all = [...losses(), Date.now()]; store.write(LOSSES, JSON.stringify(all), session);
-    if (losses().length && all.length <= (requested === 'webgpu' ? 1 : 2)) { store.write('graphics-return', '1', session); location.reload(); return; }
+  const { lost, avoid, forget } = recovery({ key: 'graphics-losses', memory: 60_000, requested, backend: () => graphics?.backend ?? null, stopped(why, reload) {
+    if (failure) return; failure = why; console.warn(`Graphics lost: ${why}`);
+    if (reload) { location.reload(); return; }
     graphics?.close(); trouble = 'The graphics stopped working. Close other programs and try again.'; note(''); get('menu').hidden = get('retry').hidden = false;
-  }
+  } });
   // The rays of that pass follow the sun and the clouds of Ice Race, which stand elsewhere.
   PICTURE.rays = false;
   if (debug) for (const part of Object.keys(PICTURE) as (keyof typeof PICTURE)[]) if (query.get(part) === '0') PICTURE[part] = false;
-  const opening = openGraphics(get('view') as HTMLCanvasElement, requested, requested === 'auto' && losses().length >= 2 ? 'repeated-loss' : '');
+  const opening = openGraphics(get('view') as HTMLCanvasElement, requested, avoid);
 
   // The picture.
   let placed: { x: number; y: number; wide: number }[] = [], boxes: DOMRect[] = [], boxesDue = 0;
@@ -254,7 +251,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     // Someone who comes back is announced first: getting everything ready can keep the page busy for longer than the server keeps a bear.
     if (invited() && ticket(game.id, invited()!)) await Promise.race([welcome, new Promise((done) => setTimeout(done, 3000))]);
     note('Loading…'); const loading = loadModels(); loading.catch(() => {});
-    const g = graphics = await opening; void g.lost.then(lost); void g.fault.then((what) => { fault = what; if (frames < 3) lost(what); }); resize();
+    const g = graphics = await opening; void g.lost.then((why) => lost(why)); void g.fault.then((what) => { fault = what; if (frames < 3) lost(what); }); resize();
     const s = new Stage(g.renderer, (openLand && game.land.sun) || game.sun), m = await loading; await game.furnish(s, m);
     if (openLand) { note('Loading the landscape…'); const l = await openLand(new URL('content/package/', document.baseURI).href, { at: game.land.at, eyes: game.land.eyes, keep: game.land.keep, scale: g.backend === 'webgpu' ? 1 : 2 }); s.wide(l.root, camera); land = l.receipt; }
     s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.bursts.add(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6); };

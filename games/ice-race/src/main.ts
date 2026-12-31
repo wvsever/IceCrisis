@@ -26,6 +26,7 @@ import { ORDER } from './view/order.ts';
 import { PICTURE } from './view/picture.ts';
 import { prepare } from './view/prepare.ts';
 import { RaceCamera } from './view/race-camera.ts';
+import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
 import { openGraphics, type Graphics, type Requested } from './view/renderer.ts';
 import { settingOf } from './view/settings.ts';
 import { CLEAR } from './view/see-through.ts';
@@ -56,7 +57,7 @@ let graphics: Graphics | null = null, foam: Texture;
 /** A course with everything on it. Those that were built stay, so going back to one takes no time. */
 interface Stage { course: Course; world: World | SnowWorld; /** The same world, when it is raced on scooters. */ snow: SnowWorld | null; shoal: Pick<Shoal, 'root' | 'update'> | null; /** Whether the landscape can be drawn without a long wait. */ open: boolean; /** Whether all of it has been drawn. */ drawn: boolean }
 const stages = new Map<string, Stage>();
-let course: Course = COURSES[0]!, stage: Stage | null = null, frames = 0, failure = '', fault = '', leaving = false, missed: [string, boolean] | null = null, ended = false;
+let course: Course = COURSES[0]!, stage: Stage | null = null, frames = 0, failure = '', fault = '', ended = false;
 const views = new Map<number, Racer>(), looks = new Map<number, string>();
 
 let greeted = () => {};
@@ -123,34 +124,25 @@ const furry = !(query.has('debug') || captureMode) || query.get('fur') !== '0';
 if (query.has('debug') && query.get('clear') === '0') CLEAR.on = false;
 if (query.has('debug') || captureMode) for (const part of Object.keys(PICTURE) as (keyof typeof PICTURE)[]) if (query.get(part) === '0') PICTURE[part] = false;
 if (query.has('debug') || captureMode) for (const [part, what] of [['order', ORDER], ['kept', KEPT], ['together', TOGETHER]] as const) if (query.has(part)) what.on = query.get(part) !== '0';
-const LOSSES = 'ice-race:graphics', MEMORY = 10 * 60_000;
-/** When the graphics card was lost in this tab, as far as that still matters. */
-function losses(): number[] { try { const v = JSON.parse(sessionStorage.getItem(LOSSES) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } }
 /**
  * Drawing has stopped, the race has not. A reload brings everything back, and also the boat, as the server keeps it for two seconds.
- * The second time WebGPU is passed over; when WebGL 2 does not last either, the page stays as it is. `again`: a new attempt would go wrong in the same way.
+ * The second time WebGPU is passed over; when WebGL 2 does not last either, the page stays as it is.
  */
-function lost(why: string, again = false) {
+const { lost, avoid } = recovery({ key: 'ice-race:graphics', requested, backend: () => graphics?.backend ?? null, stopped(why, reload) {
   if (failure) return;
-  if (leaving) { missed ??= [why, again]; return; }
   failure = why; console.error(`Drawing has stopped. ${why}`);
-  const before = losses(), all = [...before, ...Array<number>(again ? 2 : 1).fill(Date.now())];
-  try { sessionStorage.setItem(LOSSES, JSON.stringify(all)); } catch { /* Then it cannot count, and must not reload. */ }
-  const counted = losses().length === all.length, other = requested === 'auto' && graphics?.backend === 'webgpu', hopeless = !other && (all.length > 2 || (all.length > 1 && (requested === 'webgpu' || again)));
   // A reload would take the boat away from another tab, or spoil a test picture.
-  if (counted && !hopeless && !ended && !captureMode) {
+  if (reload && !ended && !captureMode) {
     if (!connection && name.value) store.write('ice-race:name', cleanName(name.value));
     // Joining a race took these off the address.
     if (requested !== 'auto') { const url = new URL(location.href); url.searchParams.set('debug', ''); url.searchParams.set('backend', requested); history.replaceState(null, '', url); }
     return location.reload();
   }
   trouble = 'The graphics card has stopped drawing the race. Reload the page to try again.'; note(''); if (!drawn) quit();
-}
+} });
 /** Someone who cannot see the race must not keep a place in it, least of all as the host. */
 function quit() { join.disabled = true; connection?.close(); }
-// A page that closes also loses its graphics card.
-addEventListener('pagehide', () => { leaving = true; }); addEventListener('pageshow', () => { leaving = false; if (missed) lost(...missed); });
-const opening = openGraphics(get<HTMLCanvasElement>('view'), requested, losses().length > 1 ? 'repeated-loss' : '');
+const opening = openGraphics(get<HTMLCanvasElement>('view'), requested, avoid);
 opening.catch(() => { /* Handled where it is awaited. */ });
 
 // ---- Keys ----
