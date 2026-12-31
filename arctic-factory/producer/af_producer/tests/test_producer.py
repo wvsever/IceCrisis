@@ -10,10 +10,11 @@ import struct
 import sys
 import tempfile
 import unittest
+import zlib
 
 import numpy as np
 
-from af_producer import __main__ as cli, build as b, glacier, lod, shore
+from af_producer import __main__ as cli, build as b, erosion, glacier, lod, shore
 from af_producer.fields import facets
 from af_producer.glb import GlbError, read_glb, validate, write_glb
 from af_producer.mesh import Mesh, edge_use, signed_volume, unit
@@ -28,6 +29,18 @@ def tree_hashes(root):
                 p = os.path.join(d, n)
                 out[os.path.relpath(p, root)] = hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
     return out
+
+
+def read_png(path):
+    """Bytes of a PNG written by encode_png as (H, W, bytes per pixel); 16-bit grey has its high byte first."""
+    data = pathlib.Path(path).read_bytes(); w, h, depth, colour = struct.unpack_from(">IIBB", data, 16)
+    k = {0: 2, 2: 3}[colour]; raw = np.frombuffer(zlib.decompress(data[data.index(b"IDAT") + 4:-16]), np.uint8).reshape(h, 1 + w * k)
+    assert depth == (16 if colour == 0 else 8)
+    out = np.zeros((h, w * k), np.uint8)
+    for r in range(h):                                       # filters 1 (left) and 2 (up) are the only ones used
+        line = raw[r, 1:]
+        out[r] = line + out[r - 1] if raw[r, 0] == 2 and r else line if raw[r, 0] == 2 else np.cumsum(line.reshape(w, k), 0, np.uint8).ravel()
+    return out.reshape(h, w, k)
 
 
 def simple_mesh(name="AF-TERRAIN-001/tile_00_00/lod0"):
@@ -195,6 +208,34 @@ class Landscape(Fixture):
         p = self.terrain.positions()[20:-20:7, 20:-20:7].reshape(-1, 3)
         e = np.abs(self.terrain.height_at(p[:, 0], p[:, 2]) - p[:, 1])
         self.assertLess(np.percentile(e, 99), .5)
+
+    def test_snow_map_lies_on_the_ground(self):
+        """Read back as a browser would: the height belongs to its texel, and the tide keeps the shore bare."""
+        info = self.info[b.TERRAIN]["snowMap"]; g = info["ground"]; n, m = info["size"], g["size"]
+        self.assertEqual((n, m), (self.terrain.n, self.terrain.n // 2))
+        rgb, snow = (read_png(os.path.join(self.out, k["path"])) for k in (g, info))
+        y = g["lowestMetres"] + g["stepMetres"] * (256.0 * rgb[..., 0] + rgb[..., 1])
+        c = (np.arange(m) + .5) * info["extentMetres"] / m
+        ground = self.terrain.height_at(info["origin"][0] + c[None], info["origin"][1] + c[:, None])
+        e = np.median(np.abs(y - ground))                                                # texels are 62 m wide here
+        for axis in (0, 1):                                                              # one texel off would be far worse
+            self.assertLess(4 * e, np.median(np.abs(y - np.roll(ground, 1, axis))))
+        cover = snow[..., 0].reshape(m, 2, m, 2).mean((1, 3)) / 255
+        self.assertLess(cover[(y > 0) & (y < 1)].mean(), .4)
+        self.assertGreater(cover[self.terrain.masks[1::2, 1::2, 3] > 90].mean(), .9)     # the plateau ice cap is white
+
+    def test_avalanches_gather_in_a_gully_and_stop_below_it(self):
+        z, x = np.mgrid[0:80, 0:41].astype(np.float32) * 10
+        h = np.maximum(700 - 1.5 * z, 0) + np.minimum(np.abs(x - 200), 60) * .8
+        flow = erosion.avalanche(h, 10.0, 60)
+        self.assertGreater(flow[35, 20], 4 * flow[35, 5])                                # gully against open slope
+        self.assertGreater(flow[48:52, 20].max(), 1); self.assertLess(flow[70, 20], .01)  # a cone, and an end to it
+
+    def test_couloirs_only_remove_ground_and_follow_the_drainage(self):
+        z, x = np.mgrid[0:60, 0:60].astype(np.float32) * 15
+        h = 1500 - 1.5 * z; area = np.full_like(h, 900); area[:, 30] = 1e5
+        cut = erosion.couloirs(h, 15.0, area)
+        self.assertGreaterEqual(cut.min(), 0); self.assertGreater(cut[30, 30], 30); self.assertEqual(cut[30, 5], 0)
 
     def test_extent(self):
         lo, hi = self.info[b.TERRAIN]["bounds"]

@@ -11,6 +11,7 @@ from .glb import write_glb, validate, read_glb
 from .lod import GridLod, measured_error
 from .mesh import Mesh
 from .materials_data import MATERIALS
+from .materials_png import encode_png
 from .terrain import (PROFILES, SEED, SIZE, TILES, X0, X1, Z0, Z1, TERMINUS_Z, build_terrain,
                       centreline)
 from . import glacier as gl, seaice as si, shore as sh
@@ -126,9 +127,8 @@ def anchors(t):
 def terrain_lod(t, profile):
     p = t.positions()
     g = GridLod(p, profile.n // TILES)
-    mask = t.masks[..., :3].astype(F) * np.array([4.0, 1.5, 2.5], F) / 255
-    snow = t.masks[..., :1].astype(F) / 255                    # a change over 1/2 and 1/1.45 of the range keeps a vertex
-    return g.build(profile.lod_errors, _terrain_weight(t, None), mask, coarse=[snow * F(k * e) for k, e in zip((2.0, 1.45), profile.lod_errors[1:])])
+    # Snow needs no vertices of its own: it comes from the snow map at every level.
+    return g.build(profile.lod_errors, _terrain_weight(t, None), t.masks[..., 1:3].astype(F) * np.array([1.5, 2.5], F) / 255)
 
 
 def grid_level(g, level, asset, part, material, masks, uv, normals, errors):
@@ -160,6 +160,20 @@ def _emit(out, asset, stem, levels):
                       "triangles": sum(len(m.indices) for m in meshes),
                       "geometricErrorMetres": max(m.extras["geometricErrorMetres"] for m in meshes)})
     return files
+
+
+def _emit_snow(out, t):
+    """The snow field as a grey PNG and the ground it lies on: columns run along +X, rows along +Z."""
+    def put(name, pixels):
+        data = encode_png(pixels); path = f"{TERRAIN}/{name}.png"
+        with open(os.path.join(out, path), "wb") as f:
+            f.write(data)
+        return {"path": path, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "size": pixels.shape[0]}
+    low, step = -400.0, 1 / 16                                # browsers decode PNG to eight bits, so two channels hold the height
+    q = np.clip((t.ground - F(low)) / F(step) + F(.5), 0, 65535).astype(np.uint16)
+    height = np.stack([q >> 8, q & 255, np.zeros_like(q)], -1).astype(np.uint8)
+    return {**put("snow", t.snow.astype(np.uint16) << 8), "origin": [X0, Z0], "extentMetres": SIZE, "edge": .5,
+            "ground": {**put("ground", height), "lowestMetres": low, "stepMetres": step, "encoding": "metres = lowest + step * (256 R + G)"}}
 
 
 def _bounds(levels):
@@ -236,7 +250,7 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS):
         files = _emit(out, TERRAIN, "terrain", levels); clock("terrain.write")
         w = channel_widths(t); zs = np.arange(1000, -11001, -100.0)
         widths = w[:, 2] - w[:, 1]
-        info = {**base, "assetId": TERRAIN, "files": files, "bounds": _bounds(levels),
+        info = {**base, "assetId": TERRAIN, "files": files, "snowMap": _emit_snow(out, t), "bounds": _bounds(levels),
                 "extent": {"x": [X0, X1], "z": [Z0, Z1]}, "workingGridMetres": t.d,
                 "tileGrid": {"columns": TILES, "rows": TILES, "tileMetres": SIZE / TILES, "origin": [X0, Z0],
                              "naming": "tile_<ix>_<iz>, ix towards +X, iz towards +Z"},
@@ -246,7 +260,7 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS):
                                "waterDepthOnCentrelineMetres": round(float(min(
                                    -t.height_at(centreline(z), z) for z in range(-6900, 1000, 50))), 2),
                                "channelSamples": [[float(a), float(b), float(c)] for a, b, c in w[::4]]},
-                "maskChannels": {"R": "snow cover", "G": "ambient occlusion", "B": "wetness/shore", "A": "relative light path in ice: 0 bare rock and debris, about 0.4 the weathered ice cap"},
+                "maskChannels": {"R": "coarse snow cover for tools; the runtime uses snowMap", "G": "ambient occlusion", "B": "wetness/shore", "A": "relative light path in ice: 0 bare rock and debris, about 0.4 the weathered ice cap"},
                 "openBoundaries": "Outer edges of the 12 km square are open; no skirts are needed between tiles."}
         _write_json(os.path.join(out, TERRAIN, "terrain.json"), info); result[TERRAIN] = info
         del g, levels, n; clock("terrain.metadata")

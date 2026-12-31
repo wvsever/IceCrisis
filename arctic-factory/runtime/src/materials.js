@@ -2,12 +2,12 @@
 // on cliffs and across tiles, LODs and instances, so nothing here depends on UV layout.
 import { STRUCTURE_MATERIAL, createStructureMaterial } from './structure.js';
 import {
-  DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshSSSNodeMaterial, MeshStandardNodeMaterial,
-  NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture,
+  DataTexture, DataUtils, DoubleSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshSSSNodeMaterial, MeshStandardNodeMaterial,
+  NoColorSpace, RedFormat, RepeatWrapping, SRGBColorSpace, Texture, UnsignedByteType,
 } from 'three/webgpu';
 import {
-  abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, floor, fract, mix, normalWorldGeometry, normalize,
-  positionWorld, pow, saturate, smoothstep, texture, vec2, vec3,
+  abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, exp, float, floor, fract, fwidth, log2, mix, normalWorldGeometry, normalize,
+  positionWorld, pow, saturate, screenSize, smoothstep, texture, vec2, vec3,
 } from 'three/tsl';
 
 export const MATERIAL_NAMES = ['af-rock', 'af-snow', 'af-sea-ice', 'af-glacial-ice'];
@@ -20,6 +20,8 @@ export const SCALAR_DEFAULTS = {
 const DETILE_DEFAULTS = { blendMetres: 9, blendWidth: 0.25, offset: [0.37, 0.61], rotationDegrees: 7, scale: 0.73 };
 // Light meanders between bubbles, so its path is longer than the thickness. Path at mask A = 1; artistic estimate.
 const ICE_PATH_METRES = 9;
+// Metres between samples and number of samples for finding the ground that a line of sight meets, see groundCover().
+const SIGHT_STEP = 10, SIGHT_TAPS = 12;
 // Mean linear albedo of the rock tile set, about which the larger octaves modulate. See `measured` in materials.json.
 const ROCK_MEAN = [0.181, 0.173, 0.162], ROCK_BASE = [0.166, 0.168, 0.170];
 
@@ -72,6 +74,37 @@ export async function createTexture(bytes, srgb, name, anisotropy = 1) {
   return t;
 }
 
+/** Raw RGBA bytes of a square PNG. */
+async function readPixels(bytes, size, name) {
+  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  if (image.width !== size || image.height !== size) throw new Error(`${name} is ${image.width}x${image.height}, not ${size}`);
+  const context = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
+  context.drawImage(image, 0, 0); image.close();
+  return context.getImageData(0, 0, size, size).data;
+}
+
+/**
+ * Snow of a terrain, from `snowMap` in terrain.json: snow.png holds one grey value per spot of ground, 0.5 at the edge of the
+ * cover; ground.png the height of that ground. One channel each, a quarter of the memory of RGBA. Row 0 is the smallest z.
+ */
+export async function createSnowField(map, snowBytes, groundBytes, anisotropy = 1) {
+  const { size, origin, extentMetres, ground } = map;
+  if (!(extentMetres > 0) || origin?.length !== 2 || !origin.every(Number.isFinite) || !(ground?.stepMetres > 0)) throw new Error('Snow map: origin, extent or ground');
+  const make = (data, side, type, name) => {
+    const t = new DataTexture(data, side, side, RedFormat, type);
+    t.name = name; t.unpackAlignment = 1; t.colorSpace = NoColorSpace; t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true;
+    return t;
+  };
+  const grey = await readPixels(snowBytes, size, 'Snow map'), snow = new Uint8Array(size * size);
+  for (let i = 0; i < snow.length; i++) snow[i] = grey[i * 4];
+  // Half floats resolve half a metre at 1000, so heights are kept relative to the middle of the relief.
+  const high = await readPixels(groundBytes, ground.size, 'Ground map'), height = new Uint16Array(ground.size ** 2), datum = 800;
+  for (let i = 0; i < height.length; i++) height[i] = DataUtils.toHalfFloat(ground.lowestMetres + ground.stepMetres * (256 * high[i * 4] + high[i * 4 + 1]) - datum);
+  const field = make(snow, size, UnsignedByteType, 'snow-field');
+  field.anisotropy = anisotropy; field.minFilter = LinearMipmapLinearFilter; field.generateMipmaps = true;
+  return { snow: field, ground: make(height, ground.size, HalfFloatType, 'snow-ground'), datum, origin, extentMetres };
+}
+
 const viewDistance = positionWorld.sub(cameraPosition).length();
 
 const unpack = t => t.xy.mul(2).sub(1);
@@ -84,9 +117,10 @@ const toView = n => normalize(cameraViewMatrix.transformDirection(normalize(n)))
  * stones and flakes: createCellTexture() maps of loose blocks and of broken ice.
  * shadowPosition: world position used for shadow lookups, see shadowReceiver() in shadows.js.
  * structures: createSurfaceTextures() arrays, only for scenes with structures.
+ * snowField: createSnowField() of the scene's terrain. Without one, rock takes its snow from the vertex mask.
  * Geometry must carry `_afmask` (R snow, G ambient occlusion, B wetness, A relative light path in ice).
  */
-export function createMaterials(specs, textures, { noise, stones, flakes, structures = null }, { shadowPosition = positionWorld } = {}) {
+export function createMaterials(specs, textures, { noise, stones, flakes, structures = null, snowField = null }, { shadowPosition = positionWorld } = {}) {
   const mask = attribute('_afmask', 'vec4');
   const N = normalWorldGeometry;
   /**
@@ -190,6 +224,40 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     return smoothstep(soft.negate(), soft, amount).mul(smoothstep(soft.negate(), soft, lie)).mul(mask.b.mul(1.4).oneMinus().saturate()).toVar();
   };
 
+  /**
+   * Snow on terrain, from the snow field. Neither vertices nor their normals decide it, because both change with the level of
+   * detail: only the place on the ground does. A coarse level lies metres beside the true surface, so follow the line of sight
+   * to where it meets the ground map. Seen from above the noise is round; on a face it runs down in thin streaks.
+   */
+  const groundCover = ({ edge = float(0), relief = float(0), normal = N } = {}) => {
+    if (!snowField) return snowCover(0.6, { edge, relief, normal });
+    const at = q => q.xz.sub(vec2(...snowField.origin)).div(snowField.extentMetres);
+    const above = q => q.y.sub(texture(snowField.ground, at(q)).level(0).r).sub(snowField.datum);
+    // Samples along the line of sight lie at fixed distances from the eye, the same ones whatever surface was drawn, and the
+    // first crossing counts: a rib that a coarse level has cut off still hides the gully behind it.
+    const view = positionWorld.sub(cameraPosition).div(viewDistance).toVar(), start = floor(viewDistance.div(SIGHT_STEP)).sub(SIGHT_TAPS >> 1).toVar();
+    const gaps = Array.from({ length: SIGHT_TAPS + 1 }, (_, i) => above(cameraPosition.add(view.mul(start.add(i).mul(SIGHT_STEP)))).toVar());
+    const crossing = gaps.slice(1).reduceRight((next, gap, i) => gaps[i].greaterThan(0).and(gap.lessThanEqual(0))
+      .select(start.add(i).add(gaps[i].div(gaps[i].sub(gap).max(1e-3))).mul(SIGHT_STEP), next), viewDistance);
+    // Close by, snow must sit on the stones that are really drawn.
+    const p = cameraPosition.add(view.mul(mix(viewDistance, crossing, smoothstep(300, 700, viewDistance)))).toVar();
+    // Size of a pixel out there, metres. It picks the mip levels, because p jumps from pixel to pixel at the edge of a rib.
+    const pixel = viewDistance.mul(2).div(cameraProjectionMatrix.element(1).y.mul(screenSize.y)).toVar();
+    const tap = (map, uv, metres) => texture(map, uv).level(log2(pixel.mul(map.image.width / metres)).add(0.5).max(0));
+    const field = tap(snowField.snow, at(p), snowField.extentMetres).r;
+    const drift = tap(noise, p.xz.div(210), 210), grain = tap(noise, p.xz.div(47).add(0.4), 47);
+    const level = p.y.add(p.x.mul(0.11)).sub(p.z.mul(0.05)).add(drift.b.mul(34)).toVar(), bed = tap(noise, vec2(p.x.add(p.z).div(260), level.div(61)), 61); // beds dip and swell
+    const crumb = tap(noise, p.xz.div(11), 11).a.sub(0.5).mul(nearness(700, 2600));
+    const ragged = drift.g.sub(0.5).mul(0.55).add(grain.r.sub(0.5).mul(0.95)).add(bed.b.sub(0.5).mul(1.1)).add(crumb);
+    // Cracks and small ledges hold snow: close by those of the rock as drawn, before the first change of level those of the same
+    // tile set laid along the ground map.
+    const { tileMetres } = specs.get('af-rock'), wall = vec2(p.x.add(p.z).mul(0.75), level), near = nearness(400, 780);
+    const ledges = [5.3, 23].map(k => tap(textures.get('af-rock').normal, wall.div(tileMetres * k).add(1 / k), tileMetres * k).g.sub(0.5).mul(2)).reduce((x, y) => x.add(y));
+    const held = mix(ledges.mul(0.6), edge.mul(0.8).add(relief.mul(0.6)).add(normal.y.sub(0.45).min(0).mul(nearness(250, 700)).mul(1.2)), near);
+    const amount = field.sub(0.5).mul(1.5).add(ragged).add(held).toVar(), soft = fwidth(amount).mul(0.7).clamp(0.03, 0.3);
+    return smoothstep(soft.negate(), soft, amount).mul(mask.b.mul(1.4).oneMinus().saturate()).toVar();
+  };
+
   const wetten = (s, color = s.color) => {
     const wet = saturate(mask.b), k = s.spec.scalars;
     return { color: color.mul(mix(float(1), float(k.wetAlbedoScale), wet)), roughness: mix(s.roughness, float(k.wetRoughness), wet) };
@@ -284,7 +352,7 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     const layered = s.color.mul(strata.mul(1.3).add(1)).mul(stain.add(1)).mul(hue).mul(mix(0.42, 1.04, s.ao));
     const wet = wetten(s, layered), snow = snowSurface();
     const lifted = normalize(normal.add(s.bump)).toVar();
-    const cover = snowCover(0.6, { edge: s.ao.sub(0.85).mul(-0.5), relief: lifted.y.sub(normal.y).mul(0.55), normal: mix(N, normal, 0.6) });
+    const cover = groundCover({ edge: s.ao.sub(0.85).mul(-0.5), relief: lifted.y.sub(normal.y).mul(0.55), normal: mix(N, normal, 0.6) });
     return finish(new MeshStandardNodeMaterial({ name: 'af-rock' }), {
       color: mix(wet.color, snow.color, cover), roughness: mix(wet.roughness, snow.roughness, cover),
       normal: normalize(mix(normal, N, cover.mul(0.8))), bump: mix(s.bump, snow.bump, cover), ao: mask.g.mul(mix(s.ao, float(1), cover)),

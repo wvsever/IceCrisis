@@ -6,7 +6,7 @@ import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { BackendError, gpuIdle, startRenderer } from './backend.js';
 import { normalizeLighting } from './lighting.js';
 import { chooseLevel, distanceToBox, parseLodNode, summarizeLods } from './lod.js';
-import { MATERIAL_NAMES, createMaterials, createTexture, normalizeMaterials } from './materials.js';
+import { MATERIAL_NAMES, createMaterials, createSnowField, createTexture, normalizeMaterials } from './materials.js';
 import { createCellTexture, createNoiseTexture, createWaveTexture } from './noise.js';
 import { STRUCTURE_MATERIAL, createSurfaceTextures, normalizeSurfaces } from './structure.js';
 import { createSun, shadowReceiver } from './shadows.js';
@@ -105,7 +105,19 @@ export async function createRuntime(pkg, options) {
         }, anisotropy);
         owned.textures.push(...Object.values(structures));
       }
-      owned.materials = createMaterials(specs, maps, { noise, stones, flakes, structures }, { shadowPosition: shadowReceiver(sun.shadow) });
+      const snowMaps = file('metadata').map(([a, f]) => [a, pkg.json(f.bytes).snowMap]).filter(([, map]) => map);
+      if (snowMaps.length > 1) throw new Error(`Expected at most one snow map, found ${snowMaps.length}`);
+      let snowField = null;
+      for (const [a, map] of snowMaps) {
+        const read = record => {
+          const f = a.files.get(record?.path?.slice(a.descriptor.assetId.length + 1));
+          if (!f) throw new Error(`Snow map ${record?.path} is not in ${a.descriptor.assetId}`);
+          return f.bytes;
+        };
+        snowField = await createSnowField(map, read(map), read(map.ground), anisotropy);
+        owned.textures.push(snowField.snow, snowField.ground);
+      }
+      owned.materials = createMaterials(specs, maps, { noise, stones, flakes, structures, snowField }, { shadowPosition: shadowReceiver(sun.shadow) });
     });
 
     // Geometry: <assetId>/<part> -> level -> { mesh, error, box }

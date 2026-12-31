@@ -25,15 +25,17 @@ Run these from `producer/`. The build needs only NumPy and refuses an `--out` in
 | `mesh.py`, `glb.py` | `Mesh`, `write_glb`, `read_glb`, `validate` |
 | `build.py` | `build(profile, seed, out, assets)`, metadata, anchors, timings |
 
-Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file (`terrain.json`, `glacier.json`, `seaice.json`). `timings.json` holds measured stage times and peak RSS; it is the only output that differs between runs.
+Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file (`terrain.json`, `glacier.json`, `seaice.json`); the terrain adds `snow.png` and `ground.png`. `timings.json` holds measured stage times and peak RSS; it is the only output that differs between runs.
 
 - **Terrain:** 12 x 12 tiles of 1 km, cut from a 3.9 m working grid. Triangles concentrate on cliffs near the channel; ground that cannot be seen from the water is coarser. Ledges are shifted sideways, so `heightAt` undoes that shift and is approximate under overhangs. The outer edges are open.
 - **Borders:** all levels of a tile share its LOD0 border vertices, normals and masks. Any mix of levels closes without skirts.
-- **LOD error:** `geometricErrorMetres` is the largest exact distance from an LOD0 vertex, boulders included, to the triangles of the coarser surface, per tile. Coarser levels also keep vertices where snow cover changes, so patches survive a switch. Floe errors compare equal surface parameters, which can only overstate them.
+- **LOD error:** `geometricErrorMetres` is the largest exact distance from an LOD0 vertex, boulders included, to the triangles of the coarser surface, per tile. Floe errors compare equal surface parameters, which can only overstate them.
 - **Rock structure:** bed thickness, dip, faults and lateral pinch-out all vary, and chutes cut through the ledges. `fields.facets` breaks faces into blocks with sharp joints and drops stones of 15 to 34 m spacing on the aprons. The 3.9 m grid cannot hold smaller blocks; the runtime material adds them.
-- **LOD0 budget:** detail is weighted towards ground below about 260 m beside the channel. The full profile's GLBs total 41.2 MB.
+- **LOD0 budget:** detail is weighted towards ground below about 260 m beside the channel. The full profile's GLBs total 41.5 MB.
+- **High relief:** above 130 m, fading in up to 330 m, wall drainage cuts branching couloirs between buttresses, single horns lose their tips and one broken massif closes the valley head. Ground below 130 m does not change with any of this.
+- **Snow map:** `snow.png` is one snow field for the whole terrain, 3.9 m a texel, 0.5 at the edge of the cover. It holds snow on ledges and gentle ground, lets it slide off steep faces into gullies, couloirs and cones, and lets wind from -X scour crests and fill lee sides. `ground.png` is the height under it. `snowMap` in `terrain.json` gives the scale. No level of detail affects either. Both files total 9 MB; `snow.png` is 16-bit grey with an empty low byte.
 - **Foreshore:** within 115 m of the first three shore landings LOD0 is split to edges of about 1.9 m and broken into tilted blocks, fading out at 175 m. Coarser levels split only the shared border edges, so any mix still closes. Boulders of 0.4 to 7.5 m are closed 48-triangle solids merged into the LOD0 tile meshes, on shores, fans and scree. `heightAt` and the anchors ignore both.
-- **Terrain masks:** A is 0 on rock and scree and 0.4 on the crusted plateau ice cap.
+- **Terrain masks:** R is a coarse snow cover for tools and boulder placement; the runtime draws the snow map. A is 0 on rock and scree and 0.4 on the crusted plateau ice cap.
 - **Glacier:** fracture spacing is uneven and rows are staggered; seracs tilt, lean or have collapsed, and the face carries flutes and fracture facets.
 - **Glacier masks:** A is the relative path of light in the ice: about 0.4 on weathered crust, up to 1 in fresh breaks and deep crevasses, below 0.3 on debris. Moraines are separate ribbons along the flow with low snow (R) and darkened occlusion (G).
 - **Floe placement:** rotate by yaw about +Y, scale uniformly, then translate to (x, 0, z). No floe enters the 85 m either side of the centreline.
