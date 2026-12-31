@@ -52,10 +52,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # Use the immutable main base of this PR, not executable request-branch code.
+      # Test the exact PR adapter in a read-only job; all resolved data and
+      # ancestry come from a separate immutable main checkout, never a request branch.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: |
+            remote-factory/adapters
+            remote-factory/contracts
+            games/arctic-leap/game
+            games/arctic-leap/factory
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted-main
           fetch-depth: 0
           persist-credentials: false
           sparse-checkout: |
@@ -69,21 +81,23 @@ jobs:
       - name: Resolve actual registered Frost DEV against trusted main
         env:
           TRUSTED_MAIN: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$TRUSTED_MAIN"
+          test "$(git -C trusted-main rev-parse HEAD)" = "$TRUSTED_MAIN"
+          test "$(git -C candidate rev-parse HEAD)" = "$EXPECTED_HEAD"
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import { appendFileSync } from 'node:fs';
           import { execFileSync } from 'node:child_process';
-          import { resolveCapture } from './remote-factory/adapters/visual-capture.mjs';
+          import { resolveCaptureAgainstCheckout } from './candidate/remote-factory/adapters/visual-capture.mjs';
           const main=process.env.TRUSTED_MAIN;
           const path='games/arctic-leap/development/assets/polar-bear-cub/manifest.json';
-          const pointer=JSON.parse(execFileSync('git',['show',main+':'+path],{encoding:'utf8'}));
+          const pointer=JSON.parse(execFileSync('git',['-C','trusted-main','show',main+':'+path],{encoding:'utf8'}));
           assert.match(pointer.revision,/^[a-f0-9]{64}$/);
           const request={operation:'visual.capture',baseCommit:main,parameters:{
             game:'arctic-leap',stage:'DEV',model:'frost',backend:'both',profile:'adult-dev-initial'}};
-          const result=resolveCapture(request,main);
+          const result=resolveCaptureAgainstCheckout(request,main,'trusted-main');
           assert.equal(result.resolved.gameCommit,main);
           assert.equal(result.resolved.selectionCommit,main);
           assert.equal(result.resolved.revision,pointer.revision);
@@ -94,7 +108,7 @@ jobs:
           assert.deepEqual(result.inputs,{model_stage:'DEV',profile:'comprehensive',
             catalogue_slice:'adult-dev-initial',backend:'both',build_run:'off',resource_report:false,
             commit:main,model_revision:pointer.revision,model_selection_commit:main});
-          const witness={schemaVersion:1,status:'VERIFIED_REGISTERED_BYTES_ONLY',...result,
+          const witness={schemaVersion:1,status:'VERIFIED_REGISTERED_BYTES_ONLY',adapterHead:process.env.EXPECTED_HEAD,trustedMain:main,...result,
             execution:'NOT_DISPATCHED',visualInspection:'NOT_ATTESTED',productionApproval:'NOT_GRANTED'};
           console.log(JSON.stringify(witness,null,2));
           appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Registered Frost byte readback (no browser execution)\n\n'+
