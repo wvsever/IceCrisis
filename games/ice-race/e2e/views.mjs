@@ -1,5 +1,9 @@
 /** The fixed cameras of the scenery pictures. The speed check uses the same ones, so a slow view can be looked at. */
-import { courseOf } from '../src/sim/courses.ts';
+import { COURSES, courseOf, tryOut } from '../src/sim/courses.ts';
+
+tryOut();
+/** The names of all courses, for the option --course. Trials need a build that has them, see the README. */
+export const courses = COURSES.map((c) => c.id);
 
 /** The size of every picture, and the time in the world at which it is taken. */
 export const width = 1920, height = 1080, time = 12;
@@ -10,7 +14,22 @@ export function viewsOf(course) {
   const point = (fraction, offset, y) => { const p = pointAt(fraction * LENGTH, offset); return [p.x, y, p.z]; };
   const shore = (fraction, side, inland) => side * (bank(fraction * LENGTH, side).edge + inland);
   // Locations are in track fractions and offsets: camera, offset, height, what it looks at, offset, height, field of view.
-  const cases = course === 'harbour' ? [
+  const cases = course === 'passage' ? [
+    ['01-start', .965, 0, 3.5, .08, 0, 7, 62],
+    ['02-stern', .04, -7, 3.5, .09, -2, 9, 66],
+    ['03-along-the-side', .1, 16, 3.5, .17, 15, 6, 68],
+    ['04-ahead-of-the-bow', .235, 9, 4, .19, 0, 9, 62],
+    ['05-into-the-passage', .3, 0, 3.5, .345, 0, 1.5, 68],
+    ['06-drifting-floe', .372, -4, 3, .39, 1, .5, 62],
+    ['07-first-bend', .43, 0, 3.5, .48, 0, 1.5, 68],
+    ['08-ramp', .525, -3, 3, .548, 2, 1, 64],
+    ['09-far-end', .575, 0, 3.5, .62, 0, 2, 68],
+    ['10-ship-across-the-ice', .71, -6, 4, .14, 0, 8, 50],
+    ['11-towards-the-night', .765, 0, 3.5, .82, 0, 5, 68],
+    ['12-last-bend', .88, 0, 3.5, .93, 0, 2, 66],
+    ['13-above', .99, -10, 46, .16, 0, 0, 60],
+    ['14-sky-behind', .13, -18, 4, .02, -10, 22, 74],
+  ] : course === 'harbour' ? [
     ['01-start', .955, 0, 3.5, .02, 0, 4, 64],
     ['02-village', .985, -9, 5, .03, shore(.03,1,20), 4, 66],
     ['03-freight-quay', .015, 8, 4, .05, shore(.05,-1,6), 3, 60],
