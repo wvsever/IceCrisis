@@ -4,7 +4,7 @@
 import { ACESFilmicToneMapping, Bone, BufferAttribute, DirectionalLight, HemisphereLight, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene, Skeleton, SkinnedMesh, SphereGeometry, WebGLRenderer } from 'three';
 import { Fur } from '../../src/rendering/fur.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
-import { STRAND_TEXELS } from '../../src/rendering/fur-strands.ts';
+import { STRAND_TEXELS } from '../../../../../arctic-engine/creatures/strands.ts';
 
 const parameters = new URLSearchParams(location.search);
 const quality = QUALITY[parameters.get('quality')] ?? QUALITY.medium;

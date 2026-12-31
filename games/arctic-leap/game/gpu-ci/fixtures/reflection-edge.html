@@ -5,7 +5,7 @@ import { Mesh, OrthographicCamera, PlaneGeometry, Scene, Vector2 } from 'three';
 import { MeshBasicNodeMaterial, RenderTarget } from 'three/webgpu';
 import { uniform, vec3 } from 'three/tsl';
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
-import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { reflectionEdgeCoverageNode, reflectionEdgeWidth, reflectionFilterNode } from '../../src/rendering/ocean-node.ts';
 
 async function run() {

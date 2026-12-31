@@ -1,7 +1,7 @@
 import { Vector3, type Object3D } from 'three';
 import { toLocal, type FloePose } from '../simulation/course';
 import type { BearAnimationSnapshot } from './animation';
-import type { Weathering } from './fur-weather';
+import type { Weathering } from '../../../../../arctic-engine/creatures/fur-weather.ts';
 
 export const ANIMATION_LANDMARKS = ['head','neck1','neck2','chest','pelvis','jaw',
   ...['L','R'].flatMap(side => ['upperarm','forearm','paw','fingers','thigh','shin','foot','toes'].map(name => name+'.'+side))];
