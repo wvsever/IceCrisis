@@ -3,16 +3,34 @@
  * reach down to the real ground, and no two are the same. Houses near each other are merged, so a village costs one draw for each material.
  */
 import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Vector3, type Material, type Texture } from 'three';
-import { attribute, vec3 } from 'three/tsl';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { rooted, weathered, type WearLook } from './weathered.ts';
+import { attribute, max, vec3 } from 'three/tsl';
+import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { weathered } from './weathered.ts';
 
 /** 'painted-wood' also holds the snow that lies on a house, 'sheet' is corrugated roofing, and 'plain' is what is too small to show wear from a boat. */
 const SKINS = ['painted-wood', 'timber', 'masonry', 'roof', 'sheet', 'plain', 'glass'] as const;
 type Skin = (typeof SKINS)[number];
 type Point = readonly [number, number, number];
-interface Part { at: number[]; normal: number[]; colour: number[]; index: number[] }
+/** Numbers that grow without being copied one by one. */
+class Row<T extends Float32Array | Uint32Array> {
+  list: T; size = 0;
+  constructor(list: T) { this.list = list; }
+  room(more: number): T { const need = this.size + more; if (need > this.list.length) { const old = this.list; this.list = new (old.constructor as new (n: number) => T)(Math.max(need, old.length * 2)); this.list.set(old.subarray(0, this.size)); } this.size = need; return this.list; }
+  /** From this place on, without a copy. */
+  from(n: number) { return this.list.subarray(n, this.size) as T; }
+}
+const row = () => new Row(new Float32Array(1 << 12));
+/**
+ * What is made of one thing. `spot`, `piece` and `span` are what `rooted` of weathered.ts would find for the wear; a test compares the two.
+ * Here the pieces are known while they are built, `cuts` says where each one starts and which way a long one runs, so nobody has to look for them.
+ */
+class Part {
+  readonly at = row(); readonly normal = row(); readonly colour = row(); readonly spot = row(); readonly piece = row(); readonly span = row(); readonly index = new Row(new Uint32Array(1 << 12));
+  /** Where the present house starts. */ begin = 0; cuts: { from: number; along: Point | null }[] = []; whole = false;
+  /** Two triangles for the four corners from `n` on. */
+  square(n: number) { const k = this.index.size, list = this.index.room(6); list[k] = list[k + 3] = n; list[k + 1] = n + 1; list[k + 2] = list[k + 4] = n + 2; list[k + 5] = n + 3; }
+  clear() { for (const r of [this.at, this.normal, this.colour, this.spot, this.piece, this.span, this.index]) r.size = 0; this.begin = 0; this.cuts = []; }
+}
 
 const TRIM = 0xd6d3c6, SNOW = 0xe4ecf2, WOOD = 0x6d5a45, GREY = 0x7b7264, IRON = 0x2b2f33, WARM = 0xffa53d;
 const clamp = (v: number) => Math.max(0, Math.min(1, v)), smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -21,16 +39,21 @@ const round = (e: number, r: number) => { const t = 1 - clamp(e / r); return Mat
 const paints = new Map<number, Color>(), paintOf = (hex: number) => { let c = paints.get(hex); if (!c) paints.set(hex, c = new Color(hex)); return c; };
 const dim = (hex: number, k: number) => { const f = (n: number) => Math.min(255, Math.round(((hex >> n) & 255) * k)) << n; return f(16) | f(8) | f(0); };
 /** A place in the frame `f`, turned by `turn` around the vertical. */
-const at = (f: Matrix4, x: number, y: number, z: number, turn = 0) => f.clone().multiply(new Matrix4().makeRotationY(turn).setPosition(x, y, z));
+const at = (f: Matrix4, x: number, y: number, z: number, turn = 0) => {
+  const g = f.clone(), m = g.elements, c = Math.cos(turn), s = Math.sin(turn);
+  for (let k = 0; k < 3; k++) { const a = m[k]!, b = m[k + 4]!, d = m[k + 8]!; m[k + 12]! += a * x + b * y + d * z; m[k] = a * c - d * s; m[k + 8] = a * s + d * c; } return g;
+};
 const OUT = -Math.PI / 2; // Turns the long side of a part, x, towards the front, z.
 
+/** The corners of a box, numbered by x, y and z as ones, twos and fours, for each side in the order Z z X x Y y. */
+const SIDES = [4, 5, 7, 6, 1, 0, 2, 3, 5, 1, 3, 7, 0, 4, 6, 2, 6, 7, 3, 2, 0, 1, 5, 4];
 /** Collects the parts of the houses of one neighbourhood. */
 class Kit {
-  /** What is finished, in the world. */
-  readonly done = new Map<Skin, BufferGeometry[]>(); triangles = 0;
-  private readonly parts = new Map<Skin, Part>();
+  readonly parts = new Map<Skin, Part>();
+  /** Snow is painted wood to the renderer, but it has no boards, so nobody has to look for them in it. */
+  private readonly snow = new Part();
   private home = new Matrix4(); private foot = 0; private shift = 0; private seed = 1;
-  private readonly p = [new Vector3(), new Vector3(), new Vector3(), new Vector3()]; private readonly n = new Vector3(); private readonly e = new Vector3(); private readonly q = new Vector3();
+  private readonly eight = new Float64Array(24); private readonly p = [new Vector3(), new Vector3(), new Vector3(), new Vector3()]; private readonly n = new Vector3(); private readonly e = new Vector3(); private readonly q = new Vector3();
   private readonly height: (x: number, z: number) => number;
   constructor(height: (x: number, z: number) => number) { this.height = height; }
 
@@ -41,33 +64,79 @@ class Kit {
   ground(f: Matrix4, x: number, z: number) { const p = this.q.set(x, 0, z).applyMatrix4(f).applyMatrix4(this.home); return this.height(p.x, p.z) - this.home.elements[13]!; }
   /** Where the wear of foundations and stairs starts. */
   stand(y: number) { this.foot = y; }
-  /** Moves what was built to its place, and gives every house boards and stains of its own. Returns its corners as the house sees them. */
+  /** Moves what was built to its place, and gives every house boards and stains of its own. */
   finish() {
-    const corners: Vector3[] = [];
-    for (const [skin, part] of this.parts) {
-      const g = new BufferGeometry(), set = (name: string, a: number[]) => g.setAttribute(name, new BufferAttribute(new Float32Array(a), 3)), foot = skin === 'timber' || skin === 'masonry' ? this.foot : 0;
-      set('position', part.at); set('normal', part.normal); set('color', part.colour); g.setIndex(part.index); this.triangles += part.index.length / 3;
-      for (let n = 0; n < part.at.length; n += 3) corners.push(new Vector3(part.at[n]!, part.at[n + 1]!, part.at[n + 2]!));
-      if (skin !== 'plain' && skin !== 'glass') rooted(g.translate(this.shift, -foot, this.shift)).translate(-this.shift, foot, -this.shift);
-      this.done.set(skin, [...(this.done.get(skin) ?? []), g.applyMatrix4(this.home)]);
+    const m = this.home.elements, a = m[0]!, c = m[2]!, d = m[8]!, x = m[12]!, y = m[13]!, z = m[14]!;
+    for (const [skin, part] of [...this.parts, ['painted-wood', this.snow] as const]) {
+      const at = part.at.from(part.begin * 3), normal = part.normal.from(part.begin * 3), many = at.length / 3; if (!many) continue;
+      if (skin !== 'plain' && skin !== 'glass') this.mark(part, at, skin === 'timber' || skin === 'masonry' ? this.foot : 0);
+      // A house only turns around the vertical, so there is no need for a whole matrix.
+      for (let n = 0; n < at.length; n += 3) { const u = at[n]!, w = at[n + 2]!, i = normal[n]!, j = normal[n + 2]!; at[n] = a * u + d * w + x; at[n + 1]! += y; at[n + 2] = c * u + a * w + z; normal[n] = a * i + d * j; normal[n + 2] = c * i + a * j; }
+      part.begin = part.at.size / 3; part.cuts = [];
     }
-    this.parts.clear(); return corners;
+  }
+  /** What the wear wants to know of each corner: its place, its place on its own piece with the longest side first, and how large the piece is. */
+  private mark(part: Part, at: Float32Array, foot: number) {
+    const many = at.length / 3, s0 = part.spot.size, p0 = part.piece.size, spot = part.spot.room(many * 3), piece = part.piece.room(many * 4), span = part.span.room(many * 4), shift = this.shift, cuts = part.cuts;
+    for (let n = 0; n < many * 3; n += 3) { spot[s0 + n] = at[n]! + shift; spot[s0 + n + 1] = at[n + 1]! - foot; spot[s0 + n + 2] = at[n + 2]! + shift; }
+    if (part === this.snow) { piece.fill(0, p0, p0 + many * 4); span.fill(1, p0, p0 + many * 4); return; }
+    for (let i = 0; i < cuts.length; i++) {
+      const { from, along } = cuts[i]!, first = s0 + (from - part.begin) * 3, last = s0 + ((i + 1 < cuts.length ? cuts[i + 1]!.from : part.at.size / 3) - part.begin) * 3;
+      // The three ways of the piece, those of the room unless it slants.
+      let ax = 1, ay = 0, az = 0, bx = 0, by = 1, bz = 0, cx = 0, cy = 0, cz = 1;
+      if (along) { [ax, ay, az] = along; const flat = Math.hypot(ax, az); bx = az / flat; by = 0; bz = -ax / flat; cx = ay * bz; cy = az * bx - ax * bz; cz = -ay * bx; }
+      let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9, c0 = 1e9, c1 = -1e9, top = -1e9;
+      for (let n = first; n < last; n += 3) { const x = spot[n]!, y = spot[n + 1]!, z = spot[n + 2]!, a = x * ax + y * ay + z * az, b = x * bx + y * by + z * bz, c = x * cx + y * cy + z * cz; if (a < a0) a0 = a; if (a > a1) a1 = a; if (b < b0) b0 = b; if (b > b1) b1 = b; if (c < c0) c0 = c; if (c > c1) c1 = c; if (y > top) top = y; }
+      const A = (a1 - a0) / 2, B = (b1 - b0) / 2, C = (c1 - c0) / 2, am = (a0 + a1) / 2, bm = (b0 + b1) / 2, cm = (c0 + c1) / 2;
+      // Which place each of them takes: the longest comes first.
+      const ap = (B > A ? 1 : 0) + (C > A ? 1 : 0), bp = (A >= B ? 1 : 0) + (C > B ? 1 : 0), cp = 3 - ap - bp, mid = (k: number) => (k === ap ? am : k === bp ? bm : cm), v = Math.sin(mid(0) * 12.9 + mid(1) * 78.2 + mid(2) * 37.7 + Math.max(A, B, C) * 53.1) * 43758.5453, own = Math.floor((v - Math.floor(v)) * 1024);
+      for (let n = first, o = p0 + ((first - s0) / 3) * 4; n < last; n += 3, o += 4) {
+        const x = spot[n]!, y = spot[n + 1]!, z = spot[n + 2]!; piece[o + ap] = x * ax + y * ay + z * az - am; piece[o + bp] = x * bx + y * by + z * bz - bm; piece[o + cp] = x * cx + y * cy + z * cz - cm; piece[o + 3] = own;
+        span[o + ap] = Math.max(A, 1e-3); span[o + bp] = Math.max(B, 1e-3); span[o + cp] = Math.max(C, 1e-3); span[o + 3] = top;
+      }
+    }
+  }
+  /** What is built in here belongs together, like the strips of a wall. `along` is the way it runs, if that is a slant. */
+  whole(skin: Skin, build: () => void, along: Point | null = null) { const g = this.part(skin); g.cuts.push({ from: g.at.size / 3, along }); g.whole = true; build(); g.whole = false; }
+  /** Everything that was built, one shape for each material. */
+  shapes(): [Skin, BufferGeometry][] {
+    const wood = this.part('painted-wood'), base = wood.at.size / 3; // The snow goes in with the wood.
+    for (const k of ['at', 'normal', 'colour', 'spot', 'piece', 'span'] as const) { const from = wood[k].size, add = this.snow[k].from(0); wood[k].room(add.length).set(add, from); }
+    { const from = wood.index.size, add = this.snow.index.from(0), list = wood.index.room(add.length); for (let n = 0; n < add.length; n++) list[from + n] = add[n]! + base; }
+    const made = [...this.parts].filter(([, part]) => part.at.size).map(([skin, part]): [Skin, BufferGeometry] => {
+      const g = new BufferGeometry(), set = (name: string, row: Row<Float32Array>, size: number) => g.setAttribute(name, new BufferAttribute(row.list.slice(0, row.size), size));
+      set('position', part.at, 3); set('normal', part.normal, 3); set('color', part.colour, 3); if (part.spot.size) { set('spot', part.spot, 3); set('piece', part.piece, 4); set('span', part.span, 4); }
+      return [skin, g.setIndex(new BufferAttribute(part.index.list.slice(0, part.index.size), 1))];
+    });
+    // The same room serves the next neighbourhood.
+    for (const part of [...this.parts.values(), this.snow]) part.clear(); return made;
   }
 
-  part(skin: Skin) { let g = this.parts.get(skin); if (!g) this.parts.set(skin, g = { at: [], normal: [], colour: [], index: [] }); return g; }
-  private vertex(g: Part, p: Vector3, n: Vector3, c: Color, k = 1) { g.at.push(p.x, p.y, p.z); g.normal.push(n.x, n.y, n.z); g.colour.push(c.r * k, c.g * k, c.b * k); }
+  part(skin: Skin) { let g = this.parts.get(skin); if (!g) this.parts.set(skin, g = new Part()); return g; }
   /** Four corners against the clock, seen from outside. */
   quad(skin: Skin, f: Matrix4, corners: readonly [Point, Point, Point, Point], colour: number) {
-    const g = this.part(skin), c = paintOf(colour), n = g.at.length / 3, p = this.p; corners.forEach((a, i) => p[i]!.set(a[0], a[1], a[2]).applyMatrix4(f));
-    this.n.copy(p[2]!).sub(p[0]!).cross(this.e.copy(p[3]!).sub(p[1]!)).normalize();
-    for (const a of p) this.vertex(g, a, this.n, c); g.index.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    const g = this.part(skin), c = paintOf(colour), from = g.at.size, n = from / 3, [p0, p1, p2, p3] = this.p as [Vector3, Vector3, Vector3, Vector3], at = g.at.room(12), normal = g.normal.room(12), paint = g.colour.room(12);
+    if (!g.whole) g.cuts.push({ from: n, along: null });
+    for (let i = 0; i < 4; i++) { const p = this.p[i]!, a = corners[i]!; p.set(a[0], a[1], a[2]).applyMatrix4(f); at[from + i * 3] = p.x; at[from + i * 3 + 1] = p.y; at[from + i * 3 + 2] = p.z; }
+    const m = this.n.subVectors(p2, p0).cross(this.e.subVectors(p3, p1)).normalize();
+    for (let i = from; i < from + 12; i += 3) { normal[i] = m.x; normal[i + 1] = m.y; normal[i + 2] = m.z; paint[i] = c.r; paint[i + 1] = c.g; paint[i + 2] = c.b; }
+    g.square(n);
   }
   /** A box from corner to corner. `leave` names sides that nobody can see: x X y Y z Z. */
   box(skin: Skin, f: Matrix4, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, colour: number, leave = '') {
-    const s = (side: string, a: Point, b: Point, c: Point, d: Point) => { if (!leave.includes(side)) this.quad(skin, f, [a, b, c, d], colour); };
-    s('Z', [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]); s('z', [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]);
-    s('X', [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]); s('x', [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]);
-    s('Y', [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]); s('y', [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]);
+    const g = this.part(skin), c = paintOf(colour), m = f.elements, w = this.eight, X = x1 - x0, Y = y1 - y0, Z = z1 - z0;
+    // A long thing that slants, like a rail beside stairs, has its grain along itself.
+    if (!g.whole) {
+      const a = Math.abs(X), b = Math.abs(Y), d = Math.abs(Z), k = a >= b && a >= d ? 0 : b >= d ? 4 : 8, l = Math.max(a, b, d), u = m[k]!, v = m[k + 1]!, q = m[k + 2]!;
+      g.cuts.push({ from: g.at.size / 3, along: l * l > 0.9 * (a * a + b * b + d * d) && Math.max(Math.abs(u), Math.abs(v), Math.abs(q)) <= 0.9995 && Math.hypot(u, q) >= 1e-3 ? [u, v, q] : null });
+    }
+    for (let n = 0; n < 8; n++) { const x = n & 1 ? x1 : x0, y = n & 2 ? y1 : y0, z = n & 4 ? z1 : z0; for (let k = 0; k < 3; k++) w[n * 3 + k] = m[k]! * x + m[k + 4]! * y + m[k + 8]! * z + m[k + 12]!; }
+    for (let i = 0; i < 6; i++) {
+      if (leave.includes('ZzXxYy'[i]!)) continue;
+      const from = g.at.size, n = from / 3, at = g.at.room(12), normal = g.normal.room(12), paint = g.colour.room(12), o = (i >> 1) === 0 ? 8 : (i >> 1) === 1 ? 0 : 4, way = i & 1 ? -1 : 1;
+      for (let q = 0; q < 4; q++) { const e = SIDES[i * 4 + q]! * 3, t = from + q * 3; for (let k = 0; k < 3; k++) { at[t + k] = w[e + k]!; normal[t + k] = m[o + k]! * way; } paint[t] = c.r; paint[t + 1] = c.g; paint[t + 2] = c.b; }
+      g.square(n);
+    }
   }
   /** A beam between two points, `w` wide and `h` high. */
   beam(skin: Skin, f: Matrix4, a: Point, b: Point, w: number, h: number, colour: number, leave = '') {
@@ -76,23 +145,29 @@ class Kit {
   }
   /** Rings of points, one above the other, each against the clock seen from above, joined flat. */
   rings(skin: Skin, f: Matrix4, rings: readonly (readonly Point[])[], colour: number) {
-    for (let i = 1; i < rings.length; i++) { const a = rings[i - 1]!, b = rings[i]!; for (let j = 0; j < a.length; j++) { const k = (j + 1) % a.length; this.quad(skin, f, [a[j]!, a[k]!, b[k]!, b[j]!], colour); } }
+    this.whole(skin, () => { for (let i = 1; i < rings.length; i++) { const a = rings[i - 1]!, b = rings[i]!; for (let j = 0; j < a.length; j++) { const k = (j + 1) % a.length; this.quad(skin, f, [a[j]!, a[k]!, b[k]!, b[j]!], colour); } } });
   }
   /** A round pipe that stands. */
   tube(skin: Skin, f: Matrix4, x: number, z: number, profile: readonly (readonly [number, number])[], colour: number, sides = 8) {
     this.rings(skin, f, profile.map(([r, y]) => Array.from({ length: sides }, (_, n): Point => { const a = -(n / sides) * Math.PI * 2; return [x + Math.cos(a) * r, y, z + Math.sin(a) * r]; })), colour);
   }
-  /** A soft sheet of points, rows outwards or down and columns to the right, seen from above. Squares for which `keep` is false are left out. */
-  sheet(skin: Skin, f: Matrix4, rows: number, columns: number, point: (i: number, j: number) => Point, shade: (i: number, j: number) => number, keep: (i: number, j: number) => boolean, colour: number) {
-    const all: Vector3[] = [], normals: Vector3[] = [], a = this.e, b = this.n;
-    for (let i = 0; i < rows; i++) for (let j = 0; j < columns; j++) { all.push(new Vector3(...point(i, j)).applyMatrix4(f)); normals.push(new Vector3()); }
-    const faces: number[] = [];
-    for (let i = 0; i + 1 < rows; i++) for (let j = 0; j + 1 < columns; j++) {
-      const k = i * columns + j; if (!(keep(i, j) || keep(i + 1, j) || keep(i, j + 1) || keep(i + 1, j + 1))) continue;
-      for (const [x, y, z] of [[k, k + columns + 1, k + 1], [k, k + columns, k + columns + 1]] as const) { faces.push(x, y, z); a.copy(all[y]!).sub(all[x]!); b.copy(all[z]!).sub(all[x]!); a.cross(b); for (const m of [x, y, z]) normals[m]!.add(a); }
+  /** Soft snow: a sheet of points, rows outwards or down and columns to the right, seen from above. Squares for which `keep` is false are left out. */
+  sheet(f: Matrix4, rows: number, columns: number, point: (i: number, j: number, p: Vector3) => void, shade: (i: number, j: number) => number, keep: (i: number, j: number) => boolean) {
+    const many = rows * columns, at = new Float32Array(many * 3), normal = new Float32Array(many * 3), kept = new Uint8Array(many), g = this.snow, c = paintOf(SNOW), faces = new Int32Array(many * 6), p = this.e; let count = 0;
+    for (let i = 0, k = 0; i < rows; i++) for (let j = 0; j < columns; j++, k++) { point(i, j, p); p.applyMatrix4(f); at[k * 3] = p.x; at[k * 3 + 1] = p.y; at[k * 3 + 2] = p.z; kept[k] = keep(i, j) ? 1 : 0; }
+    const face = (x: number, y: number, z: number) => {
+      const a = x * 3, b = y * 3, c = z * 3, ux = at[b]! - at[a]!, uy = at[b + 1]! - at[a + 1]!, uz = at[b + 2]! - at[a + 2]!, vx = at[c]! - at[a]!, vy = at[c + 1]! - at[a + 1]!, vz = at[c + 2]! - at[a + 2]!, nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      normal[a]! += nx; normal[a + 1]! += ny; normal[a + 2]! += nz; normal[b]! += nx; normal[b + 1]! += ny; normal[b + 2]! += nz; normal[c]! += nx; normal[c + 1]! += ny; normal[c + 2]! += nz; faces[count++] = x; faces[count++] = y; faces[count++] = z;
+    };
+    for (let i = 0; i + 1 < rows; i++) for (let j = 0; j + 1 < columns; j++) { const k = i * columns + j; if (kept[k]! || kept[k + 1]! || kept[k + columns]! || kept[k + columns + 1]!) { face(k, k + columns + 1, k + 1); face(k, k + columns, k + columns + 1); } }
+    // Only the corners that a square uses go into the shape.
+    const use = new Int32Array(many), from = g.at.size, first = from / 3; let slot = g.index.size, used = 0; const index = g.index.room(count);
+    for (let k = 0; k < count; k++) { const m = faces[k]!; if (!use[m]) use[m] = ++used; index[slot++] = first + use[m]! - 1; }
+    const a = g.at.room(used * 3), n = g.normal.room(used * 3), q = g.colour.room(used * 3);
+    for (let m = 0; m < many; m++) if (use[m]) {
+      const o = from + (use[m]! - 1) * 3, i = m * 3, x = normal[i]!, y = normal[i + 1]!, z = normal[i + 2]!, l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1), row = Math.floor(m / columns), t = shade(row, m - row * columns);
+      a[o] = at[i]!; a[o + 1] = at[i + 1]!; a[o + 2] = at[i + 2]!; n[o] = x * l; n[o + 1] = y * l; n[o + 2] = z * l; q[o] = c.r * t; q[o + 1] = c.g * t; q[o + 2] = c.b * t;
     }
-    const g = this.part(skin), c = paintOf(colour), use = new Map<number, number>();
-    for (const m of faces) { let n = use.get(m); if (n === undefined) { n = g.at.length / 3; use.set(m, n); this.vertex(g, all[m]!, normals[m]!.normalize(), c, shade(Math.floor(m / columns), m % columns)); } g.index.push(n); }
   }
 }
 
@@ -107,11 +182,11 @@ const cutsOf = (o: Hole) => o.arch ? Array.from({ length: 9 }, (_, n) => o.u - M
 /** A wall with holes, in strips between the edges of the holes. */
 function wall(k: Kit, f: Matrix4, half: number, top: (u: number) => number, holes: readonly Hole[], look: Look, foot = 0) {
   const cuts = [-half, 0, half, ...holes.flatMap(cutsOf)].sort((a, b) => a - b).filter((v, n, all) => !n || v - all[n - 1]! > 1e-5);
-  for (let n = 1; n < cuts.length; n++) {
+  k.whole('painted-wood', () => { for (let n = 1; n < cuts.length; n++) {
     const a = cuts[n - 1]!, b = cuts[n]!, m = (a + b) / 2; let l = foot, r = foot;
     for (const o of holes.filter((o) => Math.abs(m - o.u) < o.w / 2).sort((p, q) => p.v - q.v)) { if (o.v > l + 1e-3) k.quad('painted-wood', f, [[a, l, 0], [b, r, 0], [b, o.v, 0], [a, o.v, 0]], look.colour); l = topOf(o, a); r = topOf(o, b); }
     k.quad('painted-wood', f, [[a, l, 0], [b, r, 0], [b, top(b), 0], [a, top(a), 0]], look.colour);
-  }
+  } });
   for (const o of holes) opening(k, f, o, look);
 }
 
@@ -167,20 +242,28 @@ function opening(k: Kit, f: Matrix4, o: Hole, look: Look) {
   }
 }
 
-/** Where the snow has gone from a roof: 1 is all there. `x` along the roof, `s` down the slope with the side as its sign. */
-type Kept = (x: number, s: number) => number;
-/** Soft hills along the roof. */
-const drift = (x: number, s: number, p: number) => (Math.sin(x * 1.1 + p) + Math.sin(s * 1.7 - x * 0.6 + p * 2.3) + 0.6 * Math.sin(x * 2.9 + s * 1.3 + p * 4.1) + 0.4 * Math.sin(s * 4.3 - x * 3.7 + p)) / 3;
+/** Where the snow has gone from a roof: 1 is all there. `x` along the roof, `s` down the slope with the side as its sign, `thin` is what the wind did there. */
+type Kept = (x: number, s: number, thin: number) => number;
+/** Soft hills along a roof, for all places of a net at once: waves of sums are made of waves of the parts, so only the edges of the net need a sine. */
+function drifts(xs: readonly number[], ss: readonly number[], p: number) {
+  const out = new Float64Array(xs.length * ss.length);
+  for (const [a, b, c, high] of [[1.1, 0, p, 1], [-0.6, 1.7, p * 2.3, 1], [2.9, 1.3, p * 4.1, 0.6], [-3.7, 4.3, p, 0.4]] as const) {
+    const sin = xs.map((x) => Math.sin(x * a + c)), cos = xs.map((x) => Math.cos(x * a + c)); let n = 0;
+    for (const s of ss) { const u = (Math.cos(s * b) * high) / 3, v = (Math.sin(s * b) * high) / 3; for (let i = 0; i < xs.length; i++) out[n++]! += sin[i]! * u + cos[i]! * v; }
+  }
+  return out;
+}
 
 /** Snow that lies on a roof from slope distance `from` to `to`, rounded where it ends and gone where the roof was warm or it slid off. */
-function blanket(k: Kit, f: Matrix4, half: number, from: number, to: number, tilt: number, y: number, deep: number, kept: Kept) {
+function blanket(k: Kit, f: Matrix4, half: number, from: number, to: number, tilt: number, y: number, deep: number, wind: readonly [mid: number, along: number, down: number, phase: number], kept: Kept) {
   const lay = (a: number, b: number, soft: boolean, step: number) => { const near = [0, 0.025, 0.08, 0.17, 0.3], long = b - a, l = soft ? near.map((v) => a + v) : [a], r = near.map((v) => b - v).reverse(), n = Math.max(1, Math.round((long - (soft ? 0.6 : 0.3)) / step)), s = l[l.length - 1]!, e = r[0]!; for (let i = 1; i < n; i++) l.push(s + ((e - s) * i) / n); return [...l, ...r]; };
-  const xs = lay(-half, half, true, Math.max(0.24, half / 20)), ss = lay(from, to, from < 0, 0.24), phase = k.random() * 9, sin = Math.sin(tilt), cos = Math.cos(tilt), T: number[][] = [];
-  for (const s of ss) T.push(xs.map((x) => { const keep = kept(x, s), edges = round(half - Math.abs(x), 0.24) * round(Math.min(to - s, from < 0 ? s - from : 9), 0.2); return deep * (1 + 0.45 * drift(x, s, phase)) * edges * round(keep, 1) - 0.035 - 0.07 * (1 - keep); }));
-  k.sheet('painted-wood', f, ss.length, xs.length, (i, j) => {
-    const s = ss[i]!, t = T[i]![j]!, hang = 0.07 * smooth(0.35, 0, to - Math.abs(s)) * clamp(1 + Math.min(0, t + 0.035) * 9), far = Math.abs(s) + hang - 0.07;
-    return [xs[j]! * (1 + (0.02 * Math.max(0, t)) / half), y - Math.sqrt(far * far + (from < 0 ? 0.03 : 0)) * sin + t - (Math.min(to - Math.abs(s), 9) < 0.01 ? 0.05 : 0), Math.sign(s) * Math.max(0, far) * cos];
-  }, (i, j) => 0.9 + 0.1 * smooth(-0.02, deep * 0.6, T[i]![j]!), (i, j) => T[i]![j]! > -0.02, SNOW);
+  const xs = lay(-half, half, true, Math.max(0.29, half / 18)), ss = lay(from, to, from < 0, 0.27), phase = k.random() * 9, sin = Math.sin(tilt), cos = Math.cos(tilt), wide = xs.length, T = new Float64Array(wide * ss.length), high = drifts(xs, ss, phase), thin = drifts(xs.map((x) => (x + wind[0]) * wind[1]), ss.map((s) => s * wind[2]), wind[3]);
+  const side = xs.map((x) => round(half - Math.abs(x), 0.24));
+  ss.forEach((s, i) => { const end = round(Math.min(to - s, from < 0 ? s - from : 9), 0.2); for (let j = 0, n = i * wide; j < wide; j++, n++) { const keep = kept(xs[j]!, s, thin[n]!); T[n] = deep * (1 + 0.45 * high[n]!) * side[j]! * end * round(keep, 1) - 0.035 - 0.07 * (1 - keep); } });
+  k.sheet(f, ss.length, xs.length, (i, j, p) => {
+    const s = ss[i]!, t = T[i * wide + j]!, hang = 0.07 * smooth(0.35, 0, to - Math.abs(s)) * clamp(1 + Math.min(0, t + 0.035) * 9), far = Math.abs(s) + hang - 0.07;
+    p.set(xs[j]! * (1 + (0.02 * Math.max(0, t)) / half), y - Math.sqrt(far * far + (from < 0 ? 0.03 : 0)) * sin + t - (Math.min(to - Math.abs(s), 9) < 0.01 ? 0.05 : 0), Math.sign(s) * Math.max(0, far) * cos);
+  }, (i, j) => 0.9 + 0.1 * smooth(-0.02, deep * 0.6, T[i * wide + j]!), (i, j) => T[i * wide + j]! > -0.02);
 }
 
 interface Roof { w: number; d: number; h: number; rise: number; look: Look; eave?: number; over?: number; /** Snow that has slid from this side, 0 for none. */ slid?: number; warm?: readonly (readonly [number, number])[]; gutter?: boolean; snow?: number; /** The inner end joins something, so it has no gable board there. */ joined?: 'left' | 'right' }
@@ -206,13 +289,13 @@ function roof(k: Kit, f: Matrix4, { w, d, h, rise, look, eave = 0.36, over = 0.3
   }
   if (snow > 0) {
     const p = k.random() * 20, s0 = long * (0.42 + k.random() * 0.25), xa = (k.random() - 0.75) * w * 0.7, wide = w * (0.35 + k.random() * 0.4), bare = 0.62 + k.random() * 0.3;
-    const kept: Kept = (x, s) => {
-      let m = smooth(-0.25, 0.1, bare + drift(x * 0.8, s * 0.7, p)); // The wind has it thin in places.
-      if (slid && Math.sign(s) === slid) { const e = s0 + 0.32 * Math.sin(x * 1.3 + p) + 0.14 * Math.sin(x * 4.1 + p * 3) - Math.abs(s), side = Math.min(x - xa, xa + wide - x) + 0.12 * Math.sin(s * 5 + p); m = Math.min(m, 1 - smooth(-0.08, 0.34, Math.min(-e, side))); }
-      for (const [wx, ws] of warm) { const down = (s - ws) * Math.sign(ws || 1); m = Math.min(m, smooth(0.42, 0.72, Math.hypot(x - wx, down > 0 ? down * 0.42 : down) + 0.05 * Math.sin(x * 9 + s * 7))); }
+    const kept: Kept = (x, s, thin) => {
+      let m = smooth(-0.25, 0.1, bare + thin); // The wind has it thin in places.
+      if (slid && s * slid > s0 - 0.9 && x > xa - 0.5 && x < xa + wide + 0.5) { const e = s0 + 0.32 * Math.sin(x * 1.3 + p) + 0.14 * Math.sin(x * 4.1 + p * 3) - Math.abs(s), side = Math.min(x - xa, xa + wide - x) + 0.12 * Math.sin(s * 5 + p); m = Math.min(m, 1 - smooth(-0.08, 0.34, Math.min(-e, side))); }
+      for (const [wx, ws] of warm) if (Math.abs(x - wx) < 0.8 && Math.abs(s - ws) < 1.9) { const down = (s - ws) * Math.sign(ws || 1); m = Math.min(m, smooth(0.42, 0.72, Math.hypot(x - wx, down > 0 ? down * 0.42 : down) + 0.05 * Math.sin(x * 9 + s * 7))); }
       return m;
     };
-    const mid = (x0 + x1) / 2; blanket(k, at(f, mid, 0, 0), (x1 - x0) / 2 + 0.03, -long - 0.03, long + 0.03, tilt, top + T / cos, snow, (x, s) => kept(x + mid, s));
+    const mid = (x0 + x1) / 2; blanket(k, at(f, mid, 0, 0), (x1 - x0) / 2 + 0.03, -long - 0.03, long + 0.03, tilt, top + T / cos, snow, [mid, 0.8, 0.7, p], (x, s, thin) => kept(x + mid, s, thin));
     // A few icicles where water drips from the snow.
     for (const side of [1, -1]) if (gutter && k.random() < 0.7) { let x = -X + 0.3 + k.random() * w * 0.5; for (let n = 0; n < 9 && x < X - 0.2; n++, x += 0.1 + k.random() * 0.3) { const y = h - (eave * rise) / (d / 2) - 0.03; k.tube('plain', f, x, side * (d / 2 + eave + 0.1), [[0.004, y - 0.12 - k.random() ** 2 * 0.42], [0.024, y]], 0xc3dbe6, 3); } }
   }
@@ -232,19 +315,29 @@ function volume(k: Kit, f: Matrix4, v: Volume) {
       const holesHere = holes.filter((o) => o.wall === side && o.kind && o.kind !== 'louvre' && o.v < 0.1), cuts = [-half - 0.03, ...holesHere.flatMap((o) => [o.u - o.w / 2 - 0.11, o.u + o.w / 2 + 0.11]), half + 0.03].sort((a, b) => a - b);
       for (let n = 0; n < cuts.length; n += 2) k.box('painted-wood', g, cuts[n]!, cuts[n + 1]!, -0.05, 0.14, 0, 0.045, dim(look.trim, 0.95), 'z');
       const n = Math.max(2, Math.round(half * 1.4)), at0 = (i: number) => -half + 0.04 + ((half - 0.04) * 2 * i) / n;
-      for (let i = 0; i < n; i++) { const a = at0(i), b = at0(i + 1), l = Math.min(-0.1, k.ground(g, a, 0)) - 0.35, r = Math.min(-0.1, k.ground(g, b, 0)) - 0.35; k.quad('masonry', g, [[a, l, -0.04], [b, r, -0.04], [b, 0.02, -0.04], [a, 0.02, -0.04]], look.stone); if (i % 3 === 1 && Math.max(l, r) < -0.75) { k.box('plain', g, a + 0.1, a + 0.52, -0.33, -0.15, -0.04, -0.02, 0x23272a, 'z'); k.box('painted-wood', g, a + 0.06, a + 0.56, -0.36, -0.33, -0.04, 0, look.trim, 'z'); } }
+      k.whole('masonry', () => { for (let i = 0; i < n; i++) { const a = at0(i), b = at0(i + 1), l = Math.min(-0.1, k.ground(g, a, 0)) - 0.35, r = Math.min(-0.1, k.ground(g, b, 0)) - 0.35; k.quad('masonry', g, [[a, l, -0.04], [b, r, -0.04], [b, 0.02, -0.04], [a, 0.02, -0.04]], look.stone); if (i % 3 === 1 && Math.max(l, r) < -0.75) { k.box('plain', g, a + 0.1, a + 0.52, -0.33, -0.15, -0.04, -0.02, 0x23272a, 'z'); k.box('painted-wood', g, a + 0.06, a + 0.56, -0.36, -0.33, -0.04, 0, look.trim, 'z'); } } });
     }
   }
   if (base) banked(k, f, w, d);
   return roof(k, f, v);
 }
 
-/** Snow that the wind has left against the foot of the walls. */
+/** Snow that the wind has left against the foot of the walls: long, low banks that run out softly. */
 function banked(k: Kit, f: Matrix4, w: number, d: number) {
-  const loop: [number, number, number, number][] = [], X = w / 2 - 0.06, Z = d / 2 - 0.06, side = (ax: number, az: number, bx: number, bz: number, nx: number, nz: number, px: number, pz: number) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.45); loop.push([ax, az, (nx + px) * 0.75, (nz + pz) * 0.75]); for (let i = 1; i < n; i++) loop.push([ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n, nx, nz]); };
-  side(-X, Z, X, Z, 0, 1, -1, 0); side(X, Z, X, -Z, 1, 0, 0, 1); side(X, -Z, -X, -Z, 0, -1, 1, 0); side(-X, -Z, -X, Z, -1, 0, 0, -1); loop.push(loop[0]!);
-  const p = k.random() * 9, out = [0, 0.14, 0.34, 0.6], high = [1, 0.9, 0.5, -0.12], deep = loop.map(([x, z]) => 0.1 + 0.2 * Math.sin(x * 0.75 + p) + 0.14 * Math.sin(z * 0.9 - x * 0.35 + p * 2));
-  k.sheet('painted-wood', f, 4, loop.length, (i, j) => { const [x, z, nx, nz] = loop[j]!, a = x + nx * out[i]!, b = z + nz * out[i]!, t = deep[j]!; return [a, k.ground(f, a, b) + t * (t > 0 ? high[i]! * 1.3 : 1) - (i === 3 ? 0.1 : 0), b]; }, () => 0.98, (_, j) => deep[j]! > -0.06, SNOW);
+  const loop: [number, number, number, number, number][] = [], X = w / 2 - 0.06, Z = d / 2 - 0.06; let far = 0;
+  // Along each wall, and in a quarter of a circle around each corner.
+  for (const [ax, az, bx, bz, turn] of [[-X, Z, X, Z, 0], [X, Z, X, -Z, 1], [X, -Z, -X, -Z, 2], [-X, -Z, -X, Z, 3]] as const) {
+    const long = Math.hypot(bx - ax, bz - az), n = Math.ceil(long / 0.4), a = (turn * Math.PI) / 2;
+    for (let i = 0; i <= n; i++) loop.push([ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n, Math.sin(a), Math.cos(a), far + (long * i) / n]);
+    for (const q of [0.25, 0.5, 0.75]) loop.push([bx, bz, Math.sin(a + (q * Math.PI) / 2), Math.cos(a + (q * Math.PI) / 2), far + long]); far += long;
+  }
+  loop.push([...loop[0]!.slice(0, 4), far] as unknown as [number, number, number, number, number]);
+  const p = k.random() * 9, turns = Math.round(far / 5.5) * 2 * Math.PI, out = [0, 0.12, 0.25, 0.38, 0.5, 0.6], high = out.map((o) => 0.5 + 0.5 * Math.cos((o / 0.6) * Math.PI)), n = loop.length - 1;
+  // Waves that close where they began. Between two banks the sheet lies well below the ground, whose drawn surface is a little coarser than its height.
+  const deep = loop.map(([, , , , s]) => 0.62 * smooth(-0.7, 1.3, Math.sin((s / far) * turns + p) + 0.5 * Math.sin((s / far) * turns * 2 + p * 2.7)) - 0.24);
+  // Snow fills the small hollows, so it lies on the mean of the ground around it.
+  const low = out.map((o) => { const own = loop.map(([x, z, nx, nz]) => k.ground(f, x + nx * o, z + nz * o)); return own.map((_, j) => { let sum = 0; for (let e = -3; e <= 3; e++) sum += own[(j + e + n) % n]!; return sum / 7; }); });
+  k.sheet(f, out.length, loop.length, (i, j, p) => { const [x, z, nx, nz] = loop[j]!, t = deep[j]!; p.set(x + nx * out[i]!, low[i]![j]! + (t > 0 ? t * high[i]! : t) - 0.2 * (i / (out.length - 1)) ** 3, z + nz * out[i]!); }, () => 0.98, (_, j) => deep[j]! > -0.2);
 }
 
 /** A flight of open wooden steps that goes down along z of the frame, from its foot at the frame's height of 0. Returns how far it goes. */
@@ -282,7 +375,7 @@ function porch(k: Kit, f: Matrix4, { x, w, d, cover, door, steps, room, look, ra
     k.box('painted-wood', f, x0 - 0.05, x1 + 0.05, high - 0.02, high + 0.14, z - 0.06, z + 0.06, rail);
     const tilt = 0.24, D = (d + 0.22) / Math.cos(tilt), top = high + 0.2 + d * Math.tan(tilt), half = w / 2 + 0.16, r = f.clone().multiply(new Matrix4().makeBasis(new Vector3(1, 0, 0), new Vector3(0, Math.sin(tilt), -Math.cos(tilt)), new Vector3(0, Math.cos(tilt), Math.sin(tilt))).setPosition(x, top, 0));
     k.box(look.metal ? 'sheet' : 'roof', r, -half, half, -D, 0, 0, 0.07, look.roof, 'z'); k.box('painted-wood', r, -half, half, -D, 0, -0.05, 0, rail, 'Z'); k.box('painted-wood', r, -half - 0.03, half + 0.03, -D - 0.03, -D, -0.08, 0.075, look.trim); for (const e of [-half - 0.03, half]) k.box('painted-wood', r, e, e + 0.03, -D, 0, -0.08, 0.075, look.trim, 'yY');
-    if (look.snow) { const p = k.random() * 9; blanket(k, at(f, x, 0, 0), half, 0, D + 0.02, tilt, top + 0.075, look.snow * 0.7, (a, s) => smooth(-0.3, 0.05, 0.75 + drift(a, s, p))); }
+    if (look.snow) { const p = k.random() * 9; blanket(k, at(f, x, 0, 0), half, 0, D + 0.02, tilt, top + 0.075, look.snow * 0.7, [0, 1, 1, p], (_x, _s, thin) => smooth(-0.3, 0.05, 0.75 + thin)); }
   } else if (cover === 'gable') { k.box('painted-wood', f, x0, x1, high - 0.02, high + 0.12, z - 0.05, z + 0.05, rail); roof(k, at(f, x, 0, d / 2 + 0.06, OUT), { w: d + 0.12, d: w, h: high + 0.1, rise: w * 0.32, look, eave: 0.12, over: 0.1, gutter: false, snow: look.snow * 0.8, joined: 'left' }); k.quad('painted-wood', at(f, x, 0, z + 0.03), [[-w / 2, high + 0.1, 0], [w / 2, high + 0.1, 0], [0.01, high + 0.1 + w * 0.31, 0], [-0.01, high + 0.1 + w * 0.31, 0]], look.colour); }
 }
 
@@ -368,12 +461,12 @@ function church(k: Kit): Point[] {
     wall(k, g, q, () => h, here, look); k.box('painted-wood', g, -q - 0.06, q + 0.06, 5.62, 5.76, 0, 0.09, look.trim, 'z'); k.box('painted-wood', g, -q - 0.1, q + 0.1, 5.76, 5.8, 0, 0.14, SNOW, 'zy');
     for (const e of [-1, 1]) k.box('painted-wood', g, e < 0 ? -q - 0.03 : q - 0.15, e < 0 ? -q + 0.15 : q + 0.03, 0, h, 0, 0.03, look.trim, 'z');
     k.box('painted-wood', g, -q - 0.14, q + 0.14, h - 0.22, h, 0, 0.14, look.trim, 'z'); k.box('painted-wood', g, -q - 0.06, q + 0.06, h - 0.42, h - 0.22, 0, 0.06, look.trim, 'z'); if (side !== 'back') k.box('painted-wood', g, -q - 0.04, q + 0.04, -0.05, 0.16, 0, 0.045, look.trim, 'z');
-    const n = 5; if (side !== 'back') for (let i = 0; i < n; i++) { const a = -q + 0.04 + ((T - 0.08) * i) / n, b = a + (T - 0.08) / n; k.quad('masonry', g, [[a, Math.min(-0.1, k.ground(g, a, 0)) - 0.35, -0.04], [b, Math.min(-0.1, k.ground(g, b, 0)) - 0.35, -0.04], [b, 0.02, -0.04], [a, 0.02, -0.04]], look.stone); }
+    const n = 5; if (side !== 'back') k.whole('masonry', () => { for (let i = 0; i < n; i++) { const a = -q + 0.04 + ((T - 0.08) * i) / n, b = a + (T - 0.08) / n; k.quad('masonry', g, [[a, Math.min(-0.1, k.ground(g, a, 0)) - 0.35, -0.04], [b, Math.min(-0.1, k.ground(g, b, 0)) - 0.35, -0.04], [b, 0.02, -0.04], [a, 0.02, -0.04]], look.stone); } });
   }
   // The spire: a flared foot on the square that turns into eight sides.
   const E = q + 0.3, on = (r: number, y: number): Point[] => Array.from({ length: 8 }, (_, n) => { const a = Math.PI / 8 - (n * Math.PI) / 4; return [Math.sin(-a + Math.PI / 2) * r, y, Math.cos(-a + Math.PI / 2) * r]; }), square = (e: number, y: number): Point[] => on(1, y).map(([x, , s]) => [Math.sign(x) * (Math.abs(x) > Math.abs(s) ? e : e * 0.82), y, Math.sign(s) * (Math.abs(s) > Math.abs(x) ? e : e * 0.82)]);
   k.rings('roof', up, [square(E, h + 0.08), square(q * 0.93, h + 0.75), on(q * 0.72, h + 1.9), on(0.05, h + 7.2)], look.roof); k.box('painted-wood', up, -E, E, h, h + 0.08, -E, E, look.trim, '');
-  for (const [, turn] of sides) { const g = at(up, 0, 0, 0, turn); k.sheet('painted-wood', g, 4, 9, (i, j) => { const t = [0, 0.12, 0.42, 0.62][i]!, x = 1 - (j / 8) * 2, e = E - (E - q * 0.93) * t, thick = [0.0, 0.1, 0.07 + 0.03 * Math.sin(j * 2 + turn), -0.03][i]! * round(1 - Math.abs(x), 0.25); return [x * e * 0.97, h + 0.08 + 0.67 * t + thick, e - 0.01 + (i ? 0 : 0.03)]; }, () => 1, () => true, SNOW); }
+  for (const [, turn] of sides) { const g = at(up, 0, 0, 0, turn); k.sheet(g, 4, 9, (i, j, p) => { const t = [0, 0.12, 0.42, 0.62][i]!, x = 1 - (j / 8) * 2, e = E - (E - q * 0.93) * t, thick = [0.0, 0.1, 0.07 + 0.03 * Math.sin(j * 2 + turn), -0.03][i]! * round(1 - Math.abs(x), 0.25); p.set(x * e * 0.97, h + 0.08 + 0.67 * t + thick, e - 0.01 + (i ? 0 : 0.03)); }, () => 1, () => true); }
   k.tube('plain', up, 0, 0, [[0.05, h + 7.1], [0.05, h + 7.35], [0.16, h + 7.5], [0.16, h + 7.6], [0.03, h + 7.74], [0.03, h + 7.8]], 0x8c7a45); k.box('plain', up, -0.045, 0.045, h + 7.7, h + 9, -0.045, 0.045, IRON); k.box('plain', up, -0.34, 0.34, h + 8.45, h + 8.54, -0.04, 0.04, IRON);
   const face = at(up, 0, 0, q); porch(k, face, { x: 0, w: 2.4, d: 1.5, cover: 'none', door: 0, steps: 'right', room: 3.1, look, rail: look.trim });
   chimney(k, f, -3.9, -1, 6.7, 8.6, true); return [];
@@ -454,18 +547,22 @@ function materials(noise: Texture) {
   const plain = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.82 }), glass = new MeshStandardNodeMaterial({ roughness: 0.07 });
   // Only a window with light in it is painted this warm, so the paint itself says how much it glows.
   const c = attribute<'vec3'>('color', 'vec3'), lit = c.r.sub(0.5).max(0).mul(2); glass.colorNode = vec3(c.mul(lit.mul(0.7).oneMinus())); glass.emissiveNode = vec3(c.mul(lit).mul(0.42));
-  all = { 'painted-wood': weathered(noise, 'painted-wood', { age: 0.45, snow: 0 }), timber: weathered(noise, 'timber', { age: 0.55, snow: 0.35 }), masonry: weathered(noise, 'masonry', { age: 0.5, snow: 0.2 }), roof: weathered(noise, 'roof', { age: 0.5, snow: 0.3 }), sheet: weathered(noise, 'roof', { age: 0.65, snow: 0.3, sheet: true } as WearLook), plain, glass }; skins.set(noise, all); return all;
+  // Old paint has gone chalky. With more shine a low sun turns the whole roof the colour of straw.
+  const sheet = weathered(noise, 'roof', { age: 0.65, snow: 0, sheet: true }); sheet.roughnessNode = max(sheet.roughnessNode as Node<'float'>, 0.86);
+  all = { 'painted-wood': weathered(noise, 'painted-wood', { age: 0.45, snow: 0 }), timber: weathered(noise, 'timber', { age: 0.55, snow: 0.35 }), masonry: weathered(noise, 'masonry', { age: 0.5, snow: 0.2 }), roof: weathered(noise, 'roof', { age: 0.5, snow: 0.15 }), sheet, plain, glass }; skins.set(noise, all); return all;
 }
 
 /** All houses of a course. Those within 60 metres of each other are one thing to draw. */
 export function settlement(noise: Texture, plots: readonly Plot[], height: (x: number, z: number) => number): { root: Group; smoke: Vector3[] } {
   const root = new Group(), smoke: Vector3[] = [], near: { x: number; z: number; list: Plot[] }[] = [], look = materials(noise);
   for (const p of plots) { const c = near.find((c) => Math.hypot(c.x - p.x, c.z - p.z) < 60); if (c) c.list.push(p); else near.push({ x: p.x, z: p.z, list: [p] }); }
-  for (const { list } of near) {
-    const k = new Kit(height); for (const p of list) { smoke.push(...raise(k, p, height)); k.finish(); }
-    for (const [skin, parts] of k.done) { const o = new Mesh(mergeGeometries(parts)!, look[skin]); o.receiveShadow = true; o.castShadow = skin !== 'glass'; root.add(o); }
+  const k = new Kit(height); for (const { list } of near) {
+    for (const p of list) { smoke.push(...raise(k, p, height)); k.finish(); }
+    for (const [skin, g] of k.shapes()) { const o = new Mesh(g, look[skin]); o.receiveShadow = true; o.castShadow = skin !== 'glass'; root.add(o); }
   }
   return { root, smoke };
 }
-/** One house on its own and level ground, for the tests: its corners as it sees them, and how many triangles it has. */
-export function measured(what: Kind | Plan, n: number, height: (x: number, z: number) => number = () => 0) { const k = new Kit(height); raise(k, { what, x: 0, z: 0, turn: 0, n }, height); return { corners: k.finish(), triangles: k.triangles }; }
+/** One house on its own and level ground, for the tests: its corners in the world, and how many triangles it has. */
+export function measured(what: Kind | Plan, n: number, height: (x: number, z: number) => number = () => 0) { const k = new Kit(height); raise(k, { what, x: 0, z: 0, turn: 0, n }, height); k.finish(); const shapes = k.shapes(), corners = shapes.flatMap(([, g]) => { const a = g.attributes.position!; return Array.from({ length: a.count }, (_, i) => new Vector3().fromBufferAttribute(a, i)); }); return { corners, triangles: shapes.reduce((sum, [, g]) => sum + g.index!.count / 3, 0) }; }
+/** A board and a slanting rail as the kit marks them, to hold against `rooted`. */
+export function marked() { const k = new Kit(() => 0), f = at(new Matrix4(), 1, 2, 3, 0.7); k.start(new Matrix4(), 0); k.box('painted-wood', f, 0, 2, 0, 0.2, 0, 0.03, 0xffffff); k.beam('painted-wood', f, [0, 0, 1], [1, 1.4, 3], 0.05, 0.09, 0xffffff); k.finish(); return k.shapes()[0]![1]; }
