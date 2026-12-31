@@ -1,7 +1,9 @@
 import { BufferAttribute, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, MathUtils, Mesh, OneFactor, OneMinusSrcAlphaFactor, Raycaster, RGBAFormat, SrcAlphaFactor, Vector3, ZeroFactor, type Object3D } from 'three';
 import { attribute, cameraProjectionMatrix, cameraViewMatrix, Fn, length, max, mix, positionGeometry, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
+import { FILM } from '../../ice-race/src/view/film.ts';
 import { NOISE } from '../../ice-race/src/view/noise.ts';
+import { PICTURE } from '../../ice-race/src/view/picture.ts';
 import { centre, depth, floeOf, TOP, type Field, type Floe } from '../sim/floes.ts';
 import type { Walker } from '../sim/walker.ts';
 import type { BearView } from './bear.ts';
@@ -109,11 +111,12 @@ export class Tracks {
   }
   private touch(v: BearView, f: Follower, w: Walker, size: number, ice: IceView, field: Field, floe: Floe, tick: number) {
     const c = centre(field, floe, tick), base = v.root.position.y, yaw = v.root.rotation.y, near = (x: number, z: number) => depth(floe, x - c.x, z - c.z);
-    v.root.updateMatrixWorld(true);
-    if (w.mode === 'ground') { f.ribs.getWorldPosition(at); const e = near(at.x, at.z); this.shade(at.x, base + 0.02, at.z, yaw, 0.3 * size, 0.55 * size, 0.72, e.nx, e.nz, e.d); }
+    // The last pass darkens what lies close under something by itself. Its reach ends at the edge of the screen and with the smallest gaps, so some of this stays.
+    const own = FILM.open && PICTURE.contact ? 0.1 : 1; v.root.updateMatrixWorld(true);
+    if (w.mode === 'ground') { f.ribs.getWorldPosition(at); const e = near(at.x, at.z); this.shade(at.x, base + 0.02, at.z, yaw, 0.3 * size, 0.55 * size, 0.72 * own, e.nx, e.nz, e.d); }
     for (const paw of f.paws) {
       paw.bone.getWorldPosition(at); const up = (at.y - base - paw.rest) / size, x = at.x + Math.sin(yaw) * 0.02 * size, z = at.z + Math.cos(yaw) * 0.02 * size, e = near(x, z); if (e.d < 0.02) continue;
-      if (up < 0.13) this.shade(x, base + 0.02, z, yaw, 0.14 * size, 0.16 * size, 0.9 * (1 - up / 0.13) ** 2, e.nx, e.nz, e.d);
+      if (up < 0.13) this.shade(x, base + 0.02, z, yaw, 0.14 * size, 0.16 * size, 0.9 * own * (1 - up / 0.13) ** 2, e.nx, e.nz, e.d);
       if (up > 0.045) paw.down = false;
       else if (!paw.down && up < 0.02 && w.mode === 'ground') {
         paw.down = true; if (e.d < 0.1) continue; const k = floe.scale, y = (this.rise(ice, x, z) ?? v.ground) + TOP;

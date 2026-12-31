@@ -1,6 +1,6 @@
 /** What sea ice looks like: snow packed by the wind, bare ice between it, layers in the sides, and cracks when it is about to break. */
 import { type BufferGeometry, DirectionalLight, Vector3, Vector4, type Object3D, type Texture } from 'three';
-import { abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, Fn, fwidth, If, length, max, min, mix, normalFlat, normalize, normalViewGeometry, normalWorldGeometry, positionGeometry, positionView, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { dFdy, dFdx, cross, abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, Fn, fwidth, If, length, max, min, mix, normalize, normalViewGeometry, normalWorldGeometry, positionGeometry, positionView, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { BREAK_REACH, breakPicture, ICE_STEEP, icePicture, SNOW_HIGH, SNOW_STEEP, snowPicture } from './ice-pictures.ts';
 
@@ -108,8 +108,9 @@ export function iceMaterial(noise: Texture): MeshStandardNodeMaterial {
     const slope = mix(mix(rubble, tilt(broken, ICE_STEEP).mul(0.07), top), drift, matt.mul(top)).add(lip).mul(open.oneMinus()).toVar();
     // On the top along x and z; on a side along its foot and upwards.
     const g = mix(vec3(wn.z.negate().mul(slope.x), slope.y, wn.x.mul(slope.x)), vec3(slope.x, 0, slope.y), top);
-    // Broken ice has flat faces.
-    const n = normalize(mix(normalFlat, normalViewGeometry, top.mul(0.999).add(0.001).max(side.mul(0.6)))).toVar(), v = cameraViewMatrix.mul(vec4(g, 0)).xyz.toVar();
+    // Broken ice has flat faces. A sliver at the rim may have no slope of its own to measure: it then takes the smooth one, or the point has no colour at all.
+    const facet = cross(dFdx(positionView), dFdy(positionView)).toVar();
+    const n = normalize(mix(facet.div(max(length(facet), 1e-12)), normalViewGeometry, top.mul(0.999).add(0.001).max(side.mul(0.6)))).toVar(), v = cameraViewMatrix.mul(vec4(g, 0)).xyz.toVar();
     return n.sub(v.sub(n.mul(v.dot(n)))).normalize();
   })();
   // Light that has come through the ice: at thin edges, and most when you look towards the sun.

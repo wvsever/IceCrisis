@@ -42,10 +42,11 @@ interface Making { material: { transparent: boolean; blending: number; alphaToCo
 /**
  * As the fog of a scene this turns the light of every material into the finished picture, as in Ice Race. Where its last pass is there (see picture.ts),
  * solid things say in their alpha which share of their light does not come from the sky, so only the rest gets darker in a corner.
+ * Snow throws light back from all around, also under a belly, so a part of it always stays.
  * Hair and the marks in the snow need their own alpha to be drawn.
  */
 export const finished = () => (Fn as unknown as (f: (builder: Making) => Node) => () => Node<'vec4'>)(({ material: { transparent, blending, alphaToCoverage } }) => {
-  const of = output.rgb as unknown as V3; let alpha = output.a as unknown as F;
-  if (FILM.open && !transparent && !alphaToCoverage && blending === NormalBlending) alpha = skyShine.add(brightness(emissive as unknown as V3)).div(brightness(of).add(1e-4)).clamp(0, 1).mul(hazeAt(positionWorld as unknown as V3).oneMinus()).oneMinus() as F;
+  const of = output.rgb.clamp(0, 500) as unknown as V3; let alpha = output.a as unknown as F;
+  if (FILM.open && !transparent && !alphaToCoverage && blending === NormalBlending) alpha = skyShine.add(brightness(emissive as unknown as V3)).div(brightness(of).add(1e-4)).clamp(0, 1).mul(hazeAt(positionWorld as unknown as V3).oneMinus()).mul(0.72).oneMinus() as F;
   return vec4(hazed(shownOf(of.mul(exposure) as unknown as Node<'vec3'>)), alpha);
 })();

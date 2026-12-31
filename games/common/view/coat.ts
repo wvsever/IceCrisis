@@ -215,6 +215,8 @@ export class Coat {
     // The sun looks from farther away than that.
     const AFAR = 14; skin.onBeforeRender = (_r, _s, camera) => count(skin, far(camera) > AFAR ? 0 : 1);
     plain.onBeforeRender = (_r, _s, camera) => count(plain, camera.layers.isEnabled(FINE) && far(camera) <= AFAR ? 0 : 1);
+    // Claws and the inside of the mouth are smaller than a point of the screen from here on.
+    body.traverse((o) => { if (o instanceof SkinnedMesh && ['bear-claw', 'bear-mouth'].includes((o.material as MeshStandardMaterial).name)) o.onBeforeRender = (_r, _s, camera) => count(o, far(camera) > 32 ? 0 : 1); });
     cards.onBeforeRender = (_r, _s, camera) => count(cards, far(camera) > 22 ? 0 : 1);
   }
   /** `height` is that of the water along the bear, measured in the model from its paws. */
