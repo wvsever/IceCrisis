@@ -25,8 +25,6 @@ export const BETWEEN_GAMES: readonly string[] = [
   'games/common/view/coat.ts -> games/arctic-leap/game/src/rendering/fur-base.ts',
   'games/common/view/drops.ts -> games/ice-race/src/view/noise.ts',
   'games/common/view/finish.ts -> games/ice-race/src/view/film.ts',
-  'games/common/view/hummock.ts -> games/ice-race/src/view/frozen.ts',
-  'games/common/view/hummock.ts -> games/ice-race/src/view/ice-shapes.ts',
   'games/common/view/reflection.ts -> games/ice-race/src/view/film.ts',
   'games/common/view/stage.ts -> games/ice-race/src/view/noise.ts',
   'games/common/view/stage.ts -> games/ice-race/src/view/picture.ts',
