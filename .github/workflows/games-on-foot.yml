@@ -12,7 +12,7 @@ on:
       - 'games/ice-race/src/view/**'
       - 'games/arctic-leap/game/src/assets/meshopt.d.ts'
       - 'games/arctic-leap/game/public/models/**'
-      - 'tools/assets/vite.ts'
+      - 'tools/assets/*.ts'
       - '.github/workflows/games-on-foot.yml'
 permissions:
   contents: read

@@ -12,7 +12,7 @@ Drawing comes from the [Arctic Engine](../../arctic-engine/README.md). `view/cli
 The bears, their coat and their movement are in [`arctic-engine/creatures/`](../../arctic-engine/creatures/README.md).
 
 ## Landscape of a development build
-An ordinary build has scenery made in code by each game. A development build adds the landscape of the Arctic Factory: a glacier bay in Last Bear Standing, a rocky shore under mountains in Arctic Rescue. It is under review and not for release, and the menu says so. `content.ts` takes the folder named in `DEVELOPMENT_CONTENT`, checks every hash, and writes `dist-development/`; [how to make that folder](../../arctic-factory/runtime/README.md#a-landscape-in-a-game). The server and the rules never load it.
+An ordinary build has scenery made in code by each game. A development build adds the landscape of the Arctic Factory: a glacier bay in Last Bear Standing, a rocky shore under mountains in Arctic Rescue. It is under review and not for release, and the menu says so. [`tools/assets/development-content.ts`](../../tools/assets/development-content.ts) takes the folder named in `DEVELOPMENT_CONTENT`, checks every hash, and writes `dist-development/`; [how to make that folder](../../arctic-factory/runtime/README.md#a-landscape-in-a-game). The server and the rules never load it.
 
 The [plan for photographic visuals](../../docs/programme/photographic-visuals.md) says how native WebGPU and the Arctic Factory change that. Known faults are in the [findings of the review](../../docs/programme/review-findings.md).
 

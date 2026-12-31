@@ -1,11 +1,11 @@
-/// <reference path="../view/development-content.d.ts" />
+/// <reference path="../../games/common/view/development-content.d.ts" />
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openLand } from 'virtual:development-content';
-import { DEVELOPMENT, developmentContent, readContent } from '../content.ts';
+import { DEVELOPMENT, developmentContent, readContent } from './development-content.ts';
 
 export const content = () => describe('content under review', () => {
   const made: string[] = []; afterEach(() => { delete process.env.DEVELOPMENT_CONTENT; for (const f of made.splice(0)) rmSync(f, { recursive: true, force: true }); });

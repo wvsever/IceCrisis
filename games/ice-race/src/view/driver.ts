@@ -1,6 +1,6 @@
 import { AnimationMixer, Group, Mesh, Quaternion, SkinnedMesh, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { breath } from './breath.ts';
+import { Breathing } from './breath.ts';
 import { Forms } from './bear-forms.ts';
 import { Coat, FUR, type Fur } from './fur.ts';
 import type { Models } from './models.ts';
@@ -25,7 +25,7 @@ export class Driver {
   readonly root = new Group();
   private readonly model: Object3D;
   private readonly rest = new Map<Object3D, Quaternion>(); private readonly bones = new Map<string, Object3D>();
-  private air: ReturnType<typeof breath> | null = null;
+  private readonly breath = new Breathing();
 
   /** Real fur, where the graphics can do that. */
   private readonly coat: Coat | null = null; readonly fur: Fur | null = null; private readonly forms: Forms;
@@ -104,7 +104,7 @@ export class Driver {
   seen(far: number) { this.forms.seen(far); if (this.fur) this.coat!.state.set(this.fur.wet, 1, 0, 0); }
   dispose() { this.coat?.dispose(); this.forms.dispose(); }
   /** Its breath shows in the cold air. */
-  breathe(time: number, fast: number) { if (!this.air) { this.air = breath(); this.root.add(this.air.mesh); } this.air.update(this.root.worldToLocal(this.mouth(goal)), time, fast); }
+  breathe(yaw: number, vx: number, vz: number, time: number, fast: number) { this.breath.update(this.mouth(goal), yaw, vx, vz, time, fast); }
   // The loader removes dots from names.
   private bone(name: string) { let b = this.bones.get(name); if (!b) { b = this.model.getObjectByName(name); if (b) this.bones.set(name, b); } return b; }
   private bend(name: string, angle: number) { const b = this.bone(name); if (b) this.turn(b, RIGHT, angle); }
