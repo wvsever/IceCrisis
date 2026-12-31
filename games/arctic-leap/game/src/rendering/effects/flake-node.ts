@@ -12,7 +12,7 @@ import { SNOW_TINT } from './burst-kinds';
 import { snowfallGustVelocity } from './snowfall-wind';
 
 /** The eye is set to the distance of the bear; a flake close to it is a soft disc, this wide in metres when it touches the eye. */
-const FOCUS = 4.2, BLUR = 0.016;
+const FOCUS = 4.2, BLUR = 0.010;
 /** Seconds that the shutter stays open: flakes in a gust are drawn as streaks. */
 const SHUTTER = 0.012;
 
@@ -33,8 +33,8 @@ export function flakeNodeMaterial(uniforms: EffectUniforms, light: LightProfile,
   const place = cameraProjectionMatrix.mul(view), across = place.xy.div(max(place.w, 0.0001)).length();
   // Close flakes keep clear of the middle, where the bear, the landing and the fish are.
   const clear = mix(float(1), smoothstep(0.25, 0.85, across), near);
-  const strength = edge.x.mul(edge.y).mul(edge.z).mul(smoothstep(0.55, 1.0, distance)).mul(smoothstep(0, 0.3, at.y)).mul(clear)
-    .mul(spread.pow(0.75)).mul(thin.pow(mix(float(1.1), float(0.6), far))).mul(mix(float(1), float(0.9), far));
+  const strength = edge.x.mul(edge.y).mul(edge.z).mul(smoothstep(0.8, 1.9, distance)).mul(smoothstep(0, 0.3, at.y)).mul(clear)
+    .mul(spread.mul(spread)).mul(thin.pow(mix(float(0.75), float(0.5), far))).mul(mix(float(1), float(1), far));
   // Drawn out along its way, and tumbling: seen from its edge a flake is narrow.
   const fall = vec3(0.45, 0, 0.18).add(vec3(gust.x, -0.8, gust.y)), path = cameraViewMatrix.mul(vec4(fall, 0)).xy, speed = path.length(), along = path.div(max(speed, 0.05));
   const turn = time.mul(own.mul(5).add(2)).add(own.mul(50)), edgeOn = mix(turn.sin().abs().mul(0.4).add(0.6), float(1), far);
@@ -48,7 +48,7 @@ export function flakeNodeMaterial(uniforms: EffectUniforms, light: LightProfile,
   material.colorNode = mix(varying(lit), vec3(light.haze.r, light.haze.g, light.haze.b), smoothstep(30, 420, varying(distance)));
   const p = varying(positionGeometry.xy.mul(2)), bead = float(1).sub(p.dot(p)).clamp(0, 1);
   // Soft to its middle, or it would look like a paper disc.
-  material.opacityNode = bead.pow(varying(mix(float(1.2), float(1.9), near))).mul(varying(strength));
+  material.opacityNode = bead.pow(varying(mix(float(2), float(1.2), far))).mul(varying(strength));
 
   return {
     material, prepare: computed.prepare,

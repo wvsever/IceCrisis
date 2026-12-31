@@ -18,11 +18,11 @@ export interface BurstAmounts {
 
 /** The game on WebGPU. Most of them are only a few pixels large; the few wide ones are a fixed share of an event. */
 export const BURSTS: Record<QualityName, BurstAmounts & { capacity: number; flakes: number }> = {
-  low: { capacity: 2048, splash: 850, fish: 90, stroke: 20, kick: 360, puff: 22, drips: 45, shake: 26, breath: 5, flakes: 1600 },
-  medium: { capacity: 4096, splash: 1300, fish: 150, stroke: 36, kick: 560, puff: 46, drips: 120, shake: 60, breath: 8, flakes: 6000 },
-  high: { capacity: 8192, splash: 2600, fish: 280, stroke: 64, kick: 1200, puff: 90, drips: 240, shake: 120, breath: 12, flakes: 14000 },
+  low: { capacity: 4096, splash: 1700, fish: 160, stroke: 20, kick: 360, puff: 22, drips: 60, shake: 60, breath: 5, flakes: 2600 },
+  medium: { capacity: 8192, splash: 3400, fish: 300, stroke: 36, kick: 560, puff: 46, drips: 160, shake: 140, breath: 8, flakes: 10000 },
+  high: { capacity: 16384, splash: 7000, fish: 560, stroke: 64, kick: 1200, puff: 90, drips: 330, shake: 300, breath: 12, flakes: 24000 },
 };
 
 /** Share of the flakes that falls in each light: few in clear weather, many under clouds and at night. */
-export const SNOWFALL: Record<string, number> = { daylight: 0.3, 'golden-hour': 0.45, overcast: 1, aurora: 0.85 };
+export const SNOWFALL: Record<string, number> = { daylight: 0.45, 'golden-hour': 0.55, overcast: 1, aurora: 0.85 };
 export const flakesIn = (quality: QualityName, light: string) => Math.round(BURSTS[quality].flakes * (SNOWFALL[light] ?? SNOWFALL.daylight!));

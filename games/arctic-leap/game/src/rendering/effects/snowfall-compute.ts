@@ -29,7 +29,7 @@ export function createComputeSnowfall(compute: NativeCompute, capacity: number) 
     const seed = vec3(hash(12.9898), hash(78.233), hash(37.719));
     const { box, near } = snowLayer();
     // Many small flakes and a few large ones, as in nature.
-    const large = hash(93.989), size = large.mul(large).mul(large).mul(0.010).add(0.005).mul(near.mul(-0.3).add(1));
+    const large = hash(93.989), size = large.mul(large).mul(large).mul(0.007).add(0.0045).mul(near.mul(-0.3).add(1));
     const own = fract(seed.x.mul(7.31).add(seed.z.mul(3.17)));
     const drift = vec3(0.45, 0, 0.18).mul(own.mul(0.6).add(0.8))
       .sub(vec3(0, own.mul(0.5).add(0.55), 0));
