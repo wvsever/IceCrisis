@@ -9,9 +9,9 @@ from pathlib import Path
 import re
 import unittest
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-PREFIX = "games/arctic-leap/factory/"
+from factory_paths import FACTORY as HERE, FACTORY_PATH, ROOT
+
+PREFIX = FACTORY_PATH + "/"
 WORKFLOWS = ["arctic-leap-producer","arctic-leap-source-verification","arctic-leap-scene-preview","arctic-leap-visual"]
 OPERATIONS = {
     "acceptance_evidence.py",

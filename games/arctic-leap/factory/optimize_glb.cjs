@@ -1175,7 +1175,7 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
     geometryMemoryInterpretation:'unique referenced source byte ranges; actual GPU allocation not measured',
     elapsedMilliseconds:performance.now()-t,processPeakRSSKiB:process.resourceUsage().maxRSS}};
 }
-function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..')){
+function outputDirectory(source,out,repository=require('./factory_paths.cjs').ROOT){
   const destination=path.join(fs.realpathSync(path.dirname(path.resolve(out))),path.basename(path.resolve(out)));
   const within=(root)=>{const rel=path.relative(fs.realpathSync(root),destination);return rel===''||(!path.isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+path.sep));};
   requireThat(!within(source)&&!within(repository),'Output must be outside the repository and source candidate');

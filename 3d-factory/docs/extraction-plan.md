@@ -28,7 +28,7 @@ Each step is one pull request that leaves everything working.
 | 0 | Commit a manifest for each saved master, see [below](#originals-to-keep). The files themselves stay in the project files | Size and SHA-256 of each file agree with its manifest |
 | 1 | Move `blender_archive.py` to `tools/`, with one reusable action, [`setup-blender`](../../.github/actions/setup-blender/action.yml). The bear review workflows keep calling the forwarding file, because an edit would start all of them again | A producer run and an Arctic Factory run |
 | 2 | Give the factory its own mesh simplifier: the exact file of Three.js 0.188.0, in `factory/vendor/`. The npm package `meshoptimizer` 1.1.1 has other bytes, and the digest is part of the records of Frost | The levels of all eight models come out byte for byte the same as before |
-| 3 | One helper finds the repository root. No file moves | All factory tests |
+| 3 | One helper, `factory_paths.py` and `factory_paths.cjs`, finds the repository root and says where the factory is. No file moves | All factory tests |
 | 4 | Move the code to `3d-factory/`. Change every path filter and every clean-checkout check in the same pull request. The dormant release code goes along unchanged into its own subfolder | The tests from the trial, one hosted producer run, and proof that an edit in `3d-factory/` starts the same workflows as before |
 | 5 | The resolver also accepts new revisions below `3d-factory/development/assets/<id>/` (AF-R04) | Frost gives the same revision as before |
 | 6 | Games find models through the catalogue and no longer by a path into Arctic Leap (AF-R03) | Same hashes in all five builds |
@@ -36,7 +36,23 @@ Each step is one pull request that leaves everything working.
 
 ### Forwarding files, not a link
 
-A symbolic link at the old path passed the import tests in the trial. We still do not use one: games are built and played on Windows, where Git usually writes such a link as a text file, and checks for changed files would look at the link and miss the real folder. Small forwarding files stay for what is imported from outside: `polar_bear_stages.cjs`, `blender_archive.py`, `structural_ci_scope.py`, and the modules that committed review scripts in the development lane import. Step 3 lists them exactly.
+A symbolic link at the old path passed the import tests in the trial. We still do not use one: games are built and played on Windows, where Git usually writes such a link as a text file, and checks for changed files would look at the link and miss the real folder. Small forwarding files stay for what is imported from outside: `polar_bear_stages.cjs`, `blender_archive.py`, `structural_ci_scope.py`, and the modules that committed review scripts in the development lane import. They are listed [below](#what-is-used-from-outside).
+
+### What is used from outside
+
+Found on 31 December 2026 by reading every tracked script and workflow. Workflow files are not in the list, because step 4 changes their paths, except for the bear review workflows.
+
+| Used by | Files of the factory |
+|---|---|
+| Build tools of Arctic Leap | `polar_bear_stages.cjs` |
+| Remote Factory | `polar_bear_stages.cjs`, `validate.cjs`, `optimize_glb.cjs`, `derive_lods.cjs`, `pb11_assemble.py`, `pb11_qualify_assembly.py`, `pb11_compatibility.cjs`, `runtime_preview.py`, `source_verify.py`, `produce.py` |
+| 2D artwork checks | `structural_ci_scope.py` |
+| Review scripts in the development lane, imported | `deformation_metrics.py`, `pb11_assemble.py`, `pb11_qualify_assembly.py`, `visual_render.py`, and from `producer/`: `bear.py`, `bear_coat.py`, `bear_face.py`, `bear_groom_cards.py`, `bear_motion.py`, `bear_rig.py`, `bear_rig_contract.py`, `blender_io.py`, `core.py`, `rig.py`, `worker.py` |
+| The same, started or read as a file | `derive_lods.cjs`, `pb11_compatibility.cjs`, `validate.cjs`, `producer/bear_distal.py` |
+| `games/arctic-leap/review/` | `contact_metrics.py`, `visual_qa.py`, `visual_render.py` |
+| Bear review workflows | `blender_archive.py`, and `package.json` for `npm install` |
+
+Two things look like paths but must stay when the code moves: the text `games/arctic-leap/factory/producer` in `produce.py`, which is part of every revision, and all paths in committed records.
 
 ### What fails without a sound
 
