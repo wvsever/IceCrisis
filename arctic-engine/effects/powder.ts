@@ -1,13 +1,11 @@
-import { Group, IcosahedronGeometry, InstancedBufferGeometry, Mesh, type Texture, type Vector3 } from 'three';
+import { Group, IcosahedronGeometry, InstancedBufferGeometry, Mesh, type Vector3 } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { cameraPosition, cameraProjectionMatrix, cos, cross, dot, exp, float, max, mix, normalGeometry, normalize, positionGeometry, pow, select, sin, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { SnowCourse } from '../../sim/snow-course.ts';
-import { hazed, shownOf } from '../film.ts';
-import { depthOf, dusted, landOf, reader, RIGHT, sunny, SUNWAY, UP, type Float, type Vec2, type Vec3, type Vec4 } from './powder-land.ts';
-import { octagon, puffMesh, shadeMesh } from './powder-puff.ts';
-import { Swarm } from './powder-swarm.ts';
-import { crystals, plumes, veils } from './powder-weather.ts';
+import { crystals, plumes, veils } from './ground-drift.ts';
+import { octagon, puffMesh, shadeMesh } from './puffs.ts';
+import { depthOf, dusted, RIGHT, sunny, UP, type Float, type Snowfield, type Vec2, type Vec3, type Vec4 } from './snowfield.ts';
+import { Swarm } from './swarm.ts';
 
 export type Kind = /** Fine snow that hangs in the air and drifts away. */ 'powder' | /** Lumps that fly in an arc and lie still. */ 'clods' | /** Sparks of ice from a ski or a stud. */ 'chips';
 export interface Burst { kind: Kind; /** How many. A part of one is kept until the next time. */ count: number; x: number; y: number; z: number; /** Metres a second. */ vx: number; vy: number; vz: number; /** How far they start from this place, and how much their speeds differ. */ wide: number; wild: number; /** Width of one in metres. */ size: number; /** Seconds. */ life: number }
@@ -28,40 +26,39 @@ export class Powder {
   private readonly sources = new Map<number, { puffs: number; grains: number; clods: number; frame: number; x: number; y: number; z: number }>();
   private frame = 0; private seconds = 0; private now = 0;
 
-  constructor(renderer: WebGPURenderer, course: SnowCourse, noise: Texture, heights: Texture) {
-    void noise; void heights;
-    const land = reader(landOf(course)), whole = !(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
-    this.puffs = new Swarm({ count: 24576, fewer: 12288, drag: [2.6, 1.9], fall: [0.5, 1.5], eddy: 0.75, ground: 'drift' }, land, whole);
-    this.grains = new Swarm({ count: 131072, fewer: 49152, drag: [3.4, 1.2], fall: [1.8, 7], eddy: 0.55, ground: 'stick' }, land, whole);
-    this.clods = new Swarm({ count: 8192, fewer: 4096, drag: [0.3, 0.5], fall: [11, 11], eddy: 0, ground: 'bounce' }, land, whole);
-    this.meshes = [this.cloud(land), this.sparkle(land), this.lumps(land)];
-    this.root.add(...this.meshes, this.shade, veils(land, this.time), plumes(land, this.time), crystals(this.time, this.tall));
+  constructor(renderer: WebGPURenderer, field: Snowfield) {
+    const whole = !(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
+    this.puffs = new Swarm({ count: 24576, fewer: 12288, drag: [2.6, 1.9], fall: [0.5, 1.5], eddy: 0.75, ground: 'drift' }, field, whole);
+    this.grains = new Swarm({ count: 131072, fewer: 49152, drag: [3.4, 1.2], fall: [1.8, 7], eddy: 0.55, ground: 'stick' }, field, whole);
+    this.clods = new Swarm({ count: 8192, fewer: 4096, drag: [0.3, 0.5], fall: [11, 11], eddy: 0, ground: 'bounce' }, field, whole);
+    this.meshes = [this.cloud(field), this.sparkle(field), this.lumps(field)];
+    this.root.add(...this.meshes, this.shade, veils(field, this.time), plumes(field, this.time), crystals(field, this.time, this.tall));
   }
-  private cloud(land: (at: Vec2) => Vec4) {
+  private cloud(field: Snowfield) {
     const { a, b, c, count } = this.puffs, part = a.w.div(max(b.w, 0.01)).clamp(0, 1).toVar(), alive = b.w.greaterThan(0).and(a.w.lessThan(b.w));
     // It swells fast at first and thins out as it does.
     const swell = float(1).sub(exp(a.w.mul(-2.4))).mul(3).add(a.w.mul(0.7)).add(1.05).toVar(), fade = pow(part.oneMinus(), 1.4).mul(smoothstep(0, 0.05, a.w)).mul(0.6).div(swell.mul(0.3).add(0.6));
     const at = a.xyz as unknown as Vec3, size = c.x.mul(swell) as unknown as Float, alpha = select(alive, fade, 0) as unknown as Float;
     // One puff in three is enough for the shade.
-    this.shade = shadeMesh(count, 2, land, { at, size: size.mul(1.3) as unknown as Float, alpha: select(c.z.lessThan(0.34), alpha.mul(0.36), 0) as unknown as Float });
-    return puffMesh(count, 5, land, { at, size, alpha, turn: c.z.mul(6.283).add(c.w) as unknown as Float, kind: c.z.mul(7.3).fract() as unknown as Float, facing: c.y as unknown as Float });
+    this.shade = shadeMesh(count, 2, field, { at, size: size.mul(1.3) as unknown as Float, alpha: select(c.z.lessThan(0.34), alpha.mul(0.36), 0) as unknown as Float });
+    return puffMesh(count, 5, field, { at, size, alpha, turn: c.z.mul(6.283).add(c.w) as unknown as Float, kind: c.z.mul(7.3).fract() as unknown as Float, facing: c.y as unknown as Float });
   }
   /** Grains and chips: points of light, never smaller than a pixel but fainter instead. */
-  private sparkle(land: (at: Vec2) => Vec4) {
-    const { a, b, c, count } = this.grains, at = a.xyz as unknown as Vec3, alive = b.w.greaterThan(0).and(a.w.lessThan(b.w)), chip = c.w.lessThan(0), away = max(depthOf(at), 0.05).toVar();
+  private sparkle(field: Snowfield) {
+    const { land } = field, SUNWAY = vec3(field.sun.x, field.sun.y, field.sun.z), { a, b, c, count } = this.grains, at = a.xyz as unknown as Vec3, alive = b.w.greaterThan(0).and(a.w.lessThan(b.w)), chip = c.w.lessThan(0), away = max(depthOf(at), 0.05).toVar();
     const pixel = away.mul(2).div(this.tall.mul((cameraProjectionMatrix as unknown as { element(n: number): Vec4 }).element(1).y)).toVar(), own = select(chip, c.x.mul(0.5), c.z.mul(c.z).mul(0.011).add(0.005)).toVar(), size = max(own.mul(1.6), pixel.mul(1.7)).min(max(pixel.mul(9), own)).toVar();
     const part = a.w.div(max(b.w, 0.01)).clamp(0, 1), share = own.mul(1.6).div(size).clamp(0, 1), fade = smoothstep(1, 0.6, part).mul(pow(share, 0.8)).mul(smoothstep(0.7, 2.6, away)), solid = select(alive, fade, 0).toVar(), shown = select(solid.greaterThan(0.01), size, 0);
     // Flat crystals flash as they tumble; those between us and the sun do so most.
     const ahead = max(dot(normalize(at.sub(cameraPosition)), SUNWAY), 0).toVar(), here = sunny(land(at.xz as unknown as Vec2), at.y).toVar(), flash = pow(sin(a.w.mul(c.z.mul(30).add(9)).add(c.z.mul(500))).mul(0.5).add(0.5), 6).mul(here).mul(select(chip, 1.6, ahead.mul(0.7).add(0.35))).toVar();
-    const { bright, dark } = dusted(at, here), tone = mix(dark, bright, c.y.mul(0.3).add(0.75)), m = new NodeMaterial(); m.name = 'Snow grains'; m.transparent = true; m.depthWrite = false; m.fog = false;
+    const { bright, dark } = dusted(field, at, here), tone = mix(dark, bright, c.y.mul(0.3).add(0.75)), m = new NodeMaterial(); m.name = 'Snow grains'; m.transparent = true; m.depthWrite = false; m.fog = false;
     m.positionNode = at.add(RIGHT.mul(positionGeometry.x.mul(shown))).add(UP.mul(positionGeometry.y.mul(shown)));
     const look = varying(vec4(mix(tone, vec3(1, 0.97, 0.92), flash.min(1)), solid.mul(select(chip, 0.55, 0.62)).add(solid.mul(flash))).clamp(0, 1)) as unknown as Vec4, r = varying(vec2(positionGeometry.xy.mul(2))) as unknown as Vec2, mask = look.w.mul(exp(dot(r, r).mul(-2.6))).toVar();
     m.maskNode = mask.greaterThan(0.01); m.colorNode = vec4(look.xyz, mask);
     const g = octagon(); g.setIndex([0, 2, 4, 0, 4, 6]); g.instanceCount = count; const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; return mesh;
   }
   /** Broken snow: small rough lumps with the light of the sun and the sky on them. */
-  private lumps(land: (at: Vec2) => Vec4) {
-    const { a, b, c, count } = this.clods, rough = new IcosahedronGeometry(0.5, 1); rough.deleteAttribute('uv'); rough.deleteAttribute('normal');
+  private lumps(field: Snowfield) {
+    const { land, hazed, shown } = field, SUNWAY = vec3(field.sun.x, field.sun.y, field.sun.z), { a, b, c, count } = this.clods, rough = new IcosahedronGeometry(0.5, 1); rough.deleteAttribute('uv'); rough.deleteAttribute('normal');
     const shape = mergeVertices(rough), p = shape.attributes.position!; for (let n = 0; n < p.count; n++) { const x = p.getX(n), y = p.getY(n), z = p.getZ(n), k = 0.86 + 0.26 * Math.sin(x * 4.1 + y * 5.3 + 1) * Math.cos(z * 4.7 + x * 3) + 0.07 * Math.sin(n * 7.7); p.setXYZ(n, x * k * 1.25, y * k * 0.9, z * k * 1.05); }
     shape.computeVertexNormals(); const g = new InstancedBufferGeometry(); g.setAttribute('position', p); g.setAttribute('normal', shape.attributes.normal!); g.setIndex(shape.index); g.instanceCount = count;
     // Turned about an axis of its own (Rodrigues), as far as it has rolled.
@@ -69,7 +66,7 @@ export class Powder {
     const alive = b.w.greaterThan(0).and(a.w.lessThan(b.w)), at = a.xyz as unknown as Vec3, sinks = smoothstep(b.w, b.w.sub(1.5), a.w), size = select(alive, c.x.mul(sinks), 0).mul(smoothstep(0.5, 1.4, depthOf(at))).toVar(), m = new NodeMaterial(); m.name = 'Clods'; m.fog = false;
     m.positionNode = at.add(spun(positionGeometry as unknown as Vec3).mul(size)).sub(vec3(0, c.x.sub(size).mul(0.4), 0));
     const n = spun(normalGeometry as unknown as Vec3).toVar(), ground = land(at.xz as unknown as Vec2), sun = sunny(ground, at.y), facing = dot(n, SUNWAY), direct = max(facing, 0).mul(0.85).add(facing.mul(0.5).add(0.5).mul(0.22)).mul(sun), light = vec3(0.3, 0.4, 0.55).mul(n.y.mul(0.3).add(0.75)).add(vec3(1.3, 1.06, 0.82).mul(direct));
-    m.colorNode = varying(hazed(shownOf(light as unknown as Vec3))) as unknown as Vec3;
+    m.colorNode = varying(hazed(shown(light as unknown as Vec3))) as unknown as Vec3;
     const mesh = new Mesh(g, m); mesh.frustumCulled = false; return mesh;
   }
 

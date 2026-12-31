@@ -1,16 +1,13 @@
 /**
- * The tracks in the snow, kept for the whole race in two pictures: red is how deep it is pressed, green how high it is thrown up. One is fine
- * (about 4 cm a point) and holds only the pieces of land along the trail, see ground-tiles.ts; the other holds all land with smaller and smaller
+ * The tracks of skis, runners and belts in the snow, kept for as long as the game wants in two pictures: red is how deep it is pressed, green how high it is thrown up. One is fine
+ * (about 4 cm a point) and holds only the pieces of land along the trail, see track-tiles.ts; the other holds all land with smaller and smaller
  * copies, for tracks far away. New tracks are drawn on top, where the larger value counts, so joints and repeats never show. A picture in which nothing moves draws nothing.
  */
 import { CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, BufferAttribute, Color, LinearFilter, LinearMipmapLinearFilter, MaxEquation, Mesh, NearestFilter, OneFactor, OrthographicCamera, RenderTarget, RGBAFormat, RGFormat, Scene, type Texture } from 'three';
 import { NodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
 import { abs, attribute, dot, exp, float, floor, Fn, fract, int, ivec2, length, max, mix, positionGeometry, select, smoothstep, texture, textureLoad, varying, vec2, vec4 } from 'three/tsl';
-import { LAND } from '../../sim/snow-course.ts';
-import { clouds } from '../frozen.ts';
-import type { Lay } from './ground-lay.ts';
-import { GUTTER, layTiles, TILE, touched, type Tiles } from './ground-tiles.ts';
-import type { Contact } from './racer.ts';
+import { clouds } from '../tsl/clouds.ts';
+import { GUTTER, layTiles, TILE, touched, type Tiles } from './track-tiles.ts';
 
 type Vec2 = Node<'vec2'>; type Vec4 = Node<'vec4'>;
 /** Metres that a full value stands for. */
@@ -81,19 +78,27 @@ function stamp(width: number, height: number, fine: boolean) {
   return m;
 }
 
+/** Something that touches the snow, in the world. A ski and the runner of a sledge leave a groove, a belt the marks of its lugs. */
+export interface Contact { kind: 'ski' | 'track'; x: number; y: number; z: number; /** Half its width in metres. */ half: number; /** How hard it presses, 0 in the air to 1. */ press: number }
+/** The land that tracks can lie on. */
+export interface Ground {
+  /** Its corner in the world and its size, in metres. */ readonly area: { readonly x: number; readonly z: number; readonly w: number; readonly h: number };
+  /** Whether a place, in metres from that corner, needs the fine picture. Asked for the points of a grid with `step` metres between them. */ readonly step: number; fine(x: number, z: number): boolean;
+  /** How loose the snow is at a place in the world, 0 to 1, and how much of it is bare ice. */ at(x: number, z: number): { loose: number; ice: number };
+}
 interface Foot { x: number; z: number; on: boolean; way: number }
 export class Tracks {
   readonly tiles: Tiles;
-  private readonly near: Batch; private readonly far: Batch; private readonly index: DataTexture; private readonly lay: Lay;
+  private readonly near: Batch; private readonly far: Batch; private readonly index: DataTexture; private readonly ground: Ground;
   private readonly feet = new Map<number, Foot>(); private fresh = true; private since = 0;
-  constructor(lay: Lay) {
-    this.lay = lay; const cell = LAND.w / (lay.width - 1), cols = Math.ceil(LAND.w / TILE), rows = Math.ceil(LAND.h / TILE), wanted = new Uint8Array(cols * rows);
-    lay.beyond.forEach((d, n) => { if (d > 2) return; const x = (n % lay.width) * cell, z = Math.floor(n / lay.width) * cell; for (const a of [-cell, cell]) for (const b of [-cell, cell]) { const i = Math.floor((x + a) / TILE), j = Math.floor((z + b) / TILE); if (i >= 0 && j >= 0 && i < cols && j < rows) wanted[j * cols + i] = 1; } });
+  constructor(ground: Ground) {
+    this.ground = ground; const { area, step } = ground, cols = Math.ceil(area.w / TILE), rows = Math.ceil(area.h / TILE), wanted = new Uint8Array(cols * rows);
+    for (let z = 0; z <= area.h; z += step) for (let x = 0; x <= area.w; x += step) if (ground.fine(x, z)) for (const a of [-step, step]) for (const b of [-step, step]) { const i = Math.floor((x + a) / TILE), j = Math.floor((z + b) / TILE); if (i >= 0 && j >= 0 && i < cols && j < rows) wanted[j * cols + i] = 1; }
     const t = this.tiles = layTiles(cols, rows, (i, j) => wanted[j * cols + i] === 1), data = new Float32Array(cols * rows * 4);
     t.slots.forEach((slot, n) => { if (slot >= 0) data.set([slot % t.across, Math.floor(slot / t.across), 1, 0], n * 4); });
     this.index = new DataTexture(data, cols, rows, RGBAFormat, FloatType); this.index.minFilter = this.index.magFilter = NearestFilter; this.index.needsUpdate = true;
     const target = (w: number, h: number, small: boolean) => { const r = new RenderTarget(w, h, { format: RGFormat, depthBuffer: false, generateMipmaps: small, magFilter: LinearFilter, minFilter: small ? LinearMipmapLinearFilter : LinearFilter }); r.texture.name = small ? 'Tracks from afar' : 'Tracks'; if (small) r.texture.anisotropy = 8; return r; };
-    this.near = new Batch(target(t.width, t.height, false), true); this.far = new Batch(target(Math.round(LAND.w / FAR_POINT), Math.round(LAND.h / FAR_POINT), true), false);
+    this.near = new Batch(target(t.width, t.height, false), true); this.far = new Batch(target(Math.round(area.w / FAR_POINT), Math.round(area.h / FAR_POINT), true), false);
   }
   /** All land, with smaller copies. */
   get wide(): Texture { return this.far.target.texture; }
@@ -119,10 +124,10 @@ export class Tracks {
     });
   }
   private draw(c: Contact, f: Foot, far: number, slide: number) {
-    const { loose, ice } = this.lay.at(c.x, c.z), belt = c.kind === 'track' ? 1 : 0, skid = Math.abs(slide), firm = Math.min(1, 0.45 + c.press * 0.55);
-    // Seen from the way it goes, a scooter that slides is as wide as it is long.
+    const { loose, ice } = this.ground.at(c.x, c.z), { area } = this.ground, belt = c.kind === 'track' ? 1 : 0, skid = Math.abs(slide), firm = Math.min(1, 0.45 + c.press * 0.55);
+    // Seen from the way it goes, something long that slides is as wide as it is long.
     const half = c.half * (1 - skid * 0.3) + skid * (belt ? 0.62 : 0.4), deep = (belt ? 0.045 + 0.07 * loose : 0.034 + 0.055 * loose) * firm * (1 - 0.2 * skid), high = (belt ? 0.02 + 0.045 * loose : 0.014 + 0.036 * loose) * firm * (1 + 1.3 * skid);
-    const reach = half + (high * 1.6 + 0.045 + skid * 0.12) * 2.4 + 0.05, ax = f.x - LAND.x, az = f.z - LAND.z, bx = c.x - LAND.x, bz = c.z - LAND.z, x0 = Math.min(ax, bx) - reach, z0 = Math.min(az, bz) - reach, x1 = Math.max(ax, bx) + reach, z1 = Math.max(az, bz) + reach, { points } = this.tiles, scale = points / TILE;
+    const reach = half + (high * 1.6 + 0.045 + skid * 0.12) * 2.4 + 0.05, ax = f.x - area.x, az = f.z - area.z, bx = c.x - area.x, bz = c.z - area.z, x0 = Math.min(ax, bx) - reach, z0 = Math.min(az, bz) - reach, x1 = Math.max(ax, bx) + reach, z1 = Math.max(az, bz) + reach, { points } = this.tiles, scale = points / TILE;
     const common = [ax, az, bx, bz, half, deep, high, belt, f.way, slide, ice, far] as const;
     touched(this.tiles, x0, z0, x1, z1, (i, j, a, b, d, e, place) => this.near.add(a, b, d, e, ...common, place[0] - i * points, place[1] - j * points, scale, 0));
     this.far.add(x0, z0, x1, z1, ...common, 0, 0, 1 / FAR_POINT, 0);

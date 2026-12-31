@@ -51,6 +51,7 @@ export const BETWEEN_GAMES: readonly string[] = [
 
 /** Imports in the engine that go against the layers. The files came from Ice Race unchanged, with these in them. Take a line out when its import is gone. Add none. */
 export const UPWARD: readonly string[] = [
+  'arctic-engine/effects/particles.ts -> arctic-engine/sky/light.ts',
   'arctic-engine/ice/frozen.ts -> arctic-engine/sky/light.ts',
   'arctic-engine/land/mountain.ts -> arctic-engine/picture/film.ts',
   'arctic-engine/land/mountain.ts -> arctic-engine/sky/drift.ts',

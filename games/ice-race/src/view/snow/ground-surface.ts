@@ -7,7 +7,7 @@ import { SUN } from '../film.ts';
 import { clouds } from '../frozen.ts';
 import { NOW } from '../light.ts';
 import type { Lay } from './ground-lay.ts';
-import { DEEPEST, FAR_POINT, type Tracks } from './ground-tracks.ts';
+import { DEEPEST, FAR_POINT, type Tracks } from '../../../../../arctic-engine/land/tracks.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
 /** The wind that has shaped the snow; the same as on everything else here. */

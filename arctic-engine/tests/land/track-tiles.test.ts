@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GUTTER, layTiles, placeOf, TILE, touched } from '../src/view/snow/ground-tiles.ts';
+import { GUTTER, layTiles, placeOf, TILE, touched } from '../../land/track-tiles.ts';
 
 const ring = (i: number, j: number) => Math.abs(Math.hypot(i - 30, j - 24) - 15) < 3;
 
