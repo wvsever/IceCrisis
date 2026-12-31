@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { observedBackend, shaderCapabilities, supportsShader } from '../src/rendering/shaders/capabilities';
+import { observedBackend, shaderCapabilities, supportsShader } from '../../gpu/capabilities.ts';
 
 describe('shader capability contracts', () => {
   it('does not infer WebGPU from requests or ambiguous backend markers', () => {

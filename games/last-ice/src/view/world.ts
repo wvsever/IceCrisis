@@ -1,3 +1,4 @@
+import { NOISE, slopeOf } from '../../../../arctic-engine/tsl/noise.ts';
 import { CanvasTexture, Color, Group, InstancedMesh, MathUtils, Scene, Vector3, type BufferGeometry, type Camera, type DirectionalLight, type Material, type Mesh, type Object3D } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -13,7 +14,6 @@ import type { Ready } from './light-ready';
 import type { Haze } from './light-pipeline';
 import { AIR } from './light-smoke';
 import { machines } from './machines';
-import { noiseTexture } from './materials';
 import { Nature } from './nature';
 import { drawInside, SHIP_PLAN, shipInside, type Room } from './ship-inside';
 import { shipOutside } from './ship-outside';
@@ -24,6 +24,8 @@ import { surface } from './terrain';
 import { things } from './things';
 
 const { clamp, damp } = MathUtils;
+/** The slopes of the shared noise, with which ice, snow, sky and steel have always been drawn here as if they were the noise itself. */
+const SLOPES = slopeOf(NOISE);
 
 /** Which room a face of the ship's steel looks into; undefined is outside. Takes a point just in front of the face. */
 function room([x, y, z]: V3): Room | undefined {
@@ -49,7 +51,7 @@ export class World {
   private readonly cub: { root: Object3D; clips: Clips };
 
   constructor(private readonly game: Game, models: Models, renderer: WebGPURenderer) {
-    const { scene } = this, { level } = game, stage = this.stage = new Stage(scene, game, models, noiseTexture()), { first } = stage;
+    const { scene } = this, { level } = game, stage = this.stage = new Stage(scene, game, models, SLOPES), { first } = stage;
     const nature = this.nature = new Nature(stage, renderer);
     this.shadows = new Shadows(renderer, scene); CULL.sight = level.hull && new Sight(SHIP_PLAN);
     if (level.hull) {

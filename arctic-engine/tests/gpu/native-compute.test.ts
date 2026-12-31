@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ComputeBudget, checkDispatch, computeAvailable } from '../src/rendering/native-compute';
+import { ComputeBudget, checkDispatch, computeAvailable } from '../../gpu/compute/native-compute.ts';
 
 describe('AR-01 compute contracts', () => {
   it('reserves aligned bytes, rejects overcommit and preserves high-water mark', () => {
