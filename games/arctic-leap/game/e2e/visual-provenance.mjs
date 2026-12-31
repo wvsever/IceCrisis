@@ -3,6 +3,7 @@
  * the stage selector. Do not equate transport integrity with per-mesh visibility.
  */
 import { verifyServedBuild } from './served-build.mjs';
+import { verifyRigProvenance } from './visual-rig-provenance.mjs';
 import { packagedAssets } from './packaged-assets.mjs';
 import { createHash } from 'node:crypto';
 
@@ -158,11 +159,12 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
     require(surface !== 'coat' || (coatVariants.length > 0 && coatVariants.every(variant =>
       JSON.stringify(variant.strandTexture) === JSON.stringify(coatVariants[0].strandTexture))),
       'inconsistent procedural coat texture');
+    const rigIdentity = verifyRigProvenance(instance, frame.animation, item.tick, surface);
     return { id: item.id, tick: item.tick, pngSha256: item.sha256, requestedBackend: backend,
       actualBackend: graphics.backend, context: frame.context, startup: graphics.startup,
       renderer, threeRevision: identity.threeRevision, adapter, device: identity.device ?? null,
       environment, groomingReport: frame.drawn.hair ?? null, quality: frame.drawn.quality,
-      bearInstance: witness, lodIdentity: 'observed-source-geometry-membership', materialVariantIdentity: 'authorized-source-or-presentation-variant', textureVariantIdentity: 'decoded-source-pixel-digests-and-live-slot-identity',
+      bearInstance: witness, rigIdentity, lodIdentity: 'observed-source-geometry-membership', materialVariantIdentity: 'authorized-source-or-presentation-variant', textureVariantIdentity: 'decoded-source-pixel-digests-and-live-slot-identity',
       furPipelineIdentity: 'procedural-volume-digest-and-registered-shader-configuration',
       sceneAssetIdentity: 'decoded-attached-source-geometry-and-backend-readiness' };
   });
@@ -191,5 +193,6 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
       'HTTP response bodies were matched before delivery; this does not attest individual JavaScript execution paths, inline blob contents or GPU execution.',
       'Scene asset roots and source geometry membership are observed; readiness is completed native presentation or WebGL texture-init/program readiness, not GPU storage or per-object rasterization.',
       'Synthetic frame clock and software rendering do not qualify physical hardware performance.',
-      'Scene roster is compared with the independently planned course and near-berg decoration; no independent visual acceptance or production authority.'] };
+      'Scene roster is compared with the independently planned course and near-berg decoration; rig identity checks source bone/skin/track references, bind matrices and mixer state, not in-place track mutation, deformation accuracy or GPU skinning.',
+      'No independent visual acceptance or production authority.'] };
 }
