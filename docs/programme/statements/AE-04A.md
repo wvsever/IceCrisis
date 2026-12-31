@@ -1,5 +1,7 @@
 # AE-04A: Water, reflections, foam and spray
 
+**State.** Under way: surface, mirrors, live water, the sea of the games on foot, and the open sea, foam and spray of Ice Race are in the engine. Next is one material for both.
+
 **Objective.** Water that several games share, from calm fjord to storm, with waves that agree with the rules.
 
 **Why.** The games have two water simulations on the graphics card, five ways to reflect, and four sea surfaces. The wave tile of Ice Race already serves three games.
@@ -59,4 +61,4 @@ Not yours:
 - Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
 - No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
 - Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
-- When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.
+- Keep the line "State" at the top of this page true, in the same pull request as the work. Leave the table of the [programme](../README.md) alone. Update a [register](../registers.md) only when a line there became wrong.

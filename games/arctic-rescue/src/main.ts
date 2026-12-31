@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
-import { centre, floeOf, RATE } from '../../common/sim/floes.ts';
-import { ADULT } from '../../common/sim/walker.ts';
+import { centre, floeOf, RATE } from '../../../arctic-engine/sim/floes.ts';
+import { ADULT } from '../../../arctic-engine/sim/walker.ts';
 import { run, type Game } from '../../common/view/client.ts';
 import type { Result } from '../server/mode.ts';
 import { LOST_CUB } from './missions/mission.ts';

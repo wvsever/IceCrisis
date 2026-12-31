@@ -1,5 +1,7 @@
 # AE-04B: Ice, snow, land and falling snow
 
+**State.** In progress: floes, falling snow, bursts, paw prints and breath are in the engine.
+
 **Objective.** Surfaces and shapes for ice, snow and rock that hold up at two metres and at two kilometres.
 
 **Why.** The ice, rock and mountain files of Ice Race already serve three games. There are three systems for footprints and two for snow on the graphics card.
@@ -49,7 +51,7 @@ Not yours:
 - Three games use the modules
 - Cracks and edges are readable in a storm, looked at in original pictures
 
-**Existing work.** Continues GPU-05, GPU-07, WG-06, VQ-05, VQ-06, AR-06, AR-10 and packages V3, V6 and V7 of the [photographic plan](../../../games/common/docs/photographic-visuals.md).
+**Existing work.** Continues GPU-05, GPU-07, WG-06, VQ-05, VQ-06, AR-06, AR-10 and packages V3, V6 and V7 of the [photographic plan](../photographic-visuals.md).
 
 **Others wait for this.** GM-02, GM-04, then GM-01 and GM-03.
 
@@ -60,4 +62,4 @@ Not yours:
 - Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
 - No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
 - Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
-- When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.
+- Keep the line "State" at the top of this page true, in the same pull request as the work. Leave the table of the [programme](../README.md) alone. Update a [register](../registers.md) only when a line there became wrong.
