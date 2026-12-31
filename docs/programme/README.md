@@ -14,18 +14,18 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | ID | What | Waits for | State |
 |---|---|---|---|
 | REFAC-00 | Architecture, plans and statements | - | Merged: [#956](https://github.com/wvsever/IceCrisis/pull/956) |
-| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: step 1 merged in [#958](https://github.com/wvsever/IceCrisis/pull/958) |
+| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: steps 1 and 2 and the trial of step 3 merged, steps 4 and 5 and light checks on pull requests in [#972](https://github.com/wvsever/IceCrisis/pull/972) |
 | [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | - | Merged: package, contracts and import check in [#965](https://github.com/wvsever/IceCrisis/pull/965), first drawing files in [#973](https://github.com/wvsever/IceCrisis/pull/973) |
 | [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | - | In progress |
-| [AE-03](statements/AE-03.md) | Shared TSL functions | - | In progress |
-| [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-03 for optics only | Ready |
+| [AE-03](statements/AE-03.md) | Shared TSL functions | - | In progress: optics, film, haze, finishes and shared values merged in [#978](https://github.com/wvsever/IceCrisis/pull/978); Arctic Leap uses the shared optics and value noise |
+| [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-03 for optics only | Under way: Ice Race and the games on foot share the surface of the water ([#986](https://github.com/wvsever/IceCrisis/pull/986)) |
 | [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-03 for optics only | Ready |
-| [AE-05A](statements/AE-05A.md) | One last pass | - | Ready |
+| [AE-05A](statements/AE-05A.md) | One last pass | - | In progress: a last pass for each renderer, without globals, in [#982](https://github.com/wvsever/IceCrisis/pull/982) |
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-03 for scattering only | Ready |
-| [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only | Ready |
-| [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | In progress: steps 1 and 2 merged, steps 3 to 6 in [#974](https://github.com/wvsever/IceCrisis/pull/974) |
+| [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only | In progress: step 1, movement and coat of Arctic Leap, in [#981](https://github.com/wvsever/IceCrisis/pull/981) |
+| [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | Merged: steps 1 and 2 in [#970](https://github.com/wvsever/IceCrisis/pull/970), steps 3 to 6 in [#974](https://github.com/wvsever/IceCrisis/pull/974) |
 | [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Waiting |
-| [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | In progress: [baseline](baselines/README.md) of four games; Last Ice and steps 2 to 6 open |
+| [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | In progress: step 1, the [baseline](baselines/README.md), closed by the owner; step 2 merged; steps 3 to 6 open |
 | [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | In progress: steps 0 to 4 merged, the code is in `3d-factory/`; next: 4b of the [plan](../../3d-factory/docs/extraction-plan.md#steps) |
 | [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | Steps 1 and 2 merged, [the index](../../tools/assets/README.md); step 3 waits for AE-09 |
 | [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | - | In progress |

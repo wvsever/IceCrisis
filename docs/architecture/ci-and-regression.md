@@ -31,9 +31,8 @@ Which engine modules a game uses is read from its imports, not kept by hand.
 
 | When | What runs |
 |---|---|
-| Every pull request | Rules, types, build and boundary checks of what is affected. One start of each affected game in software WebGPU that fails on a flat picture |
-| Changes to drawing, assets or shared modules | The full software suites of the affected games |
-| Once a day on `main`, if it changed | All games together |
+| Every pull request | Rules, types, build and boundary checks of what is affected, and one short start of each affected game with WebGPU in software |
+| Once a day on `main` | The full browser and render suites of everything that changed since the last daily run that passed |
 | By hand | Blender renders, bear reviews, large sets of views, the release reports |
 | On a real graphics card | Speed and final look. The owner's laptop; never claimed from a runner |
 
@@ -49,7 +48,7 @@ Which engine modules a game uses is read from its imports, not kept by hand.
 
 - [`arctic-engine.yml`](../../.github/workflows/arctic-engine.yml) starts for every change in `arctic-engine/`. While the folder holds only documents it checks the boundary and stops. With code it also needs `package.json` and `package-lock.json`, and runs `npm run types` and `npm test` there.
 - `tools/ci/engine_imports.py boundary` refuses an import that leaves the engine. Modules may import `three`; `server/` also Node and `ws`; tests and settings any package. Finer rules are tests of the engine itself.
-- Ice Race and the two games on foot are tested when engine code changes, not when its documents change. **Last Ice and Arctic Leap are not listed yet**, because they do not use the engine and Arctic Leap's suites are the most expensive ones. The pull request in which a game first imports the engine adds `- 'arctic-engine/**'` to its workflows; `engine_imports.py consumers` runs with the release guard and names the workflows that lack it.
+- Ice Race, the two games on foot and Arctic Leap are tested when engine code changes, not when its documents change. **Last Ice is not listed yet**, because it does not use the engine. The pull request in which a game first imports the engine adds `- 'arctic-engine/**'` to its workflows; `engine_imports.py consumers` runs with the release guard and names the workflows that lack it.
 - Partial checkouts that build Arctic Leap fetch `arctic-engine/` and `3d-factory/` already.
 
 ## Which checks a change needs
@@ -60,22 +59,28 @@ Which engine modules a game uses is read from its imports, not kept by hand.
 
 `large-files.yml` refuses what [decision 0006](decisions/0006-large-files-stay-out-of-git.md) keeps out of Git. It looks at all commits of a pull request, because a large file that is deleted again stays in Git.
 
+## Bear experiments and the daily run
+
+`bear-review.yml` reviews any experiment: a folder below `games/arctic-leap/development/assets/` with a `review.sh`, which gets the folder for its evidence as its only argument. A pull request that changes such a folder starts it; by hand it takes the folder as input. A new experiment needs no workflow of its own.
+
+Nothing is released, so speed comes first: a pull request may break something that only the full suites see, and it stays unnoticed for at most a day. `daily.yml` runs those suites on `main` each night, for everything that changed since the last daily run that passed. A suite that failed, was cancelled or did not run makes the last job fail. Whoever sees that fixes it or reverts the change that caused it. Before a risky change, start the suite of the game by hand on the branch.
+
+In `checks.json`, `"daily": true` marks a suite that never runs on pull requests, and `"both": true` one with a short part for pull requests.
+
 ## Proving that a move is harmless
 
 | Subject | Proof |
 |---|---|
 | Rules and physics | The same input gives the same digest over a whole game, before and after |
 | Networking | The room and prediction tests of every game, and one played game in the browser check |
-| Drawing | Pictures from the same view, seed, tick, size and backend. After a pure move they should be equal in software WebGPU. Each difference is explained, not averaged away |
+| Drawing | Types, unit tests, one short start of each affected game, and a look at the result. No pictures from before (owner, 31 December 2026) |
 | Assets | SHA-256 of every file in the build |
 | Speed | Old and new in turn on the same card, at least twice each. One run proves little: the same build once gave 30 and once 89 long frames |
-
-If two builds of the same commit already give different pictures, find out why first, or compare rules and scene data instead.
 
 ## Sharing the runners
 
 - A pull request does one thing. Documentation does not travel with code that starts browser suites.
 - A newer push cancels the older run of the same pull request.
-- While several agents work: at most three browser lanes for one pull request, and at most two open pull requests that start Arctic Leap's suites.
+- While several agents work: start full suites by hand only for a reason, and at most two at once.
 - Rerun only what failed. Reuse pictures and artifacts of the same commit.
 - Pictures that later work depends on are committed or kept in the project files with their hash. Artifacts disappear.

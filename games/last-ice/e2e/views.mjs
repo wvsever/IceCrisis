@@ -10,42 +10,56 @@ const dist = process.argv[2] ?? 'dist', out = process.argv[3] ?? 'test-results/v
 mkdirSync(out, { recursive: true });
 const server = await serve(dist);
 // SOFTWARE=1 draws without a graphics card: slow, for how things look and never for speed. With PROFILE=<folder> the browser keeps its compiled shaders for the next time. SPEED=1 also measures; run nothing else then.
-const options = { channel: process.env.CHANNEL ?? 'chrome', viewport: { width: 1280, height: 720 } }, browser = process.env.PROFILE ? await chromium.launchPersistentContext(process.env.PROFILE, options) : process.env.SOFTWARE ? await launch({ backend: /webgl2/.test(extra) ? 'webgl2' : 'webgpu' }) : await chromium.launch(options);
+// SIZE=1280x720 is the size of the pictures. In software the way to a moment is drawn small, as a large picture takes seconds; only the last frames before a picture have its size.
+const [width, height] = (process.env.SIZE ?? '1280x720').split('x').map(Number), large = { width, height }, small = process.env.SOFTWARE ? { width: 160, height: 90 } : large;
+// And a frame takes a second or more there, however small, so the same time passes in fewer and longer steps.
+const quick = !!process.env.SOFTWARE;
+const options = { channel: process.env.CHANNEL ?? 'chrome', viewport: small }, browser = process.env.PROFILE ? await chromium.launchPersistentContext(process.env.PROFILE, options) : process.env.SOFTWARE ? await launch({ backend: /webgl2/.test(extra) ? 'webgl2' : 'webgpu' }) : await chromium.launch(options);
 const page = await browser.newPage(process.env.PROFILE ? undefined : { viewport: options.viewport }), errors = []; page.setDefaultTimeout(process.env.SOFTWARE ? 1800000 : 240000);
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (/404/.test(m.text()) || /warning X\d+/.test(m.text())) return; if (m.type() === 'error' || /THREE|shader|WGSL|GPU/i.test(m.text())) errors.push(m.text().slice(0, 1500)); });
-// Chance and time run the same way in every version.
+// Chance and time run the same way in every version. Once the game is there it draws only the frames it is told to, so that how long something takes does not show in a picture.
 await page.addInitScript(() => {
   let seed = 1; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647; window.reseed = (n) => { seed = n; };
-  let t = 0; window.pace = 1000 / 60; const real = window.requestAnimationFrame.bind(window), wait = []; let asked = false;
-  window.requestAnimationFrame = (f) => { wait.push(f); if (!asked) { asked = true; real(() => { asked = false; t += window.pace; for (const g of wait.splice(0)) g(t); }); } return 0; };
+  let t = 0, asked = false, left = Infinity, done = null; window.pace = 1000 / 60; const real = window.requestAnimationFrame.bind(window), wait = [];
+  const go = () => { if (asked || !wait.length || (window.lastIce && left <= 0)) return; asked = true; real(() => { asked = false; if (window.lastIce) left--; t += window.pace; for (const g of wait.splice(0)) g(t); if (left <= 0) { done?.(); done = null; } go(); }); };
+  window.requestAnimationFrame = (f) => { wait.push(f); go(); return 0; };
+  /** Draws so many frames and no more. */
+  window.frames = (n) => new Promise((yes) => { left = n; done = yes; go(); });
+  /** Draws freely while something is prepared. */
+  window.freely = async (work) => { left = Infinity; go(); try { return await work(); } finally { left = 0; } };
 });
 await page.goto(`${server.url}/?debug${extra}`);
 await page.waitForFunction(() => window.lastIce, null, { timeout: 600000 });
+// On the way nobody sees the picture, so in software only the shadows are drawn: a frame with everything takes half a minute there. No pass uses the picture before it.
+if (quick) await page.evaluate(() => { const g = window.lastIce, r = g.renderer, render = r.render; window.blind = true; r.render = function (scene, camera) { if (!window.blind || camera !== g.follow.camera) return render.call(this, scene, camera); }; });
 await page.addStyleTag({ content: 'body > :not(canvas):not(script) { visibility: hidden !important; } body > :not(canvas) * { visibility: hidden !important; } canvas { visibility: visible !important; }' });
-await page.evaluate((n) => n > 1 ? window.lastIce.load(n) : undefined, level);
-await page.evaluate(async () => { for (let k = 0; k < 240; k++) await new Promise((r) => requestAnimationFrame(r)); }); // The light of a new level settles.
+await page.evaluate((n) => n > 1 ? window.freely(() => window.lastIce.load(n)) : undefined, level);
+await page.evaluate(async (count) => { window.reseed(3); if (count < 240) window.pace = 100; await window.frames(count); window.pace = 1000 / 60; }, !quick ? 240 : !only.length || only.includes('title') ? 30 : 2); // The light of a new level settles.
 const { inputs, marks } = await recording(level), speed = {};
 await page.evaluate((all) => { window.recording = all; }, inputs);
-if (!only.length || only.includes('title')) await page.screenshot({ path: `${out}/00-title.png` });
+/** The size reaches the game as a resize event, which comes with the next frame of the browser. */
+const resize = async (size) => { if (small === large) return; await page.setViewportSize(size); await page.waitForFunction((w) => innerWidth === w && document.getElementById('view').width === w, size.width, { polling: 50 }); };
+const shoot = async (name) => { await resize(large); await page.evaluate(async () => { window.blind = false; await window.frames(3); window.blind = true; }); await page.screenshot({ path: `${out}/${name}.png` }); await resize(small); console.log(name); };
+if (!only.length || only.includes('title')) await shoot('00-title');
 await page.evaluate(() => window.lastIce.run([], 1));
 let at = 0, n = 0;
 for (const [name, tick, yaw, pitch] of marks) {
   n++; if (only.length && !only.includes(name)) continue;
-  speed[name] = await page.evaluate(async ({ from, to, yaw, pitch, n, measure }) => {
-    const g = window.lastIce, next = () => new Promise((r) => requestAnimationFrame(r));
+  speed[name] = await page.evaluate(async ({ from, to, yaw, pitch, n, measure, quick }) => {
+    const g = window.lastIce, next = () => window.frames(1);
     g.script.push(...window.recording.slice(from, to)); g.run([], Math.max(1, to - from - 60)); while (g.script.length > 60) await next();
-    window.reseed(n * 1000 + 1); g.run([], 1); while (g.script.length) await next();
+    window.reseed(n * 1000 + 1); g.run([], quick ? 5 : 1); window.pace = quick ? 5000 / 60 : 1000 / 60; while (g.script.length) await next();
     g.follow.behind(yaw ?? g.game.yaw); if (pitch !== undefined) g.follow.pitch = pitch;
-    window.pace = 1000 / 15; for (let k = 0; k < 40; k++) await next(); window.pace = 1000 / 60; for (let k = 0; k < 6; k++) await next(); // Light, fog and lamps settle.
+    window.pace = quick ? 100 : 1000 / 15; for (let k = 0; k < (quick ? 20 : 40); k++) await next(); window.pace = 1000 / 60; if (!quick) for (let k = 0; k < 6; k++) await next(); // Light, fog and lamps settle.
     if (!measure) return 0;
     const began = performance.now(); for (let k = 0; k < 40; k++) await next(); return Math.round((performance.now() - began) / 40 * 10) / 10;
-  }, { from: at, to: tick, yaw, pitch, n, measure: !!process.env.SPEED });
-  at = tick; await page.screenshot({ path: `${out}/${String(n).padStart(2, '0')}-${name}.png` });
+  }, { from: at, to: tick, yaw, pitch, n, measure: !!process.env.SPEED, quick });
+  at = tick; await shoot(`${String(n).padStart(2, '0')}-${name}`);
 }
 if (!only.length || only.includes('ending')) for (const t of (level === 2 ? [4, 14] : [12.9, 19])) {
-  await page.evaluate(async (t) => { const next = () => new Promise((r) => requestAnimationFrame(r)); window.reseed(5); window.lastIce.stop(); for (const s of [level(), t]) { window.lastIce.end(s); for (let k = 0; k < 30; k++) await next(); } function level() { return window.lastIce.game.level.id === 2 ? 1.45 : 5.95; } }, t);
-  await page.screenshot({ path: `${out}/99-ending-${t}.png` });
+  await page.evaluate(async ({ t, n }) => { const next = () => window.frames(1); window.reseed(5); window.lastIce.stop(); for (const s of [level(), t]) { window.lastIce.end(s); for (let k = 0; k < n; k++) await next(); } function level() { return window.lastIce.game.level.id === 2 ? 1.45 : 5.95; } }, { t, n: quick ? 4 : 30 });
+  await shoot(`99-ending-${t}`);
 }
 const info = await page.evaluate(() => ({ backend: document.getElementById('view').dataset.backend ?? 'webgl (old)', gpu: document.getElementById('view').dataset.gpu, calls: window.lastIce.renderer.info.render }));
 writeFileSync(`${out}/report.json`, JSON.stringify({ info, milliseconds: speed, errors }, null, 1));

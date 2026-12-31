@@ -10,7 +10,7 @@ import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import { RECOVERY } from '../simulation/constants';
 import type { Bear } from '../simulation/simulation';
 import { DAYLIGHT, type LightProfile } from './light';
-import { SHAKE_LENGTH, SHAKE_RATE } from './bear-shake';
+import { SHAKE_LENGTH, SHAKE_RATE } from '../../../../../arctic-engine/creatures/shake.ts';
 import { BREATH, DROP, POWDER, SNOW, SPRAY, type EffectUniforms } from './effects/materials';
 import { legacyEffectMaterials, type EffectMaterialFactory, type EffectMaterialPass } from './effects/material-factory';
 import { Pool } from './effects/pool';

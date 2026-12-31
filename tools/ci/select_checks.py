@@ -1,6 +1,7 @@
 """Turns the changed files of a pull request into the checks it needs, by the map in checks.json.
 
 Usage: python select_checks.py select --base origin/main                      names of the checks, with a reason for each
+       python select_checks.py select --base COMMIT --daily --json           the full suites on main that COMMIT has not passed
        python select_checks.py compare --base origin/main --started FILE      against the workflows that started, one name per line
 
 A check is needed when a changed file is its own, or is used by its code: relative imports are followed from the folders
@@ -78,16 +79,18 @@ def used(root: Path, folders: Iterable[str]) -> tuple[set[str], set[str]]:
     return files, {r for r in reads if r}
 
 
-def select(root: Path, changed: Change, plan: dict | None = None) -> dict[str, str]:
+def select(root: Path, changed: Change, plan: dict | None = None, daily: bool = False) -> dict[str, str]:
     """Name of each needed check with the first path that asks for it."""
     plan = plan or json.loads(MAP.read_text(encoding="utf-8"))
-    changed, checks, needed = sorted(set(changed)), plan["checks"], {}
+    changed, every, needed = sorted(set(changed)), plan["checks"], {}
+    checks = {name: check for name, check in every.items() if (check.get("daily") or check.get("both") if daily else not check.get("daily"))}
     reached: dict[str, bool] = dict.fromkeys(changed, False)
-    for name, check in checks.items():
+    for name, check in every.items():
         files, folders = used(root, check["imports"]) if "imports" in check else (set(), set())
         for path in changed:
             if matches(path, check["paths"]) or path in files or path.startswith(tuple(folders)):
-                needed.setdefault(name, path)
+                if name in checks:
+                    needed.setdefault(name, path)
                 # A check for every path says nothing about whether a path is known.
                 reached[path] |= check["paths"] != ["**"]
     for path in changed:
@@ -119,11 +122,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--started", type=Path)
+    parser.add_argument("--daily", action="store_true")
+    parser.add_argument("--json", action="store_true")
     arguments = parser.parse_args(argv)
     root = arguments.root.resolve()
-    needed = select(root, changes(root, arguments.base, arguments.head))
+    needed = select(root, changes(root, arguments.base, arguments.head), daily=arguments.daily)
     if arguments.action == "select":
-        print("\n".join(f"{name}: {why}" for name, why in needed.items()))
+        print(json.dumps(list(needed)) if arguments.json else "\n".join(f"{name}: {why}" for name, why in needed.items()))
     else:
         print(compare(needed, arguments.started.read_text().split(), json.loads(MAP.read_text())["checks"]))
     return 0

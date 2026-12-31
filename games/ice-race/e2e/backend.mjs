@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { launch, listen, options, seen, serve, SOFTWARE, witness } from './browser.mjs';
 
-const { words, gpu = false } = options({ gpu: true }), folder = resolve(words[0] ?? 'test-results/backend');
+const { words, gpu = false, only } = options({ gpu: true, only: ['quick'] }), folder = resolve(words[0] ?? 'test-results/backend');
 await mkdir(folder, { recursive: true });
 const results = [], record = { schema: 1, graphics: gpu ? 'graphics card' : 'software', browser: null, results };
 let failed = 0;
@@ -123,11 +123,11 @@ async function waves(browser) {
 let browser, server;
 try {
   browser = await launch({ gpu }); record.browser = browser.version();
-  await waves(browser);
+  if (!only) await waves(browser);
   server = await serve(); const blank = await browser.newPage();
-  for (const c of cases) await play(browser, blank, server.url, c);
-  await lose(browser, server.url, { id: 'loss-webgpu', query: '?debug&backend=webgpu' });
-  if (gpu) await lose(browser, server.url, { id: 'loss-auto', query: '?debug', after: 'webgl2' });
+  for (const c of cases) if (!only || c.id === 'webgpu') await play(browser, blank, server.url, c);
+  if (!only) await lose(browser, server.url, { id: 'loss-webgpu', query: '?debug&backend=webgpu' });
+  if (gpu && !only) await lose(browser, server.url, { id: 'loss-auto', query: '?debug', after: 'webgl2' });
 } catch (e) { check(false, String(e)); }
 finally { await browser?.close(); server?.stop(); await writeFile(join(folder, 'backend.json'), JSON.stringify({ ...record, failed }, null, 2) + '\n'); }
 console.log(failed ? `${failed} checks failed` : 'all checks passed');
