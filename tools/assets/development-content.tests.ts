@@ -1,4 +1,4 @@
-/// <reference path="../../games/common/view/development-content.d.ts" />
+/// <reference path="./development-content-module.d.ts" />
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -2,12 +2,12 @@
 import { Color, type DirectionalLight, type HemisphereLight, type Mesh, type Scene, type Texture } from 'three';
 import { mix, pmremTexture } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import { shownOf } from '../../../arctic-engine/picture/film.ts';
-import { closingSky } from '../../../arctic-engine/sky/closing.ts';
-import { NOW, useLight } from '../../../arctic-engine/sky/light.ts';
-import { stormy, under, type LightState, type Rgb } from '../../../arctic-engine/sky/state.ts';
-import { DAY } from '../../../arctic-engine/sky/states.ts';
-import { NOISE } from '../../../arctic-engine/tsl/noise.ts';
+import { shownOf } from '../picture/film.ts';
+import { closingSky } from '../sky/closing.ts';
+import { NOW, useLight } from '../sky/light.ts';
+import { stormy, under, type LightState, type Rgb } from '../sky/state.ts';
+import { DAY } from '../sky/states.ts';
+import { NOISE } from '../tsl/noise.ts';
 import { haze, hazeToward } from './finish.ts';
 import { blow, windGone, windWay } from './wind.ts';
 

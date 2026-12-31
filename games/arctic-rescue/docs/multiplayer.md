@@ -11,7 +11,7 @@ Validate message size/rate, sequence ranges, interaction prerequisites, host aut
 Qualification: 2 and 4 participants; mixed bots/clients, latency/jitter and stalled connection emulation, reconnect during escort, simultaneous interaction, extraction, rematch and abort. Record measured tick latency, bandwidth, queue and resync statistics, no invented server capacity.
 
 ## As built
-Both games on foot use [`common/server`](../../common/server/) and protocol 2. Every round and every new line has a number (`era`); keys with another number are ignored, so nothing from before can block steering. Everything that is random and still to come is drawn from a second seed that is never sent.
+Both games on foot use [`arctic-engine/server`](../../../arctic-engine/server/README.md) and protocol 2. Every round and every new line has a number (`era`); keys with another number are ignored, so nothing from before can block steering. Everything that is random and still to come is drawn from a second seed that is never sent.
 
 | Limit | Value |
 |---|---|

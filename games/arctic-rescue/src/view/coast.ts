@@ -5,7 +5,7 @@
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type Material } from 'three';
 import { cameraPosition, cameraViewMatrix, exp, float, length, max, mix as blend, normalize, normalView, normalWorldGeometry, output, positionView, positionWorld, smoothstep, texture, vec3, vec4 } from 'three/tsl';
 import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
-import { haze, hazeColor } from '../../../common/view/finish.ts';
+import { haze, hazeColor } from '../../../../arctic-engine/client/finish.ts';
 import { shownOf } from '../../../../arctic-engine/picture/film.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { chunk, creased, hash, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';

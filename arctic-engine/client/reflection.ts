@@ -2,13 +2,13 @@
 import { Matrix3 } from 'three';
 import { mat3, sRGBTransferEOTF } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import { FlatMirror } from '../../../arctic-engine/water/flat-mirror.ts';
-import { asPass, lightOf as leftOf } from '../../../arctic-engine/picture/film.ts';
-import { NOW } from '../../../arctic-engine/sky/light.ts';
+import { FlatMirror } from '../water/flat-mirror.ts';
+import { asPass, lightOf as leftOf } from '../picture/film.ts';
+import { NOW } from '../sky/light.ts';
 
 type Vec3 = Node<'vec3'>;
-export { FINE } from '../../../arctic-engine/contracts/layers.ts';
-// The scene gives finished colours (see film.ts of Ice Race). Water needs the light again, so this goes the way of the film backwards.
+export { FINE } from '../contracts/layers.ts';
+// The scene gives finished colours (see picture/film.ts). Water needs the light again, so this goes the way of the film backwards.
 const inverse = (...m: [number, number, number, number, number, number, number, number, number]) => { const e = new Matrix3().set(...m).invert().elements; return mat3(e[0], e[3], e[6], e[1], e[4], e[7], e[2], e[5], e[8]) as unknown as Node<'mat3'>; };
 const INPUT = inverse(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777), OUTPUT = inverse(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602);
 export const lightOf = (shown: Vec3): Vec3 => asPass((pass) => {

@@ -1,13 +1,12 @@
 /** The page of a game on foot: its elements, and what the browser remembers. */
-import { openLand } from 'virtual:development-content';
-import { NAME_LENGTH } from '../../../arctic-engine/net/protocol.ts';
+import { NAME_LENGTH } from '../net/protocol.ts';
 
 export const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', name = '') => { const e = document.createElement(tag); if (text) e.textContent = text; if (name) e.className = name; return e; };
 export const get = (id: string) => document.getElementById(id)!;
 export const store = { read(k: string, s: () => Storage = () => localStorage) { try { return s().getItem(k); } catch { return null; } }, write(k: string, v: string, s: () => Storage = () => localStorage) { try { s().setItem(k, v); } catch { /* Not kept then. */ } } };
 
 /** The page itself is the same for each game but for its words. */
-export function build(game: { title: string; lead: string; keys: readonly (readonly [string, string])[] }) {
+export function build(game: { title: string; lead: string; keys: readonly (readonly [string, string])[]; openLand: unknown }) {
   document.body.innerHTML = `
     <canvas id="view" aria-label="The game"></canvas>
     <div id="hud" hidden><div id="tags"></div><div id="top"><div id="clock"></div><div id="phase"></div></div><div id="side"></div><div id="net" role="status"></div>
@@ -19,7 +18,7 @@ export function build(game: { title: string; lead: string; keys: readonly (reado
       <section id="results" class="stack" hidden><h2 id="result-title" tabindex="-1"></h2><div id="result-lines" class="stack"></div><ul id="result-table" class="players"></ul><button class="main" id="again" type="button">Back to the lobby</button><p id="again-wait">The host opens the next round.</p></section>
       <section id="pause" class="stack" aria-label="Menu" hidden><p>The game goes on without you.</p><button class="main" id="back" type="button">Back to the game</button><button type="button" id="leave">Leave the room</button></section><button class="main" id="retry" type="button" hidden>Try again</button>
       <details id="controls" open><summary>Controls</summary><dl id="keys"></dl></details><label>Sound volume<input type="range" id="volume" min="0" max="100" value="70"></label></main><div id="view-text" role="status" style="position:absolute;clip-path:inset(50%)"></div>`;
-  if (openLand) get('lead').after(element('p', 'Development build. The landscape is still under review and not for release.', 'under-review'));
+  if (game.openLand) get('lead').after(element('p', 'Development build. The landscape is still under review and not for release.', 'under-review'));
   get('title').textContent = game.title; get('lead').textContent = game.lead;
   for (const [k, what] of [['W A S D', 'Move'], ['Space', 'Jump; in the water, climb out'], ['Shift', 'Walk'], ['Mouse or arrows', 'Look around'], ['C', 'Look ahead'], ...game.keys, ['M', 'Sound on or off'], ['Esc or P', 'Menu, with the volume and the way out']] as const) { const dt = element('dt'), kbd = element('kbd', k); dt.append(kbd); get('keys').append(dt, element('dd', what)); }
 }

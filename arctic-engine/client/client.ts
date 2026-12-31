@@ -1,26 +1,24 @@
-/// <reference path="./development-content.d.ts" />
 /** Runs a game on foot: opens the graphics, keeps the steps and the pictures going, and ties the parts together. */
-import type { LightState } from '../../../arctic-engine/sky/state.ts';
-import { DUSK, GOLDEN, NIGHT } from '../../../arctic-engine/sky/states.ts';
+import type { LightState } from '../sky/state.ts';
+import { DUSK, GOLDEN, NIGHT } from '../sky/states.ts';
 import { MathUtils, PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
-import { prepare } from '../../../arctic-engine/gpu/prepare.ts';
-import { openPicture, partsWithout } from '../../../arctic-engine/picture/picture.ts';
-import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
+import { recovery } from '../gpu/recovery.ts';
+import { prepare } from '../gpu/prepare.ts';
+import { openPicture, partsWithout } from '../picture/picture.ts';
+import { describe, openGraphics, type Graphics, type Requested } from '../gpu/renderer.ts';
 import { ticket } from '../net/connection.ts';
 import type { Pose } from '../net/pilot.ts';
-import { openLand } from 'virtual:development-content';
 import { DT, floeOf, TOP } from '../sim/floes.ts';
 import type { Walker } from '../sim/walker.ts';
 import { loadModels, type Models } from './assets.ts';
-import { BearView } from './bear.ts';
+import { BearView } from '../creatures/bear.ts';
 import { Follow } from './follow.ts';
 import type { Game, Scene, World } from './game.ts';
 import { Hud } from './hud.ts';
 import { Input } from './input.ts';
 import { invited, Lobby } from './lobby.ts';
-import { Pace } from '../../../arctic-engine/debug/pace.ts';
+import { Pace } from '../debug/pace.ts';
 import { build, get } from './page.ts';
 import { Session } from './session.ts';
 import { Sound } from './sound.ts';
@@ -33,13 +31,15 @@ const TIMES: Partial<Record<string, LightState>> = { golden: GOLDEN, dusk: DUSK,
 
 export type { Actor, Game, Meter, Scene } from './game.ts';
 const { clamp } = MathUtils;
+/** Where a development build keeps its landscape, seen from the page. */
+const CONTENT = 'content/package/';
 
 export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   const query = new URLSearchParams(location.search), debug = query.has('debug'), sound = new Sound(), calmly = matchMedia('(prefers-reduced-motion: reduce)');
   const asked = debug ? query.get('backend') : null, requested: Requested = asked === 'webgpu' || asked === 'webgl2' ? asked : 'auto';
   build(game);
   let graphics: Graphics | null = null, stage: Stage | null = null, models: Models | null = null, frames = 0, failure = '', fault = '', land: unknown = null, now = 0;
-  const camera = new PerspectiveCamera(58, 1, 0.1, 2200), views = new Map<string, BearView>(), demo = game.demo(), follow = new Follow(camera), hud = new Hud(camera, sound);
+  const camera = new PerspectiveCamera(58, 1, 0.1, 2200), views = new Map<string, BearView>(), demo = game.demo(), { openLand } = game, follow = new Follow(camera), hud = new Hud(camera, sound);
 
   const session: Session<W, T, S, R> = new Session(game, {
     note: (s) => lobby.note(s), entered: (code) => { get('code').textContent = code; lobby.note(''); }, seated: (mine) => follow.watch(Math.max(0, mine)),
@@ -120,10 +120,10 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   async function show() {
     // Someone who comes back is announced first: getting everything ready can keep the page busy for longer than the server keeps a bear.
     if (invited() && ticket(game.id, invited()!)) await Promise.race([session.welcome, new Promise((done) => setTimeout(done, 3000))]);
-    lobby.note('Loading…'); const loading = loadModels(); loading.catch(() => {});
+    lobby.note('Loading…'); const loading = loadModels(game.models); loading.catch(() => {});
     const g = graphics = await opening; void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3) lost(what); }); resize();
     const hour = TIMES[query.get('light') ?? ''], s = new Stage(g.renderer, (openLand && game.land.sun) || game.sun, { night: !!hour }), m = await loading; if (hour) s.become(hour); await game.furnish(s, m);
-    if (openLand) { lobby.note('Loading the landscape…'); const l = await openLand(new URL('content/package/', document.baseURI).href, { at: game.land.at, eyes: game.land.eyes, keep: game.land.keep, scale: g.backend === 'webgpu' ? 1 : 2 }); s.wide(l.root, camera); land = l.receipt; }
+    if (openLand) { lobby.note('Loading the landscape…'); const l = await openLand(new URL(CONTENT, document.baseURI).href, { at: game.land.at, eyes: game.land.eyes, keep: game.land.keep, scale: g.backend === 'webgpu' ? 1 : 2 }); s.wide(l.root, camera); land = l.receipt; }
     s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.splash(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6); };
     s.ice.onCrack = (x, z) => sound.play('crack', clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 45, 0, 1) * 0.8);
     // Everything that may appear is made ready first, so nothing holds up the game later.

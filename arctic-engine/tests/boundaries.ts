@@ -32,7 +32,7 @@ const TOOLS = ['tests', 'e2e'], isTool = (p: string) => !p.slice(ENGINE.length).
 
 const PURE = ['core', 'sim'], RULES = [...PURE, 'net', 'server'], SCENES = ['water', 'ice', 'land', 'sky', 'light', 'creatures', 'effects', 'built', 'visibility'];
 /** From below to above. A module uses its own layer and those below; see docs/architecture.md. */
-const LAYERS: readonly (readonly string[])[] = [['contracts'], PURE, ['net', 'server'], ['assets', 'audio', 'input', 'camera'], ['gpu'], ['tsl'], SCENES, ['picture'], ['debug']];
+const LAYERS: readonly (readonly string[])[] = [['contracts'], PURE, ['net', 'server'], ['assets', 'audio', 'input', 'camera'], ['gpu'], ['tsl'], SCENES, ['picture'], ['debug'], ['client']];
 const layerOf = (module: string) => LAYERS.findIndex((l) => l.includes(module));
 /** Whether files in module `a` may import from module `b`. */
 export function mayUse(a: string, b: string): boolean {
@@ -72,7 +72,7 @@ const LEGACY = /\bWebGLRenderer\b|\b(?:Raw)?ShaderMaterial\b|\bonBeforeCompile\b
 export const legacy = (all: readonly Source[]) => all.filter((f) => !isTool(f.path) && LEGACY.test(code(f.text))).map((f) => f.path);
 
 const gameOf = (p: string) => /^games\/([^/]+)\//.exec(p)?.[1];
-/** Imports from one game into another. All games may use games/common/, but it may use none of them. */
-export const between = (all: readonly Source[]) => all.flatMap((f) => { const from = gameOf(f.path); return imports(f).filter((to) => { const g = gameOf(to); return from && g && g !== from && g !== 'common'; }).map((to) => `${f.path} -> ${to}`); });
+/** Imports from one game into another. */
+export const between = (all: readonly Source[]) => all.flatMap((f) => { const from = gameOf(f.path); return imports(f).filter((to) => { const g = gameOf(to); return from && g && g !== from; }).map((to) => `${f.path} -> ${to}`); });
 
 export const ROOT = join(fileURLToPath(import.meta.url), '../../..');

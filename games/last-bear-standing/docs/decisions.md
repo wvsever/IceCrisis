@@ -28,7 +28,7 @@ Open questions: final title/branding, exact movement and stamina tuning, map cou
 ## Decisions made while implementing (for the owner to confirm)
 | ID | Decision | Why |
 |---|---|---|
-| D09 | Shared code in `games/common`, used by Arctic Rescue too | Avoids a second engine; Ice Race files are imported unchanged |
+| D09 | Shared code in `arctic-engine`, used by Arctic Rescue too | Avoids a second engine; nothing is imported from another game |
 | D10 | Drift is a function of the tick, not a physics simulation | Browser and server always agree; floes do not collide, they are laid out so that they cannot touch |
 | D11 | Bears never push each other | No griefing at the edge |
 | D12 | Ice shrinks and breaks by a fixed schedule; the next cracks stay on the server | Fair warning without giving the plan away |

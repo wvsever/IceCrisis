@@ -11,7 +11,7 @@ Validate all client data and legal transitions, cap message size/rate, input que
 Qualification includes 2, 4 and 8 participants; bots and real clients; latency/jitter/burst loss emulation and disconnect/reconnect; independent match completion and replay. Record measured tick headroom, snapshot bandwidth and resync counts, not invented capacity.
 
 ## As built
-Both games on foot use [`common/server`](../../common/server/) and protocol 2. Every round and every new line has a number (`era`); keys with another number are ignored, so nothing from before can block steering. Everything that is random and still to come is drawn from a second seed that is never sent.
+Both games on foot use [`arctic-engine/server`](../../../arctic-engine/server/README.md) and protocol 2. Every round and every new line has a number (`era`); keys with another number are ignored, so nothing from before can block steering. Everything that is random and still to come is drawn from a second seed that is never sent.
 
 | Limit | Value |
 |---|---|

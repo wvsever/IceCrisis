@@ -1,11 +1,11 @@
 /** What a game on foot tells the client about itself, and what it gets to draw with. */
 import type { Vector3 } from 'three';
-import type { Afloat } from '../../../arctic-engine/land/landscape.ts';
-import type { Model, Pose } from '../../../arctic-engine/net/pilot.ts';
-import type { FromServer, Player } from '../../../arctic-engine/net/protocol.ts';
-import type { Field } from '../../../arctic-engine/sim/floes.ts';
-import type { Walker } from '../../../arctic-engine/sim/walker.ts';
-import type { Models } from './assets.ts';
+import type { Afloat, OpenLandscape } from '../land/landscape.ts';
+import type { Model, Pose } from '../net/pilot.ts';
+import type { FromServer, Player } from '../net/protocol.ts';
+import type { Field } from '../sim/floes.ts';
+import type { Walker } from '../sim/walker.ts';
+import type { ModelFiles, Models } from './assets.ts';
 import type { Sound } from './sound.ts';
 import type { Stage } from './stage.ts';
 
@@ -25,8 +25,9 @@ export interface Game<W extends World, T, S, R> {
   sun: Vector3; field(w: W): Field;
   /** Bears of players first, in their order, then others. */ actors(w: W): Actor[]; storm(w: W): number;
   /** The scene behind the menu. */ demo(): W; look: { at: Vector3; far: number; high: number };
-  furnish(stage: Stage, models: Models): void | Promise<void>;
+  models: ModelFiles; furnish(stage: Stage, models: Models): void | Promise<void>;
   /** Where the game lies in the landscape of a development build, and which loose ice may stand around it. */ land: { at: readonly [number, number]; /** Where the sun stands there, if mountains would hide it. */ sun?: Vector3; eyes: readonly (readonly [number, number, number])[]; keep(kind: Afloat, x: number, z: number, radius: number): boolean };
+  /** Opens the landscape of a development build. Null in every other build. */ openLand: OpenLandscape | null;
   draw(s: Scene<W, R>): void;
   hud(s: Scene<W, R>): { phase: string; clock: string; side: string[]; meters: Meter[]; prompt: string; part: number };
   /** Heading, and what stands under it. */ results(r: R, room: Room<R>, me: number): { title: string; lines: string[]; table: { player: Player | undefined; text: string }[]; good: boolean };

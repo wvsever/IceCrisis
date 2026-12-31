@@ -1,4 +1,4 @@
-import { Synth } from '../../../arctic-engine/audio/synth.ts';
+import { Synth } from '../audio/synth.ts';
 
 /** All sound is made in code; there are no recordings. Nothing is told by sound alone. */
 export class Sound extends Synth {

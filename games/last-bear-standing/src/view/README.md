@@ -1,5 +1,5 @@
 # View
-What only this game draws. The WebGPU-first stage, ice, water, snow and bears are shared: [`common/view`](../../../common/README.md). These files are what lies around the arena. They read nothing of the match and decide nothing. See the [rendering plan](../../docs/rendering.md).
+What only this game draws. The WebGPU-first stage, ice, water, snow and bears are shared: [`arctic-engine/client`](../../../../arctic-engine/client/README.md). These files are what lies around the arena. They read nothing of the match and decide nothing. See the [rendering plan](../../docs/rendering.md).
 
 | File | What is in it |
 |---|---|
