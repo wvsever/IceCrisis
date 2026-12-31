@@ -9,7 +9,7 @@ import type { SnowCourse } from '../../sim/snow-course.ts';
 import type { Moments } from '../boat.ts';
 import { breathe } from '../breathe.ts';
 import { drift } from '../drift.ts';
-import { finished, SUN } from '../film.ts';
+import { finished, shownOf, SUN } from '../film.ts';
 import { DAY, useLight } from '../light.ts';
 import type { Models } from '../models.ts';
 import { drawScene } from '../picture.ts';
@@ -45,7 +45,7 @@ export class SnowWorld {
   private async build(renderer: WebGPURenderer) {
     const { scene, course, sun } = this;
     scene.fogNode = finished(); useLight(DAY); shadeEverything(renderer);
-    this.sky = skyMaterial(renderer); this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); place(this.sky.material, 'sky'); scene.add(this.dome);
+    this.sky = skyMaterial(renderer, { shown: shownOf }); this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); place(this.sky.material, 'sky'); scene.add(this.dome);
     // The sky is drawn last, behind everything: then it is only worked out where it shows.
     const spot = cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(positionLocal, 1)).toVar(); this.sky.material.vertexNode = vec4(spot.xy, spot.w, spot.w); this.dome.renderOrder = 9; this.dome.frustumCulled = false;
     scene.environment = skyLight(renderer, this.dome.geometry as BufferGeometry); scene.environmentIntensity = 1.15; await breathe();

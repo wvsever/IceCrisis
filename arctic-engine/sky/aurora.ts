@@ -6,7 +6,7 @@
 import { BackSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NoBlending, RenderTarget, RGFormat, SphereGeometry, type Texture, type Vector3 } from 'three';
 import { NodeMaterial, QuadMesh, RendererUtils, type Node, type WebGPURenderer } from 'three/webgpu';
 import { exp, float, Fn, If, length, Loop, max, mix, mx_noise_float, normalize, positionLocal, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
-import type { Rgb } from './light.ts';
+import type { Rgb } from './state.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 const STATE = RendererUtils as unknown as { resetRendererState(r: WebGPURenderer, s?: object): object; restoreRendererState(r: WebGPURenderer, s: object): void };

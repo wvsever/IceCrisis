@@ -4,6 +4,7 @@ import {
   texture, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { DAYLIGHT } from '../../../arctic-engine/sky/light.ts';
 import { lace as laceOf, mirrorShare, mirrorsLikeWater, roughWater, seenSlope, tilted, windWaves } from '../../../arctic-engine/water/surface.ts';
 import { waveTexture } from '../../../arctic-engine/water/water-waves.ts';
 import { mirrored } from './reflection.ts';
@@ -111,8 +112,8 @@ export function waterMaterial(noise: Texture): MeshStandardNodeMaterial {
     veiled.assign(0);
     If(ice.lessThan(FAR * 0.99), () => { under.assign(below(p, vec3(bent.x, min(bent.y, -0.2), bent.z) as unknown as Vec3, length(eye) as unknown as Float)); });
     const deep = vec3(0.0075, 0.036, 0.05).mul(gust.mul(0.5).add(0.75)).add(vec3(0.004, 0.05, 0.055).mul(pow(near, 2).mul(0.4))).add(vec3(0.004, 0.03, 0.032).mul(long.x.mul(3).clamp(0, 1))).toVar(), day = wind.mul(-0.25).add(1);
-    const body = mix(mix(deep, deep.mul(veiled.mul(0.9)).add(under.rgb.mul(0.85)), under.a), vec3(0.13, 0.21, 0.245), grease.mul(0.32)).mul(day);
-    glow.assign(image.mul(share).add(body.mul(share.oneMinus()).mul(foam.oneMinus())).add(vec3(0.3, 0.39, 0.46).mul(foam)));
+    const body = mix(mix(deep, deep.mul(veiled.mul(0.9)).add(under.rgb.mul(0.85)), under.a), vec3(0.13, 0.21, 0.245), grease.mul(0.32)).mul(day).mul(DAYLIGHT);
+    glow.assign(image.mul(share).add(body.mul(share.oneMinus()).mul(foam.oneMinus())).add(vec3(0.3, 0.39, 0.46).mul(DAYLIGHT).mul(foam)));
     // Only froth and slush have a surface of their own for the lamp to shine on.
     return vec4(mix(vec3(0.004, 0.014, 0.018).add(grease.mul(0.06)), vec3(0.62, 0.7, 0.76), foam), 1);
   })();

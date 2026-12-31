@@ -4,6 +4,8 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { prepare } from '../../ice-race/src/view/prepare.ts';
 import { openPicture, partsWithout } from '../../ice-race/src/view/picture.ts';
 import { openGraphics, type Graphics, type Requested } from '../../ice-race/src/view/renderer.ts';
+import type { LightState } from '../../../arctic-engine/sky/state.ts';
+import { DUSK, GOLDEN, NIGHT } from '../../../arctic-engine/sky/states.ts';
 import { Connection, ticket, type Status } from '../net/connection.ts';
 import { Pilot, type Model, type Pose } from '../net/pilot.ts';
 import { openLand, type Afloat } from 'virtual:development-content';
@@ -20,6 +22,8 @@ import { swellAt } from './swell.ts';
 import './style.css';
 
 const { clamp, damp } = MathUtils;
+/** Times of day that the address can ask for, to see the game in them: ?light=night. Without it, it is the clear day of the game. */
+const TIMES: Partial<Record<string, LightState>> = { golden: GOLDEN, dusk: DUSK, night: NIGHT };
 type Room<R> = Extract<FromServer<unknown, unknown, R>, { t: 'room' }>;
 interface World { tick: number; field: Field }
 export interface Actor { walker: Walker; size: number; /** Ticks for a climb. */ climbs: number; hidden: boolean }
@@ -255,7 +259,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     if (invited() && ticket(game.id, invited()!)) await Promise.race([welcome, new Promise((done) => setTimeout(done, 3000))]);
     note('Loading…'); const loading = loadModels(); loading.catch(() => {});
     const g = graphics = await opening; void g.lost.then(lost); void g.fault.then((what) => { fault = what; if (frames < 3) lost(what); }); resize();
-    const s = new Stage(g.renderer, (openLand && game.land.sun) || game.sun), m = await loading; await game.furnish(s, m);
+    const hour = TIMES[query.get('light') ?? ''], s = new Stage(g.renderer, (openLand && game.land.sun) || game.sun, { night: !!hour }), m = await loading; if (hour) s.become(hour); await game.furnish(s, m);
     if (openLand) { note('Loading the landscape…'); const l = await openLand(new URL('content/package/', document.baseURI).href, { at: game.land.at, eyes: game.land.eyes, keep: game.land.keep, scale: g.backend === 'webgpu' ? 1 : 2 }); s.wide(l.root, camera); land = l.receipt; }
     s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.bursts.add(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6); };
     s.ice.onCrack = (x, z) => sound.play('crack', clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 45, 0, 1) * 0.8);
