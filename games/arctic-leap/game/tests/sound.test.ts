@@ -3,7 +3,7 @@ import { SOUND_IDS } from '../src/assets/ids';
 import { admit, AMBIENCE_LEVEL, cueFor, CUES, GENERATED, MAX_VOICES, placeSound, type CueName, type Playing } from '../src/audio/mapping';
 import { CLIMB_GRIPS, loudness, RATE, SHAKING, synthesize, TAKES } from '../src/audio/synth';
 import type { Moment } from '../src/feedback/moments';
-import { SHAKE_LENGTH, SHAKE_RATE } from '../src/rendering/bear-shake';
+import { SHAKE_LENGTH, SHAKE_RATE } from '../../../../arctic-engine/creatures/shake.ts';
 import { GRIPS } from '../src/rendering/effects';
 import { createRandom } from '../src/simulation/math';
 

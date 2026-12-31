@@ -8,7 +8,7 @@ import { ownAssetLibrary, type OwnedAssetLibrary } from './asset-library';
 export type { AssetLibrary, OwnedAssetLibrary } from './asset-library';
 import { createPlaceholder } from './placeholders';
 import { tuneFishSurface } from '../rendering/fish-surface';
-import { shareSkeletons } from './skeletons';
+import { shareSkeletons } from '../../../../../arctic-engine/creatures/skeletons.ts';
 import { refineBearAnatomyMaterials } from '../rendering/bear-anatomy-materials';
 import { decodedBytesSha256, prepareDecodedBearTextures, registerDecodedBear, type DecodedBearSource } from './bear-provenance';
 import { registerSceneAsset } from './scene-asset-provenance';
@@ -77,7 +77,7 @@ export async function loadAssets(host: HostAdapter, signal?: AbortSignal, observ
     // The drafts come without simpler versions for use at a distance. The simplifier is WebAssembly, which the content policy of a build refuses,
     // so the models of the game bring their own.
     if (import.meta.env.DEV && (!host.levels || stagedBear)) {
-      const [{ addLevels }, { addFurBase }] = await Promise.all([import('./simplify'), import('../rendering/fur-base')]);
+      const [{ addLevels }, { addFurBase }] = await Promise.all([import('./simplify'), import('../../../../../arctic-engine/creatures/fur-base.ts')]);
       for (const [id, { scene }] of originals) {
         if (host.levels && id !== 'polar-bear-cub') continue;
         signal?.throwIfAborted();

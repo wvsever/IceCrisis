@@ -1,0 +1,55 @@
+name: Arctic Leap
+# What a pull request needs: tests, build, and one start of the real game with WebGPU in software.
+# The full suites are arctic-leap-game.yml and arctic-leap-gpu-capabilities.yml: daily on main and by hand.
+on:
+  pull_request:
+    paths:
+      - 'arctic-engine/**'
+      - '!arctic-engine/tests/**'
+      - 'games/arctic-leap/game/**'
+      - '3d-factory/polar_bear_stages.cjs'
+      - '3d-factory/factory_paths.cjs'
+      - '!**/*.md'
+      - '.github/workflows/arctic-leap-quick.yml'
+permissions:
+  contents: read
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+concurrency:
+  group: arctic-leap-quick-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  quick:
+    name: Rules, build and one start with WebGPU in software
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: games/arctic-leap/game
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/arctic-leap/game/package-lock.json
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Draw the game
+        env:
+          GPU_CI_BACKEND: webgpu
+        run: xvfb-run -a -s '-screen 0 1280x720x24' npx playwright test --config playwright.gpu-ci.config.mjs gpu01-playable -g 'draws the scene mirrored on the water' --reporter=list
+      - name: Upload pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arctic-leap-quick-${{ env.HEAD_SHA }}
+          path: games/arctic-leap/game/gpu-ci-results
+          retention-days: 14
+          if-no-files-found: warn

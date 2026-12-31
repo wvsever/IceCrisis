@@ -1,11 +1,7 @@
 name: Arctic Leap game QA
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - 'games/arctic-leap/game/**'
-      - '3d-factory/polar_bear_stages.cjs'
-      - '.github/workflows/arctic-leap-game.yml'
+  # Daily on main and by hand, not on pull requests.
+  workflow_call:
   workflow_dispatch:
     inputs:
       calibration_run:

@@ -1,5 +1,7 @@
 name: Arctic Leap producer QA
 on:
+  # A pull request tests and builds. The renders follow in the daily run on main, or by hand.
+  workflow_call:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -122,7 +124,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           cd 3d-factory
-          python3 -m unittest -v test_producer_build_shards
+          python3 -m unittest -v test_producer_build_shards test_producer_ci_review test_scene_render_shards test_producer_ci_timing
       - uses: actions/download-artifact@v4
         if: ${{ env.BUILD_MODE == 'split' }}
         with:
@@ -152,6 +154,7 @@ jobs:
   review:
     name: Producer review (${{ matrix.stage }})
     needs: assemble
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -217,7 +220,7 @@ jobs:
     # Preserve the existing required check and artifact layout.
     name: produce
     needs: [build, assemble, review]
-    if: ${{ always() && !cancelled() }}
+    if: ${{ always() && !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     env:

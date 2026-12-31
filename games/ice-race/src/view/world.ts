@@ -14,11 +14,11 @@ import { iceMaterial } from './ice.ts';
 import { DAY, useLight, type Light } from './light.ts';
 import { chunk, pancake, plate, remnant, value } from './ice-shapes.ts';
 import { COARSE, type Forms, type Models } from './models.ts';
-import { type Live, liveWater } from './live.ts';
+import { type Live, liveWater, runLive } from './live.ts';
 import { SeaTiles } from './sea-tiles.ts';
-import { MIRROR, Mirror, wipe } from './mirror.ts';
+import { MIRROR, Mirror, reflections } from './mirror.ts';
 import { yieldingNear } from './see-through.ts';
-import { NOISE, slopeOf } from './noise.ts';
+import { SLOPES } from './slopes.ts';
 import { place } from './order.ts';
 import { drawScene } from './picture.ts';
 import { QUIET, type Landscape, type Setting, type Traffic } from './setting.ts';
@@ -27,7 +27,7 @@ import type { Spray } from './spray.ts';
 import { shadeEverything, show, Still, SunShadow } from './still.ts';
 import { FoamField } from './foam-field.ts';
 import { disc, SEA_TIME } from './ocean.ts';
-import { setWake, FALLS } from './swell.ts';
+import { setWake, FALLS, lift } from './swell.ts';
 import { waterMaterial, type Shore } from './water.ts';
 
 const UP = new Vector3(0, 1, 0);
@@ -67,7 +67,7 @@ export class World {
   readonly scene = new Scene();
   // Making the slopes also puts them in the noise picture itself, as a copy of a texture shares its image. The heights of the ground, the sky and
   // the rock have always been read from it after that, so it has to happen before anything else reads it.
-  readonly noise = (slopeOf(NOISE), NOISE);
+  readonly noise = SLOPES;
   private readonly light: Light;
   private readonly sun: DirectionalLight;
   private readonly ice = iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07 });
@@ -246,7 +246,7 @@ export class World {
       for (let k = 1 + Math.floor(this.random() * 2.2 * much * 2); k > 0; k--) { const w = 0.3 + this.random() * 0.55; put(2, s0 + (this.random() - 0.5) * 4, side, inside(at + (this.random() - 0.5) * 2.4, w / 2), 0.025, w, 1, 0.06); }
       for (let k = 3 + Math.floor(this.random() * 9 * much); k > 0; k--) { const w = 0.09 + this.random() ** 2 * 0.4; put(this.random() < 0.5 ? 3 : 4, s0 + (this.random() + this.random() - 1) * 5, side, inside(at + (this.random() - 0.5) * 2.8, w / 2), 0.02, w, w * (0.45 + this.random() * 0.35), 0.5); }
     }
-    this.spread([plate(3, 9, 0.2, true), plate(8, 7, 0.26, true), pancake(2), chunk(5, 0), chunk(9, 0)], iceMaterial(this.noise, { light: 0xd0e2e8, deep: 0x4d93b0, glow: 0.07, floats: true }), places, false);
+    this.spread([plate(3, 9, 0.2, true), plate(8, 7, 0.26, true), pancake(2), chunk(5, 0), chunk(9, 0)], iceMaterial(this.noise, { light: 0xd0e2e8, deep: 0x4d93b0, glow: 0.07, floats: lift }), places, false);
   }
 
   /** Broken ice pushed up along the banks: low on the straights, high on headlands and on the outside of bends, where it shows the way from afar. */
@@ -353,7 +353,7 @@ export class World {
   churn(n: number, x: number, z: number, wide: number, power: number) { this.foam?.churn(n, x, z, wide, power); }
 
   /** Draws the picture. */
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(this.light); this.live?.run(renderer, this.edges); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); drawScene(renderer, this.scene, camera, this.landscape.veil); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(this.light); if (this.live) runLive(renderer, this.edges); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else reflections.wipe(renderer); drawScene(renderer, this.scene, camera, this.landscape.veil); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic = QUIET) {
     const waves = falls.filter((f) => f.t > 0 && !f.sea && !f.wake), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; setWake(falls.find((f) => f.wake)?.wake); this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
