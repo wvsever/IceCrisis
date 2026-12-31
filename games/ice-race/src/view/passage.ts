@@ -17,7 +17,7 @@ import { SLOPES } from './slopes.ts';
 import { openObjects, type Objects } from './passage-objects.ts';
 import { CAMP, HAVEN, isFloe, isShip, LAMPS, LIGHT, OLD_ICE, SETTLEMENT, SHIP_LAMPS, SIZES, SPOTS, type Lamp, type Spot, type Thing, WINTER } from './passage-plan.ts';
 import { gantry } from './quays.ts';
-import { bedded, seated, skerry } from './rocks.ts';
+import { bedded, rockSurface, seated, skerry } from './rocks.ts';
 import type { Setting } from './setting.ts';
 import { Brash } from './brash.ts';
 import { Smoke } from './smoke.ts';
@@ -77,7 +77,7 @@ export const PASSAGE_SETTING: Setting = {
     [plate(12, 8, 0.24), plate(41, 9, 0.44), chunk(14)].forEach((g, n) => many(g, iceMaterial(noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07 }), slabs[n]!)); await breathe();
 
     // Boulders on the shore of the settlement.
-    const rock = iceMaterial(noise, { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.95, geology: 'rock' }), stones: Matrix4[][] = [[], [], []];
+    const rock = iceMaterial(noise, { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.95, geology: rockSurface }), stones: Matrix4[][] = [[], [], []];
     for (let s = (SETTLEMENT[0] - 0.01) * LENGTH; s < (SETTLEMENT[1] + 0.01) * LENGTH; s += 0.8) {
       if (random() > 0.75) continue; const size = 0.3 + random() ** 2 * 1.2, off = 0.6 + size * 0.9 + random() ** 2 * 5, tall = size * (0.55 + random() * 0.4), p = pointAt(s, -(bank(s, -1).edge + off)), here = nearest(p.x, p.z);
       if (here.far - bank(here.s, here.side).edge < 0.3 + size || ROOM.some((o) => covers(o, p.x, p.z, (Math.sqrt(o.r2) - 2 + size) ** 2))) continue;
