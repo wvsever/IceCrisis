@@ -103,3 +103,39 @@ test('live brash compaction retains exact matrices and colors over turns, pause 
     mesh.geometry.dispose(); (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose()); mesh.dispose();
   }
 });
+
+test('unchanged frustum reuses exact ordered visibility without geometric queries', () => {
+  for (const count of [0, 7, 128]) {
+    const bounds = Array.from({ length: count }, (_, i) =>
+      new Sphere(new Vector3(i % 3 === 0 ? 0 : 80 + i, 0, -20), 1));
+    const camera = new PerspectiveCamera(60, 1, 0.1, 200);
+    const f = view(camera), index = new BrashCullIndex(bounds), output: number[] = [];
+    const expected = linear(bounds, f);
+    index.select(f, output);
+    expect(output).toEqual(expected);
+    // Caller owns its output; neither edits nor a different array may poison the cache.
+    output.push(999);
+    const other = [888];
+    expect(index.select(f.clone(), other)).toEqual({ boxes: 0, spheres: 0, selected: expected.length });
+    expect(other).toEqual(expected);
+    expect(output).toEqual([...expected, 999]);
+
+    // Same mutable frustum object, different coefficients: must recompute.
+    camera.rotation.y = Math.PI;
+    f.copy(view(camera));
+    index.select(f, output);
+    expect(output).toEqual(linear(bounds, f));
+    expect(output).toEqual([]);
+    expect(index.select(f, other)).toEqual({ boxes: 0, spheres: 0, selected: 0 });
+    expect(other).toEqual([]);
+
+    // A changed clip convention and camera orientation are both safe.
+    camera.rotation.y = 0;
+    camera.coordinateSystem = WebGPUCoordinateSystem;
+    camera.updateProjectionMatrix();
+    f.copy(view(camera));
+    index.select(f, output);
+    expect(output).toEqual(linear(bounds, f));
+    expect(output).toEqual(expected);
+  }
+});
