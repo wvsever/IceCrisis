@@ -12,6 +12,9 @@ const requirement = (file, title, witnesses) => ({ file, title, witnesses });
 export function requiredProbes(suite, backend) {
   if (!['webgpu', 'webgl2'].includes(backend)) throw Error('Unknown requested backend: ' + backend);
   if (suite === 'tsl-fixtures') return [
+    requirement('ar09-temporal-reprojection.spec.ts', 'AR-09 static reprojection executes on actual native WebGPU', [
+      { name: 'ar09-static-reprojection-witness', actual: 'webgpu', status: 'rendered' },
+    ]),
     ...['webgl2', 'webgpu'].map(api => requirement('shader-foundation.spec.ts', 'GPU-02 shared TSL graph on actual ' + api, [
       { name: 'shader-backend-witness', actual: api, status: 'rendered' },
       { name: 'shader-normal-graph-witness', actual: api },
