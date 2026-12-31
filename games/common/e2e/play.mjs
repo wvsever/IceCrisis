@@ -57,11 +57,15 @@ export async function play({ name, late }) {
       const other = await launch(gpu); try { const b = await open(other, server.url + query + new URL(a.page.url()).hash, { size: { width: 800, height: 450 } }); await drawn(b.page); await enter(b.page, 'Bo');
       check((await a.page.textContent('#players')).includes('Bo'), 'together: the host sees who comes in'); check(await a.page.isDisabled('#start'), 'together: waits for everyone');
       await b.page.click('#ready'); await a.page.waitForSelector('#start:not([disabled])'); await a.page.click('#start'); await Promise.all([begun(a.page), begun(b.page)]); await ice(a.page, 'together');
-      await a.page.keyboard.press('Escape'); await a.page.waitForSelector('#pause:not([hidden])'); check(await a.page.isVisible('#volume') && await a.page.isVisible('#leave'), 'together: Escape opens the menu, with the volume and the way out'); await shot(a.page, 'menu'); await a.page.click('#back'); check(!(await a.page.isVisible('#menu')), 'together: back to the game');
-      const spot = () => b.page.evaluate(() => { const g = window.game, w = g.pilot.world.bears[g.room.slots.findIndex((s) => (s.player ?? s.id ?? s) === g.me)] ?? g.pilot.world.bears[1]; return [w.x, w.z]; });
-      const from = await spot(), far = async () => { const to = await spot(); return Math.hypot(to[0] - from[0], to[1] - from[1]); }; await b.page.evaluate(() => window.game.press(['KeyW']));
-      // In software a picture may take seconds, and the game only goes on a quarter of a second for each.
-      let way = 0; for (const until = Date.now() + 120_000; way < 1.5 && Date.now() < until; way = await far()) await b.page.waitForTimeout(400); check(way >= 1.5, 'together: a bear walks', { from, way }); await b.page.evaluate(() => window.game.press([]));
+      // Both at once and straight away: a bear that only stands there goes down with its ice within a minute, and that ends the game for two.
+      const menu = async () => {
+        await a.page.keyboard.press('Escape'); await a.page.waitForSelector('#pause:not([hidden])'); check(await a.page.isVisible('#volume') && await a.page.isVisible('#leave'), 'together: Escape opens the menu, with the volume and the way out'); await shot(a.page, 'menu'); await a.page.click('#back'); check(!(await a.page.isVisible('#menu')), 'together: back to the game');
+      }, walk = async () => {
+        const spot = () => b.page.evaluate(() => { const g = window.game, w = g.pilot.world.bears[g.room.slots.findIndex((s) => (s.player ?? s.id ?? s) === g.me)] ?? g.pilot.world.bears[1]; return [w.x, w.z]; });
+        const from = await spot(), far = async () => { const to = await spot(); return Math.hypot(to[0] - from[0], to[1] - from[1]); }; await b.page.evaluate(() => window.game.press(['KeyW']));
+        // In software a picture may take seconds, and the game only goes on a quarter of a second for each.
+        let way = 0; for (const until = Date.now() + 120_000; way < 1.5 && Date.now() < until; way = await far()) await b.page.waitForTimeout(400); check(way >= 1.5, 'together: a bear walks', { from, way, ...(await b.page.evaluate(() => { const g = window.game, w = g.pilot.world; return { phase: g.room.phase, tick: w.tick, out: w.out, frames: g.graphics.frames }; })) }); await b.page.evaluate(() => window.game.press([]));
+      }; await Promise.all([menu(), walk()]);
       // The device goes away: the page comes back by itself, with the same bear.
       const id = await b.page.evaluate(() => window.game.me), again = b.page.waitForEvent('load', { timeout: 60_000 }); await b.page.evaluate(() => window.__graphics.lose()); await again; await drawn(b.page); await begun(b.page);
       check(await b.page.evaluate(() => window.game.me) === id, 'together: the same bear after the graphics were lost'); check((await state(b.page)).backend === 'webgpu', 'together: WebGPU again after the loss');
