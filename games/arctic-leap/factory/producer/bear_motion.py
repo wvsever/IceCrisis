@@ -114,7 +114,20 @@ def step(phase, duty, stride, lift, peel=.55, center=0, fold=.45, out=0, toe=0, 
     # Lateral excursion and toe turn must also enter and leave stance at rest.
     # Preserve the mid-swing maximum, but avoid the contact velocity jump of sin(pi*u).
     arc, reach = np.sin(np.pi * u) ** 2, float(smoothstep(.55, 1, u))
-    return paw(center + stride * (-.5 + travel), lift * np.sin(np.pi * u ** .85) ** 1.5 + .13 * np.sin(strike) * reach,
+    # Regularize the fractional-power lift only immediately at contact.
+    # The closest non-contact sample of the authored 24 Hz walk/run clips
+    # is at u ~= .005398; a wider taper changes reach and planted-paw tests.
+    # A ninth-degree envelope has four vanishing derivatives at each join,
+    # retaining bounded contact acceleration without changing any gait key.
+    # This is continuous-curve regularization, not a change to exported poses.
+    def ease(t):
+        if t <= 0.:
+            return 0.
+        if t >= 1.:
+            return 1.
+        return t**5 * (126 + t * (-420 + t * (540 + t * (-315 + 70 * t))))
+    clearance = lift * np.sin(np.pi * u ** .85) ** 1.5 * ease(u / .005) * ease((1 - u) / .005)
+    return paw(center + stride * (-.5 + travel), clearance + .13 * np.sin(strike) * reach,
                peel * float(smoothstep(.75, .15, u)) + fold * np.sin(np.pi * min(u / .75, 1)) ** 2 - strike * reach
                - .14 * np.sin(np.pi * max(u - .7, 0) / .3) ** 2, base + out * arc, toe * arc)
 
