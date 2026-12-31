@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import json
 import re
-from urllib.request import Request
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import security
 from route import DIGEST, SHA, WORKFLOW, RouteError, exact
@@ -129,18 +130,37 @@ def match_run(intent, run, hint=None):
 
 
 def reconcile(intent, runs, hint=None):
-    # Do not let a hint conceal a duplicate matching attempt.
-    matches = [match for run in runs if (match := match_run(intent, run)) is not None]
-    if len(matches) > 1:
+    # Even a wrong-head or wrong-attempt duplicate is ambiguous. A hint
+    # cannot conceal it. Caller must supply the complete bounded inventory.
+    named = [run for run in runs if isinstance(run, dict)
+             and run.get("display_title") == intent["expectedRunName"]]
+    if len(named) > 1:
         raise RouteError("ambiguous run correlation")
-    if not matches or (hint is not None and matches[0]["runId"] != positive_int(hint)):
+    return match_run(intent, named[0], hint) if named else None
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
-    return matches[0]
 
 
-def send_once(intent, token, send):
+def _send_https(request):
+    """Fixed HTTPS endpoint, bounded read, no redirect or retry."""
+    opener = build_opener(_NoRedirect())
+    try:
+        with opener.open(request, timeout=15) as result:
+            return result.status, result.read(16385)
+    except HTTPError as error:
+        # Never log provider body (may contain sensitive input). Any HTTP
+        # response outside the documented 200 is deliberately ambiguous.
+        error.close()
+        return error.code, b""
+
+
+def send_once(intent, token, send=None):
     """Reserved for a future trusted-main worker. No retry or redirect handler
-    here; caller must use a bounded, non-redirecting HTTPS transport. The
+    here; the production default is bounded, non-redirecting HTTPS. A test
+    sender can be injected without altering the mandatory security gate. The
     current REF-03 gate always raises BEFORE creating any authenticated request.
     Even after activation, the caller must prove a fresh winning reservation
     and persist this intent, not recover it from a reread.
@@ -148,5 +168,5 @@ def send_once(intent, token, send):
     security.authorize_execution()
     request = build_post(intent, token)
     # Any exception or unexpected status remains UNKNOWN; no automatic retry.
-    status, body = send(request)
+    status, body = (send or _send_https)(request)
     return response_hint(status, body)
