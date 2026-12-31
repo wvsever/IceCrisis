@@ -1,12 +1,13 @@
 import { Texture, Color, type BufferGeometry, type Material, type Mesh, type Object3D } from 'three';
 import type { Level } from '../rendering/lod';
+import { registerBearRig } from './bear-rig-provenance';
 
 export interface DecodedBearSource { glbSha256: string; levelsSha256: string }
 interface PixelWitness { sha256: string; encoding: 'rgba8-canvas' | 'typed-array'; width: number; height: number }
 interface PreparedTexture { image: object; pixels: PixelWitness }
 interface SourceMaterial { material: Material; slots: Map<string, { texture: Texture; prepared: PreparedTexture }> }
 interface RegisteredMesh { mesh: Mesh; levels: readonly BufferGeometry[]; furBases: readonly BufferGeometry[]; materials: SourceMaterial[] }
-interface RegisteredBear { source: DecodedBearSource; meshes: RegisteredMesh[] }
+interface RegisteredBear { source: DecodedBearSource; meshes: RegisteredMesh[]; rig: ReturnType<typeof registerBearRig> }
 interface FurVariant { source: Material; mesh: Mesh; part: 'shell' | 'skin' | 'lock'; soft: boolean; steps: number; strands: Texture;
   pipeline: 'webgl2-glsl' | 'webgpu-tsl'; boundStrands(): Texture }
 interface RegisteredFur extends FurVariant {
@@ -103,7 +104,7 @@ export function registerDecodedBear(model: Object3D, source: DecodedBearSource):
       furBases: (geometry.userData.fur as BufferGeometry[] | undefined) ?? [], materials });
   });
   if (!meshes.length || !model.animations.length) throw Error('Decoded bear has no meshes or clips');
-  instances.set(model, { source: { ...source }, meshes });
+  instances.set(model, { source: { ...source }, meshes, rig: registerBearRig(model, meshes.map(row => row.mesh)) });
 }
 
 /** Called only at the actual fur material factory, not inferred from a shader
@@ -267,5 +268,5 @@ export function observeDecodedBear(model: Object3D, shell?: Mesh) {
   if (!meshes.some(mesh => mesh.visible && mesh.positions > 0 && mesh.triangles > 0))
     throw Error('No visible decoded bear mesh bindings');
   return { schemaVersion: 3, source: { ...registered.source }, meshes,
-    shell: coat, animationClips: model.animations.map(clip => clip.name) };
+    shell: coat, animationClips: model.animations.map(clip => clip.name), rig: registered.rig.observe(shell) };
 }

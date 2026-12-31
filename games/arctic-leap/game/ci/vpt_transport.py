@@ -1,6 +1,8 @@
 """Consumer validation of the VPT-01A transport index and VPT-01F receipt."""
 import hashlib
 import json
+import math
+import re
 from pathlib import PurePosixPath
 
 
@@ -54,6 +56,48 @@ def verify_transport(files, origin, backend, repository, profile='targeted', sui
     return {'status': 'verified', 'indexSha256': sha(files['ci-evidence-index.json']),
             'omittedAttachments': len(removed), 'limitations': index['limitations'],
             'profile': profile, 'suite': suite, 'case': case, 'catalogueSlice': index.get('catalogueSlice')}
+
+
+_BACKDROPS = {'backdrops/' + name for name in (
+    'fjord-daylight.webp', 'fjord-overcast.webp', 'fjord-golden-hour.webp',
+    'fjord-aurora.webp', 'fjord-land.png')}
+_BUNDLER = re.compile(r'(?:index\.html|build-stage\.json|assets/[A-Za-z0-9_.-]+\.(?:js|css))')
+_MODEL = re.compile(r'models/[a-z0-9-]+\.(?:glb|levels)')
+_REQUIRED_CLIPS = {'idle', 'walk', 'run', 'crouch', 'launch', 'airborne', 'land', 'catch', 'swim', 'climb'}
+
+
+def verify_rig_extension(frame, projection, tick, surface):
+    instance = frame['bearProvenance']['instance']
+    rig, animation = instance.get('rig', {}), frame.get('animation') or {}
+    skeletons, bindings, clips = rig.get('skeletons', []), rig.get('meshBindings', []), rig.get('clips', [])
+    require(rig.get('schemaVersion') == 1 and len(skeletons) > 0 and
+            all(s.get('index') == i and len(s.get('bones', [])) > 0 and
+                all(isinstance(b.get('name'), str) and b['name'] and
+                    type(b.get('parent')) is int and -1 <= b['parent'] < len(s['bones']) and b['parent'] != j
+                    for j, b in enumerate(s['bones'])) for i, s in enumerate(skeletons)),
+            'decoded rig skeleton mismatch')
+    require(len(bindings) > 0 and len({b['index'] for b in bindings}) == len(bindings) and
+            all(type(b.get('index')) is int and 0 <= b['index'] < len(instance['meshes']) and
+                type(b.get('skeleton')) is int and 0 <= b['skeleton'] < len(skeletons) for b in bindings),
+            'decoded rig mesh binding mismatch')
+    shell = rig.get('shellSkeleton')
+    require((surface == 'coat' and type(shell) is int and shell in {b['skeleton'] for b in bindings}) or
+            (surface != 'coat' and shell is None), 'decoded rig coat binding mismatch')
+    names = [c.get('name') for c in clips]
+    finite = lambda v: type(v) in (float, int) and math.isfinite(v)
+    require(names == instance.get('animationClips') and len(set(names)) == len(names) and
+            _REQUIRED_CLIPS.issubset(names) and all(finite(c.get('duration')) and c['duration'] > 0 and
+                all(type(c.get(k)) is int for k in ('tracks', 'targets', 'keys')) and
+                0 < c['targets'] <= c['tracks'] <= c['keys'] for c in clips), 'decoded rig clip mismatch')
+    presented = animation.get('clips', [])
+    require(animation.get('schema') == 1 and animation.get('tick') == tick and len(presented) == len(clips) and
+            all(c.get('name') == ref['name'] and c.get('duration') == ref['duration'] and
+                finite(c.get('time')) and 0 <= c['time'] <= ref['duration'] and
+                finite(c.get('weight')) and 0 <= c['weight'] <= 1 for c, ref in zip(presented, clips)) and
+            abs(sum(c['weight'] for c in presented) - 1) <= 1e-6, 'presented rig mixer mismatch')
+    require(projection == dict(schemaVersion=1, status='decoded-rig-and-presented-clips-matched',
+                               skeletonCount=len(skeletons), skinnedMeshCount=len(bindings), clipCount=len(clips)),
+            'rig projection mismatch')
 
 
 def verify_provenance(receipt, backend, origin):
@@ -158,11 +202,22 @@ def verify_provenance(receipt, backend, origin):
         require(served_models == runtime_rows, 'served and runtime asset ledgers disagree')
         if model['stage'] != 'legacy-approved':
             packaged = {row['path']: row['sha256'] for row in build_rows
-                        if row['path'].startswith('models/') and row['path'].endswith(('.glb', '.levels'))}
-            require(receipt['stageManifest']['assets'] == packaged, 'stage inventory mismatch')
+                        if not _BUNDLER.fullmatch(row['path'])}
+            backdrops = {path for path in packaged if path.startswith('backdrops/')}
+            # Pre-backdrop historical schema 7 receipts remain readable;
+            # once present, the complete known backdrop set is mandatory.
+            require(all(_MODEL.fullmatch(path) or path in _BACKDROPS for path in packaged) and
+                    ((not backdrops and 'rigExtension' not in p) or backdrops == _BACKDROPS) and
+                    receipt['stageManifest']['assets'] == packaged, 'stage inventory mismatch')
         plan = p.get('scenePlan', {})
         ids = plan.get('ids', [])
         require(len(ids) > 1 and plan.get('sha256') == digest(ids) and
                 all([a['id'] for a in f['bearInstance']['sceneAssets']] == ids for f in p['frames']),
                 'scene roster mismatch')
+        has_rig = 'rigExtension' in p or any('rigIdentity' in f or 'rig' in f['bearInstance']['instance'] for f in p['frames'])
+        if has_rig:
+            require(p.get('rigExtension') == dict(schemaVersion=1, status='required-per-frame'), 'rig extension mismatch')
+            for c in receipt['captures']:
+                verify_rig_extension(c['frame'], frames[c['id']].get('rigIdentity'), c['tick'],
+                                     receipt['settings'].get('diagnosticSurface', 'coat'))
     return p
