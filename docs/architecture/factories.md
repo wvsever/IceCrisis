@@ -24,7 +24,7 @@ Both producers have their own noise, PNG and mesh code. That stays so. Merging i
 
 1. A producer writes files to a folder outside the repository.
 2. A **descriptor** names the ID, revision, files with SHA-256, source, licence, tools and dependencies.
-3. The [catalogue](../programme/statements/AF-R03.md) knows where each revision is.
+3. The [catalogue](../../tools/assets/README.md) knows where each revision is. Today it answers questions; builds [use it later](../programme/statements/AF-R03.md).
 4. A game's **build** asks for an ID at an exact revision, checks the hashes and copies the files. A wrong hash stops the build.
 5. In the browser the engine's loader reads the files. It knows formats, not factories.
 
