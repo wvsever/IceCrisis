@@ -9,6 +9,7 @@ import subprocess
 
 from authority import Authority, Refused, need
 from authority_service import ReadOnlyAPI, TOKEN, private_external
+from factory_paths import FACTORY_PATH
 from publish_candidate import HERE, ROOT
 from verify_acceptance import REPO, load_policy
 
@@ -49,7 +50,7 @@ def main():
          and subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()==args.expected_head,
          "UNTRUSTED_CHECKOUT")
     need(not subprocess.check_output(["git","status","--porcelain","--untracked-files=all","--",
-         "games/arctic-leap/factory","tools"],cwd=ROOT,text=True).strip(),"UNTRUSTED_CHECKOUT")
+         FACTORY_PATH,"tools"],cwd=ROOT,text=True).strip(),"UNTRUSTED_CHECKOUT")
     db=private_external(args.db,secret=True)
     policy_path=private_external(args.policy,secret=True)
     need(0<policy_path.stat().st_size<=65536,"INVALID_POLICY")

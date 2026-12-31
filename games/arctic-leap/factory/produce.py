@@ -14,8 +14,9 @@ import subprocess
 import tempfile
 import time
 
+from factory_paths import ROOT as REPOSITORY
+
 HERE = Path(__file__).resolve().parent
-REPOSITORY = HERE.parents[2]
 MANIFEST = json.loads((HERE / "manifest.json").read_text())
 SPECS = {a["id"]: a for a in MANIFEST["assets"]}
 BLENDER = "4.5.14"
@@ -67,6 +68,7 @@ def describe(asset, folder, facts, author, license_name):
     """Descriptor fields shared by both contracts, then the kind-specific ones."""
     spec = SPECS[asset]
     m = {"schemaVersion": 1, "id": asset, "author": author, "license": license_name,
+         # Part of every revision, so this text stays when the producer moves.
          "provenance": "Authored procedurally by games/arctic-leap/factory/producer; no third-party geometry, "
                        "textures, recordings or generative-model output. Draft for independent artistic review.",
          "dependencies": []}

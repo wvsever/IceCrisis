@@ -17,6 +17,7 @@ import sys
 from email.utils import parsedate_to_datetime
 from urllib.request import Request, urlopen
 
+from factory_paths import FACTORY_PATH, ROOT
 from publish_candidate import API, token, optional_ref, lookup, read_remote, MANIFEST, PREFIX
 from transfer_binary import git_blob_sha
 from verify_acceptance import strict_json, canonical, load_policy, numeric_id, need
@@ -214,11 +215,10 @@ def main():
     # Run only trusted, current main code. The policy and private capability
     # are external to the checkout; no untrusted candidate code is executed.
     main_sha = api.get("git/ref/heads/main")["object"]["sha"]
-    repo_root = HERE.parents[2]
-    need(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo_root, text=True).strip() == main_sha,
+    need(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() == main_sha,
          "Use latest main checkout")
     need(not subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all", "--",
-        "games/arctic-leap/factory", "tools"], cwd=repo_root, text=True).strip(), "Modified factory checkout")
+        FACTORY_PATH, "tools"], cwd=ROOT, text=True).strip(), "Modified factory checkout")
     tree = api.get("git/commits/" + main_sha)["tree"]["sha"]
     raw = read_remote(api, lookup(api, tree, MANIFEST), 65536)
     need(raw == (HERE / "manifest.json").read_bytes(), "Local inventory differs from main")

@@ -15,12 +15,14 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent)]
 import bear
 import bear_face
 import core
 from bear_rig import EYE, SHIFT
-DEV = Path(__file__).resolve().parents[2] / "development/assets/polar-bear-cub/pb-03/head-v4"
+from factory_paths import ASSETS, ROOT
+DEV = ASSETS / "development/assets/polar-bear-cub/pb-03/head-v4"
 sys.path.insert(0, str(DEV.parent / "head-v3"))
 sys.path.insert(0, str(DEV))
 from head_profile import audited_sculpt
@@ -182,7 +184,7 @@ def main():
     if not .003 <= args.step <= .006:
         parser.error("step must be between .003 and .006 metres")
     out = args.out.resolve()
-    repo = Path(__file__).resolve().parents[4]
+    repo = ROOT
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
     if head != args.revision:
         parser.error("revision must match the actual checkout")

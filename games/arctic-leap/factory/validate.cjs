@@ -7,7 +7,7 @@ const validator = require('gltf-validator');
 const manifest = require('./manifest.json');
 const nonmodel = require('./nonmodel.cjs');
 const {surfaceDiagnostics}=require('./surface_diagnostics.cjs');
-const root = path.resolve(__dirname, '..');
+const {ASSETS: root, FACTORY_PATH: factoryPath} = require('./factory_paths.cjs');
 const hash = b => crypto.createHash('sha256').update(b).digest('hex');
 const check = (v,m) => { if (!v) throw new Error(m); };
 const hex = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
@@ -222,7 +222,7 @@ async function main(){
     }
   }catch(e){fail('candidates',e);}
   // Full validation for contract/tool changes or a manual run on main; otherwise changed revisions.
-  const full=head===base||changed.some(p=>p.startsWith('games/arctic-leap/factory/'));
+  const full=head===base||changed.some(p=>p.startsWith(factoryPath+'/'));
   if(full)for(const [key,spec] of known){const [,rev]=key.split(':');targets.add('games/arctic-leap/candidates/'+spec.category+'/'+spec.id+'/'+rev);}
   // Include transitive reverse dependencies based on actual descriptors; do not silently trust old metadata.
   const deps=new Map();
