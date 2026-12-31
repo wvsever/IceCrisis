@@ -1,7 +1,7 @@
-import { BufferAttribute, BufferGeometry, Group, IcosahedronGeometry, Mesh, type Texture, Vector4 } from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BufferAttribute, BufferGeometry, Group, Mesh, type Texture, Vector4 } from 'three';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
-import { centre, RATE, TOP, type Field, type Floe, type Rock } from '../sim/floes.ts';
+import { centre, RATE, TOP, type Field, type Floe } from '../sim/floes.ts';
+import { hummockGeometry, hummockMaterial } from './hummock.ts';
 import { floeGeometry, rimOf } from './ice-floe.ts';
 import { iceMaterial, type Look } from './ice-surface.ts';
 import { rimMaterial } from './water.ts';
@@ -16,12 +16,6 @@ function rimGeometry(f: Floe): BufferGeometry {
   for (const [out, v] of [[-0.25, 1], [0.5, 0.62], [1.35, 0]] as const) edge.forEach(({ x, z, nx, nz }, k) => { const o = out > 0 ? out * (0.45 + 0.75 * hash(f.id * 3.3 + k)) : out; pos.push(x + nx * o, 0.03, z + nz * o); rim.push(v * (0.35 + 0.6 * hash(f.id * 1.9 + Math.floor(k / 2)))); });
   for (let r = 0; r < 2; r++) for (let k = 0; k < n; k++) { const a = r * n + k, b = r * n + ((k + 1) % n); index.push(a, b, a + n, b, b + n, a + n); }
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('rim', new BufferAttribute(new Float32Array(rim), 1)); g.setIndex(index); return g;
-}
-/** A hummock of pressed ice, as high as it is wide. */
-export function rockGeometry(k: Rock, seed: number): BufferGeometry {
-  const ball = new IcosahedronGeometry(1, 5); ball.deleteAttribute('normal'); ball.deleteAttribute('uv'); const g = mergeVertices(ball, 1e-3), p = g.attributes.position!;
-  for (let n = 0; n < p.count; n++) { const x = p.getX(n), y = p.getY(n), z = p.getZ(n), d = 0.86 + 0.16 * Math.sin(x * 4.1 + seed) * Math.cos(z * 3.7 - seed) + 0.1 * Math.sin(y * 7 + x * 5 + seed * 2); p.setXYZ(n, x * k.r * d * 1.05, Math.max(-0.2, y * k.r * d * 1.5), z * k.r * d); }
-  g.computeVertexNormals(); return g;
 }
 
 /** Where on the endless snow a floe lies, how the wind blew over it, and which way it will part: across its longest side, as in the rules. A half goes on with the snow of the `whole`. */
@@ -48,7 +42,7 @@ export class IceView {
   update(field: Field, tick: number, seconds: number, passed: number, calm: boolean) {
     if (field.rev !== this.rev) {
       const first = this.rev < 0, gone: Piece[] = []; this.rev = field.rev; const now = new Set(field.floes.map((f) => f.id));
-      if (!this.rocks.length) (field.rocks ?? []).forEach((k, n) => { const r = new Mesh(rockGeometry(k, n * 1.7), this.material); r.position.set(k.x, TOP - 0.1, k.z); r.castShadow = r.receiveShadow = true; this.rocks.push(r); this.root.add(r); });
+      if (!this.rocks.length) (field.rocks ?? []).forEach((k) => { const r = new Mesh(hummockGeometry(k), hummockMaterial()); r.position.set(k.x, TOP, k.z); r.castShadow = r.receiveShadow = true; this.rocks.push(r); this.root.add(r); });
       for (const [id, p] of this.pieces) if (!now.has(id)) {
         const c = p.ice.position, halves = field.floes.some((f) => !this.pieces.has(f.id) && Math.hypot(f.x - p.floe.x, f.z - p.floe.z) < p.floe.r);
         this.onBreak(c.x, c.z, p.floe.r * p.floe.scale); this.pieces.delete(id); gone.push(p);
