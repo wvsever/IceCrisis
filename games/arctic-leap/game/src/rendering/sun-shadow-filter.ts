@@ -31,12 +31,13 @@ type Compared = { gather(): Compared; compare(depth: Node<'float'>): unknown };
  */
 export function sunShadowFilter(places: number) {
   const near = discPlaces(8), wide = discPlaces(places), few = discPlaces(5);
-  return Fn((inputs: unknown, builder: { material?: { userData?: Record<string, unknown> } | null }) => {
+  return Fn((inputs: unknown, builder: { renderer?: { backend?: unknown }; material?: { userData?: Record<string, unknown> } | null }) => {
     const { depthTexture, shadowCoord, shadow } = inputs as Inputs;
     const size = reference('mapSize', 'vec2', shadow as never).setGroup(renderGroup) as unknown as Node<'vec2'>;
     const radius = (reference('radius', 'float', shadow as never).setGroup(renderGroup) as unknown as Node<'float'>).div(size.x);
     const at = shadowCoord.xy, depth = shadowCoord.z;
-    if (!builder.material?.userData?.[SOFT_SHADOW])
+    // WebGL 2 can neither read a shadow map plainly nor compare four texels at once.
+    if (!builder.material?.userData?.[SOFT_SHADOW] || !(builder.renderer?.backend as { isWebGPUBackend?: boolean } | undefined)?.isWebGPUBackend)
       return few.map(([x, y]) => (texture(depthTexture, at.add(vec2(x, y).mul(radius))) as unknown as { compare(d: Node<'float'>): Node<'float'> }).compare(depth))
         .reduce((a, b) => a.add(b)).div(few.length);
     const light = float(1).toVar(), place = at.toVar(), z = depth.toVar();
