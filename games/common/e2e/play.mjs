@@ -60,8 +60,8 @@ export async function play({ name, late }) {
       await a.page.keyboard.press('Escape'); await a.page.waitForSelector('#pause:not([hidden])'); check(await a.page.isVisible('#volume') && await a.page.isVisible('#leave'), 'together: Escape opens the menu, with the volume and the way out'); await shot(a.page, 'menu'); await a.page.click('#back'); check(!(await a.page.isVisible('#menu')), 'together: back to the game');
       const spot = () => b.page.evaluate(() => { const g = window.game, w = g.pilot.world.bears[g.room.slots.findIndex((s) => (s.player ?? s.id ?? s) === g.me)] ?? g.pilot.world.bears[1]; return [w.x, w.z]; });
       const from = await spot(), far = async () => { const to = await spot(); return Math.hypot(to[0] - from[0], to[1] - from[1]); }; await b.page.evaluate(() => window.game.press(['KeyW']));
-      // In software it may draw only a few times a second.
-      let way = 0; for (const until = Date.now() + 40_000; way < 1.5 && Date.now() < until; way = await far()) await b.page.waitForTimeout(400); check(way >= 1.5, 'together: a bear walks', { from, way }); await b.page.evaluate(() => window.game.press([]));
+      // In software a picture may take seconds, and the game only goes on a quarter of a second for each.
+      let way = 0; for (const until = Date.now() + 120_000; way < 1.5 && Date.now() < until; way = await far()) await b.page.waitForTimeout(400); check(way >= 1.5, 'together: a bear walks', { from, way }); await b.page.evaluate(() => window.game.press([]));
       // The device goes away: the page comes back by itself, with the same bear.
       const id = await b.page.evaluate(() => window.game.me), again = b.page.waitForEvent('load', { timeout: 60_000 }); await b.page.evaluate(() => window.__graphics.lose()); await again; await drawn(b.page); await begun(b.page);
       check(await b.page.evaluate(() => window.game.me) === id, 'together: the same bear after the graphics were lost'); check((await state(b.page)).backend === 'webgpu', 'together: WebGPU again after the loss');
