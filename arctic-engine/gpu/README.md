@@ -6,4 +6,4 @@ Used by Ice Race, Last Bear Standing and Arctic Rescue. Moved from Ice Race unch
 - [`prepare.ts`](prepare.ts): sends pictures to the card and builds programs before something is shown.
 - [`order.ts`](order.ts): draws what is large and often hidden last.
 
-**Still to do:** `renderer.ts` reads the global `PICTURE` and opens the last pass by itself. A game that then does not draw through it shows a black screen (AE-02, AE-05A). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
+A game opens its [last pass](../picture/README.md) in the `opened` setting of `openGraphics`; the renderer knows nothing about it.
