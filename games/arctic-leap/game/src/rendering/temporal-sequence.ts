@@ -100,6 +100,11 @@ export class TemporalSequence {
     return true;
   }
 
+  /** Exact outstanding submission, not a copied or already completed ticket. */
+  isPending(ticket: TemporalSample): boolean {
+    return !this.terminal && this.pending.some(entry=>entry.ticket===ticket && !entry.completed);
+  }
+
   abort(ticket: TemporalSample, reason: 'failed-frame' | 'device-loss' = 'failed-frame') {
     // The presentation finally block calls abort even after completion.
     // A completed successor buffered behind its predecessor is not a failure.
