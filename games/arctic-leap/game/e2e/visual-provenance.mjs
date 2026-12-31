@@ -3,6 +3,7 @@
  * the stage selector. Do not equate transport integrity with per-mesh visibility.
  */
 import { verifyServedBuild } from './served-build.mjs';
+import { packagedAssets } from './packaged-assets.mjs';
 import { createHash } from 'node:crypto';
 
 const hex = (value, length) => typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value);
@@ -57,10 +58,14 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
   require(requiredModelIds.every(id => modelIds.has(id)) && modelPaths.length === modelIds.size * 2 &&
     [...modelIds].every(id => bundled.has('models/' + id + '.glb') && bundled.has('models/' + id + '.levels')),
     'incomplete paired model inventory');
-  if (model.stage !== 'legacy-approved') require(stage.assets && typeof stage.assets === 'object' &&
-    Object.keys(stage.assets).length === modelPaths.length &&
-    modelPaths.every(path => stage.assets[path] === bundled.get(path)?.sha256),
-    'stage inventory differs from full packaged assets');
+  if (model.stage !== 'legacy-approved') {
+    // Models and backdrops: the receipt must name every packaged file, and no other.
+    const packaged = packagedAssets([...bundled.values()]);
+    require(stage.assets && typeof stage.assets === 'object' &&
+      Object.keys(stage.assets).length === packaged.length &&
+      packaged.every(file => hex(file.sha256, 64) && Object.hasOwn(stage.assets, file.path) && stage.assets[file.path] === file.sha256),
+      'stage inventory differs from full packaged assets');
+  }
   require(hex(evidence.stageManifestSha256, 64) &&
     bundled.get('build-stage.json')?.sha256 === evidence.stageManifestSha256, 'stage receipt differs from hashed build');
   require(runtimeAssets?.status === 'response-bytes-matched' && runtimeAssets.sessions?.length === 1,

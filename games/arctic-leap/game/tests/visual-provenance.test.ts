@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { verifyCaptureProvenance } from '../e2e/visual-provenance.mjs';
-import { inventoryDigest } from '../e2e/runtime-evidence.mjs';
+import { inventoryDigest, sha256 } from '../e2e/runtime-evidence.mjs';
+import { BACKDROP_PATHS, packagedAssets } from '../e2e/packaged-assets.mjs';
+import { requireStagedCaptureManifest } from '../e2e/visual-capture-contract';
+import provenanceSource from '../e2e/visual-provenance.mjs?raw';
+import { selectedSchema, stagedBuild, type StagedReceipt } from './staged-build.mjs';
 
 const head = 'a'.repeat(40), hash = 'b'.repeat(64), revision = 'c'.repeat(64);
 function fixture() {
@@ -124,12 +128,12 @@ describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
   });
   it('checks unused staged companions and the complete DEV/TST stage inventory', () => {
     const f = fixture();
-    const extra = ['glb', 'levels'].map(ext => ({ path: 'models/ice-floe-c.' + ext, bytes: 42, sha256: hash }));
+    const extra = ['models/ice-floe-c.glb', 'models/ice-floe-c.levels', ...BACKDROP_PATHS].map(path => ({ path, bytes: 42, sha256: hash }));
     f.build.files.push(...extra);
     bindInventories(f);
     const selectionCommit = 'd'.repeat(40);
     Object.assign(f.evidence.settings.model, { stage: 'DEV', selectionCommit });
-    const assets = Object.fromEntries(f.build.files.filter(file => file.path.startsWith('models/')).map(file => [file.path, file.sha256]));
+    const assets = Object.fromEntries(f.build.files.filter(file => /^(models|backdrops)\//.test(file.path)).map(file => [file.path, file.sha256]));
     Object.assign(f.evidence.stageManifest, { stage: 'DEV', selectionCommit, revision, gameCheckoutCommit: head, recordedGameCommit: null, assets });
     expect(verify(f).schemaVersion).toBe(7);
     assets['models/ice-floe-c.glb'] = 'f'.repeat(64);
@@ -146,5 +150,76 @@ describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
     expect(() => verify(f)).toThrow('unsupported software environment');
     f.policy.requireSoftware = false;
     expect(verify(f).frames[0]?.environment).toBe('unclassified');
+  });
+});
+
+describe('packaged inventory of a staged build', () => {
+  type Build = ReturnType<typeof stagedBuild>;
+  const bearGlb = 'models/polar-bear-cub.glb';
+  const modelOf = (receipt: StagedReceipt) => ({ stage: 'DEV' as const, revision: receipt.revision,
+    sha256: receipt.assets[bearGlb]!, selectionCommit: receipt.selectionCommit });
+  const provenance = (build: Build) => {
+    const f = fixture(), files = build.files(), stage = build.receipt(), checkout = stage.gameCheckoutCommit;
+    const real = new Map(files.map(file => [file.path, file])), digest = (path: string) => real.get(path)?.sha256 ?? hash;
+    f.build.files = files;
+    f.build.commit = f.evidence.checkout = f.policy.expectedHead = checkout;
+    f.runtime.sessions[0]!.files = f.policy.expectedPaths.flatMap(path => real.get(path) ?? []);
+    f.evidence.settings.model = modelOf(stage);
+    Object.assign(f.evidence, { stageManifest: stage, stageManifestSha256: digest('build-stage.json') });
+    f.evidence.servedBuild.responses = [['document', /^index\.html$/], ['script', /\.js$/], ['stylesheet', /\.css$/]].map(([type, name]) =>
+      ({ ...files.find(file => (name as RegExp).test(file.path))!, type: type as string, status: 200 }));
+    const witness = f.frame.bearProvenance;
+    Object.assign(witness.instance.source, { glbSha256: digest(bearGlb), levelsSha256: digest('models/polar-bear-cub.levels') });
+    for (const asset of witness.sceneAssets)
+      Object.assign(asset, { glbSha256: digest(`models/${asset.id}.glb`), levelsSha256: digest(`models/${asset.id}.levels`) });
+    bindInventories(f);
+    return verify(f);
+  };
+  /** The checks that a staged capture passes, in their order. The receipt resolved from Git is the one of the untouched build. */
+  const checks = (build: Build, resolved: StagedReceipt) => ({
+    transfer: () => build.transfer(),
+    capture: () => requireStagedCaptureManifest(build.receipt(), resolved, modelOf(resolved), resolved.gameCheckoutCommit, packagedAssets(build.files())),
+    provenance: () => provenance(build),
+  });
+  const altered = (change: (build: Build) => void, run: (all: ReturnType<typeof checks>) => void) => {
+    const build = stagedBuild();
+    try { const resolved = build.receipt(); change(build); run(checks(build, resolved)); } finally { build.dispose(); }
+  };
+  const list = (build: Build, path: string, digest: string | undefined) => {
+    const receipt = build.receipt();
+    if (digest) receipt.assets[path] = digest; else delete receipt.assets[path];
+    build.write('build-stage.json', JSON.stringify(receipt));
+  };
+
+  it('passes all three checks with models and backdrops', () => altered(build => {
+    const paths = Object.keys(build.receipt().assets);
+    expect(paths.filter(path => path.startsWith('models/'))).toHaveLength(16);
+    expect(paths.filter(path => !path.startsWith('models/'))).toEqual(BACKDROP_PATHS);
+  }, all => {
+    expect(all.transfer).not.toThrow();
+    expect(all.capture).not.toThrow();
+    expect(all.provenance().schemaVersion).toBe(7);
+  }));
+  it.each<[string, (build: Build) => void]>([
+    ['a missing model', build => build.remove('models/ice-floe-c.glb')],
+    ['a missing backdrop', build => build.remove('backdrops/fjord-land.png')],
+    ['an unlisted model', build => { build.write('models/walrus.glb', 'x'); build.write('models/walrus.levels', 'x'); }],
+    ['an unlisted backdrop', build => build.write('backdrops/fjord-other.webp', 'x')],
+    ['an unlisted file beside them', build => build.write('drafts/polar-bear-cub.glb', 'x')],
+    ['a model among the scripts', build => build.write('assets/polar-bear-cub.glb', 'x')],
+    ['a listed file of an unknown kind', build => { build.write('notes.txt', 'x'); list(build, 'notes.txt', sha256('x')); }],
+    ['a listed file that is absent', build => list(build, 'backdrops/fjord-other.webp', hash)],
+    ['a backdrop missing from the receipt', build => list(build, 'backdrops/fjord-land.png', undefined)],
+    ['altered model bytes', build => build.write('models/ice-floe-c.glb', 'x')],
+    ['altered backdrop bytes', build => build.write('backdrops/fjord-aurora.webp', 'x')],
+    ['a wrong backdrop hash in the receipt', build => list(build, 'backdrops/fjord-aurora.webp', hash)],
+  ])('each check refuses %s', (_name, change) => altered(change, all => {
+    expect(all.transfer).toThrow(/Packaged runtime inventory|Stage asset digest/);
+    expect(all.capture).toThrow(/asset inventory|Unknown packaged|Missing packaged/);
+    expect(all.provenance).toThrow(/stage inventory|paired model|Unknown packaged|Missing packaged/);
+  }));
+  it('the comprehensive gate of the workflow knows the provenance version of this checkout', () => {
+    expect(selectedSchema(provenanceSource)).toBe('7');
+    expect(() => selectedSchema(provenanceSource.replace('schemaVersion: 7,', 'schemaVersion: 8,'))).toThrow('Unknown or ambiguous');
   });
 });

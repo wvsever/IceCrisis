@@ -135,7 +135,9 @@ jobs:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
           # Vite and staged-bear tests import the canonical Factory stage resolver.
+          # The staged build test runs the inventory check of the visual workflow.
           sparse-checkout: |
+            .github/workflows
             games/arctic-leap/game
             games/arctic-leap/factory
       - uses: actions/setup-node@v4
