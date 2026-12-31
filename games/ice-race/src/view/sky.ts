@@ -1,4 +1,4 @@
-import { BackSide, HalfFloatType, LinearFilter, NoBlending, RenderTarget, RGFormat, type Texture } from 'three';
+import { BackSide, HalfFloatType, LinearFilter, NoBlending, RenderTarget, RGFormat, type Texture, type Vector3 } from 'three';
 import { exp, float, Fn, If, max, mix, mx_fractal_noise_float, normalize, positionLocal, pow, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type Node, type WebGPURenderer } from 'three/webgpu';
 import { horizon, shownOf, SUN } from './film.ts';
@@ -7,16 +7,16 @@ type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 /** The map of the clouds is a disc with the horizon as its rim, a little inside the edge, so it has no seam. */
 const RIM = 0.97, SIZE = 3072;
 
-let made: { renderer: WebGPURenderer; map: Texture } | null = null;
+let made: { renderer: WebGPURenderer; sun: string; map: Texture } | null = null;
 /**
  * The clouds, drawn once: red how thick, green how much sun is on them. Thin high ice cloud, combed out by the wind, and long
  * low banks over the far ice. Each frame reads this once, so the clouds can be as finely made as they need to be.
  */
-function clouds(renderer: WebGPURenderer): Texture {
-  if (made?.renderer === renderer) return made.map;
+function clouds(renderer: WebGPURenderer, sun: Vector3): Texture {
+  const from = sun.toArray().join(); if (made?.renderer === renderer && made.sun === from) return made.map;
   const target = new RenderTarget(SIZE, SIZE, { format: RGFormat, depthBuffer: false, generateMipmaps: false }), noise = (p: Node, octaves: number, shrink = 0.52) => mx_fractal_noise_float(p as Vec3, octaves, 2.07, shrink) as unknown as Float;
   target.texture.minFilter = target.texture.magFilter = LinearFilter;
-  const toSun = vec3(SUN.x, SUN.y, SUN.z);
+  const toSun = vec3(sun.x, sun.y, sun.z);
   /** Thickness of the clouds in a direction. */
   const thick = Fn(([n]: [Vec3]) => {
     const h = max(n.y, 0).toVar(), p = n.xz.div(h.add(0.2)).mul(1.3).toVar();
@@ -44,15 +44,15 @@ function clouds(renderer: WebGPURenderer): Texture {
     return vec4(here.x.oneMinus().mul(here.y.oneMinus()).oneMinus(), lit, 0, 1);
   })());
   renderer.setRenderTarget(before); deep.dispose();
-  made = { renderer, map: target.texture }; return target.texture;
+  made = { renderer, sun: from, map: target.texture }; return target.texture;
 }
 
-/** The sky with its clouds and the sun, on a dome around the camera. `lights`: as the light on everything else, and not as part of the picture. */
-export function skyMaterial(renderer: WebGPURenderer, lights = false): { material: NodeMaterial; time: { value: number } } {
-  const time = uniform(0), material = new NodeMaterial(), map = clouds(renderer);
+/** The sky with its clouds and the sun, on a dome around the camera. `lights`: as the light on everything else, and not as part of the picture. The other games have their own sun. */
+export function skyMaterial(renderer: WebGPURenderer, lights = false, sun: Vector3 = SUN): { material: NodeMaterial; time: { value: number } } {
+  const time = uniform(0), material = new NodeMaterial(), map = clouds(renderer, sun);
   material.name = 'sky'; material.side = BackSide; material.depthWrite = false; material.fog = false; material.lights = false;
   material.fragmentNode = Fn(() => {
-    const n = normalize(positionLocal.toVarying()).toVar(), h = max(n.y, 0).toVar(), ahead = n.dot(vec3(SUN.x, SUN.y, SUN.z)).toVar(), s = max(ahead, 0).toVar();
+    const n = normalize(positionLocal.toVarying()).toVar(), h = max(n.y, 0).toVar(), ahead = n.dot(vec3(sun.x, sun.y, sun.z)).toVar(), s = max(ahead, 0).toVar();
     // Pale over the horizon, deep blue overhead, and paler again around the sun.
     const c = mix(horizon(ahead as Float), vec3(0.17, 0.335, 0.56), smoothstep(-0.02, 0.3, h)).toVar();
     c.assign(mix(c, vec3(0.05, 0.135, 0.31), smoothstep(0.18, 0.95, h)));

@@ -63,7 +63,7 @@ class ReleaseGuard(unittest.TestCase):
             self.assertEqual(check(REPO), [])
 
     def test_unmodified_copy_is_clean(self):
-        self.assertEqual(len(list((self.repo / "games").iterdir())), 3)
+        self.assertEqual(len(list((self.repo / "games").iterdir())), len(list((REPO / "games").iterdir())))
         self.assertEqual(self.main(), 0)
 
     def test_game_references_to_the_factory(self):
