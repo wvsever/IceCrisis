@@ -1,6 +1,6 @@
 # picture
 
-Used by Ice Race, Last Bear Standing and Arctic Rescue.
+Used by Ice Race, Last Bear Standing, Arctic Rescue and Last Ice.
 
 - [`picture.ts`](picture.ts): the last pass on WebGPU: contact shadow, rays, glare, fog and development. WebGL 2 has none of it.
 - [`film.ts`](film.ts): the film curve, haze, and `finished`, with which materials develop their own colour, or leave their light for the last pass. The curves, the haze and that choice are in [`tsl/`](../tsl/README.md); this file fills in the light of the moment.
@@ -16,15 +16,20 @@ drawScene(graphics.renderer, scene, camera); // with the last pass if this rende
 - **It belongs to a renderer.** Materials ask the renderer that builds their program (`asPass`, `passOf`), so it does not matter whether a material or the pass was made first.
 - **Forgetting it fails.** With a last pass open, `renderer.render` to the screen throws. Drawing into a target of your own works as always.
 - **Settings are values.** `parts` leaves out `contact`, `rays`, `glare` or `grade`. `air` gives the sun, the light of the far air and the shadows of clouds of that game; without it there are no rays. `look` says how far contact reaches and what spills over. The fog of a landscape is given for each picture, as a `Veil`.
-- **Timing.** With `apart` each part has a compute pass with its name in the label: `computeGroup_Contact`, `computeGroup_Rays`, `computeGroup_Glare`, `computeGroup_Fog`. The games take `?debug&apart`, and `?debug&contact=0` and so on to leave a part out. Rays share the pass of contact when both are on.
+- **More for a game that asks for it.** `light: 'linear'` for materials that leave their light as it is (they must not use `shownOf` or `finished`), `shine` for light in the air such as beams and the glow around lamps, `eye` for an eye that opens in the dark, `look.washes` for a soft picture in damp air, `film` for a film of its own, and `edges` to smooth stairs at bright edges in the finished picture. `draw` takes a `render` of its own, for a scene that is drawn in more than one go. Last Ice uses all of these.
+- **Timing.** With `apart` each part has a compute pass with its name in the label: `computeGroup_Contact`, `computeGroup_Rays`, `computeGroup_Glare`, `computeGroup_Fog`, `computeGroup_Air`, `computeGroup_Eye`. The games take `?debug&apart`, and `?debug&contact=0` and so on to leave a part out. Rays share the pass of contact when both are on.
 - `dispose` gives back its memory and leaves the renderer as it was.
 
-## Trial with Last Ice
+## To be timed
 
-31 December 2026, not merged: Last Ice drew through this pass at the shore and in the hall, on software WebGPU without errors.
+Once, after the refactoring, on a real graphics card at 1920 x 1080, with the timer of `debug/`. The [pictures and numbers from before](https://github.com/wvsever/IceCrisis/issues/941) are for Last Bear Standing.
 
-- **What it took.** Last Ice's materials hand over linear light, and its glowing things add up as light. So the pass has to read light as it is, in place of `lightOf`. That is one more setting. Contact stays off, because Last Ice works out how open a place is before it lights it. Its materials need no change.
-- **What it would lose.** The light in the air around the sun's beams and lamps, the eye that gets used to the dark, its own contact shadow, its softer film with darker corners and grain, and the smoothing of edges afterwards. The shore gets darker and harder, and the hall loses its haze.
-- **Advice for GM-03.** Keep Last Ice's own pipeline for now. Move its air and its eye here as parts first, then switch.
+- Each part by name (`?debug&apart`) in Ice Race, Last Bear Standing, Arctic Rescue: contact with rays, glare, fog (Icebreaker Passage), and the last drawing on the screen.
+- The scene itself with and without the pass (`?debug&picture=0`): drawing into half floats costs too.
+- Last Ice in the hall and the hold: air, eye, glare and edges, against its own steps from before (commit `6abb5c78`).
+
+## What is left in Last Ice
+
+`light-pipeline.ts` still works out how open each place is before it draws, because its materials need that and the distance for soft particles. Its other steps are used only by WebGL 2 and low graphics.
 
 **Still to do:** exposure and the light of the horizon in `film.ts` come from the global `NOW` in `sky/` (AE-05B). The curves themselves are in [`tsl/`](../tsl/README.md). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).

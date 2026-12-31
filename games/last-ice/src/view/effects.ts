@@ -80,7 +80,7 @@ export class Effects {
   /** Warm breath in the cold. */
   breath(at: V3, turn: number, power = 1) { const x = Math.sin(turn), z = Math.cos(turn); for (let n = 0; n < 5; n++) this.powder.emit({ at: [at[0] + x * n * 0.03, at[1], at[2] + z * n * 0.03], v: [x * (0.5 + n * 0.16) * power + some(0.1), 0.1 + some(0.08), z * (0.5 + n * 0.16) * power + some(0.1)], size: 0.12 + n * 0.025, seconds: 1.2 + Math.random() * 0.8, color: STEAM, weight: -0.12, grow: 0.42 * power, drag: 1.6, dense: 0.42 }); }
   /** Water that runs out of her fur. */
-  drip(at: V3) { this.soft.emit({ at, v: [some(0.15), -0.2, some(0.15)], size: 0.011 + Math.random() * 0.012, seconds: 0.42, color: WATER, weight: 9.5, long: 0.03, dense: 0.95 }); }
+  drip(at: V3, wide = 0.15) { this.soft.emit({ at, v: [some(wide), wide > 1 ? Math.random() * 2 : -0.2, some(wide)], size: 0.011 + Math.random() * 0.012, seconds: 0.42, color: WATER, weight: 9.5, long: 0.03, dense: 0.95 }); }
   sparkle(at: V3, color: Color, count: number, power = 1) { for (let n = 0; n < count; n++) this.bright.emit({ at: [at[0] + some(0.3), at[1] + some(0.3), at[2] + some(0.3)], v: [some(1.6) * power, (Math.random() - 0.1) * 2.2 * power, some(1.6) * power], size: 0.05 + Math.random() * 0.07, seconds: 0.8 + Math.random() * 0.8, color, weight: 0.6 }); }
   shatter(min: V3, max: V3, count: number) {
     for (let n = 0; n < count; n++) {
