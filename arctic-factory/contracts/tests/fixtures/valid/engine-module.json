@@ -1,0 +1,23 @@
+{
+  "assetId": "arctic-engine/core",
+  "consumers": [
+    "games/common"
+  ],
+  "dependencies": [],
+  "files": [
+    {
+      "bytes": 2,
+      "commit": "0000000000000000000000000000000000000000",
+      "path": "arctic-engine/core/a.ts",
+      "role": "module",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "kind": "engine-module",
+  "limitations": [],
+  "schemaVersion": 1,
+  "title": "Core",
+  "revision": "fb02448a728ba886460a2961610d178f8ea832bd1ce144dd8a13d289e6dbb08d",
+  "stage": "DEV",
+  "stageReceipt": null
+}

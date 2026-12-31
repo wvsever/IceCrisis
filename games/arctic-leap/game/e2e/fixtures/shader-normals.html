@@ -5,9 +5,9 @@ import { Color, DataTexture, DirectionalLight, Mesh, OrthographicCamera, PlaneGe
 import { Fn, float, texture, uniform, vec3 } from 'three/tsl';
 import { packedOrm } from '../../src/rendering/shaders/orm.ts';
 import { checkMaterialBindings } from '../../src/rendering/shaders/binding-budget.ts';
-import { latticeHash2D, valueNoise2D, fractalNoise2D } from '../../src/rendering/shaders/noise.ts';
+import { latticeHash2D, valueNoise2D, fractalNoise2D } from '../../../../../arctic-engine/tsl/value-noise.ts';
 import { createSurface, surfaceBindings } from '../../src/rendering/shaders/surface.ts';
-import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { inspectGraphBuild } from '../../src/rendering/shaders/graph-diagnostics.ts';
 import { scalarValueNoise, scalarFractalNoise } from './scalar-noise-reference.js';
 import { captureGeneratedShaders } from './generated-shader-capture.js';

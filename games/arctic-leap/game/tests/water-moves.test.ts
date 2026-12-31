@@ -6,7 +6,7 @@ import { buildCourseWitness } from '../src/world/course-witness';
 import { generateCourse } from '../src/world/generate';
 import { foamTexture } from '../src/rendering/foam-texture';
 import { DAYLIGHT, LIGHTS, nightFill, OVERCAST, GOLDEN_HOUR, AURORA } from '../src/rendering/light';
-import type { NativeCompute } from '../src/rendering/native-compute';
+import type { NativeCompute } from '../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { waterLight } from '../src/rendering/ocean-palette';
 import { WATER_CELL, WATER_CELLS, WaterCompute } from '../src/rendering/water-compute';
 import { PUSHES, WaterEvents } from '../src/rendering/water-events';

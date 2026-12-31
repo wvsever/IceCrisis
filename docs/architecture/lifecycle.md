@@ -8,10 +8,12 @@ The root [AGENTS.md](../../AGENTS.md#universal-dev--tst--prd-acceptance-lifecycl
 
 | Part | What exists | Records |
 |---|---|---|
-| Polar bear | `polar_bear_stages.cjs`, for this one ID | DEV points to `e2b7ec16…`. TST and PRD are empty; PRD always refuses |
-| Arctic Factory | `af_contracts`: registry, receipts, revocation, guard | Empty registry |
+| Polar bear | `polar_bear_stages.cjs`, for this one ID | DEV points to `e2b7ec16…`. TST and PRD are empty; PRD always refuses. The records are frozen and also shown by the common contract |
+| Other models | [`af_contracts`](../../arctic-factory/contracts/README.md#models-and-engine-modules), kind `model` | The fish, nominated for TST |
+| Engine modules | The same, kind `engine-module` | `arctic-engine/core`, nominated for TST |
+| Arctic Factory | `af_contracts`: registry, receipts, revocation, guard | Its registry holds no revision of the Arctic Factory yet |
 | 2D artwork | Its own candidates, QA and acceptance files | Not part of this |
-| Engine, shaders, games, evidence, everything else | The policy only | None. That is a gap, not an approval |
+| Shaders, games, evidence, everything else | The policy only | None. That is a gap, not an approval |
 
 The models and pictures that games use are [listed with their hashes](../../games/arctic-leap/docs/owner-approved-models.md). The list says which bytes are in use. Nothing counts as approved, and any of them may be replaced in an ordinary pull request ([decision 0007](decisions/0007-nothing-is-approved-yet.md)).
 
@@ -32,7 +34,7 @@ The models and pictures that games use are [listed with their hashes](../../game
 
 1. **Nominate only what somebody will review.** No registry entries for modules that change daily.
 2. **A stage is a record that points to a commit or hash.** Never a copy, a folder name or a tag that moves.
-3. **One contract.** New kinds use `af_contracts`. The bear's records stay valid and are read through an adapter (AF-R04). The release code of the 3D Factory stays dormant.
+3. **One contract.** New kinds use `af_contracts`. The bear's records stay valid and are read through an adapter. The release code of the 3D Factory stays dormant.
 4. **A large file is named by its manifest.** Masters and capture sets are in the project files ([decision 0006](decisions/0006-large-files-stay-out-of-git.md)). A record names their SHA-256. A hosted check that cannot open them says "not checked here" and never "passed".
 5. **A nomination fails if a dependency is missing, revoked or has another hash.** A build that uses DEV content says so on the page and in its record.
 6. **Later release rules do not hold back DEV.** Missing evidence limits what may be claimed, not what may be tried.
@@ -40,4 +42,4 @@ The models and pictures that games use are [listed with their hashes](../../game
 
 ## Order
 
-AF-R03 lists what exists. AF-R04 then lets a second asset, such as the fish, and one engine module go through DEV and TST for real, to prove the contract. No other work waits for a nomination. Other kinds follow when they have something to nominate.
+AF-R03 lists what exists. With AF-R04 a second asset, the fish, and one engine module are nominated for TST, which proves the contract. No other work waits for a nomination. Other kinds follow when they have something to nominate.

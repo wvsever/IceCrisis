@@ -1,7 +1,7 @@
 import { Vector4 } from 'three';
 import type { Node } from 'three/webgpu';
 import { float, fwidth, mix, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
-import { absorptionTransmission } from './shaders/optics';
+import { absorptionTransmission } from '../../../../../arctic-engine/tsl/optics.ts';
 import { WATER_EXTINCTION } from './water-extinction';
 
 /** Explicit approximation: one horizontal elliptical submerged ice section.

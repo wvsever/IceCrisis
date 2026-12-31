@@ -4,7 +4,7 @@ import { oceanFadedSwellNode, oceanSurfaceHeightNode } from './ocean-surface-nod
 import { SWELL_FADE } from './water-surface';
 import type { TslSpectralOcean } from './ocean-tsl-fft';
 import { createSubmergedIceOptics, type SubmergedIceSection } from './ocean-optics';
-import { fresnelSchlick } from './shaders/optics';
+import { fresnelSchlick } from '../../../../../arctic-engine/tsl/optics.ts';
 import type { OceanReflection } from './ocean-reflection';
 import { createOceanIceEdges, type OceanIceEdge } from './ocean-ice-edge';
 import { RIPPLE_BANDS, RIPPLE_COUNTS, RIPPLE_FILTER_START, RIPPLE_FILTER_END } from './ocean-ripples';

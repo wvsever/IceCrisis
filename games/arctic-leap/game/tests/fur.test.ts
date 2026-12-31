@@ -3,9 +3,9 @@ import { describe, expect, test } from 'vitest';
 import { Fur, layersAsked, layersAt } from '../src/rendering/fur';
 import { refineBearAnatomyMaterials } from '../src/rendering/bear-anatomy-materials';
 import { furBases } from '../../../../arctic-engine/creatures/fur-base.ts';
-import { measureLocks } from '../src/rendering/fur-locks';
+import { measureLocks } from '../../../../arctic-engine/creatures/locks.ts';
 import { FUR_DIRECT_OPTICS, furnish, furShadow, furUniforms, type FurPart } from '../src/rendering/fur-shader';
-import { strandField } from '../src/rendering/fur-strands';
+import { strandField } from '../../../../arctic-engine/creatures/strands.ts';
 import { QUALITY } from '../src/rendering/quality';
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 

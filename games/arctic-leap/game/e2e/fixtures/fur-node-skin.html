@@ -4,7 +4,7 @@
 import { Bone, BufferAttribute, DirectionalLight, HemisphereLight, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene, Skeleton, SkinnedMesh, SphereGeometry, RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { NodeCoatSkin } from '../../src/rendering/fur-node-skin.ts';
 import { NodeCoatShell } from '../../src/rendering/fur-node-shell.ts';
-import { dryCoat } from '../../src/rendering/fur-weather.ts';
+import { dryCoat } from '../../../../../arctic-engine/creatures/fur-weather.ts';
 
 const requested = new URLSearchParams(location.search).get('backend');
 async function initialize() {

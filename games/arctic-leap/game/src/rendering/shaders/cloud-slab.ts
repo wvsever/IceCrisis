@@ -1,6 +1,6 @@
 import type { Node } from 'three/webgpu';
 import { float, Fn, If, smoothstep, vec2 } from 'three/tsl';
-import { valueNoise2D } from './noise';
+import { valueNoise2D } from '../../../../../../arctic-engine/tsl/value-noise.ts';
 
 export const CLOUD_SLAB = Object.freeze({ extinction: 1.7, lower: 0.025, upper: 0.8 });
 type Float = Node<'float'>;

@@ -15,7 +15,7 @@ export const REVIEWED: Readonly<Record<string, Review>> = {
   'cues.ts': { role: 'material', nodes: ['cue-node.ts'] },
   'effects/materials.ts': { role: 'material', nodes: ['effects/air-node.ts', 'effects/foam-node.ts', 'effects/print-node.ts', 'effects/snowfall-node.ts'] },
   'film.ts': { role: 'material', nodes: ['webgpu-lighting.ts', 'shaders/atmosphere.ts'] },
-  'fur-shader.ts': { role: 'material', nodes: ['fur-node.ts'] },
+  'fur-shader.ts': { role: 'material', nodes: ['arctic-engine/creatures/fur-node.ts'] },
   'moonlit-fish.ts': { role: 'material', nodes: ['fish-node.ts'] },
   'ocean.ts': { role: 'material', nodes: ['ocean-node.ts'] },
   'pack-ice.ts': { role: 'material', nodes: ['pack-node.ts'] },
@@ -65,6 +65,11 @@ export function retirementGaps(report: ShaderInventory, reviewed = REVIEWED): st
     if (role === 'renderer' && drawn) gaps.push(`${path}: reviewed as free of shaders, but has some`);
     if ((role === 'material' || role === 'source') && !nodes?.length) gaps.push(`${path}: no counterpart named`);
     for (const node of nodes ?? []) {
+      // The inventory holds only the files of this game; one of the engine counts when a file of the node scene imports it.
+      if (node.startsWith('arctic-engine/')) {
+        if (![...live].some((file) => files.get(file)?.unresolvedLocalImports.some((path) => path.endsWith('/' + node)))) gaps.push(`${path}: the node scene does not load its counterpart ${node}`);
+        continue;
+      }
       const counterpart = files.get(FOLDER + node);
       if (!counterpart) gaps.push(`${path}: its counterpart ${node} does not exist`);
       else if (!live.has(FOLDER + node)) gaps.push(`${path}: the node scene does not load its counterpart ${node}`);

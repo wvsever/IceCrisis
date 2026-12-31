@@ -4,9 +4,7 @@ import type { StartupTimingReport } from './startup-timing';
 import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
 import { createGpuTimer, type GpuDiagnostics, type GpuTimer } from './gpu-timer';
 
-// Moved to arctic-engine. Remove when nothing imports them from here (GM-01).
 import { Recent, type Spread } from '../../../../../arctic-engine/gpu/recent.ts';
-export { Recent, type Spread };
 
 export interface Drawn { calls: number; triangles: number }
 export type Pass = 'shadow' | 'mirror' | 'main';
