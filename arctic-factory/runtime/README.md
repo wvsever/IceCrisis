@@ -19,7 +19,18 @@ xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package PACKAGE --out
 
 `capture.mjs` takes `--cameras a,b`, `--profiles a,b` or `--cases camera:profile,...` (default: every pair), `--backend webgpu|webgl2`, `--threshold PIXELS` (only for instances whose descriptor has no LOD policy), `--timeout SECONDS`, `--no-build` and `--hardware` (visible browser, no software flags). Each case gives `<camera>--<profile>.png` and `.json`; `captures.json` lists them. The exit code is 1 for a wrong backend, any page or GPU error, an external request, a missing or duplicate case, a wrong size, a corrupt or blank image, or a page built from another commit. The output directory must be empty. `AF_COMMIT` overrides `git rev-parse HEAD`; `workingTreeDirty` in the receipt says whether runtime/ had uncommitted changes. `packageProducer` lists the commits that produced the package's revisions and whether any came from a modified worktree. `--no-build` reuses `dist/` and refuses at once if `dist/af-build.json` names another commit.
 
-`panorama.mjs` draws the scene in every direction from one point: `colour.png` (light without haze, sRGB-encoded after division by `range`), `data.png` (red: horizontal distance, green: share of land), a lossy `colour.webp` and a receipt. `--ring N` surrounds the eye with N turned copies of the scene. The [game preview](../preview/README.md) uses it.
+`panorama.mjs` draws the scene in every direction from one point: `colour.png` (light without haze, sRGB-encoded after division by `range`), `data.png` (red: horizontal distance, green: share of land), a lossy `colour.webp` and a receipt. `--ring N` surrounds the eye with N turned copies of the scene. `--white LUX` sets which illuminance becomes 1; by default that of the sun.
+
+The backdrop of Arctic Leap is made of four of these pictures, all with `--eye 0,3,4500 --ring 3`: an eye on the open sea 3.5 km outside the fjord mouth, and three copies of the landscape around it. The land keeps its place in all of them, and each sun stands where the game has it.
+
+| Light | Arguments |
+| --- | --- |
+| daylight | `--sun-azimuth 117` |
+| overcast | `--profile neutral-overcast --sun-azimuth 117 --sun-elevation 28.65 --white 45000` |
+| golden-hour | `--profile golden-hour --sun-azimuth 117 --sun-elevation 8.02` |
+| aurora | `--sun-azimuth 65.43 --sun-elevation 13.46`; the game gives it the colour of its moon |
+
+`colour.webp` becomes `fjord-<light>.webp`. `data.png` is the same for every light, because only the light differs, and becomes `fjord-land.png`. The game accepts only the files that the owner approved, see [release_guard.py](../tests/release_guard.py).
 
 `node tests/from-producer.mjs --geometry DIR --materials DIR --out DIR` wraps raw producer output in provisional descriptors for an interface check. Its output is not an asset revision.
 

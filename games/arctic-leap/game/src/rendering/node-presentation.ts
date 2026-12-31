@@ -23,6 +23,13 @@ export interface EarlierPass {
   draw(): void;
 }
 
+/**
+ * Graphics time of what a picture costs besides its timed passes, in milliseconds: merging the samples of the scene and
+ * copying it to the canvas. Measured at 1920 x 1080 on an integrated Intel Arc. Timing the copy itself would count
+ * something else: its pass begins with waiting until the browser hands over the canvas, often longer than all drawing together.
+ */
+export const SHOWING = 2;
+
 export class NodePresentation {
   private readonly target = new RenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
   private readonly material = new MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false });
@@ -32,7 +39,7 @@ export class NodePresentation {
   private presented = 0;
   private timer?: GPUTimer;
   private readonly resolutionTiming = new ResolutionTiming();
-  /** Return true if the sample selected a new resolution, immediately fencing old queries. */
+  /** Graphics time of a picture. Return true if the sample selected a new resolution, immediately fencing old queries. */
   onTime?: (milliseconds: number) => boolean | void;
   /** Actual render or canvas dimensions changed, so the adaptation window must restart. */
   onResolutionChange?: () => void;
@@ -66,6 +73,7 @@ export class NodePresentation {
     const startup = first && nodeStats ? new StartupTiming(performance.now()) : undefined;
     // Warm-up and unsupported devices do not need a timestamp query at all.
     const timer = !first && supported ? this.timer ??= new GPUTimer(renderer) : undefined;
+    const times: Promise<PassTime>[] = [];
     const began = timing && !first ? performance.now() : undefined;
     renderer.setRenderTarget(this.target);
     try {
@@ -83,15 +91,15 @@ export class NodePresentation {
       }
       this.stage = 'scene';
       stats?.begin();
-      timer?.begin();
       // Nothing moves between the mirror image and the view, so the places of all objects are worked out once.
       if (matrixWorldAutoUpdate) scene.updateMatrixWorld();
       scene.matrixWorldAutoUpdate = false;
+      // Timed apart: between the two the graphics card may be done and wait for the page.
       if (mirror) {
-        mirror.draw();
+        timed(timer, times, () => mirror.draw());
         stats?.drew('mirror');
       }
-      renderer.render(scene, camera);
+      timed(timer, times, () => renderer.render(scene, camera));
       startup?.mark('sceneSubmission', performance.now());
       if (first) await device.queue.onSubmittedWorkDone();
       startup?.mark('sceneFence', performance.now());
@@ -107,7 +115,7 @@ export class NodePresentation {
     this.show(renderer);
     const generation = this.resolutionTiming.generation;
     startup?.mark('presentationSubmission', performance.now());
-    const time = timer?.end();
+    const time = times.length ? Promise.all(times).then(sumOfTimes) : undefined;
     if (time) this.graphics.readings.add(time);
     const submitted = began === undefined ? undefined : performance.now();
     if (submitted !== undefined) timing?.cpuSubmission(submitted - began!);
@@ -117,9 +125,9 @@ export class NodePresentation {
     tracked?.queryStarted();
     void time?.then(measured => {
       const live = this.live();
-      tracked?.queryFinished(live ? measured?.delta : undefined);
-      if (!first && measured && live) {
-        this.resolutionTiming.accept(generation, () => this.onTime?.(measured.delta));
+      tracked?.queryFinished(live ? measured : undefined);
+      if (!first && measured !== undefined && live) {
+        this.resolutionTiming.accept(generation, () => this.onTime?.(measured + SHOWING));
       }
     }, () => { tracked?.queryFinished(undefined); });
     await device.queue.onSubmittedWorkDone();
@@ -153,3 +161,16 @@ export class NodePresentation {
     // QuadMesh uses Three's shared fullscreen geometry. Do not dispose it.
   }
 }
+
+type PassTime = { delta: number } | null;
+
+/** Measures the passes that `draw` submits, if there is a timer. */
+function timed(timer: GPUTimer | undefined, times: Promise<PassTime>[], draw: () => void) {
+  if (!timer) { draw(); return; }
+  timer.begin();
+  try { draw(); } finally { times.push(timer.end()); }
+}
+
+/** Milliseconds of all parts together, or undefined if one of them could not be measured. */
+export const sumOfTimes = (parts: readonly PassTime[]) =>
+  parts.reduce<number | undefined>((sum, part) => (sum === undefined || !part ? undefined : sum + part.delta), 0);

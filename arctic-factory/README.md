@@ -2,7 +2,7 @@
 
 Shared environmental asset development and qualification for [Arctic Leap](../games/arctic-leap/README.md), [Ice Race](../games/ice-race/README.md) and [Last Ice](../games/last-ice/README.md). Separate from the existing [3D Factory](../games/arctic-leap/factory/), which retains its inventory, approvals and authority.
 
-**Status:** development pipeline (milestones M1 to M4, DEV only). Contracts, lifecycle guards, producers, scene composition and an isolated WebGPU runtime exist and build the first reference fjord from original synthetic terrain. No surveyed data, registered assets, production authority or game integration exists, and nothing has been independently accepted. Evidence so far comes from a software WebGPU adapter, not from physical graphics hardware. No production publication or release use is authorized by merging these files.
+**Status:** development pipeline (milestones M1 to M4, DEV only). Contracts, lifecycle guards, producers, scene composition and an isolated WebGPU runtime exist and build the first reference fjord from original synthetic terrain. One result is in a game: the owner allowed [five pictures of the fjord](../games/arctic-leap/docs/owner-approved-models.md#pictures-of-the-distant-land) as the distant land of Arctic Leap. No surveyed data, registered assets, production authority or other game integration exists, and nothing has been independently accepted. Evidence so far comes from a software WebGPU adapter, not from physical graphics hardware. No production publication or release use is authorized by merging these files.
 
 ## Start here
 

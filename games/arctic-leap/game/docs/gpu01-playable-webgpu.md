@@ -10,7 +10,7 @@ The merged legacy polar-night selection, pack-ice LOD and water culling remain a
 
 The playable WebGPU witness now requires a nonzero authored loose-lock count and nonzero active shell count within the selected quality budget, reported by the actual scene's node statistics. This confirms integration and resource selection, not artistic acceptance, GPU timing or physical laptop performance. The numbers come from `Fur`, which both renderers share.
 
-The canvas keeps its full size, but the scene and its mirror image are drawn at the share of it that `Sharpness` chooses from the measured graphics time: above 15 ms per picture it drops within a second, to 60% of the width and height at least, and it recovers in steps. It needs the `timestamp-query` feature; without it everything is drawn at full size. The debug report shows the current `share`.
+The canvas keeps its full size, but the scene and its mirror image are drawn at the share of it that `Sharpness` chooses from the measured graphics time: above 15 ms per picture it drops within a second, to 60% of the width and height at least, and it recovers in steps. That time is the sum of the mirror image and the scene, each timed apart, plus a fixed 2 ms for merging the samples and the copy to the canvas. The copy is not timed: its pass begins with waiting for the canvas, and counting that made the picture less sharp when the browser was busy, not the graphics card. It needs the `timestamp-query` feature; without it everything is drawn at full size. The debug report shows the current `share`.
 
 ## Planar reflection
 

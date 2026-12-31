@@ -1,7 +1,6 @@
 # preview/ice-race: a playable, local-only build of Ice Race with Factory objects
 
-Review-only DEV lane, under the rules of [preview](../README.md): nothing here writes to `games/`, and no build may be written inside the repository.
-## Ice Race: Harbour Run with Factory objects
+Review-only DEV lane: nothing here writes to `games/`, and no build may be written inside the repository. A preview is not a release: Factory content may only reach players after the owner has approved it, see [lifecycle](../../docs/lifecycle.md).
 
 The harbour of Ice Race stands there with houses, ships, jetties and small scenery from AF-HOUSE-001, AF-PROP-001 and AF-SHIP-001. The course, the quays, the water, the snow and the rules are those of the game.
 

@@ -4,6 +4,8 @@
 
 Status: owner-approved retention of Three.js and high-fidelity graphics direction, 28 December 2026. WebGPU implementation and compatibility policy require qualification; no performance or artistic acceptance is claimed. This is the detailed technical specification indexed by [architecture](architecture.md), [roadmap](roadmap.md), [visual polish](visual-polish.md), [agent instructions](../AGENTS.md) and [project README](../README.md). Keep these index entries concise; update this document rather than replicate its requirements.
 
+For coordination of the advanced rendering increments (AR-01–14), see the [advanced rendering integration programme](advanced-rendering-programme.md). The programme register tracks dependencies and evidence without superseding this specification.
+
 ## Architecture and visual ambition
 
 Use a single Three.js-based presentation architecture with WebGPU as the primary development target. Aim for cinematic independent-PC-game graphics at actual gameplay camera distances. Do not migrate to Babylon.js or maintain two independent rendering engines. Prefer Three.js WebGPURenderer and shared TSL node materials (WGSL/GLSL generation) after verifying compatibility with the pinned version; use specialized WGSL/compute only where needed. Existing Three.js WebGLRenderer and GLSL shader modifications are the current implementation, not evidence that the new renderer works. Port them incrementally; automatic fallback does not translate arbitrary existing shaders or make compute features available in WebGL 2.
