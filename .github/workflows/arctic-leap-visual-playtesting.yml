@@ -1282,6 +1282,12 @@ jobs:
                       and not any(settings.get(k) for k in ("diagnosticLight", "diagnosticSurface", "diagnosticPose",
                           "diagnosticEnvironment", "diagnosticCameraBatch", "diagnosticCameraSequence")),
                       "Wrong initial capture configuration")
+          def expect_rejected(label, check):
+              try:
+                  check()
+              except SystemExit:
+                  return
+              raise SystemExit("Negative publication fixture accepted: " + label)
           def verify_repeat(report, first, second):
               expected = {"engine-spawn": (0, True), "engine-tick-2": (2, False)}
               for receipt in (first, second):
@@ -1527,8 +1533,18 @@ jobs:
                       report_path.parent / name / "capture-run.json" for name in ("first", "second")}
                       and all(ids == {"engine-spawn", "engine-tick-2"} for ids in receipts.values()),
                       "Incomplete targeted repeat witness")
-                  verify_repeat(report, load(report_path.parent / "first/capture-run.json"),
-                                load(report_path.parent / "second/capture-run.json"))
+                  first = load(report_path.parent / "first/capture-run.json")
+                  second = load(report_path.parent / "second/capture-run.json")
+                  verify_repeat(report, first, second)
+                  # Mutate in memory only. Keep the actual original files unchanged.
+                  expect_rejected("mutually incomplete gameplay report", lambda: verify_repeat(
+                      dict(report, checkpoints=report["checkpoints"][:1]), first, second))
+                  wrong_hash = dict(report, checkpoints=[
+                      dict(report["checkpoints"][0], firstSha256="0"*64), *report["checkpoints"][1:]])
+                  expect_rejected("substituted repeatability digest", lambda: verify_repeat(wrong_hash, first, second))
+                  changed_state = dict(second, captures=[
+                      dict(second["captures"][0], stateSha256="0"*64), *second["captures"][1:]])
+                  expect_rejected("changed repeatability state", lambda: verify_repeat(report, first, changed_state))
           elif suite == "anatomy":
               path, index = single("anatomy-index.json")
               require(index["profile"] == case and index["backend"] == backend, "Wrong anatomy profile")
@@ -1540,7 +1556,21 @@ jobs:
               require(len(receipts) == len(expected) and set().union(*receipts.values()) == expected,
                       "Incomplete anatomical originals")
               if case == "slice":
-                  verify_initial_anatomy(path, index, {p: load(p) for p in receipts})
+                  anatomy_receipts = {p: load(p) for p in receipts}
+                  verify_initial_anatomy(path, index, anatomy_receipts)
+                  omitted = "pb-preview-face"
+                  incomplete = dict(index, cases=[c for c in index["cases"] if c["id"] != omitted],
+                                    results=[c for c in index["results"] if c["id"] != omitted])
+                  reduced = {p:r for p,r in anatomy_receipts.items() if p.parent.name != omitted}
+                  expect_rejected("mutually incomplete anatomy roster", lambda: verify_initial_anatomy(path, incomplete, reduced))
+                  wrong_index = dict(index, results=[
+                      dict(index["results"][0], sha256="0"*64), *index["results"][1:]])
+                  expect_rejected("substituted anatomy digest", lambda: verify_initial_anatomy(path, wrong_index, anatomy_receipts))
+                  wrong_receipts = dict(anatomy_receipts)
+                  target = path.parent / omitted / "capture-run.json"
+                  wrong_receipts[target] = dict(anatomy_receipts[target],
+                      settings=dict(anatomy_receipts[target]["settings"], diagnosticView="left"))
+                  expect_rejected("substituted anatomy view", lambda: verify_initial_anatomy(path, index, wrong_receipts))
           elif suite == "animation":
               _, index = single("animation-index.json")
               _, plan = single("animation-plan.json")
