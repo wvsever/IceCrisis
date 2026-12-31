@@ -89,6 +89,8 @@ export function createComputeBursts(compute: NativeCompute, capacity: number) {
   }
   return {
     capacity, bytes,
+    /** Qualification only: never read this back in the frame loop. */
+    storageAttribute: attribute,
     from: input.element(renderRow), go: input.element(renderRow.add(uint(1))),
     look: input.element(renderRow.add(uint(2))), more: input.element(renderRow.add(uint(3))),
     snow(x: number, y: number, z: number, time: number, count: number, yaw: number, along: number) {
