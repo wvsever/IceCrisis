@@ -2,6 +2,7 @@ import type { PerspectiveCamera } from 'three';
 import type { Bear, GameState, JumpPrediction } from '../simulation/simulation';
 import type { SceneView } from './scene';
 import { meetsDeviceRequirements } from './backend-selection';
+import type { GraphicsBackend } from './graphics';
 import { initializeNativeEnvironment } from './native-environment-startup';
 import { WebGPUGraphics, type WebGPUOpen } from './webgpu-graphics';
 
@@ -32,6 +33,8 @@ export interface RecoverySceneSource<S extends RecoveryView> {
 export interface RecoverySceneRequest<S extends RecoveryView> {
   oldDevice: GPUDevice;
   oldCanvas: HTMLCanvasElement;
+  /** The replacement draws with the same kind of graphics. */
+  backend: GraphicsBackend;
   shadowSize: number;
   frame: RecoveryFrame;
   acquire(signal: AbortSignal): Promise<RecoverySceneSource<S>>;
@@ -45,12 +48,12 @@ export interface PreparedRecoveryScene<S extends RecoveryView> {
 }
 
 interface PreparationDependencies {
-  open(signal: AbortSignal): Promise<WebGPUOpen>;
+  open(signal: AbortSignal, backend: GraphicsBackend): Promise<WebGPUOpen>;
   staging(): HTMLElement;
 }
 
 const defaults: PreparationDependencies = {
-  open: signal => WebGPUGraphics.open(signal),
+  open: (signal, backend) => backend === 'webgl2' ? WebGPUGraphics.openWebGL(signal) : WebGPUGraphics.open(signal),
   staging: () => document.createElement('div'),
 };
 
@@ -93,7 +96,7 @@ export async function prepareRecoveryScene<S extends RecoveryView>(request: Reco
   signal: AbortSignal, deps: PreparationDependencies = defaults): Promise<PreparedRecoveryScene<S>> {
   signal.throwIfAborted();
   const frame = freezeRecoveryFrame(request.frame);
-  const opened = await deps.open(signal);
+  const opened = await deps.open(signal, request.backend);
   if (opened.status !== 'ready') throw Error('replacement open: ' + opened.status);
   const graphics = opened.session;
   // A faulty opener must not transfer or destroy the old owner's device/canvas.
@@ -113,7 +116,7 @@ export async function prepareRecoveryScene<S extends RecoveryView>(request: Reco
   let transferred = false;
   try {
     signal.throwIfAborted();
-    if (graphics.diagnostics.backend !== 'webgpu' || graphics.diagnostics.phase !== 'ready' ||
+    if (graphics.diagnostics.backend !== request.backend || graphics.diagnostics.phase !== 'ready' ||
         graphics.canvas.isConnected || !meetsDeviceRequirements(graphics.device, request.shadowSize)) {
       throw Error('replacement device or canvas failed admission');
     }

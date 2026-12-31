@@ -19,7 +19,7 @@ test('shared scene and detached LOD resources are disposed once in one teardown'
     skin.bind(skeleton);
     root.add(skin, new Mesh(geometry, [material, material]));
   }
-  const detail = new Detail(null, [{ model: root, radius: 1, tolerance: 1 }]);
+  const detail = new Detail([{ model: root, radius: 1, tolerance: 1 }]);
   const cleanup = new SceneResourceCleanup();
   detail.dispose(cleanup.release);
   cleanup.disposeGraph(root);

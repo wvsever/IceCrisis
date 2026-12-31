@@ -254,7 +254,6 @@ describe('VPT-01C experimental coat camera reuse', () => {
     expect(() => requireAnatomyBatch(plan, missing)).toThrow('fixed batch coat inputs');
     const gl = make();
     const glResult = { ...gl, settings: { ...gl.settings, backend: 'webgl2' as const } };
-    for (const c of glResult.captures) c.frame.camera.diagnostic.presentation.coatInputs.pipeline = 'webgl2-glsl';
     expect(() => requireAnatomyBatch(plan, glResult)).not.toThrow();
   });
 });

@@ -1,16 +1,17 @@
 import { REVISION, type Camera, type Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import type { GraphicsDiagnostics, GraphicsPhase, SceneRenderer } from './graphics';
+import type { GraphicsBackend, GraphicsDiagnostics, GraphicsPhase, SceneRenderer } from './graphics';
 import { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { PendingReadings } from './pending-readings';
 import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
+import { webglDevice } from './webgl-device';
 import { nativeTextureLimit } from './startup-requirements';
 import { classifyDeviceLoss, type DeviceLoss } from './recovery-lifecycle';
 
 export type WebGPUOpenFailure = 'insecure-context' | 'api-unavailable' | 'fallback' | 'initialization-failed' | 'timed-out' | 'device-lost' | 'adapter-unavailable' | 'device-requirements';
 export type WebGPUOpen = { status: 'ready'; session: WebGPUGraphics } | { status: WebGPUOpenFailure };
 
-/** A single renderer owns its device and canvas. Never use a fallback renderer as WebGPU. */
+/** A single renderer owns its device and canvas. `open` never passes a fallback renderer off as WebGPU; `openWebGL` asks for WebGL 2 by name. */
 export class WebGPUGraphics implements SceneRenderer {
   private phase: GraphicsPhase = 'ready';
   private computeService?: NativeCompute;
@@ -21,7 +22,7 @@ export class WebGPUGraphics implements SceneRenderer {
   onChange?: (phase: GraphicsPhase) => void;
 
   private constructor(readonly nodes: WebGPURenderer, readonly device: GPUDevice,
-    private native: { instance: GPU; adapter: GPUAdapter } | null) {
+    private native: { instance: GPU; adapter: GPUAdapter } | null, private readonly backend: GraphicsBackend = 'webgpu') {
     this.canvas.tabIndex = -1;
     this.canvas.setAttribute('aria-label', 'Game view');
     void device.lost.then(info => {
@@ -36,7 +37,7 @@ export class WebGPUGraphics implements SceneRenderer {
   get canvas() { return this.nodes.domElement; }
   get diagnostics(): GraphicsDiagnostics {
     const info = this.native?.adapter.info;
-    return { backend: 'webgpu', phase: this.phase, rendererIdentity: {
+    return { backend: this.backend, phase: this.phase, rendererIdentity: {
       threeRevision: REVISION,
       ...(info ? { adapter: { vendor: info.vendor, architecture: info.architecture, device: info.device,
         description: info.description, isFallbackAdapter: typeof info.isFallbackAdapter === 'boolean' ? info.isFallbackAdapter : null } } : {}),
@@ -94,8 +95,27 @@ export class WebGPUGraphics implements SceneRenderer {
     }
   }
 
+  /** The same scene on WebGL 2, for browsers without WebGPU. It has no compute passes. */
+  static async openWebGL(signal?: AbortSignal): Promise<WebGPUOpen> {
+    let renderer: WebGPURenderer | undefined, initialized = false;
+    try {
+      const { WebGPURenderer } = await import('three/webgpu');
+      signal?.throwIfAborted();
+      renderer = new WebGPURenderer({ antialias: false, forceWebGL: true, powerPreference: 'high-performance' });
+      await renderer.init();
+      initialized = true;
+      signal?.throwIfAborted();
+      if (observedBackend(renderer.backend) !== 'webgl2') throw Error('No WebGL 2');
+      return { status: 'ready', session: new WebGPUGraphics(renderer, webglDevice(renderer), null, 'webgl2') };
+    } catch {
+      if (renderer) release(renderer, initialized);
+      return { status: signal?.aborted ? 'timed-out' : 'initialization-failed' };
+    }
+  }
+
   /** One shared budget per admitted session; consumers must coordinate before allocation. */
-  computeArchitecture(budgetBytes: number): NativeCompute {
+  computeArchitecture(budgetBytes: number): NativeCompute | undefined {
+    if (this.backend !== 'webgpu') return undefined;
     if (this.phase !== 'ready') throw new Error('Graphics session is ' + this.phase);
     if (this.computeService && this.computeService.snapshot().limit !== budgetBytes)
       throw new Error('Compute budget already configured for this session');

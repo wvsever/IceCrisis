@@ -13,9 +13,8 @@ import { releasePreview } from './feedback/release-preview';
 import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
-import type { NodeScene } from './rendering/node-scene';
 import { WebGPUGraphics } from './rendering/webgpu-graphics';
-import { admitBackend, AUTOMATIC_WEBGPU_ENABLED, type BackendRequest, type StartupSelection } from './rendering/backend-selection';
+import { admitBackend, BackendStartupError, AUTOMATIC_WEBGPU_ENABLED, type BackendRequest, type StartupSelection } from './rendering/backend-selection';
 import { environmentFallback, initializeNativeEnvironment } from './rendering/native-environment-startup';
 import { startupDimensions } from './rendering/startup-requirements';
 import { qualifyFirstFrame } from './rendering/first-frame-startup';
@@ -42,6 +41,9 @@ export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeRes
 /** After a stall the game slows down instead of racing to catch up. */
 const MAX_STEPS = 5;
 
+/** WebGL makes its shaders one after the other, and there is nothing left to fall back to. */
+const WEBGL_START_MS = 120000;
+
 export async function startGame(container: HTMLElement, host: HostAdapter, options: GameOptions = {}): Promise<RunningGame> {
   const diagnosticView = diagnosticCameraRequest(options.diagnosticView ?? null,
     import.meta.env.ARCTIC_LEAP_VPT_CAMERA === '1', !!options.onDebug, window.location.hostname);
@@ -57,7 +59,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   // Arrives beside the models. It never fails either: without it the land is painted.
   const fjord = loadBackdrop(host.backdropBaseUrl, profile);
   let nodes: WebGPUGraphics | undefined;
-  let parts: Promise<NodeScene> | undefined;
+  const parts = import('./rendering/node-scene');
+  parts.catch(() => {});
   let scene: SceneView;
   let startup: StartupSelection;
   let constructed: SceneView | undefined;
@@ -69,41 +72,43 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     const dimensions = startupDimensions(container, { width: window.innerWidth, height: window.innerHeight,
       density: devicePixelRatio }, QUALITY[options.quality ?? 'medium']);
     const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_ENABLED,
-      true, dimensions.textureDimension, () => {
-        parts = import('./rendering/node-scene');
-        parts.catch(() => {});
-        return WebGPUGraphics.openForGame(undefined, dimensions.textureDimension);
-      });
+      true, dimensions.textureDimension, () => WebGPUGraphics.openForGame(undefined, dimensions.textureDimension));
     startup = admission.selection;
     nodes = admission.session;
-    const loaded = nodes && await parts;
-    if (nodes && !loaded) throw Error('Native scene materials were not loaded');
-    // Read the active session anew so rejected native scenes rebuild in WebGL.
-    const buildScene = () => {
-      lease = leaseScene(assets.acquire());
-      return new SceneView(container, lease.library, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes && loaded ? { graphics: nodes, parts: loaded } : undefined, diagnosticView, presentation.surface, presentation.pose, presentation.environment, presentation.cameraBatch, backdrop, presentation.cameraSequence);
+    const loaded = await parts;
+    // Input, simulation and the page itself wait until the first picture has been shown.
+    const begin = async (native: WebGPUGraphics) => {
+      const milliseconds = native.diagnostics.backend === 'webgl2' ? WEBGL_START_MS : undefined;
+      await initializeNativeEnvironment(native.device, () => {
+        lease = leaseScene(assets.acquire());
+        constructed = new SceneView(container, lease.library, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, { graphics: native, parts: loaded }, diagnosticView, presentation.surface, presentation.pose, presentation.environment, presentation.cameraBatch, backdrop, presentation.cameraSequence);
+      }, () => native.diagnostics.phase === 'ready', milliseconds);
+      const first = constructed;
+      if (!first) throw Error('Scene initialization did not transfer ownership');
+      // The standalone host is still hidden. Size the real canvas using its
+      // available bounds (viewport fallback); normal resize runs after activation.
+      const { width, height, density } = dimensions;
+      const initial = createGame(course), initialCamera = new FollowCamera(options.camera);
+      await qualifyFirstFrame(native.device, () => {
+        first.resize(width, height, density);
+        initialCamera.resize(width, height);
+        initialCamera.update(initial.bear.position, 0, JUMP.defaultAngle, 0,
+          { mode: initial.bear.mode, prediction: null, reducedMotion: true });
+        return first.render(initial, structuredClone(initial.bear), 1, null,
+          initialCamera.view, 0, performance.now());
+      }, () => native.diagnostics.phase === 'ready', () => first.nodePresentedFrames > 0, milliseconds);
+      return first;
     };
+    const openWebGL = async () => {
+      const opened = await WebGPUGraphics.openWebGL();
+      if (opened.status !== 'ready') throw new BackendStartupError(opened.status);
+      return nodes = opened.session;
+    };
+    let first: SceneView | undefined;
     if (nodes) {
-      // Bound the environment bake before input, simulation or game visibility.
       const native = nodes;
-      try {
-        await initializeNativeEnvironment(native.device, () => { constructed = buildScene(); },
-          () => native.diagnostics.phase === 'ready');
-        const first = constructed;
-        if (!first) throw Error('Scene initialization did not transfer ownership');
-        // The standalone host is still hidden. Size the real canvas using its
-        // available bounds (viewport fallback); normal resize runs after activation.
-        const { width, height, density } = dimensions;
-        const initial = createGame(course), initialCamera = new FollowCamera(options.camera);
-        await qualifyFirstFrame(native.device, () => {
-          first.resize(width, height, density);
-          initialCamera.resize(width, height);
-          initialCamera.update(initial.bear.position, 0, JUMP.defaultAngle, 0,
-            { mode: initial.bear.mode, prediction: null, reducedMotion: true });
-          return first.render(initial, structuredClone(initial.bear), 1, null,
-            initialCamera.view, 0, performance.now());
-        }, () => native.diagnostics.phase === 'ready', () => (first.nodePresentedFrames ?? 0) > 0);
-      } catch (error) {
+      try { first = await begin(native); }
+      catch (error) {
         const failed = constructed;
         // A constructor that throws cannot transfer its partially built scene.
         // Let the outer cleanup dispose the native session; do not retry.
@@ -113,13 +118,9 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
         startup = environmentFallback(startup, error, () => {
           try { lease!.dispose(failed); } finally { native.dispose(); }
         });
-        constructed = buildScene();
       }
-      if (!constructed) throw Error('Scene initialization did not transfer ownership');
-      scene = constructed;
-    } else {
-      scene = constructed = buildScene();
     }
+    scene = first ?? await begin(await openWebGL());
     if (scene.graphics.diagnostics.backend !== startup.selected) throw Error('Renderer selection mismatch');
     scene.canvas.dataset.backend = scene.graphics.diagnostics.backend;
     scene.canvas.dataset.backendRequested = startup.requested;
@@ -142,14 +143,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   let furthest = 0, waiting = 0, frame = 0;
   const clock = new FrameClock();
 
-  // The native first presentation was already validated before activation.
-  if (!nodes) await scene.prepare(camera.view);
   const sound = await opening;
-  // The first pictures also send all textures to the graphics card and make the shaders of the shadows. Nobody sees these two.
-  for (let i = 0; i < 2 && !nodes; i++) {
-    camera.update(state.bear.position, 0, JUMP.defaultAngle, 0, { mode: state.bear.mode, prediction: null, reducedMotion: true });
-    scene.render(state, previous, 1, null, camera.view, 0, performance.now());
-  }
   scene.reset();
   camera.reset();
   options.onReady?.();
@@ -171,7 +165,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   };
   const recovery = new RecoveryLifecycle<PreparedRecoveryScene<SceneView>>();
   let lastDeviceLoss: DeviceLoss | null = null, recoveryCleanupFailure: string | null = null;
-  let gpuFrames: GpuFrames | undefined;
+  let gpuFrames: GpuFrames;
   let unbindNative: (() => void) | undefined;
 
   function nativeBinding(native: WebGPUGraphics) {
@@ -216,7 +210,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     // The replacement borrows the same library while the old scene still does.
     const quality = QUALITY[options.quality ?? 'medium'];
     const request = {
-      oldDevice: lost.device, oldCanvas: lost.canvas, shadowSize: quality.shadowSize,
+      oldDevice: lost.device, oldCanvas: lost.canvas, backend: startup.selected, shadowSize: quality.shadowSize,
       frame: {
         state, previous, alpha: state.outcome ? 1 : waiting / DT, jump: preview(),
         camera: camera.view, now: performance.now(), stride: moments.stride,
@@ -225,17 +219,17 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       },
       restore: (candidate: SceneView) => candidate.restoreRecoveryHistory(history),
       acquire: async (signal: AbortSignal) => {
-        const parts = await import('./rendering/node-scene');
+        const loaded = await parts;
         signal.throwIfAborted();
         return ownRecoverySceneSource(activeAssets.acquire(), (staging, library, graphics) =>
-          new SceneView(staging, library, course, quality, !!options.onDebug, profile, { graphics, parts }, diagnosticView, presentation.surface, presentation.pose, presentation.environment, presentation.cameraBatch, backdrop, presentation.cameraSequence));
+          new SceneView(staging, library, course, quality, !!options.onDebug, profile, { graphics, parts: loaded }, diagnosticView, presentation.surface, presentation.pose, presentation.environment, presentation.cameraBatch, backdrop, presentation.cameraSequence));
       },
     };
     const result = await recovery.recover(generation, signal => prepareRecoveryScene(request, signal), candidate => {
       if (isStopped() || nodes !== lost || scene !== oldScene || oldScene.canvas.parentElement !== container ||
           candidate.graphics.diagnostics.phase !== 'ready') throw Error('recovery handover lost ownership');
       const next = candidate.scene.canvas;
-      next.dataset.backend = 'webgpu';
+      next.dataset.backend = startup.selected;
       next.dataset.backendRequested = startup.requested;
       next.dataset.backendReason = startup.reason;
       const nextInput = makeInput(next);
@@ -277,11 +271,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     }
   }
 
-  if (nodes) bindNative(nodes);
-  else scene.graphics.onChange = status => {
-    if (status === 'lost') pause();
-    if (status === 'ready') { size = ''; drawn = false; clock.reset(performance.now()); }
-  };
+  bindNative(scene.graphics);
   /** Resizing clears the canvas, so it happens just before drawing. True when something changed. */
   const resize = () => {
     const width = container.clientWidth, height = container.clientHeight, now = `${width} ${height} ${devicePixelRatio}`;
@@ -370,13 +360,13 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     if (presentation.cameraBatch && !presentation.cameraSequence && batchFrozen) return;
     // The test clock owns progression. Never step or pose over an in-flight
     // camera-only redraw (or any pending sequence submission).
-    if (presentation.cameraSequence && gpuFrames && gpuFrames.diagnostics().pending !== 0) return;
+    if (presentation.cameraSequence && gpuFrames.diagnostics().pending !== 0) return;
     // Startup compilation may still mutate scene state asynchronously. Do not
     // advance gameplay during that exclusive first frame, or accrue its delay.
-    const starting = !!gpuFrames && gpuFrames.completed === 0;
+    const starting = gpuFrames.completed === 0;
     const seconds = clock.tick(now, starting);
     if (scene.graphics.diagnostics.phase !== 'ready' || gpuFailure) return;
-    if (starting && gpuFrames?.busy) return;
+    if (starting && gpuFrames.busy) return;
     if (phase === 'playing') {
       waiting = Math.min(waiting + seconds, MAX_STEPS * DT);
       while (waiting >= DT && !state.outcome) {
@@ -395,7 +385,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     // Backpressure gates presentation only. The simulation and its tick-driven
     // input, sound and weather above already advanced on this browser callback.
     if (phase === 'playing') drawn = false;
-    if (gpuFrames?.busy) return;
+    if (gpuFrames.busy) return;
     scene.stats?.frame(now, phase === 'playing');
     const resized = resize();
     // Nothing moves while a panel is open: one picture is enough.
@@ -412,11 +402,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       if (state.tick !== 0) throw Error('Camera batch requires spawn checkpoint');
       batchFrozen = true;
     }
-    if (gpuFrames) {
-      gpuFrames.draw(() => scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride));
-    } else {
-      scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride);
-    }
+    gpuFrames.draw(() => scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride));
     if (phase === 'playing') sound.follow({ ...scene.seen, time: state.tick * DT });
   }
 
@@ -428,13 +414,11 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
         !isDiagnosticView(view) || !Number.isSafeInteger(tick) || tick < 0 || state.tick !== tick ||
         scene.cameraReport()?.latest?.tick !== tick || isStopped() ||
         scene.graphics.diagnostics.phase !== 'ready' || gpuFailure || lastDeviceLoss ||
-        (gpuFrames && gpuFrames.diagnostics().pending !== 0))
+        gpuFrames.diagnostics().pending !== 0)
       throw Error('Camera batch is not ready for an exclusive checkpoint redraw');
-    if (gpuFrames) {
-      if (!gpuFrames.draw(() => scene.redrawDiagnosticCamera(view, tick))) throw Error('Camera batch submission rejected');
-    } else scene.redrawDiagnosticCamera(view, tick);
+    if (!gpuFrames.draw(() => scene.redrawDiagnosticCamera(view, tick))) throw Error('Camera batch submission rejected');
   };
-  options.onDebug?.({ ...(presentation.cameraBatch ? { selectDiagnosticView } : {}), graphics: () => ({ ...scene.graphics.diagnostics, probe, startup: { ...startup }, ...(gpuFrames ? { gpuFramesCompleted: gpuFrames.completed, gpuFailure, gpuStage: gpuFrames.completed ? 'ready' as const : 'initial-frame' as const, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames, recovery: recovery.diagnostics(), lastDeviceLoss, recoveryCleanupFailure } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }), renderedCamera: () => scene.cameraReport(), bearLighting: () => scene.bearLightingReport(), bearAnimation: () => scene.animationReport(), bearProvenance: () => scene.bearProvenanceReport() });
+  options.onDebug?.({ ...(presentation.cameraBatch ? { selectDiagnosticView } : {}), graphics: () => ({ ...scene.graphics.diagnostics, probe, startup: { ...startup }, gpuFramesCompleted: gpuFrames.completed, gpuFailure, gpuStage: gpuFrames.completed ? 'ready' as const : 'initial-frame' as const, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames, recovery: recovery.diagnostics(), lastDeviceLoss, recoveryCleanupFailure }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }), renderedCamera: () => scene.cameraReport(), bearLighting: () => scene.bearLightingReport(), bearAnimation: () => scene.animationReport(), bearProvenance: () => scene.bearProvenanceReport() });
   input.activate();
   sound.resume();
   // The player may have switched away while the game was loading.

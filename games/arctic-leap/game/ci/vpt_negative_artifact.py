@@ -127,10 +127,7 @@ def run(archive, metadata, backend, out):
             return rec(mutate)
 
         def lose_readiness(witness):
-            if backend == "webgpu":
-                witness["readiness"]["completedFrames"] = 0
-            else:
-                witness["readiness"]["texturePreparation"]["initialized"] = 0
+            witness["readiness"]["completedFrames"] = 0
 
         def remove_served_model(r):
             ledger = r["provenance"]["servedBuild"]
