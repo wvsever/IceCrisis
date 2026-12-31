@@ -1,0 +1,49 @@
+name: REF-05 visual capture contract
+on:
+  pull_request:
+    paths:
+      - 'remote-factory/adapters/visual-capture*'
+      - 'remote-factory/adapters/visual_capture_evidence.py'
+      - 'remote-factory/adapters/test_visual_capture_evidence.py'
+      - 'remote-factory/contracts/**'
+      - 'games/arctic-leap/game/ci/vpt_evidence.py'
+      - 'games/arctic-leap/game/ci/vpt_transport.py'
+      - 'games/arctic-leap/game/ci/vpt_anatomy_slice.py'
+      - 'games/arctic-leap/game/static-bear.mjs'
+      - 'games/arctic-leap/game/staged-bear.mjs'
+      - 'games/arctic-leap/factory/polar_bear_stages.cjs'
+      - '.github/workflows/ref-05-visual-capture-contract.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ref-05-contract-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            remote-factory
+            games/arctic-leap/game
+            games/arctic-leap/factory
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact head and adapter contract
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          node --test remote-factory/adapters/visual-capture.test.mjs
+          python -m pip install Pillow==11.3.0
+          python -m unittest discover -s remote-factory/adapters -p 'test_visual_capture_evidence.py'
+          (cd games/arctic-leap/game/ci && python -m unittest test_vpt_evidence)
