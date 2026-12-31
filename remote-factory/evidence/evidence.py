@@ -14,10 +14,12 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "remote-factory" / "contracts"))
+sys.path.insert(0, str(ROOT / "remote-factory" / "adapters"))
 sys.path.insert(0, str(ROOT / "games" / "arctic-leap" / "game" / "ci"))
 from validate import validate_response, validate_request
 from vpt_evidence import read_bundle, compare, MAX_BYTES, MAX_FILES
 from vpt_anatomy_slice import SLICE
+from visual_capture_evidence import summarize_verified_lanes
 
 REPO = "wvsever/IceCrisis"
 WORKFLOW = "arctic-leap-visual-playtesting.yml"
@@ -88,6 +90,8 @@ def discover(response, run, listing):
     check(run["path"] == ".github/workflows/" + WORKFLOW and
           run["event"] == "workflow_dispatch" and run["head_branch"] == "main",
           "RUN_MISMATCH", "not a trusted-main dispatch")
+    check(run.get("display_title") == f'REF {response["requestId"]}:{response["requestSha256"]}',
+          "RUN_MISMATCH", "wrong REF correlation name")
     check(run["status"] == "completed" and run["conclusion"] == "success",
           "EXECUTION_INCOMPLETE", "workflow did not finish successfully")
     check(run["repository"]["full_name"] == REPO and
@@ -127,11 +131,8 @@ def read_lane(archive, artifact, resolved, backend, suite):
     if artifact.get("digest"):
         check(artifact["digest"] == "sha256:" + sha(archive.read_bytes()),
               "ARTIFACT_CORRUPT", "ZIP SHA-256 mismatch")
-    # VPT's existing reader conflates Actions dispatch head with checkout.
-    # Preserve the authenticated metadata in the REF receipt; pass the separately
-    # bound game checkout only to the VPT adapter. Origin still verifies run/attempt.
-    adapter = {**artifact, "workflow_run": {**artifact["workflow_run"],
-                                           "head_sha": resolved["gameCommit"]}}
+    # The merged REF-05 reader accepts checkout and selection separately;
+    # never rewrite authenticated workflow-run metadata.
     try:
         # Preflight bounded JSON parsing before VPT reads any embedded receipts.
         with zipfile.ZipFile(archive) as z:
@@ -142,7 +143,8 @@ def read_lane(archive, artifact, resolved, backend, suite):
             for i in entries:
                 if i.filename.endswith(".json"):
                     parse(z.read(i))
-        manifest, originals = read_bundle(archive, adapter, backend, "comprehensive", suite)
+        manifest, originals = read_bundle(archive, artifact, backend, "comprehensive", suite,
+                                          expected_checkout=resolved["gameCommit"], expected_selection=resolved)
     except EvidenceError:
         raise
     except (ValueError, KeyError, TypeError, OSError, RuntimeError, zipfile.BadZipFile) as exc:
@@ -152,6 +154,9 @@ def read_lane(archive, artifact, resolved, backend, suite):
                 "CAPTURE_INVALID" if "case" in msg.lower() or "receipt" in msg.lower() else
                 "ARTIFACT_CORRUPT")
         raise EvidenceError(code, msg) from exc
+    check(manifest["workflowHead"] == artifact["workflow_run"]["head_sha"] and
+          manifest["workflowRun"] == artifact["workflow_run"]["id"],
+          "RUN_MISMATCH", "manifest workflow identity mismatch")
     origin = manifest["origin"]
     check(origin["stage"] == "DEV" and origin["head"] == resolved["gameCommit"] and
           origin["selectionCommit"] == resolved["selectionCommit"] and
@@ -220,14 +225,18 @@ def verify(response, request_bytes, run, listing, archives, out):
                        artifacts=records, manifests=manifests, verifiedCaseCount=count,
                        executionConclusion=run["conclusion"], visualInspection="NOT_ATTESTED",
                        visualAcceptance="NOT_ASSESSED", productionApproval="NOT_GRANTED")
-        digest = sha(canonical(receipt))
-        summary = dict(manifestSha256=digest, verifiedCaseCount=count, backends=list(BACKENDS))
+        aggregate, summary = summarize_verified_lanes(
+            resolved, run["id"], run["run_attempt"], run["head_sha"],
+            {(m["manifest"]["backend"], m["manifest"]["suite"]): m["manifest"] for m in manifests})
+        receipt["manifestSha256"] = summary["manifestSha256"]
         if response["status"] == "SUCCEEDED":
             check(response["evidence"] == summary and
                   {a["artifactId"]: a for a in response["artifacts"]} == {a["artifactId"]: a for a in records}
                   and len(response["artifacts"]) == len(records),
                   "MANIFEST_MISMATCH", "terminal projection differs from original evidence")
+        (temp / "manifest.json").write_bytes(canonical(aggregate))
         (temp / "receipt.json").write_bytes(canonical(receipt))
+        (temp / "receipt.sha256").write_text(sha(canonical(receipt)) + "\n", encoding="ascii")
         (temp / "summary.json").write_bytes(canonical(summary))
         temp.rename(out)
         return summary
@@ -239,8 +248,14 @@ def verify(response, request_bytes, run, listing, archives, out):
 def load_local_receipt(path):
     receipt = parse(path.read_bytes())
     summary = parse((path.parent / "summary.json").read_bytes())
-    check(summary == dict(manifestSha256=sha(canonical(receipt)), verifiedCaseCount=14,
-                          backends=list(BACKENDS)), "MANIFEST_MISMATCH", "local receipt digest mismatch")
+    check((path.parent / "receipt.sha256").read_text(encoding="ascii").strip() == sha(canonical(receipt)),
+          "MANIFEST_MISMATCH", "local receipt digest mismatch")
+    aggregate, expected = summarize_verified_lanes(
+        receipt["resolved"], receipt["runId"], receipt["attempt"], receipt["workflowHead"],
+        {(m["manifest"]["backend"], m["manifest"]["suite"]): m["manifest"] for m in receipt["manifests"]})
+    check(summary == expected and receipt["manifestSha256"] == expected["manifestSha256"] and
+          (path.parent / "manifest.json").read_bytes() == canonical(aggregate),
+          "MANIFEST_MISMATCH", "canonical aggregate mismatch")
     for item in receipt["manifests"]:
         folder = item["directory"]
         check(folder in {f"{b}-{s}" for b, s in LANES}, "MANIFEST_INVALID", "unknown lane")

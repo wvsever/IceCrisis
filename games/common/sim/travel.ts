@@ -1,17 +1,17 @@
 import { centre, depth, floeOf, gap, nearby, type Field, type Floe } from './floes.ts';
 import { encode, type Walker } from './walker.ts';
 
-/** Ice that does not shrink keeps its neighbours, but for the swell, so they are looked up once for each list of ice. */
+/** Ice that does not shrink keeps its neighbours, but for the swell, so they are looked up once for each list of ice. Measured at rest: the moment of looking may not make a difference. */
 const known = new WeakMap<Floe[], Map<number, { to: Floe; width: number }[]>>();
-function around(field: Field, tick: number) {
+function around(field: Field) {
   let all = known.get(field.floes); if (all) return all;
-  all = new Map(field.floes.map((f) => [f.id, []]));
-  field.floes.forEach((a, n) => { for (const b of field.floes.slice(n + 1)) if (nearby(field, a, b, tick, 10)) { const { width } = gap(field, a, b, tick); all.get(a.id)!.push({ to: b, width }); all.get(b.id)!.push({ to: a, width }); } });
+  const rest = { ...field, sway: 0, spread: 0 }; all = new Map(field.floes.map((f) => [f.id, []]));
+  field.floes.forEach((a, n) => { for (const b of field.floes.slice(n + 1)) if (nearby(rest, a, b, 0, 10)) { const { width } = gap(rest, a, b, 0); all.get(a.id)!.push({ to: b, width }); all.get(b.id)!.push({ to: a, width }); } });
   known.set(field.floes, all); return all;
 }
 /** The best way from one piece of ice to another, for ice that keeps its size. `cost` gives the price of a gap of this width, or Infinity when it cannot be crossed. */
-export function route(field: Field, from: number, tick: number, cost: (width: number, to: Floe) => number, done: (f: Floe) => boolean): number[] | null {
-  const near = around(field, tick), price = new Map<number, number>([[from, 0]]), back = new Map<number, number>(), closed = new Set<number>();
+export function route(field: Field, from: number, cost: (width: number, to: Floe) => number, done: (f: Floe) => boolean): number[] | null {
+  const near = around(field), price = new Map<number, number>([[from, 0]]), back = new Map<number, number>(), closed = new Set<number>();
   for (;;) {
     let at: Floe | null = null, least = Infinity;
     // In the order of the ice, so the same state always gives the same way.

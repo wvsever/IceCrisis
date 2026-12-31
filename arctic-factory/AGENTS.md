@@ -14,3 +14,7 @@ Read the root [AGENTS.md](../AGENTS.md), [factory plan](docs/arctic-factory.md),
 - No production credentials, authority activation, licence assumptions, asset promotion or release packaging without separate approval. Use the root lossless binary transfer procedure; preserve original PNG evidence and source masters.
 
 Report measured vs estimated performance, unsupported coverage and unresolved dependencies. Do not claim independent acceptance by another agent operating under the same identity.
+
+## Use by the games in development
+
+The owner allows Factory content in development builds of all 3D games (31 December 2026, [root policy](../AGENTS.md#development-phase-and-photographic-target)). This is the explicit authorization for DEV use in the games; it is not acceptance, TST nomination or PRD publication. Follow [the rules for it](docs/lifecycle.md#use-in-development-builds-of-the-games). First consumers besides Ice Race: [the games on foot](../games/common/docs/photographic-visuals.md).

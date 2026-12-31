@@ -18,8 +18,9 @@ class DiscoveryTests(unittest.TestCase):
                         conclusion="success", head_sha="b" * 40,
                         repository=dict(id=1, full_name=e.REPO),
                         head_repository=dict(id=1, full_name=e.REPO))
-        self.response = dict(resolved=dict(gameCommit=self.head),
+        self.response = dict(requestId="rf-test", requestSha256="f"*64, resolved=dict(gameCommit=self.head),
                              runs=[dict(workflow=e.WORKFLOW, runId=19, attempt=2)])
+        self.run["display_title"] = "REF rf-test:" + "f"*64
         self.rows = [dict(id=i, name=f"vpt-{self.head}-comprehensive-{b}-{suffix}-2",
                           size_in_bytes=10, expired=False, expires_at="2099-01-01T00:00:00Z",
                           workflow_run=dict(id=19, head_sha="b"*40, repository_id=1,
@@ -55,6 +56,10 @@ class DiscoveryTests(unittest.TestCase):
 
     def test_wrong_attempt(self):
         self.run["run_attempt"] = 3
+        self.reject("RUN_MISMATCH")
+
+    def test_wrong_correlation(self):
+        self.run["display_title"] = "manual capture"
         self.reject("RUN_MISMATCH")
 
     def test_wrong_run(self):
@@ -118,7 +123,7 @@ class LaneBindingTests(unittest.TestCase):
                      captureReceipt=f"{s}/capture-run.json", actualBackend="webgpu",
                      sha256=e.sha(self.data), bytes=len(self.data))
                 for s in ("first", "second") for c in ("engine-spawn", "engine-tick-2")]
-        self.manifest = dict(origin=dict(stage="DEV", head="a"*40, selectionCommit="b"*40,
+        self.manifest = dict(workflowHead="f"*40, workflowRun=42, origin=dict(stage="DEV", head="a"*40, selectionCommit="b"*40,
                                          revision="c"*64, modelSha256="d"*64),
                              transportVerification=dict(catalogueSlice="adult-dev-initial"), cases=rows)
         self.originals = {r["original"]: self.data for r in rows}
@@ -131,9 +136,13 @@ class LaneBindingTests(unittest.TestCase):
                     f"{f['sha256']}  dist/{f['path']}" for f in self.files))
                 for s in ("first", "second"):
                     z.writestr(f"{s}/capture-run.json", json.dumps(self.receipt))
-            artifact = dict(size_in_bytes=p.stat().st_size, workflow_run={})
-            with patch.object(e, "read_bundle", return_value=(self.manifest, self.originals)):
-                return e.read_lane(p, artifact, self.resolved, "webgpu", "engine")
+            artifact = dict(size_in_bytes=p.stat().st_size, workflow_run=dict(head_sha="f"*40, id=42))
+            with patch.object(e, "read_bundle", return_value=(self.manifest, self.originals)) as reader:
+                result = e.read_lane(p, artifact, self.resolved, "webgpu", "engine")
+                reader.assert_called_once_with(p, artifact, "webgpu", "comprehensive", "engine",
+                                               expected_checkout=self.resolved["gameCommit"],
+                                               expected_selection=self.resolved)
+                return result
 
     def reject(self, code):
         with self.assertRaises(e.EvidenceError) as ctx:
@@ -179,6 +188,35 @@ class LaneBindingTests(unittest.TestCase):
         self.manifest["transportVerification"]["catalogueSlice"] = "engine"
         self.reject("CAPTURE_INVALID")
 
+
+
+
+class ProjectionIntegrationTests(unittest.TestCase):
+    def test_ref05_and_ref07_use_identical_digest(self):
+        # Exercise the actual REF-05 aggregator and compare it with the
+        # shared summary of already verified lanes used by REF-07.
+        import visual_capture_evidence as adapter
+        from test_visual_capture_evidence import RESOLVED, RUN, HEAD, fixture, reader
+        with patch.object(adapter, "read_bundle", side_effect=reader):
+            expected, summary = adapter.verify_capture(RESOLVED, RUN, 42, 2, HEAD, fixture())
+        lanes = {}
+        for backend, suite, archive, artifact in reversed(fixture()):
+            manifest, _ = reader(archive, artifact, backend, "comprehensive", suite,
+                                 expected_checkout=RESOLVED["gameCommit"], expected_selection=RESOLVED)
+            lanes[(backend, suite)] = manifest
+        aggregate, actual = e.summarize_verified_lanes(RESOLVED, 42, 2, HEAD, lanes)
+        self.assertEqual((aggregate, actual), (expected, summary))
+        self.assertEqual(e.sha(e.canonical(aggregate)), actual["manifestSha256"])
+        self.assertEqual(actual["verifiedCaseCount"], 14)
+
+    def test_digest_changes_for_workflow_head(self):
+        from test_visual_capture_evidence import RESOLVED, HEAD, fixture, reader
+        lanes = {(backend, suite): reader(archive, artifact, backend, "comprehensive", suite,
+                 expected_checkout=RESOLVED["gameCommit"], expected_selection=RESOLVED)[0]
+                 for backend, suite, archive, artifact in fixture()}
+        _, a = e.summarize_verified_lanes(RESOLVED, 42, 2, HEAD, lanes)
+        _, b = e.summarize_verified_lanes(RESOLVED, 42, 2, "f"*40, lanes)
+        self.assertNotEqual(a["manifestSha256"], b["manifestSha256"])
 
 
 if __name__ == "__main__":

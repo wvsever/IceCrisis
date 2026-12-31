@@ -24,6 +24,12 @@ export interface BearPoseFrame {
   pawContacts: PawContactDiagnostic[];
 }
 
+/** Exclude only the view-dependent projection, retaining every measured
+ * skeletal, animation, contact and overlay field for same-tick comparison. */
+export function poseMeasurements(pose: BearPoseFrame) {
+  return { ...pose, joints: pose.joints.map(({ projection: _projection, ...joint }) => joint) };
+}
+
 /** Read the actual skin-bound bones, not a second rig or an authored pose
  * fixture. Only the optional scene-owned overlay writes its own buffer. */
 export class BearPoseDiagnostics {

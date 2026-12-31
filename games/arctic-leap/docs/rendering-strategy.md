@@ -91,3 +91,7 @@ No runtime changes or acceptance are established by this specification alone.
 ### WG-01 bounded native environment startup (Refs #534)
 
 The native environment bake is now a separate pre-play stage with a 30-second asynchronous deadline. Both queue completion and the validation-scope receipt are required; device loss, validation failure, constructor failure and timeout are classified. The deadline bounds the wait, not synchronous JavaScript or native GPU execution. Late completion cannot publish a scene. Automatic mode may retry the established WebGL 2 renderer only after successful disposal of a fully constructed rejected scene, loading fresh assets under the unchanged seed, quality and light profile. Explicit WebGPU never falls back. A partial constructor failure or unsuccessful disposal fails closed. This is not a complete first-frame startup transaction; partial constructor ownership, first playable frame qualification/rollback and exact integrated browser evidence remain open. The owner-approved development preference is enabled; release qualification remains open per #517.
+
+## Owner direction, 31 December 2026
+
+Everything is in development, no release is planned, and the target is a photographic picture with full use of WebGPU and the Arctic Factory ([root policy](../../../AGENTS.md#development-phase-and-photographic-target)). Compute-only features need no WebGL 2 twin; WebGL 2 stays playable with a simpler picture. Numbers for speed still come from measurements on real cards.

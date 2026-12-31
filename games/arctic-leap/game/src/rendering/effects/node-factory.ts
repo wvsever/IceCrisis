@@ -7,6 +7,8 @@ import { printNodeMaterial } from './print-node';
 import { snowfallNodeMaterial } from './snowfall-node';
 import type { ComputeSnowfall } from './snowfall-compute';
 import type { ComputeBursts } from './burst-compute';
+import type { Spindrift } from './spindrift-compute';
+import { spindriftNodeMaterial } from './spindrift-node';
 
 /** Same spectrum and radial fade as GPU-04's displaced ocean mesh.
  *  Fine normal-only ripples do not displace particles or the support surface.
@@ -19,7 +21,7 @@ export const effectsWaterSurface: FoamSurfaceNode = (point, time, origin) => {
 };
 
 /** Opt in only from a qualified node renderer. Never infer support from navigator.gpu. */
-export function createNodeEffectMaterials(surface: FoamSurfaceNode = effectsWaterSurface, computed?: ComputeSnowfall, bursts?: ComputeBursts): EffectMaterialFactory {
+export function createNodeEffectMaterials(surface: FoamSurfaceNode = effectsWaterSurface, computed?: ComputeSnowfall, bursts?: ComputeBursts, drift?: Spindrift): EffectMaterialFactory {
   const factory: EffectMaterialFactory = (kind, uniforms, floes, light, capacity) => {
     switch (kind) {
       case 'prints': return printNodeMaterial(uniforms, floes, light);
@@ -32,5 +34,6 @@ export function createNodeEffectMaterials(surface: FoamSurfaceNode = effectsWate
     }
   };
   if (bursts) factory.burst = (uniforms, light) => ({ ...airNodeMaterial(uniforms, surface, light, bursts), workload: bursts });
+  if (drift) factory.spindrift = (uniforms, light) => spindriftNodeMaterial(uniforms, light, drift);
   return factory;
 }
