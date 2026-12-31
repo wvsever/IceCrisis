@@ -8,7 +8,7 @@ import type { Pose } from '../net/pilot.ts';
 import { swell, type Fall } from '../sim/calving.ts';
 import { BOOST, roomOf, type Boat } from '../sim/race.ts';
 import type { Course } from '../sim/track.ts';
-import { Driver } from './driver.ts';
+import { Driver, WHEEL_AT, WHEEL_LEAN, WHEEL_TURN } from './driver.ts';
 import { swimmer } from './fish.ts';
 import { COWL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLOOR, lacquer, MATERIALS, numberPicture, NUMBERS, PAINTED, PROPELLER, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
 import type { Models } from './models.ts';
@@ -106,7 +106,7 @@ export class BoatView {
     const add = (g: BufferGeometry, m: Material, to: Group = body) => { const mesh = new Mesh(g, m); mesh.castShadow = m !== MATERIALS.glass && m !== badge; mesh.receiveShadow = m !== MATERIALS.glass; to.add(mesh); return mesh; };
     for (const [material, g] of FIXED) add(g, MATERIALS[material]).renderOrder = material === 'glass' ? 2 : 0;
     add(PAINTED, paint); add(NUMBERS, badge); add(STRIPES, color === 5 ? MATERIALS.dark : MATERIALS.white);
-    this.wheel.position.set(0, 1.08, 0.36); this.wheel.rotation.x = -0.5; body.add(this.wheel); add(WHEEL_RIM, MATERIALS.dark, this.wheel); add(WHEEL_SPOKES, MATERIALS.steel, this.wheel);
+    this.wheel.position.copy(WHEEL_AT); this.wheel.rotation.x = WHEEL_LEAN; body.add(this.wheel); add(WHEEL_RIM, MATERIALS.dark, this.wheel); add(WHEEL_SPOKES, MATERIALS.steel, this.wheel);
     this.engine.position.set(0, 0.45, STERN - 0.12); body.add(this.engine);
     add(COWL, paint, this.engine); add(COWL_NUMBER, badge, this.engine); add(ENGINE_DARK, MATERIALS.dark, this.engine); add(ENGINE_WHITE, color === 5 ? MATERIALS.dark : MATERIALS.white, this.engine);
     this.propeller.position.set(0, -0.62, -0.44); this.engine.add(this.propeller); add(PROPELLER, MATERIALS.steel, this.propeller);
@@ -136,8 +136,8 @@ export class BoatView {
     this.root.rotation.y = pose.yaw;
     // Leaning into the bend: turning left (spin above zero) lowers the left side.
     this.body.rotation.set(this.pitch - this.nose - Math.atan(this.up) * 0.8 + Math.sin(t * 7.3) * chop, 0, this.roll + Math.atan(this.lean) * 0.8 + Math.sin(t * 1.3) * 0.02);
-    this.wheel.rotation.z = this.helm * 1.3; this.engine.rotation.y = this.helm * 0.35; this.propeller.rotation.z -= (4 + Math.abs(ahead)) * seconds * 2;
-    this.driver.look(this.helm); this.driver.root.rotation.z = -this.roll * 0.35;
+    this.wheel.rotation.z = this.helm * WHEEL_TURN; this.engine.rotation.y = this.helm * 0.35; this.propeller.rotation.z -= (4 + Math.abs(ahead)) * seconds * 2;
+    this.driver.look(this.helm); this.driver.steer(this.helm); this.driver.root.rotation.z = -this.roll * 0.35;
     this.wake.update(pose, flying ? 0 : Math.abs(ahead), seconds, falls, room);
     if (this.tag) { const far = eye.distanceTo(this.root.position), s = Math.min(far * 0.026, 2.4); this.tag.scale.set(s * 5.33 * 1.5, s * 1.5, 1); this.tag.position.y = 2.55 + s + this.lifted; this.tag.visible = far > 9 && far < 170; }
     // A correction from the server can take a fish away and give it back: that is still one catch, or one use.
