@@ -14,7 +14,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | ID | What | Waits for | State |
 |---|---|---|---|
 | REFAC-00 | Architecture, plans and statements | - | Merged: [#956](https://github.com/wvsever/IceCrisis/pull/956) |
-| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: step 1 merged in [#958](https://github.com/wvsever/IceCrisis/pull/958) |
+| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: steps 1 and 2 and the trial of step 3 merged, steps 4 and 5 and light checks on pull requests in [#972](https://github.com/wvsever/IceCrisis/pull/972) |
 | [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | - | Merged: package, contracts and import check in [#965](https://github.com/wvsever/IceCrisis/pull/965), first drawing files in [#973](https://github.com/wvsever/IceCrisis/pull/973) |
 | [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | - | In progress |
 | [AE-03](statements/AE-03.md) | Shared TSL functions | - | In progress: optics, film, haze, finishes and shared values merged in [#978](https://github.com/wvsever/IceCrisis/pull/978); Arctic Leap uses the shared optics and value noise |
