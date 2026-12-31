@@ -112,7 +112,10 @@ describe('frozen camera batch plan', () => {
     expect(validateCapturePlan({...batch,diagnosticSurface:'coat',backend:'webgpu'},cases)).toEqual(cases);
     expect(() => validateCapturePlan({...batch,diagnosticSurface:'wireframe'},cases)).toThrow('requires isolated');
     expect(() => validateCapturePlan({...batch,diagnosticSurface:undefined},cases)).toThrow('requires isolated');
-    expect(() => validateCapturePlan({...batch,diagnosticPose:'metrics'},cases)).toThrow('requires isolated');
+    expect(validateCapturePlan({...batch,diagnosticPose:'metrics'},cases)).toEqual(cases);
+    expect(validateCapturePlan({...batch,diagnosticPose:'metrics',backend:'webgpu'},cases)).toEqual(cases);
+    expect(validateCapturePlan({...batch,diagnosticPose:'skeleton',backend:'webgl2'},cases)).toEqual(cases);
+    expect(() => validateCapturePlan({...batch,diagnosticPose:'skeleton',backend:'webgpu'},cases)).toThrow('WebGL 2');
     expect(() => validateCapturePlan({...batch,diagnosticView:'rear'},cases)).toThrow('matching first');
   });
 });

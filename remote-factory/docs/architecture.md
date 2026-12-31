@@ -9,3 +9,7 @@ Proposed paths: `factory-requests/<requestId>.json` on request refs; `responses/
 An agent Git push and a workflow-token push have different event semantics. Verify actual connector-origin push delivery; workflow-token writes do not generally cause new workflows, so use explicit allowed dispatch or scheduled reconciliation. The bootstrap workflow must be immutable on request branches; trusted main checkout alone is not protection against modified pushed workflow YAML. See [security](security.md).
 
 First milestone: bounded actual Frost DEV screenshots using both software WebGPU and WebGL 2, requested and retrieved entirely through standard connector. Preserve exact model selection and actual backend. No legacy substitution.
+
+## Integration security decision pending
+
+Review [trusted intake alternatives](intake-security-decision.md) before activating any gateway. The merged REF component increments remain inactive; the documented public-repository security blocker requires an owner decision and independent proof. This proposal does not supersede the existing security boundary.
