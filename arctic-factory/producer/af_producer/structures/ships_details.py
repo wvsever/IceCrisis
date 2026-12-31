@@ -22,7 +22,7 @@ def noise(k, key, u, v):
     return np.clip((out - .5) * 1.5 + .5, 0, 1)
 
 
-def crust(k, base, n, cover, thick, uv, key, grain=(.5, .8), under=WHITE):
+def crust(k, base, n, cover, thick, uv, key, grain=(.5, .8), under=WHITE, surface="ice"):
     """Ice frozen onto a surface given as a grid of points and normals. `cover` runs from 0 (bare) to 1 (thick all over); the
     ice dips under the surface where there is none, so its edge is as ragged as the noise. `uv` in metres. Thin ice is clear and
     shows the paint `under` it, thick ice is white."""
@@ -30,10 +30,10 @@ def crust(k, base, n, cover, thick, uv, key, grain=(.5, .8), under=WHITE):
     fine = noise(k, (key, "f"), uv[..., 0] / .16, uv[..., 1] / .22) if k.detail == 0 else .5
     cover = np.asarray(cover); e = np.where(cover > .05, cover * 1.35 - noise(k, key, uv[..., 0] / grain[0], uv[..., 1] / grain[1]) + (fine - .5) * .3, -1)
     p = base + n * (thick * np.where(e > 0, np.clip(e, 0, 1.2) ** .8 * (.7 + .6 * np.asarray(fine)) + .04, np.clip(e * 3, -.4, 0)))[..., None]
-    w = (smooth(.02, .55, e) * (.8 + .4 * (np.asarray(fine) - .5)))[..., None]; tint = np.asarray(under) * (1 - w) + np.asarray(FROST) * w; wear = .3 + (MILK - .3) * w[..., 0]
+    w = (smooth(.02, .3, e) * (.8 + .4 * (np.asarray(fine) - .5)))[..., None]; tint = np.asarray(under) * (1 - w) + np.asarray(FROST) * w; wear = .3 + (MILK - .3) * w[..., 0]
     on = e > 0; keep = on[:-1, :-1] | on[1:, :-1] | on[:-1, 1:] | on[1:, 1:]
     if keep.any():
-        sheet(k, p, loft_normals(p, n), uv, "ice", tint, wear, keep)
+        sheet(k, p, loft_normals(p, n), uv, surface, tint, wear, keep)
 
 
 def hull_ice(k, h, z0, z1, drop, thick, key, strength=1.0, side=(1, -1), line=None, inside=.35, cap=(.06, .08), fade=.35, icicles=.4, under=WHITE, lid=WHITE):
@@ -41,7 +41,7 @@ def hull_ice(k, h, z0, z1, drop, thick, key, strength=1.0, side=(1, -1), line=No
     under and lid: the paint of the shell and of the cap rail."""
     if k.detail == 2:
         return
-    line = line or h.top; a, b = (float(h.s_of(z, h.level(z, line))) for z in (z0, z1)); size = pick(k, .13, .6)
+    line = line or h.top; a, b = (float(h.s_of(z, h.level(z, line))) for z in (z0, z1)); size = pick(k, max(.10, abs(z1 - z0) / 170), .6)
     s = np.linspace(a, b, max(6, int(abs(z1 - z0) / size))); yt = line(s); m = pick(k, 9, 3); v = np.linspace(1, 0, m) ** 1.3 * drop; o, up = cap
     out_n = h.normal(s, yt); flat = unit(out_n * (1, 0, 1)).astype(np.float64); inn = h.inner(s, yt)
     rows = [h.point(s, np.maximum(yt - q, .3)) + h.normal(s, np.maximum(yt - q, .3)) * .004 for q in v[:-1]]
@@ -62,7 +62,7 @@ def hull_ice(k, h, z0, z1, drop, thick, key, strength=1.0, side=(1, -1), line=No
                     k.icicles(q[i], q[i + 8], icicles * (1 - .8 * t[i]), (key, sg, i), .10, .8 * strength * (1 - .6 * t[i]), FROST, .55)
 
 
-def glaze(k, points, r, key, bar=.024, drops=.22, cover=.8, spacing=.13):
+def glaze(k, points, r, key, bar=.024, drops=.22, cover=.8, spacing=.16):
     """Lumpy ice round a rail, wire or pipe, thicker below, with icicles. Nothing on the coarsest level."""
     if k.detail == 2:
         return
@@ -83,7 +83,7 @@ def frosted_rail(k, points, height, key, r=.045, bars=(1.0, .66), drops=.2, cove
 
 
 def lump(k, p, size, key, wear=MILK, surface="ice", tint=FROST):
-    """Heap of ice frozen to a deck or round the foot of a fitting, or of snow or netting; size is (x, height, z)."""
+    """Heap of ice frozen to a deck or round the foot of a fitting, or of netting; size is (x, height, z)."""
     if k.detail == 2:
         return
     n, m = pick(k, (18, 6), (7, 3)); a = np.linspace(0, 2 * np.pi, n + 1); a[-1] = 0; e = np.linspace(0, np.pi / 2, m)
@@ -91,6 +91,16 @@ def lump(k, p, size, key, wear=MILK, surface="ice", tint=FROST):
     g = np.stack([np.cos(e)[:, None] * np.cos(a) * w * size[0] / 2, np.sin(e)[:, None] * w * size[1] - .03, -np.cos(e)[:, None] * np.sin(a) * w * size[2] / 2], -1)
     g[-1] = g[-1].mean(0); g = g + _v3(p)
     sheet(k, g, loft_normals(g, g - _v3(p) + (0, .01, 0)), np.stack(np.broadcast_arrays(a, e[:, None]), -1), surface, tint, wear)
+
+
+def drift(k, p, size, key):
+    """Patch of trodden and blown snow left on a deck; size is (x, height, z). Broken towards its edge."""
+    if k.detail == 2:
+        return
+    c = pick(k, max(.09, (size[0] * size[2]) ** .5 / 24), .9); x, z = (np.linspace(-.5, .5, max(4, int(q / c) + 1)) for q in (size[0], size[2]))
+    gx, gz = np.meshgrid(x, z); far = np.hypot(gx, gz) * 2; uv = np.stack([gx * size[0], gz * size[2]], -1); p = _v3(p)
+    base = np.stack([p[0] + uv[..., 0], np.full(gx.shape, p[1]), p[2] + uv[..., 1]], -1); g = max(.35, min(size[0], size[2]) * .3)
+    crust(k, base, np.broadcast_to((0, 1.0, 0), base.shape), np.clip(1.15 - far ** 2 * 1.15, 0, .85), size[1], uv, (key, "drift"), (g, g * 1.5), (.93, .95, .98), "snow")
 
 
 def _v3(p):
@@ -116,7 +126,7 @@ def on_plate(h, side, z, y, out=0.0):
 def patch(k, h, side, z0, z1, y0, y1, out, tint, wear=.3, surface=STEEL):
     """Doubler plate or panel that follows the shell, with its edge."""
     nz, ny = pick(k, (max(2, int(abs(z1 - z0) / .5)), max(2, int(abs(y1 - y0) / .5))), (3, 2), (1, 1)); y = np.linspace(y0, y1, ny + 1)[:, None]
-    z = np.linspace(z0, z1, nz + 1)[None] if np.ndim(z0) == 0 else z0 + (z1 - z0) * np.linspace(0, 1, nz + 1)
+    z = np.linspace(z0, z1, nz + 1)[None]
     p, n = on_plate(h, side, z, y, out); q, _ = on_plate(h, side, z, y, -.01); uv = np.stack(np.broadcast_arrays(z * side, -y), -1)
     sheet(k, p, n, uv, surface, tint, wear)
     if k.detail == 0:
