@@ -1,6 +1,8 @@
 import './style.css';
 import { Color } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
+import { Capture } from '../../../arctic-engine/input/capture.ts';
+import { Held } from '../../../arctic-engine/input/held.ts';
 import { Sound } from './audio';
 import { DT, Game, LEVELS, REST, type Event, type Input, type Save } from './sim/game';
 import type { V3 } from './sim/solid';
@@ -13,7 +15,8 @@ import { Prints } from './view/light-prints';
 import { Ready } from './view/light-ready';
 import { prepare, SHARE } from './view/light-shade';
 import { LITE } from './view/materials';
-import { openGraphics, type Graphics, type Requested } from './view/renderer';
+import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
+import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { HEART_COLORS } from './view/things';
 import { World } from './view/world';
 
@@ -35,23 +38,17 @@ const store = (change: Stored) => { stored = { ...stored, ...change }; try { loc
 let graphics: Graphics, renderer: WebGPURenderer;
 /** For tests: `?debug&backend=webgpu` or `webgl2` gets that one or nothing. */
 const wish = new URLSearchParams(location.search).get('backend'), requested: Requested = debug && (wish === 'webgpu' || wish === 'webgl2') ? wish : 'auto';
-const LOSSES = 'last-ice:graphics', MEMORY = 10 * 60_000;
-/** When the graphics card was lost in this tab, as far as that still matters. */
-function losses(): number[] { try { const v = JSON.parse(sessionStorage.getItem(LOSSES) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } }
-let failure = '', fault = '', frames = 0, leaving = false, missed: [string, boolean] | null = null;
-/** Drawing has stopped. A reload brings everything back, with the game where it was last saved; after the second loss it uses the other backend. `again`: a second try with the same backend is of no use. */
-function lost(why: string, again = false) {
+let failure = '', fault = '', frames = 0;
+/** Drawing has stopped. A reload brings everything back, with the game where it was last saved; after the second loss it uses the other backend. */
+const { lost, avoid } = recovery({ key: 'last-ice:graphics', requested, backend: () => graphics?.backend ?? null, stopped(why, reload) {
   if (failure) return;
-  if (leaving) { missed ??= [why, again]; return; }
-  failure = why; console.error(`The graphics card is lost: ${why}`); playing = false; sound.pause(true); if (document.pointerLockElement) document.exitPointerLock();
-  const auto = requested === 'auto' && graphics?.backend === 'webgpu', all = [...losses(), Date.now(), ...(again && auto ? [Date.now()] : [])];
-  try { sessionStorage.setItem(LOSSES, JSON.stringify(all)); } catch { /* Then it cannot count, and must not reload. */ }
-  if (losses().length === all.length && (auto || (!again && all.length < (requested === 'webgpu' ? 2 : 3)))) { location.reload(); return; }
+  failure = why; console.error(`The graphics card is lost: ${why}`); playing = false; sound.pause(true); mouse.release();
+  if (reload) { location.reload(); return; }
   menu.hidden = false; hud.hidden = true; busy(true); start.textContent = 'The graphics card has stopped'; $('pitch').textContent = 'Reload the page to go on where the game was last saved.';
-}
-// A page that closes also loses its graphics card.
-addEventListener('pagehide', () => { leaving = true; }); addEventListener('pageshow', () => { leaving = false; if (missed) lost(...missed); });
-const opening = openGraphics(canvas, requested, losses().length > 1 ? 'repeated-loss' : '').then((g) => { graphics = g; renderer = g.renderer; canvas = g.canvas; prepare(renderer); ready = new Ready(renderer); aim(canvas); void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3 || (g.backend === 'webgpu' && requested === 'auto' && (preparing || frames < shownAt + 3))) lost(what, true); }); return g; });
+} });
+/** The light pipeline makes the shadows, the order and the exposure itself. */
+function own(r: WebGPURenderer) { r.shadowMap.enabled = false; r.setOpaqueSort(null); r.toneMappingExposure = 0.92; }
+const opening = openGraphics(canvas, requested, avoid, { bare: true }).then((g) => { graphics = g; renderer = g.renderer; canvas = g.canvas; own(renderer); prepare(renderer); ready = new Ready(renderer); aim(canvas); void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3 || (g.backend === 'webgpu' && requested === 'auto' && (preparing || frames < shownAt + 3))) lost(what, true); }); return g; });
 opening.catch((error: unknown) => {
   failure = String(error); console.error(error); start.textContent = 'This browser cannot draw 3D';
   $('pitch').textContent = 'Last Ice needs WebGPU or WebGL 2. Turn on hardware acceleration in the browser settings, or try another browser.';
@@ -104,37 +101,34 @@ async function prepared(): Promise<boolean> {
 }
 /** Opens a level and starts it. The browser hands over the mouse and the sound only while it still remembers the click. */
 function begin(level: number) {
-  playing = false; hud.hidden = true; lock(); sound.start(); sound.pause(true); const there = open(undefined, level);
+  playing = false; hud.hidden = true; mouse.ask(); sound.start(); sound.pause(true); const there = open(undefined, level);
   // If the graphics card is lost from here on, the reload comes back to this level.
   if (level > 1) keep();
   void there.then((yes) => { if (!yes) return; if (document.hidden || !document.hasFocus()) welcome('Start'); else play(); });
 }
 /** The menu before a level. Also when the player went away while it was prepared. */
-function welcome(word: string) { if (document.pointerLockElement) document.exitPointerLock(); menu.hidden = false; start.textContent = word; labels(); $('pitch').textContent = game.level.pitch; start.focus(); }
+function welcome(word: string) { mouse.release(); menu.hidden = false; start.textContent = word; labels(); $('pitch').textContent = game.level.pitch; start.focus(); }
 
 // ---- Buttons ----
-const down = new Set<string>();
+const down = new Held();
 let roarClick = false, playing = false, ending = -1;
-const wants = (...codes: string[]) => codes.some((c) => down.has(c));
+const wants = (...codes: string[]) => down.on(...codes);
 addEventListener('keydown', (e) => {
   if (!playing) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { pause(); return; }
   if (/^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault();
   if (e.code === 'KeyM' && !e.repeat) mute();
-  down.add(e.code);
+  down.press(e.code);
 });
-addEventListener('keyup', (e) => down.delete(e.code));
-addEventListener('blur', () => { down.clear(); pause(); });
+addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-let dragging = false, lockedOnce = false;
-const lock = () => { if (document.pointerLockElement !== canvas) try { void Promise.resolve(canvas.requestPointerLock()).catch(() => {}); } catch { /* Dragging works too. */ } };
+let dragging = false; const mouse = new Capture(() => canvas, () => { if (playing) pause(); });
 function aim(on: HTMLCanvasElement) {
-  on.addEventListener('pointerdown', () => { if (!playing) return; if (document.pointerLockElement === canvas) roarClick = true; else { dragging = true; lock(); } });
+  on.addEventListener('pointerdown', () => { if (!playing) return; if (mouse.held) roarClick = true; else { dragging = true; mouse.ask(); } });
   on.addEventListener('wheel', (e) => { e.preventDefault(); if (playing) follow.look(e.deltaX * 0.003, e.deltaY * 0.0015); }, { passive: false });
 }
 addEventListener('pointerup', () => { dragging = false; });
-addEventListener('pointermove', (e) => { if (playing && (dragging || document.pointerLockElement === canvas)) follow.look(e.movementX * 0.0024, e.movementY * 0.0021); });
-document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === canvas) lockedOnce = true; else if (lockedOnce && playing) pause(); });
+addEventListener('pointermove', (e) => { if (playing && (dragging || mouse.held)) follow.look(e.movementX * 0.0024, e.movementY * 0.0021); });
 
 function read(seconds: number): Input {
   const right = +wants('KeyD') - +wants('KeyA'), ahead = +wants('KeyW', 'ArrowUp') - +wants('KeyS', 'ArrowDown');
@@ -151,12 +145,12 @@ function pause() {
   playing = false; down.clear(); menu.hidden = false; hud.hidden = true; story.classList.remove('on');
   start.textContent = 'Continue'; labels(); $('pitch').textContent = game.objective() || 'Paused';
   sound.pause(true);
-  if (document.pointerLockElement) document.exitPointerLock();
+  mouse.release();
   start.focus();
 }
 function play() {
-  menu.hidden = true; hud.hidden = false; playing = true; lockedOnce = document.pointerLockElement === canvas; down.clear();
-  sound.start(); lock(); canvas.focus();
+  menu.hidden = true; hud.hidden = false; playing = true; down.clear();
+  sound.start(); mouse.ask(); canvas.focus();
   if (game.time < 0.5) { tell(game.level.opening, 5); }
 }
 start.addEventListener('click', () => { if (ending >= 0) { const next = game.level.id % LEVELS.length + 1; ending = -1; begin(next); return; } play(); });
@@ -222,7 +216,7 @@ function keep() { store({ save: game.save() }); }
 // ---- The end ----
 function finish() {
   ending = 0; store({ save: undefined }); lines.length = 0; lineLeft = 0; hud.hidden = true; sound.play('finale');
-  if (document.pointerLockElement) document.exitPointerLock();
+  mouse.release();
 }
 function finale(dt: number) {
   const before = ending, passed = (t: number) => before < t && ending >= t;
@@ -343,7 +337,7 @@ Promise.all([loadModels((part) => { if (!failure) start.textContent = `Loading $
   if (await open(stored.save)) welcome(stored.save ? 'Continue' : 'Start');
   if (debug) Object.assign(window, { lastIce: {
     get game() { return game; }, get world() { return world; }, get bear() { return bear; }, get prints() { return prints; }, follow, script, light: SHARE, get renderer() { return renderer; },
-    get graphics() { return { backend: graphics.backend, requested, reason: graphics.reason, gpu: graphics.gpu, frames, failure, fault }; },
+    get graphics() { return { ...describe(graphics), frames, failure, fault }; },
     /** Runs a recorded input at some steps per picture. */
     run(inputs: Input[], perFrame: number) { menu.hidden = true; hud.hidden = false; script.push(...inputs); scripted = perFrame; },
     load(level: number) { return open(undefined, level); },
