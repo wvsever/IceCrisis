@@ -4,7 +4,7 @@
     "globalActive": 2,
     "operationActive": 1,
     "gameActive": 1,
-    "maxQueuedRuns": 40,
+    "maxQueuedRuns": 100,
     "maxRequestsPerDay": 24,
     "dailyMinutes": 240,
     "artifactBytes": 2000000000,
