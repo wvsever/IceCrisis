@@ -50,7 +50,8 @@ if (games[1] && games[0].build.sha256 === games[1].build.sha256) console.log('Bo
 
 async function open(browser, url, still, issues, fixed = false) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
-  listen(page, (p) => issues.push(p)); await takeFrames(page, { still, timers: true }); await witness(page);
+  // Without a graphics card the first pictures hold up the page for minutes.
+  page.setDefaultTimeout(600_000); listen(page, (p) => issues.push(p)); await takeFrames(page, { still, timers: true }); await witness(page);
   // The game gives up pixels only while it has the focus.
   if (fixed) await page.addInitScript(() => { document.hasFocus = () => false; });
   await page.goto(url, { timeout: 120_000 });
@@ -150,7 +151,7 @@ try {
       if (part !== 'race') await measureViews(browser, server.url, run);
       if (part !== 'views') await measureRace(browser, server.url, run);
       run.issues.push(...run.graphics.errors.map((e) => `WebGPU: ${e}`));
-    } catch (e) { run.issues.push(String(e)); } finally { await browser?.close(); server.stop(); }
+    } catch (e) { run.issues.push(String(e).split('\n')[0]); } finally { await browser?.close(); server.stop(); }
     for (const i of new Set(run.issues)) { console.log(`   PROBLEM ${i}`); result.issues.push(`${run.game}${run.repeat}: ${i}`); }
     if (run.graphics?.charging === false) console.log('   WARNING: on battery, so slower than it can be');
     await save();
@@ -167,15 +168,15 @@ function line(what, take, digits = 2) {
   const values = games.map((g) => result.runs.filter((r) => r.game === g.name).map(take).filter((v) => typeof v === 'number')), [a, b] = values.map(middle), show = (v) => (v === null || v === undefined ? '-' : v.toFixed(digits)).padStart(9);
   if (values.every((v) => !v.length)) return;
   const apart = Math.max(...values.map((v) => (v.length > 1 ? (Math.max(...v) - Math.min(...v)) / Math.max(1e-9, middle(v)) : 0))), change = games[1] && a && b !== null ? (b / a - 1) : null;
-  console.log(what.padEnd(34) + show(a) + (games[1] ? show(b) + (change === null ? '-' : `${change >= 0 ? '+' : ''}${(change * 100).toFixed(1)}%`).padStart(9) : '') + (repeat > 1 ? `${(apart * 100).toFixed(1)}%`.padStart(9) : '') + (change !== null && repeat > 1 && Math.abs(change) <= apart ? '  (within chance)' : ''));
+  console.log(what.padEnd(34) + show(a) + (games[1] ? show(b) + (change === null ? '-' : `${change >= 0 ? '+' : ''}${(change * 100).toFixed(1)}%`).padStart(9) : '') + (repeat > 1 ? `${(apart * 100).toFixed(1)}%`.padStart(9) : '') + (change && repeat > 1 && Math.abs(change) <= apart ? '  (within chance)' : ''));
 }
 console.log(`\n${result.kind}\n${course}, ${backend}, ${width} x ${height}, ${[...cards].join(' / ') || 'nothing drawn'}\n${''.padEnd(34)}${'A'.padStart(9)}${games[1] ? 'B'.padStart(9) + 'B to A'.padStart(9) : ''}${repeat > 1 ? 'repeats'.padStart(9) : ''}`);
 if (part !== 'race') for (const { id } of views) {
   const of = (get) => (r) => { const v = r.views?.find((x) => x.id === id); return v && get(v); };
-  line(`${id}  card p50 ms`, of((v) => v.gpu?.p50)); line('   card p95 ms', of((v) => v.gpu?.p95)); line('   whole frame p50 ms', of((v) => v.whole?.p50)); line('   processor p50 ms', of((v) => v.cpu?.p50)); line('   frames per second', of((v) => v.fps), 1); line('   draws', of((v) => v.draws), 0); line('   triangles', of((v) => v.triangles), 0);
+  console.log(id); line('   card p50 ms', of((v) => v.gpu?.p50)); line('   card p95 ms', of((v) => v.gpu?.p95)); line('   whole frame p50 ms', of((v) => v.whole?.p50)); line('   processor p50 ms', of((v) => v.cpu?.p50)); line('   frames per second', of((v) => v.fps), 1); line('   draws', of((v) => v.draws), 0); line('   triangles', of((v) => v.triangles), 0);
 }
-if (part !== 'views') { line('race  frames per second', (r) => r.race?.fps, 1); line('   interval p95 ms', (r) => r.race?.interval?.p95); line('   interval p99 ms', (r) => r.race?.interval?.p99); line('   frames over 33 ms', (r) => r.race?.over33, 0); line('   card p50 ms', (r) => r.race?.gpu?.p50); line('   processor p50 ms', (r) => r.race?.cpu?.p50); line('   resolution kept %', (r) => r.race && r.race.ratio * 100, 0); }
-line('load  first picture ms', (r) => r.load?.firstPicture, 0); line('   complete ms', (r) => r.load?.complete, 0);
+if (part !== 'views') { console.log('race'); line('   frames per second', (r) => r.race?.fps, 1); line('   interval p95 ms', (r) => r.race?.interval?.p95); line('   interval p99 ms', (r) => r.race?.interval?.p99); line('   frames over 33 ms', (r) => r.race?.over33, 0); line('   card p50 ms', (r) => r.race?.gpu?.p50); line('   processor p50 ms', (r) => r.race?.cpu?.p50); line('   resolution kept %', (r) => r.race && r.race.ratio * 100, 0); }
+console.log('load'); line('   first picture ms', (r) => r.load?.firstPicture, 0); line('   complete ms', (r) => r.load?.complete, 0);
 console.log('build, code kB (gzip)'.padEnd(34) + games.map((g) => `${Math.round(g.build.code / 1000)} (${Math.round(g.build.codeGzip / 1000)})`.padStart(13)).join('  '));
 if (!gpu) console.log('Drawn in software: these numbers say nothing about a graphics card.');
 console.log(out);

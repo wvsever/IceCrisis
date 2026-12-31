@@ -21,6 +21,8 @@ if (wanted.some((w) => !MOMENTS.includes(w))) { console.error('The moments are '
 function host({ course, place }) {
   const { __sim: sim } = window, LINES = [[2, true, 3], [-4, true, 11], [5, false, 0], [-1, true, 18], [-6, false, 5], [3.5, true, 24], [0, false, 14]], NAMES = ['Siku', 'Aput', 'Miki', 'Ulva', 'Kallik', 'Tulok', 'Pim'];
   const track = sim.courseOf(course), post = [], me = { id: 1, name: 'Nanuq', color: 0, ready: false, online: true }, crew = NAMES.map((name, n) => ({ id: -1 - n, name, color: 7 - n, ready: true, online: true, computer: true })), grid = crew.map((c) => c.id); grid.splice(place, 0, 1);
+  // Other colours before the race, so that the game makes every boat again when it begins, with the same chance.
+  for (const p of [me, ...crew]) p.color = (p.color + 1) % 8;
   const say = (m) => post.push(JSON.stringify(m)); let phase = 'lobby', race = null, keys = [], line = null;
   const room = () => say({ t: 'room', phase, host: 1, computers: 7, course, players: [me, ...crew], results: [], grid }), state = (ack) => say({ t: 'state', tick: race.tick, ack, boats: race.boats.map(sim.pack), fish: race.fish, seed: race.seed, great: race.great, keys });
   const steer = (n, id) => { const [side, drift, rest] = LINES[-1 - id], now = race.tick + id * 23; if (now % 5 && keys[n] !== undefined) return keys[n]; const c = sim.decode(sim.autopilot(track, race.boats[n], side, drift)); return sim.encode(((now % 60) + 60) % 60 < rest ? Math.min(0, c.gas) : c.gas, c.wheel, c.space, c.boost); };
@@ -28,7 +30,7 @@ function host({ course, place }) {
     get race() { return race; }, get ready() { return me.ready; }, place,
     /** Hands over what was said since the last frame, as a network would: between two frames. */
     deliver() { for (const data of post.splice(0)) line.onmessage({ data }); },
-    start() { phase = 'race'; race = sim.newRace(track, 8, 1); keys = grid.map(() => sim.encode(0, 0)); room(); state(0); },
+    start() { for (const p of [me, ...crew]) p.color = (p.color + 7) % 8; phase = 'race'; race = sim.newRace(track, 8, 1); keys = grid.map(() => sim.encode(0, 0)); room(); state(0); },
   };
   window.WebSocket = class {
     static OPEN = 1; readyState = 0;
@@ -63,9 +65,10 @@ try {
   await page.evaluate(() => {
     const { __frames: f, __host: h, __sim: sim, iceRace } = window, { renderer } = iceRace, held = new Set(), seen = new Set(), key = (code, on) => { if (on === held.has(code)) return; if (on) held.add(code); else held.delete(code); dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, cancelable: true })); };
     f.held = true; document.activeElement?.blur();
-    // Spray and the like then fly the same way each time.
-    let s = 1; Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
+    // Spray and the like then fly the same way each time. Every frame begins its own row, as drawing uses some as well, and not the same number in each build.
+    let s = 1, frame = 0; Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
     const next = () => {
+      s = Math.imul(++frame, 0x9e3779b1);
       const p = iceRace.pilot, b = p?.race?.boats[p.mine];
       // Until it has been among the others it takes it a little easier, or it would be alone in front.
       if (b) { const easy = !seen.has('pack') && ((p.race.tick % 60) + 60) % 60 < 10, { gas, wheel, space, boost } = sim.decode(sim.autopilot(iceRace.course, b, 0, true)); key('KeyW', gas > 0 && !easy); key('KeyA', wheel < 0); key('KeyD', wheel > 0); key('Space', space); key('KeyE', boost); }
