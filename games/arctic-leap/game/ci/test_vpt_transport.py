@@ -1,7 +1,7 @@
 import copy
 import json
 import unittest
-from vpt_transport import sha, verify_transport, verify_provenance
+from vpt_transport import sha, verify_transport, verify_provenance, verify_rig_extension
 
 
 class TransportTests(unittest.TestCase):
@@ -253,6 +253,25 @@ class ProvenanceTests(unittest.TestCase):
         p['servedBuild'] = dict(schemaVersion=1, status='verified-before-delivery', buildInventorySha256=build_digest,
                                 responseCount=len(rows), responses=rows, responseLedgerSha256=digest(rows))
         self.assertEqual(self.verify()['schemaVersion'], 7)
+        # A current staged build includes the full backdrop inventory even
+        # when only some of those files are requested in this capture.
+        original = copy.deepcopy(self.receipt)
+        backdrop_files = [dict(path='backdrops/' + path, bytes=42, sha256='c'*64) for path in
+                          ['fjord-daylight.webp', 'fjord-overcast.webp', 'fjord-golden-hour.webp',
+                           'fjord-aurora.webp', 'fjord-land.png']]
+        packaged = models + backdrop_files
+        build_files = sorted(build_files + backdrop_files, key=lambda row: row['path'])
+        build_digest = digest(build_files)
+        self.receipt['build'].update(files=build_files, digest=build_digest)
+        self.receipt['settings']['model']['stage'] = p['model']['stage'] = 'DEV'
+        p['buildInventorySha256'] = p['servedBuild']['buildInventorySha256'] = build_digest
+        self.receipt['stageManifest'] = dict(assets={row['path']: row['sha256'] for row in packaged})
+        self.assertEqual(self.verify()['schemaVersion'], 7)
+        self.receipt['stageManifest']['assets'].pop('backdrops/fjord-land.png')
+        with self.assertRaisesRegex(ValueError, 'stage inventory'):
+            self.verify()
+        self.receipt = original
+        p = self.receipt['provenance']
         p['scenePlan']['ids'] = ['polar-bear-cub', 'arctic-fish']
         p['scenePlan']['sha256'] = digest(p['scenePlan']['ids'])
         with self.assertRaisesRegex(ValueError, 'scene roster'):
@@ -261,3 +280,29 @@ class ProvenanceTests(unittest.TestCase):
         self.receipt['assets']['digest'] = 'f'*64
         with self.assertRaisesRegex(ValueError, 'runtime inventory'):
             self.verify()
+
+
+class RigExtensionTests(unittest.TestCase):
+    def setUp(self):
+        names = ['idle', 'walk', 'run', 'crouch', 'launch', 'airborne', 'land', 'catch', 'swim', 'climb']
+        rig = dict(schemaVersion=1, skeletons=[dict(index=0, bones=[dict(name='root', parent=-1)])],
+                   meshBindings=[dict(index=0, skeleton=0)], shellSkeleton=0,
+                   clips=[dict(name=name, duration=1, tracks=1, targets=1, keys=2) for name in names])
+        self.frame = dict(bearProvenance=dict(instance=dict(rig=rig, meshes=[{}], animationClips=names)),
+                          animation=dict(schema=1, tick=0, clips=[dict(name=name, duration=1, time=0,
+                                          weight=int(i == 0)) for i, name in enumerate(names)]))
+        self.projection = dict(schemaVersion=1, status='decoded-rig-and-presented-clips-matched',
+                               skeletonCount=1, skinnedMeshCount=1, clipCount=len(names))
+    def test_valid(self):
+        verify_rig_extension(self.frame, self.projection, 0, 'coat')
+    def test_missing_projection(self):
+        with self.assertRaisesRegex(ValueError, 'projection mismatch'):
+            verify_rig_extension(self.frame, None, 0, 'coat')
+    def test_wrong_mixer(self):
+        self.frame['animation']['clips'][0]['weight'] = 0
+        with self.assertRaisesRegex(ValueError, 'mixer mismatch'):
+            verify_rig_extension(self.frame, self.projection, 0, 'coat')
+    def test_wrong_shell(self):
+        self.frame['bearProvenance']['instance']['rig']['shellSkeleton'] = 9
+        with self.assertRaisesRegex(ValueError, 'coat binding'):
+            verify_rig_extension(self.frame, self.projection, 0, 'coat')

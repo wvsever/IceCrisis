@@ -5,7 +5,7 @@ import { runVisualCapture } from './visual-capture';
 import type { CaptureSettings } from './visual-capture-contract';
 import { divergence } from './replay-contract';
 import { modelsFor } from '../src/assets/ids';
-import { ENV_CATALOGUE_VERSION, ENV_UNSUPPORTED, environmentSlice, planEnvironment } from './visual-capture-environment';
+import { ENV_CATALOGUE_VERSION, ENV_UNSUPPORTED, environmentSlice, planEnvironment, observeEnvironmentCase } from './visual-capture-environment';
 
 test('environmental visual capture: explicit bounded slice', async ({ browser, baseURL }, info) => {
   const slice = environmentSlice(environment.VPT_ENV_SLICE ?? 'landscape-daylight-low');
@@ -41,6 +41,9 @@ test('environmental visual capture: explicit bounded slice', async ({ browser, b
       return plan.tape;
     } });
   expect(result.captures.map(c => c.id).sort()).toEqual(plan.cases.map(c => c.id).sort());
+  const observedCourse = result.replayWitness.observedCourse;
+  const observations = new Map(result.captures.map(c => [c.id, observeEnvironmentCase(
+    plan.cases.find(item => item.id === c.id)!, observedCourse, c.frame.state)]));
   // Stable comparison identity: backend/quality/light variants are deliberately
   // separate. Never demand cross-backend pixel equality.
   const index = {
@@ -54,9 +57,12 @@ test('environmental visual capture: explicit bounded slice', async ({ browser, b
       camera: c.frame.camera, actualBackend: c.frame.graphics.backend,
       intendedTargets: plan.cases.find(item => item.id === c.id)!.targets,
       witness: plan.cases.find(item => item.id === c.id)!.witness ?? null,
+      observedWitness: observations.get(c.id) ?? null,
+      observationSource: 'captured-browser-course-and-checkpoint-state',
       visualDisposition: 'unreviewed',
     })), unsupported: ENV_UNSUPPORTED,
     limitations: ['Intended features may be occluded or absent; inspect original PNGs.',
+      'Observed witnesses derive from actual browser course and captured simulation state, not GPU visibility or effect activation.',
       'No cross-backend pixel equivalence, artistic acceptance or physical GPU performance claim.'],
   };
   await writeFile(join(out, 'environment-index.json'), JSON.stringify(index, null, 2), { flag: 'wx' });
