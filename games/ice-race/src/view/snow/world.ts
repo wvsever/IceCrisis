@@ -11,6 +11,8 @@ import { finished, SUN } from '../film.ts';
 import { SUNWARD } from '../frozen.ts';
 import type { Models } from '../models.ts';
 import { NOISE, slopeOf } from '../noise.ts';
+import { place, SKY_SCALE } from '../order.ts';
+import { drawScene } from '../picture.ts';
 import type { Landscape } from '../setting.ts';
 import { skyMaterial } from '../sky.ts';
 import { shadeEverything, show, Still, SunShadow } from '../still.ts';
@@ -41,7 +43,7 @@ export class SnowWorld {
   private async build(renderer: WebGPURenderer) {
     const { scene, course, sun } = this;
     scene.fogNode = finished(); SUNWARD.value.copy(SUN); shadeEverything(renderer);
-    this.sky = skyMaterial(renderer); this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = -1; scene.add(this.dome);
+    this.sky = skyMaterial(renderer); this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); place(this.sky.material, 'sky'); this.dome.scale.setScalar(SKY_SCALE); scene.add(this.dome);
     scene.environment = skyLight(renderer, this.dome.geometry as BufferGeometry); scene.environmentIntensity = 1.15; await breathe();
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.05;
     Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: NEAR, bottom: -NEAR, near: 1, far: 190 }); scene.add(sun, sun.target);
@@ -97,7 +99,7 @@ export class SnowWorld {
     camera.position.set(p.x, snow.height(p.x, p.z) + 2.3 + Math.sin(time * 0.09) * 0.3, p.z); camera.lookAt(q.x, snow.height(q.x, q.z) + 0.7, q.z);
   }
 
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { this.ground.render(renderer); this.powder.render(renderer); renderer.render(this.scene, camera); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { this.ground.render(renderer); this.powder.render(renderer); drawScene(renderer, this.scene, camera); }
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
     this.landscape.update(time, eye, height, falls, collapses, seconds); this.ground.update(time, eye, height); this.powder.update(time, seconds, eye, height); show(this.still);
     this.sky.time.value = time; this.dome.position.copy(eye);

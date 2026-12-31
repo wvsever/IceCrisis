@@ -237,5 +237,5 @@ let open: Picture | null = null;
 export function openPicture(renderer: WebGPURenderer) { FILM.open = true; open = new Picture(renderer); open.draw(new Scene(), new PerspectiveCamera()); }
 /** Another way of drawing takes over, without a last pass. */
 export function closePicture() { FILM.open = false; open = null; }
-/** The last pass, if there is one. */
-export const lastPass = () => open;
+/** Draws a scene as the picture that is seen, with the last pass if there is one. */
+export function drawScene(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera) { if (open) open.draw(scene, camera); else renderer.render(scene, camera); }

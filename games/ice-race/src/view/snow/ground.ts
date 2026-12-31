@@ -1,4 +1,5 @@
 import { ClampToEdgeWrapping, DataTexture, DataUtils, Group, HalfFloatType, LinearFilter, Mesh, RedFormat, Vector2, type Texture, type Vector3 } from 'three';
+import { place } from '../order.ts';
 import type { Node, WebGPURenderer } from 'three/webgpu';
 import { cameraProjectionMatrix, float, Fn, int, ivec2, max, mix, mod, normalWorldGeometry, positionGeometry, select, smoothstep, texture, textureLoad, uniform, varyingProperty, vec2, vec3, type positionLocal } from 'three/tsl';
 import { CELL, LAND, type Snow, type SnowCourse } from '../../sim/snow-course.ts';
@@ -30,6 +31,7 @@ export class SnowGround {
     const { snow } = course, lay = layOf(course), tracks = this.tracks = new Tracks(lay), { middle, eye } = this;
 
     const far = snowSurface(course, lay, tracks, normalWorldGeometry as unknown as Vec3, 'Snow');
+    place(far, 'ground');
     // Under the fine ground the land gives way, so the two never fight for the same place. Its points on the border stay, and the fine ground ends exactly there.
     // Only for the eye: shadows and the map of the sky see it whole, and they look without perspective.
     const own = positionGeometry, out = own.xz.sub(middle).abs(), under = select(max(out.x, out.y).lessThan(REACH - 0.1), 1, 0).mul((cameraProjectionMatrix as unknown as { element(n: number): Vec4 }).element(3).w.oneMinus());
@@ -62,7 +64,7 @@ export class SnowGround {
       slopes.assign(vec3(g.y.negate(), 1, g.z.negate())); return vec3(at.x, h.sub(sea), at.y);
     });
     const close = snowSurface(course, lay, tracks, slopes as unknown as Vec3, 'Snow near by');
-    close.positionNode = made() as unknown as typeof positionLocal;
+    place(close, 'ground'); close.positionNode = made() as unknown as typeof positionLocal;
     const fine = new Mesh(nearShape(), close); fine.receiveShadow = true; fine.frustumCulled = false; this.root.add(fine);
   }
 

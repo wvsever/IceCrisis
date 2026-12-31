@@ -18,6 +18,7 @@ import { BoatView, spreadNames } from './view/boat.ts';
 import { Shoal } from './view/fish.ts';
 import { loadModels, type Models } from './view/models.ts';
 import { MIRROR } from './view/mirror.ts';
+import { ORDER } from './view/order.ts';
 import { PICTURE } from './view/picture.ts';
 import { prepare } from './view/prepare.ts';
 import { openGraphics, type Graphics, type Requested } from './view/renderer.ts';
@@ -26,6 +27,8 @@ import { foamTexture, Spray } from './view/spray.ts';
 import type { Racer } from './view/snow/racer.ts';
 import type { ScooterView } from './view/snow/scooter.ts';
 import type { SnowWorld } from './view/snow/world.ts';
+import { KEPT } from './view/still.ts';
+import { inOne, TOGETHER } from './view/together.ts';
 import { distant, World } from './view/world.ts';
 
 type Room = Extract<FromServer, { t: 'room' }>;
@@ -107,6 +110,7 @@ const wish = query.get('backend'), requested: Requested = (query.has('debug') ||
 // To measure what the mirror image in the water costs.
 if ((query.has('debug') || captureMode) && query.get('mirror') === '0') MIRROR.on = false;
 if (query.has('debug') || captureMode) for (const part of Object.keys(PICTURE) as (keyof typeof PICTURE)[]) if (query.get(part) === '0') PICTURE[part] = false;
+if (query.has('debug') || captureMode) for (const [part, what] of [['order', ORDER], ['kept', KEPT], ['together', TOGETHER]] as const) if (query.has(part)) what.on = query.get(part) !== '0';
 const LOSSES = 'ice-race:graphics', MEMORY = 10 * 60_000;
 /** When the graphics card was lost in this tab, as far as that still matters. */
 function losses(): number[] { try { const v = JSON.parse(sessionStorage.getItem(LOSSES) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } }
@@ -305,7 +309,7 @@ function frame(stamp: number) {
   try {
     world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds);
     if (!stage.open) return;
-    world.draw(graphics.renderer, camera); frames++;
+    const { renderer } = graphics; inOne(renderer, () => world.draw(renderer, camera)); frames++;
   } catch (e) { console.error(e); return lost('The race could not be drawn.', true); }
   if (stage.shoal && !stage.drawn) { stage.drawn = drawn = true; ready(); }
 }
@@ -386,7 +390,7 @@ if (captureMode) {
       focus.copy(camera.position).lerp(new Vector3(...target), 0.5);
       const { renderer, canvas, backend, reason, gpu } = graphics, { world } = stage;
       world.update(time, camera.position, focus, canvas.height, seaOf(course, time * RATE), [], 0);
-      renderer.info.reset(); world.draw(renderer, camera); frames++;
+      renderer.info.reset(); inOne(renderer, () => world.draw(renderer, camera)); frames++;
       // The picture has to be read in the same task, before the browser clears it.
       const png = canvas.toDataURL('image/png'), { drawCalls: draws, triangles } = renderer.info.render;
       return { png, width: canvas.width, height: canvas.height, backend, requested, reason, gpu, draws, triangles, mirror: MIRROR.on && world.mirror ? { ...world.mirror.cost } : null };

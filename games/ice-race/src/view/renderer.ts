@@ -1,5 +1,6 @@
 import { LinearSRGBColorSpace, NoToneMapping, PCFShadowMap, setConsoleFunction } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
+import { inOrder } from './order.ts';
 import { closePicture, openPicture, PICTURE } from './picture.ts';
 
 export type Backend = 'webgpu' | 'webgl2';
@@ -39,7 +40,7 @@ setConsoleFunction((type: 'log' | 'warn' | 'error', message: string, ...more: un
 
 function finish(renderer: WebGPURenderer, gpu: string, gone: Promise<string> | null, release: () => void): Opened {
   // The materials or the last pass give finished colours (see film.ts), so the renderer has nothing left to do to them.
-  renderer.toneMapping = NoToneMapping; renderer.outputColorSpace = LinearSRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
+  renderer.toneMapping = NoToneMapping; renderer.outputColorSpace = LinearSRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; inOrder(renderer);
   let closed = false;
   const usual = renderer.onDeviceLost, lost = new Promise<string>((tell) => {
     const say = (why: string) => { if (!closed) tell(why); };
@@ -54,6 +55,11 @@ function finish(renderer: WebGPURenderer, gpu: string, gone: Promise<string> | n
   return { renderer, gpu, lost, fault, close() { if (closed) return; closed = true; void renderer.dispose().catch(() => {}).then(release); } };
 }
 
+/** What the game and three.js can make use of. A device only has what was asked for, so all of it that is there is asked for. */
+const EXTRAS = ['float32-filterable', 'float32-blendable', 'rg11b10ufloat-renderable', 'bgra8unorm-storage', 'texture-formats-tier1', 'shader-f16', 'subgroups', 'indirect-first-instance', 'texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc'];
+const LIMITS = ['maxStorageBuffersPerShaderStage', 'maxStorageTexturesPerShaderStage', 'maxSampledTexturesPerShaderStage', 'maxStorageBufferBindingSize', 'maxBufferSize', 'maxTextureDimension2D', 'maxComputeWorkgroupStorageSize', 'maxComputeInvocationsPerWorkgroup', 'maxComputeWorkgroupSizeX', 'maxComputeWorkgroupSizeY'] as const;
+const wishes = ({ features, limits }: GPUAdapter): GPUDeviceDescriptor => ({ requiredFeatures: EXTRAS.filter((f) => features.has(f)) as GPUFeatureName[], requiredLimits: Object.fromEntries(LIMITS.filter((l) => limits[l] !== undefined).map((l) => [l, limits[l]])) });
+
 async function openWebGPU(canvas: HTMLCanvasElement, software: boolean): Promise<Opened> {
   if (!isSecureContext) throw new Refusal('insecure-context');
   if (!navigator.gpu) throw new Refusal('api-unavailable');
@@ -65,7 +71,10 @@ async function openWebGPU(canvas: HTMLCanvasElement, software: boolean): Promise
     // Older browsers have this on the adapter itself.
     if (!software && (info.isFallbackAdapter || (adapter as { isFallbackAdapter?: boolean }).isFallbackAdapter)) throw new Refusal('software-adapter');
     if (late) throw new Refusal('timed-out');
-    device = await adapter.requestDevice().catch((e: unknown) => { throw new Refusal('device-unavailable', e); });
+    device = await adapter.requestDevice(wishes(adapter)).catch(async (e: unknown) => {
+      // An adapter may promise more than it gives, and is used up by the attempt.
+      console.info('WebGPU without extras:', e); return (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))!.requestDevice();
+    }).catch((e: unknown) => { throw new Refusal('device-unavailable', e); });
     if (late) { device.destroy(); throw new Refusal('timed-out'); }
     const gone = device.lost.then((i) => `WebGPU: ${i.reason}: ${i.message}`), renderer = new WebGPURenderer({ canvas, device, antialias: !PICTURE.picture, alpha: false, powerPreference: 'high-performance' });
     await Promise.race([renderer.init(), gone.then(() => { throw new Refusal('device-lost'); })]);
