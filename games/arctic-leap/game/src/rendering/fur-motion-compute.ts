@@ -1,6 +1,6 @@
 import { Vector2, Vector4 } from 'three';
 import { StorageBufferAttribute, type Node } from 'three/webgpu';
-import { Fn, instanceIndex, storage, uint, uniform, vec4, min, length, max } from 'three/tsl';
+import { Fn, instanceIndex, storage, uint, uniform, vec4, min, length, max, float } from 'three/tsl';
 import { DT } from '../simulation/constants';
 import { FUR_MOTION_LIMIT, type FurMotionForcing, type FurMotionSnapshot } from './fur-motion';
 import type { NativeCompute } from './native-compute';
@@ -31,7 +31,7 @@ export class NativeFurGuides {
     if (data.length !== 16 || !data.every(Number.isFinite)) throw new RangeError('Invalid guide state');
     this.attribute = new StorageBufferAttribute(data, 4);
     const values = this.values = storage(this.attribute, 'vec4', 4);
-    const bound = (v: Vec2, limit: number) => v.mul(min(1, max(length(v), 1e-8).reciprocal().mul(limit)));
+    const bound = (v: Vec2, limit: number) => v.mul(min(1, float(limit).div(max(length(v), 1e-8))));
     const kernel = Fn(() => {
       const i = instanceIndex;
       const prior = values.element(i).toVar();
