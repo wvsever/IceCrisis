@@ -1,0 +1,75 @@
+name: Arctic Leap FR2-01 integrated Frost torso and coat review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/development/assets/polar-bear-cub/fr2-01-torso-coat-integration-v1/**'
+      - '.github/workflows/arctic-leap-fr2-01-torso-coat-integration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-fr2-01-torso-coat-integration-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  BLENDER_VERSION: '4.5.14'
+  BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+  PYTHONDONTWRITEBYTECODE: '1'
+  OPENBLAS_NUM_THREADS: '1'
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Acquire pinned Blender
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          install_root="$(mktemp -d "$RUNNER_TEMP/fr201-blender.XXXXXXXX")"
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
+          echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
+      - name: Test integrated torso and coat profiles
+        run: |
+          set -euo pipefail
+          python3 games/arctic-leap/development/assets/polar-bear-cub/fr2-01-torso-coat-integration-v1/test_torso_coat_review.py
+          "$BLENDER_DIR/blender" -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 -P games/arctic-leap/development/assets/polar-bear-cub/pb-02/torso-v3/test_torso_refinement.py
+          "$BLENDER_DIR/blender" -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 -P games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-winding-v5/test_winding.py
+          "$BLENDER_DIR/blender" -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 -P games/arctic-leap/development/assets/polar-bear-cub/pb-09/atlas-coverage-v1/test_atlas_coverage_profile.py
+      - name: Generate matched Frost source/runtime drafts
+        run: |
+          set -euo pipefail
+          for variant in coat-control torso-winding-only torso-coat; do
+            "$BLENDER_DIR/blender" -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 -P games/arctic-leap/development/assets/polar-bear-cub/fr2-01-torso-coat-integration-v1/torso_coat_review.py -- --head "$HEAD_SHA" --variant "$variant" --out "$RUNNER_TEMP/fr2-01-torso-coat/$variant"
+          done
+      - name: Validate source export and compatibility
+        run: |
+          set -euo pipefail
+          npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+          python3 games/arctic-leap/development/assets/polar-bear-cub/fr2-01-torso-coat-integration-v1/torso_coat_review.py --head "$HEAD_SHA" --out "$RUNNER_TEMP/fr2-01-torso-coat" --blender "$BLENDER_DIR/blender"
+      - name: Derive and verify integrated torso runtime LODs
+        run: |
+          set -euo pipefail
+          npm ci --prefix games/arctic-leap/game --ignore-scripts --no-audit --no-fund
+          root="$RUNNER_TEMP/fr2-01-torso-coat"
+          rev="$(jq -er '.revision' "$root/torso-coat/qualification.json")"
+          [[ "$rev" =~ ^[a-f0-9]{64}$ ]]
+          node games/arctic-leap/factory/derive_lods.cjs "$root/torso-coat/$rev" "$root/torso-coat-levels"
+          node games/arctic-leap/factory/derive_lods.cjs verify "$root/torso-coat/$rev" "$root/torso-coat-levels"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arctic-fr2-01-torso-coat-integration-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/fr2-01-torso-coat
+          if-no-files-found: error
+          retention-days: 30
