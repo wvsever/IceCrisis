@@ -1,6 +1,6 @@
 # AF-R01: Move the 3D Factory out of Arctic Leap
 
-**State.** Steps 0 to 4b merged, the code is in `3d-factory/`. Left: step 7 of the [plan](../../../3d-factory/docs/extraction-plan.md#steps), after AF-R03 and AF-R04.
+**State.** Done: all steps are merged, and the code is in `3d-factory/`.
 
 **Objective.** The code of the 3D Factory lives in `3d-factory/`, no game or other factory depends on its old place, and no asset has changed.
 
@@ -46,7 +46,7 @@ Not yours:
 
 - The factory imports nothing from a game
 - The Arctic Factory gets Blender without Arctic Leap
-- Only forwarding files and frozen records name the old path
+- Only frozen records and the scripts they refer to name the old path
 
 **Existing work.** Existing PB, FR2 and PERF work goes on in the development lane. Agents there are told before step 4. Release issues [#60](https://github.com/wvsever/IceCrisis/issues/60), [#64](https://github.com/wvsever/IceCrisis/issues/64), [#65](https://github.com/wvsever/IceCrisis/issues/65), [#66](https://github.com/wvsever/IceCrisis/issues/66), [#67](https://github.com/wvsever/IceCrisis/issues/67), [#70](https://github.com/wvsever/IceCrisis/issues/70) stay parked.
 

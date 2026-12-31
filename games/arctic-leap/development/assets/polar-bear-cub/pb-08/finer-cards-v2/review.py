@@ -8,7 +8,7 @@ HERE = Path(__file__).resolve().parent
 PROJECT = next(p for p in HERE.parents if p.name == "arctic-leap")
 V1 = HERE.parent/"groom-review-v1"
 sys.path.insert(0,str(V1))
-sys.path.insert(0,str(PROJECT/"factory/producer"))
+sys.path.insert(0,str(PROJECT.parents[1]/"3d-factory/producer"))
 # Blender -P does not automatically add the script directory to sys.path.
 sys.path.insert(0,str(HERE))
 from card_profile import wrap
@@ -38,6 +38,8 @@ def main():
     import bear_coat
     import build_review
     bear_coat.card_rows = wrap(bear_coat.card_rows)
+    # That script is kept as it was run, with the old place of the factory.
+    build_review.PRODUCER = PROJECT.parents[1]/"3d-factory/producer"
     build_review.main()
     path = args.out/"report.json"
     report = json.loads(path.read_text())

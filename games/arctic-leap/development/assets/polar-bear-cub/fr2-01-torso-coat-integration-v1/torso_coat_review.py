@@ -10,7 +10,8 @@ LANE = HERE.parent
 COAT = LANE / "fr2-01-coat-integration-v1"
 TORSO = LANE / "pb-02/torso-v3/torso_refinement.py"
 MEASURE = LANE / "pb-02/torso-v3-review-v1"
-sys.path[:0] = [str(COAT), str(TORSO.parent), str(LANE / "pb-02/torso-v2"), str(MEASURE)]
+FACTORY = LANE.parents[4] / "3d-factory"
+sys.path[:0] = [str(FACTORY), str(FACTORY / "producer"), str(COAT), str(TORSO.parent), str(LANE / "pb-02/torso-v2"), str(MEASURE)]
 import review as coat
 import pb11_assemble as assembly
 

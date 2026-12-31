@@ -1,7 +1,7 @@
 'use strict';
 // Review-only audit of existing shared-vertex Factory LODs, no new simplifier.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');
-const factory=path.resolve(__dirname,'../../../../../factory');
+const factory=path.resolve(__dirname,'../../../../../../../3d-factory');
 const {parseGlb}=require(path.join(factory,'validate.cjs'));
 const {modelAt,unpack}=require(path.join(factory,'derive_lods.cjs'));
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');

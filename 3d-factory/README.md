@@ -2,7 +2,7 @@
 
 Makes characters, animals and carried objects for all games: meshes, rigs, clips, fur and their materials, with Blender and without outside images or models.
 
-The code came from `games/arctic-leap/factory/` with [AF-R01](../docs/programme/statements/AF-R01.md). Only [forwarding files](../games/arctic-leap/factory/README.md) are left there. Models, revisions and evidence of Arctic Leap stay in its folder.
+The code came from `games/arctic-leap/factory/` with [AF-R01](../docs/programme/statements/AF-R01.md). Models, revisions and evidence of Arctic Leap stay in its folder.
 
 ```sh
 npm --prefix 3d-factory install --ignore-scripts --no-audit --no-fund --package-lock=false

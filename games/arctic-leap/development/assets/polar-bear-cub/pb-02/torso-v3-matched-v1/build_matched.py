@@ -8,7 +8,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 PROJECT = next(p for p in HERE.parents if p.name == "arctic-leap")
 OVERLAY = HERE.parent / "torso-v3/torso_refinement.py"
-sys.path[:0] = [str(PROJECT / "factory"), str(HERE.parent / "torso-v2"),
+sys.path[:0] = [str(PROJECT.parents[1] / "3d-factory"), str(HERE.parent / "torso-v2"),
                 str(OVERLAY.parent)]
 import pb11_assemble as assembly
 

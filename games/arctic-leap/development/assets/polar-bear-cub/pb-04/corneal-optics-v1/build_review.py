@@ -13,7 +13,7 @@ from mathutils import Vector
 HERE = Path(__file__).resolve().parent
 PROJECT = next(p for p in HERE.parents if p.name == "arctic-leap")
 REPO = PROJECT.parents[1]
-sys.path[:0] = [str(HERE), str(PROJECT / "factory" / "producer")]
+sys.path[:0] = [str(HERE), str(PROJECT.parents[1] / "3d-factory" / "producer")]
 import bear_face
 import bear_rig
 import optics

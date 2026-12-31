@@ -14,7 +14,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 REPO = next(p for p in HERE.parents if (p / ".git").exists())
-sys.path.insert(0,str(REPO/"games/arctic-leap/factory/producer"))
+sys.path.insert(0,str(REPO/"3d-factory/producer"))
 import bear
 import bear_rig
 import blender_io

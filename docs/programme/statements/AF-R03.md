@@ -14,7 +14,7 @@
 Read:
 
 - [Factories](../../architecture/factories.md)
-- `games/arctic-leap/factory/manifest.json`, `docs/owner-approved-models.md`
+- `3d-factory/manifest.json`, `docs/owner-approved-models.md`
 - `arctic-factory/contracts/`
 - `games/last-ice/public/CREDITS.md`
 

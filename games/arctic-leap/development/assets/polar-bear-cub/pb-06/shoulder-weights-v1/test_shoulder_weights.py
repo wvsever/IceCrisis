@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 from shoulder_weights import correct, correction_strength
 
-PRODUCER = Path(__file__).resolve().parents[5] / "factory" / "producer"
+PRODUCER = Path(__file__).resolve().parents[7] / "3d-factory" / "producer"
 sys.path.insert(0, str(PRODUCER))
 from bear_rig import skeleton
 from rig import limit
