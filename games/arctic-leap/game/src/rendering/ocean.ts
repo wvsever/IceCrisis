@@ -1,11 +1,11 @@
-import { BufferAttribute, BufferGeometry, DataTexture, Frustum, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, RepeatWrapping, ShaderMaterial, Sphere, Vector3, Vector4, WebGLRenderTarget, type Object3D, type Scene, type WebGLRenderer } from 'three';
+import { BufferAttribute, BufferGeometry, DataTexture, Frustum, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, RepeatWrapping, ShaderMaterial, Sphere, Vector3, Vector4, WebGLRenderTarget, type Object3D, type Scene, type WebGLRenderer } from 'three';
 import type { Course, FloePose } from '../simulation/course';
 import { createRandom, type Vec3 } from '../simulation/math';
 import { FLOE_MODELS, ICE_EDGE } from '../simulation/shapes';
 import type { Quality } from './quality';
 import { AURORA_GLSL } from './aurora';
 import { DAYLIGHT, dimmed, type LightProfile, type Radiance } from './light';
-import { clipAt } from './mirror-clip';
+import { clipBelow } from '../../../../../arctic-engine/water/mirror-camera.ts';
 import { GLITTER, MOON_PATH, OCEAN } from './ocean-palette';
 import { nightDefines, skyGlsl } from './sky';
 
@@ -321,7 +321,6 @@ export class Ocean {
   readonly mirror: WebGLRenderTarget | null;
   private readonly mirrorCamera = new PerspectiveCamera();
   private readonly mirrorMatrix = new Matrix4();
-  private readonly above = new Plane(new Vector3(0, 1, 0), -0.01);
   private readonly target = new Vector3();
 
   constructor(course: Course, private readonly quality: Quality, light: LightProfile = DAYLIGHT) {
@@ -383,7 +382,7 @@ export class Ocean {
     eye.updateMatrixWorld();
     eye.projectionMatrix.copy(camera.projectionMatrix);
     this.mirrorMatrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
-    clipAt(eye, this.above);
+    clipBelow(eye, 0.01);
 
     const shown = [this.mesh, ...hidden].filter((o) => o.visible);
     for (const o of shown) o.visible = false;

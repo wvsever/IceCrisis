@@ -2,22 +2,15 @@
  * Spray that lives on the graphics card. Each frame hands over a short list of jets; one program makes their drops, one moves all drops
  * that are left, and two draw them. Nothing here goes through the drops one by one on the processor.
  */
-import { BufferAttribute, DoubleSide, InstancedBufferGeometry, Matrix4, Mesh, Vector3, Vector4 } from 'three';
+import { BufferAttribute, type DepthTexture, DoubleSide, InstancedBufferGeometry, Matrix4, Mesh, type Texture, Vector3, Vector4 } from 'three';
 import { NodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
 import {
   cameraPosition, cameraProjectionMatrix, cos, cross, exp, float, floor, Fn, hash, If, instancedArray, instanceIndex, length, Loop, max, mix, normalize, positionGeometry, positionView, positionWorld, select, sin, smoothstep, sqrt,
   texture, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, viewportSize,
 } from 'three/tsl';
-import { shownOf } from '../../../../arctic-engine/picture/film.ts';
-import { CRUMB, DROP, MIST, SHEET, WIND, type Jet } from './jets.ts';
-import { SHARP, type Sea } from '../../../../arctic-engine/sim/sea.ts';
-import { SLOPES } from './slopes.ts';
-import { SEA_TIME } from './ocean.ts';
-import { NOW } from '../../../../arctic-engine/sky/light.ts';
-import { litDrop, SHADE } from '../../../../arctic-engine/effects/particles.ts';
-import { pictureOf } from '../../../../arctic-engine/picture/picture.ts';
-import type { Still } from './still.ts';
-import { swell } from './swell.ts';
+import type { Releasable } from '../contracts/memory.ts';
+import { CRUMB, DROP, MIST, SHEET, type DropWorld, type Jet } from './jets.ts';
+import { SHARP, type Sea } from '../sim/sea.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>;
 /** Places for small drops and bits of ice, and for the wide pieces: sheets and mist. */
@@ -30,6 +23,15 @@ const STEP = 1 / 60, MOST = 5;
 const TRAINS = 6;
 /** So many drops one after the other leave together and make a string. */
 const STRING = 12;
+
+export interface SprayWorld extends DropWorld {
+  /** Seconds, the same that the waves have. */ time: Float;
+  /** Noise that tears the sheets apart. */ torn: Texture;
+  /** Height of waves that are not among the trains of the sea, as those of falling ice. */ waves?(p: Node<'vec2'>): Float;
+  /** How many metres before the camera the next solid thing behind this point is, where the picture knows it. */ behind?(): Float | null | undefined;
+}
+/** A map of the shadows of what stands still, and what takes a place in the world into it. */
+export interface Shadows { map: DepthTexture; /** The place comes out as 0 to 1 in x, and 0 to `high` in y. */ matrix: Matrix4; high: number }
 
 /** Places in a ring: the oldest are given away again. What is between `tail` and `head` may still be in the air. */
 export class Ring {
@@ -50,21 +52,21 @@ export class Ring {
   private drop() { const n = this.counts[this.first]!; this.first = (this.first + 1) % 1024; this.live.value -= n; this.tail.value = (this.tail.value + n) % this.size; }
 }
 
-export class Drops {
+export class Drops implements Releasable {
   readonly meshes: Mesh<InstancedBufferGeometry, NodeMaterial>[];
   private readonly renderer: WebGPURenderer;
   private readonly list = Array.from({ length: JETS * ROWS }, () => new Vector4());
   private readonly fine = new Ring(FINE); private readonly wide = new Ring(WIDE);
   private readonly rest = uniform(0); private readonly steps = uniform(0, 'uint'); private readonly time = uniform(0); private readonly turn = uniform(0, 'uint'); private readonly jets = uniform(0, 'uint'); private readonly seconds = uniform(0);
   private readonly make; private readonly move; private readonly water: (p: Node<'vec2'>, open: Float) => Float;
-  /** The map of the shadows of all that stands still, for the course that is shown. */
-  private readonly shadows; private readonly sunward = uniform(new Matrix4());
+  /** The map of the shadows of all that stands still, for the place that is shown. */
+  private readonly shadows; private readonly sunward = uniform(new Matrix4()); private readonly high = uniform(1);
   private readonly trains = Array.from({ length: TRAINS }, () => new Vector4()); private readonly phases = Array.from({ length: TRAINS }, () => new Vector4());
   private readonly eyeMoves = uniform(new Vector3()); private readonly eye = new Vector3();
   private count = 0; private born = 0; private due = 0; private now = 0;
 
-  constructor(renderer: WebGPURenderer, still: Still) {
-    this.renderer = renderer; this.shadows = texture(still.shadows.depthTexture!);
+  constructor(renderer: WebGPURenderer, shadows: Shadows, world: SprayWorld) {
+    this.renderer = renderer; this.shadows = texture(shadows.map); const { wind } = world;
     // Place and seconds left; speed and size; kind with a chance as its fraction, seconds in all, how open the water is (below zero: there is none), and its height.
     const place = instancedArray(FINE + WIDE, 'vec4'), speed = instancedArray(FINE + WIDE, 'vec4'), kind = instancedArray(FINE + WIDE, 'vec4'), list = uniformArray<'vec4'>(this.list, 'vec4');
     const { fine, wide } = this;
@@ -72,8 +74,8 @@ export class Drops {
     const trains = uniformArray<'vec4'>(this.trains, 'vec4'), phases = uniformArray<'vec4'>(this.phases, 'vec4');
     this.water = (p, open) => {
       const h = float(0).toVar();
-      Loop(TRAINS, ({ i }) => { const t = trains.element(i), c = cos(p.x.mul(t.y).add(p.y.mul(t.z)).sub(SEA_TIME.mul(t.w)).add(phases.element(i).x)).toVar(); h.addAssign(c.add(c.mul(c).mul(2).sub(1).mul(SHARP)).mul(t.x)); });
-      return h.mul(open).add((swell(p, float(9)) as unknown as Vec3).x) as Float;
+      Loop(TRAINS, ({ i }) => { const t = trains.element(i), c = cos(p.x.mul(t.y).add(p.y.mul(t.z)).sub(world.time.mul(t.w)).add(phases.element(i).x)).toVar(); h.addAssign(c.add(c.mul(c).mul(2).sub(1).mul(SHARP)).mul(t.x)); });
+      const more = world.waves?.(p); return (more ? h.mul(open).add(more) : h.mul(open)) as Float;
     };
 
     this.make = Fn(() => {
@@ -106,7 +108,7 @@ export class Drops {
         // Fine drops soon go with the air, heavy ones do not feel it.
         const drag = exp(select(mist, 1.7, select(sheet, 1.5, select(crumb, 0.05, float(0.02).div(v.w.add(0.02)).add(0.25)))).mul(-STEP)).toVar(), fall = select(mist, 0.35, select(sheet, 7, 9.8)), grow = select(mist, 0.75, select(sheet, 0.9, 0));
         Loop(this.steps, () => {
-          const q = p.xyz.mul(0.7).add(this.time), air = vec3(WIND[0], 0.1, WIND[1]).add(vec3(sin(q.z.add(q.y)), sin(q.x.mul(1.3)).mul(0.5), sin(q.x.sub(q.y))).mul(0.7)).mul(select(mist, 1, 0.4));
+          const q = p.xyz.mul(0.7).add(this.time), air = vec3(wind[0], 0.1, wind[1]).add(vec3(sin(q.z.add(q.y)), sin(q.x.mul(1.3)).mul(0.5), sin(q.x.sub(q.y))).mul(0.7)).mul(select(mist, 1, 0.4));
           v.xyz.assign(mix(air, v.xyz, drag).sub(vec3(0, fall.mul(STEP), 0))); p.assign(p.add(vec4(v.xyz.mul(STEP), -STEP))); v.w.addAssign(grow.mul(STEP));
         });
         // The water goes up and down under them: the same waves as those of the sea and of falling ice, see `swell` in the rules.
@@ -132,15 +134,15 @@ export class Drops {
         // Thinner than a point it becomes fainter, not wider. A drop close by is clear water and no white grain, and what is right before the eye is left out.
         const much = broad ? select(first, smoothstep(0, 0.6, left).mul(0.6), smoothstep(0, 0.75, left).mul(smoothstep(0.8, 1, left).oneMinus()).mul(0.2)) : smoothstep(0, 0.3, left).mul(0.85);
         const seen = much.mul(size.div(across)).mul(smoothstep(broad ? 3 : 2, broad ? 9 : 6.5, far)).mul(broad ? 1 : select(first, 1, smoothstep(2, 9, across.div(point)).mul(0.65).oneMinus())).toVar();
-        look.assign(vec4(seen, select(first, 1, 0), k.x.sub(what), left)); sunny.assign(litDrop(ahead)); shadow.assign(this.sunward.mul(vec4(at, 1)).xyz); foot.assign(vec2(k.w, across.mul(0.8).add(0.03)));
+        look.assign(vec4(seen, select(first, 1, 0), k.x.sub(what), left)); sunny.assign(world.lit(ahead)); shadow.assign(this.sunward.mul(vec4(at, 1)).xyz); foot.assign(vec2(k.w, across.mul(0.8).add(0.03)));
         return at.add(on.mul(q.x.mul(long)).add(side.mul(q.y.mul(across))).mul(select(p.w.greaterThan(0).and(seen.greaterThan(0.004)), 1, 0)));
       })();
       m.colorNode = Fn(() => {
-        const open = shadow.x.greaterThan(0.002).and(shadow.x.lessThan(0.998)).and(shadow.y.greaterThan(0.002)).and(shadow.y.lessThan(0.748)), sun = select(open, this.shadows.sample(shadow.xy).compare(shadow.z.sub(0.00006)) as unknown as Float, 1);
+        const open = shadow.x.greaterThan(0.002).and(shadow.x.lessThan(0.998)).and(shadow.y.greaterThan(0.002)).and(shadow.y.lessThan(this.high.sub(0.002))), sun = select(open, this.shadows.sample(shadow.xy).compare(shadow.z.sub(0.00006)) as unknown as Float, 1);
         const alpha = float(0).toVar(), thin = float(0).toVar();
         if (broad) {
           // Torn along the flight: holes open and grow until only strings are left. Mist has the same picture, soft and large.
-          const sheet = look.y.greaterThan(0.5), n = texture(SLOPES, vec2(q.x.mul(select(sheet, 0.06, 0.05)).add(look.z.mul(17)), q.y.mul(select(sheet, 0.2, 0.05)).add(look.z.mul(5.3)))).r.toVar(), r = q.dot(q).toVar(), edge = smoothstep(0.1, 1, r).oneMinus().toVar();
+          const sheet = look.y.greaterThan(0.5), n = texture(world.torn, vec2(q.x.mul(select(sheet, 0.06, 0.05)).add(look.z.mul(17)), q.y.mul(select(sheet, 0.2, 0.05)).add(look.z.mul(5.3)))).r.toVar(), r = q.dot(q).toVar(), edge = smoothstep(0.1, 1, r).oneMinus().toVar();
           const torn = n.add(edge.mul(0.45)).sub(mix(0.95, 0.62, look.w)).toVar();
           alpha.assign(select(sheet, smoothstep(0, 0.24, torn).mul(edge), edge.mul(edge).mul(smoothstep(0.2, 0.75, n).mul(0.8).add(0.2)))); thin.assign(select(sheet, smoothstep(0, 0.3, torn).oneMinus(), 0.6));
         } else {
@@ -151,10 +153,10 @@ export class Drops {
           alpha.assign(select(look.y.greaterThan(0.5), chip, drop)); thin.assign(select(look.y.greaterThan(0.5), smoothstep(-0.1, 0.05, q.x.mul(sin(turn.mul(3))).add(q.y.mul(cos(turn.mul(3))))).sub(0.9), drop.oneMinus()));
         }
         // Mist gets thinner towards what stands in it, so a hull cuts no line in it.
-        const behind = broad ? pictureOf(renderer)?.before() : null; if (behind) alpha.mulAssign(smoothstep(0, foot.y.mul(1.2), behind.add(positionView.z)));
+        const behind = broad ? world.behind?.() : null; if (behind) alpha.mulAssign(smoothstep(0, foot.y.mul(1.2), behind.add(positionView.z)));
         // It comes out of the water without a line.
-        const soft = smoothstep(0, foot.y, positionWorld.y.sub(foot.x)), light = vec3(...SHADE).add(sunny.mul(sun)).mul(thin.mul(0.35).add(look.z.mul(0.4)).add(0.65));
-        return vec4(shownOf(light as unknown as Vec3).mul(NOW.air), alpha.mul(look.x).mul(soft));
+        const soft = smoothstep(0, foot.y, positionWorld.y.sub(foot.x)), light = vec3(...world.shade).add(sunny.mul(sun)).mul(thin.mul(0.35).add(look.z.mul(0.4)).add(0.65));
+        return vec4(world.shown(light as unknown as Vec3), alpha.mul(look.x).mul(soft));
       })();
       const g = new InstancedBufferGeometry(); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3)); g.instanceCount = 0; m.side = DoubleSide;
       const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.userData.mirrored = false; mesh.userData.moves = true; return mesh;
@@ -164,10 +166,10 @@ export class Drops {
     renderer.compute([this.make, this.move]);
   }
 
-  /** Another course is shown, with other shadows and other waves. */
-  under(still: Still, sea?: Sea) {
+  /** Another place is shown, with other shadows and other waves. */
+  under(shadows: Shadows, sea?: Sea) {
     this.trains.forEach((t, n) => { const w = sea?.waves[n]; t.set(w?.a ?? 0, w?.kx ?? 0, w?.kz ?? 0, w?.w ?? 0); this.phases[n]!.x = w?.phase ?? 0; });
-    this.shadows.value = still.shadows.depthTexture!; this.sunward.value.copy(still.aim(this.renderer)[0]);
+    this.shadows.value = shadows.map; this.sunward.value.copy(shadows.matrix); this.high.value = shadows.high;
   }
 
   add(j: Jet, count: number, level: number, open: number) {
@@ -179,7 +181,7 @@ export class Drops {
   }
 
   update(seconds: number, eye: Vector3) {
-    // Smoothed, as the camera shakes; a jump to another boat is no speed.
+    // Smoothed, as the camera shakes; a jump to another place is no speed.
     if (seconds > 0) { const v = this.eyeMoves.value, to = this.eye.sub(eye).divideScalar(-seconds); if (to.length() > 70) v.set(0, 0, 0); else v.lerp(to, 1 - Math.exp(-12 * seconds)); this.eye.copy(eye); }
     this.now += seconds; this.due = Math.min(this.due + seconds, STEP * (MOST + 1)); const steps = Math.min(MOST, Math.floor(this.due / STEP + 1e-6)); this.due -= steps * STEP;
     this.fine.sweep(this.now); this.wide.sweep(this.now);
@@ -189,4 +191,5 @@ export class Drops {
     if (live && steps) { this.move.count = live; this.renderer.compute(this.move); }
     this.meshes[0]!.geometry.instanceCount = this.wide.live.value; this.meshes[1]!.geometry.instanceCount = this.fine.live.value; this.count = this.born = 0;
   }
+  dispose() { this.make.dispose(); this.move.dispose(); for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); m.removeFromParent(); } }
 }

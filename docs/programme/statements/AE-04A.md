@@ -1,6 +1,6 @@
 # AE-04A: Water, reflections, foam and spray
 
-**State.** Under way: surface, mirrors, live water and the sea of the games on foot are in the engine. Foam and spray of Ice Race are next.
+**State.** Under way: surface, mirrors, live water, the sea of the games on foot, and the open sea, foam and spray of Ice Race are in the engine. Next is one material for both.
 
 **Objective.** Water that several games share, from calm fjord to storm, with waves that agree with the rules.
 
