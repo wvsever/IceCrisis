@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "kind": "qualification",
+  "subject": {
+    "assetId": "arctic-fish",
+    "revision": "61719081c0e12d31ababf42f518dd046dcb277be6064dd35146611f81cb147f2",
+    "contentSha256": "61719081c0e12d31ababf42f518dd046dcb277be6064dd35146611f81cb147f2"
+  },
+  "checks": [
+    {
+      "name": "structure",
+      "status": "passed",
+      "method": "Fixture",
+      "result": "Fixture"
+    }
+  ],
+  "review": {
+    "reviewer": "Fixture",
+    "sameAccount": true,
+    "reviewedOn": "2026-12-31",
+    "verdict": "ready-for-test",
+    "findings": [
+      "Fixture"
+    ]
+  }
+}

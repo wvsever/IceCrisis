@@ -18,10 +18,10 @@ test('every file of the approved register is in the index with the same hash and
   const index = readIndex(), rows = readFileSync(join(ROOT, REGISTER), 'utf8').split('\n').filter((l) => /^\| `/.test(l)).map((l) => [...l.matchAll(/`([^`]+)`/g)].map((m) => m[1]));
   assert.equal(rows.length, 13);
   for (const [name, hash, revision = null] of rows) {
-    const approved = find(index, name.split('.')[0]).revisions.filter((r) => r.ownerApproved);
+    const approved = find(index, name.split('.')[0]).revisions.filter((r) => r.ownerApproved && r.source === REGISTER);
     assert.deepEqual(approved.map((r) => [r.revision, r.files[0].path.split('/').pop(), r.files[0].sha256]), [[revision, name, hash]]);
   }
-  assert.equal(index.assets.flatMap((a) => a.revisions).filter((r) => r.ownerApproved).length, rows.length);
+  assert.equal(index.assets.flatMap((a) => a.revisions).filter((r) => r.ownerApproved && r.source === REGISTER).length, rows.length);
 });
 
 test('a changed byte in an approved or a development model is refused', () => {
@@ -52,6 +52,14 @@ test('the assets of Last Ice are listed with licence and origin', () => {
   assert.deepEqual([count('material'), count('light'), count('model')], [14, 2, 27]);
   for (const { id, revisions: [r] } of own) assert.ok(r.licence === 'CC0 1.0' && /^https:\/\/(ambientcg|polyhaven)\.com\/a\//.test(r.origin) && r.files.length === (id.includes('/photos/') ? 3 : 1), id);
   assert.throws(() => withChange('games/last-ice/public/CREDITS.md', (d) => d.toString().replace(/^\| `props\/rack.*\n/m, '')), /props\/rack\.glb: not in/);
+});
+
+test('the registry of stages shows up, and a revoked nomination or revision leaves', () => {
+  const REGISTRY = 'arctic-factory/contracts/registry.json', fish = find(readIndex(), 'arctic-fish'), { TST } = fish.stages, date = { reason: 'test', revokedOn: '2026-12-31' };
+  assert.ok(TST); assert.equal(fish.revisions.find((r) => r.revision === TST).stage, 'TST'); assert.equal(find(readIndex(), 'arctic-engine/core').kind, 'engine-module');
+  const revoke = (make) => find(withChange(REGISTRY, (d) => { const registry = JSON.parse(d); registry.revocations.push({ ...make(registry), ...date }); return JSON.stringify(registry); }), 'arctic-fish');
+  assert.deepEqual(revoke((r) => ({ type: 'stage-receipt', receiptId: r.stageReceipts.find((s) => s.subject.assetId === 'arctic-fish').receiptId })).stages, { DEV: TST, TST: null, PRD: null });
+  assert.equal(revoke(() => ({ type: 'revision', assetId: 'arctic-fish', revision: TST })).revisions.length, 1);
 });
 
 test('an unknown ID is an error', () => assert.throws(() => find(readIndex(), 'walrus'), /walrus: not in the catalogue/));
