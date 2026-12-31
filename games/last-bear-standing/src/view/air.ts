@@ -3,7 +3,7 @@ import { Vector3 } from 'three';
 import { cameraPosition, exp, length, mix, output, positionWorld, pow, smoothstep, vec3, vec4 } from 'three/tsl';
 import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
 import { closed, exposure, haze, hazeToward } from '../../../common/view/finish.ts';
-import { shownOf } from '../../../ice-race/src/view/film.ts';
+import { shownOf } from '../../../../arctic-engine/picture/film.ts';
 
 type Vec3 = Node<'vec3'>;
 /** Where the sun of this game stands. */

@@ -6,6 +6,7 @@
 - [`recovery.ts`](recovery.ts): counts how often a tab has lost its graphics card and says whether a reload makes sense, and when to pass over WebGPU. Four games use it: Ice Race, Last Ice, Last Bear Standing and Arctic Rescue. The game does the reload, and decides what to keep.
 - [`prepare.ts`](prepare.ts): sends pictures to the card and builds programs before something is shown.
 - [`order.ts`](order.ts): draws what is large and often hidden last.
+- [`breathe.ts`](breathe.ts): lets the page draw and answer between the steps of long work.
 - [`capabilities.ts`](capabilities.ts): which backend a renderer really has, and whether it offers what a shader needs.
 - [`compute/`](compute/): work on the graphics card that is not drawing. `NativeCompute` is the one owner of it on a device: it counts the memory against a limit, checks sizes, runs steps in order (`ComputeSchedule`), measures them when asked, and releases everything on close and on loss. From Arctic Leap, unchanged; its [description](../../games/arctic-leap/docs/native-compute.md) still holds.
 - [`recent.ts`](recent.ts): the last measurements in a fixed amount of memory.

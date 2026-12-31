@@ -1,6 +1,6 @@
-import { centre, floeOf, gap, RATE, type Floe } from '../../../common/sim/floes.ts';
-import { cross, route, shoreOf, towards } from '../../../common/sim/travel.ts';
-import { encode, LEAP, type Walker } from '../../../common/sim/walker.ts';
+import { centre, floeOf, gap, RATE, type Floe } from '../../../../arctic-engine/sim/floes.ts';
+import { cross, route, shoreOf, towards } from '../../../../arctic-engine/sim/travel.ts';
+import { encode, LEAP, type Walker } from '../../../../arctic-engine/sim/walker.ts';
 import { HELPED, HOP } from './map.ts';
 import { offer, TUNE, type World } from './rescue.ts';
 

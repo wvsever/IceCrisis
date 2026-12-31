@@ -5,9 +5,11 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 
+sys.path.append(str(Path(__file__).resolve().parent / "release"))  # dormant release code
 import publish_candidate as pub
 import runtime_preview as preview
 from test_integrated_lifecycle import LocalGitAPI,MANIFEST,SPECS,HERE

@@ -6,7 +6,9 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the factory itself
 from authority import Authority, Refused, need
 from authority_service import ReadOnlyAPI, TOKEN, private_external
 from factory_paths import FACTORY_PATH
