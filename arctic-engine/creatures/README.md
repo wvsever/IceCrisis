@@ -3,14 +3,18 @@ What makes an animal look alive on top of the clips of its model, and the shape 
 
 | File | What it is |
 |---|---|
+| `bear.ts` | `BearView`: a bear drawn from the state of a `Walker`: its clips, `Mover` and `Coat`. Last Bear Standing and Arctic Rescue use it |
+| `mover.ts` | `Mover`: all of the movement below in the right order, for a game that does not need to order it itself |
 | `clips.ts` | `ClipBlender` plays clips at chosen times and weights. The game says which, so nothing drifts out of step |
 | `springs.ts` | Belly, hams, tail, ears and head lag behind and swing |
 | `paw-level.ts` | Bends each leg so that its paw follows uneven snow |
+| `ground.ts` | `groundAt`: how high the drawn snow lies at a place, for the paws. Fast enough to ask for every paw in every picture |
 | `look.ts` | Turns neck and head towards something |
 | `ears.ts`, `breathing.ts` | Small life at rest: an ear that flicks, the belly after a run |
 | `shake.ts` | A wet animal shakes the water out of its coat, once, when it stands still. Holds `ears.ts` and `breathing.ts` |
 | `body.ts` | The drawn body as rounded limbs, for things that must go round it |
 | `skeletons.ts` | One skeleton for all surfaces of an animal |
+| `coat.ts` | `Coat`: layers of hair whose number follows from the size of the bear on the screen, with water and snow in it. All bears of a model share one set of materials |
 | `fur-base.ts` | Simpler skins for the layers of hair, which keep the lie and height of the hair |
 | `fur.ts` | `Fur`: layers of hair over the skin, with loose locks, in one shading. Fewer layers from afar |
 | `fur-node.ts`, `fur-inputs.ts` | The hair of `Fur` in TSL, and the values it reads. `nodeHair()` makes one |
@@ -18,13 +22,17 @@ What makes an animal look alive on top of the clips of its model, and the shape 
 | `strands.ts`, `locks.ts` | The repeating cube of hair, and how each loose lock lies in the coat |
 | `fur-weather.ts`, `fur-motion.ts` | What water, snow and wind do to the coat, step by step with the rules. They only read them |
 
-They came from Arctic Leap, which had the fullest set, and behave as they did there. Two things are now passed in: the speeds that the clips were made for (`Pace`) and what the animal is doing (`Doing`). `fur-base.ts` is also used by Last Bear Standing and Arctic Rescue.
+`bear.ts` and `coat.ts` came from the games on foot, the rest from Arctic Leap, which had the fullest set. They behave as they did there. Two things are now passed in: the speeds that the clips were made for (`Pace`) and what the animal is doing (`Doing`). `fur-base.ts` and `mover.ts` are used by Last Bear Standing and Arctic Rescue.
 
 `Fur` gets its hair from the game: `nodeHair` for `WebGPURenderer`, on both of its backends. Arctic Leap also has one in GLSL for its older WebGL 2 path, which stays in that game. The strands on the graphics card (`strand-*.ts`, `fur-motion-compute.ts`) stay there too until a game shows them to players.
+
+`coat.ts` keeps one thing for the whole page: `weather.storm`, which the game sets. It waits for the simplifier of three.js when it is loaded.
 
 Known limits: `fur-weather.ts` takes 1.85 m/s as a full run and steps of 1/60 s. `Fur` finds loose locks and eyes by the material names `bear-fur` and `bear-eye`.
 
 ## Order in one picture
+`Mover` does this: `pose()` is steps 1 and 2, `settle()` is step 4. `look.ts` is not in it, as only the game knows what is worth a look.
+
 1. `release()` of every layer. It puts back the pose that the clips gave.
 2. The clips, with `ClipBlender.show`.
 3. The place of the model.
@@ -33,4 +41,4 @@ Known limits: `fur-weather.ts` takes 1.85 m/s as a full run and steps of 1/60 s.
 A step that is left out adds up from picture to picture, because the mixer skips joints whose value did not change.
 
 ## Which skeletons
-Joints are found by the names in the [rig contract](../../games/arctic-leap/docs/pb-06-rig-interface.md), with or without the dot that the loader leaves out. A joint that a model lacks is skipped, so a simpler animal gets fewer effects and no error. Measures are those of a bear 1 m long at scale 1.
+Joints are found by the names in the [rig contract](../../games/arctic-leap/docs/pb-06-rig-interface.md), with or without the dot that the loader leaves out. A joint that a model lacks is skipped, so a simpler animal gets fewer effects and no error. Measures are those of a bear 1 m long at scale 1. `Mover` reads the scale of the model, so a larger bear moves alike.
