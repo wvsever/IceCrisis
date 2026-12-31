@@ -38,6 +38,9 @@ If the link does not open for others, the firewall of the computer is the usual 
 | `npm run test:browser` | Races three laps in three real browsers; needs a build, a graphics card and Edge, or Chrome with `CHANNEL=chrome`. The game has to choose WebGPU by itself; `--backend=webgl2` or `--backend=webgpu` asks for one. `node e2e/race.mjs 2 15` is a short one with two, and `--course=harbour` races there. Pictures go to `test-results/` |
 | `node e2e/backend.mjs --gpu` | Checks on the graphics card, in Chrome, that the game chooses WebGPU, that asking for WebGPU never gives WebGL 2, that WebGL 2 takes over with the right reason when WebGPU is taken away, what happens when the graphics card is lost, that real pictures are drawn, and that the waves on the graphics card are those of the rules. Needs a build |
 | `node e2e/scenery.mjs` | Fifteen fixed views of the pack ice, or fourteen of the harbour with `--course=harbour`, see below. Needs a build |
+| `node e2e/speed.mjs --gpu` | Measures frame times at 1920 × 1080 on the graphics card, in the installed Chrome: at the fixed views, and in a real race against seven computer bears. `--root=<games/ice-race of another worktree>`, given twice, compares two builds in turn; Works with older builds too. Without `--gpu` it only shows that the script works |
+| `node e2e/moments.mjs` | Four moments of a real race with the race display, on either course: just after the start, among other boats, a boost and a jump. Always the same race, so builds can be compared; `--root` takes another build |
+| `python e2e/compare.py <before> <after> out.jpg` | Puts two folders of pictures side by side, and refuses those that were not made in the same way. Its numbers say how much changed, not whether it is better |
 
 ## Visual scenery screenshots
 
