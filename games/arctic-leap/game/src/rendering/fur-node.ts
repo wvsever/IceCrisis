@@ -169,6 +169,9 @@ const HAIR = 0.5, HAIR_STEP = 0.0019;
 export function nodeHair(): Hair {
   const strands = atlasTexture();
   const layers = uniform(1), wetness = uniform(0), line = uniform(0), snow = uniform(0), coatSnow = uniform(0), bounce = uniform(1), ground = uniform(SNOW_LIGHT.clone()), sea = uniform(new Vector3()), lap = uniform(0);
+  // Two regional guide vectors, bound once. GPU vertex evaluation performs
+  // local projection, wet/snow attenuation and root-anchored interpolation.
+  const shortMotion = uniform(new Vector3()), longMotion = uniform(new Vector3()), motionDetail = uniform(0);
   const uniforms = {
     uStrands: { value: strands }, uLayers: layers, uWet: wetness, uWetLine: line, uSnow: snow, uCoatSnow: coatSnow, uBounce: bounce, uGround: ground, uSea: sea, uLap: lap,
   } as unknown as FurUniforms;
@@ -214,6 +217,14 @@ export function nodeHair(): Hair {
       // A little further out, because the simplified skin that the layers follow cuts through the real one here and there.
       moved = normalGeometry.mul(standAt.mul(layerAt).add(smoothstep(0.002, 0.006, standAt).mul(0.0025))).add(flowAt.mul(pow(layerAt, BEND)));
       along = normalGeometry.mul(standAt).add(flowAt.mul(BEND).mul(pow(layerAt, BEND - 1)));
+      // Restrict motion to the tangent plane and to existing groom length.
+      // Root is stationary; the slope is the matching derivative at each layer.
+      const guide = mix(shortMotion, longMotion, smoothstep(0.006, 0.025, rest));
+      const tangent = guide.sub(normalGeometry.mul(guide.dot(normalGeometry)));
+      const burden = wetAt.mul(0.45).oneMinus().mul(coatSnow.mul(0.2).oneMinus());
+      const sway = tangent.mul(standAt).mul(burden).mul(motionDetail);
+      moved = moved.add(sway.mul(layerAt.mul(layerAt)));
+      along = along.add(sway.mul(layerAt).mul(2));
     } else {
       // Loose tufts stick to the wet body. The skin is lowered under its coat, because the simplified skin that the layers follow lies deeper here and there.
       moved = normalGeometry.mul(lock ? wetAt.mul(-0.022).mul(smoothstep(0, 0.6, furLock.x)) : min(standAt.mul(0.4), 0.010).mul(step(0.5, layers)).negate());
@@ -396,5 +407,11 @@ export function nodeHair(): Hair {
     })();
     return m;
   };
-  return { pipeline: 'webgpu-tsl', uniforms, strands, material };
+  return { pipeline: 'webgpu-tsl', uniforms, strands, material,
+    motion(sample) {
+      shortMotion.value.set(sample?.short[0] ?? 0, 0, sample?.short[1] ?? 0);
+      longMotion.value.set(sample?.long[0] ?? 0, 0, sample?.long[1] ?? 0);
+    },
+    motionDetail(scale) { motionDetail.value = scale; },
+  };
 }
