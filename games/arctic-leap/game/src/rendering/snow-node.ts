@@ -29,7 +29,7 @@ class SnowNodeMaterial extends MeshStandardNodeMaterial {
 }
 
 /** Light that is thrown back is held between these two, before the exposure of the picture. Snow in full sun lies just below the first. */
-const GLARE = { knee: 2.2, most: 4.2 } as const;
+const GLARE = { knee: 2.2, most: 4.8 } as const;
 
 /** Static feature switches for controlled comparisons; default enables the qualified quality profile. */
 export interface SnowNodeFeatures {
@@ -147,13 +147,13 @@ export class SnowNodeMaterials {
           const scale = 0.95 + 0.45 * i, turn = seam.x.add(0.5 + i * 1.15), way = vec2(turn.cos(), turn.sin()), along = p.y.mul(way.x).sub(p.x.mul(way.y)).toVar();
           const bend = texture(this.relief, vec2(along.mul(0.11), place.y.add(i * 0.37)));
           const lane = dot(p, way).mul(scale).add(place.x).add(bend.b.sub(0.5).mul(0.62)).add(bend.r.sub(0.5).mul(0.05)).toVar();
-          const side = lane.fract().sub(0.5).toVar(), soft = fwidth(lane).max(0.003).toVar(), shift = into.dot(way).mul(scale).toVar();
+          const side = lane.fract().sub(0.5).toVar(), soft = fwidth(lane).max(0.003).toVar(), shift = into.dot(way).mul(scale).clamp(-0.4, 0.4).toVar();
           const story = texture(this.relief, vec2(along.mul(0.27).add(lane.floor().mul(0.31)), seam.y.add(i * 0.21))).toVar();
           const there = smoothstep(0.40, 0.62, story.b).toVar();
           // Mostly a hair, with a few wider, chipped places.
           const width = there.mul(smoothstep(0.52, 0.80, story.r)).mul(0.0052).add(there.mul(0.0018)).add(0.0008).toVar();
           const line = smoothstep(width, width.add(soft), abs(side)).oneMinus().mul(width.mul(2.2).div(soft).min(1)).mul(there.mul(0.5).add(0.5));
-          // Share of the depth at which one sees the sheet here. It is broken into streaks and the deeper, the bluer.
+          // Share of the depth at which one sees the sheet here; it ends before the next crack begins, or that would cut it off along a straight line. It is broken into streaks and the deeper, the bluer.
           const deep = side.negate().mul(shift.sign()).div(abs(shift).max(0.002)).toVar();
           const streaks = height(along.mul(1.9).add(deep.mul(0.12)), deep.mul(0.05).add(i * 0.4)).toVar();
           const sheet = smoothstep(0, 0.05, deep).mul(deep.add(streaks.sub(0.5).mul(0.9)).clamp(0, 1).oneMinus().pow(1.7)).mul(smoothstep(0.25, 0.75, streaks).mul(0.75).add(0.25));
@@ -326,7 +326,7 @@ export class SnowNodeMaterials {
         // The dark line where the paw meets what it stands on, as narrow on snow as on ice.
         // The joint lies over the toes, and the foot reaches back from there.
         const foot = ellipse.mul(center.zw).add(vec2(0, i < 2 ? 0.02 : 0.052)).div(vec2(0.072, i < 2 ? 0.092 : 0.118)).length();
-        under = under.mul(pressure.div(0.6).pow(2).mul(smoothstep(0.72, 1.22, foot).oneMinus()).mul(0.5).oneMinus());
+        under = under.mul(pressure.div(0.6).pow(2).mul(smoothstep(0.72, 1.22, foot).oneMinus()).mul(0.6).oneMinus());
         compact = max(compact, pressure.mul(weight));
         // Slope of the snow that the paw has pushed up, in world directions.
         rim = rim.sub(delta.add(1e-5).normalize().mul(off).mul(off.mul(off).negate().exp()).mul(pressure).mul(smoothstep(-0.10, 0.12, lumps)).mul(0.62));
@@ -353,12 +353,12 @@ export class SnowNodeMaterials {
     // softened relief with an artificially sharp specular surface.
     const powderRoughness = mix(baseRoughness, max(baseRoughness, 0.92), powder.mul(0.35));
     m.roughnessNode = mix(mix(powderRoughness, 0.27, crystals.mul(0.58)), 0.48, packed.mul(0.8)).add(scratches.mul(0.25)).min(1);
-    m.mirrorNode = snow.mul(glaze.mul(0.35).oneMinus()).mul(crystals.oneMinus()).mul(0.8).oneMinus();
+    m.mirrorNode = snow.mul(glaze.mul(0.35).oneMinus()).mul(crystals.oneMinus()).mul(0.68).oneMinus().mul(bare.mul(0.55).oneMinus());
     // The sun in bare ice is far brighter than the picture can show. It ends below plain white, and the grain stays in it.
     const most = GLARE.most / this.light.exposure, knee = GLARE.knee / this.light.exposure;
-    const top = max(output.r, max(output.g, output.b)), over = top.sub(knee).max(0), room = grain.z.sub(0.5).mul(0.9).add(1).mul(most - knee);
+    const top = max(output.r, max(output.g, output.b)), over = top.sub(knee).max(0), room = grain.z.sub(0.5).mul(0.9).add(drift.sub(0.5).mul(0.9)).add(1).max(0.2).mul(most - knee);
     const held = min(top, knee).add(room.mul(over.div(room).negate().exp().oneMinus()));
-    m.outputNode = vec4(output.rgb.mul(held.div(top.max(1e-4))), output.a);
+    m.outputNode = vec4(mix(output.rgb, vec3(top), over.div(room).clamp(0, 1).mul(0.6)).mul(held.div(top.max(1e-4))), output.a);
     // The slopes come with the samples above. Glazed, bare and washed places are smooth; the snow in a crack is level.
     const mesoSlope = driftRelief.xy.mul(0.85).mul(powder.mul(0.30).oneMinus());
     const microSlope = grain.xy.mul(0.055).mul(hard.mul(1.4).add(1))
