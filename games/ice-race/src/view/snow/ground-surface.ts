@@ -1,0 +1,176 @@
+/** How the ground looks: the groomed trail, loose snow and walls beside it, tracks, the ice of the lake, and the sea. */
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RepeatWrapping, RGBAFormat } from 'three';
+import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node } from 'three/webgpu';
+import { abs, cameraPosition, cameraViewMatrix, dFdx, dFdy, dot, exp, float, floor, Fn, fract, If, int, ivec2, length, log2, max, mix, normalize, normalView, positionWorld, property, select, smoothstep, sqrt, texture, textureLoad, vec2, vec3, vec4 } from 'three/tsl';
+import { CELL, LAND, type SnowCourse } from '../../sim/snow-course.ts';
+import { SUN } from '../film.ts';
+import { clouds, SUNWARD } from '../frozen.ts';
+import type { Lay } from './ground-lay.ts';
+import { DEEPEST, FAR_POINT, type Tracks } from './ground-tracks.ts';
+
+type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
+/** The wind that has shaped the snow; the same as on everything else here. */
+const WIND = [0.83, 0.558] as const;
+/** The slopes in the picture of the clouds, as the slope of its heights when one repeat is a metre long. */
+const STEEP = 13;
+/** Metres between two ridges of the groomer, how high they are, and the width of one pass. */
+const RIDGE = 0.13, RISE = 0.012, PASS = 4.25;
+
+const wrapped = (data: Uint8Array, size: number, soft: boolean) => { const t = new DataTexture(data as Uint8Array<ArrayBuffer>, size, size, RGBAFormat); t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = soft ? LinearFilter : NearestFilter; t.minFilter = soft ? LinearMipmapLinearFilter : NearestFilter; t.generateMipmaps = soft; t.anisotropy = soft ? 4 : 1; t.needsUpdate = true; return t; };
+/** Four random numbers a point: for the crystals that glint. */
+let dice: DataTexture | null = null;
+const random = () => { let s = 4711; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+const glints = () => { if (!dice) { const r = random(); dice = wrapped(new Uint8Array(128 * 128 * 4).map(() => r() * 256), 128, false); } return dice; };
+/** What is frozen into the ice: red small bubbles in clusters, green large flat ones, blue thin scratches on top. */
+let frozenIn: DataTexture | null = null;
+function bubbles() {
+  if (frozenIn) return frozenIn;
+  const size = 512, r = random(), data = new Uint8Array(size * size * 4), wrap = (v: number) => ((v % size) + size) % size;
+  const disc = (c: number, x: number, y: number, wide: number, much: number, ring: number) => { const n = Math.ceil(wide + 1); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const d = Math.hypot(i, j), v = Math.max(0, Math.min(1, wide + 0.5 - d)) * (1 - ring + ring * Math.min(1, d / wide) ** 2) * much * 255, k = (wrap(Math.round(y) + j) * size + wrap(Math.round(x) + i)) * 4 + c; data[k] = Math.max(data[k]!, v); } };
+  for (let n = 0; n < 26; n++) { const x = r() * size, y = r() * size, wide = 14 + r() * 50; for (let k = 0; k < 14 + r() * 60; k++) { const a = r() * 6.283, d = Math.sqrt(r()) * r() * wide * 1.6; disc(0, x + Math.cos(a) * d, y + Math.sin(a) * d, 0.7 + r() ** 3 * 4.5, 0.4 + r() * 0.6, 0.3); } }
+  for (let n = 0; n < 34; n++) disc(1, r() * size, r() * size, 4 + r() ** 2 * 17, 0.35 + r() * 0.65, 0.75);
+  for (let n = 0; n < 90; n++) { let x = r() * size, y = r() * size, a = r() * 6.283; const long = 30 + r() * 240, bend = (r() - 0.5) * 0.012, much = 60 + r() * 160; for (let k = 0; k < long; k++) { a += bend; x += Math.cos(a); y += Math.sin(a); const i = (wrap(Math.round(y)) * size + wrap(Math.round(x))) * 4 + 2; data[i] = Math.max(data[i]!, much * Math.sin((k / long) * Math.PI)); } }
+  return frozenIn = wrapped(data, size, true);
+}
+
+/** Set by the colour, which is worked out first, and used by all that follows. */
+const ROUGH = property('float', 'groundRough') as unknown as Float, NORMAL = property('vec3', 'groundNormal') as unknown as Vec3, SPARK = property('float', 'groundSpark') as unknown as Float, SNOWY = property('float', 'groundSnowy') as unknown as Float, GLOW = property('vec3', 'groundGlow') as unknown as Vec3, PEAKS = property('float', 'groundPeaks') as unknown as Float;
+
+/** Light goes some way through snow before it comes out again, blue the farthest: the edge between light and shade is soft and turns blue. Single crystals flash in the sun. */
+class Lit extends PhysicalLightingModel {
+  override direct(data: Parameters<PhysicalLightingModel['direct']>[0], builder: Parameters<PhysicalLightingModel['direct']>[1]) {
+    super.direct(data, builder);
+    const { lightDirection, lightColor, reflectedLight } = data as unknown as { lightDirection: Vec3; lightColor: Vec3; reflectedLight: { directDiffuse: Vec3; directSpecular: Vec3 } }, plain = dot(normalView, lightDirection).toVar(), far = vec3(0.07, 0.13, 0.22);
+    const more = max(plain.add(far).div(far.add(1)), 0).sub(max(plain, 0)).mul(SNOWY).toVar();
+    reflectedLight.directDiffuse.addAssign(lightColor.mul(more).mul(vec3(0.85, 0.9, 0.95)).mul(1 / Math.PI));
+    reflectedLight.directSpecular.addAssign(lightColor.mul(SPARK));
+  }
+  /** The light of the surroundings knows only the sky. Low over the horizon the ice mirrors the mountains instead. */
+  override indirectRadiance(at: Parameters<PhysicalLightingModel['indirectRadiance']>[0], builder: Parameters<PhysicalLightingModel['indirectRadiance']>[1]) {
+    super.indirectRadiance(at, builder); const { radiance } = (builder as unknown as { context: { radiance: Vec3 } }).context; radiance.mulAssign(mix(vec3(1), vec3(0.4, 0.42, 0.47), PEAKS));
+  }
+}
+class SnowSurface extends MeshStandardNodeMaterial { override setupLightingModel() { return new Lit(); } }
+
+const across = (p: Vec2) => vec2(p.x.mul(WIND[0]).add(p.y.mul(WIND[1])), p.y.mul(WIND[0]).sub(p.x.mul(WIND[1]))) as unknown as Vec2;
+/** From a slope along and across the wind back to one along x and z. */
+const back = (s: Vec2) => vec2(s.x.mul(WIND[0]).sub(s.y.mul(WIND[1])), s.x.mul(WIND[1]).add(s.y.mul(WIND[0]))) as unknown as Vec2;
+/** Lumps in the walls of the plough and beyond: metres of height for a full step of the clouds, and repeats a metre. */
+export const CLODS = [[0.34, 0.23], [0.13, 0.71]] as const;
+/** How much of a wall is here, by the metres beyond the bank. */
+export const wallAt = (beyond: Float) => smoothstep(-0.7, 1.3, beyond).mul(smoothstep(2.5, 9, beyond).mul(0.93).oneMinus()) as unknown as Float;
+export const onLay = (p: Vec2) => p.sub(vec2(LAND.x, LAND.z)).div(CELL).add(0.5) as unknown as Vec2;
+/** How high a track makes the ground, from what the picture holds. Where something drove over an edge that was thrown up, that edge is gone. */
+export const risen = (t: Vec4) => t.y.mul(smoothstep(0.03, 0.22, t.x).oneMinus()).sub(t.x).mul(DEEPEST) as unknown as Float;
+
+/** `shape`: the normal of the ground without its finest relief. */
+export function snowSurface({ LANE }: SnowCourse, lay: Lay, tracks: Tracks, shape: Vec3, name: string) {
+  const m = new SnowSurface({ metalness: 0 }); m.name = name;
+  const size = vec2(lay.width, lay.height), map = clouds(), wide = vec2(LAND.w, LAND.h), sunny = vec2(SUN.x, SUN.z).div(Math.hypot(SUN.x, SUN.z)), climbs = SUN.y / Math.hypot(SUN.x, SUN.z);
+
+  m.colorNode = Fn(() => {
+    const world = positionWorld, p = world.xz.toVar() as unknown as Vec2, dx = dFdx(p).toVar(), dy = dFdy(p).toVar(), eye = cameraPosition.sub(world).toVar(), away = length(eye).toVar(), V = eye.div(away).toVar(), N = normalize(shape).toVar();
+    // The ground that one point of the picture covers: its long way and how wide it is the other way.
+    const lx = dot(dx, dx), ly = dot(dy, dy), long = select(lx.greaterThan(ly), dx, dy).toVar(), span = length(long).toVar(), thin = abs(dx.x.mul(dy.y).sub(dx.y.mul(dy.x))).div(max(span, 1e-5)).toVar();
+    const at = onLay(p).div(size).toVar(), trail = texture(lay.trail, at).level(float(0)).toVar(), facts = texture(lay.facts, at).level(float(0)).toVar(), side = trail.x, beyond = trail.y, way = normalize(trail.zw).toVar(), right = vec2(way.y.negate(), way.x).toVar(), off = abs(side).toVar();
+    const land = p.sub(vec2(LAND.x, LAND.z)).div(wide).sub(0.5).abs(), inside = smoothstep(0.49, 0.5, max(land.x, land.y)).oneMinus();
+
+    // ---- The clouds at four sizes ----
+    const w = across(p).toVar(), big = texture(map, p.mul(0.013)).toVar(), dunes = texture(map, w.mul(vec2(0.035, 0.13)).add(big.xy.mul(0.45))).toVar(), ripples = texture(map, w.mul(vec2(0.22, 0.83)).add(dunes.xy.mul(0.1))).toVar(), lumps = texture(map, p.mul(CLODS[0]![1])).toVar(), crumbs = texture(map, p.mul(CLODS[1]![1]).add(big.xy.mul(0.8))).toVar(), fine = texture(map, p.mul(2.9)).toVar();
+    const slope = (t: Vec4) => t.xy.mul(2).sub(1.004) as unknown as Vec2;
+
+    // ---- What lies where ----
+    const low = smoothstep(0.55, 0.1, world.y).mul(smoothstep(6, 26, beyond)).toVar(), old = smoothstep(0.55, 0.66, big.z.add(dunes.z.sub(0.5).mul(0.25))).mul(low).toVar(), icy = max(facts.x.mul(inside), old).toVar();
+    // Wind has blown snow over the ice: a rim all around, long tongues, and what the trail groomer pushed aside.
+    const blown = dunes.z.mul(0.6).add(ripples.z.mul(0.22)).add(lumps.z.mul(0.1)).add(crumbs.z.mul(0.05)).add(fine.z.mul(0.03)).add(icy.oneMinus().mul(0.8)).add(smoothstep(LANE - 1.6, LANE + 1.4, off).mul(0.13)).sub(0.03).toVar(), snow = smoothstep(0.515, 0.59, blown).toVar(); snow.assign(mix(float(1), snow, smoothstep(0.02, 0.3, icy)));
+    const edge = off.add(lumps.z.sub(0.5).mul(1.5)).add(crumbs.z.sub(0.5).mul(0.5)).toVar(), packed = smoothstep(LANE - 0.35, LANE + 0.35, edge).oneMinus().mul(smoothstep(-0.2, 1.2, beyond).oneMinus()).toVar(), wall = wallAt(beyond as unknown as Float).mul(facts.x.oneMinus()).mul(smoothstep(0.1, 0.9, span).mul(0.7).oneMinus()).mul(big.z.mul(1.5).add(0.25)).toVar();
+
+    // ---- Tracks ----
+    const spot = p.sub(vec2(LAND.x, LAND.z)).toVar(), t = vec4(0).toVar(), lean = vec2(0).toVar(), dim = float(1).toVar();
+    If(beyond.lessThan(2.4), () => {
+      const afar = smoothstep(0.1, 0.24, span).toVar();
+      If(afar.lessThan(1), () => {
+        const { metres, u, v } = tracks.point, e = 0.8, look = (from: Vec2) => {
+          const f = tracks.find(from).toVar(), a = tracks.read(f.xy.add(vec2(-e * u, -e * v)) as unknown as Vec2).toVar(), b = tracks.read(f.xy.add(vec2(e * u, -e * v)) as unknown as Vec2).toVar(), c = tracks.read(f.xy.add(vec2(-e * u, e * v)) as unknown as Vec2).toVar(), d = tracks.read(f.xy.add(vec2(e * u, e * v)) as unknown as Vec2).toVar();
+          const ha = risen(a as unknown as Vec4).toVar(), hb = risen(b as unknown as Vec4).toVar(), hc = risen(c as unknown as Vec4).toVar(), hd = risen(d as unknown as Vec4).toVar();
+          return vec4(a.xy.add(b.xy).add(c.xy).add(d.xy).mul(0.25), vec2(hb.add(hd).sub(ha).sub(hc), hc.add(hd).sub(ha).sub(hb)).div(4 * e * metres)).mul(f.z) as unknown as Vec4;
+        };
+        const sum = vec4(0).toVar();
+        // Where a point of the picture covers more than one of the tracks, two looks along its long way.
+        If(span.greaterThan(0.05), () => { const j = long.mul(0.27); sum.assign(look(spot.sub(j) as unknown as Vec2).add(look(spot.add(j) as unknown as Vec2)).mul(0.5)); }).Else(() => {
+          sum.assign(look(spot as unknown as Vec2));
+          // The low sun: something higher a little way towards it throws a shadow here.
+          If(sum.x.add(sum.y).greaterThan(0.01), () => {
+            const here = risen(sum).toVar(), rise = (d: number) => { const f = tracks.find(spot.add(sunny.mul(d)) as unknown as Vec2); return risen(tracks.read(f.xy as unknown as Vec2)).mul(f.z).sub(here).sub(d * climbs); };
+            dim.assign(smoothstep(-0.012, 0.022, max(rise(0.06), max(rise(0.12), rise(0.2)))).mul(0.62).oneMinus());
+          });
+        });
+        t.assign(vec4(sum.xy, 0, 0)); lean.assign(sum.zw);
+      });
+      If(afar.greaterThan(0), () => {
+        const uv = spot.div(wide).toVar(), gx = dx.div(wide), gy = dy.div(wide), get = (x: number, z: number) => texture(tracks.wide, uv.add(vec2(x, z))).grad(gx, gy).toVar() as unknown as Vec4, c = get(0, 0), h = risen(c), a = get(FAR_POINT / LAND.w, 0), b = get(0, FAR_POINT / LAND.h);
+        t.assign(mix(t, vec4(c.xy, 0, 0), afar)); lean.assign(mix(lean, vec2(risen(a).sub(h), risen(b).sub(h)).div(FAR_POINT), afar)); dim.assign(mix(dim, float(1).sub(c.x.mul(0.3)), afar));
+      });
+    });
+    // Over the lake red says how much steel and studs have scratched; that is not deep, and it sweeps the snow off the ice.
+    const firm = facts.x.oneMinus().toVar(), scratched = t.x.mul(facts.x).toVar(); t.mulAssign(firm); lean.mulAssign(firm); dim.assign(mix(float(1), dim, firm)); snow.mulAssign(scratched.mul(1.6).min(0.85).oneMinus());
+    const pressed = smoothstep(0.02, 0.2, t.x).toVar(), thrown = t.y.mul(pressed.oneMinus()).toVar();
+
+    // ---- Snow ----
+    // The ridges of the groomer. They fade before they are finer than the picture can show; the bands of its passes stay.
+    const inLane = side.add(PASS / 2 + 50 * PASS).add(lumps.z.sub(0.5).mul(0.05)).toVar(), pass = floor(inLane.div(PASS)).toVar(), over = fract(inLane.div(PASS)).sub(0.5).mul(PASS).toVar(), turn = inLane.div(RIDGE).mul(Math.PI * 2).toVar(), finer = length(vec2(dot(dx, right), dot(dy, right))).div(RIDGE).toVar();
+    const kept = packed.mul(pressed.oneMinus()).mul(smoothstep(0.1, 0.5, thrown).oneMinus()).mul(smoothstep(0.25, 0.42, ripples.z).mul(0.65).add(0.35)).mul(smoothstep(0.05, 0.4, facts.x).oneMinus()).toVar(), ridges = kept.mul(smoothstep(0.6, 0.22, finer)).toVar(), atSeam = over.abs().sub(PASS / 2).toVar();
+    const groomed = turn.sin().add(turn.mul(2).sin().mul(0.28)).mul(ridges).mul((RISE / 2) * (Math.PI * 2 / RIDGE)).toVar();
+    // Between two passes the end of the blade has left a small bank.
+    const bank = exp(atSeam.div(0.1).pow(2).negate()).mul(kept).mul(smoothstep(0.35, 0.1, finer.mul(RIDGE))).toVar(); groomed.addAssign(bank.mul(atSeam.mul(over.sign())).mul(-5));
+    const soft = packed.oneMinus().toVar(), wild = soft.mul(wall.mul(0.6).oneMinus()).toVar(), closeBy = exp(away.mul(-0.03)).toVar();
+    const dune = slope(dunes), ripple = slope(ripples), relief = back(vec2(dune.x.mul(0.035), dune.y.mul(0.13)).mul(STEEP * 0.13).mul(wild.mul(0.85).add(0.15)).add(vec2(ripple.x.mul(0.22), ripple.y.mul(0.83)).mul(STEEP * 0.036).mul(wild.mul(0.9).add(0.1))) as unknown as Vec2).toVar();
+    relief.addAssign(slope(lumps).mul(STEEP * CLODS[0]![0] * CLODS[0]![1]).mul(wall.mul(0.8).add(0.03))); relief.addAssign(slope(crumbs).mul(STEEP * CLODS[1]![0] * CLODS[1]![1]).mul(wall.mul(0.62).add(thrown.mul(1.1)).add(soft.mul(0.05))));
+    relief.addAssign(slope(fine).mul(STEEP * 2.9 * 0.004).mul(wall.mul(1.2).add(thrown.mul(3)).add(soft.mul(0.45)).add(pressed.mul(0.8)).add(0.25)));
+    relief.addAssign(right.mul(groomed)); relief.addAssign(lean.mul(1.15));
+    // Hollows hold less light, and what is left of it is blue.
+    const hollow = facts.y.sub(0.498).mul(2).mul(inside).toVar(), shade = hollow.mul(1.1).add(dunes.z.sub(0.5).mul(-0.9).mul(wild)).add(ripples.z.sub(0.5).mul(-0.55).mul(wild)).add(lumps.z.sub(0.5).mul(-1.1).mul(wall)).add(crumbs.z.sub(0.5).mul(-0.9).mul(wall.add(thrown).min(1))).add(t.x.mul(0.85)).add(0.1).clamp(-0.15, 1).toVar();
+    const white = mix(vec3(0.835, 0.855, 0.88), vec3(0.635, 0.71, 0.795), packed.mul(0.8).add(pressed.mul(0.2)).min(1)).mul(mix(1, select(pass.mod(2).lessThan(1), 0.93, 1.05), packed.mul(pressed.oneMinus()))).toVar();
+    white.mulAssign(mix(vec3(1), vec3(0.64, 0.78, 0.93), shade.mul(0.85))); white.mulAssign(turn.cos().mul(ridges).mul(0.055).add(1).add(fine.z.sub(0.5).mul(0.12).mul(closeBy))); white.mulAssign(mix(vec3(0.5, 0.66, 0.86), vec3(1), dim));
+    white.assign(mix(white, vec3(0.9, 0.915, 0.93), thrown.mul(1.4).min(0.8)));
+    const colour = vec3(white).toVar(), rough = mix(float(0.9), float(0.6), packed.mul(0.75).add(pressed.mul(0.35)).min(1)).toVar(), glow = vec3(0).toVar(), tilt = vec2(relief).toVar();
+
+    // ---- Ice ----
+    If(snow.lessThan(0.995), () => {
+      // The way of a look into the ice, for each metre down.
+      const flat = V.xz.negate().div(1.31).toVar(), q = flat.div(sqrt(dot(flat, flat).oneMinus())).toVar(), gx = dx.toVar(), gy = dy.toVar(), sample = (from: DataTexture, k: number, deep: number, turned = 0) => (texture(from, p.add(q.mul(deep)).mul(k).add(turned)).grad(gx.mul(k), gy.mul(k)) as unknown as Vec4).toVar(), near = exp(away.mul(-0.035)).toVar();
+      // Cracks are white sheets that go down: seen at several depths, weaker the deeper.
+      const large = float(0).toVar(), small = float(0).toVar(); for (let n = 0; n < 5; n++) { large.addAssign(sample(map, 0.043, 0.02 + n * 0.11).w.mul(n ? 0.42 - n * 0.075 : 0.85)); if (n < 4) small.addAssign(sample(map, 0.137, 0.01 + n * 0.05, 0.31).w.mul(n ? 0.34 - n * 0.08 : 0.6)); }
+      const murk = sample(map, 0.021, 1.2, 0.6).z, veil = sample(map, 0.11, 0.6, 0.2).z.toVar(), b1 = sample(bubbles(), 0.42, 0.06), b2 = sample(bubbles(), 0.3, 0.24, 0.4), b3 = sample(bubbles(), 0.23, 0.55, 0.7), top = sample(bubbles(), 0.19, 0);
+      const clear = mix(vec3(0.003, 0.02, 0.034), vec3(0.01, 0.075, 0.092), smoothstep(0.34, 0.68, murk.mul(0.6).add(veil.mul(0.4)))).toVar(), body = mix(clear, vec3(0.06, 0.2, 0.24), smoothstep(0.55, 0.8, veil).mul(0.5)).toVar();
+      const air = b3.x.mul(0.2).add(b3.y.mul(0.13)).add(b2.x.mul(0.36)).add(b2.y.mul(0.26)).add(b1.x.mul(0.42)).mul(smoothstep(0.38, 0.6, dunes.z)).toVar();
+      body.assign(mix(body, vec3(0.42, 0.62, 0.67), air.min(0.8))); body.assign(mix(body, vec3(0.6, 0.74, 0.78), large.mul(0.85).sub(0.12).max(0).add(small.mul(0.55)).min(0.92)));
+      const hair = top.z.mul(0.5).mul(near).toVar(), cut = scratched.mul(1.7).min(1).toVar(), dust = smoothstep(0.42, 0.52, blown).mul(0.3).add(hair.mul(0.35)).add(cut.mul(0.9)).toVar();
+      body.assign(mix(body, vec3(0.74, 0.81, 0.86), dust.min(0.9)));
+      const glassy = mix(float(0.07), float(0.55), dust.mul(1.2).min(1)).add(crumbs.z.sub(0.5).mul(0.05)).max(0.045);
+      // The ice has swelled and settled in very flat waves, and that bends what it mirrors.
+      const uneven = slope(lumps).mul(0.012).add(back(slope(dunes)).mul(0.012)).add(slope(crumbs).mul(0.006).mul(near)).add(slope(fine).mul(0.02).mul(cut));
+      // Snow that lies on it ends in a small step.
+      colour.assign(mix(body, colour, snow)); rough.assign(mix(glassy, rough, snow)); tilt.assign(mix(uneven, tilt, snow)); glow.assign(clear.mul(0.16).add(vec3(0.02, 0.05, 0.055).mul(large.add(small).min(1))).mul(snow.oneMinus()));
+    });
+
+    // ---- Crystals ----
+    const spark = float(0).toVar(), bounce = V.negate().reflect(N).toVar(), peak = texture(map, vec2(bounce.x.atan(bounce.z).mul(0.95), 0.37)).level(float(2)).z; PEAKS.assign(snow.oneMinus().mul(smoothstep(-0.015, 0.015, peak.sub(0.5).mul(0.5).add(0.15).sub(bounce.y))));
+    If(away.lessThan(70).and(snow.greaterThan(0.1)), () => {
+      const H = normalize(SUNWARD.add(V)).toVar(), level = log2(max(thin.mul(2.2).add(span.mul(0.25)), 0.007).div(0.007)).toVar(), k = floor(level).toVar();
+      for (const n of [0, 1]) {
+        const cell = float(0.007).mul(k.add(n).exp2()).toVar(), g = p.div(cell).toVar(), i = floor(g).toVar(), r = textureLoad(glints(), ivec2(int(i.x.add(k.add(n).mul(37)).mod(128)), int(i.y.add(k.add(n).mul(71)).mod(128)))).toVar();
+        // Each crystal has a face of its own and flashes for the few directions that fit it.
+        const fits = fract(r.z.add(dot(H.xz, r.xy.sub(0.5)).mul(26))).sub(0.5).abs(), d = length(fract(g).sub(r.xy.mul(0.5).add(0.25)));
+        spark.addAssign(smoothstep(0.02, 0.007, fits).mul(smoothstep(0.24, 0.08, d)).mul(r.w.mul(r.w).mul(r.w)).mul(n ? fract(level) : fract(level).oneMinus()));
+      }
+      spark.mulAssign(snow.mul(soft.mul(0.75).add(thrown).add(0.25)).mul(dim).mul(smoothstep(70, 25, away)).mul(2.4));
+    });
+
+    ROUGH.assign(rough); SPARK.assign(spark); SNOWY.assign(snow); GLOW.assign(glow);
+    NORMAL.assign(normalize(cameraViewMatrix.mul(vec4(normalize(N.sub(vec3(tilt.x, 0, tilt.y))), 0)).xyz));
+    return vec4(colour, 1);
+  })();
+  m.roughnessNode = ROUGH; m.normalNode = NORMAL; m.emissiveNode = GLOW;
+  return m;
+}
