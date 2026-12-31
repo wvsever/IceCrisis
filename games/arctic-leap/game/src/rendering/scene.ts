@@ -229,9 +229,9 @@ export class SceneView {
       if (nodes && parts) {
         this.nodePresentation = new parts.NodePresentation(nodes);
         this.nodePresentation.onResolutionChange = () => this.sharpness.resetMeasurements();
-        this.nodePresentation.onTime = (time) => {
+        this.nodePresentation.onTime = (time, begun) => {
           if (this.cameraBatch) return false;
-          const changed = this.sharpness.measured(time, performance.now());
+          const changed = this.sharpness.measured(time, performance.now(), begun);
           this.resizing = changed || this.resizing;
           return changed;
         };
