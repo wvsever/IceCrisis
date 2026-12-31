@@ -12,7 +12,8 @@ export { moonlitFishNodes } from './fish-node';
 export { createNodeMark } from './cue-node';
 export { createPanoramaNodeMaterial } from './panorama-node';
 export { createFarBergNodeMaterial } from './far-berg-node';
-export { createSlushNodeMaterial } from './slush-node';
+export { createFjordNodeMaterial } from './fjord-node';
+export { createSlushNodeMaterial, BERG_FOOT } from './slush-node';
 export { usePackNodeMaterial, SceneryCullCamera } from './pack-node';
 export { brashNodeResources } from './brash-node';
 

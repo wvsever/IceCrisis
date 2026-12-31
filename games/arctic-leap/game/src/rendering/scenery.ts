@@ -42,6 +42,8 @@ export class Scenery {
   /** The larger icebergs, one object each. */
   readonly icebergs: Object3D[];
   private readonly land: Mesh;
+  /** Moves the sea smoke in front of the land. */
+  private readonly smoke?: (time: number) => void;
   private readonly ice: ReturnType<typeof brokenIce>[];
   /** Floes out of the player's reach, all around the course. */
   readonly pack: PackIce;
@@ -57,7 +59,11 @@ export class Scenery {
     this.land = land;
     if (nodes) {
       const original = land.material;
-      this.land.material = nodes.createPanoramaNodeMaterial(original);
+      if (backdrop) {
+        const fjord = nodes.createFjordNodeMaterial(original, light);
+        this.land.material = fjord.material;
+        this.smoke = fjord.setTime;
+      } else this.land.material = nodes.createPanoramaNodeMaterial(original);
       original.dispose(); // Texture stays attached to the new material.
     }
     this.icebergs = plan.nearBergs.map((b) => {
@@ -87,6 +93,7 @@ export class Scenery {
     this.land.position.x = bear.x;
     this.land.position.z = bear.z;
     this.slush.setTime(time);
+    this.smoke?.(time);
     // Existing CPU compactors consume a WebGL clip-space projection. Adapt
     // only the diagnostic/culling camera, never the actual renderer camera.
     const cull = camera && this.nodeCull ? this.nodeCull.view(camera) : camera;
@@ -310,7 +317,7 @@ const WATER = 0.05;
 
 /** Foam and slush around the larger icebergs. The outline is measured on the model, so it fits any of them. */
 function slush(icebergs: readonly Object3D[], light: LightProfile, nodes?: NodeScene) {
-  const positions: number[] = [], out: number[] = [], index: number[] = [], spokes = 72, point = new Vector3();
+  const positions: number[] = [], out: number[] = [], index: number[] = [], spokes = 72, point = new Vector3(), wide = nodes?.BERG_FOOT ?? 3;
   for (const berg of icebergs) {
     berg.updateMatrixWorld(true);
     const reach = new Float32Array(spokes), { x, z } = berg.position;
@@ -337,7 +344,7 @@ function slush(icebergs: readonly Object3D[], light: LightProfile, nodes?: NodeS
     const first = positions.length / 3;
     for (let s = 0; s < spokes; s++) {
       const a = ((s + 0.5) / spokes) * 2 * Math.PI, smooth = (reach[(s + spokes - 1) % spokes]! + 2 * reach[s]! + reach[(s + 1) % spokes]!) / 4;
-      for (const [add, value] of [[-1.2, 0], [0.1, 0], [3, 1]] as const) { positions.push(x + Math.cos(a) * (smooth + add), 0.03, z + Math.sin(a) * (smooth + add)); out.push(value); }
+      for (const [add, value] of [[-1.2, 0], [0.1, 0], [wide, 1]] as const) { positions.push(x + Math.cos(a) * (smooth + add), 0.03, z + Math.sin(a) * (smooth + add)); out.push(value); }
       const i = first + s * 3, next = first + ((s + 1) % spokes) * 3;
       for (const r of [0, 1]) index.push(i + r, next + r, i + r + 1, i + r + 1, next + r, next + r + 1);
     }

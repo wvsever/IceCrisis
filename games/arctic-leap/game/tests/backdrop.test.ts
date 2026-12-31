@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { composeBackdrop, createBackdrop, EDGE, loadBackdrop, type Pixels } from '../src/rendering/backdrop';
-import { AURORA, DAYLIGHT, LIGHTS, VPT_NEUTRAL } from '../src/rendering/light';
+import { composeBackdrop, createBackdrop, EDGE, loadBackdrop, throughAir, type Pixels } from '../src/rendering/backdrop';
+import { AURORA, DAYLIGHT, GOLDEN_HOUR, LIGHTS, VPT_NEUTRAL } from '../src/rendering/light';
 import { rangeOf } from '../src/rendering/panorama';
 import { horizonRadiance } from '../src/rendering/sky';
 
@@ -19,12 +19,27 @@ test('near land keeps its colour, far land goes over into the haze of the sky be
     for (let c = 0; c < columns; c++) {
       const haze = horizonRadiance(EDGE + 2 * Math.PI * (c + 0.5) / columns, light), at = ((rows - 1) * columns + c) * 4;
       for (let n = 0; n < 3; n++) {
-        const own = linear(180) * 1.4 * (light.night ? sun[n]! / day[n]! : 1), through = Math.exp(-((18 / 15) ** 1.15));
+        const own = linear(180) * 1.4 * (light.night ? sun[n]! / day[n]! : 1), through = throughAir(18, n as 0 | 1 | 2, light.greyAir);
         expect(Math.abs(linear(near.data[at + n]!) * range - own), `${light.name} near`).toBeLessThan(0.01 * range);
         expect(Math.abs(linear(far.data[at + n]!) * range - (haze[n]! + (own - haze[n]!) * through)), `${light.name} far`).toBeLessThan(0.01 * range);
       }
     }
   }
+});
+
+test('clear air takes away blue first, cloudy air all colours alike', () => {
+  const clear = ([0, 1, 2] as const).map((n) => throughAir(9, n)), grey = ([0, 1, 2] as const).map((n) => throughAir(9, n, true));
+  expect(clear[0]!).toBeGreaterThan(clear[1]!);
+  expect(clear[1]!).toBeGreaterThan(clear[2]!);
+  expect(grey[0]! - grey[2]!).toBeLessThan(0.02);
+  for (const v of [...clear, ...grey]) expect(v > 0 && v < 1).toBe(true);
+});
+
+test('a low sun lifts only the sides of the land that it reaches', () => {
+  const land = picture(16, 4, () => [0, 255, 0]), at = (rgb: readonly number[]) => composeBackdrop(picture(16, 4, () => rgb), land, GOLDEN_HOUR).data[(3 * 16 + 5) * 4]!;
+  const without = (rgb: readonly number[]) => composeBackdrop(picture(16, 4, () => rgb), land, { ...GOLDEN_HOUR, sunlitLand: 0 }).data[(3 * 16 + 5) * 4]!;
+  expect(at([150, 120, 100])).toBeGreaterThan(without([150, 120, 100]) + 15);
+  expect(at([60, 70, 90])).toBe(without([60, 70, 90]));
 });
 
 test('the picture stands upright, and keeps its place under a sun from another side', () => {
