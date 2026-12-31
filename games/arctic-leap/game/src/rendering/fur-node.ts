@@ -261,7 +261,9 @@ export function nodeHair(): Hair {
     // Deeper layers look their shadow up out where the coat throws it, or they would lie in that of their own coat.
     const outwards = normalize(mat3(modelWorldMatrix as never).mul(turned(normalGeometry)) as unknown as Vec3).toVar();
     const edge = pow(outwards.dot(normalize(cameraPosition.sub(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz))).abs().oneMinus(), 2);
-    m.receivedShadowPositionNode = positionWorld.add(varying(outwards.mul(skin ? buried : buried.add(edge.mul(FRINGE)))));
+    // Smoothed edges take a pixel's values from its middle, even where that lies outside a narrow triangle, and then look the shadow up in the wrong place:
+    // bright dots in the shade. Taken from the covered part of the pixel they are right.
+    m.receivedShadowPositionNode = varying(positionWorld.add(outwards.mul(skin ? buried : buried.add(edge.mul(FRINGE))))).setInterpolation('perspective', 'centroid');
     const root = varying(positionGeometry), restNormal = varying(normalGeometry), flow = varying(flowAt), stand = varying(standAt), layer = varying(layerAt), clumping = varying(lock ? float(0.5) : groom.y).clamp(0, 1), wet = varying(wetAt);
     const lockAt = varying(furLock), hairSeen = varying(mat3(modelViewMatrix as never).mul(turned(along)) as unknown as Vec3);
     const eyeAway = transpose(mat3(modelWorldMatrix as never)).mul(cameraPosition.sub(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz)) as unknown as Vec3;
@@ -292,12 +294,16 @@ export function nodeHair(): Hair {
       if (lock) {
         // Softened by hand: the picture's own edge is one texel wide.
         const length1 = lockAt.x.toVar(), a = (source.map ? texture(source.map).a : float(1)).toVar();
-        // Small in the picture, a tuft averages with the gaps around it; judged as strictly as up close it would vanish.
-        alpha.assign(a.sub(mix(0.42, 0.20, far)).div(fwidth(a).clamp(0.02, 0.4)).add(0.5).clamp(0, 1).mul(smoothstep(0, 0.2, length1)));
-        // From afar the thin ends would flicker as single dots.
-        alpha.mulAssign(far.mul(0.6).mul(smoothstep(0.75, 1, length1)).oneMinus());
-        const px = dFdx(positionView), py = dFdy(positionView), u = uv().x, ux = dFdx(u), uy = dFdy(u), vx = dFdx(length1), vy = dFdy(length1);
+        const near = a.sub(0.42).div(fwidth(a).clamp(0.02, 0.4)).add(0.5).clamp(0, 1);
+        // Small in the picture, a tuft is many hairs and gaps in one pixel, and `a` is already the share of hair among them. Cut at a threshold it would
+        // fall apart into single bright dots along the outline; as it is, it stays a thin veil that the sun shines through.
+        alpha.assign(mix(near, a.mul(1.3).clamp(0, 1), far).mul(smoothstep(0, 0.2, length1)));
+        // The ends thin out into the air.
+        alpha.mulAssign(far.mul(0.75).mul(smoothstep(0.45, 1, length1)).oneMinus());
+        const px = dFdx(positionView).toVar(), py = dFdy(positionView).toVar(), u = uv().x, ux = dFdx(u), uy = dFdy(u), vx = dFdx(length1), vy = dFdy(length1);
         seen.tangent.assign(normalize(py.mul(ux).sub(px.mul(uy)).mul(ux.mul(vy).sub(uy.mul(vx)).add(1e-12).sign()).add(1e-9)));
+        // A card seen along its edge is a sliver narrower than a pixel, which the samples of the picture hit or miss.
+        alpha.mulAssign(mix(1, smoothstep(0.04, 0.32, normalize(px.cross(py)).dot(positionViewDirection).abs()), far));
         tone.assign(strand(at.mul(LOCK), detail, LOCK).a);
         // A lock that shows low in the coat lies where the hair around it is short.
         seen.depth.assign(lockAt.y.div(GUARD).clamp(0.32, 1));
