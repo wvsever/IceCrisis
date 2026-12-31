@@ -24,7 +24,7 @@ def verify_isolation(first, second):
         doc=json.loads(data[20:20+size])
         length,kind=struct.unpack_from("<I4s",data,20+size)
         binary=data[28+size:]
-        require(kind==b"BIN\\0" and length==len(binary),"Invalid binary chunk")
+        require(kind==b"BIN\0" and length==len(binary),"Invalid binary chunk")
         return doc,binary
     a,ab=read(first)
     b,bb=read(second)
