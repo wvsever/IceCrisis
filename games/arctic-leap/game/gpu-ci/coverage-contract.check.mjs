@@ -357,7 +357,7 @@ test('AR-01 mandatory compute receipt requires real native results and fails clo
   const duplicate=input(good); duplicate.tests[0].attempts[0].witnesses.push(record(w.name,good)); assert.equal(accepted(duplicate),false);
   for(const mutate of [
     x=>{x.head='b'.repeat(40);},x=>{x.result.actual='webgl2';},x=>{x.result.identity.adapter={vendor:'hardware'};},
-    x=>{x.result.native[0]=0;},x=>{x.result.tsl[0]=0;},x=>{x.result.draw.indexed=[0,0,0,255];},
+    x=>{x.result.schedule.value=0;},x=>{x.result.schedule.order.reverse();},x=>{x.result.schedule.timing.samples=0;},x=>{x.result.schedule.timing.skipped=0;},x=>{x.result.schedule.afterRuns.reservedBytes++;},x=>{x.result.scheduleDisposed.resourceCount=1;},x=>{x.result.native[0]=0;},x=>{x.result.tsl[0]=0;},x=>{x.result.draw.indexed=[0,0,0,255];},
     x=>{x.result.draw.zeroInstances=[255,0,0,255];},x=>{delete x.result.draw;},
     x=>{x.result.afterDraw.reservedBytes=20;},x=>{x.result.afterLoss.resourceCount=1;},
     x=>{x.result.replacementDevice=false;},x=>{x.result.staleRejected=false;},

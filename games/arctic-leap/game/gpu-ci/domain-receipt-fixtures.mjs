@@ -19,7 +19,11 @@ export function newDomainValue(w, head, backend) {
       draw:{direct:[255,0,0,255],indexed:[255,0,0,255],zeroInstances:[0,0,0,255],compilation:[]},
       beforeRelease:account('ready',76,5,1,2,76),afterRelease:account('ready',16,1,1,2,76),
       afterDraw:account('ready',16,1,2,2,76),afterLoss:account('lost',0,0,2,2,76),
-      replacement:account('ready',0,0,0,0,0),fallbackCompute:false,staleRejected:true,replacementDevice:true}};
+      replacement:account('ready',0,0,0,0,0),replacementFeatures:['timestamp-query'],scheduleValidation:null,
+      schedule:{order:['add','multiply'],plan:{runs:3,lastTick:3},value:159,enabled:true,
+        baseline:account('ready',40,4,0,0,40),afterRuns:account('ready',40,4,6,0,40),
+        afterRelease:account('ready',32,2,7,0,40),timing:{status:'available',pending:0,discarded:0,samples:1,skipped:1,last:{label:'add',milliseconds:0.1}}},
+      scheduleDisposed:account('disposed',0,0,7,0,40),fallbackCompute:false,staleRejected:true,replacementDevice:true}};
   }
   if (w.pb09) return syntheticPb09(head, backend);
   if (w.playableNight) {
