@@ -8,6 +8,30 @@ import numpy as np
 from ..mesh import unit
 
 RUST = np.array((.34, .17, .09))
+STEEL, ALU, WOOD, RUBBER = "painted-steel", "metal", "timber", "moulded"
+WHITE, CREAM, GREY, DARK, BLACK = (.86, .87, .85), (.82, .79, .69), (.52, .55, .56), (.16, .18, .19), (.07, .075, .08)
+PANE, ORANGE, YELLOW, GALV = (.07, .10, .13), (.86, .33, .08), (.82, .62, .12), (.66, .68, .68)
+ANTIFOUL, DECK = (.36, .12, .10), (.27, .37, .33)
+
+
+def pick(k, *values):
+    return values[k.detail]
+
+
+def quads(k, q, surface, tint, wear=.2):
+    """Many flat four-sided faces, counter-clockwise from outside."""
+    q = np.asarray(q, np.float64).reshape(-1, 4, 3)
+    n = unit(np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1])).astype(np.float64)
+    a = np.abs(n).argmax(1); uv = np.empty(q.shape[:2] + (2,))
+    for i, (u, v) in enumerate(((2, 1), (0, 2), (0, 1))):
+        uv[a == i] = np.stack([q[a == i][..., u], -q[a == i][..., v]], -1)
+    i = np.arange(len(q))[:, None] * 4
+    k.add(q.reshape(-1, 3), np.concatenate([i + (0, 1, 2), i + (0, 2, 3)]), np.repeat(n, 4, 0), uv.reshape(-1, 2), surface, tint, wear)
+
+
+def ring(inner, outer):
+    """Faces between two four-cornered loops, each counter-clockwise from outside."""
+    j = [1, 2, 3, 0]; return np.stack([outer, outer[j], inner[j], inner], 1)
 
 
 def curve(points):
@@ -169,8 +193,9 @@ class Hull:
             below = y0 - y; w = np.maximum(w, a * np.exp(-((z - z0) / wide) ** 2) * np.where(below > 0, np.exp(-below / long), np.exp(below / .25)))
         return w
 
-    def draw(self, k, paint, count=90, rows=(7, 7, 4), surface="painted-steel", wear=.2, ports=(), spots=(), port_rows=(.06, .42), fine=()):
-        """Both sides from keel to plate edge. paint: (antifouling, boot topping, side, bulwark). ports: (z0, z1) of freeing ports; fine: extra columns."""
+    def draw(self, k, paint, count=90, rows=(7, 7, 4), surface="painted-steel", wear=.2, ports=(), spots=(), port_rows=(.06, .42), fine=(), plates=None):
+        """Both sides from keel to plate edge. paint: (antifouling, boot topping, side, bulwark). ports: (z0, z1) of freeing ports; fine: extra columns.
+        plates = (frame spacing, frame spaces per plate, depth of the hollows as a slope): a steel shell instead of one smooth sheet."""
         self.ports = [tuple(round(float(self.s_of(z, self.level(z))), 7) for z in p) for p in ports] if k.detail == 0 else []
         marks = [m for p in self.ports for m in p]
         near = [float(self.s_of(z0 + d * w, y0)) for z0, y0, _, w, _ in spots for d in (-1.5, -.6, .6, 1.5)] if k.detail == 0 else []
@@ -179,28 +204,82 @@ class Hull:
                 marks.append(m)
         self.marks = sorted(marks); s = self.s = self.stations(k, count, self.marks); d = k.detail
         nu, nt, nb = (rows[0], rows[1], rows[2]) if d == 0 else (max(3, rows[0] // 2), max(2, rows[1] // 2), 2) if d == 1 else (2, 1, 1)
-        yk, yd, yt = self.keel(s), self.deck(s), self.top(s); lo, hi = self.bands
+        self.plates = plates if d == 0 else None
+        fine_s = self._frames(s) if self.plates else s; lo, hi = self.bands; yk, yd, yt = self.keel(s), self.deck(s), self.top(s)
         under = [yk * np.cos(a) ** (2 / self.bilge[0]) for a in np.linspace(0, np.pi / 2, nu + 1)]      # even steps round the bilge
-        low = 1.15 if hi < 1.15 and yd.min() > 2 else hi               # the wet mask ends here, so every level needs this row
-        side = [np.full_like(s, hi)] * (low > hi) + [np.minimum(low + (yd - low) * v, yt) for v in np.linspace(0, 1, nt + 1)]
+        self.low = low = 1.15 if hi < 1.15 and yd.min() > 2 else hi    # the wet mask ends here, so every level needs this row
+        yf = self.deck(fine_s); tf = self.top(fine_s)
+        side = [np.full_like(fine_s, hi)] * (low > hi) + [np.minimum(low + (yf - low) * v, tf) for v in np.linspace(0, 1, nt + 1)]
         bulwark = [yd] + ([yd + port_rows[0]] if d == 0 else []) + [np.maximum(yd + port_rows[1], yd) if d == 0 else yd] * (d == 0)
         base = bulwark[-1]; bulwark += [base + (yt - base) * v for v in np.linspace(0, 1, nb + 1)[1:]]
-        self.rows = [np.minimum(r, yt) for r in bulwark]
-        arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(self.point(s, yd * .6), axis=0), axis=1))])
-        for level, tint, w in ((under + [np.full_like(s, lo)], paint[0], wear + .1),
-                ([np.full_like(s, lo), np.full_like(s, hi)], paint[1], wear + .08),
-                               (side, paint[2], wear), (self.rows, paint[3], wear)):
+        self.rows = [np.minimum(r, yt) for r in bulwark]; self.strakes = nt
+        arc_s = np.linspace(0, 1, 400); q = self.point(arc_s, self.deck(arc_s) * .6)
+        arc_q = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
+        for level, tint, w, s in ((under + [np.full_like(s, lo)], paint[0], wear + .1, s),
+                                  ([np.full_like(fine_s, lo), np.full_like(fine_s, hi)], paint[1], wear + .08, fine_s),
+                                  (side, paint[2], wear, fine_s), (self.rows, paint[3], wear, s)):
             y = np.stack(np.broadcast_arrays(*level)); p, n = self.point(s, y), self.normal(s, y)
+            if level is not side and level is not self.rows and len(level) > 2 and self.plates:
+                p[-1] = self.point(s, lo + .05) - n[-1] * .012         # slips behind the finer columns above it
             r = self.rust(p[..., 2], y, spots) if d < 2 else np.zeros(y.shape)
             color = np.asarray(tint) + (RUST - tint) * np.clip(r * .55, 0, .5)[..., None]
             keep = np.ones((len(y) - 1, len(s) - 1), bool); mid = (s[1:] + s[:-1]) / 2
             if level is self.rows and d == 0:
                 for a, b in self.ports:
                     keep[1, (mid > a) & (mid < b)] = False
-            uv = np.stack(np.broadcast_arrays(arc, -y), -1)
+            uv = np.stack(np.broadcast_arrays(np.interp(s, arc_s, arc_q), -y), -1)
             for side_ in (0, 1):
                 with k.mirror() if side_ else k.at():
-                    sheet(k, p, n, uv + (side_ * 1.7, 0), surface, color, w + r, keep)
+                    if level is side and self.plates:
+                        self._plating(k, s, y, p, n, uv + (side_ * 1.7, 0), surface, color, w, r, tint)
+                    else:
+                        sheet(k, p, n, uv + (side_ * 1.7, 0), surface, color, w + r, keep)
+
+    # ---- shell plating ---------------------------------------------------------------------------------------------
+    def _frames(self, s):
+        """Four columns to every frame space, so that the plate can sink between the frames; marks and the round ends stay."""
+        self.bays = int(round(self.L / self.plates[0])); g = np.arange(self.bays * 4 + 1) / (self.bays * 4)
+        own = np.array(sorted({0.0, 1.0, *self.marks, *(x for x in s if x < .012)}))
+        near = np.abs(g[:, None] - own[None]).min(1) < .3 / (self.bays * 4)
+        return np.unique(np.concatenate([g[~near], own]))
+
+    def plate(self, s, y):
+        """(strake, plate) numbers at a place on the side. Butts are staggered from strake to strake."""
+        s, y = np.broadcast_arrays(np.asarray(s, np.float64), np.asarray(y, np.float64)); yd = self.deck(s)
+        j = np.clip(((y - self.low) / np.maximum(yd - self.low, .1) * self.strakes / 2), 0, (self.strakes + 1) // 2 - 1e-6).astype(int)
+        return j, np.floor((s * self.bays + (j * 4) % self.plates[1] + 1e-6) / self.plates[1]).astype(int)
+
+    def shade(self, k, s, y):
+        """Brightness of the paint there: plates were painted, patched and bleached at different times."""
+        if not self.plates:
+            return np.ones(np.broadcast(s, y).shape)
+        return np.vectorize(lambda a, b: 1 + k.rand(f"plate{a}.{b}", -1, 1) ** 3 * .22, otypes=[float])(*self.plate(s, y))
+
+    def _plating(self, k, s, y, p, n, uv, surface, color, w, r, tint):
+        """Plates with their own shade, hollows between the frames, and proud welds along seams and butts."""
+        extra = len(y) - 1 - self.strakes; f = (s * self.bays) % 1; along = unit(np.gradient(p, axis=1)).astype(np.float64)
+        mid = (s[1:] + s[:-1]) / 2; welds = []
+        for j in range((self.strakes + 1) // 2):
+            top = min(len(y) - 1, extra + 2 * j + 2); a = 0 if j == 0 else extra + 2 * j; rows_ = slice(a, top + 1)
+            height = np.array([0 if q in (a, top) else 1.0 for q in range(a, top + 1)])
+            _, number = self.plate(mid, (y[a, 1:] + y[top, 1:]) / 2)
+            for i in np.unique(number):
+                c = np.nonzero(number == i)[0]; cols = slice(c[0], c[-1] + 2)
+                bay = np.floor(s[cols] * self.bays - 1e-6).astype(int)
+                deep = np.array([k.rand(f"bay{j}.{b}", .3, 1.4) for b in bay]) * self.plates[2] * smooth(.0, .06, s[cols])
+                m = n[rows_, cols] + along[rows_, cols] * (np.outer(height, deep * np.sin(2 * np.pi * f[cols])))[..., None]
+                shade = self.shade(k, mid[c[len(c) // 2]], (y[a, c[0]] + y[top, c[0]]) / 2)
+                sheet(k, p[rows_, cols], unit(m), uv[rows_, cols] + (k.rand(f"cut{i}{j}") * 4, 0), surface, np.clip(color[rows_, cols] * shade, 0, 1),
+                      w + r[rows_, cols] + k.rand(f"old{j}.{i}", -.03, .10))
+                if c[0] > 0:                                           # butt weld at the forward edge of the plate
+                    welds.append(np.stack([p[rows_, c[0]] + along[rows_, c[0]] * x + n[rows_, c[0]] * o for x, o in ((-.03, -.002), (0, .011), (.03, -.002))]))
+            q = [np.interp(np.arange(0, len(s), 3), np.arange(len(s)), v) for v in (s, y[top])]
+            line, nn = self.point(*q), self.normal(*q)
+            if line[:, 0].max() > .1:
+                welds.append(np.stack([line + (0, x, 0) + nn * o for x, o in ((-.03, -.002), (0, .011), (.03, -.002))]))
+        for g in welds:
+            m = loft_normals(g, np.broadcast_to((1.0, 0, 0), g.shape))
+            sheet(k, g, m, g[..., [2, 1]], surface, np.multiply(tint, .97), .42)
 
     def bulwark(self, k, tint, floor=None, z0=None, z1=None, surface="painted-steel", wear=.25, cap=None, cap_size=(.06, .07), stays=0, depth=.42):
         """Inside of the bulwark from the deck (or the curve `floor`) to the plate edge, freeing port edges, cap rail and stays."""

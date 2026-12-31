@@ -1,0 +1,346 @@
+"""What a working ship picks up: frozen spray, rust runs, marks and lettering on the plating, lights, gear on the walls, propellers.
+
+`side` is +1 for starboard and -1 for port. Places on a hull are given as z along the ship and y above the sea, and follow the plating.
+"""
+import numpy as np
+from ..mesh import unit
+from .ships_hull import (ALU, BLACK, DARK, GALV, GREY, PANE, RUBBER, RUST, STEEL, WHITE, YELLOW, loft_normals, pick, quads, sheet, smooth, spar)
+
+FROST, MILK = (.86, .92, .96), .82                               # frozen spray is full of air: white rather than clear
+RED, GREEN, LAMP = (.95, .05, .04), (.03, .80, .28), (.95, .93, .85)
+
+
+# ---- frozen spray ----------------------------------------------------------------------------------------------------
+def noise(k, key, u, v):
+    """Smooth noise from 0 to 1 over a plane, one cell per unit; two octaves."""
+    out = 0
+    for f, a in ((1.0, .68), (2.3, .32)):
+        x, y = np.broadcast_arrays(np.asarray(u, np.float64) * f, np.asarray(v, np.float64) * f); i, j = np.floor(x).astype(int), np.floor(y).astype(int)
+        i0, j0 = i.min(), j.min(); t = np.array([[k.rand((key, f, a_, b_)) for b_ in range(j0, j.max() + 2)] for a_ in range(i0, i.max() + 2)])
+        p, q = smooth(0, 1, x - i), smooth(0, 1, y - j); i, j = i - i0, j - j0
+        out = out + a * ((t[i, j] * (1 - p) + t[i + 1, j] * p) * (1 - q) + (t[i, j + 1] * (1 - p) + t[i + 1, j + 1] * p) * q)
+    return np.clip((out - .5) * 1.5 + .5, 0, 1)
+
+
+def crust(k, base, n, cover, thick, uv, key, grain=(.5, .8), under=WHITE):
+    """Ice frozen onto a surface given as a grid of points and normals. `cover` runs from 0 (bare) to 1 (thick all over); the
+    ice dips under the surface where there is none, so its edge is as ragged as the noise. `uv` in metres. Thin ice is clear and
+    shows the paint `under` it, thick ice is white."""
+    base, n, uv = np.asarray(base, np.float64), np.asarray(n, np.float64), np.asarray(uv, np.float64)
+    fine = noise(k, (key, "f"), uv[..., 0] / .16, uv[..., 1] / .22) if k.detail == 0 else .5
+    cover = np.asarray(cover); e = np.where(cover > .05, cover * 1.35 - noise(k, key, uv[..., 0] / grain[0], uv[..., 1] / grain[1]) + (fine - .5) * .3, -1)
+    p = base + n * (thick * np.where(e > 0, np.clip(e, 0, 1.2) ** .8 * (.7 + .6 * np.asarray(fine)) + .04, np.clip(e * 3, -.4, 0)))[..., None]
+    w = (smooth(.02, .55, e) * (.8 + .4 * (np.asarray(fine) - .5)))[..., None]; tint = np.asarray(under) * (1 - w) + np.asarray(FROST) * w; wear = .3 + (MILK - .3) * w[..., 0]
+    on = e > 0; keep = on[:-1, :-1] | on[1:, :-1] | on[:-1, 1:] | on[1:, 1:]
+    if keep.any():
+        sheet(k, p, loft_normals(p, n), uv, "ice", tint, wear, keep)
+
+
+def hull_ice(k, h, z0, z1, drop, thick, key, strength=1.0, side=(1, -1), line=None, inside=.35, cap=(.06, .08), fade=.35, icicles=.4, under=WHITE, lid=WHITE):
+    """Spray frozen over the plate edge: down the outside, across the cap rail and a little way inside. Fades out towards z1.
+    under and lid: the paint of the shell and of the cap rail."""
+    if k.detail == 2:
+        return
+    line = line or h.top; a, b = (float(h.s_of(z, h.level(z, line))) for z in (z0, z1)); size = pick(k, .13, .6)
+    s = np.linspace(a, b, max(6, int(abs(z1 - z0) / size))); yt = line(s); m = pick(k, 9, 3); v = np.linspace(1, 0, m) ** 1.3 * drop; o, up = cap
+    out_n = h.normal(s, yt); flat = unit(out_n * (1, 0, 1)).astype(np.float64); inn = h.inner(s, yt)
+    rows = [h.point(s, np.maximum(yt - q, .3)) + h.normal(s, np.maximum(yt - q, .3)) * .004 for q in v[:-1]]
+    norm = [h.normal(s, np.maximum(yt - q, .3)) for q in v[:-1]]; near = [1 - q / drop for q in v[:-1]]
+    for p, q, c in ((h.point(s, yt) + flat * o, flat, 1.0), (h.point(s, yt) + flat * o + (0, up, 0), flat + (0, 1, 0), 1.0),
+                    (inn - flat * o + (0, up, 0), (0, 1, 0) - flat, .95), (inn - flat * o, -flat, .8), (h.inner(s, yt - inside), -flat, .1)):
+        rows.append(p); norm.append(unit(np.broadcast_to(q, p.shape)).astype(np.float64)); near.append(c)
+    base, n = np.stack(rows), np.stack(norm); near = np.array(near)[:, None]; along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(base[m], axis=0), axis=1))])
+    down = np.concatenate([-v[:-1], [0, .08, .2, .28, .28 + inside]]); uv = np.stack(np.broadcast_arrays(along[None], down[:, None]), -1)
+    t = np.linspace(0, 1, len(s)); cover = (.12 + .88 * near ** 1.8) * strength * (1 - smooth(1 - fade, 1, t)) * (1 - .35 * t)
+    paint = np.where((np.arange(len(base)) < m - 1)[:, None, None], under, lid)
+    for sg in side:
+        with k.mirror() if sg < 0 else k.at():
+            crust(k, base, n, cover, thick, uv, (key, sg), (.32, 1.9), paint)
+            if icicles and k.detail == 0:
+                q = h.point(s, yt) + flat * (o + thick * .4) - (0, .02, 0)
+                for i in range(0, len(s) - 9, 8):
+                    k.icicles(q[i], q[i + 8], icicles * (1 - .8 * t[i]), (key, sg, i), .10, .8 * strength * (1 - .6 * t[i]), FROST, .55)
+
+
+def glaze(k, points, r, key, bar=.024, drops=.22, cover=.8, spacing=.13):
+    """Lumpy ice round a rail, wire or pipe, thicker below, with icicles. Nothing on the coarsest level."""
+    if k.detail == 2:
+        return
+    p = np.array(points, np.float64); far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    m = max(3, int(far[-1] / pick(k, .14, .8)) + 1); s = np.linspace(0, far[-1], m); q = np.stack([np.interp(s, far, p[:, i]) for i in range(3)], 1)
+    f = np.clip(noise(k, key, s / .5, 0 * s) * (.4 + cover) + .25 * (noise(k, (key, 2), s / .17, 0 * s) - .5), 0, 1)
+    rad = np.where(f > 1 - cover, bar + r * f, bar * .5); rad[[0, -1]] = bar * .5
+    spar(k, q - np.outer(rad * .45, (0, 1, 0)), rad, "ice", FROST, MILK, pick(k, 7, 4), False)
+    if k.detail == 0 and drops:
+        for i in range(0, m - 7, 7):
+            k.icicles(q[i] - (0, r * .6, 0), q[i + 7] - (0, r * .6, 0), drops, (key, i), spacing, cover * .9, FROST, .5)
+
+
+def frosted_rail(k, points, height, key, r=.045, bars=(1.0, .66), drops=.2, cover=.8):
+    """Ice on a hand rail that was drawn along `points` at deck level."""
+    for f in bars if k.detail == 0 else bars[:1]:
+        glaze(k, [np.add(p, (0, height * f, 0)) for p in points], r, (key, f), drops=drops * (1 if f == bars[0] else .6), cover=cover)
+
+
+def lump(k, p, size, key, wear=MILK, surface="ice", tint=FROST):
+    """Heap of ice frozen to a deck or round the foot of a fitting, or of snow or netting; size is (x, height, z)."""
+    if k.detail == 2:
+        return
+    n, m = pick(k, (18, 6), (7, 3)); a = np.linspace(0, 2 * np.pi, n + 1); a[-1] = 0; e = np.linspace(0, np.pi / 2, m)
+    w = .72 + .5 * noise(k, key, (np.cos(a) + 1) * 1.6 + e[:, None], (np.sin(a) + 1) * 1.6)
+    g = np.stack([np.cos(e)[:, None] * np.cos(a) * w * size[0] / 2, np.sin(e)[:, None] * w * size[1] - .03, -np.cos(e)[:, None] * np.sin(a) * w * size[2] / 2], -1)
+    g[-1] = g[-1].mean(0); g = g + _v3(p)
+    sheet(k, g, loft_normals(g, g - _v3(p) + (0, .01, 0)), np.stack(np.broadcast_arrays(a, e[:, None]), -1), surface, tint, wear)
+
+
+def _v3(p):
+    return np.asarray(p, np.float64)
+
+
+def eaves_ice(k, plan, y, edges, length, key, cover=.7):
+    """Icicles and a frozen lip under the edges of a deck plate or roof."""
+    p = np.array(plan, np.float64); n = len(p)
+    for i in edges:
+        a, b = p[i], p[(i + 1) % n]; a, b = np.array((a[0], y, a[1])), np.array((b[0], y, b[1]))
+        glaze(k, [a, b], .05, (key, i), .012, 0, cover)
+        k.icicles(a, b, length, (key, "i", i), .10, cover, FROST, .5)
+
+
+# ---- on the plating ----------------------------------------------------------------------------------------------------
+def on_plate(h, side, z, y, out=0.0):
+    """Points and outward normals on the shell of either side."""
+    z, y = np.broadcast_arrays(np.asarray(z, np.float64), np.asarray(y, np.float64)); s = h.s_of(z, y); n = h.normal(s, y)
+    p = h.point(s, y) + n * out; return p * (side, 1, 1), n * (side, 1, 1)
+
+
+def patch(k, h, side, z0, z1, y0, y1, out, tint, wear=.3, surface=STEEL):
+    """Doubler plate or panel that follows the shell, with its edge."""
+    nz, ny = pick(k, (max(2, int(abs(z1 - z0) / .5)), max(2, int(abs(y1 - y0) / .5))), (3, 2), (1, 1)); y = np.linspace(y0, y1, ny + 1)[:, None]
+    z = np.linspace(z0, z1, nz + 1)[None] if np.ndim(z0) == 0 else z0 + (z1 - z0) * np.linspace(0, 1, nz + 1)
+    p, n = on_plate(h, side, z, y, out); q, _ = on_plate(h, side, z, y, -.01); uv = np.stack(np.broadcast_arrays(z * side, -y), -1)
+    sheet(k, p, n, uv, surface, tint, wear)
+    if k.detail == 0:
+        for a, b, o in ((p[0], q[0], (0, -1, 0)), (p[-1], q[-1], (0, 1, 0)), (p[:, 0], q[:, 0], (0, 0, -1)), (p[:, -1], q[:, -1], (0, 0, 1))):
+            g = np.stack([a, b]); sheet(k, g, np.broadcast_to(np.array(o, np.float64), g.shape), g[..., [2, 1]], surface, tint, wear + .2)
+
+
+def streak(k, h, side, z, y, length, width, strength, base, key="", tint=RUST):
+    """Rust that has run down the shell from (z, y); its edges take the colour of the paint beside it."""
+    if k.detail:
+        return
+    z = float(z); key = (key, side, round(z, 2)); f = np.linspace(0, 1, 7); yy = y - f * length; yy = yy[yy > .25]; f = f[:len(yy)]
+    if len(yy) < 3:
+        return
+    wander = np.array([k.rand((key, "w", i), -.25, .25) for i in range(len(f))]) * width * f
+    w = width / 2 * (1 - .55 * f) * (1 + .5 * np.array([k.rand((key, "v", i), -1, 1) for i in range(len(f))]))
+    zz = np.stack([z + wander - w, z + wander - w * .3, z + wander + w * .3, z + wander + w], 1); p, n = on_plate(h, side, zz, yy[:, None], .005)
+    tone = h.shade(k, h.s_of(zz, yy[:, None]), yy[:, None])[..., None]; paint = np.clip(np.asarray(base) * tone, 0, 1)
+    a = np.outer(strength * (1 - f) ** 1.2, (0, 1, .85, 0)) * (1 - .3 * np.outer(f > .5, (0, 0, 1, 0)))
+    sheet(k, p, n, np.stack(np.broadcast_arrays(zz * side, -yy[:, None]), -1), STEEL, paint * (1 - a[..., None]) + np.asarray(tint) * a[..., None], .1 + .6 * a)
+
+
+def scuppers(k, h, items, base, key="sc", r=.05):
+    """Short drain pipes through the shell, each with the rust and dirt that ran from it. items: (z, y)."""
+    if k.detail:
+        return
+    for side in (1, -1):
+        for i, (z, y) in enumerate(items):
+            c, out = on_plate(h, side, z, y)
+            k.lathe([(r * 1.5, 0), (r * 1.4, .012), (r, .02), (r, .055), (r * .75, .055), (r * .7, .01), (0, .01)], STEEL, np.multiply(base, .85), .6, 10, c, out)
+            streak(k, h, side, z + k.rand((key, side, i), -.03, .03), y - r * .8, k.rand((key, "l", side, i), .7, 2.4) * min(1, y / 3.5), k.rand((key, "b", side, i), .12, .3),
+                   k.rand((key, "s", side, i), .35, .9), base, (key, side, i))
+
+
+def stain(k, a, length, width, strength, base, key="", out=(0, 0, 1), tint=RUST):
+    """Rust run on a flat wall, from `a` down, in the frame of on_wall."""
+    if k.detail:
+        return
+    f = np.linspace(0, 1, 5); w = width / 2 * (1 - .5 * f); x = a[0] + np.array([k.rand((key, i), -.2, .2) for i in range(5)]) * width * f
+    p = np.stack([np.stack([x + w * c, a[1] - f * length, np.full(5, a[2] + .004)], -1) for c in (-1, -.3, .3, 1)], 1)
+    s = np.outer(strength * (1 - f) ** 1.2, (0, 1, .9, 0)); paint = np.asarray(base, np.float64)
+    sheet(k, p, np.broadcast_to(np.array(out, np.float64), p.shape), p[..., :2] * (1, -1), STEEL, paint * (1 - s[..., None]) + np.asarray(tint) * s[..., None], .09 + .55 * s)
+
+
+def anchor_wash(k, h, z, y, size, base):
+    """Doubler plate behind the anchor, scraped bare, with rust below the hawse pipe."""
+    for side in (1, -1):
+        patch(k, h, side, z - size * 1.1, z + size * 1.1, y - size * 1.25, y + size * .95, .014, np.multiply(base, .92), .36)
+        for i in range(5):
+            streak(k, h, side, z + size * (-.7 + .35 * i), y - size * (1.1 + .15 * (i % 2)), size * k.rand(("aw", side, i), 1.6, 3.4), size * k.rand(("ab", side, i), .22, .5),
+                   k.rand(("as", side, i), .5, .95), base, ("a", i))
+
+
+# strokes of each character on a field 4 wide and 6 high
+GLYPHS = {"0": "0141 4145 4536 3616 1605 0501 0110 1030 3041", "1": "2026 2614 1030", "2": "0516 1636 3645 4544 4400 0040", "3": "0646 4623 2333 3342 4241 4130 3010 1001",
+          "4": "3036 3602 0242", "5": "4606 0603 0333 3342 4241 4130 3000", "6": "4636 3615 1503 0301 0110 1030 3041 4142 4233 3303", "7": "0646 4610",
+          "8": "1030 3041 4142 4233 3313 1302 0201 0110 3344 4445 4536 3616 1605 0504 0413", "9": "0010 1031 3143 4345 4536 3616 1605 0504 0413 1343",
+          "A": "0004 0426 2644 4440 0343", "B": "0006 0636 3645 4544 4433 3303 3342 4241 4130 3000", "C": "4536 3616 1605 0501 0110 1030 3041", "D": "0006 0626 2644 4442 4220 2000",
+          "E": "4000 0006 0646 0333", "F": "0006 0646 0333", "G": "4536 3616 1605 0501 0110 1030 3041 4143 4323", "H": "0006 4046 0343", "I": "2026", "K": "0006 0246 1340",
+          "L": "0600 0040", "M": "0006 0623 2346 4640", "N": "0006 0640 4046", "O": "0141 4145 4536 3616 1605 0501 0110 1030 3041", "P": "0006 0636 3645 4544 4433 3303",
+          "Q": "4145 4536 3616 1605 0501 0110 1030 3041 2240", "R": "0006 0636 3645 4544 4433 3303 2340", "S": "4536 3616 1605 0504 0413 1333 3342 4241 4130 3010 1001",
+          "T": "2026 0646", "U": "0601 0110 1030 3041 4146", "V": "0620 2046", "X": "0046 0640", "Y": "0623 2346 2320", "-": "0343"}
+GLYPHS["0"] = GLYPHS["O"] = "0501 0110 1030 3041 4145 4536 3616 1605"
+
+
+def lettering(k, text, size, place, tint, wear=.3, weight=.13, surface=STEEL):
+    """Painted block letters. place(u, v) turns metres right of the centre and above the foot line into points on the surface."""
+    step = size * .92; x0 = -(len(text) * step - step * .28) / 2; faces = []
+    for i, c in enumerate(text):
+        for stroke in GLYPHS.get(c, "").split():
+            a, b = (np.array((int(stroke[j]) / 4 * .64, int(stroke[j + 1]) / 6)) * size + (x0 + i * step, 0) for j in (0, 2))
+            d = b - a; length = np.linalg.norm(d); d /= length; w = np.array((-d[1], d[0])) * size * weight / 2; a, b = a - d * size * weight * .42, b + d * size * weight * .42
+            m = max(1, int(np.ceil(length / .35))) if k.detail == 0 else 1; t = np.linspace(0, 1, m + 1)[:, None]; mid = a + (b - a) * t
+            lo, up = mid - w, mid + w; faces += [(lo[j], lo[j + 1], up[j + 1], up[j]) for j in range(m)]
+    q = np.array(faces); quads(k, place(q[..., 0], q[..., 1]), surface, tint, wear)
+
+
+def hull_text(k, h, text, size, z, y, tint, wear=.32, out=.009, sides=(1, -1), weight=.13):
+    """The same lettering on both bows, readable from outside on each."""
+    if k.detail == 2:
+        return
+    for side in sides:
+        _, n = on_plate(h, side, z, y); run = float(np.hypot(n[0], 1e-6) / np.hypot(n[0], n[2]))
+        lettering(k, text, size, lambda u, v: on_plate(h, side, z - side * u * run, y + v, out * pick(k, 1, 2.5))[0], tint, wear, weight)
+
+
+def draught_marks(k, h, places, depth, tint=WHITE, top=3.0, size=.2):
+    """Draught figures up the shell: even decimetres above the keel, a tick for each. places: z; depth: keel below the sea."""
+    if k.detail:
+        return
+    for z in places:
+        for i in range(int(np.ceil((depth + .35) * 5)), int((depth + top) * 5)):
+            whole = i % 5 == 0; y = i / 5 - depth; text = f"{i // 5}M" if whole else str(i % 5 * 2)
+            hull_text(k, h, text, size * .72, z, y, tint, .35, .006, weight=.17)
+
+
+def load_line(k, h, z, y, tint=WHITE, r=.17):
+    """Ring with a line through it amidships, and the ladder of seasonal marks forward of it."""
+    if k.detail:
+        return
+    a = np.linspace(0, 2 * np.pi, 21)
+    for side in (1, -1):
+        at = lambda u, v: on_plate(h, side, z - side * np.asarray(u), y + np.asarray(v), .007)[0]
+        i, o = (np.stack([np.cos(a) * q, np.sin(a) * q], -1) for q in (r - .035, r)); g = np.stack([i[:-1], o[:-1], o[1:], i[1:]], 1)
+        flat = lambda u0, u1, v0, v1: [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]; f = side * .6; b = [flat(-r * 1.5, r * 1.5, -.02, .02), flat(f - .015, f + .015, -.32, .22)]
+        b += [flat(*sorted((f, f + side * .24)), v - .014, v + .014) for v in (-.32, -.2, -.08, .02, .12, .22)]
+        for s in (np.array(b), g):
+            quads(k, at(s[..., 0], s[..., 1]), STEEL, tint, .3)
+
+
+# ---- under water -------------------------------------------------------------------------------------------------------
+def propeller(k, p, r, blades=4, tint=(.60, .47, .22), hand=1, nozzle=False):
+    """Skewed bronze blades on a hub, turning about Z, the shaft leading forward; `nozzle` puts a ring round it."""
+    with k.at(p):
+        k.lathe([(r * .15, -.5 * r), (r * .2, -.2 * r), (r * .2, .2 * r), (r * .12, .42 * r), (0, .5 * r)], STEEL, tint, .3, pick(k, 14, 6, 4), axis=(0, 0, 1))
+        f = np.linspace(.15, 1, pick(k, 7, 3, 2)); c = np.linspace(-1, 1, pick(k, 5, 3, 2))
+        for i in range(blades if k.detail < 2 else 2):
+            chord = r * .36 * np.sin(np.clip(f * 1.12, 0, 1) * np.pi * .86 + .3) + .03 * r; pitch = np.arctan2(.62, f * 2.2); skew = .35 * f ** 2
+            a = i * 2 * np.pi / blades + skew[:, None] + np.outer(chord * np.cos(pitch) / (f * r), c); rad = (f * r)[:, None]
+            k.grid(np.stack([rad * np.cos(a) * hand, rad * np.sin(a), np.outer(chord * np.sin(pitch), c)], -1), STEEL, tint, .3, 80, both=True)
+        if nozzle:
+            prof = [(1.08, -.42), (1.22, -.36), (1.17, .42), (1.09, .42), (1.05, 0), (1.08, -.42)]
+            k.lathe([(a * r, b * r) for a, b in prof], STEEL, (.30, .11, .09), .4, pick(k, 26, 10, 6), axis=(0, 0, 1))
+
+
+def rudder(k, p, height, chord, tint, thick=.16):
+    """Balanced rudder hanging from p, its stock at 30% of the chord."""
+    x = np.array([0, .04, .15, .35, .7, 1.0]); t = np.array([0, .45, .85, 1, .6, .05]) * chord * thick
+    foil = np.concatenate([np.stack([t / 2, x * chord], 1), np.stack([-t[::-1] / 2, x[::-1] * chord], 1)[1:-1]])
+    rows = [np.stack([foil[:, 0], np.full(len(foil), y), (foil[:, 1] - .3 * chord) * w], 1) + _v3(p) for y, w in ((-height, .86), (0, 1.0))]
+    k.grid(np.stack(rows)[:, ::-1], STEEL, tint, .4, 40, close=True); k.poly(rows[1][::-1], STEEL, tint, .4); k.poly(rows[0], STEEL, tint, .4)
+    k.cylinder(_v3(p), np.add(p, (0, height * .4, 0)), chord * .09, STEEL, tint, .4, pick(k, 10, 5, 3))
+
+
+def bilge_keels(k, h, z0, z1, y, depth, tint):
+    """Long fins on the turn of the bilge."""
+    z = np.linspace(z0, z1, pick(k, 16, 6, 3))
+    for side in (1, -1):
+        p, n = on_plate(h, side, z, y); q = p + n * depth * np.minimum(1, np.minimum(z - z0, z1 - z)[:, None] / 1.2 + .1); k.grid(np.stack([p - n * .02, q]), STEEL, tint, .4, both=True)
+
+
+# ---- lights, windows and gear on walls ---------------------------------------------------------------------------------
+def nav_light(k, p, kind, yaw=0, size=1.0):
+    """Navigation light facing local -Z: "port", "starboard", "mast", "stern" or "round". Sidelights stand in a black screen."""
+    if k.detail == 2:
+        return
+    tint = {"port": RED, "starboard": GREEN}.get(kind, LAMP); n = pick(k, 12, 5)
+    with k.at(p, yaw, scale=size):
+        if kind in ("port", "starboard"):                              # the lamp shows from ahead to 22.5 degrees abaft the beam; the screen stands inboard
+            s = 1 if kind == "starboard" else -1; board = {"port": (.42, .06, .05), "starboard": (.04, .30, .14)}[kind]
+            k.box((-s * .13, .17, .05), (.03, .4, .62), STEEL, board, .2); k.box((0, .0, .05), (.26, .03, .34), STEEL, DARK, .3)
+            k.box((0, .17, .2), (.26, .36, .03), STEEL, BLACK, .2)
+        if k.detail == 0:
+            k.lathe([(.075, .015), (.085, .03), (.085, .07)], RUBBER, BLACK, .15, n); k.lathe([(.085, .25), (.095, .27), (.06, .32), (0, .33)], RUBBER, BLACK, .15, n)
+        k.lathe([(.072, .07), (.082, .12), (.082, .2), (.072, .25)], "glass", tint, .6 if kind in ("port", "starboard") else .7, n)
+
+
+def pane_view(k, q, key, mode="cabin"):
+    """Splits a window into what shows behind the glass: dark room, blind, curtain, the lit console or the far windows of a bridge.
+
+    q: corners counter-clockwise from the lower left. Yields (corners, tint, light).
+    """
+    at = lambda u0, v0, u1, v1: np.array([(q[0] * (1 - u) + q[1] * u) * (1 - v) + (q[3] * (1 - u) + q[2] * u) * v for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))])
+    r = k.rand((key, "what"))
+    if mode == "bridge":
+        a = k.rand((key, "a"), .13, .30); b = k.rand((key, "b"), .62, .74); m = k.rand((key, "m"), .2, .8); far = k.rand((key, "far"), .75, 1.1)
+        yield at(0, 0, 1, a), (.045, .05, .055), 0                      # console
+        yield at(0, a, m - .05, b), np.multiply((.20, .25, .285), far), 0         # windows on the other side of the bridge, with a post between
+        yield at(m - .05, a, m + .05, b), (.06, .07, .08), 0
+        yield at(m + .05, a, 1, b), np.multiply((.185, .235, .27), far), 0
+        if r < .22:                                                     # sun blind pulled half down
+            yield at(0, b, 1, 1), (.40, .41, .36), 0
+        else:
+            yield at(0, b, 1, 1), (.075, .085, .09), 0
+        if r > .55:
+            c = k.rand((key, "c"), .15, .8)
+            yield at(c, a - .07, c + .09, a - .02) + _lift(q), ((.10, .55, .60), (.75, .45, .12))[int(k.rand((key, "h")) * 2)], .16
+    elif r < .22:
+        b = k.rand((key, "b"), .35, .75); yield at(0, 0, 1, b), PANE, 0; yield at(0, b, 1, 1), (.52, .51, .45), 0
+    elif r < .48:
+        c = k.rand((key, "c"), .14, .3); cloth = ((.46, .22, .16), (.24, .33, .38), (.50, .46, .36))[int(k.rand((key, "h")) * 3)]
+        yield at(0, 0, c, 1), cloth, 0; yield at(c, 0, 1 - c * .8, 1), PANE, 0; yield at(1 - c * .8, 0, 1, 1), cloth, 0
+    elif r < .60:                                                       # a lamp is on
+        yield at(0, 0, 1, .3), (.10, .09, .08), .10; yield at(0, .3, 1, 1), (.20, .17, .12), .34
+    else:
+        yield at(0, 0, 1, 1), np.multiply(PANE, k.rand((key, "d"), .8, 1.6)), 0
+
+
+def _lift(q):
+    n = np.cross(q[1] - q[0], q[3] - q[0]); return n / np.linalg.norm(n) * .006
+
+
+def wiper(k, q, key):
+    """Pantograph wiper parked on a window; q as in pane_view, local +Z out of the wall."""
+    if k.detail:
+        return
+    top = q[3] * .5 + q[2] * .5; width = float(np.linalg.norm(q[1] - q[0])); down = (q[0] + q[1]) / 2 - top; high = float(np.linalg.norm(down)); down /= high
+    a = np.radians(k.rand((key, "wipe"), -38, 38)); across = (q[1] - q[0]) / width; d = down * np.cos(a) + across * np.sin(a); reach = min(high * .72, width * .95)
+    k.box(top + (0, .07, .05), (.16, .1, .1), STEEL, DARK, .3, skip="-z"); hub = top + (0, .06, .1); mid = hub + d * reach
+    for s in (-.018, .018):
+        k.pipe([hub + across * s, mid + across * s - (0, 0, .07)], .008, ALU, DARK, .3, 4, caps=False)
+    k.beam(mid - (0, 0, .085) - down * high * .3, mid - (0, 0, .085) + down * high * .2, .022, .03, RUBBER, BLACK, .2, up=(0, 0, 1))
+
+
+def fire_point(k, p, tint=(.66, .07, .05)):
+    """Hose cabinet with an extinguisher beside it, on a wall in the frame of on_wall."""
+    if k.detail:
+        return
+    with k.at(p):
+        k.box((0, 0, .11), (.6, .62, .22), STEEL, tint, .25, skip="-z"); k.box((0, 0, .225), (.52, .54, .02), STEEL, np.multiply(tint, 1.1), .2, skip="-z")
+        k.box((0, .02, .238), (.3, .09, .008), STEEL, WHITE, .2, skip="-z"); k.box((.22, -.02, .245), (.03, .12, .03), ALU, GALV, .3)
+        k.lathe([(0, 0), (.075, .01), (.08, .04), (.08, .42), (.05, .5), (.03, .52), (.03, .57), (0, .57)], STEEL, tint, .15, 10, (.5, -.3, .12))
+        k.pipe([(.5, .24, .12), (.42, .2, .16), (.41, -.05, .17)], .014, RUBBER, BLACK, .2, 4); k.box((.5, 0, .03), (.2, .08, .06), ALU, GALV, .3, skip="-z")
+        k.pipe([(-.12, .31, .1), (-.12, .8, .1), (-.12, .8, 0)], .028, STEEL, tint, .3, 6)
+
+
+def cable_tray(k, a, b, key, n=4, out=.14):
+    """Bundle of cables and thin pipes on brackets along a wall from a to b."""
+    if k.detail:
+        return
+    a, b = _v3(a), _v3(b); d = b - a; length = np.linalg.norm(d); d /= length; up = np.cross((0, 0, 1), d)
+    for i in range(n):
+        r = (.024, .014, .018, .012, .016)[i % 5]; o = up * (i - (n - 1) / 2) * .058 + (0, 0, out - .01 + r)
+        k.pipe([a + o, b + o], r, RUBBER, ((.10, .10, .11), (.62, .62, .58), (.16, .16, .17), (.42, .16, .10))[int(k.rand((key, i)) * 4)], .25, 5, caps=False)
+    for i in range(max(2, int(length / 1.1)) + 1):
+        c = a + d * (length - .1) * i / max(2, int(length / 1.1)) + d * .05
+        k.beam(c - up * .15 + (0, 0, out - .02), c + up * .15 + (0, 0, out - .02), .04, .02, ALU, GALV, .4, up=(0, 0, 1), caps=False); k.box(c + (0, 0, out / 2 - .01), (.03, .03, out), ALU, GALV, .4, skip="-z")

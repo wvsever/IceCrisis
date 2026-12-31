@@ -6,35 +6,12 @@ from contextlib import contextmanager
 import numpy as np
 from ..mesh import unit
 from .kit import Part
-from .ships_hull import Hull, curve, smooth, spar
-
-STEEL, ALU, WOOD, RUBBER = "painted-steel", "metal", "timber", "moulded"
-WHITE, CREAM, GREY, DARK, BLACK = (.86, .87, .85), (.82, .79, .69), (.52, .55, .56), (.16, .18, .19), (.07, .075, .08)
-PANE, ORANGE, YELLOW, GALV = (.07, .10, .13), (.86, .33, .08), (.82, .62, .12), (.66, .68, .68)
-ANTIFOUL, DECK = (.36, .12, .10), (.27, .37, .33)
-
+from .ships_details import (anchor_wash, bilge_keels, cable_tray, crust, draught_marks, eaves_ice, fire_point, frosted_rail, glaze, hull_ice, hull_text,
+                            lettering, load_line, lump, nav_light, on_plate, pane_view, patch, propeller, rudder, scuppers, stain, streak, wiper)
+from .ships_hull import (ALU, ANTIFOUL, BLACK, CREAM, DARK, DECK, GALV, GREY, ORANGE, PANE, RUBBER, STEEL, WHITE, WOOD, YELLOW, Hull, curve, pick, quads,
+                         ring, smooth, spar)
 
 # ---- drawing helpers -----------------------------------------------------------------------------------------------
-def pick(k, *values):
-    return values[k.detail]
-
-
-def quads(k, q, surface, tint, wear=.2):
-    """Many flat four-sided faces, counter-clockwise from outside."""
-    q = np.asarray(q, np.float64).reshape(-1, 4, 3)
-    n = unit(np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1])).astype(np.float64)
-    a = np.abs(n).argmax(1); uv = np.empty(q.shape[:2] + (2,))
-    for i, (u, v) in enumerate(((2, 1), (0, 2), (0, 1))):
-        uv[a == i] = np.stack([q[a == i][..., u], -q[a == i][..., v]], -1)
-    i = np.arange(len(q))[:, None] * 4
-    k.add(q.reshape(-1, 3), np.concatenate([i + (0, 1, 2), i + (0, 2, 3)]), np.repeat(n, 4, 0), uv.reshape(-1, 2), surface, tint, wear)
-
-
-def ring(inner, outer):
-    """Faces between two four-cornered loops, each counter-clockwise from outside."""
-    j = [1, 2, 3, 0]; return np.stack([outer, outer[j], inner[j], inner], 1)
-
-
 def bar(k, points, r, surface=ALU, tint=GALV, wear=.3, sides=8, closed=False, caps=True):
     k.pipe(points, r, surface, tint, wear, max(3, pick(k, sides, sides // 2, 3)), caps=caps and k.detail == 0, closed=closed)
 
@@ -106,8 +83,11 @@ def door(u, tint=None, w=.75, h=1.85, window=True):
     return "door", u, w, h, tint, window
 
 
-def wall(k, length, height, items=(), tint=WHITE, wear=.09, skew=(0, 0), frame=None, surface=STEEL, key="", lamp=.12, gear=True):
-    """Wall in the frame of on_wall, widening by `skew` at the top. Windows are real recesses at close range."""
+def wall(k, length, height, items=(), tint=WHITE, wear=.09, skew=(0, 0), frame=None, surface=STEEL, key="", lamp=.12, gear=True, ice=0.0, helm=False):
+    """Wall in the frame of on_wall, widening by `skew` at the top. Windows are real recesses at close range.
+
+    `ice` is the share of the wall that frozen spray covers, away from the heated windows. `helm` marks the windows as those of a steering position whatever their size.
+    """
     X = lambda u, v: np.array((u + (skew[0] * (1 - u / length) + skew[1] * u / length) * v / height, v, 0.0))
     frame = frame or tint; panes = []
     for it in items:
@@ -133,16 +113,28 @@ def wall(k, length, height, items=(), tint=WHITE, wear=.09, skew=(0, 0), frame=N
     r, c = np.nonzero(keep); i = r * len(cu) + c; w = len(cu); shift = (k.rand(f"wall{key}") * 4, 0)
     k.add(p.reshape(-1, 3), np.concatenate([np.stack([i, i + 1, i + w + 1], 1), np.stack([i, i + w + 1, i + w], 1)]),
           np.broadcast_to((0, 0, 1.0), (p.size // 3, 3)), p.reshape(-1, 3)[:, :2] * (1, -1) + shift, surface, tint, wear)
-    faces, glass = [], ([], [])
+    faces, seals, glass, views = [], [], ([], []), []
     for j, (u0, v0, u1, v1) in enumerate(panes):
         q = np.array([X(u0, v0), X(u1, v0), X(u1, v1), X(u0, v1)]); lit = 1 if k.rand(f"lit{key}{j}") < lamp and k.detail < 2 else 0
         if k.detail:
             glass[lit].append(q + (0, 0, .035)); continue
-        o = np.array([X(u0 - .05, v0 - .05), X(u1 + .05, v0 - .05), X(u1 + .05, v1 + .05), X(u0 - .05, v1 + .05)])
-        front = (0, 0, .025); deep = (0, 0, -.07)
-        faces += [ring(q + front, o + front), ring(o + front, o), ring(q + deep, q + front)]; glass[lit].append(q + deep)
+        big = helm or v1 - v0 > .95 and u1 - u0 > .5; e = .05 if big else .06; g = .035 if big else .025
+        o = np.array([X(u0 - e, v0 - e), X(u1 + e, v0 - e), X(u1 + e, v1 + e), X(u0 - e, v1 + e)])
+        i = np.array([X(u0 + g, v0 + g), X(u1 - g, v0 + g), X(u1 - g, v1 - g), X(u0 + g, v1 - g)])
+        front = (0, 0, .04); deep = (0, 0, -.11)
+        faces += [ring(q + front, o + front), ring(o + front, o), ring(q + deep, q + front)]     # raised frame and the reveal
+        seals += [ring(i + deep + (0, 0, .025), q + deep + (0, 0, .025)), ring(i + deep, i + deep + (0, 0, .025))]
+        views += list(pane_view(k, i + deep, (key, j), "bridge" if big else "cabin"))
+        if big and gear:
+            wiper(k, i + deep, (key, j))
+        if not big and surface == STEEL and v0 > .2:                    # rust that weeps from the lower corners of the frame
+            for u in (u0 - .03, u1 + .03):
+                if k.rand((key, j, u > u0)) < .55:
+                    stain(k, X(u, v0 - e), k.rand((key, j, "l", u > u0), .2, min(.9, v0 - .1)), .07, k.rand((key, j, "s", u > u0), .25, .7), tint, (key, j))
     if faces:
-        quads(k, np.concatenate(faces), STEEL, frame, wear)
+        quads(k, np.concatenate(faces), STEEL, frame, wear); quads(k, np.concatenate(seals), RUBBER, BLACK, .2)
+    for q, look, light in views:
+        quads(k, [q], "glass", look, light)
     for lit, g in enumerate(glass):
         if g:
             quads(k, g, "glass", PANE if not lit else (.09, .105, .115), .16 * lit)
@@ -164,6 +156,15 @@ def wall(k, length, height, items=(), tint=WHITE, wear=.09, skew=(0, 0), frame=N
 
     if k.detail == 0 and surface == STEEL and gear and length > 3:
         wall_gear(k, length, height, items, panes, X, tint, key)
+    if ice and k.detail < 2:                                      # spray that froze on; heated windows and warm doors keep clear
+        c = pick(k, .13, .7); nu, nv = max(3, int(length / c)), max(3, int(height / c)); gu, gv = np.meshgrid(np.linspace(0, length, nu), np.linspace(0, height, nv))
+        clear = np.full(gu.shape, 9.0)
+        for a in [(p[0], p[1], p[2], p[3]) for p in panes] + [(it[1] - it[2] / 2, 0, it[1] + it[2] / 2, it[3]) for it in items if it[0] == "door"] + \
+                [(it[1] - it[3], it[2] - it[3], it[1] + it[3], it[2] + it[3]) for it in items if it[0] == "port"]:
+            clear = np.minimum(clear, np.hypot(np.maximum(np.maximum(a[0] - gu, gu - a[2]), 0), np.maximum(np.maximum(a[1] - gv, gv - a[3]), 0)))
+        low = 1 - gv / height; cover = ice * (.55 + .6 * low ** 1.5 + .35 * smooth(.85, 1, gv / height)) * smooth(.04, .34, clear)
+        crust(k, np.stack([gu + (skew[0] * (1 - gu / length) + skew[1] * gu / length) * gv / height, gv, np.zeros_like(gu)], -1),
+              np.broadcast_to((0, 0, 1.0), gu.shape + (3,)), cover, .07, np.stack([gu, -gv], -1), f"spray{key}", (.6, 1.1), tint)
 
 
 def wall_gear(k, length, height, items, panes, X, tint, key):
@@ -180,7 +181,18 @@ def wall_gear(k, length, height, items, panes, X, tint, key):
         if it[0] == "door" and it[3] + .5 < height:
             q = X(it[1], it[3] + .42); k.box(q + (0, 0, .07), (.2, .1, .14), STEEL, GREY, .25, skip="-z")
             k.box(q + (0, -.07, .08), (.15, .05, .1), "glass", (.72, .70, .62), .3)
+    if panes and height > 2.2:                                     # gutter over the windows, drained at the ends
+        a, b = min(p[0] for p in panes) - .15, max(p[2] for p in panes) + .15; v = max(p[3] for p in panes) + .15
+        if v < height - .12:
+            k.beam(X(a, v) + (0, 0, .03), X(b, v) + (0, 0, .03), .06, .03, STEEL, tint, .3)
+    if length > 6 and height > 2.3:
+        cable_tray(k, X(.3, height - .16), X(length - .3, height - .16), key, 3 + int(k.rand(f"tray{key}") * 3))
     busy = doors + ports_ + [(p[0] - .12, p[2] + .12) for p in panes]
+    if length > 5:
+        for i in range(12):
+            u = k.rand(f"fire{key}{i}", .6, length - 1.1)
+            if all(u + .75 < c or u - .45 > e for c, e in doors + ports_) and all(u + .75 < p[0] or u - .45 > p[2] or p[1] > 1.45 for p in panes):
+                fire_point(k, X(u, .95)); doors = doors + [(u - .45, u + .75)]; busy.append(doors[-1]); break
     free = lambda a, b: a > .3 and b < length - .3 and all(b < c or a > d for c, d in busy)
     for i in range(int(length / 2.2)):
         u = k.rand(f"pipe{key}{i}", .3, length - .3); kind = k.rand(f"kind{key}{i}")
@@ -237,15 +249,16 @@ def porthole(k, p, r, tint=GALV):
         k.lathe([(r * 1.1, .04), (0, .04)], "glass", PANE, 0, n, base, (0, 0, 1))
 
 
-def house(k, plan, y, height, items=None, flare=0.0, tint=WHITE, wear=.09, frame=None, key="", lamp=.12, surface=STEEL):
-    """Closed ring of walls on an outline. items: {edge number: openings}; edge 0 is the front, `flare` leans walls outward."""
+def house(k, plan, y, height, items=None, flare=0.0, tint=WHITE, wear=.09, frame=None, key="", lamp=.12, surface=STEEL, ice=(), helm=False):
+    """Closed ring of walls on an outline. items: {edge number: openings}; edge 0 is the front, `flare` leans walls outward.
+    ice: {edge number: share covered by frozen spray}."""
     base = np.array(plan, np.float64); top = offset(plan, flare) if flare else base; items = items or {}; count = len(base)
     slope = float(np.hypot(height, flare)); pitch = np.degrees(np.arcsin(flare / slope))
     for i in range(count):
         a, b = base[i], base[(i + 1) % count]; e = (b - a) / np.linalg.norm(b - a)
         with on_wall(k, (a[0], y, a[1]), (b[0], y, b[1]), pitch) as length:
             wall(k, length, slope, items.get(i, ()), tint, wear, ((top[i] - a) @ e, (top[(i + 1) % count] - b) @ e), frame, surface, f"{key}{i}",
-                    lamp)
+                    lamp, ice=dict(ice).get(i, 0.0), helm=helm)
 
 
 def rails(k, plan, y, inset=.08, gaps=(), **kw):
@@ -673,23 +686,39 @@ def fishing_boat(k):
              top=[(0, 2.45), (2, 2.05), (5, 1.58), (8, 1.42), (10.5, 1.5), (12.4, 1.68)], bow=(.5, 2.2, 1.65), entry=(.55, 1.9, 1.25),
              cruiser=(.3, 2.3, 2.0),
              waterline=.93, flare=1.5, bilge=(1.9, 1.7), forefoot=1.1, thickness=.07, bands=(.12, .26))
-    ports = [(Z(a), Z(a + .5)) for a in (4.4, 6.2, 8.0, 9.6)]
+    dark = (.42, .19, .11); ports = [(Z(a), Z(a + .5)) for a in (4.4, 6.2, 8.0, 9.6)]
     spots = [(Z(a + .25), h.level(Z(a)) + .08, .4, .22, .35) for a in (4.4, 6.2, 8.0, 9.6)] + [(Z(1.15), 1.75, .5, .2, .5)]
     h.draw(k, (ANTIFOUL, WHITE, blue, CREAM), 64, (6, 6, 3), "painted-boards", .17, ports, spots)
     h.bulwark(k, CREAM, surface="painted-boards", wear=.3, cap=rail, cap_size=(.05, .06), stays=.62, depth=.14)
     h.deck_plate(k, (.62, .55, .46), WOOD, .45, camber=.05, across=.5)
-    h.strake(k, h.deck, .055, rail, WOOD, .4); h.strake(k, lambda s: h.deck(s) * .5 + .18, .035, CREAM, "painted-boards", .3, z0=Z(1.2), z1=Z(11.4))
+    h.strake(k, h.deck, .055, rail, WOOD, .62); h.strake(k, lambda s: h.deck(s) + .005, .02, GALV, ALU, .7, z0=Z(.3), z1=Z(11.8), sink=2.6); h.strake(k, lambda s: h.deck(s) * .5 + .18, .035, CREAM, "painted-boards", .3, z0=Z(1.2), z1=Z(11.4))
     y = lambda m: h.level(Z(m))
     # keel, rudder
-    k.box((0, -1.3, Z(6.2)), (.16, .4, 8.6), WOOD, ANTIFOUL, .3); k.box((0, -.75, Z(11.55)), (.07, 1.1, .5), STEEL, ANTIFOUL, .3)
+    k.box((0, -1.3, Z(6.2)), (.16, .4, 8.6), WOOD, ANTIFOUL, .3)
+    propeller(k, (0, -1.02, Z(11.36)), .36, 3); rudder(k, (0, -.4, Z(11.68)), 1.05, .55, ANTIFOUL)
+    # registration, a steel plate where the line comes in, tyres on ropes
+    hull_text(k, h, "QN 47", .27, Z(2.3), 1.31, (.10, .13, .15), .4)
+    def stern_place(u, v):
+        s = np.linspace(.8, 1, 200); q = [(1.24 + b, np.interp(abs(a), h.breadth(s, 1.24 + b)[::-1], s[::-1])) for a, b in zip(u.ravel(), v.ravel())]
+        p = np.array([h.point(s_, y_) + h.normal(s_, y_) * .012 for y_, s_ in q]); p[:, 0] *= np.sign(u.ravel()); return p.reshape(u.shape + (3,))
+    if k.detail < 2:
+        lettering(k, "QN 47", .24, stern_place, (.10, .13, .15), .4)
+    patch(k, h, 1, Z(5.6), Z(6.75), .32, 1.32, .014, (.52, .54, .54), .62, ALU)
+    for side in (-1, 1):
+        for m in (5.35, 7.75, 9.35) if side < 0 else (4.9, 7.55, 9.1):
+            t = h.level(Z(m), h.top); p, n = on_plate(h, side, Z(m), t - .52, .09)
+            if k.detail < 2:
+                a = np.linspace(0, 2 * np.pi, pick(k, 16, 7)); prof = [(.2 + .085 * np.cos(e), .075 * np.sin(e)) for e in np.linspace(-2.6, 2.6, pick(k, 9, 4))]
+                k.lathe(prof, RUBBER, (.075, .075, .08), .5, pick(k, 18, 7), p, n, 60)
+                for d in (-.12, .12):
+                    k.rope((p[0], t - .28, p[2] + d), (side * (h.at(Z(m), t) - .02), t + .07, Z(m) + d * .7), .0, .012)
     k.beam((0, -1.2, Z(1.36)), (0, 2.42, Z(-.02)), .12, .12, WOOD, rail, .35)
     # wheelhouse
     base = y(8.6) - .06; plan = outline(1.12, Z(7.35), Z(9.75), .34, .34); wheel = 1.25
-    house(k, plan, base, wheel, {3: [door(1.0, (.42, .19, .11), .62, .9, False)]}, tint=WHITE, wear=.14, surface="painted-boards", key="wl")
+    house(k, plan, base, wheel, tint=WHITE, wear=.2, surface="painted-boards", key="wl", ice={0: .62, 5: .5, 4: .2})
     house(k, plan, base + wheel, 1.02, {0: [row(3, .365, .60, .2, .1)], 1: [row(1, .28, .60, .2, .1)], 5: [row(1, .28, .60, .2, .1)],
             2: [row(2, .62, .60, .2, .25)],
-                                        4: [row(2, .62, .60, .2, .25)], 3: [row(2, .45, .5, .28,
-                                                .3)]}, .05, WHITE, .12, (.42, .19, .11), "wu", .0, "painted-boards")
+                                        4: [row(2, .62, .60, .2, .25)], 3: [row(1, .5, .5, .28, .2, 1.54)]}, .05, WHITE, .16, dark, "wu", .0, "painted-boards", {0: .3, 5: .25}, True)
     if k.detail == 0:
         for x, z in offset(plan, .012):
             k.beam((x, base, z), (x, base + wheel + .02, z), .07, .07, "painted-boards", (.42, .19, .11), .2)
@@ -702,8 +731,26 @@ def fishing_boat(k):
     if k.detail == 0:
         bar(k, [(x * .98, base + .82, z) for x, z in offset(plan, .06)[[2, 3]]], .02, ALU)
         bar(k, [(x * .98, base + .82, z) for x, z in offset(plan, .06)[[4, 5]]], .02, ALU)
-        k.box((0, base + .55, Z(7.32)), (.9, .7, .05), "painted-boards", (.42, .19, .11), .3)
-    round_(k, (.72, roof + .05, Z(9.35)), (.72, roof + 1.25, Z(9.42)), .075, STEEL, DARK, .5, 12)
+        with k.at((.38, base + .08, Z(9.75))):                          # door aft, its upper half with a window, held open by a hook
+            k.box((0, .94, .035), (.8, 1.98, .07), "painted-boards", dark, .3, skip="-z"); k.box((0, .93, .085), (.66, 1.82, .05), "painted-boards", WHITE, .28, along="y")
+            quads(k, [[(-.2, 1.2, .115), (.2, 1.2, .115), (.2, 1.62, .115), (-.2, 1.62, .115)]], "glass", PANE, 0)
+            for a, b in (((-.23, 1.17), (.23, 1.17)), ((-.23, 1.65), (.23, 1.65)), ((-.215, 1.17), (-.215, 1.65)), ((.215, 1.17), (.215, 1.65))):
+                k.beam((*a, .12), (*b, .12), .05, .04, "painted-boards", dark, .3, up=(0, 0, 1))
+            k.pipe([(.25, .8, .11), (.25, .8, .17), (.25, 1.02, .17), (.25, 1.02, .11)], .013, ALU, GALV, .4, 5); k.box((0, -.02, .2), (.8, .06, .3), WOOD, (.6, .5, .4), .6)
+            for v in (.3, 1.05, 1.7):
+                k.box((-.35, v, .1), (.12, .05, .05), STEEL, DARK, .5)
+        k.rail([(x, roof + .1, z) for x, z in offset(plan, .04)[[5, 4, 3, 2]]], .32, 1.1, bars=1, radius=.018)
+        with k.at((0, roof + .16, Z(7.62))):                            # searchlight and horn over the front windows
+            k.cylinder((0, 0, 0), (0, .2, 0), .03, STEEL, GREY, .3, 8); k.cylinder((0, .3, .12), (0, .3, -.1), .1, STEEL, GREY, .25, 14, .13); k.cylinder((0, .3, -.1), (0, .3, -.115), .12, "glass", (.75, .77, .74), .1, 14)
+            k.cylinder((.3, .08, .2), (.3, .08, -.14), .02, ALU, GALV, .3, 8, .065)
+        k.box((-.62, base + .5, Z(7.3)), (.5, .5, .08), "painted-boards", dark, .35)
+    for s in (-1, 1):
+        nav_light(k, (s * 1.2, roof + .1, Z(8.0)), "starboard" if s > 0 else "port", size=.75)
+    nav_light(k, (-.2, roof + .1, Z(9.82)), "stern", 180, .7)
+    round_(k, (.72, roof + .05, Z(9.35)), (.72, roof + 1.25, Z(9.42)), .075, STEEL, (.20, .16, .14), .75, 12)
+    if k.detail == 0:                                                   # lagged foot, clamp and stay of the exhaust
+        k.lathe([(.12, 0), (.125, .05), (.125, .42), (.09, .46)], ALU, (.62, .62, .6), .5, 12, (.72, roof + .1, Z(9.35))); wire(k, (.72, roof + .9, Z(9.4)), (.2, roof + .12, Z(9.0)), .009)
+        k.lathe([(.082, 0), (.095, .01), (.095, .06), (.082, .07)], STEEL, DARK, .5, 12, (.72, roof + .84, Z(9.4)))
     if k.detail < 2:
         with k.at((-.5, roof + .1, Z(8.95)), 90, scale=.72):
             raft(k, (0, 0, 0))
@@ -717,7 +764,7 @@ def fishing_boat(k):
             crease=60)
     for x in (-.55, .55):
         whip(k, m + (x, 1.45, 0), 1.7, x * .15)
-    mast_light(k, m + (0, 2.1, 0)); mast_light(k, m + (.25, 1.47, 0))
+    nav_light(k, m + (0, 2.1, 0), "mast", size=.8); mast_light(k, m + (.25, 1.47, 0))
     # foredeck: raised cuddy hatch, windlass, mooring
     fy = y(2.0); k.box((0, fy + .2, Z(2.75)), (1.05, .5, .95), "painted-boards", WHITE, .3, skip="-y")
     slab(k, outline(.58, Z(2.22), Z(3.28)), fy + .51, .07, 0, (.42, .19, .11), (.42, .19, .11), "painted-boards")
@@ -738,15 +785,44 @@ def fishing_boat(k):
     spar(k, [foot, head], (.085, .055), WOOD, (.86, .66, .42), .2, pick(k, 14, 6, 4))
     boom = np.array((.75, foot[1] + 2.75, Z(7.0))); goose = foot + (0, 1.35, .12)
     spar(k, [goose, boom], (.055, .04), WOOD, (.86, .66, .42), .2, pick(k, 12, 5, 3))
-    wire(k, head - (0, .3, 0), boom); wire(k, head - (0, .2, 0), (0, h.level(Z(.2), h.top) + .06, Z(.22)))
+    band = head - (0, .3, 0); stem = np.array((0, h.level(Z(.2), h.top) + .06, Z(.22)))
+    def stay(a, b, r=.011):                                             # wire with a rigging screw and shackle at its foot
+        a, b = np.asarray(a, np.float64), np.asarray(b, np.float64); d = (a - b) / np.linalg.norm(a - b); wire(k, a, b, r)
+        if k.detail == 0:
+            k.pipe([b + d * .04, b + d * .1, b + d * .34, b + d * .4], .02, ALU, GALV, .5, 6); k.lathe([(.0, -.02), (.035, -.01), (.035, .01), (0, .02)], ALU, GALV, .5, 8, b + d * .02, (1, 0, 0))
+    stay(band + (0, .1, 0), stem); wire(k, band, boom); glaze(k, [stem + (band + (0, .1, 0) - stem) * f for f in (.09, .62)], .035, "stay", .011, .16, .85)
     for x in (-1, 1):
-        wire(k, head - (0, .3, 0), (x * (h.at(Z(5.1), y(5.1)) - .05), h.level(Z(5.1), h.top) + .05, Z(5.1)))
-        wire(k, head - (0, .3, 0), (x * (h.at(Z(4.1), y(4.1)) - .05), h.level(Z(4.1), h.top) + .05, Z(4.1)))
+        for m_ in (5.1, 4.1, 3.4):
+            t = h.level(Z(m_), h.top); p, n = on_plate(h, x, Z(m_), np.array([t - .5, t - .15, t + .12]), .02); p[2] = p[1] + (0, .27, 0)
+            stay(band, p[2]); glaze(k, [p[2] + (band - p[2]) * f for f in (.09, .45 if x > 0 else .28)], .022, ("sh", x, m_), .011, 0, .75)
+            if k.detail == 0:                                           # chainplate bolted through the bulwark
+                for a, b in zip(p, p[1:]):
+                    k.beam(a, b, .05, .02, ALU, (.5, .5, .5), .7, up=(x, 0, 0))
+                streak(k, h, x, Z(m_), t - .5, .7, .1, .8, CREAM, ("cp", m_))
+    if k.detail == 0:
+        k.lathe([(.062, 0), (.085, .01), (.085, .09), (.062, .1)], STEEL, DARK, .5, 14, band - (0, .05, 0))
+        def block(p, r=.07):                                            # wooden cheeks, iron strap, sheave
+            k.cylinder(np.add(p, (-.035, 0, 0)), np.add(p, (.035, 0, 0)), r, WOOD, (.55, .40, .26), .45, 10); k.cylinder(np.add(p, (-.042, 0, 0)), np.add(p, (.042, 0, 0)), r * .35, STEEL, DARK, .5, 6)
+            k.box(np.add(p, (0, r, 0)), (.03, .08, .03), STEEL, DARK, .5)
+        lift = boom + (band - boom) * .12; block(lift); block(band + (0, -.14, .12)); block(boom - (0, .12, 0)); block(foot + (0, .5, .18))
+        rope = (.62, .55, .38); k.pipe([boom - (0, .1, .05), goose + (0, .12, .2), foot + (.02, .55, .2)], .011, RUBBER, rope, .4, 5, caps=False)      # hoisting fall
+        k.pipe([band + (.06, -.15, .1), foot + (.11, 1.2, .06)], .010, RUBBER, rope, .4, 5, caps=False); k.box(foot + (.12, 1.15, .04), (.05, .05, .24), WOOD, dark, .4)
+        for i in range(5):                                              # its tail made up on the cleat
+            k.rope(foot + (.13 + .012 * i, 1.17, -.06), foot + (.13 + .012 * i, 1.17, .14), .34 + .03 * i, .012, RUBBER, rope, .4, 9, 5)
+        winch(k, foot + (0, .05, .36), 0, .42, .15, (.32, .42, .46))
+    # frozen spray, heaviest at the bow and to starboard
+    hull_ice(k, h, Z(.0), Z(8.2), .3, .055, "bow", .95, (1,), inside=.25, cap=(.05, .07), icicles=.26, under=CREAM, lid=rail)
+    hull_ice(k, h, Z(.0), Z(6.0), .36, .05, "bowp", .75, (-1,), inside=.22, cap=(.05, .07), icicles=.22, under=CREAM, lid=rail)
+    eaves_ice(k, cover, roof - .01, (0, 1, 5, 4), .2, "roof", .7)
+    for x, m_, a, b, c in ((0, 1.55, 1.0, .3, .7), (.45, 2.3, .7, .16, .8), (-.5, 2.2, .8, .14, .7), (.0, .8, .4, .3, .5), (.9, 3.2, .9, .14, 1.0), (-1.0, 3.3, .8, .12, .8), (.0, 3.95, .7, .16, .5),
+                           (1.35, 5.6, .5, .1, 1.2), (.9, 7.15, .6, .1, .35)):
+        lump(k, (x, y(m_) + .02, Z(m_)), (a, b, c), ("ice", x, m_))
+    lump(k, (.25, roof + .15, Z(8.6)), (1.5, .11, 2.0), "rs", .2, "snow")
     wire(k, boom, boom - (0, 1.0, 0), .012)
     if k.detail < 2:
         k.box(boom - (0, 1.05, 0), (.09, .2, .07), STEEL, YELLOW, .4)
         k.pipe([foot + (0, 1.1, 0), foot + (0, 1.6, 0)], .11, STEEL, DARK, .4, pick(k, 12, 6, 3))
-    mast_light(k, head)
+    nav_light(k, head, "round", size=.7)
     if k.detail == 0:
         k.pipe([boom - (0, 1.1, 0), boom - (0, 1.25, 0), boom - (0, 1.3, .05), boom - (0, 1.25, .1)], .014, STEEL, DARK, .4, 5)
         for i in range(3):
@@ -761,17 +837,41 @@ def fishing_boat(k):
                     (.07, .14), (0, .15)], STEEL, (.42, .45, .46), .3, n, (0, 0, 0), (0, 0, 1))
         k.pipe([(hx - .05, top + .1, hz - .75), (hx - .05, top + .1, hz + .2)], .05, ALU, GALV, .3, pick(k, 10, 4, 3))
     # working deck: boxes, rope, floats
-    for i, (x, m_, t, n, w) in enumerate(((-1.25, 6.35, (.16, .33, .45), 3, 4), (-1.24, 5.7, (.72, .70, .62), 2, -6),
+    for i, (x, m_, c, n, w) in enumerate(((-1.25, 6.35, (.16, .33, .45), 3, 4), (-1.24, 5.7, (.72, .70, .62), 2, -6),
             (-1.18, 7.0, (.70, .36, .14), 2, 8), (1.2, 7.1, (.16, .33, .45), 2, 3))):
         for j in range(n):
-            fish_box(k, (x, y(m_) + .05 + j * .265, Z(m_)), 90 + w + j * 2, t, j == n - 1 and i in (0, 2))
+            fish_box(k, (x, y(m_) + .05 + j * .265, Z(m_)), 90 + w + j * 2, c, j == n - 1 and i != 1)
+    # longlining gear: tubs of baited line, marker buoys with flags, gaffs, a heap of netting
+    tubs = ((-.32, hy + .57, 5.0, (.20, .36, .46)), (.36, hy + .57, 5.12, (.70, .38, .14)), (-.05, hy + .57, 5.72, (.62, .62, .56)), (1.32, y(7.75) + .04, 7.75, (.20, .36, .46)))
+    for i, (x, u, m_, c) in enumerate(tubs):
+        p = np.array((x, u, Z(m_))); n = pick(k, 18, 7, 4)
+        k.lathe([(0, 0), (.24, 0), (.31, .32), (.33, .33), (.33, .36), (.295, .36), (.285, .26), (0, .26)] if k.detail == 0 else [(.24, 0), (.32, .34), (0, .3)], RUBBER, c, .35, n, p, crease=50)
+        if k.detail == 0:
+            for j in range(4):
+                a = np.arange(26) * 2 * np.pi / 13; r = .06 + .055 * j + .012 * np.sin(a * 3.3 + j + i)
+                k.pipe(np.stack([p[0] + r * np.cos(a), np.full(26, u + .275 + .02 * ((j + i) % 2)) + .012 * np.sin(a * 2.1 + j), p[2] + r * np.sin(a)], 1), .014, RUBBER, (.66, .64, .55), .4, 4)
+            for j in range(14):                                         # hooks hung along the rim
+                a = j * .45 + i; q = p + (.315 * np.cos(a), .365, .315 * np.sin(a)); k.pipe([q, q + (.03 * np.cos(a), -.05, .03 * np.sin(a)), q + (.05 * np.cos(a), -.03, .05 * np.sin(a))], .004, ALU, GALV, .4, 3, caps=False)
+    if k.detail < 2:
+        lump(k, (-1.18, y(4.6), Z(4.75)), (1.0, .5, 1.15), "net", .5, "roofing", (.12, .30, .27)); lump(k, (-1.42, y(8.3), Z(8.6)), (.5, .4, 1.4), "net2", .5, "roofing", (.16, .27, .36))
+    for i in range(pick(k, 3, 2, 0)):
+        foot_, top_ = np.array((-1.25 + .2 * i, y(3.75) + .05, Z(3.55 + .16 * i))), np.array((-1.34 + .13 * i, y(3.75) + 2.75 + .12 * i, Z(4.05 + .1 * i)))
+        bar(k, [foot_, top_], .016, WOOD, (.72, .60, .38), .3, 6); c = ((.85, .32, .08), (.08, .08, .09), (.85, .32, .08))[i]
+        fl = np.array([[top_ - (0, .34 * (1 - v), 0) + (.02 * np.sin(u * 7 + i), -.12 * u * u, .44 * u) for u in np.linspace(0, 1, pick(k, 6, 2))] for v in (0, 1)]); k.grid(fl, RUBBER, c, .4, both=True)
+        if k.detail == 0:
+            q = foot_ + (top_ - foot_) * .42; k.lathe([(.12 * np.cos(e), .15 * np.sin(e)) for e in np.linspace(-1.5, 1.5, 9)], RUBBER, (.82, .36, .12), .3, 12, q, top_ - foot_)
+    if k.detail == 0:
+        for i in range(2):
+            p = np.array((.52 + .1 * i, hy + .60, Z(4.65 + .1 * i))); bar(k, [p, p + (.03, .01, 1.5)], .014, WOOD, (.72, .60, .42), .5, 6); k.pipe([p, p + (0, .02, -.08), p + (.05, .02, -.11), p + (.07, .02, -.06)], .006, ALU, GALV, .4, 4)
+        k.lathe([(.0, 0), (.12, 0), (.15, .28), (.14, .28), (.115, .02), (0, .02)], RUBBER, (.10, .11, .12), .3, 14, (.62, y(6.45) + .04, Z(6.75))); k.pipe([(.62 + .15 * np.cos(a), y(6.45) + .31 + .1 * np.sin(a), Z(6.75)) for a in np.linspace(0, np.pi, 8)], .005, ALU, GALV, .3, 4)
+        k.rope((1.5, y(5.0) + .07, Z(4.9)), (.95, y(4.4) + .09, Z(4.3)), -.02, .02, RUBBER, (.2, .4, .42)); coil(k, (.7, y(3.1) + .04, Z(3.2)), .3, 6, (.70, .42, .16), .03)
     coil(k, (.95, y(4.4) + .05, Z(4.55))); coil(k, (-.55, y(3.7) + .04, Z(3.75)), .25, 5, (.2, .4, .42)); coil(k, (0, y(10.2) + .04, Z(10.2)), .25, 3)
     if k.detail == 0:
         for i in range(6):
             a = i * 1.1
             k.lathe([(.13 * np.cos(q), .13 * np.sin(q)) for q in np.linspace(-1.57, 1.57, 8)], RUBBER,
                     k.choice(f"fl{i}", ((.80, .38, .12), (.78, .70, .3))), .25, 12,
-                                 (-1.1 + .15 * np.cos(a), y(4.7) + .18 + .1 * (i % 2), Z(4.8) + .32 * np.sin(a)))
+                                 (-1.12 + .2 * np.cos(a), y(4.7) + .46 + .05 * (i % 2), Z(4.75) + .26 * np.sin(a)))
     # net drum on the stern, roller in the stern bulwark
     with k.at((0, y(11.0) + .02, Z(10.95))):
         net_drum(k, (0, 0, 0), 1.45, .46, (.12, .34, .36))
@@ -779,7 +879,7 @@ def fishing_boat(k):
         k.pipe([(-.62, h.level(Z(12.1), h.top) + .13, Z(12.1)), (.62, h.level(Z(12.1), h.top) + .13, Z(12.1))], .06, ALU, GALV, .3, pick(k, 10, 4, 3))
     # fenders
     for side in (-1, 1):
-        for i, a in enumerate((3.4, 6.9, 9.4) if side < 0 else (3.2, 8.0, 10.1)):
+        for i, a in enumerate((4.15, 10.2) if side < 0 else (3.95, 10.1)):
             t = h.level(Z(a), h.top); x = h.at(Z(a), t - .5) + .15
             if k.detail < 2:
                 fender(k, (side * x, t - .28, Z(a)), tint=(.80, .36, .12) if (i + side) % 2 else (.78, .78, .74))
@@ -828,8 +928,9 @@ def pole_mast(k, foot, height, r=.2, tint=WHITE, yards=((.55, 1.6), (.8, 1.1)), 
             whip(k, at(f, x), 2.6 + 1.2 * k.rand(f"whip{j}{x}{foot[2]}"))
         for x in (-w * .55, w * .55):
             mast_light(k, at(f, x) + (0, .05, 0))
-    for f in (.3, .5, .7, .98):
+    for f in (.3, .5, .98):
         mast_light(k, at(f, 0, -r - .06))
+    nav_light(k, at(.7, 0, -r - .12), "mast", size=1.3)
     ladder(k, b + (0, .1, r + .1), height * .8, 0, .36)
     for q in stays:
         wire(k, at(.93), q, .012)
@@ -914,7 +1015,7 @@ def trawler(k):
     spots = [(Z(a + .5), h.level(Z(a)) + .05, .5, .35, .9) for a in (23.6, 26.4, 29.2, 32.0, 34.8, 37.6)] + [(Z(3.7), 5.3, .75, .5, 1.6),
             (Z(14), 1.9, .45, .25, .8), (Z(25), 1.7, .5, .3, .9)]
     paint = (ANTIFOUL, trim, green, green)
-    h.draw(k, paint, 92, (6, 7, 5), STEEL, .08, ports, spots, fine=[Z(m) for m in np.arange(17.6, 24, .4)])
+    h.draw(k, paint, 92, (6, 8, 5), STEEL, .10, ports, spots, fine=[Z(m) for m in np.arange(17.6, 24, .4)], plates=(.6, 10, .045))
     h.bulwark(k, trim, fore, z1=Z(18.8), wear=.15, cap=trim, stays=1.5); h.bulwark(k, trim, z0=Z(18.8), wear=.17, cap=trim, stays=1.4)
     h.deck_plate(k, DECK, line=fore, z1=Z(18.8), camber=.1); h.deck_plate(k, DECK, z0=Z(18.8), camber=.0, hole=(1.7, Z(32)))
     h.transom(k, paint, wear=.13, ramp=(1.7, .45)); y = lambda m: h.level(Z(m)); fy = lambda m: h.level(Z(m), fore)
@@ -926,6 +1027,25 @@ def trawler(k):
     if k.detail == 0:
         for s in (-1, 1):
             k.beam((s * 3.3, .9, h.z(1.0, .9) + .05), (s * 3.3, 3.5, h.z(1.0, 3.5) + .05), .3, .18, STEEL, (.13, .15, .15), .5, up=(0, 0, 1))
+    # marks, drains and what has run from them
+    hull_text(k, h, "QN 318", .8, Z(7.7), 4.98, trim); anchor_wash(k, h, Z(3.7), 5.75, .85, green)
+    draught_marks(k, h, (Z(9.7), Z(39.6)), 4.7, trim, 1.6); load_line(k, h, Z(21.5), 1.22, trim)
+    scuppers(k, h, [(Z(m), h.level(Z(m), fore) - .12) for m in (7.4, 11.2, 14.4, 17.2)] + [(Z(m), y(m) - .3) for m in (21.5, 25.4, 28.3, 31.1, 36.7, 39.4)], green)
+    for s in (-1, 1):
+        for q in ports:
+            for e in q:
+                streak(k, h, s, e, h.level(e) + .02, k.rand(("fp", s, round(e, 1)), .8, 2.6), .2, k.rand(("fs", s, round(e, 1)), .3, .8), green, "fp")
+        streak(k, h, s, Z(14), 1.86, 1.4, .3, .9, green, "d"); patch(k, h, s, Z(11.6), Z(13.6), .95, 1.55, .012, np.multiply(green, 1.12), .3)
+        patch(k, h, s, Z(39.0), Z(41.0), 2.5, 4.4, .02, (.30, .24, .20), .72)      # scraped plate under the trawl door
+    if k.detail == 0:
+        with k.at((2.55, 2.55, h.z(1.0, 2.55) + .02), pitch=4.6):
+            lettering(k, "QN 318", .34, lambda u, v: np.stack([u, v, 0 * u], -1), trim)
+        for x, a in ((-3.9, .7), (-2.2, 1.0), (2.1, .8), (4.1, 1.0)):
+            with k.at((x, 3.4, h.z(1.0, 3.4) + .02), pitch=4.6):
+                stain(k, (0, 0, 0), 1.5 * a, .25, .7, green, ("tr", x))
+    # under water: skeg, propeller in its nozzle, rudder, bilge keels
+    k.box((0, -3.45, Z(32.6)), (.5, 1.5, 5.6), STEEL, ANTIFOUL, .4); propeller(k, (0, -3.6, Z(36.0)), .88, nozzle=True)
+    rudder(k, (0, -1.7, Z(37.5)), 2.85, 1.5, ANTIFOUL); bilge_keels(k, h, Z(14), Z(27), -3.0, .32, ANTIFOUL)
     # ramp
     t = np.linspace(0, 1, pick(k, 13, 6, 3)); zr = Z(32) + (Z(41.95) - Z(32)) * t; top = h.deck(h.s_of(zr, 3.5)); fl = top + (.45 - top) * t ** 1.45
     k.grid(np.stack([np.stack([np.full_like(zr, x), fl, zr], 1) for x in np.linspace(-1.7, 1.7, pick(k, 5, 2, 2))]), STEEL, (.36, .30, .26), .6)
@@ -946,13 +1066,13 @@ def trawler(k):
     d1 = fy(18) - .1; h1 = 8.5 - d1; v = 8.5 - d1 - 1.55
     house(k, a1, d1, h1, {0: [port(.75, v + .3), port(1.85, v + .3), port(2.95, v + .3)],
             2: [row(4, .62, .62, v, 2.8, 1.0), door(1.2, (.45, .5, .5))], 4: [row(4, .62, .62, v, 1.0, 2.8), door(7.4, (.45, .5, .5))],
-                          3: [row(2, .55, .6, v, 2.6), door(1.2, (.45, .5, .5))]}, tint=CREAM, key="t1")
+                          3: [row(2, .55, .6, v, 2.6), door(1.2, (.45, .5, .5))]}, tint=CREAM, key="t1", ice={0: .78, 1: .5, 5: .66, 4: .3, 2: .12})
     deck2 = outline(4.55, Z(7.0), Z(18.6), 2.5, 2.6); slab(k, deck2, 8.62, .16, 0, DECK, CREAM); brackets(k, a1, 8.47, deck2, 1.6, CREAM)
     rails(k, deck2, 8.62)
     house(k, a2, 8.6, 2.55, {0: [row(4, .84, 1.0, 1.05, .12)], 1: [row(2, .84, 1.0, 1.05, .16)], 5: [row(2, .84, 1.0, 1.05, .16)],
             2: [row(4, .95, 1.0, 1.05, .3, 1.7), door(5.7, (.45, .5, .5))],
                               4: [row(4, .95, 1.0, 1.05, 1.7, .3), door(.8, (.45, .5, .5))], 3: [row(4, 1.05, 1.0, 1.05,
-                                      .6)]}, .22, CREAM, frame=(.30, .32, .32), key="wh")
+                                      .6)]}, .22, CREAM, frame=(.30, .32, .32), key="wh", ice={0: .5, 1: .34, 5: .45, 4: .15})
     roof = offset(a2, .5); ry = 11.27; slab(k, roof, ry, .18, 0, (.60, .62, .60), CREAM); rails(k, roof, ry, bars=2)
     if k.detail == 0:
         bar(k, [(x, 9.45, z) for x, z in offset(a2, .16)[[5, 0, 1, 2]]], .025, ALU)
@@ -960,7 +1080,8 @@ def trawler(k):
             [(x, ry + 1, Z(16.4)) for x in (-3.4, 3.4)])
     dome(k, (2.3, ry + .95, Z(15.2)), .62); round_(k, (2.3, ry, Z(15.2)), (2.3, ry + .5, Z(15.2)), .2, STEEL, CREAM, .2, 10)
     for x in (-2.7, 2.7):
-        lamp(k, (x, ry + .5, Z(8.7))); lamp(k, (x, ry + .5, Z(16.6)), 180); raft(k, (x * 1.45, 8.62, Z(16.6)), 90)
+        lamp(k, (x, ry + .5, Z(8.7))); lamp(k, (x, ry + .5, Z(16.6)), 180)
+        nav_light(k, (x / 2.7 * 3.98, ry + .02, Z(10.2)), "starboard" if x > 0 else "port", size=1.25); raft(k, (x * 1.45, 8.62, Z(16.6)), 90)
         ring_buoy(k, (x / 2.7 * 3.76, 7.55, Z(11.85)), 90 if x > 0 else -90)
     k.box((0, ry + .35, Z(9.6)), (.9, .7, .5), RUBBER, WHITE, .1, skip="-y") if k.detail < 2 else None
     # foredeck
@@ -970,10 +1091,23 @@ def trawler(k):
         bollards(k, (s * 1.7, fy(3.4), Z(3.4)), s * 25, .8); bollards(k, (s * 4.6, y(36.8), Z(36.8)), 0, .8)
         bollards(k, (s * 4.75, y(23.5), Z(23.2)), 0, .8)
         stairs(k, (s * 4.4, y(21.6), Z(21.9)), (s * 4.4, fy(18.8) + .05, Z(18.85)), .75)
-    round_(k, (0, fy(2) - .1, Z(2.0)), (0, fy(2) + 3.6, Z(2.05)), .09, STEEL, CREAM, .25, 10); mast_light(k, (0, fy(2) + 3.6, Z(2.05)))
+    round_(k, (0, fy(2) - .1, Z(2.0)), (0, fy(2) + 3.6, Z(2.05)), .09, STEEL, CREAM, .25, 10); nav_light(k, (0, fy(2) + 3.58, Z(2.05)), "mast")
     mushroom(k, (.9, fy(6.6), Z(6.6)), .7, .15); mushroom(k, (-.9, fy(6.6), Z(6.6)), .7, .15)
     k.rail([(-4.5, fy(18.8) + .02, Z(18.72)), (4.5, fy(18.8) + .02, Z(18.72))], bars=3)
-    side_ports(k, h, [Z(m) for m in (8.5, 10.2, 11.9, 13.6, 15.3)], 4.85); discharges(k, h, ((Z(14), 1.95), (Z(25), 1.75), (Z(26), 1.75)), green)
+    side_ports(k, h, [Z(m) for m in (11.4, 12.8, 14.2, 15.6, 17.0)], 4.85); discharges(k, h, ((Z(14), 1.95), (Z(25), 1.75), (Z(26), 1.75)), green)
+    # frozen spray, heaviest at the bow and to starboard, the weather side
+    hull_ice(k, h, Z(.05), Z(19.5), 1.35, .11, "bow", .95, (1,), icicles=.62, under=green, lid=trim); hull_ice(k, h, Z(.05), Z(16), 1.0, .10, "bowp", .75, (-1,), icicles=.5, under=green, lid=trim)
+    hull_ice(k, h, Z(22.8), Z(41.8), .42, .06, "side", .5, (1,), fade=.8, icicles=.22, under=green, lid=trim)
+    q = offset(deck2, -.08); front = [(x, 8.62, z) for x, z in q[[4, 5, 0, 1, 2]]]; front[0] = np.add(front[1], (0, 0, 5.5)); front[-1] = np.add(front[-2], (0, 0, 2.5))
+    frosted_rail(k, front, 1.05, "d2"); eaves_ice(k, deck2, 8.47, (4, 5, 0, 1), .5, "e2", .75); eaves_ice(k, roof, 11.1, (4, 5, 0, 1), .38, "er", .6)
+    p = offset(roof, -.08); frosted_rail(k, [(x, ry, z) for x, z in p[[5, 0, 1]]], 1.05, "roof", .032, (1.0,), .12, .6)
+    glaze(k, [(0, fy(2) + .3, Z(2.0)), (0, fy(2) + 3.3, Z(2.04))], .05, "fm", .09, 0, .75)
+    for x, m, a, b, c in ((0, 5.0, 2.0, .34, 1.1), (1.25, 4.9, 1.0, .5, .9), (-1.2, 5.1, .8, .4, .9), (0, 1.9, .9, .3, 1.1), (1.7, 3.4, .8, .22, 1.2), (-1.7, 3.4, .8, .2, 1.1),
+                          (2.9, 6.9, 1.6, .25, .8), (3.6, 9.4, .8, .3, 2.0), (-3.4, 8.6, .9, .22, 1.5)):
+        lump(k, (x, fy(m), Z(m)), (a, b, c), ("fd", x, m))
+    for x, u, m, a, b in ((1.6, ry, 11.4, 3.4, 2.6), (-1.9, ry, 10.6, 2.6, 2.2), (-1.4, ry, 14.8, 3.0, 2.4), (3.9, 8.62, 9.6, .7, 2.6), (-3.95, 8.62, 12.6, .7, 3.4), (.4, 8.62, 7.6, 3.6, .7),
+                          (-3.6, y(33), 32.6, 1.4, 3.6), (3.8, y(36), 36.0, 1.5, 3.2)):
+        lump(k, (x, u, Z(m)), (a, .13, b), ("sn", x, m), .2, "snow")
     # exhaust casings on the net deck
     for s in (-1, 1):
         c = [(s * 3.05 + x, z) for x, z in ((.62, Z(19.1)), (-.62, Z(19.1)), (-.62, Z(21.2)), (.62, Z(21.2)))]
@@ -1005,6 +1139,7 @@ def trawler(k):
             fish_box(k, (s * 4.7, y(31) + .03 + .265 * i, Z(31.2)), 90 + i * 4, (.16, .33, .45))
             fish_box(k, (s * 4.68, y(32) + .03 + .265 * i, Z(32.4)), 88 - i * 3, (.70, .36, .14))
         coil(k, (s * 2.7, y(34) + .03, Z(33.8)), .42, 5, (.2, .38, .40), .04); coil(k, (s * 4.4, y(38.5) + .03, Z(38.4)), .4, 5)
+    nav_light(k, (0, y(39.6) + 6.95, Z(40.95)), "stern", 180); nav_light(k, (.7, y(39.6) + 6.95, Z(40.95)), "round")
     crane(k, (4.35, y(24.6), Z(24.6)), 180, 3.4, 6.5, 24, buff, .3)
 
 
@@ -1023,7 +1158,7 @@ def supply_ship(k):
     spots = [(Z(a + .65), h.level(Z(a)) + .05, .35 + .3 * k.rand(f"port{a}"), .45, 1.0) for a in holes] + [(Z(6.3), 6.1, .8, .6, 2.0),
             (Z(17), 1.9, .5, .3, .8), (Z(31), 1.8, .5, .3, .8)]
     paint = (ANTIFOUL, (.11, .12, .13), hull, hull)
-    h.draw(k, paint, 104, (6, 7, 6), STEEL, .05, ports, spots, fine=[Z(m) for m in [*np.arange(20, 28.5, .5), *np.arange(63.6, 68.5, .5)]])
+    h.draw(k, paint, 104, (6, 8, 6), STEEL, .08, ports, spots, fine=[Z(m) for m in [*np.arange(20, 28.5, .5), *np.arange(63.6, 68.5, .5)]], plates=(.65, 11, .045))
     h.bulwark(k, trim, fore, z1=Z(21.8), cap=hull, stays=1.8); h.bulwark(k, (.45, .22, .14), z0=Z(21.8), cap=hull, cap_size=(.05, .06), stays=1.4)
     h.deck_plate(k, DECK, line=fore, z1=Z(21.8), camber=.12); h.deck_plate(k, (.42, .22, .16), z0=Z(21.8), camber=.0); h.transom(k, paint, wear=.12)
     y = lambda m: h.level(Z(m)); fy = lambda m: h.level(Z(m), fore); grey = (.45, .5, .5)
@@ -1034,6 +1169,28 @@ def supply_ship(k):
             for i in range(9):
                 m = 29 + i * 4.2; x = float(h.at(Z(m), 2)) + .06
                 k.pipe([(s * x, y(m) - .2, Z(m)), (s * x, 1.5, Z(m + 1.2))], .12, STEEL, (.10, .11, .12), .5, 8)
+    hull_text(k, h, "QS 706", 1.1, Z(12.2), 6.35, trim); anchor_wash(k, h, Z(6.3), 6.6, 1.15, hull)
+    draught_marks(k, h, (Z(11.4), Z(66.5)), 5.6, trim, 2.4); load_line(k, h, Z(35), 2.05, trim, .2)
+    drains = [(Z(m), h.level(Z(m), fore) - .15) for m in (9.4, 13.6, 17.3, 20.4)] + [(Z(m), 2.2) for m in (24.2, 33.5, 41.9, 46.3, 54.6, 58.7, 62.9)]; scuppers(k, h, drains, hull, r=.07)
+    for s in (-1, 1):
+        for a in holes:                                                 # rust from the lower corners of the freeing ports, scuffs from quays and other ships
+            for e in (a, a + 1.3):
+                if k.rand(("hole", s, a, e)) < .7:
+                    streak(k, h, s, Z(e), y(e), k.rand(("hl", s, a, e), .6, 2.0), .22, k.rand(("hs", s, a, e), .3, .85), hull, "hp")
+        for m in (16.98, 17.68, 30.98, 51.98):
+            streak(k, h, s, Z(m), 1.8, 1.5, .34, .9, hull, "od")
+        patch(k, h, s, Z(41.0), Z(44.6), 1.72, 2.4, .014, np.multiply(hull, 1.25), .4); patch(k, h, s, Z(14.5), Z(17.6), 2.5, 3.5, .014, np.multiply(hull, .85), .28)
+    # under water: twin screws in nozzles on shaft struts, rudders, bilge keels
+    for s in (-1, 1):
+        q = np.array((s * 3.3, -3.95, Z(60.6))); propeller(k, q, 1.12, hand=s, nozzle=True); rudder(k, (s * 3.3, -2.3, Z(62.6)), 2.9, 1.7, ANTIFOUL)
+        round_(k, q + (0, .5, -9), q, .2, STEEL, ANTIFOUL, .4, 10); k.beam(q + (0, 0, -1.2), q + (0, 1.9, -1.2), .12, .5, STEEL, ANTIFOUL, .4)
+    bilge_keels(k, h, Z(24), Z(46), -3.9, .4, ANTIFOUL)
+    if k.detail == 0:
+        for x, a in ((-7.0, .8), (-3.9, 1.0), (4.0, 1.0), (6.4, .7)):
+            with k.at((x, 2.0, h.z(1.0, 2.0) + .02), pitch=6):
+                stain(k, (0, 0, 0), 1.4 * a, .3, .7, hull, ("tr", x))
+        with k.at((0, 1.72, h.z(1.0, 1.72) + .02), pitch=7):
+            lettering(k, "QS 706", .5, lambda u, v: np.stack([u, v - .1, 0 * u], -1), trim)
     transom_fittings(k, h, (1.45,), (.10, .11, .12), (), [(x, 2.35) for x in (-5.9, 5.9)], [(x, .5, 2.6) for x in (-6.8, -4.9, 4.9, 6.8)], r=.14)
     round_(k, (-3.6, 2.45, Z(69.55)), (3.6, 2.45, Z(69.55)), .72, STEEL, (.42, .40, .38), .5, 24)
     for s in (-1, 1):
@@ -1046,11 +1203,11 @@ def supply_ship(k):
     p1, p2, p3 = outline(6.5, Z(8.0), Z(21.0), 4.6, 3.2), outline(5.0, Z(9.2), Z(19.6), 3.0, 2.2), outline(5.0, Z(9.7), Z(18.6), 2.8, 2.2)
     d1 = fy(20) - .1; y2, y3, yb = 10.05, 12.75, 15.45; win = lambda n, lo=.8, hi=None, w=.62: row(n, w, .8, 1.15, lo, hi)
     house(k, p1, d1, y2 - d1, {0: [win(4, .9)], 1: [win(3, .9)], 5: [win(3, .9)], 2: [win(4, 1.0, 2.5), door(7.5, dz)],
-            4: [win(4, 2.5, 1.0), door(.9, dz)], 3: [win(3, 3.5), door(1.6, dz), door(11.4, dz)]}, key="a")
+            4: [win(4, 2.5, 1.0), door(.9, dz)], 3: [win(3, 3.5), door(1.6, dz), door(11.4, dz)]}, key="a", ice={0: .8, 1: .5, 5: .66, 4: .22})
     house(k, p2, y2, y3 - y2, {0: [win(4, .5)], 1: [win(3, .5)], 5: [win(3, .5)], 2: [win(4, .9, 2.0), door(6.6, dz)],
-            4: [win(4, 2.0, .9), door(.9, dz)], 3: [win(4, 2.2), door(1.1, dz)]}, key="b")
+            4: [win(4, 2.0, .9), door(.9, dz)], 3: [win(4, 2.2), door(1.1, dz)]}, key="b", ice={0: .55, 1: .3, 5: .42})
     house(k, p3, y3, yb - y3, {0: [win(4, .5)], 1: [win(3, .5)], 5: [win(3, .5)], 2: [win(4, .6, 2.05), door(5.4, dz)],
-            4: [win(4, 2.05, .6), door(.7, dz)], 3: [win(3, 2.5), door(1.1, dz)]}, key="c")
+            4: [win(4, 2.05, .6), door(.7, dz)], 3: [win(3, 2.5), door(1.1, dz)]}, key="c", ice={0: .4, 5: .3})
     d2, d3, d4 = outline(7.05, Z(7.6), Z(21.4), 5.2, 3.5), outline(5.9, Z(8.6), Z(20.4), 3.2, 2.5), outline(6.9, Z(9.0), Z(19.4), 3.0, 2.6)
     for q, yy, base in ((d2, y2, p1), (d3, y3, p2), (d4, yb, p3)):
         brackets(k, base, yy - .16, q); slab(k, q, yy + .02, .18, 0, DECK, WHITE); rails(k, q, yy + .02)
@@ -1060,7 +1217,7 @@ def supply_ship(k):
     c = float(np.hypot(2.2, 2.4)); side = 8.0 - 2.4
     house(k, pb, yb, 2.85, {0: [glazed(6, 7.6)], 1: [glazed(3, c)], 5: [glazed(3, c)], 2: [glazed(3, side - 1.2) [:6] + (1.36,), door(side - .6, dz)],
             4: [("row",) + glazed(3, side - 1.2)[1:5] + (1.36, .16), door(.6, dz)],
-                            3: [glazed(9, 12.0)]}, .42, WHITE, frame=(.22, .25, .27), key="bridge", lamp=.0)
+                            3: [glazed(9, 12.0)]}, .42, WHITE, frame=(.22, .25, .27), key="bridge", lamp=.0, ice={0: .42, 5: .34})
     roof = offset(pb, .75); ry = yb + 3.02; slab(k, roof, ry, .22, 0, (.60, .62, .60), WHITE); rails(k, roof, ry, bars=2)
     if k.detail == 0:
         for s in (-1, 1):                                               # wipers' rail and sun visor lines
@@ -1091,12 +1248,28 @@ def supply_ship(k):
     fairleads(k, h, [Z(m) for m in (3.2, 7.2)], fore); fairleads(k, h, [Z(26.3), Z(60.9 + 2.0)])
     windlass(k, h, Z(5.6), fore, 1.5, Z(3.9)); bow_anchor(k, h, Z(6.3), 6.6, 1.15); mushroom(k, (1.6, fy(7), Z(7.2)), .8, .18)
     mushroom(k, (-1.6, fy(7), Z(7.2)), .8, .18)
-    round_(k, (0, fy(2) - .1, Z(2.0)), (0, fy(2) + 4.6, Z(2.0)), .11, STEEL, WHITE, .25, 10); mast_light(k, (0, fy(2) + 4.6, Z(2)))
+    round_(k, (0, fy(2) - .1, Z(2.0)), (0, fy(2) + 4.6, Z(2.0)), .11, STEEL, WHITE, .25, 10); nav_light(k, (0, fy(2) + 4.58, Z(2)), "mast", size=1.3)
     for s in (-1, 1):
         bollards(k, (s * 2.6, fy(3.6), Z(3.7)), s * 30, 1); bollards(k, (s * 7.3, y(66), Z(65.5)), 0, 1)
         bollards(k, (s * 7.35, y(27), Z(27.6)), 0, 1)
     side_ports(k, h, [Z(m) for m in (10.5, 12.3, 14.1, 15.9, 17.7, 19.5)], 5.7, .2)
     discharges(k, h, ((Z(17), 1.95), (Z(17.7), 1.95), (Z(31), 1.85), (Z(52), 1.8)), hull)
+    # frozen spray, heaviest at the bow and to starboard
+    hull_ice(k, h, Z(.05), Z(22), 1.5, .14, "bow", .95, (1,), icicles=.7, under=hull, lid=hull); hull_ice(k, h, Z(.05), Z(18), 1.1, .12, "bowp", .75, (-1,), icicles=.55, under=hull, lid=hull)
+    for i, (q, yy, tail) in enumerate(((d2, y2, 7.0), (d3, y3, 3.5), (d4, yb, 2.0), (roof, ry - .02, 1.5))):
+        p = offset(q, -.08); run = [(x, yy + .02, z) for x, z in p[[5, 0, 1]]]
+        frosted_rail(k, [np.add(run[0], (0, 0, tail)), *run, np.add(run[-1], (0, 0, tail * .4))], 1.05, ("r", i), .045 - .006 * i, (1.0, .66) if i < 2 else (1.0,), .2 - .03 * i, .8 - .12 * i)
+        eaves_ice(k, q, yy - .16, (5, 0, 1, 4) if i < 2 else (5, 0), .5 - .08 * i, ("e", i), .75 - .1 * i)
+    glaze(k, [(0, fy(2) + .3, Z(2)), (0, fy(2) + 4.4, Z(2))], .06, "fm", .11, 0, .8)
+    for x, m, a, b, c in ((0, 5.6, 3.0, .4, 1.3), (1.6, 5.5, 1.2, .55, 1.1), (-1.55, 5.7, 1.0, .5, 1.1), (0, 1.9, 1.0, .35, 1.3), (2.6, 3.7, 1.0, .25, 1.5), (-2.6, 3.7, .9, .22, 1.4), (4.6, 7.6, 1.6, .3, 1.0),
+                          (-4.4, 7.4, 1.4, .25, 1.0), (6.9, 14.0, .9, .3, 3.0), (6.9, 18.0, .8, .24, 2.0)):
+        lump(k, (x, fy(m), Z(m)), (a, b, c), ("fd", x, m))
+    for x, u, m, a, b in ((2.0, ry, 11.8, 5.0, 2.4), (-2.6, ry, 15.2, 4.0, 3.2), (6.6, y2 + .02, 12.0, .9, 5), (-6.5, y2 + .02, 15.0, .9, 4.0), (0, yb + .02, 9.5, 7.0, .7), (2.4, y(62) + .12, 62.6, 4.4, 2.8),
+                          (-3.4, y(57) + .12, 57.0, 4.8, 2.4), (.4, y(34.5) + .12, 34.4, 9.0, .9)):
+        lump(k, (x, u, Z(m)), (a, .15, b), ("sn", x, m), .2, "snow")
+    for s in (-1, 1):
+        nav_light(k, (s * 6.86, ry - .02, Z(12.4)), "starboard" if s > 0 else "port", size=1.5)
+    nav_light(k, (0, ry + .02, Z(18.55)), "stern", 180, 1.3)
     # cargo deck: planks between steel frames, crash rails
     zs = np.linspace(Z(26.6), Z(66.2), pick(k, 28, 8, 3)); xs = np.linspace(-6.1, 6.1, pick(k, 9, 3, 2)); dy = h.deck(h.s_of(zs, 2.8)) + .09
     g = np.stack([np.stack([np.full_like(xs, 0) + xs, np.full_like(xs, a), np.full_like(xs, b)], 1) for a, b in zip(dy[::-1], zs[::-1])])
@@ -1206,7 +1379,7 @@ def icebreaker(k):
     spots = [(Z(a + .6), h.level(Z(a)) + .05, .3 + .35 * k.rand(f"port{a}"), .45, 1.7) for a in holes] + [(Z(9.0), 7.6, .85, .8, 2.6)] + [(Z(m), 2.7,
             .55, .35, 1.0) for m in (36, 47, 63, 71)]
     paint = ((.30, .10, .085), (.10, .11, .12), red, red)
-    h.draw(k, paint, 132, (7, 9, 5), STEEL, .12, ports, spots)
+    h.draw(k, paint, 132, (7, 10, 5), STEEL, .13, ports, spots, plates=(.8, 10, .045))
     h.bulwark(k, trim, wear=.14, cap=trim, cap_size=(.08, .09), stays=1.8); h.deck_plate(k, DECK, camber=.12); h.transom(k, paint, wear=.15)
     w = float(h.breadth(1.0, 8.6)); k.box((0, 8.69, h.z(1.0, 8.6) - .09), (2 * w, .12, .36), STEEL, trim, .3)
     h.strake(k, lambda s: h.deck(s) - .55, .13, (.48, .11, .06), wear=.4)
@@ -1222,6 +1395,30 @@ def icebreaker(k):
             k.box((x, 6.05, zt + .18), (.36, .3, .26), STEEL, DARK, .4, skip="-z")
     side_ports(k, h, [Z(24 + 2.6 * i) for i in range(26)], 5.2, .21); side_ports(k, h, [Z(29 + 5.2 * i) for i in range(8)], 3.4, .19)
     discharges(k, h, [(Z(m), 2.75) for m in (36, 47, 63, 71)], red); bow_anchor(k, h, Z(9.0), 8.2, 1.45)
+    hull_text(k, h, "QX 104", 1.65, Z(17.2), 6.2, trim); anchor_wash(k, h, Z(9.0), 8.2, 1.45, red); draught_marks(k, h, (Z(14.4), Z(98.5)), 7.7, trim, 3.6, .24); load_line(k, h, Z(52), 3.05, trim, .24)
+    belt = np.multiply(red, .72)                                        # thick ice belt, scoured by the floes
+    for s in (-1, 1):
+        patch(k, h, s, Z(14.8), Z(66), 1.32, 1.98, .03, belt, .58); patch(k, h, s, Z(12.0), Z(26), 2.45, 3.9, .02, np.multiply(red, .9), .36)
+        for i in range(16):                                             # floats and floes leave long bright grazes
+            m = k.rand(("gz", s, i), 16, 84); v = k.rand(("gv", s, i), 2.5, 4.6); patch(k, h, s, Z(m), Z(m + k.rand(("gl", s, i), .8, 4.5)), v, v + k.rand(("gw", s, i), .03, .08), .006, np.multiply(red, (.75, 1.25)[i % 2]), .5) if k.detail == 0 else None
+        for a in holes:
+            for e in (a, a + 1.2):
+                if k.rand(("hole", s, a, e)) < .75:
+                    streak(k, h, s, Z(e), y(e), k.rand(("hl", s, a, e), 1.0, 4.2), .3, k.rand(("hs", s, a, e), .3, .9), red, "hp")
+        for m in (36, 47, 63, 71):
+            streak(k, h, s, Z(m), 2.62, 1.9, .4, .9, red, "od")
+    scuppers(k, h, [(Z(m), y(m) - .9) for m in (15.2, 23.4, 29.0, 35.2, 41.0, 49.8, 55.4, 61.1, 67.2, 72.6, 80.0, 88.8, 96.5)], red, r=.08)
+    if k.detail == 0:
+        with k.at((0, 7.55, h.z(1.0, 7.55) + .02), pitch=5):
+            lettering(k, "QX 104", .62, lambda u, v: np.stack([u, v, 0 * u], -1), trim)
+        for x, a, v in ((-6.8, 1.0, 7.4), (-2.2, .8, 7.4), (2.25, 1.1, 7.4), (6.75, .9, 7.4), (-1.9, 1.0, 2.7), (1.7, .8, 2.7)):
+            with k.at((x, v, h.z(1.0, v) + .02), pitch=6):
+                stain(k, (0, 0, 0), 2.4 * a if v > 5 else 1.0, .4, .75, red, ("tr", x))
+    # under water: twin screws on shaft struts, one large rudder between them, bilge keels
+    for s in (-1, 1):
+        q = np.array((s * 4.3, -5.5, Z(92.4))); propeller(k, q, 1.95, hand=s); round_(k, q + (0, .6, -13), q, .38, STEEL, ANTIFOUL, .4, 12)
+        k.beam(q + (0, 0, -1.7), q + (-s * .4, 2.6, -1.7), .2, 1.0, STEEL, ANTIFOUL, .4)
+    rudder(k, (0, -2.4, Z(96.2)), 4.8, 3.2, ANTIFOUL, .14); bilge_keels(k, h, Z(36), Z(66), -5.6, .5, ANTIFOUL)
     # five tiers
     tiers = ((8.7, 30.0, 71.5, 4.2, 3.2, 14, 4), (8.3, 31.2, 67.5, 3.6, 2.8, 12, 4), (7.6, 32.4, 61.0, 3.0, 2.4, 9, 4),
             (7.0, 33.4, 50.0, 2.6, 2.2, 5, 4))
@@ -1232,9 +1429,12 @@ def icebreaker(k):
         front = [row(nf + 2 if i == 0 else nf + 1, .68, .82, v, 1.0)]; cut = [row(2, .68, .82, v, .9)]
         back = [row(5, .68, .82, v, 3.0), door(1.6, dc), door(2 * half - 1.6, dc)]
         house(k, plan, ys[i], high, {0: front, 1: cut, 5: cut, 2: long_, 4: long_, 3: back}, tint=trim, wear=.1, frame=(.62, .65, .65), key=f"t{i}",
-                lamp=.1)
+                lamp=.1, ice={0: (.7, .5, .36, .28)[i], 1: (.4, .3, .2, 0)[i], 5: (.6, .42, .3, .2)[i], 4: (.16, .1, 0, 0)[i]})
         out = (.95, 1.05, 1.2, 1.5)[i]; tail = (1.0, 1.4, 1.6, 3.2)[i]; plate = outline(half + out, Z(a - .7), Z(b + tail), nose + .3, cham + .4)
         slab(k, plate, ys[i + 1] + .02, .2, 0, DECK, trim); rails(k, plate, ys[i + 1] + .02); brackets(k, plan, ys[i + 1] - .18, plate)
+        p = offset(plate, -.08); run = [(x, ys[i + 1] + .02, z) for x, z in p[[5, 0, 1]]]
+        frosted_rail(k, [np.add(run[0], (0, 0, 9 - 2 * i)), *run, np.add(run[-1], (0, 0, 2.5))], 1.05, ("r", i), .046 - .006 * i, (1.0, .66) if i < 2 else (1.0,), .2 - .03 * i, .8 - .1 * i)
+        eaves_ice(k, plate, ys[i + 1] - .18, (5, 0, 1), .5 - .07 * i, ("e", i), .7 - .1 * i)
     # bridge with wings across the full breadth
     yb = ys[4]; pb = outline(10.3, Z(33.4), Z(43.6), 2.6, 5.6); c = float(np.hypot(5.6, 2.6)); s_ = 10.2 - 2.6
     def glazed(n, length, lo=.2, gap=.2, hi=None):
@@ -1242,7 +1442,7 @@ def icebreaker(k):
     slab(k, offset(pb, .5), yb + .05, .3, 0, DECK, trim); brackets(k, outline(7.0, Z(35.5), Z(43.4)), ys[4] - .24, offset(pb, .5), 1.9, trim)
     house(k, pb, yb, 3.0, {0: [glazed(7, 9.4)], 1: [glazed(4, c)], 5: [glazed(4, c)], 2: [glazed(4, s_, hi=1.6), door(s_ - .75, dc)],
             4: [glazed(4, s_, 1.6, hi=.2), door(.75, dc)], 3: [glazed(12, 20.6)]},
-          0.45, trim, frame=(.20, .23, .25), key="bridge", lamp=0)
+          0.45, trim, frame=(.20, .23, .25), key="bridge", lamp=0, ice={0: .36, 5: .3})
     if k.detail == 0:
         bar(k, [(x, yb + .75, z) for x, z in offset(pb, .25)[[5, 0, 1, 2]]], .03, ALU)
         q = offset(pb, .44); k.pipe([(x, yb + 2.72, z) for x, z in q[[5, 0, 1, 2]]], .05, STEEL, trim, .2, 6)
@@ -1305,6 +1505,18 @@ def icebreaker(k):
         winch(k, (s * 5.4, y(94), Z(95.5)), 0, 2.0, .55, (.30, .38, .36))
         crane(k, (s * 8.1, y(73.6), Z(74.0)), 180 if s > 0 else 0, 6.6 if s > 0 else 7.6, 13.0 if s > 0 else 9.0, 8, yel, .62)
     fairleads(k, h, [Z(m) for m in (4.5, 11.5, 27.9, 78.4, 100.2)])
+    # frozen spray, heaviest at the bow and to starboard, and drifts in the lee
+    hull_ice(k, h, Z(.05), Z(31), 1.7, .17, "bow", .95, (1,), cap=(.09, .1), icicles=.8, under=red, lid=trim); hull_ice(k, h, Z(.05), Z(24), 1.2, .14, "bowp", .75, (-1,), cap=(.09, .1), icicles=.6, under=red, lid=trim)
+    p = offset(roof, -.08); run = [(x, ry, z) for x, z in p[[5, 0, 1]]]; frosted_rail(k, run, 1.05, "roof", .03, (1.0,), .12, .5); eaves_ice(k, roof, ry - .24, (5, 0, 1), .35, "er", .5)
+    for x, m, a, b, c in ((0, 9.2, 4.2, .5, 1.7), (2.1, 9.0, 1.4, .7, 1.4), (-2.0, 9.4, 1.3, .6, 1.4), (0, 3.6, 1.6, .5, 1.8), (3.4, 6.4, 1.3, .3, 1.8), (-3.4, 6.4, 1.2, .26, 1.8), (2.6, 12.9, 4.0, .5, 1.4),
+                          (-2.8, 13.1, 3.6, .4, 1.3), (6.4, 17.6, 2.0, .35, 4.5), (7.6, 24.6, 1.4, .3, 5.0)):
+        lump(k, (x, y(m) + .08, Z(m)), (a, b, c), ("fd", x, m))
+    for x, u, m, a, b in ((3.4, ry, 36.8, 7.0, 3.2), (-4.4, ry, 38.6, 5.0, 3.6), (8.9, ys[1] + .02, 37.6, 1.2, 8), (-8.9, ys[1] + .02, 41.0, 1.1, 6.0), (0, ys[1] + .02, 29.9, 9.0, .9), (0, ys[2] + .02, 31.2, 7.0, .9),
+                          (2.5, ys[3] + .06, 61.4, 5.0, 1.0), (-3.0, 11.36, 80.4, 8.0, 3.4), (5.6, 11.36, 98.6, 6.0, 4.4), (1.2, 11.36, 77.9, 5.0, 1.0)):
+        lump(k, (x, u, Z(m)), (a, .17, b), ("sn", x, m), .2, "snow")
+    for s in (-1, 1):
+        nav_light(k, (s * 11.0, ry + .02, Z(40.4)), "starboard" if s > 0 else "port", size=1.7)
+    nav_light(k, (0, y(103) + 1.35, Z(103.7)), "stern", 180, 1.5)
     # foredeck: windlass, breakwater, hatch, stores, crane, foremast
     windlass(k, h, Z(9.2), h.deck, 2.0, Z(6.4)); by = y(13.4)
     for s in (-1, 1):
@@ -1325,7 +1537,7 @@ def icebreaker(k):
     crane(k, (0, y(18.6), Z(18.6)), 180, 4.6, 12.0, 9, yel, .75)
     f = np.array((0, y(3.6), Z(3.7))); k.cylinder(f, f + (0, 7.6, .25), .2, STEEL, trim, .25, pick(k, 14, 6, 4), .1)
     k.box(f + (0, 5.0, -.35), (1.0, .08, 1.1), STEEL, trim, .25); scanner(k, f + (0, 5.04, -.4), 1.6, 15); ladder(k, f + (0, .1, .34), 5.0)
-    bar(k, [f + (-1.1, 6.4, .2), f + (1.1, 6.4, .2)], .05, STEEL, trim, .25, 8); mast_light(k, f + (0, 7.6, .25)); lamp(k, f + (.6, 4.7, .3), 180)
+    bar(k, [f + (-1.1, 6.4, .2), f + (1.1, 6.4, .2)], .05, STEEL, trim, .25, 8); nav_light(k, f + (0, 7.58, .25), "mast", size=1.5); lamp(k, f + (.6, 4.7, .3), 180)
     lamp(k, f + (-.6, 4.7, .3), 180)
 
 
