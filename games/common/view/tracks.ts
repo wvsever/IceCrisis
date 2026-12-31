@@ -1,8 +1,6 @@
 import { Group, MathUtils, Raycaster, Vector3, type Object3D } from 'three';
 import { Breath } from '../../../arctic-engine/effects/breath.ts';
 import { Prints, PRINTS_NEAR } from '../../../arctic-engine/ice/prints.ts';
-import { FILM } from '../../ice-race/src/view/film.ts';
-import { PICTURE } from '../../ice-race/src/view/picture.ts';
 import { centre, depth, floeOf, TOP, type Field, type Floe } from '../sim/floes.ts';
 import type { Walker } from '../sim/walker.ts';
 import type { BearView } from './bear.ts';
@@ -20,7 +18,9 @@ const NEAR = PRINTS_NEAR, at = new Vector3(), down = new Vector3(0, -1, 0);
 export class Tracks {
   readonly root = new Group(); private readonly followers = new WeakMap<BearView, Follower>(); private readonly prints: Prints; private readonly breath = new Breath(); private readonly ray = new Raycaster(new Vector3(), down, 0, 6);
   private eye = new Vector3(); private now = 0;
-  constructor(sun: Vector3) { this.prints = new Prints(sun); this.root.add(this.prints.mesh, this.breath.mesh); }
+  private readonly contact: boolean;
+  /** `contact`: whether a last pass darkens what lies close together. */
+  constructor(sun: Vector3, contact = false) { this.contact = contact; this.prints = new Prints(sun); this.root.add(this.prints.mesh, this.breath.mesh); }
   /** How far the drawn snow lies above the height of the rules, which is flat. */
   private rise(ice: IceView, x: number, z: number): number | null {
     this.ray.ray.origin.set(x, 3, z); const hit = this.ray.intersectObject(ice.root).find((h) => h.object.receiveShadow); if (!hit) return null; const y = hit.object.worldToLocal(at.copy(hit.point)).y - TOP; return Math.abs(y) < 0.25 ? y : null;
@@ -49,7 +49,7 @@ export class Tracks {
   private touch(v: BearView, f: Follower, w: Walker, size: number, ice: IceView, field: Field, floe: Floe, tick: number) {
     const c = centre(field, floe, tick), base = v.root.position.y, yaw = v.root.rotation.y, near = (x: number, z: number) => depth(floe, x - c.x, z - c.z);
     // The last pass darkens what lies close under something by itself. Its reach ends at the edge of the screen and with the smallest gaps, so some of this stays.
-    const own = FILM.open && PICTURE.contact ? 0.1 : 1; v.root.updateMatrixWorld(true);
+    const own = this.contact ? 0.1 : 1; v.root.updateMatrixWorld(true);
     if (w.mode === 'ground') { f.ribs.getWorldPosition(at); const e = near(at.x, at.z); this.prints.shade(at.x, base + 0.02, at.z, yaw, 0.3 * size, 0.55 * size, 0.72 * own, e.nx, e.nz, e.d); }
     for (const paw of f.paws) {
       paw.bone.getWorldPosition(at); const up = (at.y - base - paw.rest) / size, x = at.x + Math.sin(yaw) * 0.02 * size, z = at.z + Math.cos(yaw) * 0.02 * size, e = near(x, z); if (e.d < 0.02) continue;
