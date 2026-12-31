@@ -9,7 +9,7 @@ How the games looked and what they cost before code moved. Made for [AE-10](../s
 | [speed-before.md](speed-before.md) | Every speed measurement from before the refactoring, with its source |
 | `baseline.mjs` | Takes a set, checks that its pictures show something, and compares two sets |
 
-The pictures are in the shared project files: `/mnt/project-files/ae-10/baseline-a8557de5/`. The game code is that of `a8557de5`, before the first move. The commit in the manifest, `5db707f6` or `0e31142d`, only adds corrected capture scripts.
+The pictures are in the shared project files: `/mnt/project-files/ae-10/baseline-a8557de5/`. The game code is that of `a8557de5`, before the first move. The commit in the manifest, `5db707f6` or `0e31142d`, only adds corrected capture scripts. The storage adds a mark of origin to each file, so its checksum is not that in the manifest. Compare points, as `compare` does.
 
 The pictures stay out of Git ([decision 0006](../../architecture/decisions/0006-large-files-stay-out-of-git.md)) and are never overwritten.
 

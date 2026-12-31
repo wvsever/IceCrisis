@@ -2,7 +2,7 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3 } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cameraViewMatrix, cos, dot, faceDirection, float, max, normalize, normalLocal, positionLocal, sin, varying, vec3 } from 'three/tsl';
-import { SUN } from '../film.ts';
+import { SUN } from '../../../../../arctic-engine/picture/film.ts';
 import { shared } from '../../../../../arctic-engine/tsl/uniforms.ts';
 
 /** The wind blows this way, as the drifts on the ground say. */

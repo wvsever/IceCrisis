@@ -88,7 +88,26 @@ export function buildIndex(root, open = (path) => readFileSync(join(root, path))
 
   // 4. The catalogue of the Arctic Factory. Its revisions are generated and not in Git, so there are no files to list.
   for (const { id, category, target, status } of json(CATALOGUE).entries) add({ id, maker: 'arctic-factory', kind: KINDS[category] ?? 'model', category, title: target, state: status, source: CATALOGUE });
-  need(json(REGISTRY).entries.length === 0, `${REGISTRY}: has revisions now; teach the index to read them`);
+  // Its registry holds the stages of every maker. Whether the files are right at their own commits is checked by `af_contracts verify-registry`.
+  const registry = json(REGISTRY), revoked = new Set(registry.revocations.map((r) => r.receiptId ?? `${r.assetId} ${r.revision}`));
+  for (const { assetId: id, revision } of registry.entries) {
+    need(!id.startsWith('AF-'), `${REGISTRY}: has a revision of ${id} now; teach the index to read it`);
+    if (revoked.has(`${id} ${revision}`)) continue;
+    const engine = id.startsWith('arctic-engine/'), nominated = registry.stageReceipts.some((r) => r.subject.assetId === id && r.subject.revision === revision && !revoked.has(r.receiptId));
+    const known = assets.get(id)?.revisions.find((r) => r.revision === revision);
+    if (known) { if (nominated) { known.stage = 'TST'; assets.get(id).stages.TST = revision; } continue; } // a record of the bear, read above
+    const source = `${engine ? 'arctic-engine/development' : '3d-factory/development/assets'}/${id.replace('arctic-engine/', '')}/${revision}/descriptor.json`, record = json(source);
+    need(record.assetId === id && record.revision === revision, `${source}: is about another revision`);
+    if (engine && !assets.has(id)) add({ id, maker: 'arctic-engine', kind: 'engine-module', category: 'engine', title: record.title, state: 'available', source: REGISTRY });
+    const asset = assets.get(id); need(asset, `${REGISTRY}: ${id} is not in ${FACTORY}`);
+    const model = record.files.find((f) => f.role === 'runtime-glb'), shipped = asset.revisions.find((r) => r.ownerApproved && r.files[0].sha256 === model?.sha256);
+    asset.stages = { DEV: revision, TST: nominated ? revision : asset.stages?.TST ?? null, PRD: null };
+    asset.revisions.push({
+      revision, stage: nominated ? 'TST' : 'DEV', ownerApproved: Boolean(shipped), licence: record.licence?.name ?? null, source, levels: record.files.some((f) => f.role === 'levels') ? 'index-lists' : null,
+      files: record.files.map(({ role, path, bytes, sha256: hash, commit }) => ({ role, path, bytes, sha256: hash, commit })),
+      consumers: engine ? record.consumers.map((user) => ({ game: user.replace(/^games\//, ''), build: 'ordinary' })) : shipped?.consumers ?? [],
+    });
+  }
 
   // 5. The CC0 photographs and props of Last Ice. A name there is a folder and a name, and a photograph is three pictures.
   const credits = text(CREDITS), folder = 'games/last-ice/public', found = new Set(['CREDITS.md']); need(credits.includes('released under CC0 1.0'), `${CREDITS}: no longer says CC0 1.0`);

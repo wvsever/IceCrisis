@@ -1,3 +1,4 @@
+import type { Mover } from '../../../../arctic-engine/creatures/mover.ts';
 import { NOISE, slopeOf } from '../../../../arctic-engine/tsl/noise.ts';
 import { CanvasTexture, Color, Group, InstancedMesh, MathUtils, Scene, Vector3, type BufferGeometry, type Camera, type DirectionalLight, type Material, type Mesh, type Object3D } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
@@ -5,7 +6,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Game } from '../sim/game';
 import type { Box, V3 } from '../sim/solid';
 import type { Models } from './assets';
-import { CAVE, Clips, dress } from './bear';
+import { CAVE, dress, enliven } from './bear';
 import type { Effects } from './effects';
 import { CULL } from './light-cull';
 import { Sight } from './light-sight';
@@ -24,6 +25,8 @@ import { surface } from './terrain';
 import { things } from './things';
 
 const { clamp, damp } = MathUtils;
+/** The cub never swims, so there is no water for it to shake off. */
+const STANDS = { mode: 'ice', charge: -1 } as const;
 /** The slopes of the shared noise, with which ice, snow, sky and steel have always been drawn here as if they were the noise itself. */
 const SLOPES = slopeOf(NOISE);
 
@@ -48,7 +51,7 @@ export class World {
   private readonly shadows: Shadows;
   /** What the air around her is like, for beams of light. */
   readonly haze: Haze = { dust: 0.004, sun: new Vector3(), most: 1.6 };
-  private readonly cub: { root: Object3D; clips: Clips };
+  private readonly cub: { root: Object3D; mover: Mover };
 
   constructor(private readonly game: Game, models: Models, renderer: WebGPURenderer) {
     const { scene } = this, { level } = game, stage = this.stage = new Stage(scene, game, models, SLOPES), { first } = stage;
@@ -71,7 +74,7 @@ export class World {
 
     // Her cub waits on the last floe.
     const cub = clone(models.bear.scene); dress(cub); cub.scale.setScalar(0.95); cub.position.set(...(level.cub?.at ?? [-3, 0.55, -61.2] as V3)); cub.rotation.y = first ? 0.5 : Math.PI;
-    scene.add(cub); solidify(scene); this.cub = { root: cub, clips: new Clips(cub, models.bear.animations) };
+    scene.add(cub); solidify(scene); this.cub = { root: cub, mover: enliven(cub, models.bear.animations, 0.95) };
   }
 
   /** Ice, for splinters. */
@@ -127,15 +130,16 @@ export class World {
 
   /** Free, the cub follows in her footsteps; before that it waits. */
   private drawCub(time: number, seconds: number) {
-    const { root, clips } = this.cub, step = this.game.trail[0];
+    const { root, mover } = this.cub, { clips } = mover, step = this.game.trail[0];
     clips.at('idle', time + 4, true);
-    if (!this.game.cub || !step) { clips.show({ idle: 1 }, 1); return; }
+    if (!this.game.cub || !step) { mover.pose({ idle: 1 }, 1); mover.settle(STANDS, 0, seconds, null); return; }
     const before = root.position.clone(), far = Math.hypot(step.at[0] - before.x, step.at[1] - before.y, step.at[2] - before.z) > 6, now = this.game.pos;
     // It stops beside her instead of inside her.
     if (far || Math.hypot(now[0] - step.at[0], now[2] - step.at[2]) > 1.5 || Math.abs(now[1] - step.at[1]) > 1) { const k = far ? 1 : 1 - Math.exp(-seconds * 14); root.position.lerp(new Vector3(...step.at), k); root.rotation.y = step.yaw; }
     const speed = seconds > 0 && !far ? Math.hypot(root.position.x - before.x, root.position.z - before.z) / seconds : 0, run = clamp(speed / 2.5, 0, 1);
-    if (step.mode === 'air' && speed > 0.5) { clips.at('airborne', 0.3); clips.show({ airborne: 1 }, seconds); }
-    else { clips.at('run', time * 2.6, true); clips.show({ run, idle: 1 - run }, seconds); }
+    if (step.mode === 'air' && speed > 0.5) { clips.at('airborne', 0.3); mover.pose({ airborne: 1 }, seconds); }
+    else { clips.at('run', time * 2.6, true); mover.pose({ run, idle: 1 - run }, seconds); }
+    mover.settle(STANDS, speed, seconds, null);
   }
   /** Where the cub is drawn, for the ending. */
   placeCub(at: V3, yaw: number) { this.cub.root.position.set(...at); this.cub.root.rotation.y = yaw; this.game.trail.length = 0; }

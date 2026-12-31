@@ -1,7 +1,7 @@
 import { Vector2 } from 'three';
 import { StorageBufferAttribute } from 'three/webgpu';
 import { Fn, float, fract, instanceIndex, storage, uniform, vec3, vec4 } from 'three/tsl';
-import type { NativeCompute } from '../native-compute';
+import type { NativeCompute } from '../../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { snowLayer } from './snowfall-layers';
 import { snowfallGust } from './snowfall-wind';
 

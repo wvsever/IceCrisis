@@ -7,7 +7,7 @@ import { CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, I
 import { NodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
 import { abs, attribute, dot, exp, float, floor, Fn, fract, int, ivec2, length, max, mix, positionGeometry, select, smoothstep, texture, textureLoad, varying, vec2, vec4 } from 'three/tsl';
 import { LAND } from '../../sim/snow-course.ts';
-import { clouds } from '../frozen.ts';
+import { clouds } from '../../../../../arctic-engine/ice/frozen.ts';
 import type { Lay } from './ground-lay.ts';
 import { GUTTER, layTiles, TILE, touched, type Tiles } from './ground-tiles.ts';
 import type { Contact } from './racer.ts';

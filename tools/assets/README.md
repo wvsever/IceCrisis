@@ -19,7 +19,8 @@ Node 22, no packages. [`index.json`](index.json) is **made from the inventories 
 | `3d-factory/manifest.json` | IDs and kinds of the 3D Factory |
 | [Files approved by the owner](../../games/arctic-leap/docs/owner-approved-models.md) | Approved models and pictures, revisions, hashes |
 | Stage records of the bear, below `games/arctic-leap/development/`, `test/` and `production/` | Development revisions and which one is chosen |
-| `arctic-factory/contracts/catalogue.json` and `registry.json` | IDs and status of the Arctic Factory |
+| `arctic-factory/contracts/catalogue.json` | IDs and status of the Arctic Factory |
+| `arctic-factory/contracts/registry.json` | Revisions and stages of models and engine modules, with their `descriptor.json` |
 | [Credits of Last Ice](../../games/last-ice/public/CREDITS.md) | CC0 photographs, skies and props, with their origin. They have IDs such as `last-ice/props/rack` |
 | `manifest.json` in the root | Nothing but a pointer: the 2D artwork is one entry and keeps its own rules |
 | `ids.ts` of Arctic Leap, the Vite files of the other games | Which game uses what |
@@ -37,7 +38,7 @@ An inventory that moves or takes another form is an error, not a gap. The paths 
 | `levels` | How the levels of detail are stored, see below. `null` when there are none |
 | `consumers` | Games, with `ordinary` or `development` build. Tests, review tools and content that somebody chooses at build time are not listed |
 
-The index compares the bytes in the working tree with the hashes. Whether a stage record is valid at its own commit is checked by `polar_bear_stages.cjs`.
+The index compares the bytes in the working tree with the hashes. Whether a stage record is valid at its own commit is checked by `polar_bear_stages.cjs`, and for everything in the registry by `python -m af_contracts verify-registry`.
 
 ## Formats of the levels of detail
 

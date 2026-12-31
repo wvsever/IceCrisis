@@ -1,7 +1,7 @@
 /** The player's place in a room: the connection, what the server last said, and the pilot that plays ahead of it. */
-import { Connection, type Status } from '../net/connection.ts';
-import { Pilot } from '../net/pilot.ts';
-import type { FromServer, Ping } from '../net/protocol.ts';
+import { Connection, ROOMS, type Status } from '../../../arctic-engine/net/connection.ts';
+import { Pilot } from '../../../arctic-engine/net/pilot.ts';
+import type { FromServer, Ping } from '../../../arctic-engine/net/protocol.ts';
 import type { Game, Room, World } from './game.ts';
 
 export interface Told {
@@ -22,7 +22,7 @@ export class Session<W extends World, T, S, R> {
 
   get playing() { return this.room?.phase === 'active' && !!this.pilot; }
   player(id: number | null | undefined) { return this.room?.players.find((p) => p.id === id); }
-  join(code: string | null, name: string) { this.connection = new Connection(this.game.id, code, name, this.hear, this.status); }
+  join(code: string | null, name: string) { this.connection = new Connection(ROOMS, this.game.id, code, name, this.hear, this.status); }
   leave() { this.connection?.close(); this.connection = null; this.room = null; this.pilot = null; this.slots = ''; }
   send(m: Parameters<Connection['send']>[0]) { this.connection?.send(m); }
   /** One step of the rules with these keys. */

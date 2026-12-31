@@ -19,7 +19,7 @@ All draw with `WebGPURenderer` and TSL on Three.js 0.188.0, WebGPU first. Only A
 
 | From | To | What |
 |---|---|---|
-| `games/common/` | Ice Race | Three forwarding files, from `view/client.ts` |
+| `games/common/` | Ice Race | Gone since GM-02 (it was three forwarding files, from `view/client.ts`) |
 | Ice Race, Last Ice, `games/common/` | Arctic Leap | Model files in `game/public/models/`, by path in three Vite files |
 | Arctic Leap | 3D Factory | `3d-factory/polar_bear_stages.cjs`, in build tools |
 | 3D Factory | Arctic Leap | The mesh simplifier in the game's `node_modules` |
@@ -41,7 +41,6 @@ The two games on foot draw through the engine since GM-04 began. No rules of a r
 | Particles on the graphics card | Two | AE-04A, AE-04B |
 | Sky, aurora, shadows | Five skies, two auroras, four approaches to shadow | AE-05B |
 | Bear: coat and movement | Four of each | AE-06 |
-| Server, rooms, connection, prediction | Ice Race; `arctic-engine/`, from `games/common/` | AE-08 |
 | Seeded chance, fixed step, angles | Small pieces in every game | AE-08 |
 | Sound primitives, model loading, model plugin for Vite | Three of each | AE-09 |
 | Capture tools | Six | AE-10 |

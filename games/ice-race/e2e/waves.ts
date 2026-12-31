@@ -4,7 +4,7 @@ import { NodeMaterial, QuadMesh, WebGPURenderer } from 'three/webgpu';
 import { floor, mod, screenCoordinate, uniform, vec4, type float, type vec2 } from 'three/tsl';
 import { fallsAt, swell as rules, WAVE, type Fall } from '../src/sim/calving.ts';
 import { PACK_ICE } from '../src/sim/pack-ice.ts';
-import { seaAt } from '../src/sim/sea.ts';
+import { seaAt } from '../../../arctic-engine/sim/sea.ts';
 import { oceanOf, SEA_TIME } from '../src/view/ocean.ts';
 import { FALLS, swell } from '../src/view/swell.ts';
 

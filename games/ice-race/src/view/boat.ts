@@ -12,12 +12,12 @@ import { Driver, WHEEL_AT, WHEEL_LEAN, WHEEL_TURN } from './driver.ts';
 import { swimmer } from './fish.ts';
 import { carry, type State } from './boat-skin.ts';
 import { COWL, COWL_DECAL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLAG, FLAG_AT, FLOOR, MATERIALS, numberPicture, NUMBERS, PROPELLER, REGISTRATION, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
-import { NOW } from './light.ts';
+import { NOW } from '../../../../arctic-engine/sky/light.ts';
 import { live, type Hull } from './live.ts';
 import type { Models } from './models.ts';
 import { wavesOnce } from './water.ts';
 import type { Racer } from './snow/racer.ts';
-import { hazed } from './film.ts';
+import { hazed } from '../../../../arctic-engine/picture/film.ts';
 import { yielding, type Presence } from './see-through.ts';
 
 function label(name: string, color: string) {

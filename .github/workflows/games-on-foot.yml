@@ -8,8 +8,6 @@ on:
       - 'games/common/**'
       - 'games/last-bear-standing/**'
       - 'games/arctic-rescue/**'
-      - 'games/ice-race/server/socket.ts'
-      - 'games/ice-race/src/net/protocol.ts'
       - 'games/ice-race/src/sim/**'
       - 'games/ice-race/src/view/**'
       - 'games/arctic-leap/game/src/assets/meshopt.d.ts'

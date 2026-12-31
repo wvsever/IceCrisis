@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { COLLAPSES } from '../sim/calving.ts';
 import { bank, LENGTH, pointAt } from '../sim/pack-ice.ts';
 import type { Slab } from './collapse.ts';
-import { creased, hash, smooth, value } from './ice-shapes.ts';
+import { creased, hash, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
 
 /** Parts of the lap: the glacier on the left, and the tunnel. */
 export const GLACIER = [0.262, 0.412] as const, TUNNEL = [0.694, 0.719] as const;

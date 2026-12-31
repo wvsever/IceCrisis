@@ -5,11 +5,11 @@ import { abs, attribute, cameraPosition, cameraViewMatrix, cos, cross, float, Fn
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ball, bent, limb } from './animals.ts';
 import type { Course } from '../sim/track.ts';
-import { hazed, shownOf } from './film.ts';
+import { hazed, shownOf } from '../../../../arctic-engine/picture/film.ts';
 import { WIND } from './jets.ts';
 import { SLOPES } from './slopes.ts';
 import { oceanOf } from './ocean.ts';
-import { cloud, inPoint, litDrop, SHADE, whole } from './particles.ts';
+import { cloud, inPoint, litDrop, SHADE, whole } from '../../../../arctic-engine/effects/particles.ts';
 import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
 
 /** `on`: to measure what snow, sea smoke and drifts cost. */

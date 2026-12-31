@@ -3,7 +3,7 @@ import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { cameraPosition, cameraProjectionMatrix, cos, cross, dot, exp, float, max, mix, normalGeometry, normalize, positionGeometry, pow, select, sin, smoothstep, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SnowCourse } from '../../sim/snow-course.ts';
-import { hazed, shownOf } from '../film.ts';
+import { hazed, shownOf } from '../../../../../arctic-engine/picture/film.ts';
 import { depthOf, dusted, landOf, reader, RIGHT, sunny, SUNWAY, UP, type Float, type Vec2, type Vec3, type Vec4 } from './powder-land.ts';
 import { octagon, puffMesh, shadeMesh } from './powder-puff.ts';
 import { Swarm } from './powder-swarm.ts';

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { describe as text, Recent, type Report } from '../src/rendering/stats';
+import { Recent } from '../../../../arctic-engine/gpu/recent.ts';
+import { describe as text, type Report } from '../src/rendering/stats';
 
 test('percentiles of a known row', () => {
   const recent = new Recent(200);

@@ -1,5 +1,5 @@
 import { bank, LENGTH, pointAt } from './pack-ice.ts';
-import { seaAt, seaHigh, type Sea } from './sea.ts';
+import { seaAt, seaHigh, type Sea } from '../../../../arctic-engine/sim/sea.ts';
 import { wakeAt, wakeOf, type Wake } from './wake.ts';
 import type { Course } from './track.ts';
 

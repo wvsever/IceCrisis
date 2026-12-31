@@ -35,8 +35,11 @@ def check_descriptor(descriptor: Any, stage_receipt: Any = None) -> None:
         check_asset(descriptor, stage_receipt)
     elif kind == "scene":
         check_scene(descriptor, stage_receipt)
+    elif kind in canonical.REPOSITORY_KINDS:
+        check_document(descriptor, kind)
+        _check_common(descriptor, stage_receipt)
     else:
-        raise ContractError(f"$.kind: {kind!a} is not a descriptor kind (asset, scene)")
+        raise ContractError(f"$.kind: {kind!a} is not a descriptor kind (asset, scene, model, engine-module)")
 
 
 def check_asset(descriptor: Any, stage_receipt: Any = None) -> None:
@@ -82,15 +85,13 @@ def check_scene(descriptor: Any, stage_receipt: Any = None) -> None:
 
 def _check_common(descriptor: dict[str, Any], stage_receipt: Any) -> None:
     content_hash = canonical.content_sha256(descriptor)
-    if descriptor["revision"] != canonical.revision_from_hash(content_hash):
-        raise ContractError(
-            f"$.revision: {descriptor['revision']} does not match the content ({canonical.revision_from_hash(content_hash)})"
-        )
+    if descriptor["revision"] != canonical.revision_of(descriptor):
+        raise ContractError(f"$.revision: {descriptor['revision']} does not match the content ({canonical.revision_of(descriptor)})")
     _check_stage(descriptor, content_hash, stage_receipt)
     for key, value in descriptor.items():
         if key != "licence":  # attribution text may have to carry a licence URL
             _reject_external_uris(value, f"$.{key}")
-    check_unique([source["receiptId"] for source in descriptor["sources"]], "$.sources", "receiptId")
+    check_unique([source["receiptId"] for source in descriptor.get("sources", [])], "$.sources", "receiptId")
     for index, dependency in enumerate(descriptor["dependencies"]):
         check_identity(dependency, f"$.dependencies[{index}]")
         if dependency["assetId"] == descriptor_id(descriptor):
