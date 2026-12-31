@@ -11,11 +11,11 @@ import {
 import { shownOf } from './film.ts';
 import { CRUMB, DROP, MIST, SHEET, WIND, type Jet } from './jets.ts';
 import { SHARP, type Sea } from '../sim/sea.ts';
-import { NOISE } from './noise.ts';
+import { SLOPES } from './slopes.ts';
 import { SEA_TIME } from './ocean.ts';
 import { NOW } from './light.ts';
 import { litDrop, SHADE } from './particles.ts';
-import { lastPass } from './picture.ts';
+import { pictureOf } from './picture.ts';
 import type { Still } from './still.ts';
 import { swell } from './swell.ts';
 
@@ -140,7 +140,7 @@ export class Drops {
         const alpha = float(0).toVar(), thin = float(0).toVar();
         if (broad) {
           // Torn along the flight: holes open and grow until only strings are left. Mist has the same picture, soft and large.
-          const sheet = look.y.greaterThan(0.5), n = texture(NOISE, vec2(q.x.mul(select(sheet, 0.06, 0.05)).add(look.z.mul(17)), q.y.mul(select(sheet, 0.2, 0.05)).add(look.z.mul(5.3)))).r.toVar(), r = q.dot(q).toVar(), edge = smoothstep(0.1, 1, r).oneMinus().toVar();
+          const sheet = look.y.greaterThan(0.5), n = texture(SLOPES, vec2(q.x.mul(select(sheet, 0.06, 0.05)).add(look.z.mul(17)), q.y.mul(select(sheet, 0.2, 0.05)).add(look.z.mul(5.3)))).r.toVar(), r = q.dot(q).toVar(), edge = smoothstep(0.1, 1, r).oneMinus().toVar();
           const torn = n.add(edge.mul(0.45)).sub(mix(0.95, 0.62, look.w)).toVar();
           alpha.assign(select(sheet, smoothstep(0, 0.24, torn).mul(edge), edge.mul(edge).mul(smoothstep(0.2, 0.75, n).mul(0.8).add(0.2)))); thin.assign(select(sheet, smoothstep(0, 0.3, torn).oneMinus(), 0.6));
         } else {
@@ -151,7 +151,7 @@ export class Drops {
           alpha.assign(select(look.y.greaterThan(0.5), chip, drop)); thin.assign(select(look.y.greaterThan(0.5), smoothstep(-0.1, 0.05, q.x.mul(sin(turn.mul(3))).add(q.y.mul(cos(turn.mul(3))))).sub(0.9), drop.oneMinus()));
         }
         // Mist gets thinner towards what stands in it, so a hull cuts no line in it.
-        const behind = broad ? lastPass()?.before() : null; if (behind) alpha.mulAssign(smoothstep(0, foot.y.mul(1.2), behind.add(positionView.z)));
+        const behind = broad ? pictureOf(renderer)?.before() : null; if (behind) alpha.mulAssign(smoothstep(0, foot.y.mul(1.2), behind.add(positionView.z)));
         // It comes out of the water without a line.
         const soft = smoothstep(0, foot.y, positionWorld.y.sub(foot.x)), light = vec3(...SHADE).add(sunny.mul(sun)).mul(thin.mul(0.35).add(look.z.mul(0.4)).add(0.65));
         return vec4(shownOf(light as unknown as Vec3).mul(NOW.air), alpha.mul(look.x).mul(soft));

@@ -7,7 +7,7 @@ What [Last Bear Standing](../last-bear-standing/README.md) and [Arctic Rescue](.
 | `view/` | Drawing, sound, input, HUD and menu. `client.ts` runs a game that is described as one object (`game.ts`) and keeps the frame loop. Its parts: `session.ts` the room and the pilot, `lobby.ts` the menu, `hud.ts` words over the picture, `input.ts` keys and mouse, `follow.ts` the camera, `page.ts` the elements |
 | `tests/`, `e2e/` | Checks that both games run |
 
-It uses these files of [Ice Race](../ice-race/README.md) without changing them: `src/view/{renderer,prepare,picture,film,sky,noise,frozen,ice-shapes,water-waves}.ts`. They bring others along, also some rules of its courses. Each game names the files that its own scenery uses. Whoever changes one of them should run the tests of all three games; the workflow of the games on foot starts for `src/view/`, but not yet for `src/sim/` or for `fur-base.ts` of Arctic Leap.
+It uses these files of [Ice Race](../ice-race/README.md) without changing them: `src/view/{renderer,prepare,picture,film,sky,noise,frozen,ice-shapes}.ts`. They bring others along, also some rules of its courses. Each game names the files that its own scenery uses. Whoever changes one of them should run the tests of all three games; the workflow of the games on foot starts for `src/view/`, but not yet for `src/sim/` or for `fur-base.ts` of Arctic Leap.
 
 The coat of the bears uses `game/src/rendering/fur-base.ts` of [Arctic Leap](../arctic-leap/README.md), unchanged, and the types in its `meshopt.d.ts`.
 

@@ -1,4 +1,4 @@
-import { Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, Vector3, Vector4, type Texture } from 'three';
+import { Color, DoubleSide, Vector3, Vector4, type Texture } from 'three';
 import { referenceAttribute } from 'three/tsl';
 import { LAMPS, normalWorldOf, SHARE } from './light-shade';
 import { COOKED, SNOW_HIGH, SNOW_TILE } from './nature-cook';
@@ -8,57 +8,6 @@ import { WAVES } from './nature-waves';
 import type { Maps, Photo } from './photos';
 import { own as mine, Solid, type Skin } from './solid';
 import { abs, attribute, Break, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, dot, exp, float, floor, Fn, fract, frontFacing, fwidth, If, int, ivec2, length, Loop, max, min, mix, mod, normalGeometry, normalize, normalView, positionGeometry, positionWorld, pow, property, reflect, refract, select, sign, sin, smoothstep, step, uniform, varying, vec2, vec3, vec4, type N } from './tsl';
-
-/** A seamless picture of noise: R soft clouds, G cracks, B grain. Everything icy is coloured and roughened from it. */
-export function noiseTexture(size = 256): Texture {
-  const hash = (x: number, y: number, s: number) => { const v = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
-  const value = (x: number, y: number, period: number, s: number) => {
-    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-    const at = (a: number, b: number) => hash(((a % period) + period) % period, ((b % period) + period) % period, s);
-    return (at(xi, yi) * (1 - u) + at(xi + 1, yi) * u) * (1 - v) + (at(xi, yi + 1) * (1 - u) + at(xi + 1, yi + 1) * u) * v;
-  };
-  const cells = 7, data = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const u = x / size, v = y / size;
-    let cloud = 0, weight = 0;
-    for (let o = 0, p = 4, a = 1; o < 5; o++, p *= 2, a *= 0.55) { cloud += a * value(u * p, v * p, p, o); weight += a; }
-    const wu = u * cells + (value(u * 8, v * 8, 8, 9) - 0.5) * 0.7, wv = v * cells + (value(u * 8, v * 8, 8, 11) - 0.5) * 0.7;
-    let near = 9, next = 9;
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-      const cx = Math.floor(wu) + i, cy = Math.floor(wv) + j, mx = ((cx % cells) + cells) % cells, my = ((cy % cells) + cells) % cells;
-      const d = Math.hypot(cx + hash(mx, my, 21) - wu, cy + hash(mx, my, 22) - wv);
-      if (d < near) { next = near; near = d; } else if (d < next) next = d;
-    }
-    const n = (y * size + x) * 4;
-    data[n] = (cloud / weight) * 255;
-    data[n + 1] = Math.max(0, 1 - (next - near) * 9) * 255;
-    data[n + 2] = hash(x, y, 5) * 255;
-    data[n + 3] = 255;
-  }
-  const t = new DataTexture(data, size, size, RGBAFormat);
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter;
-  t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
-  return t;
-}
-
-/** How the noise slopes: RG for a rolling surface with fine cracks. Reading slopes keeps the relief smooth from close by. */
-export function slopeTexture(noise: Texture): Texture {
-  const { data, width: size } = noise.image as { data: Uint8Array; width: number }, out = new Uint8Array(size * size * 4);
-  const height = (x: number, y: number) => { const n = (((y + size) % size) * size + ((x + size) % size)) * 4; return data[n]! / 255 + (data[n + 1]! / 255) * 0.05; };
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const n = (y * size + x) * 4, k = size / 16;
-    out[n] = 128 + Math.max(-1, Math.min(1, (height(x + 1, y) - height(x - 1, y)) * k)) * 127;
-    out[n + 1] = 128 + Math.max(-1, Math.min(1, (height(x, y + 1) - height(x, y - 1)) * k)) * 127;
-    out[n + 3] = 255;
-  }
-  const t = noise.clone(); t.image = { data: out, width: size, height: size };
-  // Both share one image, and the look counts on the slopes taking the place of the noise as well.
-  t.needsUpdate = noise.needsUpdate = true;
-  return t;
-}
-const slopes = new WeakMap<Texture, Texture>();
-const slopeOf = (noise: Texture) => { let t = slopes.get(noise); if (!t) slopes.set(noise, t = slopeTexture(noise)); return t; };
 
 /** Where the light comes from, shared by all ice, snow and water. */
 export const SUNWARD = SHARE.toSun;
@@ -336,8 +285,6 @@ class Water extends Relit {
 export function waterMaterial(noise: Texture, opacity = 1, look: WaterLook = {}): Solid {
   const m = new Water({ color: look.color ?? 0x0a2c38, roughness: 0.07, metalness: 0, transparent: opacity < 1, opacity, side: DoubleSide, forceSinglePass: true }), shores = [...look.shores ?? []];
   while (shores.length < 8) shores.push(new Vector4(9999, 0, 1, 1));
-  // Water no longer reads the slopes, but the look of ice, snow and sky counts on them taking the place of the noise.
-  slopeOf(noise);
   return m.wear(waterSkin, { noise, freeze: 0, day: 1, shores, mirror: look.mirror ?? new Vector4(9999, 0, 0, 0), mirrorColor: new Color(look.mirrorColor ?? 0x5b7f92), calm: look.calm ?? 1, murk: new Vector3(...(look.murk ?? [0.55, 0.22, 0.18])) });
 }
 

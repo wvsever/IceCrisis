@@ -1,8 +1,9 @@
 /// <reference path="./development-content.d.ts" />
 /** Runs a game on foot: opens the graphics, keeps the steps and the pictures going, and ties the parts together. */
 import { MathUtils, PerspectiveCamera } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 import { prepare } from '../../ice-race/src/view/prepare.ts';
-import { PICTURE } from '../../ice-race/src/view/picture.ts';
+import { openPicture, partsWithout } from '../../ice-race/src/view/picture.ts';
 import { openGraphics, type Graphics, type Requested } from '../../ice-race/src/view/renderer.ts';
 import { ticket } from '../net/connection.ts';
 import type { Pose } from '../net/pilot.ts';
@@ -60,10 +61,9 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     if (losses().length && all.length <= (requested === 'webgpu' ? 1 : 2)) { store.write('graphics-return', '1', tab); location.reload(); return; }
     graphics?.close(); lobby.trouble = 'The graphics stopped working. Close other programs and try again.'; lobby.note(''); get('menu').hidden = get('retry').hidden = false;
   }
-  // The rays of that pass follow the sun and the clouds of Ice Race, which stand elsewhere.
-  PICTURE.rays = false;
-  if (debug) for (const part of Object.keys(PICTURE) as (keyof typeof PICTURE)[]) if (query.get(part) === '0') PICTURE[part] = false;
-  const opening = openGraphics(get('view') as HTMLCanvasElement, requested, requested === 'auto' && losses().length >= 2 ? 'repeated-loss' : '');
+  // The last pass, or without some of it to measure what that costs. It gets no air, so it has no rays: those need the shadows of clouds.
+  const off = (part: string) => debug && query.get(part) === '0', lastPass = off('picture') ? {} : { smooth: false, opened: (r: WebGPURenderer) => { openPicture(r, { parts: partsWithout(off), apart: debug && query.has('apart') }); } };
+  const opening = openGraphics(get('view') as HTMLCanvasElement, requested, requested === 'auto' && losses().length >= 2 ? 'repeated-loss' : '', lastPass);
 
   // The picture.
   /** Pictures that may be on their way to the screen at once, how many are, and the time since the last one was begun. */
