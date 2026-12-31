@@ -177,6 +177,8 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     t.used = true; t.root.style.transform = `translate(${sx}px, ${sy}px)`;
   };
   let bigUntil = 0; const big: Scene<W, R>['big'] = (text, seconds, less = false, alarm = false) => { const b = get('big'); if (b.textContent !== text) b.textContent = text; b.className = `${less ? 'less' : ''} ${alarm ? 'alarm' : ''}`; bigUntil = now + seconds; };
+  /** Pictures that may be on their way to the screen at once, how many are, and the time since the last one was begun. */
+  const AHEAD = 3; let waiting = 0, undrawn = 0;
   let now = 0, last = performance.now(), due = 0, shown = 99, hudDue = 0, wet: boolean[] = [], crackNote = 0;
   const pace = new Pace(), ratio = () => Math.max(0.6, Math.min(devicePixelRatio, 1.5) * 0.8 ** pace.level), quality = () => 0.75 ** pace.level;
   function resize() { for (const t of tags.values()) t.wide = 0; document.documentElement.style.setProperty('--ui', String(clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.8, 1.7))); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (graphics) { graphics.renderer.setPixelRatio(ratio()); graphics.renderer.setSize(innerWidth, innerHeight, false); } }
@@ -186,9 +188,11 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   let still: { world: W; now: number; eye: [number, number, number]; at: [number, number, number]; fov?: number } | null = null;
   function frame(stamp: number) {
     requestAnimationFrame(frame);
-    const seconds = Math.min(0.25, Math.max(0, (stamp - last) / 1000)); last = stamp; now += seconds;
-    if (pilot) { due += seconds; for (; due >= DT; due -= DT) { pilot.tick(playing() ? key() : 0); const post = pilot.post(); if (post && playing()) connection?.send({ t: 'keys', era, ...post }); } pilot.settle(seconds); }
+    const real = Math.min(0.25, Math.max(0, (stamp - last) / 1000)); last = stamp; now += real;
+    if (pilot) { due += real; for (; due >= DT; due -= DT) { pilot.tick(playing() ? key() : 0); const post = pilot.post(); if (post && playing()) connection?.send({ t: 'keys', era, ...post }); } pilot.settle(real); }
     if (!stage || !graphics || !models || failure) return;
+    // Pictures that the graphics card has not begun yet would only come later and later. The game itself goes on without them, and so does the page.
+    undrawn += real; if (waiting >= AHEAD) return; const seconds = Math.min(0.25, undrawn); undrawn = 0;
     // A graphics card that cannot keep up draws fewer pixels and less snow, never less ice.
     if (document.hasFocus() && seconds && pace.feed(seconds)) resize();
     if (still) now = still.now; const live = still ? null : pilot?.world ?? null, world = live ?? still?.world ?? demo, part = live ? due / DT : 1, all = game.actors(world), field = game.field(world), mine = live ? pilot!.mine : -1, tick = world.tick - 1 + part, calm = calmly.matches;
@@ -234,7 +238,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     }
     for (const [id, t] of tags) if (!t.used) { t.root.remove(); tags.delete(id); }
     if (bigUntil && now > bigUntil) { get('big').textContent = ''; bigUntil = 0; }
-    try { stage.render(camera); frames++; } catch (e) { console.error(e); lost('The game could not be drawn.'); }
+    try { stage.render(camera); frames++; const { queue } = (graphics.renderer.backend as { device?: GPUDevice }).device ?? {}; if (queue) { waiting++; const done = () => { waiting--; }; queue.onSubmittedWorkDone().then(done, done); } } catch (e) { console.error(e); lost('The game could not be drawn.'); }
     if (frames === 3) { settled = true; lobby(); if (!room) note(''); }
   }
   // Read out once, not again for each second that is counted down in it.
