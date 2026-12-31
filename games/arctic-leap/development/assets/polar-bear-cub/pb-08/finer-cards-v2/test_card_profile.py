@@ -9,7 +9,7 @@ class FinerCards(unittest.TestCase):
         import sys
         from pathlib import Path
         project = next(p for p in Path(__file__).resolve().parents if p.name == "arctic-leap")
-        sys.path.insert(0, str(project/"factory/producer"))
+        sys.path.insert(0, str(project.parents[1]/"3d-factory/producer"))
         from bear_groom_cards import card_rows
         self.base = card_rows
         self.p = np.array([[0,.6,.1],[0,.32,.1],[0,.5,-.1]])

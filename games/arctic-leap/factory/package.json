@@ -1,9 +1,0 @@
-{
-  "name": "arctic-leap-old-factory-path",
-  "private": true,
-  "version": "0.1.0",
-  "description": "Only for the bear review workflows that still install here. The factory is in 3d-factory.",
-  "dependencies": {
-    "gltf-validator": "2.0.0-dev.3.10"
-  }
-}

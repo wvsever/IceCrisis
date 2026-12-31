@@ -7,8 +7,8 @@ import sys
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 PROJECT = next(p for p in HERE.parents if p.name == "arctic-leap")
-sys.path[:0] = [str(HERE), str(PROJECT / "factory"),
-                str(PROJECT / "factory/producer"), str(HERE.parent / "limb-v1")]
+sys.path[:0] = [str(HERE), str(PROJECT.parents[1] / "3d-factory"),
+                str(PROJECT.parents[1] / "3d-factory/producer"), str(HERE.parent / "limb-v1")]
 import pb11_assemble as assembly
 import limb_profile
 from hindpaw_contour import review_field

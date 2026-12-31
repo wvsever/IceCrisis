@@ -33,11 +33,19 @@ Each step is one pull request that leaves everything working.
 | 4b | Give the dormant release code its own subfolder, `release/`. Three of its files are still used by live tools: `publish_candidate.py`, `verify_acceptance.py` and the fixtures in `test_integrated_lifecycle.py` | All factory tests |
 | 5 | The resolver also accepts new revisions below `3d-factory/development/assets/<id>/` (AF-R04) | Frost gives the same revision as before |
 | 6 | Games find models through the catalogue and no longer by a path into Arctic Leap (AF-R03) | Same hashes in all five builds |
-| 7 | Remove the forwarding files | Nothing but frozen records names the old path, and a check keeps it so |
+| 7 | Remove the forwarding files. The review scripts in the development lane use the new path, except the eight below | Nothing but frozen records, those eight scripts and texts about history name the old path |
 
 ### Forwarding files, not a link
 
-A symbolic link at the old path passed the import tests in the trial. We still do not use one: games are built and played on Windows, where Git usually writes such a link as a text file, and checks for changed files would look at the link and miss the real folder. Small forwarding files stay for what the committed review scripts in the development lane and their workflows use. Games, the Remote Factory and the artwork checks use the new place directly. [`test_old_path.py`](../test_old_path.py) checks each forwarding file, and [their README](../../games/arctic-leap/factory/README.md) says what to know about digests in old reviews.
+A symbolic link at the old path passed the import tests in the trial. We still do not use one: games are built and played on Windows, where Git usually writes such a link as a text file, and checks for changed files would look at the link and miss the real folder. Small forwarding files stood there until step 7.
+
+### Eight scripts that keep the old path
+
+The records of Frost hold the digest of these scripts, so they stay as they were run. On the current `main` they no longer find the factory when started directly. To repeat such a review, check out the commit that its record names.
+
+`fr2-01-coat-integration-v1/review.py`, `pb-08/groom-review-v1/build_review.py`, `pb-08/guard-relief-v4/build_review.py` and `verify_review.py`, `pb-08/guard-winding-v5/build_winding.py` and `verify_winding.py`, `pb-09/atlas-coverage-v1/build_review.py` and `verify_review.py`.
+
+`pb11_assemble.py` still imports the second one, and that works, because the new place is on its path already.
 
 ### What is used from outside
 

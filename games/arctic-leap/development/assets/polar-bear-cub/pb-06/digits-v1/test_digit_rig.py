@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 import numpy as np
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[5]/"factory"/"producer"))
+sys.path.insert(0,str(Path(__file__).resolve().parents[7]/"3d-factory"/"producer"))
 try:
     import bpy
 except ImportError:
