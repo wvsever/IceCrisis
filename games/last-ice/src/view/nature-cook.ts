@@ -1,6 +1,7 @@
 import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RenderTarget, RepeatWrapping, RGBAFormat, UnsignedByteType, type Texture } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { place, Step } from './light-screen';
+import { cookWaves } from './nature-waves';
 import { abs, clamp, cos, dot, exp, float, floor, Fn, fract, If, length, Loop, max, min, mix, mod, pow, sin, smoothstep, sqrt, step, vec2, vec3, vec4, type N } from './tsl';
 
 /** Shapes that the graphics card works out once at the start, seamless and finer than a photograph. Shared by all ice and snow. */
@@ -25,7 +26,7 @@ const value = word('cookValue', 'float', '221', (p, per, s) => {
 });
 const fbm = word('cookFbm', 'float', '221', (u, per, s) => { let v: N = float(0); for (let n = 0; n < 5; n++) v = v.add(value(u.mul(per).mul(2 ** n), per.mul(2 ** n), s.add(n * 13)).mul(0.5 ** (n + 1))); return v.div(0.97); });
 /** x: distance to the nearest edge between cells, y: to the middle, z: chance of the cell. */
-const cells = word('cookCells', 'vec3', '221', (u, per, s) => {
+export const cells = word('cookCells', 'vec3', '221', (u, per, s) => {
   const p = u.mul(per).toVar(), i = floor(p).toVar(), a = float(9).toVar(), b = float(9).toVar(), id = float(0).toVar();
   for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
     const c = i.add(vec2(x, y)).toVar(), m = mod(c, per).add(s).toVar(), q = c.add(0.1).add(hash2(m).mul(0.8)).sub(p).toVar(), d = dot(q, q).toVar();
@@ -33,7 +34,7 @@ const cells = word('cookCells', 'vec3', '221', (u, per, s) => {
   }
   return vec3(sqrt(b).sub(sqrt(a)), sqrt(a), id);
 });
-const v2 = (x: number, y = x) => vec2(x, y), wave = (u: N, per: N, s: number): N => fbm(u, per, float(s));
+export const v2 = (x: number, y = x) => vec2(x, y), wave = (u: N, per: N, s: number): N => fbm(u, per, float(s));
 
 const snow = (u: N): N => {
   const w = u.add(vec2(wave(u, v2(4), 3), wave(u, v2(4), 9)).sub(0.5).mul(vec2(0.09, 0.05))).toVar();
@@ -69,12 +70,15 @@ const inside = (u: N): N => {
   return vec4(min(cracks, 1), min(bubbles, 1), smoothstep(0.36, 0.72, wave(w, v2(4, 6), 40)).mul(wave(u, v2(9, 40), 41).mul(0.45).add(0.55)), wave(u, v2(24), 50));
 };
 
+/** Paints a seamless picture once. */
+export type Paint = (size: number, type: typeof HalfFloatType | typeof UnsignedByteType, inputs: Record<string, unknown>, how: (u: Record<string, N>, at: N) => N, anisotropy?: number) => RenderTarget;
+
 /** Works the pictures out; they stay for the next level. */
 export function cook(renderer: WebGPURenderer) {
   if (COOKED.snow.value !== COOKED.snow.none) return;
   const before = renderer.getRenderTarget();
-  const paint = (size: number, type: typeof HalfFloatType | typeof UnsignedByteType, inputs: Record<string, unknown>, how: (u: Record<string, N>, at: N) => N): RenderTarget => {
-    const t = new RenderTarget(size, size, { type, format: RGBAFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 8 }), s = new Step(inputs, how);
+  const paint: Paint = (size, type, inputs, how, anisotropy = 8) => {
+    const t = new RenderTarget(size, size, { type, format: RGBAFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy }), s = new Step(inputs, how);
     s.draw(renderer, t); s.dispose(); return t;
   };
   /** From heights: the way it leans, the height, and how deep a place lies between its neighbours. */
@@ -88,6 +92,6 @@ export function cook(renderer: WebGPURenderer) {
     raw.dispose(); return t.texture;
   };
   COOKED.snow.value = lean(2048, snow, SNOW_TILE, SNOW_HIGH, false); COOKED.cliff.value = lean(1024, cliff, 10.9, 2.1, true);
-  COOKED.inside.value = paint(1024, UnsignedByteType, {}, (_, u) => inside(u)).texture;
+  COOKED.inside.value = paint(1024, UnsignedByteType, {}, (_, u) => inside(u)).texture; cookWaves(paint);
   renderer.setRenderTarget(before);
 }
