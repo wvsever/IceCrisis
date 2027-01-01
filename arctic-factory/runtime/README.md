@@ -61,6 +61,22 @@ AF-LANDSCAPE-001/<revision>/descriptor.json    scene descriptor, schemas/scene.s
 
 The loader recomputes every descriptor identity and the size and SHA-256 of every file before use. It refuses other origins, redirects, unsafe paths, unknown versions, undeclared or cyclic dependencies, two revisions of one asset, GLB files with URIs or extensions, every stage but DEV, and every release build. TST is refused too: receipts are checked by the build side, not in the browser.
 
+### Deferred payloads (PRG-11.02, DEV)
+
+The existing eager API and its complete receipt are unchanged. For future streaming adapters:
+
+```js
+import { openScenePackageIndex } from './src/loader.js';
+const index = await openScenePackageIndex('/package/', { buildKind: 'isolated' });
+const asset = index.assets.get(assetId);
+const entry = asset.entries.get(relativePath); // declared size, SHA-256, role, media type
+const file = await index.readFile(assetId, entry.path, { signal: abortController.signal });
+```
+
+Opening the index verifies the manifest, exact descriptor identities, stage, dependency closure and declared paths without requesting runtime payloads. Its `identity` describes descriptors only; it is not a full package receipt. Each read is constrained to a private snapshot of the verified file entries, checks origin, size, SHA-256 and GLB structure, and respects cancellation. Reads are not cached by the index; the engine's residency controller owns scheduling and eviction. Missing or corrupt deferred files fail at retrieval, not at index opening.
+
+The existing viewer and game adapter still use the eager API. Actual streaming needs independently fetchable geometry files, a tile hierarchy and runtime mesh attachment/disposal. If multiple tiles or LODs are bundled into one GLB, fetching that GLB still retrieves all its bytes. No change to release guards or asset production authority.
+
 The scene needs one file with role `material-table` (materials.json) for the landscape, and a second one for the surfaces if it has structures; map paths are relative to each. Geometry comes from `geometry.parts[].lods[]` (`file`, `node`, `geometricErrorMetres`).
 
 ## API

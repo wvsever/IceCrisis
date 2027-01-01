@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { descriptorIdentity } from '../src/canonical.js';
 import { inspectGlb } from '../src/glb.js';
-import { assertRelativePath, loadScenePackage } from '../src/loader.js';
+import { assertRelativePath, loadScenePackage, openScenePackageIndex } from '../src/loader.js';
 import { writeFixture } from './fixture.mjs';
 
 const origin = 'http://af.test';
 let dir, scene, files;
 const requests = [];
 /** Serves the fixture from disk; `replace` maps a path to altered bytes. */
-const load = (replace = {}, options = {}) => loadScenePackage('/package/', {
+const load = (replace = {}, options = {}, opener = loadScenePackage) => opener('/package/', {
   origin, ...options,
   fetch: async url => {
     requests.push(url);
@@ -110,4 +110,59 @@ test('packaging tool refuses a store that the contracts do not resolve', async (
   const refusal = run(['--registry', registry]);
   assert.equal(refusal.status, 1); assert.match(refusal.stderr, /not packaged: error: .*is not a registered revision/);
   await assert.rejects(readFile(join(out, 'af-package.json')));
+});
+
+test('deferred index verifies descriptor closure without requesting payloads', async () => {
+  requests.length = 0;
+  const index = await load({}, {}, openScenePackageIndex);
+  assert.equal(index.identity.scene.revision, scene.revision);
+  assert.equal(index.receipt, undefined);
+  assert.equal(index.assets.size, scene.dependencies.length);
+  assert.ok(requests.every(url => /(?:af-package|descriptor)\.json$/.test(url)));
+  const asset = index.assets.get('AF-TERRAIN-001'), entry = asset.entries.get('terrain.glb');
+  assert.ok(entry && Number.isSafeInteger(entry.bytes));
+  const before = requests.length;
+  const file = await index.readFile('AF-TERRAIN-001', entry.path);
+  assert.equal(requests.length, before + 1);
+  assert.equal(file.sha256, entry.sha256);
+  assert.equal(file.bytes.byteLength, entry.bytes);
+  assert.ok(requests.at(-1).endsWith('/terrain.glb'));
+});
+
+test('deferred reads fail closed for altered bytes, unknown files, and cancelled reads', async () => {
+  const path = files['AF-TERRAIN-001'].replace('descriptor.json', 'terrain.glb');
+  const bytes = await readFile(join(dir, path)), flipped = Buffer.from(bytes);
+  flipped[flipped.length - 1] ^= 1;
+  const index = await load({ [path]: flipped }, {}, openScenePackageIndex);
+  const readTile = () => index.readFile('AF-TERRAIN-001', 'terrain.glb');
+  await refused(readTile(), 'hash-mismatch');
+  const count = requests.length;
+  await refused(index.readFile('AF-TERRAIN-001', '../terrain.glb'), 'undeclared-file');
+  await refused(index.readFile('AF-OTHER-001', 'terrain.glb'), 'undeclared-file');
+  const controller = new AbortController(); controller.abort();
+  await assert.rejects(index.readFile('AF-TERRAIN-001', 'terrain.glb', { signal: controller.signal }), { name: 'AbortError' });
+  assert.equal(requests.length, count);
+  const publicAsset = index.assets.get('AF-TERRAIN-001');
+  publicAsset.entries.set('terrain.glb', { bytes: flipped.length, sha256: createHash('sha256').update(flipped).digest('hex') });
+  publicAsset.descriptor.files.find(f => f.path === 'terrain.glb').sha256 = createHash('sha256').update(flipped).digest('hex');
+  await refused(readTile(), 'hash-mismatch');
+});
+
+test('deferred reads discard a response that arrives after cancellation', async () => {
+  const controller = new AbortController();
+  const index = await openScenePackageIndex('/package/', { origin, fetch: async (url, options) => {
+    const path = new URL(url).pathname.replace('/package/', '');
+    if (path.endsWith('/terrain.glb')) {
+      assert.equal(options.signal, controller.signal);
+      controller.abort();
+    }
+    return new Response(await readFile(join(dir, path)));
+  } });
+  await assert.rejects(index.readFile('AF-TERRAIN-001', 'terrain.glb', { signal: controller.signal }), { name: 'AbortError' });
+});
+
+test('deferred metadata retains revision, stage and path guards', async () => {
+  await refused(load({}, { buildKind: 'release' }, openScenePackageIndex), 'stage-refused');
+  await refused(load({}, { expectedSceneRevision: `r-${'0'.repeat(32)}` }, openScenePackageIndex), 'revision-mismatch');
+  await refused(load(await withAsset('AF-TERRAIN-001', d => { d.files[0].path = '../terrain.glb'; }), {}, openScenePackageIndex), 'unsafe-path');
 });
