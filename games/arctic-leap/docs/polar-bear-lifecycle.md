@@ -6,7 +6,7 @@ Owner-directed pre-release architecture. The canonical asset ID remains `polar-b
 
 | Stage | Authority | Mutation | Runtime eligibility |
 | --- | --- | --- | --- |
-| DEV | PB specialists in their owned components; PB-11 integration | New component/integrated revisions via ordinary scoped PRs | Explicitly non-release local/demo/integration builds once stage selection is implemented |
+| DEV | PB specialists in their owned components; PB-11 integration | New component/integrated revisions via ordinary scoped PRs | Explicitly non-release local/demo/integration builds using the implemented stage selector |
 | TST | PB-11 nominates integrated DEV revision | Immutable test snapshot; new revision for any changed bytes or dependency | Explicit acceptance/qualification builds only |
 | PRD | Existing trusted production authority and owner release approval | Immutable accepted revision; audited pointer promotion/rollback | Release only |
 
@@ -26,7 +26,7 @@ games/arctic-leap/
   production/assets/polar-bear-cub/
     README.md
     revisions/<revision>/       # immutable accepted revision records
-  game/public/models/           # unchanged legacy owner exception
+  game/public/models/           # prototype runtime hash register
   candidates/                   # existing authoritative Factory namespace
   assets/                       # existing final Factory namespace
 ```
@@ -51,7 +51,7 @@ Each stage root has a version-1 `manifest.json` with exactly `schemaVersion`, `i
 
 The dependency-free read-only `3d-factory/polar_bear_stages.cjs` validator checks exact regular Git blob bytes at full commit IDs. DEV records bind source and runtime paths/hashes, listed dependencies, provenance, rig/animation/export versions, original author/license, commands and changed regions. TST records bind an exact DEV record commit/revision, game commit, backend and settings, plus PASS declarations and hash-bound JSON witnesses for structural, sourceExport, integration and determinism checks. Witnesses bind gate, status, devRevision, gameCommit, backend and settings; they are declarations, not proof the checks ran. See the executable tests for synthetic examples. The validator verifies listed dependency bytes, not completeness of the closure, GLB validity, source editability, actual game build execution or reviewer authenticity.
 
-Run from repository root: `node 3d-factory/polar_bear_stages.cjs DEV $(git rev-parse HEAD)` (substitute TST or PRD). EMPTY is an inventory result, not a valid build selection. VERIFIED_BYTES_ONLY is not qualification. Populated PRD is rejected until trusted production verification exists. All three initial pointers are empty; no legacy binary is registered as an integrated revision.
+Run from repository root: `node 3d-factory/polar_bear_stages.cjs DEV $(git rev-parse HEAD)` (substitute TST or PRD). EMPTY is an inventory result, not a valid build selection. VERIFIED_BYTES_ONLY is not qualification. Populated PRD is rejected until trusted production verification exists. At initialization all three pointers were empty. DEV is now registered (revision `e2b7ec1689c2fe05ddf0c4c14af29b432ba9a34bcf201d95e37883db7dc19de9` at the reviewed commit); TST and PRD remain empty. Read the actual manifests for the current pointers. The legacy prototype binary is distinct from the integrated DEV revision.
 
 ## Local runtime selection (ENV-02)
 
@@ -61,16 +61,16 @@ This is an isolated preview, not qualification: a TST record identifies its reco
 
 ## Build and deployment contract
 
-Use an explicit build-stage selector; local development/demo and ordinary integration tests default to DEV, acceptance and release qualification select TST, and release builds require PRD. Resolve exact stage records and verify hashes/dependencies before packaging. Reject missing, invalid, cross-stage or unqualified production selection; no silent fallback to DEV/TST. Non-release packages must be clearly marked and isolated from production deployment. Keep Factory and game code independent: game consumes resolved asset data only. Do not expose editable masters or review evidence in runtime bundles. No new paid service or external runtime dependency.
+Use explicit stage selection for staged builds: `build:dev` selects DEV and `build:tst` selects TST; the ordinary prototype build remains LEGACY/non-release. Release builds require PRD and currently fail closed. Resolve exact stage records and verify hashes/dependencies before packaging. Reject missing, invalid, cross-stage or unqualified production selection; no silent fallback to DEV/TST. Non-release packages must be clearly marked and isolated from production deployment. Keep Factory and game code independent: game consumes resolved asset data only. Do not expose editable masters or review evidence in runtime bundles. No new paid service or external runtime dependency.
 
 ENV-03 adds isolated DEV/TST static outputs via `npm run build:dev` and `npm run build:tst`. The output is fixed to `game/dist-staged/dev/` or `game/dist-staged/tst/`; public copying is disabled. The exact integrated GLB and its sibling `.levels` derivative must be bound to the same immutable Git snapshot, with the derivative listed in the DEV dependencies. Package only runtime data, not editable sources or evidence; verify the emitted asset hashes and mark all staged builds NON-RELEASE with `build-stage.json`. The legacy `npm run build` remains available for existing prototype CI but is explicitly LEGACY/non-release. `npm run build:prd` and `npm run verify:release` fail closed while trusted PRD verification is unavailable.
 
-Packaging is not independent acceptance: TST build records retain both the recorded game commit and the checkout commit, and actual backend/settings/qualification remain unverified. External deployment gate activation, exact-build qualification, promotion, rollback and trusted production receipt verification remain separate work. See [game build instructions](../game/README.md#isolated-staged-static-builds-env-03). Existing approved model bytes are unchanged.
+Packaging is not independent acceptance: TST build records retain both the recorded game commit and the checkout commit, and actual backend/settings/qualification remain unverified. External deployment gate activation, exact-build qualification, promotion, rollback and trusted production receipt verification remain separate work. See [game build instructions](../game/README.md#isolated-staged-static-builds-env-03). The prototype model bytes remain tracked in the runtime hash register; decision 0007 permits ordinary DEV replacements with updated hashes.
 
-## Initial migration
+## Initial migration (historical)
 
-The registered owner-approved `game/public/models/polar-bear-cub.glb` (see [register](owner-approved-models.md)) is the reference DEV baseline, not a newly verified integrated DEV revision or a qualified PRD record. PB-11 must resolve the actual editable source and verify hashes before registering an integrated candidate. TST and PRD begin empty. Existing exact-byte exception remains unchanged and is not inherited by derivatives. The future staged production build must fail closed until qualified PRD exists; current legacy build behavior remains unchanged by this documentation.
+The originally owner-approved `game/public/models/polar-bear-cub.glb` (see [register](owner-approved-models.md)) is the reference DEV baseline, not a newly verified integrated DEV revision or a qualified PRD record. PB-11 must resolve the actual editable source and verify hashes before registering an integrated candidate. TST and PRD begin empty. Existing exact-byte exception remains unchanged and is not inherited by derivatives. The future staged production build must fail closed until qualified PRD exists; current legacy build behavior remains unchanged by this documentation.
 
-## Remote qualification requests (planned)
+## Remote DEV capture requests
 
-The [Remote Execution Factory](../../../remote-factory/README.md) will allow connector-only agents to request existing non-release DEV/TST verification and captures. The operation must resolve an authorized immutable selection, exact game revision, actual GLB and matching levels identity under current stage rules. REF receipts do not create or nominate revisions, grant integration ownership, approve art, publish assets or alter PRD authority. Existing integration and independent acceptance roles remain binding. Initial Frost DEV visual.capture is the first milestone; other operations require separate qualification.
+The [Remote Execution Factory](../../../remote-factory/README.md) now supports connector-only Frost DEV capture using `visual.capture`; current registry parameters do not permit TST requests. The operation must resolve an authorized immutable selection, exact game revision, actual GLB and matching levels identity under current stage rules. REF receipts do not create or nominate revisions, grant integration ownership, approve art, publish assets or alter PRD authority. Existing integration and independent acceptance roles remain binding. Follow the [current request instructions](../../../remote-factory/docs/agent-instructions.md) and registry. Additional operations or stages require their own implemented, enabled adapters.

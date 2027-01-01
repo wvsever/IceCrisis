@@ -4,6 +4,7 @@ Functions for shaders that all materials can use. They keep no state: what belon
 
 | File | What it has | Used by |
 |---|---|---|
+| [`indirect.ts`](indirect.ts) | Bounded diffuse multi-bounce visibility; linear reflectance | Shared picture pass and Last Ice |
 | [`optics.ts`](optics.ts) | Mirror share after Schlick, light lost in water and air | Arctic Leap |
 | [`value-noise.ts`](value-noise.ts) | Noise that is worked out in the shader, in one size or several. `skyNoise2D` and `sineNoise2D` match Arctic Leap's older GLSL; new work takes `valueNoise2D` | Arctic Leap |
 | [`noise.ts`](noise.ts) | One seamless picture of noise, and its slopes | All games but Arctic Leap |

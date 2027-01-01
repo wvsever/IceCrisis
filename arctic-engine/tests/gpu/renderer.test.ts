@@ -31,7 +31,57 @@ describe('opening the graphics', () => {
   it('takes WebGPU with what the card has and three.js can use, and writes down what it got', async () => {
     const c = card(), g = await openGraphics(page(c.gpu), 'auto');
     expect(summary(g)).toEqual({ backend: 'webgpu', requested: 'auto', reason: 'native-webgpu', gpu: 'acme card', features: ['shader-f16'], limits: expect.objectContaining({ maxBufferSize: 1000, maxTextureDimension2D: 16384 }) });
-    expect(g.canvas.dataset).toEqual({ backend: 'webgpu', backendRequested: 'auto', backendReason: 'native-webgpu', gpu: 'acme card' });
+    expect(g.canvas.dataset).toMatchObject({ backend: 'webgpu', backendRequested: 'auto', backendReason: 'native-webgpu', gpu: 'acme card' });
+    const report = JSON.parse(g.canvas.dataset.gpuStartup!);
+    expect(report).toMatchObject({ schemaVersion: 1, requested: 'auto', backend: 'webgpu', reason: 'native-webgpu',
+      attempts: [{ backend: 'webgpu', status: 'opened', phases: [
+        { phase: 'adapterRequest', status: 'completed' }, { phase: 'deviceRequest', status: 'completed' },
+        { phase: 'rendererConstruction', status: 'completed' }, { phase: 'rendererInit', status: 'completed' },
+        { phase: 'contextAndSetup', status: 'completed' },
+      ] }] });
+    expect(report.elapsedMs).toBeGreaterThanOrEqual(report.attempts[0].elapsedMs);
+    for (const phase of report.attempts[0].phases) {
+      expect(Number.isFinite(phase.elapsedMs)).toBe(true);
+      expect(phase.elapsedMs).toBeGreaterThanOrEqual(0);
+    }
+  });
+  it('records a failed device request and its retry separately', async () => {
+    const c = card({ features: ['shader-f16', 'lies'] });
+    const g = await openGraphics(page(c.gpu), 'webgpu');
+    const report = JSON.parse(g.canvas.dataset.gpuStartup!);
+    expect(report.attempts[0].phases.slice(0, 4)).toMatchObject([
+      { phase: 'adapterRequest', status: 'completed' },
+      { phase: 'deviceRequest', status: 'failed' },
+      { phase: 'retryAdapterRequest', status: 'completed' },
+      { phase: 'retryDeviceRequest', status: 'completed' },
+    ]);
+    expect(report.attempts).toHaveLength(1);
+    expect(report.backend).toBe('webgpu');
+    g.close();
+  });
+  it('retains the interrupted WebGPU attempt separately from the fallback', async () => {
+    const c = card();
+    let release!: () => void;
+    made.init = () => new Promise<void>(resolve => { made.init = null; release = resolve; });
+    const g = await openGraphics(page(c.gpu), 'auto', '', { patience: 10 });
+    const raw = g.canvas.dataset.gpuStartup!;
+    const report = JSON.parse(raw);
+    expect(report).toMatchObject({ requested: 'auto', backend: 'webgl2', reason: 'timed-out',
+      attempts: [{ backend: 'webgpu', status: 'failed', reason: 'timed-out' },
+        { backend: 'webgl2', status: 'opened' }] });
+    expect(report.attempts[0].phases.at(-1)).toMatchObject({ phase: 'rendererInit', status: 'interrupted' });
+    expect(report.attempts[1].phases.map((p: { phase: string }) => p.phase)).toEqual([
+      'contextRequest', 'rendererConstruction', 'rendererInit', 'contextAndSetup']);
+    release(); await settled();
+    expect(g.canvas.dataset.gpuStartup).toBe(raw);
+    g.close();
+  });
+  it('reports explicit WebGPU refusal without a fallback attempt', async () => {
+    const canvas = page({ requestAdapter: async () => null });
+    await expect(openGraphics(canvas, 'webgpu')).rejects.toThrow('adapter-unavailable');
+    const report = JSON.parse(canvas.dataset.gpuStartup!);
+    expect(report).toMatchObject({ requested: 'webgpu', backend: null, reason: 'adapter-unavailable',
+      attempts: [{ backend: 'webgpu', status: 'failed', reason: 'adapter-unavailable' }] });
   });
   it('asks for less when the card gives less than it promised', async () => { const c = card({ features: ['shader-f16', 'lies'] }), g = await openGraphics(page(c.gpu), 'auto'); expect(g.backend).toBe('webgpu'); expect(g.features).toEqual([]); expect(c.asked[1]).toBeUndefined(); });
   const without: [string, () => unknown, object?][] = [

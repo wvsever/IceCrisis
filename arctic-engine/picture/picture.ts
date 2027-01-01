@@ -14,6 +14,7 @@ import { type ComputeNode, LightsNode, NodeMaterial, QuadMesh, StorageTexture, t
 import {
   abs, acos, clamp, cos, cross, dot, exp, float, Fn, globalId, If, instancedArray, interleavedGradientNoise, ivec2, length, log, max, min, mix, normalize, PI, pow, screenCoordinate, select, sign, sin, smoothstep, storage, texture, textureStore, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
+import { diffuseBounceVisibility } from '../tsl/indirect.ts';
 import { dropSamples, kernel, lightsWith, resize, whenLit } from '../gpu/three-internals.ts';
 import { brightness, developed, lightOf, PARTS, setPass, skyShine, type Parts } from './film.ts';
 
@@ -332,7 +333,9 @@ export class Picture {
         sum.divAssign(all);
         if (contact) {
           // Light also comes back out of a white corner: snow hardly darkens, a dark hull does. A little stronger than measured, as the way to the sky is only known close by.
-          const see = pow(sum.x, 1.4), pale = clamp(brightness(light), 0, 1).mul(0.8).toVar(), more = max(see, see.mul(pale.mul(2.0404).sub(0.3324)).add(pale.mul(-4.7951).add(0.6417)).mul(see).add(pale.mul(2.7552).add(0.6903)).mul(see));
+          const see = pow(sum.x.clamp(0, 1), 1.4), pale = clamp(brightness(light), 0, 1).mul(0.8).toVar();
+          // This path has only a brightness proxy for reflectance; it must not claim colour transport.
+          const more = diffuseBounceVisibility(see, vec3(pale)).x;
           light.mulAssign(left.a.oneMinus().mul(more.oneMinus()).oneMinus());
         }
         if (rays && air) {

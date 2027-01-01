@@ -4,12 +4,13 @@ One page for the state of the refactoring: which work there is, who owns which f
 
 **State.** REFAC-00 was merged on 31 December 2026. All five games now use shared engine modules; the [INT-01 report](reports/INT-01.md) records software verification and remaining physical-GPU work. The migration is not PRD acceptance. How far a workstream is stands at the top of its own page, so that two agents never change the same line. `grep -h "State\." docs/programme/statements/*.md` shows them all.
 
-- [What exists today](inventory.md): implementations, duplicates, imports between games
+- [Pre-refactoring inventory](inventory.md): historical implementations, duplicates and imports between games
 - [Registers](registers.md): contracts, compatibility, technical debt, regressions, risks, questions for the owner
+- [PERF-06 performance register](reports/PERF-06.md): independent DEV execution performance, measurements and evidence limitations
 
 ## Workstreams
 
-Nothing waits for pictures from before or for an approval ([decision 0007](../architecture/decisions/0007-nothing-is-approved-yet.md)). "Waits for" names the files that somebody else moves first. If they are on an open branch, build on that branch.
+Nothing waits for pictures from before or for an approval ([decision 0007](../architecture/decisions/0007-nothing-is-approved-yet.md)). The dependency column records original migration prerequisites, not current work blockers. Check the linked statement and latest main before deciding what remains.
 
 | ID | What | Waits for |
 |---|---|---|
@@ -49,7 +50,7 @@ States on those pages: ready, waiting, in progress with a link to the pull reque
 | CI-01 is new | Without it, moved code loses its checks |
 | AE-10 holds nobody up | It makes tools. The owner wants no pictures from before the refactoring |
 
-## What waits for what
+## Original migration dependency graph
 
 ```mermaid
 graph LR
@@ -84,7 +85,7 @@ graph LR
   GM1 --> INT
 ```
 
-The arrows show what is needed to finish. Most statements say what can begin earlier.
+The arrows record extraction dependencies at programme launch; they do not mean the downstream workstreams are still blocked. Current status belongs in each statement.
 
 ## Who owns which folder
 
@@ -124,6 +125,10 @@ Their numbers stay valid for what they started. New work in this programme uses 
 | V0 to V11 of the games on foot, LBS, ARC | V0 and VA are built. V2 to V8 are done in the AE workstreams; V9, the cub, in the 3D Factory; V1 and V10 in AE-10 |
 | AF-ARCH to AF-PERF, G0 to G5 | Go on in the Arctic Factory |
 | Release authority of the 3D Factory (#60 to #70) | Parked until a release is planned |
+
+## Execution performance work
+
+PERF-01–06 complement the existing AE-10 and AF-R05 work. PERF-01 owns scheduling, PERF-02 build preparation and exact-input reuse, PERF-03 browser/capture orchestration, PERF-04 GPU initialization and rendering resources, PERF-05 evidence packaging and retrieval, and PERF-06 independent benchmarking. Reuse existing shared tooling and coordinate overlapping files. The [performance register](reports/PERF-06.md) records measured outcomes and gaps; a fast workflow alone is not a successful REF receipt or proof of physical-GPU performance.
 
 ## Pull requests
 

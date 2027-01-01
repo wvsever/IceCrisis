@@ -5,7 +5,7 @@ For agents that can change files on GitHub but cannot start a workflow. No token
 1. Take the full SHA of the latest `main`. Create the branch `remote-factory/requests/<session>` from it. `<session>` is a name of your own: 4 to 64 letters, digits, `-` or `_`.
 2. Add one file `factory-requests/<request id>.json` and nothing else. The ID is `rf-` and a new lowercase UUID v4. Examples: [Frost](../contracts/examples/visual-capture.request.json), [landscape](../contracts/examples/landscape-capture.request.json), [game](../contracts/examples/games-capture.request.json). For a game, `part` is a name in [views.json](../../docs/programme/baselines/views.json): all fixed views of that part, at 1280x720. In them, `sessionId` is the name of the branch, `baseCommit` the SHA of step 1, `createdAt` the time in UTC. To ask for another Frost than the one registered at that commit, add [`selection`](../contracts/request.schema.json).
 3. One commit for each push, with at most four request files. Never change or remove a request file, and never force-push.
-4. Read `responses/<request id>.json` on the branch `remote-factory/responses`. It appears after a minute or two; a capture takes from ten minutes to two hours, depending on the queue of GitHub, and the result follows a few minutes after it. Look again later. Do not send the request a second time.
+4. Read `responses/<request id>.json` on the branch `remote-factory/responses`. Timing varies with admission, runner availability, capture and evidence collection. Historical measurements and the five-minute Frost target are in [PERF-06](../../docs/programme/reports/PERF-06.md); the target is not a guaranteed turnaround. Look again later. Do not send the request a second time.
 5. If there is no response, look at `refusals/<your commit>.json`.
 
 | Status | Meaning |
@@ -21,3 +21,44 @@ For agents that can change files on GitHub but cannot start a workflow. No token
 Then download the archives, compare the SHA-256 of the pictures, and **open the originals** before you say anything about them. Archives disappear at `expiresAt`. What must last goes to the project files with a manifest ([decision 0006](../../docs/architecture/decisions/0006-large-files-stay-out-of-git.md)); an agent without access to them asks for a copy.
 
 A success means that the pictures are complete and genuine. It is no opinion about how they look, no stage change and no release.
+
+## Retrieve one original without the other archives
+
+Use a successful response from the trusted response branch; do not construct your own receipt from a green workflow. The [selective retrieval utility](../evidence/retrieve_original.py) works with the existing evidence contract for Frost, landscape and game captures. With the repository Python dependencies available:
+
+1. Save the trusted response as `response.json`. Find the exact `case` and `backend` in its `evidence.pictures`.
+2. Run `python remote-factory/evidence/retrieve_original.py response.json --case anatomy/pb-preview-face --backend webgpu`. The output gives the one required artifact ID, original member path, revision, run/attempt, expected digests and expiry. Substitute the actual case/backend for other operations.
+3. Use the existing GitHub connector to download only that artifact ID as a ZIP; no token or new storage is required.
+4. Run the same command with `--archive downloaded.zip --out face.png` (new output path). The utility verifies the whole ZIP digest but decompresses only the requested member, checks its CRC, exact SHA-256, size and PNG dimensions, and writes the unmodified original. The result includes independent local timing measurements and the exact receipt provenance. Open the original yourself before making visual findings.
+
+A successful retrieval verifies one original against a trusted terminal receipt; it does not independently requalify the complete execution or attest artistic acceptance. A running, failed, ambiguous or expired receipt is not accepted. The connector currently transfers a complete lane ZIP, not a byte range or individual member.
+
+### PERF-05 selective retrieval witness
+
+On 1 January 2027 the trusted response [rf-f207e630-2cd1-4b72-8438-03e9aeaf24b3](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-f207e630-2cd1-4b72-8438-03e9aeaf24b3.json) was SUCCEEDED for [run 53048885144](https://github.com/wvsever/IceCrisis/actions/runs/53048885144), attempt 1, checkout `8c0e405aa2d9add73d40de91f8190ed8480feec4`. Its four evidence archives total 34,037,595 bytes. The WebGPU anatomy archive (18365790214) alone is 7,087,017 bytes and took 2.499 seconds to download through the connector. A separate local verification of the selected original against the trusted receipt measured approximately 35 ms ZIP digest verification, 4 ms selective extraction, 39 ms PNG verification and 11 ms output write/readback. The original `anatomy/pb-preview-face` is 2,175,865 bytes, 1920x1080, SHA-256 `86843348d96eeae7916330b764752327d5fbbcfa4130a25833a5bd083eec7e38`. This avoids transferring 26,950,578 bytes (79.2%) versus downloading all four evidence lanes. These are one observed connector transfer and local verification, not a matched hosted benchmark of the new utility.
+
+The newer run 53098563864 was rejected by REF with ARTIFACT_CORRUPT despite a green downstream workflow; do not use that run as a successful terminal receipt. Preserve its failure for investigation. The successful baseline also shows repeated hashes for distinct engine witness sessions and gameplay cases; retain those case identities and do not delete canonical witness originals merely because bytes match.
+
+## Early Frost evidence while a run is active
+
+No additional workflow or gateway wake-up is needed. A completed capture job publishes its immutable lane archive before the final REF receipt. Use [provisional_lane.py](../evidence/provisional_lane.py) only for the current QUEUED or RUNNING Frost response. This is a separate read-only path: terminal selective retrieval and comprehensive REF verification are unchanged.
+
+Obtain the current response from the trusted response branch, original request from its immutable request commit (the utility checks the canonical request hash), and the authenticated GitHub Actions run metadata. Obtain the complete attempt-specific jobs inventory from `GET /repos/wvsever/IceCrisis/actions/runs/{runId}/attempts/{attempt}/jobs?per_page=100` and complete artifact inventory from `GET /repos/wvsever/IceCrisis/actions/runs/{runId}/artifacts?per_page=100`, using the existing connector. If either is paginated, combine all pages preserving total_count and unique IDs. Save the original JSON documents as response.json, request.json, run.json, jobs.json and listing.json.
+
+```sh
+python remote-factory/evidence/provisional_lane.py --response response.json \
+  --request request.json --run run.json --jobs jobs.json --listing listing.json \
+  --backend webgpu --suite engine
+```
+
+A NOT_READY result needs no download. LANE_AVAILABLE names the exact artifact ID and successful job ID. Download only that archive through the connector. Repeat the command with `--archive lane.zip --case first/engine-spawn --out spawn.png` to invoke the existing full lane verifier and extract the original. For anatomy use suite anatomy and a case such as anatomy/pb-preview-face. Re-read the current response and Actions metadata before verification; if the request has become SUCCEEDED, use the terminal retrieval utility instead. If it has failed or expired, do not claim early evidence as successful execution.
+
+PROVISIONAL_ORIGINAL_VERIFIED means the selected original passed the existing lane integrity and provenance checks (actual backend, admitted checkout/model/GLB/levels, expected lane cases and archive digest). The output explicitly sets executionComplete=false, does not update the ledger and makes no artistic or release decision. A later failed final receipt supersedes any implication of comprehensive success, even if an individual original was valid. No historical snapshot constitutes evidence of live early retrieval.
+
+### Observed opportunity, 1 January 2027
+
+[Run 53100994482](https://github.com/wvsever/IceCrisis/actions/runs/53100994482): first completed lane 06:34:11 UTC; first WebGPU lane 06:34:25; last lane 06:34:58; final receipt 06:36:25. The final receipt failed ARTIFACT_CORRUPT. Do not equate the green capture jobs with successful evidence. The 134-second first-lane gap is a historical opportunity, not a measured live provisional retrieval.
+
+[Successful run 53048885144](https://github.com/wvsever/IceCrisis/actions/runs/53048885144): WebGPU engine job completed 31 December 2026 22:46:15 UTC, all four lanes completed 23:04:29, final successful response published 1 January 2027 01:20:08. The first-lane-to-receipt gap is 2h33m53s; the other capture lanes accounted for 18m14s of that gap. Do not attribute the entire gap to one subsystem without additional telemetry. Artifact 18364509710 (10,709,426 bytes) downloaded via connector in 3.939 s; ZIP SHA-256 verified against the successful receipt in 68 ms. The original first/engine-spawn PNG (1920x1080, 2,541,380 bytes, SHA-256 eaf1ac7c62422c20914ac86fba4b44c4a197a58e5b0634391b86c2a0025e9b55) was extracted, dimension/hash/CRC verified and written/read back in 42 ms. This was an independent local verification of historical terminal evidence, not execution of the new provisional client against an active run.
+
+No new runner minutes, storage, credential, release change or additional scheduled polling is introduced. Early retrieval currently covers the four Frost lanes; other capture operations publish one archive and retain the terminal path until there is an evidenced need for partial retrieval.

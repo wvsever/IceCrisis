@@ -41,6 +41,32 @@ export interface GraphicsSettings {
   /** Whether WebGPU may be drawn in software. Usually only for who asks for WebGPU, as in a check. */ software?: boolean;
 }
 
+/** Startup observations are local to one attempt. They add no queue fences or waits. */
+type OpenPhase = 'adapterRequest' | 'deviceRequest' | 'retryAdapterRequest' | 'retryDeviceRequest' |
+  'contextRequest' | 'rendererConstruction' | 'rendererInit' | 'contextAndSetup';
+type PhaseReading = { phase: OpenPhase; elapsedMs: number; status: 'completed' | 'failed' | 'interrupted' };
+
+class StartupAttempt {
+  private readonly started = performance.now();
+  private active?: { phase: OpenPhase; at: number };
+  private readonly phases: PhaseReading[] = [];
+  private readonly backend: Backend;
+  constructor(backend: Backend) { this.backend = backend; }
+  begin(phase: OpenPhase) { this.active = { phase, at: performance.now() }; }
+  end(status: 'completed' | 'failed' = 'completed') {
+    if (!this.active) return;
+    this.phases.push({ phase: this.active.phase, elapsedMs: performance.now() - this.active.at, status });
+    this.active = undefined;
+  }
+  snapshot(status: 'opened' | 'failed', reason: string) {
+    const now = performance.now();
+    const phases = [...this.phases];
+    if (this.active) phases.push({ phase: this.active.phase, elapsedMs: now - this.active.at, status: 'interrupted' });
+    return { backend: this.backend, status, reason, elapsedMs: now - this.started, phases };
+  }
+}
+type StartupObservation = ReturnType<StartupAttempt['snapshot']>;
+
 class Refusal extends Error {
   readonly reason: string;
   constructor(reason: string, cause?: unknown) { super(`Graphics: ${reason}`, { cause }); this.reason = reason; }
@@ -81,31 +107,47 @@ const LIMITS = ['maxStorageBuffersPerShaderStage', 'maxStorageTexturesPerShaderS
 type Limit = (typeof LIMITS)[number];
 const wishes = ({ features, limits }: GPUAdapter): GPUDeviceDescriptor => ({ requiredFeatures: EXTRAS.filter((f) => features.has(f)) as GPUFeatureName[], requiredLimits: Object.fromEntries(LIMITS.filter((l) => limits[l] !== undefined).map((l) => [l, limits[l]])) });
 
-async function openWebGPU(canvas: HTMLCanvasElement, { smooth = true, bare = false, opened: ready, patience = 5000, software = false }: GraphicsSettings): Promise<Started> {
+async function openWebGPU(canvas: HTMLCanvasElement, { smooth = true, bare = false, opened: ready, patience = 5000, software = false }: GraphicsSettings, timing: StartupAttempt): Promise<Started> {
   if (!isSecureContext) throw new Refusal('insecure-context');
   if (!navigator.gpu) throw new Refusal('api-unavailable');
   let late = false, device: GPUDevice | undefined, started: Started | undefined, timer = 0;
   const work = async () => {
+    timing.begin('adapterRequest');
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    timing.end();
     if (!adapter) throw new Refusal('adapter-unavailable');
     const { info } = adapter;
     // Older browsers have this on the adapter itself.
     if (!software && (info.isFallbackAdapter || (adapter as { isFallbackAdapter?: boolean }).isFallbackAdapter)) throw new Refusal('software-adapter');
     if (late) throw new Refusal('timed-out');
+    timing.begin('deviceRequest');
     device = await adapter.requestDevice(wishes(adapter)).catch(async (e: unknown) => {
+      timing.end('failed');
       // An adapter may promise more than it gives, and is used up by the attempt.
-      console.info('WebGPU without extras:', e); return (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))!.requestDevice();
-    }).catch((e: unknown) => { throw new Refusal('device-unavailable', e); });
+      console.info('WebGPU without extras:', e);
+      timing.begin('retryAdapterRequest');
+      const retry = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      timing.end();
+      timing.begin('retryDeviceRequest');
+      return retry!.requestDevice();
+    }).catch((e: unknown) => { timing.end('failed'); throw new Refusal('device-unavailable', e); });
+    timing.end();
     if (late) { device.destroy(); throw new Refusal('timed-out'); }
+    timing.begin('rendererConstruction');
     const gone = device.lost.then((i) => `WebGPU: ${i.reason}: ${i.message}`), renderer = new WebGPURenderer({ canvas, device, antialias: smooth && !bare, depth: !bare, alpha: false, powerPreference: 'high-performance' });
+    timing.end();
+    timing.begin('rendererInit');
     await Promise.race([renderer.init(), gone.then(() => { throw new Refusal('device-lost'); })]);
+    timing.end();
     if (observedBackend(renderer.backend) !== 'webgpu') throw new Refusal('initialization-failed');
     const mine = device;
     // Takes the canvas now, while there is still a way back.
+    timing.begin('contextAndSetup');
     renderer.getContext();
     if (late) throw new Refusal('timed-out');
     started = finish(renderer, { gpu: [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ') || 'unknown', features: [...device.features].sort(), limits: Object.fromEntries(LIMITS.map((l) => [l, mine.limits[l]])) }, gone, () => mine.destroy());
     ready?.(renderer);
+    timing.end();
     return started;
   };
   try {
@@ -114,14 +156,23 @@ async function openWebGPU(canvas: HTMLCanvasElement, { smooth = true, bare = fal
   finally { clearTimeout(timer); }
 }
 
-async function openWebGL(canvas: HTMLCanvasElement, { bare = false }: GraphicsSettings): Promise<Started> {
+async function openWebGL(canvas: HTMLCanvasElement, { bare = false }: GraphicsSettings, timing: StartupAttempt): Promise<Started> {
+  timing.begin('contextRequest');
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: !bare, powerPreference: 'high-performance' });
+  timing.end();
   if (!gl) throw new Refusal('webgl2-unavailable');
+  timing.begin('rendererConstruction');
   const renderer = new WebGPURenderer({ canvas, context: gl, forceWebGL: true, antialias: !bare, depth: !bare, alpha: false });
+  timing.end();
+  timing.begin('rendererInit');
   await renderer.init();
+  timing.end();
   if (observedBackend(renderer.backend) !== 'webgl2') throw new Refusal('initialization-failed');
+  timing.begin('contextAndSetup');
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
-  return finish(renderer, { gpu: String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), features: [...(gl.getSupportedExtensions() ?? [])].sort(), limits: {} }, null, () => gl.getExtension('WEBGL_lose_context')?.loseContext());
+  const started = finish(renderer, { gpu: String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), features: [...(gl.getSupportedExtensions() ?? [])].sort(), limits: {} }, null, () => gl.getExtension('WEBGL_lose_context')?.loseContext());
+  timing.end();
+  return started;
 }
 
 /**
@@ -129,20 +180,35 @@ async function openWebGL(canvas: HTMLCanvasElement, { bare = false }: GraphicsSe
  * `avoid` is a reason to pass over WebGPU, which counts for 'auto' only.
  */
 export async function openGraphics(canvas: HTMLCanvasElement, requested: Requested, avoid = '', settings: GraphicsSettings = {}): Promise<Graphics> {
-  const tell = (reason: string, backend = '', gpu = '') => { Object.assign(canvas.dataset, { backend, backendRequested: requested, backendReason: reason, gpu }); };
+  const startedAt = performance.now(), attempts: StartupObservation[] = [];
+  const tell = (reason: string, backend = '', gpu = '') => {
+    Object.assign(canvas.dataset, { backend, backendRequested: requested, backendReason: reason, gpu,
+      gpuStartup: JSON.stringify({ schemaVersion: 1, requested, backend: backend || null, reason,
+        elapsedMs: performance.now() - startedAt, attempts }) });
+  };
   let reason = requested === 'webgl2' ? 'explicit-webgl2' : avoid;
   try {
     if (requested === 'webgpu' || !reason) {
+      const timing = new StartupAttempt('webgpu');
       try {
-        const opened = await openWebGPU(canvas, { software: requested === 'webgpu', ...settings }); reason = 'native-webgpu'; tell(reason, 'webgpu', opened.gpu);
+        const opened = await openWebGPU(canvas, { software: requested === 'webgpu', ...settings }, timing); reason = 'native-webgpu';
+        attempts.push(timing.snapshot('opened', reason)); tell(reason, 'webgpu', opened.gpu);
         return { ...opened, canvas, backend: 'webgpu', requested, reason };
       } catch (e) {
         reason = (e as Refusal).reason;
+        attempts.push(timing.snapshot('failed', reason));
         if (requested === 'webgpu') throw e;
         console.info(`WebGPU is not used: ${reason}`); canvas = renew(canvas);
       }
     }
-    const opened = await openWebGL(canvas, settings); tell(reason, 'webgl2', opened.gpu);
-    return { ...opened, canvas, backend: 'webgl2', requested, reason };
+    const timing = new StartupAttempt('webgl2');
+    try {
+      const opened = await openWebGL(canvas, settings, timing);
+      attempts.push(timing.snapshot('opened', reason)); tell(reason, 'webgl2', opened.gpu);
+      return { ...opened, canvas, backend: 'webgl2', requested, reason };
+    } catch (e) {
+      attempts.push(timing.snapshot('failed', e instanceof Refusal ? e.reason : 'initialization-failed'));
+      throw e;
+    }
   } catch (e) { tell(e instanceof Refusal ? e.reason : 'initialization-failed'); throw e; }
 }
