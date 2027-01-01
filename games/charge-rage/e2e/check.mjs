@@ -20,6 +20,7 @@ const VIEWS = {
   truck: () => { rage.put(10, -6, -2.4, 4); rage.drive(40, { given: { gas: 0.4 } }); rage.look(6.2, 3.4, 0.9, 40); },
   side: () => { rage.put(10, -6, -2.4, 4); rage.drive(40, { given: { gas: 0.4 } }); rage.look(0.2, 7, 1.0, 40); },
   rear: () => { rage.put(10, -6, -2.4, 4); rage.drive(8, { given: {} }); rage.look(-6, 3, 1.5, 38); },
+  'rear-above': () => { rage.put(10, -6, -2.4, 4); rage.drive(8, { given: {} }); rage.look(-7, 0.8, 6.0, 40); },
   office: () => { rage.put(6, 2, 0.3, 5); rage.drive(30, { given: { gas: 0.3 } }); rage.see([24, 6, -14], [0, 5, 24], 56); },
   cook: () => { rage.put(4, 12, -2, 2); rage.drive(60, { given: {} }); rage.dinner(3); rage.see([1.2, 9.2, 18.6], [-2.1, 8.6, 24.2], 40); },
   fetch: () => { rage.put(4, 12, -2, 2);  rage.drive(60, { given: {} }); rage.dinner(34.2); rage.see([-7.4, 9.3, 19.6], [-4.9, 8.3, 24.6], 40); },
