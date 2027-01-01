@@ -1,6 +1,6 @@
 # IceCrisis
 
-Five Arctic 3D games for the browser, the shared parts they are made of, and the 2D artwork of Ice Crisis 2.3. Everything is in development and no release is planned; the target is a [photographic picture](AGENTS.md#development-phase-and-photographic-target) with native WebGPU.
+Six Arctic 3D games for the browser, the shared parts they are made of, and the 2D artwork of Ice Crisis 2.3. Everything is in development and no release is planned; the target is a [photographic picture](AGENTS.md#development-phase-and-photographic-target) with native WebGPU.
 
 | Part | What it is |
 |---|---|
@@ -9,7 +9,8 @@ Five Arctic 3D games for the browser, the shared parts they are made of, and the
 | [Last Ice](games/last-ice/README.md) | An adventure in two levels |
 | [Last Bear Standing](games/last-bear-standing/README.md) | The last bear on shrinking ice wins; first version for testing |
 | [Arctic Rescue](games/arctic-rescue/README.md) | Bring a lost cub home together; first version for testing |
-| [Arctic Engine](arctic-engine/README.md) | Shared TypeScript runtime modules used by all five games; game-specific implementations remain where justified |
+| [Bear Left Rally](games/bear-left-rally/README.md) | Alone against the clock over a frozen fjord, with pace notes; first version |
+| [Arctic Engine](arctic-engine/README.md) | Shared TypeScript runtime modules used by all six games; game-specific implementations remain where justified |
 | [3D Factory](3d-factory/README.md) | Makes characters and animals |
 | [Arctic Factory](arctic-factory/README.md) | Makes land, ice, buildings and scenes. Used in development builds |
 | [Remote Execution Factory](remote-factory/README.md) | Runs bounded DEV capture work through GitHub Actions: Frost, Arctic Factory landscapes and fixed views of all five games |

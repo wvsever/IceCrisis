@@ -9,8 +9,8 @@ import type { SnowCourse } from '../../sim/snow-course.ts';
 import type { Moments } from '../boat.ts';
 import { breathe } from '../../../../../arctic-engine/gpu/breathe.ts';
 import { drift } from '../../../../../arctic-engine/sky/drift.ts';
-import { finished, shownOf, SUN } from '../../../../../arctic-engine/picture/film.ts';
-import { DAY, useLight } from '../../../../../arctic-engine/sky/light.ts';
+import { finished, hazed, shownOf, SUN } from '../../../../../arctic-engine/picture/film.ts';
+import { DAY, NOW, useLight } from '../../../../../arctic-engine/sky/light.ts';
 import type { Models } from '../models.ts';
 import { drawScene } from '../../../../../arctic-engine/picture/picture.ts';
 import { SLOPES } from '../slopes.ts';
@@ -19,10 +19,11 @@ import { QUIET, type Landscape } from '../setting.ts';
 import { skyMaterial } from '../../../../../arctic-engine/sky/sky.ts';
 import { shadeEverything, show, Still, SunShadow } from '../../../../../arctic-engine/light/still.ts';
 import { skyLight } from '../world.ts';
-import { heightsOf, SnowGround } from './ground.ts';
+import { SnowGround } from '../../../../../arctic-engine/land/snow-ground.ts';
+import { snowfieldOf } from '../../../../../arctic-engine/land/snow-wind.ts';
+import { landOf } from './course-land.ts';
 import { HungFish } from './hung.ts';
 import { Powder } from '../../../../../arctic-engine/effects/powder.ts';
-import { snowfieldOf } from './powder-land.ts';
 import { scenery } from './scenery.ts';
 import { ScooterView } from './scooter.ts';
 
@@ -52,14 +53,14 @@ export class SnowWorld {
     scene.environment = skyLight(renderer, this.dome.geometry as BufferGeometry); scene.environmentIntensity = 1.15; await breathe();
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.05;
     Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: NEAR, bottom: -NEAR, near: 1, far: 190 }); scene.add(sun, sun.target);
-    const heights = heightsOf(course.snow); await breathe();
-    this.ground = new SnowGround(course, this.noise, heights); scene.add(this.ground.root); await breathe();
+    const land = landOf(course); void land.ground.grid; await breathe();
+    this.ground = new SnowGround(land, { still: SUN, now: NOW.sun }); scene.add(this.ground.root); await breathe();
     this.landscape = await scenery(course, this.noise); scene.add(this.landscape.root);
     this.still = new Still(course, SUN, this.ground.solid);
     // The mountains stand around everything, so the map around the player leaves them out.
     const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });
     this.still.add([this.ground.solid, this.landscape.root], far); sun.shadow.shadowNode = new SunShadow(sun, this.still);
-    this.powder = new Powder(renderer, snowfieldOf(course)); scene.add(this.powder.root);
+    this.powder = new Powder(renderer, snowfieldOf(land, SUN, { shown: shownOf, hazed })); scene.add(this.powder.root);
   }
 
   /** The approved models are only used for the bears and the fish here. */

@@ -6,7 +6,7 @@ import { oldRendering, RULES } from './old-rendering.ts';
 
 describe('old rendering', () => {
   // Arctic Leap has programs of its own in WGSL, and its own test.
-  const src = ['ice-race', 'last-ice', 'last-bear-standing', 'arctic-rescue'].map((g) => `games/${g}/src`);
+  const src = ['ice-race', 'last-ice', 'last-bear-standing', 'arctic-rescue', 'bear-left-rally'].map((g) => `games/${g}/src`);
   it.each(['arctic-engine', ...src])('is not in %s', (folder) => {
     const files = sources(ROOT, folder).filter((f) => !/^arctic-engine\/(?:tests|e2e)\//.test(f.path)); expect(files.length).toBeGreaterThan(0);
     expect(files.flatMap((f) => oldRendering(f.text).map((r) => `${f.path}: ${r}`))).toEqual([]);

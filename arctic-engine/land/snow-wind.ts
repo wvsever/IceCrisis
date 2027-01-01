@@ -1,17 +1,18 @@
-/** What flying snow has to know about the land and the light, on a course of Ice Race. */
+/** What flying snow has to know about the land and the light, from a piece of snowy land: see `effects/snowfield.ts`. */
 import { ClampToEdgeWrapping, DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, type Texture } from 'three';
+import type { Node } from 'three/webgpu';
 import { float, texture, vec2 } from 'three/tsl';
-import type { Snowfield, Vec2, Vec4 } from '../../../../../arctic-engine/effects/snowfield.ts';
-import { CELL, LAND, type SnowCourse } from '../../sim/snow-course.ts';
-import { hazed, shownOf, SUN } from '../../../../../arctic-engine/picture/film.ts';
-import { WIND } from './wind.ts';
+import type { Ground } from '../sim/ground.ts';
+import type { SnowLand, SnowSun } from './snow-land.ts';
+
+type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
 
 /**
  * A point for each point of the grid. R: height of the ground. G: how high one has to be there to see the sun over the hills.
  * B: bare ice. A: how much the wind can take away, most on crests.
  */
-function landOf({ snow }: SnowCourse): Texture {
-  const { data, width: W, height: H } = snow.grid, sun = new Float32Array(W * H), out = new Uint16Array(W * H * 4), half = (v: number) => DataUtils.toHalfFloat(v);
+function landOf({ ground, ice, wind: WIND }: SnowLand, SUN: SnowSun['still']): Texture {
+  const { area: LAND, cell: CELL, grid: { data, width: W, height: H } } = ground, sun = new Float32Array(W * H), out = new Uint16Array(W * H * 4), half = (v: number) => DataUtils.toHalfFloat(v);
   // Shadow falls from column to column, away from the sun: it sinks as it goes. So one pass is enough.
   const way = SUN.x < 0 ? 1 : -1, slant = -SUN.z / Math.abs(SUN.x), drop = (Math.hypot(1, slant) * CELL * SUN.y) / Math.hypot(SUN.x, SUN.z);
   for (let k = 0, i = way > 0 ? 0 : W - 1; k < W; k++, i += way) for (let j = 0; j < H; j++) {
@@ -22,14 +23,14 @@ function landOf({ snow }: SnowCourse): Texture {
   for (let j = 0, n = 0; j < H; j++) for (let i = 0; i < W; i++, n++) {
     const y = data[n]!; let bare = 0;
     for (const far of [4, 9]) { const a = (WIND.x * far) / CELL, b = (WIND.z * far) / CELL; bare = Math.max(bare, (y - (at(i - a, j - b) + at(i + a, j + b)) / 2) / (0.35 + far * 0.09)); }
-    out[n * 4] = half(y); out[n * 4 + 1] = half(sun[n]!); out[n * 4 + 2] = half(snow.ice(LAND.x + i * CELL, LAND.z + j * CELL)); out[n * 4 + 3] = half(Math.max(0, Math.min(1, bare)));
+    out[n * 4] = half(y); out[n * 4 + 1] = half(sun[n]!); out[n * 4 + 2] = half(ice(LAND.x + i * CELL, LAND.z + j * CELL)); out[n * 4 + 3] = half(Math.max(0, Math.min(1, bare)));
   }
   const map = new DataTexture(out, W, H, RGBAFormat, HalfFloatType); map.wrapS = map.wrapT = ClampToEdgeWrapping; map.minFilter = map.magFilter = LinearFilter; map.needsUpdate = true; return map;
 }
 /** Reads that map at a place (x, z), in any kind of program. */
-function reader(map: Texture) {
+function reader(map: Texture, { area: LAND, cell: CELL }: Ground) {
   const { width, height } = map.image as { width: number; height: number };
   return (at: Vec2) => texture(map, at.sub(vec2(LAND.x, LAND.z)).div(CELL).add(0.5).div(vec2(width, height))).level(float(0)) as unknown as Vec4;
 }
-/** This course as the snow in the air sees it. */
-export const snowfieldOf = (course: SnowCourse): Snowfield => ({ land: reader(landOf(course)), sun: SUN, wind: WIND, shown: shownOf, hazed });
+/** This land as the snow in the air sees it. `shown` and `hazed` are those of the picture of the game. */
+export const snowfieldOf = (land: SnowLand, sun: SnowSun['still'], look: { shown(light: Vec3): Vec3; hazed(shown: Vec3): Vec3 }) => ({ land: reader(landOf(land, sun), land.ground), sun, wind: land.wind, ...look });
