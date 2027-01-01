@@ -7,7 +7,7 @@ import { exposureFromEv100, normalizeLighting, skyIlluminance, sunDirection } fr
 import { chooseLevel, distanceToBox, parseLodNode, projectedErrorPixels, selectLod, summarizeLods } from '../src/lod.js';
 import { MATERIAL_NAMES, createSnowField, normalizeMaterials } from '../src/materials.js';
 import { SURFACES, normalizeSurfaces } from '../src/structure.js';
-import { createCellTexture } from '../src/noise.js';
+import { createCellTexture, createSolidTexture } from '../src/noise.js';
 import { cascadeSplits, createSun } from '../src/shadows.js';
 import { obliqueProjection } from '../src/water.js';
 import { parseArguments, planCases, verifyCase } from '../capture.mjs';
@@ -183,4 +183,14 @@ test('a part that the game lays its own snow on loses its snow and nothing else'
   const { sweep } = await import('../src/land.js'), { SURFACES } = await import('../src/structure.js'), { BufferGeometry, BufferAttribute } = await import('three/webgpu');
   const snow = SURFACES.findIndex(([name]) => name === 'snow'), g = new BufferGeometry(), mask = new Uint8Array(6 * 4); for (let n = 0; n < 6; n++) { mask[n * 4] = 200; mask[n * 4 + 3] = n < 3 ? (n ? 1 : SURFACES.findIndex(([name]) => name === 'asphalt')) : snow; }
   g.setAttribute('_afmask', new BufferAttribute(mask, 4, true)); g.setIndex([0, 1, 2, 3, 4, 5]); sweep(g); assert.deepEqual([...g.index.array], [0, 1, 2]); assert.deepEqual([0, 1, 2].map(n => mask[n * 4]), [0, 200, 200]);
+});
+
+test('noise in space is centred, has three independent fields and no seam where it repeats', () => {
+  const { data, width } = createSolidTexture({ cells: 4, texels: 4 }).image, at = (x, y, z, c) => data[((z * width + y) * width + x) * 4 + c] / 127.5 - 1;
+  let sum = 0, same = 0, inside = 0, seam = 0;
+  for (let z = 0; z < width; z++) for (let y = 0; y < width; y++) {
+    for (let x = 0; x < width; x++) { sum += at(x, y, z, 0); same += at(x, y, z, 0) * at(x, y, z, 1); if (x) inside = Math.max(inside, Math.abs(at(x, y, z, 0) - at(x - 1, y, z, 0))); }
+    seam = Math.max(seam, Math.abs(at(0, y, z, 0) - at(width - 1, y, z, 0)));
+  }
+  assert.ok(Math.abs(sum / width ** 3) < 0.08 && Math.abs(same / width ** 3) < 0.03 && seam <= inside * 1.1, `${sum / width ** 3} ${same / width ** 3} ${seam} ${inside}`);
 });
