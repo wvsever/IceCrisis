@@ -34,12 +34,10 @@ export async function indirectDrawWitness(c, device) {
     const initial = bind(init.pipeline), empty = bind(zero.pipeline);
     for (let i=0;i<3;i++) targets.push(device.createTexture({ size:[1,1], format:'rgba8unorm',
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }));
-    c.submit('indirect draw witness', encoder => {
-      const compute = (p,b) => {
-        const pass = encoder.beginComputePass(); pass.setPipeline(p); pass.setBindGroup(0,b);
-        c.dispatch(pass,1); pass.end();
-      };
-      const render = (i,indexed) => {
+    const compute = (p,b) => pass => {
+      pass.setPipeline(p); pass.setBindGroup(0,b); c.dispatch(pass,1);
+    };
+    const render = (encoder,i,indexed) => {
         const pass = encoder.beginRenderPass({colorAttachments:[{view:targets[i].createView(),loadOp:'clear',
           storeOp:'store',clearValue:{r:0,g:0,b:0,a:1}}]});
         pass.setPipeline(pipeline);
@@ -48,17 +46,21 @@ export async function indirectDrawWitness(c, device) {
         pass.end();
         encoder.copyTextureToBuffer({texture:targets[i]},{buffer:read,offset:i*4},[1,1,1]);
       };
-      compute(init.pipeline,initial);
-      render(0,false); render(1,true);
-      compute(zero.pipeline,empty);
-      render(2,false);
-    });
+    const graph = c.createSchedule([
+      {id:'zero',kind:'native',after:['draw'],writes:['commands'],encode:compute(zero.pipeline,empty)},
+      {id:'draw-empty',kind:'render',after:['zero'],reads:['commands'],writes:['empty-target'],
+        execute:()=>{c.submit('draw empty',encoder=>render(encoder,2,false));}},
+      {id:'initialize',kind:'native',writes:['commands'],encode:compute(init.pipeline,initial)},
+      {id:'draw',kind:'render',after:['initialize'],reads:['commands','indices'],writes:['direct-target','indexed-target'],
+        execute:()=>{c.submit('draw pair',encoder=>{render(encoder,0,false);render(encoder,1,true);});}},
+    ]);
+    graph.run(0);
     await c.completed();
     await read.mapAsync(GPUMapMode.READ);
     let bytes;
     try { bytes = Array.from(new Uint8Array(read.getMappedRange())); }
     finally { read.unmap(); }
-    return { direct:bytes.slice(0,4), indexed:bytes.slice(4,8), zeroInstances:bytes.slice(8,12),
+    return { order:graph.order, direct:bytes.slice(0,4), indexed:bytes.slice(4,8), zeroInstances:bytes.slice(8,12),
       compilation:[...init.messages,...zero.messages,...messages] };
   } finally {
     for (const texture of targets) texture.destroy();

@@ -54,10 +54,11 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test(AR01_TEST, async ({ browser },
       if (result.profileProbe.status === 'available') expect(result.profileProbe.elapsedMs).toBeGreaterThan(0);
       else expect(result.profileProbe.elapsedMs).toBeNull();
     } else expect(result.profileProbe).toEqual({ status: 'unsupported', elapsedMs: null });
+    expect(result.draw.order).toEqual(['initialize','draw','zero','draw-empty']);
     expect(result.draw.direct).toEqual([255,0,0,255]);
     expect(result.draw.indexed).toEqual([255,0,0,255]);
     expect(result.draw.zeroInstances).toEqual([0,0,0,255]);
-    expect(result.afterDraw).toMatchObject({ reservedBytes:16, resourceCount:1, submissions:2 });
+    expect(result.afterDraw).toMatchObject({ reservedBytes:16, resourceCount:1, submissions:5 });
     if (process.env.HEAD_SHA) expect(validAr01Receipt({head:process.env.HEAD_SHA,requested:'webgpu',browser:browser.version(),result,errors},process.env.HEAD_SHA,'webgpu')).toBe(true);
   } finally {
     const path = info.outputPath('ar01-native-compute.json');
