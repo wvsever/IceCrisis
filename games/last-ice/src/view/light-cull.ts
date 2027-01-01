@@ -33,7 +33,7 @@ function share(object: Object3D, camera: Camera): number {
 }
 function part(ball: Sphere, camera: Camera): number {
   if ((camera as OrthographicCamera).isOrthographicCamera) return ball.radius / (camera as OrthographicCamera).top;
-  const e = camera.matrixWorld.elements, away = Math.hypot(ball.center.x - e[12]!, ball.center.y - e[13]!, ball.center.z - e[14]!) - ball.radius;
+  const e = camera.matrixWorld.elements, away = Math.sqrt((ball.center.x - e[12]!) ** 2 + (ball.center.y - e[13]!) ** 2 + (ball.center.z - e[14]!) ** 2) - ball.radius;
   return away <= 0 ? Infinity : (ball.radius / away) * (camera as PerspectiveCamera).projectionMatrix.elements[5]!;
 }
 /** How many metres half the height of the picture is at the near side of a ball. */
@@ -43,12 +43,12 @@ export function dips(object: Object3D, high: number): boolean {
   return !!(object as { isSkinnedMesh?: boolean }).isSkinnedMesh || !around(object) || ball.center.y - ball.radius < high + 0.1;
 }
 /** The views of this picture: the same camera often draws more than once, and nothing moves in between. */
-interface Look { n: number; world: Matrix4; lens: Matrix4; real: Camera | undefined; sight: ((o: Object3D | Piece) => boolean) | undefined; seen: Map<Object3D, boolean> }
+interface Look { n: number; /** Its place among them. */ slot: number; world: Matrix4; lens: Matrix4; real: Camera | undefined; sight: ((o: Object3D | Piece) => boolean) | undefined; seen: Map<Object3D, boolean> }
 const looks: Look[] = []; let turn = -1, last = 0;
 function lookOf(camera: Camera, real: Camera | undefined): Look {
   if (turn !== TURN.n) { turn = TURN.n; looks.length = 0; }
   let look = looks.find((l) => l.real === real && l.world.equals(camera.matrixWorld) && l.lens.equals(camera.projectionMatrix)); if (look) return look;
-  looks.push(look = { n: ++last, world: camera.matrixWorld.clone(), lens: camera.projectionMatrix.clone(), real, sight: CULL.sight?.from(camera, real), seen: new Map() }); return look;
+  looks.push(look = { n: ++last, slot: looks.length, world: camera.matrixWorld.clone(), lens: camera.projectionMatrix.clone(), real, sight: CULL.sight?.from(camera, real), seen: new Map() }); return look;
 }
 /** Whether walls leave something of a thing in sight. */
 function sees({ sight, seen }: Look, o: Object3D): boolean { if (!sight) return true; let is = seen.get(o); if (is === undefined) seen.set(o, is = sight(o)); return is; }
@@ -60,7 +60,7 @@ export function without(renderer: WebGPURenderer, least: number, draw: () => voi
   renderer.setRenderObjectFunction((object: Object3D, scene: N, camera: Camera, ...rest: N[]) => {
     const joint = jointOf(object), flat = (camera as OrthographicCamera).isOrthographicCamera;
     if (!CULL.off && !flat) look ??= lookOf(camera, real);
-    if (joint) { if (joint.pick(camera, { look: look?.n, sees: look?.sight, metres: (ball) => off(ball, camera), least, fine, only }, CULL.off)) (renderer.renderObject as N)(object, scene, camera, ...rest); return; }
+    if (joint) { if (joint.pick(camera, { look: look?.n, slot: look?.slot, turn, sees: look?.sight, metres: (ball) => off(ball, camera), least, fine, only }, CULL.off)) (renderer.renderObject as N)(object, scene, camera, ...rest); return; }
     if ((CULL.off || share(object, camera) >= least && (!look || sees(look, object))) && (!only || only(object))) (renderer.renderObject as N)(object, scene, camera, ...rest);
   });
   try { draw(); } finally { renderer.setRenderObjectFunction(usual as N); }
