@@ -286,7 +286,7 @@ def office(k):
         cut(k, np.stack([U, Y, .010 + .05 * np.clip(hold, 0, .5) ** .7], -1), np.stack([U, Y, 0 * U - .004], -1), hold)
     front = [(-6.7, 2.3, 1.75, 1.35), (-2.9, 2.3, 1.75, 1.35), (.9, 2.3, 1.75, 1.35), (4.7, 2.3, 1.75, 1.35)]; cellar = CELLAR_WINDOWS
     with k.at(*side["F"]):
-        brick("F", HALF, front + cellar)
+        brick("F", HALF, (*front, *cellar))
         for i, (u, y, w, h) in enumerate(front):
             _window(k, u, y, w, h, 2, .3 if i == 1 else 0, (1, 1, 2, 1)[i], f"f{i}")
         for i, (u, y, w, h) in enumerate(cellar):
