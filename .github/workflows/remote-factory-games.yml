@@ -37,7 +37,7 @@ jobs:
   capture:
     name: Build the game and draw its views
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - name: Check the inputs
         id: names
