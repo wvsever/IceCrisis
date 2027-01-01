@@ -1,10 +1,13 @@
 import { type Camera, type Color, type Group, MeshStandardMaterial, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { FINE } from '../../../../../arctic-engine/contracts/layers.ts';
-import { Coat, SIMULATED, weather } from '../../../../../arctic-engine/creatures/coat.ts';
+import { Coat, coatReady, SIMULATED, weather } from '../../../../../arctic-engine/creatures/coat.ts';
 import type { Weathering } from '../../../../../arctic-engine/creatures/fur-weather.ts';
 import { comb, FUR } from '../../../../../arctic-engine/creatures/simulated-fur.ts';
 import type { NodeCoatReport } from './node-stats';
+
+/** This file comes with `import()`, so whoever asks for it also waits for this. */
+await coatReady;
 
 /** Metres from the camera within which the bear wears locks that swing. The camera of the game stays closer. */
 const NEAR = 12;

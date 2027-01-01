@@ -10,8 +10,8 @@ import type { Walker } from '../sim/walker.ts';
 
 type F = Node<'float'>; type V3 = Node<'vec3'>; type V4 = Node<'vec4'>;
 const { clamp } = MathUtils;
-/** Thins the skin out once, for the layers of hair that lie over it. */
-await MeshoptSimplifier.ready;
+/** Wait for this before the first `Coat`: what thins out the skin below the layers of hair. Not awaited here, as a game in one classic script cannot load such a file. */
+export const coatReady: Promise<void> = MeshoptSimplifier.ready;
 
 /** Storm from 0 to 1, told by the stage: snow gathers on the bears, and there is less sun to come through their hair. `snow` is the light that the ground sends up; a game with a night of its own sets it. */
 export const weather = { storm: 0, snow: new Color(0.42, 0.5, 0.6) };

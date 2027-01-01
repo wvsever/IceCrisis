@@ -1,14 +1,17 @@
-import { BackSide, DepthTexture, DoubleSide, FrontSide, HalfFloatType, LinearFilter, Mesh, NearestFilter, RenderTarget, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene } from 'three';
+import { BackSide, DepthTexture, DoubleSide, FrontSide, HalfFloatType, LinearFilter, Mesh, NearestFilter, RenderTarget, UnsignedIntType, Vector2, Vector3, type Material, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { LAMPS, lightGrain, SHARE, sunReaches } from './light-shade';
 import { without } from './light-cull';
 import { Step } from './light-screen';
+import { Solid } from './solid';
 import { AIR } from './light-smoke';
 import { Picture } from '../../../../arctic-engine/picture/picture.ts';
 import { skyHash2D } from '../../../../arctic-engine/tsl/value-noise.ts';
 import { abs, acesFilmicToneMapping, acos, atan, clamp, cos, cross, dot, exp, float, floor, fract, If, int, ivec2, length, log, Loop, max, min, mix, normalize, normalView, pow, screenCoordinate, select, sign, sin, smoothstep, sqrt, sRGBTransferOETF, uniform, vec2, vec3, vec4, type N } from './tsl';
 
-const SOLID = 1;
+const SOLID = 2;
+/** Part of a coat of hair. Its shape is not that of its mesh; only the simple skin it has for afar tells where the animal is. */
+const fur = (o: Object3D) => ((o as Mesh).material as { fur?: boolean }).fur === true && !((o as Mesh).material instanceof Solid);
 /** One broken point (not a number, or endless) would otherwise spread over the picture through every blur. */
 const sane = (c: N): N => { const one = (v: N) => select(v.greaterThanEqual(0).and(v.lessThan(6e4)), min(v, 60), 0); return vec3(one(c.r), one(c.g), one(c.b)); };
 const BRIGHT = vec3(0.299, 0.587, 0.114);
@@ -126,7 +129,7 @@ export class Pipeline {
   }
   /** Marks everything solid, which is what hollows and soft edges are worked out from. */
   private mark() {
-    this.scene.traverse((o) => { if (!(o instanceof Mesh)) return; const m = o.material as Material; if (!Array.isArray(m) && !m.transparent && m.depthWrite && m.side !== BackSide && !(m as NodeMaterial).fragmentNode && !(m as NodeMaterial).vertexNode && m.alphaTest === 0) o.layers.enable(SOLID); else o.layers.disable(SOLID); });
+    this.scene.traverse((o) => { if (!(o instanceof Mesh)) return; const m = o.material as Material; if (!Array.isArray(m) && !m.transparent && m.depthWrite && m.side !== BackSide && !(m as NodeMaterial).fragmentNode && !(m as NodeMaterial).vertexNode && m.alphaTest === 0 && (!fur(o) || o.name === 'plain')) o.layers.enable(SOLID); else o.layers.disable(SOLID); });
   }
   render(seconds: number, time: number) {
     const { renderer, scene, camera, low } = this, { size } = SHARE, tall = Math.tan((camera.fov * Math.PI) / 360), lens = new Vector2(tall * camera.aspect, tall), count = renderer.info.calls;
@@ -141,7 +144,7 @@ export class Pipeline {
     const things = () => {
       if (!low) { // The big things in front go first, as depth alone: light is dear, and is then worked out only for what can be seen.
         const { background } = scene, mask = camera.layers.mask; scene.background = null; scene.overrideMaterial = this.behind; camera.layers.set(SOLID);
-        without(renderer, 0.06, () => renderer.render(scene, camera), (o) => ((o as Mesh).material as Material).side === FrontSide);
+        without(renderer, 0.06, () => renderer.render(scene, camera), (o) => ((o as Mesh).material as Material).side === FrontSide && !fur(o));
         scene.background = background; scene.overrideMaterial = null; camera.layers.mask = mask; renderer.autoClear = false;
       }
       without(renderer, 0.0012, () => renderer.render(scene, camera)); renderer.autoClear = true;
