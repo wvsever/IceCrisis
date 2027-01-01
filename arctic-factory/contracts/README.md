@@ -57,13 +57,12 @@ A model (kind `model`, ID such as `arctic-fish`) and an engine module (kind `eng
 
 | Kind | Descriptor | Files it may name |
 | --- | --- | --- |
-| `model` | `3d-factory/development/assets/<id>/<revision>/descriptor.json` | Below that model's folder there or in `games/arctic-leap/development/assets/<id>/`, its shipped `.glb` and `.levels`, and its exact Python exporter in `3d-factory/producer/` for procedural models |
+| `model` | `3d-factory/development/assets/<id>/<revision>/descriptor.json` | Below that model's folder there or in `games/arctic-leap/development/assets/<id>/`, and its shipped `.glb` and `.levels` |
 | `engine-module` | `arctic-engine/development/<module>/<revision>/descriptor.json` | All files of the module at one commit, and tests of the engine |
 
 - **Only something that somebody will review needs a descriptor.** Everything without one is DEV.
 - The revision is the whole SHA-256 of the canonical descriptor, 64 characters, as the 3D Factory has always written it.
 - Commit the files first, then the descriptor that names their commit. Merge with a merge commit: squashing would lose it.
-- A code-generated model may use its editable Python source instead of a `.blend` master: include the exact exporter as a `producer` file reference with its commit, size and SHA-256, under `3d-factory/producer/`. An unpinned exporter name alone is not sufficient. Other models still require their editable master.
 - A master outside Git is an item of `outside`. The `manifest.json` that says where it is must be one of `files`. `--project-files /mnt/project-files/` compares the bytes; without it the master is listed under `notCheckedHere`, never as passed.
 - The bear's frozen records (`games/arctic-leap/development/assets/polar-bear-cub/integration/<revision>/stage.json`) are shown as models. They keep their place, bytes and revision; the record is the identity, not the view of it. `3d-factory/polar_bear_stages.cjs` still serves Arctic Leap's build tools. New bear revisions go to the new place.
 

@@ -609,11 +609,11 @@
       "source": "3d-factory/manifest.json",
       "revisions": [
         {
-          "revision": "63ba08c5dc02980e547c188b178ccbca7193adf9869ef106fd374a27b7e62a20",
+          "revision": "29c117d7c6a12165782dcf34d16faaa4273ef886aaadb33ec5d6f4e7036f5432",
           "stage": "DEV",
           "ownerApproved": false,
           "licence": "Proprietary - IceCrisis project",
-          "source": "3d-factory/development/assets/arctic-pickup/63ba08c5dc02980e547c188b178ccbca7193adf9869ef106fd374a27b7e62a20/descriptor.json",
+          "source": "3d-factory/development/assets/arctic-pickup/29c117d7c6a12165782dcf34d16faaa4273ef886aaadb33ec5d6f4e7036f5432/descriptor.json",
           "levels": null,
           "files": [
             {
@@ -631,11 +631,11 @@
               "commit": "3aee58052179a0eddc5b29b901acf0a1ecd05321"
             },
             {
-              "role": "producer",
-              "path": "3d-factory/producer/vehicle.py",
-              "bytes": 28054,
-              "sha256": "dbc5646f92e4242be73d7f2362f56943500ffab1c83406c5accd493149ec11c8",
-              "commit": "3aee58052179a0eddc5b29b901acf0a1ecd05321"
+              "role": "manifest",
+              "path": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/master.json",
+              "bytes": 786,
+              "sha256": "80c9c3ca50cabe8e0e5dea95bd61b886cdfa981ae2c19154408d8da5a436295c",
+              "commit": "ecbaf9f40b4951456218f41401b425a9adf714fd"
             }
           ],
           "needs": [],
@@ -648,7 +648,7 @@
         }
       ],
       "stages": {
-        "DEV": "63ba08c5dc02980e547c188b178ccbca7193adf9869ef106fd374a27b7e62a20",
+        "DEV": "29c117d7c6a12165782dcf34d16faaa4273ef886aaadb33ec5d6f4e7036f5432",
         "TST": null,
         "PRD": null
       }

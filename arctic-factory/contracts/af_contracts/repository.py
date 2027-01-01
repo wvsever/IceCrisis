@@ -167,21 +167,15 @@ class Repository:
         shipped = {f"{RUNTIME}/{asset_id}.glb", f"{RUNTIME}/{asset_id}.levels"}
         for item in descriptor["files"]:
             paths.check_relative_path(item["path"])
-            # A procedural model may name its exact, committed Python exporter as its editable source.
-            procedural_source = (item["role"] == "producer" and item["path"] == descriptor["exporter"]
-                                 and item["path"].startswith("3d-factory/producer/") and item["path"].endswith(".py"))
-            if not item["path"].startswith(folders) and item["path"] not in shipped and not procedural_source:
+            if not item["path"].startswith(folders) and item["path"] not in shipped:
                 raise ContractError(f"{item['path']}: is outside the folders of this model")
             if not item["path"].endswith(SUFFIXES.get(item["role"], "")):
                 raise ContractError(f"{item['path']}: is no {item['role']}")
         roles = [item["role"] for item in descriptor["files"]]
         if roles.count("runtime-glb") != 1:
             raise ContractError("$.files: needs exactly one runtime-glb")
-        has_procedural_source = any(item["role"] == "producer" and item["path"] == descriptor["exporter"]
-                                    and item["path"].startswith("3d-factory/producer/") and item["path"].endswith(".py")
-                                    for item in descriptor["files"])
-        if "editable-master" not in roles + [item["role"] for item in descriptor["outside"]] and not has_procedural_source:
-            raise ContractError("names no editable master, neither in Git nor through a manifest, nor an exact procedural source")
+        if "editable-master" not in roles + [item["role"] for item in descriptor["outside"]]:
+            raise ContractError("names no editable master, neither in Git nor through a manifest")
 
     def _check_module(self, descriptor: Json) -> None:
         folder, files = descriptor["assetId"], descriptor["files"]
