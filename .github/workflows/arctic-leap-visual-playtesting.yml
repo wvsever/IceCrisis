@@ -37,7 +37,7 @@ on:
         options: [both, webgpu, webgl2]
         default: both
       build_run:
-        description: Successful exact-head Game QA run ID (blank = auto, off = fresh)
+        description: Successful exact-head Game QA run ID (blank = auto incl. DEV cache, off = fresh)
         type: string
         required: false
       ref_correlation:
@@ -111,6 +111,7 @@ jobs:
       diagnostic: ${{ steps.plan.outputs.diagnostic }}
       catalogue_slice: ${{ steps.plan.outputs.catalogue_slice }}
       artifact_id: ${{ steps.bundle.outputs.artifact-id }}
+      cache_identity: ${{ steps.bind-build.outputs.cache_identity }}
     steps:
       - name: Validate selection before checkout
         shell: bash
@@ -834,11 +835,65 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: games/arctic-leap/game/package-lock.json
+      - name: Identify exact DEV build cache inputs
+        id: staged-identity
+        if: steps.plan.outputs.proceed == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.plan.outputs.stage == 'DEV' && inputs.build_run == '' && inputs.ref_correlation == ''
+        working-directory: games/arctic-leap/game
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          # Do not publish executable caches from arbitrary historical branches.
+          if ! git merge-base --is-ancestor "$HEAD_SHA" origin/main || ! git merge-base --is-ancestor "$MODEL_SELECTION_COMMIT" origin/main; then
+            echo "Staged cache bypassed: checkout or selection is not on main." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          identity="$(printf '%s\n' "$HEAD_SHA" "$MODEL_STAGE" "$MODEL_REVISION" "$MODEL_SHA256" \
+            "$MODEL_SELECTION_COMMIT" "$STAGE_MANIFEST_SHA256" "$DIAGNOSTIC_BUILD" \
+            "$(node --version)" "$(npm --version)" "$(sha256sum package-lock.json | cut -d' ' -f1)" \
+            "${ImageOS:-unknown}" "${ImageVersion:-unknown}" 'vpt-staged-dev-v1' | sha256sum | cut -d' ' -f1)"
+          echo "digest=$identity" >> "$GITHUB_OUTPUT"
+      - name: Restore exact DEV build cache
+        id: staged-cache
+        if: steps.staged-identity.outputs.digest != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/vpt-staged-cache
+          key: vpt-staged-dev-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.staged-identity.outputs.digest }}
+      - name: Restore inventoried DEV build
+        if: steps.staged-cache.outputs.cache-hit == 'true'
+        env:
+          CACHE_IDENTITY: ${{ steps.staged-identity.outputs.digest }}
+        working-directory: games/arctic-leap/game
+        shell: bash
+        run: |
+          set -euo pipefail
+          start=$SECONDS
+          cache="$RUNNER_TEMP/vpt-staged-cache"
+          test -d "$cache" && test ! -L "$cache"
+          cd "$cache"
+          test -f identity && test ! -L identity
+          test -f source-run && test ! -L source-run
+          test -f build.sha256 && test ! -L build.sha256
+          test "$(cat identity)" = "$CACHE_IDENTITY"
+          [[ "$(cat source-run)" =~ ^[1-9][0-9]*$ ]]
+          test -d dist && test ! -L dist
+          test "$(du -sb dist | cut -f1)" -le 104857600
+          test -z "$(find dist ! -type d ! -type f -print -quit)"
+          find dist -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum > "$RUNNER_TEMP/vpt-cache-actual.sha256"
+          cmp build.sha256 "$RUNNER_TEMP/vpt-cache-actual.sha256"
+          game="$GITHUB_WORKSPACE/games/arctic-leap/game"
+          test ! -e "$game/dist-staged/dev" && test ! -L "$game/dist-staged/dev"
+          mkdir -p "$game/dist-staged"
+          mv dist "$game/dist-staged/dev"
+          printf 'VPT_CACHE_SOURCE_RUN=%s\n' "$(cat source-run)" >> "$GITHUB_ENV"
+          printf 'Staged cache hit: %s; verification/restore: %s s\n' "$CACHE_IDENTITY" "$((SECONDS-start))" >> "$GITHUB_STEP_SUMMARY"
       - name: Build once if no verified build exists
-        if: steps.plan.outputs.proceed == 'true' && steps.source.outputs.run == ''
+        if: steps.plan.outputs.proceed == 'true' && steps.source.outputs.run == '' && steps.staged-cache.outputs.cache-hit != 'true'
         working-directory: games/arctic-leap/game
         run: |
           set -euo pipefail
+          start=$SECONDS
           npm ci --no-audit --no-fund
           if [[ "$MODEL_STAGE" == legacy ]]; then
             if [[ "$DIAGNOSTIC_BUILD" == true ]]; then npm run build -- --mode vpt-camera; else npm run build; fi
@@ -847,7 +902,9 @@ jobs:
             if [[ "$DIAGNOSTIC_BUILD" == true ]]; then export ARCTIC_LEAP_VPT_CAMERA=1; fi
             ARCTIC_LEAP_BEAR_COMMIT="$MODEL_SELECTION_COMMIT" npm run "build:${MODEL_STAGE,,}"
           fi
+          echo "Fresh dependency installation and build: $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
       - name: Bind and inventory exact build bytes
+        id: bind-build
         if: steps.plan.outputs.proceed == 'true'
         env:
           SOURCE_RUN: ${{ steps.source.outputs.run }}
@@ -856,15 +913,23 @@ jobs:
           SOURCE_NAME: ${{ steps.source.outputs.source_name }}
           SOURCE_BYTES: ${{ steps.source.outputs.source_bytes }}
           SOURCE_GATE: ${{ steps.source.outputs.gate_job }}
+          CACHE_IDENTITY: ${{ steps.staged-identity.outputs.digest }}
+          CACHE_HIT: ${{ steps.staged-cache.outputs.cache-hit }}
         shell: bash
         working-directory: games/arctic-leap/game
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           output=dist
+          if [[ "$CACHE_HIT" == true ]]; then
+            test "$MODEL_STAGE" = DEV && test "$SOURCE_KIND" = fresh
+            SOURCE_KIND=verified-staged-cache
+            SOURCE_RUN="$VPT_CACHE_SOURCE_RUN"
+            printf 'cache_identity=%s\n' "$CACHE_IDENTITY" >> "$GITHUB_OUTPUT"
+          fi
           if [[ "$MODEL_STAGE" != legacy ]]; then
             output="dist-staged/${MODEL_STAGE,,}"
-            test "$SOURCE_KIND" = fresh
+            [[ "$SOURCE_KIND" == fresh || "$SOURCE_KIND" == verified-staged-cache ]]
             test "$(sha256sum "$output/build-stage.json" | cut -d' ' -f1)" = "$STAGE_MANIFEST_SHA256"
             test ! -e dist
           fi
@@ -878,15 +943,46 @@ jobs:
           mv "$output" "$RUNNER_TEMP/vpt-build/dist"
           cd "$RUNNER_TEMP/vpt-build"
           find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > build.sha256
-          jq -n --arg head "$HEAD_SHA" --arg revision "$MODEL_REVISION" --arg run "$SOURCE_RUN" --arg artifact "$SOURCE_ARTIFACT" \
+          jq -n --arg cacheIdentity "$([[ "$CACHE_HIT" == true ]] && echo "$CACHE_IDENTITY" || true)" --arg head "$HEAD_SHA" --arg revision "$MODEL_REVISION" --arg run "$SOURCE_RUN" --arg artifact "$SOURCE_ARTIFACT" \
             --argjson diagnostic "$DIAGNOSTIC_BUILD" --arg stage "$MODEL_STAGE" --arg modelSha "$MODEL_SHA256" --arg selection "$MODEL_SELECTION_COMMIT" --arg stageReceipt "$STAGE_MANIFEST_SHA256" \
             --arg producerRun "$GITHUB_RUN_ID" --arg producerAttempt "$GITHUB_RUN_ATTEMPT" \
             --arg sourceKind "$SOURCE_KIND" --arg sourceName "$SOURCE_NAME" --argjson sourceBytes "$SOURCE_BYTES" --arg sourceGate "$SOURCE_GATE" \
             --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
-            '{head:$head,diagnosticCamera:$diagnostic,stage:$stage,revision:$revision,modelSha256:$modelSha,selectionCommit:$selection,stageManifestSha256:$stageReceipt,sourceRun:$run,sourceArtifactId:$artifact,sourceKind:$sourceKind,sourceArtifactName:$sourceName,sourceArtifactBytes:$sourceBytes,sourceGateJob:$sourceGate,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest}' > build-origin.json
+            '{head:$head,diagnosticCamera:$diagnostic,stage:$stage,revision:$revision,modelSha256:$modelSha,selectionCommit:$selection,stageManifestSha256:$stageReceipt,sourceRun:$run,sourceArtifactId:$artifact,sourceKind:$sourceKind,sourceArtifactName:$sourceName,sourceArtifactBytes:$sourceBytes,sourceGateJob:$sourceGate,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest} + (if $cacheIdentity == "" then {} else {cacheIdentity:$cacheIdentity} end)' > build-origin.json
           bytes="$(du -sb dist | cut -f1)"
           echo "Build bytes (uncompressed): $bytes; reused run: $SOURCE_RUN" >> "$GITHUB_STEP_SUMMARY"
           [[ "$bytes" -le 524288000 ]]
+          # Validate every staged runtime asset against the independently
+          # frozen receipt before publishing a cache (and again in capture).
+          if [[ "$MODEL_STAGE" != legacy ]]; then
+            python3 - <<'PY'
+          import hashlib, json, re
+          from pathlib import Path
+          root = Path("dist")
+          receipt = json.loads((root / "build-stage.json").read_text())
+          assets = receipt["assets"]
+          bundler = re.compile(r"index\.html|build-stage\.json|assets/[A-Za-z0-9_.-]+\.(?:js|css)")
+          known = re.compile(r"models/[a-z0-9-]+\.(?:glb|levels)|backdrops/[a-z0-9-]+\.(?:webp|png)")
+          files = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+          actual = {path for path in files if not bundler.fullmatch(path)}
+          if set(assets) != actual or not actual or not all(known.fullmatch(path) for path in actual):
+              raise SystemExit("Packaged runtime inventory differs from stage manifest")
+          for path, digest in assets.items():
+              if hashlib.sha256((root / path).read_bytes()).hexdigest() != digest:
+                  raise SystemExit("Stage asset digest mismatch: " + path)
+          PY
+          fi
+          if [[ -n "$CACHE_IDENTITY" && "$CACHE_HIT" != true && "$SOURCE_KIND" == fresh && "$bytes" -le 104857600 ]]; then
+            cache="$RUNNER_TEMP/vpt-staged-cache"
+            mkdir "$cache"
+            cp -a dist build.sha256 "$cache/"
+            printf '%s\n' "$CACHE_IDENTITY" > "$cache/identity"
+            printf '%s\n' "$GITHUB_RUN_ID" > "$cache/source-run"
+            (cd "$cache" && find dist -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum) > "$RUNNER_TEMP/vpt-cache-copy.sha256"
+            cmp "$cache/build.sha256" "$RUNNER_TEMP/vpt-cache-copy.sha256"
+            echo "save=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/upload-artifact@v4
         if: steps.plan.outputs.proceed == 'true'
         id: bundle
@@ -896,6 +992,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 1
+      - name: Save bounded verified DEV build
+        if: steps.bind-build.outputs.save == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/vpt-staged-cache
+          key: vpt-staged-dev-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.staged-identity.outputs.digest }}
   capture:
     name: Build transfer / capture (${{ matrix.backend }} / ${{ matrix.suite }} / ${{ matrix.case }})
     needs: plan
@@ -911,6 +1014,7 @@ jobs:
     env:
       HEAD_SHA: ${{ needs.plan.outputs.head }}
       VPT_MODEL_STAGE: ${{ needs.plan.outputs.stage }}
+      VPT_BUILD_CACHE_IDENTITY: ${{ needs.plan.outputs.cache_identity }}
       VPT_MODEL_REVISION: ${{ needs.plan.outputs.revision }}
       VPT_MODEL_SHA256: ${{ needs.plan.outputs.model_sha256 }}
       VPT_MODEL_SELECTION_COMMIT: ${{ needs.plan.outputs.selection_commit }}
@@ -979,8 +1083,8 @@ jobs:
             digest="$(sha256sum build.sha256 | cut -d' ' -f1)" || return 1
             jq -e --arg head "$expected_head" --arg rev "$expected_rev" \
               --argjson diagnostic "$VPT_DIAGNOSTIC_BUILD" --arg stage "$VPT_MODEL_STAGE" --arg sha "$VPT_MODEL_SHA256" --arg selection "$VPT_MODEL_SELECTION_COMMIT" --arg receipt "$VPT_STAGE_MANIFEST_SHA256" \
-              --arg digest "$digest" --arg run "$GITHUB_RUN_ID" \
-              '.head == $head and .revision == $rev and .diagnosticCamera == $diagnostic and ($diagnostic == false or .sourceKind == "fresh") and .stage == $stage and .modelSha256 == $sha and .selectionCommit == $selection and .stageManifestSha256 == $receipt and ($stage == "legacy" or .sourceKind == "fresh") and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and ((.sourceKind == "fresh" and .sourceRun == "" and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or ((.sourceKind == "verified-final" or .sourceKind == "verified-primary") and (.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$")) and (.sourceGateJob | test("^[1-9][0-9]*$")) and (.sourceArtifactName | type == "string" and length > 0) and (.sourceArtifactBytes | type == "number" and . > 0 and . <= 524288000)))' \
+              --arg digest "$digest" --arg run "$GITHUB_RUN_ID" --arg cache "$VPT_BUILD_CACHE_IDENTITY" \
+              '.head == $head and .revision == $rev and .diagnosticCamera == $diagnostic and ($diagnostic == false or .sourceKind == "fresh" or .sourceKind == "verified-staged-cache") and .stage == $stage and .modelSha256 == $sha and .selectionCommit == $selection and .stageManifestSha256 == $receipt and ($stage == "legacy" or .sourceKind == "fresh" or ($stage == "DEV" and .sourceKind == "verified-staged-cache")) and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and (($cache == "" and .sourceKind == "fresh" and .sourceRun == "" and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or (.sourceKind == "verified-staged-cache" and $stage == "DEV" and (.cacheIdentity == $cache and ($cache | test("^[0-9a-f]{64}$"))) and (.sourceRun | test("^[1-9][0-9]*$")) and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or (($cache == "" and (.sourceKind == "verified-final" or .sourceKind == "verified-primary")) and (.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$")) and (.sourceGateJob | test("^[1-9][0-9]*$")) and (.sourceArtifactName | type == "string" and length > 0) and (.sourceArtifactBytes | type == "number" and . > 0 and . <= 524288000)))' \
               build-origin.json >/dev/null || return 1
             find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > actual.sha256 || return 1
             cmp -s build.sha256 actual.sha256 || return 1
