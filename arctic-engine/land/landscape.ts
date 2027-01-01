@@ -1,5 +1,5 @@
 /** A landscape from outside, made ready to stand around a game: real land up to the horizon, with the sea that reaches it. */
-import { Mesh, RingGeometry, type Group, type Material, type PerspectiveCamera } from 'three';
+import { Mesh, RingGeometry, type Camera, type Group, type Material, type PerspectiveCamera } from 'three';
 
 /** Loose ice that a landscape may bring along. */
 export type Afloat = 'floe' | 'raft' | 'brash' | 'growler' | 'iceberg';
@@ -7,8 +7,12 @@ export interface LandscapeOptions {
   /** The place in the landscape, in metres, that becomes the origin of the game. */ at: readonly [number, number];
   /** Whether floating ice may stand there: never where a player could take it for ice of the game. */ keep?: (kind: Afloat, x: number, z: number, radius: number) => boolean;
   /** Where players look from; decides how fine things are. */ eyes?: readonly (readonly [number, number, number])[]; scale?: number; anisotropy?: number;
+  /** Objects by name that the game wants to hide, show or copy; each comes as its own group in `pieces`. */ pieces?: readonly string[];
+  /** Metres from the eyes within which objects cast shadows; none without it. */ shadows?: number;
+  /** Gives land and its ice apart, in fine and in few triangles, for a `Backdrop`. */ far?: boolean; /** Whether an object by this name gets the cheap material. */ simple?: (node: string) => boolean;
+  /** Objects change their level of detail along with the camera, as if it stood this many times as far away. */ follow?: number;
 }
-export interface Landscape { root: Group; dispose(): void; /** What was opened, for the record of a build. */ receipt: { scene: { sceneId: string; revision: string }; lods: unknown; leftOut: number } }
+export interface Landscape { root: Group; /** The objects that were asked for by name, already in `root`. */ pieces?: ReadonlyMap<string, Group>; /** Land that is not in `root`, if it was asked for. */ far?: { fine: Group; coarse: Group } | null; /** Before each picture, with `follow`. */ look?(camera: Camera): void; /** How bright lamps behind windows are, as a share of candelas; dark without it. */ glow?(much: number): void; dispose(): void; /** What was opened, for the record of a build. */ receipt: { scene: { sceneId: string; revision: string }; lods: unknown; leftOut: number } }
 /** Reads the package in the folder `base`. Whoever makes the package provides this function; the game passes it in. */
 export type OpenLandscape = (base: string, options: LandscapeOptions) => Promise<Landscape>;
 

@@ -10,6 +10,8 @@ What makes an animal look alive on top of the clips of its model, and the shape 
 | `paw-level.ts` | Bends each leg so that its paw follows uneven snow |
 | `ground.ts` | `groundAt`: how high the drawn snow lies at a place, for the paws. Fast enough to ask for every paw in every picture |
 | `look.ts` | Turns neck and head towards something |
+| `reach.ts` | Brings a paw to a place: a steering wheel, a tool, a table |
+| `scarf.ts` | A knitted scarf that fits the neck of any bear |
 | `ears.ts`, `breathing.ts` | Small life at rest: an ear that flicks, the belly after a run |
 | `shake.ts` | A wet animal shakes the water out of its coat, once, when it stands still. Holds `ears.ts` and `breathing.ts` |
 | `body.ts` | The drawn body as rounded limbs, for things that must go round it |
@@ -96,3 +98,48 @@ The cost of 17 capsule tests per active lock and the actual visual effect must b
 measured on a real GPU, with dry/wet run, swim and climb poses. CPU tests cover
 clearance, embedded roots, sphere end caps and the control hull. PRG-08 owns the
 authored groom; wet-clump cohesion is a separate follow-up.
+
+### PRG-09.03: wet response (DEV)
+
+The active lock pass now derives a bounded extra tip-attraction vector from
+the existing deterministic clump centres and authored cohesion channel.
+It preserves the dry groom, packs the correction in one signed-normalized
+32-bit record per groom root (204,800 bytes for 51,200 roots), transports it
+through the existing bone blend and applies it in proportion to the local
+wetness before the existing outward and capsule constraints. Clump centres
+and roots with zero authored cohesion have no extra attraction. This is
+rest-target cohesion, not pairwise fluid or inter-strand collision; it adds
+no dispatch, per-animal storage or cross-thread writable-state dependency.
+
+The spring transition uses the local wetness: at full wetness the damped
+oscillation rate is 72% of dry and the decay rate changes from 5 to 8 per
+second. The analytic transition is exact for fixed goal and moisture
+during the interval; drying returns continuously to the dry coefficients.
+No measured fibre stiffness is claimed. The WebGL 2 shell fallback and
+the existing authoritative wetness history are unchanged.
+
+Unit witnesses cover the dry baseline, zero elapsed time, step composition,
+fixed-moisture dissipation and bounded cohesion. Actual native compilation,
+matched wet/emergence/drying captures and physical GPU cost remain to be
+verified. Water shedding particles and shake-driven droplet emission remain
+separate integration work with the effects owner.
+
+### PRG-08.03: instanced child fibres (DEV)
+
+The native gameplay lock renderer now draws three separate tapered ribbon
+fibres per posed guide for the primary animal at close range (enter below
+2.5 m, leave at 3.2 m). This is a bounded child-fibre approximation, not
+independently skinned or simulated anatomical roots. Each child has a stable
+signed offset in the posed guide frame and slightly different length; wetness
+reduces separation and compressed loft bounds it. The original central ribbon
+remains the only geometry outside the close band. Set `FUR.fine = false` for
+an A/B comparison. Hysteresis prevents rapid switching, not a seamless blend.
+
+`guide-fibres.ts` replaces duplicated indexed ribbon topology with instanced
+geometry and explicit stable guide IDs. The primary draw can submit 153,600
+ribbon proxies (768,000 triangles) from 51,200 GPU guides, compared to 256,000
+triangles at one ribbon per guide. No extra guide compute dispatch or posed
+storage buffer. The explicit instanced guide ID stream is 204,800 logical bytes
+for the primary animal; actual renderer memory and frame times are unmeasured.
+No claim of photorealism, exact child collision, pixel coverage, native shader
+qualification or hardware performance until matching real captures are inspected.

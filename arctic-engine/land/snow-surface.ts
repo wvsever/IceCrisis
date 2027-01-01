@@ -154,7 +154,8 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
     });
 
     // ---- Crystals ----
-    const spark = float(0).toVar(), bounce = V.negate().reflect(N).toVar(), peak = texture(map, vec2(bounce.x.atan(bounce.z).mul(0.95), 0.37)).level(float(2)).z; PEAKS.assign(snow.oneMinus().mul(smoothstep(-0.015, 0.015, peak.sub(0.5).mul(0.5).add(0.15).sub(bounce.y))));
+    const spark = float(0).toVar(); PEAKS.assign(0);
+    If(snow.lessThan(0.995), () => { const bounce = V.negate().reflect(N).toVar(), peak = texture(map, vec2(bounce.x.atan(bounce.z).mul(0.95), 0.37)).level(float(2)).z; PEAKS.assign(snow.oneMinus().mul(smoothstep(-0.015, 0.015, peak.sub(0.5).mul(0.5).add(0.15).sub(bounce.y)))); });
     If(away.lessThan(70).and(snow.greaterThan(0.1)), () => {
       const H = normalize(now.add(V)).toVar(), level = log2(max(thin.mul(2.2).add(span.mul(0.25)), 0.007).div(0.007)).toVar(), k = floor(level).toVar();
       for (const n of [0, 1]) {

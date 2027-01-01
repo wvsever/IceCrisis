@@ -6,7 +6,7 @@ import { Coat } from './coat.ts';
 
 const { clamp, damp, lerp } = MathUtils;
 /** Metres in one cycle of each gait, for a bear of size 1. */
-const WALK = 0.42, RUN = 1.24;
+export const WALK = 0.42, RUN = 1.24;
 /** Metres per second, for a bear of size 1, at which it walks and runs in full strides, and swims as hard as it can. */
 const PACE = { walkSpeed: 0.65, runSpeed: 2.4, swimSpeed: 1.6 };
 /** What the engine calls the ways in which a walker moves. */

@@ -7,6 +7,7 @@ import { filmFinish, linearFinish, skyShareOf } from '../../tsl/finish.ts';
 import { airAt, airBetween, forwardScatter, hidden, horizonLight, miePhase, rayleighPhase, skyScatter, throughAir } from '../../tsl/haze.ts';
 import { diffuseBounceVisibility } from '../../tsl/indirect.ts';
 import { absorptionTransmission, extinctionTransmission, fresnelSchlick, iceTransmission } from '../../tsl/optics.ts';
+import { snowResponse } from '../../tsl/snow.ts';
 import { shared, sharedList } from '../../tsl/uniforms.ts';
 import { makeSea, seaAt } from '../../sim/sea.ts';
 import { LongWaves } from '../../water/long-waves.ts';
@@ -35,6 +36,13 @@ const CASES: Case[] = [
   { name: 'LongWaves', node: (v) => three(SWELL.at(v.xy.mul(80).sub(40))), plain: (v) => swellOf(v[0] * 80 - 40, v[1] * 80 - 40), off: 1e-4 },
   { name: 'fresnelSchlick', node: (v) => one(fresnelSchlick(v.x.mul(1.4).sub(0.2), v.y.mul(0.2))), plain: (v) => [P.fresnel(v[0] * 1.4 - 0.2, v[1] * 0.2)] },
   { name: 'absorptionTransmission', node: (v) => three(absorptionTransmission(vec3(...LOST), v.x.mul(30).sub(1))), plain: (v) => LOST.map((l) => P.left(l, v[0] * 30 - 1)) },
+  { name: 'snowResponse', node: (v) => { const s = snowResponse(v.x.mul(1.4).sub(0.2), v.y.mul(1.4).sub(0.2), v.z.mul(1.4).sub(0.2)); return vec4(s.albedoScale, s.roughness, s.dryAlbedoScale, s.wetAlbedoScale); }, plain: (v) => {
+    const clamp = (x: number) => Math.min(1, Math.max(0, x * 1.4 - 0.2));
+    const [c, w, f] = [clamp(v[0]), clamp(v[1]), clamp(v[2])];
+    const dry = 1 - 0.05 * c!, wet = 1 - 0.35 * w!;
+    const rough = P.mix(P.mix(0.92, 0.65, c!), 0.38, w!);
+    return [dry * wet, P.mix(rough, 0.24, f! * (1 - w!) * 0.8), dry, wet];
+  } },
   { name: 'iceTransmission', node: (v) => three(iceTransmission(v.x.mul(12).sub(1), v.y.mul(0.8).sub(0.1))), plain: (v) => [0.28, 0.05, 0.01].map((k) => P.left(k, v[0] * 12 - 1) * P.left(v[1] * 0.8 - 0.1, v[0] * 12 - 1)) },
   { name: 'extinctionTransmission', node: (v) => one(extinctionTransmission(v.y.mul(0.1), v.x.mul(300))), plain: (v) => [P.left(v[1] * 0.1, v[0] * 300)] },
   { name: 'diffuseBounceVisibility', node: (v) => three(diffuseBounceVisibility(v.w.mul(1.4).sub(0.2), v.xyz.mul(1.4).sub(0.2))), plain: (v) => v.slice(0, 3).map((tone) => P.diffuseBounce(v[3] * 1.4 - 0.2, tone * 1.4 - 0.2)) },

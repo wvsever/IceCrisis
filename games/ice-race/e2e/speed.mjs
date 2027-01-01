@@ -142,10 +142,13 @@ async function measureRace(browser, url, run, more) {
   const state = await check(page); run.graphics ??= state;
   run.race = { fps: Math.round((intervals.length * 10_000) / intervals.reduce((a, b) => a + b, 0)) / 10, interval: spread(intervals), over20: slower(20), over33: slower(33.4), over50: slower(50), long, cpu: spread(raw.log.map((r) => r.cpu)), gpu: spread(raw.log.map((r) => r.gpu)), span: spread(raw.log.map((r) => r.span)), ratioAtStart: raw.before, ratio: ratios.at(-1)?.ratio, ratios, canvas: state.canvas, away: state.away, visibility: state.visibility, focus: state.focus, boats: raw.boats, progress: raw.progress };
   // What each pass cost the card in an average frame, the dearest first. Averages, as not every pass comes in every frame.
-  const timed = raw.log.filter((r) => r.parts), parts = {}; for (const r of timed) for (const [k, v] of Object.entries(r.parts)) parts[k] = (parts[k] ?? 0) + v / timed.length;
-  run.race.parts = Object.entries(parts).sort((a, b) => b[1] - a[1]).map(([name, v]) => ({ name: name.replace(/_(\d+)$/, (all, id) => (raw.names[id] ? `${all} (${raw.names[id]})` : all)), ms: Math.round(v * 1000) / 1000 }));
+  const timed = raw.log.filter((r) => r.parts), named = (name) => name.replace(/_(\d+)\b/g, (all, id) => (raw.names[id] ? `${all} (${raw.names[id]})` : all));
+  const mean = (what) => { const sum = {}; for (const r of timed) for (const [k, v] of Object.entries(r[what])) sum[k] = (sum[k] ?? 0) + v / timed.length; return Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([name, v]) => ({ name: named(name), ms: Math.round(v * 1000) / 1000 })); };
+  // `gaps`: the time between the end of one pass and the start of the next, in which the card does what belongs to no pass, or waits.
+  run.race.parts = mean('parts'); run.race.gaps = mean('gaps');
   const r = run.race; console.log(`   race                 ${r.fps} fps  interval ${ms(r.interval?.p50)} p99 ${ms(r.interval?.p99)}  ${r.over33} frames over 33 ms  card ${ms(r.gpu?.p50)}  drawn at ${Math.round(r.ratio * 100)}%`);
   for (const { name, ms: v } of r.parts.slice(0, o.split ? 45 : 20)) console.log(`     ${ms(v)}  ${name}`);
+  if (r.gaps.length) console.log('     between the passes'); for (const { name, ms: v } of r.gaps.slice(0, 8)) console.log(`     ${ms(v)}  ${name}`);
   run.graphics.errors.push(...state.errors); await page.close();
 }
 const ms = (v) => (v === undefined || v === null ? '      -' : v.toFixed(2).padStart(7));

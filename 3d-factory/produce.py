@@ -18,7 +18,9 @@ from factory_paths import ROOT as REPOSITORY
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = json.loads((HERE / "manifest.json").read_text())
-SPECS = {a["id"]: a for a in MANIFEST["assets"]}
+# The pickup is made by producer/vehicle.py with NumPy alone, without the Blender worker, and producer/test_vehicle.py checks it.
+OWN_SCRIPT = frozenset({"arctic-pickup"})
+SPECS = {a["id"]: a for a in MANIFEST["assets"] if a["id"] not in OWN_SCRIPT}
 BLENDER = "4.5.14"
 VALIDATE = """
 const fs=require('fs'),v=require('./validate.cjs'),[dir,id]=process.argv.slice(1);

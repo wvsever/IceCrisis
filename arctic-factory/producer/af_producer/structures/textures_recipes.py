@@ -8,7 +8,8 @@ import numpy as np
 from ..materials_noise import blur, cellular, fbm, gradient, hash_grid, mix, per_cell, smoothstep, soften
 
 CELLS = {"painted-boards": (1, 28), "timber": (1, 26), "painted-steel": (2, 3), "corrugated": (4, 2), "concrete": (2, 3),
-         "roofing": (1, 4), "masonry": (0, 0), "metal": (0, 0), "moulded": (0, 0)}
+         "roofing": (1, 4), "masonry": (0, 0), "metal": (0, 0), "moulded": (0, 0),
+         "brick": (0, 0), "solar": (0, 0), "foliage": (0, 0)}
 
 
 class Grid:
@@ -297,5 +298,47 @@ def moulded(g):
     return albedo, height, .42 + .13 * film + .16 * scratch + .02 * mottle, .4, None
 
 
+def brick(g):
+    """Painted facing brick, 21 by 5.5 cm with a centimetre of mortar, in stretcher bond."""
+    nx, ny = 18, 60
+    wu, wv = g.u + .0006 * g.fbm(60, 60, 910, 2), g.v + .0004 * g.fbm(60, 60, 911, 2)
+    y = wv * ny; row = np.floor(y).astype(np.int32) % ny; f = y - np.floor(y)
+    x = wu * nx + .5 * (row % 2) + .06 * (g.hash(1, ny, 912)[:, 0][row] - .5); col = np.floor(x).astype(np.int32) % nx; e = x - np.floor(x)
+    near = np.minimum(np.minimum(e, 1 - e) * g.tile / nx, np.minimum(f, 1 - f) * g.tile / ny)      # metres to the middle of a joint
+    pick = lambda salt: g.hash(nx, ny, salt)[row, col]
+    face = smoothstep(.0035, max(.0075, .0035 + 1.5 * g.texel), near + .0012 * g.fbm(90, 90, 913, 2))
+    rough, fine, broad = g.fbm(70, 90, 914, 3, .65), g.grain(), g.fbm(5, 5, 915, 4, .6)
+    dent = smoothstep(.35, .6, g.fbm(80, 110, 916, 2)) * (pick(917) < .5)
+    height = face * (.0085 + .0022 * (pick(918) - .5) + .0011 * rough - .0016 * dent) + .0006 * fine
+    albedo = _fill(g, .60, .60, .60) * (1 + .46 * (pick(919) - .5) + .16 * broad + .13 * rough + .05 * fine - .2 * dent)[..., None]
+    lime = _runs(np.float32(smoothstep(.42, .6, g.fbm(30, 22, 920, 3)) * (1 - face)), .16 / g.texel)      # salts that the wall has sweated out
+    albedo = _blend(albedo, _rgb(.74, .74, .73), .30 * lime)
+    albedo *= (1 - .42 * (1 - face))[..., None]
+    return albedo, height, .74 + .09 * rough + .08 * (1 - face), 1.1, None
+
+
+def solar(g):
+    """Dark cells under glass with silver fingers between them."""
+    n = 24; cu, cv = g.u * n, g.v * n; i, j = np.floor(cu).astype(int) % n, np.floor(cv).astype(int) % n
+    du, dv = _round(cu) / n * g.tile, _round(cv) / n * g.tile
+    gap = np.maximum(g.line(du, .004), g.line(dv, .004)); bus = g.line(_round(cu * 3 + .5) / (3 * n) * g.tile, .0016)
+    tone = g.hash(n, n, 930)[j, i]; film = smoothstep(-.1, .6, g.fbm(7, 9, 931, 4, .6)); fine = g.grain()
+    albedo = _fill(g, .060, .078, .120) * (1 + .34 * (tone - .5) + .05 * fine)[..., None]
+    albedo = _blend(albedo, _rgb(.30, .32, .34), .55 * np.maximum(gap, .5 * bus))
+    albedo = _blend(albedo, _rgb(.22, .22, .21), .16 * film)
+    return albedo, .00015 * g.fbm(20, 20, 932, 2) + .00002 * fine, .13 + .16 * film, .1, None
+
+
+def foliage(g):
+    """Overlapping needles and leaf edges: light ribs over dark depth, drawn along U."""
+    rib = np.zeros(g.u.shape, np.float32)
+    for salt, a, b in ((940, 3, 1), (941, 3, -1), (942, 1, 0)):
+        rib = np.maximum(rib, smoothstep(-.05, .5, gradient(a * g.u + b * g.v, 3 * g.v - b * g.u, 34, 210, g.seed, salt)))
+    clump, fine = g.fbm(22, 26, 943, 4, .6), g.grain()
+    albedo = _fill(g, .46, .46, .46) * (.42 + .75 * rib + .22 * clump + .07 * fine)[..., None]
+    return albedo, .0045 * rib + .004 * clump, .74 + .08 * clump, 1.4, None
+
+
 RECIPES = {"painted-boards": painted_boards, "timber": timber, "painted-steel": painted_steel, "corrugated": corrugated,
-           "concrete": concrete, "roofing": roofing, "masonry": masonry, "metal": metal, "moulded": moulded}
+           "concrete": concrete, "roofing": roofing, "masonry": masonry, "metal": metal, "moulded": moulded,
+           "brick": brick, "solar": solar, "foliage": foliage}

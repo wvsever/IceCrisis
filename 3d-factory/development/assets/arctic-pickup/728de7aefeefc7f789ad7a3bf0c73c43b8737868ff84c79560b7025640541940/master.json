@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "arctic-pickup",
+  "storage": "shared project files",
+  "note": "3d-factory/producer/vehicle.py makes this model. The master holds the same shapes for editing by hand: the registered file, opened in Blender and saved. Blender leaves out faces without a surface, 96 on the wheel and 28 on its simpler shape.",
+  "origin": {
+    "tool": "Blender 4.5.14",
+    "runtime": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/arctic-pickup.glb",
+    "saved": "2027-01-01"
+  },
+  "files": [
+    {
+      "role": "master",
+      "path": "3d-factory/arctic-pickup/728de7ae/master.blend",
+      "bytes": 947872,
+      "sha256": "657075b616b0bcb805bcf8b6cb38e22ddbb1cf1607387ed86676632545e25add"
+    }
+  ]
+}
