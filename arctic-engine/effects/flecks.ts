@@ -3,7 +3,7 @@ import { BufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, Vector3, type 
 import { atomicAdd, atomicStore, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, Fn, If, instancedArray, instanceIndex, length, max, mix, positionGeometry, select, storage, uint, uniform, varyingProperty, vec2, vec4, viewportSize } from 'three/tsl';
 import { IndirectStorageBufferAttribute, NodeMaterial, type ComputeNode, type Node, type WebGPURenderer } from 'three/webgpu';
 
-export type F = Node<'float'>; export type V2 = Node<'vec2'>; export type V3 = Node<'vec3'>;
+export type F = Node<'float'>; export type V2 = Node<'vec2'>; export type V3 = Node<'vec3'>; export type V4 = Node<'vec4'>; export type N = Node<'uint'>;
 export const index = instanceIndex.toFloat() as unknown as F;
 /** `run` is the way it goes while the shutter is open, `wide` its width in metres, `alpha` how much it hides. Colours are finished ones. */
 export interface Fleck { at: V3; run: V3; wide: F; colour: V3; alpha: F }
@@ -32,43 +32,59 @@ export function flecks(count: number, order: number, make: () => Fleck): Flecks 
 
 /** Where the picture is taken from: the place of the eye, and from a place in the world to one in the picture. */
 export interface Lens { eye: V3; clip(p: V3): Node<'vec4'> }
-const CAMERA: Lens = { eye: cameraPosition as unknown as V3, clip: (p) => cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1))) as unknown as Node<'vec4'> };
+export const CAMERA: Lens = { eye: cameraPosition as unknown as V3, clip: (p) => cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1))) as unknown as Node<'vec4'> };
 /** What can be known of a speck before it is drawn, and then the rest, for those that are. Only `rest` may use the camera of three.js: where the graphics card chooses, there is none yet. */
 export interface Chosen { pick(lens: Lens): Omit<Fleck, 'colour'>; rest(at: V3): { colour: V3; /** Share of it that still shows. */ shows: F } }
 /** An alpha under this can never reach what `flecks` draws. */
 const NOTHING = 0.004;
 
+/** Whether this graphics card can choose for itself what it draws. */
+export const choosesItself = (renderer: WebGPURenderer | null): renderer is WebGPURenderer => (renderer?.backend as { isWebGPUBackend?: boolean } | undefined)?.isWebGPUBackend === true;
+/** Lets the graphics card go over many things once before a picture and count the ones to draw: `draw` then holds that number, for a mesh of squares with six corners in its index. Only for WebGPU. */
+export class Chooser {
+  readonly draw = new IndirectStorageBufferAttribute(new Uint32Array([6, 0, 0, 0, 0]), 1); /** What has to be worked out before. */ readonly first: ComputeNode[] = [];
+  private readonly count: number; private readonly work: ComputeNode[] = []; private readonly most = uniform(0, 'uint'); private readonly eye = uniform(new Vector3()); private readonly view = uniform(new Matrix4());
+  /** The camera of the picture to come. */ readonly lens: Lens = { eye: this.eye as unknown as V3, clip: (p) => this.view.mul(vec4(p, 1)) as unknown as Node<'vec4'> };
+  constructor(count: number) { this.count = this.most.value = count; }
+  /** `look` gets the number of a thing, and calls `keep` once for a place in the list if it is to be drawn. */
+  by(look: (n: N, keep: () => N) => void) {
+    const many = (storage(this.draw as never, 'uint') as unknown as { toAtomic(): { element(n: N): Parameters<typeof atomicAdd>[0] } }).toAtomic().element(uint(1) as unknown as N);
+    this.work.push(Fn(() => { atomicStore(many, uint(0)); })().compute(1).setName('Chosen: none yet'), Fn(() => {
+      If(instanceIndex.lessThan(this.most), () => { look(instanceIndex as unknown as N, () => (atomicAdd(many, uint(1)) as unknown as N).toVar() as unknown as N); });
+    })().compute(this.count).setName('Chosen: count'));
+  }
+  /** How many there are, of which some may show. */
+  set share(n: number) { this.most.value = Math.min(n, this.count); this.work[1]!.count = Math.max(1, this.most.value); }
+  /** Call before the picture, with the camera that it is taken with. */
+  choose(renderer: WebGPURenderer, camera: Camera) {
+    camera.updateMatrixWorld(); this.eye.value.setFromMatrixPosition(camera.matrixWorld); this.view.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    renderer.compute([...this.first, ...this.work]);
+  }
+  dispose() { for (const w of [...this.first, ...this.work]) w.dispose(); }
+}
+
 /**
  * Specks of which most are out of the picture or too faint. On WebGPU each is worked out once, and only those that show are drawn, where a plain `flecks` works out all of them
- * four times, once for each corner. Call `choose` before the picture, with the camera that it is taken with. Without WebGPU it is a plain `flecks`.
+ * four times, once for each corner. Call `choose` of its chooser before the picture. Without WebGPU it is a plain `flecks`.
  */
 export class ChosenFlecks {
-  readonly mesh: Flecks; private readonly count: number; private readonly work: ComputeNode[] = []; private readonly most = uniform(0, 'uint'); private readonly eye = uniform(new Vector3()); private readonly view = uniform(new Matrix4()); private readonly releases: (() => void)[] = [];
+  readonly mesh: Flecks; readonly chooser: Chooser | null = null; private readonly count: number;
   constructor(renderer: WebGPURenderer | null, count: number, order: number, { pick, rest }: Chosen) {
     this.count = count;
-    if (!(renderer?.backend as { isWebGPUBackend?: boolean } | undefined)?.isWebGPUBackend) { this.mesh = flecks(count, order, () => { const s = pick(CAMERA), at = s.at.toVar() as unknown as V3, { colour, shows } = rest(at); return { ...s, at, colour, alpha: s.alpha.mul(shows).min(1) as unknown as F }; }); return; }
+    if (!choosesItself(renderer)) { this.mesh = flecks(count, order, () => { const s = pick(CAMERA), at = s.at.toVar() as unknown as V3, { colour, shows } = rest(at); return { ...s, at, colour, alpha: s.alpha.mul(shows).min(1) as unknown as F }; }); return; }
     // Place and width; way and alpha.
-    const A = instancedArray(count, 'vec4'), B = instancedArray(count, 'vec4'), draw = new IndirectStorageBufferAttribute(new Uint32Array([6, 0, 0, 0, 0]), 1);
-    const many = (storage(draw as never, 'uint') as unknown as { toAtomic(): { element(n: Node<'uint'>): Parameters<typeof atomicAdd>[0] } }).toAtomic().element(uint(1) as unknown as Node<'uint'>), lens: Lens = { eye: this.eye as unknown as V3, clip: (p) => this.view.mul(vec4(p, 1)) as unknown as Node<'vec4'> };
-    this.work.push(Fn(() => { atomicStore(many, uint(0)); })().compute(1).setName('Flecks: none yet'), Fn(() => {
-      If(instanceIndex.lessThan(this.most), () => {
-        const { at, run, wide, alpha } = pick(lens), shown = alpha.toVar();
-        If(shown.greaterThan(NOTHING), () => { const slot = (atomicAdd(many, uint(1)) as unknown as Node<'uint'>).toVar(); A.element(slot).assign(vec4(at, wide)); B.element(slot).assign(vec4(run, shown)); });
-      });
-    })().compute(count).setName('Flecks: choose'));
+    const A = instancedArray(count, 'vec4'), B = instancedArray(count, 'vec4'), chooser = this.chooser = new Chooser(count);
+    chooser.by((_, keep) => {
+      const { at, run, wide, alpha } = pick(chooser.lens), shown = alpha.toVar();
+      If(shown.greaterThan(NOTHING), () => { const slot = keep(); A.element(slot).assign(vec4(at, wide)); B.element(slot).assign(vec4(run, shown)); });
+    });
     this.mesh = flecks(count, order, () => {
       const a = A.element(instanceIndex).toVar(), b = B.element(instanceIndex).toVar(), at = a.xyz as unknown as V3, { colour, shows } = rest(at);
       return { at, run: b.xyz as unknown as V3, wide: a.w as unknown as F, colour, alpha: b.w.mul(shows).min(1) as unknown as F };
     });
-    this.mesh.geometry.setIndirect(draw); this.releases.push(() => { for (const w of this.work) w.dispose(); });
-    this.share = count;
+    this.mesh.geometry.setIndirect(chooser.draw);
   }
   /** How many there are, of which some may show. */
-  set share(n: number) { this.most.value = Math.min(n, this.count); if (this.work[1]) this.work[1].count = Math.max(1, this.most.value); else this.mesh.geometry.instanceCount = this.most.value; }
-  choose(renderer: WebGPURenderer, camera: Camera) {
-    if (!this.work.length) return;
-    camera.updateMatrixWorld(); this.eye.value.setFromMatrixPosition(camera.matrixWorld); this.view.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    renderer.compute(this.work);
-  }
-  dispose() { for (const release of this.releases) release(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+  set share(n: number) { if (this.chooser) this.chooser.share = n; else this.mesh.geometry.instanceCount = Math.min(n, this.count); }
+  dispose() { this.chooser?.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }
