@@ -80,13 +80,26 @@ class Composition(unittest.TestCase):
                          {SCENE, c.TERRAIN, c.GLACIER, c.SEAICE, c.MATERIAL, c.LIGHT})
         self.assertEqual(len(closure.load_closure(self.store, SCENE, self.scene["revision"])), 6)
 
-    def test_every_tile_and_the_eight_cameras_are_present(self):
-        self.assertEqual({camera["id"] for camera in self.scene["cameras"]}, contract.REFERENCE_CAMERAS[SCENE])
+    def test_every_tile_and_the_nine_cameras_are_present(self):
+        self.assertEqual({camera["id"] for camera in self.scene["cameras"]}, contract.REFERENCE_CAMERAS[SCENE] | {"fjord-overhead"})
         nodes = {instance["node"] for instance in self.scene["instances"]}
         for asset_id in (c.TERRAIN, c.GLACIER):
             self.assertLessEqual({f"{asset_id}/{part['part']}" for part in self.result[asset_id]["geometry"]["parts"]}, nodes)
         ids = {instance["id"] for instance in self.scene["instances"]}
         self.assertLessEqual({floe["id"] for floe in self.layout["floes"]["explicit"]}, ids)
+
+    def test_overhead_camera_is_near_nadir_and_legacy_layout_still_valid(self):
+        camera = next(c for c in self.layout["cameras"] if c["id"] == "fjord-overhead")
+        dx, dy, dz = (p - t for p, t in zip(camera["position"], camera["target"]))
+        angle = math.degrees(math.atan2(math.hypot(dx, dz), dy))
+        self.assertGreater(angle, 0)  # avoid a degenerate Y-up look-at
+        self.assertLess(angle, 5)
+        legacy = copy.deepcopy(self.layout)
+        legacy["cameras"] = [c for c in legacy["cameras"] if c["id"] != "fjord-overhead"]
+        check_layout(legacy)
+        contract.check_reference_cameras(SCENE, legacy["cameras"])
+        with self.assertRaises(ContractError):
+            contract.check_reference_cameras(SCENE, legacy["cameras"] + [{"id": "unknown-camera"}])
 
     def test_matrix_turns_the_same_way_as_the_producer_convention(self):
         m = c._matrix({"yaw": math.pi / 2, "scale": 2, "x": 5, "z": 7})
@@ -176,7 +189,8 @@ class Composition(unittest.TestCase):
 
     def test_check_passes_on_the_built_triangles(self):
         report = clearance.check_clearance(self.scene, self.layout, self.built)
-        self.assertEqual(len(report["cameras"]), 8)
+        self.assertEqual(len(report["cameras"]), 9)
+        self.assertGreater(report["cameras"]["fjord-overhead"]["aboveGroundMetres"], 1000)
         self.assertGreater(report["channelMinimumDepthMetres"], 5)
 
     def test_check_finds_a_buried_camera_and_a_blocked_channel(self):
