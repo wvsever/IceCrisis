@@ -23,7 +23,7 @@ export class RallyCamera {
     camera.up.set(0, 1, 0);
     if (this.view === 'bonnet') {
       const s = Math.sin(at.yaw), c = Math.cos(at.yaw), up = Math.sin(at.pitch); camera.position.set(at.x + s * 0.35 + sx * 0.3, at.y + 0.74 + up * 0.35 + sy * 0.3, at.z + c * 0.35);
-      aim.set(camera.position.x + s * 10, camera.position.y + up * 10 - 0.9, camera.position.z + c * 10); camera.lookAt(aim); camera.rotateZ(at.roll * 0.8); return;
+      aim.set(camera.position.x + s * 10, camera.position.y + up * 10 - 0.9, camera.position.z + c * 10); camera.lookAt(aim); camera.rotateZ(turn(at.roll) * 0.8); return;
     }
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), back = 5.3 + fast * 1.1, x = at.x - s * back, z = at.z - c * back; camera.position.set(x + sx, Math.max(this.high + 1.42, this.height(x, z) + 0.7) + sy, z);
     aim.set(at.x + s * 5, this.high + 0.45, at.z + c * 5); camera.lookAt(aim);

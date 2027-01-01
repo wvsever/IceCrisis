@@ -21,6 +21,10 @@ const VIEWS = {
   tracks: () => { rally.put(1960, 15); rally.drive(90); rally.look(-9, 3.4, 2.4); },
   ship: () => { rally.put(1500, 24); rally.drive(60); },
   bend: () => { rally.put(3100, 20); rally.drive(130); },
+  // Heaps of ice behind a bend, a car that runs over the signs into one, and one that lies on its roof.
+  heap: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'ice' && o.s > 1000 && Math.abs(o.side) < 11); rally.put(b.s - 26, 16); rally.drive(20); },
+  crash: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'ice' && o.s > 1000 && Math.abs(o.side) < 11), c = rally.run.car; rally.put(b.s - 5, 0); const x = b.x - c.x, z = b.z - c.z, l = Math.hypot(x, z); Object.assign(c, { yaw: Math.atan2(x, z), vx: (x / l) * 15, vz: (z / l) * 15 }); rally.drive(50, { given: { gas: 1 } }); },
+  roof: () => { rally.put(700, 14); Object.assign(rally.run.car, { wr: 6, vy: 3 }); rally.drive(110, { given: {} }); rally.look(5, 3.4, 1.4); },
   finish: () => { rally.put(rally.stage.finish - 190, 26); rally.drive(150); },
 };
 /** Waits for the graphics card first: in software it is far behind. */
