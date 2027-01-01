@@ -11,7 +11,7 @@ Rules:
 - **Masters stay out of Git.** New `.blend` files, archives and capture sets go to the shared project files, with a manifest in the revision folder ([decision 0006](../docs/architecture/decisions/0006-large-files-stay-out-of-git.md)). Committed ones stay.
 - **Identifiers stay.** `polar-bear-cub` is the ID of the adult bear. The PB and FR2 names stay too.
 - The factory imports nothing from a game. It delivers data: an editable master, a GLB, levels of detail, a record with hashes, source and licence.
-- Characters, animals, rigs, clips, fur, skin, eyes and carried objects belong here. Land, ice, shore, buildings, ships and surfaces belong to the [Arctic Factory](../arctic-factory/README.md).
+- Characters, animals, rigs, clips, fur, skin, eyes, carried objects and vehicles that somebody drives belong here. `producer/vehicle.py` needs only Python and NumPy. Land, ice, shore, buildings, ships and surfaces belong to the [Arctic Factory](../arctic-factory/README.md).
 - New characters go through DEV freely, without a record. For something that is to be reviewed, write a [descriptor](../arctic-factory/contracts/README.md#models-and-engine-modules) in `development/assets/<id>/<revision>/`. TST and PRD follow the [lifecycle](../docs/architecture/lifecycle.md).
 - The code in `release/`, for claims, leases, receipts and publication, is dormant. Do not extend, modernise or require it for DEV work.
 - Use the pinned Blender version. Keep original renders in full size, and say what was measured, what was looked at and what was not.

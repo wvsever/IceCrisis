@@ -6,6 +6,8 @@ import { loadScenePackage } from './loader.js';
 import { chooseLevel, distanceToBox, summarizeLods } from './lod.js';
 import { createNoiseTexture } from './noise.js';
 
+const LARGEST = 80; // metres: anything wider is land, not an object
+function still(mesh, matrix, casts) { mesh.matrixAutoUpdate = false; mesh.matrix.copy(matrix); mesh.receiveShadow = true; mesh.castShadow = casts; return mesh; }
 const FLOATING = /\/(floe|raft|brash|growler|iceberg)_/;
 
 /**
@@ -13,11 +15,13 @@ const FLOATING = /\/(floe|raft|brash|growler|iceberg)_/;
  * It is moved and never turned: snow and rock are made by place in the world.
  * keep(kind, x, z, radius): whether floating ice may stand there, in the coordinates of the game. The game knows where a bear could take it for real ice.
  * eyes: places [x, y, z] where players look from; the nearest one decides the level of detail. `scale` > 1 makes everything coarser sooner.
+ * pieces: ids of instances that the game wants to hide, show or copy. They are not merged with the rest; `pieces` of the result maps each id to its own group.
+ * shadows: metres from the eyes within which objects such as houses, trees and fences cast shadows; 0 for none. Land never does.
  * Every byte is checked before use; anything missing, wrong or not DEV throws a PackageError.
  */
-export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]], scale = 1, anisotropy = 8 }) {
+export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]], scale = 1, anisotropy = 8, pieces = [], shadows = 0 }) {
   const pkg = await loadScenePackage(base), offset = [-at[0], -at[1]];
-  const owned = { textures: [], geometries: new Set(), materials: null }, root = new Group(), choices = [], uses = new Map(), left = [];
+  const owned = { textures: [], geometries: new Set(), materials: null }, root = new Group(), choices = [], uses = new Map(), left = [], apart = new Map(pieces.map(id => [id, null]));
   const dispose = () => {
     root.removeFromParent();
     root.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
@@ -44,18 +48,24 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
       const distance = scale * Math.min(...eyes.map(e => distanceToBox(e, box.min.toArray(), box.max.toArray())));
       const { lod } = chooseLevel(instance.lodPolicy, [...levels].map(([n, l]) => ({ lod: n, geometricErrorMetres: l.error * matrix.getMaxScaleOnAxis() })), { distance, verticalFovDegrees: 58, viewportHeight: 1080 });
       choices.push({ node: instance.node, lod });
+      const casts = !kind && distance < shadows * scale && Math.max(box.max.x - box.min.x, box.max.z - box.min.z) < LARGEST;
+      if (apart.has(instance.id)) {
+        const piece = new Group(); piece.name = instance.id; matrix.decompose(piece.position, piece.quaternion, piece.scale);
+        for (const source of levels.get(lod).meshes) piece.add(still(new Mesh(source.geometry, source.material), source.matrixWorld, casts));
+        apart.set(instance.id, piece); root.add(piece); continue;
+      }
       for (const source of levels.get(lod).meshes) {
-        if (!uses.has(source)) uses.set(source, []);
-        uses.get(source).push(new Matrix4().multiplyMatrices(matrix, source.matrixWorld));
+        if (!uses.has(source)) uses.set(source, [[], []]);
+        uses.get(source)[+casts].push(new Matrix4().multiplyMatrices(matrix, source.matrixWorld));
       }
     }
-    for (const [source, matrices] of uses) {
-      const mesh = matrices.length === 1 ? new Mesh(source.geometry, source.material) : new InstancedMesh(source.geometry, source.material, matrices.length);
-      if (mesh.isInstancedMesh) matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
-      else { mesh.matrixAutoUpdate = false; mesh.matrix.copy(matrices[0]); }
-      mesh.receiveShadow = true;
-      root.add(mesh);
-    }
-    return { root, dispose, receipt: { ...pkg.receipt, at, lods: summarizeLods(choices), leftOut: left.length } };
+    for (const [id, piece] of apart) if (!piece) throw new Error(`The scene has no instance ${id}`);
+    for (const [source, both] of uses) both.forEach((matrices, casts) => {
+      if (!matrices.length) return;
+      if (matrices.length === 1) { root.add(still(new Mesh(source.geometry, source.material), matrices[0], !!casts)); return; }
+      const mesh = new InstancedMesh(source.geometry, source.material, matrices.length);
+      matrices.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.receiveShadow = true; mesh.castShadow = !!casts; root.add(mesh);
+    });
+    return { root, pieces: apart, dispose, receipt: { ...pkg.receipt, at, lods: summarizeLods(choices), leftOut: left.length } };
   } catch (e) { dispose(); throw e; }
 }

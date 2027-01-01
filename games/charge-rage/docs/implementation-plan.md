@@ -1,5 +1,7 @@
 # Implementation plan
 
+State on 1 January 2027: CR-01 to CR-06 have a first version. Of CR-07 the replay and its validation exist, without a leaderboard. CR-08 (Keystone) has not begun. CR-09, a playtest by somebody else and on a real graphics card, is open. The pickup came from the 3D Factory and not, as planned below, from the Arctic Factory.
+
 Independent DEV workstreams, with each agent reading root/scoped instructions and checking existing implementations first.
 
 | ID | Owner scope | Deliverable |
@@ -16,4 +18,4 @@ Independent DEV workstreams, with each agent reading root/scoped instructions an
 
 CR-01–04 can progress in parallel with explicit interfaces; CR-05 uses CR-01/04; CR-06 integrates factory and gameplay outputs; CR-07 depends on scoring contract; CR-08 on authorized integration; CR-09 checks integrated revisions. Avoid overlapping shared files and duplicate implementations.
 
-Initial acceptance: game starts; keyboard controls work; player completes a valid donut; eligible charger destruction scores once; all-target bonus works; score replay validates; restart clears targets; actual native WebGPU backend and original captures are recorded when available. Run affected local checks and follow root development-first merge policy. No runtime tests exist for this documentation scaffold.
+Initial acceptance: game starts; keyboard controls work; player completes a valid donut; eligible charger destruction scores once; all-target bonus works; score replay validates; restart clears targets; actual native WebGPU backend and original captures are recorded when available. Run affected local checks and follow root development-first merge policy.

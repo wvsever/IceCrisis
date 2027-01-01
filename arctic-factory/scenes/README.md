@@ -6,6 +6,7 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 | --- | --- |
 | AF-LANDSCAPE-001.layout.json | Tiles, floes, eight cameras, three lighting profiles, LOD policies, clearance anchors |
 | AF-LANDSCAPE-002.layout.json | The same fjord with a settlement, harbour, ships and platforms; seven cameras and an afternoon light |
+| AF-LANDSCAPE-006.layout.json | The head office with its car park on the frozen fjord, for Charge Rage; seven cameras |
 | preview_structures.py | Renders single structure parts on a review islet |
 | layout.schema.json | Structure of a layout. Unknown keys are refused. |
 | af_scenes/ | Validation, composition and clearance check. Standard library only, except `check`, which needs NumPy |
