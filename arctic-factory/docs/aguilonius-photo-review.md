@@ -42,3 +42,14 @@ Both #1228 and #1229 were merged, but #1229 targeted the earlier topic branch af
 - Cap the drift height around the three basement windows to 8 cm, with a blended transition to the surrounding snow bank; preserve the snow scene and garage keep-out. Expose a reusable optional drift-height limit without changing callers that omit it.
 - Match the first lower window shutter orientation to the supplied parking facade. All dimensions remain estimates.
 - Add a clearance test against both the limit and the existing drift producer at LOD0/1. Keep all existing tests and exact-head five-angle capture. New candidate appearance and tests are not yet verified.
+
+## Fifth and sixth review — basement, hedges and roof trim
+
+Both #1232 and #1233 merged directly to main. Main revision `2ba048802a75f3a54c83db3bb804155428899669` contains the recessed arches, cellar drift cap and hedge coverage generator. Both PRs passed their producer and full landscape capture checks.
+
+- Basement: [run 53186280945](https://github.com/wvsever/IceCrisis/actions/runs/53186280945), artifact 18420354539, scene revision `r-19407d8316edadeb9105411687ae2995`, exact head `41fd6a7eff3277c801301a1d88b8ec6f9c20ba1f`, ZIP SHA-256 `0999a98640d5ae0a958a08547f3ecb9bf8243e5988d6bf7461625598b47d1f71`.
+- Hedges: [run 53186123798](https://github.com/wvsever/IceCrisis/actions/runs/53186123798), artifact 18420462441, scene revision `r-8d9702c98cd4430ccc4c63d72a8b5cfd`, exact head `dc93f1676090e6e4817f7550c845c12427529b24`, ZIP SHA-256 `3013eaa4d4c3e03b4b567dba56eebfef02590feb69f031505a8393a39471f1e2`.
+
+Both ZIP digests and all ten PNG hashes verified; manifest passed, 1920x1080 actual WebGPU. Inspected contact sheets show more visible basement windows, smoother lower wall and exposed hedge foliage. These are independent PR-head captures, not a combined main render.
+
+Next candidate: the April 2026 street view shows dark eave trim and a conspicuous downpipe near the projecting white gable; the existing model has a gutter and terrace-side pipe but lacks the corresponding street-side rainwater pipe. Add narrow fascia and verge flashing, a bent downpipe with discrete collars and brackets, and a geometry regression test across LODs. Retain all window positions, roof dimensions, scene placements, game logic and collision geometry. The pipe and trim sizes are artistic estimates. Candidate visual evidence and tests remain to be verified; the new exact-head capture will also include both merged improvements.
