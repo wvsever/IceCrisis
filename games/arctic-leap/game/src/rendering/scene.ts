@@ -338,7 +338,10 @@ export class SceneView {
    * `previous` is the bear one tick before `state`, `alpha` the position between the two.
    * Floes and fish are functions of time and need no interpolation.
    */
-  async render(state: GameState, previous: Bear, alpha: number, preview: JumpPrediction | null, camera: PerspectiveCamera, seconds: number, now: number, stride?: number): Promise<void> {
+  async render(state: GameState, previous: Bear, alpha: number, preview: JumpPrediction | null, camera: PerspectiveCamera, seconds: number, now: number, stride?: number, previewView?: DiagnosticView): Promise<void> {
+    if (previewView && (!this.diagnosticView || this.cameraBatch || this.isolation || this.profile.name !== 'daylight' || state.tick !== 0 || !['left', 'face'].includes(previewView)))
+      throw Error('Invalid ordinary preview redraw');
+    const view = previewView ?? this.diagnosticView;
     const time = Math.max(0, state.tick - 1 + alpha) * DT, { bear } = state;
     const at = this.bearPosition(state, previous, alpha), yaw = previous.yaw + wrapAngle(bear.yaw - previous.yaw) * alpha;
 
@@ -352,7 +355,7 @@ export class SceneView {
     // Resolve once, before any camera-dependent LOD, reflections or main rendering.
     // Never feed the corrected pose back into the desired follow camera or simulation.
     let desiredCamera = camera;
-    if (!this.diagnosticView) {
+    if (!view) {
       this.cameraObstacles.update(poses);
       camera = this.cameraObstruction.resolve(camera, at, this.cameraObstacles.boxes, seconds);
     }
@@ -363,7 +366,7 @@ export class SceneView {
     const phase = stride === undefined ? undefined : sampleGroundStride(stride, iceSpeed, alpha);
     this.poseBear(state, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), own, seconds, time, phase);
     // Pose the existing bear first so head/paw landmarks are from this exact frame.
-    const diagnostic = this.diagnosticView ? diagnosticCamera(this.diagnosticView, this.bear, yaw, camera.aspect) : null;
+    const diagnostic = view ? diagnosticCamera(view, this.bear, yaw, camera.aspect) : null;
     if (diagnostic) desiredCamera = camera = diagnostic.camera;
     this.poseFish(state, previous, time, at, yaw, seconds, now);
     const climbing = bear.mode === 'climb', under = climbing || bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model] : null;

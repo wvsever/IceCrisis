@@ -52,7 +52,9 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   if (diagnosticView && (!host.levels || !host.models?.includes('polar-bear-cub')))
     throw Error('Diagnostic camera requires packaged bear geometry');
   const presentation = diagnosticPresentation(diagnosticView, options.diagnosticPresentation?.light,
-    options.diagnosticPresentation?.surface, options.graphicsBackend, options.diagnosticPresentation?.pose, options.diagnosticPresentation?.environment, options.diagnosticPresentation?.cameraBatch, options.diagnosticPresentation?.cameraSequence);
+    options.diagnosticPresentation?.surface, options.graphicsBackend, options.diagnosticPresentation?.pose, options.diagnosticPresentation?.environment, options.diagnosticPresentation?.cameraBatch, options.diagnosticPresentation?.cameraSequence, options.diagnosticPresentation?.previewBatch);
+  if (presentation.previewBatch && (options.light !== 'daylight' || !options.onDebug))
+    throw Error('Preview batching requires explicit daylight debug capture');
   const profile = presentation.light === 'neutral' ? VPT_NEUTRAL : LIGHTS[options.light ?? 'daylight'];
   const seed = options.seed ?? LAUNCH_SEED, course = generateCourse(seed, FLOE_COUNT, isCourseProfile(options.course) ? options.course : undefined), needed: readonly string[] = modelsFor(course);
   const probe: ProbeResult = options.graphicsProbe ? await probeWebGPU(options.graphicsRecoveryProbe) : { status: 'not-requested' };
@@ -367,10 +369,11 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   const preview = () => previewJump(course, state, input.aimYaw, input.aimPitch);
 
   let batchFrozen = false;
+  let redrawPreview: ((view: DiagnosticView) => Promise<void>) | undefined;
   function draw(now: number) {
     if (phase === 'stopped') return;
     frame = requestAnimationFrame(draw);
-    if (presentation.cameraBatch && !presentation.cameraSequence && batchFrozen) return;
+    if ((presentation.cameraBatch || presentation.previewBatch) && !presentation.cameraSequence && batchFrozen) return;
     // The test clock owns progression. Never step or pose over an in-flight
     // camera-only redraw (or any pending sequence submission).
     if (presentation.cameraSequence && gpuFrames.diagnostics().pending !== 0) return;
@@ -415,6 +418,20 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       if (state.tick !== 0) throw Error('Camera batch requires spawn checkpoint');
       batchFrozen = true;
     }
+    if (presentation.previewBatch) {
+      if (state.tick !== 0) throw Error('Preview batch requires spawn checkpoint');
+      batchFrozen = true;
+      const owner = scene, frozenState = structuredClone(state), frozenPrevious = structuredClone(previous),
+        frozenCamera = camera.view.clone(), frozenJump = structuredClone(jump), frozenStride = moments.stride;
+      redrawPreview = async view => {
+        if (scene !== owner || state.tick !== 0) throw Error('Preview batch lost its original scene');
+        // Replay the presentation reset used before the initial game frame;
+        // the ordinary render path recomputes all camera-dependent detail,
+        // scenery, shadows and reflection passes. No simulation/input advance.
+        owner.reset();
+        await owner.render(frozenState, frozenPrevious, alpha, frozenJump, frozenCamera.clone(), frameSeconds, now, frozenStride, view);
+      };
+    }
     gpuFrames.draw(() => scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride));
     if (phase === 'playing') sound.follow({ ...scene.seen, time: state.tick * DT });
   }
@@ -423,15 +440,18 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   // command. No arbitrary transform, pose mutation, simulation step or GPU bypass.
   const selectDiagnosticView = (view: DiagnosticView, expectedTick?: number) => {
     const tick = expectedTick ?? (presentation.cameraSequence ? -1 : 0);
-    if (!presentation.cameraBatch || (!presentation.cameraSequence && (!batchFrozen || tick !== 0)) ||
+    if ((!presentation.cameraBatch && !presentation.previewBatch) || (!presentation.cameraSequence && (!batchFrozen || tick !== 0)) ||
         !isDiagnosticView(view) || !Number.isSafeInteger(tick) || tick < 0 || state.tick !== tick ||
         scene.cameraReport()?.latest?.tick !== tick || isStopped() ||
         scene.graphics.diagnostics.phase !== 'ready' || gpuFailure || lastDeviceLoss ||
         gpuFrames.diagnostics().pending !== 0)
       throw Error('Camera batch is not ready for an exclusive checkpoint redraw');
-    if (!gpuFrames.draw(() => scene.redrawDiagnosticCamera(view, tick))) throw Error('Camera batch submission rejected');
+    if (presentation.previewBatch && (!redrawPreview || !['left', 'face'].includes(view)))
+      throw Error('Unsupported ordinary preview redraw');
+    if (!gpuFrames.draw(() => presentation.previewBatch ? redrawPreview!(view) : scene.redrawDiagnosticCamera(view, tick)))
+      throw Error('Camera batch submission rejected');
   };
-  options.onDebug?.({ ...(startupTiming ? { startupTiming: () => startupTiming.report() } : {}), ...(presentation.cameraBatch ? { selectDiagnosticView } : {}), graphics: () => ({ ...scene.graphics.diagnostics, probe, startup: { ...startup }, gpuFramesCompleted: gpuFrames.completed, gpuFailure, gpuStage: gpuFrames.completed ? 'ready' as const : 'initial-frame' as const, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames, recovery: recovery.diagnostics(), lastDeviceLoss, recoveryCleanupFailure }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }), renderedCamera: () => scene.cameraReport(), bearLighting: () => scene.bearLightingReport(), bearAnimation: () => scene.animationReport(), bearProvenance: () => scene.bearProvenanceReport() });
+  options.onDebug?.({ ...(startupTiming ? { startupTiming: () => startupTiming.report() } : {}), ...(presentation.cameraBatch || presentation.previewBatch ? { selectDiagnosticView } : {}), graphics: () => ({ ...scene.graphics.diagnostics, probe, startup: { ...startup }, gpuFramesCompleted: gpuFrames.completed, gpuFailure, gpuStage: gpuFrames.completed ? 'ready' as const : 'initial-frame' as const, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames, recovery: recovery.diagnostics(), lastDeviceLoss, recoveryCleanupFailure }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }), renderedCamera: () => scene.cameraReport(), bearLighting: () => scene.bearLightingReport(), bearAnimation: () => scene.animationReport(), bearProvenance: () => scene.bearProvenanceReport() });
   input.activate();
   sound.resume();
   // The player may have switched away while the game was loading.
