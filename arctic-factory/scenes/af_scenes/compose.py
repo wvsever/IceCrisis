@@ -122,7 +122,7 @@ def place_floes(layout: dict[str, Any], seaice: BuiltAsset, terrain_meta: dict[s
     for floe in placed:
         gap = abs(floe["x"] - axis(floe["z"])) - floe["r"]
         # The table is interpolated at 100 m steps; the producer itself keeps the exact distance.
-        if gap < half - (0 if floe["explicit"] else 1):
+        if half and gap < half - (0 if floe["explicit"] else 1):           # 0: no boats in this scene
             raise ContractError(f"{floe['id']}: reaches {half - gap:.1f} m into the clear channel")
     return placed
 

@@ -262,7 +262,7 @@ def clips(bones):
                     hiproll=.03 * np.cos(tau * (t - .15)), chest=.05 + .185 * gather, ribs=.05 * np.cos(tau * (t - .47)), ribroll=.03 * np.cos(tau * (t - .7)),
                     shrugL=.014 * np.cos(tau * (t - .62)), shrugR=.014 * np.cos(tau * (t - .71)),
                     neck=.36 + .10 * np.cos(tau * (t - .30)) - .10 * gather, head=-.29 - .085 * np.cos(tau * (t - .36)) - .03 * gather,
-                    turn=.03 * np.cos(tau * (t - .5)), jaw=.05 + .03 * np.cos(tau * (t - .1)), earL=-.35 + .09 * np.cos(tau * (t - .15)),
+                    turn=.03 * np.cos(tau * (t - .5)), jaw=.020 + .018 * np.cos(tau * (t - .1)), earL=-.35 + .09 * np.cos(tau * (t - .15)),
                     earR=-.35 + .09 * np.cos(tau * (t - .2)), tail=-.15 + .25 * np.cos(tau * (t - .08)), **limbs)
 
     crouch = act(14, stand, CROUCH,
