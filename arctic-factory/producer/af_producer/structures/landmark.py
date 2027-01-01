@@ -217,7 +217,7 @@ def office(k):
         X, Z = np.meshgrid(np.linspace(-HALF + .1, HALF - .1, (60, 14)[d]), np.linspace(NEAR, -BACK + .1, (22, 5)[d]))
         lie = .10 + .30 * noise(k, "ter", X / 2.6 + 50, Z / 2.1 + 50) + .05 * noise(k, "ter2", X / .5 + 50, Z / .5 + 50) + .35 * smooth(NEAR - 1.6, NEAR, Z)
         dug_out = np.hypot(np.maximum(np.maximum(-6.0 - X, X - 3.1), 0), np.maximum(np.maximum(-7.2 - Z, Z + 2.6), 0)); lie = .025 + .01 * noise(k, "swept", X / .4 + 50, Z / .4 + 50) + (lie + .22 * np.exp(-((dug_out - .75) / .35) ** 2)) * smooth(.05, .7, dug_out)      # shovelled where somebody cooks, with what came off it round the edge
-        k.grid(np.stack([X, TERRACE + lie, Z], -1)[::-1], SNOW, FLOWN, .1, crease=80)
+        k.grid(np.stack([X, TERRACE + lie, Z], -1), SNOW, FLOWN, .1, crease=80)
         k.icicles((-HALF, TERRACE - .02, -BACK - .12), (HALF, TERRACE - .02, -BACK - .12), .42, "eave", .12, .55)
         x, z = TABLE
         for i in range(5):                                               # a work table of planks, in use

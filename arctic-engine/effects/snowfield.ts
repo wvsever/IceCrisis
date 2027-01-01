@@ -10,6 +10,7 @@ export interface Snowfield {
   /** Towards the sun, one long. It stands still. */ readonly sun: { readonly x: number; readonly y: number; readonly z: number };
   /** Where the wind blows to, one long, and its speed two metres over the ground. */ readonly wind: { readonly x: number; readonly z: number; readonly speed: number };
   /** Turns light into what the picture shows, and puts the air before something that is ready to be shown. */ shown(light: Vec3): Vec3; hazed(shown: Vec3): Vec3;
+  /** Times the light of a clear day, for snow in the air at other times. 1 when nothing is said. */ readonly bright?: Float | number;
 }
 /** How much sun gets to a height over a place that was read from the map. */
 export const sunny = (land: Vec4, y: Float) => smoothstep(-0.7, 0.35, y.sub(land.y)) as unknown as Float;

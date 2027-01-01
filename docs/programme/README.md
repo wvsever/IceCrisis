@@ -6,6 +6,7 @@ One page for the state of the refactoring: which work there is, who owns which f
 
 - [Pre-refactoring inventory](inventory.md): historical implementations, duplicates and imports between games
 - [Registers](registers.md): contracts, compatibility, technical debt, regressions, risks, questions for the owner
+- [PRG-01–16 rendering navigation](photorealistic-rendering.md): shared rendering ownership, existing implementations and evidence boundaries
 - [PERF-06 performance register](reports/PERF-06.md): independent DEV execution performance, measurements and evidence limitations
 
 ## Workstreams
@@ -120,7 +121,7 @@ Their numbers stay valid for what they started. New work in this programme uses 
 
 | Numbers | Where it goes on |
 |---|---|
-| GPU-01 to 10, WG-01 to 10, VQ-01 to 14, AR-01 to 14 | Merged. General parts go to AE-02 to AE-10; open acceptance to INT-01; faults of Arctic Leap to GM-01 |
+| GPU-01 to 10, WG-01 to 10, VQ-01 to 14, AR-01 to 14 | Historical implementation and evidence; shared foundations are in AE-02 to AE-10. Continue photorealistic rendering through [PRG-01–16](photorealistic-rendering.md), game-specific faults through GM-01, and independent integration through INT-01/PRG-16 |
 | PB-01 to 12, FR2-01 to 12 | Go on in the 3D Factory's development lane. AE-06 owns fur in the engine, they own the model |
 | VPT-01A to L | AE-10 for tools, AF-R05 for remote captures |
 | REF-01 to 08 | AF-R05 |

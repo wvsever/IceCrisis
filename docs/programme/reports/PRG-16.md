@@ -1,6 +1,6 @@
 # PRG-16 — Independent photographic rendering integration review
 
-**State, 2027-01-01.** DEV, second independent workstream review; three historical originals inspected, current-head integrated capture requested but not verified; physical GPU performance unverified. No release, PRD promotion or merge approval gate. Reviewer did not implement the rendering modules assessed here; same repository account, not a separate security identity.
+**State, 2027-01-01.** DEV, third independent workstream review; first integrated Last Bear Standing capture verified and compared with retained prior originals; second-wave capture requested, not verified; physical GPU performance unverified. No release, PRD promotion or merge approval gate. Reviewer did not implement the rendering modules assessed here; same repository account, not a separate security identity.
 
 Source inventory at [da04cf59](https://github.com/wvsever/IceCrisis/commit/da04cf59f59eba54b906a45a8c37b12b9a996bbd). Follow [root policy](../../../AGENTS.md), [engine architecture](../../../arctic-engine/docs/architecture.md), [INT-01](INT-01.md), [AR-13](https://github.com/wvsever/IceCrisis/issues/802), [AR-14](../../../games/arctic-leap/docs/advanced-rendering-programme.md), [PERF-06](PERF-06.md) and [AE-10](../statements/AE-10.md). This is the cross-game photographic extension of INT-01's existing regression register, not a second capture system or acceptance authority.
 
@@ -105,3 +105,45 @@ These are aesthetic findings, not measurements of physical errors; no external r
 ### First integrated current-head capture request
 
 Submitted one authorized DEV `games.capture` request for the complete `last-bear-standing` part (8 views, actual WebGPU required) at exact base 5ce4c6bd02cca8ffbcad34b0697154dd9b780f73. [Request file](https://github.com/wvsever/IceCrisis/blob/258391ad4624c15eb58b7d7ac9a66d341b1f6ea5/factory-requests/rf-8e620aec-5574-42bd-a5d3-654f21729cb8.json), request ID rf-8e620aec-5574-42bd-a5d3-654f21729cb8. The request commit was observed; terminal receipt and original pictures have not yet been verified. Read the [response path](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-8e620aec-5574-42bd-a5d3-654f21729cb8.json) when it exists; don't submit duplicate requests. Selected the complete part because it exercises fur, contact, reflections, ice, weather and readability together. No new runner, workflow or merge gate. No physical GPU evidence. This review does not certify PRG-01–15.
+
+## Increment 03 — verified integrated gameplay comparison (2027-01-01)
+
+PRG-16.02 [#1112](https://github.com/wvsever/IceCrisis/pull/1112) merged. Review source snapshot [18c4c2ad](https://github.com/wvsever/IceCrisis/commit/18c4c2ade84ad663cfaf98bd99a2160e027cd8ca); do not confuse it with the older rendered candidate below.
+
+### Terminal receipt and original verification
+
+[REF request rf-8e620aec-5574-42bd-a5d3-654f21729cb8](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-8e620aec-5574-42bd-a5d3-654f21729cb8.json) succeeded at 08:21:24 UTC; [run 53111038051](https://github.com/wvsever/IceCrisis/actions/runs/53111038051), attempt 1, checkout 5ce4c6bd02cca8ffbcad34b0697154dd9b780f73. Artifact 18391010733 expires 2027-01-15 08:15:10 UTC. Downloaded 8,957,087-byte ZIP, independently verified SHA-256 4a52b8c13e1ed4d8ee0ea41f067bc0bc29ff0c6288a554f3dd256d3b4657e87b, ZIP integrity, exact receipt part manifest SHA-256 d521816e1b9b6f28ba33c2ca769013d10c7f1a31cd8a7e7d24a50cdfbf99d21f, all eight member hashes and decoded 1280×720 dimensions. The full SHA-256 for each original is in the trusted receipt; paths are case name + .png. Reviewed all eight in paired contact sheets and close/swim/above originals at full size. No source pixels edited. Companion record.json hash a86491a1f4168c835b36b53459b8987b22c8447bc14149bdf6cf695aa19acc07. All actual backend records report google swiftshader, done=true, no problems. Three frames per case, lens 58, fresh-process mode, two lanes. Capture elapsed 352.725s, not physical GPU frame performance. No temporal-sequence or HUD-on gameplay qualification; these are fixed scenic/game-state witnesses.
+
+### Before/after comparison
+
+Reused [manual fixed-view run 53073253432](https://github.com/wvsever/IceCrisis/actions/runs/53073253432), artifact 18374892145, rendered revision 2a4be9eb876278bf453519504d82c3a474593489 (pre-PRG control, not a REF receipt). Downloaded 8,947,417-byte ZIP; SHA-256 e1b8655fbde5e581316198918272fe220dbe56cc3ac72968b1f20a2c95dabd06 matches Actions artifact metadata. All eight original PNG hashes match embedded part.json and decoded dimensions. Both archives report identical view IDs, ticks, bear IDs, actual software backend and resolution. The catalogue blob d4e8b8bf0c8942f077873aaf3a65ac626eb58e09 is unchanged. Capture script blobs differ (ca6514714824a709dde5a63ce4857c934d2ca1e3 → aeead088573b461fa54aa48c2d48bf5bc1072620); inspected defaults remain lens 58, three frames, two lanes. Browser/driver versions and complete model/asset closure are not independently established for both, and the control is a historical branch revision, so this is a close matched observational comparison, not a controlled single-change experiment. Pixel metrics are independently calculated from decoded RGB originals: fraction of pixels with any channel difference; mean absolute channel error in 8-bit levels (0–255). All pairs visually inspected side by side.
+
+| View | Tick / bear | Changed pixels % | Mean absolute channel error | Visual result |
+|---|---|---:|---:|---|
+| start | 150 / 0 | 14.9051 | 0.2082 | broadly unchanged |
+| sunward | 630 / 0 | 12.8337 | 0.1730 | broadly unchanged |
+| close | 630 / 0 | 9.3394 | 0.3574 | broadly unchanged |
+| jump | 1216 / 2 | 11.6246 | 0.1424 | broadly unchanged |
+| swim | 8635 / 5 | 5.6606 | 0.1373 | broadly unchanged |
+| crack | 5463 / 1 | 6.8228 | 0.1314 | broadly unchanged |
+| storm | 12090 / 0 | 15.2835 | 0.4697 | broadly unchanged |
+| above | 1890 / 0 | 6.1137 | 0.5531 | broadly unchanged |
+
+No pair is pixel-identical. Large local differences can coexist with low image-wide MAE; this metric is not a perceptual quality or acceptance score. No major new photographic regression or clear improvement was visible in the paired overview. No claim that all merged features ran, or that individual PRs caused any difference. Existing deficiencies remain visible in both sets. Candidate highlights: detailed snow relief, legible floe boundaries, differentiated clear/storm lighting, directional shadows and recognizable dry coat. These do not prove physical correctness, GI, underwater transport or animated fur stability.
+
+### Integrated defects — additions to the same register
+
+All rows bind to candidate revision 5ce4c6bd02cca8ffbcad34b0697154dd9b780f73 and the original case paths/hashes in the receipt above; prior matched images also show the deficiencies, so classify as persistent observations rather than PRG regressions.
+
+| ID | Region and visual observation | Severity / state | Proposed correction and owner |
+|---|---|---|---|
+| PRG16-V10 | close.png: fur appears uniformly rough and wiry across neck, shoulders and torso; dark claw tips and straight mouth seam draw attention | Medium / persistent | Improve anatomical grooming and local muzzle/coat transitions rather than globally increase strand count. PRG-08 + 3D Factory; related V01/V02. |
+| PRG16-V11 | swim.png (climb/emergence frame), storm.png: wet coat forms broad, flat, elongated grooves resembling sheets of hair, with little distinct clump separation | High / persistent | Retain guard/underfur breakup, graded moisture, strand cohesion and realistic contact; compare consecutive swim/climb/dry frames, not a static pose alone. PRG-08/09 + 3D Factory. |
+| PRG16-V12 | above.png, jump.png: black branching cracks read as thick outlined channels; edges remain clearly readable, but fracture transition lacks natural optical depth | High / persistent | Integrate fracture roughness/depth and shadow/transmission with existing hazard contrast. Do not mask actual cracks or alter simulation. PRG-06/04. Related V03. |
+| PRG16-V13 | above.png, swim.png, crack.png: bright cyan halo tracks most floe perimeters with similar width; repetitive blue vertical edge shading and limited variation in brash/wetness | High / persistent | Vary submerged-foot thickness, extinction, edge roughness and interaction response with existing ice/water contracts. PRG-05/06/10; related V04/V06. |
+| PRG16-V14 | above.png: almost tessellated polygon arena with repeated similarly striated snow; clear game layout but procedural appearance | Medium / persistent | Apply diverse natural surface and edge detail within server-defined outlines; keep the readable collision/hazard map and avoid cosmetic traversable ice. PRG-06/11 + Arctic Factory; related V05. |
+| PRG16-V15 | storm.png and swim.png: uniformly streaked snow over a flat grey horizon, abrupt distinction from clear-weather landscape | Medium / persistent | Review volumetric depth, near/far snow distribution and transitions; do not reduce visibility below game requirements. PRG-07/10. |
+
+### Next exact-revision integrated observation
+
+Submitted one new authorized REF games.capture request for the same complete eight-view part, now pinned to latest observed main 18c4c2ade84ad663cfaf98bd99a2160e027cd8ca, to evaluate the second-wave fur, ice, scattering and reflection changes together. [Request file](https://github.com/wvsever/IceCrisis/blob/b29f56e93fc052010ec41663efc4a76d72b820fe/factory-requests/rf-d269894d-9e03-4a32-b061-3a8c31464fa7.json), ID rf-d269894d-9e03-4a32-b061-3a8c31464fa7. Request commit observed, terminal receipt not yet inspected. This is a new revision, not a duplicate retry. Use previous verified originals as the control, inspect [terminal response](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-d269894d-9e03-4a32-b061-3a8c31464fa7.json) when available; confirm unchanged inputs before comparison. Second-wave PRs include #1118, #1120, #1122, #1123, #1126–1129, #1132–1135; source merge status not an artistic pass. All other games and physical GPU evidence remain open. No build/test executions, shader modifications or acceptance gates in this report.
