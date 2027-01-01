@@ -98,6 +98,11 @@ class Nodes:
         return self.new("ShaderNodeSeparateXYZ", (normal,), output=2)
 
 
+# The ways in which rock splits and the size of its blocks in metres, as in the viewer (runtime/src/materials.js).
+JOINTS = ((0.86, 0.22, 0.46), (-0.45, 0.3, 0.84), (0.16, 0.96, -0.22))
+BLOCKS = (3.6, 4.7, 2.3)
+
+
 def rgba(values):
     return (*values, 1.0)
 
@@ -199,12 +204,17 @@ class Library:
         for scale, share in ((5.3, 0.75), (23, 0.6)):           # enlarged octaves only darken and lighten
             shade = n.new("ShaderNodeRGBToBW", (self.tiled(n, name, "baseColor", scale, 0.3),))
             tone = n.grey(n.blend(share, 1.0, n.mul(shade, 1 / 0.173)), tone)
-        hue = n.mix(n.ramp(n.noise(300), 0.4, 0.62), rgba((0.90, 0.97, 1.07)), rgba((1.10, 1.0, 0.88)))
+        hue = n.mix(n.ramp(n.noise(300), 0.4, 0.62), rgba((0.915, 0.98, 1.06)), rgba((0.985, 1.0, 1.0)))
         height, steep = n.height(), n.ramp(n.upward(), 0.62, 0.3)
         streak = n.mul(n.ramp(n.noise(28, stretch=(1, 1, 0.08)), 0.5, 0.68), steep)
-        dark = n.tint(n.grey(n.blend(streak, 1.0, 0.58), tone), hue)
+        split, dealt = joints(n)
+        dark = n.tint(n.grey(n.mul(n.blend(streak, 1.0, 0.58), dealt), tone), hue)
         # Weed and algae up to the tide mark, whose height wanders.
         tide = n.add(height, n.mul(n.add(n.noise(6), -0.5), 1.8))
+        # Above it waves splash: dark wet rock, then specks of yellow lichen that live on salt, up to where the spray reaches.
+        splash = n.mul(n.ramp(tide, 3.6, 1.4), n.math("ADD", n.noise(37), 0.45, clamp=True))
+        salted = n.mul(n.mul(n.ramp(tide, 2.2, 4.0), n.ramp(tide, 11, 5)), n.ramp(n.noise(0.6, 5, 0.65, 9.0), 0.6, 0.68))
+        dark = n.grey(n.blend(splash, 1.0, 0.62), n.mix(n.mul(salted, 0.5), dark, rgba((0.235, 0.19, 0.095))))
         weed = n.ramp(tide, 1.25, 0.7)
         dark = n.mix(n.mul(weed, 0.85), dark, rgba((0.032, 0.033, 0.026)))
         # Water fills the finest cracks; lit along them, each would be a bright straw.
@@ -230,9 +240,9 @@ class Library:
         lies = n.add(lies, n.mul(n.ramp(tide, 2.6, 1.0), -2.0))                          # the sea washes it off
         lies = n.add(lies, n.mul(n.ramp(n.split(n.attribute("AFMASK")[0])[2], 0.1, 0.6), -1.4))  # and so does spray: wetness, mask B
         cover = n.ramp(lies, -0.015, 0.03)
-        bump = bumped(n, n.blend(n.ramp(lies, -0.015, 0.12), relief, n.add(pack, 0.12)))
+        bump = bumped(n, n.blend(n.ramp(lies, -0.015, 0.12), relief, n.add(pack, 0.12)), normal=n.mix(cover, split, n.new("ShaderNodeNewGeometry", output="Normal")))
         damp = n.blend(n.ramp(n.noise(0.7, 4, 0.6), 0.4, 0.62), 0.36, 0.62)               # films and weed take turns
-        return principled(n, n.mix(cover, dark, snow), n.blend(cover, n.blend(wet, 0.86, damp), rough), bump), None
+        return principled(n, n.mix(cover, dark, snow), n.blend(cover, n.blend(wet, n.blend(splash, 0.86, 0.6), damp), rough), bump), None
 
     def snowfield(self, n):
         colour, rough, height = self.snow_look(n)
@@ -371,9 +381,33 @@ def principled(n, colour, roughness, normal, *, ior=1.5, metallic=0.0, subsurfac
     return n.new("ShaderNodeBsdfPrincipled", inputs)
 
 
-def bumped(n, height, strength=1.0):
-    """Normal from a height in metres."""
-    return n.new("ShaderNodeBump", {"Strength": strength, "Distance": 1.0, "Height": height})
+def bumped(n, height, strength=1.0, normal=None):
+    """Normal from a height in metres, on top of `normal` where that is given."""
+    return n.new("ShaderNodeBump", {"Strength": strength, "Distance": 1.0, "Height": height, **({"Normal": normal} if normal else {})})
+
+
+def joints(n):
+    """(normal, brightness about 1) of rock that breaks along its joints, as the viewer's rock does: the mesh is too coarse for
+    that and round, like something melted. In zones the normal snaps to the nearest joint, a little differently on each block."""
+    def vector(operation, *parts, output=0):
+        return n.new("ShaderNodeVectorMath", parts, output=output, operation=operation)
+    normal, place = n.new("ShaderNodeNewGeometry", output="Normal"), n.place()
+    face, total, cells = None, None, []
+    for i, (x, y, z) in enumerate(JOINTS):
+        length = (x * x + y * y + z * z) ** 0.5
+        way = (x / length, -z / length, y / length)                                 # the viewer's axes, turned to Blender's
+        side = vector("DOT_PRODUCT", normal, way, output="Value")
+        sharp = n.math("MULTIPLY", n.math("POWER", n.math("ABSOLUTE", side), 6.0), side)   # one joint wins; the next starts at an edge
+        part, share = vector("SCALE", way), n.math("ABSOLUTE", sharp)
+        n.tree.links.new(sharp, part.node.inputs["Scale"])
+        face, total = (vector("ADD", face, part), n.add(total, share)) if face else (part, share)
+        along = n.add(vector("DOT_PRODUCT", place, way, output="Value"), n.add(n.mul(n.add(n.noise(37, offset=i * 5.0), -0.5), 8), n.mul(n.add(n.noise(9, offset=20 + i * 5.0), -0.5), 2.6)))
+        cells.append(n.math("FLOOR", n.mul(along, 1 / BLOCKS[i])))
+    chance = n.new("ShaderNodeTexWhiteNoise", {"Vector": n.new("ShaderNodeCombineXYZ", tuple(cells))}, output="Color", noise_dimensions="3D")
+    face = vector("ADD", n.grey(n.math("DIVIDE", 1.0, n.math("MAXIMUM", total, 1e-5)), face), n.grey(0.8, vector("SUBTRACT", chance, (0.5, 0.5, 0.5))))
+    zone = n.blend(n.ramp(n.add(n.mul(n.noise(37, offset=3.0), 0.6), n.mul(n.noise(140, offset=4.0), 0.4)), 0.42, 0.55), 0.5, 1.0)
+    bent = vector("NORMALIZE", n.mix(n.mul(zone, 0.8), normal, vector("NORMALIZE", face)))
+    return bent, n.add(1.0, n.mul(n.mul(n.add(n.split(chance)[0], -0.5), 0.36), zone))
 
 
 def chipped(n, metres, offset=0.0):
