@@ -1258,7 +1258,7 @@
       "kind": "scene",
       "category": "AF-13",
       "title": "Glacier bay for Last Bear Standing",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -1268,7 +1268,7 @@
       "kind": "scene",
       "category": "AF-13",
       "title": "Way home for Arctic Rescue",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
