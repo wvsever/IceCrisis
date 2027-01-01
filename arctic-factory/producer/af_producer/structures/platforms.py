@@ -1214,7 +1214,7 @@ def jackup(k):
         with k.at((x, 0, z), 0 if i == 0 else 180):
             c = jackup_leg(k, -46, (98, 95, 96.5)[i], W, legm)
             r = 1.32; T = [(q[0] * r, q[2] * r) for q in c]
-            if np.cross(np.subtract(T[1], T[0]), np.subtract(T[2], T[0])) < 0:
+            if (T[1][0] - T[0][0]) * (T[2][1] - T[0][1]) < (T[1][1] - T[0][1]) * (T[2][0] - T[0][0]):
                 T = T[::-1]
             k.poly([(a, Yb - .05, b) for a, b in T], *S(BLACK, .2))
             bars(k, [((a[0], Yb - .2, a[1]), (b[0], Yb - .2, b[1])) for a, b in zip(T, T[1:] + T[:1])], .5, S((.42, .20, .15), .45), 4, .5)

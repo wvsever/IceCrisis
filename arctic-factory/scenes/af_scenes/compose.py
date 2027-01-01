@@ -21,7 +21,12 @@ ROOT = Path(__file__).resolve().parents[2]
 PROFILES = ("fixture", "full")
 TERRAIN, GLACIER, SEAICE, MATERIAL, LIGHT = (
     "AF-TERRAIN-001", "AF-GLACIER-001", "AF-SEAICE-001", "AF-MATERIAL-001", "AF-LIGHT-001")
-HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK = STRUCTURES = ("AF-HOUSE-001", "AF-PLATFORM-001", "AF-SHIP-001", "AF-PROP-001", "AF-LANDMARK-001")
+HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK = ("AF-HOUSE-001", "AF-PLATFORM-001", "AF-SHIP-001", "AF-PROP-001", "AF-LANDMARK-001")
+ITEMS = {"AF-ROCK-001": "Boulders, ledges, arches, sea stacks and cairns", "AF-ICEFORM-001": "Ice blocks, spires, arches and walls, and built snow",
+         "AF-PLANT-001": "Trees, shrubs, grass and dead wood in winter", "AF-PROP-002": "Camps, stores and supplies",
+         "AF-COURSE-001": "Barriers, gates, ramps, buoys and other marks of a course", "AF-RUIN-001": "Old stone and timber to climb, cross, open and solve",
+         "AF-STATION-001": "Research station: modules, power, antennas and pipes"}
+STRUCTURES = (HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK, *ITEMS)
 YARD, SURFACES = "AF-TERRAIN-002", "AF-MATERIAL-002"
 STRUCTURE_MATERIAL = "af-structure"
 # The glacier is fitted to the synthetic terrain and floes are placed on its water.
@@ -39,7 +44,7 @@ TITLES = {
     LIGHT: "Lighting recipes for the reference fjord",
     HOUSES: "Greenlandic and Norwegian timber houses", PLATFORMS: "Offshore drilling platforms", SHIPS: "Moored and anchored ships",
     PROPS: "Harbour, storage and settlement scenery", LANDMARK: "Head office with its car park, and the plants round it", YARD: "Review islet for single objects",
-    SURFACES: "Procedural painted wood, steel, concrete and other structure surfaces",
+    SURFACES: "Procedural painted wood, steel, concrete and other structure surfaces", **ITEMS,
 }
 LICENCE = {"name": "Original project work; no public licence has been granted", "attribution": "IceCrisis Arctic Factory"}
 LIMITATIONS = {
