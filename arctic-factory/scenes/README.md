@@ -11,6 +11,7 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 | layout.schema.json | Structure of a layout. Unknown keys are refused. |
 | af_scenes/ | Validation, composition and clearance check. Standard library only, except `check`, which needs NumPy |
 | build_landscape.py | Checkout to runtime package in one command |
+| review_landscape.py | Builds what changed, draws it in both renderers and compares it with an earlier run |
 | tests/ | Unit tests on the fixture profile |
 
 ## Commands
@@ -40,6 +41,19 @@ The land, the structures and both texture sets are made at the same time, as man
 - **Proof of reproducibility:** build with `--no-cache`. The CI does.
 
 `build-report.json` says per stage whether it came from the cache. Revisions contain the commit, so a new commit composes, checks and packages again, in about ten seconds.
+
+### Look, correct, look again
+
+```sh
+source ~/.local/share/arctic-factory/env.sh                          # written by setup_cloud.sh
+$AF_BLENDER_PYTHON review_landscape.py --out /tmp/look-1
+# change something
+$AF_BLENDER_PYTHON review_landscape.py --out /tmp/look-2 --before /tmp/look-1 --allow-dirty
+```
+
+`review_landscape.py` builds through the same cache, draws each `--cases camera:light,...` with Cycles and in the software WebGPU viewer, from one camera and in one size, and writes `sheet.png`: before, after, and the difference four times as strong. A picture comes from the cache when its package, renderer, camera, light and settings are the same as before; a new commit alone draws nothing again. `--package` photographs an existing package. Each picture keeps the receipt of its renderer, and `review.json` holds the measured differences, times and hashes of the inputs. The pictures are small by default (640x360, 24 samples): enough to see a change, too coarse to judge the finest detail.
+
+The sheet also marks places that may be wrong: no detail in the light or the dark, nothing to see close to the camera, and a pattern that comes back at a fixed distance. These are simple measures of brightness ([compare.mjs](../runtime/compare.mjs)). Calm water counts as flat, a fence as a pattern, and a fault without such a sign is not found. Somebody has to look at the picture.
 
 ## How a scene is composed
 
