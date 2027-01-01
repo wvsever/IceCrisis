@@ -151,10 +151,10 @@ def surveyed_bridge(k, which="storseisundet", width=7.6):
     (_high if high else _low)(k, line, width / 2)
 
 
-@family("Atlantic road between its bridges", ROAD, which=tuple(f"{i + 1:02d}" for i in range(len(survey.stretches()))), shoulder=(.3, 1.5))
+@family("Atlantic road between its bridges", ROAD, which=tuple(f"{i + 1:02d}" for i in range(len(survey.stretches()))), rests=True, shoulder=(.3, 1.5))
 def surveyed_road(k, which="01", shoulder=.8):
-    """Bare asphalt on its surveyed line, with its edges going down into the ground of AF-TERRAIN-003. Its lines go on over the bridges. `survey.place` says where it stands."""
-    a, b = survey.stretches()[int(which) - 1]; line = survey.deck((a, b), (b - a) / max(2, round((b - a) / _lod(k, 2.5, 5, 10)))) - (0, .07, 0); half = 3.38
+    """Bare asphalt on its surveyed line, with its edges going down into the ground of AF-TERRAIN-003. Its lines go on over the bridges. `survey.place` says where it stands, and `survey.lowest` how high."""
+    a, b = survey.stretches()[int(which) - 1]; line = survey.deck((a, b), (b - a) / max(2, round((b - a) / _lod(k, 2.5, 5, 10)))) - (0, .07 + survey.lowest((a, b)), 0); half = 3.38
     _carriageway(k, line, half)
     with k.using(snow=0):
         for o in ([(-half - shoulder - .1, -.45), (-half - shoulder, .03), (-half, .05)], [(half, .05), (half + shoulder, .03), (half + shoulder + .1, -.45)]):

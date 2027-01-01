@@ -56,6 +56,11 @@ def place(at):
     return float(a[0] + b[0]) / 2, float(a[2] + b[2]) / 2, float(np.degrees(np.arctan2(-d[2], d[0]))) % 360
 
 
+def lowest(at):
+    """The lowest place of a piece of the road, in metres over the sea: the zero of its part."""
+    return float(road(np.linspace(*at, 200))[:, 1].min())
+
+
 def deck(at, step):
     """The line of a piece of the road in the space of its part: about every `step` metres, height over the sea."""
     a, b = at; p = road(np.linspace(a, b, max(2, int(round((b - a) / step)) + 1))); x, z, yaw = place(at); c, s = np.cos(np.radians(yaw)), np.sin(np.radians(yaw))
