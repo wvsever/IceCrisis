@@ -1,6 +1,7 @@
 import { Frustum, Matrix4, PerspectiveCamera, Sphere, Vector3 } from 'three';
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
 import { NativeCompaction } from '../../src/rendering/native-compaction.ts';
+import { NativeParticleDraw } from '../../../../../arctic-engine/effects/native-particle-draw.ts';
 import { NativeFrustum } from '../../src/rendering/native-frustum.ts';
 import { DEFAULT_SEED, generateCourse } from '../../src/world/generate.ts';
 import { decorate } from '../../src/world/decoration.ts';
@@ -17,11 +18,11 @@ try {
   const { device } = session, compute = session.computeArchitecture(8 * 1024 * 1024);
   device.pushErrorScope('validation');
   try {
-    async function exercise(name, mask, n, frames) {
+    async function exercise(name, mask, n, frames, prepared) {
       // Test-only offscreen raster witness on the renderer's admitted device.
       // Alternating cases cover both core indirect command formats.
       const indexed = n % 2 === 1;
-      const compact = await NativeCompaction.create(compute, device, name, mask, n,
+      const compact = prepared ?? await NativeCompaction.create(compute, device, name, mask, n,
         indexed ? { indexed: true, indexCount: 1 } : { indexed: false, vertexCount: 1 });
       const width = 128, height = Math.max(1, Math.ceil(n / width));
       const target = device.createTexture({ size: [width, height], format: 'rgba8unorm',
@@ -108,6 +109,37 @@ try {
       }));
       compute.release(name + ':mask');
     }
+
+    // Native particle lifetime producer -> stable compaction -> indirect raster.
+    // Uploads here are synthetic test checkpoints, not gameplay-frame inputs.
+    const particleN = 65, particleName = 'particle-chain';
+    const positions = compute.allocate(particleName + ':positions', particleN * 16,
+      GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+    const velocities = compute.allocate(particleName + ':velocities', particleN * 16,
+      GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+    const particleDraw = await NativeParticleDraw.create(compute, device, particleName,
+      positions, velocities, particleN, { indexed: true, indexCount: 1 });
+    const frames = [
+      i => [0, 1],
+      i => [1, 1],
+      i => [i % 3 === 0 ? 0.5 : 2, 1],
+      i => i === particleN - 1 ? [0, 1] : [-1, 1],
+      i => i === 0 ? [0, Infinity] : i === 1 ? [NaN, 1] : i === 2 ? [0, NaN] : [0, 0],
+      i => [0, 1],
+    ];
+    await exercise(particleName, particleDraw.flags, particleN, frames.map(pattern => () => {
+      const a = new Float32Array(particleN * 4), b = new Float32Array(particleN * 4);
+      const expected = Uint32Array.from({ length: particleN }, (_, i) => {
+        const [age, life] = pattern(i);
+        a[i * 4 + 3] = age; b[i * 4 + 3] = life;
+        return Number(Number.isFinite(life) && age >= 0 && age < life);
+      });
+      device.queue.writeBuffer(positions, 0, a);
+      device.queue.writeBuffer(velocities, 0, b);
+      return expected;
+    }), particleDraw);
+    compute.release(particleName + ':velocities');
+    compute.release(particleName + ':positions');
 
     const course = generateCourse(DEFAULT_SEED);
     const spheres = placePack(course, decorate(course).nearBergs)
