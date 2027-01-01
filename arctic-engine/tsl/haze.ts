@@ -1,6 +1,6 @@
 /** Air between the eye and a place. Metres, linear light. The colours of the air and how thick it is belong to the game. */
 import type { Node } from 'three/webgpu';
-import { exp, mix, select } from 'three/tsl';
+import { exp, float, mix, select } from 'three/tsl';
 import type { SurfaceLight } from '../contracts/light.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>;
@@ -9,8 +9,17 @@ type Float = Node<'float'>; type Vec3 = Node<'vec3'>;
 export const airAt = (height: Float, thins: number): Float => exp(height.max(0).div(-thins));
 /** The mean of that along the way between two heights. */
 export function airBetween(from: Float, to: Float, thins: number): Float {
-  const a = from.max(0).toVar(), b = to.max(0).toVar(), rise = b.sub(a).toVar();
-  return select(rise.abs().lessThan(0.05), airAt(a, thins), airAt(a, thins).sub(airAt(b, thins)).mul(thins).div(rise));
+  // Integrate the actual segment, not a segment with both endpoints clamped to sea level.
+  // Below the datum the density is constant; above it the density decays exponentially.
+  const lo = from.min(to).toVar(), hi = from.max(to).toVar(), rise = hi.sub(lo).toVar();
+  const a = lo.max(0).toVar(), b = hi.max(0).toVar(), above = b.sub(a).toVar();
+  const below = hi.min(0).sub(lo.min(0));
+  const column = select(above.lessThan(thins * 0.001),
+    airAt(a.add(b).mul(0.5), thins).mul(above),
+    airAt(a, thins).sub(airAt(b, thins)).mul(thins));
+  // Both select operands remain finite even on a horizontal ray.
+  return select(rise.lessThan(1e-5), airAt(lo.add(hi).mul(0.5), thins),
+    column.add(below).div(rise.max(1e-5))).clamp(0, 1);
 }
 
 /**
@@ -24,6 +33,19 @@ export function hidden(depth: Float, sudden: Float | number = 2): Float {
 /** Light of the sky low over the horizon: `sky` all around and `glow` towards the sun. `ahead`: cosine between where you look and the sun. */
 export function horizonLight(ahead: Float, sky: Vec3, glow: Vec3): Vec3 {
   const a = ahead.max(0).toVar(), b = a.mul(a).toVar(); return sky.add(glow.mul(b.mul(b)));
+}
+
+/** Normalized molecular scattering phase (sr^-1); cosine is between the view ray and direction to the light. */
+export function rayleighPhase(cosine: Float): Float {
+  const mu = cosine.clamp(-1, 1).toVar();
+  return mu.mul(mu).add(1).mul(3 / (16 * Math.PI));
+}
+
+/** Normalized Henyey–Greenstein approximation for aerosol, mist and snow scattering (sr^-1).
+ * Positive g favours forward scattering. Limit g away from the singular delta distribution. */
+export function miePhase(cosine: Float, anisotropy: Float | number): Float {
+  const mu = cosine.clamp(-1, 1).toVar(), g = (typeof anisotropy === 'number' ? float(anisotropy) : anisotropy).clamp(-0.95, 0.95).toVar(), gg = g.mul(g).toVar();
+  return gg.oneMinus().div(gg.add(1).sub(g.mul(mu).mul(2)).max(1e-6).pow(1.5).mul(4 * Math.PI));
 }
 
 /** A surface seen through air. The light of the air is not light of the sky on the surface, so a last pass does not darken it. */

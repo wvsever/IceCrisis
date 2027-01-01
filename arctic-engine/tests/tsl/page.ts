@@ -4,7 +4,7 @@ import { NodeMaterial, QuadMesh, StorageBufferAttribute, WebGPURenderer, type No
 import { float, Fn, instanceIndex, ivec2, screenCoordinate, storage, textureLoad, vec3, vec4 } from 'three/tsl';
 import { brightness, developed, exposed, filmCurve, filmCurveBack, lightBehind } from '../../tsl/film.ts';
 import { filmFinish, linearFinish, skyShareOf } from '../../tsl/finish.ts';
-import { airAt, airBetween, hidden, horizonLight, throughAir } from '../../tsl/haze.ts';
+import { airAt, airBetween, hidden, horizonLight, miePhase, rayleighPhase, throughAir } from '../../tsl/haze.ts';
 import { diffuseBounceVisibility } from '../../tsl/indirect.ts';
 import { absorptionTransmission, extinctionTransmission, fresnelSchlick, iceTransmission } from '../../tsl/optics.ts';
 import { shared, sharedList } from '../../tsl/uniforms.ts';
@@ -47,6 +47,10 @@ const CASES: Case[] = [
   { name: 'exposed and back', node: (v) => three(lightBehind(exposed(v.xyz.mul(4).add(0.01), float(0.9)), float(0.9))), plain: (v) => v.slice(0, 3).map((s) => s * 4 + 0.01), off: 1e-3 },
   { name: 'airAt', node: (v) => one(airAt(v.x.mul(200).sub(20), 111)), plain: (v) => [P.airAt(v[0] * 200 - 20, 111)] },
   { name: 'airBetween', node: (v) => one(airBetween(v.x.mul(40).sub(4), v.y.mul(90).sub(4), 11)), plain: (v) => [P.airBetween(v[0] * 40 - 4, v[1] * 90 - 4, 11)], off: 2e-3 },
+  { name: 'airBetween across sea level', node: (v) => one(airBetween(v.x.mul(-60), v.y.mul(90), 11)), plain: (v) => [P.airBetween(-v[0] * 60, v[1] * 90, 11)], off: 2e-3 },
+  { name: 'airBetween horizontal', node: (v) => one(airBetween(v.x.mul(40).sub(4), v.x.mul(40).sub(4), 11)), plain: (v) => [P.airAt(v[0] * 40 - 4, 11)] },
+  { name: 'rayleighPhase', node: (v) => one(rayleighPhase(v.x.mul(2).sub(1)).mul(4 * Math.PI)), plain: (v) => [P.rayleighPhase(v[0] * 2 - 1) * 4 * Math.PI] },
+  { name: 'miePhase', node: (v) => one(miePhase(v.x.mul(2).sub(1), v.y.mul(1.6).sub(0.8)).mul(4 * Math.PI)), plain: (v) => [P.miePhase(v[0] * 2 - 1, v[1] * 1.6 - 0.8) * 4 * Math.PI], off: 3e-4 },
   { name: 'hidden', node: (v) => one(hidden(v.x.mul(3).sub(0.1), v.y.mul(2).add(1))), plain: (v) => [P.hidden(v[0] * 3 - 0.1, v[1] * 2 + 1)] },
   { name: 'hidden, as usual', node: (v) => one(hidden(v.x.mul(3).sub(0.1))), plain: (v) => [P.hidden(v[0] * 3 - 0.1)] },
   { name: 'horizonLight', node: (v) => three(horizonLight(v.x.mul(2).sub(1), vec3(...SKY), vec3(...GLOW))), plain: (v) => P.horizonLight(v[0] * 2 - 1, SKY, GLOW) },

@@ -23,3 +23,9 @@ around.follow(blend(DAY, NIGHT, k));
 **On WebGL 2** everything here is the same, with more steps through the northern lights.
 
 **Still to do:** `NOW` is a global, so one world is drawn at a time, and `drift` is one too. The materials that read them are in `ice/`, `land/`, `effects/`, `picture/` and in the games. Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
+
+## PRG-07 — atmospheric optics (DEV)
+
+The shared [haze functions](../tsl/haze.ts) integrate exponential height-dependent density along the real view segment, including rays that cross the sea-level datum and horizontal rays. Existing haze callers retain their authored visibility and readability settings. Normalized Rayleigh and Henyey–Greenstein phase functions are reusable primitives for future physically inspired sky, mist and volumetric light passes; the calibrated sky colour ramp is unchanged. The shader comparison harness exercises these on native WebGPU and WebGL 2 against numerical references.
+
+Next: integrate physical phase terms into a matched-view sky candidate, derive cloud density and shadow visibility from one advected world-space field, then add a depth-aware native volumetric pass using the shared GPU infrastructure. Coordinate indirect light with PRG-03, shadow visibility with PRG-04, weather inputs with PRG-10 and history rejection with PRG-13. Keep the existing playable analytic haze on WebGL 2; no parallel game-specific sky. Froxels, multi-scattering, temporal reconstruction and photographic qualification are not delivered by this change.
