@@ -50,7 +50,7 @@ const LARGEST = 80; // metres: anything wider is land, not an object
 function still(mesh, matrix, casts) { mesh.matrixAutoUpdate = false; mesh.matrix.copy(matrix); mesh.receiveShadow = true; mesh.castShadow = casts; return mesh; }
 /** What stands still far away: land and the ice of land. */
 const FAR = /^af-(rock|snow|glacial-ice|sea-ice)/;
-const FLOATING = /\/(floe|raft|brash|growler|iceberg)_/;
+const FLOATING = /\/(floe|raft|brash|growler|iceberg)_/, ON_ICE = /^AF-SEAICE-002\//;      // ridges lie on a floe and go where it goes
 
 /**
  * Loads the package at `base` and places its scene so that the point `at` ([x, z], metres in the scene) is the origin of the game.
@@ -97,7 +97,7 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
         m.geometry.computeBoundingBox();
         box.union(part.copy(m.geometry.boundingBox).applyMatrix4(new Matrix4().multiplyMatrices(matrix, m.matrixWorld)));
       }
-      const kind = FLOATING.exec(instance.node)?.[1];
+      const kind = ON_ICE.test(instance.node) ? 'floe' : FLOATING.exec(instance.node)?.[1];
       if (kind && !keep(kind, (box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2, Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2)) { left.push(instance.id); continue; }
       const distance = scale * Math.min(...eyes.map(e => distanceToBox(e, box.min.toArray(), box.max.toArray())));
       if (distant && distance > (far === true ? -1 : far * scale) && [...levels.values()][0].meshes.every(m => FAR.test(m.material.name))) {
