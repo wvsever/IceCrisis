@@ -5,7 +5,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from af_producer.scene_light import HAZE_SUNWARD, HORIZON_DECAY, RECIPES, describe
+from af_producer.scene_light import HAZE_SUNWARD, HORIZON_DECAY, RECIPES, describe, stops
 
 ROOT = Path(__file__).resolve().parents[3]
 LIGHTING = (ROOT / "runtime/src/lighting.js").as_uri()
@@ -40,6 +40,12 @@ class SceneLight(unittest.TestCase):
     def test_unknown_sky_is_refused(self):
         with self.assertRaises(ValueError):
             describe({**PROFILES[0], "sky": {"recipe": "aurora"}})
+
+    def test_meter_goes_part_of_the_way_and_spares_the_snow(self):
+        self.assertEqual(stops(-2.474, 0), 0)                                # middle grey stays
+        self.assertTrue(0 < stops(-4.5, -2) < 2.1)                           # a shaded fjord gets brighter, but not grey
+        self.assertEqual(stops(-4.5, 1.2), 0)                                # not when sunlit snow is in the picture already
+        self.assertTrue(-1 <= stops(0.5, 1) < 0)
 
 
 if __name__ == "__main__":

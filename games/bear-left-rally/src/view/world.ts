@@ -45,6 +45,7 @@ const ORIGINS: { readonly [id: string]: readonly [x: number, z: number] | undefi
 async function holds(id: string) { const r = await fetch(new URL('content/content.json', document.baseURI)); return r.ok && ((await r.json()) as { place?: string }).place === id; }
 /** Half the width of the land around the car that has shadows, and how high the eye stands for what is chosen once. */
 const NEAR = 42;
+/** No ground that a shadow can fall on lies lower. */ const FLOOR = -1;
 /** What only throws shadows is on this layer. */ const SHADE = 9;
 
 /** A number in the address of the page, for checks without a graphics card. */
@@ -92,7 +93,7 @@ export class World {
   clear() { this.thick = 0; this.ground.clear(); this.beside.update([], 0, 1, 0); }
   /** What the car hit: snow and splinters fly. Not when it only leans against something, as it then does in every step. */
   struck({ body, hard, x, y, z }: Blow, car: Car) {
-    if (hard < SOFT) return; const ice = body.kind === 'ice', much = Math.min(1, hard / 12); this.powder.emit(41, { kind: 'powder', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.3, vy: 1.2 + much * 3, vz: car.vz * 0.3, wide: 0.6, wild: 1.5 + much * 3, size: 0.4, life: 1.6 });
+    if (hard < SOFT) return; this.car.struck({ hard, x, z }, car); const ice = body.kind === 'ice', much = Math.min(1, hard / 12); this.powder.emit(41, { kind: 'powder', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.3, vy: 1.2 + much * 3, vz: car.vz * 0.3, wide: 0.6, wild: 1.5 + much * 3, size: 0.4, life: 1.6 });
     if (ice) this.powder.emit(42, { kind: 'chips', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.2, vy: 1.5 + much * 2.5, vz: car.vz * 0.2, wide: 0.5, wild: 2 + much * 4, size: 0.05, life: 1.2 });
   }
   /** The car falls into the sea. */
@@ -123,5 +124,5 @@ export class World {
   }
   /** How much the lamps are needed. */ get dark() { return this.lamps; }
   /** `shown` false: the snow goes on, without a picture. */
-  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
+  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
 }

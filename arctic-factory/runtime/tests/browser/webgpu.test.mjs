@@ -83,3 +83,24 @@ test('a corrupted package never reaches the renderer', { timeout: 120000 }, asyn
   try { await open('webgpu', { mode: 'forceWebGPU' }, async (_, receipt) => { assert.equal(receipt.failure, 'hash-mismatch'); assert.equal(receipt.backend, null); }); }
   finally { await server.close(); server = good; }
 });
+
+test('shared software WebGPU scene captures two cameras and rejects a failed switch', { timeout: 400000 }, async () => {
+  const out = join(work, 'shared');
+  const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases', 'fjord-waterline:clear-daylight,fjord-overview:neutral-overcast', '--size', '320x180', '--no-build', '--reuse-scene']), dist });
+  assert.equal(summary.captureMode, 'shared-scene');
+  assert.equal(summary.passed, true, JSON.stringify(summary.cases));
+  const records = await Promise.all(summary.expected.map(async id => JSON.parse(await readFile(join(out, id + '.json')))));
+  assert.deepEqual(records.map(r => r.receipt.captureSequence), [1, 2]);
+  assert.deepEqual(records.map(r => r.receipt.camera.id), ['fjord-waterline', 'fjord-overview']);
+  assert.deepEqual(records.map(r => r.receipt.lighting.id), ['clear-daylight', 'neutral-overcast']);
+  assert.equal(records[0].receipt.packageLoadMs, records[1].receipt.packageLoadMs);
+  assert.notEqual(records[0].image.sha256, records[1].image.sha256);
+  await open('webgpu', { mode: 'forceWebGPU', camera: 'fjord-waterline', profile: 'clear-daylight' }, async (page, receipt) => {
+    assert.equal(receipt.state, 'ready');
+    await page.evaluate(() => { window.__afCaptureNext('unknown-camera', 'clear-daylight'); });
+    await page.waitForFunction(() => window.__afReceipt.state === 'failed');
+    const failed = await page.evaluate(() => window.__afReceipt);
+    assert.equal(failed.captureSequence, 1);
+    assert.match(failed.errors.join('; '), /Unknown camera/);
+  });
+});

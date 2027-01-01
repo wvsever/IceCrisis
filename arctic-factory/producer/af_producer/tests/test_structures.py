@@ -385,6 +385,49 @@ class OfficeTest(unittest.TestCase):
             self.assertGreater(seen, 100); self.assertGreater(out, .95 * seen)          # the rest are rims
 
 
+class ChargerTest(unittest.TestCase):
+    """Preserve the visible state and mounting of the Charge Rage scenery."""
+
+    def test_charger_states_and_foundations_at_each_lod(self):
+        from af_producer.structures import landmark as lm
+        for draw, powered in ((lm.charger, True), (lm.charger_hit, False),
+                              (lm.charger_broken, False)):
+            for detail in (0, 1, 2):
+                with self.subTest(state=draw.__name__, detail=detail):
+                    k = Kit(11, detail, draw.__name__)
+                    draw(k)
+                    self.assertTrue(k.chunks)
+                    for chunk in k.chunks:
+                        self.assertTrue(np.isfinite(chunk[0]).all())
+                        self.assertTrue(np.isfinite(chunk[1]).all())
+                    concrete = [c[0] for c in k.chunks if c[4][0] == INDEX["concrete"]]
+                    self.assertTrue(concrete, "missing foundation")
+                    p = np.concatenate(concrete)
+                    np.testing.assert_allclose(p.min(axis=0), (-.275, -1.10, -.25), atol=1e-6)
+                    np.testing.assert_allclose(p.max(axis=0), (.275, .04, .25), atol=1e-6)
+                    # Only the working post carries an illuminated status ring.
+                    self.assertEqual(any(c[4][0] == INDEX["glass"] for c in k.chunks), powered)
+
+    def test_intact_post_retains_upright_enclosure_and_status_ring(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1, 2):
+            with self.subTest(detail=detail):
+                k = Kit(11, detail, "charger")
+                lm.charger(k)
+                ring = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["glass"]])
+                self.assertGreater(float(np.ptp(ring[:, 0])), .10)
+                self.assertGreater(float(np.ptp(ring[:, 1])), .10)
+                self.assertAlmostEqual(float(ring[:, 1].min() + ring[:, 1].max()) / 2,
+                                       lm.H - .17, places=5)
+                self.assertTrue(np.all(ring[:, 2] < -.12))
+                body = np.concatenate([c[0] for c in k.chunks
+                                       if c[4][0] == INDEX["moulded"]
+                                       and np.allclose(c[3][0, :3], lm.POST)])
+                self.assertLess(float(body[:, 1].min()), .10)
+                self.assertGreaterEqual(float(body[:, 1].max()), lm.H - .05)
+                self.assertLessEqual(float(np.abs(body[:, 0]).max()), .15)
+
+
 DRAWN = tuple(asset for asset in MODULES if asset not in ITEMS)  # test_items builds the others
 
 

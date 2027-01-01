@@ -224,8 +224,9 @@ export class Joints {
       if (!geometry.boundingBox) geometry.computeBoundingBox();
       for (const p of parts) {
         const m = p.mesh as InstancedMesh; mesh.instanceMatrix.array.set(m.instanceMatrix.array.subarray(0, m.count * 16), first * 16);
-        // Large shapes are left out one by one, small ones only together.
-        const some = count > PIECE ? 1 : m.count; for (let n = 0; n < m.count; n += some) {
+        // Large shapes are left out one by one, small ones only together: all of them, or the groups that their maker put one after the other.
+        const runs = m.userData.runs as number[] | undefined; let some = count > PIECE ? 1 : m.count; for (let n = 0, r = 0; n < m.count; n += some) {
+          if (runs && count <= PIECE) some = runs[r++]!;
           const box = new Box3(), far = new Box3(); let large = 0, more = 0; for (let k = n; k < n + some; k++) { m.getMatrixAt(k, both); box.union(far.copy(geometry.boundingBox!).applyMatrix4(both)); large = Math.max(large, both.getMaxScaleOnAxis()); const s = size(both); more = Math.max(more, s.x / usual.x, s.y / usual.y, s.z / usual.z); }
           p.pieces.push({ large: large * (geometry.boundingSphere ?? (geometry.computeBoundingSphere(), geometry.boundingSphere!)).radius, ...(ways.length && { ways: ways.map((w) => ({ ...w, off: w.off * more })) }), start: 0, count, first: first + n, many: some, box, ball: box.getBoundingSphere(new Sphere()) });
         }
