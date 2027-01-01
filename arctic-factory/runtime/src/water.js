@@ -132,11 +132,13 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
 
   const heightMaterial = new MeshBasicNodeMaterial({ name: 'af-water-bake', fog: false });
   // Red: height, green: solid at the waterline, blue: ice, 1 at the surface to 0 at 3 m down. Mask A, the light path, tells it from rock.
-  heightMaterial.fragmentNode = vec4(positionWorld.y, smoothstep(-0.25, 0.05, positionWorld.y), smoothstep(0.1, 0.2, attribute('_afmask', 'vec4').w).mul(positionWorld.y.div(3).add(1).saturate()), 1);
+  // The foot of a floe is no shoal, so red has the open sea there; its outline would be drawn hard. `sunken` shows it, from blue.
+  const icy = smoothstep(0.1, 0.2, attribute('_afmask', 'vec4').w);
+  heightMaterial.fragmentNode = vec4(mix(positionWorld.y, float(SEABED_CLEAR.r), icy.mul(smoothstep(0, -0.1, positionWorld.y))), smoothstep(-0.25, 0.05, positionWorld.y), icy.mul(positionWorld.y.div(3).add(1).saturate()), 1);
   // Ice afloat is a closed shell, cut at sea level by the camera's near plane. Where the cut shows a back face the water
   // meets ice; a front face is ice below. From full height, an overhanging lip would pass for ice at the waterline.
   const floatMaterial = new MeshBasicNodeMaterial({ name: 'af-water-bake-afloat', fog: false, side: DoubleSide });
-  floatMaterial.fragmentNode = frontFacing.select(heightMaterial.fragmentNode, vec4(0.05, 1, 1, 1));
+  floatMaterial.fragmentNode = frontFacing.select(heightMaterial.fragmentNode, vec4(SEABED_CLEAR.r, 1, 1, 1));
 
   const mirror = new PerspectiveCamera();
   const hidden = (scene, renderer, target, camera, clear, changes) => {
