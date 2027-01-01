@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { compactionLayout, MAX_COMPACTION_INSTANCES } from '../src/rendering/native-compaction';
+import { compactionLayout, indirectTemplate, MAX_COMPACTION_INSTANCES } from '../src/rendering/native-compaction';
 
 test('compaction storage is bounded and handles partial and empty groups', () => {
   expect(compactionLayout(0)).toEqual({ groups: 0, slots: 1, blocks: 1, reservedBytes: 16 });
@@ -8,4 +8,14 @@ test('compaction storage is bounded and handles partial and empty groups', () =>
   expect(compactionLayout(MAX_COMPACTION_INSTANCES).groups).toBe(4096);
   for (const n of [-1, 0.5, NaN, Infinity, MAX_COMPACTION_INSTANCES + 1])
     expect(() => compactionLayout(n)).toThrow(RangeError);
+});
+
+test('indirect templates preserve immutable geometry and zero instance fields', () => {
+  const ordinary = new Uint32Array(indirectTemplate({ indexed: false, vertexCount: 6, firstVertex: 3 }));
+  expect([...ordinary]).toEqual([6, 0, 3, 0]);
+  const indexed = indirectTemplate({ indexed: true, indexCount: 9, firstIndex: 12, baseVertex: -4 });
+  expect([...new Int32Array(indexed)]).toEqual([9, 0, 12, -4, 0]);
+  expect(() => indirectTemplate({ indexed: false, vertexCount: -1 })).toThrow(RangeError);
+  expect(() => indirectTemplate({ indexed: true, indexCount: 3, firstIndex: 0x100000000 })).toThrow(RangeError);
+  expect(() => indirectTemplate({ indexed: true, indexCount: 3, baseVertex: 0x80000000 })).toThrow(RangeError);
 });
