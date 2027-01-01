@@ -5,10 +5,12 @@
  */
 import { BufferAttribute, BufferGeometry, Int8BufferAttribute, Matrix4, Mesh, Quaternion, SkinnedMesh, Vector3, Vector4, type Material, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three';
 import { skyShine } from '../tsl/film.ts';
+import { BearBody } from './body.ts';
+import { FUR_CAPSULES, furContactScaleNode } from './fur-contact.ts';
 import { coatFiber, FIBER_OPTICS, fiberAzimuthNode, packFiberCoverage } from './fiber-optics.ts';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, StorageBufferAttribute, type ComputeNode, type Node, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import {
-  attribute, cameraPosition, computeKernel, cos, cross, diffuseColor, dot, float, floor, Fn, fract, If, instanceIndex, length, max, mix, modelWorldMatrixInverse, normalize, normalLocal, normalView, positionLocal, positionViewDirection,
+  attribute, cameraPosition, computeKernel, cos, cross, diffuseColor, dot, float, floor, Fn, fract, If, instanceIndex, length, Loop, max, mix, modelWorldMatrixInverse, normalize, normalLocal, normalView, positionLocal, positionViewDirection,
   fwidth, sin, smoothstep, storage, texture, transformNormalToView, uint, uniform, uniformArray, unpackSnorm4x8, unpackUnorm4x8, varying, vec3, vec4,
 } from 'three/tsl';
 import { shared as inPicture } from '../tsl/uniforms.ts';
@@ -19,7 +21,7 @@ type Float = Node<'float'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
 const four = (n: Node) => unpackUnorm4x8(n as Node<'uint'>) as unknown as Vec4, signed = (n: Node) => unpackSnorm4x8(n as Node<'uint'>) as unknown as Vec4;
 
 /** Off leaves the bears as they were: for WebGL 2, and with `?debug&fur=0` to measure what it costs. */
-export const FUR = { on: false, /** What the last picture took. */ cost: { bears: 0, locks: 0 } };
+export const FUR = { on: false, contact: true, /** What the last picture took. */ cost: { bears: 0, locks: 0 } };
 /** Locks on your own bear and on each other one, in whole groups of the compute pass, and how many bears there can be. */
 const GROUP = 64, OWN = 800 * GROUP, OTHER = 300 * GROUP, BEARS = 8, BONES = 41, ROOM = OWN + OTHER * (BEARS - 1);
 /** The spring of a lock: how fast it swings, in radians a second, and how soon that dies down. */
@@ -169,6 +171,9 @@ function make(coat: Coat) {
   const scarves = Array.from({ length: BEARS * 2 }, () => new Vector4(0, 0, 0, -1)), wraps = uniformArray<'vec4'>(scarves, 'vec4');
   // Per slot: retained prefix, authored waterline, retained powder, explicit coat weather flag.
   const histories = Array.from({ length: BEARS }, () => new Vector4()), history = uniformArray<'vec4'>(histories, 'vec4');
+  // Body capsules in the same root-local space as the skinned lock. Two
+  // vec4 records per proxy; a nonpositive radius disables an unused entry.
+  const capsules = Array.from({ length: BEARS * FUR_CAPSULES * 2 }, () => new Vector4()), body = uniformArray<'vec4'>(capsules, 'vec4');
   const step = uniform(new Vector4(1, 0, 0, 1)), time = inPicture(0);
 
   const kernel = Fn(() => {
@@ -206,7 +211,17 @@ function make(coat: Coat) {
     // and the subsequent length constraint. This is not inter-strand collision.
     way.subAssign(out.mul(dot(way, out).max(0)).mul(damp).mul(0.45));
     way.addAssign(out.mul(max(float(0.2).sub(dot(way, out)), 0))); way.assign(normalize(way).mul(length(rest).clamp(0.6, 1.25)));
-    root.write.element(at).assign(vec4(base, long.mul(pressed.mul(0.8).oneMinus()))); face.write.element(at).assign(vec4(out, wild)); tip.write.element(at).assign(vec4(way, damp));
+    const loft = long.mul(pressed.mul(0.8).oneMinus()).toVar();
+    // Same quadratic centreline as the vertex graph. Constrain its entire
+    // control hull, not just its end, without changing the anchored root.
+    const control = out.add(way).mul(loft.mul(0.31)), end = way.mul(loft);
+    const contact = float(1).toVar();
+    Loop(FUR_CAPSULES, ({ i }) => {
+      const index = me.mul(uint(FUR_CAPSULES)).add(uint(i)).mul(uint(2));
+      const a = body.element(index), b = body.element(index.add(uint(1)));
+      contact.assign(contact.min(furContactScaleNode(base, control, end, a.xyz, b.xyz, a.w, own.w.mul(0.002))));
+    });
+    root.write.element(at).assign(vec4(base, loft.mul(contact))); face.write.element(at).assign(vec4(out, wild)); tip.write.element(at).assign(vec4(way, damp));
     });
   })() as unknown as Node;
 
@@ -238,7 +253,7 @@ function make(coat: Coat) {
   m.colorNode = vCoat.xyz.mul(depth.mul(gap).mul(hairs).mul(strands)).mul(mix(vec3(1), vec3(0.6, 0.57, 0.52), damp));
   m.roughnessNode = mix(float(0.92), 0.5, damp);
   m.model = () => new Hair(vWay, smoothstep(0.25, 1, up).mul(damp.mul(0.6).oneMinus()) as Float, damp as Float, vGuard, far as Float);
-  return { kernel: computeKernel(kernel, [GROUP]) as ComputeNode, material: m as Material, rows, parts, feels, scarves, histories, step, time };
+  return { kernel: computeKernel(kernel, [GROUP]) as ComputeNode, material: m as Material, rows, parts, feels, scarves, histories, capsules, step, time };
 }
 
 let shared: (ReturnType<typeof make> & ReturnType<typeof ribbons> & Coat) | null = null;
@@ -260,6 +275,7 @@ export class Fur {
   /** Over snow the fur stays dry. */ dry = false;
   /** A scarf: the bone it hangs on, its middle in the space of that bone, which is also the line through it, and half its width in metres. */ scarf: { on: Object3D; at: Vector3; half: number } | null = null;
   private readonly history = new FurLockHistory();
+  private bodyContact: BearBody | null = null;
   private coatWeather: { line: number; snow: number } | null = null;
   /** Optional shared coat state, in authored model coordinates. No gameplay writes. */
   setCoatWeather(wet: number, line: number, snow: number) {
@@ -305,6 +321,21 @@ export class Fur {
     s.histories[slot]!.set(this.history.prepare(this.count), this.coatWeather?.line ?? 0, this.coatWeather?.snow ?? 0, this.coatWeather ? 1 : 0);
     const { bones, boneInverses } = skin.skeleton, { scarf } = this, middle = s.scarves[slot * 2]!, line = s.scarves[slot * 2 + 1]!; base.copy(this.root.matrixWorld).invert(); middle.w = -1;
     if (scarf) { moved.copy(scarf.at).applyMatrix4(scarf.on.matrixWorld).applyMatrix4(base); shove.setFromMatrixPosition(scarf.on.matrixWorld).applyMatrix4(base).sub(moved).normalize(); middle.set(moved.x, moved.y, moved.z, scarf.half); line.set(shove.x, shove.y, shove.z, 0); }
+    // The existing visual body proxies follow the current skeleton, after
+    // pose and world transforms. No new gameplay colliders are created.
+    const first = slot * FUR_CAPSULES * 2;
+    for (let i = 0; i < FUR_CAPSULES * 2; i++) s.capsules[first + i]!.set(0, 0, 0, 0);
+    if (FUR.contact && this.root.getObjectByName('chest')) {
+      const body = this.bodyContact ??= new BearBody(this.root);
+      body.update();
+      for (let i = 0; i < Math.min(FUR_CAPSULES, body.limbs.length); i++) {
+        const limb = body.limbs[i]!;
+        // Existing proxy radii are defined in the authored model's metres.
+        moved.copy(limb.a).applyMatrix4(base); shove.copy(limb.b).applyMatrix4(base);
+        s.capsules[first + i * 2]!.set(moved.x, moved.y, moved.z, limb.radius * this.size);
+        s.capsules[first + i * 2 + 1]!.set(shove.x, shove.y, shove.z, 0);
+      }
+    }
     bones.forEach((b, n) => { one.multiplyMatrices(base, b.matrixWorld).multiply(boneInverses[n]!).multiply(skin.bindMatrix); const e = one.elements; for (let r = 0; r < 3; r++) s.rows[(slot * BONES + n) * 3 + r]!.set(e[r]!, e[r + 4]!, e[r + 8]!, e[r + 12]!); });
     return this.count;
   }
