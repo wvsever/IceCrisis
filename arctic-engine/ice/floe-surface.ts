@@ -14,7 +14,7 @@ const PLAIN: Look = { x: 0, z: 0, place: new Vector4(0, 0, 0.83, 0.56), breaks: 
 /** Ice without slope, air or cracks, for where none shows. */
 const PLAIN_ICE = [0.5, 0.5, 0.5, 0] as const;
 /** Metres that one picture covers. Sizes that do not fit into each other never repeat together. */
-const NEAR = 5.3, FAR = 17.9, FINE = 1.31, ICE = 2.6;
+const NEAR = 5.3, FAR = 17.9, FINE = 1.31, ICE = 2.6, CRUSHED = 1.1;
 /** The pictures on a side fit this many metres a whole number of times. */
 export const ROUND = ICE * 4;
 
@@ -29,14 +29,14 @@ const sunward = () => {
 
 /**
  * Snow on top and blue ice on the sides. The cracks open as `userData.warn` of a mesh goes from 0 to 1.
- * A floe has the attribute `face`: metres along and across its surface, then 1 for the top, 0 for the sides and 0.5 for loose pieces, then how thin the ice is.
+ * A floe has the attribute `face`: metres along and across (or down) its surface, then 1 for the top, 0 for the sides and 0.5 for loose pieces, then how thin the ice is.
  */
 export function floeMaterial(noise: Texture): MeshStandardNodeMaterial {
   const m = new MeshSSSNodeMaterial({ name: 'ice floe', metalness: 0, ior: 1.31 }), { snow, ice, breaks } = pictures(), sun = sunward();
   const read = (t: Texture, p: V2) => texture(t, p) as unknown as V4, tilt = (t: V4, steep: number) => t.xy.mul(2).sub(1.004).mul(steep) as unknown as V2;
   const warn = own(0, (o) => o.userData.warn as number | undefined), place = own(PLAIN.place, (o) => (o.userData.look as Look | undefined)?.place), turn = own(PLAIN.breaks, (o) => (o.userData.look as Look | undefined)?.breaks);
   const at = positionGeometry.xz as unknown as V2, face = (Fn(({ geometry }: { geometry: BufferGeometry }) => geometry.hasAttribute('face') ? attribute('face', 'vec4') : vec4(positionGeometry.x.add(positionGeometry.z), positionGeometry.y, 0.5, 0.2)) as unknown as () => V4)().toVarying('iceFace') as unknown as V4;
-  const wn = normalWorldGeometry, top = smoothstep(0.6, 0.95, face.z).toVar() as unknown as F, side = smoothstep(0.4, 0.1, face.z).toVar() as unknown as F, away = length(positionView).toVar() as unknown as F;
+  const wn = normalWorldGeometry, top = smoothstep(0.6, 0.95, face.z).toVar() as unknown as F, side = smoothstep(0.4, 0.1, face.z).toVar() as unknown as F, piece = top.add(side).oneMinus().max(0).toVar() as unknown as F, away = length(positionView).toVar() as unknown as F;
   const ray = normalize(positionWorld.sub(cameraPosition)).toVar() as unknown as V3;
 
   // Snow. `along` runs with the wind, which is nearly the same on all floes.
@@ -55,11 +55,12 @@ export function floeMaterial(noise: Texture): MeshStandardNodeMaterial {
   const swept = smoothstep(0.03, 0.1, float(0.475).sub(mid.mul(0.42)).sub(two.b.mul(0.3)).sub(one.b.mul(0.24)).add(wide.sub(0.5).mul(0.35)).sub(0.035)).mul(top).toVar() as unknown as F;
   // Nine tenths of the top is whole snow, far from the rim and without cracks: no ice shows there, and its two pictures are not read.
   const q = face.xy as unknown as V2, iceShows = swept.greaterThan(0).or(side.greaterThan(0)), rimShows = top.lessThan(1).or(face.w.greaterThan(0)).or(warn.greaterThan(0));
-  const broken = readWhere(iceShows.or(rimShows), ice, q.mul(1 / ICE) as unknown as V2, PLAIN_ICE), inside = readWhere(iceShows, ice, q.mul(mix(1, 1.35 / 4, side)).add(ray.xz.div(max(ray.y.negate(), 0.16)).mul(top.mul(0.11))).mul(1 / ICE / 1.35).add(0.43) as unknown as V2, PLAIN_ICE);
-  const rubble = tilt(broken, ICE_STEEP).mul(0.8).add(tilt(three, SNOW_STEEP).mul(side.mul(0.75))).toVar() as unknown as V2;
+  // Ice grows in layers: inside a side the picture lies drawn out along the edge. Patches as high as they are wide look like ribs when you see along it.
+  const broken = readWhere(iceShows.or(rimShows), ice, q.mul(mix(1 / ICE, 1 / CRUSHED, piece)) as unknown as V2, PLAIN_ICE), inside = readWhere(iceShows, ice, q.mul(vec2(mix(1, 1.35 / 4, side), mix(1, 1.35 * 0.8, side))).add(ray.xz.div(max(ray.y.negate(), 0.16)).mul(top.mul(0.11))).mul(1 / ICE / 1.35).add(0.43) as unknown as V2, PLAIN_ICE);
+  const rubble = tilt(broken, ICE_STEEP).mul(0.8).add(tilt(three, SNOW_STEEP).mul(side.mul(0.75).add(piece.mul(0.9)))).toVar() as unknown as V2;
   // Most sides lie in shade, where only this shows their shape: what faces up gets the light of the sky, what faces down hardly any.
-  const skylit = mix(vec3(0.33, 0.5, 0.6), vec3(1.06), smoothstep(0.35, 1.15, rubble.y.mul(-1.1).add(three.b.sub(0.55).mul(side)).add(1)));
-  const milk = broken.b.sub(0.5).toVar() as unknown as F, y = face.y as unknown as F, level = y.add(milk.mul(0.13)).add(inside.b.sub(0.5).mul(0.22)).toVar() as unknown as F;
+  const skylit = mix(vec3(0.33, 0.5, 0.6), vec3(1.06), smoothstep(0.35, 1.15, rubble.y.mul(-1.1).add(three.b.sub(0.55).mul(side.add(piece))).add(1)));
+  const milk = broken.b.sub(0.5).toVar() as unknown as F, y = positionGeometry.y as unknown as F, level = y.add(milk.mul(0.13)).add(inside.b.sub(0.5).mul(0.22)).toVar() as unknown as F;
 
   /** Cracks: the distance to the nearest edge in metres, below zero in the gap, then what you see in it (0 its broken side, 1 black water), then the way uphill. */
   const crack = Fn(() => {
@@ -97,10 +98,13 @@ export function floeMaterial(noise: Texture): MeshStandardNodeMaterial {
   const window = mix(mix(vec3(0.075, 0.2, 0.27), vec3(0.27, 0.45, 0.54), smoothstep(0.25, 0.7, inside.b)), milkIce, max(inside.a.mul(0.55), broken.a.mul(0.75))).mul(milk.mul(0.5).add(1));
   // The side, from the top down: snow, ice white with air, clear blue ice, and what the sea keeps wet.
   const bands = mix(mix(deepIce, blueIce, smoothstep(-0.12, 0.13, level)), milkIce, smoothstep(0.1, 0.31, level.add(broken.a.mul(0.05)))), wall = mix(bands, vec3(0.78, 0.84, 0.87), smoothstep(0.33, 0.39, level.add(milk.mul(0.1)))).mul(milk.mul(0.75).add(1)).add(vec3(0.1, 0.13, 0.14).mul(broken.a));
-  const loose = mix(vec3(0.33, 0.53, 0.61), vec3(0.7, 0.79, 0.825), smoothstep(0.2, 0.7, milk.add(0.6).sub(face.w.mul(0.35)))).add(vec3(0.12).mul(broken.a));
+  // A loose piece is clouded with fine bubbles and crossed by white cracks. It is white where it is thin, at its crushed upper edges, and blue only deep down.
+  const grain = three.b.sub(0.55).toVar() as unknown as F, thin = face.w.add(milk.mul(0.6)).add(grain.mul(1.2)).toVar() as unknown as F;
+  const loose = mix(vec3(0.36, 0.55, 0.63), vec3(0.72, 0.8, 0.835), smoothstep(-0.15, 0.85, thin)).mul(grain.mul(0.9).add(1)).add(vec3(0.24, 0.25, 0.25).mul(broken.a));
+  const dust = smoothstep(0.6, 1.1, thin.add(wn.y.mul(0.35))).mul(piece).toVar() as unknown as F;
   const foot = smoothstep(0.13, 0.05, y.add(milk.mul(0.07))).mul(side).toVar() as unknown as F;
   // Snow stays on every step of the side, and on top of loose pieces.
-  const dusted = smoothstep(0.5, 0.72, wn.y.add(milk.mul(0.6))).mul(foot.oneMinus()).toVar() as unknown as F, bare = mix(max(dusted, side.mul(smoothstep(0.335, 0.365, level))), swept.oneMinus(), top).toVar() as unknown as F;
+  const dusted = smoothstep(0.5, 0.72, wn.y.add(milk.mul(0.6))).mul(foot.oneMinus()).toVar() as unknown as F, bare = mix(max(max(dusted, dust), side.mul(smoothstep(0.335, 0.365, level))), swept.oneMinus(), top).toVar() as unknown as F;
   const icy = mix(mix(loose, wall, side), window, top).mul(mix(vec3(1), vec3(0.42, 0.6, 0.68), foot)).toVar() as unknown as V3;
   // From above the water in a crack is black. Seen from low and far away it mirrors the sky, and more of the blue side shows.
   const glancing = smoothstep(0.34, 0.08, ray.y.negate()).mul(top).toVar() as unknown as F;

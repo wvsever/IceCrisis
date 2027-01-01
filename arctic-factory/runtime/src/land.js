@@ -60,7 +60,7 @@ const FLOATING = /\/(floe|raft|brash|growler|iceberg)_/, ON_ICE = /^AF-SEAICE-00
  * pieces: ids of instances that the game wants to hide, show or copy. They are not merged with the rest; `pieces` of the result maps each id to its own group.
  * shadows: metres from the eyes within which objects such as houses, trees and fences cast shadows; 0 for none. Land never does.
  * far: true, or metres from the eyes beyond which it counts: gives land and its ice apart from the rest, as `far.fine` and `far.coarse`: the same places at the level of detail that `eyes` ask for and at the coarsest one. Neither is in `root`.
- * simple(node): whether this object is drawn with the cheap material for structures: one reading of a texture, without weather on it.
+ * simple(node, level): whether this object is drawn with the cheap material for structures at this level of detail, 0 being the finest: one reading of a texture, without weather on it.
  * late(node): whether this object is drawn after the ground of the game, which hides most of it: then nothing of it is worked out in vain.
  * swept(node): whether this object comes without the snow that lies on it, because the game lays its own there.
  * follow: metres are multiplied by this before a level is chosen, and objects with levels then change theirs along with the camera, and are only drawn where it looks: call `look(camera)` of the result before each picture. 0 for none. A function gives it for each object.
@@ -106,13 +106,13 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
         for (const [to, level] of [[distant.fine, lod], [distant.coarse, last]]) for (const m of levels.get(level).meshes) { if (!spread.has(to)) spread.set(to, new Map()); const all = spread.get(to); if (!all.has(m)) all.set(m, []); all.get(m).push(new Matrix4().multiplyMatrices(matrix, m.matrixWorld)); }
         continue;
       }
-      const cheap = simple(instance.node) && owned.materials.get(SIMPLE_STRUCTURE), look = source => (cheap && source.material.name === STRUCTURE_MATERIAL ? cheap : source.material);
+      const plain = owned.materials.get(SIMPLE_STRUCTURE), look = (source, level) => (plain && source.material.name === STRUCTURE_MATERIAL && simple(instance.node, level) ? plain : source.material);
       const { lod } = chooseLevel(instance.lodPolicy, [...levels].map(([n, l]) => ({ lod: n, geometricErrorMetres: l.error * matrix.getMaxScaleOnAxis() })), { distance, verticalFovDegrees: 58, viewportHeight: 1080 });
       choices.push({ node: instance.node, lod });
       const casts = !kind && distance < (shadows ?? 0) * scale && Math.max(box.max.x - box.min.x, box.max.z - box.min.z) < LARGEST;
       if (apart.has(instance.id)) {
         const piece = new Group(); piece.name = instance.id; matrix.decompose(piece.position, piece.quaternion, piece.scale);
-        for (const source of levels.get(lod).meshes) piece.add(still(new Mesh(source.geometry, look(source)), source.matrixWorld, castsFor(look(source), casts)));
+        for (const source of levels.get(lod).meshes) piece.add(still(new Mesh(source.geometry, look(source, lod)), source.matrixWorld, castsFor(look(source, lod), casts)));
         apart.set(instance.id, piece); root.add(piece); continue;
       }
       const at = instance.lodPolicy?.switchDistancesMetres;
@@ -122,7 +122,7 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
         moving.get(key).all.push({ matrix: matrix.clone(), box: box.clone(), level: -1 }); continue;
       }
       for (const source of levels.get(lod).meshes) {
-        source.material = look(source); if (late(instance.node)) source.userData.late = true;
+        source.material = look(source, lod); if (late(instance.node)) source.userData.late = true;
         if (!uses.has(source)) uses.set(source, [[], []]);
         uses.get(source)[+castsFor(source.material, casts)].push(new Matrix4().multiplyMatrices(matrix, source.matrixWorld));
       }
@@ -141,11 +141,11 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
     const sets = [...moving.values()].map(({ at, casts, levels, look, all }) => {
       const sorted = [...levels].sort(([a], [b]) => a - b).slice(0, at.length + 1), apartShade = shade !== null && sorted.length > 1;
       if (apartShade) for (const source of sorted[1][1].meshes) {
-        const material = look(source); if (!castsFor(material, casts)) continue;
+        const material = look(source, sorted[1][0]); if (!castsFor(material, casts)) continue;
         const mesh = new InstancedMesh(source.geometry, material, all.length); mesh.castShadow = true; mesh.frustumCulled = false; mesh.layers.set(shade); all.forEach((o, i) => mesh.setMatrixAt(i, matrix.multiplyMatrices(o.matrix, source.matrixWorld))); root.add(mesh);
       }
-      const drawn = sorted.map(([, { meshes }]) => meshes.map(source => {
-        const material = look(source), mesh = new InstancedMesh(source.geometry, material, all.length); mesh.receiveShadow = true; mesh.castShadow = !apartShade && castsFor(material, casts); mesh.frustumCulled = false; mesh.count = 0; mesh.userData.own = source.matrixWorld; root.add(mesh); return mesh;
+      const drawn = sorted.map(([level, { meshes }]) => meshes.map(source => {
+        const material = look(source, level), mesh = new InstancedMesh(source.geometry, material, all.length); mesh.receiveShadow = true; mesh.castShadow = !apartShade && castsFor(material, casts); mesh.frustumCulled = false; mesh.count = 0; mesh.userData.own = source.matrixWorld; root.add(mesh); return mesh;
       }));
       return { at, all, whole: drawn.some(meshes => meshes.some(mesh => mesh.castShadow)), drawn };
     });

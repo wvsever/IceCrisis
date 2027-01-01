@@ -5,7 +5,9 @@
 Needs NumPy only, and the shapes and helpers of vehicle.py. Metres, +Y up, +Z forward, so its left side lies at +X; Y = 0 is the ground under the tyres at
 rest. Writes DIR/rally-car.glb and DIR/manifest.json. Same input, same bytes. Every shape is made here; it copies no real car, badge or name.
 
-Nodes: `body`, all parts that do not move, and `wheel`, one wheel about its axle along X with its outer side at +X: turn it half round for the right side.
+Nodes: `body`, all parts that do not move; `wheel`, one wheel about its axle along X with its outer side at +X: turn it half round for the right side;
+`driver`, the bear behind the wheel without its arms; and `steering`, the steering wheel with the arms and paws that hold it. In `steering` the second number
+of TEXCOORD_0 says how far a point goes with the wheel, 0 at the shoulder to 1 at the paw: turn it about `STEER` by that share, and the arms bend along.
 Few materials, because each costs a draw: `paint` (the livery is the game's, by place), `glass`, `lamp` and `tail`, which shine, and `parts` for all else.
 COLOR_0 holds the colour (linear) in RGB and, in A, how open a point lies to the sky, 0 to 1; for `paint`, whose colour is the game's, RGB is 1 and falls to 0 in the shut lines. TEXCOORD_0 holds roughness and metalness of `parts`.
 Positions, normals and the rest are stored as small integers (KHR_mesh_quantization), which makes the file about half as large.
@@ -22,6 +24,7 @@ ARCH, HUB, TURN = .395, RADIUS + .03, .15                                # wheel
 PARTS = {  # colour (linear), roughness, metalness
     "trim": ((.018, .019, .021), .70, 0), "dark": ((.005, .005, .006), .92, 0), "tyre": ((.016, .016, .017), .86, 0), "rim": ((.68, .69, .70), .36, 0), "steel": ((.030, .031, .034), .46, .3), "metal": ((.56, .57, .58), .36, 1),
     "chrome": ((.80, .81, .82), .12, 1), "red": ((.64, .040, .005), .42, 0), "ink": ((.004, .033, .085), .40, 0), "cloth": ((.030, .031, .034), .82, 0), "cage": ((.52, .54, .55), .42, 0), "amber": ((.75, .20, .01), .22, 0), "white": ((.70, .71, .70), .42, 0),
+    "fur": ((.66, .62, .53), .90, 0), "suit": ((.56, .075, .012), .78, 0), "helmet": ((.74, .76, .77), .22, 0), "claw": ((.012, .010, .010), .40, 0),
     "flap": ((.55, .030, .006), .60, 0), "seal": ((.010, .010, .011), .55, 0), "liner": ((.035, .036, .038), .85, 0),
 }
 OWN = {"paint": ((.80, .82, .83), .32, 0), "glass": ((.02, .03, .034), .04, 0), "lamp": ((.9, .9, .88), .15, .6), "tail": ((.42, .012, .008), .22, 0)}
@@ -31,7 +34,7 @@ class Skin(Mesh):
     """`seams` holds, for pieces that have shut lines, how deep each point lies in one, 0 to 1."""
 
     def __init__(self, fine=True):
-        super().__init__(fine); self.seams = {}
+        super().__init__(fine); self.seams = {}; self.goes = {}
 
     def sheet(self, material, g, way, keep=None, both=False, n=None, seam=None):
         """Smooth sheet of (rows, columns, 3). `way` says for each face, or for all, where the outside is; `keep` leaves faces out."""
@@ -334,13 +337,13 @@ def inside(m):
     m.soft("cloth", (0, .875, .60), (1.44, .11, .34), .045); m.soft("trim", (.34, .945, .52), (.34, .07, .16), .028); m.box("dark", (.34, .943, .438), (.28, .045, .004), 0); m.soft("trim", (-.10, .88, .428), (.26, .11, .02), .008)
     for x in (.26, .34, .42):
         m.turned("white", [(0, .019), (.001, .0005)], (x, .943, .435), ASTERN, 12)
-    lean = rot(0, .45); m.ring("cloth", (.34, .930, .27), .165, .015, 2, turn=lean, sides=28, around=6); m.tube("trim", [(.34, .930, .285), (.34, .875, .46)], .020, 7); m.soft("red", (.34, .930, .272), (.060, .060, .016), .006, lean)
-    for a in (0, np.pi, -np.pi / 2):
-        m.box("steel", np.array([.34, .930, .275]) + lean @ np.array([.085 * np.cos(a), .085 * np.sin(a), 0]), (.15, .026, .006), .001, lean @ rot(2, a))
+    m.tube("trim", [(.34, .930, .285), (.34, .875, .46)], .020, 7)
     for e in (-1, 1):
         x = e * .34; back = rot(0, .20); m.soft("cloth", (x, .50, -.20), (.44, .14, .48), .05); m.soft("cloth", (x, .78, -.50), (.42, .56, .11), .050, back); m.soft("cloth", (x, 1.10, -.565), (.30, .22, .10), .045, back)
         for s in (-1, 1):
-            m.soft("cloth", (x + s * .205, .80, -.43), (.050, .42, .18), .022, back); m.soft("cloth", (x + s * .140, 1.10, -.515), (.040, .18, .14), .018, back); m.box("red", (x + s * .085, .86, -.418), (.048, .46, .005), 0, back)
+            m.soft("cloth", (x + s * .205, .80, -.43), (.050, .42, .18), .022, back); m.soft("cloth", (x + s * .140, 1.10, -.515), (.040, .18, .14), .018, back)
+            if e < 0:                                                    # the driver wears the others
+                m.box("red", (x + s * .085, .86, -.418), (.048, .46, .005), 0, back)
     # The cage: main hoop, legs along the windscreen, stays to the back with a cross.
     hoop = [(.68, .32, -.68), (.68, .92, -.68), (.625, 1.10, -.68), (.560, 1.285, -.68), (.49, 1.325, -.68), (-.49, 1.325, -.68), (-.560, 1.285, -.68), (-.625, 1.10, -.68), (-.68, .92, -.68), (-.68, .32, -.68)]; m.tube("cage", hoop, .019, 8)
     for e in (-1, 1):
@@ -375,6 +378,68 @@ def wheel():
     return m
 
 
+# ---------------------------------------------------------------- the driver
+
+STEER, LEAN = np.array([.34, .930, .27]), .45                            # middle of the steering wheel, and how far its axis, (0, 0, 1) before, tips down to the front
+
+
+def ball(m, material, c, size, turn=None, both=False, rows=9, sides=16, keep=None):
+    """An ellipsoid. `keep` takes directions from its middle, and leaves out the faces where it says no."""
+    a, t = np.linspace(0, np.pi, rows), np.linspace(0, 2 * np.pi, sides + 1); d = np.stack([np.sin(a)[:, None] * np.cos(t), np.repeat(np.cos(a)[:, None], sides + 1, 1), np.sin(a)[:, None] * np.sin(t)], -1); h = np.asarray(size, float) / 2; q = np.eye(3) if turn is None else turn
+    n = unit(d / h) @ q.T; mid = (d[1:, 1:] + d[:-1, :-1]) / 2; p = d * h @ q.T + c; Skin.sheet(m, material, p, n[:-1, :-1] + n[1:, 1:], None if keep is None else keep(mid), n=n)
+    if both:
+        x = np.array([-1, 1, 1]); Skin.sheet(m, material, p * x, (n[:-1, :-1] + n[1:, 1:]) * x, None if keep is None else keep(mid), n=n * x)
+
+
+def limb(m, material, points, radii, sides=12, rows=14):
+    """A soft tube along a bent line, thick as `radii` say. Gives how far along each of its points lies, 0 to 1."""
+    p, u = np.asarray(points, float), np.linspace(0, 1, rows); k = np.linspace(0, 1, len(p)); w = (1 - u)[:, None] ** 2 * p[0] + 2 * (u * (1 - u))[:, None] * (2 * p[1] - (p[0] + p[2]) / 2) + u[:, None] ** 2 * p[2]; f = unit(np.gradient(w, axis=0)); x = unit(np.cross(f, (0, 1, .2))); y = np.cross(f, x)
+    t = np.linspace(0, 2 * np.pi, sides + 1); r = np.interp(u, k, radii)[:, None, None]; ring = np.cos(t)[None, :, None] * x[:, None] + np.sin(t)[None, :, None] * y[:, None]; m.sheet(material, w[:, None] + ring * r, ring[:-1, :-1] + ring[1:, 1:], n=ring); return np.repeat(u, sides + 1)
+
+
+def driver():
+    """A bear in a race suit, strapped in, with a helmet that leaves its face free and has holes for its ears."""
+    m = Skin(True); x = .34
+    rows = [(.545, .150, .110, -.300), (.60, .185, .140, -.300), (.68, .197, .150, -.300), (.77, .196, .146, -.312), (.86, .196, .136, -.330), (.93, .182, .118, -.345), (.975, .140, .098, -.352), (1.005, .088, .082, -.352), (1.03, .070, .074, -.348)]
+    t = np.linspace(0, 2 * np.pi, 21); c, d = np.cos(t), np.sin(t); g = np.array([[(x + w * np.sign(a) * abs(a) ** .85, y, z + h * np.sign(b) * abs(b) ** .85) for a, b in zip(c, d)] for y, w, h, z in rows]); m.sheet("suit", g, (g[:-1, :-1] + g[1:, 1:]) / 2 - g.mean(1)[:-1, None])
+    ball(m, "fur", (x, 1.015, -.335), (.205, .085, .205), rows=7)                        # the collar of its coat
+    for e in (-1, 1):
+        limb(m, "suit", [(x + e * .085, .610, -.25), (x + e * .125, .665, .06), (x + e * .125, .44, .42)], (.086, .074, .052), 10, 11); ball(m, "suit", (x + e * .170, .925, -.338), (.150, .152, .160), rows=7, sides=12)
+        # belts: over the shoulder, across the lap
+        on = lambda y, off=.004: np.interp(y, [r[0] for r in rows], [r[3] + r[2] for r in rows]) + off; ys = np.linspace(.665, .985, 9); xs = x + e * np.linspace(.030, .092, 9); front = [on(y) - .010 * ((v - x) / .1) ** 2 for y, v in zip(ys, xs)]
+        m.sheet("seal", [[(v - .021, y, z) for v, y, z in zip(xs, ys, front)] + [(xs[-1] - .016, 1.004, -.325)], [(v + .021, y, z) for v, y, z in zip(xs, ys, front)] + [(xs[-1] + .026, .992, -.325)]], (0, .5, 1))
+        m.sheet("seal", [[(x + e * .03 + e * .17 * u, .665 - .03 * u + k, -.146 - .125 * u ** 2.2) for u in np.linspace(0, 1, 6)] for k in (-.022, .022)], (0, .2, 1))
+    m.turned("metal", [(0, .030), (.010, .029), (.014, .020), (.014, .0005)], (x, .665, -.150), AHEAD, 12)
+    # head: the face in the opening, the muzzle before it
+    h = np.array([x, 1.140, -.345]); nod = rot(0, .06); put = lambda *v: h + nod @ np.array(v, float)
+    ball(m, "fur", put(0, -.005, .012), (.222, .225, .245), nod, rows=11, sides=20); ball(m, "fur", put(0, -.038, .125), (.126, .104, .190), nod, rows=9, sides=16); ball(m, "fur", put(0, -.076, .100), (.096, .060, .170), nod, rows=7, sides=14); ball(m, "claw", put(0, -.018, .214), (.050, .036, .032), nod, rows=7, sides=12)
+    m.tube("claw", [put(a, -.066 + .010 * np.cos(a * 30), .1985 - 14 * a * a) for a in np.linspace(-.052, .052, 7)], .0030, 4)
+    for e in (-1, 1):
+        ball(m, "claw", put(e * .054, .030, .106), (.021, .021, .018), nod, rows=6, sides=10); ball(m, "fur", put(e * .098, .118, -.018), (.074, .078, .040), nod @ rot(2, -e * .55), rows=8, sides=12); ball(m, "claw", put(e * .099, .119, -.002), (.042, .044, .016), nod @ rot(2, -e * .55), rows=6, sides=10)
+    # helmet: a shell with a round opening and a rubber edge, a stripe and a peak
+    size, f = np.array([.282, .284, .318]), rot(0, .42); rim, t = np.linspace(1.06, np.pi, 20), np.linspace(0, 2 * np.pi, 49)
+    d = np.stack([np.sin(rim)[:, None] * np.cos(t), np.sin(rim)[:, None] * np.sin(t), np.repeat(np.cos(rim)[:, None], 49, 1)], -1) @ f.T; n = unit(d / size) @ nod.T; way = n[:-1, :-1] + n[1:, 1:]; shape = lambda k: d * size / 2 * k @ nod.T + h
+    m.sheet("helmet", shape(1), way, n=n); m.sheet("seal", shape(.955)[:8], -way[:7], n=-n[:8]); m.tube("seal", shape(.985)[0], .0065, 6)
+    stripe = lambda w, off: [[put(k, *((size[1] / 2 + off) * np.sqrt(1 - (k / .141) ** 2) * np.sin(a), (size[2] / 2 + off) * np.sqrt(1 - (k / .141) ** 2) * np.cos(a))) for a in np.linspace(.62, np.pi * 1.16, 22)] for k in (-w, 0, w)]
+    for w, off, k in ((.034, .0016, "ink"),):
+        g = np.array(stripe(w, off)); m.sheet(k, g, (g[:-1, :-1] + g[1:, 1:]) / 2 - h)
+    arc = np.linspace(-1.05, 1.05, 13); m.sheet("ink", [[put((.141 + o) * np.sin(a), .072 + .012 * np.cos(a) - .10 * o, (.137 + o * 1.3) * np.cos(a)) for a in arc] for o in (0, .050)], (0, 1, .2)); m.sheet("ink", [[put((.141 + o) * np.sin(a), .069 + .012 * np.cos(a) - .10 * o, (.137 + o * 1.3) * np.cos(a)) for a in arc] for o in (0, .050)], (0, -1, -.2))
+    return m
+
+
+def steering():
+    """The steering wheel, and two arms that reach to it from the shoulders. `goes` says how far each point turns with the wheel."""
+    m = Skin(True); lean = rot(0, LEAN); m.ring("cloth", STEER, .165, .015, 2, turn=lean, sides=28, around=6); m.soft("red", STEER + [0, 0, .002], (.060, .060, .016), .006, lean); at = lambda *v: STEER + lean @ np.array(v, float)
+    for a in (0, np.pi, -np.pi / 2):
+        m.box("steel", at(.085 * np.cos(a), .085 * np.sin(a), .005), (.15, .026, .006), .001, lean @ rot(2, a))
+    for e in (-1, 1):
+        hand = at(e * .170, .030, -.030); share = limb(m, "suit", [(.34 + e * .172, .920, -.325), (.34 + e * .262, .775, -.035), hand - [0, .012, .035]], (.056, .060, .047), 12, 16); m.goes[("suit", len(m.parts["suit"]) - 1)] = share ** 1.3
+        ball(m, "fur", hand, (.098, .092, .100), lean, rows=8, sides=14)
+        for k in range(4):
+            y = -.036 + .025 * k; ball(m, "fur", at(e * .163, .030 + y, .016), (.056, .026, .036), lean, rows=6, sides=8); m.tube("claw", [at(e * .141, .030 + y, .018), at(e * .128, .030 + y, .010), at(e * .124, .030 + y, .000)], .0042, 4)
+    return m
+
+
 # ---------------------------------------------------------------- file
 
 def whole(v):
@@ -405,7 +470,7 @@ def glb(nodes, shade):
             for k in names:
                 colour, rough, metal = (OWN if k in OWN else PARTS)[k]
                 for i, ((p, n, t), o) in enumerate(zip(mesh.parts[k], shade[name][k])):
-                    P.append(p); N.append(unit(n)); C.append(np.concatenate([np.broadcast_to(colour, p.shape) if k != "paint" else np.repeat(1 - mesh.seams.get((k, i), np.zeros(len(p)))[:, None], 3, 1), np.clip(o, 0, 1)[:, None]], 1)); U.append(np.broadcast_to((rough, metal), (len(p), 2))); T.append(t + base); base += len(p)
+                    P.append(p); N.append(unit(n)); C.append(np.concatenate([np.broadcast_to(colour, p.shape) if k != "paint" else np.repeat(1 - mesh.seams.get((k, i), np.zeros(len(p)))[:, None], 3, 1), np.clip(o, 0, 1)[:, None]], 1)); U.append(np.stack([np.full(len(p), float(rough)), mesh.goes.get((k, i), np.ones(len(p))) if name == "steering" else np.full(len(p), float(metal))], 1)); T.append(t + base); base += len(p)
             if not P:
                 continue
             P, N, C, U, T = (np.concatenate(v) for v in (P, N, C, U, T)); q = whole((P - lo) / span * 65535).astype("<u2"); fine = material in ("paint", "glass"); nq = whole(N * (32767 if fine else 127)).astype("<i2" if fine else "i1"); cq = whole(C * 255).astype("u1"); cq[:, 3] = whole(C[:, 3] * 51) * 5; uq = whole(U * 65535).astype("<u2")
@@ -422,13 +487,22 @@ def glb(nodes, shade):
 
 
 def build():
-    nodes = [("body", body()), ("wheel", wheel())]; shade = openness([(name, _solid(mesh)) for name, mesh in nodes])
+    nodes = [("body", body()), ("wheel", wheel()), ("driver", driver()), ("steering", steering())]; shade = openness([(name, _solid(mesh)) for name, mesh in nodes[:2]]); shade.update(_seated(nodes[2:]))
     for name, mesh in nodes:
         for k in ("glass",):
             shade[name].setdefault(k, [np.ones(len(p)) for p, _, _ in mesh.parts.get(k, [])])
     data, facts = glb(nodes, shade); every = np.concatenate([p for p, _, _ in sum(nodes[0][1].parts.values(), [])])
-    return data, {"id": NAME, "kind": "model", "units": "metres, +Y up, +Z forward, +X its left side, Y = 0 the ground", "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data), "anchors": {"axleFront": [SIDE, RADIUS, FRONT], "axleRear": [SIDE, RADIUS, REAR], "plate": [0, .655, TAIL - .006]}, "wheel": {"radius": RADIUS, "width": WIDE},
+    return data, {"id": NAME, "kind": "model", "units": "metres, +Y up, +Z forward, +X its left side, Y = 0 the ground", "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data), "anchors": {"axleFront": [SIDE, RADIUS, FRONT], "axleRear": [SIDE, RADIUS, REAR], "plate": [0, .655, TAIL - .006], "steering": STEER.tolist()}, "steeringLean": LEAN, "wheel": {"radius": RADIUS, "width": WIDE},
                   "bounds": [every.min(0).round(4).tolist(), every.max(0).round(4).tolist()], "triangles": {k: v[0] for k, v in facts.items()}, "points": {k: v[1] for k, v in facts.items()}, "materials": ["paint", "parts", "glass", "lamp", "tail"], "producer": "3d-factory/producer/rally_car.py", "licence": "Original procedural work of this repository; an unbranded design"}
+
+
+def _seated(nodes):
+    """The shade on what sits in the cabin, between its seats and under its roof."""
+    room = Skin(True); inside(room); cabin(room); room = _solid(room); first = {}
+    for name, mesh in nodes:
+        for k, pieces in mesh.parts.items():
+            first[name, k] = len(room.parts.setdefault(k, [])); room.parts[k] = room.parts[k] + pieces
+    got = openness([("room", room)])["room"]; return {name: {k: got[k][first[name, k]:first[name, k] + len(pieces)] for k, pieces in mesh.parts.items()} for name, mesh in nodes}
 
 
 def _solid(mesh):

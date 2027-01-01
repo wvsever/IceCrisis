@@ -162,6 +162,13 @@ GATHER = pose(y=.005, z=-.015, pitch=.10, pelvis=-.20, chest=.10, neck=.26, head
               **pair(("FL", "FR"), .200, .045, .05, .012, split=.014), **pair(("HL", "HR"), .075, .045, .30, .025, split=-.018))
 
 
+# A cub sits on its rump between its hind paws, its fore paws straight under its shoulders.
+SIT = pose(y=-.150, z=.012, pitch=-.60, pelvis=-.34, chest=.16, neck=.36, head=.12, tail=.5, knee=1.1, belly=.012,
+           FL=(.006, 0, 0, .010), FR=(-.010, 0, 0, .010), HL=(.085, 0, 0, .062, .30), HR=(.070, 0, 0, .066, .34))
+# Metres that a cub of size 1 covers in one cycle; the games move it by these (STRIDES in arctic-engine/creatures/bear.ts).
+YOUNG_WALK, YOUNG_RUN = .30, .95
+
+
 def swim_forepaw(phase):
     """Alternating pectoral paddle: deep, wide pull and folded, shallow recovery.
 
@@ -186,7 +193,8 @@ def climb_path(frame, last=40):
             (SWIM_HEIGHT - ICE_TOP) * (1 - float(smoothstep(0, .7, u))))
 
 
-def clips(bones):
+def clips(bones, young=False):
+    """`young`: a cub sits down when it waits, walks in short high waddling steps and bounds instead of loping. The rest is the adult's."""
     tau = 2 * np.pi
     air, stand = pose(AIR), pose(STAND)
 
@@ -264,6 +272,67 @@ def clips(bones):
                     neck=.36 + .10 * np.cos(tau * (t - .30)) - .10 * gather, head=-.29 - .085 * np.cos(tau * (t - .36)) - .03 * gather,
                     turn=.03 * np.cos(tau * (t - .5)), jaw=.020 + .018 * np.cos(tau * (t - .1)), earL=-.35 + .09 * np.cos(tau * (t - .15)),
                     earR=-.35 + .09 * np.cos(tau * (t - .2)), tail=-.15 + .25 * np.cos(tau * (t - .08)), **limbs)
+
+    def idle_young():
+        """It sits down, looks about, tilts its head at something, calls with its nose up, and stands up again."""
+        last = 288
+        s = act(last, stand, stand,
+                y=[(16, 0), (30, -.050), (46, -.152), (52, SIT["y"]), (222, SIT["y"]), (236, -.085), (252, .004)],
+                z=[(16, 0), (30, -.020), (48, SIT["z"]), (222, SIT["z"]), (236, .030), (254, .004)],
+                pitch=[(16, 0), (30, -.16), (47, -.62), (54, SIT["pitch"]), (222, SIT["pitch"]), (236, -.26), (254, .02)],
+                pelvis=[(16, .06), (30, -.10), (48, SIT["pelvis"]), (222, SIT["pelvis"]), (238, -.16), (256, .06)],
+                chest=[(18, 0), (48, SIT["chest"]), (222, SIT["chest"]), (238, .12), (256, 0)],
+                neck=[(16, .19), (30, .26), (50, SIT["neck"]), (82, .30), (112, .40), (138, .40), (152, .12), (176, .10), (194, .36), (222, SIT["neck"]), (238, .34), (256, .19)],
+                head=[(16, -.15), (50, SIT["head"]), (82, .10), (112, .14), (138, .14), (152, -.14), (176, -.16), (194, .12), (222, SIT["head"]), (238, -.06), (256, -.15)],
+                turn=[(20, 0), (50, .05), (66, .42), (88, .46), (108, -.10), (138, -.16), (152, 0), (178, .03), (196, -.44), (214, -.40), (232, 0)],
+                tilt=[(98, 0), (110, .26), (136, .28), (146, 0), (200, -.04), (226, 0)],
+                jaw=[(150, 0), (156, .19), (168, .22), (175, .04), (180, 0)], tongue=[(150, 0), (158, -.05), (172, 0)],
+                x=[(20, 0), (28, .012), (36, -.012), (46, 0), (226, 0), (234, -.012), (242, .012), (250, 0)],
+                roll=[(20, 0), (28, .030), (36, -.030), (46, 0), (226, 0), (234, -.030), (242, .030), (252, 0)],
+                tail=[(20, 0), (48, SIT["tail"]), (226, SIT["tail"]), (250, 0)], belly=[(20, 0), (50, SIT["belly"]), (222, SIT["belly"]), (250, 0)],
+                knee=[(20, 0), (44, SIT["knee"]), (226, SIT["knee"]), (252, 0)],
+                blink=[(60, 0), (62, 1), (63, 1), (66, 0), (104, 0), (106, 1), (107, 1), (110, 0), (150, 0), (156, .7), (170, .7), (176, 0), (204, 0), (206, 1), (207, 1), (210, 0)],
+                earL=[(62, 0), (68, .14), (90, .10), (110, .16), (138, .14), (152, -.35), (174, -.30), (182, 0), (200, .12), (226, 0)],
+                earR=[(74, 0), (76, -.40), (79, .05), (110, .14), (138, .14), (152, -.35), (174, -.30), (182, 0), (200, .10), (226, 0)],
+                FL=[(24, (0, 0, 0)), (30, (.003, .020, .30, .005)), (36, SIT["FL"]), (244, SIT["FL"]), (250, (.003, .018, .30, .005)), (256, (0, 0, 0))],
+                FR=[(34, (0, 0, 0)), (40, (-.005, .020, .30, .005)), (46, SIT["FR"]), (250, SIT["FR"]), (256, (-.005, .018, .30, .005)), (262, (0, 0, 0))],
+                HL=[(22, (0, 0, 0)), (28, (.045, .028, .25, .032, .15)), (34, SIT["HL"]), (236, SIT["HL"]), (242, (.045, .030, .25, .032, .15)), (248, (0, 0, 0))],
+                HR=[(30, (0, 0, 0)), (36, (.036, .028, .25, .034, .17)), (42, SIT["HR"]), (228, SIT["HR"]), (234, (.036, .030, .25, .034, .17)), (240, (0, 0, 0))])
+        for p, b in zip(s, breathing(last, 5)):
+            p["y"] += .0025 * b
+            p["belly"] += .009 * b
+            p["chest"] -= .012 * b
+            p["neck"] += .009 * b
+        return finish(s, True)
+
+    def walk_young(t):
+        """Short high steps with the paws set wide: the heavy head nods, the rump swings out over each hind leg."""
+        fore = dict(duty=.64, stride=YOUNG_WALK * .64, lift=.072, peel=.65, fold=.85, out=.030, toe=-.20, center=.010, base=.006)
+        hind = {**fore, "lift": .056, "peel": .55, "fold": .45, "out": .020, "toe": .08, "center": .012, "base": .012, "strike": .08}
+        limbs = {k: step(t + o, **(fore if k[0] == "F" else hind)) for k, o in (("HL", 0), ("FL", .72), ("HR", .5), ("FR", .22))}
+        hind_left, fore_left = np.cos(tau * (t - .31)), np.cos(tau * (t - .59))
+        twice = lambda o: np.cos(2 * tau * (t - o))
+        return dict(x=.021 * np.cos(tau * (t - .44)), y=-.026 + .010 * twice(.06), z=.005 * twice(.2), roll=.045 * np.cos(tau * (t - .44)),
+                    pitch=-.01 + .026 * twice(.33), hips=-.13 * np.cos(tau * (t - .02)), hiproll=.085 * hind_left, pelvis=.01 + .035 * twice(.12),
+                    ribs=-.085 * np.cos(tau * (t - .27)), ribroll=.060 * fore_left, chest=.02 + .025 * twice(.38),
+                    shrugL=.011 * fore_left, shrugR=-.011 * fore_left,
+                    neck=.08 + .060 * twice(.38), head=-.06 - .050 * twice(.47), turn=.10 * np.cos(tau * (t - .66)), tilt=-.05 * np.cos(tau * (t - .70)),
+                    earL=-.04 + .08 * twice(.52), earR=-.04 + .08 * twice(.55), tail=.10 * twice(.25), wag=.30 * np.cos(tau * (t - .12)), **limbs)
+
+    def bound(t):
+        """The hind paws push off almost together, the back rounds and stretches, and the cub is thrown well off the snow."""
+        fore = dict(duty=.39, stride=YOUNG_RUN * .39, lift=.095, peel=1.0, fold=1.0, out=.024, toe=-.12, center=-.004, base=-.012)
+        hind = {**fore, "lift": .080, "peel": .95, "fold": .50, "out": .020, "toe": .08, "center": .030, "base": .030}
+        limbs = {k: step(t + o, **(fore if k[0] == "F" else hind)) for k, o in (("HL", 0), ("HR", .955), ("FL", .575), ("FR", .505))}
+        gather, rock = np.cos(tau * (t - .97)), np.cos(tau * (t - .21))
+        return dict(y=-.026 + .027 * np.cos(tau * (t - .94)) + .010 * np.cos(2 * tau * (t - .46)), z=.014 * np.cos(tau * (t - .9)),
+                    pitch=-.01 - .135 * rock, roll=.026 * np.cos(tau * (t - .1)),
+                    pelvis=-.09 - .25 * gather + .03 * np.cos(2 * tau * (t - .02)), hips=-.06 * np.cos(tau * (t - .02)),
+                    hiproll=.04 * np.cos(tau * (t - .15)), chest=.04 + .20 * gather, ribs=.05 * np.cos(tau * (t - .47)), ribroll=.04 * np.cos(tau * (t - .7)),
+                    shrugL=.012 * np.cos(tau * (t - .60)), shrugR=.012 * np.cos(tau * (t - .67)),
+                    neck=.16 + .15 * np.cos(tau * (t - .29)) - .10 * gather, head=-.12 - .12 * np.cos(tau * (t - .36)) - .03 * gather,
+                    turn=.04 * np.cos(tau * (t - .5)), jaw=.035 + .025 * np.cos(tau * (t - .1)), earL=-.28 + .24 * np.cos(tau * (t - .20)),
+                    earR=-.28 + .24 * np.cos(tau * (t - .24)), tail=-.1 + .35 * np.cos(tau * (t - .08)), **limbs)
 
     crouch = act(14, stand, CROUCH,
                  z=[(4, -.022), (10, -.074)], y=[(3, -.020), (9, -.112), (12, -.144)], pitch=[(4, .012), (9, -.075)],
@@ -383,5 +452,5 @@ def clips(bones):
             p.update({k: v[i] for k, v in feet.items()}, floor=-path[i][1], z=ahead - path[i][0] - middle[2], y=above - path[i][1] - middle[1])
         return finish([start, *s[1:-1], stand])
 
-    return {"idle": idle(), "walk": cycle(27, walk), "run": cycle(14, lope), "crouch": finish(crouch), "launch": finish(launch),
+    return {"idle": idle_young() if young else idle(), "walk": cycle(27, walk_young if young else walk), "run": cycle(14, bound if young else lope), "crouch": finish(crouch), "launch": finish(launch),
             "airborne": finish(airborne), "catch": finish(catch), "land": finish(land), "swim": cycle(33, swim), "climb": climb()}

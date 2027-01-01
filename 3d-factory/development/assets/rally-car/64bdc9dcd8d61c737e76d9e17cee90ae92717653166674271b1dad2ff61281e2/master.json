@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "rally-car",
+  "storage": "shared project files",
+  "note": "3d-factory/producer/rally_car.py makes this model. The master holds the same shapes for editing by hand: the registered file, opened in Blender and saved.",
+  "origin": {
+    "tool": "Blender 4.5.14",
+    "runtime": "3d-factory/development/assets/rally-car/64bdc9dcd8d61c737e76d9e17cee90ae92717653166674271b1dad2ff61281e2/rally-car.glb",
+    "saved": "2027-01-01"
+  },
+  "files": [
+    {
+      "role": "master",
+      "path": "photoreal/W8/masters/rally-car-64bdc9dc.blend",
+      "bytes": 2320126,
+      "sha256": "c24f900d5dceddc66543d6bba7e238fd398ad5633ad266292675c00e5895036b"
+    }
+  ]
+}

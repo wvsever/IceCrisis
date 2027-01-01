@@ -696,6 +696,6 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
   return new Map([
     ['af-rock', createRock('af-rock')], ...(snowField ? [[PLACED_ROCK, createRock(PLACED_ROCK, true)]] : []), ['af-snow', snow],
     ['af-sea-ice', ice('af-sea-ice')], ['af-glacial-ice', glacier],
-    ...(structures ? [[STRUCTURE_MATERIAL, createStructureMaterial(structures, { mask, macro, nearness, viewDistance, snowSurface, snowCover, finish })], [SIMPLE_STRUCTURE, createSimpleStructureMaterial(structures, { shadowPosition })]] : []),
+    ...(structures ? [[STRUCTURE_MATERIAL, createStructureMaterial(structures, { mask, noise, weights, fieldMetres: FIELD_METRES.slice(0, 3), snowSurface, snowCover, finish })], [SIMPLE_STRUCTURE, createSimpleStructureMaterial(structures, { shadowPosition })]] : []),
   ]);
 }

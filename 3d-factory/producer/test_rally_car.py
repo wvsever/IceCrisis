@@ -18,7 +18,7 @@ ASSET = ROOT / "3d-factory/development/assets/rally-car"
 class RallyCar(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.meshes = {"body": rally_car.body(), "wheel": rally_car.wheel()}
+        cls.meshes = {"body": rally_car.body(), "wheel": rally_car.wheel(), "driver": rally_car.driver(), "steering": rally_car.steering()}
 
     def test_surfaces_are_whole_and_face_outwards(self):
         for name, mesh in self.meshes.items():
@@ -37,6 +37,12 @@ class RallyCar(unittest.TestCase):
         """The engine's RALLY_CAR gives metres from the middle of the mass, which lies over Z = 0."""
         text = (ROOT / "arctic-engine/sim/car.ts").read_text(encoding="utf-8"); text = text[text.index("RALLY_CAR: CarSpec"):]; number = lambda key: float(re.search(rf"\b{key}: (-?[0-9.]+)", text).group(1))
         self.assertEqual((rally_car.FRONT, -rally_car.REAR, rally_car.SIDE, rally_car.RADIUS), (number("front"), number("rear"), number("side"), number("radius")))
+
+    def test_game_turns_the_steering_wheel_about_its_own_axis(self):
+        text = (ROOT / "games/bear-left-rally/src/view/car.ts").read_text(encoding="utf-8"); found = re.search(r"WHEEL = \{ at: \[([^\]]+)\], axis: \[0, -Math\.sin\(([0-9.]+)\), Math\.cos\(([0-9.]+)\)\]", text)
+        self.assertEqual([float(v) for v in found.group(1).split(",")], rally_car.STEER.tolist()); self.assertEqual({float(found.group(2)), float(found.group(3))}, {rally_car.LEAN}); np.testing.assert_allclose(rally_car.rot(0, rally_car.LEAN) @ (0, 0, 1), (0, -np.sin(rally_car.LEAN), np.cos(rally_car.LEAN)), atol=1e-12)
+        for (material, k), share in self.meshes["steering"].goes.items():
+            self.assertEqual(len(share), len(self.meshes["steering"].parts[material][k][0])); self.assertEqual((share.min(), share.max()), (0, 1))
 
     def test_committed_file_is_what_the_producer_makes(self):
         pinned = re.search(r"'rally-car': '([0-9a-f]{64})'", (ROOT / "games/bear-left-rally/models.ts").read_text(encoding="utf-8")).group(1); made = rally_car.build()[0]; digest = hashlib.sha256(made).hexdigest()
