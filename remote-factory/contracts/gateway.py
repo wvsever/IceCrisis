@@ -150,6 +150,7 @@ class Gateway:
         self.clock, self.sleep = clock, sleep
         self.policy = policy_of(REGISTRY)
         self.log = []
+        self.woken = False
 
     def say(self, text):
         self.log.append(text)
@@ -292,6 +293,11 @@ class Gateway:
             record = state["records"][key]
             attempt = record["attempts"][-1]
         run = self.github.attempt(attempt["runId"])
+        for _ in range(3):  # the last job of a run wakes the gateway, just before the run ends
+            if not self.woken or run["status"] == "completed":
+                break
+            self.sleep(10)
+            run = self.github.attempt(attempt["runId"])
         if run["status"] != "completed":
             if record["cancelRequested"] or record["expirationRequested"]:
                 self.github.cancel(attempt["runId"])
@@ -342,6 +348,7 @@ def run_gateway(gateway, event_name, event, event_sha):
         if not good:
             return False
     else:
+        gateway.woken = event_name == "workflow_dispatch"
         gateway.store.initialise()
         good = gateway.collect()
     gateway.start_waiting()

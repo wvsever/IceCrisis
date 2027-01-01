@@ -152,6 +152,18 @@ class GatewayTests(unittest.TestCase):
         self.sweep()
         self.assertEqual(self.answer(), receipt)
 
+    def test_woken_just_before_the_run_ends(self):
+        self.push(self.ask())
+        run = self.github.runs[0]
+        run["status"] = "in_progress"
+        pauses = []
+
+        def sleep(seconds):
+            pauses.append(seconds)
+            run.update(status="completed", conclusion="success")
+        self.assertTrue(g.run_gateway(self.gateway(sleep=sleep), "workflow_dispatch", {"inputs": {"request_branch": ""}}, None))
+        self.assertEqual((pauses, self.answer()["status"]), ([10], "SUCCEEDED"))
+
     def test_repeated_event_starts_nothing_new(self):
         event = self.ask()
         self.push(event)
