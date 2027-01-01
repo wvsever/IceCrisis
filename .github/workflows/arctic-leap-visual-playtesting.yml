@@ -111,6 +111,7 @@ jobs:
       diagnostic: ${{ steps.plan.outputs.diagnostic }}
       catalogue_slice: ${{ steps.plan.outputs.catalogue_slice }}
       artifact_id: ${{ steps.bundle.outputs.artifact-id }}
+      cache_identity: ${{ steps.bind-build.outputs.cache_identity }}
     steps:
       - name: Validate selection before checkout
         shell: bash
@@ -829,8 +830,10 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           # Do not publish executable caches from arbitrary historical branches.
-          git merge-base --is-ancestor "$HEAD_SHA" origin/main
-          git merge-base --is-ancestor "$MODEL_SELECTION_COMMIT" origin/main
+          if ! git merge-base --is-ancestor "$HEAD_SHA" origin/main || ! git merge-base --is-ancestor "$MODEL_SELECTION_COMMIT" origin/main; then
+            echo "Staged cache bypassed: checkout or selection is not on main." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           identity="$(printf '%s\n' "$HEAD_SHA" "$MODEL_STAGE" "$MODEL_REVISION" "$MODEL_SHA256" \
             "$MODEL_SELECTION_COMMIT" "$STAGE_MANIFEST_SHA256" "$DIAGNOSTIC_BUILD" \
             "$(node --version)" "$(npm --version)" "$(sha256sum package-lock.json | cut -d' ' -f1)" \
@@ -908,6 +911,7 @@ jobs:
             test "$MODEL_STAGE" = DEV && test "$SOURCE_KIND" = fresh
             SOURCE_KIND=verified-staged-cache
             SOURCE_RUN="$VPT_CACHE_SOURCE_RUN"
+            printf 'cache_identity=%s\n' "$CACHE_IDENTITY" >> "$GITHUB_OUTPUT"
           fi
           if [[ "$MODEL_STAGE" != legacy ]]; then
             output="dist-staged/${MODEL_STAGE,,}"
@@ -930,7 +934,7 @@ jobs:
             --arg producerRun "$GITHUB_RUN_ID" --arg producerAttempt "$GITHUB_RUN_ATTEMPT" \
             --arg sourceKind "$SOURCE_KIND" --arg sourceName "$SOURCE_NAME" --argjson sourceBytes "$SOURCE_BYTES" --arg sourceGate "$SOURCE_GATE" \
             --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
-            '{head:$head,diagnosticCamera:$diagnostic,stage:$stage,revision:$revision,modelSha256:$modelSha,selectionCommit:$selection,stageManifestSha256:$stageReceipt,sourceRun:$run,sourceArtifactId:$artifact,sourceKind:$sourceKind,cacheIdentity:$cacheIdentity,sourceArtifactName:$sourceName,sourceArtifactBytes:$sourceBytes,sourceGateJob:$sourceGate,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest}' > build-origin.json
+            '{head:$head,diagnosticCamera:$diagnostic,stage:$stage,revision:$revision,modelSha256:$modelSha,selectionCommit:$selection,stageManifestSha256:$stageReceipt,sourceRun:$run,sourceArtifactId:$artifact,sourceKind:$sourceKind,sourceArtifactName:$sourceName,sourceArtifactBytes:$sourceBytes,sourceGateJob:$sourceGate,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest} + (if $cacheIdentity == "" then {} else {cacheIdentity:$cacheIdentity} end)' > build-origin.json
           bytes="$(du -sb dist | cut -f1)"
           echo "Build bytes (uncompressed): $bytes; reused run: $SOURCE_RUN" >> "$GITHUB_STEP_SUMMARY"
           [[ "$bytes" -le 524288000 ]]
@@ -996,6 +1000,7 @@ jobs:
     env:
       HEAD_SHA: ${{ needs.plan.outputs.head }}
       VPT_MODEL_STAGE: ${{ needs.plan.outputs.stage }}
+      VPT_BUILD_CACHE_IDENTITY: ${{ needs.plan.outputs.cache_identity }}
       VPT_MODEL_REVISION: ${{ needs.plan.outputs.revision }}
       VPT_MODEL_SHA256: ${{ needs.plan.outputs.model_sha256 }}
       VPT_MODEL_SELECTION_COMMIT: ${{ needs.plan.outputs.selection_commit }}
@@ -1064,8 +1069,8 @@ jobs:
             digest="$(sha256sum build.sha256 | cut -d' ' -f1)" || return 1
             jq -e --arg head "$expected_head" --arg rev "$expected_rev" \
               --argjson diagnostic "$VPT_DIAGNOSTIC_BUILD" --arg stage "$VPT_MODEL_STAGE" --arg sha "$VPT_MODEL_SHA256" --arg selection "$VPT_MODEL_SELECTION_COMMIT" --arg receipt "$VPT_STAGE_MANIFEST_SHA256" \
-              --arg digest "$digest" --arg run "$GITHUB_RUN_ID" \
-              '.head == $head and .revision == $rev and .diagnosticCamera == $diagnostic and ($diagnostic == false or .sourceKind == "fresh" or .sourceKind == "verified-staged-cache") and .stage == $stage and .modelSha256 == $sha and .selectionCommit == $selection and .stageManifestSha256 == $receipt and ($stage == "legacy" or .sourceKind == "fresh" or ($stage == "DEV" and .sourceKind == "verified-staged-cache")) and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and ((.sourceKind == "fresh" and .sourceRun == "" and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or (.sourceKind == "verified-staged-cache" and $stage == "DEV" and (.cacheIdentity | test("^[0-9a-f]{64}$")) and (.sourceRun | test("^[1-9][0-9]*$")) and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or ((.sourceKind == "verified-final" or .sourceKind == "verified-primary") and (.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$")) and (.sourceGateJob | test("^[1-9][0-9]*$")) and (.sourceArtifactName | type == "string" and length > 0) and (.sourceArtifactBytes | type == "number" and . > 0 and . <= 524288000)))' \
+              --arg digest "$digest" --arg run "$GITHUB_RUN_ID" --arg cache "$VPT_BUILD_CACHE_IDENTITY" \
+              '.head == $head and .revision == $rev and .diagnosticCamera == $diagnostic and ($diagnostic == false or .sourceKind == "fresh" or .sourceKind == "verified-staged-cache") and .stage == $stage and .modelSha256 == $sha and .selectionCommit == $selection and .stageManifestSha256 == $receipt and ($stage == "legacy" or .sourceKind == "fresh" or ($stage == "DEV" and .sourceKind == "verified-staged-cache")) and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and (($cache == "" and .sourceKind == "fresh" and .sourceRun == "" and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or (.sourceKind == "verified-staged-cache" and $stage == "DEV" and (.cacheIdentity == $cache and ($cache | test("^[0-9a-f]{64}$"))) and (.sourceRun | test("^[1-9][0-9]*$")) and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or (($cache == "" and (.sourceKind == "verified-final" or .sourceKind == "verified-primary")) and (.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$")) and (.sourceGateJob | test("^[1-9][0-9]*$")) and (.sourceArtifactName | type == "string" and length > 0) and (.sourceArtifactBytes | type == "number" and . > 0 and . <= 524288000)))' \
               build-origin.json >/dev/null || return 1
             find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > actual.sha256 || return 1
             cmp -s build.sha256 actual.sha256 || return 1
