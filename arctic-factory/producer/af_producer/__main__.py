@@ -19,6 +19,7 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--asset", action="append", choices=b.ASSETS, help="repeatable; default all")
     p.add_argument("--split-terrain-tiles", action="store_true", help="write one GLB per terrain tile and LOD")
+    p.add_argument("--workers", type=int, help="processes side by side; default up to 4")
     v = sub.add_parser("verify", help="re-read and validate emitted GLBs")
     v.add_argument("--out", required=True)
     a = ap.parse_args(argv)
@@ -30,7 +31,7 @@ def main(argv=None):
     if os.path.commonpath([repo, os.path.realpath(a.out)]) == repo:
         ap.error("--out must be outside the repository")
     r = b.build(a.profile, a.seed, a.out, tuple(x for x in b.ASSETS if not a.asset or x in a.asset),
-                split_terrain_tiles=a.split_terrain_tiles)
+                split_terrain_tiles=a.split_terrain_tiles, workers=a.workers)
     for asset in b.ASSETS:
         for f in r.get(asset, {}).get("files", []):
             print(f"{f['path']}: {f['bytes'] / 1e6:.2f} MB, {f['vertices']} vertices, {f['triangles']} triangles, "

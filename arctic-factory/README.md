@@ -10,6 +10,7 @@ Shared environmental asset development and qualification for [Arctic Leap](../ga
 
 ## Start here
 
+- On a new Linux machine: `arctic-factory/setup_cloud.sh`, then [build a landscape](scenes/README.md#commands)
 - [Agent instructions](AGENTS.md)
 - [Factory plan](docs/arctic-factory.md)
 - [Architecture](docs/architecture.md)
