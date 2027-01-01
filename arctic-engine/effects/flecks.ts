@@ -9,12 +9,14 @@ export const index = instanceIndex.toFloat() as unknown as F;
 export interface Fleck { at: V3; run: V3; wide: F; colour: V3; alpha: F }
 export type Flecks = Mesh<InstancedBufferGeometry, NodeMaterial>;
 /** How much the lens enlarges. */
-const zoom = (cameraProjectionMatrix as unknown as { element(k: number): Node<'vec4'> }).element(1).y as unknown as F;
+export const zoom = (cameraProjectionMatrix as unknown as { element(k: number): Node<'vec4'> }).element(1).y as unknown as F;
 /** Nothing is thinner than this many pixels: it gets fainter instead, or fine snow would flicker. */
 const LEAST = 1.5;
-export function flecks(count: number, order: number, make: () => Fleck): Flecks {
+/** For things that are laid over a finished scene: 1 where one is nearer than what stands there, else 0, by its distance along the way the camera looks. Without it the depth of the scene itself hides them. */
+export type Reveals = ((ahead: F) => F) | null;
+export function flecks(count: number, order: number, make: () => Fleck, reveals: Reveals = null): Flecks {
   const g = new InstancedBufferGeometry(); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.instanceCount = count;
-  const m = new NodeMaterial(); m.transparent = true; m.depthWrite = false; m.fog = false; const look = varyingProperty('vec4', 'vFleck'), place = varyingProperty('vec2', 'vPlace');
+  const m = new NodeMaterial(); m.transparent = true; m.depthWrite = false; m.fog = false; const look = varyingProperty('vec4', 'vFleck'), place = varyingProperty('vec2', 'vPlace'), deep = varyingProperty('float', 'vDeep');
   m.vertexNode = Fn(() => {
     const { at, run, wide, colour, alpha } = make(), corner = positionGeometry.xy, clip = (p: V3) => cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1))).toVar();
     const a = clip(at.sub(run.mul(0.5)) as unknown as V3), b = clip(at.add(run.mul(0.5)) as unknown as V3), half = viewportSize.mul(0.5).toVar(), pa = a.xy.div(a.w).mul(half).toVar(), pb = b.xy.div(b.w).mul(half).toVar();
@@ -24,9 +26,10 @@ export function flecks(count: number, order: number, make: () => Fleck): Flecks 
     const faint = real.div(drawn).mul(mix(1, drawn.div(drawn.add(long)), 0.42)).mul(clamp(real.div(drawn).add(0.25), 0, 1)), shown = alpha.mul(faint).toVar(), on = a.w.greaterThan(0.25).and(b.w.greaterThan(0.25)).and(shown.greaterThan(0.004));
     look.assign(vec4(colour, shown)); place.assign(corner);
     const end = select(corner.x.greaterThan(0), pb, pa), p = end.add(u.mul(corner.x).mul(r)).add(vec2(u.y.negate(), u.x).mul(corner.y).mul(r)), w = select(corner.x.greaterThan(0), b, a);
+    if (reveals) deep.assign(w.w);
     return select(on, vec4(p.div(half).mul(w.w), w.z, w.w), vec4(0, 0, 2, 1));
   })();
-  m.fragmentNode = Fn(() => { const q = place.mul(place).oneMinus().max(0).toVar(), s = q.x.mul(q.y).toVar(); return vec4(look.xyz, look.w.mul(s).mul(s.mul(0.6).add(0.4))); })();
+  m.fragmentNode = Fn(() => { const q = place.mul(place).oneMinus().max(0).toVar(), s = q.x.mul(q.y).toVar(); const a = look.w.mul(s).mul(s.mul(0.6).add(0.4)); return vec4(look.xyz, reveals ? a.mul(reveals(deep as unknown as F)) : a); })();
   const mesh: Flecks = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = order; return mesh;
 }
 
@@ -69,9 +72,9 @@ export class Chooser {
  */
 export class ChosenFlecks {
   readonly mesh: Flecks; readonly chooser: Chooser | null = null; private readonly count: number;
-  constructor(renderer: WebGPURenderer | null, count: number, order: number, { pick, rest }: Chosen) {
+  constructor(renderer: WebGPURenderer | null, count: number, order: number, { pick, rest }: Chosen, reveals: Reveals = null) {
     this.count = count;
-    if (!choosesItself(renderer)) { this.mesh = flecks(count, order, () => { const s = pick(CAMERA), at = s.at.toVar() as unknown as V3, { colour, shows } = rest(at); return { ...s, at, colour, alpha: s.alpha.mul(shows).min(1) as unknown as F }; }); return; }
+    if (!choosesItself(renderer)) { this.mesh = flecks(count, order, () => { const s = pick(CAMERA), at = s.at.toVar() as unknown as V3, { colour, shows } = rest(at); return { ...s, at, colour, alpha: s.alpha.mul(shows).min(1) as unknown as F }; }, reveals); return; }
     // Place and width; way and alpha.
     const A = instancedArray(count, 'vec4'), B = instancedArray(count, 'vec4'), chooser = this.chooser = new Chooser(count);
     chooser.by((_, keep) => {
@@ -81,7 +84,7 @@ export class ChosenFlecks {
     this.mesh = flecks(count, order, () => {
       const a = A.element(instanceIndex).toVar(), b = B.element(instanceIndex).toVar(), at = a.xyz as unknown as V3, { colour, shows } = rest(at);
       return { at, run: b.xyz as unknown as V3, wide: a.w as unknown as F, colour, alpha: b.w.mul(shows).min(1) as unknown as F };
-    });
+    }, reveals);
     this.mesh.geometry.setIndirect(chooser.draw);
   }
   /** How many there are, of which some may show. */
