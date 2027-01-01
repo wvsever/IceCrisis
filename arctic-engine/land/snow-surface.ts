@@ -82,7 +82,7 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
     // The wind leaves no clean edge: patches first, then crumbs as small as a finger, thinner and greyer the farther out they lie.
     const cover = float(1).toVar();
     if (thick) {
-      const grit = texture(map, w.mul(vec2(7, 11))).toVar(), rest = thick.add(0.008).add(ripples.z.sub(0.5).mul(0.05)).add(crumbs.z.sub(0.5).mul(0.05)).add(fine.z.sub(0.5).mul(0.05)).add(grit.z.sub(0.5).mul(0.07)).toVar();
+      const grit = texture(map, w.mul(vec2(7, 11))).toVar(), rest = thick.add(0.014).add(ripples.z.sub(0.5).mul(0.05)).add(crumbs.z.sub(0.5).mul(0.05)).add(fine.z.sub(0.5).mul(0.05)).add(grit.z.sub(0.5).mul(0.07)).toVar();
       Discard(rest.lessThan(0)); cover.assign(smoothstep(0, 0.02, rest));
     }
 

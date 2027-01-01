@@ -179,8 +179,8 @@ test('architecture: no legacy renderer, raw shaders, game imports or remote URLs
   assert.equal(manifest.dependencies.three, '0.188.0');
 });
 
-test('a part that the game lays its own snow on loses the triangles of snow and nothing else', async () => {
+test('a part that the game lays its own snow on loses its snow and nothing else', async () => {
   const { sweep } = await import('../src/land.js'), { SURFACES } = await import('../src/structure.js'), { BufferGeometry, BufferAttribute } = await import('three/webgpu');
-  const snow = SURFACES.findIndex(([name]) => name === 'snow'), g = new BufferGeometry(), mask = new Uint8Array(6 * 4); for (let n = 3; n < 6; n++) mask[n * 4 + 3] = snow;
-  g.setAttribute('_afmask', new BufferAttribute(mask, 4, true)); g.setIndex([0, 1, 2, 3, 4, 5]); sweep(g); assert.deepEqual([...g.index.array], [0, 1, 2]);
+  const snow = SURFACES.findIndex(([name]) => name === 'snow'), g = new BufferGeometry(), mask = new Uint8Array(6 * 4); for (let n = 0; n < 6; n++) { mask[n * 4] = 200; mask[n * 4 + 3] = n < 3 ? (n ? 1 : SURFACES.findIndex(([name]) => name === 'asphalt')) : snow; }
+  g.setAttribute('_afmask', new BufferAttribute(mask, 4, true)); g.setIndex([0, 1, 2, 3, 4, 5]); sweep(g); assert.deepEqual([...g.index.array], [0, 1, 2]); assert.deepEqual([0, 1, 2].map(n => mask[n * 4]), [0, 200, 200]);
 });
