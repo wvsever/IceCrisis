@@ -25,11 +25,11 @@ On 30 December 2026 the owner played a test build with a prerendered fjord as th
 
 | File | SHA-256 |
 |---|---|
-| `fjord-daylight.webp` | `153fd316190adf02b5950ee65a9609b2e5d3b72c8abb6662a5da4cbf816a00be` |
-| `fjord-overcast.webp` | `a596c96136b592d1bc448e32342dcc0388be38feeed65cb57ca8386cb175d474` |
-| `fjord-golden-hour.webp` | `5c721bec7eb09de74e11f6fe06995967f5278d709a4db1a8781fa3f0ad0520b6` |
-| `fjord-aurora.webp` | `78ec889236c4838615e879e377714534cdf9bb95459c5f99ed441783de4d82f2` |
-| `fjord-land.png` | `36570ca4b76dee4c2a39795ac590b3c94a4cd35d80252c224d492e5220d899e8` |
+| `fjord-daylight.webp` | `72c71ada48eb67c82d27d95bf5faee9df269faddca40b5ab4397014de60c8ef2` |
+| `fjord-overcast.webp` | `e8e46b20acf81f6a2ceef225f6b7ddc16f2134db606dd513258e1695ad9f1b92` |
+| `fjord-golden-hour.webp` | `48305874c1d15104281abe13955784ceee64ef78a29f9a3157231effdc42ba59` |
+| `fjord-aurora.webp` | `deaa16d907c94b8585bb25c2aa23e3124fa587d3b4fa39c09cdedc8a51ccf5b5` |
+| `fjord-land.png` | `0ca62a1cbedead12c30078a4a7a33ff9c8860916cd1ecce86fd5213943a8f5f7` |
 
 They are original procedural work from this repository: renders of the landscape of the [Arctic Factory](../../../arctic-factory/README.md), without outside images, models or measurements. How to make them again is described with [its panorama tool](../../../arctic-factory/runtime/README.md). Under decision 0007 a changed development picture needs its new hash here and in the [release guard](../../../arctic-factory/tests/release_guard.py). Nothing else of the Arctic Factory may be in a release of a game. For development builds the owner widened this on 31 December 2026, see the [root policy](../../../AGENTS.md#development-phase-and-photographic-target).
 

@@ -917,8 +917,8 @@
             {
               "role": "picture",
               "path": "games/arctic-leap/game/public/backdrops/fjord-daylight.webp",
-              "bytes": 544060,
-              "sha256": "153fd316190adf02b5950ee65a9609b2e5d3b72c8abb6662a5da4cbf816a00be"
+              "bytes": 541680,
+              "sha256": "72c71ada48eb67c82d27d95bf5faee9df269faddca40b5ab4397014de60c8ef2"
             }
           ],
           "consumers": [
@@ -949,8 +949,8 @@
             {
               "role": "picture",
               "path": "games/arctic-leap/game/public/backdrops/fjord-overcast.webp",
-              "bytes": 494296,
-              "sha256": "a596c96136b592d1bc448e32342dcc0388be38feeed65cb57ca8386cb175d474"
+              "bytes": 500120,
+              "sha256": "e8e46b20acf81f6a2ceef225f6b7ddc16f2134db606dd513258e1695ad9f1b92"
             }
           ],
           "consumers": [
@@ -981,8 +981,8 @@
             {
               "role": "picture",
               "path": "games/arctic-leap/game/public/backdrops/fjord-golden-hour.webp",
-              "bytes": 530754,
-              "sha256": "5c721bec7eb09de74e11f6fe06995967f5278d709a4db1a8781fa3f0ad0520b6"
+              "bytes": 527492,
+              "sha256": "48305874c1d15104281abe13955784ceee64ef78a29f9a3157231effdc42ba59"
             }
           ],
           "consumers": [
@@ -1013,8 +1013,8 @@
             {
               "role": "picture",
               "path": "games/arctic-leap/game/public/backdrops/fjord-aurora.webp",
-              "bytes": 521912,
-              "sha256": "78ec889236c4838615e879e377714534cdf9bb95459c5f99ed441783de4d82f2"
+              "bytes": 520968,
+              "sha256": "deaa16d907c94b8585bb25c2aa23e3124fa587d3b4fa39c09cdedc8a51ccf5b5"
             }
           ],
           "consumers": [
@@ -1045,8 +1045,8 @@
             {
               "role": "picture",
               "path": "games/arctic-leap/game/public/backdrops/fjord-land.png",
-              "bytes": 240402,
-              "sha256": "36570ca4b76dee4c2a39795ac590b3c94a4cd35d80252c224d492e5220d899e8"
+              "bytes": 234822,
+              "sha256": "0ca62a1cbedead12c30078a4a7a33ff9c8860916cd1ecce86fd5213943a8f5f7"
             }
           ],
           "consumers": [

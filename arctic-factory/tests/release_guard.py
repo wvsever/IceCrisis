@@ -38,11 +38,11 @@ PUBLIC_DIRECTORY = re.compile(r"""\bpublicDir\s*:\s*['"`]([^'"`\n]+)['"`]""")
 BACKDROPS = "games/arctic-leap/game/public/backdrops/"
 BUILT = re.compile(r"^games/arctic-leap/game/(?:dist|dist-staged/(?:dev|tst))/backdrops/")  # builds of that game, never committed
 APPROVED = {
-    BACKDROPS + "fjord-daylight.webp": "153fd316190adf02b5950ee65a9609b2e5d3b72c8abb6662a5da4cbf816a00be",
-    BACKDROPS + "fjord-overcast.webp": "a596c96136b592d1bc448e32342dcc0388be38feeed65cb57ca8386cb175d474",
-    BACKDROPS + "fjord-golden-hour.webp": "5c721bec7eb09de74e11f6fe06995967f5278d709a4db1a8781fa3f0ad0520b6",
-    BACKDROPS + "fjord-aurora.webp": "78ec889236c4838615e879e377714534cdf9bb95459c5f99ed441783de4d82f2",
-    BACKDROPS + "fjord-land.png": "36570ca4b76dee4c2a39795ac590b3c94a4cd35d80252c224d492e5220d899e8",
+    BACKDROPS + "fjord-daylight.webp": "72c71ada48eb67c82d27d95bf5faee9df269faddca40b5ab4397014de60c8ef2",
+    BACKDROPS + "fjord-overcast.webp": "e8e46b20acf81f6a2ceef225f6b7ddc16f2134db606dd513258e1695ad9f1b92",
+    BACKDROPS + "fjord-golden-hour.webp": "48305874c1d15104281abe13955784ceee64ef78a29f9a3157231effdc42ba59",
+    BACKDROPS + "fjord-aurora.webp": "deaa16d907c94b8585bb25c2aa23e3124fa587d3b4fa39c09cdedc8a51ccf5b5",
+    BACKDROPS + "fjord-land.png": "0ca62a1cbedead12c30078a4a7a33ff9c8860916cd1ecce86fd5213943a8f5f7",
 }
 # Folders whose code games import, so what is in them reaches a game. They have no development builds and no approved pictures.
 SHARED = ("arctic-engine", "3d-factory")
