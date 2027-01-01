@@ -4,11 +4,12 @@ import {
 } from 'three';
 import { attribute, cameraViewMatrix, float, fract, length, max, min, sin, smoothstep, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bank, between, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
+import { bank, between, LENGTH, nearest, PACK_ICE, pointAt } from '../sim/pack-ice.ts';
 import { settlement, type Plan, type Plot } from '../../../../arctic-engine/built/houses.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { joined } from '../../../../arctic-engine/built/kit.ts';
 import { basaltSurface, bedded, type Column, columns, rockSurface, seated, skerry } from '../../../../arctic-engine/land/rocks.ts';
+import { BANK, kindOf, rockyShore, small } from './shore-rock.ts';
 import { steamer } from './vessels.ts';
 import { weathered } from '../../../../arctic-engine/built/weathered.ts';
 import { wreckSteel } from './wreck-steel.ts';
@@ -118,16 +119,16 @@ export class Coast {
     rest.forEach((g) => g.deleteAttribute('uv')); show(mergeGeometries(rest)!, plain);
 
     // Boulders and outcrops along the stony shores, larger further inland.
-    const stones = [2, 9, 15].map(bedded), lists: Matrix4[][] = [[], [], []];
+    const stones = [bedded(2), bedded(9), small(15)], lists: Matrix4[][] = [[], [], []];
     for (let s = 0; s < LENGTH; s += 0.8) for (const side of [1, -1]) {
       const much = stony(s, side); if (much < 0.2 || isOpen(s, side) || Math.abs(between(LIGHT.s, s)) < 3) continue; const houses = level(s, side) > 0.1;
       for (const [chance, from, deep, least, most] of [[0.85, 0.7, 2.6, 0.25, 0.8], [0.4, 1.8, 4, 0.6, 1.5], [houses ? 0 : 0.13, 7, 24, 1.2, 3.6]] as const) if (random() < chance * much) {
-        const off = from + random() * deep, size = least + random() ** 2 * (most - least), list = lists[Math.floor(random() * 3)]!, turn = random() * 6, wide = size * (0.9 + random() * 0.5), tall = size * (0.55 + random() * 0.4);
+        const off = from + random() * deep, size = least + random() ** 2 * (most - least), list = lists[kindOf(size, random())]!, turn = random() * 6, wide = size * (0.9 + random() * 0.5), tall = size * (0.55 + random() * 0.4);
         // On a bank that is too steep a stone would have rolled away, so it lies a little further inland, or not at all.
         for (let k = 0; k < 6; k++) { const p = place(s, side, off + k * 0.6); if (!bankClear(p.x, p.z, size)) continue; const y = seated(ground, p.x, p.z, wide, tall); if (y === null) continue; list.push(turned(p.x, y, p.z, turn, wide, tall, size)); break; }
       }
     }
-    stones.forEach((g, n) => spread(g, rock, lists[n]!));
+    stones.forEach((g, n) => spread(g, rock, lists[n]!)); show(rockyShore(PACK_ICE, stony, ground), iceMaterial(noise, BANK));
 
     // Basalt columns: a few masses with nearly level tops, steep towards the water, with broken terraces in front. Neighbours share their sides, so the corners of the honeycomb move for both.
     const flow: Column[] = [], mid = place(COLUMNS.s, COLUMNS.side, 9), shore = ground(mid.x, mid.z), moved = (n: number) => { const h = Math.sin(n) * 43758.5453; return (h - Math.floor(h) - 0.5) * 0.3; };
