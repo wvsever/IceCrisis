@@ -9,7 +9,7 @@ Two factories make content. A third part, the Remote Execution Factory, makes no
 | Characters and animals: mesh, rig, clips, fur, skin, eyes | 3D Factory | Also the bear cub that Arctic Rescue needs |
 | Carried or worn objects, fish, HUD pictures, sound sets of the inventory | 3D Factory | Sound stays here until AE-09 needs something else |
 | Land, mountains, glaciers, shore, caves | Arctic Factory | |
-| Floes, bergs, brash, ridges | Arctic Factory for everything new | The approved floes and iceberg keep their 3D Factory IDs and bytes. `producer/ice.py` is frozen |
+| Floes, bergs, brash, ridges | Arctic Factory for everything new | Existing floes and iceberg keep their historical 3D Factory IDs and recorded revisions; development replacements follow decision 0007. `producer/ice.py` remains historical |
 | Buildings, ships, platforms, harbour and other fixed structures | Arctic Factory | |
 | Surfaces of the environment: snow, ice, rock, wood, steel | Arctic Factory | |
 | Light recipes, scenes, distant pictures | Arctic Factory | |
@@ -24,9 +24,9 @@ Both producers have their own noise, PNG and mesh code. That stays so. Merging i
 
 1. A producer writes files to a folder outside the repository.
 2. A **descriptor** names the ID, revision, files with SHA-256, source, licence, tools and dependencies.
-3. The [catalogue](../../tools/assets/README.md) knows where each revision is. Models of four games come through it.
+3. The [catalogue](../../tools/assets/README.md) knows where each revision is. All five games use the catalogue for registered model revisions, as recorded by AF-R03 and GM-01.
 4. A game's **build** asks for an ID at an exact revision, checks the hashes and copies the files. A wrong hash stops the build.
-5. In the browser the engine's loader reads the files. It knows formats, not factories.
+5. In the browser the shared engine loader reads the files where adopted; Arctic Leap retains its own loader. Loaders know data formats, not factory code.
 
 What each side can rely on:
 

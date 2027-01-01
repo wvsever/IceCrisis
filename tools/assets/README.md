@@ -10,14 +10,14 @@ node tools/assets/catalogue.mjs write         # make index.json again
 node --experimental-strip-types --test tools/assets/catalogue.test.mjs
 ```
 
-Node 22, no packages. [`index.json`](index.json) is **made from the inventories and never edited by hand**. To change an ID, revision, hash or approval, change it in its inventory and run `write`. The index approves nothing.
+Node 22, no packages. [`index.json`](index.json) is **made from the inventories and never edited by hand**. To change an ID, revision, hash or recorded stage, change it in its inventory and run `write`. The index approves nothing.
 
 ## Where it comes from
 
 | Inventory | Gives |
 |---|---|
 | `3d-factory/manifest.json` | IDs and kinds of the 3D Factory |
-| [Files approved by the owner](../../games/arctic-leap/docs/owner-approved-models.md) | Approved models and pictures, revisions, hashes |
+| [Runtime asset register](../../games/arctic-leap/docs/owner-approved-models.md) | Prototype models and pictures, revisions, hashes; historical approval is not current permission |
 | Stage records of the bear, below `games/arctic-leap/development/`, `test/` and `production/` | Development revisions and which one is chosen |
 | `arctic-factory/contracts/catalogue.json` | IDs and status of the Arctic Factory |
 | `arctic-factory/contracts/registry.json` | Revisions and stages of models and engine modules, with their `descriptor.json` |
@@ -29,7 +29,7 @@ An inventory that moves or takes another form is an error, not a gap. The paths 
 
 ## Models in a game
 
-A game names each model with its exact revision in its `models.ts`, and gives that to `sharedModels` of [`vite.ts`](vite.ts). The build and the development server read the file through the index and stop with a message if the revision is unknown or a byte differs. To use another revision, change the line in `models.ts` and run `write`. The files that the owner approved lie in Arctic Leap's `public/` folder, where the records name them. Its loader also reads the simpler triangle lists, which it gets with `levels: true`.
+A game names each model with its exact revision in its `models.ts`, and gives that to `sharedModels` of [`vite.ts`](vite.ts). The build and the development server read the file through the index and stop with a message if the revision is unknown or a byte differs. To use another revision, change the line in `models.ts` and run `write`. The registered prototype files lie in Arctic Leap's `public/` folder, where the records name them. Its loader also reads the simpler triangle lists, which it gets with `levels: true`.
 
 `check` also stops when a game uses a revision that is revoked, or that needs one which is missing or revoked.
 
@@ -38,7 +38,7 @@ A game names each model with its exact revision in its `models.ts`, and gives th
 | Field | Meaning |
 |---|---|
 | `state` | `planned`: a name only. `producer`: code can make it, no revision is kept in Git. `available`: at least one revision with files. `elsewhere`: kept under its own rules, see `source` |
-| `stage` | Everything is DEV unless a record says otherwise. `ownerApproved` is the separate decision about exact files; it is not PRD |
+| `stage` | Everything is DEV unless a record says otherwise. `ownerApproved` is a historical inventory field, not current approval or PRD; see [decision 0007](../../docs/architecture/decisions/0007-nothing-is-approved-yet.md) |
 | `stages` | The revision that each stage points to, for assets that have stage records |
 | `revision` | As its maker wrote it. `null` when the inventory gives none; the hash of the file is then its identity |
 | `levels` | How the levels of detail are stored, see below. `null` when there are none |

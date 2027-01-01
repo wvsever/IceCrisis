@@ -4,11 +4,11 @@ Read the root [AGENTS.md](../../AGENTS.md) before work. Keep changes scoped to t
 
 ## Mandatory rendering policy
 
-Follow the [repository-wide WebGPU-first policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) and the [Arctic Leap rendering strategy](../arctic-leap/docs/rendering-strategy.md). Ice Race must automatically attempt actual WebGPU on qualified clients; WebGL 2 is compatibility-only. Use Three.js WebGPURenderer and shared TSL/node materials for new rendering work. The game has no GLSL and no legacy renderer left, and a test keeps it so. Never fall back silently in explicit WebGPU tests. Preserve deterministic gameplay, existing approved assets, exact-head CI and matched screenshot evidence. Current runtime support must be verified, not inferred from policy.
+Follow the [repository-wide WebGPU-first policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) and the [Arctic Leap rendering strategy](../arctic-leap/docs/rendering-strategy.md). Ice Race must automatically attempt actual WebGPU on qualified clients; WebGL 2 is compatibility-only. Use Three.js WebGPURenderer and shared TSL/node materials for new rendering work. The game has no GLSL and no legacy renderer left, and a test keeps it so. Never fall back silently in explicit WebGPU tests. Preserve deterministic gameplay, asset integrity and existing CI. Routine DEV merges follow root AGENTS.md; matched evidence is for comparisons or qualification, not an extra merge gate. Current runtime support must be verified, not inferred from policy.
 
 ## Shared code and evidence
 
-The move to WebGPU is done in the source. What follows is the move to the [Arctic Engine](../../arctic-engine/docs/architecture.md), in [GM-02](../../docs/programme/statements/GM-02.md). Do not claim WebGPU support based on a standalone probe or WebGL screenshots. Document requested and actual backend, exact revision, capture settings, failures and unsupported coverage. Keep the playable compatibility path. Do not alter other games without a coordinated scoped change. No new paid GPU or remote rendering dependency.
+The move to WebGPU is done in the source. The move to the [Arctic Engine](../../arctic-engine/docs/architecture.md) is implemented; [GM-02](../../docs/programme/statements/GM-02.md) records remaining work, including physical-GPU measurements. Do not claim WebGPU support based on a standalone probe or WebGL screenshots. Document requested and actual backend, exact revision, capture settings, failures and unsupported coverage. Keep the playable compatibility path. Do not alter other games without a coordinated scoped change. No new paid GPU or remote rendering dependency.
 
 ## Development phase and photographic target
 
