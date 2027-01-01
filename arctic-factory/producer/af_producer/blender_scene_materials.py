@@ -183,7 +183,14 @@ class Library:
         """Colour, roughness and height of wind-packed snow."""
         colour = n.tint(self.tiled(n, "af-snow", "baseColor"), n.mix(n.noise(29), rgba((0.95, 0.965, 0.985)), rgba((1, 1, 0.99))))
         colour = n.grey(self.grain(n, "af-snow", 0.8), colour)
+        # Drift ridges half a metre to two metres apart, patchy, with crisp crests. Under an even sky a slope hardly shows, so
+        # what does is that hollows see less of the sky.
+        crest = n.math("SUBTRACT", 1.0, n.mul(n.math("ABSOLUTE", n.add(n.noise(1.5, 5, 0.6, 5.0, (0.35, 1.3, 0.6)), -0.5)), 4.5), clamp=True)
+        drift = n.mul(crest, n.ramp(n.noise(11, 3, offset=2.0), 0.3, 0.55))
+        pits = n.noise(0.11, 4, 0.7)
+        colour = n.grey(n.mul(n.blend(drift, 0.8, 1.04), n.blend(n.ramp(pits, 0.3, 0.6), 0.86, 1.02)), colour)
         height = n.add(n.add(self.relief(n, "af-snow"), self.relief(n, "af-snow", 0.19, 0.35)), n.add(self.relief(n, "af-snow", 3.7, 0.4), n.mul(n.noise(9, 4, stretch=(0.5, 1.4, 1)), 0.22)))
+        height = n.add(height, n.add(n.mul(drift, 0.11), n.mul(pits, 0.012)))
         return colour, 0.82, height
 
     def rock(self, n, placed):
@@ -200,7 +207,10 @@ class Library:
         tide = n.add(height, n.mul(n.add(n.noise(6), -0.5), 1.8))
         weed = n.ramp(tide, 1.25, 0.7)
         dark = n.mix(n.mul(weed, 0.85), dark, rgba((0.032, 0.033, 0.026)))
-        relief = n.add(n.add(self.relief(n, name), n.add(self.relief(n, name, 0.21, 0.2), self.relief(n, name, 0.045, 0.5))), n.add(self.relief(n, name, 5.3, 0.3), n.mul(self.relief(n, name, 23, 0.6), 0.6)))
+        # Water fills the finest cracks; lit along them, each would be a bright straw.
+        wet = n.ramp(tide, 1.6, 0.4)
+        fine = n.mul(n.add(self.relief(n, name, 0.21, 0.2), self.relief(n, name, 0.045, 0.5)), n.blend(wet, 1.0, 0.3))
+        relief = n.add(n.add(self.relief(n, name), fine), n.add(self.relief(n, name, 5.3, 0.3), n.mul(self.relief(n, name, 23, 0.6), 0.6)))
         snow, rough, pack = self.snow_look(n)
         ragged = n.add(n.mul(n.add(n.noise(47, 5), -0.5), 0.7), n.mul(n.add(n.noise(4, 5, 0.65), -0.5), 0.55))
         if self.snow_map and not placed:
@@ -220,8 +230,8 @@ class Library:
         lies = n.add(lies, n.mul(n.ramp(tide, 2.6, 1.0), -2.0))                          # the sea washes it off
         cover = n.ramp(lies, -0.015, 0.03)
         bump = bumped(n, n.blend(n.ramp(lies, -0.015, 0.12), relief, n.add(pack, 0.12)))
-        wet = n.ramp(tide, 1.6, 0.4)
-        return principled(n, n.mix(cover, dark, snow), n.blend(cover, n.blend(wet, 0.86, 0.3), rough), bump), None
+        damp = n.blend(n.ramp(n.noise(0.7, 4, 0.6), 0.4, 0.62), 0.36, 0.62)               # films and weed take turns
+        return principled(n, n.mix(cover, dark, snow), n.blend(cover, n.blend(wet, 0.86, damp), rough), bump), None
 
     def snowfield(self, n):
         colour, rough, height = self.snow_look(n)
