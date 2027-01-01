@@ -45,6 +45,7 @@ const ORIGINS: { readonly [id: string]: readonly [x: number, z: number] | undefi
 async function holds(id: string) { const r = await fetch(new URL('content/content.json', document.baseURI)); return r.ok && ((await r.json()) as { place?: string }).place === id; }
 /** Half the width of the land around the car that has shadows, and how high the eye stands for what is chosen once. */
 const NEAR = 42;
+/** No ground that a shadow can fall on lies lower. */ const FLOOR = -1;
 /** What only throws shadows is on this layer. */ const SHADE = 9;
 
 /** A number in the address of the page, for checks without a graphics card. */
@@ -123,5 +124,5 @@ export class World {
   }
   /** How much the lamps are needed. */ get dark() { return this.lamps; }
   /** `shown` false: the snow goes on, without a picture. */
-  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
+  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
 }
