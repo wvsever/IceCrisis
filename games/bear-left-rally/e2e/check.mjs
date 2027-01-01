@@ -1,6 +1,6 @@
 /**
  * Opens the built game in a real browser, lets the car drive, and looks at the pictures. Usage:
- *   node e2e/check.mjs [folder] [--gpu] [--backend=webgpu|webgl2] [--build=dist] [--light=evening] [--stage=frozen-fjord] [--only=start,..] [--whole]
+ *   node e2e/check.mjs [folder] [--gpu] [--backend=webgpu|webgl2] [--build=dist] [--light=evening] [--stage=frozen-fjord] [--only=start,..] [--whole] [--far=512]
  * Software drawing shows which backend really runs, and nothing about speed. `--whole` also drives the stage to its finish, and, when no stage is named, opens and drives every other one.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { chromium } from '@playwright/test';
 import { COURSES } from '../src/sim/courses.ts';
 import { files, launch, listen, options, seen, witness } from '../../../arctic-engine/e2e/browser.ts';
 
-const o = options({ gpu: true, backend: ['webgpu', 'webgl2'], build: 'text', light: ['day', 'evening', 'dusk', 'night'], stage: COURSES.map((c) => c.id), only: 'text', whole: true, size: 'text' }), out = o.words[0] ?? 'test-results/check', backend = o.backend ?? 'webgpu', [width, height] = (o.size ?? '1280x720').split('x').map(Number);
+const o = options({ gpu: true, backend: ['webgpu', 'webgl2'], build: 'text', light: ['day', 'evening', 'dusk', 'night'], stage: COURSES.map((c) => c.id), only: 'text', whole: true, size: 'text', far: 'text' }), out = o.words[0] ?? 'test-results/check', backend = o.backend ?? 'webgpu', [width, height] = (o.size ?? '1280x720').split('x').map(Number);
 mkdirSync(out, { recursive: true });
 const site = await files(o.build ?? 'dist'), browser = await launch(chromium, { gpu: o.gpu, backend }), page = await browser.newPage({ viewport: { width, height } }), errors = [];
 /** Name, and what happens before the picture. */
@@ -39,7 +39,7 @@ const VIEWS = {
 /** Waits for the graphics card first: in software it is far behind. */
 const picture = async (name) => { await page.evaluate(() => rally.settle()); await page.screenshot({ path: join(out, `${name}.png`), timeout: 180_000 }); };
 /** Opens the page on a stage. */
-const open = async (stage) => { await page.goto(`${site.url}/?debug&backend=${backend}&still&light=${o.light ?? 'evening'}&stage=${stage}`); await page.waitForFunction(() => window.rally?.graphics.ready || window.rally?.graphics.failure, null, { timeout: 600_000, polling: 500 }); const opened = await page.evaluate(() => rally.graphics), there = await page.evaluate(() => rally.stage.id); if (opened.failure) throw new Error(opened.failure); if (opened.backend !== backend) fail(`drawn with ${opened.backend}`); if (there !== stage) fail(`${there} instead of ${stage}`); return opened; };
+const open = async (stage) => { await page.goto(`${site.url}/?debug&backend=${backend}&still&light=${o.light ?? 'evening'}&stage=${stage}${o.far ? `&far=${o.far}` : ''}`); await page.waitForFunction(() => window.rally?.graphics.ready || window.rally?.graphics.failure, null, { timeout: 600_000, polling: 500 }); const opened = await page.evaluate(() => rally.graphics), there = await page.evaluate(() => rally.stage.id); if (opened.failure) throw new Error(opened.failure); if (opened.backend !== backend) fail(`drawn with ${opened.backend}`); if (there !== stage) fail(`${there} instead of ${stage}`); return opened; };
 /** The car drives the whole stage, with a picture now and then. */
 const whole = async () => { const end = await page.evaluate(() => { rally.begin(); return rally.drive(60 * 400, { every: 60 * 20 }); }); console.log('whole', end); if (!end.finish) fail('the stage was not finished'); return end; };
 let bad = 0; const fail = (why) => { bad++; console.error(`WRONG  ${why}`); };

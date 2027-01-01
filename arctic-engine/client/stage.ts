@@ -17,6 +17,7 @@ import { NOISE } from '../tsl/noise.ts';
 import type { Models } from './assets.ts';
 import { finished, grey, hazeAt, toSun } from './finish.ts';
 import { Backdrop } from '../land/backdrop.ts';
+import { landIn, NearLand } from '../land/passing-land.ts';
 import { seaBeyond, seeFar, type Landscape } from '../land/landscape.ts';
 import { IceView, SHADE } from '../ice/floes.ts';
 import { Sea } from './sea.ts';
@@ -62,9 +63,10 @@ export class Stage {
   wide({ root, far }: Pick<Landscape, 'root' | 'far'>, camera: PerspectiveCamera, eye = new Vector3(0, 3, 0), size?: number) {
     this.scenery.clear(); this.scenery.add(root); this.farSea.add(seaBeyond(this.water.material)); sight.land = true; this.dome.scale.setScalar(16); seeFar(camera);
     // Land that no bear comes near is painted once, in the light of now without weather; its dear material would be drawn twice for every picture, as the water mirrors it.
-    if (far) { setWeather(0, 0, this.light, this.scene, this.sun, this.fill); this.shadow.follow({ x: 0, y: 0, z: 0 }, this.light.sun, 90); this.far = { land: new Backdrop(this.renderer, far, eye, this.scene, this.sun, this.fill, { size }), light: this.falling(new Color()) }; this.scenery.add(this.far.land.root); }
+    // Of the land that players do come near only what is close by is drawn in full, and the mirror in the water sees the picture of all of it.
+    if (far) { const pieces = landIn(root); setWeather(0, 0, this.light, this.scene, this.sun, this.fill); this.shadow.follow({ x: 0, y: 0, z: 0 }, this.light.sun, 90); this.far = { land: new Backdrop(this.renderer, far, eye, this.scene, this.sun, this.fill, { size, also: pieces }), light: this.falling(new Color()) }; this.scenery.add(this.far.land.root); this.close = new NearLand(pieces, this.far.land.worn, { reach: 110, layer: FINE }); }
   }
-  private far: { land: Backdrop; light: Color } | null = null;
+  private far: { land: Backdrop; light: Color } | null = null; private close: NearLand | null = null;
   /** The light on land, roughly: half of it lies well in the sun. */
   private falling(to: Color) { const { sun, fill } = this; return to.copy(sun.color).multiplyScalar(sun.intensity * 0.5).add(this.shade.copy(fill.color).multiplyScalar(fill.intensity)); }
   private readonly shade = new Color();
@@ -76,7 +78,7 @@ export class Stage {
   /** `storm` is 0 to 1. */
   update(seconds: number, passed: number, camera: PerspectiveCamera, focus: Vector3, storm: number, quality: number) {
     this.now = seconds; this.passed = passed;
-    weather.storm = storm; seaTime.value = seconds; seaHeight.value = 1 + storm * storm * 2.2; camera.layers.enable(FINE);
+    weather.storm = storm; seaTime.value = seconds; seaHeight.value = 1 + storm * storm * 2.2; camera.layers.enable(FINE); this.close?.look(camera.position);
     this.sky.time.value = seconds; if (this.gone < 1) this.gone = Math.min(1, this.gone + passed / this.takes); const { light } = this; setWeather(seconds, storm, light, this.scene, this.sun, this.fill); if (this.far) { const { lit } = this.far.land, { light: was } = this.far, is = this.falling(lit.value); is.setRGB(is.r / was.r, is.g / was.g, is.b / was.b); } this.heights.look(this.renderer, this.ice.root, camera.position, this.gradeHeight);
     this.snow.set(storm, quality); this.bursts.update(passed); this.water.update(camera.position, focus, passed, storm); this.dome.position.copy(camera.position); this.cloud.position.copy(camera.position);
     // In steps of its own squares, so the waves do not swim along with the camera.
