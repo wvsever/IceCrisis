@@ -2,7 +2,7 @@
 import { BoxGeometry, BufferAttribute, type BufferGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SphereGeometry, TubeGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { abs, cos, float, instanceIndex, mix, positionLocal, sin, smoothstep, step, uniform, uv, vec3 } from 'three/tsl';
+import { abs, cameraPosition, cos, float, instanceIndex, interleavedGradientNoise, length, mix, positionLocal, positionWorld, screenCoordinate, sin, smoothstep, step, uniform, uv, vec3 } from 'three/tsl';
 import type { Powder } from '../../../../arctic-engine/effects/powder.ts';
 import { speedOf, type Car } from '../../../../arctic-engine/sim/car.ts';
 import { CHARGERS, LEVEL, WIND, type Yard } from '../sim/yard.ts';
@@ -67,6 +67,8 @@ function strings(much: number, now: Node<'float'>): Group {
   const sway = vec3(WIND.x, 0, WIND.z).mul(sin(now.mul(1.3).add(positionLocal.x.mul(0.15)).add(positionLocal.z.mul(0.1))).mul(0.06).add(0.05)), sag = float(LEVEL + LAMP_HIGH).sub(positionLocal.y).max(0);
   const black = new MeshStandardNodeMaterial({ color: 0x0c0d0e, roughness: 0.8 }); black.positionNode = positionLocal.add(sway.mul(sag)) as unknown as typeof positionLocal; root.add(new Mesh(mergeGeometries(wires)!, black));
   const warm = new MeshStandardNodeMaterial({ color: 0x40301c, roughness: 0.3 }); warm.emissiveNode = vec3(1, 0.56, 0.2).mul(mix(1.4, 9, much)) as unknown as Node<'vec3'>; warm.positionNode = positionLocal.add(sway.mul(sag)) as unknown as typeof positionLocal;
+  // The camera may pass close by a wire. What is that near dissolves, so that no black line cuts the picture in two.
+  const clear = length(positionWorld.sub(cameraPosition)).sub(5).div(4).greaterThan(interleavedGradientNoise(screenCoordinate.xy)); black.maskNode = clear; warm.maskNode = clear;
   root.add(new Mesh(mergeGeometries(bulbs.map((p) => new SphereGeometry(0.055, 8, 6).scale(1, 1.3, 1).translate(p.x, p.y - 0.09, p.z) as BufferGeometry))!, warm)); return root;
 }
 /** A flag on a pole beside the office, in the colours of the truck. */
