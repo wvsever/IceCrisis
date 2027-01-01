@@ -24,6 +24,8 @@
 
 The flat mirror returns premultiplied linear radiance and confidence. Its edge fade expands with the sampling footprint; behind-camera and invalid captures have zero confidence. The ice-water material fills missing radiance with its optional directional `reflectionEnvironment` callback (scene-owned sky or probe); without one it uses an approximate daylight-tinted sky. This works on both renderer backends. It is not screen-space ray tracing or a local probe implementation. A clipping failure skips the mirror draw, and the renderer and borrowed scene objects are restored even when drawing throws. Native WebGPU visual qualification and physical-GPU cost remain to be measured.
 
+PRG-04.02 extends the same roughness-dependent projection confidence to the coarse mirror. Its zero-alpha additive lamp radiance is preserved inside the image and fades with the other channels at the border. A missing, failed or wiped capture has zero confidence; the scene's existing sky lighting remains in charge. The two mirrors share `reflectionProjection` in `reflections.ts`; no extra capture or rendering pass is introduced. This is not SSR or probe tracing. WebGPU and WebGL 2 use the same sampling code.
+
 ## Spectral water (PRG-05 first increment)
 
 - [`ocean-spectrum.ts`](ocean-spectrum.ts) and [`ocean-tsl-fft.ts`](ocean-tsl-fft.ts) are the moved AR-05 CPU spectrum and Three-owned native FFT. The original game import paths forward to these modules; the raw WGSL oracle remains independent. The spectral storage map is periodic, packed normal XYZ and height W, 32 × 32 over 32 m.
