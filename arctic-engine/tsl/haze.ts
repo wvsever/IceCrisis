@@ -32,7 +32,7 @@ export function hidden(depth: Float, sudden: Float | number = 2): Float {
 
 /** Light of the sky low over the horizon: `sky` all around and `glow` towards the sun. `ahead`: cosine between where you look and the sun. */
 export function horizonLight(ahead: Float, sky: Vec3, glow: Vec3): Vec3 {
-  const a = ahead.max(0).toVar(), b = a.mul(a).toVar(); return sky.add(glow.mul(b.mul(b)));
+  return sky.add(glow.mul(forwardScatter(ahead, 0.35)));
 }
 
 /** Normalized molecular scattering phase (sr^-1); cosine is between the view ray and direction to the light. */
@@ -46,6 +46,24 @@ export function rayleighPhase(cosine: Float): Float {
 export function miePhase(cosine: Float, anisotropy: Float | number): Float {
   const mu = cosine.clamp(-1, 1).toVar(), g = (typeof anisotropy === 'number' ? float(anisotropy) : anisotropy).clamp(-0.95, 0.95).toVar(), gg = g.mul(g).toVar();
   return gg.oneMinus().div(gg.add(1).sub(g.mul(mu).mul(2)).max(1e-6).pow(1.5).mul(4 * Math.PI));
+}
+
+/** Calibrated forward aerosol lobe: zero at and behind 90 degrees, one toward the light.
+ * The phase is normalized to authored peak radiance rather than interpreted as absolute irradiance.
+ * Use a positive anisotropy below 0.95. */
+export function forwardScatter(cosine: Float, anisotropy: number): Float {
+  const g = Math.min(0.94, Math.max(0.01, anisotropy));
+  const baseline = (1 - g * g) / (4 * Math.PI * (1 + g * g) ** 1.5);
+  const peak = (1 + g) / (4 * Math.PI * (1 - g) ** 2);
+  return miePhase(cosine, g).sub(baseline).div(peak - baseline).clamp(0, 1);
+}
+
+/** Broad molecular and narrow aerosol shine, calibrated to unit sunward peak.
+ * The molecular contribution increases above the horizon; its symmetric phase is intentionally
+ * small to preserve the authored sky and night colours. This is not a full radiative-transfer solver. */
+export function skyScatter(cosine: Float, elevationSine: Float): Float {
+  const molecular = rayleighPhase(cosine).mul(8 * Math.PI / 3);
+  return mix(forwardScatter(cosine, 0.65), molecular, elevationSine.clamp(0, 1).mul(0.18)) as Float;
 }
 
 /** A surface seen through air. The light of the air is not light of the sky on the surface, so a last pass does not darken it. */
