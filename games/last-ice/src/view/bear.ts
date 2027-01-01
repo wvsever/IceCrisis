@@ -5,8 +5,10 @@ import { TUNE, type Game } from '../sim/game';
 import type { Effects } from './effects';
 import type { Prints } from './light-prints';
 import { COAT } from './bear-coat';
+import { CAVE, hasLocks, Locks } from './bear-locks';
 import { own, solid, Solid, type Skin } from './solid';
-import { dot, mix, smoothstep, uniform, uv, vec3, type N } from './tsl';
+import { dot, mix, smoothstep, uv, vec3, type N } from './tsl';
+import type { WebGPURenderer } from 'three/webgpu';
 
 export const SCALE = 1.7;
 /** Metres covered by one cycle of the gaits at this size. */
@@ -21,8 +23,6 @@ export function enliven(model: Object3D, clips: AnimationClip[], size: number): 
   model.animations = clips; const mover = new Mover(model, { walkSpeed: 0.65 * size, runSpeed: 2.4 * size, swimSpeed: 1.6 * size }); mover.pose({ idle: 1 }, 0); return mover;
 }
 
-/** 0 to 1: how much of the light around her has come through blue ice. Snow in the caves is tinted the same way (see materials.ts); without it she would look yellow there. */
-export const CAVE = uniform(0);
 /** Paler and warmer than the picture that was painted for her; wet, the fur is darker, greyer and shines. */
 const FUR: Skin = ({ color, rough }) => {
   const wet = own('wet.value', 'float'), grey = (c: N) => dot(c, vec3(0.333)), c = color.rgb.toVar();
@@ -73,6 +73,7 @@ export class BearView {
   /** Set when a paw comes down, for prints and steps. */
   stepped = false;
   private readonly wet: { value: number };
+  /** Hair that swings, where the graphics card can have it. */ locks: Locks | null = null;
   /** Each paw: where it is, how high it rests, whether it is up. Front paws first. */
   private readonly paws: { bone: Object3D; toes: Object3D; side: number; front: boolean; up: boolean; at: Vector3 }[] = [];
   private readonly wetParts: Object3D[] = [];
@@ -89,6 +90,11 @@ export class BearView {
     this.root.add(this.tilt);
     this.mover = enliven(model, clips, SCALE);
   }
+
+  /** Gives her the swinging locks, once. Without them she keeps the hair that is baked into her skin. */
+  grow(renderer: WebGPURenderer) { if (!this.locks && hasLocks(renderer)) this.locks = new Locks(this.root, SCALE, true, 60); }
+  /** Lets her hair feel how she moved. */
+  comb(seconds: number, low: boolean) { this.locks?.update(this.wet.value, seconds, low); }
 
   land() { this.landed = 0; this.touched = true; }
 

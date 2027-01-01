@@ -31,7 +31,7 @@ jobs:
   browser:
     name: Optional VPT negative browser probes
     runs-on: ubuntu-latest
-    timeout-minutes: 22
+    timeout-minutes: 40 # 20 probes on each of two software backends: about 25 minutes since the bear wears the coat of the engine
     env:
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     defaults:

@@ -277,15 +277,24 @@ def _arch(k, u, y, r, tall, key):
     k.poly(_arch_outline(u, y, r, tall, n, -depth), "glass", tint, .08)
     if d == 2:
         return
-    # Match the curved perimeter at both depths, with a bright narrow frame
-    # projecting from the glass rather than a ring pasted onto the facade.
-    ring = lambda radius, z: np.array(_arch_outline(u, y, radius, tall, n, z))
-    k.grid(np.stack([ring(outer, 0), ring(outer, -.025),
-                     ring(r, -depth + .035), ring(r, -depth)])[::-1],
-           "moulded", FRAME, .1, close=True)
+    # The outline is CCW in the facade plane. Traverse outer to inner
+    # so the visible annulus faces +Z; reversed rows exposed the masonry
+    # behind the back-facing frame in the street capture.
+    # Leave a dark masonry reveal rather than covering its entire depth
+    # with a broad, sloping band of light material.
     z = -depth + .035
-    k.box((u, y + (tall + r) / 2, z), (.05, tall + r, .045), "moulded", FRAME, .1)
-    k.box((u, y + tall, z), (2 * r, .05, .045), "moulded", FRAME, .1)
+    frame_tint = (.82, .825, .815)
+    ring = lambda radius, at: np.array(_arch_outline(u, y, radius, tall, n, at))
+    # Close the narrow gap between the masonry reveal and the frame at
+    # the glazing plane, so no background can show through the joint.
+    k.grid(np.stack([ring(outer, -depth), ring(r + .065, -depth)]),
+           "moulded", DARK, .02, close=True)
+    with k.using(snow=0.0):
+        k.grid(np.stack([ring(r + .065, z - .012), ring(r + .065, z),
+                         ring(r, z), ring(r, -depth)]),
+               "moulded", frame_tint, .02, close=True)
+        k.box((u, y + (tall + r) / 2, z), (.05, tall + r, .045), "moulded", frame_tint, .02)
+        k.box((u, y + tall, z), (2 * r, .05, .045), "moulded", frame_tint, .02)
     k.box((u, y - .025, -depth / 2 + .05), (2 * outer + .12, .05, depth + .14), "concrete", (.7, .7, .68), .2)
     if d == 0:
         pillow(k, (u, y, .09), (2 * r + .2, .14), .055, key)

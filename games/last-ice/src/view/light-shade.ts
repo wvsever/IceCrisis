@@ -152,7 +152,7 @@ const lampShade = Fn(([n, way, turn]: N[]) => {
 /** Set by the solid material before the light is worked out: what is left of the sun between the rims of a print. */
 export const printSun: N = property('float', 'printSun');
 /** How open the point is; worked out with the lights, and used once more for the light from all around. */
-const lightOpen: N = property('float', 'lightOpen');
+export const lightOpen: N = property('float', 'lightOpen');
 /** How open this point is, taken only from places in the picture that belong to the same surface. */
 const openness = Fn(() => {
   const open = float(1).toVar();
