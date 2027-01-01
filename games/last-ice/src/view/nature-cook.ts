@@ -98,6 +98,6 @@ export function cook(renderer: WebGPURenderer) {
     raw.dispose(); return t.texture;
   };
   COOKED.snow.value = lean(2048, snow, SNOW_TILE, SNOW_HIGH, false); COOKED.cliff.value = lean(1024, cliff, 10.9, 2.1, true);
-  COOKED.inside.value = paint(1024, UnsignedByteType, {}, (_, u) => inside(u)).texture; cookWaves(paint);
+  COOKED.inside.value = paint(1024, UnsignedByteType, {}, (_, u) => inside(u), 4).texture; cookWaves(paint);
   renderer.setRenderTarget(before);
 }
