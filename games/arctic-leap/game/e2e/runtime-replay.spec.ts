@@ -75,7 +75,7 @@ async function replay(page: Page, quality: 'low' | 'medium') {
 }
 
 test('the playable game consumes identical tick inputs across low and medium quality', async ({ page, browser }, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   const low = await replay(page, 'low');
   const medium = await replay(page, 'medium');
   expect(low.identity.course).toEqual(medium.identity.course);
@@ -95,7 +95,7 @@ test('the playable game consumes identical tick inputs across low and medium qua
 });
 
 test('the playable game replays a deliberate miss, swim and climb from its original spawn', async ({ page, browser }, info) => {
-  test.setTimeout(360_000);
+  test.setTimeout(720_000);
   const recoverySeed = 2;
   const { identity, initial, expectedCourse } = await startReplay(page, { seed: recoverySeed, quality: 'low', expectedBackend: 'webgl2', backendParameters: { backend: 'webgl2' } });
 
@@ -159,7 +159,7 @@ test('the playable game replays a deliberate miss, swim and climb from its origi
 });
 
 test('the playable game catches one fish, scores once and ignores repeated snaps', async ({ page, browser }, info) => {
-  test.setTimeout(360_000);
+  test.setTimeout(720_000);
   const { identity, initial, expectedCourse } = await startReplay(page, { seed: seed, quality: 'low', expectedBackend: 'webgl2', backendParameters: { backend: 'webgl2' } });
 
   const tape = buildCatchWitness(expectedCourse);

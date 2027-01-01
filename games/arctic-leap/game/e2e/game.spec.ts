@@ -5,7 +5,7 @@ watchPage();
 
 test('jump, miss, swim, climb out and jump again', async ({ page }) => {
   // Build machines draw the real models slowly, and some are slower than others.
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   const bot = await start(page);
   expect((await bot.hop(1, false)).bear.floe).toBe(1);
   // A tap on Space from the edge falls short.

@@ -73,6 +73,7 @@ New regressions get a row with: first bad commit, game, view or test, owner, sta
 | 504b5ebf | Arctic Factory | Full landscape did not build with Blender's Python 3.11; the contract check lacked the history | AF-R04 | Repaired in [#1053](https://github.com/wvsever/IceCrisis/pull/1053) |
 | [#1050](https://github.com/wvsever/IceCrisis/pull/1050) | Ice Race, Last Bear Standing, Arctic Rescue | Did not build | GM-01 | Repaired in [#1056](https://github.com/wvsever/IceCrisis/pull/1056) |
 | 77ff28ce, a85f00cd, a7d70f56 | Arctic Leap | Browser checks still expected the old coat, no recovery on WebGL 2 and the old test file; the test player tapped too briefly for a slow computer. The game itself was right | INT-01 | Repaired with the [report](reports/INT-01.md) |
+| a85f00cd | Arctic Leap, WebGL 2 only | Draws the full scene now: in software about a third fewer frames on low graphics and a start of 10 s instead of 7 s. Browser checks ran out of time | Arctic Leap | Checks got more time. Whether an older graphics card notices it has to be measured |
 
 ## Risks
 

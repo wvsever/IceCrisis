@@ -12,7 +12,7 @@ function ready(s, backend) {
     (backend==='webgpu' ? positive(i.device) && i.requestedDevice===true &&
       positive(i.requestedDeviceCount) && g.gpuFailure===null &&
       nonnegative(g.gpuFramesCompleted) && positive(g.nodePresentedFrames) :
-      i.device===null && i.requestedDevice===false && i.requestedDeviceCount===0 && g.recovery===undefined);
+      i.device===null && i.requestedDevice===false && i.requestedDeviceCount===0 && g.recovery?.phase==='idle' && g.recovery.generation===0);
 }
 export function validLiveRecovery(v,head,backend) {
   if (!['webgpu','webgl2'].includes(backend) || !/^[0-9a-f]{40}$/.test(head??'') ||

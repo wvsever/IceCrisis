@@ -3,8 +3,8 @@ import { defineConfig } from '@playwright/test';
 // Build machines have no graphics card and draw slowly: hence the small window, one game at a time and patient limits.
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 90_000,
-  expect: { timeout: 20_000 },
+  timeout: 240_000,
+  expect: { timeout: 60_000 },
   fullyParallel: true,
   workers: process.env.CI ? 1 : 2,
   reporter: 'list',

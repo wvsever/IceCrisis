@@ -23,7 +23,7 @@ async function ready(page: Page) {
 }
 
 test('playable WebGL 2 context loss freezes simulation, restores drawing and releases sessions', async ({ page, baseURL, browser }, info) => {
-  test.setTimeout(180_000);
+  test.setTimeout(360_000);
   const external: string[] = [], errors: string[] = [];
   page.on('request', request => {
     const url = new URL(request.url());

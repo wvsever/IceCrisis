@@ -46,8 +46,8 @@ export function newDomainValue(w, head, backend) {
       identity:{actual:backend,canvas,device:backend==='webgpu'?device:null,view:3,
         requestedDevice:backend==='webgpu',requestedDeviceCount:backend==='webgpu'?generation+1:0},
       graphics:{backend,phase:'ready',startup:{requested:backend,selected:backend},
+        recovery:{phase:generation?'recovered':'idle',generation,attempts:generation,failure:null},
         ...(backend==='webgpu'?{gpuFailure:null,gpuFramesCompleted:frames,nodePresentedFrames:frames+1,
-          recovery:{phase:generation?'recovered':'idle',generation,attempts:generation,failure:null},
           lastDeviceLoss:generation?{reason:'destroyed'}:null,recoveryCleanupFailure:null}:{})},
       state:{tick,score:{fish:0}},aim:{yaw:0},camera:{position:[0,1,2]},
       drawn:{passes:{main:{calls:1,triangles:1}}},seed:123,paused,canvasCount:1});

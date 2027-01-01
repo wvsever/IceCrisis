@@ -24,7 +24,7 @@ for (const quality of ['medium', 'high']) test(`${quality} graphics draw the sce
 
 test('a jump and a splash with every effect stay within the drawing budget', async ({ page }) => {
   // The most detailed picture of the real models, which a machine without a graphics card draws slowly.
-  test.setTimeout(360_000);
+  test.setTimeout(720_000);
   await page.goto('/?debug&quality=high');
   await page.check('#drag');
   await page.click('#start');

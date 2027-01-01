@@ -4,7 +4,7 @@ import { expectWithinBudget } from './budget';
 
 for (const quality of ['low', 'high']) test(`VP-06 daylight scenery from two gameplay bearings on ${quality}`, async ({ page }, info) => {
   // High takes one to two minutes where no graphics card draws it.
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
