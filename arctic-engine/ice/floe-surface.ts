@@ -2,6 +2,7 @@
 import { type BufferGeometry, DirectionalLight, Vector3, Vector4, type Object3D, type Texture } from 'three';
 import { dFdy, dFdx, cross, abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, Fn, fwidth, If, length, max, min, mix, normalize, normalViewGeometry, normalWorldGeometry, positionGeometry, positionView, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { iceTransmission } from '../tsl/optics.ts';
 import { BREAK_REACH, breakPicture, ICE_STEEP, icePicture, SNOW_HIGH, SNOW_STEEP, snowPicture } from './floe-pictures.ts';
 
 type F = Node<'float'>; type V2 = Node<'vec2'>; type V3 = Node<'vec3'>; type V4 = Node<'vec4'>;
@@ -117,7 +118,11 @@ export function floeMaterial(noise: Texture): MeshStandardNodeMaterial {
   })();
   // Light that has come through the ice: at thin edges, and most when you look towards the sun.
   const against = max(dot(ray, sun), 0), through = face.w.mul(against.mul(against).mul(0.5).add(0.02)).mul(max(side, 0.3)).mul(bare.mul(0.75).oneMinus()).mul(foot.mul(0.6).oneMinus());
-  m.emissiveNode = vec3(0.1, 0.42, 0.52).mul(through).mul(abs(milk).mul(0.8).add(0.7));
+  // face.w is relative thinness, not a measured thickness. Keep the crack warning
+  // independent of the optical lobe and never brighten open water with ice scattering.
+  const path = mix(2.4, 0.15, face.w.clamp(0, 1));
+  const inclusions = broken.b.clamp(0, 1).mul(0.5);
+  m.emissiveNode = vec3(0.28, 0.42, 0.52).mul(iceTransmission(path, inclusions)).mul(through).mul(abs(milk).mul(0.8).add(0.7)).mul(open.oneMinus());
   // Light seeps through snow, so shade on it is blue, not grey.
   m.receivedShadowNode = Fn(([shade]: [V3]) => mix(vec3(0.015, 0.05, 0.1), vec3(1), shade.mul(mix(1, lit, matt.mul(top)))).mul(open.mul(side.mul(-0.4).add(0.85).sub(glancing.mul(0.35))).oneMinus()))  as unknown as typeof m.receivedShadowNode;
   return m;

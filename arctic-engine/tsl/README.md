@@ -23,4 +23,4 @@ Functions for shaders that all materials can use. They keep no state: what belon
 
 `NOISE` never changes. Until 31 December 2026 asking for its slopes wrote them over it, so that Ice Race and Last Ice drew most things with slopes; they now ask for them by name.
 
-**Light through ice** has no function here. The two places that draw it, `ice/frozen.ts` and `ice/floe-surface.ts`, are both in the engine and each weighs edges, thin places and the sun in its own way. One function would change how one of them looks. The loss of light over a distance is in `optics.ts`.
+**Light through ice:** `iceTransmission` in `optics.ts` shares a three-band Beer–Lambert attenuation model between `ice/frozen.ts` and `ice/floe-surface.ts`. Their existing directional lobes and relative thinness masks remain; the estimated optical paths are not measured thicknesses. The browser comparison includes the shared function.
