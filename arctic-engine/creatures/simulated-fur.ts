@@ -236,7 +236,8 @@ export class Fur {
   setCoatWeather(wet: number, line: number, snow: number) {
     if (![wet, line, snow].every(Number.isFinite)) return;
     this.wet = Math.max(0, Math.min(1, wet));
-    this.coatWeather = { line, snow: Math.max(0, Math.min(1, snow)) };
+    const state = this.coatWeather ??= { line: 0, snow: 0 };
+    state.line = line; state.snow = Math.max(0, Math.min(1, snow));
   }
   private readonly was = new Vector3(); private readonly speed = new Vector3(); private readonly push = new Vector3(); private wind = 0; private fresh = true;
 
