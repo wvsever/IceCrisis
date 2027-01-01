@@ -19,19 +19,14 @@ const HALF_TURN = new Matrix4().makeRotationY(Math.PI);
 /** What the Factory's landscape gives its structures, here made from the noise alone so that the snow has the colour of the game's. What `sails` takes its patterns along. */
 function shared(noise, sails) {
   const mask = attribute('_afmask', 'vec4'), N = normalWorldGeometry, turned = v => modelWorldMatrixInverse.mul(v).xyz.toVar(), P = sails ? turned(vec4(positionWorld, 1)) : positionWorld, away = positionWorld.sub(cameraPosition).length();
-  const w = (a => a.div(a.x.add(a.y).add(a.z)).toVar())((sails ? turned(vec4(N, 0)) : N).abs().pow(5)), fields = new Map();
-  const macro = (metres, channel) => {
-    const size = metres < 70 ? 36 : 140;
-    if (!fields.has(size)) { const p = P.div(size); fields.set(size, texture(noise, p.zy).mul(w.x).add(texture(noise, p.xz.add(0.37)).mul(w.y)).add(texture(noise, p.xy.add(0.71)).mul(w.z)).toVar()); }
-    return fields.get(size)[channel];
-  };
-  const snowSurface = () => {
-    const near = smoothstep(60, 8, away), at = p => texture(noise, P.xz.div(p)), a = at(5.3), b = at(1.1);
+  const weights = (a => a.div(a.x.add(a.y).add(a.z)).toVar())((sails ? turned(vec4(N, 0)) : N).abs().pow(5));
+  const snowSurface = field => {
+    const near = smoothstep(60, 8, away), dx = P.dFdx().xz, dy = P.dFdy().xz, at = p => texture(noise, P.xz.div(p)).grad(dx.div(p), dy.div(p)), a = at(5.3), b = at(1.1);
     const lean = vec3(a.r.sub(0.5), 0, a.g.sub(0.5)).mul(0.5).add(vec3(b.b.sub(0.5), 0, b.a.sub(0.5)).mul(0.35).mul(near));
-    return { color: mix(vec3(0.68, 0.76, 0.85), vec3(0.8, 0.85, 0.9), a.b.mul(0.6).add(macro(36, 'r').mul(0.5))), roughness: float(0.9), bump: lean };
+    return { color: mix(vec3(0.68, 0.76, 0.85), vec3(0.8, 0.85, 0.9), a.b.mul(0.6).add(field(36, 'r').mul(0.5))), roughness: float(0.9), bump: lean };
   };
-  const snowCover = (breakup = 0.6, { edge = float(0), relief = float(0) } = {}) => {
-    const ragged = macro(140, 'r').mul(0.5).add(macro(36, 'b').mul(0.5)).sub(0.5).toVar(), crumbs = macro(36, 'g').sub(0.5).add(edge).toVar();
+  const snowCover = (breakup = 0.6, { edge = float(0), relief = float(0), field }) => {
+    const ragged = field(140, 'r').mul(0.5).add(field(36, 'b').mul(0.5)).sub(0.5).toVar(), crumbs = field(36, 'g').sub(0.5).add(edge).toVar();
     const amount = mask.r.sub(0.5).add(ragged.mul(breakup)).add(crumbs.mul(0.4)), lie = N.y.add(relief).sub(0.4).add(ragged.mul(0.4)).add(crumbs.mul(0.2)), soft = 0.025;
     return smoothstep(-soft, soft, amount).mul(smoothstep(-soft, soft, lie)).mul(mask.b.mul(1.4).oneMinus().saturate()).toVar();
   };
@@ -39,7 +34,7 @@ function shared(noise, sails) {
     m.colorNode = color; m.roughnessNode = roughness.clamp(0.06, 1); m.aoNode = ao; m.shadowSide = DoubleSide;
     m.normalNode = normalize(cameraViewMatrix.transformDirection(normalize(normal.add(bump)))); return m;
   };
-  return { mask, macro, snowSurface, snowCover, finish, place: P };
+  return { mask, noise, weights, fieldMetres: [36, 140], snowSurface, snowCover, finish, place: P };
 }
 
 /** Gets a shape ready for dusk: no window is quite dark, and every point has its colour in linear light, as the mirror in the water reads it. Windows count for much more than paint. */

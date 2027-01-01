@@ -72,7 +72,7 @@ export class World {
     if (openLand) {
       note(islands ? 'Loading the islands…' : 'Loading the fjord…'); const { road, ground } = stage, eyes = Array.from({ length: 24 }, (_, n) => { const p = road.pointAt((n / 23) * road.length); return [p.x, ground.height(p.x, p.z) + 2, p.z] as const; });
       // The sea is frozen, so loose floes have no place; icebergs are frozen in, but not on the stage.
-      const l = await openLand(new URL(CONTENT, document.baseURI).href, { at, eyes, scale: webgpu ? 1 : 2, structures: { lampExposure: FACTORY_LAMP_EXPOSURE, castShadows: true }, shadows: 70, shade: SHADE, follow: (node) => (/HOUSE|SHIP|PLATFORM/.test(node) ? 2 : /PROP/.test(node) ? 1 : 0), keep: (kind, x, z, r) => !islands && kind === 'iceberg' && (x + r < LAND.x || x - r > LAND.x + LAND.w || z + r < LAND.z || z - r > LAND.z + LAND.h) });
+      const l = await openLand(new URL(CONTENT, document.baseURI).href, { at, eyes, scale: webgpu ? 1 : 2, structures: { lampExposure: FACTORY_LAMP_EXPOSURE, castShadows: true }, shadows: 70, shade: SHADE, follow: (node) => (/HOUSE|SHIP|PLATFORM/.test(node) ? 2 : /PROP|ROAD/.test(node) ? 1 : 0), simple: (_, level) => level > 1, keep: (kind, x, z, r) => !islands && kind === 'iceberg' && (x + r < LAND.x || x - r > LAND.x + LAND.w || z + r < LAND.z || z - r > LAND.z + LAND.h) });
       this.landscape = l.receipt; this.opened = l; scene.add(l.root);
       if (!islands) {
       // Rock is dear, and the road runs for kilometres along its foot: only what is close by is drawn in full.
