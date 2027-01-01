@@ -1,5 +1,6 @@
 import { Synth } from '../../../arctic-engine/audio/synth.ts';
 import { RALLY_CAR, speedOf, type Car } from '../../../arctic-engine/sim/car.ts';
+import type { Kind } from './sim/solid.ts';
 /** The engine, the tyres on snow and ice, the wind, and the signals of the clock. All of it is made in code. */
 export class RallySound extends Synth {
   private engine: { o: OscillatorNode; times: number }[] = []; private voice!: GainNode; private tone2!: BiquadFilterNode; private snow!: ReturnType<Synth['steady']>; private skid!: ReturnType<Synth['steady']>; private air!: ReturnType<Synth['steady']>; private gear = 1;
@@ -18,6 +19,8 @@ export class RallySound extends Synth {
     set(this.snow.gain.gain, on ? ground * Math.min(0.32, speed * 0.009) * (1 - 0.6 * ice) : 0); set(this.snow.filter.frequency, 500 + speed * 28); set(this.skid.gain.gain, on ? ground * Math.min(0.2, slip * 0.03) * (0.4 + ice) : 0); set(this.air.gain.gain, 0.03 + Math.min(0.25, speed * speed * 0.00015));
     if (car.gear !== this.gear) { if (on && car.gear > this.gear) this.hiss(0, 0.09, 'bandpass', 900, 260, 0.35); this.gear = car.gear; } if (on && car.hit > 2) { this.hiss(0, 0.25, 'lowpass', 500, 90, Math.min(0.9, car.hit * 0.12)); this.tone(0, 0.16, 95, 42, 0.5); }
   }
+  /** Something was hit: a stick, a board, or something that does not give way. */
+  blow(kind: Kind, hard: number) { if (!this.ctx) return; if (kind === 'ice' || kind === 'gate') { const loud = Math.min(1, 0.15 + hard * 0.09); this.hiss(0, 0.3, 'lowpass', 900, 120, loud); this.tone(0, 0.22, 130, 38, loud * 0.8); if (hard > 3) this.hiss(0.03, 0.5, 'highpass', 2400, 1200, loud * 0.4); } else { this.hiss(0, 0.07, 'bandpass', 1500, 700, 0.5); this.tone(0, 0.07, kind === 'pole' ? 420 : 240, 150, 0.35, 'triangle'); } }
   /** Three short ones and a long one. */ count(go: boolean) { if (this.ctx) this.tone(0, go ? 0.7 : 0.16, go ? 1180 : 590, go ? 1180 : 590, 0.25, 'triangle'); }
   split(good: boolean) { if (!this.ctx) return; this.tone(0, 0.14, 700, 700, 0.2, 'triangle'); this.tone(0.14, 0.24, good ? 1050 : 480, good ? 1050 : 480, 0.2, 'triangle'); }
 }

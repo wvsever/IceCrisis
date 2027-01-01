@@ -23,14 +23,14 @@ export class RallyCamera {
     camera.up.set(0, 1, 0);
     if (this.view === 'bonnet') {
       const s = Math.sin(at.yaw), c = Math.cos(at.yaw), up = Math.sin(at.pitch); camera.position.set(at.x + s * 0.35 + sx * 0.3, at.y + 0.74 + up * 0.35 + sy * 0.3, at.z + c * 0.35);
-      aim.set(camera.position.x + s * 10, camera.position.y + up * 10 - 0.9, camera.position.z + c * 10); camera.lookAt(aim); camera.rotateZ(at.roll * 0.8); return;
+      aim.set(camera.position.x + s * 10, camera.position.y + up * 10 - 0.9, camera.position.z + c * 10); camera.lookAt(aim); camera.rotateZ(turn(at.roll) * 0.8); return;
     }
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), back = 5.3 + fast * 1.1, x = at.x - s * back, z = at.z - c * back; camera.position.set(x + sx, Math.max(this.high + 1.42, this.height(x, z) + 0.7) + sy, z);
     aim.set(at.x + s * 5, this.high + 0.45, at.z + c * 5); camera.lookAt(aim);
   }
-  /** From a place beside the road, for the menu: it looks at the car as it passes. */
-  watch(at: Shown, place: { x: number; z: number }, right: number) {
+  /** From a place beside the road, `up` metres over the snow, for the menu and the film: it looks at the car as it passes. */
+  watch(at: Shown, place: { x: number; z: number }, right: number, up = 1.7) {
     const { camera } = this, far = Math.hypot(at.x - place.x, at.z - place.z), fov = clamp(1500 / Math.max(20, far), 22, 58); camera.fov = lerp(camera.fov, fov, this.cut ? 1 : 0.06); this.cut = false; camera.updateProjectionMatrix();
-    camera.up.set(0, 1, 0); camera.position.set(place.x, this.height(place.x, place.z) + 1.7, place.z); aim.set(at.x, at.y + 0.3, at.z); camera.lookAt(aim); camera.rotateY(right * (camera.fov * Math.PI) / 180);
+    camera.up.set(0, 1, 0); camera.position.set(place.x, this.height(place.x, place.z) + up, place.z); aim.set(at.x, at.y + 0.3, at.z); camera.lookAt(aim); camera.rotateY(right * (camera.fov * Math.PI) / 180);
   }
 }

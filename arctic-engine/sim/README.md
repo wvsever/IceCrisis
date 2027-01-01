@@ -14,4 +14,4 @@ Building blocks for rules on ice. Pure, in fixed steps of 1/60 s, the same on th
 
 `ground.ts` comes from the snow courses of Ice Race, which use it. `road.ts`, `pace-notes.ts` and `car.ts` are new, for [Bear Left Rally](../../games/bear-left-rally/README.md). The others but `sea.ts` came unchanged from `games/common/sim/`, where Last Bear Standing and Arctic Rescue use them. What counts as a win, who is out and what stamina does stays in the games.
 
-Known limits: the car cannot roll over, and it does not touch other cars or things beside the road. the numbers of a grown bear (`ADULT`, `LEAP`) and the words of the comments still speak of bears. `travel.ts` keeps the neighbours of a list of ice in a `WeakMap`; it is only a memory of what the list itself says.
+Known limits: the car rolls over to the side but not over its nose, and it does not touch other cars; what stands beside the road is the game's. The numbers of a grown bear (`ADULT`, `LEAP`) and the words of the comments still speak of bears. `travel.ts` keeps the neighbours of a list of ice in a `WeakMap`; it is only a memory of what the list itself says.

@@ -19,9 +19,10 @@ import { skyMaterial } from '../../../../arctic-engine/sky/sky.ts';
 import { facing, type LightState } from '../../../../arctic-engine/sky/state.ts';
 import { AURORA, DUSK, GOLDEN, NIGHT } from '../../../../arctic-engine/sky/states.ts';
 import { FJORD, LAND, type Stage } from '../sim/stage.ts';
+import type { Blow } from '../sim/solid.ts';
 import { CarView } from './car.ts';
 import { landOf } from './land.ts';
-import { roadside } from './roadside.ts';
+import { Roadside } from './roadside.ts';
 
 const { clamp } = MathUtils;
 /** The sun stands low in the south-west, over the mouth of the fjord, and lights the eastern wall. */
@@ -35,7 +36,7 @@ const CONTENT = 'content/package/';
 const NEAR = 42;
 
 export class World {
-  readonly scene = new Scene(); readonly car: CarView; landscape: Landscape['receipt'] | null = null;
+  readonly scene = new Scene(); readonly car: CarView; readonly ghost = new CarView(true); private beside!: Roadside; landscape: Landscape['receipt'] | null = null;
   private readonly renderer: WebGPURenderer; private readonly stage: Stage; private readonly light: LightState; private readonly lamps: number;
   private readonly sun = new DirectionalLight(); private readonly fill = new HemisphereLight(0xc8e0f2, 0x8fa4b4); private readonly shadow = new StableSunShadow(this.sun, null);
   ground!: SnowGround; private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0;
@@ -51,7 +52,7 @@ export class World {
     sun.castShadow = true; sun.shadow.mapSize.set(webgpu ? 4096 : 2048, webgpu ? 4096 : 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: NEAR, bottom: -NEAR, near: 1, far: 260 }); scene.add(sun, sun.target, this.fill);
     note('Ploughing the road…'); await breathe(); const land = landOf(stage, !!openLand); void land.ground.grid; await breathe();
     const where = { still: light.sun, now: NOW.sun }; this.ground = new SnowGround(land, where); scene.add(this.ground.root); await breathe();
-    this.powder = new Powder(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never })); scene.add(this.powder.root); scene.add(roadside(stage), this.car.root); seeFar(camera);
+    this.powder = new Powder(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never })); scene.add(this.powder.root); this.beside = new Roadside(stage); this.ghost.clear = 0; scene.add(this.beside.root, this.car.root, this.ghost.root); seeFar(camera);
     if (openLand) {
       note('Loading the fjord…'); const { road, ground } = stage, eyes = Array.from({ length: 24 }, (_, n) => { const p = road.pointAt((n / 23) * road.length); return [p.x, ground.height(p.x, p.z) + 2, p.z] as const; });
       // The sea is frozen, so loose floes have no place; icebergs are frozen in, but not on the stage.
@@ -62,12 +63,18 @@ export class World {
   }
   private weather() { setWeather(this.time, 0, this.light, this.scene, this.sun, this.fill); }
 
-  /** The snow is fresh again. */
-  clear() { this.ground.clear(); }
-  /** What the tyres throw up and press down since the last picture. */
-  moved(car: Car, seconds: number) {
-    const { contacts } = this.car, speed = speedOf(car), s = Math.sin(car.yaw), c = Math.cos(car.yaw), slip = car.vz * s - car.vx * c, ahead = aheadOf(car); this.ground.press(0, contacts, speed, slip); if (!seconds) return;
+  /** The snow is fresh again, and all that fell stands. */
+  clear() { this.ground.clear(); this.beside.update([], 0, 1, 0); }
+  /** What the car hit: snow and splinters fly. */
+  struck({ body, hard, x, y, z }: Blow, car: Car) {
+    const ice = body.kind === 'ice', much = Math.min(1, hard / 12); this.powder.emit(41, { kind: 'powder', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.3, vy: 1.2 + much * 3, vz: car.vz * 0.3, wide: 0.6, wild: 1.5 + much * 3, size: 0.4, life: 1.6 });
+    if (ice) this.powder.emit(42, { kind: 'chips', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.2, vy: 1.5 + much * 2.5, vz: car.vz * 0.2, wide: 0.5, wild: 2 + much * 4, size: 0.05, life: 1.2 });
+  }
+  /** What the tyres throw up and press down since the last picture, and what falls over. */
+  moved(car: Car, down: readonly number[], seconds: number) {
+    const { contacts } = this.car, speed = speedOf(car), s = Math.sin(car.yaw), c = Math.cos(car.yaw), slip = car.vz * s - car.vx * c, ahead = aheadOf(car), way = speed || 1; this.beside.update(down, speed ? car.vx / way : s, speed ? car.vz / way : c, seconds); this.ground.press(0, contacts, speed, slip); if (!seconds) return;
     const { powder, stage } = this;
+    if (car.bang > 1) powder.emit(43, { kind: 'powder', count: 150 * Math.min(4, car.bang), x: car.x, y: car.y - 0.3, z: car.z, vx: car.vx * 0.6, vy: 1.5, vz: car.vz * 0.6, wide: 1.6, wild: 3, size: 0.5, life: 1.8 });
     if (car.hit > 1.6) powder.emit(40, { kind: 'powder', count: 200 * Math.min(4, car.hit), x: car.x, y: car.y - 0.35, z: car.z, vx: car.vx * 0.5, vy: 1.4 + car.hit * 0.35, vz: car.vz * 0.5, wide: 1.3, wild: 2.5 + car.hit * 0.4, size: 0.5, life: 1.8 });
     contacts.forEach((k, n) => {
       const w = car.wheels[n]!; if (!w.load) return;
