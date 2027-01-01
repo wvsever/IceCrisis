@@ -24,12 +24,28 @@ function cut(solid: V3[][], p: Plane): V3[][] {
 }
 /** Ice splits into tall slabs. */
 const SIZE: V3 = [1.5, 3.9, 1.3], TALL = (SIZE[0] / SIZE[1]) ** 2, OUT: Record<Face['sides'][number], V3> = { left: [-1, 0, 0], right: [1, 0, 0], front: [0, 0, -1] };
+/** Square metres from which the front of a slab is broken up further. */
+const LARGE = 7.4;
 /** Metres behind the side of a box at which the plain surface goes on behind the blocks. */
 export const DEEP = 0.8;
 
 export function blocks(faces: readonly Face[]): BufferGeometry {
   const at: number[] = [], normal: number[] = [], air: number[] = [];
   const middle = (i: number, j: number, k: number): V3 => [(i + 0.1 + 0.8 * dice(i, j, k, 0)) * SIZE[0], (j + 0.1 + 0.8 * dice(i, j, k, 1)) * SIZE[1], (k + 0.1 + 0.8 * dice(i, j, k, 2)) * SIZE[2]];
+  /** Adds a solid to the drawing. */
+  const shape = (s: V3[][], outside: (v: V3) => number, sides: Face['sides'], hidden?: (n: V3, f: V3[]) => boolean) => {
+    const all = s.flat(), mid = all.reduce<V3>((t, v) => [t[0] + v[0] / all.length, t[1] + v[1] / all.length, t[2] + v[2] / all.length], [0, 0, 0]);
+    for (const f of s) {
+      // What lies behind the plain surface is never seen.
+      if (f.every((v) => outside(v) > DEEP)) continue;
+      const a = f[0]!; let n: V3 = [0, 0, 0]; f.forEach((v, q) => { const w = f[(q + 1) % f.length]!; n = [n[0] + (v[1] - w[1]) * (v[2] + w[2]), n[1] + (v[2] - w[2]) * (v[0] + w[0]), n[2] + (v[0] - w[0]) * (v[1] + w[1])]; }); if (Math.hypot(...n) < 1e-4) continue; n = unit(...n);
+      const turned = n[0] * (a[0] - mid[0]) + n[1] * (a[1] - mid[1]) + n[2] * (a[2] - mid[2]) < 0; if (turned) n = [-n[0], -n[1], -n[2]];
+      // Nor is a side that looks into the ice, or one against a splinter that still stands.
+      if (sides.every((side) => { const o = OUT[side]; return n[0] * o[0] + n[2] * o[2] < -0.5; }) || hidden?.(n, f)) continue;
+      const gone = (v: V3) => Math.min(1, Math.max(0, outside(v) - 0.12) * 1.5);
+      for (let q = 1; q + 1 < f.length; q++) for (const v of turned ? [a, f[q + 1]!, f[q]!] : [a, f[q]!, f[q + 1]!]) { at.push(...v); normal.push(...n); air.push(gone(v), 0, 0); }
+    }
+  };
   for (const { min, max, sides } of faces) {
     const from = min.map((v, a) => Math.floor(v / SIZE[a]!) - 1), to = max.map((v, a) => Math.floor(v / SIZE[a]!) + 1), [x0, y0, z0] = min, [x1, y1, z1] = max;
     const whole: V3[][] = [[[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]]];
@@ -48,11 +64,21 @@ export function blocks(faces: readonly Face[]): BufferGeometry {
       });
       // And from some a corner is gone.
       for (let n = 0; n < 2; n++) if (s.length > 3 && r(50 + n) < 0.42) { const o = OUT[sides[Math.floor(r(60 + n) * sides.length)]!], way = unit(o[0] + (r(70 + n) - 0.5) * 2.4, (r(80 + n) - 0.4) * 1.6, o[2] + (r(90 + n) - 0.5) * (o[0] ? 2.4 : 0.4)), far = Math.max(...s.flat().map((v) => v[0] * way[0] + v[1] * way[1] + v[2] * way[2])); s = cut(s, [...way, far - 0.15 - 0.45 * r(100 + n)]); }
-      for (const f of s) {
-        const a = f[0]!; let n: V3 = [0, 0, 0]; f.forEach((v, q) => { const w = f[(q + 1) % f.length]!; n = [n[0] + (v[1] - w[1]) * (v[2] + w[2]), n[1] + (v[2] - w[2]) * (v[0] + w[0]), n[2] + (v[0] - w[0]) * (v[1] + w[1])]; }); if (Math.hypot(...n) < 1e-4) continue; n = unit(...n);
-        const turned = n[0] * (a[0] - mid[0]) + n[1] * (a[1] - mid[1]) + n[2] * (a[2] - mid[2]) < 0; if (turned) n = [-n[0], -n[1], -n[2]];
-        const gone = (v: V3) => Math.min(1, Math.max(0, outside(v) - 0.12) * 1.5);
-        for (let q = 1; q + 1 < f.length; q++) for (const v of turned ? [a, f[q + 1]!, f[q]!] : [a, f[q]!, f[q + 1]!]) { at.push(...v); normal.push(...n); air.push(gone(v), 0, 0); }
+      // The front of the largest has crumbled: upright splinters, a few of them gone a hand deep.
+      const spread = (a: number) => { const all = s.flat().map((v) => v[a]!); return Math.max(...all) - Math.min(...all); };
+      const corner = (sides.includes('left') && mid[0] - x0 < 1) || (sides.includes('right') && x1 - mid[0] < 1); if (corner || spread(0) * spread(1) < LARGE) { shape(s, outside, sides); continue; }
+      const [p, q, h] = [0.55, 2.6, mid[1]], seed = (a: number, b: number): [number, number] => [(a + 0.1 + 0.8 * dice(a, b, k, 130)) * p, (b + 0.1 + 0.8 * dice(a, b, k, 131)) * q], A = Math.floor(mid[0] / p), B = Math.floor(h / q);
+      for (let a = A - 4; a <= A + 4; a++) for (let b = B - 4; b <= B + 4; b++) {
+        const c = seed(a, b); let part = s; for (let da = -2; da <= 2 && part.length; da++) for (let db = -2; db <= 2; db++) { if (!da && !db) continue; const o = seed(a + da, b + db); part = cut(part, through(unit(o[0] - c[0], (o[1] - c[1]) * (p / q) ** 2, 0), [(c[0] + o[0]) / 2, (c[1] + o[1]) / 2, 0])); if (!part.length) break; }
+        if (part.length < 4) continue; const gone = dice(a, b, k, 132);
+        if (gone > 0.4) { const near = Math.min(...part.flat().map((v) => v[2])); part = cut(part, through(unit((dice(a, b, k, 133) - 0.5) * 0.7, (dice(a, b, k, 134) - 0.3) * 0.4, -1), [c[0], c[1], near + 0.05 + 0.3 * (gone - 0.4)])); }
+        // Upright sides between two splinters that both stand are not drawn.
+        shape(part, outside, sides, (n, f) => {
+          if (gone > 0.4 || Math.abs(n[2]) > 1e-3) return false;
+          const m = f.reduce<V3>((t, v) => [t[0] + v[0] / f.length, t[1] + v[1] / f.length, 0], [0, 0, 0]);
+          for (let da = -2; da <= 2; da++) for (let db = -2; db <= 2; db++) { if (!da && !db) continue; const o = seed(a + da, b + db), way = unit(o[0] - c[0], (o[1] - c[1]) * (p / q) ** 2, 0); if (way[0] * n[0] + way[1] * n[1] > 0.9999 && Math.abs((m[0] - (c[0] + o[0]) / 2) * way[0] + (m[1] - (c[1] + o[1]) / 2) * way[1]) < 1e-3) return dice(a + da, b + db, k, 132) <= 0.4; }
+          return false;
+        });
       }
     }
   }

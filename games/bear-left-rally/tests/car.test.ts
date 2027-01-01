@@ -4,13 +4,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { RALLY_CAR } from '../../../arctic-engine/sim/car.ts';
 import { readModel } from '../../../tools/assets/vite.ts';
 import { MODELS } from '../models.ts';
-import { unpacked } from '../src/view/car.ts';
+import { unpacked, WHEEL } from '../src/view/car.ts';
 
 describe('The car as it is seen', () => {
-  let body: Object3D, wheel: Object3D;
+  let body: Object3D, wheel: Object3D, driver: Object3D, steering: Object3D;
   beforeAll(async () => {
     const data = readModel('rally-car', MODELS['rally-car']), { scene } = await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer, '');
-    [body, wheel] = ['body', 'wheel'].map((name) => { const o = scene.getObjectByName(name)!; o.removeFromParent(); return unpacked(o); }) as [Object3D, Object3D];
+    [body, wheel, driver, steering] = ['body', 'wheel', 'driver', 'steering'].map((name) => { const o = scene.getObjectByName(name)!; o.removeFromParent(); return unpacked(o); }) as [Object3D, Object3D, Object3D, Object3D];
   });
   it('has the size that the rules give it', () => {
     const { min, max } = new Box3().setFromObject(body), { body: out, front, rear, wheel: round } = RALLY_CAR, w = new Box3().setFromObject(wheel);
@@ -25,6 +25,16 @@ describe('The car as it is seen', () => {
   });
   it('takes few draws', () => {
     const names = (o: Object3D) => { const all: string[] = []; o.traverse((m) => { if (m instanceof Mesh) all.push((m.material as { name: string }).name); }); return all.sort(); };
-    expect(names(body)).toEqual(['glass', 'lamp', 'paint', 'parts', 'tail']); expect(names(wheel)).toEqual(['parts']);
+    expect(names(body)).toEqual(['glass', 'lamp', 'paint', 'parts', 'tail']); expect(names(wheel)).toEqual(['parts']); expect(names(driver)).toEqual(['parts']); expect(names(steering)).toEqual(['parts']);
+  });
+  it('has a driver who fits under the roof, holds the wheel and keeps the shoulders still as it turns', () => {
+    const box = new Box3().setFromObject(driver); expect(box.max.y).toBeLessThan(1.33); expect(box.min.y).toBeGreaterThan(0.3); expect(box.min.x).toBeGreaterThan(0); expect(box.max.x).toBeLessThan(0.7);
+    const { geometry: g } = steering as Mesh, at = g.attributes.position!, goes = g.attributes.uv!, p = new Vector3(), middle = new Vector3(...WHEEL.at), axis = new Vector3(...WHEEL.axis); let held = 0, still = 0;
+    expect(axis.length()).toBeCloseTo(1, 6);
+    for (let n = 0; n < at.count; n++) {
+      p.fromBufferAttribute(at, n); const share = goes.getY(n); if (p.z < -0.25) { expect(share).toBeLessThan(0.15); still++; }
+      if (share < 0.999) continue; held++; p.sub(middle); expect(p.length()).toBeLessThan(0.28);
+    }
+    expect(held).toBeGreaterThan(300); expect(still).toBeGreaterThan(20);
   });
 });

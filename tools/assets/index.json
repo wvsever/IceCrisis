@@ -825,6 +825,39 @@
             }
           ],
           "needs": [],
+          "consumers": []
+        },
+        {
+          "revision": "d9a28b5661e730d46a12140ed298bc99c3ac4653a50069b2eba9532c6363962c",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "3d-factory/development/assets/rally-car/d9a28b5661e730d46a12140ed298bc99c3ac4653a50069b2eba9532c6363962c/descriptor.json",
+          "levels": null,
+          "files": [
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/rally-car/64bdc9dcd8d61c737e76d9e17cee90ae92717653166674271b1dad2ff61281e2/manifest.json",
+              "bytes": 1095,
+              "sha256": "47e2afb8a27389324eaa07e8b54f0f6a5802aaa85973acfc9b4a07f170a85ddf",
+              "commit": "67ffe5bc8db51c707ea71d0e9a365511e3a9b99c"
+            },
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/rally-car/64bdc9dcd8d61c737e76d9e17cee90ae92717653166674271b1dad2ff61281e2/master.json",
+              "bytes": 687,
+              "sha256": "9ef7877c46dae184940fbe5c235696c569a55f874082bc032c8d47480f4ad661",
+              "commit": "67ffe5bc8db51c707ea71d0e9a365511e3a9b99c"
+            },
+            {
+              "role": "runtime-glb",
+              "path": "3d-factory/development/assets/rally-car/64bdc9dcd8d61c737e76d9e17cee90ae92717653166674271b1dad2ff61281e2/rally-car.glb",
+              "bytes": 1483908,
+              "sha256": "64bdc9dcd8d61c737e76d9e17cee90ae92717653166674271b1dad2ff61281e2",
+              "commit": "67ffe5bc8db51c707ea71d0e9a365511e3a9b99c"
+            }
+          ],
+          "needs": [],
           "consumers": [
             {
               "game": "bear-left-rally",
@@ -834,7 +867,7 @@
         }
       ],
       "stages": {
-        "DEV": "44c69feb9cf7bc519e701ec9020ea2bb537aae68068bc396433515ee9ce0c65b",
+        "DEV": "d9a28b5661e730d46a12140ed298bc99c3ac4653a50069b2eba9532c6363962c",
         "TST": null,
         "PRD": null
       }
@@ -937,6 +970,39 @@
             }
           ],
           "needs": [],
+          "consumers": []
+        },
+        {
+          "revision": "73e67d9255807b9afb5449a6cdf3247bed9b0eb889d9062d4c3934dab73a695a",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "3d-factory/development/assets/polar-bear-young/73e67d9255807b9afb5449a6cdf3247bed9b0eb889d9062d4c3934dab73a695a/descriptor.json",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/polar-bear-young/dcc4c7446e270e50b7176168c3a2e095e70fb1315af506d7ba9f9b55fa994cbf/master.json",
+              "bytes": 732,
+              "sha256": "d4a737f5bc52af542340fa750ed8eec2b2e70c0e3dbaa7f73a2a6a134ad534c6",
+              "commit": "00117707886a234db9bea9adb05267e59653597b"
+            },
+            {
+              "role": "runtime-glb",
+              "path": "3d-factory/development/assets/polar-bear-young/dcc4c7446e270e50b7176168c3a2e095e70fb1315af506d7ba9f9b55fa994cbf/polar-bear-young.glb",
+              "bytes": 6127252,
+              "sha256": "dcc4c7446e270e50b7176168c3a2e095e70fb1315af506d7ba9f9b55fa994cbf",
+              "commit": "00117707886a234db9bea9adb05267e59653597b"
+            },
+            {
+              "role": "levels",
+              "path": "3d-factory/development/assets/polar-bear-young/dcc4c7446e270e50b7176168c3a2e095e70fb1315af506d7ba9f9b55fa994cbf/polar-bear-young.levels",
+              "bytes": 651632,
+              "sha256": "355d2777c01e913f72dc13bed4e450d53d0e11174f6dde7b3d882761304c790c",
+              "commit": "00117707886a234db9bea9adb05267e59653597b"
+            }
+          ],
+          "needs": [],
           "consumers": [
             {
               "game": "arctic-rescue",
@@ -946,7 +1012,7 @@
         }
       ],
       "stages": {
-        "DEV": "8de0603702a980580bc665d7b08cdf34244c94716f27f6df98dcc64d4f4b2579",
+        "DEV": "73e67d9255807b9afb5449a6cdf3247bed9b0eb889d9062d4c3934dab73a695a",
         "TST": null,
         "PRD": null
       }

@@ -125,6 +125,13 @@ export function surface(mass: Mass, look: SurfaceLook): BufferGeometry[] {
     if (!floor) depth = Math.min(depth, 0.1 + high * 0.55);
     // Snow hangs over the edge by a few centimetres; the ice under it has been eaten away.
     if (soft && wall && !floor && below < 1.2) depth = below < 0.2 ? Math.max(0, noise(x * 0.7 + 5, y + 0.1, z * 0.7) - 0.3) * 0.26 - 0.02 - 0.05 * noise(x * 1.7, 3, z * 1.7) : Math.max(depth, 0.12 + 0.1 * n) * Math.min(1, 0.35 + below * 0.7);
+    if (back) {
+      // Under the edge hangs a thick lip of packed snow and ice, which runs back to the blocks that stand there. At the foot snow has drifted against them, here knee-high and there hardly at all.
+      const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, heap = 0.1 + 2 * noise(x * 0.55 + 21, 4, z * 0.55), dive = look.groove?.([x, y, z]) ?? 0;
+      if (below >= 0.2 && below < 1.2) depth = 0.03 + 0.12 * n + back * 0.75 * ease(0.4, 1.35, below); else if (below > 1.2) depth = back + 0.15 * n;
+      if (ox === 0 || oz === 0 || high < 0.5) depth = Math.min(depth, 0.02 + 0.05 * n + back * ease(heap * 0.45, heap * 1.25, high));
+      if (below >= 0.2) depth += dive;
+    }
     // Never past the next point of the top behind it, or the edge would fold over.
     if (look.skyline !== undefined) depth = Math.min(depth, far * 0.95 + (far > 0 ? 0 : 0.5));
     // The waves eat into the foot of the ice.
@@ -145,7 +152,7 @@ export function surface(mass: Mass, look: SurfaceLook): BufferGeometry[] {
     if (wall && !floor && !wet && below < 0.2 && high > 0.5 && look.lips) look.lips.push({ at, out: [ox, oz], high });
     // Snow does not hide the sides of low steps.
     const drift = wet || !wall ? 0 : Math.max(0, 1 - high / 1.3) * (inside(x - ox * 0.3, y - high + 1.2, z - oz * 0.3) ? 1 : 0.2);
-    return { at, air: [1 - open / 8, wet ? 2 : roof, drift] };
+    return { at, air: [1 - open / 8, wet ? 2 : roof, back && below < 0.9 ? Math.max(drift, 0.62 - 0.4 * below) : drift] };
   };
   const front = (side: number, corners: number[][]) => {
     const p = [0, 1, 2].map((a) => corners.reduce((sum, c) => sum + axes[a]!.at[c[a]!]!, 0) / 4) as P3;
