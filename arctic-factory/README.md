@@ -6,6 +6,8 @@ Shared environmental asset development and qualification for [Arctic Leap](../ga
 
 **Direction of the owner, 31 December 2026:** all games are in development, no release is planned, and the games should make full use of the Factory for photographic visuals. DEV content may therefore be used in development builds of every 3D game. The two games on foot do so since step V0, and Bear Left Rally uses `AF-LANDSCAPE-002` in its development build; see [use in development builds](docs/lifecycle.md#use-in-development-builds-of-the-games).
 
+**Owner direction, 1 January 2027:** all required offline production and photographic reference rendering must execute headlessly on CPU-only Linux inside Claude Code Cloud, without a dedicated GPU or paid external service. Improve the existing pipeline through measured open-source reuse and faster autonomous iteration; interactive runtime rendering remains WebGPU-first. See the [CPU-first improvement programme](docs/cpu-cloud-improvement.md).
+
 ## Start here
 
 - [Agent instructions](AGENTS.md)
