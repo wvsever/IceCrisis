@@ -77,7 +77,8 @@ export function puffMesh(count: number, order: number, field: Snowfield, { at, s
 export function shadeMesh(count: number, order: number, field: Snowfield, { at, size, alpha }: Pick<Puff, 'at' | 'size' | 'alpha'>) {
   const { land } = field, SUNWAY = vec3(field.sun.x, field.sun.y, field.sun.z), centre = at.toVar(), high = max(centre.y.sub(land(centre.xz as Vec2).x), 0), under = centre.xz.sub(vec2(SUNWAY.x, SUNWAY.z).div(SUNWAY.y).mul(high)).toVar(), here = land(under as Vec2).toVar();
   // No shade in the shade. High up the light comes around it.
-  const solid = alpha.mul(smoothstep(-0.7, 0.35, here.x.sub(here.y))).div(high.mul(0.35).add(1)).mul(smoothstep(75, 45, length(centre.sub(cameraPosition)))).toVar(), p = positionGeometry.xy.mul(select(solid.greaterThan(0.004), size.mul(1.15), 0)), spot = under.add(p).toVar(), m = new NodeMaterial();
+  // Under the camera the puffs themselves are gone, and a shade there would fill the picture.
+  const wide = size.mul(1.15).toVar(), near = smoothstep(wide.mul(0.3), wide.mul(0.6).add(2.4), depthOf(centre)), solid = alpha.mul(near).mul(smoothstep(-0.7, 0.35, here.x.sub(here.y))).div(high.mul(0.35).add(1)).mul(smoothstep(75, 45, length(centre.sub(cameraPosition)))).toVar(), p = positionGeometry.xy.mul(select(solid.greaterThan(0.01), wide, 0)), spot = under.add(p).toVar(), m = new NodeMaterial();
   m.name = 'Shade of snow dust'; m.transparent = true; m.depthWrite = false; m.fog = false; m.positionNode = vec3(spot.x, land(spot as Vec2).x.add(0.07), spot.y);
   const look = varying(vec3(positionGeometry.xy.mul(2), solid)) as unknown as Vec3, round = dot(look.xy, look.xy).oneMinus().max(0), mask = look.z.mul(round).mul(round).toVar();
   m.maskNode = mask.greaterThan(0.004); m.colorNode = vec4(varying(field.hazed(vec3(0.44, 0.56, 0.74) as unknown as Vec3)), mask);
