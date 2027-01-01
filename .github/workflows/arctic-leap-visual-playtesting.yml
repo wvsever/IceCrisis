@@ -37,7 +37,7 @@ on:
         options: [both, webgpu, webgl2]
         default: both
       build_run:
-        description: Successful exact-head Game QA run ID (blank = auto incl. DEV cache, off = fresh)
+        description: Game QA run ID, blank = auto, off = fresh, staged-auto = exact REF DEV reuse
         type: string
         required: false
       ref_correlation:
@@ -123,7 +123,11 @@ jobs:
                "$REF_CORRELATION" =~ ^rf-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}:[0-9a-f]{32}$ &&
                "$REQUESTED_STAGE" == DEV && "$PROFILE" == comprehensive &&
                "$CATALOGUE_SLICE" == adult-dev-initial && "$BACKENDS" == both &&
-               "$REQUESTED_RUN" == off ]] || { echo "::error::Invalid REF correlation or capture scope"; exit 1; }
+               ( "$REQUESTED_RUN" == off || "$REQUESTED_RUN" == staged-auto ) ]] || { echo "::error::Invalid REF correlation or capture scope"; exit 1; }
+          fi
+          # staged-auto is a registry-owned REF policy, not a general QA selector.
+          if [[ "$REQUESTED_RUN" == staged-auto ]]; then
+            [[ -n "$REF_CORRELATION" && "$REQUESTED_STAGE" == DEV ]] || { echo "::error::staged-auto requires the fixed REF DEV route"; exit 1; }
           fi
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             [[ "$REQUESTED_REVISION" =~ ^[0-9a-f]{64}$ ]]
@@ -149,7 +153,7 @@ jobs:
                  "$REQUESTED_SELECTION" =~ ^[0-9a-f]{40}$ ]] || {
                 echo "::error::Explicit immutable Factory selection commit required for DEV/TST"; exit 1;
               }
-              [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || {
+              [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off || "$REQUESTED_RUN" == staged-auto ]] || {
                 echo "::error::Legacy Game QA artifacts cannot satisfy DEV/TST"; exit 1;
               }
               ;;
@@ -315,7 +319,7 @@ jobs:
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ||
                ( "$GITHUB_EVENT_NAME" == pull_request && "$CATALOGUE_SLICE" == engine ) ||
                ( "$GITHUB_EVENT_NAME" == push && "$CATALOGUE_SLICE" == adult-dev-initial ) ]]
-            [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || { echo "::error::Comprehensive diagnostic builds cannot reuse ordinary Game QA artifacts"; exit 1; }
+            [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off || "$REQUESTED_RUN" == staged-auto ]] || { echo "::error::Comprehensive diagnostic builds cannot reuse ordinary Game QA artifacts"; exit 1; }
             for file in playwright.visual-capture.config.mjs playwright.bear-anatomy.config.mjs playwright.visual-animation.config.mjs playwright.visual-capture-environment.config.mjs e2e/bear-anatomy-catalogue.vpt.ts e2e/visual-capture-animation.vpt.ts e2e/visual-capture-environment.vpt.ts; do
               test -f "games/arctic-leap/game/$file" || { echo "::error::Missing pinned catalogue entry: $file"; exit 1; }
             done
@@ -837,7 +841,7 @@ jobs:
           cache-dependency-path: games/arctic-leap/game/package-lock.json
       - name: Identify exact DEV build cache inputs
         id: staged-identity
-        if: steps.plan.outputs.proceed == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.plan.outputs.stage == 'DEV' && inputs.build_run == '' && inputs.ref_correlation == ''
+        if: steps.plan.outputs.proceed == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.plan.outputs.stage == 'DEV' && ((inputs.build_run == '' && inputs.ref_correlation == '') || (inputs.build_run == 'staged-auto' && inputs.ref_correlation != ''))
         working-directory: games/arctic-leap/game
         shell: bash
         run: |
