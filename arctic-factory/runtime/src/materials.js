@@ -6,8 +6,8 @@ import {
   NoColorSpace, RedFormat, RepeatWrapping, SRGBColorSpace, Texture, UnsignedByteType,
 } from 'three/webgpu';
 import {
-  abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, exp, float, floor, fract, fwidth, log2, mix, mx_noise_vec3, normalWorldGeometry, normalize,
-  positionWorld, pow, saturate, screenSize, smoothstep, texture, vec2, vec3,
+  abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, exp, float, floor, fract, fwidth, instanceIndex, log2, mix, mx_noise_vec3, normalWorldGeometry, normalize,
+  positionWorld, pow, saturate, screenSize, smoothstep, texture, varying, vec2, vec3,
 } from 'three/tsl';
 
 export const MATERIAL_NAMES = ['af-rock', 'af-snow', 'af-sea-ice', 'af-glacial-ice'];
@@ -241,7 +241,14 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
    */
   const groundCover = ({ edge = float(0), relief = float(0), normal = N } = {}) => {
     if (!snowField) return snowCover(0.6, { edge, relief, normal });
-    const at = q => q.xz.sub(vec2(...snowField.origin)).div(snowField.extentMetres);
+    // A turned copy of the land reads the map where the original stands. Its number is that of the instance, as ringOf() puts the copies in order.
+    const { eye, copies } = snowField.ring ?? {}, turn = copies && varying(float(instanceIndex).mul(2 * Math.PI / copies)).toVar(), cos = turn?.cos().toVar(), sin = turn?.sin().toVar();
+    const home = q => {
+      if (!turn) return q.xz;
+      const d = q.xz.sub(vec2(eye[0], eye[2])).toVar();
+      return vec2(d.x.mul(cos).add(d.y.mul(sin)).add(eye[0]), d.y.mul(cos).sub(d.x.mul(sin)).add(eye[2]));
+    };
+    const at = q => home(q).sub(vec2(...snowField.origin)).div(snowField.extentMetres);
     const above = q => q.y.sub(texture(snowField.ground, at(q)).level(0).r).sub(snowField.datum);
     // Samples along the line of sight lie at fixed distances from the eye, the same ones whatever surface was drawn, and the
     // first crossing counts: a rib that a coarse level has cut off still hides the gully behind it.

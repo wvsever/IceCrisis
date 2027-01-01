@@ -29,7 +29,7 @@ window.capturePanorama = async o => {
   const scene = { ...pkg.scene, cameras, lightingProfiles: [light],
     instances: ringOf(pkg.scene.instances.filter(i => !o.without.includes(i.assetId)).map(i => ({ ...i, lodPolicy: { type: 'fixed', level: o.level } })), o.eye, o.ring) };
   const height = Math.round(o.facePixels / 8) * 8, width = Math.round(height * faces[0].aspect / 32) * 32;
-  const canvas = document.getElementById('view'), runtime = await createRuntime({ ...pkg, scene }, { canvas, width: Math.max(16, Math.round(width / 16)), height: Math.max(16, Math.round(height / 16)), mode: 'forceWebGPU', anisotropy: o.anisotropy });
+  const canvas = document.getElementById('view'), runtime = await createRuntime({ ...pkg, scene }, { canvas, width: Math.max(16, Math.round(width / 16)), height: Math.max(16, Math.round(height / 16)), mode: 'forceWebGPU', anisotropy: o.anisotropy, ring: { eye: o.eye, copies: o.ring } });
   const { renderer } = runtime, seen = runtime.scene, distance = new MeshBasicNodeMaterial({ fog: false });
   distance.outputNode = vec4(positionWorld.sub(cameraPosition).xz.length().div(1000), 0, 0, 1);
   const picture = new RenderTarget(width, height, { type: HalfFloatType, samples: 4 }), map = new RenderTarget(width, height, { type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter });
