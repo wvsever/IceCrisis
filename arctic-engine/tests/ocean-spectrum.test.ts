@@ -46,7 +46,7 @@ test('two disjoint wavelength bands use their own dispersion and a shared crest 
     for (let z=0;z<n;z++) for (let x=0;x<n;x++) {
       const i = (z*n+x)*4, amplitude = Math.hypot(modes[i]!, modes[i+1]!);
       if (amplitude === 0) continue;
-      const k = 2*Math.PI*Math.hypot(x<n/2?x:x-n, z<n/2?z:z-n)/band.patchMetres;
+      const k = Math.hypot((x<n/2?x:x-n)*2*Math.PI/band.patchMetres, (z<n/2?z:z-n)*2*Math.PI/band.patchMetres);
       expect(spectralBandContains(band, 2*Math.PI/k)).toBe(true);
       expect(modes[i+2]!**2).toBeCloseTo(9.81*k, 3);
       sum += amplitude;
