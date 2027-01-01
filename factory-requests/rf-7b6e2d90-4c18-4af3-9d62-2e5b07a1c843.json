@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-7b6e2d90-4c18-4af3-9d62-2e5b07a1c843",
+  "sessionId": "chat-frost-20270101-0707",
+  "operation": "visual.capture",
+  "baseCommit": "c60b335dc0541822030876cdf76b85cbbddd7afa",
+  "createdAt": "2027-01-01T06:07:00Z",
+  "parameters": {
+    "game": "arctic-leap",
+    "stage": "DEV",
+    "model": "frost",
+    "backend": "both",
+    "profile": "adult-dev-initial"
+  }
+}
