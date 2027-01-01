@@ -1,7 +1,9 @@
+import { tornFoam } from '../../../../arctic-engine/water/live-water.ts';
 import { Color, DoubleSide, Vector3, Vector4, type Texture } from 'three';
 import { referenceAttribute } from 'three/tsl';
 import { LAMPS, normalWorldOf, SHARE } from './light-shade';
 import { COOKED, SNOW_HIGH, SNOW_TILE } from './nature-cook';
+import { answered } from './nature-live';
 import { MIRROR } from './nature-mirror';
 import { reliefs } from './nature-relief';
 import { WAVES } from './nature-waves';
@@ -235,11 +237,13 @@ const waterSkin: Skin = (s) => {
   waves(47, 0.9, 1.3, float(0.13), 0.4); waves(17.3, 1.45, 0.8, gust.mul(0.06).add(0.19), 0.42); waves(5.3, 0.35, 0.33, gust.mul(0.14).add(0.1), 0.18);
   // Rings that go out from the ice as it bobs.
   g.addAssign(off.mul(sin(edge.mul(7).sub(t.mul(2.6)).add(still.g.mul(5))).add(sin(edge.mul(12).sub(t.mul(3.7)).add(still.r.mul(6))).mul(0.5))).mul(exp(max(edge, 0).mul(-0.75))).mul(fine.r).mul(0.07).mul(exp(far.mul(-0.045))));
+  // What she does to the water: waves that run out from her and come back from the ice.
+  const wake = answered(s.W).toVar(); g.subAssign(wake.xy);
   // Foam and splinters of ice ride on the waves; they gather along the edge and in a few loose fields.
   const shore = max(edge.add(still.r.sub(0.5).mul(1.6)).add(fine.r.sub(0.5).mul(1.1)).add(sin(t.mul(0.8).add(p.x.mul(0.7)).add(p.y)).mul(0.1)), 0).toVar(), drift = WAVES.foam.sample(p.add(g.mul(0.5)).add(t.mul(vec2(0.018, 0.012))).div(3.1)).toVar(), field = smoothstep(0.56, 0.76, patchy.mul(0.6).add(still.g.mul(0.4))).toVar();
   const cover = (much: N, v: N, soft: number) => smoothstep(much.oneMinus(), much.oneMinus().add(soft), v), near = exp(shore.mul(-2.4)).toVar();
   const lace = cover(near.mul(0.7).add(field.mul(0.12)), drift.r, 0.55).mul(0.85).toVar(), bits = cover(exp(shore.mul(-0.9)).mul(0.5).add(field.mul(0.3)).mul(mix(1.15, 0.62, calm)), drift.g, 0.12).mul(drift.g.mul(0.5).add(0.5)).toVar();
-  const foam = max(lace, bits).mul(smoothstep(25, 90, far).oneMinus()).mul(whole).toVar();
+  const foam = max(max(lace, bits).mul(smoothstep(25, 90, far).oneMinus()).mul(whole), tornFoam(wake.z, ((share: N) => cover(share, drift.r, 0.4)) as never)).toVar();
   // The foot of the ice shines green through the water, and so does the light in the crests.
   const deep = mix(s.color.rgb.mul(high.mul(0.7).add(0.65)).add(vec3(0.02, 0.095, 0.1).mul(exp(max(edge, 0).mul(-1.1)))).add(vec3(0.004, 0.03, 0.032).mul(high.mul(high)).mul(calm)), mix(vec3(0.55, 0.67, 0.74), vec3(0.72, 0.8, 0.85), bits).mul(drift.b.mul(0.5).add(0.72)), clamp(foam, 0, 1)).toVar();
   If(froze.greaterThan(0), () => {

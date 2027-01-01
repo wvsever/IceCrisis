@@ -1,13 +1,14 @@
-import { BackSide, DepthTexture, DoubleSide, FrontSide, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RenderTarget, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene } from 'three';
+import { BackSide, DepthTexture, DoubleSide, FrontSide, HalfFloatType, LinearFilter, Mesh, NearestFilter, RenderTarget, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { LAMPS, lightGrain, SHARE, sunReaches } from './light-shade';
 import { without } from './light-cull';
 import { Step } from './light-screen';
 import { AIR } from './light-smoke';
 import { Picture } from '../../../../arctic-engine/picture/picture.ts';
-import { abs, acos, atan, clamp, cos, cross, dot, exp, float, floor, fract, If, int, ivec2, length, log, Loop, mat3, max, min, mix, normalize, normalView, pow, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, uniform, vec2, vec3, vec4, type N } from './tsl';
+import { skyHash2D } from '../../../../arctic-engine/tsl/value-noise.ts';
+import { abs, acesFilmicToneMapping, acos, atan, clamp, cos, cross, dot, exp, float, floor, fract, If, int, ivec2, length, log, Loop, max, min, mix, normalize, normalView, pow, screenCoordinate, select, sign, sin, smoothstep, sqrt, sRGBTransferOETF, uniform, vec2, vec3, vec4, type N } from './tsl';
 
-const SOLID = 1, LEVELS = 6;
+const SOLID = 1;
 /** One broken point (not a number, or endless) would otherwise spread over the picture through every blur. */
 const sane = (c: N): N => { const one = (v: N) => select(v.greaterThanEqual(0).and(v.lessThan(6e4)), min(v, 60), 0); return vec3(one(c.r), one(c.g), one(c.b)); };
 const BRIGHT = vec3(0.299, 0.587, 0.114);
@@ -33,12 +34,10 @@ const inAir = (eyeAt: N, d: N, wall: N, jump: N, { sunTone, dust, clock }: Recor
 const onFilm = (light: N, uv: N, clock: N): { shown: N; l: N } => {
   const c = light.toVar();
   const q = uv.sub(0.5); c.mulAssign(dot(q, q).mul(0.34).oneMinus());
-  // Unlike in GLSL the numbers go row by row.
-  const into = mat3(0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777), out = mat3(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602);
-  const v = into.mul(c.div(0.6)).toVar(); c.assign(clamp(out.mul(v.mul(v.add(0.0245786)).sub(0.000090537).div(v.mul(v.mul(0.983729).add(0.4329510)).add(0.238081))), 0, 1));
+  c.assign(acesFilmicToneMapping(c, float(1)));
   c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), 0.16)); // A little more contrast in the middle, as film has.
-  c.assign(mix(c.mul(12.92), pow(max(c, vec3(1e-5)), vec3(1 / 2.4)).mul(1.055).sub(0.055), step(0.0031308, c)));
-  const hash = (p: N) => { const r = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar(); r.addAssign(dot(r, r.yzx.add(33.33))); return fract(r.x.add(r.y).mul(r.z)); }, px = floor(screenCoordinate.xy).add(0.5).toVar();
+  c.assign(sRGBTransferOETF(c));
+  const hash = skyHash2D as unknown as (p: N) => N, px = floor(screenCoordinate.xy).add(0.5).toVar();
   const l = dot(c, BRIGHT).toVar(), g = hash(px.add(fract(clock.mul(7.13)).mul(611))).add(hash(px.yx.add(fract(clock.mul(3.71)).mul(317)))).sub(1);
   return { shown: c.add(g.mul(mix(0.017, 0.007, l))), l };
 };
@@ -49,9 +48,6 @@ export class Pipeline {
   private readonly solid = new RenderTarget(4, 4, { depthTexture: new DepthTexture(4, 4, UnsignedIntType), minFilter: NearestFilter, magFilter: NearestFilter });
   private readonly ao = [0, 1].map(() => new RenderTarget(4, 4, { ...this.half, minFilter: NearestFilter, magFilter: NearestFilter }));
   private readonly picture: RenderTarget;
-  private readonly beams = [0, 1].map(() => new RenderTarget(4, 4, this.half));
-  private readonly glow = Array.from({ length: LEVELS }, () => new RenderTarget(4, 4, this.half));
-  private readonly glowUp = Array.from({ length: LEVELS - 1 }, () => new RenderTarget(4, 4, this.half));
   private readonly eye = [0, 1].map(() => new RenderTarget(1, 1, { ...this.half, minFilter: NearestFilter, magFilter: NearestFilter }));
   private readonly film = new RenderTarget(4, 4, { depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
   /** Only depth, a hair further away than the thing itself, so that the picture itself always wins. */
@@ -88,35 +84,14 @@ export class Pipeline {
     for (let n = -4; n <= 4; n++) { if (!n) continue; const s = from.sample(uv.add(way.mul(n))).level(0).rg.toVar(), w = max(0, abs(s.g.sub(c.g)).div(c.g.mul(0.02).add(0.03)).oneMinus()).mul(Math.exp(-n * n * 0.09)).toVar(); sum.addAssign(s.r.mul(w)); all.addAssign(w); }
     return vec4(sum.div(all), c.g, 0, 1);
   }));
-  /** Light that the cold air catches: the sun where its shadow leaves a way through, and the glow around lamps. */
-  private readonly air = new Step({ ao: this.ao[0]!.texture, lens: new Vector2(), world: new Matrix4(), eyeAt: new Vector3(), sunTone: new Vector3(), dust: 0, clock: 0 }, ({ ao, lens, world, eyeAt, sunTone, dust, clock }, uv) => {
-    const z = ao.sample(uv).level(0).g.toVar(), ray = vec3(uv.mul(2).sub(1).mul(vec2(1, -1)).mul(lens), -1).toVar(), stretch = length(ray).toVar(), d = mat3(world).mul(ray.div(stretch)).toVar(), color = inAir(eyeAt, d, z.mul(stretch).toVar(), lightGrain(screenCoordinate.xy).toVar(), { sunTone, dust, clock });
-    return vec4(sane(color), z);
-  });
-  private readonly airSmooth = [0, 1].map((n) => new Step({ from: this.beams[n]!.texture, way: new Vector2() }, ({ from, way }, uv) => {
-    const c = from.sample(uv).level(0).toVar(), sum = c.rgb.toVar(), all = float(1).toVar();
-    for (let n = -4; n <= 4; n++) { if (!n) continue; const s = from.sample(uv.add(way.mul(n))).level(0).toVar(), w = max(0.05, abs(s.a.sub(c.a)).div(c.a.mul(0.15).add(0.3)).oneMinus()).mul(Math.exp(-n * n * 0.1)).toVar(); sum.addAssign(s.rgb.mul(w)); all.addAssign(w); }
-    return vec4(sum.div(all), c.a);
-  }));
-  private readonly shrink = this.glow.map((_, level) => new Step({ from: null, step_: new Vector2() }, ({ from, step_ }, uv) => {
-    const s = (x: number, y: number) => sane(from.sample(uv.add(step_.mul(vec2(x, y)))).level(0).rgb).toVar(), tame = (c: N) => (level ? float(1) : float(1).div(max(c.r, max(c.g, c.b)).add(1)));
-    const a = s(-1, -1), b = s(1, -1), c = s(-1, 1), d = s(1, 1), m = s(0, 0), e = s(-2, 0), f = s(2, 0), g = s(0, -2), h = s(0, 2), i = s(-2, -2), j = s(2, -2), k = s(-2, 2), l = s(2, 2);
-    const sum = vec3(0).toVar(), all = float(0).toVar();
-    for (const [four, share] of [[[a, b, c, d], 0.5], [[i, e, g, m], 0.125], [[g, j, m, f], 0.125], [[e, m, k, h], 0.125], [[m, f, h, l], 0.125]] as [N[], number][]) { const v = four.reduce((x, y) => x.add(y)).mul(0.25).toVar(), w = tame(v).mul(share).toVar(); sum.addAssign(v.mul(w)); all.addAssign(w); }
-    return vec4(sum.div(all), 1);
-  }));
-  private readonly spread = this.glowUp.map(() => new Step({ from: null, over: null, step_: new Vector2(), wide: 0.7 }, ({ from, over, step_, wide }, uv) => {
-    const s = (x: number, y: number) => from.sample(uv.add(step_.mul(vec2(x, y)))).level(0).rgb, c = s(0, 0).mul(4).add(s(-1, 0).add(s(1, 0)).add(s(0, -1)).add(s(0, 1)).mul(2)).add(s(-1, -1)).add(s(1, 1)).add(s(-1, 1)).add(s(1, -1));
-    return vec4(mix(over.sample(uv).level(0).rgb, c.div(16), wide), 1);
-  }));
   /** The eye: how bright the picture is, mostly in its middle, and slowly used to it. */
   private readonly meter = new Step({ from: null, before: null, quick: 1 }, ({ from, before, quick }) => {
     const sum = float(0).toVar(), all = float(0).toVar();
     Loop(192, ({ i }: N) => { const p = vec2(float(i.mod(int(16))), float(i.div(int(16)))).add(0.5).div(vec2(16, 12)).toVar(), q = p.sub(vec2(0.5, 0.58)).mul(vec2(1.3, 1.5)).toVar(), w = exp(dot(q, q).mul(-3)).toVar(); sum.addAssign(w.mul(log(clamp(dot(from.sample(p).level(0).rgb, vec3(0.2126, 0.7152, 0.0722)), 0.004, 4)))); all.addAssign(w); });
     return vec4(mix(before.load(ivec2(0, 0)).r, sum.div(all), quick), 0, 0, 1);
   });
-  private readonly develop = new Step({ from: null, glow: null, air: null, eye: null, glowing: 0, base: 1, most: 1.62, clock: 0 }, ({ from, glow, air, eye, glowing, base, most, clock }, uv) => {
-    const c = sane(from.sample(uv).level(0).rgb).toVar(), bright = glow.sample(uv).level(0).rgb.toVar(), lit = air.sample(uv).level(0).rgb.toVar(); c.assign(mix(c, mix(c.add(lit), bright, 0.05), glowing));
+  private readonly develop = new Step({ from: null, eye: null, base: 1, most: 1.62, clock: 0 }, ({ from, eye, base, most, clock }, uv) => {
+    const c = sane(from.sample(uv).level(0).rgb).toVar();
     // Half way to what the eye would do: dark rooms stay dark, open snow stays bright.
     const seen = exp(eye.load(ivec2(0, 0)).r); c.mulAssign(base.mul(clamp(pow(float(0.72).div(seen), 0.4), 1, most)));
     const { shown, l } = onFilm(c, uv, clock); return vec4(shown, l);
@@ -132,10 +107,10 @@ export class Pipeline {
     return vec4(out, 1);
   });
 
-  /** `quick`: gets used to the light at once, for single pictures in tests. */
-  /** The last pass of the engine, on WebGPU. WebGL 2 and low graphics take the steps here. */
+  /** The last pass of the engine, on WebGPU. WebGL 2 and low graphics only have the eye, the film and the edges here: no light in the air and no glow. */
   private shared: Picture | null = null;
   private readonly tones = { sunTone: uniform(new Vector3()), dust: uniform(0), clock: uniform(0), most: uniform(1.62), base: uniform(1) };
+  /** `quick`: gets used to the light at once, for single pictures in tests. */
   constructor(private readonly renderer: WebGPURenderer, private readonly scene: Scene, private readonly camera: PerspectiveCamera, private low: boolean, private readonly quick: boolean) {
     this.picture = new RenderTarget(4, 4, { type: HalfFloatType, samples: low ? 0 : 4 }); this.set(low);
   }
@@ -148,15 +123,13 @@ export class Pipeline {
   }
   resize(w: number, h: number) {
     SHARE.size.value.set(w, h); for (const t of [this.solid, this.picture, this.film, ...this.ao]) t.setSize(w, h);
-    const half = (n: number) => [Math.max(1, Math.round(w / 2 ** n)), Math.max(1, Math.round(h / 2 ** n))] as const; for (const t of this.beams) t.setSize(...half(1));
-    this.glow.forEach((t, n) => t.setSize(...half(n + 1))); this.glowUp.forEach((t, n) => t.setSize(...half(n + 1)));
   }
   /** Marks everything solid, which is what hollows and soft edges are worked out from. */
   private mark() {
     this.scene.traverse((o) => { if (!(o instanceof Mesh)) return; const m = o.material as Material; if (!Array.isArray(m) && !m.transparent && m.depthWrite && m.side !== BackSide && !(m as NodeMaterial).fragmentNode && !(m as NodeMaterial).vertexNode && m.alphaTest === 0) o.layers.enable(SOLID); else o.layers.disable(SOLID); });
   }
   render(seconds: number, time: number) {
-    const { renderer, scene, camera, low } = this, { size } = SHARE, texel = (t: RenderTarget) => new Vector2(1 / t.width, 1 / t.height), tall = Math.tan((camera.fov * Math.PI) / 360), lens = new Vector2(tall * camera.aspect, tall), count = renderer.info.calls;
+    const { renderer, scene, camera, low } = this, { size } = SHARE, tall = Math.tan((camera.fov * Math.PI) / 360), lens = new Vector2(tall * camera.aspect, tall), count = renderer.info.calls;
     if (!low) {
       if (this.seen++ % 60 === 0) this.mark();
       const { background } = scene, mask = camera.layers.mask; scene.background = null; scene.overrideMaterial = this.flat; camera.layers.set(SOLID);
@@ -178,22 +151,15 @@ export class Pipeline {
       renderer.setRenderTarget(null); this.shared.draw(scene, camera, null, { render: things, seconds: this.quick ? undefined : seconds }); return;
     }
     renderer.setRenderTarget(this.picture); things();
-    if (!low) {
-      const [a, b] = this.beams as [RenderTarget, RenderTarget], e = texel(a);
-      this.air.draw(renderer, a, { lens, world: camera.matrixWorld, eyeAt: camera.position, sunTone: this.haze.sun, dust: this.haze.dust, clock: time });
-      this.airSmooth[0]!.draw(renderer, b, { way: new Vector2(e.x, 0) }); this.airSmooth[1]!.draw(renderer, a, { way: new Vector2(0, e.y) });
-      let from: RenderTarget = this.picture; this.glow.forEach((t, n) => { this.shrink[n]!.draw(renderer, t, { from: from.texture, step_: texel(from) }); from = t; });
-      for (let n = LEVELS - 2; n >= 0; n--) { this.spread[n]!.draw(renderer, this.glowUp[n]!, { from: from.texture, over: this.glow[n]!.texture, step_: texel(from) }); from = this.glowUp[n]!; }
-    }
     const [now, before] = this.turn ? [this.eye[1]!, this.eye[0]!] : [this.eye[0]!, this.eye[1]!];
-    this.meter.draw(renderer, now, { from: low ? this.picture.texture : this.glow[2]!.texture, before: before.texture, quick: this.quick || !this.used ? 1 : 1 - Math.exp(-seconds * 1.1) });
-    this.develop.draw(renderer, this.film, { from: this.picture.texture, glow: low ? null : this.glowUp[0]!.texture, air: low ? null : this.beams[0]!.texture, eye: now.texture, glowing: low ? 0 : 1, base: renderer.toneMappingExposure, most: this.haze.most, clock: time });
+    this.meter.draw(renderer, now, { from: this.picture.texture, before: before.texture, quick: this.quick || !this.used ? 1 : 1 - Math.exp(-seconds * 1.1) });
+    this.develop.draw(renderer, this.film, { from: this.picture.texture, eye: now.texture, base: renderer.toneMappingExposure, most: this.haze.most, clock: time });
     this.edges.draw(renderer, null);
     if (renderer.info.calls !== count) { this.turn = 1 - this.turn; this.used = ++this.count > 3; }
   }
   dispose() {
     this.shared?.dispose(); this.shared = null;
-    for (const t of [this.solid, this.picture, this.film, ...this.ao, ...this.beams, ...this.glow, ...this.glowUp, ...this.eye]) t.dispose(); for (const s of [this.openness, ...this.smooth, this.air, ...this.airSmooth, ...this.shrink, ...this.spread, this.meter, this.develop, this.edges]) s.dispose();
+    for (const t of [this.solid, this.picture, this.film, ...this.ao, ...this.eye]) t.dispose(); for (const s of [this.openness, ...this.smooth, this.meter, this.develop, this.edges]) s.dispose();
     this.flat.dispose(); this.behind.dispose(); SHARE.ao.value = SHARE.ao.none;
   }
 }

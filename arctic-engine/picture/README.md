@@ -30,6 +30,6 @@ Once, after the refactoring, on a real graphics card at 1920 x 1080, with the ti
 
 ## What is left in Last Ice
 
-`light-pipeline.ts` still works out how open each place is before it draws, because its materials need that and the distance for soft particles. Its other steps are used only by WebGL 2 and low graphics.
+`light-pipeline.ts` still works out how open each place is before it draws, because its materials need that and the distance for soft particles. WebGL 2 and low graphics have only the eye, film and edges there: no haze, beams or glow.
 
 **Still to do:** exposure and the light of the horizon in `film.ts` come from the global `NOW` in `sky/` (AE-05B). The curves themselves are in [`tsl/`](../tsl/README.md). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
