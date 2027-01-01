@@ -30,7 +30,7 @@ test('only same-snapshot hash-bound Frost registration accepted',()=>{
 test('registry-only dispatch mapping, no fallback or arbitrary workflow',()=>{
   const resolved={gameCommit:main,selectionCommit:other,revision,glbSha256:'d'.repeat(64),levelsSha256:'e'.repeat(64)};
   assert.deepEqual(dispatchInputs(resolved),{model_stage:'DEV',profile:'comprehensive',catalogue_slice:'adult-dev-initial',
-    backend:'both',build_run:'off',resource_report:false,commit:main,model_revision:revision,model_selection_commit:other});
+    backend:'both',build_run:'staged-auto',resource_report:false,commit:main,model_revision:revision,model_selection_commit:other});
   assert.throws(()=>dispatchInputs({...resolved,levelsSha256:''}),/incomplete/);
 });
 
