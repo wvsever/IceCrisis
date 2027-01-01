@@ -12,8 +12,10 @@ import numpy as np
 from .fields import F, smoothstep, perlin, facets, joints
 from .mesh import vertex_normals
 
-# (x, z) along the bench on the outer coast where games let people walk: seen from 30 m and more, so coarser than the landings
-COAST = ((1710.0, 320.0), (1870.0, 340.0), (2030.0, 340.0), (2130.0, 330.0))
+# (x, z) along the bench on the outer coast where games let people walk: seen from 30 m and more, so coarser than the landings.
+# AF-LANDSCAPE-005 has its station at YARD, where the ground keeps its level
+YARD = (1872.0, 345.0)
+COAST = ((1710.0, 320.0), YARD, (2030.0, 340.0), (2130.0, 330.0))
 REACH, CORE = 175.0, 115.0         # metres from a landing: detail ends, detail is full
 TOP = 48.0                         # metres above the sea where detail ends
 
@@ -122,6 +124,8 @@ class Shore:
             h = h + (step * o + lean * t) * ramp * (F(.12) + F(.88) * rough) - (worn * shoulder * shoulder + seam * (1 - smoothstep(0, .1, g))) * (F(.3) + F(.7) * rough)
         h = h + F(.16) * perlin(x / 2.7, z / 2.7, s + 79) + F(.04) * perlin(x / 1.1, z / 1.1, s + 10) * rough
         calm = F(.3) + F(.7) * smoothstep(12, 34, self.distance(p[k], self.at))     # a place to step ashore
+        if len(self.all) > len(self.at):
+            calm = calm * smoothstep(12, 34, self.distance(p[k], [YARD]))
         out[k] = h * w[k] * calm
         return out
 

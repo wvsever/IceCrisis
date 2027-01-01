@@ -429,7 +429,8 @@ def _cliffs(h, talus, ice, west, q, s3, s4, seed):
     ice = 1 - smoothstep(2, 20, ice)
     h, talus, west, free, ice = (refine(a.astype(F), s4) for a in (h, talus, west, free, ice))
     free = np.where(free < .01, 0, np.clip(free, 0, 1)).astype(F); d = SIZE / s4; x, z = _axes(s4)
-    inner = free * smoothstep(150, -150, z)                  # the walls of the fjord, not the benches of the outer coast
+    # the walls beside the water: not the benches of the outer coast, nor the rock the glacier lies against
+    inner = free * smoothstep(150, -150, z) * smoothstep(TERMINUS_Z + 50, TERMINUS_Z + 350, z)
     # coves and headlands: the lower wall steps back and forth along the shore, in broad bays cut by narrow clefts
     side = np.sign(x - centreline(z).astype(F)); bay = perlin(x / 420, z / 210, seed + 94) + side * F(.1)
     cleft = smoothstep(.16, 0, np.abs(perlin(x / 300 + F(4.7) * side, z / 105, seed + 95)))
