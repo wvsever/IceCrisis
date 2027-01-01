@@ -269,7 +269,8 @@ class Library:
         fine = n.mul(n.add(small, self.relief(n, "af-glacial-ice", 0.19, 0.35)), n.blend(soaked, 1.0, 0.3))      # the sea smooths what it reaches
         height = n.blend(wall, smooth, n.add(n.add(n.add(large, creases), n.add(middle, fine)), n.mul(layers, 0.05)))
         height = n.blend(hollow, height, n.add(n.mul(clods, 0.018), n.mul(n.mul(clods, n.noise(0.03, 2)), 0.02)))
-        bump = bumped(n, n.blend(cover, height, n.add(pack, 0.03)))
+        # Two normals, not one height: the step between ice and snow is no real edge and would draw a dark line.
+        bump = n.mix(cover, bumped(n, height), bumped(n, pack))
         bare_rough = n.blend(soaked, n.blend(damp, n.blend(bruised, 0.34, 0.6), 0.24), 0.1)
         bare_rough = n.blend(hollow, bare_rough, n.blend(clods, 0.06, 0.5))
         colour = n.mix(cover, n.mix(hollow, bare, mush), snow)
