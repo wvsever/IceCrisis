@@ -65,15 +65,24 @@ function plumes(stage: Stage, wind: Wind) {
   const cloud = new Mesh(g, m); cloud.frustumCulled = false; cloud.userData.outside = true; cloud.renderOrder = 3; stage.scene.add(cloud); stage.each(() => { gust.value = wind.gust; });
 }
 
+/** What `computeVertexNormals` of three.js does, several times quicker: this runs for every picture. */
+function smoothed(g: BufferGeometry) {
+  const p = g.attributes.position!.array as Float32Array, index = g.index!.array; if (!g.attributes.normal) g.setAttribute('normal', new BufferAttribute(new Float32Array(p.length), 3)); const normal = g.attributes.normal!, n = normal.array as Float32Array; n.fill(0);
+  for (let t = 0; t < index.length; t += 3) {
+    const a = index[t]! * 3, b = index[t + 1]! * 3, c = index[t + 2]! * 3, ux = p[c]! - p[b]!, uy = p[c + 1]! - p[b + 1]!, uz = p[c + 2]! - p[b + 2]!, vx = p[a]! - p[b]!, vy = p[a + 1]! - p[b + 1]!, vz = p[a + 2]! - p[b + 2]!, x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    n[a]! += x; n[a + 1]! += y; n[a + 2]! += z; n[b]! += x; n[b + 1]! += y; n[b + 2]! += z; n[c]! += x; n[c + 1]! += y; n[c + 2]! += z;
+  }
+  for (let k = 0; k < n.length; k += 3) { const l = Math.sqrt(n[k]! ** 2 + n[k + 1]! ** 2 + n[k + 2]! ** 2) || 1; n[k]! /= l; n[k + 1]! /= l; n[k + 2]! /= l; } normal.needsUpdate = true;
+}
 /** A sheet of cloth that flaps. `at` gives the place of a point at rest and how freely it moves, 0 where it is tied. */
 function sheet(stage: Stage, m: Solid, nu: number, nv: number, at: (u: number, v: number) => { p: V3; free: number }, blow: (u: number, v: number, t: number, g: number) => V3, wind: Wind) {
   const g = new BufferGeometry(), rest: { p: V3; free: number; u: number; v: number }[] = [], uv: number[] = [], index: number[] = []; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = i / nu, v = j / nv; rest.push({ ...at(u, v), u, v }); uv.push(u, v); if (i < nu && j < nv) { const a = i * (nv + 1) + j; index.push(a, a + nv + 1, a + 1, a + 1, a + nv + 1, a + nv + 2); } }
   const p = new BufferAttribute(new Float32Array(rest.length * 3), 3); g.setAttribute('position', p); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.setIndex(index);
   const mesh = new Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.outside = mesh.userData.alive = true; stage.scene.add(mesh);
-  const draw = () => { rest.forEach((r, n) => { const d = r.free > 0 ? blow(r.u, r.v, wind.run, wind.gust) : [0, 0, 0]; p.setXYZ(n, r.p[0] + d[0]! * r.free, r.p[1] + d[1]! * r.free, r.p[2] + d[2]! * r.free); }); p.needsUpdate = true; g.computeVertexNormals(); }; draw();
+  const draw = () => { rest.forEach((r, n) => { const d = r.free > 0 ? blow(r.u, r.v, wind.run, wind.gust) : [0, 0, 0]; p.setXYZ(n, r.p[0] + d[0]! * r.free, r.p[1] + d[1]! * r.free, r.p[2] + d[2]! * r.free); }); p.needsUpdate = true; smoothed(g); }; draw();
   // No wind takes it further than this.
   g.boundingBox = new Box3().setFromPoints(rest.map((r) => new Vector3(...r.p))).expandByScalar(3); g.boundingSphere = g.boundingBox!.getBoundingSphere(new Sphere());
-  const mid = new Vector3(...rest[Math.floor(rest.length / 2)]!.p); stage.each(({ eye }) => { if (eye.distanceTo(mid) < 60) draw(); });
+  const mid = new Vector3(...rest[Math.floor(rest.length / 2)]!.p); let seen = false; mesh.onBeforeRender = () => { seen = true; }; stage.each(({ eye }) => { if (seen && eye.distanceTo(mid) < 60) draw(); seen = false; });
 }
 
 function cloths(stage: Stage, wind: Wind) {
