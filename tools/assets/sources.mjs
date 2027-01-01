@@ -141,6 +141,11 @@ export function buildIndex(root, open = (path) => readFileSync(join(root, path))
       files: files.map(([role, end]) => file(role, `${folder}/${group}/${name}${end}`)), consumers: [{ game: 'last-ice', build: 'ordinary' }],
     });
   }
+  // The ice that the Ice Factory makes for this game alone stands in a table of its own there, with its hash and the tool that makes it.
+  for (const [, name, hash, title, source] of credits.matchAll(/^\| `ice\/([\w-]+)` \| `(\w{64})` \| ([^|]+) \| \[[^\]]+\]\(\.\.\/\.\.\/\.\.\/([^)]+)\)/gm)) {
+    const id = `last-ice/ice/${name}`, path = `${folder}/ice/${name}.glb`; read(source); found.add(`ice/${name}.glb`); add({ id, maker: 'arctic-factory', kind: 'model', category: 'ice', title, state: 'available', source: CREDITS });
+    assets.get(id).revisions.push({ revision: hash, stage: 'DEV', ownerApproved: false, licence: 'Original procedural work of this repository', source: CREDITS, levels: null, files: [file('model', path, hash)], consumers: [{ game: 'last-ice', build: 'ordinary' }] });
+  }
   for (const name of readdirSync(join(root, folder), { recursive: true, withFileTypes: true }).filter((e) => !e.isDirectory()).map((e) => relative(join(root, folder), join(e.parentPath, e.name)).split(sep).join('/'))) need(found.has(name), `${folder}/${name}: not in ${CREDITS}`);
 
   // 6. The 2D artwork has its own manifest, rules and approval. This is a pointer and nothing more.
