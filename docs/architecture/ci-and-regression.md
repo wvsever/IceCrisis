@@ -1,15 +1,15 @@
 # CI and regression
 
-Only free GitHub runners, no paid service, no extra tools. Work is in [CI-01](../programme/statements/CI-01.md) and [AE-10](../programme/statements/AE-10.md).
+Only free GitHub runners, no paid service, no extra tools. Work is in [CI-01](../programme/statements/CI-01.md) and [AE-10](../programme/statements/AE-10.md), with execution efficiency tracked in [PERF-06](../programme/reports/PERF-06.md).
 
 ## Before the refactoring
 
 71 workflows, of which 34 each serve one experiment on the bear (AF-R01 has since removed ten that needed expiring artifacts). On 31 December 2026 about 1,500 runs finished before 19:00 UTC. Minutes are not the limit, because runners are free for a public repository. **Waiting is**: at most 20 jobs run at once, and at the busiest hour jobs waited up to 85 minutes. From a sample of 250 runs, Arctic Leap's game QA takes about 55% of the time and its graphics suite 18%.
 
-Gaps that matter for this programme:
+Historical gaps at programme launch (current verification is described below):
 
 - Pull requests are tested on their own head and not together. Only the daily run tests `main` as a whole.
-- No check looks at a picture. A black screen was found by eye.
+- At launch, no check looked at a picture. Shared capture tooling now rejects flat or invalid pictures; this is not artistic review.
 - `main` is not protected. A red check does not stop a merge; it is up to whoever merges.
 
 ## Rule
@@ -25,7 +25,7 @@ Gaps that matter for this programme:
 | Remote Factory | The entrances named by its adapters |
 | 2D artwork | Its own folders and manifests only |
 
-A game that imports the engine is tested for every change in `arctic-engine/`; `engine_imports.py` refuses a workflow that leaves it out.
+A game that imports the engine must have workflow coverage for relevant engine code changes; `engine_imports.py` refuses a workflow that leaves it out.
 
 ## Levels
 
@@ -53,7 +53,7 @@ Each workflow says so itself, in its `paths`. Whoever lets a game use a file out
 
 `bear-review.yml` reviews any experiment: a folder below `games/arctic-leap/development/assets/` with a `review.sh`, which gets the folder for its evidence as its only argument. A pull request that changes such a folder starts it; by hand it takes the folder as input. A new experiment needs no workflow of its own.
 
-Nothing is released, so speed comes first: a pull request may break something that only the full suites see, and it stays unnoticed for at most a day. `daily.yml` runs those suites on `main` each night, if more than documents changed since the last daily run that passed. GitHub's clock is not reliable, so `daily-start.yml` also starts it after a change on `main` when the last run is more than 26 hours old. A suite that failed, was cancelled or did not run makes the last job fail. Whoever sees that fixes it or reverts the change that caused it. Before a risky change, start the suite of the game by hand on the branch.
+Nothing is released, so routine DEV merges follow the root local-check rule. A pull request may break something that only the full suites see; daily CI is intended to detect that, but delayed or unavailable runners mean detection within a day is not guaranteed. `daily.yml` runs those suites on `main` each night, if more than documents changed since the last daily run that passed. GitHub's clock is not reliable, so `daily-start.yml` also starts it after a change on `main` when the last run is more than 26 hours old. A suite that failed, was cancelled or did not run makes the last job fail. Whoever sees that fixes it or reverts the change that caused it. Before a risky change, start the suite of the game by hand on the branch.
 
 ## Proving that a move is harmless
 
@@ -70,5 +70,5 @@ Nothing is released, so speed comes first: a pull request may break something th
 - A pull request does one thing. Documentation does not travel with code that starts browser suites.
 - A newer push cancels the older run of the same pull request.
 - While several agents work: start full suites by hand only for a reason, and at most two at once.
-- Rerun only what failed. Reuse pictures and artifacts of the same commit.
+- Rerun only what failed where safe. Reuse verified pictures, builds and artifacts only when all relevant inputs match (revision, dependencies, configuration, backend and capture controls as applicable). See the [build reuse work](../../remote-factory/docs/perf02-build-preparation.md).
 - Pictures that later work depends on are committed or kept in the project files with their hash. Artifacts disappear.

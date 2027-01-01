@@ -1,0 +1,90 @@
+{
+  "revision": "2027-01-01",
+  "storage": "shared project files (pending transfer); downloadable reference pack",
+  "files": [
+    {
+      "path": "games/charge-rage/references/aguilonius-hq/2027-01-01/IMG_1110.jpeg",
+      "size": 399714,
+      "sha256": "765ea9e25bc569fcbd6f81a4f70c35dee37377f3ac23f2f1944aaf35d69618f1",
+      "origin": "User-supplied Google Street View screenshot",
+      "licence": "Third-party imagery; reference only; redistribution rights unverified"
+    },
+    {
+      "path": "games/charge-rage/references/aguilonius-hq/2027-01-01/IMG_1111.jpeg",
+      "size": 387270,
+      "sha256": "6918b5a9429bdcb85ab4eff3db693ccf0d7818798577d92c0d55609535b57c7e",
+      "origin": "User-supplied Google Street View screenshot",
+      "licence": "Third-party imagery; reference only; redistribution rights unverified"
+    },
+    {
+      "path": "games/charge-rage/references/aguilonius-hq/2027-01-01/IMG_1112.jpeg",
+      "size": 319499,
+      "sha256": "2a9d8f0425fe16212fd6e50c7c458a221e66e2d97ab7702f9e9eb01d2c07f8cd",
+      "origin": "User-supplied Google Street View screenshot",
+      "licence": "Third-party imagery; reference only; redistribution rights unverified"
+    },
+    {
+      "path": "games/charge-rage/references/aguilonius-hq/2027-01-01/IMG_1113.jpeg",
+      "size": 341238,
+      "sha256": "ae743a6cb0bdf3e7888fe8ad93fe8a2def58a6f0bbf0a4d3fdaac5ed459f0e2c",
+      "origin": "User-supplied Google Street View screenshot",
+      "licence": "Third-party imagery; reference only; redistribution rights unverified"
+    },
+    {
+      "path": "games/charge-rage/references/aguilonius-hq/2027-01-01/IMG_1114.jpeg",
+      "size": 327066,
+      "sha256": "c493e39df55d5352f295d7f065719045db6cdb05a6ab59633077ccb7b19a90a7",
+      "origin": "User-supplied Google Street View screenshot",
+      "licence": "Third-party imagery; reference only; redistribution rights unverified"
+    },
+    {
+      "path": "games/charge-rage/references/aguilonius-hq/2027-01-01/IMG_1115.jpeg",
+      "size": 307986,
+      "sha256": "bd855340f00aae8ee6696262016817f31b102fa9d30ac33ee86359767a535cd0",
+      "origin": "User-supplied Google Street View screenshot",
+      "licence": "Third-party imagery; reference only; redistribution rights unverified"
+    },
+    {
+      "path": "games/charge-rage/references/aguilonius-hq/2027-01-01/IMG_1116.jpeg",
+      "size": 273316,
+      "sha256": "f2bb27be031b7aa0048896f5add2766f44f18673ec94e278395ecdcd72f8adf4",
+      "origin": "User-supplied Google Street View screenshot",
+      "licence": "Third-party imagery; reference only; redistribution rights unverified"
+    },
+    {
+      "path": "games/charge-rage/references/aguilonius-hq/2027-01-01/IMG_1117.jpeg",
+      "size": 496577,
+      "sha256": "41acbe848a8601d2777c8bb5ac3c315e4dc48241aeddcdeb80d62ad6139268e1",
+      "origin": "User-supplied Google Street View screenshot",
+      "licence": "Third-party imagery; reference only; redistribution rights unverified"
+    },
+    {
+      "path": "games/charge-rage/references/aguilonius-hq/2027-01-01/IMG_1118.jpeg",
+      "size": 220899,
+      "sha256": "93fe5b93c8a99569d8d68e54f714ec275dac4a0cc8a8629da00cb119b13923e4",
+      "origin": "User-supplied Google Street View screenshot",
+      "licence": "Third-party imagery; reference only; redistribution rights unverified"
+    },
+    {
+      "path": "games/charge-rage/references/aguilonius-hq/2027-01-01/IMG_1119.jpeg",
+      "size": 293760,
+      "sha256": "17bf77d5ddd30054f67abe9d1db3d7cd93144d1a517355adb60938b1a876f7df",
+      "origin": "User-supplied Google Street View screenshot",
+      "licence": "Third-party imagery; reference only; redistribution rights unverified"
+    },
+    {
+      "path": "games/charge-rage/references/aguilonius-hq/2027-01-01/IMG_1120.jpeg",
+      "size": 262287,
+      "sha256": "37904dcc630016804660d3cd1ebd39ee4400d17e17c245d4f53d929f878c9b8b",
+      "origin": "User-supplied Google Street View screenshot",
+      "licence": "Third-party imagery; reference only; redistribution rights unverified"
+    },
+    {
+      "path": "games/charge-rage/references/aguilonius-hq/2027-01-01/IMG_1121.jpeg",
+      "size": 465472,
+      "sha256": "411ad6a1a628e97ede2cfc4f02f118941ee3960865247656cd6f1de9a14a8205",
+      "origin": "User-supplied Google Street View screenshot",
+      "licence": "Third-party imagery; reference only; redistribution rights unverified"
+    }
+  ]
+}

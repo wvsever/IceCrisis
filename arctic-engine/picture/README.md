@@ -26,6 +26,7 @@ Once, after the refactoring, on a real graphics card at 1920 x 1080, with the ti
 
 - Each part by name (`?debug&apart`) in Ice Race, Last Bear Standing, Arctic Rescue: contact with rays, glare, fog (Icebreaker Passage), and the last drawing on the screen.
 - The scene itself with and without the pass (`?debug&picture=0`): drawing into half floats costs too.
+- What half floats cost: `?debug&coarse` draws into 8 bits for each colour. Only for measuring, as skies show bands and glare is weaker.
 - Last Ice in the hall and the hold: air, eye, glare and edges, against its own steps from before (commit `6abb5c78`).
 
 ## What is left in Last Ice
@@ -33,3 +34,11 @@ Once, after the refactoring, on a real graphics card at 1920 x 1080, with the ti
 `light-pipeline.ts` still works out how open each place is before it draws, because its materials need that and the distance for soft particles. WebGL 2 and low graphics have only the eye, film and edges there: no haze, beams or glow.
 
 **Still to do:** exposure and the light of the horizon in `film.ts` come from the global `NOW` in `sky/` (AE-05B). The curves themselves are in [`tsl/`](../tsl/README.md). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
+
+## Temporal reconstruction (PRG-13, DEV)
+
+The AR-09 temporal sequence, clip reprojection (CPU reference and TSL node), and rigid motion history now live here. Existing consumers keep forwarding imports. The submission window is configurable (default two), and history eligibility still requires the exact preceding committed sample. The original consumer tests and native browser fixtures remain at their existing paths to guard the forwarding surface and GPU integration; engine tests exercise the reusable implementation directly.
+
+This move does **not** enable temporal AA, jitter the live scene, allocate temporal history targets or change exposure, output transforms, WebGL 2 or gameplay. Native reprojection uses standard WebGPU depth and top-left UV; velocity is current minus previous UV. Static/rigid validity is not a disocclusion test. Sky, skinned or shader-deformed surfaces, fur, water and transparent particles must not be silently classified as static.
+
+Next increments: depth/coverage rejection and neighborhood clipping in linear HDR, actual per-surface motion and reactive inputs, generation-scoped GPU history and isolated presentation jitter, then matched moving and stationary native screenshots. Coordinate those inputs with lighting, reflections, atmosphere, fur and performance owners. Keep photo mode native-resolution and gameplay blur opt-in only where it does not affect controls. No visual or hardware-performance claim follows from this source migration.

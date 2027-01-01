@@ -1,11 +1,11 @@
 /** The race boat in parts: everything that does not move is joined per material and shared by all boats. */
 import { FLOOR } from './driver.ts';
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Matrix4, MeshStandardMaterial,
+  BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, CylinderGeometry, DataArrayTexture, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, MeshStandardMaterial,
   PlaneGeometry, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector2, Vector3, Euler, Quaternion,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { cloth, gelcoat, lacquer, line, matting, plastic, screen, steel as rails, tins, vinyl } from './boat-skin.ts';
+import { badge, cloth, gelcoat, lacquer, line, matting, plastic, screen, steel as rails, tins, vinyl } from './boat-skin.ts';
 
 type P = [number, number, number];
 export { FLOOR };
@@ -66,13 +66,19 @@ function picture(w: number, h: number, paint: (x: CanvasRenderingContext2D) => v
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return t;
 }
 /** The number of a boat: dark on a white disc. */
-export const numberPicture = (n: number) => picture(512, 256, (x) => {
+const numbered = (n: number) => (x: CanvasRenderingContext2D) => {
   // On the right half its registration, a plate for the stern that is twice as wide as high, so everything in it is drawn half as wide.
   x.save(); x.translate(384, 0); x.scale(0.5, 1); x.fillStyle = '#161c20'; x.fillRect(-250, 4, 500, 248); x.fillStyle = '#eef2f3'; x.fillRect(-240, 14, 480, 228); x.fillStyle = '#161c20'; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.font = '800 128px "Segoe UI", system-ui, sans-serif'; x.fillText(`IR 10${n}`, 0, 94, 440); x.font = '700 60px "Segoe UI", system-ui, sans-serif'; x.fillText('ARCTIC CUP', 0, 196, 440); x.restore();
   x.fillStyle = '#f4f7f8'; x.beginPath(); x.arc(128, 128, 120, 0, 7); x.fill(); x.lineWidth = 9; x.strokeStyle = '#161c20'; x.beginPath(); x.arc(128, 128, 108, 0, 7); x.stroke();
   x.fillStyle = '#161c20'; x.font = 'italic 900 168px "Segoe UI", system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n), 122, 136);
-});
+};
+/** The pictures of all eight boats, number 1 first, from the top down. */
+const numbers = () => {
+  const c = document.createElement('canvas'), W = c.width = 512, H = c.height = 256, N = 8, x = c.getContext('2d', { willReadFrequently: true })!, all = new Uint8Array(W * H * 4 * N);
+  for (let n = 0; n < N; n++) { x.clearRect(0, 0, W, H); x.save(); numbered(n + 1)(x); x.restore(); all.set(x.getImageData(0, 0, W, H).data, n * W * H * 4); }
+  const t = new DataArrayTexture(all, W, H, N); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+};
 /** What is written on the cover of the engine. */
 const decal = () => picture(512, 160, (x) => { x.fillStyle = '#eef3f5'; x.font = 'italic 900 104px "Segoe UI", system-ui, sans-serif'; x.textBaseline = 'middle'; x.fillText('ARCTIC', 14, 62, 350); x.fillStyle = '#12181c'; x.fillRect(372, 14, 132, 96); x.fillStyle = '#eef3f5'; x.font = 'italic 900 84px "Segoe UI", system-ui, sans-serif'; x.fillText('90', 386, 64, 108); for (let k = 0; k < 3; k++) x.fillRect(14 + k * 30, 122 + k * 12, 490 - k * 60, 6); });
 const gauges = () => picture(512, 160, (x) => {
@@ -88,7 +94,7 @@ const grooves = () => { const t = picture(128, 128, (x) => { x.fillStyle = '#5d6
 
 // ---- Materials ----
 export const MATERIALS = {
-  white: gelcoat(), paint: lacquer(), cloth: cloth(), dark: plastic(), pad: vinyl(), steel: rails(), red: tins(), rope: line(), mat: matting(grooves()), glass: screen(),
+  white: gelcoat(), paint: lacquer(), cloth: cloth(), dark: plastic(), pad: vinyl(), steel: rails(), red: tins(), rope: line(), mat: matting(grooves()), glass: screen(), badge: badge(numbers()),
   gauges: new MeshStandardMaterial({ map: gauges(), roughness: 0.25, emissive: 0xffffff, emissiveMap: gauges(), emissiveIntensity: 0.35, side: DoubleSide }), decal: new MeshStandardMaterial({ map: decal(), roughness: 0.4, alphaTest: 0.5, side: DoubleSide }),
   portLight: new MeshStandardMaterial({ color: 0xff2a1a, emissive: 0xff2010, emissiveIntensity: 0.35, roughness: 0.2 }), starboardLight: new MeshStandardMaterial({ color: 0x12d86a, emissive: 0x08d050, emissiveIntensity: 0.3, roughness: 0.2 }),
 };

@@ -370,5 +370,97 @@ class SelectiveRetrievalTests(unittest.TestCase):
         self.assertEqual(self.out.read_bytes(), b"keep")
 
 
+class ProvisionalLaneTests(unittest.TestCase):
+    def setUp(self):
+        import provisional_lane as p
+        self.p = p
+        DiscoveryTests.setUp(self)
+        self.response["status"] = "QUEUED"
+        self.run.update(status="in_progress", conclusion=None)
+        self.backend, self.suite = "webgpu", "engine"
+        self.artifact = next(a for a in self.rows if "webgpu-engine" in a["name"])
+        self.artifact["digest"] = "sha256:" + "d"*64
+        self.job = dict(id=10, name="Build transfer / capture (webgpu / engine / witness)",
+                        run_id=19, run_attempt=2, head_sha=self.run["head_sha"],
+                        status="completed", conclusion="success",
+                        completed_at="2026-01-01T00:00:00Z")
+        self.jobs = {"total_count": 1, "jobs": [self.job]}
+        self.listing = {"total_count": 1, "artifacts": [self.artifact]}
+        self.identity = patch.object(e, "identity", return_value=self.response["resolved"])
+        self.identity.start()
+        self.addCleanup(self.identity.stop)
+
+    def inputs(self):
+        return (self.response, b"request", self.run, self.jobs, self.listing,
+                self.backend, self.suite)
+
+    def plan(self):
+        return self.p.plan(*self.inputs())
+
+    def test_completed_lane_available_while_run_active(self):
+        result = self.plan()
+        self.assertEqual(result["status"], "LANE_AVAILABLE")
+        self.assertFalse(result["executionComplete"])
+        self.assertEqual(result["artifact"]["id"], self.artifact["id"])
+
+    def test_final_discovery_still_rejects_active_run(self):
+        with self.assertRaises(e.EvidenceError) as ctx:
+            e.discover(self.response, self.run, self.listing)
+        self.assertEqual(ctx.exception.code, "EXECUTION_INCOMPLETE")
+
+    def test_running_job_not_ready(self):
+        self.job.update(status="in_progress", conclusion=None)
+        self.assertEqual(self.plan()["status"], "NOT_READY")
+
+    def test_missing_archive_not_ready(self):
+        self.listing = {"total_count": 0, "artifacts": []}
+        self.assertEqual(self.plan()["status"], "NOT_READY")
+
+    def test_failed_job_rejected_even_with_archive(self):
+        self.job["conclusion"] = "failure"
+        with self.assertRaisesRegex(e.EvidenceError, "lane job did not succeed"):
+            self.plan()
+
+    def test_wrong_job_attempt_rejected(self):
+        self.job["run_attempt"] = 1
+        with self.assertRaisesRegex(e.EvidenceError, "wrong lane job identity"):
+            self.plan()
+
+    def test_incomplete_listing_rejected(self):
+        self.listing["total_count"] = 2
+        with self.assertRaisesRegex(e.EvidenceError, "incomplete or duplicate"):
+            self.plan()
+
+    def test_failed_terminal_response_rejected(self):
+        self.response["status"] = "FAILED"
+        with self.assertRaisesRegex(e.EvidenceError, "active Frost response"):
+            self.plan()
+
+    def test_failed_workflow_rejected(self):
+        self.run.update(status="completed", conclusion="failure")
+        with self.assertRaisesRegex(e.EvidenceError, "workflow did not finish successfully"):
+            self.plan()
+
+    def test_missing_digest_rejected(self):
+        del self.artifact["digest"]
+        with self.assertRaisesRegex(e.EvidenceError, "missing authenticated archive digest"):
+            self.plan()
+
+    def test_provisional_original_uses_existing_lane_verifier(self):
+        data = b"fixture, not screenshot evidence"
+        row = dict(session="first", caseId="engine-spawn", original="image.png",
+                   sha256=e.sha(data), bytes=len(data))
+        with TemporaryDirectory() as t:
+            archive = Path(t) / "lane.zip"
+            out = Path(t) / "original.png"
+            with patch.object(e, "read_lane", return_value=({"cases": [row]}, {"image.png": data})) as read:
+                result = self.p.verify(*self.inputs(), archive, "first/engine-spawn", out)
+            read.assert_called_once_with(archive, self.artifact, self.response["resolved"],
+                                         "webgpu", "engine")
+            self.assertEqual(out.read_bytes(), data)
+            self.assertEqual(result["status"], "PROVISIONAL_ORIGINAL_VERIFIED")
+            self.assertFalse(result["executionComplete"])
+
+
 if __name__ == "__main__":
     unittest.main()

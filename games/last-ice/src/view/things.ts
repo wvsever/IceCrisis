@@ -1,4 +1,5 @@
-import { AdditiveBlending, CanvasTexture, CircleGeometry, Color, Group, IcosahedronGeometry, Mesh, RingGeometry, SkinnedMesh, Sprite, SpriteMaterial, type Material, type Object3D } from 'three';
+import { AdditiveBlending, CanvasTexture, CircleGeometry, Color, Group, IcosahedronGeometry, Mesh, RingGeometry, SkinnedMesh, Sprite, SpriteMaterial, type BufferGeometry, type Material, type Object3D } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { glowTexture } from './effects';
 import { type Stage } from './stage';
 import { iceMaterial } from './materials';
@@ -63,7 +64,8 @@ export function things(stage: Stage, ice: Material) {
     // Light glows in the frost at the bottom of the carved paw.
     const mark = new Solid({ color: 0x86a7b2, emissive: 0x7fc4da, emissiveIntensity: 0.8, roughness: 0.8, map: rime, emissiveMap: rime, alphaMap: rime, transparent: true }); rock.position.y = 0.75; g.add(rock);
     const drift = new Mesh(pebble(1, new IcosahedronGeometry(1, 5)), snowy); drift.scale.set(0.95, 0.09, 0.62); drift.position.y = 0.01; g.add(drift);
-    for (const side of [-1, 1]) for (const [x, y, w, h, t] of [[0, 0.79, 0.13, 0.095, 0], [-0.198, 1.01, 0.034, 0.052, 0.4], [-0.073, 1.1, 0.04, 0.06, 0.12], [0.073, 1.1, 0.04, 0.06, -0.12], [0.198, 1.01, 0.034, 0.052, -0.4]] as const) { const d = new Mesh(new CircleGeometry(1, 20), mark); d.position.set(x * side, y, side * 0.187); d.scale.set(w * 1.55, h * 1.5, 1); d.rotation.z = t; if (side < 0) { d.rotation.y = Math.PI; } g.add(d); }
+    const paws: BufferGeometry[] = []; for (const side of [-1, 1]) for (const [x, y, w, h, t] of [[0, 0.79, 0.13, 0.095, 0], [-0.198, 1.01, 0.034, 0.052, 0.4], [-0.073, 1.1, 0.04, 0.06, 0.12], [0.073, 1.1, 0.04, 0.06, -0.12], [0.198, 1.01, 0.034, 0.052, -0.4]] as const) { const d = new Mesh(new CircleGeometry(1, 20), mark); d.position.set(x * side, y, side * 0.187); d.scale.set(w * 1.55, h * 1.5, 1); d.rotation.z = t; if (side < 0) { d.rotation.y = Math.PI; } d.updateMatrix(); paws.push(d.geometry.applyMatrix4(d.matrix)); }
+    g.add(new Mesh(mergeGeometries(paws), mark));
     g.position.set(s.at[0], s.at[1], s.at[2] + (s.id === 'stone-hall' ? 0 : 1.1)); g.rotation.y = Math.PI; stage.add(g); stones.set(s.id, mark);
   }
   // Slabs that sink under weight: worn steel in a frame, with light in the gap around them.

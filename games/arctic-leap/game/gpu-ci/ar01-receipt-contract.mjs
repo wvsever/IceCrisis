@@ -53,12 +53,13 @@ export function validAr01Receipt(value,head,backend) {
     Number.isSafeInteger(c.maxComputeWorkgroupsPerDimension) && c.maxComputeWorkgroupsPerDimension>=4 &&
     empty(r.errors) && r.validation===null && clean(r.compilation) &&
     eq(r.native,[17,20,23,26]) && eq(r.tsl,[7,11,15,19]) &&
+    eq(draw?.order,['initialize','draw','zero','draw-empty']) &&
     eq(draw?.direct,[255,0,0,255]) && eq(draw?.indexed,[255,0,0,255]) &&
     eq(draw?.zeroInstances,[0,0,0,255]) && clean(draw.compilation) &&
     account(r.beforeRelease,'ready',76,5,1,2,76) &&
     account(r.afterRelease,'ready',16,1,1,2,76) &&
-    account(r.afterDraw,'ready',16,1,2,2,76) &&
-    account(r.afterLoss,'lost',0,0,2,2,76) &&
+    account(r.afterDraw,'ready',16,1,5,2,76) &&
+    account(r.afterLoss,'lost',0,0,5,2,76) &&
     account(r.replacement,'ready',0,0,0,0,0) &&
     r.fallbackCompute===false && r.staleRejected===true && r.replacementDevice===true && validSchedule(r);
 }
