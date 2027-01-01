@@ -407,8 +407,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-a.levels",
-              "bytes": 182284,
-              "sha256": "401051e1d016f2188ec106a0b1021b03d04f5aa63187e05e6adc665509e7f6be"
+              "bytes": 494712,
+              "sha256": "65d82f8153e3cf260e3037fb1abb37546d7fabcffc34bc8330ae72e95f496a1f"
             }
           ],
           "consumers": [
@@ -453,8 +453,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-b.levels",
-              "bytes": 172156,
-              "sha256": "39734f115b2ca4454d6a2d2b7e71ac911f390cf45cdd20068c17cd064550b5a6"
+              "bytes": 470640,
+              "sha256": "04fcab6e90c3c069d2cae91c192ce0602aa1f99af8c6ee41e25e15d71fba14a3"
             }
           ],
           "consumers": [
@@ -491,8 +491,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-c.levels",
-              "bytes": 146452,
-              "sha256": "027d5379f31cc637f57cef86c9cdbf60453f1ad38e0c6282a236c03510f66516"
+              "bytes": 374832,
+              "sha256": "ee806f14f746b141525c6140dbb6ece47c6312ae42f5b6b6ceeaa930c9b09278"
             }
           ],
           "consumers": [
@@ -529,8 +529,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-d.levels",
-              "bytes": 161476,
-              "sha256": "92461f57650435e61471e5e5a81d5d68687810726bdf4b00998c87f0d77ea077"
+              "bytes": 398664,
+              "sha256": "0a10c0267fe1172f22b61718d4f946acaf2f96ff0beb264b8fc37642d7caf498"
             }
           ],
           "consumers": [
@@ -567,8 +567,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-e.levels",
-              "bytes": 154012,
-              "sha256": "8c18566a8ac64f07045c515f1812784d475608caaa9b65699d4781311a3a51af"
+              "bytes": 370392,
+              "sha256": "bd047bb55967d43ee8fb9e3956fd25e90650048c23d783f7459dc1e4e293ecae"
             }
           ],
           "consumers": [
@@ -605,8 +605,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/iceberg.levels",
-              "bytes": 172540,
-              "sha256": "e1df3b8deb3fed14ce1b82c56758cd0083eacc43ac1d75ee406374b4210a4d29"
+              "bytes": 593016,
+              "sha256": "9dfb742249034742cc763a831b36f3d9bdc2d5f5e05f7254973b6cc46f156d52"
             }
           ],
           "consumers": [

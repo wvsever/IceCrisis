@@ -103,6 +103,37 @@ class SpruceTest(unittest.TestCase):
 
 
 class OfficeTest(unittest.TestCase):
+    def test_entrance_paving_and_drift_clearance(self):
+        from af_producer.structures import landmark as lm
+        from af_producer.structures.houses_snow import drifts
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "entrance-paving")
+            lm._entrance_paving(k)
+            surface = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.PAVING_TINT)
+                       and np.all(c[1][:, 1] > .99)]
+            self.assertEqual(len(surface), len(lm.ENTRANCE_PAVING))
+            for c, (x0, z0, x1, z1) in zip(surface, lm.ENTRANCE_PAVING):
+                xyz = c[0]
+                self.assertTrue(np.all(np.isfinite(xyz)))
+                self.assertTrue(np.allclose(xyz[:, 1], lm.PAVING_TOP))
+                np.testing.assert_allclose(xyz[:, [0, 2]].min(axis=0), (x0, z0))
+                np.testing.assert_allclose(xyz[:, [0, 2]].max(axis=0), (x1, z1))
+                self.assertTrue(np.allclose(c[5], 0))
+                self.assertTrue(np.all(lm.office_drift_limit(xyz[:, 0], xyz[:, 2]) < lm.PAVING_TOP))
+                # Both landing sections are outside the entrance extension.
+                self.assertTrue(z0 >= 13.0 or x0 >= 1.0)
+            joints = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.PAVING_JOINT)]
+            self.assertEqual(bool(joints), detail == 0)
+            for c in joints:
+                self.assertTrue(np.all(c[1][:, 1] > .99))
+            if detail < 2:
+                drift = Kit(11, detail, "office-entry-drift")
+                lie = drifts(drift, [(-9, -8, 9, 8), (-11, 8, 1, 13)],
+                             (.5, .86), .62, 1.5, height_limit=lm.office_drift_limit)
+                for x, z in ((-1.5, 13.15), (-1.5, 14.0), (1.15, 10.6), (2.1, 11.0)):
+                    self.assertLess(lie(x, z), lm.PAVING_TOP)
+        self.assertTrue(np.isinf(lm.entrance_paving_drift_limit(6., 6.)))
+
     def test_entrance_shutter_is_visible_at_every_lod(self):
         from af_producer.structures import landmark as lm
         u, y, w, h = lm.ENTRANCE_SHUTTER
