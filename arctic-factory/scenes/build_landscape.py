@@ -6,7 +6,7 @@
 
 Stages: producer build, materials, structures and their surfaces side by side; then compose, clearance check with contract
 validation, package. Packaging resolves the scene first and applies the revocations of the committed contracts/registry.json.
---small adds DIR/package-small, the same package made smaller for games to load; it needs `npm ci` in runtime/.
+--small adds DIR/package-small, the same package made smaller for games to load, and DIR/small-report.json; it needs `npm ci` in runtime/.
 Finished steps are kept in a cache (af_producer/cache.py) and used again while nothing they depend on has changed. A build that
 was stopped goes on from there: start it again with a new DIR.
 The canonical interpreter is the Python bundled with Blender 4.5.14; every Python stage uses the one that runs
@@ -176,18 +176,26 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
         print(f"{name:<11}{stages[-1]['seconds']:>8.2f} s{'  from the cache' if more.get('cached') else ''}", flush=True)
 
     def make_small(results: dict) -> None:
-        start, target = time.perf_counter(), out / "package-small"
+        start, target = time.perf_counter(), out / ".small"
         tools = tuple(file for name in ("runtime/src", "runtime/tools", "runtime/package-lock.json") for file in _files(ROOT / name))
         key_now = lambda: cache.key("small", [], revision=results["revisions"][scene], node=node, tools=digest(tools)) if cache else None
         forget()
         key = key_now()
+        def deliver() -> None:
+            for path in target.iterdir():
+                path.rename(out / path.name)
+            target.rmdir()
         if cache.get(key, target):
+            deliver()
             return done("small", start, cached=True)
         shutil.rmtree(target, ignore_errors=True)
-        stage("small", ["node", str(ROOT / "runtime" / "tools" / "optimize.mjs"), "--package", str(package), "--out", str(target)], ROOT / "runtime")
+        target.mkdir()
+        stage("small", ["node", str(ROOT / "runtime" / "tools" / "optimize.mjs"), "--package", str(package), "--out", str(target / "package-small"),
+                        "--report", str(target / "small-report.json")], ROOT / "runtime")
         forget()
         if key_now() == key:
             cache.put(key, target, [path.relative_to(target) for path in _files(target)], "small")
+        deliver()
 
     def report(results: dict) -> dict:
         if small:
