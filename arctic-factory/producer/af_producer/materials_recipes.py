@@ -53,15 +53,16 @@ def rock(resolution: int, seed: int, tile: float):
     relief = np.roll(relief.T, shift, (0, 1)) * np.float32(shrink)
     texel = tile / resolution
 
-    # The broadest swells are left to the terrain.
-    relief = relief - 0.6 * blur(relief, resolution / 9)
+    # The broadest swells are left to the terrain. What remains is drawn steeper than scanned: that cliff is smoother than a
+    # shore worn by frost, and in scenes the true slopes looked like soft clay.
+    relief = 1.7 * (relief - 0.6 * blur(relief, resolution / 9))
     light = colour @ _rgb(0.2126, 0.7152, 0.0722)
     near = _standard(np.log(light), resolution / 14)            # the photograph without its large patches
-    hollow = np.clip((blur(relief, 0.10 / texel) - relief) / 0.03, 0, 1) if 0.10 / texel > 0.5 else np.zeros_like(relief)
+    hollow = np.clip((blur(relief, 0.10 / texel) - relief) / 0.05, 0, 1) if 0.10 / texel > 0.5 else np.zeros_like(relief)
 
     # Gneiss: light and dark layers of decimetres, folded, whose edges break up along the scanned grain.
     fold = fbm(u, v, 3, 3, seed, 2, 3, 0.4)
-    s = v + 0.045 * fold + 0.10 * relief + 0.0022 * near
+    s = v + 0.045 * fold + 0.06 * relief + 0.0022 * near
     t = u + 0.03 * fbm(u, v, 3, 4, seed, 3, 3)
     band = 0.8 * fbm(t, s, 2, 9, seed, 60, 3, 0.6) + 0.7 * fbm(t, s, 5, 43, seed, 61, 3, 0.6) + 0.10 * near
     patch = smoothstep(-0.35, 0.35, fbm(u, v, 4, 4, seed, 62, 3))
