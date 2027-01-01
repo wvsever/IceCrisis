@@ -1,13 +1,15 @@
 /** Snow in the air: what falls, what the wind drives over the ice, and what glitters on a clear day. All of it follows from the time and the wind, so a moment always looks the same. */
 import { Group, InstancedMesh, PlaneGeometry, type Camera } from 'three';
-import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cos, cross, dot, float, Fn, hash, If, length, max, mix, mod, normalize, positionGeometry, pow, select, sin, smoothstep, step, texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cos, cross, dot, float, Fn, hash, If, instancedArray, instanceIndex, length, max, mix, mod, normalize, positionGeometry, pow, select, sin, smoothstep, step, texture, uint, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { NOISE } from '../tsl/noise.ts';
 import type { Air } from './air.ts';
 import { snowPopulation, validateSnowCapacity } from './snow-population.ts';
-import { ChosenFlecks, flecks, index as n, type F, type Flecks, type Lens, type V2, type V3 } from './flecks.ts';
+import { CAMERA, Chooser, ChosenFlecks, choosesItself, flecks, index as n, type F, type Flecks, type Lens, type N, type V2, type V3, type V4 } from './flecks.ts';
 
 const chance = (k: number) => hash(n.add(k * 7919)) as unknown as F;
+/** The same for a thing with this number. */
+const chanceOf = (of: N, k: number) => hash(of.toFloat().add(k * 7919)) as unknown as F;
 /** A box of things goes with the camera: what leaves on one side comes back on the other. */
 const around = (p: V3, box: V3, middle: V3) => mod(p.sub(middle), box).sub(box.mul(0.5)).add(middle) as unknown as V3;
 /** 1 inside the box and 0 at its walls. */
@@ -58,26 +60,54 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air) {
     const alpha = when(inView(p, lens), () => gathered(s, c).mul(inside(q as unknown as V3, box, mine)).mul(overIce(ground)).mul(smoothstep(1.6, 4.5, length(p.sub(eye)))).mul(storm.mul(0.1).add(0.6)) as unknown as F);
     return { at: p, run: vec3(ahead.x, 0, ahead.y) as unknown as V3, wide: chance(7).mul(0.022).add(0.02) as unknown as F, alpha: alpha as unknown as F };
   }, rest: (at: V3) => ({ colour: white as unknown as V3, shows: haze(at).oneMinus() as unknown as F }) };
-  /** The streams themselves: long soft bands of the finest snow, that bend with the wind and lie on the ice whatever its height. */
-  function streams(count: number) {
-    const PARTS = 22, band = new PlaneGeometry(1, 1, PARTS, 1), g = new InstancedMesh(band, undefined, count), m = new NodeMaterial(); m.transparent = true; m.depthWrite = false; m.fog = false; m.side = 2; const look = varyingProperty('vec4', 'vStream'), thread = varyingProperty('vec2', 'vThread');
-    m.vertexNode = Fn(() => {
-      const u = positionGeometry.x.add(0.5), v = positionGeometry.y.mul(2), long = chance(3).mul(8).add(6), wide = pow(chance(4), 3).mul(storm.mul(0.2).add(0.05)).add(0.03).toVar(), box = vec3(LANE, 1, LANE) as unknown as V3;
-      const mine = vec3(along(cameraPosition.x as unknown as F, cameraPosition.z as unknown as F), 0, across(cameraPosition.x as unknown as F, cameraPosition.z as unknown as F)) as unknown as V3;
-      const q = around(vec3(chance(1).mul(LANE).add(windGone.mul(chance(5).mul(0.16).add(0.62))), 0.5, chance(2).mul(LANE)) as unknown as V3, box, mine).toVar(), c = q.z as unknown as F, s = q.x.add(u.sub(0.5).mul(long)).toVar() as unknown as F, bend = snake(s, c).toVar();
-      const flat = back(s, c.add(bend) as unknown as F).toVar(), ground = heightOf(flat.x as unknown as F, flat.y as unknown as F).toVar(), p = vec3(flat.x, max(ground, 0.42), flat.y).toVar(), lean = back(float(1) as unknown as F, snake(s.add(0.3) as unknown as F, c).sub(bend).div(0.3) as unknown as F);
-      // It turns to the eye, and its lower edge stays on the ice, or the ice would cut it off in a hard line.
-      const toEye = cameraPosition.sub(p).toVar(), far = length(toEye).toVar(), side = normalize(cross(vec3(lean.x, 0, lean.y), toEye)).toVar();
-      // Where no snow blows the band has no width, and costs nothing.
-      const much = gathered(s, c).mul(inside(q as unknown as V3, box, mine)).mul(overIce(ground)).mul(smoothstep(3, 10, far)).toVar(), broad = wide.mul(step(0.002, much)).toVar();
-      const lifted = p.add(vec3(0, side.y.abs().mul(broad).add(0.012), 0)).add(side.mul(v).mul(broad)).toVar();
-      look.assign(vec4(vec2(v, u), much.mul(storm.mul(0.04).add(0.4)).mul(float(1).sub(wide.mul(1.6))).mul(haze(lifted as unknown as V3).oneMinus()), 0));
-      thread.assign(vec2(s.sub(windGone.mul(0.85)).mul(0.09).add(chance(6)), v.mul(wide).mul(0.28).add(chance(7))));
-      return cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(lifted, 1)));
-    })();
+  /** The streams themselves: long soft bands of the finest snow, that bend with the wind and lie on the ice whatever its height. Each is a row of pieces between joints. */
+  const PARTS = 22, JOINTS = PARTS + 1;
+  const wideOf = (band: N) => pow(chanceOf(band, 4), 3).mul(storm.mul(0.2).add(0.05)).add(0.03) as unknown as F;
+  /** What a band is at a joint, `u` from 0 to 1 along it: its place, how much snow blows there, which way it goes, and how far along the wind. Only this takes long to work out. */
+  const joint = (band: N, u: F, { eye }: Lens) => {
+    const ex = eye.x as unknown as F, ez = eye.z as unknown as F, long = chanceOf(band, 3).mul(8).add(6), box = vec3(LANE, 1, LANE) as unknown as V3, mine = vec3(along(ex, ez), 0, across(ex, ez)) as unknown as V3;
+    const q = around(vec3(chanceOf(band, 1).mul(LANE).add(windGone.mul(chanceOf(band, 5).mul(0.16).add(0.62))), 0.5, chanceOf(band, 2).mul(LANE)) as unknown as V3, box, mine).toVar(), c = q.z as unknown as F, s = q.x.add(u.sub(0.5).mul(long)).toVar() as unknown as F, bend = snake(s, c).toVar();
+    const flat = back(s, c.add(bend) as unknown as F).toVar(), ground = heightOf(flat.x as unknown as F, flat.y as unknown as F).toVar(), p = vec3(flat.x, max(ground, 0.42), flat.y).toVar(), lean = back(float(1) as unknown as F, snake(s.add(0.3) as unknown as F, c).sub(bend).div(0.3) as unknown as F);
+    const much = gathered(s, c).mul(inside(q as unknown as V3, box, mine)).mul(overIce(ground)).mul(smoothstep(3, 10, length(eye.sub(p)))).toVar();
+    return { place: vec4(p, much) as unknown as V4, goes: vec4(lean, s, 0) as unknown as V4 };
+  };
+  /** Less than this much snow is not drawn. */
+  const LITTLE = 0.002;
+  const streamLook = (band: N, u: F, v: F, { place, goes }: { place: V4; goes: V4 }, look: ReturnType<typeof varyingProperty>, thread: ReturnType<typeof varyingProperty>) => {
+    const p = place.xyz.toVar(), much = place.w, wide = wideOf(band).toVar();
+    // It turns to the eye, and its lower edge stays on the ice, or the ice would cut it off in a hard line.
+    const side = normalize(cross(vec3(goes.x, 0, goes.y), cameraPosition.sub(p))).toVar();
+    // Where no snow blows the band has no width, and costs nothing.
+    const broad = wide.mul(step(LITTLE, much)).toVar(), lifted = p.add(vec3(0, side.y.abs().mul(broad).add(0.012), 0)).add(side.mul(v).mul(broad)).toVar();
+    look.assign(vec4(vec2(v, u), much.mul(storm.mul(0.04).add(0.4)).mul(float(1).sub(wide.mul(1.6))).mul(haze(lifted as unknown as V3).oneMinus()), 0));
+    thread.assign(vec2(goes.z.sub(windGone.mul(0.85)).mul(0.09).add(chanceOf(band, 6)), v.mul(wide).mul(0.28).add(chanceOf(band, 7))));
+    return cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(lifted, 1)));
+  };
+  /** On WebGPU the graphics card works out every joint once and then draws only the pieces that show. */
+  function streams(count: number, renderer: WebGPURenderer | null) {
+    const m = new NodeMaterial(); m.transparent = true; m.depthWrite = false; m.fog = false; m.side = 2; const look = varyingProperty('vec4', 'vStream'), thread = varyingProperty('vec2', 'vThread');
     // A band is often thinner than a point of the screen, and then these run far past its edges.
     m.fragmentNode = Fn(() => { const x = look.x.mul(look.x).oneMinus().max(0).toVar(), u = look.y.mul(look.y.oneMinus()).mul(4).max(0).toVar(), fine = texture(NOISE, thread).r; return vec4(white, look.z.mul(x).mul(x).mul(u).mul(smoothstep(0.3, 0.7, fine)).mul(1.3).clamp(0, 1)); })();
-    g.material = m; g.frustumCulled = false; g.renderOrder = 2; return g;
+    const u = positionGeometry.x.add(0.5) as unknown as F, v = positionGeometry.y.mul(2) as unknown as F, ready = (mesh: InstancedMesh) => { mesh.frustumCulled = false; mesh.renderOrder = 2; return mesh; };
+    if (!choosesItself(renderer)) {
+      m.vertexNode = Fn(() => streamLook(instanceIndex, u, v, joint(instanceIndex, u, CAMERA), look, thread))();
+      const mesh = ready(new InstancedMesh(new PlaneGeometry(1, 1, PARTS, 1), m, count)); return { mesh, chooser: null, set share(k: number) { mesh.count = k; } };
+    }
+    const places = instancedArray(count * JOINTS, 'vec4'), ways = instancedArray(count * JOINTS, 'vec4'), pieces = instancedArray(count * PARTS, 'uint'), chooser = new Chooser(count * PARTS);
+    const joints = Fn(() => {
+      const band = instanceIndex.div(JOINTS).toVar(), at = joint(band, instanceIndex.mod(JOINTS).toFloat().div(PARTS) as unknown as F, chooser.lens); places.element(instanceIndex).assign(at.place); ways.element(instanceIndex).assign(at.goes);
+    })().compute(count * JOINTS).setName('Snow: joints of streams');
+    chooser.first.push(joints);
+    chooser.by((piece, keep) => {
+      const from = piece.add(piece.div(PARTS)).toVar(), a = places.element(from).toVar() as unknown as V4, b = places.element(from.add(1)).toVar() as unknown as V4;
+      If(max(a.w, b.w).greaterThan(LITTLE).and(inView(a.xyz as unknown as V3, chooser.lens).or(inView(b.xyz as unknown as V3, chooser.lens))), () => { pieces.element(keep()).assign(piece); });
+    });
+    m.vertexNode = Fn(() => {
+      const piece = pieces.element(instanceIndex).toVar(), band = piece.div(PARTS).toVar(), at = piece.mod(PARTS).add(uint(u)).toVar(), n = band.mul(JOINTS).add(at).toVar();
+      return streamLook(band, at.toFloat().div(PARTS) as unknown as F, v, { place: places.element(n) as unknown as V4, goes: ways.element(n) as unknown as V4 }, look, thread);
+    })();
+    const g = new PlaneGeometry(1, 1); g.setIndirect(chooser.draw); const mesh = ready(new InstancedMesh(g, m, count * PARTS));
+    return { mesh, chooser, set share(k: number) { chooser.share = k * PARTS; joints.count = Math.max(1, k * JOINTS); } };
   }
   /** Diamond dust: on a clear cold day crystals flash here and there, mostly towards the sun. */
   const crystals = () => {
@@ -90,35 +120,35 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air) {
 
 /** All snow in the air: what falls, what the wind drives over the ice, and what glitters. */
 export class Snow {
-  readonly root = new Group(); private readonly falls: ChosenFlecks; private readonly grains: ChosenFlecks; private readonly glitter: Flecks; private readonly streams: InstancedMesh; private readonly most: { falls: number; grains: number; streams: number };
+  readonly root = new Group(); private readonly falls: ChosenFlecks; private readonly grains: ChosenFlecks; private readonly glitter: Flecks; private readonly streams: ReturnType<ReturnType<typeof parts>['streams']>; private readonly most: { falls: number; grains: number; streams: number };
   private readonly storm: { value: number }; private disposed = false;
   /** With the renderer the graphics card chooses what shows; then call `choose` before each picture. */
   constructor(air: Air, renderer: WebGPURenderer | null = null, falls = 60000, low = 26000, bands = 3600) {
     validateSnowCapacity(falls, low, bands);
     const { falling, grains, streams, crystals, storm } = parts(air); this.storm = storm;
-    this.most = { falls, grains: low, streams: bands }; this.falls = new ChosenFlecks(renderer, falls, 4, falling); this.grains = new ChosenFlecks(renderer, low, 3, grains); this.glitter = flecks(1800, 4, crystals); this.streams = streams(bands);
-    for (const [name, mesh] of Object.entries({ falling: this.falls.mesh, grains: this.grains.mesh, glitter: this.glitter, streams: this.streams })) (mesh.material as NodeMaterial).name = `Snow: ${name}`;
-    this.root.add(this.streams, this.grains.mesh, this.falls.mesh, this.glitter);
+    this.most = { falls, grains: low, streams: bands }; this.falls = new ChosenFlecks(renderer, falls, 4, falling); this.grains = new ChosenFlecks(renderer, low, 3, grains); this.glitter = flecks(1800, 4, crystals); this.streams = streams(bands, renderer);
+    for (const [name, mesh] of Object.entries({ falling: this.falls.mesh, grains: this.grains.mesh, glitter: this.glitter, streams: this.streams.mesh })) (mesh.material as NodeMaterial).name = `Snow: ${name}`;
+    this.root.add(this.streams.mesh, this.grains.mesh, this.falls.mesh, this.glitter);
   }
   /** Storm from 0 to 1. A slow graphics card gets fewer of everything, never another kind of picture. */
   set(now: number, quality: number) {
     if (this.disposed) throw new Error('Snow renderer disposed');
     const population = snowPopulation(now, quality, this.most);
     this.storm.value = population.storm;
-    this.falls.share = population.falls; this.grains.share = population.grains; this.streams.count = population.streams; this.glitter.visible = population.glitter;
+    this.falls.share = population.falls; this.grains.share = population.grains; this.streams.share = population.streams; this.glitter.visible = population.glitter;
   }
   /** Call before the picture, with its camera. */
-  choose(renderer: WebGPURenderer, camera: Camera) { this.falls.choose(renderer, camera); this.grains.choose(renderer, camera); }
+  choose(renderer: WebGPURenderer, camera: Camera) { for (const chooser of [this.streams.chooser, this.grains.chooser, this.falls.chooser]) chooser?.choose(renderer, camera); }
   /** Releases only meshes and materials created by this instance, not borrowed air textures. */
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    for (const mesh of [this.falls.mesh, this.grains.mesh, this.glitter, this.streams]) {
+    for (const mesh of [this.falls.mesh, this.grains.mesh, this.glitter, this.streams.mesh]) {
       mesh.removeFromParent(); mesh.geometry.dispose();
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const material of materials) material.dispose();
     }
-    this.falls.dispose(); this.grains.dispose(); this.streams.dispose(); this.root.removeFromParent();
+    this.falls.dispose(); this.grains.dispose(); this.streams.mesh.dispose(); this.streams.chooser?.dispose(); this.root.removeFromParent();
   }
 }
 
