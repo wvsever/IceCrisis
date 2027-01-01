@@ -2,7 +2,7 @@ import { Texture, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { floeGeometry } from '../../ice/floe-shape.ts';
 import { IceView } from '../../ice/floes.ts';
-import { hummockGeometry } from '../../ice/hummock.ts';
+import { hummockGeometry, lump } from '../../ice/hummock.ts';
 import { depth, type Field, type Floe } from '../../sim/floes.ts';
 
 const floe = (id: number, shape: number[], firm = false): Floe => ({ id, x: 3, z: -2, shape, r: 6, area: 60, firm, scale: 1, crack: 0, due: 0 });
@@ -26,5 +26,8 @@ describe('floes', () => {
   it('gives the same hummock for the same place, not much wider than the rules say', () => {
     const at = { x: 4, z: 9, r: 1.4 }, a = hummockGeometry(at), b = hummockGeometry(at); expect(a.attributes.position!.array).toEqual(b.attributes.position!.array);
     each(a, (x, y, z) => { if (y > 0.6) expect(Math.hypot(x, z)).toBeLessThan(at.r + 0.4); });
+  });
+  it('builds the heap from lumps that fill their cube and are always the same', () => {
+    for (const tall of [false, true]) for (const seed of [1, 5, 31]) { const g = lump(seed, tall); g.computeBoundingBox(); const { min, max } = g.boundingBox!; for (const v of [...max.toArray(), ...min.toArray().map((c) => -c)]) expect(v).toBeCloseTo(0.5, 5); expect(lump(seed, tall).attributes.position!.array).toEqual(g.attributes.position!.array); }
   });
 });

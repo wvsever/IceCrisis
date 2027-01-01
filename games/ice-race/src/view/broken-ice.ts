@@ -13,3 +13,10 @@ export function broken(name: keyof typeof PIECES): BufferGeometry {
   const { min, max } = g.boundingBox!; for (let n = 0; n < p.count; n++) { const low = 1 - (p.getY(n) - min.y) / (max.y - min.y); deep[n] = name.startsWith('growler') ? 0.4 * low : 0.35 * low - 0.85; }
   g.setAttribute('deep', new BufferAttribute(deep, 1)); return g;
 }
+
+/** Small ice that lies low in the water: full of air, so white down to the waterline and not blue in the shade. What looks straight down is never seen and is left out. */
+export function floating(g: BufferGeometry): BufferGeometry {
+  const from = g.index ? g.toNonIndexed() : g, p = from.attributes.position!, n = from.attributes.normal!, at: number[] = [], way: number[] = [];
+  for (let k = 0; k < p.count; k += 3) if (n.getY(k) + n.getY(k + 1) + n.getY(k + 2) > -1.8) for (let c = k; c < k + 3; c++) { at.push(p.getX(c), p.getY(c), p.getZ(c)); way.push(n.getX(c), n.getY(c), n.getZ(c)); }
+  const o = new BufferGeometry(); o.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); o.setAttribute('normal', new BufferAttribute(new Float32Array(way), 3)); o.setAttribute('deep', new BufferAttribute(new Float32Array(at.length / 3).fill(-0.85), 1)); return o;
+}

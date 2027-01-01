@@ -112,8 +112,8 @@ export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale,
     const earth = mix(mix(gravelly, plants, grows).mul(foot), vec3(0.62, 0.67, 0.72), frost).toVar();
     snow = mix(snow, earth, open) as unknown as Vec3; tone = mix(tone, earth, open) as unknown as Vec3; cover = max(cover, open) as unknown as Float;
   }
-  // Where the sea washes it the ice is bare, dark and glossy.
-  const wet = smoothstep(0.42, 0.02, world.y.add(mid.cloud.mul(0.3)).sub(0.1)).mul(smoothstep(0.95, 0.6, up)).toVar();
+  // Where the sea washes it the ice is bare, dark and glossy; white ice full of air hardly gets darker.
+  const wet = smoothstep(0.42, 0.02, world.y.add(mid.cloud.mul(0.3)).sub(0.1)).mul(smoothstep(0.95, 0.6, up)).mul(glacier ? smoothstep(0.5, 0.85, thin).mul(0.75).oneMinus() : 1).toVar();
   const iceTone = mix(tone, tone.mul(mix(vec3(0.5, 0.68, 0.74), vec3(0.5), open)), wet).toVar(), iceSnow = cover.mul(wet.mul(0.9).oneMinus()).toVar();
 
   // Tilted in view space against a slope given in the world.
