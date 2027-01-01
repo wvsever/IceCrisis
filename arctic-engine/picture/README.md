@@ -47,6 +47,7 @@ Next increments: depth/coverage rejection and neighborhood clipping in linear HD
 
 [`opaque-gtao.ts`](opaque-gtao.ts) reuses the AR-08 depth/normal pass and Three.js GTAO lighting context. The caller disposes consuming pipelines before the graph. Use only on actual native WebGPU; WebGL 2 remains unchanged. Full-resolution, no temporal jitter. Both depth/normal and lit passes exclude transparent draws; gameplay consumers must preserve opaque depth for transparent compositing and exclude mirrors and unsupported materials before activation. It is not a second final-picture pass or radiance transport solver. The existing AR-08 native browser witness exercises the shared graph, including direct-only and transparent-geometry negative controls. No gameplay or GPU-performance claim follows from the synthetic witness.
 
+[`gtao-frame.ts`](gtao-frame.ts) is the opt-in frame integration: generate a standalone visibility texture, then draw into the caller's existing HDR target, with ordinary opaque/transparent depth ordering. Only opaque, depth-writing standard/physical materials without cutouts or custom masks participate; the renderer context and material visibility are restored in finally blocks. The caller draws reflections first. Native GTAO cost is included in the existing scene timing; separate timings and physical GPU cost remain unmeasured. No TAA or SSGI yet.
 
 ## Screen-space reflection intersection (PRG-04.03, DEV)
 

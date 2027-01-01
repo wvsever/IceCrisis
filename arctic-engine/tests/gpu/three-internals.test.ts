@@ -1,6 +1,7 @@
+import { BufferAttribute, DynamicDrawUsage } from 'three';
 import { Lighting, NodeMaterial, RendererUtils, RenderTarget, StorageTexture, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import { expect, it, vi } from 'vitest';
-import { dropSamples, isNative, kernel, lastWord, lightsWith, resize, skipEmpty, whenLit } from '../../gpu/three-internals.ts';
+import { dropSamples, isNative, kernel, lastWord, lightsWith, rendererAttributeBuffer, resize, skipEmpty, whenLit } from '../../gpu/three-internals.ts';
 
 it('finds in this version of three.js what it relies on', () => {
   const step = kernel(() => {}, [8, 8, 1]); step.dispatchSize = [2, 2]; expect(step.workgroupSize).toEqual([8, 8, 1]);
@@ -34,4 +35,18 @@ it('has the last word about the colour of what goes into the scene, and of nothi
   // A material with an output of its own is asked afterwards.
   m.outputNode = {} as never; expect(out()).toBe(colour); expect((builder.context as unknown as { getOutput(n: unknown, b: unknown): unknown }).getOutput('own', builder)).toEqual({ changed: 'own' }); m.outputNode = null;
   renderer.getRenderTarget = () => ({}); expect(out()).toBe(colour); renderer.getRenderTarget = () => null; lastWord(renderer as never, null); expect(out()).toBe(colour);
+});
+
+it('borrows only initialized static native attribute buffers on the admitted device', () => {
+  const attribute = new BufferAttribute(new Float32Array(4), 2);
+  const device = {} as GPUDevice, buffer = { size: 16, usage: 128 } as GPUBuffer;
+  const renderer = { backend: { isWebGPUBackend: true, device,
+    getBufferAttribute: (a: unknown) => a, get: () => ({ buffer }) } } as unknown as WebGPURenderer;
+  expect(rendererAttributeBuffer(renderer, device, attribute, 128, 16)).toBe(buffer);
+  expect(() => rendererAttributeBuffer(renderer, device, attribute, 256, 16)).toThrow(/layout/);
+  expect(() => rendererAttributeBuffer(renderer, device, attribute, 128, 32)).toThrow(/layout/);
+  expect(() => rendererAttributeBuffer(renderer, {} as GPUDevice, attribute, 128, 16)).toThrow(/device/);
+  attribute.setUsage(DynamicDrawUsage);
+  expect(() => rendererAttributeBuffer(renderer, device, attribute, 128, 16)).toThrow(/static/);
+  expect(() => rendererAttributeBuffer({ backend: { isWebGLBackend: true } } as never, device, attribute, 128, 16)).toThrow(/WebGPU/);
 });

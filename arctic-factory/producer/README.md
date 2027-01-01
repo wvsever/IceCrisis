@@ -23,7 +23,10 @@ Run these from `producer/`. The build needs only NumPy and refuses an `--out` in
 | `lod.py` | `GridLod`: adaptive levels with locked borders; exact vertex-to-surface error |
 | `shore.py` | Refined foreshore near the landings, worn boulders |
 | `mesh.py`, `glb.py` | `Mesh`, `write_glb`, `read_glb`, `validate` |
-| `build.py` | `build(profile, seed, out, assets)`, metadata, anchors, timings |
+| `build.py` | `build(profile, seed, out, assets)`: the three assets side by side, each from the cache if nothing changed, timings |
+| `asset_terrain.py`, `asset_glacier.py`, `asset_seaice.py` | Meshes, levels and metadata of one asset each |
+| `emit.py` | What they share: writing GLB and JSON, clocks, work in forked processes |
+| `cache.py` | Content-addressed store of finished steps; used when `AF_CACHE` names a directory, as [`build_landscape.py`](../scenes/README.md#side-by-side-and-only-what-changed) does |
 
 For PRG-11 streaming experiments, pass `--split-terrain-tiles` to the build command, using a fresh output directory. Terrain exports one GLB per tile and LOD (144 tiles × 3 levels = 432 files), with the same positions, indices, normals, masks and measured errors as the bundled export. The composer records each node's actual file path and creates a new content-addressed asset revision with the layout in producer provenance. Blender inspection, clearance checks and the provisional runtime package builder recognize both layouts. The default bundled export is unchanged; glacier and sea ice remain bundled. The runtime still loads eagerly until its streaming landscape adapter is activated. No old asset revisions are replaced.
 
@@ -47,6 +50,25 @@ Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file
 - **Drift:** `concentration` sets patches, streaks, shore belts and the melange at the front. Large ice stands at fixed `SITES`. An occupancy grid of `outlineMetres` (48 directions, +X towards +Z) keeps pieces apart.
 - **Floe placement:** rotate by yaw about +Y, scale uniformly, then translate to (x, 0, z). No floe enters the 85 m either side of the centreline.
 - **Reproducibility:** repeated runs give identical bytes with the same NumPy build on the same machine. NumPy 2.5.3 and Blender's 1.26.4 do not match each other, so pin the interpreter that makes a revision.
+
+## Path-traced pictures of a whole scene
+
+```
+blender -b --factory-startup -P af_producer/blender_scene.py -- --package PACKAGE --out DIR [--quality preview|inspection|full]
+    [--cases camera:profile,...] [--cameras a,b] [--profiles a,b] [--size 1280x720] [--samples N] [--threads N] [--seed N] [--clay] [--save-blend FILE]
+```
+
+Cycles on the CPU draws the same package as [the viewer](../runtime/README.md), with the same cameras, sun, exposure and AgX, always at the finest level of detail. It checks every file against its descriptor and needs no graphics card or network. `renders.json` holds the settings, seconds per picture, peak memory and hashes.
+
+| Module | Role |
+| --- | --- |
+| `blender_scene.py` | Package to Blender scene, quality profiles, pictures and report |
+| `blender_scene_materials.py` | The contract's materials, water, sky and haze as Cycles nodes |
+| `scene_light.py` | A lighting profile in numbers; repeats the recipes of `runtime/src/lighting.js`, which a test compares |
+
+- **Differences from the viewer:** the clear and golden skies are Blender's model of scattering in air, scaled to the same light on level ground, so colours near a low sun differ. Occlusion maps are not used, because the light itself is traced. Weathering of structures is simpler: no runs, rust or tide marks, and no rooms behind windows.
+- **Not in it:** caustics, snow sparkle, and light scattered inside a volume. Haze is a tint by distance.
+- **Measured** on 4 CPUs with other work running: the fjord loads in 6 s and takes 60 to 105 s a picture at 640x360 and 24 samples; the office 25 to 33 s. The `full` profile has not been timed.
 
 ## Structures
 
@@ -93,13 +115,13 @@ python -m unittest af_producer.tests.test_materials
 blender -b --factory-startup -P af_producer/blender_materials_inspect.py -- --materials DIR --out RENDERS
 ```
 
-Run these from `producer/`. The generator needs only NumPy and writes `materials.json` plus `baseColor`, `normal`, `orm` and `height` PNGs in one folder per material. All maps are original procedural work.
+Run these from `producer/`. The generator needs only NumPy and writes `materials.json` plus `baseColor`, `normal`, `orm` and `height` PNGs in one folder per material. The rock derives from a CC0 scan in `../sources/scans`; everything else is computed.
 
 | Material | Tile | Full profile (1024 px) | Contents |
 | --- | --- | --- | --- |
-| af-rock | 12 m | 85 texels/m | Banded gneiss, jointed blocks, sparse lichen, iron staining |
-| af-snow | 8 m | 128 texels/m | Wind-packed snow, low sastrugi, patchy ripples |
-| af-sea-ice | 10 m | 102 texels/m | Frost patches, refrozen cracks, bubbles |
+| af-rock | 12 m | 85 texels/m | Fractured gneiss from a scanned cliff; computed bands, lichen and iron staining |
+| af-snow | 8 m | 128 texels/m | Wind-packed snow: soft lumps, crumbs, low carved noses, ripples |
+| af-sea-ice | 10 m | 102 texels/m | Glossy windows, rime, refrozen cracks with white fracture planes, bubbles |
 | af-glacial-ice | 12 m | 85 texels/m | Bubbly white and thin clear blue folia, melt scallops, dirt lines |
 
 The fixture profile is 128 px and leaves out detail that size cannot hold.
@@ -108,6 +130,6 @@ The fixture profile is 128 px and leaves out detail that size cannot hold.
 - **Height:** metres = value / 65535 × `heightMetres`. Normals are derived from the same field at true scale, so do not apply displacement and the normal map together.
 - **Scalars:** `scalarDocs` in `materials.json` explains every runtime value and says which are estimates.
 - **Repetition:** a raw tile repeats visibly over large areas. `macroVariation` holds the runtime recipe (a second rotated sample plus low-frequency tint) that breaks it up.
-- **Reproducibility:** the same seed and profile gave identical bytes under NumPy 2.5.3 and Blender's NumPy 1.26.4 on one x86-64 machine. Other zlib builds may compress the same pixels to different bytes.
+- **Reproducibility:** the same seed, profile and interpreter give identical bytes. Between NumPy 2.5.3 and Blender's 1.26.4 a few values in a hundred thousand of the rock maps differ by 1, so revisions come from Blender's Python only.
 
 Rock albedo, all roughness ranges and most scalars are artistic estimates. Citations for the rest are in `materials_data.py`.
