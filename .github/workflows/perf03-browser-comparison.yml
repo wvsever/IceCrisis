@@ -44,7 +44,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           cd games/last-bear-standing/e2e
-          python3 -m unittest test_compare_orchestration
+          python3 -B -m unittest test_compare_orchestration
       - name: Prepare one common build and browser
         run: |
           (cd games/last-bear-standing && npm ci --no-audit --no-fund && npm run build)
