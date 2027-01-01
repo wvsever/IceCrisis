@@ -592,6 +592,8 @@ def glb(nodes, shade):
             for (p, n, t), o in zip(mesh.parts[material], shade[name][material]):
                 O.append(o); P.append(p); N.append(unit(n)); T.append(t + base); base += len(p)
             P, N, T = np.concatenate(P).astype("<f4"), np.concatenate(N).astype("<f4"), np.concatenate(T)
+            for v in (P, N):
+                v[np.abs(v) < 1e-9] = 0  # rounding noise, which differs between versions of NumPy; also turns -0 into 0
             O = np.rint(np.clip(np.concatenate(O), 0, 1) * 255).astype("u1"); O = np.stack([O, O, O, np.full_like(O, 255)], 1); e = P.astype(float)[T]; T = T[np.linalg.norm(np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]), axis=1) > 1e-9]
             primitives.append({"attributes": {"POSITION": put(P, 34962, "VEC3", 5126, True), "NORMAL": put(N, 34962, "VEC3", 5126), "COLOR_0": put(O, 34962, "VEC4", 5121, norm=True)}, "indices": put(T.astype("<u2" if len(P) < 65536 else "<u4").ravel(), 34963, "SCALAR", 5123 if len(P) < 65536 else 5125), "material": order.index(material)})
         meshes.append({"name": name, "primitives": primitives}); listed.append({"name": name, "mesh": len(meshes) - 1})
