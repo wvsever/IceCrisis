@@ -169,6 +169,9 @@ export function createTslSpectralBands(compute: NativeCompute, id: string, seed:
     { band, dynamicWind: true }));
   return {
     prepare(seconds: number) { for (const field of fields) field.prepare(seconds); },
+    /** Fixed-tick foam input needs only the short band, not the long field. */
+    prepareBreaking(seconds: number) { fields[1]!.prepare(seconds); },
+    sampleBreaking(point: Node<'vec2'>) { return fields[1]!.sample(point); },
     setWind(wind: OceanWind, seconds: number, duration = 4) {
       const profile = validateOceanWind(wind);
       fields.forEach((field, i) => field.setWind({ ...profile, crestBound: profile.crestBound * OCEAN_BANDS[i]!.share }, seconds, duration));

@@ -1,7 +1,7 @@
 /**
  * The last pass of the picture, on WebGPU: what needs to know the light of the whole picture and how far away everything is.
- * The scene is drawn into a picture of half floats, with the same four samples at each edge as before, and the materials leave their light in it on
- * the curve of the film (see film.ts). Then a few compute steps look at it:
+ * The scene is drawn into a picture of its own, with the same four samples at each edge as before, and the materials leave their light in it on
+ * the curve of the film (see film.ts). There 8 bits for each colour are enough; light that is not on the curve gets half floats. Then a few compute steps look at it:
  *  - contact: how much sky each place sees past what stands close by, at half the size, for the light of the sky only;
  *  - rays: how much sunlight the air on the way there gets between the shadows of clouds;
  *  - glare: what is brighter than snow in the sun spills over a little, as in an eye or a lens;
@@ -9,15 +9,14 @@
  *  - eye: how bright the picture is, for games in which the eye gets used to the dark.
  * One pass over the screen puts it together and develops it. It reads the points of the scene one to one, so nothing gets softer.
  */
-import { DepthTexture, FloatType, HalfFloatType, LinearFilter, Matrix4, NearestFilter, NoBlending, PerspectiveCamera, RedFormat, RenderTarget, Scene, UnsignedByteType, Vector2, Vector3 } from 'three';
+import { AdditiveBlending, CustomBlending, DepthTexture, FloatType, HalfFloatType, LinearFilter, Matrix4, NearestFilter, NoBlending, OneFactor, PerspectiveCamera, RedFormat, RenderTarget, Scene, UnsignedByteType, Vector2, Vector3 } from 'three';
 import { type ComputeNode, LightsNode, NodeMaterial, QuadMesh, StorageTexture, type Node, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import {
   abs, acos, clamp, cos, cross, dot, exp, float, Fn, globalId, If, instancedArray, interleavedGradientNoise, ivec2, length, log, max, min, mix, normalize, PI, pow, screenCoordinate, select, sign, sin, smoothstep, storage, texture, textureStore, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { diffuseBounceVisibility } from '../tsl/indirect.ts';
-import { dropSamples, kernel, lightsWith, resize, whenLit } from '../gpu/three-internals.ts';
+import { dropSamples, kernel, lastWord, lightsWith, resize, whenLit } from '../gpu/three-internals.ts';
 import { brightness, developed, lightOf, PARTS, setPass, skyShine, type Parts } from './film.ts';
-import { setSteps } from '../tsl/last-pass.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>; type Spot = Node<'ivec2'>;
 
@@ -42,7 +41,7 @@ export interface PictureSettings { /** All of them, unless it says otherwise. */
   /** What materials leave: their light on the curve of the film (see film.ts), or the light itself. In that case contact is off, as nothing says which share comes from the sky. */ light?: 'film' | 'linear';
   /** The film of this game: from light to the finished colour, `at` running over the picture from 0 to 1. */ film?(light: Vec3, at: Vec2): Vec3;
   /** Smooths what is left of stairs at bright edges in the finished picture. */ edges?: boolean;
-  /** Draws the scene in whole steps of 1/255 instead of half floats, to measure what those cost. Not for playing yet: layers that are nearly clear round away to nothing, such as the end of a plume of smoke. */ coarse?: boolean;
+  /** Draws the scene in half floats, also where 8 bits for each colour are enough, to measure what that costs. Light itself always gets half floats. */ fine?: boolean;
   /** Each part in a compute pass of its own with its name on it, for a timer. */ apart?: boolean }
 const LOOK: Look = { around: 1.7, dazzles: 2.6, spills: 0.07, washes: 0 };
 /** All parts except those that `off` names, such as the ones that a debug address turns off. */
@@ -54,6 +53,18 @@ const WIDEST = 72, SLICES = 2, STEPS = 4;
 const LEVELS = 5, WIDER = 1.05;
 /** What all of them add up to for an even picture. */
 const ALL = Array.from({ length: LEVELS }, (_, n) => WIDER ** n).reduce((a, b) => a + b);
+
+/**
+ * Hides the steps of a picture with 8 bits for each colour: every point rounds up or down by chance, and so often that it is right on average. What covers only
+ * a part of what is behind it changes that by a part of its own steps, so there the chance is that much larger, or thin smoke would round away to nothing.
+ */
+const withoutSteps = (of: Node<'vec4'>, m: { transparent: boolean; blending: number; blendSrc: number; premultipliedAlpha: boolean }): Node<'vec4'> => Fn(() => {
+  const c = vec4(of).toVar(), whole = m.blending === CustomBlending && m.blendSrc === OneFactor || m.premultipliedAlpha, adds = whole || m.blending === AdditiveBlending, covers = m.transparent && !whole ? max(c.a, 1 / 512) : float(1);
+  // Another part of the noise than the last pass takes for the screen, or the two would add up; and for each layer another one.
+  const chance = interleavedGradientNoise(screenCoordinate.xy.add(vec2(47, 17)).add(m.transparent ? vec2(c.a.mul(5113), c.g.mul(3571)) : vec2(0))) as unknown as Float, step = covers.mul(255);
+  // Light that is added to what is there can't be less than none, so it is rounded here.
+  return vec4(adds ? c.rgb.mul(step).add(chance).floor().div(step) : c.rgb.add(chance.sub(0.5).div(step)), c.a);
+})() as unknown as Node<'vec4'>;
 
 /** The lights of a scene, which also note how much of the light on a surface comes from the sky. */
 class SkyLights extends LightsNode {
@@ -120,7 +131,7 @@ export class Picture {
     const { parts, air, look, apart = false, light = 'film', eye, shine, edges } = settings; this.settings = settings; this.lightOf = light === 'linear' ? sane : lightOf;
     if (open.has(renderer)) throw new Error('This renderer already has a last pass. Close that one first.');
     this.parts = { ...partsWithout((p) => parts?.[p] === false), ...(air ? {} : { rays: false }), ...(light === 'linear' ? { contact: false } : {}) }; this.air = air ?? null; this.style = { ...LOOK, ...look }; this.apart = apart;
-    this.renderer = renderer; if (settings.coarse) this.scene.texture.type = UnsignedByteType; this.scene.texture.name = 'Scene'; this.scene.texture.minFilter = this.scene.texture.magFilter = LinearFilter;
+    this.renderer = renderer; const small = light === 'film' && !settings.fine; if (small) this.scene.texture.type = UnsignedByteType; this.scene.texture.name = 'Scene'; this.scene.texture.minFilter = this.scene.texture.magFilter = LinearFilter;
     // Only the picture with its edges smoothed is needed later on, and one depth of each point.
     dropSamples(this.scene);
     const { contact, rays, glare } = this.parts;
@@ -135,12 +146,12 @@ export class Picture {
     // Drawn past this pass a scene would end in a picture that nobody shows: a black screen without a word.
     renderer.render = (scene, camera) => { if (!this.drawing && !renderer.getRenderTarget()) throw new Error('This renderer has a last pass, so a scene for the screen is drawn with `drawScene` or `Picture.draw`.'); render.call(renderer, scene, camera); };
     this.undo = () => { usual?.(); renderer.render = render; renderer.setOutputRenderTarget(null); };
-    renderer.setOutputRenderTarget(this.scene); if (light === 'film') setPass(renderer, this.parts); setSteps(renderer, !!settings.coarse); open.set(renderer, this);
+    renderer.setOutputRenderTarget(this.scene); if (light === 'film') setPass(renderer, this.parts); lastWord(renderer, small ? withoutSteps : null); open.set(renderer, this);
   }
 
   /** Gives back its memory and leaves the renderer as it was. Materials that were drawn before then need new programs. */
   dispose() {
-    if (this.closed) return; this.closed = true; this.undo(); setPass(this.renderer, null); open.delete(this.renderer);
+    if (this.closed) return; this.closed = true; this.undo(); setPass(this.renderer, null); lastWord(this.renderer, null); open.delete(this.renderer);
     this.scene.depthTexture?.dispose(); this.scene.dispose(); for (const t of [this.spaced, this.rough, this.near, ...this.down, ...this.up, this.mist, this.fog, ...this.haze]) t.dispose(); this.film?.dispose(); (this.smooth?.material as NodeMaterial | undefined)?.dispose(); (this.used.value as unknown as { dispose?(): void }).dispose?.();
     for (const { node } of this.steps) node.dispose(); for (const { material, steps } of this.ends.values()) { material.dispose(); for (const { node } of steps) node.dispose(); } this.ends.clear();
   }
