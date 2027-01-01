@@ -27,7 +27,7 @@ on:
         options: [targeted, comprehensive, preflight]
         default: targeted
       catalogue_slice:
-        description: Comprehensive only - all, orchestration-qualification, anatomy:profile, animation:scenario, environment:slice, environment:daylight-comparison, engine, engine:camera-batch, or adult-dev-initial (DEV only)
+        description: Comprehensive only - all, orchestration-qualification, anatomy:profile, animation:scenario, environment:slice, environment:daylight-comparison, engine, engine:camera-batch, engine:preview-batch, or adult-dev-initial (DEV only)
         type: string
         required: false
         default: all
@@ -372,6 +372,8 @@ jobs:
               witness = game / "e2e/visual-capture.vpt.ts"
               batch = witness.is_file() and all(marker in witness.read_text() for marker in
                   ("VPT_CAMERA_BATCH", "camera-batch-comparison.json", "diagnosticCameraBatch: true"))
+              preview_batch = witness.is_file() and all(marker in witness.read_text() for marker in
+                  ("VPT_PREVIEW_BATCH", "preview-batch-comparison.json", "diagnosticPreviewBatch:true"))
               registry_path = game / "e2e/visual-capture-environment-registry.json"
               registry = json.loads(registry_path.read_text()) if registry_path.is_file() else None
               if registry is not None:
@@ -388,13 +390,13 @@ jobs:
                       raise ValueError("Incomplete or invalid pinned environmental registry")
                   if not {"landscape-daylight-low", "landscape-daylight-high"} <= set(ids):
                       raise ValueError("Missing controlled daylight profiles")
-              return profiles, extra, side_on, batch, registry
+              return profiles, extra, side_on, batch, registry, preview_batch
 
           known_profiles = {"full", "preview", "slice", "extended", "reference", "geometry",
                             "wireframe", "metrics", "skeleton", "features",
                             "isolated", "isolated-geometry", "isolated-topology",
                             "isolated-detail-geometry", "isolated-features", "isolated-features-geometry"}
-          def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False, side_on=False, camera_batch=False, environment_ids=None):
+          def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False, side_on=False, camera_batch=False, environment_ids=None, preview_batch=False):
               anatomy_profiles = anatomy_profiles if anatomy_profiles is not None else {"full", "preview", "slice"}
               if profile not in ("targeted", "comprehensive", "preflight") or requested not in ("both", "webgpu", "webgl2"):
                   raise ValueError("Unknown capture profile/backend")
@@ -460,6 +462,10 @@ jobs:
                   if not side_on:
                       raise ValueError("Pinned game does not support side-on animation")
                   lanes = [dict(backend=backend, suite="animation", case=selected.split(":", 1)[1]) for backend in backends]
+              elif profile == "comprehensive" and selected == "engine:preview-batch":
+                  if not preview_batch:
+                      raise ValueError("Pinned daylight preview batch witness is unavailable")
+                  lanes = [dict(backend=backend, suite="engine", case="preview-batch") for backend in backends]
               elif profile == "comprehensive" and selected == "engine:camera-batch":
                   if not camera_batch:
                       raise ValueError("Pinned camera-batch witness is unavailable")
@@ -581,13 +587,21 @@ jobs:
               pass
           else:
               raise AssertionError("Unavailable daylight comparison was accepted")
-          profiles, extended, side_on, batch, registry = contracts() if sys.argv[1] == "comprehensive" else (None, False, False, False, None)
+          assert plan("comprehensive", "webgpu", "engine:preview-batch", preview_batch=True) == [
+              dict(backend="webgpu", suite="engine", case="preview-batch")]
+          try:
+              plan("comprehensive", "both", "engine:preview-batch")
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("Unavailable preview-batch witness accepted")
+          profiles, extended, side_on, batch, registry, preview_batch = contracts() if sys.argv[1] == "comprehensive" else (None, False, False, False, None, False)
           ids = [entry["id"] for entry in registry["slices"]] if registry is not None else None
           if ids is not None:
               assert [lane["case"] for lane in plan("comprehensive", "webgl2", "environment", environment_ids=ids)] == ids
               assert len(plan("comprehensive", "both", environment_ids=ids)) == 54
           print(json.dumps({"include": plan(*sys.argv[1:], anatomy_profiles=profiles, extended_environment=extended,
-                                      side_on=side_on, camera_batch=batch, environment_ids=ids)}, separators=(",", ":")))
+                                      side_on=side_on, camera_batch=batch, environment_ids=ids, preview_batch=preview_batch)}, separators=(",", ":")))
           PY
           )"
           printf 'head=%s\nrevision=%s\nstage=%s\nmodel_sha256=%s\nselection_commit=%s\nstage_manifest_sha256=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\ndiagnostic=%s\ncatalogue_slice=%s\n' \
@@ -1091,6 +1105,11 @@ jobs:
             engine)
               case "$VPT_CASE" in
                 witness) ;;
+                preview-batch)
+                  [[ "$VPT_DIAGNOSTIC_BUILD" == true ]]
+                  export VPT_PREVIEW_BATCH=1
+                  expected=preview-batch-comparison.json
+                  ;;
                 camera-batch)
                   [[ "$VPT_DIAGNOSTIC_BUILD" == true ]]
                   export VPT_CAMERA_BATCH=1 VPT_CAMERA_BATCH_SURFACE=geometry
@@ -1507,7 +1526,58 @@ jobs:
           require(receipts, "No successful capture receipts")
           unsupported = []
           if suite == "engine":
-              if case == "camera-batch":
+              if case == "preview-batch":
+                  import math
+                  _, comparison = single("preview-batch-comparison.json")
+                  views = {"preview-0": "left", "preview-1": "face", "preview-2": "left"}
+                  sessions = {p.parent.name: (load(p), ids) for p, ids in receipts.items()}
+                  require(len(receipts) == 4 and set(sessions) == {"reused", *("fresh-" + x for x in views)},
+                          "Incomplete ordinary preview comparison")
+                  require(comparison.get("schema") == 1 and comparison.get("freshContexts") == 3
+                          and comparison.get("reusedContexts") == 1
+                          and all(type(comparison.get(k)) in (int, float) and math.isfinite(comparison[k])
+                                  and comparison[k] >= 0 for k in ("freshMs", "reusedMs")), "Wrong preview comparison ledger")
+                  reused, ids = sessions["reused"]
+                  require(ids == set(views), "Missing reused preview originals")
+                  rows = comparison.get("matches", [])
+                  require(len(rows) == 3 and {m["id"] for m in rows} == set(views), "Missing preview comparison rows")
+                  ledger = reused.get("previewBatch", {})
+                  require(ledger.get("schema") == 1 and ledger.get("contexts") == 1
+                          and ledger.get("cameraRedraws") == 2, "Wrong reused preview redraw count")
+                  for name, (receipt, case_ids) in sessions.items():
+                      settings = receipt["settings"]
+                      require(settings.get("seed") == 20261227 and settings.get("quality") == "low"
+                              and settings.get("light") == "daylight" and settings.get("camera") == "steady"
+                              and settings.get("viewport") == {"width": 1920, "height": 1080} and settings.get("dpr") == 1
+                              and not any(k in settings for k in ("diagnosticLight", "diagnosticSurface", "diagnosticEnvironment",
+                                                                  "diagnosticPose", "diagnosticCameraBatch", "diagnosticCameraSequence"))
+                              and (settings.get("diagnosticPreviewBatch") is True if name == "reused" else
+                                   "diagnosticPreviewBatch" not in settings and "previewBatch" not in receipt)
+                              and settings.get("diagnosticView") == ("left" if name == "reused" else views[name.removeprefix("fresh-")]),
+                              "Changed ordinary daylight preview configuration")
+                      if name != "reused":
+                          require(case_ids == {name.removeprefix("fresh-")}, "Wrong fresh preview original")
+                      require(all(c["tick"] == 0 and c["hud"] is False
+                                  and c["frame"]["camera"]["diagnostic"]["view"] == views[c["id"]]
+                                  for c in receipt["captures"]), "Wrong daylight preview frame")
+                  for row in rows:
+                      cid = row["id"]
+                      actual = next(c for c in reused["captures"] if c["id"] == cid)
+                      fresh, _ = sessions["fresh-" + cid]
+                      other = fresh["captures"][0]
+                      require(all(row.get(k) is True for k in ("samePixels", "sameState", "sameCamera", "sameModel", "sameAnimation"))
+                              and row["reusedSha256"] == actual["sha256"] == other["sha256"] == row["freshSha256"]
+                              and actual["stateSha256"] == other["stateSha256"]
+                              and actual["frame"]["camera"] == other["frame"]["camera"]
+                              and actual["frame"]["animation"] == other["frame"]["animation"]
+                              and dict(actual["frame"]["bearProvenance"], readiness=None) == dict(other["frame"]["bearProvenance"], readiness=None)
+                              and reused["assets"]["digest"] == fresh["assets"]["digest"]
+                              and reused["courseSha256"] == fresh["courseSha256"] and reused["tapeSha256"] == fresh["tapeSha256"],
+                              "Ordinary fresh/reused preview evidence differs")
+                  require(reused["captures"][0]["sha256"] == reused["captures"][2]["sha256"], "Return-to-left changed original")
+                  with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                      summary.write(f"Daylight preview: 1 reused / 3 fresh contexts; {comparison['reusedMs']:.0f} / {comparison['freshMs']:.0f} ms observed.\\n")
+              elif case == "camera-batch":
                   _, comparison = single("camera-batch-comparison.json")
                   views = {"batch-0": "front", "batch-1": "left", "batch-2": "rear"}
                   expected = set(views)
