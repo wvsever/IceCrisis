@@ -19,6 +19,36 @@ class HedgeTest(unittest.TestCase):
         self.assertLess(float(green.hedge_snow_coverage(k, np.array([.45]), np.array([-.22]))[0]), 0)
         np.testing.assert_allclose(g[:, 0], g[:, -1])
 
+    def test_side_irregularity_is_seeded_bounded_and_lod_stable(self):
+        x = np.linspace(-2, 2, 65)
+        y = np.linspace(.1, 1.2, 65)
+        profiles = [green.hedge_side_offset(Kit(11, d, "hedge"), x, y, 1) for d in (0, 1, 2)]
+        for profile in profiles:
+            self.assertTrue(np.all(np.isfinite(profile)))
+            self.assertLessEqual(float(np.abs(profile).max()), .0850001)
+            np.testing.assert_allclose(profile[[0, -1]], 0, atol=1e-12)
+            np.testing.assert_array_equal(profile, profiles[0])
+        self.assertGreater(float(np.ptp(profiles[0])), .04)
+        self.assertFalse(np.allclose(profiles[0], green.hedge_side_offset(Kit(12, 0, "hedge"), x, y, 1)))
+
+    def test_rounded_core_has_recessed_top_and_buried_foundation(self):
+        counts = []
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "hedge")
+            green.hedge_core(k)
+            vertices = np.concatenate([c[0] for c in k.chunks])
+            counts.append(sum(len(c[6]) for c in k.chunks))
+            self.assertTrue(np.all(np.isfinite(vertices)))
+            self.assertGreater(float(vertices[:, 1].max()), 1.18)
+            self.assertLess(float(vertices[:, 1].max()), 1.22)
+            self.assertLess(float(vertices[:, 1].min()), -1.0)
+            self.assertLessEqual(float(np.abs(vertices[:, 0]).max()), 2.0)
+            self.assertLessEqual(float(np.abs(vertices[:, 2]).max()), .436)
+            shoulders = vertices[vertices[:, 1] > 1.15]
+            self.assertLess(float(np.abs(shoulders[:, 2]).max()), .25)
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
     def test_hedge_mesh_has_foliage_snow_and_descending_detail(self):
         counts = []
         for detail in (0, 1, 2):

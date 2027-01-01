@@ -91,13 +91,48 @@ def hedge_snow_coverage(k, x, q):
     return .25 + .60 * broad + .25 * detail - .55 * np.abs(q) ** 2 - .85 * pocket
 
 
+def hedge_side_offset(k, x, y, side):
+    """Metre-scale crown irregularity shared by all LODs, fading at segment seams."""
+    x, y, side = np.asarray(x), np.asarray(y), np.asarray(side)
+    phase = np.where(side > 0, k.rand("hedge-phase-positive", 0, 6.28),
+                     k.rand("hedge-phase-negative", 0, 6.28))
+    fade = smooth(0, .45, 2.0 - np.abs(x))
+    return fade * (.060 * np.sin(x * 4.1 + y * 3.2 + phase)
+                   + .025 * np.sin(x * 9.3 - y * 5.0 + phase))
+
+
+def hedge_core(k):
+    """Recessed, rounded foliage mass; individual leaves conceal this at close range.
+
+    Retain the nominal four-metre segment and buried foundation while
+    rounding the top shoulders and varying the sides without seam steps.
+    """
+    d = k.detail
+    x = np.linspace(-1.92, 1.92, (25, 13, 7)[d])
+    t = np.arange((24, 12, 8)[d]) * 2 * np.pi / (24, 12, 8)[d]
+    c, s = np.cos(t), np.sin(t)
+    y = -.025 + 1.225 * np.sign(c) * np.abs(c) ** .55
+    z = .35 * np.sign(s) * np.abs(s) ** .55
+    X, Y = np.broadcast_arrays(x[:, None], y[None, :])
+    Z = z[None, :] + np.sign(s)[None, :] * np.abs(s)[None, :] * hedge_side_offset(
+        k, X, Y, np.sign(s)[None, :])
+    rings = np.stack([X, Y, Z], -1)
+    ends = np.array([[-1.98, -.025, 0], [1.98, -.025, 0]])
+    rings = np.concatenate([np.broadcast_to(ends[0], (1, len(t), 3)),
+                            rings, np.broadcast_to(ends[1], (1, len(t), 3))])
+    with k.using(snow=.05):
+        k.grid(rings, "foliage", (.045, .072, .032), .2, crease=80, close=True)
+
+
 def hedge(k):
     """Clipped laurel with individually modelled leaves and patchy crown snow."""
     d = k.detail; r = _dice(k, "hedge"); L, W, H = 4.0, .95, 1.35
-    k.box((0, (H - 1.3) / 2, 0), (L - .16, H + 1.3 - .1, W - .18), "foliage", (.03, .06, .025), .2)
+    hedge_core(k)
     n = (5200, 1500, 90)[d]; z = r.rand(n, 8); way = np.where(z[:, 0] < .46, 0, np.where(z[:, 0] < .92, 1, np.where(z[:, 0] < .96, 2, 3)))
     face = np.array([(0, 0, -1), (0, 0, 1), (1, 0, 0), (-1, 0, 0)], float)[way]; u = (z[:, 1] - .5) * np.where(way < 2, L, W); across = np.array([(1, 0, 0), (1, 0, 0), (0, 0, 1), (0, 0, 1)], float)[way]
     half = np.where(way < 2, W, L) / 2; at = face * (half - .10 + .07 * z[:, 2])[:, None] + across * u[:, None]; at[:, 1] = .03 + (H - .16) * z[:, 3]
+    # Move side shoots with the same low-frequency shape as their sheltered core.
+    at[:, 2] += np.where(way < 2, face[:, 2] * hedge_side_offset(k, at[:, 0], at[:, 1], face[:, 2]), 0)
     with k.using(snow=.15):
         blades(k, at, face * .55 + across * (z[:, 4:5] - .5) * 1.7 + np.stack([0 * u, z[:, 5] * 1.0 - .2, 0 * u], 1), face * .6 + (0, .8, 0), (.13, .22, .7)[d] * (.7 + .6 * z[:, 6]), (.062, .13, .40)[d], LAUREL, .25, .65 + .75 * z[:, 7])
     # The exposed crown needs foliage of its own; previously the solid
