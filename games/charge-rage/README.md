@@ -46,6 +46,8 @@ The rules are pure and run at 60 steps a second. Native WebGPU draws the picture
 
 `npm test` checks the rules. `node e2e/check.mjs OUT` starts the built game in a browser, takes fixed views and stops on any error; `--only`, `--backend=webgl2`, `--light`, `--size`, `--build=dist-development` and `--whole` choose what it does.
 
+`node e2e/speed.mjs OUT --gpu --build=dist-development` measures on a real graphics card how fast it is and which part takes the time; `--play` also plays a whole run with real keys.
+
 ## Known limits
 
 - Sizes of the office were estimated from photographs, and what these do not show was made up. The photographs are [not in the repository](references/aguilonius-hq/README.md) and no texture comes from them.
