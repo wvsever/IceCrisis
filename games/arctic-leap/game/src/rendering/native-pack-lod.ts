@@ -29,8 +29,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let threshold = select(${PACK_FAR}.0, ${PACK_FAR_EXIT}.0, detailed[i] != 0u);
   let magnitude = abs(s.xyz) + abs(eye.xyz);
   let guard = 0.00001 * (magnitude.x + magnitude.y + magnitude.z + s.w + threshold + 1.0);
-  let near = d < threshold + guard;
-  detailed[i] = select(0u, 1u, near);
+  let useDetailed = d < threshold + guard;
+  detailed[i] = select(0u, 1u, useDetailed);
   nearMask[i] = detailed[i];
   farMask[i] = 1u - detailed[i];
 }
