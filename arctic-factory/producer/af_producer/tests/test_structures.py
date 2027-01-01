@@ -103,6 +103,30 @@ class SpruceTest(unittest.TestCase):
 
 
 class OfficeTest(unittest.TestCase):
+    def test_roof_trim_and_downpipe_geometry(self):
+        from af_producer.structures import landmark
+        counts = []
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "office-roof-trim")
+            landmark._roof_trim(k)
+            points = np.concatenate([c[0] for c in k.chunks])
+            counts.append(sum(len(c[6]) for c in k.chunks))
+            self.assertTrue(np.all(np.isfinite(points)))
+            self.assertLess(float(points[:, 0].max()), landmark.GABLE + .20)
+            self.assertLess(float(points[:, 1].max()), landmark.RIDGE + .20)
+            self.assertGreater(float(points[:, 1].max()), landmark.RIDGE)
+            if detail < 2:
+                pipe = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["moulded"]])
+                self.assertLess(float(pipe[:, 1].min()), .16)
+                self.assertGreater(float(pipe[:, 1].max()), landmark.EAVE)
+                self.assertGreater(float(pipe[:, 0].min()), 6.9 + .8 + landmark.ARCH_TRIM)
+                self.assertLess(float(pipe[:, 0].max()), landmark.HALF)
+                self.assertGreater(float(pipe[:, 2].min()), landmark.BACK)
+            else:
+                self.assertGreater(float(points[:, 1].min()), landmark.EAVE - .2)
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
     def test_cellar_drift_clearance(self):
         from af_producer.structures import landmark
         from af_producer.structures.houses_snow import drifts
