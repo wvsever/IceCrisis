@@ -17,7 +17,7 @@ xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package PACKAGE --out
 
 `package.mjs` packages only what `af_contracts resolve` accepts, so a revocation in the committed `contracts/registry.json` or in REGISTRY stops it. `AF_PYTHON` names the Python 3.11+ to use, default `python3`.
 
-`optimize.mjs` makes a package small for loading: geometry through meshoptimizer and gzip, pictures as lossless WebP with the same pixels, and without the maps that the runtime never reads. It takes a package and gives a package, which the loader, `capture.mjs` and `game-content.mjs` take as they take the original. It reads its own output back and stops if anything but the rounding of positions, normals and texture coordinates differs; the rounding is listed per file. Always start from the original; the small form is for delivery only.
+`optimize.mjs` makes a package small for loading: geometry through meshoptimizer and gzip, pictures as lossless WebP with the same pixels, and without the maps and texture coordinates that the runtime never reads (only `af-structure` reads coordinates). It takes a package and gives a package, which the loader, `capture.mjs` and `game-content.mjs` take as they take the original. It reads its own output back and stops if anything but the rounding of positions, normals and texture coordinates differs; the rounding is listed per file. Always start from the original; the small form is for delivery only.
 
 ```sh
 node tools/optimize.mjs --package PACKAGE --out SMALLER --report REPORT.json --load-mbit 100
