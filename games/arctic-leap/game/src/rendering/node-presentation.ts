@@ -86,13 +86,13 @@ export class NodePresentation {
   }
 
   private live(): boolean {
-    return !this.disposed && this.graphics.diagnostics.phase === 'ready';
+    return !this.disposed && this.graphics.lifecyclePhase === 'ready';
   }
 
   /** Resolves to true when this very picture has been shown. */
   async render(scene: Scene, camera: Camera, stats?: NodeStats, mirror?: EarlierPass): Promise<boolean> {
     if (!this.live()) {
-      if (!this.disposed && this.graphics.diagnostics.phase === 'lost' && this.temporalDiagnostics.lastReset !== 'device-loss')
+      if (!this.disposed && this.graphics.lifecyclePhase === 'lost' && this.temporalDiagnostics.lastReset !== 'device-loss')
         this.resetTemporal('device-loss');
       return false;
     }
@@ -104,7 +104,7 @@ export class NodePresentation {
     } finally {
       // A completed or superseded ticket is a no-op. No rejected frame may
       // advance the sequence, including device loss during a queue fence.
-      this.temporal.abort(sample, this.graphics.diagnostics.phase === 'lost' ? 'device-loss' : 'failed-frame');
+      this.temporal.abort(sample, this.graphics.lifecyclePhase === 'lost' ? 'device-loss' : 'failed-frame');
     }
   }
 
