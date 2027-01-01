@@ -85,17 +85,17 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
       const mesh = new InstancedMesh(source.geometry, source.material, matrices.length);
       matrices.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.receiveShadow = true; mesh.castShadow = !!casts; root.add(mesh);
     });
-    const sets = [...moving.values()].map(({ at, casts, levels, look, all }) => ({ at, all, drawn: [...levels].sort(([a], [b]) => a - b).slice(0, at.length + 1).map(([, { meshes }]) => meshes.map(source => {
+    const sets = [...moving.values()].map(({ at, casts, levels, look, all }) => ({ at, all, casts, drawn: [...levels].sort(([a], [b]) => a - b).slice(0, at.length + 1).map(([, { meshes }]) => meshes.map(source => {
       const mesh = new InstancedMesh(source.geometry, look(source), all.length); mesh.receiveShadow = true; mesh.castShadow = casts; mesh.frustumCulled = false; mesh.count = 0; mesh.userData.own = source.matrixWorld; root.add(mesh); return mesh;
     })) }));
-    /** Puts each object into the draw of its level. Whatever the camera does not see only throws a shadow, and never at the finest one. */
+    /** Puts each object into the draw of its level. What the camera does not see is never drawn at the finest one, unless it throws a shadow. */
     const choose = camera => {
       if (!sets.length) return; seen.setFromProjectionMatrix(eye.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-      for (const { at, all, drawn } of sets) {
+      for (const { at, all, casts, drawn } of sets) {
         let changed = false;
         for (const o of all) {
           // A little slack, so nothing goes to and fro between two levels.
-          const distance = o.box.distanceToPoint(camera.position) * follow, old = o.level, level = Math.max(seen.intersectsBox(o.box) ? 0 : 1, at.filter((d, n) => distance >= d * (old > n ? 0.93 : 1)).length);
+          const distance = o.box.distanceToPoint(camera.position) * follow, old = o.level, level = Math.max(casts || seen.intersectsBox(o.box) ? 0 : 1, at.filter((d, n) => distance >= d * (old > n ? 0.93 : 1)).length);
           if (level !== old) { o.level = Math.min(level, drawn.length - 1); changed ||= o.level !== old; }
         }
         if (changed) drawn.forEach((meshes, level) => { for (const mesh of meshes) { let n = 0; for (const o of all) if (o.level === level) mesh.setMatrixAt(n++, matrix.multiplyMatrices(o.matrix, mesh.userData.own)); mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = true; } });
