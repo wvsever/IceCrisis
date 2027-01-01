@@ -54,7 +54,7 @@ export class FarFjord {
     const light: N = towards(normalize(p)).rgb.mul(mix(vec3(1), vec3(0.075, 0.11, 0.165), night));
     const air = exp(far.mul(-0.00013)).oneMinus(), mist = exp(max(p.y.add(4), 0).mul(-0.16)).mul(0.9), much = clamp(mix(air, 1, mist), 0, 1);
     const material = Object.assign(new NodeMaterial(), { name: 'Fjord', side: DoubleSide, fog: false, lights: false, fragmentNode: vec4(mix(light, haze, much), 1) });
-    this.land = shapes.map((g) => { const m = new Mesh(g, material); m.frustumCulled = false; m.userData.outside = true; scene.add(m); return m; });
+    this.land = shapes.map((g) => { const m = new Mesh(g, material); m.userData.outside = true; scene.add(m); return m; });
   }
   update(eye: Vector3, _sun: Vector3, haze: Color, night: number, wet: boolean) { this.u.haze.value.copy(haze); this.u.night.value = night; for (const m of this.land) { m.position.set(eye.x, 4, eye.z); m.visible = !wet; } }
 }
