@@ -18,8 +18,8 @@ test('environmental visual capture: explicit bounded slice', async ({ browser, b
     stage, selectionCommit: environment.VPT_MODEL_SELECTION_COMMIT,
     revision: environment.VPT_MODEL_REVISION ?? '', sha256: environment.VPT_MODEL_SHA256 ?? '',
   } : {
-    stage: 'legacy-approved', revision: '9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad',
-    sha256: 'd86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a',
+    stage: 'legacy-approved', revision: 'a37faa2157e864e803c5b20ed649608fce01a02c0e9d9117cca39d4fda204bfc',
+    sha256: '742c254bd1bfdb8fb9ce1d015fff60b639aed3cff960023cd464738bc242ccac',
   };
   if (!staged && ((environment.VPT_MODEL_REVISION && environment.VPT_MODEL_REVISION !== model.sha256) ||
       (environment.VPT_MODEL_SHA256 && environment.VPT_MODEL_SHA256 !== model.sha256)))

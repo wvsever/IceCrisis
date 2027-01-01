@@ -10,7 +10,7 @@ import { FUR_CAPSULES, furContactScaleNode } from './fur-contact.ts';
 import { coatFiber, FIBER_OPTICS, fiberAzimuthNode, packFiberCoverage } from './fiber-optics.ts';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, StorageBufferAttribute, type ComputeNode, type Node, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import {
-  attribute, cameraPosition, computeKernel, cos, cross, diffuseColor, dot, float, floor, Fn, fract, If, instanceIndex, length, Loop, max, mix, modelWorldMatrixInverse, normalize, normalLocal, normalView, positionLocal, positionViewDirection,
+  attribute, cameraPosition, computeKernel, cos, cross, diffuseColor, dot, float, floor, Fn, fract, If, instanceIndex, length, Loop, max, mix, modelWorldMatrixInverse, normalize, normalLocal, normalView, positionGeometry, positionLocal, positionViewDirection,
   fwidth, sin, smoothstep, storage, texture, transformNormalToView, uint, uniform, uniformArray, unpackSnorm4x8, unpackUnorm4x8, varying, vec3, vec4,
 } from 'three/tsl';
 import { shared as inPicture } from '../tsl/uniforms.ts';
@@ -34,6 +34,12 @@ const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math
 const hash = (n: number, s: number) => { const v = Math.sin(n * 12.9898 + s * 78.233) * 43758.5453; return v - Math.floor(v); };
 
 // ---- The coat, once for all bears ----
+/** The skin is drawn this part of `thick` below where the model has it. */
+const SUNK = 0.42;
+/** Groomed hair lies down, so it stands much less high than it is long. Its skin lies deeper, and its roots just below that: with roots at a part of their length, flat hair would stay under the skin and leave bald places. */
+const DEEPER = 1.45;
+/** How far below the skin of the model a lock starts, as a part of its length: just under the skin as it is drawn, and never deeper than 0.3. `thick` is that of its place. */
+export const rootDepth = (thick: number, length: number) => Math.min(0.3, (thick * SUNK * 1.05) / Math.max(1e-6, length));
 interface Coat { spots: Float32Array; looks: Uint32Array; colours: Uint32Array; wetClumps: Uint32Array; /** Length of the hair at every point of the skin, in metres of the model. */ thick: Float32Array }
 const pack = (x: number, y: number, z: number, w: number) => ((Math.round(x) & 255) | ((Math.round(y) & 255) << 8) | ((Math.round(z) & 255) << 16) | ((Math.round(w) & 255) << 24)) >>> 0;
 
@@ -63,7 +69,7 @@ function groom(skin: SkinnedMesh): Coat {
     if (to.lengthSq() < 1e-8) to.set(0, 0, 1); if (/^(root|body|chest|neck|head|jaw|tongue)/.test(b.name)) to.negate(); if (/^(fingers|toes)/.test(b.name)) to.set(0, -0.2, 1); return to.normalize();
   });
   const thick = new Float32Array(P.count);
-  for (let n = 0; n < P.count; n++) { let sum = 0; for (let k = 0; k < 4; k++) { const w = W.getComponent(n, k); if (w > 0) sum += w * long(names[J.getComponent(n, k)]!, P.getY(n), P.getZ(n)); } thick[n] = authored ? authored.standing[n]! : sum; }
+  for (let n = 0; n < P.count; n++) { let sum = 0; for (let k = 0; k < 4; k++) { const w = W.getComponent(n, k); if (w > 0) sum += w * long(names[J.getComponent(n, k)]!, P.getY(n), P.getZ(n)); } thick[n] = authored ? authored.standing[n]! * DEEPER : sum; }
   // Short hair needs more locks to cover the same skin.
   const sums = new Float64Array(tris), a = new Vector3(), b = new Vector3(), c = new Vector3(), u = new Vector3(), v = new Vector3(); let all = 0;
   for (let t = 0; t < tris; t++) {
@@ -73,7 +79,7 @@ function groom(skin: SkinnedMesh): Coat {
     all += authored ? groomTriangleWeight(authored, i, j, k, area) : light < 105 ? 0 : area * (0.75 + 0.022 / (thick[i]! + 0.006)); sums[t] = all;
   }
   if (!(all > 0) || !Number.isFinite(all)) throw Error('No eligible coat roots');
-  const clumps = new Float32Array(OWN), wetClumps = new Uint32Array(OWN);
+  const deep = new Float32Array(OWN).fill(Infinity), clumps = new Float32Array(OWN), wetClumps = new Uint32Array(OWN);
   const spots = new Float32Array(OWN * 4), looks = new Uint32Array(OWN * 4), colours = new Uint32Array(OWN), normals = new Float32Array(OWN * 3), ways = new Float32Array(OWN * 3), weight = new Map<number, number>();
   for (let n = 0; n < OWN; n++) {
     // Steps of the golden ratio: any first part of the list covers the bear evenly, so fewer locks are always a whole coat.
@@ -84,6 +90,7 @@ function groom(skin: SkinnedMesh): Coat {
     b.normalize(); const best = [...weight].sort((p, q) => q[1] - p[1]).slice(0, 4), whole = best.reduce((s, [, w]) => s + w, 0); while (best.length < 4) best.push([0, 0]);
     if (authored) {
       len = blendGroomDirection(authored, ids, corner, b, u);
+      deep[n] = ids.reduce((sum, i, k) => sum + thick[i]! * corner[k]!, 0);
       clumps[n] = ids.reduce((sum, i, k) => sum + authored.clumping[i]! * corner[k]!, 0);
     } else {
       for (const [o, w] of best) u.addScaledVector(flow[o]!, w);
@@ -124,7 +131,7 @@ function groom(skin: SkinnedMesh): Coat {
       wetClumps[n] = pack(correction.x * 127, correction.y * 127, correction.z * 127, 0);
     }
     const tone = 0.955 + 0.075 * hash(tuft, 13); colours[n] = [0, 8, 16].reduce((c, at) => c | Math.min(255, Math.round(((colours[n]! >>> at) & 255) * tone)) << at, 0);
-    const s = 100; looks[n * 4 + 2] = pack(normals[n * 3]! * 127, normals[n * 3 + 1]! * 127, normals[n * 3 + 2]! * 127, 0); looks[n * 4 + 3] = pack(u.x * s, u.y * s, u.z * s, 0); colours[n] = (colours[n]! & 0xffffff | (packFiberCoverage(edge, coatFiber(hash(n, 6), hash(n, 5)).guard) << 24)) >>> 0;
+    const s = 100; looks[n * 4 + 2] = pack(normals[n * 3]! * 127, normals[n * 3 + 1]! * 127, normals[n * 3 + 2]! * 127, rootDepth(deep[n]!, spots[n * 4 + 3]!) * 3 * 127); looks[n * 4 + 3] = pack(u.x * s, u.y * s, u.z * s, 0); colours[n] = (colours[n]! & 0xffffff | (packFiberCoverage(edge, coatFiber(hash(n, 6), hash(n, 5)).guard) << 24)) >>> 0;
   }
   return { spots, looks, colours, thick, wetClumps };
 }
@@ -199,7 +206,7 @@ function make(coat: Coat) {
     const which = four(look.x).mul(255).add(0.5), much = four(look.y).toVar(), sum = [0, 1, 2].map(() => vec4(0).toVar());
     for (const [n, c] of (['x', 'y', 'z', 'w'] as const).entries()) { const b = uint(me.mul(BONES).add(uint(floor(which[c])))).mul(3).toVar(); void n; sum.forEach((s, r) => s.addAssign(bones.element(b.add(r)).mul(much[c]))); }
     const turned = (p: Vec3, w: number) => vec3(...(sum.map((s) => dot(s, vec4(p, w))) as [Float, Float, Float])) as Vec3;
-    const out = normalize(turned(signed(look.z).xyz as Vec3, 0)).toVar(), rest = turned(signed(look.w).xyz.mul(1.27) as Vec3, 0).div(own.w).toVar(), long = spot.w.mul(own.w), base = turned(spot.xyz as Vec3, 1).sub(out.mul(long).mul(0.3)).toVar();
+    const out = normalize(turned(signed(look.z).xyz as Vec3, 0)).toVar(), rest = turned(signed(look.w).xyz.mul(1.27) as Vec3, 0).div(own.w).toVar(), long = spot.w.mul(own.w), base = turned(spot.xyz as Vec3, 1).sub(out.mul(long).mul(signed(look.z).w.div(3))).toVar();
     const wrap = wraps.element(me.mul(2)).toVar(), beside = base.sub(wrap.xyz).toVar(), pressed = wrap.w.mul(1.2).sub(dot(beside, wraps.element(me.mul(2).add(1)).xyz).abs()).div(0.03).clamp(0, 1).mul(smoothstep(0.42, 0.36, length(beside)));
     // Above the windscreen the air tears at the fur, in waves that run over the back.
     const push = feel.element(me).toVar(), high = smoothstep(0.75, 1.5, base.y), wild = fract(float(lock).mul(0.618)).toVar(), run = time.mul(17).add(base.y.mul(9)).add(base.z.mul(6)).add(wild.mul(1.8));
@@ -274,9 +281,9 @@ function make(coat: Coat) {
   })();
   // From close by a lock shows the hairs that it is made of.
   const side = vMore.x, footprint = fwidth(side), far = smoothstep(0.25, 1.1, footprint), strands = sin(side.mul(7.5).add(vMore.z.mul(40))).mul(0.17).mul(far.oneMinus()).mul(fine.oneMinus()).add(1), up = vMore.y, wild = vMore.z, damp = vMore.w;
-  // Little light gets down to the roots, and between the clumps it is darker than on them. No two locks are quite alike.
-  const depth = smoothstep(0, 0.85, up).mul(0.36).add(0.64), gap = vCoat.w.mul(up.mul(0.5).oneMinus()).mul(0.2).oneMinus(), hairs = wild.mul(0.06).add(0.97);
-  m.colorNode = vCoat.xyz.mul(depth.mul(gap).mul(hairs).mul(strands)).mul(mix(vec3(1), vec3(0.6, 0.57, 0.52), damp));
+  // Little light gets down to the roots, and between the clumps it is darker than on them. Wet hair lies flat and lets light through, so its roots are hardly darker. No two locks are quite alike.
+  const depth = mix(smoothstep(0, 0.85, up).mul(0.36).add(0.64), 0.88, damp.mul(0.8)), gap = vCoat.w.mul(up.mul(0.5).oneMinus()).mul(0.2).oneMinus(), hairs = wild.mul(0.06).add(0.97);
+  m.colorNode = vCoat.xyz.mul(depth.mul(gap).mul(hairs).mul(strands)).mul(mix(vec3(1), vec3(...SOAKED), damp));
   m.roughnessNode = mix(float(0.92), 0.5, damp);
   m.model = () => new Hair(vWay, smoothstep(0.25, 1, up).mul(damp.mul(0.6).oneMinus()) as Float, damp as Float, vGuard, far as Float);
   return { kernel: computeKernel(kernel, [GROUP]) as ComputeNode, material: m as Material, rows, parts, feels, scarves, histories, capsules, elapsed, time };
@@ -285,12 +292,17 @@ function make(coat: Coat) {
 let shared: (ReturnType<typeof make> & Coat) | null = null;
 const skins = new Map<string, Material>(), belows = new WeakMap<BufferGeometry, BufferGeometry>(), taken: (Fur | null)[] = Array.from({ length: BEARS }, () => null);
 
+/** What water does to the colour of hair, and of the skin that shows between its locks: both, or the wet locks would lie on dry skin as dark dots. */
+const SOAKED = [0.7, 0.68, 0.635] as const;
+/** How wet the skin is, and up to which height of the model. */
+const soaked = uniform(new Vector4()).onObjectUpdate((({ object }: { object: Object3D }) => object.userData.soaked as Vector4) as never) as unknown as Vec4;
 /** The skin below the fur: a little thinner, as the model is as wide as the fur should be, and in the shade of the hair. */
 function under(from: MeshStandardMaterial): Material {
   let m = skins.get(from.uuid) as MeshStandardNodeMaterial | undefined; if (m) return m;
   m = new Under({ map: from.map, normalMap: from.normalMap, aoMap: from.aoMap, roughnessMap: from.roughnessMap, metalnessMap: from.metalnessMap, roughness: from.roughness, metalness: from.metalness }); m.name = 'bear below its fur'; m.envMapIntensity = 0.7;
-  const thick = attribute<'float'>('thick', 'float'), v = varying(smoothstep(0.004, 0.02, thick)); m.positionNode = positionLocal.sub(normalLocal.mul(thick).mul(0.42));
-  m.colorNode = texture(from.map!).rgb.mul(mix(vec3(1), vec3(0.78, 0.71, 0.6), v)); skins.set(from.uuid, m); return m;
+  const thick = attribute<'float'>('thick', 'float'), v = varying(smoothstep(0.004, 0.02, thick)); m.positionNode = positionLocal.sub(normalLocal.mul(thick).mul(SUNK));
+  const damp = varying(soaked.x.mul(smoothstep(soaked.y.sub(0.05), soaked.y.add(0.06), positionGeometry.y).oneMinus())).clamp(0, 1).mul(v);
+  m.colorNode = texture(from.map!).rgb.mul(mix(vec3(1), mix(vec3(0.78, 0.71, 0.6), vec3(0.93, 0.89, 0.82), damp), v)).mul(mix(vec3(1), vec3(...SOAKED), damp)); skins.set(from.uuid, m); return m;
 }
 
 /** The fur of one bear. `root` is what the model stands in. */
@@ -304,12 +316,13 @@ export class Fur {
   private readonly history = new FurLockHistory();
   private bodyContact: BearBody | null = null;
   private coatWeather: { line: number; snow: number } | null = null;
+  private readonly soaked = new Vector4();
   /** Optional shared coat state, in authored model coordinates. No gameplay writes. */
   setCoatWeather(wet: number, line: number, snow: number) {
     if (![wet, line, snow].every(Number.isFinite)) return;
     this.wet = Math.max(0, Math.min(1, wet));
     const state = this.coatWeather ??= { line: 0, snow: 0 };
-    state.line = line; state.snow = Math.max(0, Math.min(1, snow));
+    state.line = line; this.soaked.set(this.wet, line, 0, 0); state.snow = Math.max(0, Math.min(1, snow));
   }
   private readonly was = new Vector3(); private readonly speed = new Vector3(); private readonly push = new Vector3(); private wind = 0; private fresh = true;
 
@@ -325,6 +338,7 @@ export class Fur {
     const bare = under(skin.material as MeshStandardMaterial);
     if (beside) { const o = this.below = new SkinnedMesh(below, bare); o.name = 'bare'; o.bind(skin.skeleton, skin.bindMatrix); o.frustumCulled = false; o.receiveShadow = true; skin.parent!.add(o); }
     else { skin.geometry = below; skin.material = bare; }
+    (this.below ?? skin).userData.soaked = this.soaked;
   }
 
   /** What the fur feels: the wind of the ride, and every push that the boat gets. */

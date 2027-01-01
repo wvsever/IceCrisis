@@ -11,7 +11,7 @@
       "source": "3d-factory/manifest.json",
       "revisions": [
         {
-          "revision": "9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad",
+          "revision": "a37faa2157e864e803c5b20ed649608fce01a02c0e9d9117cca39d4fda204bfc",
           "stage": "DEV",
           "ownerApproved": true,
           "licence": "Original procedural work of this repository",
@@ -21,14 +21,14 @@
             {
               "role": "model",
               "path": "games/arctic-leap/game/public/models/polar-bear-cub.glb",
-              "bytes": 6094416,
-              "sha256": "d86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a"
+              "bytes": 6105824,
+              "sha256": "742c254bd1bfdb8fb9ce1d015fff60b639aed3cff960023cd464738bc242ccac"
             },
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/polar-bear-cub.levels",
-              "bytes": 650280,
-              "sha256": "8757b2dd72bec3be34c850fe2c83b1149ec3912a271f44fdaa417aa4432ee0db"
+              "bytes": 651560,
+              "sha256": "103fef9c8513f3db5f7839a5d20fd930226a3f74e5276c3f3cd6a47aa9b5de15"
             }
           ],
           "consumers": [
@@ -199,7 +199,7 @@
         {
           "revision": "4bc508f18f88140e23a5504a276242234983066379bec1a6ae740cd05c0ca672",
           "stage": "DEV",
-          "ownerApproved": false,
+          "ownerApproved": true,
           "licence": "Proprietary - IceCrisis project",
           "source": "3d-factory/development/assets/polar-bear-cub/4bc508f18f88140e23a5504a276242234983066379bec1a6ae740cd05c0ca672/descriptor.json",
           "levels": "index-lists",

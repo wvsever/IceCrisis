@@ -306,3 +306,23 @@ class RigExtensionTests(unittest.TestCase):
         self.frame['bearProvenance']['instance']['rig']['shellSkeleton'] = 9
         with self.assertRaisesRegex(ValueError, 'coat binding'):
             verify_rig_extension(self.frame, self.projection, 0, 'coat')
+    def engine_coat(self, **coat):
+        self.frame['bearProvenance'].update(wears='engine', coat=dict(dict(shellLayers=0, locks=51200), **coat))
+        self.frame['bearProvenance']['instance'].update(shell=None)
+        self.frame['bearProvenance']['instance']['rig']['shellSkeleton'] = None
+    def test_engine_coat(self):
+        self.engine_coat()
+        verify_rig_extension(self.frame, self.projection, 0, 'coat')
+    def test_engine_coat_that_is_not_drawn(self):
+        self.engine_coat(locks=0)
+        with self.assertRaisesRegex(ValueError, 'engine coat'):
+            verify_rig_extension(self.frame, self.projection, 0, 'coat')
+    def test_engine_coat_with_a_shell_binding(self):
+        self.engine_coat()
+        self.frame['bearProvenance']['instance']['rig']['shellSkeleton'] = 0
+        with self.assertRaisesRegex(ValueError, 'coat binding'):
+            verify_rig_extension(self.frame, self.projection, 0, 'coat')
+    def test_missing_shell_without_engine_coat(self):
+        self.frame['bearProvenance']['instance']['rig']['shellSkeleton'] = None
+        with self.assertRaisesRegex(ValueError, 'coat binding'):
+            verify_rig_extension(self.frame, self.projection, 0, 'coat')

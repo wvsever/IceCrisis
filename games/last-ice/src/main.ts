@@ -9,6 +9,7 @@ import { DT, Game, LEVELS, REST, type Event, type Input, type Save } from './sim
 import type { V3 } from './sim/solid';
 import { loadModels, type Models } from './view/assets';
 import { BearView } from './view/bear';
+import { combLocks } from './view/bear-locks';
 import { Follow } from './view/camera';
 import { Effects } from './view/effects';
 import { Pipeline } from './view/light-pipeline';
@@ -85,6 +86,7 @@ function build(far: Fjord | null, save?: Save, level = save?.level ?? 1) {
   world = new World(game, models, renderer, far);
   effects = new Effects(world.ice, renderer); world.scene.add(effects.group);
   bear ??= new BearView(models.bear.scene, models.bear.animations);
+  if (!stored.low) bear.grow(renderer);
   world.scene.add(bear.root);
   prints = new Prints(); pipeline = new Pipeline(renderer, world.scene, follow.camera, stored.low ?? false, debug);
   resize();
@@ -177,7 +179,7 @@ function labels() {
 $('sound').addEventListener('click', mute);
 $('quality').addEventListener('click', () => { store({ low: !stored.low }); LITE.value = stored.low ? 1 : 0; labels(); if (!pipeline) return;
   // Other programs draw the other quality, so they are prepared as for a new level.
-  const word = start.textContent; pipeline.set(stored.low ?? false); resize(); void prepared().then((yes) => { if (yes) { start.textContent = word; $('quality').focus(); } }); });
+  const word = start.textContent; if (!stored.low) bear.grow(renderer); pipeline.set(stored.low ?? false); resize(); void prepared().then((yes) => { if (yes) { start.textContent = word; $('quality').focus(); } }); });
 
 // ---- Words on the screen ----
 let lineLeft = 0;
@@ -312,6 +314,8 @@ function draw(dt: number) {
   sound.place(zone?.sky ?? 1, game.powerOff ? 0 : ({ 'Pump Station Nine': 1, 'The Engine Room': 1.2, 'The Shaft': 0.7, 'The Cargo Hold': 0.5, 'The Bridge': 0.3, 'The Deck': 0.3 }[game.zone] ?? 0), wet, Math.abs(game.blowing()) * (game.zone === 'The Deck' ? 1 : 0));
   if (ending < 0) { fade.className = ''; fade.style.opacity = String(game.mode === 'dead' ? Math.min(1, Math.max(0, game.modeTime - 0.45) * 2) : Math.max(0, Number(fade.style.opacity || 0) - dt * 1.8)); }
   show();
+  // Her hair follows once everything is in its place, and before its shadow falls.
+  const combed = live ? dt : 0.016, plain = stored.low ?? false; bear.comb(combed, plain); world.locks?.update(0, combed, plain); combLocks(renderer, follow.camera, clock, combed, [bear.locks, world.locks]);
   world.shade(follow.camera); if (!stored.low) prints.draw(renderer, clock, shown);
   pipeline.haze = world.haze; pipeline.render(dt, clock); frames++;
 }
