@@ -69,7 +69,8 @@ def signed_volume(p, tri):
 
 
 def creases(mesh, count, keep, degrees=40.0):
-    """Give broken rock its edges: where the faces round a vertex turn by more than ``degrees``, they get normals of their own.
+    """Give broken rock its edges: where the faces round a vertex turn by more than ``degrees`` (one angle, or one for each
+    vertex), they get normals of their own.
 
     Works on the first ``count`` vertices.  Vertices on the rim of the mesh and those marked in ``keep`` stay single, so
     neighbouring tiles still share them to the last bit.  No position changes, so surfaces stay closed.
@@ -86,10 +87,10 @@ def creases(mesh, count, keep, degrees=40.0):
     own, f = v[corner], corner // 3
     first = np.flatnonzero(np.r_[True, own[1:] != own[:-1]]); size = np.diff(np.r_[first, len(own)])
     start, size = np.repeat(first, size), np.repeat(size, size)
-    total, sharp, limit = np.zeros((len(corner), 3)), np.zeros(len(corner), bool), np.cos(np.radians(degrees))
+    total, sharp, limit = np.zeros((len(corner), 3)), np.zeros(len(corner), bool), np.cos(np.radians(np.broadcast_to(degrees, W)))[own]
     for k in range(int(size.max())):                                    # every face round the vertex of each corner
         i = np.flatnonzero(size > k); g = f[start[i] + k]
-        near = (flat[f[i]] * flat[g]).sum(1) > limit
+        near = (flat[f[i]] * flat[g]).sum(1) > limit[i]
         total[i[near]] += face[g[near]]; sharp[i[~near]] = True
     split = np.zeros(W, bool); split[own[sharp]] = True
     i = np.flatnonzero(split[own])

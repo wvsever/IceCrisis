@@ -282,8 +282,8 @@ def _carve(p, seed, tick, h, relief, talus, ice, west, q):
     tick("terrain.cliffs")
     # -- 7. gullies and bedding -------------------------------------------------
     n4 = s4
-    talus, ice, west, q = (refine(a.astype(F), n4) for a in (talus, ice, west, q))
-    talus, ice = np.clip(talus, 0, 1) * (1 - scree) + scree, np.maximum(ice, 0)
+    talus, (ice, west, q) = scree, (refine(a.astype(F), n4) for a in (ice, west, q))
+    ice = np.maximum(ice, 0)
     d = SIZE / n4; x, z = _axes(n4)
     hs = blur(h, max(1, int(40 / d)))
     gx, gz = grad(hs, d); slope = np.sqrt(gx * gx + gz * gz)
@@ -319,6 +319,7 @@ def _carve(p, seed, tick, h, relief, talus, ice, west, q):
     # small faults throw the beds up or down by a few metres to tens of metres, so no ledge runs the whole wall
     throw, _, _ = facets(X / 520 + F(.35) * perlin(X / 210, Z / 210, seed + 59), Z / 330, seed + 60)
     sk = sk + 26 * throw
+    fk = free.ravel()[k]; lk = np.maximum(lk, F(.5) * fk)
     lk = lk * (1 - F(.85) * np.clip(chute.ravel()[k], 0, 1))
     off = (np.interp(sk, t1, g1).astype(F) - sk) * F(1.25)
     phase = np.interp(sk, t2, g2 - t2).astype(F)
@@ -326,7 +327,7 @@ def _carve(p, seed, tick, h, relief, talus, ice, west, q):
     # each bed swells, thins and pinches out along strike
     unit_ = np.searchsorted(t1[::2], sk).astype(F)
     own = perlin(X / 640 + unit_ * F(1.73), Z / 640 + unit_ * F(4.31), seed + 58)
-    dh = off * (1 - F(.3) * (1 - wk)) * lk * np.clip(F(.74) + own * F(2.4), 0, 1.15)
+    dh = off * (1 - F(.3) * (1 - wk) * (1 - fk)) * lk * np.clip(F(.74) + own * F(2.4), 0, 1.15)
     block = np.zeros_like(sk)
     if n > 400:
         # masonry: every bed breaks along its own joints, so blocks step at bedding planes
@@ -336,7 +337,7 @@ def _carve(p, seed, tick, h, relief, talus, ice, west, q):
         o1, t1_, g1_ = joints(U / 62 + b1 * F(.37), V / 44 + b1 * F(.71), seed + 55)
         o2, t2_, g2_ = joints(U / 23 + b2 * F(.43), V / 17 + b2 * F(.13), seed + 56)
         fresh = 11 * o1 + 9 * t1_ + 5.5 * o2 + 5 * t2_ - 4.0 * smoothstep(.07, 0, g1_) - 2 * smoothstep(.1, 0, g2_)
-        fk = free.ravel()[k]; old = np.flatnonzero(fk < 1)      # shores in use keep the blocks they were built on
+        old = np.flatnonzero(fk < 1)      # shores in use keep the blocks they were built on
         o1, t1_, g1_ = facets(X[old] / 46 + b1[old] * F(3.37), Z[old] / 46 + b1[old] * F(5.71), seed + 55)
         o2, t2_, g2_ = facets(X[old] / 19 + b2[old] * F(2.93), Z[old] / 19 + b2[old] * F(7.13), seed + 56)
         was = 6.5 * o1 + 11 * t1_ + 3.0 * o2 + 5 * t2_ \
@@ -428,18 +429,27 @@ def _cliffs(h, talus, ice, west, q, s3, s4, seed):
     ice = 1 - smoothstep(2, 20, ice)
     h, talus, west, free, ice = (refine(a.astype(F), s4) for a in (h, talus, west, free, ice))
     free = np.where(free < .01, 0, np.clip(free, 0, 1)).astype(F); d = SIZE / s4; x, z = _axes(s4)
+    # coves and headlands: the lower wall steps back and forth along the shore, in broad bays cut by narrow clefts
+    side = np.sign(x - centreline(z).astype(F)); bay = perlin(x / 420, z / 210, seed + 94) + side * F(.1)
+    cleft = smoothstep(.16, 0, np.abs(perlin(x / 300 + F(4.7) * side, z / 105, seed + 95)))
+    back = F(20) + 62 * bay + 34 * cleft + 20 * perlin(x / 60, z / 48, seed + 96)
+    back = np.clip(back, -22, 95) * smoothstep(.35, 1, free) * smoothstep(430, 130, h) * smoothstep(-60, -5, h)
+    h, talus = (sample(a, (z - F(Z0)) / F(d), (x - side * back - F(X0)) / F(d)).astype(F) for a in (h, talus))
+    # scree gathers below the chutes; between them the wall itself comes down to the sea instead of a smooth apron all along it
+    heap = smoothstep(.22, .42, perlin(x / 190, z / 190, seed + 91) + F(.5) * perlin(x / 70, z / 70, seed + 92))
+    talus = np.clip(talus, 0, 1) * (1 - free * (1 - heap) * smoothstep(260, 140, h))
     gx, gz = grad(blur(h, max(1, int(24 / d))), d); wall = smoothstep(.42, .85, np.sqrt(gx * gx + gz * gz)) * ice * (1 - np.clip(talus, 0, 1)) * smoothstep(-30, 4, h)
     dip = _dip(s4, s3, seed).astype(F).ravel()
     edges, _ = _bed_table(seed + 52, -900, 2600, 24, 74, .84)
     joint, _, _ = facets(x / 90 + F(.3) * perlin(x / 60, z / 60, seed + 80), z / 70, seed + 81)
     dip = dip + 9 * joint.ravel()                              # blocks slip along joints, so no ledge runs on for ever
-    hard = (2.7 + .9 * west + 1.0 * joint + .6 * perlin(x / 240, z / 240, seed + 82)).astype(F).ravel()
-    soft = (1.15 - .4 * west + .3 * perlin(x / 300, z / 300, seed + 83)).astype(F).ravel()
+    hard = (3.1 + .5 * west + 1.0 * joint + .6 * perlin(x / 240, z / 240, seed + 82)).astype(F).ravel()
+    soft = (.9 - .15 * west + .3 * perlin(x / 300, z / 300, seed + 83)).astype(F).ravel()
 
     def limit(cells, foot):
         bed = np.searchsorted(edges, foot + dip[cells]) & 1     # odd: inside a hard bed
         return np.where(bed, hard[cells], soft[cells])
-    rough = h + wall * free * (26 * perlin(x / 230, z / 230, seed + 87) + 16 * fbm(x / 80, z / 80, seed + 84, 3) + 6 * joint)
+    rough = h + wall * free * ((26 + 14 * (1 - west)) * perlin(x / 230, z / 230, seed + 87) + 16 * fbm(x / 80, z / 80, seed + 84, 3) + 6 * joint)
     k = np.exp(.9 * fbm(x / 180, z / 180, seed + 85, 2)).astype(F)
     new, dr = er.stream_power(rough, h < 2, d, 4, .07, smax=limit, fill_every=2, kmap=k,
                               rng=np.random.Generator(np.random.PCG64(seed + 86)))
@@ -454,7 +464,7 @@ def _cliffs(h, talus, ice, west, q, s3, s4, seed):
     cone = er.cones(np.where(apex, top, F(-1e6)).astype(F), .78, d, int(140 / d))
     cone = np.minimum(cone, np.where(dax < 390, F(-9), (dax - 390) * F(.8) - 9))
     scree = smoothstep(.5, 5, cone - h) * free
-    return (h + (smax(h, cone.astype(F), 2) - h) * free).astype(F), scree.astype(F), free
+    return (h + (smax(h, cone.astype(F), 2) - h) * free).astype(F), np.maximum(scree, talus).astype(F), free
 
 
 def above_n(h):
@@ -530,7 +540,11 @@ def snow_map(t, x, z, talus, ice, rill, seed):
     p += F(.42) * smoothstep(1.15, .6, wide)                   # gentle ground keeps what falls on it
     p += F(.62) * smoothstep(1.45, .7, fine) * smoothstep(.8, 1.5, wide) * (F(.3) + high)      # single ledges on a face
     p += fill(np.where(broad < 0, F(.22), F(.50)) * broad) + F(.26) * np.clip(fill(shelter) - F(.05), -.5, .9)
-    p += F(.42) * np.clip(fill(np.log1p(flow)) - F(1.05), 0, 2.4) * smoothstep(3.4, 1.6, wide)
+    foot = smoothstep(330, 90, h + 90 * patch) * smoothstep(.5, .8, wide)                 # what slid to the foot melts first: thin, patchy, never one sharp tongue
+    p += (F(.42) - F(.2) * foot) * np.clip(fill(np.log1p(flow)) - F(1.05), 0, 2.4) * smoothstep(3.4, 1.6, wide)
+    step = np.clip((blur(h, max(1, round(9 / d)), 1) - h) / F(4), -1, 1)       # the inner corner of a step fills, its edge is blown clean
+    p += F(.55) * step * smoothstep(.5, 1.0, wide) * (1 - F(.35) * foot)
+    p += F(.35) * foot * refine(fbm(*[a / 26 for a in _axes(m)], seed + 93, 3, .65), n)
     p += F(.30) * np.clip((blur(h, 2, 1) - h) / F(3.5), -1, 1) * smoothstep(.6, 1.2, wide)      # rock ribs stand clear
     p -= F(.26) * rill * smoothstep(.7, 1.3, wide)             # thin streaks where rills run down a face
     low = smoothstep(420, 120, h + 200 * patch + 30 * grain)

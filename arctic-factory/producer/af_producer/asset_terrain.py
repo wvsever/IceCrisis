@@ -36,10 +36,10 @@ def _terrain_weight(t, ice_x):
     c = np.arange(t.n + 1) * t.d
     x, z = (c + X0)[None], (c + Z0)[:, None]
     ax = np.abs(x - centreline(z)).astype(F)
-    w = 1 + 3.2 * smoothstep(900, 3600, ax) + .8 * smoothstep(-5000, -9500, z)
+    w = 1 + 4.2 * smoothstep(900, 3000, ax) + .8 * smoothstep(-5000, -9500, z)
     w = w * (1 + 3 * (1 - smoothstep(.02, .5, _visibility(t))))
     w = w * (1 + .8 * smoothstep(260, 750, t.h))              # detail goes where a boat or a bear gets close
-    w = w * np.where(np.abs(t.h) < 45, .8, 1)
+    w = w * (1 - .4 * smoothstep(1100, 800, ax) * smoothstep(330, 200, t.h))      # the lower walls, 50 to 300 m from a boat
     w = np.where(t.h < -10, 9, w)
     under = (z < TERMINUS_Z - 150) & (t.h < gl.surface_height(TERMINUS_Z - z) - 60)
     return np.where(under & (ax < 1500), 14, w).astype(F)
@@ -130,7 +130,8 @@ def add_shore(t, levels, points, profile, seed, workers=1):
         c.extras["geometricErrorMetres"] = round(e if whole else max(e, c.extras["geometricErrorMetres"]), 4)
     for k, level in enumerate(levels):                        # worn rock at the landings and boulders stay round
         for m in level:
-            creases(m, before[m.name] if k == 0 else len(m.positions), shore.distance(m.positions) < sh.REACH + 25, (40, 50, 60)[k])
+            p = m.positions; away = smoothstep(900, 1600, np.abs(p[:, 0] - centreline(p[:, 2]).astype(F)))
+            creases(m, before[m.name] if k == 0 else len(p), shore.distance(p) < sh.REACH + 25, (40, 50, 60)[k] + 25 * away)
     return {"targetEdgeMetres": edge, "reachMetres": sh.REACH, "refinedParts": sorted(p.split("/")[1] for p in changed),
             "boulders": kept, "note": "heightAt and the anchors describe the ground without boulders or this relief, which moves it by up to about 3 m."}
 
