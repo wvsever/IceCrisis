@@ -11,6 +11,8 @@ from .houses_snow import FLOWN, SNOW
 
 NEEDLE, BARK = (.35, .43, .295), (.40, .35, .31)                          # the texture of foliage takes two thirds of the light away
 UP = np.array([0, 1.0, 0])
+# Preserve the existing strict per-tree LOD0 regression ceiling.
+LOD0_TRIANGLE_LIMIT = 110_000
 
 
 def _unit(v):
@@ -22,7 +24,7 @@ def thin(p, normal):
     n = _unit(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])); return n * np.where(np.einsum("ij,ij->i", n, normal) < 0, -.001, .001)[:, None]
 
 
-def _shoot_planes(root, tip, width, normal, tone, extra):
+def _shoot_planes(root, tip, width, normal, tone, extra, triangle_budget=None):
     """Stable orthogonal shoot frames and a bounded second plane for selected close shoots."""
     root, tip, width, normal, tone = map(np.asarray, (root, tip, width, normal, tone))
     valid = (np.linalg.norm(tip - root, axis=1) > 1e-6) & (width > 0)
@@ -37,6 +39,15 @@ def _shoot_planes(root, tip, width, normal, tone, extra):
     if extra:
         # Keep at most one extra plane per four shoots. No coarse-LOD growth.
         select = (np.arange(len(root)) % 4 == 0) & (np.linalg.norm(tip - root, axis=1) > .08) & (width > .016)
+        if triangle_budget is not None:
+            # Both sides of each original or crossed triangular shoot cost two faces.
+            # Keep all original shoots; spend only the remaining budget on crossed planes.
+            eligible = np.flatnonzero(select)
+            count = min(len(eligible), max(0, triangle_budget // 2 - len(root)))
+            if count < len(eligible):
+                select[:] = False
+                if count:
+                    select[eligible[np.arange(count) * len(eligible) // count]] = True
         if select.any():
             cross = _unit(np.cross(axis[select], normal[select]))
             root = np.concatenate([root, root[select]])
@@ -47,9 +58,9 @@ def _shoot_planes(root, tip, width, normal, tone, extra):
     return root, tip, width, normal, tone
 
 
-def _leaves(k, root, tip, width, normal, tone, kite, tint=NEEDLE, snow=1.0):
+def _leaves(k, root, tip, width, normal, tone, kite, tint=NEEDLE, snow=1.0, triangle_budget=None):
     """Shoots seen from both sides: a triangle each, or a kite that is widest at 0.4 of its length."""
-    root, tip, width, normal, tone = _shoot_planes(root, tip, width, normal, tone, k.detail == 0 and not kite)
+    root, tip, width, normal, tone = _shoot_planes(root, tip, width, normal, tone, k.detail == 0 and not kite, triangle_budget)
     m = len(root)
     if not m:
         return
@@ -92,6 +103,7 @@ def _cushions(k, along, side, L, half, r, d, fine):
 
 def spruce_tree(k, tall, reach, key="tree", load=1.0):
     """`reach`: its widest bough in metres. `load`: how much snow lies on it, from 0 to 1."""
+    first_chunk = len(k.chunks)
     d = k.detail; r = np.random.RandomState(zlib.crc32(f"{k.seed}|{k.name}|{key}".encode())); z = r.rand(40)
     step = .22 + .0150 * tall; whorls = int(np.clip(tall * .93 / step, 7, 36)); bow = (z[:2] - .5) * tall * .035
     stem = lambda y: np.stack([bow[0] * np.sin(np.pi * y / tall), y, bow[1] * np.sin(np.pi * y / tall * .9)], -1)
@@ -148,4 +160,7 @@ def spruce_tree(k, tall, reach, key="tree", load=1.0):
             for way in (-.55, .55):
                 roots.append(along(.02)[None]); tips.append((along(1.0) + side * way * L * .45 - UP * .05 * L)[None]); widths.append(np.full(1, L * .42 + .08)); normals.append(_unit((UP * .7 + out * .6)[None])); tones.append(np.full(1, .95 * deep + .2))
         end = along(np.array((.72, 1.03))); roots.append(end[:1]); tips.append(end[1:]); widths.append(np.full(1, .05 + .05 * L * d)); normals.append(_unit((UP + out * .3)[None])); tones.append(np.full(1, 1.3))
-    _leaves(k, *(np.concatenate(x) for x in (roots, tips, widths, normals, tones)), kite=d > 0, snow=.9 * load)
+    # Count this tree only: a Kit can contain several independently placed trees.
+    remaining = LOD0_TRIANGLE_LIMIT - 1 - sum(len(c[6]) for c in k.chunks[first_chunk:]) if d == 0 else None
+    _leaves(k, *(np.concatenate(x) for x in (roots, tips, widths, normals, tones)),
+            kite=d > 0, snow=.9 * load, triangle_budget=remaining)

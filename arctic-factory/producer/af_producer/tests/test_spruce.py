@@ -45,6 +45,14 @@ class SpruceShootsTest(unittest.TestCase):
             count = sum(len(c[6]) for c in k.chunks)
             self.assertEqual(count, 30 if detail == 0 else 48)
 
+    def test_crossed_planes_respect_remaining_triangle_budget(self):
+        for budget, expected in ((30, 30), (29, 28), (26, 26), (24, 24), (10, 24)):
+            with self.subTest(budget=budget):
+                k = Kit(11, 0, "spruce")
+                _leaves(k, self.root, self.tip, self.width, self.normal, self.tone,
+                        kite=False, triangle_budget=budget)
+                self.assertEqual(sum(len(c[6]) for c in k.chunks), expected)
+
     def test_zero_length_shoot_is_ignored(self):
         k = Kit(11, 0, "spruce")
         _leaves(k, self.root[:1], self.root[:1], self.width[:1],
