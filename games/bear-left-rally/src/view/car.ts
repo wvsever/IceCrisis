@@ -100,8 +100,10 @@ export type Shown = Pick<Car, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'stee
 export class CarView {
   readonly root = new Group(); private readonly body = new Group(); private readonly wheels: ReturnType<typeof wheel>[] = []; private readonly angle = [0, 0, 0, 0]; readonly lamps: SpotLight[] = [];
   /** What presses on the snow now. */ readonly contacts: Contact[] = [0, 1, 2, 3].map(() => ({ kind: 'track', x: 0, y: 0, z: 0, half: 0.1, press: 0 }));
-  private readonly tail: MeshStandardMaterial;
-  constructor() {
+  private readonly tail: MeshStandardMaterial; private pale: MeshStandardNodeMaterial | null = null;
+  /** How clearly a ghost is seen, 0 to 1. */ set clear(v: number) { if (this.pale) { this.pale.opacity = 0.42 * v; this.root.visible = v > 0.02; } }
+  /** `ghost`: one pale colour that can be seen through, without lamps or shadows. */
+  constructor(ghost = false) {
     const m = materials(), { root, body } = this; this.tail = m.tail; root.add(body); root.rotation.order = 'YXZ'; body.position.y = -SPEC.high;
     const add = (g: BufferGeometry, by: Material) => { const o = new Mesh(g, by); o.castShadow = o.receiveShadow = true; body.add(o); return o; };
     for (const g of shell()) add(g, m.paint); const { glass, roof } = cabin(); add(glass, m.glass); add(roof, m.paint);
@@ -129,12 +131,13 @@ export class CarView {
     const sign = (t: CanvasTexture, w: number, h: number, x: number, y: number, z: number, ry: number, rx = 0) => { const o = new Mesh(new PlaneGeometry(w, h), new MeshStandardMaterial({ map: t, roughness: 0.5, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 })); o.rotation.order = 'YXZ'; o.rotation.set(rx, ry, 0); o.position.set(x, y, z); o.receiveShadow = true; body.add(o); };
     const seven = plate('7', '#0d3348', '#f5f7f8'); for (const s of [-1, 1]) sign(seven, 0.4, 0.4, s * 0.866, 0.69, 0.12, s * Math.PI / 2); sign(plate('BEAR 7', '#0d3348', '#f5f7f8', 512, 128, false), 0.5, 0.11, 0, 0.44, -1.965, Math.PI);
     for (let n = 0; n < 4; n++) { const w = wheel(m); root.add(w.root); this.wheels.push(w); }
-    for (const s of [-1, 1]) { const l = new SpotLight(0xfff0d6, 0, 150, 0.42, 0.7, 1.4); l.position.set(s * 0.4, 0.9 - SPEC.high, 1.9); l.target.position.set(s * 1.2, -1.2, 26); root.add(l, l.target); this.lamps.push(l); }
+    if (ghost) { const pale = this.pale = new MeshStandardNodeMaterial({ color: 0x9fd4ee, emissive: 0x2c5f7c, roughness: 0.4, transparent: true, opacity: 0.4 }); pale.name = 'Ghost'; root.traverse((o) => { if (o instanceof Mesh) { o.material = pale; o.castShadow = o.receiveShadow = false; o.renderOrder = 8; } }); }
+    else for (const s of [-1, 1]) { const l = new SpotLight(0xfff0d6, 0, 150, 0.42, 0.7, 1.4); l.position.set(s * 0.4, 0.9 - SPEC.high, 1.9); l.target.position.set(s * 1.2, -1.2, 26); root.add(l, l.target); this.lamps.push(l); }
   }
   /** `lights`: how much the lamps are needed, 0 to 1. */
   update(at: Shown, car: Car, seconds: number, brakes: boolean, lights: number) {
     const { root } = this; root.position.set(at.x, at.y, at.z); root.rotation.set(-at.pitch, at.yaw, at.roll);
-    this.tail.emissiveIntensity = brakes ? 3.5 : 0.25 + lights * 0.6; for (const l of this.lamps) l.intensity = lights * 230;
+    if (!this.pale) this.tail.emissiveIntensity = brakes ? 3.5 : 0.25 + lights * 0.6; for (const l of this.lamps) l.intensity = lights * 230;
     this.wheels.forEach((w, n) => {
       const left = n % 2 === 0, fore = n < 2, c = car.wheels[n]!; this.angle[n] = (this.angle[n]! + c.spin * seconds) % (Math.PI * 2);
       w.root.position.set((left ? 1 : -1) * SPEC.side, -SPEC.high + R + at.press[n]!, fore ? SPEC.front : -SPEC.rear); w.root.rotation.y = fore ? -at.steer : 0; w.turns.rotation.x = this.angle[n]!;
