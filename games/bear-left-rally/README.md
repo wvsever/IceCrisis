@@ -69,6 +69,7 @@ A new stage is one entry in `src/sim/courses.ts`: the points of its road, its ri
 | What stands beside the road, one list for the rules and the picture, and hitting it | `src/sim/solid.ts` |
 | A driver for the menu and the checks | `src/sim/driver.ts` |
 | The shape of the car and of the bear that drives it, which the [3D Factory](../../3d-factory/README.md) makes: `rally-car`, pinned in `models.ts` | `3d-factory/producer/rally_car.py` |
+| Dents, scratches, loose bumpers and broken lamps after a blow: only looks, the rules keep their own account | `src/view/dents.ts` |
 | The coat of the driver, drawn from closer than 4.5 m only | `src/view/hair.ts` |
 | Its colours, dirt, snow and lamps, the roadside, the world | `src/view/` |
 
