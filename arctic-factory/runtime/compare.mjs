@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { launch } from './tools/browser.mjs';
+import { compareInputs, mayComparePixels } from './review-match.mjs';
 import { decodePng, encodePng } from './tools/png.mjs';
 
 const COLUMNS = 16, ROWS = 9, GAIN = 4;
@@ -94,7 +95,7 @@ function sheet(review, earlier) {
   const figure = (title, src, marks = []) => `<figure><figcaption>${title}</figcaption>${src ? `<a href="${text(src)}"><img src="${text(src)}">${boxes(marks)}</a>` : '<p>no earlier picture</p>'}</figure>`;
   const rows = review.pictures.map(p => {
     const d = p.difference, kinds = Object.entries(Object.groupBy(p.suspects, s => s.kind)).map(([kind, list]) => `<b style="color:${COLOURS[kind]}">${kind} ${list.length}</b>`);
-    return `<section><h2>${text(p.case.replace(':', ', '))}, ${NAMES[p.renderer]}</h2><p>${d ? `${round(d.changedShare * 100, 1)}% of the points changed, mean difference ${d.mean} of 255` : ''} ${kinds.join(' ')}</p>
+    return `<section><h2>${text(p.case.replace(':', ', '))}, ${NAMES[p.renderer]}</h2><p>${d ? `${round(d.changedShare * 100, 1)}% of the points changed, mean difference ${d.mean} of 255` : ''} ${kinds.join(' ')}${p.comparisonInputs ? ` — ${text(p.comparisonInputs)}` : ''}</p>
 <div>${review.before ? figure('Before', p.before) : ''}${figure('After', p.image, p.suspects)}${review.before ? figure(`Difference, ${GAIN} times`, d?.picture) : ''}</div></section>`;
   });
   return `<!DOCTYPE html><meta charset="utf-8"><title>${text(review.scene)}</title><style>
@@ -110,7 +111,9 @@ export async function compare(out) {
   for (const p of review.pictures) {
     const after = decodePng(await readFile(join(out, p.image))), old = earlier?.pictures.find(q => q.renderer === p.renderer && q.case === p.case);
     Object.assign(p, suspects(after));
-    if (!old) continue;
+    p.comparisonInputs = compareInputs(review, earlier, p, old);
+    delete p.before; delete p.difference;
+    if (!mayComparePixels(p.comparisonInputs)) continue;
     const source = join(review.before, old.image), { picture, ...numbers } = difference(decodePng(await readFile(source)), after), name = join('difference', p.image.replace('/', '--'));
     await writeFile(join(out, name), encodePng(picture.width, picture.height, 3, picture.pixels));
     p.before = relative(out, source); p.difference = { ...numbers, picture: name };
