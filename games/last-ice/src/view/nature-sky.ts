@@ -1,11 +1,15 @@
 import { BackSide, CircleGeometry, Color, LinearFilter, Mesh, MeshBasicMaterial, RepeatWrapping, Scene, FogExp2, SphereGeometry, SRGBColorSpace, Vector3, Texture, type RenderTarget } from 'three';
 import { NodeMaterial, PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
 import { fog as fogOf } from 'three/tsl';
+import { aurora, type Aurora } from '../../../../arctic-engine/sky/aurora.ts';
+import { AURORA } from '../../../../arctic-engine/sky/states.ts';
 import { loadPicture } from './photos';
-import { abs, asin, atan, clamp, dot, exp, float, floor, Fn, fract, If, length, Loop, max, mix, normalize, positionGeometry, positionView, positionWorld, pow, reference, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4, type N } from './tsl';
+import { asin, atan, clamp, dot, exp, floor, Fn, fract, If, length, max, mix, normalize, positionGeometry, positionView, positionWorld, pow, reference, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4, type N } from './tsl';
 
 /** Where the sun and the moon stand in the pictures of the sky, from 0 to 1 around. */
 const SUN_AT = 0.611, MOON_AT = 0.6;
+/** The northern lights stand on the other side, over the glacier and over the ship: where both levels lead. */
+const FROM = new Vector3(0, 0, -1);
 /** Loaded once and kept for the next level. */
 const kept = new Map<string, Promise<Texture>>();
 function picture(name: string): Promise<Texture> {
@@ -35,10 +39,12 @@ export class Sky {
   };
   /** The light of the sky. It stays the same picture when it is drawn again, so that no shader has to change. */
   private readonly light: RenderTarget;
+  /** The northern lights of the engine, made once for both levels. */
+  private readonly veil: Aurora; private readonly renderer: WebGPURenderer;
   /** Done when the pictures are there or have failed. */
   readonly ready: Promise<void>;
   constructor(noise: Texture, sun: Vector3, night: number, renderer: WebGPURenderer, scene: Scene) {
-    const { u } = this, around = Math.atan2(sun.z, sun.x) / (Math.PI * 2) + 0.5;
+    this.renderer = renderer; this.veil = aurora(renderer, FROM, { ...AURORA, strength: 7 }); const { u } = this, around = Math.atan2(sun.z, sun.x) / (Math.PI * 2) + 0.5;
     u.noise.value = noise; u.sun.value.copy(sun); u.night.value = night; u.turnDay.value = SUN_AT - around; u.turnNight.value = MOON_AT - around;
     this.dome = new Mesh(new SphereGeometry(400, 48, 24), Object.assign(new NodeMaterial(), { side: BackSide, depthWrite: false, fog: false, lights: false, fragmentNode: this.paint() }));
     this.dome.name = 'sky'; this.dome.renderOrder = 1000; // Last of the solid things, so that only the sky that is seen costs anything.
@@ -50,19 +56,6 @@ export class Sky {
       if (b.status === 'fulfilled') { u.nightMap.value = b.value; u.hasNight.value = 1; }
       this.shine(pmrem, this.light); pmrem.dispose();
     });
-  }
-  /** Curtains: thin winding lines on the ground of the sky, drawn upward through many layers, so the rays stand upright. */
-  private aurora(n: N): N {
-    const { noise, time } = this.u, sum = vec3(0).toVar(), jitter = hash(n.mul(311)).toVar(), high = max(n.y, 0).toVar();
-    Loop(12, ({ i }: N) => {
-      const up = float(i).add(jitter).div(12).toVar(), p = n.xz.div(high.add(0.035)).mul(up.mul(0.85).add(1)).toVar(), read = (at: N) => noise.sample(at).r;
-      const w = read(p.mul(0.012).add(vec2(time.mul(0.0007), 0.13))).toVar(), v = read(p.mul(0.041).add(vec2(0.4, time.mul(0.0013)))).toVar();
-      const line = abs(w.add(v.sub(0.5).mul(0.16)).sub(0.52)), curtain = exp(line.mul(-120)).add(exp(abs(w.add(v.sub(0.5).mul(0.2)).sub(0.63)).mul(-150)).mul(0.5));
-      const rays = pow(read(p.mul(0.23).add(vec2(time.mul(0.004), 0))), 2).mul(1.3).add(0.35), lit = smoothstep(0.3, 0.62, read(p.mul(0.017).add(vec2(0.7, time.mul(0.0009)))));
-      const fade = smoothstep(0, 0.07, up).mul(exp(up.mul(-3.4)));
-      sum.addAssign(mix(vec3(0.1, 0.8, 0.36), vec3(0.3, 0.16, 0.55), smoothstep(0.12, 0.75, up)).mul(curtain).mul(rays).mul(lit).mul(fade));
-    });
-    return sum.mul(smoothstep(0.03, 0.22, n.y)).div(12);
   }
   private paint(): N {
     const { u } = this, { noise, time, sun, night } = u;
@@ -77,7 +70,7 @@ export class Sky {
         const g = n.mul(190).toVar(), cell = floor(g).toVar(), r = hash(cell).toVar(), shift = vec3(hash(cell.add(1)), hash(cell.add(2)), hash(cell.add(3))).sub(0.5).mul(0.5), size = fract(r.mul(977)).toVar();
         const star = smoothstep(0.05, 0.42, length(g.sub(cell).sub(0.5).add(shift))).oneMinus().mul(step(0.9935, r));
         c.addAssign(mix(vec3(0.7, 0.8, 1), vec3(1, 0.86, 0.7), hash(cell.add(5))).mul(star).mul(size.mul(size).mul(1.6).add(0.25)).mul(smoothstep(0.03, 0.3, h)).mul(night));
-        c.addAssign(this.aurora(n).mul(night).mul(5));
+        c.addAssign(this.veil.of(n as never).mul(night));
       });
       // Clouds that drift, two layers deep, lit from the side of the sun.
       const p = n.xz.div(h.add(0.09)).toVar(), w = vec2(0.0011, 0.0006).mul(time), read = (at: N) => noise.sample(at).r;
@@ -97,5 +90,5 @@ export class Sky {
     ground.rotation.x = -Math.PI / 2; ground.position.y = -6; around.add(dome, ground); u.clear.value = 1;
     const light = pmrem.fromScene(around, 0, 1, 1000, { renderTarget } as object); u.clear.value = 0; dome.geometry.dispose(); ground.geometry.dispose(); ground.material.dispose(); return light;
   }
-  update(time: number, night: number, eye: Vector3, haze: Color) { const { u } = this; u.time.value = time; u.night.value = night; u.haze.value.copy(haze); this.dome.position.copy(eye); }
+  update(time: number, night: number, eye: Vector3, haze: Color) { const { u } = this; u.time.value = time; u.night.value = night; u.haze.value.copy(haze); this.dome.position.copy(eye); if (night > 0) this.veil.update(this.renderer, time); }
 }

@@ -47,13 +47,30 @@ The browser checks need a build in `dist/`, and without a graphics card `npx pla
 
 The game saves at every checkpoint in the browser. Nothing found or solved is lost when she is caught.
 
+## What comes from the Arctic Engine
+Opening and losing the graphics card, models, the basis of sound and input, noise, the movement and coat of the bear, water that answers to her, the camera of the mirrors, northern lights, and the last pass with haze, beams and glow.
+
+What the game keeps, and why:
+
+| Part | Why it stays here |
+|---|---|
+| Ice and steel made from photographs (`materials.ts`, `photos.ts`) | No other game draws its ice from photographs; the ice of the engine is worked out from its place in the world |
+| Surface of the water (`materials.ts`, `nature-waves.ts`) | One material for the open sea, flooded caves and the ship's hold, with the bottom showing through. The water of the engine is for open sea between floes |
+| Photographed sky (`nature-sky.ts`) | It is the look of the game; the engine paints its sky |
+| Lamps and their shadows (`light-shade.ts`) | The only game with rooms full of lamps. The sun's shadow is worked out together with them |
+| Prints (`light-prints.ts`) | One map for snow and for wet paws on steel; the prints of the engine belong to a floe |
+| Snow, steam and breath (`effects.ts`, `light-smoke.ts`) | They take light from the lamps, and give their light before the film. Those of the engine give finished colours |
+| Openness (`light-pipeline.ts`) | Materials and soft particles need it before the scene is drawn |
+| What walls hide (`light-sight.ts`), programs made ahead (`light-ready.ts`) | Worth sharing once a second game has rooms or waits long for its programs |
+| Painted coat (`bear-coat.ts`) | For low graphics, WebGL 2 and the cub |
+
 ## How it is built
 - `src/sim` holds the rules and the level and uses no browser or drawing code. It runs in fixed steps of 1/60 second, so the same input gives the same run.
 - `src/sim/level.ts` says what a level is made of; `glacier.ts` and `ship.ts` are the two levels. A level is mostly one list: ice or steel that is added and rooms that are carved out of it. `solid.ts` turns the list into boxes to collide with, and `src/view/terrain.ts` turns the same list into the glacier you see. The visible surface only moves into the ice, never out of it.
-- `src/view` draws the state of the game with Three.js on WebGPU, or on WebGL 2 where that is not there. `renderer.ts` chooses; the canvas tells which one it became (`data-backend`, `data-backend-reason`). `tests/rendering.test.ts` keeps GLSL and the old renderer out.
+- `src/view` draws the state of the game with Three.js on WebGPU, or on WebGL 2 where that is not there. The engine chooses; the canvas tells which one it became (`data-backend`, `data-backend-reason`). `arctic-engine/tests/old-rendering.test.ts` keeps GLSL and the old renderer out of this and the other games.
 - `src/view/solid.ts` is the material of everything that is lit. A look is added as a skin: a function that changes colour, roughness, metal and relief. Materials with the same skins share one shader.
 - `src/view/world.ts` puts the scene together from parts that do not know each other: `nature` (ice, snow, water, sky, light), `station`, `ship-outside`, `ship-inside`, `things` (what she finds) and `machines` (levers, valves, drones). `stage.ts` holds what they share, `photos.ts` makes materials from photographs without texture coordinates, and `kit.ts` builds steel parts and merges them, so that thousands of parts cost a few draw calls.
-- `src/view/light-*.ts` draw the light: `light-pipeline` runs the steps of one picture (contact shadows, the scene, light in the air, glow, the eye, the film), `light-shade` gives every material the soft shadows, `light-smoke` draws steam, breath and snow, and `light-prints` keeps the paw prints.
+- `src/view/light-*.ts` draw the light: `light-pipeline` draws contact shadows and the scene, and hands over to the last pass of the engine; low graphics and WebGL 2 have a simple last pass of their own, `light-shade` gives every material the soft shadows, `light-smoke` draws steam, breath and snow, and `light-prints` keeps the paw prints.
 - What is drawn may not look solid where nothing collides: new solid things go in the level's list of boxes first.
 - `src/audio.ts` makes all sound.
 - Add `?debug` to the address to reach the running game as `lastIce` in the console. `?debug&backend=webgpu` or `webgl2` uses that one or nothing; `lastIce.graphics` says what draws and why.
