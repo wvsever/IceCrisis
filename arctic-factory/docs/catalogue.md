@@ -42,5 +42,7 @@ Reserved for the [games on foot](../../docs/programme/photographic-visuals.md); 
 | AF-11 | Close-up snow, sea ice, broken edge, wet rim, slush | AF-MATERIAL-003 |
 | AF-13 | Glacier bay for Last Bear Standing | AF-LANDSCAPE-004 |
 | AF-13 | Way home for Arctic Rescue | AF-LANDSCAPE-005 |
+| AF-10 | Head office, car park, chargers, fence, hedges, lamps and trees | AF-LANDMARK-001 |
+| AF-13 | Head office and car park on a frozen fjord | AF-LANDSCAPE-006 |
 
 First milestone: a small dependency-complete reference fjord, not all categories. Select terrain, coastal cliffs, glacier, rock/snow/ice materials and lighting recipe; reuse only existing explicitly authorized models when permitted. No requirement to generate every catalogue entry before initial visual qualification. Entries start as `planned` and become `producer` when code makes them; register concrete revisions with source and stage receipts rather than inventing approved assets.

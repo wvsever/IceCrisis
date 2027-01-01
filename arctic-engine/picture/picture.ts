@@ -17,6 +17,7 @@ import {
 import { diffuseBounceVisibility } from '../tsl/indirect.ts';
 import { dropSamples, kernel, lightsWith, resize, whenLit } from '../gpu/three-internals.ts';
 import { brightness, developed, lightOf, PARTS, setPass, skyShine, type Parts } from './film.ts';
+import { setSteps } from '../tsl/last-pass.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>; type Spot = Node<'ivec2'>;
 
@@ -41,7 +42,7 @@ export interface PictureSettings { /** All of them, unless it says otherwise. */
   /** What materials leave: their light on the curve of the film (see film.ts), or the light itself. In that case contact is off, as nothing says which share comes from the sky. */ light?: 'film' | 'linear';
   /** The film of this game: from light to the finished colour, `at` running over the picture from 0 to 1. */ film?(light: Vec3, at: Vec2): Vec3;
   /** Smooths what is left of stairs at bright edges in the finished picture. */ edges?: boolean;
-  /** Draws the scene in whole steps of 1/255 instead of half floats, to measure what those cost. Not for playing: even skies get steps. */ coarse?: boolean;
+  /** Draws the scene in whole steps of 1/255 instead of half floats, to measure what those cost. Not for playing yet: layers that are nearly clear round away to nothing, such as the end of a plume of smoke. */ coarse?: boolean;
   /** Each part in a compute pass of its own with its name on it, for a timer. */ apart?: boolean }
 const LOOK: Look = { around: 1.7, dazzles: 2.6, spills: 0.07, washes: 0 };
 /** All parts except those that `off` names, such as the ones that a debug address turns off. */
@@ -134,7 +135,7 @@ export class Picture {
     // Drawn past this pass a scene would end in a picture that nobody shows: a black screen without a word.
     renderer.render = (scene, camera) => { if (!this.drawing && !renderer.getRenderTarget()) throw new Error('This renderer has a last pass, so a scene for the screen is drawn with `drawScene` or `Picture.draw`.'); render.call(renderer, scene, camera); };
     this.undo = () => { usual?.(); renderer.render = render; renderer.setOutputRenderTarget(null); };
-    renderer.setOutputRenderTarget(this.scene); if (light === 'film') setPass(renderer, this.parts); open.set(renderer, this);
+    renderer.setOutputRenderTarget(this.scene); if (light === 'film') setPass(renderer, this.parts); setSteps(renderer, !!settings.coarse); open.set(renderer, this);
   }
 
   /** Gives back its memory and leaves the renderer as it was. Materials that were drawn before then need new programs. */

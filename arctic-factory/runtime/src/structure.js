@@ -10,7 +10,10 @@ import { createNoiseTexture } from './noise.js';
 export const STRUCTURE_MATERIAL = 'af-structure';
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
 export const SURFACES = [['painted-boards', true], ['timber', true], ['painted-steel', true], ['corrugated', true], ['concrete', true],
-  ['roofing', true], ['masonry', true], ['metal', true], ['moulded', true], ['glass', false], ['snow', false], ['ice', false]];
+  ['roofing', true], ['masonry', true], ['metal', true], ['moulded', true], ['glass', false], ['snow', false], ['ice', false],
+  ['brick', true], ['solar', true], ['foliage', true]];
+/** Surfaces without a set lie in the middle of the table; the layers of the textures go on behind them. */
+const PLAIN = SURFACES.filter(([, textured]) => !textured).length, BEHIND = SURFACES.findLastIndex(([, textured]) => !textured);
 const INDEX = Object.fromEntries(SURFACES.map(([name], i) => [name, i]));
 const UPRIGHT = 0.45, REACH = 8, PANE = 4;                       // as in kit.py
 /** Directions in the world: where the sun of a year has faded paint, and where the winter wind comes from. */
@@ -24,7 +27,7 @@ const MAPS = ['baseColor', 'normal', 'orm', 'paint'];
 const LOOK = {
   'painted-boards': { pieces: [0, 28], jitter: 0.15, paint: 0.58, show: 0.42 }, timber: { pieces: [0, 26], jitter: 0.22 },
   'painted-steel': { pieces: [2, 3], jitter: 0.09, paint: 0.42, show: 0.06 }, corrugated: { pieces: [4, 2], jitter: 0.10, paint: 0.46, show: 0.15 },
-  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {},
+  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {},
 };
 
 /** Validates the surface table: every textured surface once, at its index, all of one resolution. */
@@ -96,7 +99,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   const piece = look(l => [...(l.pieces ?? [0, 0]), l.jitter ?? 0, l.show ?? 0]).toVar(), stats = look((l, m) => [m.luminance, m.variance, l.paint ?? 0, l.paint ? 1 : 0]).toVar();
   const surface = varying(id).round().toVar(), is = name => step(surface.sub(INDEX[name]).abs(), 0.5);
   const tint = attribute('_aftint', 'vec4'), paint = varying(sRGBTransferEOTF(tint.rgb)).toVar(), wears = varying(vec2(tint.a, tint.a.mul(tint.a))), wear = wears.x.toVar(); // Together, as a graphics card takes no more than 16 of these.
-  const layer = surface.min(SURFACES.filter(([, t]) => t).length - 1).toInt();
+  const layer = surface.sub(step(BEHIND + 0.5, surface).mul(PLAIN)).min(SURFACES.length - PLAIN - 1).toInt();
   const at = uv(), N = normalWorldGeometry, P = positionWorld;
   const painted = stats.w, glass = is('glass').toVar(), snowy = is('snow').toVar(), icy = is('ice').toVar(), solid = glass.add(snowy).add(icy).oneMinus().saturate().toVar();
 

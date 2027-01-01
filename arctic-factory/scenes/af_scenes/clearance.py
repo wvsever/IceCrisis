@@ -184,7 +184,7 @@ def _unsupported(item: dict[str, Any], terrain: Surface, fills: Surface | None) 
     if gap > tolerance:
         problems.append(f"{item['id']}: hangs {gap:.2f} m above the ground")
     if not item["part"].startswith("ground_"):
-        rise = max(max(surface.top(p[0], p[2]) for surface in support) for p in lowest.values() if tuple(p) not in drifts) - level
+        rise = max((max(surface.top(p[0], p[2]) for surface in support) for p in lowest.values() if tuple(p) not in drifts), default=level) - level
         if rise > BURIED:
             problems.append(f"{item['id']}: the ground rises {rise:.2f} m into it")
     return problems
@@ -214,6 +214,13 @@ def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) 
     structures = _structures(scene, built)
     fill = [item["world"].reshape(-1, 3, 3) for item in structures if item["part"].startswith("ground_")]
     fills = Surface(np.concatenate(fill)) if fill else None
+    floor = (layout.get("structures") or {}).get("gameGround")
+    if floor:
+        (x0, x1), (z0, z1) = ((floor[a] - floor[b] / 2, floor[a] + floor[b] / 2) for a, b in (("x", "width"), ("z", "depth")))
+        a, b, c, d = ([x, floor["y"], z] for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1)))
+        fill.append(np.array([[a, c, b], [a, d, c]], np.float64))
+        fills = Surface(np.concatenate(fill))
+    on_floor = lambda p: bool(floor) and bool(((p[:, 0] >= x0) & (p[:, 0] <= x1) & (p[:, 2] >= z0) & (p[:, 2] <= z1)).all())
     for item in structures:
         if item["assetId"] in (SHIPS, PLATFORMS):
             problems += _aground(item, terrain)
@@ -228,13 +235,16 @@ def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) 
     axis, floes = centreline(meta), layout.get("floes") or {"clearChannelHalfWidthMetres": CHANNEL_HALF_WIDTH, "explicit": []}
     half = floes["clearChannelHalfWidthMetres"]
     for item in structures:
-        problems += _in_channel(item, meta["centreline"], half)
+        if not on_floor(item["world"]):
+            problems += _in_channel(item, meta["centreline"], half)
     line = [np.array([axis(z), EYE, z]) for z in range(950, -6851, -100)]
     depths = [-terrain.top(p[0] + side, p[2]) for p in line for side in (-half, 0, half)]
     report["channelMinimumDepthMetres"] = round(min(depths), 2)
     if min(depths) < 5:
         problems.append(f"the clear channel is only {min(depths):.2f} m deep")
     for a, b in zip(line, line[1:]):
+        if floor and b[2] < z1 and a[2] > z0:
+            continue
         for name, surface in surfaces.items():
             if surface.first_hit(a, b) is not None:
                 problems.append(f"{name} blocks the channel between z {a[2]:.0f} and {b[2]:.0f}")
