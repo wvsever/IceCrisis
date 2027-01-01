@@ -14,7 +14,7 @@ export const DAY: LightState = {
 };
 /** The sun a hand above the ice: long shadows, warm light on everything that faces it and blue in the shade. */
 export const GOLDEN: LightState = {
-  ...DAY, sun: new Vector3(-0.72, 0.15, -0.6).normalize(), colour: [1, 0.49, 0.2], strength: 3.9, horizon: [0.3, 0.32, 0.42], glow: [1, 0.44, 0.1], high: [0.135, 0.21, 0.38], top: [0.04, 0.085, 0.21],
+  ...DAY, sun: new Vector3(-0.72, 0.15, -0.6).normalize(), colour: [1, 0.63, 0.34], strength: 3.27, horizon: [0.3, 0.32, 0.42], glow: [1, 0.44, 0.1], high: [0.135, 0.21, 0.38], top: [0.04, 0.085, 0.21],
   shine: [0.3, 0.14, 0.05], glare: [1, 0.66, 0.34], dim: [0.2, 0.19, 0.26], lit: [1.15, 0.6, 0.33], below: [0.27, 0.26, 0.32], ambient: 1.15, fill: 0.26, exposure: 1.05, air: [0.96, 0.87, 0.82], through: 0.8,
   mirrorSun: [1.2, 0.62, 0.26], mirrorSky: [0.46, 0.5, 0.68], grey: [0.32, 0.33, 0.39], greyGlow: [1.1, 0.7, 0.4], cover: [0.31, 0.31, 0.37],
 };
