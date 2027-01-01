@@ -238,7 +238,8 @@ export class NativeCompute {
   }
   timingReport() {
     return this.timing?.report() ?? { status: this.device.features.has('timestamp-query') ? 'disabled' : 'unsupported',
-      pending: 0, samples: 0, skipped: 0, discarded: 0, last: null };
+      pending: 0, samples: 0, skipped: 0, discarded: 0, last: null, perPass: [],
+      overflow: { samples: 0, quantizedZero: 0, elapsed: { samples: 0, p50: 0, p95: 0, p99: 0 } } };
   }
   /** Explicit initialization/checkpoint upload; not a per-tick simulation path. */
   initializeBuffer(buffer: GPUBuffer, data: ArrayBuffer) {

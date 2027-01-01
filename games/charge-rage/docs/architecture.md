@@ -1,5 +1,7 @@
 # Architecture
 
+This was the plan. What was built is in the [README](../README.md).
+
 See [repository architecture](../../../docs/architecture/README.md) and [factory contracts](../../../docs/architecture/factories.md).
 
 Arctic Engine supplies reusable vehicle dynamics, collision, fixed-step simulation, controls, WebGPU rendering, surface response, particles, camera and resource management where available. Review existing shared APIs and Bear Left Rally before adding anything; migrate reusable code to the engine, never cross-import game internals. Keep the authoritative simulation independent of rendering, with deterministic seeds and fixed 60 Hz ticks as a proposed starting point.

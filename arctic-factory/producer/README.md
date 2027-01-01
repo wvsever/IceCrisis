@@ -25,6 +25,8 @@ Run these from `producer/`. The build needs only NumPy and refuses an `--out` in
 | `mesh.py`, `glb.py` | `Mesh`, `write_glb`, `read_glb`, `validate` |
 | `build.py` | `build(profile, seed, out, assets)`, metadata, anchors, timings |
 
+For PRG-11 streaming experiments, pass `--split-terrain-tiles` to the build command, using a fresh output directory. Terrain exports one GLB per tile and LOD (144 tiles × 3 levels = 432 files), with the same positions, indices, normals, masks and measured errors as the bundled export. The composer records each node's actual file path and creates a new content-addressed asset revision with the layout in producer provenance. Blender inspection, clearance checks and the provisional runtime package builder recognize both layouts. The default bundled export is unchanged; glacier and sea ice remain bundled. The runtime still loads eagerly until its streaming landscape adapter is activated. No old asset revisions are replaced.
+
 Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file (`terrain.json`, `glacier.json`, `seaice.json`); the terrain adds `snow.png` and `ground.png`. `timings.json` holds measured stage times and peak RSS; it is the only output that differs between runs.
 
 - **Terrain:** 12 x 12 tiles of 1 km, cut from a 3.9 m working grid. Triangles concentrate on cliffs near the channel; ground that cannot be seen from the water is coarser. Ledges are shifted sideways, so `heightAt` undoes that shift and is approximate under overhangs. The outer edges are open.
@@ -62,6 +64,7 @@ python ../scenes/preview_structures.py --out DIR --part trawler [--views front34
 | `structures/ships.py`, `ships_hull.py`, `ships_details.py` | Vessels; hulls; ice, lettering, lights and deck gear |
 | `structures/props.py`, `harbour.py` | Small scenery and jetties; quay wall, pontoon, light, signs, race gantry, moorings and shared harbour details |
 | `structures/platforms.py`, `ground.py` | Platforms; rock fills. One function per part, listed in `PARTS` |
+| `structures/landmark.py`, `landmark_green.py` | The head office with its cellar garage, car park, chargers and fence; hedges, spruces and beech |
 | `structures/build.py` | Levels of detail, baked occlusion, settled snow, measured errors, GLB and JSON |
 | `structures/surfaces.py`, `textures.py`, `textures_recipes.py` | The surface order and the tile sets of AF-MATERIAL-002 |
 | `structures/yard.py` | The review islet |

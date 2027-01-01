@@ -41,6 +41,10 @@
               "build": "ordinary"
             },
             {
+              "game": "charge-rage",
+              "build": "ordinary"
+            },
+            {
               "game": "last-ice",
               "build": "ordinary"
             },
@@ -597,6 +601,52 @@
       "revisions": []
     },
     {
+      "id": "arctic-pickup",
+      "maker": "3d-factory",
+      "kind": "model",
+      "category": "vehicles",
+      "state": "available",
+      "source": "3d-factory/manifest.json",
+      "revisions": [
+        {
+          "revision": "35cc384166c0a2d418c2b56ad70aecc1e88f3cccab71a73b532230761515c5ed",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "3d-factory/development/assets/arctic-pickup/35cc384166c0a2d418c2b56ad70aecc1e88f3cccab71a73b532230761515c5ed/descriptor.json",
+          "levels": null,
+          "files": [
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/manifest.json",
+              "bytes": 1266,
+              "sha256": "edb79eeaef2c8e2237e042da0e2770f9ddd6c5d133cc4d953a7835db40ae1afb",
+              "commit": "3aee58052179a0eddc5b29b901acf0a1ecd05321"
+            },
+            {
+              "role": "runtime-glb",
+              "path": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/arctic-pickup.glb",
+              "bytes": 1110112,
+              "sha256": "728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940",
+              "commit": "3aee58052179a0eddc5b29b901acf0a1ecd05321"
+            }
+          ],
+          "needs": [],
+          "consumers": [
+            {
+              "game": "charge-rage",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ],
+      "stages": {
+        "DEV": "35cc384166c0a2d418c2b56ad70aecc1e88f3cccab71a73b532230761515c5ed",
+        "TST": null,
+        "PRD": null
+      }
+    },
+    {
       "id": "fjord-daylight",
       "maker": "arctic-factory",
       "kind": "picture",
@@ -851,8 +901,8 @@
       "maker": "arctic-factory",
       "kind": "model",
       "category": "AF-10",
-      "title": "Settlements and landmarks",
-      "state": "planned",
+      "title": "Head office with car park, chargers, fence and trees",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -1033,6 +1083,16 @@
       "category": "AF-13",
       "title": "Way home for Arctic Rescue",
       "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-LANDSCAPE-006",
+      "maker": "arctic-factory",
+      "kind": "scene",
+      "category": "AF-13",
+      "title": "Head office and car park on a frozen fjord, for Charge Rage",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },

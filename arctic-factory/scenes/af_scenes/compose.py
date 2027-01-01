@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROFILES = ("fixture", "full")
 TERRAIN, GLACIER, SEAICE, MATERIAL, LIGHT = (
     "AF-TERRAIN-001", "AF-GLACIER-001", "AF-SEAICE-001", "AF-MATERIAL-001", "AF-LIGHT-001")
-HOUSES, PLATFORMS, SHIPS, PROPS = STRUCTURES = ("AF-HOUSE-001", "AF-PLATFORM-001", "AF-SHIP-001", "AF-PROP-001")
+HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK = STRUCTURES = ("AF-HOUSE-001", "AF-PLATFORM-001", "AF-SHIP-001", "AF-PROP-001", "AF-LANDMARK-001")
 YARD, SURFACES = "AF-TERRAIN-002", "AF-MATERIAL-002"
 STRUCTURE_MATERIAL = "af-structure"
 # The glacier is fitted to the synthetic terrain and floes are placed on its water.
@@ -38,7 +38,7 @@ TITLES = {
     SEAICE: "Synthetic sea-ice floes, brash and icebergs", MATERIAL: "Procedural rock, snow, sea-ice and glacial-ice materials",
     LIGHT: "Lighting recipes for the reference fjord",
     HOUSES: "Greenlandic and Norwegian timber houses", PLATFORMS: "Offshore drilling platforms", SHIPS: "Moored and anchored ships",
-    PROPS: "Harbour, storage and settlement scenery", YARD: "Review islet for single objects",
+    PROPS: "Harbour, storage and settlement scenery", LANDMARK: "Head office with its car park, and the plants round it", YARD: "Review islet for single objects",
     SURFACES: "Procedural painted wood, steel, concrete and other structure surfaces",
 }
 LICENCE = {"name": "Original project work; no public licence has been granted", "attribution": "IceCrisis Arctic Factory"}
@@ -50,6 +50,8 @@ LIMITATIONS = {
     LIGHT: ["Illuminance, luminance and haze are artistic estimates, not measurements."],
     **{asset_id: ["Generic original designs; not a real building, vessel or installation, and not engineering data.",
                   "Static scenery without collision geometry; that belongs to the games."] for asset_id in STRUCTURES},
+    LANDMARK: ["An artistic reading of a real office without its names, numbers or signs; sizes are estimates and nothing was measured.",
+               "Static scenery without collision geometry; that belongs to the games."],
     YARD: ["Review ground only; not part of any landscape."],
     SURFACES: ["Colours, wear and roughness are artistic estimates."],
 }
@@ -215,7 +217,7 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
     for asset_id, asset in assets.items():
         structure = asset_id in STRUCTURES
         missing = sorted(set(asset.materials) - set(libraries[MATERIAL].names) - ({STRUCTURE_MATERIAL} if structure else set()))
-        if missing or (structure and asset.meta["surfaces"][:len(libraries[SURFACES].order)] != libraries[SURFACES].order):
+        if missing or (structure and [name for name in asset.meta["surfaces"] if name in libraries[SURFACES].order] != libraries[SURFACES].order):
             raise ContractError(f"{asset_id}: materials {missing or 'or their order'} are not in {SURFACES if structure else MATERIAL}")
         needed = ([references[MATERIAL]] if set(asset.materials) - {STRUCTURE_MATERIAL} else []) + ([references[SURFACES]] if structure else [])
         edges = None
@@ -224,9 +226,10 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
             edges = {"tileSizeMetres": grid["tileMetres"], "lockedAcrossLods": True,
                      "borderVertices": round(grid["tileMetres"] / asset.meta["workingGridMetres"]) + 1}
         seed = asset.meta["seed"]
+        split = asset_id == TERRAIN and asset.meta.get("geometryLayout") == "tile-lod"
         result[asset_id] = finish(
-            asset_id, asset.directory, seed=seed, configuration={"profile": profile}, toolchain=toolchain, file_roles=asset.roles,
-            command=f"python -m af_producer{'.structures' if asset_id in (*STRUCTURES, YARD) else ' build'} --profile {profile} --seed {seed} --out OUT", bounds=asset.bounds,
+            asset_id, asset.directory, seed=seed, configuration={"profile": profile, **({"geometryLayout": "tile-lod"} if split else {})}, toolchain=toolchain, file_roles=asset.roles,
+            command=f"python -m af_producer{'.structures' if asset_id in (*STRUCTURES, YARD) else ' build'} --profile {profile} --seed {seed} --out OUT{' --split-terrain-tiles' if split else ''}", bounds=asset.bounds,
             geometry={"materials": asset.materials, "parts": asset.parts, "tileEdges": edges}, dependencies=needed,
             anchors=[{"id": a["id"], "position": a["position"]} for a in asset.meta.get("anchors", [])],
             limitations=[VIEW_DISTANCES])
@@ -265,7 +268,7 @@ def _scene(layout, assets, descriptors, commit, profile, receipts, extra, built)
             hints.append({"instanceId": floe["id"], "note": f"Floating ice, visual radius {floe['r']:.1f} m. The game decides whether it collides."})
     if layout.get("structures"):
         for item in place_structures(layout, assets, built, ground):
-            instances.append(instance(item["id"], item["assetId"], item["part"], layout["structures"]["lodPolicy"], _matrix(item)))
+            instances.append(instance(item["id"], item["assetId"], item["part"], item.get("lodPolicy", layout["structures"]["lodPolicy"]), _matrix(item)))
             hints.append({"instanceId": item["id"], "note": "Solid object. The game decides whether and how it collides."})
     points = {anchor["id"]: anchor["position"] for anchor in terrain["anchors"]}
     clearance = []

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>PRG-13 raster motion witness</title>
+<script type="module">
+import { Matrix4, Mesh, MeshBasicNodeMaterial, OrthographicCamera, PlaneGeometry, RenderTarget, Scene, WebGPURenderer } from 'three/webgpu';
+import { mix, positionGeometry, screenUV, uniform, varying, vec3, vec4 } from 'three/tsl';
+import { rasterMotionNode, temporalSurfaceMatchNode } from '../../../../../arctic-engine/picture/temporal-motion.ts';
+import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
+window.rasterMotionWitness=async()=>{
+  const renderer=new WebGPURenderer({antialias:false});
+  let target,geometry,material,device;
+  const errors=[], onError=e=>errors.push(e.error.message);
+  try {
+    await renderer.init();
+    const actual=observedBackend(renderer.backend);
+    if(actual!=='webgpu') throw Error('Expected native WebGPU, got '+actual);
+    device=renderer.backend.device;
+    device.addEventListener('uncapturederror',onError);
+    renderer.setPixelRatio(1); renderer.setSize(16,16);
+    target=new RenderTarget(16,16,{samples:0});
+    renderer.setRenderTarget(target);
+    const scene=new Scene(), camera=new OrthographicCamera(-1,1,1,-1,1,5);
+    camera.position.z=3;
+    // Previous orthographic clip of local z=0: depth .5, w=1.
+    const previous=uniform(new Matrix4().makeTranslation(-0.25,0,0.5));
+    const inverse=uniform(new Matrix4().set(1,0,0,0,0,1,0,0,0,0,-4,-1,0,0,0,1));
+    const deformation=uniform(0), tracked=uniform(1), reactive=uniform(0.25), surfaceId=uniform(7), previousId=uniform(7), mode=uniform(0);
+    const clip=varying(previous.mul(vec4(positionGeometry.add(vec3(deformation,0,0)),1)));
+    const graph=rasterMotionNode(screenUV,clip,inverse,{tracked,reactive,surfaceId});
+    const match=temporalSurfaceMatchNode(graph.surfaceId,previousId);
+    material=new MeshBasicNodeMaterial({toneMapped:false,fog:false});
+    material.colorNode=mix(vec3(graph.velocity.mul(0.5).add(0.5),graph.expectedPreviousDepth.div(4)),
+      vec3(graph.valid,graph.reactive,match),mode);
+    geometry=new PlaneGeometry(1,1);
+    const mesh=new Mesh(geometry,material); mesh.position.x=0.25; scene.add(mesh);
+    await renderer.compileAsync(scene,camera);
+    const sample=async()=>{
+      renderer.render(scene,camera);
+      const row=await renderer.readRenderTargetPixelsAsync(target,0,8,16,1);
+      if(row.length!==64 || errors.length) throw Error('Raster motion readback failed '+errors.join('; '));
+      return Array.from(row).slice(32,36);
+    };
+    const results=[];
+    for(const c of [{d:0,t:1,p:7},{d:0.125,t:1,p:7},{d:0,t:1,p:8},{d:0,t:0,p:7}]){
+      deformation.value=c.d; tracked.value=c.t; previousId.value=c.p;
+      mode.value=0; const motion=await sample();
+      mode.value=1; const coverage=await sample();
+      results.push({motion,coverage});
+    }
+    return {status:'rendered',actual,results,errors};
+  } finally {
+    device?.removeEventListener('uncapturederror',onError);
+    renderer.setRenderTarget(null); target?.dispose(); geometry?.dispose(); material?.dispose(); renderer.dispose();
+  }
+};
+</script></html>

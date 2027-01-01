@@ -65,7 +65,8 @@ function build({ road, ground, solid, start, splits, finish }: Stage, root: Grou
     const frame = new Mesh(mergeGeometries(parts)!, steel); frame.castShadow = true; g.add(frame); const cloth = words(text, ground2, ink); for (const way of [1, -1]) { const b = new Mesh(new PlaneGeometry(half * 2 - 0.4, 1.02), cloth); b.position.set(0, high - 0.42, way * 0.27); b.rotation.y = way > 0 ? 0 : Math.PI; b.castShadow = true; g.add(b); }
     const p = road.pointAt(s); g.position.set(p.x, ground.height(p.x, p.z), p.z); g.rotation.y = Math.atan2(p.tx, p.tz); root.add(g);
   };
-  gate(start, 'START', '#d2380f', '#ffffff'); splits.forEach((s, n) => gate(s, `SPLIT ${n + 1}`, '#f4f6f7', '#0d3348')); gate(finish, 'FINISH', '#0d3348', '#ffffff');
+  // Twice, because the card of the co-driver hangs before the middle.
+  gate(start, 'START               START', '#d2380f', '#ffffff'); splits.forEach((s, n) => gate(s, `SPLIT ${n + 1}`, '#f4f6f7', '#0d3348')); gate(finish, 'FINISH               FINISH', '#0d3348', '#ffffff');
 
   // Long cloths on the banks near the start and the finish. Printed on both sides, or the words would be mirrored from behind.
   const colours = ['#d2380f', '#0d3348', '#f4f6f7'], names = ['FROZEN FJORD', 'BEAR LEFT RALLY', 'MIND THE BEARS'];

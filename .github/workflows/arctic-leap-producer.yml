@@ -80,6 +80,7 @@ jobs:
           set -euo pipefail
           python="$(ls "$BLENDER_DIR"/4.5/python/bin/python3.*)"
           PYTHONDONTWRITEBYTECODE=1 "$python" -m unittest -v test_producer
+          cd producer && PYTHONDONTWRITEBYTECODE=1 "$python" -m unittest -v test_vehicle
       - name: Produce and canonically validate assigned assets
         shell: bash
         run: |

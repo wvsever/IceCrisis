@@ -43,9 +43,11 @@ function take({ still, timers, split }) {
     all.resolveQuerySet(set, 0, used * 2, out, 0); all.copyBufferToBuffer(out, 0, read, 0, size); d.queue.submit([all.finish()]);
     await read.mapAsync(GPUMapMode.READ);
     const v = new BigUint64Array(read.getMappedRange().slice(0, used * 16)); read.unmap(); spare.push(t);
-    let from = null, to = null, work = 0n; const parts = {};
-    for (let n = 0; n < v.length; n += 2) { if (!v[n] || v[n + 1] < v[n]) continue; work += v[n + 1] - v[n]; const part = names[n / 2]; parts[part] = (parts[part] ?? 0) + Number(v[n + 1] - v[n]) / 1e6; if (from === null || v[n] < from) from = v[n]; if (to === null || v[n + 1] > to) to = v[n + 1]; }
-    return from === null ? null : { work: Number(work) / 1e6, span: Number(to - from) / 1e6, parts };
+    let from = null, to = null, work = 0n; const parts = {}, gaps = {}; let before = null;
+    // In the order in which the card did them: a pass can be written down while another is still being put together.
+    const row = Array.from({ length: v.length / 2 }, (_, n) => n * 2).sort((a, b) => (v[a] < v[b] ? -1 : v[a] > v[b] ? 1 : a - b));
+    for (const n of row) { if (!v[n] || v[n + 1] < v[n]) continue; work += v[n + 1] - v[n]; const part = names[n / 2]; parts[part] = (parts[part] ?? 0) + Number(v[n + 1] - v[n]) / 1e6; if (before && v[n] > before.to) { const gap = `${before.part} > ${part}`; gaps[gap] = (gaps[gap] ?? 0) + Number(v[n] - before.to) / 1e6; } before = { part, to: v[n + 1] }; if (from === null || v[n] < from) from = v[n]; if (to === null || v[n + 1] > to) to = v[n + 1]; }
+    return from === null ? null : { work: Number(work) / 1e6, span: Number(to - from) / 1e6, parts, gaps };
   }
   if (typeof GPUAdapter !== 'undefined') {
     const open = GPUAdapter.prototype.requestDevice, configure = GPUCanvasContext.prototype.configure;
@@ -125,7 +127,7 @@ function take({ still, timers, split }) {
     real(pump);
     if (f.held) return;
     const log = f.log, { cpu, gpu } = step(f.still ? 0 : stamp, false);
-    if (log) { const row = { interval: last ? stamp - last : null, cpu, gpu: null, span: null, parts: null, ratio: window.iceRace?.ratio ?? null }; log.push(row); void gpu.then((ms) => { row.gpu = ms?.work ?? null; row.span = ms?.span ?? null; row.parts = ms?.parts ?? null; }); }
+    if (log) { const row = { interval: last ? stamp - last : null, cpu, gpu: null, span: null, parts: null, gaps: null, ratio: window.iceRace?.ratio ?? null }; log.push(row); void gpu.then((ms) => { row.gpu = ms?.work ?? null; row.span = ms?.span ?? null; row.parts = ms?.parts ?? null; row.gaps = ms?.gaps ?? null; }); }
     last = log ? stamp : 0;
   };
   real(pump);

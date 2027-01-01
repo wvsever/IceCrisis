@@ -2,38 +2,25 @@
  * What stands beside the road, and what happens to a car that hits it. One list for the rules and for the picture, so what is seen is what is hit. Pure.
  * Heaps of ice and the gates stop a car. Poles, signs and cloths fall over and lie there for the rest of the run.
  */
-import { harmed, RALLY_CAR, type Car } from '../../../../arctic-engine/sim/car.ts';
+import { RALLY_CAR, type Car } from '../../../../arctic-engine/sim/car.ts';
 import type { Ground } from '../../../../arctic-engine/sim/ground.ts';
 import type { Note } from '../../../../arctic-engine/sim/pace-notes.ts';
 import type { Road } from '../../../../arctic-engine/sim/road.ts';
+import { Solid as SolidOf, strike as hit, type Blow as Hit, type Body as Standing, type Fall } from '../../../../arctic-engine/sim/solid.ts';
 
 export type Kind = 'pole' | 'arrow' | 'cloth' | 'ice' | 'gate';
-/** A stretch from (x - ax, z - az) to (x + ax, z + az), `r` metres thick all round and up to the height `top`. */
-export interface Body { readonly id: number; readonly kind: Kind; readonly x: number; readonly z: number; readonly ax: number; readonly az: number; readonly r: number; readonly top: number; /** Place on the stage, and metres to the right of the road. */ readonly s: number; readonly side: number; /** Counts the bodies of a kind, and for signs the way they point. */ readonly n: number; readonly way: 'left' | 'right' }
+/** One of them, as the engine lets a car hit it. */
+export interface Body extends Standing { readonly kind: Kind; /** Place on the stage, and metres to the right of the road. */ readonly s: number; readonly side: number; /** Counts the bodies of a kind, and for signs the way they point. */ readonly n: number; readonly way: 'left' | 'right' }
 /** What falls over: the share of its speed that the car loses, and how hard that counts for what breaks. */
-const FALLS: Partial<Record<Kind, readonly [loses: number, counts: number]>> = { pole: [0.008, 0.03], cloth: [0.02, 0.03], arrow: [0.04, 0.13] };
+const FALLS: Partial<Record<Kind, Fall>> = { pole: [0.008, 0.03], cloth: [0.02, 0.03], arrow: [0.04, 0.13] };
 export const falls = (b: Body) => b.kind in FALLS;
-/** The outline of the car: half its width, and from its tail to its nose. */
-const HALF = 0.88, TAIL = -1.93, NOSE = 1.98;
-/** How it bounces off, how much rubs, and how high over the middle of the mass it is struck: below zero, so a car that slides into ice sideways trips over it. */
-const BOUNCE = 0.18, RUB = 0.35, LOW = -0.22;
 /** Height of a heap of ice for each metre of its radius. */
 export const HEAP = 1.5;
-const SQUARE = 16;
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** A little chance that is always the same. */
 const some = (n: number, salt: number) => { let h = Math.imul(n + 1, 374761393) ^ Math.imul(salt + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
-export class Solid {
-  readonly all: readonly Body[]; private readonly squares = new Map<number, Body[]>();
-  constructor(all: readonly Body[]) {
-    this.all = all; for (const b of all) { const reach = Math.hypot(b.ax, b.az) + b.r + 2.3; for (let i = Math.floor((b.x - reach) / SQUARE); i <= Math.floor((b.x + reach) / SQUARE); i++) for (let j = Math.floor((b.z - reach) / SQUARE); j <= Math.floor((b.z + reach) / SQUARE); j++) { const k = key(i, j), had = this.squares.get(k); if (had) had.push(b); else this.squares.set(k, [b]); } }
-  }
-  /** All that a car at this place might touch. */
-  near(x: number, z: number): readonly Body[] { return this.squares.get(key(Math.floor(x / SQUARE), Math.floor(z / SQUARE))) ?? []; }
-}
-const key = (i: number, j: number) => (i + 4096) * 8192 + j + 4096;
-
+export const Solid = SolidOf<Body>;
+export type Solid = SolidOf<Body>;
 export interface Places { road: Road; ground: Pick<Ground, 'height'>; notes: readonly Note[]; /** Metres from the middle of the road to the foot of its bank. */ edge: number; start: number; splits: readonly number[]; finish: number }
 /** Everything beside the road. */
 export function solidOf({ road, ground, notes, edge, start, splits, finish }: Places): Solid {
@@ -58,32 +45,9 @@ export function solidOf({ road, ground, notes, edge, start, splits, finish }: Pl
   return new Solid(all);
 }
 
-/** What the car hit in a step, and how hard, in metres a second. */
-export interface Blow { readonly body: Body; readonly hard: number; readonly x: number; readonly y: number; readonly z: number }
-/** Lets the car hit what it touches. `down` has the numbers of what has fallen, and gets those that fall now. Gives the hardest blow. */
-export function strike(solid: Solid, c: Car, down: number[]): Blow | null {
-  let most: Blow | null = null;
-  for (const b of solid.near(c.x, c.z)) {
-    if (c.y - 0.35 > b.top || down.includes(b.id)) continue;
-    const s = Math.sin(c.yaw), k = Math.cos(c.yaw);
-    // In the axes of the car: to the right and ahead. The nearest places of the two are found by going to and fro between them.
-    const dx = b.x - c.x, dz = b.z - c.z, mr = dz * s - dx * k, mf = dx * s + dz * k, er = b.az * s - b.ax * k, ef = b.ax * s + b.az * k, long = er * er + ef * ef;
-    let t = long ? clamp(-(mr * er + mf * ef) / long, -1, 1) : 0, pr = 0, pf = 0, br = 0, bf = 0;
-    for (let n = 0; n < (long ? 4 : 1); n++) { br = mr + er * t; bf = mf + ef * t; pr = clamp(br, -HALF, HALF); pf = clamp(bf, TAIL, NOSE); if (long) t = clamp(((pr - mr) * er + (pf - mf) * ef) / long, -1, 1); }
-    let nr = pr - br, nf = pf - bf, far = Math.hypot(nr, nf), deep = b.r - far; if (deep <= 0) continue;
-    // Its middle already lies inside the outline: out by the nearest side.
-    if (far < 1e-6) { const sides = [HALF - br, br + HALF, NOSE - bf, bf - TAIL], out = sides.indexOf(Math.min(...sides)); nr = [-1, 1, 0, 0][out]!; nf = [0, 0, -1, 1][out]!; deep = b.r + sides[out]!; far = 1; } nr /= far; nf /= far;
-    const { mass, inertia } = RALLY_CAR, ahead = c.vx * s + c.vz * k, right = c.vz * s - c.vx * k;
-    // A turn to the left moves what lies ahead to the left and what lies to the right ahead.
-    const vr = right - c.wy * pf, vf = ahead + c.wy * pr, into = -(vr * nr + vf * nf), x = c.x - k * pr + s * pf, z = c.z + s * pr + k * pf, fall = FALLS[b.kind];
-    if (fall) { down.push(b.id); const hard = Math.max(0, into); c.vx *= 1 - fall[0]; c.vz *= 1 - fall[0]; harmed(c, hard * fall[1], pr, pf); if (!most || hard * fall[1] > most.hard) most = { body: b, hard: hard * fall[1], x, y: c.y, z }; continue; }
-    const back = Math.min(deep, 0.25); let jr = 0, jf = 0;
-    if (into > 0) {
-      const turns = (a: number, f: number) => pr * f - pf * a, tn = turns(nr, nf), j = ((1 + (into > 1 ? BOUNCE : 0)) * into) / (1 / mass + (tn * tn) / inertia.yaw), tr = -nf, tf = nr, slip = vr * tr + vf * tf, tt = turns(tr, tf), rub = clamp(-slip / (1 / mass + (tt * tt) / inertia.yaw), -RUB * j, RUB * j);
-      jr = nr * j + tr * rub; jf = nf * j + tf * rub; c.wy += turns(jr, jf) / inertia.yaw; c.wr += (jr * LOW) / inertia.roll; c.wp -= (jf * LOW * 0.5) / inertia.pitch;
-      const hard = j / mass; harmed(c, hard, pr, pf); if (!most || hard > most.hard) most = { body: b, hard, x, y: c.y, z };
-    }
-    const ur = nr * back, uf = nf * back; c.x += -k * ur + s * uf; c.z += s * ur + k * uf; c.vx += (-k * jr + s * jf) / mass; c.vz += (s * jr + k * jf) / mass;
-  }
-  return most;
-}
+/** A blow softer than this, in metres a second, is no blow: the car leans against something. Nobody hears or sees it. */
+export const SOFT = 0.6;
+/** What the car hit in a step. */
+export type Blow = Hit<Body>;
+/** Lets the car hit what it touches. `down` has the numbers of what has fallen, and gets those that fall now. */
+export const strike = (solid: Solid, c: Car, down: number[]): Blow | null => hit(solid, RALLY_CAR, c, down, (b) => FALLS[b.kind]);
