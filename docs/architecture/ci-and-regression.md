@@ -21,6 +21,7 @@ Historical gaps at programme launch (current verification is described below):
 | Engine module | Lower layers of the engine |
 | Ice Race, Last Ice, Last Bear Standing, Arctic Rescue | The engine modules they import, the shared models |
 | Arctic Leap | The engine modules it imports, the stage resolver, its models |
+| Bear Left Rally | Shared simulation, rendering and guarded development-content modules; its [workflow](../../.github/workflows/bear-left-rally.yml) is included in the daily suite |
 | 3D Factory, Arctic Factory | The Blender setup |
 | Remote Factory | The entrances named by its adapters |
 | 2D artwork | Its own folders and manifests only |
@@ -60,7 +61,7 @@ Nothing is released, so routine DEV merges follow the root local-check rule. A p
 | Subject | Proof |
 |---|---|
 | Rules and physics | The same input gives the same digest over a whole game, before and after |
-| Networking | The room and prediction tests of every game, and one played game in the browser check |
+| Networking | The room and prediction tests of multiplayer games, and one played game in their browser checks |
 | Drawing | Types, unit tests, one short start of each affected game, and a look at the result. No pictures from before (owner, 31 December 2026) |
 | Assets | SHA-256 of every file in the build |
 | Speed | Old and new in turn on the same card, at least twice each. One run proves little: the same build once gave 30 and once 89 long frames |
