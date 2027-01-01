@@ -23,7 +23,10 @@ Run these from `producer/`. The build needs only NumPy and refuses an `--out` in
 | `lod.py` | `GridLod`: adaptive levels with locked borders; exact vertex-to-surface error |
 | `shore.py` | Refined foreshore near the landings, worn boulders |
 | `mesh.py`, `glb.py` | `Mesh`, `write_glb`, `read_glb`, `validate` |
-| `build.py` | `build(profile, seed, out, assets)`, metadata, anchors, timings |
+| `build.py` | `build(profile, seed, out, assets)`: the three assets side by side, each from the cache if nothing changed, timings |
+| `asset_terrain.py`, `asset_glacier.py`, `asset_seaice.py` | Meshes, levels and metadata of one asset each |
+| `emit.py` | What they share: writing GLB and JSON, clocks, work in forked processes |
+| `cache.py` | Content-addressed store of finished steps; used when `AF_CACHE` names a directory, as [`build_landscape.py`](../scenes/README.md#side-by-side-and-only-what-changed) does |
 
 For PRG-11 streaming experiments, pass `--split-terrain-tiles` to the build command, using a fresh output directory. Terrain exports one GLB per tile and LOD (144 tiles × 3 levels = 432 files), with the same positions, indices, normals, masks and measured errors as the bundled export. The composer records each node's actual file path and creates a new content-addressed asset revision with the layout in producer provenance. Blender inspection, clearance checks and the provisional runtime package builder recognize both layouts. The default bundled export is unchanged; glacier and sea ice remain bundled. The runtime still loads eagerly until its streaming landscape adapter is activated. No old asset revisions are replaced.
 
