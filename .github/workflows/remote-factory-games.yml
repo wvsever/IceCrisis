@@ -169,7 +169,28 @@ jobs:
           fi
           echo "Chromium cache hit: ${BROWSER_CACHE_HIT:-false}; browser setup: $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
           echo "Preparation after checkout: $(( $(date +%s) - $(cat "$RUNNER_TEMP/ref-preparation-start") )) s" >> "$GITHUB_STEP_SUMMARY"
+      # Routine PRs prove the fresh build starts and renders one real full-size
+      # WebGPU frame. Full catalogue capture remains unchanged for REF dispatches.
+      - name: Draw and check PR smoke (one view)
+        if: github.event_name == 'pull_request'
+        working-directory: games/last-bear-standing
+        run: |
+          set -euo pipefail
+          test "$PART" = last-bear-standing
+          out="$RUNNER_TEMP/views/$PART"
+          size="$(jq -er '.size' ../../docs/programme/baselines/views.json)"
+          xvfb-run -a -s '-screen 0 1920x1080x24' node e2e/still.mjs "$out" --size="$size" --only=start --backend=webgpu
+          jq -e --arg size "$size" '
+            .backend == "webgpu" and
+            (([.width, .height] | map(tostring) | join("x")) == $size) and
+            (.pictures | length == 1) and
+            (.pictures[0] | .id == "start" and .backend == "webgpu" and .problems == [])
+          ' "$out/record.json"
+          test -s "$out/start.png"
+          test "$(sha256sum "$out/start.png" | cut -d' ' -f1)" = "$(jq -er '.pictures[0].sha256' "$out/record.json")"
+          echo "PR smoke: one full-size verified WebGPU view; not a complete REF capture." >> "$GITHUB_STEP_SUMMARY"
       - name: Draw and check
+        if: github.event_name == 'workflow_dispatch'
         run: xvfb-run -a -s '-screen 0 1920x1080x24' node docs/programme/baselines/baseline.mjs take "$RUNNER_TEMP/views" "$PART"
       - name: Save bounded verified build
         continue-on-error: true
@@ -181,7 +202,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ steps.names.outputs.artifact }}
+          name: ${{ github.event_name == 'pull_request' && format('pr-smoke-{0}', github.run_id) || steps.names.outputs.artifact }}
           path: |
             ${{ runner.temp }}/views/${{ env.PART }}/*.png
             ${{ runner.temp }}/views/${{ env.PART }}/*.json

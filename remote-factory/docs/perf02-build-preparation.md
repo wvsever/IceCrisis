@@ -29,6 +29,12 @@ Compare two sequential requests for the same game SHA and different fixed-view p
 
 Next work: measure full landscape successful generation and qualify a separate checksum-bound scene/package cache before reuse; coordinate with landscape producers. Investigate sparse checkout only after enumerating shared asset paths and retaining ancestry validation. Coordinate Chromium OS dependency overhead with PERF-03, scheduling with PERF-01 and transfer overhead with PERF-05. No paid resources. Post-change hosted cold/warm measurements are pending; baseline observations are not claimed as improvements.
 
+## Follow-up: proportionate PR smoke
+
+[PR #1065 capture job](https://github.com/wvsever/IceCrisis/actions/runs/53099775603/job/164429943602) ran for 524 seconds from first to last log line, including 467 seconds drawing/checking all eight Last Bear Standing pictures (89% of job time), 27 seconds Chromium setup and about 7 seconds dependency installation/build. All checks passed. This is a software WebGPU observation, not physical-GPU performance.
+
+Routine workflow-change PRs now run the existing Last Bear Standing `start` view at the catalogue resolution on forced WebGPU, validate the actual backend, picture checks, exact single case and PNG SHA-256, and publish a distinct `pr-smoke-*` artifact. The fresh PR build and other checks remain intact. This is not a full REF receipt or evidence of the other seven views. Main dispatch retains the original catalogue, baseline wrapper, count and artifact contract; daily regression and manual/full captures are unchanged. Compare the next hosted PR run with the recorded baseline; no measured improvement is claimed until then.
+
 ## Second increment — landscape package reuse
 
 PR #1065 merged at 946c301ea68ddbf40b88cff5d2c0d635fd5d323b. [PR smoke run 53099775603](https://github.com/wvsever/IceCrisis/actions/runs/53099775603) passed: 323 ms Vite build, about 27 s cold Chromium setup, approximately 35 s from input resolution to capture start. This is not a warm reuse benchmark.
