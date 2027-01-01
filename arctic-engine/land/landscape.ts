@@ -3,12 +3,24 @@ import { Mesh, RingGeometry, type Group, type Material, type PerspectiveCamera }
 
 /** Loose ice that a landscape may bring along. */
 export type Afloat = 'floe' | 'raft' | 'brash' | 'growler' | 'iceberg';
+/** Converts Factory window luminance to the normalized game lighting convention.
+ * The existing isolated scenery preview uses 420 cd/m² as unit lamp luminance.
+ * This is a DEV mapping, not a measured exposure calibration. */
+export const FACTORY_LAMP_EXPOSURE = 1 / 420;
+
+export interface StructureLighting {
+  /** Multiplier of authored window luminance in cd/m²; zero disables emission. */ lampExposure?: number;
+  /** Whether verified structure geometry casts shadows in the host scene. */ castShadows?: boolean;
+}
+export interface StructureReceipt { meshes: number; instances: number; shadowCasters: number; lampExposure: number }
+
 export interface LandscapeOptions {
   /** The place in the landscape, in metres, that becomes the origin of the game. */ at: readonly [number, number];
   /** Whether floating ice may stand there: never where a player could take it for ice of the game. */ keep?: (kind: Afloat, x: number, z: number, radius: number) => boolean;
   /** Where players look from; decides how fine things are. */ eyes?: readonly (readonly [number, number, number])[]; scale?: number; anisotropy?: number;
+  /** Optional lighting for Factory structures, independent of game rules. */ structures?: StructureLighting;
 }
-export interface Landscape { root: Group; dispose(): void; /** What was opened, for the record of a build. */ receipt: { scene: { sceneId: string; revision: string }; lods: unknown; leftOut: number } }
+export interface Landscape { root: Group; dispose(): void; /** What was opened, for the record of a build. */ receipt: { scene: { sceneId: string; revision: string }; lods: unknown; leftOut: number; structures?: StructureReceipt } }
 /** Reads the package in the folder `base`. Whoever makes the package provides this function; the game passes it in. */
 export type OpenLandscape = (base: string, options: LandscapeOptions) => Promise<Landscape>;
 

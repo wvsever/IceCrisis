@@ -36,7 +36,7 @@ The backdrop of Arctic Leap is made of four of these pictures, all with `--eye 0
 
 ## A landscape in a game
 
-`src/land.js` puts a verified package behind a game that has its own renderer, camera, light and sea. `openLand(base, { at, keep, eyes, scale, anisotropy })` checks and reads the package, moves the scene so that `at` (east, south in metres) becomes the origin of the game, and gives `{ root, dispose, receipt }`. Nothing is turned. The level of detail of each part follows from its descriptor and the nearest of `eyes`; it is chosen once. `keep(kind, x, z, radius)` decides which floating ice may stay, so that no bear can take scenery for ice that the server knows.
+`src/land.js` puts a verified package behind a game that has its own renderer, camera, light and sea. `openLand(base, { at, keep, eyes, scale, anisotropy, structures })` checks and reads the package, moves the scene so that `at` (east, south in metres) becomes the origin of the game, and gives `{ root, dispose, receipt }`. Nothing is turned. The level of detail of each part follows from its descriptor and the nearest of `eyes`; it is chosen once. `keep(kind, x, z, radius)` decides which floating ice may stay, so that no bear can take scenery for ice that the server knows.
 
 ```sh
 node tools/game-content.mjs --package PACKAGE --out CONTENT      # adapter, package and content.json with every hash
@@ -47,6 +47,24 @@ python3 -m af_contracts verify-development ../../games/last-bear-standing/dist-d
 ```
 
 An ordinary build ignores the variable and holds none of it. Make CONTENT anew when the package or a module it uses changes; the [rules](../docs/lifecycle.md#use-in-development-builds-of-the-games) say more. `src/content.js` holds what the adapter and the runtime share: textures, materials and parts.
+
+### Constructed environments in game development (PRG-12.03)
+
+The existing verified package loader already consumes the structure table and the
+authored `_afmask`, `_aftint` and UVs. The game adapter now accepts
+`structures: { lampExposure, castShadows }`. The first converts the authored
+window luminance in cd/m² to the host game's light units; the second enables
+shadow casting only on the verified structure material, including instanced
+meshes. By default both are disabled for older callers. Games using normalized
+lighting explicitly request 1/420 (the existing scenery preview convention)
+and shadows. This is a DEV approximation, not physical exposure calibration.
+
+The receipt reports structure mesh count, instance count, shadow-casting mesh
+count and lamp exposure. A zero count means the package contained no drawn
+structure geometry, not that photographic verification succeeded. Non-structure
+meshes and gameplay collision are unchanged. Existing revision/hash checks and
+the isolated DEV-only build route are unchanged. Rebuild CONTENT to include the
+new adapter; previously generated folders retain their original code.
 
 ## Package layout
 

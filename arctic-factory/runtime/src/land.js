@@ -5,6 +5,36 @@ import { readContent } from './content.js';
 import { loadScenePackage } from './loader.js';
 import { chooseLevel, distanceToBox, summarizeLods } from './lod.js';
 import { createNoiseTexture } from './noise.js';
+import { STRUCTURE_MATERIAL } from './structure.js';
+
+/** Validate caller-owned lighting before allocating a package. No automatic exposure
+ * calculation: the host scene owns its light units and photographic finish. */
+export function structureLighting({ lampExposure = 0, castShadows = false } = {}) {
+  if (!Number.isFinite(lampExposure) || lampExposure < 0) throw new RangeError('lampExposure must be finite and nonnegative');
+  if (typeof castShadows !== 'boolean') throw new TypeError('castShadows must be boolean');
+  return { lampExposure, castShadows };
+}
+
+/** Apply only to the verified structure material, including instanced geometry.
+ * The shader already interprets the authored window intensity in cd/m².
+ */
+export function applyStructureLighting(root, materials, options) {
+  const { lampExposure, castShadows } = structureLighting(options);
+  const material = materials.get(STRUCTURE_MATERIAL);
+  if (material) {
+    if (!material.userData.exposure) throw new Error('Structure material has no lamp exposure uniform');
+    material.userData.exposure.value = lampExposure;
+  }
+  let meshes = 0, instances = 0, shadowCasters = 0;
+  root.traverse(mesh => {
+    if (!mesh.isMesh || !material || mesh.material !== material) return;
+    mesh.castShadow = castShadows;
+    meshes++;
+    instances += mesh.isInstancedMesh ? mesh.count : 1;
+    if (mesh.castShadow) shadowCasters++;
+  });
+  return { meshes, instances, shadowCasters, lampExposure };
+}
 
 const FLOATING = /\/(floe|raft|brash|growler|iceberg)_/;
 
@@ -15,7 +45,8 @@ const FLOATING = /\/(floe|raft|brash|growler|iceberg)_/;
  * eyes: places [x, y, z] where players look from; the nearest one decides the level of detail. `scale` > 1 makes everything coarser sooner.
  * Every byte is checked before use; anything missing, wrong or not DEV throws a PackageError.
  */
-export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]], scale = 1, anisotropy = 8 }) {
+export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]], scale = 1, anisotropy = 8, structures }) {
+  const policy = structureLighting(structures);
   const pkg = await loadScenePackage(base), offset = [-at[0], -at[1]];
   const owned = { textures: [], geometries: new Set(), materials: null }, root = new Group(), choices = [], uses = new Map(), left = [];
   const dispose = () => {
@@ -56,6 +87,7 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
       mesh.receiveShadow = true;
       root.add(mesh);
     }
-    return { root, dispose, receipt: { ...pkg.receipt, at, lods: summarizeLods(choices), leftOut: left.length } };
+    const structureReport = applyStructureLighting(root, owned.materials, policy);
+    return { root, dispose, receipt: { ...pkg.receipt, at, lods: summarizeLods(choices), leftOut: left.length, structures: structureReport } };
   } catch (e) { dispose(); throw e; }
 }
