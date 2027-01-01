@@ -108,9 +108,10 @@ class OfficeTest(unittest.TestCase):
         for detail in (0, 1):
             k = Kit(11, detail, "office-arch")
             lm._arch(k, *lm.ARCHES[0], "test")
-            frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]]
+            frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
+                      and np.allclose(c[3][0, :3], (.82, .825, .815))]
             self.assertTrue(frames)
-            # The first moulded chunk is the perimeter, before the crossbars.
+            # The first light frame chunk is the perimeter, before the crossbars.
             c = frames[0]
             tri = c[0][c[6]]
             normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
