@@ -405,8 +405,8 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
 
       // Near by the mesh normals alone carry the shape: a face normal would draw the triangles, and, as it also steers the
       // projections and the joints below, cut those off along straight edges. Far off, where one triangle spans a whole
-      // block, it keeps breaks sharp.
-      const normal = fractured(field(140, 'g').mul(0.5).add(0.45).max(crease.mul(0.95)).mul(smoothstep(70, 420, away))).toVar();
+      // block, it keeps breaks sharp; a small share, or a whole triangle turns from a low sun and shows as a dark patch.
+      const normal = fractured(field(140, 'g').mul(0.3).add(0.12).max(crease.mul(0.4)).mul(smoothstep(70, 420, away))).toVar();
       // Where snow surely lies, the rock below need not be worked out. What the rock itself holds can take away `slip` at most.
       const mapped = !placed && snowField !== null, place = float(-1).toVar(), nigh = float(1).toVar(), slip = normal.y.sub(0.45).min(0).mul(near(250, 700)).mul(1.2).toVar();
       if (mapped) If(awash, () => { const ground = groundCover(); place.assign(ground.place); nigh.assign(ground.near); });
@@ -549,8 +549,12 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
         // Above the tide waves splash: dark wet rock, then specks of yellow lichen that live on salt, up to where the spray reaches.
         const splash = smoothstep(3.6, 1.4, tide).mul(close).mul(field(37, 'b').add(0.45).min(1)).toVar(), salted = smoothstep(2.2, 4, tide).mul(smoothstep(11, 5, tide)).mul(close).mul(smoothstep(0.55, 0.66, spot.a.mul(0.78).add(field(9, 'g').mul(0.22)))).toVar();
         marked.assign(mix(marked, vec3(0.235, 0.19, 0.095).mul(ao), salted.mul(0.5)).mul(splash.mul(-0.38).add(1)));
-        const damp = wetten({ spec, color: marked, roughness: mix(float(ROCK_ROUGHNESS), float(0.6), splash) });
-        albedo.assign(damp.color); rough.assign(mix(damp.roughness, float(0.54), below.mul(0.8)));
+        const damp = wetten({ spec, color: marked, roughness: mix(float(ROCK_ROUGHNESS), float(0.72), splash) });
+        albedo.assign(damp.color);
+        // Many wet facets in one pixel glint together as a dull sheen; drawn as smooth as one facet, the band along the water sparkles in a low sun.
+        // Water stands in hollows and runs off the rest, so no whole face shines.
+        const film = smoothstep(0.45, 0.7, spot.g.mul(0.6).add(grain.ao.oneMinus().mul(0.4)).add(0.1)).toVar();
+        rough.assign(mix(mix(damp.roughness, float(0.66), below.mul(0.8)).max(film.mul(-0.22).add(0.74)), float(0.92), smoothstep(0.05, 0.22, pixel)));
         held.addAssign(ao.sub(0.85).mul(-0.4).add(normalize(normal.add(bump)).y.sub(normal.y).mul(0.33)));
       };
       If(mapped ? bare.and(awash) : awash, rock);
