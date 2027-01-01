@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-f31b7b63-ccdb-46aa-8d75-f5e30ac076d2",
+  "sessionId": "afr08-water-baseline-20270102",
+  "operation": "landscape.capture",
+  "baseCommit": "01e98b0d3157df5b2ad52fc6856b3cc368484f9c",
+  "createdAt": "2027-01-01T23:15:00Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-001",
+    "camera": "fjord-coast",
+    "lighting": "clear-daylight",
+    "backend": "webgpu"
+  }
+}
