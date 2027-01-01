@@ -68,7 +68,7 @@
       {"id": "boathouse", "assetId": "AF-PROP-001", "part": "boathouse", "x": 524.9, "y": "ground", "z": -3022.7, "yawDegrees": 89.0, "fill": "ground_large"},
       {"id": "tanks", "assetId": "AF-PROP-001", "part": "fuel_tanks_small", "x": 565.0, "y": "ground", "z": -2964.2, "yawDegrees": 102.0, "fill": "ground_yard"},
       {"id": "tank-large", "assetId": "AF-PROP-001", "part": "fuel_tank_large", "x": 594.7, "y": "ground", "z": -3028.2, "yawDegrees": 59.0, "lift": 0.7, "fill": "ground_large"},
-      {"id": "rack-1", "assetId": "AF-PROP-001", "part": "drying_rack", "x": 548.4, "y": "ground", "z": -3078.3, "yawDegrees": 77.0, "fill": "ground_house"},
+      {"id": "rack-1", "assetId": "AF-PROP-001", "part": "drying_rack", "x": 546.4, "y": "ground", "z": -3078.3, "yawDegrees": 64.0, "fill": "ground_house"},
       {"id": "rack-2", "assetId": "AF-PROP-001", "part": "drying_rack", "x": 560.3, "y": "ground", "z": -3071.6, "yawDegrees": 81.0, "fill": "ground_house"},
       {"id": "flagpole", "assetId": "AF-PROP-001", "part": "flagpole", "x": 548.0, "y": "ground", "z": -2991.3, "yawDegrees": 347.0},
       {"id": "fishing-boat-1", "assetId": "AF-SHIP-001", "part": "fishing_boat", "x": 488, "y": 0, "z": -3046.4, "yawDegrees": 95},
