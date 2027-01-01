@@ -6,7 +6,7 @@ The shared programme is [photographic visuals](../../../docs/programme/photograp
 - **The way home:** from an open drift field, past two shelters, to a rocky shore under a fjord wall. The shore is seen from the start as a far landmark and grows.
 - **Fifteen minutes of weather:** still cold light during the search, haze, the first squall, a break in the clouds, then the storm. In the whiteout the route, the cub, teammates and cracks stay readable by contrast, contours and sound.
 - **Hero moments:** the first sight of the cub against the light, calming it nose to nose, the pull out of the water, shelter in a hollow of blue ice, everyone on the shore.
-- **The cub:** has its own model since 1 January 2027, `polar-bear-young` of the 3D Factory: round head, short legs, soft coat. Its own gait and fear are still to be made (package V9).
+- **The cub:** has its own model since 1 January 2027, `polar-bear-young` of the 3D Factory: round head, short legs, soft coat. It waits, walks and runs in its own way; its fear is still to be made (package V9).
 
 ## Rules for the picture
 - It only reads the state of the server. Losing the graphics never changes a match; the page reloads and returns to the same bear.
