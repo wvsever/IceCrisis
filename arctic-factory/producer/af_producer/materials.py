@@ -3,7 +3,7 @@
     python -m af_producer.materials --profile fixture|full --seed N --out DIR
 
 writes materials.json and <material>/{baseColor,normal,orm,height}.png. Output
-bytes depend on seed, profile, NumPy and zlib only. Standard library + NumPy.
+bytes depend on seed, profile, the scans in sources/, NumPy and zlib only. Standard library + NumPy.
 """
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from .materials_data import ASSET_ID, MACRO_VARIATION, MATERIALS, REFERENCES, SC
 from .materials_noise import blur
 from .materials_png import encode_png
 from .materials_recipes import RECIPES
+from .materials_scans import SCANS
 
 SCHEMA_VERSION = 1
 PROFILES = {"fixture": 128, "full": 1024}
@@ -187,7 +188,8 @@ def write_library(out: str | os.PathLike, profile: str = "full", seed: int = 1, 
             "assetId": ASSET_ID,
             "profile": profile,
             "seed": seed,
-            "origin": "original procedural work; no third-party textures or data",
+            "origin": "computed by project code; the rock derives from a CC0 scan, see scans",
+            "scans": SCANS,
             "conventions": {
                 "uv": "glTF: u right, v down, in metres / tileMetres; image row 0 is v = 0",
                 "strata": "rock strata run along u; on cliffs map u horizontal, v down",

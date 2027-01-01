@@ -93,13 +93,13 @@ python -m unittest af_producer.tests.test_materials
 blender -b --factory-startup -P af_producer/blender_materials_inspect.py -- --materials DIR --out RENDERS
 ```
 
-Run these from `producer/`. The generator needs only NumPy and writes `materials.json` plus `baseColor`, `normal`, `orm` and `height` PNGs in one folder per material. All maps are original procedural work.
+Run these from `producer/`. The generator needs only NumPy and writes `materials.json` plus `baseColor`, `normal`, `orm` and `height` PNGs in one folder per material. The rock derives from a CC0 scan in `../sources/scans`; everything else is computed.
 
 | Material | Tile | Full profile (1024 px) | Contents |
 | --- | --- | --- | --- |
-| af-rock | 12 m | 85 texels/m | Banded gneiss, jointed blocks, sparse lichen, iron staining |
-| af-snow | 8 m | 128 texels/m | Wind-packed snow, low sastrugi, patchy ripples |
-| af-sea-ice | 10 m | 102 texels/m | Frost patches, refrozen cracks, bubbles |
+| af-rock | 12 m | 85 texels/m | Fractured gneiss from a scanned cliff; computed bands, lichen and iron staining |
+| af-snow | 8 m | 128 texels/m | Wind-packed snow: soft lumps, crumbs, low carved noses, ripples |
+| af-sea-ice | 10 m | 102 texels/m | Glossy windows, rime, refrozen cracks with white fracture planes, bubbles |
 | af-glacial-ice | 12 m | 85 texels/m | Bubbly white and thin clear blue folia, melt scallops, dirt lines |
 
 The fixture profile is 128 px and leaves out detail that size cannot hold.
