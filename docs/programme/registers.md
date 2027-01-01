@@ -23,8 +23,8 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 | Module | Arctic Leap | Ice Race | Last Ice | Last Bear Standing | Arctic Rescue |
 |---|---|---|---|---|---|
 | Three.js | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 |
-| `gpu` | own | engine | own, near copy | engine | engine |
-| `picture` | own | engine | own | engine | engine |
+| `gpu` | own: recovers in the session | engine | own, near copy | engine | engine |
+| `picture` | own: sharpens, and lowers its resolution when slow | engine | own | engine | engine |
 | `tsl` | own | engine | own, noise from engine | engine | engine |
 | `water` | engine's live water and mirror camera, own surface | engine, own material | own | engine | engine |
 | `ice`, `land` | own | engine and own | own | common and engine | common and engine |
@@ -32,7 +32,7 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 | `creatures` | engine's coat and movement | own | movement from engine, own coat | common and Arctic Leap | common and Arctic Leap |
 | `net`, `server` | none | engine, own messages | none | engine | engine |
 | `core`, `sim` | own | own | own | engine | engine |
-| `audio`, `input` | own | own | own | common | common |
+| `audio`, `input` | own: one player, aiming is part of input | own | own | common | common |
 | WebGL 2 fallback | same renderer | same renderer | same renderer | same renderer | same renderer |
 | After loss of the device | rebuilds in the session | reloads | reloads from the save | reloads | reloads |
 
@@ -55,7 +55,7 @@ Nothing has moved, so nothing here is caused by the refactoring. These known fau
 
 | Game | Known before the refactoring | Issue |
 |---|---|---|
-| Arctic Leap | Dense spray, grey sky, pale landing marker, two slow runs. To be checked again after later fixes | [#813](https://github.com/wvsever/IceCrisis/issues/813) to [#816](https://github.com/wvsever/IceCrisis/issues/816) |
+| Arctic Leap | Two slow runs, and the landing marker on snow during a jump, which now has the right mixture. Both to be seen on a real graphics card | [#813](https://github.com/wvsever/IceCrisis/issues/813), [#814](https://github.com/wvsever/IceCrisis/issues/814) |
 | Arctic Leap | Jagged bright edges against dark water; about 56 frames per second | [#948](https://github.com/wvsever/IceCrisis/issues/948) |
 | Ice Race | Around 300 long frames in 40 seconds on both player courses | [#942](https://github.com/wvsever/IceCrisis/issues/942) |
 | Last Ice | Level 2 at about 26 frames per second at 1280×720 | [#947](https://github.com/wvsever/IceCrisis/issues/947) |
