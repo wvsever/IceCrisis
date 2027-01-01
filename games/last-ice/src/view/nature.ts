@@ -27,7 +27,7 @@ const SUN = new Vector3(-0.66, 0.6, -0.46).normalize(), HALL_SUN = new Vector3(-
 /** Fog colour and thickness by region, and how much light comes from all around. */
 interface Mood { fog: number; thick: number; sky: number; all: number; /** Colour of the light from above and from below, where it is not that of the open sky: inside the ship walls and lamps throw it back. */ round?: [number, number] }
 const MOOD: Record<string, Mood> = {
-  'The Broken Shore': { fog: 0xa9bac6, thick: 0.0075, sky: 0.62, all: 0.4 }, 'The Frozen Hall': { fog: 0x4d6673, thick: 0.0085, sky: 0.3, all: 0.4 }, 'Hall of Weights': { fog: 0x243945, thick: 0.0095, sky: 0.22, all: 0.34 },
+  'The Broken Shore': { fog: 0xa9bac6, thick: 0.0048, sky: 0.5, all: 0.32 }, 'The Frozen Hall': { fog: 0x4d6673, thick: 0.0085, sky: 0.3, all: 0.4 }, 'Hall of Weights': { fog: 0x243945, thick: 0.0095, sky: 0.22, all: 0.34 },
   'The Drowned Passage': { fog: 0x20363e, thick: 0.0105, sky: 0.22, all: 0.33 }, 'Pump Station Nine': { fog: 0xa3b0b9, thick: 0.0105, sky: 0.6, all: 0.42 },
   'The Frozen Sea': { fog: 0x6f8494, thick: 0.0068, sky: 0.8, all: 0.5 }, 'The Deck': { fog: 0x6f8494, thick: 0.0085, sky: 0.8, all: 0.5 }, 'The Cargo Hold': { fog: 0x1b2a2e, thick: 0.012, sky: 0.42, all: 0.17, round: [0xf2ead8, 0x77705f] }, 'The Engine Room': { fog: 0x2e2119, thick: 0.014, sky: 0.5, all: 0.09, round: [0xffe6bf, 0x86694a] }, 'The Shaft': { fog: 0x2b2420, thick: 0.012, sky: 0.5, all: 0.1, round: [0xffeccd, 0x80684e] }, 'The Bridge': { fog: 0x22343c, thick: 0.01, sky: 0.42, all: 0.17, round: [0xf4eddd, 0x767468] },
 };
@@ -72,7 +72,7 @@ export class Nature {
 
 
     this.ice = iceMaterial(noise, { snow: 0, deep: 0x4f98b8, light: 0xcadde5, glow: 0.05, wet: 0.5, own: true, size: 0.4, dust: 0, clear: 1 }, photos);
-    this.ground = iceMaterial(noise, first ? {} : { sea: true, deep: 0x5b8396, light: 0xc2d0d6 }, photos);
+    this.ground = iceMaterial(noise, first ? { deep: 0x2f7ba6, light: 0xc3d5df, tide: 1 } : { sea: true, deep: 0x5b8396, light: 0xc2d0d6 }, photos);
     const feet: Spot[] = [], eaves: Spot[] = [], lips: Spot[] = [], ground = (g: ReturnType<typeof surface>) => { for (const q of g) stage.add(new Mesh(q, this.ground)); };
     const inWater = ([x, y, z]: V3) => level.water.some((w) => x > w.min[0] && x < w.max[0] && y < w.max[1] && z > w.min[2] && z < w.max[2]);
     if (first) {

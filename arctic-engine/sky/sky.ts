@@ -62,9 +62,9 @@ export interface SkyOptions {
   /** Northern lights, on the side away from the sun of dusk, `from`. Needs `night`. */ aurora?: Veil & { from: Vector3 };
 }
 /** The sky with its clouds and the sun, on a dome around the camera. It takes everything from the light that is on, so that may change at any time. */
-export function skyMaterial(renderer: WebGPURenderer, { shown, night = false, aurora: lines, volumetricClouds = false }: SkyOptions = {}): { material: NodeMaterial; time: { value: number }; veil: Aurora | null } {
+export function skyMaterial(renderer: WebGPURenderer, { shown, night = false, aurora: lines, volumetricClouds = false }: SkyOptions = {}): { material: NodeMaterial; time: { value: number }; /** 0 to 1: clouds low over the horizon fade into the air, as far land there does. Without it land that has gone into the haze stands out against the clear clouds behind it. */ faint: { value: number }; veil: Aurora | null } {
   const volume = volumetricClouds && observedBackend(renderer.backend) === 'webgpu';
-  const lights = !shown, time = uniform(0), material = new NodeMaterial(), map = volume ? null : clouds(renderer), veil = night && lines ? aurora(renderer, lines.from, lines) : null, dark = NOW.night;
+  const lights = !shown, time = uniform(0), faint = uniform(0), material = new NodeMaterial(), map = volume ? null : clouds(renderer), veil = night && lines ? aurora(renderer, lines.from, lines) : null, dark = NOW.night;
   material.name = 'sky'; material.side = BackSide; material.depthWrite = false; material.fog = false; material.lights = false;
   // As far away as can be. The picture draws it after all that is solid, and so nothing of it is worked out where something stands in front.
   if (!lights) material.vertexNode = Fn(() => { const p = cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(positionLocal, 1)).toVar(); return vec4(p.xy, p.w, p.w); })();
@@ -103,7 +103,7 @@ export function skyMaterial(renderer: WebGPURenderer, { shown, night = false, au
     } else {
       // At dusk only the clouds near the sun still burn.
       const white = night ? mix(NOW.dim, NOW.lit, cloud.y.mul(mix(1, smoothstep(-0.9, 0.75, ahead).mul(0.88).add(0.12), dark.much))).mul(pow(s, 6).mul(mix(0.7, 1.6, dark.much)).add(1)) : mix(NOW.dim, NOW.lit, cloud.y).mul(pow(s, 6).mul(0.7).add(1));
-      c.assign(mix(c, white, cloud.x.mul(smoothstep(0, 0.02, n.y))));
+      cloud.x.mulAssign(mix(smoothstep(0, 0.02, n.y), smoothstep(0.045, 0.19, n.y), faint)); c.assign(mix(c, white, cloud.x));
     }
     // Light from below comes back from snow and dark water; the sun itself is a lamp of its own, not a part of this light.
     if (!shown) return vec4(mix(c, NOW.below, smoothstep(0, 0.12, n.y.negate())), 1);
@@ -112,5 +112,5 @@ export function skyMaterial(renderer: WebGPURenderer, { shown, night = false, au
     c.addAssign(NOW.glare.mul(glare).mul(cloud.x.mul(0.45).oneMinus()));
     return vec4(shown(c as Vec3), 1);
   })();
-  return { material, time, veil };
+  return { material, time, faint, veil };
 }
