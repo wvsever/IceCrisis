@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { createOceanSpectrum, referenceOceanSample, SEA_STATES, SPECTRAL_GRID, spectrumWeight } from '../water/ocean-spectrum.ts';
+import { blendOceanCoefficients, createOceanSpectrum, OCEAN_BANDS, referenceOceanSample, SEA_STATES, SPECTRAL_GRID, spectralBandContains, spectrumWeight } from '../water/ocean-spectrum.ts';
 
 test('seeded wind spectra are repeatable, finite and omit DC and Nyquist axes', () => {
   const n = SPECTRAL_GRID, a = createOceanSpectrum(42, 'rough');
@@ -35,4 +35,45 @@ test('real inverse field is bounded, time-dependent and replayable for both sea 
       expect(Math.abs(im)).toBeLessThan(1e-10);
     }
   }
+});
+
+test('two disjoint wavelength bands use their own dispersion and a shared crest cap', () => {
+  const n = SPECTRAL_GRID;
+  let bound = 0;
+  for (const band of OCEAN_BANDS) {
+    const modes = createOceanSpectrum(42, { ...SEA_STATES.rough, crestBound: SEA_STATES.rough.crestBound * band.share }, band);
+    let sum = 0;
+    for (let z=0;z<n;z++) for (let x=0;x<n;x++) {
+      const i = (z*n+x)*4, amplitude = Math.hypot(modes[i]!, modes[i+1]!);
+      if (amplitude === 0) continue;
+      const k = 2*Math.PI*Math.hypot(x<n/2?x:x-n, z<n/2?z:z-n)/band.patchMetres;
+      expect(spectralBandContains(band, 2*Math.PI/k)).toBe(true);
+      expect(modes[i+2]!**2).toBeCloseTo(9.81*k, 3);
+      sum += amplitude;
+    }
+    expect(sum).toBeGreaterThan(0);
+    bound += 2*sum/n**2;
+  }
+  expect(bound).toBeLessThan(SEA_STATES.rough.crestBound);
+  expect(spectralBandContains(OCEAN_BANDS[0],4)).toBe(true);
+  expect(spectralBandContains(OCEAN_BANDS[1],4)).toBe(false);
+});
+test('wind transition blends coefficients without changing mode frequencies', () => {
+  const band=OCEAN_BANDS[0], n=SPECTRAL_GRID;
+  const a=createOceanSpectrum(42,{windSpeed:3,heading:0,crestBound:0.035},band);
+  const b=createOceanSpectrum(42,{windSpeed:22,heading:2,crestBound:0.13},band);
+  const mid=blendOceanCoefficients(a,b,0.5);
+  expect(blendOceanCoefficients(a,b,0)).toEqual(a);
+  expect(blendOceanCoefficients(a,b,1)).toEqual(b);
+  expect(mid).not.toEqual(a); expect(mid).not.toEqual(b);
+  let sum=0;
+  for(let i=0;i<mid.length;i+=4) {
+    expect(mid[i+2]).toBe(a[i+2]); expect(mid[i+2]).toBe(b[i+2]);
+    sum+=Math.hypot(mid[i]!,mid[i+1]!);
+  }
+  expect(2*sum/n**2).toBeLessThan((0.035+0.13)/2);
+  const [re,im]=referenceOceanSample(mid,3,7,9);
+  expect(Number.isFinite(re)).toBe(true); expect(Math.abs(im)).toBeLessThan(1e-10);
+  expect(()=>createOceanSpectrum(1,{windSpeed:0,heading:0,crestBound:0.1})).toThrow();
+  expect(()=>createOceanSpectrum(1,{windSpeed:12,heading:0,crestBound:0.2})).toThrow();
 });

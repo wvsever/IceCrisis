@@ -1,0 +1,9 @@
+# PRG-05.02 — Spectral bands and wind transitions
+
+Extends PRG-05.01 without replacing authoritative support waves. The original single-band AR-05 API and raw WGSL oracle remain intact. Native water now uses two 32 × 32 patches: 32 m for wavelengths [4,33) m and 8 m for [1,4) m. Four samples per shortest wave limit discrete-normal error. The two bands share the same 0.13 m maximum cosmetic crest budget (70%/30%); no extra displacement is introduced. Short detail fades at 4–12 m and long detail at 12–45 m; the existing procedural ripples and interactive wakes remain.
+
+The caller supplies wind speed, heading and a conservative crest bound. A new weather event uploads two persistent coefficient sets and interpolates them in the evolution shader over caller-supplied time. Same seed and mode frequencies are preserved; retargeting within a transition starts at the currently blended coefficients. No CPU readback or per-frame coefficient upload. Replay must reconstruct weather events in chronological order; the API does not keep an event history. The default playable profile remains rough until the scene supplies weather events. It is not a calibrated storm spectrum and does not change gameplay height. WebGL 2 keeps its existing analytic water.
+
+Source-derived reservation: 65,700 logical bytes per dynamic field, 131,400 bytes for both; 24 TSL dispatches per changed presentation time, none at repeated time absent a weather change. Existing renderer-session ownership applies. No physical timing or driver VRAM claim.
+
+Numerical tests cover disjoint coverage, dispersion, shared crest bound, deterministic transition interpolation and input validation. Build, native shader/render execution, gameplay start, wind transition images and physical GPU cost remain to be verified. No photographic acceptance or release claim.
