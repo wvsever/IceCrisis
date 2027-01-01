@@ -1,0 +1,55 @@
+{
+  "assetId": "polar-bear-young",
+  "dependencies": [],
+  "exporter": "3d-factory/produce.py with Blender 4.5.14",
+  "files": [
+    {
+      "bytes": 732,
+      "commit": "516f6919f6c9c6eb2d5b761fc0630af3e97335c1",
+      "path": "3d-factory/development/assets/polar-bear-young/0506ec5beb09e9f20d9a6fd67fb96de6c845653d3ce0af0aadc62c3b496a01aa/master.json",
+      "role": "manifest",
+      "sha256": "d0e9172e9f7a7ceaacf89f1053f22c384b26c824ae20154d1c7513a1df7d23ed"
+    },
+    {
+      "bytes": 6115260,
+      "commit": "516f6919f6c9c6eb2d5b761fc0630af3e97335c1",
+      "path": "3d-factory/development/assets/polar-bear-young/0506ec5beb09e9f20d9a6fd67fb96de6c845653d3ce0af0aadc62c3b496a01aa/polar-bear-young.glb",
+      "role": "runtime-glb",
+      "sha256": "0506ec5beb09e9f20d9a6fd67fb96de6c845653d3ce0af0aadc62c3b496a01aa"
+    },
+    {
+      "bytes": 651576,
+      "commit": "516f6919f6c9c6eb2d5b761fc0630af3e97335c1",
+      "path": "3d-factory/development/assets/polar-bear-young/0506ec5beb09e9f20d9a6fd67fb96de6c845653d3ce0af0aadc62c3b496a01aa/polar-bear-young.levels",
+      "role": "levels",
+      "sha256": "df295397a5ef3de8ce44c0e9614f131d6601de2d1fd74e062679ac182a1f30da"
+    }
+  ],
+  "kind": "model",
+  "licence": {
+    "attribution": "IceCrisis 3D Factory",
+    "name": "Proprietary - IceCrisis project"
+  },
+  "limitations": [
+    "Proportions judged by eye, not measured.",
+    "It walks and runs with the gait of the adult."
+  ],
+  "outside": [
+    {
+      "bytes": 18221375,
+      "manifest": "3d-factory/development/assets/polar-bear-young/0506ec5beb09e9f20d9a6fd67fb96de6c845653d3ce0af0aadc62c3b496a01aa/master.json",
+      "role": "editable-master",
+      "sha256": "603f690212cb75864e8e6e5ccf0479642346d3c0b59f67bf7109a3074fa8e33f"
+    }
+  ],
+  "provenance": "The bear of 3d-factory/producer/bear.py drawn with the proportions of a cub by reach_young in bear_rig.py. No geometry, textures, recordings or generated pictures of others.",
+  "rig": {
+    "animations": "ten clips of bear_motion.py, made for the adult",
+    "version": "1.0.0"
+  },
+  "schemaVersion": 1,
+  "title": "Polar bear cub of a few months",
+  "revision": "cfa5d28a4fef6f186e892bb3aa863e13e6423660929bf92f76a9c018dde349b4",
+  "stage": "DEV",
+  "stageReceipt": null
+}

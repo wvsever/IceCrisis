@@ -1,14 +1,15 @@
 /**
  * Opens the built game in a real browser, lets the car drive, and looks at the pictures. Usage:
- *   node e2e/check.mjs [folder] [--gpu] [--backend=webgpu|webgl2] [--build=dist] [--light=evening] [--only=start,..] [--whole]
- * Software drawing shows which backend really runs, and nothing about speed. `--whole` also drives the stage to its finish.
+ *   node e2e/check.mjs [folder] [--gpu] [--backend=webgpu|webgl2] [--build=dist] [--light=evening] [--stage=frozen-fjord] [--only=start,..] [--whole]
+ * Software drawing shows which backend really runs, and nothing about speed. `--whole` also drives the stage to its finish, and, when no stage is named, opens and drives every other one.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
+import { COURSES } from '../src/sim/courses.ts';
 import { files, launch, listen, options, seen, witness } from '../../../arctic-engine/e2e/browser.ts';
 
-const o = options({ gpu: true, backend: ['webgpu', 'webgl2'], build: 'text', light: ['day', 'evening', 'dusk', 'night'], only: 'text', whole: true, size: 'text' }), out = o.words[0] ?? 'test-results/check', backend = o.backend ?? 'webgpu', [width, height] = (o.size ?? '1280x720').split('x').map(Number);
+const o = options({ gpu: true, backend: ['webgpu', 'webgl2'], build: 'text', light: ['day', 'evening', 'dusk', 'night'], stage: COURSES.map((c) => c.id), only: 'text', whole: true, size: 'text' }), out = o.words[0] ?? 'test-results/check', backend = o.backend ?? 'webgpu', [width, height] = (o.size ?? '1280x720').split('x').map(Number);
 mkdirSync(out, { recursive: true });
 const site = await files(o.build ?? 'dist'), browser = await launch(chromium, { gpu: o.gpu, backend }), page = await browser.newPage({ viewport: { width, height } }), errors = [];
 /** Name, and what happens before the picture. */
@@ -19,11 +20,12 @@ const VIEWS = {
   car: () => { rally.put(520, 18); rally.drive(50); rally.look(4.2, 2.4, 0.5); },
   tail: () => { rally.put(1400, 24); rally.drive(90); rally.look(-4.4, -2.2, 0.9); },
   tracks: () => { rally.put(1960, 15); rally.drive(90); rally.look(-9, 3.4, 2.4); },
+  cabin: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'cabin'); rally.put(b ? b.s - 34 : 600, 8); rally.drive(20); },
   ship: () => { rally.put(1500, 24); rally.drive(60); },
   bend: () => { rally.put(3100, 20); rally.drive(130); },
   // Heaps of ice behind a bend, a car that runs over the signs into one, and one that lies on its roof.
-  heap: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'ice' && o.s > 1000 && Math.abs(o.side) < 11); rally.put(b.s - 26, 16); rally.drive(20); },
-  crash: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'ice' && o.s > 1000 && Math.abs(o.side) < 11), c = rally.run.car; rally.put(b.s - 5, 0); const x = b.x - c.x, z = b.z - c.z, l = Math.hypot(x, z); Object.assign(c, { yaw: Math.atan2(x, z), vx: (x / l) * 15, vz: (z / l) * 15 }); rally.drive(50, { given: { gas: 1 } }); },
+  heap: () => { const b = rally.stage.solid.all.find((o) => (o.kind === 'ice' || o.kind === 'rock') && o.s > 1000 && Math.abs(o.side) < 11); rally.put(b.s - 26, 16); rally.drive(20); },
+  crash: () => { const b = rally.stage.solid.all.find((o) => (o.kind === 'ice' || o.kind === 'rock') && o.s > 1000 && Math.abs(o.side) < 11), c = rally.run.car; rally.put(b.s - 5, 0); const x = b.x - c.x, z = b.z - c.z, l = Math.hypot(x, z); Object.assign(c, { yaw: Math.atan2(x, z), vx: (x / l) * 15, vz: (z / l) * 15 }); rally.drive(50, { given: { gas: 1 } }); },
   roof: () => { rally.put(700, 14); Object.assign(rally.run.car, { wr: 6, vy: 3 }); rally.drive(110, { given: {} }); rally.look(5, 3.4, 1.4); },
   // The ghost is a little braver, so it is ahead after some seconds. The film shows the same run from beside the road.
   ghost: () => { rally.rival(0.74); rally.drive(182 + 560, { brave: 0.5, every: 30 }); },
@@ -36,12 +38,13 @@ const VIEWS = {
 };
 /** Waits for the graphics card first: in software it is far behind. */
 const picture = async (name) => { await page.evaluate(() => rally.settle()); await page.screenshot({ path: join(out, `${name}.png`), timeout: 180_000 }); };
+/** Opens the page on a stage. */
+const open = async (stage) => { await page.goto(`${site.url}/?debug&backend=${backend}&still&light=${o.light ?? 'evening'}&stage=${stage}`); await page.waitForFunction(() => window.rally?.graphics.ready || window.rally?.graphics.failure, null, { timeout: 600_000, polling: 500 }); const opened = await page.evaluate(() => rally.graphics), there = await page.evaluate(() => rally.stage.id); if (opened.failure) throw new Error(opened.failure); if (opened.backend !== backend) fail(`drawn with ${opened.backend}`); if (there !== stage) fail(`${there} instead of ${stage}`); return opened; };
+/** The car drives the whole stage, with a picture now and then. */
+const whole = async () => { const end = await page.evaluate(() => { rally.begin(); return rally.drive(60 * 400, { every: 60 * 20 }); }); console.log('whole', end); if (!end.finish) fail('the stage was not finished'); return end; };
 let bad = 0; const fail = (why) => { bad++; console.error(`WRONG  ${why}`); };
 try {
-  await witness(page); listen(page, (p) => errors.push(p)); await page.goto(`${site.url}/?debug&backend=${backend}&still&light=${o.light ?? 'evening'}`);
-  await page.waitForFunction(() => window.rally?.graphics.ready || window.rally?.graphics.failure, null, { timeout: 600_000, polling: 500 });
-  const opened = await page.evaluate(() => rally.graphics); if (opened.failure) throw new Error(opened.failure);
-  console.log(`${opened.backend} on ${opened.gpu}`); if (opened.backend !== backend) fail(`drawn with ${opened.backend}`);
+  await witness(page); listen(page, (p) => errors.push(p)); const first = o.stage ?? COURSES[0].id, opened = await open(first); console.log(`${first}: ${opened.backend} on ${opened.gpu}`);
   const receipt = { opened, land: await page.evaluate(() => rally.land), views: {} };
   if (!o.only) await picture('menu');
   // From the menu. In software the numbers mean nothing; that there are some does.
@@ -58,7 +61,8 @@ try {
     await page.waitForFunction(() => rally.run.tick > 90, null, { timeout: 90_000, polling: 300 }).catch(() => {}); const going = await page.evaluate(() => ({ phase: rally.phase, speed: Math.hypot(rally.run.car.vx, rally.run.car.vz), tick: rally.run.tick })); await page.keyboard.up('KeyW');
     await page.keyboard.press('Escape'); const paused = await page.evaluate(() => rally.phase); receipt.keys = { ...going, paused }; console.log('keys', JSON.stringify(receipt.keys)); if (going.phase !== 'run' || going.speed < 5 || paused !== 'paused') fail('the keys do not drive the car'); await page.evaluate(() => { rally.hold(true); rally.world.ground.root.visible = true; });
   }
-  if (o.whole) { const end = await page.evaluate(() => { rally.begin(); return rally.drive(60 * 400, { every: 60 * 20 }); }); receipt.whole = end; console.log('whole', end); if (!end.finish) fail('the stage was not finished'); }
+  if (o.whole) receipt.whole = await whole();
+  if (o.whole && !o.stage) { receipt.stages = {}; for (const { id } of COURSES.slice(1)) { const t = Date.now(); await open(id); await page.evaluate(VIEWS.start); await picture(`stage-${id}`); receipt.stages[id] = await whole(); console.log(id, `${((Date.now() - t) / 1000).toFixed(1)} s`); } }
   receipt.witness = await seen(page); receipt.errors = errors; if (errors.length) fail(errors.join('\n')); writeFileSync(join(out, 'receipt.json'), JSON.stringify(receipt, null, 1)); console.log(JSON.stringify(receipt.witness));
 } finally { await browser.close(); site.stop(); }
 if (bad) process.exitCode = 1; else console.log('Good');

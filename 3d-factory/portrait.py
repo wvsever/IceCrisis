@@ -1,7 +1,7 @@
 """Path-traced portraits of the bear and the pickup with Cycles on the CPU, for judging a model close up. Run by Blender:
 
 blender -b --factory-startup -P 3d-factory/portrait.py -- --glb MODEL.glb --kind bear|pickup --out DIR
-    [--views face,side,..] [--light day|overcast|golden] [--size 960x540] [--samples 96] [--hairs 700000] [--bare]
+    [--views face,side,..] [--light day|overcast|golden] [--size 960x540] [--samples 96] [--hairs 700000] [--denoise 0.75] [--bare]
     [--clip walk] [--at 0.3] [--scale 1] [--snow 0.35] [--livery ember] [--threads N]
 
 The bear gets real hairs, grown from the hair data in the model that the games read too (TEXCOORD_1 and _2: root to tip in metres, and how
@@ -86,7 +86,7 @@ def ground(size=60):
     n = 260; u = np.linspace(-1, 1, n); u = np.sign(u) * np.abs(u) ** 2.6 * size; x, y = np.meshgrid(u, u); rng = np.random.default_rng(4); z = np.zeros_like(x)
     for k in range(26):
         f = 1.2 * 1.17 ** k; a = rng.normal(.5, .5); p = rng.uniform(0, 6.28); z += np.sin((x * math.cos(a) + y * math.sin(a)) * f + p + .8 * np.sin(y * f * .31 + p * 2)) * .012 / f ** .9
-    z -= z[np.hypot(x, y) < 1.5].max(); i = np.arange(n * n).reshape(n, n); q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
+    z -= z[np.hypot(x, y) < .8].mean() - .003; i = np.arange(n * n).reshape(n, n); q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
     m = bpy.data.meshes.new("snow"); m.from_pydata(np.stack([x, y, z], -1).reshape(-1, 3).tolist(), [], q.tolist()); m.polygons.foreach_set("use_smooth", np.ones(len(q), bool)); m.materials.append(snow_material()); o = bpy.data.objects.new("snow", m); bpy.context.scene.collection.objects.link(o); return o
 
 
@@ -207,9 +207,15 @@ def snow_mask(g, much):
     lies = g.math("ADD", g.math("SUBTRACT", 1, g.ramp(xyz.outputs[2], .35, 1.05)), g.math("MULTIPLY", g.ramp(up, .7, .98), .55)); return g.math("MULTIPLY", g.ramp(g.math("ADD", grain, g.math("MULTIPLY", lies, .42 * much)), .62, .76), min(1, much * 1.6))
 
 
+def soften(scene, much):
+    """Mixes the cleaned picture with the one as traced."""
+    scene.view_layers[0].cycles.denoising_store_passes = True; scene.use_nodes = True; t = scene.node_tree; t.nodes.clear(); layers, mix, out = (t.nodes.new("CompositorNode" + k) for k in ("RLayers", "MixRGB", "Composite"))
+    mix.inputs[0].default_value = much; t.links.new(layers.outputs["Noisy Image"], mix.inputs[1]); t.links.new(layers.outputs["Image"], mix.inputs[2]); t.links.new(mix.outputs[0], out.inputs[0])
+
+
 def main(argv):
     p = argparse.ArgumentParser(prog="portrait.py"); p.add_argument("--glb", type=Path, required=True); p.add_argument("--kind", choices=VIEWS, required=True); p.add_argument("--out", type=Path, required=True); p.add_argument("--views"); p.add_argument("--light", choices=LIGHT, default="day")
-    p.add_argument("--size", default="960x540"); p.add_argument("--samples", type=int, default=96); p.add_argument("--hairs", type=int, default=700000); p.add_argument("--bare", action="store_true"); p.add_argument("--clip", default="idle"); p.add_argument("--at", type=float, default=0); p.add_argument("--snow", type=float, default=.35); p.add_argument("--livery", choices=LIVERY, default="ember"); p.add_argument("--threads", type=int, default=0)
+    p.add_argument("--size", default="960x540"); p.add_argument("--samples", type=int, default=96); p.add_argument("--hairs", type=int, default=700000); p.add_argument("--bare", action="store_true"); p.add_argument("--clip", default="idle"); p.add_argument("--at", type=float, default=0); p.add_argument("--snow", type=float, default=.35); p.add_argument("--livery", choices=LIVERY, default="ember"); p.add_argument("--threads", type=int, default=0); p.add_argument("--denoise", type=float, help="0 to 1; the bear gets .75, because more wipes out single hairs")
     a = p.parse_args(argv); views = a.views.split(",") if a.views else list(VIEWS[a.kind])
     for v in views:
         if v not in VIEWS[a.kind]:
@@ -217,6 +223,7 @@ def main(argv):
     start = time.perf_counter(); bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=str(a.glb)); facts = (bear if a.kind == "bear" else pickup)(a); ground(); light(a.light); scene = bpy.context.scene; scene.render.engine = "CYCLES"; c = scene.cycles
     c.device, c.samples, c.use_adaptive_sampling, c.adaptive_threshold, c.use_denoising, c.denoiser = "CPU", a.samples, True, .03, True, "OPENIMAGEDENOISE"; c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces, c.transparent_max_bounces = 16, 4, 5, 14, 8; c.caustics_reflective = c.caustics_refractive = False; c.sample_clamp_indirect = 10; scene.cycles_curves.shape = "RIBBONS"
     scene.render.use_persistent_data = True; scene.render.resolution_x, scene.render.resolution_y = map(int, a.size.split("x")); scene.render.image_settings.file_format = "PNG"
+    soften(scene, a.denoise if a.denoise is not None else .75 if a.kind == "bear" else 1)
     if a.threads:
         scene.render.threads_mode, scene.render.threads = "FIXED", a.threads
     a.out.mkdir(parents=True, exist_ok=True); report = {"renderer": f"Blender {bpy.app.version_string} Cycles CPU", "glb": a.glb.name, "sha256": hashlib.sha256(a.glb.read_bytes()).hexdigest(), "light": a.light, "size": a.size, "samples": a.samples, "clip": a.clip if a.kind == "bear" else None, **facts, "loadSeconds": round(time.perf_counter() - start, 1), "views": {}}
