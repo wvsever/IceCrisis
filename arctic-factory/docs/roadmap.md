@@ -17,7 +17,7 @@ State on 31 December 2026: M1 to M3 have working DEV results, M4 is under way wi
 
 ## CPU-first photographic improvement (1 January 2027)
 
-The [CPU-first improvement programme](cpu-cloud-improvement.md) extends the existing workstreams rather than replacing them. The orchestrator selects the number of agents, scopes and dependency order based on the current implementation and open work. Begin with a CPU-only Claude Cloud baseline and an open-source dependency audit; proceed with parallel content improvements, optimization, photographic comparison and guarded game integration. All mandatory offline production stays GPU-independent; native WebGPU remains the runtime target. No paid service or release is authorized.
+The [CPU-first improvement programme](cpu-cloud-improvement.md) extends the existing workstreams rather than replacing them. The orchestrator selects the number of agents, scopes and dependency order based on the current implementation and open work. Begin with a CPU-only Claude Cloud baseline and an open-source dependency audit; proceed with parallel content improvements, optimization, photographic comparison and guarded game integration. All mandatory offline production stays independent of physical GPU hardware; software WebGPU is an allowed CPU-backed production and preview backend, and WebGPU remains the runtime target. Measure software WebGPU separately from Cycles CPU and physical-device performance. No paid service or release is authorized.
 
 ## Development priorities
 
