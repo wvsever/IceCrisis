@@ -142,5 +142,20 @@
     "pressure_ridge": {"family": "pressure_ridge", "title": "Pressure ridge, five metres", "length": 5.0, "variants": 3},
     "pressure_ridge_corner": {"family": "pressure_ridge", "title": "Pressure ridge, corner", "length": 3.0, "each": {"turn": [45, 90]}},
     "pressure_ridge_high": {"family": "pressure_ridge", "title": "High pressure ridge", "length": 9.0, "height": 2.6, "variants": 2}
+  },
+  "AF-ROAD-001": {
+    "bridge_storseisundet": {"family": "high_bridge", "title": "High bridge in a bend, after Storseisundet"},
+    "bridge_atlantic": {"family": "surveyed_bridge", "title": "Bridge of the Atlantic road on its surveyed line", "each": {"which": ["hulvagen_west", "hulvagen_east", "storseisundet", "east"]}},
+    "road_atlantic": {"family": "surveyed_road", "title": "Atlantic road between its bridges", "each": {"which": ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19"]}},
+    "bridge_sea": {"family": "beam_bridge", "title": "Low bridge on columns", "each": {"length": [44, 110]}},
+    "bridge_stone_arch": {"family": "stone_bridge", "title": "Stone arch over a torrent, after the bridge at Stigfossen"},
+    "causeway_low": {"family": "causeway", "title": "Causeway of blasted rock", "length": 30.0, "height": 4.0},
+    "causeway_nose": {"family": "causeway", "title": "End of a causeway at a low bridge", "length": 16.0, "height": 5.9, "nose": true},
+    "causeway_high": {"family": "causeway", "title": "Ramp of blasted rock to the high bridge", "length": 36.0, "height": 19.1, "rise": 3.1, "nose": true},
+    "marker_stones": {"family": "marker_stones", "title": "Row of marker stones", "variants": 3},
+    "marker_stones_bank": {"family": "marker_stones", "title": "Marker stones on a dry-stone bank", "bank": 2.4, "variants": 2},
+    "guardrail": {"family": "guardrail", "title": "Crash barrier", "each": {"length": [4, 12]}},
+    "parapet": {"family": "parapet", "title": "Concrete guard wall", "each": {"length": [6, 18]}},
+    "snow_cut": {"family": "snow_cut", "title": "Road cutting in deep snow", "each": {"height": [2.2, 3.8]}, "variants": 2}
   }
 }

@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-KARTVERKET-ATLANTIC-ROAD-001",
+  "title": "Ground, road and bridges of the Atlantic road near Storseisundet from Kartverket's height models",
+  "sourceType": "external-dataset",
+  "provider": "Kartverket",
+  "product": "National height models with a grid of 1 m, read as rasters: NHM_DTM_25832 (ground) and NHM_DOM_25832 (surface, with bridges)",
+  "edition": "As served on 1 January 2027",
+  "itemId": "NHM_DTM_25832, NHM_DOM_25832",
+  "url": "https://hoydedata.no/arcgis/rest/services/NHM_DTM_25832/ImageServer",
+  "retrievedOn": "2027-01-01",
+  "artisticSource": false,
+  "geographicClaim": true,
+  "spatial": {
+    "crs": "EPSG:25832",
+    "extent": [
+      414500,
+      6987200,
+      418500,
+      6990000
+    ],
+    "verticalReference": "NN2000",
+    "resolutionMetres": 1,
+    "nodata": "tiles left out of the TIFF are sea, height 0"
+  },
+  "bytes": 128852,
+  "sha256": "95862eee10c8e1ac07b7f7ae2c5a07a93e2ed889acc9e04d9aacd1c893c59bd9",
+  "licence": {
+    "name": "CC BY",
+    "version": "4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Height data: © Kartverket, CC BY 4.0. Changed: turned, reduced and smoothed.",
+    "modification": "permitted",
+    "redistribution": "permitted",
+    "obligations": [
+      "Name Kartverket and the licence, and say that the data was changed."
+    ]
+  },
+  "accessRequirements": "None. Open service without an account. The build reads sources/measured/atlantic-road.json, which bytes and sha256 describe, and needs no network.",
+  "transformations": [
+    {
+      "tool": "sources/survey_atlantic_road.py",
+      "version": "1",
+      "description": "The ground averaged to a grid of 4 m in a frame turned along the road, in decimetres. The middle of the road sought as the flat strip of 6 m in the surface model, its height taken from the ground model and on bridges from the surface model, smoothed, one station every 10 m. Bridges are where the surface lies more than 1.2 m above the ground for 25 m or more."
+    }
+  ],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "Norwegian roads workstream agent, not an owner decision",
+    "decidedOn": "2027-01-01",
+    "rationale": "The national register data.norge.no lists the 1 m height data of Kartverket as CC BY 4.0. Covers isolated DEV and TST work only. Check the licence of both models at Kartverket again before a release."
+  },
+  "limitations": [
+    "Under water nothing was measured.",
+    "The middle of the road is good to about a metre, its height to a few decimetres.",
+    "The names of the two bridges over Hulvågen are probable, not checked."
+  ]
+}
