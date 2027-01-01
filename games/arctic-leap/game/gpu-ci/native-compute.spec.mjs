@@ -46,6 +46,9 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test(AR01_TEST, async ({ browser },
       expect.objectContaining({ label: 'tsl:tsl-affine', submissions: 2, cpuSubmission: expect.objectContaining({ samples: 2 }) }),
       expect.objectContaining({ label: 'compile:initialize', compilations: 1, shaderDiagnostics: expect.objectContaining({ samples: 1 }), pipelineCreation: expect.objectContaining({ samples: 1 }) }),
     ]));
+    expect(result.storageTextureValidation).toBeNull();
+    expect(result.storageTexture).toEqual({values:[30,33,36,39],order:['store','sample'],
+      textureBytes:16,textures:1,allocatedDelta:48,submissions:2,releasedDelta:0,remainingTextures:0});
     expect(result.profileValidation).toBeNull();
     expect(result.profileAfter).toMatchObject({ reservedBytes: 4, resourceCount: 1, submissions: 1,
       profiling: { encoded: { directDispatches: 1, indirectDispatches: 0 } } });

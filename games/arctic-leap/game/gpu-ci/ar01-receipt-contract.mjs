@@ -52,6 +52,10 @@ export function validAr01Receipt(value,head,backend) {
     Number.isSafeInteger(c.maxStorageBufferBindingSize) && c.maxStorageBufferBindingSize>=36 &&
     Number.isSafeInteger(c.maxComputeWorkgroupsPerDimension) && c.maxComputeWorkgroupsPerDimension>=4 &&
     empty(r.errors) && r.validation===null && clean(r.compilation) &&
+    r.storageTextureValidation===null && eq(r.storageTexture?.values,[30,33,36,39]) &&
+    eq(r.storageTexture?.order,['store','sample']) && r.storageTexture.textureBytes===16 &&
+    r.storageTexture.textures===1 && r.storageTexture.allocatedDelta===48 &&
+    r.storageTexture.submissions===2 && r.storageTexture.releasedDelta===0 && r.storageTexture.remainingTextures===0 &&
     eq(r.native,[17,20,23,26]) && eq(r.tsl,[7,11,15,19]) &&
     eq(draw?.order,['initialize','draw','zero','draw-empty']) &&
     eq(draw?.direct,[255,0,0,255]) && eq(draw?.indexed,[255,0,0,255]) &&
