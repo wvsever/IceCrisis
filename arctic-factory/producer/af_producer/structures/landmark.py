@@ -70,15 +70,72 @@ def _strips(k, lines, z=.003, wide=.012, tint=JOINT):
         a, b = (wide / 2, 0) if u0 == u1 else (0, wide / 2); k.panel((u0 - a, v0 - b, z), (u1 + a, v0 - b, z), (u0 - a, v1 + b, z), "moulded", tint, .1)
 
 
+# Preserve the irregular, staggered arrangement of the reference cladding.
+GABLE_VERTICAL = ((.173, 0, None), (.35, 0, None), (.525, .239, None),
+                  (.785, 0, .239), (.955, .239, .474), (.695, .474, None),
+                  (.865, .71, None))
+GABLE_HORIZONTAL = ((0, .173, .287), (.173, .35, .606), (.35, 1, .239),
+                    (.35, .525, .839), (.525, 1, .474), (.695, 1, .71))
+GABLE_JOINT_WIDTH = (.016, .021, .028)
+GABLE_JOINT_TINT = (.51, .53, .55)
+
+
+def _gable_joint_polygons(detail):
+    """Clip the narrow joint polygons to the actual gable outline.
+
+    The same normalized layout survives every LOD. A slightly wider line
+    at distance compensates for subpixel loss, without adding mesh relief
+    or changing the white wall envelope.
+    """
+    def u(q):
+        return (q - .5) * 2 * RUN
+
+    def v(q):
+        return HANG + q * (RIDGE - HANG)
+
+    def roof(x):
+        return RIDGE - (RIDGE - EAVE) * abs(x) / RUN
+
+    def clip(poly, distance):
+        result = []
+        for a, b in zip(poly, poly[1:] + poly[:1]):
+            da, db = distance(a), distance(b)
+            if da >= 0:
+                result.append(a)
+            if (da < 0 < db) or (db < 0 < da):
+                t = da / (da - db)
+                result.append(tuple(a[j] + t * (b[j] - a[j]) for j in range(2)))
+        return result
+
+    half = GABLE_JOINT_WIDTH[detail] / 2
+    lines = [(u(q), v(a), u(q), roof(u(q)) if b is None else v(b))
+             for q, a, b in GABLE_VERTICAL]
+    lines += [(u(a), v(q), u(b), v(q)) for a, b, q in GABLE_HORIZONTAL]
+    slope = (RIDGE - EAVE) / RUN
+    boundaries = (lambda a: a[0] + RUN, lambda a: RUN - a[0],
+                  lambda a: a[1] - HANG,
+                  lambda a: RIDGE - slope * a[0] - a[1],
+                  lambda a: RIDGE + slope * a[0] - a[1])
+    for x0, y0, x1, y1 in lines:
+        if y1 < y0:  # A nominal joint starts above the sloping roof.
+            continue
+        dx, dy = (half, 0) if x0 == x1 else (0, half)
+        poly = [(x0 - dx, y0 - dy), (x1 + dx, y0 - dy),
+                (x1 + dx, y1 + dy), (x0 - dx, y1 + dy)]
+        for boundary in boundaries:
+            if len(poly) < 3:
+                break
+            poly = clip(poly, boundary)
+        if len(poly) >= 3:
+            yield [(x, y, .004) for x, y in poly]
+
+
 def _gable(k):
-    """The blank white end: panels of very different sizes, as if they were dealt out."""
-    w, low = 2 * RUN, HANG; roof = lambda u: EAVE + (RIDGE - EAVE) * (1 - abs(u) / RUN); U = lambda q: (q - .5) * w; V = lambda q: low + q * (RIDGE - low)
-    k.poly([(-RUN, low, 0), (RUN, low, 0), (RUN, EAVE, 0), (0, RIDGE, 0), (-RUN, EAVE, 0)], "moulded", WHITE, .12)
-    if k.detail == 2:
-        return
-    up = [(.173, 0, None), (.35, 0, None), (.525, .239, None), (.785, 0, .239), (.955, .239, .474), (.695, .474, None), (.865, .71, None)]
-    level = [(0, .173, .287), (.173, .35, .606), (.35, 1, .239), (.35, .525, .839), (.525, 1, .474), (.695, 1, .71)]
-    _strips(k, [(U(q), V(a), U(q), roof(U(q)) if b is None else V(b)) for q, a, b in up] + [(U(a), V(q), U(b), V(q)) for a, b, q in level])
+    """The white end with staggered rectangular cladding joints."""
+    k.poly([(-RUN, HANG, 0), (RUN, HANG, 0), (RUN, EAVE, 0),
+            (0, RIDGE, 0), (-RUN, EAVE, 0)], "moulded", WHITE, .12)
+    for polygon in _gable_joint_polygons(k.detail):
+        k.poly(polygon, "moulded", GABLE_JOINT_TINT, .1)
 
 
 SOLAR_COLUMNS, SOLAR_ROWS = 17, 3
