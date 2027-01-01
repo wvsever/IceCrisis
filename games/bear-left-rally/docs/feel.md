@@ -1,0 +1,42 @@
+# How the car has to feel
+
+Nobody has driven it by hand on a real graphics card yet, so these are aims that were worked out, not proved. Each one that has a number is checked in `tests/feel.test.ts`, with keys that are all or nothing. The notes of the owner decide what changes.
+
+| Aim | Number | First version | Now |
+|---|---|---|---|
+| Quick, but the road decides | 0 to 100 km/h on packed snow in 4.5 to 5.5 s | 5.1 s | 5.1 s |
+| Brakes that need planning | 100 km/h to a stop in 50 to 62 m | 56 m | 56 m |
+| A key that is held gives the most grip, without swinging | at 108 km/h the yaw varies less than 6 degrees a second after 2 s | varied by 14, and by 25 at 144 km/h | 2 to 4 |
+| It answers at once | 90% of the turn within 0.4 s | 0.33 s | 0.37 s |
+| It runs straight after a tap | within 0.8 s, up to 145 km/h | 1.7 s | 0.53 s |
+| A slide can be caught | by somebody who is 0.2 s late, on packed snow, ice and loose snow | grew until the car spun | settles |
+| A slide can be held | key and gas held: 20 to 60 degrees, and it ends when the key is let go | yes | yes |
+| The handbrake turns it round | within 2.6 s from 50 and 72 km/h | 2.3 s | 2.3 s |
+
+What changed for that, in the engine's `sim/car.ts`:
+
+- At speed a full key used to ask for about twice the angle that the tyres can use, so the front slid, bit and slid again. Now it asks for a little more than the best grip. Against a slide there is still the whole lock.
+- The help with slides looks 0.3 s ahead. It meets a slide that is growing and lets go of one that ends. Before, it was always late, and with a driver who is also late the tail swung wider each time.
+- The help is off while the handbrake is pulled, and smaller while the driver steers on into the turn with the tail far out.
+
+## Test drive
+
+For whoever has a computer with a real graphics card. It takes about ten minutes.
+
+1. `npm ci && npm run build && npm run preview` in this folder, and open the address in Chrome or Edge.
+2. In the menu, open "How fast is it here?" and press Measure. It draws four places with and without the snow.
+3. Drive the stage twice, with the keys, and once with a gamepad if there is one.
+4. Press Copy under "How fast is it here?" and send the words: they name the card, the times of the pictures and what the snow costs. The game itself sends nothing.
+
+And answer, in a word or two each:
+
+| | |
+|---|---|
+| Steering | Too slow, too nervous, or right? Different at low and at high speed? |
+| Grip | Does it slide too little, too much, or when you want it to? |
+| Weight | Do you feel it lean and nod when you brake and turn? |
+| Handbrake | Does it bring you round a hairpin? |
+| Camera | Too far, too near, too stiff, too loose? Did you feel sick? |
+| Speed | Does 100 km/h feel like 100 km/h? |
+| Notes | Too early, too late, or right? |
+| Sound | What is missing, and what annoys? |
