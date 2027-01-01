@@ -1,7 +1,7 @@
 /** Lets the graphics card work out every function of tsl/ at many points, next to plain numbers. Opened by browser.mjs. */
 import { Color, DataTexture, FloatType, Matrix3, Matrix4, NearestFilter, NoBlending, PerspectiveCamera, RenderTarget, RGBAFormat, Vector2, Vector3, Vector4, WebGPUCoordinateSystem } from 'three';
 import { NodeMaterial, QuadMesh, StorageBufferAttribute, WebGPURenderer, type Node } from 'three/webgpu';
-import { float, Fn, instanceIndex, ivec2, screenCoordinate, storage, textureLoad, uniform, vec3, vec4 } from 'three/tsl';
+import { float, Fn, instanceIndex, ivec2, screenCoordinate, storage, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { brightness, developed, exposed, filmCurve, filmCurveBack, lightBehind } from '../../tsl/film.ts';
 import { filmFinish, linearFinish, skyShareOf } from '../../tsl/finish.ts';
 import { airAt, airBetween, forwardScatter, hidden, horizonLight, miePhase, rayleighPhase, skyScatter, throughAir } from '../../tsl/haze.ts';
@@ -13,7 +13,9 @@ import { makeSea, seaAt } from '../../sim/sea.ts';
 import { LongWaves } from '../../water/long-waves.ts';
 import { trainsAt } from '../../water/wave-trains.ts';
 import { screenReflection } from '../../picture/screen-reflection.ts';
+import { cloudSegment, marchCloud } from '../../sky/volume-cloud.ts';
 import * as P from './plain.ts';
+import { compareReference } from './reference.ts';
 
 const SIZE = 32;
 type Vec4 = Node<'vec4'>; type Row = [number, number, number, number];
@@ -78,6 +80,15 @@ const CASES: Case[] = [
   { name: 'airBetween horizontal', node: (v) => one(airBetween(v.x.mul(40).sub(4), v.x.mul(40).sub(4), 11)), plain: (v) => [P.airAt(v[0] * 40 - 4, 11)] },
   { name: 'rayleighPhase', node: (v) => one(rayleighPhase(v.x.mul(2).sub(1)).mul(4 * Math.PI)), plain: (v) => [P.rayleighPhase(v[0] * 2 - 1) * 4 * Math.PI] },
   { name: 'miePhase', node: (v) => one(miePhase(v.x.mul(2).sub(1), v.y.mul(1.6).sub(0.8)).mul(4 * Math.PI)), plain: (v) => [P.miePhase(v[0] * 2 - 1, v[1] * 1.6 - 0.8) * 4 * Math.PI], off: 3e-4 },
+  { name: 'cloud march premultiplied and bounded', node: (v) => {
+    const cloud = marchCloud(vec3(v.x.mul(3000), 0, v.y.mul(3000)), vec3(0, 1, 0), vec3(0, 1, 0), vec2(0), v.z, vec3(1), vec3(1)).toVar();
+    return vec4(cloud.r.sub(cloud.a), cloud.g.sub(cloud.a), cloud.a.sub(cloud.a.clamp(0, 1)), v.x);
+  }, plain: (v) => [0, 0, 0, v[0]], off: 2e-4 },
+  { name: 'cloud march above layer', node: (v) => {
+    const cloud = marchCloud(vec3(0, 1700, 0), vec3(0, 1, 0), vec3(0, 1, 0), vec2(0), v.x, vec3(1), vec3(1)).toVar();
+    return vec4(cloud.rgb, cloud.a.add(v.x));
+  }, plain: (v) => [0, 0, 0, v[0]], off: 2e-4 },
+  { name: 'cloudSegment', node: (v) => one(cloudSegment(v.x, v.y.mul(2000))), plain: (v) => [P.cloudSegment(v[0], v[1] * 2000)] },
   { name: 'hidden', node: (v) => one(hidden(v.x.mul(3).sub(0.1), v.y.mul(2).add(1))), plain: (v) => [P.hidden(v[0] * 3 - 0.1, v[1] * 2 + 1)] },
   { name: 'hidden, as usual', node: (v) => one(hidden(v.x.mul(3).sub(0.1))), plain: (v) => [P.hidden(v[0] * 3 - 0.1)] },
   { name: 'forwardScatter', node: (v) => one(forwardScatter(v.x.mul(2).sub(1), 0.35)), plain: (v) => [P.forwardScatter(v[0] * 2 - 1, 0.35)], off: 1e-4 },
@@ -122,7 +133,8 @@ async function compare(webgl2: boolean) {
     if (!webgl2) { renderer.compute(count1); steps.push([...new Float32Array(await renderer.getArrayBufferAsync(cells)).slice(0, 2)]); wanted.push([k, k * 10]); }
   }
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
+  const reference = webgl2 ? [] : await compareReference(renderer);
   target.dispose(); points.dispose(); renderer.dispose();
-  return { backend, results, steps, wanted };
+  return { backend, results, steps, wanted, reference };
 }
 (window as unknown as { compare: typeof compare }).compare = compare;

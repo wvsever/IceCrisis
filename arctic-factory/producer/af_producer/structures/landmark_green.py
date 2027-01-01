@@ -3,8 +3,9 @@ import zlib
 import numpy as np
 from ..mesh import unit
 from .houses_snow import FLOWN, SNOW, noise, smooth
+from .spruce import spruce_tree, thin
 
-NEEDLE, BARK, LAUREL, COPPER = (.16, .25, .17), (.50, .47, .43), (.20, .34, .14), (.44, .22, .13)
+BARK, LAUREL, COPPER = (.62, .56, .51), (.33, .47, .23), (.64, .35, .21)
 
 
 def _dice(k, key):
@@ -21,57 +22,27 @@ def blades(k, root, along, out, length, width, tint, sag=0.0, tone=None, surface
     L, W = np.broadcast_to(length, m)[:, None], np.broadcast_to(width, m)[:, None]; drop = np.array([0, -1.0, 0]) * sag * L
     p = np.stack([root, root + along * L * .42 + side * W / 2 + drop * .25, root + along * L + drop, root + along * L * .42 - side * W / 2 + drop * .25], 1)
     i = np.arange(m)[:, None] * 4; tri = np.concatenate([i + [0, 1, 2], i + [0, 2, 3]])
-    c = p.reshape(-1, 3); uv = np.stack([np.zeros((m, 1)) + [0, .42, 1, .42], np.zeros((m, 1)) + [0, .5, 0, -.5]], -1) * np.stack([L, W], -1); uv = (uv + np.arange(m)[:, None, None] * (.37, .61)).reshape(-1, 2)
-    n = np.repeat(out, 4, 0) + np.stack([0 * side, side, 0 * side, -side], 1).reshape(-1, 3) * .6; tone = np.ones(m) if tone is None else tone
+    c = p.reshape(-1, 3); uv = np.stack([np.zeros((m, 1)) + [0, .42, 1, .42], np.zeros((m, 1)) + [0, .5, 0, -.5]], -1) * np.stack([L, W], -1); uv = (uv + np.arange(m)[:, None, None] * (.37, .61) % 64).reshape(-1, 2)
+    back = c - np.repeat(thin(p, out), 4, 0); n = np.repeat(out, 4, 0) + np.stack([0 * side, side, 0 * side, -side], 1).reshape(-1, 3) * .6; tone = np.ones(m) if tone is None else tone
     # One colour a call, so leaves of like brightness go together.
     for lo, hi in ((0, .9), (.9, 1.1), (1.1, 9)):
         pick = (tone >= lo) & (tone < hi)
         if pick.any():
             face = np.concatenate([tri[np.nonzero(pick)[0] + m * q] for q in range(2)]); t = tuple(float(x) for x in np.clip(np.array(tint) * tone[pick].mean(), 0, 1))
-            k.add(c, face, n, uv, surface, t, .2); k.add(c, face[:, ::-1], -n, uv, surface, tuple(x * .8 for x in t), .2)
-
-
-def _spruce(k, tall, whorls, arms, reach, key):
-    """Whorls of drooping branches: each is a fan of sprigs with a pad of snow that bends it down.
-
-    The middle level has the same branches with fewer and wider sprigs, so that nobody sees it change a short way off."""
-    d = k.detail; r = _dice(k, key); q_ = _dice(k, key + "/sprigs"); whorls, arms = (whorls, whorls, max(6, whorls * 2 // 3))[d], (arms, arms, arms - 2)[d]
-    k.lathe([(tall * .020, -1.2), (tall * .017, .3), (tall * .010, tall * .5), (tall * .002, tall * .97), (0, tall)], "foliage", tuple(x * .55 for x in BARK), .2, (9, 5, 3)[d])
-    root, along, out, long, wide, tone = [], [], [], [], [], []
-    for w in range(whorls):
-        t = (w + .35) / whorls; y = tall * (.09 + .89 * t ** .92); R = reach * (1 - t) ** .78 * (.86 + .28 * r.rand()) + .12
-        for a in range(arms):
-            turn = 2 * np.pi * (a + .5 * (w % 2) + .55 * (r.rand() - .5)) / arms; L = R * (.78 + .4 * r.rand()); lift = .30 * t - .34 + .12 * (r.rand() - .5)
-            way = np.array([np.cos(turn), lift, np.sin(turn)]); side = np.array([-np.sin(turn), 0, np.cos(turn)]); base = np.array([0, y, 0])
-            bend = lambda s: base + way * L * s + np.array([0, -.20 * L * s * s + .10 * L * s ** 4, 0])
-            n = (max(5, int(4 + L * 8)), max(3, int(2 + L * 2.4)), 3)[d]; full = max(5, int(4 + L * 8)); wider = (1, min(2.4, .85 * full / n), 1)[d]
-            if d == 0 and L > .5:
-                k.pipe([bend(0), bend(.5), bend(.9)], .012 + .008 * L, "foliage", tuple(x * .45 for x in BARK), .2, 4, caps=False)
-            for j in range(n):
-                s = .16 + .84 * (j + .5) / n if d < 2 else (j + .3) / n
-                for q in (-1, 1):
-                    root.append(bend(s)); along.append(way * (.55 + .5 * s) + side * q * (1.05 - .55 * s) + np.array([0, -.16 - .2 * q_.rand(), 0])); out.append((0, 1, 0))
-                    long.append(L * ((.30 + .26 * (1 - s)) if d < 2 else .62) + .10); wide.append((.085 + .035 * L * (1 - s * .5)) * wider if d < 2 else .28 * L + .1); tone.append(.75 + .5 * q_.rand())
-            root.append(bend(.72 if d < 2 else .1)); along.append(way + np.array([0, -.1, 0])); out.append((0, 1, 0)); long.append(L * (.42 if d < 2 else .95)); wide.append((.10 + .05 * L) * wider if d < 2 else .45 * L + .1); tone.append(1.15)
-            if r.rand() < .84 and L > .25:                     # the pad of snow on it
-                m = ((7, 5), (5, 3), (3, 3))[d]; s, q = np.linspace(.20, .98, m[0]), np.linspace(-1, 1, m[1]); half = (.10 + .20 * L) * np.sin(np.pi * np.clip((s - .1) / .98, 0, 1)) ** .6 * (.75 + .5 * q_.rand())
-                mid = np.array([bend(x) for x in s]); g = mid[:, None] + side * (half[:, None] * q)[..., None]; g[..., 1] += (.05 + .07 * min(L, 1.6)) * (1 - q ** 2) * (.7 + .6 * q_.rand(m[0], m[1])) + .015 - .10 * half[:, None] * q ** 2
-                k.grid(g.transpose(1, 0, 2)[::-1], SNOW, FLOWN, .1, crease=80)
-    blades(k, root, along, out, np.array(long), np.array(wide), NEEDLE, .10, np.array(tone))
-    k.bank([(-.9, 0, .1), (.9, 0, -.1)], 1.9, .45, "foot")
+            k.add(c, face, n, uv, surface, t, .2); k.add(back, face[:, ::-1], -n, uv, surface, tuple(x * .8 for x in t), .2)
 
 
 def spruce(k):
-    _spruce(k, 15.5, 25, 10, 3.3, "tall")
+    spruce_tree(k, 15.5, 3.35, "tall"); k.bank([(-.9, 0, .1), (.9, 0, -.1)], 2.4, .40, "foot")
 
 
 def spruce_small(k):
-    _spruce(k, 6.4, 15, 9, 1.75, "small")
+    spruce_tree(k, 6.4, 1.75, "small"); k.bank([(-.6, 0, .1), (.6, 0, -.1)], 1.7, .32, "foot")
 
 
 def beech(k):
     """A very large copper beech. It is bare but for the brown leaves that beeches keep low in the crown all winter, and rime lies on every limb."""
-    d = k.detail; r = _dice(k, "beech"); ends, grey = [], (.58, .58, .57)
+    d = k.detail; r = _dice(k, "beech"); ends, grey = [], (.74, .73, .71)
     def limb(a, way, long, thick, level):
         """A bending branch; returns the points along it."""
         full = 6 if level < 3 else 3; p = [np.array(a, float)]; way = np.array(way, float)
@@ -110,10 +81,14 @@ def hedge(k):
     """Clipped laurel: a dark body, leaves all over it and a thick cap of snow."""
     d = k.detail; r = _dice(k, "hedge"); L, W, H = 4.0, .95, 1.35
     k.box((0, (H - 1.3) / 2, 0), (L - .16, H + 1.3 - .1, W - .18), "foliage", (.03, .06, .025), .2)
-    n = (4200, 1500, 90)[d]; z = r.rand(n, 8); way = np.where(z[:, 0] < .46, 0, np.where(z[:, 0] < .92, 1, np.where(z[:, 0] < .96, 2, 3)))
+    n = (5200, 1500, 90)[d]; z = r.rand(n, 8); way = np.where(z[:, 0] < .46, 0, np.where(z[:, 0] < .92, 1, np.where(z[:, 0] < .96, 2, 3)))
     face = np.array([(0, 0, -1), (0, 0, 1), (1, 0, 0), (-1, 0, 0)], float)[way]; u = (z[:, 1] - .5) * np.where(way < 2, L, W); across = np.array([(1, 0, 0), (1, 0, 0), (0, 0, 1), (0, 0, 1)], float)[way]
-    half = np.where(way < 2, W, L) / 2; at = face * (half - .10 + .07 * z[:, 2])[:, None] + across * u[:, None]; at[:, 1] = .03 + (H - .06) * z[:, 3]
-    blades(k, at, face * .55 + across * (z[:, 4:5] - .5) * 1.7 + np.stack([0 * u, z[:, 5] * 1.0 - .2, 0 * u], 1), face * .6 + (0, .8, 0), (.15, .22, .7)[d] * (.7 + .6 * z[:, 6]), (.085, .145, .40)[d], LAUREL, .15, .65 + .75 * z[:, 7])
-    m = ((42, 13), (22, 7), (5, 3))[d]; X, Z = np.meshgrid(np.linspace(-L / 2 - .03, L / 2 + .03, m[0]), np.linspace(W / 2 + .07, -W / 2 - .07, m[1])); q = np.clip(1 - (Z / (W / 2 + .07)) ** 2, 0, 1)
-    h = H - .09 + (.20 + .22 * noise(k, "cap", X / .9 + 50, Z / .9 + 50)) * q ** .45 + .05 * (noise(k, "cap2", X / .22 + 50, Z / .22 + 50) - .5) * q; k.grid(np.stack([X, h, Z], -1), SNOW, FLOWN, .1, crease=75)
+    half = np.where(way < 2, W, L) / 2; at = face * (half - .10 + .07 * z[:, 2])[:, None] + across * u[:, None]; at[:, 1] = .03 + (H - .16) * z[:, 3]
+    with k.using(snow=.15):
+        blades(k, at, face * .55 + across * (z[:, 4:5] - .5) * 1.7 + np.stack([0 * u, z[:, 5] * 1.0 - .2, 0 * u], 1), face * .6 + (0, .8, 0), (.13, .22, .7)[d] * (.7 + .6 * z[:, 6]), (.062, .13, .40)[d], LAUREL, .25, .65 + .75 * z[:, 7])
+    # The cap: thick and thin by turns, its rims sagging over the leaves in lobes. Both ends are alike, so that lengths join.
+    m = ((64, 15), (24, 7), (5, 3))[d]; x = np.linspace(-L / 2, L / 2, m[0]); q = np.linspace(1, -1, m[1]); X, Q = np.meshgrid(x, q); inner = smooth(0, .55, L / 2 - np.abs(X)); side = np.sign(Q)
+    f = lambda key, a, b=.9: (noise(k, key, X / a + 50, side * 7 + Q * W / b + 50) - .5) * inner
+    sag = np.clip(np.abs(Q) * 1.30 - .30, 0, 1) ** 2; Z = Q * (W / 2 + .13) + side * sag * (.10 * f("rim", .5) + .05 * f("rim2", .17)); h = H - .10 + (.27 + .30 * f("cap", 1.1) + .09 * f("cap2", .33)) * (1 - np.abs(Q) ** 3.5) - sag * (.09 + .34 * f("lobe", .42) + .12 * f("lobe2", .15))
+    k.grid(np.stack([X, h, Z], -1), SNOW, FLOWN, .1, crease=180)
     k.bank([(-L / 2, 0, -W / 2 - .05), (L / 2, 0, -W / 2 - .05)], .8, .28, "f", taper=False); k.bank([(-L / 2, 0, W / 2 + .05), (L / 2, 0, W / 2 + .05)], .8, .3, "b", taper=False)
