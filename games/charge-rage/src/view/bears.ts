@@ -23,7 +23,7 @@ import { RIM } from './truck.ts';
 const { clamp, damp } = MathUtils, BENT = ['neck1', 'neck2', 'head'] as const, across = new Vector3(), turned = new Quaternion(), whole = new Quaternion();
 /** A bear that stands up on its hind legs. The model walks on four, so all of it is tilted, and its neck is bent back to the level. */
 class Upright {
-  readonly root = new Group(); protected readonly stand = new Group(); protected readonly body: Group; protected time = Math.random() * 9;
+  readonly root = new Group(); protected readonly stand = new Group(); protected readonly body: Group; protected time = 0;
   private readonly mover: Mover; private readonly look: BearLook; private readonly coat: Coat; private readonly still = newWalker(0, 0, 0, 0); private readonly neck: { joint: Object3D; was: Quaternion }[]; private readonly up: number; protected readonly arms: Reach[]; private readonly size: number; private walks = 0;
   /** `size`: times the model, which is a cub. `up`: how far it has stood up, in radians. `closely`: whether it is watched all the time. */
   constructor(model: Model, size: number, up: number, closely: boolean) {

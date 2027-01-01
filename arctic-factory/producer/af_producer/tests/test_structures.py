@@ -87,7 +87,7 @@ class KitTest(unittest.TestCase):
 class SpruceTest(unittest.TestCase):
     def test_levels_are_the_same_tree_within_budget(self):
         made = []
-        for detail, most in ((0, 105_000), (1, 20_000), (2, 5_000)):
+        for detail, most in ((0, 110_000), (1, 50_000), (2, 5_000)):
             k = Kit(11, detail, "tree"); spruce_tree(k, 15.5, 3.35); p = np.concatenate([c[0] for c in k.chunks])
             self.assertTrue(np.isfinite(p).all()); self.assertLess(sum(len(c[6]) for c in k.chunks), most); made.append((p.min(0), p.max(0)))
         for lo, hi in made[1:]:

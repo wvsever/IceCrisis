@@ -81,13 +81,13 @@ def hedge(k):
     """Clipped laurel: a dark body, leaves all over it and a thick cap of snow."""
     d = k.detail; r = _dice(k, "hedge"); L, W, H = 4.0, .95, 1.35
     k.box((0, (H - 1.3) / 2, 0), (L - .16, H + 1.3 - .1, W - .18), "foliage", (.03, .06, .025), .2)
-    n = (5200, 600, 90)[d]; z = r.rand(n, 8); way = np.where(z[:, 0] < .46, 0, np.where(z[:, 0] < .92, 1, np.where(z[:, 0] < .96, 2, 3)))
+    n = (5200, 1500, 90)[d]; z = r.rand(n, 8); way = np.where(z[:, 0] < .46, 0, np.where(z[:, 0] < .92, 1, np.where(z[:, 0] < .96, 2, 3)))
     face = np.array([(0, 0, -1), (0, 0, 1), (1, 0, 0), (-1, 0, 0)], float)[way]; u = (z[:, 1] - .5) * np.where(way < 2, L, W); across = np.array([(1, 0, 0), (1, 0, 0), (0, 0, 1), (0, 0, 1)], float)[way]
     half = np.where(way < 2, W, L) / 2; at = face * (half - .10 + .07 * z[:, 2])[:, None] + across * u[:, None]; at[:, 1] = .03 + (H - .16) * z[:, 3]
     with k.using(snow=.15):
-        blades(k, at, face * .55 + across * (z[:, 4:5] - .5) * 1.7 + np.stack([0 * u, z[:, 5] * 1.0 - .2, 0 * u], 1), face * .6 + (0, .8, 0), (.13, .32, .7)[d] * (.7 + .6 * z[:, 6]), (.062, .19, .40)[d], LAUREL, .25, .65 + .75 * z[:, 7])
+        blades(k, at, face * .55 + across * (z[:, 4:5] - .5) * 1.7 + np.stack([0 * u, z[:, 5] * 1.0 - .2, 0 * u], 1), face * .6 + (0, .8, 0), (.13, .22, .7)[d] * (.7 + .6 * z[:, 6]), (.062, .13, .40)[d], LAUREL, .25, .65 + .75 * z[:, 7])
     # The cap: thick and thin by turns, its rims sagging over the leaves in lobes. Both ends are alike, so that lengths join.
-    m = ((64, 15), (14, 5), (5, 3))[d]; x = np.linspace(-L / 2, L / 2, m[0]); q = np.linspace(1, -1, m[1]); X, Q = np.meshgrid(x, q); inner = smooth(0, .55, L / 2 - np.abs(X)); side = np.sign(Q)
+    m = ((64, 15), (24, 7), (5, 3))[d]; x = np.linspace(-L / 2, L / 2, m[0]); q = np.linspace(1, -1, m[1]); X, Q = np.meshgrid(x, q); inner = smooth(0, .55, L / 2 - np.abs(X)); side = np.sign(Q)
     f = lambda key, a, b=.9: (noise(k, key, X / a + 50, side * 7 + Q * W / b + 50) - .5) * inner
     sag = np.clip(np.abs(Q) * 1.30 - .30, 0, 1) ** 2; Z = Q * (W / 2 + .13) + side * sag * (.10 * f("rim", .5) + .05 * f("rim2", .17)); h = H - .10 + (.27 + .30 * f("cap", 1.1) + .09 * f("cap2", .33)) * (1 - np.abs(Q) ** 3.5) - sag * (.09 + .34 * f("lobe", .42) + .12 * f("lobe2", .15))
     k.grid(np.stack([X, h, Z], -1), SNOW, FLOWN, .1, crease=180)

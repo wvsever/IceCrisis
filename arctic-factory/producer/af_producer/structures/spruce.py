@@ -2,7 +2,7 @@
 
 A spruce is no pile of cones: whorls of a few boughs a year, lighter boughs between them, each of its own length, height and droop,
 with flat sprays of shoots to both sides and the snow lying on them in cushions with gaps. Every bough takes its numbers from its own
-seed, so the three levels draw the same tree: with single shoots near by, with whole sprays at 45 m, with whole boughs at 160 m.
+seed, so the three levels draw the same tree: with single shoots near by, with forked sprays from about 20 m, with whole boughs from about 110 m.
 """
 import zlib
 import numpy as np
@@ -49,10 +49,10 @@ def _cushions(k, along, side, L, half, r, d, fine):
     for i in range(count):
         if z[i, 0] < .14:
             continue
-        m, w = ((9, 7) if fine else (7, 5), (3, 3), (2, 3))[d]; a = edge[i] + .05 * z[i, 1]; b = edge[i + 1] - .02 - .07 * z[i, 2]; s = np.linspace(a, b, m); e = np.linspace(0, 1, m)
+        m, w = ((9, 7) if fine else (7, 5), (5, 3), (2, 3))[d]; a = edge[i] + .05 * z[i, 1]; b = edge[i + 1] - .02 - .07 * z[i, 2]; s = np.linspace(a, b, m); e = np.linspace(0, 1, m)
         q = np.linspace(-1, 1, w); round_ = np.clip(1 - (2 * e - 1) ** 2, 0, 1) ** .42 if d < 2 else np.ones(m)
         # Both rims go in and out by themselves, along the shoots that carry them.
-        rim = np.stack([.30 + .95 * np.interp(e, np.linspace(0, 1, 7), z[i, 4 + 7 * j:11 + 7 * j]) for j in range(2)], 1) * (half(s) * round_)[:, None] * (.74, .95, 1.05)[d]
+        rim = np.stack([.30 + .95 * np.interp(e, np.linspace(0, 1, 7), z[i, 4 + 7 * j:11 + 7 * j]) for j in range(2)], 1) * (half(s) * round_)[:, None] * (.74, .90, 1.05)[d]
         across = np.where(q[None] < 0, rim[:, :1], rim[:, 1:]) * q[None]
         lump = .45 + 1.1 * z[i, 20:83].reshape(9, 7)[:m, :w] if d == 0 else 1.0
         high = (.030 + .15 * np.minimum(half(s), .42))[:, None] * np.broadcast_to((1 - np.abs(q) ** 2.4)[None] * round_[:, None] * lump, (m, w)) * 1.25
@@ -96,14 +96,17 @@ def spruce_tree(k, tall, reach, key="tree", load=1.0):
             _cushions(k, along, side, L, lambda s: half(s) * (.55 + .45 * load), r, d, tall < 9)
         else:
             r.rand(4, 84)
-        pairs = max(3, int(round(L / (.085 + .0042 * tall)))); pick = np.arange(pairs)[::(1, 2, 1)[d]] if d < 2 else np.array([0])
+        pairs = max(3, int(round(L / (.085 + .0042 * tall)))); pick = np.arange(pairs)
         for j in pick if d < 2 else ():
             for way in (-1, 1):
                 r.seed((seed + j * 2 + (way > 0)) % (1 << 30)); q = r.rand(6); s = .10 + .88 * (j + .5 + .6 * (q[0] - .5)) / pairs
                 a = along(s); f = _unit((along(s + .03) - a)[None])[0]; long = half(s) * (.78 + .5 * q[1]) * 1.12
                 go = _unit((f * (.62 + .5 * s) + side * way * (1.0 - .35 * s) - UP * (.10 + .34 * q[2]))[None])[0]; fall = -.22 * long * (.4 + q[3])
                 if d:
-                    roots.append(a[None]); tips.append((a + go * long * 1.05 + UP * fall)[None]); widths.append(np.full(1, .10 + .26 * long)); normals.append(_unit((UP * .8 + out * .55)[None])); tones.append(np.full(1, deep + .45 * s))
+                    # The spray and one fork of it, to either side by turns.
+                    fork = go * .8 + f * (.62 if j % 2 else -.5) - UP * .22; fork /= np.linalg.norm(fork); n = 1 + (long > .34); own = a + go * long * .22 + UP * fall * .1
+                    roots.append(np.array([a, own])[:n]); tips.append(np.array([a + go * long * 1.05 + UP * fall, own + fork * long * .66])[:n]); widths.append(np.array([.045 + .15 * long, .045 + .13 * long])[:n])
+                    normals.append(_unit(UP * .75 + out * .5 + (r.rand(2, 3) - .5) * 1.1)[:n]); tones.append(deep * (.88 + .46 * s) * (.85 + .3 * r.rand(2))[:n])
                     continue
                 count = max(3, int(long / (.028 + .0052 * tall))); e = (np.arange(count) + .3 + .5 * r.rand(count)) / count; v = r.rand(count, 5); lean = np.cross(UP, go); lean /= np.linalg.norm(lean)
                 hand = np.where(np.arange(count) % 2, 1.0, -1.0); spot = a + go * (long * e)[:, None] + UP * (fall * e ** 2)[:, None]

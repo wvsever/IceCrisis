@@ -16,11 +16,12 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--asset", action="append", choices=b.ASSETS, help="repeatable; default all")
     ap.add_argument("--part", action="append", help="repeatable; previews only, the asset is then incomplete")
+    ap.add_argument("--workers", type=int, help="processes side by side; default up to 4")
     a = ap.parse_args(argv)
     repo = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
     if os.path.commonpath([repo, os.path.realpath(a.out)]) == repo:
         ap.error("--out must be outside the repository")
-    r = b.build(a.profile, a.seed, a.out, tuple(x for x in b.ASSETS if not a.asset or x in a.asset), a.part)
+    r = b.build(a.profile, a.seed, a.out, tuple(x for x in b.ASSETS if not a.asset or x in a.asset), a.part, a.workers)
     for asset, info in r.items():
         for part in info.get("parts", []):
             print(f"{asset}/{part['part']}: " + ", ".join(f"lod{l['lod']} {l['triangles']} tris err {l['geometricErrorMetres']:.2f} m" for l in part["lods"]))

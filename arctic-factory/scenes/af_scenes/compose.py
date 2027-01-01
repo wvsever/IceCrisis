@@ -136,9 +136,9 @@ def place_structures(layout: dict[str, Any], assets: dict[str, BuiltAsset], buil
             raise ContractError(f"structure {item['id']}: part {item['assetId']}/{item['part']} was not built")
         yaw, y = math.radians(item["yawDegrees"]), item["y"]
         if y == "ground":
-            from .clearance import Surface, asset_triangles  # needs NumPy
+            from .clearance import asset_surface  # needs NumPy
             if surface is None:
-                surface = Surface(asset_triangles(built, ground))
+                surface = asset_surface(built, ground)
             (x0, _, z0), (x1, _, z1) = entry["groundFootprint"] if "groundFootprint" in entry else entry["bounds"]
             steps = [i / 4 for i in range(5)]
             heights = [surface.top(item["x"] + x * math.cos(yaw) + z * math.sin(yaw), item["z"] - x * math.sin(yaw) + z * math.cos(yaw))

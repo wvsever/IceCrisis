@@ -3,11 +3,17 @@ import { PackageError, descriptorIdentity, parseStrictJson, sha256Hex } from './
 import { inspectGlb } from './glb.js';
 
 export const PACKAGE_VERSION = 1;
+/** A package whose manifest also lists smaller files to fetch in place of some of the originals, made by tools/optimize.mjs. */
+export const DELIVERY_VERSION = 2;
 export const SCHEMA_VERSION = 1;
 const MANIFEST = 'af-package.json', DESCRIPTOR = 'descriptor.json';
 const ID = /^AF-[A-Z]+-[0-9]{3}$/, REVISION = /^r-[0-9a-f]{32}$/, SHA = /^[0-9a-f]{64}$/;
 export const RUNTIME_MEDIA = new Set(['model/gltf-binary', 'image/png', 'application/json']);
 const MAX_FILE_BYTES = 512 * 1024 * 1024;
+
+const TOGETHER = 6; // requests at a time
+/** What may stand in for a file of each kind. */
+const DELIVERED = { 'model/gltf-binary': { mediaType: 'model/gltf-binary', encoding: 'gzip' }, 'image/png': { mediaType: 'image/webp', encoding: undefined } };
 
 const refuse = (code, message) => { throw new PackageError(code, message); };
 
@@ -25,6 +31,20 @@ export function assertStage(descriptor, buildKind, name) {
   if (buildKind === 'release') refuse('stage-refused', `${name}: release accepts PRD only and no PRD authority exists`);
   if (buildKind !== 'isolated') refuse('build-kind-refused', String(buildKind));
   if ((descriptor.stage ?? 'DEV') !== 'DEV') refuse('stage-refused', `${name}: stage ${descriptor.stage} has no verified receipt`);
+}
+
+/** Unpacks gzip and stops as soon as there is more than the list promised. */
+async function unzip(bytes, size, name) {
+  const out = new Uint8Array(size), reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  let at = 0;
+  try {
+    for (let step = await reader.read(); !step.done; step = await reader.read()) {
+      if (at + step.value.byteLength > size) { await reader.cancel(); throw new Error('longer than listed'); }
+      out.set(step.value, at); at += step.value.byteLength;
+    }
+    if (at !== size) throw new Error('shorter than listed');
+  } catch (e) { refuse('invalid-delivery', `${name}: ${e.message}`); }
+  return out;
 }
 
 const sorted = (list, key) => list.every((x, i) => i === 0 || list[i - 1][key] < x[key]);
@@ -85,7 +105,7 @@ export async function openScenePackageIndex(base, options = {}) {
 
   const manifestFile = await read(MANIFEST);
   const manifest = json(manifestFile.bytes);
-  if (manifest.packageVersion !== PACKAGE_VERSION) refuse('unknown-version', `package version ${manifest.packageVersion}`);
+  if (![PACKAGE_VERSION, DELIVERY_VERSION].includes(manifest.packageVersion) || (manifest.packageVersion === DELIVERY_VERSION) !== (manifest.delivery !== undefined)) refuse('unknown-version', `package version ${manifest.packageVersion}`);
   if (manifest.buildKind !== buildKind) refuse('build-kind-refused', `package is ${manifest.buildKind}, runtime allows ${buildKind}`);
   const pinned = await readDescriptor(manifest.scene, 'scene');
   const scene = pinned.descriptor;
@@ -110,7 +130,7 @@ export async function openScenePackageIndex(base, options = {}) {
       // Copy the verified fields: mutating a returned descriptor cannot redirect or relax a read.
       entries.set(f.path, Object.freeze({ path: f.path, role: f.role, mediaType: f.mediaType, bytes: f.bytes, sha256: f.sha256 }));
     }
-    payloads.set(dep.assetId, { dir, entries });
+    payloads.set(dep.assetId, { dir, entries, delivered: new Map() });
     assets.set(dep.assetId, { revision, contentSha256, descriptor, entries: new Map(entries), skipped });
   };
   for (const dep of scene.dependencies ?? []) await visit(dep, []);
@@ -120,10 +140,27 @@ export async function openScenePackageIndex(base, options = {}) {
     if (!a || a.descriptor.revision !== i.revision || a.contentSha256 !== i.contentSha256) refuse('undeclared-dependency', `instance ${i.id}: ${i.assetId}`);
   }
 
+  const { source } = manifest.delivery ?? {};
+  if (manifest.delivery && !(SHA.test(source?.manifestSha256 ?? '') && ['assetId', 'revision', 'contentSha256'].every(k => source.scene?.[k] === manifest.scene[k]))) refuse('invalid-delivery', 'not made from a package of this scene');
+  // What is fetched in place of an original, or not at all. Each entry names the exact original that the descriptor lists.
+  for (const list of manifest.delivery ? [manifest.delivery.files, manifest.delivery.omitted] : []) for (const d of Array.isArray(list) ? list : refuse('invalid-delivery', 'no list')) {
+    const asset = payloads.get(d?.assetId), entry = asset?.entries.get(d?.path), omitted = list === manifest.delivery.omitted;
+    if (!entry || entry.sha256 !== d.sourceSha256 || asset.delivered.has(d.path)) refuse('invalid-delivery', `${d?.assetId}/${d?.path}`);
+    if (omitted) {
+      asset.entries.delete(d.path); assets.get(d.assetId).entries.delete(d.path); assets.get(d.assetId).skipped.push(d.path);
+      continue;
+    }
+    const form = DELIVERED[entry.mediaType];
+    checkEntry({ path: d.file, bytes: d.bytes, sha256: d.sha256 }, d.assetId);
+    if (!form || d.mediaType !== form.mediaType || d.encoding !== form.encoding || (d.encoding && !(Number.isSafeInteger(d.unpackedBytes) && d.unpackedBytes > 0 && d.unpackedBytes <= MAX_FILE_BYTES)))
+      refuse('invalid-delivery', `${d.assetId}/${d.file}`);
+    asset.delivered.set(d.path, Object.freeze({ path: d.file, bytes: d.bytes, sha256: d.sha256, mediaType: d.mediaType, encoding: d.encoding, unpackedBytes: d.unpackedBytes }));
+  }
+
   const identity = {
     manifestSha256: manifestFile.sha256,
     scene: { sceneId: scene.sceneId, revision: scene.revision, contentSha256: pinned.contentSha256, fileSha256: pinned.fileSha256 },
-    buildKind, stage: 'DEV',
+    buildKind, stage: 'DEV', ...(source ? { sourceManifestSha256: source.manifestSha256 } : {}),
   };
   /** Only runtime files in the exact verified closure may be read. Each call verifies fresh bytes.
    * The caller owns caching, concurrency and disposal; failed or cancelled reads retain no payload.
@@ -131,6 +168,14 @@ export async function openScenePackageIndex(base, options = {}) {
   const readFile = async (assetId, path, { signal } = {}) => {
     const asset = payloads.get(assetId), entry = asset?.entries.get(path);
     if (!entry) refuse('undeclared-file', `${assetId}/${path}`);
+    const small = asset.delivered.get(path);
+    if (small) {
+      const file = await read(`${asset.dir}/${small.path}`, small, signal), bytes = small.encoding ? await unzip(file.bytes, small.unpackedBytes, small.path) : file.bytes;
+      if (entry.mediaType === 'model/gltf-binary') inspectGlb(bytes, small.path, { delivered: true });
+      signal?.throwIfAborted();
+      // `sha256` stays the identity of the original; `delivered` says what really came.
+      return { path: entry.path, role: entry.role, mediaType: small.mediaType, bytes, sha256: entry.sha256, delivered: { path: small.path, bytes: small.bytes, sha256: small.sha256 } };
+    }
     const { bytes, sha256 } = await read(`${asset.dir}/${entry.path}`, entry, signal);
     if (entry.mediaType === 'model/gltf-binary') inspectGlb(bytes, entry.path);
     signal?.throwIfAborted();
@@ -143,10 +188,16 @@ export async function openScenePackageIndex(base, options = {}) {
 /** Existing eager API: verify every runtime payload before returning the original receipt shape. */
 export async function loadScenePackage(base, options = {}) {
   const index = await openScenePackageIndex(base, options);
-  const assets = new Map();
+  const assets = new Map(), wanted = [...index.assets].flatMap(([assetId, asset]) => [...asset.entries.keys()].map(path => ({ assetId, path }))), found = [];
+  // A few at a time, so that the time on the way is not added up file by file. The first failure stops the rest.
+  const stop = new AbortController(); let next = 0;
+  await Promise.all(Array.from({ length: TOGETHER }, async () => {
+    try { while (next < wanted.length) { const n = next++; found[n] = await index.readFile(wanted[n].assetId, wanted[n].path, { signal: stop.signal }); } }
+    catch (e) { stop.abort(e); throw e; }
+  }));
   for (const [assetId, asset] of index.assets) {
     const files = new Map();
-    for (const path of asset.entries.keys()) files.set(path, await index.readFile(assetId, path));
+    wanted.forEach((w, n) => { if (w.assetId === assetId) files.set(w.path, found[n]); });
     const { revision, contentSha256, descriptor, skipped } = asset;
     assets.set(assetId, { revision, contentSha256, descriptor, files, skipped });
   }
@@ -154,7 +205,7 @@ export async function loadScenePackage(base, options = {}) {
     ...index.identity,
     assets: [...assets].sort(([a], [b]) => a < b ? -1 : 1).map(([assetId, a]) => ({
       assetId, revision: a.revision, contentSha256: a.contentSha256,
-      files: [...a.files.values()].map(f => ({ path: f.path, bytes: f.bytes.byteLength, sha256: f.sha256 })),
+      files: [...a.files.values()].map(f => ({ path: f.path, bytes: index.assets.get(assetId).entries.get(f.path).bytes, sha256: f.sha256, ...(f.delivered ? { delivered: f.delivered } : {}) })),
       notLoaded: a.skipped,
     })),
   };

@@ -43,8 +43,11 @@ export function normalizeSurfaces(json) {
   return sorted.map(s => ({ name: s.name, resolution: s.resolution, maps: Object.fromEntries(MAPS.map(k => [k, s.maps[k].path])) }));
 }
 
+/** A picture under its own name: packages hold PNG, or WebP in the small form. */
+export const imageBlob = bytes => new Blob([bytes], { type: bytes[0] === 0x52 ? 'image/webp' : 'image/png' }); // R of RIFF
+
 async function pixels(bytes, size, name) {
-  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const image = await createImageBitmap(imageBlob(bytes), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   if (image.width !== size || image.height !== size) throw new Error(`${name} is ${image.width}x${image.height}, not ${size}`);
   const context = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
   context.drawImage(image, 0, 0); image.close();

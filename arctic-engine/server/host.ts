@@ -67,7 +67,7 @@ export function runRooms(server: Server, mode: Mode, alone = false, own: readonl
   return () => { clearInterval(clock); clearInterval(care); server.off('upgrade', upgrade); for (const s of sockets.keys()) s.close(1001); };
 }
 
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff' };
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.glbz': 'application/octet-stream', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff' };
 /** The built page and the rooms, on one port. `GRACE_SECONDS` is for checks in software, where loading a page again can take longer than a player is waited for. `more` is said when it runs. */
 export function serve(name: string, root: string, port: number, mode: Mode, more = '') {
   if (!existsSync(join(root, 'index.html'))) { console.error('The game is not built yet. Run "npm start", or "npm run build" first.'); process.exit(1); }
