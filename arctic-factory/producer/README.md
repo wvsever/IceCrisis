@@ -127,6 +127,6 @@ The fixture profile is 128 px and leaves out detail that size cannot hold.
 - **Height:** metres = value / 65535 × `heightMetres`. Normals are derived from the same field at true scale, so do not apply displacement and the normal map together.
 - **Scalars:** `scalarDocs` in `materials.json` explains every runtime value and says which are estimates.
 - **Repetition:** a raw tile repeats visibly over large areas. `macroVariation` holds the runtime recipe (a second rotated sample plus low-frequency tint) that breaks it up.
-- **Reproducibility:** the same seed and profile gave identical bytes under NumPy 2.5.3 and Blender's NumPy 1.26.4 on one x86-64 machine. Other zlib builds may compress the same pixels to different bytes.
+- **Reproducibility:** the same seed, profile and interpreter give identical bytes. Between NumPy 2.5.3 and Blender's 1.26.4 a few values in a hundred thousand of the rock maps differ by 1, so revisions come from Blender's Python only.
 
 Rock albedo, all roughness ranges and most scalars are artistic estimates. Citations for the rest are in `materials_data.py`.
