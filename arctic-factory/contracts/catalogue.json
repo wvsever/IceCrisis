@@ -154,7 +154,7 @@
       "category": "AF-06",
       "target": "Ridge and edge kits for any convex floe outline",
       "dependency": "Snow/ice materials",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-COAST-002",
@@ -189,14 +189,14 @@
       "category": "AF-13",
       "target": "Glacier bay for Last Bear Standing",
       "dependency": "Exact accepted component revisions",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-LANDSCAPE-005",
       "category": "AF-13",
       "target": "Way home for Arctic Rescue",
       "dependency": "Exact accepted component revisions",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-LANDSCAPE-006",

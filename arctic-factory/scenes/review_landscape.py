@@ -35,6 +35,7 @@ RUNTIME = ROOT / "runtime"
 VIEWER = ("src", "index.html", "main.js", "capture.mjs", "vite.config.js", "package-lock.json", "tools/browser.mjs", "tools/preview.mjs", "tools/serve.mjs")
 # A close view: it shows the surfaces. Name a wide one too with --cases when shapes change.
 CASES = {"AF-LANDSCAPE-001": "fjord-coast:clear-daylight", "AF-LANDSCAPE-002": "settlement-village:afternoon-daylight",
+         "AF-LANDSCAPE-004": "bay-bears:clear-daylight", "AF-LANDSCAPE-005": "home-ice:clear-daylight",
          "AF-LANDSCAPE-006": "office-yard:clear-daylight"}
 # What a descriptor says about where it came from, and not about how it looks.
 ORIGIN = {"revision", "contentSha256", "producer", "dependencies", "limitations", "adapters", "sources", "licence", "stage", "stageReceipt", "title",

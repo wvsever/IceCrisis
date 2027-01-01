@@ -237,6 +237,21 @@ def weigh(verts, tri, kind, bones):
     return names, limit(w)
 
 
+def clear_of_skin(evaluate, verts, tip, passes=4):
+    """In the hollow of the throat hair that lies back would grow into the neck behind it. Lift it until its half and its end are outside, at the same length."""
+    tip, length = tip.copy(), np.linalg.norm(tip, axis=1)
+    for _ in range(passes):
+        for t in (.5, 1):
+            at = verts + tip * t
+            lack = np.maximum(.22 * t * length - evaluate(at.astype(np.float32)), 0) * smoothstep(.34, .26, verts[:, 2])
+            low = lack > 1e-5
+            if low.any():
+                away = core.gradient(evaluate, at[low].astype(np.float32), .002)
+                tip[low] += away / np.maximum(np.linalg.norm(away, axis=1, keepdims=True), 1e-9) * (lack[low] / t)[:, None]
+        tip *= (length / np.maximum(np.linalg.norm(tip, axis=1), 1e-9))[:, None]
+    return tip
+
+
 def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600, young=False):
     """`young`: with the proportions of a cub of a few months, and a fluffier coat."""
     draw = reach_young if young else reach
@@ -310,6 +325,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600, young
     profile.mark("texture-encode-and-material")
     tip = hair(verts, normals) * (kind == FUR)[:, None]
     tip = soften(tri, tip, np.linalg.norm(tip, axis=1) < 1e-6, 3)
+    tip = clear_of_skin(evaluate, verts, tip)
     # UV payload is a displacement in export rest space, just like card
     # positions. Keep the original author-space tip for sampling the locks.
     export_tip = export_tips(verts, tip, draw)

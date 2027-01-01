@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "kind": "scene-layout",
+  "sceneId": "AF-LANDSCAPE-005",
+  "title": "Way home: a station on the open coast",
+  "origin": "On the water in the fjord mouth; -Z is up-fjord, +X is right, sea level is Y = 0",
+  "extent": {
+    "min": [-6000, -300, -11000],
+    "max": [6000, 2000, 1000]
+  },
+  "lodPolicies": [
+    {"id": "landform", "maxErrorPixels": 2.5, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [800, 2500]},
+    {"id": "glacier-ice", "maxErrorPixels": 3, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [600, 2000]},
+    {"id": "floe", "maxErrorPixels": 1.5, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [60, 250]},
+    {"id": "structure", "maxErrorPixels": 3, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [60, 250]}
+  ],
+  "tileSets": [
+    {"assetId": "AF-TERRAIN-001", "idPrefix": "terrain", "lodPolicy": "landform"},
+    {"assetId": "AF-GLACIER-001", "idPrefix": "glacier", "lodPolicy": "glacier-ice"}
+  ],
+  "floes": {
+    "assetId": "AF-SEAICE-001",
+    "lodPolicy": "floe",
+    "clearChannelHalfWidthMetres": 85,
+    "drift": "producer",
+    "keepOut": [
+      {"id": "shore", "x": 1880, "z": 420, "radiusMetres": 60}
+    ],
+    "explicit": [
+      {"id": "berg-west", "part": "iceberg_27", "x": 1690, "z": 690, "yawDegrees": 30, "scale": 1},
+      {"id": "berg-east", "part": "iceberg_15", "x": 2085, "z": 760, "yawDegrees": 200, "scale": 1},
+      {"id": "growler-a", "part": "growler_19", "x": 1792, "z": 520, "yawDegrees": 10, "scale": 1},
+      {"id": "growler-b", "part": "growler_18", "x": 1985, "z": 610, "yawDegrees": 120, "scale": 1},
+      {"id": "ice-0", "part": "floe_09", "x": 1880, "z": 470, "yawDegrees": 10, "scale": 1},
+      {"id": "ice-1", "part": "floe_08", "x": 1836, "z": 478, "yawDegrees": 90, "scale": 1},
+      {"id": "ice-2", "part": "floe_09", "x": 1925, "z": 486, "yawDegrees": 200, "scale": 1},
+      {"id": "ice-3", "part": "floe_08", "x": 1862, "z": 512, "yawDegrees": 300, "scale": 1},
+      {"id": "ice-4", "part": "floe_07", "x": 1900, "z": 521, "yawDegrees": 45, "scale": 1},
+      {"id": "ice-5", "part": "raft_24", "x": 1906, "z": 450, "yawDegrees": 150, "scale": 1},
+      {"id": "ice-6", "part": "floe_07", "x": 1846, "z": 444, "yawDegrees": 250, "scale": 1},
+      {"id": "ice-7", "part": "raft_23", "x": 1822, "z": 508, "yawDegrees": 60, "scale": 1},
+      {"id": "ice-8", "part": "floe_06", "x": 1948, "z": 455, "yawDegrees": 20, "scale": 1},
+      {"id": "ice-9", "part": "raft_24", "x": 1936, "z": 526, "yawDegrees": 110, "scale": 1}
+    ]
+  },
+  "cameras": [
+    {"id": "home-ice", "purpose": "Coming home over the ice, at the height of a bear", "position": [1886, 2.6, 446], "target": [1872, 14, 345], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
+    {"id": "home-far", "purpose": "The station from the pack ice, with the mountains behind it", "position": [1905, 4, 560], "target": [1872, 34, 330], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
+    {"id": "home-yard", "purpose": "Between the houses, towards the sea", "position": [1838, 17, 352], "target": [1900, 12.5, 347], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
+    {"id": "home-sea", "purpose": "The pack ice and the icebergs outside, from the shore", "position": [1870, 7, 392], "target": [1960, 4, 760], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
+    {"id": "home-overview", "purpose": "The station, its shore and the coast", "position": [1985, 70, 560], "target": [1850, 8, 370], "verticalFovDegrees": 45, "near": 0.5, "far": 14000}
+  ],
+  "lighting": {
+    "assetId": "AF-LIGHT-001",
+    "profiles": [
+      {"id": "neutral-overcast", "sunAzimuthDegrees": 215, "sunElevationDegrees": 32, "sunColour": [1, 0.98, 0.95], "sunIlluminanceLux": 12000, "sky": {"recipe": "overcast", "parameters": {"zenithScale": 1.15, "horizonScale": 0.9, "cloudCover": 0.7, "cloudLuminance": 4300}}, "haze": {"colour": [0.94, 0.97, 1], "densityPerMetre": 4e-05, "heightFalloffMetres": 900}, "weather": "overcast", "exposureEv100": 12.4},
+      {"id": "clear-daylight", "sunAzimuthDegrees": 155, "sunElevationDegrees": 28, "sunColour": [1, 0.94, 0.86], "sunIlluminanceLux": 82000, "sky": {"recipe": "clear", "parameters": {}}, "haze": {"colour": [1, 1, 1], "densityPerMetre": 4e-05, "heightFalloffMetres": 1100}, "weather": "clear", "exposureEv100": 13.7},
+      {"id": "golden-hour", "sunAzimuthDegrees": 318, "sunElevationDegrees": 9, "sunColour": [1, 0.63, 0.34], "sunIlluminanceLux": 26000, "sky": {"recipe": "golden-hour", "parameters": {}}, "haze": {"colour": [1, 1, 1], "densityPerMetre": 3.2e-05, "heightFalloffMetres": 900}, "weather": "clear", "exposureEv100": 11.7}
+    ]
+  },
+  "clearanceAnchors": [
+    {"id": "channel-mouth", "terrainAnchor": "channel-mouth", "radiusMetres": 85},
+    {"id": "channel-start", "terrainAnchor": "channel-start", "radiusMetres": 85},
+    {"id": "channel-middle", "terrainAnchor": "channel-middle", "radiusMetres": 85},
+    {"id": "glacier-viewpoint", "terrainAnchor": "glacier-viewpoint", "radiusMetres": 85},
+    {"id": "landing-1", "terrainAnchor": "shore-landing-1", "radiusMetres": 20},
+    {"id": "landing-2", "terrainAnchor": "shore-landing-2", "radiusMetres": 20},
+    {"id": "landing-3", "terrainAnchor": "shore-landing-3", "radiusMetres": 20}
+  ],
+  "adapters": [
+    {"game": "arctic-rescue", "status": "untested"}
+  ],
+  "limitations": ["Greenland-inspired artistic composition; not a real place and not surveyed geography.", "The pack ice of the game takes the place of loose ice before the station.", "Lighting has only been reviewed on a software renderer."],
+  "structures": {
+    "lodPolicy": "structure",
+    "maxGroundRangeMetres": 5.8,
+    "placements": [
+      {"id": "station", "assetId": "AF-HOUSE-001", "part": "greenland_small_red", "x": 1877, "y": "ground", "z": 341, "yawDegrees": 182, "lift": 0.5, "fill": "ground_hall"},
+      {"id": "quarters", "assetId": "AF-HOUSE-001", "part": "greenland_small_yellow", "x": 1855, "y": "ground", "z": 338, "yawDegrees": 172, "fill": "ground_house"},
+      {"id": "workshop", "assetId": "AF-HOUSE-001", "part": "greenland_small_blue", "x": 1900, "y": "ground", "z": 341, "yawDegrees": 190, "fill": "ground_house"},
+      {"id": "hut", "assetId": "AF-HOUSE-001", "part": "hut", "x": 1822, "y": "ground", "z": 346, "yawDegrees": 165, "fill": "ground_small"},
+      {"id": "radio-mast", "assetId": "AF-PROP-001", "part": "radio_mast", "x": 1905, "y": "ground", "z": 320, "yawDegrees": 20, "lift": 1.2, "fill": "ground_large"},
+      {"id": "tanks", "assetId": "AF-PROP-001", "part": "fuel_tanks_small", "x": 1838, "y": "ground", "z": 338, "yawDegrees": 100, "fill": "ground_yard"},
+      {"id": "flagpole", "assetId": "AF-PROP-001", "part": "flagpole", "x": 1886.5, "y": "beside", "beside": "station", "z": 352.5, "yawDegrees": 0},
+      {"id": "lamp-1", "assetId": "AF-PROP-001", "part": "lamp_post", "x": 1871.5, "y": "beside", "beside": "station", "z": 348.5, "yawDegrees": 182},
+      {"id": "boat-ashore", "assetId": "AF-PROP-001", "part": "boat_ashore", "x": 1885.8, "y": "beside", "beside": "station", "z": 343, "yawDegrees": 178},
+      {"id": "snowmobile", "assetId": "AF-PROP-001", "part": "snowmobile_sled", "x": 1872.5, "y": "beside", "beside": "station", "z": 352, "yawDegrees": 110},
+      {"id": "crates", "assetId": "AF-PROP-001", "part": "crates_pile", "x": 1867.5, "y": "beside", "beside": "station", "z": 343.5, "yawDegrees": 30}
+    ]
+  }
+}

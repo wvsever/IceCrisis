@@ -1,9 +1,11 @@
 """Families of ice and built snow. Ice is drawn in af-glacial-ice, where `wear` is how far light goes in: 0.4 crust, 1 a fresh break."""
 import numpy as np
-from ..fields import fbm
+from ..fields import F, fbm
+from ..fracture import noise3, soft
+from .broken import chip, planes, rotation, solid, union
 from .families import family
 from .houses_snow import FLOWN, SNOW
-from .shapes import block, dice, drift, tube
+from .shapes import block, dice, drift
 
 ICE = dict(material="af-glacial-ice", snow=.9)
 LAND = ("platformer", "exploration", "adventure", "puzzle")
@@ -14,44 +16,99 @@ def ice_block(k, size=1.6, shape="broken", clear=.7):
     """`cut` is sawn square by people, the others broke off a glacier."""
     if shape == "cut":
         block(k, (0, size * .5 - .04, 0), (size, size, size), "cut", 26, 9, .008, wear=clear, fine=(22, 8, 3), shape=lambda p: np.clip(p * 1.7, -.5, .5)); return
-    w, h, d = (1, .9, .85) if shape == "broken" else (1.5, .38, 1.1); deep = .22 * h * size
-    block(k, (0, h * size / 2 - deep, 0), (w * size, h * size, d * size), "b", 9, 40, .025, wear=clear)
+    r = dice(k, "b"); w, h, d = (size * v for v in ((1, .95, .85) if shape == "broken" else (1.5, .42, 1.1))); deep = .2 * h
+    tip = rotation(0, r.uniform(-14, 14), r.uniform(-14, 14)) if shape == "broken" else rotation(0, r.uniform(-5, 5), r.uniform(-7, 7))
+    body = chip(r, (w, h, d), (0, h / 2 - deep, 0), tip, 6, 2.5 if shape == "broken" else .6); m = .72 * max(w, d)
+    solid(k, "b", body, (-m, -deep - .25 * size, -m), (m, 1.25 * h, m), size, (shape,), wear=clear - .2, lost=.5 if shape == "broken" else .5)
 
 
 @family("Ice spires", LAND, **ICE, height=(.5, 25.0), count=(1, 11), lean=(.0, 1.0))
 def ice_spires(k, height=4.0, count=5, lean=.4):
-    """Sharp crystals of ice that stand out of the ground together."""
-    r = dice(k, "spires")
+    """What is left standing of a serac: sharp horns with flat sides, out of one foot."""
+    r = dice(k, "spires"); horns, reach = [], 0
     for i in range(count):
-        h = height * (1 if i == 0 else .30 + .5 * r.rand()); a = i * 2.39996 + r.rand() * .8; far = 0 if i == 0 else height * (.13 + .035 * i) ; w = h * (.20 + .08 * r.rand()); deep = max(1.0, .12 * h)
-        out = lean * (22 + 16 * r.rand()) * (i > 0) + 4 * lean
-        def form(p):
-            t = np.clip(p[:, 1] + .5, 0, 1); return p * np.stack([1.25 - 1.12 * t ** 1.5, 0 * t + 1, 1.25 - 1.12 * t ** 1.5], 1)
-        with k.at((far * np.cos(a), 0, far * np.sin(a)), yaw=90 - np.degrees(a), pitch=out):
-            block(k, (0, (h - deep) / 2, 0), (w, h + deep, w * .85), f"i{i}", 7, 46, .016, wear=.62 + .3 * r.rand(), fine=(16, 7, 3), shape=form)
+        h = height * (1 if i == 0 else .30 + .5 * r.rand()); a = i * 2.39996 + r.rand() * .8; far = 0 if i == 0 else height * (.12 + .034 * i); w = h * (.13 + .06 * r.rand()); sides = r.randint(4, 7); deep = max(1.0, .12 * h)
+        tip = rotation(90 - np.degrees(a), (lean * (18 + 14 * r.rand()) * (i > 0) + 4 * lean)); b = (np.arange(sides) + r.uniform(-.35, .35, sides)) * 2 * np.pi / sides; foot = np.array([far * np.cos(a), 0, far * np.sin(a)])
+        slope = r.uniform(.5, 1.0, sides) * w / h * 1.15; n = np.stack([np.cos(b), slope, np.sin(b)], 1); d = w * r.uniform(.75, 1.05, sides) / np.linalg.norm(n, axis=1)
+        horns.append(planes(np.concatenate([n, [[0, -1, 0], [r.uniform(-.9, .9), 1, r.uniform(-.9, .9)]]]) @ tip.T, [*d, deep, h * .93], foot)); reach = max(reach, far + w * 1.3 + h * np.sin(np.radians(36 * lean)) * (i > 0) + .1 * h)
+    low = -max(1.0, .12 * height) - .1; solid(k, "horns", union(*horns), (-reach, low, -reach), (reach, 1.06 * height, reach), .42 * height, (count, lean), wear=.45, lost=.6)
 
 
 @family("Ice arch", LAND, **ICE, span=(2.0, 30.0), height=(2.0, 20.0), thick=(.5, 7.0))
 def ice_arch(k, span=6.0, height=4.5, thick=1.3):
-    a, h = span / 2 + thick * .75, height + thick * .6
-    tube(k, [(-a * 1.1, -1.8, 0), (-a * 1.03, h * .4, 0), (-a * .68, h * .88, .1), (0, h, 0), (a * .72, h * .86, -.1), (a * 1.02, h * .38, 0), (a * 1.12, -1.8, 0)],
-         np.array([1.5, 1.0, .78, .62, .80, 1.05, 1.5]) * thick, "arch", .06, wear=.62, flat=.9)
+    """A bridge of ice that the sea or a stream has cut through: free of ice for `span` at the ground and up to `height`."""
+    r = dice(k, "arch"); a, h = span / 2, height; tip = [r.uniform(-.16, .16) for _ in range(4)]; top = h + .95 * thick; out = a + 1.55 * thick
+    side = planes([(1, .22 + tip[0], 0), (-1, .22 + tip[1], 0), (.55, 1, tip[2]), (-.60, 1, tip[3]), (.04, 1, 0), (tip[2], .10, 1), (tip[3], .13, -1), (.5, .1, 1), (-.45, .1, -1), (0, -1, 0)],
+                  [out, out, (top * .93 + .30 * out), (top * .95 + .32 * out), top, .95 * thick, .90 * thick, .95 * thick + .30 * out, .95 * thick + .30 * out, 1.4])
+    def whole(p):
+        y = np.maximum(p[:, 1], 0); q = np.sqrt((p[:, 0] / F(a)) ** 2 + (y / F(h)) ** 2); hole = (q - 1) * F(min(a, h))
+        return np.minimum(side(p), hole - F(.05) * thick - F(.06) * thick * np.abs(p[:, 2]) / thick)
+    m = out + .3 * (1 + thick); solid(k, "arch", whole, (-m, -1.5, -1.7 * thick), (m, top * 1.1 + .2, 1.7 * thick), 1.7 * thick, (), wear=.45, lost=.75)
 
 
 @family("Ice wall", (*LAND, "racing"), **ICE, length=(2.0, 20.0), height=(.8, 15.0))
 def ice_wall(k, length=6.0, height=3.0):
-    """Upright slabs, frozen together; its ends overlap those of the next one."""
-    m = max(2, int(round(length / max(.9, height * .42)))); step = length / m
+    """A row of towers as in a calving front; its ends overlap those of the next one."""
+    r = dice(k, "wall"); m = max(2, int(round(length / max(.9, height * .42)))); step = length / m; deep = 1.05; towers = []
     for i in range(m):
-        h = height * k.rand(i, .82, 1.08); block(k, ((i + .5) * step - length / 2, (h - 1.1) / 2, k.rand(("z", i), -.08, .08) * height), (step * 1.55, h + 1.1, height * k.rand(("d", i), .30, .44)), f"w{i}", 9, 34, .022,
-                                                 wear=k.rand(("c", i), .45, .85), fine=(16, 7, 3), yaw=k.rand(("y", i), -9, 9))
+        h = height * r.uniform(.80, 1.04); w = step * r.uniform(1.15, 1.5); d = height * r.uniform(.32, .44)
+        towers.append(chip(r, (w, h + deep, d), ((i + .5) * step - length / 2, (h - deep) / 2, r.uniform(-.06, .06) * height), rotation(r.uniform(-14, 14), r.uniform(-4, 4), r.uniform(-5, 5)), r.randint(5, 7), 4))
+    core = chip(r, (length * 1.04, .62 * height + deep, .28 * height), (0, (.62 * height - deep) / 2, 0), None, 4); m = length / 2 + .30 * step + .05 * height
+    solid(k, "wall", union(core, *towers), (-m, -1.2, -.36 * height), (m, 1.15 * height, .36 * height), .55 * height, (), wear=.45, lost=.8)
 
 
 @family("Ice step on the water", ("platformer", "puzzle", "boating"), **ICE, kind="water", size=(1.0, 15.0), above=(.1, 1.5))
 def ice_step(k, size=3.0, above=.65):
     """A small slab afloat with a level top. Below about half a metre the sea washes the snow off."""
-    thick = max(1.2, above * 4)
-    block(k, (0, above - thick / 2, 0), (size, thick, size * .84), "step", 9, 30, .010, wear=.6, top=.55, fine=(26, 10, 4), shape=lambda p: p * (1.0, 1.8, 1.0))
+    r = dice(k, "step"); thick = max(1.2, above * 4); side = chip(r, (size, 99, size * .88), (0, 0, 0), None, 8)
+    def whole(p):                                            # the sea cuts a notch at the water line and leaves a foot below it
+        y = p[:, 1]; notch = F(.05 * size) * np.exp(-((y - .05) / F(.10 + .1 * above)) ** 2); foot = F(.05 * size) * soft(-.05, -.4, y) - F(.10) * size * soft(-.35 * thick, above - thick, y)
+        return np.minimum(np.minimum(side(p) - notch + foot, F(above) - y), y - F(above - thick))
+    m = .62 * size; solid(k, "step", whole, (-m, above - thick - .1, -m), (m, above + .1 + .03 * size, m), max(.5, min(.6 * size, 1.6 * thick)), (above,), wear=.45, lost=.7, calm=lambda p: soft(above - .02, above - .16, p[:, 1]))
+
+
+def _bent(length, turn):
+    """Coordinates of a border that runs along X and turns by `turn` degrees at the middle, its inside towards +Z: (along, inwards)."""
+    h = np.radians(turn) / 2; c, s = F(np.cos(h)), F(np.sin(h))
+    def f(p):
+        x = np.abs(p[:, 0]); return (x * c + p[:, 2] * s) * np.sign(p[:, 0] + F(1e-9)), p[:, 2] * c - x * s
+    return f, lambda along, inward: np.array([np.sign(along) * (abs(along) * np.cos(h) - inward * np.sin(h)), 0, abs(along) * np.sin(h) + inward * np.cos(h)]), np.degrees(h)
+
+
+@family("Broken edge of an ice floe", ("platformer", "puzzle", "boating", "survival"), **ICE, kind="water", dry=True, length=(1.0, 12.0), above=(.15, 1.2), turn=(0.0, 100.0))
+def floe_edge(k, length=4.0, above=.45, turn=0.0):
+    """Rim for a floe of any convex outline. The outline runs along X at Z = 0 with the water towards -Z; put one piece after the other, `length` apart.
+
+    With `turn` the outline bends by so many degrees in the middle, for a corner. The top is level at `above` and slips under the game's own ice behind it.
+    """
+    r = dice(k, "edge"); way, place, half = _bent(length, turn); deep = 2.6 * above + .35; w = 1.1 + 1.2 * above; blocks = []; n = max(2, int(length / (1.1 * above + .55)))
+    for i in range(n):                                        # pieces that have split off and tipped towards the water
+        if r.rand() < .55:
+            at = ((i + r.uniform(.3, .7)) / n - .5) * length * .92; size = above * r.uniform(.7, 1.3) + .2; c = place(at, r.uniform(-.25, .12) * size); c[1] = above * r.uniform(-.25, .25)
+            blocks.append(chip(r, (size * 1.5, size * .75, size), c, rotation(-np.sign(at) * half + r.uniform(-25, 25), r.uniform(-32, 6), r.uniform(-14, 14)), 5))
+    def whole(p):
+        a, z = way(p); y = p[:, 1]; out = F(.16 + .1 * above) * (.9 * noise3(p * (1, 0, 1), (1.7, 1, 1.7), 41) + .5 * noise3(p * (1, 0, 1), (.6, 1, .6), 42))
+        notch = F(.10 + .16 * above) * np.exp(-((y - .04) / F(.07 + .12 * above)) ** 2); foot = F(.30 * above + .1) * soft(.0, -.35, y) - F(.5 * above) * soft(-.4 * deep, -deep, y)
+        top = F(above) - F(.16) * soft(.45 * w, w, z) - y
+        return np.minimum(np.minimum(np.minimum(z + out - notch + foot, F(w) - z), np.minimum(top, y + F(deep))), F(length / 2 + .12) - np.abs(a))
+    corner = np.stack([place(s * (length / 2 + .2), v) for s in (-1, 1) for v in (-.7 - .6 * above, w + .1)] + [place(0, -.8 - .6 * above), place(0, w + .2)]); lo, hi = corner.min(0), corner.max(0)
+    solid(k, "edge", union(whole, *blocks), (lo[0] - .1, -deep - .1, lo[2] - .1), (hi[0] + .1, above * 1.9 + .35, hi[2] + .1), .75 * above + .45, (above, turn), wear=.42, lost=.75,
+          calm=lambda p: 1 - soft(.25 * w, .5 * w, way(p)[1]) * soft(above - .25, above - .1, p[:, 1]))
+
+
+@family("Pressure ridge", ("survival", "exploration", "adventure", "platformer", "racing"), **ICE, rests=True, length=(1.5, 15.0), height=(.3, 4.0), turn=(0.0, 100.0))
+def pressure_ridge(k, length=5.0, height=1.1, turn=0.0):
+    """Plates that two floes pushed up against each other, heaped along X. Pieces follow each other `length` apart; with `turn` the heap bends in the middle."""
+    r = dice(k, "ridge"); way, place, half = _bent(length, turn); thick = .12 + .16 * height; n = int(np.clip(6.0 * length / height, 8, 60)); parts = []
+    for i in range(n):
+        at = ((i + r.rand()) / n - .5) * length * 1.02; side = r.uniform(-1, 1); up = (1 - abs(side)) * r.uniform(.55, 1.0); long = height * r.uniform(.6, 1.3) * (.6 + .5 * up)
+        c = place(at, side * .95 * height); c[1] = max(.04, up * .68 * height); steep = np.sign(-side) * r.uniform(20, 65) * (.5 + .7 * up)
+        parts.append(chip(r, (long * r.uniform(.8, 1.3), thick * r.uniform(.8, 1.25), long), c, rotation(-np.sign(at) * half + r.uniform(-38, 38), steep, r.uniform(-16, 16)), r.randint(4, 7), .8))
+    def heap(p):                                             # small rubble and snow fill the gaps
+        a, z = way(p); crest = F(.34 * height) * (1 + .7 * noise3(p * (1, 0, 1), (1.3 * height,) * 3, 43)) * soft(length / 2 + .45 * height, length / 2 - .5 * height, np.abs(a))
+        return np.minimum(np.minimum((crest - np.abs(z) * F(.26) - p[:, 1]) * F(.9), p[:, 1] + F(.14 + .05 * height)), F(length / 2 + .5 * height) - np.abs(a))
+    box = np.stack([place(s * (length / 2 + .55 * height), v * 1.75 * height) for s in (-1, 1) for v in (-1, 1)] + [place(0, -1.8 * height), place(0, 1.8 * height)]); lo, hi = box.min(0), box.max(0); under = .16 + .06 * height
+    solid(k, "ridge", lambda p: np.minimum(union(heap, *parts)(p), p[:, 1] + F(under - .01)), (lo[0], -under - .08, lo[2]), (hi[0], 1.55 * height + .1, hi[2]), .62 * height, (turn,), wear=.45, lost=.3, cells=.8)
 
 
 @family("Snow wall", ("survival", "sports", "racing", "settlement"), rests=True, length=(1.0, 12.0), height=(.4, 2.5))
