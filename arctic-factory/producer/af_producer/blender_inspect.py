@@ -39,21 +39,27 @@ scene = bpy.context.scene
 scene.unit_settings.system = "METRIC"
 sources = [("AF-TERRAIN-001", "terrain"), ("AF-GLACIER-001", "glacier"), ("AF-SEAICE-001", "seaice")]
 for asset, stem in sources:
+    metadata = os.path.join(a.src, asset, f"{stem}.json")
+    if not os.path.exists(metadata):
+        continue
+    with open(metadata, encoding="utf-8") as f:
+        records = json.load(f)["files"]
     for lod in ("0", "1", "2") if a.lod == "mixed" else (a.lod,):
-        path = os.path.join(a.src, asset, f"{stem}-lod{lod}.glb")
-        if not os.path.exists(path):
+        paths = [os.path.join(a.src, item["path"]) for item in records if item["lod"] == int(lod)]
+        if not paths:
             continue
-        before = set(bpy.data.objects)
-        bpy.ops.import_scene.gltf(filepath=path, merge_vertices=False)
         col = bpy.data.collections.new(f"{asset} lod{lod}"); scene.collection.children.link(col)
-        for o in set(bpy.data.objects) - before:
-            if a.lod == "mixed" and stem != "seaice":   # checkerboard of levels exposes any crack
-                ix, iz = (int(v) for v in o.name.split("/")[1].split("_")[1:3])
-                if (ix + 2 * iz) % 3 != int(lod):
-                    bpy.data.objects.remove(o); continue
-            for c in o.users_collection:
-                c.objects.unlink(o)
-            col.objects.link(o)
+        for path in paths:
+            before = set(bpy.data.objects)
+            bpy.ops.import_scene.gltf(filepath=path, merge_vertices=False)
+            for o in set(bpy.data.objects) - before:
+                if a.lod == "mixed" and stem != "seaice":   # checkerboard of levels exposes any crack
+                    ix, iz = (int(v) for v in o.name.split("/")[1].split("_")[1:3])
+                    if (ix + 2 * iz) % 3 != int(lod):
+                        bpy.data.objects.remove(o); continue
+                for c in o.users_collection:
+                    c.objects.unlink(o)
+                col.objects.link(o)
 
 
 def shader(name, rock, ice, rough):
