@@ -20,10 +20,9 @@ const slab = Fn(([along, id]: [Node<'float'>, Node<'float'>]) => {
   return vec2(hash(vec2(cell, id.add(7))).mul(2).sub(1), at.sub(left).min(right.sub(at)));
 });
 
-/** The WebGPU counterpart of bergFragment in scenery.ts; change the two together.
+/** The surface of the far icebergs of `far-ice.ts`.
  * No displacement, textures, new geometry, scene-global state or render pass.
- * The legacy material stays available to WebGLRenderer; this material is for
- * WebGPURenderer, including its WebGL backend. Aerial perspective is applied
+ * For WebGPURenderer, including its WebGL backend. Aerial perspective is applied
  * exactly once here, rather than also through the scene's fogNode. */
 export function createFarBergNodeMaterial(quality: QualityName = 'medium', light: LightProfile = DAYLIGHT) {
   const material = new MeshBasicNodeMaterial({ fog: false });
@@ -65,9 +64,10 @@ export function createFarBergNodeMaterial(quality: QualityName = 'medium', light
     const exposed = bare.add(wall.oneMinus().mul(smoothstep(0.55, 0.8, drift)).mul(0.20)).clamp(0, 1);
     // Light from the sky is weaker on faces turned away from the sun, in the notch at the foot and beside a crack, so shaded walls keep their shape.
     const { x: sunX, z: sunZ } = light.sun.direction, turned = n.xz.dot(vec2(sunX, sunZ)).mul(0.36).add(n.xz.dot(vec2(-sunZ, sunX)).mul(0.32)).add(0.80);
-    const open = mix(float(1), smoothstep(-0.05, 0.30, local.w).mul(0.45).add(0.55).mul(smoothstep(0, 0.22, big.y).oneMinus().mul(middle).mul(sharp).mul(0.30).oneMinus()), wall).toVar();
+    const free = smoothstep(0.35, 0.95, local.x).mul(0.62).add(0.38), open = mix(float(1), smoothstep(-0.05, 0.30, local.w).mul(0.45).add(0.55).mul(smoothstep(0, 0.22, big.y).oneMinus().mul(middle).mul(sharp).mul(0.30).oneMinus()), wall).mul(free).toVar();
+    // Ice passes on much of the light that falls in on its other sides, so a wall in the shade stays brighter than rock would.
     const color = mix(vec3(0.86, 0.90, 0.94), ice, exposed)
-      .mul(sunColor.mul(sun).mul(open).add(shade.mul(n.y.mul(0.35).add(0.65)).mul(mix(float(0.8), float(1), rough)).mul(turned).mul(open).mul(mix(vec3(1, 1, 1), vec3(0.72, 1, 1.18), exposed)))).toVar();
+      .mul(sunColor.mul(sun).mul(open).add(shade.mul(n.y.mul(0.35).add(0.65)).mul(mix(float(0.8), float(1), rough)).mul(turned).mul(open).mul(mix(vec3(1, 1, 1), vec3(1.42, 1.62, 1.68), exposed)))).toVar();
     // Cracks, veins and wet ice take a share of the light on the wall, so they stay darker than the wall in the shade and at night too.
     color.mulAssign(mix(vec3(1, 1, 1), vec3(0.22, 0.48, 0.66), crack.mul(0.75)));
     // Old meltwater has frozen into a few clear blue veins, which run down the wall.
@@ -76,7 +76,7 @@ export function createFarBergNodeMaterial(quality: QualityName = 'medium', light
     // Washed smooth and wet by the sea.
     const wet = smoothstep(0.3, rough.mul(0.9).add(0.9), world.y).oneMinus();
     color.mulAssign(mix(vec3(1, 1, 1), vec3(0.28, 0.58, 0.68), wet.mul(0.75)));
-    // Thinner air than over the water: the painted land behind keeps more of its contrast, and an iceberg must not look farther away than the land.
+    // Much thinner air than over the water: the painted land behind keeps its contrast, and an iceberg must not look farther away than the land.
     const haze = mix(daylightHazeNode(distance.mul(BERG_AIR)), float(1), world.y.max(0).mul(-0.5).exp().mul(smoothstep(120, 400, distance)).mul(0.20));
     return mix(color, horizonNode(view, light), haze);
   })();
