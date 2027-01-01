@@ -44,7 +44,7 @@ The backdrop of Arctic Leap is made of four of these pictures, all with `--eye 0
 
 ## A landscape in a game
 
-`src/land.js` puts a verified package behind a game that has its own renderer, camera, light and sea. `openLand(base, { at, keep, eyes, scale, anisotropy })` checks and reads the package, moves the scene so that `at` (east, south in metres) becomes the origin of the game, and gives `{ root, dispose, receipt }`. Nothing is turned. The level of detail of each part follows from its descriptor and the nearest of `eyes`; it is chosen once, or with `follow` for every picture from where the camera is. What follows the camera is left out where it does not look; with `shade`, a layer for the camera of the shadows, shadows come from the second level instead. `late` names parts to draw after the ground that mostly hides them. `far` gives the land apart that no camera comes near; a game that only ever paints it calls `painted()` afterwards, which frees its pictures, and `simple` names the parts that a plainer material will do for. `pieces` names instances that the game wants to move or hide itself: `pieces` of the result has a group for each. `shadows` says within how many metres of the eyes structures cast shadows. `keep(kind, x, z, radius)` decides which floating ice may stay, so that no bear can take scenery for ice that the server knows.
+`src/land.js` puts a verified package behind a game that has its own renderer, camera, light and sea. `openLand(base, { at, keep, eyes, scale, anisotropy, pieces, shadows, structures, far, simple, late, follow, shade })` checks and reads the package, moves the scene so that `at` (east, south in metres) becomes the origin of the game, and gives `{ root, dispose, receipt }`. Nothing is turned. The level of detail of each part follows from its descriptor and the nearest of `eyes`; it is chosen once, or with `follow` for every picture from where the camera is. What follows the camera is left out where it does not look; with `shade`, a layer for the camera of the shadows, shadows come from the second level instead. `late` names parts to draw after the ground that mostly hides them. `far` gives the land apart that no camera comes near; a game that only ever paints it calls `painted()` afterwards, which frees its pictures, and `simple` names the parts that a plainer material will do for. `pieces` names instances that the game wants to move or hide itself: `pieces` of the result has a group for each. `shadows` says within how many metres of the eyes structures cast shadows. `keep(kind, x, z, radius)` decides which floating ice may stay, so that no bear can take scenery for ice that the server knows.
 
 ```sh
 node tools/optimize.mjs --package PACKAGE --out SMALLER          # optional: about a third of the bytes to load
@@ -56,6 +56,28 @@ python3 -m af_contracts verify-development ../../games/last-bear-standing/dist-d
 ```
 
 An ordinary build ignores the variable and holds none of it. Make CONTENT anew when the package or a module it uses changes; the [rules](../docs/lifecycle.md#use-in-development-builds-of-the-games) say more. `src/content.js` holds what the adapter and the runtime share: textures, materials and parts.
+
+### Constructed environments in game development (PRG-12.03)
+
+The existing verified package loader already consumes the structure table and the
+authored `_afmask`, `_aftint` and UVs. The game adapter now accepts
+`structures: { lampExposure, castShadows }`. The first converts the authored
+window luminance in cd/m² to the host game's light units; the second enables
+shadow casting only on the verified full and simplified structure materials, including instanced
+meshes. By default window emission is disabled; the existing distance-based
+`shadows` policy remains intact for older callers. If `shadows` is supplied,
+structure casting is limited to the existing distance/size eligibility; an
+explicit `castShadows: false` disables structure casters only. Games using normalized
+lighting explicitly request 1/420 (the existing scenery preview convention)
+and shadows. This is a DEV approximation, not physical exposure calibration.
+
+The receipt reports initial structure mesh count, instance count, shadow-casting mesh
+count and lamp exposure. With `follow`, counts are an initialization snapshot;
+`glow` can subsequently change exposure without changing the receipt. A zero count means the package contained no drawn
+structure geometry, not that photographic verification succeeded. Non-structure
+meshes and gameplay collision are unchanged. Existing revision/hash checks and
+the isolated DEV-only build route are unchanged. Rebuild CONTENT to include the
+new adapter; previously generated folders retain their original code.
 
 ## Package layout
 

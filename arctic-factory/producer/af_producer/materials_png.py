@@ -1,4 +1,4 @@
-"""Deterministic PNG encoder (standard library + NumPy).
+"""Deterministic PNG encoder, and a decoder for its own files (standard library + NumPy).
 
 8-bit RGB or 16-bit grayscale, no ancillary chunks except sRGB on colour maps.
 Bytes depend only on the pixels and on the zlib build.
@@ -44,3 +44,34 @@ def encode_png(pixels: np.ndarray, srgb: bool = False, level: int = 6) -> bytes:
     if srgb:
         data += _chunk(b"sRGB", b"\0")
     return data + _chunk(b"IDAT", zlib.compress(out.tobytes(), level)) + _chunk(b"IEND", b"")
+
+
+def decode_png(data: bytes) -> np.ndarray:
+    """Pixels of a file that encode_png() wrote: (H, W, 3) uint8 or (H, W) uint16. Other PNG files are refused."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG file")
+    at, header, body = 8, None, b""
+    while at < len(data):
+        size, tag = struct.unpack(">I", data[at : at + 4])[0], data[at + 4 : at + 8]
+        chunk = data[at + 8 : at + 8 + size]
+        if struct.unpack(">I", data[at + 8 + size : at + 12 + size])[0] != zlib.crc32(tag + chunk):
+            raise ValueError("damaged PNG file")
+        if tag == b"IHDR":
+            header = struct.unpack(">IIBBBBB", chunk)
+        elif tag == b"IDAT":
+            body += chunk
+        at += 12 + size
+    if header is None or header[2:] not in ((8, 2, 0, 0, 0), (16, 0, 0, 0, 0)):
+        raise ValueError("expected an 8-bit RGB or a 16-bit grayscale PNG")
+    width, height, depth = header[:3]
+    bpp = 3 if depth == 8 else 2
+    rows = np.frombuffer(zlib.decompress(body), np.uint8).reshape(height, width * bpp + 1)
+    if not np.isin(rows[:, 0], (1, 2)).all():
+        raise ValueError("unsupported PNG filter")
+    out = rows[:, 1:].copy()
+    for y in range(height):
+        if rows[y, 0] == 1:
+            out[y] = np.cumsum(out[y].reshape(width, bpp), 0, np.uint8).reshape(-1)
+        elif y:
+            out[y] += out[y - 1]
+    return out.reshape(height, width, 3) if depth == 8 else out.view(">u2").astype(np.uint16)

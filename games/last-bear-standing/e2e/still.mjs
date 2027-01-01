@@ -1,12 +1,14 @@
 /**
- * Pictures of fixed moments of a match: node e2e/still.mjs [folder] [--gpu] [--only=a,b] [--size=1280x720] [--backend=webgpu] [--lens=58] [--frames=300] [--parts]
+ * Pictures of fixed moments of a match: node e2e/still.mjs [folder] [--gpu] [--only=a,b] [--size=1280x720] [--backend=webgpu] [--lens=58] [--frames=300] [--parts] [--passes] [--split=Scene]
  * With more than 20 frames it also says how long a picture takes, in milliseconds; --parts then draws each case again without one part at a time.
+ * --passes asks the graphics card how long each pass takes; --split=Scene also cuts the passes into pictures of that name at each other material. That slows the whole, so only the shares count.
  * Without --gpu it draws in software, which shows what the picture looks like and nothing about speed.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
 import { examine, sha256, revision } from '../../../arctic-engine/e2e/pictures.ts';
+import { takeFrames } from '../../../arctic-engine/e2e/frames.mjs';
 import { demand, launch, open, seen as observe } from '../../../arctic-engine/e2e/on-foot.mjs';
 
 const words = process.argv.slice(2), option = (name, usual) => words.find((w) => w.startsWith(`--${name}=`))?.slice(name.length + 3) ?? usual;
@@ -14,6 +16,7 @@ const gpu = words.includes('--gpu'), folder = resolve(words.find((w) => !w.start
 const cases = option('only', 'start,sunward,close,jump,swim,crack,storm,above,low').split(',');
 const PARTS = 'nothing,mirror,shore,sea,sky,shadows,land,bergs,drift,fur,bears,ice,snow,tracks,pixels,picture,contact,glare'; if (words.some((w) => w.startsWith('--parts'))) cases.splice(0, Infinity, ...cases.flatMap((id) => [id, ...option('parts', PARTS).split(',').map((part) => `${id}&without=${part}`), `${id}&again`]));
 const reuse = words.includes('--reuse-browser') || process.env.LBS_REUSE_BROWSER === '1';
+const split = option('split', ''), passes = split !== '' || words.includes('--passes');
 const measured = Number(option('frames', 3)) > 20;
 const smokeOnDemand = words.includes('--smoke-on-demand');
 if (smokeOnDemand && (gpu || backend !== 'webgpu' || cases.length !== 1 || cases[0] !== 'start' || Number(option('frames', 3)) !== 2 || words.some(w => w.startsWith('--parts')))) throw Error('On-demand smoke requires one start view, software WebGPU and two frames');
@@ -50,7 +53,7 @@ try {
           }
           let at = performance.now();
           context = await browser.newContext({ viewport: { width, height } });
-          contexts++;
+          contexts++; if (passes) await takeFrames(context, { timers: true, split });
           timing.contextMs = performance.now() - at;
           at = performance.now();
           const { page, problems } = await open(browser, `${url}e2e/still.html?case=${id}&backend=${backend}&frames=${option('frames', 3)}&lens=${lens}${smokeOnDemand ? '&smokeOnDemand=1' : ''}`, { size: { width, height }, context });
@@ -70,6 +73,7 @@ try {
           // Without one of its parts a picture may well be empty.
           if (!id.includes('&without')) problems.push(...await examine(page, data, seen.backend, { width, height, backend })); if (problems.length) failed++;
           pictures.push({ id, sha256: sha256(data), ...seen, problems }); console.log(problems.length ? 'FAIL' : 'ok  ', id, JSON.stringify({ tick: seen.tick, calls: seen.calls, triangles: seen.triangles, ms: seen.ms, phases: seen.phases }), problems.slice(0, 3).join('\\n'));
+          if (seen.card) { console.log(`     card ${seen.card.median} ms`); for (const { name, ms } of seen.card.passes.slice(0, 45)) console.log(`     ${ms.toFixed(3).padStart(7)}  ${name}`); }
           timing.verifyMs = performance.now() - at;
           timing.success = !problems.length;
         } catch (e) { failed++; console.log('FAIL', id, String(e).slice(0, 900)); }

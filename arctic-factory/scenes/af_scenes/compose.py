@@ -34,7 +34,7 @@ SOURCES = {
     TERRAIN: ("SRC-AF-SYNTHETIC-TERRAIN-001",),
     GLACIER: ("SRC-AF-SYNTHETIC-GLACIER-001", "SRC-AF-SYNTHETIC-TERRAIN-001"),
     SEAICE: ("SRC-AF-SYNTHETIC-SEAICE-001", "SRC-AF-SYNTHETIC-TERRAIN-001"),
-    MATERIAL: ("SRC-AF-PROCEDURAL-MATERIALS-001",),
+    MATERIAL: ("SRC-AF-POLYHAVEN-MARBLE-CLIFF-05", "SRC-AF-PROCEDURAL-MATERIALS-002"),
     LIGHT: ("SRC-AF-ORIGINAL-LIGHTING-001",),
     **{asset_id: ("SRC-AF-PROCEDURAL-STRUCTURES-001",) for asset_id in (*STRUCTURES, YARD, SURFACES)},
 }
@@ -136,9 +136,9 @@ def place_structures(layout: dict[str, Any], assets: dict[str, BuiltAsset], buil
             raise ContractError(f"structure {item['id']}: part {item['assetId']}/{item['part']} was not built")
         yaw, y = math.radians(item["yawDegrees"]), item["y"]
         if y == "ground":
-            from .clearance import Surface, asset_triangles  # needs NumPy
+            from .clearance import asset_surface  # needs NumPy
             if surface is None:
-                surface = Surface(asset_triangles(built, ground))
+                surface = asset_surface(built, ground)
             (x0, _, z0), (x1, _, z1) = entry["groundFootprint"] if "groundFootprint" in entry else entry["bounds"]
             steps = [i / 4 for i in range(5)]
             heights = [surface.top(item["x"] + x * math.cos(yaw) + z * math.sin(yaw), item["z"] - x * math.sin(yaw) + z * math.cos(yaw))
