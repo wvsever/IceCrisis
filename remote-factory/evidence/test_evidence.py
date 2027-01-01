@@ -558,5 +558,81 @@ class ExactInputReuseTests(unittest.TestCase):
             self.confirm()
 
 
+class ContentAddressedCacheTests(SelectiveRetrievalTests):
+    def setUp(self):
+        super().setUp()
+        self.cache = Path(self.temp.name) / "cache"
+
+    def populate(self):
+        return self.retrieval.extract(self.response, "face", "webgpu", self.archive,
+                                      self.out, cache=self.cache)
+
+    def test_miss_does_not_create_output_or_cache(self):
+        result = self.retrieval.extract_cached(self.response, "face", "webgpu", self.cache, self.out)
+        self.assertEqual(result["status"], "CACHE_MISS")
+        self.assertFalse(self.out.exists())
+        self.assertFalse(self.cache.exists())
+
+    def test_hit_preserves_distinct_case_identity_without_archive(self):
+        self.populate()
+        self.archive.unlink()
+        self.out.unlink()
+        second = dict(self.response["evidence"]["pictures"][0], case="repeat-face",
+                      file="another/original.png")
+        self.response["evidence"]["pictures"].append(second)
+        self.response["evidence"]["verifiedCaseCount"] = 2
+        result = self.retrieval.extract_cached(self.response, "repeat-face", "webgpu",
+                                               self.cache, self.out)
+        self.assertEqual(result["picture"], second)
+        self.assertEqual(result["status"], "CACHED_ORIGINAL_VERIFIED")
+        self.assertFalse(result["archiveVerifiedThisTime"])
+        self.assertEqual(self.out.read_bytes(), self.png)
+        self.assertEqual(len(list(self.cache.glob("*.png"))), 1)
+        # Exports are independent files, not hardlinks to the cache.
+        self.out.write_bytes(b"edited")
+        self.assertEqual(next(self.cache.glob("*.png")).read_bytes(), self.png)
+
+    def test_corrupt_cache_rejected(self):
+        self.populate()
+        self.out.unlink()
+        next(self.cache.glob("*.png")).write_bytes(b"wrong")
+        with self.assertRaisesRegex(ValueError, "original digest or size mismatch"):
+            self.retrieval.extract_cached(self.response, "face", "webgpu", self.cache, self.out)
+        self.assertFalse(self.out.exists())
+
+    def test_cache_hit_still_requires_unexpired_successful_receipt(self):
+        self.populate()
+        self.out.unlink()
+        self.response["artifacts"][0]["expiresAt"] = "2000-01-01T00:00:00Z"
+        with self.assertRaisesRegex(ValueError, "expired"):
+            self.retrieval.extract_cached(self.response, "face", "webgpu", self.cache, self.out)
+        self.assertFalse(self.out.exists())
+
+    def test_cache_wrong_dimensions_rejected(self):
+        self.populate()
+        self.out.unlink()
+        self.response["evidence"]["pictures"][0]["width"] = 5
+        with self.assertRaisesRegex(ValueError, "dimensions mismatch"):
+            self.retrieval.extract_cached(self.response, "face", "webgpu", self.cache, self.out)
+
+    def test_symlink_cache_entry_rejected(self):
+        self.populate()
+        entry = next(self.cache.glob("*.png"))
+        entry.unlink()
+        try:
+            entry.symlink_to(self.out)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            self.retrieval.extract_cached(self.response, "face", "webgpu", self.cache)
+
+    def test_repeat_store_preserves_one_entry(self):
+        self.populate()
+        self.out.unlink()
+        self.populate()
+        self.assertEqual(len(list(self.cache.glob("*.png"))), 1)
+        self.assertEqual(next(self.cache.glob("*.png")).read_bytes(), self.png)
+
+
 if __name__ == "__main__":
     unittest.main()
