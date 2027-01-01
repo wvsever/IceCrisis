@@ -1,5 +1,6 @@
 import { AlwaysDepth, Color, DepthTexture, Frustum, type HemisphereLight, LessEqualCompare, LinearFilter, Matrix4, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, RedFormat, RenderTarget, Scene, SkinnedMesh, UnsignedIntType, Vector2, Vector3, Vector4, type Camera, type Mesh, type Object3D } from 'three';
 import { LightsNode, NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
+import { diffuseBounceVisibility } from '../../../../arctic-engine/tsl/indirect.ts';
 import { TURN, without } from './light-cull';
 import { inDepth, SOLID, type Joint } from './light-joint';
 import { place, toPicture } from './light-screen';
@@ -221,8 +222,7 @@ export const LIGHTS = new GameLights();
 export function shadeAround(builder: N) {
   const { reflectedLight } = builder.context, open = lightOpen, tone = max(diffuseColor.rgb, vec3(0)).toVar(), facing = dot(normalView, positionViewDirection);
   // Light bounces between bright walls, so hollows in snow stay lighter than hollows in rust.
-  const a = tone.mul(2.0404).sub(0.3324), b = tone.mul(-4.7951).add(0.6417), c = tone.mul(2.7552).add(0.6903);
-  reflectedLight.indirectDiffuse.mulAssign(max(vec3(open), open.mul(a).add(b).mul(open).add(c).mul(open)));
+  reflectedLight.indirectDiffuse.mulAssign(diffuseBounceVisibility(open, tone));
   return { open, facing };
 }
 

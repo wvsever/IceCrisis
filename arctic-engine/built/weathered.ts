@@ -15,6 +15,10 @@ export interface WearLook {
   age?: number;
   /** Snow on what points up, 0 to 1. */
   snow?: number;
+  /** Liquid surface water, 0 to 1. Independent of the baked tidal band. */
+  wetness?: number;
+  /** Exposed surface hoarfrost, 0 to 1. Snow remains a separate cover. */
+  frost?: number;
   /** Stands in or beside the sea: a wet, dark band with weed and salt around the height of the water, y = 0 of `spot`. */
   tidal?: boolean;
   /** Only for `roof`: corrugated sheet instead of felt. */
@@ -170,7 +174,7 @@ const found = (short: boolean) => {
 
 /** The nodes of one kind of wear. All materials of that kind use the same ones, and so the same program. */
 function surface(noise: Texture, wear: Wear, tidal: boolean, sheet: boolean) {
-  const picture = ground(noise), age = own('age'), snowy = own('snow');
+  const picture = ground(noise), age = own('age'), snowy = own('snow'), wetness = own('wetness'), frost = own('frost');
   // The colour is worked out first and leaves these for the rest.
   const rough = property('float', 'wearRough'), metal = property('float', 'wearMetal'), lean = property('vec2', 'wearLean');
 
@@ -347,6 +351,21 @@ function surface(noise: Texture, wear: Wear, tidal: boolean, sheet: boolean) {
     const modelled = over(0.58, 0.68, paint.r).mul(over(1.04, 1.12, paint.b.div(max(paint.r, 0.01)))).toVar();
     c.assign(mix(c, vec3(0.74, 0.8, 0.86).mul(fine.r.mul(0.1).add(0.95)), snow)); c.assign(mix(c, paint.mul(broad.r.mul(0.08).add(0.95)), modelled));
     snow.assign(max(snow, modelled)); rough.assign(mix(rough, 0.95, snow).clamp(0.05, 1)); metal.mulAssign(snow.oneMinus()); lean.mulAssign(snow.mul(0.85).oneMinus()); bend(tilt(broad).mul(0.17).mul(snow.mul(0.03).sub(lies.mul(lies.oneMinus()).mul(0.5))));
+    // A water film darkens porous substrates and smooths their dielectric response.
+    // Frost replaces exposed material, not modelled snow. Both masks follow local
+    // weathering marks, remain stable on moving structures and use no extra texture reads.
+    const exposed = snow.oneMinus().saturate();
+    const frostCover = frost.mul(smoothstep(0.20, 0.80, patch).mul(0.65).add(0.35))
+      .mul(smoothstep(-0.15, 0.65, upward).mul(0.75).add(0.25)).mul(exposed).saturate().toVar();
+    const film = wetness.mul(broad.g.mul(0.35).add(0.65)).mul(exposed)
+      .mul(frostCover.oneMinus()).saturate().toVar();
+    const darkening = wear === 'timber' || wear === 'concrete' || wear === 'masonry' || (wear === 'roof' && !sheet) ? 0.38 : 0.12;
+    c.mulAssign(film.mul(darkening).oneMinus());
+    rough.assign(mix(rough, min(rough, 0.24), film));
+    c.assign(mix(c, vec3(0.70, 0.78, 0.84).mul(fine.r.mul(0.12).add(0.88)), frostCover));
+    rough.assign(mix(rough, 0.82, frostCover).clamp(0.05, 1));
+    metal.mulAssign(frostCover.oneMinus());
+    lean.mulAssign(film.mul(0.35).oneMinus());
     return vec4(max(c, 0), 1);
   })();
 
@@ -360,14 +379,36 @@ function surface(noise: Texture, wear: Wear, tidal: boolean, sheet: boolean) {
   return { colorNode, normalNode, roughnessNode: rough, metalnessNode: metal };
 }
 
+export interface SurfaceWeather {
+  wetness: number;
+  frost: number;
+}
+function checkedCoverage(value: number, name: string): number {
+  if (!Number.isFinite(value) || value < 0 || value > 1) throw new RangeError(`${name} must be finite and between 0 and 1`);
+  return value;
+}
+
+/** Changes only runtime weather uniforms; no material rebuild or texture allocation.
+ * The caller owns the material and passes weather explicitly. Shared materials
+ * affect all their meshes, so use a separate material for separately exposed parts.
+ */
+export function setSurfaceWeather(material: MeshStandardNodeMaterial, weather: Partial<SurfaceWeather>): void {
+  const state = material.userData.weathered as (SurfaceWeather | undefined);
+  if (!state || typeof state.wetness !== 'number' || typeof state.frost !== 'number') throw new Error('Expected a weathered material');
+  const wetness = checkedCoverage(weather.wetness ?? state.wetness, 'wetness');
+  const frost = checkedCoverage(weather.frost ?? state.frost, 'frost');
+  Object.assign(state, { wetness, frost });
+}
+
 const kinds = new WeakMap<Texture, Map<string, ReturnType<typeof surface>>>();
 
 /** The geometry needs the attributes `color`, the paint, and `spot`, from `rooted`. One material for each look; ask for it once and share it. */
 export function weathered(noise: Texture, wear: Wear, look: WearLook = {}): MeshStandardNodeMaterial {
+  const wetness = checkedCoverage(look.wetness ?? 0, 'wetness'), frost = checkedCoverage(look.frost ?? 0, 'frost');
   let all = kinds.get(noise); if (!all) kinds.set(noise, all = new Map());
   const tidal = look.tidal ?? false, sheet = wear === 'roof' && (look.sheet ?? false), kind = `${wear} ${tidal} ${sheet}`;
   let nodes = all.get(kind); if (!nodes) all.set(kind, nodes = surface(noise, wear, tidal, sheet));
   const m = new MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
-  m.name = `weathered ${wear}`; m.userData.weathered = { age: look.age ?? 0.5, snow: look.snow ?? 0.5 };
+  m.name = `weathered ${wear}`; m.userData.weathered = { age: look.age ?? 0.5, snow: look.snow ?? 0.5, wetness, frost };
   return Object.assign(m, nodes);
 }

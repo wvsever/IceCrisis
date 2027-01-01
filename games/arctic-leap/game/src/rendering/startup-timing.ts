@@ -27,3 +27,28 @@ export class StartupTiming {
     return { totalMs: this.last - this.started, phasesMs: { ...this.phases } as Record<StartupPhase, number> };
   }
 }
+
+/** Sequential checkpoints from entry to the first qualified presentation.
+ * Concurrent asset/module/backdrop work means each interval is remaining wait,
+ * not exclusive work done by that subsystem. Repeated labels describe retries. */
+export type GameStartupCheckpoint = 'courseAndProbe' | 'assetsReady' | 'backdropReady' |
+  'rendererAdmission' | 'sceneModuleReady' | 'webgpuEnvironmentReady' |
+  'webgl2RendererReady' | 'webgl2EnvironmentReady' | 'webgpuFirstFrame' |
+  'webgl2FirstFrame' | 'webgpuSceneFailed' | 'webgpuRollback' | 'backendVerified';
+export interface GameStartupReport {
+  totalMs: number;
+  checkpoints: { phase: GameStartupCheckpoint; elapsedMs: number; sinceStartMs: number }[];
+}
+export class GameStartupTiming {
+  private last: number;
+  private readonly checkpoints: GameStartupReport['checkpoints'] = [];
+  constructor(private readonly started: number) { this.last = started; }
+  mark(phase: GameStartupCheckpoint, now: number) {
+    if (!Number.isFinite(now) || now < this.last) throw Error('Invalid game startup timing boundary');
+    this.checkpoints.push({ phase, elapsedMs: now - this.last, sinceStartMs: now - this.started });
+    this.last = now;
+  }
+  report(): GameStartupReport {
+    return { totalMs: this.last - this.started, checkpoints: this.checkpoints.map(checkpoint => ({ ...checkpoint })) };
+  }
+}

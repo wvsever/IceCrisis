@@ -9,3 +9,20 @@ Used by Ice Race, Last Bear Standing and Arctic Rescue..
 - [`landscape.ts`](landscape.ts): puts a landscape from outside around a game, up to the horizon, with the sea that reaches it. The game passes in the function that opens the package. Used by Last Bear Standing and Arctic Rescue in their development builds.
 
 **Still to do:** Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
+
+## PRG-11: hierarchical terrain streaming (DEV, first slice)
+
+[`terrain-residency.ts`](terrain-residency.ts) plans a bounded view-dependent hierarchy, requests asynchronous resources through an injected loader, and retains the parent until every child in a replacement cover is resident. It limits resident/in-flight tile count and concurrent loads, reports missing roots and failed loads, aborts obsolete work, and disposes resources returned after cancellation. The caller supplies projected geometric error and subtracts a double-precision world origin with `terrainLocalPosition` before GPU upload. No rendering backend, network, gameplay or Factory import is introduced.
+
+This is not yet a streaming landscape renderer. The existing landscape adapter selects LOD once and the verified package loader reads all runtime files before decoding. Neither is silently replaced. The new controller is not yet called by games.
+
+Integration sequence:
+
+1. AF-ARCH/AF-LOD: derive a hierarchical index from the existing immutable descriptor closure: tile ID, parent/children, bounds, measured geometric error, shared boundary/normal samples, local origin, exact file/revision/hash and byte length. Prefer individually fetchable existing GLB derivatives; only the Factory produces geological heightfields, meshes, masks and material recipes. Validate complete child footprint coverage, edge consistency and decreasing errors offline.
+2. AE-09 / Factory package adapter: split metadata/closure verification from on-demand verified local file retrieval, preserving stage isolation, same-origin paths, file size/hash checks and GLB inspection. Supply the controller with independently disposable decoded resources. Do not fetch live geography or infer authority from a missing file. Account for shared textures separately.
+3. Land rendering: integrate into the existing landscape path used by both games on foot, select by nearest active eye and actual viewport/FOV, maintain one complete cover, synchronize mesh attachment/removal in a frame, and qualify adjacent mixed-LOD borders (stitching or geomorphs). Add hysteresis, velocity-aware prefetch, measured CPU/GPU byte budgets and device-loss reconstruction. Tile-count limits are not VRAM limits. Keep original coarse scenery until root readiness; never change authoritative collision.
+4. PRG-02: pass visible tile bounds and geometric errors through game-owned frame inputs for GPU culling and indirect submission; no scene-layer cross-import. PRG-06 supplies snow/rock/ice surface recipes and displacement; PRG-07 supplies atmosphere, weather and distant haze. The same renderer handles static fallback geometry on WebGL 2.
+5. Evaluate clipmap rings for dense near-field heightmaps, sparse quadtree tiles for mountains and cliffs, and texture-page residency/virtual texturing only when the package and GPU budgets support them. Retain mesh tiles for overhangs and glacial fronts that heightfields cannot represent. Preserve licensed source provenance; no new landscape generator in the runtime.
+6. Start the existing landscape consumers and capture matched native-WebGPU fly-throughs (near tile join, coast, fjord, ridge, abrupt camera movement). Check holes, cracks, normal discontinuities, photographic detail, frame time, peak bytes, loading latency, and request churn. Extend to rally and settlement worlds after those consumers exist.
+
+No game integration, GPU performance, native-WebGPU frame or photographic qualification is claimed for this first slice.

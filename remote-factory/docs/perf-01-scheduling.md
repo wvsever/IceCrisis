@@ -37,3 +37,26 @@ PR #1062 was merged at `f9905697e6e090625e4d8b493e3eb200c99d233f`; the PR's opti
 Repository-wide sample: 213 pull_request workflow runs created between 2026-12-31 11:55 and 13:45 UTC (three REST pages). Grouping by workflow name and head branch and sorting by creation time found 31 adjacent distinct-SHA pairs where the older run's updated_at exceeded the newer run's created_at. These are potential supersession intervals, not a measure of active runner overlap. Examples: Artwork QA 52966524529 superseded by 52970736076, Arctic Leap game QA 52960893974 by 52966325528, and visual playtesting 52964402073 by 52964503868; the older runs were cancelled. No matching REF pair appeared in that historical window; do not claim measured REF savings. On current main, four REF workflows have no concurrency policy despite the repository rule that a newer PR revision supersedes an older one. The recent 100-run sample includes repeated REF checks across distinct revisions of the same branch; these completed before their successors in the examined sample. This is preventative alignment with observed repository practice, not evidence that these four checks caused the prior long queue.
 
 Add workflow-specific PR-number groups with cancel-in-progress for Remote Factory contracts, REF security preflight, REF evidence tests and REF scheduler QA. Push-triggered contracts/security checks keep unique run-ID groups and are not cancelled by PR updates or other main pushes. All triggers, permissions, test commands, job names, daily checks, and REF execution/admission/correlation logic stay unchanged. Distinct PRs, forks with identical branch names, and distinct workflows cannot cancel one another through these groups. Confirm latest exact-head checks after each PR update; older cancelled checks are expected. No change to immutable capture or request intake cancellation. Collect future supersession intervals, job starts and runner seconds before claiming savings.
+
+## Iteration 3 — measured four-lane result and remove duplicate advisory runner
+
+PR #1070 merged at `c2429e8c977fe0f5e2f75cbd2f8059312aa0de2e`. The once-submitted four-lane experiment [53100994482](https://github.com/wvsever/IceCrisis/actions/runs/53100994482), attempt 1, ran on game and selection commit `946c301ea68ddbf40b88cff5d2c0d635fd5d323b`, model revision `e2b7ec1689c2fe05ddf0c4c14af29b432ba9a34bcf201d95e37883db7dc19de9`. GLB and levels hashes match the prior REF baseline 53098563864, but game commits differ; runner availability and other changes are confounders. UTC timestamps from Actions REST and the REF ledger/receipt:
+
+| Stage | Timing |
+| --- | ---: |
+| Request created to admitted (06:30:34–06:31:14) | 40 s |
+| Admission to dispatch intent | 5 s |
+| Intent to workflow creation (06:31:24) | 5 s |
+| Preparation job queue / execution | 2 / 24 s |
+| Capture lane queues | 3, 2, 2, 2 s |
+| Capture lane execution | 184, 168, 138, 152 s |
+| Workflow creation to last capture lane completion (06:34:58) | 214 s |
+| Advisory report job queue / execution | 52 / 4 s |
+| Wake job queue / execution | 2 / 7 s |
+| Workflow creation to completion (06:36:06) | 282 s |
+| Request creation to terminal receipt (06:36:25) | 351 s |
+| Sum of seven completed workflow job execution durations | 677 s |
+
+All four lanes overlapped; the combined scheduling/allocation median is 2 s (n=4; no population tail claim). Workflow duration improved from 414 to 282 s (31.9%), meeting the workflow-only five-minute threshold, not the end-to-end verified delivery target. Four capture archives and one build archive existed, 56,550,776 bytes total, at observation. Do not equate archive presence or green lane checks with valid originals: the terminal receipt was FAILED / ARTIFACT_CORRUPT. Collector job [164435283389](https://github.com/wvsever/IceCrisis/actions/runs/53101496138/job/164435283389) logged `EvidenceError: decoded rig coat binding mismatch`. Refer this specific defect to evidence/model owners; do not weaken validation or re-dispatch unchanged failing inputs for benchmarking.
+
+The advisory report job took 56 s queue plus execution (52+4) on the critical path before wake. It produces only a step summary, with continue-on-error, and is not evidence verification. The existing REF registry fixes resource_report=false, but the workflow unconditionally runs it for every comprehensive dispatch. The gateway independently retrieves attempt jobs and artifact sizes, accounts for rounded runner minutes and verifies the original evidence. Respect the REF opt-out: preserve reports for push, explicitly requested reports and non-REF comprehensive manual dispatch; skip the extra advisory runner for REF comprehensive dispatch with resource_report=false. The wake job's explicit always() remains unchanged, so skipped report does not prevent notification, including failure paths. Do not alter capture lanes, artifact retention, collector verification, mandatory CI or REF budgets. A counterfactual using the same execution and all other delays gives 226 s workflow elapsed (56 s less), not an observed after result. Re-measure once the evidence defect is fixed or a naturally occurring comparable request runs; keep workflow and verified delivery measurements distinct.
