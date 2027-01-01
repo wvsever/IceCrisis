@@ -31,7 +31,7 @@ CHAINS = {
     )
 }
 SECONDARY = ("belly", "ham.L", "ham.R", "tail", "ear.L", "ear.R")
-CLIPS = ("idle", "walk", "run", "crouch", "launch", "airborne",
+CLIPS = ("idle", "walk", "run", "gallop", "crouch", "launch", "airborne",
          "catch", "land", "swim", "climb")
 ATOL = 1e-8  # numerical author-space tolerance, not anatomical target
 
