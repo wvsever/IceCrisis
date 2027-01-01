@@ -151,3 +151,27 @@ describe('multi-checkpoint camera sequence', () => {
     expect(() => validateCapturePlan(sequence,[cases[0]!,{...cases[1]!,hud:true}])).toThrow('HUD-free');
   });
 });
+
+describe('ordinary daylight preview reuse', () => {
+  const preview: CaptureSettings = {...settings, diagnosticView:'left', diagnosticPreviewBatch:true};
+  const cases = [
+    {id:'preview-0',tick:0,hud:false,diagnosticView:'left' as const},
+    {id:'preview-1',tick:0,hud:false,diagnosticView:'face' as const},
+    {id:'preview-2',tick:0,hud:false,diagnosticView:'left' as const},
+  ];
+  it('accepts the bounded daylight return-view sequence without isolated detail settings', () => {
+    expect(validateCapturePlan(preview,cases)).toEqual(cases);
+    expect(validateCapturePlan({...preview,backend:'webgpu'},cases)).toEqual(cases);
+  });
+  it('rejects altered presentation, arbitrary views and advancing the replay', () => {
+    for (const invalid of [{...preview,light:'aurora' as const},
+      {...preview,diagnosticLight:'neutral' as const}, {...preview,diagnosticSurface:'coat' as const},
+      {...preview,diagnosticView:'front' as const}, {...preview,diagnosticCameraBatch:true as const},
+      {...preview,diagnosticPreviewBatch:undefined}])
+      expect(() => validateCapturePlan(invalid,cases)).toThrow();
+    for (const invalid of [[{...cases[0]!,tick:1}], [{...cases[0]!,hud:true}],
+      [{...cases[0]!,diagnosticView:'rear' as const}], [cases[1]!],
+      [...cases,{...cases[0]!,id:'preview-3'}]])
+      expect(() => validateCapturePlan(preview,invalid)).toThrow();
+  });
+});

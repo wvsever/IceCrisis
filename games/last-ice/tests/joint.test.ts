@@ -45,7 +45,7 @@ test('far copies get a simpler shape that is closed, and tiny ones are left out'
     expect(volume).toBeGreaterThan(4 / 3 * Math.PI * (1 - 0.09) ** 3); expect(volume).toBeLessThan(4.4);
   }
   const scene = new Scene(), m = new InstancedMesh(ball, new MeshBasicMaterial(), 2); m.setMatrixAt(0, new Matrix4().setPosition(0, 0, -3)); m.setMatrixAt(1, new Matrix4().setPosition(0, 0, -60)); scene.add(m); new Joints(renderer(), scene).update();
-  const copies = joints(scene)[0]!, seen = { thing: () => true, off: () => 0 }; copies.pick(camera, seen); expect(drawn(copies)).toBe(own / 3 * 2);
-  copies.pick(camera, { ...seen, off: (b) => (b.center.z < -50 ? 0.05 : 0) }); expect(drawn(copies)).toBe((own + ways[1]!.count) / 3);
-  expect(copies.pick(camera, { ...seen, least: () => 2 })).toBe(false); expect(copies.pick(camera, { ...seen, least: () => 2 }, true)).toBe(true);
+  const copies = joints(scene)[0]!, seen = { metres: () => 0, least: 0, fine: 1 }; copies.pick(camera, seen); expect(drawn(copies)).toBe(own / 3 * 2);
+  copies.pick(camera, { ...seen, metres: (b) => (b.center.z < -50 ? 0.05 : 0) }); expect(drawn(copies)).toBe((own + ways[1]!.count) / 3);
+  expect(copies.pick(camera, { ...seen, metres: () => 2, least: 1 })).toBe(false); expect(copies.pick(camera, { ...seen, metres: () => 2, least: 1 }, true)).toBe(true);
 });

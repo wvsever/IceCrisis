@@ -15,7 +15,7 @@
 - [`wave-trains.ts`](wave-trains.ts): the waves of an open sea on the graphics card, equal to `seaAt` in `sim/sea.ts` that carries the boats; where they break, light through their crests, and a disc of water around the camera. `npm run test:shaders` lays both next to each other. Used by Ice Race.
 - [`foam-field.ts`](foam-field.ts): foam that stays where a wave broke or something went through the water, and slowly comes apart. Used by Ice Race.
 - [`spray.ts`](spray.ts): drops, sheets of water, mist and crumbs of ice in the air. The game says what happened: `splash`, `plume`, or a `jet` of its own ([`jets.ts`](jets.ts)). It passes in light, wind, shadows and the height of the water. [`drops.ts`](drops.ts) keeps them on the graphics card, [`few-drops.ts`](few-drops.ts) is for WebGL 2. Used by Ice Race.
-- [`live-water.ts`](live-water.ts): water that answers. Waves run out from whatever moves or falls into it, come back from ice, and leave foam. The game says which water is open and what its bodies do to it. Used by all games; Last Ice only with high graphics. On WebGL 2, which has no compute passes, each game draws a simpler trail or none.
+- [`live-water.ts`](live-water.ts): water that answers. Waves run out from whatever moves or falls into it, come back from ice, and leave foam. The game says which water is open and what its bodies do to it. Used by the original five games; Last Ice only with high graphics. No claim is made here that the rally uses interactive water. On WebGL 2, which has no compute passes, each game draws a simpler trail or none.
 
   It is the simulation of Ice Race. Arctic Leap uses it too and gave up its own (GM-01). It counts the steps itself (`centre`, `advance`, `show`), so that a replay gives the same water. `coast` in place of `open` works out the edge of the ice once for each step, for games that have to search for it. `stir` lets a game add what is its own: in Arctic Leap ice that drifts, the swell that laps at it, and strokes, splashes and fish.
 - [`swimmer.ts`](swimmer.ts): what a swimming bear does to the live water: a wave before the chest, a hollow and foam behind. Used by Last Ice and the games on foot.
@@ -23,6 +23,8 @@
 ## Planar reflection confidence (PRG-04)
 
 The flat mirror returns premultiplied linear radiance and confidence. Its edge fade expands with the sampling footprint; behind-camera and invalid captures have zero confidence. The ice-water material fills missing radiance with its optional directional `reflectionEnvironment` callback (scene-owned sky or probe); without one it uses an approximate daylight-tinted sky. This works on both renderer backends. It is not screen-space ray tracing or a local probe implementation. A clipping failure skips the mirror draw, and the renderer and borrowed scene objects are restored even when drawing throws. Native WebGPU visual qualification and physical-GPU cost remain to be measured.
+
+PRG-04.02 extends the same roughness-dependent projection confidence to the coarse mirror. Its zero-alpha additive lamp radiance is preserved inside the image and fades with the other channels at the border. A missing, failed or wiped capture has zero confidence; the scene's existing sky lighting remains in charge. The two mirrors share `reflectionProjection` in `reflections.ts`; no extra capture or rendering pass is introduced. This is not SSR or probe tracing. WebGPU and WebGL 2 use the same sampling code.
 
 ## Spectral water (PRG-05 first increment)
 

@@ -1,7 +1,7 @@
 import { BackSide, HalfFloatType, LinearFilter, NoBlending, RenderTarget, RGFormat, type Texture, type Vector3 } from 'three';
 import { cameraProjectionMatrix, exp, float, Fn, fwidth, hash, If, length, max, mix, modelViewMatrix, mx_fractal_noise_float, normalize, positionLocal, pow, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type Node, type WebGPURenderer } from 'three/webgpu';
-import { horizonLight } from '../tsl/haze.ts';
+import { horizonLight, skyScatter } from '../tsl/haze.ts';
 import { aurora, type Aurora, type Veil } from './aurora.ts';
 import { NOW } from './light.ts';
 
@@ -69,7 +69,7 @@ export function skyMaterial(renderer: WebGPURenderer, { shown, night = false, au
     // Pale over the horizon, deep blue overhead, and paler again around the sun.
     const c = mix(horizonLight(ahead as Float, NOW.horizon, NOW.glow), NOW.high, smoothstep(-0.02, 0.3, h)).toVar();
     c.assign(mix(c, NOW.top, smoothstep(0.18, 0.95, h)));
-    c.addAssign(NOW.shine.mul(pow(s, 9)));
+    c.addAssign(NOW.shine.mul(skyScatter(ahead as Float, h as Float)));
     const back = night ? smoothstep(-0.35, 0.9, n.xz.div(max(length(n.xz), 0.001)).dot(NOW.sun.xz.normalize()).negate()).mul(dark.much).toVar() : float(0);
     if (night) {
       // Violet over the glow. Opposite, the shadow of the earth stands on the horizon, with the last pink light above it.

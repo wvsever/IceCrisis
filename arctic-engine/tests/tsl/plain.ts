@@ -18,9 +18,9 @@ export const developed = (light: Three, exposure: number) => each(by(OUT, each(b
 
 export const airAt = (height: number, thins: number) => exp(-max(height, 0) / thins);
 /** Added up in many small steps, so not the same formula. */
-export const airBetween = (from: number, to: number, thins: number) => { const n = 4000, a = max(from, 0), b = max(to, 0); let all = 0; for (let k = 0; k < n; k++) all += airAt(a + ((b - a) * (k + 0.5)) / n, thins); return all / n; };
+export const airBetween = (from: number, to: number, thins: number) => { const n = 4000, a = from, b = to; let all = 0; for (let k = 0; k < n; k++) all += airAt(a + ((b - a) * (k + 0.5)) / n, thins); return all / n; };
 export const hidden = (depth: number, sudden = 2) => 1 - exp(-(max(depth, 0) ** sudden));
-export const horizonLight = (ahead: number, sky: Three, glow: Three) => each(sky, (v, n) => v + glow[n]! * max(ahead, 0) ** 4);
+export const horizonLight = (ahead: number, sky: Three, glow: Three) => each(sky, (v, n) => v + glow[n]! * forwardScatter(ahead, 0.35));
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const skyShare = (light: Three, sky: number) => clamp(sky / (brightness(light) + 1e-4));
 /** What two results may differ: single precision, and a little more where numbers get large. */
@@ -31,3 +31,11 @@ export const diffuseBounce = (visibility: number, reflectance: number) => {
   const v = clamp(visibility), r = clamp(reflectance);
   return clamp(max(v, ((2.0404 * r - 0.3324) * v + (-4.7951 * r + 0.6417)) * v * v + (2.7552 * r + 0.6903) * v));
 };
+
+/** Reference angular distributions, normalized over the sphere. */
+export const rayleighPhase = (mu: number) => 3 * (1 + mu * mu) / (16 * Math.PI);
+export const miePhase = (mu: number, g: number) => (1 - g * g) / (4 * Math.PI * (1 + g * g - 2 * g * mu) ** 1.5);
+
+/** Calibrated angular weights; compare against the original phase formulas rather than GPU node expressions. */
+export const forwardScatter = (mu: number, g: number) => clamp((miePhase(min(1, max(-1, mu)), g) - miePhase(0, g)) / (miePhase(1, g) - miePhase(0, g)));
+export const skyScatter = (mu: number, elevation: number) => mix(forwardScatter(mu, 0.65), rayleighPhase(min(1, max(-1, mu))) / rayleighPhase(1), clamp(elevation) * 0.18);

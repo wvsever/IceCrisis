@@ -15,9 +15,11 @@ export class Heights {
   }
   /** Metres above the sea at this place (rows of the picture run along z, on both backends): 0 where there is water, and outside the picture. */
   readonly at = (x: F, z: F) => texture(this.target.texture, vec2(x.sub(this.middle.x).div(WIDE).add(0.5), z.sub(this.middle.y).div(WIDE).add(0.5))).level(float(0)).r as unknown as F;
-  /** Call before each picture. Ice drifts slowly, so one picture in three is often enough. */
-  look(renderer: WebGPURenderer, ground: Object3D, at: Vector3) {
-    if (this.turn++ % 3) return; const { middle, eye, above, target } = this, step = WIDE / SIZE; middle.value.set(Math.round(at.x / step) * step, Math.round(at.z / step) * step);
+  /** Call before each picture. Ice drifts slowly, so one picture in three is often enough.
+   * Prepare the ground only on a picture that actually draws the height map. */
+  look(renderer: WebGPURenderer, ground: Object3D, at: Vector3, prepareGround?: () => void) {
+    if (this.turn++ % 3) return;
+    prepareGround?.(); const { middle, eye, above, target } = this, step = WIDE / SIZE; middle.value.set(Math.round(at.x / step) * step, Math.round(at.z / step) * step);
     eye.position.set(middle.value.x, 50, middle.value.y); eye.lookAt(middle.value.x, 0, middle.value.y); eye.updateMatrixWorld();
     // The ground stays where it is in its own scene, and is only borrowed here.
     above.children = [ground]; const before = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.render(above, eye); renderer.setRenderTarget(before); above.children = [];

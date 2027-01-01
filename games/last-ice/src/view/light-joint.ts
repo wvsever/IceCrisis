@@ -7,8 +7,13 @@ import type { N } from './tsl';
 export interface Piece { start: number; count: number; first: number; many: number; ball: Sphere; box: Box3; /** Simpler shapes for far away, the finest first. */ ways?: Coarse[]; /** Of copies: half the size of the largest of them in metres. */ large?: number }
 /** One thing in a joint. `at`: its place in the world, or in the group it moves with. */
 interface Part { mesh: Mesh; ball: Sphere; at: Matrix4; material: Material; pieces: Piece[]; gone: boolean; moves: boolean }
-/** Whether a thing may be in a picture, and a piece of it. */
-export interface Seen { thing(mesh: Mesh, ball: Sphere): boolean; piece?(p: Piece): boolean; /** How many metres of a piece nobody misses, and how far its shape may be off. */ least?(ball: Sphere): number; off?(ball: Sphere): number }
+/** What a picture leaves out. */
+export interface Seen {
+  /** The number of this view, for everything that is drawn with the same camera while nothing moves or is hidden: what is in view is then found only once. */ look?: number;
+  /** How many metres half the height of the picture is at the near side of a ball; 0 from inside it. */ metres(ball: Sphere): number;
+  /** Half the size of what is left out as too small, and how far a shape may be off: parts of half the height of the picture. */ least: number; fine: number;
+  only?(mesh: Mesh): boolean; /** Whether walls leave something of it in sight. */ sees?(o: Mesh | Piece): boolean;
+}
 
 /** Layer of everything solid, from which hollows and soft edges are worked out and which goes first as depth alone. */
 export const SOLID = 1;
@@ -31,21 +36,30 @@ export class Joint {
     // Drawn by someone who does not choose, such as the camera in the middle of a room: all that is there and in view.
     mesh.onBeforeRender = (_r, _s, camera) => { if (!this.picked) this.pick(camera); this.picked = false; };
   }
+  private look = 0; private kept: { part: Part; metres: number; pieces: Piece[]; away: number[] }[] = [];
+  /** What is in view, and how large a metre is there. */
+  private near(camera: Camera, seen: Seen | undefined, all: boolean) {
+    if (seen?.look && seen.look === this.look) return this.kept; const { moves } = this, kept: typeof this.kept = [], inView = (ball: Sphere, o: Mesh | Piece) => all || moves || view.intersectsSphere(ball) && (!seen?.sees || seen.sees(o));
+    if (!all && !moves) view.setFromProjectionMatrix(both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+    for (const part of this.parts) {
+      if (part.gone || !inView(part.ball, part.mesh) || !visible(part.mesh)) continue;
+      const pieces = part.pieces.length > 1 && !all && !moves ? part.pieces.filter((q) => inView(q.ball, q)) : part.pieces;
+      kept.push({ part, metres: seen && !moves ? seen.metres(part.ball) : 0, pieces, away: pieces.map((q) => (q.many && seen ? seen.metres(q.ball) : 0)) });
+    }
+    this.look = seen?.look ?? 0; return this.kept = kept;
+  }
   /** Chooses what is drawn next. `all`: also what is out of view. False if there is nothing. */
   pick(camera: Camera, seen?: Seen, all = false): boolean {
-    const { list, mesh, moves } = this; this.size = 0; this.picked = true; let end = -1, copy = -1;
-    if (moves && seen && !seen.thing(mesh, whole.copy(mesh.geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld))) return this.picked = false;
-    if (!all && !moves) view.setFromProjectionMatrix(both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
-    for (const p of this.parts) {
-      if (p.gone || !all && !moves && !view.intersectsSphere(p.ball) || !visible(p.mesh) || !moves && seen && !seen.thing(p.mesh, p.ball)) continue;
-      const parted = !all && !moves && p.pieces.length > 1;
-      for (const q of p.pieces) {
-        if (parted && (!view.intersectsSphere(q.ball) || seen?.piece && !seen.piece(q))) continue;
-        const k = this.size * 4; if (q.many === 0) { if (end === q.start) list[k - 3]! += q.count; else { list[k] = q.start; list[k + 1] = q.count; list[k + 2] = 0; list[k + 3] = 1; this.size++; } end = q.start + q.count; }
-        else {
-          if (!all && q.large! < (seen?.least?.(q.ball) ?? 0)) continue;
-          let { start, count } = q; if (q.ways && seen?.off && !all) { const off = seen.off(q.ball); for (const w of q.ways) if (w.off <= off) ({ start, count } = w); }
-          if (copy === q.first && list[k - 4] === start) list[k - 1]! += q.many; else { list[k] = start; list[k + 1] = count; list[k + 2] = q.first; list[k + 3] = q.many; this.size++; } copy = q.first + q.many; }
+    const { list, mesh, moves } = this, { least = 0, fine = 0 } = all ? {} : seen ?? {}; this.size = 0; this.picked = true; let end = -1, copy = -1;
+    if (moves && seen) { whole.copy(mesh.geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld); if (whole.radius < least * seen.metres(whole) || seen.only && !seen.only(mesh) || !all && seen.sees && !seen.sees(mesh)) return this.picked = false; }
+    for (const { part, metres, pieces, away } of this.near(camera, seen, all)) {
+      if (part.gone || !moves && (part.ball.radius < least * metres || seen?.only && !seen.only(part.mesh))) continue;
+      for (let n = 0; n < pieces.length; n++) {
+        const q = pieces[n]!, k = this.size * 4;
+        if (q.many === 0) { if (end === q.start) list[k - 3]! += q.count; else { list[k] = q.start; list[k + 1] = q.count; list[k + 2] = 0; list[k + 3] = 1; this.size++; } end = q.start + q.count; continue; }
+        if (q.large! < least * away[n]!) continue;
+        let { start, count } = q; if (q.ways) for (const w of q.ways) if (w.off <= fine * away[n]!) ({ start, count } = w);
+        if (copy === q.first && list[k - 4] === start) list[k - 1]! += q.many; else { list[k] = start; list[k + 1] = count; list[k + 2] = q.first; list[k + 3] = q.many; this.size++; } copy = q.first + q.many;
       }
     }
     return this.picked = this.size > 0;

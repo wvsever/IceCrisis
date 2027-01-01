@@ -142,7 +142,7 @@ export class SceneView {
       ...this.scenery.icebergs.map(root => ({ root, id: 'iceberg' as const })),
     ]);
     // What the renderer has really shown, not what was asked for.
-    const readiness = { backend: this.graphics.diagnostics.backend, stage: this.nodePresentation.stage, completedFrames: this.nodePresentation.completedFrames };
+    const readiness = { backend: this.graphics.activeBackend, stage: this.nodePresentation.stage, completedFrames: this.nodePresentation.completedFrames };
     return { tick: presented.tick, instance, coat: (this.coat ?? this.fur)?.drawn() ?? null, wears: this.undressed ? 'engine' : 'review', surface: this.diagnosticSurface, sceneAssets, readiness };
   }
   bearLightingReport() { return this.presentedBearLighting ? structuredClone(this.presentedBearLighting) : null; }
@@ -175,7 +175,7 @@ export class SceneView {
   private readonly heights: number[];
 
   constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug: boolean, private readonly profile: LightProfile, native: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView, private readonly diagnosticSurface: DiagnosticSurface = 'coat', diagnosticPose?: DiagnosticPose, diagnosticEnvironment?: DiagnosticEnvironment, private readonly cameraBatch = false, backdrop?: Backdrop | null, private readonly cameraSequence = false) {
-    const { graphics, parts } = native, webgl = graphics.diagnostics.backend === 'webgl2';
+    const { graphics, parts } = native, webgl = graphics.activeBackend === 'webgl2';
     this.graphics = graphics;
     if (debug) this.cameraEvidence = new CameraEvidence();
     container.append(graphics.canvas);
@@ -338,7 +338,10 @@ export class SceneView {
    * `previous` is the bear one tick before `state`, `alpha` the position between the two.
    * Floes and fish are functions of time and need no interpolation.
    */
-  async render(state: GameState, previous: Bear, alpha: number, preview: JumpPrediction | null, camera: PerspectiveCamera, seconds: number, now: number, stride?: number): Promise<void> {
+  async render(state: GameState, previous: Bear, alpha: number, preview: JumpPrediction | null, camera: PerspectiveCamera, seconds: number, now: number, stride?: number, previewView?: DiagnosticView): Promise<void> {
+    if (previewView && (!this.diagnosticView || this.cameraBatch || this.isolation || this.profile.name !== 'daylight' || state.tick !== 0 || !['left', 'face'].includes(previewView)))
+      throw Error('Invalid ordinary preview redraw');
+    const view = previewView ?? this.diagnosticView;
     const time = Math.max(0, state.tick - 1 + alpha) * DT, { bear } = state;
     const at = this.bearPosition(state, previous, alpha), yaw = previous.yaw + wrapAngle(bear.yaw - previous.yaw) * alpha;
 
@@ -352,7 +355,7 @@ export class SceneView {
     // Resolve once, before any camera-dependent LOD, reflections or main rendering.
     // Never feed the corrected pose back into the desired follow camera or simulation.
     let desiredCamera = camera;
-    if (!this.diagnosticView) {
+    if (!view) {
       this.cameraObstacles.update(poses);
       camera = this.cameraObstruction.resolve(camera, at, this.cameraObstacles.boxes, seconds);
     }
@@ -363,7 +366,7 @@ export class SceneView {
     const phase = stride === undefined ? undefined : sampleGroundStride(stride, iceSpeed, alpha);
     this.poseBear(state, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), own, seconds, time, phase);
     // Pose the existing bear first so head/paw landmarks are from this exact frame.
-    const diagnostic = this.diagnosticView ? diagnosticCamera(this.diagnosticView, this.bear, yaw, camera.aspect) : null;
+    const diagnostic = view ? diagnosticCamera(view, this.bear, yaw, camera.aspect) : null;
     if (diagnostic) desiredCamera = camera = diagnostic.camera;
     this.poseFish(state, previous, time, at, yaw, seconds, now);
     const climbing = bear.mode === 'climb', under = climbing || bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model] : null;
@@ -462,7 +465,7 @@ export class SceneView {
     const prior = this.cameraReport()?.latest, posed = this.batchPose;
     if (!this.cameraBatch || !this.isolation || !posed || !prior || (!this.cameraSequence && tick !== 0) || posed.tick !== tick ||
         prior.tick !== tick || this.presentedAnimation?.tick !== tick ||
-        this.disposed || this.graphics.diagnostics.phase !== 'ready') throw Error('Missing frozen diagnostic checkpoint pose');
+        this.disposed || this.graphics.lifecyclePhase !== 'ready') throw Error('Missing frozen diagnostic checkpoint pose');
     const { camera, evidence: diagnostic } = diagnosticCamera(view, this.bear, posed.yaw, posed.aspect);
     const evidence = measureCamera(tick, prior.mode, camera, camera,
       { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z }, posed.landing);
@@ -484,7 +487,7 @@ export class SceneView {
     this.fur?.use('main');
     this.isolation.apply();
     const publish = () => {
-      if (this.disposed || this.graphics.diagnostics.phase !== 'ready') throw Error('Diagnostic redraw lost its renderer');
+      if (this.disposed || this.graphics.lifecyclePhase !== 'ready') throw Error('Diagnostic redraw lost its renderer');
       diagnostic.presentation = observeDiagnosticSurface(this.bear, this.diagnosticSurface, this.profile, this.fur, this.hiddenDiagnosticLocks);
       diagnostic.isolation = this.isolation!.observe();
       this.cameraEvidence!.record(evidence);

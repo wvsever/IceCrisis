@@ -1,3 +1,4 @@
+import { storageTextureWitness } from './native-compute-texture.mjs';
 import { residentWitness } from './native-compute-resident.mjs';
 import { scheduleWitness } from './native-compute-schedule.mjs';
 import { indirectDrawWitness } from './native-compute-draw.mjs';
@@ -100,6 +101,9 @@ try {
     result.profileAfter = probe.snapshot();
     result.profileTimestampSupported = session.device.features.has('timestamp-query');
   } finally { result.profileValidation = (await session.device.popErrorScope())?.message ?? null; }
+  session.device.pushErrorScope('validation');
+  try { result.storageTexture = await storageTextureWitness(probe, session.device); }
+  finally { result.storageTextureValidation = (await session.device.popErrorScope())?.message ?? null; }
   probe.dispose();
   session.device.pushErrorScope('validation');
   try { result.schedule = await scheduleWitness(fresh, session.device); }

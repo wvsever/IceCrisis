@@ -11,6 +11,7 @@ import { BearView } from './view/bear';
 import { Follow } from './view/camera';
 import { Effects } from './view/effects';
 import { Pipeline } from './view/light-pipeline';
+import { Sharpness } from './view/sharpness';
 import { Prints } from './view/light-prints';
 import { Ready } from './view/light-ready';
 import { prepare, SHARE } from './view/light-shade';
@@ -62,14 +63,10 @@ let built = 0, preparing = false, shownAt = 0;
 /** While something is prepared, or nothing can be drawn at all, no button may start or erase anything. */
 function busy(on: boolean) { for (const b of [start, $<HTMLButtonElement>('quality'), ...levels]) b.disabled = on; }
 
-/** Drops when pictures come too slowly, so that a modest laptop keeps moving smoothly. */
-let eased = 1, slow = 0;
-function ease(seconds: number) {
-  slow = Math.max(0, slow + (seconds > 0.026 ? seconds : -seconds * 2)); // Faster than that is smooth enough to keep every detail.
-  if (slow > 2.5 && eased > 0.5) { slow = 0; eased *= 0.84; resize(); }
-}
+/** Drops when pictures come too slowly, so that a modest laptop keeps moving smoothly, and comes back when they no longer do. */
+const sharp = new Sharpness(), ease = (seconds: number) => { if (sharp.pass(seconds)) resize(); };
 function resize() {
-  const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio, stored.low ? 1 : 1.75) * (stored.low ? 0.8 : 1) * eased;
+  const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio, stored.low ? 1 : 1.75) * (stored.low ? 0.8 : 1) * sharp.part;
   if (!renderer) return;
   renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
   follow.camera.aspect = w / h; follow.camera.updateProjectionMatrix();

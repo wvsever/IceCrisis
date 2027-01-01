@@ -6,7 +6,7 @@ Rules for every agent in this repository: six Arctic 3D games, a shared engine, 
 
 | Folder | What it is | Read before you work there |
 |---|---|---|
-| `arctic-engine/` | Shared runtime modules used by all five games | [Instructions](arctic-engine/AGENTS.md), [architecture](arctic-engine/docs/architecture.md) |
+| `arctic-engine/` | Shared runtime modules used by all 3D games | [Instructions](arctic-engine/AGENTS.md), [architecture](arctic-engine/docs/architecture.md) |
 | `3d-factory/` | Characters, animals, their rigs, clips and fur | [Instructions](3d-factory/AGENTS.md) |
 | `arctic-factory/` | Land, ice, structures, surfaces, scenes | [Instructions](arctic-factory/AGENTS.md) |
 | `remote-factory/` | Remote runs with receipts | [Instructions](remote-factory/AGENTS.md) |
@@ -75,7 +75,7 @@ Owner direction (31 December 2026): IceCrisis is an open-source game in intensiv
 
 ## Remote Execution Factory (REF)
 
-State on 1 January 2027: the [gateway](remote-factory/docs/gateway.md) takes requests for pictures of Frost, of an Arctic Factory landscape and of the fixed views of the five games: [how to ask](remote-factory/docs/agent-instructions.md). [AF-R05](docs/programme/statements/AF-R05.md) continues it. Follow the [REF specification](remote-factory/README.md), [trusted-writer decision](remote-factory/docs/intake-security-decision.md) and [implementation plan](remote-factory/docs/implementation-plan.md). Reuse Flie's Git-backed request pattern with fixed trusted-main workflow mapping, validated data-only request convention, least privilege and bounded resources. [#876](https://github.com/wvsever/IceCrisis/issues/876) holds the evidence of real requests.
+State on 1 January 2027: the [gateway](remote-factory/docs/gateway.md) takes requests for pictures of Frost, of an Arctic Factory landscape and of the fixed views of the original five games (Bear Left Rally is not yet in the capture allowlist): [how to ask](remote-factory/docs/agent-instructions.md). [AF-R05](docs/programme/statements/AF-R05.md) continues it. Follow the [REF specification](remote-factory/README.md), [trusted-writer decision](remote-factory/docs/intake-security-decision.md) and [implementation plan](remote-factory/docs/implementation-plan.md). Reuse Flie's Git-backed request pattern with fixed trusted-main workflow mapping, validated data-only request convention, least privilege and bounded resources. [#876](https://github.com/wvsever/IceCrisis/issues/876) holds the evidence of real requests.
 
 Merge this policy to authorize implementation and a bounded DEV smoke execution under the stated safeguards; no separate owner approval per routine request or second production-style activation ceremony. The switch of each operation is `activation` in `remote-factory/contracts/operations.json`. Preserve mandatory CI, WebGPU-first policy, exact-revision evidence and PRD stop.
 
@@ -106,7 +106,7 @@ The programme for the games on foot is in [photographic visuals](docs/programme/
 
 ## Arctic Factory scope
 
-The [Arctic Factory](arctic-factory/README.md) makes land, ice, structures, surfaces and scenes for all five 3D games. It works, for development only. [Who makes what](docs/architecture/factories.md) divides the work with the 3D Factory. Follow [its agent instructions](arctic-factory/AGENTS.md) for all changes in that directory. No release is authorized. Root WebGPU-first and lossless binary transfer rules apply.
+The [Arctic Factory](arctic-factory/README.md) makes land, ice, structures, surfaces and scenes for all 3D games. It works, for development only. [Who makes what](docs/architecture/factories.md) divides the work with the 3D Factory. Follow [its agent instructions](arctic-factory/AGENTS.md) for all changes in that directory. No release is authorized. Root WebGPU-first and lossless binary transfer rules apply.
 
 ## Arctic Leap development exception
 
