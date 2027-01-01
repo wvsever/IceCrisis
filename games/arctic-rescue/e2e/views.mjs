@@ -1,6 +1,7 @@
 /**
  * Pictures to compare: the same match, moment and place to look from, every time.
  * node e2e/views.mjs [folder] [--gpu] [--only=name,name] [--size=1920x1080] [--backend=webgl2] [--frames=300] [--query=contact=0]. Needs a build in dist/.
+ * --land takes the development build with its landscape, in dist-development/.
  * With --frames each view is also drawn that many times in a row, and the record says how many milliseconds one picture takes. --query goes to the page, to leave parts out.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -20,7 +21,7 @@ function steady() {
     const card = left < Infinity && window.game.renderer.backend.device; if (card) card.queue.onSubmittedWorkDone().then(next); else next(); }); };
   window.requestAnimationFrame = (f) => { wait.push(f); go(); return 0; }; window.draw = (n) => new Promise((yes) => { left = n; done = yes; go(); });
 }
-const frames = Number(option('frames') ?? 0), server = await serve(), pictures = [], problems = [];
+const frames = Number(option('frames') ?? 0), server = await serve(words.includes('--land') ? [1, 1, '--development'] : undefined), pictures = [], problems = [];
 try {
   const browser = await launch(gpu);
   try {

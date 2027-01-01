@@ -26,7 +26,7 @@ export interface Game<W extends World, T, S, R> {
   /** Bears of players first, in their order, then others. */ actors(w: W): Actor[]; storm(w: W): number;
   /** The scene behind the menu. */ demo(): W; look: { at: Vector3; far: number; high: number };
   models: ModelFiles; furnish(stage: Stage, models: Models): void | Promise<void>;
-  /** Where the game lies in the landscape of a development build, and which loose ice may stand around it. */ land: { at: readonly [number, number]; /** Where the sun stands there, if mountains would hide it. */ sun?: Vector3; eyes: readonly (readonly [number, number, number])[]; keep(kind: Afloat, x: number, z: number, radius: number): boolean };
+  /** Where the game lies in the landscape of a development build, and which loose ice may stand around it. */ land: { at: readonly [number, number]; /** Metres from the eyes beyond which land is painted once, from the middle of the game; `true` for all land. */ far: number | true; /** The middle of where bears go, when it is not the origin. */ middle?: Vector3; /** Where the sun stands there, if mountains would hide it. */ sun?: Vector3; eyes: readonly (readonly [number, number, number])[]; keep(kind: Afloat, x: number, z: number, radius: number): boolean };
   /** Opens the landscape of a development build. Null in every other build. */ openLand: OpenLandscape | null;
   draw(s: Scene<W, R>): void;
   hud(s: Scene<W, R>): { phase: string; clock: string; side: string[]; meters: Meter[]; prompt: string; part: number };

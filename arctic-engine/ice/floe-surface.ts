@@ -3,6 +3,7 @@ import { type BufferGeometry, DirectionalLight, Vector3, Vector4, type Object3D,
 import { dFdy, dFdx, cross, abs, attribute, cameraPosition, cameraViewMatrix, exp, float, Fn, fwidth, If, length, max, min, mix, normalize, normalViewGeometry, normalWorldGeometry, positionGeometry, positionView, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshSSSNodeMaterial, type MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { iceScattering } from './ice-scattering.ts';
+import { readWhere } from '../tsl/read-where.ts';
 import { snowFacets, snowResponse } from '../tsl/snow.ts';
 import { BREAK_REACH, breakPicture, ICE_STEEP, icePicture, SNOW_HIGH, SNOW_STEEP, snowPicture } from './floe-pictures.ts';
 
@@ -10,6 +11,8 @@ type F = Node<'float'>; type V2 = Node<'vec2'>; type V3 = Node<'vec3'>; type V4 
 /** What `userData.look` of a floe holds: its place, where its part of the snow begins and how the wind lies on it, and how its cracks are turned and how wide the picture of them is. */
 export interface Look { x: number; z: number; place: Vector4; breaks: Vector4 }
 const PLAIN: Look = { x: 0, z: 0, place: new Vector4(0, 0, 0.83, 0.56), breaks: new Vector4(1, 0, 20, 0) };
+/** Ice without slope, air or cracks, for where none shows. */
+const PLAIN_ICE = [0.5, 0.5, 0.5, 0] as const;
 /** Metres that one picture covers. Sizes that do not fit into each other never repeat together. */
 const NEAR = 5.3, FAR = 17.9, FINE = 1.31, ICE = 2.6;
 /** The pictures on a side fit this many metres a whole number of times. */
@@ -49,11 +52,13 @@ export function floeMaterial(noise: Texture): MeshStandardNodeMaterial {
   const lit = smoothstep(0.03, -0.012, ahead.sub(one.b).mul(SNOW_HIGH * NEAR * 1.7).mul(cut).sub(low)).toVar() as unknown as F;
 
   // Ice: the sides, and where the wind has swept the top clean.
-  const q = face.xy as unknown as V2, broken = read(ice, q.mul(1 / ICE)).toVar() as unknown as V4, inside = read(ice, q.mul(mix(1, 1.35 / 4, side)).add(ray.xz.div(max(ray.y.negate(), 0.16)).mul(top.mul(0.11))).mul(1 / ICE / 1.35).add(0.43)).toVar() as unknown as V4;
+  const swept = smoothstep(0.03, 0.1, float(0.475).sub(mid.mul(0.42)).sub(two.b.mul(0.3)).sub(one.b.mul(0.24)).add(wide.sub(0.5).mul(0.35)).sub(0.035)).mul(top).toVar() as unknown as F;
+  // Nine tenths of the top is whole snow, far from the rim and without cracks: no ice shows there, and its two pictures are not read.
+  const q = face.xy as unknown as V2, iceShows = swept.greaterThan(0).or(side.greaterThan(0)), rimShows = top.lessThan(1).or(face.w.greaterThan(0)).or(warn.greaterThan(0));
+  const broken = readWhere(iceShows.or(rimShows), ice, q.mul(1 / ICE) as unknown as V2, PLAIN_ICE), inside = readWhere(iceShows, ice, q.mul(mix(1, 1.35 / 4, side)).add(ray.xz.div(max(ray.y.negate(), 0.16)).mul(top.mul(0.11))).mul(1 / ICE / 1.35).add(0.43) as unknown as V2, PLAIN_ICE);
   const rubble = tilt(broken, ICE_STEEP).mul(0.8).add(tilt(three, SNOW_STEEP).mul(side.mul(0.75))).toVar() as unknown as V2;
   // Most sides lie in shade, where only this shows their shape: what faces up gets the light of the sky, what faces down hardly any.
   const skylit = mix(vec3(0.33, 0.5, 0.6), vec3(1.06), smoothstep(0.35, 1.15, rubble.y.mul(-1.1).add(three.b.sub(0.55).mul(side)).add(1)));
-  const swept = smoothstep(0.03, 0.1, float(0.475).sub(mid.mul(0.42)).sub(two.b.mul(0.3)).sub(one.b.mul(0.24)).add(wide.sub(0.5).mul(0.35)).sub(0.035)).mul(top).toVar() as unknown as F;
   const milk = broken.b.sub(0.5).toVar() as unknown as F, y = face.y as unknown as F, level = y.add(milk.mul(0.13)).add(inside.b.sub(0.5).mul(0.22)).toVar() as unknown as F;
 
   /** Cracks: the distance to the nearest edge in metres, below zero in the gap, then what you see in it (0 its broken side, 1 black water), then the way uphill. */

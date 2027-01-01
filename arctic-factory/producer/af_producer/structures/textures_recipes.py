@@ -9,7 +9,7 @@ from ..materials_noise import blur, cellular, fbm, gradient, hash_grid, mix, per
 
 CELLS = {"painted-boards": (1, 28), "timber": (1, 26), "painted-steel": (2, 3), "corrugated": (4, 2), "concrete": (2, 3),
          "roofing": (1, 4), "masonry": (0, 0), "metal": (0, 0), "moulded": (0, 0),
-         "brick": (0, 0), "solar": (0, 0), "foliage": (0, 0)}
+         "brick": (0, 0), "solar": (0, 0), "foliage": (0, 0), "asphalt": (0, 0)}
 
 
 class Grid:
@@ -339,6 +339,31 @@ def foliage(g):
     return albedo, .0045 * rib + .004 * clump, .74 + .08 * clump, 1.4, None
 
 
+def asphalt(g):
+    """Stones in tar. Tyres have worn the tar off the tops, so stones show pale; frost has cracked it."""
+    broad, mottle, fine = g.fbm(5, 5, 960, 4, .6), g.fbm(31, 31, 961, 4, .7), g.grain()
+    worn = smoothstep(-.35, .45, broad + .6 * mottle)
+    stone = np.zeros(g.u.shape, np.float32); tone = np.zeros(g.u.shape, np.float32)
+    for salt, n, size in ((970, 290, .36), (975, 430, .40)):
+        f1, _, cell, _, _ = cellular(g.u + .003 * mottle, g.v, n, n, g.seed, salt, 1.0)
+        big = size * (.55 + .75 * per_cell(cell, n, n, g.seed, salt + 1))
+        top = (1 - smoothstep(.65, 1.15, f1 / big)) * (per_cell(cell, n, n, g.seed, salt + 2) < .85)
+        tone = np.where(top > stone, per_cell(cell, n, n, g.seed, salt + 3), tone); stone = np.maximum(stone, top)
+    # Hairline cracks only: a wide or sealed one would be the same in every tile.
+    wu, wv = g.u + .022 * g.fbm(6, 6, 980, 6, .6), g.v + .022 * g.fbm(6, 6, 981, 6, .6)
+    _, gap, _, _, _ = cellular(wu, wv - wu, 7, 7, g.seed, 984, 1.0)
+    hair = g.line(gap / 7 * g.tile / 2, .0025) * smoothstep(.12, .40, g.fbm(5, 5, 985, 4))
+    pit = smoothstep(.40, .58, g.fbm(60, 60, 986, 3, .7))                       # where a stone has come out
+    bare = stone * (.25 + .75 * worn) * (1 - pit)
+    albedo = _fill(g, .070, .070, .072) * (1 + .30 * worn + .22 * fine + .20 * mottle)[..., None]
+    pebble = _fill(g, .235, .230, .220) * (.45 + 1.15 * tone ** 2)[..., None]
+    albedo = albedo + (pebble - albedo) * (.85 * bare)[..., None]
+    albedo = _blend(albedo, _rgb(.24, .225, .20), .22 * smoothstep(.1, .6, g.fbm(8, 8, 987, 5, .7)))      # grit and salt
+    albedo *= ((1 - .55 * pit) * (1 - .65 * hair))[..., None]
+    height = (.0019 * stone + .0004 * fine) - .0028 * pit - .004 * hair + .003 * broad
+    return albedo, height, .86 - .10 * worn * stone + .04 * fine, 1.0, None
+
+
 RECIPES = {"painted-boards": painted_boards, "timber": timber, "painted-steel": painted_steel, "corrugated": corrugated,
            "concrete": concrete, "roofing": roofing, "masonry": masonry, "metal": metal, "moulded": moulded,
-           "brick": brick, "solar": solar, "foliage": foliage}
+           "brick": brick, "solar": solar, "foliage": foliage, "asphalt": asphalt}

@@ -1,7 +1,7 @@
-import { BufferAttribute, DynamicDrawUsage } from 'three';
-import { Lighting, NodeMaterial, RendererUtils, RenderTarget, StorageTexture, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
+import { BasicShadowMap, BufferAttribute, DynamicDrawUsage, PCFShadowMap } from 'three';
+import { Lighting, NodeMaterial, RendererUtils, RenderTarget, ShadowNode, StorageTexture, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import { expect, it, vi } from 'vitest';
-import { dropSamples, isNative, kernel, lastWord, lightsWith, rendererAttributeBuffer, resize, skipEmpty, whenLit } from '../../gpu/three-internals.ts';
+import { dropSamples, isNative, kernel, lastWord, lightsWith, rendererAttributeBuffer, resize, shadowFilter, skipEmpty, whenLit } from '../../gpu/three-internals.ts';
 
 it('finds in this version of three.js what it relies on', () => {
   const step = kernel(() => {}, [8, 8, 1]); step.dispatchSize = [2, 2]; expect(step.workgroupSize).toEqual([8, 8, 1]);
@@ -49,4 +49,8 @@ it('borrows only initialized static native attribute buffers on the admitted dev
   attribute.setUsage(DynamicDrawUsage);
   expect(() => rendererAttributeBuffer(renderer, device, attribute, 128, 16)).toThrow(/static/);
   expect(() => rendererAttributeBuffer({ backend: { isWebGLBackend: true } } as never, device, attribute, 128, 16)).toThrow(/WebGPU/);
+});
+it('changes the soft edge of shadows, and no other kind', () => {
+  const p = ShadowNode.prototype as unknown as { getShadowFilterFn(type: number): unknown }, usual = p.getShadowFilterFn, mine = () => 1;
+  try { shadowFilter(mine); expect(p.getShadowFilterFn(PCFShadowMap)).toBe(mine); expect(p.getShadowFilterFn(BasicShadowMap)).toBe(usual.call(p, BasicShadowMap)); } finally { p.getShadowFilterFn = usual; }
 });

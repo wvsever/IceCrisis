@@ -81,6 +81,7 @@ python -m unittest af_producer.tests.test_structures af_producer.tests.test_item
 python -m af_producer.structures.items [--use racing] [--family boulder] [--families]
 python ../scenes/preview_structures.py --out DIR --part trawler [--views front34,near] [--light golden-hour]
 python ../scenes/preview_structures.py --out DIR --part AF-COURSE-001 --together 8
+blender -b --python-exit-code 1 -P af_producer/structures/blender_parts.py -- --help   # path-traced pictures of single parts
 ```
 
 | Module | Role |
@@ -93,6 +94,8 @@ python ../scenes/preview_structures.py --out DIR --part AF-COURSE-001 --together
 | `structures/landmark.py`, `landmark_green.py` | The head office with its cellar garage, car park, chargers and fence; hedges, spruces and beech |
 | `structures/items.json`, `items.py` | The items made from families, and the command that lists them |
 | `structures/families.py` | `@family`: one generator for a kind of object, with its options, and the paint colours |
+| `structures/spruce.py` | `spruce_tree`: trunk, whorls of boughs, needle shoots and the snow lying on them, for every spruce |
+| `structures/blender_parts.py` | Path-traces single parts, or the structures of a layout, with Blender on the CPU |
 | `structures/rocks.py`, `icework.py`, `plants.py`, `camp.py`, `course.py`, `ruins.py`, `station.py` | The families by theme |
 | `structures/shapes.py` | Broken rock and ice, and uneven tubes for arches and trunks |
 | `structures/build.py` | Levels of detail, baked occlusion, settled snow, measured errors, GLB and JSON |

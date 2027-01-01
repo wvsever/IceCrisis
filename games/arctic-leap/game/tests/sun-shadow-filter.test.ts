@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { discPlaces, EDGE, edgeShare, SOFT_SHADOW, sunDepthMetres, sunShadowFilter } from '../../../../arctic-engine/light/sun-shadow-filter.ts';
+import { discPlaces } from '../../../../arctic-engine/gpu/shadow-filter.ts';
+import { EDGE, edgeShare, SOFT_SHADOW, sunDepthMetres, sunShadowFilter } from '../../../../arctic-engine/light/sun-shadow-filter.ts';
 import { createDaylightSun } from '../src/rendering/webgpu-lighting';
 import { SUN_FILTER_METRES } from '../../../../arctic-engine/light/stable-sun-shadow.ts';
 import { QUALITY } from '../src/rendering/quality';
