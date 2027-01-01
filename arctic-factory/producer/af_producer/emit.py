@@ -10,7 +10,7 @@ import traceback
 import numpy as np
 from .fields import F
 from .glb import write_glb, validate
-from .materials_data import MATERIALS
+from .materials_tiles import TILE_METRES
 from .mesh import Mesh
 
 LEVELS = 3
@@ -93,7 +93,7 @@ def spread(work, items, workers):
 
 
 def tile_metres(material):
-    return float(MATERIALS[material]["tileMetres"])
+    return float(TILE_METRES[material])
 
 
 def _write_json(path, obj):
