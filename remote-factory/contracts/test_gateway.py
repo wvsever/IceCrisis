@@ -164,6 +164,39 @@ class GatewayTests(unittest.TestCase):
         self.assertTrue(g.run_gateway(self.gateway(sleep=sleep), "workflow_dispatch", {"inputs": {"request_branch": ""}}, None))
         self.assertEqual((pauses, self.answer()["status"]), ([10], "SUCCEEDED"))
 
+    def test_targeted_wake_polls_only_matching_ledger_run(self):
+        self.push(self.ask())
+        run = self.github.runs[0]
+        run["status"] = "in_progress"
+        pauses = []
+        calls = []
+        original_attempt = self.github.attempt
+
+        def attempt(run_id):
+            calls.append(run_id)
+            return original_attempt(run_id)
+
+        def sleep(seconds):
+            pauses.append(seconds)
+            run.update(status="completed", conclusion="success")
+
+        self.github.attempt = attempt
+        # A hint is never authority to query or finish an arbitrary run.
+        event = {"inputs": {"request_branch": "", "wake_run_id": "999"}}
+        self.assertTrue(g.run_gateway(self.gateway(sleep=sleep), "workflow_dispatch", event, None))
+        self.assertEqual((pauses, calls, self.answer()["status"]), ([], [100], "RUNNING"))
+        event["inputs"]["wake_run_id"] = "100"
+        self.assertTrue(g.run_gateway(self.gateway(sleep=sleep), "workflow_dispatch", event, None))
+        self.assertEqual((pauses, self.answer()["status"]), ([10], "SUCCEEDED"))
+
+    def test_targeted_wake_still_collects_other_completed_runs(self):
+        self.push(self.ask())
+        self.github.runs[0].update(status="completed", conclusion="success")
+        pauses = []
+        event = {"inputs": {"request_branch": "", "wake_run_id": "999"}}
+        self.assertTrue(g.run_gateway(self.gateway(sleep=pauses.append), "workflow_dispatch", event, None))
+        self.assertEqual((pauses, self.answer()["status"]), ([], "SUCCEEDED"))
+
     def test_repeated_event_starts_nothing_new(self):
         event = self.ask()
         self.push(event)
