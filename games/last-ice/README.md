@@ -48,7 +48,7 @@ The browser checks need a build in `dist/`, and without a graphics card `npx pla
 The game saves at every checkpoint in the browser. Nothing found or solved is lost when she is caught.
 
 ## What comes from the Arctic Engine
-Opening and losing the graphics card, models, the basis of sound and input, noise, the movement and coat of the bear, water that answers to her, the camera of the mirrors, northern lights, and the last pass with haze, beams and glow.
+Opening and losing the graphics card, models, the basis of sound and input, noise, the movement of the bear, water that answers to her, the camera of the mirrors, northern lights, and the last pass with haze, beams and glow.
 
 What the game keeps, and why:
 
@@ -62,7 +62,7 @@ What the game keeps, and why:
 | Snow, steam and breath (`effects.ts`, `light-smoke.ts`) | They take light from the lamps, and give their light before the film. Those of the engine give finished colours |
 | Openness (`light-pipeline.ts`) | Materials and soft particles need it before the scene is drawn |
 | What walls hide (`light-sight.ts`), programs made ahead (`light-ready.ts`) | Worth sharing once a second game has rooms or waits long for its programs |
-| Painted coat (`bear-coat.ts`) | For low graphics, WebGL 2 and the cub |
+| Coat of the bear (`bear-coat.ts`) | Tried next to the coat of the engine at the sharpness of a 1080p screen, on the ice and in the hold: this one shows finer hair and takes the light of the lamps better. The swinging locks of the engine looked grainy |
 
 ## How it is built
 - `src/sim` holds the rules and the level and uses no browser or drawing code. It runs in fixed steps of 1/60 second, so the same input gives the same run.

@@ -199,13 +199,13 @@ export class GameLights extends LightsNode {
   }
   // The types of three.js leave out what the renderer calls.
   setupLights(builder: N, lightNodes: N[]) {
-    const { lightingModel, reflectedLight, irradiance } = builder.context, fur = builder.material.fur === true, /** Hair that grows inside the shape that throws its shadow. */ within = builder.material.within === true, open = lightOpen, normal = normalWorldGeometry.toVar();
+    const { lightingModel, reflectedLight, irradiance } = builder.context, fur = builder.material.fur === true, open = lightOpen, normal = normalWorldGeometry.toVar();
     lightOpen.assign(openness());
     const light = (to: N, color: N, into: Reflected = reflectedLight) => lightingModel.direct({ lightDirection: normalize(cameraViewMatrix.mul(vec4(to, 0)).xyz).toVar(), lightColor: color, lightNode: this, reflectedLight: into }, builder);
     const lamps = this.lamps({ light, irradiance, mirrored: (at) => lightingModel.indirectRadiance(at, builder), normal, open, fur, reflected: reflectedLight });
     reflectedLight.directDiffuse.addAssign(lamps.directDiffuse); reflectedLight.directSpecular.addAssign(lamps.directSpecular);
     const sun = float(1).toVar(), facing = dot(normalView, cameraViewMatrix.mul(vec4(SHARE.toSun, 0)).xyz);
-    if (builder.object.receiveShadow) If(facing.greaterThan(0).and(SHARE.sunColor.r.greaterThan(0)), () => { sun.assign(sunShade(within ? positionWorld.add(normalWorldOf(normalView).mul(0.05)).add(SHARE.toSun.mul(0.07)) : positionWorld, normal)); });
+    if (builder.object.receiveShadow) If(facing.greaterThan(0).and(SHARE.sunColor.r.greaterThan(0)), () => { sun.assign(sunShade(positionWorld, normal)); });
     light(SHARE.toSun, SHARE.sunColor.mul(sun).mul(printSun).mul(mix(0.75, 1, open)));
     for (const n of lightNodes) n.build(builder); // The light of the sky.
   }
