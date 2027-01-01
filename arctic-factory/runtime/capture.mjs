@@ -1,6 +1,6 @@
 // Fixed-camera captures of one scene package: lossless PNG plus JSON receipt per case, and a manifest.
 // Usage: xvfb-run -a node capture.mjs --package DIR --out DIR [--cameras a,b] [--profiles a,b] [--size 1920x1080]
-//        [--backend webgpu|webgl2] [--cases camera:profile,...] [--threshold 1] [--hardware] [--no-build]
+//        [--backend webgpu|webgl2] [--cases camera:profile,...] [--threshold 1] [--hardware] [--no-build] [--scene-revision r-...]
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
@@ -16,7 +16,7 @@ const ROOT = dirname(fileURLToPath(import.meta.url));
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 export function parseArguments(argv) {
-  const known = new Set(['package', 'out', 'cameras', 'profiles', 'cases', 'size', 'backend', 'threshold', 'timeout', 'hardware', 'no-build']), options = {};
+  const known = new Set(['package', 'out', 'cameras', 'profiles', 'cases', 'size', 'backend', 'threshold', 'timeout', 'hardware', 'no-build', 'scene-revision']), options = {};
   for (let i = 0; i < argv.length; i++) {
     const name = argv[i].replace(/^--/, '');
     if (!argv[i].startsWith('--') || !known.has(name)) throw new Error(`Unknown argument ${argv[i]}`);
@@ -27,6 +27,7 @@ export function parseArguments(argv) {
   if (!options.package || !options.out) throw new Error('--package and --out are required');
   const size = /^(\d+)x(\d+)$/.exec(options.size ?? '1920x1080');
   if (!size) throw new Error('--size must look like 1920x1080');
+  if (options['scene-revision'] !== undefined && !/^r-[0-9a-f]{32}$/.test(options['scene-revision'])) throw new Error('--scene-revision must be an exact r- revision');
   const backend = options.backend ?? 'webgpu';
   if (!['webgpu', 'webgl2'].includes(backend)) throw new Error(`Unknown backend ${backend}`);
   return { ...options, backend, width: Number(size[1]), height: Number(size[2]), timeout: Number(options.timeout ?? 600) * 1000 };
@@ -38,7 +39,9 @@ export function planCases(scene, { cases, cameras, profiles }) {
   const plan = cases ? cases.split(',').map(c => c.split(':'))
     : (cameras?.split(',') ?? all).flatMap(c => (profiles?.split(',') ?? lights).map(p => [c, p]));
   const seen = new Set();
-  return plan.map(([camera, profile]) => {
+  return plan.map(parts => {
+    if (parts.length !== 2) throw new Error(`Malformed camera:profile case ${parts.join(':')}`);
+    const [camera, profile] = parts;
     const id = `${camera}--${profile}`;
     if (!all.includes(camera)) throw new Error(`Missing camera ${camera}`);
     if (!lights.includes(profile)) throw new Error(`Missing lighting profile ${profile}`);
@@ -56,6 +59,7 @@ export function verifyCase(plan, { page, png, receipt, commit }) {
   if (receipt?.errors?.length) problems.push(...receipt.errors);
   if (receipt?.camera?.id !== plan.camera || receipt?.lighting?.id !== plan.profile) problems.push('wrong camera or lighting profile');
   if (receipt?.commit !== commit) problems.push(`page was built from ${receipt?.commit}`);
+  problems.push(...packageIdentityProblems(plan.expectedPackage, receipt?.package));
   let statistics = null;
   try {
     const image = decodePng(png);
@@ -64,6 +68,17 @@ export function verifyCase(plan, { page, png, receipt, commit }) {
     if (statistics.distinctColours < 64 || statistics.lumaDeviation < 2) problems.push(`image looks blank: ${JSON.stringify(statistics)}`);
   } catch (e) { problems.push(e.message); }
   return { problems, statistics };
+}
+
+/** Check that the browser drew exactly the package verified by the capture process. */
+export function packageIdentityProblems(expected, actual) {
+  if (!expected) return [];
+  const problems = [];
+  if (actual?.manifestSha256 !== expected.manifestSha256) problems.push('wrong package manifest SHA-256');
+  for (const key of ['sceneId', 'revision', 'contentSha256', 'fileSha256']) {
+    if (actual?.scene?.[key] !== expected.scene[key]) problems.push(`wrong package scene ${key}`);
+  }
+  return problems;
 }
 
 const git = (...args) => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' }).trim();
@@ -101,21 +116,26 @@ export function packageProducer({ scene, assets }) {
 }
 
 export async function capture(options) {
+  const started = performance.now(), timingsMs = {};
+  const lap = async (name, work) => { const t = performance.now(); const value = await work(); timingsMs[name] = Math.round(performance.now() - t); return value; };
   const out = resolve(options.out), packageDir = resolve(options.package), dist = options.dist ?? DIST;
   const commit = process.env.AF_COMMIT ?? git('rev-parse', 'HEAD');
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('AF_COMMIT must be a full commit hash');
   const built = options['no-build'] ? await readBuild(commit, dist) : null;
   await mkdir(out, { recursive: true });
   if ((await readdir(out)).length) throw new Error(`Output directory is not empty: ${out}`);
-  if (!built) await buildPage(commit, dist);
+  if (!built) await lap('build', () => buildPage(commit, dist));
+  else timingsMs.build = 0;
   const dirty = runtimeIsDirty() || Boolean(built?.workingTreeDirty), results = [];
   const server = await serve({ dist, packageDir });
-  let browser, scene, plan, producer;
+  let browser, scene, plan, producer, expectedPackage;
   try {
-    const loaded = await loadScenePackage(`${server.origin}/package/`, { origin: server.origin });
+    const loaded = await lap('packageVerification', () => loadScenePackage(`${server.origin}/package/`, { origin: server.origin, expectedSceneRevision: options['scene-revision'] }));
+    expectedPackage = { manifestSha256: loaded.receipt.manifestSha256, scene: loaded.receipt.scene };
     scene = loaded.scene; plan = planCases(scene, options); producer = packageProducer(loaded);
-    browser = await launch(options.backend, options);
+    browser = await lap('browserLaunch', () => launch(options.backend, options));
     for (const item of plan) {
+      const caseStarted = performance.now();
       const problems = [], external = [];
       const context = await browser.newContext({ viewport: { width: options.width, height: options.height }, deviceScaleFactor: 1 });
       const page = await context.newPage();
@@ -132,19 +152,20 @@ export async function capture(options) {
         receipt = await page.evaluate(() => window.__afReceipt);
       } catch (e) { problems.push(e.message); }
       if (external.length) problems.push(`external requests: ${external.join(', ')}`);
-      const verdict = verifyCase({ ...item, ...options }, { page: problems, png, receipt, commit });
+      const verdict = verifyCase({ ...item, ...options, expectedPackage }, { page: problems, png, receipt, commit });
       const record = { caseId: item.id, passed: verdict.problems.length === 0, problems: verdict.problems, image: { path: `${item.id}.png`, bytes: png.length, sha256: sha256(png), width: options.width, height: options.height, ...verdict.statistics },
-        commit, workingTreeDirty: dirty, packageProducer: producer, browser: browser.version(), environment: options.hardware ? 'hardware as reported by adapter' : 'CPU software rendering; no hardware performance claim', host: { cpus: cpus().length }, receipt };
+        wallMs: Math.round(performance.now() - caseStarted), commit, workingTreeDirty: dirty, packageProducer: producer, browser: browser.version(), environment: options.hardware ? 'hardware as reported by adapter' : 'CPU software rendering; no hardware performance claim', host: { cpus: cpus().length }, receipt };
       if (png.length) await writeFile(join(out, `${item.id}.png`), png);
       const text = JSON.stringify(record, null, 2) + '\n';
       await writeFile(join(out, `${item.id}.json`), text);
-      results.push({ caseId: item.id, passed: record.passed, problems: record.problems, imageSha256: record.image.sha256, receiptSha256: sha256(text), backend: receipt?.backend?.actual ?? null });
+      results.push({ caseId: item.id, passed: record.passed, problems: record.problems, imageSha256: record.image.sha256, receiptSha256: sha256(text), wallMs: record.wallMs, backend: receipt?.backend?.actual ?? null });
       console.log(`${record.passed ? 'PASS' : 'FAIL'} ${item.id} ${receipt?.backend?.actual} ${receipt?.timingsMs?.totalMs ?? '-'} ms${record.problems.length ? `\n  ${record.problems.join('\n  ')}` : ''}`);
       await context.close();
     }
   } finally { await browser?.close(); await server.close(); }
   const missing = plan.filter(p => !results.some(r => r.caseId === p.id)).map(p => p.id);
-  const summary = { schemaVersion: 1, commit, workingTreeDirty: dirty, packageProducer: producer, sceneRevision: scene.revision, backend: options.backend, expected: plan.map(p => p.id), missing, passed: missing.length === 0 && results.every(r => r.passed), cases: results };
+  timingsMs.total = Math.round(performance.now() - started);
+  const summary = { schemaVersion: 1, timingsMs, packageIdentity: expectedPackage, commit, workingTreeDirty: dirty, packageProducer: producer, sceneRevision: scene.revision, backend: options.backend, expected: plan.map(p => p.id), missing, passed: missing.length === 0 && results.every(r => r.passed), cases: results };
   await writeFile(join(out, 'captures.json'), JSON.stringify(summary, null, 2) + '\n');
   return summary;
 }
