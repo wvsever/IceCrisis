@@ -11,7 +11,7 @@ import type { Stage } from './stage.ts';
 
 export type Room<R> = Extract<FromServer<unknown, unknown, R>, { t: 'room' }>;
 export interface World { tick: number; field: Field }
-export interface Actor { walker: Walker; size: number; /** Ticks for a climb. */ climbs: number; hidden: boolean }
+export interface Actor { walker: Walker; size: number; /** Ticks for a climb. */ climbs: number; hidden: boolean; /** Drawn with the model of a cub, if the game brings one. */ cub?: boolean }
 /** What a game gets to draw with, once for each picture. */
 export interface Scene<W, R> {
   world: W; room: Room<R> | null; /** The player's own bear, or -1. */ mine: number; /** The bear that is watched. */ watched: number; models: Models; stage: Stage; sound: Sound;

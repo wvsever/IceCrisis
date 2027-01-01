@@ -1,7 +1,7 @@
 /** The pickup as it is seen: the model of the 3D Factory in the colours of its driver, snow on its flanks, lamps, and where its wheels press. Its nose points to +z, so its right side is at -x. */
 import { Color, Group, Mesh, MeshStandardMaterial, SpotLight, type Material, type Object3D } from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { float, mix, normalLocal, positionLocal, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { attribute, float, mix, normalLocal, positionLocal, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import type { Model } from '../../../../arctic-engine/assets/models.ts';
 import type { Contact } from '../../../../arctic-engine/land/tracks.ts';
 import { PICKUP as SPEC, wheelAt, type Car } from '../../../../arctic-engine/sim/car.ts';
@@ -24,16 +24,20 @@ function dusted(m: MeshStandardNodeMaterial, much: number) {
   m.colorNode = mix(colour, vec3(0.8, 0.85, 0.9), snow.mul(0.88)); m.roughnessNode = mix(float(m.roughness), 0.95, snow); return snow;
 }
 
+/** How free each point lies, which the model brings: no light from all sides in the bed, under the dashboard or behind a grille. */
+function open<M extends MeshStandardNodeMaterial>(m: M): M { m.aoNode = (attribute('color', 'vec4') as unknown as Node<'vec4'>).x; return m; }
+/** Parts besides the black plastic that snow clings to. */ const CLINGS: Record<string, number> = { trim: 0.8, steel: 0.6, rim: 0.5, tyre: 0.5 };
+
 export class TruckView {
   readonly root = new Group(); /** What moves with the body; its origin is the ground under the truck at rest. */ readonly body = new Group(); /** The steering wheel. */ readonly steering = new Group(); readonly lamps: SpotLight[] = [];
   /** What presses on the snow now. */ readonly contacts: Contact[] = [0, 1, 2, 3].map(() => ({ kind: 'track', x: 0, y: 0, z: 0, half: 0.14, press: 0 }));
   private readonly wheels: { hub: Group; turns: Object3D }[] = []; private readonly angle = [0, 0, 0, 0]; private readonly paint: MeshPhysicalNodeMaterial; private readonly accent: MeshStandardNodeMaterial; private readonly tail: MeshStandardMaterial; private readonly lamp: MeshStandardMaterial;
   constructor(model: Model) {
-    const { root, body } = this, by = new Map<string, Material>(), plain = (m: MeshStandardMaterial, snow: number) => { const n = new MeshStandardNodeMaterial({ color: m.color, metalness: m.metalness, roughness: m.roughness }); if (snow) dusted(n, snow); return n; };
-    this.paint = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.06 }); this.paint.clearcoatNode = dusted(this.paint, 0.9).oneMinus(); this.accent = new MeshStandardNodeMaterial({ roughness: 0.4 }); dusted(this.accent, 0.7);
+    const { root, body } = this, by = new Map<string, Material>(), plain = (m: MeshStandardMaterial, snow: number) => { const n = new MeshStandardNodeMaterial({ color: m.color, metalness: m.metalness, roughness: m.roughness }); if (snow) dusted(n, snow); return open(n); };
+    this.paint = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.06 }); this.paint.clearcoatNode = dusted(this.paint, 0.9).oneMinus(); this.accent = new MeshStandardNodeMaterial({ roughness: 0.4 }); dusted(this.accent, 0.7); open(this.paint); open(this.accent);
     this.tail = new MeshStandardMaterial({ color: 0x8c0c08, emissive: 0xff1a0a, emissiveIntensity: 0.25, roughness: 0.25 }); this.lamp = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1d8, emissiveIntensity: 1.6, roughness: 0.2 });
     by.set('paint', this.paint).set('accent', this.accent).set('tail', this.tail).set('lamp', this.lamp).set('screen', Object.assign(new MeshPhysicalNodeMaterial({ color: 0x10191d, roughness: 0.04, metalness: 0, ior: 1.5, transparent: true, opacity: 0.24, depthWrite: false }), { forceSinglePass: true }));
-    const part = (name: string) => { const o = model.scene.getObjectByName(name); if (!o) throw new Error(`The truck has no ${name}`); const c = o.clone(true); c.traverse((m) => { if (!(m instanceof Mesh)) return; const was = m.material as MeshStandardMaterial; if (!by.has(was.name)) by.set(was.name, plain(was, was.name === 'trim' ? 0.8 : 0)); m.material = by.get(was.name)!; m.castShadow = was.name !== 'lamp' && was.name !== 'screen'; m.receiveShadow = true; }); return c; };
+    const part = (name: string) => { const o = model.scene.getObjectByName(name); if (!o) throw new Error(`The truck has no ${name}`); const c = o.clone(true); c.traverse((m) => { if (!(m instanceof Mesh)) return; const was = m.material as MeshStandardMaterial; if (!by.has(was.name)) by.set(was.name, plain(was, CLINGS[was.name] ?? 0)); m.material = by.get(was.name)!; m.castShadow = was.name !== 'lamp' && was.name !== 'screen'; m.receiveShadow = true; }); return c; };
     root.rotation.order = 'YXZ'; body.position.y = -SPEC.high; this.steering.rotation.order = 'YXZ'; this.steering.add(part('steering')); this.steering.position.set(...STEERING); this.steering.rotation.x = LEANS; body.add(part('body'), this.steering); root.add(body);
     for (let n = 0; n < 4; n++) { const hub = new Group(), turns = part('wheel'); hub.add(turns); root.add(hub); this.wheels.push({ hub, turns }); }
     for (const s of [-1, 1]) { const l = new SpotLight(0xfff0d6, 0, 120, 0.5, 0.7, 1.4); l.position.set(s * 0.6, 1.0 - SPEC.high, 2.6); l.target.position.set(s * 1.4, -1.6, 24); root.add(l, l.target); this.lamps.push(l); }
