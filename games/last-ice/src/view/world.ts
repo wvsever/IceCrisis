@@ -1,3 +1,4 @@
+import { Gait } from '../../../../arctic-engine/creatures/gait.ts';
 import type { Mover } from '../../../../arctic-engine/creatures/mover.ts';
 import { NOISE, slopeOf } from '../../../../arctic-engine/tsl/noise.ts';
 import { CanvasTexture, Color, Group, InstancedMesh, MathUtils, Scene, Vector3, type BufferGeometry, type Camera, type DirectionalLight, type Material, type Mesh, type Object3D } from 'three';
@@ -55,7 +56,7 @@ export class World {
   /** What the air around her is like, for beams of light. */
   readonly haze: Haze = { dust: 0.004, sun: new Vector3(), most: 1.6 };
   private readonly joints: Joints;
-  private readonly cub: { root: Object3D; mover: Mover };
+  private readonly cub: { root: Object3D; mover: Mover; gait: Gait };
   /** The hair of the cub, for when she comes near. */ readonly locks: Locks | null;
 
   constructor(private readonly game: Game, models: Models, renderer: WebGPURenderer, far: Fjord | null = null) {
@@ -79,7 +80,7 @@ export class World {
 
     // Her cub waits on the last floe.
     const cub = copyOf(models.bear.scene); dress(cub); cub.scale.setScalar(0.95); cub.position.set(...(level.cub?.at ?? [-3, 0.55, -61.2] as V3)); cub.rotation.y = first ? 0.5 : Math.PI;
-    scene.add(cub); solidify(scene); this.cub = { root: cub, mover: enliven(cub, models.bear.animations, 0.95) };
+    scene.add(cub); solidify(scene); const mover = enliven(cub, models.bear.animations, 0.95); this.cub = { root: cub, mover, gait: new Gait(cub, mover.clips, 0.95) };
     this.locks = hasLocks(renderer) ? new Locks(cub, 1, false, 14) : null;
     this.joints = new Joints(renderer, scene); this.shadows.joints = this.joints.solid;
   }
@@ -137,15 +138,15 @@ export class World {
 
   /** Free, the cub follows in her footsteps; before that it waits. */
   private drawCub(time: number, seconds: number) {
-    const { root, mover } = this.cub, { clips } = mover, step = this.game.trail[0];
+    const { root, mover, gait } = this.cub, { clips } = mover, step = this.game.trail[0];
     clips.at('idle', time + 4, true);
     if (!this.game.cub || !step) { mover.pose({ idle: 1 }, 1); mover.settle(STANDS, 0, seconds, null); return; }
     const before = root.position.clone(), far = Math.hypot(step.at[0] - before.x, step.at[1] - before.y, step.at[2] - before.z) > 6, now = this.game.pos;
     // It stops beside her instead of inside her.
     if (far || Math.hypot(now[0] - step.at[0], now[2] - step.at[2]) > 1.5 || Math.abs(now[1] - step.at[1]) > 1) { const k = far ? 1 : 1 - Math.exp(-seconds * 14); root.position.lerp(new Vector3(...step.at), k); root.rotation.y = step.yaw; }
-    const speed = seconds > 0 && !far ? Math.hypot(root.position.x - before.x, root.position.z - before.z) / seconds : 0, run = clamp(speed / 2.5, 0, 1);
+    const speed = seconds > 0 && !far ? Math.hypot(root.position.x - before.x, root.position.z - before.z) / seconds : 0;
     if (step.mode === 'air' && speed > 0.5) { clips.at('airborne', 0.3); mover.pose({ airborne: 1 }, seconds); }
-    else { clips.at('run', time * 2.6, true); mover.pose({ run, idle: 1 - run }, seconds); }
+    else mover.pose(gait.go(speed, seconds), seconds);
     mover.settle(STANDS, speed, seconds, null);
   }
   /** Where the cub is drawn, for the ending. */

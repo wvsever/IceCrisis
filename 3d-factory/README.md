@@ -1,6 +1,6 @@
 # 3D Factory
 
-Makes characters, animals and carried objects for all games: meshes, rigs, clips, fur and their materials, with Blender and without outside images or models.
+Makes characters, animals and carried objects for all games: meshes, rigs, clips, fur and their materials, with Blender and without outside images or models. The games measure in the clips how far a cycle carries a bear (`arctic-engine/creatures/gait.ts`), so a longer stride needs no change there.
 
 The code came from `games/arctic-leap/factory/` with [AF-R01](../docs/programme/statements/AF-R01.md). Models, revisions and evidence of Arctic Leap stay in its folder.
 
