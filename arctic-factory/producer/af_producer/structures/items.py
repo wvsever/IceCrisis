@@ -49,7 +49,7 @@ def expand(table):
                         raise ValueError(f"{where}: {slug} is taken or not a name of a-z, 0-9 and _")
                     taken.add(slug)
                     full = title + (f", {option} {value}" if option else "") + (f", {chr(97 + i)}" if count > 1 else "")
-                    made.append((Part(slug, full, f.kind, partial(f.make, **options), f.snow, f.material, f.rests), f, options))
+                    made.append((Part(slug, full, f.kind, partial(f.make, **options), f.snow, f.material, f.rests, f.dry), f, options))
     return result
 
 

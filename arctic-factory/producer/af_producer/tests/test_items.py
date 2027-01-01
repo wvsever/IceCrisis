@@ -1,4 +1,4 @@
-"""Families, items.json and the seven assets made from them. Run from producer/."""
+"""Families, items.json and the eight assets made from them. Run from producer/."""
 import json
 import tempfile
 import unittest

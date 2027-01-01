@@ -362,7 +362,8 @@ def build_glacier(terrain, profile, seed=SEED):
 
     # The first stretch only carries the solid front of ``front_blocks``: it lies low, smooth and out of sight.
     behind = np.concatenate([np.zeros_like(fy), np.maximum(l + line[None] * smoothstep(900, 0, l), 0)]); sunk = smoothstep(REACH - 22, REACH - 66, behind)[..., None]
-    low = np.concatenate([FACE_BOTTOM + (np.maximum(_mean(u0, s0, 0 * u0, seed) - 40, -15) - FACE_BOTTOM) * v, np.minimum(_mean(u, s, l, seed) - 40, blur(y, 6))]).astype(F)
+    rise = smoothstep(95, 185, behind[nf:])                  # under water below the front, where a fallen tower would uncover it
+    low = np.concatenate([FACE_BOTTOM + (-15 - FACE_BOTTOM) * v, np.minimum(_mean(u, s, l, seed) - 40, blur(y, 6)) * rise - 15 * (1 - rise)]).astype(F)
     back = np.maximum(1 - behind / REACH, 0)
     flat = np.stack([axis + uall, low, np.concatenate([np.broadcast_to(TERMINUS_Z + line[None], fy.shape), zt]) - 48 * back * back], -1)
     p = (p + (flat - p) * sunk).astype(F); yall = p[..., 1]; sunk = sunk[..., 0]
