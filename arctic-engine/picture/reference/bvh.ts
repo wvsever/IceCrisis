@@ -1,6 +1,10 @@
 /** DEV reference geometry: flat world-space triangles, no gameplay ownership. */
 export type RGB = readonly [number, number, number];
-export interface ReferenceTriangle {
+export interface ReferenceMaterial {
+  /** Optional opaque GGX parameters. Omit both for the original Lambertian model. */
+  roughness?: number; metallic?: number;
+}
+export interface ReferenceTriangle extends ReferenceMaterial {
   a: RGB; b: RGB; c: RGB;
   albedo: RGB; emission: RGB;
 }
@@ -9,7 +13,8 @@ const MAX_TRIANGLES = 1_000_000;
 export interface ReferenceBVH {
   /** Three vec4s per node: min.xyz, max.xyz, first/count/escape. */
   nodes: Float32Array<ArrayBuffer>;
-  /** Five vec4s per triangle: a, b, c, linear albedo, linear emission. */
+  /** Five vec4s per triangle: a.w = roughness, b.w = metallic, c.w = GGX enabled;
+   * remaining xyz fields unchanged. */
   triangles: Float32Array<ArrayBuffer>;
   nodeCount: number;
   triangleCount: number;
@@ -25,8 +30,12 @@ function checked(v: RGB, kind: 'position' | 'albedo' | 'emission'): RGB {
 export function buildReferenceBVH(input: readonly ReferenceTriangle[]): ReferenceBVH {
   if (!input.length || input.length > MAX_TRIANGLES) throw new RangeError('Reference triangle budget');
   const items = input.map(t => {
+    const ggx=t.roughness!==undefined||t.metallic!==undefined;
+    const roughness=t.roughness??0.5, metallic=t.metallic??0;
+    if (![roughness,metallic].every(n=>Number.isFinite(n)&&n>=0&&n<=1))
+      throw new RangeError('Invalid reference GGX material');
     const a=checked(t.a,'position'), b=checked(t.b,'position'), c=checked(t.c,'position');
-    return { a,b,c, albedo:checked(t.albedo,'albedo'), emission:checked(t.emission,'emission'),
+    return { a,b,c, ggx, roughness:Math.max(0.045,roughness), metallic, albedo:checked(t.albedo,'albedo'), emission:checked(t.emission,'emission'),
       center: axes.map(k => (a[k]+b[k]+c[k])/3) };
   });
   const nodes: number[] = [], triangles: number[] = [];
@@ -42,7 +51,8 @@ export function buildReferenceBVH(input: readonly ReferenceTriangle[]): Referenc
     if (list.length<=4) {
       nodes[index*12+8]=triangles.length/20;
       nodes[index*12+9]=list.length;
-      for (const t of list) for (const v of [t.a,t.b,t.c,t.albedo,t.emission]) triangles.push(...v,0);
+      for (const t of list) triangles.push(...t.a,t.ggx?t.roughness:0,
+        ...t.b,t.ggx?t.metallic:0,...t.c,Number(t.ggx),...t.albedo,0,...t.emission,0);
     } else {
       const extent=axes.map(k=>hi[k]!-lo[k]!);
       const axis=axes.reduce((a,b)=>extent[a]!>=extent[b]!?a:b);

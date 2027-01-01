@@ -45,6 +45,28 @@ its ordinary raster picture. No vendor extensions, extra devices or paid service
    sample throughput, allocated bytes), and matched game screenshots before any gameplay
    activation. No performance or visual claims without those results.
 
-Current limitations: no textures, roughness, metallic, directional lighting, ice/water/fur
-optics, smooth shading, MIS, denoising, dynamic traversal, GPU BVH construction, PNG export
-or gameplay integration. No screenshot or physical-device result is supplied by this slice.
+## Second slice: opaque GGX, sun and environment MIS
+
+Optional roughness/metallic scalars preserve the original 80-byte triangle ABI by occupying
+unused vertex w lanes; omitted parameters retain the Lambertian path. GGX uses Schlick
+Fresnel, Smith masking, a single-scatter NDF and a 50:50 cosine/NDF sampling mixture with
+the complete mixture PDF. Roughness is clamped to 0.045 to avoid singular delta lobes.
+This is not a full energy-compensated or transmissive material model.
+
+The optional directional sun contributes linear normal-incidence irradiance through a
+visibility ray and evaluated BSDF. It is a delta direction, not a finite solar disk, and is
+not included in the environment PDF. Constant sky uses uniform hemisphere next-event
+estimation and power-heuristic MIS with the BSDF continuation PDF. The final vertex uses
+only explicit environment sampling; emissive geometry is still sampled by BSDF hits alone.
+The uniform block grows to 128 bytes, with no change to per-pixel or per-primitive storage.
+
+The existing shader browser harness now includes native-only reference fixtures for a
+Lambertian sunlit plane, a shadowed plane, a rough metallic plane, a constant-sky diffuse
+plane, reset repeatability, and repeated session disposal. These are analytic diagnostic
+fixtures, not factory or game screenshots; software WebGPU does not establish hardware speed.
+
+Remaining limitations: no textures, smooth shading, finite sun disk, area-light MIS,
+environment map importance sampling, transmission, ice/water/fur optics, multiple-scattering
+energy compensation, denoising, dynamic traversal, GPU BVH construction, PNG export or
+gameplay integration. Full material/lighting parity remains a prerequisite for photographic
+comparison. No physical-device measurements or matched game imagery are supplied.

@@ -45,6 +45,45 @@ describe('texture and pipeline preparation', () => {
     expect(f.second.frustumCulled).toBe(false);
   });
 
+  it('scans a shared material once and decodes a shared image once without merging texture variants', async () => {
+    const f = fixture();
+    let finish!: () => void;
+    const decode = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    const image = Object.assign(new HTMLImageElement(), { decode });
+    const first = new Texture(image), variant = first.clone();
+    variant.flipY = !first.flipY;
+    const material = new MeshBasicMaterial({ map: first, alphaMap: variant });
+    const inspected = vi.fn(() => first);
+    Object.defineProperty(material, 'sharedTextureWitness', { enumerable: true, get: inspected });
+    f.first.material = material;
+    f.second.material = material;
+    f.things.add(new Mesh(undefined, [material, material]));
+    const running = f.run();
+    expect(inspected).toHaveBeenCalledTimes(1);
+    expect(decode).toHaveBeenCalledTimes(1);
+    expect(f.initTexture).not.toHaveBeenCalled();
+    finish();
+    await running;
+    expect(f.initTexture.mock.calls).toEqual([[first], [variant]]);
+    expect(f.compileAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps decode deduplication local to preparation and does not merge distinct image elements', async () => {
+    const f = fixture();
+    const decodeA = vi.fn(async () => { throw Error('decode refused'); });
+    const decodeB = vi.fn(async () => {});
+    const a = new Texture(Object.assign(new HTMLImageElement(), { decode: decodeA }));
+    const b = new Texture(Object.assign(new HTMLImageElement(), { decode: decodeB }));
+    f.first.material = new MeshBasicMaterial({ map: a, alphaMap: a.clone() });
+    f.second.material = new MeshBasicMaterial({ map: b });
+    await f.run();
+    await f.run();
+    expect(decodeA).toHaveBeenCalledTimes(2);
+    expect(decodeB).toHaveBeenCalledTimes(2);
+    expect(f.initTexture).toHaveBeenCalledTimes(6);
+    expect(f.compileAsync).toHaveBeenCalledTimes(2);
+  });
+
   it('waits for the cooperative yield before uploading further textures or compiling', async () => {
     const f = fixture();
     let resume!: () => void;

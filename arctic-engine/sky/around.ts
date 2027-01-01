@@ -12,9 +12,9 @@ export class SkyAround {
   private readonly scene = new Scene(); private readonly pmrem: PMREMGenerator; private readonly target: CubeRenderTarget; private readonly dome: Mesh;
   private had: LightState;
   /** `now`: the light that is on; see `useLight`. */
-  constructor(renderer: WebGPURenderer, now: LightState, { night }: Pick<SkyOptions, 'night'> = {}) {
+  constructor(renderer: WebGPURenderer, now: LightState, { night, volumetricClouds }: Pick<SkyOptions, 'night' | 'volumetricClouds'> = {}) {
     this.had = now; this.pmrem = new PMREMGenerator(renderer);
-    const { material } = skyMaterial(renderer, { night });
+    const { material } = skyMaterial(renderer, { night, volumetricClouds });
     this.dome = new Mesh(new SphereGeometry(900, 40, 24), material); this.scene.add(this.dome); this.target = this.pmrem.fromScene(this.scene, 0, 1, 2000);
   }
   get texture(): Texture { return this.target.texture; }
