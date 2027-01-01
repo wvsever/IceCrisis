@@ -9,6 +9,8 @@ import type { Sound } from '../sound.ts';
 import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
 import { drift } from '../../../../arctic-engine/sky/drift.ts';
 import { finished, shownOf } from '../../../../arctic-engine/picture/film.ts';
+import { mountains } from '../../../../arctic-engine/land/mountain.ts';
+import { farLand, IS_WIDE, REACH, SKY, type FarLand } from './far-land.ts';
 import { roomAt } from './calving.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { DAY, useLight, type Light } from '../../../../arctic-engine/sky/light.ts';
@@ -76,6 +78,8 @@ export class World {
   /** Old ice without air in it: darker and without snow. */
   private readonly clear = iceMaterial(this.noise, { snow: 0.25, light: 0xa5d3e0, deep: 0x2f7c9f, glow: 0.12, rough: 0.16 });
   private water!: ReturnType<typeof waterMaterial>;
+  /** What the landscape of a development build is made of. */
+  land: Readonly<Record<string, unknown>> | null = null;
   /** The open sea, which goes along with the camera. */
   private around: Mesh | null = null;
   /** Foam that stays on an open sea. */
@@ -111,22 +115,23 @@ export class World {
     this.sky = skyMaterial(renderer, { shown: shownOf, ...(this.light.night.much > 0 ? { night: true, aurora: { ...AURORA, from: this.light.sun } } : {}) });
     this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = 10; place(this.sky.material, 'sky');
     scene.environment = skyLight(renderer, this.dome.geometry, this.light); scene.environmentIntensity = this.light.ambient;
+    if (IS_WIDE) this.dome.scale.setScalar(SKY); const far: FarLand | null = await farLand(renderer, this.light, scene); this.land = far?.receipt ?? null;
     scene.add(this.dome);
 
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.05;
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 190 });
     scene.add(this.sun, this.sun.target);
 
-    this.edges = await this.shore(); if (this.course.sea && setting.openSea) this.foam = new FoamField({ sea: this.course.sea, time: SEA_TIME, noise: this.noise, edges: this.edges, width: 1536, height: 1208, movers: 8 }); this.live = liveWater(renderer, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, setting.openSea, this.foam, this.live); place(this.water.material, 'water'); await breathe();
-    if (!setting.openSea) { this.tiles = new SeaTiles(this.water.material, this.edges, !!this.live); scene.add(this.tiles.root); }
+    this.edges = await this.shore(); if (this.course.sea && setting.openSea) this.foam = new FoamField({ sea: this.course.sea, time: SEA_TIME, noise: this.noise, edges: this.edges, width: 1536, height: 1208, movers: 8 }); this.live = liveWater(renderer, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, setting.openSea, this.foam, this.live, far); place(this.water.material, 'water'); await breathe();
+    if (!setting.openSea) { this.tiles = new SeaTiles(this.water.material, this.edges, !!this.live, IS_WIDE ? REACH : undefined); scene.add(this.tiles.root); }
     else { const sea = this.around = new Mesh(disc(), this.water.material); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
     const pack = setting.openSea ? new Mesh() : new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); if (!setting.openSea) { place(pack.material as Material, 'ground'); pack.receiveShadow = pack.castShadow = true; scene.add(pack); this.slush(); await breathe(); await this.ridges(); }
     this.growlers(); await breathe();
-    this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth(), renderer, waves: this.water.waves }); scene.add(this.landscape.root); this.landscape.lamps?.light(renderer, scene);
+    this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth(), renderer, mountains: (range) => far?.stand() ?? mountains(range), waves: this.water.waves }); scene.add(this.landscape.root); this.landscape.lamps?.light(renderer, scene);
     this.still = new Still(this.course, this.light.sun, pack);
     // The mountains stand around everything, so the map around the player leaves them out.
-    const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });
-    this.still.add(scene.children.filter((o) => o !== this.dome && o !== this.around && o !== this.sun && o !== this.sun.target), far);
+    const around: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; around.push(o); } });
+    this.still.add(scene.children.filter((o) => o !== this.dome && o !== this.around && o !== this.sun && o !== this.sun.target), around);
     this.sun.shadow.shadowNode = new SunShadow(this.sun, this.still); this.own = scene.children.slice();
   }
 

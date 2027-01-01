@@ -8,6 +8,7 @@ import { NOW } from '../sky/light.ts';
 import { clouds } from '../tsl/clouds.ts';
 import { gravel } from '../tsl/gravel.ts';
 import { iceScattering } from './ice-scattering.ts';
+import { readWhere } from '../tsl/read-where.ts';
 import { snowFacets, snowResponse } from '../tsl/snow.ts';
 
 export { clouds };
@@ -16,6 +17,9 @@ type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; 
 
 /** Where the sun stands. The other games set it for theirs. */
 export const SUNWARD = NOW.sun as unknown as Node<'vec3'> & { value: Vector3 };
+
+/** A side of the surface with a smaller share than this is not looked up, but taken as plain. */
+const LITTLE = 0.005, PLAIN = [0.5, 0.5, 0.5, 0] as const;
 
 export interface Mine { snow: Float; glow: Float; rough: Float; scale: Float; deep: Vec3; light: Vec3 }
 
@@ -37,7 +41,8 @@ export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale,
   const dx = dFdx(world).toVar(), dy = dFdy(world).toVar();
   const seen = (map: Texture, by: Vec3) => {
     const p = world.mul(by).toVar(), x = dx.mul(by), y = dy.mul(by);
-    const a = (texture(map, first(p, 0.37)).grad(first(x), first(y)) as unknown as Vec4).toVar(), b = (texture(map, second(p, 0.71)).grad(second(x), second(y)) as unknown as Vec4).toVar();
+    // Most faces look nearly one way, and then only the picture from that side is read.
+    const a = readWhere(part.greaterThan(LITTLE), map, first(p, 0.37), PLAIN, [first(x), first(y)]), b = readWhere(part.lessThan(1 - LITTLE), map, second(p, 0.71), PLAIN, [second(x), second(y)]);
     const l = a.xy.mul(2).sub(1.004), m = b.xy.mul(2).sub(1.004);
     const slope = mix(select(noZ, vec3(m.x, 0, m.y), vec3(m.x, m.y, 0)) as unknown as Vec3, select(noX, vec3(l.x, 0, l.y), vec3(0, l.y, l.x)) as unknown as Vec3, part) as unknown as Vec3;
     const both = mix(b, a, part).toVar(); return { slope, cloud: both.z as Float, crack: both.w as Float };

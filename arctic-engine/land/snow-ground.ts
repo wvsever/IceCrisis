@@ -40,7 +40,7 @@ export class SnowGround {
       const row = (d: number) => vec3(point(i.sub(1) as unknown as Float, j.add(d) as unknown as Float), point(i, j.add(d) as unknown as Float), point(i.add(1) as unknown as Float, j.add(d) as unknown as Float)).toVar(), r0 = row(-1), r1 = row(0), r2 = row(1);
       const over = vec3(r0.dot(sx), r1.dot(sx), r2.dot(sx)).toVar(); return vec3(over.dot(sz), vec3(r0.dot(dx), r1.dot(dx), r2.dot(dx)).dot(sz).div(CELL), over.dot(dz).div(CELL));
     });
-    const slopes = varyingProperty('vec3', 'groundShape'), made = Fn(() => {
+    const slopes = varyingProperty('vec3', 'groundShape'), thick = varyingProperty('float', 'groundThick') as unknown as Float, made = Fn(() => {
       const mesh = positionGeometry, step = mesh.y, at = mesh.xz.add(middle).toVar(), d = at.sub(eye).abs(), away = max(d.x, d.y).toVar();
       // Towards the end of its ring every second point slides on to the one before it. There the ring has the points of the next one, so there is no gap and nothing jumps.
       const [[one, r0], [two, r1], [, r2]] = RINGS, ring = select(step.lessThan(one * 1.5), r0, select(step.lessThan(two * 1.5), r1, r2)), slide = smoothstep(0.68, 0.93, away.div(ring)).toVar(), odd = mod(mesh.xz.div(step).add(0.5).floor().add(512), 2);
@@ -50,10 +50,12 @@ export class SnowGround {
       const near = risen(tracks.read(f.xy as unknown as Vec2)).mul(f.z), afar = risen(texture(tracks.wide, p.div(wide)).level(step.div(tracks.farPoint).max(1).log2().add(slide)) as unknown as Vec4), gone = smoothstep(22, 32, away).oneMinus();
       const cloud = (k: 0 | 1) => texture(clouds(), at.mul(CLODS[k][1])).level(step.mul(CLODS[k][1] * 512).max(1).log2().add(slide)).z.sub(0.5).mul(CLODS[k][0] / 0.52);
       const h = g.x.add(mix(near, afar, smoothstep(5, 8.2, away)).mul(ice.oneMinus()).mul(gone)).add(cloud(0).mul(0.8).add(cloud(1).mul(0.62)).mul(wallAt(look.y as unknown as Float)).mul(ice.oneMinus()).mul(gone)).toVar(); if (land.frayed) h.addAssign(cloud(0).div(CLODS[0][0]).add(cloud(1).div(CLODS[1][0])).mul(land.frayed).mul(gone));
+      // Where the snow ends on paving, its surface goes on just above it, so that the last crumbs have something to lie on.
+      if (land.paved !== undefined) { const on = look.y.lessThan(0).and(h.greaterThan(land.paved - 0.2)); thick.assign(select(on, h.sub(land.paved), 1)); h.assign(select(on, max(h, float(land.paved + 0.016).add(away.mul(0.0004))), h)); }
       const border = p.div(wide).sub(0.5).abs(), sea = select(max(border.x, border.y).greaterThan(0.5), 2, 0);
       slopes.assign(vec3(g.y.negate(), 1, g.z.negate())); return vec3(at.x, h.sub(sea), at.y);
     });
-    const close = snowSurface(land, sun, lay, tracks, slopes as unknown as Vec3, 'Snow near by');
+    const close = snowSurface(land, sun, lay, tracks, slopes as unknown as Vec3, 'Snow near by', land.paved === undefined ? null : thick);
     place(close, 'ground'); close.positionNode = made() as unknown as typeof positionLocal;
     const fine = new Mesh(nearShape(CELL), close); fine.receiveShadow = true; fine.frustumCulled = false; fine.renderOrder = 1; this.root.add(fine);
   }

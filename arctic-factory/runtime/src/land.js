@@ -5,7 +5,7 @@ import { readContent } from './content.js';
 import { loadScenePackage } from './loader.js';
 import { chooseLevel, distanceToBox, summarizeLods } from './lod.js';
 import { createNoiseTexture } from './noise.js';
-import { SIMPLE_STRUCTURE, STRUCTURE_MATERIAL } from './structure.js';
+import { SIMPLE_STRUCTURE, STRUCTURE_MATERIAL, SURFACES } from './structure.js';
 
 /** Validate caller-owned lighting before allocating a package. No automatic exposure
  * calculation: the host scene owns its light units and photographic finish. */
@@ -39,6 +39,12 @@ export function applyStructureLighting(root, materials, options, { boundedShadow
   return { meshes, instances, shadowCasters, lampExposure };
 }
 
+/** Takes the triangles of snow out of a shape of a structure. All corners of a triangle have the same surface. */
+export function sweep(geometry) {
+  const mask = geometry.getAttribute('_afmask'), index = geometry.index, snow = SURFACES.findIndex(([name]) => name === 'snow'); if (!mask || !index) return;
+  const kept = []; for (let n = 0; n < index.count; n += 3) if (Math.round(mask.getW(index.getX(n)) * 255) !== snow) kept.push(index.getX(n), index.getX(n + 1), index.getX(n + 2));
+  geometry.setIndex(kept);
+}
 const LARGEST = 80; // metres: anything wider is land, not an object
 function still(mesh, matrix, casts) { mesh.matrixAutoUpdate = false; mesh.matrix.copy(matrix); mesh.receiveShadow = true; mesh.castShadow = casts; return mesh; }
 /** What stands still far away: land and the ice of land. */
@@ -52,14 +58,15 @@ const FLOATING = /\/(floe|raft|brash|growler|iceberg)_/;
  * eyes: places [x, y, z] where players look from; the nearest one decides the level of detail. `scale` > 1 makes everything coarser sooner.
  * pieces: ids of instances that the game wants to hide, show or copy. They are not merged with the rest; `pieces` of the result maps each id to its own group.
  * shadows: metres from the eyes within which objects such as houses, trees and fences cast shadows; 0 for none. Land never does.
- * far: gives land and its ice apart from the rest, as `far.fine` and `far.coarse`: the same places at the level of detail that `eyes` ask for and at the coarsest one. Neither is in `root`.
+ * far: true, or metres from the eyes beyond which it counts: gives land and its ice apart from the rest, as `far.fine` and `far.coarse`: the same places at the level of detail that `eyes` ask for and at the coarsest one. Neither is in `root`.
  * simple(node): whether this object is drawn with the cheap material for structures: one reading of a texture, without weather on it.
  * late(node): whether this object is drawn after the ground of the game, which hides most of it: then nothing of it is worked out in vain.
+ * swept(node): whether this object comes without the snow that lies on it, because the game lays its own there.
  * follow: metres are multiplied by this before a level is chosen, and objects with levels then change theirs along with the camera, and are only drawn where it looks: call `look(camera)` of the result before each picture. 0 for none. A function gives it for each object.
  * shade: with `follow`, the layer that only the camera of the shadows sees. Shadows then come from the second level of everything near, whatever the camera does.
  * Every byte is checked before use; anything missing, wrong or not DEV throws a PackageError.
  */
-export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]], scale = 1, anisotropy = 8, pieces = [], shadows, far = false, simple = () => false, late = () => false, follow = 0, shade = null, structures }) {
+export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]], scale = 1, anisotropy = 8, pieces = [], shadows, far = false, simple = () => false, late = () => false, swept = () => false, follow = 0, shade = null, structures }) {
   const policy = structureLighting(structures);
   const pkg = await loadScenePackage(base), offset = [-at[0], -at[1]];
   const owned = { textures: [], geometries: new Set(), materials: null }, root = new Group(), choices = [], uses = new Map(), left = [], apart = new Map(pieces.map(id => [id, null]));
@@ -78,10 +85,11 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
     const verified = new Set([STRUCTURE_MATERIAL, SIMPLE_STRUCTURE].map(name => owned.materials.get(name)).filter(Boolean));
     const castsFor = (material, bounded) => !verified.has(material) ? bounded
       : structures?.castShadows === false ? false : shadows === undefined ? policy.castShadows : bounded;
-    const move = new Matrix4().makeTranslation(offset[0], 0, offset[1]), box = new Box3(), part = new Box3(), matrix = new Matrix4();
+    const move = new Matrix4().makeTranslation(offset[0], 0, offset[1]), box = new Box3(), part = new Box3(), matrix = new Matrix4(), clean = new Set(), spread = new Map();
     for (const instance of pkg.scene.instances) {
       const levels = parts.get(instance.node);
       if (!levels) throw new Error(`Instance ${instance.id}: unknown node ${instance.node}`);
+      if (swept(instance.node) && !clean.has(levels)) { clean.add(levels); for (const { meshes } of levels.values()) for (const m of meshes) if (m.material.name === STRUCTURE_MATERIAL) sweep(m.geometry); }
       matrix.fromArray(instance.matrix).premultiply(move);
       box.makeEmpty();
       for (const { meshes } of levels.values()) for (const m of meshes) {
@@ -91,10 +99,10 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
       const kind = FLOATING.exec(instance.node)?.[1];
       if (kind && !keep(kind, (box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2, Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2)) { left.push(instance.id); continue; }
       const distance = scale * Math.min(...eyes.map(e => distanceToBox(e, box.min.toArray(), box.max.toArray())));
-      if (distant && [...levels.values()][0].meshes.every(m => FAR.test(m.material.name))) {
+      if (distant && distance > (far === true ? -1 : far * scale) && [...levels.values()][0].meshes.every(m => FAR.test(m.material.name))) {
         const last = Math.max(...levels.keys()), { lod } = chooseLevel(instance.lodPolicy, [...levels].map(([n, l]) => ({ lod: n, geometricErrorMetres: l.error * matrix.getMaxScaleOnAxis() })), { distance, verticalFovDegrees: 58, viewportHeight: 1080 });
         choices.push({ node: instance.node, lod });
-        for (const [to, level] of [[distant.fine, lod], [distant.coarse, last]]) for (const m of levels.get(level).meshes) to.add(still(new Mesh(m.geometry, m.material), new Matrix4().multiplyMatrices(matrix, m.matrixWorld), false));
+        for (const [to, level] of [[distant.fine, lod], [distant.coarse, last]]) for (const m of levels.get(level).meshes) { if (!spread.has(to)) spread.set(to, new Map()); const all = spread.get(to); if (!all.has(m)) all.set(m, []); all.get(m).push(new Matrix4().multiplyMatrices(matrix, m.matrixWorld)); }
         continue;
       }
       const cheap = simple(instance.node) && owned.materials.get(SIMPLE_STRUCTURE), look = source => (cheap && source.material.name === STRUCTURE_MATERIAL ? cheap : source.material);
@@ -119,6 +127,10 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
       }
     }
     for (const [id, piece] of apart) if (!piece) throw new Error(`The scene has no instance ${id}`);
+    for (const [to, all] of spread) for (const [{ geometry, material }, matrices] of all) {
+      if (matrices.length === 1) { to.add(still(new Mesh(geometry, material), matrices[0], false)); continue; }
+      const mesh = new InstancedMesh(geometry, material, matrices.length); matrices.forEach((m, i) => mesh.setMatrixAt(i, m)); to.add(mesh);
+    }
     for (const [source, both] of uses) both.forEach((matrices, casts) => {
       if (!matrices.length) return;
       const order = source.userData.late ? 5 : 0; if (matrices.length === 1) { const one = still(new Mesh(source.geometry, source.material), matrices[0], !!casts); one.renderOrder = order; root.add(one); return; }
@@ -151,6 +163,8 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
         if (changed) drawn.forEach((meshes, level) => { for (const mesh of meshes) { let n = 0; for (const o of all) if (o.shown && o.level === level) mesh.setMatrixAt(n++, matrix.multiplyMatrices(o.matrix, mesh.userData.own)); mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = true; } });
       }
     };
-    return { root, pieces: apart, dispose, far: distant || null, look: choose, glow: much => { for (const name of [STRUCTURE_MATERIAL, SIMPLE_STRUCTURE]) { const e = owned.materials.get(name)?.userData.exposure; if (e) e.value = much; } }, receipt: { ...pkg.receipt, at, lods: summarizeLods(choices), leftOut: left.length, structures: structureReport } };
+    /** Once the far land is painted nothing draws with these any more, unless something nearer came along. */
+    const painted = () => { if (!distant || root.children.length) return; for (const m of owned.materials.values()) m.dispose(); for (const t of owned.textures) { t.dispose(); t.image?.close?.(); } owned.textures.length = 0; };
+    return { root, pieces: apart, dispose, painted, far: distant || null, look: choose, glow: much => { for (const name of [STRUCTURE_MATERIAL, SIMPLE_STRUCTURE]) { const e = owned.materials.get(name)?.userData.exposure; if (e) e.value = much; } }, receipt: { ...pkg.receipt, at, lods: summarizeLods(choices), leftOut: left.length, structures: structureReport } };
   } catch (e) { dispose(); throw e; }
 }

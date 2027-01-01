@@ -13,6 +13,7 @@ import { cook } from './nature-cook';
 import { Live } from './nature-live';
 import { Mirrors } from './nature-mirror';
 import { chance } from './nature-relief';
+import { FarFjord, type Fjord } from './nature-fjord';
 import { Horizon } from './nature-horizon';
 import { mist, Sky } from './nature-sky';
 import { pile, plate, rough, surface, wornBox, type Spot } from './terrain';
@@ -20,6 +21,8 @@ import { abs, Fn, positionWorld, smoothstep, vec4, type N } from './tsl';
 
 const { damp, lerp, clamp } = MathUtils;
 /** Low from the side, so that every ridge throws a shadow. In the hall it comes down through the hole in the roof, onto the altar. */
+/** Where the sun or the moon stands when a level begins. */
+export const lightOfLevel = (level: number) => (level === 1 ? SUN : MOON);
 const SUN = new Vector3(-0.66, 0.6, -0.46).normalize(), HALL_SUN = new Vector3(-0.1, 1, -0.16).normalize(), CRATER_SUN = new Vector3(-0.56, 0.74, -0.38).normalize(), MOON = new Vector3(-0.72, 0.52, -0.5).normalize();
 /** Fog colour and thickness by region, and how much light comes from all around. */
 interface Mood { fog: number; thick: number; sky: number; all: number; /** Colour of the light from above and from below, where it is not that of the open sky: inside the ship walls and lamps throw it back. */ round?: [number, number] }
@@ -51,7 +54,7 @@ export class Nature {
   /** Ice that has been pushed up into heaps. */
   private readonly pressed: Material | undefined;
   private readonly drift: Drift;
-  private readonly horizon: Horizon;
+  private readonly horizon: Horizon | FarFjord;
   private readonly shine: (show: number) => void;
   private readonly haze = new Color(0xa9bac6);
   /** 0 to 1: daylight around her. */
@@ -61,11 +64,11 @@ export class Nature {
   /** 0 to 1: how dark the sky is, with northern lights. */
   night = 0;
 
-  constructor(private readonly stage: Stage, renderer: WebGPURenderer) {
+  constructor(private readonly stage: Stage, renderer: WebGPURenderer, far: Fjord | null) {
     const { noise, scene, first, models: { photos } } = stage, { level } = stage.game;
     scene.fog = this.fog; scene.fogNode = mist(this.fog); this.night = first ? 0 : 0.82; this.toSun = (first ? SUN : MOON).clone(); SUNWARD.value = this.toSun;
     cook(renderer); cookCoat(renderer, stage.models.bear.scene); SMALL.length = 0;
-    this.sky = new Sky(noise, this.toSun, this.night, renderer, scene); this.dust = new Dust(stage); this.horizon = new Horizon(scene, noise, first ? 62 : 74);
+    this.sky = new Sky(noise, this.toSun, this.night, renderer, scene); this.dust = new Dust(stage); this.horizon = far ? new FarFjord(scene, far) : new Horizon(scene, noise, first ? 62 : 74);
 
 
     this.ice = iceMaterial(noise, { snow: 0, deep: 0x4f98b8, light: 0xcadde5, glow: 0.05, wet: 0.5, own: true, size: 0.4, dust: 0, clear: 1 }, photos);

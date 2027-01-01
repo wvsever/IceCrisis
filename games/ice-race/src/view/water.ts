@@ -7,6 +7,7 @@ import {
 import { NOW } from '../../../../arctic-engine/sky/light.ts';
 import type { Live } from './live.ts';
 import { reflections } from './mirror.ts';
+import type { FarLand } from './far-land.ts';
 import { SQUARES, tilePlace } from './sea-tiles.ts';
 import type { Sea } from '../../../../arctic-engine/sim/sea.ts';
 import { SUN } from '../../../../arctic-engine/picture/film.ts';
@@ -37,7 +38,7 @@ let waves: Texture | undefined;
 export const wavesOnce = () => waves ??= waveTexture();
 
 /** Open water: wind waves that mirror the sky over a dark, cold body. Near ice it is clear and turquoise, with froth that laps at the edge and thin new ice. */
-export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea = false, field?: FoamField | null, live?: Live | null): { material: MeshStandardNodeMaterial; time: { value: number }; waves(p: Vec2): Node<'vec3'> } {
+export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea = false, field?: FoamField | null, live?: Live | null, far?: FarLand | null): { material: MeshStandardNodeMaterial; time: { value: number }; waves(p: Vec2): Node<'vec3'> } {
   const m = new MeshStandardNodeMaterial({ color: 0x0a2a31, roughness: 0.15, metalness: 0 }), time = uniform(0), picture = wavesOnce();
   mirrorsLikeWater(m);
   /** Metres to all ice (x), to the banks (y) and to what stands in the water (z), and how open the water is (w). Read first, chosen afterwards: WGSL forbids most reads inside a branch. The map has one level only, and a vertex shader must name it. */
@@ -115,6 +116,8 @@ export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea =
     // Waves too small to see smear it, much more upwards than sideways.
     const spread = sqrt(lost.mul(0.5).add(0.0004)).toVar(), smear = spread.mul(reach).mul(cameraProjectionMatrix.mul(vec4(0, 1, 0, 0)).y).div(max(deep, 1)).mul(1.6).clamp(0.009, 0.16).toVar();
     const image = reflections.at(there, vec2(smear.mul(0.32), smear)).toVar();
+    // Behind all that lies the land of a development build, too far away to shift as the eye moves.
+    if (far) image.addAssign(far.mirrored(ray, spread).mul(image.a.oneMinus()));
     const share = mirrorShare(cosine, spread);
     mirror.assign(vec4(image.rgb.mul(share), image.a).mul(foam.oneMinus()));
     c.assign(mix(c, vec3(0.74, 0.81, 0.85).mul(lace.mul(0.3).add(0.76)), foam)); body.assign(c.mul(vec3(0.3, 0.35, 0.42)).mul(image.a));

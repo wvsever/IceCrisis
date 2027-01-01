@@ -21,12 +21,13 @@ export interface LandscapeOptions {
   /** Optional lighting for Factory structures. An explicit shadows distance limits structure casters too. */ structures?: StructureLighting;
   /** Objects by name that the game wants to hide, show or copy; each comes as its own group in `pieces`. */ pieces?: readonly string[];
   /** Metres from the eyes within which objects cast shadows; none without it. */ shadows?: number;
-  /** Gives land and its ice apart, in fine and in few triangles, for a `Backdrop`. */ far?: boolean; /** Whether an object by this name gets the cheap material. */ simple?: (node: string) => boolean;
+  /** Gives land and its ice apart, in fine and in few triangles, for a `Backdrop`; a number only takes what lies more than so many metres from the eyes. */ far?: boolean | number; /** Whether an object by this name gets the cheap material. */ simple?: (node: string) => boolean;
   /** Whether an object by this name is drawn after the ground of the game, because that hides most of it. */ late?: (node: string) => boolean;
+  /** Whether an object by this name comes without the snow that lies on it, because the game lays its own there. */ swept?: (node: string) => boolean;
   /** Objects change their level of detail along with the camera, as if it stood this many times as far away, and are left out behind it. */ follow?: number | ((node: string) => number);
   /** With `follow`: a layer that only the camera of the shadows sees. Shadows then come from a simpler shape of everything near. */ shade?: number;
 }
-export interface Landscape { root: Group; /** The objects that were asked for by name, already in `root`. */ pieces?: ReadonlyMap<string, Group>; /** Land that is not in `root`, if it was asked for. */ far?: { fine: Group; coarse: Group } | null; /** Before each picture, with `follow`. */ look?(camera: Camera): void; /** How bright lamps behind windows are, as a share of candelas; dark without it. */ glow?(much: number): void; dispose(): void; /** What was opened, for the record of a build. */ receipt: { scene: { sceneId: string; revision: string }; lods: unknown; leftOut: number; structures?: StructureReceipt } }
+export interface Landscape { root: Group; /** The objects that were asked for by name, already in `root`. */ pieces?: ReadonlyMap<string, Group>; /** Land that is not in `root`, if it was asked for. */ far?: { fine: Group; coarse: Group } | null; /** Far land has been drawn for good: lets go of the materials and pictures, if nothing else needs them. */ painted?(): void; /** Before each picture, with `follow`. */ look?(camera: Camera): void; /** How bright lamps behind windows are, as a share of candelas; dark without it. */ glow?(much: number): void; dispose(): void; /** What was opened, for the record of a build. */ receipt: { scene: { sceneId: string; revision: string }; lods: unknown; leftOut: number; structures?: StructureReceipt } }
 /** Reads the package in the folder `base`. Whoever makes the package provides this function; the game passes it in. */
 export type OpenLandscape = (base: string, options: LandscapeOptions) => Promise<Landscape>;
 

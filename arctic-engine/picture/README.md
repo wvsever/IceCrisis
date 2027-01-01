@@ -20,14 +20,21 @@ drawScene(graphics.renderer, scene, camera); // with the last pass if this rende
 - **Timing.** With `apart` each part has a compute pass with its name in the label: `computeGroup_Contact`, `computeGroup_Rays`, `computeGroup_Glare`, `computeGroup_Fog`, `computeGroup_Air`, `computeGroup_Eye`. The games take `?debug&apart`, and `?debug&contact=0` and so on to leave a part out. Rays share the pass of contact when both are on.
 - `dispose` gives back its memory and leaves the renderer as it was.
 
-## To be timed
+## What it costs
 
-Once, after the refactoring, on a real graphics card at 1920 x 1080, with the timer of `debug/`. The [pictures and numbers from before](https://github.com/wvsever/IceCrisis/issues/941) are for Last Bear Standing.
+Milliseconds of a picture at 1920 x 1080 on a laptop with Intel Arc graphics (xe-lpg), 1 January 2027. The [pictures and numbers from before](https://github.com/wvsever/IceCrisis/issues/941) are for Last Bear Standing.
 
-- Each part by name (`?debug&apart`) in Ice Race, Last Bear Standing, Arctic Rescue: contact with rays, glare, fog (Icebreaker Passage), and the last drawing on the screen.
-- The scene itself with and without the pass (`?debug&picture=0`): drawing into half floats costs too.
-- What half floats cost: `?debug&fine` draws into them again. Without it a scene on the curve of the film has 8 bits for each colour, and `withoutSteps` in `picture.ts` hides the steps under fine noise.
-- Last Ice in the hall and the hold: air, eye, glare and edges, against its own steps from before (commit `6abb5c78`).
+| Arctic Rescue, commit `30c68a88` | Calm play | Storm |
+| --- | --- | --- |
+| Whole picture | 16.4 | 27.2 |
+| The last pass as a whole (`?debug&picture=0`) | 2.6 | 3.0 |
+| of which contact with rays | 1.6 | 2.0 |
+| of which glare | 0.3 | 0.4 |
+| Half floats in place of 8 bits a colour (`?debug&fine`) | 2.2 more | 4.5 more |
+
+In Ice Race (`316815dd`, `?debug&apart`): distance 1.2, glare 0.24, last drawing 0.7, scene 10. Without `fine` a scene on the curve of the film has 8 bits for each colour, and `withoutSteps` in `picture.ts` hides the steps under fine noise.
+
+**Not timed yet:** fog in Icebreaker Passage, and Last Ice in the hall and the hold against its own steps from before (commit `6abb5c78`).
 
 ## What is left in Last Ice
 
@@ -48,3 +55,9 @@ Next increments: depth/coverage rejection and neighborhood clipping in linear HD
 [`opaque-gtao.ts`](opaque-gtao.ts) reuses the AR-08 depth/normal pass and Three.js GTAO lighting context. The caller disposes consuming pipelines before the graph. Use only on actual native WebGPU; WebGL 2 remains unchanged. Full-resolution, no temporal jitter. Both depth/normal and lit passes exclude transparent draws; gameplay consumers must preserve opaque depth for transparent compositing and exclude mirrors and unsupported materials before activation. It is not a second final-picture pass or radiance transport solver. The existing AR-08 native browser witness exercises the shared graph, including direct-only and transparent-geometry negative controls. No gameplay or GPU-performance claim follows from the synthetic witness.
 
 [`gtao-frame.ts`](gtao-frame.ts) is the opt-in frame integration: generate a standalone visibility texture, then draw into the caller's existing HDR target, with ordinary opaque/transparent depth ordering. Only opaque, depth-writing standard/physical materials without cutouts or custom masks participate; the renderer context and material visibility are restored in finally blocks. The caller draws reflections first. Native GTAO cost is included in the existing scene timing; separate timings and physical GPU cost remain unmeasured. No TAA or SSGI yet.
+
+## Screen-space reflection intersection (PRG-04.03, DEV)
+
+[`screen-reflection.ts`](screen-reflection.ts) provides a TSL geometric intersection for the picture pipeline. A view-space reflected ray is projected with the exact native projection; the caller provides resolved opaque view-depth in metres (zero for clear/invalid pixels). It requires a front-to-back crossing, refines it four times, rejects excessive depth separation and out-of-frustum samples, and fades confidence with edge distance, ray range and receiver roughness. At most 65 coarse depth reads and five refinement/confirmation reads; early exit on the first bracketed crossing. No allocation, capture, readback or renderer change. The shader comparison fixture uses analytic depth to test hits, sky misses and roughness; the settings tests reject unbounded work.
+
+This is not yet a live SSR pass. A scene must explicitly supply the eligible receiver normal/roughness and bias, resolved opaque depth, linear radiance and a non-recursive composition before enabling it. The existing picture alpha is sky-light share in film mode, not a reflection mask. Do not treat depth-derived normals as valid for every material or add reflected beauty colour on top of existing specular light. PRG-03/13 retain ownership of indirect lighting and temporal validity; water retains its planar/coarse fallback. WebGL 2 remains unchanged in gameplay. Native and compatibility shader fixtures, runtime startup and hardware performance are not verified in this change's execution environment.

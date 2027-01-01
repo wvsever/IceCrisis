@@ -39,3 +39,5 @@ export const miePhase = (mu: number, g: number) => (1 - g * g) / (4 * Math.PI * 
 /** Calibrated angular weights; compare against the original phase formulas rather than GPU node expressions. */
 export const forwardScatter = (mu: number, g: number) => clamp((miePhase(min(1, max(-1, mu)), g) - miePhase(0, g)) / (miePhase(1, g) - miePhase(0, g)));
 export const skyScatter = (mu: number, elevation: number) => mix(forwardScatter(mu, 0.65), rayleighPhase(min(1, max(-1, mu))) / rayleighPhase(1), clamp(elevation) * 0.18);
+
+export const cloudSegment = (density: number, metres: number) => -Math.expm1(-0.002 * max(density, 0) * max(metres, 0));

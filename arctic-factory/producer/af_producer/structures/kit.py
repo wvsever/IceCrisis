@@ -33,6 +33,7 @@ class Part:
     snow: float = 1.0               # how much settled snow the part carries
     material: str = MATERIAL        # or "af-rock" for ground, which then blends with the landscape, or "af-glacial-ice"
     rests: bool = False             # lies on the surface; everything else reaches at least 0.8 m into the ground or water
+    dry: bool = False               # a "water" part whose top the sea never reaches: snow settles on it and it weathers as on land
 
 
 def _v(p):
@@ -105,8 +106,8 @@ class Kit:
                 setattr(self, n, v)
 
     # ---- raw geometry ----------------------------------------------------------------------------------------------
-    def add(self, p, tri, n, uv, surface, tint=(1, 1, 1), wear=.2):
-        """Triangles counter-clockwise seen from outside. `uv` in metres."""
+    def add(self, p, tri, n, uv, surface, tint=(1, 1, 1), wear=.2, snow=None):
+        """Triangles counter-clockwise seen from outside. `uv` in metres. `snow`: the snow that lies on each point, instead of `self.snow`."""
         p, n = np.asarray(p, np.float64), np.asarray(n, np.float64)
         tri = np.asarray(tri, np.int64).reshape(-1, 3)
         a = self.m[:3, :3]
@@ -125,7 +126,7 @@ class Kit:
         if surface == "snow":
             uv = _even(q[used], uv, tri.reshape(-1, 3))
         self.chunks.append((q[used], unit(n[used]), uv / TILE[surface],
-                            t, np.full(len(used), INDEX[surface]), np.full(len(used), self.snow), tri.reshape(-1, 3)))
+                            t, np.full(len(used), INDEX[surface]), np.full(len(used), self.snow) if snow is None else np.asarray(snow, np.float64)[used], tri.reshape(-1, 3)))
 
     def panel(self, a, b, d, surface, tint=(1, 1, 1), wear=.2, holes=(), along=None, cell=None):
         """Rectangle or parallelogram from corner `a`, along a->b and a->d; the outside sees a, b, then up to d.
@@ -361,7 +362,7 @@ class Kit:
         tri = np.concatenate([c[6] + s for c, s in zip(self.chunks, size)])
         cloud = _samples(p, tri, quality[1])
         around, above = occlusion(p, n, cloud, quality[0])
-        mask = np.zeros((len(p), 4)); land = part.kind == "land"
+        mask = np.zeros((len(p), 4)); land = part.kind == "land" or part.dry
         flat = np.clip((n[:, 1] - .45) / .3, 0, 1); plain = (surface != INDEX["glass"]) & (surface != INDEX["ice"])
         mask[:, 0] = np.where(surface == INDEX["snow"], 1, flat * np.clip(above * 1.5 - .3, 0, 1) * snow * part.snow) * plain
         mask[:, 1] = around
@@ -523,13 +524,15 @@ def occlusion(p, n, cloud, directions):
     d = np.stack([r * np.cos(g), y, r * np.sin(g)], 1)       # down to a little below the horizon
     open_, weight, sky, skyweight = (np.zeros(len(p)) for _ in range(4))
     for q in d:
-        u, w, _ = _basis(q); base = np.stack([u, w], 1); low = (s @ base).min(0) - 2 * cell
-        size = np.ceil(((s @ base).max(0) - low) / cell).astype(int) + 3
-        def index(x):
-            j = np.floor((x @ base - low) / cell).astype(np.int64)
-            return np.clip(j[:, 0], 0, size[0] - 1) * size[1] + np.clip(j[:, 1], 0, size[1] - 1)
-        depth = np.full(size[0] * size[1], -np.inf); np.maximum.at(depth, index(s), s @ q)
-        free = depth[index(v)] <= v @ q + cell * 1.5
+        u, w, _ = _basis(q); base = np.stack([u, w], 1); x = s @ base
+        low = np.array([x[:, 0].min(), x[:, 1].min()]) - 2 * cell        # by column: several times faster than min(0)
+        size = np.ceil((np.array([x[:, 0].max(), x[:, 1].max()]) - low) / cell).astype(int) + 3
+        depth = np.full(size[0] * size[1], -np.inf); height = s @ q
+        for i in range(0, len(s), 16384):                        # in blocks that stay in the processor's cache
+            j = ((x[i:i + 16384] - low) / cell).astype(np.int64)  # samples lie inside the map: nothing to clip or to floor
+            np.maximum.at(depth, j[:, 0] * size[1] + j[:, 1], height[i:i + 16384])
+        j = np.floor((v @ base - low) / cell).astype(np.int64)
+        free = depth[np.clip(j[:, 0], 0, size[0] - 1) * size[1] + np.clip(j[:, 1], 0, size[1] - 1)] <= v @ q + cell * 1.5
         w = np.maximum(n @ q, 0); open_ += w * free; weight += w
         if q[1] > .75:
             sky += free; skyweight += 1

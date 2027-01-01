@@ -1,5 +1,6 @@
 import type { DepthTexture, LightShadow } from 'three';
 import type { Node } from 'three/webgpu';
+import { discPlaces } from '../gpu/shadow-filter.ts';
 import { float, Fn, If, ivec2, reference, renderGroup, texture, textureLoad, vec2, vec4 } from 'three/tsl';
 
 /** Materials with this mark in `userData` get a shadow that is sharp where something stands on them and softer further away. */
@@ -14,12 +15,6 @@ export const sunDepthMetres = ({ camera }: LightShadow) => (camera as { far?: nu
  */
 export const EDGE = { least: 0.2, perMetre: 0.85, most: 2.2 } as const;
 export const edgeShare = (metres: number) => Math.min(EDGE.most, Math.max(EDGE.least, metres * EDGE.perMetre));
-
-/** Places spread evenly over a disc of radius 1, always the same ones: turned for every pixel, they would show as a grid of dots. */
-export const discPlaces = (count: number): readonly (readonly [number, number])[] => Array.from({ length: count }, (_, i) => {
-  const r = Math.sqrt((i + 0.5) / count), a = i * Math.PI * (3 - Math.sqrt(5));
-  return [r * Math.cos(a), r * Math.sin(a)];
-});
 
 type Inputs = { depthTexture: DepthTexture; shadowCoord: Node<'vec3'>; shadow: LightShadow };
 type Compared = { gather(): Compared; compare(depth: Node<'float'>): unknown };
