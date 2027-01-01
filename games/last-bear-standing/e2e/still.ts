@@ -43,11 +43,19 @@ const CASES: Record<string, Case> = {
 const chosen = CASES[query.get('case') ?? 'start']!;
 
 async function show() {
+  const startedAt = performance.now(), phases = { graphicsMs: 0, modelsMs: 0, sceneryMs: 0, simulationSubmitMs: 0, precompileMs: 0, framesMs: 0, totalMs: 0, compilation: 'eager' as 'eager' | 'on-demand' };
+  let phaseAt = startedAt;
+  const smokeOnDemand = query.get('smokeOnDemand') === '1';
+  if (smokeOnDemand && (query.get('case') !== 'start' || query.get('backend') !== 'webgpu' || query.get('frames') !== '2' || query.has('without'))) throw new Error('Invalid on-demand smoke inputs');
   // The last pass, as the game has it; a part of it is left out before the graphics start.
   const left = query.get('without') ?? '', passParts = partsWithout((p) => p === left);
-  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested, '', left === 'picture' ? {} : { smooth: false, opened: (r) => { openPicture(r, { parts: passParts }); } }), models = await loadModels(FILES), hours = { golden: GOLDEN, dusk: DUSK, night: NIGHT } as const, hour = hours[query.get('light') as keyof typeof hours], stage = new Stage(graphics.renderer, sun, { night: !!hour });
+  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested, '', left === 'picture' ? {} : { smooth: false, opened: (r) => { openPicture(r, { parts: passParts }); } });
+  phases.graphicsMs = performance.now() - phaseAt; phaseAt = performance.now();
+  const models = await loadModels(FILES); phases.modelsMs = performance.now() - phaseAt; phaseAt = performance.now();
+  const hours = { golden: GOLDEN, dusk: DUSK, night: NIGHT } as const, hour = hours[query.get('light') as keyof typeof hours], stage = new Stage(graphics.renderer, sun, { night: !!hour });
   if (hour) { stage.become(hour, 1); const s = stage as unknown as { gone: number; takes: number }; s.gone = Number(query.get('gone') ?? 1); s.takes = Infinity; }
   const { furnish } = await import('../src/view/scenery.ts'); const started = performance.now(); await furnish(stage, models); const furnished = performance.now() - started;
+  phases.sceneryMs = performance.now() - phaseAt; phaseAt = performance.now();
   const s = newSurvival(SEED, 8), bots = s.bears.map((_, n) => newBot(SEED, n)), run = () => step(s, bots.map((b, n) => think(b, s, n)));
   // The bears are seen from some time before, as water, snow and footprints stay with them.
   const views = s.bears.map(() => new BearView(models.bear, SIZE, true)); views.forEach((v) => stage.scene.add(v.root));
@@ -79,11 +87,18 @@ async function show() {
     pixels: () => graphics.renderer.setSize(innerWidth / 2, innerHeight / 2, false), nothing: () => { for (const o of stage.scene.children) if (o instanceof Mesh || o === stage.scenery || o === stage.ice.root || o === stage.tracks.root) hide(o); views.forEach((v) => hide(v.root)); hide(stage.snow.root); reflections.render = inner.water.shore.draw = () => {}; },
   };
   if (without) { if (!parts[without]) throw new Error(`No part ${without}`); stage.render(camera); parts[without](); }
-  await graphics.renderer.compileAsync(stage.scene, camera); const own: number[] = [], times: number[] = [];
+  phases.simulationSubmitMs = performance.now() - phaseAt; phaseAt = performance.now();
+  // Smoke uses the normal render path's on-demand compilation. Full captures
+  // and independent performance measurements retain eager compilation.
+  if (smokeOnDemand) phases.compilation = 'on-demand';
+  else await graphics.renderer.compileAsync(stage.scene, camera);
+  phases.precompileMs = performance.now() - phaseAt; phaseAt = performance.now();
+  const own: number[] = [], times: number[] = [];
   // Each picture is waited for, so the time is what the processor and the graphics card need together. The first ones make programs ready and do not count.
   let cost = { calls: 0, triangles: 0 }; const count = Number(query.get('frames') ?? 3), device = (graphics.renderer.backend as { device?: GPUDevice }).device;
   for (let n = 0; n < count; n++) { await new Promise(requestAnimationFrame); if (count > 20) stage.update(now + n / RATE, 1 / RATE, camera, focus, storm(), 1); const t = performance.now(); draw(); if (count <= 20 || n >= 20) own.push(performance.now() - t); const { drawCalls, triangles } = graphics.renderer.info.render; cost = { calls: drawCalls, triangles }; await device?.queue.onSubmittedWorkDone(); if (count <= 20 || n >= 20) times.push(performance.now() - t); }
+  phases.framesMs = performance.now() - phaseAt; phases.totalMs = performance.now() - startedAt;
   own.sort((x, y) => x - y); times.sort((x, y) => x - y); const part = (p: number) => Math.round(times[Math.floor((times.length - 1) * p)]! * 100) / 100;
-  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, furnished, ...cost, ms: { median: part(0.5), p95: part(0.95), /** Of that, the time the program itself needs before the graphics card has it all. */ own: Math.round(own[Math.floor(own.length / 2)]! * 100) / 100, pictures: times.length } } });
+  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, furnished, phases, ...cost, ms: { median: part(0.5), p95: part(0.95), /** Of that, the time the program itself needs before the graphics card has it all. */ own: Math.round(own[Math.floor(own.length / 2)]! * 100) / 100, pictures: times.length } } });
 }
 show().catch((e: unknown) => { console.error(e); Object.assign(window, { still: { failure: String(e) } }); });

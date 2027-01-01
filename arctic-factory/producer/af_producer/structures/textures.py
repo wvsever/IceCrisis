@@ -31,6 +31,9 @@ RANGES = {
     "masonry": ("Mortared rubble, stones of 20 to 50 cm.", (.04, .80), (.72, .97)),
     "metal": ("Galvanised steel with weathered spangle; the colour is its reflectance.", (.15, .80), (.30, .80)),
     "moulded": ("Smooth plastic, glass fibre, rubber or cloth.", (.45, .90), (.35, .75)),
+    "brick": ("Facing brick of 21 by 5.5 cm in stretcher bond, a light grey that the tint colours.", (.12, .85), (.60, .96)),
+    "solar": ("Solar cells of 17 cm under glass.", (.02, .40), (.08, .40)),
+    "foliage": ("Needles and leaf edges, a grey that the tint colours.", (.06, .75), (.55, .92)),
 }
 
 

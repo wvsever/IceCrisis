@@ -7,7 +7,7 @@ import numpy as np
 from af_producer.glb import read_glb, validate, write_glb
 from af_producer.mesh import edge_use, signed_volume
 from af_producer.structures import build as b
-from af_producer.structures.assets import HOUSES, MODULES, PLATFORMS, PROPS, SHIPS, YARD, parts_of
+from af_producer.structures.assets import HOUSES, ITEMS, MODULES, PLATFORMS, PROPS, SHIPS, YARD, parts_of
 from af_producer.structures.kit import Kit, Part, _ears
 from af_producer.structures.surfaces import INDEX, SURFACES
 from af_producer.structures.textures import ASSET_ID, write_library
@@ -75,15 +75,18 @@ class KitTest(unittest.TestCase):
         self.assertRegex(validate([again])[0], "belong together")
 
 
+DRAWN = tuple(asset for asset in MODULES if asset not in ITEMS)  # test_items builds the others
+
+
 class AssetTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         scratch = tempfile.TemporaryDirectory(); cls.addClassCleanup(scratch.cleanup)
         cls.root = Path(scratch.name)
-        cls.info = b.build("fixture", out=str(cls.root / "a"))
+        cls.info = b.build("fixture", out=str(cls.root / "a"), assets=(*DRAWN, YARD))
 
     def test_every_part_has_three_shrinking_levels_and_measured_errors(self):
-        for asset in MODULES:
+        for asset in DRAWN:
             self.assertEqual([p["part"] for p in self.info[asset]["parts"]], sorted(p.name for p in parts_of(asset)))
             for part in self.info[asset]["parts"]:
                 with self.subTest(part["part"]):
@@ -94,7 +97,7 @@ class AssetTest(unittest.TestCase):
     def test_parts_reach_below_ground_or_water(self):
         """Terrain is uneven and the sea has no hull-shaped hole, so nothing may end at Y = 0."""
         surface_only = {"snowmobile_sled", "crates_pile", "boat_ashore", "container_red", "container_blue", "container_white", "container_stack"}
-        for asset in MODULES:
+        for asset in DRAWN:
             for part in self.info[asset]["parts"]:
                 if part["part"] not in surface_only:
                     self.assertLess(part["bounds"][0][1], -.8, part["part"])
@@ -108,7 +111,7 @@ class AssetTest(unittest.TestCase):
             for k in range(3):
                 name = f"{asset}/{stem}-lod{k}.glb"
                 self.assertEqual((self.root / "b" / name).read_bytes(), (self.root / "c" / name).read_bytes(), name)
-        for asset in (*MODULES, YARD):
+        for asset in (*DRAWN, YARD):
             for k in range(3):
                 meshes = read_glb(str(self.root / "a" / asset / f"{asset.split('-')[1].lower()}-lod{k}.glb"))
                 self.assertEqual(validate(meshes), [])

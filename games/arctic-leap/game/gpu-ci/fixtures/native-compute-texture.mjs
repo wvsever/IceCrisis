@@ -39,6 +39,31 @@ export async function storageTextureWitness(c, device) {
     result={values,order:plan.order,textureBytes:allocated.resourceAccounting.ownedTextureBytes,
       textures:allocated.resourceAccounting.ownedTextures,allocatedDelta:allocated.reservedBytes-baseline.reservedBytes,
       submissions:c.snapshot().submissions-baseline.submissions};
+    const transientSpec={width:2,height:2,format:'r32uint',
+      usage:GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.TEXTURE_BINDING};
+    const poolBaseline=c.snapshot();
+    let first, reused=false;
+    for(let i=0;i<2;i++) c.submitTransientTextures('pooled texture '+i,[transientSpec],(encoder,textures)=>{
+      const texture=textures[0];
+      if(i===0) first=texture; else reused=texture===first;
+      const pooledView=texture.createView();
+      const a=device.createBindGroup({layout:writer.pipeline.getBindGroupLayout(0),entries:[{binding:0,resource:pooledView}]});
+      const b=device.createBindGroup({layout:reader.pipeline.getBindGroupLayout(0),entries:[
+        {binding:0,resource:pooledView},{binding:1,resource:{buffer:output}}]});
+      let pass=encoder.beginComputePass();step(writer.pipeline,a)(pass);pass.end();
+      pass=encoder.beginComputePass();step(reader.pipeline,b)(pass);pass.end();
+      if(i===1)c.copy(encoder,output,read,16);
+    });
+    // The identity comparison above is witness-only; never reuse an escaped handle.
+    first=undefined;
+    await read.mapAsync(GPUMapMode.READ);
+    let pooledValues;
+    try {pooledValues=Array.from(new Uint32Array(read.getMappedRange()));} finally {read.unmap();}
+    const pooled=c.snapshot();
+    c.trimTransientTextures();
+    result.pool={reused,values:pooledValues,submissions:pooled.submissions-poolBaseline.submissions,
+      reservedDelta:pooled.reservedBytes-poolBaseline.reservedBytes,report:pooled.transientTextures,
+      trimmedDelta:c.snapshot().reservedBytes-poolBaseline.reservedBytes};
   } finally {for(const id of ids.reverse()) c.release(id);}
   const released=c.snapshot();
   return {...result,releasedDelta:released.reservedBytes-baseline.reservedBytes,

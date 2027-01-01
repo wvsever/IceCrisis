@@ -31,7 +31,8 @@ class Part:
     kind: str                       # "land" or "water"
     make: Callable                  # make(kit)
     snow: float = 1.0               # how much settled snow the part carries
-    material: str = MATERIAL        # or "af-rock" for ground, which then blends with the landscape
+    material: str = MATERIAL        # or "af-rock" for ground, which then blends with the landscape, or "af-glacial-ice"
+    rests: bool = False             # lies on the surface; everything else reaches at least 0.8 m into the ground or water
 
 
 def _v(p):
@@ -366,6 +367,8 @@ class Kit:
         mask[:, 1] = around
         mask[:, 2] = 0 if land else np.clip((1.1 - p[:, 1]) / .9, 0, 1)
         if part.material != MATERIAL:
+            if part.material == "af-glacial-ice":
+                mask[:, 3] = tint[:, 3]                          # how far light goes into it; `wear` of what was drawn
             return Mesh(p, n, uv, tri, part.material, (np.clip(mask, 0, 1) * 255 + .5).astype(np.uint8))
         # Upright faces hold no snow and need no wetness as such, so there R and B carry the causes of weathering instead.
         # Both are lengths, which interpolate exactly over a large face; the shader decodes them at the vertices.
