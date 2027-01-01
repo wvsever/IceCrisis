@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-e93048a0-70bc-4dc0-a7a2-cd3b2c3406ab",
+  "sessionId": "afr06-vegetation-baseline-20270102",
+  "operation": "landscape.capture",
+  "baseCommit": "01e98b0d3157df5b2ad52fc6856b3cc368484f9c",
+  "createdAt": "2027-01-01T23:14:00Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-006",
+    "camera": "office-yard",
+    "lighting": "neutral-overcast",
+    "backend": "webgpu"
+  }
+}
