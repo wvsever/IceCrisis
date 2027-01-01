@@ -609,13 +609,20 @@
       "source": "3d-factory/manifest.json",
       "revisions": [
         {
-          "revision": "35cc384166c0a2d418c2b56ad70aecc1e88f3cccab71a73b532230761515c5ed",
+          "revision": "63ba08c5dc02980e547c188b178ccbca7193adf9869ef106fd374a27b7e62a20",
           "stage": "DEV",
           "ownerApproved": false,
           "licence": "Proprietary - IceCrisis project",
-          "source": "3d-factory/development/assets/arctic-pickup/35cc384166c0a2d418c2b56ad70aecc1e88f3cccab71a73b532230761515c5ed/descriptor.json",
+          "source": "3d-factory/development/assets/arctic-pickup/63ba08c5dc02980e547c188b178ccbca7193adf9869ef106fd374a27b7e62a20/descriptor.json",
           "levels": null,
           "files": [
+            {
+              "role": "runtime-glb",
+              "path": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/arctic-pickup.glb",
+              "bytes": 1110112,
+              "sha256": "728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940",
+              "commit": "3aee58052179a0eddc5b29b901acf0a1ecd05321"
+            },
             {
               "role": "manifest",
               "path": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/manifest.json",
@@ -624,10 +631,10 @@
               "commit": "3aee58052179a0eddc5b29b901acf0a1ecd05321"
             },
             {
-              "role": "runtime-glb",
-              "path": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/arctic-pickup.glb",
-              "bytes": 1110112,
-              "sha256": "728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940",
+              "role": "producer",
+              "path": "3d-factory/producer/vehicle.py",
+              "bytes": 28054,
+              "sha256": "dbc5646f92e4242be73d7f2362f56943500ffab1c83406c5accd493149ec11c8",
               "commit": "3aee58052179a0eddc5b29b901acf0a1ecd05321"
             }
           ],
@@ -641,7 +648,7 @@
         }
       ],
       "stages": {
-        "DEV": "35cc384166c0a2d418c2b56ad70aecc1e88f3cccab71a73b532230761515c5ed",
+        "DEV": "63ba08c5dc02980e547c188b178ccbca7193adf9869ef106fd374a27b7e62a20",
         "TST": null,
         "PRD": null
       }
