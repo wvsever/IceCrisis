@@ -12,19 +12,22 @@ import numpy as np
 from .fields import F, smoothstep, perlin, facets, joints
 from .mesh import vertex_normals
 
+# (x, z) along the bench on the outer coast where games let people walk: as fine as the landings, without one place to step ashore
+COAST = ((1710.0, 320.0), (1870.0, 340.0), (2030.0, 340.0), (2130.0, 330.0))
 REACH, CORE = 175.0, 115.0         # metres from a landing: detail ends, detail is full
 TOP = 48.0                         # metres above the sea where detail ends
 
 
 class Shore:
-    """``landings``: (n, 3) anchor positions; ``edge``: target edge length in metres."""
+    """``landings``: (n, 3) anchor positions; ``edge``: target edge length in metres; ``coast``: further places, (n, 2)."""
 
-    def __init__(self, landings, edge, seed):
-        self.at, self.edge, self.seed = np.asarray(landings, F).reshape(-1, 3), F(edge), seed + 900
+    def __init__(self, landings, edge, seed, coast=()):
+        self.at, self.edge, self.seed = np.asarray(landings, F).reshape(-1, 3)[:, ::2], F(edge), seed + 900
+        self.all = np.concatenate([self.at, np.asarray(coast, F).reshape(-1, 2)])
 
-    def distance(self, p):
+    def distance(self, p, at=None):
         d = np.full(len(p), F(1e9))
-        for x, _, z in self.at:
+        for x, z in self.all if at is None else at:
             dx, dz = p[:, 0] - x, p[:, 2] - z
             d = np.minimum(d, dx * dx + dz * dz)
         return np.sqrt(d)
@@ -117,7 +120,7 @@ class Shore:
             ramp, shoulder = smoothstep(0, .16, g), 1 - smoothstep(0, .2, g)        # a sheer step would come out as a saw blade
             h = h + (step * o + lean * t) * ramp * (F(.12) + F(.88) * rough) - (worn * shoulder * shoulder + seam * (1 - smoothstep(0, .1, g))) * (F(.3) + F(.7) * rough)
         h = h + F(.16) * perlin(x / 2.7, z / 2.7, s + 79) + F(.04) * perlin(x / 1.1, z / 1.1, s + 10) * rough
-        calm = F(.3) + F(.7) * smoothstep(12, 34, self.distance(p[k]))     # a place to step ashore
+        calm = F(.3) + F(.7) * smoothstep(12, 34, self.distance(p[k], self.at))     # a place to step ashore
         out[k] = h * w[k] * calm
         return out
 
@@ -235,7 +238,7 @@ def boulders(t, shore, counts, seed):
     spots = []
     near, far = counts
     # beside the landings: many small blocks, a few as tall as a bear
-    for x, _, z in shore.at:
+    for x, z in shore.all:
         r = 160 * np.sqrt(rng.random(near * 5)); a = rng.random(near * 5) * 2 * np.pi
         px, pz = x + r * np.cos(a), z + r * np.sin(a)
         size = .42 * (1 - rng.random(near * 5)) ** (-1 / 1.9)
