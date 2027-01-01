@@ -5,7 +5,7 @@
  */
 import { Color, CubeCamera, DirectionalLight, Euler, LinearFilter, LinearMipmapLinearFilter, Matrix3, Matrix4, Mesh, RenderTarget, Scene, UnsignedByteType, type Group, type HemisphereLight, type Vector3 } from 'three';
 import { CubeRenderTarget, MeshBasicNodeMaterial, NodeMaterial, QuadMesh, type Node, type WebGPURenderer } from 'three/webgpu';
-import { cubeTexture, float, mat3, output, positionWorld, texture, uv, vec3, vec4 } from 'three/tsl';
+import { cubeTexture, float, mat3, output, positionWorld, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { aside } from '../gpu/three-internals.ts';
 
 type Vec3 = Node<'vec3'>;
@@ -29,6 +29,7 @@ function paint(renderer: WebGPURenderer, scene: Scene, camera: CubeCamera, targe
 
 export class Backdrop {
   readonly root: Group; private readonly target: CubeRenderTarget; private readonly material = new MeshBasicNodeMaterial({ name: 'Far land' });
+  /** How much light falls on the land now, as a share of what it was painted in: for clouds and storms, not for a sun that moves. */ readonly lit = uniform(new Color(1, 1, 1));
   /** The land in a direction of the world: its light, and in the last channel whether there is any. For water that mirrors it. */
   readonly towards: (way: Vec3, blur?: Node<'float'>) => Node<'vec4'>;
   /** `eye`: the middle of where players look from. `like`: the scene whose light falls on the land; it has to be set by now. */
@@ -43,10 +44,10 @@ export class Backdrop {
     const back = aside(renderer); try { renderer.setClearColor(new Color(0), 0); paint(renderer, scene, camera, this.target); } finally { back(); }
     const kept = new Set<unknown>(); coarse.traverse((o) => { if (o instanceof Mesh) kept.add(o.geometry); }); fine.traverse((o) => { if (o instanceof Mesh && !kept.has(o.geometry)) o.geometry.dispose(); }); scene.clear();
     const inLand = (way: Vec3) => (turn ? mat3(back3).mul(way) : way) as unknown as Vec3;
-    this.material.colorNode = unpacked(cubeTexture(this.target.texture, inLand(positionWorld.sub(vec3(eye)) as unknown as Vec3)).bias(float(-0.5)).rgb as unknown as Vec3) as unknown as Node<'vec3'>;
+    this.material.colorNode = unpacked(cubeTexture(this.target.texture, inLand(positionWorld.sub(vec3(eye)) as unknown as Vec3)).bias(float(-0.5)).rgb as unknown as Vec3).mul(this.lit) as unknown as Node<'vec3'>;
     if (finish) { this.material.fog = false; this.material.outputNode = finish(output.rgb as unknown as Vec3); }
     // Along its edge the picture fades into nothing, which is black: divided by how much land there is, the colour stays that of the land.
-    this.towards = (way, blur = float(0)) => { const c = (cubeTexture(this.target.texture, inLand(way), blur) as unknown as Node<'vec4'>).toVar(); return vec4(unpacked(c.rgb.div(c.a.max(0.01)) as unknown as Vec3), c.a); };
+    this.towards = (way, blur = float(0)) => { const c = (cubeTexture(this.target.texture, inLand(way), blur) as unknown as Node<'vec4'>).toVar(); return vec4(unpacked(c.rgb.div(c.a.max(0.01)) as unknown as Vec3).mul(this.lit), c.a); };
     coarse.traverse((o) => { if (o instanceof Mesh) { o.material = this.material; o.castShadow = o.receiveShadow = false; o.renderOrder = 6; } }); coarse.position.copy(eye).sub(eye.clone().applyAxisAngle(coarse.up, turn)); coarse.rotation.y = turn; this.root = coarse;
   }
   dispose() { this.root.removeFromParent(); this.target.dispose(); this.material.dispose(); }
