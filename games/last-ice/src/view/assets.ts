@@ -1,5 +1,6 @@
 import { loadPhotos, type Maps, type Photo } from './photos';
 import type { Group } from 'three';
+import { coatReady } from '../../../../arctic-engine/creatures/coat.ts';
 import { modelReader, type Model } from '../../../../arctic-engine/assets/models.ts';
 
 /** Photographed things, free of rights (CC0). See public/CREDITS.md. */
@@ -12,7 +13,7 @@ const BYTES = 12.2e6 + 5.2e6 + 42 * 2.2e5;
 
 /** Loads the models that the owner approved for Arctic Leap. Reports progress from 0 to 1. */
 export async function loadModels(progress: (part: number) => void): Promise<Models> {
-  let received = 0; const load = modelReader((bytes) => { received += bytes; progress(Math.min(1, received / BYTES)); });
+  await coatReady; let received = 0; const load = modelReader((bytes) => { received += bytes; progress(Math.min(1, received / BYTES)); });
   const [[bear, fish, floe, berg], props, photos] = await Promise.all([
     Promise.all(Object.values(FILES).map((f) => load(`models/${f}`))),
     Promise.all(PROPS.map(async (p) => [p, (await load(`props/${p}.glb`)).scene] as const)),

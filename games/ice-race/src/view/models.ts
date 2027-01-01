@@ -1,4 +1,5 @@
 import type { BufferGeometry, Group, Mesh } from 'three';
+import { coatReady } from '../../../../arctic-engine/creatures/coat.ts';
 import { modelReader, type Model } from '../../../../arctic-engine/assets/models.ts';
 import { lighter } from './lighter.ts';
 
@@ -12,7 +13,7 @@ const FILES = ['polar-bear-cub.glb', 'ice-floe-a.glb', 'iceberg.glb', 'arctic-fi
 
 /** Loads the models that the owner approved for Arctic Leap. Reports progress from 0 to 1. */
 export async function loadModels(progress: (part: number) => void): Promise<Models> {
-  let received = 0; const read = modelReader((bytes) => { received += bytes; progress(Math.min(1, received / BYTES)); });
+  await coatReady; let received = 0; const read = modelReader((bytes) => { received += bytes; progress(Math.min(1, received / BYTES)); });
   const [bear, floe, berg, fish] = await Promise.all(FILES.map((file) => read(`models/${file}`)));
   return { bear: bear!, floe: floe!.scene, berg: berg!.scene, bergs: await forms(berg!.scene), floes: await forms(floe!.scene), fish: fish! };
 }

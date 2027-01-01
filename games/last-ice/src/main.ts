@@ -1,6 +1,8 @@
 import './style.css';
 import { Color } from 'three';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { WebGPURenderer } from 'three/webgpu';
+import { comb, FUR } from '../../../arctic-engine/creatures/simulated-fur.ts';
 import { Capture } from '../../../arctic-engine/input/capture.ts';
 import { Held } from '../../../arctic-engine/input/held.ts';
 import { Sound } from './audio';
@@ -77,14 +79,22 @@ function resize() {
 }
 addEventListener('resize', resize);
 
+/** Her with the engine's coat of hair, and with the painted one for low graphics and WebGL 2. */
+const bears: { furry?: BearView; painted?: BearView } = {};
+/** Puts her into the level, in the coat that goes with the graphics. */
+function dressUp() {
+  bear?.root.removeFromParent(); const { scene, animations } = models.bear; FUR.on = graphics.backend === 'webgpu';
+  bear = FUR.on && !stored.low ? bears.furry ??= new BearView(clone(scene), animations, true) : bears.painted ??= new BearView(clone(scene), animations);
+  world.scene.add(bear.root);
+}
+
 function build(save?: Save, level = save?.level ?? 1) {
   world?.dispose(); pipeline?.dispose(); prints?.dispose(); ready.release();
   game = new Game(save, level); heard.clear(); lines.length = 0;
   LITE.value = stored.low ? 1 : 0;
   world = new World(game, models, renderer);
   effects = new Effects(world.ice, renderer); world.scene.add(effects.group);
-  bear ??= new BearView(models.bear.scene, models.bear.animations);
-  world.scene.add(bear.root);
+  dressUp();
   prints = new Prints(); pipeline = new Pipeline(renderer, world.scene, follow.camera, stored.low ?? false, debug);
   resize();
   follow.behind(game.yaw); last.splice(0, 3, ...game.pos);
@@ -170,7 +180,7 @@ function labels() {
   levels.forEach((b, n) => { b.textContent = sure === n + 1 ? 'Erase the saved game and start?' : b.dataset.title!; });
   $('sound').textContent = sound.muted ? 'Sound off' : 'Sound on'; $('quality').textContent = stored.low ? 'Low graphics' : 'High graphics'; }
 $('sound').addEventListener('click', mute);
-$('quality').addEventListener('click', () => { store({ low: !stored.low }); LITE.value = stored.low ? 1 : 0; labels(); if (!pipeline) return;
+$('quality').addEventListener('click', () => { store({ low: !stored.low }); LITE.value = stored.low ? 1 : 0; labels(); if (!pipeline) return; dressUp();
   // Other programs draw the other quality, so they are prepared as for a new level.
   const word = start.textContent; pipeline.set(stored.low ?? false); resize(); void prepared().then((yes) => { if (yes) { start.textContent = word; $('quality').focus(); } }); });
 
@@ -307,6 +317,7 @@ function draw(dt: number) {
   sound.place(zone?.sky ?? 1, game.powerOff ? 0 : ({ 'Pump Station Nine': 1, 'The Engine Room': 1.2, 'The Shaft': 0.7, 'The Cargo Hold': 0.5, 'The Bridge': 0.3, 'The Deck': 0.3 }[game.zone] ?? 0), wet, Math.abs(game.blowing()) * (game.zone === 'The Deck' ? 1 : 0));
   if (ending < 0) { fade.className = ''; fade.style.opacity = String(game.mode === 'dead' ? Math.min(1, Math.max(0, game.modeTime - 0.45) * 2) : Math.max(0, Number(fade.style.opacity || 0) - dt * 1.8)); }
   show();
+  if (!stored.low) comb(renderer, follow.camera, clock, dt);
   world.shade(follow.camera); if (!stored.low) prints.draw(renderer, clock, shown);
   pipeline.haze = world.haze; pipeline.render(dt, clock); frames++;
 }
