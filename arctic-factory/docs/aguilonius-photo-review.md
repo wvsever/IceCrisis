@@ -27,3 +27,7 @@ DEV, 1 January 2027. The owner supplied ten Street View screenshots dated July 2
 - Reposition the gable camera inside the foreground tree line without moving scenery; retain all other cameras for comparison.
 - Add focused geometry and camera tests. No collision, game logic, site layout, PRD stage or release change. The new candidate must be rendered and inspected before making claims about its appearance. Exact dimensions and hidden surfaces remain estimated.
 
+
+## Third candidate — recessed street arches
+
+Source inspection identifies the previous arches as glass and trim on a solid brick panel, with no masonry opening. Cut the two arch bounding rectangles in LOD0/1, restore their curved spandrels in matching brick, add a 0.22 m jamb reveal and recess the glass. Preserve the recognizable arched frame, crossbars and sill; LOD2 retains a surface approximation. The base is moved 0.08 m upward to avoid the plinth boundary. Dimensions remain artistic estimates, not surveyed measurements. Tests cover glazing position, masonry reveal depth and the absence of brick triangles inside the arch aperture. This is a geometry correction based on source inspection; the second candidate's new visual evidence is not yet available. No game logic, footprint or collision changes.
