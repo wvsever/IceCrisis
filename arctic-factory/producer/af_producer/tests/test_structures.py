@@ -103,6 +103,26 @@ class SpruceTest(unittest.TestCase):
 
 
 class OfficeTest(unittest.TestCase):
+    def test_arch_frame_faces_outwards(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1):
+            k = Kit(11, detail, "office-arch")
+            lm._arch(k, *lm.ARCHES[0], "test")
+            frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
+                      and np.allclose(c[3][0, :3], (.82, .825, .815))]
+            self.assertTrue(frames)
+            # The first light frame chunk is the perimeter, before the crossbars.
+            c = frames[0]
+            tri = c[0][c[6]]
+            normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+            facing = np.abs(normal[:, 2]) > .9 * np.linalg.norm(normal, axis=1)
+            self.assertGreater(int(facing.sum()), 12)
+            self.assertTrue(np.all(normal[facing, 2] > 0),
+                            "front-facing perimeter must not be backface culled")
+            self.assertTrue(np.all(np.isfinite(c[0])))
+            self.assertTrue(np.allclose(c[5], 0))
+            self.assertAlmostEqual(float(c[0][:, 2].max()), -lm.ARCH_DEPTH + .035, places=5)
+
     def test_gable_cladding_pattern_remains_visible_at_every_lod(self):
         from af_producer.structures import landmark as lm
         counts = []
