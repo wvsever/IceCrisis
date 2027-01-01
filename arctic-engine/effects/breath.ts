@@ -1,6 +1,6 @@
 /** Breath in cold air. */
 import { BufferAttribute, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh } from 'three';
-import { attribute, cameraProjectionMatrix, cameraViewMatrix, Fn, length, positionGeometry, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraProjectionMatrix, cameraViewMatrix, Fn, length, positionGeometry, select, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { NOISE } from '../tsl/noise.ts';
 
@@ -10,7 +10,9 @@ const PUFFS = 72;
 function breathMaterial(clock: F, light: V3): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial({ name: 'breath', transparent: true, depthWrite: false, side: DoubleSide }), from = attribute('place', 'vec4') as unknown as V4, way = attribute('look', 'vec4') as unknown as V4, age = clock.sub(from.w).toVar();
   const part = varying(age.div(1.7)), gone = age.mul(1.6).negate().exp().oneMinus().div(1.6), size = way.w.mul(age.mul(0.55).add(0.16).sub(age.mul(age).mul(0.1)));
-  m.vertexNode = Fn(() => { const v = cameraViewMatrix.mul(vec4(from.xyz.add(way.xyz.mul(gone)).add(vec3(age.mul(0.2), age.mul(0.13), age.mul(0.08))), 1)).toVar(); v.xy.addAssign(positionGeometry.xz.mul(size)); return cameraProjectionMatrix.mul(v); })();
+  m.vertexNode = Fn(() => { const v = cameraViewMatrix.mul(vec4(from.xyz.add(way.xyz.mul(gone)).add(vec3(age.mul(0.2), age.mul(0.13), age.mul(0.08))), 1)).toVar(); v.xy.addAssign(positionGeometry.xz.mul(size));
+    // One that is gone is not drawn at all: its size would grow over the whole picture, for nothing.
+    return select(age.greaterThanEqual(0).and(age.lessThan(1.7)), cameraProjectionMatrix.mul(v), vec4(0, 0, 2, 1)); })();
   const p = varying(positionGeometry.xz) as unknown as V2, seed = varying(from.w.mul(7.3).fract());
   m.colorNode = Fn(() => { const cloud = texture(NOISE, p.mul(0.16).add(vec2(seed, part.mul(0.12)))).r; return vec4(light, smoothstep(1, 0, length(p)).mul(smoothstep(0.25, 0.75, cloud)).mul(smoothstep(0, 0.08, part)).mul(smoothstep(1, 0.2, part)).mul(0.32)); })();
   return m;
