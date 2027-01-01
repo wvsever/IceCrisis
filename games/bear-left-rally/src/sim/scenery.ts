@@ -1,0 +1,38 @@
+/** What stands on the hills of a Norwegian stage: spruces, cabins and cairns. Pure, and the same each time. */
+import { rolling } from '../../../../arctic-engine/core/rolling.ts';
+import type { Area } from '../../../../arctic-engine/sim/ground.ts';
+import type { Hills } from './courses.ts';
+import type { Extra, Places } from './solid.ts';
+
+/** Metres between two places where a tree may stand, and the farthest from the road that one does: beyond that the haze and the others hide it. */
+const STEP = 6.2, FAR = 110;
+/** Half the length of a cabin and half its depth, and how far from its middle nothing else stands. */
+export const CABIN = { half: 3.4, deep: 2.5, clear: 9 } as const;
+const some = (i: number, j: number, salt: number) => { let h = Math.imul(i + 4001, 374761393) ^ Math.imul(j + 9001, 668265263) ^ Math.imul(salt + 1, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+
+/** `clear`: nothing of the road itself stands within so many metres. */
+export function sceneryOf({ road, ground, edge, start, finish }: Places, land: Area, hills: Hills, clear: (x: number, z: number, far: number) => boolean): Extra[] {
+  const all: Extra[] = [], cabins: { x: number; z: number; s: number; side: number }[] = [];
+  // Cabins: spread over the stage, each at the most level place around.
+  for (let n = 0; n < hills.cabins; n++) {
+    const from = start + 60 + ((finish - start - 160) * n) / hills.cabins, long = (finish - start - 160) / hills.cabins; let best: { s: number; side: number; x: number; z: number } | null = null, least = 2.6;
+    for (let s = from; s < from + long * 0.8; s += 9) for (const side of [-24, -19, 19, 24]) {
+      const p = road.pointAt(s, side); if (road.locate(p.x, p.z).far < Math.abs(side) - 0.5 || !clear(p.x, p.z, CABIN.clear)) continue;
+      const at = [-4, 0, 4].flatMap((a) => [-3, 3].map((b) => ground.height(p.x + p.tx * a - p.tz * b, p.z + p.tz * a + p.tx * b))), uneven = Math.max(...at) - Math.min(...at); if (uneven < least) { least = uneven; best = { s, side, x: p.x, z: p.z }; }
+    }
+    if (best) { cabins.push(best); all.push({ kind: 'cabin', s: best.s, side: best.side, r: CABIN.deep, high: 4, along: CABIN.half - CABIN.deep }); }
+  }
+  const free = (x: number, z: number) => cabins.every((c) => Math.hypot(c.x - x, c.z - z) > CABIN.clear);
+  if (hills.cairns) for (let s = start + 70, n = 0; s < finish - 50; s += hills.cairns, n++) { const side = (n % 2 ? 1 : -1) * (edge + 4.5), p = road.pointAt(s, side); if (road.locate(p.x, p.z).far > edge + 3 && clear(p.x, p.z, 2.5) && free(p.x, p.z)) all.push({ kind: 'cairn', s, side, r: 0.6, high: 1.5 }); }
+  if (hills.woods) for (let j = 1; j * STEP < land.h; j++) for (let i = 1; i * STEP < land.w; i++) {
+    const x = land.x + (i + 0.8 * some(i, j, 1)) * STEP, z = land.z + (j + 0.8 * some(i, j, 2)) * STEP, high = hills.height(x, z); if (high < 2.5 || high > hills.line) continue;
+    // Woods with clearings, thinner towards the height where none grow, and fewer far from the road.
+    const { s, side, far } = road.locate(x, z); if (far > FAR || far < edge + 4.5 || s < 2 || s > road.length - 2) continue;
+    const thick = hills.woods * Math.min(1, (hills.line - high) / 14) * (rolling(x * 0.016, z * 0.016, 71) > 0.36 ? 0.85 : 0.12) * (far < 45 ? 1 : 0.5); if (some(i, j, 3) > thick) continue;
+    // Nobody plants a tree before the windows.
+    if (cabins.some((c) => Math.abs(c.s - s) < 11 && c.side * side > 0 && far < Math.abs(c.side)) || !free(x, z) || (far < edge + 16 && !clear(x, z, 1.2))) continue;
+    // Near the road the young ones stand; the plough and the saw keep the rest away.
+    const tall = (far < edge + 8 ? 3.5 : 6) + (far < edge + 8 ? 4 : 9) * some(i, j, 4); all.push({ kind: 'tree', s, side: side < 0 ? -far : far, r: 0.1 + tall * 0.014, high: tall });
+  }
+  return all;
+}

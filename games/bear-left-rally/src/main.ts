@@ -13,6 +13,7 @@ import { aheadOf, RALLY_CAR, speedOf, type Car } from '../../../arctic-engine/si
 import { Calls } from './calls.ts';
 import { RallyCamera, VIEWS } from './camera.ts';
 import { better, gapOf, medalOf, MEDALS, packed, read, signed, unpacked, type Best } from './records.ts';
+import { courseId, COURSES } from './sim/courses.ts';
 import { autopilot } from './sim/driver.ts';
 import { clockOf, DT, IDLE, newRun, RATE, step, timeOf, type Keys, type Run } from './sim/rally.ts';
 import { SOFT } from './sim/solid.ts';
@@ -27,18 +28,18 @@ import { LIGHTS, World, type LightName } from './view/world.ts';
 const get = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E, query = new URLSearchParams(location.search), debug = query.has('debug');
 const store = { read(k: string) { try { return localStorage.getItem(`bear-left-rally:${k}`); } catch { return null; } }, write(k: string, v: string) { try { localStorage.setItem(`bear-left-rally:${k}`, v); } catch { /* Not kept then. */ } } };
 const { clamp, lerp } = MathUtils, note = (text: string) => { get('note').textContent = text; };
-get('development').hidden = !openLand;
 
 // ---- The run ----
-const ghosts = get<HTMLInputElement>('ghosts'), stage = stageOf(), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new RallyCamera(camera, stage.ground.height), sound = new RallySound(), held = new Held(), calls = new Calls(get('calls'), stage.notes), steps = new Steps(DT, 0.25);
+const ghosts = get<HTMLInputElement>('ghosts'), stage = stageOf(courseId(query.get('stage') ?? store.read('stage'))), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new RallyCamera(camera, stage.ground.height), sound = new RallySound(), held = new Held(), calls = new Calls(get('calls'), stage.notes), steps = new Steps(DT, 0.25);
+get('development').hidden = !openLand || !!stage.hills;
 type Phase = 'menu' | 'run' | 'paused' | 'done' | 'film';
-let phase: Phase = 'menu', run: Run = demo(), keys: Keys = IDLE, world: World | null = null, graphics: Graphics | null = null, best: Best | null = read(store.read('best:frozen-fjord'), stage.splits.length), failure = '', frames = 0, time = 0, still = debug && query.has('still'), auto = false, beside: { held: boolean } | null = null;
+let phase: Phase = 'menu', run: Run = demo(), keys: Keys = IDLE, world: World | null = null, graphics: Graphics | null = null, best: Best | null = read(store.read(`best:${stage.id}`), stage.splits.length), failure = '', frames = 0, time = 0, still = debug && query.has('still'), auto = false, beside: { held: boolean } | null = null;
 /** The car as it was a step ago, so that pictures between two steps are smooth. */
 const pose = (c: Car): Shown => ({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, steer: c.steer, press: c.wheels.map((w) => w.press) }); let before = pose(run.car);
 const focus = new Vector3();
 
 // ---- The best run again, as a ghost, and the last one as a film ----
-const rules = rulesOf(stage); let tape = new Tape(), record = unpacked(store.read('ghost:frozen-fjord'), rules, best?.finish), passed = new Passed();
+const rules = rulesOf(stage); let tape = new Tape(), record = unpacked(store.read(`ghost:${stage.id}`), rules, best?.finish), passed = new Passed();
 /** The best run, one step for each of the player's. */
 let ghost: { copy: Copy; before: Shown; passed: Passed } | null = null, film: { copy: Copy; until: number } | null = null, menuRun: Run | null = null;
 function haunt() { ghost = null; if (!record || !ghosts.checked) return; const copy = new Copy(stage, record); ghost = { copy, before: pose(copy.run.car), passed: new Passed() }; }
@@ -65,7 +66,7 @@ const named = (m: string) => m[0]!.toUpperCase() + m.slice(1), showBest = () => 
 }; showBest();
 
 function finished() {
-  const old = best, r = run, first = better(r, old), won = medalOf(r.finish!, stage.medals); if (first) { best = { finish: r.finish!, splits: [...r.splits] }; record = tape; store.write('best:frozen-fjord', JSON.stringify(best)); store.write('ghost:frozen-fjord', packed(tape, rules, best.finish)); }
+  const old = best, r = run, first = better(r, old), won = medalOf(r.finish!, stage.medals); if (first) { best = { finish: r.finish!, splits: [...r.splits] }; record = tape; store.write(`best:${stage.id}`, JSON.stringify(best)); store.write(`ghost:${stage.id}`, packed(tape, rules, best.finish)); }
   get('won').textContent = won ? `${named(won)} medal` : `${timeOf(r.finish! - stage.medals[2])} too slow for bronze`; get('won').className = won ?? '';
   get('result-title').textContent = first && old ? `New best: ${timeOf(r.finish!)}` : `Your time: ${timeOf(r.finish!)}`;
   const rows = [...r.splits.map((t, n) => [`Split ${n + 1}`, t, old?.splits[n]] as const), ['Finish', r.finish!, old?.finish] as const];
@@ -92,11 +93,16 @@ function readKeys(seconds: number): Keys {
 
 // ---- Settings ----
 const lightName = (v: string | null): LightName => (v && v in LIGHTS ? (v as LightName) : 'evening'), light = lightName(query.get('light') ?? store.read('light'));
-for (const [id, name] of [['day', 'Day'], ['evening', 'Evening'], ['dusk', 'Dusk'], ['night', 'Night']] as const satisfies readonly (readonly [LightName, string])[]) {
-  const l = document.createElement('label'), i = Object.assign(document.createElement('input'), { type: 'radio', name: 'light', value: id, checked: id === light }); l.append(i, Object.assign(document.createElement('span'), { textContent: name })); get('lights').append(l);
-  // All light is made once, so another time of day opens the page again.
-  i.addEventListener('change', () => { store.write('light', id); const url = new URL(location.href); url.searchParams.set('light', id); location.replace(url); });
+/** A row of names of which one is chosen. The land and all light are made once, so another stage or time of day opens the page again. */
+function choice(what: 'stage' | 'light', list: string, all: readonly (readonly [id: string, name: string])[], now: string) {
+  for (const [id, name] of all) {
+    const l = document.createElement('label'), i = Object.assign(document.createElement('input'), { type: 'radio', name: what, value: id, checked: id === now }); l.append(i, Object.assign(document.createElement('span'), { textContent: name })); get(list).append(l);
+    i.addEventListener('change', () => { store.write(what, id); const url = new URL(location.href); url.searchParams.set(what, id); location.replace(url); });
+  }
 }
+choice('stage', 'stages', COURSES.map((c) => [c.id, c.name]), stage.id);
+choice('light', 'lights', [['day', 'Day'], ['evening', 'Evening'], ['dusk', 'Dusk'], ['night', 'Night']] satisfies [LightName, string][], light);
+get('about').textContent = `${((stage.finish - stage.start) / 1000).toFixed(1)} km. ${stage.about}`;
 const volume = get<HTMLInputElement>('volume'), voice = get<HTMLInputElement>('voice'); volume.value = store.read('volume') ?? '70'; voice.checked = store.read('voice') !== 'off';
 const loud = () => { sound.level = Number(volume.value) / 100; store.write('volume', volume.value); }; volume.addEventListener('input', () => { sound.start(); loud(); }); loud();
 const aloud = () => { calls.aloud = voice.checked; store.write('voice', voice.checked ? 'on' : 'off'); if (!voice.checked) calls.quiet(); }; voice.addEventListener('change', aloud); aloud();
@@ -176,7 +182,7 @@ async function measure(times = 24) {
 get('measure').addEventListener('click', () => void measure()); get('copy').addEventListener('click', () => { const text = get('speed-words').textContent ?? ''; navigator.clipboard.writeText(text).then(() => note('Copied.'), () => note('This browser does not copy. Select the words yourself.')); });
 
 /** Puts the car on the road at `s`, at a speed in metres a second. */
-function put(s: number, pace2 = 0) { const p = stage.road.pointAt(s), c = run.car, y = stage.ground.height(p.x, p.z); Object.assign(c, { x: p.x, z: p.z, y: y + RALLY_CAR.high, yaw: Math.atan2(p.tx, p.tz), vx: p.tx * pace2, vz: p.tz * pace2, vy: 0, wy: 0 }); for (const w of c.wheels) w.spin = pace2 / RALLY_CAR.wheel.radius; run.s = s; before = pose(c); }
+function put(s: number, pace2 = 0) { const p = stage.road.pointAt(s), c = run.car, y = stage.ground.height(p.x, p.z); Object.assign(c, { x: p.x, z: p.z, y: y + RALLY_CAR.high, yaw: Math.atan2(p.tx, p.tz), vx: p.tx * pace2, vz: p.tz * pace2, vy: 0, wy: 0, roll: 0, pitch: 0, wr: 0, wp: 0 }); for (const w of c.wheels) w.spin = pace2 / RALLY_CAR.wheel.radius; run.s = s; before = pose(c); }
 
 let last = 0;
 function frame(now: number) {

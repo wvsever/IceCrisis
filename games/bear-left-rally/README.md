@@ -1,6 +1,6 @@
 # Bear Left Rally
 
-Alone against the clock over the frozen fjord: 5.2 km of ploughed snow, bare ice, crests and hairpins, with a co-driver who reads the notes. The sixth 3D game, in development; no release is planned. The owner chose the name on 1 January 2027 from the [screening](docs/naming.md). The trademark registers and the stores themselves still have to be searched before any public use.
+Alone against the clock over snow and ice, on a frozen fjord and on three stages in Norway, with a co-driver who reads the notes. The sixth 3D game, in development; no release is planned. The owner chose the name on 1 January 2027 from the [screening](docs/naming.md). The trademark registers and the stores themselves still have to be searched before any public use.
 
 ```
 npm ci
@@ -9,7 +9,7 @@ npm run build && npm run preview
 DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the fjord of the Arctic Factory, into dist-development/
 ```
 
-[How to make the folder with the landscape](../../arctic-factory/docs/lifecycle.md#use-in-development-builds-of-the-games); this game uses `AF-LANDSCAPE-002`. Without it the stage stands between the mountains of the engine.
+[How to make the folder with the landscape](../../arctic-factory/docs/lifecycle.md#use-in-development-builds-of-the-games); this game uses `AF-LANDSCAPE-002`, on Frozen Fjord only. Without it the stage stands between the mountains of the engine.
 
 | | Keys | Gamepad |
 |---|---|---|
@@ -21,13 +21,26 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the fjord of th
 | Start again at once | Backspace | Back |
 | Pause | Esc | |
 
+## The stages
+
+| Stage | Road | What it is | Gold, silver, bronze |
+|---|---|---|---|
+| Frozen Fjord | 5.1 km | Ploughed snow, bare ice, crests and sharp bends on the sea ice | 4:13, 4:24, 4:45 |
+| Hardangervidda | 4.4 km | The high plateau: fast, long bends, six jumps, cabins and cairns with a red T | 2:43, 2:50, 3:03 |
+| Trollstigen | 4.5 km | From the fjord up to the pass, about 85 m higher: slow bends one above another, through the last trees | 3:50, 4:00, 4:18 |
+| Finnskogen | 4.2 km | Spruce forest, and polished ice on almost half of the road | 3:39, 3:49, 4:07 |
+
+The last three have the character of the places in Norway whose names they carry. Their roads are invented and much shorter and lower than the land there; no map was used. The best run and its ghost are kept for each stage. `?stage=trollstigen` in the address opens one.
+
+A new stage is one entry in `src/sim/courses.ts`: the points of its road, its rises, its ice, its medals and, on land, its hills. `tests/courses.test.ts` then checks it by itself.
+
 ## The game
 
 - Three seconds of countdown, two splits, a finish. The best run is kept in the browser, and each split says how far you are from it.
 - The best run also drives along as a ghost, and the clock says how far it is ahead or behind. After the finish you can watch your run from beside the road.
-- Medals for 4:13, 4:24 and 4:45. The car's own driver can win each of them without touching anything; whether they suit people is not known.
+- Three medals on each stage. The car's own driver can win each of them without touching anything; whether they suit people is not known.
 - A car more than 30 m from the road, or one that lies on its side or roof, is put back, which also costs 5 seconds.
-- Heaps of pressed-up ice stand behind the sharp bends, on the inside of some and along the road. They and the gates stop a car. Poles, signs and banners fall over and stay down for that run.
+- Heaps of pressed-up ice stand behind the sharp bends, on the inside of some and along the road. On land there are rocks instead, and spruces, cabins and cairns. All of them and the gates stop a car. Poles, signs and banners fall over and stay down for that run.
 - A hard blow to the nose costs power, up to 60% of it, and bends the steering, so the car pulls to one side. That lasts until the finish. A blow from the side or behind leaves only marks in the numbers; the car does not look damaged yet.
 - The car can roll over, and trips when it slides sideways into ice.
 - The notes come as cards with an arrow, and aloud. Only a voice that is on the computer itself is used, as others send the words to a server. Numbers go from 1, slowest, to 6, nearly flat out; HP is a hairpin.
@@ -39,7 +52,9 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the fjord of th
 |---|---|
 | The car, the road, the notes, the heights | Engine: [`sim/`](../../arctic-engine/sim/README.md) |
 | Snow with tracks, sky, powder, last pass, landscape | Engine: `land/`, `sky/`, `effects/`, `picture/` |
-| The stage and what a wheel stands on | `src/sim/stage.ts` |
+| The stages as data | `src/sim/courses.ts` |
+| The land of a stage and what a wheel stands on | `src/sim/stage.ts` |
+| Where spruces, cabins and cairns stand, and how they look | `src/sim/scenery.ts`, `src/view/norway.ts` |
 | Countdown, splits, penalties | `src/sim/rally.ts` |
 | What the driver did in each step, for the ghost and the film; a ghost from before a change to the rules is dropped | `src/sim/tape.ts` |
 | What stands beside the road, one list for the rules and the picture, and hitting it | `src/sim/solid.ts` |
@@ -54,13 +69,14 @@ The rules are pure and run at 60 steps a second; the picture goes between two st
 
 ## Checks
 
-`npm test` also drives the whole stage. `node e2e/check.mjs` opens the build in a browser with native WebGPU, and fails when something else draws; `--backend=webgl2` checks the fallback, `--gpu` uses a real graphics card. `node e2e/speed.mjs --gpu` lets the car drive itself there and says how long pictures take, and how much of that each part of the scene is.
+`npm test` also drives every stage, for each of its medals. `node e2e/check.mjs` opens the build in a browser with native WebGPU, and fails when something else draws; `--backend=webgl2` checks the fallback, `--stage=finnskogen` another stage, `--whole` drives to the finish, on all stages when none is named, `--gpu` uses a real graphics card. `node e2e/speed.mjs --gpu` lets the car drive itself there and says how long pictures take, and how much of that each part of the scene is.
 
 ## Not there yet
 
-- On a laptop with Intel Arc, at 1920x1080, it draws about 56 pictures a second on the road (1 January 2027, without a window, and about as fast as that goes there). The snowy ground takes the most, 6 to 9 ms of a picture. No person has driven it yet, so how the car feels in the hands is not known.
+- On Frozen Fjord, on a laptop with Intel Arc, at 1920x1080, it draws about 56 pictures a second on the road (1 January 2027, without a window, and about as fast as that goes there). The snowy ground takes the most, 6 to 9 ms of a picture. No person has driven it yet, so how the car feels in the hands is not known. The stages in Norway have only been drawn in software: how fast they are on a graphics card, above all the forest with its 9,300 spruces, has still to be measured.
 - The landscape in the pictures was built with another Python and NumPy than the factory prescribes, and its clearance check found one drying rack in the village that hangs 1 cm too high. The descriptors passed.
-- One stage, one car, one player.
+- One car, one player.
+- The stages in Norway use nothing of the Arctic Factory: its spruces, houses and rocks may only be used in development builds, so these are made in code.
 - The land of the Arctic Factory has no bodies. Nobody gets there: the nearest, the icebreaker, lies 80 m from the road, and a car is put back at 30.
 - The car rolls over to the side, but not over its nose. Damage is shown in words, not on the car.
 - No touch controls.

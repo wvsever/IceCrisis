@@ -18,11 +18,12 @@ import { NOW, useLight } from '../../../../arctic-engine/sky/light.ts';
 import { skyMaterial } from '../../../../arctic-engine/sky/sky.ts';
 import { facing, type LightState } from '../../../../arctic-engine/sky/state.ts';
 import { AURORA, DUSK, GOLDEN, NIGHT } from '../../../../arctic-engine/sky/states.ts';
-import { FJORD, LAND, type Stage } from '../sim/stage.ts';
+import { FJORD, LAND, WIND, type Stage } from '../sim/stage.ts';
 import type { Blow } from '../sim/solid.ts';
 import { CarView } from './car.ts';
 import { SOFT } from '../sim/solid.ts';
 import { landOf } from './land.ts';
+import { norway } from './norway.ts';
 import { Roadside } from './roadside.ts';
 
 const { clamp } = MathUtils;
@@ -45,8 +46,9 @@ export class World {
   private constructor(renderer: WebGPURenderer, stage: Stage, light: LightName) { this.renderer = renderer; this.stage = stage; const [l, lamps] = LIGHTS[light]; this.light = facing(l, SIDE); this.lamps = lamps; this.car = new CarView(); }
   static async open(renderer: WebGPURenderer, stage: Stage, camera: PerspectiveCamera, light: LightName, openLand: OpenLandscape | null, note: (text: string) => void) { const w = new World(renderer, stage, light); await w.build(camera, openLand, note); return w; }
 
-  private async build(camera: PerspectiveCamera, openLand: OpenLandscape | null, note: (text: string) => void) {
-    const { scene, sun, renderer, stage, light } = this, night = light.night.much > 0, webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
+  private async build(camera: PerspectiveCamera, given: OpenLandscape | null, note: (text: string) => void) {
+    // The landscape of the factory is the fjord of the first stage; Norway has hills of its own.
+    const openLand = this.stage.hills ? null : given, { scene, sun, renderer, stage, light } = this, night = light.night.much > 0, webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
     useLight(light); scene.fogNode = finished(); sight.land = true;
     this.sky = skyMaterial(renderer, { shown: shownOf, ...(night ? { night, aurora: { ...AURORA, from: SIDE } } : {}) }); this.dome = new Mesh(new SphereGeometry(900, 48, 32), this.sky.material); this.dome.scale.setScalar(16); this.dome.frustumCulled = false; this.dome.renderOrder = 9; scene.add(this.dome);
     this.sphere = new SkyAround(renderer, light, { night }); scene.environment = this.sphere.texture; scene.environmentNode = around(scene.environment) as typeof scene.environmentNode;
@@ -60,7 +62,8 @@ export class World {
       // The sea is frozen, so loose floes have no place; icebergs are frozen in, but not on the stage.
       const l = await openLand(new URL(CONTENT, document.baseURI).href, { at: FJORD, eyes, scale: webgpu ? 1 : 2, keep: (kind, x, z, r) => kind === 'iceberg' && (x + r < LAND.x || x - r > LAND.x + LAND.w || z + r < LAND.z || z - r > LAND.z + LAND.h) });
       this.landscape = l.receipt; scene.add(l.root);
-    } else { const all = new Group(); all.add(mountains({ sun: light.sun })); all.scale.setScalar(3.4); scene.add(all); }
+    } else { const all = new Group(); all.add(mountains({ sun: light.sun })); all.scale.set(3.4, 3.4 * (stage.hills?.peaks ?? 1), 3.4); scene.add(all); }
+    if (stage.hills) { note('Planting the woods…'); await breathe(); scene.add(norway(stage, WIND, this.lamps)); }
     this.weather();
   }
   private weather() { setWeather(this.time, 0, this.light, this.scene, this.sun, this.fill); }
