@@ -12,6 +12,8 @@ export function compactionLayout(count: number) {
   return { groups, slots, blocks, reservedBytes: (slots * 2 + blocks + 1) * 4 };
 }
 
+// Raw compute WGSL keeps the explicit native GPUBuffer ABI and uniform
+// workgroup scan barriers without depending on Three-managed storage handles.
 // Inclusive workgroup scan with uniform barriers; padded lanes contribute zero.
 // Local ranks are exclusive and block totals are independent of execution order.
 const LOCAL = `
