@@ -424,7 +424,8 @@ def entrance_paving_drift_limit(x, z):
                               np.maximum(z0 - z, z - z1))
         cap = np.minimum(cap, np.where(distance >= 1.7, np.inf,
                          .025 + .65 * smooth(.65, 1.7, distance)))
-    return cap
+    # The blending apron must not affect the main building footprint.
+    return np.where((np.abs(x) <= HALF) & (z <= BACK), np.inf, cap)
 
 
 def _entrance_paving(k):
