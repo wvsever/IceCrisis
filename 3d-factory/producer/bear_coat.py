@@ -2,7 +2,7 @@
 import numpy as np
 
 import core
-from bear_face import LIP_CORNER, mouth, nostril, toes
+from bear_face import LIP_CORNER, around_eye, lip_shown, mouth, nostril, toes
 from bear_groom_cards import card_rows
 from bear_rig import ANKLE, EYE, FORE_OUT, HIND_OUT, SHIFT, WRIST
 from core import mix, smoothstep
@@ -85,13 +85,14 @@ def lay(p, n):
 
 def bare(q, dark=False):
     """Skin without hair around the eyes, along the lips and beside the nose; or how dark it is."""
-    m = np.stack([np.abs(q[:, 0]), q[:, 1], q[:, 2]], 1)
-    eye = smoothstep(.0142, .0132, np.linalg.norm(m - (EYE - SHIFT), axis=1))
-    lip = smoothstep(.0026, .0010, np.abs(q[:, 1] - mouth(q[:, 2]) + .0010)) * smoothstep(LIP_CORNER + .004, LIP_CORNER + .024, q[:, 2])
+    m, shown = np.stack([np.abs(q[:, 0]), q[:, 1], q[:, 2]], 1), np.minimum(lip_shown(q[:, 2]), 1)
+    # Hair grows right up to the lids: an oval as the eye sees it, not a ball around it.
+    d = m - (EYE - SHIFT)
+    eye = smoothstep(1.08, .97, around_eye(d)) * smoothstep(.0215, .0195, np.linalg.norm(d, axis=1))
+    lip = smoothstep(.0007 + .0019 * shown, .0001 + .0009 * shown, np.abs(q[:, 1] - mouth(q[:, 2]) + .0010 * shown)) * smoothstep(LIP_CORNER + .004, LIP_CORNER + .024, q[:, 2])
     nose = smoothstep(1.10, .98, np.linalg.norm((m - [0, .6645, .612]) / [.0225, .0190, .0165], axis=1))
     philtrum = (.42 if dark else 0) * smoothstep(.0019, .0004, m[:, 0]) * (np.abs(q[:, 1] - .641) < .016) * smoothstep(.595, .605, q[:, 2])
-    # The rim of the lids is dark enough by itself; the skin behind it would only widen it.
-    return np.max([eye * (.25 if dark else 1), lip, nose, philtrum], 0)
+    return np.max([eye * (.75 if dark else 1), lip, nose, philtrum], 0)
 
 
 # Irregular, deliberately different patterns on the two muzzle sides.
@@ -184,7 +185,8 @@ def fur_length(q, n):
     limb = .036 + .009 * smoothstep(.10, .28, y) + (.018 * behind + .007 * inside) * smoothstep(.06, .20, y)
     length = scalar_mix(scalar_mix(trunk, limb, r["limb"]), .066, under * smoothstep(.18, .25, y) * smoothstep(.15, .11, a) * smoothstep(-.27, -.20, z))  # the belly hangs lowest
     length = scalar_mix(length, .016 - .007 * smoothstep(-.3, -.8, n[:, 1]), smoothstep(.150, .080, y))
-    length = np.maximum(length * (1 - .55 * toe_front(q)), .0038)
+    # Tufts grow out between the toes and hide where one ends and the next begins.
+    length = np.maximum(length * (1 - .25 * toe_front(q)), .0038) + .0070 * toe_gap(q)
     face = scalar_mix(.034, .015, smoothstep(.36, .47, z) * smoothstep(.62, .70, y))
     face = scalar_mix(face, .0145, smoothstep(.45, .50, z))
     face = scalar_mix(face, .0145 - .002 * smoothstep(.57, .61, z), r["muzzle"])
@@ -319,7 +321,7 @@ def coat(p, n, kind):
     rough = .80 + .06 * strand - .22 * skin
     relief = (.00050 * strand + .0011 * clump) * (1 - skin) * (1 - .5 * regions(q)["muzzle"])
     # The hair between two toes lies in their shade and is never clean.
-    color = mix(color, (.46, .41, .35), .24 * toe_gap(q) * (kind == FUR))
+    color = mix(color, (.46, .41, .35), .10 * toe_gap(q) * (kind == FUR))
     follicles = follicle_mask(q, n)
     recess = ear_recess(q, n)
     color = mix(color, (.22, .18, .16), .40 * follicles)

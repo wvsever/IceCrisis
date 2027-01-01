@@ -128,7 +128,10 @@ function coatMaterial(source: MeshStandardMaterial, part: Part, field: Data3DTex
     // Wet hair lies down on the body.
     m.normalMap = null; m.positionNode = positionLocal.add(out.mul(standAt.mul(1.35).mul(at).mul(wetAt.mul(0.55).oneMinus()).add(smoothstep(0.006, 0.014, standAt).mul(0.002)))).add(tangentLocal.mul(tangentGeometry.w).mul(at.pow(1.5)).mul(1.25));
   } else if (lock) { m.side = DoubleSide; m.positionNode = positionLocal.sub(out.mul(wetAt.mul(0.02).mul(uv().y.oneMinus()))); }
-  else { m.shadowSide = DoubleSide; m.castShadowPositionNode = positionLocal.add(out.mul(standAt.mul(0.6))); }
+  else {
+    // Under long hair the skin lies a little lower, because the simpler skin that the layers follow cuts through it here and there where a joint bends.
+    m.positionNode = positionLocal.sub(out.mul(standAt.mul(0.4).min(0.008))); m.shadowSide = DoubleSide; m.castShadowPositionNode = positionLocal.add(out.mul(standAt.mul(0.6)));
+  }
   if (!skin) { m.alphaToCoverage = true; m.along = normalize(varying((tangentView as unknown as V3).add(normalViewGeometry.mul(0.4)))) as unknown as V3; }
   // Inner hair looks its shadow up where the coat throws it, or it would lie in the shadow of its own tips.
   m.receivedShadowPositionNode = positionWorld.add(normalWorldGeometry.mul(varying(standAt).mul(1.4).mul(h.oneMinus()).add(0.02)));
@@ -183,7 +186,7 @@ function kitOf(skin: SkinnedMesh, cards: SkinnedMesh): Kit {
   const field = hairField(), bare = new BufferGeometry(), own = openness(skin.geometry), whole = skin.material as MeshStandardMaterial;
   for (const name of ['position', 'normal', 'uv', 'tangent', 'skinIndex', 'skinWeight']) bare.setAttribute(name, skin.geometry.attributes[name]!); bare.setIndex(skin.geometry.index).setAttribute('coat', own);
   // A shape may read eight attributes at most, so the layers get a list of their own.
-  const lie = groomed(skin.geometry), from = new BufferGeometry(), layer = new BufferGeometry().setIndex(furBases(skin.geometry, [4600])[0]!.index);
+  const lie = groomed(skin.geometry), from = new BufferGeometry(), layer = new BufferGeometry().setIndex(furBases(skin.geometry, [5200], true)[0]!.index);
   for (const name of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'coat']) layer.setAttribute(name, bare.attributes[name]!); layer.setAttribute('tangent', lie);
   for (const name of ['position', 'normal', 'tangent', 'coat']) from.setAttribute(name, layer.attributes[name]!);
   kit = { skin: coatMaterial(whole, 'skin', field), shell: coatMaterial(whole, 'shell', field), lock: coatMaterial(cards.material as MeshStandardMaterial, 'lock', field), bare, plain: thinned(bare, 9000), layer, cards: rooted(cards.geometry, from) };

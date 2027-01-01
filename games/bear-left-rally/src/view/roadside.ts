@@ -34,7 +34,7 @@ function afar(seed: number, r: number): BufferGeometry {
   return mergeGeometries(all)!;
 }
 
-function build({ road, ground, solid, start, splits, finish }: Stage, root: Group, standing: Map<number, Standing>) {
+function build({ name, hills, road, ground, solid, start, splits, finish }: Stage, root: Group, standing: Map<number, Standing>) {
   const steel = new MeshStandardMaterial({ color: dark, roughness: 0.55, metalness: 0.4 }), of = (kind: Body['kind']) => solid.all.filter((b) => b.kind === kind);
   const show = (g: BufferGeometry, m: Material, at: readonly Matrix4[], who: readonly Body[] = []) => { const o = new InstancedMesh(g, m, at.length); at.forEach((t, n) => o.setMatrixAt(n, t)); o.castShadow = o.receiveShadow = true; o.computeBoundingSphere(); root.add(o); who.forEach((b, n) => { const had = standing.get(b.id); if (had) (had.parts as { of: InstancedMesh; n: number }[]).push({ of: o, n }); else standing.set(b.id, { parts: [{ of: o, n }], was: at[n]!.clone(), foot: new Vector3(b.x, ground.height(b.x, b.z), b.z) }); }); return o; };
   const stand = ({ s, x, z }: Body, lean = 0, face = false) => { const p = road.pointAt(s), turn = new Quaternion().setFromAxisAngle(UP, Math.atan2(p.tx, p.tz) + (face ? Math.PI : 0)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0.6, 0, 0.8), lean)); return new Matrix4().compose(new Vector3(x, ground.height(x, z), z), turn, new Vector3(1, 1, 1)); };
@@ -69,7 +69,7 @@ function build({ road, ground, solid, start, splits, finish }: Stage, root: Grou
   gate(start, 'START               START', '#d2380f', '#ffffff'); splits.forEach((s, n) => gate(s, `SPLIT ${n + 1}`, '#f4f6f7', '#0d3348')); gate(finish, 'FINISH               FINISH', '#0d3348', '#ffffff');
 
   // Long cloths on the banks near the start and the finish. Printed on both sides, or the words would be mirrored from behind.
-  const colours = ['#d2380f', '#0d3348', '#f4f6f7'], names = ['FROZEN FJORD', 'BEAR LEFT RALLY', 'MIND THE BEARS'];
+  const colours = ['#d2380f', '#0d3348', '#f4f6f7'], names = [name.toUpperCase(), 'BEAR LEFT RALLY', hills ? 'HEIA HEIA!' : 'MIND THE BEARS'];
   for (const b of of('cloth')) { const k = b.n % 4, right = b.side > 0, p = road.pointAt(b.s), words2 = words(names[(k + (right ? 1 : 0)) % 3]!, colours[k % 3]!, k % 3 === 2 ? '#0d3348' : '#ffffff', 768, 144), y = ground.height(b.x, b.z); words2.side = FrontSide;
     const sides = [new PlaneGeometry(5.1, 0.95, 8, 1).translate(0, 0.62, 0), new PlaneGeometry(5.1, 0.95, 8, 1).translate(0, 0.62, 0).rotateY(Math.PI)], m = new Mesh(mergeGeometries(sides)!, words2); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false;
     m.matrix.compose(new Vector3(b.x, y - 0.12, b.z), new Quaternion().setFromAxisAngle(UP, Math.atan2(p.tx, p.tz) + (right ? 1 : -1) * Math.PI / 2), new Vector3(1, 1, 1)); root.add(m); standing.set(b.id, { parts: [m], was: m.matrix.clone(), foot: new Vector3(b.x, y, b.z) }); }

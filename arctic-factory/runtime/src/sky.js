@@ -1,7 +1,7 @@
 // Analytic sky, height haze and sky-derived image-based lighting, all from one set of uniforms.
 import { Color, PMREMGenerator, Scene, Vector3 } from 'three/webgpu';
 import { Fn, cameraPosition, exp, float, max, mix, normalWorldGeometry, normalize, output, positionWorld, pow, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { HORIZON_DECAY, exposureFromEv100, skyIlluminance, sunDirection } from './lighting.js';
+import { HAZE_SUNWARD, HORIZON_DECAY, exposureFromEv100, skyIlluminance, sunDirection } from './lighting.js';
 
 export function createAtmosphere(noiseTexture) {
   const u = {
@@ -12,12 +12,13 @@ export function createAtmosphere(noiseTexture) {
   };
 
   // Cloud-free sky towards a direction; kept in step with skyLuminance() in lighting.js.
-  const clearSky = Fn(([dir]) => {
+  const clearSkyWith = sunwardShare => Fn(([dir]) => {
     const y = max(dir.y, 0);
     const flat = normalize(dir.xz.add(vec2(1e-5, 0))), sunFlat = normalize(u.sun.xz.add(vec2(1e-5, 0)));
-    const facing = pow(max(flat.dot(sunFlat), 0), 3);
+    const facing = pow(max(flat.dot(sunFlat), 0), 3).mul(sunwardShare);
     return mix(vec3(u.zenith), mix(vec3(u.horizon), vec3(u.sunward), facing), exp(y.mul(-HORIZON_DECAY)));
   });
+  const clearSky = clearSkyWith(1), hazeSky = clearSkyWith(HAZE_SUNWARD);
   // Forward scattering around the sun: a wide and a tight lobe, no visible disc in lighting or haze.
   const glow = Fn(([dir]) => {
     const c = max(dir.dot(u.sun), 0);
@@ -52,7 +53,7 @@ export function createAtmosphere(noiseTexture) {
     const transmission = exp(vec3(0.82, 0.98, 1.22).mul(tau).negate());
     const lifted = normalize(vec3(dir.x, dir.y.abs().mul(0.5).add(0.02), dir.z));
     // Most of the ray towards a low sun lies in mountain shadow, so little of the forward glow is added.
-    const inscatter = clearSky(lifted).mul(vec3(u.hazeTint)).add(glow(dir).mul(0.2));
+    const inscatter = hazeSky(lifted).mul(vec3(u.hazeTint)).add(glow(dir).mul(0.2));
     return vec4(mix(inscatter, output.rgb, transmission), output.a);
   })();
 

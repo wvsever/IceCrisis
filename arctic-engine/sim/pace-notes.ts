@@ -21,12 +21,14 @@ export function notesOf(road: Road, { height, speed = 30 }: NoteSettings = {}): 
     if (turned > 0.14) notes.push({ kind: 'bend', from, to, way: way > 0 ? 'right' : 'left', grade: Math.max(0, GRADES.findIndex((r) => radius <= r)), radius, long: turned > 1.25 && to - from > 60, tightens: late > first * 1.6, opens: first > late * 1.6 });
     n = end;
   }
+  // How fast the slope falls away: more than gravity can follow, and the car flies.
+  const rise = (a: number, b: number) => (height!(b) - height!(a)) / (b - a), falling = (s: number) => ((rise(s - 10, s - 2) - rise(s + 2, s + 10)) / 12) * speed * speed;
   if (height) for (let s = 12, free = 0; s < length - 12; s += D) {
     if (s < free) continue;
-    // How fast the slope falls away: more than gravity can follow, and the car flies.
-    const rise = (a: number, b: number) => (height(b) - height(a)) / (b - a), falls = (rise(s - 10, s - 2) - rise(s + 2, s + 10)) / 12;
-    if (falls * speed * speed < 0.55 * 9.81) continue;
-    notes.push({ kind: 'crest', from: s - 4, to: s + 8, jump: falls * speed * speed > 1.1 * 9.81 }); free = s + 40;
+    if (falling(s) < 0.55 * 9.81) continue;
+    // Judged where it is sharpest, not where it begins.
+    let most = 0; for (let d = 0; d <= 12 && falling(s + d) >= 0.55 * 9.81; d += D) most = Math.max(most, falling(s + d));
+    notes.push({ kind: 'crest', from: s - 4, to: s + 8, jump: most > 1.1 * 9.81 }); free = s + 40;
   }
   return notes.sort((a, b) => a.from - b.from);
 }
