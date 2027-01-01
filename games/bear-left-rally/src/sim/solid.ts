@@ -1,6 +1,6 @@
 /**
  * What stands beside the road, and what happens to a car that hits it. One list for the rules and for the picture, so what is seen is what is hit. Pure.
- * Heaps of ice and the gates stop a car. Poles, signs and cloths fall over and lie there for the rest of the run.
+ * Heaps of ice, gates, rocks, trees, cabins and cairns stop a car. Poles, signs and cloths fall over and lie there for the rest of the run.
  */
 import { RALLY_CAR, type Car } from '../../../../arctic-engine/sim/car.ts';
 import type { Ground } from '../../../../arctic-engine/sim/ground.ts';
@@ -8,7 +8,7 @@ import type { Note } from '../../../../arctic-engine/sim/pace-notes.ts';
 import type { Road } from '../../../../arctic-engine/sim/road.ts';
 import { Solid as SolidOf, strike as hit, type Blow as Hit, type Body as Standing, type Fall } from '../../../../arctic-engine/sim/solid.ts';
 
-export type Kind = 'pole' | 'arrow' | 'cloth' | 'ice' | 'gate';
+export type Kind = 'pole' | 'arrow' | 'cloth' | 'ice' | 'gate' | 'rock' | 'tree' | 'cabin' | 'cairn';
 /** One of them, as the engine lets a car hit it. */
 export interface Body extends Standing { readonly kind: Kind; /** Place on the stage, and metres to the right of the road. */ readonly s: number; readonly side: number; /** Counts the bodies of a kind, and for signs the way they point. */ readonly n: number; readonly way: 'left' | 'right' }
 /** What falls over: the share of its speed that the car loses, and how hard that counts for what breaks. */
@@ -16,14 +16,18 @@ const FALLS: Partial<Record<Kind, Fall>> = { pole: [0.008, 0.03], cloth: [0.02, 
 export const falls = (b: Body) => b.kind in FALLS;
 /** Height of a heap of ice for each metre of its radius. */
 export const HEAP = 1.5;
+/** The same for a rock. */
+export const ROCK = 1.15;
 /** A little chance that is always the same. */
 const some = (n: number, salt: number) => { let h = Math.imul(n + 1, 374761393) ^ Math.imul(salt + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 export const Solid = SolidOf<Body>;
 export type Solid = SolidOf<Body>;
-export interface Places { road: Road; ground: Pick<Ground, 'height'>; notes: readonly Note[]; /** Metres from the middle of the road to the foot of its bank. */ edge: number; start: number; splits: readonly number[]; finish: number }
-/** Everything beside the road. */
-export function solidOf({ road, ground, notes, edge, start, splits, finish }: Places): Solid {
+export interface Places { road: Road; ground: Pick<Ground, 'height'>; notes: readonly Note[]; /** Metres from the middle of the road to the foot of its bank. */ edge: number; /** Metres from one heap of ice along the road to the next. */ every: number; start: number; splits: readonly number[]; finish: number }
+/** Something that a stage has besides, in the order of its list. `along`: half its length along the road, where it is not round. */
+export interface Extra { kind: Kind; s: number; side: number; r: number; high: number; along?: number }
+/** Everything beside the road. `more`: what the land brings with it; on such land there are rocks where there would be heaps of ice. `clear` says whether nothing stands within so many metres. */
+export function solidOf({ road, ground, notes, edge, every, start, splits, finish }: Places, more?: (clear: (x: number, z: number, far: number) => boolean) => readonly Extra[]): Solid {
   const all: Body[] = [], add = (kind: Kind, s: number, side: number, r: number, high: number, n: number, along = 0, across = 0, way: 'left' | 'right' = 'left') => { const p = road.pointAt(s, side); all.push({ id: all.length, kind, x: p.x, z: p.z, ax: p.tx * along - p.tz * across, az: p.tz * along + p.tx * across, r, top: ground.height(p.x, p.z) + high, s, side, n, way }); };
   const sharp = notes.filter((n) => n.kind === 'bend').filter((n) => n.grade <= 3), gates = [start, ...splits, finish];
   // Poles every 25 metres: even ones left, odd ones right.
@@ -38,10 +42,11 @@ export function solidOf({ road, ground, notes, edge, start, splits, finish }: Pl
   let heaps = 0; const heap = (s: number, side: number, r: number) => {
     if (s < start + 40 || s > finish - 60) return; const p = road.pointAt(s, side), near = road.locate(p.x, p.z);
     // Never on another part of the road, nor in one another.
-    if (near.far < edge + 0.9 + r || gates.some((g) => Math.abs(g - s) < 12) || all.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < b.r + r + (falls(b) ? 0.8 : 1.5))) return; add('ice', s, side, r, HEAP * r, heaps++);
+    if (near.far < edge + 0.9 + r || gates.some((g) => Math.abs(g - s) < 12) || all.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < b.r + r + (falls(b) ? 0.8 : 1.5))) return; if (more) add('rock', s, side, r, ROCK * r, heaps++); else add('ice', s, side, r, HEAP * r, heaps++);
   };
   sharp.forEach((n, k) => { const out = n.way === 'left' ? 1 : -1; for (const [m, part] of [0.35, 0.62, 0.9].entries()) heap(n.from + (n.to - n.from) * part + some(k, m) * 4, out * (edge + 5 + some(k, m + 10) * 2.5), 1.2 + some(k, m + 20) * 0.5); if (k % 3 === 1) heap((n.from + n.to) / 2, -out * (edge + 2.9), 1.3); });
-  for (let s = 90, k = 0; s < finish; s += 62, k++) heap(s + some(k, 30) * 30, (some(k, 31) < 0.5 ? -1 : 1) * (edge + 4.2 + some(k, 32) * 9), 1.1 + some(k, 33) * 0.7);
+  for (let s = 90, k = 0; s < finish; s += every, k++) heap(s + some(k, 30) * 30, (some(k, 31) < 0.5 ? -1 : 1) * (edge + 4.2 + some(k, 32) * 9), 1.1 + some(k, 33) * 0.7);
+  if (more) { const count = new Map<Kind, number>(), before = all.slice(); for (const e of more((x, z, far) => before.every((b) => Math.hypot(b.x - x, b.z - z) > far + b.r + Math.hypot(b.ax, b.az)))) { const n = count.get(e.kind) ?? 0; count.set(e.kind, n + 1); add(e.kind, e.s, e.side, e.r, e.high, n, e.along ?? 0); } }
   return new Solid(all);
 }
 

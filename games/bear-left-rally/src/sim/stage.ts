@@ -1,17 +1,19 @@
 /**
- * The first stage: a road ploughed over the frozen fjord, from the settlement to the glacier end. It is as much data as it can be.
+ * A stage: a road ploughed over the frozen fjord, with the land around it, made from one of the courses in `courses.ts`.
  * The origin lies in the middle of the land; in the fjord of the Arctic Factory that is the point FJORD. North, up the fjord, is -z.
  */
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
-import { groundOf, type Ground } from '../../../../arctic-engine/sim/ground.ts';
+import { groundOf, type Area, type Ground } from '../../../../arctic-engine/sim/ground.ts';
 import { between, DEEP, ICE, LOOSE, PACKED, type Surface } from '../../../../arctic-engine/sim/car.ts';
 import { notesOf, type Note } from '../../../../arctic-engine/sim/pace-notes.ts';
 import { roadOf, type Road } from '../../../../arctic-engine/sim/road.ts';
+import { COURSES, LAND, type Course, type Hills, type CourseId } from './courses.ts';
+import { sceneryOf } from './scenery.ts';
 import { solidOf, type Solid } from './solid.ts';
 
+export { LAND };
 /** Where the origin of the stage lies in the landscape that the README names, in metres. */
 export const FJORD = [35, -3740] as const;
-export const LAND = { x: -360, z: -720, w: 720, h: 1440 } as const;
 /** Metres between the points of the heights. */ export const CELL = 1;
 /** Half the width of the ploughed road, and metres from its middle to the foot of the snow bank. */
 export const LANE = 3.6, EDGE = 5;
@@ -21,18 +23,8 @@ export const WIND = { x: 0.28, z: 0.96, speed: 4.2 } as const;
 /** The icebreaker that lies frozen in beside the road: nothing is piled up there. */
 export const SHIP = { x: 170, z: 410, clear: 62 } as const;
 
-const POINTS = [
-  [300, 690], [262, 655], [190, 630], [95, 612], [10, 618], [-80, 585], [-180, 596], [-268, 560], [-300, 480], [-262, 405], [-180, 392], [-110, 420], [-40, 385], [-5, 310], [70, 262], [165, 270], [255, 292], [312, 250], [305, 180], [235, 140],
-  [150, 168], [70, 130], [-20, 152], [-105, 190], [-205, 182], [-298, 128], [-292, 62], [-215, 34], [-130, 62], [-52, 20], [30, -12], [125, 18], [220, -6], [305, -62], [300, -148], [222, -186], [140, -150], [60, -172], [-15, -142], [-100, -158],
-  [-190, -142], [-286, -196], [-306, -280], [-236, -336], [-150, -300], [-72, -342], [20, -318], [112, -352], [206, -330], [298, -392], [292, -478], [205, -520], [110, -488], [25, -536], [-66, -508], [-150, -560], [-232, -600], [-288, -668],
-] as const;
-/** Rises of the road: place on the stage (0 to 1), half its length in metres, and height. Short steep ones are jumps. */
-const RISES = [[0.062, 40, 1.9], [0.125, 26, 1.9], [0.19, 55, 3.2], [0.262, 20, 1.5], [0.335, 46, 3], [0.402, 24, 1.9], [0.47, 60, 3.8], [0.536, 20, 1.55], [0.6, 42, 2.8], [0.655, 30, 2.3], [0.72, 55, 3.6], [0.79, 21, 1.6], [0.85, 36, 2.6], [0.905, 24, 1.85]] as const;
-/** Where the wind has swept the road down to the ice: from and to on the stage. */
-const SWEPT = [[0.03, 0.052], [0.145, 0.172], [0.3, 0.32], [0.435, 0.455], [0.565, 0.59], [0.69, 0.706], [0.815, 0.838], [0.925, 0.945]] as const;
-
 export interface Stage {
-  readonly name: string; readonly road: Road; readonly ground: Ground; readonly notes: readonly Note[];
+  readonly id: CourseId; readonly name: string; /** One line for the menu. */ readonly about: string; readonly land: Area; /** Left out on the sea ice. */ readonly hills: Hills | undefined; readonly road: Road; readonly ground: Ground; readonly notes: readonly Note[];
   /** Metres along the road: where the clock starts, where a time is taken on the way, and where it stops. */ readonly start: number; readonly splits: readonly number[]; readonly finish: number;
   /** The slowest times for gold, silver and bronze, in ticks of the rules. */ readonly medals: readonly [number, number, number];
   /** Share of bare ice at a place. */ ice(x: number, z: number): number;
@@ -40,21 +32,24 @@ export interface Stage {
   /** What a wheel stands on. */ surface(x: number, z: number): Surface;
 }
 
-function make(): Stage {
-  const road = roadOf(POINTS), { length } = road;
-  const swept = (s: number) => { let most = 0; for (const [a, b] of SWEPT) most = Math.max(most, smooth(a * length - 8, a * length + 8, s) * (1 - smooth(b * length - 8, b * length + 8, s))); return most; };
-  const level = (s: number) => { let y = SHEET + 0.5; for (const [part, half, high] of RISES) { const d = Math.abs(s - part * length) / half; if (d < 1) y += high * (1 - smooth(0, 1, d)); } return y + (rolling(s * 0.06, 3, 21) - 0.5) * 0.24; };
+function make(id: CourseId): Stage {
+  const course: Course = COURSES.find((c) => c.id === id)!, road = roadOf(course.points), { length } = road, { land, hills } = course;
+  // The road climbs with the land, but evens out what is too steep or too uneven: every ten metres the mean of what lies within a hundred.
+  const climb = hills ? Array.from({ length: Math.ceil(length / 10) + 2 }, (_, n) => { let sum = 0, all = 0; for (let d = -100; d <= 100; d += 5) { const p = road.pointAt(n * 10 + d), w = 1 - Math.abs(d) / 105; sum += w * hills.height(p.x, p.z); all += w; } return sum / all; }) : null;
+  const climbed = (s: number) => { if (!climb) return 0; const f = Math.max(0, s / 10), i = Math.min(climb.length - 2, Math.floor(f)), u = Math.min(1, f - i), [a, b, c, d] = [climb[Math.max(0, i - 1)]!, climb[i]!, climb[i + 1]!, climb[Math.min(climb.length - 1, i + 2)]!]; return b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a))); };
+  const swept = (s: number) => { let most = 0; for (const [a, b] of course.swept) most = Math.max(most, smooth(a * length - 8, a * length + 8, s) * (1 - smooth(b * length - 8, b * length + 8, s))); return most; };
+  const level = (s: number) => { let y = SHEET + 0.5; for (const [part, half, high] of course.rises) { const d = Math.abs(s - part * length) / half; if (d < 1) y += high * (1 - smooth(0, 1, d)); } return y + (rolling(s * 0.06, 3, 21) - 0.5) * 0.24 + climbed(s); };
   const ice = (x: number, z: number) => {
     const { s, far } = road.locate(x, z);
     if (far < EDGE + 1) return swept(s) * (0.35 + 0.65 * smooth(0.28, 0.5, rolling(x * 0.13, z * 0.05, 31))) * (1 - smooth(LANE - 0.2, LANE + 1, far));
     // Clear ice between the drifts, farther out.
-    return smooth(0.68, 0.76, rolling(x * 0.022, z * 0.014, 32)) * smooth(EDGE + 14, EDGE + 26, far);
+    return smooth(course.clear, course.clear + 0.08, rolling(x * 0.022, z * 0.014, 32)) * smooth(EDGE + 14, EDGE + 26, far);
   };
-  const ground = groundOf(LAND, CELL, (x, z) => {
+  const ground = groundOf(land, CELL, (x, z) => {
     const { s, side, far } = road.locate(x, z), way = side < 0 ? -1 : 1, along = x * WIND.x + z * WIND.z, across = z * WIND.x - x * WIND.z;
     // The land: drifts that lie along the wind, and ridges where the ice was pressed together under the snow.
-    const ridge = 1 - Math.abs(rolling(across * 0.011 + 7, along * 0.006, 41) * 2 - 1), open = smooth(EDGE + 3, EDGE + 30, far), ship = smooth(SHIP.clear - 12, SHIP.clear + 20, Math.hypot(x - SHIP.x, (z - SHIP.z))), rim = smooth(4, 46, Math.min(x - LAND.x, LAND.x + LAND.w - x, z - LAND.z, LAND.z + LAND.h - z));
-    const wild = SHEET + ((rolling(across * 0.045, along * 0.016, 42) * 1.5 + rolling(across * 0.16, along * 0.05, 43) * 0.45) * (0.45 + 0.55 * open) + smooth(0.8, 0.97, ridge) * 3 * open * rolling(x * 0.07, z * 0.07, 44)) * (0.2 + 0.8 * ship) * rim;
+    const ridge = 1 - Math.abs(rolling(across * 0.011 + 7, along * 0.006, 41) * 2 - 1), open = smooth(EDGE + 3, EDGE + 30, far), ship = hills ? 1 : smooth(SHIP.clear - 12, SHIP.clear + 20, Math.hypot(x - SHIP.x, (z - SHIP.z))), rim = smooth(4, 46, Math.min(x - land.x, land.x + land.w - x, z - land.z, land.z + land.h - z));
+    const wild = SHEET + ((rolling(across * 0.045, along * 0.016, 42) * 1.5 + rolling(across * 0.16, along * 0.05, 43) * 0.45) * (0.45 + 0.55 * open) + smooth(0.8, 0.97, ridge) * course.ridges * open * rolling(x * 0.07, z * 0.07, 44)) * (0.2 + 0.8 * ship) * rim + (hills ? hills.height(x, z) : 0);
     if (far > EDGE + 26) return wild;
     // Bends lean inwards a little. The sides are loose, and the plough has thrown up a wall.
     const turned = road.bend(s), own = level(s) - Math.max(-0.05, Math.min(0.05, turned * 1.6)) * Math.max(-7, Math.min(7, side)), rough = (rolling(x * 0.45, z * 0.45, 45) - 0.5) * (0.03 + 0.12 * smooth(LANE - 0.6, LANE + 1, far));
@@ -66,8 +61,9 @@ function make(): Stage {
   };
   const start = 20, finish = length - 70, clock = finish - start;
   // The notes read the smooth height, or every lump would be a crest.
-  const notes = notesOf(road, { height: level, speed: 27 }), splits = [start + clock / 3, start + (clock * 2) / 3];
-  return { name: 'Frozen Fjord', medals: [253 * 60, 264 * 60, 285 * 60], road, ground, notes, start, splits, finish, ice, surface, solid: solidOf({ road, ground, notes, edge: EDGE, start, splits, finish }) };
+  const notes = notesOf(road, { height: level, speed: 27 }), splits = [start + clock / 3, start + (clock * 2) / 3], places = { road, ground, notes, edge: EDGE, every: course.heaps, start, splits, finish };
+  return { id, land, hills, name: course.name, about: course.about, medals: [course.medals[0] * 60, course.medals[1] * 60, course.medals[2] * 60], road, ground, notes, start, splits, finish, ice, surface, solid: solidOf(places, hills && ((near) => sceneryOf(places, land, hills, near))) };
 }
-let made: Stage | null = null;
-export const stage = (): Stage => (made ??= make());
+const made = new Map<CourseId, Stage>();
+/** Each is made once, when somebody first asks for it. */
+export function stage(id: CourseId = COURSES[0].id): Stage { let s = made.get(id); if (!s) made.set(id, s = make(id)); return s; }
