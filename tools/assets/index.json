@@ -676,33 +676,33 @@
           "consumers": []
         },
         {
-          "revision": "2e0b491430fe626c5faa0b175ef5c52a80bf5fa621b33eb2fe517593ff117a8d",
+          "revision": "dc86f3aea47b23a9d818a1cf6b7692ea791ab40df772639527cb523d1afeeae0",
           "stage": "DEV",
           "ownerApproved": false,
           "licence": "Proprietary - IceCrisis project",
-          "source": "3d-factory/development/assets/arctic-pickup/2e0b491430fe626c5faa0b175ef5c52a80bf5fa621b33eb2fe517593ff117a8d/descriptor.json",
+          "source": "3d-factory/development/assets/arctic-pickup/dc86f3aea47b23a9d818a1cf6b7692ea791ab40df772639527cb523d1afeeae0/descriptor.json",
           "levels": null,
           "files": [
             {
               "role": "runtime-glb",
-              "path": "3d-factory/development/assets/arctic-pickup/e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713/arctic-pickup.glb",
+              "path": "3d-factory/development/assets/arctic-pickup/ebaaa8a46cbe5848b22f41f5ddca0ecee878bec4299e06b75c8b8bb26c73a3e6/arctic-pickup.glb",
               "bytes": 4275496,
-              "sha256": "e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713",
-              "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a"
+              "sha256": "ebaaa8a46cbe5848b22f41f5ddca0ecee878bec4299e06b75c8b8bb26c73a3e6",
+              "commit": "cd79ff5baca86e253bba07d1b8474578e1d032a7"
             },
             {
               "role": "manifest",
-              "path": "3d-factory/development/assets/arctic-pickup/e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713/manifest.json",
+              "path": "3d-factory/development/assets/arctic-pickup/ebaaa8a46cbe5848b22f41f5ddca0ecee878bec4299e06b75c8b8bb26c73a3e6/manifest.json",
               "bytes": 1349,
-              "sha256": "7538ab0681da0c3d8774765ed67c6d66718e44d14d04736021d1e2dcadc55775",
-              "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a"
+              "sha256": "6676d7e4e8412c2614273018be18b20e0c28f00c7103fddce3e4cc26549707d9",
+              "commit": "cd79ff5baca86e253bba07d1b8474578e1d032a7"
             },
             {
               "role": "manifest",
-              "path": "3d-factory/development/assets/arctic-pickup/e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713/master.json",
+              "path": "3d-factory/development/assets/arctic-pickup/ebaaa8a46cbe5848b22f41f5ddca0ecee878bec4299e06b75c8b8bb26c73a3e6/master.json",
               "bytes": 701,
-              "sha256": "bc4a69004448bc90402dd113d86da925db0bd5a2ea026c2f866d6a3442db5bee",
-              "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a"
+              "sha256": "4dc1b0afcce37efb3c4ab4be4b1966abca2f5c89bc6f16e62cf00619e20b0f09",
+              "commit": "cd79ff5baca86e253bba07d1b8474578e1d032a7"
             }
           ],
           "needs": [],
@@ -715,7 +715,7 @@
         }
       ],
       "stages": {
-        "DEV": "2e0b491430fe626c5faa0b175ef5c52a80bf5fa621b33eb2fe517593ff117a8d",
+        "DEV": "dc86f3aea47b23a9d818a1cf6b7692ea791ab40df772639527cb523d1afeeae0",
         "TST": null,
         "PRD": null
       }
