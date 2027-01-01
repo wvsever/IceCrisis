@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from af_contracts import canonical, schema
-from af_contracts.descriptor import REFERENCE_CAMERAS
+from af_contracts.descriptor import check_reference_cameras
 from af_contracts.errors import ContractError
 from af_contracts.receipts import check_unique
 
@@ -58,10 +58,8 @@ def check_layout(layout: Any) -> None:
         if user["lodPolicy"] not in policies:
             raise ContractError(f"$: {user['assetId']} uses the unknown LOD policy {user['lodPolicy']!a}")
 
-    required, cameras = REFERENCE_CAMERAS.get(layout["sceneId"]), layout["cameras"]
-    present = {camera["id"] for camera in cameras}
-    if required is not None and present != required:
-        raise ContractError(f"$.cameras: missing {sorted(required - present)}, unexpected {sorted(present - required)}")
+    cameras = layout["cameras"]
+    check_reference_cameras(layout["sceneId"], cameras)
     for camera in cameras:
         where = f"$.cameras {camera['id']}"
         if camera["near"] >= camera["far"]:
