@@ -47,7 +47,7 @@ class PngMemory(unittest.TestCase):
         self.assertEqual(encode_png(pixels), original(pixels))
 
     def test_signed_extreme_and_noncontiguous_pixels(self):
-        pixels = np.tile(np.array([0, 128, 255, 127], dtype=np.uint8), (129, 6, 3))
+        pixels = np.resize(np.array([0, 128, 255, 127], dtype=np.uint8), (129, 8, 3))
         pixels = pixels[:, ::2, :]
         self.assertEqual(encode_png(pixels), original(pixels))
 
