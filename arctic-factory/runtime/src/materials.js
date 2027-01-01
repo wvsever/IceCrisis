@@ -391,7 +391,8 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     const streak = run(positionWorld).toVar(), steep = smoothstep(0.62, 0.3, N.y);
     const stain = smoothstep(0.52, 0.72, streak.r).mul(-0.42).add(smoothstep(0.62, 0.8, streak.g).mul(0.22)).mul(steep);
     // Cool grey gneiss with warmer weathered zones; never one beige.
-    const hue = mix(vec3(0.90, 0.97, 1.07), vec3(1.10, 1.0, 0.88), smoothstep(0.42, 0.72, macro(560, 'g').mul(0.6).add(macro(140, 'r').mul(0.4))));
+    // The zones are broad and mild: a low sun adds its own warmth, and small strong ones turn a wall into brown blotches.
+    const hue = mix(vec3(0.91, 0.975, 1.06), vec3(1.03, 1.0, 0.95), smoothstep(0.38, 0.72, macro(560, 'g').mul(0.85).add(macro(140, 'r').mul(0.15))));
     const layered = s.color.mul(strata.mul(1.3).add(1)).mul(stain.add(1)).mul(hue).mul(mix(0.42, 1.04, s.ao));
     // Growth and stains in patches of decimetres to metres.
     const q = positionWorld, spot = s.spot;
