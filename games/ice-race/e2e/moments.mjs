@@ -10,7 +10,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { demand, launch, listen, options, seen, serve, witness } from './browser.mjs';
 import { examine } from '../../../arctic-engine/e2e/pictures.ts';
-import { sim, takeFrames } from './frames.mjs';
+import { takeFrames } from '../../../arctic-engine/e2e/frames.mjs';
+import { sim } from './driver.mjs';
 import { courseOf } from '../src/sim/courses.ts';
 import { courses, height, width } from './views.mjs';
 
