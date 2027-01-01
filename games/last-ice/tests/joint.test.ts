@@ -1,7 +1,8 @@
 import { beforeAll, expect, test } from 'vitest';
 import { BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import { coarsen, simplifier } from '../src/view/light-coarse';
+import { coarsen } from '../src/view/light-coarse';
+import { simplifier } from '../src/view/light-simpler';
 import { inDepth, inPicture, Joints, jointOf, type Joint } from '../src/view/light-joint';
 
 const renderer = () => ({ backend: { isWebGPUBackend: true, draw() {} } }) as unknown as WebGPURenderer;
@@ -49,8 +50,8 @@ test('far copies get a simpler shape that is closed, and tiny ones are left out'
   copies.pick(camera, { ...seen, metres: (b) => (b.center.z < -50 ? 0.05 : 0) }); expect(drawn(copies)).toBe((own + ways[1]!.count) / 3);
   expect(copies.pick(camera, { ...seen, metres: () => 2, least: 1 })).toBe(false); expect(copies.pick(camera, { ...seen, metres: () => 2, least: 1 }, true)).toBe(true);
 });
-test('the simpler shapes of what stands still leave no gaps between its pieces', () => {
-  const scene = new Scene(), ball = new Mesh(new SphereGeometry(3, 120, 80), new MeshBasicMaterial()); ball.position.set(1, 2, -20); scene.add(ball); new Joints(renderer(), scene).update();
+test('the simpler shapes of what stands still leave no gaps between its pieces', async () => {
+  const scene = new Scene(), ball = new Mesh(new SphereGeometry(3, 120, 80), new MeshBasicMaterial()); ball.position.set(1, 2, -20); scene.add(ball); const made = new Joints(renderer(), scene); made.update(); await made.ready;
   const joint = joints(scene).find((j) => j.mesh.material === ball.material)!, index = joint.mesh.geometry.index!, p = joint.mesh.geometry.attributes.position!, all = drawn((joint.pick(camera, undefined, true), joint)); let left = all;
   // Pieces to the left and to the right of the middle take different shapes.
   for (const fine of [0.005, 0.012, 0.05]) {
@@ -63,9 +64,19 @@ test('the simpler shapes of what stands still leave no gaps between its pieces',
   }
   expect(left).toBeLessThan(all / 4);
 });
-test('depth alone and the picture take the same shapes', () => {
-  const scene = new Scene(), shared = new MeshBasicMaterial(), balls = [-4, 0, 4].map((x, n) => { const m = new Mesh(new SphereGeometry(1.5, 160, 90), n === 1 ? new MeshBasicMaterial() : shared); m.position.set(x, 0, -18 - n); scene.add(m); return m; }); new Joints(renderer(), scene).update();
+test('depth alone and the picture take the same shapes', async () => {
+  const scene = new Scene(), shared = new MeshBasicMaterial(), balls = [-4, 0, 4].map((x, n) => { const m = new Mesh(new SphereGeometry(1.5, 160, 90), n === 1 ? new MeshBasicMaterial() : shared); m.position.set(x, 0, -18 - n); scene.add(m); return m; }); const made = new Joints(renderer(), scene); made.update(); await made.ready;
   const all = joints(scene), depth = all.find((j) => j.mesh.name === 'joint for depth')!, picture = all.filter((j) => j !== depth), shapes = (j: Joint) => { const out: string[] = [], index = j.mesh.geometry.index!, p = j.mesh.geometry.attributes.position!; for (let k = 0; k < j.size * 4; k += 4) for (let n = j.list[k]!; n < j.list[k]! + j.list[k + 1]!; n++) out.push([p.getX(index.getX(n)), p.getY(index.getX(n)), p.getZ(index.getX(n))].join()); return out; };
   expect(balls).toHaveLength(3); let look = 0;
   for (const fine of [0.002, 0.006, 0.02]) { const seen = { look: ++look, metres: (b: { center: { x: number; y: number } }) => 1 + Math.abs(b.center.x * 3 + b.center.y) % 2, least: 0, fine }; depth.pick(camera, seen); const first = shapes(depth).sort(); for (const j of picture) j.pick(camera, seen); expect(picture.flatMap(shapes).sort()).toEqual(first); }
+});
+test('a stretch never runs over what belongs to another thing', async () => {
+  const scene = new Scene(), material = new MeshBasicMaterial(), rows = [0, 1, 2].map((n) => { const m = new Mesh(new SphereGeometry(1, 100, 60), material); m.position.set(n * 2.5 - 2.5, 0, -12); scene.add(m); return m; }); const made = new Joints(renderer(), scene); made.update(); await made.ready;
+  rows[1]!.visible = false; const joint = joints(scene).find((j) => j.mesh.material === material)!, index = joint.mesh.geometry.index!, p = joint.mesh.geometry.attributes.position!; let odd = 0;
+  for (let n = 0; n < 60; n++) {
+    // Any mix of pieces in sight and shapes.
+    let k = n; const chance = () => (k = (k * 16807 + 11) % 2147483647) / 2147483647; joint.pick(camera, { metres: () => 1 + chance() * 20, least: 0, fine: 0.004, sees: () => chance() > 0.3 });
+    for (let c = 0; c < joint.size * 4; c += 4) for (let i = joint.list[c]!; i < joint.list[c]! + joint.list[c + 1]!; i++) if (Math.abs(p.getX(index.getX(i))) < 1.01) odd++;
+  }
+  expect(odd).toBe(0);
 });

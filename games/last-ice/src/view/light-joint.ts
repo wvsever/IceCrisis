@@ -1,6 +1,8 @@
 import { BackSide, Box3, BufferAttribute, BufferGeometry, Frustum, InstancedMesh, Matrix3, Matrix4, Mesh, MeshBasicMaterial, Object3D, SkinnedMesh, Sphere, Vector3, type Camera, type InstancedBufferGeometry, type Material, type Scene } from 'three';
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu';
-import { coarsen, simpler, type Coarse } from './light-coarse';
+import { coarsen, type Coarse } from './light-coarse';
+import { farShapes } from './light-far';
+import { marksOf, OFF, type Job, type Shape } from './light-simpler';
 import type { N } from './tsl';
 
 /** A piece of a thing that is drawn or left out as a whole: some of its triangles, or one of its copies. */
@@ -21,7 +23,7 @@ export interface Seen {
 /** Layer of everything solid, from which hollows and soft edges are worked out and which goes first as depth alone. */
 export const SOLID = 1;
 /** Triangles in one piece at most. */
-const PIECE = 2000, /** A piece keeps the finer shape of the one before it, if that is no more points than this: one stretch is quicker than two. */ SAME = 1500;
+const PIECE = 2000, /** One stretch is quicker than two: a piece keeps the finer shape of the one before it, and pieces out of view between two others are drawn as well, if that is no more points than this. */ SAME = 3000, /** What has fewer points than this gets no simpler shapes. */ FEW = 300;
 /** Opaque, and nothing but its own shape says where it is. */
 export const plainSolid = (m: Material) => !m.transparent && m.depthWrite && m.alphaTest === 0 && !(m as NodeMaterial).fragmentNode && !(m as NodeMaterial).vertexNode;
 
@@ -71,8 +73,8 @@ export class Joint {
       // Depth alone and the picture have to come to the same shapes, so this may only look at pieces of the same part.
       for (let n = 0, last = -2; n < which.length; n++) {
         const q = pieces[which[n]!]!, k = this.size * 4;
-        let { start, count } = q; if (q.ways) { let to = -1; for (const w of q.ways) { if (w.off > fine * away[n]!) break; to++; } const w = last > -2 && last < to && (last < 0 ? q : q.ways[last]!); if (w && w.start === end && w.count - q.ways[to]!.count < SAME) to = last; if (to >= 0) ({ start, count } = q.ways[to]!); last = to; } else last = -1;
-        if (q.many === 0) { if (end === start) list[k - 3]! += count; else { list[k] = start; list[k + 1] = count; list[k + 2] = 0; list[k + 3] = 1; this.size++; } end = start + count; continue; }
+        let { start, count } = q; const before = last; if (q.ways) { let to = -1; for (const w of q.ways) { if (w.off > fine * away[n]!) break; to++; } const w = last > -2 && last < to && (last < 0 ? q : q.ways[last]!); if (w && w.start >= end && w.start - end <= SAME && w.count - q.ways[to]!.count < SAME) to = last; if (to >= 0) ({ start, count } = q.ways[to]!); last = to; } else last = -1;
+        if (q.many === 0) { if (end === start || last === before && start > end && start - end <= SAME) list[k - 3]! += start + count - end; else { list[k] = start; list[k + 1] = count; list[k + 2] = 0; list[k + 3] = 1; this.size++; } end = start + count; continue; }
         if (q.large! < least * away[n]!) continue;
         if (copy === q.first && list[k - 4] === start) list[k - 1]! += q.many; else { list[k] = start; list[k + 1] = count; list[k + 2] = q.first; list[k + 3] = q.many; this.size++; } copy = q.first + q.many;
       }
@@ -100,10 +102,10 @@ function teach(renderer: WebGPURenderer) {
 }
 
 const inView = (): InView => ({ look: 0, any: false, metres: 0, which: [], away: [], until: [] });
-/** The triangles of something, sorted so that those of one piece lie together, then those of its simpler shapes, and the pieces. */
-interface Cut { order: Uint32Array; pieces: Piece[] }
-/** Divides the triangles in two halves of space until the pieces are small. `far`: also makes simpler shapes of them. */
-function cut({ geometry }: Mesh, at: Matrix4, far = false): Cut {
+/** The triangles of something, sorted so that those of one piece lie together, and the pieces. `spot`: where its points are in the world. `far`: the simpler shapes of each piece. */
+interface Cut { order: Uint32Array; pieces: Piece[]; spot: Float32Array; far?: Shape[][] }
+/** Divides the triangles in two halves of space until the pieces are small. */
+function cut({ geometry }: Mesh, at: Matrix4): Cut {
   const { index, attributes: { position } } = geometry, p = position!, count = index?.count ?? p.count, many = Math.floor(count / 3), mirrored = at.determinant() < 0, corner = new Uint32Array(many * 3), spot = new Float32Array(p.count * 3), middle = new Float32Array(many * 3), order = Uint32Array.from({ length: many }, (_, n) => n), pieces: Piece[] = [], out = new Uint32Array(many * 3);
   for (let k = 0; k < p.count; k++) v.fromBufferAttribute(p, k).applyMatrix4(at).toArray(spot, k * 3);
   for (let t = 0; t < many; t++) for (let c = 0; c < 3; c++) { const k = t * 3 + (mirrored ? [0, 2, 1][c]! : c), i = corner[t * 3 + c] = index ? index.getX(k) : k; for (let a = 0; a < 3; a++) middle[t * 3 + a]! += spot[i * 3 + a]! / 3; }
@@ -117,12 +119,7 @@ function cut({ geometry }: Mesh, at: Matrix4, far = false): Cut {
     const box = new Box3(); for (let n = from; n < to; n++) for (let c = 0; c < 3; c++) { const i = out[n * 3 + c] = corner[order[n]! * 3 + c]!; box.expandByPoint(v.fromArray(spot, i * 3)); }
     pieces.push({ start: from * 3, count: (to - from) * 3, first: 0, many: 0, box, ball: box.getBoundingSphere(new Sphere()) });
   };
-  if (many) divide(0, many); if (!far || many < 100) return { order: out, pieces };
-  const more: Uint32Array[][] = []; let end = out.length;
-  for (const q of pieces) { const ways = simpler(geometry, out.subarray(q.start, q.start + q.count), spot); q.ways = ways.map(({ off, corners }, n) => { (more[n] ??= []).push(corners); return { start: 0, count: corners.length, off }; }); }
-  // Those of one kind lie together, so that neighbours are still one stretch.
-  more.forEach((_, n) => { for (const q of pieces) { const w = q.ways![n]; if (w) { w.start = end; end += w.count; } } });
-  const longer = new Uint32Array(end); longer.set(out); let to = out.length; for (const kind of more) for (const c of kind) { longer.set(c, to); to += c.length; } return { order: longer, pieces };
+  if (many) divide(0, many); return { order: out, pieces, spot };
 }
 /** Puts shapes into one, in the place where they stand, with only the named kinds of points. */
 function bake(parts: Part[], cuts: Cut[], names: readonly string[]): BufferGeometry {
@@ -141,9 +138,16 @@ function bake(parts: Part[], cuts: Cut[], names: readonly string[]): BufferGeome
   }
   let to = 0, from = 0; parts.forEach((p, n) => {
     const { order, pieces } = cuts[n]!; for (let k = 0; k < order.length; k++) index[to + k] = from + order[k]!;
-    p.pieces = pieces.map((q) => ({ ...q, start: q.start + to, ways: q.ways?.length ? q.ways.map((w) => ({ ...w, start: w.start + to })) : undefined })); to += order.length; from += all[n]!.attributes.position!.count;
+    p.pieces = pieces.map((q) => ({ ...q, start: q.start + to })); to += order.length; from += all[n]!.attributes.position!.count;
   });
   g.setIndex(new BufferAttribute(index, 1)); return g;
+}
+/** Puts the simpler shapes behind the shapes themselves. All of one kind lie together, and a piece without one has its next finer one there: so neighbours are one stretch, also across things. */
+function further(g: BufferGeometry, parts: Part[], cuts: Cut[]) {
+  const own = g.index!.array, kinds = OFF.map((off) => cuts.map(({ order, pieces, far }) => pieces.map((q, n) => far?.[n]?.filter((s) => s.off <= off).at(-1)?.corners ?? order.subarray(q.start, q.start + q.count))));
+  const index = new Uint32Array(kinds.flat(2).reduce((n, c) => n + c.length, own.length)); index.set(own); let to = own.length; for (const p of parts) for (const q of p.pieces) q.ways = [];
+  kinds.forEach((kind, k) => { let from = 0; kind.forEach((list, n) => { list.forEach((corners, i) => { parts[n]!.pieces[i]!.ways!.push({ start: to, count: corners.length, off: OFF[k]! }); for (let c = 0; c < corners.length; c++) index[to++] = from + corners[c]!; }); from += (parts[n]!.mesh.geometry as BufferGeometry).attributes.position!.count; }); });
+  g.setIndex(new BufferAttribute(index, 1));
 }
 
 /**
@@ -154,6 +158,10 @@ export class Joints {
   /** What stands still: shapes for depth alone, and many copies of one thing. Shadows are drawn from these. */
   readonly solid: Joint[] = [];
   private readonly begin = new Map<Mesh, Matrix4>(); private parts: Part[] = []; private done = false; private readonly alone = new Set<Mesh>();
+  /** Is over when everything has its simpler shapes. */
+  ready: Promise<void> = Promise.resolve(); private over = false;
+  /** The level is gone. */
+  dispose() { this.over = true; }
   /** Takes note of where everything is, to know what has moved by the first picture. */
   constructor(private readonly renderer: WebGPURenderer, private readonly scene: Scene) { scene.updateMatrixWorld(); scene.traverse((o) => { if (this.fits(o)) this.begin.set(o, o.matrixWorld.clone()); }); }
   private fits(o: Object3D): o is Mesh {
@@ -185,6 +193,11 @@ export class Joints {
     const { side, shadowSide } = parts[0]!.material, mesh = new Mesh(bake(parts, cuts, ['position', 'normal']), new MeshBasicMaterial({ side, shadowSide })); mesh.layers.set(SOLID);
     for (const p of parts) { (p.mesh as N).inDepth = true; p.mesh.layers.disable(SOLID); } return mesh;
   }
+  /** Lets the simpler shapes be made, and puts them everywhere at once: depth alone and the picture have to have the same. */
+  private async simplify(cuts: Map<Mesh, Cut>, joined: [BufferGeometry, Part[]][]) {
+    const list = [...cuts].filter(([, c]) => c.order.length >= FEW), made = await farShapes(list.map(([mesh, { order, pieces, spot }]): Job => ({ marks: marksOf(mesh.geometry), spots: spot, corners: order, pieces: pieces.map((q) => [q.start, q.count]) })), () => this.over); if (this.over) return;
+    list.forEach(([, c], n) => { c.far = made[n]; }); for (const [g, parts] of joined) further(g, parts, parts.map((p) => cuts.get(p.mesh)!));
+  }
   private join(loose: Set<Mesh>) {
     const colours = new Map<string, Part[]>(), depths = new Map<string, Part[]>(), copies = new Map<string, Part[]>(), cuts = new Map<Mesh, Cut>(), put = (to: Map<string, Part[]>, key: string, p: Part) => { const list = to.get(key); if (list) list.push(p); else to.set(key, [p]); };
     for (const [mesh, at] of this.begin) {
@@ -193,14 +206,17 @@ export class Joints {
       if (many.isInstancedMesh) { if (!many.boundingSphere) many.computeBoundingSphere(); ball.copy(many.boundingSphere!); } else { if (!geometry.boundingSphere) geometry.computeBoundingSphere(); ball.copy(geometry.boundingSphere!); } ball.applyMatrix4(at);
       const shared = inView(), part = (): Part => ({ mesh, ball, at, material, pieces: [], gone: false, moves: false, view: shared }), looks = `${material.uuid} ${receiveShadow} ${renderOrder}`, names = Object.keys(geometry.attributes).sort();
       if (many.isInstancedMesh) { if (still && !many.instanceColor && !many.morphTexture && (this.renderer.backend as N).isWebGPUBackend) put(copies, `${looks} ${geometry.uuid}`, part()); continue; }
-      cuts.set(mesh, cut(mesh, at, true));
+      cuts.set(mesh, cut(mesh, at));
       // The marks of some things are fixed to their own shape: those have to stay in the space that they were made in.
       if (still || !material.fixed && material.still !== false && !geometry.attributes.skin) put(colours, `${looks} ${names.map((n) => `${n}${geometry.attributes[n]!.itemSize}`).join()}`, part());
       put(depths, `${material.side} ${material.shadowSide ?? -1}`, part());
     }
     const cutsOf = (parts: Part[]) => parts.map((p) => cuts.get(p.mesh)!);
-    for (const parts of colours.values()) if (parts.length > 1 || cutsOf(parts)[0]!.pieces.length > 1) { const { mesh: one, material } = parts[0]!, mesh = new Mesh(bake(parts, cutsOf(parts), Object.keys(one.geometry.attributes)), material); mesh.receiveShadow = one.receiveShadow; mesh.renderOrder = one.renderOrder; this.add(mesh, parts, 'joint'); for (const p of parts) { (p.mesh as N).inPicture = true; p.mesh.layers.disable(0); } }
-    for (const parts of depths.values()) this.solid.push(this.add(this.depth(parts, cutsOf(parts)), parts, 'joint for depth'));
+    const joined: [BufferGeometry, Part[]][] = [], note = (mesh: Mesh, parts: Part[]) => { joined.push([mesh.geometry, parts]); return mesh; };
+    // Also what is alone, if it gets simpler shapes: its depth has them too.
+    for (const parts of colours.values()) if (parts.length > 1 || cutsOf(parts)[0]!.order.length >= FEW) { const { mesh: one, material } = parts[0]!, mesh = new Mesh(bake(parts, cutsOf(parts), Object.keys(one.geometry.attributes)), material); mesh.receiveShadow = one.receiveShadow; mesh.renderOrder = one.renderOrder; this.add(note(mesh, parts), parts, 'joint'); for (const p of parts) { (p.mesh as N).inPicture = true; p.mesh.layers.disable(0); } }
+    for (const parts of depths.values()) this.solid.push(this.add(note(this.depth(parts, cutsOf(parts)), parts), parts, 'joint for depth'));
+    this.ready = this.simplify(cuts, joined);
     for (const parts of copies.values()) {
       const size = (m: Matrix4) => new Vector3().setFromMatrixScale(m), usual = new Vector3(); for (const { mesh } of parts) for (let k = 0; k < (mesh as InstancedMesh).count; k++) { (mesh as InstancedMesh).getMatrixAt(k, both); usual.max(size(both)); }
       const { mesh: one, material } = parts[0]!, count = one.geometry.index?.count ?? one.geometry.attributes.position!.count, {  geometry, ways } = count > 200 ? coarsen(one.geometry, usual) : { geometry: one.geometry, ways: [] }, mesh = new InstancedMesh(geometry, material, parts.reduce((n, p) => n + (p.mesh as InstancedMesh).count, 0)); let first = 0;
