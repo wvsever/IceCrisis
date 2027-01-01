@@ -1,6 +1,6 @@
 /**
  * How fast the built game is on a real graphics card, which part takes the time, and whether it can be played with real keys. Usage:
- *   node e2e/speed.mjs [folder] [--gpu] [--build=dist-development] [--size=1920x1080] [--light=golden,night] [--seconds=20] [--draws=16] [--places=start,donut] [--play] [--windowed]
+ *   node e2e/speed.mjs [folder] [--gpu] [--build=dist-development] [--size=1920x1080] [--light=golden,night] [--seconds=20] [--draws=16] [--places=start,donut] [--play] [--windowed] [--flags=steady]
  * Everything runs at full sharpness, except `asPlayers`: there the game chooses its sharpness itself. The first seconds after opening are thrown away.
  * `--seconds=0` leaves out the driving, `--places=none` the parts. `--play` also plays one whole run of ninety seconds with keys of the keyboard, steered by the driver behind the menu; `--split` looks closer at the office and land in place of the other parts: each material left out, drawn plainly, and with half of its triangles.
  * `--blind` draws nothing in that run, to try it without a graphics card.
@@ -12,7 +12,7 @@ import { demand, files, launch, listen, options, seen, witness } from '../../../
 import { autopilot } from '../src/sim/driver.ts';
 import { yard as yardOf } from '../src/sim/yard.ts';
 
-const o = options({ gpu: true, windowed: true, play: true, split: true, blind: true, size: 'text', seconds: 'number', light: 'text', draws: 'number', places: 'text', build: 'text' }), out = o.words[0] ?? 'test-results/speed', [width, height] = (o.size ?? '1920x1080').split('x').map(Number), seconds = Number(o.seconds ?? 20), draws = Number(o.draws ?? 16), places = (o.places ?? 'start,donut,high').split(',').filter((p) => p !== 'none');
+const o = options({ gpu: true, windowed: true, play: true, split: true, blind: true, size: 'text', seconds: 'number', light: 'text', draws: 'number', places: 'text', build: 'text', flags: 'text' }), out = o.words[0] ?? 'test-results/speed', [width, height] = (o.size ?? '1920x1080').split('x').map(Number), seconds = Number(o.seconds ?? 20), draws = Number(o.draws ?? 16), places = (o.places ?? 'start,donut,high').split(',').filter((p) => p !== 'none');
 mkdirSync(out, { recursive: true }); const site = await files(o.build ?? 'dist'), all = {}, problems = [];
 const spread = (v) => { const s = [...v].sort((a, b) => a - b), at = (k) => Number((s[Math.min(s.length - 1, Math.floor(s.length * k))] ?? 0).toFixed(1)); return { half: at(0.5), p95: at(0.95), p99: at(0.99), longest: at(1) }; };
 const measured = (log) => { const gaps = log.slice(1).map((l, n) => l[0] - log[n][0]); return { pictures: gaps.length, fps: Number(((gaps.length * 1000) / gaps.reduce((a, b) => a + b, 0)).toFixed(1)), between: spread(gaps), script: spread(log.map((l) => l[1])), over20: gaps.filter((g) => g > 20).length, over33: gaps.filter((g) => g > 33.5).length }; };
@@ -64,8 +64,8 @@ const parts = (page) => page.evaluate(async ({ draws, places, split }) => {
 const opened = async (page, url) => { const from = Date.now(); await page.goto(url); await page.waitForFunction(() => !document.getElementById('start').disabled || document.getElementById('start').textContent === 'No picture', null, { timeout: 300_000 }); if (await page.evaluate(() => document.getElementById('start').disabled)) throw new Error(await page.evaluate(() => document.getElementById('note').textContent)); return Date.now() - from; };
 try {
   for (const light of (o.light ?? 'golden,night').split(',')) {
-    const browser = await launch(chromium, { gpu: o.gpu, backend: 'webgpu', headless: !o.windowed }), r = (all[light] = { size: `${width}x${height}` });
-    const open = async (query) => { const page = await browser.newPage({ viewport: { width, height } }); await witness(page); listen(page, (p) => problems.push(`${light}: ${p}`)); await page.addInitScript(clock); const took = await opened(page, `${site.url}/?${query}${o.gpu || !query.includes('debug') ? '' : '&far=256'}&light=${light}`); const real = await seen(page); if (o.gpu || query.includes('backend')) demand(real, { backend: 'webgpu', gpu: !!o.gpu }); r.card = real.card; return [page, took, real.backend]; };
+    const browser = await launch(chromium, { gpu: o.gpu, backend: 'webgpu', headless: !o.windowed }), r = (all[light] = { size: `${width}x${height}`, flags: o.flags ?? '' });
+    const open = async (query) => { const page = await browser.newPage({ viewport: { width, height } }); await witness(page); listen(page, (p) => problems.push(`${light}: ${p}`)); await page.addInitScript(clock); const took = await opened(page, `${site.url}/?${query}${o.gpu || !query.includes('debug') ? '' : '&far=256'}&light=${light}&flags=${o.flags ?? ''}`); const real = await seen(page); if (o.gpu || query.includes('backend')) demand(real, { backend: 'webgpu', gpu: !!o.gpu }); r.card = real.card; return [page, took, real.backend]; };
     try {
       const [page, took] = await open('debug&seed=1&backend=webgpu'); r.opened = took; r.land = await page.evaluate(() => rage.land);
       if (seconds) {

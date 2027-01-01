@@ -69,6 +69,8 @@ A new stage is one entry in `src/sim/courses.ts`: the points of its road, its ri
 | What stands beside the road, one list for the rules and the picture, and hitting it | `src/sim/solid.ts` |
 | A driver for the menu and the checks | `src/sim/driver.ts` |
 | The shape of the car and of the bear that drives it, which the [3D Factory](../../3d-factory/README.md) makes: `rally-car`, pinned in `models.ts` | `3d-factory/producer/rally_car.py` |
+| Dents, scratches, loose bumpers and broken lamps after a blow: only looks, the rules keep their own account | `src/view/dents.ts` |
+| The coat of the driver, drawn from closer than 4.5 m only | `src/view/hair.ts` |
 | Its colours, dirt, snow and lamps, the roadside, the world | `src/view/` |
 
 The rules are pure and run at 60 steps a second; the picture goes between two steps. Native WebGPU draws it, and WebGL 2 is the fallback. Everything but the landscape and the car is made in code: there are no picture or sound files.
@@ -86,7 +88,7 @@ The rules are pure and run at 60 steps a second; the picture goes between two st
 - On Frozen Fjord, on a laptop with Intel Arc, at 1920x1080, it draws about 56 pictures a second on the road (1 January 2027, without a window, and about as fast as that goes there). The snowy ground takes the most, 6 to 9 ms of a picture. No person has driven it yet, so how the car feels in the hands is not known. The stages in Norway have only been drawn in software: how fast they are on a graphics card, above all the forest with its 9,300 spruces, has still to be measured.
 - The landscape in the pictures was built with another Python and NumPy than the factory prescribes, and its clearance check found one drying rack in the village that hangs 1 cm too high. The descriptors passed.
 - One car, one player.
-- On Atlantic Road the sea is frozen as on the other stages, and there is no wind from the side or spray yet. In a development build the rock beside the road lies up to some decimetres higher or lower than the ground of the rules.
+- On Atlantic Road the sea is open: swell from the ocean breaks on the rocks, the water behind the islands is calmer, and ferries cross beside the road (`src/view/sea.ts`, `shore.ts`, `ferry.ts`, from the water of the engine). The rules know a flat sea; a car that falls in sinks and is put back after about a second, for the usual five. How deep the sea is was not measured, and there is no wind from the side yet. What it costs on a real graphics card is not measured. In a development build the rock beside the road lies up to some decimetres higher or lower than the ground of the rules.
 - The other stages in Norway use nothing of the Arctic Factory: its spruces, houses and rocks may only be used in development builds, so these are made in code.
 - The land of the Arctic Factory has no bodies. Nobody gets there: the nearest, the icebreaker, lies 80 m from the road, and a car is put back at 30.
 - The car rolls over to the side, but not over its nose. Damage is shown in words, not on the car.

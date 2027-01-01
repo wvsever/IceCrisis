@@ -1,0 +1,67 @@
+{
+  "id": "rally-car",
+  "kind": "model",
+  "units": "metres, +Y up, +Z forward, +X its left side, Y = 0 the ground",
+  "sha256": "a2f52e052e600aca21fb20a9fab74fdbd1cf7fa2d72ca3944db9bacad40ec385",
+  "bytes": 1706300,
+  "anchors": {
+    "axleFront": [
+      0.78,
+      0.32,
+      1.24
+    ],
+    "axleRear": [
+      0.78,
+      0.32,
+      -1.3
+    ],
+    "plate": [
+      0,
+      0.655,
+      -1.886
+    ],
+    "steering": [
+      0.34,
+      0.93,
+      0.27
+    ]
+  },
+  "steeringLean": 0.45,
+  "wheel": {
+    "radius": 0.32,
+    "width": 0.2
+  },
+  "bounds": [
+    [
+      -1.0179,
+      0.09,
+      -1.984
+    ],
+    [
+      1.0179,
+      1.8018,
+      2.0097
+    ]
+  ],
+  "triangles": {
+    "body": 68511,
+    "wheel": 12040,
+    "driver": 5019,
+    "steering": 5861
+  },
+  "points": {
+    "body": 41195,
+    "wheel": 8163,
+    "driver": 2894,
+    "steering": 4772
+  },
+  "materials": [
+    "paint",
+    "parts",
+    "glass",
+    "lamp",
+    "tail"
+  ],
+  "producer": "3d-factory/producer/rally_car.py",
+  "licence": "Original procedural work of this repository; an unbranded design"
+}

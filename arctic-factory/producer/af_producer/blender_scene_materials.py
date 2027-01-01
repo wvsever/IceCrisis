@@ -241,8 +241,8 @@ class Library:
         lies = n.add(lies, n.mul(n.ramp(n.split(n.attribute("AFMASK")[0])[2], 0.1, 0.6), -1.4))  # and so does spray: wetness, mask B
         cover = n.ramp(lies, -0.015, 0.03)
         bump = bumped(n, n.blend(n.ramp(lies, -0.015, 0.12), relief, n.add(pack, 0.12)), normal=n.mix(cover, split, n.new("ShaderNodeNewGeometry", output="Normal")))
-        damp = n.blend(n.ramp(n.noise(0.7, 4, 0.6), 0.4, 0.62), 0.36, 0.62)               # films and weed take turns
-        return principled(n, n.mix(cover, dark, snow), n.blend(cover, n.blend(wet, n.blend(splash, 0.86, 0.6), damp), rough), bump), None
+        damp = n.blend(n.ramp(n.noise(0.7, 4, 0.6), 0.4, 0.62), 0.5, 0.72)                # films and weed take turns; smoother, the whole band shines in a low sun
+        return principled(n, n.mix(cover, dark, snow), n.blend(cover, n.blend(wet, n.blend(splash, 0.86, 0.72), damp), rough), bump), None
 
     def snowfield(self, n):
         colour, rough, height = self.snow_look(n)

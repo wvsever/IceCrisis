@@ -64,7 +64,7 @@ export const onLay = (p: Vec2, { area, cell }: SnowLand['ground']) => p.sub(vec2
 export const risen = (t: Vec4) => t.y.mul(smoothstep(0.03, 0.22, t.x).oneMinus()).sub(t.x).mul(DEEPEST) as unknown as Float;
 
 /** `shape`: the normal of the ground without its finest relief. `thick`: metres of snow on something hard, below zero where the wind has left none. */
-export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
+export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed, driven }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
   const { area: LAND } = ground, FAR_POINT = tracks.farPoint;
   const m = new SnowSurface({ metalness: 0 }); m.name = name;
   const size = vec2(lay.width, lay.height), map = clouds(), wide = vec2(LAND.w, LAND.h), sunny = vec2(SUN.x, SUN.z).div(Math.hypot(SUN.x, SUN.z)), climbs = SUN.y / Math.hypot(SUN.x, SUN.z);
@@ -95,7 +95,7 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
     }
 
     // ---- What lies where ----
-    const low = smoothstep(0.55, 0.1, world.y).mul(smoothstep(6, 26, beyond)).toVar(), old = smoothstep(0.55, 0.66, big.z.add(dunes.z.sub(0.5).mul(0.25))).mul(low).toVar(), icy = max(facts.x.mul(inside), old).toVar();
+    const low = washed !== undefined ? float(0).toVar() : smoothstep(0.55, 0.1, world.y).mul(smoothstep(6, 26, beyond)).toVar(), old = smoothstep(0.55, 0.66, big.z.add(dunes.z.sub(0.5).mul(0.25))).mul(low).toVar(), icy = max(facts.x.mul(inside), old).toVar();
     // Wind has blown snow over the ice: a rim all around, long tongues, and what the trail groomer pushed aside.
     const blown = dunes.z.mul(0.6).add(ripples.z.mul(0.22)).add(lumps.z.mul(0.1)).add(crumbs.z.mul(0.05)).add(fine.z.mul(0.03)).add(icy.oneMinus().mul(0.8)).add(smoothstep(LANE - 1.6, LANE + 1.4, off).mul(0.13)).sub(0.03).toVar(), snow = smoothstep(0.515, 0.59, blown).toVar(); snow.assign(mix(float(1), snow, smoothstep(0.02, 0.3, icy)));
     const edge = off.add(lumps.z.sub(0.5).mul(1.5)).add(crumbs.z.sub(0.5).mul(0.5)).toVar(), packed = smoothstep(LANE - 0.35, LANE + 0.35, edge).oneMinus().mul(smoothstep(-0.2, 1.2, beyond).oneMinus()).toVar(), wall = wallAt(beyond as unknown as Float).mul(facts.x.oneMinus()).mul(smoothstep(0.1, 0.9, span).mul(0.7).oneMinus()).mul(big.z.mul(1.5).add(0.25)).toVar();
@@ -131,10 +131,26 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
     const firm = facts.x.oneMinus().toVar(), scratched = t.x.mul(facts.x).toVar(); t.mulAssign(firm); lean.mulAssign(firm); dim.assign(mix(float(1), dim, firm)); snow.mulAssign(scratched.mul(1.6).min(0.85).oneMinus());
     const pressed = smoothstep(0.02, 0.2, t.x).toVar(), thrown = t.y.mul(pressed.oneMinus()).toVar();
 
+    // ---- Where many cars have gone ----
+    // All from the clouds that are read anyway. The two lines of the wheels wander over the road; in them the groomer's ridges are gone, and the snow is hard, grey and here and there ice.
+    const worn = float(0).toVar(), polished = float(0).toVar(), dirt = float(0).toVar(), drift = float(0).toVar();
+    if (driven) {
+      If(packed.add(wall).greaterThan(0), () => {
+        const line = (at: Float, wide: number) => exp(side.sub(at).div(wide).pow(2).negate()) as unknown as Float, sway = big.z.sub(0.5).mul(3.2).add(lumps.z.sub(0.5).mul(0.35)).toVar(), many = packed.mul(pressed.oneMinus()).toVar();
+        worn.assign(line(sway.sub(0.78) as unknown as Float, 0.3).add(line(sway.add(0.78) as unknown as Float, 0.3)).add(line(sway.mul(-0.6).sub(0.3) as unknown as Float, 0.24).add(line(sway.mul(-0.6).add(1.26) as unknown as Float, 0.24)).mul(0.6)).min(1).mul(smoothstep(0.34, 0.56, dunes.z.mul(0.5).add(ripples.z.mul(0.3)).add(crumbs.z.mul(0.2)))).mul(many));
+        // Loose snow lies over it in long tongues along the wind, and along the foot of the banks.
+        drift.assign(smoothstep(0.55, 0.63, dunes.z.mul(0.55).add(ripples.z.mul(0.33)).add(crumbs.z.mul(0.12)).add(smoothstep(LANE - 1.5, LANE, edge).mul(0.07))).mul(many));
+        worn.mulAssign(drift.oneMinus());
+        polished.assign(smoothstep(0.5, 0.6, dunes.z.mul(0.25).add(ripples.z.mul(0.35)).add(lumps.z.mul(0.25)).add(crumbs.z.mul(0.15)).add(worn.mul(0.09)).sub(0.02)).mul(worn.mul(0.75).add(0.25)).mul(many).mul(drift.oneMinus()));
+        // Dirt from under the cars: a brown film in their lines and grit in the banks, in patches.
+        dirt.assign(worn.mul(0.55).add(wall.mul(smoothstep(0.42, 0.62, lumps.z.mul(0.5).add(crumbs.z.mul(0.3)).add(big.z.mul(0.2)))).mul(0.75)).add(many.mul(0.12)).mul(fine.z.mul(0.9).add(crumbs.z.mul(0.5)).add(0.3)).min(1));
+      });
+    }
+
     // ---- Snow ----
     // The ridges of the groomer. They fade before they are finer than the picture can show; the bands of its passes stay.
     const inLane = side.add(PASS / 2 + 50 * PASS).add(lumps.z.sub(0.5).mul(0.05)).toVar(), pass = floor(inLane.div(PASS)).toVar(), over = fract(inLane.div(PASS)).sub(0.5).mul(PASS).toVar(), turn = inLane.div(RIDGE).mul(Math.PI * 2).toVar(), finer = length(vec2(dot(dx, right), dot(dy, right))).div(RIDGE).toVar();
-    const kept = packed.mul(pressed.oneMinus()).mul(smoothstep(0.1, 0.5, thrown).oneMinus()).mul(smoothstep(0.25, 0.42, ripples.z).mul(0.65).add(0.35)).mul(smoothstep(0.05, 0.4, facts.x).oneMinus()).toVar(), ridges = kept.mul(smoothstep(0.6, 0.22, finer)).toVar(), atSeam = over.abs().sub(PASS / 2).toVar();
+    const kept = packed.mul(pressed.oneMinus()).mul(smoothstep(0.1, 0.5, thrown).oneMinus()).mul(smoothstep(0.25, 0.42, ripples.z).mul(0.65).add(0.35)).mul(smoothstep(0.05, 0.4, facts.x).oneMinus()).mul(worn.mul(0.85).max(drift.mul(0.9)).max(polished.mul(0.9)).oneMinus()).toVar(), ridges = kept.mul(smoothstep(0.6, 0.22, finer)).toVar(), atSeam = over.abs().sub(PASS / 2).toVar();
     const groomed = turn.sin().add(turn.mul(2).sin().mul(0.28)).mul(ridges).mul((RISE / 2) * (Math.PI * 2 / RIDGE)).toVar();
     // Between two passes the end of the blade has left a small bank.
     const bank = exp(atSeam.div(0.1).pow(2).negate()).mul(kept).mul(smoothstep(0.35, 0.1, finer.mul(RIDGE))).toVar(); groomed.addAssign(bank.mul(atSeam.mul(over.sign())).mul(-5));
@@ -143,14 +159,19 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
     relief.addAssign(slope(lumps).mul(STEEP * CLODS[0]![0] * CLODS[0]![1]).mul(wall.mul(0.8).add(0.03))); relief.addAssign(slope(crumbs).mul(STEEP * CLODS[1]![0] * CLODS[1]![1]).mul(wall.mul(0.62).add(thrown.mul(1.1)).add(soft.mul(0.05))));
     relief.addAssign(slope(fine).mul(STEEP * 2.9 * 0.004).mul(wall.mul(1.2).add(thrown.mul(3)).add(soft.mul(0.45)).add(pressed.mul(0.8)).add(0.25)));
     if (thick) relief.addAssign(slope(crumbs).add(slope(fine)).mul(cover.oneMinus()).mul(0.55)); // its rim is a row of small lumps
+    if (driven) relief.addAssign(back(vec2(ripple.x.mul(0.22), ripple.y.mul(0.83)).mul(STEEP * 0.03).mul(drift) as unknown as Vec2, WIND).add(slope(crumbs).mul(worn.mul(0.10))));
     relief.addAssign(right.mul(groomed)); relief.addAssign(lean.mul(1.15));
     // Hollows hold less light, and what is left of it is blue.
     const hollow = facts.y.sub(0.498).mul(2).mul(inside).toVar(), shade = hollow.mul(1.1).add(dunes.z.sub(0.5).mul(-0.9).mul(wild)).add(ripples.z.sub(0.5).mul(-0.55).mul(wild)).add(lumps.z.sub(0.5).mul(-1.1).mul(wall)).add(crumbs.z.sub(0.5).mul(-0.9).mul(wall.add(thrown).min(1))).add(t.x.mul(0.85)).add(0.1).clamp(-0.15, 1).toVar();
     const white = mix(vec3(0.835, 0.855, 0.88), vec3(0.635, 0.71, 0.795), packed.mul(0.8).add(pressed.mul(0.2)).min(1)).mul(mix(1, select(pass.mod(2).lessThan(1), 0.93, 1.05), packed.mul(pressed.oneMinus()))).toVar();
     white.mulAssign(mix(vec3(1), vec3(0.64, 0.78, 0.93), shade.mul(0.85))); white.mulAssign(turn.cos().mul(ridges).mul(0.055).add(1).add(fine.z.sub(0.5).mul(0.12).mul(closeBy))); white.mulAssign(mix(vec3(0.5, 0.66, 0.86), vec3(1), dim));
     white.assign(mix(white, vec3(0.9, 0.915, 0.93), thrown.mul(1.4).min(0.8)));
+    if (driven) {
+      white.assign(mix(white, vec3(0.86, 0.875, 0.895), drift.mul(0.75))); white.assign(mix(white, vec3(0.40, 0.50, 0.58), polished.mul(0.7)));
+      white.mulAssign(mix(vec3(1), vec3(0.66, 0.60, 0.53), dirt)); white.mulAssign(mix(vec3(1), vec3(0.85, 0.87, 0.9), worn));
+    }
     white.mulAssign(mix(vec3(0.46, 0.52, 0.57), vec3(1), cover)); // slush: water between the grains lets light through
-    const colour = vec3(white).toVar(), rough = mix(float(0.9), float(0.6), packed.mul(0.75).add(pressed.mul(0.35)).min(1)).toVar(), glow = vec3(0).toVar(), tilt = vec2(relief).toVar();
+    const colour = vec3(white).toVar(), rough = mix(float(0.9), float(0.6), packed.mul(0.75).add(pressed.mul(0.35)).min(1)).sub(polished.mul(0.28)).add(drift.mul(0.2)).toVar(), glow = vec3(0).toVar(), tilt = vec2(relief).toVar();
 
     // ---- Ice ----
     If(snow.lessThan(0.995), () => {
@@ -186,6 +207,12 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
     });
 
     if (thick) { colour.assign(mix(mix(PAVING, SOAKED, wet), colour, held)); rough.assign(mix(mix(float(0.9), float(0.3), wet), rough.sub(cover.oneMinus().mul(0.35)), held)); tilt.mulAssign(held); spark.mulAssign(held); snow.mulAssign(held); glow.mulAssign(held); }
+    if (washed !== undefined) {
+      // The waves keep a band at the shore bare: dark wet rock, brown with weed at its foot, and snow that ends unevenly above it.
+      const up = world.y.add(big.z.sub(0.5).mul(1.6)).add(lumps.z.sub(0.5).mul(1.1)).add(crumbs.z.sub(0.5).mul(0.5)).toVar(), bare = smoothstep(washed * 0.8, washed * 1.15, up).oneMinus().mul(smoothstep(-1, 1.5, beyond)).toVar(), soaked = smoothstep(washed * 0.25, washed * 0.9, up).oneMinus().toVar();
+      const grain = crumbs.z.mul(0.6).add(fine.z.mul(0.5)).add(0.45).toVar(), rock = mix(vec3(0.2, 0.19, 0.18), vec3(0.1, 0.092, 0.085), lumps.z).mul(grain).toVar(); rock.assign(mix(rock, vec3(0.032, 0.026, 0.014).mul(grain.add(0.3)), smoothstep(0.1, 0.75, world.y.add(ripples.z.sub(0.5))).oneMinus().mul(0.85)));
+      colour.assign(mix(colour, rock.mul(mix(float(1), float(0.5), soaked)), bare)); rough.assign(mix(rough, mix(float(0.85), float(0.32), soaked), bare)); tilt.assign(mix(tilt, slope(lumps).mul(0.32).add(slope(crumbs).mul(0.3)).add(slope(fine).mul(0.14)), bare)); spark.mulAssign(bare.oneMinus()); snow.mulAssign(bare.oneMinus()); glow.mulAssign(bare.oneMinus());
+    }
     ROUGH.assign(rough); SPARK.assign(spark); SNOWY.assign(snow); GLOW.assign(glow);
     NORMAL.assign(normalize(cameraViewMatrix.mul(vec4(normalize(N.sub(vec3(tilt.x, 0, tilt.y))), 0)).xyz));
     return vec4(colour, 1);

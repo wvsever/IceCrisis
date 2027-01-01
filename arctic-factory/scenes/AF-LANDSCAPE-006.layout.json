@@ -158,9 +158,14 @@
     {"id": "office-front", "purpose": "Close parking-side architectural review of the four windows and terrace", "position": [46, 5.0, -3739], "target": [35, 7.3, -3716], "verticalFovDegrees": 43, "near": 0.2, "far": 14000},
     {"id": "office-gable", "purpose": "White gable, overhang and pipes from inside the foreground spruce line", "position": [57, 5.8, -3707], "target": [44, 7.0, -3708.5], "verticalFovDegrees": 52, "near": 0.2, "far": 14000},
     {"id": "office-terrace", "purpose": "The cooker on the terrace", "position": [37.5, 9.4, -3721], "target": [32.5, 7.7, -3716], "verticalFovDegrees": 42, "near": 0.2, "far": 14000},
-    {"id": "office-street", "purpose": "Street-side architectural review of the entrance and arched windows", "position": [50, 5.2, -3680], "target": [35, 7.5, -3703], "verticalFovDegrees": 43, "near": 0.2, "far": 14000},
+    {"id": "office-street", "purpose": "Street-side architectural review of the shutter and circular windows", "position": [50, 5.2, -3680], "target": [35, 7.5, -3703], "verticalFovDegrees": 43, "near": 0.2, "far": 14000},
     {"id": "office-chargers", "purpose": "Charging posts by the wall", "position": [44.5, 4.2, -3729.5], "target": [40, 3.8, -3722], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
-    {"id": "office-yard", "purpose": "Fence, hedge and trees on the far side", "position": [39, 4.5, -3728], "target": [23, 5.6, -3768], "verticalFovDegrees": 58, "near": 0.2, "far": 14000}
+    {"id": "office-yard", "purpose": "Fence, hedge and trees on the far side", "position": [39, 4.5, -3728], "target": [23, 5.6, -3768], "verticalFovDegrees": 58, "near": 0.2, "far": 14000},
+    {"id":"office-west","purpose":"West elevation, stair end and white upper storey","position":[15,7.5,-3711],"target":[26,7.5,-3708.5],"verticalFovDegrees":55,"near":0.2,"far":14000},
+    {"id":"office-roof","purpose":"High oblique roof review of photovoltaic slopes and flashing","position":[35,33,-3697],"target":[35,10,-3706.4],"verticalFovDegrees":50,"near":0.2,"far":14000},
+    {"id":"office-entry","purpose":"Perpendicular glazed entrance, frames and cleared paving","position":[43,4.8,-3698.8],"target":[36,4.1,-3699.5],"verticalFovDegrees":48,"near":0.2,"far":14000},
+    {"id":"office-basement","purpose":"Parking-side plinth, basement openings and snow clearance","position":[35,4.4,-3726],"target":[34.1,3.2,-3718],"verticalFovDegrees":52,"near":0.2,"far":14000},
+    {"id":"office-garage","purpose":"Garage door and canopy from the sunken driveway","position":[49,2.8,-3715.95],"target":[44,2.2,-3715.95],"verticalFovDegrees":55,"near":0.2,"far":14000}
   ],
   "lighting": {
     "assetId": "AF-LIGHT-001",

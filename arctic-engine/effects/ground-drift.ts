@@ -4,13 +4,14 @@ import { NodeMaterial } from 'three/webgpu';
 import { abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, floor, fract, instanceIndex, length, max, min, mix, mod, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { clouds } from '../tsl/clouds.ts';
 import { cloud, inPoint, whole } from './particles.ts';
-import { puffMesh } from './puffs.ts';
-import { dusted, sunny, within, type Float, type Snowfield, type Vec2, type Vec3, type Vec4 } from './snowfield.ts';
+import type { Reveals } from './flecks.ts';
+import { front, puffMesh } from './puffs.ts';
+import { depthOf, dusted, sunny, within, type Float, type Snowfield, type Vec2, type Vec3, type Vec4 } from './snowfield.ts';
 
 type Uniform = Float;
 
 /** Snow that slides over the ground in long bands, a hand above it. A round net goes with the camera. */
-export function veils(field: Snowfield, time: Uniform) {
+export function veils(field: Snowfield, time: Uniform, reveals: Reveals = null) {
   const { land, wind: WIND } = field, WAY = vec2(WIND.x, WIND.z), ACROSS = vec2(-WIND.z, WIND.x);
   const ROUND = 112, RINGS = 60, FAR = 95, at = new Float32Array((ROUND + 1) * (RINGS + 1) * 3), index: number[] = [];
   for (let r = 0, n = 0; r <= RINGS; r++) for (let k = 0; k <= ROUND; k++, n += 3) { const a = (k / ROUND) * Math.PI * 2, far = 0.6 + (FAR - 0.6) * (r / RINGS) ** 1.9; at.set([Math.cos(a) * far, 0, Math.sin(a) * far], n); if (r < RINGS && k < ROUND) { const q = r * (ROUND + 1) + k, s = q + ROUND + 1; index.push(q, q + 1, s, s, q + 1, s + 1); } }
@@ -25,13 +26,13 @@ export function veils(field: Snowfield, time: Uniform) {
   const bent = v.add(slow.sub(0.5).mul(5)).toVar(), snake = texture(map, vec2(u.mul(0.034).sub(time.mul(0.23)), bent.mul(0.21)) as Vec2).z, thread = texture(map, vec2(u.mul(0.06).sub(time.mul(0.44)), bent.mul(0.43)) as Vec2).z;
   const ray = normalize(positionWorld.sub(cameraPosition)), thin = snake.mul(0.66).add(thread.mul(0.34)), gust = smoothstep(0.42, 0.62, slow);
   // Seen from the side one looks through more of it.
-  const slant = min(float(0.16).div(max(abs(ray.y), 0.02)), 1).mul(0.75).add(0.25), alpha = smoothstep(0.43, 0.76, thin).mul(gust.mul(0.8).add(0.2)).mul(open).mul(slant).mul(within(38, FAR * 0.95)).mul(smoothstep(1.5, 6, length(positionWorld.sub(cameraPosition)))).mul(0.85).toVar();
+  const slant = min(float(0.16).div(max(abs(ray.y), 0.02)), 1).mul(0.75).add(0.25), shows = smoothstep(0.43, 0.76, thin).mul(gust.mul(0.8).add(0.2)).mul(open).mul(slant).mul(within(38, FAR * 0.95)).mul(smoothstep(1.5, 6, length(positionWorld.sub(cameraPosition)))).mul(0.85), alpha = front(shows as unknown as Float, depthOf(positionWorld as unknown as Vec3), reveals).toVar();
   m.maskNode = alpha.greaterThan(0.004); m.colorNode = vec4(mix(varying(dark) as unknown as Vec3, varying(bright) as unknown as Vec3, thin.mul(0.6).add(0.45).min(1)), alpha);
   const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 3; return mesh;
 }
 
 /** Plumes that the wind tears off the crests. The land is cut into squares; each one has a few puffs, that only show where the land is bare to the wind and a gust passes. */
-export function plumes(field: Snowfield, time: Uniform) {
+export function plumes(field: Snowfield, time: Uniform, reveals: Reveals = null) {
   const { land, wind: WIND } = field, WAY = vec2(WIND.x, WIND.z);
   const ACROSS_ = 40, EACH = 7, CELL = 5.2, n = instanceIndex, layer = float(n.mod(EACH)), k = n.div(EACH), square = vec2(float(k.mod(ACROSS_)), float(k.div(ACROSS_)));
   // The squares go with the camera in whole steps, and chance belongs to the place.
@@ -41,7 +42,7 @@ export function plumes(field: Snowfield, time: Uniform) {
   const gust = smoothstep(0.38, 0.55, texture(clouds(), base.add(0.5).mul(CELL * 0.021).sub(WAY.mul(time.mul(0.035)))).level(float(0)).z), bare = smoothstep(0.24, 0.7, start.w).mul(start.z.oneMinus()).mul(gust), on = smoothstep(0, 0.16, age).mul(pow(age.oneMinus(), 1.6)), far = length(blown.sub(cameraPosition.xz));
   // It leaves the crest level and sinks slowly on the lee side.
   const y = max(start.x.add(0.35).add(age.mul(0.5)).sub(age.mul(age).mul(1.1)).add(sin(turn.mul(9)).mul(0.1)), below.x.add(0.22));
-  return puffMesh(ACROSS_ * ACROSS_ * EACH, 4, field, { at: vec3(blown.x, y, blown.y) as Vec3, size: age.mul(5).add(r1.mul(1.2)).add(0.7) as Float, alpha: bare.mul(on).mul(smoothstep(62, 96, far).oneMinus()).mul(0.27) as unknown as Float, turn: sin(r2.mul(6)).mul(0.35) as unknown as Float, kind: r3 as Float, facing: float(0.4) as unknown as Float, long: 1.9 });
+  return puffMesh(ACROSS_ * ACROSS_ * EACH, 4, field, { at: vec3(blown.x, y, blown.y) as Vec3, size: age.mul(5).add(r1.mul(1.2)).add(0.7) as Float, alpha: bare.mul(on).mul(smoothstep(62, 96, far).oneMinus()).mul(0.27) as unknown as Float, turn: sin(r2.mul(6)).mul(0.35) as unknown as Float, kind: r3 as Float, facing: float(0.4) as unknown as Float, long: 1.9, reveals });
 }
 
 /** Crystals of ice that hang in the air and flash when they turn towards the sun. */

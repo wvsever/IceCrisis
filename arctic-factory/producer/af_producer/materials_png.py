@@ -28,22 +28,28 @@ def encode_png(pixels: np.ndarray, srgb: bool = False, level: int = 6) -> bytes:
     if height < 1 or width < 1:
         raise ValueError("empty image")
     rows = np.frombuffer(raw.tobytes(), np.uint8).reshape(height, -1)
-    # Up filter on every row but the first: cheap to compute and good on noise.
-    up = rows.copy()
-    up[1:] -= rows[:-1]
-    # Sub filter; keep per row whichever has the smaller absolute sum.
-    sub = rows.copy()
-    sub[:, bpp:] -= rows[:, :-bpp]
-    cost_up = np.abs(up.view(np.int8).astype(np.int32)).sum(1)
-    cost_sub = np.abs(sub.view(np.int8).astype(np.int32)).sum(1)
-    use_sub = cost_sub <= cost_up
+    # Bound filter scratch memory independently of image height. Preserve the
+    # previous row across blocks so the chosen filters and PNG bytes do not change.
     out = np.empty((height, rows.shape[1] + 1), np.uint8)
-    out[:, 0] = np.where(use_sub, 1, 2)
-    out[:, 1:] = np.where(use_sub[:, None], sub, up)
+    for start in range(0, height, 64):
+        end = min(start + 64, height)
+        block = rows[start:end]
+        up = block.copy()
+        up[1:] -= block[:-1]
+        if start:
+            up[0] -= rows[start - 1]
+        sub = block.copy()
+        sub[:, bpp:] -= block[:, :-bpp]
+        # int16 safely represents abs(-128); sum still uses NumPy's wide accumulator.
+        cost_up = np.abs(up.view(np.int8).astype(np.int16)).sum(1)
+        cost_sub = np.abs(sub.view(np.int8).astype(np.int16)).sum(1)
+        use_sub = cost_sub <= cost_up
+        out[start:end, 0] = np.where(use_sub, 1, 2)
+        out[start:end, 1:] = np.where(use_sub[:, None], sub, up)
     data = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, depth, colour, 0, 0, 0))
     if srgb:
         data += _chunk(b"sRGB", b"\0")
-    return data + _chunk(b"IDAT", zlib.compress(out.tobytes(), level)) + _chunk(b"IEND", b"")
+    return data + _chunk(b"IDAT", zlib.compress(out, level)) + _chunk(b"IEND", b"")
 
 
 def decode_png(data: bytes) -> np.ndarray:

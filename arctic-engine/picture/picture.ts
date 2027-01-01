@@ -17,6 +17,9 @@ import {
 import { diffuseBounceVisibility } from '../tsl/indirect.ts';
 import { dropSamples, kernel, lastWord, lightsWith, resize, whenLit } from '../gpu/three-internals.ts';
 import { brightness, developed, lightOf, PARTS, setPass, skyShine, type Parts } from './film.ts';
+import { Steady, type Mover, type SteadySettings } from './steady.ts';
+
+export type { Mover } from './steady.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>; type Spot = Node<'ivec2'>;
 
@@ -42,6 +45,7 @@ export interface PictureSettings { /** All of them, unless it says otherwise. */
   /** The film of this game: from light to the finished colour, `at` running over the picture from 0 to 1. */ film?(light: Vec3, at: Vec2): Vec3;
   /** Smooths what is left of stairs at bright edges in the finished picture. */ edges?: boolean;
   /** Room for what floats in front of the scene, such as snow in the air: see `How.over`. */ over?: boolean;
+  /** Draws fewer points and builds the picture from several that follow each other: see steady.ts. Then a scene has one sample for each point. It takes the place of `edges`. */ steady?: SteadySettings;
   /** Draws the scene in half floats, also where 8 bits for each colour are enough, to measure what that costs. Light itself always gets half floats. */ fine?: boolean;
   /** Each part in a compute pass of its own with its name on it, for a timer. */ apart?: boolean }
 const LOOK: Look = { around: 1.7, dazzles: 2.6, spills: 0.07, washes: 0 };
@@ -109,7 +113,8 @@ export interface How { render?(): void; seconds?: number;
    * Things of this scene that are soft and thin, such as snow in the air. With the setting `over` they are drawn after it with one sample for each point and laid over it.
    * Four samples, as solid edges need, make them many times as dear and no better. Their materials must ask `Picture.reveals` by themselves what stands before them, and need no fog or lights.
    */
-  over?: readonly Object3D[] }
+  over?: readonly Object3D[];
+  /** With the setting `steady`: what moves as one piece in this scene. */ moving?: readonly Mover[] }
 /** One broken point, not a number or endless, would spread over the picture through every blur. */
 const sane = (v: Vec3) => { const one = (x: Node) => select((x as Float).greaterThanEqual(0).and((x as Float).lessThan(6e4)), min(x as Float, 60), 0); return vec3(one(v.x), one(v.y), one(v.z)) as unknown as Vec3; };
 
@@ -129,7 +134,7 @@ export class Picture {
   private readonly lens = uniform(new Vector2()); private readonly depths = uniform(new Vector2()); private readonly half = uniform(new Vector2()); private readonly world = uniform(new Matrix4()); private readonly eye = uniform(new Vector3());
   private readonly steps: Step[] = [];
   private readonly quad: QuadMesh; private readonly ends = new Map<Veil | null, Ending>(); private ended: Ending | null = null;
-  private readonly haze = [store('Air, raw'), store('Air')] as const; private readonly film: RenderTarget | null; private readonly smooth: QuadMesh | null;
+  private readonly haze = [store('Air, raw'), store('Air')] as const; private readonly film: RenderTarget | null; private readonly smooth: QuadMesh | null; private readonly steady: Steady | null;
   /** The logarithm of the light that the eye is used to. */
   private readonly used = instancedArray(1, 'float'); private readonly follows = uniform(1); private pictures = 0;
   private readonly mist = store('Fog, raw'); private readonly fog = store('Fog'); private readonly size = new Vector2();
@@ -138,6 +143,7 @@ export class Picture {
     const { parts, air, look, apart = false, light = 'film', eye, shine, edges } = settings; this.settings = settings; this.lightOf = light === 'linear' ? sane : lightOf;
     if (open.has(renderer)) throw new Error('This renderer already has a last pass. Close that one first.');
     this.parts = { ...partsWithout((p) => parts?.[p] === false), ...(air ? {} : { rays: false }), ...(light === 'linear' ? { contact: false } : {}) }; this.air = air ?? null; this.style = { ...LOOK, ...look }; this.apart = apart;
+    if (settings.steady && edges) throw new Error('A steady picture has no stairs left to smooth: leave out `edges`.'); if (settings.steady) this.scene.samples = 1;
     this.renderer = renderer; const small = light === 'film' && !settings.fine; if (small) this.scene.texture.type = UnsignedByteType; this.scene.texture.name = 'Scene'; this.scene.texture.minFilter = this.scene.texture.magFilter = LinearFilter;
     this.over = settings.over ? new RenderTarget(8, 8, { type: HalfFloatType, depthBuffer: false, generateMipmaps: false }) : null; if (this.over) this.over.texture.name = 'Over';
     // Only the picture with its edges smoothed is needed later on, and one depth of each point.
@@ -148,19 +154,20 @@ export class Picture {
     if (glare) this.steps.push(...this.spill());
     if (shine) this.steps.push(...this.soft('Air', shine, this.haze[0], this.haze[1]));
     if (eye) this.steps.push(this.meter());
-    this.film = edges ? new RenderTarget(8, 8, { depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false }) : null; this.smooth = this.film ? new QuadMesh(this.stairs(this.film)) : null;
+    this.film = edges || settings.steady ? new RenderTarget(8, 8, { depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false }) : null; this.smooth = edges && this.film ? new QuadMesh(this.stairs(this.film)) : null;
+    this.steady = settings.steady && this.film ? new Steady(this.film, (at) => this.away(at), (at, inverse) => this.placed(at.div(this.half.mul(2)) as Vec2, inverse), this.world) : null;
     this.quad = new QuadMesh(this.ending(null).material);
     const usual = this.parts.contact ? lightsWith(renderer, () => new SkyLights()) : null, { render } = renderer;
     // Drawn past this pass a scene would end in a picture that nobody shows: a black screen without a word.
     renderer.render = (scene, camera) => { if (!this.drawing && !renderer.getRenderTarget()) throw new Error('This renderer has a last pass, so a scene for the screen is drawn with `drawScene` or `Picture.draw`.'); render.call(renderer, scene, camera); };
     this.undo = () => { usual?.(); renderer.render = render; renderer.setOutputRenderTarget(null); };
-    renderer.setOutputRenderTarget(this.scene); if (light === 'film') setPass(renderer, this.parts); lastWord(renderer, small ? withoutSteps : null); open.set(renderer, this);
+    renderer.setOutputRenderTarget(this.scene); if (light === 'film') setPass(renderer, this.parts); const { steady } = this; lastWord(renderer, steady ? (c, m) => { const t = steady.thin(c, m); return small ? withoutSteps(t, m) : t; } : small ? withoutSteps : null); open.set(renderer, this);
   }
 
   /** Gives back its memory and leaves the renderer as it was. Materials that were drawn before then need new programs. */
   dispose() {
     if (this.closed) return; this.closed = true; this.undo(); setPass(this.renderer, null); lastWord(this.renderer, null); open.delete(this.renderer);
-    this.scene.depthTexture?.dispose(); this.scene.dispose(); this.over?.dispose(); for (const t of [this.spaced, this.rough, this.near, ...this.down, ...this.up, this.mist, this.fog, ...this.haze]) t.dispose(); this.film?.dispose(); (this.smooth?.material as NodeMaterial | undefined)?.dispose(); (this.used.value as unknown as { dispose?(): void }).dispose?.();
+    this.scene.depthTexture?.dispose(); this.scene.dispose(); this.over?.dispose(); for (const t of [this.spaced, this.rough, this.near, ...this.down, ...this.up, this.mist, this.fog, ...this.haze]) t.dispose(); this.film?.dispose(); this.steady?.dispose(); (this.smooth?.material as NodeMaterial | undefined)?.dispose(); (this.used.value as unknown as { dispose?(): void }).dispose?.();
     for (const { node } of this.steps) node.dispose(); for (const { material, steps } of this.ends.values()) { material.dispose(); for (const { node } of steps) node.dispose(); } this.ends.clear();
   }
 
@@ -171,7 +178,9 @@ export class Picture {
   /** For what is drawn in the scene: how many metres off that was which this point of the screen showed one picture ago. Null when nothing measures it. */
   before() { return this.parts.contact || this.parts.rays ? float(1).div(max(texture(this.near).load(ivec2(screenCoordinate.xy.mul(0.5)) as unknown as Spot).z, 1e-4)) as Float : null; }
   /** Where a point of the small picture lies, as the camera sees it. */
-  private spot(at: Spot, inverse: Float) { const p = vec2(at).mul(2).add(0.5).div(this.half.mul(2)).mul(2).sub(1); return vec3(p.x.mul(this.lens.x), p.y.negate().mul(this.lens.y), -1).div(max(inverse, 1e-4)) as unknown as Vec3; }
+  private spot(at: Spot, inverse: Float) { return this.placed(vec2(at).mul(2).add(0.5).div(this.half.mul(2)) as Vec2, inverse); }
+  /** The same for a place on the picture from 0 to 1. */
+  private placed(at: Vec2, inverse: Float) { const p = at.mul(2).sub(1); return vec3(p.x.mul(this.lens.x), p.y.negate().mul(this.lens.y), -1).div(max(inverse, 1e-4)) as unknown as Vec3; }
 
   /** Takes the distance of one in four points apart, once. */
   private space(): Step { return { part: 'Contact', node: each('Distance', () => { textureStore(this.spaced, globalId.xy, vec4(this.away(ivec2(globalId.xy).mul(2) as unknown as Spot), 0, 0, 1)); }), size: (w, h) => [w / 2, h / 2] }; }
@@ -388,7 +397,7 @@ export class Picture {
         shown = min(developed(deep as unknown as Vec3).mul(1.022), 1) as unknown as Vec3;
       } else shown = developed(light as unknown as Vec3);
       // Breaks the steps of the screen in the even sky.
-      const even = shown.add(interleavedGradientNoise(screenCoordinate.xy).sub(0.5).div(255)).toVar(); return vec4(even, edges ? dot(even, LUMA) : 1);
+      const even = shown.add(interleavedGradientNoise(screenCoordinate.xy).sub(0.5).div(255)).toVar(); return vec4(even, edges ? dot(even, LUMA) : front ? front.a : this.steady ? 0 : 1);
     })();
     return m;
   }
@@ -403,21 +412,24 @@ export class Picture {
     } finally { this.drawing = false; renderer.autoClear = autoClear; renderer.setClearColor(colour, alpha); renderer.setOutputRenderTarget(this.scene); }
   }
 
-  draw(scene: Scene, camera: PerspectiveCamera, veil: Veil | null = null, { render, seconds, over = [] }: How = {}) {
+  draw(scene: Scene, camera: PerspectiveCamera, veil: Veil | null = null, { render, seconds, over = [], moving = [] }: How = {}) {
     if (this.closed) throw new Error('This last pass is closed.');
     const end = this.ending(veil), { material, steps, groups } = end, other = end !== this.ended; this.quad.material = material; this.ended = end;
-    const { renderer, size } = this, fit = (t: StorageTexture, w: number, h: number) => resize(t, Math.max(1, w), Math.max(1, h)); renderer.getDrawingBufferSize(size); const w = Math.max(8, size.x), h = Math.max(8, size.y);
+    const { renderer, size } = this, fit = (t: StorageTexture, w: number, h: number) => resize(t, Math.max(1, w), Math.max(1, h)); renderer.getDrawingBufferSize(size); const { steady } = this, share = this.settings.steady?.share() ?? 1, w = Math.max(8, Math.round(size.x * share)), h = Math.max(8, Math.round(size.y * share));
     if (other || this.scene.width !== w || this.scene.height !== h) {
       this.scene.setSize(w, h); this.over?.setSize(w, h); this.film?.setSize(w, h); const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2); this.half.value.set(w / 2, h / 2);
       fit(this.spaced, hw, hh); fit(this.rough, hw, hh); fit(this.near, hw, hh); if (this.settings.shine) for (const t of this.haze) fit(t, hw, hh); if (steps.length) { fit(this.mist, hw, hh); fit(this.fog, hw, hh); }
       for (const list of [this.down, this.up]) list.forEach((t, n) => fit(t, Math.floor(w / (4 << n)), Math.floor(h / (4 << n))));
       for (const { node, size } of [...this.steps, ...steps]) node.dispatchSize = size(w, h).map((v) => Math.ceil(Math.ceil(v) / 8));
     }
+    const { near, far } = camera; this.depths.value.set((near - far) / (near * far), 1 / near);
     const later = this.over ? over.filter((o) => o.visible) : []; this.drawing = true;
-    try { for (const o of later) o.visible = false; if (render) render(); else renderer.render(scene, camera); } finally { this.drawing = false; for (const o of later) o.visible = true; }
-    const { near, far } = camera, e = camera.projectionMatrix.elements;
-    this.lens.value.set(1 / e[0]!, 1 / e[5]!); this.depths.value.set((near - far) / (near * far), 1 / near); this.world.value.copy(camera.matrixWorld); this.eye.value.setFromMatrixPosition(camera.matrixWorld);
-    if (this.over) this.lay(later, camera);
+    try {
+      steady?.begin(camera, w, h); for (const o of later) o.visible = false; if (render) render(); else renderer.render(scene, camera);
+      for (const o of later) o.visible = true; if (this.over) this.lay(later, camera);
+    } finally { this.drawing = false; for (const o of later) o.visible = true; steady?.end(camera); }
+    const e = camera.projectionMatrix.elements;
+    this.lens.value.set(1 / e[0]!, 1 / e[5]!); this.world.value.copy(camera.matrixWorld); this.eye.value.setFromMatrixPosition(camera.matrixWorld);
     // The first pictures may still miss things, so the eye does not hold on to them.
     this.follows.value = seconds === undefined || this.pictures++ < 4 ? 1 : 1 - Math.exp(-seconds * (this.settings.eye?.quick ?? 1));
     for (const g of groups) renderer.compute(g);
@@ -425,7 +437,8 @@ export class Picture {
     try {
       if (this.film) renderer.setRenderTarget(this.film);
       this.quad.render(renderer);
-      if (this.smooth) { renderer.setRenderTarget(null); this.smooth.render(renderer); }
+      if (steady) steady.finish(renderer, camera, size.x, size.y, moving);
+      else if (this.smooth) { renderer.setRenderTarget(null); this.smooth.render(renderer); }
     } finally { this.drawing = false; renderer.setRenderTarget(null); renderer.setOutputRenderTarget(this.scene); }
   }
 }
