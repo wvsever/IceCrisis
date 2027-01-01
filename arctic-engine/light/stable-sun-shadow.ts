@@ -35,7 +35,7 @@ export function sunFilterRadius(dx: number, dy: number, scale = 1): number {
 
 export class StableSunShadow {
   private readonly sun: DirectionalLight;
-  private readonly filterScale: number;
+  private readonly filterScale: number | null;
   private readonly preferredUp: Vector3;
   private readonly axis = new Vector3();
   private readonly right = new Vector3();
@@ -45,8 +45,9 @@ export class StableSunShadow {
   private dy = 0;
   private focusError = 0;
 
-  constructor(sun: DirectionalLight, filterScale = 1) {
-    validateFilterScale(filterScale);
+  /** `filterScale`: null leaves how soft the edges are to whoever sets `shadow.radius`, such as the weather. */
+  constructor(sun: DirectionalLight, filterScale: number | null = 1) {
+    if (filterScale !== null) validateFilterScale(filterScale);
     this.sun = sun;
     this.filterScale = filterScale;
     this.preferredUp = sun.shadow.camera.up.clone();
@@ -84,7 +85,7 @@ export class StableSunShadow {
     this.dx = dx;
     this.dy = dy;
     // Both scene backends use this tracker. Calibrate only the existing PCF radius.
-    this.sun.shadow.radius = sunFilterRadius(dx, dy, this.filterScale);
+    if (this.filterScale !== null) this.sun.shadow.radius = sunFilterRadius(dx, dy, this.filterScale);
     this.focusError = Math.hypot(this.target.x - anchor.x, this.target.y - anchor.y, this.target.z - anchor.z);
     // Keep the depth component continuous; only projected X/Y need texel alignment.
     this.sun.target.position.copy(this.target);

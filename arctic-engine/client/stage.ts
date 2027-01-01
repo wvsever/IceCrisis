@@ -7,6 +7,7 @@ import { Heights } from '../effects/heights.ts';
 import { Snow } from '../effects/snowfall.ts';
 import { shownOf } from '../picture/film.ts';
 import { drawScene, pictureOf } from '../picture/picture.ts';
+import { StableSunShadow } from '../light/stable-sun-shadow.ts';
 import { SkyAround } from '../sky/around.ts';
 import { NOW, useLight } from '../sky/light.ts';
 import { skyMaterial } from '../sky/sky.ts';
@@ -31,7 +32,7 @@ const airOver = (ice: Heights) => ({ time: seaTime, sun: toSun, white: NOW.air, 
 /** Sky, light, sea, ice and snow: what both games have around their bears. */
 export class Stage {
   readonly scene = new Scene(); readonly ice = new IceView(NOISE, swellAt); private readonly heights = new Heights(); private readonly air = airOver(this.heights); readonly snow = new Snow(this.air); readonly bursts = new Bursts(this.air); readonly scenery = new Group();
-  private readonly sun = new DirectionalLight(); private readonly fill = new HemisphereLight(0xc8e0f2, 0x6d97a8); private readonly side: Vector3; private readonly sky: ReturnType<typeof skyMaterial>; private readonly around: SkyAround;
+  private readonly sun = new DirectionalLight(); private readonly shadow = new StableSunShadow(this.sun, null); private readonly fill = new HemisphereLight(0xc8e0f2, 0x6d97a8); private readonly side: Vector3; private readonly sky: ReturnType<typeof skyMaterial>; private readonly around: SkyAround;
   /** The time of day, before any weather: the one it was, the one it becomes, and how far it is, 0 to 1. */ private from: LightState; private to: LightState; private gone = 1; private takes = 1;
   private readonly dome: Mesh; private readonly cloud = veil(); private readonly sea: Mesh; private readonly farSea = new Group();
   private readonly renderer: WebGPURenderer;
@@ -72,8 +73,8 @@ export class Stage {
     this.snow.set(storm, quality); this.bursts.update(passed); this.water.update(camera.position, focus, passed, storm); this.dome.position.copy(camera.position); this.cloud.position.copy(camera.position);
     // In steps of its own squares, so the waves do not swim along with the camera.
     this.sea.position.set(Math.round(camera.position.x / 5) * 5, 0, Math.round(camera.position.z / 5) * 5);
-    // In steps as well, or the edges of shadows crawl.
-    this.sun.target.position.set(Math.round(focus.x * 2) / 2, 0, Math.round(focus.z * 2) / 2); this.sun.position.copy(this.sun.target.position).addScaledVector(light.sun, 90);
+    // In whole points of its map, or the edges of shadows crawl.
+    this.shadow.follow({ x: focus.x, y: 0, z: focus.z }, light.sun, 90);
   }
   /** Something falls into the water. `size` is about that of what falls, in metres. */
   splash(x: number, y: number, z: number, size: number) { this.bursts.add(x, y, z, size); this.water.splash(x, z, size); }
