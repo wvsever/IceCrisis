@@ -22,9 +22,38 @@ def thin(p, normal):
     n = _unit(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])); return n * np.where(np.einsum("ij,ij->i", n, normal) < 0, -.001, .001)[:, None]
 
 
+def _shoot_planes(root, tip, width, normal, tone, extra):
+    """Stable orthogonal shoot frames and a bounded second plane for selected close shoots."""
+    root, tip, width, normal, tone = map(np.asarray, (root, tip, width, normal, tone))
+    valid = (np.linalg.norm(tip - root, axis=1) > 1e-6) & (width > 0)
+    root, tip, width, normal, tone = (v[valid] for v in (root, tip, width, normal, tone))
+    axis = _unit(tip - root)
+    # Use a perpendicular shading normal, even for near-parallel input.
+    normal = normal - axis * np.einsum("ij,ij->i", axis, normal)[:, None]
+    fallback = np.eye(3)[np.argmin(np.abs(axis), axis=1)]
+    fallback -= axis * np.einsum("ij,ij->i", axis, fallback)[:, None]
+    normal = _unit(np.where(np.linalg.norm(normal, axis=1)[:, None] > 1e-5,
+                            normal, fallback))
+    if extra:
+        # Keep at most one extra plane per four shoots. No coarse-LOD growth.
+        select = (np.arange(len(root)) % 4 == 0) & (np.linalg.norm(tip - root, axis=1) > .08) & (width > .016)
+        if select.any():
+            cross = _unit(np.cross(axis[select], normal[select]))
+            root = np.concatenate([root, root[select]])
+            tip = np.concatenate([tip, tip[select]])
+            width = np.concatenate([width, width[select] * .55])
+            normal = np.concatenate([normal, cross])
+            tone = np.concatenate([tone, tone[select] * .92])
+    return root, tip, width, normal, tone
+
+
 def _leaves(k, root, tip, width, normal, tone, kite, tint=NEEDLE, snow=1.0):
     """Shoots seen from both sides: a triangle each, or a kite that is widest at 0.4 of its length."""
-    m = len(root); way = tip - root; side = _unit(np.cross(way, normal)) * width[:, None] / 2
+    root, tip, width, normal, tone = _shoot_planes(root, tip, width, normal, tone, k.detail == 0 and not kite)
+    m = len(root)
+    if not m:
+        return
+    way = tip - root; side = _unit(np.cross(way, normal)) * width[:, None] / 2
     if kite:
         mid = root + way * .4; p = np.stack([root, mid + side, tip, mid - side], 1); face = [[0, 1, 2], [0, 2, 3]]
     else:
@@ -40,7 +69,8 @@ def _leaves(k, root, tip, width, normal, tone, kite, tint=NEEDLE, snow=1.0):
             f = tri[np.tile(pick, len(face))]; t = np.clip(np.array(tint) * tone[pick].mean() * ((1.10, 1.04, .86) if lo > 1 else (1, 1, 1)), 0, 1)
             with k.using(snow=snow):
                 k.add(p.reshape(-1, 3), f, n, uv.reshape(-1, 2), "foliage", tuple(t), .2)
-            k.add(back, f[:, ::-1], n * (1, -.6, 1), uv.reshape(-1, 2), "foliage", tuple(t * .72), .2)
+            with k.using(snow=0.0):
+                k.add(back, f[:, ::-1], -n, uv.reshape(-1, 2), "foliage", tuple(t * .72), .2)
 
 
 def _cushions(k, along, side, L, half, r, d, fine):
