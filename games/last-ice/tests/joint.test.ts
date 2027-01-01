@@ -1,6 +1,7 @@
-import { expect, test } from 'vitest';
-import { BoxGeometry, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene } from 'three';
+import { beforeAll, expect, test } from 'vitest';
+import { BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
+import { coarsen, simplifier } from '../src/view/light-coarse';
 import { inDepth, inPicture, Joints, jointOf, type Joint } from '../src/view/light-joint';
 
 const renderer = () => ({ backend: { isWebGPUBackend: true, draw() {} } }) as unknown as WebGPURenderer;
@@ -8,6 +9,8 @@ const camera = new PerspectiveCamera(60, 1, 0.1, 100); camera.updateMatrixWorld(
 const joints = (scene: Scene) => { const all: Joint[] = []; scene.traverse((o) => { const j = jointOf(o); if (j) all.push(j); }); return all; };
 /** Triangles that are drawn next. */
 const drawn = (j: Joint) => { let n = 0; for (let k = 0; k < j.size * 4; k += 4) n += j.list[k + 1]! / 3 * j.list[k + 3]!; return n; };
+
+beforeAll(() => simplifier);
 
 test('what stands still is drawn together, without what is out of view or hidden', () => {
   const scene = new Scene(), material = new MeshBasicMaterial(), ahead = [0, 1, 2].map(() => new Mesh(new BoxGeometry(), material)), behind = new Mesh(new CylinderGeometry(), material);
@@ -33,4 +36,16 @@ test('many copies become one list, and every triangle of a large shape is drawn 
   const plane = joints(scene).find((j) => j.mesh.material === floor.material)!, index = plane.mesh.geometry.index!, seen = new Set<string>();
   plane.pick(camera, undefined, true); expect(drawn(plane)).toBe(7200); plane.pick(camera); expect(drawn(plane)).toBeLessThan(7200);
   for (let t = 0; t < index.count; t += 3) seen.add([0, 1, 2].map((c) => index.getX(t + c)).sort((a, b) => a - b).join()); expect(seen.size).toBe(7200);
+});
+test('far copies get a simpler shape that is closed, and tiny ones are left out', () => {
+  const ball = new IcosahedronGeometry(1, 12), { geometry, ways } = coarsen(ball), p = geometry.attributes.position!, own = ball.attributes.position!.count; expect(ways.length).toBeGreaterThan(1);
+  for (const w of ways) {
+    expect(w.count).toBeLessThan(own / 2); let volume = 0; const at = (n: number) => [p.getX(n), p.getY(n), p.getZ(n)] as const;
+    for (let n = w.start; n < w.start + w.count; n += 3) { const a = at(n), b = at(n + 1), c = at(n + 2); volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6; }
+    expect(volume).toBeGreaterThan(4 / 3 * Math.PI * (1 - 0.09) ** 3); expect(volume).toBeLessThan(4.4);
+  }
+  const scene = new Scene(), m = new InstancedMesh(ball, new MeshBasicMaterial(), 2); m.setMatrixAt(0, new Matrix4().setPosition(0, 0, -3)); m.setMatrixAt(1, new Matrix4().setPosition(0, 0, -60)); scene.add(m); new Joints(renderer(), scene).update();
+  const copies = joints(scene)[0]!, seen = { thing: () => true, off: () => 0 }; copies.pick(camera, seen); expect(drawn(copies)).toBe(own / 3 * 2);
+  copies.pick(camera, { ...seen, off: (b) => (b.center.z < -50 ? 0.05 : 0) }); expect(drawn(copies)).toBe((own + ways[1]!.count) / 3);
+  expect(copies.pick(camera, { ...seen, least: () => 2 })).toBe(false); expect(copies.pick(camera, { ...seen, least: () => 2 }, true)).toBe(true);
 });
