@@ -1,0 +1,49 @@
+{
+  "assetId": "polar-bear-young",
+  "dependencies": [],
+  "exporter": "3d-factory/produce.py with Blender 4.5.14",
+  "files": [
+    {
+      "bytes": 732,
+      "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a",
+      "path": "3d-factory/development/assets/polar-bear-young/a4fe98763734ab8c6bb8e79fa83184cf66bdf94ffcf48eb935684ebc4b921464/master.json",
+      "role": "manifest",
+      "sha256": "13041dba6bcf3545898f3c9971d60e4ab5f0eb768c12a6abd0184a6ad1b13eda"
+    },
+    {
+      "bytes": 6086456,
+      "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a",
+      "path": "3d-factory/development/assets/polar-bear-young/a4fe98763734ab8c6bb8e79fa83184cf66bdf94ffcf48eb935684ebc4b921464/polar-bear-young.glb",
+      "role": "runtime-glb",
+      "sha256": "a4fe98763734ab8c6bb8e79fa83184cf66bdf94ffcf48eb935684ebc4b921464"
+    }
+  ],
+  "kind": "model",
+  "licence": {
+    "attribution": "IceCrisis 3D Factory",
+    "name": "Proprietary - IceCrisis project"
+  },
+  "limitations": [
+    "Proportions judged by eye, not measured.",
+    "It walks and runs with the gait of the adult.",
+    "It has no simpler triangle lists yet."
+  ],
+  "outside": [
+    {
+      "bytes": 18201952,
+      "manifest": "3d-factory/development/assets/polar-bear-young/a4fe98763734ab8c6bb8e79fa83184cf66bdf94ffcf48eb935684ebc4b921464/master.json",
+      "role": "editable-master",
+      "sha256": "f0407882c9648b112547f258770598af98e24540e446f6ba77ccb0e4b3d7943c"
+    }
+  ],
+  "provenance": "The bear of 3d-factory/producer/bear.py drawn with the proportions of a cub by reach_young in bear_rig.py. No geometry, textures, recordings or generated pictures of others.",
+  "rig": {
+    "animations": "ten clips of bear_motion.py, made for the adult",
+    "version": "1.0.0"
+  },
+  "schemaVersion": 1,
+  "title": "Polar bear cub of a few months",
+  "revision": "446c0b8a63d79c09999dd3295fe1c01d9f2463818fe5da85784028fcd095719b",
+  "stage": "DEV",
+  "stageReceipt": null
+}

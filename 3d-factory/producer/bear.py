@@ -9,7 +9,7 @@ import core
 from bear_coat import FUR, NOSE, PAD, hair
 from bear_motion import clips
 from bear_rig import (ANKLE, ATTACHED, ELBOW, EYE, EYE_R, FORE_OUT, HIND_OUT, HIP, KNEE, RADII, SHIFT, SHOULDER, WRIST,
-                      at, side_of, skeleton, reach, NECK_STRETCH, HEAD_SCALE, NAPE, export_skeleton)
+                      at, side_of, skeleton, reach, reach_young, NECK_STRETCH, HEAD_SCALE, NAPE, export_skeleton)
 from bear_rig_contract import skin_diagnostics
 from bear_groom_rest import export_normals, export_tips
 from core import capsule, ellipsoid, loft, smax, smin, smoothstep
@@ -230,7 +230,9 @@ def weigh(verts, tri, kind, bones):
     return names, limit(w)
 
 
-def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
+def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600, young=False):
+    """`young`: with the proportions of a cub of a few months, and a fluffier coat."""
+    draw = reach_young if young else reach
     profile = StageProfile("bear-build")
     evaluate = profile.wrap_field(field)
     verify_heel_pad_embedding()
@@ -254,10 +256,10 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     # Check and repair tangent frames on the actual exported positions.
     # The final neck/head reach can change a valid author-space tangent into
     # a degenerate one. Keep the original positions for coat baking and skinning.
-    exported = reach(joined)
+    exported = draw(joined)
     # The author normals remain the inputs for the procedural texture, groom
     # and card generation. Only export geometry uses the transported normals.
-    exported_normals = export_normals(joined, normals, reach)
+    exported_normals = export_normals(joined, normals, draw)
     known = {v.tobytes(): i for i, v in enumerate(exported)}
 
     def source(v):
@@ -303,7 +305,9 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     tip = soften(tri, tip, np.linalg.norm(tip, axis=1) < 1e-6, 3)
     # UV payload is a displacement in export rest space, just like card
     # positions. Keep the original author-space tip for sampling the locks.
-    export_tip = export_tips(verts, tip, reach)
+    export_tip = export_tips(verts, tip, draw)
+    if young:
+        export_tip = export_tip * 1.15
     bio.extra(body, tri, np.concatenate([export_tip, bear_coat.clumping(verts)[:, None]], 1))
     profile.mark("groom-payload")
     # Grooming channels are payloads, not the normal map's tangent UV set.
@@ -317,7 +321,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     share = rng.dirichlet((1, 1, 1), len(face))
     p, n, t, w = ((x[tri[face]] * share[..., None]).sum(1) for x in (verts, normals, tip, weights))
     cv, ct, cuv, cn, cw = bear_coat.locks(p, n / np.linalg.norm(n, axis=1, keepdims=True), t, w, lock_count, 2)
-    fur = bio.mesh_object("Bear fur cards", reach(cv), ct, cuv, export_normals(cv, cn, reach))
+    fur = bio.mesh_object("Bear fur cards", draw(cv), ct, cuv, export_normals(cv, cn, draw))
     fur.data.materials.append(bio.material("bear-fur", bear_coat.lock_texture(), roughness=.85, cutout=True))
 
     profile.mark("fur-cards")
@@ -347,7 +351,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     part, jaw = bear_face.lining(verts, skin, evaluate)
     add(part, 2, "head", jaw)
     start = np.cumsum([0] + [len(d[0]) for d in detail])
-    face = bio.mesh_object("Bear eyes and claws", reach(np.concatenate([d[0] for d in detail])),
+    face = bio.mesh_object("Bear eyes and claws", draw(np.concatenate([d[0] for d in detail])),
                            np.concatenate([d[1] + s for d, s in zip(detail, start)]), np.concatenate([d[2] for d in detail]),
                            np.concatenate([d[3] for d in detail]), np.concatenate(material))
     wet, wet_orm = bear_face.atlas()
@@ -356,7 +360,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     face.data.materials.append(bio.material("bear-mouth", wet, wet_orm))
 
     profile.mark("facial-details")
-    bones = export_skeleton(bones)
+    bones = export_skeleton(bones, draw)
     # Verify the exact matrices passed to Blender, including detail and groom
     # influences, rather than only testing the pre-export body weighting.
     fur_weights = limit(cw)
@@ -376,7 +380,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     bio.animate(rig, clips(bones))
     profile.mark("rig-bind-animation")
     print("triangles: skin", len(tri), "locks", len(ct), "details", sum(len(d[1]) for d in detail))
-    lo, hi = reach(verts).min(0), reach(verts).max(0)
+    lo, hi = draw(verts).min(0), draw(verts).max(0)
     return {"origin": "ground-center",
-            "collision": {"type": "capsule", "center": [0, .40, 0], "size": [.36, .60, 1.05]},
+            "collision": {"type": "capsule", "center": [0, .36, 0], "size": [.38, .54, .88]} if young else {"type": "capsule", "center": [0, .40, 0], "size": [.36, .60, 1.05]},
             "dimensions": (hi - lo).round(4).tolist()}

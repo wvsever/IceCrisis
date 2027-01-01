@@ -86,7 +86,32 @@ def reach(p):
     return p + (NECK_STRETCH + (HEAD_SCALE - 1) * (p - NAPE)) * np.asarray(share)[..., None]
 
 
-def export_skeleton(bones=None):
+def reach_young(p):
+    """The same animal a few months old, instead of `reach`: a large round head on a short neck, a short muzzle, a short body on short legs.
+
+    From the same author points, so skin, coat, face, joints, weights and clips stay one. Provisional proportions, judged by eye and not
+    measured. Around the eyes and the nose it only scales, or the lids would no longer fit the balls.
+    """
+    q = np.asarray(p, float) - SHIFT
+    along = .86 * q[..., 2] + .5 * (q[..., 1] - .55)
+    share = (smoothstep(.130, .325, along) * smoothstep(.36, .50, q[..., 1]))[..., None]
+    body = q * [1.13, .86, .84]
+    nape = NAPE - SHIFT
+    head = np.array(q)
+    # The muzzle behind the nose is drawn in by this much, evenly between the two heights of z.
+    lo, hi, shorter = .518, .588, .032
+    t = np.clip((q[..., 2] - lo) / (hi - lo), 0, 1)
+    head[..., 2] = q[..., 2] - shorter * t
+    # A high, round forehead.
+    head[..., 1] = q[..., 1] + .012 * smoothstep(.700, .760, q[..., 1]) * smoothstep(.47, .41, q[..., 2])
+    head = nape * [1.13, .86, .84] + np.array([0, .018, .012]) + YOUNG_HEAD * (head - nape)
+    return body + (head - body) * share + SHIFT
+
+
+YOUNG_HEAD = 1.32
+
+
+def export_skeleton(bones=None, reach=reach):
     """The exact author-to-export rest transform shared by the mesh and rig.
 
     Input is untransformed author-space landmarks, never an exported skeleton.
