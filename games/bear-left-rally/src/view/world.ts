@@ -36,10 +36,10 @@ export const LIGHTS = { day: [CLEAR, 0], evening: [GOLDEN, 0.1], dusk: [DUSK, 1]
 export type LightName = keyof typeof LIGHTS;
 /** Where a build keeps the landscape of the Arctic Factory, seen from the page. */
 const CONTENT = 'content/package/';
-/** The landscape that belongs to a stage, and the place in it that is the origin of the stage. A build holds one of them. */
-const SCENES: { readonly [id: string]: readonly [scene: string, at: readonly [number, number]] | undefined } = { 'frozen-fjord': ['AF-LANDSCAPE-002', FJORD], 'atlantic-road': ['AF-LANDSCAPE-007', [0, 0]] };
-/** Whether the build holds the landscape of this stage. */
-async function holds(id: string) { const scene = SCENES[id]?.[0]; if (!scene) return false; const r = await fetch(new URL(`${CONTENT}af-package.json`, document.baseURI)); return r.ok && ((await r.json()) as { scene: { assetId: string } }).scene.assetId === scene; }
+/** Where in a landscape the origin of its stage lies. */
+const ORIGINS: { readonly [id: string]: readonly [x: number, z: number] | undefined } = { 'frozen-fjord': FJORD, 'atlantic-road': [0, 0] };
+/** Whether the landscape in this build is the place of the stage. A build holds one landscape, and its list says which place that is. */
+async function holds(id: string) { const r = await fetch(new URL('content/content.json', document.baseURI)); return r.ok && ((await r.json()) as { place?: string }).place === id; }
 /** Half the width of the land around the car that has shadows, and how high the eye stands for what is chosen once. */
 const NEAR = 42;
 /** What only throws shadows is on this layer. */ const SHADE = 9;
@@ -58,7 +58,7 @@ export class World {
 
   private async build(camera: PerspectiveCamera, given: OpenLandscape | null, note: (text: string) => void) {
     // The islands of the Factory lie on the same numbers as the stage, so its rock takes over where the snow of the road ends. The other hills are of the game alone.
-    const openLand = given && (await holds(this.stage.id)) ? given : null, [, at] = SCENES[this.stage.id] ?? ['', FJORD], islands = !!this.stage.hills?.ocean, { scene, sun, renderer, stage, light } = this, night = light.night.much > 0, webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
+    const openLand = given && (await holds(this.stage.id)) ? given : null, at = ORIGINS[this.stage.id] ?? FJORD, islands = !!this.stage.hills?.ocean, { scene, sun, renderer, stage, light } = this, night = light.night.much > 0, webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
     useLight(light); scene.fogNode = finished(); sight.land = true;
     this.sky = skyMaterial(renderer, { shown: shownOf, ...(night ? { night, aurora: { ...AURORA, from: SIDE } } : {}) }); this.dome = new Mesh(new SphereGeometry(900, 48, 32), this.sky.material); this.dome.scale.setScalar(16); this.dome.frustumCulled = false; this.dome.renderOrder = 9; scene.add(this.dome);
     this.sphere = new SkyAround(renderer, light, { night }); scene.environment = this.sphere.texture; scene.environmentNode = around(scene.environment) as typeof scene.environmentNode;

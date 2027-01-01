@@ -1,5 +1,6 @@
 """The Atlantic road: its numbers can be read, its ground carries the road, and its bridges stand where the road has them."""
 import hashlib, json, unittest
+from pathlib import Path
 import numpy as np
 from af_producer import survey
 from af_producer.structures import roads, skerries
@@ -38,6 +39,9 @@ class SurveyTest(unittest.TestCase):
             for detail in range(3):
                 k = Kit(1, detail, "x"); draw(k, which=which); tar = [c for c in k.chunks if c[4][0] == INDEX["asphalt"]]
                 self.assertTrue(tar); self.assertEqual(max(c[5].max() for c in tar), 0); self.assertFalse(any((c[4] == INDEX["snow"]).any() for c in k.chunks))
+
+    def test_game_has_the_same_numbers(self):
+        root = Path(__file__).resolve().parents[4]; self.assertEqual((root / "games/bear-left-rally/src/sim/atlantic-road.json").read_bytes(), (root / "arctic-factory/sources/measured/atlantic-road.json").read_bytes())
 
     def test_ground_carries_the_road_and_leaves_the_bridges_open(self):
         x, z, y, _, masks = skerries.relief(7); at = lambda p: y[np.rint((p[:, 2] - z[0]) / skerries.CELL).astype(int), np.rint((p[:, 0] - x[0]) / skerries.CELL).astype(int)]

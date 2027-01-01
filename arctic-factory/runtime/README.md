@@ -48,7 +48,7 @@ The backdrop of Arctic Leap is made of four of these pictures, all with `--eye 0
 
 ```sh
 node tools/optimize.mjs --package PACKAGE --out SMALLER          # optional: about a third of the bytes to load
-node tools/game-content.mjs --package SMALLER --out CONTENT      # adapter, package and content.json with every hash
+node tools/game-content.mjs --package SMALLER --out CONTENT      # adapter, package and content.json with every hash, and the place it shows
 cd ../../games/last-bear-standing
 DEVELOPMENT_CONTENT=CONTENT npm run build:development            # writes dist-development/
 npm run serve:development
