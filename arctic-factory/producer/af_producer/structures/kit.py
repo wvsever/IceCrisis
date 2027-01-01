@@ -33,6 +33,7 @@ class Part:
     snow: float = 1.0               # how much settled snow the part carries
     material: str = MATERIAL        # or "af-rock" for ground, which then blends with the landscape, or "af-glacial-ice"
     rests: bool = False             # lies on the surface; everything else reaches at least 0.8 m into the ground or water
+    dry: bool = False               # a "water" part whose top the sea never reaches: snow settles on it and it weathers as on land
 
 
 def _v(p):
@@ -105,8 +106,8 @@ class Kit:
                 setattr(self, n, v)
 
     # ---- raw geometry ----------------------------------------------------------------------------------------------
-    def add(self, p, tri, n, uv, surface, tint=(1, 1, 1), wear=.2):
-        """Triangles counter-clockwise seen from outside. `uv` in metres."""
+    def add(self, p, tri, n, uv, surface, tint=(1, 1, 1), wear=.2, snow=None):
+        """Triangles counter-clockwise seen from outside. `uv` in metres. `snow`: the snow that lies on each point, instead of `self.snow`."""
         p, n = np.asarray(p, np.float64), np.asarray(n, np.float64)
         tri = np.asarray(tri, np.int64).reshape(-1, 3)
         a = self.m[:3, :3]
@@ -125,7 +126,7 @@ class Kit:
         if surface == "snow":
             uv = _even(q[used], uv, tri.reshape(-1, 3))
         self.chunks.append((q[used], unit(n[used]), uv / TILE[surface],
-                            t, np.full(len(used), INDEX[surface]), np.full(len(used), self.snow), tri.reshape(-1, 3)))
+                            t, np.full(len(used), INDEX[surface]), np.full(len(used), self.snow) if snow is None else np.asarray(snow, np.float64)[used], tri.reshape(-1, 3)))
 
     def panel(self, a, b, d, surface, tint=(1, 1, 1), wear=.2, holes=(), along=None, cell=None):
         """Rectangle or parallelogram from corner `a`, along a->b and a->d; the outside sees a, b, then up to d.
@@ -361,7 +362,7 @@ class Kit:
         tri = np.concatenate([c[6] + s for c, s in zip(self.chunks, size)])
         cloud = _samples(p, tri, quality[1])
         around, above = occlusion(p, n, cloud, quality[0])
-        mask = np.zeros((len(p), 4)); land = part.kind == "land"
+        mask = np.zeros((len(p), 4)); land = part.kind == "land" or part.dry
         flat = np.clip((n[:, 1] - .45) / .3, 0, 1); plain = (surface != INDEX["glass"]) & (surface != INDEX["ice"])
         mask[:, 0] = np.where(surface == INDEX["snow"], 1, flat * np.clip(above * 1.5 - .3, 0, 1) * snow * part.snow) * plain
         mask[:, 1] = around

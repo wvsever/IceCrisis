@@ -24,11 +24,14 @@ export const VIEWS: Record<string, View> = {
   storm35: { seed: 33, time: 205, storm: 0.35, of: 'bear', eye: [-1.5, 3.2, -7.2], at: [0, 1.2, 4] },
   storm70: { seed: 33, time: 205, storm: 0.7, of: 'bear', eye: [-5.6, 2.6, 5], at: [2, 0.8, -3] },
   storm100: { seed: 33, time: 205, storm: 1, of: 'bear', eye: [-1.5, 3.2, -7.2], at: [0, 1.2, 4] },
+  // The place of `storm100` in calm air: the difference is what a storm costs.
+  calm: { seed: 33, time: 205, storm: 0.1, of: 'bear', eye: [-1.5, 3.2, -7.2], at: [0, 1.2, 4] },
   stormsun: { seed: 33, time: 205, storm: 0.3, of: 'edge', eye: [-4, 2.4, 5], at: [1.5, 3, -2] },
   // The way home: from where the search ends, halfway, and just before the shore; then along the shore to both sides.
   home300: { seed: 33, time: 60, of: 'world', eye: [4, 3.2, 300], at: [2, 6, 0] },
   home: { seed: 33, time: 60, of: 'world', eye: [-8, 3.2, 150], at: [4, 9, 0] },
   homestorm: { seed: 33, time: 60, of: 'world', eye: [4, 3.2, 70], at: [6, 5, 0], storm: 1 },
+  homecalm: { seed: 33, time: 60, of: 'world', eye: [4, 3.2, 70], at: [6, 5, 0], storm: 0.1 },
   station: { seed: 33, time: 60, of: 'world', eye: [4, 3.4, -20], at: [-10, 4.2, -56] },
   left: { seed: 33, time: 60, of: 'world', eye: [20, 3.4, -18], at: [-90, 6, -40] },
   right: { seed: 33, time: 60, of: 'world', eye: [-10, 3.4, -14], at: [80, 8, -110] },

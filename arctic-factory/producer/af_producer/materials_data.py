@@ -1,6 +1,8 @@
 """Physical ranges, runtime scalars and their sources for each material."""
 from __future__ import annotations
 
+from .materials_tiles import TILE_METRES
+
 ASSET_ID = "AF-MATERIAL-001"
 
 _WARREN = {
@@ -42,7 +44,7 @@ def _roughness(lo, hi):
 MATERIALS = {
     "af-rock": {
         "description": "Fractured gneiss from a scanned cliff, with computed bands, sparse lichen and iron staining.",
-        "tileMetres": 12.0,
+        "tileMetres": TILE_METRES["af-rock"],
         "albedoRange": {
             "linear": [0.03, 0.42],
             "basis": "artistic estimate; no in-situ value for weathered Greenland gneiss was found",
@@ -61,7 +63,7 @@ MATERIALS = {
     },
     "af-snow": {
         "description": "Dry wind-packed snow: soft lumps, crumbs, low carved noses and patchy ripples.",
-        "tileMetres": 8.0,
+        "tileMetres": TILE_METRES["af-snow"],
         "albedoRange": {
             "linear": [0.78, 0.96],
             "basis": "visible albedo 0.94 to 0.96 for snow-covered first-year ice is the ceiling; "
@@ -89,7 +91,7 @@ MATERIALS = {
     },
     "af-sea-ice": {
         "description": "Wind-swept first-year sea ice: glossy windows, rime, refrozen cracks, fracture planes, bubbles.",
-        "tileMetres": 10.0,
+        "tileMetres": TILE_METRES["af-sea-ice"],
         "albedoRange": {
             "linear": [0.28, 0.84],
             "basis": "centred on visible albedos of 0.67 for bare first-year ice over 0.7 m thick and "
@@ -110,7 +112,7 @@ MATERIALS = {
     },
     "af-glacial-ice": {
         "description": "Foliated glacier ice: white bubbly layers, thin clear blue layers, dirt lines, melt scallops.",
-        "tileMetres": 12.0,
+        "tileMetres": TILE_METRES["af-glacial-ice"],
         "albedoRange": {
             "linear": [0.06, 0.80],
             "basis": "dirty and clean melting ice measured 0.07 to 0.39 broadband; brighter bubbly ice and the "

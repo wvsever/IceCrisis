@@ -2,6 +2,10 @@
  * One moment of a real match, drawn from a fixed place at a fixed time, so pictures from two versions can be laid beside each other.
  * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu&lens=58&light=night&gone=0.5 (half way there)
  */
+/// <reference path="../../../tools/assets/development-content-module.d.ts" />
+import { openLand } from 'virtual:development-content';
+import { PLACE } from '../src/view/place.ts';
+import { FACTORY_LAMP_EXPOSURE } from '../../../arctic-engine/land/landscape.ts';
 import { openPicture, partsWithout } from '../../../arctic-engine/picture/picture.ts';
 import { Mesh, PerspectiveCamera, Vector3, type DirectionalLight, type Object3D } from 'three';
 import { floeOf, RATE } from '../../../arctic-engine/sim/floes.ts';
@@ -76,6 +80,7 @@ async function show() {
     camera.position.set(focus.x - Math.sin(yaw) * Math.cos(chosen.pitch) * chosen.far, Math.max(0.75, focus.y + Math.sin(chosen.pitch) * chosen.far), focus.z - Math.cos(yaw) * Math.cos(chosen.pitch) * chosen.far);
     camera.lookAt(focus.x + Math.sin(yaw) * 1.5, focus.y, focus.z + Math.cos(yaw) * 1.5); camera.updateMatrixWorld(); stage.update(now, 1 / RATE, camera, focus, storm(), 1); stage.water.shore.update(s.field, s.tick, camera.position); eye.copy(camera.position);
   };
+  if (openLand) stage.wide(await openLand(new URL('/content/package/', location.href).href, { ...PLACE, scale: 1, structures: { lampExposure: FACTORY_LAMP_EXPOSURE, castShadows: true } }), camera, undefined, Number(query.get('far')) || 2048);
   live(); look(); while (s.tick < end) { run(); live(); look(); stage.flow(); }
   graphics.renderer.setPixelRatio(1); graphics.renderer.setSize(innerWidth, innerHeight, false);
   const draw = () => stage.render(camera);

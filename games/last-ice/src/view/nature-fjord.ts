@@ -2,7 +2,7 @@
  * The fjord of the Arctic Factory behind the ice, in a development build and nowhere else: in place of the ranges that `Horizon` makes. It is drawn once in daylight from the
  * ice, into a cube. The land then stands as far away as the sky and wears that picture, and the night, the haze and the sun's strength of the moment lie over it.
  */
-import { BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, HemisphereLight, Mesh, Scene, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, HemisphereLight, InstancedMesh, Matrix4, Mesh, Scene, Vector3 } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { openLand } from 'virtual:development-content';
 import { Backdrop } from '../../../../arctic-engine/land/backdrop';
@@ -35,11 +35,15 @@ async function paint(renderer: WebGPURenderer, toSun: Vector3): Promise<Fjord> {
   if (!opened.far) throw new Error('The landscape has no far land');
   const sun = new DirectionalLight(SUNLIGHT, 1.25 * Math.PI), around = new HemisphereLight(SKYLIGHT, 0x8a9299, 0.64 * Math.PI); sun.position.copy(toSun).multiplyScalar(100);
   const drop = new Backdrop(renderer, opened.far, EYE, new Scene(), sun, around, { size: PAINTED.size || (webgpu ? 2048 : 1024), turn: Math.atan2(toSun.x, toSun.z) + ASIDE }); opened.painted?.();
-  const shapes: BufferGeometry[] = [], v = new Vector3(); drop.root.updateMatrixWorld(true);
+  const shapes: BufferGeometry[] = [], v = new Vector3(), one = new Matrix4(); drop.root.updateMatrixWorld(true);
   drop.root.traverse((o) => {
-    if (!(o instanceof Mesh)) return; const from = (o.geometry as BufferGeometry).attributes.position!, at = new Float32Array(from.count * 3), g = new BufferGeometry();
-    for (let n = 0; n < from.count; n++) { v.fromBufferAttribute(from, n).applyMatrix4(o.matrixWorld).sub(EYE); v.setLength(NEAREST + DEEP * Math.min(1, v.length() / HORIZON)).toArray(at, n * 3); }
-    g.setAttribute('position', new BufferAttribute(at, 3)); g.setIndex(o.geometry.index); shapes.push(g);
+    if (!(o instanceof Mesh)) return; const from = (o.geometry as BufferGeometry).attributes.position!;
+    const put = (place: Matrix4) => {
+      const at = new Float32Array(from.count * 3), g = new BufferGeometry();
+      for (let n = 0; n < from.count; n++) { v.fromBufferAttribute(from, n).applyMatrix4(place).sub(EYE); v.setLength(NEAREST + DEEP * Math.min(1, v.length() / HORIZON)).toArray(at, n * 3); }
+      g.setAttribute('position', new BufferAttribute(at, 3)); g.setIndex(o.geometry.index); shapes.push(g);
+    };
+    if (o instanceof InstancedMesh) for (let n = 0; n < o.count; n++) { o.getMatrixAt(n, one); put(one.premultiply(o.matrixWorld)); } else put(o.matrixWorld);
   });
   return { shapes, towards: drop.towards, receipt: opened.receipt };
 }
