@@ -3,7 +3,7 @@
  * and `tests/gpu/three-internals.test.ts` says which part has gone. An update is a pull request of its own.
  */
 import type { Material, RenderTarget, Scene, Texture } from 'three';
-import { RendererUtils, type ComputeNode, type LightsNode, type Node, type NodeBuilder, type StorageTexture, type WebGPURenderer } from 'three/webgpu';
+import { NodeMaterial, RendererUtils, type ComputeNode, type LightsNode, type Node, type NodeBuilder, type StorageTexture, type WebGPURenderer } from 'three/webgpu';
 import { Fn } from 'three/tsl';
 import { observedBackend } from './capabilities.ts';
 
@@ -54,6 +54,23 @@ export function skipEmpty(renderer: WebGPURenderer) {
     const many = o.geometry?.isInstancedBufferGeometry && !o.isInstancedMesh ? o.geometry.instanceCount : o.count, place = r._currentRenderContext;
     if (many === 0 && place) { const places = known.get(o); if (places?.has(place)) return; if (places) places.add(place); else known.set(o, new WeakSet([place])); }
     usual.call(renderer, o, ...rest);
+  };
+}
+
+type Changes = (colour: Node<'vec4'>, material: NodeMaterial) => Node<'vec4'>;
+const last = new WeakMap<object, Changes>(); let heard = false;
+/**
+ * Has the last word about the colour of every material that this renderer draws, whatever the material does itself. `change` is asked while a program is made,
+ * and only for what goes into the picture of the scene, not for shadows and the like. Set it before the programs are made; null takes it away.
+ */
+export function lastWord(renderer: WebGPURenderer, change: Changes | null) {
+  if (change) last.set(renderer, change); else last.delete(renderer); if (heard || !change) return;
+  const all = NodeMaterial.prototype as unknown as { setupOutput?(b: NodeBuilder, n: Node): Node }, { setupOutput: usual } = all; if (!usual) return gone('NodeMaterial.setupOutput'); heard = true;
+  all.setupOutput = function (this: NodeMaterial, builder, node) {
+    const of = usual.call(this, builder, node), { renderer: by } = builder as unknown as { renderer: WebGPURenderer }, mine = last.get(by); if (!mine || by.getRenderTarget() || !by.getOutputRenderTarget()) return of;
+    // A material with an output of its own is asked for that only after this.
+    if (this.fragmentNode || !this.outputNode) return mine(of as Node<'vec4'>, this);
+    const context = builder.context as { getOutput?(n: Node, b: NodeBuilder): Node }, { getOutput } = context; context.getOutput = (n, b) => mine((getOutput ? getOutput(n, b) : n) as Node<'vec4'>, this); return of;
   };
 }
 
