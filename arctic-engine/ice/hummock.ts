@@ -1,7 +1,7 @@
 /** Hummocks: slabs of sea ice that were pressed up into a heap, with the snow that the wind has packed around them. Made in code, each from its own place. */
 import { BufferAttribute, BufferGeometry, Matrix4, Quaternion, Vector3 } from 'three';
 import { attribute, cameraViewMatrix, color, float, mix, normalView, positionView, positionWorld, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { MeshSSSNodeMaterial, type MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { clouds } from '../tsl/clouds.ts';
 import { frozen } from './frozen.ts';
 import { chunk, creased, hash, smooth, value } from './ice-shapes.ts';
@@ -142,7 +142,7 @@ let look: MeshStandardNodeMaterial | null = null;
 /** Ice as in Ice Race, with packed snow and with blue in the depths of the heap. `pile` is how open a place is, how much snow lies on it, and how much of it is seen. */
 export function hummockMaterial(): MeshStandardNodeMaterial {
   if (look) return look;
-  const m = look = new MeshStandardNodeMaterial({ metalness: 0 }), ice = frozen({ snow: float(1), glow: float(0.07), rough: float(0.3), scale: float(1), deep: color(0x3d90b4) as unknown as Vec3, light: color(0xcce6ee) as unknown as Vec3 } as Parameters<typeof frozen>[0], false, false);
+  const m = look = new MeshSSSNodeMaterial({ metalness: 0, ior: 1.31 }), ice = frozen({ snow: float(1), glow: float(0.07), rough: float(0.3), scale: float(1), deep: color(0x3d90b4) as unknown as Vec3, light: color(0xcce6ee) as unknown as Vec3 } as Parameters<typeof frozen>[0], false, false);
   const pile = varying(attribute('pile', 'vec3')) as unknown as Vec3, p = positionWorld, picture = (by: number, a: Node<'vec2'>) => texture(clouds(), a.mul(by)) as unknown as Vec4;
   // Seen from above, with so little of the height that it is not drawn out into streaks on the slopes of the snow.
   const flat = p.xz.add(p.y.mul(vec2(0.26, 0.2))), cloud = picture(0.31, flat).z, broad = picture(0.06, p.xz).z;
@@ -154,7 +154,11 @@ export function hummockMaterial(): MeshStandardNodeMaterial {
   // Fine grain on all of it, for the eye of a bear that stands right beside it.
   const grain = picture(1.9, flat).xy.mul(2).sub(1.004), near = positionView.z.mul(0.06).exp(), tilt = cameraViewMatrix.mul(vec4(grain.x, 0, grain.y, 0)).xyz.mul(near.mul(0.3)), smoothed = mix(ice.normalNode, normalView, packed.mul(0.75));
   m.normalNode = smoothed.sub(tilt.sub(smoothed.mul(tilt.dot(smoothed)))).normalize();
-  m.emissiveNode = ice.emissiveNode.mul(packed.oneMinus()).mul(open.mul(0.5).add(0.5));
+  // Preserve snow cover and occlusion masks on the incident-light thickness lobe.
+  Object.assign(m, ice, {
+    colorNode: m.colorNode, roughnessNode: m.roughnessNode, normalNode: m.normalNode,
+    thicknessColorNode: ice.thicknessColorNode.mul(packed.oneMinus()).mul(open.mul(0.5).add(0.5)),
+  });
   // The thin edge of the drift lies on the ice and throws no shadow on it.
   m.maskShadowNode = pile.z.greaterThan(0.999); m.transparent = true; return m;
 }

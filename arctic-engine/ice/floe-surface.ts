@@ -1,8 +1,8 @@
 /** What sea ice looks like: snow packed by the wind, bare ice between it, layers in the sides, and cracks when it is about to break. */
 import { type BufferGeometry, DirectionalLight, Vector3, Vector4, type Object3D, type Texture } from 'three';
-import { dFdy, dFdx, cross, abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, Fn, fwidth, If, length, max, min, mix, normalize, normalViewGeometry, normalWorldGeometry, positionGeometry, positionView, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { iceTransmission } from '../tsl/optics.ts';
+import { dFdy, dFdx, cross, abs, attribute, cameraPosition, cameraViewMatrix, exp, float, Fn, fwidth, If, length, max, min, mix, normalize, normalViewGeometry, normalWorldGeometry, positionGeometry, positionView, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { MeshSSSNodeMaterial, type MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { iceScattering } from './ice-scattering.ts';
 import { BREAK_REACH, breakPicture, ICE_STEEP, icePicture, SNOW_HIGH, SNOW_STEEP, snowPicture } from './floe-pictures.ts';
 
 type F = Node<'float'>; type V2 = Node<'vec2'>; type V3 = Node<'vec3'>; type V4 = Node<'vec4'>;
@@ -28,7 +28,7 @@ const sunward = () => {
  * A floe has the attribute `face`: metres along and across its surface, then 1 for the top, 0 for the sides and 0.5 for loose pieces, then how thin the ice is.
  */
 export function floeMaterial(noise: Texture): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ metalness: 0 }), { snow, ice, breaks } = pictures(), sun = sunward();
+  const m = new MeshSSSNodeMaterial({ metalness: 0, ior: 1.31 }), { snow, ice, breaks } = pictures(), sun = sunward();
   const read = (t: Texture, p: V2) => texture(t, p) as unknown as V4, tilt = (t: V4, steep: number) => t.xy.mul(2).sub(1.004).mul(steep) as unknown as V2;
   const warn = own(0, (o) => o.userData.warn as number | undefined), place = own(PLAIN.place, (o) => (o.userData.look as Look | undefined)?.place), turn = own(PLAIN.breaks, (o) => (o.userData.look as Look | undefined)?.breaks);
   const at = positionGeometry.xz as unknown as V2, face = (Fn(({ geometry }: { geometry: BufferGeometry }) => geometry.hasAttribute('face') ? attribute('face', 'vec4') : vec4(positionGeometry.x.add(positionGeometry.z), positionGeometry.y, 0.5, 0.2)) as unknown as () => V4)().toVarying('iceFace') as unknown as V4;
@@ -116,13 +116,14 @@ export function floeMaterial(noise: Texture): MeshStandardNodeMaterial {
     const n = normalize(mix(facet.div(max(length(facet), 1e-12)), normalViewGeometry, top.mul(0.999).add(0.001).max(side.mul(0.6)))).toVar(), v = cameraViewMatrix.mul(vec4(g, 0)).xyz.toVar();
     return n.sub(v.sub(n.mul(v.dot(n)))).normalize();
   })();
-  // Light that has come through the ice: at thin edges, and most when you look towards the sun.
-  const against = max(dot(ray, sun), 0), through = face.w.mul(against.mul(against).mul(0.5).add(0.02)).mul(max(side, 0.3)).mul(bare.mul(0.75).oneMinus()).mul(foot.mul(0.6).oneMinus());
+  // Light that has come through the ice: mostly at thin edges. Three.js supplies
+  // the directional scattering lobe and the actual light color and intensity.
+  const through = face.w.clamp(0, 1).mul(0.5).mul(max(side, 0.3)).mul(bare.mul(0.75).oneMinus()).mul(foot.mul(0.6).oneMinus());
   // face.w is relative thinness, not a measured thickness. Keep the crack warning
   // independent of the optical lobe and never brighten open water with ice scattering.
   const path = mix(2.4, 0.15, face.w.clamp(0, 1));
   const inclusions = broken.b.clamp(0, 1).mul(0.5);
-  m.emissiveNode = vec3(0.28, 0.42, 0.52).mul(iceTransmission(path, inclusions)).mul(through).mul(abs(milk).mul(0.8).add(0.7)).mul(open.oneMinus());
+  Object.assign(m, iceScattering(path as F, inclusions as F, vec3(0.28, 0.42, 0.52), through.mul(abs(milk).mul(0.8).add(0.7)).mul(open.oneMinus()) as F));
   // Light seeps through snow, so shade on it is blue, not grey.
   m.receivedShadowNode = Fn(([shade]: [V3]) => mix(vec3(0.015, 0.05, 0.1), vec3(1), shade.mul(mix(1, lit, matt.mul(top)))).mul(open.mul(side.mul(-0.4).add(0.85).sub(glancing.mul(0.35))).oneMinus()))  as unknown as typeof m.receivedShadowNode;
   return m;
