@@ -12,7 +12,7 @@ import numpy as np
 from .fields import F, smoothstep, perlin, facets, joints
 from .mesh import vertex_normals
 
-# (x, z) along the bench on the outer coast where games let people walk: as fine as the landings, without one place to step ashore
+# (x, z) along the bench on the outer coast where games let people walk: seen from 30 m and more, so coarser than the landings
 COAST = ((1710.0, 320.0), (1870.0, 340.0), (2030.0, 340.0), (2130.0, 330.0))
 REACH, CORE = 175.0, 115.0         # metres from a landing: detail ends, detail is full
 TOP = 48.0                         # metres above the sea where detail ends
@@ -40,14 +40,15 @@ class Shore:
     def coarse(self, a, b):
         """Which edges between points a and b still miss the relief?  Symmetric to the last bit in a and b."""
         q = F(.25); mid = (a + b) * F(.5); w = self.weight(mid); d = a - b; length = np.sqrt((d * d).sum(1))
-        long = (w > .02) & (length > self.edge * F(1.4) * (1 + 3 * (1 - w)))
-        k = np.flatnonzero((w > .02) & ~long & (length > self.edge * F(.38)))
+        edge = np.where(self.distance(mid, self.at) < REACH, self.edge, self.edge * F(1.7))
+        long = (w > .02) & (length > edge * F(1.4) * (1 + 3 * (1 - w)))
+        k = np.flatnonzero((w > .02) & ~long & (length > edge * F(.38)))
         a, b = a[k], b[k]; ha, hb = self.relief(a), self.relief(b)
         miss = np.maximum(np.abs(self.relief(mid[k]) - (ha + hb) * F(.5)),
                           np.maximum(np.abs(self.relief(a * (1 - q) + b * q) - (ha * (1 - q) + hb * q)),
                                      np.abs(self.relief(a * q + b * (1 - q)) - (ha * q + hb * (1 - q)))))
         # nobody sees the bed below the tide, nor small steps where the detail ends
-        long[k] = miss > self.edge * F(.062) * (1 + 6 * smoothstep(0, -1.5, mid[k, 1]) + 5 * (1 - w[k]))
+        long[k] = miss > edge[k] * F(.062) * (1 + 6 * smoothstep(0, -1.5, mid[k, 1]) + 5 * (1 - w[k]))
         return long, length
 
     def split(self, p, tri, border_only, cols, normals=None):
@@ -238,7 +239,8 @@ def boulders(t, shore, counts, seed):
     spots = []
     near, far = counts
     # beside the landings: many small blocks, a few as tall as a bear
-    for x, z in shore.all:
+    sites = [(*a, near) for a in shore.at] + [(*a, near // 5) for a in shore.all[len(shore.at):]]
+    for x, z, near in sites:
         r = 160 * np.sqrt(rng.random(near * 5)); a = rng.random(near * 5) * 2 * np.pi
         px, pz = x + r * np.cos(a), z + r * np.sin(a)
         size = .42 * (1 - rng.random(near * 5)) ** (-1 / 1.9)

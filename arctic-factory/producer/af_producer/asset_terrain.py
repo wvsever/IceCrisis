@@ -38,9 +38,9 @@ def _terrain_weight(t, points):
     ax = np.abs(x - centreline(z)).astype(F)
     w = 1 + 4.2 * smoothstep(900, 3000, ax) + .8 * smoothstep(-5000, -9500, z)
     w = w * (1 + 3 * (1 - smoothstep(.02, .5, _visibility(t))))
-    w = w * (1 + .8 * smoothstep(260, 750, t.h))              # detail goes where a boat or a bear gets close
+    w = w * (1 + 1.4 * smoothstep(260, 750, t.h))              # detail goes where a boat or a bear gets close
     close = .4 * smoothstep(1100, 800, ax) * smoothstep(330, 200, t.h)            # the lower walls, 50 to 300 m from a boat
-    for sx, sz in [a[::2] for a in landings(points)] + list(sh.COAST):                                # refined by add_shore; what stands there fits that ground
+    for sx, sz in [a[::2] for a in landings(points)] + list(sh.COAST):   # refined by add_shore; what stands there fits that ground
         r = np.hypot(x - sx, z - sz).astype(F)
         close, w = close * smoothstep(sh.REACH, sh.REACH + 120, r), np.where((np.abs(t.h) < 45) & (r < sh.REACH + 60), np.minimum(w, F(.8)), w)
     w = w * (1 - close)
