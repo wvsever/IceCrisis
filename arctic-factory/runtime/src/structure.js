@@ -6,6 +6,7 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector4 } from 'three/webgpu';
 import { Fn, If, attribute, cameraPosition, cross, exp, float, floor, fract, log2, max, min, mix, normalWorldGeometry, normalize, pow, positionWorld, property, sRGBTransferEOTF, select, sin, smoothstep, specularColorBlended, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { createNoiseTexture } from './noise.js';
+import { clearPaneWeight, glazingTransmission, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE } from './glazing-optics.js';
 
 export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structure/simple';
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
@@ -111,7 +112,8 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
   const causeOf = varying(select(id.equal(INDEX.glass), vec3(mask.r.mul(PANE), level.mul(PANE), onLand),
     vec3(select(upright, level.oneMinus().sub(0.5).mul(REACH), select(onLand.greaterThan(0.5), 4, mask.b.mul(-0.9).add(1.1))), select(upright, mask.r.oneMinus().mul(REACH), REACH), onLand)));
   // Lamps are warm unless the tint is a signal colour.
-  const lit = varying(select(tint.r.max(tint.g).max(tint.b).sub(tint.r.min(tint.g).min(tint.b)).greaterThan(0.45), sRGBTransferEOTF(tint.rgb), vec3(1, 0.62, 0.30))), flat = varying(select(upright, 0, 1));
+  const signal = tint.r.max(tint.g).max(tint.b).sub(tint.r.min(tint.g).min(tint.b)).greaterThan(0.45);
+  const lit = varying(vec4(select(signal, sRGBTransferEOTF(tint.rgb), vec3(1, 0.62, 0.30)), select(signal, 1, 0))), flat = varying(select(upright, 0, 1));
   // What the one function below gives the material beside the colour.
   const roughness = property('float', 'afRoughness'), lean = property('vec3', 'afBump'), shelter = property('float', 'afShelter'), metallic = property('float', 'afMetallic'), glazed = property('float', 'afGlazed'), glow = property('vec3', 'afGlow');
 
@@ -172,10 +174,17 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       const creepIn = min(rimmed.x, min(rimmed.y, sill)).sub(chill.mul(corner.mul(0.075).add(0.012)).mul(needles.mul(1.1).add(fine.r.mul(0.7)))).toVar();
       const frost = smoothstep(0.003, -0.003, creepIn).mul(smoothstep(0, -0.03, creepIn).mul(0.4).add(0.35)).mul(needles.mul(0.5).add(0.5)).mul(step(0.01, chill)).mul(behind).toVar();
 
-      albedo.assign(mix(paint.mul(room), vec3(0.74, 0.78, 0.82), frost)); rough.assign(mix(float(0.07), float(0.65), frost));
+      // The tint describes the backing, not a second layer of dark glass. Preserve
+      // curtain and signal materials and the existing no-room sentinel for lamps.
+      const clear = clearPaneWeight(behind, cloth, lit.w).toVar();
+      const neutral = paint.dot(vec3(0.2126, 0.7152, 0.0722)).max(GLASS_BACKING_FLOOR);
+      const backing = mix(paint, vec3(neutral), GLASS_BACKING_NEUTRAL_SHARE);
+      const through = glazingTransmission(view.dot(N).abs()).toVar();
+      const interior = mix(paint.mul(room), backing.mul(room).mul(through), clear);
+      albedo.assign(mix(interior, vec3(0.74, 0.78, 0.82), frost)); rough.assign(mix(float(0.07), float(0.65), frost));
       glazed.assign(frost.oneMinus());
       // Lamp light behind a window, in cd/m2 before exposure.
-      glow.assign(lit.mul(wear).mul(room).mul(frost.mul(0.6).oneMinus()).mul(420).mul(exposure));
+      glow.assign(lit.rgb.mul(wear).mul(room).mul(mix(float(1), through, clear)).mul(frost.mul(0.6).oneMinus()).mul(420).mul(exposure));
     };
 
     const others = () => {
