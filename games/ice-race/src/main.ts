@@ -38,7 +38,7 @@ import { foamTexture, Spray } from './view/spray.ts';
 import type { Racer } from './view/snow/racer.ts';
 import type { ScooterView } from './view/snow/scooter.ts';
 import type { SnowWorld } from './view/snow/world.ts';
-import { KEPT } from './view/still.ts';
+import { KEPT } from '../../../arctic-engine/light/still.ts';
 import { inOne, TOGETHER } from './view/together.ts';
 import { distant, World } from './view/world.ts';
 

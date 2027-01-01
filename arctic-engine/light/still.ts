@@ -10,8 +10,10 @@ import { NodeMaterial, QuadMesh, RendererUtils, ShadowNode, type Node, type Node
 import {
   builtinAOContext, exp, float, Fn, frontFacing, If, length, max, mix, normalWorldGeometry, positionWorld, select, shadowPositionWorld, smoothstep, texture, uniform, uv, vec2, vec4,
 } from 'three/tsl';
-import type { Course } from '../sim/track.ts';
 import { Kept } from './kept.ts';
+
+/** What the maps need to know of a course: how long it is, and where a place beside its middle lies. */
+export interface Along { readonly LENGTH: number; pointAt(s: number, side: number): { readonly x: number; readonly z: number } }
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 
@@ -43,7 +45,7 @@ export class Still {
   private readonly ground: Object3D;
   private open: RenderTarget | null = null;
 
-  constructor(course: Course, sun: Vector3, ground: Object3D) {
+  constructor(course: Along, sun: Vector3, ground: Object3D) {
     this.ground = ground;
     const depth = new DepthTexture(SIZE, SIZE); depth.name = 'Still shadows'; depth.compareFunction = LessEqualCompare; depth.minFilter = depth.magFilter = LinearFilter;
     this.shadows = new RenderTarget(SIZE, SIZE, { count: 0, depthTexture: depth });

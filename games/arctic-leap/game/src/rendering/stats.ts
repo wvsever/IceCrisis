@@ -1,6 +1,6 @@
 import type { WebGPUFrameTimingReport } from '../../../../../arctic-engine/debug/pass-timing.ts';
 import type { StartupTimingReport } from './startup-timing';
-import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
+import type { ShadowTrackingDiagnostics } from '../../../../../arctic-engine/light/stable-sun-shadow.ts';
 import type { Spread } from '../../../../../arctic-engine/gpu/recent.ts';
 
 export interface Drawn { calls: number; triangles: number }

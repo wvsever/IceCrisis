@@ -8,7 +8,7 @@ import { DAYLIGHT, OVERCAST } from '../../src/rendering/light.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
 import { cloudOctaves, cloudTransmission, cloudTransmissionNode, createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, daylightHazeFactor, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
 
-import { StableSunShadow } from '../../src/rendering/stable-sun-shadow.ts';
+import { StableSunShadow } from '../../../../../arctic-engine/light/stable-sun-shadow.ts';
 
 const params = new URLSearchParams(location.search);
 const requested = params.get('backend');

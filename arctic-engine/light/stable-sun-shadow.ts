@@ -34,6 +34,8 @@ export function sunFilterRadius(dx: number, dy: number, scale = 1): number {
 }
 
 export class StableSunShadow {
+  private readonly sun: DirectionalLight;
+  private readonly filterScale: number;
   private readonly preferredUp: Vector3;
   private readonly axis = new Vector3();
   private readonly right = new Vector3();
@@ -43,8 +45,10 @@ export class StableSunShadow {
   private dy = 0;
   private focusError = 0;
 
-  constructor(private readonly sun: DirectionalLight, private readonly filterScale = 1) {
+  constructor(sun: DirectionalLight, filterScale = 1) {
     validateFilterScale(filterScale);
+    this.sun = sun;
+    this.filterScale = filterScale;
     this.preferredUp = sun.shadow.camera.up.clone();
   }
 

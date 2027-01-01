@@ -6,7 +6,7 @@ import type { Drawn, Report } from './stats';
 import { FrameCadence, type FrameCadenceReport } from '../../../../../arctic-engine/debug/frame-cadence.ts';
 import { WebGPUFrameTiming } from '../../../../../arctic-engine/debug/pass-timing.ts';
 import type { StartupTimingReport } from './startup-timing';
-import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
+import type { ShadowTrackingDiagnostics } from '../../../../../arctic-engine/light/stable-sun-shadow.ts';
 
 const nothing = (): Drawn => ({ calls: 0, triangles: 0 });
 
