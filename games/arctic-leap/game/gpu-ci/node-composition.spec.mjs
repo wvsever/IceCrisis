@@ -127,10 +127,15 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('AR-08 native GTAO changes ind
     expect(result.direct.maxDelta).toBeLessThanOrEqual(2);
     expect(result.transparentMask.maxDelta).toBeLessThanOrEqual(2);
     expect(result.transparentLit.maxDelta).toBeLessThanOrEqual(2);
+    expect(result.main.darker).toBeGreaterThan(0);
+    expect(result.main.brighter).toBe(0);
+    expect(result.mainBypass.maxDelta).toBeLessThanOrEqual(2);
+    expect(result.mainDirect.maxDelta).toBeLessThanOrEqual(2);
+    expect(result.frameDiagnostics).toEqual({ frames: 8, width: 256, height: 192 });
     expect(result.mask.min).toBeLessThan(250);
     expect(result.mask.max).toBeGreaterThanOrEqual(253);
     expect(errors).toEqual([]);
-    for (const name of ['ao-bypass', 'ao-off', 'ao-on', 'ao-map', 'ao-transparent-mask', 'ao-transparent-lit', 'direct-off', 'direct-on']) {
+    for (const name of ['ao-bypass', 'ao-off', 'ao-on', 'ao-map', 'ao-transparent-mask', 'ao-transparent-lit', 'ao-main-bypass', 'ao-main-off', 'ao-main-on', 'ao-main-direct-off', 'ao-main-direct-on', 'direct-off', 'direct-on']) {
       await page.locator('#' + name).screenshot({ path: info.outputPath('ar08-' + name + '.png') });
     }
   } finally {
