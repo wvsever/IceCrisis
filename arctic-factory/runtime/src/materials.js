@@ -353,8 +353,10 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
       const d = vec3(...along).normalize(), c = dot(p, d).add(macro(37, a).sub(0.5).mul(1.9)).add(spot[b].sub(0.5).mul(0.35)).div(metres).add(0.4).toVar(), k = floor(c.add(0.5)).toVar();
       const lean = dot(normal, d), flat = lean.mul(lean).oneMinus().sqrt().max(0.4), away = c.sub(k).mul(metres).div(flat).toVar(), dist = abs(away); // metres along the surface to the nearest plane
       const pixel = fwidth(c).mul(metres * 0.7).div(flat).clamp(0, 0.5).toVar(), drawn = smoothstep(0.12, 0.03, pixel).mul(smoothstep(0.6, 0.9, flat)).mul(smoothstep(0.45, 0.85, facing)); // edge on, thin cracks would flicker as dots; on a face along the joint they would draw islands
-      const open = smoothstep(0.42, 0.56, fract(k.mul(0.7549).add(metres)).mul(0.5).add(macro(140, b).mul(0.5))).mul(bedrock).mul(drawn).toVar();
-      return { dark: smoothstep(pixel.add(width), pixel.mul(0.5).add(width * 0.3), dist).mul(open).mul(smoothstep(0, 0.02, pixel).mul(-0.3).add(0.78)), lean: d.mul(away.sign().negate()).mul(smoothstep(0.16, 0.02, dist).mul(open).mul(0.7)) };
+      // A joint gapes here, closes to a hair there and is healed a few steps on. One of even width looks drawn.
+      const gape = smoothstep(0.40, 0.68, macro(9, a).mul(0.55).add(spot[b].mul(0.45))).toVar(), wide = gape.mul(1.25).add(0.1).mul(width).toVar();
+      const open = smoothstep(0.42, 0.56, fract(k.mul(0.7549).add(metres)).mul(0.5).add(macro(140, b).mul(0.5))).mul(bedrock).mul(drawn).mul(smoothstep(0, 0.35, gape)).toVar();
+      return { dark: smoothstep(pixel.add(wide), pixel.mul(0.5).add(wide.mul(0.2)), dist).mul(open).mul(smoothstep(0, 0.02, pixel).mul(-0.3).add(0.78)).mul(gape.mul(0.5).add(0.5)), lean: d.mul(away.sign().negate()).mul(smoothstep(0.16, 0.02, dist).mul(open).mul(gape.mul(0.5).add(0.2))) };
     });
     const cracks = cuts.reduce((x, { dark }) => x.mul(dark.oneMinus()), float(1)).toVar(), worn = cuts.reduce((x, cut) => x.add(cut.lean), vec3(0)).toVar();
     return {

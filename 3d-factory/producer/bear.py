@@ -140,6 +140,13 @@ def field(p):
     d = d + bear_distal.wrist_relief(q, WRIST - s, ANKLE - s)
     # The lower jaw is narrower and shorter than the lips above it.
     d = d + .0030 * smoothstep(.0015, -.0050, q[..., 1] - bear_face.mouth(q[..., 2])) * smoothstep(.495, .535, q[..., 2])
+    # The upper lip hangs as a soft fold over the lower one, fullest beside the canines, so the mouth is a shadow and not a line.
+    over = q[..., 1] - bear_face.mouth(q[..., 2])
+    d = d - .0024 * np.exp(-((over - .0045) / .0042) ** 2) * smoothstep(.505, .540, q[..., 2]) * (1 - .6 * smoothstep(.594, .612, q[..., 2]))
+    # Flesh of the lids around the ball, open in front, so the coat reaches the eye and the sliding lids stay out of sight.
+    ball = q - (EYE - s).astype(np.float32)
+    flesh = smax(np.linalg.norm(ball, axis=-1) - (EYE_R + .0046), (1 - np.minimum(bear_face.around_eye(ball), 2)) * .009, .0015)
+    d = smin(d, flesh, .008)
     # The socket: wherever the brow goes, the skin stays behind the front of the eye.
     d = smax(d, EYE_R - .0025 - np.linalg.norm(q - (EYE - s).astype(np.float32), axis=-1), .003)
     d = facial_recesses(q, d)
@@ -343,7 +350,10 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600, young
     for part, joint in bear_face.claws():
         add(part, 1, joint)
     for part, joint in bear_face.jaws():
-        add(part, 2, joint)
+        inside = np.array(part[0], float)
+        for _ in range(3):  # gums and tongue stay well below the skin of the narrow jaw
+            inside -= core.gradient(evaluate, inside.astype(np.float32), .002) * np.maximum(evaluate(inside) + .0045, 0)[:, None]
+        add((inside, *part[1:]), 2, joint)
     upper, lower = bear_face.lips(bear_face.lip_path(evaluate))
     add(upper, 2, "head")
     add(lower, 2, "head", bear_face.jaw_share(lower[0][:, 2] - SHIFT[2]))

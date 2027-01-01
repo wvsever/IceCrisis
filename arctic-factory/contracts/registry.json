@@ -28,9 +28,19 @@
       "contentSha256": "7fd82c58dda6c27c62cd1d6fef4f03ec28690382701bf7ee00aaa8ac068ec478"
     },
     {
+      "assetId": "polar-bear-cub",
+      "revision": "a0815a0fadad8a6936bec61278d9520ed77badf7b905739fefc23a8aec440e8d",
+      "contentSha256": "a0815a0fadad8a6936bec61278d9520ed77badf7b905739fefc23a8aec440e8d"
+    },
+    {
       "assetId": "polar-bear-young",
       "revision": "446c0b8a63d79c09999dd3295fe1c01d9f2463818fe5da85784028fcd095719b",
       "contentSha256": "446c0b8a63d79c09999dd3295fe1c01d9f2463818fe5da85784028fcd095719b"
+    },
+    {
+      "assetId": "polar-bear-young",
+      "revision": "cfa5d28a4fef6f186e892bb3aa863e13e6423660929bf92f76a9c018dde349b4",
+      "contentSha256": "cfa5d28a4fef6f186e892bb3aa863e13e6423660929bf92f76a9c018dde349b4"
     },
     {
       "assetId": "arctic-pickup",

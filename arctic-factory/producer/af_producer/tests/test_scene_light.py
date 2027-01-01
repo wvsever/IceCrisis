@@ -5,7 +5,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from af_producer.scene_light import HORIZON_DECAY, RECIPES, describe
+from af_producer.scene_light import HAZE_SUNWARD, HORIZON_DECAY, RECIPES, describe
 
 ROOT = Path(__file__).resolve().parents[3]
 LIGHTING = (ROOT / "runtime/src/lighting.js").as_uri()
@@ -15,7 +15,7 @@ const l = await import(process.argv[1]);
 console.log(JSON.stringify(JSON.parse(process.argv[2]).map(raw => {
   const p = l.normalizeLighting(raw), e = l.exposureFromEv100(p.exposureEv100);
   return { model: p.sky.model, sun: l.sunDirection(p.sun.azimuthDegrees, p.sun.elevationDegrees), exposure: e, zenith: p.sky.zenith.map(v => v * e),
-    horizon: p.sky.horizon.map(v => v * e), sunward: p.sky.sunward.map(v => v * e), sky: l.skyIlluminance(p)[1] * e, cover: p.sky.cloudCover, decay: l.HORIZON_DECAY };
+    horizon: p.sky.horizon.map(v => v * e), sunward: p.sky.sunward.map(v => v * e), sky: l.skyIlluminance(p)[1] * e, cover: p.sky.cloudCover, decay: [l.HORIZON_DECAY, l.HAZE_SUNWARD] };
 })));
 """
 
@@ -27,7 +27,7 @@ class SceneLight(unittest.TestCase):
         for profile, theirs in zip(PROFILES, json.loads(done.stdout), strict=True):
             with self.subTest(profile["id"]):
                 ours = describe(profile)
-                self.assertEqual((ours.model, ours.cloud_cover, HORIZON_DECAY), (theirs["model"], theirs["cover"], theirs["decay"]))
+                self.assertEqual((ours.model, ours.cloud_cover, [HORIZON_DECAY, HAZE_SUNWARD]), (theirs["model"], theirs["cover"], theirs["decay"]))
                 self.assertAlmostEqual(ours.exposure, theirs["exposure"], 12)
                 self.assertAlmostEqual(ours.sky_illuminance, theirs["sky"], 9)
                 for name in ("sun", "zenith", "horizon", "sunward"):

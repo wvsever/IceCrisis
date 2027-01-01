@@ -10,9 +10,10 @@ from .kit import Part
 from .shapes import _spline, block
 from .landmark_green import beech, hedge, spruce, spruce_small
 
-BRICK, WHITE, FRAME = (.235, .24, .255), (.90, .905, .90), (.74, .75, .745)      # painted brick, cladding, window frames
+BRICK, PLASTER, WHITE, FRAME = (.315, .315, .33), (.50, .50, .505), (.90, .905, .90), (.74, .75, .745)      # painted brick, the plastered foot, cladding, window frames
 JOINT, ROOF, STEEL, GREY = (.30, .31, .32), (.20, .205, .215), (.70, .72, .73), (.44, .465, .49)
 DARK, DAY, WARM, BLIND = (.050, .056, .064), (.075, .10, .13), (.50, .34, .20), (.60, .565, .50)
+FOOT = 1.02                                                       # where the plaster of the lower wall ends and the brick begins
 HALF, BACK, TERRACE, GABLE = 9.0, 8.0, 4.6, 10.0        # brick: half its length and depth, and its top; the white floor reaches out to GABLE
 NEAR, FAR, EAVE, RIDGE, HANG = -1.0, 8.2, 7.5, 9.9, 3.7   # the white floor: from NEAR to FAR along z, its heights, and how low its gable hangs
 MID = (NEAR + FAR) / 2
@@ -183,7 +184,21 @@ def office(k):
     def brick(name, half, windows=()):
         # Only the nearest level has real holes; farther away the panes lie on the wall.
         holes = [hole(half, *x[:4]) for x in windows] if d < 2 else []
-        k.panel((-half, CELLAR, 0), (half, CELLAR, 0), (-half, TERRACE, 0), "brick", BRICK, .2, holes)
+        foot = FOOT - CELLAR; k.panel((-half, CELLAR, 0), (half, CELLAR, 0), (-half, FOOT, 0), "concrete", PLASTER, .35, [h for h in holes if h[3] < foot])
+        k.panel((-half, FOOT, 0), (half, FOOT, 0), (-half, TERRACE, 0), "brick", BRICK, .2, [(a, b - foot, c, e - foot) for a, b, c, e in holes if e > foot])
+        if d == 2:
+            return
+        k.box((0, FOOT, .02), (2 * half, .05, .045), "concrete", PLASTER, .3, skip="-z")           # the ledge where the plaster ends
+        # Courses that stand out of the wall: one under the terrace, and bricks on end over each window.
+        k.box((0, TERRACE - .28, .016), (2 * half, .11, .036), "brick", BRICK, .2, skip="-z")
+        for u, y, w, h in (x[:4] for x in windows if x[1] > FOOT):
+            k.box((u, y + h + .115, .010), (w + .24, .22, .024), "brick", tuple(t * .96 for t in BRICK), .2, along="y", skip="-z")
+        # Blown snow that clings to the foot, in tongues, and a broken line of it on the ledge.
+        n = (int(half * 14), int(half * 4))[d]; U, Y = np.meshgrid(np.linspace(-half, half, n), np.linspace(-.15, 1.0, (20, 8)[d])); far = lambda a, b, e: noise(k, f"{name}{e}", U / a + 50, Y / b + 50)
+        hold = .10 + .75 * far(1.9, 9, "tongue") ** 1.6 + .34 * (far(.34, .5, "tear") - .5) + .10 * (far(.10, .12, "crumb") - .5) - Y
+        for u, y, w, h in (x[:4] for x in windows if x[1] < FOOT):
+            hold = np.minimum(hold, 3 * np.maximum(np.abs(U - u) - w / 2 - .05, np.maximum(y - .04 - Y, Y - y - h - .04)))
+        cut(k, np.stack([U, Y, .010 + .05 * np.clip(hold, 0, .5) ** .7], -1), np.stack([U, Y, 0 * U - .004], -1), hold)
     front = [(-6.7, 2.3, 1.75, 1.35), (-2.9, 2.3, 1.75, 1.35), (.9, 2.3, 1.75, 1.35), (4.7, 2.3, 1.75, 1.35)]; cellar = [(u, .2, 2.05, .56) for u in (-2.9, .9, 4.7)]
     with k.at(*side["F"]):
         brick("F", HALF, front + cellar)
@@ -191,8 +206,6 @@ def office(k):
             _window(k, u, y, w, h, 2, .3 if i == 1 else 0, 1 if i % 2 else 2, f"f{i}")
         for i, (u, y, w, h) in enumerate(cellar):
             _window(k, u, y, w, h, 2, .3 if i == 1 else 0, 0, f"c{i}")
-        if d < 2:
-            k.box((0, 1.02, .012), (2 * HALF, .05, .03), "moulded", DARK, .2, skip="-z")           # where the plastered foot ends
     with k.at(*side["R"]):
         slit = (1.1, 2.15, 1.9, .55); brick("R", BACK, [slit]); _window(k, *slit, 1, .3, 0, "slit")
         if d < 2:

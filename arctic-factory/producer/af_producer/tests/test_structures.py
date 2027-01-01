@@ -102,6 +102,18 @@ class SpruceTest(unittest.TestCase):
         self.assertTrue(np.allclose(thin(p, up), (0, .001, 0)))
 
 
+class OfficeTest(unittest.TestCase):
+    def test_snow_on_the_wall_faces_outwards(self):
+        """A path tracer shows both sides of a face, the games only the front."""
+        from af_producer.structures import landmark
+        for detail in (0, 1):
+            k = Kit(11, detail, "office"); landmark.office(k); seen = out = 0
+            for c in (c for c in k.chunks if c[4][0] == INDEX["snow"]):
+                p = c[0][c[6]]; middle = p.mean(1); n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); deep = middle[:, 2] + landmark.BACK
+                on = (deep < -.005) & (deep > -.08) & (middle[:, 1] < 1) & (np.abs(n[:, 2]) > .7 * np.linalg.norm(n, axis=1)); seen += on.sum(); out += (n[on, 2] < 0).sum()
+            self.assertGreater(seen, 100); self.assertGreater(out, .95 * seen)          # the rest are rims
+
+
 DRAWN = tuple(asset for asset in MODULES if asset not in ITEMS)  # test_items builds the others
 
 

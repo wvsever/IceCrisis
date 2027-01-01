@@ -9,31 +9,11 @@ coarser levels split nothing but those border edges, which keeps all mixtures
 of levels closed.
 """
 import numpy as np
-from .fields import F, smoothstep, perlin, facets
+from .fields import F, smoothstep, perlin, facets, joints
 from .mesh import vertex_normals
 
 REACH, CORE = 175.0, 115.0         # metres from a landing: detail ends, detail is full
 TOP = 48.0                         # metres above the sea where detail ends
-
-
-def joints(u, v, seed):
-    """Blocks between two sets of roughly parallel joints: (offset, tilt, gap), like ``fields.facets``.
-
-    Bedrock breaks along such sets; Voronoi cells look like paving.  Bands of uneven width run along v, and every
-    band has cross joints of its own, so they end at the long joints.
-    """
-    r = np.random.Generator(np.random.PCG64(int(seed) & 0xFFFFFFFF)).random((6, 4096)).astype(F)
-
-    def band(x, row, wall):
-        i = np.floor(x); f = x - i; i = i.astype(np.int32)
-        at = lambda d: d + F(.7) * (wall[(i + d + row) & 4095] - F(.5))
-        a, b = at(0), at(1); under, over = f < a, f > b
-        lo = np.where(under, at(-1), np.where(over, b, a)); hi = np.where(under, a, np.where(over, at(2), b))
-        return i - under + over, f - lo, hi - f
-    i, a0, a1 = band(u, 0, r[0]); row = i * 211
-    j, b0, b1 = band(v + 7 * r[1][i & 4095], row, r[2]); k = (row + j * 1571) & 4095
-    tilt = (r[4][k] - F(.5)) * (a0 - a1) + (r[5][k] - F(.5)) * (b0 - b1)
-    return 2 * r[3][k] - 1, tilt, np.minimum(np.minimum(a0, a1), np.minimum(b0, b1))
 
 
 class Shore:
@@ -163,11 +143,12 @@ def settle(p, move, tri, free, rounds=100):
     round gives the corners of a bad triangle the mean displacement around them.  Points that are not ``free`` stay.
     """
     move = move.astype(np.float64); e = np.concatenate([tri, tri[:, [1, 2, 0]], tri[:, [2, 0, 1]]])[:, :2]
+    live = tri                                                                     # triangles that can have changed
     for turn in range(rounds):
-        bad = folded(p, (p + move).astype(F), tri)
-        if not bad.any():
+        bad = live[folded(p, (p + move).astype(F), live)]
+        if not len(bad):
             break
-        hit = np.zeros(len(p), bool); hit[tri[bad]] = True
+        hit = np.zeros(len(p), bool); hit[bad] = True
         near = hit.copy()
         for _ in range(1 + turn // 12):                                            # a ring more, or the edge of the patch folds
             near[e[near[e[:, 0]], 1]] = True
@@ -175,6 +156,7 @@ def settle(p, move, tri, free, rounds=100):
         k = near[e[:, 0]]; a, b = e[k].T; count = np.bincount(a, minlength=len(p)) + 1.0
         mean = np.stack([np.bincount(a, move[b, c], len(p)) + move[:, c] for c in range(3)], 1) / count[:, None]
         move[near] = mean[near]
+        near |= hit; live = tri[near[tri].any(1)]
     return move.astype(F)
 
 

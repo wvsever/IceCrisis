@@ -18,7 +18,7 @@ import numpy as np
 from af_producer import __main__ as cli, bergs, build as b, erosion, fracture, glacier, lod, seaice, shore
 from af_producer.fields import facets
 from af_producer.glb import GlbError, read_glb, validate, write_glb
-from af_producer.mesh import Mesh, edge_use, signed_volume, unit
+from af_producer.mesh import Mesh, creases, edge_use, signed_volume, unit, vertex_normals
 from af_producer.terrain import PROFILES, TERMINUS_Z, build_terrain, centreline
 
 
@@ -158,14 +158,36 @@ class Lods(Fixture):
                     raw = zip(m.positions.view("V12").ravel().tolist(), m.normals.view("V12").ravel().tolist(),
                               m.colors.view("V4").ravel().tolist())
                     uses = Counter(m.positions.view("V12").ravel().tolist())
+                    t = m.indices.astype(np.int64); e = np.sort(t[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), 1)
+                    key = self.weld([m])[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2); key = np.sort(key, 1)
+                    _, inv, count = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+                    rim = set(m.positions.view("V12").ravel()[e[count[inv.reshape(-1)] == 1]].ravel().tolist())
                     for p, n, c in raw:
-                        if uses[p] > 1:                  # an edge of a separate ice block, sharp inside one mesh
-                            self.assertEqual(asset, b.GLACIER); continue
+                        if uses[p] > 1:                  # a crease in the rock or an edge of an ice block, never on the tile's rim
+                            self.assertNotIn(p, rim); continue
+                        if asset == b.TERRAIN and p not in rim:
+                            continue
                         if p in seen and (asset == b.TERRAIN or seen[p][0] != m.name.split("/")[1]):      # the levels of a tile's solid front differ
                             shared += 1; self.assertEqual(seen[p][1:], (n, c))
                         else:
                             seen.setdefault(p, (m.name.split("/")[1], n, c))
             self.assertGreater(shared, 1000 if asset == b.TERRAIN else 500)
+
+    def test_creases_split_sharp_edges_only(self):
+        """A roof over flat ground: its ridge gets two normals, the flat part and the rim keep one, and nothing moves."""
+        z, x = np.mgrid[0:7, 0:13].astype(np.float32); y = np.maximum(3 - np.abs(x - 6), 0) * 2
+        p = np.stack([x, y, z], -1).reshape(-1, 3); i = np.arange(len(p)).reshape(7, 13)
+        q = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4)
+        tri = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
+        m = Mesh(p, vertex_normals(p, tri), p[:, ::2], tri, "af-rock", np.full((len(p), 4), 9), "x")
+        creases(m, len(p), np.zeros(len(p), bool))
+        np.testing.assert_array_equal(m.positions[m.indices], p[tri])
+        count = Counter(map(tuple, m.positions.tolist()))
+        self.assertEqual(count[6, 6, 3], 2); self.assertEqual(count[6, 6, 0], 1); self.assertEqual(count[1, 0, 3], 1)
+        np.testing.assert_allclose(np.linalg.norm(m.normals, axis=1), 1, atol=1e-5)
+        corner = m.normals[m.indices]; q = m.positions[m.indices]; face = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+        inner = (q[:, :, 2].min(1) > 0) & (q[:, :, 2].max(1) < 6) & (q[:, :, 1].max(1) > 5)
+        self.assertGreater((corner * (face / np.linalg.norm(face, axis=1)[:, None])[:, None]).sum(-1)[inner].min(), .99)
 
     def test_levels_shrink(self):
         for asset in b.ASSETS:

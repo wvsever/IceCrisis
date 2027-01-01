@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "polar-bear-cub",
+  "candidateRevision": "7dc8a995000cc4d196242a1936a74768ad5613d308e9bede02e9154db99ef1e2",
+  "storage": "shared project files",
+  "note": "Saved by 3d-factory/produce.py; exporting it again gives the GLB byte for byte.",
+  "origin": {
+    "tool": "Blender 4.5.14",
+    "runtime": "3d-factory/development/assets/polar-bear-cub/0a7bae9e93c8f647dd02b68c48bf261326442a44e491d619cdfe3fd0b6b20bd2/polar-bear-cub.glb",
+    "saved": "2027-01-01"
+  },
+  "files": [
+    {
+      "role": "master",
+      "path": "photoreal/W8/masters/polar-bear-cub-0a7bae9e.blend",
+      "bytes": 18221375,
+      "sha256": "59f1b2029498e54a182af24c9c9876651552cdf901dfdc5a1cf99a312cc21888"
+    }
+  ]
+}
