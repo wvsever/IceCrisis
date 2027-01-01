@@ -44,7 +44,7 @@ export function rayleighPhase(cosine: Float): Float {
 /** Normalized Henyey–Greenstein approximation for aerosol, mist and snow scattering (sr^-1).
  * Positive g favours forward scattering. Limit g away from the singular delta distribution. */
 export function miePhase(cosine: Float, anisotropy: Float | number): Float {
-  const mu = cosine.clamp(-1, 1).toVar(), g = float(anisotropy).clamp(-0.95, 0.95).toVar(), gg = g.mul(g).toVar();
+  const mu = cosine.clamp(-1, 1).toVar(), g = (typeof anisotropy === 'number' ? float(anisotropy) : anisotropy).clamp(-0.95, 0.95).toVar(), gg = g.mul(g).toVar();
   return gg.oneMinus().div(gg.add(1).sub(g.mul(mu).mul(2)).max(1e-6).pow(1.5).mul(4 * Math.PI));
 }
 
