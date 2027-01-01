@@ -7,8 +7,8 @@ on:
   push:
     branches: ['remote-factory/requests/**']
     paths: ['factory-requests/**']
-  # Collects finished runs. GitHub sends no workflow_run event for a run that was
-  # started with the token of a job, so the clock is the only signal.
+  # Collects finished runs and starts what waits. The capture workflows also start this
+  # one when they end: GitHub sends no workflow_run event for a run started with a job token.
   schedule:
     - cron: '13,43 * * * *'
   workflow_dispatch:

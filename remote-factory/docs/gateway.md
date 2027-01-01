@@ -6,7 +6,7 @@
 |---|---|---|
 | Take in | A push to `remote-factory/requests/<session>` | Is the sender a person who may write to this repository? Does the push add only valid request files? What does "Frost", or the landscape, mean at that commit? The answer goes into the ledger |
 | Start | After every step, if there is room | The reservation and the complete dispatch are stored first, then the workflow is started once on `main` |
-| Collect | Every half hour; GitHub may be late | The run is looked up, the archives are downloaded and every picture is checked. Only then does the request succeed |
+| Collect | When a capture run ends (its last job says so), and every half hour; GitHub may be late | The run is looked up, the archives are downloaded and every picture is checked. Only then does the request succeed |
 
 The branch `remote-factory/responses` holds everything that must be remembered. The gateway makes it on first use.
 

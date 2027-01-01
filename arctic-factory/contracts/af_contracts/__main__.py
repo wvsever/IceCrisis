@@ -64,7 +64,7 @@ def _hash(arguments: argparse.Namespace) -> None:
     elif kind in DESCRIPTORS:
         result = {"revision": canonical.revision_of(document), "contentSha256": canonical.content_sha256(document)}
     else:
-        raise ContractError(f"{arguments.file}: $.kind: {kind!a} has no hash identity ({", ".join(DESCRIPTORS)}, source-receipt)")
+        raise ContractError(f"{arguments.file}: $.kind: {kind!a} has no hash identity ({', '.join(DESCRIPTORS)}, source-receipt)")
     print(json.dumps(result, indent=2))
 
 
