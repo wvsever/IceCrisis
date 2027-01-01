@@ -59,3 +59,20 @@ house/kit meshes. Do not copy its shader or pretend the existing meshes support
 that data. Moving the texture-array renderer requires an actual consumer of its
 validated structure packages and compatible caller-owned snow, mask and finish
 inputs. Retain the existing Factory loader and provenance checks.
+
+## PRG-12.03: verified Factory structure lighting
+
+The existing isolated development landscape adapter already consumes Factory
+surface arrays and authored architectural geometry. The game-side landscape
+contract now exposes explicit window-luminance conversion and structure shadow
+casting. The on-foot client and rally consumer request both. The adapter reports
+the number of structure meshes, instances and shadow casters; a scene with no
+structures correctly reports zero. The initial light conversion follows the
+existing scenery preview, not a calibrated exposure model. No change to
+ordinary builds or authoritative gameplay.
+
+This is integration of the existing renderer, not its relocation: the Factory
+runtime still owns package loading and shared material inputs. Moving the shader
+requires coordinating staged adapter packaging and engine dependency boundaries.
+A verified structure-bearing game package and matched rendered views remain
+necessary to demonstrate the visual outcome.
