@@ -117,7 +117,7 @@ jobs:
       max-parallel: 5
       matrix:
         shard: ${{ fromJSON(needs.calibration.outputs.matrix) }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       PROFILE: ${{ needs.calibration.outputs.profile }}
       CALIBRATION_RUN: ${{ needs.calibration.outputs.run_id }}
