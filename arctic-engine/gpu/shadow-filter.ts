@@ -2,9 +2,13 @@
 import type { DepthTexture, LightShadow } from 'three';
 import type { Node } from 'three/webgpu';
 import { cos, Fn, interleavedGradientNoise, reference, renderGroup, screenCoordinate, sin, texture, vec2 } from 'three/tsl';
-import { discPlaces } from './sun-shadow-filter.ts';
 
 type Float = Node<'float'>; type Inputs = { depthTexture: DepthTexture; shadowCoord: Node<'vec3'>; shadow: LightShadow };
+/** Places spread evenly over a disc of radius 1, always the same ones: turned for every pixel, they would show as a grid of dots. */
+export const discPlaces = (count: number): readonly (readonly [number, number])[] => Array.from({ length: count }, (_, i) => {
+  const r = Math.sqrt((i + 0.5) / count), a = i * Math.PI * (3 - Math.sqrt(5));
+  return [r * Math.cos(a), r * Math.sin(a)];
+});
 const PLACES = discPlaces(5);
 
 /** How wide the edge is, in shares of the map. Made once for each shadow, so that all materials share it. */

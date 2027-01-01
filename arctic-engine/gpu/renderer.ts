@@ -2,7 +2,7 @@ import { LinearSRGBColorSpace, NoToneMapping, PCFShadowMap, setConsoleFunction }
 import { WebGPURenderer } from 'three/webgpu';
 import { observedBackend } from './capabilities.ts';
 import { inOrder } from './order.ts';
-import { usualShadowFilter } from '../light/usual-shadow-filter.ts';
+import { usualShadowFilter } from './shadow-filter.ts';
 import { onRefusal, shadowFilter, skipEmpty } from './three-internals.ts';
 
 export type Backend = 'webgpu' | 'webgl2';
