@@ -67,7 +67,7 @@ export class World {
     if (openLand) {
       note('Loading the office and the fjord…'); const eyes = [[0, 5, 0], [-22, 5, -14], [22, 5, -14], [-22, 5, 12], [20, 5, 12], [0, 5, 12]] as const;
       // The bay before the yard is frozen, so loose floes have no place; icebergs are frozen in farther out.
-      opened = await openLand(new URL(CONTENT, document.baseURI).href, { at: SITE, eyes, scale: webgpu ? 1 : 2, keep: (kind, x, z, r) => kind === 'iceberg' && Math.hypot(x, z) - r > 190, pieces: [...PIECES.chargers, PIECES.leaning, PIECES.down], shadows: 110, far: true, follow: 1, simple: (node) => !/\/(office|parking|charger)/.test(node) }); this.landscape = opened.receipt; this.opened = opened; scene.add(opened.root);
+      opened = await openLand(new URL(CONTENT, document.baseURI).href, { at: SITE, eyes, scale: webgpu ? 1 : 2, keep: (kind, x, z, r) => kind === 'iceberg' && Math.hypot(x, z) - r > 190, pieces: [...PIECES.chargers, PIECES.leaning, PIECES.down], shadows: 110, far: true, follow: 1, late: (node) => /\/parking/.test(node), simple: (node) => !/\/(office|parking|charger)/.test(node) }); this.landscape = opened.receipt; this.opened = opened; scene.add(opened.root);
       // The fjord is painted once, from the middle of the yard, in the light of this time of day.
       note('Painting the mountains…'); await breathe(); this.weather(); this.shadow.follow(new Vector3(), light.sun, 130); if (opened.far) scene.add(new Backdrop(renderer, opened.far, new Vector3(0, LEVEL + 4, -2), scene, sun, this.fill, look.far ?? (webgpu ? 2048 : 1024)).root);
     } else { const all = new Group(); all.add(mountains({ sun: light.sun })); all.scale.setScalar(3.4); scene.add(all, stand(yard)); }

@@ -22,10 +22,11 @@ const FLOATING = /\/(floe|raft|brash|growler|iceberg)_/;
  * shadows: metres from the eyes within which objects such as houses, trees and fences cast shadows; 0 for none. Land never does.
  * far: gives land and its ice apart from the rest, as `far.fine` and `far.coarse`: the same places at the level of detail that `eyes` ask for and at the coarsest one. Neither is in `root`.
  * simple(node): whether this object is drawn with the cheap material for structures: one reading of a texture, without weather on it.
+ * late(node): whether this object is drawn after the ground of the game, which hides most of it: then nothing of it is worked out in vain.
  * follow: metres are multiplied by this before a level is chosen, and objects with levels then change theirs along with the camera: call `look(camera)` of the result before each picture. 0 for none.
  * Every byte is checked before use; anything missing, wrong or not DEV throws a PackageError.
  */
-export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]], scale = 1, anisotropy = 8, pieces = [], shadows = 0, far = false, simple = () => false, follow = 0 }) {
+export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]], scale = 1, anisotropy = 8, pieces = [], shadows = 0, far = false, simple = () => false, late = () => false, follow = 0 }) {
   const pkg = await loadScenePackage(base), offset = [-at[0], -at[1]];
   const owned = { textures: [], geometries: new Set(), materials: null }, root = new Group(), choices = [], uses = new Map(), left = [], apart = new Map(pieces.map(id => [id, null]));
   const distant = far && { fine: new Group(), coarse: new Group() }, moving = new Map(), seen = new Frustum(), eye = new Matrix4();
@@ -73,7 +74,7 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
         moving.get(key).all.push({ matrix: matrix.clone(), box: box.clone(), level: -1 }); continue;
       }
       for (const source of levels.get(lod).meshes) {
-        source.material = look(source);
+        source.material = look(source); if (late(instance.node)) source.userData.late = true;
         if (!uses.has(source)) uses.set(source, [[], []]);
         uses.get(source)[+casts].push(new Matrix4().multiplyMatrices(matrix, source.matrixWorld));
       }
@@ -81,9 +82,9 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
     for (const [id, piece] of apart) if (!piece) throw new Error(`The scene has no instance ${id}`);
     for (const [source, both] of uses) both.forEach((matrices, casts) => {
       if (!matrices.length) return;
-      if (matrices.length === 1) { root.add(still(new Mesh(source.geometry, source.material), matrices[0], !!casts)); return; }
+      const order = source.userData.late ? 5 : 0; if (matrices.length === 1) { const one = still(new Mesh(source.geometry, source.material), matrices[0], !!casts); one.renderOrder = order; root.add(one); return; }
       const mesh = new InstancedMesh(source.geometry, source.material, matrices.length);
-      matrices.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.receiveShadow = true; mesh.castShadow = !!casts; root.add(mesh);
+      matrices.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.receiveShadow = true; mesh.castShadow = !!casts; mesh.renderOrder = order; root.add(mesh);
     });
     const sets = [...moving.values()].map(({ at, casts, levels, look, all }) => ({ at, all, casts, drawn: [...levels].sort(([a], [b]) => a - b).slice(0, at.length + 1).map(([, { meshes }]) => meshes.map(source => {
       const mesh = new InstancedMesh(source.geometry, look(source), all.length); mesh.receiveShadow = true; mesh.castShadow = casts; mesh.frustumCulled = false; mesh.count = 0; mesh.userData.own = source.matrixWorld; root.add(mesh); return mesh;

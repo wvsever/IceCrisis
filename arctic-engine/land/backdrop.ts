@@ -27,7 +27,7 @@ export class Backdrop {
     const back = aside(renderer); try { camera.update(renderer as never, scene); } finally { back(); }
     const kept = new Set<unknown>(); coarse.traverse((o) => { if (o instanceof Mesh) kept.add(o.geometry); }); fine.traverse((o) => { if (o instanceof Mesh && !kept.has(o.geometry)) o.geometry.dispose(); }); scene.clear();
     this.material.colorNode = unpacked(cubeTexture(this.target.texture, positionWorld.sub(vec3(eye))).bias(float(-0.5)).rgb as unknown as Vec3) as unknown as Node<'vec3'>;
-    coarse.traverse((o) => { if (o instanceof Mesh) { o.material = this.material; o.castShadow = o.receiveShadow = false; } }); this.root = coarse;
+    coarse.traverse((o) => { if (o instanceof Mesh) { o.material = this.material; o.castShadow = o.receiveShadow = false; o.renderOrder = 6; } }); this.root = coarse;
   }
   dispose() { this.root.removeFromParent(); this.target.dispose(); this.material.dispose(); }
 }

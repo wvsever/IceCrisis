@@ -10,6 +10,7 @@ export interface LandscapeOptions {
   /** Objects by name that the game wants to hide, show or copy; each comes as its own group in `pieces`. */ pieces?: readonly string[];
   /** Metres from the eyes within which objects cast shadows; none without it. */ shadows?: number;
   /** Gives land and its ice apart, in fine and in few triangles, for a `Backdrop`. */ far?: boolean; /** Whether an object by this name gets the cheap material. */ simple?: (node: string) => boolean;
+  /** Whether an object by this name is drawn after the ground of the game, because that hides most of it. */ late?: (node: string) => boolean;
   /** Objects change their level of detail along with the camera, as if it stood this many times as far away. */ follow?: number;
 }
 export interface Landscape { root: Group; /** The objects that were asked for by name, already in `root`. */ pieces?: ReadonlyMap<string, Group>; /** Land that is not in `root`, if it was asked for. */ far?: { fine: Group; coarse: Group } | null; /** Before each picture, with `follow`. */ look?(camera: Camera): void; /** How bright lamps behind windows are, as a share of candelas; dark without it. */ glow?(much: number): void; dispose(): void; /** What was opened, for the record of a build. */ receipt: { scene: { sceneId: string; revision: string }; lods: unknown; leftOut: number } }
