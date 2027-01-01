@@ -217,7 +217,8 @@ def _unsupported(item: dict[str, Any], terrain: Surface, fills: Surface | None, 
         half = np.abs(local[:, [0, 2]]).max(0)
         feet, support, tolerance = world[(np.abs(local[:, [0, 2]]) > half - 0.01).any(1)], [terrain], 0.0
     else:
-        foot = local[:, 1] <= FOOT
+        bank = item["part"].startswith("bank_")  # stones all over a slope: every one of them must be sunk in it
+        sinks, foot = sinks or bank, (local[:, 1] <= FOOT) | bank
         if item["part"].startswith("bridge_"):  # it spans a gap along Z and stands on its ends
             foot &= np.abs(local[:, 2]) > np.abs(local[:, 2]).max() - 0.5
         feet, support, tolerance = world[foot], [terrain, *([fills] if fills else [])], GAP

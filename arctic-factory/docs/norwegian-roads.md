@@ -21,7 +21,8 @@ Missing: real terrain and road lines of the other six sectors, waterfalls, mount
 - **`AF-TERRAIN-003`:** the skerries on a grid of 2 m, with the bed of the road. Houses and car parks are not there.
 - **`bridge_atlantic_*`:** the four bridges on their own lines: two probably over Hulvågen, Storseisundet, and a short one in the east. They fit this ground only; `survey.place` says where each stands.
 - **`road_atlantic_*`:** the asphalt between the bridges, in 19 lengths that meet without gaps. It goes on over the bridges, and no snow lies on any of it (owner, 1 January 2027).
-- **`AF-LANDSCAPE-007`:** all of it together, with six cameras. `python scenes/build_landscape.py --scene AF-LANDSCAPE-007 --out DIR` makes it, without the fjord, in about a minute the first time.
+- **`bank_atlantic_*`:** broken stone on the twelve stretches where the height data shows a bank. Every level has the same stones; far away one stands for several.
+- **`AF-LANDSCAPE-007`:** all of it together, with eight cameras. `python scenes/build_landscape.py --scene AF-LANDSCAPE-007 --out DIR` makes it, without the fjord, in about a minute the first time.
 
 The game has a copy of the file, and a test compares the two. A new survey therefore needs a new copy.
 
