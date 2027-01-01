@@ -9,7 +9,7 @@ import { oceanSurfaceHeightNode } from './ocean-surface-node';
 import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from '../../../../../arctic-engine/tsl/optics.ts';
 import { CONTACT_AO_HEIGHT, type Contact } from './contact';
 import { DAYLIGHT, type LightProfile } from './light';
-import { SOFT_SHADOW } from './sun-shadow-filter';
+import { SOFT_SHADOW } from '../../../../../arctic-engine/light/sun-shadow-filter.ts';
 import { FLAT, HEIGHT_RANGE, SLOPE_RANGE, TRACK_DEPTH, TRACK_SPAN, type ReliefPrints } from '../../../../../arctic-engine/ice/relief-prints.ts';
 import { reliefTexture, SNOW_LAYERS, snowPatterns, type SnowPattern } from './snow-pattern';
 

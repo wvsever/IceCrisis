@@ -4,7 +4,7 @@ import { agxToneMapping, cameraPosition, cameraProjectionMatrix, float, Fn, fog,
 import { FILM_SHOULDER } from './film';
 import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
-import { sunShadowFilter } from './sun-shadow-filter';
+import { sunShadowFilter } from '../../../../../arctic-engine/light/sun-shadow-filter.ts';
 import { valueNoise2D } from '../../../../../arctic-engine/tsl/value-noise.ts';
 import { crepuscularFactorNode, shaftGain } from './shaders/crepuscular';
 import { cloudSlabCoverageNode, cloudSlabOpacityNode, cloudSlabSteps } from './shaders/cloud-slab';

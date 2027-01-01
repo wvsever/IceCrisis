@@ -6,12 +6,15 @@ import {
   DepthTexture, DoubleSide, HalfFloatType, LessDepth, LessEqualCompare, LinearFilter, Matrix4, NoBlending, OrthographicCamera, RenderTarget, RGBAFormat, Vector3, WebGPUCoordinateSystem,
   type Camera, type DirectionalLight, type Object3D, type Scene, type Texture,
 } from 'three';
-import { NodeMaterial, QuadMesh, RendererUtils, ShadowNode, type Node, type NodeFrame, type WebGPURenderer } from 'three/webgpu';
+import { NodeMaterial, QuadMesh, ShadowNode, type Node, type NodeFrame, type WebGPURenderer } from 'three/webgpu';
 import {
   builtinAOContext, exp, float, Fn, frontFacing, If, length, max, mix, normalWorldGeometry, positionWorld, select, shadowPositionWorld, smoothstep, texture, uniform, uv, vec2, vec4,
 } from 'three/tsl';
-import type { Course } from '../sim/track.ts';
+import { asideWith, isNative } from '../gpu/three-internals.ts';
 import { Kept } from './kept.ts';
+
+/** What the maps need to know of a course: how long it is, and where a place beside its middle lies. */
+export interface Along { readonly LENGTH: number; pointAt(s: number, side: number): { readonly x: number; readonly z: number } }
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 
@@ -23,9 +26,6 @@ const LIFT = 0.13, FAR_LIFT = 1.5;
 const LAND = { x: -188, z: -152, w: 375, h: 295 } as const, POINTS = { w: 1536, h: 1208 } as const;
 /** Things whose lowest part hangs higher than this over the ground stand on nothing: a crane, a gantry, an arch. */
 const HANGS = 1.6;
-
-/** The types that come with three.js leave out the scene. */
-const STATE = RendererUtils as unknown as { resetRendererAndSceneState(r: WebGPURenderer, s: Scene): object; restoreRendererAndSceneState(r: WebGPURenderer, s: Scene, state: object): void };
 
 /** One look at the sun through one of the two pictures. `at` brings a place in the world to the picture. */
 interface View { camera: OrthographicCamera; from: number; tall: number; at: Matrix4 }
@@ -43,7 +43,7 @@ export class Still {
   private readonly ground: Object3D;
   private open: RenderTarget | null = null;
 
-  constructor(course: Course, sun: Vector3, ground: Object3D) {
+  constructor(course: Along, sun: Vector3, ground: Object3D) {
     this.ground = ground;
     const depth = new DepthTexture(SIZE, SIZE); depth.name = 'Still shadows'; depth.compareFunction = LessEqualCompare; depth.minFilter = depth.magFilter = LinearFilter;
     this.shadows = new RenderTarget(SIZE, SIZE, { count: 0, depthTexture: depth });
@@ -79,7 +79,7 @@ export class Still {
 
   draw(renderer: WebGPURenderer, scene: Scene) {
     this.due = false;
-    const state = STATE.resetRendererAndSceneState(renderer, scene), auto = scene.matrixWorldAutoUpdate, hidden: Object3D[] = [];
+    const back = asideWith(renderer, scene), auto = scene.matrixWorldAutoUpdate, hidden: Object3D[] = [];
     scene.matrixWorldAutoUpdate = false;
     const hide = (o: Object3D) => { if (o.visible) { o.visible = false; hidden.push(o); } };
     for (const o of scene.children) if (!this.things.has(o)) hide(o);
@@ -93,7 +93,7 @@ export class Still {
       if (this.sky) { this.sky = false; this.survey(renderer, scene, hidden, draw); }
     } finally {
       for (const o of hidden) o.visible = true;
-      scene.matrixWorldAutoUpdate = auto; STATE.restoreRendererAndSceneState(renderer, scene, state);
+      scene.matrixWorldAutoUpdate = auto; back();
     }
   }
 
@@ -170,7 +170,7 @@ export class SunShadow extends ShadowNode {
   private kept: Kept | null = null;
   renderShadow(frame: NodeFrame) {
     const renderer = frame.renderer as WebGPURenderer, light = this.light as DirectionalLight, mine = this as unknown as { shadowMap: RenderTarget; getShadowRenderObjectFunction(r: WebGPURenderer, s: object): (o: Object3D, ...rest: unknown[]) => void };
-    if (!KEPT.on || !(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) return (ShadowNode.prototype as unknown as { renderShadow(f: NodeFrame): void }).renderShadow.call(this, frame);
+    if (!KEPT.on || !isNative(renderer)) return (ShadowNode.prototype as unknown as { renderShadow(f: NodeFrame): void }).renderShadow.call(this, frame);
     const { x: size } = light.shadow.mapSize; mine.shadowMap.setSize(size, size);
     this.kept ??= new Kept(this.still.things, light.position.clone().sub(light.target.position).normalize(), size);
     this.kept.render(renderer, frame.scene as Scene, light, mine.shadowMap, mine.getShadowRenderObjectFunction(renderer, light.shadow), this.still.version);

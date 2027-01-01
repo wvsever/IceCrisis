@@ -11,7 +11,7 @@ import { SEA_TIME } from './ocean.ts';
 import { litDrop, SHADE } from '../../../../arctic-engine/effects/particles.ts';
 import { pictureOf } from '../../../../arctic-engine/picture/picture.ts';
 import { SLOPES } from './slopes.ts';
-import type { Still } from './still.ts';
+import type { Still } from '../../../../arctic-engine/light/still.ts';
 import { swell } from './swell.ts';
 
 /** Beyond this many metres from the eye the spray of a boat is too small to see. */

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { discPlaces, EDGE, edgeShare, SOFT_SHADOW, sunDepthMetres, sunShadowFilter } from '../src/rendering/sun-shadow-filter';
+import { discPlaces, EDGE, edgeShare, SOFT_SHADOW, sunDepthMetres, sunShadowFilter } from '../../../../arctic-engine/light/sun-shadow-filter.ts';
 import { createDaylightSun } from '../src/rendering/webgpu-lighting';
-import { SUN_FILTER_METRES } from '../src/rendering/stable-sun-shadow';
+import { SUN_FILTER_METRES } from '../../../../arctic-engine/light/stable-sun-shadow.ts';
 import { QUALITY } from '../src/rendering/quality';
 
 describe('edge of the shadows on the ice', () => {

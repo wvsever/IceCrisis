@@ -2,7 +2,7 @@ import { DirectionalLight, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { AURORA, DAYLIGHT, GOLDEN_HOUR, OVERCAST, VPT_NEUTRAL } from '../src/rendering/light';
 import { QUALITY } from '../src/rendering/quality';
-import { StableSunShadow, SUN_FILTER_METRES, sunFilterRadius } from '../src/rendering/stable-sun-shadow';
+import { StableSunShadow, SUN_FILTER_METRES, sunFilterRadius } from '../../../../arctic-engine/light/stable-sun-shadow.ts';
 import { createDaylightSun } from '../src/rendering/webgpu-lighting';
 
 test('sub-texel lateral tracking is stable and a boundary crossing shifts exactly one texel', () => {
