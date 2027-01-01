@@ -55,7 +55,7 @@ async function show() {
   if (smokeOnDemand && (query.get('case') !== 'start' || query.get('backend') !== 'webgpu' || query.get('frames') !== '2' || query.has('without'))) throw new Error('Invalid on-demand smoke inputs');
   // The last pass, as the game has it; a part of it is left out before the graphics start.
   const left = query.get('without') ?? '', passParts = partsWithout((p) => p === left);
-  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested, '', left === 'picture' ? {} : { smooth: false, opened: (r) => { openPicture(r, { parts: passParts }); } });
+  const graphics = await openGraphics(document.getElementById('view') as HTMLCanvasElement, (query.get('backend') ?? 'webgpu') as Requested, '', left === 'picture' ? {} : { smooth: false, opened: (r) => { openPicture(r, { over: left !== 'over', parts: passParts }); } });
   phases.graphicsMs = performance.now() - phaseAt; phaseAt = performance.now();
   const models = await loadModels(FILES); phases.modelsMs = performance.now() - phaseAt; phaseAt = performance.now();
   const hours = { golden: GOLDEN, dusk: DUSK, night: NIGHT } as const, hour = hours[query.get('light') as keyof typeof hours], stage = new Stage(graphics.renderer, sun, { night: !!hour });
@@ -85,7 +85,7 @@ async function show() {
   graphics.renderer.setPixelRatio(1); graphics.renderer.setSize(innerWidth, innerHeight, false);
   const draw = () => stage.render(camera);
   // To measure what a part costs: the same picture without it.
-  const inner = stage as unknown as { sun: DirectionalLight; sea: Mesh; dome: Mesh; water: { shore: { draw(): void } } }, [land, bergs, drift] = stage.scenery.children, without = left === 'picture' || left in passParts ? '' : left;
+  const inner = stage as unknown as { sun: DirectionalLight; sea: Mesh; dome: Mesh; water: { shore: { draw(): void } } }, [land, bergs, drift] = stage.scenery.children, without = left === 'picture' || left === 'over' || left in passParts ? '' : left;
   const hide = (o: Object3D | undefined) => { if (o) o.visible = false; }, fur = (each: (o: Object3D) => void) => views.forEach((v) => v.root.traverse((o) => { if (o.layers.isEnabled(1) && o !== v.root) each(o); }));
   const parts: Record<string, () => void> = {
     mirror: () => { reflections.render = () => {}; }, shore: () => { inner.water.shore.draw = () => {}; }, sea: () => hide(inner.sea), sky: () => hide(inner.dome), shadows: () => { inner.sun.shadow.autoUpdate = false; }, land: () => hide(land), bergs: () => hide(bergs), drift: () => hide(drift),

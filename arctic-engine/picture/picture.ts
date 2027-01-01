@@ -9,7 +9,7 @@
  *  - eye: how bright the picture is, for games in which the eye gets used to the dark.
  * One pass over the screen puts it together and develops it. It reads the points of the scene one to one, so nothing gets softer.
  */
-import { AdditiveBlending, CustomBlending, DepthTexture, FloatType, HalfFloatType, LinearFilter, Matrix4, NearestFilter, NoBlending, OneFactor, PerspectiveCamera, RedFormat, RenderTarget, Scene, UnsignedByteType, Vector2, Vector3 } from 'three';
+import { AdditiveBlending, Color, CustomBlending, DepthTexture, FloatType, HalfFloatType, LinearFilter, Matrix4, NearestFilter, NoBlending, type Object3D, OneFactor, PerspectiveCamera, RedFormat, RenderTarget, Scene, UnsignedByteType, Vector2, Vector3 } from 'three';
 import { type ComputeNode, LightsNode, NodeMaterial, QuadMesh, StorageTexture, type Node, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import {
   abs, acos, clamp, cos, cross, dot, exp, float, Fn, globalId, If, instancedArray, interleavedGradientNoise, ivec2, length, log, max, min, mix, normalize, PI, pow, screenCoordinate, select, sign, sin, smoothstep, storage, texture, textureStore, uniform, vec2, vec3, vec4,
@@ -41,6 +41,7 @@ export interface PictureSettings { /** All of them, unless it says otherwise. */
   /** What materials leave: their light on the curve of the film (see film.ts), or the light itself. In that case contact is off, as nothing says which share comes from the sky. */ light?: 'film' | 'linear';
   /** The film of this game: from light to the finished colour, `at` running over the picture from 0 to 1. */ film?(light: Vec3, at: Vec2): Vec3;
   /** Smooths what is left of stairs at bright edges in the finished picture. */ edges?: boolean;
+  /** Room for what floats in front of the scene, such as snow in the air: see `How.over`. */ over?: boolean;
   /** Draws the scene in half floats, also where 8 bits for each colour are enough, to measure what that costs. Light itself always gets half floats. */ fine?: boolean;
   /** Each part in a compute pass of its own with its name on it, for a timer. */ apart?: boolean }
 const LOOK: Look = { around: 1.7, dazzles: 2.6, spills: 0.07, washes: 0 };
@@ -103,7 +104,12 @@ interface Ending { material: NodeMaterial; steps: Step[]; groups: ComputeNode[][
 /** Light that the air sends to the eye from along a look, up to what stands there after `wall` metres. `shift` as for a `Veil`. */
 export type Shine = (eye: Vec3, way: Vec3, wall: Float, shift: Float) => Vec3;
 /** `render`: draws the scene in another way than all at once, into what is then the target. `seconds` since the picture before, for the eye; without it the eye is used to the light at once. */
-export interface How { render?(): void; seconds?: number }
+export interface How { render?(): void; seconds?: number;
+  /**
+   * Things of this scene that are soft and thin, such as snow in the air. With the setting `over` they are drawn after it with one sample for each point and laid over it.
+   * Four samples, as solid edges need, make them many times as dear and no better. Their materials must ask `Picture.reveals` by themselves what stands before them, and need no fog or lights.
+   */
+  over?: readonly Object3D[] }
 /** One broken point, not a number or endless, would spread over the picture through every blur. */
 const sane = (v: Vec3) => { const one = (x: Node) => select((x as Float).greaterThanEqual(0).and((x as Float).lessThan(6e4)), min(x as Float, 60), 0); return vec3(one(v.x), one(v.y), one(v.z)) as unknown as Vec3; };
 
@@ -113,6 +119,7 @@ export class Picture {
   private readonly air: Air | null; private readonly style: Look; private readonly settings: PictureSettings; private readonly lightOf: (left: Vec3) => Vec3; private readonly apart: boolean;
   /** Puts the renderer back as it was. */ private readonly undo: () => void; private drawing = false; private closed = false;
   private readonly scene = new RenderTarget(8, 8, { type: HalfFloatType, samples: 4, generateMipmaps: false, depthTexture: new DepthTexture(8, 8) });
+  /** What is laid over the scene: its colours times how much they cover, and how much that is. */ readonly over: RenderTarget | null; private readonly none = new Scene();
   private readonly renderer: WebGPURenderer;
   /** Distance as 1 / metres: that is even over any flat surface on the screen. In the rest: how much sky (R), what the shadows of clouds take from the air (G) and the distance again (B). */
   private readonly rough = store('Contact, raw'); private readonly near = store('Contact');
@@ -132,6 +139,7 @@ export class Picture {
     if (open.has(renderer)) throw new Error('This renderer already has a last pass. Close that one first.');
     this.parts = { ...partsWithout((p) => parts?.[p] === false), ...(air ? {} : { rays: false }), ...(light === 'linear' ? { contact: false } : {}) }; this.air = air ?? null; this.style = { ...LOOK, ...look }; this.apart = apart;
     this.renderer = renderer; const small = light === 'film' && !settings.fine; if (small) this.scene.texture.type = UnsignedByteType; this.scene.texture.name = 'Scene'; this.scene.texture.minFilter = this.scene.texture.magFilter = LinearFilter;
+    this.over = settings.over ? new RenderTarget(8, 8, { type: HalfFloatType, depthBuffer: false, generateMipmaps: false }) : null; if (this.over) this.over.texture.name = 'Over';
     // Only the picture with its edges smoothed is needed later on, and one depth of each point.
     dropSamples(this.scene);
     const { contact, rays, glare } = this.parts;
@@ -152,12 +160,14 @@ export class Picture {
   /** Gives back its memory and leaves the renderer as it was. Materials that were drawn before then need new programs. */
   dispose() {
     if (this.closed) return; this.closed = true; this.undo(); setPass(this.renderer, null); lastWord(this.renderer, null); open.delete(this.renderer);
-    this.scene.depthTexture?.dispose(); this.scene.dispose(); for (const t of [this.spaced, this.rough, this.near, ...this.down, ...this.up, this.mist, this.fog, ...this.haze]) t.dispose(); this.film?.dispose(); (this.smooth?.material as NodeMaterial | undefined)?.dispose(); (this.used.value as unknown as { dispose?(): void }).dispose?.();
+    this.scene.depthTexture?.dispose(); this.scene.dispose(); this.over?.dispose(); for (const t of [this.spaced, this.rough, this.near, ...this.down, ...this.up, this.mist, this.fog, ...this.haze]) t.dispose(); this.film?.dispose(); (this.smooth?.material as NodeMaterial | undefined)?.dispose(); (this.used.value as unknown as { dispose?(): void }).dispose?.();
     for (const { node } of this.steps) node.dispose(); for (const { material, steps } of this.ends.values()) { material.dispose(); for (const { node } of steps) node.dispose(); } this.ends.clear();
   }
 
   /** Distance of a point of the scene, as 1 / metres. */
   private away(at: Spot) { const d = texture(this.scene.depthTexture!).load(at).x; return d.mul(this.depths.x).add(this.depths.y) as unknown as Float; }
+  /** For what is laid over the scene: 1 where it is nearer than what stands at this point of the screen, else 0. `ahead`: its distance along the way the camera looks, in metres. */
+  reveals(ahead: Float) { return select(float(1).div(max(ahead, 1e-4)).greaterThan(this.away(ivec2(screenCoordinate.xy) as unknown as Spot)), 1, 0) as unknown as Float; }
   /** For what is drawn in the scene: how many metres off that was which this point of the screen showed one picture ago. Null when nothing measures it. */
   before() { return this.parts.contact || this.parts.rays ? float(1).div(max(texture(this.near).load(ivec2(screenCoordinate.xy.mul(0.5)) as unknown as Spot).z, 1e-4)) as Float : null; }
   /** Where a point of the small picture lies, as the camera sees it. */
@@ -332,7 +342,9 @@ export class Picture {
   private finish(veil: Veil | null) {
     const { air, style: { spills, washes }, settings: { shine, eye, film, edges }, parts: { contact, rays, glare, grade } } = this, m = new NodeMaterial(); m.name = 'Picture'; m.blending = NoBlending; m.depthTest = m.depthWrite = m.fog = false;
     m.fragmentNode = Fn(() => {
-      const at = ivec2(screenCoordinate.xy).toVar() as unknown as Spot, left = (texture(this.scene.texture).load(at) as unknown as Vec4).toVar(), light = this.lightOf(left.rgb as unknown as Vec3).toVar();
+      const at = ivec2(screenCoordinate.xy).toVar() as unknown as Spot, left = (texture(this.scene.texture).load(at) as unknown as Vec4).toVar(), front = this.over && (texture(this.over.texture).load(at) as unknown as Vec4).toVar();
+      if (front) left.assign(vec4(left.rgb.mul(front.a.oneMinus()).add(front.rgb), left.a.mul(front.a.oneMinus()).add(front.a)));
+      const light = this.lightOf(left.rgb as unknown as Vec3).toVar();
       // Without rays there is nothing to do where no contact was looked for, such as in the sky.
       const nearBy = (work: () => void) => { if (contact && !rays) If(this.away(at).greaterThan(1 / LAST), work); else work(); };
       if (contact || rays) nearBy(() => {
@@ -381,20 +393,31 @@ export class Picture {
     return m;
   }
 
-  draw(scene: Scene, camera: PerspectiveCamera, veil: Veil | null = null, { render, seconds }: How = {}) {
+  /** Draws what comes over the scene, which by then has its depths. */
+  private lay(things: readonly Object3D[], camera: PerspectiveCamera) {
+    const { renderer } = this, { autoClear } = renderer, colour = renderer.getClearColor(new Color()), alpha = renderer.getClearAlpha(); this.drawing = true;
+    try {
+      renderer.setOutputRenderTarget(this.over); renderer.setClearColor(0, 0);
+      // The renderer draws any part of a scene like a scene of its own.
+      (things.length ? things : [this.none]).forEach((o, n) => { renderer.autoClear = !n; renderer.render(o as Scene, camera); });
+    } finally { this.drawing = false; renderer.autoClear = autoClear; renderer.setClearColor(colour, alpha); renderer.setOutputRenderTarget(this.scene); }
+  }
+
+  draw(scene: Scene, camera: PerspectiveCamera, veil: Veil | null = null, { render, seconds, over = [] }: How = {}) {
     if (this.closed) throw new Error('This last pass is closed.');
     const end = this.ending(veil), { material, steps, groups } = end, other = end !== this.ended; this.quad.material = material; this.ended = end;
     const { renderer, size } = this, fit = (t: StorageTexture, w: number, h: number) => resize(t, Math.max(1, w), Math.max(1, h)); renderer.getDrawingBufferSize(size); const w = Math.max(8, size.x), h = Math.max(8, size.y);
     if (other || this.scene.width !== w || this.scene.height !== h) {
-      this.scene.setSize(w, h); this.film?.setSize(w, h); const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2); this.half.value.set(w / 2, h / 2);
+      this.scene.setSize(w, h); this.over?.setSize(w, h); this.film?.setSize(w, h); const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2); this.half.value.set(w / 2, h / 2);
       fit(this.spaced, hw, hh); fit(this.rough, hw, hh); fit(this.near, hw, hh); if (this.settings.shine) for (const t of this.haze) fit(t, hw, hh); if (steps.length) { fit(this.mist, hw, hh); fit(this.fog, hw, hh); }
       for (const list of [this.down, this.up]) list.forEach((t, n) => fit(t, Math.floor(w / (4 << n)), Math.floor(h / (4 << n))));
       for (const { node, size } of [...this.steps, ...steps]) node.dispatchSize = size(w, h).map((v) => Math.ceil(Math.ceil(v) / 8));
     }
-    this.drawing = true;
-    try { if (render) render(); else renderer.render(scene, camera); } finally { this.drawing = false; }
+    const later = this.over ? over.filter((o) => o.visible) : []; this.drawing = true;
+    try { for (const o of later) o.visible = false; if (render) render(); else renderer.render(scene, camera); } finally { this.drawing = false; for (const o of later) o.visible = true; }
     const { near, far } = camera, e = camera.projectionMatrix.elements;
     this.lens.value.set(1 / e[0]!, 1 / e[5]!); this.depths.value.set((near - far) / (near * far), 1 / near); this.world.value.copy(camera.matrixWorld); this.eye.value.setFromMatrixPosition(camera.matrixWorld);
+    if (this.over) this.lay(later, camera);
     // The first pictures may still miss things, so the eye does not hold on to them.
     this.follows.value = seconds === undefined || this.pictures++ < 4 ? 1 : 1 - Math.exp(-seconds * (this.settings.eye?.quick ?? 1));
     for (const g of groups) renderer.compute(g);
@@ -412,4 +435,4 @@ export function openPicture(renderer: WebGPURenderer, settings?: PictureSettings
 /** The last pass of this renderer, if it has one. */
 export const pictureOf = (renderer: WebGPURenderer): Picture | null => open.get(renderer) ?? null;
 /** Draws a scene as the picture that is seen, with the last pass if there is one. */
-export function drawScene(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, veil: Veil | null = null) { const p = pictureOf(renderer); if (p) p.draw(scene, camera, veil); else renderer.render(scene, camera); }
+export function drawScene(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, veil: Veil | null = null, how?: How) { const p = pictureOf(renderer); if (p) p.draw(scene, camera, veil, how); else renderer.render(scene, camera); }

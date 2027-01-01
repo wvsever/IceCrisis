@@ -66,7 +66,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     graphics?.close(); lobby.trouble = 'The graphics stopped working. Close other programs and try again.'; lobby.note(''); get('menu').hidden = get('retry').hidden = false;
   } });
   // The last pass, or without some of it to measure what that costs. It gets no air, so it has no rays: those need the shadows of clouds.
-  const off = (part: string) => debug && query.get(part) === '0', lastPass = off('picture') ? {} : { smooth: false, opened: (r: WebGPURenderer) => { openPicture(r, { parts: partsWithout(off), apart: debug && query.has('apart'), fine: debug && query.has('fine') }); } };
+  const off = (part: string) => debug && query.get(part) === '0', lastPass = off('picture') ? {} : { smooth: false, opened: (r: WebGPURenderer) => { openPicture(r, { over: !off('over'), parts: partsWithout(off), apart: debug && query.has('apart'), fine: debug && query.has('fine') }); } };
   const opening = openGraphics(get('view') as HTMLCanvasElement, requested, avoid, lastPass);
 
   // The picture.
