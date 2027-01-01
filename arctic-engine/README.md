@@ -2,7 +2,7 @@
 
 Shared runtime modules for the 3D games of this repository: TypeScript on Three.js, native WebGPU and TSL.
 
-**Status, 1 January 2027:** All five games use Arctic Engine modules. Ice Race, Last Bear Standing and Arctic Rescue share the graphics modules and multiplayer core; [`client/`](client/README.md) runs the two games on foot. Last Ice and Arctic Leap adopt the modules that preserve their own look and behaviour, with justified game-specific implementations retained. See [INT-01](../docs/programme/reports/INT-01.md) and the [game workstreams](../docs/programme/README.md). Software WebGPU starts are recorded; physical-GPU speed and appearance remain unverified.
+**Status, 1 January 2027:** All six games use Arctic Engine modules. Ice Race, Last Bear Standing and Arctic Rescue share the graphics modules and multiplayer core; [`client/`](client/README.md) runs the two games on foot. Last Ice and Arctic Leap adopt the modules that preserve their own look and behaviour, with justified game-specific implementations retained. Bear Left Rally uses shared car, ground, road and pace-note simulation, snowy terrain, sky and picture modules. See [INT-01](../docs/programme/reports/INT-01.md) for the original five games and the [rally checks](../games/bear-left-rally/README.md#checks) for the sixth. Software rendering does not establish physical-GPU speed or final photographic quality.
 
 - [Architecture and modules](docs/architecture.md)
 - [Instructions for agents](AGENTS.md)
