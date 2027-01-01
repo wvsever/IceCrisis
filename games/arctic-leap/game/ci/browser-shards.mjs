@@ -39,7 +39,7 @@ const weights = new Map([
   ['the playable game replays a deliberate miss, swim and climb from its original spawn',124],
   ['the playable game catches one fish, scores once and ignores repeated snaps',90],
 ]);
-const independentFiles = new Set(['e2e/game.spec.ts', 'e2e/runtime-replay.spec.ts']);
+const independentFiles = new Set(['e2e/graphics.spec.ts', 'e2e/input.spec.ts', 'e2e/page.spec.ts', 'e2e/runtime-replay.spec.ts', 'e2e/sound.spec.ts']);
 const prefix = 'crosses all ten floes, catches fish and falls in once, with ';
 const crossings = [prefix+'the models of the game',prefix+'temporary shapes'];
 const cmp = (a,b) => a < b ? -1 : a > b ? 1 : 0;
