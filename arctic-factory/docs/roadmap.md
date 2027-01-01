@@ -15,6 +15,10 @@ State on 31 December 2026: M1 to M3 have working DEV results, M4 is under way wi
 | AF-INT | runtime adapters and integration | ARCH + qualified scene; actual WebGPU and isolation |
 | AF-PERF | profiling and performance | Baseline from producers/capture; measured comparable improvements |
 
+## CPU-first photographic improvement (1 January 2027)
+
+The [CPU-first improvement programme](cpu-cloud-improvement.md) extends the existing workstreams rather than replacing them. The orchestrator selects the number of agents, scopes and dependency order based on the current implementation and open work. Begin with a CPU-only Claude Cloud baseline and an open-source dependency audit; proceed with parallel content improvements, optimization, photographic comparison and guarded game integration. All mandatory offline production stays GPU-independent; native WebGPU remains the runtime target. No paid service or release is authorized.
+
 ## Development priorities
 
 Use the root development-first policy: prioritize usable DEV scenery, game integration and actual screenshots. Run existing free workflows autonomously within bounds. Formal production authority and release qualification are not prerequisites for DEV. Keep technical checks, licensing and immutable revisions; defer PRD activation until explicitly requested.
