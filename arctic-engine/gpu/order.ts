@@ -13,7 +13,7 @@ const late = new WeakMap<Material, number>(), NAMED: Record<string, number> = { 
 /** Off, to measure what it gives: `?debug&order=0`. */
 export const ORDER = { on: true };
 /** Everything with this material is drawn in the place of the ground, the water or the sky. */
-export function place<M extends Material>(m: M, as: keyof typeof LATE): M { late.set(m, LATE[as]); return m; }
+export function place<M extends Material>(m: M, as: keyof typeof LATE): M { late.set(m, LATE[as]); m.name ||= as; return m; }
 
 const of = (m: Material) => (ORDER.on ? late.get(m) ?? NAMED[m.name] ?? 0 : 0);
 export function inOrder(renderer: WebGPURenderer) {
