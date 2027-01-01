@@ -21,3 +21,20 @@ For agents that can change files on GitHub but cannot start a workflow. No token
 Then download the archives, compare the SHA-256 of the pictures, and **open the originals** before you say anything about them. Archives disappear at `expiresAt`. What must last goes to the project files with a manifest ([decision 0006](../../docs/architecture/decisions/0006-large-files-stay-out-of-git.md)); an agent without access to them asks for a copy.
 
 A success means that the pictures are complete and genuine. It is no opinion about how they look, no stage change and no release.
+
+## Retrieve one original without the other archives
+
+Use a successful response from the trusted response branch; do not construct your own receipt from a green workflow. The [selective retrieval utility](../evidence/retrieve_original.py) works with the existing evidence contract for Frost, landscape and game captures. With the repository Python dependencies available:
+
+1. Save the trusted response as `response.json`. Find the exact `case` and `backend` in its `evidence.pictures`.
+2. Run `python remote-factory/evidence/retrieve_original.py response.json --case anatomy/pb-preview-face --backend webgpu`. The output gives the one required artifact ID, original member path, revision, run/attempt, expected digests and expiry. Substitute the actual case/backend for other operations.
+3. Use the existing GitHub connector to download only that artifact ID as a ZIP; no token or new storage is required.
+4. Run the same command with `--archive downloaded.zip --out face.png` (new output path). The utility verifies the whole ZIP digest but decompresses only the requested member, checks its CRC, exact SHA-256, size and PNG dimensions, and writes the unmodified original. The result includes independent local timing measurements and the exact receipt provenance. Open the original yourself before making visual findings.
+
+A successful retrieval verifies one original against a trusted terminal receipt; it does not independently requalify the complete execution or attest artistic acceptance. A running, failed, ambiguous or expired receipt is not accepted. The connector currently transfers a complete lane ZIP, not a byte range or individual member.
+
+### PERF-05 selective retrieval witness
+
+On 1 January 2027 the trusted response [rf-f207e630-2cd1-4b72-8438-03e9aeaf24b3](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-f207e630-2cd1-4b72-8438-03e9aeaf24b3.json) was SUCCEEDED for [run 53048885144](https://github.com/wvsever/IceCrisis/actions/runs/53048885144), attempt 1, checkout `8c0e405aa2d9add73d40de91f8190ed8480feec4`. Its four evidence archives total 34,037,595 bytes. The WebGPU anatomy archive (18365790214) alone is 7,087,017 bytes and took 2.499 seconds to download through the connector. A separate local verification of the selected original against the trusted receipt measured approximately 35 ms ZIP digest verification, 4 ms selective extraction, 39 ms PNG verification and 11 ms output write/readback. The original `anatomy/pb-preview-face` is 2,175,865 bytes, 1920x1080, SHA-256 `86843348d96eeae7916330b764752327d5fbbcfa4130a25833a5bd083eec7e38`. This avoids transferring 26,950,578 bytes (79.2%) versus downloading all four evidence lanes. These are one observed connector transfer and local verification, not a matched hosted benchmark of the new utility.
+
+The newer run 53098563864 was rejected by REF with ARTIFACT_CORRUPT despite a green downstream workflow; do not use that run as a successful terminal receipt. Preserve its failure for investigation. The successful baseline also shows repeated hashes for distinct engine witness sessions and gameplay cases; retain those case identities and do not delete canonical witness originals merely because bytes match.
