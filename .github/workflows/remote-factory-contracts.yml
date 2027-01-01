@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'remote-factory/**'
+      - 'docs/programme/baselines/views.json'
       - '.github/workflows/remote-factory-*.yml'
       - '.github/workflows/arctic-leap-visual-playtesting.yml'
   push:
@@ -27,7 +28,7 @@ jobs:
         run: |
           python3 -m pip install -r requirements.txt Pillow==11.3.0
           python3 -m unittest -v test_contracts test_dispatch_transport test_gateway
-      - name: Landscape adapter and its evidence check
+      - name: Adapters of landscapes and games, and their evidence checks
         run: |
-          node --test remote-factory/adapters/landscape-capture.test.mjs
-          cd remote-factory/evidence && python3 -m unittest -v test_landscape
+          node --test remote-factory/adapters/landscape-capture.test.mjs remote-factory/adapters/games-capture.test.mjs
+          cd remote-factory/evidence && python3 -m unittest -v test_landscape test_games

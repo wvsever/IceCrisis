@@ -1,0 +1,94 @@
+name: Remote Factory games capture
+# One part of the fixed views of the five games (docs/programme/baselines/views.json), asked for through
+# the Remote Factory. Review pictures for development; no acceptance, and nothing about speed.
+run-name: ${{ inputs.ref_correlation != '' && format('REF {0}', inputs.ref_correlation) || 'Remote Factory games capture' }}
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full SHA on main of the game
+        type: string
+        required: true
+      part:
+        description: Part of views.json
+        type: choice
+        options: [arctic-leap, arctic-leap-light, ice-race-pack-ice, ice-race-harbour, ice-race-slalom, ice-race-passage, ice-race-fjell, last-bear-standing, arctic-rescue, last-ice-1, last-ice-2]
+      ref_correlation:
+        description: Filled in by the gateway (request ID and a random number); a label, no permission
+        type: string
+        default: ''
+  # A change of this file is tried out with the latest main.
+  pull_request:
+    paths: ['.github/workflows/remote-factory-games.yml']
+permissions:
+  contents: read
+concurrency:
+  group: remote-factory-games-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  HEAD_SHA: ${{ inputs.commit || github.event.pull_request.base.sha }}
+  PART: ${{ inputs.part || 'last-bear-standing' }}
+  CORRELATION: ${{ inputs.ref_correlation }}
+  VITE_ICE_RACE_TRIALS: '1' # the trial courses are among the views
+defaults:
+  run:
+    shell: bash
+jobs:
+  capture:
+    name: Build the game and draw its views
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check the inputs
+        id: names
+        run: |
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$PART" =~ ^[a-z0-9-]+$ ]]
+          [[ -z "$CORRELATION" || "$CORRELATION" =~ ^rf-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}:[0-9a-f]{32}$ ]]
+          echo "artifact=ref-games-$([[ -n "$CORRELATION" ]] && echo "${CORRELATION%%:*}" || echo "$GITHUB_RUN_ID")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Only commits of main
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          git merge-base --is-ancestor "$HEAD_SHA" origin/main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/**/package-lock.json
+      - name: Build the game
+        run: |
+          folder="$(jq -er '.parts[env.PART].folder' docs/programme/baselines/views.json)"
+          (cd "$folder" && npm ci --no-audit --no-fund && npm run build)
+          # baseline.mjs looks at the pictures with the browser of Ice Race.
+          [[ -d games/ice-race/node_modules ]] || (cd games/ice-race && npm ci --no-audit --no-fund)
+          cd games/ice-race && npx playwright install --with-deps chromium
+      - name: Draw and check
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' node docs/programme/baselines/baseline.mjs take "$RUNNER_TEMP/views" "$PART"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ steps.names.outputs.artifact }}
+          path: |
+            ${{ runner.temp }}/views/${{ env.PART }}/*.png
+            ${{ runner.temp }}/views/${{ env.PART }}/*.json
+          if-no-files-found: error
+          retention-days: 14
+  wake:
+    name: Tell the Remote Factory
+    # The gateway gets no event when a run that it started ends, so the run says so itself.
+    needs: capture
+    if: always() && github.event_name == 'workflow_dispatch' && startsWith(inputs.ref_correlation, 'rf-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write # start remote-factory-requests.yml, which reads the results from GitHub itself
+    steps:
+      - run: gh workflow run remote-factory-requests.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -90,6 +90,30 @@
         "bytes": 2759437
       },
       "authority": "non-release-review-only"
+    },
+    "games.capture": {
+      "activation": "enabled",
+      "component": "games",
+      "resolver": "games-capture-cli.mjs",
+      "workflow": "remote-factory-games.yml",
+      "dispatchRef": "main",
+      "parameters": {
+        "stage": ["DEV"],
+        "part": ["arctic-leap", "arctic-leap-light", "ice-race-pack-ice", "ice-race-harbour", "ice-race-slalom", "ice-race-passage", "ice-race-fjell", "last-bear-standing", "arctic-rescue", "last-ice-1", "last-ice-2"],
+        "backend": ["webgpu"]
+      },
+      "fixedInputs": {},
+      "parameterInputMapping": {
+        "part": "part"
+      },
+      "resolvedInputMapping": {
+        "commit": "gameCommit"
+      },
+      "budget": {
+        "minutes": 60,
+        "bytes": 60000000
+      },
+      "authority": "non-release-review-only"
     }
   },
   "plannedOperations": [
