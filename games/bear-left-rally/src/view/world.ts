@@ -36,7 +36,7 @@ const CONTENT = 'content/package/';
 const NEAR = 42;
 
 export class World {
-  readonly scene = new Scene(); readonly car: CarView; private beside!: Roadside; landscape: Landscape['receipt'] | null = null;
+  readonly scene = new Scene(); readonly car: CarView; readonly ghost = new CarView(true); private beside!: Roadside; landscape: Landscape['receipt'] | null = null;
   private readonly renderer: WebGPURenderer; private readonly stage: Stage; private readonly light: LightState; private readonly lamps: number;
   private readonly sun = new DirectionalLight(); private readonly fill = new HemisphereLight(0xc8e0f2, 0x8fa4b4); private readonly shadow = new StableSunShadow(this.sun, null);
   ground!: SnowGround; private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0;
@@ -52,7 +52,7 @@ export class World {
     sun.castShadow = true; sun.shadow.mapSize.set(webgpu ? 4096 : 2048, webgpu ? 4096 : 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: NEAR, bottom: -NEAR, near: 1, far: 260 }); scene.add(sun, sun.target, this.fill);
     note('Ploughing the road…'); await breathe(); const land = landOf(stage, !!openLand); void land.ground.grid; await breathe();
     const where = { still: light.sun, now: NOW.sun }; this.ground = new SnowGround(land, where); scene.add(this.ground.root); await breathe();
-    this.powder = new Powder(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never })); scene.add(this.powder.root); this.beside = new Roadside(stage); scene.add(this.beside.root, this.car.root); seeFar(camera);
+    this.powder = new Powder(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never })); scene.add(this.powder.root); this.beside = new Roadside(stage); this.ghost.clear = 0; scene.add(this.beside.root, this.car.root, this.ghost.root); seeFar(camera);
     if (openLand) {
       note('Loading the fjord…'); const { road, ground } = stage, eyes = Array.from({ length: 24 }, (_, n) => { const p = road.pointAt((n / 23) * road.length); return [p.x, ground.height(p.x, p.z) + 2, p.z] as const; });
       // The sea is frozen, so loose floes have no place; icebergs are frozen in, but not on the stage.

@@ -18,11 +18,14 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the fjord of th
 | Handbrake | Space | A |
 | Back on the road, for 5 seconds | R | Y |
 | Camera behind or on the bonnet | C | X |
+| Start again at once | Backspace | Back |
 | Pause | Esc | |
 
 ## The game
 
 - Three seconds of countdown, two splits, a finish. The best run is kept in the browser, and each split says how far you are from it.
+- The best run also drives along as a ghost, and the clock says how far it is ahead or behind. After the finish you can watch your run from beside the road.
+- Medals for 4:13, 4:24 and 4:45. The car's own driver can win each of them without touching anything; whether they suit people is not known.
 - A car more than 30 m from the road, or one that lies on its side or roof, is put back, which also costs 5 seconds.
 - Heaps of pressed-up ice stand behind the sharp bends, on the inside of some and along the road. They and the gates stop a car. Poles, signs and banners fall over and stay down for that run.
 - A hard blow to the nose costs power, up to 60% of it, and bends the steering, so the car pulls to one side. That lasts until the finish. A blow from the side or behind leaves only marks in the numbers; the car does not look damaged yet.
@@ -38,6 +41,7 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the fjord of th
 | Snow with tracks, sky, powder, last pass, landscape | Engine: `land/`, `sky/`, `effects/`, `picture/` |
 | The stage and what a wheel stands on | `src/sim/stage.ts` |
 | Countdown, splits, penalties | `src/sim/rally.ts` |
+| What the driver did in each step, for the ghost and the film; a ghost from before a change to the rules is dropped | `src/sim/tape.ts` |
 | What stands beside the road, one list for the rules and the picture, and hitting it | `src/sim/solid.ts` |
 | A driver for the menu and the checks | `src/sim/driver.ts` |
 | The car as it looks, the roadside, the world | `src/view/` |

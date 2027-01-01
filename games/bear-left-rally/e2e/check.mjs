@@ -25,6 +25,11 @@ const VIEWS = {
   heap: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'ice' && o.s > 1000 && Math.abs(o.side) < 11); rally.put(b.s - 26, 16); rally.drive(20); },
   crash: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'ice' && o.s > 1000 && Math.abs(o.side) < 11), c = rally.run.car; rally.put(b.s - 5, 0); const x = b.x - c.x, z = b.z - c.z, l = Math.hypot(x, z); Object.assign(c, { yaw: Math.atan2(x, z), vx: (x / l) * 15, vz: (z / l) * 15 }); rally.drive(50, { given: { gas: 1 } }); },
   roof: () => { rally.put(700, 14); Object.assign(rally.run.car, { wr: 6, vy: 3 }); rally.drive(110, { given: {} }); rally.look(5, 3.4, 1.4); },
+  // The ghost is a little braver, so it is ahead after some seconds. The film shows the same run from beside the road.
+  ghost: () => { rally.rival(0.74); rally.drive(182 + 560, { brave: 0.5, every: 30 }); },
+  // The whole stage without pictures, and then the page with the result.
+  result: async () => { rally.rival(0.6); rally.drive(182 + 60 * 300, { brave: 0.66, every: 60 * 60 }); rally.hold(false); await new Promise((go) => { const look = () => (rally.phase === 'done' ? go() : setTimeout(look, 100)); look(); }); rally.hold(true); },
+  film: () => { rally.begin(); rally.drive(182 + 420, { every: 60 }); rally.film(); rally.drive(182 + 330, { every: 30 }); },
   finish: () => { rally.put(rally.stage.finish - 190, 26); rally.drive(150); },
 };
 /** Waits for the graphics card first: in software it is far behind. */
