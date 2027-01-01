@@ -23,6 +23,7 @@ export interface LandscapeOptions {
   /** Metres from the eyes within which objects cast shadows; none without it. */ shadows?: number;
   /** Gives land and its ice apart, in fine and in few triangles, for a `Backdrop`. */ far?: boolean; /** Whether an object by this name gets the cheap material. */ simple?: (node: string) => boolean;
   /** Whether an object by this name is drawn after the ground of the game, because that hides most of it. */ late?: (node: string) => boolean;
+  /** Whether an object by this name comes without the snow that lies on it, because the game lays its own there. */ swept?: (node: string) => boolean;
   /** Objects change their level of detail along with the camera, as if it stood this many times as far away, and are left out behind it. */ follow?: number | ((node: string) => number);
   /** With `follow`: a layer that only the camera of the shadows sees. Shadows then come from a simpler shape of everything near. */ shade?: number;
 }

@@ -2,6 +2,7 @@
  * Pictures of fixed moments of a match: node e2e/still.mjs [folder] [--gpu] [--only=a,b] [--size=1280x720] [--backend=webgpu] [--lens=58] [--frames=300] [--parts] [--passes] [--split=Scene]
  * With more than 20 frames it also says how long a picture takes, in milliseconds; --parts then draws each case again without one part at a time.
  * --passes asks the graphics card how long each pass takes; --split=Scene also cuts the passes into pictures of that name at each other material. That slows the whole, so only the shares count.
+ * --land draws the landscape of a development build, from the folder in DEVELOPMENT_CONTENT.
  * Without --gpu it draws in software, which shows what the picture looks like and nothing about speed.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -26,7 +27,7 @@ const requested = [...cases], timings = [], sessionStart = performance.now(), cp
 let launches = 0, contexts = 0, browserCloseMs = 0, nodePeakRssBytes = process.memoryUsage().rss;
 const sample = () => { nodePeakRssBytes = Math.max(nodePeakRssBytes, process.memoryUsage().rss); };
 await mkdir(folder, { recursive: true });
-const server = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' }); await server.listen(); const url = server.resolvedUrls.local[0], pictures = []; let failed = 0;
+const server = await createServer({ ...(words.includes('--land') ? { mode: 'development-content' } : {}), server: { port: 0, hmr: false }, logLevel: 'error' }); await server.listen(); const url = server.resolvedUrls.local[0], pictures = []; let failed = 0;
 try {
   // Keep the existing lane count. Opt-in reuse shares a process only within a
   // lane; every case still gets its own fresh context, document and renderer.

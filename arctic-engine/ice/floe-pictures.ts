@@ -42,14 +42,16 @@ function slopes(high: Float32Array, data: Uint8Array, steep: number) {
 export const SNOW_STEEP = 0.62, SNOW_HIGH = 0.06;
 /** Snow, with the wind along x: RG slopes, B height, A crust: 1 where a hard plate lies on top, 0 where the wind has carried it off. */
 export function snowPicture() {
-  const low = layers(SIZE, [[2, 7, 1, 1], [4, 15, 2, 0.62], [9, 29, 3, 0.3]]), fine = layers(SIZE, [[17, 41, 4, 1], [37, 83, 5, 0.6]]), bend = layers(128, [[3, 3, 7, 1], [7, 6, 8, 0.4]]), skin = layers(256, [[4, 9, 9, 1], [11, 23, 10, 0.55], [29, 47, 11, 0.3]]);
+  const low = layers(SIZE, [[3, 6, 1, 1], [7, 13, 2, 0.55], [14, 27, 3, 0.32]]), fine = layers(SIZE, [[29, 41, 4, 1], [61, 83, 5, 0.6]]), bend = layers(128, [[3, 3, 7, 1], [7, 6, 8, 0.4]]), much = layers(64, [[2, 3, 12, 1], [5, 5, 13, 0.6]]), skin = layers(256, [[4, 9, 9, 1], [11, 23, 10, 0.55], [29, 47, 11, 0.3]]);
   const high = new Float32Array(ALL), data = new Uint8Array(ALL * 4);
   for (let y = 0, n = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++, n++) {
     // Leaning into the wind makes each ridge steep on one side, with a tongue drawn out behind it.
     const turn = between(bend, 128, x / 4, y / 4), px = x + low[n]! * 46 + turn * 18, py = y + turn * 26, a = between(low, SIZE, px, py), grain = between(fine, SIZE, px, py);
+    // The wind does not work everywhere alike: between the ridges lie smooth stretches, or the eye finds the same lines everywhere.
+    const wild = 0.2 + 0.8 * smooth(-0.22, 0.3, between(much, 64, x / 8, y / 8));
     // Two thin plates, one on the other, broken off at their edges.
     const c = between(skin, 256, px / 2, py / 2) + a * 0.35, p = smooth(0.02, 0.09, c), q = smooth(0.2, 0.26, c + grain * 0.08), plate = p * 0.6 + q * 0.4;
-    high[n] = a * 0.021 - Math.abs(a) * 0.015 + plate * 0.0036 + grain * (0.0024 - p * 0.0014); data[n * 4 + 3] = byte(plate);
+    high[n] = (a * 0.014 - Math.abs(a) * 0.008) * wild + plate * 0.0018 + grain * (0.0013 - p * 0.0007); data[n * 4 + 3] = byte(plate);
   }
   slopes(high, data, SNOW_STEEP); for (let n = 0; n < ALL; n++) data[n * 4 + 2] = byte(0.58 + high[n]! / SNOW_HIGH);
   return picture(data);

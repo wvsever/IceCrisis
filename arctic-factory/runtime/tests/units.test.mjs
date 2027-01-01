@@ -178,3 +178,9 @@ test('architecture: no legacy renderer, raw shaders, game imports or remote URLs
   const manifest = JSON.parse(await readFile(new URL('package.json', root)));
   assert.equal(manifest.dependencies.three, '0.188.0');
 });
+
+test('a part that the game lays its own snow on loses the triangles of snow and nothing else', async () => {
+  const { sweep } = await import('../src/land.js'), { SURFACES } = await import('../src/structure.js'), { BufferGeometry, BufferAttribute } = await import('three/webgpu');
+  const snow = SURFACES.findIndex(([name]) => name === 'snow'), g = new BufferGeometry(), mask = new Uint8Array(6 * 4); for (let n = 3; n < 6; n++) mask[n * 4 + 3] = snow;
+  g.setAttribute('_afmask', new BufferAttribute(mask, 4, true)); g.setIndex([0, 1, 2, 3, 4, 5]); sweep(g); assert.deepEqual([...g.index.array], [0, 1, 2]);
+});
