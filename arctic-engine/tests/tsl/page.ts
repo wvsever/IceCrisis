@@ -12,6 +12,7 @@ import { makeSea, seaAt } from '../../sim/sea.ts';
 import { LongWaves } from '../../water/long-waves.ts';
 import { trainsAt } from '../../water/wave-trains.ts';
 import * as P from './plain.ts';
+import { cloudSegment } from '../../sky/volume-cloud.ts';
 
 const SIZE = 32;
 type Vec4 = Node<'vec4'>; type Row = [number, number, number, number];
@@ -51,6 +52,7 @@ const CASES: Case[] = [
   { name: 'airBetween horizontal', node: (v) => one(airBetween(v.x.mul(40).sub(4), v.x.mul(40).sub(4), 11)), plain: (v) => [P.airAt(v[0] * 40 - 4, 11)] },
   { name: 'rayleighPhase', node: (v) => one(rayleighPhase(v.x.mul(2).sub(1)).mul(4 * Math.PI)), plain: (v) => [P.rayleighPhase(v[0] * 2 - 1) * 4 * Math.PI] },
   { name: 'miePhase', node: (v) => one(miePhase(v.x.mul(2).sub(1), v.y.mul(1.6).sub(0.8)).mul(4 * Math.PI)), plain: (v) => [P.miePhase(v[0] * 2 - 1, v[1] * 1.6 - 0.8) * 4 * Math.PI], off: 3e-4 },
+  { name: 'cloudSegment', node: (v) => one(cloudSegment(v.x, v.y.mul(2000))), plain: (v) => [P.cloudSegment(v[0], v[1] * 2000)] },
   { name: 'hidden', node: (v) => one(hidden(v.x.mul(3).sub(0.1), v.y.mul(2).add(1))), plain: (v) => [P.hidden(v[0] * 3 - 0.1, v[1] * 2 + 1)] },
   { name: 'hidden, as usual', node: (v) => one(hidden(v.x.mul(3).sub(0.1))), plain: (v) => [P.hidden(v[0] * 3 - 0.1)] },
   { name: 'forwardScatter', node: (v) => one(forwardScatter(v.x.mul(2).sub(1), 0.35)), plain: (v) => [P.forwardScatter(v[0] * 2 - 1, 0.35)], off: 1e-4 },
