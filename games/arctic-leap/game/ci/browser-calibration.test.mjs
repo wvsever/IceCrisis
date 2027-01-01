@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {collect,calibrationWeights,calibrationDigest,validateSource,candidateRuns,usableArtifact,selectCandidate} from './browser-calibration.mjs';
 import {plan} from './browser-shards.mjs';
 const t=(file,title)=>({file:'e2e/'+file+'.spec.ts',listFile:file+'.spec.ts',project:'',titles:[title]});
-const a=t('game','test a'), b=t('game','test b'), p=t('playthrough','crosses all ten floes, catches fish and falls in once, with the models of the game'), q=t('playthrough','crosses all ten floes, catches fish and falls in once, with temporary shapes');
+const a=t('page','test a'), b=t('page','test b'), p=t('playthrough','crosses all ten floes, catches fish and falls in once, with the models of the game'), q=t('playthrough','crosses all ten floes, catches fish and falls in once, with temporary shapes');
 const meta={runId:'1234',head:'a'.repeat(40),attempt:1};
 const obs=(test,milliseconds,status='passed')=>({test,milliseconds,status});
 const source={id:1234,head_sha:meta.head,run_attempt:1,repository:{full_name:'owner/repo'},path:'.github/workflows/arctic-leap-game.yml',status:'completed',conclusion:'success'};
