@@ -350,8 +350,8 @@ function settings(): CaptureSettings {
   return {
     seed: 20261227, backend, quality: 'low', light: 'daylight', camera: 'steady',
     viewport: { width: 640, height: 360 }, dpr: 1,
-    model: { stage: 'legacy-approved', revision: '9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad',
-      sha256: 'd86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a' },
+    model: { stage: 'legacy-approved', revision: 'a37faa2157e864e803c5b20ed649608fce01a02c0e9d9117cca39d4fda204bfc',
+      sha256: '742c254bd1bfdb8fb9ce1d015fff60b639aed3cff960023cd464738bc242ccac' },
   };
 }
 

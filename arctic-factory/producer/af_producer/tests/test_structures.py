@@ -103,6 +103,84 @@ class SpruceTest(unittest.TestCase):
 
 
 class OfficeTest(unittest.TestCase):
+    def test_arch_frame_faces_outwards(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1):
+            k = Kit(11, detail, "office-arch")
+            lm._arch(k, *lm.ARCHES[0], "test")
+            frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
+                      and np.allclose(c[3][0, :3], (.82, .825, .815))]
+            self.assertTrue(frames)
+            # The first light frame chunk is the perimeter, before the crossbars.
+            c = frames[0]
+            tri = c[0][c[6]]
+            normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+            facing = np.abs(normal[:, 2]) > .9 * np.linalg.norm(normal, axis=1)
+            self.assertGreater(int(facing.sum()), 12)
+            self.assertTrue(np.all(normal[facing, 2] > 0),
+                            "front-facing perimeter must not be backface culled")
+            self.assertTrue(np.all(np.isfinite(c[0])))
+            self.assertTrue(np.allclose(c[5], 0))
+            self.assertAlmostEqual(float(c[0][:, 2].max()), -lm.ARCH_DEPTH + .035, places=5)
+
+    def test_gable_cladding_pattern_remains_visible_at_every_lod(self):
+        from af_producer.structures import landmark as lm
+        counts = []
+        for detail in (0, 1, 2):
+            polygons = list(lm._gable_joint_polygons(detail))
+            counts.append(len(polygons))
+            self.assertGreaterEqual(len(polygons), 10)
+            k = Kit(11, detail, "gable-joints")
+            lm._gable(k)
+            joints = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.GABLE_JOINT_TINT)]
+            self.assertEqual(len(joints), len(polygons))
+            for polygon in polygons:
+                xyz = np.asarray(polygon)
+                self.assertTrue(np.all(np.isfinite(xyz)))
+                self.assertTrue(np.all(np.abs(xyz[:, 0]) <= lm.RUN + 1e-8))
+                self.assertTrue(np.all(xyz[:, 1] >= lm.HANG - 1e-8))
+                roof = lm.RIDGE - (lm.RIDGE - lm.EAVE) * np.abs(xyz[:, 0]) / lm.RUN
+                self.assertTrue(np.all(xyz[:, 1] <= roof + 1e-8))
+            for chunk in joints:
+                self.assertTrue(np.all(chunk[1][:, 2] > .99))
+        self.assertEqual(counts[0], counts[1])
+        self.assertEqual(counts[1], counts[2])
+        self.assertLess(lm.GABLE_JOINT_WIDTH[0], lm.GABLE_JOINT_WIDTH[2])
+        self.assertTrue(all(j < w for j, w in zip(lm.GABLE_JOINT_TINT, lm.WHITE)))
+
+    def test_solar_module_grid_survives_intermediate_lod(self):
+        from af_producer.structures import landmark
+        long = landmark.GABLE + .1 + landmark.HALF + .12
+        n, rows = landmark.SOLAR_COLUMNS, landmark.SOLAR_ROWS
+        w, h = (long - .5) / n, landmark.SOLAR_MODULE_LENGTH
+        counts = []
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "solar-modules")
+            landmark._solar_modules(k, long, 1)
+            counts.append(sum(len(c[6]) for c in k.chunks))
+            solar = [c for c in k.chunks if c[4][0] == INDEX["solar"]]
+            self.assertEqual(len(solar), n * rows if detail < 2 else 1)
+            for i, chunk in enumerate(solar):
+                points, normals = chunk[:2]
+                self.assertTrue(np.all(np.isfinite(points)))
+                self.assertTrue(np.all(normals[:, 1] > .99))
+                if detail < 2:
+                    r, c = divmod(i, n)
+                    x0, z0 = -long / 2 + .25 + c * w, .12 + r * h
+                    self.assertGreater(float(points[:, 0].min()), x0)
+                    self.assertLess(float(points[:, 0].max()), x0 + w)
+                    self.assertGreater(float(points[:, 2].min()), z0)
+                    self.assertLess(float(points[:, 2].max()), z0 + h)
+            steel = [c for c in k.chunks if c[4][0] == INDEX["painted-steel"]]
+            if detail < 2:
+                self.assertTrue(steel)
+                self.assertLess(max(float(c[0][:, 1].max()) for c in steel),
+                                min(float(c[0][:, 1].min()) for c in solar))
+            else:
+                self.assertFalse(steel)
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
     def test_roof_trim_and_downpipe_geometry(self):
         from af_producer.structures import landmark
         counts = []

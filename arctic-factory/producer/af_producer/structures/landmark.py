@@ -70,15 +70,111 @@ def _strips(k, lines, z=.003, wide=.012, tint=JOINT):
         a, b = (wide / 2, 0) if u0 == u1 else (0, wide / 2); k.panel((u0 - a, v0 - b, z), (u1 + a, v0 - b, z), (u0 - a, v1 + b, z), "moulded", tint, .1)
 
 
+# Preserve the irregular, staggered arrangement of the reference cladding.
+GABLE_VERTICAL = ((.173, 0, None), (.35, 0, None), (.525, .239, None),
+                  (.785, 0, .239), (.955, .239, .474), (.695, .474, None),
+                  (.865, .71, None))
+GABLE_HORIZONTAL = ((0, .173, .287), (.173, .35, .606), (.35, 1, .239),
+                    (.35, .525, .839), (.525, 1, .474), (.695, 1, .71))
+GABLE_JOINT_WIDTH = (.016, .021, .028)
+GABLE_JOINT_TINT = (.51, .53, .55)
+
+
+def _gable_joint_polygons(detail):
+    """Clip the narrow joint polygons to the actual gable outline.
+
+    The same normalized layout survives every LOD. A slightly wider line
+    at distance compensates for subpixel loss, without adding mesh relief
+    or changing the white wall envelope.
+    """
+    def u(q):
+        return (q - .5) * 2 * RUN
+
+    def v(q):
+        return HANG + q * (RIDGE - HANG)
+
+    def roof(x):
+        return RIDGE - (RIDGE - EAVE) * abs(x) / RUN
+
+    def clip(poly, distance):
+        result = []
+        for a, b in zip(poly, poly[1:] + poly[:1]):
+            da, db = distance(a), distance(b)
+            if da >= 0:
+                result.append(a)
+            if (da < 0 < db) or (db < 0 < da):
+                t = da / (da - db)
+                result.append(tuple(a[j] + t * (b[j] - a[j]) for j in range(2)))
+        return result
+
+    half = GABLE_JOINT_WIDTH[detail] / 2
+    lines = [(u(q), v(a), u(q), roof(u(q)) if b is None else v(b))
+             for q, a, b in GABLE_VERTICAL]
+    lines += [(u(a), v(q), u(b), v(q)) for a, b, q in GABLE_HORIZONTAL]
+    slope = (RIDGE - EAVE) / RUN
+    boundaries = (lambda a: a[0] + RUN, lambda a: RUN - a[0],
+                  lambda a: a[1] - HANG,
+                  lambda a: RIDGE - slope * a[0] - a[1],
+                  lambda a: RIDGE + slope * a[0] - a[1])
+    for x0, y0, x1, y1 in lines:
+        if y1 < y0:  # A nominal joint starts above the sloping roof.
+            continue
+        dx, dy = (half, 0) if x0 == x1 else (0, half)
+        poly = [(x0 - dx, y0 - dy), (x1 + dx, y0 - dy),
+                (x1 + dx, y1 + dy), (x0 - dx, y1 + dy)]
+        for boundary in boundaries:
+            if len(poly) < 3:
+                break
+            poly = clip(poly, boundary)
+        if len(poly) >= 3:
+            yield [(x, y, .004) for x, y in poly]
+
+
 def _gable(k):
-    """The blank white end: panels of very different sizes, as if they were dealt out."""
-    w, low = 2 * RUN, HANG; roof = lambda u: EAVE + (RIDGE - EAVE) * (1 - abs(u) / RUN); U = lambda q: (q - .5) * w; V = lambda q: low + q * (RIDGE - low)
-    k.poly([(-RUN, low, 0), (RUN, low, 0), (RUN, EAVE, 0), (0, RIDGE, 0), (-RUN, EAVE, 0)], "moulded", WHITE, .12)
+    """The white end with staggered rectangular cladding joints."""
+    k.poly([(-RUN, HANG, 0), (RUN, HANG, 0), (RUN, EAVE, 0),
+            (0, RIDGE, 0), (-RUN, EAVE, 0)], "moulded", WHITE, .12)
+    for polygon in _gable_joint_polygons(k.detail):
+        k.poly(polygon, "moulded", GABLE_JOINT_TINT, .1)
+
+
+SOLAR_COLUMNS, SOLAR_ROWS = 17, 3
+SOLAR_MODULE_LENGTH = 1.68
+
+
+def _solar_modules(k, long, way):
+    """Framed photovoltaic modules in the local roof plane.
+
+    Retain the module grid at intermediate distance using flat geometry.
+    Only the coarsest level collapses the array into one continuous sheet.
+    """
+    n, rows = SOLAR_COLUMNS, SOLAR_ROWS
+    w, h = (long - .5) / n, SOLAR_MODULE_LENGTH
+    x0, z0 = -long / 2 + .25, .12
     if k.detail == 2:
+        with k.using(snow=.10):
+            k.panel((x0, .075, z0 + rows * h), (x0 + n * w, .075, z0 + rows * h),
+                    (x0, .075, z0), "solar", (1, 1, 1), .1)
         return
-    up = [(.173, 0, None), (.35, 0, None), (.525, .239, None), (.785, 0, .239), (.955, .239, .474), (.695, .474, None), (.865, .71, None)]
-    level = [(0, .173, .287), (.173, .35, .606), (.35, 1, .239), (.35, .525, .839), (.525, 1, .474), (.695, 1, .71)]
-    _strips(k, [(U(q), V(a), U(q), roof(U(q)) if b is None else V(b)) for q, a, b in up] + [(U(a), V(q), U(b), V(q)) for a, b, q in level])
+    if k.detail == 1:
+        # A single backing sheet supplies the dark grid without extruded frames.
+        k.panel((x0, .073, z0 + rows * h), (x0 + n * w, .073, z0 + rows * h),
+                (x0, .073, z0), "painted-steel", DARK, .08)
+    for r in range(rows):
+        for i in range(n):
+            x, z = x0 + w * i, z0 + h * r
+            if k.detail == 0:
+                k.box((x + w / 2, .095, z + h / 2), (w - .018, .035, h - .018),
+                      "painted-steel", DARK, .08, skip="-y")
+            # Leave a narrow frame on every side of the photovoltaic glass.
+            inset = .027 if k.detail == 0 else .024
+            y = .114 if k.detail == 0 else .079
+            tone = k.rand(f"cell{way}{r}{i}", .85, 1.15)
+            with k.using(snow=.08):
+                k.panel((x + inset, y, z + h - inset),
+                        (x + w - inset, y, z + h - inset),
+                        (x + inset, y, z + inset),
+                        "solar", (tone, tone, tone), .1)
 
 
 def _solar(k):
@@ -91,16 +187,7 @@ def _solar(k):
             k.box((0, -.02, lower / 2), (long, .16, lower), "painted-steel", ROOF, .1)
             if k.detail < 2:
                 k.box((0, .02, lower + .05), (long, .14, .12), "painted-steel", DARK, .1)       # gutter
-            n, rows = 17, 3; w, h = (long - .5) / n, 1.68
-            if k.detail:
-                with k.using(snow=.10):
-                    k.panel((-long / 2 + .25, .075, .12 + rows * h), (long / 2 - .25, .075, .12 + rows * h), (-long / 2 + .25, .075, .12), "solar", (1, 1, 1), .1)
-            else:
-                with k.using(snow=.08):
-                    for r in range(rows):
-                        for i in range(n):
-                            c = (-long / 2 + .25 + w * (i + .5), .095, .12 + h * (r + .5)); tone = k.rand(f"cell{way}{r}{i}", .85, 1.15)
-                            k.box(c, (w - .02, .035, h - .02), "solar", (tone, tone, tone), .1, skip="-y")
+            _solar_modules(k, long, way)
             # The reference roof is almost entirely photovoltaic glass. In the Arctic adaptation,
             # keep the module field legible: residual snow collects near eaves and ridge only.
             m = ((84, 26), (26, 9), (9, 4))[k.detail]; X, Z = np.meshgrid(np.linspace(-long / 2, long / 2, m[0]), np.linspace(lower + .1, 0, m[1]))
@@ -190,15 +277,24 @@ def _arch(k, u, y, r, tall, key):
     k.poly(_arch_outline(u, y, r, tall, n, -depth), "glass", tint, .08)
     if d == 2:
         return
-    # Match the curved perimeter at both depths, with a bright narrow frame
-    # projecting from the glass rather than a ring pasted onto the facade.
-    ring = lambda radius, z: np.array(_arch_outline(u, y, radius, tall, n, z))
-    k.grid(np.stack([ring(outer, 0), ring(outer, -.025),
-                     ring(r, -depth + .035), ring(r, -depth)])[::-1],
-           "moulded", FRAME, .1, close=True)
+    # The outline is CCW in the facade plane. Traverse outer to inner
+    # so the visible annulus faces +Z; reversed rows exposed the masonry
+    # behind the back-facing frame in the street capture.
+    # Leave a dark masonry reveal rather than covering its entire depth
+    # with a broad, sloping band of light material.
     z = -depth + .035
-    k.box((u, y + (tall + r) / 2, z), (.05, tall + r, .045), "moulded", FRAME, .1)
-    k.box((u, y + tall, z), (2 * r, .05, .045), "moulded", FRAME, .1)
+    frame_tint = (.82, .825, .815)
+    ring = lambda radius, at: np.array(_arch_outline(u, y, radius, tall, n, at))
+    # Close the narrow gap between the masonry reveal and the frame at
+    # the glazing plane, so no background can show through the joint.
+    k.grid(np.stack([ring(outer, -depth), ring(r + .065, -depth)]),
+           "moulded", DARK, .02, close=True)
+    with k.using(snow=0.0):
+        k.grid(np.stack([ring(r + .065, z - .012), ring(r + .065, z),
+                         ring(r, z), ring(r, -depth)]),
+               "moulded", frame_tint, .02, close=True)
+        k.box((u, y + (tall + r) / 2, z), (.05, tall + r, .045), "moulded", frame_tint, .02)
+        k.box((u, y + tall, z), (2 * r, .05, .045), "moulded", frame_tint, .02)
     k.box((u, y - .025, -depth / 2 + .05), (2 * outer + .12, .05, depth + .14), "concrete", (.7, .7, .68), .2)
     if d == 0:
         pillow(k, (u, y, .09), (2 * r + .2, .14), .055, key)

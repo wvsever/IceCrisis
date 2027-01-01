@@ -14,7 +14,7 @@ import { roomAt } from './calving.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { DAY, useLight, type Light } from '../../../../arctic-engine/sky/light.ts';
 import { chunk, pancake, plate, remnant, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
-import { broken } from './broken-ice.ts';
+import { broken, floating } from './broken-ice.ts';
 import { AURORA } from '../../../../arctic-engine/sky/states.ts';
 import { COARSE, type Forms, type Models } from './models.ts';
 import { type Live, liveWater, runLive } from './live.ts';
@@ -255,7 +255,7 @@ export class World {
       for (let k = 1 + Math.floor(this.random() * 2.2 * much * 2); k > 0; k--) { const w = 0.3 + this.random() * 0.55; put(2, s0 + (this.random() - 0.5) * 4, side, inside(at + (this.random() - 0.5) * 2.4, w / 2), 0.025, w, 1, 0.06); }
       for (let k = 3 + Math.floor(this.random() * 9 * much); k > 0; k--) { const w = 0.09 + this.random() ** 2 * 0.4; put(this.random() < 0.5 ? 3 : 4, s0 + (this.random() + this.random() - 1) * 5, side, inside(at + (this.random() - 0.5) * 2.8, w / 2), 0.02, w, w * (0.45 + this.random() * 0.35), 0.5); }
     }
-    this.spread([plate(3, 9, 0.2, true), plate(8, 7, 0.26, true), pancake(2), chunk(5, 0), chunk(9, 0)], iceMaterial(this.noise, { light: 0xd0e2e8, deep: 0x4d93b0, glow: 0.07, floats: lift }), places, false);
+    this.spread([plate(3, 9, 0.2, true), plate(8, 7, 0.26, true), pancake(2), chunk(5, 0), chunk(9, 0)].map(floating), iceMaterial(this.noise, { light: 0xdde9ee, deep: 0xa9cad8, glow: 0.02, geology: 'glacier', floats: lift }), places, false);
   }
 
   /** Broken ice pushed up along the banks: low on the straights, high on headlands and on the outside of bends, where it shows the way from afar. */

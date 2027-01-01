@@ -65,7 +65,7 @@ What the game keeps, and why:
 | Things drawn together (`light-joint.ts`) | Made for speed here; worth sharing once another game is held up by its draw calls |
 | Openness (`light-pipeline.ts`) | Materials and soft particles need it before the scene is drawn |
 | What walls hide (`light-sight.ts`), programs made ahead (`light-ready.ts`) | Worth sharing once a second game has rooms or waits long for its programs |
-| Coat of the bear (`bear-coat.ts`) | Tried next to the coat of the engine at the sharpness of a 1080p screen, on the ice and in the hold: this one shows finer hair and takes the light of the lamps better. The swinging locks of the engine looked grainy |
+| Coat of the bear without locks (`bear-coat.ts`) | On WebGPU the bear and its cub wear the swinging locks of the engine, in the light of this game (`bear-locks.ts`). This baked coat is for WebGL 2, low graphics, the ice statue and the cub from far away: it needs no compute pass and takes the light of the lamps better than the layers of the engine |
 
 ## How it is built
 - `src/sim` holds the rules and the level and uses no browser or drawing code. It runs in fixed steps of 1/60 second, so the same input gives the same run.

@@ -1,7 +1,7 @@
 /** What stands beside the road, drawn from the list of the rules: poles that mark it, arrows at the sharp bends, the gates, banners that people put up, and ice that the pressure has heaped up. What a car runs over falls. */
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, DoubleSide, FrontSide, Group, InstancedMesh, LOD, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Material } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { hummockGeometry, hummockMaterial, slab } from '../../../../arctic-engine/ice/hummock.ts';
+import { hummockGeometry, hummockMaterial, lump } from '../../../../arctic-engine/ice/hummock.ts';
 import { HEAP, type Body } from '../sim/solid.ts';
 import { EDGE, type Stage } from '../sim/stage.ts';
 
@@ -27,9 +27,9 @@ export class Roadside {
 const TURN = new Matrix4(), OTHER = new Matrix4();
 function set({ parts }: Standing, to: Matrix4) { for (const p of parts) if (p instanceof Mesh) { p.matrix.copy(to); p.matrixWorldNeedsUpdate = true; } else { p.of.setMatrixAt(p.n, to); p.of.instanceMatrix.needsUpdate = true; } }
 
-/** A heap of ice from far away: a few slabs on edge in a mound of snow, with the same material. */
+/** A heap of ice from far away: a few lumps in a mound of snow, with the same material. */
 function afar(seed: number, r: number): BufferGeometry {
-  const parts = [0, 1, 2, 3].map((n) => { const a = seed * 1.7 + n * 1.6, far = r * (n ? 0.5 : 0.1), g = slab(seed * 4 + n + 1).clone(); return g.scale(n ? 1.5 : 2.2, 0.45, 1.3).rotateZ(n ? 0.5 : 1.05).rotateY(a).translate(Math.cos(a) * far, n ? 0.45 : 0.95, Math.sin(a) * far); }).map((g) => (g.index ? g.toNonIndexed() : g));
+  const parts = [0, 1, 2, 3].map((n) => { const a = seed * 1.7 + n * 1.6, far = r * (n ? 0.5 : 0.1), g = lump(seed * 4 + n + 1, !n); return g.scale(n ? 1.35 : 2.2, n ? 0.85 : 1, 1.25).rotateZ(n ? 0.5 : 1.05).rotateY(a).translate(Math.cos(a) * far, n ? 0.45 : 0.95, Math.sin(a) * far); }).map((g) => (g.index ? g.toNonIndexed() : g));
   const mound = new ConeGeometry(r + 0.3, 0.9, 14, 1, true).translate(0, 0.45, 0).toNonIndexed(), all = [...parts, mound].map((g, n) => { const many = g.attributes.position!.count, pile = new Float32Array(many * 3); for (let k = 0; k < many; k++) pile.set([0.85, n < parts.length ? 0.2 : 1, 1], k * 3); const o = new BufferGeometry(); o.setAttribute('position', g.attributes.position!); o.setAttribute('normal', g.attributes.normal!); o.setAttribute('pile', new BufferAttribute(pile, 3)); return o; });
   return mergeGeometries(all)!;
 }
