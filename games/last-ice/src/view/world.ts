@@ -110,7 +110,7 @@ export class World {
     this.haze.sun.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sun.intensity * k); AIR.sunTone.value.copy(this.haze.sun).multiplyScalar(1.25);
     all.set(hemi.color.r * 0.7 + hemi.groundColor.r * 0.3, hemi.color.g * 0.7 + hemi.groundColor.g * 0.3, hemi.color.b * 0.7 + hemi.groundColor.b * 0.3).multiplyScalar(hemi.intensity * k).add(new Vector3(0.8, 0.88, 0.98).multiplyScalar(sky * (1 - dark * 0.88)));
     CAVE.value = damp(CAVE.value, stage.first && (zone?.sky ?? 1) < 0.5 ? 1 : 0, 1.5, frame.seconds); all.multiply(new Vector3(1, 1, 1).lerp(new Vector3(0.84, 0.97, 1.04), CAVE.value));
-    this.haze.dust = damp(this.haze.dust, (zone?.sky ?? 1) < 0.5 ? 0.042 : 0.0055, 1.5, frame.seconds);
+    this.haze.dust = damp(this.haze.dust, (zone?.sky ?? 1) < 0.5 ? 0.042 : 0.0038, 1.5, frame.seconds);
     // A night under the open sky must stay a night.
     this.haze.most = damp(this.haze.most, (zone?.sky ?? 1) > 0.5 ? 1.6 - dark * 0.62 : stage.first ? 1.28 : 1.6, 1.2, frame.seconds);
     this.lights.forEach((l, n) => { AIR.lampTone.array[n].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity * 0.5); });

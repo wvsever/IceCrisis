@@ -56,6 +56,8 @@ export interface IceLook {
   dust?: number;
   /** 0 to 1: how far one looks into it. */
   clear?: number;
+  /** 1 where the sea reaches the foot of its walls, at height 0. */
+  tide?: number;
 }
 
 /** What ice has found out about itself when its light is worked out. */
@@ -131,8 +133,13 @@ function iceSkin(fixed: boolean, sea: boolean): Skin {
       const band = (k: number, y: number) => noise(vec2(down.mul(k), y)).grad(vec2(downX.mul(k), 0), vec2(downY.mul(k), 0)).r.toVar(), layer = band(0.047, 0.31), slim = band(0.23, 0.77);
       const dense = clamp(mix(smoothstep(0.3, 0.72, layer.mul(0.62).add(slim.mul(0.34)).add(wide.r.mul(0.12))), smoothstep(0.3, 0.7, wide.r.mul(0.5).add(mid.r.mul(0.3)).add(layer.mul(0.25))), smoothstep(-0.12, 0.14, slow2.x.add(slow.x.mul(0.6))).mul(0.75)).add(wet.mul(0.35)).sub(max(P.y.sub(6), 0).mul(0.012).mul(dry)).add(drowned.mul(0.4)), 0, 1).mul(mix(0.62, 0.8, wet)).toVar();
       // Deep in a hollow light has come a long way through the ice, and only blue is left.
-      dense.assign(clamp(dense.add(high.negate().add(0.5).mul(mix(0.55, 0.5, wet))), 0, 1));
-      tone.assign(mix(uLight, uDeep, dense)); G.mulAssign(polish.mul(0.85).oneMinus()); tone.mulAssign(vec3(1).sub(crack.mul(mix(vec3(0.42, 0.26, 0.18), vec3(0), wet))));
+      dense.assign(clamp(dense.add(high.negate().add(0.5).mul(mix(0.85, 0.5, wet))), 0, 1));
+      // The sun has made old faces white and crumbly. Where a piece broke off lately the ice is still clear and blue, with a sharp border along the break.
+      const steepIce = smoothstep(0.75, 0.35, abs(N.y)).mul(dry).mul(drowned.oneMinus()).toVar(), fresh = smoothstep(0.5, 0.58, wide.r.mul(0.62).add(slow2.x.mul(0.5)).add(mid.r.mul(0.22)).add(high.mul(-0.16)).add(0.1)).mul(steepIce).toVar();
+      dense.assign(clamp(dense.mul(mix(float(1), float(0.72), steepIce)).add(fresh.mul(high.mul(-0.55).add(0.68))).add(open.oneMinus().mul(steepIce).mul(0.7)), 0, 1));
+      tone.assign(mix(uLight, uDeep, dense)); G.mulAssign(polish.mul(0.85).oneMinus()); tone.mulAssign(vec3(1).sub(crack.mul(mix(vec3(0.6, 0.36, 0.22), vec3(0), wet))));
+      // Waves and tide keep the foot of a wall wet: darker, smoother and bluer, up to an uneven line.
+      const soaked = smoothstep(1.35, 0.55, P.y.add(mid.r.sub(0.5).mul(1.1)).add(high.sub(0.5).mul(0.4))).mul(steepIce).mul(mine('tide', 'float')).toVar(); tone.mulAssign(mix(vec3(1), vec3(0.34, 0.54, 0.64), soaked));
       // Looking into it: old fractures stand in the ice as bright planes, bubbles hang in strings, and the deeper the light has gone the bluer it comes back.
       const bent = refract(V.negate(), normalize(N.add(G.mul(0.3))), 0.763).toVar(); bent.divAssign(max(0.4, dot(bent, N).negate()));
       const veined = smoothstep(0.38, 0.6, mid.r.mul(0.55).add(wide.r.mul(0.5))).mul(mix(1, 0.75, wet)).add(0.12).toVar(), shine = float(0).toVar(), left = float(1).toVar(), scale = size.mul(0.36).toVar(), ix = Px.mul(scale).toVar(), iy = Py.mul(scale).toVar(), seen = mine('clear', 'float').mul(lite.oneMinus()).mul(smoothstep(20, 55, far).oneMinus()).toVar(), into = bent.div(size).mul(min(1, seen.add(0.2))).toVar();
@@ -145,7 +152,7 @@ function iceSkin(fixed: boolean, sea: boolean): Skin {
       tone.assign(mix(tone, tone.mul(sea ? vec3(0.3, 0.42, 0.46) : vec3(0.55, 0.68, 0.74)), polish));
       const dirt = smoothstep(0.5, 0.68, slim).mul(smoothstep(0.7, 0.84, slim).oneMinus()).mul(smoothstep(0.5, 0.7, layer.add(mid.r.mul(0.25)))).mul(look.w).mul(near.mul(0.55).add(0.45)).mul(drowned.oneMinus());
       tone.assign(mix(tone, tone.mul(vec3(0.42, 0.4, 0.38)).add(vec3(0.012, 0.01, 0.007)), dirt.mul(0.8)));
-      color.assign(tone); lean.assign(G.mul(mix(0.55, 0.42, wet))); rough.assign(mix(mix(mix(0.42, 0.78, mid.r.mul(0.6)), mix(0.1, 0.34, mid.r), wet), mid.r.mul(0.1).add(0.09), polish));
+      color.assign(tone); lean.assign(G.mul(mix(0.78, 0.42, wet))); rough.assign(mix(mix(mix(mix(0.42, 0.78, mid.r.mul(0.6)), mix(0.1, 0.34, mid.r), wet), 0.3, fresh.mul(0.7)), mid.r.mul(0.1).add(0.09), polish)); rough.assign(mix(rough, 0.16, soaked));
       If(near.greaterThan(0.4).and(tiny.lessThan(0.5)), () => { const { g } = read(grain, P.mul(0.9), Px.mul(0.9), Py.mul(0.9), vec2(1, 0)); lean.addAssign(g.mul(near.sub(0.4)).mul(mix(0.55, 0.06, wet)).mul(polish.mul(0.9).oneMinus())); });
     });
     If(snowy.greaterThan(0.03), () => {
@@ -209,7 +216,7 @@ export function iceMaterial(noise: Texture, look: IceLook = {}, photos?: Record<
   const m = new Ice({ roughness: 1, metalness: 0 }), { cups } = reliefs(), { own = false, sea = false } = look; m.shadowSide = DoubleSide; m.still = !own;
   return m.wear(ICE_SKINS[+own]![+sea]!, {
     noise, cups, drift: photos?.snow.normal ?? cups, grain: photos?.['sea-ice'].normal ?? cups, deep: new Color(look.deep ?? 0x3d86ac), light: new Color(look.light ?? 0xd6e6ed),
-    look: new Vector4(look.snow ?? 1, look.glow ?? 0.02, look.wet ?? 0, look.dust ?? 0.3), size: 1 / (look.size ?? 1), clear: look.clear ?? 0.6,
+    look: new Vector4(look.snow ?? 1, look.glow ?? 0.02, look.wet ?? 0, look.dust ?? 0.3), size: 1 / (look.size ?? 1), clear: look.clear ?? 0.6, tide: look.tide ?? 0,
   });
 }
 
