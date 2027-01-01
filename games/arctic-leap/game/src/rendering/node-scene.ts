@@ -3,6 +3,7 @@
  * Import it as a type only, and load it with `import()`: a static import would hold up the title page.
  */
 export { NodeEnvironment } from './node-environment';
+export { northernLights } from './game-sky';
 export { NodeOcean } from './ocean-node';
 export { NodePresentation } from './node-presentation';
 export { BearCoat } from './bear-coat';

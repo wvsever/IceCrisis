@@ -8,7 +8,6 @@ import {
 import type { Course, FloePose } from '../simulation/course';
 import type { Vec3 } from '../simulation/math';
 import type { GameState } from '../simulation/simulation';
-import { auroraSoftNode } from './aurora-node';
 import { DAYLIGHT, type LightProfile, type Radiance } from './light';
 import { horizonNode } from './horizon-node';
 import { floeDistanceNode } from './floe-distance-node';
@@ -110,8 +109,6 @@ export class NodeOcean {
   /** Null only where nothing can compute, as in a test. */
   private readonly interactive: WaterCompute | null;
   private readonly time = uniform(0);
-  /** Time of the northern lights that the water reflects. */
-  private readonly auroraTime = uniform(0);
   /** Place of every floe, with the cosine and sine of its turn. */
   readonly floes: readonly Vector4[];
   private readonly swimmer = uniform(new Vector4());
@@ -131,7 +128,9 @@ export class NodeOcean {
   private offscreen = 0;
   private readonly frustumCorner = new Vector3();
 
-  constructor(course: Course, private readonly quality: Quality, geometry: BufferGeometry, light: LightProfile = DAYLIGHT, compute?: NativeCompute) {
+  constructor(course: Course, private readonly quality: Quality, geometry: BufferGeometry, light: LightProfile = DAYLIGHT, compute?: NativeCompute,
+    /** Northern lights in a direction, for the water to mirror. */
+    northern: ((direction: Node<'vec3'>) => Node<'vec3'>) | null = null) {
     this.interactive = compute ? new WaterCompute(compute, course) : null;
     this.floes = course.floes.map(() => new Vector4());
     this.mirror = quality.mirror ? new RenderTarget(1, 1, {
@@ -150,7 +149,7 @@ export class NodeOcean {
       return height.add(moved.div(moved.abs().mul(9).add(1)).mul(smoothstep(2.5, 5, out).oneMinus()));
     };
     material.positionNode = positionGeometry.add(vec3(0, stirred(oceanSurfaceHeightNode(base.xz, this.time, modelPosition.xz)), 0));
-    const water = this.water(course, light).toVar();
+    const water = this.water(course, light, northern).toVar();
     material.colorNode = water.rgb;
     // The WebGL game mixes picture colours, here light is mixed before the film curve, where bright ice below the water weighs far more.
     material.opacityNode = water.a.oneMinus().pow(2).oneMinus();
@@ -159,8 +158,8 @@ export class NodeOcean {
     this.patches = new Patches(geometry, ...quality.ocean);
   }
 
-  private water(course: Course, light: LightProfile) {
-    const { sun, night } = light, SUN = vec3(sun.direction.x, sun.direction.y, sun.direction.z), fine = this.mirror !== null, { time, auroraTime } = this;
+  private water(course: Course, light: LightProfile, northern: ((direction: Node<'vec3'>) => Node<'vec3'>) | null) {
+    const { sun, night } = light, SUN = vec3(sun.direction.x, sun.direction.y, sun.direction.z), fine = this.mirror !== null, { time } = this;
     // The colours of the palette under the light of this time of day.
     const lit = waterLight(light), own = (c: Radiance) => vec3(c[0] * lit.body[0], c[1] * lit.body[1], c[2] * lit.body[2]);
     /** 0 with a sun in the sky, towards 1 under a closed one. Its light is the same from all sides, so what is left are broad, faint reflections. */
@@ -214,7 +213,7 @@ export class NodeOcean {
       // A ray that a wave turns below the horizon meets another wave. A sharp fold here would show as flat patches with hard edges.
       const reflected = skyColor(normalize(vec3(bounce.x, bounce.y.mul(bounce.y).add(gust.mul(0.034).add(0.008)).sqrt(), bounce.z)).toVar()).toVar();
       // The curtains keep their shape on the water only if most of the waves are left out.
-      if (night) reflected.addAssign(auroraSoftNode(normalize(reflect(view.negate(), normalize(vec3(slope.x.mul(-0.14), 1, slope.y.mul(-0.14))))), auroraTime, night.aurora));
+      if (northern) reflected.addAssign(northern(normalize(reflect(view.negate(), normalize(vec3(slope.x.mul(-0.14), 1, slope.y.mul(-0.14))))) as Node<'vec3'>));
       const mirror = this.mirror;
       if (mirror) If(this.mirrorValid.greaterThan(0.5), () => {
         const q = this.mirrorMatrix.mul(vec4(p.x, 0, p.y, 1)).toVar();
@@ -363,8 +362,6 @@ export class NodeOcean {
     this.swimmer.value.set(at.x, at.z, yaw, afloat);
   }
 
-  /** Moves the northern lights on the water. The caller stops them for players who asked for less motion. */
-  moveAurora(time: number) { this.auroraTime.value = time; }
 
   /** Call when the water and the camera have their places for this picture. */
   look(camera: PerspectiveCamera) { this.patches.look(camera, this.mesh.position); }

@@ -55,9 +55,3 @@ export const auroraNode = (direction: Vec3, time: Float, light: number, steps: n
   });
   return sum;
 })();
-
-/** One wide, even step without rays, as rough water shows them. */
-export const auroraSoftNode = (direction: Vec3, time: Float, light: number) => Fn(() => {
-  const d = direction.toVar();
-  return vec3(0.12, 0.95, 0.45).mul(curtain(d.xz.div(d.y.add(0.10)).mul(1.15), float(1), time).x).mul(smoothstep(0.02, 0.09, d.y)).mul(0.32 * light);
-})();
