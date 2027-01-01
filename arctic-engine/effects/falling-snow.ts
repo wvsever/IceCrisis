@@ -5,12 +5,12 @@
 import { Group, MathUtils, Vector3, Vector4 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, exp, float, Fn, hash, If, instanceIndex, instancedArray, length, max, mix, mod, select, sin, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
-import { flecks, type Flecks } from './flecks.ts';
+import { flecks, type Flecks, type Reveals } from './flecks.ts';
 import { dusted, type Float, type Snowfield, type Vec2, type Vec3, type Vec4 } from './snowfield.ts';
 
 /** A lamp that lights the flakes near it: where it hangs, where it shines to, how strong, and the cosines between which its beam ends. */
 export interface Lamp { at: Vector3; way: Vector3; power: number; /** Cosine where its beam begins and where it is full. */ from: number; to: number; colour?: readonly [number, number, number] }
-export interface FallOptions { count?: number; /** How many without WebGPU. */ fewer?: number; /** Share of a flake's place that far air hides. */ haze(at: Vec3): Float; lamps?: readonly Lamp[] }
+export interface FallOptions { count?: number; /** How many without WebGPU. */ fewer?: number; /** Share of a flake's place that far air hides. */ haze(at: Vec3): Float; lamps?: readonly Lamp[]; /** Where the snow is laid over the finished scene: see `Picture.reveals`. */ reveals?: Reveals }
 /** Metres of the two boxes that go along with the camera: width and height. Close flakes are single, far ones only make the air thick. */
 const NEAR = [26, 11], FAR = [84, 30] as const, /** Share in the near one. */ SHARE = 0.42;
 
@@ -19,7 +19,7 @@ export class FallingSnow {
   private readonly eye = uniform(new Vector3()); private readonly dt = uniform(0); private readonly time = uniform(0); private readonly blows = uniform(new Vector3());
   private readonly mover = uniform(new Vector3(0, -99, 0)); private readonly goes = uniform(new Vector3()); private readonly begins = uniform(1); private readonly lamps: readonly Lamp[]; private readonly lit: Vector4[];
 
-  constructor(renderer: WebGPURenderer, field: Snowfield, { count = 30_000, fewer = 7000, haze, lamps = [] }: FallOptions) {
+  constructor(renderer: WebGPURenderer, field: Snowfield, { count = 30_000, fewer = 7000, haze, lamps = [], reveals = null }: FallOptions) {
     const native = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true, many = this.count = native ? count : fewer, { eye, dt, time, blows, mover, goes } = this;
     /** Place and size; speed and chance. */
     const A = instancedArray(many, 'vec4'), B = instancedArray(many, 'vec4'), near = (n: Node1) => float(n).lessThan(many * SHARE);
@@ -59,7 +59,7 @@ export class FallingSnow {
         colour.assign(field.shown(light as unknown as Vec3));
       });
       return { at, run: b.xyz.mul(0.014) as unknown as Vec3, wide: mix(float(0.016), float(0.05), b.w.mul(b.w)).mul(select(close, 1, 1.5)) as unknown as Float, colour: colour as unknown as Vec3, alpha: alpha as unknown as Float };
-    });
+    }, reveals);
     this.root.add(this.mesh);
   }
   /** `wind`: where it blows to, one long, and metres a second. `mover`: something large and its speed. Call it before the picture. */

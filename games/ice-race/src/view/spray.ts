@@ -24,7 +24,7 @@ export class Spray extends EngineSpray {
   constructor() {
     super({
       wind: WIND, time: SEA_TIME, torn: SLOPES, lit: litDrop, shade: SHADE, shown: (light) => shownOf(light).mul(NOW.air) as Node<'vec3'>,
-      waves: (p) => (swell(p, float(9)) as unknown as Node<'vec3'>).x as Node<'float'>, behind: () => this.renderer && pictureOf(this.renderer)?.before(),
+      waves: (p) => (swell(p, float(9)) as unknown as Node<'vec3'>).x as Node<'float'>, behind: () => this.renderer && pictureOf(this.renderer)?.before(), reveals: (ahead) => { const p = this.renderer && pictureOf(this.renderer); return p?.over ? p.reveals(ahead) : null; },
     });
     // A course on land has no water that could take the drops, and between banks an open sea reaches only so far.
     this.open = (x, z) => { const c = this.course; return c?.rules ? -1 : c?.sea ? c.open?.(x, z) ?? 1 : 0; };

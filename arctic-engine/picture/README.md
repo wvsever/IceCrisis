@@ -22,7 +22,7 @@ drawScene(graphics.renderer, scene, camera); // with the last pass if this rende
 
 ## What is laid over the scene
 
-Snow in the air is soft and thin. Drawn with the four samples of the scene it cost 12.5 ms of a storm on the laptop below, and with one sample 0.5. So with the setting `over`, `draw` takes things (`How.over`) that come after the scene into a picture of their own with one sample; the last pass lays that over the scene before it develops both. Such a material asks `Picture.reveals` whether it stands before the scene, and must not be thinner than about two points of the picture. `?debug&over=0` draws them in the scene again.
+Snow in the air is soft and thin, and so are the drops of a boat's spray. Drawn with the four samples of the scene it cost 12.5 ms of a storm on the laptop below, and with one sample 0.5. So with the setting `over`, `draw` takes things (`How.over`) that come after the scene into a picture of their own with one sample; the last pass lays that over the scene before it develops both. Such a material asks `Picture.reveals` whether it stands before the scene, and must not be thinner than about 1.5 to 2 points of the picture. `?debug&over=0` draws them in the scene again.
 
 ## What it costs
 

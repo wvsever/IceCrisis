@@ -29,6 +29,7 @@ export interface SprayWorld extends DropWorld {
   /** Noise that tears the sheets apart. */ torn: Texture;
   /** Height of waves that are not among the trains of the sea, as those of falling ice. */ waves?(p: Node<'vec2'>): Float;
   /** How many metres before the camera the next solid thing behind this point is, where the picture knows it. */ behind?(): Float | null | undefined;
+  /** Where the spray is laid over the finished scene: 1 where it is nearer than what stands there, else 0, by its distance along the way the camera looks. Null where it is drawn in the scene. */ reveals?(ahead: Float): Float | null | undefined;
 }
 /** A map of the shadows of what stands still, and what takes a place in the world into it. */
 export interface Shadows { map: DepthTexture; /** The place comes out as 0 to 1 in x, and 0 to `high` in y. */ matrix: Matrix4; high: number }
@@ -129,8 +130,9 @@ export class Drops implements Releasable {
         const at = p.xyz.add(v.xyz.mul(this.rest)).toVar(), way = at.sub(cameraPosition).toVar(), far = length(way).toVar(), ahead = way.div(far).toVar(), first = what.equal(broad ? SHEET : CRUMB).toVar();
         // Drawn out along its flight as the camera sees it, which moves too, as in a short exposure.
         const seenMove = v.xyz.sub(this.eyeMoves.mul(0.5)).toVar(), flight = seenMove.sub(ahead.mul(seenMove.dot(ahead))).toVar(), pace = length(flight).toVar(), on = select(pace.greaterThan(0.05), flight.div(max(pace, 0.001)), vec3(0.001, 1, 0)).toVar(), side = normalize(cross(ahead, on)).toVar();
-        const point = far.mul(1.1).div((cameraProjectionMatrix as unknown as { element(n: number): Node<'vec4'> }).element(1).y.mul(viewportSize.y)), size = v.w.mul(0.5).toVar(), across = max(size, point).toVar(), left = p.w.div(k.y).clamp(0, 1).toVar();
+        const point = far.mul(world.reveals?.(float(1)) ? 1.5 : 1.1).div((cameraProjectionMatrix as unknown as { element(n: number): Node<'vec4'> }).element(1).y.mul(viewportSize.y)), size = v.w.mul(0.5).toVar(), across = max(size, point).toVar(), left = p.w.div(k.y).clamp(0, 1).toVar();
         const long = broad ? select(first, across.mul(1.5).add(pace.mul(0.018)), across) : select(first, across, across.add(pace.mul(0.011)));
+        // With one sample for each point it has to be a little wider, or it would come and go.
         // Thinner than a point it becomes fainter, not wider. A drop close by is clear water and no white grain, and what is right before the eye is left out.
         const much = broad ? select(first, smoothstep(0, 0.6, left).mul(0.6), smoothstep(0, 0.75, left).mul(smoothstep(0.8, 1, left).oneMinus()).mul(0.2)) : smoothstep(0, 0.3, left).mul(0.85);
         const seen = much.mul(size.div(across)).mul(smoothstep(broad ? 3 : 2, broad ? 9 : 6.5, far)).mul(broad ? 1 : select(first, 1, smoothstep(2, 9, across.div(point)).mul(0.65).oneMinus())).toVar();
@@ -156,7 +158,7 @@ export class Drops implements Releasable {
         const behind = broad ? world.behind?.() : null; if (behind) alpha.mulAssign(smoothstep(0, foot.y.mul(1.2), behind.add(positionView.z)));
         // It comes out of the water without a line.
         const soft = smoothstep(0, foot.y, positionWorld.y.sub(foot.x)), light = vec3(...world.shade).add(sunny.mul(sun)).mul(thin.mul(0.35).add(look.z.mul(0.4)).add(0.65));
-        return vec4(world.shown(light as unknown as Vec3), alpha.mul(look.x).mul(soft));
+        const front = world.reveals?.(positionView.z.negate() as Float), much = alpha.mul(look.x).mul(soft); return vec4(world.shown(light as unknown as Vec3), front ? much.mul(front) : much);
       })();
       const g = new InstancedBufferGeometry(); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3)); g.instanceCount = 0; m.side = DoubleSide;
       const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.userData.mirrored = false; mesh.userData.moves = true; return mesh;
