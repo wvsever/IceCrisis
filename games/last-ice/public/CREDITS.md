@@ -1,5 +1,5 @@
 # Photographed materials, skies and props
-All of these are released under CC0 1.0 (no rights reserved). They were made smaller for this game: pictures 1024 or 2048 pixels in WebP, props simplified with pictures of 512 pixels.
+All photographs, skies and props are released under CC0 1.0 (no rights reserved). They were made smaller for this game: pictures 1024 or 2048 pixels in WebP, props simplified with pictures of 512 pixels.
 
 | Here | Original |
 |---|---|
@@ -46,3 +46,10 @@ All of these are released under CC0 1.0 (no rights reserved). They were made sma
 | `props/clipboard` | [clipboard](https://polyhaven.com/a/clipboard), Poly Haven |
 | `props/fire-alarm` | [fire_alarm](https://polyhaven.com/a/fire_alarm), Poly Haven |
 | `props/tool-cart` | [tool_cart](https://polyhaven.com/a/tool_cart), Poly Haven |
+
+## Ice made for this game
+Original work of this repository, without outside pictures or models. The tool writes the same file again.
+
+| Here | SHA-256 | What | Tool |
+|---|---|---|---|
+| `ice/glacier-front` | `fe4430db8caaf229c9b0c73ce8cdb3ba4814a7aca183cd5b1305d6839bda7054` | The broken front of the glacier around the shore | [game_front.py](../../../arctic-factory/producer/af_producer/game_front.py) |

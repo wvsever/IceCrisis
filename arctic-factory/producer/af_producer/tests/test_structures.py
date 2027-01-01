@@ -103,6 +103,39 @@ class SpruceTest(unittest.TestCase):
 
 
 class OfficeTest(unittest.TestCase):
+    def test_solar_module_grid_survives_intermediate_lod(self):
+        from af_producer.structures import landmark
+        long = landmark.GABLE + .1 + landmark.HALF + .12
+        n, rows = landmark.SOLAR_COLUMNS, landmark.SOLAR_ROWS
+        w, h = (long - .5) / n, landmark.SOLAR_MODULE_LENGTH
+        counts = []
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "solar-modules")
+            landmark._solar_modules(k, long, 1)
+            counts.append(sum(len(c[6]) for c in k.chunks))
+            solar = [c for c in k.chunks if c[4][0] == INDEX["solar"]]
+            self.assertEqual(len(solar), n * rows if detail < 2 else 1)
+            for i, chunk in enumerate(solar):
+                points, normals = chunk[:2]
+                self.assertTrue(np.all(np.isfinite(points)))
+                self.assertTrue(np.all(normals[:, 1] > .99))
+                if detail < 2:
+                    r, c = divmod(i, n)
+                    x0, z0 = -long / 2 + .25 + c * w, .12 + r * h
+                    self.assertGreater(float(points[:, 0].min()), x0)
+                    self.assertLess(float(points[:, 0].max()), x0 + w)
+                    self.assertGreater(float(points[:, 2].min()), z0)
+                    self.assertLess(float(points[:, 2].max()), z0 + h)
+            steel = [c for c in k.chunks if c[4][0] == INDEX["painted-steel"]]
+            if detail < 2:
+                self.assertTrue(steel)
+                self.assertLess(max(float(c[0][:, 1].max()) for c in steel),
+                                min(float(c[0][:, 1].min()) for c in solar))
+            else:
+                self.assertFalse(steel)
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
     def test_roof_trim_and_downpipe_geometry(self):
         from af_producer.structures import landmark
         counts = []
