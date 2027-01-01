@@ -2,11 +2,12 @@
 
 blender -b --factory-startup -P blender_scene.py -- --package PACKAGE --out DIR
     [--quality preview|inspection|full] [--cameras a,b] [--profiles a,b] [--cases camera:profile,...]
-    [--size 1280x720] [--samples N] [--threads N] [--seed 1] [--clay] [--save-blend FILE]
+    [--size 1280x720] [--samples N] [--threads N] [--seed 1] [--clay] [--meter] [--save-blend FILE]
 
 It reads the same package as the WebGPU viewer: the same geometry, maps, cameras and light, in the same units and with the same
 exposure. Every file is compared with the hash in its descriptor first. Geometry is always the finest level. The sun and sky are
 physical (lux and EV100, pre-exposed), so a picture can be laid beside that of `runtime/capture.mjs`.
+With --meter the camera measures the light first and adjusts as a photographer would, for pictures that are looked at, not compared.
 DIR gets one PNG per case and `renders.json` with settings, measured times, peak memory and hashes.
 """
 from __future__ import annotations
@@ -17,6 +18,7 @@ import json
 import math
 import resource
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -28,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "producer"), str(ROOT / "contracts")]
 from af_contracts.canonical import content_sha256  # noqa: E402
 from af_producer import blender_scene_materials as materials  # noqa: E402
+from af_producer.scene_light import stops  # noqa: E402
 from af_producer.glb import read_glb  # noqa: E402
 
 # Samples are an upper limit: adaptive sampling stops where the noise is below the threshold.
@@ -179,6 +182,28 @@ def set_cycles(quality, a):
     scene.view_settings.exposure, scene.view_settings.gamma = 0, 1
 
 
+def metered():
+    """Stops by which to brighten or darken this view: a small raw picture, weighed to its middle, moved part of the way to middle
+    grey. Dusk stays darker than noon, and snow stays bright."""
+    render, scene = bpy.context.scene.render, bpy.context.scene
+    kept = render.resolution_x, render.resolution_y, render.filepath, render.image_settings.file_format, render.image_settings.color_depth, scene.cycles.samples
+    with tempfile.TemporaryDirectory() as folder:
+        render.resolution_x, render.resolution_y, scene.cycles.samples = 160, max(1, round(160 * kept[1] / kept[0])), 16
+        render.image_settings.file_format, render.image_settings.color_depth = "OPEN_EXR", "32"
+        render.filepath = str(Path(folder) / "meter.exr")
+        try:
+            bpy.ops.render.render(write_still=True)
+            image = bpy.data.images.load(render.filepath)
+            (width, height), values = image.size, np.empty(len(image.pixels), np.float32)
+            image.pixels.foreach_get(values)
+            bpy.data.images.remove(image)
+        finally:
+            render.resolution_x, render.resolution_y, render.filepath, render.image_settings.file_format, render.image_settings.color_depth, scene.cycles.samples = kept
+    light = np.maximum(values.reshape(height, width, -1)[..., :3] @ np.float32((0.2126, 0.7152, 0.0722)), 1e-4)
+    y, x = np.meshgrid(np.linspace(-1, 1, height), np.linspace(-1, 1, width), indexing="ij")
+    return stops(float(np.average(np.log2(light), weights=np.exp(-2 * (x * x + y * y)))), float(np.log2(np.percentile(light, 97))))
+
+
 def size_of(text):
     width, height = (int(v) for v in text.split("x"))
     return width, height
@@ -191,6 +216,7 @@ def main(argv):
     ap.add_argument("--cameras"); ap.add_argument("--profiles"); ap.add_argument("--cases")
     ap.add_argument("--size", type=size_of); ap.add_argument("--samples", type=int); ap.add_argument("--threads", type=int, default=0)
     ap.add_argument("--seed", type=int, default=1); ap.add_argument("--clay", action="store_true"); ap.add_argument("--save-blend", type=Path)
+    ap.add_argument("--meter", action="store_true")
     a = ap.parse_args(argv)
     start = time.perf_counter()
     package = Package(a.package)
@@ -221,6 +247,9 @@ def main(argv):
         path = a.out / f"{camera}--{profile}.png"
         scene.render.filepath = str(path)
         begin = time.perf_counter()
+        scene.view_settings.exposure = 0
+        if a.meter:
+            light["meteredStops"] = scene.view_settings.exposure = metered()
         bpy.ops.render.render(write_still=True)
         seconds = round(time.perf_counter() - begin, 2)
         report["cases"].append({"caseId": f"{camera}--{profile}", "seconds": seconds, "light": light, "image": path.name,
