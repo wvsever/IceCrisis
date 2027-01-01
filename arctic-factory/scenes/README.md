@@ -11,6 +11,7 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 | layout.schema.json | Structure of a layout. Unknown keys are refused. |
 | af_scenes/ | Validation, composition and clearance check. Standard library only, except `check`, which needs NumPy |
 | build_landscape.py | Checkout to runtime package in one command |
+| review_landscape.py | Builds what changed, draws it in both renderers and compares it with an earlier run |
 | tests/ | Unit tests on the fixture profile |
 
 ## Commands
@@ -18,14 +19,41 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 Run from this directory. The canonical interpreter is the Python bundled with Blender 4.5.14 (`4.5/python/bin/python3.11`). `build_landscape.py` compares the interpreter's place and the SHA-256 of its executable and NumPy core with that release; the same version numbers from another build are reported as not canonical. Exit status is 0 for success, 1 for invalid input or a failed check, 2 for wrong usage.
 
 ```sh
-python build_landscape.py --out DIR [--scene AF-LANDSCAPE-002] [--profile fixture|full] [--allow-dirty]
+python build_landscape.py --out DIR [--scene AF-LANDSCAPE-002] [--profile fixture|full] [--allow-dirty] [--small] [--cache DIR | --no-cache] [--jobs N]
 python -m unittest discover -t . -s tests
 python -m af_scenes validate AF-LANDSCAPE-001.layout.json
 python -m af_scenes compose --layout F --built DIR --materials DIR [--surfaces DIR] --commit SHA --store DIR [--profile fixture|full] [--registry FILE] [--dirty]
 python -m af_scenes check --scene STORE/AF-LANDSCAPE-001/REVISION/descriptor.json --layout F --built DIR
 ```
 
-`build_landscape.py` also needs `node`. It writes `built/`, `materials/`, `store/`, `registry.json`, `package/` and `build-report.json` with measured time per stage. It refuses a worktree with changes in arctic-factory/ unless `--allow-dirty` is given; the report and every descriptor then say so. The packaging step resolves the scene first and refuses any closure member that is revoked in `contracts/registry.json`.
+`build_landscape.py` also needs `node`. `--small` also makes `package-small/`, the [form for games to load](../runtime/README.md); use `package/` for everything else. It writes `built/`, `materials/`, `store/`, `registry.json`, `package/` and `build-report.json` with measured time per stage. It refuses a worktree with changes in arctic-factory/ unless `--allow-dirty` is given; the report and every descriptor then say so. The packaging step resolves the scene first and refuses any closure member that is revoked in `contracts/registry.json`.
+
+[`../setup_cloud.sh`](../setup_cloud.sh) installs that interpreter, the whole of Blender and the npm packages on CPU-only Linux, such as a Claude Code Cloud container, and names the interpreter `$AF_BLENDER_PYTHON`.
+
+### Side by side, and only what changed
+
+The land, the structures and both texture sets are made at the same time, as many processes as there are CPUs; with less than 7 GB of free memory, or `--jobs 1`, one after the other. Every finished step is kept in a cache: `--cache DIR`, else `AF_CACHE`, else `~/.cache/arctic-factory`, at most `AF_CACHE_GB` (10) large.
+
+- **What is a step:** the terrain fields, each of terrain, glacier and sea ice, every single structure part, each texture set, and the whole landscape at one commit.
+- **When it is made again:** when the source of a Factory module it can reach has changed, a data file such a module names, its arguments, or the interpreter, NumPy, zlib or processor features. Nothing needs to be cleared by hand.
+- **What the cache cannot see:** a module imported under a computed name, a data file whose path is not written as a string in the code, and anything read from the network. Name such a file in the code, or a directory below `sources/`.
+- **After a stop or a failure:** run the same command with a new `--out`. Finished steps are not made again.
+- **Proof of reproducibility:** build with `--no-cache`. The CI does.
+
+`build-report.json` says per stage whether it came from the cache. Revisions contain the commit, so a new commit composes, checks and packages again, in about ten seconds.
+
+### Look, correct, look again
+
+```sh
+source ~/.local/share/arctic-factory/env.sh                          # written by setup_cloud.sh
+$AF_BLENDER_PYTHON review_landscape.py --out /tmp/look-1
+# change something
+$AF_BLENDER_PYTHON review_landscape.py --out /tmp/look-2 --before /tmp/look-1 --allow-dirty
+```
+
+`review_landscape.py` builds through the same cache, draws each `--cases camera:light,...` with Cycles and in the software WebGPU viewer, from one camera and in one size, and writes `sheet.png`: before, after, and the difference four times as strong. A picture comes from the cache when its package, renderer, camera, light and settings are the same as before; a new commit alone draws nothing again. `--package` photographs an existing package. Each picture keeps the receipt of its renderer, and `review.json` holds the measured differences, times and hashes of the inputs. The pictures are small by default (640x360, 24 samples): enough to see a change, too coarse to judge the finest detail.
+
+The sheet also marks places that may be wrong: no detail in the light or the dark, nothing to see close to the camera, and a pattern that comes back at a fixed distance. These are simple measures of brightness ([compare.mjs](../runtime/compare.mjs)). Calm water counts as flat, a fence as a pattern, and a fault without such a sign is not found. Somebody has to look at the picture.
 
 ## How a scene is composed
 

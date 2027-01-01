@@ -23,7 +23,10 @@ Run these from `producer/`. The build needs only NumPy and refuses an `--out` in
 | `lod.py` | `GridLod`: adaptive levels with locked borders; exact vertex-to-surface error |
 | `shore.py` | Refined foreshore near the landings, worn boulders |
 | `mesh.py`, `glb.py` | `Mesh`, `write_glb`, `read_glb`, `validate` |
-| `build.py` | `build(profile, seed, out, assets)`, metadata, anchors, timings |
+| `build.py` | `build(profile, seed, out, assets)`: the three assets side by side, each from the cache if nothing changed, timings |
+| `asset_terrain.py`, `asset_glacier.py`, `asset_seaice.py` | Meshes, levels and metadata of one asset each |
+| `emit.py` | What they share: writing GLB and JSON, clocks, work in forked processes |
+| `cache.py` | Content-addressed store of finished steps; used when `AF_CACHE` names a directory, as [`build_landscape.py`](../scenes/README.md#side-by-side-and-only-what-changed) does |
 
 For PRG-11 streaming experiments, pass `--split-terrain-tiles` to the build command, using a fresh output directory. Terrain exports one GLB per tile and LOD (144 tiles × 3 levels = 432 files), with the same positions, indices, normals, masks and measured errors as the bundled export. The composer records each node's actual file path and creates a new content-addressed asset revision with the layout in producer provenance. Blender inspection, clearance checks and the provisional runtime package builder recognize both layouts. The default bundled export is unchanged; glacier and sea ice remain bundled. The runtime still loads eagerly until its streaming landscape adapter is activated. No old asset revisions are replaced.
 
@@ -76,6 +79,7 @@ python -m unittest af_producer.tests.test_structures af_producer.tests.test_item
 python -m af_producer.structures.items [--use racing] [--family boulder] [--families]
 python ../scenes/preview_structures.py --out DIR --part trawler [--views front34,near] [--light golden-hour]
 python ../scenes/preview_structures.py --out DIR --part AF-COURSE-001 --together 8
+blender -b --python-exit-code 1 -P af_producer/structures/blender_parts.py -- --help   # path-traced pictures of single parts
 ```
 
 | Module | Role |
@@ -88,6 +92,8 @@ python ../scenes/preview_structures.py --out DIR --part AF-COURSE-001 --together
 | `structures/landmark.py`, `landmark_green.py` | The head office with its cellar garage, car park, chargers and fence; hedges, spruces and beech |
 | `structures/items.json`, `items.py` | The items made from families, and the command that lists them |
 | `structures/families.py` | `@family`: one generator for a kind of object, with its options, and the paint colours |
+| `structures/spruce.py` | `spruce_tree`: trunk, whorls of boughs, needle shoots and the snow lying on them, for every spruce |
+| `structures/blender_parts.py` | Path-traces single parts, or the structures of a layout, with Blender on the CPU |
 | `structures/rocks.py`, `icework.py`, `plants.py`, `camp.py`, `course.py`, `ruins.py`, `station.py` | The families by theme |
 | `structures/shapes.py` | Broken rock and ice, and uneven tubes for arches and trunks |
 | `structures/build.py` | Levels of detail, baked occlusion, settled snow, measured errors, GLB and JSON |
@@ -112,13 +118,13 @@ python -m unittest af_producer.tests.test_materials
 blender -b --factory-startup -P af_producer/blender_materials_inspect.py -- --materials DIR --out RENDERS
 ```
 
-Run these from `producer/`. The generator needs only NumPy and writes `materials.json` plus `baseColor`, `normal`, `orm` and `height` PNGs in one folder per material. All maps are original procedural work.
+Run these from `producer/`. The generator needs only NumPy and writes `materials.json` plus `baseColor`, `normal`, `orm` and `height` PNGs in one folder per material. The rock derives from a CC0 scan in `../sources/scans`; everything else is computed.
 
 | Material | Tile | Full profile (1024 px) | Contents |
 | --- | --- | --- | --- |
-| af-rock | 12 m | 85 texels/m | Banded gneiss, jointed blocks, sparse lichen, iron staining |
-| af-snow | 8 m | 128 texels/m | Wind-packed snow, low sastrugi, patchy ripples |
-| af-sea-ice | 10 m | 102 texels/m | Frost patches, refrozen cracks, bubbles |
+| af-rock | 12 m | 85 texels/m | Fractured gneiss from a scanned cliff; computed bands, lichen and iron staining |
+| af-snow | 8 m | 128 texels/m | Wind-packed snow: soft lumps, crumbs, low carved noses, ripples |
+| af-sea-ice | 10 m | 102 texels/m | Glossy windows, rime, refrozen cracks with white fracture planes, bubbles |
 | af-glacial-ice | 12 m | 85 texels/m | Bubbly white and thin clear blue folia, melt scallops, dirt lines |
 
 The fixture profile is 128 px and leaves out detail that size cannot hold.
@@ -127,6 +133,6 @@ The fixture profile is 128 px and leaves out detail that size cannot hold.
 - **Height:** metres = value / 65535 × `heightMetres`. Normals are derived from the same field at true scale, so do not apply displacement and the normal map together.
 - **Scalars:** `scalarDocs` in `materials.json` explains every runtime value and says which are estimates.
 - **Repetition:** a raw tile repeats visibly over large areas. `macroVariation` holds the runtime recipe (a second rotated sample plus low-frequency tint) that breaks it up.
-- **Reproducibility:** the same seed and profile gave identical bytes under NumPy 2.5.3 and Blender's NumPy 1.26.4 on one x86-64 machine. Other zlib builds may compress the same pixels to different bytes.
+- **Reproducibility:** the same seed, profile and interpreter give identical bytes. Between NumPy 2.5.3 and Blender's 1.26.4 a few values in a hundred thousand of the rock maps differ by 1, so revisions come from Blender's Python only.
 
 Rock albedo, all roughness ranges and most scalars are artistic estimates. Citations for the rest are in `materials_data.py`.

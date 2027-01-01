@@ -10,7 +10,7 @@
     {"id": "glacier-ice", "maxErrorPixels": 3, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [600, 2000]},
     {"id": "floe", "maxErrorPixels": 1.5, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [60, 250]},
     {"id": "structure", "maxErrorPixels": 3, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [60, 250]},
-    {"id": "plant", "maxErrorPixels": 24, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [45, 160]}
+    {"id": "plant", "maxErrorPixels": 24, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [18, 110]}
   ],
   "tileSets": [
     {"assetId": "AF-TERRAIN-001", "idPrefix": "terrain", "lodPolicy": "landform"},

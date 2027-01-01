@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 import { files, launch, listen, options, seen, witness } from '../../../arctic-engine/e2e/browser.ts';
 
-const o = options({ gpu: true, backend: ['webgpu', 'webgl2'], build: 'text', light: ['day', 'golden', 'dusk', 'night'], only: 'text', whole: true, size: 'text' }), out = o.words[0] ?? 'test-results/check', backend = o.backend ?? 'webgpu', [width, height] = (o.size ?? '1280x720').split('x').map(Number);
+const o = options({ gpu: true, backend: ['webgpu', 'webgl2'], build: 'text', light: ['day', 'golden', 'dusk', 'night'], only: 'text', whole: true, size: 'text', far: 'text' }), out = o.words[0] ?? 'test-results/check', backend = o.backend ?? 'webgpu', [width, height] = (o.size ?? '1280x720').split('x').map(Number);
 mkdirSync(out, { recursive: true });
 const site = await files(o.build ?? 'dist'), browser = await launch(chromium, { gpu: o.gpu, backend }), page = await browser.newPage({ viewport: { width, height } }), errors = [];
 /** Name, and what happens before the picture. */
@@ -33,7 +33,7 @@ const VIEWS = {
 const picture = async (name) => { await page.evaluate(() => rage.settle()); await page.screenshot({ path: join(out, `${name}.png`), timeout: 180_000 }); };
 let bad = 0; const fail = (why) => { bad++; console.error(`WRONG  ${why}`); };
 try {
-  await witness(page); listen(page, (p) => errors.push(p)); await page.goto(`${site.url}/?debug&seed=1&backend=${backend}&still${o.gpu ? '' : '&far=512'}&light=${o.light ?? 'golden'}`);
+  await witness(page); listen(page, (p) => errors.push(p)); await page.goto(`${site.url}/?debug&seed=1&backend=${backend}&still${o.far ? `&far=${o.far}` : o.gpu ? '' : '&far=256'}&light=${o.light ?? 'golden'}`);
   await page.waitForFunction(() => window.rage?.graphics.ready || window.rage?.graphics.failure, null, { timeout: 600_000, polling: 500 });
   const opened = await page.evaluate(() => rage.graphics); if (opened.failure) throw new Error(opened.failure);
   console.log(`${opened.backend} on ${opened.gpu}`); if (opened.backend !== backend) fail(`drawn with ${opened.backend}`);

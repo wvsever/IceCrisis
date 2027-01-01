@@ -37,7 +37,7 @@ on:
         options: [both, webgpu, webgl2]
         default: both
       build_run:
-        description: Successful exact-head Game QA run ID (blank = auto incl. DEV cache, off = fresh)
+        description: Game QA run ID, blank = auto, off = fresh, staged-auto = exact REF DEV reuse
         type: string
         required: false
       ref_correlation:
@@ -113,18 +113,70 @@ jobs:
       artifact_id: ${{ steps.bundle.outputs.artifact-id }}
       cache_identity: ${{ steps.bind-build.outputs.cache_identity }}
     steps:
+      # Explicitly bounded PR evidence only when the dedicated experiment changes.
+      # Never substitute a legacy bear or widen the ordinary Frost REF route.
+      - name: Select dedicated Frost preview experiment
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          # The comparison response may truncate large PRs; an absent exact
+          # marker simply leaves the existing ordinary witness unchanged.
+          if changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" \
+              --jq '[.files[] | select(.filename == "games/arctic-leap/game/e2e/visual-capture-preview-comparison.ts" and .status != "removed")] | length')"; then
+            if [[ "$changed" == 1 ]]; then
+              printf 'REQUESTED_STAGE=DEV\nREQUESTED_SELECTION=%s\nREQUESTED_RUN=off\nPROFILE=comprehensive\nCATALOGUE_SLICE=engine:preview-batch\nBACKENDS=webgpu\nVPT_PREVIEW_PR=1\n' "$HEAD_SHA" >> "$GITHUB_ENV"
+              echo "::notice::Dedicated preview experiment changed: one exact-head Frost DEV WebGPU lane."
+            fi
+          fi
       - name: Validate selection before checkout
         shell: bash
         run: |
           set -euo pipefail
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
-          if [[ -n "$REF_CORRELATION" ]]; then
-            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main &&
-               "$REF_CORRELATION" =~ ^rf-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}:[0-9a-f]{32}$ &&
-               "$REQUESTED_STAGE" == DEV && "$PROFILE" == comprehensive &&
-               "$CATALOGUE_SLICE" == adult-dev-initial && "$BACKENDS" == both &&
-               "$REQUESTED_RUN" == off ]] || { echo "::error::Invalid REF correlation or capture scope"; exit 1; }
+          ref_policy() {
+            if [[ -n "$REF_CORRELATION" ]]; then
+              [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main &&
+                 "$REF_CORRELATION" =~ ^rf-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}:[0-9a-f]{32}$ &&
+                 "$REQUESTED_STAGE" == DEV && "$PROFILE" == comprehensive &&
+                 "$CATALOGUE_SLICE" == adult-dev-initial && "$BACKENDS" == both &&
+                 ( "$REQUESTED_RUN" == off || "$REQUESTED_RUN" == staged-auto ) ]] || return 1
+            elif [[ "$REQUESTED_RUN" == staged-auto ]]; then
+              return 1
+            fi
+            return 0
+          }
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Synthetic policy fixtures only: no dispatch or fake capture.
+            (
+              GITHUB_EVENT_NAME=workflow_dispatch
+              GITHUB_REF=refs/heads/main
+              REF_CORRELATION=rf-00000000-0000-4000-8000-000000000000:0123456789abcdef0123456789abcdef
+              REQUESTED_STAGE=DEV PROFILE=comprehensive CATALOGUE_SLICE=adult-dev-initial BACKENDS=both
+              REQUESTED_RUN=staged-auto
+              ref_policy
+              REQUESTED_RUN=off ref_policy
+              reject() {
+                if ref_policy; then echo "::error::Unexpected REF policy acceptance"; exit 1; fi
+              }
+              REQUESTED_RUN=auto reject
+              REQUESTED_RUN='' reject
+              REQUESTED_STAGE=TST reject
+              BACKENDS=webgpu reject
+              CATALOGUE_SLICE=all reject
+              PROFILE=targeted reject
+              GITHUB_REF=refs/heads/other reject
+              GITHUB_EVENT_NAME=push reject
+              REF_CORRELATION=invalid reject
+              REF_CORRELATION='' reject
+            )
+            echo "REF staged-auto policy fixtures passed."
           fi
+          ref_policy || { echo "::error::Invalid REF correlation, build policy or capture scope"; exit 1; }
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             [[ "$REQUESTED_REVISION" =~ ^[0-9a-f]{64}$ ]]
           fi
@@ -145,11 +197,15 @@ jobs:
               [[ -z "$REQUESTED_SELECTION" ]] || { echo "::error::Legacy does not accept a Factory selection commit"; exit 1; }
               ;;
             DEV|TST)
-              [[ ( "$GITHUB_EVENT_NAME" == workflow_dispatch || ( "$GITHUB_EVENT_NAME" == push && "$REQUESTED_STAGE" == DEV ) ) &&
+              [[ ( "$GITHUB_EVENT_NAME" == workflow_dispatch || ( "$GITHUB_EVENT_NAME" == push && "$REQUESTED_STAGE" == DEV ) ||
+                   ( "$GITHUB_EVENT_NAME" == pull_request && "${VPT_PREVIEW_PR:-}" == 1 &&
+                     "$REQUESTED_STAGE" == DEV && "$REQUESTED_SELECTION" == "$HEAD_SHA" &&
+                     "$PROFILE" == comprehensive && "$CATALOGUE_SLICE" == engine:preview-batch &&
+                     "$BACKENDS" == webgpu && "$REQUESTED_RUN" == off && -z "$REF_CORRELATION" ) ) &&
                  "$REQUESTED_SELECTION" =~ ^[0-9a-f]{40}$ ]] || {
                 echo "::error::Explicit immutable Factory selection commit required for DEV/TST"; exit 1;
               }
-              [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || {
+              [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off || "$REQUESTED_RUN" == staged-auto ]] || {
                 echo "::error::Legacy Game QA artifacts cannot satisfy DEV/TST"; exit 1;
               }
               ;;
@@ -314,8 +370,10 @@ jobs:
           if [[ "$PROFILE" == comprehensive ]]; then
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ||
                ( "$GITHUB_EVENT_NAME" == pull_request && "$CATALOGUE_SLICE" == engine ) ||
+               ( "$GITHUB_EVENT_NAME" == pull_request && "${VPT_PREVIEW_PR:-}" == 1 &&
+                 "$CATALOGUE_SLICE" == engine:preview-batch && "$stage" == DEV && "$BACKENDS" == webgpu ) ||
                ( "$GITHUB_EVENT_NAME" == push && "$CATALOGUE_SLICE" == adult-dev-initial ) ]]
-            [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || { echo "::error::Comprehensive diagnostic builds cannot reuse ordinary Game QA artifacts"; exit 1; }
+            [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off || "$REQUESTED_RUN" == staged-auto ]] || { echo "::error::Comprehensive diagnostic builds cannot reuse ordinary Game QA artifacts"; exit 1; }
             for file in playwright.visual-capture.config.mjs playwright.bear-anatomy.config.mjs playwright.visual-animation.config.mjs playwright.visual-capture-environment.config.mjs e2e/bear-anatomy-catalogue.vpt.ts e2e/visual-capture-animation.vpt.ts e2e/visual-capture-environment.vpt.ts; do
               test -f "games/arctic-leap/game/$file" || { echo "::error::Missing pinned catalogue entry: $file"; exit 1; }
             done
@@ -373,8 +431,11 @@ jobs:
               witness = game / "e2e/visual-capture.vpt.ts"
               batch = witness.is_file() and all(marker in witness.read_text() for marker in
                   ("VPT_CAMERA_BATCH", "camera-batch-comparison.json", "diagnosticCameraBatch: true"))
-              preview_batch = witness.is_file() and all(marker in witness.read_text() for marker in
-                  ("VPT_PREVIEW_BATCH", "preview-batch-comparison.json", "diagnosticPreviewBatch:true"))
+              preview_source = game / "e2e/visual-capture-preview-comparison.ts"
+              preview_batch = witness.is_file() and "VPT_PREVIEW_BATCH" in witness.read_text() and (
+                  all(marker in witness.read_text() for marker in ("preview-batch-comparison.json", "diagnosticPreviewBatch:true")) or
+                  (preview_source.is_file() and "compareDaylightPreviews" in witness.read_text() and
+                   all(marker in preview_source.read_text() for marker in ("preview-batch-comparison.json", "diagnosticPreviewBatch:true"))))
               registry_path = game / "e2e/visual-capture-environment-registry.json"
               registry = json.loads(registry_path.read_text()) if registry_path.is_file() else None
               if registry is not None:
@@ -837,7 +898,7 @@ jobs:
           cache-dependency-path: games/arctic-leap/game/package-lock.json
       - name: Identify exact DEV build cache inputs
         id: staged-identity
-        if: steps.plan.outputs.proceed == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.plan.outputs.stage == 'DEV' && inputs.build_run == '' && inputs.ref_correlation == ''
+        if: steps.plan.outputs.proceed == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.plan.outputs.stage == 'DEV' && ((inputs.build_run == '' && inputs.ref_correlation == '') || (inputs.build_run == 'staged-auto' && inputs.ref_correlation != ''))
         working-directory: games/arctic-leap/game
         shell: bash
         run: |

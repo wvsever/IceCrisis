@@ -1,6 +1,8 @@
 """Physical ranges, runtime scalars and their sources for each material."""
 from __future__ import annotations
 
+from .materials_tiles import TILE_METRES
+
 ASSET_ID = "AF-MATERIAL-001"
 
 _WARREN = {
@@ -41,8 +43,8 @@ def _roughness(lo, hi):
 
 MATERIALS = {
     "af-rock": {
-        "description": "Banded gneiss with dark mafic layers, joint-bounded blocks, sparse lichen and iron staining.",
-        "tileMetres": 12.0,
+        "description": "Fractured gneiss from a scanned cliff, with computed bands, sparse lichen and iron staining.",
+        "tileMetres": TILE_METRES["af-rock"],
         "albedoRange": {
             "linear": [0.03, 0.42],
             "basis": "artistic estimate; no in-situ value for weathered Greenland gneiss was found",
@@ -60,8 +62,8 @@ MATERIALS = {
         },
     },
     "af-snow": {
-        "description": "Dry wind-packed snow: low sastrugi, patchy ripples, grain clusters.",
-        "tileMetres": 8.0,
+        "description": "Dry wind-packed snow: soft lumps, crumbs, low carved noses and patchy ripples.",
+        "tileMetres": TILE_METRES["af-snow"],
         "albedoRange": {
             "linear": [0.78, 0.96],
             "basis": "visible albedo 0.94 to 0.96 for snow-covered first-year ice is the ceiling; "
@@ -88,8 +90,8 @@ MATERIALS = {
         },
     },
     "af-sea-ice": {
-        "description": "Pale first-year sea ice: refrozen cracks, frost patches, trapped bubbles.",
-        "tileMetres": 10.0,
+        "description": "Wind-swept first-year sea ice: glossy windows, rime, refrozen cracks, fracture planes, bubbles.",
+        "tileMetres": TILE_METRES["af-sea-ice"],
         "albedoRange": {
             "linear": [0.28, 0.84],
             "basis": "centred on visible albedos of 0.67 for bare first-year ice over 0.7 m thick and "
@@ -110,7 +112,7 @@ MATERIALS = {
     },
     "af-glacial-ice": {
         "description": "Foliated glacier ice: white bubbly layers, thin clear blue layers, dirt lines, melt scallops.",
-        "tileMetres": 12.0,
+        "tileMetres": TILE_METRES["af-glacial-ice"],
         "albedoRange": {
             "linear": [0.06, 0.80],
             "basis": "dirty and clean melting ice measured 0.07 to 0.39 broadband; brighter bubbly ice and the "
@@ -149,9 +151,16 @@ SCALAR_DOCS = {
 REFERENCES = [
     {**_WARREN, "supports": "ice IOR 1.3110 at 550 nm; absorption 4 pi k / wavelength"},
     {**_KOCHANSKI, "supports": "ripples 0.5 to 2 cm tall at 10 to 25 cm wavelength; sastrugi were 14 to 40 cm deep, "
-     "so the 12 cm range here is deliberately subtle"},
+     "so the 6 cm range here is deliberately subtle and leaves large sastrugi to the meshes"},
     {**_GULKANA, "supports": "clear blue folia about 5 cm thick between bubbly white layers of 10 to 150 cm"},
 ]
+
+# Steepness of each size of bump, root mean square of the slope along U, measured by band in two CC0 scans of snow. The snow
+# recipe is tuned to lie between them. Wavelength up to (metres): slope. The size of Snow014 is not published; 2 m is a guess.
+SNOW_SLOPES = {
+    "polyhaven/snow_02": {1.0: 0.019, 0.5: 0.040, 0.25: 0.048, 0.125: 0.049, 0.0625: 0.047, 0.03125: 0.068},
+    "ambientcg/Snow014": {1.0: 0.007, 0.5: 0.017, 0.25: 0.035, 0.125: 0.037, 0.0625: 0.025, 0.03125: 0.024},
+}
 
 # Runtime recipe against repetition. All noises are zero-mean, about [-1, 1],
 # evaluated on world position in metres.

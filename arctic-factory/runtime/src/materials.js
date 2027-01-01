@@ -1,6 +1,6 @@
 // The four contract materials as TSL node materials. World-space projection keeps texel density constant
 // on cliffs and across tiles, LODs and instances, so nothing here depends on UV layout.
-import { SIMPLE_STRUCTURE, STRUCTURE_MATERIAL, createSimpleStructureMaterial, createStructureMaterial } from './structure.js';
+import { SIMPLE_STRUCTURE, STRUCTURE_MATERIAL, createSimpleStructureMaterial, createStructureMaterial, imageBlob } from './structure.js';
 import {
   DataTexture, DataUtils, DoubleSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshSSSNodeMaterial, MeshStandardNodeMaterial,
   NoColorSpace, RedFormat, RepeatWrapping, SRGBColorSpace, Texture, UnsignedByteType,
@@ -63,9 +63,9 @@ export function normalizeMaterials(json) {
   return result;
 }
 
-/** Decodes verified PNG bytes. Row flipping happens at decode, so both backends sample the same way. */
+/** Decodes the verified bytes of a PNG or WebP. Row flipping happens at decode, so both backends sample the same way. */
 export async function createTexture(bytes, srgb, name, anisotropy = 1) {
-  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }),
+  const image = await createImageBitmap(imageBlob(bytes),
     { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   const t = new Texture(image);
   t.name = name; t.flipY = false;
@@ -78,7 +78,7 @@ export async function createTexture(bytes, srgb, name, anisotropy = 1) {
 
 /** Raw RGBA bytes of a square PNG. */
 async function readPixels(bytes, size, name) {
-  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const image = await createImageBitmap(imageBlob(bytes), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   if (image.width !== size || image.height !== size) throw new Error(`${name} is ${image.width}x${image.height}, not ${size}`);
   const context = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
   context.drawImage(image, 0, 0); image.close();
@@ -458,14 +458,23 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     const large = pieces(flakes, 4.7, weights, 0.2, vec3(patch.g, patch.b, patch.a).mul(0.8)), small = pieces(flakes, 1.3, weights, 0.6);
     const k1 = nearness(120, 600).toVar(), k2 = nearness(25, 110).toVar();
     const layers = texture(noise, vec2(p.x.add(p.z).div(23), p.y.add(patch.r.mul(0.12)).div(2.1))).toVar();
-    const slush = smoothstep(0.25, 0.7, mask.b).mul(smoothstep(0.80, 0.95, N.y)).toVar();
-    // The sea keeps a hand's breadth of the wall wet whatever the vertices say; spray and melt make its edge uneven.
-    const soaked = smoothstep(0.20, 0.03, p.y.add(patch.b.sub(0.5).mul(0.22))).mul(slush.oneMinus()).toVar();
+    const slush = smoothstep(0.25, 0.7, mask.b).mul(smoothstep(0.80, 0.95, N.y)).mul(smoothstep(0.03, 0.10, p.y)).toVar();
+    // Soaked grains stand out of a film of melt water.
+    const lumps = texture(noise, p.xz.div(3.1).add(0.6)).r, grains = texture(noise, p.xz.div(0.9).add(0.2)).g, crumbs = texture(noise, p.xz.div(0.21).add(0.9)).b;
+    const clods = smoothstep(0.44, 0.56, lumps.mul(0.4).add(grains.mul(0.35)).add(crumbs.mul(0.25))).mul(slush).toVar();
+    // The sea keeps a hand's breadth of the wall wet whatever the vertices say; above it spray and melt leave a damp band.
+    const reach = p.y.add(layers.a.sub(0.5).mul(0.16)).add(patch.b.sub(0.5).mul(0.12)).toVar();
+    const soaked = smoothstep(0.20, 0.11, reach).mul(slush.oneMinus()).toVar(), damp = smoothstep(0.38, 0.14, reach).mul(wall).toVar();
+    // A wall is a break and shows the crystals of glacier ice, not the scoured top of the floe.
+    const glassy = textures.get('af-glacial-ice'), sides = [PLANES[0], PLANES[2]], lean = weights.x.add(weights.z).add(1e-4);
+    const onWall = f => sides.map((plane, i) => f(plane, plane.uv(p).div(4.8).add(0.3)).mul([weights.x, weights.z][i].div(lean))).reduce((x, y) => x.add(y));
+    const crystal = onWall((plane, uv) => texture(glassy.baseColor, uv).rgb).toVar(), facets = onWall((plane, uv) => plane.bump(unpack(texture(glassy.normal, uv)))).toVar();
     // Clear layers and the thin ice at the water pass light on, so it gathers colour there.
-    const path = pow(mask.a, 1.5).mul(ICE_PATH_METRES).mul(patch.g.add(0.5)).add(soaked.mul(2.6)).add(smoothstep(0.52, 0.62, layers.b).mul(wall).mul(k1).mul(2.2)).add(slush.mul(2.5)).toVar();
+    const path = pow(mask.a, 1.5).mul(ICE_PATH_METRES).mul(patch.g.add(0.5)).add(soaked.mul(3.5)).add(smoothstep(0.52, 0.62, layers.b).mul(wall).mul(k1).mul(2.2)).add(slush.mul(2.5)).toVar();
     const absorbed = exp(vec3(...s.spec.scalars.absorptionPerMetre).add(vec3(0.02, 0.004, 0.012)).mul(path).negate()).toVar(); // brine and algae turn the blue greenish
-    const tone = layers.r.sub(0.5).mul(wall).mul(0.5).add(large.tone.sub(0.5).mul(k1).mul(0.22)).add(small.tone.sub(0.5).mul(k2).mul(0.16)).add(1).mul(mix(1, large.face.mul(0.25).add(0.75), k1)).toVar();
-    const bare = s.color.mul(tone).mul(absorbed).mul(mix(1, 0.62, soaked)).mul(mix(1, 0.72, slush));
+    const tone = layers.r.sub(0.5).mul(wall).mul(0.5).add(large.tone.sub(0.5).mul(k1).mul(mix(0.22, 0.34, wall))).add(small.tone.sub(0.5).mul(k2).mul(0.16)).add(1).mul(mix(1, large.face.mul(0.25).add(0.75), k1)).toVar();
+    const bare = mix(s.color, crystal, wall).mul(tone).mul(absorbed).mul(mix(1, 0.34, soaked)).mul(mix(1, 0.74, damp)).mul(mix(1, 0.62, slush));
+    const mush = mix(bare, snow.color.mul(vec3(0.72, 0.80, 0.84)), clods);
     // Crust: grey-blue where the wind has thinned or the sea has soaked it, clean and faintly warm in the drifts.
     const thin = smoothstep(0.70, 0.30, mask.r.mul(0.5).add(patch.r.mul(0.35)).add(macro(37, 'b').mul(0.25))).toVar();
     const drifted = PLANES[1].bump(unpack(texture(textures.get('af-snow').normal, p.xz.div(27).add(0.4)))).mul(nearness(150, 700)); // long sastrugi between the mesh and the snow tile
@@ -475,12 +484,12 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
       .mul(slush.oneMinus()).mul(soaked.oneMinus()).toVar();
     const sharp = normalize(mix(N, face, crease.mul(0.85).add(0.06)));
     const material = finish(new MeshSSSNodeMaterial({ name, ior: s.spec.scalars.ior }), {
-      color: mix(bare, crust, cover), roughness: mix(mix(s.roughness, float(s.spec.scalars.wetRoughness), soaked.max(slush.mul(0.9))), snow.roughness, cover),
+      color: mix(mush, crust, cover), roughness: mix(mix(mix(s.roughness, float(s.spec.scalars.wetRoughness), soaked.max(slush.mul(0.9)).max(damp.mul(0.5))), float(0.5), clods), snow.roughness, cover),
       normal: normalize(mix(sharp, N, cover.mul(0.5))),
-      bump: mix(s.bump.add(large.bump.mul(k1.mul(0.55))).add(small.bump.mul(k2.mul(0.4))).add(vec3(0, layers.r.sub(0.5).mul(wall).mul(k1).mul(0.8), 0)).mul(slush.mul(0.85).oneMinus()), snow.bump.add(drifted.mul(0.9)), cover),
+      bump: mix(mix(s.bump, facets, wall).add(large.bump.mul(k1).mul(mix(0.55, 1.9, wall))).add(small.bump.mul(k2).mul(mix(0.4, 1.3, wall))).add(vec3(0, layers.r.sub(0.5).mul(wall).mul(k1).mul(0.8), 0)).mul(slush.mul(0.85).oneMinus()).add(snow.bump.mul(clods.mul(1.5))), snow.bump.add(drifted.mul(0.9)), cover),
       ao: mask.g.mul(mix(s.orm.r, float(1), cover)),
     });
-    return scatter(material, s.spec, absorbed.mul(luminance(s.color)), cover.mul(0.8).oneMinus());
+    return scatter(material, s.spec, absorbed.mul(luminance(s.color)), cover.mul(0.8).oneMinus().mul(mix(1, 0.45, soaked)));
   };
 
   const glacier = (() => {

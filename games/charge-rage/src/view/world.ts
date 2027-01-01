@@ -39,11 +39,12 @@ export const LIGHTS = { day: [DAY, 0], golden: [GOLDEN, 0.15], dusk: [DUSK, 1], 
 export type LightName = keyof typeof LIGHTS;
 /** Where a build keeps the landscape of the Arctic Factory, seen from the page. */ const CONTENT = 'content/package/';
 /** How bad the weather is, 0 to 1: it snows, and the sun still comes through. */ const SNOWS = 0.17;
+/** What only throws shadows is on this layer. */ const SHADE = 9;
 /** Half the width of the land that has shadows. */ const NEAR = 46;
 export interface Look { truck: Model; bear: Model; /** Points along each side of the picture of the far land; for checks without a graphics card. */ far?: number | undefined }
 /** So far from the middle of any way that no machine has left its ridges. */ const PLAIN = 60;
 /** The yard as the engine draws snowy ground: bare where the wind has swept, soft beyond the paving. */
-const landOf = (yard: Yard, wide: boolean): SnowLand => ({ ground: yard.ground, ice: () => 0, lane: 16, pass: 3.5, wind: WIND, sea: wide ? 13_000 : 2600, farPoint: 0.1875, frayed: 0.035, lay: (x, z) => ({ side: PLAIN, beyond: yard.beyond(x, z), tx: 0, tz: 1 }) });
+const landOf = (yard: Yard, wide: boolean): SnowLand => ({ ground: yard.ground, ice: () => 0, lane: 16, pass: 3.5, wind: WIND, sea: wide ? 13_000 : 2600, farPoint: 0.1875, frayed: 0.035, ...(wide ? { paved: LEVEL } : {}), lay: (x, z) => ({ side: PLAIN, beyond: yard.beyond(x, z), tx: 0, tz: 1 }) });
 
 export class World {
   readonly scene = new Scene(); readonly truck: TruckView; readonly bear: Driver; readonly cook: Cook; chargers!: Chargers; landscape: Landscape['receipt'] | null = null; ground!: SnowGround;
@@ -59,7 +60,7 @@ export class World {
     useLight(light); scene.fogNode = finished(); sight.land = true; camera.layers.enable(FINE);
     this.sky = skyMaterial(renderer, { shown: shownOf, ...(night ? { night, aurora: { ...AURORA, from: new Vector3(0.3, 0, 1).normalize() } } : {}) }); this.dome = new Mesh(new SphereGeometry(900, 48, 32), this.sky.material); this.dome.scale.setScalar(16); this.dome.frustumCulled = false; this.dome.renderOrder = 9; this.cloud.scale.setScalar(16); scene.add(this.dome, this.cloud);
     this.sphere = new SkyAround(renderer, light, { night }); scene.environment = this.sphere.texture; scene.environmentNode = around(scene.environment) as typeof scene.environmentNode;
-    sun.castShadow = true; sun.shadow.mapSize.set(webgpu ? 4096 : 2048, webgpu ? 4096 : 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: NEAR, bottom: -NEAR, near: 1, far: 260 }); sun.shadow.camera.layers.enable(FINE); scene.add(sun, sun.target, this.fill);
+    sun.castShadow = true; sun.shadow.mapSize.set(webgpu ? 4096 : 2048, webgpu ? 4096 : 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: NEAR, bottom: -NEAR, near: 1, far: 260 }); sun.shadow.camera.layers.enable(FINE); sun.shadow.camera.layers.enable(SHADE); scene.add(sun, sun.target, this.fill);
     note('Clearing the car park…'); await breathe(); const land = landOf(yard, !!openLand); void land.ground.grid; await breathe();
     this.ground = new SnowGround(land, { still: light.sun, now: NOW.sun }); scene.add(this.ground.root); await breathe();
     this.powder = new Powder(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never })); scene.add(this.powder.root, this.truck.root); seeFar(camera);
@@ -67,9 +68,9 @@ export class World {
     if (openLand) {
       note('Loading the office and the fjord…'); const eyes = [[0, 5, 0], [-22, 5, -14], [22, 5, -14], [-22, 5, 12], [20, 5, 12], [0, 5, 12]] as const;
       // The bay before the yard is frozen, so loose floes have no place; icebergs are frozen in farther out.
-      opened = await openLand(new URL(CONTENT, document.baseURI).href, { at: SITE, eyes, scale: webgpu ? 1 : 2, keep: (kind, x, z, r) => kind === 'iceberg' && Math.hypot(x, z) - r > 190, pieces: [...PIECES.chargers, PIECES.leaning, PIECES.down], shadows: 110, far: true, follow: 1, simple: (node) => !/\/(office|parking|charger)/.test(node) }); this.landscape = opened.receipt; this.opened = opened; scene.add(opened.root);
+      opened = await openLand(new URL(CONTENT, document.baseURI).href, { at: SITE, eyes, scale: webgpu ? 1 : 2, keep: (kind, x, z, r) => kind === 'iceberg' && Math.hypot(x, z) - r > 190, pieces: [...PIECES.chargers, PIECES.leaning, PIECES.down], shadows: 110, far: true, shade: SHADE, follow: (node) => (/HOUSE/.test(node) ? 4 : /fence|gate|snow_bank/.test(node) ? 2.2 : 1), late: (node) => /\/parking/.test(node), swept: (node) => /\/parking/.test(node), simple: (node) => !/\/(office|parking|charger)/.test(node) }); this.landscape = opened.receipt; this.opened = opened; scene.add(opened.root);
       // The fjord is painted once, from the middle of the yard, in the light of this time of day.
-      note('Painting the mountains…'); await breathe(); this.weather(); this.shadow.follow(new Vector3(), light.sun, 130); if (opened.far) scene.add(new Backdrop(renderer, opened.far, new Vector3(0, LEVEL + 4, -2), scene, sun, this.fill, look.far ?? (webgpu ? 2048 : 1024)).root);
+      note('Painting the mountains…'); await breathe(); this.weather(); this.shadow.follow(new Vector3(), light.sun, 130); if (opened.far) scene.add(new Backdrop(renderer, opened.far, new Vector3(0, LEVEL + 4, -2), scene, sun, this.fill, { size: look.far ?? (webgpu ? 2048 : 1024) }).root);
     } else { const all = new Group(); all.add(mountains({ sun: light.sun })); all.scale.setScalar(3.4); scene.add(all, stand(yard)); }
     this.chargers = new Chargers(yard, opened); this.extras = new Extras(yard, this.lamps, !!opened); scene.add(this.chargers.root, this.extras.root); opened?.glow?.(0.0015 + this.lamps * 0.007);
     // The flakes shine in the light of the lamps over the yard and in front of the truck.

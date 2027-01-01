@@ -20,6 +20,7 @@ SURFACES = (
     ("brick", 4.0),            # bricks in stretcher bond, courses along U; the tint multiplies the brick
     ("solar", 4.0),            # glazed solar cells, 24 by 24 in a tile; the tint multiplies them
     ("foliage", 4.0),          # needles, leaves and bark in close-up; the tint is the plant
+    ("asphalt", 4.0),          # worn road surface with stones in tar; the tint multiplies it, 1 is a dry old road
 )
 INDEX = {name: i for i, (name, _) in enumerate(SURFACES)}
 TILE = {name: tile or 1.0 for name, tile in SURFACES}

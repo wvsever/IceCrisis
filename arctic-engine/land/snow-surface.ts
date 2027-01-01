@@ -1,7 +1,7 @@
 /** How the ground looks: the groomed trail, loose snow and walls beside it, tracks, the ice of the lake, and the sea. */
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RepeatWrapping, RGBAFormat } from 'three';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node } from 'three/webgpu';
-import { abs, cameraPosition, cameraViewMatrix, dFdx, dFdy, dot, exp, float, floor, Fn, fract, If, int, ivec2, length, log2, max, mix, normalize, normalView, positionWorld, property, select, smoothstep, sqrt, texture, textureLoad, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, cameraPosition, cameraViewMatrix, dFdx, dFdy, Discard, dot, exp, float, floor, Fn, fract, If, int, ivec2, length, log2, max, mix, normalize, normalView, positionWorld, property, select, smoothstep, sqrt, texture, textureLoad, vec2, vec3, vec4 } from 'three/tsl';
 import { clouds } from '../tsl/clouds.ts';
 import type { SnowLand, SnowSun } from './snow-land.ts';
 import type { Lay } from './snow-lay.ts';
@@ -61,8 +61,8 @@ export const onLay = (p: Vec2, { area, cell }: SnowLand['ground']) => p.sub(vec2
 /** How high a track makes the ground, from what the picture holds. Where something drove over an edge that was thrown up, that edge is gone. */
 export const risen = (t: Vec4) => t.y.mul(smoothstep(0.03, 0.22, t.x).oneMinus()).sub(t.x).mul(DEEPEST) as unknown as Float;
 
-/** `shape`: the normal of the ground without its finest relief. */
-export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string) {
+/** `shape`: the normal of the ground without its finest relief. `thick`: metres of snow on something hard, below zero where the wind has left none. */
+export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
   const { area: LAND } = ground, FAR_POINT = tracks.farPoint;
   const m = new SnowSurface({ metalness: 0 }); m.name = name;
   const size = vec2(lay.width, lay.height), map = clouds(), wide = vec2(LAND.w, LAND.h), sunny = vec2(SUN.x, SUN.z).div(Math.hypot(SUN.x, SUN.z)), climbs = SUN.y / Math.hypot(SUN.x, SUN.z);
@@ -77,6 +77,14 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
     // ---- The clouds at four sizes ----
     const w = across(p, WIND).toVar(), big = texture(map, p.mul(0.013)).toVar(), dunes = texture(map, w.mul(vec2(0.035, 0.13)).add(big.xy.mul(0.45))).toVar(), ripples = texture(map, w.mul(vec2(0.22, 0.83)).add(dunes.xy.mul(0.1))).toVar(), lumps = texture(map, p.mul(CLODS[0]![1])).toVar(), crumbs = texture(map, p.mul(CLODS[1]![1]).add(big.xy.mul(0.8))).toVar(), fine = texture(map, p.mul(2.9)).toVar();
     const slope = (t: Vec4) => t.xy.mul(2).sub(1.004) as unknown as Vec2;
+
+    // ---- Where it ends ----
+    // The wind leaves no clean edge: patches first, then crumbs as small as a finger, thinner and greyer the farther out they lie.
+    const cover = float(1).toVar();
+    if (thick) {
+      const grit = texture(map, w.mul(vec2(7, 11))).toVar(), rest = thick.add(0.008).add(ripples.z.sub(0.5).mul(0.05)).add(crumbs.z.sub(0.5).mul(0.05)).add(fine.z.sub(0.5).mul(0.05)).add(grit.z.sub(0.5).mul(0.07)).toVar();
+      Discard(rest.lessThan(0)); cover.assign(smoothstep(0, 0.02, rest));
+    }
 
     // ---- What lies where ----
     const low = smoothstep(0.55, 0.1, world.y).mul(smoothstep(6, 26, beyond)).toVar(), old = smoothstep(0.55, 0.66, big.z.add(dunes.z.sub(0.5).mul(0.25))).mul(low).toVar(), icy = max(facts.x.mul(inside), old).toVar();
@@ -132,6 +140,7 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
     const white = mix(vec3(0.835, 0.855, 0.88), vec3(0.635, 0.71, 0.795), packed.mul(0.8).add(pressed.mul(0.2)).min(1)).mul(mix(1, select(pass.mod(2).lessThan(1), 0.93, 1.05), packed.mul(pressed.oneMinus()))).toVar();
     white.mulAssign(mix(vec3(1), vec3(0.64, 0.78, 0.93), shade.mul(0.85))); white.mulAssign(turn.cos().mul(ridges).mul(0.055).add(1).add(fine.z.sub(0.5).mul(0.12).mul(closeBy))); white.mulAssign(mix(vec3(0.5, 0.66, 0.86), vec3(1), dim));
     white.assign(mix(white, vec3(0.9, 0.915, 0.93), thrown.mul(1.4).min(0.8)));
+    white.mulAssign(mix(vec3(0.5, 0.53, 0.56), vec3(1), cover));
     const colour = vec3(white).toVar(), rough = mix(float(0.9), float(0.6), packed.mul(0.75).add(pressed.mul(0.35)).min(1)).toVar(), glow = vec3(0).toVar(), tilt = vec2(relief).toVar();
 
     // ---- Ice ----

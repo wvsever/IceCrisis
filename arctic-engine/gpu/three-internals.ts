@@ -2,8 +2,8 @@
  * Everything the engine uses of three.js that its documentation or its types do not promise. After an update of three.js this is the one file to look at,
  * and `tests/gpu/three-internals.test.ts` says which part has gone. An update is a pull request of its own.
  */
-import type { Material, RenderTarget, Scene, Texture } from 'three';
-import { NodeMaterial, RendererUtils, type ComputeNode, type LightsNode, type Node, type NodeBuilder, type StorageTexture, type WebGPURenderer } from 'three/webgpu';
+import { PCFShadowMap, StaticDrawUsage, type BufferAttribute, type Material, type RenderTarget, type Scene, type Texture } from 'three';
+import { NodeMaterial, RendererUtils, ShadowNode, type ComputeNode, type LightsNode, type Node, type NodeBuilder, type StorageTexture, type WebGPURenderer } from 'three/webgpu';
 import { Fn } from 'three/tsl';
 import { observedBackend } from './capabilities.ts';
 
@@ -57,6 +57,12 @@ export function skipEmpty(renderer: WebGPURenderer) {
   };
 }
 
+/** Another filter for all shadows of the kind `PCFShadowMap`. A light can still have its own, as `shadow.filterNode`. */
+export function shadowFilter(filter: unknown) {
+  const p = ShadowNode.prototype as unknown as { getShadowFilterFn?(type: number): unknown }, usual = p.getShadowFilterFn; if (!usual) return gone('ShadowNode.getShadowFilterFn');
+  p.getShadowFilterFn = function (type) { return type === PCFShadowMap ? filter : usual.call(this, type); };
+}
+
 type Changes = (colour: Node<'vec4'>, material: NodeMaterial) => Node<'vec4'>;
 const last = new WeakMap<object, Changes>(); let heard = false;
 /**
@@ -89,4 +95,26 @@ type Light = Node<'vec3'>;
 export function whenLit(builder: NodeBuilder, then: (diffuse: Light, specular: Light) => void) {
   const context = builder.context as unknown as { lightingModel?: { finish(b: NodeBuilder): void }; reflectedLight: { indirectDiffuse: Light; indirectSpecular: Light } }, model = context.lightingModel; if (!model) return;
   const { finish } = model; model.finish = (b) => { finish.call(model, b); then(context.reflectedLight.indirectDiffuse, context.reflectedLight.indirectSpecular); };
+}
+
+/** Borrow an already initialized Three-owned native attribute buffer. Three
+ * retains allocation/disposal authority. Only static attributes may receive
+ * GPU writes: DynamicDrawUsage causes Three to upload the CPU array again.
+ * Call after the first real render, before submitting the native producer.
+ * Do not change the attribute, mark it dirty or replace its backing array. */
+export function rendererAttributeBuffer(renderer: WebGPURenderer, device: GPUDevice,
+  attribute: BufferAttribute, usage: GPUBufferUsageFlags, bytes: number): GPUBuffer {
+  if (!isNative(renderer)) throw new Error('Native attribute requires WebGPU');
+  const backend = renderer.backend as unknown as {
+    device?: GPUDevice;
+    getBufferAttribute?(a: BufferAttribute): object;
+    get?(a: object): { buffer?: GPUBuffer };
+  };
+  if (backend.device !== device || attribute.usage !== StaticDrawUsage)
+    throw new Error('Attribute device or static usage mismatch');
+  if (!backend.getBufferAttribute || !backend.get) return gone('Backend attribute buffer lookup');
+  const buffer = backend.get(backend.getBufferAttribute(attribute)).buffer;
+  if (!buffer || (buffer.usage & usage) !== usage || buffer.size !== bytes)
+    throw new Error('Renderer attribute is not initialized with the required native layout');
+  return buffer;
 }

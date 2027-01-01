@@ -11,7 +11,7 @@ export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structu
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
 export const SURFACES = [['painted-boards', true], ['timber', true], ['painted-steel', true], ['corrugated', true], ['concrete', true],
   ['roofing', true], ['masonry', true], ['metal', true], ['moulded', true], ['glass', false], ['snow', false], ['ice', false],
-  ['brick', true], ['solar', true], ['foliage', true]];
+  ['brick', true], ['solar', true], ['foliage', true], ['asphalt', true]];
 /** Surfaces without a set lie in the middle of the table; the layers of the textures go on behind them. */
 const PLAIN = SURFACES.filter(([, textured]) => !textured).length, BEHIND = SURFACES.findLastIndex(([, textured]) => !textured);
 const INDEX = Object.fromEntries(SURFACES.map(([name], i) => [name, i]));
@@ -27,7 +27,7 @@ const MAPS = ['baseColor', 'normal', 'orm', 'paint'];
 const LOOK = {
   'painted-boards': { pieces: [0, 28], jitter: 0.15, paint: 0.58, show: 0.42 }, timber: { pieces: [0, 26], jitter: 0.22 },
   'painted-steel': { pieces: [2, 3], jitter: 0.09, paint: 0.42, show: 0.06 }, corrugated: { pieces: [4, 2], jitter: 0.10, paint: 0.46, show: 0.15 },
-  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {},
+  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {}, asphalt: {},
 };
 
 /** Validates the surface table: every textured surface once, at its index, all of one resolution. */
@@ -43,8 +43,11 @@ export function normalizeSurfaces(json) {
   return sorted.map(s => ({ name: s.name, resolution: s.resolution, maps: Object.fromEntries(MAPS.map(k => [k, s.maps[k].path])) }));
 }
 
+/** A picture under its own name: packages hold PNG, or WebP in the small form. */
+export const imageBlob = bytes => new Blob([bytes], { type: bytes[0] === 0x52 ? 'image/webp' : 'image/png' }); // R of RIFF
+
 async function pixels(bytes, size, name) {
-  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const image = await createImageBitmap(imageBlob(bytes), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   if (image.width !== size || image.height !== size) throw new Error(`${name} is ${image.width}x${image.height}, not ${size}`);
   const context = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
   context.drawImage(image, 0, 0); image.close();

@@ -13,6 +13,7 @@ const ROCK: Rgb = [0.2, 0.185, 0.17], BERG: Rgb = [0.5, 0.68, 0.77], EARTH: Rgb 
 const under = { attribute: 'bare', from: 0.45, to: 0.8, colour: EARTH } as const;
 function kind(o: Mesh, top: number, triangles: number, radius: number): Coarse | null {
   const m = o.material as Material & { color?: Color }, ice = m.userData.ice as { light: Color; deep: Color; snow: number } | undefined, mountain = m.name === 'mountain', often = m.name === 'iceberg', clear = !!ice || often || m.name === 'ice-floe-a';
+  if (m.name === 'Far land') return null; // The water looks that up by itself.
   if (triangles < 30 || top < 0.7 || m.type === 'NodeMaterial') return null;
   const all = { size: mountain ? 13 : often ? 0.9 * Math.max(1, radius / 14) : radius > 150 ? 2 : ice ? 0.6 : 0.42, clear, often, under, dry: mountain, far: mountain };
   if (o.geometry.attributes.color) return { ...all, colour: m.color ? [m.color.r, m.color.g, m.color.b] : [0.5, 0.5, 0.5] };

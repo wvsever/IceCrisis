@@ -112,7 +112,7 @@ jobs:
           assert.equal(result.workflow,'arctic-leap-visual-playtesting.yml');
           assert.equal(result.dispatchRef,'main');
           assert.deepEqual(result.inputs,{model_stage:'DEV',profile:'comprehensive',
-            catalogue_slice:'adult-dev-initial',backend:'both',build_run:'off',resource_report:false,
+            catalogue_slice:'adult-dev-initial',backend:'both',build_run:'staged-auto',resource_report:false,
             commit:main,model_revision:pointer.revision,model_selection_commit:main});
           const witness={schemaVersion:1,status:'VERIFIED_REGISTERED_BYTES_ONLY',adapterHead:process.env.EXPECTED_HEAD,trustedMain:main,...result,
             execution:'NOT_DISPATCHED',visualInspection:'NOT_ATTESTED',productionApproval:'NOT_GRANTED'};

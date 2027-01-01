@@ -1,2 +1,2 @@
 # Assets
-Nothing is stored here. The game reads `polar-bear-cub.glb`, `iceberg.glb` and `arctic-fish.glb` unchanged from `games/arctic-leap/game/public/models` when it is built. Their approval is in the [register](../../arctic-leap/docs/owner-approved-models.md). No approved model of a cub exists: the cub on the ice is the approved bear, smaller, as a labelled stand-in. That blocks a release.
+Nothing is stored here. The build takes the models that [`models.ts`](../models.ts) names from the [asset catalogue](../../../tools/assets/README.md), with a check of every hash: two bears of the 3D Factory, the adult `polar-bear-cub` and the cub `polar-bear-young`, and the iceberg and fish of Arctic Leap. Nothing is approved for a release.

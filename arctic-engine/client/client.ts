@@ -1,4 +1,5 @@
 /** Runs a game on foot: opens the graphics, keeps the steps and the pictures going, and ties the parts together. */
+import { FACTORY_LAMP_EXPOSURE } from '../land/landscape.ts';
 import type { LightState } from '../sky/state.ts';
 import { DUSK, GOLDEN, NIGHT } from '../sky/states.ts';
 import { MathUtils, PerspectiveCamera } from 'three';
@@ -92,7 +93,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     const lift = (w: Walker) => { const f = w.on ? floeOf(field, w.on) : null, sea = swellAt(w.x, w.z, now); return f ? (w.mode === 'climb' ? stage!.ice.bob(field, f, tick, now) * clamp((w.y + 0.4) / 0.9, 0, 1) + sea * clamp((TOP - w.y) / 0.9, 0, 1) : stage!.ice.bob(field, f, tick, now)) : w.mode === 'air' ? 0 : sea; };
     const poseOf = (n: number): Pose => (live ? pilot!.pose(n, part) : all[n]!.walker);
     all.forEach((a, n) => {
-      const id = `${n}:${a.size}:${n === mine}`; let v = views.get(id); if (!v) { for (const [k, o] of views) if (k.startsWith(`${n}:`)) { stage!.scene.remove(o.root); o.dispose(); views.delete(k); } v = new BearView(models!.bear, a.size, n === mine || (!live && n === 0)); views.set(id, v); stage!.scene.add(v.root); }
+      const id = `${n}:${a.size}:${n === mine}`; let v = views.get(id); if (!v) { for (const [k, o] of views) if (k.startsWith(`${n}:`)) { stage!.scene.remove(o.root); o.dispose(); views.delete(k); } v = new BearView((a.cub && models!.cub) || models!.bear, a.size, n === mine || (!live && n === 0)); views.set(id, v); stage!.scene.add(v.root); }
       v.root.visible = !a.hidden; if (a.hidden) return; const w = a.walker, p = poseOf(n), near = clamp(1.2 - Math.hypot(p.x - camera.position.x, p.z - camera.position.z) / 34, 0, 1);
       v.update(w, p, lift(w), a.climbs, seconds);
       stage!.tracks.follow(v, w, a.size, stage!.ice, field, tick, seconds);
@@ -123,11 +124,11 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     lobby.note('Loading…'); const loading = loadModels(game.models); loading.catch(() => {});
     const g = graphics = await opening; void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3) lost(what); }); resize();
     const hour = TIMES[query.get('light') ?? ''], s = new Stage(g.renderer, (openLand && game.land.sun) || game.sun, { night: !!hour }), m = await loading; if (hour) s.become(hour); await game.furnish(s, m);
-    if (openLand) { lobby.note('Loading the landscape…'); const l = await openLand(new URL(CONTENT, document.baseURI).href, { at: game.land.at, eyes: game.land.eyes, keep: game.land.keep, scale: g.backend === 'webgpu' ? 1 : 2 }); s.wide(l.root, camera); land = l.receipt; }
+    if (openLand) { lobby.note('Loading the landscape…'); const l = await openLand(new URL(CONTENT, document.baseURI).href, { at: game.land.at, eyes: game.land.eyes, keep: game.land.keep, far: game.land.far, scale: g.backend === 'webgpu' ? 1 : 2, structures: { lampExposure: FACTORY_LAMP_EXPOSURE, castShadows: true } }); s.wide(l, camera, game.land.middle, (query.has('debug') && Number(query.get('far'))) || (g.backend === 'webgpu' ? 2048 : 1024)); land = l.receipt; }
     s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.splash(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6); };
     s.ice.onCrack = (x, z) => sound.play('crack', clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 45, 0, 1) * 0.8);
     // Everything that may appear is made ready first, so nothing holds up the game later.
-    const bears = game.actors(demo).slice(0, 2).map((a, n) => { const v = new BearView(m.bear, a.size, n === 0); s.scene.add(v.root); return v; }); s.ice.update(game.field(demo), 0, 0, 0, true); s.tracks.update(game.field(demo), s.ice, 0, 0, camera.position); s.water.shore.update(game.field(demo), 0, camera.position); s.update(0, 0, camera, follow.focus, 0.5, 1); s.bursts.add(0, 0, 0, 1);
+    const bears = game.actors(demo).slice(0, 2).map((a, n) => { const v = new BearView((a.cub && m.cub) || m.bear, a.size, n === 0); s.scene.add(v.root); return v; }); s.ice.update(game.field(demo), 0, 0, 0, true); s.tracks.update(game.field(demo), s.ice, 0, 0, camera.position); s.water.shore.update(game.field(demo), 0, camera.position); s.update(0, 0, camera, follow.focus, 0.5, 1); s.bursts.add(0, 0, 0, 1);
     await prepare(g.renderer, s.scene, camera, s.scene); for (const v of bears) { s.scene.remove(v.root); v.dispose(); }
     stage = s; models = m;
   }

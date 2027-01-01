@@ -5,11 +5,11 @@ import { PACK_ICE, bank, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
 import type { Slab } from './collapse.ts';
 import { brokenGlacier, GLACIER, rubble, TUNNEL, tunnel } from './glacier.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
-import { mountains } from '../../../../arctic-engine/land/mountain.ts';
 import { boulder, heap, rockSurface } from '../../../../arctic-engine/land/rocks.ts';
 import { chunk } from '../../../../arctic-engine/ice/ice-shapes.ts';
 import { Air, type Flight } from './air.ts';
 import { resting, type Rest } from './animals.ts';
+import type { Ground } from './setting.ts';
 
 /** Parts of the lap with a landmark, all on the left, which is the outside. */
 const CLIFFS = [0.492, 0.628] as const;
@@ -82,7 +82,7 @@ export class Land {
   readonly slabs: Slab[]; /** Old ice of the glacier. */ readonly old: Material;
   private readonly air: Air;
 
-  constructor(noise: Texture, ground: (x: number, z: number) => number) {
+  constructor(noise: Texture, ground: (x: number, z: number) => number, mountains: Ground['mountains']) {
     const rock = iceMaterial(noise, { light: 0x776f67, deep: 0x2c2b2a, glow: 0, rough: 0.65, snow: 1, geology: rockSurface });
     const blue = iceMaterial(noise, { light: 0xa6dcee, deep: 0x286d91, glow: 0.09, snow: 0.95, geology: 'glacier' }), old = iceMaterial(noise, { light: 0xd3e8ef, deep: 0x4984a1, glow: 0.06, snow: 1, geology: 'glacier' }), broken = brokenGlacier();
     this.slabs = broken.slabs; this.old = old;

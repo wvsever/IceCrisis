@@ -5,7 +5,7 @@ import { finished, hazed } from '../../../../arctic-engine/client/finish.ts';
 import { around, CLEAR, setWeather, sight } from '../../../../arctic-engine/client/weather.ts';
 import { Powder } from '../../../../arctic-engine/effects/powder.ts';
 import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
-import { seeFar, type Landscape, type OpenLandscape } from '../../../../arctic-engine/land/landscape.ts';
+import { FACTORY_LAMP_EXPOSURE, seeFar, type Landscape, type OpenLandscape } from '../../../../arctic-engine/land/landscape.ts';
 import { mountains } from '../../../../arctic-engine/land/mountain.ts';
 import { SnowGround } from '../../../../arctic-engine/land/snow-ground.ts';
 import { snowfieldOf } from '../../../../arctic-engine/land/snow-wind.ts';
@@ -60,7 +60,7 @@ export class World {
     if (openLand) {
       note('Loading the fjord…'); const { road, ground } = stage, eyes = Array.from({ length: 24 }, (_, n) => { const p = road.pointAt((n / 23) * road.length); return [p.x, ground.height(p.x, p.z) + 2, p.z] as const; });
       // The sea is frozen, so loose floes have no place; icebergs are frozen in, but not on the stage.
-      const l = await openLand(new URL(CONTENT, document.baseURI).href, { at: FJORD, eyes, scale: webgpu ? 1 : 2, keep: (kind, x, z, r) => kind === 'iceberg' && (x + r < LAND.x || x - r > LAND.x + LAND.w || z + r < LAND.z || z - r > LAND.z + LAND.h) });
+      const l = await openLand(new URL(CONTENT, document.baseURI).href, { at: FJORD, eyes, scale: webgpu ? 1 : 2, structures: { lampExposure: FACTORY_LAMP_EXPOSURE, castShadows: true }, keep: (kind, x, z, r) => kind === 'iceberg' && (x + r < LAND.x || x - r > LAND.x + LAND.w || z + r < LAND.z || z - r > LAND.z + LAND.h) });
       this.landscape = l.receipt; scene.add(l.root);
     } else { const all = new Group(); all.add(mountains({ sun: light.sun })); all.scale.set(3.4, 3.4 * (stage.hills?.peaks ?? 1), 3.4); scene.add(all); }
     if (stage.hills) { note('Planting the woods…'); await breathe(); scene.add(norway(stage, WIND, this.lamps)); }

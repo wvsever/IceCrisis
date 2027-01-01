@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+from produce import SPECS
 from scene_render_profile import profile, validate_profile
 
 
@@ -52,8 +53,7 @@ def main():
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--render-profile", choices=("full-review", "pr-regression"), default="full-review")
     args = parser.parse_args()
-    manifest = json.loads(Path(__file__).with_name("manifest.json").read_text())
-    specs = {row["id"]: row["kind"] for row in manifest["assets"]}
+    specs = {asset: spec["kind"] for asset, spec in SPECS.items()}
     root = args.root
     raw = (root / "produced/production.json").read_bytes()
     source = json.loads((root / "review-source/review.json").read_text())

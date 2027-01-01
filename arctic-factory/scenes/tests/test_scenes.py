@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from af_scenes.layout import check_layout, read_layout
 
 sys.path[:0] = [str(c.ROOT / "producer"), str(c.ROOT / "scenes")]
 import build_landscape  # noqa: E402
+import review_landscape  # noqa: E402
 from af_producer import build as producer, materials  # noqa: E402
 from af_producer.terrain import build_terrain, centreline  # noqa: E402
 
@@ -259,6 +261,52 @@ class Composition(unittest.TestCase):
                 done = subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(descriptors), capture_output=True, text=True)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual(json.loads(done.stdout), {"commits": [COMMIT], "workingTreeDirty": dirty})
+
+
+class Stages(unittest.TestCase):
+    def test_a_failed_stage_stops_the_others(self):
+        run, start = build_landscape.Runner(), time.perf_counter()
+        wait = [sys.executable, "-c", "import subprocess, sys; subprocess.run([sys.executable, '-c', 'import time; time.sleep(60)'])"]
+        fail = [sys.executable, "-c", "import sys, time; time.sleep(1); sys.exit('broken rock')"]
+        with self.assertRaisesRegex(build_landscape.BuildError, "broken rock"):
+            run.together([lambda: run(wait, c.ROOT), lambda: run(fail, c.ROOT)], 2)
+        self.assertLess(time.perf_counter() - start, 30)
+        with self.assertRaisesRegex(build_landscape.BuildError, "stopped"):
+            run(fail, c.ROOT)
+
+
+class Review(unittest.TestCase):
+    @staticmethod
+    def package(folder, commit, sha="a", eye=1):
+        """A package of one scene and one asset, as far as a review reads it."""
+        def write(name, revision, value):
+            (folder / name / revision).mkdir(parents=True)
+            (folder / name / revision / "descriptor.json").write_text(json.dumps({**value, "revision": revision, "producer": {"commit": commit}}))
+        write("LAND", f"r-{commit}", {"files": [{"path": "a.png", "role": "map", "sha256": sha}, {"path": "a.json", "role": "metadata", "sha256": commit}]})
+        write("SCENE", f"r-{commit}", {"sceneId": "SCENE", "dependencies": [{"assetId": "LAND", "revision": f"r-{commit}"}],
+                                       "instances": [{"id": "x", "node": "n", "revision": f"r-{commit}"}],
+                                       "cameras": [{"id": "near", "position": [eye, 0, 0]}], "lightingProfiles": [{"id": "day"}]})
+        (folder / "af-package.json").write_text(json.dumps({"scene": {"assetId": "SCENE", "revision": f"r-{commit}"}}))
+        return review_landscape.contents(folder)
+
+    def test_only_what_shows_makes_another_landscape(self):
+        with tempfile.TemporaryDirectory() as name:
+            looks = [self.package(Path(name) / str(i), *a)[1] for i, a in enumerate([("1",), ("2",), ("2", "b"), ("2", "a", 5)])]
+        self.assertEqual(looks[0], looks[1])                    # another commit, the same files
+        self.assertNotEqual(looks[0], looks[2])
+        self.assertEqual(looks[0], looks[3])                    # a camera belongs to its own picture
+
+    def test_unknown_and_double_cases_are_refused(self):
+        scene = {"cameras": [{"id": "near"}], "lightingProfiles": [{"id": "day"}]}
+        self.assertEqual([c[0] for c in review_landscape.plan(scene, "near:day")], ["near:day"])
+        for text in ("", "near", "near:night", "near:day,near:day"):
+            with self.subTest(text), self.assertRaises(build_landscape.BuildError):
+                review_landscape.plan(scene, text)
+
+    def test_default_cases_exist(self):
+        for scene, text in review_landscape.CASES.items():
+            layout = json.loads((c.ROOT / "scenes" / f"{scene}.layout.json").read_text(encoding="utf-8"))
+            review_landscape.plan({"cameras": layout["cameras"], "lightingProfiles": layout["lighting"]["profiles"]}, text)
 
 
 class Interpreter(unittest.TestCase):

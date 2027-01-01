@@ -5,6 +5,7 @@
 import type { Texture } from 'three';
 import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
 import { cameraViewMatrix, exp, float, length, max, min, normalViewGeometry, pow, smoothstep, specularColor, specularColorBlended, specularF90, sqrt, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { readWhere } from '../tsl/read-where.ts';
 import { STEEPEST } from './water-waves.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
@@ -68,9 +69,10 @@ export function tilted(slope: Vec2): Vec3 {
 /**
  * Two nets of bubbles that drift through each other. `covered` gives the froth that lies over about this share of the water, 0 to 1.
  * `turned`: how often the second net lies in a metre; it is a quarter turned, so that the two never show the same pattern.
+ * `shows`: where there can be froth at all; elsewhere the nets are not read, and are empty.
  */
-export function lace(picture: Texture, p: Vec2, time: Float, turned: number) {
-  const froth = (at: Vec2): Float => float(texture(picture, at).b);
+export function lace(picture: Texture, p: Vec2, time: Float, turned: number, shows?: Node<'bool'>) {
+  const froth = (at: Vec2): Float => float((shows ? readWhere(shows, picture, at) : texture(picture, at)).b);
   const old = froth(p.mul(0.171).add(time.mul(vec2(0.011, 0.007)))).toVar(), young = froth(vec2(p.y.mul(turned), p.x.mul(-turned)).add(time.mul(vec2(-0.016, 0.013)))).toVar(), both = old.mul(0.55).add(young.mul(0.45)).toVar();
   const covered = (share: Float): Float => smoothstep(share.mul(0.82).add(0.09).oneMinus(), share.mul(0.82).oneMinus().add(0.24), both);
   return { froth, old, young, both, covered };

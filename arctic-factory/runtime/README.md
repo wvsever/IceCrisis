@@ -17,6 +17,14 @@ xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package PACKAGE --out
 
 `package.mjs` packages only what `af_contracts resolve` accepts, so a revocation in the committed `contracts/registry.json` or in REGISTRY stops it. `AF_PYTHON` names the Python 3.11+ to use, default `python3`.
 
+`optimize.mjs` makes a package small for loading: geometry through meshoptimizer and gzip, pictures as lossless WebP with the same pixels, and without the maps that the runtime never reads. It takes a package and gives a package, which the loader, `capture.mjs` and `game-content.mjs` take as they take the original. It reads its own output back and stops if anything but the rounding of positions, normals and texture coordinates differs; the rounding is listed per file. Always start from the original; the small form is for delivery only.
+
+```sh
+node tools/optimize.mjs --package PACKAGE --out SMALLER --report REPORT.json --load-mbit 100
+```
+
+`--report` and `--load-mbit` are optional. The report holds size before and after and the largest errors, and with `--load-mbit` the time that Chromium needs to fetch, check and unpack each form over a line of that speed, without drawing.
+
 `capture.mjs` takes `--cameras a,b`, `--profiles a,b` or `--cases camera:profile,...` (default: every pair), `--backend webgpu|webgl2`, `--threshold PIXELS` (only for instances whose descriptor has no LOD policy), `--timeout SECONDS`, `--no-build` and `--hardware` (visible browser, no software flags). Each case gives `<camera>--<profile>.png` and `.json`; `captures.json` lists them. The exit code is 1 for a wrong backend, any page or GPU error, an external request, a missing or duplicate case, a wrong size, a corrupt or blank image, or a page built from another commit. The output directory must be empty. `AF_COMMIT` overrides `git rev-parse HEAD`; `workingTreeDirty` in the receipt says whether runtime/ had uncommitted changes. `packageProducer` lists the commits that produced the package's revisions and whether any came from a modified worktree. `--no-build` reuses `dist/` and refuses at once if `dist/af-build.json` names another commit.
 
 `panorama.mjs` draws the scene in every direction from one point: `colour.png` (light without haze, sRGB-encoded after division by `range`), `data.png` (red: horizontal distance, green: share of land), a lossy `colour.webp` and a receipt. `--ring N` surrounds the eye with N turned copies of the scene. `--white LUX` sets which illuminance becomes 1; by default that of the sun.
@@ -36,10 +44,11 @@ The backdrop of Arctic Leap is made of four of these pictures, all with `--eye 0
 
 ## A landscape in a game
 
-`src/land.js` puts a verified package behind a game that has its own renderer, camera, light and sea. `openLand(base, { at, keep, eyes, scale, anisotropy })` checks and reads the package, moves the scene so that `at` (east, south in metres) becomes the origin of the game, and gives `{ root, dispose, receipt }`. Nothing is turned. The level of detail of each part follows from its descriptor and the nearest of `eyes`; it is chosen once, or with `follow` for every picture from where the camera is. `far` gives the land apart that no camera comes near, and `simple` names the parts that a plainer material will do for. `pieces` names instances that the game wants to move or hide itself: `pieces` of the result has a group for each. `shadows` says within how many metres of the eyes structures cast shadows. `keep(kind, x, z, radius)` decides which floating ice may stay, so that no bear can take scenery for ice that the server knows.
+`src/land.js` puts a verified package behind a game that has its own renderer, camera, light and sea. `openLand(base, { at, keep, eyes, scale, anisotropy, pieces, shadows, structures, far, simple, late, follow, shade })` checks and reads the package, moves the scene so that `at` (east, south in metres) becomes the origin of the game, and gives `{ root, dispose, receipt }`. Nothing is turned. The level of detail of each part follows from its descriptor and the nearest of `eyes`; it is chosen once, or with `follow` for every picture from where the camera is. What follows the camera is left out where it does not look; with `shade`, a layer for the camera of the shadows, shadows come from the second level instead. `late` names parts to draw after the ground that mostly hides them. `swept` names parts that come without their own snow, where the game lays its own. `far` gives the land apart that no camera comes near, all of it or what lies more than so many metres from the eyes; a game that only ever paints it calls `painted()` afterwards, which frees its pictures, and `simple` names the parts that a plainer material will do for. `pieces` names instances that the game wants to move or hide itself: `pieces` of the result has a group for each. `shadows` says within how many metres of the eyes structures cast shadows. `keep(kind, x, z, radius)` decides which floating ice may stay, so that no bear can take scenery for ice that the server knows.
 
 ```sh
-node tools/game-content.mjs --package PACKAGE --out CONTENT      # adapter, package and content.json with every hash
+node tools/optimize.mjs --package PACKAGE --out SMALLER          # optional: about a third of the bytes to load
+node tools/game-content.mjs --package SMALLER --out CONTENT      # adapter, package and content.json with every hash
 cd ../../games/last-bear-standing
 DEVELOPMENT_CONTENT=CONTENT npm run build:development            # writes dist-development/
 npm run serve:development
@@ -47,6 +56,28 @@ python3 -m af_contracts verify-development ../../games/last-bear-standing/dist-d
 ```
 
 An ordinary build ignores the variable and holds none of it. Make CONTENT anew when the package or a module it uses changes; the [rules](../docs/lifecycle.md#use-in-development-builds-of-the-games) say more. `src/content.js` holds what the adapter and the runtime share: textures, materials and parts.
+
+### Constructed environments in game development (PRG-12.03)
+
+The existing verified package loader already consumes the structure table and the
+authored `_afmask`, `_aftint` and UVs. The game adapter now accepts
+`structures: { lampExposure, castShadows }`. The first converts the authored
+window luminance in cd/m² to the host game's light units; the second enables
+shadow casting only on the verified full and simplified structure materials, including instanced
+meshes. By default window emission is disabled; the existing distance-based
+`shadows` policy remains intact for older callers. If `shadows` is supplied,
+structure casting is limited to the existing distance/size eligibility; an
+explicit `castShadows: false` disables structure casters only. Games using normalized
+lighting explicitly request 1/420 (the existing scenery preview convention)
+and shadows. This is a DEV approximation, not physical exposure calibration.
+
+The receipt reports initial structure mesh count, instance count, shadow-casting mesh
+count and lamp exposure. With `follow`, counts are an initialization snapshot;
+`glow` can subsequently change exposure without changing the receipt. A zero count means the package contained no drawn
+structure geometry, not that photographic verification succeeded. Non-structure
+meshes and gameplay collision are unchanged. Existing revision/hash checks and
+the isolated DEV-only build route are unchanged. Rebuild CONTENT to include the
+new adapter; previously generated folders retain their original code.
 
 ## Package layout
 
@@ -59,7 +90,9 @@ AF-LANDSCAPE-001/<revision>/descriptor.json    scene descriptor, schemas/scene.s
 <assetId>/<revision>/<files[].path>            GLB, PNG and JSON; other media types are not packaged and are reported as notLoaded
 ```
 
-The loader recomputes every descriptor identity and the size and SHA-256 of every file before use. It refuses other origins, redirects, unsafe paths, unknown versions, undeclared or cyclic dependencies, two revisions of one asset, GLB files with URIs or extensions, every stage but DEV, and every release build. TST is refused too: receipts are checked by the build side, not in the browser.
+The small form has `"packageVersion": 2` and a `delivery` in its manifest: `source` (scene and SHA-256 of the manifest it was made from), `tools`, `files` and `omitted`. A delivered file lies beside where the original would (`terrain-lod0.glbz`, `snow.webp`). The receipt keeps the SHA-256 of the original and adds `delivered` with what came. An entry that the descriptor does not declare, other bytes or size, and any other GLB extension are refused.
+
+The loader recomputes every descriptor identity and the size and SHA-256 of every file before use. It refuses other origins, redirects, unsafe paths, unknown versions, undeclared or cyclic dependencies, two revisions of one asset, GLB files with URIs or extensions (but for the two of the small form), every stage but DEV, and every release build. TST is refused too: receipts are checked by the build side, not in the browser.
 
 ### Deferred payloads (PRG-11.02, DEV)
 
@@ -105,7 +138,7 @@ runtime.dispose();
 - Snow on terrain (`groundCover`): `snow.png` of the terrain, sampled by position and broken up along ledges. Because a coarse level lies metres beside the true surface, each pixel follows its line of sight to `ground.png` first, from 700 m outwards; so patches keep their shape when the level changes. This costs 13 height samples per pixel. The switch budget is 2.5 pixels.
 - Snow elsewhere (`snowCover`): mask R is thresholded against world-space noise, so edges do not depend on vertex spacing. Rock without a snow map uses this too, as does rock fill placed on the terrain, which carries its own snow.
 - Glacial ice: mask A drives colour. Below about 0.3 it is debris, near 0.4 grey-white crust, towards 1 blue ice. Dark mask G (clefts) and thin veins lengthen the light path, which is what turns ice blue. Conchoidal flakes at three sizes, melt scallops and short runnels are procedural normals; layers, dust bands and joints are tone only, because drawn-out normals read as pencil hatching. Debris is thresholded against streaks and single stones, so moraines fray at the edge.
-- Sea ice: mask A drives colour as in glacier ice, and mask B on level ice marks slush. A hand's breadth above sea level is soaked and dark. Growth layers show on walls, and snow feathers out over the lips. Icebergs use the glacial ice material.
+- Sea ice: mask A drives colour as in glacier ice. Walls are breaks: they show the glacial ice tiles and stronger flakes, not the scoured top. A hand's breadth above sea level is soaked and dark, with a damp band over it. Mask B on level ice marks slush, soaked grains in a film of melt water. Snow feathers out over the lips. Icebergs use the glacial ice material. The Cycles renderer follows the same recipe.
 - Structures (`structure.js`): everything built shares one material, so a house or ship is one draw. Its nine surfaces are layers of two texture arrays, chosen per vertex by mask A. `_AFTINT` paints them; wear bares the material below along the `paint` map. Glass and snow need no maps. Paint chips and board grain fade to their mean with distance instead of flickering. Calculated memory of the two arrays at 1024 px: about 100 MB.
 - `createCellTexture` in `noise.js` makes the stone and flake maps on the CPU at start-up.
 - Ice under water: floating ice is baked in a second top-down draw cut at sea level, so an overhanging lip does not count as ice at the waterline. The bake also stores how close ice lies below the surface (blue). The water follows the refracted sight line over it in six samples, so the feet of floes and bergs glow. This works only inside the fine window, 280 to 1,100 m wide. The water itself stays opaque.
@@ -117,7 +150,16 @@ runtime.dispose();
 
 - Evidence so far is SwiftShader on a CPU. No physical GPU, frame rate or GPU memory has been measured.
 - WebGL 2 is a compatibility path checked for start-up and one frame, not for visual parity.
-- Vertex colours, material variants, animation and compressed textures are not supported.
+- Textures take their full size in graphics memory. Compressed formats were measured on 1 January 2027 and left out for now: files are no smaller than lossless WebP, so the gain is memory only (calculated 223 MB to about 131 MB for AF-LANDSCAPE-006 with normals left alone), and normals suffer. Take it up again when maps grow to 2048 pixels or there is a graphics card to measure on.
+
+  | Map | UASTC (BC7 on the card) | BC5, two channels |
+  | --- | --- | --- |
+  | Colour (rock, snow, brick) | 52 to 59 dB | |
+  | Occlusion, roughness, metalness of rock | 45 dB | |
+  | Normals of rock, mean error | 3.4° | 1.5° |
+  | Normals of glacial ice | 3.7° | 1.6° |
+  | Normals of snow | 0.9° | 0.4° |
+- Vertex colours, material variants, animation and textures compressed for the graphics card are not supported.
 - Haze near the sun and ice transmission are approximations; mountains do not shadow the haze. The sky does not account for terrain occlusion beyond mask G.
 - Shadow maps are redrawn when the camera moves, so a moving camera pays the full cost each frame.
 - Sky luminances, ice path length and water colour are artistic estimates.

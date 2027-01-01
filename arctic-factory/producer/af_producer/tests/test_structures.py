@@ -5,10 +5,13 @@ import unittest
 from pathlib import Path
 import numpy as np
 from af_producer.glb import read_glb, validate, write_glb
+from af_producer.lod import surface_distance
 from af_producer.mesh import edge_use, signed_volume
 from af_producer.structures import build as b
 from af_producer.structures.assets import HOUSES, ITEMS, MODULES, PLATFORMS, PROPS, SHIPS, YARD, parts_of
 from af_producer.structures.kit import Kit, Part, _ears
+from af_producer.structures.spruce import spruce_tree, thin
+from af_producer.structures.parts import farthest
 from af_producer.structures.surfaces import INDEX, SURFACES
 from af_producer.structures.textures import ASSET_ID, write_library
 
@@ -75,7 +78,41 @@ class KitTest(unittest.TestCase):
         self.assertRegex(validate([again])[0], "belong together")
 
 
+    def test_sea_only_wets_what_it_reaches(self):
+        """The shader lays no snow on wet surfaces, so a yard that stands in the sea on an apron must say that it is dry."""
+        def deck(k):
+            k.add([(-2, 0, 2), (2, 0, 2), (2, 0, -2), (-2, 0, -2)], [(0, 1, 2), (0, 2, 3)], [(0, 1, 0)] * 4, [(0, 0)] * 4, "concrete", snow=[0, 1, 1, 0])
+        k = Kit(); deck(k); wet, dry = (k.mesh(Part("deck", "Deck", "water", deck, dry=x), (8, 2000)).colors for x in (False, True))
+        self.assertGreater(wet[:, 2].min(), 200); self.assertEqual(set(dry[:, 2]), {1}); self.assertEqual(sorted(dry[:, 0]), [0, 0, 255, 255])
+
+
+class SpruceTest(unittest.TestCase):
+    def test_levels_are_the_same_tree_within_budget(self):
+        made = []
+        for detail, most in ((0, 110_000), (1, 50_000), (2, 5_000)):
+            k = Kit(11, detail, "tree"); spruce_tree(k, 15.5, 3.35); p = np.concatenate([c[0] for c in k.chunks])
+            self.assertTrue(np.isfinite(p).all()); self.assertLess(sum(len(c[6]) for c in k.chunks), most); made.append((p.min(0), p.max(0)))
+            self.assertLess(max(np.abs(c[2]).max() for c in k.chunks), 512)          # the small package has room for texture positions up to 2048
+        for lo, hi in made[1:]:
+            self.assertLess(np.abs(np.array([lo, hi]) - made[0]).max(), .8)
+
+    def test_both_sides_of_a_leaf_lie_apart(self):
+        """In one plane a path tracer shades either of them, and a depth buffer flickers."""
+        p = np.array([[(0, 0, 0), (1, 0, 0), (0, 0, 1)], [(0, 0, 0), (0, 0, 1), (1, 0, 0)]], float); up = np.tile((0, 1.0, 0), (2, 1))
+        self.assertTrue(np.allclose(thin(p, up), (0, .001, 0)))
+
+
 DRAWN = tuple(asset for asset in MODULES if asset not in ITEMS)  # test_items builds the others
+
+
+class ErrorTest(unittest.TestCase):
+    def test_farthest_equals_the_largest_exact_distance(self):
+        rng = np.random.default_rng(3)
+        for points, triangles, size, spread in ((1, 1, 5, 1), (40, 3, 200, 300), (700, 900, 2, 100), (900, 300, 60, 20)):
+            tri = (rng.normal(size=(triangles, 1, 3)) * spread + rng.normal(size=(triangles, 3, 3)) * size).astype(np.float32)
+            p = (rng.normal(size=(points, 3)) * spread).astype(np.float32)
+            self.assertEqual(farthest(p, tri), float(surface_distance(p, tri).max()))
+        self.assertEqual(farthest(tri[:, 0], tri), float(surface_distance(tri[:, 0], tri).max()))
 
 
 class AssetTest(unittest.TestCase):

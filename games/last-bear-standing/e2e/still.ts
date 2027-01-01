@@ -2,6 +2,10 @@
  * One moment of a real match, drawn from a fixed place at a fixed time, so pictures from two versions can be laid beside each other.
  * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu&lens=58&light=night&gone=0.5 (half way there)
  */
+/// <reference path="../../../tools/assets/development-content-module.d.ts" />
+import { openLand } from 'virtual:development-content';
+import { PLACE } from '../src/view/place.ts';
+import { FACTORY_LAMP_EXPOSURE } from '../../../arctic-engine/land/landscape.ts';
 import { openPicture, partsWithout } from '../../../arctic-engine/picture/picture.ts';
 import { Mesh, PerspectiveCamera, Vector3, type DirectionalLight, type Object3D } from 'three';
 import { floeOf, RATE } from '../../../arctic-engine/sim/floes.ts';
@@ -20,6 +24,8 @@ import { newSurvival, step, type Survival } from '../src/sim/survival.ts';
 
 const query = new URLSearchParams(location.search), SEED = 7, SIZE = 1.6, sun = new Vector3(-0.62, 0.3, 0.6);
 let random = 12345; Math.random = () => (random = (random * 16807) % 2147483647) / 2147483647;
+/** What arctic-engine/e2e/frames.mjs puts into the page. */
+interface Timer { begin(): object | null; end(t: object | null): Promise<{ work: number; parts: Record<string, number> } | null> }
 /** `when` finds the moment and the bear; `turn` is where the camera looks, seen from the way the bear faces, in radians. */
 interface Case { from: number; when(s: Survival): number; far: number; pitch: number; turn: number; wait?: number }
 const alive = (s: Survival) => s.out.findIndex((o) => !o), mode = (m: string) => (s: Survival) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === m);
@@ -74,6 +80,7 @@ async function show() {
     camera.position.set(focus.x - Math.sin(yaw) * Math.cos(chosen.pitch) * chosen.far, Math.max(0.75, focus.y + Math.sin(chosen.pitch) * chosen.far), focus.z - Math.cos(yaw) * Math.cos(chosen.pitch) * chosen.far);
     camera.lookAt(focus.x + Math.sin(yaw) * 1.5, focus.y, focus.z + Math.cos(yaw) * 1.5); camera.updateMatrixWorld(); stage.update(now, 1 / RATE, camera, focus, storm(), 1); stage.water.shore.update(s.field, s.tick, camera.position); eye.copy(camera.position);
   };
+  if (openLand) stage.wide(await openLand(new URL('/content/package/', location.href).href, { ...PLACE, scale: 1, structures: { lampExposure: FACTORY_LAMP_EXPOSURE, castShadows: true } }), camera, undefined, Number(query.get('far')) || 2048);
   live(); look(); while (s.tick < end) { run(); live(); look(); stage.flow(); }
   graphics.renderer.setPixelRatio(1); graphics.renderer.setSize(innerWidth, innerHeight, false);
   const draw = () => stage.render(camera);
@@ -95,10 +102,13 @@ async function show() {
   phases.precompileMs = performance.now() - phaseAt; phaseAt = performance.now();
   const own: number[] = [], times: number[] = [];
   // Each picture is waited for, so the time is what the processor and the graphics card need together. The first ones make programs ready and do not count.
+  // With `still.mjs --passes` the graphics card tells by itself how long it worked on each pass.
+  const card = (window as unknown as { __frames?: Timer }).__frames, whole: number[] = [], passes: Record<string, number> = {};
   let cost = { calls: 0, triangles: 0 }; const count = Number(query.get('frames') ?? 3), device = (graphics.renderer.backend as { device?: GPUDevice }).device;
-  for (let n = 0; n < count; n++) { await new Promise(requestAnimationFrame); if (count > 20) stage.update(now + n / RATE, 1 / RATE, camera, focus, storm(), 1); const t = performance.now(); draw(); if (count <= 20 || n >= 20) own.push(performance.now() - t); const { drawCalls, triangles } = graphics.renderer.info.render; cost = { calls: drawCalls, triangles }; await device?.queue.onSubmittedWorkDone(); if (count <= 20 || n >= 20) times.push(performance.now() - t); }
+  for (let n = 0; n < count; n++) { await new Promise(requestAnimationFrame); const timer = card?.begin() ?? null; if (count > 20) stage.update(now + n / RATE, 1 / RATE, camera, focus, storm(), 1); const t = performance.now(); draw(); if (count <= 20 || n >= 20) own.push(performance.now() - t); const { drawCalls, triangles } = graphics.renderer.info.render; cost = { calls: drawCalls, triangles }; const timed = await card?.end(timer); if (timed && (count <= 20 || n >= 20)) { whole.push(timed.work); for (const [name, ms] of Object.entries(timed.parts)) passes[name] = (passes[name] ?? 0) + ms; } await device?.queue.onSubmittedWorkDone(); if (count <= 20 || n >= 20) times.push(performance.now() - t); }
   phases.framesMs = performance.now() - phaseAt; phases.totalMs = performance.now() - startedAt;
-  own.sort((x, y) => x - y); times.sort((x, y) => x - y); const part = (p: number) => Math.round(times[Math.floor((times.length - 1) * p)]! * 100) / 100;
-  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, furnished, phases, ...cost, ms: { median: part(0.5), p95: part(0.95), /** Of that, the time the program itself needs before the graphics card has it all. */ own: Math.round(own[Math.floor(own.length / 2)]! * 100) / 100, pictures: times.length } } });
+  whole.sort((x, y) => x - y); own.sort((x, y) => x - y); times.sort((x, y) => x - y); const part = (p: number) => Math.round(times[Math.floor((times.length - 1) * p)]! * 100) / 100;
+  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, furnished, phases, ...cost, ms: { median: part(0.5), p95: part(0.95), /** Of that, the time the program itself needs before the graphics card has it all. */ own: Math.round(own[Math.floor(own.length / 2)]! * 100) / 100, pictures: times.length },
+    /** Milliseconds of the graphics card alone: the middle one of all pictures, and the mean of each pass. */ card: whole.length ? { median: Math.round(whole[whole.length >> 1]! * 100) / 100, passes: Object.entries(passes).map(([name, ms]) => ({ name, ms: Math.round((ms / whole.length) * 1000) / 1000 })).sort((a, b) => b.ms - a.ms) } : null } });
 }
 show().catch((e: unknown) => { console.error(e); Object.assign(window, { still: { failure: String(e) } }); });
