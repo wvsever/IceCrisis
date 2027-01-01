@@ -33,6 +33,7 @@ RANGES = {
     "moulded": ("Smooth plastic, glass fibre, rubber or cloth.", (.45, .90), (.35, .75)),
     "brick": ("Facing brick of 21 by 5.5 cm in stretcher bond, a light grey that the tint colours.", (.12, .85), (.60, .96)),
     "solar": ("Solar cells of 17 cm under glass.", (.02, .40), (.08, .40)),
+    "asphalt": ("Worn asphalt, stones of 5 to 14 mm in tar, with hairline cracks and polished patches.", (.02, .45), (.55, .96)),
     "foliage": ("Needles and leaf edges, a grey that the tint colours.", (.06, .75), (.55, .92)),
 }
 

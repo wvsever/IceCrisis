@@ -230,21 +230,39 @@ class Library:
     def sea_ice(self, n):
         mask, path = n.attribute("AFMASK")
         red, _, blue = n.split(mask)[:3]
-        level, wall = n.height(), n.ramp(n.upward(), 0.85, 0.4)
-        layers = n.noise(1.1, 4, stretch=(0.15, 0.15, 1))
-        soaked = n.ramp(n.add(level, n.mul(n.add(n.noise(0.8), -0.5), 0.3)), 0.22, 0.03)
-        metres = n.add(n.mul(n.math("POWER", path, 1.5), 9.0), n.add(n.mul(soaked, 2.2), n.mul(n.mul(n.ramp(layers, 0.5, 0.62), wall), 2.0)))
-        bare = n.tint(self.tiled(n, "af-sea-ice", "baseColor"), absorbed(n, metres, (0.162, 0.056, 0.0146)))
-        bare = n.grey(n.blend(soaked, 1.0, 0.66), bare)
+        level, up = n.height(), n.upward()
+        wall = n.ramp(up, 0.85, 0.4)
+        layers, lumps = n.noise(1.1, 4, stretch=(0.15, 0.15, 1)), n.noise(0.35, 5, 0.6)
+        # Broken faces: facets at three sizes, white where the ice is bruised and clear where it parted cleanly.
+        (large, tone), (middle, shade), (small, _) = facets(n, 1.1), facets(n, 0.31, 3.0), facets(n, 0.08, 7.0, 0.25)
+        bruised = n.mul(n.ramp(n.add(n.mul(shade, 0.35), n.mul(n.noise(1.6, 5, 0.65), 0.8)), 0.5, 0.66), wall)
+        # The sea soaks a hand's breadth; above it spray and melt leave a damp band with an uneven edge.
+        reach = n.add(level, n.mul(n.add(lumps, -0.5), 0.22))
+        soaked, damp = n.ramp(reach, 0.20, 0.11), n.ramp(reach, 0.38, 0.14)
+        metres = n.add(n.mul(n.math("POWER", path, 1.5), 9.0), n.add(n.mul(soaked, 3.5), n.mul(n.mul(n.ramp(layers, 0.5, 0.62), wall), 2.0)))
+        metres = n.mul(metres, n.blend(n.mul(bruised, n.math("SUBTRACT", 1.0, soaked)), 1.0, 0.35))
+        flat = n.grey(self.grain(n, "af-sea-ice", 0.7), self.tiled(n, "af-sea-ice", "baseColor"))
+        broken = n.grey(n.mul(self.grain(n, "af-glacial-ice", 0.8), n.mul(n.blend(tone, 0.86, 1.08), n.blend(shade, 0.9, 1.06))), self.tiled(n, "af-glacial-ice", "baseColor", 0.4))
+        bare = n.tint(n.mix(wall, flat, broken), absorbed(n, metres, (0.162, 0.056, 0.0146)))
+        bare = n.grey(n.mul(n.blend(soaked, 1.0, n.blend(n.ramp(level, -0.06, 0.0), 0.75, 0.46)), n.blend(damp, 1.0, 0.8)), bare)
         snow, rough, pack = self.snow_look(n)
-        ragged = n.mul(n.add(n.noise(2.1, 5, 0.65), -0.5), 0.7)
-        slush = n.mul(n.ramp(blue, 0.25, 0.7), n.ramp(n.upward(), 0.8, 0.95))
-        cover = n.ramp(n.add(n.add(red, -0.42), n.add(ragged, n.mul(wall, -0.5))), -0.08, 0.08)
-        cover = n.mul(n.mul(cover, n.math("SUBTRACT", 1.0, slush)), n.math("SUBTRACT", 1.0, soaked))
-        bare = n.grey(self.grain(n, "af-sea-ice", 0.7), bare)
-        height = n.add(n.add(self.relief(n, "af-sea-ice"), self.relief(n, "af-sea-ice", 0.19, 0.35)), n.add(n.mul(n.mul(layers, wall), 0.05), n.mul(chipped(n, 0.9), 0.06)))
-        bump = bumped(n, n.blend(cover, height, n.add(pack, 0.05)))
-        return principled(n, n.mix(cover, bare, snow), n.blend(cover, n.blend(soaked, 0.42, 0.12), rough), bump, ior=1.31, subsurface=(0.3, (0.05, 0.14, 0.2))), None
+        # Slush: soaked grains that stand out of a film of melt water.
+        hollow = n.mul(n.mul(n.ramp(blue, 0.25, 0.7), n.ramp(up, 0.8, 0.95)), n.ramp(level, 0.03, 0.1))
+        clods = n.ramp(n.add(lumps, n.mul(n.add(n.noise(0.05, 3, 0.6), -0.5), 0.5)), 0.44, 0.6)
+        mush = n.tint(n.mix(clods, rgba((0.30, 0.42, 0.47)), rgba((0.66, 0.74, 0.78))), n.mix(clods, bare, snow))
+        ragged = n.add(n.mul(n.add(n.noise(2.1, 5, 0.65), -0.5), 0.7), n.mul(n.add(lumps, -0.5), 0.35))
+        cover = n.ramp(n.add(n.add(red, -0.42), n.add(ragged, n.mul(wall, -0.5))), -0.05, 0.05)
+        cover = n.mul(n.mul(cover, n.math("SUBTRACT", 1.0, hollow)), n.math("SUBTRACT", 1.0, soaked))
+        smooth = n.add(self.relief(n, "af-sea-ice"), self.relief(n, "af-sea-ice", 0.19, 0.35))
+        creases = n.mul(n.math("ABSOLUTE", n.add(n.noise(0.9, 4, 0.5, 11), -0.5)), 0.45)
+        fine = n.mul(n.add(small, self.relief(n, "af-glacial-ice", 0.19, 0.35)), n.blend(soaked, 1.0, 0.3))      # the sea smooths what it reaches
+        height = n.blend(wall, smooth, n.add(n.add(n.add(large, creases), n.add(middle, fine)), n.mul(layers, 0.05)))
+        height = n.blend(hollow, height, n.add(n.mul(clods, 0.018), n.mul(n.mul(clods, n.noise(0.03, 2)), 0.02)))
+        bump = bumped(n, n.blend(cover, height, n.add(pack, 0.03)))
+        bare_rough = n.blend(soaked, n.blend(damp, n.blend(bruised, 0.34, 0.6), 0.24), 0.1)
+        bare_rough = n.blend(hollow, bare_rough, n.blend(clods, 0.06, 0.5))
+        colour = n.mix(cover, n.mix(hollow, bare, mush), snow)
+        return principled(n, colour, n.blend(cover, bare_rough, rough), bump, ior=1.31, subsurface=(0.25, (0.03, 0.08, 0.11))), None
 
     def glacier(self, n):
         mask, path = n.attribute("AFMASK")
@@ -344,6 +362,15 @@ def chipped(n, metres, offset=0.0):
     at = n.scaled(n.place(), 1 / metres, (offset,) * 3)
     bent = n.new("ShaderNodeVectorMath", (at, n.grey(0.5, n.new("ShaderNodeTexNoise", {"Vector": at, "Scale": 1.3}, output=1))), operation="ADD")
     return n.math("POWER", n.new("ShaderNodeTexVoronoi", {"Vector": bent, "Scale": 1.0}), 2.0)
+
+
+def facets(n, metres, offset=0.0, depth=0.4):
+    """(height in metres, tone 0 to 1) of a broken face: hollow scars about `metres` across that meet in sharp ridges."""
+    at = n.scaled(n.place(), tuple(s / metres for s in (1, 1, 0.7)), (offset,) * 3)
+    bend = n.new("ShaderNodeTexNoise", {"Vector": at, "Scale": 0.9, "Detail": 3.0}, output=1)
+    at = n.new("ShaderNodeVectorMath", (at, n.grey(1.3, bend)), operation="ADD")
+    cells = n.new("ShaderNodeTexVoronoi", {"Vector": at, "Scale": 1.0}).node.outputs
+    return n.mul(n.math("POWER", cells["Distance"], 2.0), depth * metres), n.split(cells["Color"])[0]
 
 
 def absorbed(n, metres, per_metre):

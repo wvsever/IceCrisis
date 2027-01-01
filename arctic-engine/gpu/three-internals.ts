@@ -2,8 +2,8 @@
  * Everything the engine uses of three.js that its documentation or its types do not promise. After an update of three.js this is the one file to look at,
  * and `tests/gpu/three-internals.test.ts` says which part has gone. An update is a pull request of its own.
  */
-import { StaticDrawUsage, type BufferAttribute, type Material, type RenderTarget, type Scene, type Texture } from 'three';
-import { NodeMaterial, RendererUtils, type ComputeNode, type LightsNode, type Node, type NodeBuilder, type StorageTexture, type WebGPURenderer } from 'three/webgpu';
+import { PCFShadowMap, StaticDrawUsage, type BufferAttribute, type Material, type RenderTarget, type Scene, type Texture } from 'three';
+import { NodeMaterial, RendererUtils, ShadowNode, type ComputeNode, type LightsNode, type Node, type NodeBuilder, type StorageTexture, type WebGPURenderer } from 'three/webgpu';
 import { Fn } from 'three/tsl';
 import { observedBackend } from './capabilities.ts';
 
@@ -55,6 +55,12 @@ export function skipEmpty(renderer: WebGPURenderer) {
     if (many === 0 && place) { const places = known.get(o); if (places?.has(place)) return; if (places) places.add(place); else known.set(o, new WeakSet([place])); }
     usual.call(renderer, o, ...rest);
   };
+}
+
+/** Another filter for all shadows of the kind `PCFShadowMap`. A light can still have its own, as `shadow.filterNode`. */
+export function shadowFilter(filter: unknown) {
+  const p = ShadowNode.prototype as unknown as { getShadowFilterFn?(type: number): unknown }, usual = p.getShadowFilterFn; if (!usual) return gone('ShadowNode.getShadowFilterFn');
+  p.getShadowFilterFn = function (type) { return type === PCFShadowMap ? filter : usual.call(this, type); };
 }
 
 type Changes = (colour: Node<'vec4'>, material: NodeMaterial) => Node<'vec4'>;
