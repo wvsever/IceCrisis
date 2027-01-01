@@ -110,8 +110,13 @@
         "commit": "gameCommit"
       },
       "budget": {
-        "minutes": 60,
-        "bytes": 60000000
+        "minutes": 40,
+        "bytes": 30000000
+      },
+      "measured": {
+        "run": 53070805823,
+        "minutes": 18,
+        "bytes": 6169535
       },
       "authority": "non-release-review-only"
     }
