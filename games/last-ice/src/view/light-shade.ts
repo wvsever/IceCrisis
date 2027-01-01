@@ -1,4 +1,4 @@
-import { AlwaysDepth, Color, DepthTexture, Frustum, type HemisphereLight, LessEqualCompare, LinearFilter, Matrix4, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, RedFormat, RenderTarget, Scene, SkinnedMesh, UnsignedIntType, Vector2, Vector3, Vector4, type Camera, type Mesh, type Object3D } from 'three';
+import { AlwaysDepth, Box3, Color, DepthTexture, Frustum, type HemisphereLight, LessEqualCompare, LinearFilter, Matrix4, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, RedFormat, RenderTarget, Scene, SkinnedMesh, Sphere, UnsignedIntType, Vector2, Vector3, Vector4, type Camera, type Mesh, type Object3D } from 'three';
 import { LightsNode, NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { diffuseBounceVisibility } from '../../../../arctic-engine/tsl/indirect.ts';
 import { TURN, without } from './light-cull';
@@ -237,6 +237,13 @@ export function shadeAround(builder: N) {
 /** Something that shines like a lamp of the scene. */
 export interface Bulb { position: Vector3; color: Color; intensity: number; /** 0 to 1: how strong its shadow is. Only for the first ones. */ shade: number }
 
+/** The ball that something lies in now, for what is drawn without asking whether it is in view, such as a bear whose bones move her: null when there is nothing of it. As `userData.whereabouts`. */
+export type Whereabouts = () => Sphere | null;
+/** Of something with bones: they are at most `thick` metres inside it. */
+export function aroundBones(o: SkinnedMesh, thick = 0.5): Whereabouts {
+  const ball = new Sphere(), box = new Box3(), at = new Vector3(); return () => { box.makeEmpty(); for (const b of o.skeleton.bones) box.expandByPoint(at.setFromMatrixPosition(b.matrixWorld)); box.getBoundingSphere(ball); ball.radius += thick; return ball; };
+}
+
 /** Draws the pictures of the shadows: the sun's in three parts that share one picture, sharp around her and still there on the horizon, and six around each lamp that throws. */
 export class Shadows {
   private readonly parts = WIDE.map((w) => new OrthographicCamera(-w, w, w, -w, 1, 1 + DEEP));
@@ -276,7 +283,9 @@ export class Shadows {
     for (const { mesh } of this.joints) still.push(mesh);
   }
   /** Whether something that moves may be in the picture of a camera. */
-  private touches(camera: Camera): boolean { const view = this.view.setFromProjectionMatrix(this.both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem); return this.moving.children.some((o) => !o.frustumCulled || view.intersectsObject(o)); }
+  private touches(camera: Camera): boolean { const view = this.view.setFromProjectionMatrix(this.both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem); return this.moving.children.some((o) => (o.frustumCulled ? view.intersectsObject(o) : this.within(o))); }
+  /** The same for what three.js always draws, if that says where it is. For the camera that was asked about last. */
+  private within(o: Object3D): boolean { if (o.frustumCulled) return true; const ball = (o.userData.whereabouts as Whereabouts | undefined)?.(); return ball === undefined || ball !== null && this.view.intersectsSphere(ball); }
   /** What has to be drawn again for every picture: it moves, or its shape does. */
   private lively(o: Object3D): boolean { return !o.frustumCulled || o.userData.alive || o instanceof SkinnedMesh || (this.casters.get(o)?.moves ?? true); }
 
@@ -319,7 +328,7 @@ export class Shadows {
       const near = note(this.nearLamp[n]!); this.faces.forEach((c, f) => {
         c.position.copy(l.position); if (c.coordinateSystem !== renderer.coordinateSystem) { c.coordinateSystem = renderer.coordinateSystem; c.updateProjectionMatrix(); } c.updateMatrixWorld();
         // A side that nothing moves in, and in which nothing moved before, stays as it is.
-        const x = f % 3, y = Math.floor(f / 3) + n * 2, was = this.busy[n * 6 + f], busy = this.busy[n * 6 + f] = all || this.touches(c); if (fresh) into(lampStill, c, x, y, FACE, [still]); if (fresh || busy || was) into(lampSheet, c, x, y, FACE, [moving], this.copies[1], near);
+        const x = f % 3, y = Math.floor(f / 3) + n * 2, was = this.busy[n * 6 + f], busy = this.busy[n * 6 + f] = this.touches(c) || all; if (fresh) into(lampStill, c, x, y, FACE, [still]); if (fresh || busy || was) into(lampSheet, c, x, y, FACE, [moving], this.copies[1], all ? near : (o) => this.within(o) && near(o));
       });
     }
     renderer.setRenderTarget(target); renderer.autoClear = clear;

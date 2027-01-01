@@ -1,8 +1,10 @@
 import { beforeAll, expect, test } from 'vitest';
-import { BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry } from 'three';
+import { Bone, BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { coarsen } from '../src/view/light-coarse';
 import { simplifier } from '../src/view/light-simpler';
+import { aroundBones } from '../src/view/light-shade';
+import { gathered } from '../src/view/ship-outside-ice';
 import { inDepth, inPicture, Joints, jointOf, type Joint } from '../src/view/light-joint';
 
 const renderer = () => ({ backend: { isWebGPUBackend: true, draw() {} } }) as unknown as WebGPURenderer;
@@ -84,4 +86,13 @@ test('what is drawn by itself keeps its own shape in depth as well', async () =>
   const scene = new Scene(), fixed = Object.assign(new MeshBasicMaterial(), { fixed: true }), column = new Mesh(new SphereGeometry(1, 100, 60), fixed); column.position.z = -12; scene.add(column); const made = new Joints(renderer(), scene); made.update(); await made.ready;
   expect(inPicture(column)).toBe(false); const depth = joints(scene).find((j) => j.mesh.name === 'joint for depth')!, own = column.geometry.index!.count / 3;
   depth.pick(camera, { metres: () => 50, least: 0, fine: 0.01 }); expect(drawn(depth)).toBe(own);
+});
+test('copies in groups are left out by group', () => {
+  const scene = new Scene(), places = [-10, 30, -10.5, 30.5, -11].map((z) => new Matrix4().setPosition(0, 0, z)), { order, runs } = gathered(places, 4), m = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), order.length);
+  expect(new Set(order)).toEqual(new Set(places)); expect(runs).toEqual([3, 2]); order.forEach((q, n) => m.setMatrixAt(n, q)); m.userData.runs = runs; scene.add(m); new Joints(renderer(), scene).update();
+  const copies = joints(scene).find((j) => (j.mesh as InstancedMesh).isInstancedMesh)!; copies.pick(camera); expect(copies.list.slice(0, copies.size * 4)).toEqual([0, 36, 0, 3]); copies.pick(camera, undefined, true); expect(copies.list.slice(0, copies.size * 4)).toEqual([0, 36, 0, 5]);
+});
+test('the ball around a bear follows its bones', () => {
+  const root = new Bone(), paw = new Bone(); root.add(paw); paw.position.x = 2; const bear = new SkinnedMesh(new BoxGeometry(), new MeshBasicMaterial()); bear.add(root); bear.bind(new Skeleton([root, paw])); bear.position.y = 3; bear.updateMatrixWorld(true);
+  const ball = aroundBones(bear, 0.5)()!; expect(ball.center.toArray()).toEqual([1, 3, 0]); expect(ball.radius).toBeCloseTo(1.5);
 });
