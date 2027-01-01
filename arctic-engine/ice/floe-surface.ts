@@ -1,6 +1,6 @@
 /** What sea ice looks like: snow packed by the wind, bare ice between it, layers in the sides, and cracks when it is about to break. */
 import { type BufferGeometry, DirectionalLight, Vector3, Vector4, type Object3D, type Texture } from 'three';
-import { dFdy, dFdx, cross, abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, Fn, fwidth, If, length, max, min, mix, normalize, normalViewGeometry, normalWorldGeometry, positionGeometry, positionView, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { dFdy, dFdx, cross, abs, attribute, cameraPosition, cameraViewMatrix, exp, float, Fn, fwidth, If, length, max, min, mix, normalize, normalViewGeometry, normalWorldGeometry, positionGeometry, positionView, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshSSSNodeMaterial, type MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { iceScattering } from './ice-scattering.ts';
 import { BREAK_REACH, breakPicture, ICE_STEEP, icePicture, SNOW_HIGH, SNOW_STEEP, snowPicture } from './floe-pictures.ts';
