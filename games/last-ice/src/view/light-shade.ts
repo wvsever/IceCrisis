@@ -87,7 +87,7 @@ const sunPart = Fn(([k, at, out, turn]: N[]) => {
     If(k.lessThan(2), () => { // The further the thing that throws the shadow, the softer its edge.
       const far = float(0).toVar(), hits = float(0).toVar(), reach = float(0.24).div(wide).toVar(), real = bool(false).toVar();
       // How the depth changes along the surface itself: a slope finds itself in the map, but that throws no shadow.
-      const n = into(k, vec4(out, 0)).toVar(), up = n.z.mul(-DEEP).toVar(), slope = select(up.greaterThan(0.05), n.xy.mul(wide.mul(wide)).div(max(up, 0.05).mul(DEEP * DEEP)), vec2(0)).toVar();
+      const n = into(k, vec4(out, 0)).toVar(), up = n.z.mul(-DEEP).toVar(), slope = select(up.greaterThan(0.05), n.xy.mul(wide.mul(wide)).div(max(up, 0.05).mul(DEEP)), vec2(0)).toVar();
       disk(0, 12, 12, first, (q) => { const o = q.mul(reach).toVar(), d = sunDepth(k, p.xy.add(o)).toVar(); If(d.lessThan(p.z), () => { far.addAssign(p.z.sub(d)); hits.addAssign(1); If(d.lessThan(p.z.add(dot(slope, o))), () => { real.assign(true); }); }); });
       // Twelve looks may miss the shadow of something narrow, such as a claw: one more right here.
       dark.assign(real); If(real.not(), () => { dark.assign(near(k, p.xy, p.z).lessThan(0.999)); }); blur.assign(clamp(far.div(max(hits, 1)).mul(DEEP * 0.02), texel.mul(1.3), 0.24));
