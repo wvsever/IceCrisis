@@ -192,7 +192,7 @@ function frame(now: number) {
 }
 
 async function open() {
-  const off = (part: string) => debug && query.get(part) === '0', g = graphics = await openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, { smooth: false, opened: (r) => openPicture(r, { parts: partsWithout(off) }) });
+  const off = (part: string) => debug && query.get(part) === '0', g = graphics = await openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, { smooth: false, opened: (r) => openPicture(r, { parts: partsWithout(off), fine: debug && query.has('fine') }) });
   void g.lost.then((why) => lost(why)); g.faults((what) => { console.error(what); }); resize();
   const w = await World.open(g.renderer, stage, camera, light, openLand, note); if (failure) return; world = w; draw(0, 1); note(''); showSpeed(); get<HTMLButtonElement>('measure').disabled = !device(); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start the stage';
 }
