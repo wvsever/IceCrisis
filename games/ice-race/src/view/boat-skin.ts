@@ -3,25 +3,24 @@
  * All boats share the shapes, so a place on a boat is known by its position, and the traces of weather and use are worked out from that: the wet lower
  * part, drops that run off, salt, scuffs, and frost where it is out of the wind. Two reads of the noise picture for each pixel.
  */
-import { Color, DoubleSide, type Mesh, type Object3D, type Texture } from 'three';
+import { DoubleSide, type Color, type DataArrayTexture, type Object3D, type Texture } from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { abs, attribute, cameraPosition, cos, float, Fn, fract, floor, frontFacing, max, min, mix, normalGeometry, normalize, normalLocal, normalWorldGeometry, positionGeometry, positionLocal, positionWorld, property, reflect, select, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, cameraPosition, cos, float, Fn, fract, floor, frontFacing, max, min, mix, normalGeometry, normalize, normalLocal, normalWorldGeometry, positionGeometry, positionWorld, property, referenceAttribute, reflect, select, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { NOISE } from '../../../../arctic-engine/tsl/noise.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 
-/** How a boat is doing. Its parts carry this along, so the materials need not be made for each boat. */
+/** How a boat is doing. */
 export interface State { /** Seconds of the world. */ time: number; /** 0 to 1. */ wet: number; /** Speed, 1 at 28 m/s. */ fast: number; /** How far drops have run. */ run: number; /** The colour of its player. */ paint: Color }
-const REST: State = { time: 0, wet: 0.5, fast: 0, run: 0, paint: new Color(0x888888) };
-const of = (name: 'time' | 'wet' | 'fast' | 'run') => uniform(0).onObjectUpdate(((f: { object: Object3D }) => ((f.object.userData.state as State | undefined) ?? REST)[name]) as never) as unknown as Float;
-const paint = uniform(new Color()).onObjectUpdate(((f: { object: Object3D }) => ((f.object.userData.state as State | undefined) ?? REST).paint) as never) as unknown as Vec3;
+/** Each boat has one row in these lists; see fleet.ts. Time, wet, fast and run, and then its paint and how much of it is there. */
+const ride = attribute<'vec4'>('ride', 'vec4'), look = attribute<'vec4'>('look', 'vec4'), paint = look.xyz as unknown as Vec3;
 /** Values that a colour works out and other parts of the material use as well. */
 const handed = (name: string) => property('float', name) as unknown as Float & { assign(v: Node | number): void };
 /** Where the zero of a part lies in the boat: the engine hangs lower down at the stern. */
 const from = uniform(0).onObjectUpdate(((f: { object: Object3D }) => (f.object.userData.rise as number | undefined) ?? 0) as never) as unknown as Float;
-const wet = of('wet'), fast = of('fast'), run = of('run'), time = of('time');
-/** Marks everything in `root` as part of a boat that is doing like this. */
-export function carry(root: Object3D, state: State, rise = 0) { root.traverse((o) => { if ((o as Mesh).isMesh) { o.userData.state = state; o.userData.rise = rise; } }); }
+const time = ride.x as unknown as Float, wet = ride.y as unknown as Float, fast = ride.z as unknown as Float, run = ride.w as unknown as Float;
+/** Where a part of this boat stands in the world. The renderer has used it on `positionLocal` already, which is too early for what moves by itself. */
+const stands = referenceAttribute('instanceMatrix', 'mat4') as unknown as Node<'mat4'>;
 
 interface Place { p: Vec3; n: Vec3; /** 1 facing up. */ up: Float; q: Vec2; broad: Vec3; fine: Vec3; y: Float }
 /** Where this pixel is on the boat, and the noise there, laid on from the side that it faces. */
@@ -132,11 +131,16 @@ export const cloth = () => {
   const m = named('cloth', new MeshStandardNodeMaterial({ side: DoubleSide, roughness: 0.85 })), c = paint, t = attribute<'vec2'>('uv', 'vec2').x, u = varying(t), v = uv().y, beat = varying(float(0), 'v_beat') as unknown as Float;
   m.positionNode = Fn(() => {
     const pull = fast.mul(1.5).clamp(0, 1).toVar(), wave = t.mul(mix(4, 8.5, pull)).sub(time.mul(mix(3, 24, pull))).toVar(), big = t.mul(mix(0.05, 0.075, pull)).toVar(), a = sin(wave).add(sin(wave.mul(1.83).add(1)).mul(0.4)), hang = pull.oneMinus().mul(1.15).toVar(), slope = cos(wave).mul(big).mul(5).toVar();
-    beat.assign(a.mul(0.5)); normalLocal.assign(normalize(vec3(1, 0, slope)));
+    beat.assign(a.mul(0.5)); normalLocal.assign(normalize(stands.mul(vec4(1, 0, slope, 0)).xyz)); const at = positionGeometry;
     // The staff stands at the zero of this shape; the cloth lies along -z.
-    return vec3(positionLocal.x.add(a.mul(big)), positionLocal.y.add(positionLocal.z.mul(sin(hang))).add(sin(wave.mul(0.7)).mul(big).mul(0.35)), positionLocal.z.mul(cos(hang)));
+    return stands.mul(vec4(at.x.add(a.mul(big)), at.y.add(at.z.mul(sin(hang))).add(sin(wave.mul(0.7)).mul(big).mul(0.35)), at.z.mul(cos(hang)), 1)).xyz;
   })();
   m.colorNode = Fn(() => { const weave = sin(u.mul(260)).mul(sin(v.mul(130))).mul(0.06).add(1), hem = smoothstep(0.06, 0.02, u), band = smoothstep(0.015, 0, abs(u.sub(0.3)).sub(0.045)); return mix(mix(c, vec3(0.75, 0.78, 0.79), band), vec3(0.6), hem.mul(0.7)).mul(weave).mul(beat.mul(0.24).add(0.95)); })();
   // The low sun shines through thin cloth.
   m.emissiveNode = c.mul(0.06); return m;
+};
+/** The number and the registration: one picture for each boat, all in one stack. */
+export const badge = (all: DataArrayTexture) => {
+  const m = named('badge', new MeshStandardNodeMaterial({ side: DoubleSide, roughness: 0.35, alphaTest: 0.5 }));
+  m.colorNode = texture(all, vec2(uv().x, uv().y.oneMinus())).depth(attribute<'float'>('number', 'float').round().toInt()); return m;
 };

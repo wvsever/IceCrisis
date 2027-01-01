@@ -20,6 +20,7 @@ import { FINE } from '../../../arctic-engine/contracts/layers.ts';
 import { BREATH } from './view/breath.ts';
 import { comb, FUR, warm } from './view/fur.ts';
 import { BoatView, spreadNames } from './view/boat.ts';
+import { Fleet } from './view/fleet.ts';
 import { Shoal } from './view/fish.ts';
 import { loadModels, type Models } from './view/models.ts';
 import { LIVE } from './view/live.ts';
@@ -52,7 +53,7 @@ const captureMode = query.get('capture') === '1' && ['localhost', '127.0.0.1', '
 let capturePaused = false;
 const store = { read: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, write: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* The name is then asked again. */ } } };
 
-const spray = new Spray(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500), chase = new RaceCamera(camera); camera.layers.enable(FINE);
+const spray = new Spray(), fleet = new Fleet(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500), chase = new RaceCamera(camera); camera.layers.enable(FINE);
 
 // ---- The room ----
 let connection: Connection | null = null, me = 0, room: Room | null = null, pilot: Pilot | null = null, models: Models | null = null, drawn = false;
@@ -127,7 +128,7 @@ if ((query.has('debug') || captureMode) && query.get('air') === '0') AIR.on = fa
 const furry = !(query.has('debug') || captureMode) || query.get('fur') !== '0';
 if (query.has('debug') && query.get('clear') === '0') CLEAR.on = false;
 // The last pass or one of its parts: `?debug&picture=0`, and in the same way contact, rays, glare and grade. `apart` gives each part a compute pass with its name.
-const testing = query.has('debug') || captureMode, lastPass = withLastPass((part) => testing && query.get(part) === '0', testing && query.has('apart'));
+const testing = query.has('debug') || captureMode, lastPass = withLastPass((part) => testing && query.get(part) === '0', testing && query.has('apart'), testing && query.has('coarse'));
 if (query.has('debug') || captureMode) for (const [part, what] of [['order', ORDER], ['kept', KEPT], ['together', TOGETHER]] as const) if (query.has(part)) what.on = query.get(part) !== '0';
 /**
  * Drawing has stopped, the race has not. A reload brings everything back, and also the boat, as the server keeps it for two seconds.
@@ -294,7 +295,7 @@ function frame(stamp: number) {
   try {
     world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds, { tick: race ? race.tick - 1 + part : 0, boats: race?.boats ?? [], ...(race && watched >= 0 ? { own: watched } : {}) });
     if (!stage.open) return;
-    const { renderer } = graphics; inOne(renderer, () => { comb(renderer, camera, now, seconds); world.draw(renderer, camera); }); frames++;
+    const { renderer } = graphics; fleet.gather([...views.values()].flatMap((v) => (v instanceof BoatView ? [v.hull] : [])), camera); inOne(renderer, () => { comb(renderer, camera, now, seconds); world.draw(renderer, camera); }); frames++;
   } catch (e) { console.error(e); return lost('The race could not be drawn.', true); }
   if (stage.shoal && !stage.drawn) { stage.drawn = drawn = true; ready(); }
 }
@@ -310,7 +311,7 @@ function go(to: Course) {
 }
 /** The boats belong to one landscape; they are made again in the next. */
 function clear() { for (const v of views.values()) v.dispose(); views.clear(); looks.clear(); }
-function enterStage(s: Stage) { stage = s; s.world.scene.add(spray.root, BREATH.mesh); BREATH.clear(); spray.enter(graphics!.renderer, s.world.still, graphics!.backend === 'webgpu', s.course); if (note.waits) { note.waits = false; note(''); } }
+function enterStage(s: Stage) { stage = s; s.world.scene.add(spray.root, BREATH.mesh, fleet.root); BREATH.clear(); spray.enter(graphics!.renderer, s.world.still, graphics!.backend === 'webgpu', s.course); if (note.waits) { note.waits = false; note(''); } }
 /** One course after the other. Someone who has chosen another one meanwhile does not wait for this one. */
 function build(to: Course) {
   note.waits = true; if (room) note(`Loading ${to.name}…`, true);
@@ -330,7 +331,7 @@ async function make(to: Course) {
     // Whether ice gets shadows is part of its program, so here it is as it will stand in the landscape.
     for (const ice of [m.floe, m.berg]) ice.traverse((o) => { o.castShadow = o.receiveShadow = true; });
     // One boat of each kind stays behind the scenes, so the programs for boats are kept.
-    const props = new Group(), fish = over?.fish(m) ?? new Shoal(to, m, spray); props.add(fish.root); if (!over) props.add(m.floe, m.berg, distant(m));
+    const props = new Group(), fish = over?.fish(m) ?? new Shoal(to, m, spray); props.add(fish.root); if (!over) props.add(m.floe, m.berg, distant(m), fleet.sample());
     for (const mine of [true, false]) { const v: Racer = over?.racer(m, 'Ice Race', 0, mine) ?? new BoatView(m, foam, 'Ice Race', 0, mine); props.add(v.root); if (v.wake) props.add(v.wake.mesh); }
     warm(g.renderer); await prepare(g.renderer, props, camera, w.scene);
     w.furnish(m); w.scene.add(fish.root); s.shoal = fish; models = m;

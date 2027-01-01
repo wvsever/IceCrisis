@@ -41,6 +41,22 @@ export function kernel(work: () => void, size: [number, number, number]): Comput
 }
 /** Another size for a picture that compute steps write. What was in it is lost. */
 export function resize(picture: StorageTexture, width: number, height: number) { const p = picture as unknown as { setSize?(w: number, h: number): void }; if (!p.setSize) return gone('StorageTexture.setSize'); p.setSize(width, height); }
+/**
+ * Passes over things of which nothing is to be drawn, such as the layers of hair of a bear far away. How many there are is often settled just before the
+ * drawing (`onBeforeRender` sets `count`), and three.js then still sends everything that the thing needs. The first time in each place it does go on, so
+ * that its program is there when it appears.
+ */
+export function skipEmpty(renderer: WebGPURenderer) {
+  interface Thing { count?: number; isInstancedMesh?: boolean; geometry?: { isInstancedBufferGeometry?: boolean; instanceCount?: number } }
+  const r = renderer as unknown as { _renderObjectDirect?(o: Thing, ...rest: unknown[]): void; _currentRenderContext: object | null }, usual = r._renderObjectDirect; if (!usual) return gone('Renderer._renderObjectDirect');
+  const known = new WeakMap<object, WeakSet<object>>();
+  r._renderObjectDirect = (o, ...rest) => {
+    const many = o.geometry?.isInstancedBufferGeometry && !o.isInstancedMesh ? o.geometry.instanceCount : o.count, place = r._currentRenderContext;
+    if (many === 0 && place) { const places = known.get(o); if (places?.has(place)) return; if (places) places.add(place); else known.set(o, new WeakSet([place])); }
+    usual.call(renderer, o, ...rest);
+  };
+}
+
 /** Keeps only the smoothed picture of a target with samples, and not the samples themselves. Costs only speed when three.js no longer knows it. */
 export function dropSamples(target: RenderTarget) { (target as unknown as { storeMultisampledColorBuffer: boolean }).storeMultisampledColorBuffer = false; }
 /** The texture that a node reads can be another one later, without a new program. */

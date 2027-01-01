@@ -1,4 +1,4 @@
-import { AnimationMixer, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, type Vector3 } from 'three';
+import { AnimationMixer, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, SkinnedMesh, Sphere, type Vector3 } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { waterAt, type Fall } from '../sim/calving.ts';
 import { isThere, leapAt, nextLeap } from '../sim/fish.ts';
@@ -14,7 +14,13 @@ const FAR = 95, SIZE = 4;
 /** The approved fish, swimming. */
 export function swimmer(models: Models, size: number) {
   const root = new Group(), model = clone(models.fish.scene), mixer = new AnimationMixer(model);
-  model.traverse((o) => { if (o instanceof Mesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; } });
+  model.traverse((o) => {
+    if (!(o instanceof Mesh)) return; o.receiveShadow = true;
+    // Its eyes lie within the shadow of its head.
+    o.castShadow = !o.name.includes('eyes');
+    // One ball around it however it bends, so that it is only drawn where it can be seen. Left alone, three.js measures the pose it happens to have.
+    if (o instanceof SkinnedMesh) { o.geometry.computeBoundingSphere(); const { center, radius } = o.geometry.boundingSphere!; o.boundingSphere = new Sphere(center.clone(), radius * 1.6 + center.length() * 0.6); } else o.frustumCulled = false;
+  });
   mixer.clipAction(models.fish.animations.find((a) => a.name === 'swim')!).play();
   model.scale.setScalar(size); root.add(model); root.rotation.order = 'YXZ';
   return { root, mixer };

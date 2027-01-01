@@ -6,7 +6,7 @@ const made = vi.hoisted(() => ({ all: [] as { options: Record<string, unknown>; 
 vi.mock('three/webgpu', () => ({ WebGPURenderer: class {
   backend: object; shadowMap = {}; options: Record<string, unknown>; disposed = 0;
   constructor(options: Record<string, unknown>) { this.options = options; this.backend = options.forceWebGL ? { isWebGLBackend: true } : { isWebGPUBackend: true }; made.all.push(this); }
-  async init() { await made.init?.(); } getContext() {} setOpaqueSort() {} onDeviceLost() {} onError() {} async dispose() { this.disposed++; }
+  async init() { await made.init?.(); } getContext() {} setOpaqueSort() {} _renderObjectDirect() {} onDeviceLost() {} onError() {} async dispose() { this.disposed++; }
 } }));
 const { describe: summary, openGraphics } = await import('../../gpu/renderer.ts');
 

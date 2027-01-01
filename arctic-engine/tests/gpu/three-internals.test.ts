@@ -1,6 +1,6 @@
 import { Lighting, RendererUtils, RenderTarget, StorageTexture, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import { expect, it, vi } from 'vitest';
-import { dropSamples, isNative, kernel, lightsWith, resize, whenLit } from '../../gpu/three-internals.ts';
+import { dropSamples, isNative, kernel, lightsWith, resize, skipEmpty, whenLit } from '../../gpu/three-internals.ts';
 
 it('finds in this version of three.js what it relies on', () => {
   const step = kernel(() => {}, [8, 8, 1]); step.dispatchSize = [2, 2]; expect(step.workgroupSize).toEqual([8, 8, 1]);
@@ -19,3 +19,11 @@ it('comes after what a surface does with its light', () => {
   whenLit({ context: {} } as unknown as NodeBuilder, () => { throw new Error('No light here'); });
 });
 it('goes by the backend that is there', () => { expect(isNative({ backend: { isWebGPUBackend: true } } as never)).toBe(true); expect(isNative({ backend: { isWebGLBackend: true } } as never)).toBe(false); });
+it('passes over what has nothing to draw, but not the first time in each place', () => {
+  const drawn: unknown[] = [], r = { _currentRenderContext: {} as object | null, _renderObjectDirect(this: unknown, o: unknown) { expect(this).toBe(r); drawn.push(o); } }; skipEmpty(r as never);
+  const none = { count: 0 }, one = {}, layers = { count: 0, geometry: { isInstancedBufferGeometry: true, instanceCount: 3 } }, empty = { geometry: { isInstancedBufferGeometry: true, instanceCount: 0 } };
+  for (let n = 0; n < 3; n++) for (const o of [none, one, layers, empty]) r._renderObjectDirect(o);
+  const often = (o: unknown) => drawn.filter((d) => d === o).length; expect([none, one, layers, empty].map(often)).toEqual([1, 3, 3, 1]);
+  r._currentRenderContext = {}; r._renderObjectDirect(none); r._renderObjectDirect(none); expect(often(none)).toBe(2);
+  none.count = 2; r._renderObjectDirect(none); expect(often(none)).toBe(3); expect(() => skipEmpty({} as never)).toThrow(/no Renderer/);
+});
