@@ -33,7 +33,7 @@ const parse = async bytes => { const found = new Map(); (await new GLTFLoader().
 before(async () => {
   folder = await mkdtemp(join(tmpdir(), 'af-small-')); original = join(folder, 'original'); small = join(folder, 'small');
   await writeFixture(original, { cells: 16, textureSize: 64 });
-  const run = node('tools/optimize.mjs', '--package', original, '--out', small);
+  const run = node('tools/optimize.mjs', '--package', original, '--out', small, '--report', join(folder, 'report.json'));
   assert.equal(run.status, 0, run.stderr);
   manifest = JSON.parse(await readFile(join(small, 'af-package.json'), 'utf8'));
 });
@@ -65,6 +65,15 @@ test('same names, materials, masks and triangles; places and normals within what
     return out.sort();
   };
   for (const [name, mesh] of was) { assert.equal(is.get(name).material.name, mesh.material.name); assert.deepEqual(corners(is.get(name)), corners(mesh)); }
+});
+
+test('the report gives sizes and the largest errors', async () => {
+  const report = JSON.parse(await readFile(join(folder, 'report.json'), 'utf8')), worst = key => Math.max(...manifest.delivery.files.map(f => f[key] ?? 0));
+  assert.deepEqual(report.scene, manifest.scene);
+  assert.equal(report.manifestSha256, sha(await readFile(join(small, 'af-package.json'))));
+  assert.ok(report.bytes.small < report.bytes.original);
+  for (const key of ['positionErrorMetres', 'normalErrorDegrees']) assert.equal(report.largest[key], worst(key));
+  assert.equal(report.load, undefined);
 });
 
 test('a border shared by two tiles stays closed', async () => {

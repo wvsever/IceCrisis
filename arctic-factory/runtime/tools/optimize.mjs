@@ -1,5 +1,6 @@
 // Makes the small form of a package for games to load. The originals stay in the store; descriptors and revisions do not change.
-// Usage: node tools/optimize.mjs --package PACKAGE --out SMALLER
+// Usage: node tools/optimize.mjs --package PACKAGE --out SMALLER [--report FILE] [--load-mbit 100]
+// --report writes sizes and largest errors as JSON; --load-mbit adds how long Chromium takes to load each form over such a line.
 // Geometry: rounded to a fine grid, packed by meshoptimizer, then gzip. Pictures: lossless WebP with the same pixels.
 // Files that the runtime never reads are left out and listed. The loader checks each delivered file as it checks an original.
 import { createHash } from 'node:crypto';
@@ -17,6 +18,7 @@ import { compactGlb, gridExponent } from './compact-glb.mjs';
 import { decodePng } from './png.mjs';
 
 const arg = name => { const i = process.argv.indexOf(`--${name}`); if (i < 0 || !process.argv[i + 1]) throw new Error(`--${name} is required`); return process.argv[i + 1]; };
+const option = name => (process.argv.includes(`--${name}`) ? arg(name) : null);
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const version = async name => JSON.parse(await readFile(fileURLToPath(new URL(`../node_modules/${name}/package.json`, import.meta.url)), 'utf8')).version;
 
@@ -61,6 +63,8 @@ async function open(folder) {
 }
 
 async function main() {
+  const reportTo = option('report'), mbit = option('load-mbit');
+  if (mbit !== null && !(Number(mbit) > 0)) throw new Error('--load-mbit must be a number above 0');
   const from = resolve(arg('package')), out = resolve(arg('out')), source = await readFile(join(from, 'af-package.json')), manifest = JSON.parse(source);
   if (manifest.delivery) throw new Error('This package is already the small form; start from the original');
   await mkdir(out, { recursive: true });
@@ -103,8 +107,13 @@ async function main() {
   const again = await open(out); // the finished package has to pass the loader too
   if (again.receipt.scene.contentSha256 !== pkg.receipt.scene.contentSha256) throw new Error('The small package holds another scene');
   const worst = key => Math.max(0, ...files.map(f => f[key] ?? 0));
+  const report = { scene: manifest.scene, sourceManifestSha256: sha256(source), manifestSha256: again.receipt.manifestSha256, tools, bytes: { original: before, small: after }, filesMadeSmaller: files.length, filesLeftOut: omitted.length,
+    largest: Object.fromEntries(['positionErrorMetres', 'normalErrorDegrees', 'uvError', 'flattenedTriangles'].map(key => [key, worst(key)])) };
+  if (mbit !== null) report.load = await (await import('./load-time.mjs')).loadTimes({ original: from, small: out }, Number(mbit));
+  if (reportTo) await writeFile(resolve(reportTo), JSON.stringify(report, null, 2) + '\n');
   console.log(`${assetId} ${revision}: ${(before / 1e6).toFixed(1)} MB to ${(after / 1e6).toFixed(1)} MB; ${files.length} files made smaller, ${omitted.length} left out; ` +
-    `largest error: position ${(worst('positionErrorMetres') * 1000).toFixed(2)} mm, normal ${worst('normalErrorDegrees').toFixed(3)} degrees`);
+    `largest error: position ${(worst('positionErrorMetres') * 1000).toFixed(2)} mm, normal ${worst('normalErrorDegrees').toFixed(3)} degrees` +
+    (report.load ? `; loading at ${mbit} Mbit/s: ${(report.load.original.totalMs / 1000).toFixed(1)} s to ${(report.load.small.totalMs / 1000).toFixed(1)} s` : ''));
 }
 
 try { await main(); } catch (e) { console.error(`error: ${e.message}`); process.exitCode = 1; }
