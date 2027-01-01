@@ -8,7 +8,7 @@ on:
       - '3d-factory/manifest.json'
       - 'games/arctic-leap/docs/owner-approved-models.md'
       - 'games/arctic-leap/game/public/**'
-      - 'games/arctic-leap/game/src/assets/ids.ts'
+      - 'games/arctic-leap/game/models.ts'
       - 'games/arctic-leap/development/assets/polar-bear-cub/manifest.json'
       - 'games/arctic-leap/development/assets/polar-bear-cub/integration/**'
       - 'games/arctic-leap/test/assets/**'

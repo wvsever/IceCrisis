@@ -11,9 +11,9 @@ const FACTORY = '3d-factory/manifest.json', APPROVED = `${LEAP}/docs/owner-appro
 const CREDITS = 'games/last-ice/public/CREDITS.md', ARTWORK = 'manifest.json';
 const LANES = { DEV: 'development', TST: 'test', PRD: 'production' };
 const CATALOGUE = 'arctic-factory/contracts/catalogue.json', REGISTRY = 'arctic-factory/contracts/registry.json';
-/** Where each game says which models it takes: IDs with a revision, or for Arctic Leap, which holds the files itself, a list of IDs. */
+/** Where each game says which models it takes: IDs with an exact revision. */
 const USES = {
-  'arctic-leap': [`${LEAP}/game/src/assets/ids.ts`, 'MODEL_IDS'],
+  'arctic-leap': [`${LEAP}/game/models.ts`, 'MODELS'],
   'ice-race': ['games/ice-race/models.ts', 'MODELS'],
   'last-ice': ['games/last-ice/models.ts', 'MODELS'],
   'last-bear-standing': ['games/last-bear-standing/models.ts', 'MODELS'],
@@ -44,14 +44,11 @@ export function buildIndex(root, open = (path) => readFileSync(join(root, path))
 
   // 2. The register of files that the owner approved: hashes, revisions, and who uses them.
   const uses = Object.entries(USES).map(([game, [path, name]]) => {
-    const [, list, pins] = new RegExp(`\\b${name} = (?:\\[([^\\]]*)\\]|\\{([^}]*)\\})`).exec(text(path)) ?? [];
-    if (pins) {
-      const models = [...pins.matchAll(/([\w-]+)'?: '([0-9a-f]{64})'/g)].map(([, id, revision]) => ({ id, revision }));
-      need(models.length && models.length === pins.split(':').length - 1, `${path}: ${name} has a line that is not an ID with a revision of 64 hexadecimal digits`);
-      return { game, path, models };
-    }
-    need(list, `${path}: no list ${name}, from which the index reads what ${game} uses`);
-    return { game, path, models: [...list.matchAll(/'([^']+)'/g)].map(([, id]) => ({ id })) };
+    const [, pins] = new RegExp(`\\b${name} = \\{([^}]*)\\}`).exec(text(path)) ?? [];
+    need(pins, `${path}: no list ${name}, from which the index reads what ${game} uses`);
+    const models = [...pins.matchAll(/([\w-]+)'?: '([0-9a-f]{64})'/g)].map(([, id, revision]) => ({ id, revision }));
+    need(models.length && models.length === pins.split(':').length - 1, `${path}: ${name} has a line that is not an ID with a revision of 64 hexadecimal digits`);
+    return { game, path, models };
   });
   const register = text(APPROVED), rows = [...register.matchAll(/^\| `([\w-]+)\.(\w+)` \| `([0-9a-f]{64})` \|(?: `([0-9a-f]{64})` \|)?$/gm)];
   need(register.includes('Original procedural work'), `${APPROVED}: no longer says where the files come from`);
@@ -114,10 +111,10 @@ export function buildIndex(root, open = (path) => readFileSync(join(root, path))
     });
   }
 
-  // Who uses what. Arctic Leap takes the file in its own folder, the others an exact revision.
+  // Who uses what.
   for (const { game, path, models } of uses) for (const { id, revision } of models) {
-    const used = assets.get(id)?.revisions.find((r) => (revision ? r.revision === revision : r.source === APPROVED));
-    need(used, `${path}: ${game} uses ${id}${revision ? ` at revision ${revision}` : ''}, which no inventory has`);
+    const used = assets.get(id)?.revisions.find((r) => r.revision === revision);
+    need(used, `${path}: ${game} uses ${id} at revision ${revision}, which no inventory has`);
     used.consumers.push({ game, build: 'ordinary' });
   }
   // What is in use, and all that it needs, has to exist and may not be revoked.

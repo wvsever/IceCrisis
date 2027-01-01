@@ -8,19 +8,19 @@ interface Index { assets: { id: string; revisions: { revision: string | null; fi
 type Handler = (request: { url?: string | undefined }, response: NodeJS.WritableStream, next: () => void) => void;
 const ROOT = new URL('../../', import.meta.url), INDEX = new URL('index.json', import.meta.url);
 
-/** The GLB of one revision. Anything but the bytes that the catalogue names is an error. */
-export function readModel(id: string, revision: string, index = JSON.parse(readFileSync(INDEX, 'utf8')) as Index): Buffer {
+/** The GLB of one revision, or the simpler triangle lists that go with it. Anything but the bytes that the catalogue names is an error. */
+export function readModel(id: string, revision: string, index = JSON.parse(readFileSync(INDEX, 'utf8')) as Index, part: 'model' | 'levels' = 'model'): Buffer {
   const asset = index.assets.find((a) => a.id === id); if (!asset) throw new Error(`${id}: not in the catalogue, see tools/assets/README.md`);
-  const file = asset.revisions.find((r) => r.revision === revision)?.files.find((f) => f.role === 'model' || f.role === 'runtime-glb');
-  if (!file) throw new Error(`${id}: the catalogue has no model of revision ${revision}. See: node tools/assets/catalogue.mjs show ${id}`);
+  const file = asset.revisions.find((r) => r.revision === revision)?.files.find((f) => f.role === part || (part === 'model' && f.role === 'runtime-glb'));
+  if (!file) throw new Error(`${id}: the catalogue has no ${part} of revision ${revision}. See: node tools/assets/catalogue.mjs show ${id}`);
   const data = readFileSync(new URL(file.path, ROOT)), hash = createHash('sha256').update(data).digest('hex');
   if (hash !== file.sha256) throw new Error(`${id}: ${file.path} has SHA-256 ${hash}, the catalogue says ${file.sha256}`);
   return data;
 }
 
-/** A Vite plugin. Each model, such as `iceberg`, is found at `models/iceberg.glb` beside the page. A wrong or missing one stops the start. */
-export function sharedModels(pins: Pins) {
-  const all = () => new Map(Object.entries(pins).map(([id, revision]) => [`${id}.glb`, readModel(id, revision)]));
+/** A Vite plugin. Each model, such as `iceberg`, is found at `models/iceberg.glb` beside the page, and with `levels` also `models/iceberg.levels`. A wrong or missing one stops the start. */
+export function sharedModels(pins: Pins, { levels = false } = {}) {
+  const all = () => new Map(Object.entries(pins).flatMap(([id, revision]) => [[`${id}.glb`, readModel(id, revision)] as const, ...(levels ? [[`${id}.levels`, readModel(id, revision, undefined, 'levels')] as const] : [])]));
   return {
     name: 'shared-models',
     configureServer(server: { middlewares: { use(handler: Handler): unknown } }) {

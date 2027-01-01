@@ -23,13 +23,13 @@ Node 22, no packages. [`index.json`](index.json) is **made from the inventories 
 | `arctic-factory/contracts/registry.json` | Revisions and stages of models and engine modules, with their `descriptor.json` |
 | [Credits of Last Ice](../../games/last-ice/public/CREDITS.md) | CC0 photographs, skies and props, with their origin. They have IDs such as `last-ice/props/rack` |
 | `manifest.json` in the root | Nothing but a pointer: the 2D artwork is one entry and keeps its own rules |
-| `ids.ts` of Arctic Leap, `models.ts` of the other games | Which game uses what |
+| `models.ts` of each game | Which game uses what |
 
 An inventory that moves or takes another form is an error, not a gap. The paths are at the top of [`sources.mjs`](sources.mjs) and in the workflow `asset-catalogue.yml`.
 
 ## Models in a game
 
-A game names each model with its exact revision in its `models.ts`, and gives that to `sharedModels` of [`vite.ts`](vite.ts). The build and the development server read the file through the index and stop with a message if the revision is unknown or a byte differs. To use another revision, change the line in `models.ts` and run `write`. Arctic Leap still serves the files from its own `public/` folder.
+A game names each model with its exact revision in its `models.ts`, and gives that to `sharedModels` of [`vite.ts`](vite.ts). The build and the development server read the file through the index and stop with a message if the revision is unknown or a byte differs. To use another revision, change the line in `models.ts` and run `write`. The files that the owner approved lie in Arctic Leap's `public/` folder, where the records name them. Its loader also reads the simpler triangle lists, which it gets with `levels: true`.
 
 `check` also stops when a game uses a revision that is revoked, or that needs one which is missing or revoked.
 

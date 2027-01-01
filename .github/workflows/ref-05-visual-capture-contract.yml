@@ -32,6 +32,7 @@ jobs:
             games/arctic-leap/game
             3d-factory
             arctic-engine
+            tools/assets
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -66,6 +67,7 @@ jobs:
             games/arctic-leap/game
             3d-factory
             arctic-engine
+            tools/assets
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -78,6 +80,7 @@ jobs:
             games/arctic-leap/game
             3d-factory
             arctic-engine
+            tools/assets
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

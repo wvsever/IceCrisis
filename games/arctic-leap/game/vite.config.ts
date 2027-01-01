@@ -1,5 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { Plugin } from 'vite';
+import { sharedModels } from '../../../tools/assets/vite.ts';
+import { MODELS } from './models.ts';
 import { MODEL_IDS, SOUND_IDS } from './src/assets/ids.ts';
 import { defineConfig } from 'vitest/config';
 import { configuredBear, stagedBearPlugin } from './staged-bear.mjs';
@@ -53,7 +55,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
     DRAFT_SOUNDS: JSON.stringify(command === 'serve' && !isPreview ? sounds : []),
   },
   plugins: [contentPolicy, fixtureIsolation, ...(staged ? [stagedBearPlugin(staged)] : []),
-    ...(staticSelection ? [staticBearPlugin(staticSelection)] : [legacyBuildPlugin()])],
+    ...(staticSelection ? [staticBearPlugin(staticSelection)] : [sharedModels(MODELS, { levels: true }), legacyBuildPlugin()])],
   // The Arctic Engine lies outside the game, and uses the game's three.js.
   resolve: { dedupe: ['three'] },
   test: { include: ['tests/**/*.test.ts'] },
