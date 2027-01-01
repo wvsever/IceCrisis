@@ -53,7 +53,7 @@ def union(*fields):
 
 @lru_cache(6)
 def _surface(key):
-    whole, low, high, size, seed, lost, cells, calm = _ways[key]; span = np.array(high, float) - low; step = max(size / 34, float(np.prod(span)) ** (1 / 3) / 110)
+    whole, low, high, size, seed, lost, cells, calm = _ways[key]; span = np.array(high, float) - low; step = max(size / 28, float(np.prod(span)) ** (1 / 3) / 110)
     big, small = Breaks(np.array((.30, .22, .27)) * size * cells, seed + 1), Breaks(np.array((.105, .12, .10)) * size * cells, seed + 2); q = F(size)
 
     def rough(p):
