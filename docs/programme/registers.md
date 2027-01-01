@@ -14,25 +14,25 @@ Short tables that every workstream keeps up to date. A line is added when it mat
 | `.levels` files | 3D Factory and loader | [Catalogue](../../tools/assets/README.md#formats-of-the-levels-of-detail) | In use. AE-09 reads it |
 | Descriptor, revision, package | Arctic Factory and games | [`INTERFACES.md`](../../arctic-factory/contracts/INTERFACES.md) | Frozen, version 1 |
 | Stage records of the bear | 3D Factory and Arctic Leap | [Lifecycle of the bear](../../games/arctic-leap/docs/polar-bear-lifecycle.md) | In use |
-| Requests and receipts | Agents and Remote Factory | [Protocol](../../remote-factory/docs/execution-protocol.md) | Two real requests went through, [one for each operation](https://github.com/wvsever/IceCrisis/issues/876#issuecomment-8270205879) |
+| Requests and receipts | Agents and Remote Factory | [Protocol](../../remote-factory/docs/execution-protocol.md) | Three DEV operations enabled; see the [registry](../../remote-factory/contracts/operations.json) and [execution evidence](https://github.com/wvsever/IceCrisis/issues/876). Individual execution success depends on its receipt |
 
 ## Compatibility
 
-Which game uses which shared module. `own` is its own code, `from X` is taken from another game's folder today, `engine` is the goal.
+Which game uses which shared module. `own` is game-owned code; `engine` denotes implemented shared modules. The former `common` code lives in the engine; cross-game source imports have been removed.
 
 | Module | Arctic Leap | Ice Race | Last Ice | Last Bear Standing | Arctic Rescue |
 |---|---|---|---|---|---|
 | Three.js | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 |
 | `gpu` | own: recovers in the session | engine | engine | engine | engine |
 | `picture` | own: sharpens, and lowers its resolution when slow | engine | engine; WebGL 2 and low graphics have a simple one of their own | engine | engine |
-| `tsl` | own | engine | engine, own for pictures worked out at the start | engine | engine |
+| `tsl` | engine optics and value noise, own materials | engine | engine, own for pictures worked out at the start | engine | engine |
 | `water` | engine's live water and mirror camera, own surface | engine, own material | engine's live water and mirror camera, own surface | engine | engine |
-| `ice`, `land` | own | engine and own | own | common and engine | common and engine |
-| `sky`, `light` | engine's sky and sun shadow; own light on things, own grey sky | engine and own | engine's northern lights; own photographed sky and lamps | common and engine | common and engine |
-| `creatures` | engine's coat and movement | own | engine's movement, own coat | common and Arctic Leap | common and Arctic Leap |
+| `ice`, `land` | own | engine and own | own | engine | engine |
+| `sky`, `light` | engine's sky and sun shadow; own light on things, own grey sky | engine and own | engine's northern lights; own photographed sky and lamps | engine | engine |
+| `creatures` | engine's coat and movement | engine | engine's movement, own coat | engine | engine |
 | `net`, `server` | none | engine, own messages | none | engine | engine |
 | `core`, `sim` | own | own | own | engine | engine |
-| `audio`, `input` | own: one player, aiming is part of input | own | engine, own sounds | common | common |
+| `audio`, `input` | own: one player, aiming is part of input | own | engine, own sounds | engine client | engine client |
 | WebGL 2 fallback | same renderer | same renderer | same renderer | same renderer | same renderer |
 | After loss of the device | rebuilds in the session | reloads | reloads from the save | reloads | reloads |
 
@@ -40,18 +40,18 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 
 | No. | Debt | Risk | Owner |
 |---|---|---|---|
-| D2 | Globals `NOW` and `NOISE`, now in the engine, and [6 imports against its layers](../../arctic-engine/tests/known.ts) | Result depends on load order | AE-03, AE-04B, AE-05B |
+| D2 | Global `NOW` and other remaining shared state in the engine, and [6 imports against its layers](../../arctic-engine/tests/known.ts) | Result depends on load order | AE-03, AE-04B, AE-05B |
 | D3 | Use of undocumented parts of Three.js in the games. The engine has them in one file, `gpu/three-internals.ts` | An update breaks them without a warning | GM-02, GM-03 |
 | D7 | The code of the 3D Factory has moved out of Arctic Leap, but it still reads revisions, candidates and the approval list there | New characters of other games have no place yet | AF-R04 |
 | D8 | 2D artwork checks import a file of the 3D Factory | A mistake in that file turns every pull request red | CI-01 |
 | D10 | Code in Arctic Leap that is built but not in play | It ages without anybody noticing. Keep the tests, decide at the end of the programme | GM-01 |
 | D11 | Factory objects are large: about 177 MB in the Ice Race trial build ([#949](https://github.com/wvsever/IceCrisis/issues/949)) | Loading; not a problem during development | Arctic Factory |
-| D12 | Stages exist for one bear and in an empty registry | The lifecycle is policy more than practice | AF-R04 |
+| D12 | Lifecycle coverage remains partial: Frost DEV and TST nominations for fish and engine core are registered | The lifecycle is policy more than practice | AF-R04 |
 | D13 | Ice Race sends the number that decides about falling ice to every browser | A changed browser knows where ice will fall. Hiding it changes the rules | Ice Race, when it matters |
 
 ## Regressions
 
-Nothing has moved, so nothing here is caused by the refactoring. These known faults from before must not be mistaken for new ones.
+The following known faults predate the refactoring and must not be mistaken for new regressions. Post-refactoring regressions are tracked separately below.
 
 | Game | Known before the refactoring | Issue |
 |---|---|---|
@@ -63,7 +63,7 @@ Nothing has moved, so nothing here is caused by the refactoring. These known fau
 | Arctic Rescue | Lowers its own resolution; speed not known | [#946](https://github.com/wvsever/IceCrisis/issues/946) |
 | Games on foot | Light rays follow the sun of Ice Race | [#941](https://github.com/wvsever/IceCrisis/issues/941) |
 
-All speeds were measured on one laptop with Intel Arc integrated graphics.
+The historical runtime speeds above were measured on one laptop with Intel Arc integrated graphics. Remote execution and software-rendering timings are tracked separately in [PERF-06](reports/PERF-06.md).
 
 New regressions get a row with: first bad commit, game, view or test, owner, state.
 

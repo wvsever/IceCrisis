@@ -13,7 +13,7 @@ type Vec2 = Node<'vec2'>; type Vec4 = Node<'vec4'>;
 /** Metres that a full value stands for. */
 export const DEEPEST = 0.16;
 /** Metres between the points of the picture of all land. */
-export const FAR_POINT = 0.125;
+const FAR_POINT = 0.125;
 /** Numbers for each piece of a track: its box; from where to where; half width, depth, height of the edge and kind; way along the track, how much it slides (above zero to the right), ice; where the box lies in the picture (offset). */
 const FIELDS = 20, ROOM = 2048, MOST = 300_000;
 
@@ -22,11 +22,11 @@ class Batch {
   private data = new Float32Array(FIELDS * 256); private count = 0; private drawn = false;
   private readonly buffer = new InstancedInterleavedBuffer(new Float32Array(FIELDS * ROOM), FIELDS); private readonly shape = new InstancedBufferGeometry(); private readonly scene = new Scene(); private readonly camera = new OrthographicCamera();
   readonly target: RenderTarget;
-  constructor(target: RenderTarget, fine: boolean) {
+  constructor(target: RenderTarget, fine: boolean, farPoint: number) {
     this.target = target; this.buffer.setUsage(DynamicDrawUsage);
     this.shape.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]), 3)); this.shape.setIndex([0, 1, 2, 2, 1, 3]);
     ['box', 'run', 'form', 'more', 'spot'].forEach((name, n) => this.shape.setAttribute(name, new InterleavedBufferAttribute(this.buffer, 4, n * 4)));
-    const mesh = new Mesh(this.shape, stamp(target.width, target.height, fine)); mesh.frustumCulled = false; mesh.onBeforeRender = () => { this.drawn = true; }; this.scene.add(mesh);
+    const mesh = new Mesh(this.shape, stamp(target.width, target.height, fine, farPoint)); mesh.frustumCulled = false; mesh.onBeforeRender = () => { this.drawn = true; }; this.scene.add(mesh);
   }
   get waits() { return this.count; }
   add(...fields: number[]) {
@@ -47,7 +47,7 @@ class Batch {
 }
 
 /** Draws one piece of a track: everything within reach of the line between two places. */
-function stamp(width: number, height: number, fine: boolean) {
+function stamp(width: number, height: number, fine: boolean, farPoint: number) {
   const m = new NodeMaterial(); m.name = fine ? 'Tracks' : 'Tracks from afar'; m.fog = m.lights = m.depthTest = m.depthWrite = false; m.side = DoubleSide; m.transparent = true;
   m.blending = CustomBlending; m.blendEquation = m.blendEquationAlpha = MaxEquation; m.blendSrc = m.blendDst = m.blendSrcAlpha = m.blendDstAlpha = OneFactor;
   const get = (name: string) => attribute<'vec4'>(name, 'vec4') as unknown as Vec4, box = get('box'), at = mix(box.xy, box.zw, positionGeometry.xy) as unknown as Vec2, spot = get('spot');
@@ -59,7 +59,7 @@ function stamp(width: number, height: number, fine: boolean) {
     const past = on.sub(on.clamp(0, long)), d = length(vec2(past, off)).toVar(), half = form.x, belt = form.w, skid = abs(more.y).toVar(), ice = more.z, along = more.x.add(on).toVar();
     const rough = texture(clouds(), here.mul(0.9)).toVar(), grain = texture(clouds(), here.mul(3.1).add(0.37)).z.toVar();
     // Loose snow falls in from the sides, so the edge is not a straight cut.
-    const edge = d.add(rough.z.sub(0.5).mul(0.1).mul(smoothstep(0.03, 0.09, form.y)).add(grain.sub(0.5).mul(0.05))).toVar(), soft = fine ? float(0.022) : float(FAR_POINT * 0.5);
+    const edge = d.add(rough.z.sub(0.5).mul(0.1).mul(smoothstep(0.03, 0.09, form.y)).add(grain.sub(0.5).mul(0.05))).toVar(), soft = fine ? float(0.022) : float(farPoint * 0.5);
     const cut = smoothstep(half.sub(soft), half.add(soft).add(form.y.mul(0.35)), edge).oneMinus().toVar();
     // Lugs: bars in a flat V that press deeper than the belt between them. A belt that slides wipes them out into streaks.
     const step = fract(along.add(abs(off).mul(0.4)).div(0.2)), lug = smoothstep(0.06, 0.24, step).mul(smoothstep(0.46, 0.66, step).oneMinus()).toVar(), streak = texture(clouds(), vec2(on.mul(0.25).add(more.x.mul(0.25)), off.mul(4))).z;
@@ -85,20 +85,22 @@ export interface Ground {
   /** Its corner in the world and its size, in metres. */ readonly area: { readonly x: number; readonly z: number; readonly w: number; readonly h: number };
   /** Whether a place, in metres from that corner, needs the fine picture. Asked for the points of a grid with `step` metres between them. */ readonly step: number; fine(x: number, z: number): boolean;
   /** How loose the snow is at a place in the world, 0 to 1, and how much of it is bare ice. */ at(x: number, z: number): { loose: number; ice: number };
+  /** Metres between the points of the picture of all land, if not an eighth. */ readonly farPoint?: number;
 }
 interface Foot { x: number; z: number; on: boolean; way: number }
 export class Tracks {
   readonly tiles: Tiles;
   private readonly near: Batch; private readonly far: Batch; private readonly index: DataTexture; private readonly ground: Ground;
   private readonly feet = new Map<number, Foot>(); private fresh = true; private since = 0;
+  /** Metres between the points of the picture of all land. */ readonly farPoint: number;
   constructor(ground: Ground) {
-    this.ground = ground; const { area, step } = ground, cols = Math.ceil(area.w / TILE), rows = Math.ceil(area.h / TILE), wanted = new Uint8Array(cols * rows);
+    this.ground = ground; this.farPoint = ground.farPoint ?? FAR_POINT; const { area, step } = ground, cols = Math.ceil(area.w / TILE), rows = Math.ceil(area.h / TILE), wanted = new Uint8Array(cols * rows);
     for (let z = 0; z <= area.h; z += step) for (let x = 0; x <= area.w; x += step) if (ground.fine(x, z)) for (const a of [-step, step]) for (const b of [-step, step]) { const i = Math.floor((x + a) / TILE), j = Math.floor((z + b) / TILE); if (i >= 0 && j >= 0 && i < cols && j < rows) wanted[j * cols + i] = 1; }
     const t = this.tiles = layTiles(cols, rows, (i, j) => wanted[j * cols + i] === 1), data = new Float32Array(cols * rows * 4);
     t.slots.forEach((slot, n) => { if (slot >= 0) data.set([slot % t.across, Math.floor(slot / t.across), 1, 0], n * 4); });
     this.index = new DataTexture(data, cols, rows, RGBAFormat, FloatType); this.index.minFilter = this.index.magFilter = NearestFilter; this.index.needsUpdate = true;
     const target = (w: number, h: number, small: boolean) => { const r = new RenderTarget(w, h, { format: RGFormat, depthBuffer: false, generateMipmaps: small, magFilter: LinearFilter, minFilter: small ? LinearMipmapLinearFilter : LinearFilter }); r.texture.name = small ? 'Tracks from afar' : 'Tracks'; if (small) r.texture.anisotropy = 8; return r; };
-    this.near = new Batch(target(t.width, t.height, false), true); this.far = new Batch(target(Math.round(area.w / FAR_POINT), Math.round(area.h / FAR_POINT), true), false);
+    this.near = new Batch(target(t.width, t.height, false), true, this.farPoint); this.far = new Batch(target(Math.round(area.w / this.farPoint), Math.round(area.h / this.farPoint), true), false, this.farPoint);
   }
   /** All land, with smaller copies. */
   get wide(): Texture { return this.far.target.texture; }
@@ -130,7 +132,7 @@ export class Tracks {
     const reach = half + (high * 1.6 + 0.045 + skid * 0.12) * 2.4 + 0.05, ax = f.x - area.x, az = f.z - area.z, bx = c.x - area.x, bz = c.z - area.z, x0 = Math.min(ax, bx) - reach, z0 = Math.min(az, bz) - reach, x1 = Math.max(ax, bx) + reach, z1 = Math.max(az, bz) + reach, { points } = this.tiles, scale = points / TILE;
     const common = [ax, az, bx, bz, half, deep, high, belt, f.way, slide, ice, far] as const;
     touched(this.tiles, x0, z0, x1, z1, (i, j, a, b, d, e, place) => this.near.add(a, b, d, e, ...common, place[0] - i * points, place[1] - j * points, scale, 0));
-    this.far.add(x0, z0, x1, z1, ...common, 0, 0, 1 / FAR_POINT, 0);
+    this.far.add(x0, z0, x1, z1, ...common, 0, 0, 1 / this.farPoint, 0);
   }
   clear() { this.feet.clear(); this.near.clear(); this.far.clear(); this.fresh = true; }
 

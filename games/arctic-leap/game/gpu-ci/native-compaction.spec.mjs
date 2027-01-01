@@ -26,6 +26,8 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('AR-11 native compaction prese
       const cases = synthetic.filter(c => c.n === n);
       expect(cases.map(c => c.count)).toEqual([n, 0, Math.ceil(n / 3), Number(n > 0), Math.ceil(n / 3), n]);
     }
+    expect(synthetic.some(c => c.indexed)).toBe(true);
+    expect(synthetic.some(c => !c.indexed)).toBe(true);
     const pack = result.cases.filter(c => c.name === 'pack-chain');
     expect(pack.length).toBeGreaterThan(1);
     expect(pack.some(c => c.count > 0)).toBe(true);
@@ -34,13 +36,14 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('AR-11 native compaction prese
       expect(c.exact, JSON.stringify(c)).toBe(true);
       expect(c.inputExact, JSON.stringify(c)).toBe(true);
       expect(c.ordered, JSON.stringify(c)).toBe(true);
+      expect(c.rasterExact, JSON.stringify(c)).toBe(true);
     }
     expect(result.snapshot).toMatchObject({ reservedBytes: 0, resourceCount: 0, uncapturedErrors: 0 });
   } finally {
     const path = info.outputPath('ar11-native-compaction.json');
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, JSON.stringify({ head: process.env.HEAD_SHA ?? null, requested: 'webgpu',
-      browser: browser.version(), environment: 'software CI; stable indices and logical allocations, not hardware GPU timing', result, errors }, null, 2));
+      browser: browser.version(), environment: 'software CI; stable indices, indirect raster output and logical allocations, not hardware GPU timing', result, errors }, null, 2));
     await page.close();
     await server.close();
   }

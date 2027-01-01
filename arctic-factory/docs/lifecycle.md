@@ -1,6 +1,6 @@
 # DEV / TST / PRD lifecycle
 
-Status: the stage registry, resolver, TST receipts, revocations and release guard are [implemented](../contracts/README.md). The committed registry is empty: nothing is nominated or accepted. No trusted production authority or promotion mechanism exists, so every PRD request fails. Existing 3D Factory authority and production stop are unchanged. Do not reuse its receipts, credentials, claims or approval status to authorize Arctic Factory assets.
+Status: the stage registry, resolver, TST receipts, revocations and release guard are [implemented](../contracts/README.md). The shared [registry](../contracts/registry.json) contains Frost DEV and TST nominations for the fish and engine core; no Arctic Factory scenery revision is nominated or accepted. No component is PRD. No trusted production authority or promotion mechanism exists, so every PRD request fails. Existing 3D Factory authority and production stop are unchanged. Do not reuse its receipts, credentials, claims or approval status to authorize Arctic Factory assets.
 
 | Stage | Permitted action | Required gate |
 | --- | --- | --- |

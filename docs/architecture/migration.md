@@ -23,17 +23,17 @@ Both of these:
 
 Deleting code from the tree is enough. Git keeps it. Code that is **built but not in play**, such as Arctic Leap's strands and FFT ocean, is not superseded and stays.
 
-## Adapters that exist for a while
+## Migration adapters and remaining exceptions
 
 | Adapter | Why | Goes when |
 |---|---|---|
-| Forwarding files in `games/ice-race/` | Consumers switch at their own pace | GM-02 is done |
+| Forwarding files in `games/ice-race/` | Historical migration mechanism | Removed; see [GM-02](../programme/statements/GM-02.md) |
 | Film curve of Ice Race as a finish | Its materials develop their own colour ([0005](decisions/0005-materials-give-light.md)) | Its last pass takes linear light, if that ever looks as good |
 | Bear stage resolver behind the common contract | Frozen records | Stays as long as those records matter |
 
-## Waves
+## Original migration waves
 
-Waves show the rough order. A workstream starts as early as it can work on files of its own, also on the open branch of the one before it, and does not wait for a wave to finish. Prerequisites are in the [programme](../programme/README.md).
+These waves record the original extraction order, not active scheduling gates. All five games now consume shared modules; see [INT-01](../programme/reports/INT-01.md). Waves show the rough order. A workstream starts as early as it can work on files of its own, also on the open branch of the one before it, and does not wait for a wave to finish. Prerequisites are in the [programme](../programme/README.md).
 
 | Wave | Workstreams | At the end |
 |---|---|---|
@@ -44,12 +44,12 @@ Waves show the rough order. A workstream starts as early as it can work on files
 | 4 | GM-03, GM-01, AF-R04, rest of AF-R03 | Last Ice and Arctic Leap use the shared modules that suit them |
 | 5 | INT-01 (final), then the speed issues | One measurement, one verdict on the architecture |
 
-The order of the games follows from the code: the games on foot already depend on Ice Race, so those three move together. Last Ice and Arctic Leap share almost nothing yet and have the most to lose in their look, so they come last and in parts.
+Historically, the games on foot depended on Ice Race and moved together. Last Ice and Arctic Leap adopted shared modules selectively to preserve their look. Cross-game source imports have since been removed.
 
 ## Speed
 
-The owner's order from [#950](https://github.com/wvsever/IceCrisis/issues/950): refactor first, then measure once, then make things faster without lowering the quality. This is applied per game. When a game has finished its GM workstream and has been measured, its speed issue may start; it does not wait for the other games.
+The owner's order from [#950](https://github.com/wvsever/IceCrisis/issues/950): refactor first, then measure once, then make things faster without lowering the quality. Apply this per game to claims of runtime GPU speed improvements: use comparable measurements and do not lower photographic quality. The separate PERF-01–06 programme can improve and measure DEV execution scheduling, builds, browser capture and evidence retrieval without waiting for physical-GPU qualification; see [PERF-06](../programme/reports/PERF-06.md).
 
 ## Going back
 
-Each step is one merge that can be reverted. A move with its forwarding file reverts cleanly as long as step 3 has not happened. That is why a GM workstream waits until the module it switches to has stayed on `main` for a day without trouble.
+Each step is one merge that can be reverted. A move with its forwarding file reverts cleanly as long as step 3 has not happened. Use the root development merge rule and affected local checks; no mandatory one-day soak or additional approval is required.

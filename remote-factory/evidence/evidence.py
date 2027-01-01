@@ -68,9 +68,10 @@ def invalid_constant(value):
     raise EvidenceError("MANIFEST_INVALID", "non-JSON constant: " + value)
 
 
-def identity(response, request_bytes):
+def identity(response, request_bytes, *, allow_queued=False):
     validate_response(response)
-    check(response["status"] in {"RUNNING", "SUCCEEDED"}, "EXECUTION_INCOMPLETE",
+    allowed = {"RUNNING", "SUCCEEDED"} | ({"QUEUED"} if allow_queued else set())
+    check(response["status"] in allowed, "EXECUTION_INCOMPLETE",
           "only a running or successful trusted projection may be verified")
     request, digest = validate_request(
         request_bytes, "remote-factory/requests/" + response["sessionId"],
@@ -85,8 +86,8 @@ def identity(response, request_bytes):
     return resolved
 
 
-def check_run(response, run):
-    """The run that the ledger bound to this request, finished without error."""
+def check_run(response, run, *, allow_in_progress=False):
+    """Check exact run binding; only explicitly provisional readers allow an active run."""
     workflow = REGISTRY["operations"][response["operation"]]["workflow"]
     binding = {"workflow": workflow, "runId": run["id"], "attempt": run["run_attempt"]}
     check(response["runs"].count(binding) == 1, "RUN_MISMATCH", "unbound run/attempt")
@@ -95,8 +96,9 @@ def check_run(response, run):
           "RUN_MISMATCH", "not a trusted-main dispatch")
     check(re.fullmatch(rf'REF {re.escape(response["requestId"])}:[0-9a-f]{{32}}', run.get("display_title") or ""),
           "RUN_MISMATCH", "wrong REF correlation name")
-    check(run["status"] == "completed" and run["conclusion"] == "success",
-          "EXECUTION_INCOMPLETE", "workflow did not finish successfully")
+    completed = run["status"] == "completed" and run["conclusion"] == "success"
+    active = allow_in_progress and run["status"] == "in_progress" and run["conclusion"] is None
+    check(completed or active, "EXECUTION_INCOMPLETE", "workflow did not finish successfully")
     check(run["repository"]["full_name"] == REPO and
           run["head_repository"]["full_name"] == REPO,
           "RUN_MISMATCH", "wrong repository")

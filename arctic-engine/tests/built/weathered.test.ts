@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { describe, expect, it } from 'vitest';
 import { joined } from '../../built/kit.ts';
 import { NOISE } from '../../tsl/noise.ts';
-import { compact, rooted, weathered, type Wear } from '../../built/weathered.ts';
+import { compact, rooted, setSurfaceWeather, weathered, type Wear } from '../../built/weathered.ts';
 
 const row = (g: BufferGeometry, name: string, n: number) => { const a = g.attributes[name]!; return Array.from({ length: a.itemSize }, (_, k) => a.array[n * a.itemSize + k]!); };
 const near = (a: number[], b: number[]) => a.forEach((v, k) => expect(v).toBeCloseTo(b[k]!, 4));
@@ -56,8 +56,35 @@ describe('joined', () => {
 describe('weathered', () => {
   it.each<Wear>(['painted-wood', 'timber', 'painted-steel', 'steel', 'concrete', 'masonry', 'roof'])('makes %s, and shares its program between looks', (wear) => {
     const a = weathered(NOISE, wear), b = weathered(NOISE, wear, { age: 1, snow: 0 }), wet = weathered(NOISE, wear, { tidal: true });
-    expect(a.name).toBe(`weathered ${wear}`); expect(b.userData.weathered).toEqual({ age: 1, snow: 0 });
+    expect(a.name).toBe(`weathered ${wear}`); expect(b.userData.weathered).toEqual({ age: 1, snow: 0, wetness: 0, frost: 0 });
     expect(b.colorNode).toBe(a.colorNode); expect(wet.colorNode).not.toBe(a.colorNode);
     for (const node of [a.colorNode, a.normalNode, a.roughnessNode, a.metalnessNode]) expect(node).toBeTruthy();
+  });
+});
+
+describe('surface weather', () => {
+  it('updates independent materials without rebuilding shared nodes', () => {
+    const a = weathered(NOISE, 'timber'), b = weathered(NOISE, 'timber', { wetness: 0.3, frost: 0.1 });
+    const color = a.colorNode, roughness = a.roughnessNode, state = a.userData.weathered;
+    setSurfaceWeather(a, { wetness: 0.8 });
+    setSurfaceWeather(a, { frost: 0.4 });
+    expect(a.userData.weathered).toBe(state);
+    expect(state).toEqual({ age: 0.5, snow: 0.5, wetness: 0.8, frost: 0.4 });
+    expect(b.userData.weathered).toEqual({ age: 0.5, snow: 0.5, wetness: 0.3, frost: 0.1 });
+    expect(a.colorNode).toBe(color);
+    expect(a.roughnessNode).toBe(roughness);
+    expect(b.colorNode).toBe(color);
+    a.dispose(); b.dispose();
+  });
+  it('rejects invalid coverage atomically', () => {
+    const a = weathered(NOISE, 'steel');
+    for (const value of [-0.1, 1.1, NaN, Infinity]) {
+      expect(() => setSurfaceWeather(a, { wetness: 0.8, frost: value })).toThrow(RangeError);
+      expect(() => weathered(NOISE, 'steel', { wetness: value })).toThrow(RangeError);
+      expect(a.userData.weathered).toEqual({ age: 0.5, snow: 0.5, wetness: 0, frost: 0 });
+    }
+    setSurfaceWeather(a, { wetness: 1, frost: 0 });
+    expect(a.userData.weathered.wetness).toBe(1);
+    a.dispose();
   });
 });

@@ -11,6 +11,7 @@ import {
   fwidth, sin, smoothstep, storage, texture, transformNormalToView, uint, uniform, uniformArray, unpackSnorm4x8, unpackUnorm4x8, varying, vec3, vec4,
 } from 'three/tsl';
 import { shared as inPicture } from '../tsl/uniforms.ts';
+import { FurLockHistory } from './fur-lock-history.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
 /** Four small numbers out of one; the types of three.js do not know what comes out. */
@@ -141,10 +142,14 @@ function make(coat: Coat) {
   const parts = Array.from({ length: BEARS }, () => new Vector4(1e9, 0, 0, 1)), feels = Array.from({ length: BEARS }, () => new Vector4()), part = uniformArray<'vec4'>(parts, 'vec4'), feel = uniformArray<'vec4'>(feels, 'vec4');
   /** Where a scarf presses the fur down: its middle and half its width, less than 0 without one, and then the line through it. */
   const scarves = Array.from({ length: BEARS * 2 }, () => new Vector4(0, 0, 0, -1)), wraps = uniformArray<'vec4'>(scarves, 'vec4');
+  // Per slot: retained prefix, authored waterline, retained powder, explicit coat weather flag.
+  const histories = Array.from({ length: BEARS }, () => new Vector4()), history = uniformArray<'vec4'>(histories, 'vec4');
   const step = uniform(new Vector4(1, 0, 0, 1)), time = inPicture(0);
 
   const kernel = Fn(() => {
     const me = uint(0).toVar(); for (let k = 1; k < BEARS; k++) If(instanceIndex.greaterThanEqual(uint(part.element(k).x)), () => { me.assign(uint(k)); });
+    // Startup warm-up can run before any animal has supplied a valid range.
+    If(instanceIndex.greaterThanEqual(uint(part.element(me).x)), () => {
     const own = part.element(me).toVar(), lock = instanceIndex.sub(uint(own.x)).toVar(), at = lock.add(uint(own.y)).toVar(), spot = spots.read.element(lock).toVar(), look = looks.read.element(lock).toVar() as unknown as Node<'uvec4'>;
     // The way of the skin at this place, mixed from four bones.
     const which = four(look.x).mul(255).add(0.5), much = four(look.y).toVar(), sum = [0, 1, 2].map(() => vec4(0).toVar());
@@ -155,13 +160,29 @@ function make(coat: Coat) {
     // Above the windscreen the air tears at the fur, in waves that run over the back.
     const push = feel.element(me).toVar(), high = smoothstep(0.75, 1.5, base.y), wild = fract(float(lock).mul(0.618)).toVar(), run = time.mul(17).add(base.y.mul(9)).add(base.z.mul(6)).add(wild.mul(1.8));
     const goal = push.xyz.add(vec3(0, -0.14, 0)).add(vec3(sin(run).mul(0.24), cos(run.mul(1.37)).mul(0.14), push.w.negate()).mul(push.w).mul(high.mul(0.85).add(0.15))).toVar();
-    const s0 = sway.write.element(at).xyz.sub(goal).toVar(), v0 = pull.write.element(at).xyz.toVar(), s1 = s0.mul(step.x).add(v0.mul(step.y)).add(goal).toVar();
+    const memory = history.element(me).toVar();
+    // The shell coat supplies wetness in authored model coordinates. Preserve the
+    // old ride/spray approximation for callers that do not supply that history.
+    const damp = own.z.mul(mix(smoothstep(1.05, 0.25, base.y.add(sin(base.x.mul(23)).mul(0.08))),
+      smoothstep(memory.y.sub(0.05), memory.y.add(0.06), spot.y).oneMinus(), memory.w)).clamp(0, 1).toVar();
+    const powder = memory.z.mul(smoothstep(0.25, 0.8, out.y)).mul(damp.oneMinus()).clamp(0, 1);
+    // Retained snow and liquid reduce the forcing on the lock, not its root motion.
+    goal.mulAssign(damp.mul(0.45).oneMinus().mul(powder.mul(0.25).oneMinus()));
+    // New or reactivated locks must not sample a previous animal's storage.
+    // Keep motion for the shared prefix during LOD changes; newly visible locks
+    // begin from rest even if their storage contains an earlier frame.
+    const prior = vec3(0).toVar(), v0 = vec3(0).toVar();
+    If(lock.lessThan(uint(memory.x)), () => { prior.assign(sway.write.element(at).xyz); v0.assign(pull.write.element(at).xyz); });
+    const s0 = prior.sub(goal).toVar(), s1 = s0.mul(step.x).add(v0.mul(step.y)).add(goal).toVar();
     sway.write.element(at).assign(vec4(s1, 0)); pull.write.element(at).assign(vec4(s0.mul(step.z).add(v0.mul(step.w)), 0));
     // A lock keeps its length and never goes into the skin.
     const way = rest.add(s1.mul(mix(0.7, 1.1, wild))).toVar();
+    // Water adhesion reduces outward loft while preserving the authored root
+    // and the subsequent length constraint. This is not inter-strand collision.
+    way.subAssign(out.mul(dot(way, out).max(0)).mul(damp).mul(0.45));
     way.addAssign(out.mul(max(float(0.2).sub(dot(way, out)), 0))); way.assign(normalize(way).mul(length(rest).clamp(0.6, 1.25)));
-    const damp = own.z.mul(smoothstep(1.05, 0.25, base.y.add(sin(base.x.mul(23)).mul(0.08)))).toVar();
     root.write.element(at).assign(vec4(base, long.mul(pressed.mul(0.8).oneMinus()))); face.write.element(at).assign(vec4(out, wild)); tip.write.element(at).assign(vec4(way, damp));
+    });
   })() as unknown as Node;
 
   // ---- Drawing ----
@@ -188,7 +209,7 @@ function make(coat: Coat) {
   m.colorNode = vCoat.xyz.mul(depth.mul(gap).mul(hairs).mul(strands)).mul(mix(vec3(1), vec3(0.6, 0.57, 0.52), damp));
   m.roughnessNode = mix(float(0.92), 0.5, damp);
   m.model = () => new Hair(vWay, smoothstep(0.25, 1, up).mul(damp.mul(0.6).oneMinus()) as Float, damp as Float);
-  return { kernel: computeKernel(kernel, [GROUP]) as ComputeNode, material: m as Material, rows, parts, feels, scarves, step, time };
+  return { kernel: computeKernel(kernel, [GROUP]) as ComputeNode, material: m as Material, rows, parts, feels, scarves, histories, step, time };
 }
 
 let shared: (ReturnType<typeof make> & ReturnType<typeof ribbons> & Coat) | null = null;
@@ -209,6 +230,15 @@ export class Fur {
   slot = -1; count = 0; wet = 0.15; /** Metres from the eye within which the locks are drawn. */ reach = 160;
   /** Over snow the fur stays dry. */ dry = false;
   /** A scarf: the bone it hangs on, its middle in the space of that bone, which is also the line through it, and half its width in metres. */ scarf: { on: Object3D; at: Vector3; half: number } | null = null;
+  private readonly history = new FurLockHistory();
+  private coatWeather: { line: number; snow: number } | null = null;
+  /** Optional shared coat state, in authored model coordinates. No gameplay writes. */
+  setCoatWeather(wet: number, line: number, snow: number) {
+    if (![wet, line, snow].every(Number.isFinite)) return;
+    this.wet = Math.max(0, Math.min(1, wet));
+    const state = this.coatWeather ??= { line: 0, snow: 0 };
+    state.line = line; state.snow = Math.max(0, Math.min(1, snow));
+  }
   private readonly was = new Vector3(); private readonly speed = new Vector3(); private readonly push = new Vector3(); private wind = 0; private fresh = true;
 
   /** The skin below the locks, when the bear has another skin for when they are not drawn. */ readonly below: SkinnedMesh | null = null;
@@ -229,26 +259,27 @@ export class Fur {
   feel(seconds: number) {
     if (this.slot < 0) { this.slot = this.mine && !taken[0] ? 0 : taken.findIndex((f, n) => n > 0 && !f); if (this.slot >= 0) taken[this.slot] = this; }
     const { root } = this, now = here.setFromMatrixPosition(root.matrixWorld);
-    if (this.fresh || now.distanceTo(this.was) > 6) { this.fresh = false; this.speed.set(0, 0, 0); this.was.copy(now); return; }
+    if (this.fresh || now.distanceTo(this.was) > 6) { this.fresh = false; this.speed.set(0, 0, 0); this.push.set(0, 0, 0); this.wind = 0; this.history.reset(); this.was.copy(now); return; }
     if (seconds <= 0) return;
     const v = moved.subVectors(now, this.was).divideScalar(seconds), soft = 1 - Math.exp(-seconds * 14), back = turn.setFromRotationMatrix(root.matrixWorld).invert(); this.was.copy(now);
     // Pushed one way, the hair goes the other way.
     const jolt = shove.subVectors(v, this.speed).multiplyScalar(soft / seconds); this.speed.addScaledVector(jolt, seconds); jolt.applyQuaternion(back).multiplyScalar(-0.014).clampLength(0, 0.9); this.push.lerp(jolt, 1 - Math.exp(-seconds * 20));
-    this.wind = Math.min(1, this.speed.length() / 30); this.wet += ((this.dry ? 0.04 : 0.2 + 0.75 * this.wind) - this.wet) * (1 - Math.exp(-seconds * 0.12));
+    this.wind = Math.min(1, this.speed.length() / 30); if (!this.coatWeather) this.wet += ((this.dry ? 0.04 : 0.2 + 0.75 * this.wind) - this.wet) * (1 - Math.exp(-seconds * 0.12));
   }
   /** Writes down where the bones are, seen from the root, and how many locks this distance asks for. */
   lay(from: number, eye: Vector3): number {
     const { mesh, skin, slot } = this, s = shared!, far = here.setFromMatrixPosition(this.root.matrixWorld).distanceTo(eye);
-    this.count = locks(far, this.mine); mesh.visible = slot >= 0 && far < this.reach; if (this.below) this.below.visible = mesh.visible; if (!mesh.visible) return 0; this.root.updateWorldMatrix(true, true);
+    this.count = Math.min(locks(far, this.mine), slot === 0 ? OWN : OTHER); mesh.visible = slot >= 0 && far < this.reach; if (this.below) this.below.visible = mesh.visible; if (!mesh.visible) { this.history.reset(); return 0; } this.root.updateWorldMatrix(true, true);
     // Fewer locks are wider ones.
     const at = slot === 0 ? 0 : OWN + OTHER * (slot - 1); mesh.userData.at = at; mesh.userData.count = this.count; mesh.userData.wide = Math.min(5, (OWN / this.count) ** 0.45); mesh.geometry.setDrawRange(0, this.count * (this.mine ? 15 : 9));
     s.parts[slot]!.set(from, at, this.wet, this.size); s.feels[slot]!.set(this.push.x, this.push.y, this.push.z, this.wind);
+    s.histories[slot]!.set(this.history.prepare(this.count), this.coatWeather?.line ?? 0, this.coatWeather?.snow ?? 0, this.coatWeather ? 1 : 0);
     const { bones, boneInverses } = skin.skeleton, { scarf } = this, middle = s.scarves[slot * 2]!, line = s.scarves[slot * 2 + 1]!; base.copy(this.root.matrixWorld).invert(); middle.w = -1;
     if (scarf) { moved.copy(scarf.at).applyMatrix4(scarf.on.matrixWorld).applyMatrix4(base); shove.setFromMatrixPosition(scarf.on.matrixWorld).applyMatrix4(base).sub(moved).normalize(); middle.set(moved.x, moved.y, moved.z, scarf.half); line.set(shove.x, shove.y, shove.z, 0); }
     bones.forEach((b, n) => { one.multiplyMatrices(base, b.matrixWorld).multiply(boneInverses[n]!).multiply(skin.bindMatrix); const e = one.elements; for (let r = 0; r < 3; r++) s.rows[(slot * BONES + n) * 3 + r]!.set(e[r]!, e[r + 4]!, e[r + 8]!, e[r + 12]!); });
     return this.count;
   }
-  dispose() { if (this.slot >= 0) taken[this.slot] = null; this.slot = -1; this.mesh.geometry.dispose(); }
+  dispose() { if (this.slot >= 0) taken[this.slot] = null; this.history.reset(); this.slot = -1; this.mesh.geometry.dispose(); }
 }
 const here = new Vector3(), moved = new Vector3(), shove = new Vector3(), turn = new Quaternion(), base = new Matrix4(), one = new Matrix4();
 

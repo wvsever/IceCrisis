@@ -20,6 +20,10 @@
   It is the simulation of Ice Race. Arctic Leap uses it too and gave up its own (GM-01). It counts the steps itself (`centre`, `advance`, `show`), so that a replay gives the same water. `coast` in place of `open` works out the edge of the ice once for each step, for games that have to search for it. `stir` lets a game add what is its own: in Arctic Leap ice that drifts, the swell that laps at it, and strokes, splashes and fish.
 - [`swimmer.ts`](swimmer.ts): what a swimming bear does to the live water: a wave before the chest, a hollow and foam behind. Used by Last Ice and the games on foot.
 
+## Planar reflection confidence (PRG-04)
+
+The flat mirror returns premultiplied linear radiance and confidence. Its edge fade expands with the sampling footprint; behind-camera and invalid captures have zero confidence. The ice-water material fills missing radiance with its optional directional `reflectionEnvironment` callback (scene-owned sky or probe); without one it uses an approximate daylight-tinted sky. This works on both renderer backends. It is not screen-space ray tracing or a local probe implementation. A clipping failure skips the mirror draw, and the renderer and borrowed scene objects are restored even when drawing throws. Native WebGPU visual qualification and physical-GPU cost remain to be measured.
+
 ## Spectral water (PRG-05 first increment)
 
 - [`ocean-spectrum.ts`](ocean-spectrum.ts) and [`ocean-tsl-fft.ts`](ocean-tsl-fft.ts) are the moved AR-05 CPU spectrum and Three-owned native FFT. The original game import paths forward to these modules; the raw WGSL oracle remains independent. The spectral storage map is periodic, packed normal XYZ and height W, 32 × 32 over 32 m.
