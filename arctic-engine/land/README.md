@@ -8,7 +8,7 @@ Used by Ice Race, Bear Left Rally, Last Bear Standing and Arctic Rescue.
 
 - [`snow-ground.ts`](snow-ground.ts): `SnowGround`, snowy ground with the tracks that vehicles leave in it, fine near the camera and whole up to the sea around it. With [`snow-land.ts`](snow-land.ts) (what a game tells it: heights, the road, bare ice, wind), [`snow-lay.ts`](snow-lay.ts), [`snow-shape.ts`](snow-shape.ts), [`snow-surface.ts`](snow-surface.ts) and [`snow-wind.ts`](snow-wind.ts), which tells [`Powder`](../effects/powder.ts) where the ground is. It came from Ice Race. Used by Ice Race and Bear Left Rally.
 
-- [`landscape.ts`](landscape.ts): puts a landscape from outside around a game, up to the horizon, with the sea that reaches it. The game passes in the function that opens the package. Used by Last Bear Standing, Arctic Rescue, Bear Left Rally and Charge Rage in their development builds. `far`, `simple` and `follow` make it cheaper: see `LandscapeOptions`.
+- [`landscape.ts`](landscape.ts): puts a landscape from outside around a game, up to the horizon, with the sea that reaches it. The game passes in the function that opens the package. Used by Last Bear Standing, Arctic Rescue, Bear Left Rally and Charge Rage in their development builds. `far`, `simple`, `follow`, `shade` and `late` make it cheaper: see `LandscapeOptions`.
 - [`backdrop.ts`](backdrop.ts): `Backdrop`, draws far land into a cube once and wears that picture on its coarse shape. For land that no camera comes near.
 
 **Still to do:** Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
