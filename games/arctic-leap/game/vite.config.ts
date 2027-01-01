@@ -5,8 +5,8 @@ import { defineConfig } from 'vitest/config';
 import { configuredBear, stagedBearPlugin } from './staged-bear.mjs';
 import { staticBuildStage, configuredStaticBear, staticOutDir, staticBearPlugin, legacyBuildPlugin } from './static-bear.mjs';
 
-/** The built page may only talk to its own origin; the browser enforces it. Textures inside a model arrive as blobs made by the page itself. */
-const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; media-src 'self'; base-uri 'none'; form-action 'none'";
+/** The built page may only talk to its own origin; the browser enforces it. WebAssembly is for the simplifier of three.js, which comes with the page. Textures inside a model arrive as blobs made by the page itself. */
+const POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; media-src 'self'; base-uri 'none'; form-action 'none'";
 
 // Browser fixtures run as Vite pages, not as the production build. Prevent
 // Playwright trace/screenshot writes from triggering HMR and disposing live

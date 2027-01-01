@@ -140,7 +140,11 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
       (!mesh.visible || (material.variant.kind === 'diagnostic-wireframe' && material.wireframe === true)) :
       material.variant.kind !== 'diagnostic-wireframe' && (surface === 'coat' || material.variant.kind !== 'fur'))),
       'wrong material variant for requested diagnostic surface');
-    require(witness.surface === surface && (surface === 'coat' ?
+    // In the game the bear wears the coat of the engine over the model as it was loaded; the review views keep account of each layer.
+    const engineCoat = witness.wears === 'engine';
+    require(witness.surface === surface && (engineCoat ? surface === 'coat' && instance.shell === null &&
+      [witness.coat?.shellLayers, witness.coat?.locks].every(n => Number.isInteger(n) && n >= 0) &&
+      witness.coat.shellLayers + witness.coat.locks > 0 : surface === 'coat' ?
       witness.coat && instance.shell && Number.isInteger(witness.coat.shellLayers) && witness.coat.shellLayers >= 0 &&
         instance.shell.visible === (witness.coat.shellLayers > 0) &&
         ['fur-derivative', 'lod'].includes(instance.shell.base?.kind) && Number.isInteger(instance.shell.base.index) &&
@@ -150,10 +154,10 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
     const coatVariants = [...instance.meshes, ...(instance.shell ? [instance.shell] : [])]
       .flatMap(mesh => mesh.materials).map(material => material.variant).filter(variant => variant.kind === 'fur');
     require(coatVariants.every(variant => furWitness(variant)), 'invalid procedural strand or shader provenance');
-    require(surface !== 'coat' || (coatVariants.length > 0 && coatVariants.every(variant =>
+    require(engineCoat || surface !== 'coat' || (coatVariants.length > 0 && coatVariants.every(variant =>
       JSON.stringify(variant.strandTexture) === JSON.stringify(coatVariants[0].strandTexture))),
       'inconsistent procedural coat texture');
-    const rigIdentity = verifyRigProvenance(instance, frame.animation, item.tick, surface);
+    const rigIdentity = verifyRigProvenance(instance, frame.animation, item.tick, engineCoat ? 'geometry' : surface);
     return { id: item.id, tick: item.tick, pngSha256: item.sha256, requestedBackend: backend,
       actualBackend: graphics.backend, context: frame.context, startup: graphics.startup,
       renderer, threeRevision: identity.threeRevision, adapter, device: identity.device ?? null,
