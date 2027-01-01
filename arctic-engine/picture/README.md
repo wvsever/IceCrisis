@@ -26,6 +26,7 @@ Once, after the refactoring, on a real graphics card at 1920 x 1080, with the ti
 
 - Each part by name (`?debug&apart`) in Ice Race, Last Bear Standing, Arctic Rescue: contact with rays, glare, fog (Icebreaker Passage), and the last drawing on the screen.
 - The scene itself with and without the pass (`?debug&picture=0`): drawing into half floats costs too.
+- What half floats cost: `?debug&coarse` draws into 8 bits for each colour. Only for measuring, as skies show bands and glare is weaker.
 - Last Ice in the hall and the hold: air, eye, glare and edges, against its own steps from before (commit `6abb5c78`).
 
 ## What is left in Last Ice

@@ -2,7 +2,7 @@ import { LinearSRGBColorSpace, NoToneMapping, PCFShadowMap, setConsoleFunction }
 import { WebGPURenderer } from 'three/webgpu';
 import { observedBackend } from './capabilities.ts';
 import { inOrder } from './order.ts';
-import { onRefusal } from './three-internals.ts';
+import { onRefusal, skipEmpty } from './three-internals.ts';
 
 export type Backend = 'webgpu' | 'webgl2';
 export type Requested = 'auto' | Backend;
@@ -82,7 +82,7 @@ setConsoleFunction((type: 'log' | 'warn' | 'error', message: string, ...more: un
 
 function finish(renderer: WebGPURenderer, card: Pick<Opened, 'gpu' | 'features' | 'limits'>, gone: Promise<string> | null, release: () => void): Started {
   // The materials or the last pass give finished colours (see film.ts), so the renderer has nothing left to do to them.
-  renderer.toneMapping = NoToneMapping; renderer.outputColorSpace = LinearSRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; inOrder(renderer);
+  renderer.toneMapping = NoToneMapping; renderer.outputColorSpace = LinearSRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; inOrder(renderer); skipEmpty(renderer);
   let closed = false;
   const usual = renderer.onDeviceLost, lost = new Promise<string>((tell) => {
     const say = (why: string) => { if (!closed) tell(why); };
