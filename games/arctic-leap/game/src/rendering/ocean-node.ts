@@ -23,6 +23,7 @@ import { valueNoise2D } from '../../../../../arctic-engine/tsl/value-noise.ts';
 import { WaterCompute } from './water-compute';
 import { daylightRadianceNode } from './webgpu-lighting';
 import { SWELL_COMPONENTS } from './water-surface';
+import { createTslSpectralOcean, type TslSpectralOcean } from '../../../../../arctic-engine/water/ocean-tsl-fft.ts';
 
 type Float = Node<'float'>;
 type Vec2 = Node<'vec2'>;
@@ -108,6 +109,8 @@ export class NodeOcean {
   private readonly lace = foamTexture();
   /** Null only where nothing can compute, as in a test. */
   private readonly interactive: WaterCompute | null;
+  /** Renderer-session-owned spectral microfacet detail; never changes the support height. */
+  private readonly spectral: TslSpectralOcean | null;
   private readonly time = uniform(0);
   /** Place of every floe, with the cosine and sine of its turn. */
   readonly floes: readonly Vector4[];
@@ -132,6 +135,7 @@ export class NodeOcean {
     /** Northern lights in a direction, for the water to mirror. */
     northern: ((direction: Node<'vec3'>) => Node<'vec3'>) | null = null) {
     this.interactive = compute ? new WaterCompute(compute, course) : null;
+    this.spectral = compute ? createTslSpectralOcean(compute, 'ocean-spectral', course.seed >>> 0, 'rough') : null;
     this.floes = course.floes.map(() => new Vector4());
     this.mirror = quality.mirror ? new RenderTarget(1, 1, {
       type: HalfFloatType, samples: quality.mirror === 1 ? 4 : 0, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, resolveDepthBuffer: false,
@@ -169,6 +173,11 @@ export class NodeOcean {
     // Match the displaced mesh: the macro crest height and slope both fade
     // relative to the moving mesh origin. Low quality interpolates the same field.
     const surface = oceanFadedSwellNode(base, time, modelPosition.xz), height = varying(surface.height), coarse = varying(surface.slope);
+    // Treat the FFT field as normal-map detail, not another displacement field.
+    // The existing CPU/TSL swell remains the sole macro-height contract. Sample
+    // storage at vertices, then interpolate slopes to avoid fragment storage.
+    const spectral = this.spectral?.sample(base);
+    const spectralSlope = spectral ? varying(spectral.xz.negate().div(spectral.y.max(0.0001))) : null;
     return Fn(() => {
       const toEye = cameraPosition.sub(positionWorld).toVar(), distance = length(toEye).toVar(), view = toEye.div(distance).toVar(), p = positionWorld.xz.toVar();
       // Steps between pixels, taken where every pixel comes by: the foam below is only computed near ice.
@@ -179,6 +188,8 @@ export class NodeOcean {
         return vec3(s.x.mul(turn.x).sub(s.y.mul(turn.y)), s.x.mul(turn.y).add(s.y.mul(turn.x)), t.z).toVar();
       };
       const slope = (fine ? oceanFadedSwellNode(p, time, modelPosition.xz).slope : coarse).toVar();
+      // Do not sample distant, undersampled vertices as sharp microfacets.
+      if (spectralSlope) slope.addAssign(spectralSlope.mul(smoothstep(12, 45, distance).oneMinus()));
       const fade = (reach: number) => exp(distance.mul(-reach));
       // Gusts roughen patches of the sea and leave calm ones between them, from the size of a floe to that of an iceberg.
       const broad = wind(p, along(0.5), 0.0083, 0.9), r3 = fine ? wind(p, along(-0.62), 0.031, 1.3) : null;
@@ -356,6 +367,7 @@ export class NodeOcean {
   /** Submits compute work, so call it before any pass begins. */
   update(time: number, at: Vec3, yaw: number, afloat: number, poses: readonly FloePose[]) {
     this.interactive?.prepare();
+    this.spectral?.prepare(time);
     this.time.value = time;
     this.mesh.position.set(at.x, 0, at.z);
     poses.forEach((p, i) => this.floes[i]!.set(p.x, p.z, p.cos, p.sin));
@@ -423,6 +435,7 @@ export class NodeOcean {
 
   /** Makes the pipelines of the mirror image. What has to be drawn is settled before this returns. */
   async prepare(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, hidden: readonly Object3D[]) {
+    this.spectral?.prepare(this.time.value);
     await this.reflected(renderer, camera, hidden, (eye) => renderer.compileAsync(scene, eye));
   }
 
