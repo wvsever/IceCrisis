@@ -25,9 +25,12 @@ on:
         description: Filled in by the gateway (request ID and a random number); a label, no permission
         type: string
         default: ''
-  # A change of this file renders the office overview at the exact PR head.
+  # Office changes render a bounded architectural review at the exact PR head.
   pull_request:
-    paths: ['.github/workflows/remote-factory-landscape.yml']
+    paths:
+      - '.github/workflows/remote-factory-landscape.yml'
+      - 'arctic-factory/producer/af_producer/structures/landmark.py'
+      - 'arctic-factory/scenes/AF-LANDSCAPE-006.layout.json'
 permissions:
   contents: read
 concurrency:
@@ -36,7 +39,7 @@ concurrency:
 env:
   HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha }}
   SCENE: ${{ inputs.scene || 'AF-LANDSCAPE-006' }}
-  CASE: ${{ inputs.camera || 'office-overview' }}:${{ inputs.lighting || 'clear-daylight' }}
+  CASE: ${{ github.event_name == 'pull_request' && 'office-overview:clear-daylight,office-front:clear-daylight,office-gable:clear-daylight,office-street:clear-daylight,office-chargers:clear-daylight' || format('{0}:{1}', inputs.camera, inputs.lighting) }}
   CORRELATION: ${{ inputs.ref_correlation }}
   PYTHONDONTWRITEBYTECODE: '1'
 defaults:
@@ -44,7 +47,7 @@ defaults:
     shell: bash
 jobs:
   capture:
-    name: Build the landscape and draw one view
+    name: Build the landscape and draw requested views
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -109,12 +112,17 @@ jobs:
         id: identity
         run: |
           set -euo pipefail
-          case "$SCENE:$CASE" in
-            AF-LANDSCAPE-001:fjord-*|AF-LANDSCAPE-006:office-*) ;;
-            *) exit 1 ;;
-          esac
-          camera="${CASE%%:*}"; light="${CASE#*:}"
-          jq -e --arg camera "$camera" --arg light "$light" 'any(.cameras[]; .id == $camera) and any(.lighting.profiles[]; .id == $light)' "arctic-factory/scenes/$SCENE.layout.json" >/dev/null
+          IFS=, read -ra views <<< "$CASE"
+          [[ "${#views[@]}" -ge 1 && "${#views[@]}" -le 5 ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then [[ "${#views[@]}" == 1 ]]; fi
+          for view in "${views[@]}"; do
+            case "$SCENE:$view" in
+              AF-LANDSCAPE-001:fjord-*|AF-LANDSCAPE-006:office-*) ;;
+              *) exit 1 ;;
+            esac
+            camera="${view%%:*}"; light="${view#*:}"
+            jq -e --arg camera "$camera" --arg light "$light" 'any(.cameras[]; .id == $camera) and any(.lighting.profiles[]; .id == $light)' "arctic-factory/scenes/$SCENE.layout.json" >/dev/null
+          done
           start="$(date +%s)"
           echo "start=$start" >> "$GITHUB_OUTPUT"
           digest="$(printf '%s\n' "$HEAD_SHA" "$SCENE" full "$BLENDER_VERSION" "$BLENDER_SHA256" \
