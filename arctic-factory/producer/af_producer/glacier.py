@@ -141,7 +141,7 @@ def _mean(u, s, l, seed):
 def front_line(u, s, seed):
     """How far the calving front stands out into the fjord, in metres, with the bays that calving left."""
     c0 = np.zeros_like(u); notch = 0
-    line = 85 * (1 - s ** 2) - 40 + 46 * perlin(u / 330, c0 + .4, seed + 40) + 20 * perlin(u / 120, c0 + .9, seed + 41)
+    line = 85 * (1 - s ** 2) - 40 + 46 * perlin(u / 330, c0 + .4, seed + 40) + 20 * perlin(u / 120, c0 + .9, seed + 41) + 11 * perlin(u / 47, c0 + .6, seed + 39)
     rng = np.random.Generator(np.random.PCG64(seed + 42))
     for _ in range(5):
         at, wd, dp = rng.uniform(-.8, .8), rng.uniform(26, 62), rng.uniform(18, 46)

@@ -33,11 +33,11 @@ class Front:
         s = self.seed; r = [_r(i, j, s, k) for k in range(20, 32)]
         x = (i + F(.5) + (r[0] - F(.5)) * F(.9)) * F(CELL[0]); z = (j + F(.5) + (r[1] - F(.5)) * F(.9)) * F(CELL[1]); u, b = self.behind(x, z)
         near = np.exp(-np.maximum(b, 0) / 75); slump = soft(-.1, .5, perlin(x / 95, z / 80, s + 30))
-        top = self.height(u, np.maximum(TERMINUS_Z - z, 0)) - (2 + 27 * r[2] ** 2 * (.45 + .9 * slump)) * near - 5 * r[2] * soft(260, 60, b) + 3.5 * (r[3] - .5)
-        top = top - 15 * soft(208, 262, b) - (r[11] > .84) * (12 + 20 * r[9]) * soft(70, 20, b)                          # some have just fallen into the sea
+        top = self.height(u, np.maximum(TERMINUS_Z - z, 0)) - (1 + 34 * r[2] ** 1.8 * (.35 + 1.1 * slump)) * near - 5 * r[2] * soft(260, 60, b) + 3.5 * (r[3] - .5)
+        top = top - 15 * soft(208, 262, b) - (r[11] > .82) * (14 + 24 * r[9]) * soft(75, 25, b)                          # some have just fallen into the sea
         g = .10 + .62 * near; gx, gz = g * (r[4] - .5) * 1.5, g * (r[5] - .62) * 1.5                                    # most tops dip towards the sea
         steep = np.where(r[6] < .30 + .25 * near, 1, 0); a = r[7] * 6.283; k = .5 + 1.2 * r[8]                         # a second plane makes wedges and horns
-        return dict(x=x, z=z, top=top, gx=gx, gz=gz, hx=steep * k * np.cos(a), hz=steep * k * np.sin(a), h=top + np.where(steep, 7 * (r[9] - .35), 99), back=17 * r[10] ** 1.6, lean=.02 + .13 * r[11])
+        return dict(x=x, z=z, top=top, gx=gx, gz=gz, hx=steep * k * np.cos(a), hz=steep * k * np.sin(a), h=top + np.where(steep, 7 * (r[9] - .35), 99), back=24 * r[10] ** 1.9, lean=.02 + .13 * r[11])
 
     def plan(self, x, z):
         """Everything about a place that does not depend on height."""
