@@ -1,11 +1,11 @@
 /** Snow in the air: what falls, what the wind drives over the ice, and what glitters on a clear day. All of it follows from the time and the wind, so a moment always looks the same. */
 import { Group, InstancedMesh, PlaneGeometry, type Camera } from 'three';
-import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cos, cross, dot, float, Fn, hash, If, instancedArray, instanceIndex, length, max, mix, mod, normalize, positionGeometry, pow, select, sin, smoothstep, step, texture, uint, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cos, cross, dot, float, Fn, hash, If, instancedArray, instanceIndex, length, max, mix, mod, normalize, positionGeometry, pow, select, sin, smoothstep, step, texture, uint, uniform, varyingProperty, viewportSize, vec2, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { NOISE } from '../tsl/noise.ts';
 import type { Air } from './air.ts';
 import { snowPopulation, validateSnowCapacity } from './snow-population.ts';
-import { CAMERA, Chooser, ChosenFlecks, choosesItself, flecks, index as n, type F, type Flecks, type Lens, type N, type V2, type V3, type V4 } from './flecks.ts';
+import { CAMERA, Chooser, ChosenFlecks, choosesItself, flecks, zoom, index as n, type F, type Flecks, type Lens, type N, type Reveals, type V2, type V3, type V4 } from './flecks.ts';
 
 const chance = (k: number) => hash(n.add(k * 7919)) as unknown as F;
 /** The same for a thing with this number. */
@@ -21,7 +21,7 @@ const inView = (p: V3, { clip }: Lens) => { const at = clip(p).toVar(), room = a
 const when = (seen: ReturnType<typeof inView>, make: () => F) => { const v = float(0).toVar(); If(seen, () => { v.assign(make()); }); return v as unknown as F; };
 
 /** The kinds of snow in this air, and the storm that they all follow. */
-function parts({ time, sun, white, grey, haze, heightOf, wind }: Air) {
+function parts({ time, sun, white, grey, haze, heightOf, wind }: Air, reveals: Reveals) {
   const storm = uniform(0), { way: windWay, speed: windSpeed, gone: windGone, along, across, gust } = wind;
 
   /** Falling snow in three depths: a few large soft flakes close by, many ahead, and fine snow far away. Thin close to the eye, so it never hides the ice ahead. */
@@ -72,25 +72,27 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air) {
     return { place: vec4(p, much) as unknown as V4, goes: vec4(lean, s, 0) as unknown as V4 };
   };
   /** Less than this much snow is not drawn. */
-  const LITTLE = 0.002;
-  const streamLook = (band: N, u: F, v: F, { place, goes }: { place: V4; goes: V4 }, look: ReturnType<typeof varyingProperty>, thread: ReturnType<typeof varyingProperty>) => {
+  const LITTLE = 0.002; /** No band is thinner than this many points of the picture. */ const THIN = 2;
+  const streamLook = (band: N, u: F, v: F, { place, goes }: { place: V4; goes: V4 }, look: ReturnType<typeof varyingProperty>, thread: ReturnType<typeof varyingProperty>, deep: ReturnType<typeof varyingProperty>) => {
     const p = place.xyz.toVar(), much = place.w, wide = wideOf(band).toVar();
     // It turns to the eye, and its lower edge stays on the ice, or the ice would cut it off in a hard line.
-    const side = normalize(cross(vec3(goes.x, 0, goes.y), cameraPosition.sub(p))).toVar();
+    const toEye = cameraPosition.sub(p).toVar(), side = normalize(cross(vec3(goes.x, 0, goes.y), toEye)).toVar();
+    // With one sample for each point a band that is thinner than that would fall apart in pieces. So it is never thinner, and hides less in return.
+    const drawn = reveals ? max(wide, length(toEye).mul(THIN).div(zoom.mul(viewportSize.y))).toVar() : wide;
     // Where no snow blows the band has no width, and costs nothing.
-    const broad = wide.mul(step(LITTLE, much)).toVar(), lifted = p.add(vec3(0, side.y.abs().mul(broad).add(0.012), 0)).add(side.mul(v).mul(broad)).toVar();
-    look.assign(vec4(vec2(v, u), much.mul(storm.mul(0.04).add(0.4)).mul(float(1).sub(wide.mul(1.6))).mul(haze(lifted as unknown as V3).oneMinus()), 0));
+    const broad = drawn.mul(step(LITTLE, much)).toVar(), lifted = p.add(vec3(0, side.y.abs().mul(broad).add(0.012), 0)).add(side.mul(v).mul(broad)).toVar();
+    look.assign(vec4(vec2(v, u), much.mul(storm.mul(0.04).add(0.4)).mul(float(1).sub(wide.mul(1.6))).mul(haze(lifted as unknown as V3).oneMinus()).mul(wide.div(drawn)), 0));
     thread.assign(vec2(goes.z.sub(windGone.mul(0.85)).mul(0.09).add(chanceOf(band, 6)), v.mul(wide).mul(0.28).add(chanceOf(band, 7))));
-    return cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(lifted, 1)));
+    const at = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(lifted, 1))).toVar(); if (reveals) deep.assign(at.w); return at;
   };
   /** On WebGPU the graphics card works out every joint once and then draws only the pieces that show. */
   function streams(count: number, renderer: WebGPURenderer | null) {
-    const m = new NodeMaterial(); m.transparent = true; m.depthWrite = false; m.fog = false; m.side = 2; const look = varyingProperty('vec4', 'vStream'), thread = varyingProperty('vec2', 'vThread');
+    const m = new NodeMaterial(); m.transparent = true; m.depthWrite = false; m.fog = false; m.side = 2; const look = varyingProperty('vec4', 'vStream'), thread = varyingProperty('vec2', 'vThread'), deep = varyingProperty('float', 'vDeep');
     // A band is often thinner than a point of the screen, and then these run far past its edges.
-    m.fragmentNode = Fn(() => { const x = look.x.mul(look.x).oneMinus().max(0).toVar(), u = look.y.mul(look.y.oneMinus()).mul(4).max(0).toVar(), fine = texture(NOISE, thread).r; return vec4(white, look.z.mul(x).mul(x).mul(u).mul(smoothstep(0.3, 0.7, fine)).mul(1.3).clamp(0, 1)); })();
+    m.fragmentNode = Fn(() => { const x = look.x.mul(look.x).oneMinus().max(0).toVar(), u = look.y.mul(look.y.oneMinus()).mul(4).max(0).toVar(), fine = texture(NOISE, thread).r; const a = look.z.mul(x).mul(x).mul(u).mul(smoothstep(0.3, 0.7, fine)).mul(1.3).clamp(0, 1); return vec4(white, reveals ? a.mul(reveals(deep as unknown as F)) : a); })();
     const u = positionGeometry.x.add(0.5) as unknown as F, v = positionGeometry.y.mul(2) as unknown as F, ready = (mesh: InstancedMesh) => { mesh.frustumCulled = false; mesh.renderOrder = 2; return mesh; };
     if (!choosesItself(renderer)) {
-      m.vertexNode = Fn(() => streamLook(instanceIndex, u, v, joint(instanceIndex, u, CAMERA), look, thread))();
+      m.vertexNode = Fn(() => streamLook(instanceIndex, u, v, joint(instanceIndex, u, CAMERA), look, thread, deep))();
       const mesh = ready(new InstancedMesh(new PlaneGeometry(1, 1, PARTS, 1), m, count)); return { mesh, chooser: null, set share(k: number) { mesh.count = k; } };
     }
     const places = instancedArray(count * JOINTS, 'vec4'), ways = instancedArray(count * JOINTS, 'vec4'), pieces = instancedArray(count * PARTS, 'uint'), chooser = new Chooser(count * PARTS);
@@ -104,7 +106,7 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air) {
     });
     m.vertexNode = Fn(() => {
       const piece = pieces.element(instanceIndex).toVar(), band = piece.div(PARTS).toVar(), at = piece.mod(PARTS).add(uint(u)).toVar(), n = band.mul(JOINTS).add(at).toVar();
-      return streamLook(band, at.toFloat().div(PARTS) as unknown as F, v, { place: places.element(n) as unknown as V4, goes: ways.element(n) as unknown as V4 }, look, thread);
+      return streamLook(band, at.toFloat().div(PARTS) as unknown as F, v, { place: places.element(n) as unknown as V4, goes: ways.element(n) as unknown as V4 }, look, thread, deep);
     })();
     const g = new PlaneGeometry(1, 1); g.setIndirect(chooser.draw); const mesh = ready(new InstancedMesh(g, m, count * PARTS));
     return { mesh, chooser, set share(k: number) { chooser.share = k * PARTS; joints.count = Math.max(1, k * JOINTS); } };
@@ -123,10 +125,10 @@ export class Snow {
   readonly root = new Group(); private readonly falls: ChosenFlecks; private readonly grains: ChosenFlecks; private readonly glitter: Flecks; private readonly streams: ReturnType<ReturnType<typeof parts>['streams']>; private readonly most: { falls: number; grains: number; streams: number };
   private readonly storm: { value: number }; private disposed = false;
   /** With the renderer the graphics card chooses what shows; then call `choose` before each picture. */
-  constructor(air: Air, renderer: WebGPURenderer | null = null, falls = 60000, low = 26000, bands = 3600) {
+  constructor(air: Air, renderer: WebGPURenderer | null = null, reveals: Reveals = null, falls = 60000, low = 26000, bands = 3600) {
     validateSnowCapacity(falls, low, bands);
-    const { falling, grains, streams, crystals, storm } = parts(air); this.storm = storm;
-    this.most = { falls, grains: low, streams: bands }; this.falls = new ChosenFlecks(renderer, falls, 4, falling); this.grains = new ChosenFlecks(renderer, low, 3, grains); this.glitter = flecks(1800, 4, crystals); this.streams = streams(bands, renderer);
+    const { falling, grains, streams, crystals, storm } = parts(air, reveals); this.storm = storm;
+    this.most = { falls, grains: low, streams: bands }; this.falls = new ChosenFlecks(renderer, falls, 4, falling, reveals); this.grains = new ChosenFlecks(renderer, low, 3, grains, reveals); this.glitter = flecks(1800, 4, crystals, reveals); this.streams = streams(bands, renderer);
     for (const [name, mesh] of Object.entries({ falling: this.falls.mesh, grains: this.grains.mesh, glitter: this.glitter, streams: this.streams.mesh })) (mesh.material as NodeMaterial).name = `Snow: ${name}`;
     this.root.add(this.streams.mesh, this.grains.mesh, this.falls.mesh, this.glitter);
   }

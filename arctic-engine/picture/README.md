@@ -20,6 +20,10 @@ drawScene(graphics.renderer, scene, camera); // with the last pass if this rende
 - **Timing.** With `apart` each part has a compute pass with its name in the label: `computeGroup_Contact`, `computeGroup_Rays`, `computeGroup_Glare`, `computeGroup_Fog`, `computeGroup_Air`, `computeGroup_Eye`. The games take `?debug&apart`, and `?debug&contact=0` and so on to leave a part out. Rays share the pass of contact when both are on.
 - `dispose` gives back its memory and leaves the renderer as it was.
 
+## What is laid over the scene
+
+Snow in the air is soft and thin. Drawn with the four samples of the scene it cost 12.5 ms of a storm on the laptop below, and with one sample 0.5. So with the setting `over`, `draw` takes things (`How.over`) that come after the scene into a picture of their own with one sample; the last pass lays that over the scene before it develops both. Such a material asks `Picture.reveals` whether it stands before the scene, and must not be thinner than about two points of the picture. `?debug&over=0` draws them in the scene again.
+
 ## What it costs
 
 Milliseconds of a picture at 1920 x 1080 on a laptop with Intel Arc graphics (xe-lpg), 1 January 2027. The [pictures and numbers from before](https://github.com/wvsever/IceCrisis/issues/941) are for Last Bear Standing.
