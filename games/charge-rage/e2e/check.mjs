@@ -33,7 +33,7 @@ const VIEWS = {
 const picture = async (name) => { await page.evaluate(() => rage.settle()); await page.screenshot({ path: join(out, `${name}.png`), timeout: 180_000 }); };
 let bad = 0; const fail = (why) => { bad++; console.error(`WRONG  ${why}`); };
 try {
-  await witness(page); listen(page, (p) => errors.push(p)); await page.goto(`${site.url}/?debug&seed=1&backend=${backend}&still&light=${o.light ?? 'golden'}`);
+  await witness(page); listen(page, (p) => errors.push(p)); await page.goto(`${site.url}/?debug&seed=1&backend=${backend}&still${o.gpu ? '' : '&far=512'}&light=${o.light ?? 'golden'}`);
   await page.waitForFunction(() => window.rage?.graphics.ready || window.rage?.graphics.failure, null, { timeout: 600_000, polling: 500 });
   const opened = await page.evaluate(() => rage.graphics); if (opened.failure) throw new Error(opened.failure);
   console.log(`${opened.backend} on ${opened.gpu}`); if (opened.backend !== backend) fail(`drawn with ${opened.backend}`);

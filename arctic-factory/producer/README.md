@@ -25,6 +25,8 @@ Run these from `producer/`. The build needs only NumPy and refuses an `--out` in
 | `mesh.py`, `glb.py` | `Mesh`, `write_glb`, `read_glb`, `validate` |
 | `build.py` | `build(profile, seed, out, assets)`, metadata, anchors, timings |
 
+For PRG-11 streaming experiments, pass `--split-terrain-tiles` to the build command, using a fresh output directory. Terrain exports one GLB per tile and LOD (144 tiles × 3 levels = 432 files), with the same positions, indices, normals, masks and measured errors as the bundled export. The composer records each node's actual file path and creates a new content-addressed asset revision with the layout in producer provenance. Blender inspection, clearance checks and the provisional runtime package builder recognize both layouts. The default bundled export is unchanged; glacier and sea ice remain bundled. The runtime still loads eagerly until its streaming landscape adapter is activated. No old asset revisions are replaced.
+
 Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file (`terrain.json`, `glacier.json`, `seaice.json`); the terrain adds `snow.png` and `ground.png`. `timings.json` holds measured stage times and peak RSS; it is the only output that differs between runs.
 
 - **Terrain:** 12 x 12 tiles of 1 km, cut from a 3.9 m working grid. Triangles concentrate on cliffs near the channel; ground that cannot be seen from the water is coarser. Ledges are shifted sideways, so `heightAt` undoes that shift and is approximate under overhangs. The outer edges are open.
@@ -46,13 +48,15 @@ Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file
 - **Floe placement:** rotate by yaw about +Y, scale uniformly, then translate to (x, 0, z). No floe enters the 85 m either side of the centreline.
 - **Reproducibility:** repeated runs give identical bytes with the same NumPy build on the same machine. NumPy 2.5.3 and Blender's 1.26.4 do not match each other, so pin the interpreter that makes a revision.
 
-## Structures (AF-HOUSE-001, AF-PLATFORM-001, AF-SHIP-001, AF-PROP-001)
+## Structures
 
 ```
 python -m af_producer.structures --profile fixture|full --out DIR [--asset AF-SHIP-001] [--part trawler]
 python -m af_producer.structures.textures --profile fixture|full --out DIR
-python -m unittest af_producer.tests.test_structures
+python -m unittest af_producer.tests.test_structures af_producer.tests.test_items
+python -m af_producer.structures.items [--use racing] [--family boulder] [--families]
 python ../scenes/preview_structures.py --out DIR --part trawler [--views front34,near] [--light golden-hour]
+python ../scenes/preview_structures.py --out DIR --part AF-COURSE-001 --together 8
 ```
 
 | Module | Role |
@@ -63,11 +67,19 @@ python ../scenes/preview_structures.py --out DIR --part trawler [--views front34
 | `structures/props.py`, `harbour.py` | Small scenery and jetties; quay wall, pontoon, light, signs, race gantry, moorings and shared harbour details |
 | `structures/platforms.py`, `ground.py` | Platforms; rock fills. One function per part, listed in `PARTS` |
 | `structures/landmark.py`, `landmark_green.py` | The head office with its cellar garage, car park, chargers and fence; hedges, spruces and beech |
+| `structures/items.json`, `items.py` | The items made from families, and the command that lists them |
+| `structures/families.py` | `@family`: one generator for a kind of object, with its options, and the paint colours |
+| `structures/rocks.py`, `icework.py`, `plants.py`, `camp.py`, `course.py`, `ruins.py`, `station.py` | The families by theme |
+| `structures/shapes.py` | Broken rock and ice, and uneven tubes for arches and trunks |
 | `structures/build.py` | Levels of detail, baked occlusion, settled snow, measured errors, GLB and JSON |
 | `structures/surfaces.py`, `textures.py`, `textures_recipes.py` | The surface order and the tile sets of AF-MATERIAL-002 |
 | `structures/yard.py` | The review islet |
 
-- **Add a part:** write `def name(k)`, add a `Part` to `PARTS`, and look at it with `preview_structures.py`, which renders single parts in the real runtime.
+- **Add an item:** add an entry to `items.json`; no code is needed. `{"family": "boulder", "title": "Boulder", "size": 1.8, "variants": 3}` makes three boulders of different chance; `"each": {"colour": ["red", "blue"]}` makes one item for each value. `items --families` lists every family with its options and limits; anything outside them is refused.
+- **Add a family:** write a function with `@family(title, uses, option=(low, high))` in the module of its theme. Every family must have an item, and a test draws it at both ends of every option.
+- **Uses** (racing, platformer, puzzle and so on) say which kind of game an item suits. They only help to find items.
+- **Names stay.** A scene places a part by its name, so do not rename an item in use. The name also seeds its shape.
+- **Add a part** that is one of a kind: write `def name(k)`, add a `Part` to `PARTS`, and look at it with `preview_structures.py`, which renders single parts in the real runtime.
 - **Levels:** a part function runs once per level and draws less when `k.detail` is 1 or 2. `k.rand(key)` depends on the key only, so the levels agree.
 - **Snow, wetness and occlusion** are computed from the finished shape, not drawn by hand. Upright faces carry the height and the distance below the edge that drips on them instead, which the shader turns into damp, dirt, algae and runs.
 - **Drifts** are modelled snow. They do not count in `groundFootprint`, by which a scene places a part, and have a short skirt for ground that falls away.

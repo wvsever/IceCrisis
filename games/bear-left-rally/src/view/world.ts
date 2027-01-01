@@ -21,6 +21,7 @@ import { AURORA, DUSK, GOLDEN, NIGHT } from '../../../../arctic-engine/sky/state
 import { FJORD, LAND, type Stage } from '../sim/stage.ts';
 import type { Blow } from '../sim/solid.ts';
 import { CarView } from './car.ts';
+import { SOFT } from '../sim/solid.ts';
 import { landOf } from './land.ts';
 import { Roadside } from './roadside.ts';
 
@@ -66,9 +67,9 @@ export class World {
 
   /** The snow is fresh again, and all that fell stands. */
   clear() { this.thick = 0; this.ground.clear(); this.beside.update([], 0, 1, 0); }
-  /** What the car hit: snow and splinters fly. */
+  /** What the car hit: snow and splinters fly. Not when it only leans against something, as it then does in every step. */
   struck({ body, hard, x, y, z }: Blow, car: Car) {
-    const ice = body.kind === 'ice', much = Math.min(1, hard / 12); this.powder.emit(41, { kind: 'powder', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.3, vy: 1.2 + much * 3, vz: car.vz * 0.3, wide: 0.6, wild: 1.5 + much * 3, size: 0.4, life: 1.6 });
+    if (hard < SOFT) return; const ice = body.kind === 'ice', much = Math.min(1, hard / 12); this.powder.emit(41, { kind: 'powder', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.3, vy: 1.2 + much * 3, vz: car.vz * 0.3, wide: 0.6, wild: 1.5 + much * 3, size: 0.4, life: 1.6 });
     if (ice) this.powder.emit(42, { kind: 'chips', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.2, vy: 1.5 + much * 2.5, vz: car.vz * 0.2, wide: 0.5, wild: 2 + much * 4, size: 0.05, life: 1.2 });
   }
   /** What the tyres throw up and press down since the last picture, and what falls over. */

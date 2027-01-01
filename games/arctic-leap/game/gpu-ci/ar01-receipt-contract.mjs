@@ -56,6 +56,12 @@ export function validAr01Receipt(value,head,backend) {
     eq(r.storageTexture?.order,['store','sample']) && r.storageTexture.textureBytes===16 &&
     r.storageTexture.textures===1 && r.storageTexture.allocatedDelta===48 &&
     r.storageTexture.submissions===2 && r.storageTexture.releasedDelta===0 && r.storageTexture.remainingTextures===0 &&
+    r.storageTexture.pool?.reused===true && eq(r.storageTexture.pool.values,[30,33,36,39]) &&
+    r.storageTexture.pool.submissions===2 && r.storageTexture.pool.reservedDelta===16 &&
+    r.storageTexture.pool.trimmedDelta===0 && r.storageTexture.pool.report?.idleTextures===1 &&
+    r.storageTexture.pool.report.idleBytes===16 && r.storageTexture.pool.report.activeTextures===0 &&
+    r.storageTexture.pool.report.hits===1 && r.storageTexture.pool.report.misses===1 &&
+    r.storageTexture.pool.report.evictions===0 &&
     eq(r.native,[17,20,23,26]) && eq(r.tsl,[7,11,15,19]) &&
     eq(draw?.order,['initialize','draw','zero','draw-empty']) &&
     eq(draw?.direct,[255,0,0,255]) && eq(draw?.indexed,[255,0,0,255]) &&

@@ -2,7 +2,9 @@
 
 Status: first implementation, based on main bcffafea96481e01bfdcc316bcba308ea4f35a95; Three.js and @types/three 0.188.0. See [rendering strategy](rendering-strategy.md) for the governing policy. This is a shared synthetic witness and API foundation, not a migrated production renderer, hardware qualification, or visual acceptance.
 
-## Legacy dependency inventory
+**Current navigation:** the legacy GLSL set has been retired (GM-01). Shared TSL implementations and shader tests are in [Arctic Engine TSL](../../../arctic-engine/tsl/README.md); see [PRG-01–16](../../../docs/programme/photorealistic-rendering.md) for active cross-game ownership. The original inventory and incremental witnesses below are historical, not instructions to recreate deleted shaders.
+
+## Legacy dependency inventory (historical)
 
 | Source under game/src/rendering | Coupling and migration owner |
 | --- | --- |
