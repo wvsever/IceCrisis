@@ -42,3 +42,20 @@ export function fiberAzimuthNode(tl: Scalar, tv: Scalar, lv: Scalar, far: Scalar
     internal: mix(1, mix(c.internalFloor, 1, same), strength),
   };
 }
+
+/** Stable two-population lock proxy. Samples are deterministic unit values from
+ * the caller's root sampler; these are artistic relative scales, not measured
+ * fibre diameters or biological hair counts. */
+export function coatFiber(selection: number, variation: number) {
+  if (![selection, variation].every(v => Number.isFinite(v) && v >= 0 && v <= 1))
+    throw Error('Invalid coat fibre sample');
+  const guard = selection >= 0.82;
+  return { guard, lengthScale: guard ? 1.10 + 0.30 * variation : 0.72 + 0.38 * variation };
+}
+
+/** Keep the guard class and clump-edge shading in the existing colour byte.
+ * Seven bits suffice for the gradual clump envelope; no extra GPU buffer. */
+export function packFiberCoverage(edge: number, guard: boolean): number {
+  if (!Number.isFinite(edge) || edge < 0 || edge > 1) throw Error('Invalid fibre coverage');
+  return Math.round(edge * 127) + (guard ? 128 : 0);
+}

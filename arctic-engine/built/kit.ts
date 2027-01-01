@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { breathe } from '../gpu/breathe.ts';
 import { iceMaterial } from '../ice/ice.ts';
 import { compact, rooted, weathered } from './weathered.ts';
+import { glazing } from './glazing.ts';
 
 /** `hull` is the plating of a ship: painted steel, which floats and so has no marks of the tide. Steel, timber and concrete know the height of the water too. `plain` is rope, rubber, cloth, plastic and snow. */
 export type Stuff = 'paint' | 'hull' | 'steel' | 'timber' | 'concrete' | 'plain' | 'glass' | 'ice';
@@ -151,7 +152,7 @@ export class Kit {
 let looks: Record<Stuff, Material> | null = null;
 export function materials(noise: Texture): Record<Stuff, Material> {
   if (looks) return looks;
-  const paint = weathered(noise, 'painted-steel', { age: 0.5, snow: 0.35 }), plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: DoubleSide }), glass = new MeshStandardMaterial({ color: 0x1a2428, roughness: 0.08, metalness: 0.25 });
+  const paint = weathered(noise, 'painted-steel', { age: 0.5, snow: 0.35 }), plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: DoubleSide }), glass = glazing('dark');
   return looks = {
     paint, hull: paint, steel: weathered(noise, 'steel', { age: 0.55, snow: 0.15, tidal: true }),
     timber: weathered(noise, 'timber', { age: 0.35, snow: 0.35, tidal: true }), concrete: weathered(noise, 'concrete', { age: 0.5, snow: 0.35, tidal: true }), plain, glass, ice: iceMaterial(noise, { light: 0xd3eef6, deep: 0x6fb4d0, glow: 0.1, snow: 0.6 }),

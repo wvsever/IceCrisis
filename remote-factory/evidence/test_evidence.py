@@ -462,5 +462,101 @@ class ProvisionalLaneTests(unittest.TestCase):
             self.assertFalse(result["executionComplete"])
 
 
+class ExactInputReuseTests(unittest.TestCase):
+    def setUp(self):
+        import reuse_existing as reuse
+        self.reuse = reuse
+        self.source = "rf-f207e630-2cd1-4b72-8438-03e9aeaf24b3"
+        self.head = "a"*40
+        self.resolved = dict(sceneCommit=self.head, layoutSha256="b"*64)
+        self.request = dict(schemaVersion="1.0.0", requestId=self.source,
+            sessionId="reuse-test", operation="landscape.capture", baseCommit=self.head,
+            createdAt="2026-01-01T00:00:00Z",
+            parameters=dict(factory="arctic-factory", stage="DEV", scene="AF-LANDSCAPE-001",
+                            camera="fjord-glacier", lighting="golden-hour", backend="webgpu"))
+        self.desired = dict(self.request, requestId="rf-12345678-1234-4321-8123-123456789abc",
+                            sessionId="other-session", createdAt="2026-01-02T00:00:00Z")
+        self.run = dict(id=19, run_attempt=1, path=".github/workflows/remote-factory-landscape.yml",
+                        event="workflow_dispatch", head_branch="main", status="completed",
+                        conclusion="success", head_sha=self.head, repository=dict(id=1, full_name=e.REPO),
+                        head_repository=dict(id=1, full_name=e.REPO),
+                        display_title=f"REF {self.source}:" + "f"*32)
+        self.artifact = dict(id=7, name="archive", size_in_bytes=10, expired=False,
+            expires_at="2099-01-01T00:00:00Z", digest="sha256:"+"d"*64,
+            workflow_run=dict(id=19, head_sha=self.head, repository_id=1, head_repository_id=1))
+        self.response = dict(schemaVersion="1.0.0", requestId=self.source,
+            sessionId=self.request["sessionId"], operation=self.request["operation"],
+            requestSha256=e.sha(e.canonical(self.request)), actor=dict(login="test", id=1, kind="User"),
+            parameters=copy.deepcopy(self.request["parameters"]), resolved=copy.deepcopy(self.resolved),
+            status="SUCCEEDED", createdAt=self.request["createdAt"], updatedAt="2026-01-01T01:00:00Z",
+            sequence=5, runs=[dict(workflow="remote-factory-landscape.yml", runId=19, attempt=1)],
+            artifacts=[e.artifact_row(self.artifact, "d"*64)], errors=[], limitations=[],
+            evidence=dict(manifestSha256="c"*64, verifiedCaseCount=1, backends=["webgpu"],
+                pictures=[dict(artifact="archive", file="original.png", case="fjord-glacier--golden-hour",
+                    backend="webgpu", width=1920, height=1080, bytes=8, sha256="e"*64)]))
+        self.ledger = {"records": {self.source: {"request": self.request, "response": self.response}}}
+        self.listing = {"total_count": 1, "artifacts": [self.artifact]}
+
+    def candidates(self):
+        return self.reuse.candidates(self.ledger, e.canonical(self.desired), self.resolved, self.head)
+
+    def confirm(self):
+        return self.reuse.confirm(self.ledger, e.canonical(self.desired), self.resolved,
+                                  self.head, self.source, self.run, self.listing)
+
+    def test_existing_source_not_new_execution(self):
+        before = copy.deepcopy(self.ledger)
+        self.assertEqual(self.candidates()["status"], "CANDIDATES")
+        result = self.confirm()
+        self.assertEqual(result["sourceRequestId"], self.source)
+        self.assertEqual(result["status"], "REUSABLE_EXISTING_EVIDENCE")
+        self.assertFalse(result["newExecution"])
+        self.assertFalse(result["originalBytesReverified"])
+        self.assertEqual(self.ledger, before)
+
+    def test_different_camera_miss(self):
+        self.desired["parameters"] = dict(self.desired["parameters"], camera="fjord-bear")
+        self.assertEqual(self.candidates()["status"], "MISS")
+
+    def test_different_checkout_miss(self):
+        self.desired["baseCommit"] = "9"*40
+        self.resolved["sceneCommit"] = "9"*40
+        self.assertEqual(self.candidates()["status"], "MISS")
+
+    def test_different_resolved_hash_miss(self):
+        self.resolved["layoutSha256"] = "9"*64
+        self.assertEqual(self.candidates()["status"], "MISS")
+
+    def test_failed_source_miss(self):
+        self.response["status"] = "FAILED"
+        self.assertEqual(self.candidates()["status"], "MISS")
+
+    def test_expired_source_miss(self):
+        self.response["artifacts"][0]["expiresAt"] = "2000-01-01T00:00:00Z"
+        self.assertEqual(self.candidates()["status"], "MISS")
+
+    def test_missing_live_artifact(self):
+        self.listing = {"total_count": 0, "artifacts": []}
+        with self.assertRaises(e.EvidenceError) as ctx:
+            self.confirm()
+        self.assertEqual(ctx.exception.code, "ARTIFACT_MISSING")
+
+    def test_different_live_digest(self):
+        self.artifact["digest"] = "sha256:" + "9"*64
+        with self.assertRaises(e.EvidenceError) as ctx:
+            self.confirm()
+        self.assertEqual(ctx.exception.code, "ARTIFACT_CORRUPT")
+
+    def test_wrong_workflow_revision(self):
+        self.run["head_sha"] = "9"*40
+        with self.assertRaisesRegex(e.EvidenceError, "different workflow revision"):
+            self.confirm()
+
+    def test_incomplete_listing(self):
+        self.listing["total_count"] = 2
+        with self.assertRaisesRegex(e.EvidenceError, "incomplete or duplicate"):
+            self.confirm()
+
+
 if __name__ == "__main__":
     unittest.main()

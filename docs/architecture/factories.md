@@ -25,7 +25,7 @@ Both producers have their own noise, PNG and mesh code. That stays so. Merging i
 
 1. A producer writes files to a folder outside the repository.
 2. A **descriptor** names the ID, revision, files with SHA-256, source, licence, tools and dependencies.
-3. The [catalogue](../../tools/assets/README.md) knows where each revision is. All five games use the catalogue for registered model revisions, as recorded by AF-R03 and GM-01.
+3. The [catalogue](../../tools/assets/README.md) knows where each revision is. The original five games use the catalogue for registered model revisions, as recorded by AF-R03 and GM-01. Bear Left Rally currently generates its car and roadside objects in code and uses Arctic Factory `AF-LANDSCAPE-002` via the guarded development-content route.
 4. A game's **build** asks for an ID at an exact revision, checks the hashes and copies the files. A wrong hash stops the build.
 5. In the browser the shared engine loader reads the files where adopted; Arctic Leap retains its own loader. Loaders know data formats, not factory code.
 

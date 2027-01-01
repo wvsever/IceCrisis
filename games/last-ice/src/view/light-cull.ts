@@ -1,7 +1,7 @@
-import { Quaternion, Sphere, Vector3, type Camera, type InstancedMesh, type Mesh, type Object3D, type OrthographicCamera, type PerspectiveCamera } from 'three';
+import { Matrix4, Quaternion, Sphere, Vector3, type Camera, type InstancedMesh, type Mesh, type Object3D, type OrthographicCamera, type PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { Sight } from './light-sight';
-import { jointOf } from './light-joint';
+import { jointOf, type Piece } from './light-joint';
 import type { N } from './tsl';
 
 /** While a level is prepared nothing is left out, so that everything has its programs. */
@@ -42,15 +42,26 @@ function off(ball: Sphere, camera: Camera): number { const a = part(ball, camera
 export function dips(object: Object3D, high: number): boolean {
   return !!(object as { isSkinnedMesh?: boolean }).isSkinnedMesh || !around(object) || ball.center.y - ball.radius < high + 0.1;
 }
+/** The views of this picture: the same camera often draws more than once, and nothing moves in between. */
+interface Look { n: number; world: Matrix4; lens: Matrix4; real: Camera | undefined; sight: ((o: Object3D | Piece) => boolean) | undefined; seen: Map<Object3D, boolean> }
+const looks: Look[] = []; let turn = -1, last = 0;
+function lookOf(camera: Camera, real: Camera | undefined): Look {
+  if (turn !== TURN.n) { turn = TURN.n; looks.length = 0; }
+  let look = looks.find((l) => l.real === real && l.world.equals(camera.matrixWorld) && l.lens.equals(camera.projectionMatrix)); if (look) return look;
+  looks.push(look = { n: ++last, world: camera.matrixWorld.clone(), lens: camera.projectionMatrix.clone(), real, sight: CULL.sight?.from(camera, real), seen: new Map() }); return look;
+}
+/** Whether walls leave something of a thing in sight. */
+function sees({ sight, seen }: Look, o: Object3D): boolean { if (!sight) return true; let is = seen.get(o); if (is === undefined) seen.set(o, is = sight(o)); return is; }
 /** Half a point of a picture of 1080 rows. */
 export const FINE = 0.0009;
 /** Draws something without what would be smaller than `least` in it, as a part of half its height. `only`: what may be drawn at all. `real`: for a mirror, the camera that looks into it. `fine`: how far simpler shapes may be off, as a part of half its height. */
 export function without(renderer: WebGPURenderer, least: number, draw: () => void, only?: (o: Object3D) => boolean, real?: Camera, fine = FINE) {
-  const usual = renderer.getRenderObjectFunction(); let sees: ReturnType<Sight['from']> | undefined;
+  const usual = renderer.getRenderObjectFunction(); let look: Look | undefined;
   renderer.setRenderObjectFunction((object: Object3D, scene: N, camera: Camera, ...rest: N[]) => {
     const joint = jointOf(object), flat = (camera as OrthographicCamera).isOrthographicCamera;
-    if (joint) { if (!CULL.off && CULL.sight && !flat) sees ??= CULL.sight.from(camera, real); if (joint.pick(camera, { thing: (o, ball) => (CULL.off || part(ball, camera) >= least && (flat || !sees || sees(o))) && (!only || only(o)), piece: sees, least: (ball) => off(ball, camera) * least, off: (ball) => off(ball, camera) * fine }, CULL.off)) (renderer.renderObject as N)(object, scene, camera, ...rest); return; }
-    if ((CULL.off || share(object, camera) >= least && (!CULL.sight || flat || (sees ??= CULL.sight.from(camera, real))(object))) && (!only || only(object))) (renderer.renderObject as N)(object, scene, camera, ...rest);
+    if (!CULL.off && !flat) look ??= lookOf(camera, real);
+    if (joint) { if (joint.pick(camera, { look: look?.n, sees: look?.sight, metres: (ball) => off(ball, camera), least, fine, only }, CULL.off)) (renderer.renderObject as N)(object, scene, camera, ...rest); return; }
+    if ((CULL.off || share(object, camera) >= least && (!look || sees(look, object))) && (!only || only(object))) (renderer.renderObject as N)(object, scene, camera, ...rest);
   });
   try { draw(); } finally { renderer.setRenderObjectFunction(usual as N); }
 }

@@ -16,6 +16,8 @@ export function newDomainValue(w, head, backend) {
       capabilities:{backend,features:[],indirectDispatch:true,indirectDraw:true,maxBufferSize:4096,
         maxStorageBufferBindingSize:4096,maxComputeWorkgroupsPerDimension:4},
       compilation:[],native:[17,20,23,26],tsl:[7,11,15,19],
+      storageTextureValidation:null,storageTexture:{values:[30,33,36,39],order:['store','sample'],
+        textureBytes:16,textures:1,allocatedDelta:48,submissions:2,releasedDelta:0,remainingTextures:0},
       draw:{order:['initialize','draw','zero','draw-empty'],direct:[255,0,0,255],indexed:[255,0,0,255],zeroInstances:[0,0,0,255],compilation:[]},
       beforeRelease:account('ready',76,5,1,2,76),afterRelease:account('ready',16,1,1,2,76),
       afterDraw:account('ready',16,1,5,2,76),afterLoss:account('lost',0,0,5,2,76),

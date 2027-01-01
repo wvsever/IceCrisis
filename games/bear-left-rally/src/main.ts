@@ -12,10 +12,11 @@ import { openPicture, partsWithout } from '../../../arctic-engine/picture/pictur
 import { aheadOf, RALLY_CAR, speedOf, type Car } from '../../../arctic-engine/sim/car.ts';
 import { Calls } from './calls.ts';
 import { RallyCamera, VIEWS } from './camera.ts';
-import { better, read, signed, type Best } from './records.ts';
+import { better, gapOf, medalOf, MEDALS, packed, read, signed, unpacked, type Best } from './records.ts';
 import { autopilot } from './sim/driver.ts';
 import { clockOf, DT, IDLE, newRun, RATE, step, timeOf, type Keys, type Run } from './sim/rally.ts';
 import { stage as stageOf } from './sim/stage.ts';
+import { Copy, Passed, rulesOf, Tape } from './sim/tape.ts';
 import { RallySound } from './sound.ts';
 import { middle, Speed } from './speed.ts';
 import type { Shown } from './view/car.ts';
@@ -28,17 +29,26 @@ const { clamp, lerp } = MathUtils, note = (text: string) => { get('note').textCo
 get('development').hidden = !openLand;
 
 // ---- The run ----
-const stage = stageOf(), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new RallyCamera(camera, stage.ground.height), sound = new RallySound(), held = new Held(), calls = new Calls(get('calls'), stage.notes), steps = new Steps(DT, 0.25);
-type Phase = 'menu' | 'run' | 'paused' | 'done';
+const ghosts = get<HTMLInputElement>('ghosts'), stage = stageOf(), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new RallyCamera(camera, stage.ground.height), sound = new RallySound(), held = new Held(), calls = new Calls(get('calls'), stage.notes), steps = new Steps(DT, 0.25);
+type Phase = 'menu' | 'run' | 'paused' | 'done' | 'film';
 let phase: Phase = 'menu', run: Run = demo(), keys: Keys = IDLE, world: World | null = null, graphics: Graphics | null = null, best: Best | null = read(store.read('best:frozen-fjord'), stage.splits.length), failure = '', frames = 0, time = 0, still = debug && query.has('still');
 /** The car as it was a step ago, so that pictures between two steps are smooth. */
 const pose = (c: Car): Shown => ({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, steer: c.steer, press: c.wheels.map((w) => w.press) }); let before = pose(run.car);
 const focus = new Vector3();
 
+// ---- The best run again, as a ghost, and the last one as a film ----
+const rules = rulesOf(stage); let tape = new Tape(), record = unpacked(store.read('ghost:frozen-fjord'), rules, best?.finish), passed = new Passed();
+/** The best run, one step for each of the player's. */
+let ghost: { copy: Copy; before: Shown; passed: Passed } | null = null, film: { copy: Copy; until: number } | null = null, menuRun: Run | null = null;
+function haunt() { ghost = null; if (!record || !ghosts.checked) return; const copy = new Copy(stage, record); ghost = { copy, before: pose(copy.run.car), passed: new Passed() }; }
+/** From beside the road; after it the menu comes back. */
+function play() { if (phase !== 'done' || !tape.length) return; menuRun = run; film = { copy: new Copy(stage, tape), until: 0 }; run = film.copy.run; before = pose(run.car); phase = 'film'; placed = -1; chase.jump(); world?.clear(); steps.due = 0; get('menu').hidden = true; get('film').hidden = false; (document.activeElement as HTMLElement | null)?.blur(); }
+function stop() { if (!film || !menuRun) return; run = menuRun; before = pose(run.car); film = menuRun = null; get('film').hidden = true; world?.clear(); chase.jump(); menu('done'); get('again-film').focus(); }
+
 /** Behind the menu the car drives by itself. */
 function demo(): Run { const r = newRun(stage); r.tick = 0; return r; }
 function begin() {
-  run = newRun(stage); before = pose(run.car); keys = IDLE; wheel.at = 0; phase = 'run'; held.clear(); chase.jump(); calls.reset(); world?.clear(); steps.due = 0; told = 4; behind = 0; get('split').textContent = ''; big('');
+  run = newRun(stage); before = pose(run.car); keys = IDLE; wheel.at = 0; tape = new Tape(); passed = new Passed(); haunt(); hud.gap.textContent = ''; phase = 'run'; held.clear(); chase.jump(); calls.reset(); world?.clear(); steps.due = 0; told = 4; behind = 0; get('split').textContent = ''; big('');
   get('menu').hidden = true; get('hud').hidden = false; (document.activeElement as HTMLElement | null)?.blur();
 }
 function menu(to: 'menu' | 'paused' | 'done') {
@@ -47,11 +57,15 @@ function menu(to: 'menu' | 'paused' | 'done') {
 const again = Object.assign(document.createElement('button'), { textContent: 'Start from the beginning', type: 'button', hidden: true }); get('start').after(again); again.addEventListener('click', begin);
 function resume() { phase = 'run'; get('menu').hidden = true; get('hud').hidden = false; held.clear(); (document.activeElement as HTMLElement | null)?.blur(); }
 get('start').addEventListener('click', () => { sound.start(); if (phase === 'paused') resume(); else begin(); });
-const showBest = () => { get('best').textContent = best ? `Your best time: ${timeOf(best.finish)}` : ''; }; showBest();
+const named = (m: string) => m[0]!.toUpperCase() + m.slice(1), showBest = () => {
+  const won = best && medalOf(best.finish, stage.medals); get('best').textContent = best ? `Your best time: ${timeOf(best.finish)}${won ? `, ${won}` : ''}` : '';
+  get('medals').innerHTML = MEDALS.map((m, n) => `<li class="${m}${best && best.finish <= stage.medals[n]! ? ' won' : ''}"><b>${named(m)}</b> ${timeOf(stage.medals[n]!).slice(0, -3)}</li>`).join('');
+}; showBest();
 
 function finished() {
-  const old = best, r = run, record = better(r, old); if (record) { best = { finish: r.finish!, splits: [...r.splits] }; store.write('best:frozen-fjord', JSON.stringify(best)); }
-  get('result-title').textContent = record && old ? `New best: ${timeOf(r.finish!)}` : `Your time: ${timeOf(r.finish!)}`;
+  const old = best, r = run, first = better(r, old), won = medalOf(r.finish!, stage.medals); if (first) { best = { finish: r.finish!, splits: [...r.splits] }; record = tape; store.write('best:frozen-fjord', JSON.stringify(best)); store.write('ghost:frozen-fjord', packed(tape, rules, best.finish)); }
+  get('won').textContent = won ? `${named(won)} medal` : `${timeOf(r.finish! - stage.medals[2])} too slow for bronze`; get('won').className = won ?? '';
+  get('result-title').textContent = first && old ? `New best: ${timeOf(r.finish!)}` : `Your time: ${timeOf(r.finish!)}`;
   const rows = [...r.splits.map((t, n) => [`Split ${n + 1}`, t, old?.splits[n]] as const), ['Finish', r.finish!, old?.finish] as const];
   get('times').innerHTML = rows.map(([name, t, was]) => `<tr><td>${name}</td><td>${timeOf(t)}</td><td>${was ? signed(t - was, timeOf) : ''}</td></tr>`).join('') + (r.resets ? `<tr><td>Put back on the road</td><td>${r.resets} ×</td><td>+${timeOf(r.added)}</td></tr>` : ''); showBest();
 }
@@ -59,15 +73,17 @@ function finished() {
 // ---- Keys and gamepad ----
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (phase === 'run') { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); held.press(e.code); if (e.repeat) return; if (e.code === 'KeyC') nextView(); if (e.code === 'Escape') menu('paused'); }
+  if (phase === 'run') { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); held.press(e.code); if (e.repeat) return; if (e.code === 'KeyC') nextView(); if (e.code === 'Backspace') { e.preventDefault(); begin(); } if (e.code === 'Escape') menu('paused'); }
+  else if (phase === 'film') { if (!e.repeat && (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); stop(); } if (!e.repeat && e.code === 'KeyC') { near = !near; chase.jump(); } }
   else if (e.code === 'Escape' && phase === 'paused' && !e.repeat) resume();
 });
 addEventListener('blur', () => { if (phase === 'run' && !debug) menu('paused'); });
 function nextView() { chase.view = VIEWS[(VIEWS.indexOf(chase.view) + 1) % VIEWS.length]!; chase.jump(); }
-const wheel = new Wheel(); let padView = false;
+const wheel = new Wheel(); let padView = false, padAgain = false, near = false;
+get('again-film').addEventListener('click', play); get('film').addEventListener('click', stop);
 function readKeys(seconds: number): Keys {
   const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard'), on = (n: number) => pad?.buttons[n]?.value ?? 0, x = pad?.axes[0] ?? 0, stick = Math.abs(x) < 0.08 ? 0 : Math.sign(x) * ((Math.abs(x) - 0.08) / 0.92) ** 1.4;
-  const view = on(2) > 0.5; if (view && !padView) nextView(); padView = view;
+  const view = on(2) > 0.5; if (view && !padView) nextView(); padView = view; const again2 = on(8) > 0.5; if (again2 && !padAgain) begin(); padAgain = again2;
   const turned = wheel.step(held.either(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']), seconds);
   return { gas: Math.max(Number(held.on('KeyW', 'ArrowUp')), on(7)), brake: Math.max(Number(held.on('KeyS', 'ArrowDown')), on(6)), wheel: stick || turned, hand: held.on('Space') || on(0) > 0.5, back: held.on('KeyR') || on(3) > 0.5 };
 }
@@ -82,9 +98,10 @@ for (const [id, name] of [['day', 'Day'], ['evening', 'Evening'], ['dusk', 'Dusk
 const volume = get<HTMLInputElement>('volume'), voice = get<HTMLInputElement>('voice'); volume.value = store.read('volume') ?? '70'; voice.checked = store.read('voice') !== 'off';
 const loud = () => { sound.level = Number(volume.value) / 100; store.write('volume', volume.value); }; volume.addEventListener('input', () => { sound.start(); loud(); }); loud();
 const aloud = () => { calls.aloud = voice.checked; store.write('voice', voice.checked ? 'on' : 'off'); if (!voice.checked) calls.quiet(); }; voice.addEventListener('change', aloud); aloud();
+ghosts.checked = store.read('ghost') !== 'off'; ghosts.addEventListener('change', () => store.write('ghost', ghosts.checked ? 'on' : 'off'));
 
 // ---- What is shown ----
-const hud = { clock: get('clock'), split: get('split'), speed: get('speed'), gear: get('gear'), harm: get('harm'), revs: get('revs'), bar: get('revs').firstElementChild as HTMLElement, way: get('way').firstElementChild as HTMLElement, big: get('big') };
+const hud = { clock: get('clock'), split: get('split'), speed: get('speed'), gear: get('gear'), harm: get('harm'), gap: get('gap'), revs: get('revs'), bar: get('revs').firstElementChild as HTMLElement, way: get('way').firstElementChild as HTMLElement, big: get('big') };
 for (const s of stage.splits) { const u = document.createElement('u'); u.style.bottom = `${(s / stage.finish) * 100}%`; get('way').append(u); }
 let told = 4, behind = 0, until = 0;
 function big(text: string, seconds = Infinity, less = false) { hud.big.textContent = text; hud.big.classList.toggle('less', less); until = time + seconds; }
@@ -112,19 +129,31 @@ addEventListener('resize', resize); resize();
 const between = (a: Shown, b: Shown, k: number): Shown => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k), yaw: a.yaw + turn(b.yaw - a.yaw) * k, pitch: lerp(a.pitch, b.pitch, k), roll: lerp(a.roll, b.roll, k), steer: lerp(a.steer, b.steer, k), press: a.press.map((p, n) => lerp(p, b.press[n]!, k)) });
 /** One step of the rules, by the player or by the car itself. */
 function once(given: Keys) {
-  before = pose(run.car); const was = { splits: run.splits.length, resets: run.resets, finish: run.finish }; step(stage, run, given); if (phase === 'run') tell(was); jolt = Math.max(jolt, run.car.hit > 2 ? run.car.hit : 0); bang = Math.max(bang, run.car.bang); if (phase === 'run' && run.car.bang > 1.5) sound.blow('gate', run.car.bang);
+  // The player drives with what the tape keeps, so that the tape tells the truth.
+  if (phase === 'run' && run.finish === null) given = tape.add(given);
+  before = pose(run.car); const was = { splits: run.splits.length, resets: run.resets, finish: run.finish }; if (film) film.copy.step(); else step(stage, run, given); if (phase === 'run') { tell(was); haunted(); } jolt = Math.max(jolt, run.car.hit > 2 ? run.car.hit : 0); bang = Math.max(bang, run.car.bang); if (phase === 'run' && run.car.bang > 1.5) sound.blow('gate', run.car.bang);
   const { blow } = run; if (blow) { world?.struck(blow, run.car); if (phase === 'run') sound.blow(blow.body.kind, blow.hard); knock = Math.max(knock, blow.hard); }
+}
+/** The ghost goes one step on, and the clock says how far it is away. */
+function haunted() {
+  passed.mark(run); if (!ghost) return; ghost.before = pose(ghost.copy.run.car); ghost.copy.step(); ghost.passed.mark(ghost.copy.run); if (run.finish !== null || run.tick % 12) return;
+  const gap = passed.behind(ghost.passed); hud.gap.textContent = gap === null ? '' : gapOf(gap, RATE); hud.gap.className = gap === null || gap <= 0 ? 'ahead' : 'behind';
+}
+/** Where the ghost is seen. So near that it would hide the road it fades. */
+function drawGhost(at: Shown, seconds: number, k: number) {
+  const g = world!.ghost; if (!ghost || phase === 'menu' || phase === 'film' || phase === 'done') { g.clear = 0; return; }
+  const { car } = ghost.copy.run, there = between(ghost.before, pose(car), k); g.clear = clamp((Math.hypot(there.x - at.x, there.z - at.z) - 3) / 7, 0.12, 1) * (ghost.copy.run.finish === null ? 1 : 0); g.update(there, car, seconds, false, 0);
 }
 let jolt = 0, bang = 0, knock = 0, place = { x: 0, z: 0 }, placed = -1;
 /** The picture behind the menu: a place beside the road, and the next one when the car is past. */
 function watch(at: Shown) {
   const n = Math.floor((run.s + 40) / 110); if (n !== placed) { placed = n; const s = Math.min(stage.road.length - 20, n * 110 + 38), p = stage.road.pointAt(s, (n % 2 ? 1 : -1) * 8.5); place = { x: p.x, z: p.z }; }
   // The menu covers the left of the picture, so the car is kept to the right of the middle.
-  chase.watch(at, place, innerWidth > 900 ? 0.24 : 0);
+  chase.watch(at, place, innerWidth > 900 && phase === 'menu' ? 0.24 : 0, [1.7, 0.9, 5.5, 2.4][n % 4]!);
 }
 function draw(seconds: number, k: number, shown = true) {
   if (!world || failure) return; const at = between(before, pose(run.car), k), car = Object.assign({}, run.car, { hit: Math.max(jolt, knock * 1.3, bang), bang }); jolt = knock = bang = 0;
-  if (phase === 'run' || phase === 'done' || phase === 'paused') chase.follow(at, car, seconds); else watch(at);
+  drawGhost(at, seconds, k); if (phase === 'run' || phase === 'done' || phase === 'paused' || (phase === 'film' && near)) chase.follow(at, car, seconds); else watch(at);
   world.car.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, run.down, seconds); focus.set(at.x, at.y, at.z); world.update(time, seconds, camera, focus, innerHeight * ratio()); world.draw(camera, shown); if (shown) frames++;
 }
 
@@ -153,10 +182,11 @@ function frame(now: number) {
   if (document.hasFocus() && !debug && seconds && pace.feed(seconds)) resize();
   const moves = phase !== 'paused'; if (moves) {
     time += seconds; steps.add(seconds); if (phase === 'run') keys = readKeys(seconds);
-    while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done') keys = IDLE; once(keys); }
+    while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done' || phase === 'film') keys = IDLE; once(keys); }
+    if (film) { film.until ||= film.copy.ended || run.finish !== null ? time + 3 : 0; if (film.until && time > film.until) stop(); }
     if (phase === 'run') { show(); if (run.finish !== null && time > behind) { finished(); menu('done'); } }
   }
-  sound.update(run.car, keys.gas, phase === 'run', stage.ice(run.car.x, run.car.z)); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
+  sound.update(run.car, film ? 0.7 : keys.gas, phase === 'run' || phase === 'film', stage.ice(run.car.x, run.car.z)); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
 }
 
 async function open() {
@@ -171,6 +201,8 @@ requestAnimationFrame(frame);
 if (debug) Object.assign(window, { rally: {
   stage, camera, get world() { return world; }, get run() { return run; }, get phase() { return phase; }, get land() { return world?.landscape ?? null; }, get graphics() { return { ...(graphics && describe(graphics)), frames, failure, ready: !!world }; },
   hold(on: boolean) { still = on; }, begin,
+  /** Races a ghost that the car drove by itself. */ rival(brave: number) { const r = newRun(stage), t = new Tape(); while (r.finish === null && r.tick < RATE * 400) step(stage, r, t.add(autopilot(stage, r, brave))); record = t; ghosts.checked = true; begin(); },
+  /** Ends the run here and shows it as a film. */ film() { menu('done'); play(); },
   /** When the graphics card has done all it was given. */ settle: through,
   /** Goes on by `ticks` with the car driving itself, and brings the snow up to date every `every`th step, with a picture at the end. */ drive(ticks: number, { brave = 0.62, every = 4, given = null as Partial<Keys> | null } = {}) { for (let n = 0; n < ticks; n++) { keys = given ? { ...IDLE, ...given } : autopilot(stage, run, brave); time += DT; once(keys); if (n % every === every - 1 || n === ticks - 1) { draw(DT * every, 1, n === ticks - 1); if (phase === 'run') show(); } } return { s: run.s, speed: aheadOf(run.car), finish: run.finish }; },
   /** Puts the car on the road at `s`, at a speed in metres a second, in a run that has begun. */ put(s: number, speed = 0) { put(s, speed); run.tick = Math.max(1, run.tick); calls.reset(); chase.jump(); big(''); told = 0; }, measure,

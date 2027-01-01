@@ -3,10 +3,11 @@ import { ComputeSchedule, type ComputeStep } from './compute-schedule.ts';
 import { ComputePassTiming } from './compute-pass-timing.ts';
 import { ComputeProfile, timestampMilliseconds } from './compute-profile.ts';
 import { deviceOf, observedBackend } from '../capabilities.ts';
+import { storageTextureBytes, type StorageTexture2D } from './storage-texture.ts';
 
 type ComputeNode = Parameters<WebGPURenderer['compute']>[0];
 type Phase = 'ready' | 'lost' | 'disposed';
-type Reservation = { bytes: number; buffer?: GPUBuffer; node?: ComputeNode };
+type Reservation = { bytes: number; buffer?: GPUBuffer; texture?: GPUTexture; node?: ComputeNode };
 
 /** A logical reservation, not a measurement of driver VRAM. A single session owns it. */
 export class ComputeBudget {
@@ -98,6 +99,8 @@ export class NativeCompute {
     return { backend: 'webgpu' as const, features: Array.from(this.device.features).sort(),
       maxBufferSize: l.maxBufferSize, maxStorageBufferBindingSize: l.maxStorageBufferBindingSize,
       maxStorageBuffersPerShaderStage: l.maxStorageBuffersPerShaderStage,
+      maxStorageTexturesPerShaderStage: l.maxStorageTexturesPerShaderStage,
+      maxTextureDimension2D: l.maxTextureDimension2D,
       maxComputeWorkgroupsPerDimension: l.maxComputeWorkgroupsPerDimension,
       maxComputeInvocationsPerWorkgroup: l.maxComputeInvocationsPerWorkgroup,
       maxComputeWorkgroupSizeX: l.maxComputeWorkgroupSizeX,
@@ -107,14 +110,16 @@ export class NativeCompute {
       indirectDispatch: true, indirectDraw: true };
   }
   snapshot() {
-    let ownedBufferBytes = 0, declaredTslBytes = 0, ownedBuffers = 0, tslRegistrations = 0;
+    let ownedBufferBytes = 0, ownedTextureBytes = 0, declaredTslBytes = 0;
+    let ownedBuffers = 0, ownedTextures = 0, tslRegistrations = 0;
     for (const entry of this.resources.values()) {
       if (entry.buffer) { ownedBufferBytes += entry.bytes; ownedBuffers++; }
+      else if (entry.texture) { ownedTextureBytes += entry.bytes; ownedTextures++; }
       else { declaredTslBytes += entry.bytes; tslRegistrations++; }
     }
     const isolatedProbeBytes = this.timestampResources ? 32 : 0;
     return { resourceAccounting: { kind: 'logical-reservations' as const, ownedBufferBytes, declaredTslBytes,
-      ownedBuffers, tslRegistrations, isolatedProbeBytes, ...this.budget.activity(), actualResidentBytes: null },
+      ownedBuffers, ownedTextureBytes, ownedTextures, tslRegistrations, isolatedProbeBytes, ...this.budget.activity(), actualResidentBytes: null },
       phase: this.phase, ...this.budget.snapshot(), resourceCount: this.resources.size,
       submissions: this.submissions, tslDispatches: this.tslDispatches,
       lastCpuSubmitMs: this.lastCpuSubmitMs, profiling: this.profile.report(), uncapturedErrors: this.errorCount, lastError: this.lastError };
@@ -130,6 +135,21 @@ export class NativeCompute {
       this.resources.set(id, { bytes, buffer });
       this.buffers.add(buffer);
       return buffer;
+    } catch (error) { this.budget.release(bytes); throw error; }
+  }
+  /** Setup-only, single-layer/single-mip native storage. The owner releases by
+   * ID, never by destroying a borrowed handle or a texture view. */
+  allocateStorageTexture(id: string, spec: StorageTexture2D): GPUTexture {
+    this.unique(id);
+    if (id.startsWith('@ar01/')) throw new Error('Internal compute resource');
+    const { width, height, format, usage } = spec;
+    const bytes = storageTextureBytes({ width, height, format, usage }, this.device.limits.maxTextureDimension2D);
+    this.budget.reserve(bytes);
+    try {
+      const texture = this.device.createTexture({ label: id, dimension: '2d',
+        size: { width, height, depthOrArrayLayers: 1 }, mipLevelCount: 1, sampleCount: 1, format, usage });
+      this.resources.set(id, { bytes, texture });
+      return texture;
     } catch (error) { this.budget.release(bytes); throw error; }
   }
   /** TSL storage belongs to Three. Reserve its declared bytes until renderer teardown;
@@ -156,9 +176,12 @@ export class NativeCompute {
   private releaseOwned(id: string) {
     this.assertReady();
     const entry = this.resources.get(id);
-    if (!entry?.buffer) throw new Error('Only owned native buffers can be released individually');
-    entry.buffer.destroy();
-    this.buffers.delete(entry.buffer);
+    if (!entry || (!entry.buffer && !entry.texture)) throw new Error('Only owned native resources can be released individually');
+    if (entry.buffer) {
+      entry.buffer.destroy();
+      this.buffers.delete(entry.buffer);
+    }
+    entry.texture?.destroy();
     this.resources.delete(id);
     this.budget.release(entry.bytes);
   }
@@ -362,6 +385,7 @@ export class NativeCompute {
     this.device.removeEventListener('uncapturederror', this.onError);
     for (const entry of this.resources.values()) {
       entry.buffer?.destroy();
+      entry.texture?.destroy();
       this.budget.release(entry.bytes);
     }
     this.resources.clear();

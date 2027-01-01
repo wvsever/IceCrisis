@@ -28,6 +28,8 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('AR-11 native compaction prese
     }
     expect(synthetic.some(c => c.indexed)).toBe(true);
     expect(synthetic.some(c => !c.indexed)).toBe(true);
+    const particles = result.cases.filter(c => c.name === 'particle-chain');
+    expect(particles.map(c => c.count)).toEqual([65, 0, 22, 1, 0, 65]);
     const pack = result.cases.filter(c => c.name === 'pack-chain');
     expect(pack.length).toBeGreaterThan(1);
     expect(pack.some(c => c.count > 0)).toBe(true);
@@ -37,6 +39,20 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('AR-11 native compaction prese
       expect(c.inputExact, JSON.stringify(c)).toBe(true);
       expect(c.ordered, JSON.stringify(c)).toBe(true);
       expect(c.rasterExact, JSON.stringify(c)).toBe(true);
+    }
+    const lod = result.lodCases;
+    expect(lod.filter(c => c.name === 'lod-synthetic-0').map(c => [c.near, c.far])).toEqual(Array(8).fill([0, 0]));
+    expect(lod.filter(c => c.name === 'lod-synthetic-1').map(c => [c.near, c.far])).toEqual([
+      [1, 0], [1, 0], [0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [0, 1],
+    ]);
+    const packLod = lod.filter(c => c.name === 'lod-pack');
+    expect(packLod).toHaveLength(6);
+    expect(packLod.some(c => c.near > 0)).toBe(true);
+    expect(packLod.some(c => c.far > 0)).toBe(true);
+    for (const c of lod) {
+      expect(c.partition, JSON.stringify(c)).toBe(true);
+      expect(c.policy, JSON.stringify(c)).toBe(true);
+      expect(c.near + c.far).toBe(c.visible);
     }
     expect(result.snapshot).toMatchObject({ reservedBytes: 0, resourceCount: 0, uncapturedErrors: 0 });
   } finally {

@@ -2,11 +2,12 @@
 import type { Texture, Vector3 } from 'three';
 import type { Node } from 'three/webgpu';
 import {
-  abs, attribute, Fn, If, cameraPosition, cameraViewMatrix, dFdx, dFdy, dot, exp, float, length, max, min, mix, normalize, normalView, normalWorldGeometry, positionView, positionViewDirection, positionWorld, select, smoothstep, texture, varying, vec2, vec3, vec4,
+  abs, attribute, Fn, If, cameraViewMatrix, dFdx, dFdy, dot, exp, float, length, max, min, mix, normalize, normalView, normalWorldGeometry, positionView, positionViewDirection, positionWorld, select, smoothstep, texture, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { NOW } from '../sky/light.ts';
 import { clouds } from '../tsl/clouds.ts';
 import { gravel } from '../tsl/gravel.ts';
+import { iceScattering } from './ice-scattering.ts';
 
 export { clouds };
 
@@ -112,13 +113,17 @@ export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale,
 
   // Tilted in view space against a slope given in the world.
   const v = cameraViewMatrix.mul(vec4(mix(mix(relief, drifts, iceSnow), stones.xyz.mul(1.15), open), 0)).xyz.toVar(), plain = normalView;
-  // Light that has gone through: most at edges and thin places, and when you look towards the sun. Blue is what is left of it.
-  const rim = abs(dot(normalView, positionViewDirection)).oneMinus().toVar(), ray = normalize(positionWorld.sub(cameraPosition)), against = dot(ray, NOW.sun).max(0).toVar(), wrap = dot(wn, NOW.sun).mul(0.5).add(0.5);
-  const through = rim.mul(rim).mul(0.9).add(thin).mul(against.mul(against).mul(2.2).add(0.5)).add(wrap.mul(0.5)).add(0.35);
+  // The Three.js thickness lobe supplies the light direction and irradiance.
+  const rim = abs(dot(normalView, positionViewDirection)).oneMinus().toVar();
+  // The deep attribute is a relative artistic mask, not a thickness measurement.
+  // Estimate the path in metres from the existing geometry masks.
+  const path = float(glacier ? 5 : 1.2).mul(thin.clamp(0, 1).mul(0.85).oneMinus()).mul(rim.mul(0.5).add(0.75));
+  const inclusions = mid.cloud.clamp(0, 1).mul(glacier ? 0.12 : 0.35);
+  const weight = uGlow.clamp(0, 1).mul(thin.clamp(0, 1).add(0.5)).mul(iceSnow.oneMinus()).mul(open.oneMinus());
   return {
     colorNode: mix(iceTone, snow, iceSnow),
     roughnessNode: mix(mix(shine, mix(0.14, 0.5, open), wet), 0.9, iceSnow),
     normalNode: normalize(plain.sub(v.sub(plain.mul(dot(v, plain))))),
-    emissiveNode: mix(iceTone, uLight.mul(vec3(0.55, 0.9, 1)), 0.4).mul(uGlow).mul(NOW.through).mul(through).mul(iceSnow.oneMinus()),
+    ...iceScattering(path, inclusions, mix(iceTone, uLight, 0.4) as Vec3, weight as Float),
   };
 }

@@ -4,9 +4,9 @@ import { NodeMaterial, QuadMesh, StorageBufferAttribute, WebGPURenderer, type No
 import { float, Fn, instanceIndex, ivec2, screenCoordinate, storage, textureLoad, vec3, vec4 } from 'three/tsl';
 import { brightness, developed, exposed, filmCurve, filmCurveBack, lightBehind } from '../../tsl/film.ts';
 import { filmFinish, linearFinish, skyShareOf } from '../../tsl/finish.ts';
-import { airAt, airBetween, hidden, horizonLight, throughAir } from '../../tsl/haze.ts';
+import { airAt, airBetween, forwardScatter, hidden, horizonLight, miePhase, rayleighPhase, skyScatter, throughAir } from '../../tsl/haze.ts';
 import { diffuseBounceVisibility } from '../../tsl/indirect.ts';
-import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from '../../tsl/optics.ts';
+import { absorptionTransmission, extinctionTransmission, fresnelSchlick, iceTransmission } from '../../tsl/optics.ts';
 import { shared, sharedList } from '../../tsl/uniforms.ts';
 import { makeSea, seaAt } from '../../sim/sea.ts';
 import { LongWaves } from '../../water/long-waves.ts';
@@ -34,6 +34,7 @@ const CASES: Case[] = [
   { name: 'LongWaves', node: (v) => three(SWELL.at(v.xy.mul(80).sub(40))), plain: (v) => swellOf(v[0] * 80 - 40, v[1] * 80 - 40), off: 1e-4 },
   { name: 'fresnelSchlick', node: (v) => one(fresnelSchlick(v.x.mul(1.4).sub(0.2), v.y.mul(0.2))), plain: (v) => [P.fresnel(v[0] * 1.4 - 0.2, v[1] * 0.2)] },
   { name: 'absorptionTransmission', node: (v) => three(absorptionTransmission(vec3(...LOST), v.x.mul(30).sub(1))), plain: (v) => LOST.map((l) => P.left(l, v[0] * 30 - 1)) },
+  { name: 'iceTransmission', node: (v) => three(iceTransmission(v.x.mul(12).sub(1), v.y.mul(0.8).sub(0.1))), plain: (v) => [0.28, 0.05, 0.01].map((k) => P.left(k, v[0] * 12 - 1) * P.left(v[1] * 0.8 - 0.1, v[0] * 12 - 1)) },
   { name: 'extinctionTransmission', node: (v) => one(extinctionTransmission(v.y.mul(0.1), v.x.mul(300))), plain: (v) => [P.left(v[1] * 0.1, v[0] * 300)] },
   { name: 'diffuseBounceVisibility', node: (v) => three(diffuseBounceVisibility(v.w.mul(1.4).sub(0.2), v.xyz.mul(1.4).sub(0.2))), plain: (v) => v.slice(0, 3).map((tone) => P.diffuseBounce(v[3] * 1.4 - 0.2, tone * 1.4 - 0.2)) },
   { name: 'brightness', node: (v) => one(brightness(lightNode(v))), plain: (v) => [P.brightness(light(v))] },
@@ -46,8 +47,14 @@ const CASES: Case[] = [
   { name: 'exposed and back', node: (v) => three(lightBehind(exposed(v.xyz.mul(4).add(0.01), float(0.9)), float(0.9))), plain: (v) => v.slice(0, 3).map((s) => s * 4 + 0.01), off: 1e-3 },
   { name: 'airAt', node: (v) => one(airAt(v.x.mul(200).sub(20), 111)), plain: (v) => [P.airAt(v[0] * 200 - 20, 111)] },
   { name: 'airBetween', node: (v) => one(airBetween(v.x.mul(40).sub(4), v.y.mul(90).sub(4), 11)), plain: (v) => [P.airBetween(v[0] * 40 - 4, v[1] * 90 - 4, 11)], off: 2e-3 },
+  { name: 'airBetween across sea level', node: (v) => one(airBetween(v.x.mul(-60), v.y.mul(90), 11)), plain: (v) => [P.airBetween(-v[0] * 60, v[1] * 90, 11)], off: 2e-3 },
+  { name: 'airBetween horizontal', node: (v) => one(airBetween(v.x.mul(40).sub(4), v.x.mul(40).sub(4), 11)), plain: (v) => [P.airAt(v[0] * 40 - 4, 11)] },
+  { name: 'rayleighPhase', node: (v) => one(rayleighPhase(v.x.mul(2).sub(1)).mul(4 * Math.PI)), plain: (v) => [P.rayleighPhase(v[0] * 2 - 1) * 4 * Math.PI] },
+  { name: 'miePhase', node: (v) => one(miePhase(v.x.mul(2).sub(1), v.y.mul(1.6).sub(0.8)).mul(4 * Math.PI)), plain: (v) => [P.miePhase(v[0] * 2 - 1, v[1] * 1.6 - 0.8) * 4 * Math.PI], off: 3e-4 },
   { name: 'hidden', node: (v) => one(hidden(v.x.mul(3).sub(0.1), v.y.mul(2).add(1))), plain: (v) => [P.hidden(v[0] * 3 - 0.1, v[1] * 2 + 1)] },
   { name: 'hidden, as usual', node: (v) => one(hidden(v.x.mul(3).sub(0.1))), plain: (v) => [P.hidden(v[0] * 3 - 0.1)] },
+  { name: 'forwardScatter', node: (v) => one(forwardScatter(v.x.mul(2).sub(1), 0.35)), plain: (v) => [P.forwardScatter(v[0] * 2 - 1, 0.35)], off: 1e-4 },
+  { name: 'skyScatter', node: (v) => one(skyScatter(v.x.mul(2).sub(1), v.y)), plain: (v) => [P.skyScatter(v[0] * 2 - 1, v[1])], off: 1e-4 },
   { name: 'horizonLight', node: (v) => three(horizonLight(v.x.mul(2).sub(1), vec3(...SKY), vec3(...GLOW))), plain: (v) => P.horizonLight(v[0] * 2 - 1, SKY, GLOW) },
   { name: 'throughAir', node: (v) => { const s = throughAir(surface(v), vec3(...SKY), v.x); return vec4(s.light.xy, s.skyShare, s.opacity); }, plain: (v) => { const l = light(v); return [P.mix(l[0], SKY[0], v[0]), P.mix(l[1], SKY[1], v[0]), v[3] * (1 - v[0]), v[3] * 0.5]; } },
   { name: 'skyShareOf', node: (v) => one(skyShareOf(lightNode(v), v.w)), plain: (v) => [P.skyShare(light(v), v[3])] },

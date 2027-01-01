@@ -266,3 +266,78 @@ Observed orchestration reduction 2.193s (0.47%); sampled summed RSS reduction ~1
 D03 Last Ice remains open: 996s draw/check with 2s queue, no newer matched full-level capture found. D07 instrumentation gaps reduced by merged telemetry but separate observed model/load/compile timings still missing. D08 full daily regression status not established by individual green checks. No independent original-image inspection in this iteration; no population P50/P95 asserted.
 
 **Decision:** treat 4m42s as a measured workflow milestone, not successful delivery. Concentrate on semantic receipt validation, then remeasure one necessary integrated full capture after correction. Use the existing pipeline, no separate benchmark queue, no new routine DEV approval or certification. Avoid more full Frost executions solely for performance numbers until the recurring provenance failure is explained.
+
+## Iteration 4 — retained original replay and coat-provenance diagnosis (2027-01-01 UTC)
+
+PR [#1085](https://github.com/wvsever/IceCrisis/pull/1085) merged at 9ab327e8e39246a5355cc2468a45307aba3ff770; exact-head large-file check succeeded. Source snapshot inspected initially at 5ce4c6bd02cca8ffbcad34b0697154dd9b780f73, report branch based on bd3dc3dbc746dd7a85de6f4d81bbb8dfcdcba67d. All measurements below are from retained historical artifacts or identified existing runs; no duplicate Frost capture dispatched.
+
+### D01: independent original-byte verification
+
+Reused [53100994482](https://github.com/wvsever/IceCrisis/actions/runs/53100994482), attempt 1, checkout 946c301ea68ddbf40b88cff5d2c0d635fd5d323b. Downloaded all four original evidence ZIPs via authenticated Actions connector, materialized the original bytes locally, and checked against the archive digests previously returned by the authenticated listing.
+
+| Artifact ID | Lane | ZIP bytes | SHA-256 | Original PNGs |
+|---|---|---:|---|---:|
+| 18386940632 | WebGPU engine | 10720390 | `5564f64d79b9cd3ac2c8cc0ed6b7f547f834e4a454b32ab7559020983ee2488c` | 4 |
+| 18387025040 | WebGPU anatomy | 7142883 | `448029ed64909292b1723044667d5b99c1e38d02e1c28974d51adb3d7a600d89` | 3 |
+| 18386446348 | WebGL2 engine | 10675989 | `9f0f0470b8612a3a259c3760f065feed22a29afd6f8e4765e1b0ca09194f9d26` | 4 |
+| 18386253109 | WebGL2 anatomy | 7126356 | `a8aae1123c4372ce371cd312e6c09fa4d3b8bddc4ab018ef4aef4d2ef7707454` | 3 |
+
+Independent local checks passed:
+
+- All four complete ZIP digests and ZIP CRC checks; exact embedded transport file-set coverage (excluding index itself), file byte lengths and SHA-256 values.
+- Build-origin run ID, attempt, stage, game commit, selection commit, revision, GLB hash; SHA-256 of each build inventory against its origin receipt.
+- Each original PNG SHA-256 and length against its capture receipt; actual PNG decoding at 1920x1080 (14/14).
+- All capture receipts bind the admitted Frost revision, GLB and levels hashes, with matching static and recorded runtime asset entries. Duplicated frame provenance agrees with each capture witness, original image hash and recorded tick. Frame graphics status ready and recorded graphics backend/context agree with requested backend (7 WebGPU, 7 WebGL2). These are receipt consistency checks, not independent instrumentation of the physical GPU.
+- Inspected a reduced contact sheet of all fourteen decoded originals: all expected gameplay, face and side compositions present, recognizable bear/ice/ocean and HUD where intended; no blank frame apparent. No full-size photographic acceptance, pixel-equivalence judgement or physical GPU measurement. Every receipt recorded **quality=low**; resolution does not establish high-quality rendering.
+
+This is independent original-byte verification and an isolated replay of the failing predicate, not a successful replay of the complete repository verifier. The canonical REF response remains FAILED with zero delivered pictures; no receipt mutation, altered image or acceptance record. Retain all original archives outside Git.
+
+### D01: reproduced contract mismatch across both backends
+
+The actual [collector log](https://github.com/wvsever/IceCrisis/actions/runs/53101496138/job/164435283389) reports decoded rig coat binding mismatch. Its exact checkout c2429e8c977fe0f5e2f75cbd2f8059312aa0de2e contains [verify_rig_extension](https://github.com/wvsever/IceCrisis/blob/c2429e8c977fe0f5e2f75cbd2f8059312aa0de2e/games/arctic-leap/game/ci/vpt_transport.py#L85-L88), which requires a valid integer shellSkeleton when surface=coat. The current reader still contains that predicate. Applying the unchanged expression to all fourteen original frame receipts reproduces the failure deterministically:
+
+| Case family | Backend | Frames | Observed surface | Drawn shell layers | Drawn locks | Decoded instance.shell present | rig.shellSkeleton | Existing predicate |
+|---|---|---:|---|---:|---:|---|---|---|
+| Engine first/second, spawn/tick-2; anatomy gameplay steady | WebGPU | 5 | coat | 0 | 43,392 or 43,456 | no | null | fails 5/5 |
+| Same gameplay cases | WebGL2 | 5 | coat | 23 | 0 | no | null | fails 5/5 |
+| Anatomy preview face/left | WebGPU | 2 | coat | 4 | 1 | yes | 0 | passes 2/2 |
+| Anatomy preview face/left | WebGL2 | 2 | coat | 4 | 1 | yes | 0 | passes 2/2 |
+
+All fourteen frames recorded five decoded skinned mesh bindings (indices 0–4, skeleton 0). No shellSkeleton value was fabricated or removed for this replay. The null in gameplay is not equivalent to no rendered coat: the actual graphics observations distinguish GPU locks and WebGL2 layers.
+
+Producer source at the capture checkout confirms the architectural distinction:
+
+- [bear-coat.ts](https://github.com/wvsever/IceCrisis/blob/946c301ea68ddbf40b88cff5d2c0d635fd5d323b/games/arctic-leap/game/src/rendering/bear-coat.ts#L17-L38) uses the shared engine Coat; native mode enables simulated locks, and drawn() reports layers/locks.
+- [bear-provenance.ts](https://github.com/wvsever/IceCrisis/blob/946c301ea68ddbf40b88cff5d2c0d635fd5d323b/games/arctic-leap/game/src/assets/bear-provenance.ts#L233-L265) separately observes an optional explicit shell mesh, verifying its decoded material/geometry source when supplied.
+- [bear-rig-provenance.ts](https://github.com/wvsever/IceCrisis/blob/946c301ea68ddbf40b88cff5d2c0d635fd5d323b/games/arctic-leap/game/src/assets/bear-rig-provenance.ts#L79-L95) emits null shellSkeleton unless a supplied skinned shell is actually observed; checks skeleton and bind matrix for supplied shell.
+- The [existing rig unit fixtures](https://github.com/wvsever/IceCrisis/blob/946c301ea68ddbf40b88cff5d2c0d635fd5d323b/games/arctic-leap/game/ci/test_vpt_transport.py#L289-L309) cover a valid explicit shell and a wrong skeleton ID but not these two valid-looking gameplay representations.
+
+Root cause of the repeated **predicate rejection** is now isolated to conflating coat presentation with the presence of the optional decoded diagnostic shell. This does not establish that every runtime shared-engine fur resource is independently cross-bound by the current producer. Do not fix by globally accepting null or by treating shellLayers>0 as evidence of a decoded shell (WebGL2 gameplay disproves that inference).
+
+**Owner remediation contract (AF-R05 / PERF-05 with Arctic Leap and shared fur owners):**
+
+1. Cross-bind actual coat representation to frozen case and backend, exact decoded model and runtime shared coat witness; distinguish gameplay shared-engine locks/layers, explicit diagnostic shell, and non-coat diagnostic surface. Validate representation-specific invariants, not a guessed backend-only default.
+2. Keep strict decoded shell-to-skeleton binding for explicit shell; reject absent, malformed or wrong skeleton ID when that representation requires one. Shared-engine path requires an appropriate positive runtime witness rather than simply waiving shell verification. Preserve all existing model, clip/mixer, material, scene, archive and original PNG checks.
+3. Exercise positive fixtures for both real gameplay representations and both diagnostic previews; negative fixtures for missing/forged representation witness, inappropriate backend/case, missing required shell, mismatched skeleton or altered provenance. Use the retained four real ZIPs as an independent replay input. If existing schema lacks required representation proof, keep historical failure and add versioned producer evidence rather than retroactively inventing provenance.
+4. Only after owner correction, run complete verifier against retained evidence and one necessary corrected full capture. A new success must use its own new immutable receipt; do not overwrite historical failed receipts. No new routine DEV approval requirement.
+
+D01 remains open (diagnosed with retained evidence, not repaired). D06 partial: transport and original PNG integrity independently verified, current canonical verified delivery still fails.
+
+### D03: Last Ice performance work and visual regression
+
+[PR #1101](https://github.com/wvsever/IceCrisis/pull/1101) merged static geometry batching/culling, depth passes, shadow and geometry optimizations. Author reports five level-2 places averaged 1,218 -> 491 draws/picture (59.7% fewer), software screenshot checks and tests. [PR #1107](https://github.com/wvsever/IceCrisis/pull/1107) merged further lighting and adaptive sharpness changes; exact-head [Last Ice quick run 53110043438](https://github.com/wvsever/IceCrisis/actions/runs/53110043438) succeeded. However, open [PR #1113](https://github.com/wvsever/IceCrisis/pull/1113) explicitly documents broken thin lit strips, ineffective slope shortcut and the need for sharpness recovery; its author reports software checks, not WebGPU shader execution. This is a material visual-regression risk, not an accepted optimization. D03 remains open until exact 1280x720 level-1 fixed-view set and quality/backend/model are compared to baseline 53070805823 (996s draw/check). Draw-count reduction is useful but not equivalent to end-to-end or GPU-frame speedup, and adaptive resolution must be reported separately. Coordinate with Last Ice owner/PRG-15; do not duplicate implementation or count reduced quality as a win.
+
+### Current workstream reconciliation
+
+| Work | Evidence/status at inspection |
+|---|---|
+| PERF-01 | #1079 merged (skip unnecessary advisory runner for REF); no new complete comprehensive Frost run. #1111 open: targeted completion wake polling hint, no live concurrent savings yet. |
+| PERF-02 | #1078/#1080 merged: smoke preparation and sparse checkout. #1114 open: exact staged Frost DEV build reuse for trusted-main manual dispatch, not REF (explicit build_run=off); no warm matched result. |
+| PERF-03 | #1081 merged immutable stage resolution reuse. #1119 open: optional ordinary daylight preview scene reuse and matched originals; no full Frost measurement. Default fresh process unchanged. |
+| PERF-04 | #1083 merged Arctic Leap first-presentation instrumentation. #1116 open scalar renderer readiness accessors; no measured frame improvement. |
+| PERF-05 | #1084 merged provisional lane retrieval with strict lane verification. #1117 open exact-input reuse of already SUCCEEDED receipts; correctly excludes failed newer Frost responses. No live provisional witness or new successful Frost receipt. |
+| PERF-06 | Independent original replay and exact failing predicate documented here; no validator or renderer edit. |
+
+New request [rf-8e620aec-5574-42bd-a5d3-654f21729cb8](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-8e620aec-5574-42bd-a5d3-654f21729cb8.json), [run 53111038051](https://github.com/wvsever/IceCrisis/actions/runs/53111038051), was active at inspection (08:08:13 workflow creation; requested 08:07:34 UTC). It targets Last Bear Standing, WebGPU, DEV, exact game 5ce4c6bd02cca8ffbcad34b0697154dd9b780f73, not Frost. Reuse its eventual outcome for normal-workload measurements; no duplicate dispatch.
+
+The <=300s Frost workflow milestone remains 282s, but complete successful evidence delivery target remains unproven. Retained originals and a specific diagnosis now replace the previous missing independent-original evidence; full provenance/photographic and physical GPU assessment remain unverified. No new workflow execution, paid resource, binary repository addition, or new governance gate in this increment.

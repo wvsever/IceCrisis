@@ -85,9 +85,12 @@ const sunPart = Fn(([k, at, out, turn]: N[]) => {
   If(SHARE.lite.add(SHARE.quick).greaterThan(0.5), () => { disk(0, 4, 4, first, (q) => { lit.addAssign(near(k, p.xy.add(q.mul(texel).mul(1.6).div(wide)), p.z)); }); lit.mulAssign(0.25); }).Else(() => {
     const dark = bool(true).toVar();
     If(k.lessThan(2), () => { // The further the thing that throws the shadow, the softer its edge.
-      const far = float(0).toVar(), hits = float(0).toVar(), reach = float(0.24).div(wide).toVar();
-      disk(0, 12, 12, first, (q) => { const d = sunDepth(k, p.xy.add(q.mul(reach))).toVar(); If(d.lessThan(p.z), () => { far.addAssign(p.z.sub(d)); hits.addAssign(1); }); });
-      dark.assign(hits.greaterThan(0.5)); blur.assign(clamp(far.div(max(hits, 1)).mul(DEEP * 0.02), texel.mul(1.3), 0.24));
+      const far = float(0).toVar(), hits = float(0).toVar(), reach = float(0.24).div(wide).toVar(), real = bool(false).toVar();
+      // How the depth changes along the surface itself: a slope finds itself in the map, but that throws no shadow.
+      const n = into(k, vec4(out, 0)).toVar(), up = n.z.mul(-DEEP).toVar(), slope = select(up.greaterThan(0.05), n.xy.mul(wide.mul(wide)).div(max(up, 0.05).mul(DEEP)), vec2(0)).toVar();
+      disk(0, 12, 12, first, (q) => { const o = q.mul(reach).toVar(), d = sunDepth(k, p.xy.add(o)).toVar(); If(d.lessThan(p.z), () => { far.addAssign(p.z.sub(d)); hits.addAssign(1); If(d.lessThan(p.z.add(dot(slope, o))), () => { real.assign(true); }); }); });
+      // Twelve looks may miss the shadow of something narrow, such as a claw: one more right here.
+      dark.assign(real); If(real.not(), () => { dark.assign(near(k, p.xy, p.z).lessThan(0.999)); }); blur.assign(clamp(far.div(max(hits, 1)).mul(DEEP * 0.02), texel.mul(1.3), 0.24));
     });
     If(dark, () => { const count = select(k.lessThan(2), int(28), int(10)).toVar(), soft = blur.div(wide).toVar(), look = (q: N) => { lit.addAssign(near(k, p.xy.add(q.mul(soft)), p.z)); };
       // The other backend takes seconds longer to make the programs with the shortcut in them.
@@ -176,9 +179,13 @@ export class GameLights extends LightsNode {
         const way = lamp.xyz.sub(positionWorld).toVar(), far = length(way).toVar();
         If(far.lessThan(FAR), () => {
           const cut = clamp(far.div(FAR).pow4().oneMinus(), 0, 1).toVar(), to = way.div(far).toVar(), lit = float(1).toVar();
-          if (shade) If(shade.greaterThan(0.01).and(SHARE.quick.lessThan(0.5)).and(dot(normalView, cameraViewMatrix.mul(vec4(to, 0)).xyz).greaterThan(0)), () => { lit.assign(mix(1, lampShade(n, way.negate().add(normal.mul(0.02)), turn), shade)); });
           // Light falls with the square of the distance, but a lamp is not a point: nothing burns out right beside it.
-          light(to, SHARE.lampColor.element(n).mul(float(1.75).div(far.mul(far).add(0.75))).mul(cut.mul(cut)).mul(lit), own);
+          const color = SHARE.lampColor.element(n).mul(float(1.75).div(far.mul(far).add(0.75))).mul(cut.mul(cut)).toVar();
+          // What faces away, or is too far for anyone to see it, gets nothing of it. Working that out is as dear as the light itself.
+          If(dot(normalView, cameraViewMatrix.mul(vec4(to, 0)).xyz).greaterThan(0).and(max(color.r, max(color.g, color.b)).greaterThan(0.0008)), () => {
+            if (shade) If(shade.greaterThan(0.01).and(SHARE.quick.lessThan(0.5)), () => { lit.assign(mix(1, lampShade(n, way.negate().add(normal.mul(0.02)), turn), shade)); });
+            If(lit.greaterThan(0), () => { light(to, color.mul(lit), own); });
+          });
         });
       });
     };
