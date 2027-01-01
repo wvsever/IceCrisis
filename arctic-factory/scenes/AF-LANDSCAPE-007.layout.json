@@ -255,6 +255,114 @@
         "y": 3.95,
         "z": -1422.89,
         "yawDegrees": 35.8052
+      },
+      {
+        "id": "bank-02",
+        "assetId": "AF-ROAD-001",
+        "part": "bank_atlantic_02",
+        "x": 132.242,
+        "y": 0.467,
+        "z": 1251.714,
+        "yawDegrees": 110.9694
+      },
+      {
+        "id": "bank-03",
+        "assetId": "AF-ROAD-001",
+        "part": "bank_atlantic_03",
+        "x": 103.767,
+        "y": 0.37,
+        "z": 1113.464,
+        "yawDegrees": 92.2648
+      },
+      {
+        "id": "bank-04",
+        "assetId": "AF-ROAD-001",
+        "part": "bank_atlantic_04",
+        "x": 107.831,
+        "y": 0.43,
+        "z": 970.851,
+        "yawDegrees": 84.4856
+      },
+      {
+        "id": "bank-06",
+        "assetId": "AF-ROAD-001",
+        "part": "bank_atlantic_06",
+        "x": 43.341,
+        "y": 0.358,
+        "z": 517.382,
+        "yawDegrees": 70.6287
+      },
+      {
+        "id": "bank-07",
+        "assetId": "AF-ROAD-001",
+        "part": "bank_atlantic_07",
+        "x": 91.128,
+        "y": 0.446,
+        "z": 372.501,
+        "yawDegrees": 72.8504
+      },
+      {
+        "id": "bank-08",
+        "assetId": "AF-ROAD-001",
+        "part": "bank_atlantic_08",
+        "x": 83.78,
+        "y": 0.555,
+        "z": -34.367,
+        "yawDegrees": 101.4173
+      },
+      {
+        "id": "bank-09",
+        "assetId": "AF-ROAD-001",
+        "part": "bank_atlantic_09",
+        "x": 75.206,
+        "y": 0.53,
+        "z": -178.25,
+        "yawDegrees": 85.4037
+      },
+      {
+        "id": "bank-12",
+        "assetId": "AF-ROAD-001",
+        "part": "bank_atlantic_12",
+        "x": 8.691,
+        "y": 0.658,
+        "z": -600.209,
+        "yawDegrees": 118.4163
+      },
+      {
+        "id": "bank-13",
+        "assetId": "AF-ROAD-001",
+        "part": "bank_atlantic_13",
+        "x": -51.226,
+        "y": 0.431,
+        "z": -732.805,
+        "yawDegrees": 110.2157
+      },
+      {
+        "id": "bank-16",
+        "assetId": "AF-ROAD-001",
+        "part": "bank_atlantic_16",
+        "x": -179.243,
+        "y": 0.393,
+        "z": -1122.392,
+        "yawDegrees": 68.7148
+      },
+      {
+        "id": "bank-18",
+        "assetId": "AF-ROAD-001",
+        "part": "bank_atlantic_18",
+        "x": 20.689,
+        "y": 0.418,
+        "z": -1320.634,
+        "yawDegrees": 35.8319
+      },
+      {
+        "id": "bank-19",
+        "assetId": "AF-ROAD-001",
+        "part": "bank_atlantic_19",
+        "x": 160.808,
+        "y": 0.479,
+        "z": -1422.89,
+        "yawDegrees": 35.8052
       }
     ]
   },
@@ -341,6 +449,40 @@
         18.4
       ],
       "verticalFovDegrees": 45,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "bank",
+      "purpose": "The stone bank before the high bridge, from the islet beside it",
+      "position": [
+        51.2,
+        4.1,
+        368.3
+      ],
+      "target": [
+        101.4,
+        12.3,
+        330.3
+      ],
+      "verticalFovDegrees": 50,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "skerry",
+      "purpose": "The islands beside the road, from the water",
+      "position": [
+        -151.8,
+        4.3,
+        517.8
+      ],
+      "target": [
+        -10.8,
+        3.4,
+        456.3
+      ],
+      "verticalFovDegrees": 50,
       "near": 0.2,
       "far": 14000
     },

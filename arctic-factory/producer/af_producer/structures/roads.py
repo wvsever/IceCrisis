@@ -161,6 +161,19 @@ def surveyed_road(k, which="01", shoulder=.8):
             _sweep(k, line, o, "asphalt", TAR, .5, False)
 
 
+@family("Stones on the banks of the Atlantic road", ROAD, **{**ROCK, "snow": .55}, which=tuple(f"{i + 1:02d}" for i in survey.banks()), rests=True, size=(.8, 1.8))
+def surveyed_bank(k, which="07", size=1.25):
+    """Broken stone on the surveyed banks beside a piece of the road, half sunk in the ground of AF-TERRAIN-003. Placed as `surveyed_road`, with the lowest stone at Y = 0."""
+    at = survey.stretches()[int(which) - 1]; x, z, yaw = survey.place(at); c, s = np.cos(np.radians(yaw)), np.sin(np.radians(yaw)); r = dice(k, "bank"); all_ = survey.stones(at, 1.7); low = all_[:, 1].min(); kept = []
+    for i, p in enumerate(all_):                                  # the same stones at every level; far away one stands for those within 3 m
+        m = size * r.uniform(.65, 1.45); full = (m * r.uniform(1, 1.5), m * r.uniform(.65, 1), m); turn = r.rand() * 360; q = p - (x, low, z)
+        if k.detail == 2:
+            if kept and min(np.sum((np.array(kept) - p) ** 2, 1)) < 9:
+                continue
+            kept.append(p); full = tuple(1.5 * v for v in full)
+        block(k, (c * q[0] - s * q[2], max(q[1], 0) + .06 * m, s * q[0] + c * q[2]), full, f"b{i}", 9, 30, .03, fine=(2, 1, 1), yaw=turn)
+
+
 @family("Rock causeway", (*ROAD, "boating"), **ROCK, kind="water", length=(8.0, 60.0), height=(1.5, 24.0), rise=(-6.0, 6.0), width=(5.0, 14.0), nose=bool)
 def causeway(k, length=24.0, height=4.0, rise=0.0, width=9.0, nose=False):
     """Blasted rock under a road, along X; a bridge starts at +X if it has a nose there. `height` is the middle of its level top, `rise` how much higher +X is than -X."""

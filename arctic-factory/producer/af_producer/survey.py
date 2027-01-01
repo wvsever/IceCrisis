@@ -56,6 +56,35 @@ def place(at):
     return float(a[0] + b[0]) / 2, float(a[2] + b[2]) / 2, float(np.degrees(np.arctan2(-d[2], d[0]))) % 360
 
 
+def height(x, z):
+    """The surveyed ground at places, straight between its points; 0 at sea."""
+    h, x0, z0, step = ground(); c, r = (np.clip((np.asarray(v, float) - o) / step, 0, n - 1.001) for v, o, n in ((x, x0, h.shape[1]), (z, z0, h.shape[0]))); i, j = c.astype(int), r.astype(int); u, v = c - i, r - j
+    return (h[j, i] * (1 - u) + h[j, i + 1] * u) * (1 - v) + (h[j + 1, i] * (1 - u) + h[j + 1, i + 1] * u) * v
+
+
+def banked(far, level, y, steep):
+    """How surely the ground is a bank of broken stone under the road, 0 to 1: it falls away from the road at the angle at which such stone rests."""
+    s = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+    return s(.7, 1.8, level - y) * s(.32, .48, steep) * s(.35, .5, (level - y) / np.maximum(far - 4, 1)) * s(7, 8, far) * (1 - s(26, 29, far))
+
+
+@lru_cache(None)
+def stones(at, apart, seed=5):
+    """Places on the banks beside a piece of the road, about `apart` metres from each other: x, height and z over the sea."""
+    r = np.random.RandomState(seed); a, b = at; s, d = np.meshgrid(np.arange(a + apart / 2, b, apart), np.arange(7.6, 28, apart * .84)); s, d = s.ravel(), d.ravel(); out = []
+    for side in (-1, 1):
+        q = np.clip(s + r.uniform(-.4, .4, len(s)) * apart, a + .5, b - .5); f = d + r.uniform(-.35, .35, len(s)) * apart; p = road(q); t = road(q + .5) - road(q - .5); t /= np.hypot(t[:, 0], t[:, 2])[:, None]
+        x, z = p[:, 0] - t[:, 2] * f * side, p[:, 2] + t[:, 0] * f * side; y = height(x, z); steep = np.hypot(height(x + 2, z) - height(x - 2, z), height(x, z + 2) - height(x, z - 2)) / 4
+        under = np.min([height(x + i, z + j) for i in (-1.5, 0, 1.5) for j in (-1.5, 0, 1.5)], 0)      # at the water's edge nothing was surveyed
+        k = (banked(f, p[:, 1], y, steep) > r.uniform(.3, .7, len(s))) & (under > .2); out.append(np.stack([x, (y + under) / 2, z], 1)[k])
+    return np.concatenate(out)
+
+
+def banks():
+    """The pieces of the road with a bank worth drawing, as indices of `stretches`."""
+    return tuple(i for i, at in enumerate(stretches()) if len(stones(at, 1.7)) > 60)
+
+
 def lowest(at):
     """The lowest place of a piece of the road, in metres over the sea: the zero of its part."""
     return float(road(np.linspace(*at, 200))[:, 1].min())

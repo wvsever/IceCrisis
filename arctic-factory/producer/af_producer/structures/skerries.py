@@ -37,9 +37,16 @@ def relief(seed):
     land = (h > 0).astype(float); wide = sum(blur(land.astype(F), r, 2) for r in (1, 3, 8)) / 3; h = np.where(h > 0, h, -14 * (1 - np.clip(wide * 2, 0, 1)) ** 1.5 - .6)
     y = _cubic(h, (z - z0) / step, (x - x0) / step); gx, gz = np.meshgrid(x, z); far, level = road_distance(x, z); away = smoothstep(BED, SHOULDER, far)
     steep = np.hypot(*np.gradient(y, CELL)); rough = fbm(gx / 7, gz / 7, seed + 1, 4, .55)
-    y = y + away * rough * np.where(y > -.5, .22 + .5 * np.clip(steep, 0, 1), .2)                    # what is finer than four metres is invented
+    bank = survey.banked(far, level, y, steep)                                                       # broken stone lies there, as parts of AF-ROAD-001
+    # What is finer than four metres is invented: rock that the ice has rounded and polished, with long cracks along the coast and some across it.
+    y = y + away * (1 - .8 * bank) * rough * np.where(y > -.5, .09 + .2 * np.clip(steep, 0, 1), .2); split = np.zeros_like(y)
+    for turn, long, apart, n in ((1.25, 95, 15, 21), (-.35, 60, 34, 31)):
+        u, v = np.cos(turn) * gx + np.sin(turn) * gz, np.cos(turn) * gz - np.sin(turn) * gx; f = fbm(u / long, v / apart, seed + n, 2); near = np.abs(f) / np.maximum(np.hypot(*np.gradient(f, CELL)), 1e-4)
+        split = np.maximum(split, np.exp(-(near / 1.7) ** 2) * smoothstep(-.1, .25, fbm(gx / 45, gz / 45, seed + n + 1, 2)))
+    split = split * away * (1 - bank) * smoothstep(.1, 1, y); y = y - 1.0 * split
     y = np.where(far < SHOULDER, level - UNDER + (y - level + UNDER) * away, y)
-    snow = np.clip(.62 + .9 * fbm(gx / 17, gz / 17, seed + 5, 4) - .75 * np.clip(steep - .35, 0, 1), 0, 1) * smoothstep(1.1, 2.6, y); snow = np.where(far < BED, 1, snow)
+    # Snow covers them almost whole. The sea keeps a band at the shore bare, and the wind some knolls and steep sides.
+    shore = 1.5 + 1.5 * np.clip(.5 + fbm(gx / 28, gz / 28, seed + 5, 3), 0, 1); snow = np.clip(1.05 + .55 * np.minimum(fbm(gx / 15, gz / 15, seed + 6, 4) + .12, 0) - 1.3 * np.clip(steep - .55, 0, 1), 0, 1) * smoothstep(shore, shore + 1.1, y); snow = np.where(far < BED, 1, snow)
     hollow = np.clip((y - blur(y.astype(F), 3, 2)) * .22, -.45, 0) + 1
     return x, z, y, np.where(y < -3, 8, np.where(far < SHOULDER, .25, 1)), (np.stack([snow, hollow, smoothstep(1.6, .1, y), 0 * y], -1) * 255 + .5).astype(np.uint8)
 
