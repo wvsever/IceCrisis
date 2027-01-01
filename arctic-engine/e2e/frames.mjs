@@ -1,15 +1,14 @@
 /**
  * Takes over the frames of a page from outside, so that any build of the game can be measured or stepped, also an older one.
  * The game asks for a frame as always; `window.__frames` decides when it comes and which time it is told.
+ * A page that draws by itself puts `begin` and `end` around what it wants timed on the graphics card.
  */
-import { fileURLToPath } from 'node:url';
-import { build } from 'vite';
 
 /** Runs in the page before the game. `held`: no frame comes by itself. `still`: frames come, but no time passes in them. */
 function take({ still, timers, split }) {
   const real = requestAnimationFrame.bind(window);
   let waiting = new Map(), next = 1, running = null;
-  const f = window.__frames = { held: false, still, log: null, device: null, gl: null, first: 0, away: 0, stamp: 0, step, counted, finished };
+  const f = window.__frames = { held: false, still, log: null, device: null, gl: null, first: 0, away: 0, stamp: 0, begin, end, step, counted, finished };
   window.requestAnimationFrame = (call) => { waiting.set(next, call); return next++; };
   window.cancelAnimationFrame = (id) => { waiting.delete(id); running?.delete(id); };
   for (const [on, what] of [[document, 'visibilitychange'], [window, 'blur']]) on.addEventListener(what, () => { f.away++; });
@@ -132,14 +131,5 @@ function take({ still, timers, split }) {
   };
   real(pump);
 }
+/** `page` may also be a whole context. Comes before the page is opened. */
 export const takeFrames = (page, { still = false, timers = false, split = '' } = {}) => page.addInitScript(take, { still, timers, split });
-
-/** The rules and the simple driver of the game as one script for a page, under `window.__sim`. */
-export async function sim() {
-  const entry = fileURLToPath(new URL('./sim.ts', import.meta.url));
-  const [out] = [await build({ configFile: false, publicDir: false, logLevel: 'silent', build: { write: false, minify: false, lib: { entry, formats: ['iife'], name: '__sim', fileName: 'sim' } } })].flat();
-  return out.output[0].code;
-}
-
-/** Makes the draws of lots on the server come out the same every time: words for Node, before the server's own file. */
-export const SAME_LOTS = ['--import', `data:text/javascript,${encodeURIComponent("import c from 'node:crypto'; import { syncBuiltinESMExports } from 'node:module'; let s = 7; c.randomInt = (a, b) => { if (b === undefined) [a, b] = [0, a]; s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return a + Math.floor((s / 2 ** 32) * (b - a)); }; syncBuiltinESMExports();")}`];
