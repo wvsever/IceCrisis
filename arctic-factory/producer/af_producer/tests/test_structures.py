@@ -134,6 +134,52 @@ class OfficeTest(unittest.TestCase):
                     self.assertLess(lie(x, z), lm.PAVING_TOP)
         self.assertTrue(np.isinf(lm.entrance_paving_drift_limit(6., 6.)))
 
+    def test_garage_door_reveal_and_wall_snow_clearance(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1, 2):
+            with self.subTest(detail=detail):
+                k = Kit(11, detail, "garage-door")
+                lm._garage_door(k)
+                door = [c for c in k.chunks if c[4][0] == INDEX["painted-steel"]
+                        and np.allclose(c[3][0, :3], lm.GARAGE_TINT)]
+                self.assertEqual(len(door), 1)
+                xyz = door[0][0]
+                depth = -lm.GARAGE_DEPTH if detail < 2 else .03
+                np.testing.assert_allclose(xyz.min(axis=0), (lm.GARAGE_U0, lm.FLOOR, depth))
+                np.testing.assert_allclose(xyz.max(axis=0), (lm.GARAGE_U1, lm.HEAD, depth))
+                self.assertTrue(np.all(door[0][1][:, 2] > .99))
+                self.assertTrue(all(np.allclose(c[5], 0) for c in k.chunks))
+                reveals = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
+                           and np.allclose(c[3][0, :3], lm.PLASTER)]
+                self.assertEqual(len(reveals), 4 if detail < 2 else 0)
+                for c in reveals:
+                    self.assertAlmostEqual(float(np.ptp(c[0][:, 2])), lm.GARAGE_DEPTH)
+                if detail == 2:
+                    continue
+                # Check actual generated wall and its attached snow, not just
+                # the opening descriptor. Right facade has local u = -world z.
+                k = Kit(11, detail, "office")
+                lm.office(k)
+                wall_count = snow_count = 0
+                for c in k.chunks:
+                    p = c[0]
+                    if (c[4][0] == INDEX["moulded"] and np.allclose(c[3][0, :3], lm.PLASTER)
+                            and np.allclose(p[:, 0], lm.HALF)):
+                        wall_count += 1
+                        m = p[c[6]].mean(axis=1)
+                        self.assertFalse(np.any((-m[:, 2] > lm.GARAGE_U0 + 1e-5)
+                                                & (-m[:, 2] < lm.GARAGE_U1 - 1e-5)
+                                                & (m[:, 1] > lm.FLOOR + 1e-5)
+                                                & (m[:, 1] < lm.HEAD - 1e-5)))
+                    if (c[4][0] == INDEX["snow"] and np.all(p[:, 0] >= lm.HALF - .01)
+                            and np.all(p[:, 0] <= lm.HALF + .07)
+                            and np.all(p[:, 1] >= -.151) and np.all(p[:, 1] <= 1.001)):
+                        snow_count += 1
+                        self.assertFalse(np.any((-p[:, 2] > lm.GARAGE_U0 + .02)
+                                                & (-p[:, 2] < lm.GARAGE_U1 - .02)))
+                self.assertGreater(wall_count, 0)
+                self.assertGreater(snow_count, 0)
+
     def test_entrance_shutter_is_visible_at_every_lod(self):
         from af_producer.structures import landmark as lm
         u, y, w, h = lm.ENTRANCE_SHUTTER

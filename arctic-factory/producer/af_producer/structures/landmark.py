@@ -350,6 +350,10 @@ def _stairs(k, x, z, top, wide=1.15):
 
 
 FLOOR, HEAD, CELLAR = -1.65, .72, -3.0                     # the cellar: its floor at the garage, the top of its door, and how deep the walls of the office go
+GARAGE_U0, GARAGE_U1 = 4.25, 7.55
+GARAGE_DEPTH = .14  # estimated decorative reveal, not a surveyed dimension
+GARAGE_TINT = (.66, .68, .69)
+GARAGE_OPENING = ((GARAGE_U0 + GARAGE_U1) / 2, FLOOR, GARAGE_U1 - GARAGE_U0, HEAD - FLOOR)
 LANE = dict(z=-5.95, half=1.95, x=13.2, r=4.95, end=-11.0)   # the drive: its middle and half its width at the door, where it starts to turn, how wide, and where it meets the yard
 BAY = (HALF, -4.0, 12.6, -.5)                                 # what is dug out under the canopy, as x0, z0, x1, z1
 TURN = LANE["x"] - HALF; LONG = TURN + LANE["r"] * np.pi / 2
@@ -372,15 +376,33 @@ def dug(x, z):
     return np.minimum(np.minimum(straight, bend), np.maximum(np.maximum(BAY[0] - x, x - BAY[2]), np.maximum(BAY[1] - z, z - BAY[3])))
 
 
-def _garage(k):
-    """The garage lies in the cellar: a ribbed door at the foot of a sunken drive, low dark walls, and a flat canopy beside it."""
-    d = k.detail; wall, top = (.10, .105, .115), .10; u0, u1 = 4.25, 7.55
-    with k.at((HALF, 0, 0), yaw=90):                                     # u is -z
-        k.panel((u0, FLOOR, .03), (u1, FLOOR, .03), (u0, HEAD, .03), "painted-steel", (.66, .68, .69), .1)
+def _garage_door(k):
+    """Closed sectional door in a masonry aperture, in local facade coordinates."""
+    d = k.detail
+    u0, u1 = GARAGE_U0, GARAGE_U1
+    z = -GARAGE_DEPTH if d < 2 else .03
+    with k.using(snow=0.0):
+        if d < 2:
+            for a, b, c in (((u0, FLOOR, 0), (u0, FLOOR, z), (u0, HEAD, 0)),
+                            ((u1, FLOOR, z), (u1, FLOOR, 0), (u1, HEAD, z)),
+                            ((u0, HEAD, z), (u1, HEAD, z), (u0, HEAD, 0)),
+                            ((u0, FLOOR, 0), (u1, FLOOR, 0), (u0, FLOOR, z))):
+                k.panel(a, b, c, "moulded", PLASTER, .1)
+        k.panel((u0, FLOOR, z), (u1, FLOOR, z), (u0, HEAD, z),
+                "painted-steel", GARAGE_TINT, .1)
         if d < 2:
             for i in range(1, (11, 4)[d]):
-                k.box(((u0 + u1) / 2, FLOOR + (HEAD - FLOOR) * i / (11, 4)[d], .035), (u1 - u0, .022, .02), "painted-steel", (.40, .42, .44), .2, skip="-z")
-            k.box(((u0 + u1) / 2, HEAD + .05, .05), (u1 - u0 + .2, .1, .1), "moulded", DARK, .1)
+                k.box(((u0 + u1) / 2, FLOOR + (HEAD - FLOOR) * i / (11, 4)[d], z + .005),
+                      (u1 - u0, .022, .02), "painted-steel", (.40, .42, .44), .2, skip="-z")
+            k.box(((u0 + u1) / 2, HEAD + .05, .05), (u1 - u0 + .2, .1, .1),
+                  "moulded", DARK, .1)
+
+
+def _garage(k):
+    """The garage lies in the cellar: a ribbed door at the foot of a sunken drive, low dark walls, and a flat canopy beside it."""
+    d = k.detail; wall, top = (.10, .105, .115), .10
+    with k.at((HALF, 0, 0), yaw=90):                                     # u is -z
+        _garage_door(k)
     x0, z1, x1, z2 = BAY; half = LANE["half"]; s = np.concatenate([np.linspace(0, TURN, (6, 3, 2)[d]), np.linspace(TURN, LONG, (30, 10, 5)[d])[1:], [LONG + .3]])
     strip = lambda lo, hi, y, n=2: np.stack([np.stack([*lane(s, w), 0 * s + y], -1)[:, [0, 2, 1]] for w in np.linspace(hi, lo, n)])
     k.grid(strip(-half, half, lane_height(s) + .012), "concrete", (.95, .95, .93), .35, crease=80)
@@ -522,11 +544,11 @@ def office(k):
     d = k.detail
     side = {"F": ((0, 0, -BACK), 180), "B": ((0, 0, BACK), 0), "R": ((HALF, 0, 0), 90), "L": ((-HALF, 0, 0), -90)}     # u is -x, x, -z and z
     hole = lambda half, u, y, w, h: (half + u - w / 2, y - CELLAR, half + u + w / 2, y + h - CELLAR)
-    def brick(name, half, windows=(), circles=()):
+    def brick(name, half, windows=(), circles=(), doors=()):
         # LOD0/1 use true openings. Circular windows restore the square corners.
         circle_bounds = [(u, y - r - ROUND_TRIM, 2 * (r + ROUND_TRIM), 2 * (r + ROUND_TRIM))
                          for u, y, r in circles]
-        holes = [hole(half, *x[:4]) for x in (*windows, *circle_bounds)] if d < 2 else []
+        holes = [hole(half, *x[:4]) for x in (*windows, *circle_bounds, *doors)] if d < 2 else []
         foot = FOOT - CELLAR; k.panel((-half, CELLAR, 0), (half, CELLAR, 0), (-half, FOOT, 0), "moulded", PLASTER, .16, [h for h in holes if h[3] < foot])
         k.panel((-half, FOOT, 0), (half, FOOT, 0), (-half, TERRACE, 0), "brick", BRICK, .2, [(a, b - foot, c, e - foot) for a, b, c, e in holes if e > foot])
         if d == 2:
@@ -541,6 +563,10 @@ def office(k):
         hold = .10 + .75 * far(1.9, 9, "tongue") ** 1.6 + .34 * (far(.34, .5, "tear") - .5) + .10 * (far(.10, .12, "crumb") - .5) - Y
         for u, y, w, h in (x[:4] for x in windows if x[1] < FOOT):
             hold = np.minimum(hold, 3 * np.maximum(np.abs(U - u) - w / 2 - .05, np.maximum(y - .04 - Y, Y - y - h - .04)))
+        # A sunken door has no exposed plinth across its width. Clear the
+        # whole vertical snow strip plus a sampling margin at coarse LOD.
+        for u, _, w, _ in doors:
+            hold = np.minimum(hold, 3 * (np.abs(U - u) - w / 2 - .25))
         cut(k, np.stack([U, Y, .010 + .05 * np.clip(hold, 0, .5) ** .7], -1), np.stack([U, Y, 0 * U - .004], -1), hold)
     front = [(-6.7, 2.3, 1.75, 1.35), (-2.9, 2.3, 1.75, 1.35), (.9, 2.3, 1.75, 1.35), (4.7, 2.3, 1.75, 1.35)]; cellar = CELLAR_WINDOWS
     with k.at(*side["F"]):
@@ -550,7 +576,7 @@ def office(k):
         for i, (u, y, w, h) in enumerate(cellar):
             _window(k, u, y, w, h, 2, .3 if i == 1 else 0, 0, f"c{i}")
     with k.at(*side["R"]):
-        slit = (1.1, 2.15, 1.9, .55); brick("R", BACK, [slit]); _window(k, *slit, 1, .3, 0, "slit")
+        slit = (1.1, 2.15, 1.9, .55); brick("R", BACK, [slit], doors=[GARAGE_OPENING]); _window(k, *slit, 1, .3, 0, "slit")
         if d < 2:
             for u, top in ((-7.1, 3.6), (-4.0, 3.6), (7.8, 4.4)):                                        # rain pipes
                 k.pipe([(u, CELLAR, .09), (u, top, .09)], .055, "moulded", DARK, .2, (8, 4)[d])
