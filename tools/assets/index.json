@@ -227,6 +227,39 @@
             }
           ],
           "needs": [],
+          "consumers": []
+        },
+        {
+          "revision": "0c66144bd2c9d3d3a08ae30e371e7a3e6846e3f208b3762dba10123f5f08edb0",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "3d-factory/development/assets/polar-bear-cub/0c66144bd2c9d3d3a08ae30e371e7a3e6846e3f208b3762dba10123f5f08edb0/descriptor.json",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/polar-bear-cub/adfb15c9786f644c9d24afaec5959d491d88ba716cce2241a1bf509448fc18b8/master.json",
+              "bytes": 724,
+              "sha256": "ae4d1e08fdf48b381c7f2176e8c196a733aff6a29f5f93d9e3cdeed36d174b53",
+              "commit": "0d5347a5432ea51b48dba951d788c947535558a9"
+            },
+            {
+              "role": "runtime-glb",
+              "path": "3d-factory/development/assets/polar-bear-cub/adfb15c9786f644c9d24afaec5959d491d88ba716cce2241a1bf509448fc18b8/polar-bear-cub.glb",
+              "bytes": 6144716,
+              "sha256": "adfb15c9786f644c9d24afaec5959d491d88ba716cce2241a1bf509448fc18b8",
+              "commit": "0d5347a5432ea51b48dba951d788c947535558a9"
+            },
+            {
+              "role": "levels",
+              "path": "3d-factory/development/assets/polar-bear-cub/adfb15c9786f644c9d24afaec5959d491d88ba716cce2241a1bf509448fc18b8/polar-bear-cub.levels",
+              "bytes": 651560,
+              "sha256": "103fef9c8513f3db5f7839a5d20fd930226a3f74e5276c3f3cd6a47aa9b5de15",
+              "commit": "0d5347a5432ea51b48dba951d788c947535558a9"
+            }
+          ],
+          "needs": [],
           "consumers": [
             {
               "game": "ice-race",

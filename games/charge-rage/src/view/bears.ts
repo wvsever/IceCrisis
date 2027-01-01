@@ -9,8 +9,8 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, mix, sin, smoothstep, vec3 } from 'three/tsl';
 import type { Model } from '../../../../arctic-engine/assets/models.ts';
-import { WALK } from '../../../../arctic-engine/creatures/bear.ts';
 import { Coat } from '../../../../arctic-engine/creatures/coat.ts';
+import { cycleLength } from '../../../../arctic-engine/creatures/gait.ts';
 import { BearLook } from '../../../../arctic-engine/creatures/look.ts';
 import { Mover } from '../../../../arctic-engine/creatures/mover.ts';
 import { Reach } from '../../../../arctic-engine/creatures/reach.ts';
@@ -24,10 +24,10 @@ const { clamp, damp } = MathUtils, BENT = ['neck1', 'neck2', 'head'] as const, a
 /** A bear that stands up on its hind legs. The model walks on four, so all of it is tilted, and its neck is bent back to the level. */
 class Upright {
   readonly root = new Group(); protected readonly stand = new Group(); protected readonly body: Group; protected time = 0;
-  private readonly mover: Mover; private readonly look: BearLook; private readonly coat: Coat; private readonly still = newWalker(0, 0, 0, 0); private readonly neck: { joint: Object3D; was: Quaternion }[]; private readonly up: number; protected readonly arms: Reach[]; private readonly size: number; private walks = 0;
+  private readonly mover: Mover; private readonly look: BearLook; private readonly coat: Coat; private readonly still = newWalker(0, 0, 0, 0); private readonly neck: { joint: Object3D; was: Quaternion }[]; private readonly up: number; protected readonly arms: Reach[]; private walks = 0; private readonly step: number;
   /** `size`: times the model, which is a cub. `up`: how far it has stood up, in radians. `closely`: whether it is watched all the time. */
   constructor(model: Model, size: number, up: number, closely: boolean) {
-    const body = this.body = clone(model.scene) as Group; body.animations = model.animations; this.up = up; this.size = size; let skin!: SkinnedMesh;
+    const body = this.body = clone(model.scene) as Group; body.animations = model.animations; this.up = up; this.step = cycleLength(body, 'walk') * size; let skin!: SkinnedMesh;
     body.traverse((o) => { if (!(o instanceof Mesh)) return; const m = o.material as MeshStandardMaterial; m.envMapIntensity = 0.75; if (m.name === 'bear-coat') skin = o as SkinnedMesh; }); body.updateMatrixWorld(true);
     const neck = this.joint('neck2'), wool = new Mesh(scarf(skin, neck, neck.worldToLocal(this.joint('head').getWorldPosition(new Vector3())).normalize()), knitted()); wool.castShadow = wool.receiveShadow = true; neck.add(wool); this.dress();
     this.coat = new Coat(body, size, closely, closely ? this.root : null); wool.renderOrder = 0.8; body.scale.setScalar(size); body.position.z = 0.42 * size; this.stand.add(body); this.root.add(this.stand);
@@ -38,8 +38,8 @@ class Upright {
   protected joint(name: string) { const o = this.body.getObjectByName(name) ?? this.body.getObjectByName(name.replace('.', '')); if (!o) throw new Error(`The bear has no ${name}`); return o; }
   /** `tilt`: more or less upright than it is made; `aim`: what it looks at; `up`: 1 on its hind legs, 0 on four paws; `way`, `speed`: what it has walked, in metres, and how fast. */
   protected pose({ tilt = 0, turn = 0, lean = 0, aim, quick = 1, left = null, right = null, points, hold = 1, up = 1, way = 0, speed = 0 }: Posed, seconds: number) {
-    const { look, mover, neck, stand, size } = this; look.release(); for (const a of this.arms) a.release(); for (const { joint, was } of neck) joint.quaternion.copy(was);
-    mover.clips.at('idle', this.time * quick, true); mover.clips.at('walk', (way / (WALK * size)) * mover.clips.length('walk'), true); this.walks = damp(this.walks, speed > 0 ? 1 : 0, 8, seconds); mover.pose({ idle: 1 - this.walks, walk: this.walks }, seconds); for (const { joint, was } of neck) was.copy(joint.quaternion);
+    const { look, mover, neck, stand } = this; look.release(); for (const a of this.arms) a.release(); for (const { joint, was } of neck) joint.quaternion.copy(was);
+    mover.clips.at('idle', this.time * quick, true); mover.clips.at('walk', (way / this.step) * mover.clips.length('walk'), true); this.walks = damp(this.walks, speed > 0 ? 1 : 0, 8, seconds); mover.pose({ idle: 1 - this.walks, walk: this.walks }, seconds); for (const { joint, was } of neck) was.copy(joint.quaternion);
     stand.rotation.set((-this.up + tilt) * up, turn, lean); this.root.updateWorldMatrix(true, true); mover.settle({ mode: 'ice', charge: -1 }, speed, seconds, null);
     // Forward again, a third in each joint, about the line from ear to ear.
     across.set(1, 0, 0).applyQuaternion(stand.getWorldQuaternion(whole)); for (const { joint } of neck) { joint.parent!.getWorldQuaternion(whole); turned.setFromAxisAngle(across.clone().applyQuaternion(whole.invert()), this.up * 0.32 * up); joint.quaternion.premultiply(turned); joint.updateWorldMatrix(false, false); }

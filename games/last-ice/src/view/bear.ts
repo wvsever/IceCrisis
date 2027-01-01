@@ -1,4 +1,5 @@
 import { DoubleSide, Group, MathUtils, Mesh, Quaternion, SkinnedMesh, Vector3, type AnimationClip, type MeshStandardMaterial, type Object3D } from 'three';
+import { Gait } from '../../../../arctic-engine/creatures/gait.ts';
 import { Mover } from '../../../../arctic-engine/creatures/mover.ts';
 import { raycast, type V3 } from '../sim/solid';
 import { TUNE, type Game } from '../sim/game';
@@ -11,9 +12,7 @@ import { dot, mix, smoothstep, uv, vec3, type N } from './tsl';
 import type { WebGPURenderer } from 'three/webgpu';
 
 export const SCALE = 1.7;
-/** Metres covered by one cycle of the gaits at this size. */
-const WALK_STRIDE = 0.72, RUN_STRIDE = 2.1;
-const { clamp, damp, lerp } = MathUtils;
+const { clamp, damp } = MathUtils;
 
 /** Makes a bear move: its clips, with belly, ears and tail that swing after them, breath after a run, and a shake after a swim. Give it its size first. */
 export function enliven(model: Object3D, clips: AnimationClip[], size: number): Mover {
@@ -65,7 +64,7 @@ export class BearView {
   private readonly head: Object3D | undefined;
   private readonly neck: Object3D | undefined;
   private readonly jaw: Object3D | undefined;
-  private stride = 0;
+  private readonly gait: Gait;
   private back = 0;
   private pitch = 0;
   private landed = 9;
@@ -88,7 +87,7 @@ export class BearView {
     model.scale.setScalar(SCALE);
     this.tilt.add(model);
     this.root.add(this.tilt);
-    this.mover = enliven(model, clips, SCALE);
+    this.mover = enliven(model, clips, SCALE); this.gait = new Gait(model, this.mover.clips, SCALE);
   }
 
   /** Gives her the swinging locks, once. Without them she keeps the hair that is baked into her skin. */
@@ -152,11 +151,8 @@ export class BearView {
       pitch = clamp(-vel[1] * 0.035, -0.28, 0.3);
     } else if (this.landed < 0.28 && speed < 1.5) { clips.at('land', 0.17 + this.landed); wanted.land = 1; }
     else {
-      const walk = clamp(moving / 1.1, 0, 1), run = clamp((moving - 1.6) / 2.2, 0, 1), before = this.stride;
-      this.stride += (seconds * moving * direction) / lerp(WALK_STRIDE, RUN_STRIDE, run);
-      if (Math.floor(before * 2) !== Math.floor(this.stride * 2)) this.stepped = moving > 0.3;
-      clips.at('walk', this.stride * clips.length('walk'), true); clips.at('run', this.stride * clips.length('run'), true);
-      Object.assign(wanted, { idle: 1 - walk, walk: walk * (1 - run), run: walk * run });
+      const before = this.gait.phase; Object.assign(wanted, this.gait.go(moving * direction, seconds, mode === 'grip'));
+      if (Math.floor(before * 2) !== Math.floor(this.gait.phase * 2)) this.stepped = moving > 0.3;
       if (mode === 'grip') { pitch = 0.05; reach = 0.05; }
     }
     if (mode === 'dead') { sink = clamp(modeTime * 1.6, 0, 0.35); }
