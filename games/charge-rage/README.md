@@ -49,6 +49,8 @@ The rules are pure and run at 60 steps a second. Native WebGPU draws the picture
 
 `node e2e/speed.mjs OUT --gpu --build=dist-development` measures on a real graphics card how fast it is and which part takes the time; `--play` also plays a whole run with real keys.
 
+For a remote pickup review, request `games.capture` with `stage: DEV`, `part: charge-rage-pickup` and `backend: webgpu` through the [Remote Execution Factory](../../remote-factory/docs/agent-instructions.md). This uses the ordinary build and returns `truck.png`, `side.png` and `rear.png` at 1280×720, with the original PNGs and a verified receipt. It is not a capture of the full Arctic Factory office.
+
 ## Known limits
 
 - Sizes of the office were estimated from photographs, and what these do not show was made up. The photographs are [not in the repository](references/aguilonius-hq/README.md) and no texture comes from them.
