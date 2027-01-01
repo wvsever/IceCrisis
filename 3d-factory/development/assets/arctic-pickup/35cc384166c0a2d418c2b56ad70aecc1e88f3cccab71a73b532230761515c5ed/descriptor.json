@@ -5,14 +5,14 @@
   "files": [
     {
       "bytes": 1266,
-      "commit": "4ee003dfba51e7fb4484f43287b7ad95b6582fcf",
+      "commit": "3aee58052179a0eddc5b29b901acf0a1ecd05321",
       "path": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/manifest.json",
       "role": "manifest",
       "sha256": "edb79eeaef2c8e2237e042da0e2770f9ddd6c5d133cc4d953a7835db40ae1afb"
     },
     {
       "bytes": 1110112,
-      "commit": "4ee003dfba51e7fb4484f43287b7ad95b6582fcf",
+      "commit": "3aee58052179a0eddc5b29b901acf0a1ecd05321",
       "path": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/arctic-pickup.glb",
       "role": "runtime-glb",
       "sha256": "728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940"
@@ -35,7 +35,7 @@
   },
   "schemaVersion": 1,
   "title": "Arctic pickup",
-  "revision": "bbf62cd2bb102fa2d5c1104fda5a96078ca42e9b65c4ec87da2f67368379e3e1",
+  "revision": "35cc384166c0a2d418c2b56ad70aecc1e88f3cccab71a73b532230761515c5ed",
   "stage": "DEV",
   "stageReceipt": null
 }

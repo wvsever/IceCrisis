@@ -609,11 +609,11 @@
       "source": "3d-factory/manifest.json",
       "revisions": [
         {
-          "revision": "bbf62cd2bb102fa2d5c1104fda5a96078ca42e9b65c4ec87da2f67368379e3e1",
+          "revision": "35cc384166c0a2d418c2b56ad70aecc1e88f3cccab71a73b532230761515c5ed",
           "stage": "DEV",
           "ownerApproved": false,
           "licence": "Proprietary - IceCrisis project",
-          "source": "3d-factory/development/assets/arctic-pickup/bbf62cd2bb102fa2d5c1104fda5a96078ca42e9b65c4ec87da2f67368379e3e1/descriptor.json",
+          "source": "3d-factory/development/assets/arctic-pickup/35cc384166c0a2d418c2b56ad70aecc1e88f3cccab71a73b532230761515c5ed/descriptor.json",
           "levels": null,
           "files": [
             {
@@ -621,14 +621,14 @@
               "path": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/manifest.json",
               "bytes": 1266,
               "sha256": "edb79eeaef2c8e2237e042da0e2770f9ddd6c5d133cc4d953a7835db40ae1afb",
-              "commit": "4ee003dfba51e7fb4484f43287b7ad95b6582fcf"
+              "commit": "3aee58052179a0eddc5b29b901acf0a1ecd05321"
             },
             {
               "role": "runtime-glb",
               "path": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/arctic-pickup.glb",
               "bytes": 1110112,
               "sha256": "728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940",
-              "commit": "4ee003dfba51e7fb4484f43287b7ad95b6582fcf"
+              "commit": "3aee58052179a0eddc5b29b901acf0a1ecd05321"
             }
           ],
           "needs": [],
@@ -641,7 +641,7 @@
         }
       ],
       "stages": {
-        "DEV": "bbf62cd2bb102fa2d5c1104fda5a96078ca42e9b65c4ec87da2f67368379e3e1",
+        "DEV": "35cc384166c0a2d418c2b56ad70aecc1e88f3cccab71a73b532230761515c5ed",
         "TST": null,
         "PRD": null
       }
