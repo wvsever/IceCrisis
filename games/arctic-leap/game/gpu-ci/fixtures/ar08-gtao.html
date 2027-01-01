@@ -5,6 +5,7 @@ import { BoxGeometry, DirectionalLight, HemisphereLight, Mesh, MeshStandardMater
 import { RenderPipeline, RenderTarget } from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
 import { opaqueGtao } from '../../../../../arctic-engine/picture/opaque-gtao.ts';
+import { gtaoFrame } from '../../../../../arctic-engine/picture/gtao-frame.ts';
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
 import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { gtaoReviewPolicy } from '../../src/rendering/gtao-review-policy.ts';
@@ -97,6 +98,15 @@ async function run() {
       releases.push(() => { scene.remove(overlay); transparent.dispose(); });
       const transparentMask = await draw('ao-transparent-mask', mask);
       const transparentLit = await draw('ao-transparent-lit', pipeline);
+      // Exercise the playable HDR scheduling path with the same transparent
+      // overlay, rather than compositing an opaque-only colour pass.
+      const frame = gtaoFrame(renderer, scene, camera, { ...policy, strength: 0 });
+      releases.push(() => { frame.dispose(); frame.dispose(); });
+      const main = { render: () => frame.draw(target) };
+      const mainOff = await draw('ao-main-off', main);
+      frame.amount.value = policy.strength;
+      const mainOn = await draw('ao-main-on', main);
+      const frameDiagnostics = frame.diagnostics;
       scene.remove(overlay);
       sky.intensity = 0;
       amount.value = 0;
@@ -111,6 +121,7 @@ async function run() {
         bypass: compare(plain.pixels, off.pixels), indirect: compare(off.pixels, on.pixels),
         direct: compare(directOff.pixels, directOn.pixels), mask: { min, max },
         transparentMask: compare(aoMap.pixels, transparentMask.pixels), transparentLit: compare(on.pixels, transparentLit.pixels),
+        main: compare(mainOff.pixels, mainOn.pixels), frameDiagnostics,
         cpuSubmissionMs: { bypass: plain.cpuSubmissionMs, enabled: on.cpuSubmissionMs },
         gpuTime: 'not measured', errors };
     } finally {

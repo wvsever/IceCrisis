@@ -2,6 +2,8 @@ import { ColorManagement, HalfFloatType, NoToneMapping, Vector2, type Camera, ty
 import { GPUTimer, MeshBasicNodeMaterial, QuadMesh, RenderTarget, type Node, type WebGPURenderer } from 'three/webgpu';
 import { Fn, If, luminance, max, min, renderOutput, screenCoordinate, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { Glare } from './glare';
+import { gtaoFrame } from '../../../../../arctic-engine/picture/gtao-frame.ts';
+import type { OpaqueGtaoSettings } from '../../../../../arctic-engine/picture/opaque-gtao.ts';
 import type { WebGPUGraphics } from './webgpu-graphics';
 import type { NodeStats } from './node-stats';
 import { ResolutionTiming } from './resolution-timing';
@@ -64,7 +66,21 @@ export class NodePresentation {
   get completedFrames() { return this.presented; }
   stage: 'idle' | 'compile' | 'scene' | 'present' | 'presented' = 'idle';
 
-  constructor(private readonly graphics: WebGPUGraphics) { this.accounting.configured(this.target.width, this.target.height); }
+  private ao?: { scene: Scene; camera: Camera; frame: ReturnType<typeof gtaoFrame> };
+  get gtaoDiagnostics() { return this.ao?.frame.diagnostics ?? null; }
+
+  constructor(private readonly graphics: WebGPUGraphics, private readonly gtao?: OpaqueGtaoSettings | null) {
+    this.accounting.configured(this.target.width, this.target.height);
+  }
+
+  private drawMain(renderer: WebGPURenderer, scene: Scene, camera: Camera) {
+    if (!this.gtao) { renderer.render(scene, camera); return; }
+    if (this.ao?.scene !== scene || this.ao.camera !== camera) {
+      this.ao?.frame.dispose();
+      this.ao = { scene, camera, frame: gtaoFrame(renderer, scene, camera, this.gtao) };
+    }
+    this.ao.frame.draw(this.target);
+  }
 
   /** Returns the size of the picture of the scene. */
   resize(share = 1) {
@@ -144,7 +160,7 @@ export class NodePresentation {
         timed(timer, times, () => mirror.draw(), 'mirror', timing, () => this.live());
         stats?.drew('mirror');
       }
-      timed(timer, times, () => renderer.render(scene, camera), 'scene', timing, () => this.live());
+      timed(timer, times, () => this.drawMain(renderer, scene, camera), 'scene', timing, () => this.live());
       startup?.mark('sceneSubmission', performance.now());
       timed(timer, times, () => this.glare.draw(renderer), 'glare', timing, () => this.live());
       if (first) await device.queue.onSubmittedWorkDone();
@@ -222,6 +238,8 @@ export class NodePresentation {
     this.graphics.nodes.setRenderTarget(null);
     this.material.dispose();
     this.glare.dispose();
+    this.ao?.frame.dispose();
+    this.ao = undefined;
     try { this.target.dispose(); } finally { this.accounting.release(); }
     // QuadMesh uses Three's shared fullscreen geometry. Do not dispose it.
   }
