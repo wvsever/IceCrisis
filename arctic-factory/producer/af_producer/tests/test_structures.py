@@ -103,6 +103,40 @@ class SpruceTest(unittest.TestCase):
 
 
 class OfficeTest(unittest.TestCase):
+    def test_arch_glazing_recess_and_opening(self):
+        from af_producer.structures import landmark
+        u, y, r, tall = landmark.ARCHES[0]
+        for detail in (0, 1, 2):
+            with self.subTest(detail=detail):
+                k = Kit(11, detail, "office-arch")
+                landmark._arch(k, u, y, r, tall, "test")
+                glass = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["glass"]])
+                expected = -landmark.ARCH_DEPTH if detail < 2 else .004
+                self.assertTrue(np.allclose(glass[:, 2], expected))
+                self.assertTrue(np.all(np.isfinite(glass)))
+                self.assertAlmostEqual(float(glass[:, 0].min()), u - r, places=5)
+                self.assertAlmostEqual(float(glass[:, 0].max()), u + r, places=5)
+                self.assertAlmostEqual(float(glass[:, 1].max()), y + tall + r, places=5)
+                if detail < 2:
+                    brick = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["brick"]])
+                    self.assertAlmostEqual(float(brick[:, 2].min()), -landmark.ARCH_DEPTH, places=5)
+                    self.assertAlmostEqual(float(brick[:, 2].max()), 0.0, places=5)
+
+    def test_street_wall_does_not_cover_arch_openings(self):
+        from af_producer.structures import landmark
+        for detail in (0, 1):
+            k = Kit(11, detail, "office")
+            landmark.office(k)
+            for c in (c for c in k.chunks if c[4][0] == INDEX["brick"]):
+                middle = c[0][c[6]].mean(axis=1)
+                wall = middle[np.abs(middle[:, 2] - landmark.BACK) < 1e-5]
+                for u, y, r, tall in landmark.ARCHES:
+                    inner = ((np.abs(wall[:, 0] - u) < r * .98)
+                             & (wall[:, 1] > y + .02)
+                             & (wall[:, 1] < y + tall + np.sqrt(
+                                 np.maximum(0, (r * .98) ** 2 - (wall[:, 0] - u) ** 2))))
+                    self.assertFalse(np.any(inner), "solid brick overlaps recessed glazing")
+
     def test_vertical_louvers_fit_window_opening(self):
         from af_producer.structures import landmark
         k = Kit(11, 0, "office-blinds")
