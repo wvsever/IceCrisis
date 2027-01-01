@@ -1,6 +1,6 @@
 import { Color, Mesh, type BufferGeometry, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import { uniform } from 'three/tsl';
+import { GameSky, hasOpenSky } from './game-sky';
 import { NightIllumination } from './night-illumination';
 import { TRACK_SIZE } from './compute-bytes';
 import { atmosphereTime } from './atmosphere-time';
@@ -35,9 +35,9 @@ export class NodeEnvironment {
   get oceanDiagnostics() { return this.oceanSelection; }
   private readonly reflection: OceanReflection | null = null;
   private readonly reflectionScene?: NodeReflectionScene;
-  private readonly skyTime = uniform(0);
   private readonly nightIllumination?: NightIllumination;
-  readonly sky;
+  readonly sky: Mesh;
+  private readonly engineSky?: GameSky;
   private readonly sun;
   private readonly tracking;
   private readonly contact;
@@ -52,7 +52,7 @@ export class NodeEnvironment {
     quality: Quality, private readonly profile: LightProfile = DAYLIGHT,
     floeModels?: readonly FloeModel[],
     /** Water of the game, instead of the plain waves. It is moved and disposed here, its mirror image and floes are up to the caller. */
-    private readonly ocean?: NodeOcean,
+    ocean?: NodeOcean,
     /** For tracks in the snow; without it the snow stays untrodden. */
     compute?: NativeCompute,
   ) {
@@ -77,14 +77,23 @@ export class NodeEnvironment {
         this.water.mesh.frustumCulled = false;
         this.releases.push(() => { this.water.mesh.removeFromParent(); material.dispose(); });
       }
-      this.sky = createNodeSky(quality.cloudDetail, profile, true, undefined, this.skyTime);
+      // Below the horizon the sky has one colour. The picture starts with it, so that nothing has to be drawn there before the water.
+      if (hasOpenSky(profile)) {
+        const sky = this.engineSky = new GameSky(renderer, profile, skyAboveWater());
+        this.sky = sky.mesh;
+        this.releases.push(() => sky.dispose());
+      } else {
+        const sky = this.sky = createNodeSky(quality.cloudDetail, profile);
+        sky.geometry.dispose();
+        sky.geometry = skyAboveWater();
+        this.releases.push(() => { sky.removeFromParent(); sky.geometry.dispose(); sky.material.dispose(); });
+      }
       if (profile.night) {
         const night = new NightIllumination(profile.night);
         this.nightIllumination = night;
         scene.add(night.group);
         this.releases.push(() => night.dispose());
       }
-      this.releases.push(() => { this.sky.removeFromParent(); this.sky.geometry.dispose(); this.sky.material.dispose(); });
       const environment = createNodeSkyLight(renderer, quality.cloudDetail, profile);
       const oldEnvironment = scene.environment;
       scene.environment = environment.texture;
@@ -92,9 +101,6 @@ export class NodeEnvironment {
         if (scene.environment === environment.texture) scene.environment = oldEnvironment;
         environment.dispose();
       });
-      // Below the horizon the sky has one colour. The picture starts with it, so that nothing has to be drawn there before the water.
-      this.sky.geometry.dispose();
-      this.sky.geometry = skyAboveWater();
       const oldClear = renderer.getClearColor(new Color()), oldAlpha = renderer.getClearAlpha();
       renderer.setClearColor(colourBelowSky(profile), 1);
       this.releases.push(() => renderer.setClearColor(oldClear, oldAlpha));
@@ -138,11 +144,9 @@ export class NodeEnvironment {
       this.water.setSubmergedIce?.(this.oceanSelection.section);
     }
     this.sky.position.copy(camera.position);
-    if (this.profile.night) {
-      this.skyTime.value = atmosphereTime(time, reducedMotion);
-      this.ocean?.moveAurora(this.skyTime.value);
-      this.nightIllumination?.update(this.skyTime.value, camera);
-    }
+    const still = atmosphereTime(time, reducedMotion);
+    this.engineSky?.update(still);
+    this.nightIllumination?.update(still, camera);
     this.tracking.follow(anchor, this.profile.sun.direction);
     this.sun.shadow.needsUpdate = true;
     this.contact.update(this.bear, supportTop, higher, over);

@@ -220,7 +220,7 @@ export class SceneView {
     ]);
     this.contact = new Contact(this.bear);
     this.nodeWater = surface(...quality.ocean, 1100);
-    this.nodeOcean = new parts.NodeOcean(course, quality, this.nodeWater, profile, this.nodeCompute);
+    this.nodeOcean = new parts.NodeOcean(course, quality, this.nodeWater, profile, this.nodeCompute, parts.northernLights(graphics.nodes, profile));
     this.nodeEnvironment = new parts.NodeEnvironment(this.scene, graphics.nodes, this.nodeWater, this.floes,
       this.bear, course.seed, quality, profile, undefined, this.nodeOcean, this.nodeCompute);
     if (profile.night) parts.moonlitFishNodes(this.fish, this.nodeOcean.floes, profile.night.shimmer);

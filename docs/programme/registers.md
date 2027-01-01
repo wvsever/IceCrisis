@@ -28,8 +28,8 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 | `tsl` | own | engine | own, noise from engine | engine | engine |
 | `water` | engine's live water and mirror camera, own surface | engine, own material | own | engine | engine |
 | `ice`, `land` | own | engine and own | own | common and engine | common and engine |
-| `sky`, `light` | own | engine and own | own | common and engine | common and engine |
-| `creatures` | own | own | movement from engine, own coat | common and Arctic Leap | common and Arctic Leap |
+| `sky`, `light` | engine's sky and sun shadow; own light on things, own grey sky | engine and own | own | common and engine | common and engine |
+| `creatures` | engine's coat and movement | own | movement from engine, own coat | common and Arctic Leap | common and Arctic Leap |
 | `net`, `server` | none | engine, own messages | none | engine | engine |
 | `core`, `sim` | own | own | own | engine | engine |
 | `audio`, `input` | own | own | own | common | common |
