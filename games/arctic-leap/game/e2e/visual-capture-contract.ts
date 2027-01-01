@@ -21,6 +21,7 @@ export interface CaptureSettings {
   diagnosticEnvironment?: DiagnosticEnvironment;
   diagnosticCameraBatch?: true;
   diagnosticCameraSequence?: true;
+  diagnosticPreviewBatch?: true;
   viewport: { width: number; height: number };
   dpr: number;
   model: { stage: 'legacy-approved' | 'DEV' | 'TST'; revision: string; sha256: string; selectionCommit?: string };
@@ -52,7 +53,8 @@ export function validateCapturePlan(settings: CaptureSettings, cases: readonly C
       width * height * dpr * dpr > 3840 * 2160)
     throw new Error('Invalid or unsupported capture viewport/DPR');
   if (settings.diagnosticView !== undefined && !isDiagnosticView(settings.diagnosticView)) throw Error('Invalid diagnostic view');
-  diagnosticPresentation(settings.diagnosticView, settings.diagnosticLight, settings.diagnosticSurface, settings.backend, settings.diagnosticPose, settings.diagnosticEnvironment, settings.diagnosticCameraBatch, settings.diagnosticCameraSequence);
+  diagnosticPresentation(settings.diagnosticView, settings.diagnosticLight, settings.diagnosticSurface, settings.backend, settings.diagnosticPose, settings.diagnosticEnvironment, settings.diagnosticCameraBatch, settings.diagnosticCameraSequence, settings.diagnosticPreviewBatch);
+  if (settings.diagnosticPreviewBatch && (settings.light !== 'daylight' || settings.camera !== 'steady')) throw Error('Preview batching requires daylight steady capture');
   if (settings.diagnosticView && cases.some(item => item.hud)) throw Error('Diagnostic captures must be HUD-free');
   if (!cases.length || cases.length > 64) throw new Error('Invalid capture case count');
   const ids = new Set<string>();
@@ -60,13 +62,16 @@ export function validateCapturePlan(settings: CaptureSettings, cases: readonly C
     if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(item.id) || ids.has(item.id) ||
         !Number.isInteger(item.tick) || item.tick < 0 || item.tick > MAX_REPLAY_TICKS ||
         typeof item.hud !== 'boolean') throw new Error('Invalid or duplicate capture case: ' + item.id);
-    if (settings.diagnosticCameraBatch ? (!settings.diagnosticCameraSequence && item.tick !== 0) || !isDiagnosticView(item.diagnosticView) : item.diagnosticView !== undefined)
+    if (settings.diagnosticPreviewBatch ? (item.tick !== 0 || !['left', 'face'].includes(item.diagnosticView ?? '')) :
+        settings.diagnosticCameraBatch ? (!settings.diagnosticCameraSequence && item.tick !== 0) || !isDiagnosticView(item.diagnosticView) : item.diagnosticView !== undefined)
       throw Error('Per-case camera requires explicit spawn-only camera batch or checkpoint sequence');
     ids.add(item.id);
   }
   const ordered = [...cases].sort((a, b) => a.tick - b.tick || (a.id < b.id ? -1 : 1));
   if (settings.diagnosticCameraBatch && (ordered[0]!.diagnosticView !== settings.diagnosticView || ordered.length > 16))
     throw Error('Camera batch requires matching first view and at most 16 cases');
+  if (settings.diagnosticPreviewBatch && (ordered[0]!.diagnosticView !== settings.diagnosticView || ordered.length > 3))
+    throw Error('Preview batch requires matching first view and at most three cases');
   if (settings.diagnosticCameraSequence && ordered.at(-1)!.tick > 240)
     throw Error('Camera sequence exceeds 240-tick qualification budget');
   return ordered;
