@@ -285,6 +285,10 @@ def _arch(k, u, y, r, tall, key):
     z = -depth + .035
     frame_tint = (.82, .825, .815)
     ring = lambda radius, at: np.array(_arch_outline(u, y, radius, tall, n, at))
+    # Close the narrow gap between the masonry reveal and the frame at
+    # the glazing plane, so no background can show through the joint.
+    k.grid(np.stack([ring(outer, -depth), ring(r + .065, -depth)]),
+           "moulded", DARK, .02, close=True)
     with k.using(snow=0.0):
         k.grid(np.stack([ring(r + .065, z - .012), ring(r + .065, z),
                          ring(r, z), ring(r, -depth)]),
