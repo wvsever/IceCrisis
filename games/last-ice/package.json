@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:development": "tsc --noEmit && vite build --mode development-content",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

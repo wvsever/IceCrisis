@@ -287,14 +287,19 @@ def tint(p):
 
 
 def tresses(p, f):
-    """Long locks along the hair, about a centimetre wide: 1 on the back of a lock, 0 in the parting between two."""
-    total = weight = 0
-    for i in range(-8, 9):
-        share = 1 - abs(i) / 10
-        x = p + f * i * .0065
-        total = total + share * (noise(x @ TILT * 104, 61) + .75 * noise(x @ TILT.T * 197, 62))
+    """Locks along the hair, some millimetres wide and a few centimetres long: 1 on the back of a lock, 0 in the parting between two.
+
+    Broad, long locks everywhere made the coat look combed when wet. The broad ones now open only in places; the fine ones are everywhere.
+    """
+    fine = broad = weight = 0
+    for i in range(-6, 7):
+        share = 1 - abs(i) / 8
+        x = p + f * i * .0042
+        fine = fine + share * (noise(x @ TILT * 190, 61) + .6 * noise(x @ TILT.T * 330, 62))
+        broad = broad + share * noise(x @ TILT.T * 84, 63)
         weight += share
-    return smoothstep(-.42, .34, total / weight)
+    opened = smoothstep(-.10, .45, fbm(p * 11, 2, 64))
+    return np.minimum(.30 + .70 * smoothstep(-.50, .30, fine / weight), 1 - .75 * opened * smoothstep(.02, -.42, broad / weight))
 
 
 def coat(p, n, kind):
@@ -334,7 +339,7 @@ def coat(p, n, kind):
     distance = nostril(q)
     moisture = smoothstep(.0001, .0012, distance) * smoothstep(.0045, .0018, distance)
     grain_peak = np.clip(pebble, 0, 1)
-    color = mix(color, np.array([.155, .142, .139]) * ((1 + .25 * pebble + .18 * blotch) * (1 - .94 * smoothstep(.0010, -.0002, distance)))[:, None], m)
+    color = mix(color, np.array([.118, .108, .106]) * ((1 + .25 * pebble + .18 * blotch) * (1 - .94 * smoothstep(.0010, -.0002, distance)))[:, None], m)
     nose_roughness = .62 - .12 * grain_peak - .19 * moisture
     nose_relief = .00016 * pebble * (1 - .45 * moisture)
     rough, relief = np.where(m, nose_roughness, rough), np.where(m, nose_relief, relief)

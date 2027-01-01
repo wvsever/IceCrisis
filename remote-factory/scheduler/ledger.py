@@ -33,6 +33,10 @@ class Blocked(RuntimeError):
     pass
 
 
+class CapacityBlocked(Blocked):
+    """Existing active reservations prevent dispatch; collection may free room."""
+
+
 def stamp(now):
     if now.tzinfo is None:
         raise ValueError("UTC-aware clock required")
@@ -197,7 +201,7 @@ class Scheduler:
         if (len(active) >= p["globalActive"]
                 or sum(r["response"]["operation"] == response["operation"] for r, _ in active) >= p["operationActive"]
                 or sum(component(r["response"]["operation"]) == component(response["operation"]) for r, _ in active) >= p["gameActive"]):
-            raise Blocked("concurrency capacity exhausted")
+            raise CapacityBlocked("concurrency capacity exhausted")
         # Minutes count for a day, bytes until GitHub has deleted the artifacts.
         # An unresolved intent keeps its whole reservation.
         budget = p["budget"][response["operation"]]

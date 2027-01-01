@@ -131,6 +131,8 @@ class Library:
         entry = spec["maps"][key]
         image = self.image(spec["asset"], spec["folder"] + entry["path"], key == "baseColor")
         settings = {"projection": "BOX", "projection_blend": 0.3} if box else {}
+        if key == "height":
+            settings["interpolation"] = "Cubic"                 # linear steps would show as facets close by
         return n.new("ShaderNodeTexImage", (vector,), image=image, **settings)
 
     def tiled(self, n, name, key, scale=1.0, offset=0.0):
@@ -140,6 +142,12 @@ class Library:
     def relief(self, n, name, scale=1.0, offset=0.0):
         """Height in metres of a tile set drawn at `scale` times its size; slopes stay the same."""
         return n.mul(self.tiled(n, name, "height", scale, offset), self.specs[name]["maps"]["height"]["heightMetres"] * scale)
+
+    def grain(self, n, name, share, scale=0.19, offset=0.35):
+        """Brightness about 1 of a tile set drawn smaller, for what one texel spans close by."""
+        mean = sum(w * v for w, v in zip((0.2126, 0.7152, 0.0722), self.specs[name]["measured"]["albedoMeanLinear"]))
+        shade = n.new("ShaderNodeRGBToBW", (self.tiled(n, name, "baseColor", scale, offset),))
+        return n.blend(share, 1.0, n.mul(shade, 1 / mean))
 
     def material(self, name, build):
         if name not in self.made:
@@ -174,12 +182,13 @@ class Library:
     def snow_look(self, n):
         """Colour, roughness and height of wind-packed snow."""
         colour = n.tint(self.tiled(n, "af-snow", "baseColor"), n.mix(n.noise(29), rgba((0.95, 0.965, 0.985)), rgba((1, 1, 0.99))))
-        height = n.add(self.relief(n, "af-snow"), n.add(self.relief(n, "af-snow", 3.7, 0.4), n.mul(n.noise(9, 4, stretch=(0.5, 1.4, 1)), 0.22)))
+        colour = n.grey(self.grain(n, "af-snow", 0.8), colour)
+        height = n.add(n.add(self.relief(n, "af-snow"), self.relief(n, "af-snow", 0.19, 0.35)), n.add(self.relief(n, "af-snow", 3.7, 0.4), n.mul(n.noise(9, 4, stretch=(0.5, 1.4, 1)), 0.22)))
         return colour, 0.82, height
 
     def rock(self, n, placed):
         name = "af-rock"
-        tone = self.tiled(n, name, "baseColor")
+        tone = n.grey(self.grain(n, name, 0.8, 0.21, 0.2), self.tiled(n, name, "baseColor"))
         for scale, share in ((5.3, 0.75), (23, 0.6)):           # enlarged octaves only darken and lighten
             shade = n.new("ShaderNodeRGBToBW", (self.tiled(n, name, "baseColor", scale, 0.3),))
             tone = n.grey(n.blend(share, 1.0, n.mul(shade, 1 / 0.173)), tone)
@@ -191,7 +200,7 @@ class Library:
         tide = n.add(height, n.mul(n.add(n.noise(6), -0.5), 1.8))
         weed = n.ramp(tide, 1.25, 0.7)
         dark = n.mix(n.mul(weed, 0.85), dark, rgba((0.032, 0.033, 0.026)))
-        relief = n.add(n.add(self.relief(n, name), self.relief(n, name, 0.21, 0.2)), n.add(self.relief(n, name, 5.3, 0.3), n.mul(self.relief(n, name, 23, 0.6), 0.6)))
+        relief = n.add(n.add(self.relief(n, name), n.add(self.relief(n, name, 0.21, 0.2), self.relief(n, name, 0.045, 0.5))), n.add(self.relief(n, name, 5.3, 0.3), n.mul(self.relief(n, name, 23, 0.6), 0.6)))
         snow, rough, pack = self.snow_look(n)
         ragged = n.add(n.mul(n.add(n.noise(47, 5), -0.5), 0.7), n.mul(n.add(n.noise(4, 5, 0.65), -0.5), 0.55))
         if self.snow_map and not placed:
@@ -203,9 +212,14 @@ class Library:
             lie = n.mul(n.add(n.upward(), -0.5), 0.5)
         else:
             field, lie = n.split(n.attribute("AFMASK")[0])[0], n.mul(n.add(n.upward(), -0.6), 0.6)
-        cover = n.ramp(n.add(n.add(n.mul(n.add(field, -0.5), 1.5), ragged), lie), -0.05, 0.05)
-        cover = n.mul(cover, n.ramp(tide, 1.2, 2.4))
-        bump = bumped(n, n.blend(cover, relief, n.add(pack, 0.12)))
+        # Where it thins out, snow stays in the hollows of the rock and the knobs come through, with an edge of a few centimetres.
+        level = self.specs[name]["measured"]["heightMeanMetres"] / self.specs[name]["maps"]["height"]["heightMetres"]
+        hollow = n.add(n.mul(n.add(self.tiled(n, name, "height"), -level), -0.5), n.mul(n.add(self.tiled(n, name, "height", 5.3, 0.3), -level), -0.45))
+        fringe = n.mul(n.add(self.tiled(n, name, "height", 0.21, 0.2), -level), -0.16)
+        lies = n.add(n.add(n.add(n.mul(n.add(field, -0.5), 1.5), ragged), lie), n.add(hollow, fringe))
+        lies = n.add(lies, n.mul(n.ramp(tide, 2.6, 1.0), -2.0))                          # the sea washes it off
+        cover = n.ramp(lies, -0.015, 0.03)
+        bump = bumped(n, n.blend(n.ramp(lies, -0.015, 0.12), relief, n.add(pack, 0.12)))
         wet = n.ramp(tide, 1.6, 0.4)
         return principled(n, n.mix(cover, dark, snow), n.blend(cover, n.blend(wet, 0.86, 0.3), rough), bump), None
 
@@ -227,7 +241,8 @@ class Library:
         slush = n.mul(n.ramp(blue, 0.25, 0.7), n.ramp(n.upward(), 0.8, 0.95))
         cover = n.ramp(n.add(n.add(red, -0.42), n.add(ragged, n.mul(wall, -0.5))), -0.08, 0.08)
         cover = n.mul(n.mul(cover, n.math("SUBTRACT", 1.0, slush)), n.math("SUBTRACT", 1.0, soaked))
-        height = n.add(self.relief(n, "af-sea-ice"), n.add(n.mul(n.mul(layers, wall), 0.05), n.mul(chipped(n, 0.9), 0.06)))
+        bare = n.grey(self.grain(n, "af-sea-ice", 0.7), bare)
+        height = n.add(n.add(self.relief(n, "af-sea-ice"), self.relief(n, "af-sea-ice", 0.19, 0.35)), n.add(n.mul(n.mul(layers, wall), 0.05), n.mul(chipped(n, 0.9), 0.06)))
         bump = bumped(n, n.blend(cover, height, n.add(pack, 0.05)))
         return principled(n, n.mix(cover, bare, snow), n.blend(cover, n.blend(soaked, 0.42, 0.12), rough), bump, ior=1.31, subsurface=(0.3, (0.05, 0.14, 0.2))), None
 
@@ -247,7 +262,8 @@ class Library:
         cover = n.mul(n.ramp(n.add(n.add(red, -0.5), ragged), -0.05, 0.05), n.ramp(n.upward(), 0.3, 0.55))
         cover = n.mul(cover, n.math("SUBTRACT", 1.0, debris))
         flakes = n.add(n.mul(chipped(n, 7.0), 0.55), n.mul(chipped(n, 2.1, 3.0), 0.14))
-        height = n.add(self.relief(n, "af-glacial-ice"), n.add(flakes, self.relief(n, "af-glacial-ice", 2.7, 0.2)))
+        ice = n.grey(self.grain(n, "af-glacial-ice", 0.7), ice)
+        height = n.add(n.add(self.relief(n, "af-glacial-ice"), self.relief(n, "af-glacial-ice", 0.19, 0.35)), n.add(flakes, self.relief(n, "af-glacial-ice", 2.7, 0.2)))
         bump = bumped(n, n.blend(cover, height, n.add(pack, 0.15)))
         return principled(n, n.mix(cover, ice, snow), n.blend(cover, n.blend(debris, 0.34, 0.9), rough), bump, ior=1.31), None
 

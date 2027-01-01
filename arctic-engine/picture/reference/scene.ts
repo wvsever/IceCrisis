@@ -1,10 +1,10 @@
 import { Mesh, Vector3, type Material, type Object3D } from 'three';
-import type { RGB, ReferenceTriangle } from './bvh.ts';
+import type { RGB, ReferenceMaterial, ReferenceTriangle } from './bvh.ts';
 
-export interface ReferenceSurface { albedo: RGB; emission: RGB }
+export interface ReferenceSurface extends ReferenceMaterial { albedo: RGB; emission: RGB }
 export type ResolveReferenceSurface = (mesh: Mesh, material: Material) => ReferenceSurface;
 /** Snapshot already-loaded visible static Three meshes, including factory meshes.
- * The caller resolves the real material recipe to an explicit diffuse approximation.
+ * The caller resolves the real material recipe to an explicit opaque material approximation.
  * Unsupported geometry fails rather than silently pretending to be photographic truth. */
 export function snapshotReferenceScene(root: Object3D, resolve: ResolveReferenceSurface,
   maxTriangles=100_000): ReferenceTriangle[] {

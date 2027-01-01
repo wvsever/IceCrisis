@@ -1,7 +1,7 @@
 /** Lets the graphics card work out every function of tsl/ at many points, next to plain numbers. Opened by browser.mjs. */
-import { Color, DataTexture, FloatType, Matrix3, Matrix4, NearestFilter, NoBlending, RenderTarget, RGBAFormat, Vector2, Vector3, Vector4 } from 'three';
+import { Color, DataTexture, FloatType, Matrix3, Matrix4, NearestFilter, NoBlending, PerspectiveCamera, RenderTarget, RGBAFormat, Vector2, Vector3, Vector4, WebGPUCoordinateSystem } from 'three';
 import { NodeMaterial, QuadMesh, StorageBufferAttribute, WebGPURenderer, type Node } from 'three/webgpu';
-import { float, Fn, instanceIndex, ivec2, screenCoordinate, storage, textureLoad, vec3, vec4 } from 'three/tsl';
+import { float, Fn, instanceIndex, ivec2, screenCoordinate, storage, textureLoad, uniform, vec3, vec4 } from 'three/tsl';
 import { brightness, developed, exposed, filmCurve, filmCurveBack, lightBehind } from '../../tsl/film.ts';
 import { filmFinish, linearFinish, skyShareOf } from '../../tsl/finish.ts';
 import { airAt, airBetween, forwardScatter, hidden, horizonLight, miePhase, rayleighPhase, skyScatter, throughAir } from '../../tsl/haze.ts';
@@ -12,7 +12,9 @@ import { shared, sharedList } from '../../tsl/uniforms.ts';
 import { makeSea, seaAt } from '../../sim/sea.ts';
 import { LongWaves } from '../../water/long-waves.ts';
 import { trainsAt } from '../../water/wave-trains.ts';
+import { screenReflection } from '../../picture/screen-reflection.ts';
 import * as P from './plain.ts';
+import { compareReference } from './reference.ts';
 
 const SIZE = 32;
 type Vec4 = Node<'vec4'>; type Row = [number, number, number, number];
@@ -30,7 +32,25 @@ const swellOf = (x: number, z: number) => { const h = (a: number, b: number) => 
 /** The waves that carry boats: those of the rules, and those that are drawn. A sine on the card is only good to about 0.0005, so they may be a millimetre apart. */
 const SEA = makeSea([{ long: 38, high: 0.9, way: 0.5 }, { long: 23, high: 0.4, way: 0.9 }, { long: 14, high: 0.2, way: -0.1 }]);
 
+// A ray against an analytic depth field; no beauty-pass colours or real
+// geometry are needed to distinguish a crossing from a miss.
+const reflectionCamera = new PerspectiveCamera(90, 1, 0.1, 100);
+reflectionCamera.coordinateSystem = WebGPUCoordinateSystem;
+reflectionCamera.updateProjectionMatrix();
+const reflectionProjection = uniform(reflectionCamera.projectionMatrix);
+const SSR = { distance: 4, bias: 0.1, thickness: 0.04, steps: 32 };
+const reflectionCase = (v: Vec4) => Fn(() => screenReflection(
+  vec3(0, 0, -2), vec3(0.6, 0, -0.8), v.x, reflectionProjection,
+  () => v.y.lessThan(0.5).select(float(3.97), float(0)), SSR,
+))() as unknown as Vec4;
+
 const CASES: Case[] = [
+  { name: 'screenReflection hit, sky miss and roughness', node: reflectionCase, plain: (v) => {
+    if (v[0] >= 0.8 || v[1] >= 0.5) return [0, 0, 0, 0];
+    const travel = (3.97 - 2) / 0.8;
+    const t = Math.max(0, Math.min(1, (v[0] - 0.35) / 0.45));
+    return [0.5 + 0.5 * 0.6 * travel / 3.97, 0.5, travel, 1 - t * t * (3 - 2 * t)];
+  }, off: 0.01 },
   { name: 'trainsAt', node: (v) => three(trainsAt(SEA, float(61.3))(v.xy.mul(200).sub(100))), plain: (v) => { const w = seaAt(SEA, 61.3, v[0] * 200 - 100, v[1] * 200 - 100); return [w.h, w.sx, w.sz]; }, off: 1e-3 },
   { name: 'LongWaves', node: (v) => three(SWELL.at(v.xy.mul(80).sub(40))), plain: (v) => swellOf(v[0] * 80 - 40, v[1] * 80 - 40), off: 1e-4 },
   { name: 'fresnelSchlick', node: (v) => one(fresnelSchlick(v.x.mul(1.4).sub(0.2), v.y.mul(0.2))), plain: (v) => [P.fresnel(v[0] * 1.4 - 0.2, v[1] * 0.2)] },
@@ -103,7 +123,8 @@ async function compare(webgl2: boolean) {
     if (!webgl2) { renderer.compute(count1); steps.push([...new Float32Array(await renderer.getArrayBufferAsync(cells)).slice(0, 2)]); wanted.push([k, k * 10]); }
   }
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
+  const reference = webgl2 ? [] : await compareReference(renderer);
   target.dispose(); points.dispose(); renderer.dispose();
-  return { backend, results, steps, wanted };
+  return { backend, results, steps, wanted, reference };
 }
 (window as unknown as { compare: typeof compare }).compare = compare;

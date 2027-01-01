@@ -12,7 +12,6 @@ import { SIZES, SPOTS, type Spot, type Thing } from './harbour-plan.ts';
 import { isHouse, settlement, type Kind, type Plot } from '../../../../arctic-engine/built/houses.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { bar, joined, Kit, ring, rod, rope, Yard } from '../../../../arctic-engine/built/kit.ts';
-import { mountains } from '../../../../arctic-engine/land/mountain.ts';
 import { bedded, rockSurface, seated, skerry } from '../../../../arctic-engine/land/rocks.ts';
 import { SLOPES } from './slopes.ts';
 import { bent, bollard, gantry, quay } from './quays.ts';
@@ -43,7 +42,7 @@ export const HARBOUR_SETTING: Setting = {
   isTaken: (x, z) => Math.hypot(x - LIGHT.x, z - LIGHT.z) < 16 || ROOM.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < p.r2),
   isBuilt: (x, z) => nearest(x, z).far < 46,
   async load() { objects ??= await openObjects(SLOPES); },
-  async build({ noise, height, banner }) {
+  async build({ noise, height, banner, mountains }) {
     const root = new Group(), show = (g: BufferGeometry, m: Material, shadow = true) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = shadow; root.add(o); return o; };
     const many = (g: BufferGeometry, m: Material, at: readonly Matrix4[]) => { const o = new InstancedMesh(g, m, at.length); at.forEach((p, n) => o.setMatrixAt(n, p)); o.castShadow = o.receiveShadow = true; root.add(o); };
     const up = new Vector3(0, 1, 0), stood = (x: number, y: number, z: number, turn: number, w = 1, h = w, d = w) => new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(up, turn), new Vector3(w, h, d));

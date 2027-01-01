@@ -19,6 +19,10 @@ def build(asset, folder):
     if asset == "polar-bear-cub":
         import bear
         make = bear.build
+    elif asset == "polar-bear-young":
+        import bear
+        def make():
+            return bear.build(young=True)
     elif asset == "arctic-fish":
         import fish
         make = fish.build

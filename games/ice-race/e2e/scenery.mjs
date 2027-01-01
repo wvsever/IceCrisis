@@ -28,7 +28,7 @@ try {
   await page.addInitScript(() => { const real = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => real(() => f(0)); });
   await witness(page); listen(page, p => issues.push(p));
   page.on('requestfailed', r => issues.push('request failed: ' + r.url() + ' ' + r.failure()?.errorText));
-  await page.goto(server.url + '/?capture=1&course=' + course + '&backend=' + backend, { timeout: 120_000 });
+  await page.goto(server.url + '/?capture=1&course=' + course + '&backend=' + backend + (gpu ? '' : '&far=1024'), { timeout: 120_000 });
   // In software on a shared machine, building a landscape for WebGL 2 took up to 200 seconds.
   await page.waitForFunction(() => window.iceRaceCapture?.ready, null, { timeout: 420_000 });
   manifest.browser = browser.version();
