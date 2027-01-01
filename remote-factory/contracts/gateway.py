@@ -151,6 +151,7 @@ class Gateway:
         self.policy = policy_of(REGISTRY)
         self.log = []
         self.woken = False
+        self.wake_run_id = None  # optional, untrusted polling hint; never a source of authority
 
     def say(self, text):
         self.log.append(text)
@@ -293,8 +294,11 @@ class Gateway:
             record = state["records"][key]
             attempt = record["attempts"][-1]
         run = self.github.attempt(attempt["runId"])
-        for _ in range(3):  # the last job of a run wakes the gateway, just before the run ends
-            if not self.woken or run["status"] == "completed":
+        # Only the notifying run may need to finish its final wake job. Legacy
+        # unlabelled dispatches keep the bounded polling fallback.
+        poll = self.woken and (self.wake_run_id is None or self.wake_run_id == str(attempt["runId"]))
+        for _ in range(3):
+            if not poll or run["status"] == "completed":
                 break
             self.sleep(10)
             run = self.github.attempt(attempt["runId"])
@@ -349,6 +353,8 @@ def run_gateway(gateway, event_name, event, event_sha):
             return False
     else:
         gateway.woken = event_name == "workflow_dispatch"
+        hint = (event.get("inputs") or {}).get("wake_run_id") if gateway.woken else None
+        gateway.wake_run_id = hint if isinstance(hint, str) and re.fullmatch(r"[1-9][0-9]{0,19}", hint) else None
         gateway.store.initialise()
         good = gateway.collect()
     gateway.start_waiting()
