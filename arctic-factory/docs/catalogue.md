@@ -36,6 +36,8 @@ IDs in use beyond the first of a category. AF-LANDMARK-001 stays reserved for a 
 | AF-01 | Review islet for single objects | AF-TERRAIN-002 |
 | AF-11 | Structure surfaces: painted wood, steel, concrete, roofing | AF-MATERIAL-002 |
 | AF-13 | Fjord settlement with harbour, ships and platform | AF-LANDSCAPE-002 |
+| AF-13 | Glacier bay for Last Bear Standing | AF-LANDSCAPE-004 |
+| AF-13 | Way home for Arctic Rescue | AF-LANDSCAPE-005 |
 | AF-13 | Object review scene, generated on demand | AF-LANDSCAPE-003 |
 
 Reserved for the [games on foot](../../docs/programme/photographic-visuals.md); planned, nothing exists yet.
@@ -46,8 +48,6 @@ Reserved for the [games on foot](../../docs/programme/photographic-visuals.md); 
 | AF-08 | Rocky shore with snow, landing place | AF-COAST-002 |
 | AF-09 | Snow shelter and hollow of blue ice | AF-CAVE-002 |
 | AF-11 | Close-up snow, sea ice, broken edge, wet rim, slush | AF-MATERIAL-003 |
-| AF-13 | Glacier bay for Last Bear Standing | AF-LANDSCAPE-004 |
-| AF-13 | Way home for Arctic Rescue | AF-LANDSCAPE-005 |
 | AF-10 | Head office, car park, chargers, fence, hedges, lamps and trees | AF-LANDMARK-001 |
 | AF-13 | Head office and car park on a frozen fjord | AF-LANDSCAPE-006 |
 

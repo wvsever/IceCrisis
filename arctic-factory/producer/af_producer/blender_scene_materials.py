@@ -279,11 +279,18 @@ class Library:
         mask, path = n.attribute("AFMASK")
         red, open_, _ = n.split(mask)[:3]
         cleft = n.math("SUBTRACT", 1.0, open_, clamp=True)
-        vein = n.math("ABSOLUTE", n.add(n.noise(22, 4, stretch=(0.06, 0.06, 1)), -0.5))
-        veins = n.mul(n.ramp(vein, 0.03, 0.0), n.ramp(n.noise(40), 0.4, 0.6))
-        metres = n.add(n.mul(n.math("POWER", path, 2.0), 4.5), n.add(n.mul(cleft, 1.2), n.mul(veins, 6.0)))
+        # Clear veins are rare, thin and wavy: old cracks that froze again. They show in some parts of the front only.
+        vein = n.math("ABSOLUTE", n.add(n.noise(17, 5, 0.55, stretch=(0.3, 0.3, 1)), -0.5))
+        veins = n.mul(n.ramp(vein, 0.012, 0.0), n.ramp(n.noise(38, 3), 0.53, 0.64))
+        # Where the front broke off lately the ice is clean and deep; elsewhere sun and air have made a bubbly, greyer crust.
+        fresh = n.ramp(n.noise(46, 4, 0.55), 0.42, 0.62)
+        metres = n.add(n.mul(n.mul(n.math("POWER", path, 2.0), 9.0), n.blend(fresh, 0.4, 1.8)), n.add(n.mul(cleft, 2.4), n.mul(veins, 4.0)))
         # Less than the viewer uses: here light really bounces between the walls of a cleft and gathers colour there.
         clean = n.tint(self.tiled(n, "af-glacial-ice", "baseColor"), absorbed(n, metres, (0.142, 0.052, 0.0026)))
+        runnel = n.noise(3.4, 5, 0.6, stretch=(1, 1, 0.07))
+        clean = n.grey(n.blend(n.ramp(runnel, 0.34, 0.66), 0.74, 1.04), clean)          # melt water runs down the crust
+        layer = n.mul(n.ramp(n.noise(9, 5, 0.6, stretch=(0.12, 0.12, 1)), 0.54, 0.68), n.blend(fresh, 0.75, 0.2))
+        clean = n.mix(layer, clean, n.tint(clean, rgba((0.72, 0.69, 0.63))))              # dust of single years
         debris = n.mul(n.ramp(path, 0.33, 0.09), n.ramp(n.add(n.noise(13, 5, 0.65), n.mul(path, -0.6)), 0.34, 0.46))
         ice = n.mix(debris, clean, rgba((0.15, 0.145, 0.135)))
         snow, rough, pack = self.snow_look(n)

@@ -48,7 +48,7 @@
       "properties": {
         "assetId": {"$ref": "#/$defs/assetId"},
         "lodPolicy": {"$ref": "#/$defs/slug"},
-        "clearChannelHalfWidthMetres": {"type": "number", "exclusiveMinimum": 0},
+        "clearChannelHalfWidthMetres": {"type": "number", "minimum": 0},
         "drift": {"description": "producer: use the placements the producer computed; none: explicit floes only.", "enum": ["producer", "none"]},
         "keepOut": {
           "description": "Circles without drift floes, for cameras and landings.",
