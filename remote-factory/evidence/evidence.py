@@ -9,6 +9,8 @@ import shutil
 import sys
 import tempfile
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from time import perf_counter
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
@@ -236,7 +238,7 @@ def read_lane(archive, artifact, resolved, backend, suite):
     return manifest, originals
 
 
-def verify(response, request_bytes, run, listing, archives, out):
+def verify(response, request_bytes, run, listing, archives, out, *, materialize_originals=True):
     """Publish a local receipt only after all four archives pass; no visual attestation."""
     resolved = identity(response, request_bytes)
     selected = discover(response, run, listing)
@@ -250,11 +252,12 @@ def verify(response, request_bytes, run, listing, archives, out):
             archive = archives / f"{aid}.zip"
             manifest, originals = read_lane(archive, artifact, resolved, backend, suite)
             folder = f"{backend}-{suite}"
-            for original, data in originals.items():
-                dest = temp / folder / PurePosixPath(original)
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(data)
-                check(sha(dest.read_bytes()) == sha(data), "ARTIFACT_CORRUPT", "extraction readback")
+            if materialize_originals:
+                for original, data in originals.items():
+                    dest = temp / folder / PurePosixPath(original)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(data)
+                    check(sha(dest.read_bytes()) == sha(data), "ARTIFACT_CORRUPT", "extraction readback")
             manifests.append({"directory": folder, "manifest": manifest})
             records.append(artifact_row(artifact, sha(archive.read_bytes())))
             pictures.extend(dict(artifact=artifact["name"], file=row["original"],
@@ -291,6 +294,23 @@ def verify(response, request_bytes, run, listing, archives, out):
             shutil.rmtree(temp)
 
 
+def download_lanes(selected, archives, download):
+    """Bound concurrent I/O to two independent immutable archives.
+    Wait for every worker before returning or letting the caller remove its temp directory.
+    Discovery has already enforced per-archive and aggregate size limits.
+    """
+    def fetch(artifact):
+        start = perf_counter()
+        download(artifact, archives / f"{artifact['id']}.zip")
+        print(f"REF evidence download artifact={artifact['id']} "
+              f"bytes={artifact['size_in_bytes']} seconds={perf_counter()-start:.3f}")
+
+    start = perf_counter()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(fetch, selected.values()))
+    print(f"REF evidence download wall_seconds={perf_counter()-start:.3f}")
+
+
 def verify_operation(response, request_bytes, run, artifacts, folder, download):
     """For the gateway: fetch the archives of a finished run and check them.
     Returns the evidence and the artifact rows of the receipt."""
@@ -303,9 +323,17 @@ def verify_operation(response, request_bytes, run, artifacts, folder, download):
     archives = folder / "archives"
     archives.mkdir()
     listing = {"total_count": len(artifacts), "artifacts": artifacts}
-    for artifact in discover(response, run, listing).values():
-        download(artifact, archives / f"{artifact['id']}.zip")
-    return verify(response, request_bytes, run, listing, archives, folder / "verified")
+    start = perf_counter()
+    selected = discover(response, run, listing)
+    print(f"REF evidence discovery seconds={perf_counter()-start:.3f}")
+    download_lanes(selected, archives, download)
+    start = perf_counter()
+    # The gateway discards its temporary directory. read_lane still verifies
+    # every original byte, receipt, dimension and digest; only local export is skipped.
+    result = verify(response, request_bytes, run, listing, archives, folder / "verified",
+                    materialize_originals=False)
+    print(f"REF evidence verification_and_manifest seconds={perf_counter()-start:.3f}")
+    return result
 
 
 def load_local_receipt(path):

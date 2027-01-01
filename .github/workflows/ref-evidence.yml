@@ -12,6 +12,10 @@ on:
       - '.github/workflows/ref-evidence.yml'
 permissions:
   contents: read
+# A newer revision of this PR supersedes its older checks, not other PRs.
+concurrency:
+  group: ref-evidence-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   evidence:
     runs-on: ubuntu-latest

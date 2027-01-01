@@ -1,7 +1,7 @@
 import { Mesh, Sprite, Texture, type Camera, type Material, type Object3D, type Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
-const pause = () => new Promise<void>((done) => setTimeout(done, 0));
+import { breathe } from './breathe.ts';
 
 /**
  * Gets things ready to be drawn without holding up the page: pictures go to the graphics card one by one, and then it
@@ -16,7 +16,14 @@ export async function prepare(renderer: WebGPURenderer, things: Object3D, camera
   // Unpacking a picture takes longer than sending it, and can be done elsewhere.
   await Promise.all([...pictures].map(async ({ image }) => { if (image instanceof HTMLImageElement) await image.decode().catch(() => {}); }));
   // The programs come last, as building them would send all pictures at once.
-  for (const t of pictures) { if (t.image) renderer.initTexture(t); await pause(); }
+  for (const t of pictures) {
+    if (!t.image) continue;
+    renderer.initTexture(t);
+    // Yield on the engine's time budget, not once per texture. Nested and
+    // background-tab timers can turn cheap uploads into seconds of waiting.
+    const rest = breathe();
+    if (rest) await rest;
+  }
   // The renderer passes over what is hidden or not in view, which would then hold up the race when it appears.
   // It makes its list during the call, so everything can be put back at once.
   const before: [Object3D, boolean, boolean][] = [];

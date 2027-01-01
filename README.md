@@ -10,14 +10,14 @@ Six Arctic 3D games for the browser, the shared parts they are made of, and the 
 | [Last Bear Standing](games/last-bear-standing/README.md) | The last bear on shrinking ice wins; first version for testing |
 | [Arctic Rescue](games/arctic-rescue/README.md) | Bring a lost cub home together; first version for testing |
 | [Rally](games/rally/README.md) | Alone against the clock over a frozen fjord, with pace notes; working title, first version |
-| [Arctic Engine](arctic-engine/README.md) | Shared modules for these games. Planned; its code still lives in the games |
+| [Arctic Engine](arctic-engine/README.md) | Shared TypeScript runtime modules used by all six games; game-specific implementations remain where justified |
 | [3D Factory](3d-factory/README.md) | Makes characters and animals |
 | [Arctic Factory](arctic-factory/README.md) | Makes land, ice, buildings and scenes. Used in development builds |
-| [Remote Execution Factory](remote-factory/README.md) | Runs work through GitHub Actions on request. Built in parts, switched off |
+| [Remote Execution Factory](remote-factory/README.md) | Runs bounded DEV capture work through GitHub Actions: Frost, Arctic Factory landscapes and fixed views of all five games |
 
 [How it fits together](docs/architecture/README.md) · [The refactoring programme](docs/programme/README.md) · [Rules for agents](AGENTS.md)
 
-All games follow the [WebGPU-first policy](AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games).
+All games follow the [WebGPU-first policy](AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games). The [integration report](docs/programme/reports/INT-01.md) records software-rendered verification and remaining physical-GPU work; no game is released or accepted for production.
 
 # Ice Crisis 2.3 — 2D artwork
 

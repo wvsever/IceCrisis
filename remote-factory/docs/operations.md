@@ -4,7 +4,9 @@ Enable entries incrementally for DEV after focused adapter tests and reviewed in
 
 | Operation | Scope / owner |
 | --- | --- |
-| visual.capture | Existing VPT workflow, exact game/model, bounded profile and actual backend; REF-05 |
+| visual.capture | Enabled: Frost DEV, existing VPT workflow, exact game/model, bounded profile and actual backend; REF-05 |
+| landscape.capture | Enabled: one fixed Arctic Factory DEV landscape view, WebGPU |
+| games.capture | Enabled: fixed views of a selected game part, DEV, WebGPU |
 | visual.compare | Two compatible exact selections with matched controls and preserved originals; REF-05 |
 | blender.render | Existing inspection producer, immutable inputs, bounded views; REF-06 |
 | model.assemble | Review-only isolated assembly, existing integration ownership, no promotion; REF-06 |
@@ -15,4 +17,4 @@ Enable entries incrementally for DEV after focused adapter tests and reviewed in
 | execution.status / execution.cancel | Existing request ID; authorized status or cancellation; REF-04 |
 | artifact.list | Exact run and artifact metadata; REF-07 |
 
-Initial implementation enables visual.capture only, for Arctic Leap DEV and authorized legacy/TST where existing contracts permit. Frost alias resolves registered DEV; map adult-dev-initial to VPT comprehensive + catalogue_slice adult-dev-initial, both backends, fresh staged build (build_run=off), immutable game/selection SHA and revision. Keep the initial existing mapping intact until a targeted DEV witness profile is implemented and tested. Prefer the smallest useful profile thereafter; never request full matrix by default. Preserve all existing VPT guards. Other operations remain unavailable until their focused adapter tests pass and registry activation is merged; no separate certification programme. Adapter implementation can be parallel, but must not bypass registry.
+The [live registry](../contracts/operations.json) defines the enabled operations, parameters and limits. At this revision `visual.capture` accepts Arctic Leap Frost DEV only (not legacy or TST); `landscape.capture` and `games.capture` are also enabled. Frost alias resolves registered DEV; map adult-dev-initial to VPT comprehensive + catalogue_slice adult-dev-initial, both backends, fresh staged build (build_run=off), immutable game/selection SHA and revision. Keep the initial existing mapping intact until a targeted DEV witness profile is implemented and tested. Prefer the smallest useful profile thereafter; never request full matrix by default. Preserve all existing VPT guards. Operations listed under `plannedOperations` remain unavailable until their focused adapter tests pass and registry activation is merged; no separate certification programme. Adapter implementation can be parallel, but must not bypass registry.

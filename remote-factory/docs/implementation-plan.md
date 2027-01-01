@@ -1,6 +1,10 @@
 # REF programme — eight parallel workstreams
 
-## Immediate priority: autonomous DEV screenshots
+## Current status and original implementation sequence
+
+The AF-R05 integration delivered three enabled DEV capture routes (`visual.capture`, `landscape.capture`, `games.capture`); see the [registry](../contracts/operations.json), [gateway](gateway.md), [agent instructions](agent-instructions.md) and [execution evidence](https://github.com/wvsever/IceCrisis/issues/876). The workstream table and sequence below describe the original programme, not outstanding activation prerequisites. Further operations remain planned unless enabled in the registry.
+
+## Original priority: autonomous DEV screenshots
 
 The owner directs rapid game development with proportionate safeguards. Existing merged components are not proof of live execution. Stop expanding the certification programme; integrate the smallest working route using existing GitHub resources and the [trusted-writer decision](intake-security-decision.md).
 

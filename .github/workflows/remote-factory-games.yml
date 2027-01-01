@@ -57,24 +57,152 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           git merge-base --is-ancestor "$HEAD_SHA" origin/main
+      - name: Resolve build inputs
+        id: build-inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          folder="$(jq -er '.parts[env.PART].folder' docs/programme/baselines/views.json)"
+          case "$folder" in
+            games/arctic-leap/game|games/ice-race|games/last-bear-standing|games/arctic-rescue|games/last-ice) ;;
+            *) exit 1 ;;
+          esac
+          printf 'folder=%s\n' "$folder" >> "$GITHUB_OUTPUT"
+          date +%s > "$RUNNER_TEMP/ref-preparation-start"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: games/**/package-lock.json
-      - name: Build the game
+          cache-dependency-path: |
+            ${{ steps.build-inputs.outputs.folder }}/package-lock.json
+            games/ice-race/package-lock.json
+      - name: Install locked game and reader dependencies
+        env:
+          GAME_FOLDER: ${{ steps.build-inputs.outputs.folder }}
         run: |
-          folder="$(jq -er '.parts[env.PART].folder' docs/programme/baselines/views.json)"
-          (cd "$folder" && npm ci --no-audit --no-fund && npm run build)
-          # baseline.mjs looks at the pictures with the browser of Ice Race.
-          [[ -d games/ice-race/node_modules ]] || (cd games/ice-race && npm ci --no-audit --no-fund)
-          cd games/ice-race && npx playwright install --with-deps chromium
+          set -euo pipefail
+          start=$SECONDS
+          (cd "$GAME_FOLDER" && npm ci --no-audit --no-fund)
+          if [[ "$GAME_FOLDER" != games/ice-race ]]; then
+            (cd games/ice-race && npm ci --no-audit --no-fund)
+          fi
+          echo "Locked npm installation: $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
+      - name: Identify exact build inputs
+        id: identity
+        env:
+          GAME_FOLDER: ${{ steps.build-inputs.outputs.folder }}
+        run: |
+          set -euo pipefail
+          # Whole commit deliberately includes shared engine, model catalogue,
+          # pinned model/texture bytes and build configuration. Do not fall back
+          # to another commit, Node/npm version or build mode.
+          identity="$(printf '%s\n' "$HEAD_SHA" "$GAME_FOLDER" "$(node --version)" "$(npm --version)" \
+            "${ImageOS:-unknown}" "${ImageVersion:-unknown}" "VITE_ICE_RACE_TRIALS=$VITE_ICE_RACE_TRIALS" \
+            "$(sha256sum "$GAME_FOLDER/package-lock.json" | cut -d' ' -f1)" \
+            'npm run build; default mode; ref-games-v1' | sha256sum | cut -d' ' -f1)"
+          echo "digest=$identity" >> "$GITHUB_OUTPUT"
+      - name: Restore exact verified build candidate
+        id: build-cache
+        # Only trusted-main dispatches may read/write executable build caches.
+        # PRs always build their own exact checkout.
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/ref-game-build
+          key: ref-game-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.identity.outputs.digest }}
+      - name: Build or verify exact cached bytes
+        id: prepared
+        env:
+          GAME_FOLDER: ${{ steps.build-inputs.outputs.folder }}
+          BUILD_IDENTITY: ${{ steps.identity.outputs.digest }}
+          BUILD_CACHE_HIT: ${{ steps.build-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          start=$SECONDS
+          bundle="$RUNNER_TEMP/ref-game-build"
+          inventory() {
+            local dir="$1"
+            (cd "$dir" && test -f dist/index.html && test ! -L dist &&
+              test -z "$(find dist ! -type d ! -type f -print -quit)" &&
+              find dist -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum)
+          }
+          test ! -e "$GAME_FOLDER/dist" && test ! -L "$GAME_FOLDER/dist"
+          if [[ "$BUILD_CACHE_HIT" == true ]]; then
+            test -f "$bundle/identity" && test ! -L "$bundle/identity"
+            test -f "$bundle/files.sha256" && test ! -L "$bundle/files.sha256"
+            test "$(cat "$bundle/identity")" = "$BUILD_IDENTITY"
+            test "$(du -sb "$bundle/dist" | cut -f1)" -le 104857600
+            inventory "$bundle" > "$RUNNER_TEMP/ref-game-actual.sha256"
+            cmp "$bundle/files.sha256" "$RUNNER_TEMP/ref-game-actual.sha256"
+            mv "$bundle/dist" "$GAME_FOLDER/dist"
+          else
+            (cd "$GAME_FOLDER" && npm run build)
+            mkdir -p "$bundle"
+            inventory "$GAME_FOLDER" > "$bundle/files.sha256"
+            printf '%s\n' "$BUILD_IDENTITY" > "$bundle/identity"
+            # Limit reusable payload; larger builds still run normally.
+            if [[ "$(du -sb "$GAME_FOLDER/dist" | cut -f1)" -le 104857600 ]]; then
+              cp -a "$GAME_FOLDER/dist" "$bundle/dist"
+              inventory "$bundle" > "$RUNNER_TEMP/ref-game-actual.sha256"
+              cmp "$bundle/files.sha256" "$RUNNER_TEMP/ref-game-actual.sha256"
+              echo "save=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+          echo "Exact build cache hit: ${BUILD_CACHE_HIT:-false}; build/verify: $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
+      - name: Restore pinned Chromium binaries
+        id: chromium-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ref-games-chromium-ubuntu-24.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/ice-race/package-lock.json') }}
+      - name: Ensure browser and Linux dependencies
+        working-directory: games/ice-race
+        env:
+          BROWSER_CACHE_HIT: ${{ steps.chromium-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          start=$SECONDS
+          if npx playwright install-deps chromium --dry-run; then
+            npx playwright install chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+          echo "Chromium cache hit: ${BROWSER_CACHE_HIT:-false}; browser setup: $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
+          echo "Preparation after checkout: $(( $(date +%s) - $(cat "$RUNNER_TEMP/ref-preparation-start") )) s" >> "$GITHUB_STEP_SUMMARY"
+      # Routine PRs prove the fresh build starts and renders one real full-size
+      # WebGPU frame. Full catalogue capture remains unchanged for REF dispatches.
+      - name: Draw and check PR smoke (one view)
+        if: github.event_name == 'pull_request'
+        working-directory: games/last-bear-standing
+        run: |
+          set -euo pipefail
+          test "$PART" = last-bear-standing
+          out="$RUNNER_TEMP/views/$PART"
+          size="$(jq -er '.size' ../../docs/programme/baselines/views.json)"
+          xvfb-run -a -s '-screen 0 1920x1080x24' node e2e/still.mjs "$out" --size="$size" --only=start --backend=webgpu
+          jq -e --arg size "$size" '
+            .backend == "webgpu" and
+            (([.width, .height] | map(tostring) | join("x")) == $size) and
+            (.pictures | length == 1) and
+            (.pictures[0] | .id == "start" and .backend == "webgpu" and .problems == [])
+          ' "$out/record.json"
+          test -s "$out/start.png"
+          test "$(sha256sum "$out/start.png" | cut -d' ' -f1)" = "$(jq -er '.pictures[0].sha256' "$out/record.json")"
+          echo "PR smoke: one full-size verified WebGPU view; not a complete REF capture." >> "$GITHUB_STEP_SUMMARY"
       - name: Draw and check
+        if: github.event_name == 'workflow_dispatch'
         run: xvfb-run -a -s '-screen 0 1920x1080x24' node docs/programme/baselines/baseline.mjs take "$RUNNER_TEMP/views" "$PART"
+      - name: Save bounded verified build
+        continue-on-error: true
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true' && steps.prepared.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ref-game-build
+          key: ref-game-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.identity.outputs.digest }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ steps.names.outputs.artifact }}
+          name: ${{ github.event_name == 'pull_request' && format('pr-smoke-{0}', github.run_id) || steps.names.outputs.artifact }}
           path: |
             ${{ runner.temp }}/views/${{ env.PART }}/*.png
             ${{ runner.temp }}/views/${{ env.PART }}/*.json

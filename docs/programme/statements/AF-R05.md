@@ -1,10 +1,10 @@
 # AF-R05: Remote requests that really run
 
-**State.** In progress: gateway switched on, with a second route, in [#962](https://github.com/wvsever/IceCrisis/pull/962); the first real request is open.
+**State.** Merged. Three DEV operations are enabled in [operations.json](../../../remote-factory/contracts/operations.json): `visual.capture`, `landscape.capture` and `games.capture`. Real execution evidence is linked in [#876](https://github.com/wvsever/IceCrisis/issues/876); see the [programme](../README.md) for merged PRs. Further operations and performance improvements are separate work.
 
 **Objective.** An agent that can only commit files gets original pictures back, first of Frost, then of any game.
 
-**Why.** The parts exist and are tested, but the request workflow has never run. It is switched off in the workflow, and its registry still asks for an approval that the owner's policy has replaced.
+**Why (original assignment).** The request workflow was disabled before AF-R05. This is historical context, not a current activation blocker.
 
 ## Before you start
 
@@ -35,7 +35,7 @@ Not yours:
 3. Remove `if: ${{ false }}` in a reviewed pull request after the focused tests pass, and make one real request through the connector.
 4. Second adapter: a fixed view of an Arctic Factory landscape.
 5. Pictures come back as artifacts with their end date in the receipt, not as commits. What must last goes to the project files with a manifest ([decision 0006](../../architecture/decisions/0006-large-files-stay-out-of-git.md)).
-6. Later: one capture operation for all games on the core of AE-10.
+6. Implemented as `games.capture` for fixed views, separately from the Frost-specific `visual.capture`; see the live registry.
 
 ## Done when
 
@@ -44,7 +44,7 @@ Not yours:
 
 **Existing work.** Continues REF-01 to REF-08 under their numbers; [#876](https://github.com/wvsever/IceCrisis/issues/876) is scored again against the present criteria.
 
-**Others wait for this.** All agents that work through a connector.
+**Others wait for this.** No outstanding activation dependency for the three enabled operations.
 
 ## How to work
 

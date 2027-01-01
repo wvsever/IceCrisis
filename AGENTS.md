@@ -6,7 +6,7 @@ Rules for every agent in this repository: six Arctic 3D games, a shared engine, 
 
 | Folder | What it is | Read before you work there |
 |---|---|---|
-| `arctic-engine/` | Shared runtime modules. Specification now, code from AE-01 on | [Instructions](arctic-engine/AGENTS.md), [architecture](arctic-engine/docs/architecture.md) |
+| `arctic-engine/` | Shared runtime modules used by all five games | [Instructions](arctic-engine/AGENTS.md), [architecture](arctic-engine/docs/architecture.md) |
 | `3d-factory/` | Characters, animals, their rigs, clips and fur | [Instructions](3d-factory/AGENTS.md) |
 | `arctic-factory/` | Land, ice, structures, surfaces, scenes | [Instructions](arctic-factory/AGENTS.md) |
 | `remote-factory/` | Remote runs with receipts | [Instructions](remote-factory/AGENTS.md) |
@@ -15,7 +15,7 @@ Rules for every agent in this repository: six Arctic 3D games, a shared engine, 
 | `docs/programme/` | Who does what in the refactoring, and how far it is | Before you choose or start work |
 | `assets/`, `candidates/`, `references/`, `validation/`, `tools/`, manifests | The 2D artwork | [Artwork guide](docs/artwork/agent-guide.md) |
 
-- **A game never imports from another game, and the engine never from a game or factory.** Imports that already do are listed in the [inventory](docs/programme/inventory.md#imports-that-cross-a-boundary) and disappear step by step. Add none.
+- **A game never imports from another game, and the engine never from a game or factory.** The [integration report](docs/programme/reports/INT-01.md) records no cross-game source imports and no engine imports from games or factories; remaining engine layer exceptions are tracked in [`known.ts`](arctic-engine/tests/known.ts). Add none.
 - **Look before you build.** If the engine, a factory or another game has it, move or use that. No second engine, factory, catalogue or authority.
 - **Move code first, improve it after.** Both may be in one pull request if it stays readable. [How code moves](docs/architecture/migration.md).
 - **Start from the latest `main`** and look at open pull requests for the same files. One purpose for each pull request.
@@ -90,7 +90,7 @@ Owner direction (30 December 2026): WebGPU is the mandatory default rendering ta
 - Add scoped automated architecture checks against new legacy implementations and backend-specific browser tests; keep existing mandatory CI and exact-head verification intact. Use GitHub Free CPU runners where supported; explicitly report unavailable native coverage and obtain separate physical-device evidence. Do not equate software rendering with hardware performance.
 - Document remaining legacy debt in the [registers](docs/programme/registers.md). No silent downgrade, parallel legacy feature development or undocumented exceptions. Preserve gameplay and security.
 
-This is a binding development policy. All six games try WebGPU first today; none has been independently qualified on it.
+This is a binding development policy. All six games try WebGPU first. The [integration report](docs/programme/reports/INT-01.md) records software WebGPU starts of the first five, and `games/rally/e2e/check.mjs` checks Rally; physical-GPU performance and final appearance remain unverified. This is not PRD acceptance.
 
 ### Development phase and photographic target
 

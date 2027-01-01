@@ -3,6 +3,7 @@ import copy
 import zipfile
 import json
 import unittest
+from threading import Barrier, Lock
 from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -217,6 +218,156 @@ class ProjectionIntegrationTests(unittest.TestCase):
         _, a = e.summarize_verified_lanes(RESOLVED, 42, 2, HEAD, lanes)
         _, b = e.summarize_verified_lanes(RESOLVED, 42, 2, "f"*40, lanes)
         self.assertNotEqual(a["manifestSha256"], b["manifestSha256"])
+
+
+class CollectionPerformanceTests(unittest.TestCase):
+    def test_two_downloads_overlap_and_all_are_retained(self):
+        barrier = Barrier(2, timeout=5)
+        lock = Lock()
+        active = 0
+        peak = 0
+        selected = {i: dict(id=i, size_in_bytes=1) for i in range(1, 5)}
+
+        def download(artifact, target):
+            nonlocal active, peak
+            with lock:
+                active += 1
+                peak = max(peak, active)
+            try:
+                barrier.wait()
+                target.write_bytes(bytes([artifact["id"]]))
+                barrier.wait()
+            finally:
+                with lock:
+                    active -= 1
+
+        with TemporaryDirectory() as t:
+            folder = Path(t)
+            e.download_lanes(selected, folder, download)
+            self.assertEqual(peak, 2)
+            self.assertEqual(active, 0)
+            for i in selected:
+                self.assertEqual((folder / f"{i}.zip").read_bytes(), bytes([i]))
+
+    def test_download_failure_propagates(self):
+        def download(artifact, target):
+            raise OSError("transfer interrupted")
+
+        with TemporaryDirectory() as t:
+            with self.assertRaisesRegex(OSError, "transfer interrupted"):
+                e.download_lanes({1: dict(id=1, size_in_bytes=1)}, Path(t), download)
+
+    def test_gateway_uses_verification_without_discarded_original_export(self):
+        with TemporaryDirectory() as t:
+            folder = Path(t)
+            response = {"operation": "visual.capture"}
+            expected = ({"verifiedCaseCount": 14}, [])
+            with patch.object(e, "discover", return_value={}) as discover, \
+                    patch.object(e, "verify", return_value=expected) as verify:
+                result = e.verify_operation(response, b"request", {}, [], folder, None)
+                self.assertEqual(result, expected)
+                discover.assert_called_once()
+                verify.assert_called_once_with(
+                    response, b"request", {}, {"total_count": 0, "artifacts": []},
+                    folder / "archives", folder / "verified", materialize_originals=False)
+
+
+class SelectiveRetrievalTests(unittest.TestCase):
+    def setUp(self):
+        import io
+        from PIL import Image
+        import retrieve_original as retrieval
+        self.retrieval = retrieval
+        image = io.BytesIO()
+        Image.new("RGB", (4, 3)).save(image, format="PNG")
+        self.png = image.getvalue()
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.archive = Path(self.temp.name) / "original.zip"
+        self.out = Path(self.temp.name) / "original.png"
+        with zipfile.ZipFile(self.archive, "w") as z:
+            z.writestr("capture/original.png", self.png)
+            z.writestr("unrelated.json", "{}")
+        self.response = dict(
+            schemaVersion="1.0.0", requestId="rf-f207e630-2cd1-4b72-8438-03e9aeaf24b3",
+            sessionId="test-session", operation="visual.capture", requestSha256="a"*64,
+            actor=dict(login="test", id=1, kind="User"), parameters={},
+            resolved=dict(gameCommit="b"*40), status="SUCCEEDED",
+            createdAt="2026-01-01T00:00:00Z", updatedAt="2026-01-01T00:00:00Z",
+            sequence=1, runs=[dict(workflow=e.WORKFLOW, runId=42, attempt=1)],
+            artifacts=[dict(artifactId=9, name="archive", sizeBytes=self.archive.stat().st_size,
+                            sha256=e.sha(self.archive.read_bytes()), expiresAt="2099-01-01T00:00:00Z")],
+            errors=[], limitations=[], evidence=dict(manifestSha256="c"*64,
+                verifiedCaseCount=1, backends=["webgpu"], pictures=[dict(artifact="archive",
+                    file="capture/original.png", case="face", backend="webgpu",
+                    width=4, height=3, bytes=len(self.png), sha256=e.sha(self.png))]))
+
+    def extract(self):
+        return self.retrieval.extract(self.response, "face", "webgpu", self.archive, self.out)
+
+    def test_select_and_extract_only_requested_member(self):
+        plan = self.retrieval.select(self.response, "face", "webgpu")
+        self.assertEqual(plan["artifact"]["artifactId"], 9)
+        read = zipfile.ZipFile.read
+        members = []
+        def observed(z, entry, *args, **kwargs):
+            members.append(entry.filename)
+            return read(z, entry, *args, **kwargs)
+        with patch.object(zipfile.ZipFile, "read", observed):
+            result = self.extract()
+        self.assertEqual(members, ["capture/original.png"])
+        self.assertEqual(self.out.read_bytes(), self.png)
+        self.assertEqual(result["status"], "ORIGINAL_VERIFIED")
+        self.assertEqual(result["visualInspection"], "NOT_ATTESTED")
+
+    def test_wrong_archive_hash(self):
+        self.response["artifacts"][0]["sha256"] = "0"*64
+        with self.assertRaisesRegex(ValueError, "archive digest mismatch"):
+            self.extract()
+        self.assertFalse(self.out.exists())
+
+    def test_wrong_original_hash(self):
+        self.response["evidence"]["pictures"][0]["sha256"] = "0"*64
+        with self.assertRaisesRegex(ValueError, "original digest"):
+            self.extract()
+        self.assertFalse(self.out.exists())
+
+    def test_wrong_dimensions(self):
+        self.response["evidence"]["pictures"][0]["width"] = 5
+        with self.assertRaisesRegex(ValueError, "dimensions mismatch"):
+            self.extract()
+        self.assertFalse(self.out.exists())
+
+    def test_expired(self):
+        self.response["artifacts"][0]["expiresAt"] = "2000-01-01T00:00:00Z"
+        with self.assertRaisesRegex(ValueError, "expired"):
+            self.extract()
+
+    def test_running_receipt(self):
+        self.response["status"] = "RUNNING"
+        with self.assertRaisesRegex(ValueError, "terminal successful"):
+            self.extract()
+
+    def test_duplicate_identity(self):
+        self.response["evidence"]["pictures"] *= 2
+        self.response["evidence"]["verifiedCaseCount"] = 2
+        with self.assertRaisesRegex(ValueError, "duplicate picture"):
+            self.extract()
+
+    def test_unsafe_archive_member(self):
+        with zipfile.ZipFile(self.archive, "a") as z:
+            z.writestr("../escape", "bad")
+        self.response["artifacts"][0].update(sizeBytes=self.archive.stat().st_size,
+                                              sha256=e.sha(self.archive.read_bytes()))
+        with self.assertRaisesRegex(ValueError, "unsafe archive member"):
+            self.extract()
+        self.assertFalse(self.out.exists())
+
+    def test_existing_output_preserved(self):
+        self.out.write_bytes(b"keep")
+        with self.assertRaisesRegex(ValueError, "output already exists"):
+            self.extract()
+        self.assertEqual(self.out.read_bytes(), b"keep")
 
 
 if __name__ == "__main__":
