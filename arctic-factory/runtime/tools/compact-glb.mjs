@@ -1,5 +1,5 @@
 // Makes the small form of a runtime GLB and proves what it changed. The editable master and the GLB in the store stay as they are.
-import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { COMPRESSION, QUANTIZATION, inspectGlb } from '../src/glb.js';
 
 const FLOAT = 5126, SHORT = 5122, BYTE = 5121, USHORT = 5123, UINT = 5125, VERTICES = 34962;
@@ -46,9 +46,27 @@ function read(json, body, index) {
   return { accessor: a, width, data: new Type(body.buffer.slice(from, from + a.count * width * Type.BYTES_PER_ELEMENT)) };
 }
 
+/**
+ * Two orders for the vertices: as the triangles first need them, or also with all vertices of one place side by side. Broken rock
+ * has several normals at most places, so there the second saves more on places than it costs in indices.
+ */
+function vertexOrders(indices, positions) {
+  const first = indices.slice(), [remap, count] = MeshoptEncoder.reorderMesh(first, true, true), place = MeshoptSimplifier.generatePositionRemap(positions, 3);
+  const at = new Map();
+  for (const i of Array.from(remap.keys()).filter(i => remap[i] !== 0xffffffff).sort((a, b) => remap[a] - remap[b])) { const list = at.get(place[i]); if (list) list.push(i); else at.set(place[i], [i]); }
+  const orders = [{ indices: first, remap, count }];
+  if (at.size < count) {
+    const together = new Uint32Array(remap.length).fill(0xffffffff); let n = 0;
+    for (const list of at.values()) for (const i of list) together[i] = n++;
+    const moved = new Uint32Array(count); remap.forEach((to, i) => { if (to !== 0xffffffff) moved[to] = together[i]; });
+    orders.push({ indices: first.map(v => moved[v]), remap: together, count });
+  }
+  return orders;
+}
+
 /** Returns { bytes, report }. Throws if anything but the rounding differs from the source. */
 export async function compactGlb(source, exponent) {
-  await MeshoptEncoder.ready; await MeshoptDecoder.ready;
+  await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
   const json = jsonOf(source), body = binary(source), chunks = [], bufferViews = [], accessors = [], checks = [];
   let packed = 0, unpacked = 0;
   const add = (data, count, stride, accessor, { target, filter } = {}) => {
@@ -59,34 +77,50 @@ export async function compactGlb(source, exponent) {
     accessors.push({ bufferView: bufferViews.length - 1, count, ...accessor });
     return accessors.length - 1;
   };
-  const meshes = json.meshes.map(mesh => ({ ...mesh, primitives: mesh.primitives.map(primitive => {
-    if ((primitive.mode ?? 4) !== 4 || primitive.targets) throw new Error(`${mesh.name}: only triangles`);
-    const indices = Uint32Array.from(read(json, body, primitive.indices).data), original = indices.slice();
-    const [remap, count] = MeshoptEncoder.reorderMesh(indices, true, true), attributes = {}, held = {};
+  const pack = (title, primitive, held, { indices, remap, count }) => {
+    const attributes = {};
     const sort = (data, width, wide = width) => {
       const out = new data.constructor(count * wide);
       for (let i = 0; i < remap.length; i++) if (remap[i] !== 0xffffffff) for (let c = 0; c < width; c++) out[remap[i] * wide + c] = data[i * width + c];
       return out;
     };
-    for (const [name, index] of Object.entries(primitive.attributes)) {
-      const { accessor, width, data } = read(json, body, index), { type } = accessor;
-      held[name] = { data, width };
+    for (const [name, { accessor, width, data }] of Object.entries(held)) {
+      const { type } = accessor;
       if (name === 'NORMAL') {
         attributes[name] = add(MeshoptEncoder.encodeFilterOct(sort(data, 3, 4), count, 8, NORMAL_BITS), count, 8, { componentType: SHORT, normalized: true, type }, { target: VERTICES, filter: 'OCTAHEDRAL' });
       } else if (accessor.componentType === FLOAT) {
         const e = name === 'POSITION' ? exponent : UV_EXPONENT, range = {}, sorted = sort(data, width);
         if (name === 'POSITION') for (const [key, pick] of [['min', Math.min], ['max', Math.max]])
           range[key] = Array.from({ length: 3 }, (_, c) => { let m = sorted[c]; for (let i = c; i < sorted.length; i += 3) m = pick(m, sorted[i]); return Math.round(m * 2 ** -e) * 2 ** e; });
-        attributes[name] = add(onGrid(sorted, e, `${mesh.name} ${name}`), count, width * 4, { componentType: FLOAT, type, ...range }, { target: VERTICES, filter: 'EXPONENTIAL' });
+        attributes[name] = add(onGrid(sorted, e, `${title} ${name}`), count, width * 4, { componentType: FLOAT, type, ...range }, { target: VERTICES, filter: 'EXPONENTIAL' });
       } else {
-        if (accessor.componentType !== BYTE || width !== 4) throw new Error(`${mesh.name}: unexpected ${name}`);
+        if (accessor.componentType !== BYTE || width !== 4) throw new Error(`${title}: unexpected ${name}`);
         attributes[name] = add(sort(data, 4), count, 4, { componentType: BYTE, normalized: accessor.normalized, type }, { target: VERTICES });
       }
     }
     const short = count < 65535, list = short ? Uint16Array.from(indices) : indices;
     const made = { ...primitive, attributes, indices: add(new Uint8Array(list.buffer), list.length, list.BYTES_PER_ELEMENT, { componentType: short ? USHORT : UINT, type: 'SCALAR' }, { target: 34963 }) };
-    checks.push({ name: mesh.name, made, remap, original, held });
     return made;
+  };
+  const meshes = json.meshes.map(mesh => ({ ...mesh, primitives: mesh.primitives.map(primitive => {
+    if ((primitive.mode ?? 4) !== 4 || primitive.targets) throw new Error(`${mesh.name}: only triangles`);
+    const original = Uint32Array.from(read(json, body, primitive.indices).data), held = {}, unread = [];
+    for (const [name, index] of Object.entries(primitive.attributes)) {
+      // The runtime lays land, ice and rock textures by place. Only `af-structure`, known by its tint, reads texture coordinates.
+      if (name === 'TEXCOORD_0' && primitive.attributes._AFTINT === undefined) unread.push(name); else held[name] = read(json, body, index);
+    }
+    // Packs the mesh in each order and keeps the smallest.
+    const start = [packed, unpacked], from = [chunks.length, bufferViews.length, accessors.length];
+    let best = null;
+    for (const order of vertexOrders(original, held.POSITION.data)) {
+      const made = pack(mesh.name, primitive, held, order), size = packed - start[0];
+      const parts = [chunks, bufferViews, accessors].map((list, i) => list.splice(from[i])), ends = [packed, unpacked];
+      if (!best || size < best.size) best = { made, size, parts, ends, remap: order.remap };
+      [packed, unpacked] = start;
+    }
+    [chunks, bufferViews, accessors].forEach((list, i) => { for (const part of best.parts[i]) list.push(part); }); [packed, unpacked] = best.ends;
+    checks.push({ name: mesh.name, made: best.made, remap: best.remap, original, held, unread });
+    return best.made;
   }) }));
   const extensions = [COMPRESSION, QUANTIZATION];
   const made = { ...json, extensionsUsed: extensions, extensionsRequired: extensions, meshes, accessors, bufferViews,
@@ -100,7 +134,7 @@ export async function compactGlb(source, exponent) {
 
 /** Reads the finished file back with the decoder that the games use and measures it against the source. */
 function compare(bytes, checks) {
-  const json = jsonOf(bytes, { delivered: true }), body = binary(bytes), report = { triangles: 0, vertices: 0, positionErrorMetres: 0, normalErrorDegrees: 0, uvError: 0, flattenedTriangles: 0 };
+  const json = jsonOf(bytes, { delivered: true }), body = binary(bytes), report = { triangles: 0, vertices: 0, attributesLeftOut: [], positionErrorMetres: 0, normalErrorDegrees: 0, uvError: 0, flattenedTriangles: 0 };
   const open = index => {
     const a = json.accessors[index], v = json.bufferViews[a.bufferView], c = v.extensions[COMPRESSION], out = new Uint8Array(c.count * c.byteStride);
     MeshoptDecoder.decodeGltfBuffer(out, c.count, c.byteStride, body.subarray(c.byteOffset, c.byteOffset + c.byteLength), c.mode, c.filter);
@@ -108,7 +142,8 @@ function compare(bytes, checks) {
     return { data: new Type(out.buffer), stride: c.byteStride / Type.BYTES_PER_ELEMENT };
   };
   const key = (a, b, c) => (a < b && a < c ? [a, b, c] : b < c ? [b, c, a] : [c, a, b]).join();
-  for (const { name, made, remap, original, held } of checks) {
+  for (const { name, made, remap, original, held, unread } of checks) {
+    report.attributesLeftOut = [...new Set([...report.attributesLeftOut, ...unread])];
     const indices = open(made.indices).data, triangles = new Map();
     if (indices.length !== original.length) throw new Error(`${name}: lost triangles`);
     for (let t = 0; t < original.length; t += 3) { const k = key(remap[original[t]], remap[original[t + 1]], remap[original[t + 2]]); triangles.set(k, (triangles.get(k) ?? 0) + 1); }

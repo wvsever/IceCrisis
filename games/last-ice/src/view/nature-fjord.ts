@@ -34,7 +34,7 @@ async function paint(renderer: WebGPURenderer, toSun: Vector3): Promise<Fjord> {
   const opened = await openLand!(new URL(CONTENT, document.baseURI).href, { at: AT, eyes: [EYE.toArray()], scale: webgpu ? 1 : 2, far: true, keep: (kind, x, z, r) => kind === 'iceberg' && Math.hypot(x, z) - r > 330 });
   if (!opened.far) throw new Error('The landscape has no far land');
   const sun = new DirectionalLight(SUNLIGHT, 1.25 * Math.PI), around = new HemisphereLight(SKYLIGHT, 0x8a9299, 0.64 * Math.PI); sun.position.copy(toSun).multiplyScalar(100);
-  const drop = new Backdrop(renderer, opened.far, EYE, new Scene(), sun, around, { size: PAINTED.size || (webgpu ? 2048 : 1024), turn: Math.atan2(toSun.x, toSun.z) + ASIDE }); opened.painted?.();
+  const drop = new Backdrop(renderer, opened.far, EYE, new Scene(), sun, around, { size: PAINTED.size || undefined, turn: Math.atan2(toSun.x, toSun.z) + ASIDE }); opened.painted?.();
   const shapes: BufferGeometry[] = [], v = new Vector3(), one = new Matrix4(); drop.root.updateMatrixWorld(true);
   drop.root.traverse((o) => {
     if (!(o instanceof Mesh)) return; const from = (o.geometry as BufferGeometry).attributes.position!;

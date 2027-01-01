@@ -67,6 +67,20 @@ test('same names, materials, masks and triangles; places and normals within what
   for (const [name, mesh] of was) { assert.equal(is.get(name).material.name, mesh.material.name); assert.deepEqual(corners(is.get(name)), corners(mesh)); }
 });
 
+test('leaves out texture coordinates only where no material reads them', async () => {
+  const glb = (await load(original)).assets.get('AF-TERRAIN-001').files.get('terrain.glb').bytes, { bytes, report } = await compactGlb(glb, -8);
+  assert.deepEqual(report.attributesLeftOut, ['TEXCOORD_0']);
+  for (const mesh of (await parse(bytes)).values()) assert.ok(!mesh.geometry.attributes.uv && mesh.geometry.attributes.normal);
+  // The same mesh with a tint, as structures have, keeps them.
+  const n = Buffer.from(glb).readUInt32LE(12), json = JSON.parse(Buffer.from(glb).subarray(20, 20 + n)), rest = Buffer.from(glb).subarray(20 + n);
+  for (const { primitives } of json.meshes) for (const p of primitives) p.attributes._AFTINT = p.attributes._AFMASK;
+  const text = Buffer.from(JSON.stringify(json)), head = Buffer.concat([Buffer.from(glb).subarray(0, 20), text, Buffer.alloc(-text.length & 3, 32)]), tinted = Buffer.concat([head, rest]);
+  tinted.writeUInt32LE(tinted.length, 8); tinted.writeUInt32LE(head.length - 20, 12);
+  const kept = await compactGlb(tinted, -8);
+  assert.deepEqual(kept.report.attributesLeftOut, []);
+  for (const mesh of (await parse(kept.bytes)).values()) assert.ok(mesh.geometry.attributes.uv);
+});
+
 test('the report gives sizes and the largest errors', async () => {
   const report = JSON.parse(await readFile(join(folder, 'report.json'), 'utf8')), worst = key => Math.max(...manifest.delivery.files.map(f => f[key] ?? 0));
   assert.deepEqual(report.scene, manifest.scene);

@@ -7,6 +7,7 @@ from .emit import F, LEVELS, _bounds, _emit, _tile_table, _write_json, grid_leve
 from .fields import blur, grad, refine, sample, shifted, smoothstep
 from .lod import GridLod, measured_error
 from .materials_png import encode_png
+from .mesh import creases
 from .terrain import SIZE, TILES, X0, X1, Z0, Z1, TERMINUS_Z, centreline
 
 TERRAIN = "AF-TERRAIN-001"
@@ -127,6 +128,9 @@ def add_shore(t, levels, points, profile, seed, workers=1):
     errors = spread(lambda w: measured_error(w[1], w[2].positions[w[2].indices]), work, workers)
     for (whole, _, c), e in zip(work, errors):
         c.extras["geometricErrorMetres"] = round(e if whole else max(e, c.extras["geometricErrorMetres"]), 4)
+    for k, level in enumerate(levels):                        # worn rock at the landings and boulders stay round
+        for m in level:
+            creases(m, before[m.name] if k == 0 else len(m.positions), shore.distance(m.positions) < sh.REACH + 25, (40, 50, 60)[k])
     return {"targetEdgeMetres": edge, "reachMetres": sh.REACH, "refinedParts": sorted(p.split("/")[1] for p in changed),
             "boulders": kept, "note": "heightAt and the anchors describe the ground without boulders or this relief, which moves it by up to about 3 m."}
 

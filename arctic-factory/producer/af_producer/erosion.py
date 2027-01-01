@@ -65,9 +65,13 @@ def stream_power(h, base, d, iters, dt_k, m=0.45, uplift=0.0, smax=1.4, fill_eve
 
     ``dt_k`` is the erosion number per iteration, ``smax`` the rock-slope limit
     (scalar or field), which yields planar faces that meet in sharp aretes.
+    It may also be a function of the cells and the height they stand on, so that
+    hard beds hold cliffs and soft beds weather back to benches.
     """
     k = np.full(h.size, dt_k, F) if kmap is None else (kmap * F(dt_k)).ravel()
-    sm = np.broadcast_to(np.asarray(smax, F), h.shape).ravel()
+    if not callable(smax):
+        sm = np.broadcast_to(np.asarray(smax, F), h.shape).ravel()
+        smax = lambda cells, foot: sm[cells]
     dr = None
     for it in range(iters):
         if it % fill_every == 0:
@@ -75,11 +79,10 @@ def stream_power(h, base, d, iters, dt_k, m=0.45, uplift=0.0, smax=1.4, fill_eve
         dr = Drainage(h, base, d, rng)
         f = k * dr.area ** F(m) / dr.dist
         v = h.ravel().copy(); v[~base.ravel()] += F(uplift)
-        lim = sm * dr.dist
         for lv in dr.levels[1:]:
             lo = v[dr.rec[lv]]
             fl = f[lv]
-            v[lv] = np.minimum((v[lv] + fl * lo) / (1 + fl), lo + lim[lv])
+            v[lv] = np.minimum((v[lv] + fl * lo) / (1 + fl), lo + smax(lv, lo) * dr.dist[lv])
         h = v.reshape(h.shape)
     return h, dr
 

@@ -173,8 +173,7 @@ export async function createRuntime(pkg, options) {
         syncDepthMode(renderer, camera);
         sun.shadow.needsUpdate = true;
         await lap('compileMs', () => renderer.compileAsync(scene, camera));
-        await lap('firstFrameMs', async () => { this.render(timeSeconds); await gpuIdle(renderer); });
-        // The first frame creates the reflection and shadow resources; the second is the one to capture.
+        // Shadow maps, heights and the mirror are drawn before the scene within the same frame, so the first one is complete.
         await lap('frameMs', async () => { this.render(timeSeconds); await gpuIdle(renderer); });
         if (state === 'lost') throw new BackendError('device-lost', loss.reason);
         if (errors.length) throw new BackendError('gpu-error', errors.join('; '));

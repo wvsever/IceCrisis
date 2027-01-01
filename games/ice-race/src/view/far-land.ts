@@ -6,7 +6,7 @@ import { DirectionalLight, Color, Group, Vector3, type Object3D, type Perspectiv
 import type { Node, WebGPURenderer } from 'three/webgpu';
 import { cameraPosition, exp, length, mix, positionWorld, vec4 } from 'three/tsl';
 import { openLand } from 'virtual:development-content';
-import { Backdrop } from '../../../../arctic-engine/land/backdrop.ts';
+import { Backdrop, paintable } from '../../../../arctic-engine/land/backdrop.ts';
 import { seeFar } from '../../../../arctic-engine/land/landscape.ts';
 import { DENSITY, horizon, shownOf } from '../../../../arctic-engine/picture/film.ts';
 import { NOW, type Light } from '../../../../arctic-engine/sky/light.ts';
@@ -44,7 +44,7 @@ export function farLand(renderer: WebGPURenderer, light: Light, like: Scene): Pr
   let land = made.get(light); if (!land) made.set(light, (land = paint(renderer, light, like))); return land;
 }
 async function paint(renderer: WebGPURenderer, light: Light, like: Scene): Promise<FarLand> {
-  const webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true, size = PAINTED.size || (webgpu ? 2048 : 1024);
+  const webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true, size = PAINTED.size || paintable(renderer);
   const opened = await openLand!(new URL(CONTENT, document.baseURI).href, { at: AT, eyes: [EYE.toArray()], scale: webgpu ? 1 : 2, far: true, keep: (kind, x, z, r) => kind === 'iceberg' && Math.hypot(x, z) - r > 330 });
   if (!opened.far) throw new Error('The landscape has no far land');
   const sun = new DirectionalLight(new Color(...light.colour), light.strength); sun.position.copy(light.sun).multiplyScalar(100);
