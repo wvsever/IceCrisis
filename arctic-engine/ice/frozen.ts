@@ -8,6 +8,7 @@ import { NOW } from '../sky/light.ts';
 import { clouds } from '../tsl/clouds.ts';
 import { gravel } from '../tsl/gravel.ts';
 import { iceScattering } from './ice-scattering.ts';
+import { snowFacets, snowResponse } from '../tsl/snow.ts';
 
 export { clouds };
 
@@ -72,8 +73,7 @@ export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale,
     cover = uSnow.mul(smoothstep(0.52, 0.68, up.add(mid.cloud.sub(0.5).mul(0.5)))) as unknown as Float;
     relief = mid.slope.mul(0.55).add(flow.slope.mul(vec3(0.5, 0.15, 0.5))).add(fine.slope.mul(0.2).mul(near)) as unknown as Vec3;
     shine = mid.cloud.mul(0.35).add(uRough) as unknown as Float;
-    // Old snow is coarse and grey: on a slope right in the sun fresh snow would be a white hole in the picture.
-    snow = snow.mul(mix(vec3(1), vec3(0.58, 0.62, 0.67), smoothstep(0.4, 0.9, dot(wn, SUNWARD)))) as unknown as Vec3;
+    // Old glacier snow is coarser; its material response must not darken merely because the sun moves.
   } else {
     // Dense ice is blue; where air is left in it, it is milky. Light catches on the cracks inside.
     const milky = smoothstep(0.36, 0.6, big.cloud.mul(0.72).add(mid.cloud.mul(0.28))).mul(0.62).add(0.38).toVar();
@@ -119,10 +119,16 @@ export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale,
   // Estimate the path in metres from the existing geometry masks.
   const path = float(glacier ? 5 : 1.2).mul(thin.clamp(0, 1).mul(0.85).oneMinus()).mul(rim.mul(0.5).add(0.75));
   const inclusions = mid.cloud.clamp(0, 1).mul(glacier ? 0.12 : 0.35);
+  // The wind pattern is a relative crust proxy, not a measured density.
+  const crust = smoothstep(0.38, 0.65, wind.z) as Float;
+  const crystals = snowFacets(world.xz as unknown as Vec2, away as Float);
+  const snowLook = snowResponse(crust, wet as Float, crystals);
+  const snowColor = snow.mul(mix(snowLook.albedoScale, float(1), open));
+  const snowRoughness = mix(snowLook.roughness, float(0.9), open);
   const weight = uGlow.clamp(0, 1).mul(thin.clamp(0, 1).add(0.5)).mul(iceSnow.oneMinus()).mul(open.oneMinus());
   return {
-    colorNode: mix(iceTone, snow, iceSnow),
-    roughnessNode: mix(mix(shine, mix(0.14, 0.5, open), wet), 0.9, iceSnow),
+    colorNode: mix(iceTone, snowColor, iceSnow),
+    roughnessNode: mix(mix(shine, mix(0.14, 0.5, open), wet), snowRoughness, iceSnow),
     normalNode: normalize(plain.sub(v.sub(plain.mul(dot(v, plain))))),
     ...iceScattering(path, inclusions, mix(iceTone, uLight, 0.4) as Vec3, weight as Float),
   };

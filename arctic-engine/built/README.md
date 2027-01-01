@@ -1,6 +1,6 @@
 # built
 
-What people built on an Arctic shore, made in code. Used by Ice Race and Arctic Rescue..
+What people built on an Arctic shore, made in code. Used by Ice Race and Arctic Rescue.
 
 - [`weathered.ts`](weathered.ts): surfaces worn by weather, from painted boards to concrete, and the marks on a part that they need.
 - [`kit.ts`](kit.ts): parts such as boxes, rods, ropes and letters, sorted by what they are made of, and `Yard`, which draws them in few calls.
