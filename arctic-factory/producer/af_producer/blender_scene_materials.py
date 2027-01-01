@@ -1,0 +1,469 @@
+"""The contract's materials, sea, sky and haze as Cycles nodes, for blender_scene.py.
+
+Maps, scalars and vertex masks are those the WebGPU viewer draws with. What that viewer has to fake (occlusion, bounced light,
+reflections) is left to the path tracer. Relief comes from the height maps, which need no tangents on projected surfaces.
+Node coordinates are Blender's: runtime (x, y, z) is (x, z, -y) here.
+"""
+from __future__ import annotations
+
+import json
+import math
+import tempfile
+from pathlib import Path
+
+import bpy
+import numpy as np
+
+from .scene_light import ABSORPTION_WATER, describe
+from .structures.surfaces import SURFACES
+
+PAINTED = {"painted-boards": 0.58, "painted-steel": 0.42, "corrugated": 0.46}     # roughness of sound paint
+UPRIGHT = 0.45                                                                     # as in structures/kit.py
+AIR, LAMPS = "af-air", "af-lamps"
+
+
+class Nodes:
+    """Short names for building a node tree. Arguments are sockets or constants."""
+
+    def __init__(self, tree):
+        self.tree = tree
+        tree.nodes.clear()
+
+    def new(self, kind, inputs=(), output=0, **settings):
+        node = self.tree.nodes.new(kind)
+        for key, value in settings.items():
+            setattr(node, key, value)
+        for key, value in (inputs.items() if isinstance(inputs, dict) else enumerate(inputs)):
+            if value is None:
+                continue
+            if isinstance(value, bpy.types.NodeSocket):
+                self.tree.links.new(value, node.inputs[key])
+            else:
+                socket = node.inputs[key]
+                socket.default_value = value[:3] if socket.type == "VECTOR" and isinstance(value, tuple) else value
+        return node.outputs[output]
+
+    def math(self, operation, a, b=None, clamp=False):
+        return self.new("ShaderNodeMath", (a, b), operation=operation, use_clamp=clamp)
+
+    def add(self, a, b): return self.math("ADD", a, b)
+    def mul(self, a, b): return self.math("MULTIPLY", a, b)
+
+    def ramp(self, value, low, high):
+        """Smooth step from 0 at `low` to 1 at `high`; `low` may be the larger."""
+        if low > high:
+            return self.math("SUBTRACT", 1.0, self.ramp(value, high, low))
+        return self.new("ShaderNodeMapRange", {0: value, 1: low, 2: high, 3: 0.0, 4: 1.0}, interpolation_type="SMOOTHSTEP")
+
+    def mix(self, share, a, b):
+        return self.new("ShaderNodeMix", {0: share, 6: a, 7: b}, output=2, data_type="RGBA", clamp_factor=True)
+
+    def blend(self, share, a, b):
+        return self.new("ShaderNodeMix", {0: share, 2: a, 3: b}, data_type="FLOAT", clamp_factor=True)
+
+    def tint(self, a, b):
+        return self.new("ShaderNodeMix", {0: 1.0, 6: a, 7: b}, output=2, data_type="RGBA", blend_type="MULTIPLY")
+
+    def grey(self, value, colour):
+        """Colour times a number."""
+        return self.new("ShaderNodeVectorMath", {0: colour, "Scale": value}, operation="SCALE")
+
+    def place(self):
+        return self.new("ShaderNodeNewGeometry", output="Position")
+
+    def scaled(self, vector, scale, offset=(0, 0, 0)):
+        return self.new("ShaderNodeMapping", {0: vector, 1: offset, 3: scale if isinstance(scale, tuple) else (scale,) * 3})
+
+    def noise(self, metres, detail=3.0, rough=0.55, offset=0.0, stretch=(1, 1, 1)):
+        """Noise about 0.5 in the solid, with its largest lumps `metres` across."""
+        at = self.scaled(self.place(), tuple(s / metres for s in stretch), (offset,) * 3)
+        return self.new("ShaderNodeTexNoise", {"Vector": at, "Scale": 1.0, "Detail": detail, "Roughness": rough})
+
+    def split(self, colour):
+        node = self.tree.nodes.new("ShaderNodeSeparateColor")
+        self.tree.links.new(colour, node.inputs[0])
+        return node.outputs
+
+    def attribute(self, name):
+        node = self.tree.nodes.new("ShaderNodeAttribute")
+        node.attribute_name = name
+        return node.outputs["Color"], node.outputs["Alpha"]
+
+    def height(self):
+        """Metres above the sea."""
+        return self.new("ShaderNodeSeparateXYZ", (self.place(),), output=2)
+
+    def upward(self, bumped=None):
+        normal = bumped or self.new("ShaderNodeNewGeometry", output="Normal")
+        return self.new("ShaderNodeSeparateXYZ", (normal,), output=2)
+
+
+def rgba(values):
+    return (*values, 1.0)
+
+
+class Library:
+    def __init__(self, package, clay=False):
+        self.package, self.clay, self.made, self.images = package, clay, {}, {}
+        self.specs, self.surfaces, self.snow_map = {}, {}, None
+        for asset_id, path in package.roles("material-table"):
+            folder = path.rpartition("/")[0]
+            for item in json.loads(package.path(asset_id, path).read_text("utf-8"))["materials"]:
+                target, key = (self.surfaces, item["surfaceIndex"]) if "surfaceIndex" in item else (self.specs, item["name"])
+                target[key] = {**item, "asset": asset_id, "folder": f"{folder}/" if folder else ""}
+        for asset_id, path in package.roles("metadata"):
+            found = json.loads(package.path(asset_id, path).read_text("utf-8")).get("snowMap")
+            if found:
+                self.snow_map = (asset_id, found)
+        air_group(), lamp_group()
+
+    # Shared pieces
+
+    def image(self, asset_id, path, colour=False):
+        key = (asset_id, path)
+        if key not in self.images:
+            image = bpy.data.images.load(str(self.package.path(asset_id, path)))
+            image.colorspace_settings.name = "sRGB" if colour else "Non-Color"
+            self.images[key] = image
+        return self.images[key]
+
+    def tap(self, n, spec, key, vector, box=True):
+        entry = spec["maps"][key]
+        image = self.image(spec["asset"], spec["folder"] + entry["path"], key == "baseColor")
+        settings = {"projection": "BOX", "projection_blend": 0.3} if box else {}
+        return n.new("ShaderNodeTexImage", (vector,), image=image, **settings)
+
+    def tiled(self, n, name, key, scale=1.0, offset=0.0):
+        spec = self.specs[name]
+        return self.tap(n, spec, key, n.scaled(n.place(), 1 / (spec["tileMetres"] * scale), (offset, offset * 0.7, offset * 1.3)))
+
+    def relief(self, n, name, scale=1.0, offset=0.0):
+        """Height in metres of a tile set drawn at `scale` times its size; slopes stay the same."""
+        return n.mul(self.tiled(n, name, "height", scale, offset), self.specs[name]["maps"]["height"]["heightMetres"] * scale)
+
+    def material(self, name, build):
+        if name not in self.made:
+            m = self.made[name] = bpy.data.materials.new(name)
+            m.use_nodes = True
+            m.cycles.emission_sampling = "NONE"                 # haze is not a lamp
+            n = Nodes(m.node_tree)
+            shader, volume = (clay(n), None) if self.clay and name != "sea" else build(n)
+            group = n.tree.nodes.new("ShaderNodeGroup")
+            group.node_tree = bpy.data.node_groups[AIR]
+            n.tree.links.new(shader, group.inputs[0])
+            out = n.tree.nodes.new("ShaderNodeOutputMaterial")
+            n.tree.links.new(group.outputs[0], out.inputs["Surface"])
+            if volume:
+                n.tree.links.new(volume, out.inputs["Volume"])
+        return self.made[name]
+
+    def landscape(self, name, placed=False):
+        if name == "af-rock":
+            return self.material("af-rock/placed" if placed or not self.snow_map else name, lambda n: self.rock(n, placed))
+        return self.material(name, {"af-snow": self.snowfield, "af-sea-ice": self.sea_ice, "af-glacial-ice": self.glacier}[name])
+
+    def water(self):
+        return self.material("sea", sea)
+
+    def structure(self, index):
+        name = SURFACES[index][0]
+        return self.material(f"af-structure/{name}", lambda n: self.surface(n, index, name))
+
+    # Snow, rock and ice
+
+    def snow_look(self, n):
+        """Colour, roughness and height of wind-packed snow."""
+        colour = n.tint(self.tiled(n, "af-snow", "baseColor"), n.mix(n.noise(29), rgba((0.95, 0.965, 0.985)), rgba((1, 1, 0.99))))
+        height = n.add(self.relief(n, "af-snow"), n.add(self.relief(n, "af-snow", 3.7, 0.4), n.mul(n.noise(9, 4, stretch=(0.5, 1.4, 1)), 0.22)))
+        return colour, 0.82, height
+
+    def rock(self, n, placed):
+        name = "af-rock"
+        tone = self.tiled(n, name, "baseColor")
+        for scale, share in ((5.3, 0.75), (23, 0.6)):           # enlarged octaves only darken and lighten
+            shade = n.new("ShaderNodeRGBToBW", (self.tiled(n, name, "baseColor", scale, 0.3),))
+            tone = n.grey(n.blend(share, 1.0, n.mul(shade, 1 / 0.173)), tone)
+        hue = n.mix(n.ramp(n.noise(300), 0.4, 0.62), rgba((0.90, 0.97, 1.07)), rgba((1.10, 1.0, 0.88)))
+        height, steep = n.height(), n.ramp(n.upward(), 0.62, 0.3)
+        streak = n.mul(n.ramp(n.noise(28, stretch=(1, 1, 0.08)), 0.5, 0.68), steep)
+        dark = n.tint(n.grey(n.blend(streak, 1.0, 0.58), tone), hue)
+        # Weed and algae up to the tide mark, whose height wanders.
+        tide = n.add(height, n.mul(n.add(n.noise(6), -0.5), 1.8))
+        weed = n.ramp(tide, 1.25, 0.7)
+        dark = n.mix(n.mul(weed, 0.85), dark, rgba((0.032, 0.033, 0.026)))
+        relief = n.add(n.add(self.relief(n, name), self.relief(n, name, 0.21, 0.2)), n.add(self.relief(n, name, 5.3, 0.3), n.mul(self.relief(n, name, 23, 0.6), 0.6)))
+        snow, rough, pack = self.snow_look(n)
+        ragged = n.add(n.mul(n.add(n.noise(47, 5), -0.5), 0.7), n.mul(n.add(n.noise(4, 5, 0.65), -0.5), 0.55))
+        if self.snow_map and not placed:
+            asset_id, found = self.snow_map
+            (ox, oz), extent = found["origin"], found["extentMetres"]
+            at = n.new("ShaderNodeMapping", {0: n.place(), 1: (-ox / extent, 1 + oz / extent, 0), 3: (1 / extent, 1 / extent, 0)})
+            image = self.image(asset_id, found["path"][len(asset_id) + 1:])
+            field = n.new("ShaderNodeTexImage", (at,), image=image, extension="EXTEND", interpolation="Cubic")
+            lie = n.mul(n.add(n.upward(), -0.5), 0.5)
+        else:
+            field, lie = n.split(n.attribute("AFMASK")[0])[0], n.mul(n.add(n.upward(), -0.6), 0.6)
+        cover = n.ramp(n.add(n.add(n.mul(n.add(field, -0.5), 1.5), ragged), lie), -0.05, 0.05)
+        cover = n.mul(cover, n.ramp(tide, 1.2, 2.4))
+        bump = bumped(n, n.blend(cover, relief, n.add(pack, 0.12)))
+        wet = n.ramp(tide, 1.6, 0.4)
+        return principled(n, n.mix(cover, dark, snow), n.blend(cover, n.blend(wet, 0.86, 0.3), rough), bump), None
+
+    def snowfield(self, n):
+        colour, rough, height = self.snow_look(n)
+        return principled(n, colour, rough, bumped(n, height), subsurface=(0.25, (0.03, 0.045, 0.06))), None
+
+    def sea_ice(self, n):
+        mask, path = n.attribute("AFMASK")
+        red, _, blue = n.split(mask)[:3]
+        level, wall = n.height(), n.ramp(n.upward(), 0.85, 0.4)
+        layers = n.noise(1.1, 4, stretch=(0.15, 0.15, 1))
+        soaked = n.ramp(n.add(level, n.mul(n.add(n.noise(0.8), -0.5), 0.3)), 0.22, 0.03)
+        metres = n.add(n.mul(n.math("POWER", path, 1.5), 9.0), n.add(n.mul(soaked, 2.2), n.mul(n.mul(n.ramp(layers, 0.5, 0.62), wall), 2.0)))
+        bare = n.tint(self.tiled(n, "af-sea-ice", "baseColor"), absorbed(n, metres, (0.162, 0.056, 0.0146)))
+        bare = n.grey(n.blend(soaked, 1.0, 0.66), bare)
+        snow, rough, pack = self.snow_look(n)
+        ragged = n.mul(n.add(n.noise(2.1, 5, 0.65), -0.5), 0.7)
+        slush = n.mul(n.ramp(blue, 0.25, 0.7), n.ramp(n.upward(), 0.8, 0.95))
+        cover = n.ramp(n.add(n.add(red, -0.42), n.add(ragged, n.mul(wall, -0.5))), -0.08, 0.08)
+        cover = n.mul(n.mul(cover, n.math("SUBTRACT", 1.0, slush)), n.math("SUBTRACT", 1.0, soaked))
+        height = n.add(self.relief(n, "af-sea-ice"), n.add(n.mul(n.mul(layers, wall), 0.05), n.mul(chipped(n, 0.9), 0.06)))
+        bump = bumped(n, n.blend(cover, height, n.add(pack, 0.05)))
+        return principled(n, n.mix(cover, bare, snow), n.blend(cover, n.blend(soaked, 0.42, 0.12), rough), bump, ior=1.31, subsurface=(0.3, (0.05, 0.14, 0.2))), None
+
+    def glacier(self, n):
+        mask, path = n.attribute("AFMASK")
+        red, open_, _ = n.split(mask)[:3]
+        cleft = n.math("SUBTRACT", 1.0, open_, clamp=True)
+        vein = n.math("ABSOLUTE", n.add(n.noise(22, 4, stretch=(0.06, 0.06, 1)), -0.5))
+        veins = n.mul(n.ramp(vein, 0.03, 0.0), n.ramp(n.noise(40), 0.4, 0.6))
+        metres = n.add(n.mul(n.math("POWER", path, 2.0), 4.5), n.add(n.mul(cleft, 1.2), n.mul(veins, 6.0)))
+        # Less than the viewer uses: here light really bounces between the walls of a cleft and gathers colour there.
+        clean = n.tint(self.tiled(n, "af-glacial-ice", "baseColor"), absorbed(n, metres, (0.142, 0.052, 0.0026)))
+        debris = n.mul(n.ramp(path, 0.33, 0.09), n.ramp(n.add(n.noise(13, 5, 0.65), n.mul(path, -0.6)), 0.34, 0.46))
+        ice = n.mix(debris, clean, rgba((0.15, 0.145, 0.135)))
+        snow, rough, pack = self.snow_look(n)
+        ragged = n.mul(n.add(n.noise(19, 5, 0.65), -0.5), 0.8)
+        cover = n.mul(n.ramp(n.add(n.add(red, -0.5), ragged), -0.05, 0.05), n.ramp(n.upward(), 0.3, 0.55))
+        cover = n.mul(cover, n.math("SUBTRACT", 1.0, debris))
+        flakes = n.add(n.mul(chipped(n, 7.0), 0.55), n.mul(chipped(n, 2.1, 3.0), 0.14))
+        height = n.add(self.relief(n, "af-glacial-ice"), n.add(flakes, self.relief(n, "af-glacial-ice", 2.7, 0.2)))
+        bump = bumped(n, n.blend(cover, height, n.add(pack, 0.15)))
+        return principled(n, n.mix(cover, ice, snow), n.blend(cover, n.blend(debris, 0.34, 0.9), rough), bump, ior=1.31), None
+
+    # Structures
+
+    def surface(self, n, index, name):
+        mask, _ = n.attribute("AFMASK")
+        colour, wear = n.attribute("AFTINT")
+        paint = n.new("ShaderNodeGamma", (colour, 2.2))
+        settled = n.split(mask)[0]
+        normal = n.new("ShaderNodeNewGeometry", output="Normal")
+        if name == "glass":
+            glow = n.tree.nodes.new("ShaderNodeGroup")
+            glow.node_tree = bpy.data.node_groups[LAMPS]
+            strength = n.mul(wear, glow.outputs[0])
+            return principled(n, n.grey(0.12, paint), 0.03, None, emission=(rgba((1, 0.62, 0.30)), strength), ior=1.9), None
+        if name == "snow":
+            white, rough, height = self.snow_look(n)
+            return principled(n, white, rough, bumped(n, n.mul(height, 0.5)), subsurface=(0.25, (0.03, 0.045, 0.06))), None
+        if name == "ice":
+            milky = n.ramp(n.add(wear, n.mul(n.add(n.noise(0.4), -0.5), 0.3)), 0.08, 0.5)
+            return principled(n, n.mix(milky, n.tint(paint, rgba((0.55, 0.75, 0.82))), rgba((0.76, 0.81, 0.85))), n.blend(milky, 0.07, 0.5),
+                              bumped(n, n.mul(n.noise(0.2), 0.02)), ior=1.31, subsurface=(0.4, (0.02, 0.05, 0.07))), None
+        spec = self.surfaces[index]
+        uv = n.new("ShaderNodeUVMap", uv_map="UVMap")
+        base = self.tap(n, spec, "baseColor", uv, box=False)
+        _, rough, _ = n.split(self.tap(n, spec, "orm", uv, box=False))[:3]
+        if name in PAINTED:
+            holds = self.tap(n, spec, "paint", uv, box=False)
+            bared = n.mul(n.mul(n.math("POWER", wear, 2.0), n.ramp(n.noise(5), 0.35, 0.7)), 0.8)
+            covered = n.ramp(n.math("SUBTRACT", holds, bared), -0.02, 0.02)
+            shade = n.new("ShaderNodeRGBToBW", (base,))
+            grain = n.add(n.mul(n.mul(shade, 1 / max(0.02, self.mean(spec))), 0.25), 0.75)
+            fade = n.mix(n.mul(n.noise(3), 0.25), paint, n.grey(0.8, rgba((0.6, 0.6, 0.58))))
+            look, rough = n.mix(covered, base, n.grey(grain, fade)), n.blend(covered, rough, n.add(PAINTED[name], n.mul(n.add(rough, -0.8), 0.4)))
+        else:
+            look = n.tint(base, paint)
+        bump = n.new("ShaderNodeNormalMap", {0: 1.0, 1: self.tap(n, spec, "normal", uv, box=False)}, uv_map="UVMap")
+        dirt = n.mul(n.ramp(n.noise(1.4, 5, 0.65, stretch=(1, 1, 0.25)), 0.5, 0.72), 0.3)
+        look = n.grey(n.math("SUBTRACT", 1.0, dirt), look)
+        # Only faces that could hold snow carry its mask; on upright ones the channel means something else.
+        lies = n.math("GREATER_THAN", n.upward(normal), UPRIGHT)
+        cover = n.mul(n.ramp(n.add(n.add(settled, -0.5), n.mul(n.add(n.noise(0.7, 5, 0.65), -0.5), 0.8)), -0.06, 0.06), lies)
+        snow, packed, _ = self.snow_look(n)
+        metal = n.mul(n.math("SUBTRACT", 1.0, cover), 0.8) if name == "metal" else 0.0
+        return principled(n, n.mix(cover, look, snow), n.blend(cover, rough, packed), bump, metallic=metal), None
+
+    def mean(self, spec):
+        """Mean linear luminance of a base colour map."""
+        image = self.image(spec["asset"], spec["folder"] + spec["maps"]["baseColor"]["path"], True)
+        pixels = np.empty(len(image.pixels), np.float32)
+        image.pixels.foreach_get(pixels)
+        return float((np.clip(pixels.reshape(-1, 4)[:, :3], 0, 1) ** 2.2 @ np.float32((0.2126, 0.7152, 0.0722))).mean())
+
+
+def clay(n):
+    return principled(n, rgba((0.45, 0.45, 0.45)), 0.9, None)
+
+
+def principled(n, colour, roughness, normal, *, ior=1.5, metallic=0.0, subsurface=None, emission=None):
+    inputs = {"Base Color": colour, "Roughness": roughness, "IOR": ior, "Metallic": metallic}
+    if normal:
+        inputs["Normal"] = normal
+    if subsurface:
+        inputs |= {"Subsurface Weight": subsurface[0], "Subsurface Radius": subsurface[1], "Subsurface Scale": 1.0}
+    if emission:
+        inputs |= {"Emission Color": emission[0], "Emission Strength": emission[1]}
+    return n.new("ShaderNodeBsdfPrincipled", inputs)
+
+
+def bumped(n, height, strength=1.0):
+    """Normal from a height in metres."""
+    return n.new("ShaderNodeBump", {"Strength": strength, "Distance": 1.0, "Height": height})
+
+
+def chipped(n, metres, offset=0.0):
+    """Conchoidal breaks: shallow bowls that meet in sharp edges."""
+    at = n.scaled(n.place(), 1 / metres, (offset,) * 3)
+    bent = n.new("ShaderNodeVectorMath", (at, n.grey(0.5, n.new("ShaderNodeTexNoise", {"Vector": at, "Scale": 1.3}, output=1))), operation="ADD")
+    return n.math("POWER", n.new("ShaderNodeTexVoronoi", {"Vector": bent, "Scale": 1.0}), 2.0)
+
+
+def absorbed(n, metres, per_metre):
+    """Colour that is left of white light after `metres` of ice."""
+    parts = [n.math("EXPONENT", n.mul(metres, -k)) for k in per_metre]
+    return n.new("ShaderNodeCombineColor", parts)
+
+
+def sea(n):
+    """Clear cold water: a rippled surface, light that goes down and is absorbed, and a little that plankton and bubbles send back."""
+    height = n.mul(n.noise(23, 2, 0.5, stretch=(1, 0.45, 1)), 0.55)
+    for metres, tall, offset in ((6.1, 0.16, 3.0), (1.3, 0.035, 7.0), (0.31, 0.006, 11.0)):
+        height = n.add(height, n.mul(n.noise(metres, 3, 0.55, offset, (1, 0.55, 1)), tall))
+    calm = n.add(n.mul(n.ramp(n.noise(420, 3), 0.35, 0.65), 0.75), 0.25)                # cat's paws and slicks
+    normal = bumped(n, height, calm)
+    down = n.new("ShaderNodeBsdfRefraction", {"Color": rgba((1, 1, 1)), "Roughness": 0.0, "IOR": 1.333, "Normal": normal})
+    back = n.new("ShaderNodeBsdfDiffuse", {"Color": rgba((0.010, 0.040, 0.046))})
+    body = n.new("ShaderNodeMixShader", (0.45, down, back))
+    gloss = n.new("ShaderNodeBsdfAnisotropic", {"Color": rgba((1, 1, 1)), "Roughness": 0.06, "Normal": normal})
+    surface = n.new("ShaderNodeMixShader", (n.new("ShaderNodeFresnel", {"IOR": 1.333, "Normal": normal}), body, gloss))
+    # Light reaches what lies under water; without caustics a refracting surface would block the sun.
+    shadow = n.new("ShaderNodeLightPath", output="Is Shadow Ray")
+    clear = n.new("ShaderNodeBsdfTransparent", {0: rgba((0.9, 0.93, 0.93))})
+    strongest = max(ABSORPTION_WATER)
+    volume = n.new("ShaderNodeVolumeAbsorption", {"Color": rgba([1 - k / strongest for k in ABSORPTION_WATER]), "Density": strongest})
+    return n.new("ShaderNodeMixShader", (shadow, surface, clear)), volume
+
+
+# Light and air
+
+def air_group():
+    """Haze between a surface and whatever sees it, by the length of the ray. Values are set by set_light()."""
+    tree = bpy.data.node_groups.new(AIR, "ShaderNodeTree")
+    tree.interface.new_socket("Shader", in_out="INPUT", socket_type="NodeSocketShader")
+    tree.interface.new_socket("Shader", in_out="OUTPUT", socket_type="NodeSocketShader")
+
+
+def lamp_group():
+    """Brightness of a lit window, in the exposed units of the picture."""
+    tree = bpy.data.node_groups.new(LAMPS, "ShaderNodeTree")
+    tree.interface.new_socket("Strength", in_out="OUTPUT", socket_type="NodeSocketFloat")
+
+
+def facing_sun(n, direction, sun):
+    """1 towards the sun's side of the horizon, falling to 0 a quarter turn away."""
+    flat = n.new("ShaderNodeVectorMath", (n.new("ShaderNodeVectorMath", (direction, (1, 1, 0)), operation="MULTIPLY"),), operation="NORMALIZE")
+    length = math.hypot(sun[0], sun[1]) or 1
+    dot = n.new("ShaderNodeVectorMath", (flat, (sun[0] / length, sun[1] / length, 0)), output="Value", operation="DOT_PRODUCT")
+    return n.math("POWER", n.math("MAXIMUM", dot, 0.0), 3.0)
+
+
+def set_air(light, sun):
+    tree = bpy.data.node_groups[AIR]
+    n = Nodes(tree)
+    source, out = tree.nodes.new("NodeGroupInput"), tree.nodes.new("NodeGroupOutput")
+    length = n.new("ShaderNodeLightPath", output="Ray Length")
+    # Air thins out with height: take its density halfway up to the surface.
+    density = n.math("EXPONENT", n.mul(n.height(), -0.5 / light.haze_height))
+    share = n.math("SUBTRACT", 1.0, n.math("EXPONENT", n.mul(n.mul(length, density), -light.haze_per_metre)))
+    view = n.new("ShaderNodeVectorMath", {0: n.new("ShaderNodeNewGeometry", output="Incoming"), "Scale": -1.0}, operation="SCALE")
+    colour = n.mix(facing_sun(n, view, sun), rgba(light.haze), rgba(light.haze_sunward))
+    glow = n.new("ShaderNodeEmission", (colour, 1.0))
+    tree.links.new(n.new("ShaderNodeMixShader", (share, source.outputs[0], glow)), out.inputs[0])
+    tree = bpy.data.node_groups[LAMPS]
+    n = Nodes(tree)
+    tree.links.new(n.new("ShaderNodeValue"), tree.nodes.new("NodeGroupOutput").inputs[0])
+    next(x for x in tree.nodes if x.type == "VALUE").outputs[0].default_value = 420 * light.exposure
+
+
+def sky_illuminance(scene):
+    """Mean green light of the current world on level ground, measured with a tiny picture of the whole sky."""
+    small = bpy.data.scenes.new("af-sky-meter")
+    small.world = scene.world
+    small.render.engine = "CYCLES"
+    small.cycles.device, small.cycles.samples, small.cycles.use_denoising = "CPU", 16, False
+    small.render.resolution_x, small.render.resolution_y = 128, 64
+    small.render.image_settings.file_format = "OPEN_EXR"
+    data = bpy.data.cameras.new("af-sky-meter")
+    data.type, data.panorama_type = "PANO", "EQUIRECTANGULAR"
+    camera = bpy.data.objects.new("af-sky-meter", data)
+    camera.rotation_euler = (math.pi / 2, 0, 0)
+    small.collection.objects.link(camera)
+    small.camera = camera
+    with tempfile.TemporaryDirectory() as folder:
+        small.render.filepath = str(Path(folder) / "sky.exr")
+        bpy.ops.render.render(write_still=True, scene=small.name)
+        image = bpy.data.images.load(small.render.filepath)
+        pixels = np.array(image.pixels[:], np.float64).reshape(64, 128, 4)
+        bpy.data.images.remove(image)
+    bpy.data.scenes.remove(small)
+    bpy.data.objects.remove(camera)
+    up = np.sin((np.arange(64) + 0.5) / 64 * math.pi - math.pi / 2)[:, None]
+    weight = np.clip(up, 0, None) * np.sqrt(1 - up ** 2) * (math.pi / 64) * (2 * math.pi / 128)
+    return float((pixels[:, :, 1] * weight).sum())
+
+
+def set_light(profile):
+    """Sun, sky and haze of a lighting profile, already multiplied by the exposure of the picture."""
+    light, scene = describe(profile), bpy.context.scene
+    sun = (light.sun[0], -light.sun[2], light.sun[1])                                  # towards the sun, in Blender's axes
+    for o in [o for o in bpy.data.objects if o.type == "LIGHT"]:
+        bpy.data.objects.remove(o)
+    lamp = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    lamp.data.energy, lamp.data.color, lamp.data.angle = light.sun_strength, light.sun_colour, math.radians(light.sun_degrees)
+    from mathutils import Vector
+    lamp.rotation_euler = Vector(sun).to_track_quat("Z", "Y").to_euler()
+    scene.collection.objects.link(lamp)
+
+    world = scene.world = scene.world or bpy.data.worlds.new("sky")
+    world.use_nodes = True
+    n = Nodes(world.node_tree)
+    direction = n.new("ShaderNodeTexCoord", output="Generated")
+    up = n.math("MAXIMUM", n.new("ShaderNodeSeparateXYZ", (direction,), output=2), 0.0)
+    if light.model == "overcast":
+        fall = n.math("EXPONENT", n.mul(up, -3.2))
+        side = n.mix(facing_sun(n, direction, sun), rgba(light.horizon), rgba(light.sunward))
+        base = n.mix(fall, rgba(light.zenith), side)
+    else:                                                                              # scattering in real air
+        base = n.new("ShaderNodeTexSky", sky_type="NISHITA", sun_disc=False, sun_elevation=math.radians(light.elevation),
+                     sun_rotation=math.radians(light.azimuth), altitude=0, air_density=1.0, dust_density=0.6, ozone_density=1.4)
+    gain = n.tree.nodes.new("ShaderNodeValue")
+    gain.outputs[0].default_value = 1.0
+    base = n.grey(gain.outputs[0], base)
+    emission = n.new("ShaderNodeBackground", (base, 1.0))
+    output = n.tree.nodes.new("ShaderNodeOutputWorld")
+    n.tree.links.new(emission, output.inputs[0])
+    measured = sky_illuminance(scene)
+    gain.outputs[0].default_value = light.sky_illuminance / measured
+    # Cloud on a flat layer, thinning out towards the horizon.
+    flat = n.new("ShaderNodeVectorMath", (direction, n.new("ShaderNodeCombineXYZ", (n.add(up, 0.16),) * 3)), operation="DIVIDE")
+    at = n.new("ShaderNodeMapping", {0: flat, 3: (0.9, 1.6, 0.0)})
+    billow = n.new("ShaderNodeTexNoise", {"Vector": at, "Scale": 1.0, "Detail": 9.0, "Roughness": 0.58, "Distortion": 0.35})
+    edge = 0.72 - 0.36 * light.cloud_cover
+    cover = n.mul(n.ramp(billow, edge, edge + 0.22), n.mul(n.ramp(up, 0.015, 0.22), 0.75))
+    shade = n.grey(n.add(0.72, n.mul(n.new("ShaderNodeTexNoise", {"Vector": at, "Scale": 3.1, "Detail": 6.0}), 0.5)), rgba(light.cloud))
+    clouded = n.mix(cover, base, shade)
+    n.tree.links.new(clouded, emission.node.inputs[0])
+    set_air(light, sun)
+    return {"profile": profile["id"], "model": light.model, "sunLux": light.sun_lux, "exposure": light.exposure, "skyGain": round(gain.outputs[0].default_value, 6)}
