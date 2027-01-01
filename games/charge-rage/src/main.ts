@@ -126,7 +126,7 @@ const SEAT = { x: 9, z: -23.5 };
 function draw(seconds: number, k: number, shown = true) {
   if (!world || failure) return; const at = between(before, pose(run.car), k), { car } = run, hit = Math.max(knock, car.hit); knock = 0;
   if (phase === 'menu') chase.watch(at, SEAT, innerWidth > 900 ? 0.22 : 0); else chase.follow(at, car, seconds, hit);
-  world.truck.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, seconds); focus.set(at.x * 0.5, at.y, at.z * 0.5 + 4); world.update(time, seconds, camera, focus, car, innerHeight * ratio()); world.draw(camera, shown); if (shown) frames++;
+  world.truck.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, seconds); focus.set(at.x * 0.5, at.y, at.z * 0.5 + 4); world.update(time, seconds, camera, focus, car, innerHeight * ratio(), keys.gas); world.draw(camera, shown); if (shown) frames++;
 }
 let last = 0;
 function frame(now: number) {
@@ -143,7 +143,7 @@ function frame(now: number) {
 async function open() {
   const off = (part: string) => debug && query.get(part) === '0'; await coatReady; const read = modelReader(), models = Promise.all([read('models/arctic-pickup.glb'), read('models/polar-bear-cub.glb')]);
   const g = graphics = await openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, { smooth: false, opened: (r) => openPicture(r, { parts: partsWithout(off) }) }); void g.lost.then((why) => lost(why)); g.faults((what) => { console.error(what); }); resize();
-  const [truck, bear] = await models, w = await World.open(g.renderer, yard, camera, light, { truck, bear }, openLand, note); if (failure) return; w.truck.wear(livery); world = w; draw(0, 1); note(''); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start';
+  const [truck, bear] = await models, w = await World.open(g.renderer, yard, camera, light, { truck, bear, far: debug ? Number(query.get('far')) || undefined : undefined }, openLand, note); if (failure) return; w.truck.wear(livery); world = w; draw(0, 1); note(''); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start';
 }
 open().catch((e: unknown) => { console.error(e); if (!failure) { failure = String(e); trouble('The yard could not be drawn.'); } });
 requestAnimationFrame(frame);

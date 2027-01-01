@@ -12,6 +12,7 @@ Small things in the air. A game describes its air once, as an [`Air`](air.ts): t
 Snow that is thrown up, over land that stays where it is. The game describes its land once, as a [`Snowfield`](snowfield.ts). Used by Ice Race:
 
 - [`powder.ts`](powder.ts): `Powder`, for what a source throws up: puffs with their grains, clods, and chips of ice.
+- [`falling-snow.ts`](falling-snow.ts): `FallingSnow`, flakes round the camera that a compute program moves with gusts and with the air that something pushes along, until they lie on the ground. Lamps light them.
 - [`swarm.ts`](swarm.ts): `Swarm`, many small things that a compute program moves with drag, wind and the ground. On WebGPU only those that are alive are moved and drawn. This is the one to use for things that have to land somewhere.
 - [`puffs.ts`](puffs.ts): soft clouds that are lit from six sides, and the shade they throw.
 - [`ground-drift.ts`](ground-drift.ts): veils over the ground, plumes off the crests, crystals in the air.
