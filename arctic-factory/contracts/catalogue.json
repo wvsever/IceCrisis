@@ -189,14 +189,14 @@
       "category": "AF-13",
       "target": "Glacier bay for Last Bear Standing",
       "dependency": "Exact accepted component revisions",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-LANDSCAPE-005",
       "category": "AF-13",
       "target": "Way home for Arctic Rescue",
       "dependency": "Exact accepted component revisions",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-LANDSCAPE-006",

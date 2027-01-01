@@ -6,6 +6,8 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 | --- | --- |
 | AF-LANDSCAPE-001.layout.json | Tiles, floes, eight cameras, three lighting profiles, LOD policies, clearance anchors |
 | AF-LANDSCAPE-002.layout.json | The same fjord with a settlement, harbour, ships and platforms; seven cameras and an afternoon light |
+| AF-LANDSCAPE-004.layout.json | The bay before the glacier, for Last Bear Standing: five kinds of iceberg around the ice of the game at (-470, -6620); five cameras. No boats, so no clear channel |
+| AF-LANDSCAPE-005.layout.json | The way home, for Arctic Rescue: a small station on the open coast behind the shore of the game at (1880, 420); five cameras |
 | AF-LANDSCAPE-006.layout.json | The head office with its car park on the frozen fjord, for Charge Rage; seven cameras |
 | preview_structures.py | Renders single structure parts on a review islet, or with `--together 8` eight side by side |
 | layout.schema.json | Structure of a layout. Unknown keys are refused. |
@@ -60,7 +62,7 @@ The sheet also marks places that may be wrong: no detail in the light or the dar
 - **Assets:** counts, bounds and materials are read from the GLB files, and every hash is compared with the producer's metadata. Compose must run on the interpreter that built the geometry; another one is refused.
 - **Revisions:** the same layout, build output, commit and interpreter give the same revisions. The commit is part of a revision, so a new commit gives new revisions even for identical geometry.
 - **LOD:** a policy sets the error allowed in pixels and minimum distances. Switch distances are computed per part from its measured error.
-- **Floes:** the explicit floes are placed first. Drift floes come from the producer, minus those that touch an explicit floe or a keep-out circle. A floe within 85 m of the channel centre stops the build.
+- **Floes:** the explicit floes are placed first. Drift floes come from the producer, minus those that touch an explicit floe or a keep-out circle. A floe within `clearChannelHalfWidthMetres` (85 m) of the channel centre stops the build; 0 means that no boat has to pass.
 - **Structures:** `y` is metres above the sea, `ground` for the highest ground under the part, or `beside` for the level of an earlier placement. Ground that rises more than `maxGroundRangeMetres` under a part stops the build. `fill` lays rock fill, 12 m deep, under a part on rough ground.
 - **Clearance anchors:** each names a producer anchor; the composer writes its built position. The landings follow the terrain if it changes. The cameras do not.
 - **Checks:** `check` tests cameras, channel, floe depth and the waterline view of the glacier against the LOD0 triangles. A ship must float clear of the ground, a platform must stand in water and neither may reach into the channel. Every foot of a land part must reach the ground or rock fill, which must not rise into it.
@@ -71,7 +73,7 @@ The sheet also marks places that may be wrong: no detail in the light or the dar
 | --- | --- | --- |
 | neutral-overcast | 215° / 32°, 12 klx | Inspection. Weak directional light and thin haze keep relief readable. |
 | clear-daylight | 155° / 28°, 82 klx | Lights the glacier front and west wall, with the east wall partly in shade |
-| golden-hour | 318° / 9°, 26 klx | Low sun behind the west wall |
+| golden-hour | 318° / 9°, 26 klx | Low sun behind the west wall. In AF-LANDSCAPE-004 at 162°, up the fjord, so that it reaches the glacier |
 | afternoon-daylight | 228° / 30°, 82 klx | AF-LANDSCAPE-002 only. Lights the settlement on the east shore |
 
 Azimuth is clockwise from up-fjord. All values are artistic estimates, not measurements of a place, date or latitude.
