@@ -28,6 +28,8 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('AR-11 native compaction prese
     }
     expect(synthetic.some(c => c.indexed)).toBe(true);
     expect(synthetic.some(c => !c.indexed)).toBe(true);
+    const particles = result.cases.filter(c => c.name === 'particle-chain');
+    expect(particles.map(c => c.count)).toEqual([65, 0, 22, 1, 0, 65]);
     const pack = result.cases.filter(c => c.name === 'pack-chain');
     expect(pack.length).toBeGreaterThan(1);
     expect(pack.some(c => c.count > 0)).toBe(true);
