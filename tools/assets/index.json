@@ -891,6 +891,39 @@
             }
           ],
           "needs": [],
+          "consumers": []
+        },
+        {
+          "revision": "38be49e006ed6ce0362d4376f019ad6bd5b02ef4a9916e26254ccdf69ef5c4e5",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "3d-factory/development/assets/rally-car/38be49e006ed6ce0362d4376f019ad6bd5b02ef4a9916e26254ccdf69ef5c4e5/descriptor.json",
+          "levels": null,
+          "files": [
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/rally-car/a2f52e052e600aca21fb20a9fab74fdbd1cf7fa2d72ca3944db9bacad40ec385/manifest.json",
+              "bytes": 1095,
+              "sha256": "dcbaa7ad68a072ec3b13a112c109248edebfec857abc47bea66d8395a04a7c32",
+              "commit": "ac82787e1cf3c59808a8b5b76ffc2c503268fd86"
+            },
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/rally-car/a2f52e052e600aca21fb20a9fab74fdbd1cf7fa2d72ca3944db9bacad40ec385/master.json",
+              "bytes": 687,
+              "sha256": "c4c0e320616b554d29c122aa2edd0c0d5494c81c20466408813bdb922c937acb",
+              "commit": "ac82787e1cf3c59808a8b5b76ffc2c503268fd86"
+            },
+            {
+              "role": "runtime-glb",
+              "path": "3d-factory/development/assets/rally-car/a2f52e052e600aca21fb20a9fab74fdbd1cf7fa2d72ca3944db9bacad40ec385/rally-car.glb",
+              "bytes": 1706300,
+              "sha256": "a2f52e052e600aca21fb20a9fab74fdbd1cf7fa2d72ca3944db9bacad40ec385",
+              "commit": "ac82787e1cf3c59808a8b5b76ffc2c503268fd86"
+            }
+          ],
+          "needs": [],
           "consumers": [
             {
               "game": "bear-left-rally",
@@ -900,7 +933,7 @@
         }
       ],
       "stages": {
-        "DEV": "d9a28b5661e730d46a12140ed298bc99c3ac4653a50069b2eba9532c6363962c",
+        "DEV": "38be49e006ed6ce0362d4376f019ad6bd5b02ef4a9916e26254ccdf69ef5c4e5",
         "TST": null,
         "PRD": null
       }

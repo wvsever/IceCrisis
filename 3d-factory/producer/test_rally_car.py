@@ -41,8 +41,15 @@ class RallyCar(unittest.TestCase):
     def test_game_turns_the_steering_wheel_about_its_own_axis(self):
         text = (ROOT / "games/bear-left-rally/src/view/car.ts").read_text(encoding="utf-8"); found = re.search(r"WHEEL = \{ at: \[([^\]]+)\], axis: \[0, -Math\.sin\(([0-9.]+)\), Math\.cos\(([0-9.]+)\)\]", text)
         self.assertEqual([float(v) for v in found.group(1).split(",")], rally_car.STEER.tolist()); self.assertEqual({float(found.group(2)), float(found.group(3))}, {rally_car.LEAN}); np.testing.assert_allclose(rally_car.rot(0, rally_car.LEAN) @ (0, 0, 1), (0, -np.sin(rally_car.LEAN), np.cos(rally_car.LEAN)), atol=1e-12)
-        for (material, k), share in self.meshes["steering"].goes.items():
-            self.assertEqual(len(share), len(self.meshes["steering"].parts[material][k][0])); self.assertEqual((share.min(), share.max()), (0, 1))
+        steering = self.meshes["steering"]
+        for of, low, high in ((steering.goes, 0, 1), (steering.tints, 0, 1), (steering.hair, -rally_car.HAIR, rally_car.HAIR)):
+            for (material, k), held in of.items():
+                self.assertEqual(len(held), len(steering.parts[material][k][0])); self.assertGreaterEqual(held.min(), low); self.assertLessEqual(held.max(), high)
+        coat, suit = steering.goes["coat", 0], steering.goes["suit", 0]; self.assertEqual((coat.min(), coat.max(), suit.min()), (0, 1, 0)); self.assertGreater(suit.max(), .5)      # still at the head and shoulders, whole at the paws
+
+    def test_bear_fits_its_helmet_and_its_suit_ends_where_the_arms_begin(self):
+        bear, middle = rally_car.bear(); way = (bear["p"] - middle) / rally_car.HELMET; behind = (np.linalg.norm(way, axis=1) > 1.02) & (way[:, 1] > 0) & (way[:, 2] < .3) & (bear["kind"] == 0); self.assertTrue((np.abs(way[behind, 0]) > .4).all())      # only its ears come through
+        seam = lambda name: {tuple(p) for p, g in zip(np.round(self.meshes[name].parts["suit"][0][0], 5), self.meshes[name].goes["suit", 0]) if g == 0}; self.assertGreater(len(seam("driver") & seam("steering")), 10); self.assertEqual(self.meshes["driver"].goes["suit", 0].max(), 0)
 
     def test_committed_file_is_what_the_producer_makes(self):
         pinned = re.search(r"'rally-car': '([0-9a-f]{64})'", (ROOT / "games/bear-left-rally/models.ts").read_text(encoding="utf-8")).group(1); made = rally_car.build()[0]; digest = hashlib.sha256(made).hexdigest()
