@@ -199,13 +199,15 @@ def _segments(p, X, Z):
     return out
 
 
-def drifts(k, rects, wind, height=.6, reach=1.5, paths=(), heaps=(), key="drift", holes=None):
+def drifts(k, rects, wind, height=.6, reach=1.5, paths=(), heaps=(), key="drift", holes=None, height_limit=None):
     """Blown snow round a footprint of rectangles (x0, z0, x1, z1), as one height field that ends below the ground.
 
     `wind` is the direction (x, z) it comes from. `paths` are ([(x, z), ...], half width), shovelled down to trodden snow
     with broken lumps on either side; `holes` tells how far (x, z) lies outside what has to stay free, such as a sunken drive; `heaps` are ([(x, z), ...], radius, height) of snow that fell off a roof. From its
     rim a short ragged skirt runs on outwards and down, buried on level ground, for small dips. Where the ground falls
     away farther the rock fill under the house has to carry the drift.
+    An optional height_limit(x, z) caps drift height after path carving for low openings.
+    It may return infinity wherever no limit applies.
     Returns the height of the snow as a function of (x, z).
     """
     r = np.array(rects, float); far = reach * 1.35 + .3
@@ -241,6 +243,8 @@ def drifts(k, rects, wind, height=.6, reach=1.5, paths=(), heaps=(), key="drift"
         near = 1 - (bed / (w + .6)) ** 2                                 # what the shovel left on bare rock, and nothing beyond that
         h = np.maximum(h, np.maximum(near, 0) * .13 * (1.7 * mid + .9 * fine - .55) - .03 - .6 * smooth(0, -.8, near))
         h = h + .17 * smooth(.45, .75, .6 * mid + .4 * fine) * np.exp(-((q - w - .3) / .2) ** 2) * smooth(-.05, .2, h); h = np.minimum(h, -.22 + (h + .22) * smooth(w - .1, w + .16, q))
+    if height_limit is not None:
+        h = np.minimum(h, height_limit(X, Z))
     soft = h                                                         # the skirt follows the broad shape of the rim, not its fraying
     for _ in range((6, 2, 1)[k.detail]):
         e = np.pad(soft, 1, mode="edge"); soft = (e[:-2, 1:-1] + e[2:, 1:-1] + e[1:-1, :-2] + e[1:-1, 2:] + 2 * soft) / 6
