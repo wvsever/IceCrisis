@@ -8,7 +8,7 @@ import { between, DEEP, ICE, LOOSE, PACKED, type Surface } from '../../../../arc
 import { notesOf, type Note } from '../../../../arctic-engine/sim/pace-notes.ts';
 import { roadOf, type Road } from '../../../../arctic-engine/sim/road.ts';
 
-/** Where the origin of the stage lies in AF-LANDSCAPE-002, in metres. */
+/** Where the origin of the stage lies in the landscape that the README names, in metres. */
 export const FJORD = [35, -3740] as const;
 export const LAND = { x: -360, z: -720, w: 720, h: 1440 } as const;
 /** Metres between the points of the heights. */ export const CELL = 1;
