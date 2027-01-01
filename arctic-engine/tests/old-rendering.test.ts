@@ -10,6 +10,7 @@ describe('old rendering', () => {
   const nativeComputePaths = [
     'arctic-engine/picture/reference/trace-wgsl.ts', // PRG-14: stackless BVH traversal
     'arctic-engine/gpu/compute/native-compaction.ts', // PRG-02: workgroup scan and indirect ABI
+    'arctic-engine/gpu/compute/native-instance-gather.ts', // PRG-02: native compaction to Three storage ABI
     'arctic-engine/effects/native-particle-draw.ts', // PRG-10: borrowed native particle buffers
   ];
   const isNativeCompute = (path: string, text: string) => nativeComputePaths.includes(path)
