@@ -6,6 +6,8 @@ const GROUP = 64;
 /** Native storage uses the same vec4 layout as Swarm: position/age and velocity/life.
  * A slot is drawable iff its age is nonnegative and strictly below its finite life.
  * NaNs fail the comparisons; infinities must not be admitted as live particles. */
+// Raw compute WGSL is needed for the borrowed native GPUBuffer binding ABI;
+// TSL storage nodes own Three-managed bindings, not this NativeCompute contract.
 const LIVENESS = `
 @group(0) @binding(0) var<storage, read> positions: array<vec4f>;
 @group(0) @binding(1) var<storage, read> velocities: array<vec4f>;
