@@ -1,3 +1,4 @@
+/// <reference path="../../../tools/assets/development-content-module.d.ts" />
 import './trials.ts';
 import { Group, MathUtils, PerspectiveCamera, Vector3, type Texture } from 'three';
 import { Connection, ticket } from './net/connection.ts';
@@ -30,6 +31,7 @@ import { LEVELS, Pace } from '../../../arctic-engine/debug/pace.ts';
 import { ORDER } from '../../../arctic-engine/gpu/order.ts';
 import { withLastPass } from './view/last-pass.ts';
 import { prepare } from '../../../arctic-engine/gpu/prepare.ts';
+import { IS_WIDE, widen } from './view/far-land.ts';
 import { RaceCamera } from './view/race-camera.ts';
 import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
 import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
@@ -53,7 +55,7 @@ const captureMode = query.get('capture') === '1' && ['localhost', '127.0.0.1', '
 let capturePaused = false;
 const store = { read: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, write: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* The name is then asked again. */ } } };
 
-const spray = new Spray(), fleet = new Fleet(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500), chase = new RaceCamera(camera); camera.layers.enable(FINE);
+const spray = new Spray(), fleet = new Fleet(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500), chase = new RaceCamera(camera); camera.layers.enable(FINE); widen(camera);
 
 // ---- The room ----
 let connection: Connection | null = null, me = 0, room: Room | null = null, pilot: Pilot | null = null, models: Models | null = null, drawn = false;
@@ -99,6 +101,7 @@ function ready() { if (me) for (const s of stages.values()) if (s.drawn) connect
 
 const code = isCode(query.get('race')?.toUpperCase()) ? query.get('race')!.toUpperCase() : null, name = get<HTMLInputElement>('name'), join = get<HTMLButtonElement>('join');
 name.value = store.read('ice-race:name') ?? '';
+get('development').hidden = !IS_WIDE;
 if (code) { join.textContent = 'Join race'; get('pitch').textContent = 'You are invited to a race: polar bears, race boats, three laps through the pack ice.'; }
 const enter = () => { if (connection) return; const n = cleanName(name.value); store.write('ice-race:name', n); join.disabled = true; connection = new Connection(code, n, hear, status); };
 get('enter').addEventListener('submit', (e) => { e.preventDefault(); sound.start(); enter(); });
@@ -379,7 +382,7 @@ if (captureMode) {
       renderer.info.reset(); inOne(renderer, () => world.draw(renderer, camera)); frames++;
       // The picture has to be read in the same task, before the browser clears it.
       const png = canvas.toDataURL('image/png'), { drawCalls: draws, triangles } = renderer.info.render;
-      return { png, width: canvas.width, height: canvas.height, backend, requested, reason, gpu, draws, triangles, mirror: MIRROR.on && world.mirror ? { ...world.mirror.cost } : null };
+      return { png, width: canvas.width, height: canvas.height, backend, requested, reason, gpu, draws, triangles, land: world.land, mirror: MIRROR.on && world.mirror ? { ...world.mirror.cost } : null };
     },
   };
 }

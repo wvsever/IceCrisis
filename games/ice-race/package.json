@@ -11,6 +11,8 @@
     "serve": "node server/main.ts",
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
+    "build:development": "tsc --noEmit && vite build --mode development-content",
+    "serve:development": "node server/main.ts --development",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "node e2e/race.mjs"

@@ -1,3 +1,4 @@
+/// <reference path="../../../tools/assets/development-content-module.d.ts" />
 import './style.css';
 import { Color } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
@@ -19,6 +20,8 @@ import { LITE } from './view/materials';
 import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
 import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { HEART_COLORS } from './view/things';
+import { lightOfLevel } from './view/nature';
+import { fjord, IS_FJORD, type Fjord } from './view/nature-fjord';
 import { World } from './view/world';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -74,11 +77,11 @@ function resize() {
 }
 addEventListener('resize', resize);
 
-function build(save?: Save, level = save?.level ?? 1) {
+function build(far: Fjord | null, save?: Save, level = save?.level ?? 1) {
   world?.dispose(); pipeline?.dispose(); prints?.dispose(); ready.release();
   game = new Game(save, level); heard.clear(); lines.length = 0;
   LITE.value = stored.low ? 1 : 0;
-  world = new World(game, models, renderer);
+  world = new World(game, models, renderer, far);
   effects = new Effects(world.ice, renderer); world.scene.add(effects.group);
   bear ??= new BearView(models.bear.scene, models.bear.animations);
   world.scene.add(bear.root);
@@ -86,8 +89,12 @@ function build(save?: Save, level = save?.level ?? 1) {
   resize();
   follow.behind(game.yaw); last.splice(0, 3, ...game.pos);
 }
+let asked = 0;
 /** Builds a level and shows it when the graphics card has everything for it. Until then nothing is drawn, and the button says how far it is. True if nothing came in between. */
-async function open(save?: Save, level?: number): Promise<boolean> { build(save, level); return prepared(); }
+async function open(save?: Save, level?: number): Promise<boolean> {
+  const mine = ++asked, far = await fjord(renderer, lightOfLevel(level ?? save?.level ?? 1)); if (mine !== asked) return false;
+  build(far, save, level); return prepared();
+}
 async function prepared(): Promise<boolean> {
   const mine = ++built, tell = (part: number) => { if (mine === built && !failure) start.textContent = `Preparing ${Math.round(part * 100)}%`; };
   preparing = true; busy(true); canvas.style.visibility = 'hidden'; tell(0);
@@ -327,7 +334,7 @@ function show() {
 }
 
 // ---- Begin ----
-labels(); busy(true);
+labels(); busy(true); ($('development')).hidden = !IS_FJORD;
 Promise.all([loadModels((part) => { if (!failure) start.textContent = `Loading ${Math.round(part * 100)}%`; }), opening]).then(async ([loaded]) => {
   if (failure) return;
   models = loaded;

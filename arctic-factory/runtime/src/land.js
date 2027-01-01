@@ -101,6 +101,8 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
         if (changed) drawn.forEach((meshes, level) => { for (const mesh of meshes) { let n = 0; for (const o of all) if (o.level === level) mesh.setMatrixAt(n++, matrix.multiplyMatrices(o.matrix, mesh.userData.own)); mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = true; } });
       }
     };
-    return { root, pieces: apart, dispose, far: distant || null, look: choose, glow: much => { for (const name of [STRUCTURE_MATERIAL, SIMPLE_STRUCTURE]) { const e = owned.materials.get(name)?.userData.exposure; if (e) e.value = much; } }, receipt: { ...pkg.receipt, at, lods: summarizeLods(choices), leftOut: left.length } };
+    /** Once the far land is painted nothing draws with these any more, unless something nearer came along. */
+    const painted = () => { if (!distant || root.children.length) return; for (const m of owned.materials.values()) m.dispose(); for (const t of owned.textures) { t.dispose(); t.image?.close?.(); } owned.textures.length = 0; };
+    return { root, pieces: apart, dispose, painted, far: distant || null, look: choose, glow: much => { for (const name of [STRUCTURE_MATERIAL, SIMPLE_STRUCTURE]) { const e = owned.materials.get(name)?.userData.exposure; if (e) e.value = much; } }, receipt: { ...pkg.receipt, at, lods: summarizeLods(choices), leftOut: left.length } };
   } catch (e) { dispose(); throw e; }
 }
