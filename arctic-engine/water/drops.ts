@@ -66,8 +66,8 @@ export class Drops implements Releasable {
   private readonly eyeMoves = uniform(new Vector3()); private readonly eye = new Vector3();
   private count = 0; private born = 0; private due = 0; private now = 0;
 
-  constructor(renderer: WebGPURenderer, shadows: Shadows, world: SprayWorld) {
-    this.renderer = renderer; this.shadows = texture(shadows.map); const { wind } = world;
+  constructor(renderer: WebGPURenderer, shadows: Shadows | null, world: SprayWorld) {
+    this.renderer = renderer; this.shadows = shadows && texture(shadows.map); const { wind } = world;
     // Place and seconds left; speed and size; kind with a chance as its fraction, seconds in all, how open the water is (below zero: there is none), and its height.
     const place = instancedArray(FINE + WIDE, 'vec4'), speed = instancedArray(FINE + WIDE, 'vec4'), kind = instancedArray(FINE + WIDE, 'vec4'), list = uniformArray<'vec4'>(this.list, 'vec4');
     const { fine, wide } = this;
@@ -140,7 +140,7 @@ export class Drops implements Releasable {
         return at.add(on.mul(q.x.mul(long)).add(side.mul(q.y.mul(across))).mul(select(p.w.greaterThan(0).and(seen.greaterThan(0.004)), 1, 0)));
       })();
       m.colorNode = Fn(() => {
-        const open = shadow.x.greaterThan(0.002).and(shadow.x.lessThan(0.998)).and(shadow.y.greaterThan(0.002)).and(shadow.y.lessThan(this.high.sub(0.002))), sun = select(open, this.shadows.sample(shadow.xy).compare(shadow.z.sub(0.00006)) as unknown as Float, 1);
+        const open = shadow.x.greaterThan(0.002).and(shadow.x.lessThan(0.998)).and(shadow.y.greaterThan(0.002)).and(shadow.y.lessThan(this.high.sub(0.002))), sun = this.shadows ? select(open, this.shadows.sample(shadow.xy).compare(shadow.z.sub(0.00006)) as unknown as Float, 1) : float(1);
         const alpha = float(0).toVar(), thin = float(0).toVar();
         if (broad) {
           // Torn along the flight: holes open and grow until only strings are left. Mist has the same picture, soft and large.
@@ -169,9 +169,9 @@ export class Drops implements Releasable {
   }
 
   /** Another place is shown, with other shadows and other waves. */
-  under(shadows: Shadows, sea?: Sea) {
+  under(shadows: Shadows | null, sea?: Sea) {
     this.trains.forEach((t, n) => { const w = sea?.waves[n]; t.set(w?.a ?? 0, w?.kx ?? 0, w?.kz ?? 0, w?.w ?? 0); this.phases[n]!.x = w?.phase ?? 0; });
-    this.shadows.value = shadows.map; this.sunward.value.copy(shadows.matrix); this.high.value = shadows.high;
+    if (this.shadows && shadows) { this.shadows.value = shadows.map; this.sunward.value.copy(shadows.matrix); this.high.value = shadows.high; }
   }
 
   add(j: Jet, count: number, level: number, open: number) {

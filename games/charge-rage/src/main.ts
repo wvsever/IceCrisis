@@ -6,6 +6,7 @@ import { modelReader } from '../../../arctic-engine/assets/models.ts';
 import { turn } from '../../../arctic-engine/core/angles.ts';
 import { Steps } from '../../../arctic-engine/core/steps.ts';
 import { coatReady } from '../../../arctic-engine/creatures/coat.ts';
+import { Flags, panel } from '../../../arctic-engine/debug/flags.ts';
 import { LEVELS, Pace } from '../../../arctic-engine/debug/pace.ts';
 import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
 import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
@@ -26,6 +27,13 @@ const get = <E extends Element = HTMLElement>(id: string) => document.getElement
 const store = { read(k: string) { try { return localStorage.getItem(`charge-rage:${k}`); } catch { return null; } }, write(k: string, v: string) { try { localStorage.setItem(`charge-rage:${k}`, v); } catch { /* Not kept then. */ } } };
 const { clamp, lerp } = MathUtils, note = (text: string) => { get('note').textContent = text; }, points = (n: number) => n.toLocaleString('en');
 get('development').hidden = !openLand;
+
+// ---- What is being tried out ----
+const flags = new Flags({
+  steady: { name: 'Upscaling', says: 'Draws fewer points and builds a sharp picture from several frames. Look for smears behind the truck, the snow and the bears. WebGPU only.' },
+}, { read: () => store.read('flags'), write: (v) => store.write('flags', v) }, query.get('flags'));
+panel(flags, get('flags'), () => { const url = new URL(location.href); url.searchParams.delete('flags'); location.replace(url); });
+/** With upscaling: which part of the width and height is drawn, at the best sharpness and at the least. */ const STEADY = [0.67, 0.5] as const;
 
 // ---- The run ----
 const yard = yardOf(), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new YardCamera(camera, yard.floor.height), sound = new YardSound(), held = new Held(), steps = new Steps(DT, 0.25), wheel = new Wheel();
@@ -109,7 +117,9 @@ function show() {
 const wish = query.get('backend'), requested: Requested = debug && (wish === 'webgpu' || wish === 'webgl2') ? wish : 'auto';
 const { lost, avoid, forget } = recovery({ key: 'charge-rage:graphics', requested, backend: () => graphics?.backend ?? null, stopped(why, reload) { if (failure) return; failure = why; console.error(`Drawing has stopped. ${why}`); if (reload && !debug) return void location.reload(); trouble('The graphics stopped.'); } });
 function trouble(text: string) { if (phase === 'run') menu('paused'); note(`${text} Reload the page to try again, or try another browser.`); get<HTMLButtonElement>('start').disabled = true; get('start').textContent = 'No picture'; const b = Object.assign(document.createElement('button'), { textContent: 'Reload', type: 'button' }); b.addEventListener('click', () => { forget(); location.reload(); }); get('note').after(b); }
-const pace = new Pace(), full = debug ? 1 : Math.min(devicePixelRatio, 1.5), ratio = () => full * Math.min(1, 0.6 / full) ** (pace.level / LEVELS);
+const pace = new Pace(), full = debug ? 1 : Math.min(devicePixelRatio, 1.5), steady = () => flags.on('steady') && graphics?.backend === 'webgpu';
+/** Points of the canvas, and of the scene, for each one of the page. With upscaling the canvas keeps all of its points and only the scene gets fewer. */
+const ratio = () => (steady() ? full : full * Math.min(1, 0.6 / full) ** (pace.level / LEVELS)), share = () => lerp(STEADY[0], STEADY[1], pace.level / LEVELS), drawn = () => ratio() * (steady() ? share() : 1);
 function resize() { document.documentElement.style.setProperty('--ui', String(clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.75, 2))); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (graphics) { graphics.renderer.setPixelRatio(ratio()); graphics.renderer.setSize(innerWidth, innerHeight, false); } }
 addEventListener('resize', resize); resize();
 
@@ -126,7 +136,7 @@ const SEAT = { x: 9, z: -23.5 };
 function draw(seconds: number, k: number, shown = true) {
   if (!world || failure) return; const at = between(before, pose(run.car), k), { car } = run, hit = Math.max(knock, car.hit); knock = 0;
   if (phase === 'menu') chase.watch(at, SEAT, innerWidth > 900 ? 0.22 : 0); else chase.follow(at, car, seconds, hit);
-  world.truck.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, seconds); focus.set(at.x * 0.5, at.y, at.z * 0.5 + 4); world.update(time, seconds, camera, focus, car, innerHeight * ratio(), keys.gas); world.draw(camera, shown); if (shown) frames++;
+  world.truck.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, seconds); focus.set(at.x * 0.5, at.y, at.z * 0.5 + 4); world.update(time, seconds, camera, focus, car, innerHeight * drawn(), keys.gas); world.draw(camera, shown); if (shown) frames++;
 }
 let last = 0;
 function frame(now: number) {
@@ -142,7 +152,7 @@ function frame(now: number) {
 
 async function open() {
   const off = (part: string) => debug && query.get(part) === '0'; await coatReady; const read = modelReader(), models = Promise.all([read('models/arctic-pickup.glb'), read('models/polar-bear-cub.glb')]);
-  const g = graphics = await openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, { smooth: false, opened: (r) => openPicture(r, { over: !off('over'), parts: partsWithout(off), fine: debug && query.has('fine') }) }); void g.lost.then((why) => lost(why)); g.faults((what) => { console.error(what); }); resize();
+  const g = graphics = await openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, { smooth: false, opened: (r) => openPicture(r, { over: !off('over'), parts: partsWithout(off), ...(flags.on('steady') ? { steady: { share } } : {}), fine: debug && query.has('fine') }) }); void g.lost.then((why) => lost(why)); g.faults((what) => { console.error(what); }); resize();
   const [truck, bear] = await models, w = await World.open(g.renderer, yard, camera, light, { truck, bear, far: debug ? Number(query.get('far')) || undefined : undefined }, openLand, note); if (failure) return; w.truck.wear(livery); world = w; draw(0, 1); note(''); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start';
 }
 open().catch((e: unknown) => { console.error(e); if (!failure) { failure = String(e); trouble('The yard could not be drawn.'); } });
@@ -150,7 +160,7 @@ requestAnimationFrame(frame);
 
 // For checks and pictures: the page stands still, and goes on by so many steps.
 if (debug) Object.assign(window, { rage: {
-  yard, camera, get world() { return world; }, get run() { return run; }, get phase() { return phase; }, get land() { return world?.landscape ?? null; }, get graphics() { return { ...(graphics && describe(graphics)), frames, failure, ready: !!world }; },
+  yard, camera, get world() { return world; }, get run() { return run; }, get phase() { return phase; }, get land() { return world?.landscape ?? null; }, get graphics() { return { ...(graphics && describe(graphics)), frames, failure, ready: !!world, flags: flags.names, share: steady() ? share() : 1 }; },
   hold(on: boolean) { still = on; }, begin, show, chase,
   /** When the graphics card has done all it was given. */ async settle() { await (graphics?.renderer.backend as unknown as { device?: GPUDevice } | undefined)?.device?.queue.onSubmittedWorkDone(); },
   /** Goes on by `ticks` with the truck driving itself, or with the keys that are given, and brings the snow up to date every `every`th step, with a picture at the end. */
@@ -159,6 +169,6 @@ if (debug) Object.assign(window, { rage: {
   /** Another look at the truck: metres from it, to its front, its right and up. */ look(front: number, right: number, up: number, fov = 40) { const { car } = run, s = Math.sin(car.yaw), c = Math.cos(car.yaw); this.see([car.x + s * front - c * right, car.y + up, car.z + c * front + s * right], [car.x, car.y + 0.5, car.z], fov); },
   /** Goes to a moment of the dinner on the terrace. */ dinner(at: number) { world!.cook.skip(at, focus); },
   see(from: [number, number, number], to: [number, number, number], fov = 50) { camera.fov = fov; camera.updateProjectionMatrix(); camera.up.set(0, 1, 0); camera.position.set(...from); camera.lookAt(...to); this.again(); },
-  /** Draws the same once more. Three.js brings the skin of an animal up to date once in a frame of the page, so a picture of one needs a new frame. */ again() { world!.update(time, 0, camera, focus, run.car, innerHeight); world!.draw(camera); },
+  /** Draws the same once more. Three.js brings the skin of an animal up to date once in a frame of the page, so a picture of one needs a new frame. */ again() { world!.update(time, 0, camera, focus, run.car, innerHeight * drawn()); world!.draw(camera); },
   log: () => log.of(run), check: (r: unknown) => { const c = check(yard, r); return 'run' in c ? 'good' : c.wrong; },
 } });
