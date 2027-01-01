@@ -1,0 +1,107 @@
+name: PERF-03 paired browser capture
+# Optional development experiment; not a required check or scheduled suite.
+on:
+  workflow_dispatch:
+    inputs:
+      order:
+        description: Which capture mode runs first on this runner
+        type: choice
+        options: [fresh-first, reuse-first]
+        default: fresh-first
+  pull_request:
+    paths:
+      - '.github/workflows/perf03-browser-comparison.yml'
+      - 'games/last-bear-standing/e2e/compare-orchestration.py'
+      - 'games/last-bear-standing/e2e/test_compare_orchestration.py'
+permissions:
+  contents: read
+concurrency:
+  group: perf03-browser-comparison-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  compare:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      CAPTURE_ORDER: ${{ inputs.order || 'fresh-first' }}
+      GPU_CI_BACKEND: webgpu
+      VITE_ICE_RACE_TRIALS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            games/last-bear-standing/package-lock.json
+            games/ice-race/package-lock.json
+      - name: Verify the exact checkout and comparison helper
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          cd games/last-bear-standing/e2e
+          python3 -B -m unittest test_compare_orchestration
+      - name: Prepare one common build and browser
+        run: |
+          (cd games/last-bear-standing && npm ci --no-audit --no-fund && npm run build)
+          (cd games/ice-race && npm ci --no-audit --no-fund && npx playwright install --with-deps chromium)
+      - name: Run both modes sequentially with original PNGs
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/perf03"
+          mkdir "$out"
+          {
+            echo "Commit: $HEAD_SHA"
+            echo "Order: $CAPTURE_ORDER"
+            echo "Runner image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            echo "Run: $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT"
+            node --version
+            (cd games/ice-race && npx playwright --version)
+          } > "$out/environment.txt"
+          capture() {
+            local mode="$1" reuse="$2"
+            LBS_REUSE_BROWSER="$reuse" python3 games/arctic-leap/game/ci/vpt_capture_process_resources.py \
+              --out "$out/$mode-resources.json" -- \
+              xvfb-run -a -s '-screen 0 1920x1080x24' node docs/programme/baselines/baseline.mjs \
+              take "$out/$mode" last-bear-standing
+          }
+          # Attempt both modes even if one fails; preserve partial evidence, but
+          # never report a successful comparison unless both commands succeed.
+          failed=0
+          case "$CAPTURE_ORDER" in
+            fresh-first) capture fresh 0 || failed=1; capture reuse 1 || failed=1 ;;
+            reuse-first) capture reuse 1 || failed=1; capture fresh 0 || failed=1 ;;
+            *) exit 2 ;;
+          esac
+          test "$failed" = 0
+      - name: Compare exact case witnesses and original pixels
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/perf03"
+          python3 games/last-bear-standing/e2e/compare-orchestration.py \
+            "$out/fresh" "$out/reuse" "$HEAD_SHA" "$out/comparison.json"
+          node docs/programme/baselines/baseline.mjs compare "$out/fresh" "$out/reuse" | tee "$out/pixel-comparison.txt"
+          echo "Paired original-pixel check passed (one pair; software capture overhead only)." >> "$GITHUB_STEP_SUMMARY"
+          python3 - "$out/comparison.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as f:
+              r = json.load(f)
+          print("| Capture mode | Launches | Contexts | Session seconds |")
+          print("|---|---:|---:|---:|")
+          for mode in ("fresh", "reuse"):
+              t = r[mode]
+              print(f"| {mode} | {t['launches']} | {t['contexts']} | {t['elapsedMs']/1000:.2f} |")
+          print(f"Session reduction: {r['sessionReductionPercent']:.1f}% (single pair, no physical GPU claim).")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: perf03-browser-comparison-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/perf03/
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 7
