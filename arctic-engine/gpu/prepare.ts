@@ -8,13 +8,21 @@ import { breathe } from './breathe.ts';
  * builds its programs in the background. `scene` has the light in which the things will stand.
  */
 export async function prepare(renderer: WebGPURenderer, things: Object3D, camera: Camera, scene: Scene) {
-  const pictures = new Set<Texture>();
+  const pictures = new Set<Texture>(), materials = new Set<Material>();
   things.traverse((o) => {
     if (!(o instanceof Mesh || o instanceof Sprite)) return;
-    for (const m of [o.material].flat() as Material[]) for (const value of Object.values(m)) if (value instanceof Texture) pictures.add(value);
+    for (const m of [o.material].flat() as Material[]) {
+      if (materials.has(m)) continue;
+      materials.add(m);
+      for (const value of Object.values(m)) if (value instanceof Texture) pictures.add(value);
+    }
   });
-  // Unpacking a picture takes longer than sending it, and can be done elsewhere.
-  await Promise.all([...pictures].map(async ({ image }) => { if (image instanceof HTMLImageElement) await image.decode().catch(() => {}); }));
+  // Texture variants (for example different sampling or colour-space settings)
+  // can share an image. Decode each actual image once per preparation, but let
+  // Three initialize every distinct texture and manage its native residency.
+  const images = new Set<HTMLImageElement>();
+  for (const { image } of pictures) if (image instanceof HTMLImageElement) images.add(image);
+  await Promise.all([...images].map(async (image) => { await image.decode().catch(() => {}); }));
   // The programs come last, as building them would send all pictures at once.
   for (const t of pictures) {
     if (!t.image) continue;
