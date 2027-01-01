@@ -3,6 +3,7 @@ import { Vector4 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { Break, exp, float, Fn, hash, If, instanceIndex, instancedArray, int, Loop, max, min, mix, select, sin, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import type { Burst } from './powder.ts';
+import { particleCapacity, emissionCount, nextParticleSeed } from './swarm-input.ts';
 import type { Snowfield, Vec2, Vec3, Vec4 } from './snowfield.ts';
 
 export interface Habit {
@@ -18,16 +19,16 @@ export class Swarm {
   /** Place and age; speed and life; size, side of the cloud (-1 to 1), chance (0 to 1), how far it has turned. A life of 0 is nothing. */
   readonly a: Vec4; readonly b: Vec4; readonly c: Vec4;
   readonly count: number;
-  private readonly habit: Habit; private readonly list = Array.from({ length: BURSTS * PARTS }, () => new Vector4());
+  private readonly list = Array.from({ length: BURSTS * PARTS }, () => new Vector4());
   private readonly first = uniform(0, 'uint'); private readonly fresh = uniform(0, 'uint'); private readonly room = uniform(1, 'uint'); private readonly lot = uniform(0, 'uint');
   private readonly dt = uniform(0); private readonly time = uniform(0);
-  private readonly work; private next = 0; private rows = 0; private born = 0; private most: number; /** When the last one has gone, on the clock of `clock`. */ private until = -1; private clock = 0; private begun = false;
+  private readonly work; private seed: number; private next = 0; private rows = 0; private born = 0; private readonly most: number; /** When the last one has gone, on the clock of `clock`. */ private until = -1; private clock = 0; private begun = false;
   /** What came in one frame, the oldest first: how many, and when the last of them has gone. They lie in one row, so on WebGPU only that row is moved and drawn. */
   private readonly rowsAlive: { n: number; until: number }[] = []; private alive = 0; private last = -1; private readonly oldest = uniform(0, 'uint'); private readonly whole: boolean;
 
   /** `whole`: without WebGPU, all are moved and drawn each time. */
-  constructor(habit: Habit, { land, sun, wind: blows }: Snowfield, whole: boolean) {
-    this.habit = habit; this.whole = whole; const count = this.count = this.most = habit.count, A = instancedArray(count, 'vec4'), B = instancedArray(count, 'vec4'), C = instancedArray(count, 'vec4');
+  constructor(habit: Habit, { land, sun, wind: blows }: Snowfield, whole: boolean, seed = habit.count) {
+    this.whole = whole; this.seed = seed >>> 0; const count = this.count = this.most = particleCapacity(habit.count, habit.fewer, whole), A = instancedArray(count, 'vec4'), B = instancedArray(count, 'vec4'), C = instancedArray(count, 'vec4');
     const place = instanceIndex.add(this.oldest).mod(this.room);
     [this.a, this.b, this.c] = [A, B, C].map((s) => (whole ? s.toAttribute() : s.element(place))) as unknown as [Vec4, Vec4, Vec4];
     const all = uniformArray(this.list, 'vec4'), burst = (n: unknown) => all.element(n as never) as unknown as Vec4, { dt, time } = this, [light, heavy] = habit.drag, [slow, fast] = habit.fall;
@@ -81,7 +82,8 @@ export class Swarm {
   }
   /** Adds `n` new ones. `came` is the way of their source since the last frame. */
   add(n: number, { x, y, z, vx, vy, vz, wide, wild, size, life }: Burst, came: { x: number; y: number; z: number }, icy = false) {
-    n = Math.min(n, this.most - this.born); if (n <= 0 || this.rows >= BURSTS) return;
+    if (this.rows >= BURSTS || ![x, y, z, vx, vy, vz, wide, wild, size, life, came.x, came.y, came.z].every(Number.isFinite) || life <= 0 || size <= 0 || wide < 0 || wild < 0) return;
+    n = emissionCount(n, this.most - this.born); if (n === 0) return;
     this.born += n; const r = this.rows++ * PARTS, l = this.list;
     l[r]!.set(x, y, z, this.born); l[r + 1]!.set(vx, vy, vz, life); l[r + 2]!.set(wide, wild, size, icy ? 1 : 0); l[r + 3]!.set(came.x, came.y, came.z, 0);
     const ends = this.clock + life * 1.3 + 0.1; this.until = Math.max(this.until, ends); this.last = Math.max(this.last, ends);
@@ -92,11 +94,13 @@ export class Swarm {
   get shown() { return this.whole ? (this.clock < this.until ? this.most : 1) : Math.max(1, this.alive); }
   /** Moves everything on by `seconds`. */
   move(renderer: WebGPURenderer, time: number, seconds: number) {
-    if (!this.begun) { if (this.whole) this.most = this.work.count = this.habit.fewer; this.room.value = this.most; }
+    if (!Number.isFinite(time) || !Number.isFinite(seconds) || seconds < 0) throw new RangeError('Invalid particle frame time');
+    if (!this.begun) { this.room.value = this.most; }
     // The first time it only gets the program ready, so nothing waits when the race begins.
     else if (!seconds || !this.busy) { this.clock += seconds; if (!this.busy) { this.rowsAlive.length = 0; this.alive = 0; } return; }
+    if (!seconds && this.born) return;
     this.begun = true; this.clock += seconds;
-    this.first.value = this.next; this.fresh.value = this.born; this.lot.value = Math.floor(Math.random() * 2 ** 31); this.dt.value = seconds; this.time.value = time;
+    this.first.value = this.next; this.fresh.value = this.born; if (this.born) { this.seed = nextParticleSeed(this.seed); this.lot.value = this.seed; } this.dt.value = seconds; this.time.value = time;
     if (this.whole) renderer.compute(this.work);
     else {
       const row = this.rowsAlive, drop = (n: number) => { row[0]!.n -= n; this.alive -= n; if (!row[0]!.n) row.shift(); };
