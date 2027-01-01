@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-3d685014-fc93-4f82-a394-d45eac3f6411",
+  "sessionId": "afr05-snow-baseline-0102",
+  "operation": "landscape.capture",
+  "baseCommit": "01e98b0d3157df5b2ad52fc6856b3cc368484f9c",
+  "createdAt": "2027-01-01T23:15:31Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-001",
+    "camera": "fjord-glacier",
+    "lighting": "neutral-overcast",
+    "backend": "webgpu"
+  }
+}
