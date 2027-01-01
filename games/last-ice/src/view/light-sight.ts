@@ -1,5 +1,6 @@
 import { Box3, Matrix4, Plane, Vector3, type Camera, type InstancedMesh, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
 import type { V3 } from '../sim/solid';
+import type { Piece } from './light-joint';
 
 /** A room, closed on all sides but for its ways out. */
 export interface Cell { name: string; min: V3; max: V3 }
@@ -37,7 +38,7 @@ export class Sight {
   private readonly ways: { axis: 'x' | 'y' | 'z'; box: Box3; low: string; high: string }[];
   private readonly solid: Box3[]; private readonly dark: Set<string>;
   /** The box of each thing in its own space, and in the world for as long as it stays in its place. */
-  private readonly boxes = new WeakMap<Object3D, { own: Box3; world: Box3; at: Matrix4; rooms: string[] }>();
+  private readonly boxes = new WeakMap<Object3D | Piece, { own: Box3; world: Box3; at: Matrix4; rooms: string[] }>();
   constructor(plan: Plan) {
     const box = ({ min, max }: { min: V3; max: V3 }) => new Box3(new Vector3(...min), new Vector3(...max));
     this.rooms = plan.cells.map((c) => ({ name: c.name, box: box(c), wide: box(c).expandByScalar(WALL), tight: box(c).expandByScalar(SKIN) })); this.solid = plan.solid.map(box); this.dark = new Set(plan.dark);
@@ -46,16 +47,19 @@ export class Sight {
 
   /** The rooms in which a place lies: near a wall more than one. */
   private at(p: Vector3): string[] { const near = this.rooms.filter((r) => r.wide.containsPoint(p)).map((r) => r.name); return this.rooms.some((r) => r.box.containsPoint(p)) ? near : [...near, OUTSIDE]; }
+  /** The rooms that a box reaches into. */
+  private around(w: Box3): string[] { const rooms = this.rooms.filter((r) => r.wide.intersectsBox(w)).map((r) => r.name); if (!this.rooms.some((r) => r.tight.containsBox(w))) rooms.push(OUTSIDE); return rooms; }
   /** The box of a thing in the world and the rooms it is in. Undefined: it may be anywhere. */
-  private of(o: Object3D) {
+  private of(o: Object3D | Piece) {
     let k = this.boxes.get(o);
+    if (!('isObject3D' in o)) { if (!k) { const world = o.box.clone().expandByScalar(ROUND); this.boxes.set(o, k = { own: world, world, at: all, rooms: this.around(world) }); } return k; }
     if (!k) {
       const many = o as InstancedMesh, { geometry } = o as Mesh; if (!o.frustumCulled || (o as { isSkinnedMesh?: boolean }).isSkinnedMesh || !geometry) return undefined;
       const own = new Box3(); if (many.isInstancedMesh) { many.computeBoundingBox(); own.copy(many.boundingBox!); } else if ((geometry as { isInstancedBufferGeometry?: boolean }).isInstancedBufferGeometry) { if (!geometry.boundingSphere) return undefined; geometry.boundingSphere.getBoundingBox(own); } else { if (!geometry.boundingBox) geometry.computeBoundingBox(); own.copy(geometry.boundingBox!); }
       if (own.isEmpty() || !Number.isFinite(own.min.x + own.max.x)) return undefined;
       this.boxes.set(o, k = { own: own.expandByScalar(ROUND), world: new Box3(), at: new Matrix4().makeScale(0, 0, 0), rooms: [] });
     }
-    if (!k.at.equals(o.matrixWorld)) { const w = k.world.copy(k.own).applyMatrix4(k.at.copy(o.matrixWorld)); k.rooms = this.rooms.filter((r) => r.wide.intersectsBox(w)).map((r) => r.name); if (!this.rooms.some((r) => r.tight.containsBox(w))) k.rooms.push(OUTSIDE); }
+    if (!k.at.equals(o.matrixWorld)) { const w = k.world.copy(k.own).applyMatrix4(k.at.copy(o.matrixWorld)); k.rooms = this.around(w); }
     return k;
   }
   /** What the camera can see, as rooms with the planes that bound the view into them. `rooms`: where the view begins, if not where the camera is. */
@@ -84,11 +88,11 @@ export class Sight {
   /** Whether nothing that the camera sees is ever lit by the sun or the moon. */
   gloom(camera: Camera): boolean { return [...this.look(camera, this.at(new Vector3().setFromMatrixPosition(camera.matrixWorld))).keys()].every((r) => this.dark.has(r)); }
   /** Says of each thing whether the camera may see it. `real`: for a mirror, where the eye really is: the view then begins in all rooms that are seen from there. */
-  from(camera: Camera, real?: Camera): (o: Object3D) => boolean {
+  from(camera: Camera, real?: Camera): (o: Object3D | Piece) => boolean {
     const eye = new Vector3().setFromMatrixPosition(camera.matrixWorld), begin = real ? [...this.look(real, this.at(new Vector3().setFromMatrixPosition(real.matrixWorld))).keys()] : this.at(eye);
     const seen = this.look(camera, begin), solid = real || begin.some((r) => r !== OUTSIDE) ? [] : this.solid;
     return (o) => {
-      const k = this.of(o); if (!k) return !o.userData.outside || seen.has(OUTSIDE);
+      const k = this.of(o); if (!k) return !(o as Object3D).userData.outside || seen.has(OUTSIDE);
       return k.rooms.some((r) => !!seen.get(r)?.some((planes) => !beyond(k.world, planes)) && (r !== OUTSIDE || !solid.some((s) => hides(s, eye, k.world))));
     };
   }

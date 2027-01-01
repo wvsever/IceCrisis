@@ -1,6 +1,7 @@
 import { Quaternion, Sphere, Vector3, type Camera, type InstancedMesh, type Mesh, type Object3D, type OrthographicCamera, type PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { Sight } from './light-sight';
+import { jointOf } from './light-joint';
 import type { N } from './tsl';
 
 /** While a level is prepared nothing is left out, so that everything has its programs. */
@@ -28,7 +29,9 @@ function around(object: Object3D): Sphere | undefined {
 }
 /** Half the size of a thing as a part of half the height of the picture. */
 function share(object: Object3D, camera: Camera): number {
-  if (!object.frustumCulled || !around(object)) return Infinity;
+  return !object.frustumCulled || !around(object) ? Infinity : part(ball, camera);
+}
+function part(ball: Sphere, camera: Camera): number {
   if ((camera as OrthographicCamera).isOrthographicCamera) return ball.radius / (camera as OrthographicCamera).top;
   const e = camera.matrixWorld.elements, away = Math.hypot(ball.center.x - e[12]!, ball.center.y - e[13]!, ball.center.z - e[14]!) - ball.radius;
   return away <= 0 ? Infinity : (ball.radius / away) * (camera as PerspectiveCamera).projectionMatrix.elements[5]!;
@@ -39,7 +42,11 @@ export function dips(object: Object3D, high: number): boolean {
 }
 /** Draws something without what would be smaller than `least` in it, as a part of half its height. `only`: what may be drawn at all. `real`: for a mirror, the camera that looks into it. */
 export function without(renderer: WebGPURenderer, least: number, draw: () => void, only?: (o: Object3D) => boolean, real?: Camera) {
-  const usual = renderer.getRenderObjectFunction(); let sees: ((o: Object3D) => boolean) | undefined;
-  renderer.setRenderObjectFunction((object: Object3D, scene: N, camera: Camera, ...rest: N[]) => { if ((CULL.off || share(object, camera) >= least && (!CULL.sight || (camera as OrthographicCamera).isOrthographicCamera || (sees ??= CULL.sight.from(camera, real))(object))) && (!only || only(object))) (renderer.renderObject as N)(object, scene, camera, ...rest); });
+  const usual = renderer.getRenderObjectFunction(); let sees: ReturnType<Sight['from']> | undefined;
+  renderer.setRenderObjectFunction((object: Object3D, scene: N, camera: Camera, ...rest: N[]) => {
+    const joint = jointOf(object), flat = (camera as OrthographicCamera).isOrthographicCamera;
+    if (joint) { if (!CULL.off && CULL.sight && !flat) sees ??= CULL.sight.from(camera, real); if (joint.pick(camera, { thing: (o, ball) => (CULL.off || part(ball, camera) >= least && (flat || !sees || sees(o))) && (!only || only(o)), piece: sees }, CULL.off)) (renderer.renderObject as N)(object, scene, camera, ...rest); return; }
+    if ((CULL.off || share(object, camera) >= least && (!CULL.sight || flat || (sees ??= CULL.sight.from(camera, real))(object))) && (!only || only(object))) (renderer.renderObject as N)(object, scene, camera, ...rest);
+  });
   try { draw(); } finally { renderer.setRenderObjectFunction(usual as N); }
 }

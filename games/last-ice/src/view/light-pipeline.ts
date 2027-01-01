@@ -2,13 +2,13 @@ import { BackSide, DepthTexture, DoubleSide, FrontSide, HalfFloatType, LinearFil
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { LAMPS, lightGrain, SHARE, sunReaches } from './light-shade';
 import { without } from './light-cull';
+import { inDepth, jointOf, plainSolid, SOLID } from './light-joint';
 import { Step } from './light-screen';
 import { AIR } from './light-smoke';
 import { Picture } from '../../../../arctic-engine/picture/picture.ts';
 import { skyHash2D } from '../../../../arctic-engine/tsl/value-noise.ts';
 import { abs, acesFilmicToneMapping, acos, atan, clamp, cos, cross, dot, exp, float, floor, fract, If, int, ivec2, length, log, Loop, max, min, mix, normalize, normalView, pow, screenCoordinate, select, sign, sin, smoothstep, sqrt, sRGBTransferOETF, uniform, vec2, vec3, vec4, type N } from './tsl';
 
-const SOLID = 1;
 /** One broken point (not a number, or endless) would otherwise spread over the picture through every blur. */
 const sane = (c: N): N => { const one = (v: N) => select(v.greaterThanEqual(0).and(v.lessThan(6e4)), min(v, 60), 0); return vec3(one(c.r), one(c.g), one(c.b)); };
 const BRIGHT = vec3(0.299, 0.587, 0.114);
@@ -126,9 +126,13 @@ export class Pipeline {
   }
   /** Marks everything solid, which is what hollows and soft edges are worked out from. */
   private mark() {
-    this.scene.traverse((o) => { if (!(o instanceof Mesh)) return; const m = o.material as Material; if (!Array.isArray(m) && !m.transparent && m.depthWrite && m.side !== BackSide && !(m as NodeMaterial).fragmentNode && !(m as NodeMaterial).vertexNode && m.alphaTest === 0) o.layers.enable(SOLID); else o.layers.disable(SOLID); });
+    this.scene.traverse((o) => { if (!(o instanceof Mesh) || inDepth(o) || jointOf(o)) return; const m = o.material as Material; if (!Array.isArray(m) && plainSolid(m) && m.side !== BackSide) o.layers.enable(SOLID); else o.layers.disable(SOLID); });
   }
   render(seconds: number, time: number) {
+    // Everything got its place for the shadows, and nothing moves between the parts of one picture.
+    const { scene } = this; scene.matrixWorldAutoUpdate = false; try { this.passes(seconds, time); } finally { scene.matrixWorldAutoUpdate = true; }
+  }
+  private passes(seconds: number, time: number) {
     const { renderer, scene, camera, low } = this, { size } = SHARE, tall = Math.tan((camera.fov * Math.PI) / 360), lens = new Vector2(tall * camera.aspect, tall), count = renderer.info.calls;
     if (!low) {
       if (this.seen++ % 60 === 0) this.mark();

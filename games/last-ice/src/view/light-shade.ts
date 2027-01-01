@@ -1,6 +1,7 @@
 import { AlwaysDepth, Color, DepthTexture, Frustum, type HemisphereLight, LessEqualCompare, LinearFilter, Matrix4, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, RedFormat, RenderTarget, Scene, SkinnedMesh, UnsignedIntType, Vector2, Vector3, Vector4, type Camera, type Mesh, type Object3D } from 'three';
 import { LightsNode, NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { TURN, without } from './light-cull';
+import { inDepth, SOLID, type Joint } from './light-joint';
 import { place, toPicture } from './light-screen';
 import { abs, bool, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, diffuseColor, dot, float, floor, Fn, fract, If, int, ivec2, length, Loop, max, mix, normalize, normalView, normalWorldGeometry, positionView, positionViewDirection, positionWorld, property, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, type N } from './tsl';
 
@@ -242,14 +243,17 @@ export class Shadows {
   private readonly still = shadowScene(); private readonly moving = shadowScene(); private readonly view = new Frustum(); private readonly both = new Matrix4(); /** Whether something moving was in each picture around the lamps. */ private readonly busy: boolean[] = [];
   /** Moving things that were drawn into the shadow of each lamp and into the middle part of the sun's, and where they were. */
   private readonly big = new Map<Object3D, Matrix4>(); private readonly nearLamp = Array.from({ length: THROWING }, () => new Map<Object3D, Matrix4>());
+  /** What stands still and is drawn together. */ joints: readonly Joint[] = [];
   /** Around whom the shadow is sharp, and which way the camera looks. */
   readonly focus = new Vector3(); readonly ahead = new Vector3();
   private readonly plain = Object.assign(new NodeMaterial(), { isShadowPassMaterial: true, blending: NoBlending, fog: false, lights: false, colorNode: vec4(0, 0, 0, 1) });
-  constructor(private readonly renderer: WebGPURenderer, private readonly scene: Scene) { SHARE.lampShade.value.set(0, 0); }
+  constructor(private readonly renderer: WebGPURenderer, private readonly scene: Scene) { for (const c of [...this.parts, ...this.faces]) c.layers.enable(SOLID); SHARE.lampShade.value.set(0, 0); }
 
+  /** There are new things that throw shadows. */
+  look() { this.seen = 0; }
   /** Finds what moved, came or went since the last picture. Only then is what stands still drawn again. */
   private watch(all: boolean) {
-    const { casters } = this; if (all || this.seen++ % 15 === 0) this.scene.traverse((o) => { if (o.castShadow && !casters.has(o)) { casters.set(o, { at: o.matrixWorld.clone(), shown: false, moves: o instanceof SkinnedMesh }); } });
+    const { casters } = this; if (all || this.seen++ % 15 === 0) this.scene.traverse((o) => { if (o.castShadow && !casters.has(o)) { casters.set(o, { at: o.matrixWorld.clone(), shown: false, moves: o instanceof SkinnedMesh || o.userData.alive === true }); } });
     for (const [o, c] of casters) {
       let shown = o.castShadow; for (let p: Object3D | null = o; shown && p; p = p.parent) if (!p.visible) shown = false;
       const moved = !c.moves && !same(o.matrixWorld, c.at); if (moved) { c.moves = c.shown; c.at.copy(o.matrixWorld); } if ((moved || shown !== c.shown) && !(c.moves && !moved)) this.era++; c.shown = shown;
@@ -259,26 +263,28 @@ export class Shadows {
   /** Puts what throws a shadow now into two lists, so that not every picture has to go through the whole scene. */
   private sort(all: boolean) {
     const still: Object3D[] = this.still.children = [], moving: Object3D[] = this.moving.children = [];
-    for (const [o, { shown }] of this.casters) if (shown) { if (all || !this.lively(o)) still.push(o); if (all || this.lively(o)) moving.push(o); }
+    for (const [o, { shown }] of this.casters) if (shown && !inDepth(o)) { if (all || !this.lively(o)) still.push(o); if (all || this.lively(o)) moving.push(o); }
+    for (const { mesh } of this.joints) still.push(mesh);
   }
   /** Whether something that moves may be in the picture of a camera. */
   private touches(camera: Camera): boolean { const view = this.view.setFromProjectionMatrix(this.both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem); return this.moving.children.some((o) => !o.frustumCulled || view.intersectsObject(o)); }
   /** What has to be drawn again for every picture: it moves, or its shape does. */
-  private lively(o: Object3D): boolean { return !o.frustumCulled || o instanceof SkinnedMesh || (this.casters.get(o)?.moves ?? true); }
+  private lively(o: Object3D): boolean { return !o.frustumCulled || o.userData.alive || o instanceof SkinnedMesh || (this.casters.get(o)?.moves ?? true); }
 
   /** `sun`: how the light of the sun and the lamps is now. `all`: also for lamps that throw no shadow now, so that the programs are there when one does. `dark`: no sun gets to where she is seen. */
   draw(sun: { toSun: Vector3; color: Color; intensity: number }, around: HemisphereLight, lamps: readonly Bulb[], all = false, dark = false) {
     SHARE.toSun.value.copy(sun.toSun); SHARE.sunColor.value.copy(sun.color).multiplyScalar(sun.intensity);
     SHARE.above.value.copy(around.color).multiplyScalar(around.intensity); SHARE.below.value.copy(around.groundColor).multiplyScalar(around.intensity);
     lamps.forEach((l, n) => { SHARE.lampAt.array[n].set(l.position.x, l.position.y, l.position.z, l.intensity > 0 ? 1 : 0); SHARE.lampColor.array[n].copy(l.color).multiplyScalar(l.intensity); });
-    const lite = SHARE.lite.value > 0.5, { renderer, scene } = this, half = toPicture(renderer), right = new Vector3(), up = new Vector3(), back = new Vector3(), at = new Vector3();
+    const lite = SHARE.lite.value > 0.5, { renderer } = this, half = toPicture(renderer), right = new Vector3(), up = new Vector3(), back = new Vector3(), at = new Vector3();
     SHARE.lampShade.value.set(lite ? 0 : lamps[0]!.shade, lite ? 0 : lamps[1]!.shade);
     const clear = renderer.autoClear, target = renderer.getRenderTarget(), { still, moving } = this; still.overrideMaterial = moving.overrideMaterial = this.plain;
-    scene.updateMatrixWorld(); renderer.autoClear = false; this.watch(all); this.sort(all); if (this.sunAt.distanceToSquared(sun.toSun) > 1e-9) { this.sunAt.copy(sun.toSun); for (const d of this.drawnAt) d.era = -1; }
+    renderer.autoClear = false; this.watch(all); this.sort(all); if (this.sunAt.distanceToSquared(sun.toSun) > 1e-9) { this.sunAt.copy(sun.toSun); for (const d of this.drawnAt) d.era = -1; }
+    const thrown = (o: Object3D) => this.casters.get(o)?.shown === true;
     /** Draws into one square of a sheet, over a copy of what stands still, or over nothing. */
     const into = (sheet: RenderTarget, camera: Camera, x: number, y: number, size: number, scenes: Scene[], copy?: QuadMesh, note?: (o: Object3D) => boolean) => {
       sheet.viewport.set(x * size, y * size, size, size); sheet.scissor.copy(sheet.viewport); sheet.scissorTest = true; renderer.setRenderTarget(sheet); this.cell.value.set(x, y); (copy ?? this.wipe).render(renderer);
-      for (const s of scenes) if (s.children.length) without(renderer, size === TILE ? 0.0015 : 0.012, () => renderer.render(s, camera), note);
+      for (const s of scenes) if (s.children.length) without(renderer, size === TILE ? 0.0015 : 0.012, () => renderer.render(s, camera), s === still ? thrown : note);
     };
     /** Keeps where the moving things are that are drawn. */
     const note = (drawn: Map<Object3D, Matrix4>, which: (o: Object3D) => boolean = () => true) => { drawn.clear(); return (o: Object3D) => { if (!drawn.has(o) && which(o)) drawn.set(o, o.matrixWorld.clone()); return true; }; };

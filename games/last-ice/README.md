@@ -30,6 +30,7 @@ npm run dev
 | `npm run build` | Checks types and writes the static site to `dist/` |
 | `npm run test:backend` | Checks in a browser which graphics the built game really uses, that it falls back when WebGPU is missing, and that it does not when WebGPU is asked for. In software; `-- --gpu` uses the graphics card and the installed Chrome, and also checks what a player gets |
 | `npm run test:browser` | Plays the built game in a browser; pictures go to `test-results/`. Slow without a graphics card: run `node e2e/keys.mjs --gpu` and `node e2e/play.mjs --gpu` instead, or pass some of the names in `e2e/record.mjs` as in `node e2e/play.mjs test-results hall,station`, or `node e2e/play.mjs test-results deck,bridge 2` for level 2. `--backend=webgl2` plays the fallback |
+| `node e2e/draws.mjs dist 2` | Counts draw calls and triangles at every moment of a level, and times the script, without drawing anything. Takes a minute or two and needs no graphics card |
 | `node e2e/views.mjs dist pictures 1` | Takes the same pictures of a level on the graphics card every time, to compare two versions |
 
 The browser checks need a build in `dist/`, and without a graphics card `npx playwright install chromium`.
@@ -60,6 +61,7 @@ What the game keeps, and why:
 | Lamps and their shadows (`light-shade.ts`) | The only game with rooms full of lamps. The sun's shadow is worked out together with them |
 | Prints (`light-prints.ts`) | One map for snow and for wet paws on steel; the prints of the engine belong to a floe |
 | Snow, steam and breath (`effects.ts`, `light-smoke.ts`) | They take light from the lamps, and give their light before the film. Those of the engine give finished colours |
+| Things drawn together (`light-joint.ts`) | Made for speed here; worth sharing once another game is held up by its draw calls |
 | Openness (`light-pipeline.ts`) | Materials and soft particles need it before the scene is drawn |
 | What walls hide (`light-sight.ts`), programs made ahead (`light-ready.ts`) | Worth sharing once a second game has rooms or waits long for its programs |
 | Coat of the bear (`bear-coat.ts`) | Tried next to the coat of the engine at the sharpness of a 1080p screen, on the ice and in the hold: this one shows finer hair and takes the light of the lamps better. The swinging locks of the engine looked grainy |
@@ -76,6 +78,8 @@ What the game keeps, and why:
 - Add `?debug` to the address to reach the running game as `lastIce` in the console. `?debug&backend=webgpu` or `webgl2` uses that one or nothing; `lastIce.graphics` says what draws and why.
 
 Before a level is shown, `light-ready.ts` has all its shaders made side by side; the start button counts. Level 2 takes 11 to 13 seconds on a laptop with an Intel Arc, and 18 to 20 with WebGL 2. The sea's mirror and the pictures of the rooms have the same smoothed edges as the main picture, so that they need no programs of their own.
+
+`light-joint.ts` joins what stands still: everything of one material is drawn with one call, and everything solid once more as one shape for the passes that only need depth. What moves as one, such as the crane, gets such a shape too. Parts that are out of view or behind walls are still left out, piece by piece. Nobody has to mark anything: a thing that moves after all is taken out of its joint at that moment. Give a mesh whose points the script changes `userData.alive`.
 
 Not everything is drawn anew in every picture: `light-cull.ts` leaves out what would be too small to see, mirrors take turns with the wide shadows, and a shadow is drawn again at once when something in it moves. `light-sight.ts` leaves out what walls hide: it knows the rooms of the ship and the openings between them (`SHIP_PLAN` in `ship-inside.ts`; change it together with `sim/ship.ts`). Shadows of what stands still are kept, and only what moves is added in each picture. The depth of the big things is drawn first, so that light is only worked out for what can be seen.
 
