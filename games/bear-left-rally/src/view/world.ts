@@ -21,6 +21,8 @@ import { facing, type LightState } from '../../../../arctic-engine/sky/state.ts'
 import { AURORA, DUSK, GOLDEN, NIGHT } from '../../../../arctic-engine/sky/states.ts';
 import { FJORD, LAND, TAR, WIND, type Stage } from '../sim/stage.ts';
 import type { Blow } from '../sim/solid.ts';
+import { FINE } from '../../../../arctic-engine/contracts/layers.ts';
+import type { Model } from '../../../../arctic-engine/assets/models.ts';
 import { bridges } from './bridges.ts';
 import { CarView } from './car.ts';
 import { SOFT } from '../sim/solid.ts';
@@ -48,22 +50,22 @@ const NEAR = 42;
 const debugged = (name: string) => { const q = new URLSearchParams(location.search); return (q.has('debug') && Number(q.get(name))) || undefined; };
 
 export class World {
-  readonly scene = new Scene(); readonly car: CarView; readonly ghost = new CarView(true); private beside!: Roadside; landscape: Landscape['receipt'] | null = null;
+  readonly scene = new Scene(); readonly car: CarView; readonly ghost: CarView; private beside!: Roadside; landscape: Landscape['receipt'] | null = null;
   private readonly renderer: WebGPURenderer; private readonly stage: Stage; private readonly light: LightState; private readonly lamps: number;
   private readonly sun = new DirectionalLight(); private readonly fill = new HemisphereLight(0xc8e0f2, 0x8fa4b4); private readonly shadow = new StableSunShadow(this.sun, null);
   ground!: SnowGround; private passing: PassingPicture | null = null; private close: NearLand | null = null; private opened: Landscape | null = null; private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0; /** How much snow the wheels have thrown up from deep snow lately, 0 to about 1. */ private thick = 0;
 
-  private constructor(renderer: WebGPURenderer, stage: Stage, light: LightName) { this.renderer = renderer; this.stage = stage; const [l, lamps] = LIGHTS[light]; this.light = facing(l, SIDE); this.lamps = lamps; this.car = new CarView(); }
-  static async open(renderer: WebGPURenderer, stage: Stage, camera: PerspectiveCamera, light: LightName, openLand: OpenLandscape | null, note: (text: string) => void) { const w = new World(renderer, stage, light); await w.build(camera, openLand, note); return w; }
+  private constructor(renderer: WebGPURenderer, stage: Stage, light: LightName, car: Model) { this.renderer = renderer; this.stage = stage; const [l, lamps] = LIGHTS[light]; this.light = facing(l, SIDE); this.lamps = lamps; this.car = new CarView(car); this.ghost = new CarView(car, true); }
+  static async open(renderer: WebGPURenderer, stage: Stage, camera: PerspectiveCamera, light: LightName, car: Model, openLand: OpenLandscape | null, note: (text: string) => void) { const w = new World(renderer, stage, light, car); await w.build(camera, openLand, note); return w; }
 
   private async build(camera: PerspectiveCamera, given: OpenLandscape | null, note: (text: string) => void) {
     // The islands of the Factory lie on the same numbers as the stage, so its rock takes over where the snow of the road ends. The other hills are of the game alone.
     const openLand = given && (await holds(this.stage.id)) ? given : null, at = ORIGINS[this.stage.id] ?? FJORD, islands = !!this.stage.hills?.ocean, { scene, sun, renderer, stage, light } = this, night = light.night.much > 0, webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
-    useLight(light); scene.fogNode = finished(); sight.land = true;
+    useLight(light); scene.fogNode = finished(); sight.land = true; camera.layers.enable(FINE);
     this.sky = skyMaterial(renderer, { shown: shownOf, ...(night ? { night, aurora: { ...AURORA, from: SIDE } } : {}) }); this.dome = new Mesh(new SphereGeometry(900, 48, 32), this.sky.material); this.dome.scale.setScalar(16); this.dome.frustumCulled = false; this.dome.renderOrder = 9; scene.add(this.dome);
     this.sphere = new SkyAround(renderer, light, { night }); scene.environment = this.sphere.texture; scene.environmentNode = around(scene.environment) as typeof scene.environmentNode;
     sun.castShadow = true; sun.shadow.mapSize.set(webgpu ? 4096 : 2048, webgpu ? 4096 : 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04; // The low sun sees the land from the side, so the map is as flat as that: then its points are not drawn out to steps on the ground. Hills need some more.
-    const flat = Math.min(NEAR, NEAR * light.sun.y + 13); Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: flat, bottom: -flat, near: 1, far: 260 }); scene.add(sun, sun.target, this.fill);
+    const flat = Math.min(NEAR, NEAR * light.sun.y + 13); Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: flat, bottom: -flat, near: 1, far: 260 }); sun.shadow.camera.layers.enable(SHADE); /* With a layer of its own it does not take over those of the eye, and so it sees the plain shape of the car. */ scene.add(sun, sun.target, this.fill);
     note('Ploughing the road…'); await breathe(); const land = landOf(stage, !!openLand || islands, !!openLand && islands); void land.ground.grid; await breathe();
     const where = { still: light.sun, now: NOW.sun }; this.ground = new SnowGround(land, where); scene.add(this.ground.root); await breathe();
     this.powder = new Powder(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never })); scene.add(this.powder.root); this.beside = new Roadside(stage); this.ghost.clear = 0; scene.add(this.beside.root, this.car.root, this.ghost.root); seeFar(camera);
@@ -71,7 +73,7 @@ export class World {
       note(islands ? 'Loading the islands…' : 'Loading the fjord…'); const { road, ground } = stage, eyes = Array.from({ length: 24 }, (_, n) => { const p = road.pointAt((n / 23) * road.length); return [p.x, ground.height(p.x, p.z) + 2, p.z] as const; });
       // The sea is frozen, so loose floes have no place; icebergs are frozen in, but not on the stage.
       const l = await openLand(new URL(CONTENT, document.baseURI).href, { at, eyes, scale: webgpu ? 1 : 2, structures: { lampExposure: FACTORY_LAMP_EXPOSURE, castShadows: true }, shadows: 70, shade: SHADE, follow: (node) => (/HOUSE|SHIP|PLATFORM/.test(node) ? 2 : /PROP/.test(node) ? 1 : 0), keep: (kind, x, z, r) => !islands && kind === 'iceberg' && (x + r < LAND.x || x - r > LAND.x + LAND.w || z + r < LAND.z || z - r > LAND.z + LAND.h) });
-      this.landscape = l.receipt; this.opened = l; sun.shadow.camera.layers.enable(SHADE); scene.add(l.root);
+      this.landscape = l.receipt; this.opened = l; scene.add(l.root);
       if (!islands) {
       // Rock is dear, and the road runs for kilometres along its foot: only what is close by is drawn in full.
       note('Painting the mountains…'); await breathe(); this.weather(); this.shadow.follow(new Vector3(), light.sun, 130); const pieces = landIn(l.root), p = road.pointAt(stage.start); this.passing = new PassingPicture(renderer, pieces, scene, sun, this.fill, { size: debugged('far') }); this.passing.whole(renderer, new Vector3(p.x, ground.height(p.x, p.z) + 2.5, p.z)); this.close = new NearLand(pieces, this.passing.worn); }

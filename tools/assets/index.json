@@ -787,6 +787,59 @@
       }
     },
     {
+      "id": "rally-car",
+      "maker": "3d-factory",
+      "kind": "model",
+      "category": "vehicles",
+      "state": "available",
+      "source": "3d-factory/manifest.json",
+      "revisions": [
+        {
+          "revision": "44c69feb9cf7bc519e701ec9020ea2bb537aae68068bc396433515ee9ce0c65b",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "3d-factory/development/assets/rally-car/44c69feb9cf7bc519e701ec9020ea2bb537aae68068bc396433515ee9ce0c65b/descriptor.json",
+          "levels": null,
+          "files": [
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/rally-car/2035540974361b3f88aaa3a0e3ac6a17ecf52afa80e62b6406fc0ce848f8f76e/manifest.json",
+              "bytes": 927,
+              "sha256": "0f8a71cdb7a32e3b1f3cb37a46a6e027d7082132837e2402fa15a5ce156c5ecc",
+              "commit": "2d74b43049d32c7035c1a9bed673eace50d43ae0"
+            },
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/rally-car/2035540974361b3f88aaa3a0e3ac6a17ecf52afa80e62b6406fc0ce848f8f76e/master.json",
+              "bytes": 687,
+              "sha256": "7b480ec739d8f47936e37e3ae7e7a1bcce81a03d9d46ba9badde43e926602917",
+              "commit": "2d74b43049d32c7035c1a9bed673eace50d43ae0"
+            },
+            {
+              "role": "runtime-glb",
+              "path": "3d-factory/development/assets/rally-car/2035540974361b3f88aaa3a0e3ac6a17ecf52afa80e62b6406fc0ce848f8f76e/rally-car.glb",
+              "bytes": 1351804,
+              "sha256": "2035540974361b3f88aaa3a0e3ac6a17ecf52afa80e62b6406fc0ce848f8f76e",
+              "commit": "2d74b43049d32c7035c1a9bed673eace50d43ae0"
+            }
+          ],
+          "needs": [],
+          "consumers": [
+            {
+              "game": "bear-left-rally",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ],
+      "stages": {
+        "DEV": "44c69feb9cf7bc519e701ec9020ea2bb537aae68068bc396433515ee9ce0c65b",
+        "TST": null,
+        "PRD": null
+      }
+    },
+    {
       "id": "polar-bear-young",
       "maker": "3d-factory",
       "kind": "model",
