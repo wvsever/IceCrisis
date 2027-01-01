@@ -50,4 +50,4 @@ The rules are pure and run at 60 steps a second. Native WebGPU draws the picture
 
 - Sizes of the office were estimated from photographs, and what these do not show was made up. The photographs are [not in the repository](references/aguilonius-hq/README.md) and no texture comes from them.
 - It was only run with software rendering. Nobody has measured its speed on a real graphics card, or judged how it drives with a gamepad.
-- The pickup shows no damage.
+- The pickup shows no damage. Its stance follows a Ford Raptor, as the owner asked, without badge, name or lettering.

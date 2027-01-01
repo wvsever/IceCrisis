@@ -609,26 +609,26 @@
       "source": "3d-factory/manifest.json",
       "revisions": [
         {
-          "revision": "c8f6e17ebf0b0e213b1386a5609a95925e3d38bfa587d8234d52c9a1bab05196",
+          "revision": "bbf62cd2bb102fa2d5c1104fda5a96078ca42e9b65c4ec87da2f67368379e3e1",
           "stage": "DEV",
           "ownerApproved": false,
           "licence": "Proprietary - IceCrisis project",
-          "source": "3d-factory/development/assets/arctic-pickup/c8f6e17ebf0b0e213b1386a5609a95925e3d38bfa587d8234d52c9a1bab05196/descriptor.json",
+          "source": "3d-factory/development/assets/arctic-pickup/bbf62cd2bb102fa2d5c1104fda5a96078ca42e9b65c4ec87da2f67368379e3e1/descriptor.json",
           "levels": null,
           "files": [
             {
               "role": "manifest",
-              "path": "3d-factory/development/assets/arctic-pickup/fbeee65c7c6ffd888f44a03fbef74ebe8b0243b7dadfee33e8762c1060e3a0fc/manifest.json",
-              "bytes": 1243,
-              "sha256": "c6ed96d8810cf91fe365aefe15d4618d288571c54db6e89afffaae6c97803a11",
-              "commit": "2cbd94556e8f55cf324b89dc94d07916d240ba30"
+              "path": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/manifest.json",
+              "bytes": 1266,
+              "sha256": "edb79eeaef2c8e2237e042da0e2770f9ddd6c5d133cc4d953a7835db40ae1afb",
+              "commit": "4ee003dfba51e7fb4484f43287b7ad95b6582fcf"
             },
             {
               "role": "runtime-glb",
-              "path": "3d-factory/development/assets/arctic-pickup/fbeee65c7c6ffd888f44a03fbef74ebe8b0243b7dadfee33e8762c1060e3a0fc/arctic-pickup.glb",
-              "bytes": 860568,
-              "sha256": "fbeee65c7c6ffd888f44a03fbef74ebe8b0243b7dadfee33e8762c1060e3a0fc",
-              "commit": "2cbd94556e8f55cf324b89dc94d07916d240ba30"
+              "path": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/arctic-pickup.glb",
+              "bytes": 1110112,
+              "sha256": "728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940",
+              "commit": "4ee003dfba51e7fb4484f43287b7ad95b6582fcf"
             }
           ],
           "needs": [],
@@ -641,7 +641,7 @@
         }
       ],
       "stages": {
-        "DEV": "c8f6e17ebf0b0e213b1386a5609a95925e3d38bfa587d8234d52c9a1bab05196",
+        "DEV": "bbf62cd2bb102fa2d5c1104fda5a96078ca42e9b65c4ec87da2f67368379e3e1",
         "TST": null,
         "PRD": null
       }

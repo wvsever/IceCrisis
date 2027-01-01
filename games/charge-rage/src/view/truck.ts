@@ -9,7 +9,7 @@ import { clouds } from '../../../../arctic-engine/tsl/clouds.ts';
 
 type Float = Node<'float'>;
 /** Paint and stripes. */
-export const LIVERIES = { ember: ['Ember', 0xc42a04, 0x101417], glacier: ['Glacier', 0x0e6f9c, 0xf2f5f6], moss: ['Moss', 0x2f5a34, 0xf0c83c], night: ['Night', 0x15181c, 0xff6a1f] } as const satisfies Record<string, readonly [string, number, number]>;
+export const LIVERIES = { ember: ['Ember', 0xa30f08, 0x101417], glacier: ['Glacier', 0x0e6f9c, 0xf2f5f6], moss: ['Moss', 0x2f5a34, 0xf0c83c], night: ['Night', 0x15181c, 0xff6a1f] } as const satisfies Record<string, readonly [string, number, number]>;
 export type LiveryName = keyof typeof LIVERIES;
 export type Shown = Pick<Car, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'steer'> & { press: readonly number[] };
 const R = SPEC.wheel.radius;
