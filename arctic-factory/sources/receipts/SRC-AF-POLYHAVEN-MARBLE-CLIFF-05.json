@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-POLYHAVEN-MARBLE-CLIFF-05",
+  "title": "Poly Haven scan of a fractured cliff",
+  "sourceType": "external-dataset",
+  "provider": "Poly Haven",
+  "product": "Texture set Marble Cliff 05: colour and displacement, 1024 by 1024 pixels, 20 by 20 m, by Amal Kumar",
+  "edition": "1k PNG of 1 January 2027",
+  "itemId": "marble_cliff_05",
+  "url": "https://polyhaven.com/a/marble_cliff_05",
+  "retrievedOn": "2027-01-01",
+  "artisticSource": true,
+  "geographicClaim": false,
+  "spatial": {
+    "crs": "Flat texture plane in metres, without geographic reference",
+    "extent": [
+      0,
+      0,
+      20,
+      20
+    ],
+    "verticalReference": "Mean of the height map",
+    "resolutionMetres": 0.01953125,
+    "nodata": "none"
+  },
+  "bytes": 1546644,
+  "sha256": "768f936e0ac929c906040e0e232494e6574558551fd2b3dbedca6ffd65ad90e2",
+  "licence": {
+    "name": "CC0",
+    "version": "1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attribution": "Poly Haven, Amal Kumar; credit is not required",
+    "modification": "permitted",
+    "redistribution": "permitted",
+    "obligations": []
+  },
+  "accessRequirements": "None. Public download without an account. The build reads the copies in sources/scans and needs no network.",
+  "transformations": [
+    {
+      "tool": "af_producer.materials_png",
+      "version": "1",
+      "description": "color.png, 2154918 bytes, SHA-256 71b3c70110955b6b2d991af042c8529f606a1aeb3e7c8530330476f5e125c059: the RGB values of https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/marble_cliff_05/marble_cliff_05_diff_1k.png (SHA-256 5dc79bb48bf2369f67f8e0cf75db138f7e5222b183d55350c8d56bb29086852c), unchanged; the alpha channel was dropped and the file encoded again."
+    },
+    {
+      "tool": "af_producer.materials_png",
+      "version": "1",
+      "description": "height.png, which bytes and sha256 above describe: the values of https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/marble_cliff_05/marble_cliff_05_disp_1k.png (SHA-256 ff42aabd9538c79e6b433b4669c855f4101a7661faf2c2905cb011a1fd3c59ef), unchanged, encoded again."
+    }
+  ],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "AF-MAT workstream agent, not an owner decision",
+    "decidedOn": "2027-01-01",
+    "rationale": "CC0 permits every use. The owner asked for reuse of open sources such as Poly Haven with receipts. Covers isolated DEV and TST work only."
+  },
+  "limitations": [
+    "The rock is a fractured marble cliff in another climate, not Greenland gneiss; the producer replaces its colours and layers.",
+    "The displacement file has no unit. Its range of 1.28 m is fitted to the slopes of the normal map of the same set, with a correlation of 0.92."
+  ]
+}

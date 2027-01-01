@@ -33,6 +33,7 @@ If the link does not open for others, the firewall of the computer is the usual 
 |---|---|
 | `npm start` | Builds the game and runs the server |
 | `npm run serve` | Runs the server with the last build |
+| `npm run build:development`, then `npm run serve:development` | The game with the [fjord of the Arctic Factory](../../arctic-factory/docs/lifecycle.md#use-in-development-builds-of-the-games) (`AF-LANDSCAPE-001`) behind every course, into `dist-development/`. Needs `DEVELOPMENT_CONTENT`; an ordinary build keeps the mountains made in code |
 | `npm run dev` | Runs both while you change the code, at http://localhost:5173 |
 | `npm test` | Tests the rules, the server and play over a slow connection, in Node, and that no old rendering is in `src/` |
 | `npm run test:browser` | Races three laps in three real browsers; needs a build, a graphics card and Edge, or Chrome with `CHANNEL=chrome`. The game has to choose WebGPU by itself; `--backend=webgl2` or `--backend=webgpu` asks for one. `node e2e/race.mjs 2 15` is a short one with two, and `--course=harbour` races there. Pictures go to `test-results/` |
@@ -54,6 +55,7 @@ npx playwright install chromium
 node e2e/scenery.mjs                          # WebGPU in software
 node e2e/scenery.mjs --backend=webgl2         # WebGL 2 in software
 node e2e/scenery.mjs --course=harbour         # The other course
+node e2e/scenery.mjs --build=dist-development  # With the fjord of the Arctic Factory
 node e2e/scenery.mjs --build=/tmp/preview      # A build in another folder, such as the one with Factory objects
 node e2e/scenery.mjs --gpu                    # WebGPU on the graphics card, in the installed Chrome
 ```

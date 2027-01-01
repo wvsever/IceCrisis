@@ -1,0 +1,55 @@
+{
+  "assetId": "polar-bear-cub",
+  "dependencies": [],
+  "exporter": "3d-factory/produce.py with Blender 4.5.14",
+  "files": [
+    {
+      "bytes": 724,
+      "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a",
+      "path": "3d-factory/development/assets/polar-bear-cub/853960800c329368b46bbfe8fb23d48414b606904c43d00bbaeceaa7beb7512a/master.json",
+      "role": "manifest",
+      "sha256": "78273b9c614a33572bee8d8e5f14a4498e77fe2ade7b361a367a6b160f780159"
+    },
+    {
+      "bytes": 6080148,
+      "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a",
+      "path": "3d-factory/development/assets/polar-bear-cub/853960800c329368b46bbfe8fb23d48414b606904c43d00bbaeceaa7beb7512a/polar-bear-cub.glb",
+      "role": "runtime-glb",
+      "sha256": "853960800c329368b46bbfe8fb23d48414b606904c43d00bbaeceaa7beb7512a"
+    },
+    {
+      "bytes": 650280,
+      "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a",
+      "path": "3d-factory/development/assets/polar-bear-cub/853960800c329368b46bbfe8fb23d48414b606904c43d00bbaeceaa7beb7512a/polar-bear-cub.levels",
+      "role": "levels",
+      "sha256": "8757b2dd72bec3be34c850fe2c83b1149ec3912a271f44fdaa417aa4432ee0db"
+    }
+  ],
+  "kind": "model",
+  "licence": {
+    "attribution": "IceCrisis 3D Factory",
+    "name": "Proprietary - IceCrisis project"
+  },
+  "limitations": [
+    "Without the coat of the engine or the hairs of portrait.py it is bare painted skin with loose locks.",
+    "Arctic Leap still uses its older registered bear."
+  ],
+  "outside": [
+    {
+      "bytes": 18201952,
+      "manifest": "3d-factory/development/assets/polar-bear-cub/853960800c329368b46bbfe8fb23d48414b606904c43d00bbaeceaa7beb7512a/master.json",
+      "role": "editable-master",
+      "sha256": "b576037878d4a3581cb53a7a129894e573981acc7a4d9057c7913d705245dcf1"
+    }
+  ],
+  "provenance": "Made by 3d-factory/producer/bear.py and its neighbours. No geometry, textures, recordings or generated pictures of others.",
+  "rig": {
+    "animations": "ten clips of bear_motion.py",
+    "version": "1.0.0"
+  },
+  "schemaVersion": 1,
+  "title": "Adult polar bear, finer locks",
+  "revision": "7fd82c58dda6c27c62cd1d6fef4f03ec28690382701bf7ee00aaa8ac068ec478",
+  "stage": "DEV",
+  "stageReceipt": null
+}

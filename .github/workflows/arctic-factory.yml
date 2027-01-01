@@ -90,14 +90,14 @@ jobs:
         working-directory: arctic-factory/producer
         run: |
           python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name 'producer unit tests' -- \
-            "$BLENDER_PYTHON" -m unittest -v af_producer.tests.test_producer af_producer.tests.test_materials
+            "$BLENDER_PYTHON" -m unittest -v af_producer.tests.test_producer af_producer.tests.test_materials af_producer.tests.test_scene_light af_producer.tests.test_cache
           python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name 'structure tests' -- \
             "$BLENDER_PYTHON" -m unittest -v af_producer.tests.test_structures af_producer.tests.test_items
       - name: Build the fixture landscape twice
         run: |
           for build in 1 2; do
             python3 arctic-factory/tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name "fixture landscape build $build" -- \
-              "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --profile fixture --out "$RUNNER_TEMP/build-$build"
+              "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --profile fixture --no-cache --out "$RUNNER_TEMP/build-$build"
             python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["canonicalInterpreter"] is not True)' "$RUNNER_TEMP/build-$build/build-report.json"
           done
       - name: Require identical bytes

@@ -12,6 +12,16 @@ describe('reference BVH storage contract',()=>{
     expect(b.triangles.length).toBe(20);
     expect(b.triangles[0]).toBe(4);
   });
+  it('packs optional GGX parameters without changing stride or Lambertian defaults',()=>{
+    const b=buildReferenceBVH([{...triangle(0),roughness:0,metallic:0.75},triangle(2)]);
+    expect(b.triangles.length).toBe(40);
+    expect(b.triangles[3]).toBeCloseTo(0.045);
+    expect(b.triangles[7]).toBe(0.75);
+    expect(b.triangles[11]).toBe(1);
+    expect([b.triangles[23],b.triangles[27],b.triangles[31]]).toEqual([0,0,0]);
+    expect(()=>buildReferenceBVH([{...triangle(0),metallic:NaN}])).toThrow();
+    expect(()=>buildReferenceBVH([{...triangle(0),roughness:1.1}])).toThrow();
+  });
   it('covers every primitive once and permits stackless traversal',()=>{
     const b=buildReferenceBVH(Array.from({length:31},(_,i)=>triangle(30-i)));
     let count=0;

@@ -18,6 +18,8 @@ export const VIEWS: Record<string, View> = {
   shade: { seed: 33, time: 100, of: 'hummock', eye: [-3.2, 1.9, 3.8], at: [0, 1.3, 0] },
   brink: { seed: 33, time: 24, of: 'rim', eye: [1, 2.3, -6], at: [9, 0, 7] },
   cub: { seed: 33, time: 130, of: 'cub', eye: [2.6, 1.9, 4.4], at: [0, 0.6, 0] },
+  cubnear: { seed: 33, time: 130, of: 'cub', eye: [1.5, 0.95, -1.1], at: [0, 0.35, 0], fov: 36 },
+  bearnear: { seed: 33, time: 24, of: 'bear', eye: [2.6, 1.3, 3.2], at: [0, 0.75, 0.3], fov: 36 },
   storm: { seed: 33, time: 205, of: 'bear', eye: [-1.5, 3.2, -7.2], at: [0, 1.2, 4] },
   storm35: { seed: 33, time: 205, storm: 0.35, of: 'bear', eye: [-1.5, 3.2, -7.2], at: [0, 1.2, 4] },
   storm70: { seed: 33, time: 205, storm: 0.7, of: 'bear', eye: [-5.6, 2.6, 5], at: [2, 0.8, -3] },

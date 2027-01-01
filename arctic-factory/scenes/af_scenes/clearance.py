@@ -27,21 +27,55 @@ EYE = 3.0                   # boat eye height for the channel sight line
 
 
 class Surface:
-    """Triangles of one or more meshes in scene space."""
+    """Triangles of one or more meshes in scene space, kept in the blocks they came in.
 
-    def __init__(self, triangles: np.ndarray):
-        self.t = triangles.astype(np.float64)
-        self.low, self.high = self.t.min(1), self.t.max(1)
+    A block is placed only when a query comes near it, and every query tests its triangles one by one. A landscape has
+    millions of triangles and a query needs a few thousand of them.
+    """
+
+    def __init__(self, *blocks: np.ndarray | tuple[np.ndarray, np.ndarray]):
+        """Each block is an array (n, 3, 3) in scene space, or such an array in its own frame with its 4 x 4 matrix."""
+        self.blocks = [block if isinstance(block, tuple) else (block, None) for block in blocks]
+        self.placed: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+        bounds, known = np.empty((len(blocks), 2, 3)), {}
+        for i, (triangles, m) in enumerate(self.blocks):
+            if id(triangles) not in known:
+                points = triangles.reshape(-1, 3)
+                known[id(triangles)] = (points.min(0).astype(np.float64), points.max(0).astype(np.float64)) if len(points) else (np.full(3, np.inf), np.full(3, -np.inf))
+            low, high = known[id(triangles)]
+            if m is not None and len(triangles):
+                middle, half = m[:3, :3] @ ((low + high) / 2) + m[:3, 3], np.abs(m[:3, :3]) @ ((high - low) / 2)
+                low, high = middle - half - 1e-3, middle + half + 1e-3  # never smaller than the placed triangles
+            bounds[i] = low, high
+        self.low, self.high = bounds[:, 0], bounds[:, 1]
+
+    def _take(self, blocks: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Triangles of some blocks with their bounds."""
+        for i in (i for i in np.flatnonzero(blocks) if i not in self.placed):
+            triangles, m = self.blocks[i]
+            t = triangles.astype(np.float64) if m is None else triangles @ m[:3, :3].T + m[:3, 3]
+            self.placed[i] = t, t.min(1), t.max(1)
+        found = [self.placed[i] for i in np.flatnonzero(blocks)]
+        if len(found) == 1:
+            return found[0]
+        return tuple(np.concatenate([item[k] for item in found]) if found else np.empty((0, 3, 3) if k == 0 else (0, 3)) for k in range(3))
 
     def around(self, points: np.ndarray) -> Surface:
         """Only the triangles above or below the bounds of these points; queries there are then fast."""
         low, high = points.min(0) - 1, points.max(0) + 1
-        return Surface(self.t[((self.low <= high) & (self.high >= low))[:, [0, 2]].all(1)])
+        over = lambda a, b: ((a <= high) & (b >= low))[:, [0, 2]].all(1)
+        t, a, b = self._take(over(self.low, self.high))
+        return Surface(t[over(a, b)])
+
+    @property
+    def points(self) -> np.ndarray:
+        return self._take(np.ones(len(self.blocks), bool))[0].reshape(-1, 3)
 
     def heights(self, x: float, z: float) -> np.ndarray:
         """y of every surface crossed by the vertical line through (x, z)."""
-        near = (self.low[:, 0] <= x) & (self.high[:, 0] >= x) & (self.low[:, 2] <= z) & (self.high[:, 2] >= z)
-        a, b, c = self.t[near].transpose(1, 0, 2)
+        over = lambda a, b: (a[:, 0] <= x) & (b[:, 0] >= x) & (a[:, 2] <= z) & (b[:, 2] >= z)
+        t, low, high = self._take(over(self.low, self.high))
+        a, b, c = t[over(low, high)].transpose(1, 0, 2)
         det = (b[:, 0] - a[:, 0]) * (c[:, 2] - a[:, 2]) - (c[:, 0] - a[:, 0]) * (b[:, 2] - a[:, 2])
         keep = np.abs(det) > 1e-12
         a, b, c, det = a[keep], b[keep], c[keep], det[keep]
@@ -56,8 +90,9 @@ class Surface:
 
     def distance(self, point: np.ndarray, reach: float) -> float:
         """Distance to the nearest triangle, or `reach` if none is nearer."""
-        gap = np.maximum(np.maximum(self.low - point, point - self.high), 0)
-        t = self.t[(gap ** 2).sum(1) < reach ** 2]
+        near = lambda low, high: (np.maximum(np.maximum(low - point, point - high), 0) ** 2).sum(1) < reach ** 2
+        t, low, high = self._take(near(self.low, self.high))
+        t = t[near(low, high)]
         if not len(t):
             return reach
         n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
@@ -75,7 +110,9 @@ class Surface:
     def first_hit(self, start: np.ndarray, end: np.ndarray) -> float | None:
         """Distance along the segment to the first triangle, or None."""
         low, high = np.minimum(start, end), np.maximum(start, end)
-        t = self.t[((self.low <= high) & (self.high >= low)).all(1)]
+        near = lambda a, b: ((a <= high) & (b >= low)).all(1)
+        t, a, b = self._take(near(self.low, self.high))
+        t = t[near(a, b)]
         d = end - start
         e1, e2 = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
         p = np.cross(d, e2)
@@ -110,9 +147,9 @@ def _snow(built: Path, asset_id: str) -> dict[str, np.ndarray]:
             for mesh in _fine_meshes(built, asset_id)}
 
 
-def asset_triangles(built: Path, asset_id: str) -> np.ndarray:
+def asset_surface(built: Path, asset_id: str) -> Surface:
     """All LOD0 triangles of an asset in its own frame."""
-    return np.concatenate(list(_triangles(built, asset_id).values()))
+    return Surface(*_triangles(built, asset_id).values())
 
 
 def scene_surfaces(scene: dict[str, Any], built: Path) -> dict[str, Surface]:
@@ -123,8 +160,8 @@ def scene_surfaces(scene: dict[str, Any], built: Path) -> dict[str, Surface]:
         for instance in scene["instances"]:
             if instance["assetId"] == asset_id:
                 m = np.array(instance["matrix"], np.float64).reshape(4, 4).T
-                placed.append(nodes[instance["node"]] @ m[:3, :3].T + m[:3, 3])
-        result[asset_id] = Surface(np.concatenate(placed))
+                placed.append((nodes[instance["node"]], m))
+        result[asset_id] = Surface(*placed)
     return result
 
 
@@ -154,7 +191,7 @@ def _aground(item: dict[str, Any], terrain: Surface) -> list[str]:
     world = np.stack([x, np.full(len(x), low[1]), z], 1) @ m[:3, :3].T + m[:3, 3]
     ground = max(terrain.top(px, pz) for px, _, pz in world)
     # Between those samples the ground is highest at a terrain vertex.
-    points = terrain.t.reshape(-1, 3)
+    points = terrain.points
     inside = (points - m[:3, 3]) @ m[:3, :3]
     points = points[(inside[:, 0] >= low[0]) & (inside[:, 0] <= high[0]) & (inside[:, 2] >= low[2]) & (inside[:, 2] <= high[2])]
     ground = max(ground, points[:, 1].max(initial=-np.inf))

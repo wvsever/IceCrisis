@@ -1,0 +1,242 @@
+"""Path-traced reference pictures of a composed scene package, with Cycles on the CPU. Run by Blender:
+
+blender -b --factory-startup -P blender_scene.py -- --package PACKAGE --out DIR
+    [--quality preview|inspection|full] [--cameras a,b] [--profiles a,b] [--cases camera:profile,...]
+    [--size 1280x720] [--samples N] [--threads N] [--seed 1] [--clay] [--save-blend FILE]
+
+It reads the same package as the WebGPU viewer: the same geometry, maps, cameras and light, in the same units and with the same
+exposure. Every file is compared with the hash in its descriptor first. Geometry is always the finest level. The sun and sky are
+physical (lux and EV100, pre-exposed), so a picture can be laid beside that of `runtime/capture.mjs`.
+DIR gets one PNG per case and `renders.json` with settings, measured times, peak memory and hashes.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import resource
+import sys
+import time
+from pathlib import Path
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "producer"), str(ROOT / "contracts")]
+from af_contracts.canonical import content_sha256  # noqa: E402
+from af_producer import blender_scene_materials as materials  # noqa: E402
+from af_producer.glb import read_glb  # noqa: E402
+
+# Samples are an upper limit: adaptive sampling stops where the noise is below the threshold.
+QUALITY = {
+    "preview": {"size": (960, 540), "samples": 48, "noise": 0.08, "bounces": 4},
+    "inspection": {"size": (1280, 720), "samples": 160, "noise": 0.03, "bounces": 6},
+    "full": {"size": (1920, 1080), "samples": 768, "noise": 0.01, "bounces": 10},
+}
+# Runtime (x, y up, z) to Blender (x, -z, y).
+TURN = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+
+
+class PackageError(Exception):
+    pass
+
+
+class Package:
+    """A runtime package on disk. Nothing is returned before its size and SHA-256 agree with the descriptor."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        manifest = json.loads((root / "af-package.json").read_text("utf-8"))
+        if manifest.get("packageVersion") != 1 or manifest.get("buildKind") != "isolated":
+            raise PackageError("not an isolated package of version 1")
+        self.scene = self._descriptor(manifest["scene"])
+        self.assets = {d["assetId"]: (self._descriptor(d), root / d["assetId"] / d["revision"]) for d in self.scene["dependencies"]}
+
+    def _descriptor(self, reference):
+        found = json.loads((self.root / reference["assetId"] / reference["revision"] / "descriptor.json").read_text("utf-8"))
+        if content_sha256(found) != reference["contentSha256"]:
+            raise PackageError(f"{reference['assetId']}: descriptor is not the content its reference names")
+        return found
+
+    def path(self, asset_id, name) -> Path:
+        descriptor, folder = self.assets[asset_id]
+        entry = next((f for f in descriptor["files"] if f["path"] == name), None)
+        if entry is None:
+            raise PackageError(f"{asset_id}/{name} is not declared")
+        data = (folder / name).read_bytes()
+        if len(data) != entry["bytes"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            raise PackageError(f"{asset_id}/{name} has other bytes than its descriptor says")
+        return folder / name
+
+    def roles(self, role):
+        return [(i, f["path"]) for i, (d, _) in self.assets.items() for f in d["files"] if f["role"] == role]
+
+
+def blender_mesh(mesh, library, snowed):
+    """One Blender mesh with the contract's masks as colour attributes. Structures get one slot per surface."""
+    n, t = len(mesh.positions), len(mesh.indices)
+    data = bpy.data.meshes.new(mesh.name)
+    p = np.empty((n, 3), np.float32); p[:, 0], p[:, 1], p[:, 2] = mesh.positions[:, 0], -mesh.positions[:, 2], mesh.positions[:, 1]
+    q = np.empty((n, 3), np.float32); q[:, 0], q[:, 1], q[:, 2] = mesh.normals[:, 0], -mesh.normals[:, 2], mesh.normals[:, 1]
+    corners = mesh.indices.reshape(-1).astype(np.int32)
+    data.vertices.add(n); data.vertices.foreach_set("co", p.ravel())
+    data.loops.add(3 * t); data.loops.foreach_set("vertex_index", corners)
+    data.polygons.add(t); data.polygons.foreach_set("loop_start", np.arange(0, 3 * t, 3, dtype=np.int32))
+    uv = data.uv_layers.new(name="UVMap", do_init=False)
+    flipped = mesh.uvs * np.float32((1, -1)) + np.float32((0, 1))      # glTF counts V downwards
+    uv.uv.foreach_set("vector", flipped[corners].ravel())
+    for name, values in (("AFMASK", mesh.colors), ("AFTINT", mesh.tints)):
+        if values is not None:
+            data.attributes.new(name, "FLOAT_COLOR", "POINT").data.foreach_set("color", (values.astype(np.float32) / 255).ravel())
+    if mesh.material == "af-structure":
+        surface = mesh.colors[mesh.indices[:, 0], 3]
+        used = np.unique(surface)
+        for index in used:
+            data.materials.append(library.structure(int(index)))
+        data.polygons.foreach_set("material_index", np.searchsorted(used, surface).astype(np.int32))
+    else:
+        data.materials.append(library.landscape(mesh.material, placed=not snowed))
+    data.update(calc_edges=True)
+    data.normals_split_custom_set_from_vertices(q)
+    return data
+
+
+def build_scene(package: Package, library):
+    """Every instance of the scene at its finest level; repeated parts share one mesh."""
+    nodes = {}
+    for asset_id, (descriptor, _) in package.assets.items():
+        parts = (descriptor.get("geometry") or {}).get("parts", [])
+        for part in parts:
+            level = min(part["lods"], key=lambda item: item["level"])
+            nodes[level["node"].rsplit("/lod", 1)[0]] = (asset_id, level["file"], level["node"])
+    wanted, files = {i["node"] for i in package.scene["instances"]}, {}
+    for node in wanted:
+        if node not in nodes:
+            raise PackageError(f"unknown node {node}")
+        files.setdefault(nodes[node][:2], set()).add(nodes[node][2])
+    meshes = {}
+    for (asset_id, name), names in sorted(files.items()):
+        for mesh in read_glb(str(package.path(asset_id, name))):
+            if mesh.name in names:
+                meshes[mesh.name.rsplit("/lod", 1)[0]] = blender_mesh(mesh, library, library.snow_map and library.snow_map[0] == asset_id)
+    back = TURN.inverted()
+    for item in package.scene["instances"]:
+        o = bpy.data.objects.new(item["id"], meshes[item["node"]])
+        m = item["matrix"]
+        o.matrix_world = TURN @ Matrix([[m[c * 4 + r] for c in range(4)] for r in range(4)]) @ back
+        bpy.context.scene.collection.objects.link(o)
+    return len(meshes), sum(len(m.polygons) for m in meshes.values())
+
+
+def add_sea(library):
+    """Flat water at Y = 0 to beyond the horizon; its waves are in the shading."""
+    half = 40000
+    mesh = bpy.data.meshes.new("sea")
+    mesh.from_pydata([(-half, -half, 0), (half, -half, 0), (half, half, 0), (-half, half, 0)], [], [(0, 1, 2, 3)])
+    mesh.materials.append(library.water())
+    sea = bpy.data.objects.new("sea", mesh)
+    bpy.context.scene.collection.objects.link(sea)
+    return sea
+
+
+def set_camera(spec):
+    for o in [o for o in bpy.data.objects if o.type == "CAMERA"]:
+        bpy.data.objects.remove(o)
+    data = bpy.data.cameras.new(spec["id"])
+    data.sensor_fit, data.angle = "VERTICAL", math.radians(spec["verticalFovDegrees"])
+    data.clip_start, data.clip_end = spec["near"], max(spec["far"], 60000)
+    camera = bpy.data.objects.new(spec["id"], data)
+    eye, target = (TURN @ Vector(spec[k]) for k in ("position", "target"))
+    camera.location, camera.rotation_euler = eye, (target - eye).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.scene.collection.objects.link(camera)
+    bpy.context.scene.camera = camera
+
+
+def set_cycles(quality, a):
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    c = scene.cycles
+    c.device, c.seed, c.samples = "CPU", a.seed, a.samples or quality["samples"]
+    c.use_adaptive_sampling, c.adaptive_threshold, c.adaptive_min_samples = True, quality["noise"], 16
+    c.use_denoising, c.denoiser = True, "OPENIMAGEDENOISE"
+    c.denoising_input_passes, c.denoising_prefilter = "RGB_ALBEDO_NORMAL", "ACCURATE"
+    c.max_bounces = c.transmission_bounces = quality["bounces"]
+    c.diffuse_bounces, c.glossy_bounces = min(4, quality["bounces"]), min(4, quality["bounces"])
+    c.volume_bounces, c.transparent_max_bounces = 0, 12
+    c.caustics_reflective = c.caustics_refractive = False
+    c.sample_clamp_indirect = 8
+    scene.render.threads_mode = "FIXED" if a.threads else "AUTO"
+    if a.threads:
+        scene.render.threads = a.threads
+    scene.render.use_persistent_data = True                      # the next case reuses the ray-tracing tree
+    scene.render.resolution_x, scene.render.resolution_y = a.size or quality["size"]
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "PNG", "8"
+    scene.view_settings.view_transform, scene.view_settings.look = "AgX", "None"
+    scene.view_settings.exposure, scene.view_settings.gamma = 0, 1
+
+
+def size_of(text):
+    width, height = (int(v) for v in text.split("x"))
+    return width, height
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(prog="blender_scene.py", allow_abbrev=False)
+    ap.add_argument("--package", type=Path, required=True); ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--quality", choices=QUALITY, default="preview")
+    ap.add_argument("--cameras"); ap.add_argument("--profiles"); ap.add_argument("--cases")
+    ap.add_argument("--size", type=size_of); ap.add_argument("--samples", type=int); ap.add_argument("--threads", type=int, default=0)
+    ap.add_argument("--seed", type=int, default=1); ap.add_argument("--clay", action="store_true"); ap.add_argument("--save-blend", type=Path)
+    a = ap.parse_args(argv)
+    start = time.perf_counter()
+    package = Package(a.package)
+    cameras, profiles = ({item["id"]: item for item in package.scene[key]} for key in ("cameras", "lightingProfiles"))
+    cases = [tuple(c.split(":")) for c in a.cases.split(",")] if a.cases else \
+        [(c, p) for c in (a.cameras.split(",") if a.cameras else cameras) for p in (a.profiles.split(",") if a.profiles else profiles)]
+    for camera, profile in cases:
+        if camera not in cameras or profile not in profiles:
+            ap.error(f"unknown case {camera}:{profile}; cameras {', '.join(cameras)}; profiles {', '.join(profiles)}")
+    a.out.mkdir(parents=True, exist_ok=True)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    library = materials.Library(package, clay=a.clay)
+    meshes, triangles = build_scene(package, library)
+    add_sea(library)
+    quality = QUALITY[a.quality]
+    set_cycles(quality, a)
+    load = time.perf_counter() - start
+    scene = bpy.context.scene
+    report = {
+        "renderer": f"Blender {bpy.app.version_string} Cycles CPU", "sceneRevision": package.scene["revision"], "quality": a.quality,
+        "settings": {**quality, "samples": scene.cycles.samples, "size": [scene.render.resolution_x, scene.render.resolution_y], "seed": a.seed,
+                     "denoiser": "OpenImageDenoise", "threads": a.threads or "all", "clay": a.clay},
+        "meshes": meshes, "uniqueTriangles": triangles, "instances": len(package.scene["instances"]), "loadSeconds": round(load, 2), "cases": [],
+    }
+    for camera, profile in cases:
+        set_camera(cameras[camera])
+        light = materials.set_light(profiles[profile])
+        path = a.out / f"{camera}--{profile}.png"
+        scene.render.filepath = str(path)
+        begin = time.perf_counter()
+        bpy.ops.render.render(write_still=True)
+        seconds = round(time.perf_counter() - begin, 2)
+        report["cases"].append({"caseId": f"{camera}--{profile}", "seconds": seconds, "light": light, "image": path.name,
+                                "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+        report["peakRssMiB"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+        (a.out / "renders.json").write_text(json.dumps(report, indent=2) + "\n", "utf-8")
+        print(f"AF-RENDER {camera}--{profile} {seconds} s", flush=True)
+    if a.save_blend:
+        bpy.ops.wm.save_as_mainfile(filepath=str(a.save_blend.resolve()), compress=True)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    except Exception as error:                                   # Blender would end with status 0
+        import traceback
+        traceback.print_exc()
+        print(f"error: {error}", file=sys.stderr, flush=True)
+        sys.exit(1)

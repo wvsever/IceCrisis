@@ -25,6 +25,8 @@ import { landOf } from './course-land.ts';
 import { HungFish } from './hung.ts';
 import { Powder } from '../../../../../arctic-engine/effects/powder.ts';
 import { scenery } from './scenery.ts';
+import { mountains } from '../../../../../arctic-engine/land/mountain.ts';
+import { farLand, IS_WIDE, SKY } from '../far-land.ts';
 import { ScooterView } from './scooter.ts';
 
 const { clamp, damp } = MathUtils;
@@ -40,6 +42,7 @@ export class SnowWorld {
   private readonly sun = new DirectionalLight(0xffe3c0, 4.3);
   private ground!: SnowGround; private powder!: Powder; private landscape!: Landscape; still!: Still;
   private sky!: ReturnType<typeof skyMaterial>; private dome!: Mesh;
+  /** What the landscape of a development build is made of. */ land: Readonly<Record<string, unknown>> | null = null;
   private soar = 0; private tilt = 0;
 
   private constructor(course: SnowCourse) { this.course = course; }
@@ -51,11 +54,12 @@ export class SnowWorld {
     // The sky is drawn last, behind everything: then it is only worked out where it shows.
     const spot = cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(positionLocal, 1)).toVar(); this.sky.material.vertexNode = vec4(spot.xy, spot.w, spot.w); this.dome.renderOrder = 9; this.dome.frustumCulled = false;
     scene.environment = skyLight(renderer, this.dome.geometry as BufferGeometry); scene.environmentIntensity = 1.15; await breathe();
+    if (IS_WIDE) this.dome.scale.setScalar(SKY); const over = await farLand(renderer, DAY, scene); this.land = over?.receipt ?? null;
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.05;
     Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: NEAR, bottom: -NEAR, near: 1, far: 190 }); scene.add(sun, sun.target);
     const land = landOf(course); void land.ground.grid; await breathe();
     this.ground = new SnowGround(land, { still: SUN, now: NOW.sun }); scene.add(this.ground.root); await breathe();
-    this.landscape = await scenery(course, this.noise); scene.add(this.landscape.root);
+    this.landscape = await scenery(course, this.noise, () => over?.stand() ?? mountains()); scene.add(this.landscape.root);
     this.still = new Still(course, SUN, this.ground.solid);
     // The mountains stand around everything, so the map around the player leaves them out.
     const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });

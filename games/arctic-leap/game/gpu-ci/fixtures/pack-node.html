@@ -4,6 +4,8 @@
 import { DirectionalLight, HemisphereLight, PerspectiveCamera, Scene } from 'three';
 import { RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { PackIce } from '../../src/rendering/pack-ice.ts';
+import { NativePackIce } from '../../src/rendering/native-pack-ice.ts';
+import { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { createPackNodeMaterial, SceneryCullCamera } from '../../src/rendering/pack-node.ts';
 const requested = new URLSearchParams(location.search).get('backend');
 async function initialize() {
@@ -64,6 +66,58 @@ async function initialize() {
     if (colors.size < 2) throw Error('Uniform render target');
     ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes),width,height),0,0);
     return { requested,actual,yaw,selected,submitted,draws,triangles,distinctColors:colors.size,digest };
+  };
+  // Qualification only: compare the full native producer -> Three indirect
+  // draw chain against the existing CPU path, with the same geometry/material.
+  // Readbacks occur only after rendering and are never part of native look().
+  window.compareNativePack = async () => {
+    if (actual !== 'webgpu' || !device) throw Error('Native WebGPU required');
+    const material = pack.group.children[0].material;
+    const compute = new NativeCompute(renderer, device, 8 * 1024 * 1024);
+    const results = [];
+    device.pushErrorScope('validation');
+    try {
+      for (let cycle = 0; cycle < 2; cycle++) {
+        const native = new NativePackIce(pieces, material);
+        scene.add(native.group);
+        try {
+          pack.group.visible = false;
+          // Real zero-instance indirect draws initialize renderer-owned buffers.
+          renderer.render(scene, camera);
+          await native.prepare(compute, renderer, device, 'pack-' + cycle);
+          for (const yaw of [0, Math.PI, 0]) {
+            native.group.visible = false; pack.group.visible = true;
+            const cpu = await window.drawPack(yaw);
+            const expected = ctx.getImageData(0,0,width,height).data;
+            pack.group.visible = false; native.group.visible = true;
+            native.look(adapter.view(camera));
+            renderer.render(scene,camera);
+            const pixels = await renderer.readRenderTargetPixelsAsync(target,0,0,width,height);
+            let mismatch = 0, maxDelta = 0, sum = 0, foreground = 0;
+            for (let i=0;i<pixels.length;i+=4) {
+              let delta = 0;
+              for (let k=0;k<4;k++) delta = Math.max(delta,Math.abs(pixels[i+k]-expected[i+k]));
+              if (delta>2) mismatch++;
+              maxDelta = Math.max(maxDelta,delta); sum += delta;
+              if (pixels[i]!==pixels[0] || pixels[i+1]!==pixels[1] || pixels[i+2]!==pixels[2]) foreground++;
+            }
+            ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels),width,height),0,0);
+            results.push({cycle,yaw,cpu,mismatch,maxDelta,meanDelta:sum/(width*height),foreground});
+          }
+        } finally {
+          native.dispose(); native.dispose();
+          pack.group.visible = true;
+        }
+        if (compute.snapshot().reservedBytes !== 0) throw Error('Native pack reservation leak');
+      }
+      await device.queue.onSubmittedWorkDone();
+    } finally {
+      const validation = await device.popErrorScope();
+      if (validation) gpuErrors.push(validation.message);
+      compute.dispose();
+    }
+    if (loss || gpuErrors.length) throw Error(JSON.stringify({loss,gpuErrors}));
+    return results;
   };
   // Compare only the new material detail at identical geometry and camera.
   window.comparePackDetail = async strength => {

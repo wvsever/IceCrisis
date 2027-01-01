@@ -19,7 +19,8 @@ import { cpus, release } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { launch, listen, options, seen, serve, SOFTWARE, witness } from './browser.mjs';
-import { SAME_LOTS, sim, takeFrames } from './frames.mjs';
+import { takeFrames } from '../../../arctic-engine/e2e/frames.mjs';
+import { SAME_LOTS, sim } from './driver.mjs';
 import { choose, courses, height, viewsOf, width } from './views.mjs';
 
 const o = options({ course: courses, backend: ['webgpu', 'webgl2'], gpu: true, only: 'text', root: 'list', extra: 'text', part: ['views', 'race'], frames: 'number', warm: 'number', seconds: 'number', repeat: 'number', 'fixed-ratio': true, 'no-vsync': true, headless: true, split: 'text' });

@@ -27,7 +27,7 @@ sys.path[:0] = [str(ROOT / "remote-factory" / part) for part in ("contracts", "s
 import dispatch_transport as transport
 import security
 from git_store import GitStore
-from ledger import ACTIVE, TERMINAL, Blocked, Conflict, Stale, parse, policy_of
+from ledger import ACTIVE, TERMINAL, Blocked, CapacityBlocked, Conflict, Stale, parse, policy_of
 from validate import REGISTRY
 
 REPO_API = "https://api.github.com/repos/" + security.REPOSITORY
@@ -216,11 +216,13 @@ class Gateway:
     # Start
 
     def start_waiting(self):
+        """Attempt admission once; return whether active reservations blocked work."""
+        capacity_blocked = False
         _, state = self.store.read()
         waiting = sorted((r["acceptedAt"], key) for key, r in state["records"].items()
                          if r["response"]["status"] == "ACCEPTED")
         if not waiting:
-            return
+            return False
         queued = self.github.queued_runs()
         room = queued <= self.policy["maxQueuedRuns"]
         for _, key in waiting:
@@ -233,12 +235,14 @@ class Gateway:
                 attempt = self.store.transact(self.clock(), lambda s: s.reserve(
                     key, mandatory_ci_available=room, trusted_main=self.main, workflow_id=number), self.policy)
             except (Blocked, Conflict, security.Denied) as error:
+                capacity_blocked |= isinstance(error, CapacityBlocked)
                 self.say(f"{key}: waits, {error} ({queued} runs in the queue of GitHub)")
                 continue
             if "intent" in attempt:
                 self.launch(key, attempt)
             else:
                 self.report(attempt)
+        return capacity_blocked
 
     def launch(self, key, attempt):
         _, state = self.store.read()
@@ -357,7 +361,15 @@ def run_gateway(gateway, event_name, event, event_sha):
         gateway.wake_run_id = hint if isinstance(hint, str) and re.fullmatch(r"[1-9][0-9]{0,19}", hint) else None
         gateway.store.initialise()
         good = gateway.collect()
-    gateway.start_waiting()
+    blocked = gateway.start_waiting()
+    if blocked and (event_name == "push" or recovery):
+        # A completed capture may still hold a reservation while its wake job
+        # waits for a runner. Reconcile once, without polling, then retry normal
+        # admission using fresh ledger state and the same capacity guards.
+        # Never retry an uncertain dispatch; only ACCEPTED records are eligible.
+        gateway.say("Admission blocked by active reservations; checking completed runs once")
+        good = gateway.collect() and good
+        gateway.start_waiting()
     return good
 
 

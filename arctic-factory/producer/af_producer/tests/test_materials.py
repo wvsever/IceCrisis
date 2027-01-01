@@ -9,8 +9,10 @@ from pathlib import Path
 import numpy as np
 
 from af_producer import materials as mat
+from af_producer.materials_data import SNOW_SLOPES
 from af_producer.materials_noise import cellular, gradient, hash_grid
-from af_producer.materials_png import encode_png
+from af_producer import materials_scans
+from af_producer.materials_png import decode_png, encode_png
 
 try:
     from PIL import Image
@@ -125,7 +127,53 @@ class Synthesis(unittest.TestCase):
                 mat.build_material(*args)
 
 
+class Scans(unittest.TestCase):
+    def test_every_scan_has_its_bytes_and_a_receipt(self):
+        receipts = materials_scans.FOLDER.parent / "receipts"
+        for name, spec in materials_scans.SCANS.items():
+            text = (receipts / f"{spec['receipt']}.json").read_text("utf-8")
+            self.assertEqual(json.loads(text)["licence"]["name"], "CC0")
+            colour, height = materials_scans.scan(name, 64)
+            self.assertEqual((colour.shape, height.shape), ((64, 64, 3), (64, 64)))
+            self.assertAlmostEqual(float(height.mean()), 0, places=4)
+            for digest in spec["sha256"].values():
+                self.assertIn(digest, text)
+
+    def test_resampling_keeps_the_mean_and_the_period(self):
+        x = np.random.default_rng(1).random((16, 16, 1))
+        for size in (4, 16, 64):
+            y = materials_scans._resample(x, size)
+            self.assertEqual(y.shape, (size, size, 1))
+            self.assertAlmostEqual(y.mean(), x.mean())
+        np.testing.assert_allclose(materials_scans._resample(np.roll(x, 1, 0), 64), np.roll(materials_scans._resample(x, 64), 4, 0))
+
+    def test_snow_is_as_steep_as_scanned_snow(self):
+        """Long streaks at half a metre were the fault of the first snow: steep across the wind, and the same in every tile."""
+        maps = mat.build_material("af-snow", 512, 1)
+        n = unpack(maps.normal)
+        f = np.fft.fftfreq(512, maps.tile_metres / 512)
+        wave = 1 / np.maximum(np.hypot(*np.meshgrid(f, f)), 1e-9)
+        along, across = (np.abs(np.fft.fft2(n[..., k] / n[..., 2]) / 512 ** 2) ** 2 for k in (0, 1))
+        for metres in (0.5, 0.25, 0.125):
+            band = (wave <= metres) & (wave > metres / 2)
+            low, high = sorted(scan[metres] for scan in SNOW_SLOPES.values())
+            a, b = np.sqrt(along[band].sum()), np.sqrt(across[band].sum())
+            with self.subTest(metres=metres):
+                self.assertTrue(0.8 * low < a < 1.25 * high, a)
+                self.assertLess(b / a, 1.4)
+
+
 class Png(unittest.TestCase):
+    def test_decoder_reads_back_and_refuses_damage(self):
+        for name, maps in MAPS.items():
+            for pixels in (maps.base_color, maps.height):
+                self.assertTrue(np.array_equal(decode_png(encode_png(pixels)), pixels))
+        data = bytearray(encode_png(MAPS["af-snow"].height))
+        data[len(data) // 2] ^= 1
+        for bad in (bytes(data), b"GIF89a", b""):
+            with self.assertRaises(ValueError):
+                decode_png(bad)
+
     def test_wrong_shapes_are_rejected(self):
         for bad in (np.zeros((4, 4), np.uint8), np.zeros((4, 4, 3), np.float32), np.zeros((4, 4, 4), np.uint8), np.zeros((0, 4), np.uint16)):
             with self.assertRaises(ValueError):

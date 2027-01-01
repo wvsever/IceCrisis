@@ -12,7 +12,6 @@ import { Kit, shade, slab, TAR, Yard } from '../../../../arctic-engine/built/kit
 import { lampBodies } from './lamp-bodies.ts';
 import { DUSK } from '../../../../arctic-engine/sky/states.ts';
 import { Lamps, type Lamp as Shine } from './lamps.ts';
-import { mountains } from '../../../../arctic-engine/land/mountain.ts';
 import { SLOPES } from './slopes.ts';
 import { openObjects, type Objects } from './passage-objects.ts';
 import { CAMP, HAVEN, isFloe, isShip, LAMPS, LIGHT, OLD_ICE, SETTLEMENT, SHIP_LAMPS, SIZES, SPOTS, type Lamp, type Spot, type Thing, WINTER } from './passage-plan.ts';
@@ -54,7 +53,7 @@ export const PASSAGE_SETTING: Setting = {
   isTaken: (x, z) => Math.hypot(x - LIGHT.x, z - LIGHT.z) < 13 || ROOM.some((o) => covers(o, x, z, o.r2)),
   isBuilt: (x, z) => { const p = nearest(x, z); return p.far < 30 || (p.far < 58 && inPart(p.s, p.side, CAMP) + inPart(p.s, p.side, SETTLEMENT) > 0.1) || Math.hypot(x - LIGHT.x, z - LIGHT.z) < 34 || ROOM.some((o) => covers(o, x, z, (Math.sqrt(o.r2) + 14) ** 2)); },
   async load() { objects ??= await openObjects(SLOPES); },
-  async build({ noise, height, banner, renderer, spray, waves }) {
+  async build({ noise, height, banner, renderer, spray, waves, mountains }) {
     const root = new Group(), show = (g: BufferGeometry, m: Material, shadow = true) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = shadow; root.add(o); return o; };
     const many = (g: BufferGeometry, m: Material, at: readonly Matrix4[]) => { if (!at.length) return; const o = new InstancedMesh(g, m, at.length); at.forEach((p, n) => o.setMatrixAt(n, p)); o.castShadow = o.receiveShadow = true; root.add(o); };
     const up = new Vector3(0, 1, 0), stood = (x: number, y: number, z: number, turn: number, w = 1, h = w, d = w) => new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(up, turn), new Vector3(w, h, d));

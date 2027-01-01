@@ -131,6 +131,21 @@ function ridge(positions: number[], index: number[], shape: number, simple: bool
   }
 }
 
+/** Shared immutable source data for CPU and native submission paths.
+ * The pack geometry, transforms, appearance and legacy visibility envelopes
+ * are identical; no new content producer or gameplay state. */
+export function packInstanceData(floes: readonly PackFloe[]) {
+  const matrix = new Matrix4(), place = new Vector3(), size = new Vector3(), turn = new Quaternion(), lean = new Quaternion(), axis = new Vector3();
+  const matrices = new Float32Array(floes.length * 16), looks = new Float32Array(floes.length * 2);
+  floes.forEach((f, i) => {
+    lean.setFromAxisAngle(axis.set(Math.cos(f.tiltTowards), 0, Math.sin(f.tiltTowards)), f.tilt).multiply(turn.setFromAxisAngle(axis.set(0, 1, 0), f.yaw));
+    matrix.compose(place.set(f.x, 0, f.z), lean, size.set(f.radius, f.height, f.radius * f.stretch)).toArray(matrices, i * 16);
+    looks.set([f.tone, f.bare], i * 2);
+  });
+  const spheres = floes.map((f) => new Sphere(new Vector3(f.x, 0, f.z), f.radius + 1));
+  return { matrices, looks, spheres };
+}
+
 interface Selection { current: number[]; next: number[] }
 interface Batch { near: InstancedMesh; far: InstancedMesh; matrices: Float32Array; looks: Float32Array; spheres: Sphere[]; culler: BrashCullIndex; visibleIndices: number[]; detailed: Uint8Array; nearSelection: Selection; farSelection: Selection }
 const selection = (): Selection => ({ current: [], next: [] });
@@ -168,15 +183,9 @@ export class PackIce {
 
   /** The material reads tone and bareness from `aPack`. */
   constructor(floes: readonly PackFloe[], material: Material) {
-    const matrix = new Matrix4(), place = new Vector3(), size = new Vector3(), turn = new Quaternion(), lean = new Quaternion(), axis = new Vector3();
     this.batches = Array.from({ length: PACK_SHAPES }, (_, shape) => floes.filter((f) => f.shape === shape)).flatMap((mine, shape) => {
       if (!mine.length) return [];
-      const matrices = new Float32Array(mine.length * 16), looks = new Float32Array(mine.length * 2);
-      mine.forEach((f, i) => {
-        lean.setFromAxisAngle(axis.set(Math.cos(f.tiltTowards), 0, Math.sin(f.tiltTowards)), f.tilt).multiply(turn.setFromAxisAngle(axis.set(0, 1, 0), f.yaw));
-        matrix.compose(place.set(f.x, 0, f.z), lean, size.set(f.radius, f.height, f.radius * f.stretch)).toArray(matrices, i * 16);
-        looks.set([f.tone, f.bare], i * 2);
-      });
+      const { matrices, looks, spheres } = packInstanceData(mine);
       const draw = (simple: boolean) => {
         const geometry = packGeometry(shape, simple).setAttribute('aPack', new InstancedBufferAttribute(new Float32Array(looks.length), 2));
         const mesh = new InstancedMesh(geometry, material, mine.length);
@@ -190,7 +199,6 @@ export class PackIce {
       // Reuse the existing sphere hierarchy: pack spheres are static, so
       // the same conservative branch rejection and ordered leaves apply.
       // Keep the exact legacy sphere envelope; LOD history is per source instance.
-      const spheres = mine.map((f) => new Sphere(new Vector3(f.x, 0, f.z), f.radius + 1));
       return [{ near: draw(false), far: draw(true), matrices, looks, spheres,
         culler: new BrashCullIndex(spheres), visibleIndices: [], detailed: new Uint8Array(mine.length), nearSelection: selection(), farSelection: selection() }];
     });
