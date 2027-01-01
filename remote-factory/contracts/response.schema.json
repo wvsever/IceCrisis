@@ -19,7 +19,8 @@
     "operation": {
       "enum": [
         "visual.capture",
-        "landscape.capture"
+        "landscape.capture",
+        "games.capture"
       ]
     },
     "requestSha256": {
@@ -113,7 +114,8 @@
           "workflow": {
             "enum": [
               "arctic-leap-visual-playtesting.yml",
-              "remote-factory-landscape.yml"
+              "remote-factory-landscape.yml",
+              "remote-factory-games.yml"
             ]
           },
           "runId": {

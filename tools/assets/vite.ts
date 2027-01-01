@@ -20,7 +20,7 @@ export function readModel(id: string, revision: string, index = JSON.parse(readF
 
 /** A Vite plugin. Each model, such as `iceberg`, is found at `models/iceberg.glb` beside the page, and with `levels` also `models/iceberg.levels`. A wrong or missing one stops the start. */
 export function sharedModels(pins: Pins, { levels = false } = {}) {
-  const all = () => new Map(Object.entries(pins).flatMap(([id, revision]) => [[`${id}.glb`, readModel(id, revision)] as const, ...(levels ? [[`${id}.levels`, readModel(id, revision, undefined, 'levels')] as const] : [])]));
+  const all = () => new Map<string, Buffer>(Object.entries(pins).flatMap(([id, revision]) => [[`${id}.glb`, readModel(id, revision)] as const, ...(levels ? [[`${id}.levels`, readModel(id, revision, undefined, 'levels')] as const] : [])]));
   return {
     name: 'shared-models',
     configureServer(server: { middlewares: { use(handler: Handler): unknown } }) {

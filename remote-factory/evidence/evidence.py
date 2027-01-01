@@ -119,6 +119,33 @@ def artifact_row(artifact, digest):
                 expiresAt=artifact["expires_at"].split(".")[0].rstrip("Z") + "Z", sha256=digest)
 
 
+def single_archive(name, run, artifacts, folder, download, max_files):
+    """Fetches the only archive of a run and unpacks its files, which lie in no folder."""
+    matches = [a for a in artifacts if a["name"] == name]
+    check(len(matches) == 1, "ARTIFACT_MISSING", name)
+    artifact = matches[0]
+    check_artifact(artifact, run)
+    archive, view = folder / "archive.zip", folder / "view"
+    download(artifact, archive)
+    digest = sha(archive.read_bytes())
+    check(archive.stat().st_size == artifact["size_in_bytes"] and
+          artifact.get("digest") in (None, "sha256:" + digest), "ARTIFACT_CORRUPT", "ZIP does not match its listing")
+    try:
+        with zipfile.ZipFile(archive) as z:
+            entries = z.infolist()
+            check(len(entries) <= max_files and sum(i.file_size for i in entries) <= MAX_BYTES,
+                  "BUDGET_EXCEEDED", "expanded ZIP budget")
+            names = [i.filename for i in entries]
+            check(len(set(names)) == len(names) and all("/" not in n and "\\" not in n for n in names),
+                  "ARTIFACT_CORRUPT", "unexpected file names")
+            view.mkdir()
+            for i in entries:
+                (view / i.filename).write_bytes(z.read(i))
+    except zipfile.BadZipFile as error:
+        raise EvidenceError("ARTIFACT_CORRUPT", str(error)) from error
+    return artifact, digest, view
+
+
 def discover(response, run, listing):
     """Inputs come from the trusted response branch and authenticated Actions API."""
     check_run(response, run)
@@ -270,6 +297,9 @@ def verify_operation(response, request_bytes, run, artifacts, folder, download):
     if response["operation"] == "landscape.capture":
         import landscape
         return landscape.verify(response, request_bytes, run, artifacts, folder, download)
+    if response["operation"] == "games.capture":
+        import games
+        return games.verify(response, request_bytes, run, artifacts, folder, download)
     archives = folder / "archives"
     archives.mkdir()
     listing = {"total_count": len(artifacts), "artifacts": artifacts}

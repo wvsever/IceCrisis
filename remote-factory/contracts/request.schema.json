@@ -19,7 +19,8 @@
     "operation": {
       "enum": [
         "visual.capture",
-        "landscape.capture"
+        "landscape.capture",
+        "games.capture"
       ]
     },
     "baseCommit": {
@@ -150,6 +151,45 @@
             "scene",
             "camera",
             "lighting",
+            "backend"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "games.capture"
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "stage": {
+              "const": "DEV"
+            },
+            "part": {
+              "enum": [
+                "arctic-leap",
+                "arctic-leap-light",
+                "ice-race-pack-ice",
+                "ice-race-harbour",
+                "ice-race-slalom",
+                "ice-race-passage",
+                "ice-race-fjell",
+                "last-bear-standing",
+                "arctic-rescue",
+                "last-ice-1",
+                "last-ice-2"
+              ]
+            },
+            "backend": {
+              "const": "webgpu"
+            }
+          },
+          "required": [
+            "stage",
+            "part",
             "backend"
           ]
         }
