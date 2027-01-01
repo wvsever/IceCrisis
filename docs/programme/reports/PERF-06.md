@@ -124,3 +124,52 @@ Sequence: fix D01 alongside scheduling analysis; then build/cache and browser ch
 - Runner cost: latest 721 vs historical 562 actual seconds, no demonstrated reduction.
 - Photographic quality and original evidence: preserve existing full quality; no image inspection or independent integrity verification performed in this review.
 - No new execution or code changes in this increment. Continue by updating this register from existing evidence, only initiating a focused comparison if it answers an unresolved engineering decision.
+
+## Iteration 2 — integrated implementation review (2027-01-01 UTC)
+
+PR [#1068](https://github.com/wvsever/IceCrisis/pull/1068) merged at ce787871dda933335849e13a805c624af9327571; its [exact-head large-file check](https://github.com/wvsever/IceCrisis/actions/runs/53099977558) passed. This review is pinned to main 946c301ea68ddbf40b88cff5d2c0d635fd5d323b. Historical tables above are retained as observations at their original snapshot, not current statuses.
+
+| Workstream | Merged change | Independent assessment |
+|---|---|---|
+| PERF-01 | [#1062](https://github.com/wvsever/IceCrisis/pull/1062) | Four concurrent lanes operational in integrated run below; end-to-end outcome pending. [#1070](https://github.com/wvsever/IceCrisis/pull/1070) open for stale REF PR check cancellation, with successful exact-head checks in the observed run inventory. |
+| PERF-02 | [#1065](https://github.com/wvsever/IceCrisis/pull/1065) | Fixed-view fresh path exercised on PR; cache warm reuse not measured. [#1069](https://github.com/wvsever/IceCrisis/pull/1069) open, scoped PR smoke reduction is a distinct workload, not a full-capture optimization. |
+| PERF-03 | [#1063](https://github.com/wvsever/IceCrisis/pull/1063) | Last Bear Standing opt-in process reuse, default unchanged. Matched original-image and timing evidence pending. |
+| PERF-04 | [#1064](https://github.com/wvsever/IceCrisis/pull/1064) | Shared texture yield improvement; affected-game quick checks and engine check green at PR head 23e716bcf1fdb75473c1b4aeefeae70b4f0cdb38. No measured renderer speedup; Frost does not yet exercise that shared preparation path. |
+| PERF-05 | [#1066](https://github.com/wvsever/IceCrisis/pull/1066) | Concurrent archive collection and verification-only gateway merged. Exact PR-head REF evidence and contracts checks passed. No measured post-change collector improvement yet. |
+
+### Integrated Frost capture: active observation, not completed benchmark
+
+[Run 53100994482](https://github.com/wvsever/IceCrisis/actions/runs/53100994482), attempt 1, [request rf-6ab1f5a1-f63d-4c80-a765-0b623d5e0849](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-6ab1f5a1-f63d-4c80-a765-0b623d5e0849.json). Client creation 06:30:34, workflow created 06:31:24. All four capture jobs created 06:31:51. Same model revision, GLB and levels hashes and request parameters as 53098563864; game and selection commit changed to reviewed main, so not a strict matched-image performance comparison. No duplicate request started.
+
+| Lane | Previous queue s | Integrated queue s | Integrated start UTC |
+|---|---:|---:|---|
+| WebGPU engine | 3 | 2 | 06:31:53 |
+| WebGPU anatomy | 2 | 2 | 06:31:53 |
+| WebGL2 engine | 163 | 2 | 06:31:53 |
+| WebGL2 anatomy | 216 | 3 | 06:31:54 |
+
+Preparation succeeded (24s execution, 2s job queue). Four jobs simultaneously active: bounded scheduling change confirmed. Longest observed lane wait 216 -> 3s; median of four lanes 83 -> 2s. These are descriptive values for these runs only, not population percentiles. Historical two-wave execution was consistent with max-parallel=2; do not attribute all historical waits to the repository cap. At retrieval, workflow in progress, response still QUEUED (last updated 06:31:27); no terminal result, no completed elapsed time, no new artifact integrity or photographic quality claim. Read this request again on completion instead of starting another capture. A workflow under 300s and verified receipt delivery are separate outcomes; report both, as well as request-to-verified-original access.
+
+### D01: precise collector failure
+
+[Collector 53099262546, job 164428313968](https://github.com/wvsever/IceCrisis/actions/runs/53099262546/job/164428313968) log at 06:15:25 UTC:
+```text
+evidence: EvidenceError: decoded rig coat binding mismatch
+rf-7b6e2d90-4c18-4af3-9d62-2e5b07a1c843: FAILED ARTIFACT_CORRUPT
+```
+This narrows the defect to semantic evidence validation, not proven transport corruption. PERF-05's PR #1066 independently reported a successful 3.18s connector download of WebGPU anatomy artifact 18385143692, matching ZIP digest and three 1920x1080 PNG receipt hashes; this is their observation, not a second download or image inspection by PERF-06. It does not establish every lane's binding validity. The PR reports historical quality=low: native screenshot dimensions must not be conflated with high photographic quality. Retain the requested/actual quality in future comparison rows; do not reduce it to meet a target.
+
+AF-R05 / PERF-05 should reconcile the capture producer's decoded rig/coat binding against the validator and frozen model selection, replay validation on the existing archives, and preserve the original failed receipt. Do not waive identity checking, silently replace images, or claim the new transfer optimization fixes the binding issue. Distinguish a valid image ZIP with invalid provenance from physical ZIP corruption. Existing PERF-05 changes optimize transfers and disposable output I/O only; D01 is still open pending successful verified delivery. Use issue #876 for coordination.
+
+### Existing PR checks: avoid misclassifying workload changes as improvements
+
+* [53099618804](https://github.com/wvsever/IceCrisis/actions/runs/53099618804), PERF-01 head 8bc5c4224a4098a6181a1671f23bf035f8ecd00a: two engine witness lanes only, 181s workflow elapsed, 302s summed successful job execution (12+162+128), queues 3/2s, adapter steps 88/96s. No comprehensive 14-picture claim.
+* [53099775603](https://github.com/wvsever/IceCrisis/actions/runs/53099775603), PERF-02 head 183206dcbccfd9cb607d08e926ad13ea92f04edb: Last Bear Standing PR fresh build path, 535s workflow elapsed, main job 527s by API (timestamps), queue 6s. Checkout 7s, dependencies 5s, build/verify 2s, browser setup 27s, draw/check 467s, upload 2s, post-browser-cache 10s; Chromium cache miss in logs. Eight pictures reported. PR smoke is not proof of main-dispatch exact-build cache reuse. Earlier fixed-view "build" observations aggregate installation/build/browser work; compare individual phases only where available. Prior baseline values 465/491s draw/check are different heads and cannot establish a controlled improvement. Do not compare shortened PR #1069 smoke directly against all eight views to claim renderer speedup.
+
+### Next verification
+
+1. Reuse integrated run 53100994482; record terminal receipt, actual capture durations, runner seconds, first/last artifact timestamps, collector phase timings and exact original evidence integrity. If it fails, classify the actual exception before any retry.
+2. Keep scheduling, exact-build cache, opt-in browser reuse, texture preparation and artifact collector changes independently attributable. Existing fixed-view runs can be used if their actual input/quality/backend and baseline match. Do not dispatch redundant benchmark workloads just to fill sample counts.
+3. D03 Last Ice remains the primary cross-game execution-side bottleneck. D04 repeated Frost game startup remains a separate issue. The current report makes no production acceptance claim and adds no owner gates.
+
+No additional render or test run initiated in this increment; no local runtime or independent original-image inspection performed. Current exact-head main check inventory includes successful contracts and daily-start, plus the active Frost jobs; this does not prove the full daily regression suite is green.

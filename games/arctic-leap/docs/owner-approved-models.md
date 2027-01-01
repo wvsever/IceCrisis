@@ -31,16 +31,16 @@ On 30 December 2026 the owner played a test build with a prerendered fjord as th
 | `fjord-aurora.webp` | `39b2f67aecc76adf6f5bc93b3c3df5d3f4c5cae7834b56bcbc5e589643cd2ada` |
 | `fjord-land.png` | `7410e29443a5ce9ae2bb8925caf203f7e5fae45bfa4c011ae17a20ce0f204e33` |
 
-They are original procedural work from this repository: renders of the landscape of the [Arctic Factory](../../../arctic-factory/README.md), without outside images, models or measurements. How to make them again is described with [its panorama tool](../../../arctic-factory/runtime/README.md). A changed picture needs the owner's approval again, and its new hash here and in the [release guard](../../../arctic-factory/tests/release_guard.py). Nothing else of the Arctic Factory may be in a release of a game. For development builds the owner widened this on 31 December 2026, see the [root policy](../../../AGENTS.md#development-phase-and-photographic-target).
+They are original procedural work from this repository: renders of the landscape of the [Arctic Factory](../../../arctic-factory/README.md), without outside images, models or measurements. How to make them again is described with [its panorama tool](../../../arctic-factory/runtime/README.md). Under decision 0007 a changed development picture needs its new hash here and in the [release guard](../../../arctic-factory/tests/release_guard.py). Nothing else of the Arctic Factory may be in a release of a game. For development builds the owner widened this on 31 December 2026, see the [root policy](../../../AGENTS.md#development-phase-and-photographic-target).
 
 ## What the exception covers
-- Exactly these files, and the `.levels` files that `npm run models` calculates from them. A changed model needs the owner's approval again, and its new hash in this table. The bear was replaced seven times, each time by a version that the owner approved.
+- Exactly these files, and the `.levels` files that `npm run models` calculates from them. Under decision 0007 a changed development model needs its new hash in this table, not a separate owner approval. The bear was replaced seven times, each time by a version that the owner approved.
 - The five pictures of the distant land, exactly as listed.
 - Use in the game only. Everything else in the inventory stays under the production stop, including the sounds. The rules for `candidates/` and `assets/`, and their validation, are unchanged.
 
 ## Development revisions
 
-Agents may develop and merge review-only source and model components under the [development asset lane](../AGENTS.md#development-asset-lane-owner-directed). This is not permission to change any registered runtime file or derived levels. Only explicit owner approval of exact replacement bytes permits an update to this register and the legacy shipped model. The registered bear is the reference DEV baseline for the [DEV/TST/PRD lifecycle](polar-bear-lifecycle.md), not a qualified PRD asset. Isolated DEV/TST builds may use separate revisions once the stage selector and release guards are implemented; the exception does not transfer to those revisions.
+Agents may develop and merge review-only source and model components under the [development asset lane](../AGENTS.md#development-asset-lane-owner-directed). Decision 0007 separately permits ordinary development PRs to replace registered runtime files and derived levels, with updated hashes and applicable checks. This is not permission for public release. The registered bear is the reference DEV baseline for the [DEV/TST/PRD lifecycle](polar-bear-lifecycle.md), not a qualified PRD asset. Isolated DEV/TST builds use separate revisions through the implemented stage selector and packaging guards; they do not confer release authority.
 
 ## What it is not
 The models passed the structural validator, but no independent reviewer has accepted them, and they have no acceptance receipt. The exception does not complete or replace #60 or #70.

@@ -32,8 +32,15 @@ export async function installFrameDriver(page: Page) {
       nativeFrame(() => nativeFrame(() => { window.clearTimeout(deadline); resolve(); }));
     });
     const pending = new Map<number, FrameRequestCallback>();
-    window.requestAnimationFrame = callback => { pending.set(++next, callback); return next; };
-    window.cancelAnimationFrame = id => { pending.delete(id); };
+    // While the game starts, Three asks for frames itself: with WebGL 2 it looks once a frame whether a graphics card has
+    // finished a shader. Those have to come, or the start never ends. The game's own frames begin after `arcticLeap` is there.
+    window.requestAnimationFrame = callback => {
+      if (!('arcticLeap' in window)) return nativeFrame(callback);
+      pending.set(--next, callback); // Below zero, so that no number is also one of the browser's.
+      return next;
+    };
+    const nativeCancel = window.cancelAnimationFrame.bind(window);
+    window.cancelAnimationFrame = id => { if (!pending.delete(id)) nativeCancel(id); };
     (window as unknown as Harness).gpu10Frame = delta => {
       now += delta;
       const batch = [...pending];

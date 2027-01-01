@@ -63,7 +63,7 @@ async function open(browser, url, still, issues, fixed = false) {
 }
 /** What drew it, and refuses everything that is not what was asked for. */
 async function check(page) {
-  const real = await seen(page), card = real.card, state = await page.evaluate(async () => ({ visibility: document.visibilityState, focus: document.hasFocus(), away: window.__frames.away, canvas: [document.querySelector('#view').width, document.querySelector('#view').height], pixelRatio: devicePixelRatio, screen: [screen.width, screen.height], charging: await navigator.getBattery?.().then((b) => b.charging) ?? null, gpuTimer: !!(window.__frames.device?.features.has('timestamp-query') || window.__frames.timer) }));
+  const real = await seen(page), card = real.card, state = await page.evaluate(async () => ({ visibility: document.visibilityState, focus: document.hasFocus(), away: window.__frames.away, canvas: [document.querySelector('#view').width, document.querySelector('#view').height], pixelRatio: devicePixelRatio, screen: [screen.width, screen.height], charging: await navigator.getBattery?.().then((b) => b.charging) ?? null, gpuTimer: !!(window.__frames.device?.features.has('timestamp-query') || window.__frames.timer), rendererStartup: JSON.parse(document.querySelector('#view').dataset.gpuStartup ?? 'null') }));
   if (real.backend !== backend) throw new Error(`Asked for ${backend}, got ${real.backend}`);
   if (!card || (SOFTWARE.test(card) || real.software) === gpu) throw new Error(`Not drawn ${gpu ? 'by the graphics card, so this is not a measurement' : 'in software; use --gpu to measure a graphics card'}: ${card || 'unknown card'}`);
   if (state.visibility !== 'visible') throw new Error('The page was not visible');
