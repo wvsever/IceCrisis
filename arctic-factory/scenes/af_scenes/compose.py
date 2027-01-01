@@ -25,7 +25,8 @@ HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK = ("AF-HOUSE-001", "AF-PLATFORM-001", 
 ITEMS = {"AF-ROCK-001": "Boulders, ledges, arches, sea stacks and cairns", "AF-ICEFORM-001": "Ice blocks, spires, arches and walls, and built snow",
          "AF-PLANT-001": "Trees, shrubs, grass and dead wood in winter", "AF-PROP-002": "Camps, stores and supplies",
          "AF-COURSE-001": "Barriers, gates, ramps, buoys and other marks of a course", "AF-RUIN-001": "Old stone and timber to climb, cross, open and solve",
-         "AF-STATION-001": "Research station: modules, power, antennas and pipes"}
+         "AF-STATION-001": "Research station: modules, power, antennas and pipes",
+         "AF-SEAICE-002": "Broken edges and pressure ridges that follow the outline of a floe"}
 STRUCTURES = (HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK, *ITEMS)
 YARD, SURFACES = "AF-TERRAIN-002", "AF-MATERIAL-002"
 STRUCTURE_MATERIAL = "af-structure"

@@ -28,6 +28,7 @@ IDs in use beyond the first of a category. AF-LANDMARK-001 stays reserved for a 
 | AF-10 | Harbour, storage and settlement scenery | AF-PROP-001 |
 | AF-08 | Boulders, ledges, arches, sea stacks and cairns | AF-ROCK-001 |
 | AF-06 | Ice blocks, spires, arches and walls, and built snow | AF-ICEFORM-001 |
+| AF-06 | Ridge and edge kits for any convex floe outline | AF-SEAICE-002 |
 | AF-07 | Trees, shrubs, grass and driftwood | AF-PLANT-001 |
 | AF-10 | Camps, stores and supplies, and what is left of them | AF-PROP-002 |
 | AF-10 | Gates, barriers, signs, ramps and targets for a course | AF-COURSE-001 |
@@ -44,7 +45,6 @@ Reserved for the [games on foot](../../docs/programme/photographic-visuals.md); 
 
 | Category | Target | ID |
 | --- | --- | --- |
-| AF-06 | Ridge and edge kits for any convex floe outline | AF-SEAICE-002 |
 | AF-08 | Rocky shore with snow, landing place | AF-COAST-002 |
 | AF-09 | Snow shelter and hollow of blue ice | AF-CAVE-002 |
 | AF-11 | Close-up snow, sea ice, broken edge, wet rim, slush | AF-MATERIAL-003 |
