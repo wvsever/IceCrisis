@@ -1,12 +1,13 @@
 /** The rally car as it is seen: the model of the 3D Factory (`3d-factory/producer/rally_car.py`) in the colours of its team, dirt and snow on it, its lamps, and where its wheels press. Its nose points to +z, so its right side is at -x. */
-import { BufferAttribute, CanvasTexture, Color, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SpotLight, SRGBColorSpace, type Material, type Object3D } from 'three';
+import { BufferAttribute, CanvasTexture, type BufferGeometry, type LOD, Color, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SpotLight, SRGBColorSpace, type Material, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { abs, attribute, cos, cross, dot, Fn, float, max, mix, normalLocal, positionLocal, sign, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, materialColor, materialEmissive, normalGeometry, positionGeometry, varying, cos, cross, dot, Fn, float, max, mix, normalLocal, positionLocal, sign, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3 } from 'three/tsl';
 import type { Model } from '../../../../arctic-engine/assets/models.ts';
 import { FORMS, nearness, type Form } from '../../../../arctic-engine/assets/nearness.ts';
 import type { Contact } from '../../../../arctic-engine/land/tracks.ts';
 import { RALLY_CAR, wheelAt, type Car } from '../../../../arctic-engine/sim/car.ts';
+import { Dents } from './dents.ts';
 import { Hair } from './hair.ts';
 import { clouds } from '../../../../arctic-engine/tsl/clouds.ts';
 
@@ -57,16 +58,20 @@ export function unpacked(o: Object3D) {
   o.traverse((m) => { m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.setScalar(1); m.updateMatrix(); }); return o;
 }
 
-interface Kit { /** With the driver in it. */ body: Object3D; empty: Object3D; wheel: Object3D; steering: Object3D; hair: Hair; /** How far the steering wheel is turned. */ turned: { value: number }; looks: Map<string, Material>; tail: MeshStandardMaterial }
+interface Kit { /** With the driver in it. */ body: Object3D; empty: Object3D; wheel: Object3D; steering: Object3D; hair: Hair; dents: Dents; /** How far the steering wheel is turned. */ turned: { value: number }; looks: Map<string, Material>; tail: MeshStandardNodeMaterial }
 const kits = new WeakMap<Model, Kit>();
 /** What all cars of one model share. */
 function kitOf(model: Model): Kit {
   const had = kits.get(model); if (had) return had; const part = (name: string) => { const o = model.scene.getObjectByName(name); if (!o) throw new Error(`The car has no ${name}`); o.removeFromParent(); return unpacked(o); };
+  const dents = new Dents(), flat = positionGeometry as unknown as Vec3, rest = varying(positionGeometry) as unknown as Vec3, straight = varying(normalGeometry) as unknown as Vec3;
+  // What is inside the cabin stays as it is.
+  const shell = (p: Vec3) => smoothstep(0.66, 0.76, max(abs(p.x), abs(p.z.add(0.2)).sub(0.55), p.y.sub(0.62))) as unknown as Float, dented = (m: MeshStandardNodeMaterial, inner = false) => { m.positionNode = dents.moved(flat, inner ? shell(flat) : undefined); m.normalNode = transformNormalToView(dents.facing(rest, straight.normalize() as unknown as Vec3, inner ? shell(rest) : undefined)).normalize(); };
   const own = attribute('color', 'vec4') as unknown as Node<'vec4'>, feel = attribute('uv', 'vec2') as unknown as Node<'vec2'>;
   // Paint under clear lacquer. Red, green and blue of its points say how deep they lie in a shut line.
   const paint = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.06 }), a = dusty(livery(plate('7', '#0d3348', '#f5f7f8')) as unknown as Vec3, 1), seam = own.x.mul(0.88).add(0.12); paint.name = 'Car paint';
-  paint.colorNode = a.colour.mul(seam); paint.roughnessNode = mix(0.9, mix(mix(0.34, 0.7, a.film), 0.95, a.snow), own.x); paint.clearcoatNode = a.snow.oneMinus().mul(a.film.oneMinus()).mul(own.x); paint.aoNode = own.w;
-  const parts = new MeshStandardNodeMaterial({ roughness: 0.3 }), at = positionLocal, out = smoothstep(0.6, 0.72, max(abs(at.x), abs(at.z.add(0.2)).sub(0.1), abs(at.y.sub(0.9)).add(0.2))) as unknown as Float, outside = dusty(own.xyz as unknown as Vec3, 0.8), b = { colour: mix(own.xyz, outside.colour, out), snow: outside.snow.mul(out) }; parts.name = 'Car parts'; parts.colorNode = b.colour; parts.roughnessNode = mix(feel.x, 0.95, b.snow); parts.metalnessNode = feel.y.mul(b.snow.oneMinus()); parts.aoNode = own.w;
+  const scrape = texture(clouds(), vec2(rest.z.add(rest.x).mul(1.1), rest.y.mul(5.5)).mul(1.9)).z.mul(0.6).add(texture(clouds(), vec2(rest.z.sub(rest.x).mul(3.1), rest.y.mul(21))).z.mul(0.4)), bare = smoothstep(0.66, 0.72, dents.worn(rest).mul(0.36).add(scrape.mul(0.62))) as unknown as Float; dented(paint);
+  paint.colorNode = mix(a.colour, vec3(0.2, 0.205, 0.215), bare).mul(seam); paint.roughnessNode = mix(0.9, mix(mix(0.34, 0.7, a.film.max(bare)), 0.95, a.snow), own.x); paint.clearcoatNode = a.snow.oneMinus().mul(bare.oneMinus()).mul(a.film.oneMinus()).mul(own.x); paint.aoNode = own.w;
+  const parts = new MeshStandardNodeMaterial({ roughness: 0.3 }), at = positionLocal, out = smoothstep(0.6, 0.72, max(abs(at.x), abs(at.z.add(0.2)).sub(0.1), abs(at.y.sub(0.9)).add(0.2))) as unknown as Float, outside = dusty(own.xyz as unknown as Vec3, 0.8), b = { colour: mix(own.xyz, outside.colour, out), snow: outside.snow.mul(out) }; parts.name = 'Car parts'; parts.colorNode = b.colour; parts.roughnessNode = mix(feel.x, 0.95, b.snow); parts.metalnessNode = feel.y.mul(b.snow.oneMinus()); parts.aoNode = own.w; dented(parts, true);
   // Wheels turn, so what sticks to them has no place on the car.
   const wheel = new MeshStandardNodeMaterial({ roughness: 0.5 }), p = positionLocal, cake = smoothstep(0.42, 0.3, texture(clouds(), vec2(p.y.add(p.x), p.z).mul(1.7)).z).mul(0.45) as unknown as Float; wheel.name = 'Car wheels'; wheel.colorNode = mix(own.xyz, vec3(0.76, 0.81, 0.86), cake); wheel.roughnessNode = mix(feel.x, 0.95, cake); wheel.metalnessNode = feel.y.mul(cake.oneMinus()); wheel.aoNode = own.w;
   // The arms go with the steering wheel: wholly at the paws, not at all at the shoulders.
@@ -74,12 +79,12 @@ function kitOf(model: Model): Kit {
   const bent = (p: Vec3) => mix(p, spin(p.sub(middle) as unknown as Vec3).add(middle), feel.y) as unknown as Vec3, facing = (n: Vec3) => mix(n, spin(n), feel.y) as unknown as Vec3;
   steering.colorNode = own.xyz; steering.roughnessNode = feel.x; steering.aoNode = own.w; steering.positionNode = bent(positionLocal as unknown as Vec3); steering.normalNode = transformNormalToView(facing(normalLocal as unknown as Vec3)).normalize();
   // The panes of the lamps are clear, those of the cabin dark.
-  const glass = Object.assign(new MeshPhysicalNodeMaterial({ color: 0x0b1215, roughness: 0.03, metalness: 0, ior: 1.52, transparent: true, opacity: 0.46, depthWrite: false }), { forceSinglePass: true }); glass.name = 'Car glass'; glass.opacityNode = mix(0.46, 0.14, smoothstep(1.5, 1.6, positionLocal.z));
-  const lamp = new MeshStandardNodeMaterial({ roughness: 0.14, metalness: 0.5 }); lamp.name = 'Car lamps'; lamp.colorNode = own.xyz; lamp.emissiveNode = vec3(1, 0.87, 0.68).mul(GLOW.mul(GLOW)).mul(0.45); const tail = new MeshStandardMaterial({ color: 0x8c0c08, emissive: 0xff1a0a, emissiveIntensity: 0.25, roughness: 0.25 });
+  const glass = Object.assign(new MeshPhysicalNodeMaterial({ color: 0x0b1215, roughness: 0.03, metalness: 0, ior: 1.52, transparent: true, opacity: 0.46, depthWrite: false }), { forceSinglePass: true }); glass.name = 'Car glass'; const dead = dents.dead(rest), whole = dead.oneMinus(); glass.opacityNode = mix(0.46, 0.14, smoothstep(1.5, 1.6, rest.z)).mul(whole); dented(glass);
+  const lamp = new MeshStandardNodeMaterial({ roughness: 0.14, metalness: 0.5 }); lamp.name = 'Car lamps'; lamp.colorNode = mix(own.xyz, vec3(0.03), dead); lamp.roughnessNode = mix(0.14, 0.8, dead); lamp.emissiveNode = vec3(1, 0.87, 0.68).mul(GLOW.mul(GLOW)).mul(0.45).mul(whole); dented(lamp); const tail = new MeshStandardNodeMaterial({ color: 0x8c0c08, emissive: 0xff1a0a, emissiveIntensity: 0.25, roughness: 0.25 }); tail.emissiveNode = materialEmissive.mul(whole); tail.colorNode = mix(materialColor, vec3(0.03, 0.004, 0.003), dead); dented(tail);
   const empty = part('body'), body = empty.clone(true), driver = part('driver'), shape = (o: Object3D) => { let g: Mesh['geometry'] | null = null; o.traverse((m) => { if (m instanceof Mesh && (m.material as Material).name === 'parts') g = m.geometry; }); return g! as Mesh['geometry']; }, both = mergeGeometries([shape(empty), shape(driver)]);
   // The driver is one shape with the rest of the parts, so that it costs no draw.
   body.traverse((m) => { if (m instanceof Mesh && (m.material as Material).name === 'parts') m.geometry = both; });
-  const arms = part('steering'), kit = { body, empty, wheel: part('wheel'), steering: arms, hair: new Hair(shape(arms), bent, facing), turned, looks: new Map<string, Material>([['paint', paint], ['parts', parts], ['wheel', wheel], ['steering', steering], ['glass', glass], ['lamp', lamp], ['tail', tail]]), tail }; kits.set(model, kit); return kit;
+  const arms = part('steering'), kit = { body, empty, wheel: part('wheel'), steering: arms, hair: new Hair(shape(arms), bent, facing), dents, turned, looks: new Map<string, Material>([['paint', paint], ['parts', parts], ['wheel', wheel], ['steering', steering], ['glass', glass], ['lamp', lamp], ['tail', tail]]), tail }; kits.set(model, kit); return kit;
 }
 
 /** How the car lies now, smoothed between two steps of the rules. */
@@ -87,7 +92,7 @@ export type Shown = Pick<Car, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'stee
 export class CarView {
   readonly root = new Group(); private readonly body = new Group(); private readonly wheels: { root: Group; turns: Group }[] = []; private readonly angle = [0, 0, 0, 0]; readonly lamps: SpotLight[] = [];
   /** What presses on the snow now. */ readonly contacts: Contact[] = [0, 1, 2, 3].map(() => ({ kind: 'track', x: 0, y: 0, z: 0, half: 0.1, press: 0 }));
-  private readonly tail: MeshStandardMaterial; private pale: MeshStandardNodeMaterial | null = null; private turned: { value: number } | null = null;
+  private readonly tail: MeshStandardNodeMaterial; private pale: MeshStandardNodeMaterial | null = null; private turned: { value: number } | null = null; private readonly dents: Dents | null = null; private readonly fine: { mesh: Mesh; few: BufferGeometry; all: BufferGeometry }[] = []; private time = 0;
   /** How clearly a ghost is seen, 0 to 1. */ set clear(v: number) { if (this.pale) { this.pale.opacity = 0.42 * v; this.root.visible = v > 0.02; } }
   /** `ghost`: one pale colour that can be seen through, without lamps or shadows. */
   constructor(model: Model, ghost = false) {
@@ -99,18 +104,26 @@ export class CarView {
       if (pale) lod.getObjectByName('shadow')?.removeFromParent(); return lod;
     }, source = pale ? { body: kit.empty.clone(true), wheel: kit.wheel.clone(true) } : kit;
     if (pale) { const inner: Object3D[] = []; source.body.traverse((m) => { if (m instanceof Mesh && ['glass', 'lamp', 'tail'].includes((m.material as Material).name)) inner.push(m); }); for (const m of inner) m.removeFromParent(); }
-    body.add(show(source.body, false));
+    const seen = show(source.body, false); body.add(seen);
     for (let n = 0; n < 4; n++) { const hub = new Group(), turns = new Group(), side = new Group(); side.add(show(source.wheel, true)); side.rotation.y = n % 2 ? Math.PI : 0; turns.add(side); hub.add(turns); root.add(hub); this.wheels.push({ root: hub, turns }); }
     if (pale) return;
+    // A dent needs the points that a smooth door can do without.
+    this.dents = kit.dents; let all: BufferGeometry | null = null; source.body.traverse((m) => { if (m instanceof Mesh && (m.material as Material).name === 'paint') all = m.geometry as BufferGeometry; }); for (const { object } of (seen as LOD).levels.slice(0, 2)) object.traverse((m) => { if (m instanceof Mesh && m.material === kit.looks.get('paint')) this.fine.push({ mesh: m, few: m.geometry as BufferGeometry, all: all! }); });
     const arms = nearness(kit.steering, (m) => { m.material = kit.looks.get('steering')!; m.castShadow = false; m.receiveShadow = true; }, PAWS); arms.getObjectByName('shadow')?.removeFromParent(); arms.addLevel(new Group(), GONE); body.add(arms, kit.hair.near()); this.turned = kit.turned;
     const sign = new Mesh(new PlaneGeometry(0.5, 0.11), new MeshStandardMaterial({ map: plate('BEAR 7', '#0d3348', '#f5f7f8', 512, 128, false), roughness: 0.5 })); sign.position.set(0, 0.655, -1.888); sign.rotation.y = Math.PI; sign.receiveShadow = true; body.add(sign);
     for (const s of [-1, 1]) { const l = new SpotLight(0xfff0d6, 0, 150, 0.42, 0.7, 1.4); l.position.set(s * 0.4, 0.9 - SPEC.high, 1.9); l.target.position.set(s * 1.2, -1.2, 26); root.add(l, l.target); this.lamps.push(l); }
   }
+  /** What the car ran into, or that it came down on its body: what that leaves on it. */
+  struck(blow: { hard: number; x: number; z: number } | null, car: Car) {
+    const { dents } = this; if (!dents) return; if (blow) { const s = Math.sin(car.yaw), c = Math.cos(car.yaw), dx = blow.x - car.x, dz = blow.z - car.z; dents.hit(dx * c - dz * s, dx * s + dz * c, blow.hard); } else dents.fell(car.bang, Math.cos(car.roll) * Math.cos(car.pitch) < 0); this.mend(dents.any);
+  }
+  /** The points that dents need, or the few that do without. */
+  private mend(more: boolean) { for (const f of this.fine) f.mesh.geometry = more ? f.all : f.few; }
   /** `lights`: how much the lamps are needed, 0 to 1. */
   update(at: Shown, car: Car, seconds: number, brakes: boolean, lights: number) {
     const { root } = this; root.position.set(at.x, at.y, at.z); root.rotation.set(-at.pitch, at.yaw, at.roll);
     if (this.turned) this.turned.value = Math.max(-WHEEL.most, Math.min(WHEEL.most, at.steer * WHEEL.more));
-    if (!this.pale) this.tail.emissiveIntensity = brakes ? 3.5 : 0.25 + lights * 0.6; if (!this.pale) GLOW.value = 0.5 + lights * 3; for (const l of this.lamps) l.intensity = lights * 230;
+    if (!this.pale) this.tail.emissiveIntensity = brakes ? 3.5 : 0.25 + lights * 0.6; if (!this.pale) GLOW.value = 0.5 + lights * 3; const { dents } = this; if (dents) { if (!car.harm.body && dents.any) { dents.clear(); this.mend(false); } dents.shake(this.time += seconds, Math.hypot(car.vx, car.vz)); } for (const l of this.lamps) l.intensity = lights * 230 * (0.5 + 0.5 * (dents?.shine ?? 1));
     this.wheels.forEach((w, n) => {
       const left = n % 2 === 0, fore = n < 2, c = car.wheels[n]!; this.angle[n] = (this.angle[n]! + c.spin * seconds) % (Math.PI * 2);
       w.root.position.set((left ? 1 : -1) * SPEC.side, -SPEC.high + R + at.press[n]!, fore ? SPEC.front : -SPEC.rear); w.root.rotation.y = fore ? -at.steer : 0; w.turns.rotation.x = this.angle[n]!;
