@@ -1,7 +1,8 @@
 import { beforeAll, expect, test } from 'vitest';
-import { BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import { coarsen, simplifier } from '../src/view/light-coarse';
+import { coarsen } from '../src/view/light-coarse';
+import { simplifier } from '../src/view/light-simpler';
 import { inDepth, inPicture, Joints, jointOf, type Joint } from '../src/view/light-joint';
 
 const renderer = () => ({ backend: { isWebGPUBackend: true, draw() {} } }) as unknown as WebGPURenderer;
@@ -35,7 +36,7 @@ test('many copies become one list, and every triangle of a large shape is drawn 
   const copies = joints(scene).find((j) => (j.mesh as InstancedMesh).isInstancedMesh)!; copies.pick(camera); expect(copies.list.slice(0, copies.size * 4)).toEqual([0, 36, 0, 4]);
   const plane = joints(scene).find((j) => j.mesh.material === floor.material)!, index = plane.mesh.geometry.index!, seen = new Set<string>();
   plane.pick(camera, undefined, true); expect(drawn(plane)).toBe(7200); plane.pick(camera); expect(drawn(plane)).toBeLessThan(7200);
-  for (let t = 0; t < index.count; t += 3) seen.add([0, 1, 2].map((c) => index.getX(t + c)).sort((a, b) => a - b).join()); expect(seen.size).toBe(7200);
+  for (let t = 0; t < 21600; t += 3) seen.add([0, 1, 2].map((c) => index.getX(t + c)).sort((a, b) => a - b).join()); expect(seen.size).toBe(7200);
 });
 test('far copies get a simpler shape that is closed, and tiny ones are left out', () => {
   const ball = new IcosahedronGeometry(1, 12), { geometry, ways } = coarsen(ball), p = geometry.attributes.position!, own = ball.attributes.position!.count; expect(ways.length).toBeGreaterThan(1);
@@ -48,4 +49,39 @@ test('far copies get a simpler shape that is closed, and tiny ones are left out'
   const copies = joints(scene)[0]!, seen = { metres: () => 0, least: 0, fine: 1 }; copies.pick(camera, seen); expect(drawn(copies)).toBe(own / 3 * 2);
   copies.pick(camera, { ...seen, metres: (b) => (b.center.z < -50 ? 0.05 : 0) }); expect(drawn(copies)).toBe((own + ways[1]!.count) / 3);
   expect(copies.pick(camera, { ...seen, metres: () => 2, least: 1 })).toBe(false); expect(copies.pick(camera, { ...seen, metres: () => 2, least: 1 }, true)).toBe(true);
+});
+test('the simpler shapes of what stands still leave no gaps between its pieces', async () => {
+  const scene = new Scene(), ball = new Mesh(new SphereGeometry(3, 120, 80), new MeshBasicMaterial()); ball.position.set(1, 2, -20); scene.add(ball); const made = new Joints(renderer(), scene); made.update(); await made.ready;
+  const joint = joints(scene).find((j) => j.mesh.material === ball.material)!, index = joint.mesh.geometry.index!, p = joint.mesh.geometry.attributes.position!, all = drawn((joint.pick(camera, undefined, true), joint)); let left = all;
+  // Pieces to the left and to the right of the middle take different shapes.
+  for (const fine of [0.005, 0.012, 0.05]) {
+    expect(joint.pick(camera, { metres: (b) => (b.center.x < 1 ? 1 : 2), least: 0, fine, sees: () => true })).toBe(true); let volume = 0; const sides = new Map<string, number>(), spot = (n: number) => [p.getX(n) - 1, p.getY(n) - 2, p.getZ(n) + 20] as const, name = (n: number) => spot(n).map((v) => (Math.round(v * 1e3) + 0) / 1e3).join();
+    for (let k = 0; k < joint.size * 4; k += 4) for (let n = joint.list[k]!; n < joint.list[k]! + joint.list[k + 1]!; n += 3) {
+      const at = [0, 1, 2].map((c) => index.getX(n + c)), [a, b, c] = at.map(spot) as unknown as [readonly number[], readonly number[], readonly number[]]; volume += (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) + a[1]! * (b[2]! * c[0]! - b[0]! * c[2]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6;
+      for (let e = 0; e < 3; e++) { const from = name(at[e]!), to = name(at[(e + 1) % 3]!); if (from === to) continue; sides.set(`${from} ${to}`, (sides.get(`${from} ${to}`) ?? 0) + 1); sides.set(`${to} ${from}`, (sides.get(`${to} ${from}`) ?? 0) - 1); }
+    }
+    expect([...sides.values()].every((n) => n === 0)).toBe(true); expect(volume).toBeGreaterThan(36 * Math.PI * 0.95); expect(volume).toBeLessThan(36 * Math.PI * 1.02); expect(drawn(joint)).toBeLessThan(left); left = drawn(joint);
+  }
+  expect(left).toBeLessThan(all / 4);
+});
+test('depth alone and the picture take the same shapes', async () => {
+  const scene = new Scene(), shared = new MeshBasicMaterial(), balls = [-4, 0, 4].map((x, n) => { const m = new Mesh(new SphereGeometry(1.5, 160, 90), n === 1 ? new MeshBasicMaterial() : shared); m.position.set(x, 0, -18 - n); scene.add(m); return m; }); const made = new Joints(renderer(), scene); made.update(); await made.ready;
+  const all = joints(scene), depth = all.find((j) => j.mesh.name === 'joint for depth')!, picture = all.filter((j) => j !== depth), shapes = (j: Joint) => { const out: string[] = [], index = j.mesh.geometry.index!, p = j.mesh.geometry.attributes.position!; for (let k = 0; k < j.size * 4; k += 4) for (let n = j.list[k]!; n < j.list[k]! + j.list[k + 1]!; n++) out.push([p.getX(index.getX(n)), p.getY(index.getX(n)), p.getZ(index.getX(n))].join()); return out; };
+  expect(balls).toHaveLength(3); let look = 0;
+  for (const fine of [0.002, 0.006, 0.02]) { const seen = { look: ++look, metres: (b: { center: { x: number; y: number } }) => 1 + Math.abs(b.center.x * 3 + b.center.y) % 2, least: 0, fine }; depth.pick(camera, seen); const first = shapes(depth).sort(); for (const j of picture) j.pick(camera, seen); expect(picture.flatMap(shapes).sort()).toEqual(first); }
+});
+test('a stretch never runs over what belongs to another thing', async () => {
+  const scene = new Scene(), material = new MeshBasicMaterial(), rows = [0, 1, 2].map((n) => { const m = new Mesh(new SphereGeometry(1, 100, 60), material); m.position.set(n * 2.5 - 2.5, 0, -12); scene.add(m); return m; }); const made = new Joints(renderer(), scene); made.update(); await made.ready;
+  rows[1]!.visible = false; const joint = joints(scene).find((j) => j.mesh.material === material)!, index = joint.mesh.geometry.index!, p = joint.mesh.geometry.attributes.position!; let odd = 0;
+  for (let n = 0; n < 60; n++) {
+    // Any mix of pieces in sight and shapes.
+    let k = n; const chance = () => (k = (k * 16807 + 11) % 2147483647) / 2147483647; joint.pick(camera, { metres: () => 1 + chance() * 20, least: 0, fine: 0.004, sees: () => chance() > 0.3 });
+    for (let c = 0; c < joint.size * 4; c += 4) for (let i = joint.list[c]!; i < joint.list[c]! + joint.list[c + 1]!; i++) if (Math.abs(p.getX(index.getX(i))) < 1.01) odd++;
+  }
+  expect(odd).toBe(0);
+});
+test('what is drawn by itself keeps its own shape in depth as well', async () => {
+  const scene = new Scene(), fixed = Object.assign(new MeshBasicMaterial(), { fixed: true }), column = new Mesh(new SphereGeometry(1, 100, 60), fixed); column.position.z = -12; scene.add(column); const made = new Joints(renderer(), scene); made.update(); await made.ready;
+  expect(inPicture(column)).toBe(false); const depth = joints(scene).find((j) => j.mesh.name === 'joint for depth')!, own = column.geometry.index!.count / 3;
+  depth.pick(camera, { metres: () => 50, least: 0, fine: 0.01 }); expect(drawn(depth)).toBe(own);
 });

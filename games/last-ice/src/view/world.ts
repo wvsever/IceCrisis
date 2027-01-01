@@ -11,7 +11,7 @@ import type { Effects } from './effects';
 import { CULL } from './light-cull';
 import { Sight } from './light-sight';
 import { LAMPS, SHARE, Shadows, type Bulb } from './light-shade';
-import { simplifier } from './light-coarse';
+import { simplifier } from './light-simpler';
 import { Joints } from './light-joint';
 import type { Ready } from './light-ready';
 import type { Haze } from './light-pipeline';
@@ -92,14 +92,14 @@ export class World {
 
   /** Gives back what this level had on the graphics card. A material that another level uses too is simply made ready again there. */
   dispose() {
-    const materials = new Set<Material>(); this.scene.traverse((o) => { const { geometry, material } = o as Partial<Mesh>; geometry?.dispose(); if (material) for (const m of [material].flat()) materials.add(m); if (o instanceof InstancedMesh) o.dispose(); });
+    this.joints.dispose(); const materials = new Set<Material>(); this.scene.traverse((o) => { const { geometry, material } = o as Partial<Mesh>; geometry?.dispose(); if (material) for (const m of [material].flat()) materials.add(m); if (o instanceof InstancedMesh) o.dispose(); });
     // Drawn pictures such as signs belong to a level; photographs stay.
     for (const m of materials) { for (const t of Object.values(m)) if (t instanceof CanvasTexture) t.dispose(); m.dispose(); } for (const f of this.stage.gone) f(); this.scene.environment?.dispose(); this.shadows.dispose();
   }
   /** Has everything ready that the graphics card needs for this level. `draw` draws one picture. */
   async prepare(ready: Ready, draw: () => void, tell: (part: number) => void) {
     const { stage } = this; await simplifier; await Promise.race([this.nature.sky.ready, new Promise((go) => setTimeout(go, 8000))]);
-    stage.whole = CULL.off = true; try { await ready.prepare(this.scene, draw, tell); } finally { stage.whole = CULL.off = false; for (const f of stage.prepared) f(); }
+    stage.whole = CULL.off = true; try { await ready.prepare(this.scene, draw, tell); await this.joints.ready; } finally { stage.whole = CULL.off = false; for (const f of stage.prepared) f(); }
   }
   /** Draws the shadows. Comes before anything else of a picture is drawn, but after `update`. */
   shade(camera: Camera) { camera.updateMatrixWorld(); this.scene.updateMatrixWorld(); if (this.joints.update()) this.shadows.look(); const { sun, around } = this.nature; this.shadows.draw({ toSun: this.nature.toSun, color: sun.color, intensity: sun.intensity }, around, this.lights, this.stage.whole, CULL.sight?.gloom(camera)); }

@@ -54,10 +54,12 @@ const FLOATING = /\/(floe|raft|brash|growler|iceberg)_/;
  * shadows: metres from the eyes within which objects such as houses, trees and fences cast shadows; 0 for none. Land never does.
  * far: gives land and its ice apart from the rest, as `far.fine` and `far.coarse`: the same places at the level of detail that `eyes` ask for and at the coarsest one. Neither is in `root`.
  * simple(node): whether this object is drawn with the cheap material for structures: one reading of a texture, without weather on it.
- * follow: metres are multiplied by this before a level is chosen, and objects with levels then change theirs along with the camera: call `look(camera)` of the result before each picture. 0 for none.
+ * late(node): whether this object is drawn after the ground of the game, which hides most of it: then nothing of it is worked out in vain.
+ * follow: metres are multiplied by this before a level is chosen, and objects with levels then change theirs along with the camera, and are only drawn where it looks: call `look(camera)` of the result before each picture. 0 for none. A function gives it for each object.
+ * shade: with `follow`, the layer that only the camera of the shadows sees. Shadows then come from the second level of everything near, whatever the camera does.
  * Every byte is checked before use; anything missing, wrong or not DEV throws a PackageError.
  */
-export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]], scale = 1, anisotropy = 8, pieces = [], shadows, far = false, simple = () => false, follow = 0, structures }) {
+export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]], scale = 1, anisotropy = 8, pieces = [], shadows, far = false, simple = () => false, late = () => false, follow = 0, shade = null, structures }) {
   const policy = structureLighting(structures);
   const pkg = await loadScenePackage(base), offset = [-at[0], -at[1]];
   const owned = { textures: [], geometries: new Set(), materials: null }, root = new Group(), choices = [], uses = new Map(), left = [], apart = new Map(pieces.map(id => [id, null]));
@@ -72,6 +74,10 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
     const noise = createNoiseTexture();
     owned.textures.push(noise);
     const parts = await readContent(pkg, owned, { noise, anisotropy, shadowPosition: positionWorld, offset });
+    // Resolve structure-specific casting before allocating the camera and shadow-only LOD meshes.
+    const verified = new Set([STRUCTURE_MATERIAL, SIMPLE_STRUCTURE].map(name => owned.materials.get(name)).filter(Boolean));
+    const castsFor = (material, bounded) => !verified.has(material) ? bounded
+      : structures?.castShadows === false ? false : shadows === undefined ? policy.castShadows : bounded;
     const move = new Matrix4().makeTranslation(offset[0], 0, offset[1]), box = new Box3(), part = new Box3(), matrix = new Matrix4();
     for (const instance of pkg.scene.instances) {
       const levels = parts.get(instance.node);
@@ -97,44 +103,52 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
       const casts = !kind && distance < (shadows ?? 0) * scale && Math.max(box.max.x - box.min.x, box.max.z - box.min.z) < LARGEST;
       if (apart.has(instance.id)) {
         const piece = new Group(); piece.name = instance.id; matrix.decompose(piece.position, piece.quaternion, piece.scale);
-        for (const source of levels.get(lod).meshes) piece.add(still(new Mesh(source.geometry, look(source)), source.matrixWorld, casts));
+        for (const source of levels.get(lod).meshes) piece.add(still(new Mesh(source.geometry, look(source)), source.matrixWorld, castsFor(look(source), casts)));
         apart.set(instance.id, piece); root.add(piece); continue;
       }
       const at = instance.lodPolicy?.switchDistancesMetres;
-      if (follow && at && levels.size > 1) {
-        const key = `${instance.node} ${casts}`; if (!moving.has(key)) moving.set(key, { at, casts, levels, look, all: [] });
+      const times = typeof follow === 'function' ? follow(instance.node) : follow;
+      if (times && at && levels.size > 1) {
+        const key = `${instance.node} ${casts}`; if (!moving.has(key)) moving.set(key, { at: at.map(d => d / times), casts, levels, look, all: [] });
         moving.get(key).all.push({ matrix: matrix.clone(), box: box.clone(), level: -1 }); continue;
       }
       for (const source of levels.get(lod).meshes) {
-        source.material = look(source);
+        source.material = look(source); if (late(instance.node)) source.userData.late = true;
         if (!uses.has(source)) uses.set(source, [[], []]);
-        uses.get(source)[+casts].push(new Matrix4().multiplyMatrices(matrix, source.matrixWorld));
+        uses.get(source)[+castsFor(source.material, casts)].push(new Matrix4().multiplyMatrices(matrix, source.matrixWorld));
       }
     }
     for (const [id, piece] of apart) if (!piece) throw new Error(`The scene has no instance ${id}`);
     for (const [source, both] of uses) both.forEach((matrices, casts) => {
       if (!matrices.length) return;
-      if (matrices.length === 1) { root.add(still(new Mesh(source.geometry, source.material), matrices[0], !!casts)); return; }
+      const order = source.userData.late ? 5 : 0; if (matrices.length === 1) { const one = still(new Mesh(source.geometry, source.material), matrices[0], !!casts); one.renderOrder = order; root.add(one); return; }
       const mesh = new InstancedMesh(source.geometry, source.material, matrices.length);
-      matrices.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.receiveShadow = true; mesh.castShadow = !!casts; root.add(mesh);
+      matrices.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.receiveShadow = true; mesh.castShadow = !!casts; mesh.renderOrder = order; root.add(mesh);
     });
-    const sets = [...moving.values()].map(({ at, casts, levels, look, all }) => ({ at, all, casts, drawn: [...levels].sort(([a], [b]) => a - b).slice(0, at.length + 1).map(([, { meshes }]) => meshes.map(source => {
-      const mesh = new InstancedMesh(source.geometry, look(source), all.length); mesh.receiveShadow = true; mesh.castShadow = casts; mesh.frustumCulled = false; mesh.count = 0; mesh.userData.own = source.matrixWorld; root.add(mesh); return mesh;
-    })) }));
-    const structureReport = applyStructureLighting(root, owned.materials, { ...policy, castShadows: structures?.castShadows }, { boundedShadows: shadows !== undefined });
-    // Newly enabled structure shadows must also keep their off-camera LOD eligible.
-    for (const set of sets) set.casts = set.drawn.some(meshes => meshes.some(mesh => mesh.castShadow));
-    /** Puts each object into the draw of its level. What the camera does not see is never drawn at the finest one, unless it throws a shadow. */
+    const sets = [...moving.values()].map(({ at, casts, levels, look, all }) => {
+      const sorted = [...levels].sort(([a], [b]) => a - b).slice(0, at.length + 1), apartShade = shade !== null && sorted.length > 1;
+      if (apartShade) for (const source of sorted[1][1].meshes) {
+        const material = look(source); if (!castsFor(material, casts)) continue;
+        const mesh = new InstancedMesh(source.geometry, material, all.length); mesh.castShadow = true; mesh.frustumCulled = false; mesh.layers.set(shade); all.forEach((o, i) => mesh.setMatrixAt(i, matrix.multiplyMatrices(o.matrix, source.matrixWorld))); root.add(mesh);
+      }
+      const drawn = sorted.map(([, { meshes }]) => meshes.map(source => {
+        const material = look(source), mesh = new InstancedMesh(source.geometry, material, all.length); mesh.receiveShadow = true; mesh.castShadow = !apartShade && castsFor(material, casts); mesh.frustumCulled = false; mesh.count = 0; mesh.userData.own = source.matrixWorld; root.add(mesh); return mesh;
+      }));
+      return { at, all, whole: drawn.some(meshes => meshes.some(mesh => mesh.castShadow)), drawn };
+    });
+    // Cast eligibility is already resolved above; keep shadow-only layers separate.
+    const structureReport = applyStructureLighting(root, owned.materials, { ...policy, castShadows: structures?.castShadows }, { boundedShadows: true });
+    /** Puts each object into the draw of its level. What the camera does not see is left out, unless it throws a shadow itself. */
     const choose = camera => {
       if (!sets.length) return; seen.setFromProjectionMatrix(eye.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-      for (const { at, all, casts, drawn } of sets) {
+      for (const { at, all, whole, drawn } of sets) {
         let changed = false;
         for (const o of all) {
           // A little slack, so nothing goes to and fro between two levels.
-          const distance = o.box.distanceToPoint(camera.position) * follow, old = o.level, level = Math.max(casts || seen.intersectsBox(o.box) ? 0 : 1, at.filter((d, n) => distance >= d * (old > n ? 0.93 : 1)).length);
-          if (level !== old) { o.level = Math.min(level, drawn.length - 1); changed ||= o.level !== old; }
+          const distance = o.box.distanceToPoint(camera.position), old = o.level, level = Math.min(at.filter((d, n) => distance >= d * (old > n ? 0.93 : 1)).length, drawn.length - 1), shown = whole || seen.intersectsBox(o.box);
+          if (level !== old || shown !== o.shown) { o.level = level; o.shown = shown; changed = true; }
         }
-        if (changed) drawn.forEach((meshes, level) => { for (const mesh of meshes) { let n = 0; for (const o of all) if (o.level === level) mesh.setMatrixAt(n++, matrix.multiplyMatrices(o.matrix, mesh.userData.own)); mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = true; } });
+        if (changed) drawn.forEach((meshes, level) => { for (const mesh of meshes) { let n = 0; for (const o of all) if (o.shown && o.level === level) mesh.setMatrixAt(n++, matrix.multiplyMatrices(o.matrix, mesh.userData.own)); mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = true; } });
       }
     };
     return { root, pieces: apart, dispose, far: distant || null, look: choose, glow: much => { for (const name of [STRUCTURE_MATERIAL, SIMPLE_STRUCTURE]) { const e = owned.materials.get(name)?.userData.exposure; if (e) e.value = much; } }, receipt: { ...pkg.receipt, at, lods: summarizeLods(choices), leftOut: left.length, structures: structureReport } };

@@ -17,6 +17,12 @@ xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package PACKAGE --out
 
 `package.mjs` packages only what `af_contracts resolve` accepts, so a revocation in the committed `contracts/registry.json` or in REGISTRY stops it. `AF_PYTHON` names the Python 3.11+ to use, default `python3`.
 
+`optimize.mjs` makes a package small for loading: geometry through meshoptimizer and gzip, pictures as lossless WebP with the same pixels, and without the maps that the runtime never reads. It takes a package and gives a package, which the loader, `capture.mjs` and `game-content.mjs` take as they take the original. It reads its own output back and stops if anything but the rounding of positions, normals and texture coordinates differs; the rounding is listed per file. Always start from the original; the small form is for delivery only.
+
+```sh
+node tools/optimize.mjs --package PACKAGE --out SMALLER
+```
+
 `capture.mjs` takes `--cameras a,b`, `--profiles a,b` or `--cases camera:profile,...` (default: every pair), `--backend webgpu|webgl2`, `--threshold PIXELS` (only for instances whose descriptor has no LOD policy), `--timeout SECONDS`, `--no-build` and `--hardware` (visible browser, no software flags). Each case gives `<camera>--<profile>.png` and `.json`; `captures.json` lists them. The exit code is 1 for a wrong backend, any page or GPU error, an external request, a missing or duplicate case, a wrong size, a corrupt or blank image, or a page built from another commit. The output directory must be empty. `AF_COMMIT` overrides `git rev-parse HEAD`; `workingTreeDirty` in the receipt says whether runtime/ had uncommitted changes. `packageProducer` lists the commits that produced the package's revisions and whether any came from a modified worktree. `--no-build` reuses `dist/` and refuses at once if `dist/af-build.json` names another commit.
 
 `panorama.mjs` draws the scene in every direction from one point: `colour.png` (light without haze, sRGB-encoded after division by `range`), `data.png` (red: horizontal distance, green: share of land), a lossy `colour.webp` and a receipt. `--ring N` surrounds the eye with N turned copies of the scene. `--white LUX` sets which illuminance becomes 1; by default that of the sun.
@@ -36,10 +42,11 @@ The backdrop of Arctic Leap is made of four of these pictures, all with `--eye 0
 
 ## A landscape in a game
 
-`src/land.js` puts a verified package behind a game that has its own renderer, camera, light and sea. `openLand(base, { at, keep, eyes, scale, anisotropy, pieces, shadows, structures, far, simple, follow })` checks and reads the package, moves the scene so that `at` (east, south in metres) becomes the origin of the game, and gives `{ root, dispose, receipt }`. Nothing is turned. The level of detail of each part follows from its descriptor and the nearest of `eyes`; it is chosen once, or with `follow` for every picture from where the camera is. `far` gives the land apart that no camera comes near, and `simple` names the parts that a plainer material will do for. `pieces` names instances that the game wants to move or hide itself: `pieces` of the result has a group for each. `shadows` says within how many metres of the eyes structures cast shadows. `keep(kind, x, z, radius)` decides which floating ice may stay, so that no bear can take scenery for ice that the server knows.
+`src/land.js` puts a verified package behind a game that has its own renderer, camera, light and sea. `openLand(base, { at, keep, eyes, scale, anisotropy, pieces, shadows, structures, far, simple, late, follow, shade })` checks and reads the package, moves the scene so that `at` (east, south in metres) becomes the origin of the game, and gives `{ root, dispose, receipt }`. Nothing is turned. The level of detail of each part follows from its descriptor and the nearest of `eyes`; it is chosen once, or with `follow` for every picture from where the camera is. What follows the camera is left out where it does not look; with `shade`, a layer for the camera of the shadows, shadows come from the second level instead. `late` names parts to draw after the ground that mostly hides them. `far` gives the land apart that no camera comes near, and `simple` names the parts that a plainer material will do for. `pieces` names instances that the game wants to move or hide itself: `pieces` of the result has a group for each. `shadows` says within how many metres of the eyes structures cast shadows. `keep(kind, x, z, radius)` decides which floating ice may stay, so that no bear can take scenery for ice that the server knows.
 
 ```sh
-node tools/game-content.mjs --package PACKAGE --out CONTENT      # adapter, package and content.json with every hash
+node tools/optimize.mjs --package PACKAGE --out SMALLER          # optional: about a third of the bytes to load
+node tools/game-content.mjs --package SMALLER --out CONTENT      # adapter, package and content.json with every hash
 cd ../../games/last-bear-standing
 DEVELOPMENT_CONTENT=CONTENT npm run build:development            # writes dist-development/
 npm run serve:development
@@ -81,7 +88,9 @@ AF-LANDSCAPE-001/<revision>/descriptor.json    scene descriptor, schemas/scene.s
 <assetId>/<revision>/<files[].path>            GLB, PNG and JSON; other media types are not packaged and are reported as notLoaded
 ```
 
-The loader recomputes every descriptor identity and the size and SHA-256 of every file before use. It refuses other origins, redirects, unsafe paths, unknown versions, undeclared or cyclic dependencies, two revisions of one asset, GLB files with URIs or extensions, every stage but DEV, and every release build. TST is refused too: receipts are checked by the build side, not in the browser.
+The small form has `"packageVersion": 2` and a `delivery` in its manifest: `source` (scene and SHA-256 of the manifest it was made from), `tools`, `files` and `omitted`. A delivered file lies beside where the original would (`terrain-lod0.glbz`, `snow.webp`). The receipt keeps the SHA-256 of the original and adds `delivered` with what came. An entry that the descriptor does not declare, other bytes or size, and any other GLB extension are refused.
+
+The loader recomputes every descriptor identity and the size and SHA-256 of every file before use. It refuses other origins, redirects, unsafe paths, unknown versions, undeclared or cyclic dependencies, two revisions of one asset, GLB files with URIs or extensions (but for the two of the small form), every stage but DEV, and every release build. TST is refused too: receipts are checked by the build side, not in the browser.
 
 ### Deferred payloads (PRG-11.02, DEV)
 
@@ -139,7 +148,7 @@ runtime.dispose();
 
 - Evidence so far is SwiftShader on a CPU. No physical GPU, frame rate or GPU memory has been measured.
 - WebGL 2 is a compatibility path checked for start-up and one frame, not for visual parity.
-- Vertex colours, material variants, animation and compressed textures are not supported.
+- Vertex colours, material variants, animation and textures compressed for the graphics card are not supported.
 - Haze near the sun and ice transmission are approximations; mountains do not shadow the haze. The sky does not account for terrain occlusion beyond mask G.
 - Shadow maps are redrawn when the camera moves, so a moving camera pays the full cost each frame.
 - Sky luminances, ice path length and water colour are artistic estimates.
