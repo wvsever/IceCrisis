@@ -66,6 +66,11 @@
       "assetId": "polar-bear-young",
       "revision": "73e67d9255807b9afb5449a6cdf3247bed9b0eb889d9062d4c3934dab73a695a",
       "contentSha256": "73e67d9255807b9afb5449a6cdf3247bed9b0eb889d9062d4c3934dab73a695a"
+    },
+    {
+      "assetId": "rally-car",
+      "revision": "d9a28b5661e730d46a12140ed298bc99c3ac4653a50069b2eba9532c6363962c",
+      "contentSha256": "d9a28b5661e730d46a12140ed298bc99c3ac4653a50069b2eba9532c6363962c"
     }
   ],
   "stageReceipts": [

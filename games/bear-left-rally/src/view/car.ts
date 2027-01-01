@@ -1,7 +1,8 @@
 /** The rally car as it is seen: the model of the 3D Factory (`3d-factory/producer/rally_car.py`) in the colours of its team, dirt and snow on it, its lamps, and where its wheels press. Its nose points to +z, so its right side is at -x. */
 import { BufferAttribute, CanvasTexture, Color, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SpotLight, SRGBColorSpace, type Material, type Object3D } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { abs, attribute, Fn, float, max, mix, normalLocal, positionLocal, sign, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, cos, cross, dot, Fn, float, max, mix, normalLocal, positionLocal, sign, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3 } from 'three/tsl';
 import type { Model } from '../../../../arctic-engine/assets/models.ts';
 import { nearness, type Form } from '../../../../arctic-engine/assets/nearness.ts';
 import type { Contact } from '../../../../arctic-engine/land/tracks.ts';
@@ -12,6 +13,11 @@ type Vec3 = Node<'vec3'>; type Float = Node<'float'>;
 const SPEC = RALLY_CAR, { radius: R } = SPEC.wheel, WHITE = new Color(0xe8ecee), SIGNAL = new Color(0xd2380f), INK = new Color(0x0d3348);
 /** The ghost shows less: it is pale, and never close for long. */
 const GHOSTLY: readonly Form[] = [{ from: 0, off: 0.006 }, { from: 20, off: 0.02 }];
+
+/** The steering wheel: its middle, and the way its axis points, as the 3D Factory has them (`STEER` and `LEAN`). It turns this much more than the front wheels, and no further than the arms can follow. */
+export const WHEEL = { at: [0.34, 0.93, 0.27], axis: [0, -Math.sin(0.45), Math.cos(0.45)], more: 2.4, most: 1.2 } as const;
+/** Nobody needs to see paws from further away, in metres. */
+const PAWS: readonly Form[] = [{ from: 0, off: 0.002 }, { from: 9, off: 0.006 }], GONE = 32;
 
 /** Black or white letters on a field of their own colour. */
 function plate(text: string, ink: string, ground: string, w = 256, h = 256, round = true) {
@@ -48,7 +54,7 @@ export function unpacked(o: Object3D) {
   o.traverse((m) => { m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.setScalar(1); m.updateMatrix(); }); return o;
 }
 
-interface Kit { body: Object3D; wheel: Object3D; looks: Map<string, Material>; tail: MeshStandardMaterial }
+interface Kit { /** With the driver in it. */ body: Object3D; empty: Object3D; wheel: Object3D; steering: Object3D; /** How far the steering wheel is turned. */ turned: { value: number }; looks: Map<string, Material>; tail: MeshStandardMaterial }
 const kits = new WeakMap<Model, Kit>();
 /** What all cars of one model share. */
 function kitOf(model: Model): Kit {
@@ -57,13 +63,19 @@ function kitOf(model: Model): Kit {
   // Paint under clear lacquer. Red, green and blue of its points say how deep they lie in a shut line.
   const paint = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.06 }), a = dusty(livery(plate('7', '#0d3348', '#f5f7f8')) as unknown as Vec3, 1), seam = own.x.mul(0.88).add(0.12); paint.name = 'Car paint';
   paint.colorNode = a.colour.mul(seam); paint.roughnessNode = mix(0.9, mix(mix(0.34, 0.7, a.film), 0.95, a.snow), own.x); paint.clearcoatNode = a.snow.oneMinus().mul(a.film.oneMinus()).mul(own.x); paint.aoNode = own.w;
-  const parts = new MeshStandardNodeMaterial({ roughness: 0.3 }), b = dusty(own.xyz as unknown as Vec3, 0.8); parts.name = 'Car parts'; parts.colorNode = b.colour; parts.roughnessNode = mix(feel.x, 0.95, b.snow); parts.metalnessNode = feel.y.mul(b.snow.oneMinus()); parts.aoNode = own.w;
+  const parts = new MeshStandardNodeMaterial({ roughness: 0.3 }), at = positionLocal, out = smoothstep(0.6, 0.72, max(abs(at.x), abs(at.z.add(0.2)).sub(0.1), abs(at.y.sub(0.9)).add(0.2))) as unknown as Float, outside = dusty(own.xyz as unknown as Vec3, 0.8), b = { colour: mix(own.xyz, outside.colour, out), snow: outside.snow.mul(out) }; parts.name = 'Car parts'; parts.colorNode = b.colour; parts.roughnessNode = mix(feel.x, 0.95, b.snow); parts.metalnessNode = feel.y.mul(b.snow.oneMinus()); parts.aoNode = own.w;
   // Wheels turn, so what sticks to them has no place on the car.
   const wheel = new MeshStandardNodeMaterial({ roughness: 0.5 }), p = positionLocal, cake = smoothstep(0.42, 0.3, texture(clouds(), vec2(p.y.add(p.x), p.z).mul(1.7)).z).mul(0.45) as unknown as Float; wheel.name = 'Car wheels'; wheel.colorNode = mix(own.xyz, vec3(0.76, 0.81, 0.86), cake); wheel.roughnessNode = mix(feel.x, 0.95, cake); wheel.metalnessNode = feel.y.mul(cake.oneMinus()); wheel.aoNode = own.w;
+  // The arms go with the steering wheel: wholly at the paws, not at all at the shoulders.
+  const steering = new MeshStandardNodeMaterial({ roughness: 0.6 }), turned = uniform(0), axis = vec3(...WHEEL.axis), middle = vec3(...WHEEL.at), spin = (v: Vec3) => { const c = cos(turned), s = sin(turned); return v.mul(c).add(cross(axis, v).mul(s)).add(axis.mul(dot(axis, v)).mul(c.oneMinus())) as unknown as Vec3; }; steering.name = 'Car steering';
+  steering.colorNode = own.xyz; steering.roughnessNode = feel.x; steering.aoNode = own.w; steering.positionNode = mix(positionLocal, spin(positionLocal.sub(middle) as unknown as Vec3).add(middle), feel.y); steering.normalNode = transformNormalToView(mix(normalLocal, spin(normalLocal as unknown as Vec3), feel.y)).normalize();
   // The panes of the lamps are clear, those of the cabin dark.
   const glass = Object.assign(new MeshPhysicalNodeMaterial({ color: 0x0b1215, roughness: 0.03, metalness: 0, ior: 1.52, transparent: true, opacity: 0.46, depthWrite: false }), { forceSinglePass: true }); glass.name = 'Car glass'; glass.opacityNode = mix(0.46, 0.14, smoothstep(1.5, 1.6, positionLocal.z));
   const lamp = new MeshStandardNodeMaterial({ roughness: 0.14, metalness: 0.5 }); lamp.name = 'Car lamps'; lamp.colorNode = own.xyz; lamp.emissiveNode = vec3(1, 0.87, 0.68).mul(GLOW.mul(GLOW)).mul(0.45); const tail = new MeshStandardMaterial({ color: 0x8c0c08, emissive: 0xff1a0a, emissiveIntensity: 0.25, roughness: 0.25 });
-  const kit = { body: part('body'), wheel: part('wheel'), looks: new Map<string, Material>([['paint', paint], ['parts', parts], ['wheel', wheel], ['glass', glass], ['lamp', lamp], ['tail', tail]]), tail }; kits.set(model, kit); return kit;
+  const empty = part('body'), body = empty.clone(true), driver = part('driver'), shape = (o: Object3D) => { let g: Mesh['geometry'] | null = null; o.traverse((m) => { if (m instanceof Mesh && (m.material as Material).name === 'parts') g = m.geometry; }); return g! as Mesh['geometry']; }, both = mergeGeometries([shape(empty), shape(driver)]);
+  // The driver is one shape with the rest of the parts, so that it costs no draw.
+  body.traverse((m) => { if (m instanceof Mesh && (m.material as Material).name === 'parts') m.geometry = both; });
+  const kit = { body, empty, wheel: part('wheel'), steering: part('steering'), turned, looks: new Map<string, Material>([['paint', paint], ['parts', parts], ['wheel', wheel], ['steering', steering], ['glass', glass], ['lamp', lamp], ['tail', tail]]), tail }; kits.set(model, kit); return kit;
 }
 
 /** How the car lies now, smoothed between two steps of the rules. */
@@ -71,7 +83,7 @@ export type Shown = Pick<Car, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'stee
 export class CarView {
   readonly root = new Group(); private readonly body = new Group(); private readonly wheels: { root: Group; turns: Group }[] = []; private readonly angle = [0, 0, 0, 0]; readonly lamps: SpotLight[] = [];
   /** What presses on the snow now. */ readonly contacts: Contact[] = [0, 1, 2, 3].map(() => ({ kind: 'track', x: 0, y: 0, z: 0, half: 0.1, press: 0 }));
-  private readonly tail: MeshStandardMaterial; private pale: MeshStandardNodeMaterial | null = null;
+  private readonly tail: MeshStandardMaterial; private pale: MeshStandardNodeMaterial | null = null; private turned: { value: number } | null = null;
   /** How clearly a ghost is seen, 0 to 1. */ set clear(v: number) { if (this.pale) { this.pale.opacity = 0.42 * v; this.root.visible = v > 0.02; } }
   /** `ghost`: one pale colour that can be seen through, without lamps or shadows. */
   constructor(model: Model, ghost = false) {
@@ -81,17 +93,19 @@ export class CarView {
     const show = (o: Object3D, turning: boolean) => {
       const lod = nearness(o, (m) => { const { name } = m.material as Material; m.material = pale ?? kit.looks.get(turning && name === 'parts' ? 'wheel' : name)!; m.castShadow = !pale && name !== 'glass' && name !== 'lamp'; m.receiveShadow = !pale; }, ...(pale ? [GHOSTLY] as const : []));
       if (pale) lod.getObjectByName('shadow')?.removeFromParent(); return lod;
-    }, source = pale ? { body: kit.body.clone(true), wheel: kit.wheel.clone(true) } : kit;
+    }, source = pale ? { body: kit.empty.clone(true), wheel: kit.wheel.clone(true) } : kit;
     if (pale) { const inner: Object3D[] = []; source.body.traverse((m) => { if (m instanceof Mesh && ['glass', 'lamp', 'tail'].includes((m.material as Material).name)) inner.push(m); }); for (const m of inner) m.removeFromParent(); }
     body.add(show(source.body, false));
     for (let n = 0; n < 4; n++) { const hub = new Group(), turns = new Group(), side = new Group(); side.add(show(source.wheel, true)); side.rotation.y = n % 2 ? Math.PI : 0; turns.add(side); hub.add(turns); root.add(hub); this.wheels.push({ root: hub, turns }); }
     if (pale) return;
+    const arms = nearness(kit.steering, (m) => { m.material = kit.looks.get('steering')!; m.castShadow = false; m.receiveShadow = true; }, PAWS); arms.getObjectByName('shadow')?.removeFromParent(); arms.addLevel(new Group(), GONE); body.add(arms); this.turned = kit.turned;
     const sign = new Mesh(new PlaneGeometry(0.5, 0.11), new MeshStandardMaterial({ map: plate('BEAR 7', '#0d3348', '#f5f7f8', 512, 128, false), roughness: 0.5 })); sign.position.set(0, 0.655, -1.888); sign.rotation.y = Math.PI; sign.receiveShadow = true; body.add(sign);
     for (const s of [-1, 1]) { const l = new SpotLight(0xfff0d6, 0, 150, 0.42, 0.7, 1.4); l.position.set(s * 0.4, 0.9 - SPEC.high, 1.9); l.target.position.set(s * 1.2, -1.2, 26); root.add(l, l.target); this.lamps.push(l); }
   }
   /** `lights`: how much the lamps are needed, 0 to 1. */
   update(at: Shown, car: Car, seconds: number, brakes: boolean, lights: number) {
     const { root } = this; root.position.set(at.x, at.y, at.z); root.rotation.set(-at.pitch, at.yaw, at.roll);
+    if (this.turned) this.turned.value = Math.max(-WHEEL.most, Math.min(WHEEL.most, at.steer * WHEEL.more));
     if (!this.pale) this.tail.emissiveIntensity = brakes ? 3.5 : 0.25 + lights * 0.6; if (!this.pale) GLOW.value = 0.5 + lights * 3; for (const l of this.lamps) l.intensity = lights * 230;
     this.wheels.forEach((w, n) => {
       const left = n % 2 === 0, fore = n < 2, c = car.wheels[n]!; this.angle[n] = (this.angle[n]! + c.spin * seconds) % (Math.PI * 2);
