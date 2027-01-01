@@ -56,6 +56,10 @@ def rock_group(k, size=1.6, count=6, spread=1.2):
         full = (s, h + deep, s * (.7 + .3 * r.rand())); turn = r.rand() * 360
         with k.at((x, 0, z), turn):
             broken_rock(k, (0, (h - deep) / 2, 0), full, f"g{i}", 14, *((2, 2, CHIPPED) if i == 0 else (1, 1, PLAIN)))
+    r = dice(k, "chips")
+    for i in range((14, 9, 0)[k.detail]):                        # what has fallen off the largest stone lies at its foot
+        a = i * 2.39996 + r.rand(); far = size * (.52 + .28 * r.rand() ** 2); s = size * (.05 + .10 * r.rand() ** 2)
+        block(k, (far * np.cos(a), s * .12, far * np.sin(a) * .85), (s * 1.4, s, s), f"chip{i}", 8, 26, .04, fine=(4, 2, 1), yaw=r.rand() * 360)
 
 
 @family("Scree", LAND, **ROCK, length=(2.0, 20.0), height=(.5, 6.0))
