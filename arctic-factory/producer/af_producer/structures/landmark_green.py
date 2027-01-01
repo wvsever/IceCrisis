@@ -33,11 +33,11 @@ def blades(k, root, along, out, length, width, tint, sag=0.0, tone=None, surface
 
 
 def spruce(k):
-    spruce_tree(k, 15.5, 3.0, "tall"); k.bank([(-.9, 0, .1), (.9, 0, -.1)], 2.4, .40, "foot")
+    spruce_tree(k, 15.5, 3.35, "tall"); k.bank([(-.9, 0, .1), (.9, 0, -.1)], 2.4, .40, "foot")
 
 
 def spruce_small(k):
-    spruce_tree(k, 6.4, 1.55, "small"); k.bank([(-.6, 0, .1), (.6, 0, -.1)], 1.7, .32, "foot")
+    spruce_tree(k, 6.4, 1.75, "small"); k.bank([(-.6, 0, .1), (.6, 0, -.1)], 1.7, .32, "foot")
 
 
 def beech(k):

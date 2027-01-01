@@ -493,7 +493,7 @@ def parking(k):
 
 
 PARTS = (
-    Part("parking", "Paved car park on a snowy apron", "water", parking),
+    Part("parking", "Paved car park on a snowy apron", "water", parking, dry=True),
     Part("office", "Head office with terrace, white upper floor and solar roof", "land", office),
     Part("charger", "Charging post", "land", charger), Part("charger_hit", "Charging post, struck", "land", charger_hit), Part("charger_broken", "Charging post, broken off", "land", charger_broken),
     Part("fence", "Steel fence with spear tips, four metres", "land", fence), Part("gate", "Sliding gate, six metres", "land", gate),

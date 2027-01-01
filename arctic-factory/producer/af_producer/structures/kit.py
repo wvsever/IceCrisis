@@ -33,6 +33,7 @@ class Part:
     snow: float = 1.0               # how much settled snow the part carries
     material: str = MATERIAL        # or "af-rock" for ground, which then blends with the landscape, or "af-glacial-ice"
     rests: bool = False             # lies on the surface; everything else reaches at least 0.8 m into the ground or water
+    dry: bool = False               # a "water" part whose top the sea never reaches: snow settles on it and it weathers as on land
 
 
 def _v(p):
@@ -361,7 +362,7 @@ class Kit:
         tri = np.concatenate([c[6] + s for c, s in zip(self.chunks, size)])
         cloud = _samples(p, tri, quality[1])
         around, above = occlusion(p, n, cloud, quality[0])
-        mask = np.zeros((len(p), 4)); land = part.kind == "land"
+        mask = np.zeros((len(p), 4)); land = part.kind == "land" or part.dry
         flat = np.clip((n[:, 1] - .45) / .3, 0, 1); plain = (surface != INDEX["glass"]) & (surface != INDEX["ice"])
         mask[:, 0] = np.where(surface == INDEX["snow"], 1, flat * np.clip(above * 1.5 - .3, 0, 1) * snow * part.snow) * plain
         mask[:, 1] = around
