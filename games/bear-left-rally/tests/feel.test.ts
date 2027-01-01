@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { aheadOf, COAST, drive, ICE, LOOSE, newCar, PACKED, RALLY_CAR, slideOf, speedOf, type Car, type Controls, type Surface } from '../../../arctic-engine/sim/car.ts';
 import { DT } from '../src/sim/rally.ts';
-import { Wheel } from '../src/wheel.ts';
+import { Wheel } from '../../../arctic-engine/input/wheel.ts';
 
 const level = { at: () => ({ y: 0, dx: 0, dz: 0 }) }, DEG = 180 / Math.PI, KMH = 1 / 3.6;
 /** A car that already goes straight ahead at a speed, in the gear for it. */

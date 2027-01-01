@@ -19,7 +19,7 @@ import { stage as stageOf } from './sim/stage.ts';
 import { RallySound } from './sound.ts';
 import { middle, Speed } from './speed.ts';
 import type { Shown } from './view/car.ts';
-import { Wheel } from './wheel.ts';
+import { Wheel } from '../../../arctic-engine/input/wheel.ts';
 import { LIGHTS, World, type LightName } from './view/world.ts';
 
 const get = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E, query = new URLSearchParams(location.search), debug = query.has('debug');

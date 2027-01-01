@@ -10,6 +10,8 @@ What makes an animal look alive on top of the clips of its model, and the shape 
 | `paw-level.ts` | Bends each leg so that its paw follows uneven snow |
 | `ground.ts` | `groundAt`: how high the drawn snow lies at a place, for the paws. Fast enough to ask for every paw in every picture |
 | `look.ts` | Turns neck and head towards something |
+| `reach.ts` | Brings a paw to a place: a steering wheel, a tool, a table |
+| `scarf.ts` | A knitted scarf that fits the neck of any bear |
 | `ears.ts`, `breathing.ts` | Small life at rest: an ear that flicks, the belly after a run |
 | `shake.ts` | A wet animal shakes the water out of its coat, once, when it stands still. Holds `ears.ts` and `breathing.ts` |
 | `body.ts` | The drawn body as rounded limbs, for things that must go round it |

@@ -1,6 +1,6 @@
 # AGENTS.md — IceCrisis
 
-Rules for every agent in this repository: six Arctic 3D games, a shared engine, two asset factories, remote execution, and the separate 2D artwork of Ice Crisis.
+Rules for every agent in this repository: seven Arctic 3D games, a shared engine, two asset factories, remote execution, and the separate 2D artwork of Ice Crisis.
 
 ## Repository structure and where to read on
 
@@ -81,7 +81,7 @@ Merge this policy to authorize implementation and a bounded DEV smoke execution 
 
 ## Mandatory WebGPU-first policy for all 3D games
 
-Owner direction (30 December 2026): WebGPU is the mandatory default rendering target for all six 3D games and every future one in this repository. This policy applies to all agents, including visual, gameplay, asset, CI and maintenance workstreams. It does not change the separate 2D artwork contracts.
+Owner direction (30 December 2026): WebGPU is the mandatory default rendering target for all seven 3D games and every future one in this repository. This policy applies to all agents, including visual, gameplay, asset, CI and maintenance workstreams. It does not change the separate 2D artwork contracts.
 
 - Use Three.js `WebGPURenderer` and TSL/node materials for new rendering work. Attempt actual native WebGPU automatically on normal startup, without a debug flag, on a secure context with a qualified adapter/device. Classify initialization failures and recover or fall back safely.
 - WebGL 2 is compatibility-only, never the default development target. Prefer the shared WebGL backend of WebGPURenderer where qualified. No game has a legacy renderer left. New legacy `WebGLRenderer`, `ShaderMaterial`, `RawShaderMaterial` and `onBeforeCompile` implementations are prohibited unless explicitly approved by the owner for a bounded migration exception.
@@ -90,7 +90,7 @@ Owner direction (30 December 2026): WebGPU is the mandatory default rendering ta
 - Add scoped automated architecture checks against new legacy implementations and backend-specific browser tests; keep existing mandatory CI and exact-head verification intact. Use GitHub Free CPU runners where supported; explicitly report unavailable native coverage and obtain separate physical-device evidence. Do not equate software rendering with hardware performance.
 - Document remaining legacy debt in the [registers](docs/programme/registers.md). No silent downgrade, parallel legacy feature development or undocumented exceptions. Preserve gameplay and security.
 
-This is a binding development policy. All six games try WebGPU first. The [integration report](docs/programme/reports/INT-01.md) records software WebGPU starts of the first five, and `games/bear-left-rally/e2e/check.mjs` checks Bear Left Rally; physical-GPU performance and final appearance remain unverified. This is not PRD acceptance.
+This is a binding development policy. All seven games try WebGPU first. The [integration report](docs/programme/reports/INT-01.md) records software WebGPU starts of the first five, and the `e2e/check.mjs` of Bear Left Rally and of Charge Rage check those two; physical-GPU performance and final appearance remain unverified. This is not PRD acceptance.
 
 ### Development phase and photographic target
 

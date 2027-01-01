@@ -62,6 +62,7 @@ python ../scenes/preview_structures.py --out DIR --part trawler [--views front34
 | `structures/ships.py`, `ships_hull.py`, `ships_details.py` | Vessels; hulls; ice, lettering, lights and deck gear |
 | `structures/props.py`, `harbour.py` | Small scenery and jetties; quay wall, pontoon, light, signs, race gantry, moorings and shared harbour details |
 | `structures/platforms.py`, `ground.py` | Platforms; rock fills. One function per part, listed in `PARTS` |
+| `structures/landmark.py`, `landmark_green.py` | The head office with its cellar garage, car park, chargers and fence; hedges, spruces and beech |
 | `structures/build.py` | Levels of detail, baked occlusion, settled snow, measured errors, GLB and JSON |
 | `structures/surfaces.py`, `textures.py`, `textures_recipes.py` | The surface order and the tile sets of AF-MATERIAL-002 |
 | `structures/yard.py` | The review islet |

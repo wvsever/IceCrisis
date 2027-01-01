@@ -22,7 +22,7 @@ IceCrisis is a platform for Arctic games: several independent games, one shared 
 | `3d-factory/` | Characters, animals, props, their rigs, clips, fur and materials, made with Blender | In use. Revisions and evidence of the bear stay in `games/arctic-leap/` |
 | `arctic-factory/` | Land, ice, sea ice, shore, structures, their materials, light recipes and scenes | Exists, DEV only |
 | `remote-factory/` | Requests, runs, receipts and evidence through GitHub Actions | Three routes: Frost in Arctic Leap, views of an Arctic Factory landscape, and the fixed views of all five games |
-| `games/` | Six 3D games. Rules, levels, networking semantics, art direction | Exists. |
+| `games/` | Seven 3D games. Rules, levels, networking semantics, art direction | Exists. |
 | `docs/` | Architecture, programme, decisions, and guides for the 2D artwork | Exists |
 | `assets/`, `candidates/`, `references/`, `validation/`, `tools/`, the manifests | Ice Crisis 2.3, the 2D artwork | Exists and **does not change** in this programme |
 
@@ -78,4 +78,4 @@ A rally, a settlement, a city or a trading game should need new modules, not a n
 - Objects are drawn in numbers from data, so a town is a longer list, not another renderer.
 - A game assembles its modules itself. There is no central `Game` class to grow out of.
 
-The rally now exists as [Bear Left Rally](../../games/bear-left-rally/README.md), by [direction of the owner](decisions/0008-a-rally-game.md). It held: the car, the road and its notes are new modules, the snowy ground came from Ice Race, and light, sky, powder, picture and landscape were used as they were. The other games are not part of this programme, and no module is written for them.
+The rally now exists as [Bear Left Rally](../../games/bear-left-rally/README.md), by [direction of the owner](decisions/0008-a-rally-game.md). It held: the car, the road and its notes are new modules, the snowy ground came from Ice Race, and light, sky, powder, picture and landscape were used as they were. [Charge Rage](../../games/charge-rage/README.md) came next, by [direction of the owner](decisions/0009-charge-rage-and-vehicles.md). The other games are not part of this programme, and no module is written for them.

@@ -1,0 +1,55 @@
+/**
+ * Opens the built game in a real browser, lets the truck drive, and looks at the pictures. Usage:
+ *   node e2e/check.mjs [folder] [--gpu] [--backend=webgpu|webgl2] [--build=dist] [--light=golden] [--only=start,..] [--whole] [--size=1280x720]
+ * Software drawing shows which backend really runs, and nothing about speed. `--whole` also drives a run to its end and plays its replay.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium } from '@playwright/test';
+import { files, launch, listen, options, seen, witness } from '../../../arctic-engine/e2e/browser.ts';
+
+const o = options({ gpu: true, backend: ['webgpu', 'webgl2'], build: 'text', light: ['day', 'golden', 'dusk', 'night'], only: 'text', whole: true, size: 'text' }), out = o.words[0] ?? 'test-results/check', backend = o.backend ?? 'webgpu', [width, height] = (o.size ?? '1280x720').split('x').map(Number);
+mkdirSync(out, { recursive: true });
+const site = await files(o.build ?? 'dist'), browser = await launch(chromium, { gpu: o.gpu, backend }), page = await browser.newPage({ viewport: { width, height } }), errors = [];
+/** Name, and what happens before the picture. */
+const VIEWS = {
+  start: () => { rage.begin(); rage.drive(182); },
+  donut: () => { rage.put(6, -6, 0, 6); rage.drive(330, { given: { gas: 1, wheel: 1 } }); },
+  charger: () => { rage.put(6, 8, 0, 9); rage.drive(56, { given: { gas: 1 } }); },
+  bear: () => { rage.put(-8, 2, 2.6, 5); rage.drive(40, { given: { gas: 0.5 } }); rage.look(-5.2, 3.6, 1.7, 42); },
+  truck: () => { rage.put(10, -6, -2.4, 4); rage.drive(40, { given: { gas: 0.4 } }); rage.look(6.2, 3.4, 0.9, 40); },
+  office: () => { rage.put(6, 2, 0.3, 5); rage.drive(30, { given: { gas: 0.3 } }); rage.see([24, 6, -14], [0, 5, 24], 56); },
+  cook: () => { rage.put(4, 12, -2, 2); rage.drive(60, { given: {} }); rage.dinner(3); rage.see([1.2, 9.2, 18.6], [-2.1, 8.6, 24.2], 40); },
+  fetch: () => { rage.put(4, 12, -2, 2);  rage.drive(60, { given: {} }); rage.dinner(34.2); rage.see([-7.4, 9.3, 19.6], [-4.9, 8.3, 24.6], 40); },
+  walk: () => { rage.put(4, 12, -2, 2);  rage.drive(60, { given: {} }); rage.dinner(39.5); rage.see([0.6, 9.6, 18.4], [-1.2, 8.1, 25.6], 46); },
+  chop: () => { rage.put(4, 12, -2, 2);  rage.drive(60, { given: {} }); rage.dinner(47.3); rage.see([3.4, 9.5, 20.2], [1.5, 8.3, 25.8], 38); },
+  serve: () => { rage.put(4, 12, -2, 2);  rage.drive(60, { given: {} }); rage.dinner(21); rage.see([3.9, 9.4, 20.0], [1.6, 8.4, 25.8], 40); },
+  garage: () => { rage.put(18.1, 15, 0, 3); rage.drive(80, { given: { gas: 0.2 } }); rage.see([27, 9, 10], [12, 2, 25], 50); },
+  high: () => { rage.chase.view = 'high'; rage.put(0, -6, 1, 6); rage.drive(300, { given: { gas: 1, wheel: -1 } }); rage.chase.view = 'behind'; },
+};
+/** Waits for the graphics card first: in software it is far behind. */
+const picture = async (name) => { await page.evaluate(() => rage.settle()); await page.screenshot({ path: join(out, `${name}.png`), timeout: 180_000 }); };
+let bad = 0; const fail = (why) => { bad++; console.error(`WRONG  ${why}`); };
+try {
+  await witness(page); listen(page, (p) => errors.push(p)); await page.goto(`${site.url}/?debug&seed=1&backend=${backend}&still&light=${o.light ?? 'golden'}`);
+  await page.waitForFunction(() => window.rage?.graphics.ready || window.rage?.graphics.failure, null, { timeout: 600_000, polling: 500 });
+  const opened = await page.evaluate(() => rage.graphics); if (opened.failure) throw new Error(opened.failure);
+  console.log(`${opened.backend} on ${opened.gpu}`); if (opened.backend !== backend) fail(`drawn with ${opened.backend}`);
+  const wanted = (name) => !o.only || o.only.split(',').includes(name), receipt = { opened, land: await page.evaluate(() => rage.land), views: {} };
+  if (wanted('menu')) { await page.evaluate(() => rage.drive(260)); await picture('menu'); }
+  for (const [name, run] of Object.entries(VIEWS)) {
+    if (!wanted(name)) continue; const t = Date.now(); if (name !== 'start') await page.evaluate(() => rage.begin());
+    await page.evaluate(run); if (/rage\.(see|look)\(/.test(String(run))) await page.evaluate(async () => { for (let n = 0; n < 2; n++) await new Promise((done) => { requestAnimationFrame(done); }); rage.again(); }); await picture(name); receipt.views[name] = await page.evaluate(() => ({ tick: rage.run.tick, x: rage.run.car.x, z: rage.run.car.z, score: rage.run.score, turns: rage.run.turns, chargers: rage.run.chargers.map((c) => c.state) })); console.log(name, JSON.stringify(receipt.views[name]), `${((Date.now() - t) / 1000).toFixed(1)} s`);
+  }
+  if (receipt.views.donut && !receipt.views.donut.turns) fail('a donut gave no turn');
+  if (receipt.views.charger && receipt.views.charger.chargers.every((c) => c === 'up')) fail('the charger still stands');
+  // With real keys and the clock of the page, in a small window and without the ground, which software draws too slowly to drive on.
+  if (wanted('keys')) {
+    await page.setViewportSize({ width: 160, height: 90 }); await page.evaluate(() => { rage.world.ground.root.visible = false; rage.begin(); rage.hold(false); }); await page.keyboard.down('KeyW');
+    await page.waitForFunction(() => rage.run.tick > 90, null, { timeout: 90_000, polling: 300 }).catch(() => {}); const going = await page.evaluate(() => ({ phase: rage.phase, speed: Math.hypot(rage.run.car.vx, rage.run.car.vz), tick: rage.run.tick })); await page.keyboard.up('KeyW');
+    await page.keyboard.press('Escape'); const paused = await page.evaluate(() => rage.phase); receipt.keys = { ...going, paused }; console.log('keys', JSON.stringify(receipt.keys)); if (going.phase !== 'run' || going.speed < 2 || paused !== 'paused') fail('the keys do not drive the truck'); await page.evaluate(() => { rage.hold(true); rage.world.ground.root.visible = true; }); await page.setViewportSize({ width, height });
+  }
+  if (o.whole) { const end = await page.evaluate(() => { rage.begin(); const r = rage.drive(60 * 93 + 200, { every: 60 * 20 }), log = rage.log(); return { ...r, replay: rage.check(log), cheat: rage.check({ ...log, score: log.score + 100 }) }; }); receipt.whole = end; console.log('whole', JSON.stringify(end)); if (end.replay !== 'good' || end.cheat === 'good' || !end.score) fail('the run and its replay do not agree'); }
+  receipt.witness = await seen(page); receipt.errors = errors; if (errors.length) fail(errors.join('\n')); writeFileSync(join(out, 'receipt.json'), JSON.stringify(receipt, null, 1)); console.log(JSON.stringify(receipt.witness));
+} finally { await browser.close(); site.stop(); }
+if (bad) process.exitCode = 1; else console.log('Good');

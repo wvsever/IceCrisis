@@ -19,7 +19,7 @@ describe('old rendering', () => {
     expect(isReferenceCompute('@compute @workgroup_size(1) fn main() {} @vertex fn draw() {}')).toBe(false);
   });
   // Arctic Leap has programs of its own in WGSL, and its own test.
-  const src = ['ice-race', 'last-ice', 'last-bear-standing', 'arctic-rescue', 'bear-left-rally'].map((g) => `games/${g}/src`);
+  const src = ['ice-race', 'last-ice', 'last-bear-standing', 'arctic-rescue', 'bear-left-rally', 'charge-rage'].map((g) => `games/${g}/src`);
   it.each(['arctic-engine', ...src])('is not in %s', (folder) => {
     const files = sources(ROOT, folder).filter((f) => !/^arctic-engine\/(?:tests|e2e)\//.test(f.path)); expect(files.length).toBeGreaterThan(0);
     expect(files.flatMap((f) => oldRendering(f.text)

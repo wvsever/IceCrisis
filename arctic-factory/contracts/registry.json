@@ -16,6 +16,11 @@
       "assetId": "arctic-engine/core",
       "revision": "6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035",
       "contentSha256": "6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035"
+    },
+    {
+      "assetId": "arctic-pickup",
+      "revision": "0c10131b40a67ce7ab3f42ff8460d983bec7eb22aa41db587561b2833f1aa961",
+      "contentSha256": "0c10131b40a67ce7ab3f42ff8460d983bec7eb22aa41db587561b2833f1aa961"
     }
   ],
   "stageReceipts": [

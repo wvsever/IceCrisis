@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "id": "arctic-pickup",
+  "kind": "model",
+  "units": "metres, +Y up, +Z forward, +X its left side, Y = 0 the ground",
+  "sha256": "fbeee65c7c6ffd888f44a03fbef74ebe8b0243b7dadfee33e8762c1060e3a0fc",
+  "bytes": 860568,
+  "anchors": {
+    "bed": [
+      0,
+      0.84,
+      -1.86
+    ],
+    "driver": [
+      0.4,
+      0.84,
+      -0.52
+    ],
+    "steering": [
+      0.4,
+      1.44,
+      0.37
+    ],
+    "axleFront": [
+      0.87,
+      0.43,
+      1.62
+    ],
+    "axleRear": [
+      0.87,
+      0.43,
+      -1.78
+    ],
+    "lampLeft": [
+      0.74,
+      1.0,
+      2.44
+    ],
+    "lampRight": [
+      -0.74,
+      1.0,
+      2.44
+    ]
+  },
+  "wheel": {
+    "radius": 0.43,
+    "width": 0.31
+  },
+  "bounds": [
+    [
+      -1.13,
+      0.3923,
+      -2.86
+    ],
+    [
+      1.13,
+      2.2011,
+      2.6636
+    ]
+  ],
+  "triangles": {
+    "body": 18366,
+    "wheel": 8808,
+    "steering": 748,
+    "body-lod1": 2082,
+    "wheel-lod1": 772
+  },
+  "materials": [
+    "paint",
+    "accent",
+    "trim",
+    "dark",
+    "metal",
+    "tyre",
+    "screen",
+    "lamp",
+    "tail"
+  ],
+  "producer": "3d-factory/producer/vehicle.py",
+  "licence": "Original procedural work of this repository; an unbranded design"
+}
