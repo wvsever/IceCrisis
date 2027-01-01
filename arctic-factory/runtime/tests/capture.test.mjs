@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { capture, packageProducer, readBuild } from '../capture.mjs';
+import { capture, packageProducer, readBuild, parseArguments, planCases, packageIdentityProblems } from '../capture.mjs';
 
 const COMMIT = 'a'.repeat(40), OTHER = 'b'.repeat(40);
 let dist;
@@ -32,4 +32,22 @@ test('the producer of a package covers every descriptor', () => {
   assert.deepEqual(packageProducer({ scene: d(COMMIT), assets: assets(d(COMMIT, 'Artistic.')) }), { commits: [COMMIT], workingTreeDirty: false });
   const dirty = 'Built from a worktree with uncommitted changes, so the recorded commit does not identify the exact input.';
   assert.deepEqual(packageProducer({ scene: d(COMMIT), assets: assets(d(OTHER), d(COMMIT, dirty)) }), { commits: [COMMIT, OTHER], workingTreeDirty: true });
+});
+
+test('exact scene revision and malformed case selection are rejected early', () => {
+  const args = ['--package', 'pkg', '--out', 'out'];
+  const revision = 'r-' + 'a'.repeat(32);
+  assert.equal(parseArguments([...args, '--scene-revision', revision])['scene-revision'], revision);
+  assert.throws(() => parseArguments([...args, '--scene-revision', 'latest']), /exact r- revision/);
+  const scene = { cameras: [{id: 'front'}], lightingProfiles: [{id: 'day'}] };
+  assert.deepEqual(planCases(scene, {cases: 'front:day'}), [{id: 'front--day', camera: 'front', profile: 'day'}]);
+  assert.throws(() => planCases(scene, {cases: 'front:day:extra'}), /Malformed/);
+});
+
+test('browser package receipt must match the verified package identity', () => {
+  const expected = {manifestSha256: 'a'.repeat(64), scene: {sceneId: 'AF-LANDSCAPE-006', revision: 'r-' + 'b'.repeat(32), contentSha256: 'c'.repeat(64), fileSha256: 'd'.repeat(64)}};
+  assert.deepEqual(packageIdentityProblems(expected, structuredClone(expected)), []);
+  assert.equal(packageIdentityProblems(expected, null).length, 5);
+  assert.deepEqual(packageIdentityProblems(expected, {...expected, manifestSha256: 'e'.repeat(64)}), ['wrong package manifest SHA-256']);
+  assert.deepEqual(packageIdentityProblems(expected, {...expected, scene: {...expected.scene, revision: 'r-' + 'f'.repeat(32)}}), ['wrong package scene revision']);
 });
