@@ -49,8 +49,7 @@ function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) 
   if (!frame.bearProvenance || frame.bearProvenance.tick !== tick || frame.bearProvenance.instance.source.glbSha256 !== settings.model.sha256)
     throw Error('Missing or wrong decoded bear instance at capture checkpoint');
   if (frame.graphics.gpuFailure || frame.graphics.lastDeviceLoss ||
-      (settings.backend === 'webgpu' && (frame.graphics.gpuStage !== 'ready' ||
-        !(Number(frame.graphics.gpuFramesCompleted) > 0) || !(Number(frame.graphics.nodePresentedFrames) > 0))))
+      frame.graphics.gpuStage !== 'ready' || !(Number(frame.graphics.gpuFramesCompleted) > 0) || !(Number(frame.graphics.nodePresentedFrames) > 0))
     throw new Error('GPU frame not completed or device lost');
   if (frame.state.tick !== tick || frame.camera?.tick !== tick || frame.camera.mode !== frame.state.bear.mode ||
       frame.drawn.main.calls <= 0 || frame.drawn.main.triangles <= 0)
@@ -342,15 +341,15 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
               if (!select || !view) throw Error('Missing authorized camera batch command');
               select(view, tick);
             }, { view: item.diagnosticView, tick });
-            await page.waitForFunction(({ view, completed, backend, tick }) => {
+            await page.waitForFunction(({ view, completed, tick }) => {
               const api = (window as unknown as CaptureWindow).arcticLeap, graphics = api.graphics();
               if (graphics.phase !== 'ready' || graphics.gpuFailure || graphics.lastDeviceLoss)
                 throw Error('Camera batch graphics failure');
               if (api.state().tick !== tick) throw Error('Replay advanced during camera redraw');
               const presented = api.renderedCamera()?.latest;
               return presented?.tick === tick && presented.diagnostic?.view === view &&
-                (backend !== 'webgpu' || (graphics.gpuFramesCompleted ?? 0) > completed);
-            }, { view: item.diagnosticView, completed, backend: settings.backend, tick }, { polling: 50, timeout: 60_000 });
+                (graphics.gpuFramesCompleted ?? 0) > completed;
+            }, { view: item.diagnosticView, completed, tick }, { polling: 50, timeout: 60_000 });
             cameraRedraws++;
           }
           if (settings.backend === 'webgl2') await page.evaluate(() => {

@@ -444,7 +444,7 @@ const faults: { id: string; fault: Fault; expected: RegExp; stage?: string }[] =
   { id: 'J-B15', fault: 'missing-decoded-geometry', expected: /The simpler versions belong to another model|Decoded bear has no meshes or clips/i, stage: 'game-startup' },
   { id: 'J-B16', fault: 'placeholder-substitution', expected: /Missing runtime asset receipt/i, stage: 'loaded-asset-verification' },
   { id: 'J-B17', fault: 'unauthorized-diagnostics', expected: /Diagnostic camera requires explicit non-release loopback debug build/i, stage: 'game-startup' },
-  { id: 'J-B18', fault: 'missing-decoded-textures', expected: /Missing or wrong decoded bear instance/i, stage: 'capture:engine-spawn' },
+  { id: 'J-B18', fault: 'missing-decoded-textures', expected: /function expects a valid instance of THREE\.Texture\(\)|Explicit WebGPU startup failed: scene-construction-failed/, stage: 'game-startup' },
   { id: 'J-B19', fault: 'renderer-shader-compilation', expected: /Explicit WebGPU startup failed: (scene-validation-failed|scene-construction-failed|first-frame-failed)|WebGPU startup frame failed|shader error|validation error/i, stage: 'game-startup' },
 ];
 
@@ -454,13 +454,10 @@ for (const { id, fault, expected: defaultExpected, stage: defaultStage } of faul
       'Native WebGL loss applies to WebGL 2 only');
     test.skip(gpuFaults.includes(fault) && environment.GPU_CI_BACKEND !== 'webgpu', 'Native WebGPU-only fault');
     const config = settings(), injections: Injection[] = [];
-    // On the legacy WebGL 2 path, removing the source texture references
-    // invalidates vMapUv before decoded-instance provenance is reached.
-    // Require that specific native rejection and its observed capture stage.
-    const textureShaderFailure = fault === 'missing-decoded-textures' && config.backend === 'webgl2';
-    const expected = textureShaderFailure
-      ? /THREE\.WebGLProgram: Shader Error[\s\S]*'vMapUv'\s*:\s*undeclared identifier/i : defaultExpected;
-    const stage = textureShaderFailure ? 'loaded-asset-verification' : defaultStage;
+    // The coat of the engine reads the textures of the model while the scene is made, so their loss shows
+    // before the decoded instance is looked at: WebGPU refuses to start, WebGL 2 reports it with the first picture.
+    const expected = defaultExpected;
+    const stage = fault === 'missing-decoded-textures' && config.backend === 'webgl2' ? 'loaded-asset-verification' : defaultStage;
     const parent = info.outputPath('negative');
     await mkdir(parent, { recursive: true });
     const outputDir = join(parent, 'capture');
