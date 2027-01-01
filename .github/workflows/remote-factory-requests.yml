@@ -7,11 +7,10 @@ on:
   push:
     branches: ['remote-factory/requests/**']
     paths: ['factory-requests/**']
-  workflow_run:
-    workflows: ['Arctic Leap visual playtesting (optional)', 'Remote Factory landscape capture']
-    types: [completed]
+  # Collects finished runs. GitHub sends no workflow_run event for a run that was
+  # started with the token of a job, so the clock is the only signal.
   schedule:
-    - cron: '23 */2 * * *'
+    - cron: '13,43 * * * *'
   workflow_dispatch:
     inputs:
       request_branch:
@@ -26,12 +25,7 @@ permissions:
   contents: read
 jobs:
   gateway:
-    # Of the capture workflows, only runs that the gateway itself started matter.
-    if: >-
-      github.repository == 'wvsever/IceCrisis' && !github.event.deleted &&
-      (github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.event == 'workflow_dispatch' &&
-      startsWith(github.event.workflow_run.display_title, 'REF rf-')))
+    if: github.repository == 'wvsever/IceCrisis' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
