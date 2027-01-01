@@ -28,16 +28,20 @@ class Front:
     def behind(self, x, z):
         u = x - centreline(z).astype(F); return u, (TERMINUS_Z + self.line(u) - z).astype(F)
 
+    def sunk(self, x, z):
+        """Where the front has slumped over the width of several towers, 0 to 1: the crest dips there and the face falls back in steps."""
+        return soft(.02, .42, perlin(x / 74, z / 420, self.seed + 31))
+
     def towers(self, i, j):
         """What belongs to a tower: foot, height, slopes of its top and how far its face stands back."""
         s = self.seed; r = [_r(i, j, s, k) for k in range(20, 32)]
         x = (i + F(.5) + (r[0] - F(.5)) * F(.9)) * F(CELL[0]); z = (j + F(.5) + (r[1] - F(.5)) * F(.9)) * F(CELL[1]); u, b = self.behind(x, z)
-        near = np.exp(-np.maximum(b, 0) / 75); slump = soft(-.1, .5, perlin(x / 95, z / 80, s + 30))
-        top = self.height(u, np.maximum(TERMINUS_Z - z, 0)) - (1 + 34 * r[2] ** 1.8 * (.35 + 1.1 * slump)) * near - 5 * r[2] * soft(260, 60, b) + 3.5 * (r[3] - .5)
+        near = np.exp(-np.maximum(b, 0) / 75); slump = soft(-.1, .5, perlin(x / 95, z / 80, s + 30)); sunk = self.sunk(x, z)
+        top = self.height(u, np.maximum(TERMINUS_Z - z, 0)) - (1 + 34 * r[2] ** 1.8 * (.35 + 1.1 * slump)) * near - 36 * sunk * np.exp(-np.maximum(b, 0) / 190) + 13 * soft(.80, 1, r[3]) * near - 5 * r[2] * soft(260, 60, b) + 3.5 * (r[3] - .5)
         top = top - 15 * soft(208, 262, b) - (r[11] > .82) * (14 + 24 * r[9]) * soft(75, 25, b)                          # some have just fallen into the sea
         g = .10 + .62 * near; gx, gz = g * (r[4] - .5) * 1.5, g * (r[5] - .62) * 1.5                                    # most tops dip towards the sea
         steep = np.where(r[6] < .30 + .25 * near, 1, 0); a = r[7] * 6.283; k = .5 + 1.2 * r[8]                         # a second plane makes wedges and horns
-        return dict(x=x, z=z, top=top, gx=gx, gz=gz, hx=steep * k * np.cos(a), hz=steep * k * np.sin(a), h=top + np.where(steep, 7 * (r[9] - .35), 99), back=24 * r[10] ** 1.9, lean=.02 + .13 * r[11])
+        return dict(x=x, z=z, top=top, gx=gx, gz=gz, hx=steep * k * np.cos(a), hz=steep * k * np.sin(a), h=top + np.where(steep, 7 * (r[9] - .35), 99), back=(24 + 16 * sunk) * r[10] ** (1.9 - sunk), lean=.02 + .13 * r[11] + .22 * sunk * r[6])
 
     def plan(self, x, z):
         """Everything about a place that does not depend on height."""
@@ -62,7 +66,7 @@ class Front:
             key = (ai * 7 + bi * 13, aj * 5 + bj * 11); r, q, v = (_r(*key, s, n) for n in (41, 42, 43))
             across = np.abs(nz); open_ = np.clip(r * 1.5 - .42, 0, 1)                                                    # many cracks stay shut
             wide = open_ * (2.2 + 9.0 * across * soft(330, 30, b) + 9.0 * (1 - across) * np.exp(-np.maximum(b, 0) / 45))
-            walls.append((g(0), nx, nz, wide.astype(F), (12 + 24 * q).astype(F), (np.where(lo, -1, 1) * (v - .5) * .16).astype(F)))
+            walls.append((g(0), nx, nz, wide.astype(F), (12 + 24 * q).astype(F), (np.where(lo, -1, 1) * (v - .5) * .30).astype(F)))
         edge = (F(.985) - np.abs(self.share(u, np.maximum(TERMINUS_Z - z, 0)))) * F(560)
         return dict(u=u, b=b, edge=edge, slope=slope, steep=steep, x=wx - x, z=wz - z, walls=walls, **{f"t_{k}": v for k, v in t.items()})
 
@@ -137,8 +141,9 @@ class Front:
     def paint(self, p, tri, look):
         src, nrm, tri = shade(p, tri); q = p[src]; fine = q.astype(F); y = q[:, 1]; near, wide = look(q, nrm); b = self.behind(fine[:, 0], fine[:, 2])[1]
         stuff = noise3(fine, (7, 7, 7), self.seed + 70); big = noise3(fine, (26, 34, 26), self.seed + 71)
-        fresh = soft(.12, .4, big) * soft(.35, .0, nrm[:, 1]); cleft = soft(.42, .08, wide)
+        fresh = soft(.12, .5, big) * soft(.35, .0, nrm[:, 1]); cleft = soft(.47, .12, wide)
+        run = perlin(fine[:, 0] / 6, y / 55, self.seed + 72) * soft(.45, .0, nrm[:, 1])                                     # melt water and old cracks colour the face in upright bands
         snow = soft(.62, .88, nrm[:, 1] + .12 * stuff) * (.35 + .65 * soft(.12, .4, wide)) * (.45 + .55 * soft(15, 110, b)) * (y > 6)
-        ao = np.clip(.30 + .42 * soft(.05, .48, near) + .33 * soft(.03, .42, wide), .2, 1)
-        thick = np.clip(.40 + .09 * stuff + .12 * big + .34 * fresh + .45 * cleft, .345, 1)
+        ao = np.clip(.14 + .46 * soft(.05, .48, near) + .42 * soft(.03, .47, wide), .12, 1)
+        thick = np.clip(.40 + .09 * stuff + .12 * big + .22 * fresh + .26 * run + .5 * cleft, .345, 1)
         return q, nrm, np.clip(np.stack([snow, ao, soft(7, 1, y), thick], 1), 0, 1), tri
