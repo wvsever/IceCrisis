@@ -29,9 +29,10 @@ SITES = (
     ("iceberg_26", -3900, 235, 80, .9), ("iceberg_14", -4750, 215, 115, .9), ("iceberg_30", -5450, 250, 310, .85),
     ("iceberg_16", -5900, -230, 10, .8), ("iceberg_29", -6330, 235, 170, .8), ("iceberg_15", -6560, 330, 75, .7),
     ("growler_17", 60, 395, 40, 1.0), ("growler_17", -905, -222, 120, .8), ("growler_17", -1390, 200, 210, 1.1),
-    ("growler_18", -775, -182, 70, 1.0), ("growler_18", -835, 150, 10, 1.2), ("growler_17", -2650, -240, 300, 1.2),
+    ("growler_18", -775, -182, 70, 1.0), ("growler_18", -835, 150, 10, 1.2), ("growler_17", -2650, -285, 300, 1.2),
     ("growler_17", -4300, -190, 20, 1.2), ("growler_17", -5050, 160, 260, 1.0), ("growler_17", -6480, -210, 330, 1.1),
 )
+SIGHT = (88.0, -600.0), (-529.5, -6850.0)     # from the low boat camera to the glacier: nothing tall stands on this line
 
 
 def _rng(seed, *key):
@@ -332,6 +333,9 @@ def place_floes(terrain, table, seed=SEED, count=(1500, 2400)):
         t = index[part]; r = t["radiusMetres"] * scale; around = np.arange(8) * np.pi / 4
         clear = all(abs(x + dx - centreline(z + dz)) > CHANNEL_HALF_WIDTH + (0 if dz else r) for dx, dz in ((0, 0), (0, r), (0, -r)))
         if abs(x - centreline(z)) <= CHANNEL_HALF_WIDTH + r + .1 or not clear:
+            return False
+        (x0, z0), (x1, z1) = SIGHT
+        if t["kind"] in ("iceberg", "growler") and z1 < z < z0 and abs(x - x0 - (x1 - x0) * (z - z0) / (z1 - z0)) < r + 2:
             return False
         ground = np.max(terrain.height_at(x + np.cos(around) * r, z + np.sin(around) * r))
         need = t["keelMetres"] * scale + 4 if t["kind"] in ("iceberg", "growler") else 3
