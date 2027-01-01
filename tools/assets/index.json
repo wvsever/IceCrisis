@@ -374,8 +374,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-a.levels",
-              "bytes": 182284,
-              "sha256": "401051e1d016f2188ec106a0b1021b03d04f5aa63187e05e6adc665509e7f6be"
+              "bytes": 494712,
+              "sha256": "65d82f8153e3cf260e3037fb1abb37546d7fabcffc34bc8330ae72e95f496a1f"
             }
           ],
           "consumers": [
@@ -420,8 +420,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-b.levels",
-              "bytes": 172156,
-              "sha256": "39734f115b2ca4454d6a2d2b7e71ac911f390cf45cdd20068c17cd064550b5a6"
+              "bytes": 470640,
+              "sha256": "04fcab6e90c3c069d2cae91c192ce0602aa1f99af8c6ee41e25e15d71fba14a3"
             }
           ],
           "consumers": [
@@ -458,8 +458,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-c.levels",
-              "bytes": 146452,
-              "sha256": "027d5379f31cc637f57cef86c9cdbf60453f1ad38e0c6282a236c03510f66516"
+              "bytes": 374832,
+              "sha256": "ee806f14f746b141525c6140dbb6ece47c6312ae42f5b6b6ceeaa930c9b09278"
             }
           ],
           "consumers": [
@@ -496,8 +496,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-d.levels",
-              "bytes": 161476,
-              "sha256": "92461f57650435e61471e5e5a81d5d68687810726bdf4b00998c87f0d77ea077"
+              "bytes": 398664,
+              "sha256": "0a10c0267fe1172f22b61718d4f946acaf2f96ff0beb264b8fc37642d7caf498"
             }
           ],
           "consumers": [
@@ -534,8 +534,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-e.levels",
-              "bytes": 154012,
-              "sha256": "8c18566a8ac64f07045c515f1812784d475608caaa9b65699d4781311a3a51af"
+              "bytes": 370392,
+              "sha256": "bd047bb55967d43ee8fb9e3956fd25e90650048c23d783f7459dc1e4e293ecae"
             }
           ],
           "consumers": [
@@ -572,8 +572,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/iceberg.levels",
-              "bytes": 172540,
-              "sha256": "e1df3b8deb3fed14ce1b82c56758cd0083eacc43ac1d75ee406374b4210a4d29"
+              "bytes": 593016,
+              "sha256": "9dfb742249034742cc763a831b36f3d9bdc2d5f5e05f7254973b6cc46f156d52"
             }
           ],
           "consumers": [
@@ -825,6 +825,39 @@
             }
           ],
           "needs": [],
+          "consumers": []
+        },
+        {
+          "revision": "d9a28b5661e730d46a12140ed298bc99c3ac4653a50069b2eba9532c6363962c",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "3d-factory/development/assets/rally-car/d9a28b5661e730d46a12140ed298bc99c3ac4653a50069b2eba9532c6363962c/descriptor.json",
+          "levels": null,
+          "files": [
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/rally-car/64bdc9dcd8d61c737e76d9e17cee90ae92717653166674271b1dad2ff61281e2/manifest.json",
+              "bytes": 1095,
+              "sha256": "47e2afb8a27389324eaa07e8b54f0f6a5802aaa85973acfc9b4a07f170a85ddf",
+              "commit": "67ffe5bc8db51c707ea71d0e9a365511e3a9b99c"
+            },
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/rally-car/64bdc9dcd8d61c737e76d9e17cee90ae92717653166674271b1dad2ff61281e2/master.json",
+              "bytes": 687,
+              "sha256": "9ef7877c46dae184940fbe5c235696c569a55f874082bc032c8d47480f4ad661",
+              "commit": "67ffe5bc8db51c707ea71d0e9a365511e3a9b99c"
+            },
+            {
+              "role": "runtime-glb",
+              "path": "3d-factory/development/assets/rally-car/64bdc9dcd8d61c737e76d9e17cee90ae92717653166674271b1dad2ff61281e2/rally-car.glb",
+              "bytes": 1483908,
+              "sha256": "64bdc9dcd8d61c737e76d9e17cee90ae92717653166674271b1dad2ff61281e2",
+              "commit": "67ffe5bc8db51c707ea71d0e9a365511e3a9b99c"
+            }
+          ],
+          "needs": [],
           "consumers": [
             {
               "game": "bear-left-rally",
@@ -834,7 +867,7 @@
         }
       ],
       "stages": {
-        "DEV": "44c69feb9cf7bc519e701ec9020ea2bb537aae68068bc396433515ee9ce0c65b",
+        "DEV": "d9a28b5661e730d46a12140ed298bc99c3ac4653a50069b2eba9532c6363962c",
         "TST": null,
         "PRD": null
       }
@@ -937,6 +970,39 @@
             }
           ],
           "needs": [],
+          "consumers": []
+        },
+        {
+          "revision": "73e67d9255807b9afb5449a6cdf3247bed9b0eb889d9062d4c3934dab73a695a",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "3d-factory/development/assets/polar-bear-young/73e67d9255807b9afb5449a6cdf3247bed9b0eb889d9062d4c3934dab73a695a/descriptor.json",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/polar-bear-young/dcc4c7446e270e50b7176168c3a2e095e70fb1315af506d7ba9f9b55fa994cbf/master.json",
+              "bytes": 732,
+              "sha256": "d4a737f5bc52af542340fa750ed8eec2b2e70c0e3dbaa7f73a2a6a134ad534c6",
+              "commit": "00117707886a234db9bea9adb05267e59653597b"
+            },
+            {
+              "role": "runtime-glb",
+              "path": "3d-factory/development/assets/polar-bear-young/dcc4c7446e270e50b7176168c3a2e095e70fb1315af506d7ba9f9b55fa994cbf/polar-bear-young.glb",
+              "bytes": 6127252,
+              "sha256": "dcc4c7446e270e50b7176168c3a2e095e70fb1315af506d7ba9f9b55fa994cbf",
+              "commit": "00117707886a234db9bea9adb05267e59653597b"
+            },
+            {
+              "role": "levels",
+              "path": "3d-factory/development/assets/polar-bear-young/dcc4c7446e270e50b7176168c3a2e095e70fb1315af506d7ba9f9b55fa994cbf/polar-bear-young.levels",
+              "bytes": 651632,
+              "sha256": "355d2777c01e913f72dc13bed4e450d53d0e11174f6dde7b3d882761304c790c",
+              "commit": "00117707886a234db9bea9adb05267e59653597b"
+            }
+          ],
+          "needs": [],
           "consumers": [
             {
               "game": "arctic-rescue",
@@ -946,7 +1012,7 @@
         }
       ],
       "stages": {
-        "DEV": "8de0603702a980580bc665d7b08cdf34244c94716f27f6df98dcc64d4f4b2579",
+        "DEV": "73e67d9255807b9afb5449a6cdf3247bed9b0eb889d9062d4c3934dab73a695a",
         "TST": null,
         "PRD": null
       }
