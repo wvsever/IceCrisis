@@ -83,17 +83,16 @@ const sunPart = Fn(([k, at, out, turn]: N[]) => {
   const p = into(k, vec4(at.add(out.mul(texel).mul(lean.mul(2.2).add(0.8))), 1)).toVar(); p.z.subAssign(texel.mul(0.6).add(0.012).div(DEEP));
   const lit = float(0).toVar(), blur = texel.mul(1.3).toVar(), first = vec2(cos(turn), sin(turn)).toVar();
   If(SHARE.lite.add(SHARE.quick).greaterThan(0.5), () => { disk(0, 4, 4, first, (q) => { lit.addAssign(near(k, p.xy.add(q.mul(texel).mul(1.6).div(wide)), p.z)); }); lit.mulAssign(0.25); }).Else(() => {
-    const dark = bool(true).toVar(), deep = bool(false).toVar();
+    const dark = bool(true).toVar();
     If(k.lessThan(2), () => { // The further the thing that throws the shadow, the softer its edge.
       const far = float(0).toVar(), hits = float(0).toVar(), reach = float(0.24).div(wide).toVar(), real = bool(false).toVar();
       // How the depth changes along the surface itself: a slope finds itself in the map, but that throws no shadow.
       const n = into(k, vec4(out, 0)).toVar(), up = n.z.mul(-DEEP).toVar(), slope = select(up.greaterThan(0.05), n.xy.mul(wide.mul(wide)).div(max(up, 0.05).mul(DEEP * DEEP)), vec2(0)).toVar();
       disk(0, 12, 12, first, (q) => { const o = q.mul(reach).toVar(), d = sunDepth(k, p.xy.add(o)).toVar(); If(d.lessThan(p.z), () => { far.addAssign(p.z.sub(d)); hits.addAssign(1); If(d.lessThan(p.z.add(dot(slope, o))), () => { real.assign(true); }); }); });
-      dark.assign(real); blur.assign(clamp(far.div(max(hits, 1)).mul(DEEP * 0.02), texel.mul(1.3), 0.24));
-      // Everything around is in the shadow, much further than its edge is soft.
-      deep.assign(hits.greaterThan(11.5).and(blur.lessThan(0.12)).and(up.greaterThan(0.05)).and(real));
+      // Twelve looks may miss the shadow of something narrow, such as a claw: one more right here.
+      dark.assign(real); If(real.not(), () => { dark.assign(near(k, p.xy, p.z).lessThan(0.999)); }); blur.assign(clamp(far.div(max(hits, 1)).mul(DEEP * 0.02), texel.mul(1.3), 0.24));
     });
-    If(deep, () => { lit.assign(0); }).ElseIf(dark, () => { const count = select(k.lessThan(2), int(28), int(10)).toVar(), soft = blur.div(wide).toVar(), look = (q: N) => { lit.addAssign(near(k, p.xy.add(q.mul(soft)), p.z)); };
+    If(dark, () => { const count = select(k.lessThan(2), int(28), int(10)).toVar(), soft = blur.div(wide).toVar(), look = (q: N) => { lit.addAssign(near(k, p.xy.add(q.mul(soft)), p.z)); };
       // The other backend takes seconds longer to make the programs with the shortcut in them.
       if (!compares) { disk(0, count, count, first, look); lit.divAssign(float(count)); return; }
       // The points along the rim first: where these agree, those within would too.
@@ -141,10 +140,9 @@ const lampShade = Fn(([n, way, turn]: N[]) => {
     disk(0, 8, 8, first, (q) => { const r = reach(q, float(0.035)); If(r.lessThan(l.sub(slack)), () => { blocked.addAssign(r); hits.addAssign(1); }); });
     If(hits.greaterThan(0.5), () => {
       blocked.divAssign(hits); const blur = clamp(float(0.11).mul(l.sub(blocked)).div(max(blocked, 0.2)).div(l), 0.004, 0.06).toVar(); lit.assign(0);
-      const some = hits.lessThan(7.5).or(blur.greaterThan(0.0175)).toVar(); // Else everything around is in the shadow, much further than its edge is soft.
       const look = (q: N) => { lit.addAssign(step(l.sub(slack), reach(q, blur))); };
       if (!compares) { disk(0, 14, 14, first, look); lit.divAssign(14); return; }
-      If(some, () => { disk(8, 14, 14, spun(first, 8 * GOLDEN), look); If(lit.lessThan(0.5).or(lit.greaterThan(5.5)), () => { lit.divAssign(6); }).Else(() => { disk(0, 8, 14, first, look); lit.divAssign(14); }); });
+      disk(8, 14, 14, spun(first, 8 * GOLDEN), look); If(lit.lessThan(0.5).or(lit.greaterThan(5.5)), () => { lit.divAssign(6); }).Else(() => { disk(0, 8, 14, first, look); lit.divAssign(14); });
     });
   });
   return lit;
