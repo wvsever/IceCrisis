@@ -172,6 +172,7 @@ jobs:
       - name: Draw and check
         run: xvfb-run -a -s '-screen 0 1920x1080x24' node docs/programme/baselines/baseline.mjs take "$RUNNER_TEMP/views" "$PART"
       - name: Save bounded verified build
+        continue-on-error: true
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true' && steps.prepared.outputs.save == 'true'
         uses: actions/cache/save@v4
         with:
