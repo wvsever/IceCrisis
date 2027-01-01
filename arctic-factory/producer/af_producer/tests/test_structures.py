@@ -158,9 +158,17 @@ class OfficeTest(unittest.TestCase):
             self.assertGreater(float(head[:, 1].max()), y + h)
             self.assertGreater(float(np.ptp(head[:, 0])), w)
             self.assertTrue(all(c[4][0] != INDEX["glass"] for c in k.chunks))
+            wall_chunks = [c for c in k.chunks if np.allclose(c[3][0, :3], black)]
+            self.assertTrue(wall_chunks)
+            wall_triangles = np.concatenate([c[0][c[6]] for c in wall_chunks])
+            area = .5 * np.linalg.norm(np.cross(wall_triangles[:, 1] - wall_triangles[:, 0],
+                                                wall_triangles[:, 2] - wall_triangles[:, 0]), axis=1).sum()
+            # At close and medium LOD only the shutter opening is cut out.
+            # The former second aperture must be fully restored as solid wall.
+            expected = 12.0 * (4.1 - lm.CELLAR) - (w * h if detail < 2 else 0)
+            self.assertAlmostEqual(float(area), expected, places=5)
             if detail < 2:
-                wall = np.concatenate([c[0][c[6]].mean(axis=1)
-                                       for c in k.chunks if np.allclose(c[3][0, :3], black)])
+                wall = wall_triangles.mean(axis=1)
                 inside = ((np.abs(wall[:, 0] - u) < w / 2 - 1e-6)
                           & (wall[:, 1] > y + 1e-6)
                           & (wall[:, 1] < y + h - 1e-6))
