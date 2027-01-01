@@ -144,6 +144,6 @@ class Front:
         fresh = soft(.12, .5, big) * soft(.35, .0, nrm[:, 1]); cleft = soft(.47, .12, wide)
         run = perlin(fine[:, 0] / 6, y / 55, self.seed + 72) * soft(.45, .0, nrm[:, 1])                                     # melt water and old cracks colour the face in upright bands
         snow = soft(.62, .88, nrm[:, 1] + .12 * stuff) * (.35 + .65 * soft(.12, .4, wide)) * (.45 + .55 * soft(15, 110, b)) * (y > 6)
-        ao = np.clip(.14 + .46 * soft(.05, .48, near) + .42 * soft(.03, .47, wide), .12, 1)
+        ao = np.clip(.10 + .40 * soft(.05, .56, near) + .50 * soft(.05, .66, wide) - .20 * soft(.0, .5, run), .1, 1)
         thick = np.clip(.40 + .09 * stuff + .12 * big + .22 * fresh + .26 * run + .5 * cleft, .345, 1)
         return q, nrm, np.clip(np.stack([snow, ao, soft(7, 1, y), thick], 1), 0, 1), tri
