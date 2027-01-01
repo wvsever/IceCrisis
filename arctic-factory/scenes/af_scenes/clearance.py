@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from af_contracts import canonical
+from af_contracts import canonical, paths
 from af_contracts.errors import ContractError
 
 from .compose import PLATFORMS, ROOT, SHIPS, STRUCTURES, TERRAIN, YARD, centreline
@@ -90,16 +90,24 @@ class Surface:
         return float(f.min() * np.linalg.norm(d)) if len(f) else None
 
 
-def _triangles(built: Path, asset_id: str) -> dict[str, np.ndarray]:
+def _fine_meshes(built: Path, asset_id: str):
+    directory = Path(built) / asset_id
     stem = asset_id.split("-")[1].lower()
-    return {mesh.name.rsplit("/", 1)[0]: mesh.positions[mesh.indices] for mesh in read_glb(str(Path(built) / asset_id / f"{stem}-lod0.glb"))}
+    meta = canonical.read_json(directory / f"{stem}.json")
+    for record in meta["files"]:
+        if record["lod"] == 0:
+            name = paths.check_relative_path(record["path"]).removeprefix(f"{asset_id}/")
+            yield from read_glb(str(directory / name))
+
+
+def _triangles(built: Path, asset_id: str) -> dict[str, np.ndarray]:
+    return {mesh.name.rsplit("/", 1)[0]: mesh.positions[mesh.indices] for mesh in _fine_meshes(built, asset_id)}
 
 
 def _snow(built: Path, asset_id: str) -> dict[str, np.ndarray]:
     """Which corners of those triangles are modelled snow: it lies on the ground but carries nothing."""
-    stem = asset_id.split("-")[1].lower()
     return {mesh.name.rsplit("/", 1)[0]: (mesh.colors[mesh.indices, 3] == INDEX["snow"] if mesh.tints is not None else np.zeros(mesh.indices.shape, bool))
-            for mesh in read_glb(str(Path(built) / asset_id / f"{stem}-lod0.glb"))}
+            for mesh in _fine_meshes(built, asset_id)}
 
 
 def asset_triangles(built: Path, asset_id: str) -> np.ndarray:
