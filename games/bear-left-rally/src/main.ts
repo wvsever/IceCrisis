@@ -15,6 +15,7 @@ import { RallyCamera, VIEWS } from './camera.ts';
 import { better, gapOf, medalOf, MEDALS, packed, read, signed, unpacked, type Best } from './records.ts';
 import { autopilot } from './sim/driver.ts';
 import { clockOf, DT, IDLE, newRun, RATE, step, timeOf, type Keys, type Run } from './sim/rally.ts';
+import { SOFT } from './sim/solid.ts';
 import { stage as stageOf } from './sim/stage.ts';
 import { Copy, Passed, rulesOf, Tape } from './sim/tape.ts';
 import { RallySound } from './sound.ts';
@@ -133,7 +134,7 @@ function once(given: Keys) {
   // The player drives with what the tape keeps, so that the tape tells the truth.
   if (phase === 'run' && run.finish === null) given = tape.add(given);
   before = pose(run.car); const was = { splits: run.splits.length, resets: run.resets, finish: run.finish }; if (film) film.copy.step(); else step(stage, run, given); if (phase === 'run') { tell(was); haunted(); } jolt = Math.max(jolt, run.car.hit > 2 ? run.car.hit : 0); bang = Math.max(bang, run.car.bang); if (phase === 'run' && run.car.bang > 1.5) sound.blow('gate', run.car.bang);
-  const { blow } = run; if (blow) { world?.struck(blow, run.car); if (phase === 'run') sound.blow(blow.body.kind, blow.hard); knock = Math.max(knock, blow.hard); }
+  const { blow } = run; if (blow) { world?.struck(blow, run.car); if (phase === 'run' && blow.hard >= SOFT) sound.blow(blow.body.kind, blow.hard); knock = Math.max(knock, blow.hard); }
 }
 /** The ghost goes one step on, and the clock says how far it is away. */
 function haunted() {
