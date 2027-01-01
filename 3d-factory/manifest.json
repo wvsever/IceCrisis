@@ -31,7 +31,6 @@
         "idle",
         "walk",
         "run",
-        "gallop",
         "crouch",
         "launch",
         "airborne",
