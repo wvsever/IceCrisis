@@ -389,8 +389,9 @@ def _needles(h, reach, rise):
     """Metres by which single points stand above both neighbours in all four directions, beyond ``rise`` per cell of reach."""
     new = h
     for r in reach:
-        tip = np.min([new - .5 * (shifted(new, a * r, b * r, F(1e5)) + shifted(new, -a * r, -b * r, F(1e5)))
-                      for a, b in ((0, 1), (1, 0), (1, 1), (1, -1))], axis=0)
+        p = np.pad(new, r, mode="reflect"); m, k = new.shape      # the land goes on beyond the edge of the grid
+        at = lambda a, b: p[r + a * r:r + a * r + m, r + b * r:r + b * r + k]
+        tip = np.min([new - F(.5) * (at(a, b) + at(-a, -b)) for a, b in ((0, 1), (1, 0), (1, 1), (1, -1))], axis=0)
         new = new - np.maximum(tip - F(rise * r), 0)
     return h - new
 
