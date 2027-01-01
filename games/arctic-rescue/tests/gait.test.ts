@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { Vector3, type Group, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ClipBlender } from '../../creatures/clips.ts';
-import { cycleLength, Gait } from '../../creatures/gait.ts';
+import { ClipBlender } from '../../../arctic-engine/creatures/clips.ts';
+import { cycleLength, Gait } from '../../../arctic-engine/creatures/gait.ts';
 
 const top = new URL('../../../', import.meta.url), text = (path: string) => readFileSync(new URL(path, top), 'utf8');
 /** The very bears that Arctic Rescue shows, without their pictures, which Node cannot read. */
