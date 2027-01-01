@@ -558,9 +558,9 @@ class ExactInputReuseTests(unittest.TestCase):
             self.confirm()
 
 
-class ContentAddressedCacheTests(SelectiveRetrievalTests):
+class ContentAddressedCacheTests(unittest.TestCase):
     def setUp(self):
-        super().setUp()
+        SelectiveRetrievalTests.setUp(self)
         self.cache = Path(self.temp.name) / "cache"
 
     def populate(self):
