@@ -508,8 +508,9 @@ def _entrance_shutter(k, u, y, w, h):
 def _entrance_street_wall(k, width, top, tint):
     u, y, w, h = ENTRANCE_SHUTTER
     half = width / 2
-    holes = [(7.6, .1 - CELLAR, 11.4, 2.5 - CELLAR),
-             (half + u - w / 2, y - CELLAR,
+    # The long black wall has exactly one opening: the closed shutter.
+    # The glazed entrance is on the perpendicular return, not this wall.
+    holes = [(half + u - w / 2, y - CELLAR,
               half + u + w / 2, y + h - CELLAR)]
     k.panel((-half, CELLAR, 0), (half, CELLAR, 0), (-half, top, 0),
             "moulded", tint, .1, holes if k.detail < 2 else [])
@@ -624,15 +625,9 @@ def office(k):
     x0, x1, z0, z1, top, black = -11.0, 1.0, BACK, 13.0, 4.1, (.12, .125, .135)
     with k.at(((x0 + x1) / 2, 0, z1)):
         _entrance_street_wall(k, x1 - x0, top, black)
-        _window(k, 3.5, .1, 3.8, 2.4, 3, .16, 0, "hall", .35, False)
-        # Circular glazing motif on the street entrance, visible in the April 2026 reference.
-        # It is decorative, confined to the existing opening and independent of collision.
-        if d < 2:
-            angles = np.linspace(0, 2 * np.pi, (40, 16)[d], endpoint=False)
-            k.pipe([(3.5 + .83 * np.cos(a), 1.30 + .83 * np.sin(a), -.285) for a in angles],
-                   .032, "moulded", FRAME, .1, (6, 4)[d], caps=False, closed=True)
     with k.at((x1, 0, (z0 + z1) / 2), yaw=90):
-        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1, [(.5, .1 - CELLAR, 4.3, 2.5 - CELLAR)] if d < 2 else []); _window(k, -.1, .1, 3.8, 2.4, 4, .16, 0, "door", .35, False)
+        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1, [(.5, .1 - CELLAR, 4.3, 2.5 - CELLAR)] if d < 2 else [])
+        _window(k, -.1, .1, 3.8, 2.4, 4, .16, 0, "door", .35, False)
     with k.at((x0, 0, (z0 + z1) / 2), yaw=-90):
         k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1)
     k.panel((x0, CELLAR, z0), (-HALF, CELLAR, z0), (x0, top, z0), "moulded", black, .1); k.panel((-HALF, CELLAR, z0), (x0, CELLAR, z0), (-HALF, top, z0), "moulded", black, .1)
