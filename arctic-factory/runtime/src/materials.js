@@ -25,7 +25,7 @@ const ICE_PATH_METRES = 9;
 // Metres between samples and number of samples for finding the ground that a line of sight meets, see groundCover().
 const SIGHT_STEP = 10, SIGHT_TAPS = 12;
 // Mean linear albedo of the rock tile set, about which the larger octaves modulate. See `measured` in materials.json.
-const ROCK_MEAN = [0.181, 0.173, 0.162], ROCK_BASE = [0.166, 0.168, 0.170];
+const ROCK_MEAN = [0.181, 0.175, 0.168], ROCK_BASE = [0.166, 0.168, 0.170];
 
 function readScalar(value, fallback, name) {
   if (value === undefined || value === null) return fallback;
@@ -208,10 +208,18 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     const p = fract(cell.mul(vec3(0.1031, 0.11369, 0.13787))).toVar();
     const q = p.add(dot(p, p.yzx.add(19.19))).toVar(), r = fract(vec3(q.x.add(q.y).mul(q.z), q.x.add(q.z).mul(q.y), q.y.add(q.z).mul(q.x))).toVar();
     const glint = r.x.lessThan(k.density * Math.min(1, k.intensity / 6)).select(1, 0).mul(smoothstep(k.fadeEndMetres, k.fadeStartMetres, viewDistance)).toVar();
+    // Drift ridges half a metre to two metres apart, patchy, with crisp crests, as in the Cycles renderer. Hollows see less of
+    // the sky, which is all that shows of them under an even one.
+    const near = nearness(25, 110).toVar(), at = vec2(positionWorld.x.div(17), positionWorld.z.div(4.6)).toVar(), step = 0.06;
+    const first = texture(noise, at).toVar(), crest = t => abs(t.r.sub(0.5)).mul(4.5).oneMinus().saturate(), top = crest(first).toVar();
+    const patchy = smoothstep(0.3, 0.55, macro(37, 'g')).mul(near).toVar();
+    const fall = (du, dv) => top.sub(crest(texture(noise, at.add(vec2(du, dv))))).mul(0.11 / step); // the lean of the normal is down the slope
+    const ridges = vec3(fall(step / 17, 0), 0, fall(0, step / 4.6)).mul(patchy);
+    const pits = smoothstep(0.3, 0.6, texture(noise, positionWorld.xz.div(0.47)).b), fine = nearness(6, 30);
     return {
-      color: s.color, orm: s.orm, spec: s.spec,
+      color: s.color.mul(mix(1, mix(0.82, 1.04, top), patchy)).mul(mix(1, mix(0.88, 1.02, pits), fine)), orm: s.orm, spec: s.spec,
       roughness: mix(s.roughness.max(0.45), float(0.2 + k.facetRoughness), glint.mul(0.85)),
-      bump: s.bump.add(vec3(r.y.sub(0.5), 0, r.z.sub(0.5)).mul(glint).mul(1.3)),
+      bump: s.bump.add(ridges).add(vec3(r.y.sub(0.5), 0, r.z.sub(0.5)).mul(glint).mul(1.3)),
     };
   };
   // Coverage from the producer's mask, broken up at the scale of ledges and held off steep faces.
@@ -321,7 +329,8 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
       const all = f => PLANES.map((plane, i) => f(plane, at(plane)).mul(share[i])).reduce((x, y) => x.add(y));
       return {
         bump: all((plane, uv) => { const b = unpack(texture(maps.normal, uv)); return plane.bump(vec2(b.x.mul(cos).add(b.y.mul(sin)), b.y.mul(cos).sub(b.x.mul(sin)))); }).mul(bumpShare.mul(strength)).toVar(),
-        tone: all((_, uv) => texture(maps.baseColor, uv)).rgb.div(vec3(...ROCK_MEAN)).sub(1).mul(toneShare.mul(contrast)).add(1).toVar(),
+        // Hue comes from the tile at its own size only. The other sizes darken and lighten; four hues multiplied turn rock brown.
+        tone: (scale === 1 ? c => c.div(vec3(...ROCK_MEAN)) : c => vec3(luminance(c).div(luminance(vec3(...ROCK_MEAN)))))(all((_, uv) => texture(maps.baseColor, uv)).rgb).sub(1).mul(toneShare.mul(contrast)).add(1).toVar(),
         orm: mix(vec3(1, 0.8, 0), all((_, uv) => texture(maps.orm, uv)).rgb, bumpShare).toVar(),
       };
     });
@@ -384,7 +393,8 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
     const streak = run(positionWorld).toVar(), steep = smoothstep(0.62, 0.3, N.y);
     const stain = smoothstep(0.52, 0.72, streak.r).mul(-0.42).add(smoothstep(0.62, 0.8, streak.g).mul(0.22)).mul(steep);
     // Cool grey gneiss with warmer weathered zones; never one beige.
-    const hue = mix(vec3(0.90, 0.97, 1.07), vec3(1.10, 1.0, 0.88), smoothstep(0.42, 0.72, macro(560, 'g').mul(0.6).add(macro(140, 'r').mul(0.4))));
+    // The zones are broad and mild: a low sun adds its own warmth, and small strong ones turn a wall into brown blotches.
+    const hue = mix(vec3(0.91, 0.975, 1.06), vec3(1.03, 1.0, 0.95), smoothstep(0.38, 0.72, macro(560, 'g').mul(0.85).add(macro(140, 'r').mul(0.15))));
     const layered = s.color.mul(strata.mul(1.3).add(1)).mul(stain.add(1)).mul(hue).mul(mix(0.42, 1.04, s.ao));
     // Growth and stains in patches of decimetres to metres.
     const q = positionWorld, spot = s.spot;
