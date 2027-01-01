@@ -28,6 +28,14 @@ class Office(unittest.TestCase):
         self.parts = {p["id"]: p for p in LAYOUT["structures"]["placements"]}
         self.office = self.parts["office"]["z"] - self.site[1]
 
+    def test_gable_review_camera_inside_foreground_tree_line(self):
+        camera = next(c for c in LAYOUT["cameras"] if c["id"] == "office-gable")
+        # Previous position x=65 pointed directly through young-spruce-4 at x=61.
+        # Keep the shot on the gable-facing side but inside this foreground tree.
+        self.assertGreater(camera["position"][0], self.parts["office"]["x"] + landmark.GABLE)
+        self.assertLess(camera["position"][0], self.parts["young-spruce-4"]["x"] - 2)
+        self.assertLess(camera["target"][0], camera["position"][0])
+
     def test_chargers(self):
         rows = np.reshape(numbers("CHARGERS"), (-1, 3))
         for n, (x, z, turned) in enumerate(rows, 1):
