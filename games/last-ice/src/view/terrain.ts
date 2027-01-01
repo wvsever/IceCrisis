@@ -51,6 +51,8 @@ export interface SurfaceLook {
   drowned?: (p: P3) => boolean;
   /** Filled with places for rubble (at the foot of walls), icicles (under edges) and small icicles (under the lip of a ledge). */
   feet?: Spot[]; eaves?: Spot[]; lips?: Spot[];
+  /** Walls that step back this far, in metres, as something else stands in front of them. Floors and edges stay as they are. */
+  back?: (p: P3) => number;
   /** Grooves in a wall, in metres. */
   groove?: (p: P3) => number;
 }
@@ -118,6 +120,7 @@ export function surface(mass: Mass, look: SurfaceLook): BufferGeometry[] {
     if (floor && !sunk) depth = soft ? Math.max(0, noise(x * 2.3 + 11, y, z * 2.3) - 0.5) * 0.36 + Math.max(0, noise(x * 0.7 + 5, y, z * 0.7) - 0.3) * 0.26 : 0.14 * n;
     if (far > 0 && !(floor && !sunk)) depth = Math.max(0, far * (block * 0.62 + n * 0.3 + cleft - 0.08)) + 0.1;
     else if (soft && ox && oz) depth += 0.3 * noise(x * 0.9 + 3, y * 0.7, z * 0.9);
+    const back = wall && !floor && !far ? look.back?.([x, y, z]) ?? 0 : 0; if (back) depth = back + 0.15 * n;
     if (!far && wall && look.groove) depth += look.groove([x, y, z]);
     if (!floor) depth = Math.min(depth, 0.1 + high * 0.55);
     // Snow hangs over the edge by a few centimetres; the ice under it has been eaten away.
@@ -126,10 +129,13 @@ export function surface(mass: Mass, look: SurfaceLook): BufferGeometry[] {
     if (look.skyline !== undefined) depth = Math.min(depth, far * 0.95 + (far > 0 ? 0 : 0.5));
     // The waves eat into the foot of the ice.
     if (look.drowned && high > 11 && y > -2 && y < 1.4) depth += 0.5 * Math.exp(-(((y - 0.1) / 0.7) ** 2));
+    // Close to an outer corner a wall that steps back gets shorter too, or its two sides would pass through each other.
+    let alongX = 0, alongZ = 0;
+    if (back && !(ox && oz)) for (const s of [0.35, 0.7, 1.05]) { if (s > depth) break; const a = !inside(x - ox * 0.3 + oz * s, y, z - oz * 0.3 + ox * s), b = !inside(x - ox * 0.3 - oz * s, y, z - oz * 0.3 - ox * s); if (a === b) { if (a) break; continue; } const by = (depth - s + 0.35) * (a ? -1 : 1); alongX = oz * by; alongZ = ox * by; break; }
     // Floors roll by a few centimetres and rise against the walls.
     let lift = 0;
     if (floor) { lift = (noise(x * 0.55 + 40, 7, z * 0.55 - 13) - 0.62) * 0.075; if (soft && !wall) { let by = 0; for (const [dx, dz] of BESIDE) if (inside(x + dx * 0.13, y + 0.2, z + dz * 0.13)) by = Math.max(by, 1); else if (inside(x + dx * 0.32, y + 0.2, z + dz * 0.32)) by = Math.max(by, 0.45); lift += by * (0.02 + 0.1 * noise(x * 0.8, 5, z * 0.8)); } }
-    const at: P3 = [x - ox * depth, y + lift + has(3) * rough(x + 40, y + 7, z - 13) * 0.9 * (wall ? 0.5 : 1) + (y === top ? (n - 0.35) * 5 : 0), z - oz * depth];
+    const at: P3 = [x - ox * depth + alongX, y + lift + has(3) * rough(x + 40, y + 7, z - 13) * 0.9 * (wall ? 0.5 : 1) + (y === top ? (n - 0.35) * 5 : 0), z - oz * depth + alongZ];
     // The whole wall settles with its top, so nothing folds over.
     if (look.skyline !== undefined && far > 0 && y > 0) at[1] -= y * (noise(x * 0.07 + 3, 1, z * 0.07) * 0.75 + noise(x * 0.3, 2, z * 0.3) * 0.25) * far * 0.2;
     // The foot of a wall: solid just inside it and above.
