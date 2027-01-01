@@ -11,6 +11,7 @@ import type { Effects } from './effects';
 import { CULL } from './light-cull';
 import { Sight } from './light-sight';
 import { LAMPS, SHARE, Shadows, type Bulb } from './light-shade';
+import { simplifier } from './light-coarse';
 import { Joints } from './light-joint';
 import type { Ready } from './light-ready';
 import type { Haze } from './light-pipeline';
@@ -97,7 +98,7 @@ export class World {
   }
   /** Has everything ready that the graphics card needs for this level. `draw` draws one picture. */
   async prepare(ready: Ready, draw: () => void, tell: (part: number) => void) {
-    const { stage } = this; await Promise.race([this.nature.sky.ready, new Promise((go) => setTimeout(go, 8000))]);
+    const { stage } = this; await simplifier; await Promise.race([this.nature.sky.ready, new Promise((go) => setTimeout(go, 8000))]);
     stage.whole = CULL.off = true; try { await ready.prepare(this.scene, draw, tell); } finally { stage.whole = CULL.off = false; for (const f of stage.prepared) f(); }
   }
   /** Draws the shadows. Comes before anything else of a picture is drawn, but after `update`. */

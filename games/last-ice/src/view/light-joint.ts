@@ -1,13 +1,14 @@
 import { BackSide, Box3, BufferAttribute, BufferGeometry, Frustum, InstancedMesh, Matrix3, Matrix4, Mesh, MeshBasicMaterial, Object3D, SkinnedMesh, Sphere, Vector3, type Camera, type InstancedBufferGeometry, type Material, type Scene } from 'three';
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu';
+import { coarsen, type Coarse } from './light-coarse';
 import type { N } from './tsl';
 
 /** A piece of a thing that is drawn or left out as a whole: some of its triangles, or one of its copies. */
-export interface Piece { start: number; count: number; first: number; many: number; ball: Sphere; box: Box3 }
+export interface Piece { start: number; count: number; first: number; many: number; ball: Sphere; box: Box3; /** Simpler shapes for far away, the finest first. */ ways?: Coarse[]; /** Of copies: half the size of the largest of them in metres. */ large?: number }
 /** One thing in a joint. `at`: its place in the world, or in the group it moves with. */
 interface Part { mesh: Mesh; ball: Sphere; at: Matrix4; material: Material; pieces: Piece[]; gone: boolean; moves: boolean }
 /** Whether a thing may be in a picture, and a piece of it. */
-export interface Seen { thing(mesh: Mesh, ball: Sphere): boolean; piece?(p: Piece): boolean }
+export interface Seen { thing(mesh: Mesh, ball: Sphere): boolean; piece?(p: Piece): boolean; /** How many metres of a piece nobody misses, and how far its shape may be off. */ least?(ball: Sphere): number; off?(ball: Sphere): number }
 
 /** Layer of everything solid, from which hollows and soft edges are worked out and which goes first as depth alone. */
 export const SOLID = 1;
@@ -41,7 +42,10 @@ export class Joint {
       for (const q of p.pieces) {
         if (parted && (!view.intersectsSphere(q.ball) || seen?.piece && !seen.piece(q))) continue;
         const k = this.size * 4; if (q.many === 0) { if (end === q.start) list[k - 3]! += q.count; else { list[k] = q.start; list[k + 1] = q.count; list[k + 2] = 0; list[k + 3] = 1; this.size++; } end = q.start + q.count; }
-        else { if (copy === q.first) list[k - 1]! += q.many; else { list[k] = q.start; list[k + 1] = q.count; list[k + 2] = q.first; list[k + 3] = q.many; this.size++; } copy = q.first + q.many; }
+        else {
+          if (!all && q.large! < (seen?.least?.(q.ball) ?? 0)) continue;
+          let { start, count } = q; if (q.ways && seen?.off && !all) { const off = seen.off(q.ball); for (const w of q.ways) if (w.off <= off) ({ start, count } = w); }
+          if (copy === q.first && list[k - 4] === start) list[k - 1]! += q.many; else { list[k] = start; list[k + 1] = count; list[k + 2] = q.first; list[k + 3] = q.many; this.size++; } copy = q.first + q.many; }
       }
     }
     return this.picked = this.size > 0;
@@ -163,12 +167,15 @@ export class Joints {
     for (const parts of colours.values()) if (parts.length > 1 || cutsOf(parts)[0]!.pieces.length > 1) { const { mesh: one, material } = parts[0]!, mesh = new Mesh(bake(parts, cutsOf(parts), Object.keys(one.geometry.attributes)), material); mesh.receiveShadow = one.receiveShadow; mesh.renderOrder = one.renderOrder; this.add(mesh, parts, 'joint'); for (const p of parts) { (p.mesh as N).inPicture = true; p.mesh.layers.disable(0); } }
     for (const parts of depths.values()) this.solid.push(this.add(this.depth(parts, cutsOf(parts)), parts, 'joint for depth'));
     for (const parts of copies.values()) {
-      const { mesh: one, material } = parts[0]!, { geometry } = one, mesh = new InstancedMesh(geometry, material, parts.reduce((n, p) => n + (p.mesh as InstancedMesh).count, 0)), count = geometry.index?.count ?? geometry.attributes.position!.count; let first = 0;
+      const { mesh: one, material } = parts[0]!, count = one.geometry.index?.count ?? one.geometry.attributes.position!.count, { geometry, ways } = count > 300 ? coarsen(one.geometry) : { geometry: one.geometry, ways: [] }, mesh = new InstancedMesh(geometry, material, parts.reduce((n, p) => n + (p.mesh as InstancedMesh).count, 0)); let first = 0;
       if (!geometry.boundingBox) geometry.computeBoundingBox();
       for (const p of parts) {
         const m = p.mesh as InstancedMesh; mesh.instanceMatrix.array.set(m.instanceMatrix.array.subarray(0, m.count * 16), first * 16);
         // Large shapes are left out one by one, small ones only together.
-        const some = count > PIECE ? 1 : m.count; for (let n = 0; n < m.count; n += some) { const box = new Box3(); if (some === 1) { m.getMatrixAt(n, both); box.copy(geometry.boundingBox!).applyMatrix4(both); } p.pieces.push({ start: 0, count, first: first + n, many: some, box, ball: box.getBoundingSphere(new Sphere()) }); }
+        const some = count > PIECE ? 1 : m.count; for (let n = 0; n < m.count; n += some) {
+          const box = new Box3(), far = new Box3(); let large = 0; for (let k = n; k < n + some; k++) { m.getMatrixAt(k, both); box.union(far.copy(geometry.boundingBox!).applyMatrix4(both)); large = Math.max(large, both.getMaxScaleOnAxis()); }
+          p.pieces.push({ large: large * (geometry.boundingSphere ?? (geometry.computeBoundingSphere(), geometry.boundingSphere!)).radius, ...(ways.length && { ways: ways.map((w) => ({ ...w, off: w.off * large })) }), start: 0, count, first: first + n, many: some, box, ball: box.getBoundingSphere(new Sphere()) });
+        }
         first += m.count; (m as N).inPicture = (m as N).inDepth = true; m.layers.disableAll();
       }
       mesh.receiveShadow = one.receiveShadow; mesh.renderOrder = one.renderOrder; mesh.layers.enable(SOLID); this.solid.push(this.add(mesh, parts, 'joint of copies'));

@@ -36,16 +36,20 @@ function part(ball: Sphere, camera: Camera): number {
   const e = camera.matrixWorld.elements, away = Math.hypot(ball.center.x - e[12]!, ball.center.y - e[13]!, ball.center.z - e[14]!) - ball.radius;
   return away <= 0 ? Infinity : (ball.radius / away) * (camera as PerspectiveCamera).projectionMatrix.elements[5]!;
 }
+/** How many metres half the height of the picture is at the near side of a ball. */
+function off(ball: Sphere, camera: Camera): number { const a = part(ball, camera); return a === Infinity ? 0 : ball.radius / a; }
 /** Whether something reaches below a height. What moves by its bones may. */
 export function dips(object: Object3D, high: number): boolean {
   return !!(object as { isSkinnedMesh?: boolean }).isSkinnedMesh || !around(object) || ball.center.y - ball.radius < high + 0.1;
 }
-/** Draws something without what would be smaller than `least` in it, as a part of half its height. `only`: what may be drawn at all. `real`: for a mirror, the camera that looks into it. */
-export function without(renderer: WebGPURenderer, least: number, draw: () => void, only?: (o: Object3D) => boolean, real?: Camera) {
+/** Half a point of a picture of 1080 rows. */
+export const FINE = 0.0009;
+/** Draws something without what would be smaller than `least` in it, as a part of half its height. `only`: what may be drawn at all. `real`: for a mirror, the camera that looks into it. `fine`: how far simpler shapes may be off, as a part of half its height. */
+export function without(renderer: WebGPURenderer, least: number, draw: () => void, only?: (o: Object3D) => boolean, real?: Camera, fine = FINE) {
   const usual = renderer.getRenderObjectFunction(); let sees: ReturnType<Sight['from']> | undefined;
   renderer.setRenderObjectFunction((object: Object3D, scene: N, camera: Camera, ...rest: N[]) => {
     const joint = jointOf(object), flat = (camera as OrthographicCamera).isOrthographicCamera;
-    if (joint) { if (!CULL.off && CULL.sight && !flat) sees ??= CULL.sight.from(camera, real); if (joint.pick(camera, { thing: (o, ball) => (CULL.off || part(ball, camera) >= least && (flat || !sees || sees(o))) && (!only || only(o)), piece: sees }, CULL.off)) (renderer.renderObject as N)(object, scene, camera, ...rest); return; }
+    if (joint) { if (!CULL.off && CULL.sight && !flat) sees ??= CULL.sight.from(camera, real); if (joint.pick(camera, { thing: (o, ball) => (CULL.off || part(ball, camera) >= least && (flat || !sees || sees(o))) && (!only || only(o)), piece: sees, least: (ball) => off(ball, camera) * least, off: (ball) => off(ball, camera) * fine }, CULL.off)) (renderer.renderObject as N)(object, scene, camera, ...rest); return; }
     if ((CULL.off || share(object, camera) >= least && (!CULL.sight || flat || (sees ??= CULL.sight.from(camera, real))(object))) && (!only || only(object))) (renderer.renderObject as N)(object, scene, camera, ...rest);
   });
   try { draw(); } finally { renderer.setRenderObjectFunction(usual as N); }
