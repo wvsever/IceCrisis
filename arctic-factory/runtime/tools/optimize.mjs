@@ -77,7 +77,8 @@ async function main() {
       before += f.bytes.length;
       if (f.mediaType === 'model/gltf-binary') {
         const { bytes, report } = await compactGlb(f.bytes, grid), small = gzipSync(bytes, { level: 9 });
-        const made = { ...entry, file: `${stem}.small.glb.gz`, bytes: small.length, sha256: sha256(small), mediaType: f.mediaType, encoding: 'gzip', unpackedBytes: bytes.length, gridMetres: 2 ** grid, ...report };
+        // Not .gz: some servers would announce that as a compressed transfer, and the browser would unpack it before the check.
+        const made = { ...entry, file: `${stem}.glbz`, bytes: small.length, sha256: sha256(small), mediaType: f.mediaType, encoding: 'gzip', unpackedBytes: bytes.length, gridMetres: 2 ** grid, ...report };
         files.push(made); await put(`${dir}/${made.file}`, small); return;
       }
       if (f.mediaType === 'image/png') {

@@ -85,7 +85,7 @@ test('refuses delivered files with other bytes, another size or none', async () 
   const flipped = Buffer.from(bytes); flipped[flipped.length - 1] ^= 1;
   await refused(load(small, { [path]: flipped }), 'hash-mismatch');
   await refused(load(small, { [path]: bytes.subarray(0, -1) }), 'size-mismatch');
-  await refused(load(small, altered(m => { entryOf(m, 'terrain.glb').file = 'absent.glb.gz'; })), 'missing-file');
+  await refused(load(small, altered(m => { entryOf(m, 'terrain.glb').file = 'absent.glbz'; })), 'missing-file');
   // Listed correctly but longer or shorter once unpacked.
   for (const by of [-4, 4]) await refused(load(small, altered(m => { entryOf(m, 'terrain.glb').unpackedBytes += by; })), 'invalid-delivery');
 });
@@ -98,7 +98,7 @@ test('refuses entries that the original does not declare, and a list from anothe
   await refused(open(m => { m.delivery.files.push(entryOf(m, 'terrain.glb')); }), 'invalid-delivery');
   await refused(open(m => { m.delivery.omitted.push({ assetId: 'AF-TERRAIN-001', path: 'other.png', sourceSha256: '0'.repeat(64) }); }), 'invalid-delivery');
   await refused(open(m => { entryOf(m, 'terrain.glb').mediaType = 'text/html'; }), 'invalid-delivery');
-  await refused(open(m => { entryOf(m, 'terrain.glb').file = '../terrain.glb.gz'; }), 'unsafe-path');
+  await refused(open(m => { entryOf(m, 'terrain.glb').file = '../terrain.glbz'; }), 'unsafe-path');
   await refused(open(m => { m.delivery.source.scene.revision = `r-${'0'.repeat(32)}`; }), 'invalid-delivery');
   await refused(open(m => { m.packageVersion = 1; }), 'unknown-version');
   await refused(open(m => { delete m.delivery; }), 'unknown-version');

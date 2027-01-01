@@ -66,7 +66,7 @@ AF-LANDSCAPE-001/<revision>/descriptor.json    scene descriptor, schemas/scene.s
 <assetId>/<revision>/<files[].path>            GLB, PNG and JSON; other media types are not packaged and are reported as notLoaded
 ```
 
-The small form has `"packageVersion": 2` and a `delivery` in its manifest: `source` (scene and SHA-256 of the manifest it was made from), `tools`, `files` and `omitted`. A delivered file lies beside where the original would (`terrain-lod0.small.glb.gz`, `snow.webp`). The receipt keeps the SHA-256 of the original and adds `delivered` with what came. An entry that the descriptor does not declare, other bytes or size, and any other GLB extension are refused.
+The small form has `"packageVersion": 2` and a `delivery` in its manifest: `source` (scene and SHA-256 of the manifest it was made from), `tools`, `files` and `omitted`. A delivered file lies beside where the original would (`terrain-lod0.glbz`, `snow.webp`). The receipt keeps the SHA-256 of the original and adds `delivered` with what came. An entry that the descriptor does not declare, other bytes or size, and any other GLB extension are refused.
 
 The loader recomputes every descriptor identity and the size and SHA-256 of every file before use. It refuses other origins, redirects, unsafe paths, unknown versions, undeclared or cyclic dependencies, two revisions of one asset, GLB files with URIs or extensions (but for the two of the small form), every stage but DEV, and every release build. TST is refused too: receipts are checked by the build side, not in the browser.
 
