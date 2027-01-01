@@ -3,8 +3,8 @@ import { LoadingManager } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { parseLodNode } from './lod.js';
-import { MATERIAL_NAMES, PLACED_ROCK, createMaterials, createSnowField, createTexture, normalizeMaterials } from './materials.js';
-import { createCellTexture } from './noise.js';
+import { DETAIL, MATERIAL_NAMES, PLACED_ROCK, createDetailTexture, createMaterials, createSnowField, createTexture, normalizeMaterials } from './materials.js';
+import { createCellTexture, createSolidTexture } from './noise.js';
 import { STRUCTURE_MATERIAL, createSurfaceTextures, normalizeSurfaces } from './structure.js';
 
 const parseGlb = bytes => {
@@ -36,17 +36,22 @@ export async function readContent(pkg, owned, { noise, anisotropy, shadowPositio
   if (!landscape || extra.length || more.length) throw new Error(`Expected one material table and at most one surface table, found ${tables.length}`);
   const { asset: materialAsset, folder } = landscape;
   const specs = normalizeMaterials(landscape.json);
-  const stones = createCellTexture(), flakes = createCellTexture({ cells: 9, seed: 23, tilt: 0.45, dish: -0.55, edge: 0.7, rim: 0.12 });
-  owned.textures.push(stones, flakes);
+  const stones = createCellTexture(), flakes = createCellTexture({ cells: 9, seed: 23, tilt: 0.45, dish: -0.55, edge: 0.7, rim: 0.12 }), solids = createSolidTexture();
+  owned.textures.push(stones, flakes, solids);
   await lap('texturesMs', async () => {
     stones.anisotropy = flakes.anisotropy = anisotropy;
     const maps = new Map();
     for (const [name, spec] of specs) {
-      const set = {};
+      const set = {}, bytes = {};
       for (const [key, path] of Object.entries(spec.maps)) {
         const f = materialAsset.files.get(folder + path);
         if (!f) throw new Error(`Material map ${path} is not in ${materialAsset.descriptor.assetId}`);
-        set[key] = await createTexture(f.bytes, key === 'baseColor', `${name}/${key}`, anisotropy);
+        bytes[key] = f.bytes;
+      }
+      // Rock and snow fill most of a picture, so they read one packed map; of the others rock needs only the colour, for its hue.
+      if (DETAIL[name]) { set.detail = await createDetailTexture(bytes, DETAIL[name], `${name}/detail`, anisotropy); owned.textures.push(set.detail); }
+      for (const key of DETAIL[name] ? (name === 'af-rock' ? ['baseColor'] : []) : Object.keys(bytes)) {
+        set[key] = await createTexture(bytes[key], key === 'baseColor', `${name}/${key}`, anisotropy);
         owned.textures.push(set[key]);
       }
       maps.set(name, set);
@@ -74,7 +79,7 @@ export async function readContent(pkg, owned, { noise, anisotropy, shadowPositio
       owned.textures.push(snowField.snow, snowField.ground);
       snowy.add(a.descriptor.assetId);
     }
-    owned.materials = createMaterials(specs, maps, { noise, stones, flakes, structures, snowField }, { shadowPosition });
+    owned.materials = createMaterials(specs, maps, { noise, stones, flakes, solids, structures, snowField }, { shadowPosition });
   });
 
   // Geometry: <assetId>/<part> -> level -> { mesh, error, box }

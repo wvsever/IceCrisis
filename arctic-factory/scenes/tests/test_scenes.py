@@ -482,6 +482,7 @@ class Structures(unittest.TestCase):
         item = {"id": "over", "part": "bridge_rope_6", "local": local, "world": local, "snow": np.zeros(len(local), bool), "matrix": np.eye(4)}
         self.assertEqual(clearance._unsupported(item, land, None), [])
         self.assertRegex(clearance._unsupported(item | {"part": "jetty"}, land, None)[0], "over: hangs")
+        self.assertEqual(clearance._unsupported(item | {"world": local - (0, 2, 0)}, land, None, sinks=True), [])
         away = local + (0, 0, 4)
         self.assertRegex(clearance._unsupported(item | {"world": away}, land, None)[0], "over: hangs")
 
@@ -497,6 +498,8 @@ class Structures(unittest.TestCase):
             ("was not built", self.changed(part="church"), {}), ("ground under it varies", steep, {}),
             ("beside must name an earlier", self.changed(1, beside="later"), {}), ("lift is only for", self.changed(1, y=3), {}),
             ("needs a ground height", self.changed(y=2.5), {}), ("fill nothing needs", self.changed(fill="nothing"), {}),
+            ("only parts of AF-SEAICE-002", self.changed(y="floe"), {}),
+            ("there is no floe", self.changed(1, assetId=c.RIDGES, part="pressure_ridge_a", y="floe"), {}),
             ("unknown structure assets", self.changed(assetId=c.SEAICE), {}), ("structures need the output", self.layout, {"surfaces": None}),
         ):
             with self.subTest(pattern), self.assertRaisesRegex(ContractError, pattern):
