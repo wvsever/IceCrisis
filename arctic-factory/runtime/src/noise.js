@@ -1,5 +1,5 @@
 // Small deterministic tileable textures made on the CPU: macro noise and water slopes. No downloads.
-import { DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, UnsignedByteType } from 'three/webgpu';
+import { Data3DTexture, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, UnsignedByteType } from 'three/webgpu';
 
 function random(seed) {
   let s = seed >>> 0;
@@ -33,6 +33,28 @@ export function createNoiseTexture(size = 256, seed = 7) {
     field.forEach((v, i) => { data[i * 4 + c] = DataUtils.toHalfFloat((v - lo) / (hi - lo)); });
   }
   return texture(data, size);
+}
+
+/**
+ * Gradient noise in space, three independent fields in RGB, 0.5 + half the value. Repeats after `cells` units, one unit to a cell.
+ * A single reading stands in for some 600 operations of the same noise worked out on the graphics card.
+ */
+export function createSolidTexture({ cells = 16, texels = 4, seed = 5 } = {}) {
+  const size = cells * texels, data = new Uint8Array(size ** 3 * 4).fill(255), fade = t => t * t * t * (t * (t * 6 - 15) + 10), mix = (a, b, t) => a + (b - a) * t;
+  const DIRECTIONS = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0], [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1], [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1]];
+  for (let c = 0; c < 3; c++) {
+    const rnd = random(seed * 131 + c), lean = Array.from({ length: cells ** 3 }, () => DIRECTIONS[Math.floor(rnd() * 12)]);
+    for (let z = 0; z < size; z++) for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const at = [x, y, z].map(v => (v + 0.5) / texels), i = at.map(Math.floor), [fx, fy, fz] = at.map((v, k) => v - i[k]);
+      const corner = (a, b, d) => { const g = lean[(((i[2] + d) % cells) * cells + (i[1] + b) % cells) * cells + (i[0] + a) % cells]; return g[0] * (fx - a) + g[1] * (fy - b) + g[2] * (fz - d); };
+      const u = fade(fx), v = fade(fy), row = (b, d) => mix(corner(0, b, d), corner(1, b, d), u);
+      data[((z * size + y) * size + x) * 4 + c] = Math.round(127.5 + 127.5 * mix(mix(row(0, 0), row(1, 0), v), mix(row(0, 1), row(1, 1), v), fade(fz)));
+    }
+  }
+  const t = new Data3DTexture(data, size, size, size);
+  t.wrapS = t.wrapT = t.wrapR = RepeatWrapping; t.magFilter = t.minFilter = LinearFilter; // three makes no mipmaps of solids, so fade it out by the size of a pixel
+  t.colorSpace = NoColorSpace; t.needsUpdate = true;
+  return t;
 }
 
 /** Tileable wave field: RG = slope (0.5 is flat), B = height. A sum of periodic sines with a wind-aligned spectrum. */

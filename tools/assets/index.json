@@ -1274,7 +1274,7 @@
       "kind": "model",
       "category": "AF-06",
       "title": "Ridge and edge kits for any convex floe outline",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
