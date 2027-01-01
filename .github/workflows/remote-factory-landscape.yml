@@ -49,7 +49,10 @@ jobs:
   capture:
     name: Build the landscape and draw requested views
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # PR review renders five full-resolution software WebGPU views. Keep the
+    # single-view REF dispatch budget unchanged; allow slow runner setup plus
+    # all five captures on PRs (run 53180678327 hit the former 20-minute limit).
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 35 || 20 }}
     env:
       BLENDER_VERSION: '4.5.14'
       BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
