@@ -10,7 +10,7 @@ Building blocks for rules on ice. Pure, in fixed steps of 1/60 s, the same on th
 | `ground.ts` | Heights of land on a grid, smooth between its points, with the slope; a square is only worked out when somebody asks for it |
 | `road.ts` | A road through points: a place along and beside it, its bends, and the nearest place on it |
 | `pace-notes.ts` | The notes of a co-driver, read from the road: bends from hairpin to 6, long, tightens, opens, crests and jumps |
-| `car.ts` | A car with four driven wheels on packed snow, ice, loose and deep snow: springs, load on each wheel, slides, handbrake, gears, jumps |
+| `car.ts` | A car with four driven wheels on packed snow, ice, loose and deep snow: springs, load on each wheel, slides, handbrake, gears, jumps. Its steering helps whoever has only keys: no more lock than the tyres can use, and it meets a slide early |
 
 `ground.ts` comes from the snow courses of Ice Race, which use it. `road.ts`, `pace-notes.ts` and `car.ts` are new, for [Bear Left Rally](../../games/bear-left-rally/README.md). The others but `sea.ts` came unchanged from `games/common/sim/`, where Last Bear Standing and Arctic Rescue use them. What counts as a win, who is out and what stamina does stays in the games.
 

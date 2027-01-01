@@ -17,7 +17,9 @@ import { autopilot } from './sim/driver.ts';
 import { clockOf, DT, IDLE, newRun, RATE, step, timeOf, type Keys, type Run } from './sim/rally.ts';
 import { stage as stageOf } from './sim/stage.ts';
 import { RallySound } from './sound.ts';
+import { middle, Speed } from './speed.ts';
 import type { Shown } from './view/car.ts';
+import { Wheel } from './wheel.ts';
 import { LIGHTS, World, type LightName } from './view/world.ts';
 
 const get = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E, query = new URLSearchParams(location.search), debug = query.has('debug');
@@ -36,11 +38,11 @@ const focus = new Vector3();
 /** Behind the menu the car drives by itself. */
 function demo(): Run { const r = newRun(stage); r.tick = 0; return r; }
 function begin() {
-  run = newRun(stage); before = pose(run.car); keys = IDLE; phase = 'run'; held.clear(); chase.jump(); calls.reset(); world?.clear(); steps.due = 0; told = 4; behind = 0; get('split').textContent = ''; big('');
+  run = newRun(stage); before = pose(run.car); keys = IDLE; wheel.at = 0; phase = 'run'; held.clear(); chase.jump(); calls.reset(); world?.clear(); steps.due = 0; told = 4; behind = 0; get('split').textContent = ''; big('');
   get('menu').hidden = true; get('hud').hidden = false; (document.activeElement as HTMLElement | null)?.blur();
 }
 function menu(to: 'menu' | 'paused' | 'done') {
-  phase = to; get('menu').hidden = false; get('hud').hidden = true; calls.quiet(); get('start').textContent = to === 'paused' ? 'Go on' : to === 'done' ? 'Drive again' : 'Start the stage'; again.hidden = to !== 'paused'; get('result').hidden = to !== 'done'; (to === 'done' ? get('result-title') : get('start')).focus(); get('menu').scrollTop = 0;
+  phase = to; showSpeed(); get<HTMLButtonElement>('measure').disabled = to === 'paused' || !device(); get('menu').hidden = false; get('hud').hidden = true; calls.quiet(); get('start').textContent = to === 'paused' ? 'Go on' : to === 'done' ? 'Drive again' : 'Start the stage'; again.hidden = to !== 'paused'; get('result').hidden = to !== 'done'; (to === 'done' ? get('result-title') : get('start')).focus(); get('menu').scrollTop = 0;
 }
 const again = Object.assign(document.createElement('button'), { textContent: 'Start from the beginning', type: 'button', hidden: true }); get('start').after(again); again.addEventListener('click', begin);
 function resume() { phase = 'run'; get('menu').hidden = true; get('hud').hidden = false; held.clear(); (document.activeElement as HTMLElement | null)?.blur(); }
@@ -62,13 +64,12 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('blur', () => { if (phase === 'run' && !debug) menu('paused'); });
 function nextView() { chase.view = VIEWS[(VIEWS.indexOf(chase.view) + 1) % VIEWS.length]!; chase.jump(); }
-let wheel = 0, padView = false;
+const wheel = new Wheel(); let padView = false;
 function readKeys(seconds: number): Keys {
   const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard'), on = (n: number) => pad?.buttons[n]?.value ?? 0, x = pad?.axes[0] ?? 0, stick = Math.abs(x) < 0.08 ? 0 : Math.sign(x) * ((Math.abs(x) - 0.08) / 0.92) ** 1.4;
   const view = on(2) > 0.5; if (view && !padView) nextView(); padView = view;
-  // Keys are all or nothing, so the wheel takes a moment: quickly back to the middle, and less far at speed.
-  const want = held.either(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']), rate = want === 0 || Math.sign(want) !== Math.sign(wheel) ? 7.5 : 3.6; wheel += clamp(want - wheel, -rate * seconds, rate * seconds);
-  return { gas: Math.max(Number(held.on('KeyW', 'ArrowUp')), on(7)), brake: Math.max(Number(held.on('KeyS', 'ArrowDown')), on(6)), wheel: stick || wheel, hand: held.on('Space') || on(0) > 0.5, back: held.on('KeyR') || on(3) > 0.5 };
+  const turned = wheel.step(held.either(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']), seconds);
+  return { gas: Math.max(Number(held.on('KeyW', 'ArrowUp')), on(7)), brake: Math.max(Number(held.on('KeyS', 'ArrowDown')), on(6)), wheel: stick || turned, hand: held.on('Space') || on(0) > 0.5, back: held.on('KeyR') || on(3) > 0.5 };
 }
 
 // ---- Settings ----
@@ -124,6 +125,26 @@ function draw(seconds: number, k: number, shown = true) {
   if (phase === 'run' || phase === 'done' || phase === 'paused') chase.follow(at, car, seconds); else watch(at);
   world.car.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, seconds); focus.set(at.x, at.y, at.z); world.update(time, seconds, camera, focus, innerHeight * ratio()); world.draw(camera, shown); if (shown) frames++;
 }
+
+// ---- How fast it is here ----
+const speed = new Speed(), device = () => (graphics?.renderer.backend as unknown as { device?: GPUDevice } | undefined)?.device ?? null, through = async () => { await device()?.queue.onSubmittedWorkDone(); };
+function showSpeed() { const canvas = get<HTMLCanvasElement>('view'); get('speed-words').textContent = speed.any && graphics ? speed.words({ gpu: graphics.gpu, backend: graphics.backend, width: canvas.width, height: canvas.height, level: pace.level, light, land: !!world?.landscape }) : 'Drive for a while, or measure.'; get('copy').hidden = !speed.any; }
+/** Draws a few places again and again, each picture after the last is through, with and without the snow. The car of the menu drives on afterwards. */
+async function measure(times = 24) {
+  if (!world || failure || phase === 'run' || phase === 'paused' || !device()) return; const w = world, button = get<HTMLButtonElement>('measure'), start = get<HTMLButtonElement>('start'); still = button.disabled = start.disabled = true; speed.places = [];
+  try {
+    for (const part of [0.04, 0.3, 0.55, 0.8]) {
+      const s = part * stage.road.length, took: [number[], number[]] = [[], []]; put(s, 20); w.clear(); get('speed-words').textContent = `Measuring at ${Math.round(s)} m…`;
+      for (let n = 0; n < times; n++) { const bare = n % 2; w.ground.root.visible = !bare; chase.jump(); const sent = performance.now(); chase.follow(pose(run.car), run.car, 0); focus.set(run.car.x, run.car.y, run.car.z); w.update(time, 0, camera, focus, innerHeight * ratio()); w.draw(camera); await through(); if (n >= times / 4) took[bare]!.push(performance.now() - sent); await new Promise((next) => setTimeout(next)); if (failure) return; }
+      speed.places.push({ s, whole: middle(took[0]), bare: middle(took[1]) });
+    }
+  } finally { w.ground.root.visible = true; run = demo(); before = pose(run.car); placed = -1; chase.jump(); w.clear(); still = debug && query.has('still'); button.disabled = false; start.disabled = !!failure; showSpeed(); }
+}
+get('measure').addEventListener('click', () => void measure()); get('copy').addEventListener('click', () => { const text = get('speed-words').textContent ?? ''; navigator.clipboard.writeText(text).then(() => note('Copied.'), () => note('This browser does not copy. Select the words yourself.')); });
+
+/** Puts the car on the road at `s`, at a speed in metres a second. */
+function put(s: number, pace2 = 0) { const p = stage.road.pointAt(s), c = run.car, y = stage.ground.height(p.x, p.z); Object.assign(c, { x: p.x, z: p.z, y: y + RALLY_CAR.high, yaw: Math.atan2(p.tx, p.tz), vx: p.tx * pace2, vz: p.tz * pace2, vy: 0, wy: 0 }); for (const w of c.wheels) w.spin = pace2 / RALLY_CAR.wheel.radius; run.s = s; before = pose(c); }
+
 let last = 0;
 function frame(now: number) {
   requestAnimationFrame(frame); const seconds = Math.min(0.1, (now - last) / 1000); last = now; if (!world || failure || still) return;
@@ -133,13 +154,13 @@ function frame(now: number) {
     while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done') keys = IDLE; once(keys); }
     if (phase === 'run') { show(); if (run.finish !== null && time > behind) { finished(); menu('done'); } }
   }
-  sound.update(run.car, keys.gas, phase === 'run', stage.ice(run.car.x, run.car.z)); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); } catch (e) { lost(String(e), true); }
+  sound.update(run.car, keys.gas, phase === 'run', stage.ice(run.car.x, run.car.z)); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
 }
 
 async function open() {
   const off = (part: string) => debug && query.get(part) === '0', g = graphics = await openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, { smooth: false, opened: (r) => openPicture(r, { parts: partsWithout(off) }) });
   void g.lost.then((why) => lost(why)); g.faults((what) => { console.error(what); }); resize();
-  const w = await World.open(g.renderer, stage, camera, light, openLand, note); if (failure) return; world = w; draw(0, 1); note(''); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start the stage';
+  const w = await World.open(g.renderer, stage, camera, light, openLand, note); if (failure) return; world = w; draw(0, 1); note(''); showSpeed(); get<HTMLButtonElement>('measure').disabled = !device(); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start the stage';
 }
 open().catch((e: unknown) => { console.error(e); if (!failure) { failure = String(e); trouble('The stage could not be drawn.'); } });
 requestAnimationFrame(frame);
@@ -148,8 +169,8 @@ requestAnimationFrame(frame);
 if (debug) Object.assign(window, { rally: {
   stage, camera, get world() { return world; }, get run() { return run; }, get phase() { return phase; }, get land() { return world?.landscape ?? null; }, get graphics() { return { ...(graphics && describe(graphics)), frames, failure, ready: !!world }; },
   hold(on: boolean) { still = on; }, begin,
-  /** When the graphics card has done all it was given. */ async settle() { const d = (graphics?.renderer.backend as unknown as { device?: GPUDevice } | undefined)?.device; await d?.queue.onSubmittedWorkDone(); },
+  /** When the graphics card has done all it was given. */ settle: through,
   /** Goes on by `ticks` with the car driving itself, and brings the snow up to date every `every`th step, with a picture at the end. */ drive(ticks: number, { brave = 0.62, every = 4, given = null as Partial<Keys> | null } = {}) { for (let n = 0; n < ticks; n++) { keys = given ? { ...IDLE, ...given } : autopilot(stage, run, brave); time += DT; once(keys); if (n % every === every - 1 || n === ticks - 1) { draw(DT * every, 1, n === ticks - 1); if (phase === 'run') show(); } } return { s: run.s, speed: aheadOf(run.car), finish: run.finish }; },
-  /** Puts the car on the road at `s`, at a speed in metres a second. */ put(s: number, speed = 0) { const p = stage.road.pointAt(s), c = run.car, y = stage.ground.height(p.x, p.z); Object.assign(c, { x: p.x, z: p.z, y: y + RALLY_CAR.high, yaw: Math.atan2(p.tx, p.tz), vx: p.tx * speed, vz: p.tz * speed, vy: 0, wy: 0 }); for (const w of c.wheels) w.spin = speed / RALLY_CAR.wheel.radius; run.s = s; run.tick = Math.max(1, run.tick); before = pose(c); calls.reset(); chase.jump(); big(''); told = 0; },
+  /** Puts the car on the road at `s`, at a speed in metres a second, in a run that has begun. */ put(s: number, speed = 0) { put(s, speed); run.tick = Math.max(1, run.tick); calls.reset(); chase.jump(); big(''); told = 0; }, measure,
   /** Another look at the car: metres from it, to its front, its right and up. */ look(front: number, right: number, up: number, fov = 40) { const { car } = run, s = Math.sin(car.yaw), c = Math.cos(car.yaw); camera.fov = fov; camera.updateProjectionMatrix(); camera.up.set(0, 1, 0); camera.position.set(car.x + s * front - c * right, car.y + up, car.z + c * front + s * right); camera.lookAt(car.x, car.y + 0.1, car.z); focus.set(car.x, car.y, car.z); world!.update(time, 0, camera, focus, innerHeight); world!.draw(camera); },
 } });

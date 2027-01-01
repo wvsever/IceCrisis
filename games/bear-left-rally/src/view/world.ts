@@ -38,7 +38,7 @@ export class World {
   readonly scene = new Scene(); readonly car: CarView; landscape: Landscape['receipt'] | null = null;
   private readonly renderer: WebGPURenderer; private readonly stage: Stage; private readonly light: LightState; private readonly lamps: number;
   private readonly sun = new DirectionalLight(); private readonly fill = new HemisphereLight(0xc8e0f2, 0x8fa4b4); private readonly shadow = new StableSunShadow(this.sun, null);
-  private ground!: SnowGround; private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0;
+  ground!: SnowGround; private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0;
 
   private constructor(renderer: WebGPURenderer, stage: Stage, light: LightName) { this.renderer = renderer; this.stage = stage; const [l, lamps] = LIGHTS[light]; this.light = facing(l, SIDE); this.lamps = lamps; this.car = new CarView(); }
   static async open(renderer: WebGPURenderer, stage: Stage, camera: PerspectiveCamera, light: LightName, openLand: OpenLandscape | null, note: (text: string) => void) { const w = new World(renderer, stage, light); await w.build(camera, openLand, note); return w; }

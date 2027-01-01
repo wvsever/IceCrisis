@@ -40,6 +40,10 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the fjord of th
 
 The rules are pure and run at 60 steps a second; the picture goes between two steps. Native WebGPU draws it, and WebGL 2 is the fallback. Everything but the landscape is made in code: there are no model, picture or sound files.
 
+## How the car has to feel
+
+[The numbers, and the sheet for a test drive](docs/feel.md). `tests/feel.test.ts` holds the car to them.
+
 ## Checks
 
 `npm test` also drives the whole stage. `node e2e/check.mjs` opens the build in a browser with native WebGPU, and fails when something else draws; `--backend=webgl2` checks the fallback, `--gpu` uses a real graphics card.
