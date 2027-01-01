@@ -46,6 +46,7 @@
   "cameras": [
     {"id": "home-ice", "purpose": "Coming home over the ice, at the height of a bear", "position": [1886, 2.6, 446], "target": [1872, 14, 345], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
     {"id": "home-far", "purpose": "The station from the pack ice, with the mountains behind it", "position": [1905, 4, 560], "target": [1872, 34, 330], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
+    {"id": "home-ridge", "purpose": "Ice pushed up on a floe, with the station behind it", "position": [1887, 3.4, 494], "target": [1879, 2.6, 476], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
     {"id": "home-yard", "purpose": "Between the houses, towards the sea", "position": [1838, 17, 352], "target": [1900, 12.5, 347], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
     {"id": "home-sea", "purpose": "The pack ice and the icebergs outside, from the shore", "position": [1870, 7, 392], "target": [1960, 4, 760], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
     {"id": "home-overview", "purpose": "The station, its shore and the coast", "position": [1985, 70, 560], "target": [1850, 8, 370], "verticalFovDegrees": 45, "near": 0.5, "far": 14000}
@@ -85,7 +86,13 @@
       {"id": "lamp-1", "assetId": "AF-PROP-001", "part": "lamp_post", "x": 1871.5, "y": "beside", "beside": "station", "z": 348.5, "yawDegrees": 182},
       {"id": "boat-ashore", "assetId": "AF-PROP-001", "part": "boat_ashore", "x": 1885.8, "y": "beside", "beside": "station", "z": 343, "yawDegrees": 178},
       {"id": "snowmobile", "assetId": "AF-PROP-001", "part": "snowmobile_sled", "x": 1872.5, "y": "beside", "beside": "station", "z": 352, "yawDegrees": 110},
-      {"id": "crates", "assetId": "AF-PROP-001", "part": "crates_pile", "x": 1867.5, "y": "beside", "beside": "station", "z": 343.5, "yawDegrees": 30}
+      {"id": "crates", "assetId": "AF-PROP-001", "part": "crates_pile", "x": 1867.5, "y": "beside", "beside": "station", "z": 343.5, "yawDegrees": 30},
+      {"id": "ridge-home-1", "assetId": "AF-SEAICE-002", "part": "pressure_ridge_high_a", "x": 1871.99, "y": "floe", "z": 477.19, "yawDegrees": 4},
+      {"id": "ridge-home-2", "assetId": "AF-SEAICE-002", "part": "pressure_ridge_high_b", "x": 1880.97, "y": "floe", "z": 476.56, "yawDegrees": 4},
+      {"id": "ridge-home-3", "assetId": "AF-SEAICE-002", "part": "pressure_ridge_b", "x": 1887.95, "y": "floe", "z": 476.07, "yawDegrees": 4},
+      {"id": "ridge-east-1", "assetId": "AF-SEAICE-002", "part": "pressure_ridge_c", "x": 1913.49, "y": "floe", "z": 488.22, "yawDegrees": 355},
+      {"id": "ridge-east-2", "assetId": "AF-SEAICE-002", "part": "pressure_ridge_high_b", "x": 1920.46, "y": "floe", "z": 488.83, "yawDegrees": 355},
+      {"id": "ridge-east-3", "assetId": "AF-SEAICE-002", "part": "pressure_ridge_a", "x": 1927.44, "y": "floe", "z": 489.44, "yawDegrees": 355}
     ]
   }
 }

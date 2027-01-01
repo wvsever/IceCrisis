@@ -27,6 +27,7 @@ ITEMS = {"AF-ROCK-001": "Boulders, ledges, arches, sea stacks and cairns", "AF-I
          "AF-COURSE-001": "Barriers, gates, ramps, buoys and other marks of a course", "AF-RUIN-001": "Old stone and timber to climb, cross, open and solve",
          "AF-STATION-001": "Research station: modules, power, antennas and pipes",
          "AF-SEAICE-002": "Broken edges and pressure ridges that follow the outline of a floe"}
+RIDGES = "AF-SEAICE-002"
 STRUCTURES = (HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK, *ITEMS)
 YARD, SURFACES = "AF-TERRAIN-002", "AF-MATERIAL-002"
 STRUCTURE_MATERIAL = "af-structure"
@@ -127,8 +128,9 @@ def place_floes(layout: dict[str, Any], seaice: BuiltAsset, terrain_meta: dict[s
     return placed
 
 
-def place_structures(layout: dict[str, Any], assets: dict[str, BuiltAsset], built: Path, ground: str) -> list[dict[str, Any]]:
-    """Fixed heights as given; "ground" is the highest LOD0 ground under the footprint, "beside" the level of another part."""
+def place_structures(layout: dict[str, Any], assets: dict[str, BuiltAsset], built: Path, ground: str,
+                     floes: list[dict[str, Any]] = ()) -> list[dict[str, Any]]:
+    """Fixed heights as given; "ground" is the highest LOD0 ground under the footprint, "floe" the lower ice, "beside" the level of another part."""
     spec, surface, placed = layout["structures"], None, []
     for item in spec["placements"]:
         asset = assets.get(item["assetId"])
@@ -136,24 +138,36 @@ def place_structures(layout: dict[str, Any], assets: dict[str, BuiltAsset], buil
         if entry is None:
             raise ContractError(f"structure {item['id']}: part {item['assetId']}/{item['part']} was not built")
         yaw, y = math.radians(item["yawDegrees"]), item["y"]
-        if y == "ground":
-            from .clearance import asset_surface  # needs NumPy
-            if surface is None:
+        if y in ("ground", "floe"):
+            from .clearance import asset_surface, scene_surfaces  # needs NumPy
+            if y == "floe":                                            # broken ice sinks into uneven ice and bridges its cracks
+                if item["assetId"] != RIDGES:
+                    raise ContractError(f"structure {item['id']}: only parts of {RIDGES} lie on a floe")
+                near = [floe for floe in floes if math.hypot(floe["x"] - item["x"], floe["z"] - item["z"]) < floe["r"]]
+                if not near:
+                    raise ContractError(f"structure {item['id']}: there is no floe at its place")
+                under = scene_surfaces({"instances": [{"assetId": SEAICE, "node": f"{SEAICE}/{floe['part']}", "matrix": _matrix(floe)} for floe in near]}, built)[SEAICE]
+            elif surface is None:
                 surface = asset_surface(built, ground)
+            if y == "ground":
+                under = surface
             (x0, _, z0), (x1, _, z1) = entry["groundFootprint"] if "groundFootprint" in entry else entry["bounds"]
             steps = [i / 4 for i in range(5)]
-            heights = [surface.top(item["x"] + x * math.cos(yaw) + z * math.sin(yaw), item["z"] - x * math.sin(yaw) + z * math.cos(yaw))
+            heights = [under.top(item["x"] + x * math.cos(yaw) + z * math.sin(yaw), item["z"] - x * math.sin(yaw) + z * math.cos(yaw))
                        for x in (x0 + (x1 - x0) * i for i in steps) for z in (z0 + (z1 - z0) * i for i in steps)]
-            if max(heights) - min(heights) > spec["maxGroundRangeMetres"]:
+            if y == "floe" and min(heights) < -0.5:
+                raise ContractError(f"structure {item['id']}: reaches over the edge of the floe")
+            if y == "ground" and max(heights) - min(heights) > spec["maxGroundRangeMetres"]:
                 raise ContractError(f"structure {item['id']}: the ground under it varies by {max(heights) - min(heights):.1f} m")
-            y = round(max(heights) + item.get("lift", 0), 3)
+            level = max(heights) if y == "ground" else sorted(heights)[len(heights) // 4]
+            y = round(level + item.get("lift", 0), 3)
         elif y == "beside":
             host = next((other for other in placed if other["id"] == item.get("beside")), None)
             if host is None:
                 raise ContractError(f"structure {item['id']}: beside must name an earlier structure")
             y = round(host["y"] + item.get("lift", 0), 3)
         elif "lift" in item:
-            raise ContractError(f"structure {item['id']}: lift is only for a part on the ground or beside another")
+            raise ContractError(f"structure {item['id']}: lift is only for a part on the ground, on a floe or beside another")
         placed.append({**item, "yaw": yaw, "scale": 1, "y": y})
         if "fill" in item:
             if item["y"] != "ground" or not any(part["part"] == item["fill"] for part in assets[PROPS].meta["parts"]):
@@ -268,12 +282,13 @@ def _scene(layout, assets, descriptors, commit, profile, receipts, extra, built)
             instances.append(instance(f"{tiles['idPrefix']}-{part['part']}", tiles["assetId"], part["part"], tiles["lodPolicy"], IDENTITY))
     ground = next(asset_id for asset_id in (TERRAIN, YARD) if asset_id in assets)
     terrain = assets[ground].meta
-    for floe in place_floes(layout, assets[SEAICE], terrain) if layout.get("floes") else []:
+    floes = place_floes(layout, assets[SEAICE], terrain) if layout.get("floes") else []
+    for floe in floes:
         instances.append(instance(floe["id"], SEAICE, floe["part"], layout["floes"]["lodPolicy"], _matrix(floe)))
         if floe["explicit"]:
             hints.append({"instanceId": floe["id"], "note": f"Floating ice, visual radius {floe['r']:.1f} m. The game decides whether it collides."})
     if layout.get("structures"):
-        for item in place_structures(layout, assets, built, ground):
+        for item in place_structures(layout, assets, built, ground, floes):
             instances.append(instance(item["id"], item["assetId"], item["part"], item.get("lodPolicy", layout["structures"]["lodPolicy"]), _matrix(item)))
             hints.append({"instanceId": item["id"], "note": "Solid object. The game decides whether and how it collides."})
     points = {anchor["id"]: anchor["position"] for anchor in terrain["anchors"]}

@@ -11,7 +11,7 @@ import numpy as np
 from af_contracts import canonical, paths
 from af_contracts.errors import ContractError
 
-from .compose import PLATFORMS, ROOT, SHIPS, STRUCTURES, TERRAIN, YARD, centreline
+from .compose import PLATFORMS, RIDGES, ROOT, SEAICE, SHIPS, STRUCTURES, TERRAIN, YARD, centreline
 
 sys.path.insert(0, str(ROOT / "producer"))
 from af_producer.glb import read_glb  # noqa: E402
@@ -200,11 +200,12 @@ def _aground(item: dict[str, Any], terrain: Surface) -> list[str]:
     return []
 
 
-def _unsupported(item: dict[str, Any], terrain: Surface, fills: Surface | None) -> list[str]:
+def _unsupported(item: dict[str, Any], terrain: Surface, fills: Surface | None, sinks: bool = False) -> list[str]:
     """A land part must reach the ground or rock fill wherever it has a foot, and the ground must not rise into it.
 
     Drifts of snow may disappear into rising ground. Where the ground falls away their skirt must reach it: in the
-    square metre itself or in one next to it, because a skirt slopes outwards.
+    square metre itself or in one next to it, because a skirt slopes outwards. A part that `sinks` may
+    be buried, and may bridge a crack in the same way.
     """
     terrain, fills = (surface and surface.around(item["world"]) for surface in (terrain, fills))
     local, world, snow, level = item["local"], item["world"], item["snow"], item["matrix"][1, 3]
@@ -228,10 +229,10 @@ def _unsupported(item: dict[str, Any], terrain: Surface, fills: Surface | None) 
     problems = []
     gaps = {cell: hang(point) for cell, point in lowest.items()}
     around = lambda cell: min(gaps.get((cell[0] + i, cell[1] + j), np.inf) for i in (-1, 0, 1) for j in (-1, 0, 1))
-    gap = max(around(cell) if tuple(point) in drifts else gaps[cell] for cell, point in lowest.items())
+    gap = max(around(cell) if sinks or tuple(point) in drifts else gaps[cell] for cell, point in lowest.items())
     if gap > tolerance:
         problems.append(f"{item['id']}: hangs {gap:.2f} m above the ground")
-    if not item["part"].startswith("ground_"):
+    if not (sinks or item["part"].startswith("ground_")):
         rise = max((max(surface.top(p[0], p[2]) for surface in support) for p in lowest.values() if tuple(p) not in drifts), default=level) - level
         if rise > BURIED:
             problems.append(f"{item['id']}: the ground rises {rise:.2f} m into it")
@@ -269,9 +270,12 @@ def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) 
         fill.append(np.array([[a, c, b], [a, d, c]], np.float64))
         fills = Surface(np.concatenate(fill))
     on_floor = lambda p: bool(floor) and bool(((p[:, 0] >= x0) & (p[:, 0] <= x1) & (p[:, 2] >= z0) & (p[:, 2] <= z1)).all())
+    on_ice = {item["id"] for item in (layout.get("structures") or {}).get("placements", []) if item["y"] == "floe"}
     for item in structures:
         if item["assetId"] in (SHIPS, PLATFORMS):
             problems += _aground(item, terrain)
+        elif item["assetId"] == RIDGES and SEAICE in surfaces and item["id"] in on_ice:
+            problems += _unsupported(item, surfaces[SEAICE], None, sinks=True)
         elif item["kind"] == "land":
             problems += _unsupported(item, terrain, fills)
 
