@@ -1,15 +1,15 @@
 # Bear Left Rally
 
-Alone against the clock over snow and ice, on a frozen fjord and on six stages in Norway, with a co-driver who reads the notes. The sixth 3D game, in development; no release is planned. The owner chose the name on 1 January 2027 from the [screening](docs/naming.md). The trademark registers and the stores themselves still have to be searched before any public use.
+Alone against the clock over snow, ice and once bare asphalt, on a frozen fjord and on seven stages in Norway, with a co-driver who reads the notes. The sixth 3D game, in development; no release is planned. The owner chose the name on 1 January 2027 from the [screening](docs/naming.md). The trademark registers and the stores themselves still have to be searched before any public use.
 
 ```
 npm ci
 npm run dev                     # plays in the browser at the address it prints
 npm run build && npm run preview
-DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the fjord of the Arctic Factory, into dist-development/
+DEVELOPMENT_CONTENT=<folder> npm run build:development    # with land of the Arctic Factory, into dist-development/
 ```
 
-[How to make the folder with the landscape](../../arctic-factory/docs/lifecycle.md#use-in-development-builds-of-the-games); this game uses `AF-LANDSCAPE-002`, on Frozen Fjord only. Without it the stage stands between the mountains of the engine.
+[How to make the folder with the landscape](../../arctic-factory/docs/lifecycle.md#use-in-development-builds-of-the-games); this game uses `AF-LANDSCAPE-002` on Frozen Fjord or `AF-LANDSCAPE-007` on Atlantic Road, one in each build. Without it a stage stands between the mountains of the engine, and its bridges are made in code.
 
 | | Keys | Gamepad |
 |---|---|---|
@@ -32,10 +32,15 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the fjord of th
 | Lofoten | 3.7 km | Around an island under its own peak: short bends from cove to cove, red cabins, racks of drying cod | 3:09, 3:19, 3:34 |
 | Gudbrandsdalen | 4.0 km | From the high farms down to the floor of the valley: fast, wooded, three jumps | 2:47, 2:55, 3:09 |
 | Mjøsa | 3.8 km | On a frozen lake between wooded shores: bare ice nearly all the way | 2:50, 2:59, 3:14 |
+| Atlantic Road | 3.2 km | The real road near Storseisundet: bare asphalt from island to island at full speed, over four bridges, the highest 28 m over the sea | 1:44, 1:49, 1:58 |
 
-All but the first have the character of the places in Norway whose names they carry. Their roads are invented and much shorter and lower than the land there; no map was used. The best run and its ghost are kept for each stage. `?stage=trollstigen` in the address opens one.
+The six after the first have the character of the places in Norway whose names they carry. Their roads are invented and much shorter and lower than the land there; no map was used.
 
-A new stage is one entry in `src/sim/courses.ts`: the points of its road, its rises, its ice, its medals and, on land, its hills. `tests/courses.test.ts` then checks it by itself.
+Atlantic Road is real. Its line, its heights, the islands and the places of its bridges come from height data of Kartverket (© Kartverket, CC BY 4.0, changed), which the [Arctic Factory](../../arctic-factory/docs/norwegian-roads.md) measured out. It is the second sector of the planned [Norwegian Grand Stage](docs/norwegian-grand-stage-references.md). No snow lies on its asphalt (owner, 1 January 2027). Invented are the frozen sea, the snow beside the road, the cabins, the rocks and the shapes of the bridges; the real houses and car parks are left out. A bridge has railings that stop a car, and who comes nearer than 6 m to one from the ice is put back on the road.
+
+The best run and its ghost are kept for each stage. `?stage=trollstigen` in the address opens one.
+
+A new stage is one entry in `src/sim/courses.ts`: the points of its road, its rises, its ice, its medals and, on land, its hills. `tests/courses.test.ts` then checks it by itself. A real road also has `real`: its measured heights and its bridges.
 
 ## The game
 
@@ -56,6 +61,7 @@ A new stage is one entry in `src/sim/courses.ts`: the points of its road, its ri
 | The car, the road, the notes, the heights | Engine: [`sim/`](../../arctic-engine/sim/README.md) |
 | Snow with tracks, sky, powder, last pass, landscape | Engine: `land/`, `sky/`, `effects/`, `picture/` |
 | The stages as data | `src/sim/courses.ts` |
+| The measured road, its islands and its bridges | `src/sim/atlantic.ts`, `src/sim/atlantic-road.json`; `src/view/bridges.ts` draws them |
 | The land of a stage and what a wheel stands on | `src/sim/stage.ts` |
 | Where spruces, cabins, cairns and racks stand, and how they look | `src/sim/scenery.ts`, `src/view/norway.ts` |
 | Countdown, splits, penalties | `src/sim/rally.ts` |
@@ -79,7 +85,8 @@ The rules are pure and run at 60 steps a second; the picture goes between two st
 - On Frozen Fjord, on a laptop with Intel Arc, at 1920x1080, it draws about 56 pictures a second on the road (1 January 2027, without a window, and about as fast as that goes there). The snowy ground takes the most, 6 to 9 ms of a picture. No person has driven it yet, so how the car feels in the hands is not known. The stages in Norway have only been drawn in software: how fast they are on a graphics card, above all the forest with its 9,300 spruces, has still to be measured.
 - The landscape in the pictures was built with another Python and NumPy than the factory prescribes, and its clearance check found one drying rack in the village that hangs 1 cm too high. The descriptors passed.
 - One car, one player.
-- The stages in Norway use nothing of the Arctic Factory: its spruces, houses and rocks may only be used in development builds, so these are made in code.
+- On Atlantic Road the sea is frozen as on the other stages, and there is no wind from the side or spray yet. In a development build the rock beside the road lies up to some decimetres higher or lower than the ground of the rules.
+- The other stages in Norway use nothing of the Arctic Factory: its spruces, houses and rocks may only be used in development builds, so these are made in code.
 - The land of the Arctic Factory has no bodies. Nobody gets there: the nearest, the icebreaker, lies 80 m from the road, and a car is put back at 30.
 - The car rolls over to the side, but not over its nose. Damage is shown in words, not on the car.
 - No touch controls.

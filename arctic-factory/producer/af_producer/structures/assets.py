@@ -1,11 +1,12 @@
-"""The structure assets and the review islet. Each generator module lists its objects in PARTS; items.json lists those made from families."""
+"""The structure assets, the review islet and the surveyed skerries. Each generator module lists its objects in PARTS; items.json lists those made from families."""
 import importlib
 
-HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK, YARD = "AF-HOUSE-001", "AF-PLATFORM-001", "AF-SHIP-001", "AF-PROP-001", "AF-LANDMARK-001", "AF-TERRAIN-002"
+HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK = "AF-HOUSE-001", "AF-PLATFORM-001", "AF-SHIP-001", "AF-PROP-001", "AF-LANDMARK-001"
+YARD, SKERRIES = GROUNDS = "AF-TERRAIN-002", "AF-TERRAIN-003"     # what other things stand on
 MODULES = {HOUSES: "houses", PLATFORMS: "platforms", SHIPS: "ships", PROPS: "props", LANDMARK: "landmark"}
-ROCKS, ICEFORMS, PLANTS, CAMP, COURSE, RUINS, STATION, RIMS = ITEMS = ("AF-ROCK-001", "AF-ICEFORM-001", "AF-PLANT-001", "AF-PROP-002", "AF-COURSE-001", "AF-RUIN-001", "AF-STATION-001", "AF-SEAICE-002")
+ROCKS, ICEFORMS, PLANTS, CAMP, COURSE, RUINS, STATION, RIMS, ROADS = ITEMS = ("AF-ROCK-001", "AF-ICEFORM-001", "AF-PLANT-001", "AF-PROP-002", "AF-COURSE-001", "AF-RUIN-001", "AF-STATION-001", "AF-SEAICE-002", "AF-ROAD-001")
 MODULES |= {asset: "items" for asset in ITEMS}        # made from families as items.json says
-ASSETS = (*MODULES, YARD)
+ASSETS = (*MODULES, *GROUNDS)
 
 
 def parts_of(asset):

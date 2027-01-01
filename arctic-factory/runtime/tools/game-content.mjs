@@ -10,6 +10,8 @@ import { descriptorIdentity, parseStrictJson } from '../src/canonical.js';
 import { assertStage } from '../src/loader.js';
 
 const RUNTIME = fileURLToPath(new URL('..', import.meta.url)), ENTRY = 'land.js';
+/** The place a landscape is made as. A game may not name a scene, so it looks for its place in the list. */
+const PLACES = { 'AF-LANDSCAPE-002': 'frozen-fjord', 'AF-LANDSCAPE-007': 'atlantic-road' };
 const arg = name => { const i = process.argv.indexOf(`--${name}`); if (i < 0 || !process.argv[i + 1]) throw new Error(`--${name} is required`); return process.argv[i + 1]; };
 const git = (...a) => { const r = spawnSync('git', a, { cwd: RUNTIME, encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${a[0]}: ${r.stderr}`); return r.stdout.trim(); };
 
@@ -43,7 +45,7 @@ async function main() {
   const order = key => (a, b) => a[key] < b[key] ? -1 : 1;
   files.sort(order('path')); revisions.sort(order('assetId'));
   if (!revisions.some(r => r.assetId === manifest.scene.assetId && r.revision === manifest.scene.revision)) throw new Error('The package does not hold its scene');
-  const content = { contentVersion: 1, stage: 'DEV', entry: `module/${ENTRY}`, scene: manifest.scene, revisions, adapter: { commit: git('rev-parse', 'HEAD'), modified: git('status', '--porcelain', '--', '.') !== '' }, files };
+  const content = { contentVersion: 1, stage: 'DEV', entry: `module/${ENTRY}`, scene: manifest.scene, ...(PLACES[manifest.scene.assetId] && { place: PLACES[manifest.scene.assetId] }), revisions, adapter: { commit: git('rev-parse', 'HEAD'), modified: git('status', '--porcelain', '--', '.') !== '' }, files };
   await writeFile(join(out, 'content.json'), JSON.stringify(content, null, 1) + '\n');
   console.log(`${manifest.scene.assetId} ${manifest.scene.revision}: ${files.length} files for development builds in ${out}`);
 }

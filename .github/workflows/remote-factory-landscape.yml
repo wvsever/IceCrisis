@@ -12,11 +12,11 @@ on:
       scene:
         description: Landscape
         type: choice
-        options: [AF-LANDSCAPE-001]
+        options: [AF-LANDSCAPE-001, AF-LANDSCAPE-006]
       camera:
         description: Fixed camera of the landscape
         type: choice
-        options: [fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam]
+        options: [fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam, office-overview, office-front, office-gable, office-terrace, office-street, office-chargers, office-yard]
       lighting:
         description: Lighting profile
         type: choice
@@ -25,18 +25,22 @@ on:
         description: Filled in by the gateway (request ID and a random number); a label, no permission
         type: string
         default: ''
-  # A change of this file is tried out with the default view of the latest main.
+  # Office changes render a bounded architectural review at the exact PR head.
   pull_request:
-    paths: ['.github/workflows/remote-factory-landscape.yml']
+    paths:
+      - '.github/workflows/remote-factory-landscape.yml'
+      - 'arctic-factory/producer/af_producer/structures/landmark.py'
+      - 'arctic-factory/producer/af_producer/structures/landmark_green.py'
+      - 'arctic-factory/scenes/AF-LANDSCAPE-006.layout.json'
 permissions:
   contents: read
 concurrency:
   group: remote-factory-landscape-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  HEAD_SHA: ${{ inputs.commit || github.event.pull_request.base.sha }}
-  SCENE: ${{ inputs.scene || 'AF-LANDSCAPE-001' }}
-  CASE: ${{ inputs.camera || 'fjord-overview' }}:${{ inputs.lighting || 'clear-daylight' }}
+  HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha }}
+  SCENE: ${{ inputs.scene || 'AF-LANDSCAPE-006' }}
+  CASE: ${{ github.event_name == 'pull_request' && 'office-overview:clear-daylight,office-front:clear-daylight,office-gable:clear-daylight,office-street:clear-daylight,office-chargers:clear-daylight' || format('{0}:{1}', inputs.camera, inputs.lighting) }}
   CORRELATION: ${{ inputs.ref_correlation }}
   PYTHONDONTWRITEBYTECODE: '1'
 defaults:
@@ -44,9 +48,12 @@ defaults:
     shell: bash
 jobs:
   capture:
-    name: Build the landscape and draw one view
+    name: Build the landscape and draw requested views
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # PR review renders five full-resolution software WebGPU views. Keep the
+    # single-view REF dispatch budget unchanged; allow slow runner setup plus
+    # all five captures on PRs (run 53180678327 hit the former 20-minute limit).
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 35 || 20 }}
     env:
       BLENDER_VERSION: '4.5.14'
       BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
@@ -99,7 +106,7 @@ jobs:
       - name: Only commits of main
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          git merge-base --is-ancestor "$HEAD_SHA" origin/main
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then git merge-base --is-ancestor "$HEAD_SHA" origin/main; fi
       - uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
@@ -109,7 +116,17 @@ jobs:
         id: identity
         run: |
           set -euo pipefail
-          [[ "$SCENE" == AF-LANDSCAPE-001 ]]
+          IFS=, read -ra views <<< "$CASE"
+          [[ "${#views[@]}" -ge 1 && "${#views[@]}" -le 5 ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then [[ "${#views[@]}" == 1 ]]; fi
+          for view in "${views[@]}"; do
+            case "$SCENE:$view" in
+              AF-LANDSCAPE-001:fjord-*|AF-LANDSCAPE-006:office-*) ;;
+              *) exit 1 ;;
+            esac
+            camera="${view%%:*}"; light="${view#*:}"
+            jq -e --arg camera "$camera" --arg light "$light" 'any(.cameras[]; .id == $camera) and any(.lighting.profiles[]; .id == $light)' "arctic-factory/scenes/$SCENE.layout.json" >/dev/null
+          done
           start="$(date +%s)"
           echo "start=$start" >> "$GITHUB_OUTPUT"
           digest="$(printf '%s\n' "$HEAD_SHA" "$SCENE" full "$BLENDER_VERSION" "$BLENDER_SHA256" \

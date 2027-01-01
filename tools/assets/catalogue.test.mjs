@@ -43,12 +43,12 @@ test('a change in an inventory shows up', () => {
   assert.deepEqual(differences(readIndex(), withChange('arctic-factory/contracts/catalogue.json', replace('AF-CAVE-002', 'AF-CAVE-009'))), ['AF-CAVE-002: is no longer in any inventory', 'AF-CAVE-009: is missing from the index']);
 });
 
-const BERG = "  iceberg: 'd0e7795a8cfa4c0f5165d33e3e716af755bc50f407afcc03a68361ce24dc8fb5',\n";
+const BERG = "  iceberg: '5cf3bf58561c661d8c0685c3b9ce68acda750b06a5bffe13d2a7983cfdea11ac',\n";
 test('a change in what a game uses shows up, and a list that cannot be read is an error', () => {
   assert.deepEqual(differences(readIndex(), withChange(RACE, replace(BERG, ''))), ['iceberg: differs from its inventory']);
-  assert.throws(() => withChange(RACE, replace('iceberg:', 'walrus:')), /ice-race uses walrus at revision d0e7/);
-  assert.throws(() => withChange(RACE, replace("'d0e7795a", "'d0e7795b")), /ice-race uses iceberg at revision d0e7795b.*, which no inventory has/);
-  assert.throws(() => withChange(RACE, replace("'d0e7795a", "'0e7795a")), /not an ID with a revision/);
+  assert.throws(() => withChange(RACE, replace('iceberg:', 'walrus:')), /ice-race uses walrus at revision 5cf3/);
+  assert.throws(() => withChange(RACE, replace("'5cf3bf58", "'5cf3bf5b")), /ice-race uses iceberg at revision 5cf3bf5b.*, which no inventory has/);
+  assert.throws(() => withChange(RACE, replace("'5cf3bf58", "'cf3bf58")), /not an ID with a revision/);
   assert.throws(() => withChange(RACE, replace('const MODELS', 'const THINGS')), /no list MODELS/);
 });
 

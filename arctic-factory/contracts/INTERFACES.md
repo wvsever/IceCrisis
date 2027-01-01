@@ -54,10 +54,12 @@ Structures are generic original designs and stand in any scene:
 | AF-PLATFORM-001 | Drilling and production platforms | AF-PROD |
 | AF-SHIP-001 | Ships at rest | AF-PROD |
 | AF-PROP-001 | Jetties, boathouse, containers, tanks, masts, racks, rock fill | AF-PROD |
-| AF-ROCK-001, AF-ICEFORM-001, AF-PLANT-001, AF-PROP-002, AF-COURSE-001, AF-RUIN-001, AF-STATION-001, AF-SEAICE-002 | Items for games of many kinds, made from families as [items.json](../producer/af_producer/structures/items.json) says: one asset per theme, so that a game packages only the themes it places | AF-PROD |
+| AF-ROCK-001, AF-ICEFORM-001, AF-PLANT-001, AF-PROP-002, AF-COURSE-001, AF-RUIN-001, AF-STATION-001, AF-SEAICE-002, AF-ROAD-001 | Items for games of many kinds, made from families as [items.json](../producer/af_producer/structures/items.json) says: one asset per theme, so that a game packages only the themes it places | AF-PROD |
 | AF-MATERIAL-002 | Surface tile sets for structures, one per entry of `surfaces.py` | AF-MAT |
 | AF-LANDSCAPE-002 | The fjord with a settlement, ships and platforms | AF-COMP |
 | AF-LANDSCAPE-006 | The head office and its car park on the frozen fjord | AF-COMP |
+| AF-TERRAIN-003 | Ground of the Atlantic road near Storseisundet from height data of Kartverket, with the bed of the road | AF-PROD |
+| AF-LANDSCAPE-007 | The Atlantic road with its four bridges, in the frame of `sources/measured/atlantic-road.json` | AF-COMP |
 | AF-TERRAIN-002, AF-LANDSCAPE-003 | Review islet and generated preview scene for single parts; never part of a landscape | AF-COMP |
 
 ## Mesh and GLB contract

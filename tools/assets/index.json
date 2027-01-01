@@ -358,7 +358,7 @@
       "source": "3d-factory/manifest.json",
       "revisions": [
         {
-          "revision": "ab9e8c91a68592b982c0448d77ecf77c4f2514e98658190a44c2c5159ee8fcae",
+          "revision": "9766c5c56e59cce12a4fe9f9110c3d83825279e45909bda4d0cb9ef3ef9c9b70",
           "stage": "DEV",
           "ownerApproved": true,
           "licence": "Original procedural work of this repository",
@@ -368,14 +368,14 @@
             {
               "role": "model",
               "path": "games/arctic-leap/game/public/models/ice-floe-a.glb",
-              "bytes": 2922988,
-              "sha256": "6e73074c028490c200841179f54dfd64c49f31850cbf52c806691febb9e78c88"
+              "bytes": 3300580,
+              "sha256": "9ca79e3ab475fd201f654df96291cf993abce6356e23a52a1f6165875d9ee38d"
             },
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-a.levels",
-              "bytes": 243936,
-              "sha256": "d32401fa3d862a26dfd71d89ce103fa2482b4538ed494e580770b9017458d2f1"
+              "bytes": 182284,
+              "sha256": "401051e1d016f2188ec106a0b1021b03d04f5aa63187e05e6adc665509e7f6be"
             }
           ],
           "consumers": [
@@ -404,7 +404,7 @@
       "source": "3d-factory/manifest.json",
       "revisions": [
         {
-          "revision": "76e1fd83689ab20bb7f1aa5ab2b4463ea7c04caa381ac2d558383f8870d30073",
+          "revision": "46ccfd34f879e3f6a872809d7562e6bd1270e58ab4fed448855bc297a0ec395c",
           "stage": "DEV",
           "ownerApproved": true,
           "licence": "Original procedural work of this repository",
@@ -414,14 +414,14 @@
             {
               "role": "model",
               "path": "games/arctic-leap/game/public/models/ice-floe-b.glb",
-              "bytes": 2874480,
-              "sha256": "1795639896604d3492af6f40d23e66dfa29231bf6e250e5176317d7e294d13d6"
+              "bytes": 3193560,
+              "sha256": "0271e86a6e2f8bc2f3ff189d48a61d868e1e6e31b94cd82156dd2b2f3d4d632a"
             },
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-b.levels",
-              "bytes": 243792,
-              "sha256": "c82b5a821f79955d22a7185a19bc45d55731d9424ec7c5942d2abf4c343886dc"
+              "bytes": 172156,
+              "sha256": "39734f115b2ca4454d6a2d2b7e71ac911f390cf45cdd20068c17cd064550b5a6"
             }
           ],
           "consumers": [
@@ -442,7 +442,7 @@
       "source": "3d-factory/manifest.json",
       "revisions": [
         {
-          "revision": "3fcea8f1b7bb2255bc6d817d5559abca3ead917f2b1a98627804fa8e26ed254c",
+          "revision": "6a53310b0b5503d69087ebdac4c80985a6e2e1a8b29d5d4de37f4f372a6ac12d",
           "stage": "DEV",
           "ownerApproved": true,
           "licence": "Original procedural work of this repository",
@@ -452,14 +452,14 @@
             {
               "role": "model",
               "path": "games/arctic-leap/game/public/models/ice-floe-c.glb",
-              "bytes": 2231032,
-              "sha256": "5d51333f0cf013970afe150516eccc4344155478ba4fb98b62dee421068d83ad"
+              "bytes": 2964888,
+              "sha256": "351eecb54e048813c434ea175932e3b4c0a8afe6530ec843ff88323fe4407ec4"
             },
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-c.levels",
-              "bytes": 183432,
-              "sha256": "1fce7964ecec0260bd8d0001aed6cbdeabf5044f422496778985c84a7a6585fc"
+              "bytes": 146452,
+              "sha256": "027d5379f31cc637f57cef86c9cdbf60453f1ad38e0c6282a236c03510f66516"
             }
           ],
           "consumers": [
@@ -480,7 +480,7 @@
       "source": "3d-factory/manifest.json",
       "revisions": [
         {
-          "revision": "fb608f3d469a8ba8ee5dd227bc6c9c7fb7742bb67b68225f2785f179666bf27d",
+          "revision": "4012313d638756a085331628ce80ed77eadcea3b6ee0d07555335cf155deb587",
           "stage": "DEV",
           "ownerApproved": true,
           "licence": "Original procedural work of this repository",
@@ -490,14 +490,14 @@
             {
               "role": "model",
               "path": "games/arctic-leap/game/public/models/ice-floe-d.glb",
-              "bytes": 2298084,
-              "sha256": "00ef84b062c1957a72c99b5e01bab1104f16781b94408d8e085b8a6dd27fecbf"
+              "bytes": 3100232,
+              "sha256": "bd3db6a0958f95f02314079b1b6120eaba63ed7cefeb83b702fd6627a9b3d28d"
             },
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-d.levels",
-              "bytes": 195228,
-              "sha256": "7721c61ef850c16b750022333f6aaadccd54870749553dff9280e0476f4e30ff"
+              "bytes": 161476,
+              "sha256": "92461f57650435e61471e5e5a81d5d68687810726bdf4b00998c87f0d77ea077"
             }
           ],
           "consumers": [
@@ -518,7 +518,7 @@
       "source": "3d-factory/manifest.json",
       "revisions": [
         {
-          "revision": "43d0f70d707f8fa3c151c15c05336199328bbffd27a2d28ccd2ac7870c28c08d",
+          "revision": "26ed8548546eda55635105b94a747ca5a96cecb8e32971043357614e0b1d014e",
           "stage": "DEV",
           "ownerApproved": true,
           "licence": "Original procedural work of this repository",
@@ -528,14 +528,14 @@
             {
               "role": "model",
               "path": "games/arctic-leap/game/public/models/ice-floe-e.glb",
-              "bytes": 2235680,
-              "sha256": "5438b527a34b40d15552fc88901b746e5d8a27c87354d611c87644e169f2b7ad"
+              "bytes": 3007408,
+              "sha256": "ae816c8d1507eb85a39defaa8f73606487744c9694f8d69adfd221d82acb618a"
             },
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-e.levels",
-              "bytes": 182904,
-              "sha256": "3497bef64c4caa8294486ee77921e1f35f4d8a8e05f15ce477c56881c58601fa"
+              "bytes": 154012,
+              "sha256": "8c18566a8ac64f07045c515f1812784d475608caaa9b65699d4781311a3a51af"
             }
           ],
           "consumers": [
@@ -556,7 +556,7 @@
       "source": "3d-factory/manifest.json",
       "revisions": [
         {
-          "revision": "d0e7795a8cfa4c0f5165d33e3e716af755bc50f407afcc03a68361ce24dc8fb5",
+          "revision": "5cf3bf58561c661d8c0685c3b9ce68acda750b06a5bffe13d2a7983cfdea11ac",
           "stage": "DEV",
           "ownerApproved": true,
           "licence": "Original procedural work of this repository",
@@ -566,14 +566,14 @@
             {
               "role": "model",
               "path": "games/arctic-leap/game/public/models/iceberg.glb",
-              "bytes": 1913128,
-              "sha256": "1762917cac509e6176b67d5bc54b76fc8959c471c034cdbfdf903b7118d278e0"
+              "bytes": 3170268,
+              "sha256": "0059caf64ace60e5cbd298e0a176985e6bd4a38254ed04f30349665048dd9f11"
             },
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/iceberg.levels",
-              "bytes": 315776,
-              "sha256": "b8eee24fb14ca411a9f09c2d2fd4235b54ecd728695419a78ea67cc9474dc73c"
+              "bytes": 172540,
+              "sha256": "e1df3b8deb3fed14ce1b82c56758cd0083eacc43ac1d75ee406374b4210a4d29"
             }
           ],
           "consumers": [
@@ -1239,6 +1239,16 @@
       "revisions": []
     },
     {
+      "id": "AF-TERRAIN-003",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-01",
+      "title": "Surveyed skerries of the Atlantic road near Storseisundet",
+      "state": "producer",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
       "id": "AF-MATERIAL-002",
       "maker": "arctic-factory",
       "kind": "material",
@@ -1349,6 +1359,16 @@
       "revisions": []
     },
     {
+      "id": "AF-LANDSCAPE-007",
+      "maker": "arctic-factory",
+      "kind": "scene",
+      "category": "AF-13",
+      "title": "The Atlantic road near Storseisundet, for Bear Left Rally",
+      "state": "producer",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
       "id": "AF-ROCK-001",
       "maker": "arctic-factory",
       "kind": "model",
@@ -1404,6 +1424,16 @@
       "kind": "model",
       "category": "AF-10",
       "title": "Research station: modules, power, antennas and pipes",
+      "state": "producer",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-ROAD-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads",
       "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []

@@ -1,11 +1,13 @@
 /** The rules of a run against the clock: a countdown, times on the way, and what it costs to be put back on the road. Pure, in steps of 1/60 s. */
 import { COAST, drive, harmed, newCar, RALLY_CAR, speedOf, uprightOf, type Car, type Controls } from '../../../../arctic-engine/sim/car.ts';
 import { strike, type Blow } from './solid.ts';
-import type { Stage } from './stage.ts';
+import { LOST, type Stage } from './stage.ts';
+
+export { LOST };
 
 export const RATE = 60, DT = 1 / RATE;
-/** Ticks before the start, ticks that are added for being put back, and metres from the road from which that happens by itself. */
-export const COUNTDOWN = 3 * RATE, PENALTY = 5 * RATE, LOST = 30;
+/** Ticks before the start, and ticks that are added for being put back. */
+export const COUNTDOWN = 3 * RATE, PENALTY = 5 * RATE;
 /** Ticks that a car lies still on its side or roof before people put it back on its wheels. */
 const HELPLESS = 1.2 * RATE;
 export interface Run {
@@ -35,7 +37,7 @@ export function step(stage: Stage, r: Run, keys: Keys) {
   r.blow = strike(stage.solid, r.car, r.down); if (r.car.bang > 1.5) harmed(r.car, r.car.bang * 0.6, 0, uprightOf(r.car) < 0.5 ? 0 : 1);
   r.lies = uprightOf(r.car) < 0.45 && speedOf(r.car) < 1.5 ? r.lies + 1 : 0;
   const at = stage.road.locate(r.car.x, r.car.z, r.s, 30); r.s = at.s; r.side = at.side; r.best = Math.max(r.best, at.s);
-  if (!done && (back || at.far > LOST || r.lies > HELPLESS)) {
+  if (!done && (back || at.far > stage.lost(at.s) || r.lies > HELPLESS)) {
     // What is broken stays broken.
     r.car = { ...placed(stage, Math.min(r.s, stage.finish - 5)), harm: r.car.harm }; r.lies = 0; r.added += PENALTY; r.resets++; return; }
   if (done) return;

@@ -5,7 +5,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from ..emit import _bounds, _emit, _tile_table, _write_json, peak_rss_mib
-from .assets import ASSETS, MODULES, YARD, parts_of
+from .assets import ASSETS, MODULES, SKERRIES, YARD, parts_of
 from .parts import CHECKED, QUALITY, make_part, part_key, part_levels  # noqa: F401
 from .surfaces import INDEX, SURFACES
 
@@ -38,6 +38,9 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS, parts=None, worker
         if asset == YARD:
             from .yard import build_yard
             info = {**base, "assetId": YARD, **build_yard(out, YARD, seed)}
+        elif asset == SKERRIES:
+            from .skerries import build_skerries
+            info = {**base, "assetId": SKERRIES, **build_skerries(out, SKERRIES, seed, profile)}
         elif asset in made:
             levels = [list(x) for x in zip(*made[asset])]
             table = _tile_table(levels); described = {p.name: p for p in parts_of(asset)}

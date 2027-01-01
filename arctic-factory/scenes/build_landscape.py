@@ -35,7 +35,8 @@ from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENES = ("AF-LANDSCAPE-001", "AF-LANDSCAPE-002", "AF-LANDSCAPE-004", "AF-LANDSCAPE-005", "AF-LANDSCAPE-006")
+SCENES = ("AF-LANDSCAPE-001", "AF-LANDSCAPE-002", "AF-LANDSCAPE-004", "AF-LANDSCAPE-005", "AF-LANDSCAPE-006", "AF-LANDSCAPE-007")
+FJORD = "AF-TERRAIN-001"
 # Blender 4.5.14 for Linux x64, taken from the archive with SHA-256 9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3.
 CANONICAL_PATH = ("4.5", "python", "bin", "python3.11")
 CANONICAL_NUMPY = "lib/python3.11/site-packages/numpy"
@@ -240,12 +241,13 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
             cache.put(key, target, [path.relative_to(target) for path in _files(target)], name)
 
     surfaces, extra, workers = out / "surfaces", [], ["--workers", str(min(jobs, 4))]
-    tasks = [lambda: stage("producer", [python, "-m", "af_producer", "build", "--profile", profile, "--out", str(built), *workers],
-                           ROOT / "producer", timings=built / "timings.json"),
-             lambda: library("materials", "materials", materials)]
-    structures = json.loads(layout.read_text(encoding="utf-8")).get("structures")
+    tasks = [lambda: library("materials", "materials", materials)]
+    plan = json.loads(layout.read_text(encoding="utf-8")); structures, tiles = plan.get("structures"), {item["assetId"] for item in plan["tileSets"]}
+    if FJORD in tiles:
+        tasks.insert(0, lambda: stage("producer", [python, "-m", "af_producer", "build", "--profile", profile, "--out", str(built), *workers],
+                                      ROOT / "producer", timings=built / "timings.json"))
     if structures:
-        wanted = sorted({item["assetId"] for item in structures["placements"]} | {"AF-PROP-001" for item in structures["placements"] if "fill" in item})
+        wanted = sorted({item["assetId"] for item in structures["placements"]} | {"AF-PROP-001" for item in structures["placements"] if "fill" in item} | (set() if FJORD in tiles else tiles))     # other ground comes from there too
         tasks += [lambda: stage("structures", [python, "-m", "af_producer.structures", "--profile", profile, "--out", str(built), *workers,
                                                *(x for asset in wanted for x in ("--asset", asset))],
                                 ROOT / "producer", behind=True, timings=built / "timings-structures.json"),

@@ -17,7 +17,7 @@ import { courseId, COURSES } from './sim/courses.ts';
 import { autopilot } from './sim/driver.ts';
 import { clockOf, DT, IDLE, newRun, RATE, step, timeOf, type Keys, type Run } from './sim/rally.ts';
 import { SOFT } from './sim/solid.ts';
-import { stage as stageOf } from './sim/stage.ts';
+import { stage as stageOf, TAR } from './sim/stage.ts';
 import { Copy, Passed, rulesOf, Tape } from './sim/tape.ts';
 import { RallySound } from './sound.ts';
 import { middle, Speed } from './speed.ts';
@@ -31,7 +31,6 @@ const { clamp, lerp } = MathUtils, note = (text: string) => { get('note').textCo
 
 // ---- The run ----
 const ghosts = get<HTMLInputElement>('ghosts'), stage = stageOf(courseId(query.get('stage') ?? store.read('stage'))), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new RallyCamera(camera, stage.ground.height), sound = new RallySound(), held = new Held(), calls = new Calls(get('calls'), stage.notes), steps = new Steps(DT, 0.25);
-get('development').hidden = !openLand || !!stage.hills;
 type Phase = 'menu' | 'run' | 'paused' | 'done' | 'film';
 let phase: Phase = 'menu', run: Run = demo(), keys: Keys = IDLE, world: World | null = null, graphics: Graphics | null = null, best: Best | null = read(store.read(`best:${stage.id}`), stage.splits.length), failure = '', frames = 0, time = 0, still = debug && query.has('still'), auto = false, beside: { held: boolean } | null = null;
 /** The car as it was a step ago, so that pictures between two steps are smooth. */
@@ -47,6 +46,8 @@ function haunt() { ghost = null; if (!record || !ghosts.checked) return; const c
 function play() { if (phase !== 'done' || !tape.length) return; menuRun = run; film = { copy: new Copy(stage, tape), until: 0 }; run = film.copy.run; before = pose(run.car); phase = 'film'; placed = -1; chase.jump(); world?.clear(); steps.due = 0; get('menu').hidden = true; get('film').hidden = false; (document.activeElement as HTMLElement | null)?.blur(); }
 function stop() { if (!film || !menuRun) return; run = menuRun; before = pose(run.car); film = menuRun = null; get('film').hidden = true; world?.clear(); chase.jump(); menu('done'); get('again-film').focus(); }
 
+/** How little the tyres crunch: not on ice, and hardly on asphalt. */
+const tyres = ({ x, z }: Car) => (stage.paved && stage.road.locate(x, z).far < TAR ? 0.85 : stage.ice(x, z));
 /** Behind the menu the car drives by itself. */
 function demo(): Run { const r = newRun(stage); r.tick = 0; return r; }
 function begin() {
@@ -102,7 +103,7 @@ function choice(what: 'stage' | 'light', list: string, all: readonly (readonly [
 }
 choice('stage', 'stages', COURSES.map((c) => [c.id, c.name]), stage.id);
 choice('light', 'lights', [['day', 'Day'], ['evening', 'Evening'], ['dusk', 'Dusk'], ['night', 'Night']] satisfies [LightName, string][], light);
-get('about').textContent = `${((stage.finish - stage.start) / 1000).toFixed(1)} km. ${stage.about}`;
+get('about').textContent = `${((stage.finish - stage.start) / 1000).toFixed(1)} km. ${stage.about}${stage.credit && ` ${stage.credit}`}`;
 const volume = get<HTMLInputElement>('volume'), voice = get<HTMLInputElement>('voice'); volume.value = store.read('volume') ?? '70'; voice.checked = store.read('voice') !== 'off';
 const loud = () => { sound.level = Number(volume.value) / 100; store.write('volume', volume.value); }; volume.addEventListener('input', () => { sound.start(); loud(); }); loud();
 const aloud = () => { calls.aloud = voice.checked; store.write('voice', voice.checked ? 'on' : 'off'); if (!voice.checked) calls.quiet(); }; voice.addEventListener('change', aloud); aloud();
@@ -194,13 +195,13 @@ function frame(now: number) {
     if (film) { film.until ||= film.copy.ended || run.finish !== null ? time + 3 : 0; if (film.until && time > film.until) stop(); }
     if (phase === 'run') { show(); if (run.finish !== null && time > behind) { finished(); menu('done'); } }
   }
-  sound.update(run.car, film ? 0.7 : keys.gas, phase === 'run' || phase === 'film', stage.ice(run.car.x, run.car.z)); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
+  sound.update(run.car, film ? 0.7 : keys.gas, phase === 'run' || phase === 'film', tyres(run.car)); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
 }
 
 async function open() {
   const off = (part: string) => debug && query.get(part) === '0', g = graphics = await openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, { smooth: false, opened: (r) => openPicture(r, { parts: partsWithout(off), fine: debug && query.has('fine') }) });
   void g.lost.then((why) => lost(why)); g.faults((what) => { console.error(what); }); resize();
-  const w = await World.open(g.renderer, stage, camera, light, openLand, note); if (failure) return; world = w; draw(0, 1); note(''); showSpeed(); get<HTMLButtonElement>('measure').disabled = !device(); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start the stage';
+  const w = await World.open(g.renderer, stage, camera, light, openLand, note); if (failure) return; world = w; get('development').hidden = !w.landscape; draw(0, 1); note(''); showSpeed(); get<HTMLButtonElement>('measure').disabled = !device(); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start the stage';
 }
 open().catch((e: unknown) => { console.error(e); if (!failure) { failure = String(e); trouble('The stage could not be drawn.'); } });
 requestAnimationFrame(frame);

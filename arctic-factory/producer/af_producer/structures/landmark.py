@@ -10,9 +10,9 @@ from .kit import Part
 from .shapes import _spline, block
 from .landmark_green import beech, hedge, spruce, spruce_small
 
-BRICK, PLASTER, WHITE, FRAME = (.315, .315, .33), (.50, .50, .505), (.90, .905, .90), (.74, .75, .745)      # painted brick, the plastered foot, cladding, window frames
-JOINT, ROOF, STEEL, GREY = (.30, .31, .32), (.20, .205, .215), (.70, .72, .73), (.44, .465, .49)
-DARK, DAY, WARM, BLIND = (.050, .056, .064), (.075, .10, .13), (.50, .34, .20), (.60, .565, .50)
+BRICK, PLASTER, WHITE, FRAME = (.19, .195, .21), (.23, .235, .25), (.90, .905, .90), (.74, .75, .745)      # painted brick, the plastered foot, cladding, window frames
+JOINT, ROOF, STEEL, GREY = (.62, .63, .64), (.20, .205, .215), (.70, .72, .73), (.44, .465, .49)
+DARK, DAY, WARM, BLIND = (.050, .056, .064), (.075, .10, .13), (.50, .34, .20), (.69, .69, .66)
 FOOT = 1.02                                                       # where the plaster of the lower wall ends and the brick begins
 HALF, BACK, TERRACE, GABLE = 9.0, 8.0, 4.6, 10.0        # brick: half its length and depth, and its top; the white floor reaches out to GABLE
 NEAR, FAR, EAVE, RIDGE, HANG = -1.0, 8.2, 7.5, 9.9, 3.7   # the white floor: from NEAR to FAR along z, its heights, and how low its gable hangs
@@ -21,10 +21,29 @@ RUN = (FAR - NEAR) / 2
 LOW = -1.4                                              # how deep everything stands in the ground
 
 
-def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=True):
+def _vertical_blinds(k, u, y, w, h, panes, z):
+    """Neutral vertical interior louvers, set behind the aluminium mullions.
+    
+    Detailed slats are restricted to LOD0; distant windows use the matching tint.
+    """
+    for pane in range(panes):
+        width = w / panes
+        left = u - w / 2 + pane * width + .065
+        span = width - .13
+        count = max(1, int(round(span / .095)))
+        pitch = span / count
+        for i in range(count):
+            x = left + (i + .5) * pitch
+            tint = (.55, .57, .57) if (i + pane) % 3 == 0 else (.66, .68, .68)
+            k.box((x, y + h / 2, z + .009), (pitch * .82, h - .13, .012), "moulded", tint, .15, skip="-z")
+
+
+def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=True, vertical_blinds=False):
     """Aluminium window in the frame of a wall (u to the right, y up, +z outwards) over a hole of the same size. `blind`: panes covered by a shutter."""
     u0, u1, v0, v1 = u - w / 2, u + w / 2, y, y + h; z = -deep
-    behind = WARM if lit else DAY
+    behind = (.56, .58, .58) if vertical_blinds else tuple(a + (b - a) * lit for a, b in zip(DAY, WARM))
+    if vertical_blinds:
+        lit = 0.0
     if k.detail == 2:
         k.panel((u0, v0, .004), (u1, v0, .004), (u0, v1, .004), "glass", behind, lit); return
     for a, b, c in (((u0, v0, 0), (u0, v0, z), (u0, v1, 0)), ((u1, v0, z), (u1, v0, 0), (u1, v1, z)), ((u0, v1, z), (u1, v1, z), (u0, v1, 0)), ((u0, v0, 0), (u1, v0, 0), (u0, v0, z))):
@@ -39,11 +58,13 @@ def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=Tru
     for i in range(panes):
         if blind >> i & 1:
             a = u0 + w * i / panes; k.box((a + w / panes / 2, (v0 + v1) / 2, z + .035), (w / panes - .06, h - .1, .05), "moulded", BLIND, .25, skip="-z")
+    if vertical_blinds:
+        _vertical_blinds(k, u, y, w, h, panes, z)
     if sill:
         k.box((u, v0 - .035, .05), (w + .16, .07, .24), "concrete", (.72, .72, .70), .2); pillow(k, (u, v0, .07), (w + .05, .15), k.rand(key + "s", .04, .09), key)
 
 
-def _strips(k, lines, z=.003, wide=.016, tint=JOINT):
+def _strips(k, lines, z=.003, wide=.012, tint=JOINT):
     """Joints between cladding panels: thin dark lines from (u0, v0) to (u1, v1), upright or level."""
     for u0, v0, u1, v1 in lines:
         a, b = (wide / 2, 0) if u0 == u1 else (0, wide / 2); k.panel((u0 - a, v0 - b, z), (u1 + a, v0 - b, z), (u0 - a, v1 + b, z), "moulded", tint, .1)
@@ -72,35 +93,115 @@ def _solar(k):
                 k.box((0, .02, lower + .05), (long, .14, .12), "painted-steel", DARK, .1)       # gutter
             n, rows = 17, 3; w, h = (long - .5) / n, 1.68
             if k.detail:
-                with k.using(snow=.25):
+                with k.using(snow=.10):
                     k.panel((-long / 2 + .25, .075, .12 + rows * h), (long / 2 - .25, .075, .12 + rows * h), (-long / 2 + .25, .075, .12), "solar", (1, 1, 1), .1)
             else:
-                with k.using(snow=.22):
+                with k.using(snow=.08):
                     for r in range(rows):
                         for i in range(n):
                             c = (-long / 2 + .25 + w * (i + .5), .095, .12 + h * (r + .5)); tone = k.rand(f"cell{way}{r}{i}", .85, 1.15)
                             k.box(c, (w - .02, .035, h - .02), "solar", (tone, tone, tone), .1, skip="-y")
-            # What is left of the snow: it has slid off the glass and hangs on along the eaves and over the ridge.
+            # The reference roof is almost entirely photovoltaic glass. In the Arctic adaptation,
+            # keep the module field legible: residual snow collects near eaves and ridge only.
             m = ((84, 26), (26, 9), (9, 4))[k.detail]; X, Z = np.meshgrid(np.linspace(-long / 2, long / 2, m[0]), np.linspace(lower + .1, 0, m[1]))
             big, mid = noise(k, f"roof{way}", X / 3.3 + 50, Z / 2.6 + 50), noise(k, f"roofs{way}", X / .8 + 50, Z / .7 + 50)
-            line = .50 + .32 * (big - .5) * 2; much = np.maximum(smooth(line - .08, line + .14, Z / lower), smooth(.13 + .1 * mid, .03, Z / lower)) * (.10 + .15 * big + .07 * mid)
+            line = .87 + .08 * (big - .5) * 2; much = np.maximum(smooth(line - .035, line + .07, Z / lower), smooth(.055 + .035 * mid, .015, Z / lower)) * (.06 + .10 * big + .045 * mid)
             edge = np.minimum(np.minimum(X + long / 2, long / 2 - X), np.minimum(Z + 9, lower + .1 - Z)); much = much * np.sqrt(np.clip(edge / .25, 0, 1)) - .03
             base = np.stack([X, 0 * X + .07, Z], -1); cut(k, base + np.stack([0 * X, much + .03, 0 * X], -1), base, much)
             k.icicles((-long / 2, .0, lower + .1), (long / 2, .0, lower + .1), .55, f"ice{way}", .12, .5)
     k.cylinder((x0, RIDGE + .03, MID), (x1, RIDGE + .03, MID), .09, "painted-steel", ROOF, .1, (8, 5, 3)[k.detail])
 
 
-def _arch(k, u, y, r, tall, key):
-    """Round-headed window in a wall without a hole: frame, glass and glazing bars stand a little in front."""
-    n = (18, 8, 4)[k.detail]; t = np.linspace(0, np.pi, n + 1); head = lambda q, z: [(u + q * np.cos(a), y + tall + q * np.sin(a), z) for a in t]
-    k.poly([(u - r, y, .02), (u + r, y, .02), *head(r, .02)], "glass", WARM, .35)
-    if k.detail == 2:
+def _roof_trim(k):
+    """Dark flashing and rainwater goods seen in the office reference elevations.
+
+    Keep the gable face blank, and keep the street-side downpipe beyond the
+    window bands and arches. These are decorative, not structural geometry.
+    """
+    d = k.detail
+    x0, x1 = -HALF - .10, GABLE + .08
+    # Narrow horizontal fascia below the sloping roof and its existing gutter.
+    for z, sign in ((NEAR, -1), (FAR, 1)):
+        k.box(((x0 + x1) / 2, EAVE - .035, z + sign * .035),
+              (x1 - x0, .13, .11), "painted-steel", DARK, .08)
+    # The projecting gable has thin dark verge flashing along both slopes.
+    for z in (NEAR, FAR):
+        k.beam((GABLE + .035, EAVE + .025, z),
+               (GABLE + .035, RIDGE + .025, MID),
+               .075, .12, "painted-steel", DARK, .08, up=(1, 0, 0))
+    if d == 2:
         return
-    ring = lambda q, z: np.array([(u + q, y, z), *head(q, z), (u - q, y, z)])
-    k.grid(np.stack([ring(r + .11, 0), ring(r + .11, .07), ring(r - .02, .07), ring(r - .02, .02)])[::-1], "moulded", FRAME, .1)
-    if k.detail == 0:
-        k.box((u, y + (tall + r) / 2, .04), (.05, tall + r, .04), "moulded", FRAME, .1); k.box((u, y + tall, .04), (2 * r, .05, .04), "moulded", FRAME, .1)
-        k.box((u, y - .05, .07), (2 * r + .4, .1, .2), "concrete", (.7, .7, .68), .2); pillow(k, (u, y, .09), (2 * r + .2, .14), .07, key)
+    # Street-side downpipe: offset around the cladding at the storey break.
+    x = HALF - .32
+    z_top, z_low = FAR + .10, BACK + .11
+    path = [(x, EAVE + .035, FAR + .22),
+            (x, EAVE - .24, z_top),
+            (x, TERRACE + .08, z_top),
+            (x, TERRACE - .20, z_low),
+            (x, .10, z_low)]
+    k.pipe(path, .048, "moulded", DARK, .10, (10, 5)[d])
+    if d == 0:
+        for y, z, wall in ((6.9, z_top, FAR), (5.0, z_top, FAR),
+                           (3.8, z_low, BACK), (1.7, z_low, BACK)):
+            # Discrete brackets and pipe collars rather than a painted line.
+            k.box((x, y, (z + wall) / 2), (.075, .055, z - wall + .018),
+                  "painted-steel", DARK, .1)
+            k.cylinder((x, y - .018, z), (x, y + .018, z),
+                       .058, "painted-steel", DARK, .1, 10)
+
+
+ARCHES = ((3.3, 1.08, .8, .95), (6.9, 1.08, .8, .95))
+ARCH_TRIM = .11
+ARCH_DEPTH = .22
+
+
+def _arch_outline(u, y, radius, tall, n, z=0.0):
+    """CCW boundary, including the sill, jambs and semicircular head."""
+    head = [(u + radius * np.cos(a), y + tall + radius * np.sin(a), z)
+            for a in np.linspace(0, np.pi, n + 1)]
+    return [(u - radius, y, z), (u + radius, y, z), *head]
+
+
+def _arch(k, u, y, r, tall, key):
+    """Recessed glazing and a curved masonry reveal in the actual wall opening.
+
+    At LOD0/1 the brick wall omits a rectangular bounding opening. Restore only
+    the two masonry spandrels above the arch, then model the inward reveal.
+    LOD2 retains the inexpensive surface representation.
+    """
+    d = k.detail; n = (24, 12, 4)[d]; outer = r + ARCH_TRIM
+    depth = ARCH_DEPTH if d < 2 else -.004
+    tint = tuple(a + (b - a) * .08 for a, b in zip(DAY, WARM))
+    if d < 2:
+        outline = _arch_outline(u, y, outer, tall, n)
+        crown = y + tall + outer
+        # The curved top of the opening and the rectangular cutout have
+        # identical bounding edges; there is no coplanar brick behind the glass.
+        head = outline[2:][::-1]
+        for left, right in zip(head, head[1:]):
+            poly = [left, right]
+            if crown - right[1] > 1e-8:
+                poly.append((right[0], crown, 0))
+            if crown - left[1] > 1e-8:
+                poly.append((left[0], crown, 0))
+            k.poly(poly, "brick", BRICK, .2, along=(1, 0, 0))
+        for left, right in zip(outline, outline[1:] + outline[:1]):
+            k.panel(left, right, (left[0], left[1], -depth), "brick", BRICK, .2)
+    k.poly(_arch_outline(u, y, r, tall, n, -depth), "glass", tint, .08)
+    if d == 2:
+        return
+    # Match the curved perimeter at both depths, with a bright narrow frame
+    # projecting from the glass rather than a ring pasted onto the facade.
+    ring = lambda radius, z: np.array(_arch_outline(u, y, radius, tall, n, z))
+    k.grid(np.stack([ring(outer, 0), ring(outer, -.025),
+                     ring(r, -depth + .035), ring(r, -depth)])[::-1],
+           "moulded", FRAME, .1, close=True)
+    z = -depth + .035
+    k.box((u, y + (tall + r) / 2, z), (.05, tall + r, .045), "moulded", FRAME, .1)
+    k.box((u, y + tall, z), (2 * r, .05, .045), "moulded", FRAME, .1)
+    k.box((u, y - .025, -depth / 2 + .05), (2 * outer + .12, .05, depth + .14), "concrete", (.7, .7, .68), .2)
+    if d == 0:
+        pillow(k, (u, y, .09), (2 * r + .2, .14), .055, key)
 
 
 def _stairs(k, x, z, top, wide=1.15):
@@ -176,19 +277,41 @@ def _garage(k):
         cut(k, np.stack([X, base + lie + .004, Z], -1), np.stack([X, base, Z], -1), lie)
 
 
+CELLAR_WINDOWS = tuple((u, .2, 2.05, .56) for u in (-2.9, .9, 4.7))
+
+
+def office_drift_limit(x, z):
+    """Keep the low parking-side windows visible above a thin layer of snow.
+
+    Local coordinates: the parking facade faces -Z and window u is -X.
+    The limit is deliberately wider than the openings to preserve clearance
+    after sampling the drift grid; blend back into the natural snow bank.
+    """
+    cap = np.full(np.broadcast(x, z).shape, np.inf)
+    for u, y, w, _ in CELLAR_WINDOWS:
+        distance = np.maximum(np.abs(x + u) - w / 2 - 1.15,
+                              np.maximum(-BACK - 1.75 - z, z + BACK - .8))
+        local = np.where(distance >= 1.0, np.inf,
+                         (y - .12) + .95 * smooth(0, 1.0, distance))
+        cap = np.minimum(cap, local)
+    return cap
+
+
 def office(k):
     """Two storeys: dark brick below with a terrace on top, and a white house under solar modules that juts out over it."""
     d = k.detail
     side = {"F": ((0, 0, -BACK), 180), "B": ((0, 0, BACK), 0), "R": ((HALF, 0, 0), 90), "L": ((-HALF, 0, 0), -90)}     # u is -x, x, -z and z
     hole = lambda half, u, y, w, h: (half + u - w / 2, y - CELLAR, half + u + w / 2, y + h - CELLAR)
-    def brick(name, half, windows=()):
-        # Only the nearest level has real holes; farther away the panes lie on the wall.
-        holes = [hole(half, *x[:4]) for x in windows] if d < 2 else []
-        foot = FOOT - CELLAR; k.panel((-half, CELLAR, 0), (half, CELLAR, 0), (-half, FOOT, 0), "concrete", PLASTER, .35, [h for h in holes if h[3] < foot])
+    def brick(name, half, windows=(), arches=()):
+        # LOD0/1 use true openings. Arches restore their curved spandrels separately.
+        arch_bounds = [(u, y, 2 * (r + ARCH_TRIM), tall + r + ARCH_TRIM)
+                       for u, y, r, tall in arches]
+        holes = [hole(half, *x[:4]) for x in (*windows, *arch_bounds)] if d < 2 else []
+        foot = FOOT - CELLAR; k.panel((-half, CELLAR, 0), (half, CELLAR, 0), (-half, FOOT, 0), "moulded", PLASTER, .16, [h for h in holes if h[3] < foot])
         k.panel((-half, FOOT, 0), (half, FOOT, 0), (-half, TERRACE, 0), "brick", BRICK, .2, [(a, b - foot, c, e - foot) for a, b, c, e in holes if e > foot])
         if d == 2:
             return
-        k.box((0, FOOT, .02), (2 * half, .05, .045), "concrete", PLASTER, .3, skip="-z")           # the ledge where the plaster ends
+        k.box((0, FOOT, .02), (2 * half, .05, .045), "moulded", PLASTER, .16, skip="-z")           # the ledge where the plaster ends
         # Courses that stand out of the wall: one under the terrace, and bricks on end over each window.
         k.box((0, TERRACE - .28, .016), (2 * half, .11, .036), "brick", BRICK, .2, skip="-z")
         for u, y, w, h in (x[:4] for x in windows if x[1] > FOOT):
@@ -199,11 +322,11 @@ def office(k):
         for u, y, w, h in (x[:4] for x in windows if x[1] < FOOT):
             hold = np.minimum(hold, 3 * np.maximum(np.abs(U - u) - w / 2 - .05, np.maximum(y - .04 - Y, Y - y - h - .04)))
         cut(k, np.stack([U, Y, .010 + .05 * np.clip(hold, 0, .5) ** .7], -1), np.stack([U, Y, 0 * U - .004], -1), hold)
-    front = [(-6.7, 2.3, 1.75, 1.35), (-2.9, 2.3, 1.75, 1.35), (.9, 2.3, 1.75, 1.35), (4.7, 2.3, 1.75, 1.35)]; cellar = [(u, .2, 2.05, .56) for u in (-2.9, .9, 4.7)]
+    front = [(-6.7, 2.3, 1.75, 1.35), (-2.9, 2.3, 1.75, 1.35), (.9, 2.3, 1.75, 1.35), (4.7, 2.3, 1.75, 1.35)]; cellar = CELLAR_WINDOWS
     with k.at(*side["F"]):
-        brick("F", HALF, front + cellar)
+        brick("F", HALF, (*front, *cellar))
         for i, (u, y, w, h) in enumerate(front):
-            _window(k, u, y, w, h, 2, .3 if i == 1 else 0, 1 if i % 2 else 2, f"f{i}")
+            _window(k, u, y, w, h, 2, .3 if i == 1 else 0, (1, 1, 2, 1)[i], f"f{i}")
         for i, (u, y, w, h) in enumerate(cellar):
             _window(k, u, y, w, h, 2, .3 if i == 1 else 0, 0, f"c{i}")
     with k.at(*side["R"]):
@@ -215,16 +338,16 @@ def office(k):
                 k.cylinder((u, CELLAR, .28), (u, top, .28), .145, "painted-steel", GREY, .2, (14, 6)[d]); pillow(k, (u, top, .28), (.25, .25), .12, f"air{u}")
     _garage(k)
     with k.at(*side["B"]):
-        brick("B", HALF)
-        for i, u in enumerate((3.3, 6.9)):
-            _arch(k, u, 1.0, .8, .95, f"arch{i}")
+        brick("B", HALF, arches=ARCHES)
+        for i, arch in enumerate(ARCHES):
+            _arch(k, *arch, f"arch{i}")
     with k.at(*side["L"]):
         brick("L", BACK, [(3.0, 2.3, 1.6, 1.3)]); _window(k, 3.0, 2.3, 1.6, 1.3, 2, 0, 1, "left")
 
     # ---- terrace ----
     k.panel((-HALF, TERRACE, NEAR), (HALF, TERRACE, NEAR), (-HALF, TERRACE, -BACK), "concrete", (.7, .7, .7), .2)
     for c, s in (((0, TERRACE + .06, -BACK), (2 * HALF + .16, .16, .24)), ((HALF, TERRACE + .06, (NEAR - BACK) / 2), (.24, .16, NEAR + BACK)), ((-HALF, TERRACE + .06, (NEAR - BACK) / 2), (.24, .16, NEAR + BACK))):
-        k.box(c, s, "painted-steel", (.60, .63, .66), .1)
+        k.box(c, s, "painted-steel", (.36, .38, .40), .1)
     if d < 2:
         path = [(HALF, TERRACE + .14, NEAR - .1), (HALF, TERRACE + .14, -BACK), (-HALF, TERRACE + .14, -BACK)]
         k.rail(path, 1.1, 1.75, "metal", STEEL, .15, 6, .02)
@@ -264,7 +387,7 @@ def office(k):
         bands = [(4.7, 5.0, 5.6, 1.35, 4, 0), (-4.6, 5.0, 5.2, 1.35, 4, .3)]
         k.panel((-wide / 2, TERRACE, 0), (wide / 2, TERRACE, 0), (-wide / 2, EAVE + .1, 0), "moulded", WHITE, .12, [(wide / 2 + u - w / 2, v - TERRACE, wide / 2 + u + w / 2, v + h - TERRACE) for u, v, w, h, *_ in bands] if d < 2 else [])
         for i, (u, v, w, h, n, lit) in enumerate(bands):
-            _window(k, u, v, w, h, n, lit, 0, f"b{i}")
+            _window(k, u, v, w, h, n, lit, 0, f"b{i}", vertical_blinds=True)
         if d < 2:
             _strips(k, [(u, TERRACE, u, EAVE) for u in (-8.2, -1.3, .9, 8.3)])
         k.panel((HALF - centre, HANG, 0), (wide / 2, HANG, 0), (HALF - centre, TERRACE, 0), "moulded", WHITE, .12)
@@ -276,23 +399,30 @@ def office(k):
     with k.at((-HALF, 0, MID), yaw=-90):
         k.poly([(-RUN, TERRACE, 0), (RUN, TERRACE, 0), (RUN, EAVE, 0), (0, RIDGE, 0), (-RUN, EAVE, 0)], "moulded", WHITE, .12)
     _solar(k)
+    _roof_trim(k)
 
     # ---- entrance block on the street side ----
-    x0, x1, z0, z1, top, black = -11.0, 1.0, BACK, 13.0, 4.1, (.085, .09, .10)
+    x0, x1, z0, z1, top, black = -11.0, 1.0, BACK, 13.0, 4.1, (.12, .125, .135)
     with k.at(((x0 + x1) / 2, 0, z1)):
-        k.panel((x0 / 2 - x1 / 2, CELLAR, 0), (x1 / 2 - x0 / 2, CELLAR, 0), (x0 / 2 - x1 / 2, top, 0), "moulded", black, .1, [(7.6, .1 - CELLAR, 11.4, 2.5 - CELLAR)] if d < 2 else []); _window(k, 3.5, .1, 3.8, 2.4, 3, .6, 0, "hall", .35, False)
+        k.panel((x0 / 2 - x1 / 2, CELLAR, 0), (x1 / 2 - x0 / 2, CELLAR, 0), (x0 / 2 - x1 / 2, top, 0), "moulded", black, .1, [(7.6, .1 - CELLAR, 11.4, 2.5 - CELLAR)] if d < 2 else []); _window(k, 3.5, .1, 3.8, 2.4, 3, .16, 0, "hall", .35, False)
+        # Circular glazing motif on the street entrance, visible in the April 2026 reference.
+        # It is decorative, confined to the existing opening and independent of collision.
+        if d < 2:
+            angles = np.linspace(0, 2 * np.pi, (40, 16)[d], endpoint=False)
+            k.pipe([(3.5 + .83 * np.cos(a), 1.30 + .83 * np.sin(a), -.285) for a in angles],
+                   .032, "moulded", FRAME, .1, (6, 4)[d], caps=False, closed=True)
     with k.at((x1, 0, (z0 + z1) / 2), yaw=90):
-        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1, [(.5, .1 - CELLAR, 4.3, 2.5 - CELLAR)] if d < 2 else []); _window(k, -.1, .1, 3.8, 2.4, 4, .8, 0, "door", .35, False)
+        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1, [(.5, .1 - CELLAR, 4.3, 2.5 - CELLAR)] if d < 2 else []); _window(k, -.1, .1, 3.8, 2.4, 4, .16, 0, "door", .35, False)
     with k.at((x0, 0, (z0 + z1) / 2), yaw=-90):
         k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1)
     k.panel((x0, CELLAR, z0), (-HALF, CELLAR, z0), (x0, top, z0), "moulded", black, .1); k.panel((-HALF, CELLAR, z0), (x0, CELLAR, z0), (-HALF, top, z0), "moulded", black, .1)
     k.panel((x0, top, z1), (x1, top, z1), (x0, top, z0), "roofing", (.6, .6, .6), .2); k.box(((x0 + x1) / 2, top + .05, z1), (x1 - x0 + .1, .14, .14), "painted-steel", DARK, .1); k.box((x1, top + .05, (z0 + z1) / 2), (.14, .14, z1 - z0), "painted-steel", DARK, .1)
     pillow(k, ((x0 + x1) / 2, top, (z0 + z1) / 2 + .1), (x1 - x0 - .2, z1 - z0 - .3), .42, "hallroof")
-    drifts(k, [(-HALF, -BACK, HALF, BACK), (x0, z0, x1, z1)], (.5, .86), .62, 1.5, [([(x1 + .2, 10.4), (x1 + 5, 10.4)], 1.5), ([(-7.4, -BACK - .7), (4.6, -BACK - .7)], .75)], holes=lambda x, z: dug(x, z) - .3)
+    drifts(k, [(-HALF, -BACK, HALF, BACK), (x0, z0, x1, z1)], (.5, .86), .62, 1.5, [([(x1 + .2, 10.4), (x1 + 5, 10.4)], 1.5), ([(-7.4, -BACK - .7), (4.6, -BACK - .7)], .75)], holes=lambda x, z: dug(x, z) - .3, height_limit=office_drift_limit)
 
 
 # ---- the chargers --------------------------------------------------------------------------------------------------------
-POST, CAP, H = (.085, .092, .10), (.36, .38, .40), 1.42
+POST, CAP, H = (.18, .195, .21), (.44, .46, .48), 1.42
 
 
 def _ring(k, lit, y, size=.15):

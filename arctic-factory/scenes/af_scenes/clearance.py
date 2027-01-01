@@ -11,7 +11,7 @@ import numpy as np
 from af_contracts import canonical, paths
 from af_contracts.errors import ContractError
 
-from .compose import PLATFORMS, RIDGES, ROOT, SEAICE, SHIPS, STRUCTURES, TERRAIN, YARD, centreline
+from .compose import PLATFORMS, RIDGES, ROOT, SEAICE, SHIPS, STRUCTURES, TERRAIN, GROUNDS, centreline
 
 sys.path.insert(0, str(ROOT / "producer"))
 from af_producer.glb import read_glb  # noqa: E402
@@ -209,6 +209,10 @@ def _unsupported(item: dict[str, Any], terrain: Surface, fills: Surface | None, 
     """
     terrain, fills = (surface and surface.around(item["world"]) for surface in (terrain, fills))
     local, world, snow, level = item["local"], item["world"], item["snow"], item["matrix"][1, 3]
+    if item["part"].startswith("road_"):  # asphalt that follows its bed: just above it, with an edge that goes down into it
+        above = np.array([p[1] - terrain.top(p[0], p[2]) for p in world])
+        problems = [f"{item['id']}: hangs {above.max():.2f} m above the ground"] if above.max() > BURIED else []
+        return problems + ([f"{item['id']}: the ground rises {-above.min():.2f} m above its edge"] if above.min() < -BURIED else [])
     if item["part"].startswith("ground_"):  # an open sheet: its whole rim must be under the terrain
         half = np.abs(local[:, [0, 2]]).max(0)
         feet, support, tolerance = world[(np.abs(local[:, [0, 2]]) > half - 0.01).any(1)], [terrain], 0.0
@@ -249,7 +253,7 @@ def _in_channel(item: dict[str, Any], table: list[list[float]], half: float) -> 
 def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) -> dict[str, Any]:
     """Raise ContractError listing every violation, or return the measured clearances."""
     surfaces, problems, report = scene_surfaces(scene, built), [], {"cameras": {}}
-    terrain = surfaces[next(asset_id for asset_id in (TERRAIN, YARD) if asset_id in surfaces)]
+    terrain = surfaces[next(asset_id for asset_id in (TERRAIN, *GROUNDS) if asset_id in surfaces)]
     for camera in scene["cameras"]:
         p = np.array(camera["position"], np.float64)
         ground = max(surface.top(p[0], p[2]) for surface in surfaces.values())

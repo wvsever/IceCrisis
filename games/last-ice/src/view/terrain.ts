@@ -113,7 +113,7 @@ export function surface(mass: Mass, look: SurfaceLook): BufferGeometry[] {
     // Metres down from the edge of the ledge above, for the lip of snow that hangs over it.
     let below = floor ? 0 : 9; if (wall && !floor) for (const s of [0.1, 0.25, 0.45, 0.75, 1.1]) if (!inside(x - ox * 0.3, y + s, z - oz * 0.3)) { below = s; break; }
     // Broken off in steps, with clefts from top to bottom.
-    const reach = look.deep?.([x, y, z]) ?? 0, steps = reach > 0 ? noise(x * 0.23 + 5, y * 0.17, z * 0.23) : 0, block = (Math.floor(steps * 5) + Math.min(1, ((steps * 5) % 1) * 4)) / 5.5, cleft = reach > 0 ? Math.max(0, noise(x * 0.31 + 50, y * 0.03, z * 0.31 + 9) - 0.6) * 2.4 : 0;
+    const reach = look.deep?.([x, y, z]) ?? 0, steps = reach > 0 ? noise(x * 0.23 + 5, y * 0.17, z * 0.23) : 0, block = (Math.floor(steps * 5) + Math.min(1, ((steps * 5) % 1) * 4)) / 5.5, cleft = reach > 0 ? Math.max(0, noise(x * 0.31 + 50, y * 0.03, z * 0.31 + 9) - 0.56) * 3.6 : 0;
     const far = reach, wear = look.wear ?? 0.75; let depth = soft ? wear * (n * 0.7 + facet(ox ? z + ox * 40 : x + oz * 70, y) * 0.5) : wear * n;
     if (floor && !sunk) depth = soft ? Math.max(0, noise(x * 2.3 + 11, y, z * 2.3) - 0.5) * 0.36 + Math.max(0, noise(x * 0.7 + 5, y, z * 0.7) - 0.3) * 0.26 : 0.14 * n;
     if (far > 0 && !(floor && !sunk)) depth = Math.max(0, far * (block * 0.62 + n * 0.3 + cleft - 0.08)) + 0.1;

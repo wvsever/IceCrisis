@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-KARTVERKET-STORSEISUNDET-001",
+  "title": "Line of the Storseisundet bridge from Kartverket's surface model",
+  "sourceType": "external-dataset",
+  "provider": "Kartverket",
+  "product": "National surface model with a grid of 1 m (dom1), read point by point through the open height service",
+  "edition": "As served on 1 January 2027",
+  "itemId": "dom1",
+  "url": "https://ws.geonorge.no/hoydedata/v1/datakilder/dom1/punkt",
+  "retrievedOn": "2027-01-01",
+  "artisticSource": false,
+  "geographicClaim": true,
+  "spatial": {
+    "crs": "EPSG:25832",
+    "extent": [
+      416538,
+      6988500,
+      416848,
+      6988592
+    ],
+    "verticalReference": "NN2000",
+    "resolutionMetres": 1,
+    "nodata": "null in the answer of the service"
+  },
+  "bytes": 772,
+  "sha256": "dfbef1b98ce7506d8c2fd0f41ba52c2136eb3cff6091b45eaa7c1b7d58fd093a",
+  "licence": {
+    "name": "CC BY",
+    "version": "4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Height data: © Kartverket, CC BY 4.0. Changed: smoothed, turned and reduced to 14 stations.",
+    "modification": "permitted",
+    "redistribution": "permitted",
+    "obligations": [
+      "Name Kartverket and the licence, and say that the data was changed."
+    ]
+  },
+  "accessRequirements": "None. Open service without an account. The build reads the 14 stations in sources/measured/storseisundet-deck.json, which bytes and sha256 describe, and needs no network.",
+  "transformations": [
+    {
+      "tool": "One-off script, not in the repository",
+      "version": "1",
+      "description": "Cross-sections of 25 points, 1 m apart, every 8 m along the deck in both directions from its crest; the median of the band at deck height gave place and height. Smoothed over five sections, read off every 19.9 m, and turned so that the chord between the ends lies along X."
+    }
+  ],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "Norwegian roads workstream agent, not an owner decision",
+    "decidedOn": "2027-01-01",
+    "rationale": "The national register data.norge.no lists the 1 m height data of Kartverket as CC BY 4.0. Covers isolated DEV and TST work only. Check the licence of dom1 at Kartverket again before a release."
+  },
+  "limitations": [
+    "Only the line of the deck is measured. Girder, piers, railings and lines on the road are estimates from photographs and published figures (260 m long, 130 m main span).",
+    "The height is that of the surface, which may include a car or a railing; it is good to a few decimetres."
+  ]
+}

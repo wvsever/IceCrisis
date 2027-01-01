@@ -1,0 +1,80 @@
+{
+ "title": "Deck of the Storseisundet bridge, read from Kartverket's surface model",
+ "columns": [
+  "metres along the chord between the ends",
+  "height in metres, NN2000",
+  "metres to the left of the chord, seen from its first end"
+ ],
+ "stations": [
+  [
+   -129.1,
+   20.8,
+   0.0
+  ],
+  [
+   -109.4,
+   22.37,
+   -3.3
+  ],
+  [
+   -89.6,
+   23.96,
+   -5.8
+  ],
+  [
+   -69.7,
+   25.55,
+   -7.5
+  ],
+  [
+   -49.9,
+   27.0,
+   -9.3
+  ],
+  [
+   -30.0,
+   28.03,
+   -10.1
+  ],
+  [
+   -10.1,
+   28.54,
+   -10.4
+  ],
+  [
+   9.9,
+   28.57,
+   -10.7
+  ],
+  [
+   29.8,
+   28.09,
+   -10.5
+  ],
+  [
+   49.8,
+   27.08,
+   -9.4
+  ],
+  [
+   69.6,
+   25.71,
+   -7.7
+  ],
+  [
+   89.5,
+   24.11,
+   -5.7
+  ],
+  [
+   109.4,
+   22.4,
+   -3.1
+  ],
+  [
+   129.1,
+   20.67,
+   0.0
+  ]
+ ]
+}

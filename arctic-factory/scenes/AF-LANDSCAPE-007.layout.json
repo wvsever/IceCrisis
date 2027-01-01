@@ -1,0 +1,499 @@
+{
+  "schemaVersion": 1,
+  "kind": "scene-layout",
+  "sceneId": "AF-LANDSCAPE-007",
+  "title": "The Atlantic road near Storseisundet",
+  "origin": "Near the middle of 3.2 km of the Atlantic road, which runs towards -Z; +X is right, sea level is Y = 0. The frame is given in sources/measured/atlantic-road.json.",
+  "extent": {
+    "min": [
+      -500,
+      -40,
+      -1900
+    ],
+    "max": [
+      500,
+      200,
+      1900
+    ]
+  },
+  "lodPolicies": [
+    {
+      "id": "landform",
+      "maxErrorPixels": 2.5,
+      "referenceHeightPixels": 1080,
+      "referenceVerticalFovDegrees": 50,
+      "minSwitchDistancesMetres": [
+        300,
+        900
+      ]
+    },
+    {
+      "id": "structure",
+      "maxErrorPixels": 3,
+      "referenceHeightPixels": 1080,
+      "referenceVerticalFovDegrees": 50,
+      "minSwitchDistancesMetres": [
+        60,
+        250
+      ]
+    }
+  ],
+  "tileSets": [
+    {
+      "assetId": "AF-TERRAIN-003",
+      "idPrefix": "skerries",
+      "lodPolicy": "landform"
+    }
+  ],
+  "structures": {
+    "lodPolicy": "structure",
+    "maxGroundRangeMetres": 1,
+    "placements": [
+      {
+        "id": "bridge-hulvagen-west",
+        "assetId": "AF-ROAD-001",
+        "part": "bridge_atlantic_hulvagen_west",
+        "x": 80.441,
+        "y": 0,
+        "z": 800.701,
+        "yawDegrees": 109.1234
+      },
+      {
+        "id": "bridge-hulvagen-east",
+        "assetId": "AF-ROAD-001",
+        "part": "bridge_atlantic_hulvagen_east",
+        "x": 27.323,
+        "y": 0,
+        "z": 633.886,
+        "yawDegrees": 101.5081
+      },
+      {
+        "id": "bridge-storseisundet",
+        "assetId": "AF-ROAD-001",
+        "part": "bridge_atlantic_storseisundet",
+        "x": 105.967,
+        "y": 0,
+        "z": 168.082,
+        "yawDegrees": 93.3965
+      },
+      {
+        "id": "bridge-east",
+        "assetId": "AF-ROAD-001",
+        "part": "bridge_atlantic_east",
+        "x": 99.051,
+        "y": 0,
+        "z": -1377.772,
+        "yawDegrees": 36.907
+      },
+      {
+        "id": "road-01",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_01",
+        "x": 181.449,
+        "y": 5.182,
+        "z": 1386.717,
+        "yawDegrees": 109.0868
+      },
+      {
+        "id": "road-02",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_02",
+        "x": 132.242,
+        "y": 3.922,
+        "z": 1251.714,
+        "yawDegrees": 110.9694
+      },
+      {
+        "id": "road-03",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_03",
+        "x": 103.767,
+        "y": 3.767,
+        "z": 1113.464,
+        "yawDegrees": 92.2648
+      },
+      {
+        "id": "road-04",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_04",
+        "x": 107.831,
+        "y": 5.189,
+        "z": 970.851,
+        "yawDegrees": 84.4856
+      },
+      {
+        "id": "road-05",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_05",
+        "x": 41.318,
+        "y": 7.328,
+        "z": 690.334,
+        "yawDegrees": 112.824
+      },
+      {
+        "id": "road-06",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_06",
+        "x": 43.341,
+        "y": 7.027,
+        "z": 517.382,
+        "yawDegrees": 70.6287
+      },
+      {
+        "id": "road-07",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_07",
+        "x": 91.128,
+        "y": 8.894,
+        "z": 372.501,
+        "yawDegrees": 72.8504
+      },
+      {
+        "id": "road-08",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_08",
+        "x": 83.78,
+        "y": 10.517,
+        "z": -34.367,
+        "yawDegrees": 101.4173
+      },
+      {
+        "id": "road-09",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_09",
+        "x": 75.206,
+        "y": 5.654,
+        "z": -178.25,
+        "yawDegrees": 85.4037
+      },
+      {
+        "id": "road-10",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_10",
+        "x": 81.714,
+        "y": 5.653,
+        "z": -323.487,
+        "yawDegrees": 89.4675
+      },
+      {
+        "id": "road-11",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_11",
+        "x": 62.901,
+        "y": 6.162,
+        "z": -466.106,
+        "yawDegrees": 105.5721
+      },
+      {
+        "id": "road-12",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_12",
+        "x": 8.691,
+        "y": 4.18,
+        "z": -600.209,
+        "yawDegrees": 118.4163
+      },
+      {
+        "id": "road-13",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_13",
+        "x": -51.226,
+        "y": 4.234,
+        "z": -732.805,
+        "yawDegrees": 110.2157
+      },
+      {
+        "id": "road-14",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_14",
+        "x": -118.511,
+        "y": 7.995,
+        "z": -860.674,
+        "yawDegrees": 125.2986
+      },
+      {
+        "id": "road-15",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_15",
+        "x": -182.911,
+        "y": 5.13,
+        "z": -987.916,
+        "yawDegrees": 108.2161
+      },
+      {
+        "id": "road-16",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_16",
+        "x": -179.243,
+        "y": 3.345,
+        "z": -1122.392,
+        "yawDegrees": 68.7148
+      },
+      {
+        "id": "road-17",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_17",
+        "x": -95.877,
+        "y": 3.01,
+        "z": -1233.489,
+        "yawDegrees": 37.7375
+      },
+      {
+        "id": "road-18",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_18",
+        "x": 20.689,
+        "y": 3.064,
+        "z": -1320.634,
+        "yawDegrees": 35.8319
+      },
+      {
+        "id": "road-19",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_19",
+        "x": 160.808,
+        "y": 3.95,
+        "z": -1422.89,
+        "yawDegrees": 35.8052
+      }
+    ]
+  },
+  "cameras": [
+    {
+      "id": "bridge-side",
+      "purpose": "The high bridge from the water",
+      "position": [
+        -56.1,
+        3.7,
+        224.1
+      ],
+      "target": [
+        116.8,
+        20.6,
+        161.5
+      ],
+      "verticalFovDegrees": 50,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "bridge-approach",
+      "purpose": "The road up to the high bridge, as a driver sees it",
+      "position": [
+        100.5,
+        15.3,
+        384.9
+      ],
+      "target": [
+        118.8,
+        26.7,
+        226.4
+      ],
+      "verticalFovDegrees": 45,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "bridge-crest",
+      "purpose": "From the crest down to the far skerries",
+      "position": [
+        117.1,
+        30.6,
+        166.5
+      ],
+      "target": [
+        71.9,
+        10.3,
+        -78.8
+      ],
+      "verticalFovDegrees": 55,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "low-bridges",
+      "purpose": "Both low bridges from the shore",
+      "position": [
+        47.5,
+        13.4,
+        921.8
+      ],
+      "target": [
+        56.5,
+        5.4,
+        726.8
+      ],
+      "verticalFovDegrees": 50,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "overview",
+      "purpose": "The whole stretch from the air",
+      "position": [
+        -224.3,
+        157.4,
+        910.9
+      ],
+      "target": [
+        94.4,
+        19.7,
+        18.4
+      ],
+      "verticalFovDegrees": 45,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "east",
+      "purpose": "The last bend and its bridge",
+      "position": [
+        -51.8,
+        25.0,
+        -1217.8
+      ],
+      "target": [
+        98.5,
+        8.9,
+        -1376.9
+      ],
+      "verticalFovDegrees": 50,
+      "near": 0.2,
+      "far": 14000
+    }
+  ],
+  "lighting": {
+    "assetId": "AF-LIGHT-001",
+    "profiles": [
+      {
+        "id": "neutral-overcast",
+        "sunAzimuthDegrees": 50,
+        "sunElevationDegrees": 32,
+        "sunColour": [
+          1,
+          0.98,
+          0.95
+        ],
+        "sunIlluminanceLux": 12000,
+        "sky": {
+          "recipe": "overcast",
+          "parameters": {
+            "zenithScale": 1.15,
+            "horizonScale": 0.9,
+            "cloudCover": 0.7,
+            "cloudLuminance": 4300
+          }
+        },
+        "haze": {
+          "colour": [
+            0.94,
+            0.97,
+            1
+          ],
+          "densityPerMetre": 4e-05,
+          "heightFalloffMetres": 900
+        },
+        "weather": "overcast",
+        "exposureEv100": 12.4
+      },
+      {
+        "id": "clear-daylight",
+        "sunAzimuthDegrees": 40,
+        "sunElevationDegrees": 28,
+        "sunColour": [
+          1,
+          0.94,
+          0.86
+        ],
+        "sunIlluminanceLux": 82000,
+        "sky": {
+          "recipe": "clear",
+          "parameters": {}
+        },
+        "haze": {
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "densityPerMetre": 4e-05,
+          "heightFalloffMetres": 1100
+        },
+        "weather": "clear",
+        "exposureEv100": 13.7
+      },
+      {
+        "id": "golden-hour",
+        "sunAzimuthDegrees": 302,
+        "sunElevationDegrees": 9,
+        "sunColour": [
+          1,
+          0.63,
+          0.34
+        ],
+        "sunIlluminanceLux": 26000,
+        "sky": {
+          "recipe": "golden-hour",
+          "parameters": {}
+        },
+        "haze": {
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "densityPerMetre": 3.2e-05,
+          "heightFalloffMetres": 900
+        },
+        "weather": "clear",
+        "exposureEv100": 11.7
+      },
+      {
+        "id": "afternoon-daylight",
+        "sunAzimuthDegrees": 302,
+        "sunElevationDegrees": 30,
+        "sunColour": [
+          1,
+          0.94,
+          0.86
+        ],
+        "sunIlluminanceLux": 82000,
+        "sky": {
+          "recipe": "clear",
+          "parameters": {}
+        },
+        "haze": {
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "densityPerMetre": 4e-05,
+          "heightFalloffMetres": 1100
+        },
+        "weather": "clear",
+        "exposureEv100": 13.7
+      }
+    ]
+  },
+  "clearanceAnchors": [
+    {
+      "id": "high-bridge",
+      "terrainAnchor": "bridge-storseisundet",
+      "radiusMetres": 20
+    }
+  ],
+  "adapters": [
+    {
+      "game": "bear-left-rally",
+      "status": "untested"
+    }
+  ],
+  "limitations": [
+    "Ground, road and bridges are real places from height data of Kartverket, CC BY 4.0, changed; everything finer, and the snow, is invented.",
+    "The skerries are open at the outer edges; the mountains of the mainland are not there.",
+    "The asphalt is bare all the way.",
+    "Collision belongs to the games.",
+    "Lighting has only been reviewed on a software renderer."
+  ]
+}
