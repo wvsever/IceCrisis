@@ -237,7 +237,8 @@ class Library:
         cleft = n.math("SUBTRACT", 1.0, open_, clamp=True)
         vein = n.math("ABSOLUTE", n.add(n.noise(22, 4, stretch=(0.06, 0.06, 1)), -0.5))
         veins = n.mul(n.ramp(vein, 0.03, 0.0), n.ramp(n.noise(40), 0.4, 0.6))
-        metres = n.add(n.mul(n.math("POWER", path, 2.0), 9.0), n.add(n.mul(cleft, 6.0), n.mul(veins, 7.0)))
+        metres = n.add(n.mul(n.math("POWER", path, 2.0), 4.5), n.add(n.mul(cleft, 1.2), n.mul(veins, 6.0)))
+        # Less than the viewer uses: here light really bounces between the walls of a cleft and gathers colour there.
         clean = n.tint(self.tiled(n, "af-glacial-ice", "baseColor"), absorbed(n, metres, (0.142, 0.052, 0.0026)))
         debris = n.mul(n.ramp(path, 0.33, 0.09), n.ramp(n.add(n.noise(13, 5, 0.65), n.mul(path, -0.6)), 0.34, 0.46))
         ice = n.mix(debris, clean, rgba((0.15, 0.145, 0.135)))
