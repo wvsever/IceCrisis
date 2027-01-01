@@ -12,7 +12,7 @@ import { SnowGround } from '../../../../arctic-engine/land/snow-ground.ts';
 import { snowfieldOf } from '../../../../arctic-engine/land/snow-wind.ts';
 import { StableSunShadow } from '../../../../arctic-engine/light/stable-sun-shadow.ts';
 import { shownOf } from '../../../../arctic-engine/picture/film.ts';
-import { drawScene } from '../../../../arctic-engine/picture/picture.ts';
+import { drawScene, pictureOf } from '../../../../arctic-engine/picture/picture.ts';
 import { aheadOf, RALLY_CAR, speedOf, type Car } from '../../../../arctic-engine/sim/car.ts';
 import { SkyAround } from '../../../../arctic-engine/sky/around.ts';
 import { NOW, useLight } from '../../../../arctic-engine/sky/light.ts';
@@ -68,7 +68,7 @@ export class World {
     const flat = Math.min(NEAR, NEAR * light.sun.y + 13); Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: flat, bottom: -flat, near: 1, far: 260 }); sun.shadow.camera.layers.enable(SHADE); /* With a layer of its own it does not take over those of the eye, and so it sees the plain shape of the car. */ scene.add(sun, sun.target, this.fill);
     note('Ploughing the road…'); await breathe(); const land = landOf(stage, !!openLand || islands, !!openLand && islands); void land.ground.grid; await breathe();
     const where = { still: light.sun, now: NOW.sun }; this.ground = new SnowGround(land, where); scene.add(this.ground.root); await breathe();
-    this.powder = new Powder(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never })); scene.add(this.powder.root); this.beside = new Roadside(stage); this.ghost.clear = 0; scene.add(this.beside.root, this.car.root, this.ghost.root); seeFar(camera);
+    const over = pictureOf(renderer); this.powder = new Powder(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never }), over?.over ? (ahead) => over.reveals(ahead) : null); scene.add(this.powder.root); this.beside = new Roadside(stage); this.ghost.clear = 0; scene.add(this.beside.root, this.car.root, this.ghost.root); seeFar(camera);
     if (openLand) {
       note(islands ? 'Loading the islands…' : 'Loading the fjord…'); const { road, ground } = stage, eyes = Array.from({ length: 24 }, (_, n) => { const p = road.pointAt((n / 23) * road.length); return [p.x, ground.height(p.x, p.z) + 2, p.z] as const; });
       // The sea is frozen, so loose floes have no place; icebergs are frozen in, but not on the stage.
@@ -118,5 +118,5 @@ export class World {
   }
   /** How much the lamps are needed. */ get dark() { return this.lamps; }
   /** `shown` false: the snow goes on, without a picture. */
-  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera); drawScene(renderer, this.scene, camera); }
+  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
 }

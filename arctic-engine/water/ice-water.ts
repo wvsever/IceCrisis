@@ -80,6 +80,9 @@ export function iceWater({ noise, picture, way, layers, wind, waves, shore, refl
     foam.assign(covered(smoothstep(0, lap.mul(1.3), ice).oneMinus().mul(0.42) as Float).mul(smoothstep(lap.mul(0.5), lap.mul(1.3), ice).oneMinus()).mul(0.9));
     foam.assign(max(foam, covered(smoothstep(0.5, 3.6, ice).oneMinus().mul(blow.mul(0.12).add(0.05)) as Float).mul(smoothstep(2, 3.6, ice).oneMinus()).mul(0.5)));
     foam.assign(max(foam, covered(crest as unknown as Float).mul(open).mul(0.75)).max(live ? tornFoam(wake.z, covered) : covered(wake.z).mul(smoothstep(0, 0.12, wake.z)).mul(0.95)));
+    // Slush that the swell has pushed against the ice: wide in some places, none in others, and it fills the small bays of the foot.
+    const beside = ice.lessThan(0.75), broad = readWhere(beside, noise, p.mul(0.085) as unknown as Vec2).r.sub(0.5).mul(1.7), ragged = readWhere(beside, noise, p.mul(0.61).add(0.3) as unknown as Vec2).r.sub(0.5).mul(0.9), lumps = readWhere(beside, picture, p.mul(0.9).add(0.6) as unknown as Vec2).b.sub(0.5).mul(0.7);
+    foam.assign(max(foam, smoothstep(0.04, -0.12, ice.sub(broad).sub(ragged).sub(lumps).sub(lap.mul(0.1)))));
     foam.mulAssign(smoothstep(0.25, 0.85, readWhere(foam.greaterThan(0), picture, p.mul(1.35).add(time.mul(0.012)) as unknown as Vec2).b).mul(0.75).add(0.25));
     rough.assign(roughWater(lost, m.roughness, grease.mul(0.012)));
 

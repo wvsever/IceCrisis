@@ -12,7 +12,7 @@ import { drift } from '../../../../../arctic-engine/sky/drift.ts';
 import { finished, hazed, shownOf, SUN } from '../../../../../arctic-engine/picture/film.ts';
 import { DAY, NOW, useLight } from '../../../../../arctic-engine/sky/light.ts';
 import type { Models } from '../models.ts';
-import { drawScene } from '../../../../../arctic-engine/picture/picture.ts';
+import { drawScene, pictureOf } from '../../../../../arctic-engine/picture/picture.ts';
 import { SLOPES } from '../slopes.ts';
 import { place } from '../../../../../arctic-engine/gpu/order.ts';
 import { QUIET, type Landscape } from '../setting.ts';
@@ -64,7 +64,7 @@ export class SnowWorld {
     // The mountains stand around everything, so the map around the player leaves them out.
     const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });
     this.still.add([this.ground.solid, this.landscape.root], far); sun.shadow.shadowNode = new SunShadow(sun, this.still);
-    this.powder = new Powder(renderer, snowfieldOf(land, SUN, { shown: shownOf, hazed })); scene.add(this.powder.root);
+    const picture = pictureOf(renderer); this.powder = new Powder(renderer, snowfieldOf(land, SUN, { shown: shownOf, hazed }), picture?.over ? (ahead) => picture.reveals(ahead) : null); scene.add(this.powder.root);
   }
 
   /** The approved models are only used for the bears and the fish here. */
@@ -109,7 +109,7 @@ export class SnowWorld {
     camera.position.set(p.x, snow.height(p.x, p.z) + 2.3 + Math.sin(time * 0.09) * 0.3, p.z); camera.lookAt(q.x, snow.height(q.x, q.z) + 0.7, q.z);
   }
 
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera, over: readonly Object3D[] = []) { useLight(DAY); this.ground.render(renderer); this.powder.render(renderer); drawScene(renderer, this.scene, camera, null, { over }); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera, over: readonly Object3D[] = []) { useLight(DAY); this.ground.render(renderer); this.powder.render(renderer); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air, ...over] }); }
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
     this.landscape.update(time, eye, height, falls, collapses, seconds, QUIET); this.ground.update(time, eye, height); this.powder.update(time, seconds, eye, height); show(this.still);
     this.sky.time.value = drift.value = time; this.dome.position.copy(eye);
