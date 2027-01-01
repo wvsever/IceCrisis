@@ -32,8 +32,10 @@ def blades(k, root, along, out, length, width, tint, sag=0.0, tone=None, surface
 
 
 def _spruce(k, tall, whorls, arms, reach, key):
-    """Whorls of drooping branches: each is a fan of sprigs with a pad of snow that bends it down."""
-    d = k.detail; r = _dice(k, key); whorls, arms = (whorls, (max(6, whorls * 2 // 3)), max(5, whorls // 3))[d], (arms, arms - 2, max(5, arms - 3))[d]
+    """Whorls of drooping branches: each is a fan of sprigs with a pad of snow that bends it down.
+
+    The middle level has the same branches with fewer and wider sprigs, so that nobody sees it change a short way off."""
+    d = k.detail; r = _dice(k, key); q_ = _dice(k, key + "/sprigs"); whorls, arms = (whorls, whorls, max(6, whorls * 2 // 3))[d], (arms, arms, arms - 2)[d]
     k.lathe([(tall * .020, -1.2), (tall * .017, .3), (tall * .010, tall * .5), (tall * .002, tall * .97), (0, tall)], "foliage", tuple(x * .55 for x in BARK), .2, (9, 5, 3)[d])
     root, along, out, long, wide, tone = [], [], [], [], [], []
     for w in range(whorls):
@@ -42,18 +44,18 @@ def _spruce(k, tall, whorls, arms, reach, key):
             turn = 2 * np.pi * (a + .5 * (w % 2) + .55 * (r.rand() - .5)) / arms; L = R * (.78 + .4 * r.rand()); lift = .30 * t - .34 + .12 * (r.rand() - .5)
             way = np.array([np.cos(turn), lift, np.sin(turn)]); side = np.array([-np.sin(turn), 0, np.cos(turn)]); base = np.array([0, y, 0])
             bend = lambda s: base + way * L * s + np.array([0, -.20 * L * s * s + .10 * L * s ** 4, 0])
-            n = (max(5, int(4 + L * 8)), 3, 1)[d]
+            n = (max(5, int(4 + L * 8)), max(3, int(2 + L * 2.4)), 3)[d]; full = max(5, int(4 + L * 8)); wider = (1, min(2.4, .85 * full / n), 1)[d]
             if d == 0 and L > .5:
                 k.pipe([bend(0), bend(.5), bend(.9)], .012 + .008 * L, "foliage", tuple(x * .45 for x in BARK), .2, 4, caps=False)
             for j in range(n):
-                s = .16 + .84 * (j + .5) / n if d == 0 else (j + .3) / n
-                for q in ((-1, 1) if d < 2 else (0,)):
-                    root.append(bend(s)); along.append(way * (.55 + .5 * s) + side * q * (1.05 - .55 * s) + np.array([0, -.16 - .2 * r.rand(), 0])); out.append((0, 1, 0))
-                    long.append(L * ((.30 + .26 * (1 - s)) if d == 0 else (.62, 1.0)[d - 1]) + .10); wide.append((.085 + .035 * L * (1 - s * .5)) if d == 0 else (.40, .60)[d - 1] * L * (.7, 1.0)[d - 1] + .1); tone.append(.75 + .5 * r.rand())
-            root.append(bend(.72 if d == 0 else .1)); along.append(way + np.array([0, -.1, 0])); out.append((0, 1, 0)); long.append(L * (.42 if d == 0 else .95)); wide.append(.10 + .05 * L if d == 0 else .45 * L + .1); tone.append(1.15)
-            if d < 2 and L > .25 and r.rand() < .84:                     # the pad of snow on it
-                m = ((7, 5), (3, 3))[d]; s, q = np.linspace(.20, .98, m[0]), np.linspace(-1, 1, m[1]); half = (.10 + .20 * L) * np.sin(np.pi * np.clip((s - .1) / .98, 0, 1)) ** .6 * (.75 + .5 * r.rand())
-                mid = np.array([bend(x) for x in s]); g = mid[:, None] + side * (half[:, None] * q)[..., None]; g[..., 1] += (.05 + .07 * min(L, 1.6)) * (1 - q ** 2) * (.7 + .6 * r.rand(m[0], m[1])) + .015 - .10 * half[:, None] * q ** 2
+                s = .16 + .84 * (j + .5) / n if d < 2 else (j + .3) / n
+                for q in (-1, 1):
+                    root.append(bend(s)); along.append(way * (.55 + .5 * s) + side * q * (1.05 - .55 * s) + np.array([0, -.16 - .2 * q_.rand(), 0])); out.append((0, 1, 0))
+                    long.append(L * ((.30 + .26 * (1 - s)) if d < 2 else .62) + .10); wide.append((.085 + .035 * L * (1 - s * .5)) * wider if d < 2 else .28 * L + .1); tone.append(.75 + .5 * q_.rand())
+            root.append(bend(.72 if d < 2 else .1)); along.append(way + np.array([0, -.1, 0])); out.append((0, 1, 0)); long.append(L * (.42 if d < 2 else .95)); wide.append((.10 + .05 * L) * wider if d < 2 else .45 * L + .1); tone.append(1.15)
+            if r.rand() < .84 and L > .25:                     # the pad of snow on it
+                m = ((7, 5), (5, 3), (3, 3))[d]; s, q = np.linspace(.20, .98, m[0]), np.linspace(-1, 1, m[1]); half = (.10 + .20 * L) * np.sin(np.pi * np.clip((s - .1) / .98, 0, 1)) ** .6 * (.75 + .5 * q_.rand())
+                mid = np.array([bend(x) for x in s]); g = mid[:, None] + side * (half[:, None] * q)[..., None]; g[..., 1] += (.05 + .07 * min(L, 1.6)) * (1 - q ** 2) * (.7 + .6 * q_.rand(m[0], m[1])) + .015 - .10 * half[:, None] * q ** 2
                 k.grid(g.transpose(1, 0, 2)[::-1], SNOW, FLOWN, .1, crease=80)
     blades(k, root, along, out, np.array(long), np.array(wide), NEEDLE, .10, np.array(tone))
     k.bank([(-.9, 0, .1), (.9, 0, -.1)], 1.9, .45, "foot")
@@ -108,10 +110,10 @@ def hedge(k):
     """Clipped laurel: a dark body, leaves all over it and a thick cap of snow."""
     d = k.detail; r = _dice(k, "hedge"); L, W, H = 4.0, .95, 1.35
     k.box((0, (H - 1.3) / 2, 0), (L - .16, H + 1.3 - .1, W - .18), "foliage", (.03, .06, .025), .2)
-    n = (4200, 600, 90)[d]; z = r.rand(n, 8); way = np.where(z[:, 0] < .46, 0, np.where(z[:, 0] < .92, 1, np.where(z[:, 0] < .96, 2, 3)))
+    n = (4200, 1500, 90)[d]; z = r.rand(n, 8); way = np.where(z[:, 0] < .46, 0, np.where(z[:, 0] < .92, 1, np.where(z[:, 0] < .96, 2, 3)))
     face = np.array([(0, 0, -1), (0, 0, 1), (1, 0, 0), (-1, 0, 0)], float)[way]; u = (z[:, 1] - .5) * np.where(way < 2, L, W); across = np.array([(1, 0, 0), (1, 0, 0), (0, 0, 1), (0, 0, 1)], float)[way]
     half = np.where(way < 2, W, L) / 2; at = face * (half - .10 + .07 * z[:, 2])[:, None] + across * u[:, None]; at[:, 1] = .03 + (H - .06) * z[:, 3]
-    blades(k, at, face * .55 + across * (z[:, 4:5] - .5) * 1.7 + np.stack([0 * u, z[:, 5] * 1.0 - .2, 0 * u], 1), face * .6 + (0, .8, 0), (.15, .32, .7)[d] * (.7 + .6 * z[:, 6]), (.085, .19, .40)[d], LAUREL, .15, .65 + .75 * z[:, 7])
-    m = ((42, 13), (11, 5), (5, 3))[d]; X, Z = np.meshgrid(np.linspace(-L / 2 - .03, L / 2 + .03, m[0]), np.linspace(W / 2 + .07, -W / 2 - .07, m[1])); q = np.clip(1 - (Z / (W / 2 + .07)) ** 2, 0, 1)
+    blades(k, at, face * .55 + across * (z[:, 4:5] - .5) * 1.7 + np.stack([0 * u, z[:, 5] * 1.0 - .2, 0 * u], 1), face * .6 + (0, .8, 0), (.15, .22, .7)[d] * (.7 + .6 * z[:, 6]), (.085, .145, .40)[d], LAUREL, .15, .65 + .75 * z[:, 7])
+    m = ((42, 13), (22, 7), (5, 3))[d]; X, Z = np.meshgrid(np.linspace(-L / 2 - .03, L / 2 + .03, m[0]), np.linspace(W / 2 + .07, -W / 2 - .07, m[1])); q = np.clip(1 - (Z / (W / 2 + .07)) ** 2, 0, 1)
     h = H - .09 + (.20 + .22 * noise(k, "cap", X / .9 + 50, Z / .9 + 50)) * q ** .45 + .05 * (noise(k, "cap2", X / .22 + 50, Z / .22 + 50) - .5) * q; k.grid(np.stack([X, h, Z], -1), SNOW, FLOWN, .1, crease=75)
     k.bank([(-L / 2, 0, -W / 2 - .05), (L / 2, 0, -W / 2 - .05)], .8, .28, "f", taper=False); k.bank([(-L / 2, 0, W / 2 + .05), (L / 2, 0, W / 2 + .05)], .8, .3, "b", taper=False)
