@@ -194,7 +194,7 @@ def office(k):
         for u, y, w, h in (x[:4] for x in windows if x[1] > FOOT):
             k.box((u, y + h + .115, .010), (w + .24, .22, .024), "brick", tuple(t * .96 for t in BRICK), .2, along="y", skip="-z")
         # Blown snow that clings to the foot, in tongues, and a broken line of it on the ledge.
-        n = (int(half * 14), int(half * 4))[d]; U, Y = np.meshgrid(np.linspace(-half, half, n), np.linspace(1.0, -.15, (20, 8)[d])); far = lambda a, b, e: noise(k, f"{name}{e}", U / a + 50, Y / b + 50)
+        n = (int(half * 14), int(half * 4))[d]; U, Y = np.meshgrid(np.linspace(-half, half, n), np.linspace(-.15, 1.0, (20, 8)[d])); far = lambda a, b, e: noise(k, f"{name}{e}", U / a + 50, Y / b + 50)
         hold = .10 + .75 * far(1.9, 9, "tongue") ** 1.6 + .34 * (far(.34, .5, "tear") - .5) + .10 * (far(.10, .12, "crumb") - .5) - Y
         for u, y, w, h in (x[:4] for x in windows if x[1] < FOOT):
             hold = np.minimum(hold, 3 * np.maximum(np.abs(U - u) - w / 2 - .05, np.maximum(y - .04 - Y, Y - y - h - .04)))
