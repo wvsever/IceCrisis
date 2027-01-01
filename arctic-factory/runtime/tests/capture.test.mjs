@@ -51,3 +51,9 @@ test('browser package receipt must match the verified package identity', () => {
   assert.deepEqual(packageIdentityProblems(expected, {...expected, manifestSha256: 'e'.repeat(64)}), ['wrong package manifest SHA-256']);
   assert.deepEqual(packageIdentityProblems(expected, {...expected, scene: {...expected.scene, revision: 'r-' + 'f'.repeat(32)}}), ['wrong package scene revision']);
 });
+
+test('shared scene capture is explicit and opt-in', () => {
+  const args = ['--package', 'pkg', '--out', 'out'];
+  assert.equal(parseArguments(args)['reuse-scene'], undefined);
+  assert.equal(parseArguments([...args, '--reuse-scene'])['reuse-scene'], true);
+});
