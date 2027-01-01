@@ -38,6 +38,36 @@ def _vertical_blinds(k, u, y, w, h, panes, z):
             k.box((x, y + h / 2, z + .009), (pitch * .82, h - .13, .012), "moulded", tint, .15, skip="-z")
 
 
+BAND_FRAME = (.86, .865, .855)
+BAND_MULLION = .115
+
+
+def _band_frame(k, u, y, w, h, panes, z):
+    """Light aluminium profiles in front of the interior blinds.
+
+    Retain the perimeter and divisions at all LODs, using flat profiles
+    instead of extruded boxes at the two more distant levels.
+    """
+    left, right, top = u - w / 2, u + w / 2, y + h
+    f = .075
+    depth = .052 if k.detail == 0 else .009
+    def profile(x0, y0, x1, y1):
+        with k.using(snow=0.0):
+            if k.detail == 0:
+                k.box(((x0 + x1) / 2, (y0 + y1) / 2, z + depth / 2),
+                      (x1 - x0, y1 - y0, depth), "moulded", BAND_FRAME, .02, skip="-z")
+            else:
+                k.panel((x0, y0, z + depth), (x1, y0, z + depth),
+                        (x0, y1, z + depth), "moulded", BAND_FRAME, .02)
+    profile(left, y, right, y + f)
+    profile(left, top - f, right, top)
+    profile(left, y + f, left + f, top - f)
+    profile(right - f, y + f, right, top - f)
+    for i in range(1, panes):
+        x = left + i * w / panes
+        profile(x - BAND_MULLION / 2, y + f, x + BAND_MULLION / 2, top - f)
+
+
 def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=True, vertical_blinds=False):
     """Aluminium window in the frame of a wall (u to the right, y up, +z outwards) over a hole of the same size. `blind`: panes covered by a shutter."""
     u0, u1, v0, v1 = u - w / 2, u + w / 2, y, y + h; z = -deep
@@ -45,10 +75,21 @@ def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=Tru
     if vertical_blinds:
         lit = 0.0
     if k.detail == 2:
-        k.panel((u0, v0, .004), (u1, v0, .004), (u0, v1, .004), "glass", behind, lit); return
+        k.panel((u0, v0, .004), (u1, v0, .004), (u0, v1, .004), "glass", behind, lit)
+        if vertical_blinds:
+            _band_frame(k, u, y, w, h, panes, .004)
+        return
     for a, b, c in (((u0, v0, 0), (u0, v0, z), (u0, v1, 0)), ((u1, v0, z), (u1, v0, 0), (u1, v1, z)), ((u0, v1, z), (u1, v1, z), (u0, v1, 0)), ((u0, v0, 0), (u1, v0, 0), (u0, v0, z))):
         k.panel(a, b, c, "moulded", FRAME, .1)
     k.panel((u0, v0, z), (u1, v0, z), (u0, v1, z), "glass", behind, lit)
+    if vertical_blinds:
+        _band_frame(k, u, y, w, h, panes, z)
+        if k.detail == 0:
+            _vertical_blinds(k, u, y, w, h, panes, z)
+            if sill:
+                k.box((u, v0 - .035, .05), (w + .16, .07, .24), "concrete", (.72, .72, .70), .2)
+                pillow(k, (u, v0, .07), (w + .05, .15), k.rand(key + "s", .04, .09), key)
+        return
     if k.detail:
         return
     f = .055; box = lambda a, b, c, d, out: k.box(((a + c) / 2, (b + d) / 2, z + out / 2), (c - a, d - b, out), "moulded", FRAME, .1, skip="-z")
@@ -58,8 +99,6 @@ def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=Tru
     for i in range(panes):
         if blind >> i & 1:
             a = u0 + w * i / panes; k.box((a + w / panes / 2, (v0 + v1) / 2, z + .035), (w / panes - .06, h - .1, .05), "moulded", BLIND, .25, skip="-z")
-    if vertical_blinds:
-        _vertical_blinds(k, u, y, w, h, panes, z)
     if sill:
         k.box((u, v0 - .035, .05), (w + .16, .07, .24), "concrete", (.72, .72, .70), .2); pillow(k, (u, v0, .07), (w + .05, .15), k.rand(key + "s", .04, .09), key)
 
