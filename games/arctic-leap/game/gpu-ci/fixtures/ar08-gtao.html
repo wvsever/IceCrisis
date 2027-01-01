@@ -3,8 +3,8 @@
 <body><script type="module">
 import { BoxGeometry, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene } from 'three';
 import { RenderPipeline, RenderTarget } from 'three/webgpu';
-import { builtinAOContext, float, mix, mrt, normalView, pass, screenUV, uniform, vec4 } from 'three/tsl';
-import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { pass, vec4 } from 'three/tsl';
+import { opaqueGtao } from '../../../../../arctic-engine/picture/opaque-gtao.ts';
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
 import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { gtaoReviewPolicy } from '../../src/rendering/gtao-review-policy.ts';
@@ -40,27 +40,16 @@ async function run() {
     const sun = new DirectionalLight(0xffffff, 2);
     sun.position.set(2, 4, 3);
     scene.add(ground, caster, sky, sun);
-    const pre = pass(scene, camera);
-    pre.transparent = false;
-    pre.setMRT(mrt({ output: normalView }));
-    const effect = ao(pre.getTextureNode('depth'), pre.getTextureNode(), camera);
-    effect.radius.value = policy.radius;
-    effect.thickness.value = policy.thickness;
-    effect.samples.value = policy.samples;
-    effect.resolutionScale = policy.resolutionScale;
-    effect.useTemporalFiltering = policy.temporal;
-    const amount = uniform(0);
-    const visibility = effect.getTextureNode().sample(screenUV).r;
-    const lit = pass(scene, camera);
-    // Apply to the lighting context, never multiply finished RGB by AO.
-    lit.contextNode = builtinAOContext(mix(float(1), visibility.clamp(0, 1), amount));
+    const graph = opaqueGtao(scene, camera, { ...policy, strength: 0 });
+    const { lit, amount, visibility } = graph;
     const baseline = pass(scene, camera);
+    baseline.transparent = false;
     const pipeline = new RenderPipeline(renderer, lit);
     const bypass = new RenderPipeline(renderer, baseline);
     const mask = new RenderPipeline(renderer, vec4(visibility, visibility, visibility, 1));
     mask.outputColorTransform = false;
     const target = new RenderTarget(W, H);
-    releases.push(() => { target.dispose(); pipeline.dispose(); bypass.dispose(); mask.dispose(); lit.dispose(); baseline.dispose(); effect.dispose(); pre.dispose(); });
+    releases.push(() => { target.dispose(); pipeline.dispose(); bypass.dispose(); mask.dispose(); baseline.dispose(); graph.dispose(); graph.dispose(); });
 
     async function draw(name, selected) {
       // Warm up outside the measured CPU submission. Fence and read actual pixels.
@@ -101,6 +90,14 @@ async function run() {
       amount.value = policy.strength;
       const on = await draw('ao-on', pipeline);
       const aoMap = await draw('ao-map', mask);
+      const transparent = new MeshStandardMaterial({ color: 0xff4040, transparent: true, opacity: 0.6 });
+      const overlay = new Mesh(boxGeometry, transparent);
+      overlay.position.set(0.65, 0.375, 0.2);
+      scene.add(overlay);
+      releases.push(() => { scene.remove(overlay); transparent.dispose(); });
+      const transparentMask = await draw('ao-transparent-mask', mask);
+      const transparentLit = await draw('ao-transparent-lit', pipeline);
+      scene.remove(overlay);
       sky.intensity = 0;
       amount.value = 0;
       const directOff = await draw('direct-off', pipeline);
@@ -113,6 +110,7 @@ async function run() {
       receipt = { status: 'rendered', actual, policy, dimensions: [W, H],
         bypass: compare(plain.pixels, off.pixels), indirect: compare(off.pixels, on.pixels),
         direct: compare(directOff.pixels, directOn.pixels), mask: { min, max },
+        transparentMask: compare(aoMap.pixels, transparentMask.pixels), transparentLit: compare(on.pixels, transparentLit.pixels),
         cpuSubmissionMs: { bypass: plain.cpuSubmissionMs, enabled: on.cpuSubmissionMs },
         gpuTime: 'not measured', errors };
     } finally {
