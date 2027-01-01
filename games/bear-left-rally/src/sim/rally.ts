@@ -10,21 +10,29 @@ export const RATE = 60, DT = 1 / RATE;
 export const COUNTDOWN = 3 * RATE, PENALTY = 5 * RATE;
 /** Ticks that a car lies still on its side or roof before people put it back on its wheels. */
 const HELPLESS = 1.2 * RATE;
+/** Ticks that a car is in the sea before it is put back. */
+const SINKS = 1.1 * RATE;
 export interface Run {
   /** Below zero before the start. */ tick: number; car: Car;
   /** Metres along the road, and the farthest so far. */ s: number; best: number; side: number;
   /** Ticks at each time on the way, with what was added. */ splits: number[]; /** Ticks that were added. */ added: number; /** How often the car was put back. */ resets: number;
   /** The time in ticks with what was added, or null. */ finish: number | null;
   /** The button was down in the last step. */ asked: boolean;
-  /** Numbers of the bodies that have fallen over, what the car hit in the last step, and ticks that it has been lying still upside down. */ down: number[]; blow: Blow | null; lies: number;
+  /** Numbers of the bodies that have fallen over, what the car hit in the last step, and ticks that it has been lying still upside down. */ down: number[]; blow: Blow | null; lies: number; /** Ticks that the car has been in the sea. */ wet: number;
 }
 export interface Keys extends Controls { /** Back on the road. */ back: boolean }
 export const IDLE: Keys = { ...COAST, back: false };
 
 const placed = (stage: Stage, s: number) => { const p = stage.road.pointAt(s); return newCar(RALLY_CAR, stage.ground, p.x, p.z, Math.atan2(p.tx, p.tz)); };
-export const newRun = (stage: Stage): Run => ({ tick: -COUNTDOWN, car: placed(stage, stage.start - 3), s: stage.start - 3, best: 0, side: 0, splits: [], added: 0, resets: 0, finish: null, asked: false, down: [], blow: null, lies: 0 });
+export const newRun = (stage: Stage): Run => ({ tick: -COUNTDOWN, car: placed(stage, stage.start - 3), s: stage.start - 3, best: 0, side: 0, splits: [], added: 0, resets: 0, finish: null, asked: false, down: [], blow: null, lies: 0, wet: 0 });
 /** The time shown: what has passed and what was added. */
 export const clockOf = (r: Run) => r.finish ?? Math.max(0, r.tick) + r.added;
+
+/** The sea holds a car that falls into it, and it sinks. Shallow water at a shore only brakes. */
+function swim(stage: Stage, r: Run) {
+  const { car } = r, under = Math.min(1, 0.45 - car.y); if (under <= 0 || stage.ground.height(car.x, car.z) > -0.15) { r.wet = 0; return; }
+  const hold = 1 - 0.07 * under; car.vx *= hold; car.vz *= hold; car.vy = car.vy * (1 - 0.1 * under) + 9 * DT * under; if (car.y < 0) r.wet++;
+}
 
 /** One step. Before the start the car stands on its brakes; after the finish it stops by itself. */
 export function step(stage: Stage, r: Run, keys: Keys) {
@@ -36,10 +44,11 @@ export function step(stage: Stage, r: Run, keys: Keys) {
   drive(RALLY_CAR, r.car, done ? { ...COAST, brake: speedOf(r.car) > 1 ? 0.55 : 0, hand: speedOf(r.car) <= 1, wheel: keys.wheel } : keys, stage.ground, stage.surface, DT);
   r.blow = strike(stage.solid, r.car, r.down); if (r.car.bang > 1.5) harmed(r.car, r.car.bang * 0.6, 0, uprightOf(r.car) < 0.5 ? 0 : 1);
   r.lies = uprightOf(r.car) < 0.45 && speedOf(r.car) < 1.5 ? r.lies + 1 : 0;
+  if (stage.sea) swim(stage, r);
   const at = stage.road.locate(r.car.x, r.car.z, r.s, 30); r.s = at.s; r.side = at.side; r.best = Math.max(r.best, at.s);
-  if (!done && (back || at.far > stage.lost(at.s) || r.lies > HELPLESS)) {
+  if (!done && (back || at.far > stage.lost(at.s) || r.lies > HELPLESS || r.wet > SINKS)) {
     // What is broken stays broken.
-    r.car = { ...placed(stage, Math.min(r.s, stage.finish - 5)), harm: r.car.harm }; r.lies = 0; r.added += PENALTY; r.resets++; return; }
+    r.car = { ...placed(stage, Math.min(r.s, stage.finish - 5)), harm: r.car.harm }; r.lies = r.wet = 0; r.added += PENALTY; r.resets++; return; }
   if (done) return;
   while (r.splits.length < stage.splits.length && r.s >= stage.splits[r.splits.length]!) r.splits.push(r.tick + r.added);
   if (r.s >= stage.finish) r.finish = r.tick + r.added;
