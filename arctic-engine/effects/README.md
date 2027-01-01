@@ -6,7 +6,7 @@ Small things in the air. A game describes its air once, as an [`Air`](air.ts): t
 - [`bursts.ts`](bursts.ts): `Bursts`, for splashes, puffs of snow and splinters of ice. Used by the same two games.
 - [`particles.ts`](particles.ts): clouds of soft points that face the screen, for spray, smoke and lights far away. Moved from Ice Race unchanged; used by it and Arctic Rescue.
 - [`breath.ts`](breath.ts): `Breath`, puffs in cold air. Used by the same two games and Ice Race, which passes in the light of its course.
-- [`flecks.ts`](flecks.ts): many soft specks in one draw, each drawn out along the way it moves.
+- [`flecks.ts`](flecks.ts): many soft specks in one draw, each drawn out along the way it moves. `ChosenFlecks` is for thousands of which most are out of the picture: on WebGPU each is worked out once and only what shows is drawn.
 - [`heights.ts`](heights.ts): `Heights`, a picture of the ground from above, so snow lies on ice and blows out over the water.
 
 Snow that is thrown up, over land that stays where it is. The game describes its land once, as a [`Snowfield`](snowfield.ts). Used by Ice Race:
@@ -19,7 +19,7 @@ Snow that is thrown up, over land that stays where it is. The game describes its
 
 Arctic Leap has bursts of its own that follow from their age alone (`effects/burst-*.ts`). GM-01 decides which of its kinds move over to `Swarm`.
 
-In `snowfall.ts`, `bursts.ts` and `breath.ts` nothing is stored or sent for each speck in each picture: its place follows from its number and the time. On WebGL 2 the same code runs, with fewer specks when the game asks for that.
+In `snowfall.ts`, `bursts.ts` and `breath.ts` nothing is stored or sent for each speck in each picture: its place follows from its number and the time. Falling snow and grains are chosen by the graphics card before each picture (`Snow.choose`). On WebGL 2 the same code runs without that, with fewer specks when the game asks for that.
 
 **Still to do:** the colours are finished ones, for a picture that is already on the curve of the film ([decision 0005](../../docs/architecture/decisions/0005-materials-give-light.md)). `particles.ts` reads `NOW` of the sky, which should be passed in (AE-05B).
 
