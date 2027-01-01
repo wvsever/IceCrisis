@@ -36,7 +36,7 @@
         "profile": "comprehensive",
         "catalogue_slice": "adult-dev-initial",
         "backend": "both",
-        "build_run": "off",
+        "build_run": "staged-auto",
         "resource_report": false
       },
       "resolvedInputMapping": {
