@@ -339,6 +339,8 @@ class Layout(unittest.TestCase):
 
 class Structures(unittest.TestCase):
     """Objects on the review islet: two land parts and one that shares a level, with rock fill under one of them."""
+    items = {"AF-ROCK-001": "boulder_large_a", "AF-ICEFORM-001": "ice_arch", "AF-PLANT-001": "birch_a", "AF-PROP-002": "crate_planks",
+             "AF-COURSE-001": "gate_start", "AF-RUIN-001": "bridge_rope_6", "AF-STATION-001": "module_red"}
 
     @classmethod
     def setUpClass(cls):
@@ -347,7 +349,8 @@ class Structures(unittest.TestCase):
         cls.addClassCleanup(scratch.cleanup)
         cls.root = Path(scratch.name)
         cls.built, cls.materials, cls.surfaces = (cls.root / name for name in ("built", "materials", "surfaces"))
-        structures.build("fixture", out=str(cls.built), assets=(c.HOUSES, c.PROPS, c.SHIPS, c.YARD), parts=["hut", "container_red", "fishing_boat", "ground_yard"])
+        structures.build("fixture", out=str(cls.built), assets=(c.HOUSES, c.PROPS, c.SHIPS, *c.ITEMS, c.YARD),
+                         parts=["hut", "container_red", "fishing_boat", "ground_yard", *cls.items.values()])
         materials.write_library(cls.materials, "fixture")
         textures.write_library(cls.surfaces, "fixture")
         base = read_layout(LAYOUT)
@@ -414,6 +417,25 @@ class Structures(unittest.TestCase):
         self.assertRegex(problems(self.changed(1, lift=2)), "box: hangs")
         self.assertRegex(problems(flush, 1, -1.5), "box: the ground rises")
         self.assertRegex(problems(self.changed(1, lift=0, z=2000)), "box: hangs inf")
+
+    def test_items_of_every_theme_stand_in_a_scene(self):
+        layout = copy.deepcopy(self.layout)
+        layout["structures"]["placements"] += [{"id": part.replace("_", "-"), "assetId": asset, "part": part, "x": -30 + 9 * i, "y": "ground", "z": -12, "yawDegrees": 0}
+                                               for i, (asset, part) in enumerate(self.items.items())]
+        check_layout(layout)
+        result = self.compose(layout)
+        self.assertEqual(set(self.items), set(c.ITEMS)); self.assertLessEqual(set(c.ITEMS), set(result))
+        clearance.check_clearance(result["AF-LANDSCAPE-003"], layout, self.built)
+
+    def test_a_bridge_needs_ground_at_its_ends_only(self):
+        quad = lambda z0, z1, y: [[[-9, y, z0], [-9, y, z1], [9, y, z1]], [[-9, y, z0], [9, y, z1], [9, y, z0]]]
+        land = clearance.Surface(np.array(quad(-9, -2, 0) + quad(-2, 2, -6) + quad(2, 9, 0), float))
+        local = np.array([(x, y, z) for x in (-1, 1) for y, z in ((0, -3), (-0.4, 0), (0, 3))], float)
+        item = {"id": "over", "part": "bridge_rope_6", "local": local, "world": local, "snow": np.zeros(len(local), bool), "matrix": np.eye(4)}
+        self.assertEqual(clearance._unsupported(item, land, None), [])
+        self.assertRegex(clearance._unsupported(item | {"part": "jetty"}, land, None)[0], "over: hangs")
+        away = local + (0, 0, 4)
+        self.assertRegex(clearance._unsupported(item | {"world": away}, land, None)[0], "over: hangs")
 
     def test_channel_is_kept_clear(self):
         item = {"id": "ship", "world": np.array([[40.0, 0, -500], [50.0, 0, -520]])}

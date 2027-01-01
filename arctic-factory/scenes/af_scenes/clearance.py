@@ -175,7 +175,10 @@ def _unsupported(item: dict[str, Any], terrain: Surface, fills: Surface | None) 
         half = np.abs(local[:, [0, 2]]).max(0)
         feet, support, tolerance = world[(np.abs(local[:, [0, 2]]) > half - 0.01).any(1)], [terrain], 0.0
     else:
-        feet, support, tolerance = world[local[:, 1] <= FOOT], [terrain, *([fills] if fills else [])], GAP
+        foot = local[:, 1] <= FOOT
+        if item["part"].startswith("bridge_"):  # it spans a gap along Z and stands on its ends
+            foot &= np.abs(local[:, 2]) > np.abs(local[:, 2]).max() - 0.5
+        feet, support, tolerance = world[foot], [terrain, *([fills] if fills else [])], GAP
     drifts = {tuple(point) for point in world[snow]}
     hang = lambda p: p[1] - max(surface.top(p[0], p[2]) for surface in support)
     lowest: dict[tuple[int, int], np.ndarray] = {}
