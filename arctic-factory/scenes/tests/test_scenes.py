@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -259,6 +260,18 @@ class Composition(unittest.TestCase):
                 done = subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(descriptors), capture_output=True, text=True)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual(json.loads(done.stdout), {"commits": [COMMIT], "workingTreeDirty": dirty})
+
+
+class Stages(unittest.TestCase):
+    def test_a_failed_stage_stops_the_others(self):
+        run, start = build_landscape.Runner(), time.perf_counter()
+        wait = [sys.executable, "-c", "import subprocess, sys; subprocess.run([sys.executable, '-c', 'import time; time.sleep(60)'])"]
+        fail = [sys.executable, "-c", "import sys, time; time.sleep(1); sys.exit('broken rock')"]
+        with self.assertRaisesRegex(build_landscape.BuildError, "broken rock"):
+            run.together([lambda: run(wait, c.ROOT), lambda: run(fail, c.ROOT)], 2)
+        self.assertLess(time.perf_counter() - start, 30)
+        with self.assertRaisesRegex(build_landscape.BuildError, "stopped"):
+            run(fail, c.ROOT)
 
 
 class Interpreter(unittest.TestCase):
