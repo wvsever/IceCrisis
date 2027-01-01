@@ -2,7 +2,7 @@
 
 One page for the state of the refactoring: which work there is, who owns which folder, what waits for what, and how far it is. [The architecture](../architecture/README.md) says what we are building; the [statements](statements/) are complete instructions for one agent each.
 
-**State.** REFAC-00 was merged on 31 December 2026. All five games now use shared engine modules; the [INT-01 report](reports/INT-01.md) records software verification and remaining physical-GPU work. The migration is not PRD acceptance. How far a workstream is stands at the top of its own page, so that two agents never change the same line. `grep -h "State\." docs/programme/statements/*.md` shows them all.
+**State.** REFAC-00 was merged on 31 December 2026. All six games now use shared engine modules; the [INT-01 report](reports/INT-01.md) records software verification of the original five. [Bear Left Rally](../../games/bear-left-rally/README.md) is the sixth, with its own checks and game-specific development work. The migration is not PRD acceptance. How far a workstream is stands at the top of its own page, so that two agents never change the same line. `grep -h "State\." docs/programme/statements/*.md` shows them all.
 
 - [Pre-refactoring inventory](inventory.md): historical implementations, duplicates and imports between games
 - [Registers](registers.md): contracts, compatibility, technical debt, regressions, risks, questions for the owner
@@ -35,7 +35,8 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [GM-02](statements/GM-02.md) | Ice Race | AE-08 step 3 |
 | [GM-03](statements/GM-03.md) | Last Ice | AE-02, AE-03, AE-09 step 2 |
 | [GM-01](statements/GM-01.md) | Arctic Leap | AF-R01, modules proven by two games |
-| [INT-01](statements/INT-01.md) | Independent integration and acceptance | First merged move |
+| [INT-01](statements/INT-01.md) | Independent integration and acceptance of the original five games | First merged move |
+| GM-05 | [Bear Left Rally](../../games/bear-left-rally/README.md), shared vehicle simulation and snowy terrain under [decision 0008](../architecture/decisions/0008-a-rally-game.md) | New game; not an original migration dependency |
 
 States on those pages: ready, waiting, in progress with a link to the pull request, merged, done.
 
@@ -105,6 +106,7 @@ One workstream writes in a folder at a time. Others ask by a comment on the pull
 | `games/last-ice/` | GM-03 | Last Ice |
 | `games/last-bear-standing/`, `games/arctic-rescue/`, `arctic-engine/client/` | GM-04 | Each game |
 | `games/arctic-leap/game/` | GM-01 | Arctic Leap |
+| `games/bear-left-rally/` | GM-05 (see [game documentation](../../games/bear-left-rally/README.md) and [decision 0008](../architecture/decisions/0008-a-rally-game.md)) | Bear Left Rally |
 | `3d-factory/`, `tools/blender_archive.py` | AF-R01, then AF-R04 for stages | 3D Factory |
 | `games/arctic-leap/development/`, `test/`, `production/` | Bear work (PB, FR2); records are frozen | 3D Factory |
 | `arctic-factory/` | Its own workstreams (AF-ARCH and others). AF-R03 and AF-R04 in `contracts/` | Arctic Factory |
