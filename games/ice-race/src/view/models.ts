@@ -9,7 +9,7 @@ export type Forms = readonly [BufferGeometry, BufferGeometry, BufferGeometry, Bu
 const forms = async (o: Group): Promise<Forms> => { const g = (o.getObjectByProperty('isMesh', true) as Mesh).geometry; return [g, ...await Promise.all(COARSE.map((e) => lighter(g, e)))] as unknown as Forms; };
 
 export interface Models { bear: Model; floe: Group; berg: Group; /** The same berg and floe with ever fewer triangles, the full one first. */ bergs: Forms; floes: Forms; fish: Model }
-const FILES = ['polar-bear-cub.glb', 'ice-floe-a.glb', 'iceberg.glb', 'arctic-fish.glb'], BYTES = 12.11e6;
+const FILES = ['polar-bear-cub.glb', 'ice-floe-a.glb', 'iceberg.glb', 'arctic-fish.glb'], BYTES = 13.69e6;
 
 /** Loads the models that the owner approved for Arctic Leap. Reports progress from 0 to 1. */
 export async function loadModels(progress: (part: number) => void): Promise<Models> {
