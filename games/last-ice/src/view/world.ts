@@ -18,6 +18,7 @@ import type { Haze } from './light-pipeline';
 import { AIR } from './light-smoke';
 import { machines } from './machines';
 import { Nature } from './nature';
+import type { Fjord } from './nature-fjord';
 import { drawInside, SHIP_PLAN, shipInside, type Room } from './ship-inside';
 import { shipOutside } from './ship-outside';
 import { solidify, type Solid } from './solid';
@@ -56,9 +57,9 @@ export class World {
   private readonly joints: Joints;
   private readonly cub: { root: Object3D; mover: Mover };
 
-  constructor(private readonly game: Game, models: Models, renderer: WebGPURenderer) {
+  constructor(private readonly game: Game, models: Models, renderer: WebGPURenderer, far: Fjord | null = null) {
     const { scene } = this, { level } = game, stage = this.stage = new Stage(scene, game, models, SLOPES), { first } = stage;
-    const nature = this.nature = new Nature(stage, renderer);
+    const nature = this.nature = new Nature(stage, renderer, far);
     this.shadows = new Shadows(renderer, scene); CULL.sight = level.hull && new Sight(SHIP_PLAN);
     if (level.hull) {
       const { outside, ...walls } = surface(level.hull, { x: [0, 0], y: [0, 0], z: [0, 0], plain: true, part: (p) => room(p) ?? 'outside' }).reduce((all, g) => ({ ...all, [g.name]: g }), {} as Record<Room | 'outside', BufferGeometry>);

@@ -28,7 +28,7 @@ await page.addInitScript(() => {
   /** Draws freely while something is prepared. */
   window.freely = async (work) => { left = Infinity; go(); try { return await work(); } finally { left = 0; } };
 });
-await page.goto(`${server.url}/?debug${extra}`);
+await page.goto(`${server.url}/?debug${quick ? '&far=1024' : ''}${extra}`);
 await page.waitForFunction(() => window.lastIce, null, { timeout: 600000 });
 // On the way nobody sees the picture, so in software only the shadows are drawn: a frame with everything takes half a minute there. No pass uses the picture before it.
 if (quick) await page.evaluate(() => { const g = window.lastIce, r = g.renderer, render = r.render; window.blind = true; r.render = function (scene, camera) { if (!window.blind || camera !== g.follow.camera) return render.call(this, scene, camera); }; });
