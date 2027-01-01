@@ -1,5 +1,5 @@
 /** What stands beside the road: poles that mark it, arrows at the sharp bends, the gates, and banners that people put up. Nothing here stops a car. */
-import { BoxGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type BufferGeometry } from 'three';
+import { BoxGeometry, CanvasTexture, CylinderGeometry, DoubleSide, FrontSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EDGE, type Stage } from '../sim/stage.ts';
 
@@ -34,7 +34,9 @@ export function roadside({ road, ground, notes, start, splits, finish }: Stage) 
   gate(start, 'START', '#d2380f', '#ffffff'); splits.forEach((s, n) => gate(s, `SPLIT ${n + 1}`, '#f4f6f7', '#0d3348')); gate(finish, 'FINISH', '#0d3348', '#ffffff');
 
   // Long cloths on the banks near the start and the finish.
-  const colours = ['#d2380f', '#0d3348', '#f4f6f7'], names = ['FROZEN FJORD', 'ICE CRISIS', 'MIND THE BEARS'];
-  for (const [s0, side] of [[start + 12, -1], [start + 14, 1], [finish - 46, -1], [finish - 40, 1]] as const) for (let k = 0; k < 4; k++) { const p = road.pointAt(s0 + k * 5.4, side * (EDGE + 2.6)), m = new Mesh(new PlaneGeometry(5.1, 0.95, 8, 1).translate(0, 0.62, 0), words(names[(k + (side > 0 ? 1 : 0)) % 3]!, colours[k % 3]!, k % 3 === 2 ? '#0d3348' : '#ffffff', 768, 144)); m.position.set(p.x, ground.height(p.x, p.z) - 0.12, p.z); m.rotation.y = Math.atan2(p.tx, p.tz) + (side > 0 ? 1 : -1) * Math.PI / 2; m.castShadow = m.receiveShadow = true; root.add(m); }
+  const colours = ['#d2380f', '#0d3348', '#f4f6f7'], names = ['FROZEN FJORD', 'BEAR LEFT RALLY', 'MIND THE BEARS'];
+  for (const [s0, side] of [[start + 12, -1], [start + 14, 1], [finish - 46, -1], [finish - 40, 1]] as const) for (let k = 0; k < 4; k++) { const p = road.pointAt(s0 + k * 5.4, side * (EDGE + 2.6)), m = new Mesh(new PlaneGeometry(5.1, 0.95, 8, 1).translate(0, 0.62, 0), words(names[(k + (side > 0 ? 1 : 0)) % 3]!, colours[k % 3]!, k % 3 === 2 ? '#0d3348' : '#ffffff', 768, 144)); m.position.set(p.x, ground.height(p.x, p.z) - 0.12, p.z); m.rotation.y = Math.atan2(p.tx, p.tz) + (side > 0 ? 1 : -1) * Math.PI / 2; m.castShadow = m.receiveShadow = true;
+    // Printed on both sides, or the words would be mirrored from behind.
+    m.material.side = FrontSide; const back = m.clone(); back.rotation.y += Math.PI; root.add(m, back); }
   return root;
 }
