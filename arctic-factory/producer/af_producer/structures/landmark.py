@@ -112,6 +112,44 @@ def _solar(k):
     k.cylinder((x0, RIDGE + .03, MID), (x1, RIDGE + .03, MID), .09, "painted-steel", ROOF, .1, (8, 5, 3)[k.detail])
 
 
+def _roof_trim(k):
+    """Dark flashing and rainwater goods seen in the office reference elevations.
+
+    Keep the gable face blank, and keep the street-side downpipe beyond the
+    window bands and arches. These are decorative, not structural geometry.
+    """
+    d = k.detail
+    x0, x1 = -HALF - .10, GABLE + .08
+    # Narrow horizontal fascia below the sloping roof and its existing gutter.
+    for z, sign in ((NEAR, -1), (FAR, 1)):
+        k.box(((x0 + x1) / 2, EAVE - .035, z + sign * .035),
+              (x1 - x0, .13, .11), "painted-steel", DARK, .08)
+    # The projecting gable has thin dark verge flashing along both slopes.
+    for z in (NEAR, FAR):
+        k.beam((GABLE + .035, EAVE + .025, z),
+               (GABLE + .035, RIDGE + .025, MID),
+               .075, .12, "painted-steel", DARK, .08, up=(1, 0, 0))
+    if d == 2:
+        return
+    # Street-side downpipe: offset around the cladding at the storey break.
+    x = HALF - .32
+    z_top, z_low = FAR + .10, BACK + .11
+    path = [(x, EAVE + .035, FAR + .22),
+            (x, EAVE - .24, z_top),
+            (x, TERRACE + .08, z_top),
+            (x, TERRACE - .20, z_low),
+            (x, .10, z_low)]
+    k.pipe(path, .048, "moulded", DARK, .10, (10, 5)[d])
+    if d == 0:
+        for y, z, wall in ((6.9, z_top, FAR), (5.0, z_top, FAR),
+                           (3.8, z_low, BACK), (1.7, z_low, BACK)):
+            # Discrete brackets and pipe collars rather than a painted line.
+            k.box((x, y, (z + wall) / 2), (.075, .055, z - wall + .018),
+                  "painted-steel", DARK, .1)
+            k.cylinder((x, y - .018, z), (x, y + .018, z),
+                       .058, "painted-steel", DARK, .1, 10)
+
+
 ARCHES = ((3.3, 1.08, .8, .95), (6.9, 1.08, .8, .95))
 ARCH_TRIM = .11
 ARCH_DEPTH = .22
@@ -361,6 +399,7 @@ def office(k):
     with k.at((-HALF, 0, MID), yaw=-90):
         k.poly([(-RUN, TERRACE, 0), (RUN, TERRACE, 0), (RUN, EAVE, 0), (0, RIDGE, 0), (-RUN, EAVE, 0)], "moulded", WHITE, .12)
     _solar(k)
+    _roof_trim(k)
 
     # ---- entrance block on the street side ----
     x0, x1, z0, z1, top, black = -11.0, 1.0, BACK, 13.0, 4.1, (.12, .125, .135)
