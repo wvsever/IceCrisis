@@ -2,7 +2,8 @@ import { LinearSRGBColorSpace, NoToneMapping, PCFShadowMap, setConsoleFunction }
 import { WebGPURenderer } from 'three/webgpu';
 import { observedBackend } from './capabilities.ts';
 import { inOrder } from './order.ts';
-import { onRefusal, skipEmpty } from './three-internals.ts';
+import { usualShadowFilter } from '../light/usual-shadow-filter.ts';
+import { onRefusal, shadowFilter, skipEmpty } from './three-internals.ts';
 
 export type Backend = 'webgpu' | 'webgl2';
 export type Requested = 'auto' | Backend;
@@ -75,6 +76,8 @@ class Refusal extends Error {
 function renew(canvas: HTMLCanvasElement) { const fresh = canvas.cloneNode(false) as HTMLCanvasElement; canvas.replaceWith(fresh); return fresh; }
 
 type Started = Pick<Graphics, 'renderer' | 'gpu' | 'features' | 'limits' | 'lost' | 'faults' | 'close'>;
+
+shadowFilter(usualShadowFilter);
 
 /** three.js has one place for its messages, whichever renderer they are about. */
 const hearing = new Set<(what: string) => void>();

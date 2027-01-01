@@ -9,6 +9,8 @@ Shadows of the sun. Used by Arctic Leap, Ice Race and the games on foot. Choose 
 | A long landscape of which most stands still | [`still.ts`](still.ts) with [`kept.ts`](kept.ts) | One map for the whole course, drawn once, and a fine one around the player that is copied from what was drawn before. Also how much of the sky the ground sees (`openness`) |
 | An indoor level with many lamps | not here yet | Last Ice has its own |
 
+**Every other shadow** of a game that opens with [`gpu/renderer.ts`](../gpu/renderer.ts) gets the soft edge of [`usual-shadow-filter.ts`](usual-shadow-filter.ts): the picture of three.js's own filter for less work.
+
 **On WebGL 2** the filter compares at five fixed places everywhere, and the fine map of the long landscape is drawn anew in each picture.
 
 **Lamps** of Ice Race stay in Ice Race: no other game uses them.
