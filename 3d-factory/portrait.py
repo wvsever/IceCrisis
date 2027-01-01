@@ -1,7 +1,7 @@
 """Path-traced portraits of the bear and the pickup with Cycles on the CPU, for judging a model close up. Run by Blender:
 
 blender -b --factory-startup -P 3d-factory/portrait.py -- --glb MODEL.glb --kind bear|pickup --out DIR
-    [--views face,side,..] [--light day|overcast|golden] [--size 960x540] [--samples 96] [--hairs 700000] [--denoise 0.75] [--bare]
+    [--views face,side,..] [--light day|overcast|golden] [--size 960x540] [--samples 96] [--hairs 1500000] [--denoise 0.75] [--crop .3,.3,.7,.8] [--bare]
     [--clip walk] [--at 0.3] [--scale 1] [--snow 0.35] [--livery ember] [--threads N]
 
 The bear gets real hairs, grown from the hair data in the model that the games read too (TEXCOORD_1 and _2: root to tip in metres, and how
@@ -124,24 +124,33 @@ def grow(o, count, colours, seed=5):
     root = (posed[c] * bary[..., None]).sum(1); lean = (hair[c] * bary[..., None]).sum(1); lean = np.einsum("nij,nj->ni", turn[pick], lean); gather = (clump[c] * bary).sum(1); size = np.linalg.norm(lean, axis=1); keep = size > .0012; root, lean, gather, size, pick, c, bary = (a[keep] for a in (root, lean, gather, size, pick, c, bary)); count = len(root)
     guard = rng.random(count) < .16; lengths = np.where(guard, rng.uniform(.95, 1.35, count), rng.uniform(.45, 1.0, count)); steps = np.linspace(0, 1, 7); normal = B[pick][:, :, 2]
     flat = lean - (lean * normal).sum(1, keepdims=True) * normal; rise = (lean * normal).sum(1, keepdims=True) * normal; side = np.cross(normal, flat); side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
-    wild = rng.normal(0, 1, (count, 3)) * size[:, None] * .10; sway = rng.normal(0, .07, count) * size
+    spread = .019; want = int(min(count / 6, area.sum() / spread ** 2)); heads = rng.choice(count, want, replace=False); tree = kdtree.KDTree(want)        # hairs of one tuft are about as long, and lean the same way
+    for i, k in enumerate(heads):
+        tree.insert(root[k], i)
+    tree.balance(); tuft = np.fromiter((tree.find(q)[1] for q in root), int, count); lengths *= rng.uniform(.72, 1.22, want)[tuft]; flat = flat + side * (rng.normal(0, .22, want)[tuft] * np.linalg.norm(flat, axis=1))[:, None]; rise = rise * rng.uniform(.75, 1.3, want)[tuft][:, None]; shade = rng.uniform(.93, 1.05, want)[tuft]
+    wild = rng.normal(0, 1, (count, 3)) * size[:, None] * .07; sway = rng.normal(0, .07, count) * size
     def line(t):                                              # rises first, then lies over
         return rise * (1 - (1 - t) ** 1.7) * 1.05 + flat * (t ** 1.25) + side * (sway * np.sin(t * 5 + wild[:, 0] * 400))[:, None]
     points = np.stack([root + line(t) * lengths[:, None] + wild * t for t in steps], 1)
-    for spread, pull, power in ((.0040, .60, 1.2), (.011, .75, 1.5), (.026, .55, 2.0)):        # small tufts first, then the locks they make up
+    for spread, pull, power in ((.0035, .80, .9), (.0095, .80, 1.3), (.024, .55, 2.0)):        # small tufts first, then the locks they make up
         want = int(min(count / 6, area.sum() / spread ** 2)); chosen = rng.choice(count, want, replace=False); tree = kdtree.KDTree(want); tip = root + flat * .3
         for i, k in enumerate(chosen):
             tree.insert(tip[k], i)
-        tree.balance(); near = chosen[np.fromiter((tree.find(q)[1] for q in tip), int, count)]; g = np.clip(gather * 1.5, 0, 1) * pull * rng.uniform(.6, 1, count)
+        tree.balance(); near = chosen[np.fromiter((tree.find(q)[1] for q in tip), int, count)]; g = np.clip(.42 + gather, 0, 1) * pull * rng.uniform(.6, 1, count)
         target = points[near]; reach = np.linalg.norm(root - root[near], axis=1); g = g * np.clip(1.6 - reach / (spread * 1.6), 0, 1)
         points = points + (target - points) * (g[:, None] * steps[None] ** power)[..., None]
     curves = bpy.data.hair_curves.new("coat"); curves.add_curves([len(steps)] * count); curves.position_data.foreach_set("vector", points.astype(np.float32).ravel())
-    thick = (np.where(guard, .000060, .000040) * np.clip(size / .02, .55, 1) * (1e6 / count) ** .45)[:, None] * (1 - .75 * steps ** 2)[None]; curves.attributes.new("radius", "FLOAT", "POINT").data.foreach_set("value", thick.astype(np.float32).ravel())
+    thick = (np.where(guard, .000150, .000095) * np.clip(size / .02, .55, 1) * (1e6 / count) ** .45)[:, None] * (1 - .75 * steps ** 2)[None]; curves.attributes.new("radius", "FLOAT", "POINT").data.foreach_set("value", thick.astype(np.float32).ravel())
     m = o.data; loops = np.empty(len(m.loops), np.int32); m.loops.foreach_get("vertex_index", loops); uv = np.empty(len(loops) * 2, np.float32); m.uv_layers[0].uv.foreach_get("vector", uv); corner = np.zeros((len(m.vertices), 2), np.float32); corner[loops] = uv.reshape(-1, 2); at = (corner[c] * bary[..., None]).sum(1)
     w, h = colours.size; pixels = np.empty(w * h * 4, np.float32); colours.pixels.foreach_get(pixels); pixels = pixels.reshape(h, w, 4); ij = np.clip((at * [w, h]).astype(int), 0, [w - 1, h - 1]); tint = pixels[ij[:, 1], ij[:, 0]].copy(); tint[:, :3] = np.where(tint[:, :3] <= .04045, tint[:, :3] / 12.92, ((tint[:, :3] + .055) / 1.055) ** 2.4)
-    tint[:, :3] *= rng.uniform(.9, 1.08, (count, 1)); curves.attributes.new("tint", "FLOAT_COLOR", "CURVE").data.foreach_set("color", np.clip(tint, 0, 1).astype(np.float32).ravel())
+    tint[:, :3] *= (rng.uniform(.88, 1.08, count) * shade)[:, None]; curves.attributes.new("tint", "FLOAT_COLOR", "CURVE").data.foreach_set("color", np.clip(tint, 0, 1).astype(np.float32).ravel())
     g = Graph("hair"); colour = g.node("Attribute", attribute_name="tint", attribute_type="GEOMETRY").outputs[0]; curves.materials.append(g.done(g.node("BsdfHairPrincipled", {"Color": colour, "Roughness": .28, "Radial Roughness": .42, "Coat": .0, "IOR": 1.55, "Random Roughness": .2}, model="CHIANG", parametrization="COLOR")))
     o2 = bpy.data.objects.new("coat", curves); bpy.context.scene.collection.objects.link(o2); return count
+
+
+def shaded(m, much=.6):
+    """Little light gets down to the skin between real hairs. As bright as in the file, it would show through them as a smooth haze."""
+    t = m.node_tree; b = next(n for n in t.nodes if n.type == "BSDF_PRINCIPLED"); old = b.inputs["Base Color"].links[0].from_socket; mix = t.nodes.new("ShaderNodeMix"); mix.data_type, mix.blend_type = "RGBA", "MULTIPLY"; mix.inputs[0].default_value = 1; mix.inputs[7].default_value = (much, much * .92, much * .82, 1); t.links.new(old, mix.inputs[6]); t.links.new(mix.outputs[2], b.inputs["Base Color"]); b.inputs["Specular IOR Level"].default_value = .1
 
 
 def bear(a):
@@ -159,7 +168,7 @@ def bear(a):
     for eye in ("bear-eye",):
         b = next(n for n in parts[eye][1].node_tree.nodes if n.type == "BSDF_PRINCIPLED"); b.inputs["Coat Weight"].default_value = 1; b.inputs["Coat Roughness"].default_value = .02
     if not a.bare:
-        parts["bear-fur"][0].hide_render = True; image = next(n for n in coat.node_tree.nodes if n.type == "TEX_IMAGE" and "base-color" in n.image.name).image; facts["hairs"] = grow(skin, a.hairs, image)
+        parts["bear-fur"][0].hide_render = True; image = next(n for n in coat.node_tree.nodes if n.type == "TEX_IMAGE" and "base-color" in n.image.name).image; facts["hairs"] = grow(skin, a.hairs, image); shaded(coat)
     return facts
 
 
@@ -215,7 +224,7 @@ def soften(scene, much):
 
 def main(argv):
     p = argparse.ArgumentParser(prog="portrait.py"); p.add_argument("--glb", type=Path, required=True); p.add_argument("--kind", choices=VIEWS, required=True); p.add_argument("--out", type=Path, required=True); p.add_argument("--views"); p.add_argument("--light", choices=LIGHT, default="day")
-    p.add_argument("--size", default="960x540"); p.add_argument("--samples", type=int, default=96); p.add_argument("--hairs", type=int, default=700000); p.add_argument("--bare", action="store_true"); p.add_argument("--clip", default="idle"); p.add_argument("--at", type=float, default=0); p.add_argument("--snow", type=float, default=.35); p.add_argument("--livery", choices=LIVERY, default="ember"); p.add_argument("--threads", type=int, default=0); p.add_argument("--denoise", type=float, help="0 to 1; the bear gets .75, because more wipes out single hairs")
+    p.add_argument("--size", default="960x540"); p.add_argument("--samples", type=int, default=96); p.add_argument("--hairs", type=int, default=1500000); p.add_argument("--bare", action="store_true"); p.add_argument("--clip", default="idle"); p.add_argument("--at", type=float, default=0); p.add_argument("--snow", type=float, default=.35); p.add_argument("--livery", choices=LIVERY, default="ember"); p.add_argument("--threads", type=int, default=0); p.add_argument("--crop", help="only this part of the picture: left,top,right,bottom from 0 to 1"); p.add_argument("--denoise", type=float, help="0 to 1; the bear gets .75, because more wipes out single hairs")
     a = p.parse_args(argv); views = a.views.split(",") if a.views else list(VIEWS[a.kind])
     for v in views:
         if v not in VIEWS[a.kind]:
@@ -223,6 +232,8 @@ def main(argv):
     start = time.perf_counter(); bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=str(a.glb)); facts = (bear if a.kind == "bear" else pickup)(a); ground(); light(a.light); scene = bpy.context.scene; scene.render.engine = "CYCLES"; c = scene.cycles
     c.device, c.samples, c.use_adaptive_sampling, c.adaptive_threshold, c.use_denoising, c.denoiser = "CPU", a.samples, True, .03, True, "OPENIMAGEDENOISE"; c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces, c.transparent_max_bounces = 16, 4, 5, 14, 8; c.caustics_reflective = c.caustics_refractive = False; c.sample_clamp_indirect = 10; scene.cycles_curves.shape = "RIBBONS"
     scene.render.use_persistent_data = True; scene.render.resolution_x, scene.render.resolution_y = map(int, a.size.split("x")); scene.render.image_settings.file_format = "PNG"
+    if a.crop:
+        r = scene.render; left, top, right, bottom = map(float, a.crop.split(",")); r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = left, right, 1 - bottom, 1 - top
     soften(scene, a.denoise if a.denoise is not None else .75 if a.kind == "bear" else 1)
     if a.threads:
         scene.render.threads_mode, scene.render.threads = "FIXED", a.threads
