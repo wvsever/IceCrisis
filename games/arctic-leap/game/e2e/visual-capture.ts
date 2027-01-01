@@ -278,7 +278,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         ...(settings.diagnosticPose ? { vptPose: settings.diagnosticPose } : {}),
         ...(settings.diagnosticEnvironment ? { vptEnvironment: settings.diagnosticEnvironment } : {}),
         ...(settings.diagnosticCameraBatch ? { vptCameraBatch: '1' } : {}),
-        ...(settings.diagnosticCameraSequence ? { vptCameraSequence: '1' } : {}) } });
+        ...(settings.diagnosticCameraSequence ? { vptCameraSequence: '1' } : {}),
+        ...(settings.diagnosticPreviewBatch ? { vptPreviewBatch: '1' } : {}) } });
     const startupMs = performance.now() - startupBegan;
     // Keep nondeterministic wall-clock observations outside the replay evidence.
     // The existing first-presentation recorder already observes the GPU fences.
@@ -303,7 +304,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     assertHealthy();
     const planned = run.tape(identity.course), lastTick = cases.at(-1)!.tick;
     if (settings.diagnosticCameraSequence && planned.length !== lastTick) throw Error('Camera sequence requires exact replay tape length');
-    if (settings.diagnosticCameraBatch && !settings.diagnosticCameraSequence && planned.length !== 0) throw Error('Camera batch requires empty replay tape');
+    if ((settings.diagnosticPreviewBatch || (settings.diagnosticCameraBatch && !settings.diagnosticCameraSequence)) && planned.length !== 0) throw Error('Camera batch requires empty replay tape');
     if (planned.length < lastTick) throw new Error('Capture checkpoint exceeds tape');
     const tape = lastTick ? canonicalTape(planned.slice(0, lastTick)) : [];
     const tapeSha256 = sha256(JSON.stringify(tape)), courseSha256 = sha256(JSON.stringify(identity.course));
@@ -370,9 +371,37 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
             gl.finish();
           });
         }
+        if (settings.diagnosticPreviewBatch && captures.length > 0) {
+          enter('preview-redraw:' + item.id);
+          const prior = await snapshot(page);
+          const completed = prior.graphics.gpuFramesCompleted ?? 0;
+          await page.evaluate(view => {
+            const select = (window as unknown as CaptureWindow).arcticLeap.selectDiagnosticView;
+            if (!select || !view) throw Error('Missing authorized preview command');
+            select(view, 0);
+          }, item.diagnosticView);
+          await page.waitForFunction(({ view, completed }) => {
+            const api = (window as unknown as CaptureWindow).arcticLeap, graphics = api.graphics();
+            if (graphics.phase !== 'ready' || graphics.gpuFailure || graphics.lastDeviceLoss || api.state().tick !== 0)
+              throw Error('Preview batch lost frozen gameplay or renderer');
+            return api.renderedCamera()?.latest?.diagnostic?.view === view &&
+              (graphics.gpuFramesCompleted ?? 0) === completed + 1;
+          }, { view: item.diagnosticView, completed }, { polling: 50, timeout: 60_000 });
+          if (settings.backend === 'webgl2') await page.evaluate(() => {
+            const gl = document.querySelector<HTMLCanvasElement>('#game canvas')?.getContext('webgl2');
+            if (!gl || gl.isContextLost()) throw Error('Preview WebGL context unavailable');
+            gl.finish();
+          });
+          cameraRedraws++;
+        }
         enter('capture:' + item.id);
         const before = await snapshot(page);
         requireFrame(before, caseSettings, tick);
+        if (settings.diagnosticPreviewBatch && captures.length > 0) {
+          const first = captures[0]!.frame;
+          if (divergence({state:first.state, aim:first.aim}, {state:before.state, aim:before.aim}, 'preview-frozen-state', 0))
+            throw Error('Preview redraw changed authoritative gameplay or input');
+        }
         if (frozen) {
           const invariant = (frame: Snapshot) => ({ state: frame.state, animation: frame.animation,
             // Readiness is checked per capture; submission counts advance on each redraw.
@@ -420,6 +449,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       courseSha256, tapeSha256, assets, captures, replayWitness,
       ...(settings.diagnosticCameraBatch ? { cameraBatch: { schema: 1, contexts: 1, cameraRedraws, startupMs, captureMs: performance.now() - captureBegan,
         ...(settings.diagnosticCameraSequence ? { mode: 'checkpoint-sequence', checkpoints: [...new Set(cases.map(item => item.tick))] } : {}) } } : {}),
+      ...(settings.diagnosticPreviewBatch ? { previewBatch: { schema: 1, contexts: 1, cameraRedraws, startupMs, captureMs: performance.now() - captureBegan } } : {}),
       ...(motionAnalysis ? { motionAnalysis } : {}),
       servedBuild: { buildInventorySha256: frozenBuild.digest, responses: servedResponses },
       limitations: ['Synthetic frame clock; not a performance benchmark', 'Diagnostic views use fixed physical framing and posed landmarks; frustum projection and CPU-side presentation receipts do not prove pixel visibility or calibrated illumination',
