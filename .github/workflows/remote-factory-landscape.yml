@@ -12,11 +12,11 @@ on:
       scene:
         description: Landscape
         type: choice
-        options: [AF-LANDSCAPE-001]
+        options: [AF-LANDSCAPE-001, AF-LANDSCAPE-006]
       camera:
         description: Fixed camera of the landscape
         type: choice
-        options: [fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam]
+        options: [fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam, office-overview, office-front, office-gable, office-terrace, office-street, office-chargers, office-yard]
       lighting:
         description: Lighting profile
         type: choice
@@ -25,7 +25,7 @@ on:
         description: Filled in by the gateway (request ID and a random number); a label, no permission
         type: string
         default: ''
-  # A change of this file is tried out with the default view of the latest main.
+  # A change of this file renders the office overview at the exact PR head.
   pull_request:
     paths: ['.github/workflows/remote-factory-landscape.yml']
 permissions:
@@ -34,9 +34,9 @@ concurrency:
   group: remote-factory-landscape-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  HEAD_SHA: ${{ inputs.commit || github.event.pull_request.base.sha }}
-  SCENE: ${{ inputs.scene || 'AF-LANDSCAPE-001' }}
-  CASE: ${{ inputs.camera || 'fjord-overview' }}:${{ inputs.lighting || 'clear-daylight' }}
+  HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha }}
+  SCENE: ${{ inputs.scene || 'AF-LANDSCAPE-006' }}
+  CASE: ${{ inputs.camera || 'office-overview' }}:${{ inputs.lighting || 'clear-daylight' }}
   CORRELATION: ${{ inputs.ref_correlation }}
   PYTHONDONTWRITEBYTECODE: '1'
 defaults:
@@ -99,7 +99,7 @@ jobs:
       - name: Only commits of main
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          git merge-base --is-ancestor "$HEAD_SHA" origin/main
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then git merge-base --is-ancestor "$HEAD_SHA" origin/main; fi
       - uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
@@ -109,7 +109,12 @@ jobs:
         id: identity
         run: |
           set -euo pipefail
-          [[ "$SCENE" == AF-LANDSCAPE-001 ]]
+          case "$SCENE:$CASE" in
+            AF-LANDSCAPE-001:fjord-*|AF-LANDSCAPE-006:office-*) ;;
+            *) exit 1 ;;
+          esac
+          camera="${CASE%%:*}"; light="${CASE#*:}"
+          jq -e --arg camera "$camera" --arg light "$light" 'any(.cameras[]; .id == $camera) and any(.lighting.profiles[]; .id == $light)' "arctic-factory/scenes/$SCENE.layout.json" >/dev/null
           start="$(date +%s)"
           echo "start=$start" >> "$GITHUB_OUTPUT"
           digest="$(printf '%s\n' "$HEAD_SHA" "$SCENE" full "$BLENDER_VERSION" "$BLENDER_SHA256" \
