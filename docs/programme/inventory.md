@@ -57,7 +57,7 @@ In Arctic Leap: strand fur and its simulation, the FFT ocean, ambient occlusion 
 |---|---|---|
 | 3D Factory | Producer for 19 IDs, checks, rig interface 1.0.0, Frost as DEV revision `e2b7ec16…` | Release authority, about 10,000 lines, was never switched on. TST and PRD are empty |
 | Arctic Factory | Terrain, glacier, sea ice, shore, surfaces, houses, ships, platforms, props; two landscapes; viewer; contracts with an empty registry | Mountains, fjords, caves and other catalogue entries as assets of their own; an independent review; cost on a real graphics card |
-| Remote Factory | Gateway with checks, ledger and evidence; adapters for Frost and for a landscape view | One operation for all games waits for AE-10 |
+| Remote Factory | Gateway with checks, ledger and evidence; adapters for Frost and for a landscape view. Both have answered a real request | One operation for all games waits for AE-10 |
 
 In games today: eight approved models, five approved pictures of a fjord in Arctic Leap, and Arctic Factory landscapes in development builds of the games on foot.
 

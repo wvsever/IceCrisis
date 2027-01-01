@@ -29,7 +29,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 |
 | [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 |
 | [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | - |
-| [AF-R05](statements/AF-R05.md) | Remote requests that really run | - |
+| [AF-R05](statements/AF-R05.md) | Remote requests that really run. Works for Frost and for a landscape: [#960](https://github.com/wvsever/IceCrisis/pull/960), [#962](https://github.com/wvsever/IceCrisis/pull/962), [#1041](https://github.com/wvsever/IceCrisis/pull/1041), [#1053](https://github.com/wvsever/IceCrisis/pull/1053), [evidence](https://github.com/wvsever/IceCrisis/issues/876#issuecomment-8270205879). Left: step 6, one capture for all games | Step 6: AE-10 |
 | [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-09 step 1 for the client only |
 | [GM-02](statements/GM-02.md) | Ice Race | AE-08 step 3 |
 | [GM-03](statements/GM-03.md) | Last Ice | AE-02, AE-03, AE-09 step 2 |

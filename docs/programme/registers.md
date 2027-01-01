@@ -14,7 +14,7 @@ Short tables that every workstream keeps up to date. A line is added when it mat
 | `.levels` files | 3D Factory and loader | [Catalogue](../../tools/assets/README.md#formats-of-the-levels-of-detail) | In use. AE-09 reads it |
 | Descriptor, revision, package | Arctic Factory and games | [`INTERFACES.md`](../../arctic-factory/contracts/INTERFACES.md) | Frozen, version 1 |
 | Stage records of the bear | 3D Factory and Arctic Leap | [Lifecycle of the bear](../../games/arctic-leap/docs/polar-bear-lifecycle.md) | In use |
-| Requests and receipts | Agents and Remote Factory | [Protocol](../../remote-factory/docs/execution-protocol.md) | Never used for real |
+| Requests and receipts | Agents and Remote Factory | [Protocol](../../remote-factory/docs/execution-protocol.md) | Two real requests went through, [one for each operation](https://github.com/wvsever/IceCrisis/issues/876#issuecomment-8270205879) |
 
 ## Compatibility
 
@@ -66,6 +66,11 @@ Nothing has moved, so nothing here is caused by the refactoring. These known fau
 All speeds were measured on one laptop with Intel Arc integrated graphics.
 
 New regressions get a row with: first bad commit, game, view or test, owner, state.
+
+| First bad | Where | Test | Owner | State |
+|---|---|---|---|---|
+| [#1035](https://github.com/wvsever/IceCrisis/pull/1035) | Arctic Leap | Capture of the bear did not recognise the shipped model | GM-01 | Repaired in [#1054](https://github.com/wvsever/IceCrisis/pull/1054) |
+| 504b5ebf | Arctic Factory | Full landscape did not build with Blender's Python 3.11; the contract check lacked the history | AF-R04 | Repaired in [#1053](https://github.com/wvsever/IceCrisis/pull/1053) |
 
 ## Risks
 
