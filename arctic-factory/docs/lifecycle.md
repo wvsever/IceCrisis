@@ -18,7 +18,7 @@ Routine DEV creation, rendering, build, playtesting and iteration are authorized
 
 ## Use in development builds of the games
 
-Decided by the owner on 31 December 2026. It exists for the two games on foot, with tests; how to use it is in the [runtime](../runtime/README.md#a-landscape-in-a-game).
+Decided by the owner on 31 December 2026. It began with the two games on foot; Bear Left Rally, Charge Rage, Ice Race and Last Ice use it too. It has tests; how to use it is in the [runtime](../runtime/README.md#a-landscape-in-a-game).
 
 - A game may load DEV content only in a build that is asked for as a development build. The ordinary default of the build command decides nothing silently: the page and the build record say which kind it is.
 - The package names scene, assets, exact revisions, producer commit and the SHA-256 of every file. The game checks them before use and stops with a clear message when something is missing, wrong or revoked.

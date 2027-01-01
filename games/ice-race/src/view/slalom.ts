@@ -4,7 +4,6 @@ import { SLALOM } from '../sim/slalom.ts';
 import { waterAt, type Fall } from '../sim/calving.ts';
 import { Air, type Flight } from './air.ts';
 import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
-import { mountains } from '../../../../arctic-engine/land/mountain.ts';
 import type { Setting } from './setting.ts';
 import { openObjects, type Objects } from './slalom-objects.ts';
 import { boom, flare, Legs, startWire } from './slalom-gear.ts';
@@ -48,7 +47,7 @@ export const SLALOM_SETTING: Setting = {
   isTaken: (x, z) => FIXED.some((p) => Math.hypot(p.x - x, p.z - z) < Math.max(...SIZES[p.thing]) + 9) || AFLOAT.some((p) => Math.hypot(p.x - x, p.z - z) < SIZES[p.thing][0] + 6),
   isBuilt: (x, z) => nearest(x, z).far < 34,
   async load() { objects ??= await openObjects(); },
-  async build({ banner, spray, noise }) {
+  async build({ banner, spray, noise, mountains }) {
     const root = new Group(), riders: Rider[] = [], ships: Ship[] = [], turned = new Quaternion(), one = new Vector3(1, 1, 1);
     root.add(mountains()); await breathe();
     for (const { thing, x, z, turn } of FIXED) {

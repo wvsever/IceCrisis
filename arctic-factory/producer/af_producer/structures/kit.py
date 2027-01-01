@@ -524,13 +524,15 @@ def occlusion(p, n, cloud, directions):
     d = np.stack([r * np.cos(g), y, r * np.sin(g)], 1)       # down to a little below the horizon
     open_, weight, sky, skyweight = (np.zeros(len(p)) for _ in range(4))
     for q in d:
-        u, w, _ = _basis(q); base = np.stack([u, w], 1); low = (s @ base).min(0) - 2 * cell
-        size = np.ceil(((s @ base).max(0) - low) / cell).astype(int) + 3
-        def index(x):
-            j = np.floor((x @ base - low) / cell).astype(np.int64)
-            return np.clip(j[:, 0], 0, size[0] - 1) * size[1] + np.clip(j[:, 1], 0, size[1] - 1)
-        depth = np.full(size[0] * size[1], -np.inf); np.maximum.at(depth, index(s), s @ q)
-        free = depth[index(v)] <= v @ q + cell * 1.5
+        u, w, _ = _basis(q); base = np.stack([u, w], 1); x = s @ base
+        low = np.array([x[:, 0].min(), x[:, 1].min()]) - 2 * cell        # by column: several times faster than min(0)
+        size = np.ceil((np.array([x[:, 0].max(), x[:, 1].max()]) - low) / cell).astype(int) + 3
+        depth = np.full(size[0] * size[1], -np.inf); height = s @ q
+        for i in range(0, len(s), 16384):                        # in blocks that stay in the processor's cache
+            j = ((x[i:i + 16384] - low) / cell).astype(np.int64)  # samples lie inside the map: nothing to clip or to floor
+            np.maximum.at(depth, j[:, 0] * size[1] + j[:, 1], height[i:i + 16384])
+        j = np.floor((v @ base - low) / cell).astype(np.int64)
+        free = depth[np.clip(j[:, 0], 0, size[0] - 1) * size[1] + np.clip(j[:, 1], 0, size[1] - 1)] <= v @ q + cell * 1.5
         w = np.maximum(n @ q, 0); open_ += w * free; weight += w
         if q[1] > .75:
             sky += free; skyweight += 1

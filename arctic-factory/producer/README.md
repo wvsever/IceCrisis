@@ -118,13 +118,13 @@ python -m unittest af_producer.tests.test_materials
 blender -b --factory-startup -P af_producer/blender_materials_inspect.py -- --materials DIR --out RENDERS
 ```
 
-Run these from `producer/`. The generator needs only NumPy and writes `materials.json` plus `baseColor`, `normal`, `orm` and `height` PNGs in one folder per material. All maps are original procedural work.
+Run these from `producer/`. The generator needs only NumPy and writes `materials.json` plus `baseColor`, `normal`, `orm` and `height` PNGs in one folder per material. The rock derives from a CC0 scan in `../sources/scans`; everything else is computed.
 
 | Material | Tile | Full profile (1024 px) | Contents |
 | --- | --- | --- | --- |
-| af-rock | 12 m | 85 texels/m | Banded gneiss, jointed blocks, sparse lichen, iron staining |
-| af-snow | 8 m | 128 texels/m | Wind-packed snow, low sastrugi, patchy ripples |
-| af-sea-ice | 10 m | 102 texels/m | Frost patches, refrozen cracks, bubbles |
+| af-rock | 12 m | 85 texels/m | Fractured gneiss from a scanned cliff; computed bands, lichen and iron staining |
+| af-snow | 8 m | 128 texels/m | Wind-packed snow: soft lumps, crumbs, low carved noses, ripples |
+| af-sea-ice | 10 m | 102 texels/m | Glossy windows, rime, refrozen cracks with white fracture planes, bubbles |
 | af-glacial-ice | 12 m | 85 texels/m | Bubbly white and thin clear blue folia, melt scallops, dirt lines |
 
 The fixture profile is 128 px and leaves out detail that size cannot hold.
@@ -133,6 +133,6 @@ The fixture profile is 128 px and leaves out detail that size cannot hold.
 - **Height:** metres = value / 65535 × `heightMetres`. Normals are derived from the same field at true scale, so do not apply displacement and the normal map together.
 - **Scalars:** `scalarDocs` in `materials.json` explains every runtime value and says which are estimates.
 - **Repetition:** a raw tile repeats visibly over large areas. `macroVariation` holds the runtime recipe (a second rotated sample plus low-frequency tint) that breaks it up.
-- **Reproducibility:** the same seed and profile gave identical bytes under NumPy 2.5.3 and Blender's NumPy 1.26.4 on one x86-64 machine. Other zlib builds may compress the same pixels to different bytes.
+- **Reproducibility:** the same seed, profile and interpreter give identical bytes. Between NumPy 2.5.3 and Blender's 1.26.4 a few values in a hundred thousand of the rock maps differ by 1, so revisions come from Blender's Python only.
 
 Rock albedo, all roughness ranges and most scalars are artistic estimates. Citations for the rest are in `materials_data.py`.

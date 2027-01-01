@@ -94,7 +94,9 @@ export class Snow {
   constructor(air: Air, falls = 60000, low = 26000, bands = 3600) {
     validateSnowCapacity(falls, low, bands);
     const { falling, grains, streams, crystals, storm } = parts(air); this.storm = storm;
-    this.most = { falls, grains: low, streams: bands }; this.falls = flecks(falls, 4, falling); this.grains = flecks(low, 3, grains); this.glitter = flecks(1800, 4, crystals); this.streams = streams(bands); this.root.add(this.streams, this.grains, this.falls, this.glitter);
+    this.most = { falls, grains: low, streams: bands }; this.falls = flecks(falls, 4, falling); this.grains = flecks(low, 3, grains); this.glitter = flecks(1800, 4, crystals); this.streams = streams(bands);
+    for (const [name, mesh] of Object.entries({ falling: this.falls, grains: this.grains, glitter: this.glitter, streams: this.streams })) (mesh.material as NodeMaterial).name = `Snow: ${name}`;
+    this.root.add(this.streams, this.grains, this.falls, this.glitter);
   }
   /** Storm from 0 to 1. A slow graphics card gets fewer of everything, never another kind of picture. */
   set(now: number, quality: number) {

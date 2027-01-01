@@ -103,7 +103,8 @@ export function buildIndex(root, open = (path) => readFileSync(join(root, path))
     if (engine && !assets.has(id)) add({ id, maker: 'arctic-engine', kind: 'engine-module', category: 'engine', title: record.title, state: 'available', source: REGISTRY });
     const asset = assets.get(id); need(asset, `${REGISTRY}: ${id} is not in ${FACTORY}`);
     const model = record.files.find((f) => f.role === 'runtime-glb'), shipped = asset.revisions.find((r) => r.ownerApproved && r.files[0].sha256 === model?.sha256);
-    asset.stages = { DEV: revision, TST: nominated ? revision : asset.stages?.TST ?? null, PRD: null };
+    // The stage records of the bear say which of its revisions is chosen; its entries here are further revisions.
+    if (id !== BEAR || nominated) asset.stages = { DEV: revision, TST: nominated ? revision : asset.stages?.TST ?? null, PRD: null };
     asset.revisions.push({
       revision, stage: nominated ? 'TST' : 'DEV', ownerApproved: Boolean(shipped), licence: record.licence?.name ?? null, source, levels: record.files.some((f) => f.role === 'levels') ? 'index-lists' : null,
       files: record.files.map(({ role, path, bytes, sha256: hash, commit }) => ({ role, path, bytes, sha256: hash, commit })),

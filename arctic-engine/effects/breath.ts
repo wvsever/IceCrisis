@@ -8,7 +8,7 @@ type F = Node<'float'>; type V2 = Node<'vec2'>; type V3 = Node<'vec3'>; type V4 
 const PUFFS = 72;
 /** Breath in cold air. Each puff is written once, when it leaves the nose, and is moved on the graphics card. */
 function breathMaterial(clock: F, light: V3): MeshBasicNodeMaterial {
-  const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide }), from = attribute('place', 'vec4') as unknown as V4, way = attribute('look', 'vec4') as unknown as V4, age = clock.sub(from.w).toVar();
+  const m = new MeshBasicNodeMaterial({ name: 'breath', transparent: true, depthWrite: false, side: DoubleSide }), from = attribute('place', 'vec4') as unknown as V4, way = attribute('look', 'vec4') as unknown as V4, age = clock.sub(from.w).toVar();
   const part = varying(age.div(1.7)), gone = age.mul(1.6).negate().exp().oneMinus().div(1.6), size = way.w.mul(age.mul(0.55).add(0.16).sub(age.mul(age).mul(0.1)));
   m.vertexNode = Fn(() => { const v = cameraViewMatrix.mul(vec4(from.xyz.add(way.xyz.mul(gone)).add(vec3(age.mul(0.2), age.mul(0.13), age.mul(0.08))), 1)).toVar(); v.xy.addAssign(positionGeometry.xz.mul(size)); return cameraProjectionMatrix.mul(v); })();
   const p = varying(positionGeometry.xz) as unknown as V2, seed = varying(from.w.mul(7.3).fract());

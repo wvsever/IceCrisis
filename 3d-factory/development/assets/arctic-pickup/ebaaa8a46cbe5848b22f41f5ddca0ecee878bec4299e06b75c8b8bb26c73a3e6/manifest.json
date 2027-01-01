@@ -1,0 +1,89 @@
+{
+  "id": "arctic-pickup",
+  "kind": "model",
+  "units": "metres, +Y up, +Z forward, +X its left side, Y = 0 the ground",
+  "sha256": "ebaaa8a46cbe5848b22f41f5ddca0ecee878bec4299e06b75c8b8bb26c73a3e6",
+  "bytes": 4275496,
+  "anchors": {
+    "bed": [
+      0,
+      0.88,
+      -2.06
+    ],
+    "driver": [
+      0.4,
+      0.84,
+      -0.52
+    ],
+    "steering": [
+      0.4,
+      1.44,
+      0.37
+    ],
+    "axleFront": [
+      0.87,
+      0.43,
+      1.62
+    ],
+    "axleRear": [
+      0.87,
+      0.43,
+      -1.78
+    ],
+    "lampLeft": [
+      0.78,
+      1.09,
+      2.44
+    ],
+    "lampRight": [
+      -0.78,
+      1.09,
+      2.44
+    ]
+  },
+  "wheel": {
+    "radius": 0.43,
+    "width": 0.31
+  },
+  "bounds": [
+    [
+      -1.1726,
+      0.24,
+      -2.9689
+    ],
+    [
+      1.1726,
+      2.2508,
+      2.7384
+    ]
+  ],
+  "triangles": {
+    "body": 138870,
+    "wheel": 23272,
+    "steering": 2840,
+    "body-lod1": 3118,
+    "wheel-lod1": 288
+  },
+  "materials": [
+    "paint",
+    "accent",
+    "trim",
+    "dark",
+    "metal",
+    "tyre",
+    "screen",
+    "lamp",
+    "tail",
+    "amber",
+    "chrome",
+    "steel",
+    "rim",
+    "leather",
+    "lens",
+    "hook",
+    "display",
+    "plate"
+  ],
+  "producer": "3d-factory/producer/vehicle.py",
+  "licence": "Original procedural work of this repository; an unbranded design"
+}
