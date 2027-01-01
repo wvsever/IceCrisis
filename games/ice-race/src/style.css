@@ -59,6 +59,7 @@ button:disabled { cursor: default; }
 
 [data-view='enter'] h1 { margin: auto 0 var(--s5) -6px; font-size: 148px; line-height: .82; letter-spacing: -.035em; width: min-content; }
 #enter { margin-bottom: auto; padding-bottom: var(--s5); }
+#development { max-width: 40ch; margin: 0 0 var(--s5); opacity: 0.8; }
 #pitch { max-width: 40ch; margin: 0 0 var(--s5); font-size: var(--t-lead); text-wrap: pretty; }
 #enter .row { align-items: center; } #name { min-height: 56px; font-size: 20px; }
 #tips { display: grid; gap: var(--s2); margin: 32px 0 0; padding: 0; list-style: none; color: var(--mist); font-size: 15px; }

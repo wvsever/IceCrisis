@@ -1,5 +1,6 @@
 import type { Server } from 'node:http';
 import type { Plugin } from 'vite';
+import { developmentContent } from '../../tools/assets/development-content.ts';
 import { sharedModels } from '../../tools/assets/vite.ts';
 import { MODELS } from './models.ts';
 import { defineConfig } from 'vitest/config';
@@ -19,7 +20,7 @@ export default defineConfig({
   // The Arctic Engine lies outside the game, and uses the game's three.js.
   resolve: { dedupe: ['three'] },
   server: { fs: { allow: ['../..'] } },
-  plugins: [sharedModels(MODELS), races],
+  plugins: [developmentContent(), sharedModels(MODELS), races],
   test: { include: ['tests/**/*.test.ts'] },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200, modulePreload: false },
 });
