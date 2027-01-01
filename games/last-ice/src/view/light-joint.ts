@@ -103,7 +103,7 @@ function teach(renderer: WebGPURenderer) {
 
 const inView = (): InView => ({ look: 0, any: false, metres: 0, which: [], away: [], until: [] });
 /** The triangles of something, sorted so that those of one piece lie together, and the pieces. `spot`: where its points are in the world. `far`: the simpler shapes of each piece. */
-interface Cut { order: Uint32Array; pieces: Piece[]; spot: Float32Array; far?: Shape[][] }
+interface Cut { order: Uint32Array; pieces: Piece[]; spot: Float32Array; far?: Shape[][]; /** Is drawn by itself in the picture, in its own shape: then its depth has to keep that shape as well. */ alone?: boolean }
 /** Divides the triangles in two halves of space until the pieces are small. */
 function cut({ geometry }: Mesh, at: Matrix4): Cut {
   const { index, attributes: { position } } = geometry, p = position!, count = index?.count ?? p.count, many = Math.floor(count / 3), mirrored = at.determinant() < 0, corner = new Uint32Array(many * 3), spot = new Float32Array(p.count * 3), middle = new Float32Array(many * 3), order = Uint32Array.from({ length: many }, (_, n) => n), pieces: Piece[] = [], out = new Uint32Array(many * 3);
@@ -195,7 +195,7 @@ export class Joints {
   }
   /** Lets the simpler shapes be made, and puts them everywhere at once: depth alone and the picture have to have the same. */
   private async simplify(cuts: Map<Mesh, Cut>, joined: [BufferGeometry, Part[]][]) {
-    const list = [...cuts].filter(([, c]) => c.order.length >= FEW), made = await farShapes(list.map(([mesh, { order, pieces, spot }]): Job => ({ marks: marksOf(mesh.geometry), spots: spot, corners: order, pieces: pieces.map((q) => [q.start, q.count]) })), () => this.over); if (this.over) return;
+    const list = [...cuts].filter(([, c]) => c.order.length >= FEW && !c.alone), made = await farShapes(list.map(([mesh, { order, pieces, spot }]): Job => ({ marks: marksOf(mesh.geometry), spots: spot, corners: order, pieces: pieces.map((q) => [q.start, q.count]) })), () => this.over); if (this.over) return;
     list.forEach(([, c], n) => { c.far = made[n]; }); for (const [g, parts] of joined) further(g, parts, parts.map((p) => cuts.get(p.mesh)!));
   }
   private join(loose: Set<Mesh>) {
@@ -206,9 +206,10 @@ export class Joints {
       if (many.isInstancedMesh) { if (!many.boundingSphere) many.computeBoundingSphere(); ball.copy(many.boundingSphere!); } else { if (!geometry.boundingSphere) geometry.computeBoundingSphere(); ball.copy(geometry.boundingSphere!); } ball.applyMatrix4(at);
       const shared = inView(), part = (): Part => ({ mesh, ball, at, material, pieces: [], gone: false, moves: false, view: shared }), looks = `${material.uuid} ${receiveShadow} ${renderOrder}`, names = Object.keys(geometry.attributes).sort();
       if (many.isInstancedMesh) { if (still && !many.instanceColor && !many.morphTexture && (this.renderer.backend as N).isWebGPUBackend) put(copies, `${looks} ${geometry.uuid}`, part()); continue; }
-      cuts.set(mesh, cut(mesh, at));
+      const own = cut(mesh, at); cuts.set(mesh, own);
       // The marks of some things are fixed to their own shape: those have to stay in the space that they were made in.
       if (still || !material.fixed && material.still !== false && !geometry.attributes.skin) put(colours, `${looks} ${names.map((n) => `${n}${geometry.attributes[n]!.itemSize}`).join()}`, part());
+      else own.alone = true;
       put(depths, `${material.side} ${material.shadowSide ?? -1}`, part());
     }
     const cutsOf = (parts: Part[]) => parts.map((p) => cuts.get(p.mesh)!);

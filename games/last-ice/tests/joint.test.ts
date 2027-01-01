@@ -80,3 +80,8 @@ test('a stretch never runs over what belongs to another thing', async () => {
   }
   expect(odd).toBe(0);
 });
+test('what is drawn by itself keeps its own shape in depth as well', async () => {
+  const scene = new Scene(), fixed = Object.assign(new MeshBasicMaterial(), { fixed: true }), column = new Mesh(new SphereGeometry(1, 100, 60), fixed); column.position.z = -12; scene.add(column); const made = new Joints(renderer(), scene); made.update(); await made.ready;
+  expect(inPicture(column)).toBe(false); const depth = joints(scene).find((j) => j.mesh.name === 'joint for depth')!, own = column.geometry.index!.count / 3;
+  depth.pick(camera, { metres: () => 50, least: 0, fine: 0.01 }); expect(drawn(depth)).toBe(own);
+});
