@@ -175,6 +175,15 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
         stages.append({"stage": name, "seconds": round(time.perf_counter() - start, 2), **more})
         print(f"{name:<11}{stages[-1]['seconds']:>8.2f} s{'  from the cache' if more.get('cached') else ''}", flush=True)
 
+    def stage(name: str, command: list[str], cwd: Path, behind: bool = False, timings: Path | None = None) -> str:
+        start = time.perf_counter()
+        output = run(command, cwd, behind=behind)
+        steps = json.loads(timings.read_text(encoding="utf-8"))["stages"] if timings else []
+        reused = [step["stage"] for step in steps if step.get("cached")]
+        parts = next((step for step in steps if "parts" in step), None)
+        done(name, start, **({"reused": reused} if reused else {}), **({"parts": parts["parts"], "partsFromCache": parts["partsFromCache"]} if parts else {}))
+        return output
+
     def make_small(results: dict) -> None:
         start, target = time.perf_counter(), out / ".small"
         tools = tuple(file for name in ("runtime/src", "runtime/tools", "runtime/package-lock.json") for file in _files(ROOT / name))
@@ -217,15 +226,6 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
             return report(results)
         for path in out.iterdir():                              # what a damaged entry left
             shutil.rmtree(path) if path.is_dir() else path.unlink()
-
-    def stage(name: str, command: list[str], cwd: Path, behind: bool = False, timings: Path | None = None) -> str:
-        start = time.perf_counter()
-        output = run(command, cwd, behind=behind)
-        steps = json.loads(timings.read_text(encoding="utf-8"))["stages"] if timings else []
-        reused = [step["stage"] for step in steps if step.get("cached")]
-        parts = next((step for step in steps if "parts" in step), None)
-        done(name, start, **({"reused": reused} if reused else {}), **({"parts": parts["parts"], "partsFromCache": parts["partsFromCache"]} if parts else {}))
-        return output
 
     def library(name: str, module: str, target: Path) -> None:
         """A set of textures: one cached step."""

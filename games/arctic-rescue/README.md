@@ -20,7 +20,7 @@ Open http://localhost:8092, enter a name and open a room. Send the link to other
 | `npm run dev` | Page and rooms while you change the code |
 | `npm test` | Rules, rooms, sockets and architecture |
 | `npm run build` | Types and build |
-| `npm run build:development`, then `npm run serve:development` | The game in the [landscape under review](../../tools/assets/README.md#landscape-of-a-development-build); needs `DEVELOPMENT_CONTENT` |
+| `npm run build:development`, then `npm run serve:development` | The game in the [landscape under review](../../tools/assets/README.md#landscape-of-a-development-build), `AF-LANDSCAPE-005`; needs `DEVELOPMENT_CONTENT` |
 | `npm run test:browser` | Backends, two players, loss of the graphics device, results; needs a build |
 
 ## How it plays
