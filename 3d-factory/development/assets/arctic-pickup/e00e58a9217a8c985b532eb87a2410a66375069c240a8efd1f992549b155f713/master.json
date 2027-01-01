@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "arctic-pickup",
+  "storage": "shared project files",
+  "note": "3d-factory/producer/vehicle.py makes this model. The master holds the same shapes for editing by hand: the registered file, opened in Blender and saved.",
+  "origin": {
+    "tool": "Blender 4.5.14",
+    "runtime": "3d-factory/development/assets/arctic-pickup/e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713/arctic-pickup.glb",
+    "saved": "2027-01-01"
+  },
+  "files": [
+    {
+      "role": "master",
+      "path": "photoreal/W8/masters/arctic-pickup-e00e58a9.blend",
+      "bytes": 4539799,
+      "sha256": "a71f0deb691f11fb8440b37dc516b21ad51c66cf896e1581f4c3cf89b4b61d6b"
+    }
+  ]
+}

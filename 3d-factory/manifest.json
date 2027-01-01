@@ -356,8 +356,39 @@
         2.8,
         6.5
       ],
-      "maxTriangles": 40000,
+      "maxTriangles": 180000,
       "collision": false
+    },
+    {
+      "id": "polar-bear-young",
+      "category": "characters",
+      "kind": "model",
+      "required": false,
+      "rig": true,
+      "clips": [
+        "idle",
+        "walk",
+        "run",
+        "crouch",
+        "launch",
+        "airborne",
+        "catch",
+        "land",
+        "swim",
+        "climb"
+      ],
+      "minDimensions": [
+        0.2,
+        0.2,
+        0.4
+      ],
+      "maxDimensions": [
+        2,
+        2,
+        3
+      ],
+      "maxTriangles": 80000,
+      "collision": true
     }
   ]
 }
