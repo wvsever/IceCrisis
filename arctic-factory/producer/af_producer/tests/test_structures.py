@@ -103,25 +103,56 @@ class SpruceTest(unittest.TestCase):
 
 
 class OfficeTest(unittest.TestCase):
-    def test_arch_frame_faces_outwards(self):
+    def test_street_window_band_retains_aluminium_profiles(self):
         from af_producer.structures import landmark as lm
-        for detail in (0, 1):
-            k = Kit(11, detail, "office-arch")
-            lm._arch(k, *lm.ARCHES[0], "test")
+        u, y, w, h, panes = 4.7, 5.0, 5.6, 1.35, 4
+        counts = []
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "street-band")
+            lm._window(k, u, y, w, h, panes, vertical_blinds=True)
             frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
-                      and np.allclose(c[3][0, :3], (.82, .825, .815))]
-            self.assertTrue(frames)
-            # The first light frame chunk is the perimeter, before the crossbars.
+                      and np.allclose(c[3][0, :3], lm.BAND_FRAME)]
+            # Each close-up box emits five faces; flat LOD profiles emit one.
+            per_profile = 5 if detail == 0 else 1
+            self.assertEqual(len(frames), (panes + 3) * per_profile)
+            counts.append(sum(len(c[6]) for c in frames))
+            glass = [c for c in k.chunks if c[4][0] == INDEX["glass"]]
+            self.assertEqual(len(glass), 1)
+            for i in range(panes + 3):
+                group = frames[i * per_profile:(i + 1) * per_profile]
+                xyz = np.concatenate([c[0] for c in group])
+                self.assertTrue(np.all(np.isfinite(xyz)))
+                self.assertGreaterEqual(float(xyz[:, 0].min()), u - w / 2 - 1e-8)
+                self.assertLessEqual(float(xyz[:, 0].max()), u + w / 2 + 1e-8)
+                self.assertGreater(float(xyz[:, 2].max()), float(glass[0][0][:, 2].max()))
+                self.assertTrue(all(np.allclose(c[5], 0) for c in group))
+                if i >= 4:
+                    self.assertAlmostEqual(float(np.ptp(xyz[:, 0])), lm.BAND_MULLION, places=6)
+                    self.assertAlmostEqual(float((xyz[:, 0].min() + xyz[:, 0].max()) / 2), u - w / 2 + (i - 3) * w / panes, places=6)
+        self.assertGreater(counts[0], counts[1])
+
+    def test_round_frame_faces_outwards(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "office-round")
+            lm._round_window(k, *lm.ROUND_WINDOWS[0])
+            frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
+                      and np.allclose(c[3][0, :3], lm.ROUND_FRAME)]
+            self.assertGreaterEqual(len(frames), 2)
             c = frames[0]
             tri = c[0][c[6]]
             normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
             facing = np.abs(normal[:, 2]) > .9 * np.linalg.norm(normal, axis=1)
             self.assertGreater(int(facing.sum()), 12)
-            self.assertTrue(np.all(normal[facing, 2] > 0),
-                            "front-facing perimeter must not be backface culled")
-            self.assertTrue(np.all(np.isfinite(c[0])))
+            self.assertTrue(np.all(normal[facing, 2] > 0))
             self.assertTrue(np.allclose(c[5], 0))
-            self.assertAlmostEqual(float(c[0][:, 2].max()), -lm.ARCH_DEPTH + .035, places=5)
+            # The only internal profile is the horizontal centre bar.
+            u, y, r = lm.ROUND_WINDOWS[0]
+            bar = np.concatenate([c[0] for c in frames[1:]])
+            self.assertAlmostEqual(float(np.ptp(bar[:, 1])), .09, places=5)
+            self.assertAlmostEqual(float((bar[:, 1].min() + bar[:, 1].max()) / 2), y, places=5)
+            self.assertGreater(float(np.ptp(bar[:, 0])), 1.9 * r)
+
 
     def test_gable_cladding_pattern_remains_visible_at_every_lod(self):
         from af_producer.structures import landmark as lm
@@ -197,7 +228,7 @@ class OfficeTest(unittest.TestCase):
                 pipe = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["moulded"]])
                 self.assertLess(float(pipe[:, 1].min()), .16)
                 self.assertGreater(float(pipe[:, 1].max()), landmark.EAVE)
-                self.assertGreater(float(pipe[:, 0].min()), 6.9 + .8 + landmark.ARCH_TRIM)
+                self.assertGreater(float(pipe[:, 0].min()), 6.9 + .8 + landmark.ROUND_TRIM)
                 self.assertLess(float(pipe[:, 0].max()), landmark.HALF)
                 self.assertGreater(float(pipe[:, 2].min()), landmark.BACK)
             else:
@@ -221,39 +252,38 @@ class OfficeTest(unittest.TestCase):
             for u, y, _, _ in landmark.CELLAR_WINDOWS:
                 self.assertLessEqual(lie(-u, -landmark.BACK - .35), y - .1)
 
-    def test_arch_glazing_recess_and_opening(self):
-        from af_producer.structures import landmark
-        u, y, r, tall = landmark.ARCHES[0]
+    def test_round_glazing_recess_and_opening(self):
+        from af_producer.structures import landmark as lm
+        u, y, r = lm.ROUND_WINDOWS[0]
         for detail in (0, 1, 2):
             with self.subTest(detail=detail):
-                k = Kit(11, detail, "office-arch")
-                landmark._arch(k, u, y, r, tall, "test")
+                k = Kit(11, detail, "office-round")
+                lm._round_window(k, u, y, r)
                 glass = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["glass"]])
-                expected = -landmark.ARCH_DEPTH if detail < 2 else .004
+                expected = -lm.ROUND_DEPTH if detail < 2 else .004
                 self.assertTrue(np.allclose(glass[:, 2], expected))
                 self.assertTrue(np.all(np.isfinite(glass)))
-                self.assertAlmostEqual(float(glass[:, 0].min()), u - r, places=5)
-                self.assertAlmostEqual(float(glass[:, 0].max()), u + r, places=5)
-                self.assertAlmostEqual(float(glass[:, 1].max()), y + tall + r, places=5)
+                self.assertTrue(np.allclose(np.hypot(glass[:, 0] - u, glass[:, 1] - y), r))
+                self.assertAlmostEqual(float(np.ptp(glass[:, 0])), 2 * r, places=5)
+                self.assertAlmostEqual(float(np.ptp(glass[:, 1])), 2 * r, places=5)
                 if detail < 2:
                     brick = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["brick"]])
-                    self.assertAlmostEqual(float(brick[:, 2].min()), -landmark.ARCH_DEPTH, places=5)
+                    self.assertAlmostEqual(float(brick[:, 2].min()), -lm.ROUND_DEPTH, places=5)
                     self.assertAlmostEqual(float(brick[:, 2].max()), 0.0, places=5)
 
-    def test_street_wall_does_not_cover_arch_openings(self):
-        from af_producer.structures import landmark
+
+    def test_street_wall_does_not_cover_round_openings(self):
+        from af_producer.structures import landmark as lm
         for detail in (0, 1):
             k = Kit(11, detail, "office")
-            landmark.office(k)
+            lm.office(k)
             for c in (c for c in k.chunks if c[4][0] == INDEX["brick"]):
                 middle = c[0][c[6]].mean(axis=1)
-                wall = middle[np.abs(middle[:, 2] - landmark.BACK) < 1e-5]
-                for u, y, r, tall in landmark.ARCHES:
-                    inner = ((np.abs(wall[:, 0] - u) < r * .98)
-                             & (wall[:, 1] > y + .02)
-                             & (wall[:, 1] < y + tall + np.sqrt(
-                                 np.maximum(0, (r * .98) ** 2 - (wall[:, 0] - u) ** 2))))
-                    self.assertFalse(np.any(inner), "solid brick overlaps recessed glazing")
+                wall = middle[np.abs(middle[:, 2] - lm.BACK) < 1e-5]
+                for u, y, r in lm.ROUND_WINDOWS:
+                    self.assertFalse(np.any(np.hypot(wall[:, 0] - u, wall[:, 1] - y) < r * .98),
+                                     "solid brick overlaps recessed circular glazing")
+
 
     def test_vertical_louvers_fit_window_opening(self):
         from af_producer.structures import landmark
