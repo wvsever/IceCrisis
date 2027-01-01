@@ -2,7 +2,8 @@ import { Frustum, Matrix4, PerspectiveCamera, type BufferGeometry } from 'three'
 import { expect, test } from 'vitest';
 import { brashRouteViews } from '../src/rendering/brash-route-views';
 import { FarBergBatches } from '../src/rendering/far-berg-batches';
-import { byLooks, farBergGeometry } from '../src/rendering/scenery';
+import { farBergGeometry } from '../src/rendering/far-ice';
+import { byLooks } from '../src/rendering/scenery';
 import { decorate, type FarBerg } from '../src/world/decoration';
 import { DEFAULT_SEED, generateCourse } from '../src/world/generate';
 

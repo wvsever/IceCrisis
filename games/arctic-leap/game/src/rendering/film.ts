@@ -13,4 +13,4 @@ export function filmHighlightShoulder(rgb: readonly [number, number, number]): [
 }
 
 /** Share of the distance that counts for the air in front of the far icebergs. */
-export const BERG_AIR = 0.7;
+export const BERG_AIR = 0.4;
