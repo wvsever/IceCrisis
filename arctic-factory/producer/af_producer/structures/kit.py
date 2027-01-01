@@ -370,6 +370,8 @@ class Kit:
         if part.material != MATERIAL:
             if part.material == "af-glacial-ice":
                 mask[:, 3] = tint[:, 3]                          # how far light goes into it; `wear` of what was drawn
+                if part.kind == "water" and part.dry:
+                    mask[:, 2] = np.clip((.24 - p[:, 1]) / .2, 0, 1)   # waves wash the foot of its walls only
             return Mesh(p, n, uv, tri, part.material, (np.clip(mask, 0, 1) * 255 + .5).astype(np.uint8))
         # Upright faces hold no snow and need no wetness as such, so there R and B carry the causes of weathering instead.
         # Both are lengths, which interpolate exactly over a large face; the shader decodes them at the vertices.
