@@ -30,6 +30,8 @@ const VIEWS = {
   // The whole stage without pictures, and then the page with the result.
   result: async () => { rally.rival(0.6); rally.drive(182 + 60 * 300, { brave: 0.66, every: 60 * 60 }); rally.hold(false); await new Promise((go) => { const look = () => (rally.phase === 'done' ? go() : setTimeout(look, 100)); look(); }); rally.hold(true); },
   film: () => { rally.begin(); rally.drive(182 + 420, { every: 60 }); rally.film(); rally.drive(182 + 330, { every: 30 }); },
+  // Far beside the road, where the snow is deep.
+  deep: () => { rally.beside(2500, 16); rally.drive(150, { given: { gas: 1 } }); },
   finish: () => { rally.put(rally.stage.finish - 190, 26); rally.drive(150); },
 };
 /** Waits for the graphics card first: in software it is far behind. */
