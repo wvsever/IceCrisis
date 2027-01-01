@@ -25,7 +25,7 @@ const game: Game<World, Shapes, State, Result> = {
   demo() { const s = newRescue(LOST_CUB, 5, 2); s.tick = 0; s.storm = 0.1; Object.assign(s.bears[0]!, { x: -1.4, z: -3.4, yaw: 0.5 }); Object.assign(s.bears[1]!, { x: 2.7, z: -5.2, yaw: -0.3 }); Object.assign(s.cub.body, { x: 0.3, z: -2.7, yaw: 0.8, on: s.shore }); return s; },
   models: FILES, openLand, furnish(stage, models) { landscape(stage, models, game.sun); stage.scenery.add(driftIce(LOST_CUB, game.sun)); },
   // A low beach with mountains behind it; the pack ice lies on the open sea before it.
-  land: { at: [1880, 420], sun: new Vector3(-0.78, 0.42, 0.34), eyes: [[-45, 3, -20], [0, 3, -20], [45, 3, -20], [0, 3, 150], [0, 3, 320]], keep: (kind, x, z, r) => { const out = Math.max(Math.abs(x) - LOST_CUB.width / 2, z - LOST_CUB.length, -30 - z) - r; return out > (kind === 'iceberg' ? 70 : 45); } },
+  land: { at: [1880, 420], sun: new Vector3(-0.78, 0.42, 0.34), far: 300, middle: new Vector3(0, 3, 100), eyes: [[-45, 3, -20], [0, 3, -20], [45, 3, -20], [0, 3, 150], [0, 3, 320]], keep: (kind, x, z, r) => { const out = Math.max(Math.abs(x) - LOST_CUB.width / 2, z - LOST_CUB.length, -30 - z) - r; return out > (kind === 'iceberg' ? 70 : 45); } },
   draw({ world: w, tag, mine, sound, big }) {
     if (w.tick <= 0 || mine < 0 && !w.bears.length) return;
     const flat = (x: number, z: number) => { const b = w.bears[Math.max(0, mine)]!; return Math.round(Math.hypot(b.x - x, b.z - z)); }, { cub } = w;

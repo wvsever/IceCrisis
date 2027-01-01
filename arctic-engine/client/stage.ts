@@ -1,5 +1,5 @@
 import { comb, FUR } from '../creatures/simulated-fur.ts';
-import { DirectionalLight, Group, HemisphereLight, Mesh, type Object3D, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
+import { Color, DirectionalLight, Group, HemisphereLight, Mesh, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { Air } from '../effects/air.ts';
 import { Bursts } from '../effects/bursts.ts';
@@ -16,7 +16,8 @@ import { AURORA } from '../sky/states.ts';
 import { NOISE } from '../tsl/noise.ts';
 import type { Models } from './assets.ts';
 import { finished, grey, hazeAt, toSun } from './finish.ts';
-import { seaBeyond, seeFar } from '../land/landscape.ts';
+import { Backdrop } from '../land/backdrop.ts';
+import { seaBeyond, seeFar, type Landscape } from '../land/landscape.ts';
 import { IceView, SHADE } from '../ice/floes.ts';
 import { Sea } from './sea.ts';
 import { FINE, reflections } from './reflection.ts';
@@ -57,10 +58,16 @@ export class Stage {
   bergs(models: Models, places: readonly (readonly [number, number, number, number])[]) {
     for (const [x, z, size, turn] of places) { const b = models.berg.clone(); b.position.set(x, -0.4, z); b.scale.setScalar(size); b.rotation.y = turn; b.traverse((o) => { if (o instanceof Mesh) o.castShadow = o.receiveShadow = true; }); this.scenery.add(b); }
   }
-  /** Real land up to the horizon, in place of the icebergs. The sea then reaches further too, and the air is clear. */
-  wide(land: Object3D, camera: PerspectiveCamera) {
-    this.scenery.clear(); this.scenery.add(land); this.farSea.add(seaBeyond(this.water.material)); sight.land = true; this.dome.scale.setScalar(16); seeFar(camera);
+  /** Real land up to the horizon, in place of the icebergs; `eye` is the middle of where bears go. The sea then reaches further too, and the air is clear. */
+  wide({ root, far }: Pick<Landscape, 'root' | 'far'>, camera: PerspectiveCamera, eye = new Vector3(0, 3, 0), size = 2048) {
+    this.scenery.clear(); this.scenery.add(root); this.farSea.add(seaBeyond(this.water.material)); sight.land = true; this.dome.scale.setScalar(16); seeFar(camera);
+    // Land that no bear comes near is painted once, in the light of now without weather; its dear material would be drawn twice for every picture, as the water mirrors it.
+    if (far) { setWeather(0, 0, this.light, this.scene, this.sun, this.fill); this.shadow.follow({ x: 0, y: 0, z: 0 }, this.light.sun, 90); this.far = { land: new Backdrop(this.renderer, far, eye, this.scene, this.sun, this.fill, { size }), light: this.falling(new Color()) }; this.scenery.add(this.far.land.root); }
   }
+  private far: { land: Backdrop; light: Color } | null = null;
+  /** The light on land, roughly: half of it lies well in the sun. */
+  private falling(to: Color) { const { sun, fill } = this; return to.copy(sun.color).multiplyScalar(sun.intensity * 0.5).add(this.shade.copy(fill.color).multiplyScalar(fill.intensity)); }
+  private readonly shade = new Color();
   /** Lets it become another time of day, such as one of the engine's states, in so many seconds. A light with the sun of this place keeps it on that side. */
   become(light: LightState, seconds = 0) { this.from = this.light; this.to = facing(light, this.side); this.gone = seconds > 0 ? 0 : 1; this.takes = seconds; }
   /** The time of day now, without the weather. */
@@ -70,7 +77,7 @@ export class Stage {
   update(seconds: number, passed: number, camera: PerspectiveCamera, focus: Vector3, storm: number, quality: number) {
     this.now = seconds; this.passed = passed;
     weather.storm = storm; seaTime.value = seconds; seaHeight.value = 1 + storm * storm * 2.2; camera.layers.enable(FINE);
-    this.sky.time.value = seconds; if (this.gone < 1) this.gone = Math.min(1, this.gone + passed / this.takes); const { light } = this; setWeather(seconds, storm, light, this.scene, this.sun, this.fill); this.heights.look(this.renderer, this.ice.root, camera.position, this.gradeHeight);
+    this.sky.time.value = seconds; if (this.gone < 1) this.gone = Math.min(1, this.gone + passed / this.takes); const { light } = this; setWeather(seconds, storm, light, this.scene, this.sun, this.fill); if (this.far) { const { lit } = this.far.land, { light: was } = this.far, is = this.falling(lit.value); is.setRGB(is.r / was.r, is.g / was.g, is.b / was.b); } this.heights.look(this.renderer, this.ice.root, camera.position, this.gradeHeight);
     this.snow.set(storm, quality); this.bursts.update(passed); this.water.update(camera.position, focus, passed, storm); this.dome.position.copy(camera.position); this.cloud.position.copy(camera.position);
     // In steps of its own squares, so the waves do not swim along with the camera.
     this.sea.position.set(Math.round(camera.position.x / 5) * 5, 0, Math.round(camera.position.z / 5) * 5);
