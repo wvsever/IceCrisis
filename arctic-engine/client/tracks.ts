@@ -7,7 +7,8 @@ import type { Walker } from '../sim/walker.ts';
 import type { BearView } from '../creatures/bear.ts';
 import { weather } from '../creatures/coat.ts';
 import type { Body } from '../water/live-water.ts';
-import { swimmer, type Sea } from './sea.ts';
+import { swimmer } from '../water/swimmer.ts';
+import type { Sea } from './sea.ts';
 import type { IceView } from '../ice/floes.ts';
 
 const { clamp } = MathUtils;

@@ -1,8 +1,8 @@
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, OrthographicCamera, RenderTarget, UnsignedByteType, Vector3, type MeshStandardMaterial, type Object3D, type Texture } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { Step } from './light-screen';
-import { word } from './nature-cook';
-import { attribute, clamp, dot, float, floor, fract, If, length, Loop, max, mix, smoothstep, sqrt, varying, vec2, vec3, vec4, type N } from './tsl';
+import { skyNoise2D } from '../../../../arctic-engine/tsl/value-noise.ts';
+import { attribute, clamp, dot, float, If, length, Loop, max, mix, smoothstep, sqrt, varying, vec2, vec3, vec4, type N } from './tsl';
 
 /**
  * The hairs of her coat, worked out once on the graphics card: single hairs, locks and clumps that follow the way the model was groomed. It takes the
@@ -29,8 +29,7 @@ function flatten(g: BufferGeometry): { flat: BufferGeometry; wide: number } | un
   const flat = new BufferGeometry(); flat.setAttribute('position', new Float32BufferAttribute(at, 3)); flat.setAttribute('lie', new Float32BufferAttribute(lie, 4)); return { flat, wide: sum / all };
 }
 
-const hash = word('coatHash', 'float', '2', (p) => { const q = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar(); q.addAssign(dot(q, q.yzx.add(33.33))); return fract(q.x.add(q.y).mul(q.z)); });
-const cloud = word('coatCloud', 'float', '2', (p) => { const i = floor(p).toVar(), f = fract(p).toVar(); f.mulAssign(f.mul(float(3).sub(f.mul(2)))); return mix(mix(hash(i), hash(i.add(vec2(1, 0))), f.x), mix(hash(i.add(vec2(0, 1))), hash(i.add(1)), f.x), f.y); });
+const cloud = skyNoise2D as unknown as (p: N) => N;
 
 /** Works the coat out; it stays for the next level. */
 export function cookCoat(renderer: WebGPURenderer, model: Object3D) {

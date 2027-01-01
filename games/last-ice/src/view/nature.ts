@@ -10,6 +10,7 @@ import { crumbs, Drift, drips, falls, flowers, shafts, type Floor } from './natu
 import { beams, Dust, SMALL, floe, fringe, many, pieces, rubble, spread } from './nature-dressing';
 import { cookCoat } from './bear-coat';
 import { cook } from './nature-cook';
+import { Live } from './nature-live';
 import { Mirrors } from './nature-mirror';
 import { chance } from './nature-relief';
 import { Horizon } from './nature-horizon';
@@ -43,6 +44,7 @@ export class Nature {
   readonly sky: Sky;
   private readonly dust: Dust;
   private readonly mirrors: Mirrors;
+  private readonly live: Live;
   private readonly kinds: Partial<Record<Box['kind'], Material>>;
   private readonly shores = { moving: new Vector4() };
   readonly toSun: Vector3;
@@ -89,7 +91,8 @@ export class Nature {
     // Water: the open sea, and the flooded rooms.
     const rect = (x0: number, x1: number, z0: number, z1: number) => new Vector4((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2), pale = photos;
     const floes = level.boxes.filter((b) => b.kind === 'floe' || (!first && b.kind === 'crumble')).map((b) => { const r = rect(b.min[0], b.max[0], b.min[2], b.max[2]); if (b.kind === 'floe') r.w *= -1; return r; }), drift = level.boxes.filter((b) => b.kind === 'floe').findIndex((b) => b.id === 'floe-2'); if (drift >= 0) this.shores.moving = floes[drift]!;
-    const sea = waterMaterial(noise, 1, first ? { shores: [rect(-12, 12, -27, 0), rect(-400, 400, -15, 40), ...floes], mirror: new Vector4(-17, -400, 400, 20) } : { shores: [rect(-90, 90, -90, -37), rect(-90, 90, -24, 0), ...floes], mirror: new Vector4(-4, -9, 9, 9), mirrorColor: 0x241c1c, calm: 0.35 }); this.water.push(sea); if (!first) sea.envMapIntensity = 0.5;
+    const shores = [...(first ? [rect(-12, 12, -27, 0), rect(-400, 400, -15, 40)] : [rect(-90, 90, -90, -37), rect(-90, 90, -24, 0)]), ...floes]; this.live = new Live(renderer, stage.game, shores);
+    const sea = waterMaterial(noise, 1, first ? { shores, mirror: new Vector4(-17, -400, 400, 20) } : { shores, mirror: new Vector4(-4, -9, 9, 9), mirrorColor: 0x241c1c, calm: 0.35 }); this.water.push(sea); if (!first) sea.envMapIntensity = 0.5;
     const plane = new Mesh(first ? new PlaneGeometry(1500, 800) : new PlaneGeometry(62, 15), sea); plane.rotation.x = -Math.PI / 2; plane.position.set(0, first ? 0 : -0.35, first ? -414 : -30.5); plane.receiveShadow = true; scene.add(plane);
     const pools = level.water.slice(1), pool = waterMaterial(noise, 0.7, { color: 0x0b343c, calm: 0.3, murk: [0.42, 0.12, 0.1], shores: pools.length ? [rect(10, 19, -9, 20), rect(26, 40, 8, 20), rect(19, 26, 12, 30), rect(47, 60, -4, 20), rect(40, 47, 14, 22)] : [] }); this.water.push(pool);
     const wet: Mesh[] = []; for (const w of pools) { const p = new Mesh(new PlaneGeometry(w.max[0] - w.min[0], w.max[2] - w.min[2]), pool); p.rotation.x = -Math.PI / 2; p.position.set((w.min[0] + w.max[0]) / 2, w.max[1], (w.min[2] + w.max[2]) / 2); scene.add(p); wet.push(p); }
@@ -146,7 +149,7 @@ export class Nature {
     const open = zone.name === 'The Frozen Sea' ? 0.3 : zone.name === 'Pump Station Nine' ? 0.16 : 0; this.drift.update(f.time, f.eye, stage.first ? 2 : 0, open, new Color(0xc9e0f0).lerp(new Color(0x9cc4e6), night).multiplyScalar(1 - night * 0.6));
     // The light turns while she is in the passage between the shore and the hall.
     if (stage.first) this.toSun.lerp(zone.name === 'Pump Station Nine' ? CRATER_SUN : zone.sky < 0.5 ? HALL_SUN : SUN, k).normalize();
-    TIDE.value = f.time;
+    TIDE.value = f.time; this.live.update(f.seconds, f.time, f.eye, f.focus);
     this.mirror(f.eye, zone.name);
     for (const w of this.water) w.own.day = (1 - night * 0.8) * (w === this.water[0] ? 1 : 0.35);
     this.water[0]!.own.freeze = this.freeze;
