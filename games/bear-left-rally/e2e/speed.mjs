@@ -44,9 +44,9 @@ try {
       const parts = await page.evaluate(async ({ draws, places }) => {
         rally.hold(true); const w = rally.world, { camera } = rally, found = {}, hide = (o) => () => { const was = o.visible; o.visible = false; return () => { o.visible = was; }; };
         const shadow = () => { w.sun.shadow.autoUpdate = false; return () => { w.sun.shadow.autoUpdate = true; }; }, without = { snow: hide(w.ground.root), shadow, powder: hide(w.powder.root), roadside: hide(w.beside.root), sky: hide(w.dome), car: () => { const all = []; w.car.root.traverse((o) => { if (o.isMesh && o.visible) { o.visible = false; all.push(o); } }); return () => { for (const o of all) o.visible = true; }; } };
-        for (const o of w.powder.root.children) without[`powder, ${o.material.name || 'rest'}`] = hide(o); w.ground.root.children.forEach((o, n) => { without[`snow, ${['land', 'sea', 'near by'][n]}`] = hide(o); }); delete without['snow, sea'];
+        const parts = [w.powder.air, w.powder.root].flatMap((g) => g.children.filter((o) => o.material)); for (const o of parts) without[`powder, ${o.material.name || 'rest'}`] = hide(o); w.ground.root.children.forEach((o, n) => { without[`snow, ${['land', 'sea', 'near by'][n]}`] = hide(o); }); delete without['snow, sea'];
         // Layers that lie on each other: together they can cost more than one by one.
-        const several = (pick) => () => { const back = w.powder.root.children.filter((o) => pick.test(o.material.name)).map((o) => hide(o)()); return () => back.forEach((b) => b()); }; without['powder, dust and shade'] = several(/now dust/); without['powder, all that is thrown up'] = several(/now dust|grains|Clods/);
+        const several = (pick) => () => { const back = parts.filter((o) => pick.test(o.material.name)).map((o) => hide(o)()); return () => back.forEach((b) => b()); }; without['powder, dust and shade'] = several(/now dust/); without['powder, all that is thrown up'] = several(/now dust|grains|Clods/);
         const once = async () => { const t = performance.now(); w.draw(camera); const script = performance.now() - t; await rally.settle(); const d = performance.now() - t; await new Promise((r) => setTimeout(r)); return [d, script]; }, middle = (v) => v.sort((a, b) => a - b)[v.length >> 1];
         // Below zero: beside the road.
         for (const s of places) {
