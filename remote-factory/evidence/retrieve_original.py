@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from time import perf_counter
 
-from PIL import Image
+import original_cache
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "contracts"))
 from validate import validate_response
@@ -82,7 +82,7 @@ def select(response, case, backend, now=None):
                 artifact=artifact, picture=picture)
 
 
-def extract(response, case, backend, archive, out):
+def extract(response, case, backend, archive, out, *, cache=None):
     """Verify whole archive digest; decompress just the selected PNG; write once."""
     plan = select(response, case, backend)
     artifact, picture = plan["artifact"], plan["picture"]
@@ -109,20 +109,39 @@ def extract(response, case, backend, archive, out):
         data = z.read(entry)  # CRC checked by zipfile; other members remain compressed.
     extract_seconds = perf_counter() - start
     start = perf_counter()
-    require(len(data) == picture["bytes"] and hashlib.sha256(data).hexdigest() == picture["sha256"],
-            "original digest or size mismatch")
-    with Image.open(io.BytesIO(data)) as image:
-        require(image.format == "PNG" and image.size == (picture["width"], picture["height"]),
-                "original format or dimensions mismatch")
-        image.verify()
+    original_cache.verify_png(data, picture)
     verify_seconds = perf_counter() - start
     start = perf_counter()
-    with out.open("xb") as target:
-        target.write(data)
-    require(hashlib.sha256(out.read_bytes()).hexdigest() == picture["sha256"], "output readback mismatch")
+    original_cache.write_original(out, data, picture)
+    write_seconds = perf_counter() - start
+    start = perf_counter()
+    if cache is not None:
+        original_cache.store(cache, picture, data)
     return dict(**plan, status="ORIGINAL_VERIFIED", visualInspection="NOT_ATTESTED",
+                archiveVerifiedThisTime=True, source="archive",
                 timingsSeconds=dict(archiveVerification=archive_seconds, extraction=extract_seconds,
-                                    pngVerification=verify_seconds, writeReadback=perf_counter()-start))
+                                    pngVerification=verify_seconds, writeReadback=write_seconds,
+                                    cachePublication=perf_counter()-start if cache is not None else None))
+
+
+def extract_cached(response, case, backend, cache, out=None):
+    """Reuse exact bytes only after selecting the current trusted case."""
+    plan = select(response, case, backend)
+    picture = plan["picture"]
+    start = perf_counter()
+    data = original_cache.load(cache, picture)
+    read_seconds = perf_counter() - start
+    if data is None:
+        return dict(**plan, status="CACHE_MISS", archiveVerifiedThisTime=False,
+                    source="none", visualInspection="NOT_ATTESTED",
+                    timingsSeconds=dict(cacheVerification=read_seconds))
+    start = perf_counter()
+    if out is not None:
+        original_cache.write_original(out, data, picture)
+    return dict(**plan, status="CACHED_ORIGINAL_VERIFIED", archiveVerifiedThisTime=False,
+                source="cache", visualInspection="NOT_ATTESTED",
+                timingsSeconds=dict(cacheVerification=read_seconds,
+                                    writeReadback=perf_counter()-start if out is not None else None))
 
 
 def main():
@@ -132,13 +151,20 @@ def main():
     parser.add_argument("--backend", choices=("webgpu", "webgl2"), required=True)
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--cache", type=Path, help="private disposable local PNG cache")
     args = parser.parse_args()
-    if (args.archive is None) != (args.out is None):
-        parser.error("--archive and --out must be supplied together")
+    if args.archive is not None and args.out is None:
+        parser.error("--archive requires --out")
+    if args.out is not None and args.archive is None and args.cache is None:
+        parser.error("--out requires --archive or --cache")
     try:
         response = json.loads(args.response.read_bytes(), object_pairs_hook=unique_pairs)
-        result = (select(response, args.case, args.backend) if args.archive is None else
-                  extract(response, args.case, args.backend, args.archive, args.out))
+        if args.archive is not None:
+            result = extract(response, args.case, args.backend, args.archive, args.out, cache=args.cache)
+        elif args.cache is not None:
+            result = extract_cached(response, args.case, args.backend, args.cache, args.out)
+        else:
+            result = select(response, args.case, args.backend)
         print(json.dumps(result, indent=2))
         return 0
     except Exception as error:

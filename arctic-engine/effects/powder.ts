@@ -1,9 +1,9 @@
-import { Group, IcosahedronGeometry, InstancedBufferGeometry, Mesh, type Vector3 } from 'three';
+import { BufferAttribute, Group, IcosahedronGeometry, InstancedBufferGeometry, Mesh, type Vector3 } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { cameraPosition, cameraProjectionMatrix, cos, cross, dot, exp, float, max, mix, normalGeometry, normalize, positionGeometry, pow, select, sin, smoothstep, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { crystals, plumes, veils } from './ground-drift.ts';
-import { octagon, puffMesh, shadeMesh } from './puffs.ts';
+import { puffMesh, shadeMesh } from './puffs.ts';
 import { depthOf, dusted, RIGHT, sunny, UP, type Float, type Snowfield, type Vec2, type Vec3, type Vec4 } from './snowfield.ts';
 import { Swarm } from './swarm.ts';
 import { shared } from '../tsl/uniforms.ts';
@@ -40,8 +40,8 @@ export class Powder {
     // It swells fast at first and thins out as it does.
     const swell = float(1).sub(exp(a.w.mul(-2.4))).mul(3).add(a.w.mul(0.7)).add(1.05).toVar(), fade = pow(part.oneMinus(), 1.4).mul(smoothstep(0, 0.05, a.w)).mul(0.6).div(swell.mul(0.3).add(0.6));
     const at = a.xyz as unknown as Vec3, size = c.x.mul(swell) as unknown as Float, alpha = select(alive, fade, 0) as unknown as Float;
-    // One puff in three is enough for the shade.
-    this.shade = shadeMesh(count, 2, field, { at, size: size.mul(1.3) as unknown as Float, alpha: select(c.z.lessThan(0.34), alpha.mul(0.36), 0) as unknown as Float });
+    // One puff in six is enough for the shade. Each is as dark as two that lie on each other.
+    const thin = alpha.mul(0.36), twice = thin.mul(float(2).sub(thin)); this.shade = shadeMesh(count, 2, field, { at, size: size.mul(1.3) as unknown as Float, alpha: select(c.z.lessThan(0.17), twice, 0) as unknown as Float });
     return puffMesh(count, 5, field, { at, size, alpha, turn: c.z.mul(6.283).add(c.w) as unknown as Float, kind: c.z.mul(7.3).fract() as unknown as Float, facing: c.y as unknown as Float });
   }
   /** Grains and chips: points of light, never smaller than a pixel but fainter instead. */
@@ -55,7 +55,8 @@ export class Powder {
     m.positionNode = at.add(RIGHT.mul(positionGeometry.x.mul(shown))).add(UP.mul(positionGeometry.y.mul(shown)));
     const look = varying(vec4(mix(tone, vec3(1, 0.97, 0.92), flash.min(1)), solid.mul(select(chip, 0.55, 0.62)).add(solid.mul(flash))).clamp(0, 1)) as unknown as Vec4, r = varying(vec2(positionGeometry.xy.mul(2))) as unknown as Vec2, mask = look.w.mul(exp(dot(r, r).mul(-2.6))).toVar();
     m.maskNode = mask.greaterThan(0.01); m.colorNode = vec4(look.xyz, mask);
-    const g = octagon(); g.setIndex([0, 2, 4, 0, 4, 6]); g.instanceCount = count; const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; return mesh;
+    // One triangle around the round grain: there are tens of thousands, and their corners cost more than their points.
+    const g = new InstancedBufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array([0, 0.8, 0, -0.693, -0.4, 0, 0.693, -0.4, 0]), 3)); g.setIndex([0, 1, 2]); g.instanceCount = count; const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; return mesh;
   }
   /** Broken snow: small rough lumps with the light of the sun and the sky on them. */
   private lumps(field: Snowfield) {

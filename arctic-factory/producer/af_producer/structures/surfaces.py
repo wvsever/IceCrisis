@@ -17,6 +17,9 @@ SURFACES = (
     ("glass", None),           # window; the tint is what is behind it, wear is how strongly it is lit from inside
     ("snow", None),            # modelled snow: roof caps, drifts
     ("ice", None),             # frozen spray, icicles, ice on piles; the tint colours it, wear is how milky it is
+    ("brick", 4.0),            # bricks in stretcher bond, courses along U; the tint multiplies the brick
+    ("solar", 4.0),            # glazed solar cells, 24 by 24 in a tile; the tint multiplies them
+    ("foliage", 4.0),          # needles, leaves and bark in close-up; the tint is the plant
 )
 INDEX = {name: i for i, (name, _) in enumerate(SURFACES)}
 TILE = {name: tile or 1.0 for name, tile in SURFACES}

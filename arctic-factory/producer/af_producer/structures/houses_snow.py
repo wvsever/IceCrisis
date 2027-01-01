@@ -199,11 +199,11 @@ def _segments(p, X, Z):
     return out
 
 
-def drifts(k, rects, wind, height=.6, reach=1.5, paths=(), heaps=(), key="drift"):
+def drifts(k, rects, wind, height=.6, reach=1.5, paths=(), heaps=(), key="drift", holes=None):
     """Blown snow round a footprint of rectangles (x0, z0, x1, z1), as one height field that ends below the ground.
 
     `wind` is the direction (x, z) it comes from. `paths` are ([(x, z), ...], half width), shovelled down to trodden snow
-    with broken lumps on either side; `heaps` are ([(x, z), ...], radius, height) of snow that fell off a roof. From its
+    with broken lumps on either side; `holes` tells how far (x, z) lies outside what has to stay free, such as a sunken drive; `heaps` are ([(x, z), ...], radius, height) of snow that fell off a roof. From its
     rim a short ragged skirt runs on outwards and down, buried on level ground, for small dips. Where the ground falls
     away farther the rock fill under the house has to carry the drift.
     Returns the height of the snow as a function of (x, z).
@@ -246,7 +246,8 @@ def drifts(k, rects, wind, height=.6, reach=1.5, paths=(), heaps=(), key="drift"
         e = np.pad(soft, 1, mode="edge"); soft = (e[:-2, 1:-1] + e[2:, 1:-1] + e[1:-1, :-2] + e[1:-1, 2:] + 2 * soft) / 6
     dz, dx = np.gradient(soft, Z[:, 0], X[0]); s = np.maximum(np.hypot(dx, dz), 1e-6)
     out = .35 + .7 * noise(k, key + "s", X / .6 + 50, Z / .6 + 50)
-    cut(k, np.stack([X, h, Z], -1), np.stack([X - dx / s * out, h * 0 - RIM - .45 - .75 * out, Z - dz / s * out], -1), np.where(edge, -.01, h + RIM), sd > -1.6 * step)
+    free = np.where(edge, -.01, h + RIM)
+    cut(k, np.stack([X, h, Z], -1), np.stack([X - dx / s * out, h * 0 - RIM - .45 - .75 * out, Z - dz / s * out], -1), np.minimum(free, holes(X, Z)) if holes else free, sd > -1.6 * step)
     for i, (p, w) in enumerate(paths):
         trail(k, p, w, f"{key}{i}")
     return lambda x, z: float(h[np.abs(Z[:, 0] - z).argmin(), np.abs(X[0] - x).argmin()])
