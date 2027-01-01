@@ -21,6 +21,21 @@
       "assetId": "arctic-pickup",
       "revision": "29c117d7c6a12165782dcf34d16faaa4273ef886aaadb33ec5d6f4e7036f5432",
       "contentSha256": "29c117d7c6a12165782dcf34d16faaa4273ef886aaadb33ec5d6f4e7036f5432"
+    },
+    {
+      "assetId": "polar-bear-cub",
+      "revision": "7fd82c58dda6c27c62cd1d6fef4f03ec28690382701bf7ee00aaa8ac068ec478",
+      "contentSha256": "7fd82c58dda6c27c62cd1d6fef4f03ec28690382701bf7ee00aaa8ac068ec478"
+    },
+    {
+      "assetId": "polar-bear-young",
+      "revision": "446c0b8a63d79c09999dd3295fe1c01d9f2463818fe5da85784028fcd095719b",
+      "contentSha256": "446c0b8a63d79c09999dd3295fe1c01d9f2463818fe5da85784028fcd095719b"
+    },
+    {
+      "assetId": "arctic-pickup",
+      "revision": "2e0b491430fe626c5faa0b175ef5c52a80bf5fa621b33eb2fe517593ff117a8d",
+      "contentSha256": "2e0b491430fe626c5faa0b175ef5c52a80bf5fa621b33eb2fe517593ff117a8d"
     }
   ],
   "stageReceipts": [

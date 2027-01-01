@@ -35,26 +35,6 @@
             {
               "game": "arctic-leap",
               "build": "ordinary"
-            },
-            {
-              "game": "ice-race",
-              "build": "ordinary"
-            },
-            {
-              "game": "charge-rage",
-              "build": "ordinary"
-            },
-            {
-              "game": "last-ice",
-              "build": "ordinary"
-            },
-            {
-              "game": "last-bear-standing",
-              "build": "ordinary"
-            },
-            {
-              "game": "arctic-rescue",
-              "build": "ordinary"
             }
           ]
         },
@@ -149,10 +129,64 @@
               "build": "development"
             }
           ]
+        },
+        {
+          "revision": "7fd82c58dda6c27c62cd1d6fef4f03ec28690382701bf7ee00aaa8ac068ec478",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "3d-factory/development/assets/polar-bear-cub/7fd82c58dda6c27c62cd1d6fef4f03ec28690382701bf7ee00aaa8ac068ec478/descriptor.json",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/polar-bear-cub/853960800c329368b46bbfe8fb23d48414b606904c43d00bbaeceaa7beb7512a/master.json",
+              "bytes": 724,
+              "sha256": "78273b9c614a33572bee8d8e5f14a4498e77fe2ade7b361a367a6b160f780159",
+              "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a"
+            },
+            {
+              "role": "runtime-glb",
+              "path": "3d-factory/development/assets/polar-bear-cub/853960800c329368b46bbfe8fb23d48414b606904c43d00bbaeceaa7beb7512a/polar-bear-cub.glb",
+              "bytes": 6080148,
+              "sha256": "853960800c329368b46bbfe8fb23d48414b606904c43d00bbaeceaa7beb7512a",
+              "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a"
+            },
+            {
+              "role": "levels",
+              "path": "3d-factory/development/assets/polar-bear-cub/853960800c329368b46bbfe8fb23d48414b606904c43d00bbaeceaa7beb7512a/polar-bear-cub.levels",
+              "bytes": 650280,
+              "sha256": "8757b2dd72bec3be34c850fe2c83b1149ec3912a271f44fdaa417aa4432ee0db",
+              "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a"
+            }
+          ],
+          "needs": [],
+          "consumers": [
+            {
+              "game": "ice-race",
+              "build": "ordinary"
+            },
+            {
+              "game": "charge-rage",
+              "build": "ordinary"
+            },
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            },
+            {
+              "game": "last-bear-standing",
+              "build": "ordinary"
+            },
+            {
+              "game": "arctic-rescue",
+              "build": "ordinary"
+            }
+          ]
         }
       ],
       "stages": {
-        "DEV": "e2b7ec1689c2fe05ddf0c4c14af29b432ba9a34bcf201d95e37883db7dc19de9",
+        "DEV": "7fd82c58dda6c27c62cd1d6fef4f03ec28690382701bf7ee00aaa8ac068ec478",
         "TST": null,
         "PRD": null
       }
@@ -639,6 +673,39 @@
             }
           ],
           "needs": [],
+          "consumers": []
+        },
+        {
+          "revision": "2e0b491430fe626c5faa0b175ef5c52a80bf5fa621b33eb2fe517593ff117a8d",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "3d-factory/development/assets/arctic-pickup/2e0b491430fe626c5faa0b175ef5c52a80bf5fa621b33eb2fe517593ff117a8d/descriptor.json",
+          "levels": null,
+          "files": [
+            {
+              "role": "runtime-glb",
+              "path": "3d-factory/development/assets/arctic-pickup/e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713/arctic-pickup.glb",
+              "bytes": 4275496,
+              "sha256": "e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713",
+              "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a"
+            },
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/arctic-pickup/e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713/manifest.json",
+              "bytes": 1349,
+              "sha256": "7538ab0681da0c3d8774765ed67c6d66718e44d14d04736021d1e2dcadc55775",
+              "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a"
+            },
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/arctic-pickup/e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713/master.json",
+              "bytes": 701,
+              "sha256": "bc4a69004448bc90402dd113d86da925db0bd5a2ea026c2f866d6a3442db5bee",
+              "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a"
+            }
+          ],
+          "needs": [],
           "consumers": [
             {
               "game": "charge-rage",
@@ -648,7 +715,53 @@
         }
       ],
       "stages": {
-        "DEV": "29c117d7c6a12165782dcf34d16faaa4273ef886aaadb33ec5d6f4e7036f5432",
+        "DEV": "2e0b491430fe626c5faa0b175ef5c52a80bf5fa621b33eb2fe517593ff117a8d",
+        "TST": null,
+        "PRD": null
+      }
+    },
+    {
+      "id": "polar-bear-young",
+      "maker": "3d-factory",
+      "kind": "model",
+      "category": "characters",
+      "state": "available",
+      "source": "3d-factory/manifest.json",
+      "revisions": [
+        {
+          "revision": "446c0b8a63d79c09999dd3295fe1c01d9f2463818fe5da85784028fcd095719b",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "3d-factory/development/assets/polar-bear-young/446c0b8a63d79c09999dd3295fe1c01d9f2463818fe5da85784028fcd095719b/descriptor.json",
+          "levels": null,
+          "files": [
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/polar-bear-young/a4fe98763734ab8c6bb8e79fa83184cf66bdf94ffcf48eb935684ebc4b921464/master.json",
+              "bytes": 732,
+              "sha256": "13041dba6bcf3545898f3c9971d60e4ab5f0eb768c12a6abd0184a6ad1b13eda",
+              "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a"
+            },
+            {
+              "role": "runtime-glb",
+              "path": "3d-factory/development/assets/polar-bear-young/a4fe98763734ab8c6bb8e79fa83184cf66bdf94ffcf48eb935684ebc4b921464/polar-bear-young.glb",
+              "bytes": 6086456,
+              "sha256": "a4fe98763734ab8c6bb8e79fa83184cf66bdf94ffcf48eb935684ebc4b921464",
+              "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a"
+            }
+          ],
+          "needs": [],
+          "consumers": [
+            {
+              "game": "arctic-rescue",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ],
+      "stages": {
+        "DEV": "446c0b8a63d79c09999dd3295fe1c01d9f2463818fe5da85784028fcd095719b",
         "TST": null,
         "PRD": null
       }

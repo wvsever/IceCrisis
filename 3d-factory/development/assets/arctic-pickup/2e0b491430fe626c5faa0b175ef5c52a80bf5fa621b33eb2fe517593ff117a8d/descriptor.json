@@ -1,0 +1,57 @@
+{
+  "assetId": "arctic-pickup",
+  "dependencies": [],
+  "exporter": "3d-factory/producer/vehicle.py",
+  "files": [
+    {
+      "bytes": 4275496,
+      "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a",
+      "path": "3d-factory/development/assets/arctic-pickup/e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713/arctic-pickup.glb",
+      "role": "runtime-glb",
+      "sha256": "e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713"
+    },
+    {
+      "bytes": 1349,
+      "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a",
+      "path": "3d-factory/development/assets/arctic-pickup/e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713/manifest.json",
+      "role": "manifest",
+      "sha256": "7538ab0681da0c3d8774765ed67c6d66718e44d14d04736021d1e2dcadc55775"
+    },
+    {
+      "bytes": 701,
+      "commit": "4f437e66a7294030772d0cf31ac0dcfd026a878a",
+      "path": "3d-factory/development/assets/arctic-pickup/e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713/master.json",
+      "role": "manifest",
+      "sha256": "bc4a69004448bc90402dd113d86da925db0bd5a2ea026c2f866d6a3442db5bee"
+    }
+  ],
+  "kind": "model",
+  "licence": {
+    "attribution": "IceCrisis 3D Factory",
+    "name": "Proprietary - IceCrisis project"
+  },
+  "limitations": [
+    "Plain colours without textures: dust, snow and paint are the work of the game that draws it. COLOR_0 holds how open each point lies.",
+    "The doors do not open, and the gauges show nothing.",
+    "The simpler shapes body-lod1 and wheel-lod1 are in the file and no game uses them yet.",
+    "About 232000 triangles with its four wheels; its speed on a real graphics card is not measured."
+  ],
+  "outside": [
+    {
+      "bytes": 4539799,
+      "manifest": "3d-factory/development/assets/arctic-pickup/e00e58a9217a8c985b532eb87a2410a66375069c240a8efd1f992549b155f713/master.json",
+      "role": "editable-master",
+      "sha256": "a71f0deb691f11fb8440b37dc516b21ad51c66cf896e1581f4c3cf89b4b61d6b"
+    }
+  ],
+  "provenance": "Made by 3d-factory/producer/vehicle.py with NumPy. Its stance follows fast off-road pickups such as the Ford Raptor, as the owner asked. Every shape is made by this code, without badge, name or lettering. No geometry, textures or photographs of others.",
+  "rig": {
+    "animations": "none",
+    "version": "parts body, wheel and steering"
+  },
+  "schemaVersion": 1,
+  "title": "Arctic pickup, detailed",
+  "revision": "2e0b491430fe626c5faa0b175ef5c52a80bf5fa621b33eb2fe517593ff117a8d",
+  "stage": "DEV",
+  "stageReceipt": null
+}
