@@ -2,6 +2,7 @@ import { CubeCamera, Box3, Color, CubeTexture, DataTexture, DataUtils, HalfFloat
 import { CubeRenderTarget, type WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
 import { Held, without } from './light-cull';
+import { inFront } from './light-first';
 import { place, toPicture } from './light-screen';
 import { GameLights, normalWorldOf, SHARE, type Reflected, type Shining } from './light-shade';
 import { LITE } from './materials';
@@ -9,7 +10,7 @@ import { photo, type Look, type Photo } from './photos';
 import { wear } from './ship-inside-tsl';
 import { solid, type Solid } from './solid';
 import type { Stage } from './stage';
-import { abs, cameraViewMatrix, clamp, cos, cubeTexture, dFdx, dFdy, dot, float, If, length, Loop, max, min, mix, normalize, normalView, positionViewDirection, positionWorld, pow, reflect, roughness, sin, smoothstep, sqrt, step, uniform, uniformArray, vec2, vec3, vec4, type N } from './tsl';
+import { abs, cameraViewMatrix, clamp, cos, cubeTexture, dFdx, dFdy, dot, float, If, int, length, Loop, max, min, mix, normalize, normalView, positionViewDirection, positionWorld, pow, reflect, roughness, sin, smoothstep, sqrt, step, uniform, uniformArray, vec2, vec3, vec4, type N } from './tsl';
 
 const LAMPS = 18, SHADES = 6, /** The last level of the picture of a room, the roughest. */ ROUGHEST = 5;
 /** Something moving, unlit or see-through that must not be baked into the picture of a room. */
@@ -25,8 +26,8 @@ class RoomLights extends GameLights {
   constructor(private readonly _u: Record<string, N>, private readonly _mirror: boolean) { super(); }
   /** How much light gets from a lamp to this point past the big things and past her. */
   private reach(from: N, dir: N, far: N): N {
-    const { uShadeA, uShadeB, uHer } = this._u, s = float(1).toVar(), inv = vec3(1).div(dir.add(1e-5)).toVar();
-    Loop(SHADES, ({ i }: N) => {
+    const { uShadeA, uShadeB, uShades, uHer } = this._u, s = float(1).toVar(), inv = vec3(1).div(dir.add(1e-5)).toVar();
+    Loop({ start: int(0), end: uShades, type: 'int' }, ({ i }: N) => {
       const low = uShadeA.element(i).toVar(), high = uShadeB.element(i).toVar(), a = low.sub(from).mul(inv).toVar(), b = high.sub(from).mul(inv).toVar(), lo = min(a, b).toVar(), hi = max(a, b).toVar(), t0 = max(max(lo.x, max(lo.y, lo.z)), 0.02).toVar(), t1 = min(min(hi.x, min(hi.y, hi.z)), far);
       s.mulAssign(smoothstep(0, t0.mul(0.16).add(0.1), t1.sub(t0)).mul(step(low.x.add(0.01), high.x)).oneMinus());
     });
@@ -38,8 +39,9 @@ class RoomLights extends GameLights {
     const { uLampP, uLampC, uSpin, uSpinC, uHer } = this._u, own: Reflected = { directDiffuse: vec3(0).toVar(), directSpecular: vec3(0).toVar() }, W = positionWorld, N = normalWorldOf(normalView).toVar(), from = W.add(N.mul(0.03)).toVar(), soft = vec3(0).toVar();
     Loop(LAMPS, ({ i }: N) => {
       const lamp = uLampP.element(i).toVar();
-      If(lamp.w.greaterThanEqual(0.01), () => {
-        const to = lamp.xyz.sub(W).toVar(), d2 = dot(to, to).toVar(), d = sqrt(d2).toVar(), dir = to.div(d).toVar(), cut = clamp(d.div(20).pow4().oneMinus(), 0, 1).toVar(), color = uLampC.element(i).mul(lamp.w).mul(cut.mul(cut)).toVar();
+      const to = lamp.xyz.sub(W).toVar(), d2 = dot(to, to).toVar();
+      If(lamp.w.greaterThanEqual(0.01).and(d2.lessThan(400)), () => {
+        const d = sqrt(d2).toVar(), dir = to.div(d).toVar(), cut = clamp(d.div(20).pow4().oneMinus(), 0, 1).toVar(), color = uLampC.element(i).mul(lamp.w).mul(cut.mul(cut)).toVar();
         soft.addAssign(color.div(d2.add(7)));
         If(dot(N, dir).greaterThan(0), () => { light(dir, color.div(d2.add(0.9)).mul(this.reach(from, dir, d.sub(0.12).toVar())), own); });
       });
@@ -94,7 +96,7 @@ export class RoomLight {
     const row = <T>(count: number, one: () => T) => Array.from({ length: count }, one); wear.value = wearTexture(stage.noise);
     const u = this.uniforms = {
       uLampP: uniformArray(row(LAMPS, () => new Vector4()), 'vec4'), uLampC: uniformArray(row(LAMPS, () => new Color()), 'color'), uShadeA: uniformArray(row(SHADES, () => new Vector3()), 'vec3'), uShadeB: uniformArray(row(SHADES, () => new Vector3()), 'vec3'),
-      uHer: uniform(new Vector3()), pWear: wear, uSpin: uniform(new Vector4()), uSpinC: uniform(new Color(0, 0, 0)),
+      uShades: uniform(0, 'int'), uHer: uniform(new Vector3()), pWear: wear, uSpin: uniform(new Vector4()), uSpinC: uniform(new Color(0, 0, 0)),
       uRoom: cubeTexture(DARK), uRoomPower: uniform(0), uLo: uniform(new Vector3(...lo)), uHi: uniform(new Vector3(...hi)), uMid: uniform(new Vector3(...middle)), ...mirror.uniforms,
     };
     this.plain = new RoomLights(u, false); this.wet = new RoomLights(u, true); mirror.rooms.push(this);
@@ -104,7 +106,7 @@ export class RoomLight {
     stage.each(({ time, focus, seconds }) => {
       const p = u.uLampP.array as Vector4[], c = u.uLampC.array as Color[], a = u.uShadeA.array as Vector3[], b = u.uShadeB.array as Vector3[];
       this.lamps.forEach((l, n) => { const v = p[n]!, want = l.power * l.on(); v.set(l.at.x, l.at.y, l.at.z, v.w + (want - v.w) * (time < 1 ? 1 : Math.min(1, seconds * 7))); c[n]!.copy(l.color); });
-      this.solids.forEach((s, n) => { a[n]!.set(...s.min).addScalar(0.06); b[n]!.set(...s.max).addScalar(-0.06); });
+      u.uShades.value = this.solids.length; this.solids.forEach((s, n) => { a[n]!.set(...s.min).addScalar(0.06); b[n]!.set(...s.max).addScalar(-0.06); });
       u.uHer.value.set(focus[0], focus[1] + 0.62, focus[2]);
       // Another state of the lamps needs another picture, once they have settled.
       const on = stage.game.powerOff ? 0 : 1; if (on !== this.lit) { this.lit = on; this.wait = 1.6; } if (this.wait > 0 && (this.wait -= seconds) <= 0) this.taken = 0;
@@ -211,7 +213,7 @@ export class Mirror {
     const plane = new Plane(new Vector3(0, 1, 0), -y - 0.004).applyMatrix4(c.matrixWorldInverse), e = c.projectionMatrix.elements, clip = new Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
     const q = new Vector4((Math.sign(clip.x) + e[8]!) / e[0]!, (Math.sign(clip.y) + e[9]!) / e[5]!, -1, (1 + e[10]!) / e[14]!); clip.multiplyScalar((near ? 1 : 2) / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + (near ? 0 : 1); e[14] = clip.w; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     const was = this.floors.map((f) => f.mesh.visible); for (const f of this.floors) if (f.y === y) f.mesh.visible = false;
-    this.aside(renderer, scene, () => { renderer.setRenderTarget(t); without(renderer, 0.012, () => renderer.render(scene, c), undefined, camera); });
+    this.aside(renderer, scene, () => { renderer.setRenderTarget(t); inFront(renderer, scene, c, 0.002, () => without(renderer, 0.012, () => renderer.render(scene, c), undefined, camera, 0.002), camera); });
     this.floors.forEach((f, n) => { f.mesh.visible = was[n]!; }); u.uMirror.value = t.texture; u.uMirrorOn.value = 1; u.uMirrorY.value = y; this.held.keep(of);
   }
 }

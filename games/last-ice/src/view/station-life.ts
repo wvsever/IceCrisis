@@ -1,4 +1,4 @@
-import { DoubleSide, Float32BufferAttribute, Mesh, PlaneGeometry, CylinderGeometry, type BufferGeometry } from 'three';
+import { DoubleSide, Float32BufferAttribute, Mesh, PlaneGeometry, CylinderGeometry, Sphere, type BufferGeometry } from 'three';
 import type { V3 } from '../sim/solid';
 import { Solid } from './solid';
 import { PAINT, type Kit } from './station-steel';
@@ -6,7 +6,7 @@ import { PAINT, type Kit } from './station-steel';
 const P = PAINT;
 /** Cloth is dyed in stripes at its points; the wind moves its points. */
 function cloth(kit: Kit, g: BufferGeometry, m: Solid, at: V3, bend: (rest: Float32Array, out: Float32Array, time: number, wind: number) => void) {
-  const mesh = new Mesh(g, m), rest = new Float32Array(g.attributes.position!.array), moved = g.attributes.position!; mesh.position.set(...at); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; kit.stage.scene.add(mesh); let time = at[0];
+  const mesh = new Mesh(g, m), rest = new Float32Array(g.attributes.position!.array), moved = g.attributes.position!; mesh.position.set(...at); mesh.castShadow = mesh.receiveShadow = mesh.userData.alive = true; g.computeBoundingBox(); g.boundingBox!.expandByScalar(2); g.boundingSphere = g.boundingBox!.getBoundingSphere(new Sphere()); kit.stage.scene.add(mesh); let time = at[0];
   kit.stage.each(({ seconds, eye }) => { time += seconds * (0.3 + 0.7 * kit.wind.value); if (Math.abs(eye.z - at[2]) > 60) return; bend(rest, moved.array as Float32Array, time, kit.wind.value); moved.needsUpdate = true; g.computeVertexNormals(); });
 }
 /** An orange and white windsock on a pole. It fills while the wind blows and hangs when it drops. */
