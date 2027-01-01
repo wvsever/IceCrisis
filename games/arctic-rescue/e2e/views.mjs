@@ -2,7 +2,7 @@
  * Pictures to compare: the same match, moment and place to look from, every time.
  * node e2e/views.mjs [folder] [--gpu] [--only=name,name] [--size=1920x1080] [--backend=webgl2] [--frames=300] [--query=contact=0] [--passes] [--split=Scene]. Needs a build in dist/.
  * --land takes the development build with its landscape, in dist-development/.
- * With --frames each view is also drawn that many times in a row, and the record says how many milliseconds one picture takes. --query goes to the page, to leave parts out.
+ * With --frames each view is also drawn that many times in a row, and the record says how many milliseconds one picture takes: in a row, and one at a time (median and p95). --query goes to the page, to leave parts out.
  * With --passes the graphics card also says how long each pass takes; --split=Scene cuts the passes into pictures of that name at each other material. That slows the whole, so only the shares count.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -42,7 +42,13 @@ try {
         const { stage, camera } = window.game, { renderer } = stage, { device, gl } = renderer.backend, done = () => device ? device.queue.onSubmittedWorkDone() : gl.finish();
         for (let i = 0; i < 20; i++) stage.render(camera); await done(); const start = performance.now(); let at = start;
         for (let i = 0; i < n; i++) { stage.render(camera); if (i % 20 === 19) await done(); } await done(); at = performance.now(); return +((at - start) / n).toFixed(2);
-      }, frames); if (frames) console.log(`${ms} ms`);
+      }, frames); 
+      // And each by itself, waited for, for the slow ones among them.
+      const each = frames && await page.evaluate(async (n) => {
+        const { stage, camera } = window.game, { device, gl } = stage.renderer.backend, times = [];
+        for (let i = 0; i < n; i++) { const from = performance.now(); stage.render(camera); if (device) await device.queue.onSubmittedWorkDone(); else gl.finish(); times.push(performance.now() - from); }
+        times.sort((a, b) => a - b); const part = (p) => +times[Math.min(n - 1, Math.floor(n * p))].toFixed(2); return { median: part(0.5), p95: part(0.95) };
+      }, frames); if (frames) console.log(`${ms} ms, one at a time ${each.median}, slow ones (p95) ${each.p95}`);
       const card = passes && await page.evaluate(async (n) => {
         const { stage, camera } = window.game, { device } = stage.renderer.backend, f = window.__frames, whole = [], parts = {};
         for (let i = 0; i < n + 5; i++) {
@@ -51,7 +57,7 @@ try {
         }
         whole.sort((a, b) => a - b); return whole.length ? { median: +whole[whole.length >> 1].toFixed(2), passes: Object.entries(parts).map(([name, ms]) => ({ name, ms: +(ms / whole.length).toFixed(3) })).sort((a, b) => b.ms - a.ms) } : null;
       }, Math.max(1, Math.min(frames, 100))); if (card) { console.log(`card ${card.median} ms`); for (const p of card.passes.slice(0, 45)) console.log(`${p.ms.toFixed(3).padStart(9)}  ${p.name}`); }
-      const file = join(folder, `${name}.png`); await page.screenshot({ path: file, timeout: 300_000 }); const data = await readFile(file); pictures.push({ name, ...(frames && { ms }), ...(card && { card }), sha256: sha256(data), ...view, tick: w.tick, eye, at: to }); problems.push(...(await examine(page, data, (await seen(page)).backend, { width, height, backend })).map((f) => `${name} ${f}`)); console.log(name);
+      const file = join(folder, `${name}.png`); await page.screenshot({ path: file, timeout: 300_000 }); const data = await readFile(file); pictures.push({ name, ...(frames && { ms, each }), ...(card && { card }), sha256: sha256(data), ...view, tick: w.tick, eye, at: to }); problems.push(...(await examine(page, data, (await seen(page)).backend, { width, height, backend })).map((f) => `${name} ${f}`)); console.log(name);
     }
     const g = await seen(page); problems.push(...at.problems, ...g.errors);
     await writeFile(join(folder, 'record.json'), JSON.stringify({ ...revision('.', '../common', '../../arctic-engine'), backend: g.backend, card: g.card, graphics: gpu ? 'graphics card' : 'software', browser: browser.version(), size: [width, height], problems, pictures }, null, 1));
