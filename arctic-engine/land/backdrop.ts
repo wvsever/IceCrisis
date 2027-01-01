@@ -14,6 +14,9 @@ export interface FarLand { /** What is drawn into the cube. */ fine: Group; /** 
 export const packed = (light: Vec3) => light.max(0).div(light.max(0).add(1)).sqrt();
 export const unpacked = (c: Vec3) => { const q = c.mul(c).toVar(); return q.div(q.oneMinus().max(0.02)); };
 
+/** The light in a painted picture of land. Along its edge the picture fades into nothing, which is black: divided by how much land there is, the colour stays that of the land. */
+export const undimmed = (c: Node<'vec4'>) => unpacked(c.rgb.div(c.a.max(0.01)) as unknown as Vec3);
+
 export interface BackdropOptions {
   /** Points along each side of the cube; without it what `paintable` says. */ size?: number | undefined;
   /** Land close by that is also painted, and keeps its own material. See `NearLand`, which then lets what is not close wear `worn`. */ also?: readonly Mesh[];
@@ -57,10 +60,10 @@ export class Backdrop {
     const back = aside(renderer); try { renderer.setClearColor(new Color(0), 0); paint(renderer, scene, camera, this.target); } finally { back(); }
     const kept = new Set<unknown>(); coarse.traverse((o) => { if (o instanceof Mesh) kept.add(o.geometry); }); fine.traverse((o) => { if (o instanceof Mesh && !kept.has(o.geometry)) o.geometry.dispose(); }); scene.clear();
     const inLand = (way: Vec3) => (turn ? mat3(back3).mul(way) : way) as unknown as Vec3;
-    this.worn.colorNode = unpacked(cubeTexture(this.target.texture, inLand(positionWorld.sub(vec3(eye)) as unknown as Vec3)).bias(float(-0.5)).rgb as unknown as Vec3).mul(this.lit) as unknown as Node<'vec3'>;
+    const whole = (c: Node<'vec4'>) => undimmed(c).mul(this.lit);
+    this.worn.colorNode = whole(cubeTexture(this.target.texture, inLand(positionWorld.sub(vec3(eye)) as unknown as Vec3)).bias(float(-0.5)).toVar() as unknown as Node<'vec4'>) as unknown as Node<'vec3'>;
     if (finish) { this.worn.fog = false; this.worn.outputNode = finish(output.rgb as unknown as Vec3); }
-    // Along its edge the picture fades into nothing, which is black: divided by how much land there is, the colour stays that of the land.
-    this.towards = (way, blur = float(0)) => { const c = (cubeTexture(this.target.texture, inLand(way), blur) as unknown as Node<'vec4'>).toVar(); return vec4(unpacked(c.rgb.div(c.a.max(0.01)) as unknown as Vec3).mul(this.lit), c.a); };
+    this.towards = (way, blur = float(0)) => { const c = (cubeTexture(this.target.texture, inLand(way), blur) as unknown as Node<'vec4'>).toVar(); return vec4(whole(c), c.a); };
     coarse.traverse((o) => { if (o instanceof Mesh) { o.material = this.worn; o.castShadow = o.receiveShadow = false; o.renderOrder = 6; } }); coarse.position.copy(eye).sub(eye.clone().applyAxisAngle(coarse.up, turn)); coarse.rotation.y = turn; this.root = coarse;
   }
   dispose() { this.root.removeFromParent(); this.target.dispose(); this.worn.dispose(); }

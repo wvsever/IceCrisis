@@ -10,9 +10,9 @@ from .kit import Part
 from .shapes import _spline, block
 from .landmark_green import beech, hedge, spruce, spruce_small
 
-BRICK, PLASTER, WHITE, FRAME = (.315, .315, .33), (.50, .50, .505), (.90, .905, .90), (.74, .75, .745)      # painted brick, the plastered foot, cladding, window frames
-JOINT, ROOF, STEEL, GREY = (.30, .31, .32), (.20, .205, .215), (.70, .72, .73), (.44, .465, .49)
-DARK, DAY, WARM, BLIND = (.050, .056, .064), (.075, .10, .13), (.50, .34, .20), (.60, .565, .50)
+BRICK, PLASTER, WHITE, FRAME = (.19, .195, .21), (.23, .235, .25), (.90, .905, .90), (.74, .75, .745)      # painted brick, the plastered foot, cladding, window frames
+JOINT, ROOF, STEEL, GREY = (.62, .63, .64), (.20, .205, .215), (.70, .72, .73), (.44, .465, .49)
+DARK, DAY, WARM, BLIND = (.050, .056, .064), (.075, .10, .13), (.50, .34, .20), (.69, .69, .66)
 FOOT = 1.02                                                       # where the plaster of the lower wall ends and the brick begins
 HALF, BACK, TERRACE, GABLE = 9.0, 8.0, 4.6, 10.0        # brick: half its length and depth, and its top; the white floor reaches out to GABLE
 NEAR, FAR, EAVE, RIDGE, HANG = -1.0, 8.2, 7.5, 9.9, 3.7   # the white floor: from NEAR to FAR along z, its heights, and how low its gable hangs
@@ -24,7 +24,7 @@ LOW = -1.4                                              # how deep everything st
 def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=True):
     """Aluminium window in the frame of a wall (u to the right, y up, +z outwards) over a hole of the same size. `blind`: panes covered by a shutter."""
     u0, u1, v0, v1 = u - w / 2, u + w / 2, y, y + h; z = -deep
-    behind = WARM if lit else DAY
+    behind = tuple(a + (b - a) * lit for a, b in zip(DAY, WARM))
     if k.detail == 2:
         k.panel((u0, v0, .004), (u1, v0, .004), (u0, v1, .004), "glass", behind, lit); return
     for a, b, c in (((u0, v0, 0), (u0, v0, z), (u0, v1, 0)), ((u1, v0, z), (u1, v0, 0), (u1, v1, z)), ((u0, v1, z), (u1, v1, z), (u0, v1, 0)), ((u0, v0, 0), (u1, v0, 0), (u0, v0, z))):
@@ -43,7 +43,7 @@ def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=Tru
         k.box((u, v0 - .035, .05), (w + .16, .07, .24), "concrete", (.72, .72, .70), .2); pillow(k, (u, v0, .07), (w + .05, .15), k.rand(key + "s", .04, .09), key)
 
 
-def _strips(k, lines, z=.003, wide=.016, tint=JOINT):
+def _strips(k, lines, z=.003, wide=.012, tint=JOINT):
     """Joints between cladding panels: thin dark lines from (u0, v0) to (u1, v1), upright or level."""
     for u0, v0, u1, v1 in lines:
         a, b = (wide / 2, 0) if u0 == u1 else (0, wide / 2); k.panel((u0 - a, v0 - b, z), (u1 + a, v0 - b, z), (u0 - a, v1 + b, z), "moulded", tint, .1)
@@ -72,18 +72,19 @@ def _solar(k):
                 k.box((0, .02, lower + .05), (long, .14, .12), "painted-steel", DARK, .1)       # gutter
             n, rows = 17, 3; w, h = (long - .5) / n, 1.68
             if k.detail:
-                with k.using(snow=.25):
+                with k.using(snow=.10):
                     k.panel((-long / 2 + .25, .075, .12 + rows * h), (long / 2 - .25, .075, .12 + rows * h), (-long / 2 + .25, .075, .12), "solar", (1, 1, 1), .1)
             else:
-                with k.using(snow=.22):
+                with k.using(snow=.08):
                     for r in range(rows):
                         for i in range(n):
                             c = (-long / 2 + .25 + w * (i + .5), .095, .12 + h * (r + .5)); tone = k.rand(f"cell{way}{r}{i}", .85, 1.15)
                             k.box(c, (w - .02, .035, h - .02), "solar", (tone, tone, tone), .1, skip="-y")
-            # What is left of the snow: it has slid off the glass and hangs on along the eaves and over the ridge.
+            # The reference roof is almost entirely photovoltaic glass. In the Arctic adaptation,
+            # keep the module field legible: residual snow collects near eaves and ridge only.
             m = ((84, 26), (26, 9), (9, 4))[k.detail]; X, Z = np.meshgrid(np.linspace(-long / 2, long / 2, m[0]), np.linspace(lower + .1, 0, m[1]))
             big, mid = noise(k, f"roof{way}", X / 3.3 + 50, Z / 2.6 + 50), noise(k, f"roofs{way}", X / .8 + 50, Z / .7 + 50)
-            line = .50 + .32 * (big - .5) * 2; much = np.maximum(smooth(line - .08, line + .14, Z / lower), smooth(.13 + .1 * mid, .03, Z / lower)) * (.10 + .15 * big + .07 * mid)
+            line = .87 + .08 * (big - .5) * 2; much = np.maximum(smooth(line - .035, line + .07, Z / lower), smooth(.055 + .035 * mid, .015, Z / lower)) * (.06 + .10 * big + .045 * mid)
             edge = np.minimum(np.minimum(X + long / 2, long / 2 - X), np.minimum(Z + 9, lower + .1 - Z)); much = much * np.sqrt(np.clip(edge / .25, 0, 1)) - .03
             base = np.stack([X, 0 * X + .07, Z], -1); cut(k, base + np.stack([0 * X, much + .03, 0 * X], -1), base, much)
             k.icicles((-long / 2, .0, lower + .1), (long / 2, .0, lower + .1), .55, f"ice{way}", .12, .5)
