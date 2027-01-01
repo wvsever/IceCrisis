@@ -18,7 +18,7 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 Run from this directory. The canonical interpreter is the Python bundled with Blender 4.5.14 (`4.5/python/bin/python3.11`). `build_landscape.py` compares the interpreter's place and the SHA-256 of its executable and NumPy core with that release; the same version numbers from another build are reported as not canonical. Exit status is 0 for success, 1 for invalid input or a failed check, 2 for wrong usage.
 
 ```sh
-python build_landscape.py --out DIR [--scene AF-LANDSCAPE-002] [--profile fixture|full] [--allow-dirty]
+python build_landscape.py --out DIR [--scene AF-LANDSCAPE-002] [--profile fixture|full] [--allow-dirty] [--cache DIR | --no-cache] [--jobs N]
 python -m unittest discover -t . -s tests
 python -m af_scenes validate AF-LANDSCAPE-001.layout.json
 python -m af_scenes compose --layout F --built DIR --materials DIR [--surfaces DIR] --commit SHA --store DIR [--profile fixture|full] [--registry FILE] [--dirty]
@@ -26,6 +26,20 @@ python -m af_scenes check --scene STORE/AF-LANDSCAPE-001/REVISION/descriptor.jso
 ```
 
 `build_landscape.py` also needs `node`. It writes `built/`, `materials/`, `store/`, `registry.json`, `package/` and `build-report.json` with measured time per stage. It refuses a worktree with changes in arctic-factory/ unless `--allow-dirty` is given; the report and every descriptor then say so. The packaging step resolves the scene first and refuses any closure member that is revoked in `contracts/registry.json`.
+
+[`../setup_cloud.sh`](../setup_cloud.sh) installs that interpreter, the whole of Blender and the npm packages on CPU-only Linux, such as a Claude Code Cloud container, and names the interpreter `$AF_BLENDER_PYTHON`.
+
+### Side by side, and only what changed
+
+The land, the structures and both texture sets are made at the same time, as many processes as there are CPUs; with less than 7 GB of free memory, or `--jobs 1`, one after the other. Every finished step is kept in a cache: `--cache DIR`, else `AF_CACHE`, else `~/.cache/arctic-factory`, at most `AF_CACHE_GB` (10) large.
+
+- **What is a step:** the terrain fields, each of terrain, glacier and sea ice, every single structure part, each texture set, and the whole landscape at one commit.
+- **When it is made again:** when the source of a Factory module it can reach has changed, a data file such a module names, its arguments, or the interpreter, NumPy, zlib or processor features. Nothing needs to be cleared by hand.
+- **What the cache cannot see:** a module imported under a computed name, a data file whose path is not written as a string in the code, and anything read from the network. Name such a file in the code, or a directory below `sources/`.
+- **After a stop or a failure:** run the same command with a new `--out`. Finished steps are not made again.
+- **Proof of reproducibility:** build with `--no-cache`. The CI does.
+
+`build-report.json` says per stage whether it came from the cache. Revisions contain the commit, so a new commit composes, checks and packages again, in about ten seconds.
 
 ## How a scene is composed
 
