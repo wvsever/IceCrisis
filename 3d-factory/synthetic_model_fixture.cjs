@@ -19,7 +19,7 @@ function fixture({scale=1,degenerate=false,skin=false,animation=false,texture=fa
  {bufferView:1,componentType:5126,count:4,type:'VEC3'},{bufferView:2,componentType:5126,count:4,type:'VEC2'},{bufferView:3,componentType:5123,count:12,type:'SCALAR'}],
  materials:[{pbrMetallicRoughness:{metallicFactor:0,roughnessFactor:1}}],
  meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:1,TEXCOORD_0:2},indices:3,material:0}]}],
- nodes:[{mesh:0,scale:[scale,scale,scale]}],scenes:[{nodes:[0]}],scene:0};
+ nodes:[{mesh:0,scale:Array.isArray(scale)?scale:[scale,scale,scale]}],scenes:[{nodes:[0]}],scene:0};
  if(skin){j.nodes[0].skin=0;j.skins=[{joints:[99]}];}
  if(animation)j.animations=[{name:'bad',samplers:[{input:3,output:0}],channels:[{sampler:0,target:{node:99,path:'translation'}}]}];
  if(texture){j.images=[{bufferView:99,mimeType:'image/png'}];j.textures=[{source:0}];j.materials[0].pbrMetallicRoughness.baseColorTexture={index:0};}
