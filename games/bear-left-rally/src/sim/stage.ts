@@ -7,6 +7,7 @@ import { groundOf, type Ground } from '../../../../arctic-engine/sim/ground.ts';
 import { between, DEEP, ICE, LOOSE, PACKED, type Surface } from '../../../../arctic-engine/sim/car.ts';
 import { notesOf, type Note } from '../../../../arctic-engine/sim/pace-notes.ts';
 import { roadOf, type Road } from '../../../../arctic-engine/sim/road.ts';
+import { solidOf, type Solid } from './solid.ts';
 
 /** Where the origin of the stage lies in the landscape that the README names, in metres. */
 export const FJORD = [35, -3740] as const;
@@ -34,6 +35,7 @@ export interface Stage {
   readonly name: string; readonly road: Road; readonly ground: Ground; readonly notes: readonly Note[];
   /** Metres along the road: where the clock starts, where a time is taken on the way, and where it stops. */ readonly start: number; readonly splits: readonly number[]; readonly finish: number;
   /** Share of bare ice at a place. */ ice(x: number, z: number): number;
+  /** What stands beside the road. */ readonly solid: Solid;
   /** What a wheel stands on. */ surface(x: number, z: number): Surface;
 }
 
@@ -63,7 +65,8 @@ function make(): Stage {
   };
   const start = 20, finish = length - 70, clock = finish - start;
   // The notes read the smooth height, or every lump would be a crest.
-  return { name: 'Frozen Fjord', road, ground, notes: notesOf(road, { height: level, speed: 27 }), start, splits: [start + clock / 3, start + (clock * 2) / 3], finish, ice, surface };
+  const notes = notesOf(road, { height: level, speed: 27 }), splits = [start + clock / 3, start + (clock * 2) / 3];
+  return { name: 'Frozen Fjord', road, ground, notes, start, splits, finish, ice, surface, solid: solidOf({ road, ground, notes, edge: EDGE, start, splits, finish }) };
 }
 let made: Stage | null = null;
 export const stage = (): Stage => (made ??= make());

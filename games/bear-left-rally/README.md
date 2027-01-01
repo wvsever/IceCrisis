@@ -23,7 +23,10 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the fjord of th
 ## The game
 
 - Three seconds of countdown, two splits, a finish. The best run is kept in the browser, and each split says how far you are from it.
-- A car more than 30 m from the road is put back, which also costs 5 seconds.
+- A car more than 30 m from the road, or one that lies on its side or roof, is put back, which also costs 5 seconds.
+- Heaps of pressed-up ice stand behind the sharp bends, on the inside of some and along the road. They and the gates stop a car. Poles, signs and banners fall over and stay down for that run.
+- A hard blow to the nose costs power, up to 60% of it, and bends the steering, so the car pulls to one side. That lasts until the finish. A blow from the side or behind leaves only marks in the numbers; the car does not look damaged yet.
+- The car can roll over, and trips when it slides sideways into ice.
 - The notes come as cards with an arrow, and aloud. Only a voice that is on the computer itself is used, as others send the words to a server. Numbers go from 1, slowest, to 6, nearly flat out; HP is a hairpin.
 - Day, evening, dusk or night. At dusk and at night the lamps of the car are on.
 
@@ -35,6 +38,7 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the fjord of th
 | Snow with tracks, sky, powder, last pass, landscape | Engine: `land/`, `sky/`, `effects/`, `picture/` |
 | The stage and what a wheel stands on | `src/sim/stage.ts` |
 | Countdown, splits, penalties | `src/sim/rally.ts` |
+| What stands beside the road, one list for the rules and the picture, and hitting it | `src/sim/solid.ts` |
 | A driver for the menu and the checks | `src/sim/driver.ts` |
 | The car as it looks, the roadside, the world | `src/view/` |
 
@@ -52,6 +56,7 @@ The rules are pure and run at 60 steps a second; the picture goes between two st
 
 - Nobody has played it with a real graphics card, so neither its speed nor how the car feels in the hands is known. It was driven by its own driver and drawn in software, where the snowy ground takes by far the most time of a picture.
 - The landscape in the pictures was built with another Python and NumPy than the factory prescribes, and its clearance check found one drying rack in the village that hangs 1 cm too high. The descriptors passed.
-- One stage, one car, one player. Nothing beside the road stops the car: poles, signs and the land of the Arctic Factory have no bodies.
-- The car cannot roll over and does not get damaged.
+- One stage, one car, one player.
+- The land of the Arctic Factory has no bodies. Nobody gets there: the nearest, the icebreaker, lies 80 m from the road, and a car is put back at 30.
+- The car rolls over to the side, but not over its nose. Damage is shown in words, not on the car.
 - No touch controls.

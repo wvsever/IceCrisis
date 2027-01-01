@@ -84,7 +84,7 @@ const loud = () => { sound.level = Number(volume.value) / 100; store.write('volu
 const aloud = () => { calls.aloud = voice.checked; store.write('voice', voice.checked ? 'on' : 'off'); if (!voice.checked) calls.quiet(); }; voice.addEventListener('change', aloud); aloud();
 
 // ---- What is shown ----
-const hud = { clock: get('clock'), split: get('split'), speed: get('speed'), gear: get('gear'), revs: get('revs'), bar: get('revs').firstElementChild as HTMLElement, way: get('way').firstElementChild as HTMLElement, big: get('big') };
+const hud = { clock: get('clock'), split: get('split'), speed: get('speed'), gear: get('gear'), harm: get('harm'), revs: get('revs'), bar: get('revs').firstElementChild as HTMLElement, way: get('way').firstElementChild as HTMLElement, big: get('big') };
 for (const s of stage.splits) { const u = document.createElement('u'); u.style.bottom = `${(s / stage.finish) * 100}%`; get('way').append(u); }
 let told = 4, behind = 0, until = 0;
 function big(text: string, seconds = Infinity, less = false) { hud.big.textContent = text; hud.big.classList.toggle('less', less); until = time + seconds; }
@@ -97,6 +97,7 @@ function tell(was: { splits: number; resets: number; finish: number | null }) {
 }
 function show() {
   const { car } = run, rev = clamp(car.rpm / RALLY_CAR.redline, 0, 1); hud.clock.textContent = timeOf(clockOf(run)); hud.speed.textContent = String(Math.round(speedOf(car) * 3.6)); hud.gear.textContent = car.gear < 0 ? 'R' : String(car.gear); hud.bar.style.transform = `scaleX(${rev})`; hud.revs.classList.toggle('high', rev > 0.93); hud.way.style.bottom = `${clamp(run.s / stage.finish, 0, 1) * 100}%`;
+  const { engine, bent } = car.harm, broken = [engine > 0.02 ? `Engine ${Math.round((1 - engine) * 100)}%` : '', Math.abs(bent) > 0.002 ? `Pulls ${bent > 0 ? 'right' : 'left'}` : ''].filter(Boolean).join(' · '); if (hud.harm.textContent !== broken) hud.harm.textContent = broken;
   if (time > until) big(''); calls.update(run.s, speedOf(car));
 }
 
@@ -111,9 +112,10 @@ addEventListener('resize', resize); resize();
 const between = (a: Shown, b: Shown, k: number): Shown => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k), yaw: a.yaw + turn(b.yaw - a.yaw) * k, pitch: lerp(a.pitch, b.pitch, k), roll: lerp(a.roll, b.roll, k), steer: lerp(a.steer, b.steer, k), press: a.press.map((p, n) => lerp(p, b.press[n]!, k)) });
 /** One step of the rules, by the player or by the car itself. */
 function once(given: Keys) {
-  before = pose(run.car); const was = { splits: run.splits.length, resets: run.resets, finish: run.finish }; step(stage, run, given); if (phase === 'run') tell(was); if (run.car.hit > 2) jolt = Math.max(jolt, run.car.hit);
+  before = pose(run.car); const was = { splits: run.splits.length, resets: run.resets, finish: run.finish }; step(stage, run, given); if (phase === 'run') tell(was); jolt = Math.max(jolt, run.car.hit > 2 ? run.car.hit : 0); bang = Math.max(bang, run.car.bang); if (phase === 'run' && run.car.bang > 1.5) sound.blow('gate', run.car.bang);
+  const { blow } = run; if (blow) { world?.struck(blow, run.car); if (phase === 'run') sound.blow(blow.body.kind, blow.hard); knock = Math.max(knock, blow.hard); }
 }
-let jolt = 0, place = { x: 0, z: 0 }, placed = -1;
+let jolt = 0, bang = 0, knock = 0, place = { x: 0, z: 0 }, placed = -1;
 /** The picture behind the menu: a place beside the road, and the next one when the car is past. */
 function watch(at: Shown) {
   const n = Math.floor((run.s + 40) / 110); if (n !== placed) { placed = n; const s = Math.min(stage.road.length - 20, n * 110 + 38), p = stage.road.pointAt(s, (n % 2 ? 1 : -1) * 8.5); place = { x: p.x, z: p.z }; }
@@ -121,9 +123,9 @@ function watch(at: Shown) {
   chase.watch(at, place, innerWidth > 900 ? 0.24 : 0);
 }
 function draw(seconds: number, k: number, shown = true) {
-  if (!world || failure) return; const at = between(before, pose(run.car), k), car = Object.assign({}, run.car, { hit: jolt }); jolt = 0;
+  if (!world || failure) return; const at = between(before, pose(run.car), k), car = Object.assign({}, run.car, { hit: Math.max(jolt, knock * 1.3, bang), bang }); jolt = knock = bang = 0;
   if (phase === 'run' || phase === 'done' || phase === 'paused') chase.follow(at, car, seconds); else watch(at);
-  world.car.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, seconds); focus.set(at.x, at.y, at.z); world.update(time, seconds, camera, focus, innerHeight * ratio()); world.draw(camera, shown); if (shown) frames++;
+  world.car.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, run.down, seconds); focus.set(at.x, at.y, at.z); world.update(time, seconds, camera, focus, innerHeight * ratio()); world.draw(camera, shown); if (shown) frames++;
 }
 
 // ---- How fast it is here ----
