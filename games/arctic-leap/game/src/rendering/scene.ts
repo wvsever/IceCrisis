@@ -142,7 +142,7 @@ export class SceneView {
       ...this.scenery.icebergs.map(root => ({ root, id: 'iceberg' as const })),
     ]);
     // What the renderer has really shown, not what was asked for.
-    const readiness = { backend: this.graphics.diagnostics.backend, stage: this.nodePresentation.stage, completedFrames: this.nodePresentation.completedFrames };
+    const readiness = { backend: this.graphics.activeBackend, stage: this.nodePresentation.stage, completedFrames: this.nodePresentation.completedFrames };
     return { tick: presented.tick, instance, coat: (this.coat ?? this.fur)?.drawn() ?? null, wears: this.undressed ? 'engine' : 'review', surface: this.diagnosticSurface, sceneAssets, readiness };
   }
   bearLightingReport() { return this.presentedBearLighting ? structuredClone(this.presentedBearLighting) : null; }
@@ -175,7 +175,7 @@ export class SceneView {
   private readonly heights: number[];
 
   constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug: boolean, private readonly profile: LightProfile, native: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView, private readonly diagnosticSurface: DiagnosticSurface = 'coat', diagnosticPose?: DiagnosticPose, diagnosticEnvironment?: DiagnosticEnvironment, private readonly cameraBatch = false, backdrop?: Backdrop | null, private readonly cameraSequence = false) {
-    const { graphics, parts } = native, webgl = graphics.diagnostics.backend === 'webgl2';
+    const { graphics, parts } = native, webgl = graphics.activeBackend === 'webgl2';
     this.graphics = graphics;
     if (debug) this.cameraEvidence = new CameraEvidence();
     container.append(graphics.canvas);
@@ -465,7 +465,7 @@ export class SceneView {
     const prior = this.cameraReport()?.latest, posed = this.batchPose;
     if (!this.cameraBatch || !this.isolation || !posed || !prior || (!this.cameraSequence && tick !== 0) || posed.tick !== tick ||
         prior.tick !== tick || this.presentedAnimation?.tick !== tick ||
-        this.disposed || this.graphics.diagnostics.phase !== 'ready') throw Error('Missing frozen diagnostic checkpoint pose');
+        this.disposed || this.graphics.lifecyclePhase !== 'ready') throw Error('Missing frozen diagnostic checkpoint pose');
     const { camera, evidence: diagnostic } = diagnosticCamera(view, this.bear, posed.yaw, posed.aspect);
     const evidence = measureCamera(tick, prior.mode, camera, camera,
       { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z }, posed.landing);
@@ -487,7 +487,7 @@ export class SceneView {
     this.fur?.use('main');
     this.isolation.apply();
     const publish = () => {
-      if (this.disposed || this.graphics.diagnostics.phase !== 'ready') throw Error('Diagnostic redraw lost its renderer');
+      if (this.disposed || this.graphics.lifecyclePhase !== 'ready') throw Error('Diagnostic redraw lost its renderer');
       diagnostic.presentation = observeDiagnosticSurface(this.bear, this.diagnosticSurface, this.profile, this.fur, this.hiddenDiagnosticLocks);
       diagnostic.isolation = this.isolation!.observe();
       this.cameraEvidence!.record(evidence);
