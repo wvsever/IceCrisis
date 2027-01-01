@@ -6,6 +6,7 @@
  *   --frames=240 --warm=60 --seconds=40 --repeat=2
  *   --fixed-ratio       in the race, the game may not draw fewer pixels when it is slow; the fair way to compare two builds that are both too slow
  *   --no-vsync          the race does not wait for the screen; the views never do
+ *   --split=Scene       cuts the passes into pictures with this name at each other material, to see what each costs. The whole gets slower by it, so only the shares count
  *   --headless          with --gpu a window is shown, as for a player; leave it in front and do not touch the computer
  * The card's time is that of all its passes added up; `span` is from the start of the first to the end of the last, with the time in which the card waits for the processor.
  * Without --gpu it draws in software. That only shows that the script works, and it is marked so everywhere.
@@ -21,7 +22,7 @@ import { launch, listen, options, seen, serve, SOFTWARE, witness } from './brows
 import { SAME_LOTS, sim, takeFrames } from './frames.mjs';
 import { choose, courses, height, viewsOf, width } from './views.mjs';
 
-const o = options({ course: courses, backend: ['webgpu', 'webgl2'], gpu: true, only: 'text', root: 'list', extra: 'text', part: ['views', 'race'], frames: 'number', warm: 'number', seconds: 'number', repeat: 'number', 'fixed-ratio': true, 'no-vsync': true, headless: true });
+const o = options({ course: courses, backend: ['webgpu', 'webgl2'], gpu: true, only: 'text', root: 'list', extra: 'text', part: ['views', 'race'], frames: 'number', warm: 'number', seconds: 'number', repeat: 'number', 'fixed-ratio': true, 'no-vsync': true, headless: true, split: 'text' });
 const { course = 'pack-ice', backend = 'webgpu', gpu = false, part, root = ['.'] } = o, number = (name, usual) => { const v = Number(o[name] ?? usual); if (!Number.isInteger(v) || v < 1) { console.error(`--${name} has to be a whole number`); process.exit(2); } return v; };
 const count = number('frames', 240), warm = number('warm', 60), seconds = number('seconds', 40), repeat = number('repeat', 2), views = choose(viewsOf(course), o.only);
 if (root.length > 2) { console.error('One or two roots'); process.exit(2); }
@@ -55,7 +56,7 @@ if (games[1] && !extra && games[0].build.sha256 === games[1].build.sha256) conso
 async function open(browser, url, still, issues, fixed = false) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   // Without a graphics card the first pictures hold up the page for minutes.
-  page.setDefaultTimeout(600_000); listen(page, (p) => issues.push(p)); await takeFrames(page, { still, timers: true }); await witness(page);
+  page.setDefaultTimeout(600_000); listen(page, (p) => issues.push(p)); await takeFrames(page, { still, timers: true, split: o.split ?? '' }); await witness(page);
   // The game gives up pixels only while it has the focus.
   if (fixed) await page.addInitScript(() => { document.hasFocus = () => false; });
   await page.goto(url, { timeout: 120_000 });
@@ -127,9 +128,10 @@ async function measureRace(browser, url, run, more) {
     await until(() => iceRace.pilot?.race?.tick > 0);
     const before = iceRace.ratio, frames = iceRace.graphics.frames, from = performance.now(); f.log = [];
     await until(() => performance.now() - from > seconds * 1000);
-    const log = f.log, took = performance.now() - from; f.log = null; await new Promise((r) => setTimeout(r, 300));
+    const names = {}; [...iceRace.views.values()][0]?.root.parent?.traverse((m) => { for (const k of [m.material].flat()) if (k) { let top = m; while (top.parent?.parent) top = top.parent; names[k.id] ??= [m.name || m.type, m.geometry?.name, top.name].filter(Boolean).join(' '); } });
+    const log = f.log, took = performance.now() - from; f.log = null; await f.finished(); await new Promise((r) => setTimeout(r, 300));
     const { failure, fault } = iceRace.graphics, b = iceRace.pilot.race;
-    return { log, took, before, drawn: iceRace.graphics.frames - frames, boats: b.boats.length, tick: b.tick, progress: Math.round(b.boats[iceRace.pilot.mine].progress), failure, fault };
+    return { names, log, took, before, drawn: iceRace.graphics.frames - frames, boats: b.boats.length, tick: b.tick, progress: Math.round(b.boats[iceRace.pilot.mine].progress), failure, fault };
   }, seconds);
   if (raw.failure || raw.fault) throw new Error(`Race: ${raw.failure || raw.fault}`);
   if (raw.boats !== 8 || (gpu && raw.progress < seconds)) throw new Error(`No proper race: ${raw.boats} boats, own boat at ${raw.progress} m`);
@@ -139,7 +141,11 @@ async function measureRace(browser, url, run, more) {
   let at = 0; for (const r of raw.log) { at += r.interval ?? 0; if (r.interval > 33.4) { const n = raw.log.indexOf(r); long.push({ second: Math.round(at / 100) / 10, interval: Math.round(r.interval * 10) / 10, cpuGpu: [raw.log[n - 2], raw.log[n - 1], r].map((v) => cost(v) ?? null) }); } if (r.ratio !== ratios.at(-1)?.ratio) ratios.push({ second: Math.round(at / 100) / 10, ratio: r.ratio }); }
   const state = await check(page); run.graphics ??= state;
   run.race = { fps: Math.round((intervals.length * 10_000) / intervals.reduce((a, b) => a + b, 0)) / 10, interval: spread(intervals), over20: slower(20), over33: slower(33.4), over50: slower(50), long, cpu: spread(raw.log.map((r) => r.cpu)), gpu: spread(raw.log.map((r) => r.gpu)), span: spread(raw.log.map((r) => r.span)), ratioAtStart: raw.before, ratio: ratios.at(-1)?.ratio, ratios, canvas: state.canvas, away: state.away, visibility: state.visibility, focus: state.focus, boats: raw.boats, progress: raw.progress };
+  // What each pass cost the card in an average frame, the dearest first. Averages, as not every pass comes in every frame.
+  const timed = raw.log.filter((r) => r.parts), parts = {}; for (const r of timed) for (const [k, v] of Object.entries(r.parts)) parts[k] = (parts[k] ?? 0) + v / timed.length;
+  run.race.parts = Object.entries(parts).sort((a, b) => b[1] - a[1]).map(([name, v]) => ({ name: name.replace(/_(\d+)$/, (all, id) => (raw.names[id] ? `${all} (${raw.names[id]})` : all)), ms: Math.round(v * 1000) / 1000 }));
   const r = run.race; console.log(`   race                 ${r.fps} fps  interval ${ms(r.interval?.p50)} p99 ${ms(r.interval?.p99)}  ${r.over33} frames over 33 ms  card ${ms(r.gpu?.p50)}  drawn at ${Math.round(r.ratio * 100)}%`);
+  for (const { name, ms: v } of r.parts.slice(0, o.split ? 45 : 20)) console.log(`     ${ms(v)}  ${name}`);
   run.graphics.errors.push(...state.errors); await page.close();
 }
 const ms = (v) => (v === undefined || v === null ? '      -' : v.toFixed(2).padStart(7));

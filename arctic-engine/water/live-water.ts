@@ -75,7 +75,7 @@ export class LiveWater implements Releasable {
 
   private chart(to: StorageTexture, coast: (p: Vec2) => Vec4) {
     const { size: SIZE, cell: CELL } = this.o;
-    return Fn(() => { textureStore(to, uvec2(globalId.xy), coast(this.place(vec2(globalId.xy), this.middle).add(0.5).mul(CELL).toVar())).toWriteOnly(); })().compute([SIZE / 8, SIZE / 8], [8, 8]) as unknown as ComputeNode;
+    return Fn(() => { textureStore(to, uvec2(globalId.xy), coast(this.place(vec2(globalId.xy), this.middle).add(0.5).mul(CELL).toVar())).toWriteOnly(); })().compute([SIZE / 8, SIZE / 8], [8, 8]).setName('Live water: coast') as unknown as ComputeNode;
   }
   private step(from: StorageTexture, to: StorageTexture) {
     const { size: SIZE, cell: CELL, run: RUN, bodies = 0, touch, reach, stir } = this.o, shore = this.shore;
@@ -122,7 +122,7 @@ export class LiveWater implements Releasable {
       // It runs out at the rim of the square, and starts anew where the square has just arrived.
       const rim = max(abs(cell.x.sub(this.middle.x)), abs(cell.y.sub(this.middle.y))).div(SIZE / 2), keep = smoothstep(1, 0.93, rim).mul(0.1).add(0.9).mul(select(cell.sub(old).abs().dot(vec2(1)).lessThan(0.5), 1, 0));
       textureStore(to, uvec2(globalId.xy), vec4(clamp(h, -1, 1), clamp(v, -8, 8), clamp(foam, 0, 1.3), air).mul(keep)).toWriteOnly();
-    })().compute([SIZE / 8, SIZE / 8], [8, 8]) as unknown as ComputeNode;
+    })().compute([SIZE / 8, SIZE / 8], [8, 8]).setName('Live water: step') as unknown as ComputeNode;
   }
   private paint() {
     const { size: SIZE, cell: CELL } = this.o;
@@ -130,7 +130,7 @@ export class LiveWater implements Releasable {
       const i = ivec2(globalId.xy), read = (x: number, y: number) => textureLoad(this.a, i.add(ivec2(x + SIZE, y + SIZE)).mod(ivec2(SIZE))) as unknown as Vec4;
       const s = read(0, 0).toVar(), slope = vec2(read(1, 0).x.sub(read(-1, 0).x), read(0, 1).x.sub(read(0, -1).x)).div(2 * CELL);
       textureStore(this.look, uvec2(globalId.xy), vec4(slope, s.z, s.w)).toWriteOnly();
-    })().compute([SIZE / 8, SIZE / 8], [8, 8]) as unknown as ComputeNode;
+    })().compute([SIZE / 8, SIZE / 8], [8, 8]).setName('Live water: look') as unknown as ComputeNode;
   }
 
   /** The square lies mostly before the camera, where there is something to see. */
