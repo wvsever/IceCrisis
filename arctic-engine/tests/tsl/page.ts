@@ -5,7 +5,7 @@ import { float, Fn, instanceIndex, ivec2, screenCoordinate, storage, textureLoad
 import { brightness, developed, exposed, filmCurve, filmCurveBack, lightBehind } from '../../tsl/film.ts';
 import { filmFinish, linearFinish, skyShareOf } from '../../tsl/finish.ts';
 import { airAt, airBetween, hidden, horizonLight, throughAir } from '../../tsl/haze.ts';
-import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from '../../tsl/optics.ts';
+import { absorptionTransmission, extinctionTransmission, fresnelSchlick, iceTransmission } from '../../tsl/optics.ts';
 import { shared, sharedList } from '../../tsl/uniforms.ts';
 import { makeSea, seaAt } from '../../sim/sea.ts';
 import { LongWaves } from '../../water/long-waves.ts';
@@ -33,6 +33,7 @@ const CASES: Case[] = [
   { name: 'LongWaves', node: (v) => three(SWELL.at(v.xy.mul(80).sub(40))), plain: (v) => swellOf(v[0] * 80 - 40, v[1] * 80 - 40), off: 1e-4 },
   { name: 'fresnelSchlick', node: (v) => one(fresnelSchlick(v.x.mul(1.4).sub(0.2), v.y.mul(0.2))), plain: (v) => [P.fresnel(v[0] * 1.4 - 0.2, v[1] * 0.2)] },
   { name: 'absorptionTransmission', node: (v) => three(absorptionTransmission(vec3(...LOST), v.x.mul(30).sub(1))), plain: (v) => LOST.map((l) => P.left(l, v[0] * 30 - 1)) },
+  { name: 'iceTransmission', node: (v) => three(iceTransmission(v.x.mul(12).sub(1), v.y.mul(0.8).sub(0.1))), plain: (v) => [0.28, 0.05, 0.01].map((k) => P.left(k, v[0] * 12 - 1) * P.left(v[1] * 0.8 - 0.1, v[0] * 12 - 1)) },
   { name: 'extinctionTransmission', node: (v) => one(extinctionTransmission(v.y.mul(0.1), v.x.mul(300))), plain: (v) => [P.left(v[1] * 0.1, v[0] * 300)] },
   { name: 'brightness', node: (v) => one(brightness(lightNode(v))), plain: (v) => [P.brightness(light(v))] },
   { name: 'filmCurve', node: (v) => three(filmCurve(lightNode(v))), plain: (v) => light(v).map(P.curve) },

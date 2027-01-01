@@ -20,3 +20,14 @@ export function absorptionTransmission(lost: Node<'vec3'>, metres: Node<'float'>
 export function extinctionTransmission(lost: Node<'float'>, metres: Node<'float'>) {
   return lost.max(0).mul(metres.max(0)).negate().exp();
 }
+
+/** Approximate visible-band absorption of dense ice (red, green, blue; inverse metres).
+ * Rounded representative RGB samples, not a spectral fit. Warren & Brandt (2008),
+ * https://doi.org/10.1029/2007JD009744. Inclusions additionally remove light from the
+ * transmitted lobe through effective, approximately neutral extinction.
+ * Path length is supplied by the surface, and may be an estimated optical path.
+ */
+export function iceTransmission(metres: Node<'float'>, inclusionExtinction: Node<'float'>) {
+  return absorptionTransmission(vec3(0.28, 0.05, 0.01), metres)
+    .mul(extinctionTransmission(inclusionExtinction, metres));
+}
