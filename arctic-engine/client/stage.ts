@@ -59,7 +59,7 @@ export class Stage {
     for (const [x, z, size, turn] of places) { const b = models.berg.clone(); b.position.set(x, -0.4, z); b.scale.setScalar(size); b.rotation.y = turn; b.traverse((o) => { if (o instanceof Mesh) o.castShadow = o.receiveShadow = true; }); this.scenery.add(b); }
   }
   /** Real land up to the horizon, in place of the icebergs; `eye` is the middle of where bears go. The sea then reaches further too, and the air is clear. */
-  wide({ root, far }: Pick<Landscape, 'root' | 'far'>, camera: PerspectiveCamera, eye = new Vector3(0, 3, 0), size = 2048) {
+  wide({ root, far }: Pick<Landscape, 'root' | 'far'>, camera: PerspectiveCamera, eye = new Vector3(0, 3, 0), size?: number) {
     this.scenery.clear(); this.scenery.add(root); this.farSea.add(seaBeyond(this.water.material)); sight.land = true; this.dome.scale.setScalar(16); seeFar(camera);
     // Land that no bear comes near is painted once, in the light of now without weather; its dear material would be drawn twice for every picture, as the water mirrors it.
     if (far) { setWeather(0, 0, this.light, this.scene, this.sun, this.fill); this.shadow.follow({ x: 0, y: 0, z: 0 }, this.light.sun, 90); this.far = { land: new Backdrop(this.renderer, far, eye, this.scene, this.sun, this.fill, { size }), light: this.falling(new Color()) }; this.scenery.add(this.far.land.root); }

@@ -8,12 +8,13 @@ import { recording } from './record.mjs';
 const dist = process.argv[2] ?? 'dist', out = process.argv[3] ?? 'test-results/views', level = Number(process.argv[4] ?? 1), only = process.argv[5]?.split(',').filter(Boolean) ?? [], extra = process.argv[6] ? `&${process.argv[6]}` : '';
 mkdirSync(out, { recursive: true });
 const server = await serve(dist);
-// SOFTWARE=1 draws without a graphics card: slow, for how things look and never for speed. With PROFILE=<folder> the browser keeps its compiled shaders for the next time. SPEED=1 also measures; run nothing else then.
+// SOFTWARE=1 draws without a graphics card: slow, for how things look and never for speed. With PROFILE=<folder> the browser keeps its compiled shaders for the next time. SPEED=300 also times that many frames at each moment, each until the graphics card is done with it and without waiting for the screen; run nothing else then.
 // SIZE=1280x720 is the size of the pictures. In software the way to a moment is drawn small, as a large picture takes seconds; only the last frames before a picture have its size.
 const [width, height] = (process.env.SIZE ?? '1280x720').split('x').map(Number), large = { width, height }, small = process.env.SOFTWARE ? { width: 160, height: 90 } : large;
 // And a frame takes a second or more there, however small, so the same time passes in fewer and longer steps.
 const quick = !!process.env.SOFTWARE;
-const options = { channel: process.env.CHANNEL ?? 'chrome', viewport: small }, browser = process.env.PROFILE ? await chromium.launchPersistentContext(process.env.PROFILE, options) : process.env.SOFTWARE ? await launch({ backend: /webgl2/.test(extra) ? 'webgl2' : 'webgpu' }) : await chromium.launch(options);
+const speedy = process.env.SPEED ? Math.max(40, Number(process.env.SPEED) || 0) : 0;
+const options = { channel: process.env.CHANNEL ?? 'chrome', viewport: small, args: speedy ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [] }, browser = process.env.PROFILE ? await chromium.launchPersistentContext(process.env.PROFILE, options) : process.env.SOFTWARE ? await launch({ backend: /webgl2/.test(extra) ? 'webgl2' : 'webgpu' }) : await chromium.launch(options);
 const page = await browser.newPage(process.env.PROFILE ? undefined : { viewport: options.viewport }), errors = []; page.setDefaultTimeout(process.env.SOFTWARE ? 1800000 : 240000);
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (/404/.test(m.text()) || /warning X\d+/.test(m.text())) return; if (m.type() === 'error' || /THREE|shader|WGSL|GPU/i.test(m.text())) errors.push(m.text().slice(0, 1500)); });
@@ -28,7 +29,7 @@ await page.addInitScript(() => {
   /** Draws freely while something is prepared. */
   window.freely = async (work) => { left = Infinity; go(); try { return await work(); } finally { left = 0; } };
 });
-await page.goto(`${server.url}/?debug${quick ? '&far=1024' : ''}${extra}`);
+await page.goto(`${server.url}/?debug${quick && !/far=/.test(extra) ? '&far=1024' : ''}${extra}`);
 await page.waitForFunction(() => window.lastIce, null, { timeout: 600000 });
 // On the way nobody sees the picture, so in software only the shadows are drawn: a frame with everything takes half a minute there. No pass uses the picture before it.
 if (quick) await page.evaluate(() => { const g = window.lastIce, r = g.renderer, render = r.render; window.blind = true; r.render = function (scene, camera) { if (!window.blind || camera !== g.follow.camera) return render.call(this, scene, camera); }; });
@@ -52,8 +53,9 @@ for (const [name, tick, yaw, pitch] of marks) {
     g.follow.behind(yaw ?? g.game.yaw); if (pitch !== undefined) g.follow.pitch = pitch;
     window.pace = quick ? 100 : 1000 / 15; for (let k = 0; k < (quick ? 20 : 40); k++) await next(); window.pace = 1000 / 60; if (!quick) for (let k = 0; k < 6; k++) await next(); // Light, fog and lamps settle.
     if (!measure) return 0;
-    const began = performance.now(); for (let k = 0; k < 40; k++) await next(); return Math.round((performance.now() - began) / 40 * 10) / 10;
-  }, { from: at, to: tick, yaw, pitch, n, measure: !!process.env.SPEED, quick });
+    const { device, gl } = g.renderer.backend, times = []; for (let k = 0; k < measure; k++) { const began = performance.now(); await next(); if (device) await device.queue.onSubmittedWorkDone(); else gl?.finish(); times.push(performance.now() - began); }
+    times.sort((a, b) => a - b); const part = (p) => Math.round(times[Math.min(measure - 1, Math.floor(measure * p))] * 100) / 100; return { median: part(0.5), p95: part(0.95), frames: measure };
+  }, { from: at, to: tick, yaw, pitch, n, measure: speedy, quick });
   at = tick; await shoot(`${String(n).padStart(2, '0')}-${name}`);
 }
 if (!only.length || only.includes('ending')) for (const t of (level === 2 ? [4, 14] : [12.9, 19])) {
