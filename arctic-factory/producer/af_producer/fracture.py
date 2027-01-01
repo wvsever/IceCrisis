@@ -192,7 +192,7 @@ def contour(envelope, field, low, high, step, band):
 
 def part_fans(p, tri):
     """Give every fan of triangles a vertex of its own where two sheets touch in one point."""
-    T = len(tri); corner = np.arange(3 * T).reshape(T, 3); label = corner.ravel().copy(); N = len(p)
+    tri = tri.astype(np.int64); T = len(tri); corner = np.arange(3 * T).reshape(T, 3); label = corner.ravel().copy(); N = len(p)
     a, b = tri[:, [0, 1, 2]].T.ravel(), tri[:, [1, 2, 0]].T.ravel(); ca, cb = corner[:, [0, 1, 2]].T.ravel(), corner[:, [1, 2, 0]].T.ravel()
     x, y = np.argsort(a * N + b, kind="stable"), np.argsort(b * N + a, kind="stable")         # an edge and the same edge from the other side
     one, two = np.concatenate([ca[x], cb[x]]), np.concatenate([cb[y], ca[y]])
@@ -230,6 +230,7 @@ def decimate(p, tri, tolerance, longest, passes=60, extra=None):
 
     ``longest`` limits the edges that result; ``extra`` are values per point, scaled to metres, whose steps count as well.
     """
+    # Keys below multiply two counts, and NumPy 1 counts in 32 bits on Windows unless told otherwise.
     p = p.astype(np.float64).copy(); tri = tri.astype(np.int64); N = len(p)
     tol = np.broadcast_to(np.asarray(tolerance, np.float64), (N,)) ** 2; long2 = np.broadcast_to(np.asarray(longest, np.float64), (N,)) ** 2
     def faces(t):
@@ -265,7 +266,7 @@ def decimate(p, tri, tolerance, longest, passes=60, extra=None):
         pick = (m2[a] == rank) & (m2[b] == rank); a, b, x = a[pick], b[pick], x[pick]; C = len(a)
         if not C:
             break
-        who = np.full(N, -1); who[a] = np.arange(C); who[b] = np.arange(C); own = who[tri]; c = own.max(1); near = np.flatnonzero(c >= 0); T = tri[near]; c = c[near]; hit = own[near] >= 0
+        who = np.full(N, -1, np.int64); who[a] = np.arange(C); who[b] = np.arange(C); own = who[tri]; c = own.max(1); near = np.flatnonzero(c >= 0); T = tri[near]; c = c[near]; hit = own[near] >= 0
         # a and b may share exactly two neighbours
         src, dst = np.concatenate([T[:, [0, 1, 2]].ravel(), T[:, [1, 2, 0]].ravel()]), np.concatenate([T[:, [1, 2, 0]].ravel(), T[:, [0, 1, 2]].ravel()])
         k = (who[src] >= 0) & (who[dst] != who[src]); key = np.unique(src[k] * N + dst[k]); s, o = key // N, key % N
@@ -276,7 +277,7 @@ def decimate(p, tri, tolerance, longest, passes=60, extra=None):
         wrong = ((new * old).sum(1) < .35 * ln * lo) & (lo > 1e-4 * reach) | (ln < .04 * reach) | (reach > 2.6 * long2[T[rest][:, 0]])
         bad |= np.bincount(c[rest], wrong, C) > 0
         banned = np.maximum(banned - 1, 0); banned[a[bad]] = 3; good = ~bad; a, b, x = a[good], b[good], x[good]
-        p[a] = x; Q[a] += Q[b]; W[a] += W[b]; to = np.arange(N); to[b] = a; tri = to[tri]
+        p[a] = x; Q[a] += Q[b]; W[a] += W[b]; to = np.arange(N, dtype=np.int64); to[b] = a; tri = to[tri]
         tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 2] != tri[:, 0])]
     used, inv = np.unique(tri, return_inverse=True)
     return p[used], inv.reshape(-1, 3), used
@@ -285,7 +286,7 @@ def decimate(p, tri, tolerance, longest, passes=60, extra=None):
 def shade(p, tri, crease=38.0):
     """Corner normals that stay sharp at edges: (source vertex, normal) per new vertex and the triangles of those."""
     T = len(tri); fn = np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]]); area = np.linalg.norm(fn, axis=1); u = fn / (area[:, None] + 1e-15)
-    v = tri.ravel(); face = np.repeat(np.arange(T), 3); order = np.argsort(v, kind="stable"); v, face = v[order], face[order]
+    v = tri.ravel().astype(np.int64); face = np.repeat(np.arange(T), 3); order = np.argsort(v, kind="stable"); v, face = v[order], face[order]
     start = np.searchsorted(v, v, "left"); count = np.searchsorted(v, v, "right") - start; cos = np.cos(np.radians(crease)); total = np.zeros((len(v), 3))
     for k in range(int(count.max())):
         on = np.flatnonzero(k < count); other = face[start[on] + k]; same = (u[face[on]] * u[other]).sum(1) > cos
