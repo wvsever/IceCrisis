@@ -123,3 +123,23 @@ fixed-moisture dissipation and bounded cohesion. Actual native compilation,
 matched wet/emergence/drying captures and physical GPU cost remain to be
 verified. Water shedding particles and shake-driven droplet emission remain
 separate integration work with the effects owner.
+
+### PRG-08.03: instanced child fibres (DEV)
+
+The native gameplay lock renderer now draws three separate tapered ribbon
+fibres per posed guide for the primary animal at close range (enter below
+2.5 m, leave at 3.2 m). This is a bounded child-fibre approximation, not
+independently skinned or simulated anatomical roots. Each child has a stable
+signed offset in the posed guide frame and slightly different length; wetness
+reduces separation and compressed loft bounds it. The original central ribbon
+remains the only geometry outside the close band. Set `FUR.fine = false` for
+an A/B comparison. Hysteresis prevents rapid switching, not a seamless blend.
+
+`guide-fibres.ts` replaces duplicated indexed ribbon topology with instanced
+geometry and explicit stable guide IDs. The primary draw can submit 153,600
+ribbon proxies (768,000 triangles) from 51,200 GPU guides, compared to 256,000
+triangles at one ribbon per guide. No extra guide compute dispatch or posed
+storage buffer. The explicit instanced guide ID stream is 204,800 logical bytes
+for the primary animal; actual renderer memory and frame times are unmeasured.
+No claim of photorealism, exact child collision, pixel coverage, native shader
+qualification or hardware performance until matching real captures are inspected.
