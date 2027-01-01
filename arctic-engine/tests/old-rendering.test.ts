@@ -5,11 +5,26 @@ import { ROOT, sources } from './boundaries.ts';
 import { oldRendering, RULES } from './old-rendering.ts';
 
 describe('old rendering', () => {
+  // PRG-14: explicit storage ABI and stackless, data-dependent BVH traversal
+  // use the shared NativeCompute service; only this compute shader is exempt.
+  const referenceCompute = 'arctic-engine/picture/reference/trace-wgsl.ts';
+  const isReferenceCompute = (text: string) => /@compute\s+@workgroup_size\b/.test(text)
+    && !/@(?:vertex|fragment)\b/.test(text);
+  it('limits the native reference exception to compute-only WGSL', () => {
+    const shader = sources(ROOT, 'arctic-engine').find(f => f.path === referenceCompute);
+    expect(shader).toBeDefined();
+    expect(isReferenceCompute(shader!.text)).toBe(true);
+    expect(oldRendering(shader!.text)).toEqual(['WGSL']);
+    expect(isReferenceCompute('@fragment fn main() {}')).toBe(false);
+    expect(isReferenceCompute('@compute @workgroup_size(1) fn main() {} @vertex fn draw() {}')).toBe(false);
+  });
   // Arctic Leap has programs of its own in WGSL, and its own test.
   const src = ['ice-race', 'last-ice', 'last-bear-standing', 'arctic-rescue', 'bear-left-rally'].map((g) => `games/${g}/src`);
   it.each(['arctic-engine', ...src])('is not in %s', (folder) => {
     const files = sources(ROOT, folder).filter((f) => !/^arctic-engine\/(?:tests|e2e)\//.test(f.path)); expect(files.length).toBeGreaterThan(0);
-    expect(files.flatMap((f) => oldRendering(f.text).map((r) => `${f.path}: ${r}`))).toEqual([]);
+    expect(files.flatMap((f) => oldRendering(f.text)
+      .filter((r) => !(r === 'WGSL' && f.path === referenceCompute && isReferenceCompute(f.text)))
+      .map((r) => `${f.path}: ${r}`))).toEqual([]);
     expect(readdirSync(join(ROOT, folder), { recursive: true, encoding: 'utf8' }).filter((f) => !f.includes('node_modules') && /\.(?:glsl|vert|frag|wgsl)$/.test(f))).toEqual([]);
   });
 
