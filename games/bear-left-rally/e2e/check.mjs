@@ -1,0 +1,57 @@
+/**
+ * Opens the built game in a real browser, lets the car drive, and looks at the pictures. Usage:
+ *   node e2e/check.mjs [folder] [--gpu] [--backend=webgpu|webgl2] [--build=dist] [--light=evening] [--only=start,..] [--whole]
+ * Software drawing shows which backend really runs, and nothing about speed. `--whole` also drives the stage to its finish.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium } from '@playwright/test';
+import { files, launch, listen, options, seen, witness } from '../../../arctic-engine/e2e/browser.ts';
+
+const o = options({ gpu: true, backend: ['webgpu', 'webgl2'], build: 'text', light: ['day', 'evening', 'dusk', 'night'], only: 'text', whole: true, size: 'text' }), out = o.words[0] ?? 'test-results/check', backend = o.backend ?? 'webgpu', [width, height] = (o.size ?? '1280x720').split('x').map(Number);
+mkdirSync(out, { recursive: true });
+const site = await files(o.build ?? 'dist'), browser = await launch(chromium, { gpu: o.gpu, backend }), page = await browser.newPage({ viewport: { width, height } }), errors = [];
+/** Name, and what happens before the picture. */
+const VIEWS = {
+  start: () => { rally.begin(); rally.drive(182); },
+  road: () => { rally.put(300, 25); rally.drive(200); },
+  slide: () => { rally.put(900, 22); rally.drive(70); rally.drive(34, { given: { gas: 1, wheel: 1, hand: true } }); },
+  car: () => { rally.put(520, 18); rally.drive(50); rally.look(4.2, 2.4, 0.5); },
+  tail: () => { rally.put(1400, 24); rally.drive(90); rally.look(-4.4, -2.2, 0.9); },
+  tracks: () => { rally.put(1960, 15); rally.drive(90); rally.look(-9, 3.4, 2.4); },
+  ship: () => { rally.put(1500, 24); rally.drive(60); },
+  bend: () => { rally.put(3100, 20); rally.drive(130); },
+  // Heaps of ice behind a bend, a car that runs over the signs into one, and one that lies on its roof.
+  heap: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'ice' && o.s > 1000 && Math.abs(o.side) < 11); rally.put(b.s - 26, 16); rally.drive(20); },
+  crash: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'ice' && o.s > 1000 && Math.abs(o.side) < 11), c = rally.run.car; rally.put(b.s - 5, 0); const x = b.x - c.x, z = b.z - c.z, l = Math.hypot(x, z); Object.assign(c, { yaw: Math.atan2(x, z), vx: (x / l) * 15, vz: (z / l) * 15 }); rally.drive(50, { given: { gas: 1 } }); },
+  roof: () => { rally.put(700, 14); Object.assign(rally.run.car, { wr: 6, vy: 3 }); rally.drive(110, { given: {} }); rally.look(5, 3.4, 1.4); },
+  finish: () => { rally.put(rally.stage.finish - 190, 26); rally.drive(150); },
+};
+/** Waits for the graphics card first: in software it is far behind. */
+const picture = async (name) => { await page.evaluate(() => rally.settle()); await page.screenshot({ path: join(out, `${name}.png`), timeout: 180_000 }); };
+let bad = 0; const fail = (why) => { bad++; console.error(`WRONG  ${why}`); };
+try {
+  await witness(page); listen(page, (p) => errors.push(p)); await page.goto(`${site.url}/?debug&backend=${backend}&still&light=${o.light ?? 'evening'}`);
+  await page.waitForFunction(() => window.rally?.graphics.ready || window.rally?.graphics.failure, null, { timeout: 600_000, polling: 500 });
+  const opened = await page.evaluate(() => rally.graphics); if (opened.failure) throw new Error(opened.failure);
+  console.log(`${opened.backend} on ${opened.gpu}`); if (opened.backend !== backend) fail(`drawn with ${opened.backend}`);
+  const receipt = { opened, land: await page.evaluate(() => rally.land), views: {} };
+  if (!o.only) await picture('menu');
+  // From the menu. In software the numbers mean nothing; that there are some does.
+  if (!o.only || o.only.split(',').includes('speed')) {
+    await page.setViewportSize({ width: 160, height: 90 }); receipt.speed = await page.evaluate(async () => { await rally.measure(4); return document.getElementById('speed-words').textContent; }); console.log(receipt.speed); if (backend === 'webgpu' && !/the snow takes/.test(receipt.speed)) fail('the speed was not measured'); await page.setViewportSize({ width, height });
+  }
+  for (const [name, run] of Object.entries(VIEWS)) {
+    if (o.only && !o.only.split(',').includes(name)) continue; const t = Date.now();
+    if (name !== 'start') await page.evaluate(() => { if (rally.phase !== 'run') rally.begin(); }); await page.evaluate(run); await picture(name); receipt.views[name] = await page.evaluate(() => ({ s: rally.run.s, tick: rally.run.tick, x: rally.run.car.x, z: rally.run.car.z, resets: rally.run.resets })); console.log(name, JSON.stringify(receipt.views[name]), `${((Date.now() - t) / 1000).toFixed(1)} s`);
+  }
+  // With real keys and the clock of the page, in a small window and without the ground, which software draws too slowly to drive on.
+  if (!o.only || o.only.split(',').includes('keys')) {
+    await page.setViewportSize({ width: 160, height: 90 }); await page.evaluate(() => { rally.world.ground.root.visible = false; document.getElementById('menu').hidden = false; document.getElementById('start').focus(); }); await page.keyboard.press('Enter'); await page.evaluate(() => rally.hold(false)); await page.keyboard.down('KeyW');
+    await page.waitForFunction(() => rally.run.tick > 90, null, { timeout: 90_000, polling: 300 }).catch(() => {}); const going = await page.evaluate(() => ({ phase: rally.phase, speed: Math.hypot(rally.run.car.vx, rally.run.car.vz), tick: rally.run.tick })); await page.keyboard.up('KeyW');
+    await page.keyboard.press('Escape'); const paused = await page.evaluate(() => rally.phase); receipt.keys = { ...going, paused }; console.log('keys', JSON.stringify(receipt.keys)); if (going.phase !== 'run' || going.speed < 5 || paused !== 'paused') fail('the keys do not drive the car'); await page.evaluate(() => { rally.hold(true); rally.world.ground.root.visible = true; });
+  }
+  if (o.whole) { const end = await page.evaluate(() => { rally.begin(); return rally.drive(60 * 400, { every: 60 * 20 }); }); receipt.whole = end; console.log('whole', end); if (!end.finish) fail('the stage was not finished'); }
+  receipt.witness = await seen(page); receipt.errors = errors; if (errors.length) fail(errors.join('\n')); writeFileSync(join(out, 'receipt.json'), JSON.stringify(receipt, null, 1)); console.log(JSON.stringify(receipt.witness));
+} finally { await browser.close(); site.stop(); }
+if (bad) process.exitCode = 1; else console.log('Good');

@@ -2,6 +2,7 @@ import { DataTexture, DataUtils, DepthTexture, HalfFloatType, LinearFilter, Matr
 import type { WebGPURenderer } from 'three/webgpu';
 import { clipAbove, clipBelow, intoMirror } from '../../../../arctic-engine/water/mirror-camera.ts';
 import { CULL, dips, Held, without } from './light-cull';
+import { inFront } from './light-first';
 import { toPicture } from './light-screen';
 import { SHARE } from './light-shade';
 import { texture, uniform } from './tsl';
@@ -40,14 +41,14 @@ export class Mirrors {
     const w = Math.ceil(size.x * 0.6), h = Math.ceil(size.y * 0.6); over.setSize(w, h); under.setSize(w, h); MIRROR.size.value.set(w, h);
     const half = toPicture(renderer), target = renderer.getRenderTarget(), ao = SHARE.ao.value, hide = [...this.water, ...this.small], shown = hide.map((o) => o.visible);
     this.busy = true; SHARE.quick.value = 1; for (const o of hide) o.visible = false; SHARE.ao.value = open; MIRROR.map.value = blank;
-    const show = (to: RenderTarget, only?: (o: Object3D) => boolean, real?: Camera) => { renderer.setRenderTarget(to); without(renderer, 0.012, () => renderer.render(this.scene, eye), only, real); };
+    const show = (to: RenderTarget, fine: number, only?: (o: Object3D) => boolean, real?: Camera) => { renderer.setRenderTarget(to); const all = () => without(renderer, 0.012, () => renderer.render(this.scene, eye), only, real, fine); if (real && !SHARE.lite.value) inFront(renderer, this.scene, eye, fine, all, real); else all(); };
     intoMirror(eye, camera, high);
     MIRROR.matrix.value.copy(half).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
-    clipBelow(eye, high - 0.02); show(over, undefined, camera);
+    clipBelow(eye, high - 0.02); show(over, 0.003, undefined, camera);
     if (below) {
       eye.position.copy(camera.position); eye.quaternion.copy(camera.quaternion); eye.updateMatrixWorld(); eye.projectionMatrix.copy(camera.projectionMatrix);
       clipAbove(eye, high + 0.04);
-      MIRROR.screen.value.copy(half).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse); MIRROR.back.value.copy(MIRROR.screen.value).invert(); CULL.later = true; try { show(under, (o) => dips(o, high)); } finally { CULL.later = false; }
+      MIRROR.screen.value.copy(half).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse); MIRROR.back.value.copy(MIRROR.screen.value).invert(); CULL.later = true; try { show(under, 0.004, (o) => dips(o, high)); } finally { CULL.later = false; }
     }
     hide.forEach((o, n) => { o.visible = shown[n]!; }); renderer.setRenderTarget(target); SHARE.ao.value = ao; SHARE.quick.value = 0; this.busy = false;
     MIRROR.map.value = over.texture; MIRROR.high.value = high; MIRROR.on.value = 1; MIRROR.sees.value = below ? 1 : 0;

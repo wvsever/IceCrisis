@@ -7,6 +7,7 @@ import {
 import { NOW } from '../sky/light.ts';
 import { clouds } from '../tsl/clouds.ts';
 import { gravel } from '../tsl/gravel.ts';
+import { iceTransmission } from '../tsl/optics.ts';
 
 export { clouds };
 
@@ -115,10 +116,15 @@ export function frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale,
   // Light that has gone through: most at edges and thin places, and when you look towards the sun. Blue is what is left of it.
   const rim = abs(dot(normalView, positionViewDirection)).oneMinus().toVar(), ray = normalize(positionWorld.sub(cameraPosition)), against = dot(ray, NOW.sun).max(0).toVar(), wrap = dot(wn, NOW.sun).mul(0.5).add(0.5);
   const through = rim.mul(rim).mul(0.9).add(thin).mul(against.mul(against).mul(2.2).add(0.5)).add(wrap.mul(0.5)).add(0.35);
+  // The deep attribute is a relative artistic mask, not a thickness measurement.
+  // Estimate the path in metres; the existing directional lobe still sets its strength.
+  const path = float(glacier ? 5 : 1.2).mul(thin.clamp(0, 1).mul(0.85).oneMinus()).mul(rim.mul(0.5).add(0.75));
+  const inclusions = mid.cloud.clamp(0, 1).mul(glacier ? 0.12 : 0.35);
+  const transmitted = iceTransmission(path, inclusions);
   return {
     colorNode: mix(iceTone, snow, iceSnow),
     roughnessNode: mix(mix(shine, mix(0.14, 0.5, open), wet), 0.9, iceSnow),
     normalNode: normalize(plain.sub(v.sub(plain.mul(dot(v, plain))))),
-    emissiveNode: mix(iceTone, uLight.mul(vec3(0.55, 0.9, 1)), 0.4).mul(uGlow).mul(NOW.through).mul(through).mul(iceSnow.oneMinus()),
+    emissiveNode: mix(iceTone, uLight, 0.4).mul(transmitted).mul(uGlow).mul(NOW.through).mul(through).mul(iceSnow.oneMinus()).mul(open.oneMinus()),
   };
 }

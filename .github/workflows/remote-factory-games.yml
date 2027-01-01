@@ -49,9 +49,41 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
-          fetch-depth: 0
+          # Dispatch needs full ancestry; PR smoke only needs its exact head.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
           filter: blob:none
           persist-credentials: false
+          # 3D capture does not consume the separate root 2D artwork.
+          # Keep all game/factory trees (including historical model paths)
+          # and dispatch ancestry; root-level files remain in cone mode.
+          sparse-checkout: |
+            games
+            arctic-engine
+            arctic-factory
+            3d-factory
+            tools
+            docs
+            remote-factory
+            .github
+          sparse-checkout-cone-mode: true
+      - name: Report sparse checkout scope
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          test "$(git config --bool core.sparseCheckout)" = true
+          for artwork in assets candidates references validation; do
+            test ! -e "$artwork"
+          done
+          for required in games arctic-engine arctic-factory 3d-factory tools docs; do
+            # A directory must be present if it exists in the exact source tree.
+            if git cat-file -e "HEAD:$required" 2>/dev/null; then test -d "$required"; fi
+          done
+          git ls-files -t | awk '
+            $1 == "S" { excluded++; next }
+            { included++ }
+            END { printf "Tracked paths materialized: %d; sparse paths excluded: %d\n", included, excluded }' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Working tree apparent bytes (excludes Git object store): %s\n' \
+            "$(du -sb --exclude=.git . | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
       - name: A request draws only commits of main
         if: github.event_name == 'workflow_dispatch'
         run: |
@@ -68,6 +100,10 @@ jobs:
             *) exit 1 ;;
           esac
           printf 'folder=%s\n' "$folder" >> "$GITHUB_OUTPUT"
+          # Only full catalogue capture uses baseline.mjs's Ice Race reader.
+          reader=games/ice-race
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then reader="$folder"; fi
+          printf 'reader=%s\n' "$reader" >> "$GITHUB_OUTPUT"
           date +%s > "$RUNNER_TEMP/ref-preparation-start"
       - uses: actions/setup-node@v4
         with:
@@ -75,16 +111,17 @@ jobs:
           cache: npm
           cache-dependency-path: |
             ${{ steps.build-inputs.outputs.folder }}/package-lock.json
-            games/ice-race/package-lock.json
+            ${{ steps.build-inputs.outputs.reader }}/package-lock.json
       - name: Install locked game and reader dependencies
         env:
           GAME_FOLDER: ${{ steps.build-inputs.outputs.folder }}
+          READER_FOLDER: ${{ steps.build-inputs.outputs.reader }}
         run: |
           set -euo pipefail
           start=$SECONDS
           (cd "$GAME_FOLDER" && npm ci --no-audit --no-fund)
-          if [[ "$GAME_FOLDER" != games/ice-race ]]; then
-            (cd games/ice-race && npm ci --no-audit --no-fund)
+          if [[ "$GAME_FOLDER" != "$READER_FOLDER" ]]; then
+            (cd "$READER_FOLDER" && npm ci --no-audit --no-fund)
           fi
           echo "Locked npm installation: $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
       - name: Identify exact build inputs
@@ -141,7 +178,7 @@ jobs:
             inventory "$GAME_FOLDER" > "$bundle/files.sha256"
             printf '%s\n' "$BUILD_IDENTITY" > "$bundle/identity"
             # Limit reusable payload; larger builds still run normally.
-            if [[ "$(du -sb "$GAME_FOLDER/dist" | cut -f1)" -le 104857600 ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main && "$(du -sb "$GAME_FOLDER/dist" | cut -f1)" -le 104857600 ]]; then
               cp -a "$GAME_FOLDER/dist" "$bundle/dist"
               inventory "$bundle" > "$RUNNER_TEMP/ref-game-actual.sha256"
               cmp "$bundle/files.sha256" "$RUNNER_TEMP/ref-game-actual.sha256"
@@ -154,9 +191,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: ref-games-chromium-ubuntu-24.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/ice-race/package-lock.json') }}
+          key: ref-games-chromium-ubuntu-24.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/package-lock.json', steps.build-inputs.outputs.reader)) }}
       - name: Ensure browser and Linux dependencies
-        working-directory: games/ice-race
+        working-directory: ${{ steps.build-inputs.outputs.reader }}
         env:
           BROWSER_CACHE_HIT: ${{ steps.chromium-cache.outputs.cache-hit }}
         run: |
@@ -179,12 +216,12 @@ jobs:
           test "$PART" = last-bear-standing
           out="$RUNNER_TEMP/views/$PART"
           size="$(jq -er '.size' ../../docs/programme/baselines/views.json)"
-          xvfb-run -a -s '-screen 0 1920x1080x24' node e2e/still.mjs "$out" --size="$size" --only=start --backend=webgpu
+          xvfb-run -a -s '-screen 0 1920x1080x24' node e2e/still.mjs "$out" --size="$size" --only=start --backend=webgpu --frames=2
           jq -e --arg size "$size" '
             .backend == "webgpu" and
             (([.width, .height] | map(tostring) | join("x")) == $size) and
             (.pictures | length == 1) and
-            (.pictures[0] | .id == "start" and .backend == "webgpu" and .problems == [])
+            (.pictures[0] | .id == "start" and .backend == "webgpu" and .ms.pictures == 2 and .problems == [])
           ' "$out/record.json"
           test -s "$out/start.png"
           test "$(sha256sum "$out/start.png" | cut -d' ' -f1)" = "$(jq -er '.pictures[0].sha256' "$out/record.json")"

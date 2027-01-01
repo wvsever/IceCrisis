@@ -239,7 +239,7 @@ export class Coat {
       s.x = Math.max(0, s.x - seconds / DRY); s.y = s.x ? Math.max(0.3, s.y - (seconds * 0.7) / DRY) : 0;
       s.z = clamp(s.z + seconds * (storm > 0.15 ? (storm / GATHER) * (1 - s.x) * (1 - Math.min(0.8, speed / 8)) : -0.02) - (this.from === 'air' && w.mode === 'ground' ? 0.05 : 0), 0, 0.75); s.w = clamp(s.w + seconds * (w.mode === 'ground' ? speed * 0.02 - 0.01 : 0), 0, 1 - s.x);
     }
-    this.from = w.mode; if (this.locks) { this.locks.feel(seconds); this.locks.wet = s.x; }
+    this.from = w.mode; if (this.locks) { this.locks.feel(seconds); this.locks.setCoatWeather(s.x, s.y, s.z); }
   }
   /** The skeletons of this bear are all that belongs to it alone. */
   dispose() { if (this.locks) { this.locks.dispose(); this.locks.mesh.removeFromParent(); this.locks.below!.removeFromParent(); simulated--; } this.body.traverse((o) => { if (o instanceof SkinnedMesh) o.skeleton.dispose(); }); this.shell.removeFromParent(); this.plain.removeFromParent(); }

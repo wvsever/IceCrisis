@@ -26,6 +26,12 @@ export const skyShare = (light: Three, sky: number) => clamp(sky / (brightness(l
 /** What two results may differ: single precision, and a little more where numbers get large. */
 export const apart = (a: number, b: number) => abs(a - b) / max(1, abs(b));
 
+/** Reference of the fitted diffuse multi-bounce visibility on a single colour channel. */
+export const diffuseBounce = (visibility: number, reflectance: number) => {
+  const v = clamp(visibility), r = clamp(reflectance);
+  return clamp(max(v, ((2.0404 * r - 0.3324) * v + (-4.7951 * r + 0.6417)) * v * v + (2.7552 * r + 0.6903) * v));
+};
+
 /** Reference angular distributions, normalized over the sphere. */
 export const rayleighPhase = (mu: number) => 3 * (1 + mu * mu) / (16 * Math.PI);
 export const miePhase = (mu: number, g: number) => (1 - g * g) / (4 * Math.PI * (1 + g * g - 2 * g * mu) ** 1.5);

@@ -65,6 +65,37 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+          # 3D capture does not consume the separate root 2D artwork.
+          # Keep all game/factory trees (including historical model paths)
+          # and full commit ancestry; root-level files remain in cone mode.
+          sparse-checkout: |
+            games
+            arctic-engine
+            arctic-factory
+            3d-factory
+            tools
+            docs
+            remote-factory
+            .github
+          sparse-checkout-cone-mode: true
+      - name: Report sparse checkout scope
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          test "$(git config --bool core.sparseCheckout)" = true
+          for artwork in assets candidates references validation; do
+            test ! -e "$artwork"
+          done
+          for required in games arctic-engine arctic-factory 3d-factory tools docs; do
+            # A directory must be present if it exists in the exact source tree.
+            if git cat-file -e "HEAD:$required" 2>/dev/null; then test -d "$required"; fi
+          done
+          git ls-files -t | awk '
+            $1 == "S" { excluded++; next }
+            { included++ }
+            END { printf "Tracked paths materialized: %d; sparse paths excluded: %d\n", included, excluded }' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Working tree apparent bytes (excludes Git object store): %s\n' \
+            "$(du -sb --exclude=.git . | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
       - name: Only commits of main
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"

@@ -1,0 +1,95 @@
+/** The stage as it is seen: light, sky, snow, the fjord around it, and what the car does to the snow. */
+import { DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, Scene, SphereGeometry, Vector3, type PerspectiveCamera } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
+import { finished, hazed } from '../../../../arctic-engine/client/finish.ts';
+import { around, CLEAR, setWeather, sight } from '../../../../arctic-engine/client/weather.ts';
+import { Powder } from '../../../../arctic-engine/effects/powder.ts';
+import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
+import { seeFar, type Landscape, type OpenLandscape } from '../../../../arctic-engine/land/landscape.ts';
+import { mountains } from '../../../../arctic-engine/land/mountain.ts';
+import { SnowGround } from '../../../../arctic-engine/land/snow-ground.ts';
+import { snowfieldOf } from '../../../../arctic-engine/land/snow-wind.ts';
+import { StableSunShadow } from '../../../../arctic-engine/light/stable-sun-shadow.ts';
+import { shownOf } from '../../../../arctic-engine/picture/film.ts';
+import { drawScene } from '../../../../arctic-engine/picture/picture.ts';
+import { aheadOf, RALLY_CAR, speedOf, type Car } from '../../../../arctic-engine/sim/car.ts';
+import { SkyAround } from '../../../../arctic-engine/sky/around.ts';
+import { NOW, useLight } from '../../../../arctic-engine/sky/light.ts';
+import { skyMaterial } from '../../../../arctic-engine/sky/sky.ts';
+import { facing, type LightState } from '../../../../arctic-engine/sky/state.ts';
+import { AURORA, DUSK, GOLDEN, NIGHT } from '../../../../arctic-engine/sky/states.ts';
+import { FJORD, LAND, type Stage } from '../sim/stage.ts';
+import type { Blow } from '../sim/solid.ts';
+import { CarView } from './car.ts';
+import { landOf } from './land.ts';
+import { Roadside } from './roadside.ts';
+
+const { clamp } = MathUtils;
+/** The sun stands low in the south-west, over the mouth of the fjord, and lights the eastern wall. */
+const SIDE = new Vector3(-0.72, 0, 0.5).normalize();
+/** Times of day, and how much the lamps of the car are needed. */
+export const LIGHTS = { day: [CLEAR, 0], evening: [GOLDEN, 0.1], dusk: [DUSK, 1], night: [NIGHT, 1] } as const satisfies Record<string, readonly [LightState, number]>;
+export type LightName = keyof typeof LIGHTS;
+/** Where a build keeps the landscape of the Arctic Factory, seen from the page. */
+const CONTENT = 'content/package/';
+/** Half the width of the land around the car that has shadows, and how high the eye stands for what is chosen once. */
+const NEAR = 42;
+
+export class World {
+  readonly scene = new Scene(); readonly car: CarView; private beside!: Roadside; landscape: Landscape['receipt'] | null = null;
+  private readonly renderer: WebGPURenderer; private readonly stage: Stage; private readonly light: LightState; private readonly lamps: number;
+  private readonly sun = new DirectionalLight(); private readonly fill = new HemisphereLight(0xc8e0f2, 0x8fa4b4); private readonly shadow = new StableSunShadow(this.sun, null);
+  ground!: SnowGround; private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0;
+
+  private constructor(renderer: WebGPURenderer, stage: Stage, light: LightName) { this.renderer = renderer; this.stage = stage; const [l, lamps] = LIGHTS[light]; this.light = facing(l, SIDE); this.lamps = lamps; this.car = new CarView(); }
+  static async open(renderer: WebGPURenderer, stage: Stage, camera: PerspectiveCamera, light: LightName, openLand: OpenLandscape | null, note: (text: string) => void) { const w = new World(renderer, stage, light); await w.build(camera, openLand, note); return w; }
+
+  private async build(camera: PerspectiveCamera, openLand: OpenLandscape | null, note: (text: string) => void) {
+    const { scene, sun, renderer, stage, light } = this, night = light.night.much > 0, webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
+    useLight(light); scene.fogNode = finished(); sight.land = true;
+    this.sky = skyMaterial(renderer, { shown: shownOf, ...(night ? { night, aurora: { ...AURORA, from: SIDE } } : {}) }); this.dome = new Mesh(new SphereGeometry(900, 48, 32), this.sky.material); this.dome.scale.setScalar(16); this.dome.frustumCulled = false; this.dome.renderOrder = 9; scene.add(this.dome);
+    this.sphere = new SkyAround(renderer, light, { night }); scene.environment = this.sphere.texture; scene.environmentNode = around(scene.environment) as typeof scene.environmentNode;
+    sun.castShadow = true; sun.shadow.mapSize.set(webgpu ? 4096 : 2048, webgpu ? 4096 : 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: NEAR, bottom: -NEAR, near: 1, far: 260 }); scene.add(sun, sun.target, this.fill);
+    note('Ploughing the road…'); await breathe(); const land = landOf(stage, !!openLand); void land.ground.grid; await breathe();
+    const where = { still: light.sun, now: NOW.sun }; this.ground = new SnowGround(land, where); scene.add(this.ground.root); await breathe();
+    this.powder = new Powder(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never })); scene.add(this.powder.root); this.beside = new Roadside(stage); scene.add(this.beside.root, this.car.root); seeFar(camera);
+    if (openLand) {
+      note('Loading the fjord…'); const { road, ground } = stage, eyes = Array.from({ length: 24 }, (_, n) => { const p = road.pointAt((n / 23) * road.length); return [p.x, ground.height(p.x, p.z) + 2, p.z] as const; });
+      // The sea is frozen, so loose floes have no place; icebergs are frozen in, but not on the stage.
+      const l = await openLand(new URL(CONTENT, document.baseURI).href, { at: FJORD, eyes, scale: webgpu ? 1 : 2, keep: (kind, x, z, r) => kind === 'iceberg' && (x + r < LAND.x || x - r > LAND.x + LAND.w || z + r < LAND.z || z - r > LAND.z + LAND.h) });
+      this.landscape = l.receipt; scene.add(l.root);
+    } else { const all = new Group(); all.add(mountains({ sun: light.sun })); all.scale.setScalar(3.4); scene.add(all); }
+    this.weather();
+  }
+  private weather() { setWeather(this.time, 0, this.light, this.scene, this.sun, this.fill); }
+
+  /** The snow is fresh again, and all that fell stands. */
+  clear() { this.ground.clear(); this.beside.update([], 0, 1, 0); }
+  /** What the car hit: snow and splinters fly. */
+  struck({ body, hard, x, y, z }: Blow, car: Car) {
+    const ice = body.kind === 'ice', much = Math.min(1, hard / 12); this.powder.emit(41, { kind: 'powder', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.3, vy: 1.2 + much * 3, vz: car.vz * 0.3, wide: 0.6, wild: 1.5 + much * 3, size: 0.4, life: 1.6 });
+    if (ice) this.powder.emit(42, { kind: 'chips', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.2, vy: 1.5 + much * 2.5, vz: car.vz * 0.2, wide: 0.5, wild: 2 + much * 4, size: 0.05, life: 1.2 });
+  }
+  /** What the tyres throw up and press down since the last picture, and what falls over. */
+  moved(car: Car, down: readonly number[], seconds: number) {
+    const { contacts } = this.car, speed = speedOf(car), s = Math.sin(car.yaw), c = Math.cos(car.yaw), slip = car.vz * s - car.vx * c, ahead = aheadOf(car), way = speed || 1; this.beside.update(down, speed ? car.vx / way : s, speed ? car.vz / way : c, seconds); this.ground.press(0, contacts, speed, slip); if (!seconds) return;
+    const { powder, stage } = this;
+    if (car.bang > 1) powder.emit(43, { kind: 'powder', count: 150 * Math.min(4, car.bang), x: car.x, y: car.y - 0.3, z: car.z, vx: car.vx * 0.6, vy: 1.5, vz: car.vz * 0.6, wide: 1.6, wild: 3, size: 0.5, life: 1.8 });
+    if (car.hit > 1.6) powder.emit(40, { kind: 'powder', count: 200 * Math.min(4, car.hit), x: car.x, y: car.y - 0.35, z: car.z, vx: car.vx * 0.5, vy: 1.4 + car.hit * 0.35, vz: car.vz * 0.5, wide: 1.3, wild: 2.5 + car.hit * 0.4, size: 0.5, life: 1.8 });
+    contacts.forEach((k, n) => {
+      const w = car.wheels[n]!; if (!w.load) return;
+      const ice = stage.ice(k.x, k.z), { far } = stage.road.locate(k.x, k.z), deep = clamp((far - 3.2) / 2.2, 0, 1), spin = Math.abs(w.spin * RALLY_CAR.wheel.radius - ahead), hard = clamp(speed / 32, 0, 1), skid = clamp(Math.abs(w.across) / 9, 0, 1), dig = clamp(spin / 8, 0, 1), rear = n > 1 ? 1 : 0.45, out = Math.sign(w.across), back = Math.sign(w.spin * RALLY_CAR.wheel.radius - ahead) * Math.min(6, spin);
+      const much = (90 * hard + 620 * hard * hard + 1500 * skid * hard + 750 * dig + 1900 * deep * hard) * rear;
+      powder.emit(n * 3, { kind: 'powder', count: seconds * much * (1 - 0.8 * ice), x: k.x - s * 0.34, y: k.y + 0.12, z: k.z - c * 0.34, vx: car.vx * 0.42 - s * back * 0.3 - c * out * skid * 3, vy: 0.9 + hard * 1.7 + deep * 1.5 + dig, vz: car.vz * 0.42 - c * back * 0.3 + s * out * skid * 3, wide: 0.2, wild: 0.8 + hard + skid, size: 0.28 + 0.22 * deep + 0.14 * hard, life: 1.5 + hard * 0.8 });
+      powder.emit(n * 3 + 1, { kind: 'clods', count: seconds * (110 * dig + 130 * skid * hard + 210 * deep * hard) * rear * (1 - ice), x: k.x - s * 0.3, y: k.y + 0.1, z: k.z - c * 0.3, vx: car.vx * 0.25 - s * back * 0.7, vy: 2.4 + dig * 2, vz: car.vz * 0.25 - c * back * 0.7, wide: 0.15, wild: 1.5, size: 0.05, life: 1.5 });
+      if (ice > 0.35) powder.emit(n * 3 + 2, { kind: 'chips', count: seconds * (130 * hard + 800 * skid + 420 * dig) * ice, x: k.x, y: k.y + 0.05, z: k.z, vx: car.vx * 0.4 - s * back * 0.5, vy: 1.2 + skid * 1.8, vz: car.vz * 0.4 - c * back * 0.5, wide: 0.15, wild: 1.5, size: 0.03, life: 0.8 });
+    });
+  }
+  /** `tall`: points of the picture from top to bottom. */
+  update(time: number, seconds: number, camera: PerspectiveCamera, focus: Vector3, tall: number) {
+    this.time = time; this.sky.time.value = time; this.weather(); this.ground.update(time, camera.position, tall); this.powder.update(time, seconds, camera.position, tall); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
+  }
+  /** How much the lamps are needed. */ get dark() { return this.lamps; }
+  /** `shown` false: the snow goes on, without a picture. */
+  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (shown) drawScene(renderer, this.scene, camera); }
+}

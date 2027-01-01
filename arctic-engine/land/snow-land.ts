@@ -1,0 +1,15 @@
+/** What the drawing of snowy ground has to know about a piece of land with a road or a trail over it. The game describes its land once. */
+import type { Node } from 'three/webgpu';
+import type { Ground } from '../sim/ground.ts';
+
+export interface SnowLand {
+  readonly ground: Ground;
+  /** Half the width of the hard snow in the middle of the way, and the width of one pass of the machine that made it. */ readonly lane: number; readonly pass: number;
+  /** Where a place lies: metres to the right of the middle of the way, metres beyond the foot of its snow bank, and the direction of the way there. */ lay(x: number, z: number): { side: number; beyond: number; tx: number; tz: number };
+  /** 1 on bare ice, 0 on snow. */ ice(x: number, z: number): number;
+  /** The way the wind blows, one long, and its speed two metres over the ground. Drifts and flying snow follow it. */ readonly wind: { readonly x: number; readonly z: number; readonly speed: number };
+  /** How far the frozen sea around the land goes on, in metres. 570 when nothing is said. */ readonly sea?: number;
+  /** Metres between two points of the tracks far away. Larger land needs more, or the picture gets too large for the graphics card. */ readonly farPoint?: number;
+}
+/** Towards the sun, one long: where it stands for what is worked out once, and where it is in this picture. */
+export interface SnowSun { readonly still: { readonly x: number; readonly y: number; readonly z: number }; readonly now: Node<'vec3'> }

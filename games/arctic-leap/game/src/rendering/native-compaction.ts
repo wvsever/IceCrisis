@@ -68,26 +68,49 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id) group: 
 }
 `;
 
+/** Immutable geometry range. Instance count is exclusively GPU-written.
+ * firstInstance remains zero, so indirect-first-instance is not required. */
+export type IndirectGeometry =
+  | { indexed: false; vertexCount: number; firstVertex?: number }
+  | { indexed: true; indexCount: number; firstIndex?: number; baseVertex?: number };
+
+export function indirectTemplate(geometry: IndirectGeometry): ArrayBuffer {
+  const count = geometry.indexed ? geometry.indexCount : geometry.vertexCount;
+  const first = geometry.indexed ? geometry.firstIndex ?? 0 : geometry.firstVertex ?? 0;
+  const base = geometry.indexed ? geometry.baseVertex ?? 0 : 0;
+  if (![count, first].every(n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff) ||
+      !Number.isInteger(base) || base < -0x80000000 || base > 0x7fffffff)
+    throw new RangeError('Invalid indirect geometry range');
+  const bytes = new ArrayBuffer(geometry.indexed ? 20 : 16);
+  const view = new DataView(bytes);
+  view.setUint32(0, count, true);
+  view.setUint32(8, first, true);
+  if (geometry.indexed) view.setInt32(12, base, true);
+  return bytes;
+}
+
 type Stage = { pipeline: GPUComputePipeline; bindings: GPUBindGroup; groups: number };
 
 /** Stable GPU-resident source-index compaction; no atomic append or CPU readback.
  * The borrowed mask must be exact-sized, remain alive, and be produced on this
  * admitted device before dispatch. Consumers use only indices[0..visibleCount).
  * Tail contents are deliberately unspecified. Separate overlapping views own
- * separate workloads. No playable rendering or indirect draw activation. */
+ * separate workloads. Optional indirect arguments are GPU-resident; the
+ * renderer consumer must submit before dispatching again. No playable activation. */
 export class NativeCompaction {
   private disposed = false;
   private constructor(private readonly compute: NativeCompute, private readonly prefix: string,
     readonly capacity: number, readonly indices: GPUBuffer, readonly visibleCount: GPUBuffer,
-    private readonly stages: readonly Stage[]) {}
+    private readonly stages: readonly Stage[], readonly indirectArgs?: GPUBuffer) {}
 
-  static async create(compute: NativeCompute, device: GPUDevice, prefix: string, mask: GPUBuffer, count: number) {
+  static async create(compute: NativeCompute, device: GPUDevice, prefix: string, mask: GPUBuffer, count: number, geometry?: IndirectGeometry) {
     const { groups, slots, blocks } = compactionLayout(count), caps = compute.capabilities;
     if (!prefix || prefix.startsWith('@ar01/') || groups > caps.maxComputeWorkgroupsPerDimension ||
         WIDTH > caps.maxComputeInvocationsPerWorkgroup || WIDTH > caps.maxComputeWorkgroupSizeX ||
         caps.maxComputeWorkgroupStorageSize < WIDTH * 4 || caps.maxStorageBuffersPerShaderStage < 4 ||
         mask.size !== slots * 4 || !(mask.usage & GPUBufferUsage.STORAGE))
       throw new RangeError('Unsupported compaction workload or mask');
+    const template = geometry === undefined ? undefined : indirectTemplate(geometry);
     const names: string[] = [];
     const alloc = (suffix: string, bytes: number, usage: GPUBufferUsageFlags) => {
       const id = prefix + ':' + suffix, buffer = compute.allocate(id, bytes, usage);
@@ -99,6 +122,8 @@ export class NativeCompaction {
       const totals = alloc('blocks', blocks * 4, GPUBufferUsage.STORAGE);
       const indices = alloc('indices', slots * 4, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
       const visibleCount = alloc('count', 4, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
+      const indirectArgs = template ? alloc('indirect', template.byteLength, GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST) : undefined;
+      if (indirectArgs && template) compute.initializeBuffer(indirectArgs, template);
       const stages: Stage[] = [];
       if (groups) {
         const stage = async (label: string, code: string, buffers: GPUBuffer[], n: number) => {
@@ -111,7 +136,7 @@ export class NativeCompaction {
         await stage('total', TOTAL, [totals, visibleCount], 1);
         await stage('scatter', SCATTER, [mask, ranks, totals, indices], groups);
       }
-      return new NativeCompaction(compute, prefix, count, indices, visibleCount, stages);
+      return new NativeCompaction(compute, prefix, count, indices, visibleCount, stages, indirectArgs);
     } catch (error) {
       if (compute.snapshot().phase === 'ready') for (const id of names.reverse()) compute.release(id);
       throw error;
@@ -122,7 +147,7 @@ export class NativeCompaction {
     if (this.disposed) throw new Error('Compaction workload disposed');
     this.compute.assertReady();
     this.compute.submit(this.prefix + ':compact', encoder => {
-      if (!this.capacity) { encoder.clearBuffer(this.visibleCount); return; }
+      if (!this.capacity) encoder.clearBuffer(this.visibleCount);
       for (const stage of this.stages) {
         const pass = encoder.beginComputePass();
         pass.setPipeline(stage.pipeline);
@@ -130,13 +155,18 @@ export class NativeCompaction {
         this.compute.dispatch(pass, stage.groups);
         pass.end();
       }
+      // A copy after the scan writes only instanceCount (byte offset 4).
+      // The immutable geometry range and zero firstInstance remain untouched.
+      if (this.indirectArgs) this.compute.copy(encoder, this.visibleCount, this.indirectArgs, 4, 0, 4);
     });
   }
 
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    if (this.compute.snapshot().phase === 'ready')
+    if (this.compute.snapshot().phase === 'ready') {
+      if (this.indirectArgs) this.compute.release(this.prefix + ':indirect');
       for (const suffix of ['count', 'indices', 'blocks', 'ranks']) this.compute.release(this.prefix + ':' + suffix);
+    }
   }
 }

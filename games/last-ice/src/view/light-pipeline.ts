@@ -1,14 +1,15 @@
-import { BackSide, DepthTexture, DoubleSide, FrontSide, HalfFloatType, LinearFilter, Mesh, NearestFilter, RenderTarget, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene } from 'three';
+import { BackSide, DepthTexture, DoubleSide, HalfFloatType, LinearFilter, Mesh, NearestFilter, RenderTarget, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { LAMPS, lightGrain, SHARE, sunReaches } from './light-shade';
-import { without } from './light-cull';
+import { FINE, without } from './light-cull';
+import { inFront } from './light-first';
+import { inDepth, jointOf, plainSolid, SOLID } from './light-joint';
 import { Step } from './light-screen';
 import { AIR } from './light-smoke';
 import { Picture } from '../../../../arctic-engine/picture/picture.ts';
 import { skyHash2D } from '../../../../arctic-engine/tsl/value-noise.ts';
 import { abs, acesFilmicToneMapping, acos, atan, clamp, cos, cross, dot, exp, float, floor, fract, If, int, ivec2, length, log, Loop, max, min, mix, normalize, normalView, pow, screenCoordinate, select, sign, sin, smoothstep, sqrt, sRGBTransferOETF, uniform, vec2, vec3, vec4, type N } from './tsl';
 
-const SOLID = 1;
 /** One broken point (not a number, or endless) would otherwise spread over the picture through every blur. */
 const sane = (c: N): N => { const one = (v: N) => select(v.greaterThanEqual(0).and(v.lessThan(6e4)), min(v, 60), 0); return vec3(one(c.r), one(c.g), one(c.b)); };
 const BRIGHT = vec3(0.299, 0.587, 0.114);
@@ -50,8 +51,6 @@ export class Pipeline {
   private readonly picture: RenderTarget;
   private readonly eye = [0, 1].map(() => new RenderTarget(1, 1, { ...this.half, minFilter: NearestFilter, magFilter: NearestFilter }));
   private readonly film = new RenderTarget(4, 4, { depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
-  /** Only depth, a hair further away than the thing itself, so that the picture itself always wins. */
-  private readonly behind = Object.assign(new NodeMaterial(), { fog: false, lights: false, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 4, fragmentNode: vec4(0, 0, 0, 1) });
   private readonly flat = Object.assign(new NodeMaterial(), { side: DoubleSide, fog: false, lights: false, fragmentNode: vec4(normalView.mul(0.5).add(0.5), 1) });
   private seen = 0; private turn = 0; private used = false; private count = 0;
   haze: Haze = { dust: 0.004, sun: new Vector3(), most: 1.62 };
@@ -126,25 +125,24 @@ export class Pipeline {
   }
   /** Marks everything solid, which is what hollows and soft edges are worked out from. */
   private mark() {
-    this.scene.traverse((o) => { if (!(o instanceof Mesh)) return; const m = o.material as Material; if (!Array.isArray(m) && !m.transparent && m.depthWrite && m.side !== BackSide && !(m as NodeMaterial).fragmentNode && !(m as NodeMaterial).vertexNode && m.alphaTest === 0) o.layers.enable(SOLID); else o.layers.disable(SOLID); });
+    this.scene.traverse((o) => { if (!(o instanceof Mesh) || inDepth(o) || jointOf(o)) return; const m = o.material as Material; if (!Array.isArray(m) && plainSolid(m) && m.side !== BackSide) o.layers.enable(SOLID); else o.layers.disable(SOLID); });
   }
   render(seconds: number, time: number) {
+    // Everything got its place for the shadows, and nothing moves between the parts of one picture.
+    const { scene } = this; scene.matrixWorldAutoUpdate = false; try { this.passes(seconds, time); } finally { scene.matrixWorldAutoUpdate = true; }
+  }
+  private passes(seconds: number, time: number) {
     const { renderer, scene, camera, low } = this, { size } = SHARE, tall = Math.tan((camera.fov * Math.PI) / 360), lens = new Vector2(tall * camera.aspect, tall), count = renderer.info.calls;
     if (!low) {
       if (this.seen++ % 60 === 0) this.mark();
       const { background } = scene, mask = camera.layers.mask; scene.background = null; scene.overrideMaterial = this.flat; camera.layers.set(SOLID);
-      renderer.setRenderTarget(this.solid); without(renderer, 0.004, () => renderer.render(scene, camera));
+      renderer.setRenderTarget(this.solid); without(renderer, 0.004, () => renderer.render(scene, camera), undefined, undefined, 0.002);
       scene.background = background; scene.overrideMaterial = null; camera.layers.mask = mask;
       this.openness.draw(renderer, this.ao[0]!, { lens, near: camera.near, far: camera.far });
       this.smooth[0]!.draw(renderer, this.ao[1]!, { way: new Vector2(1 / size.value.x, 0) }); this.smooth[1]!.draw(renderer, this.ao[0]!, { way: new Vector2(0, 1 / size.value.y) }); SHARE.ao.value = this.ao[0]!.texture;
     }
     const things = () => {
-      if (!low) { // The big things in front go first, as depth alone: light is dear, and is then worked out only for what can be seen.
-        const { background } = scene, mask = camera.layers.mask; scene.background = null; scene.overrideMaterial = this.behind; camera.layers.set(SOLID);
-        without(renderer, 0.06, () => renderer.render(scene, camera), (o) => ((o as Mesh).material as Material).side === FrontSide);
-        scene.background = background; scene.overrideMaterial = null; camera.layers.mask = mask; renderer.autoClear = false;
-      }
-      without(renderer, 0.0012, () => renderer.render(scene, camera)); renderer.autoClear = true;
+      const all = () => without(renderer, 0.0012, () => renderer.render(scene, camera)); if (low) all(); else inFront(renderer, scene, camera, FINE, all);
     };
     if (this.shared) {
       const { tones, haze } = this; tones.sunTone.value.copy(haze.sun); tones.dust.value = haze.dust; tones.clock.value = time; tones.most.value = haze.most; tones.base.value = renderer.toneMappingExposure;
@@ -160,6 +158,6 @@ export class Pipeline {
   dispose() {
     this.shared?.dispose(); this.shared = null;
     for (const t of [this.solid, this.picture, this.film, ...this.ao, ...this.eye]) t.dispose(); for (const s of [this.openness, ...this.smooth, this.meter, this.develop, this.edges]) s.dispose();
-    this.flat.dispose(); this.behind.dispose(); SHARE.ao.value = SHARE.ao.none;
+    this.flat.dispose(); SHARE.ao.value = SHARE.ao.none;
   }
 }
