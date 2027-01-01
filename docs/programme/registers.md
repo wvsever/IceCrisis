@@ -23,16 +23,16 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 | Module | Arctic Leap | Ice Race | Last Ice | Last Bear Standing | Arctic Rescue |
 |---|---|---|---|---|---|
 | Three.js | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 |
-| `gpu` | own: recovers in the session | engine | own, near copy | engine | engine |
-| `picture` | own: sharpens, and lowers its resolution when slow | engine | own | engine | engine |
-| `tsl` | own | engine | own, noise from engine | engine | engine |
-| `water` | engine's live water and mirror camera, own surface | engine, own material | own | engine | engine |
+| `gpu` | own: recovers in the session | engine | engine | engine | engine |
+| `picture` | own: sharpens, and lowers its resolution when slow | engine | engine; WebGL 2 and low graphics have a simple one of their own | engine | engine |
+| `tsl` | own | engine | engine, own for pictures worked out at the start | engine | engine |
+| `water` | engine's live water and mirror camera, own surface | engine, own material | engine's live water and mirror camera, own surface | engine | engine |
 | `ice`, `land` | own | engine and own | own | common and engine | common and engine |
-| `sky`, `light` | engine's sky and sun shadow; own light on things, own grey sky | engine and own | own | common and engine | common and engine |
-| `creatures` | engine's coat and movement | own | movement from engine, own coat | common and Arctic Leap | common and Arctic Leap |
+| `sky`, `light` | engine's sky and sun shadow; own light on things, own grey sky | engine and own | engine's northern lights; own photographed sky and lamps | common and engine | common and engine |
+| `creatures` | engine's coat and movement | own | engine's movement and coat; painted coat for low graphics | common and Arctic Leap | common and Arctic Leap |
 | `net`, `server` | none | engine, own messages | none | engine | engine |
 | `core`, `sim` | own | own | own | engine | engine |
-| `audio`, `input` | own: one player, aiming is part of input | own | own | common | common |
+| `audio`, `input` | own: one player, aiming is part of input | own | engine, own sounds | common | common |
 | WebGL 2 fallback | same renderer | same renderer | same renderer | same renderer | same renderer |
 | After loss of the device | rebuilds in the session | reloads | reloads from the save | reloads | reloads |
 
