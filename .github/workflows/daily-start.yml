@@ -1,0 +1,27 @@
+name: Start the daily run
+# GitHub's clock can be hours late or skip a day. If the last daily run is more than 26 hours old, a change on main starts one.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+permissions:
+  actions: write
+concurrency:
+  group: daily-start
+jobs:
+  start:
+    name: Start it if the last one is too old
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          daily="repos/$GITHUB_REPOSITORY/actions/workflows/daily.yml"
+          last="$(gh api "$daily/runs?branch=main&per_page=1" --jq '.workflow_runs[0].created_at // "1970-01-01T00:00:00Z"')"
+          hours=$(( ($(date +%s) - $(date -d "$last" +%s)) / 3600 ))
+          echo "The last daily run started $hours hours ago" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$hours" -ge 26 ]; then gh api -X POST "$daily/dispatches" -f ref=main; fi
