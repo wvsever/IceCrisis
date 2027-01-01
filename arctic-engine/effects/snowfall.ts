@@ -61,7 +61,7 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air, reveals: R
     return { at: p, run: vec3(ahead.x, 0, ahead.y) as unknown as V3, wide: chance(7).mul(0.022).add(0.02) as unknown as F, alpha: alpha as unknown as F };
   }, rest: (at: V3) => ({ colour: white as unknown as V3, shows: haze(at).oneMinus() as unknown as F }) };
   /** The streams themselves: long soft bands of the finest snow, that bend with the wind and lie on the ice whatever its height. Each is a row of pieces between joints. */
-  const PARTS = 22, JOINTS = PARTS + 1;
+  const LONG = 22;
   const wideOf = (band: N) => pow(chanceOf(band, 4), 3).mul(storm.mul(0.2).add(0.05)).add(0.03) as unknown as F;
   /** What a band is at a joint, `u` from 0 to 1 along it: its place, how much snow blows there, which way it goes, and how far along the wind. Only this takes long to work out. */
   const joint = (band: N, u: F, { eye }: Lens) => {
@@ -93,9 +93,10 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air, reveals: R
     const u = positionGeometry.x.add(0.5) as unknown as F, v = positionGeometry.y.mul(2) as unknown as F, ready = (mesh: InstancedMesh) => { mesh.frustumCulled = false; mesh.renderOrder = 2; return mesh; };
     if (!choosesItself(renderer)) {
       m.vertexNode = Fn(() => streamLook(instanceIndex, u, v, joint(instanceIndex, u, CAMERA), look, thread, deep))();
-      const mesh = ready(new InstancedMesh(new PlaneGeometry(1, 1, PARTS, 1), m, count)); return { mesh, chooser: null, set share(k: number) { mesh.count = k; } };
+      const mesh = ready(new InstancedMesh(new PlaneGeometry(1, 1, LONG, 1), m, count)); return { mesh, chooser: null, set share(k: number) { mesh.count = k; } };
     }
-    const places = instancedArray(count * JOINTS, 'vec4'), ways = instancedArray(count * JOINTS, 'vec4'), pieces = instancedArray(count * PARTS, 'uint'), chooser = new Chooser(count * PARTS);
+    // Short enough that no corner shows where a band bends close by.
+    const PARTS = LONG * 2, JOINTS = PARTS + 1, places = instancedArray(count * JOINTS, 'vec4'), ways = instancedArray(count * JOINTS, 'vec4'), pieces = instancedArray(count * PARTS, 'uint'), chooser = new Chooser(count * PARTS);
     const joints = Fn(() => {
       const band = instanceIndex.div(JOINTS).toVar(), at = joint(band, instanceIndex.mod(JOINTS).toFloat().div(PARTS) as unknown as F, chooser.lens); places.element(instanceIndex).assign(at.place); ways.element(instanceIndex).assign(at.goes);
     })().compute(count * JOINTS).setName('Snow: joints of streams');

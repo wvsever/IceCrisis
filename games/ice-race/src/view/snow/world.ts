@@ -109,7 +109,7 @@ export class SnowWorld {
     camera.position.set(p.x, snow.height(p.x, p.z) + 2.3 + Math.sin(time * 0.09) * 0.3, p.z); camera.lookAt(q.x, snow.height(q.x, q.z) + 0.7, q.z);
   }
 
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera) { useLight(DAY); this.ground.render(renderer); this.powder.render(renderer); drawScene(renderer, this.scene, camera); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera, over: readonly Object3D[] = []) { useLight(DAY); this.ground.render(renderer); this.powder.render(renderer); drawScene(renderer, this.scene, camera, null, { over }); }
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
     this.landscape.update(time, eye, height, falls, collapses, seconds, QUIET); this.ground.update(time, eye, height); this.powder.update(time, seconds, eye, height); show(this.still);
     this.sky.time.value = drift.value = time; this.dome.position.copy(eye);
