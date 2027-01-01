@@ -3,7 +3,7 @@
  * at whoever watches. The other cooks
  * on the terrace, in the hat of a chef, and walks between its crates, its table and the green egg.
  */
-import { BoxGeometry, Color, CylinderGeometry, Group, LatheGeometry, MathUtils, Mesh, MeshStandardMaterial, Quaternion, SkinnedMesh, SphereGeometry, Vector2, Vector3, type Object3D } from 'three';
+import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, MathUtils, Mesh, MeshStandardMaterial, Quaternion, SkinnedMesh, SphereGeometry, Vector2, Vector3, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
@@ -61,6 +61,7 @@ export class Driver extends Upright {
     this.pose({ tilt: -this.nod - Math.sin(time * 9) * 0.04 * glee, lean: this.lean, aim: this.aim, quick: 1 + glee, left: held[0]!, right: held[1]!, points: paws.set(0, -0.62, 0.78).transformDirection(root.matrixWorld) }, seconds);
   }
 }
+const glazed = (g: BufferGeometry, hex: number) => { const c = new Color(hex), all = new Float32Array(g.getAttribute('position').count * 3); for (let n = 0; n < all.length; n += 3) c.toArray(all, n); return g.setAttribute('color', new BufferAttribute(all, 3)); };
 const y = EGG[1], FISH = { crate: new Vector3(CRATE.x + 0.1, y + CRATE.high - 0.02, CRATE.z + 0.05), board: new Vector3(TABLE.x - 0.1, y + TABLE.high + 0.06, TABLE.z + 0.2), grate: new Vector3(EGG[0], y + GRATE + 0.03, EGG[2] + 0.02) }, plate = (n: number) => new Vector3(TABLE.x + 0.5 + (n % 2) * 0.32, y + TABLE.high + 0.035, TABLE.z + 0.22 - n * 0.28);
 const RAW = new Color(0x9fb0b8), DONE = new Color(0xb8622a), wave = (t: number) => Math.max(0, Math.sin(t)), bump = (t: number) => (t > 0 && t < 1 ? Math.sin(t * Math.PI) : 0);
 const plain = (color: number, roughness = 0.8, metalness = 0) => new MeshStandardMaterial({ color, roughness, metalness }), bar = (r: number, long: number, z: number) => new CylinderGeometry(r, r, long, 10).rotateX(Math.PI / 2).translate(0, 0, z);
@@ -72,7 +73,7 @@ export class Cook {
   readonly root = new Group(); private readonly bear: Chef; private readonly fish = trout(plain(0xffffff, 0.35)); private readonly full = [0, 1, 2].map(() => trout(plain(DONE.getHex(), 0.5))); private readonly was = new Vector3(); private readonly where = new Vector3(); private place = ''; private moved = 9; private time = 0; private stare = 0;
   private readonly lying: Group[];
   constructor(model: Model) {
-    this.bear = new Chef(model); this.root.add(this.bear.root, this.fish, ...this.full); const blue = plain(0x1f5f9c, 0.2), board = new Mesh(new BoxGeometry(0.62, 0.03, 0.4).translate(TABLE.x - 0.1, y + TABLE.high + 0.015, TABLE.z + 0.2), plain(0xa9783f)); board.receiveShadow = board.castShadow = true; this.root.add(board);
+    this.bear = new Chef(model); this.root.add(this.bear.root, this.fish, ...this.full); const blue = new MeshStandardMaterial({ vertexColors: true, roughness: 0.2, side: DoubleSide }), board = new Mesh(new BoxGeometry(0.62, 0.03, 0.4).translate(TABLE.x - 0.1, y + TABLE.high + 0.015, TABLE.z + 0.2), plain(0xa9783f)); board.receiveShadow = board.castShadow = true; this.root.add(board);
     this.full.forEach((f, n) => { const p = plate(n), dish = new Mesh(mergeGeometries([glazed(new LatheGeometry([[0, 0], [0.1, 0], [0.165, 0.024], [0.172, 0.03]].map(([r, h]) => new Vector2(r, h)), 40), 0x27639a), glazed(new LatheGeometry([[0.172, 0.03], [0.158, 0.029]].map(([r, h]) => new Vector2(r, h)), 40), 0x1d4f86), glazed(new LatheGeometry([[0.158, 0.029], [0.112, 0.01], [0, 0.008]].map(([r, h]) => new Vector2(r, h)), 40), 0xf1efe8)])!.translate(p.x, p.y - 0.033, p.z), blue); dish.castShadow = dish.receiveShadow = true; f.position.copy(p); f.rotation.y = Math.PI / 2 + 0.3; this.root.add(dish); });
     for (const [x, z, turn] of [[-0.12, -0.08, 0.3], [0.1, -0.12, -0.4], [-0.05, 0.12, 1.2], [-0.2, 0.1, 2]] as const) { const f = trout(plain(RAW.getHex(), 0.35)); f.position.set(CRATE.x + x, y + CRATE.high - 0.05, CRATE.z + z); f.rotation.y = turn; this.root.add(f); }
     this.lying = this.bear.tools.map((tool, n) => { const copy = tool.clone(); copy.position.fromArray(([[TABLE.x - 0.58, y + TABLE.high + 0.02, TABLE.z + 0.2], [TABLE.x - 0.58, y + TABLE.high + 0.01, TABLE.z - 0.1], [EGG[0] + 0.6, y + 0.82, EGG[2]]] as const)[n]! as unknown as number[]); copy.rotation.set(0, n === 2 ? 0.2 : Math.PI, 0); copy.scale.setScalar(1.8); this.root.add(copy); return copy; });
