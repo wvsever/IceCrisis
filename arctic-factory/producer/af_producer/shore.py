@@ -1,16 +1,16 @@
-"""Foreshore detail: locally refined tiles and worn boulders, inside the terrain GLB.
+"""Foreshore detail: locally refined tiles and broken stones, inside the terrain GLB.
 
 The 3.9 m working grid cannot hold what a bear or a landing boat sees from ten
 metres.  Around the shore landings LOD0 triangles are bent into a smooth
-surface, carved into ice-worn, jointed rock and split wherever straight edges
-would miss that relief by more than a few centimetres.  Every step depends only on an edge's end
+surface, carved into jointed rock and split wherever straight edges
+would miss that relief by more than a hand's breadth or two.  Every step depends only on an edge's end
 points or a vertex position, so tiles that share a border make the same border;
 coarser levels split nothing but those border edges, which keeps all mixtures
 of levels closed.
 """
 import numpy as np
 from .fields import F, smoothstep, perlin, facets, joints
-from .mesh import vertex_normals
+from .mesh import edge_use, vertex_normals
 
 # (x, z) along the bench on the outer coast where games let people walk: seen from 30 m and more, so coarser than the landings.
 # AF-LANDSCAPE-005 has its station at YARD, where the ground keeps its level
@@ -18,6 +18,7 @@ YARD = (1872.0, 345.0)
 COAST = ((1710.0, 320.0), YARD, (2030.0, 340.0), (2130.0, 330.0))
 REACH, CORE = 175.0, 115.0         # metres from a landing: detail ends, detail is full
 TOP = 48.0                         # metres above the sea where detail ends
+MISS = .105                        # of the target edge: how far the mesh may miss the relief
 
 
 class Shore:
@@ -42,7 +43,8 @@ class Shore:
     def coarse(self, a, b):
         """Which edges between points a and b still miss the relief?  Symmetric to the last bit in a and b."""
         q = F(.25); mid = (a + b) * F(.5); w = self.weight(mid); d = a - b; length = np.sqrt((d * d).sum(1))
-        edge = np.where(self.distance(mid, self.at) < REACH, self.edge, self.edge * F(1.7))
+        edge = np.where(self.distance(mid, self.at) < REACH, self.edge,
+                        self.edge * (F(.9) + F(1.2) * smoothstep(18, 40, self.distance(mid, [YARD]))))      # fine where the station stands
         long = (w > .02) & (length > edge * F(1.4) * (1 + 3 * (1 - w)))
         k = np.flatnonzero((w > .02) & ~long & (length > edge * F(.38)))
         a, b = a[k], b[k]; ha, hb = self.relief(a), self.relief(b)
@@ -50,7 +52,7 @@ class Shore:
                           np.maximum(np.abs(self.relief(a * (1 - q) + b * q) - (ha * (1 - q) + hb * q)),
                                      np.abs(self.relief(a * q + b * (1 - q)) - (ha * q + hb * (1 - q)))))
         # nobody sees the bed below the tide, nor small steps where the detail ends
-        long[k] = miss > edge[k] * F(.062) * (1 + 6 * smoothstep(0, -1.5, mid[k, 1]) + 5 * (1 - w[k]))
+        long[k] = miss > edge[k] * F(MISS) * (1 + 6 * smoothstep(0, -1.5, mid[k, 1]) + 5 * (1 - w[k]))
         return long, length
 
     def split(self, p, tri, border_only, cols, normals=None):
@@ -110,23 +112,25 @@ class Shore:
         x, y, z = p[k].T
         s = self.seed
         x, z = x + 2.2 * perlin(x / 13, z / 13, s) + F(.45) * y, z + 2.2 * perlin(x / 13, z / 13, s + 1) - F(.3) * y
+        free = smoothstep(12, 34, self.distance(p[k], self.at))          # a place to step ashore
+        bare = smoothstep(REACH, REACH + 60, self.distance(p[k], self.at))
+        if len(self.all) > len(self.at):                                # and the level ground of the station, not the slope below it
+            level = np.maximum(smoothstep(12, 34, self.distance(p[k], [YARD])), smoothstep(10, 7.5, p[k, 1])); free, bare = free * level, bare * level
         # whalebacks: big tilted blocks that ice has rounded down to their joints
         o1, t1, g1 = facets(x / 11, z / 8, s + 2, 1.0)
         rough = smoothstep(-.45, .15, perlin(x / 31, z / 31, s + 24))
         top = 1.5 * o1 + 2.4 * t1 + F(.9); over = np.maximum(top - F(.9), 0)     # the higher a lip, the more ice took off it
         h = (top - over * over / (over + F(2.5))) * smoothstep(0, .3, g1) - F(.8)
+        rough = np.maximum(rough, F(.6) * bare)      # no ice has polished the outer coast; frost breaks it in larger steps
         # two finer orders of blocks in the same joint directions: plucked steps where rough, faint seams where polished
         u, v = F(.88) * x + F(.47) * z, F(.88) * z - F(.47) * x
         u, v = u + F(.5) * perlin(u / 3.1, v / 3.1, s + 5), v + F(.5) * perlin(u / 3.1, v / 3.1, s + 6)
         for (du, dv, step, lean, worn, seam), salt in (((3.3, 5.2, .5, .65, .20, .25), 7), ((1.2, 1.9, .16, .24, .08, 0), 8)):
             o, t, g = joints(u / F(du), v / F(dv), s + salt)
             ramp, shoulder = smoothstep(0, .16, g), 1 - smoothstep(0, .2, g)        # a sheer step would come out as a saw blade
-            h = h + (step * o + lean * t) * ramp * (F(.12) + F(.88) * rough) - (worn * shoulder * shoulder + seam * (1 - smoothstep(0, .1, g))) * (F(.3) + F(.7) * rough)
+            h = h + (step * o + lean * t) * (1 + bare) * ramp * (F(.12) + F(.88) * rough) - (worn * shoulder * shoulder + seam * (1 - smoothstep(0, .1, g))) * (F(.3) + F(.7) * rough)
         h = h + F(.16) * perlin(x / 2.7, z / 2.7, s + 79) + F(.04) * perlin(x / 1.1, z / 1.1, s + 10) * rough
-        calm = F(.3) + F(.7) * smoothstep(12, 34, self.distance(p[k], self.at))     # a place to step ashore
-        if len(self.all) > len(self.at):
-            calm = calm * smoothstep(12, 34, self.distance(p[k], [YARD]))
-        out[k] = h * w[k] * calm
+        out[k] = h * w[k] * (F(.3) + F(.7) * free)
         return out
 
 
@@ -199,39 +203,27 @@ def refine_levels(levels, shore):
     return changed
 
 
-def _block(n):
-    """Cube with n x n quads a side, blown up to a sphere: directions and outward triangles."""
-    at, v, tri = {}, [], []
-
-    def corner(axis, s, i, j):
-        c = [0, 0, 0]; c[axis], c[(axis + 1) % 3], c[(axis + 2) % 3] = s * n, i, j; c = tuple(c)
-        if c not in at:
-            at[c] = len(v); v.append(c)
-        return at[c]
-    for axis in range(3):
-        for s in (-1, 1):
-            for i in range(-n, n, 2):
-                for j in range(-n, n, 2):
-                    q = [corner(axis, s, *c) for c in ((i, j), (i + 2, j), (i + 2, j + 2), (i, j + 2))][::s]
-                    tri += [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] if (i < 0) == (j < 0) else [[q[1], q[2], q[3]], [q[1], q[3], q[0]]]
-    v = np.array(v, np.float64) / n; v = v * (1.4 - .4 * v * v)          # evens out the steps on the sphere
-    return v / np.sqrt((v * v).sum(1, keepdims=True)), np.array(tri)
-
-
-def _worn(d, size, rng, seed):
-    """A joint-bounded block that water and ice have rounded: soft intersection of half spaces, then dents."""
-    m = rng.normal(size=(7, 3)); m /= np.linalg.norm(m, axis=1, keepdims=True)
-    planes = np.concatenate([np.eye(3), -np.eye(3), m]); h = np.concatenate([rng.uniform(.7, 1.0, 6), rng.uniform(.72, 1.1, 7)])
-    q = np.maximum(d @ planes.T, 0) / h; q = q * q; q = q * q; k = 1 if rng.random() < .35 else 2
-    for _ in range(k):                                   # the 8th power for cobbles, the 16th for fresher blocks
-        q = q * q
-    r = q.sum(1)
-    for _ in range(k + 2):
-        r = np.sqrt(r)
-    c = d / r[:, None] * size + rng.uniform(0, 900, 3)
-    dent = perlin(c[:, 0] / (.45 * size) + c[:, 1] / (.7 * size), c[:, 2] / (.45 * size) - c[:, 1] / (.6 * size), seed)
-    chip = perlin(c[:, 2] / (.17 * size) + c[:, 1] / (.2 * size), c[:, 0] / (.17 * size) - c[:, 1] / (.23 * size), seed + 1)
-    return d * ((1 + .10 * dent + .035 * chip) / r)[:, None]
+def _broken(size, rng):
+    """A stone as frost splits it: the solid between random planes.  Every face has corners of its own, so its edges are sharp."""
+    count = 9 if size < 1 else 13 if size < 2.2 else 18
+    k = np.arange(count) + .5; y = 1 - 2 * k / count; a = k * 2.39996 + rng.uniform(0, 6.28); r = np.sqrt(1 - y * y)     # evenly round, so it is closed
+    n = np.stack([r * np.cos(a), y, r * np.sin(a)], 1) + rng.uniform(-.28, .28, (count, 3)); n /= np.sqrt((n * n).sum(1, keepdims=True)); far = rng.uniform(.62, 1, count)
+    i, j, l = np.array([(i, j, l) for i in range(count) for j in range(i) for l in range(j)]).T
+    c = np.cross(n[j], n[l]); det = (n[i] * c).sum(1); ok = np.abs(det) > 1e-4; i, j, l, c, det = i[ok], j[ok], l[ok], c[ok], det[ok]
+    p = (far[i, None] * c + far[j, None] * np.cross(n[l], n[i]) + far[l, None] * np.cross(n[i], n[j])) / det[:, None]
+    ok = (p @ n.T <= far + 1e-9).all(1); p, on = p[ok], np.stack([i, j, l], 1)[ok]
+    same = np.argmax(((p[:, None] - p) ** 2).sum(2) < .07 ** 2, 1)                      # corners that nearly meet become one
+    while (same[same] != same).any():
+        same = same[same]
+    K, T, at = [], [], 0
+    for f in range(count):
+        q = np.unique(same[(on == f).any(1)])
+        if len(q) < 3:
+            continue
+        side = np.cross(n[f], [0, 1, 0] if abs(n[f, 1]) < .8 else [1, 0, 0]); d = p[q] - p[q].mean(0); q = q[np.argsort(np.arctan2(d @ np.cross(n[f], side), d @ side))]
+        K.append(q); T += [(at, at + m, at + m + 1) for m in range(1, len(q) - 1)]; at += len(q)
+    K, T = np.concatenate(K), np.array(T)
+    return (p[K], T) if edge_use(K[T]) == (0, 0, 0) else _broken(size, rng)         # one in some hundreds folds shut: take another
 
 
 def boulders(t, shore, counts, seed):
@@ -243,11 +235,11 @@ def boulders(t, shore, counts, seed):
     spots = []
     near, far = counts
     # beside the landings: many small blocks, a few as tall as a bear
-    sites = [(*a, near) for a in shore.at] + [(*a, near // 5) for a in shore.all[len(shore.at):]]
-    for x, z, near in sites:
+    sites = [(*a, near) for a in shore.at] + [(*a, near // 3) for a in shore.all[len(shore.at):]]
+    for k, (x, z, near) in enumerate(sites):
         r = 160 * np.sqrt(rng.random(near * 5)); a = rng.random(near * 5) * 2 * np.pi
         px, pz = x + r * np.cos(a), z + r * np.sin(a)
-        size = .42 * (1 - rng.random(near * 5)) ** (-1 / 1.9)
+        size = .42 * (1 - rng.random(near * 5)) ** (-1 / 1.9) * (1 if k < len(shore.at) else 1.5)           # seen from further off
         # stones gather around the larger ones instead of lying evenly
         host = rng.choice(np.flatnonzero(size >= min(1.5, size.max())), near * 5); a = rng.random(near * 5) * 2 * np.pi
         beside = (size < 1.2) & (rng.random(near * 5) < .6); r = size[host] * rng.uniform(.5, 1.8, near * 5)
@@ -257,7 +249,6 @@ def boulders(t, shore, counts, seed):
     n = far * 60
     pz = rng.uniform(-6900, 700, n); px = centreline(pz) + rng.choice([-1, 1], n) * rng.uniform(330, 1150, n)
     spots.append((px, pz, np.minimum(1.5 * (1 - rng.random(n)) ** (-1 / 2.1), 7.5), np.full(n, far)))
-    solids = [(limit, *_block(n)) for limit, n in ((1.0, 2), (2.2, 4), (3.6, 6), (99, 8))]
     out = []
     for px, pz, size, want in spots:
         y = t.height_at(px, pz)
@@ -274,8 +265,7 @@ def boulders(t, shore, counts, seed):
         ok = inside & clear & (y > .4) & (y < 150) & (loose + .45 * patch > .55) & (t.masks[r, c, 0] < 150)
         pick = np.flatnonzero(ok)[:int(want[0])]
         for i in pick:
-            base, tri = next(solid[1:] for solid in solids if size[i] < solid[0])
-            shape = _worn(base, size[i], rng, seed + 960) * rng.uniform(.7, 1.3, 3) * np.array([1, .75, 1])
+            shape, tri = _broken(size[i], rng); shape = shape * rng.uniform(.7, 1.3, 3) * np.array([1, .75, 1])
             q, up = np.linalg.qr(rng.normal(size=(3, 3)))
             tilt = np.eye(3) * .75 + .25 * q; a = rng.uniform(0, 2 * np.pi)
             yaw = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])

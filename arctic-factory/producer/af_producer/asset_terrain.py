@@ -137,10 +137,10 @@ def add_shore(t, levels, points, profile, seed, workers=1):
     errors = spread(lambda w: measured_error(w[1], w[2].positions[w[2].indices]), work, workers)
     for (whole, _, c), e in zip(work, errors):
         c.extras["geometricErrorMetres"] = round(e if whole else max(e, c.extras["geometricErrorMetres"]), 4)
-    for k, level in enumerate(levels):                        # worn rock at the landings and boulders stay round
+    for k, level in enumerate(levels):                        # the blocks at the landings are flatter, so their edges count sooner
         for m in level:
             p = m.positions; away = smoothstep(900, 1600, np.abs(p[:, 0] - centreline(p[:, 2]).astype(F)))
-            creases(m, before[m.name] if k == 0 else len(p), shore.distance(p) < sh.REACH + 25, (40, 50, 60)[k] + 25 * away)
+            creases(m, before[m.name] if k == 0 else len(p), np.zeros(len(p), bool), np.where(shore.weight(p) > 0, 36, (40, 50, 60)[k] + 25 * away))
     return {"targetEdgeMetres": edge, "reachMetres": sh.REACH, "refinedParts": sorted(p.split("/")[1] for p in changed),
             "boulders": kept, "note": "heightAt and the anchors describe the ground without boulders or this relief, which moves it by up to about 3 m."}
 
