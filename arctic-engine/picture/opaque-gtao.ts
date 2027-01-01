@@ -1,7 +1,7 @@
 /** Native WebGPU depth/normal GTAO graph, extracted from the AR-08 review fixture. */
 import type { Camera, Scene } from 'three';
 import { builtinAOContext, float, mix, mrt, normalView, pass, screenUV, uniform } from 'three/tsl';
-import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 
 export interface OpaqueGtaoSettings {
   /** View-space metres, strictly positive. */
