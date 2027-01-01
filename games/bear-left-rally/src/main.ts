@@ -31,7 +31,7 @@ get('development').hidden = !openLand;
 // ---- The run ----
 const ghosts = get<HTMLInputElement>('ghosts'), stage = stageOf(), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new RallyCamera(camera, stage.ground.height), sound = new RallySound(), held = new Held(), calls = new Calls(get('calls'), stage.notes), steps = new Steps(DT, 0.25);
 type Phase = 'menu' | 'run' | 'paused' | 'done' | 'film';
-let phase: Phase = 'menu', run: Run = demo(), keys: Keys = IDLE, world: World | null = null, graphics: Graphics | null = null, best: Best | null = read(store.read('best:frozen-fjord'), stage.splits.length), failure = '', frames = 0, time = 0, still = debug && query.has('still'), auto = false;
+let phase: Phase = 'menu', run: Run = demo(), keys: Keys = IDLE, world: World | null = null, graphics: Graphics | null = null, best: Best | null = read(store.read('best:frozen-fjord'), stage.splits.length), failure = '', frames = 0, time = 0, still = debug && query.has('still'), auto = false, beside: { held: boolean } | null = null;
 /** The car as it was a step ago, so that pictures between two steps are smooth. */
 const pose = (c: Car): Shown => ({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, steer: c.steer, press: c.wheels.map((w) => w.press) }); let before = pose(run.car);
 const focus = new Vector3();
@@ -48,7 +48,8 @@ function stop() { if (!film || !menuRun) return; run = menuRun; before = pose(ru
 /** Behind the menu the car drives by itself. */
 function demo(): Run { const r = newRun(stage); r.tick = 0; return r; }
 function begin() {
-  run = newRun(stage); before = pose(run.car); keys = IDLE; wheel.at = 0; tape = new Tape(); passed = new Passed(); haunt(); hud.gap.textContent = ''; phase = 'run'; held.clear(); chase.jump(); calls.reset(); world?.clear(); steps.due = 0; told = 4; behind = 0; get('split').textContent = ''; big('');
+  if (film) { film = menuRun = null; get('film').hidden = true; }
+  beside = null; run = newRun(stage); before = pose(run.car); keys = IDLE; wheel.at = 0; tape = new Tape(); passed = new Passed(); haunt(); hud.gap.textContent = ''; phase = 'run'; held.clear(); chase.jump(); calls.reset(); world?.clear(); steps.due = 0; told = 4; behind = 0; get('split').textContent = ''; big('');
   get('menu').hidden = true; get('hud').hidden = false; (document.activeElement as HTMLElement | null)?.blur();
 }
 function menu(to: 'menu' | 'paused' | 'done') {
@@ -182,7 +183,7 @@ function frame(now: number) {
   if (document.hasFocus() && !debug && seconds && pace.feed(seconds)) resize();
   const moves = phase !== 'paused'; if (moves) {
     time += seconds; steps.add(seconds); if (phase === 'run' && !auto) keys = readKeys(seconds);
-    while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done' || phase === 'film') keys = IDLE; else if (auto) keys = autopilot(stage, run); once(keys); }
+    while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done' || phase === 'film') keys = IDLE; else if (auto) keys = autopilot(stage, run); if (beside && phase === 'run') { keys = { ...IDLE, gas: 1 }; if (beside.held) { run.car.vx *= 0.2; run.car.vz *= 0.2; } } once(keys); }
     if (film) { film.until ||= film.copy.ended || run.finish !== null ? time + 3 : 0; if (film.until && time > film.until) stop(); }
     if (phase === 'run') { show(); if (run.finish !== null && time > behind) { finished(); menu('done'); } }
   }
@@ -207,5 +208,6 @@ if (debug) Object.assign(window, { rally: {
   /** When the graphics card has done all it was given. */ settle: through,
   /** Goes on by `ticks` with the car driving itself, and brings the snow up to date every `every`th step, with a picture at the end. */ drive(ticks: number, { brave = 0.62, every = 4, given = null as Partial<Keys> | null } = {}) { for (let n = 0; n < ticks; n++) { keys = given ? { ...IDLE, ...given } : autopilot(stage, run, brave); time += DT; once(keys); if (n % every === every - 1 || n === ticks - 1) { draw(DT * every, 1, n === ticks - 1); if (phase === 'run') show(); } } return { s: run.s, speed: aheadOf(run.car), finish: run.finish }; },
   /** Puts the car on the road at `s`, at a speed in metres a second, in a run that has begun. */ put(s: number, speed = 0) { put(s, speed); run.tick = Math.max(1, run.tick); calls.reset(); chase.jump(); big(''); told = 0; }, measure,
+  /** Full gas so many metres beside the road at `s`, for the speed in deep snow. Below zero the car is held in one place meanwhile. */ beside(s: number, off: number) { put(s, off > 0 ? 14 : 0); run.tick = 1; told = 0; const c = run.car, a = Math.sin(c.yaw), b = Math.cos(c.yaw), by = Math.abs(off); c.x -= b * by; c.z += a * by; c.y = stage.ground.height(c.x, c.z) + RALLY_CAR.high; before = pose(c); chase.jump(); beside = { held: off < 0 }; },
   /** Another look at the car: metres from it, to its front, its right and up. */ look(front: number, right: number, up: number, fov = 40) { const { car } = run, s = Math.sin(car.yaw), c = Math.cos(car.yaw); camera.fov = fov; camera.updateProjectionMatrix(); camera.up.set(0, 1, 0); camera.position.set(car.x + s * front - c * right, car.y + up, car.z + c * front + s * right); camera.lookAt(car.x, car.y + 0.1, car.z); focus.set(car.x, car.y, car.z); world!.update(time, 0, camera, focus, innerHeight); world!.draw(camera); },
 } });
