@@ -5,6 +5,7 @@ import { RALLY_CAR } from '../../../arctic-engine/sim/car.ts';
 import { readModel } from '../../../tools/assets/vite.ts';
 import { MODELS } from '../models.ts';
 import { unpacked, WHEEL } from '../src/view/car.ts';
+import { layered, LONGEST } from '../src/view/hair.ts';
 
 describe('The car as it is seen', () => {
   let body: Object3D, wheel: Object3D, driver: Object3D, steering: Object3D;
@@ -36,5 +37,12 @@ describe('The car as it is seen', () => {
       if (share < 0.999) continue; held++; p.sub(middle); expect(p.length()).toBeLessThan(0.28);
     }
     expect(held).toBeGreaterThan(300); expect(still).toBeGreaterThan(20);
+  });
+  it('gives the driver a coat on its head and arms, and none on the steering wheel', () => {
+    const skin = (steering as Mesh).geometry, few = layered(skin, 1), coat = layered(skin, 3), { position: at, _hair: way, uv } = coat.attributes, p = new Vector3(), box = new Box3(), long = new Vector3();
+    expect(coat.index!.count).toBe(few.index!.count * 3); expect(few.index!.count / 3).toBeLessThan(4500); expect(few.index!.count).toBeLessThan(skin.index!.count);
+    for (let n = 0; n < at!.count; n++) { box.expandByPoint(p.fromBufferAttribute(at!, n)); expect(long.fromBufferAttribute(way!, n).length() * LONGEST).toBeLessThan(0.07); }
+    expect([...new Set(Array.from({ length: uv!.count }, (_, n) => uv!.getX(n).toFixed(3)))]).toEqual(['0.333', '0.667', '1.000']);
+    expect(box.max.y).toBeGreaterThan(1.2); expect(box.max.y).toBeLessThan(1.34); expect(box.max.x - box.min.x).toBeLessThan(0.7);
   });
 });
