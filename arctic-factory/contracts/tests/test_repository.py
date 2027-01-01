@@ -158,6 +158,19 @@ class Development(RepositoryCase):
         for asset_id in ("whale", "ice"):
             self.refuse("is not a model in", self.register(self.model(assetId=asset_id)))
 
+    def test_procedural_model_pins_editable_exporter(self):
+        exporter = "3d-factory/producer/fish.py"
+        self.put(exporter, b"# editable procedural source")
+        commit = self.save()
+        content = self.model(exporter=exporter, outside=[])
+        content["files"].append(self.repository.file_reference(commit, exporter, "producer"))
+        content["files"].sort(key=lambda item: item["path"])
+        self.assertEqual(self.resolve(self.register(content)).members[-1].unchecked, ())
+        self.refuse("outside the folders", self.register({**content, "exporter": "3d-factory/producer/other.py"}))
+        wrong = copy.deepcopy(content)
+        next(item for item in wrong["files"] if item["role"] == "producer")["sha256"] = "0" * 64
+        self.refuse("has other bytes at commit", self.register(wrong))
+
     def test_module_must_be_complete(self):
         content = self.module()
         self.refuse("differ from the module", self.register({**content, "files": content["files"][:1]}))
