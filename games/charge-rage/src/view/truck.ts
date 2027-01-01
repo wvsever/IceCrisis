@@ -16,10 +16,11 @@ const R = SPEC.wheel.radius;
 /** The middle of the steering wheel, from the ground under the middle of the truck, how far it leans and how wide it is: as in `vehicle.py`. */
 export const STEERING = [0.4, 1.44, 0.37] as const, LEANS = 0.5, RIM = 0.225;
 
+/** Snow that has fallen on the truck since it set off, 0 to 1. */ export const FRESH = uniform(0);
 /** Snow lies thin on what looks up and thick on the sills, behind the wheels and on the tail. */
 function dusted(m: MeshStandardNodeMaterial, much: number) {
   const p = positionLocal, colour = uniform(m.color), at = (a: Float, b: Float, s: number) => texture(clouds(), vec2(a, b).mul(s)).z, grain = at(p.x.add(p.z) as unknown as Float, p.y.add(p.x.mul(0.3)) as unknown as Float, 0.6).mul(0.55).add(at(p.z.sub(p.x) as unknown as Float, p.y.sub(p.z.mul(0.4)) as unknown as Float, 2.3).mul(0.45));
-  const lies = smoothstep(0.95, 0.45, p.y).mul(0.4).add(smoothstep(-2.45, -2.75, p.z).mul(0.22)).add(smoothstep(0.75, 1, normalLocal.y).mul(0.15)).mul(much), snow = smoothstep(0.78, 0.5, grain.add(0.42).sub(lies.mul(0.62))) as unknown as Float;
+  const lies = smoothstep(0.95, 0.45, p.y).mul(0.4).add(smoothstep(-2.45, -2.75, p.z).mul(0.22)).add(smoothstep(0.75, 1, normalLocal.y).mul(FRESH.mul(0.5).add(0.15))).mul(much), snow = smoothstep(0.78, 0.5, grain.add(0.42).sub(lies.mul(0.62))) as unknown as Float;
   m.colorNode = mix(colour, vec3(0.8, 0.85, 0.9), snow.mul(0.88)); m.roughnessNode = mix(float(m.roughness), 0.95, snow); return snow;
 }
 

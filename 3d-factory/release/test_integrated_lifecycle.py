@@ -42,11 +42,13 @@ def fixture(asset, deps=(), label="Synthetic integration fixture"):
         files[name] = data
         return {"path": name, "sha256": hashlib.sha256(data).hexdigest()}
     if spec["kind"] == "model":
-        # Keep the generic fixture where possible; fit each axis to the
-        # manifest's metre envelope (e.g. the longer pickup truck).
-        dimensions = [max(lo, min(default, hi)) for default, lo, hi in
-                      zip((2, 1, 2), spec["minDimensions"], spec["maxDimensions"])]
-        scale = [size / default for size, default in zip(dimensions, (2, 1, 2))]
+        # The default tetrahedron measures 2 x 1 x 2 metres. Keep that
+        # fixture where valid; otherwise choose an interior point of the
+        # asset's own dimensional envelope (e.g. the longer pickup truck).
+        default_dimensions = [2, 1, 2]
+        dimensions = [d if lo <= d <= hi else (lo + hi) / 2
+                      for d, lo, hi in zip(default_dimensions, spec["minDimensions"], spec["maxDimensions"])]
+        scale = [d / original for d, original in zip(dimensions, default_dimensions)]
         data = subprocess.check_output(["node", "-e",
             "process.stdout.write(require('./synthetic_model_fixture.cjs').fixture({scale:JSON.parse(process.argv[1])}))",
             json.dumps(scale)], cwd=HERE)

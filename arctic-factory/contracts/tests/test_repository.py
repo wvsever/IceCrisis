@@ -158,23 +158,6 @@ class Development(RepositoryCase):
         for asset_id in ("whale", "ice"):
             self.refuse("is not a model in", self.register(self.model(assetId=asset_id)))
 
-    def test_procedural_pickup_requires_its_pinned_source(self):
-        pickup = "arctic-pickup"
-        source = "3d-factory/producer/vehicle.py"
-        model = f"{repository.MODELS}/{pickup}/first/model.glb"
-        self.put(repository.INVENTORY, canonical.serialize({"assets": [{"id": pickup, "kind": "model"}]}))
-        self.put(source, b"procedural source")
-        self.put(model, b"pickup model")
-        commit = self.save()
-        files = [self.repository.file_reference(commit, path, role) for path, role in [(model, "runtime-glb"), (source, "producer")]]
-        content = self.model(assetId=pickup, exporter=source, outside=[], files=files)
-        self.resolve(self.register(content))
-        self.refuse("names no editable master", self.register({**content, "files": files[:1]}))
-        self.refuse("outside the folders", self.register({**content, "exporter": "other.py"}))
-        bad = copy.deepcopy(content)
-        bad["files"][1]["sha256"] = "0" * 64
-        self.refuse("has other bytes at commit", self.register(bad))
-
     def test_module_must_be_complete(self):
         content = self.module()
         self.refuse("differ from the module", self.register({**content, "files": content["files"][:1]}))

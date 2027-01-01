@@ -1,14 +1,14 @@
 # Rendering strategy — Three.js and WebGPU
 
-**Repository-wide owner direction (30 December 2026):** The [mandatory WebGPU-first policy](../../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) extends this technical direction to Ice Race, Last Ice and future 3D games. Native WebGPU is the required automatic default on qualified clients; WebGL 2 is compatibility-only. New rendering uses WebGPURenderer and TSL; legacy shader expansion requires an explicit owner-approved migration exception. Historical implementation notes below describe their respective increments, not current cross-game qualification.
+**Repository-wide owner direction (30 December 2026):** The [mandatory WebGPU-first policy](../../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) extends this technical direction to every 3D game in the repository. Native WebGPU is the required automatic default on qualified clients; WebGL 2 is compatibility-only. New rendering uses WebGPURenderer and TSL; legacy shader expansion requires an explicit owner-approved migration exception. Historical implementation notes below describe their respective increments, not current cross-game qualification.
 
 Status: owner-approved retention of Three.js and high-fidelity graphics direction, 28 December 2026. WebGPU implementation and compatibility policy require qualification; no performance or artistic acceptance is claimed. This is the detailed technical specification indexed by [architecture](architecture.md), [roadmap](roadmap.md), [visual polish](visual-polish.md), [agent instructions](../AGENTS.md) and [project README](../README.md). Keep these index entries concise; update this document rather than replicate its requirements.
 
-For coordination of the advanced rendering increments (AR-01–14), see the [advanced rendering integration programme](advanced-rendering-programme.md). The programme register tracks dependencies and evidence without superseding this specification.
+For current cross-game implementation, see the [PRG-01–16 navigation](../../../docs/programme/photorealistic-rendering.md) and [Arctic Engine architecture](../../../arctic-engine/docs/architecture.md). The [AR-14 integration programme](advanced-rendering-programme.md) retains the historical Arctic Leap requirements and evidence. The root development-first policy governs routine merges.
 
 ## Architecture and visual ambition
 
-Use a single Three.js-based presentation architecture with WebGPU as the primary development target. Aim for cinematic independent-PC-game graphics at actual gameplay camera distances. Do not migrate to Babylon.js or maintain two independent rendering engines. Prefer Three.js WebGPURenderer and shared TSL node materials (WGSL/GLSL generation) after verifying compatibility with the pinned version; use specialized WGSL/compute only where needed. Existing Three.js WebGLRenderer and GLSL shader modifications are the current implementation, not evidence that the new renderer works. Port them incrementally; automatic fallback does not translate arbitrary existing shaders or make compute features available in WebGL 2.
+Use a single Three.js-based presentation architecture with WebGPU as the primary development target. Aim for cinematic independent-PC-game graphics at actual gameplay camera distances. Do not migrate to Babylon.js or maintain two independent rendering engines. Prefer Three.js WebGPURenderer and shared TSL node materials (WGSL/GLSL generation) after verifying compatibility with the pinned version; use specialized WGSL/compute only where needed. The original WebGLRenderer/GLSL implementation was migrated to a shared node scene using WebGPURenderer on both backends; `tests/legacy-shaders.test.ts` prevents GLSL from returning (GM-01). Use existing shared modules and preserve gameplay. Fallback does not make native compute available in WebGL 2.
 
 Preserve engine-independent fixed-step simulation, seeded courses, input, event contracts, camera intent, HUD/audio, canonical assets, session state and acceptance rules. Keep backend-specific resource ownership and optional effects behind narrow interfaces. Never fork gameplay or change authoritative collision to match cosmetic effects. Quality presets are independent of graphics API.
 
@@ -73,7 +73,7 @@ Prefer shared node materials, bounded particle pools, instancing, culling, adapt
 
 No runtime changes or acceptance are established by this specification alone.
 
-## GPU-01 shared renderer contract (first increment, Refs #338)
+## Historical implementation notes — GPU-01 shared renderer contract (first increment, Refs #338)
 
 - `game/src/rendering/graphics.ts` defines the canvas, resize, render, diagnostics and disposal boundary. The current implementation owns only the WebGL 2 renderer; legacy shader, PMREM, reflection, LOD and statistics interfaces still explicitly use it. Keep GPU-02–10 changes out of the central lifecycle unless coordinated through GPU-01.
 - Mirror and main passes retain their current ordering; scene modules own their resources. A backend implementation must not change simulation, camera intent or authoritative event order. Do not retain native resources outside their owning lifecycle. New materials and passes should expose explicit capability requirements and cleanup.

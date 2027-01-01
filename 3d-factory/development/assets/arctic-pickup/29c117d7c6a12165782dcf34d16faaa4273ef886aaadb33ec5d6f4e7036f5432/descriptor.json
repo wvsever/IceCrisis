@@ -18,11 +18,11 @@
       "sha256": "edb79eeaef2c8e2237e042da0e2770f9ddd6c5d133cc4d953a7835db40ae1afb"
     },
     {
-      "path": "3d-factory/producer/vehicle.py",
-      "role": "producer",
-      "bytes": 28054,
-      "sha256": "dbc5646f92e4242be73d7f2362f56943500ffab1c83406c5accd493149ec11c8",
-      "commit": "3aee58052179a0eddc5b29b901acf0a1ecd05321"
+      "bytes": 786,
+      "commit": "ecbaf9f40b4951456218f41401b425a9adf714fd",
+      "path": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/master.json",
+      "role": "manifest",
+      "sha256": "80c9c3ca50cabe8e0e5dea95bd61b886cdfa981ae2c19154408d8da5a436295c"
     }
   ],
   "kind": "model",
@@ -35,6 +35,14 @@
     "The doors do not open, and the gauges show nothing.",
     "The simpler shapes body-lod1 and wheel-lod1 are in the file and no game uses them yet."
   ],
+  "outside": [
+    {
+      "bytes": 947872,
+      "manifest": "3d-factory/development/assets/arctic-pickup/728de7aefeefc7f789ad7a3bf0c73c43b8737868ff84c79560b7025640541940/master.json",
+      "role": "editable-master",
+      "sha256": "657075b616b0bcb805bcf8b6cb38e22ddbb1cf1607387ed86676632545e25add"
+    }
+  ],
   "provenance": "Made by 3d-factory/producer/vehicle.py with NumPy. Its stance follows fast off-road pickups such as the Ford Raptor, as the owner asked. Every shape is made by this code, without badge, name or lettering. No geometry, textures or photographs of others.",
   "rig": {
     "animations": "none",
@@ -42,8 +50,7 @@
   },
   "schemaVersion": 1,
   "title": "Arctic pickup",
-  "revision": "63ba08c5dc02980e547c188b178ccbca7193adf9869ef106fd374a27b7e62a20",
+  "revision": "29c117d7c6a12165782dcf34d16faaa4273ef886aaadb33ec5d6f4e7036f5432",
   "stage": "DEV",
-  "stageReceipt": null,
-  "outside": []
+  "stageReceipt": null
 }
