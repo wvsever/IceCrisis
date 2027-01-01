@@ -97,6 +97,27 @@ class Build(Fixture):
                     e = m.extras["geometricErrorMetres"]
                     self.assertTrue(e == 0 if k == 0 else e >= 0)
 
+    def test_split_terrain_preserves_meshes_and_metadata(self):
+        with tempfile.TemporaryDirectory() as out:
+            records = b._emit(out, b.TERRAIN, "terrain", self.meshes[b.TERRAIN], split_tiles=True)
+            expected = {m.name: m for level in self.meshes[b.TERRAIN] for m in level}
+            self.assertEqual(len(records), len(expected))
+            seen = set()
+            for record in records:
+                data = pathlib.Path(out, record["path"]).read_bytes()
+                self.assertEqual(len(data), record["bytes"])
+                self.assertEqual(hashlib.sha256(data).hexdigest(), record["sha256"])
+                (mesh,) = read_glb(data)
+                self.assertNotIn(mesh.name, seen)
+                seen.add(mesh.name)
+                original = expected[mesh.name]
+                self.assertEqual(mesh.extras, original.extras)
+                self.assertEqual(mesh.material, original.material)
+                for attr in ("positions", "normals", "uvs", "indices", "colors"):
+                    np.testing.assert_array_equal(getattr(mesh, attr), getattr(original, attr))
+            self.assertEqual(seen, set(expected))
+            self.assertEqual(b.verify(out), [])
+
     def test_cli_refuses_repository_output(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             cli.main(["build", "--profile", "fixture", "--out", os.path.join(os.path.dirname(__file__), "x")])

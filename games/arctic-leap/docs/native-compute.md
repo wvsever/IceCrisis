@@ -1,5 +1,7 @@
 # AR-01 — Native compute foundation (increment 1)
 
+**Current navigation:** AR-01 compute was extracted into [Arctic Engine GPU compute](../../../arctic-engine/gpu/README.md). PRG-01 extends that service with shared dependency planning and owned storage textures; use the [PRG navigation](../../../docs/programme/photorealistic-rendering.md) and current implementation for new work. The increment descriptions below retain the original game-local integration and qualification context.
+
 Use the existing WG-01 admitted device and WG-02 replacement lifecycle. No separate adapter, renderer, simulation, or WebGL compute emulation. The native-only service is opt-in per session via `WebGPUGraphics.computeArchitecture(budgetBytes)`; callers must agree on one logical reservation ceiling. No gameplay workload is enabled by this increment. Existing shader capability contracts continue to govern optional effects.
 
 ## Interfaces for AR-02–12

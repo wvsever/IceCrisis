@@ -72,3 +72,41 @@ test('terminal disposal invalidates an outstanding map without double-counting o
   timer.dispose();
   expect(query.destroy).toHaveBeenCalledTimes(1);
 });
+
+test('native pass distributions remain independent, preserve quantized zeros and evict old samples', async () => {
+  const { timer, maps, set } = setup();
+  async function sample(label: string, ms: number) {
+    set(0n, BigInt(ms) * 1_000_000n);
+    expect(timer.begin()).toBeDefined();
+    const reading = timer.collect(label);
+    maps.at(-1)!.resolve();
+    await reading;
+  }
+  await sample('fur', 0);
+  await sample('ocean', 8);
+  for (let ms = 1; ms <= 130; ms++) await sample('fur', ms);
+  const r = timer.report();
+  expect(r.samples).toBe(132);
+  expect(r.perPass).toEqual([
+    { label: 'fur', samples: 131, quantizedZero: 1, elapsed: { samples: 120, p50: 70, p95: 124, p99: 129 } },
+    { label: 'ocean', samples: 1, quantizedZero: 0, elapsed: { samples: 1, p50: 8, p95: 8, p99: 8 } },
+  ]);
+  r.perPass[0]!.elapsed.p50 = -1;
+  expect(timer.report().perPass[0]!.elapsed.p50).toBe(70);
+});
+
+test('pass labels are bounded and successful overflow samples are not lost', async () => {
+  const { timer, maps, set } = setup();
+  set(0n, 2_000_000n);
+  for (const label of [...Array.from({ length: 40 }, (_, i) => 'pass-' + i), 'x'.repeat(129), 'pass-0']) {
+    timer.begin();
+    const reading = timer.collect(label);
+    maps.at(-1)!.resolve();
+    await reading;
+  }
+  const r = timer.report();
+  expect(r.perPass).toHaveLength(32);
+  expect(r.perPass[0]!.samples).toBe(2);
+  expect(r.overflow).toEqual({ samples: 9, quantizedZero: 0, elapsed: { samples: 9, p50: 2, p95: 2, p99: 2 } });
+  expect(r.perPass.reduce((n, p) => n + p.samples, r.overflow.samples)).toBe(r.samples);
+});

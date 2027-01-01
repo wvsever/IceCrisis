@@ -4,6 +4,7 @@ import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cos, cross, d
 import { NodeMaterial } from 'three/webgpu';
 import { NOISE } from '../tsl/noise.ts';
 import type { Air } from './air.ts';
+import { snowPopulation, validateSnowCapacity } from './snow-population.ts';
 import { flecks, index as n, type F, type Flecks, type V2, type V3 } from './flecks.ts';
 
 const chance = (k: number) => hash(n.add(k * 7919)) as unknown as F;
@@ -31,7 +32,7 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air) {
     const p = around(vec3(s1, s2, s3).mul(box).add(vec3(windWay.x.mul(carried), time.mul(fall).negate(), windWay.y.mul(carried))).add(eddy) as unknown as V3, box, middle).toVar();
     const s = along(p.x as unknown as F, p.z as unknown as F), c = across(p.x as unknown as F, p.z as unknown as F), seen = inView(p as unknown as V3).toVar(), g = when(seen as unknown as ReturnType<typeof inView>, () => gust(s, c) as unknown as F), far = length(p.sub(eye)).toVar(), speed = windSpeed.mul(g.mul(0.5).add(0.7));
     const run = vec3(windWay.x.mul(speed).add(cos(sway).mul(0.35)), fall.negate().mul(g.mul(0.5).add(0.8)), windWay.y.mul(speed)).mul(select(near, 0.012, 0.02));
-    const alpha = when(seen as unknown as ReturnType<typeof inView>, () => inside(p as unknown as V3, box, middle).mul(smoothstep(1.1, 4.2, far)).mul(select(near, 0.42, 1)).mul(mix(float(1), g.mul(1.1).add(0.45), storm.mul(0.75).add(0.1))).mul(haze(p as unknown as V3).oneMinus().mul(0.85).add(0.15)) as unknown as F);
+    const alpha = when(seen as unknown as ReturnType<typeof inView>, () => inside(p as unknown as V3, box, middle).mul(smoothstep(0.02, 0.22, p.y.sub(heightOf(p.x as unknown as F, p.z as unknown as F)))).mul(smoothstep(1.1, 4.2, far)).mul(select(near, 0.42, 1)).mul(mix(float(1), g.mul(1.1).add(0.45), storm.mul(0.75).add(0.1))).mul(haze(p as unknown as V3).oneMinus().mul(0.85).add(0.15)) as unknown as F);
     return { at: p, run: run as unknown as V3, wide: select(near, 0.04, select(mid, 0.034, 0.044)).mul(pow(chance(5), 2).mul(0.85).add(0.45)) as unknown as F, colour: mix(grey, white, 0.86) as unknown as V3, alpha: min(alpha, 1) as unknown as F };
   };
 
@@ -43,7 +44,7 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air) {
   const back = (s: F, c: F) => vec2(s.mul(windWay.x).sub(c.mul(windWay.y)), s.mul(windWay.y).add(c.mul(windWay.x))) as unknown as V2;
   const gathered = (s: F, c: F) => smoothstep(mix(0.53, 0.41, storm.sqrt()), mix(0.64, 0.55, storm.sqrt()), stream(s, c)).pow(1.4).mul((gust(s, c) as unknown as F).mul(0.8).add(storm.mul(0.3).add(0.3))) as unknown as F;
   /** Only over ice: from the edge it blows out over the water a little and is gone. */
-  const overIce = (ground: F) => smoothstep(0.28, 0.5, ground) as unknown as F;
+  const overIce = (ground: F) => smoothstep(0.28, 0.5, ground).mul(smoothstep(0.5, 1.8, windSpeed)) as unknown as F;
 
   const LANE = 58;
   /** Single grains that jump along low over the ice. */
@@ -52,7 +53,7 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air) {
     const mine = vec3(along(cameraPosition.x as unknown as F, cameraPosition.z as unknown as F), 0, across(cameraPosition.x as unknown as F, cameraPosition.z as unknown as F)) as unknown as V3;
     const q = around(vec3(chance(1).mul(LANE).add(windGone.mul(pace)), 0.5, chance(2).mul(LANE)) as unknown as V3, box, mine).toVar(), s = q.x as unknown as F, c = q.z as unknown as F, bend = snake(s, c).toVar();
     const flat = back(s, c.add(bend) as unknown as F).toVar(), ground = heightOf(flat.x as unknown as F, flat.y as unknown as F).toVar(), hop = sin(time.mul(chance(5).mul(5).add(5)).add(chance(6).mul(6.28))).abs();
-    const p = vec3(flat.x, min(ground, 1).max(0.4).add(0.025).add(high.mul(hop.mul(0.5).add(0.5))), flat.y).toVar() as unknown as V3, lean = snake(s.add(0.4) as unknown as F, c).sub(bend).div(0.4), ahead = back(float(1) as unknown as F, lean as unknown as F).mul(windSpeed.mul(0.021).add(0.02));
+    const p = vec3(flat.x, max(ground, 0.4).add(0.025).add(high.mul(hop.mul(0.5).add(0.5))), flat.y).toVar() as unknown as V3, lean = snake(s.add(0.4) as unknown as F, c).sub(bend).div(0.4), ahead = back(float(1) as unknown as F, lean as unknown as F).mul(windSpeed.mul(0.021).add(0.02));
     const alpha = when(inView(p), () => gathered(s, c).mul(inside(q as unknown as V3, box, mine)).mul(overIce(ground)).mul(smoothstep(1.6, 4.5, length(p.sub(cameraPosition)))).mul(storm.mul(0.1).add(0.6)).mul(haze(p).oneMinus()) as unknown as F);
     return { at: p, run: vec3(ahead.x, 0, ahead.y) as unknown as V3, wide: chance(7).mul(0.022).add(0.02) as unknown as F, colour: white as unknown as V3, alpha: alpha as unknown as F };
   };
@@ -63,7 +64,7 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air) {
       const u = positionGeometry.x.add(0.5), v = positionGeometry.y.mul(2), long = chance(3).mul(8).add(6), wide = pow(chance(4), 3).mul(storm.mul(0.2).add(0.05)).add(0.03).toVar(), box = vec3(LANE, 1, LANE) as unknown as V3;
       const mine = vec3(along(cameraPosition.x as unknown as F, cameraPosition.z as unknown as F), 0, across(cameraPosition.x as unknown as F, cameraPosition.z as unknown as F)) as unknown as V3;
       const q = around(vec3(chance(1).mul(LANE).add(windGone.mul(chance(5).mul(0.16).add(0.62))), 0.5, chance(2).mul(LANE)) as unknown as V3, box, mine).toVar(), c = q.z as unknown as F, s = q.x.add(u.sub(0.5).mul(long)).toVar() as unknown as F, bend = snake(s, c).toVar();
-      const flat = back(s, c.add(bend) as unknown as F).toVar(), ground = heightOf(flat.x as unknown as F, flat.y as unknown as F).toVar(), p = vec3(flat.x, min(ground, 0.95).max(0.42), flat.y).toVar(), lean = back(float(1) as unknown as F, snake(s.add(0.3) as unknown as F, c).sub(bend).div(0.3) as unknown as F);
+      const flat = back(s, c.add(bend) as unknown as F).toVar(), ground = heightOf(flat.x as unknown as F, flat.y as unknown as F).toVar(), p = vec3(flat.x, max(ground, 0.42), flat.y).toVar(), lean = back(float(1) as unknown as F, snake(s.add(0.3) as unknown as F, c).sub(bend).div(0.3) as unknown as F);
       // It turns to the eye, and its lower edge stays on the ice, or the ice would cut it off in a hard line.
       const toEye = cameraPosition.sub(p).toVar(), far = length(toEye).toVar(), side = normalize(cross(vec3(lean.x, 0, lean.y), toEye)).toVar();
       // Where no snow blows the band has no width, and costs nothing.
@@ -80,7 +81,7 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air) {
   /** Diamond dust: on a clear cold day crystals flash here and there, mostly towards the sun. */
   const crystals = () => {
     const box = vec3(24, 8, 24) as unknown as V3, middle = cameraPosition.add(vec3(0, 1, 0)) as unknown as V3, p = around(vec3(chance(1), chance(2), chance(3)).mul(box).add(vec3(windWay.x.mul(windGone).mul(0.35), time.mul(-0.22), windWay.y.mul(windGone).mul(0.35))) as unknown as V3, box, middle).toVar(), way = p.sub(cameraPosition).toVar(), far = length(way).toVar();
-    const flash = pow(max(sin(time.mul(chance(4).mul(2.4).add(1.2)).add(chance(5).mul(6.28))), 0), 28), sunny = pow(max(dot(way.div(far), sun), 0), 3).mul(0.85).add(0.15);
+    const flash = pow(max(sin(time.mul(chance(4).mul(2.4).add(1.2)).add(chance(5).mul(6.28))), 0), 28), sunny = pow(max(dot(way.div(max(far, 0.01)), sun), 0), 3).mul(0.85).add(0.15);
     return { at: p, run: vec3(0, 0, 0) as unknown as V3, wide: chance(6).mul(0.012).add(0.016) as unknown as F, colour: mix(vec3(1, 0.97, 0.9), vec3(0.93, 0.98, 1), chance(7)) as unknown as V3, alpha: flash.mul(sunny).mul(smoothstep(2, 4, far)).mul(inside(p, box, middle)).mul(smoothstep(0.32, 0.08, storm)).mul(2).min(1) as unknown as F };
   };
   return { falling, grains, streams, crystals, storm };
@@ -89,15 +90,29 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air) {
 /** All snow in the air: what falls, what the wind drives over the ice, and what glitters. */
 export class Snow {
   readonly root = new Group(); private readonly falls: Flecks; private readonly grains: Flecks; private readonly glitter: Flecks; private readonly streams: InstancedMesh; private readonly most: { falls: number; grains: number; streams: number };
-  private readonly storm: { value: number };
+  private readonly storm: { value: number }; private disposed = false;
   constructor(air: Air, falls = 60000, low = 26000, bands = 3600) {
+    validateSnowCapacity(falls, low, bands);
     const { falling, grains, streams, crystals, storm } = parts(air); this.storm = storm;
     this.most = { falls, grains: low, streams: bands }; this.falls = flecks(falls, 4, falling); this.grains = flecks(low, 3, grains); this.glitter = flecks(1800, 4, crystals); this.streams = streams(bands); this.root.add(this.streams, this.grains, this.falls, this.glitter);
   }
   /** Storm from 0 to 1. A slow graphics card gets fewer of everything, never another kind of picture. */
   set(now: number, quality: number) {
-    this.storm.value = now; const rise = Math.min(1, Math.max(0, (now - 0.04) / 0.96)), low = Math.min(1, now * 2.2 + 0.12);
-    this.falls.geometry.instanceCount = Math.max(1, Math.round(this.most.falls * quality * (0.015 + rise ** 1.15 * 0.985))); this.grains.geometry.instanceCount = Math.round(this.most.grains * quality * low); this.streams.count = Math.round(this.most.streams * quality * low); this.glitter.visible = now < 0.32;
+    if (this.disposed) throw new Error('Snow renderer disposed');
+    const population = snowPopulation(now, quality, this.most);
+    this.storm.value = population.storm;
+    this.falls.geometry.instanceCount = population.falls; this.grains.geometry.instanceCount = population.grains; this.streams.count = population.streams; this.glitter.visible = population.glitter;
+  }
+  /** Releases only meshes and materials created by this instance, not borrowed air textures. */
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const mesh of [this.falls, this.grains, this.glitter, this.streams]) {
+      mesh.removeFromParent(); mesh.geometry.dispose();
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) material.dispose();
+    }
+    this.streams.dispose(); this.root.removeFromParent();
   }
 }
 
