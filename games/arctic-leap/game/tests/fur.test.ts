@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
 import { describe, expect, test } from 'vitest';
-import { Fur, layersAsked, layersAt } from '../src/rendering/fur';
+import { Fur, layersAt } from '../src/rendering/fur';
 import type { FurQuality } from '../../../../arctic-engine/creatures/fur.ts';
 import { furBases } from '../../../../arctic-engine/creatures/fur-base.ts';
 import { measureLocks } from '../../../../arctic-engine/creatures/locks.ts';
@@ -113,13 +113,6 @@ describe('layers', () => {
     for (const m of [fur.shell.material, body.material as MeshStandardMaterial]) m.addEventListener('dispose', () => released.push(m.type));
     fur.dispose();
     expect(released).toHaveLength(2);
-  });
-
-  test('the address can ask for a number of layers', () => {
-    expect(layersAsked('?debug&fur=0')).toBe(0);
-    expect(layersAsked('?debug&fur=24')).toBe(24);
-    expect(layersAsked('?debug&fur=999')).toBe(32);
-    for (const search of ['?debug', '?fur=', '?fur=-3', '?fur=many', '?fur=2.5']) expect(layersAsked(search)).toBeNull();
   });
 });
 

@@ -1,5 +1,5 @@
 /// <reference path="./meshopt.d.ts" />
-import { BufferAttribute, BufferGeometry, Data3DTexture, DoubleSide, LinearFilter, MathUtils, MeshStandardMaterial, RepeatWrapping, RGBAFormat, SkinnedMesh, Sphere, Vector3, Vector4, type Camera, type Group, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Data3DTexture, DoubleSide, LinearFilter, MathUtils, MeshStandardMaterial, RepeatWrapping, RGBAFormat, SkinnedMesh, Sphere, Vector3, Vector4, type Camera, type Group, type Object3D } from 'three';
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 import { attribute, cameraViewMatrix, diffuseColor, float, Fn, fwidth, instanceIndex, materialNormal, materialRoughness, max, mix, normalize, normalLocal, normalView, normalViewGeometry, normalWorldGeometry, positionGeometry, positionLocal, positionViewDirection, positionWorld, property, smoothstep, tangentGeometry, tangentLocal, tangentView, texture, texture3D, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
 import { FINE } from '../contracts/layers.ts';
@@ -13,9 +13,9 @@ const { clamp } = MathUtils;
 /** Thins the skin out once, for the layers of hair that lie over it. */
 await MeshoptSimplifier.ready;
 
-/** Storm from 0 to 1, told by the stage: snow gathers on the bears, and there is less sun to come through their hair. */
-export const weather = { storm: 0 };
-const dull = uniform(0).onRenderUpdate(() => weather.storm) as unknown as F;
+/** Storm from 0 to 1, told by the stage: snow gathers on the bears, and there is less sun to come through their hair. `snow` is the light that the ground sends up; a game with a night of its own sets it. */
+export const weather = { storm: 0, snow: new Color(0.42, 0.5, 0.6) };
+const dull = uniform(0).onRenderUpdate(() => weather.storm) as unknown as F, fromSnow = uniform(weather.snow) as unknown as V3;
 
 /** Metres of the model that the cube of fine hair covers, and hairs along its edge. */
 const TILE = 0.085, HAIRS = 20;
@@ -106,7 +106,7 @@ class CoatLight extends PhysicalLightingModel {
     const hollow = mix(0.4, 0.88, gap).mul(mix(0.22, 1, sky)).toVar();
     r.indirectDiffuse.mulAssign(mix(sky.mul(0.6).add(0.4), hollow, hair).mul(mix(1, vec3(0.93, 1, 1.08), hair.mul(sky.oneMinus()))));
     // Light from the snow around the paws.
-    r.indirectDiffuse.addAssign(body.mul(vec3(0.42, 0.5, 0.6)).mul(up.mul(-0.5).add(0.5)).mul(ground.mul(ground)).mul(mix(0.6, 1, gap)).mul(dull.mul(0.45).oneMinus()));
+    r.indirectDiffuse.addAssign(body.mul(fromSnow).mul(up.mul(-0.5).add(0.5)).mul(ground.mul(ground)).mul(mix(0.6, 1, gap)).mul(dull.mul(0.45).oneMinus()));
     r.indirectSpecular.mulAssign(mix(sky, mix(0.18, 1, wet).mul(snow.oneMinus()).mul(sky).mul(gap), hair));
   }
 }
@@ -228,6 +228,8 @@ export class Coat {
     body.traverse((o) => { if (o instanceof SkinnedMesh && ['bear-claw', 'bear-mouth'].includes((o.material as MeshStandardMaterial).name)) o.onBeforeRender = (_r, _s, camera) => count(o, far(camera) > 32 ? 0 : 1); });
     cards.onBeforeRender = (_r, _s, camera) => count(cards, far(camera) > 22 || locks?.mesh.visible ? 0 : 1);
   }
+  /** What the picture before this one showed: layers of hair, or locks. */
+  get drawn() { const near = this.locks?.mesh.visible; return { layers: near ? 0 : (this.shell as SkinnedMesh & { count: number }).count, locks: near ? this.locks!.count : 0 }; }
   /** `height` is that of the water along the bear, measured in the model from its paws. */
   update(w: Walker, height: number, seconds: number) {
     const s = this.state, speed = Math.hypot(w.vx, w.vz), swims = w.mode === 'swim' || w.mode === 'out', { storm } = weather;
