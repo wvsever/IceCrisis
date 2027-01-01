@@ -22,11 +22,11 @@ function radicalInverse(index: number, base: number) {
   return result;
 }
 
-/** Fixed 8-sample Halton(2,3) cycle; index zero is the first presented sample.
+/** Fixed Halton(2,3) cycle of 8 samples, or as many as asked for; index zero is the first presented sample.
  * The phase depends on accepted presentations, never wall time or simulation tick. */
-export function temporalJitter(index: number): readonly [number, number] {
+export function temporalJitter(index: number, cycle = 8): readonly [number, number] {
   if (!Number.isSafeInteger(index) || index < 0) throw Error('Invalid temporal sample index');
-  const phase = index % 8 + 1;
+  const phase = index % cycle + 1;
   return [radicalInverse(phase, 2)-0.5, radicalInverse(phase, 3)-0.5];
 }
 
