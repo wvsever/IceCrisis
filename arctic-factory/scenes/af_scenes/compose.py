@@ -224,9 +224,10 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
             edges = {"tileSizeMetres": grid["tileMetres"], "lockedAcrossLods": True,
                      "borderVertices": round(grid["tileMetres"] / asset.meta["workingGridMetres"]) + 1}
         seed = asset.meta["seed"]
+        split = asset_id == TERRAIN and asset.meta.get("geometryLayout") == "tile-lod"
         result[asset_id] = finish(
-            asset_id, asset.directory, seed=seed, configuration={"profile": profile}, toolchain=toolchain, file_roles=asset.roles,
-            command=f"python -m af_producer{'.structures' if asset_id in (*STRUCTURES, YARD) else ' build'} --profile {profile} --seed {seed} --out OUT", bounds=asset.bounds,
+            asset_id, asset.directory, seed=seed, configuration={"profile": profile, **({"geometryLayout": "tile-lod"} if split else {})}, toolchain=toolchain, file_roles=asset.roles,
+            command=f"python -m af_producer{'.structures' if asset_id in (*STRUCTURES, YARD) else ' build'} --profile {profile} --seed {seed} --out OUT{' --split-terrain-tiles' if split else ''}", bounds=asset.bounds,
             geometry={"materials": asset.materials, "parts": asset.parts, "tileEdges": edges}, dependencies=needed,
             anchors=[{"id": a["id"], "position": a["position"]} for a in asset.meta.get("anchors", [])],
             limitations=[VIEW_DISTANCES])
