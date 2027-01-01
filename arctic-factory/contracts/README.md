@@ -53,6 +53,8 @@ registry["entries"].append(build.registry_entry(descriptor))
 
 ## Models and engine modules
 
+The procedural Arctic pickup uses its exact, hash-checked `3d-factory/producer/vehicle.py` source as the editable master; its model descriptor lists that file with the `producer` role at the generation commit. Other models retain the editable-master requirement.
+
 A model (kind `model`, ID such as `arctic-fish`) and an engine module (kind `engine-module`, ID such as `arctic-engine/core`) are not copied to a store. Their files stay in Git, and the descriptor names each with path, commit, size and SHA-256.
 
 | Kind | Descriptor | Files it may name |

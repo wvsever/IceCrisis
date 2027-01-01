@@ -165,8 +165,14 @@ class Repository:
             raise ContractError(f"is not a model in {INVENTORY}")
         folders = (f"{MODELS}/{asset_id}/", f"{OLD_LANE}/{asset_id}/")
         shipped = {f"{RUNTIME}/{asset_id}.glb", f"{RUNTIME}/{asset_id}.levels"}
+        # The procedural pickup has no Blender master: its pinned generator is the editable source.
+        procedural = asset_id == "arctic-pickup" and descriptor["exporter"] == "3d-factory/producer/vehicle.py"
+        producer = False
         for item in descriptor["files"]:
             paths.check_relative_path(item["path"])
+            if procedural and item["role"] == "producer" and item["path"] == descriptor["exporter"]:
+                producer = True
+                continue  # the bytes at the pinned commit are checked below by _check
             if not item["path"].startswith(folders) and item["path"] not in shipped:
                 raise ContractError(f"{item['path']}: is outside the folders of this model")
             if not item["path"].endswith(SUFFIXES.get(item["role"], "")):
@@ -174,7 +180,7 @@ class Repository:
         roles = [item["role"] for item in descriptor["files"]]
         if roles.count("runtime-glb") != 1:
             raise ContractError("$.files: needs exactly one runtime-glb")
-        if "editable-master" not in roles + [item["role"] for item in descriptor["outside"]]:
+        if not producer and "editable-master" not in roles + [item["role"] for item in descriptor["outside"]]:
             raise ContractError("names no editable master, neither in Git nor through a manifest")
 
     def _check_module(self, descriptor: Json) -> None:
