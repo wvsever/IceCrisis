@@ -45,7 +45,7 @@ interface Lot { piece: Mesh; material: Material; start: number; count: number; b
 /** Metres: the side of the fields by which squares are found, how far ahead of `reach` a square is made ready, and how far past it it stays. */
 const FIELD = 200, AHEAD = 40, KEPT = 60, fieldAt = (x: number, z: number) => x * 65_536 + z;
 export class NearLand {
-  /** The squares in each larger field of `FIELD` metres; one on a border is in both. */ private readonly fields = new Map<number, Lot[]>(); /** The squares in the scene now. */ private readonly held: Lot[] = [];
+  /** The squares in each larger field of `FIELD` metres; one on a border is in both. */ private readonly fields = new Map<number, Lot[]>(); /** The squares in the scene now. */ private readonly held: Lot[] = []; /** One square of each kind, for the first picture. */ private kinds: Map<string, Lot> | null = new Map();
   private readonly holder = new Group(); private readonly layer: number; private readonly many: { close: InstancedMesh; rest: InstancedMesh; all: { place: Matrix4; ball: Sphere; close: boolean | null }[] }[] = []; private readonly reach: number;
   /** `worn` is the material with the picture. The pieces stay where they are and get that material; the squares come beside them. */
   constructor(pieces: readonly Mesh[], worn: Material, { reach = 140, square = SQUARE, layer = 0 }: NearLandOptions = {}) {
@@ -61,7 +61,7 @@ export class NearLand {
       }
       const { geometry, material } = piece, lots = squares(geometry, piece.matrixWorld, square);
       for (const { start, count, box } of lots) {
-        const lot: Lot = { piece, material: material as Material, start, count, box, mesh: null, held: false };
+        const lot: Lot = { piece, material: material as Material, start, count, box, mesh: null, held: false }, kind = `${(material as Material).uuid} ${piece.receiveShadow} ${Object.keys(geometry.attributes).join()}`; if (!this.kinds!.has(kind)) this.kinds!.set(kind, lot);
         for (let x = Math.floor(box.min.x / FIELD); x <= Math.floor(box.max.x / FIELD); x++) for (let z = Math.floor(box.min.z / FIELD); z <= Math.floor(box.max.z / FIELD); z++) { const field = this.fields.get(fieldAt(x, z)); if (field) field.push(lot); else this.fields.set(fieldAt(x, z), [lot]); }
       }
       // After everything that is solid, so what lies in front of it costs nothing here.
@@ -77,7 +77,9 @@ export class NearLand {
     }
     // What is left behind goes, a little later than it came, so that nothing comes and goes at the border.
     const { held, holder, reach } = this; let n = 0;
-    for (let k = held.length - 1; k >= 0; k--) { const lot = held[k]!, far = lot.box.distanceToPoint(eye); if (far > reach + KEPT) { holder.remove(lot.mesh!); lot.held = false; held[k] = held[held.length - 1]!; held.pop(); } else if ((lot.mesh!.visible = far < reach)) n++; }
+    for (let k = held.length - 1; k >= 0; k--) { const lot = held[k]!; lot.mesh!.frustumCulled = true; const far = lot.box.distanceToPoint(eye); if (far > reach + KEPT) { holder.remove(lot.mesh!); lot.held = false; held[k] = held[held.length - 1]!; held.pop(); } else if ((lot.mesh!.visible = far < reach)) n++; }
+    // The first picture, which a game draws while it loads, has one square of each kind wherever that lies. So its program and its textures are there when such land comes near.
+    if (this.kinds) { for (const lot of this.kinds.values()) { if (lot.held) continue; const mesh = (lot.mesh ??= this.made(lot)); mesh.frustumCulled = false; mesh.visible = true; holder.add(mesh); lot.held = true; held.push(lot); if (lot.box.distanceToPoint(eye) < reach) n++; } this.kinds = null; }
     // What comes near is made ready some way ahead, a few for each picture. What is near already, as after a jump, comes at once.
     const out = reach + AHEAD, x1 = Math.floor((eye.x + out) / FIELD), z1 = Math.floor((eye.z + out) / FIELD); let few = 4;
     for (let x = Math.floor((eye.x - out) / FIELD); x <= x1; x++) for (let z = Math.floor((eye.z - out) / FIELD); z <= z1; z++) {
