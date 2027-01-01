@@ -14,6 +14,7 @@ import { openPicture, partsWithout } from '../../../arctic-engine/picture/pictur
 import { aheadOf, RALLY_CAR, speedOf, type Car } from '../../../arctic-engine/sim/car.ts';
 import { Calls } from './calls.ts';
 import { RallyCamera, VIEWS } from './camera.ts';
+import { CAVE } from './sim/vallavik.ts';
 import { better, gapOf, medalOf, MEDALS, packed, read, signed, unpacked, type Best } from './records.ts';
 import { courseId, COURSES } from './sim/courses.ts';
 import { autopilot } from './sim/driver.ts';
@@ -32,7 +33,7 @@ const store = { read(k: string) { try { return localStorage.getItem(`bear-left-r
 const { clamp, lerp } = MathUtils, note = (text: string) => { get('note').textContent = text; };
 
 // ---- The run ----
-const ghosts = get<HTMLInputElement>('ghosts'), stage = stageOf(courseId(query.get('stage') ?? store.read('stage'))), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new RallyCamera(camera, stage.sea ? (x, z) => Math.max(1.6, stage.ground.height(x, z)) : stage.ground.height), sound = new RallySound(), held = new Held(), calls = new Calls(get('calls'), stage.notes), steps = new Steps(DT, 0.25);
+const ghosts = get<HTMLInputElement>('ghosts'), stage = stageOf(courseId(query.get('stage') ?? store.read('stage'))), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new RallyCamera(camera, stage.sea ? (x, z) => Math.max(1.6, stage.ground.height(x, z)) : stage.ground.height, stage.tunnel ? (x, z) => { const { s } = stage.road.locate(x, z), { from, to, dug } = stage.tunnel!; return s < from || s > to || (dug(x, z) < -0.7 && Math.hypot(x - CAVE.x, z - CAVE.z) > CAVE.foot + 0.6); } : undefined), sound = new RallySound(), held = new Held(), calls = new Calls(get('calls'), stage.notes), steps = new Steps(DT, 0.25);
 type Phase = 'menu' | 'run' | 'paused' | 'done' | 'film';
 let phase: Phase = 'menu', run: Run = demo(), keys: Keys = IDLE, world: World | null = null, graphics: Graphics | null = null, best: Best | null = read(store.read(`best:${stage.id}`), stage.splits.length), failure = '', frames = 0, time = 0, still = debug && query.has('still'), auto = false, beside: { held: boolean } | null = null;
 /** The car as it was a step ago, so that pictures between two steps are smooth. */
@@ -198,7 +199,7 @@ function frame(now: number) {
     if (film) { film.until ||= film.copy.ended || run.finish !== null ? time + 3 : 0; if (film.until && time > film.until) stop(); }
     if (phase === 'run') { show(); if (run.finish !== null && time > behind) { finished(); menu('done'); } }
   }
-  sound.update(run.car, film ? 0.7 : keys.gas, phase === 'run' || phase === 'film', tyres(run.car)); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
+  sound.update(run.car, film ? 0.7 : keys.gas, phase === 'run' || phase === 'film', tyres(run.car), world?.tunnel?.car.roofed); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
 }
 
 async function open() {
