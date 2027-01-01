@@ -50,7 +50,8 @@ class StartupAttempt {
   private readonly started = performance.now();
   private active?: { phase: OpenPhase; at: number };
   private readonly phases: PhaseReading[] = [];
-  constructor(private readonly backend: Backend) {}
+  private readonly backend: Backend;
+  constructor(backend: Backend) { this.backend = backend; }
   begin(phase: OpenPhase) { this.active = { phase, at: performance.now() }; }
   end(status: 'completed' | 'failed' = 'completed') {
     if (!this.active) return;
