@@ -1,4 +1,4 @@
-import { AdditiveBlending, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Quaternion, RingGeometry, Vector3, type Material } from 'three';
+import { AdditiveBlending, Box3, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Quaternion, RingGeometry, Sphere, Vector3, type Material } from 'three';
 import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
 import { Pool, smokeAtlas, type Puff } from './light-smoke';
@@ -32,6 +32,7 @@ export class Effects {
     this.ring.rotation.x = -Math.PI / 2;
     this.shards = new InstancedMesh(chunk(5, 0), ice, 90);
     this.shards.frustumCulled = false; this.shards.castShadow = true;
+    const box = new Box3(), ball = new Sphere(); this.shards.userData.whereabouts = () => { box.makeEmpty(); for (const p of this.pieces) if (p.s > 0) box.expandByPoint(p.p); if (box.isEmpty()) return null; box.getBoundingSphere(ball).radius += 1; return ball; };
     for (let n = 0; n < 90; n++) { this.pieces.push({ p: new Vector3(), v: new Vector3(), q: new Quaternion(), w: new Vector3(), s: 0, left: 0 }); this.shards.setMatrixAt(n, new Matrix4().makeScale(0, 0, 0)); }
     this.group.add(this.vapour.mesh, this.powder.mesh, this.soft.mesh, this.bright.mesh, this.ring, this.shards);
   }
