@@ -471,7 +471,7 @@ def parking(k):
 
     It is scenery of its own: a game may lay its own snow on it. The gate is at +X, the office stands beyond +Z.
     """
-    d = k.detail; (x0, z0, x1, z1), step = PAVED, (.42, 1.9, 6.0)[d]
+    d = k.detail; (x0, z0, x1, z1), step = PAVED, (.55, 1.9, 6.0)[d]
     line = lambda a, b, size=step: np.linspace(a, b, max(1, int(round((b - a) / size))) + 1)
     for a, b, tint in ((z0, -9.5, 1.0), (-9.5, -1.5, .84), (-1.5, z1, 1.0)):                    # the drive from the gate is darker
         _laid(k, line(x0, x1), line(a, b), 0, "asphalt", (tint, tint, tint))
@@ -489,7 +489,7 @@ def parking(k):
     cut(k, np.stack([X, h, Z], -1), np.stack([X, h - .05, Z], -1), np.minimum(out + .2, pit - .05))
     if d < 2:                                                     # where the wind has laid more than a film; it rises out of the film, so that no edge shows
         step = (.34, .95)[d]; X, Z = np.meshgrid(line(x0, x1, step), line(z0, z1, step)[::-1]); lie = _blown(k, X, Z) - .03
-        top = .008 + .55 * np.maximum(lie, 0) ** 1.5 / .36; cut(k, np.stack([X, top, Z], -1), np.stack([X, top - .009, Z], -1), lie, round_=0)
+        top = .008 + .68 * np.maximum(lie, 0) ** 1.5; cut(k, np.stack([X, top, Z], -1), np.stack([X, top - .009, Z], -1), lie, round_=0)
 
 
 PARTS = (

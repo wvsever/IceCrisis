@@ -63,7 +63,7 @@ def _cushions(k, along, side, L, half, r, d, fine):
 def spruce_tree(k, tall, reach, key="tree", load=1.0):
     """`reach`: its widest bough in metres. `load`: how much snow lies on it, from 0 to 1."""
     d = k.detail; r = np.random.RandomState(zlib.crc32(f"{k.seed}|{k.name}|{key}".encode())); z = r.rand(40)
-    step = .22 + .0150 * tall; whorls = int(np.clip(tall * .93 / step, 7, 44)); bow = (z[:2] - .5) * tall * .035
+    step = .22 + .0150 * tall; whorls = int(np.clip(tall * .93 / step, 7, 36)); bow = (z[:2] - .5) * tall * .035
     stem = lambda y: np.stack([bow[0] * np.sin(np.pi * y / tall), y, bow[1] * np.sin(np.pi * y / tall * .9)], -1)
     thick = lambda y: tall * .0135 * np.clip(1 - y / tall, 0, 1) ** .85 + .006
     y = np.linspace(0, tall, (13, 6, 3)[d]); sides = (9, 5, 3)[d]; t = np.arange(sides) * 2 * np.pi / sides
@@ -105,10 +105,10 @@ def spruce_tree(k, tall, reach, key="tree", load=1.0):
                 if d:
                     roots.append(a[None]); tips.append((a + go * long * 1.05 + UP * fall)[None]); widths.append(np.full(1, .10 + .26 * long)); normals.append(_unit((UP * .8 + out * .55)[None])); tones.append(np.full(1, deep + .45 * s))
                     continue
-                count = max(3, int(long / (.030 + .0024 * tall))); e = (np.arange(count) + .3 + .5 * r.rand(count)) / count; v = r.rand(count, 5); lean = np.cross(UP, go); lean /= np.linalg.norm(lean)
+                count = max(3, int(long / (.028 + .0052 * tall))); e = (np.arange(count) + .3 + .5 * r.rand(count)) / count; v = r.rand(count, 5); lean = np.cross(UP, go); lean /= np.linalg.norm(lean)
                 hand = np.where(np.arange(count) % 2, 1.0, -1.0); spot = a + go * (long * e)[:, None] + UP * (fall * e ** 2)[:, None]
                 size = (.050 + .0025 * tall + .22 * long * (1 - e) ** .8) * (.75 + .5 * v[:, 0]); aim = go * .85 + lean * (hand * (.95 - .35 * e))[:, None] - UP * (.05 + .55 * v[:, 1] ** 1.5)[:, None]
-                roots.append(spot); tips.append(spot + _unit(aim) * size[:, None]); widths.append(.012 + .0012 * tall + .11 * size); tones.append(deep * (.62 + .42 * s + .30 * e) * (.85 + .3 * v[:, 2]))
+                roots.append(spot); tips.append(spot + _unit(aim) * size[:, None]); widths.append(.012 + .0020 * tall + .13 * size); tones.append(deep * (.62 + .42 * s + .30 * e) * (.85 + .3 * v[:, 2]))
                 normals.append(_unit(UP * .75 + out * .50 + (v[:, 2:5] - .5) * 1.1))
                 roots.append(a[None]); tips.append((a + go * long * 1.06 + UP * fall)[None]); widths.append(np.full(1, .055)); normals.append(_unit((UP + out * .4)[None])); tones.append(np.full(1, deep * (.7 + .5 * s)))
         if d == 2:
