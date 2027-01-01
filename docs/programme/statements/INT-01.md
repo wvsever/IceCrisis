@@ -4,7 +4,7 @@
 
 **Objective.** Someone who built none of it says whether the result holds together, with evidence.
 
-**Why.** Every workstream checks itself. Nobody has yet looked at all games together, and four older acceptance registers are still open.
+**Why.** Every workstream checks itself. The integration report now covers all five games in software; older acceptance registers remain open until their own conditions are met.
 
 ## Before you start
 
@@ -48,7 +48,7 @@ Not yours:
 
 - Merge your own pull request as soon as the code builds, the unit tests pass and each affected game starts, all in your own container. Do not wait for GitHub's checks, a review or an approval. If `main` breaks, fix it or revert.
 - Small pull requests, started from the latest `main`. A few lines of description are enough.
-- No pictures from before, no comparison sets, no reports. Look at the game when you changed what it draws.
+- No mandatory pre-refactor pictures or comparison sets. Maintain the short integration report and regression register required by this workstream; do not impose extra reports as routine DEV merge gates. Look at the game when you changed what it draws.
 - No large files or new `.blend` masters in Git: they go to the [project files](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
 - Keep the line "State" at the top of this page true. Leave the table of the [programme](../README.md) alone.
 - Say plainly what does not work. Ask the owner only before a public release, a paid service, or destroying what is kept nowhere else.
