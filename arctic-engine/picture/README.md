@@ -20,14 +20,21 @@ drawScene(graphics.renderer, scene, camera); // with the last pass if this rende
 - **Timing.** With `apart` each part has a compute pass with its name in the label: `computeGroup_Contact`, `computeGroup_Rays`, `computeGroup_Glare`, `computeGroup_Fog`, `computeGroup_Air`, `computeGroup_Eye`. The games take `?debug&apart`, and `?debug&contact=0` and so on to leave a part out. Rays share the pass of contact when both are on.
 - `dispose` gives back its memory and leaves the renderer as it was.
 
-## To be timed
+## What it costs
 
-Once, after the refactoring, on a real graphics card at 1920 x 1080, with the timer of `debug/`. The [pictures and numbers from before](https://github.com/wvsever/IceCrisis/issues/941) are for Last Bear Standing.
+Milliseconds of a picture at 1920 x 1080 on a laptop with Intel Arc graphics (xe-lpg), 1 January 2027. The [pictures and numbers from before](https://github.com/wvsever/IceCrisis/issues/941) are for Last Bear Standing.
 
-- Each part by name (`?debug&apart`) in Ice Race, Last Bear Standing, Arctic Rescue: contact with rays, glare, fog (Icebreaker Passage), and the last drawing on the screen.
-- The scene itself with and without the pass (`?debug&picture=0`): drawing into half floats costs too.
-- What half floats cost: `?debug&fine` draws into them again. Without it a scene on the curve of the film has 8 bits for each colour, and `withoutSteps` in `picture.ts` hides the steps under fine noise.
-- Last Ice in the hall and the hold: air, eye, glare and edges, against its own steps from before (commit `6abb5c78`).
+| Arctic Rescue, commit `30c68a88` | Calm play | Storm |
+| --- | --- | --- |
+| Whole picture | 16.4 | 27.2 |
+| The last pass as a whole (`?debug&picture=0`) | 2.6 | 3.0 |
+| of which contact with rays | 1.6 | 2.0 |
+| of which glare | 0.3 | 0.4 |
+| Half floats in place of 8 bits a colour (`?debug&fine`) | 2.2 more | 4.5 more |
+
+In Ice Race (`316815dd`, `?debug&apart`): distance 1.2, glare 0.24, last drawing 0.7, scene 10. Without `fine` a scene on the curve of the film has 8 bits for each colour, and `withoutSteps` in `picture.ts` hides the steps under fine noise.
+
+**Not timed yet:** fog in Icebreaker Passage, and Last Ice in the hall and the hold against its own steps from before (commit `6abb5c78`).
 
 ## What is left in Last Ice
 
