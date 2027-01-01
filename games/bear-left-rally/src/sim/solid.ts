@@ -45,6 +45,8 @@ export function solidOf({ road, ground, notes, edge, start, splits, finish }: Pl
   return new Solid(all);
 }
 
+/** A blow softer than this, in metres a second, is no blow: the car leans against something. Nobody hears or sees it. */
+export const SOFT = 0.6;
 /** What the car hit in a step. */
 export type Blow = Hit<Body>;
 /** Lets the car hit what it touches. `down` has the numbers of what has fallen, and gets those that fall now. */
