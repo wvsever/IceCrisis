@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "polar-bear-young",
+  "candidateRevision": "7ba447a976b4d1f01e058e68c58c657faee3dce2947cd4ff75066cd29b47a733",
+  "storage": "shared project files",
+  "note": "Saved by 3d-factory/produce.py; exporting it again gives the GLB byte for byte.",
+  "origin": {
+    "tool": "Blender 4.5.14",
+    "runtime": "3d-factory/development/assets/polar-bear-young/4a53dccdef4ee9206bc517f3c877ea21b7efad1db7e2703ff44018eaa7ee5677/polar-bear-young.glb",
+    "saved": "2027-01-01"
+  },
+  "files": [
+    {
+      "role": "master",
+      "path": "photoreal/W8/masters/polar-bear-young-4a53dccd.blend",
+      "bytes": 18221390,
+      "sha256": "e380baa42f008bfa917129e20589952f5f289f0ac9d18b05a9971423ee38a3b6"
+    }
+  ]
+}

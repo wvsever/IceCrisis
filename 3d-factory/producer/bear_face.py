@@ -17,8 +17,13 @@ def mouth(z):
 
 
 def lip_shown(z):
-    """How much dark skin of the lips shows: all in front, little beside the canines where the upper lip hangs over, more in the corner."""
-    return 1 - .58 * smoothstep(.606, .586, z) + .42 * smoothstep(.535, .512, z)
+    """How much dark skin of the lips shows: little in front and beside the canines, where the upper lip hangs over, more in the corner."""
+    return .66 - .18 * smoothstep(.606, .586, z) + .40 * smoothstep(.535, .512, z)
+
+
+def overhang(z):
+    """Metres that the edge of the upper lip stands out over the lower one: a fold with its own shadow, which closes in the corners."""
+    return .0042 * smoothstep(LIP_CORNER + .006, LIP_CORNER + .040, z)
 
 
 # ---------------------------------------------------------------- mesh helpers
@@ -289,7 +294,8 @@ def lips(path):
     made = []
     for sign, radius in ((1, .0008 - .0002 * middle), (-1, .0013 + .0002 * middle)):
         r = np.maximum(radius * full * (.35 + .65 * np.minimum(lip_shown(path[:, 2] - SHIFT[2]), 1)), .0004)
-        made.append(tube(path + np.array([0, sign, 0]) * (r * .86)[:, None] + inward * .0010, r, patch("lip")))
+        stand = sign * (.55 if sign > 0 else .45) * overhang(path[:, 2] - SHIFT[2])
+        made.append(tube(path + np.array([0, sign, 0]) * (r * .86)[:, None] + inward * (.0010 - stand)[:, None], r, patch("lip")))
     return made
 
 
@@ -412,7 +418,19 @@ def cut_mouth(verts, tri):
     part = np.array([0, .0003, 0])
     verts = np.concatenate([verts, verts[slit] - part])
     verts[slit] += part
-    return verts, tri
+    return fold(verts), tri
+
+
+def fold(verts):
+    """The upper lip comes forward and the lower one draws back. Points keep their height above the line, which tells the two lips apart."""
+    q = verts - SHIFT
+    over = q[:, 1] - mouth(q[:, 2])
+    out = (q - [0, 0, .53]) * [1, 0, 1]
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+    much = np.where(over > 0, .55 * np.exp(-(over / .0110) ** 2), -.45 * np.exp(-(over / .0070) ** 2)) * overhang(q[:, 2])
+    moved = q + out * much[:, None]
+    moved[:, 1] = np.where(np.abs(much) > 1e-7, mouth(moved[:, 2]) + over, q[:, 1])
+    return moved + SHIFT
 
 
 # ---------------------------------------------------------------- paws

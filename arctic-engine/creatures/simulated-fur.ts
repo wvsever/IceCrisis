@@ -98,22 +98,24 @@ function groom(skin: SkinnedMesh): Coat {
     spots.set([a.x, a.y, a.z, len], n * 4); normals.set([b.x, b.y, b.z], n * 3); u.toArray(ways, n * 3);
     looks[n * 4] = pack(best[0]![0], best[1]![0], best[2]![0], best[3]![0]); looks[n * 4 + 1] = pack(...(best.map(([, w]) => (w / whole) * 255) as [number, number, number, number]));
     // Cream, yellower where the coat is long and old, and each lock a little of its own.
-    const px = (Math.min(size - 1, Math.floor((((tv % 1) + 1) % 1) * size)) * size + Math.min(size - 1, Math.floor((((tu % 1) + 1) % 1) * size))) * 4, old = Math.max(0, Math.min(1, smooth(0.02, 0.05, len) * 0.55 + 0.5 * Math.sin(a.x * 9 + a.z * 7 + 1) * Math.sin(a.y * 8 + a.z * 5) + (hash(n, 7) - 0.5) * 0.7));
-    const shade = (0.9 + 0.14 * hash(n, 8)) * (0.75 + 0.25 * Math.min(1, picture[px + 1]! / 210)); colours[n] = pack((238 - 8 * old) * shade, (231 - 15 * old) * shade, (217 - 32 * old) * shade, 0);
+    const px = (Math.min(size - 1, Math.floor((((tv % 1) + 1) % 1) * size)) * size + Math.min(size - 1, Math.floor((((tu % 1) + 1) % 1) * size))) * 4, old = Math.max(0, Math.min(1, smooth(0.02, 0.05, len) * 0.55 + 0.5 * Math.sin(a.x * 9 + a.z * 7 + 1) * Math.sin(a.y * 8 + a.z * 5) + (hash(n, 7) - 0.5) * 0.3));
+    const shade = (0.95 + 0.06 * hash(n, 8)) * (0.75 + 0.25 * Math.min(1, picture[px + 1]! / 210)); colours[n] = pack((238 - 8 * old) * shade, (231 - 15 * old) * shade, (217 - 32 * old) * shade, 0);
   }
-  // Clumps: the first locks are also the middles, and the others bend their tips towards the nearest one.
-  const CELL = 0.034, cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => (Math.floor(x / CELL) + 64) * 65536 + (Math.floor(y / CELL) + 64) * 256 + Math.floor(z / CELL) + 64, MIDDLES = 2600;
+  // Tufts: the first locks are also the middles, and the others bend their tips towards one that is near. Some middles reach further than others, so
+  // tufts are large and small, and the locks of one tuft have about one length and one tone. No two next to each other look the same.
+  const wide = (m: number) => 0.55 + 0.9 * hash(m, 11) ** 2, CELL = 0.034, cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => (Math.floor(x / CELL) + 64) * 65536 + (Math.floor(y / CELL) + 64) * 256 + Math.floor(z / CELL) + 64, MIDDLES = 2600;
   for (let n = 0; n < MIDDLES; n++) { const k = key(spots[n * 4]!, spots[n * 4 + 1]!, spots[n * 4 + 2]!), list = cells.get(k); if (list) list.push(n); else cells.set(k, [n]); }
+  const own = spots.slice();
   for (let n = 0; n < OWN; n++) {
-    const x = spots[n * 4]!, y = spots[n * 4 + 1]!, z = spots[n * 4 + 2]!, len = spots[n * 4 + 3]!; let near = -1, far = CELL;
+    const x = spots[n * 4]!, y = spots[n * 4 + 1]!, z = spots[n * 4 + 2]!, len = own[n * 4 + 3]!; let near = -1, far = CELL;
     for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) for (const m of cells.get(key(x + i * CELL, y + j * CELL, z + k * CELL)) ?? []) {
-      const d = Math.hypot(spots[m * 4]! - x, spots[m * 4 + 1]! - y, spots[m * 4 + 2]! - z); if (d < far && normals[m * 3]! * normals[n * 3]! + normals[m * 3 + 1]! * normals[n * 3 + 1]! + normals[m * 3 + 2]! * normals[n * 3 + 2]! > 0.4) { far = d; near = m; }
+      const d = Math.hypot(spots[m * 4]! - x, spots[m * 4 + 1]! - y, spots[m * 4 + 2]! - z) / wide(m); if (d < far && normals[m * 3]! * normals[n * 3]! + normals[m * 3 + 1]! * normals[n * 3 + 1]! + normals[m * 3 + 2]! * normals[n * 3 + 2]! > 0.4) { far = d; near = m; }
     }
-    u.fromArray(ways, n * 3); let edge = 0.35;
+    u.fromArray(ways, n * 3); let edge = 0.35; const tuft = near < 0 ? n : near, lasts = 1 + (0.5 * hash(tuft, 12) - 0.27) * smooth(0.012, 0.03, len); spots[n * 4 + 3] = len * lasts;
     // Preserve the dry groom and derive a bounded additional attraction from
     // its existing clump centre. No new neighbourhood search or root sampling.
     if (near >= 0 && near !== n) {
-      const draw = (0.1 + 0.42 * hash(near, 9)) * smooth(0.008, 0.03, len) * clumps[n]!; edge = Math.min(1, far / 0.017);
+      const draw = (0.3 + 0.45 * hash(near, 9)) * smooth(0.006, 0.024, len) * (0.45 + 0.55 * clumps[n]!); edge = Math.min(1, far / 0.017);
       v.set(spots[near * 4]! + ways[near * 3]! * len - x, spots[near * 4 + 1]! + ways[near * 3 + 1]! * len - y, spots[near * 4 + 2]! + ways[near * 3 + 2]! * len - z).divideScalar(len); u.lerp(v, draw); if (u.length() > 1.25) u.setLength(1.25);
     } else if (near === n) edge = 0;
     if (authored) { b.fromArray(normals, n * 3); u.addScaledVector(b, Math.max(0, 0.05 - u.dot(b))); if (u.length() > 1.25) u.setLength(1.25); }
@@ -121,6 +123,7 @@ function groom(skin: SkinnedMesh): Coat {
       const correction = wetClumpOffset(u, v, clumps[n]!);
       wetClumps[n] = pack(correction.x * 127, correction.y * 127, correction.z * 127, 0);
     }
+    const tone = 0.955 + 0.075 * hash(tuft, 13); colours[n] = [0, 8, 16].reduce((c, at) => c | Math.min(255, Math.round(((colours[n]! >>> at) & 255) * tone)) << at, 0);
     const s = 100; looks[n * 4 + 2] = pack(normals[n * 3]! * 127, normals[n * 3 + 1]! * 127, normals[n * 3 + 2]! * 127, 0); looks[n * 4 + 3] = pack(u.x * s, u.y * s, u.z * s, 0); colours[n] = (colours[n]! & 0xffffff | (packFiberCoverage(edge, coatFiber(hash(n, 6), hash(n, 5)).guard) << 24)) >>> 0;
   }
   return { spots, looks, colours, thick, wetClumps };
@@ -257,7 +260,7 @@ function make(coat: Coat) {
     const side = cross(along, eye.div(length(eye).max(1e-6))).toVar(), aside = side.div(length(side).max(0.04)).toVar();
     const code = floor(c.w.mul(255).add(0.5)), guard = floor(code.div(128)), edge = code.sub(guard.mul(128)).div(127);
     // Never much thinner than a point of the picture, or it would flicker.
-    const size = max(mix(mix(0.0009, 0.0021, smoothstep(0.012, 0.04, p.w)), 0.0031, smoothstep(0.03, 0.08, p.w)).mul(mix(0.7, 1.3, n.w)).mul(wide).mul(w.w.mul(0.35).oneMinus()), length(eye).mul(0.00042)).mul(grow), taper = mix(1, 0.55, smoothstep(0.2, 0.75, t));
+    const size = max(mix(mix(0.0009, 0.0018, smoothstep(0.012, 0.04, p.w)), 0.0026, smoothstep(0.03, 0.08, p.w)).mul(mix(0.7, 1.3, n.w)).mul(wide).mul(w.w.mul(0.35).oneMinus()), length(eye).mul(0.00036)).mul(grow), taper = mix(1.1, 0.34, smoothstep(0.1, 0.8, t));
     // Stable separation in the posed guide frame, not the camera-facing frame.
     // Wet children gather towards their shared guide. Bound spread by loft so
     // a contact-compressed guide cannot emit a full-size child fan.
@@ -266,13 +269,13 @@ function make(coat: Coat) {
     const offset = transverse.div(length(transverse).max(0.04)).mul(child).mul(spread).mul(mix(0.65, 1, t));
     const width = mix(1, mix(0.43, 0.26, child.abs()), fine);
     vWay.assign(transformNormalToView(along)); vCoat.assign(vec4(c.xyz.mul(c.xyz), edge)); vGuard.assign(guard); vMore.assign(vec4(place.x, mix(t.max(0.75), t, smoothstep(0.012, 0.045, p.w)), fract(n.w.add(child.mul(0.173))), w.w));
-    normalLocal.assign(normalize(n.xyz.add(aside.mul(place.x).mul(0.24)).add(w.xyz.mul(0.1))));
+    normalLocal.assign(normalize(n.xyz.add(aside.mul(place.x).mul(0.12)).add(w.xyz.mul(0.1))));
     return q.add(offset).add(aside.mul(place.x).mul(size).mul(taper).mul(mix(0.88, 1.12, guard)).mul(width));
   })();
   // From close by a lock shows the hairs that it is made of.
   const side = vMore.x, footprint = fwidth(side), far = smoothstep(0.25, 1.1, footprint), strands = sin(side.mul(7.5).add(vMore.z.mul(40))).mul(0.17).mul(far.oneMinus()).mul(fine.oneMinus()).add(1), up = vMore.y, wild = vMore.z, damp = vMore.w;
   // Little light gets down to the roots, and between the clumps it is darker than on them. No two locks are quite alike.
-  const depth = smoothstep(0, 0.85, up).mul(0.5).add(0.5), gap = vCoat.w.mul(up.mul(0.5).oneMinus()).mul(0.26).oneMinus(), hairs = wild.mul(0.16).add(0.92);
+  const depth = smoothstep(0, 0.85, up).mul(0.36).add(0.64), gap = vCoat.w.mul(up.mul(0.5).oneMinus()).mul(0.2).oneMinus(), hairs = wild.mul(0.06).add(0.97);
   m.colorNode = vCoat.xyz.mul(depth.mul(gap).mul(hairs).mul(strands)).mul(mix(vec3(1), vec3(0.6, 0.57, 0.52), damp));
   m.roughnessNode = mix(float(0.92), 0.5, damp);
   m.model = () => new Hair(vWay, smoothstep(0.25, 1, up).mul(damp.mul(0.6).oneMinus()) as Float, damp as Float, vGuard, far as Float);
