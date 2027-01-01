@@ -40,6 +40,7 @@ export type LightName = keyof typeof LIGHTS;
 /** Where a build keeps the landscape of the Arctic Factory, seen from the page. */ const CONTENT = 'content/package/';
 /** How bad the weather is, 0 to 1: it snows, and the sun still comes through. */ const SNOWS = 0.17;
 /** What only throws shadows is on this layer. */ const SHADE = 9;
+/** No ground that a shadow can fall on lies lower. */ const FLOOR = 0;
 /** Half the width of the land that has shadows. */ const NEAR = 46;
 export interface Look { truck: Model; bear: Model; /** Points along each side of the picture of the far land; for checks without a graphics card. */ far?: number | undefined }
 /** So far from the middle of any way that no machine has left its ridges. */ const PLAIN = 60;
@@ -112,5 +113,5 @@ export class World {
   }
   /** How much the lamps are needed. */ get dark() { return this.lamps; }
   /** `shown` false: the snow goes on, without a picture. */
-  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera); drawScene(renderer, this.scene, camera, null, { over: [this.snow.root] }); }
+  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.snow.root] }); }
 }
