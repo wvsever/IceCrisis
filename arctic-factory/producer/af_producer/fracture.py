@@ -190,6 +190,21 @@ def contour(envelope, field, low, high, step, band):
     return x, np.concatenate(tri), inside
 
 
+def part_fans(p, tri):
+    """Give every fan of triangles a vertex of its own where two sheets touch in one point."""
+    T = len(tri); corner = np.arange(3 * T).reshape(T, 3); label = corner.ravel().copy(); N = len(p)
+    a, b = tri[:, [0, 1, 2]].T.ravel(), tri[:, [1, 2, 0]].T.ravel(); ca, cb = corner[:, [0, 1, 2]].T.ravel(), corner[:, [1, 2, 0]].T.ravel()
+    x, y = np.argsort(a * N + b, kind="stable"), np.argsort(b * N + a, kind="stable")         # an edge and the same edge from the other side
+    one, two = np.concatenate([ca[x], cb[x]]), np.concatenate([cb[y], ca[y]])
+    while True:
+        m = np.minimum(label[one], label[two]); new = label.copy(); np.minimum.at(new, one, m); np.minimum.at(new, two, m); new = new[new]
+        if (new == label).all():
+            break
+        label = new
+    fans, inv = np.unique(label, return_inverse=True)
+    return p[tri.ravel()[fans]], inv.reshape(-1, 3)
+
+
 def largest(p, tri, least):
     """Drop loose pieces of fewer than ``least`` triangles."""
     label = np.arange(len(p))
@@ -202,7 +217,7 @@ def largest(p, tri, least):
             break
         label = new
     size = np.bincount(label[tri[:, 0]], minlength=len(p)); tri = tri[size[label[tri[:, 0]]] >= least]
-    return compact(p, tri)
+    return part_fans(*compact(p, tri))
 
 
 def compact(p, tri):

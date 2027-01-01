@@ -15,7 +15,7 @@ import zlib
 
 import numpy as np
 
-from af_producer import __main__ as cli, build as b, erosion, glacier, lod, seaice, shore
+from af_producer import __main__ as cli, bergs, build as b, erosion, fracture, glacier, lod, seaice, shore
 from af_producer.fields import facets
 from af_producer.glb import GlbError, read_glb, validate, write_glb
 from af_producer.mesh import Mesh, edge_use, signed_volume, unit
@@ -56,6 +56,11 @@ def patch_glb(data, edit):
     js = json.dumps(doc).encode(); js += b" " * (-len(js) % 4)
     rest = data[20 + n:]
     return struct.pack("<III", 0x46546C67, 2, 20 + len(js) + len(rest)) + struct.pack("<II", len(js), 0x4E4F534A) + js + rest
+
+
+def welded(p, tri):
+    """Triangles over unique positions; vertices are split where normals differ."""
+    return np.unique(np.round(p.astype(np.float64), 5), axis=0, return_inverse=True)[1].reshape(-1)[tri]
 
 
 class Fixture(unittest.TestCase):
@@ -156,11 +161,11 @@ class Lods(Fixture):
                     for p, n, c in raw:
                         if uses[p] > 1:                  # an edge of a separate ice block, sharp inside one mesh
                             self.assertEqual(asset, b.GLACIER); continue
-                        if p in seen:
-                            shared += 1; self.assertEqual(seen[p], (n, c))
+                        if p in seen and (asset == b.TERRAIN or seen[p][0] != m.name.split("/")[1]):      # the levels of a tile's solid front differ
+                            shared += 1; self.assertEqual(seen[p][1:], (n, c))
                         else:
-                            seen[p] = (n, c)
-            self.assertGreater(shared, 1000)
+                            seen.setdefault(p, (m.name.split("/")[1], n, c))
+            self.assertGreater(shared, 1000 if asset == b.TERRAIN else 500)
 
     def test_levels_shrink(self):
         for asset in b.ASSETS:
@@ -307,15 +312,19 @@ class Landscape(Fixture):
             swing.append(np.abs(np.diff(glacier.noise3(p, (2, 2, 2), 1))).mean())
         self.assertLess(max(swing), 1.6 * min(swing))
 
-    def test_separate_blocks_are_closed_and_stand_in_the_ice(self):
-        p, masks, _, info = glacier.build_glacier(self.terrain, self.profile)
-        blocks = glacier.seracs(p, masks, info["faceRows"], (8, 20))
-        self.assertGreater(len(blocks), 20)
-        for b in blocks:
-            for v, n, c, tri in filter(None, (b["fine"], b["coarse"])):
-                _, weld = np.unique(np.round(v, 3), axis=0, return_inverse=True)
-                self.assertEqual(edge_use(weld.reshape(-1)[tri]), (0, 0, 0)); self.assertGreater(signed_volume(v, tri), 0)
-                base = p[b["sample"]]; self.assertTrue((v.min(0) < base).all() and (v.max(0) > base).all())
+    def test_front_is_closed_solids_over_a_sunken_sheet(self):
+        p, masks, _, info = glacier.build_glacier(self.terrain, self.profile); nf = info["faceRows"]
+        blocks = glacier.front_blocks(p, nf, 32, 9.0); again = glacier.front_blocks(p, nf, 32, 9.0, workers=1)
+        self.assertGreater(len(blocks), 8)
+        for q, same in zip(blocks, again):
+            for (v, n, c, tri), other in zip(q["levels"], same["levels"]):
+                for a, b_ in zip((v, n, c, tri), other):
+                    np.testing.assert_array_equal(a, b_)                       # however many processes made it
+                self.assertEqual(edge_use(welded(v, tri)), (0, 0, 0)); self.assertGreater(signed_volume(v, tri), 0)
+        top = max(q["levels"][0][0][:, 1].max() for q in blocks); self.assertGreater(top, 40)
+        q = p[nf:, 96]; near = q[(q[:, 2] < TERMINUS_Z - 40) & (q[:, 2] > TERMINUS_Z - 120)]
+        surface = glacier.front(p, nf)[0].height(near[:, 0] - centreline(near[:, 2]).astype(np.float32), TERMINUS_Z - near[:, 2])
+        self.assertGreater((surface - near[:, 1]).min(), 30)
 
     def test_samples_crowd_onto_a_wall_and_stay_in_order(self):
         y = np.where(np.arange(200)[:, None] < 100, 0, 30).repeat(40, 1).astype(np.float32)
@@ -408,7 +417,7 @@ class SeaIce(Fixture):
         for level in self.meshes[b.SEAICE]:
             self.assertGreaterEqual(len(level), 8)
             for m in level:
-                self.assertEqual(edge_use(m.indices), (0, 0, 0), m.name)
+                self.assertEqual(edge_use(welded(m.positions, m.indices)), (0, 0, 0), m.name)
                 self.assertGreater(signed_volume(m.positions, m.indices), 0, m.name)
                 self.assertLess(m.positions[:, 1].min(), 0); self.assertGreater(m.positions[:, 1].max(), .1)
 
@@ -449,9 +458,9 @@ class SeaIce(Fixture):
             part = m.name.split("/")[1]; ice = part.startswith(("iceberg", "growler"))
             self.assertEqual(m.material, "af-glacial-ice" if ice else "af-sea-ice")
             if ice:
-                self.assertGreater(seaice.submerged(m.positions.astype(np.float64), m.indices), .7); self.assertLess(seaice.submerged(m.positions.astype(np.float64), m.indices), .92)
+                self.assertGreater(bergs.submerged(m.positions.astype(np.float64), m.indices), .7); self.assertLess(bergs.submerged(m.positions.astype(np.float64), m.indices), .92)
                 self.assertGreater(m.colors[:, 3].min(), .33 * 255)                                                   # less would be drawn as debris
-        self.assertTrue({"iceberg_14", "iceberg_15", "iceberg_16"} <= placed)
+        self.assertGreaterEqual(len({q for q in placed if q.startswith("iceberg")}), 8)
 
     def test_level_errors_are_measured(self):
         fine = {m.name.split("/")[1]: m for m in self.meshes[b.SEAICE][0]}
@@ -459,6 +468,40 @@ class SeaIce(Fixture):
             for m in level[::4]:
                 e = lod.measured_error(fine[m.name.split("/")[1]].positions.astype(np.float64), m.positions[m.indices].astype(np.float64))
                 self.assertAlmostEqual(e, m.extras["geometricErrorMetres"], delta=.002, msg=m.name)
+
+
+class Fracture(unittest.TestCase):
+    def ball(self, step=.25, flat=.6):
+        """A ball cut by a plane, so there is a sharp edge to find."""
+        def field(p):
+            r = np.linalg.norm(p, axis=1); a = (2 - r, -p / (r[:, None] + 1e-6)); b_ = (flat - p[:, 1], np.broadcast_to(np.float32([0, -1, 0]), p.shape))
+            return fracture.lowest(a, b_)
+        return fracture.contour(lambda x, y, z: np.minimum(2 - np.sqrt(x * x + y * y + z * z), flat - y), field, (-2.6,) * 3, (2.6,) * 3, step, .6)
+
+    def test_contour_is_closed_and_finds_the_edge(self):
+        p, tri, _ = self.ball(); self.assertEqual(edge_use(tri), (0, 0, 0))
+        edge = np.hypot(p[:, 0], p[:, 2]) > 1.75; self.assertLess(np.abs(p[p[:, 1] > .5][:, 1] - .6).max(), .06)
+        rim = p[(np.abs(p[:, 1] - .6) < .04) & edge]; self.assertLess(np.abs(np.hypot(rim[:, 0], rim[:, 2]) - np.sqrt(4 - .36)).min(), .03)
+        self.assertAlmostEqual(signed_volume(p, tri), np.pi * (16 / 3 + 4 * .6 - .6 ** 3 / 3), delta=.35)
+
+    def test_decimation_keeps_the_solid(self):
+        p, tri, _ = self.ball(.125); q, t, used = fracture.decimate(p, tri, .02, 9)
+        self.assertLess(len(t), .2 * len(tri)); self.assertEqual(edge_use(t), (0, 0, 0)); self.assertEqual(len(used), len(q))
+        self.assertAlmostEqual(signed_volume(q, t) / signed_volume(p, tri), 1, delta=.03)
+        self.assertLess(fracture.farthest(p, q[t]), .12)
+
+    def test_sheets_that_touch_in_a_point_are_parted(self):
+        a = np.array([[0, 0, 0], [1, 0, 0], [0, 0, 1], [0, 1, 0]], float); t = np.array([[0, 1, 2], [0, 3, 1], [0, 2, 3], [1, 3, 2]])
+        p = np.concatenate([a, -a[1:]]); two = np.concatenate([t, np.where(t > 0, t + 3, 0)[:, ::-1]])
+        q, tri = fracture.part_fans(p, two); self.assertEqual(len(q), 8); self.assertEqual(edge_use(tri), (0, 0, 0))
+
+    def test_farthest_is_exact(self):
+        rng = np.random.default_rng(2); tri = rng.uniform(-20, 20, (80, 1, 3)) + rng.uniform(-5, 5, (80, 3, 3)); p = rng.uniform(-22, 22, (300, 3))
+        self.assertAlmostEqual(fracture.farthest(p, tri), lod.surface_distance(p, tri).max(), places=5)
+
+    def test_normals_split_at_edges_only(self):
+        p, tri, _ = self.ball(); src, n, t = fracture.shade(p, tri); np.testing.assert_allclose(p[src][t], p[tri])
+        top = np.abs(p[src][:, 1] - .6) < .01; self.assertGreater(len(src), len(p)); self.assertGreater((n[top][:, 1] > .99).sum(), 20)
 
 
 class Glb(unittest.TestCase):

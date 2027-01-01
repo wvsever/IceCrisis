@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { gtaoReviewPolicy } from '../src/rendering/gtao-review-policy';
+import { gtaoGameplayPolicy, gtaoReviewPolicy } from '../src/rendering/gtao-review-policy';
 
 test('AR-08 AO candidate is native, review-only and excludes isolated anatomy', () => {
   for (const q of ['low', 'medium', 'high'] as const) {
@@ -18,4 +18,11 @@ test('AR-08 AO candidate is native, review-only and excludes isolated anatomy', 
     expect(p.resolutionScale).toBe(1);
     expect(p.temporal).toBe(false);
   }
+});
+
+test('playable comparison is explicit and native, without anatomical capture changes', () => {
+  expect(gtaoGameplayPolicy(false, 'high', 'webgpu', false)).toBeNull();
+  expect(gtaoGameplayPolicy(true, 'high', 'webgl2', false)).toBeNull();
+  expect(gtaoGameplayPolicy(true, 'high', 'webgpu', true)).toBeNull();
+  expect(gtaoGameplayPolicy(true, 'medium', 'webgpu', false)).toEqual(gtaoReviewPolicy('medium', 'webgpu', false));
 });
