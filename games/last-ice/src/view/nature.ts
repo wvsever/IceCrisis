@@ -13,6 +13,7 @@ import { cook } from './nature-cook';
 import { Live } from './nature-live';
 import { Mirrors } from './nature-mirror';
 import { chance } from './nature-relief';
+import { ALONG, behind, dives, stretches } from './nature-front';
 import { FarFjord, type Fjord } from './nature-fjord';
 import { Horizon } from './nature-horizon';
 import { mist, Sky } from './nature-sky';
@@ -73,18 +74,20 @@ export class Nature {
 
     this.ice = iceMaterial(noise, { snow: 0, deep: 0x4f98b8, light: 0xcadde5, glow: 0.05, wet: 0.5, own: true, size: 0.4, dust: 0, clear: 1 }, photos);
     this.ground = iceMaterial(noise, first ? { deep: 0x2f7ba6, light: 0xc3d5df, tide: 1 } : { sea: true, deep: 0x5b8396, light: 0xc2d0d6 }, photos);
-    const feet: Spot[] = [], eaves: Spot[] = [], lips: Spot[] = [], ground = (g: ReturnType<typeof surface>) => { for (const q of g) stage.add(new Mesh(q, this.ground)); };
+    const feet: Spot[] = [], eaves: Spot[] = [], lips: Spot[] = [], laid = (g: ReturnType<typeof surface>) => { for (const q of g) stage.add(new Mesh(q, this.ground)); };
     const inWater = ([x, y, z]: V3) => level.water.some((w) => x > w.min[0] && x < w.max[0] && y < w.max[1] && z > w.min[2] && z < w.max[2]);
     if (first) {
-      ground(surface(level.mass, {
-        x: [-40, 60], y: [-6, 17], z: [-30, 84], fine: 0.34, calm: [6.4, 36], feet, eaves, lips, groove: flutes, drowned: inWater,
-        // The front of the glacier and the upper walls of the crater break away; around the cave mouth and the ledges they stay near.
-        deep: ([x, y, z]) => (z < -15 && z > -16.5 ? (Math.abs(x) > 12.5 ? 3.6 : y > (x > 2.5 && x < 10.5 ? 11.4 : 7) ? 2.8 : 0) : z > 36.5 && y > 4 ? 2.6 : 0),
+      // Around the shore stands the broken front; what it hides is left out.
+      const wall = (p: V3) => (behind(p) ? 'hidden' : `${Math.floor(p[0] / 28)},${Math.floor(p[2] / 28)}`), coast = ([x, , z]: V3) => (z < -11 && z > -18 && x > ALONG[0] && x < ALONG[1] ? 'hidden' : `${Math.floor(x / 28)}`), ground = (g: ReturnType<typeof surface>) => laid(g.filter((q) => q.name !== 'hidden'));
+      ground(stretches(stage.models.front)); ground(surface(level.mass, {
+        part: wall, x: [-40, 60], y: [-6, 17], z: [-30, 84], fine: 0.34, calm: [6.4, 36], feet, eaves, lips, groove: (p) => flutes(p) + dives(p), drowned: inWater,
+        // The upper walls of the crater break away.
+        deep: ([, y, z]) => (z > 36.5 && y > 4 ? 2.6 : 0),
       }));
       // The glacier goes on along the coast.
-      ground(surface(build([add(-300, -62, -8, 19, -12, 60), add(-300, -170, -8, 15, -60, -12), add(72, 320, -8, 20, -13, 60), add(200, 320, -8, 16, -70, -13)]), { x: [-120, 130], y: [-8, 22], z: [-60, 0], fine: 2.2, deep: () => 5, skyline: 14, drowned: ([, y]) => y < 0 }));
+      ground(surface(build([add(-300, -62, -8, 19, -12, 60), add(-300, -170, -8, 15, -60, -12), add(72, 320, -8, 20, -13, 60), add(200, 320, -8, 16, -70, -13)]), { part: coast, x: [-120, 130], y: [-8, 22], z: [-60, 0], fine: 2.2, deep: () => 5, skyline: 14, drowned: ([, y]) => y < 0 }));
     } else {
-      ground(surface(level.mass, { x: [-31, 31], y: [-8, 14], z: [-60, 86], fine: 0.5, wear: 0.3, lips, skyline: 9, feet, leave: RIDGES, deep: ([x, , z]) => (Math.abs(x) > 29.5 || z > 85.5 || z < -59.5 ? 3 : 0), drowned: ([, y, z]) => y < -0.3 && z > -37 && z < -24 }));
+      laid(surface(level.mass, { x: [-31, 31], y: [-8, 14], z: [-60, 86], fine: 0.5, wear: 0.3, lips, skyline: 9, feet, leave: RIDGES, deep: ([x, , z]) => (Math.abs(x) > 29.5 || z > 85.5 || z < -59.5 ? 3 : 0), drowned: ([, y, z]) => y < -0.3 && z > -37 && z < -24 }));
       this.pressed = iceMaterial(noise, { deep: 0x3d7389, light: 0xc9d8df, glow: 0.02, dust: 0.25, clear: 0.9 }, photos);
       for (const [n, b] of RIDGES.entries()) { const m = new Mesh(pile(b.max.map((v, a) => v - b.min[a]!) as V3, n * 3.7 + 1), this.pressed); m.position.set(...(b.min.map((v, a) => (v + b.max[a]!) / 2) as V3)); stage.add(m); }
       // Pack ice all the way to the horizon.
@@ -108,7 +111,7 @@ export class Nature {
     };
     const loose = iceMaterial(noise, { snow: 0.8, clear: 0.9, deep: 0x4f98b8, light: 0xcadde5, glow: 0.03, wet: 0.25, own: true, size: 0.35, dust: 0.15 }, pale), hanging = iceMaterial(noise, { snow: 0, deep: 0x8fbccd, light: 0xe0eef3, glow: 0.05, wet: 1, own: true, size: 0.3, dust: 0 }, pale);
     const snow = iceMaterial(noise, { snow: 4, clear: 0, dust: 0 }, pale); this.drift = new Drift(stage); if (!first) this.lull(); this.shine = first ? shafts(stage, noise, [[21, 1.5, 3], [24, 1.5, 7], [21.5, 1.5, 10], [43, 1.5, 2], [44.5, 1.5, 8], [42, 1.5, 12]], 7) : shafts(stage, noise, [[-8, -0.35, -30], [4, -0.35, -29], [14, -0.35, -31]], 5);
-    drips(stage, lips.filter((l) => first || (Math.abs(l.at[0]) < 29 && Math.abs(l.at[2] - 13) < 72)), hanging); crumbs(stage, first ? FLOORS : SEAS, snow, first ? 1.5 : 0.8);
+    drips(stage, lips.filter((l) => first ? l.at[2] > -14 || !behind([l.at[0], l.at[1], -16]) : (Math.abs(l.at[0]) < 29 && Math.abs(l.at[2] - 13) < 72)), hanging); crumbs(stage, first ? FLOORS : SEAS, snow, first ? 1.5 : 0.8);
     if (first) { falls(stage, FALLS, hanging); decorateGlacier(stage, loose); fringe(stage, eaves, hanging); rubble(stage, feet.filter(({ at: [x, , z] }) => Math.abs(x) > 4.2 || z < 4 || z > 12), loose, 0.1); beams(stage, noise, new Vector3(0, 17, 8), HALL_SUN, [[3.1, 0, 0], [1.6, 1.2, 0.8], [1, -1.6, -1], [0.7, 0.4, 1.9]], 20); }
     else { decorateSea(stage, loose, feet, this.pressed!); const near: V3[] = [], random = chance(8); for (let n = 0; n < 2600; n++) { const x = (random() - 0.5) * 58, z = random() < 0.5 ? -37.2 - random() ** 2 * 5 : -23.8 + random() ** 2 * 5; if (rough(x * 1.6, 9, z * 1.6) > 0.56) near.push([x, 0, z]); } flowers(stage, near, snow); }
   }
