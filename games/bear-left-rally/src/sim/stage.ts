@@ -42,8 +42,8 @@ function make(id: CourseId): Stage {
   const ice = (x: number, z: number) => {
     const { s, far } = road.locate(x, z);
     if (far < EDGE + 1) return swept(s) * (0.35 + 0.65 * smooth(0.28, 0.5, rolling(x * 0.13, z * 0.05, 31))) * (1 - smooth(LANE - 0.2, LANE + 1, far));
-    // Clear ice between the drifts, farther out.
-    return smooth(course.clear, course.clear + 0.08, rolling(x * 0.022, z * 0.014, 32)) * smooth(EDGE + 14, EDGE + 26, far);
+    // Clear ice between the drifts, farther out, and never on a shore.
+    return smooth(course.clear, course.clear + 0.08, rolling(x * 0.022, z * 0.014, 32)) * smooth(EDGE + 14, EDGE + 26, far) * (hills?.lake ? smooth(1.2, 0.3, hills.height(x, z)) : 1);
   };
   const ground = groundOf(land, CELL, (x, z) => {
     const { s, side, far } = road.locate(x, z), way = side < 0 ? -1 : 1, along = x * WIND.x + z * WIND.z, across = z * WIND.x - x * WIND.z;
@@ -61,7 +61,7 @@ function make(id: CourseId): Stage {
   };
   const start = 20, finish = length - 70, clock = finish - start;
   // The notes read the smooth height, or every lump would be a crest.
-  const notes = notesOf(road, { height: level, speed: 27 }), splits = [start + clock / 3, start + (clock * 2) / 3], places = { road, ground, notes, edge: EDGE, every: course.heaps, start, splits, finish };
+  const notes = notesOf(road, { height: level, speed: 27 }), splits = [start + clock / 3, start + (clock * 2) / 3], places = { road, ground, notes, edge: EDGE, every: course.heaps, stones: !!hills && !hills.lake, start, splits, finish };
   return { id, land, hills, name: course.name, about: course.about, medals: [course.medals[0] * 60, course.medals[1] * 60, course.medals[2] * 60], road, ground, notes, start, splits, finish, ice, surface, solid: solidOf(places, hills && ((near) => sceneryOf(places, land, hills, near))) };
 }
 const made = new Map<CourseId, Stage>();

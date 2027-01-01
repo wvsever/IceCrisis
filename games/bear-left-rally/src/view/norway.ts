@@ -1,10 +1,10 @@
-/** What stands on the hills of a Norwegian stage, drawn from the list of the rules: snowy spruces, red cabins with a flag, cairns with a red T, and rocks. All of it is made in code. */
+/** What stands on the hills of a Norwegian stage, drawn from the list of the rules: snowy spruces, red cabins with a flag, cairns with a red T, racks of drying cod, and rocks. All of it is made in code. */
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, InstancedMesh, LOD, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { float, vec3 } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { boulder, heap, rockSurface } from '../../../../arctic-engine/land/rocks.ts';
-import { CABIN } from '../sim/scenery.ts';
+import { CABIN, RACK } from '../sim/scenery.ts';
 import { ROCK, type Body, type Kind } from '../sim/solid.ts';
 import type { Stage } from '../sim/stage.ts';
 
@@ -74,6 +74,16 @@ function cabin() {
   for (const s of [-1, 1]) { window(s * (wide + 0.03), -1.75, true); window(s * (wide + 0.03), 1.75, true); window(0, s * (long + 0.03), false); }
   return { walls: mergeGeometries(parts)!, glass: mergeGeometries(glass.map((g) => g.toNonIndexed()))! };
 }
+/** A rack as they stand along the coast: poles in pairs, rails between them, and cod hung up by the tail, two and two. Its length lies along z. */
+function rack() {
+  const wood = 0x6d6156, { half, deep, high } = RACK, long = half - 0.2, foot = deep - 0.15, parts: BufferGeometry[] = [], lean = Math.atan2(foot, high), rail = (x: number, y: number) => parts.push(dyed(new CylinderGeometry(0.035, 0.035, long * 2 + 0.3, 6).rotateX(Math.PI / 2).translate(x, y, 0), wood));
+  for (let k = 0; k < 5; k++) for (const s of [-1, 1]) parts.push(dyed(new CylinderGeometry(0.045, 0.06, high + 0.9, 7).rotateZ(s * lean).translate(s * foot * 0.5 * 0.94, high / 2 - 0.1, -long + (k * long) / 2), wood));
+  rail(0, high - 0.1); for (const y of [1.45, 2.15, 2.8]) for (const s of [-1, 1]) {
+    const x = s * foot * (1 - y / high); rail(x, y);
+    for (let k = 0; k < 34; k++) { const n = k + y * 100 + s * 7, size = 0.5 + 0.18 * chance(n, 3); if (chance(n, 4) < 0.1) continue; parts.push(dyed(new ConeGeometry(0.075, size, 5).scale(0.55, 1, 1).rotateX((chance(n, 5) - 0.5) * 0.3).translate(x + s * 0.03, y - size / 2, -long + 0.2 + (k * (long * 2 - 0.4)) / 33), chance(n, 6) < 0.5 ? 0xa39377 : 0x857459)); }
+  }
+  return mergeGeometries(parts)!;
+}
 /** The flag of Norway, in its own measures: 22 by 16. */
 function flag() {
   const c = document.createElement('canvas'); c.width = 352; c.height = 256; const x = c.getContext('2d')!, u = 16, fill = (colour: string, ...r: readonly [number, number, number, number][]) => { x.fillStyle = colour; for (const [a, b, w, h] of r) x.fillRect(a * u, b * u, w * u, h * u); };
@@ -101,6 +111,8 @@ export function norway({ road, ground, solid }: Stage, wind: { readonly x: numbe
   // Cairns as hikers build them, with the red T of the marked trails on the side of the road.
   const pile = mergeGeometries(Array.from({ length: 15 }, (_, n) => { const row = n < 6 ? 0 : n < 11 ? 1 : n < 14 ? 2 : 3, in2 = [6, 5, 3, 1][row]!, a = ((n * 6.2832) / in2) + row, r = [0.4, 0.27, 0.14, 0][row]!, size = [0.34, 0.3, 0.27, 0.25][row]!; return boulder(n + 2).scale(size, size * 0.8, size).rotateY(n).translate(Math.cos(a) * r, 0.12 + row * 0.36, Math.sin(a) * r); }))!, red = new MeshStandardMaterial({ color: 0xc01f16, roughness: 0.7 }), sign = mergeGeometries([new BoxGeometry(0.34, 0.09, 0.02).translate(0, 0.14, 0), new BoxGeometry(0.1, 0.34, 0.02)])!.translate(0, 0.72, 0.5);
   for (const b of of('cairn')) { const p = road.pointAt(b.s), g = new Group(); g.add(still(new Mesh(pile, stone)), new Mesh(sign, red)); g.position.set(b.x, lowest(b, 0.5), b.z); g.rotation.y = Math.atan2(p.x - b.x, p.z - b.z); root.add(g); }
+
+  const racks = of('rack'); if (racks.length) { const shape = rack(); for (const b of racks) { const p = road.pointAt(b.s), m = still(new Mesh(shape, coloured)); m.position.set(b.x, lowest(b, 2), b.z); m.rotation.y = Math.atan2(p.tx, p.tz); root.add(m); } }
 
   // Cabins, each with its flag in the wind.
   const homes = of('cabin'); if (homes.length) {

@@ -22,3 +22,10 @@ test('refuses what does not exist at that commit', () => {
   assert.throws(() => resolveLandscape({ ...request, baseCommit: main }, main, world()), /not on main/);
   assert.throws(() => resolveLandscape(request, main, { ...world(), read: () => { throw Error('missing'); } }), /missing/);
 });
+
+test('office scene uses its own fixed cameras', () => {
+  const office = { sceneId: 'AF-LANDSCAPE-006', cameras: [{ id: 'office-overview' }], lighting: layout.lighting };
+  const ask = { ...request, parameters: { ...request.parameters, scene: office.sceneId, camera: 'office-overview' } };
+  assert.equal(resolveLandscape(ask, main, world(office)).resolved.sceneCommit, commit);
+  assert.throws(() => resolveLandscape({ ...ask, parameters: { ...ask.parameters, camera: 'fjord-overview' } }, main, world(office)), /no camera/);
+});

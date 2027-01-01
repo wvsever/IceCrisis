@@ -14,7 +14,7 @@ Seven Arctic 3D games for the browser, the shared parts they are made of, and th
 | [Arctic Engine](arctic-engine/README.md) | Shared TypeScript runtime modules used by all seven games; game-specific implementations remain where justified |
 | [3D Factory](3d-factory/README.md) | Makes characters and animals |
 | [Arctic Factory](arctic-factory/README.md) | Makes land, ice, buildings and scenes. Used in development builds |
-| [Remote Execution Factory](remote-factory/README.md) | Runs bounded DEV capture work through GitHub Actions: Frost, Arctic Factory landscapes and fixed views of the original five games; Bear Left Rally is not yet in the capture allowlist |
+| [Remote Execution Factory](remote-factory/README.md) | Runs bounded DEV capture work through GitHub Actions: Frost, Arctic Factory landscapes and fixed views of the original five games; Charge Rage has a pickup profile; Bear Left Rally is not yet in the capture allowlist |
 
 [How it fits together](docs/architecture/README.md) · [The refactoring programme](docs/programme/README.md) · [Rules for agents](AGENTS.md)
 

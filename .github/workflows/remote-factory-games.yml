@@ -12,14 +12,14 @@ on:
       part:
         description: Part of views.json
         type: choice
-        options: [arctic-leap, arctic-leap-light, ice-race-pack-ice, ice-race-harbour, ice-race-slalom, ice-race-passage, ice-race-fjell, last-bear-standing, arctic-rescue, last-ice-1, last-ice-2]
+        options: [arctic-leap, arctic-leap-light, ice-race-pack-ice, ice-race-harbour, ice-race-slalom, ice-race-passage, ice-race-fjell, last-bear-standing, arctic-rescue, last-ice-1, last-ice-2, charge-rage-pickup]
       ref_correlation:
         description: Filled in by the gateway (request ID and a random number); a label, no permission
         type: string
         default: ''
   # A change of this file is tried out on the pull request itself.
   pull_request:
-    paths: ['.github/workflows/remote-factory-games.yml']
+    paths: ['.github/workflows/remote-factory-games.yml', 'docs/programme/baselines/**', 'remote-factory/adapters/games-capture*', 'remote-factory/evidence/games.py', 'remote-factory/contracts/operations.json', 'remote-factory/contracts/request.schema.json']
 permissions:
   contents: read
 concurrency:
@@ -38,6 +38,12 @@ jobs:
     name: Build the game and draw its views
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ github.event_name == 'pull_request' && fromJSON('["last-bear-standing","charge-rage-pickup"]') || fromJSON('["dispatch"]') }}
+    env:
+      PART: ${{ inputs.part || matrix.part }}
     steps:
       - name: Check the inputs
         id: names
@@ -96,13 +102,13 @@ jobs:
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           folder="$(jq -er '.parts[env.PART].folder' docs/programme/baselines/views.json)"
           case "$folder" in
-            games/arctic-leap/game|games/ice-race|games/last-bear-standing|games/arctic-rescue|games/last-ice) ;;
+            games/arctic-leap/game|games/ice-race|games/last-bear-standing|games/arctic-rescue|games/last-ice|games/charge-rage) ;;
             *) exit 1 ;;
           esac
           printf 'folder=%s\n' "$folder" >> "$GITHUB_OUTPUT"
           # Only full catalogue capture uses baseline.mjs's Ice Race reader.
           reader=games/ice-race
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then reader="$folder"; fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$PART" == last-bear-standing ]]; then reader="$folder"; fi
           printf 'reader=%s\n' "$reader" >> "$GITHUB_OUTPUT"
           date +%s > "$RUNNER_TEMP/ref-preparation-start"
       - uses: actions/setup-node@v4
@@ -199,7 +205,7 @@ jobs:
         run: |
           set -euo pipefail
           start=$SECONDS
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$PART" == last-bear-standing ]]; then
             # A routine 3D smoke does not need the entire photographic capture
             # font catalogue. Test the actual pinned browser on this runner
             # instead of downloading every optional Playwright host package.
@@ -233,7 +239,7 @@ jobs:
       # Routine PRs prove the fresh build starts and renders one real full-size
       # WebGPU frame. Full catalogue capture remains unchanged for REF dispatches.
       - name: Draw and check PR smoke (one view)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && env.PART == 'last-bear-standing'
         working-directory: games/last-bear-standing
         run: |
           set -euo pipefail
@@ -252,7 +258,7 @@ jobs:
           echo "PR smoke: one full-size verified WebGPU view; not a complete REF capture." >> "$GITHUB_STEP_SUMMARY"
           jq -r '.pictures[0].phases | to_entries[] | "\(.key): \(.value)"' "$out/record.json" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Draw and check
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || env.PART == 'charge-rage-pickup'
         run: xvfb-run -a -s '-screen 0 1920x1080x24' node docs/programme/baselines/baseline.mjs take "$RUNNER_TEMP/views" "$PART"
       - name: Save bounded verified build
         continue-on-error: true
@@ -264,7 +270,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ github.event_name == 'pull_request' && format('pr-smoke-{0}', github.run_id) || steps.names.outputs.artifact }}
+          name: ${{ github.event_name == 'pull_request' && format('pr-smoke-{0}-{1}', github.run_id, env.PART) || steps.names.outputs.artifact }}
           path: |
             ${{ runner.temp }}/views/${{ env.PART }}/*.png
             ${{ runner.temp }}/views/${{ env.PART }}/*.json

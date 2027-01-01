@@ -23,5 +23,19 @@ test('the registry and the workflow offer the parts that exist', () => {
   const read = path => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
   const parts = Object.keys(JSON.parse(read('docs/programme/baselines/views.json')).parts);
   assert.deepEqual(JSON.parse(read('remote-factory/contracts/operations.json')).operations['games.capture'].parameters.part, parts);
+  const schema = JSON.parse(read('remote-factory/contracts/request.schema.json'));
+  assert.deepEqual(schema.oneOf.find(b => b.properties.operation.const === 'games.capture').properties.parameters.properties.part.enum, parts);
   assert.ok(read('.github/workflows/remote-factory-games.yml').includes(`options: [${parts.join(', ')}]`));
+});
+
+test('pickup capture is restricted to four fixed camera views', () => {
+  const read = path => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
+  const part = JSON.parse(read('docs/programme/baselines/views.json')).parts['charge-rage-pickup'];
+  assert.equal(part.folder, 'games/charge-rage');
+  assert.equal(part.pictures, 4);
+  assert.deepEqual(part.names, ['truck.png', 'side.png', 'rear.png', 'rear-above.png']);
+  assert.ok(part.run.includes('--backend=webgpu'));
+  assert.ok(part.run.includes('--only=truck,side,rear,rear-above'));
+  const script = read('games/charge-rage/e2e/check.mjs');
+  for (const name of part.names) assert.ok(script.includes(`  ${name.replace('.png', '')}: () =>`) || script.includes(`  '${name.replace('.png', '')}': () =>`));
 });

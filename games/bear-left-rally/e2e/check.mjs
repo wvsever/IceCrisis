@@ -21,6 +21,7 @@ const VIEWS = {
   tail: () => { rally.put(1400, 24); rally.drive(90); rally.look(-4.4, -2.2, 0.9); },
   tracks: () => { rally.put(1960, 15); rally.drive(90); rally.look(-9, 3.4, 2.4); },
   cabin: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'cabin'); rally.put(b ? b.s - 34 : 600, 8); rally.drive(20); },
+  rack: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'rack'); rally.put(b ? b.s - 15 : 600, 8); rally.drive(20); },
   ship: () => { rally.put(1500, 24); rally.drive(60); },
   bend: () => { rally.put(3100, 20); rally.drive(130); },
   // Heaps of ice behind a bend, a car that runs over the signs into one, and one that lies on its roof.

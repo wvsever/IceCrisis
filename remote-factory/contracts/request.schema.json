@@ -120,7 +120,7 @@
               "const": "DEV"
             },
             "scene": {
-              "const": "AF-LANDSCAPE-001"
+              "enum": ["AF-LANDSCAPE-001", "AF-LANDSCAPE-006"]
             },
             "camera": {
               "enum": [
@@ -131,7 +131,14 @@
                 "fjord-crevasse",
                 "fjord-coast",
                 "fjord-ridge",
-                "fjord-seam"
+                "fjord-seam",
+                "office-overview",
+                "office-front",
+                "office-gable",
+                "office-terrace",
+                "office-street",
+                "office-chargers",
+                "office-yard"
               ]
             },
             "lighting": {
@@ -180,7 +187,8 @@
                 "last-bear-standing",
                 "arctic-rescue",
                 "last-ice-1",
-                "last-ice-2"
+                "last-ice-2",
+                "charge-rage-pickup"
               ]
             },
             "backend": {
