@@ -338,6 +338,26 @@
         "hud"
       ],
       "maxTextureEdge": 4096
+    },
+    {
+      "id": "arctic-pickup",
+      "category": "vehicles",
+      "kind": "model",
+      "required": false,
+      "rig": false,
+      "clips": [],
+      "minDimensions": [
+        1.5,
+        1.2,
+        4
+      ],
+      "maxDimensions": [
+        2.6,
+        2.8,
+        6.5
+      ],
+      "maxTriangles": 40000,
+      "collision": false
     }
   ]
 }

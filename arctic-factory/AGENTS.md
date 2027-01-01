@@ -6,6 +6,10 @@ Read the root [AGENTS.md](../AGENTS.md), [factory plan](docs/arctic-factory.md),
 
 Follow the [root development-first policy](../AGENTS.md#development-first-policy--proportionate-controls). Routine DEV asset generation, Blender inspection, screenshots, runtime integration and experimentation are preauthorized within existing free resources. Do not require production leases, formal independent acceptance or individual owner approval for DEV. Reviewers may share the owner account; preserve actual provenance and distinguish technical evidence from approval. Missing visual evidence limits claims, not permission to continue an isolated experiment. Preserve release guards and TST/PRD boundaries.
 
+## CPU-only production requirement
+
+Follow the [CPU-first improvement programme](docs/cpu-cloud-improvement.md). All required offline generation, materials, optimization, validation and photographic reference rendering must run locally on CPU-only Linux in Claude Code Cloud. Use Blender Cycles CPU as the path-traced reference renderer; CPU-backed software WebGPU is explicitly allowed for production compute, baking, previews and verification. Reuse existing software WebGPU captures; hardware GPU acceleration and REF browser capture remain optional, not dependencies of local production. Prefer measured reuse of compatible open-source tools, bound resources and preserve provenance. Do not equate offline CPU renders with actual WebGPU game evidence. The orchestrator decides agent allocation and extends existing workstream ownership.
+
 ## Scope and coordination
 
 - Pin latest main; inspect open issues, PR heads, changed paths and dependency contracts. Own a scoped workstream and one asset ID/revision per asset PR. Labels, comments and agent sessions are not exclusive leases. Coordinate shared interfaces before editing; no personal replacement authority or ledger.

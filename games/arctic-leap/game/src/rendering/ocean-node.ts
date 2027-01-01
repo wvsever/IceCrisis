@@ -135,8 +135,8 @@ export class NodeOcean {
   constructor(course: Course, private readonly quality: Quality, geometry: BufferGeometry, light: LightProfile = DAYLIGHT, compute?: NativeCompute,
     /** Northern lights in a direction, for the water to mirror. */
     northern: ((direction: Node<'vec3'>) => Node<'vec3'>) | null = null) {
-    this.interactive = compute ? new WaterCompute(compute, course) : null;
     this.spectral = compute ? createTslSpectralBands(compute, 'ocean-spectral', course.seed >>> 0, SEA_STATES.rough) : null;
+    this.interactive = compute ? new WaterCompute(compute, course, this.spectral ?? undefined) : null;
     this.floes = course.floes.map(() => new Vector4());
     this.mirror = quality.mirror ? new RenderTarget(1, 1, {
       type: HalfFloatType, samples: quality.mirror === 1 ? 4 : 0, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, resolveDepthBuffer: false,
@@ -369,6 +369,8 @@ export class NodeOcean {
 
   /** Explicit visual weather event, on the same presentation clock as update. */
   setSpectralWind(wind: OceanWind, seconds: number, duration = 4) {
+    // Consume queued ticks under the old weather before retargeting the spectrum.
+    this.interactive?.prepare();
     this.spectral?.setWind(wind, seconds, duration);
   }
 

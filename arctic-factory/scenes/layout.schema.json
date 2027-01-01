@@ -75,6 +75,11 @@
       "description": "Buildings, platforms, ships and small scenery. The front or bow faces -Z at yaw 0.",
       "type": "object", "additionalProperties": false, "required": ["lodPolicy", "maxGroundRangeMetres", "placements"],
       "properties": {
+        "gameGround": {
+          "description": "A level floor that a game lays there itself, such as snow on sea ice: middle x and z, size along x and z, height y. Parts may stand on it, and it may close the channel.",
+          "type": "object", "additionalProperties": false, "required": ["x", "z", "width", "depth", "y"],
+          "properties": {"x": {"type": "number"}, "z": {"type": "number"}, "width": {"type": "number", "exclusiveMinimum": 0}, "depth": {"type": "number", "exclusiveMinimum": 0}, "y": {"type": "number", "minimum": 0}}
+        },
         "lodPolicy": {"$ref": "#/$defs/slug"},
         "maxGroundRangeMetres": {"description": "Refuse a part on ground that rises more than this under it; its foundation would show a gap.", "type": "number", "exclusiveMinimum": 0},
         "placements": {
@@ -87,6 +92,7 @@
               "y": {"description": "Metres above the sea; ground: the highest ground under the part; beside: the level of the part named by beside.", "anyOf": [{"type": "number"}, {"enum": ["ground", "beside"]}]},
               "lift": {"description": "Metres above that level.", "type": "number"},
               "beside": {"$ref": "#/$defs/slug"},
+              "lodPolicy": {"description": "Another policy than that of the other structures, for plants of many small leaves.", "$ref": "#/$defs/slug"},
               "fill": {"description": "Ground part of AF-PROP-001 laid under this one, for rough or sloping rock.", "$ref": "#/$defs/slug"},
               "yawDegrees": {"type": "number", "minimum": 0, "exclusiveMaximum": 360}
             }

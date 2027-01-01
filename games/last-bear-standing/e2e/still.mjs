@@ -7,7 +7,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
 import { examine, sha256, revision } from '../../../arctic-engine/e2e/pictures.ts';
-import { launch, open } from '../../../arctic-engine/e2e/on-foot.mjs';
+import { demand, launch, open, seen as observe } from '../../../arctic-engine/e2e/on-foot.mjs';
 
 const words = process.argv.slice(2), option = (name, usual) => words.find((w) => w.startsWith(`--${name}=`))?.slice(name.length + 3) ?? usual;
 const gpu = words.includes('--gpu'), folder = resolve(words.find((w) => !w.startsWith('--')) ?? 'test-results/still'), [width, height] = option('size', '1280x720').split('x').map(Number), backend = option('backend', 'webgpu'), lens = option('lens', '58');
@@ -15,6 +15,8 @@ const cases = option('only', 'start,sunward,close,jump,swim,crack,storm,above,lo
 const PARTS = 'nothing,mirror,shore,sea,sky,shadows,land,bergs,drift,fur,bears,ice,snow,tracks,pixels,picture,contact,glare'; if (words.some((w) => w.startsWith('--parts'))) cases.splice(0, Infinity, ...cases.flatMap((id) => [id, ...option('parts', PARTS).split(',').map((part) => `${id}&without=${part}`), `${id}&again`]));
 const reuse = words.includes('--reuse-browser') || process.env.LBS_REUSE_BROWSER === '1';
 const measured = Number(option('frames', 3)) > 20;
+const smokeOnDemand = words.includes('--smoke-on-demand');
+if (smokeOnDemand && (gpu || backend !== 'webgpu' || cases.length !== 1 || cases[0] !== 'start' || Number(option('frames', 3)) !== 2 || words.some(w => w.startsWith('--parts')))) throw Error('On-demand smoke requires one start view, software WebGPU and two frames');
 if (reuse && measured) throw Error('Browser reuse is for capture orchestration, not independent frame-speed measurements');
 const lanes = measured ? 1 : Math.min(2, cases.length);
 const requested = [...cases], timings = [], sessionStart = performance.now(), cpuStart = process.cpuUsage();
@@ -51,16 +53,23 @@ try {
           contexts++;
           timing.contextMs = performance.now() - at;
           at = performance.now();
-          const { page, problems } = await open(browser, `${url}e2e/still.html?case=${id}&backend=${backend}&frames=${option('frames', 3)}&lens=${lens}`, { size: { width, height }, context });
+          const { page, problems } = await open(browser, `${url}e2e/still.html?case=${id}&backend=${backend}&frames=${option('frames', 3)}&lens=${lens}${smokeOnDemand ? '&smokeOnDemand=1' : ''}`, { size: { width, height }, context });
           const seen = await page.waitForFunction(() => window.still, null, { timeout: 240_000 }).then((h) => h.jsonValue()); if (seen.failure) throw new Error(seen.failure);
           timing.readyMs = performance.now() - at;
+          if (smokeOnDemand) {
+            const actual = await observe(page);
+            demand(actual, { backend: 'webgpu' });
+            if (actual.presented < 2 || actual.errors.length) throw Error(`WebGPU smoke witness: ${JSON.stringify(actual)}`);
+            if (seen.phases?.compilation !== 'on-demand') throw Error('Missing on-demand smoke phase record');
+            seen.witness = actual;
+          }
           at = performance.now();
           const file = join(folder, `${id.replace(/&(without=)?/, '-')}.png`); const data = await page.screenshot({ path: file, timeout: 120_000 });
           timing.screenshotMs = performance.now() - at;
           at = performance.now();
           // Without one of its parts a picture may well be empty.
           if (!id.includes('&without')) problems.push(...await examine(page, data, seen.backend, { width, height, backend })); if (problems.length) failed++;
-          pictures.push({ id, sha256: sha256(data), ...seen, problems }); console.log(problems.length ? 'FAIL' : 'ok  ', id, JSON.stringify({ tick: seen.tick, calls: seen.calls, triangles: seen.triangles, ms: seen.ms }), problems.slice(0, 3).join('\\n'));
+          pictures.push({ id, sha256: sha256(data), ...seen, problems }); console.log(problems.length ? 'FAIL' : 'ok  ', id, JSON.stringify({ tick: seen.tick, calls: seen.calls, triangles: seen.triangles, ms: seen.ms, phases: seen.phases }), problems.slice(0, 3).join('\\n'));
           timing.verifyMs = performance.now() - at;
           timing.success = !problems.length;
         } catch (e) { failed++; console.log('FAIL', id, String(e).slice(0, 900)); }

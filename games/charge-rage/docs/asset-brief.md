@@ -1,5 +1,7 @@
 # Arctic Factory asset brief
 
+Made on 1 January 2027, for development: AF-LANDMARK-001, AF-LANDSCAPE-006 and, in the 3D Factory, `arctic-pickup`. Added by the owner: the garage in the cellar with a drive that turns, an open cab with a bear at the wheel, and a cooking place on the terrace.
+
 ## Reference inputs
 
 See [reference notes](../references/aguilonius-hq/README.md) and [manifest](../references/aguilonius-hq/manifest.json). Twelve user-supplied Google Street View screenshots depict several views of the HQ, parking and EV chargers; acquisition dates visible include July 2024 and April 2026. Preserve originals byte-for-byte outside public Git. Rights to redistribution or derived imagery are not established; use rights-cleared original photographs or other permitted sources for production modeling and textures. Do not publish or bake Street View imagery.

@@ -9,6 +9,8 @@ import { floeDistanceNode } from './floe-distance-node';
 import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { valueNoise2D } from '../../../../../arctic-engine/tsl/value-noise.ts';
 import { PUSHES, WaterEvents, type WaterPush } from './water-events';
+import type { TslSpectralBands } from '../../../../../arctic-engine/water/ocean-tsl-fft.ts';
+import { spectralFoamRateNode } from '../../../../../arctic-engine/water/spectral-breaking.ts';
 
 type Float = Node<'float'>;
 type Vec2 = Node<'vec2'>;
@@ -49,7 +51,7 @@ export class WaterCompute {
   private started = false;
   private steps = 0;
 
-  constructor(compute: NativeCompute, private readonly course: Course) {
+  constructor(compute: NativeCompute, private readonly course: Course, private readonly spectral?: TslSpectralBands) {
     this.events = new WaterEvents(course);
     this.floes = course.floes.map(() => new Vector4());
     this.earlier = course.floes.map(() => new Vector4());
@@ -75,6 +77,13 @@ export class WaterCompute {
     // Water that is thrown up breaks and takes air in, here more and there less. Dense foam bursts sooner than its last threads.
     const rough = valueNoise2D(p.mul(3.1).add(time.mul(vec2(0.9, -0.7)))).toVar(), room = foam.oneMinus().max(0).toVar();
     const white = speed.abs().sub(rough.mul(1.4).add(0.5)).max(0).mul(3.5 * DT).mul(room).add(lap.mul(speed.abs().sub(0.05).max(0)).mul(0.9 * DT)).sub(foam.mul(foam).mul(0.8 * DT)).toVar();
+    // The short FFT field was prepared at this fixed simulation tick. Add
+    // whitecap propensity to the existing transported/decaying foam channel,
+    // never to height, velocity or authoritative state.
+    if (this.spectral) If(coast.x.greaterThan(0.01), () => {
+      const field = this.spectral!.sampleBreaking(p).toVar();
+      white.addAssign(spectralFoamRateNode(field, coast.z, coast.x, room).mul(DT));
+    });
     Loop(int(count), ({ i }) => {
       const spot = pushed.element(i) as unknown as Node<'vec4'>, off = p.sub(spot.xy).toVar(), q = off.dot(off).div(spot.z.mul(spot.z)).mul(rough.mul(0.9).add(0.55)).toVar();
       If(q.lessThan(1), () => {
@@ -115,6 +124,7 @@ export class WaterCompute {
     this.water.centre(x, z);
     this.middle.value.set(x, z);
     this.time.value = time;
+    this.spectral?.prepareBreaking(time);
     floes.forEach((f, i) => { const at = this.floes[i]!, was = this.earlier[i]!; if (this.started) was.copy(at); at.set(...f); if (!this.started) was.copy(at); });
     this.count.value = pushes.length;
     pushes.forEach((p, i) => { this.pushed[i]!.set(p.x, p.z, p.radius, p.push); this.foamed[i]!.set(p.foam, 0, 0, 0); });

@@ -62,14 +62,22 @@ class BuiltAsset:
                 raise ContractError(f"{self.directory}: {field} is {self.meta.get(field)!a}, expected {expected!a}")
         self.roles = {f"{self.stem}.json": "metadata"}
         nodes: dict[int, dict[str, dict[str, Any]]] = {}
-        self.glb: dict[int, str] = {}
+        self.glb: dict[int, dict[str, str]] = {}
         for item in self.meta["files"]:
             name = paths.check_relative_path(item["path"]).removeprefix(f"{asset_id}/")
             data = (self.directory / name).read_bytes()
             if len(data) != item["bytes"] or hashlib.sha256(data).hexdigest() != item["sha256"]:
                 raise ContractError(f"{self.directory / name}: differs from {self.stem}.json; the build is incomplete or mixed")
-            self.glb[item["lod"]], self.roles[name] = name, "runtime-glb"
-            nodes[item["lod"]] = read_nodes(self.directory / name)
+            level = item["lod"]
+            if name in self.roles:
+                raise ContractError(f"{self.directory}: duplicate GLB file {name}")
+            self.roles[name] = "runtime-glb"
+            found = read_nodes(self.directory / name)
+            level_nodes = nodes.setdefault(level, {})
+            if level_nodes.keys() & found.keys():
+                raise ContractError(f"{self.directory}: duplicate GLB nodes in LOD{level}")
+            level_nodes.update(found)
+            self.glb.setdefault(level, {}).update({node: name for node in found})
         snow = self.meta.get("snowMap")  # one field for the whole ground, so snow does not depend on the level
         for record, role in ((snow, "mask"), (snow["ground"], "heightfield")) if snow else ():
             name = paths.check_relative_path(record["path"]).removeprefix(f"{asset_id}/")
@@ -96,7 +104,7 @@ class BuiltAsset:
                 # Intended range: from where this level's error is one pixel (1080 lines, 50 degrees) to where the next one's is.
                 stop = max(start + 1, round(errors[level + 1] * scale)) if level + 1 < len(errors) else None
                 lods.append({
-                    "level": level, "node": name, "file": self.glb[level], "vertexCount": node["vertexCount"],
+                    "level": level, "node": name, "file": self.glb[level][name], "vertexCount": node["vertexCount"],
                     "triangleCount": node["triangleCount"], "geometricErrorMetres": error, "bounds": node["bounds"],
                     "viewDistanceMetres": {"min": start, "max": stop},
                 })

@@ -1,0 +1,484 @@
+"""A head office in the far north with its car park: the paved yard, the building, chargers in three states, fence, gate, lamp and ploughed snow.
+
+The office is an artistic reading of a real one, drawn from written proportions and never from measurements, and it bears no name, number or sign.
+Its long front faces -Z to the car park, the white gable stands over the end at +X, and the street with the entrance lies at +Z.
+The car park level is Y = 0. Plants are in landmark_green.py.
+"""
+import numpy as np
+from .houses_snow import FLOWN, SNOW, cut, drifts, noise, pillow, smooth
+from .kit import Part
+from .landmark_green import beech, hedge, spruce, spruce_small
+
+BRICK, WHITE, FRAME = (.235, .24, .255), (.90, .905, .90), (.74, .75, .745)      # painted brick, cladding, window frames
+JOINT, ROOF, STEEL, GREY = (.30, .31, .32), (.20, .205, .215), (.70, .72, .73), (.44, .465, .49)
+DARK, DAY, WARM, BLIND = (.050, .056, .064), (.075, .10, .13), (.50, .34, .20), (.60, .565, .50)
+HALF, BACK, TERRACE, GABLE = 9.0, 8.0, 4.6, 10.0        # brick: half its length and depth, and its top; the white floor reaches out to GABLE
+NEAR, FAR, EAVE, RIDGE, HANG = -1.0, 8.2, 7.5, 9.9, 3.7   # the white floor: from NEAR to FAR along z, its heights, and how low its gable hangs
+MID = (NEAR + FAR) / 2
+RUN = (FAR - NEAR) / 2
+LOW = -1.4                                              # how deep everything stands in the ground
+
+
+def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=True):
+    """Aluminium window in the frame of a wall (u to the right, y up, +z outwards) over a hole of the same size. `blind`: panes covered by a shutter."""
+    u0, u1, v0, v1 = u - w / 2, u + w / 2, y, y + h; z = -deep
+    behind = WARM if lit else DAY
+    if k.detail == 2:
+        k.panel((u0, v0, .004), (u1, v0, .004), (u0, v1, .004), "glass", behind, lit); return
+    for a, b, c in (((u0, v0, 0), (u0, v0, z), (u0, v1, 0)), ((u1, v0, z), (u1, v0, 0), (u1, v1, z)), ((u0, v1, z), (u1, v1, z), (u0, v1, 0)), ((u0, v0, 0), (u1, v0, 0), (u0, v0, z))):
+        k.panel(a, b, c, "moulded", FRAME, .1)
+    k.panel((u0, v0, z), (u1, v0, z), (u0, v1, z), "glass", behind, lit)
+    if k.detail:
+        return
+    f = .055; box = lambda a, b, c, d, out: k.box(((a + c) / 2, (b + d) / 2, z + out / 2), (c - a, d - b, out), "moulded", FRAME, .1, skip="-z")
+    box(u0, v0, u1, v0 + f, .05); box(u0, v1 - f, u1, v1, .05); box(u0, v0 + f, u0 + f, v1 - f, .05); box(u1 - f, v0 + f, u1, v1 - f, .05)
+    for i in range(1, panes):
+        c = u0 + w * i / panes; box(c - .035, v0 + f, c + .035, v1 - f, .045)
+    for i in range(panes):
+        if blind >> i & 1:
+            a = u0 + w * i / panes; k.box((a + w / panes / 2, (v0 + v1) / 2, z + .035), (w / panes - .06, h - .1, .05), "moulded", BLIND, .25, skip="-z")
+    if sill:
+        k.box((u, v0 - .035, .05), (w + .16, .07, .24), "concrete", (.72, .72, .70), .2); pillow(k, (u, v0, .07), (w + .05, .15), k.rand(key + "s", .04, .09), key)
+
+
+def _strips(k, lines, z=.003, wide=.016, tint=JOINT):
+    """Joints between cladding panels: thin dark lines from (u0, v0) to (u1, v1), upright or level."""
+    for u0, v0, u1, v1 in lines:
+        a, b = (wide / 2, 0) if u0 == u1 else (0, wide / 2); k.panel((u0 - a, v0 - b, z), (u1 + a, v0 - b, z), (u0 - a, v1 + b, z), "moulded", tint, .1)
+
+
+def _gable(k):
+    """The blank white end: panels of very different sizes, as if they were dealt out."""
+    w, low = 2 * RUN, HANG; roof = lambda u: EAVE + (RIDGE - EAVE) * (1 - abs(u) / RUN); U = lambda q: (q - .5) * w; V = lambda q: low + q * (RIDGE - low)
+    k.poly([(-RUN, low, 0), (RUN, low, 0), (RUN, EAVE, 0), (0, RIDGE, 0), (-RUN, EAVE, 0)], "moulded", WHITE, .12)
+    if k.detail == 2:
+        return
+    up = [(.173, 0, None), (.35, 0, None), (.525, .239, None), (.785, 0, .239), (.955, .239, .474), (.695, .474, None), (.865, .71, None)]
+    level = [(0, .173, .287), (.173, .35, .606), (.35, 1, .239), (.35, .525, .839), (.525, 1, .474), (.695, 1, .71)]
+    _strips(k, [(U(q), V(a), U(q), roof(U(q)) if b is None else V(b)) for q, a, b in up] + [(U(a), V(q), U(b), V(q)) for a, b, q in level])
+
+
+def _solar(k):
+    """Modules in rows over both slopes, dark frames between them, and the roof edge round them."""
+    slope = np.hypot(RUN, RIDGE - EAVE); pitch = np.degrees(np.arctan2(RIDGE - EAVE, RUN)); x0, x1 = -HALF - .12, GABLE + .1
+    for way in (1, -1):
+        # A frame that lies in the slope: x along the ridge, z down the slope, y out of it.
+        with k.at(((x0 + x1) / 2, RIDGE, MID), yaw=0 if way > 0 else 180), k.at(pitch=pitch):
+            long = x1 - x0; lower = slope + .22
+            k.box((0, -.02, lower / 2), (long, .16, lower), "painted-steel", ROOF, .1)
+            if k.detail < 2:
+                k.box((0, .02, lower + .05), (long, .14, .12), "painted-steel", DARK, .1)       # gutter
+            n, rows = 17, 3; w, h = (long - .5) / n, 1.68
+            if k.detail:
+                with k.using(snow=.25):
+                    k.panel((-long / 2 + .25, .075, .12 + rows * h), (long / 2 - .25, .075, .12 + rows * h), (-long / 2 + .25, .075, .12), "solar", (1, 1, 1), .1)
+            else:
+                with k.using(snow=.22):
+                    for r in range(rows):
+                        for i in range(n):
+                            c = (-long / 2 + .25 + w * (i + .5), .095, .12 + h * (r + .5)); tone = k.rand(f"cell{way}{r}{i}", .85, 1.15)
+                            k.box(c, (w - .02, .035, h - .02), "solar", (tone, tone, tone), .1, skip="-y")
+            # What is left of the snow: it has slid off the glass and hangs on along the eaves and over the ridge.
+            m = ((84, 26), (26, 9), (9, 4))[k.detail]; X, Z = np.meshgrid(np.linspace(-long / 2, long / 2, m[0]), np.linspace(lower + .1, 0, m[1]))
+            big, mid = noise(k, f"roof{way}", X / 3.3 + 50, Z / 2.6 + 50), noise(k, f"roofs{way}", X / .8 + 50, Z / .7 + 50)
+            line = .50 + .32 * (big - .5) * 2; much = np.maximum(smooth(line - .08, line + .14, Z / lower), smooth(.13 + .1 * mid, .03, Z / lower)) * (.10 + .15 * big + .07 * mid)
+            edge = np.minimum(np.minimum(X + long / 2, long / 2 - X), np.minimum(Z + 9, lower + .1 - Z)); much = much * np.sqrt(np.clip(edge / .25, 0, 1)) - .03
+            base = np.stack([X, 0 * X + .07, Z], -1); cut(k, base + np.stack([0 * X, much + .03, 0 * X], -1), base, much)
+            k.icicles((-long / 2, .0, lower + .1), (long / 2, .0, lower + .1), .55, f"ice{way}", .12, .5)
+    k.cylinder((x0, RIDGE + .03, MID), (x1, RIDGE + .03, MID), .09, "painted-steel", ROOF, .1, (8, 5, 3)[k.detail])
+
+
+def _arch(k, u, y, r, tall, key):
+    """Round-headed window in a wall without a hole: frame, glass and glazing bars stand a little in front."""
+    n = (18, 8, 4)[k.detail]; t = np.linspace(0, np.pi, n + 1); head = lambda q, z: [(u + q * np.cos(a), y + tall + q * np.sin(a), z) for a in t]
+    k.poly([(u - r, y, .02), (u + r, y, .02), *head(r, .02)], "glass", WARM, .35)
+    if k.detail == 2:
+        return
+    ring = lambda q, z: np.array([(u + q, y, z), *head(q, z), (u - q, y, z)])
+    k.grid(np.stack([ring(r + .11, 0), ring(r + .11, .07), ring(r - .02, .07), ring(r - .02, .02)])[::-1], "moulded", FRAME, .1)
+    if k.detail == 0:
+        k.box((u, y + (tall + r) / 2, .04), (.05, tall + r, .04), "moulded", FRAME, .1); k.box((u, y + tall, .04), (2 * r, .05, .04), "moulded", FRAME, .1)
+        k.box((u, y - .05, .07), (2 * r + .4, .1, .2), "concrete", (.7, .7, .68), .2); pillow(k, (u, y, .09), (2 * r + .2, .14), .07, key)
+
+
+def _stairs(k, x, z, top, wide=1.15):
+    """Open steel flight that runs down from the terrace towards -X."""
+    n = 24; rise, run = top / n, .245
+    for s in (-wide / 2, wide / 2):
+        k.beam((x, top - .2, z + s), (x - n * run, -.25, z + s), .06, .26, "painted-steel", GREY, .25)
+    for i in range(0, n, (1, 3, 8)[k.detail]):
+        c = (x - run * (i + .5), top - rise * (i + 1), z); k.box(c, (run + .03, .045, wide), "metal", STEEL, .3)
+        if k.detail == 0:
+            pillow(k, (c[0], c[1] + .022, z + k.rand(i, -.2, .2)), (run * .9, wide * k.rand((i, "w"), .45, .8)), k.rand((i, "h"), .03, .09), f"step{i}")
+    if k.detail < 2:
+        for s in (-wide / 2, wide / 2):
+            for b in range((5, 2)[k.detail]):
+                h = 1.05 * (b + 1) / (5, 2)[k.detail]; k.pipe([(x, top + h, z + s), (x - n * run, h, z + s)], .019, "metal", STEEL, .2, (6, 3)[k.detail], caps=False)
+            for i in range(0, n + 1, (6, 12)[k.detail]):
+                k.pipe([(x - run * i, top - rise * i - .1, z + s), (x - run * i, top - rise * i + 1.05, z + s)], .024, "metal", STEEL, .2, (6, 3)[k.detail], caps=False)
+
+
+FLOOR, HEAD, CELLAR = -1.65, .72, -3.0                     # the cellar: its floor at the garage, the top of its door, and how deep the walls of the office go
+LANE = dict(z=-5.95, half=1.95, x=13.2, r=4.95, end=-11.0)   # the drive: its middle and half its width at the door, where it starts to turn, how wide, and where it meets the yard
+BAY = (HALF, -4.0, 12.6, -.5)                                 # what is dug out under the canopy, as x0, z0, x1, z1
+TURN = LANE["x"] - HALF; LONG = TURN + LANE["r"] * np.pi / 2
+
+
+def lane(s, w=0.0):
+    """Places (x, z) on the drive: `s` metres from the door and `w` metres to its outer side. Straight out, then a quarter turn to the yard."""
+    s, w = np.broadcast_arrays(np.asarray(s, float), w); a = np.clip((s - TURN) / LANE["r"], 0, np.pi / 2); r = LANE["r"] + w
+    return np.where(s < TURN, HALF + s, LANE["x"] + r * np.sin(a)), np.where(s < TURN, LANE["z"] + w, LANE["z"] - LANE["r"] + r * np.cos(a)) - np.maximum(s - LONG, 0)
+
+
+def lane_height(s):
+    """Level at the door, then up to the yard."""
+    return FLOOR * (1 - smooth(3.4, LONG, s))
+
+
+def dug(x, z):
+    """How far a place lies outside all that is dug out for the garage; below zero in it."""
+    cz = LANE["z"] - LANE["r"]; straight = np.maximum(np.abs(z - LANE["z"]) - LANE["half"], np.maximum(HALF - x, x - LANE["x"])); bend = np.maximum(np.abs(np.hypot(x - LANE["x"], z - cz) - LANE["r"]) - LANE["half"], np.maximum(LANE["x"] - x, LANE["end"] - z))
+    return np.minimum(np.minimum(straight, bend), np.maximum(np.maximum(BAY[0] - x, x - BAY[2]), np.maximum(BAY[1] - z, z - BAY[3])))
+
+
+def _garage(k):
+    """The garage lies in the cellar: a ribbed door at the foot of a sunken drive, low dark walls, and a flat canopy beside it."""
+    d = k.detail; wall, top = (.10, .105, .115), .10; u0, u1 = 4.25, 7.55
+    with k.at((HALF, 0, 0), yaw=90):                                     # u is -z
+        k.panel((u0, FLOOR, .03), (u1, FLOOR, .03), (u0, HEAD, .03), "painted-steel", (.66, .68, .69), .1)
+        if d < 2:
+            for i in range(1, (11, 4)[d]):
+                k.box(((u0 + u1) / 2, FLOOR + (HEAD - FLOOR) * i / (11, 4)[d], .035), (u1 - u0, .022, .02), "painted-steel", (.40, .42, .44), .2, skip="-z")
+            k.box(((u0 + u1) / 2, HEAD + .05, .05), (u1 - u0 + .2, .1, .1), "moulded", DARK, .1)
+    x0, z1, x1, z2 = BAY; half = LANE["half"]; s = np.concatenate([np.linspace(0, TURN, (6, 3, 2)[d]), np.linspace(TURN, LONG, (30, 10, 5)[d])[1:], [LONG + .3]])
+    strip = lambda lo, hi, y, n=2: np.stack([np.stack([*lane(s, w), 0 * s + y], -1)[:, [0, 2, 1]] for w in np.linspace(hi, lo, n)])
+    k.grid(strip(-half, half, lane_height(s) + .012), "concrete", (.95, .95, .93), .35, crease=80)
+    k.panel((x0, FLOOR + .012, z2), (x1, FLOOR + .012, z2), (x0, FLOOR + .012, z1), "concrete", (.95, .95, .93), .35)
+    def curb(s, w, way):                                          # a low wall along the drive, under snow
+        line = lambda o, y: np.stack([lane(s, w + o)[0], 0 * s + y, lane(s, w + o)[1]], -1)
+        k.grid(np.stack([line(o, y) for o, y in ((.24 * max(way, 0), CELLAR), (.24 * max(way, 0), top), (.24 * min(way, 0), top), (.24 * min(way, 0), CELLAR))]), "moulded", wall, .2)
+        k.panel(line(.24, CELLAR)[-1], line(0, CELLAR)[-1], line(.24, top)[-1], "moulded", wall, .2) if way > 0 else k.panel(line(0, CELLAR)[-1], line(-.24, CELLAR)[-1], line(0, top)[-1], "moulded", wall, .2)
+        if d < 2:
+            o = np.linspace(-.02, .26, (7, 4)[d]) * way; h = (np.clip(1 - ((np.linspace(-1, 1, len(o)))) ** 2, 0, 1) ** .5)[:, None] * np.clip(np.minimum(s - s[0], s[-1] - s) / .15, 0, 1) * .11 * (.7 + .6 * noise(k, f"curb{way}", s / .5 + 50, 0 * s + 50)); order = slice(None, None, -way)
+            g = np.stack([line(v, top) for v in o]); g[..., 1] += h - .004; k.grid(g[order], SNOW, FLOWN, .1, crease=180)
+    fine = np.linspace(0, LONG, (44, 14, 7)[d]); curb(fine, -half, -1); curb(fine[fine > x1 - x0 - .2], half, 1)
+    for c, size in (((x1 + .12, 0, (z1 + z2) / 2), (.24, 0, z2 - z1)), (((x0 + x1) / 2, 0, z2 + .12), (x1 - x0 + .24, 0, .24))):
+        k.box((c[0], (top + CELLAR) / 2, c[2]), (size[0], top - CELLAR, size[2]), "moulded", wall, .2)
+    # The canopy covers the corner beside the door.
+    k.box(((x0 + x1) / 2 + .1, HEAD + .19, (z1 + z2) / 2 + .12), (x1 - x0 + .3, .16, z2 - z1 + .35), "concrete", (.62, .63, .64), .25); pillow(k, ((x0 + x1) / 2 + .1, HEAD + .27, (z1 + z2) / 2 + .12), (x1 - x0 + .2, z2 - z1 + .25), .26, "canopy")
+    if d == 0:
+        k.icicles((x0, HEAD + .1, z1 - .05), (x1 + .2, HEAD + .1, z1 - .05), .4, "gar"); k.box((x1 - .05, (HEAD + FLOOR) / 2, z1 + .1), (.1, HEAD - FLOOR, .1), "painted-steel", DARK, .2)
+    if d < 2:                                                     # two wheel tracks in the snow that has blown in
+        S, W = np.meshgrid(np.linspace(.1, LONG, (74, 18)[d]), np.linspace(half, -half, (24, 7)[d])); X, Z = lane(S, W); base = np.interp(S, s, lane_height(s) + .012); t = np.abs(np.abs(W) - .85)
+        lie = .05 + .09 * noise(k, "ramp", X / 1.3 + 50, Z / 1.1 + 50) + .12 * smooth(1.2, 1.9, np.abs(W)) - .16 * smooth(.42, .12, t) - .12 * smooth(3.6, 0, S) - .05 * smooth(LONG - 1.5, LONG, S)
+        cut(k, np.stack([X, base + lie + .004, Z], -1), np.stack([X, base, Z], -1), lie)
+
+
+def office(k):
+    """Two storeys: dark brick below with a terrace on top, and a white house under solar modules that juts out over it."""
+    d = k.detail
+    side = {"F": ((0, 0, -BACK), 180), "B": ((0, 0, BACK), 0), "R": ((HALF, 0, 0), 90), "L": ((-HALF, 0, 0), -90)}     # u is -x, x, -z and z
+    hole = lambda half, u, y, w, h: (half + u - w / 2, y - CELLAR, half + u + w / 2, y + h - CELLAR)
+    def brick(name, half, windows=()):
+        # Only the nearest level has real holes; farther away the panes lie on the wall.
+        holes = [hole(half, *x[:4]) for x in windows] if d < 2 else []
+        k.panel((-half, CELLAR, 0), (half, CELLAR, 0), (-half, TERRACE, 0), "brick", BRICK, .2, holes)
+    front = [(-6.7, 2.3, 1.75, 1.35), (-2.9, 2.3, 1.75, 1.35), (.9, 2.3, 1.75, 1.35), (4.7, 2.3, 1.75, 1.35)]; cellar = [(u, .2, 2.05, .56) for u in (-2.9, .9, 4.7)]
+    with k.at(*side["F"]):
+        brick("F", HALF, front + cellar)
+        for i, (u, y, w, h) in enumerate(front):
+            _window(k, u, y, w, h, 2, .3 if i == 1 else 0, 1 if i % 2 else 2, f"f{i}")
+        for i, (u, y, w, h) in enumerate(cellar):
+            _window(k, u, y, w, h, 2, .3 if i == 1 else 0, 0, f"c{i}")
+        if d < 2:
+            k.box((0, 1.02, .012), (2 * HALF, .05, .03), "moulded", DARK, .2, skip="-z")           # where the plastered foot ends
+    with k.at(*side["R"]):
+        slit = (1.1, 2.15, 1.9, .55); brick("R", BACK, [slit]); _window(k, *slit, 1, .3, 0, "slit")
+        if d < 2:
+            for u, top in ((-7.1, 3.6), (-4.0, 3.6), (7.8, 4.4)):                                        # rain pipes
+                k.pipe([(u, CELLAR, .09), (u, top, .09)], .055, "moulded", DARK, .2, (8, 4)[d])
+            for u, top in ((-3.55, 1.25), (-3.2, 2.45), (-2.85, 2.45), (-2.5, 1.3)):                # air pipes of the cellar
+                k.cylinder((u, CELLAR, .28), (u, top, .28), .145, "painted-steel", GREY, .2, (14, 6)[d]); pillow(k, (u, top, .28), (.25, .25), .12, f"air{u}")
+    _garage(k)
+    with k.at(*side["B"]):
+        brick("B", HALF)
+        for i, u in enumerate((3.3, 6.9)):
+            _arch(k, u, 1.0, .8, .95, f"arch{i}")
+    with k.at(*side["L"]):
+        brick("L", BACK, [(3.0, 2.3, 1.6, 1.3)]); _window(k, 3.0, 2.3, 1.6, 1.3, 2, 0, 1, "left")
+
+    # ---- terrace ----
+    k.panel((-HALF, TERRACE, NEAR), (HALF, TERRACE, NEAR), (-HALF, TERRACE, -BACK), "concrete", (.7, .7, .7), .2)
+    for c, s in (((0, TERRACE + .06, -BACK), (2 * HALF + .16, .16, .24)), ((HALF, TERRACE + .06, (NEAR - BACK) / 2), (.24, .16, NEAR + BACK)), ((-HALF, TERRACE + .06, (NEAR - BACK) / 2), (.24, .16, NEAR + BACK))):
+        k.box(c, s, "painted-steel", (.60, .63, .66), .1)
+    if d < 2:
+        path = [(HALF, TERRACE + .14, NEAR - .1), (HALF, TERRACE + .14, -BACK), (-HALF, TERRACE + .14, -BACK)]
+        k.rail(path, 1.1, 1.75, "metal", STEEL, .15, 6, .02)
+        X, Z = np.meshgrid(np.linspace(-HALF + .1, HALF - .1, (60, 14)[d]), np.linspace(NEAR, -BACK + .1, (22, 5)[d]))
+        lie = .10 + .30 * noise(k, "ter", X / 2.6 + 50, Z / 2.1 + 50) + .05 * noise(k, "ter2", X / .5 + 50, Z / .5 + 50) + .35 * smooth(NEAR - 1.6, NEAR, Z)
+        dug_out = np.hypot(np.maximum(np.maximum(-6.0 - X, X - 3.1), 0), np.maximum(np.maximum(-7.2 - Z, Z + 2.6), 0)); lie = .025 + .01 * noise(k, "swept", X / .4 + 50, Z / .4 + 50) + (lie + .22 * np.exp(-((dug_out - .75) / .35) ** 2)) * smooth(.05, .7, dug_out)      # shovelled where somebody cooks, with what came off it round the edge
+        k.grid(np.stack([X, TERRACE + lie, Z], -1), SNOW, FLOWN, .1, crease=80)
+        k.icicles((-HALF, TERRACE - .02, -BACK - .12), (HALF, TERRACE - .02, -BACK - .12), .42, "eave", .12, .55)
+        x, z = TABLE
+        for i in range(5):                                               # a work table of planks, in use
+            k.box((x, TERRACE + .75, z - .4 + .2 * i), (2.2, .06, .192), "timber", (.50, .38, .27), .4, along="x")
+        for i in (-.95, .95):
+            k.box((x + i, TERRACE + .68, z), (.06, .08, .86), "timber", (.42, .32, .23), .5, along="z")
+            for j in (-.4, .4):
+                k.box((x + i, TERRACE + .36, z + j), (.07, .72, .07), "timber", (.42, .32, .23), .5, along="y")
+        x, z = CRATES
+        for layer in range(2):                                           # two crates; the upper one is open and holds ice
+            low = TERRACE + .02 + .38 * layer; k.box((x, low + .02, z), (.78, .03, .58), "timber", (.55, .44, .32), .4, along="x")
+            for i in range(3):
+                for s in (-1, 1):
+                    k.box((x, low + .07 + .115 * i, z + s * .29), (.80, .10, .018), "timber", (.60, .47, .33), .4, along="x"); k.box((x + s * .39, low + .07 + .115 * i, z), (.018, .10, .56), "timber", (.60, .47, .33), .4, along="z")
+        k.bank([(x - .3, TERRACE + .60, z), (x + .3, TERRACE + .60, z)], .5, .10, "ice")
+    _stairs(k, -HALF, -BACK + .75, TERRACE)
+    with k.at((EGG[0], TERRACE, EGG[1])):
+        kamado(k)
+
+    # ---- the white floor ----
+    wide = GABLE + HALF; centre = (GABLE - HALF) / 2
+    with k.at((centre, 0, NEAR), yaw=180):                          # u is centre - x
+        y = TERRACE + .22; doors = [(-6.9, y, 2.5, 2.25, 2), (6.6, y, 2.6, 2.25, 2)]; small = [(x, y + 1.15, .5, .85, 1) for x in (-2.6, -.9, .8)]
+        k.panel((-wide / 2, HANG, 0), (wide / 2, HANG, 0), (-wide / 2, EAVE + .1, 0), "moulded", WHITE, .12, [(wide / 2 + u - w / 2, v - HANG, wide / 2 + u + w / 2, v + h - HANG) for u, v, w, h, _ in doors + small] if d < 2 else [])
+        for i, (u, v, w, h, n) in enumerate(doors + small):
+            _window(k, u, v, w, h, n, (.25, 0, .3, 0, 0)[i], 0, f"t{i}", sill=i > 1)
+        if d < 2:
+            _strips(k, [(u, TERRACE, u, EAVE) for u in (-8.3, -5.4, -3.5, -1.7, .2, 2.2, 4.3, 8.3)]); k.pipe([(-8.55, TERRACE, .07), (-8.55, EAVE, .07)], .05, "moulded", DARK, .1, (8, 4)[d])
+    with k.at((centre, 0, FAR)):                                   # u is x - centre
+        bands = [(4.7, 5.0, 5.6, 1.35, 4, 0), (-4.6, 5.0, 5.2, 1.35, 4, .3)]
+        k.panel((-wide / 2, TERRACE, 0), (wide / 2, TERRACE, 0), (-wide / 2, EAVE + .1, 0), "moulded", WHITE, .12, [(wide / 2 + u - w / 2, v - TERRACE, wide / 2 + u + w / 2, v + h - TERRACE) for u, v, w, h, *_ in bands] if d < 2 else [])
+        for i, (u, v, w, h, n, lit) in enumerate(bands):
+            _window(k, u, v, w, h, n, lit, 0, f"b{i}")
+        if d < 2:
+            _strips(k, [(u, TERRACE, u, EAVE) for u in (-8.2, -1.3, .9, 8.3)])
+        k.panel((HALF - centre, HANG, 0), (wide / 2, HANG, 0), (HALF - centre, TERRACE, 0), "moulded", WHITE, .12)
+    k.panel((-HALF, TERRACE, BACK), (HALF, TERRACE, BACK), (-HALF, TERRACE, FAR), "moulded", WHITE, .1)
+    with k.at((GABLE, 0, MID), yaw=90):
+        _gable(k)
+    k.panel((HALF, HANG, NEAR), (GABLE, HANG, NEAR), (HALF, HANG, FAR), "moulded", WHITE, .1)      # the underside that juts out
+    k.panel((HALF, HANG, FAR), (HALF, HANG, NEAR), (HALF, TERRACE, FAR), "moulded", WHITE, .1)
+    with k.at((-HALF, 0, MID), yaw=-90):
+        k.poly([(-RUN, TERRACE, 0), (RUN, TERRACE, 0), (RUN, EAVE, 0), (0, RIDGE, 0), (-RUN, EAVE, 0)], "moulded", WHITE, .12)
+    _solar(k)
+
+    # ---- entrance block on the street side ----
+    x0, x1, z0, z1, top, black = -11.0, 1.0, BACK, 13.0, 4.1, (.085, .09, .10)
+    with k.at(((x0 + x1) / 2, 0, z1)):
+        k.panel((x0 / 2 - x1 / 2, CELLAR, 0), (x1 / 2 - x0 / 2, CELLAR, 0), (x0 / 2 - x1 / 2, top, 0), "moulded", black, .1, [(7.6, .1 - CELLAR, 11.4, 2.5 - CELLAR)] if d < 2 else []); _window(k, 3.5, .1, 3.8, 2.4, 3, .6, 0, "hall", .35, False)
+    with k.at((x1, 0, (z0 + z1) / 2), yaw=90):
+        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1, [(.5, .1 - CELLAR, 4.3, 2.5 - CELLAR)] if d < 2 else []); _window(k, -.1, .1, 3.8, 2.4, 4, .8, 0, "door", .35, False)
+    with k.at((x0, 0, (z0 + z1) / 2), yaw=-90):
+        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1)
+    k.panel((x0, CELLAR, z0), (-HALF, CELLAR, z0), (x0, top, z0), "moulded", black, .1); k.panel((-HALF, CELLAR, z0), (x0, CELLAR, z0), (-HALF, top, z0), "moulded", black, .1)
+    k.panel((x0, top, z1), (x1, top, z1), (x0, top, z0), "roofing", (.6, .6, .6), .2); k.box(((x0 + x1) / 2, top + .05, z1), (x1 - x0 + .1, .14, .14), "painted-steel", DARK, .1); k.box((x1, top + .05, (z0 + z1) / 2), (.14, .14, z1 - z0), "painted-steel", DARK, .1)
+    pillow(k, ((x0 + x1) / 2, top, (z0 + z1) / 2 + .1), (x1 - x0 - .2, z1 - z0 - .3), .42, "hallroof")
+    drifts(k, [(-HALF, -BACK, HALF, BACK), (x0, z0, x1, z1)], (.5, .86), .62, 1.5, [([(x1 + .2, 10.4), (x1 + 5, 10.4)], 1.5), ([(-7.4, -BACK - .7), (4.6, -BACK - .7)], .75)], holes=lambda x, z: dug(x, z) - .3)
+
+
+# ---- the chargers --------------------------------------------------------------------------------------------------------
+POST, CAP, H = (.085, .092, .10), (.36, .38, .40), 1.42
+
+
+def _ring(k, lit, y, size=.15):
+    """A rounded square of light round a small dark screen, in the plane z = 0 and facing -Z."""
+    n = (20, 12, 8)[k.detail]; t = np.arange(n) * 2 * np.pi / n + np.pi / n; form = np.stack([np.sign(np.cos(t)) * np.abs(np.cos(t)) ** .55, np.sign(np.sin(t)) * np.abs(np.sin(t)) ** .55], 1)
+    at = lambda q, z: np.concatenate([form * q * size / 2 + (0, y), np.full((n, 1), z)], 1)
+    k.grid(np.stack([at(1.0, -.012), at(.80, -.012)]), "glass" if lit else "moulded", (.95, .83, .52) if lit else (.20, .21, .22), lit or .2, close=True, both=True)
+    if k.detail < 2:
+        k.poly(at(.80, -.008)[::-1], "moulded", (.02, .022, .026), .1)
+
+
+def _post(k, lit=.9, cap=True, top=H, key="c", foot=True, cable=True, snow=1.0):
+    d = k.detail
+    if foot:
+        k.box((0, -.53, 0), (.55, 1.14, .5), "concrete", (.72, .71, .69), .3)
+    k.box((0, top / 2 + .02, 0), (.20, top - .04, .15), "moulded", POST, .12)
+    k.box((0, top - .25, -.02), (.25, .50, .20), "moulded", POST, .15)
+    with k.at((0, 0, -.121)):
+        _ring(k, lit, top - .17)
+    if cap:
+        with k.at((0, top + .045, .02), pitch=9):
+            k.box((0, 0, 0), (.36, .045, .34), "moulded", CAP, .15); pillow(k, (0, .022, 0), (.33, .31), .10 * snow, key)
+    if d < 2:
+        k.box((-.14, top - .52, 0), (.08, .16, .10), "moulded", (.05, .05, .055), .2)                 # the holster of the plug
+        if cable:
+            s = np.linspace(0, 1, (26, 8)[d]); loop = lambda r, x, low: [(x + .03 * np.sin(a * 9 + low), top - .45 - low * np.sin(np.pi * a) ** .75, -.01 + r * np.cos(np.pi * a)) for a in s]
+            k.pipe(loop(.16, -.17, .72), .013, "moulded", (.025, .025, .028), .2, (7, 3)[d], caps=False); k.pipe(loop(.11, -.20, .52), .013, "moulded", (.025, .025, .028), .2, (7, 3)[d], caps=False)
+    if d == 0:
+        k.box((.045, .9, -.079), (.05, .09, .008), "moulded", (.78, .80, .80), .1, skip="+z")       # a plate without words
+
+
+TABLE, CRATES = (1.6, -4.6), (-5.0, -5.85)                    # on the terrace: where food is prepared, and where the fish is
+EGG = (-2.2, -6.55)                                          # where the cooker stands on the terrace, and it is in use
+
+
+def kamado(k):
+    """An egg of green glazed clay to cook on, open and lit: bowl, lid on its hinge at -X, grate with fish, glowing coals and two wooden shelves.
+
+    An unbranded design. Whoever cooks stands at +Z.
+    """
+    d = k.detail; green, steel, n = (.085, .52, .17), (.30, .31, .32), (28, 14, 8)[d]; rim = .88
+    k.lathe([(0, .40), (.15, .40), (.26, .46), (.335, .58), (.365, .72), (.366, rim), (.30, rim), (.285, .70)], "moulded", green, .05, n, crease=50)
+    k.cylinder((0, .66, 0), (0, .715, 0), .29, "glass", (1, .30, .05), 1, n)                                                      # coals
+    for a in (.55, 2.6, 4.2):
+        x, z = .43 * np.cos(a), .43 * np.sin(a); k.pipe([(x, .0, z), (x * .98, .44, z * .98), (x * .80, .58, z * .80)], .016, "painted-steel", steel, .2, (6, 4, 3)[d])
+    k.lathe([(.375, .80), (.382, .80), (.382, .85), (.375, .85)], "metal", (.6, .6, .6), .2, n); k.lathe([(.30, .30), (.44, .30), (.44, .325), (.30, .325), (.30, .30)], "painted-steel", steel, .2, n)
+    with k.at((-.385, rim + .01, 0), roll=62):                           # the lid stands open
+        lid = [(.366, 0), (.368, .08), (.35, .20), (.30, .32), (.21, .41), (.10, .455), (.06, .46)]; at = (.385, 0, 0)
+        k.lathe([*lid, (.06, .52), (0, .52)], "moulded", green, .05, n, at, crease=50); k.lathe([(r * .88, h * .93 + .001) for r, h in lid][::-1], "moulded", (.05, .045, .04), .4, n, at); k.lathe([(.32, 0), (.366, 0)][::-1], "moulded", (.12, .2, .13), .1, n, at)
+        k.lathe([(.374, .03), (.382, .03), (.382, .08), (.374, .08)], "metal", (.6, .6, .6), .2, n, at); k.cylinder((.385, .50, 0), (.385, .58, 0), .075, "painted-steel", DARK, .2, n)
+        if d < 2:
+            k.pipe([(.72, .06, -.11), (.83, .07, -.11), (.83, .07, .11), (.72, .06, .11)], .019, "timber", (.55, .40, .26), .2, 6)
+    for z in (-.16, .16):
+        k.pipe([(-.37, rim - .06, z), (-.43, rim + .01, z), (-.37, rim + .08, z)], .012, "painted-steel", DARK, .2, 4)
+    if d < 2:
+        for i in range((17, 7)[d]):
+            x = -.27 + .54 * i / (16, 6)[d]; half = (.29 ** 2 - x * x) ** .5; k.pipe([(x, rim - .03, -half), (x, rim - .03, half)], .006, "metal", (.5, .5, .5), .5, (5, 3)[d], caps=False)
+        for x, turn in ((-.10, 12), (.06, -6), (.19, 9)):                 # three fish, one of them a little too long
+            with k.at((x, rim + .0, 0), yaw=turn):
+                k.lathe([(0, -.19), (.022, -.16), (.040, -.06), (.042, .02), (.026, .12), (.010, .165), (.030, .215), (0, .217)], "moulded", (.86, .40, .25), .2, (10, 6)[d], axis=(0, 0, 1))
+    for s in (-1, 1):
+        k.box((s * .60, rim - .10, 0), (.40, .03, .46), "timber", (.62, .46, .30), .25, along="z"); k.pipe([(s * .37, rim - .24, 0), (s * .62, rim - .12, 0)], .012, "painted-steel", steel, .2, 4)
+    if d == 0:
+        k.cylinder((.66, rim - .085, .10), (.66, rim + .10, .10), .032, "moulded", (.55, .08, .05), .1, 12); k.cylinder((.66, rim + .10, .10), (.66, rim + .15, .10), .014, "moulded", DARK, .1, 8)      # a bottle of sauce
+        k.box((.54, rim - .075, -.08), (.16, .018, .24), "timber", (.45, .30, .18), .3)
+
+
+def charger(k):
+    """A slim dark post with a slanted cap, a ring of light and a looped cable."""
+    _post(k); k.bank([(-.5, 0, .32), (.5, 0, .30)], .5, .16, "foot")
+
+
+def charger_hit(k):
+    """Struck: it leans, the cap sits askew and the light is out."""
+    k.box((0, -.53, 0), (.55, 1.14, .5), "concrete", (.72, .71, .69), .3)
+    with k.at((.02, 0, 0), yaw=8, roll=-15, pitch=7):
+        _post(k, 0, False, key="h", foot=False, snow=.3)
+        with k.at((.07, H + .05, .03), yaw=24, roll=-14, pitch=10):
+            k.box((0, 0, 0), (.36, .045, .34), "moulded", CAP, .5)
+    k.bank([(-.5, 0, .34), (.45, 0, .30)], .5, .12, "foot")
+    if k.detail == 0:
+        for i in range(9):
+            a = k.rand((i, "a"), 0, 6.28); r = k.rand((i, "r"), .25, .8); k.box((r * np.cos(a), .03, r * np.sin(a)), (.05, .02, .03), "moulded", (.08, .08, .09), .2)
+
+
+def charger_broken(k):
+    """Off its foot: a stump with torn edges, the post flat on the snow and its parts round it."""
+    d = k.detail; k.box((0, -.53, 0), (.55, 1.14, .5), "concrete", (.72, .71, .69), .3)
+    n = 4; torn = [[(x, .02, z) for x, z in ((-.1, -.075), (.1, -.075), (.1, .075), (-.1, .075))], [(x * 1.05, .16 + .1 * k.rand((i, "t")), z * 1.1) for i, (x, z) in enumerate(((-.1, -.075), (.1, -.075), (.1, .075), (-.1, .075)))]]
+    k.grid([r[::-1] for r in torn], "moulded", POST, .6, close=True, both=True)
+    with k.at((.55, .10, .28), yaw=24), k.at(roll=-88):
+        _post(k, 0, False, H - .1, "b", False, False)
+    if d < 2:
+        t = np.linspace(0, 1, (30, 9)[d]); k.pipe([(.2 + 1.1 * a + .22 * np.sin(a * 11), .035, -.35 + .32 * np.cos(a * 8)) for a in t], .014, "moulded", (.025, .025, .028), .2, (7, 3)[d])
+        with k.at((-.75, .05, -.45), yaw=35, roll=6):
+            k.box((0, 0, 0), (.36, .045, .34), "moulded", CAP, .5)
+        for i in range((26, 6)[d]):
+            a, r, s = k.rand((i, "a"), 0, 6.28), k.rand((i, "r"), .2, 1.3), k.rand((i, "s"), .03, .1)
+            with k.at((r * np.cos(a), .02, r * np.sin(a)), yaw=k.rand((i, "y"), 0, 360), roll=k.rand((i, "l"), -20, 20)):
+                k.box((0, 0, 0), (s, .016, s * .6), "moulded", k.choice((i, "c"), (POST, (.03, .03, .035), (.5, .48, .4))), .3)
+        k.bank([(-.5, 0, .34), (.45, 0, .30)], .5, .1, "foot")
+
+
+# ---- round the car park --------------------------------------------------------------------------------------------------
+def _bars(k, length, h=1.62, first=.06):
+    """Upright bars with spear tips between two rails, from x = 0 to `length`."""
+    d = k.detail
+    for y in (.16, h - .24):
+        k.box((length / 2, y, 0), (length, .05, .04), "painted-steel", GREY, .25)
+    step = (.135, .27, .54)[d]; n = int(round(length / step))
+    for i in range(n):
+        x = first + (length - first * 2) * i / max(1, n - 1); wide = (.022, .03, .05)[d]; k.box((x, h / 2 + .02, 0), (wide, h - .10, wide), "painted-steel", GREY, .25, skip="-y" if d == 0 else "-y+y")
+        if d == 0:
+            k.lathe([(.011, -.07), (.022, -.06), (.022, -.045), (.012, -.03), (.030, .01), (0, .16)], "painted-steel", GREY, .25, 7, (x, h, 0))
+    if d == 0:
+        for i in range(int(length / .55)):                          # what the wind has left on the upper rail
+            if k.rand((i, "on")) < .7:
+                pillow(k, (.3 + i * .55, h - .215, 0), (k.rand((i, "w"), .25, .5), .05), k.rand((i, "t"), .03, .08), f"rail{i}")
+
+
+def _pillar(k, x, h=1.78, half=.06):
+    k.box((x, (h + LOW) / 2, 0), (2 * half, h - LOW, 2 * half), "painted-steel", GREY, .25)
+    if k.detail < 2:
+        s = (14, 6)[k.detail]; r = half * 1.15; a = np.linspace(-.35, 1, (8, 4)[k.detail]) * np.pi / 2
+        k.lathe([(half * .8, 0), *[(r * np.cos(q) if q < 1.57 else 0, r * .9 + r * np.sin(q)) for q in a]], "painted-steel", GREY, .2, s, (x, h, 0)); pillow(k, (x, h + r * 1.75, 0), (.11, .11), .07, f"ball{x}")
+
+
+def fence(k):
+    """Four metres of steel fence with one post, at x = 0."""
+    _pillar(k, 0); _bars(k, 4.0); k.bank([(0, 0, .25), (2, 0, .18), (4, 0, .25)], 1.1, .34, "foot", taper=False)
+
+
+def gate(k):
+    """A sliding gate of six metres, shut, between two posts."""
+    for x in (0, 6.2):
+        _pillar(k, x, 1.95, .09)
+    with k.at((.1, 0, 0)):
+        k.box((3, .09, 0), (6, .15, .09), "painted-steel", GREY, .3); _bars(k, 6.0, 1.7)
+    k.bank([(-.2, 0, .5), (6.4, 0, .55)], .9, .14, "gate")
+
+
+def yard_lamp(k):
+    """A slim post with a flat lamp on top that reaches to -Z."""
+    d = k.detail; h = 4.4; k.box((0, (h + LOW) / 2, 0), (.1, h - LOW, .1), "painted-steel", (.33, .36, .39), .15)
+    k.box((0, h + .03, -.28), (.24, .07, .78), "painted-steel", (.33, .36, .39), .15); k.panel((-.1, h - .009, -.62), (.1, h - .009, -.62), (-.1, h - .009, -.2), "glass", (1, .86, .62), 1)
+    if d < 2:
+        pillow(k, (0, h + .065, -.28), (.2, .74), .11, "lamp"); k.bank([(-.45, 0, .1), (.45, 0, .05)], .8, .2, "foot")
+
+
+def snow_bank(k):
+    """Six metres of what the plough has pushed aside: a broken ridge with blocks in it."""
+    d = k.detail; m = ((44, 17), (13, 6), (6, 4))[d]; X, Z = np.meshgrid(np.linspace(-3.25, 3.25, m[0]), np.linspace(1.5, -1.5, m[1]))
+    a, b, c = noise(k, "a", X / 1.5 + 50, Z / .9 + 50), noise(k, "b", X / .45 + 50, Z / .4 + 50), noise(k, "c", X / .17 + 50, Z / .17 + 50); q = np.clip(1 - (Z / (1.15 + .3 * a)) ** 2, -1.2, 1)
+    h = (.55 + .55 * a) * np.sign(q) * np.abs(q) ** .8 + (.30 * (b - .5) + .11 * (c - .5)) * np.clip(q + .4, 0, 1) - .05
+    h = np.where(h > 0, h * smooth(3.25, 2.5 - .5 * a, np.abs(X)), h) - .25 * smooth(3.0, 3.25, np.abs(X))      # its ends run out
+    h[[0, -1]] = np.minimum(h[[0, -1]], -.95)                            # both sides go on down, for uneven ground
+    k.grid(np.stack([X, np.maximum(h, -1.1), Z], -1), SNOW, FLOWN, .15, crease=50)
+    for i in range((34, 7, 0)[d]):
+        x, z, s = k.rand((i, "x"), -3, 3), k.rand((i, "z"), -1.2, 1.2), k.rand((i, "s"), .09, .30); j = (np.abs(Z[:, 0] - z).argmin(), np.abs(X[0] - x).argmin())
+        with k.at((x, max(0, h[j]) + s * .10, z), k.rand((i, "y"), 0, 360), k.rand((i, "p"), -35, 35), k.rand((i, "r"), -35, 35)):
+            k.box((0, 0, 0), (s * k.rand((i, "a"), .8, 1.5), s * k.rand((i, "b"), .4, .9), s), SNOW, FLOWN, .2)
+
+
+def parking(k):
+    """The paved yard, 62 by 44 metres with its middle at the origin and its top at 0, on a low apron of snow that carries everything round it.
+
+    It is scenery of its own: a game may lay its own snow on it. The gate is at +X, the office stands beyond +Z.
+    """
+    d = k.detail; x1, z0, z1, pale, grey = 31.0, -25.0, 19.0, (1.75, 1.74, 1.68), (1.0, 1.01, 1.03)
+    with k.using(snow=0):
+        flat = lambda a, b, c, e, y, tint, kind="concrete": k.panel((a, y, e), (c, y, e), (a, y, b), kind, tint, .35)
+        flat(-x1, z0, x1, z1, 0, pale); flat(-x1, -9.5, x1, -1.5, .006, grey)                       # the drive from the gate runs along it
+        if d < 2:
+            for x in range(-27, 28, (3, 9)[d]):
+                for a, b in ((-15.2, -10), (-1, 4.2)):
+                    if abs(x) > 2:
+                        flat(x - .05, a, x + .05, b, .012, (.80, .80, .78), "moulded")                  # bays, half worn away
+        if d == 0:
+            for x in range(-30, 31, 2):
+                flat(x - .008, z0, x + .008, -9.5, .004, grey); flat(x - .008, -1.5, x + .008, z1, .004, grey)
+            for z in (*range(-24, -9, 2), *range(0, 19, 2)):
+                flat(-x1, z - .008, x1, z + .008, .004, grey)
+    for c, s in (((0, -.62, z0 - .08), (2 * x1 + .3, 1.5, .16)), ((-7.5, -.62, z1 + .08), (47.3, 1.5, .16)), ((25.7, -.62, z1 + .08), (11.0, 1.5, .16)), ((-x1 - .08, -.62, -3), (.16, 1.5, 44)), ((x1 + .08, -.62, -17), (.16, 1.5, 16)), ((x1 + .08, -.62, 9), (.16, 1.5, 20))):
+        k.box(c, s, "concrete", (.58, .58, .57), .3)                                               # kerbs
+    step = (1.1, 3.2, 9.0)[d]; X, Z = np.meshgrid(np.linspace(-95, 95, int(190 / step) + 1), np.linspace(105, -75, int(180 / step) + 1))
+    out = np.maximum(np.maximum(-x1 - X, X - x1), np.maximum(z0 - Z, Z - z1)); rim = np.minimum(np.minimum(X + 95, 95 - X), np.minimum(105 - Z, Z + 75))
+    h = -.35 + .40 * smooth(0, 6, out) * (.3 + noise(k, "plain", X / 9 + 50, Z / 9 + 50)) * (rim > step) - 3.4 * (rim < step * .6)
+    pit = dug(X, Z - 30)                                          # the office stands 30 m from the middle
+    cut(k, np.stack([X, h, Z], -1), np.stack([X, h - .05, Z], -1), np.minimum(out + .2, pit - .05))
+    if d < 2:                                                     # what the wind has laid on the paving
+        step = (.34, .95)[d]; X, Z = np.meshgrid(np.linspace(-x1, x1, int(2 * x1 / step) + 1), np.linspace(z1, z0, int((z1 - z0) / step) + 1))
+        rim = np.minimum(np.minimum(X + x1, x1 - X), np.minimum(Z - z0, z1 - Z)); lie = .55 * noise(k, "w", X / 5.5 + 50, Z / 2.6 + 50) + .45 * noise(k, "w2", X / 1.1 + 50, Z / .8 + 50) + .35 * smooth(3, 0, rim) - .50
+        lie = np.clip(lie, -1, .12) * .22; cut(k, np.stack([X, lie + .014, Z], -1), np.stack([X, 0 * X + .002, Z], -1), lie)
+
+
+PARTS = (
+    Part("parking", "Paved car park on a snowy apron", "water", parking),
+    Part("office", "Head office with terrace, white upper floor and solar roof", "land", office),
+    Part("charger", "Charging post", "land", charger), Part("charger_hit", "Charging post, struck", "land", charger_hit), Part("charger_broken", "Charging post, broken off", "land", charger_broken),
+    Part("fence", "Steel fence with spear tips, four metres", "land", fence), Part("gate", "Sliding gate, six metres", "land", gate),
+    Part("hedge", "Laurel hedge under snow, four metres", "land", hedge), Part("yard_lamp", "Lamp of the car park", "land", yard_lamp), Part("snow_bank", "Ploughed snow, six metres", "land", snow_bank),
+    Part("spruce", "Tall spruce under snow", "land", spruce), Part("spruce_small", "Young spruce under snow", "land", spruce_small), Part("beech", "Old copper beech in winter", "land", beech),
+)

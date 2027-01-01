@@ -1,4 +1,18 @@
 import { timestampMilliseconds } from './compute-profile.ts';
+import { Recent } from '../recent.ts';
+
+const MAX_LABELS = 32, WINDOW = 120;
+class PassSamples {
+  private readonly recent = new Recent(WINDOW);
+  private samples = 0;
+  private quantizedZero = 0;
+  add(ms: number) {
+    this.samples++;
+    if (ms === 0) this.quantizedZero++;
+    this.recent.add(ms);
+  }
+  report() { return { samples: this.samples, quantizedZero: this.quantizedZero, elapsed: this.recent.spread() }; }
+}
 
 /** One persistent optional timestamp slot per compute session. Never block a
  * frame, never allocate per sample, never treat CPU or fence timing as GPU time. */
@@ -10,6 +24,16 @@ export class ComputePassTiming {
   private skipped = 0;
   private discarded = 0;
   private last: { label: string; milliseconds: number } | null = null;
+  private readonly passes = new Map<string, PassSamples>();
+  private readonly overflow = new PassSamples();
+  private record(label: string, ms: number) {
+    let pass = this.passes.get(label);
+    if (!pass) {
+      if (label.length > 128 || this.passes.size >= MAX_LABELS) pass = this.overflow;
+      else { pass = new PassSamples(); this.passes.set(label, pass); }
+    }
+    pass.add(ms);
+  }
   private readonly queries: GPUQuerySet;
   private readonly resolve: GPUBuffer;
   private readonly read: GPUBuffer;
@@ -44,6 +68,7 @@ export class ComputePassTiming {
         // Zero is valid at browser timestamp quantization resolution.
         this.samples++;
         this.last = { label, milliseconds: ms };
+        this.record(label, ms);
       } finally { if (this.live) this.read.unmap(); }
     } catch { if (this.live) this.discarded++; }
     finally { this.collecting = false; this.busy = false; }
@@ -51,7 +76,11 @@ export class ComputePassTiming {
   report() {
     return { status: this.live ? this.samples ? 'available' : 'awaiting-samples' : 'closed',
       pending: Number(this.busy), samples: this.samples, skipped: this.skipped,
-      discarded: this.discarded, last: this.last && { ...this.last } };
+      discarded: this.discarded, last: this.last && { ...this.last },
+      // Accepted samples only. Skips/discards remain session-wide because the
+      // reserved slot may be cancelled before collection has a pass label.
+      perPass: [...this.passes].map(([label, pass]) => ({ label, ...pass.report() })),
+      overflow: this.overflow.report() };
   }
   dispose() {
     if (!this.live) return;

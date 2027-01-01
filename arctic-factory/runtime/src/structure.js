@@ -4,13 +4,16 @@
 // Upright faces hold no snow, so there R is the distance below the edge that water runs from and B the height above
 // ground or sea; for glass they are the width and height of the window. The lowest bit of B is 1 on land. See Kit.mesh.
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector4 } from 'three/webgpu';
-import { attribute, cameraPosition, cross, exp, float, floor, fract, log2, max, min, mix, normalWorldGeometry, normalize, pow, positionWorld, sRGBTransferEOTF, select, sin, smoothstep, specularColorBlended, step, texture, uniform, uniformArray, uv, varying, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, cross, exp, float, floor, fract, log2, max, min, mix, normalWorldGeometry, normalize, pow, positionWorld, sRGBTransferEOTF, select, sin, smoothstep, specularColorBlended, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { createNoiseTexture } from './noise.js';
 
-export const STRUCTURE_MATERIAL = 'af-structure';
+export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structure/simple';
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
 export const SURFACES = [['painted-boards', true], ['timber', true], ['painted-steel', true], ['corrugated', true], ['concrete', true],
-  ['roofing', true], ['masonry', true], ['metal', true], ['moulded', true], ['glass', false], ['snow', false], ['ice', false]];
+  ['roofing', true], ['masonry', true], ['metal', true], ['moulded', true], ['glass', false], ['snow', false], ['ice', false],
+  ['brick', true], ['solar', true], ['foliage', true]];
+/** Surfaces without a set lie in the middle of the table; the layers of the textures go on behind them. */
+const PLAIN = SURFACES.filter(([, textured]) => !textured).length, BEHIND = SURFACES.findLastIndex(([, textured]) => !textured);
 const INDEX = Object.fromEntries(SURFACES.map(([name], i) => [name, i]));
 const UPRIGHT = 0.45, REACH = 8, PANE = 4;                       // as in kit.py
 /** Directions in the world: where the sun of a year has faded paint, and where the winter wind comes from. */
@@ -24,7 +27,7 @@ const MAPS = ['baseColor', 'normal', 'orm', 'paint'];
 const LOOK = {
   'painted-boards': { pieces: [0, 28], jitter: 0.15, paint: 0.58, show: 0.42 }, timber: { pieces: [0, 26], jitter: 0.22 },
   'painted-steel': { pieces: [2, 3], jitter: 0.09, paint: 0.42, show: 0.06 }, corrugated: { pieces: [4, 2], jitter: 0.10, paint: 0.46, show: 0.15 },
-  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {},
+  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {},
 };
 
 /** Validates the surface table: every textured surface once, at its index, all of one resolution. */
@@ -96,7 +99,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   const piece = look(l => [...(l.pieces ?? [0, 0]), l.jitter ?? 0, l.show ?? 0]).toVar(), stats = look((l, m) => [m.luminance, m.variance, l.paint ?? 0, l.paint ? 1 : 0]).toVar();
   const surface = varying(id).round().toVar(), is = name => step(surface.sub(INDEX[name]).abs(), 0.5);
   const tint = attribute('_aftint', 'vec4'), paint = varying(sRGBTransferEOTF(tint.rgb)).toVar(), wears = varying(vec2(tint.a, tint.a.mul(tint.a))), wear = wears.x.toVar(); // Together, as a graphics card takes no more than 16 of these.
-  const layer = surface.min(SURFACES.filter(([, t]) => t).length - 1).toInt();
+  const layer = surface.sub(step(BEHIND + 0.5, surface).mul(PLAIN)).min(SURFACES.length - PLAIN - 1).toInt();
   const at = uv(), N = normalWorldGeometry, P = positionWorld;
   const painted = stats.w, glass = is('glass').toVar(), snowy = is('snow').toVar(), icy = is('ice').toVar(), solid = glass.add(snowy).add(icy).oneMinus().saturate().toVar();
 
@@ -272,5 +275,25 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   // Lamp light behind a window, in cd/m2 before exposure.
   material.emissiveNode = lit.mul(wear).mul(room).mul(glass).mul(frost.mul(0.6).oneMinus()).mul(420).mul(exposure);
   material.userData.exposure = exposure;
+  return material;
+}
+
+/**
+ * The same surfaces for what is small in the picture or has very many small triangles, such as trees, hedges and houses on the other side of a
+ * yard: one reading of one texture, and everything else worked out at the corners. No weathering, no relief, and no rooms behind the windows.
+ * Graphics cards work in squares of four points, so a dear material costs most where triangles are hardly larger than a point.
+ */
+export function createSimpleStructureMaterial({ colour, relief }, { shadowPosition = positionWorld } = {}) {
+  const mask = attribute('_afmask', 'vec4'), tint = attribute('_aftint', 'vec4'), measured = new Map(relief.userData.surfaces.map(s => [s.name, s])), exposure = uniform(0);
+  const id = mask.a.mul(255).round(), rows = uniformArray(SURFACES.map(([name, textured]) => new Vector4(textured ? 1 : 0, LOOK[name].paint ? 1 : 0, LOOK[name].show ?? 0, 1 / (measured.get(name)?.luminance ?? 1)))), row = rows.element(id.toInt());
+  const layer = id.sub(step(BEHIND + 0.5, id).mul(PLAIN)).min(SURFACES.length - PLAIN - 1).max(0), N = normalWorldGeometry, upright = attribute('normal', 'vec3').y.lessThan(UPRIGHT);
+  const isGlass = id.equal(INDEX.glass), isSnow = id.equal(INDEX.snow), isIce = id.equal(INDEX.ice), own = sRGBTransferEOTF(tint.rgb), rough = select(isGlass, 0.12, select(isIce, 0.3, select(isSnow, 0.9, row.y.mul(-0.3).add(0.88))));
+  const paint = varying(vec4(select(isSnow, vec3(0.888, 0.90, 0.912), select(isIce, vec3(0.62, 0.69, 0.74), select(isGlass, vec3(0.05, 0.06, 0.07), own))), layer)).toVar(), kind = varying(vec4(row.xyz, row.w)).toVar();
+  // How much settled snow there is, shelter, roughness, and the light behind a window.
+  const facts = varying(vec4(select(upright, 0, mask.r), mask.g, rough, select(isGlass, tint.a, 0))).toVar(), c = texture(colour, uv()).depth(paint.w.add(0.5).toInt()).toVar(), shade = c.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).mul(kind.w).toVar();
+  const material = new MeshStandardNodeMaterial({ name: SIMPLE_STRUCTURE }), textured = mix(c.rgb.mul(paint.rgb), paint.rgb.mul(mix(float(1), shade, kind.z)), kind.y), built = mix(paint.rgb, textured, kind.x);
+  const snow = smoothstep(0.42, 0.58, facts.x.add(shade.sub(1).mul(0.12).mul(kind.x))).mul(smoothstep(0.3, 0.55, N.y));
+  material.colorNode = mix(built, vec3(0.888, 0.90, 0.912), snow); material.roughnessNode = mix(facts.z, 0.9, snow); material.metalnessNode = float(0); material.aoNode = facts.y; material.receivedShadowPositionNode = shadowPosition;
+  material.emissiveNode = vec3(1, 0.62, 0.30).mul(facts.w).mul(420).mul(exposure); material.userData.exposure = exposure;
   return material;
 }
