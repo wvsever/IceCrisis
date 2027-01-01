@@ -16,6 +16,8 @@ export interface Surface {
 /** With studded tyres. */
 export const PACKED: Surface = { grip: 0.78, peak: 0.13, sliding: 0.86, drag: 0.018, plough: 0 };
 export const ICE: Surface = { grip: 0.46, peak: 0.09, sliding: 0.72, drag: 0.01, plough: 0 };
+/** Cold, dry and bare, still on studs. */
+export const ASPHALT: Surface = { grip: 0.95, peak: 0.1, sliding: 0.84, drag: 0.013, plough: 0 };
 export const LOOSE: Surface = { grip: 0.6, peak: 0.24, sliding: 0.97, drag: 0.08, plough: 0.006 };
 export const DEEP: Surface = { grip: 0.5, peak: 0.34, sliding: 1, drag: 0.3, plough: 0.026 };
 /** Ground between two kinds. */

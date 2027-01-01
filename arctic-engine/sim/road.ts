@@ -10,6 +10,8 @@ export interface Road {
 }
 /** Side of the squares in which the line is looked up. */
 const SQUARE = 32;
+/** Points of the line in one piece. */
+const PIECE = 16;
 
 export function roadOf(points: readonly (readonly [x: number, z: number])[], want = 2): Road {
   if (points.length < 2) throw new RangeError('A road needs two points');
@@ -27,11 +29,18 @@ export function roadOf(points: readonly (readonly [x: number, z: number])[], wan
 
   const squares = new Map<number, number[]>(), key = (i: number, j: number) => (i + 32768) * 65536 + j + 32768;
   line.forEach(({ x, z }, n) => { const k = key(Math.floor(x / SQUARE), Math.floor(z / SQUARE)), had = squares.get(k); if (had) had.push(n); else squares.set(k, [n]); });
+  /** The middle and the reach of every piece of the line. */
+  const pieces = new Float64Array(Math.ceil(line.length / PIECE) * 3);
+  for (let g = 0; g < pieces.length; g += 3) { const own = line.slice((g / 3) * PIECE, (g / 3 + 1) * PIECE), m = own[own.length >> 1]!; pieces[g] = m.x; pieces[g + 1] = m.z; pieces[g + 2] = Math.max(...own.map((p) => Math.hypot(p.x - m.x, p.z - m.z))) + 1e-6; }
   function nearest(x: number, z: number): number {
     const ci = Math.floor(x / SQUARE), cj = Math.floor(z / SQUARE); let best = -1, least = Infinity;
-    // Ring after ring of squares, until nothing farther out can be nearer.
-    for (let r = 0; r < 40 && least > ((r - 1) * SQUARE) ** 2; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i += Math.abs(j) === r ? 1 : Math.max(1, 2 * r)) for (const n of squares.get(key(ci + i, cj + j)) ?? []) { const d = (line[n]!.x - x) ** 2 + (line[n]!.z - z) ** 2; if (d < least) { least = d; best = n; } }
-    if (best < 0) line.forEach((p, n) => { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < least) { least = d; best = n; } });
+    // Near the road one finds it in the squares around; nothing farther out can be nearer.
+    for (let r = 0; r < 3; r++) { if (least <= ((r - 1) * SQUARE) ** 2) return best; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i += Math.abs(j) === r ? 1 : Math.max(1, 2 * r)) for (const n of squares.get(key(ci + i, cj + j)) ?? []) { const d = (line[n]!.x - x) ** 2 + (line[n]!.z - z) ** 2; if (d < least) { least = d; best = n; } } }
+    // Far from it only those pieces are looked at that can hold a nearer point.
+    for (let g = 0; g < pieces.length; g += 3) {
+      const most = Math.sqrt(least) + pieces[g + 2]!; if ((pieces[g]! - x) ** 2 + (pieces[g + 1]! - z) ** 2 > most * most) continue;
+      for (let n = (g / 3) * PIECE, to = Math.min(line.length, n + PIECE); n < to; n++) { const d = (line[n]!.x - x) ** 2 + (line[n]!.z - z) ** 2; if (d < least) { least = d; best = n; } }
+    }
     return best;
   }
   function locate(x: number, z: number, near?: number, reach = 40): RoadPlace {

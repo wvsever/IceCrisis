@@ -1,4 +1,4 @@
-"""Families, items.json and the eight assets made from them. Run from producer/."""
+"""Families, items.json and the assets made from them. Run from producer/."""
 import json
 import tempfile
 import unittest
@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from af_producer.glb import read_glb, validate
 from af_producer.mesh import edge_use, signed_volume
-from af_producer.structures import build as b, items
+from af_producer.structures import build as b, items, roads
 from af_producer.structures.assets import ITEMS, MODULES, parts_of
 from af_producer.structures.families import COLOUR, FAMILIES, PALETTE, USES, check, family
 from af_producer.structures.kit import Kit
@@ -85,6 +85,22 @@ class FamilyTest(unittest.TestCase):
                         k = Kit(1, 2, f"{f.name}{i}"); f.make(k, **options)
                     self.assertTrue(all(np.isfinite(c[0]).all() and np.isfinite(c[1]).all() for c in k.chunks) and k.chunks)
                     self.assertLessEqual({n for c in k.chunks for n in np.unique(c[4])}, set(INDEX.values()))
+
+
+class RoadTest(unittest.TestCase):
+    def test_high_bridge_keeps_the_measured_line(self):
+        """Height and bend of the real deck, and on the right side: left of +X is -Z."""
+        k = Kit(1, 0, "x"); FAMILIES["high_bridge"].make(k); road = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["asphalt"]])
+        for x, y, left in roads.measured()[1:-1]:
+            near = road[np.abs(road[:, 0] - x) < 3.5]
+            with self.subTest(x):
+                self.assertAlmostEqual(near[:, 1].mean(), y, delta=.35); self.assertAlmostEqual((near[:, 2].min() + near[:, 2].max()) / 2, -left, delta=.8)
+
+    def test_pieces_of_a_cutting_meet(self):
+        """Both ends have the full section, whatever lies between them."""
+        k = Kit(1, 0, "x"); FAMILIES["snow_cut"].make(k, length=10.0, height=3.0); p = k.chunks[0][0]
+        for x in (-5, 5):
+            self.assertAlmostEqual(p[np.abs(p[:, 0] - x) < 1e-6][:, 1].max(), 3.0, delta=.02)
 
 
 class ItemAssetTest(unittest.TestCase):

@@ -1,4 +1,4 @@
-/** The broken front of the glacier around the shore: towers, breaks and ledges, made by the Ice Factory (arctic-factory/producer/af_producer/game_front.py). It stands behind the wall of the rules everywhere. */
+/** The broken front of the glacier around the shore: towers, breaks and ledges, calculated once by the repository's tool for ice (game_front.py). It stands behind the wall of the rules everywhere. */
 import { BufferAttribute, BufferGeometry, Mesh, Vector3, type Group } from 'three';
 import type { V3 } from '../sim/solid';
 

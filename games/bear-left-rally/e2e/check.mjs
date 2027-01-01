@@ -35,6 +35,11 @@ const VIEWS = {
   film: () => { rally.begin(); rally.drive(182 + 420, { every: 60 }); rally.film(); rally.drive(182 + 330, { every: 30 }); },
   // Far beside the road, where the snow is deep.
   deep: () => { rally.beside(2500, 16); rally.drive(150, { given: { gas: 1 } }); },
+  // The highest bridge: before it, on its crest, and from below; only where there is one.
+  approach: () => { const [from] = rally.stage.bridges.at(-2) ?? [0]; rally.put(from - 75, 24); rally.drive(30); },
+  crest: () => { const [from, to] = rally.stage.bridges.at(-2) ?? [0, 400]; rally.put((from + to) / 2 - 25, 24); rally.drive(60); },
+  bridge: () => { const [from, to] = rally.stage.bridges.at(-2) ?? [0, 400]; rally.put((from + to) / 2 - 20, 24); rally.drive(30); rally.look(-120, -60, 2 - rally.run.car.y); },
+  low: () => { const [from] = rally.stage.bridges[0] ?? [300]; rally.put(from - 20, 24); rally.drive(40); },
   finish: () => { rally.put(rally.stage.finish - 190, 26); rally.drive(150); },
 };
 /** Waits for the graphics card first: in software it is far behind. */
@@ -46,14 +51,14 @@ const whole = async () => { const end = await page.evaluate(() => { rally.begin(
 let bad = 0; const fail = (why) => { bad++; console.error(`WRONG  ${why}`); };
 try {
   await witness(page); listen(page, (p) => errors.push(p)); const first = o.stage ?? COURSES[0].id, opened = await open(first); console.log(`${first}: ${opened.backend} on ${opened.gpu}`);
-  const receipt = { opened, land: await page.evaluate(() => rally.land), views: {} };
+  const bridged = await page.evaluate(() => rally.stage.bridges.length > 0), receipt = { opened, land: await page.evaluate(() => rally.land), views: {} };
   if (!o.only) await picture('menu');
   // From the menu. In software the numbers mean nothing; that there are some does.
   if (!o.only || o.only.split(',').includes('speed')) {
     await page.setViewportSize({ width: 160, height: 90 }); receipt.speed = await page.evaluate(async () => { await rally.measure(4); return document.getElementById('speed-words').textContent; }); console.log(receipt.speed); if (backend === 'webgpu' && !/the snow takes/.test(receipt.speed)) fail('the speed was not measured'); await page.setViewportSize({ width, height }); await page.waitForFunction((w) => innerWidth === w && document.getElementById('view').width === w, width);
   }
   for (const [name, run] of Object.entries(VIEWS)) {
-    if (o.only && !o.only.split(',').includes(name)) continue; const t = Date.now();
+    if ((o.only && !o.only.split(',').includes(name)) || (['approach', 'crest', 'bridge', 'low'].includes(name) && !bridged)) continue; const t = Date.now();
     if (name !== 'start') await page.evaluate(() => { if (rally.phase !== 'run') rally.begin(); }); await page.evaluate(run); await picture(name); receipt.views[name] = await page.evaluate(() => ({ s: rally.run.s, tick: rally.run.tick, x: rally.run.car.x, z: rally.run.car.z, resets: rally.run.resets })); console.log(name, JSON.stringify(receipt.views[name]), `${((Date.now() - t) / 1000).toFixed(1)} s`);
   }
   // With real keys and the clock of the page, in a small window and without the ground, which software draws too slowly to drive on.

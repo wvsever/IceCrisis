@@ -37,7 +37,7 @@ export function developmentContent() {
     resolveId(id: string) { return id === NAME ? (content ? join(folder, content.entry) : NONE) : undefined; },
     load(id: string) { return id === NONE ? 'export const openLand = null;' : undefined; },
     configureServer(server: { middlewares: { use(f: (request: { url?: string }, response: NodeJS.WritableStream, next: () => void) => void): unknown } }) {
-      server.middlewares.use((request, response, next) => { const path = /^\/content\/(package\/[^?]+)/.exec(request.url ?? '')?.[1]; if (path && content?.files.some((f) => f.path === path)) createReadStream(join(folder, path)).pipe(response); else next(); });
+      server.middlewares.use((request, response, next) => { const path = /^\/content\/(package\/[^?]+|content\.json)/.exec(request.url ?? '')?.[1]; if (path && (path === 'content.json' ? content : content?.files.some((f) => f.path === path))) createReadStream(join(folder, path)).pipe(response); else next(); });
     },
     writeBundle(options: { dir?: string }) {
       const to = options.dir!; writeFileSync(join(to, 'build.json'), `${JSON.stringify(content ? { kind: 'development', contentSha256: content.sha256 } : { kind: 'ordinary' })}\n`); if (!content) return;

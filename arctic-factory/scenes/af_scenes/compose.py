@@ -26,10 +26,12 @@ ITEMS = {"AF-ROCK-001": "Boulders, ledges, arches, sea stacks and cairns", "AF-I
          "AF-PLANT-001": "Trees, shrubs, grass and dead wood in winter", "AF-PROP-002": "Camps, stores and supplies",
          "AF-COURSE-001": "Barriers, gates, ramps, buoys and other marks of a course", "AF-RUIN-001": "Old stone and timber to climb, cross, open and solve",
          "AF-STATION-001": "Research station: modules, power, antennas and pipes",
-         "AF-SEAICE-002": "Broken edges and pressure ridges that follow the outline of a floe"}
-RIDGES = "AF-SEAICE-002"
+         "AF-SEAICE-002": "Broken edges and pressure ridges that follow the outline of a floe",
+         "AF-ROAD-001": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads"}
+RIDGES, ROADS = "AF-SEAICE-002", "AF-ROAD-001"
 STRUCTURES = (HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK, *ITEMS)
-YARD, SURFACES = "AF-TERRAIN-002", "AF-MATERIAL-002"
+YARD, SKERRIES = GROUNDS = "AF-TERRAIN-002", "AF-TERRAIN-003"
+SURFACES = "AF-MATERIAL-002"
 STRUCTURE_MATERIAL = "af-structure"
 # The glacier is fitted to the synthetic terrain and floes are placed on its water.
 SOURCES = {
@@ -39,6 +41,8 @@ SOURCES = {
     MATERIAL: ("SRC-AF-POLYHAVEN-MARBLE-CLIFF-05", "SRC-AF-PROCEDURAL-MATERIALS-002"),
     LIGHT: ("SRC-AF-ORIGINAL-LIGHTING-001",),
     **{asset_id: ("SRC-AF-PROCEDURAL-STRUCTURES-001",) for asset_id in (*STRUCTURES, YARD, SURFACES)},
+    SKERRIES: ("SRC-AF-KARTVERKET-ATLANTIC-ROAD-001", "SRC-AF-PROCEDURAL-STRUCTURES-001"),
+    ROADS: ("SRC-AF-KARTVERKET-ATLANTIC-ROAD-001", "SRC-AF-KARTVERKET-STORSEISUNDET-001", "SRC-AF-PROCEDURAL-STRUCTURES-001"),
 }
 TITLES = {
     TERRAIN: "Synthetic Greenland-inspired fjord terrain", GLACIER: "Synthetic tidewater glacier front and tongue",
@@ -46,6 +50,7 @@ TITLES = {
     LIGHT: "Lighting recipes for the reference fjord",
     HOUSES: "Greenlandic and Norwegian timber houses", PLATFORMS: "Offshore drilling platforms", SHIPS: "Moored and anchored ships",
     PROPS: "Harbour, storage and settlement scenery", LANDMARK: "Head office with its car park, and the plants round it", YARD: "Review islet for single objects",
+    SKERRIES: "Skerries of the Atlantic road near Storseisundet",
     SURFACES: "Procedural painted wood, steel, concrete and other structure surfaces", **ITEMS,
 }
 LICENCE = {"name": "Original project work; no public licence has been granted", "attribution": "IceCrisis Arctic Factory"}
@@ -59,7 +64,11 @@ LIMITATIONS = {
                   "Static scenery without collision geometry; that belongs to the games."] for asset_id in STRUCTURES},
     LANDMARK: ["An artistic reading of a real office without its names, numbers or signs; sizes are estimates and nothing was measured.",
                "Static scenery without collision geometry; that belongs to the games."],
+    ROADS: ["The lines of bridge_storseisundet and bridge_atlantic_* follow height data of Kartverket, CC BY 4.0, changed; name Kartverket wherever they are used.",
+            "All other shapes and sizes are estimates after photographs, not engineering data.", "Static scenery without collision geometry; that belongs to the games."],
     YARD: ["Review ground only; not part of any landscape."],
+    SKERRIES: ["From height data of Kartverket, CC BY 4.0, changed: turned, reduced to 4 m and smoothed; name Kartverket wherever it is used.",
+               "Relief finer than 4 m, snow and everything under water are invented. Houses and car parks are left out.", "Open at the outer edges of the extent."],
     SURFACES: ["Colours, wear and roughness are artistic estimates."],
 }
 VIEW_DISTANCES = "Intended view distances put the measured LOD error at one pixel for 1080 lines and a 50 degree field of view."
@@ -189,8 +198,8 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
     categories = {entry["id"]: entry["category"] for entry in canonical.read_json(ROOT / "contracts" / "catalogue.json")["entries"]}
     tile_sets = {item["assetId"]: item for item in layout["tileSets"]}
     floes, structures = layout.get("floes"), layout.get("structures")
-    if set(tile_sets) not in ({TERRAIN, GLACIER}, {YARD}) or layout["lighting"]["assetId"] != LIGHT or (floes and floes["assetId"] != SEAICE):
-        raise ContractError(f"this composer builds {TERRAIN} with {GLACIER}, or {YARD}, plus {SEAICE} and {LIGHT} only")
+    if set(tile_sets) not in ({TERRAIN, GLACIER}, {YARD}, {SKERRIES}) or layout["lighting"]["assetId"] != LIGHT or (floes and floes["assetId"] != SEAICE):
+        raise ContractError(f"this composer builds {TERRAIN} with {GLACIER}, {YARD} or {SKERRIES}, plus {SEAICE} and {LIGHT} only")
     if floes and TERRAIN not in tile_sets:
         raise ContractError(f"floes need the channel of {TERRAIN}")
     placements = structures["placements"] if structures else []
@@ -199,9 +208,9 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
         raise ContractError(f"unknown structure assets {sorted(set(placed_assets) - set(STRUCTURES))}")
     if structures and surfaces is None:
         raise ContractError(f"structures need the output of af_producer.structures.textures ({SURFACES})")
-    geometry = [asset_id for asset_id in (TERRAIN, GLACIER, YARD) if asset_id in tile_sets] + ([SEAICE] if floes else []) + placed_assets
+    geometry = [asset_id for asset_id in (TERRAIN, GLACIER, *GROUNDS) if asset_id in tile_sets] + ([SEAICE] if floes else []) + placed_assets
     python, numpy = platform.python_version(), importlib.metadata.version("numpy")
-    wanted = (["timings.json"] if TERRAIN in tile_sets else []) + (["timings-structures.json"] if structures or YARD in tile_sets else [])
+    wanted = (["timings.json"] if TERRAIN in tile_sets else []) + (["timings-structures.json"] if structures or set(GROUNDS) & set(tile_sets) else [])
     for timings in (canonical.read_json(built / name) for name in wanted):
         if (timings.get("python"), timings.get("numpy")) != (python, numpy):
             raise ContractError(f"{built} was built by Python {timings.get('python')} with NumPy {timings.get('numpy')}; "
@@ -249,7 +258,7 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
         split = asset_id == TERRAIN and asset.meta.get("geometryLayout") == "tile-lod"
         result[asset_id] = finish(
             asset_id, asset.directory, seed=seed, configuration={"profile": profile, **({"geometryLayout": "tile-lod"} if split else {})}, toolchain=toolchain, file_roles=asset.roles,
-            command=f"python -m af_producer{'.structures' if asset_id in (*STRUCTURES, YARD) else ' build'} --profile {profile} --seed {seed} --out OUT{' --split-terrain-tiles' if split else ''}", bounds=asset.bounds,
+            command=f"python -m af_producer{'.structures' if asset_id in (*STRUCTURES, *GROUNDS) else ' build'} --profile {profile} --seed {seed} --out OUT{' --split-terrain-tiles' if split else ''}", bounds=asset.bounds,
             geometry={"materials": asset.materials, "parts": asset.parts, "tileEdges": edges}, dependencies=needed,
             anchors=[{"id": a["id"], "position": a["position"]} for a in asset.meta.get("anchors", [])],
             limitations=[VIEW_DISTANCES])
@@ -280,7 +289,7 @@ def _scene(layout, assets, descriptors, commit, profile, receipts, extra, built)
     for tiles in layout["tileSets"]:
         for part in assets[tiles["assetId"]].parts:
             instances.append(instance(f"{tiles['idPrefix']}-{part['part']}", tiles["assetId"], part["part"], tiles["lodPolicy"], IDENTITY))
-    ground = next(asset_id for asset_id in (TERRAIN, YARD) if asset_id in assets)
+    ground = next(asset_id for asset_id in (TERRAIN, *GROUNDS) if asset_id in assets)
     terrain = assets[ground].meta
     floes = place_floes(layout, assets[SEAICE], terrain) if layout.get("floes") else []
     for floe in floes:

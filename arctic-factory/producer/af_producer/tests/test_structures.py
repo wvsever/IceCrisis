@@ -103,6 +103,80 @@ class SpruceTest(unittest.TestCase):
 
 
 class OfficeTest(unittest.TestCase):
+    def test_roof_trim_and_downpipe_geometry(self):
+        from af_producer.structures import landmark
+        counts = []
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "office-roof-trim")
+            landmark._roof_trim(k)
+            points = np.concatenate([c[0] for c in k.chunks])
+            counts.append(sum(len(c[6]) for c in k.chunks))
+            self.assertTrue(np.all(np.isfinite(points)))
+            self.assertLess(float(points[:, 0].max()), landmark.GABLE + .20)
+            self.assertLess(float(points[:, 1].max()), landmark.RIDGE + .20)
+            self.assertGreater(float(points[:, 1].max()), landmark.RIDGE)
+            if detail < 2:
+                pipe = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["moulded"]])
+                self.assertLess(float(pipe[:, 1].min()), .16)
+                self.assertGreater(float(pipe[:, 1].max()), landmark.EAVE)
+                self.assertGreater(float(pipe[:, 0].min()), 6.9 + .8 + landmark.ARCH_TRIM)
+                self.assertLess(float(pipe[:, 0].max()), landmark.HALF)
+                self.assertGreater(float(pipe[:, 2].min()), landmark.BACK)
+            else:
+                self.assertGreater(float(points[:, 1].min()), landmark.EAVE - .2)
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
+    def test_cellar_drift_clearance(self):
+        from af_producer.structures import landmark
+        from af_producer.structures.houses_snow import drifts
+        for u, y, w, _ in landmark.CELLAR_WINDOWS:
+            x = np.linspace(-u - w / 2, -u + w / 2, 11)
+            for z in (-landmark.BACK, -landmark.BACK - .75):
+                self.assertTrue(np.all(landmark.office_drift_limit(x, z) <= y - .11))
+        self.assertTrue(np.isinf(landmark.office_drift_limit(0., landmark.BACK)))
+        # Exercise the actual mesh generator, not only the limit function.
+        for detail in (0, 1):
+            k = Kit(11, detail, "office-drift")
+            lie = drifts(k, [(-landmark.HALF, -landmark.BACK, landmark.HALF, landmark.BACK)],
+                         (.5, .86), .62, 1.5, height_limit=landmark.office_drift_limit)
+            for u, y, _, _ in landmark.CELLAR_WINDOWS:
+                self.assertLessEqual(lie(-u, -landmark.BACK - .35), y - .1)
+
+    def test_arch_glazing_recess_and_opening(self):
+        from af_producer.structures import landmark
+        u, y, r, tall = landmark.ARCHES[0]
+        for detail in (0, 1, 2):
+            with self.subTest(detail=detail):
+                k = Kit(11, detail, "office-arch")
+                landmark._arch(k, u, y, r, tall, "test")
+                glass = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["glass"]])
+                expected = -landmark.ARCH_DEPTH if detail < 2 else .004
+                self.assertTrue(np.allclose(glass[:, 2], expected))
+                self.assertTrue(np.all(np.isfinite(glass)))
+                self.assertAlmostEqual(float(glass[:, 0].min()), u - r, places=5)
+                self.assertAlmostEqual(float(glass[:, 0].max()), u + r, places=5)
+                self.assertAlmostEqual(float(glass[:, 1].max()), y + tall + r, places=5)
+                if detail < 2:
+                    brick = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["brick"]])
+                    self.assertAlmostEqual(float(brick[:, 2].min()), -landmark.ARCH_DEPTH, places=5)
+                    self.assertAlmostEqual(float(brick[:, 2].max()), 0.0, places=5)
+
+    def test_street_wall_does_not_cover_arch_openings(self):
+        from af_producer.structures import landmark
+        for detail in (0, 1):
+            k = Kit(11, detail, "office")
+            landmark.office(k)
+            for c in (c for c in k.chunks if c[4][0] == INDEX["brick"]):
+                middle = c[0][c[6]].mean(axis=1)
+                wall = middle[np.abs(middle[:, 2] - landmark.BACK) < 1e-5]
+                for u, y, r, tall in landmark.ARCHES:
+                    inner = ((np.abs(wall[:, 0] - u) < r * .98)
+                             & (wall[:, 1] > y + .02)
+                             & (wall[:, 1] < y + tall + np.sqrt(
+                                 np.maximum(0, (r * .98) ** 2 - (wall[:, 0] - u) ** 2))))
+                    self.assertFalse(np.any(inner), "solid brick overlaps recessed glazing")
+
     def test_vertical_louvers_fit_window_opening(self):
         from af_producer.structures import landmark
         k = Kit(11, 0, "office-blinds")

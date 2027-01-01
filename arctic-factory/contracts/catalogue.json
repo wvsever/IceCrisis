@@ -129,6 +129,13 @@
       "status": "producer"
     },
     {
+      "id": "AF-TERRAIN-003",
+      "category": "AF-01",
+      "target": "Surveyed skerries of the Atlantic road near Storseisundet",
+      "dependency": "Open height data of Kartverket",
+      "status": "producer"
+    },
+    {
       "id": "AF-MATERIAL-002",
       "category": "AF-11",
       "target": "Structure surfaces: painted wood, steel, concrete, roofing",
@@ -206,6 +213,13 @@
       "status": "producer"
     },
     {
+      "id": "AF-LANDSCAPE-007",
+      "category": "AF-13",
+      "target": "The Atlantic road near Storseisundet, for Bear Left Rally",
+      "dependency": "Exact accepted component revisions",
+      "status": "producer"
+    },
+    {
       "id": "AF-ROCK-001",
       "category": "AF-08",
       "target": "Boulders, ledges, arches, sea stacks and cairns",
@@ -245,6 +259,13 @@
       "category": "AF-10",
       "target": "Research station: modules, power, antennas and pipes",
       "dependency": "Original design, structure surfaces",
+      "status": "producer"
+    },
+    {
+      "id": "AF-ROAD-001",
+      "category": "AF-10",
+      "target": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads",
+      "dependency": "Original design, structure surfaces, measured line of one bridge",
       "status": "producer"
     }
   ]

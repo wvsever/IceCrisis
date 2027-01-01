@@ -1239,6 +1239,16 @@
       "revisions": []
     },
     {
+      "id": "AF-TERRAIN-003",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-01",
+      "title": "Surveyed skerries of the Atlantic road near Storseisundet",
+      "state": "producer",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
       "id": "AF-MATERIAL-002",
       "maker": "arctic-factory",
       "kind": "material",
@@ -1349,6 +1359,16 @@
       "revisions": []
     },
     {
+      "id": "AF-LANDSCAPE-007",
+      "maker": "arctic-factory",
+      "kind": "scene",
+      "category": "AF-13",
+      "title": "The Atlantic road near Storseisundet, for Bear Left Rally",
+      "state": "producer",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
       "id": "AF-ROCK-001",
       "maker": "arctic-factory",
       "kind": "model",
@@ -1404,6 +1424,16 @@
       "kind": "model",
       "category": "AF-10",
       "title": "Research station: modules, power, antennas and pipes",
+      "state": "producer",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-ROAD-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads",
       "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []

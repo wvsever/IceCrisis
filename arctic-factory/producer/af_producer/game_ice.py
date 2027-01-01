@@ -282,6 +282,39 @@ def write_pieces(path):
     path.write_text("/** Broken ice, calculated once by the repository's tool for ice (`--pieces` of game_ice.py). Corners in 1/16384 and triangles, both 16 bits. Do not edit. */\nexport const PIECES = {\n" + "\n".join(rows) + "\n} as const;\n")
 
 
+FAR = {                                                      # name: (kind in bergs.py, seed): icebergs on the horizon, at most FAR_TRIANGLES each
+    "table-a": ("tabular", 4), "table-b": ("tabular", 11), "peaks-a": ("pinnacled", 5), "peaks-b": ("pinnacled", 23),
+    "wedge-a": ("tilted", 7), "wedge-b": ("wedge", 9), "dome-a": ("blocky", 3), "dome-b": ("drydock", 6)}
+FAR_TRIANGLES = 1500
+
+
+def far(name):
+    """Points, how open to the sky each of them is (0-1) and triangles. The longest side lies along X and reaches 1, as does the shorter side along Z; the top is at 1, the water at 0."""
+    from .bergs import KINDS, berg
+    kind, seed = FAR[name]; R = KINDS[kind][0]; p, _, mask, tri = berg(kind, seed, R / 46, (.012 * R,))[0]
+    at, back = np.unique(np.round(p, 4), axis=0, return_inverse=True); back = back.reshape(-1); share = np.bincount(back, mask[:, 1]) / np.bincount(back); p, tri = at, back[tri]
+    dry = (p[tri, 1] > -.10 * R).any(1); p, tri, (share,) = trimmed(p, tri[dry], share); p[:, 1] = np.maximum(p[:, 1], -.16 * R); move = .004 * R
+    while len(tri) > FAR_TRIANGLES:
+        before = p; p, tri, _ = decimate(p, tri, move, .5 * R); move *= 1.12
+        near = np.concatenate([((before - q) ** 2).sum(1).argmin(keepdims=True) for q in p]); share = share[near]; p, tri, (share,) = trimmed(p, tri, share)
+    top = p[:, [0, 2]][p[:, 1] > 0]; top = top - top.mean(0); way = np.linalg.eigh(top.T @ top)[1][:, 1]; x, z = p[:, 0] * way[0] + p[:, 2] * way[1], p[:, 2] * way[0] - p[:, 0] * way[1]
+    fit = lambda v: (v - (v.max() + v.min()) / 2) / ((v.max() - v.min()) / 2)
+    return np.stack([fit(x), p[:, 1] / p[:, 1].max(), fit(z)], 1), share, tri
+
+
+def trimmed(p, tri, *more):
+    used, t = np.unique(tri, return_inverse=True); return p[used], t.reshape(-1, 3), [m[used] for m in more]
+
+
+def write_far(path):
+    """The far icebergs as a TypeScript module: 16-bit corners in 1/16384, 8 bits of open sky and lists of triangles."""
+    from base64 import b64encode
+    text = lambda a: b64encode(a.tobytes()).decode(); rows = []
+    for name in FAR:
+        p, share, tri = far(name); rows.append(f"  '{name}': ['{text(np.round(p * 16384).astype('<i2'))}', '{text(np.round(share * 255).astype('u1'))}', '{text(tri.reshape(-1).astype('<u2'))}'],"); print("FAR", name, len(p), len(tri), np.round(p.min(0), 2), round(float(share.min()), 2), flush=True)
+    path.write_text("/** Icebergs on the horizon, calculated once by the repository's tool for ice (`--far` of game_ice.py): corners in 1/16384 (16 bits), how open each is to the sky (8 bits) and triangles (16 bits). Do not edit. */\nexport const FAR_ICE = {\n" + "\n".join(rows) + "\n} as const;\n")
+
+
 def build(name, out, texture, quality):
     """Run inside Blender: unwrap, bake and export."""
     import blender_io as bio
@@ -298,10 +331,12 @@ def build(name, out, texture, quality):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0]); parser.add_argument("--out", type=Path); parser.add_argument("--pieces", type=Path, help="write the small pieces to this TypeScript file instead"); parser.add_argument("--only"); parser.add_argument("--texture", type=int, default=2048); parser.add_argument("--quality", type=int, default=77)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0]); parser.add_argument("--out", type=Path); parser.add_argument("--pieces", type=Path, help="write the small pieces to this TypeScript file instead"); parser.add_argument("--far", type=Path, help="write the icebergs on the horizon to this TypeScript file instead"); parser.add_argument("--only"); parser.add_argument("--texture", type=int, default=2048); parser.add_argument("--quality", type=int, default=77)
     a = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     if a.pieces:
         return write_pieces(a.pieces)
+    if a.far:
+        return write_far(a.far)
     a.out.mkdir(parents=True, exist_ok=True)
     for name in a.only.split(",") if a.only else [*FLOES, "iceberg"]:
         build(name, a.out, a.texture, a.quality)
