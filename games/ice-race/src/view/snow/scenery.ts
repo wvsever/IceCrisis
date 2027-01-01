@@ -12,7 +12,6 @@ import { openObjects, type Objects } from '../harbour-objects.ts';
 import type { Thing as Stock } from '../harbour-plan.ts';
 import { isHouse, settlement, type Kind, type Plot } from '../../../../../arctic-engine/built/houses.ts';
 import { block, chance, joined, Kit, OLD, rod, slab, v, Yard } from '../../../../../arctic-engine/built/kit.ts';
-import { mountains } from '../../../../../arctic-engine/land/mountain.ts';
 import { cloud, inPoint, whole } from '../../../../../arctic-engine/effects/particles.ts';
 import type { Landscape } from '../setting.ts';
 import { around, BENDS, BOARDS, FENCES, GATE, HANGS, HOLES, ICEFLAGS, isOwn, LIES, LIPS, MARKERS, NET, NETS, POWER, SPOTS, type Spot } from './plan.ts';
@@ -27,7 +26,7 @@ const NAMES: readonly (readonly Print[])[] = [['HAIRPIN', 'OLD HUT', 'LAKE'], ['
 
 let objects: Objects | null = null;
 
-export async function scenery(course: SnowCourse, noise: Texture): Promise<Landscape> {
+export async function scenery(course: SnowCourse, noise: Texture, mountains: () => Object3D): Promise<Landscape> {
   objects ??= await openObjects(noise);
   const { bank, pointAt, snow } = course, { height } = snow, made = objects, root = new Group(), yard = new Yard(140), /** Too thin and too high up for a shadow. */ airy = new Yard(140), prints = new Prints(), flags = new Flags(), random = chance(77);
   // Lines so thin that their shadows would only be dots in the map of what stands still. They are drawn without any.

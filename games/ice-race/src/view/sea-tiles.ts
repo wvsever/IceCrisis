@@ -31,7 +31,8 @@ function tiles(cells: number, most: number, material: Material) {
 export class SeaTiles {
   readonly root = new Group();
   private readonly coarse; private readonly fine; private readonly wet: (readonly number[])[] = []; private column = -99; private row = -99;
-  constructor(material: Material, shore: Shore, fine: boolean) {
+  /** `reach`: how far the sea goes, in metres. */
+  constructor(material: Material, shore: Shore, fine: boolean, reach = 750) {
     const x1 = X + COLUMNS * TILE, z1 = Z + ROWS * TILE, { data, width, height } = shore.map.image as { data: Uint8Array; width: number; height: number };
     // Under land that nobody can look below there is no water. Near the outer edge the ice ends, and the sea begins.
     const water = (i: number, j: number) => {
@@ -43,7 +44,7 @@ export class SeaTiles {
     for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLUMNS; i++) if (water(i, j)) this.wet.push([X + i * TILE, Z + j * TILE, TILE, TILE]);
     this.coarse = tiles(TILE / STEP, COLUMNS * ROWS + 4, material); this.fine = fine ? tiles(TILE / FINE, NEAR * NEAR, material) : null; this.root.add(this.coarse.mesh); if (this.fine) this.root.add(this.fine.mesh);
     // Four large sheets around it.
-    this.wet.push([-750, -750, 1500, Z + 750], [-750, z1, 1500, 750 - z1], [-750, Z, X + 750, z1 - Z], [x1, Z, 750 - x1, z1 - Z]); this.aim(0, 0);
+    this.wet.push([-reach, -reach, 2 * reach, Z + reach], [-reach, z1, 2 * reach, reach - z1], [-reach, Z, X + reach, z1 - Z], [x1, Z, reach - x1, z1 - Z]); this.aim(0, 0);
   }
   aim(x: number, z: number) {
     const i = Math.round((x - X) / TILE) - NEAR / 2, j = Math.round((z - Z) / TILE) - NEAR / 2; if (i === this.column && j === this.row) return;

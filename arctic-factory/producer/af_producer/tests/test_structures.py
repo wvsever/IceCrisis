@@ -5,10 +5,12 @@ import unittest
 from pathlib import Path
 import numpy as np
 from af_producer.glb import read_glb, validate, write_glb
+from af_producer.lod import surface_distance
 from af_producer.mesh import edge_use, signed_volume
 from af_producer.structures import build as b
 from af_producer.structures.assets import HOUSES, ITEMS, MODULES, PLATFORMS, PROPS, SHIPS, YARD, parts_of
 from af_producer.structures.kit import Kit, Part, _ears
+from af_producer.structures.parts import farthest
 from af_producer.structures.surfaces import INDEX, SURFACES
 from af_producer.structures.textures import ASSET_ID, write_library
 
@@ -76,6 +78,16 @@ class KitTest(unittest.TestCase):
 
 
 DRAWN = tuple(asset for asset in MODULES if asset not in ITEMS)  # test_items builds the others
+
+
+class ErrorTest(unittest.TestCase):
+    def test_farthest_equals_the_largest_exact_distance(self):
+        rng = np.random.default_rng(3)
+        for points, triangles, size, spread in ((1, 1, 5, 1), (40, 3, 200, 300), (700, 900, 2, 100), (900, 300, 60, 20)):
+            tri = (rng.normal(size=(triangles, 1, 3)) * spread + rng.normal(size=(triangles, 3, 3)) * size).astype(np.float32)
+            p = (rng.normal(size=(points, 3)) * spread).astype(np.float32)
+            self.assertEqual(farthest(p, tri), float(surface_distance(p, tri).max()))
+        self.assertEqual(farthest(tri[:, 0], tri), float(surface_distance(tri[:, 0], tri).max()))
 
 
 class AssetTest(unittest.TestCase):
