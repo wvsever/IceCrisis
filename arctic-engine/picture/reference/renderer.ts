@@ -9,10 +9,14 @@ export interface ReferenceCamera {
   /** Right and up include the perspective FOV/aspect scale. */
   sky: RGB;
 }
+/** Direction points from surface toward the sun. Irradiance is linear RGB
+ * at normal incidence; it is not sky radiance or a lux value. */
+export interface ReferenceSun { direction: RGB; irradiance: RGB }
 export interface ReferenceOptions {
   id: string; width: number; height: number; seed: number;
   triangles: readonly ReferenceTriangle[];
   camera: ReferenceCamera;
+  sun?: ReferenceSun;
 }
 /** Opt-in DEV photographic diagnostic. No second device, no frame-loop hook.
  * Output is linear RGB; use the existing picture finish for display. */
@@ -27,6 +31,16 @@ export async function openReferenceTracer(renderer: WebGPURenderer, compute: Nat
     if(v.length!==3||v.some(x=>!Number.isFinite(Math.fround(x)))) throw new RangeError('Invalid reference camera');
   if(camera.sky.some(x=>x<0)||[camera.forward,camera.right,camera.up].some(v=>Math.hypot(...v)<1e-8))
     throw new RangeError('Invalid reference camera basis or sky');
+  const sun=options.sun;
+  let direction: RGB=[0,1,0], irradiance: RGB=[0,0,0];
+  if(sun){
+    const len=Math.hypot(...sun.direction);
+    if(sun.direction.length!==3||!Number.isFinite(len)||len<1e-8||
+       sun.irradiance.length!==3||sun.irradiance.some(x=>x<0||!Number.isFinite(Math.fround(x))))
+      throw new RangeError('Invalid reference sun');
+    direction=[sun.direction[0]/len,sun.direction[1]/len,sun.direction[2]/len];
+    irradiance=sun.irradiance;
+  }
   const bvh=buildReferenceBVH(options.triangles);
   const names:string[]=[];
   const allocate=(name:string,bytes:number,usage:GPUBufferUsageFlags)=>{
@@ -41,15 +55,15 @@ export async function openReferenceTracer(renderer: WebGPURenderer, compute: Nat
     const {pipeline}=await compute.compile('prg14/reference',referenceTraceWGSL);
     const nodes=allocate('nodes',bvh.nodes.byteLength,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST);
     const triangles=allocate('triangles',bvh.triangles.byteLength,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST);
-    const config=allocate('config',96,GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST);
+    const config=allocate('config',128,GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST);
     const output=allocate('output',width*height*16,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC);
     compute.initializeBuffer(nodes,bvh.nodes.buffer);
     compute.initializeBuffer(triangles,bvh.triangles.buffer);
     const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:
       [nodes,triangles,config,output].map((buffer,binding)=>({binding,resource:{buffer}}))});
-    const bytes=new ArrayBuffer(96), u=new Uint32Array(bytes), f=new Float32Array(bytes);
+    const bytes=new ArrayBuffer(128), u=new Uint32Array(bytes), f=new Float32Array(bytes);
     u.set([width,height,0,seed]);
-    [camera.origin,camera.forward,camera.right,camera.up,camera.sky].forEach((v,i)=>f.set(v,4+4*i));
+    [camera.origin,camera.forward,camera.right,camera.up,camera.sky,direction,irradiance].forEach((v,i)=>f.set(v,4+4*i));
     let samples=0, closed=false, reading=false;
     const ready=()=>{if(closed) throw new Error('Reference tracer closed'); compute.assertReady();};
     return {

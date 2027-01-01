@@ -12,6 +12,7 @@ import { makeSea, seaAt } from '../../sim/sea.ts';
 import { LongWaves } from '../../water/long-waves.ts';
 import { trainsAt } from '../../water/wave-trains.ts';
 import * as P from './plain.ts';
+import { compareReference } from './reference.ts';
 
 const SIZE = 32;
 type Vec4 = Node<'vec4'>; type Row = [number, number, number, number];
@@ -95,7 +96,8 @@ async function compare(webgl2: boolean) {
     if (!webgl2) { renderer.compute(count1); steps.push([...new Float32Array(await renderer.getArrayBufferAsync(cells)).slice(0, 2)]); wanted.push([k, k * 10]); }
   }
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
+  const reference = webgl2 ? [] : await compareReference(renderer);
   target.dispose(); points.dispose(); renderer.dispose();
-  return { backend, results, steps, wanted };
+  return { backend, results, steps, wanted, reference };
 }
 (window as unknown as { compare: typeof compare }).compare = compare;

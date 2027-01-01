@@ -21,9 +21,11 @@ try {
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()); }); page.on('pageerror', (e) => problems.push(String(e)));
   await page.goto(`http://127.0.0.1:${vite.httpServer.address().port}/tests/tsl/index.html`); await page.waitForFunction(() => window.compare, null, { timeout: 60_000 });
   for (const want of ['webgpu', 'webgl2']) {
-    const { backend, results, steps, wanted } = await page.evaluate((gl) => window.compare(gl), want === 'webgl2');
+    const { backend, results, steps, wanted, reference } = await page.evaluate((gl) => window.compare(gl), want === 'webgl2');
     check(backend === want, `runs on ${backend}, wanted ${want}`);
     for (const { name, apart, allowed, spread } of results) check(apart <= allowed && spread > 0.1, `${want}: ${name} is at most ${apart.toExponential(1)} from plain numbers, ${allowed} allowed`);
+    if (want === 'webgpu') check(reference.length > 0, 'native reference fixtures executed');
+    for (const { name, apart, allowed } of reference) check(Number.isFinite(apart) && apart <= allowed, `reference: ${name} (error ${apart}, allowed ${allowed})`);
     check(JSON.stringify(steps.map((s) => s.map((v) => Math.round(v * 1000) / 1000))) === JSON.stringify(wanted), `${want}: shared values arrive in each picture and calculation: ${JSON.stringify(steps)}`);
   }
   check(!problems.length, 'nothing in the console'); for (const p of new Set(problems)) console.log('    ', p);
