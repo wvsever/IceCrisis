@@ -13,3 +13,11 @@
 - [`recent.ts`](recent.ts): the last measurements in a fixed amount of memory.
 
 A game opens its [last pass](../picture/README.md) in the `opened` setting of `openGraphics`; the renderer knows nothing about it.
+
+## Startup timings (PERF-04)
+
+`openGraphics` publishes a versioned JSON observation on the active canvas, `data-gpu-startup` (`canvas.dataset.gpuStartup`). It records the requested and actual backend, overall elapsed milliseconds, attempt outcomes and individual adapter, device (including retry), renderer construction, renderer initialization and context/setup phase durations. An interrupted phase is observed only up to the point of failure or timeout; it is not a completed native operation. A late completion cannot rewrite the already-published attempt. Automatic fallback preserves the failed WebGPU attempt alongside the separate WebGL 2 attempt.
+
+All durations are monotonic wall-clock observations, not GPU execution times. No extra GPU queue waits, pipeline creation, logging of personal hardware identifiers, or quality changes. The observation stops at renderer opening; it does not establish a rendered frame, model readiness, full scene readiness or stable-frame latency. Four games use this path. Arctic Leap still owns its own opening and first-frame timings.
+
+Ice Race's existing `e2e/speed.mjs` includes the observation in each run's `graphics.rendererStartup` (null for older builds without this instrumentation). It retains independently witnessed backend, card and software/hardware checks, and existing first-picture and frame timing. See [PERF-04](../../docs/programme/reports/PERF-04.md) for the comparison protocol.
