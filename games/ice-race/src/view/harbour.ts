@@ -12,6 +12,7 @@ import { SIZES, SPOTS, type Spot, type Thing } from './harbour-plan.ts';
 import { isHouse, settlement, type Kind, type Plot } from '../../../../arctic-engine/built/houses.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { bar, joined, Kit, ring, rod, rope, Yard } from '../../../../arctic-engine/built/kit.ts';
+import { BANK, kindOf, rockyShore, small } from './shore-rock.ts';
 import { bedded, rockSurface, seated, skerry } from '../../../../arctic-engine/land/rocks.ts';
 import { SLOPES } from './slopes.ts';
 import { bent, bollard, gantry, quay } from './quays.ts';
@@ -83,7 +84,7 @@ export const HARBOUR_SETTING: Setting = {
     const rock = iceMaterial(noise, { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.95, geology: rockSurface }), stones: Matrix4[][] = [[], [], []];
     for (let s = 0; s < LENGTH; s += 0.7) for (const side of [1, -1]) {
       if (quayAt(s, side) > 0 || random() > 0.95 - 0.6 * outside(s, side)) continue;
-      const size = 0.3 + random() ** 2 * 1.1, off = bank(s, side).edge + 0.4 + size * 0.9 + random() * 2.2, kept = stones[Math.floor(random() * 3)]!, turn = random() * 6, tall = size * (0.55 + random() * 0.4);
+      const size = 0.3 + random() ** 2 * 1.1, off = bank(s, side).edge + 0.4 + size * 0.9 + random() * 2.2, kept = stones[kindOf(size, random())]!, turn = random() * 6, tall = size * (0.55 + random() * 0.4);
       // On a bank that is too steep a stone would have rolled away, so it lies a little further inland, or not at all.
       for (let k = 0; k < 6; k++) {
         const p = pointAt(s, side * (off + k * 0.6)), here = nearest(p.x, p.z);
@@ -92,7 +93,8 @@ export const HARBOUR_SETTING: Setting = {
         kept.push(stood(p.x, y, p.z, turn, size * 1.1, tall, size)); break;
       }
     }
-    [2, 9, 15].forEach((n, k) => many(bedded(n), rock, stones[k]!));
+    [bedded(2), bedded(9), small(15)].forEach((g, k) => many(g, rock, stones[k]!));
+    show(rockyShore(HARBOUR, (s, side) => (1 - outside(s, side)) * (1 - quayAt(s, side)), height), iceMaterial(noise, BANK)); await breathe();
 
     // The start: a gantry over the water between the quays, with the banner.
     const start = pointAt(0), gate = new Group(); gate.add(hung(banner)); gate.position.set(start.x, 0, start.z); gate.rotation.y = Math.atan2(start.tx, start.tz); root.add(gate); yard.add(gantry().move(stood(start.x, 0, start.z, gate.rotation.y)));
