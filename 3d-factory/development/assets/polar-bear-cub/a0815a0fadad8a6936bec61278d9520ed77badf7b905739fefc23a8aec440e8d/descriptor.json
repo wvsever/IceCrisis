@@ -1,0 +1,55 @@
+{
+  "assetId": "polar-bear-cub",
+  "dependencies": [],
+  "exporter": "3d-factory/produce.py with Blender 4.5.14",
+  "files": [
+    {
+      "bytes": 724,
+      "commit": "516f6919f6c9c6eb2d5b761fc0630af3e97335c1",
+      "path": "3d-factory/development/assets/polar-bear-cub/0a7bae9e93c8f647dd02b68c48bf261326442a44e491d619cdfe3fd0b6b20bd2/master.json",
+      "role": "manifest",
+      "sha256": "20b47545081fe09c743aff481d785ac4537606cc0a845a0fa77e96679f7c0cf0"
+    },
+    {
+      "bytes": 6108952,
+      "commit": "516f6919f6c9c6eb2d5b761fc0630af3e97335c1",
+      "path": "3d-factory/development/assets/polar-bear-cub/0a7bae9e93c8f647dd02b68c48bf261326442a44e491d619cdfe3fd0b6b20bd2/polar-bear-cub.glb",
+      "role": "runtime-glb",
+      "sha256": "0a7bae9e93c8f647dd02b68c48bf261326442a44e491d619cdfe3fd0b6b20bd2"
+    },
+    {
+      "bytes": 651524,
+      "commit": "516f6919f6c9c6eb2d5b761fc0630af3e97335c1",
+      "path": "3d-factory/development/assets/polar-bear-cub/0a7bae9e93c8f647dd02b68c48bf261326442a44e491d619cdfe3fd0b6b20bd2/polar-bear-cub.levels",
+      "role": "levels",
+      "sha256": "b3ce86a6c35899da5163f75f8d5ddc669304ff6956f6d55832474ef4f8d7829f"
+    }
+  ],
+  "kind": "model",
+  "licence": {
+    "attribution": "IceCrisis 3D Factory",
+    "name": "Proprietary - IceCrisis project"
+  },
+  "limitations": [
+    "Without the coat of the engine or the hairs of portrait.py it is bare painted skin with loose locks.",
+    "Arctic Leap still uses its older registered bear."
+  ],
+  "outside": [
+    {
+      "bytes": 18221375,
+      "manifest": "3d-factory/development/assets/polar-bear-cub/0a7bae9e93c8f647dd02b68c48bf261326442a44e491d619cdfe3fd0b6b20bd2/master.json",
+      "role": "editable-master",
+      "sha256": "59f1b2029498e54a182af24c9c9876651552cdf901dfdc5a1cf99a312cc21888"
+    }
+  ],
+  "provenance": "Made by 3d-factory/producer/bear.py and its neighbours. No geometry, textures, recordings or generated pictures of others.",
+  "rig": {
+    "animations": "ten clips of bear_motion.py",
+    "version": "1.0.0"
+  },
+  "schemaVersion": 1,
+  "title": "Adult polar bear, lids of flesh and a hanging lip",
+  "revision": "a0815a0fadad8a6936bec61278d9520ed77badf7b905739fefc23a8aec440e8d",
+  "stage": "DEV",
+  "stageReceipt": null
+}
