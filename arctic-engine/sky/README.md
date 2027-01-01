@@ -4,6 +4,7 @@ Used by Ice Race, Last Bear Standing and Arctic Rescue.
 
 - [`state.ts`](state.ts): the light of a moment as plain data (`LightState`). `blend` gives the light between two of them, `facing` turns one to the side where the sun of a game stands, and `under` lays `Weather` over any of them: `stormy(0…1)` or `CLOUDED`.
 - [`states.ts`](states.ts): `DAY`, `GOLDEN`, `DUSK`, `NIGHT`, and the colours of the northern lights. Take one, change it with `{ ...DAY, … }`, or blend.
+- [`recipe.ts`](recipe.ts): `fromRecipe` makes a state of a light recipe in lux and cd/m², such as those of the Arctic Factory after its `normalizeLighting`. The engine does not import the factory; a game hands the recipe over.
 - [`light.ts`](light.ts): `useLight` turns a state on, and `NOW` has its values for materials. `DAYLIGHT` is for colours that were chosen by day.
 - [`sky.ts`](sky.ts), [`aurora.ts`](aurora.ts): the sky with clouds, stars and northern lights. It works out the light on its clouds in each picture, so the sun may move.
 - [`closing.ts`](closing.ts): cloud that closes in over it with the weather.
