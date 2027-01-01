@@ -11,6 +11,8 @@ export interface Hills {
   /** Height of the land in metres over the frozen sea, without drifts and road. It has to come down to 0 at the border of the land. */ height(x: number, z: number): number;
   /** Spruces: how densely they stand, 0 to 1, and the height of the land above which none grow. */ readonly woods: number; readonly line: number;
   /** Cabins near the road, and metres along the road between two cairns with a red T. */ readonly cabins: number; readonly cairns: number;
+  /** Metres along the road between two racks on which cod dries; left out where there are none. */ readonly racks?: number;
+  /** The road goes over a frozen lake, so the ice is pushed up into heaps and there are no rocks. */ readonly lake?: boolean;
   /** How high the mountains around it are, as a share of those around the fjord. */ readonly peaks: number;
 }
 export interface Course {
@@ -77,6 +79,39 @@ export const COURSES = [
     swept: [[0.03, 0.095], [0.12, 0.2], [0.225, 0.315], [0.34, 0.43], [0.455, 0.54], [0.565, 0.655], [0.68, 0.76], [0.785, 0.87], [0.895, 0.965]],
     medals: [219, 229, 247], land: NORWAY, ridges: 0, clear: 2,
     hills: { height: (x, z) => shore(x, z, 150) * (7 + 16 * rolling(x * 0.006 + 1, z * 0.006, 64) + 5 * rolling(x * 0.017, z * 0.017, 65)), woods: 1, line: 99, cabins: 6, cairns: 0, peaks: 0.3 }, heaps: 70,
+  },
+  {
+    id: 'lofoten', name: 'Lofoten', about: 'Norway, around an island under its own peak: from cove to cove, past red cabins and racks of drying cod.',
+    points: [
+      [300, 640], [240, 595], [252, 510], [308, 430], [288, 335], [222, 285], [232, 200], [298, 130], [308, 35], [245, -25], [228, -115], [288, -195], [304, -290], [246, -365], [244, -455], [288, -545], [240, -632], [145, -650], [55, -602], [-35, -604], [-115, -652],
+      [-210, -640], [-284, -570], [-272, -475], [-214, -405], [-226, -315], [-296, -245], [-304, -150], [-240, -90], [-220, 0], [-282, 72], [-304, 165], [-245, 238], [-155, 222], [-65, 222], [-18, 295], [-60, 378], [-150, 405], [-218, 480], [-192, 578], [-90, 640],
+    ],
+    rises: [[0.055, 28, 1.8], [0.13, 40, 2.8], [0.21, 24, 1.7], [0.3, 44, 3], [0.385, 26, 1.8], [0.47, 50, 3.2], [0.55, 24, 1.7], [0.64, 42, 2.8], [0.72, 26, 1.8], [0.81, 40, 2.8], [0.9, 26, 1.8]],
+    swept: [[0.05, 0.075], [0.24, 0.262], [0.415, 0.44], [0.495, 0.52], [0.755, 0.775], [0.845, 0.87]],
+    medals: [189, 199, 214], land: NORWAY, ridges: 0, clear: 2,
+    hills: { height: (x, z) => shore(x, z, 130) * (4 + 7 * rolling(x * 0.011, z * 0.011, 66)) + 88 * smooth(205, 10, Math.hypot(x - 5, (z + 190) * 0.62)) * (0.72 + 0.5 * rolling(x * 0.02, z * 0.02, 67)), woods: 0, line: 0, cabins: 12, cairns: 0, racks: 210, peaks: 1.4 }, heaps: 52,
+  },
+  {
+    id: 'gudbrandsdalen', name: 'Gudbrandsdalen', about: 'Norway, from the high farms to the floor of the valley: fast, wooded, and downhill at the end.',
+    points: [
+      [280, -680], [288, -570], [236, -480], [252, -380], [300, -280], [268, -175], [172, -140], [92, -195], [62, -290], [98, -390], [66, -500], [-22, -566], [-128, -558], [-190, -480], [-162, -380], [-92, -285], [-112, -180], [-200, -112], [-282, -30], [-262, 78], [-162, 118], [-58, 66],
+      [50, 26], [160, 52], [240, 132], [218, 236], [110, 268], [0, 236], [-110, 252], [-200, 330], [-208, 440], [-120, 506], [-10, 474], [100, 436], [210, 474], [268, 570], [222, 690],
+    ],
+    rises: [[0.06, 46, 2.8], [0.115, 36, 2.2], [0.176, 20, 1.7], [0.23, 46, 2.8], [0.3, 40, 2.6], [0.38, 20, 1.7], [0.46, 48, 3], [0.56, 20, 1.7], [0.63, 46, 2.8], [0.71, 30, 2], [0.8, 46, 2.8], [0.872, 20, 1.7]],
+    swept: [[0.255, 0.28], [0.41, 0.43], [0.665, 0.69], [0.745, 0.77], [0.915, 0.935]],
+    medals: [167, 175, 189], land: NORWAY, ridges: 0, clear: 2,
+    hills: { height: (x, z) => shore(x, z, 140) * (6 + 74 * smooth(620, -420, z) + 22 * smooth(60, 330, Math.abs(x + 20)) + 8 * (rolling(x * 0.009, z * 0.009, 68) - 0.5)), woods: 0.8, line: 92, cabins: 9, cairns: 0, peaks: 0.7 }, heaps: 72,
+  },
+  {
+    id: 'mjosa', name: 'Mjøsa', about: 'Norway, on the largest lake: a road swept down to the ice, from shore to shore. Nothing holds, so plan ahead.',
+    points: [
+      [-180, 690], [-188, 565], [-118, 458], [10, 424], [140, 448], [248, 400], [290, 292], [228, 188], [196, 80], [236, -30], [200, -140], [92, -188], [-40, -172], [-140, -90], [-160, 40], [-150, 150], [-178, 225], [-232, 252], [-288, 215], [-310, 130], [-306, 30], [-290, -70], [-300, -190],
+      [-230, -290], [-110, -312], [20, -296], [140, -300], [250, -345], [294, -450], [226, -545], [105, -562], [-15, -524], [-130, -540], [-240, -640],
+    ],
+    rises: [[0.09, 50, 1.6], [0.22, 60, 2], [0.36, 50, 1.6], [0.49, 60, 2], [0.63, 50, 1.6], [0.76, 60, 2], [0.89, 50, 1.6]],
+    swept: [[0.02, 0.2], [0.22, 0.42], [0.44, 0.61], [0.63, 0.81], [0.83, 0.97]],
+    medals: [170, 179, 194], land: NORWAY, ridges: 1.6, clear: 0.48,
+    hills: { height: (x, z) => shore(x, z, 120) * 20 * smooth(0.25, 0.9, smooth(235, 400, Math.abs(x) + 70 * (rolling(z * 0.007, 2, 69) - 0.5)) + smooth(620, 760, Math.abs(z))) + 15 * smooth(112, 35, Math.hypot(x - 25, z)), woods: 1, line: 99, cabins: 4, cairns: 0, lake: true, peaks: 0.35 }, heaps: 66,
   },
 ] as const satisfies readonly Course[];
 export type CourseId = (typeof COURSES)[number]['id'];
