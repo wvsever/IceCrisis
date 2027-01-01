@@ -108,6 +108,8 @@ The programme for the games on foot is in [photographic visuals](docs/programme/
 
 The [Arctic Factory](arctic-factory/README.md) makes land, ice, structures, surfaces and scenes for all 3D games. It works, for development only. [Who makes what](docs/architecture/factories.md) divides the work with the 3D Factory. Follow [its agent instructions](arctic-factory/AGENTS.md) for all changes in that directory. No release is authorized. Root WebGPU-first and lossless binary transfer rules apply.
 
+Owner direction (1 January 2027): all required Arctic Factory offline asset production and photographic reference rendering must execute headlessly on CPU-only Linux in Claude Code Cloud, without dedicated GPU hardware or paid external services. Use existing tools and benchmark open-source reuse; preserve native WebGPU for the games and truthful separate runtime evidence. See the [CPU-first improvement programme](arctic-factory/docs/cpu-cloud-improvement.md). The orchestrator chooses agent allocation; existing factory boundaries and development-first policy remain binding.
+
 ## Arctic Leap development exception
 
 For Arctic Leap 3D assets, the [development asset lane](games/arctic-leap/AGENTS.md#development-asset-lane-owner-directed) authorizes isolated review-only development PRs without production authority. Root 2D asset rules are unchanged. Lossless binary transfer remains mandatory.
