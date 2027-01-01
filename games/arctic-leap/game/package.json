@@ -13,7 +13,7 @@
     "verify:release": "node static-bear.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test staged-bear.test.mjs static-bear.test.mjs vpt-adult-pair.test.mjs && vitest run",
+    "test": "node --test staged-bear.test.mjs static-bear.test.mjs vpt-adult-pair.test.mjs e2e/visual-capture-io.test.mjs && vitest run",
     "test:staged-bear": "node --test staged-bear.test.mjs static-bear.test.mjs",
     "models": "vitest run tests/models.test.ts --mode write",
     "test:browser": "playwright test",

@@ -19,13 +19,15 @@ export interface IceWater {
   waves: LongWaves; shore: ShoreMap; reflections: Reflections;
   /** Water that answers to what moves in it, or null where nothing can compute it. */ live: LiveWater | null; /** What draws a trail then. */ trails?: Trails;
   /** The light on it, as a share of a clear day, for the colours that the water has of its own. */ daylight?: Vec3;
+  /** Optional directional sky/probe radiance in linear light, supplied by the scene. */
+  reflectionEnvironment?: (direction: Vec3) => Vec3;
 }
 
 /**
  * Open water between ice: wind waves that mirror what stands around, over a dark and cold body. Along the floes the ice goes on below the surface,
  * with froth that laps at its edge. The plane it is for lies flat, so its height is z.
  */
-export function iceWater({ noise, picture, way, layers, wind, waves, shore, reflections, live, trails, daylight = vec3(1) }: IceWater): MeshStandardNodeMaterial {
+export function iceWater({ noise, picture, way, layers, wind, waves, shore, reflections, live, trails, daylight = vec3(1), reflectionEnvironment }: IceWater): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ color: 0x0a2a31, roughness: 0.13, metalness: 0 }), { time } = waves, { far: FAR } = shore; m.name = 'sea';
   mirrorsLikeWater(m);
   // The colour is worked out first and leaves these for the rest.
@@ -83,7 +85,11 @@ export function iceWater({ noise, picture, way, layers, wind, waves, shore, refl
     const reach = ice.max(0).mul(1.6).add(1).mul(mix(1, 6, smoothstep(FAR * 0.7, FAR, ice))).toVar(), there = positionWorld.add(ray.mul(reach)) as unknown as Vec3;
     const spread = sqrt(lost.mul(0.5).add(0.0003)).toVar(), smear = spread.mul(reach).mul(cameraProjectionMatrix.mul(vec4(0, 1, 0, 0)).y).div(max(length(eye).add(reach), 1)).mul(1.4).clamp(0.003, 0.14).toVar();
     const share = mirrorShare(cosine, spread).mul(grease.mul(0.45).oneMinus()).mul(foam.oneMinus()).toVar();
-    const image = reflections.at(there, vec2(smear.mul(0.22), smear) as unknown as Vec2).rgb;
+    const reflected = reflections.at(there, vec2(smear.mul(0.22), smear) as unknown as Vec2).toVar();
+    // Recover missing radiance from the scene's environment rather than smear the mirror border.
+    // The daylight tint is only an approximate sky when the scene supplies no directional source.
+    const environment = reflectionEnvironment ? reflectionEnvironment(normalize(ray) as unknown as Vec3) : vec3(0.23, 0.32, 0.42).mul(daylight);
+    const image = reflected.rgb.add(environment.mul(reflected.a.clamp(0, 1).oneMinus()));
 
     // Into the water: the look bends down.
     const calm = normalize(mix(vec3(0, 1, 0), up, 0.3)).toVar(), bent = normalize(look.negate().div(1.333).add(calm.mul(float(cosine).div(1.333).sub(sqrt(float(1).sub(float(1).sub(cosine.mul(cosine)).div(1.777))))))).toVar(), under = vec4(0).toVar();

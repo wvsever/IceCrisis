@@ -46,7 +46,7 @@ on:
         required: false
         default: ''
       resource_report:
-        description: Allocate a final resource-report runner (comprehensive manual runs always report)
+        description: Allocate a final advisory report runner (non-REF comprehensive manual runs always report)
         type: boolean
         default: false
   # A new registered DEV revision gets immediate review-only screenshots.
@@ -1722,9 +1722,9 @@ jobs:
   report:
     name: Optional visual playtest resource report
     needs: [plan, capture]
-    # Ordinary PRs retain lane evidence without an additional advisory runner.
-    # Preserve registered DEV push reports and comprehensive manual qualification.
-    if: always() && !cancelled() && needs.plan.outputs.proceed == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.resource_report || inputs.profile == 'comprehensive')))
+    # REF already collects completed job and artifact accounting; respect its opt-out.
+    # Preserve registered DEV push reports, explicit requests and non-REF comprehensive manual reports.
+    if: always() && !cancelled() && needs.plan.outputs.proceed == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.resource_report || (inputs.profile == 'comprehensive' && !startsWith(inputs.ref_correlation, 'rf-')))))
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
