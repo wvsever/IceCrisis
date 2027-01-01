@@ -1,7 +1,7 @@
 import { Group, Mesh, Vector2, type Vector3 } from 'three';
 import { place } from '../gpu/order.ts';
 import type { Node, WebGPURenderer } from 'three/webgpu';
-import { cameraProjectionMatrix, float, Fn, int, ivec2, max, mix, mod, normalWorldGeometry, positionGeometry, select, smoothstep, texture, textureLoad, uniform, varyingProperty, vec2, vec3, type positionLocal } from 'three/tsl';
+import { attribute, cameraProjectionMatrix, float, Fn, int, ivec2, max, mix, mod, normalWorldGeometry, positionGeometry, select, smoothstep, texture, textureLoad, uniform, varyingProperty, vec2, vec3, type positionLocal } from 'three/tsl';
 import { clouds } from '../tsl/clouds.ts';
 import type { SnowLand, SnowSun } from './snow-land.ts';
 import { layOf } from './snow-lay.ts';
@@ -27,8 +27,10 @@ export class SnowGround {
     const own = positionGeometry, out = own.xz.sub(middle).abs(), under = select(max(out.x, out.y).lessThan(REACH - 0.1), 1, 0).mul((cameraProjectionMatrix as unknown as { element(n: number): Vec4 }).element(3).w.oneMinus());
     far.positionNode = own.sub(vec3(float(0), under.mul(3), float(0))) as unknown as typeof positionLocal;
     // A track lies a little lower than this mesh, and must not lie in its shadow.
-    far.castShadowPositionNode = own.sub(vec3(0, 0.14, 0));
-    for (const g of landShapes(snow)) { const m = new Mesh(g, far); m.receiveShadow = m.castShadow = true; m.matrixAutoUpdate = false; this.solid.add(m); }
+    // The points near a brow stand on it, so the edge of its shadow is as smooth as the snow.
+    const cast = attribute('brow', 'vec2') as unknown as Vec2, level = Math.hypot(sun.still.x, sun.still.z) || 1;
+    far.castShadowPositionNode = vec3(own.x.add(cast.x.mul(sun.still.x / level)), cast.y.sub(0.14), own.z.add(cast.x.mul(sun.still.z / level)));
+    for (const g of landShapes(snow, sun.still)) { const m = new Mesh(g, far); m.receiveShadow = m.castShadow = true; m.matrixAutoUpdate = false; this.solid.add(m); }
     const sea = new Mesh(seaShape(snow, land.sea), far); sea.receiveShadow = true; sea.renderOrder = 4; this.root.add(this.solid, sea);
 
     // ---- The fine ground ----

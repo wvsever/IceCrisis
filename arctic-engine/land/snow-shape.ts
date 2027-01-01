@@ -7,17 +7,41 @@ const made = (at: Float32Array, normal: Float32Array | null, index: Uint32Array)
 
 /** Squares of the grid along the side of one piece of the land. */
 const PIECE = 56;
-/** All land with a point for each point of the grid, in pieces that share their points, so what nobody sees is not drawn. */
-export function landShapes(snow: Ground) {
+/** How far a point moves for the shadow, in squares of the grid: enough for the next point of any line across the grid. */
+const MOST = 0.9;
+/**
+ * Where the land stands highest against the sun near a point of the grid: metres from that point towards the sun, and the height there.
+ * The edge of a shadow is this line. A mesh with points only on the grid cuts it off between them, and the low sun draws that out to teeth.
+ */
+function brow(snow: Ground, x: number, z: number, sx: number, sz: number, climb: number) {
+  let t = 0; const e = snow.cell / 2, rise = (d: number) => { const g = snow.at(x + sx * d, z + sz * d); return g.dx * sx + g.dz * sz - climb; };
+  for (let k = 0; k < 3; k++) { const bend = (rise(t + e) - rise(t - e)) / (2 * e); if (bend > -0.02) return 0; t -= rise(t) / bend; if (Math.abs(t) > 2 * MOST * snow.cell) return 0; }
+  return Math.abs(t) <= MOST * snow.cell ? t : 0;
+}
+/** All land with a point for each point of the grid, in pieces that share their points, so what nobody sees is not drawn. `brow` is where each point goes for the shadow of this sun: how far towards it, and how high. */
+export function landShapes(snow: Ground, sun: { readonly x: number; readonly y: number; readonly z: number }) {
   const { area: LAND, cell: CELL } = snow, { width: W, height: H } = snow.grid, at = new Float32Array(W * H * 3), normal = new Float32Array(at.length), pieces: BufferGeometry[] = [];
   for (let j = 0, n = 0; j < H; j++) for (let i = 0; i < W; i++, n += 3) { const x = LAND.x + i * CELL, z = LAND.z + j * CELL, g = snow.at(x, z), l = Math.hypot(g.dx, 1, g.dz); at[n] = x; at[n + 1] = g.y; at[n + 2] = z; normal[n] = -g.dx / l; normal[n + 1] = 1 / l; normal[n + 2] = -g.dz / l; }
-  const places = new BufferAttribute(at, 3), normals = new BufferAttribute(normal, 3);
+  // Only where the land bends enough to be a brow, and the sun is about as low as it slopes.
+  const level = Math.hypot(sun.x, sun.z) || 1, sx = sun.x / level, sz = sun.z / level, climb = sun.y / level, cast = new Float32Array(W * H * 2);
+  for (let n = 0; n < W * H; n++) cast[n * 2 + 1] = at[n * 3 + 1]!;
+  const slope = (n: number) => -(normal[n * 3]! * sx + normal[n * 3 + 2]! * sz) / normal[n * 3 + 1]! - climb;
+  const di = Math.sign(sx), dj = Math.sign(sz) * W;
+  for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) {
+    const n = j * W + i, here = slope(n), up = here > 0, way = up ? 1 : -1, a = n + way * di, b = n + way * dj, c = a + way * dj; if (slope(c) > 0 === up && slope(a) > 0 === up && slope(b) > 0 === up) continue;
+    const x = at[n * 3]!, z = at[n * 3 + 2]!, t = brow(snow, x, z, sx, sz, climb); if (t) { cast[n * 2] = t; cast[n * 2 + 1] = snow.height(x + sx * t, z + sz * t); }
+  }
+  const places = new BufferAttribute(at, 3), casts = new BufferAttribute(cast, 2), normals = new BufferAttribute(normal, 3);
   for (let z0 = 0; z0 < H - 1; z0 += PIECE) for (let x0 = 0; x0 < W - 1; x0 += PIECE) {
     const x1 = Math.min(W - 1, x0 + PIECE), z1 = Math.min(H - 1, z0 + PIECE), index = new Uint32Array((x1 - x0) * (z1 - z0) * 6), box = new Box3(), p = new Vector3();
-    for (let j = z0, n = 0; j < z1; j++) for (let i = x0; i < x1; i++, n += 6) { const a = j * W + i, c = a + W; index[n] = a; index[n + 1] = index[n + 4] = c; index[n + 2] = index[n + 3] = a + 1; index[n + 5] = c + 1; }
+    for (let j = z0, n = 0; j < z1; j++) for (let i = x0; i < x1; i++, n += 6) {
+      // Each square is cut along the diagonal that lies closer to the ground, so that a ridge across the grid stays whole; where two corners stand on a brow, along that.
+      const a = j * W + i, b = a + 1, c = a + W, d = c + 1, along = cast[b * 2]! && cast[c * 2]!, cross = cast[a * 2]! && cast[d * 2]!, one = (at[b * 3 + 1]! + at[c * 3 + 1]!) / 2, two = (at[a * 3 + 1]! + at[d * 3 + 1]!) / 2, high = Math.abs(one - two) < 0.01 ? one : snow.height(at[a * 3]! + CELL / 2, at[a * 3 + 2]! + CELL / 2);
+      if (!along === !cross ? Math.abs(one - high) <= Math.abs(two - high) : along) { index[n] = a; index[n + 1] = index[n + 4] = c; index[n + 2] = index[n + 3] = b; index[n + 5] = d; } else { index[n] = index[n + 3] = a; index[n + 1] = c; index[n + 2] = index[n + 4] = d; index[n + 5] = b; }
+    }
     for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) box.expandByPoint(p.fromArray(at, (j * W + i) * 3));
     // Under the fine ground the land gives way by three metres.
-    box.min.y -= 3; const g = new BufferGeometry(); g.setAttribute('position', places); g.setAttribute('normal', normals); g.setIndex(new BufferAttribute(index, 1)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new Sphere()); pieces.push(g);
+    box.min.y -= 3; const g = new BufferGeometry(); g.setAttribute('position', places); g.setAttribute('normal', normals); g.setAttribute('brow', casts); g.setIndex(new BufferAttribute(index, 1)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new Sphere()); pieces.push(g);
   }
   return pieces;
 }
