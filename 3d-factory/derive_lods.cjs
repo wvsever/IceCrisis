@@ -23,6 +23,13 @@ const LEVELS=Object.freeze([
   Object.freeze({share:.25,maxRelativeDeviation:.02,maxNormalP95Degrees:35}),
   Object.freeze({share:.1,maxRelativeDeviation:.04,maxNormalP95Degrees:50}),
 ]);
+// Broken ice has a hard edge at more than a fifth of its corners: the shading
+// normals there differ by more than 30 degrees. The simplifier must be allowed to
+// work across such edges, or it tears the surface instead. Each face has its own
+// place in the texture there, so a shifted texture counts heavily, or the picture
+// of one face smears over the next. Each level keeps more triangles. The quality
+// limits stay the same.
+const HARD=Object.freeze({share:.2,cosine:Math.cos(Math.PI/6),normal:4,texture:20,keep:Object.freeze([.75,.6,.45])});
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const requireThat=(ok,msg)=>{if(!ok)throw new Error(msg);};
 
@@ -136,6 +143,15 @@ function tree(position,index){
     return best;
   };
 }
+function hardEdged({position,normal,vertices}){
+  const first=new Map(),hard=new Set();
+  for(let i=0;i<vertices;i++){
+    const key=`${position[i*3]},${position[i*3+1]},${position[i*3+2]}`,at=first.get(key);
+    if(at===undefined)first.set(key,i);
+    else if(normal[i*3]*normal[at*3]+normal[i*3+1]*normal[at*3+1]+normal[i*3+2]*normal[at*3+2]<HARD.cosine)hard.add(key);
+  }
+  return hard.size>first.size*HARD.share;
+}
 function extent(position,index){
   const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
   for(const i of index)for(let k=0;k<3;k++){const x=position[i*3+k];lo[k]=Math.min(lo[k],x);hi[k]=Math.max(hi[k],x);}
@@ -144,7 +160,7 @@ function extent(position,index){
 // Sampled two-way surface deviation, measured without using the simplifier's
 // own estimate. Samples: a barycentric grid on every triangle of both sides,
 // corners included. A sampled maximum can miss a narrower peak between samples.
-function measure(surface,simpler){
+function measure(surface,simpler,hard=false){
   const {position,normal,index}=surface;
   const toLevel=tree(position,simpler),toSource=tree(position,index);
   const farthest=(from,find,steps)=>{
@@ -160,8 +176,11 @@ function measure(surface,simpler){
   const maxDeviation=Math.max(farthest(index,toLevel,2),farthest(simpler,toSource,4));
   // Compare each vertex normal with the level nearby on the same side. A fin
   // has two sheets back to back, and the nearest one can be the wrong one.
-  const angles=[...new Set(index)].map(vertex=>{
-    const own=[0,1,2].map(c=>normal[vertex*3+c]),at=[0,1,2].map(c=>position[vertex*3+c]);
+  // At a hard edge one corner has several normals, so that even the unchanged
+  // surface seems turned by 70 degrees. There, compare the middle of each triangle.
+  const places=hard?Array.from({length:index.length/3},(_,t)=>index.subarray(t*3,t*3+3)):[...new Set(index)].map(vertex=>[vertex]);
+  const angles=places.map(corners=>{
+    const mean=list=>[0,1,2].map(c=>corners.reduce((n,v)=>n+list[v*3+c],0)/corners.length),own=mean(normal),at=mean(position);
     let hit=toLevel(...at,own,maxDeviation);if(hit.triangle<0)hit=toLevel(...at);
     const n=[0,1,2].map(c=>hit.weights.reduce((s,w,k)=>s+w*normal[simpler[hit.triangle*3+k]*3+c],0));
     const size=Math.sqrt(n.reduce((s,x)=>s+x*x,0)*own.reduce((s,x)=>s+x*x,0));
@@ -184,13 +203,15 @@ function simplifySurface(surface,simplifier,limits){
   if(!position||!normal||!uv)return {...row,skipped:'unsupported vertex layout'};
   const attributes=new Float32Array(vertices*5);
   for(let i=0;i<vertices;i++){attributes.set(normal.subarray(i*3,i*3+3),i*5);attributes.set(uv.subarray(i*2,i*2+2),i*5+3);}
-  const scale=simplifier.getScale(position,3);let previous=index.length;
-  for(const limit of limits){
-    const [indices,error]=simplifier.simplifyWithAttributes(index,position,3,attributes,5,WEIGHTS,null,
-      Math.floor(index.length*limit.share/3)*3,1);
-    const level={share:limit.share,triangles:indices.length/3,estimatedError:error*scale};
+  const scale=simplifier.getScale(position,3),hard=hardEdged(surface);let previous=index.length;
+  if(hard)row.hardEdges=true;
+  for(const [i,limit] of limits.entries()){
+    const share=hard?HARD.keep[i]:limit.share;
+    const [indices,error]=simplifier.simplifyWithAttributes(index,position,3,attributes,5,hard?[HARD.normal,HARD.normal,HARD.normal,HARD.texture,HARD.texture]:WEIGHTS,null,
+      Math.floor(index.length*share/3)*3,1,hard?['Permissive']:[]);
+    const level={share,triangles:indices.length/3,estimatedError:error*scale};
     if(!indices.length||indices.length>previous*.9){row.rejected.push({...level,reasons:['no useful reduction']});break;}
-    const quality=measure(surface,indices),reasons=exceeds(quality,limit);
+    const quality=measure(surface,indices,hard),reasons=exceeds(quality,limit);
     // Coarser levels come from the same surface, so stop at the first bad one.
     if(reasons.length){row.rejected.push({...level,quality,reasons});break;}
     row.levels.push({...level,quality,indices});previous=indices.length;
@@ -238,12 +259,16 @@ function modelAt(bytes,parts,level){
   json.buffers[0].byteLength=offset;
   return {bytes:encode(json,Buffer.concat(chunks)),indexBytes};
 }
+// The levels of every surface, without the checks on the model as a whole.
+async function cutLevels(bytes,limits=LEVELS){
+  const {simplifier,digest}=await loadSimplifier(),{json,bin}=parseGlb(bytes);
+  return {digest,json,rows:surfaces(json,bin).map(s=>simplifySurface(s,simplifier,limits))};
+}
 async function deriveLevels(bytes,spec,descriptor,limits=LEVELS){
   const started=performance.now(),sourceDigest=sha(bytes);
   requireThat(sourceDigest===descriptor.runtime.sha256,'Source runtime digest mismatch');
   const source=await inspectModel(bytes,spec,descriptor);
-  const {simplifier,digest}=await loadSimplifier();
-  const {json,bin}=parseGlb(bytes),rows=surfaces(json,bin).map(s=>simplifySurface(s,simplifier,limits));
+  const {digest,json,rows}=await cutLevels(bytes,limits);
   const file=pack(rows),parts=unpack(file),estimates=[];
   const vertexViews=new Set(json.meshes.flatMap(m=>m.primitives).flatMap(p=>Object.values(p.attributes)).map(a=>json.accessors[a].bufferView));
   const vertexBytes=[...vertexViews].reduce((n,v)=>n+json.bufferViews[v].byteLength,0);
@@ -292,5 +317,5 @@ async function main(){
   fs.writeFileSync(path.join(destination,'levels.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(result.report,null,2));
 }
-module.exports={ALGORITHM,LEVELS,deriveLevels,verifyLevels,measure,unpack,modelAt};
+module.exports={ALGORITHM,LEVELS,cutLevels,deriveLevels,verifyLevels,measure,unpack,modelAt};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});

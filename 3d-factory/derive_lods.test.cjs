@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawnSync}=require('node:child_process');
-const {LEVELS,deriveLevels,verifyLevels,measure,unpack,modelAt}=require('./derive_lods.cjs');
+const {LEVELS,cutLevels,deriveLevels,verifyLevels,measure,unpack,modelAt}=require('./derive_lods.cjs');
 const {levelsFixture}=require('./synthetic_levels_fixture.cjs');
 const {fixture}=require('./synthetic_model_fixture.cjs');
 const {revision}=require('./validate.cjs');
@@ -85,15 +85,18 @@ test('changed sources, levels, reports and foreign models are refused',async()=>
   assert.throws(()=>unpack(bytes.subarray(0,bytes.length-4)),/Invalid levels file/);
 });
 
-test('real models: the same triangles as the game ships, and the limit catches broken edges and lost fur cards',async()=>{
+test('real models: the same triangles as the game ships, broken ice within the limits, and lost fur cards refused',async()=>{
   // Read only. These are the owner-approved files, not candidates.
   const levels=(id,type)=>unpack(type?type:game(id,'levels'));
-  const floeModel=game('ice-floe-a','glb'),a=await deriveLevels(floeModel,spec,descriptor('ice-floe-a',floeModel));
-  // The floes of the Arctic Factory have hard broken edges. The game still uses one simpler shape of them, which these stricter limits refuse.
-  const floeCut=a.report.surfaces[0],floeShipped=levels('ice-floe-a')[0];
-  assert.equal(floeCut.vertices,floeShipped.vertices);assert.equal(floeCut.levels.length,0);
-  assert.equal(floeCut.rejected[0].triangles*3,floeShipped.levels[0].indices.length);
-  assert.deepEqual(floeCut.rejected[0].reasons,['surface deviation','shading normals']);
+  // The broken ice: every level that the game ships stays within the limits, and its stored error covers the measured one.
+  for(const id of ['ice-floe-a','ice-floe-b','ice-floe-c','ice-floe-d','ice-floe-e','iceberg']){
+    const {rows:[cut]}=await cutLevels(game(id,'glb')),[ice]=levels(id);
+    assert.equal(cut.hardEdges,true);assert.deepEqual(cut.rejected,[]);assert.equal(cut.levels.length,3);
+    assert.equal(cut.vertices,ice.vertices);
+    assert.deepEqual(cut.levels.map(l=>l.indices),ice.levels.map(l=>l.indices));
+    for(const [i,l] of cut.levels.entries())assert.ok(ice.levels[i].error>=l.quality.maxDeviation,`${id} level ${i+1}`);
+    console.log('REAL_LEVELS_EVIDENCE '+JSON.stringify({asset:id,levels:cut.levels.map(({indices,...l})=>l)}));
+  }
   const bear=game('polar-bear-cub','glb'),b=await deriveLevels(bear,specOf('polar-bear-cub'),descriptor('polar-bear-cub',bear,'ground-center'));
   const shipped=levels('polar-bear-cub');
   assert.deepEqual(b.report.surfaces.map(s=>s.vertices),shipped.map(p=>p.vertices));
@@ -103,7 +106,7 @@ test('real models: the same triangles as the game ships, and the limit catches b
   assert.ok(cards.rejected[0].reasons.includes('surface deviation'));
   // The simplifier's own estimate misses what the measurement sees.
   assert.ok(cards.rejected[0].quality.maxDeviation>4*cards.rejected[0].estimatedError);
-  for(const r of [a.report,b.report])console.log('REAL_LEVELS_EVIDENCE '+JSON.stringify({asset:r.identity.assetId,estimates:r.estimates,surfaces:r.surfaces}));
+  console.log('REAL_LEVELS_EVIDENCE '+JSON.stringify({asset:b.report.identity.assetId,estimates:b.report.estimates,surfaces:b.report.surfaces}));
 });
 
 test('the command writes a new directory only and reproduces it from the untouched candidate',()=>{
