@@ -566,8 +566,8 @@ def _error(p, tri_points):
 
 
 def _footprint(p):
-    """Reach in BINS directions, on the safe side: each covers its neighbours too."""
-    r = np.zeros(BINS); q = np.floor(np.arctan2(p[:, 2], p[:, 0]) / (2 * np.pi) * BINS + .5).astype(int) % BINS
+    """Reach in BINS directions, on the safe side: each covers its neighbours too. Ring vertices lie on the borders of the bins, hence the nudge."""
+    r = np.zeros(BINS); q = np.floor(np.arctan2(p[:, 2], p[:, 0]) / (2 * np.pi) * BINS + .5 + 1e-6).astype(int) % BINS
     np.maximum.at(r, q, np.hypot(p[:, 0], p[:, 2])); return np.maximum(r, np.maximum(np.roll(r, 1), np.roll(r, -1)))
 
 
@@ -613,7 +613,7 @@ def build_seaice(profile, seed=SEED, tile=1.0):
             uv = np.stack([p[:, 0] + .6 * p[:, 1], p[:, 2] - .6 * p[:, 1]], 1) / tile
             levels[k].append(Mesh(p, vertex_normals(p, tri), uv, tri, material, (np.clip(c, 0, 1) * 255 + .5).astype(np.uint8),
                                   f"{ASSET}/{part}/lod{k}", {"geometricErrorMetres": errs[k]}))
-        p = shells[0][0]
+        p = shells[0][0].astype(F).astype(np.float64)               # the stored positions; the last bits of a double differ from run to run
         table.append({"part": part, "kind": kind, "radiusMetres": float(np.hypot(p[:, 0], p[:, 2]).max()),
                       "freeboardMetres": round(float(p[:, 1].max()), 3), "keelMetres": round(float(-p[:, 1].min()), 3),
                       "outlineMetres": [round(float(v), 2) for v in _footprint(p)], "geometricErrorMetres": errs,
