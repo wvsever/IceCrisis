@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Group, MathUtils, Mesh, MeshStandardMaterial, SkinnedMesh, Sprite, Vector3, type AnimationMixer, type Material, type Texture, type PerspectiveCamera,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Group, MathUtils, Mesh, SkinnedMesh, Sprite, Vector3, type AnimationMixer, type Material, type Texture, type PerspectiveCamera,
 } from 'three';
 import { MeshBasicNodeMaterial, SpriteNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, exp, max, positionWorld, smoothstep, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
@@ -10,8 +10,9 @@ import { BOOST, ground, roomOf, type Boat } from '../sim/race.ts';
 import type { Course } from '../sim/track.ts';
 import { Driver, WHEEL_AT, WHEEL_LEAN, WHEEL_TURN } from './driver.ts';
 import { swimmer } from './fish.ts';
-import { carry, type State } from './boat-skin.ts';
-import { COWL, COWL_DECAL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLAG, FLAG_AT, FLOOR, MATERIALS, numberPicture, NUMBERS, PROPELLER, REGISTRATION, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
+import type { State } from './boat-skin.ts';
+import type { Hull as Hulk } from './fleet.ts';
+import { FLAG_AT, FLOOR, STERN } from './hull.ts';
 import { NOW } from '../../../../arctic-engine/sky/light.ts';
 import { live, type Hull } from './live.ts';
 import type { Models } from './models.ts';
@@ -128,8 +129,7 @@ export class BoatView {
   /** How high the waves carry it. */ lift = 0;
   private boost = 0; private fish = 0; private readonly last = { caught: -9, fired: -9 };
   private nose = 0; private peak = 0;
-  /** What only this boat has and has to be cleaned up with it. */
-  private readonly own: MeshStandardMaterial[];
+  /** What the fleet draws of it. */ readonly hull: Hulk;
   /** What its materials show of the ride. */ private readonly state: State = { time: 0, wet: 0.4, fast: 0, run: 0, paint: new Color() };
   /** Where the bear looks beside the boat, in radians to the left; see `glances`. */ glance = 0; private gaze = 0; private brace = 0;
   private readonly engine = new Group();
@@ -137,21 +137,15 @@ export class BoatView {
   private roll = 0; private pitch = 0; private afloat = 1; private helm = 0; private speed = 0; private readonly phase = Math.random() * 9;
 
   constructor(models: Models, _foam: Texture, name: string, color: number, mine: boolean) {
-    const { paint } = MATERIALS, badge = new MeshStandardMaterial({ map: numberPicture(color + 1), roughness: 0.35, alphaTest: 0.5, side: DoubleSide }), body = this.body;
-    this.own = [badge]; this.state.paint = new Color(COLORS[color] ?? COLORS[0]).multiplyScalar(0.62);
-    const add = (g: BufferGeometry, m: Material, to: Group = body) => { const mesh = new Mesh(g, m); mesh.castShadow = m !== MATERIALS.glass && m !== badge && m !== MATERIALS.decal; mesh.receiveShadow = m !== MATERIALS.glass; to.add(mesh); return mesh; };
-    for (const [material, g] of FIXED) add(g, MATERIALS[material]).renderOrder = material === 'glass' ? 2 : 0;
-    add(NUMBERS, badge); add(REGISTRATION, badge); add(FLAG, MATERIALS.cloth).position.set(...FLAG_AT); add(STRIPES, color === 5 ? MATERIALS.dark : MATERIALS.white);
-    this.wheel.position.copy(WHEEL_AT); this.wheel.rotation.x = WHEEL_LEAN; body.add(this.wheel); add(WHEEL_RIM, MATERIALS.dark, this.wheel); add(WHEEL_SPOKES, MATERIALS.steel, this.wheel);
-    this.engine.position.set(0, 0.45, STERN - 0.12); body.add(this.engine);
-    add(COWL, paint, this.engine); add(COWL_NUMBER, badge, this.engine); add(COWL_DECAL, MATERIALS.decal, this.engine); add(ENGINE_DARK, MATERIALS.dark, this.engine); add(ENGINE_WHITE, color === 5 ? MATERIALS.dark : MATERIALS.white, this.engine);
-    this.propeller.position.set(0, -0.62, -0.44); this.engine.add(this.propeller); add(PROPELLER, MATERIALS.steel, this.propeller);
-    carry(body, this.state); carry(this.engine, this.state, 0.45);
+    const { body } = this, flag = new Group(); this.state.paint = new Color(COLORS[color] ?? COLORS[0]).multiplyScalar(0.62);
+    // Its hull and everything on it is drawn by the fleet; here are only the places of what moves.
+    flag.position.set(...FLAG_AT); this.wheel.position.copy(WHEEL_AT); this.wheel.rotation.x = WHEEL_LEAN; this.engine.position.set(0, 0.45, STERN - 0.12); this.propeller.position.set(0, -0.62, -0.44);
+    body.add(flag, this.wheel, this.engine); this.engine.add(this.propeller);
     this.driver = new Driver(models.bear, mine); this.driver.root.position.set(0, FLOOR, 0); body.add(this.driver.root);
     this.prey = swimmer(models, 1.7); this.prey.root.visible = false; body.add(this.prey.root);
     this.tag = mine ? null : label(name, `#${new Color(COLORS[color]).getHexString()}`);
     if (this.tag) this.root.add(this.tag);
-    this.root.add(body); this.wake = new Wake(); this.there = yielding(body);
+    this.root.add(body); this.wake = new Wake(); this.there = yielding(body); this.hull = { root: this.root, pieces: { body, flag, wheel: this.wheel, engine: this.engine, propeller: this.propeller }, state: this.state, there: this.there, color: color % 8 };
   }
 
   /** Returns true when the bear has just caught a fish. */
@@ -196,6 +190,6 @@ export class BoatView {
     this.driver.dispose();
     // The renderer remembers everything that it has drawn until it is told; shapes and materials that boats share stay.
     for (const top of [this.root, this.wake.mesh]) top.traverse((o) => { o.dispose(); if (o instanceof SkinnedMesh) o.skeleton.dispose(); });
-    (this.wake.mesh.material as Material).dispose(); this.root.removeFromParent(); this.wake.mesh.removeFromParent(); this.wake.mesh.geometry.dispose(); for (const m of this.own) { m.map?.dispose(); m.dispose(); } this.tag?.material.dispose();
+    (this.wake.mesh.material as Material).dispose(); this.root.removeFromParent(); this.wake.mesh.removeFromParent(); this.wake.mesh.geometry.dispose(); this.tag?.material.dispose();
   }
 }

@@ -25,3 +25,9 @@ export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const skyShare = (light: Three, sky: number) => clamp(sky / (brightness(light) + 1e-4));
 /** What two results may differ: single precision, and a little more where numbers get large. */
 export const apart = (a: number, b: number) => abs(a - b) / max(1, abs(b));
+
+/** Reference of the fitted diffuse multi-bounce visibility on a single colour channel. */
+export const diffuseBounce = (visibility: number, reflectance: number) => {
+  const v = clamp(visibility), r = clamp(reflectance);
+  return clamp(max(v, ((2.0404 * r - 0.3324) * v + (-4.7951 * r + 0.6417)) * v * v + (2.7552 * r + 0.6903) * v));
+};

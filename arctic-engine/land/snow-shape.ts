@@ -1,15 +1,15 @@
 /** The shapes of the ground: the whole land, a finer piece that goes along with the camera, and the frozen sea around them. */
 import { Box3, BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three';
-import { CELL, LAND, type Snow } from '../../sim/snow-course.ts';
+import { smooth } from '../core/rolling.ts';
+import type { Ground } from '../sim/ground.ts';
 
-const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const made = (at: Float32Array, normal: Float32Array | null, index: Uint32Array) => { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(at, 3)); if (normal) g.setAttribute('normal', new BufferAttribute(normal, 3)); g.setIndex(new BufferAttribute(index, 1)); return g; };
 
 /** Squares of the grid along the side of one piece of the land. */
 const PIECE = 56;
 /** All land with a point for each point of the grid, in pieces that share their points, so what nobody sees is not drawn. */
-export function landShapes(snow: Snow) {
-  const { width: W, height: H } = snow.grid, at = new Float32Array(W * H * 3), normal = new Float32Array(at.length), pieces: BufferGeometry[] = [];
+export function landShapes(snow: Ground) {
+  const { area: LAND, cell: CELL } = snow, { width: W, height: H } = snow.grid, at = new Float32Array(W * H * 3), normal = new Float32Array(at.length), pieces: BufferGeometry[] = [];
   for (let j = 0, n = 0; j < H; j++) for (let i = 0; i < W; i++, n += 3) { const x = LAND.x + i * CELL, z = LAND.z + j * CELL, g = snow.at(x, z), l = Math.hypot(g.dx, 1, g.dz); at[n] = x; at[n + 1] = g.y; at[n + 2] = z; normal[n] = -g.dx / l; normal[n + 1] = 1 / l; normal[n + 2] = -g.dz / l; }
   const places = new BufferAttribute(at, 3), normals = new BufferAttribute(normal, 3);
   for (let z0 = 0; z0 < H - 1; z0 += PIECE) for (let x0 = 0; x0 < W - 1; x0 += PIECE) {
@@ -23,10 +23,10 @@ export function landShapes(snow: Snow) {
 }
 
 /** Rings of squares around the camera, from fine to coarse: metres between points, and how far the ring reaches. All sizes fit the grid of the land, so the last ring ends exactly on its lines. */
-export const RINGS = [[CELL / 8, 9], [CELL / 4, 18], [CELL / 2, 36]] as const;
+export const rings = (cell: number) => [[cell / 8, 12 * cell], [cell / 4, 24 * cell], [cell / 2, 48 * cell]] as const;
 /** The fine ground: x and z from its middle, and in y the metres between the points of its ring. The graphics card gives it its heights. */
-export function nearShape() {
-  const at: number[] = [], index: number[] = [];
+export function nearShape(cell: number) {
+  const RINGS = rings(cell), at: number[] = [], index: number[] = [];
   RINGS.forEach(([step, reach], k) => {
     const n = Math.round(reach / step), hole = k ? Math.round(RINGS[k - 1]![1] / step) : 0, from = at.length / 3, side = 2 * n + 1;
     // Points inside the hole are left over; nothing uses them.
@@ -37,8 +37,8 @@ export function nearShape() {
 }
 
 /** The sea: it begins at the height of the land at its border, runs flat within a few metres, and far out lies in long low swells of pressed ice. */
-export function seaShape(snow: Snow) {
-  const { width: W, height: H } = snow.grid, x1 = LAND.x + (W - 1) * CELL, z1 = LAND.z + (H - 1) * CELL, off = [1.5, 4, 8, 14, 22, 32, 46, 64, 88, 118, 156, 204, 262, 334, 424, 570];
+export function seaShape(snow: Ground, reach = 570) {
+  const { area: LAND, cell: CELL } = snow, { width: W, height: H } = snow.grid, x1 = LAND.x + (W - 1) * CELL, z1 = LAND.z + (H - 1) * CELL, off = [1.5, 4, 8, 14, 22, 32, 46, 64, 88, 118, 156, 204, 262, 334, 424, 570]; while (off.at(-1)! < reach) off.push(Math.min(reach, off.at(-1)! * 1.3));
   const lines = (a: number, b: number, n: number) => [...off.map((d) => a - d).reverse(), ...Array.from({ length: n }, (_, i) => a + i * CELL), ...off.map((d) => b + d)], xs = lines(LAND.x, x1, W), zs = lines(LAND.z, z1, H), o = off.length;
   const high = (x: number, z: number) => {
     const cx = Math.max(LAND.x, Math.min(x1, x)), cz = Math.max(LAND.z, Math.min(z1, z)), d = Math.hypot(x - cx, z - cz), wave = Math.sin(x * 0.021 + Math.sin(z * 0.013) * 2) * Math.sin(z * 0.017 + Math.sin(x * 0.011) * 2);

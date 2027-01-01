@@ -5,6 +5,7 @@ import { float, Fn, instanceIndex, ivec2, screenCoordinate, storage, textureLoad
 import { brightness, developed, exposed, filmCurve, filmCurveBack, lightBehind } from '../../tsl/film.ts';
 import { filmFinish, linearFinish, skyShareOf } from '../../tsl/finish.ts';
 import { airAt, airBetween, hidden, horizonLight, throughAir } from '../../tsl/haze.ts';
+import { diffuseBounceVisibility } from '../../tsl/indirect.ts';
 import { absorptionTransmission, extinctionTransmission, fresnelSchlick, iceTransmission } from '../../tsl/optics.ts';
 import { shared, sharedList } from '../../tsl/uniforms.ts';
 import { makeSea, seaAt } from '../../sim/sea.ts';
@@ -35,6 +36,7 @@ const CASES: Case[] = [
   { name: 'absorptionTransmission', node: (v) => three(absorptionTransmission(vec3(...LOST), v.x.mul(30).sub(1))), plain: (v) => LOST.map((l) => P.left(l, v[0] * 30 - 1)) },
   { name: 'iceTransmission', node: (v) => three(iceTransmission(v.x.mul(12).sub(1), v.y.mul(0.8).sub(0.1))), plain: (v) => [0.28, 0.05, 0.01].map((k) => P.left(k, v[0] * 12 - 1) * P.left(v[1] * 0.8 - 0.1, v[0] * 12 - 1)) },
   { name: 'extinctionTransmission', node: (v) => one(extinctionTransmission(v.y.mul(0.1), v.x.mul(300))), plain: (v) => [P.left(v[1] * 0.1, v[0] * 300)] },
+  { name: 'diffuseBounceVisibility', node: (v) => three(diffuseBounceVisibility(v.w.mul(1.4).sub(0.2), v.xyz.mul(1.4).sub(0.2))), plain: (v) => v.slice(0, 3).map((tone) => P.diffuseBounce(v[3] * 1.4 - 0.2, tone * 1.4 - 0.2)) },
   { name: 'brightness', node: (v) => one(brightness(lightNode(v))), plain: (v) => [P.brightness(light(v))] },
   { name: 'filmCurve', node: (v) => three(filmCurve(lightNode(v))), plain: (v) => light(v).map(P.curve) },
   { name: 'filmCurveBack', node: (v) => three(filmCurveBack(v.xyz.mul(0.95))), plain: (v) => v.slice(0, 3).map((s) => P.curveBack(s * 0.95)), off: 1e-4 },

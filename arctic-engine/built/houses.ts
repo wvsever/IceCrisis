@@ -549,7 +549,7 @@ function materials(noise: Texture) {
   const c = attribute<'vec3'>('color', 'vec3'), lit = c.r.sub(0.5).max(0).mul(2); glass.colorNode = vec3(c.mul(lit.mul(0.7).oneMinus())); glass.emissiveNode = vec3(c.mul(lit).mul(0.42));
   // Old paint has gone chalky. With more shine a low sun turns the whole roof the colour of straw.
   const sheet = weathered(noise, 'roof', { age: 0.65, snow: 0, sheet: true }); sheet.roughnessNode = max(sheet.roughnessNode as Node<'float'>, 0.86);
-  all = { 'painted-wood': weathered(noise, 'painted-wood', { age: 0.45, snow: 0 }), timber: weathered(noise, 'timber', { age: 0.55, snow: 0.35 }), masonry: weathered(noise, 'masonry', { age: 0.5, snow: 0.2 }), roof: weathered(noise, 'roof', { age: 0.5, snow: 0.15 }), sheet, plain, glass }; skins.set(noise, all); return all;
+  all = { 'painted-wood': weathered(noise, 'painted-wood', { age: 0.45, snow: 0 }), timber: weathered(noise, 'timber', { age: 0.55, snow: 0.35 }), masonry: weathered(noise, 'masonry', { age: 0.5, snow: 0.2 }), roof: weathered(noise, 'roof', { age: 0.5, snow: 0.15, wetness: 0.12, frost: 0.18 }), sheet, plain, glass }; skins.set(noise, all); return all;
 }
 
 /** All houses of a course. Those within 60 metres of each other are one thing to draw. */

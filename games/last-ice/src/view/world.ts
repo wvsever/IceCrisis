@@ -11,6 +11,8 @@ import type { Effects } from './effects';
 import { CULL } from './light-cull';
 import { Sight } from './light-sight';
 import { LAMPS, SHARE, Shadows, type Bulb } from './light-shade';
+import { simplifier } from './light-coarse';
+import { Joints } from './light-joint';
 import type { Ready } from './light-ready';
 import type { Haze } from './light-pipeline';
 import { AIR } from './light-smoke';
@@ -51,6 +53,7 @@ export class World {
   private readonly shadows: Shadows;
   /** What the air around her is like, for beams of light. */
   readonly haze: Haze = { dust: 0.004, sun: new Vector3(), most: 1.6 };
+  private readonly joints: Joints;
   private readonly cub: { root: Object3D; mover: Mover };
 
   constructor(private readonly game: Game, models: Models, renderer: WebGPURenderer) {
@@ -75,6 +78,7 @@ export class World {
     // Her cub waits on the last floe.
     const cub = clone(models.bear.scene); dress(cub); cub.scale.setScalar(0.95); cub.position.set(...(level.cub?.at ?? [-3, 0.55, -61.2] as V3)); cub.rotation.y = first ? 0.5 : Math.PI;
     scene.add(cub); solidify(scene); this.cub = { root: cub, mover: enliven(cub, models.bear.animations, 0.95) };
+    this.joints = new Joints(renderer, scene); this.shadows.joints = this.joints.solid;
   }
 
   /** Ice, for splinters. */
@@ -94,11 +98,11 @@ export class World {
   }
   /** Has everything ready that the graphics card needs for this level. `draw` draws one picture. */
   async prepare(ready: Ready, draw: () => void, tell: (part: number) => void) {
-    const { stage } = this; await Promise.race([this.nature.sky.ready, new Promise((go) => setTimeout(go, 8000))]);
+    const { stage } = this; await simplifier; await Promise.race([this.nature.sky.ready, new Promise((go) => setTimeout(go, 8000))]);
     stage.whole = CULL.off = true; try { await ready.prepare(this.scene, draw, tell); } finally { stage.whole = CULL.off = false; for (const f of stage.prepared) f(); }
   }
   /** Draws the shadows. Comes before anything else of a picture is drawn, but after `update`. */
-  shade(camera: Camera) { camera.updateMatrixWorld(); const { sun, around } = this.nature; this.shadows.draw({ toSun: this.nature.toSun, color: sun.color, intensity: sun.intensity }, around, this.lights, this.stage.whole, CULL.sight?.gloom(camera)); }
+  shade(camera: Camera) { camera.updateMatrixWorld(); this.scene.updateMatrixWorld(); if (this.joints.update()) this.shadows.look(); const { sun, around } = this.nature; this.shadows.draw({ toSun: this.nature.toSun, color: sun.color, intensity: sun.intensity }, around, this.lights, this.stage.whole, CULL.sight?.gloom(camera)); }
   /** Everything that lights the air, and with it steam, snow and beams. */
   private air(frame: Frame) {
     const { nature, stage } = this, { sun } = nature, hemi = nature.around, dark = Math.max(this.night, this.freeze), sky = stage.scene.environmentIntensity, k = 1 / Math.PI, all = AIR.allTone.value, zone = this.game.level.zones.find((z) => z.name === this.game.zone);

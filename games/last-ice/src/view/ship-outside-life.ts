@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, PlaneGeometry, Quaternion, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, PlaneGeometry, Quaternion, Sphere, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
 import { Batch } from './kit';
@@ -69,8 +69,10 @@ function plumes(stage: Stage, wind: Wind) {
 function sheet(stage: Stage, m: Solid, nu: number, nv: number, at: (u: number, v: number) => { p: V3; free: number }, blow: (u: number, v: number, t: number, g: number) => V3, wind: Wind) {
   const g = new BufferGeometry(), rest: { p: V3; free: number; u: number; v: number }[] = [], uv: number[] = [], index: number[] = []; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = i / nu, v = j / nv; rest.push({ ...at(u, v), u, v }); uv.push(u, v); if (i < nu && j < nv) { const a = i * (nv + 1) + j; index.push(a, a + nv + 1, a + 1, a + 1, a + nv + 1, a + nv + 2); } }
   const p = new BufferAttribute(new Float32Array(rest.length * 3), 3); g.setAttribute('position', p); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.setIndex(index);
-  const mesh = new Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.userData.outside = true; stage.scene.add(mesh);
+  const mesh = new Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.outside = mesh.userData.alive = true; stage.scene.add(mesh);
   const draw = () => { rest.forEach((r, n) => { const d = r.free > 0 ? blow(r.u, r.v, wind.run, wind.gust) : [0, 0, 0]; p.setXYZ(n, r.p[0] + d[0]! * r.free, r.p[1] + d[1]! * r.free, r.p[2] + d[2]! * r.free); }); p.needsUpdate = true; g.computeVertexNormals(); }; draw();
+  // No wind takes it further than this.
+  g.boundingBox = new Box3().setFromPoints(rest.map((r) => new Vector3(...r.p))).expandByScalar(3); g.boundingSphere = g.boundingBox!.getBoundingSphere(new Sphere());
   const mid = new Vector3(...rest[Math.floor(rest.length / 2)]!.p); stage.each(({ eye }) => { if (eye.distanceTo(mid) < 60) draw(); });
 }
 

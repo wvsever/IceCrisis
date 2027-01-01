@@ -93,6 +93,8 @@ export class World {
   private readonly floes: Object3D[] = [];
   /** Models that are drawn with fewer triangles from far away. */
   private readonly graded: { forms: Mesh[]; x: number; z: number; size: number }[] = [];
+  /** What the course itself put in the scene. The boats and their spray may be there as well before it is complete. */
+  private own: Object3D[] = [];
   /** The shadows and the sky light of all that stands still. */
   still!: Still;
   private fallen = '';
@@ -125,7 +127,7 @@ export class World {
     // The mountains stand around everything, so the map around the player leaves them out.
     const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });
     this.still.add(scene.children.filter((o) => o !== this.dome && o !== this.around && o !== this.sun && o !== this.sun.target), far);
-    this.sun.shadow.shadowNode = new SunShadow(this.sun, this.still);
+    this.sun.shadow.shadowNode = new SunShadow(this.sun, this.still); this.own = scene.children.slice();
   }
 
   private random() { return (this.seed = (this.seed * 16807) % 2147483647) / 2147483647; }
@@ -342,8 +344,9 @@ export class World {
     const out = distant(models), one = new Matrix4(), turn = new Quaternion();
     for (let n = 0; n < FAR_BERGS; n++) { const a = (n / FAR_BERGS) * 6.283 + this.random() * 0.3, r = 270 + this.random() * 90, s = 1.8 + this.random() * 1.8; out.setMatrixAt(n, one.compose(new Vector3(Math.cos(a) * r, -2, Math.sin(a) * r), turn.setFromAxisAngle(UP, this.random() * 6.3), new Vector3(s, s, s))); }
     out.computeBoundingSphere(); this.scene.add(out);
-    this.still.add(this.scene.children.slice(before), [out]);
-    this.mirror = new Mirror(this.scene.children.filter((o) => o !== this.dome && o !== this.tiles?.root && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz), this.light); if (this.sky.veil) this.mirror.glows(this.sky.veil.mirrored); if (this.landscape.lamps) this.mirror.glows(this.landscape.lamps.mirrored); for (const h of this.landscape.hulls ?? []) this.waterline(...h); this.edges.map.needsUpdate = true;
+    const more = this.scene.children.slice(before); this.still.add(more, [out]);
+    // Without the boats, or each would leave a wall in the water and an image that stays.
+    this.mirror = new Mirror([...this.own, ...more].filter((o) => o !== this.dome && o !== this.tiles?.root && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz), this.light); if (this.sky.veil) this.mirror.glows(this.sky.veil.mirrored); if (this.landscape.lamps) this.mirror.glows(this.landscape.lamps.mirrored); for (const h of this.landscape.hulls ?? []) this.waterline(...h); this.edges.map.needsUpdate = true;
   }
 
   /** Adds the lighter forms of a model next to it. */
