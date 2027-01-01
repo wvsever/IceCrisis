@@ -145,20 +145,22 @@ def grid_level(g, level, asset, part, material, masks, uv, normals, errors):
     return out
 
 
-def _emit(out, asset, stem, levels):
-    """Write one GLB per LOD and return the file records."""
+def _emit(out, asset, stem, levels, split_tiles=False):
+    """Write bundled levels, or one independently retrievable GLB per tile and level."""
     os.makedirs(os.path.join(out, asset), exist_ok=True)
     files = []
     for k, meshes in enumerate(levels):
-        path = f"{asset}/{stem}-lod{k}.glb"
-        bad = validate(meshes)
-        if bad:
-            raise RuntimeError(f"{path}: " + "; ".join(bad[:5]))
-        data = write_glb(meshes, os.path.join(out, path))
-        files.append({"path": path, "lod": k, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
-                      "nodes": len(meshes), "vertices": sum(len(m.positions) for m in meshes),
-                      "triangles": sum(len(m.indices) for m in meshes),
-                      "geometricErrorMetres": max(m.extras["geometricErrorMetres"] for m in meshes)})
+        groups = [(stem, meshes)] if not split_tiles else [(m.name.split("/")[1], [m]) for m in sorted(meshes, key=lambda m: m.name)]
+        for part, group in groups:
+            path = f"{asset}/{part}-lod{k}.glb"
+            bad = validate(group)
+            if bad:
+                raise RuntimeError(f"{path}: " + "; ".join(bad[:5]))
+            data = write_glb(group, os.path.join(out, path))
+            files.append({"path": path, "lod": k, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+                          "nodes": len(group), "vertices": sum(len(m.positions) for m in group),
+                          "triangles": sum(len(m.indices) for m in group),
+                          "geometricErrorMetres": max(m.extras["geometricErrorMetres"] for m in group)})
     return files
 
 
@@ -244,7 +246,7 @@ def add_seracs(g, masks, levels, face_rows, profile, seed):
     return len(blocks)
 
 
-def build(profile="full", seed=SEED, out=None, assets=ASSETS):
+def build(profile="full", seed=SEED, out=None, assets=ASSETS, *, split_terrain_tiles=False):
     """Build the requested assets into ``out`` and return the metadata."""
     prof = PROFILES[profile]; clock = Clock()
     os.makedirs(out, exist_ok=True)
@@ -264,10 +266,10 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS):
         clock("terrain.lod_mesh_and_error")
         points = anchors(t)
         blocks = add_shore(t, levels, points, prof, seed); clock("terrain.shore")
-        files = _emit(out, TERRAIN, "terrain", levels); clock("terrain.write")
+        files = _emit(out, TERRAIN, "terrain", levels, split_tiles=split_terrain_tiles); clock("terrain.write")
         w = channel_widths(t); zs = np.arange(1000, -11001, -100.0)
         widths = w[:, 2] - w[:, 1]
-        info = {**base, "assetId": TERRAIN, "files": files, "snowMap": _emit_snow(out, t), "bounds": _bounds(levels),
+        info = {**base, "assetId": TERRAIN, "files": files, "geometryLayout": "tile-lod" if split_terrain_tiles else "bundled-lod", "snowMap": _emit_snow(out, t), "bounds": _bounds(levels),
                 "extent": {"x": [X0, X1], "z": [Z0, Z1]}, "workingGridMetres": t.d,
                 "tileGrid": {"columns": TILES, "rows": TILES, "tileMetres": SIZE / TILES, "origin": [X0, Z0],
                              "naming": "tile_<ix>_<iz>, ix towards +X, iz towards +Z"},
