@@ -81,6 +81,14 @@ def verify_rig_extension(frame, projection, tick, surface):
                 type(b.get('skeleton')) is int and 0 <= b['skeleton'] < len(skeletons) for b in bindings),
             'decoded rig mesh binding mismatch')
     shell = rig.get('shellSkeleton')
+    # In the game the bear wears the coat of the engine over the model as it was loaded, without a shell of its own: the rule of visual-provenance.mjs.
+    witness = frame['bearProvenance']
+    if witness.get('wears') == 'engine':
+        coat = witness.get('coat') or {}
+        worn = [coat.get('shellLayers'), coat.get('locks')]
+        require(surface == 'coat' and instance.get('shell') is None and
+                all(type(n) is int and n >= 0 for n in worn) and sum(worn) > 0, 'engine coat mismatch')
+        surface = 'geometry'
     require((surface == 'coat' and type(shell) is int and shell in {b['skeleton'] for b in bindings}) or
             (surface != 'coat' and shell is None), 'decoded rig coat binding mismatch')
     names = [c.get('name') for c in clips]
