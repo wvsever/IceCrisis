@@ -21,7 +21,7 @@ export const SCALAR_DEFAULTS = {
 };
 const DETILE_DEFAULTS = { blendMetres: 9, blendWidth: 0.25, offset: [0.37, 0.61], rotationDegrees: 7, scale: 0.73 };
 // Light meanders between bubbles, so its path is longer than the thickness. Path at mask A = 1; artistic estimate.
-const ICE_PATH_METRES = 9;
+const ICE_PATH_METRES = 9, AXES = ['x', 'y', 'z'];
 // Metres between samples and number of samples for finding the ground that a line of sight meets, see groundCover().
 const SIGHT_STEP = 10, SIGHT_TAPS = 12;
 // Mean linear albedo of the rock tile set, about which the larger octaves modulate. See `measured` in materials.json.
@@ -487,8 +487,18 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
 
         // Joints as planes cut through the solid: open, wavering cracks with worn edges that turn round every corner of the
         // rock, where a texture would stretch. [direction, metres apart, crack width, noise channels]
-        const JOINTS = [[[0.86, 0.22, 0.46], 2.6, 0.03, 'r', 'g'], [[-0.45, 0.3, 0.84], 3.4, 0.03, 'g', 'b'], [[0.16, 0.96, -0.22], 1.5, 0.022, 'b', 'r'], [[0.6, 0.1, -0.79], 1.1, 0.012, 'a', 'g']];
-        const bedrock = close.mul(loose.oneMinus()).toVar(), cracks = float(1).toVar(), worn = vec3(0).toVar();
+        const JOINTS = [[[0.86, 0.22, 0.46], 2.6, 0.03, 'r', 'g'], [[-0.45, 0.3, 0.84], 3.4, 0.03, 'g', 'b'], [[0.16, 0.96, -0.22], 1.5, 0.022, 'b', 'r']];
+        const bedrock = close.mul(loose.oneMinus()).toVar(), cracks = float(1).toVar(), worn = vec3(0).toVar(), dealt = float(1).toVar();
+        // Rock breaks along its joints, so its faces lie along them too. The mesh is too coarse for that and round, like something melted. In
+        // zones the normal snaps to the nearest joint, a little differently on each block of some 4 m.
+        If(broken.add(bedrock).greaterThan(0).and(loose.lessThan(1)), () => {
+          const ways = JOINTS.map(([along]) => vec3(...along.map(v => v / Math.hypot(...along)))), sides = vec3(...ways.map(d => dot(normal, d))).toVar(), even = sides.mul(sides), sharp = even.mul(even).mul(even).mul(sides).toVar(); // a high power: one joint wins, and the next one starts at an edge
+          const k = floor(vec3(...ways.map((d, i) => dot(P, d).add(field(37, 'rgb'[i]).sub(0.5).mul(4)).add(field(9, 'gbr'[i]).sub(0.5).mul(1.3)).div([3.6, 4.7, 2.3][i])))).toVar();
+          const chance = fract(vec3(dot(k, vec3(0.1031, 0.3571, 0.7377)), dot(k, vec3(0.6173, 0.1327, 0.4519)), dot(k, vec3(0.2741, 0.8123, 0.1931))).add(0.5).mul(vec3(13.37, 17.91, 11.73))).toVar();
+          const zone = smoothstep(0.30, 0.55, field(37, 'a').mul(0.6).add(field(140, 'g').mul(0.4))).mul(0.5).add(0.5).mul(bedrock).toVar();
+          const face = normalize(ways.map((d, i) => d.mul(sharp[AXES[i]])).reduce((x, y) => x.add(y)).div(dot(abs(sharp), vec3(1)).max(1e-5)).add(chance.sub(0.5).mul(smoothstep(0.8, 0.15, pixel).mul(0.8))));
+          worn.addAssign(face.sub(normal).mul(zone).mul(0.8)); dealt.assign(chance.x.sub(0.5).mul(0.36).mul(zone).add(1));
+        });
         If(bedrock.greaterThan(0).and(pixel.lessThan(0.3)), () => { // none is drawn where pixels are larger
           for (const [along, metres, width, a, b] of JOINTS) {
             const size = Math.hypot(...along), d = vec3(...along.map(v => v / size)), c = dot(P, d).add(field(37, a).sub(0.5).mul(1.9)).add(spot[b].sub(0.5).mul(0.35)).div(metres).add(0.4).toVar(), k = floor(c.add(0.5)).toVar();
@@ -502,8 +512,8 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
           }
         });
         const fineTone = tint.mul(fine.tone).toVar(), debris = shade(gravel, g1.mul(0.8), 0.6).mul(shade(cobbles, g2, 0.9)).mul(shade(boulders, g3, 0.7));
-        const base = vec3(...ROCK_BASE).mul(speckle).mul(mix(grain.tone.mul(fineTone).mul(block.tone).mul(crag.tone).mul(shade(chips, c1.mul(0.5), 0.5)).mul(shade(slabs, c2.mul(0.6), 0.5)),
-          grain.tone.mul(0.6).add(0.4).mul(fineTone.mul(0.7).add(0.3)).mul(block.tone.mul(0.4).add(0.6)).mul(debris).mul(mix(1.05, 1.45, rubble)).mul(vec3(1.05, 1, 0.94)), loose)).toVar();
+        const base = vec3(...ROCK_BASE).mul(speckle).mul(dealt).mul(mix(grain.tone.mul(fineTone).mul(block.tone).mul(crag.tone).mul(shade(chips, c1.mul(0.5), 0.5)).mul(shade(slabs, c2.mul(0.6), 0.5)),
+          grain.tone.mul(0.6).add(0.4).mul(fineTone.mul(0.7).add(0.3)).mul(block.tone.mul(0.4).add(0.6)).mul(debris).mul(mix(1.05, 1.45, rubble)).mul(vec3(1.02, 1, 0.97)), loose)).toVar();
         ao.assign(mix(cavity.mul(cracks), grain.ao.pow(0.4).mul(fine.ao).mul(mix(1, cobbles.face, g2.mul(0.5))), loose));
         bump.assign(mix(solid.add(grain.bump.mul(0.5)).add(fine.bump.mul(mix(1, 0.4, close))).add(block.bump).add(crag.bump).add(chips.bump.mul(c1.mul(0.55))).add(slabs.bump.mul(c2.mul(0.8))).add(worn),
           solid.mul(0.7).add(grain.bump.mul(0.5)).add(fine.bump.mul(mix(0.9, 0.5, rubble))).add(block.bump.mul(mix(0.8, 0.4, rubble))).add(gravel.bump.mul(g1.mul(0.55))).add(cobbles.bump.mul(g2.mul(0.8))).add(boulders.bump.mul(g3)), loose));
@@ -518,7 +528,7 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
         const stain = smoothstep(0.52, 0.72, streak.r).mul(-0.42).add(smoothstep(0.62, 0.8, streak.g).mul(0.22)).mul(steep);
         // Cool grey gneiss with warmer weathered zones; never one beige.
         // The zones are broad and mild: a low sun adds its own warmth, and small strong ones turn a wall into brown blotches.
-        const zone = mix(vec3(0.91, 0.975, 1.06), vec3(1.03, 1.0, 0.95), smoothstep(0.38, 0.72, field(560, 'g').mul(0.85).add(field(140, 'r').mul(0.15))));
+        const zone = mix(vec3(0.915, 0.98, 1.06), vec3(0.985, 1.0, 1.0), smoothstep(0.38, 0.72, field(560, 'g').mul(0.85).add(field(140, 'r').mul(0.15))));
         const grown = base.mul(strata.mul(1.3).add(1)).mul(stain.add(1)).mul(zone).mul(mix(0.42, 1.04, ao)).toVar();
         If(toned, () => {
           // Gneiss: folded pale and dark layers of decimetres to metres and a few thin pegmatite veins, cut through the solid
@@ -535,9 +545,12 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
         // Tide marks: weed, a black film of algae, then a pale line of salt and barnacles. Swell blurs their height.
         const tide = P.y.sub(field(37, 'r').sub(0.5).mul(1.6)).sub(spot.b.sub(0.5).mul(0.9)).toVar(), below = smoothstep(1.25, 0.75, tide).toVar();
         const pale = smoothstep(0.9, 1.4, tide).mul(smoothstep(2.3, 1.5, tide)).mul(smoothstep(0.35, 0.6, spot.a));
-        const marked = mix(mix(grown, vec3(0.30, 0.295, 0.27).mul(ao), pale.mul(0.5)), mix(vec3(0.046, 0.044, 0.026), vec3(0.036, 0.038, 0.036), smoothstep(0.1, 0.5, tide)).mul(base.x.mul(3).add(0.5)), below.mul(0.85));
-        const damp = wetten({ spec, color: marked, roughness: float(ROCK_ROUGHNESS) });
-        albedo.assign(damp.color); rough.assign(mix(damp.roughness, float(0.42), below.mul(0.8)));
+        const marked = mix(mix(grown, vec3(0.30, 0.295, 0.27).mul(ao), pale.mul(0.5)), mix(vec3(0.046, 0.044, 0.026), vec3(0.036, 0.038, 0.036), smoothstep(0.1, 0.5, tide)).mul(base.x.mul(3).add(0.5)), below.mul(0.85)).toVar();
+        // Above the tide waves splash: dark wet rock, then specks of yellow lichen that live on salt, up to where the spray reaches.
+        const splash = smoothstep(3.6, 1.4, tide).mul(close).mul(field(37, 'b').add(0.45).min(1)).toVar(), salted = smoothstep(2.2, 4, tide).mul(smoothstep(11, 5, tide)).mul(close).mul(smoothstep(0.55, 0.66, spot.a.mul(0.78).add(field(9, 'g').mul(0.22)))).toVar();
+        marked.assign(mix(marked, vec3(0.235, 0.19, 0.095).mul(ao), salted.mul(0.5)).mul(splash.mul(-0.38).add(1)));
+        const damp = wetten({ spec, color: marked, roughness: mix(float(ROCK_ROUGHNESS), float(0.6), splash) });
+        albedo.assign(damp.color); rough.assign(mix(damp.roughness, float(0.54), below.mul(0.8)));
         held.addAssign(ao.sub(0.85).mul(-0.4).add(normalize(normal.add(bump)).y.sub(normal.y).mul(0.33)));
       };
       If(mapped ? bare.and(awash) : awash, rock);
