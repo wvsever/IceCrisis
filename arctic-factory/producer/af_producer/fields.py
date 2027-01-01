@@ -79,6 +79,26 @@ def facets(x, z, seed, jitter=0.8):
     return offset, 2 * tilt, np.sqrt(second) - np.sqrt(best)
 
 
+def joints(u, v, seed):
+    """Blocks between two sets of roughly parallel joints: (offset, tilt, gap), like ``facets``.
+
+    Bedrock breaks along such sets; Voronoi cells look like paving.  Bands of uneven width run along v, and every
+    band has cross joints of its own, so they end at the long joints.
+    """
+    r = np.random.Generator(np.random.PCG64(int(seed) & 0xFFFFFFFF)).random((6, 4096)).astype(F)
+
+    def band(x, row, wall):
+        i = np.floor(x); f = x - i; i = i.astype(np.int32)
+        at = lambda d: d + F(.7) * (wall[(i + d + row) & 4095] - F(.5))
+        a, b = at(0), at(1); under, over = f < a, f > b
+        lo = np.where(under, at(-1), np.where(over, b, a)); hi = np.where(under, a, np.where(over, at(2), b))
+        return i - under + over, f - lo, hi - f
+    i, a0, a1 = band(u, 0, r[0]); row = i * 211
+    j, b0, b1 = band(v + 7 * r[1][i & 4095], row, r[2]); k = (row + j * 1571) & 4095
+    tilt = (r[4][k] - F(.5)) * (a0 - a1) + (r[5][k] - F(.5)) * (b0 - b1)
+    return 2 * r[3][k] - 1, tilt, np.minimum(np.minimum(a0, a1), np.minimum(b0, b1))
+
+
 def fbm(x, z, seed, octaves=4, gain=0.5):
     out, amp, f, tot = 0, 1.0, 1.0, 0.0
     for o in range(octaves):
