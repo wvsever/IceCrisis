@@ -14,10 +14,12 @@ export function sunDirection(azimuthDegrees, elevationDegrees) {
 export const exposureFromEv100 = ev100 => 1 / (1.2 * 2 ** ev100);
 
 const RECIPES = {
-  // Luminances are artistic estimates inside published daylight ranges, not measurements.
-  clear: { zenith: [950, 2500, 6400], horizon: [7400, 9600, 11600], sunward: [12500, 12400, 11600], glow: 0.10, cloudCover: 0.22, cloudLuminance: 9000 },
+  // Luminances are artistic estimates inside published daylight ranges, not measurements. Clear and golden follow the colours of
+  // light scattered in real air, as the path-traced pictures draw it: fitted to Blender's Nishita sky with the sun at 28 and 9
+  // degrees, outside ten degrees around the sun, with the light on level ground kept. An invented, bluer sky made all shade blue.
+  clear: { zenith: [460, 1580, 4320], horizon: [8620, 10780, 10750], sunward: [31740, 30420, 26140], glow: 0.10, cloudCover: 0.22, cloudLuminance: 9000 },
   overcast: { zenith: [5900, 6200, 6500], horizon: [3150, 3400, 3700], sunward: [3700, 3900, 4100], glow: 0.02, cloudCover: 1, cloudLuminance: 5600 },
-  golden: { zenith: [430, 820, 1750], horizon: [1650, 1800, 2250], sunward: [7800, 3900, 1650], glow: 0.16, cloudCover: 0.35, cloudLuminance: 2400 },
+  golden: { zenith: [40, 300, 1120], horizon: [2620, 3310, 2690], sunward: [13560, 11090, 6870], glow: 0.16, cloudCover: 0.35, cloudLuminance: 2400 },
 };
 
 const vec3 = (v, fallback, name) => {
@@ -74,6 +76,8 @@ const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 
 // Decay of the horizon brightening with the sine of elevation; sky.js uses the same constant.
 export const HORIZON_DECAY = 3.2;
+// Share of the brighter sky on the side of the sun that haze over land shows: most of such a ray lies in the shadow of mountains.
+export const HAZE_SUNWARD = 0.3;
 
 /** CPU copy of the cloud-free sky in sky.js; used for the water body and receipts. */
 export function skyLuminance(p, dir) {

@@ -9,11 +9,12 @@ import math
 from dataclasses import dataclass
 
 RECIPES = {
-    "clear": {"zenith": (950, 2500, 6400), "horizon": (7400, 9600, 11600), "sunward": (12500, 12400, 11600), "cloudCover": 0.22, "cloudLuminance": 9000},
+    "clear": {"zenith": (460, 1580, 4320), "horizon": (8620, 10780, 10750), "sunward": (31740, 30420, 26140), "cloudCover": 0.22, "cloudLuminance": 9000},
     "overcast": {"zenith": (5900, 6200, 6500), "horizon": (3150, 3400, 3700), "sunward": (3700, 3900, 4100), "cloudCover": 1, "cloudLuminance": 5600},
-    "golden": {"zenith": (430, 820, 1750), "horizon": (1650, 1800, 2250), "sunward": (7800, 3900, 1650), "cloudCover": 0.35, "cloudLuminance": 2400},
+    "golden": {"zenith": (40, 300, 1120), "horizon": (2620, 3310, 2690), "sunward": (13560, 11090, 6870), "cloudCover": 0.35, "cloudLuminance": 2400},
 }
 HORIZON_DECAY = 3.2
+HAZE_SUNWARD = 0.3                          # as in lighting.js
 ABSORPTION_WATER = (0.33, 0.075, 0.055)     # per metre, red to blue: clear coastal water; an estimate
 
 
@@ -77,5 +78,5 @@ def describe(profile) -> Light:
         sun_colour=tuple(profile["sunColour"]), sun_degrees=18.0 if model == "overcast" else 0.53, exposure=exposure, **scaled, sky_illuminance=total,
         cloud=tuple(v / body[1] * bright for v in body), cloud_cover=given.get("cloudCover", recipe["cloudCover"]),
         haze=tuple(v * t for v, t in zip(mix(scaled["zenith"], scaled["horizon"], low), tint)),
-        haze_sunward=tuple(v * t for v, t in zip(mix(scaled["zenith"], scaled["sunward"], low), tint)),
+        haze_sunward=tuple(v * t for v, t in zip(mix(scaled["zenith"], mix(scaled["horizon"], scaled["sunward"], HAZE_SUNWARD), low), tint)),
         haze_per_metre=haze["densityPerMetre"], haze_height=haze.get("heightFalloffMetres") or 1e7)
