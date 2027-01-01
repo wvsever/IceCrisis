@@ -1,6 +1,6 @@
 # PRG-03: Real-time indirect lighting
 
-**State:** DEV increment 2: extract AR-08 native opaque GTAO into the engine and route the existing GPU witness through it; add transparent-geometry negative controls and settings tests. Increment 1 shared diffuse multi-bounce visibility. Neither increment implements radiance transport. The graph is not connected to playable presentation; build, browser execution and matched gameplay pictures for this change are unverified.
+**State:** DEV increment 3: opt-in native GTAO in the playable Arctic Leap HDR scene (`?debug&gtao=1`, medium/high; no anatomical isolation). Shared visibility mask, existing HDR/depth draw, conservative opaque material admission, scoped context and resource cleanup. The previous synthetic witness now exercises this path. Build, browser execution and matched gameplay pictures for this change are unverified. No radiance transport or default activation.
 
 ## Existing foundations
 
@@ -12,7 +12,7 @@
 
 ## Next increments
 
-1. The reusable [opaque GTAO graph](../../../arctic-engine/picture/opaque-gtao.ts) is extracted. Next: integrate with the playable HDR target while preserving its depth for transparent water/fur/particles, excluding mirrors and HUD, and keeping AO out of nonparticipating materials. Separate indirect diffuse from direct, emissive and specular terms in the shared lighting contract. Keep compatibility rendering playable. Compare contact visibility and GTAO, not two stacked AO factors.
+1. The reusable [opaque GTAO graph](../../../arctic-engine/picture/opaque-gtao.ts) and opt-in [HDR integration](../../../arctic-engine/picture/gtao-frame.ts) are implemented. Verify actual gameplay with matched captures, especially fur, water, sky, resize and reflection paths; do not activate by default before looking at it. Separate indirect diffuse from direct, emissive and specular terms in the shared lighting contract. Keep compatibility rendering playable. Compare contact visibility and GTAO, not two stacked AO factors.
 2. With PRG-01, qualify a native WebGPU screen-space diffuse radiance estimate from linear pre-exposure opaque buffers, using surface depth, normals and albedo, thickness rejection, bounded energy and confidence. Exclude transparent/water/HUD and reflection captures initially. Avoid feedback from already accumulated bounce.
 3. Implement persistent world-space irradiance probes with directional coefficients, spatial interpolation, geometry visibility and update budgets. Use scene-owned data and incremental invalidation on lighting and geometry revisions; do not use gameplay collision as a mutable rendering authority. Prevent leaking across walls and hulls.
 4. Blend probe/environment fallback and screen-space estimates by validity/confidence instead of summing the same light twice. Test high-albedo snow, ice, dark timber, coloured walls, moving lamps and indoor/outdoor transitions. Reflections and shadow ownership remain PRG-04; history validation, reprojection and disocclusion coordinate with PRG-13.

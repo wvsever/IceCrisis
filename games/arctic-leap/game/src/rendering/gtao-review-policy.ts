@@ -8,3 +8,8 @@ export function gtaoReviewPolicy(quality: QualityName, actualBackend: 'webgpu' |
   return { radius: 0.25, thickness: 0.12, strength: 0.55,
     samples: quality === 'high' ? 32 : 16, resolutionScale: 1, temporal: false } as const;
 }
+
+/** Explicit DEV comparison switch; never silently changes existing captures. */
+export function gtaoGameplayPolicy(enabled: boolean, quality: QualityName, actualBackend: 'webgpu' | 'webgl2', isolated: boolean) {
+  return enabled ? gtaoReviewPolicy(quality, actualBackend, isolated) : null;
+}

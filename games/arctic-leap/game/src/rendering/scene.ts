@@ -39,6 +39,7 @@ import { CoatHistory, type CoatHistorySnapshot } from '../../../../../arctic-eng
 import { Detail, SUBMERGED, hideFish } from './lod';
 import { surface, swellAt } from './ocean';
 import type { Quality } from './quality';
+import { gtaoGameplayPolicy } from './gtao-review-policy';
 import { Scenery } from './scenery';
 import type { Backdrop } from './backdrop';
 import { Contact } from './contact';
@@ -89,6 +90,7 @@ export class SceneView {
   private readonly nodePresentation: NodePresentation;
   get nodeFrameStage() { return this.nodePresentation.stage; }
   get nodePresentedFrames() { return this.nodePresentation.completedFrames; }
+  get gtaoDiagnostics() { return this.nodePresentation.gtaoDiagnostics; }
   private readonly scene = new Scene();
   private readonly bear: Object3D;
   private readonly parts: Record<string, Object3D> = {};
@@ -180,7 +182,9 @@ export class SceneView {
     if (debug) this.cameraEvidence = new CameraEvidence();
     container.append(graphics.canvas);
     this.nodeCompute = graphics.computeArchitecture?.(parts.COMPUTE_BYTES);
-    this.nodePresentation = new parts.NodePresentation(graphics);
+    const gtao = gtaoGameplayPolicy(debug && new URLSearchParams(location.search).get('gtao') === '1',
+      quality.name, graphics.activeBackend, !!diagnosticView);
+    this.nodePresentation = new parts.NodePresentation(graphics, gtao);
     this.nodePresentation.onResolutionChange = () => this.sharpness.resetMeasurements();
     this.nodePresentation.onTime = (time, begun) => {
       if (this.cameraBatch) return false;
