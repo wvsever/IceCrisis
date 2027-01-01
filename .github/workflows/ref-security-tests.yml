@@ -11,6 +11,10 @@ on:
       - '.github/workflows/ref-security-tests.yml'
 permissions:
   contents: read
+# Only a newer revision of the same PR supersedes its checks. Main pushes remain distinct.
+concurrency:
+  group: ref-security-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   security-fixtures:
     runs-on: ubuntu-24.04
