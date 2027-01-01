@@ -9,6 +9,8 @@ on:
       - 'games/arctic-leap/game/**'
       - '3d-factory/polar_bear_stages.cjs'
       - '3d-factory/factory_paths.cjs'
+      - 'tools/assets/vite.ts'
+      - 'tools/assets/index.json'
       - '!**/*.md'
       - '.github/workflows/arctic-leap-quick.yml'
 permissions:

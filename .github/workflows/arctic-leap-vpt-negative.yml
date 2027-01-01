@@ -47,6 +47,7 @@ jobs:
             3d-factory
             games/arctic-leap/docs
             arctic-engine
+            tools/assets
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

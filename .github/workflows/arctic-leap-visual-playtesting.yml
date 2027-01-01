@@ -163,6 +163,7 @@ jobs:
             games/arctic-leap/game
             3d-factory
             arctic-engine
+            tools/assets
       - uses: actions/setup-node@v4
         if: env.REQUESTED_STAGE != 'legacy'
         with:
@@ -928,6 +929,7 @@ jobs:
             3d-factory
             games/arctic-leap/docs
             arctic-engine
+            tools/assets
       - uses: actions/setup-node@v4
         if: matrix.backend != 'preflight'
         with:

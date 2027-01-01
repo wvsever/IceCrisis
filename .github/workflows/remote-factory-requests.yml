@@ -47,6 +47,7 @@ jobs:
             3d-factory
             arctic-engine
             arctic-factory/tests
+            tools/assets
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
