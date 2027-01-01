@@ -42,7 +42,7 @@ export class Stage {
   readonly water: Sea;
   /** `direction`: to the sun of a clear day. At other times it stands on the same side, unless the light says otherwise. `night`: whether it can get dark here. */
   constructor(renderer: WebGPURenderer, direction: Vector3, { night = false } = {}) {
-    this.renderer = renderer; this.snow = new Snow(this.air, renderer); this.water = new Sea(renderer, NOISE);
+    this.renderer = renderer; this.snow = new Snow(this.air, renderer, pictureOf(renderer)?.over ? (ahead) => pictureOf(renderer)!.reveals(ahead) : null); this.water = new Sea(renderer, NOISE);
     this.side = direction.clone().normalize(); const { scene, sun } = this; this.from = this.to = { ...CLEAR, sun: this.side }; useLight(this.to);
     FUR.on = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true; scene.fogNode = finished(); this.sky = skyMaterial(renderer, { shown: shownOf, ...(night ? { night, aurora: { ...AURORA, from: this.side } } : {}) });
     const ball = new SphereGeometry(900, 40, 24), sky = this.around = new SkyAround(renderer, this.to, { night }); scene.environment = sky.texture; scene.environmentNode = around(scene.environment) as typeof scene.environmentNode;
@@ -90,6 +90,6 @@ export class Stage {
   flow() { this.water.flow(this.renderer); }
   /** Draws one picture, with everything that has to be drawn before it. */
   render(camera: PerspectiveCamera) {
-    const { renderer, scene } = this; comb(renderer, camera, this.now, this.passed); this.around.follow(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.flow(); this.ice.grade(camera.position, 1); reflections.render(renderer, scene, camera, { lamps: [this.sun], hidden: [this.sea, this.farSea, this.snow.root, this.bursts.root, this.tracks.root] }); this.ice.grade(camera.position); if (this.snow.root.visible) this.snow.choose(renderer, camera); drawScene(renderer, scene, camera);
+    const { renderer, scene } = this; comb(renderer, camera, this.now, this.passed); this.around.follow(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.flow(); this.ice.grade(camera.position, 1); reflections.render(renderer, scene, camera, { lamps: [this.sun], hidden: [this.sea, this.farSea, this.snow.root, this.bursts.root, this.tracks.root] }); this.ice.grade(camera.position); if (this.snow.root.visible) this.snow.choose(renderer, camera); drawScene(renderer, scene, camera, null, { over: [this.snow.root] });
   }
 }
