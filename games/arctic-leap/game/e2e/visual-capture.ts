@@ -200,7 +200,9 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       throw Error('Stage receipt changed after initial inventory');
     const stageManifest: unknown = JSON.parse(new TextDecoder().decode(stageBytes));
     if (staged) {
+      enter('stage-resolution');
       const resolved = await resolveCaptureStage(staged, settings.model.selectionCommit!, actualHead);
+      enter('stage-manifest-verification');
       requireStagedCaptureManifest(stageManifest, resolved, settings.model, actualHead, packagedAssets(frozenBuild.files));
     } else {
       const legacy = stageManifest as Record<string, unknown>;
