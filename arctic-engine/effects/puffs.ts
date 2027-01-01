@@ -55,7 +55,7 @@ export interface Puff {
 export function puffMesh(count: number, order: number, field: Snowfield, { at, size, alpha, turn, kind, facing, long = 1 }: Puff) {
   const { land } = field, SUNWAY = vec3(field.sun.x, field.sun.y, field.sun.z), { sides, rest } = puffs(), centre = at.toVar(), wide = size.toVar(), away = depthOf(centre).toVar(), here = land(centre.xz).toVar();
   // The camera drives through its own cloud: what is close to it has to be as good as gone.
-  const near = smoothstep(wide.mul(0.35).add(1.2), wide.mul(0.7).add(4.6), away), solid = alpha.mul(near).toVar(), shown = select(solid.greaterThan(0.004), wide, 0);
+  const near = smoothstep(wide.mul(0.35).add(1.2), wide.mul(0.7).add(4.6), away), solid = alpha.mul(near).toVar(), shown = select(solid.greaterThan(0.01), wide, 0);
   const c = cos(turn).toVar(), s = sin(turn).toVar(), p = positionGeometry.xy, spun = vec2(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c)));
   const corner = centre.add(RIGHT.mul(spun.x.mul(shown).mul(long))).add(UP.mul(spun.y.mul(shown))).toVar();
   // The slope of the ground under it, so that it ends softly on a hill as well.

@@ -1,9 +1,9 @@
-import { Group, IcosahedronGeometry, InstancedBufferGeometry, Mesh, type Vector3 } from 'three';
+import { BufferAttribute, Group, IcosahedronGeometry, InstancedBufferGeometry, Mesh, type Vector3 } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { cameraPosition, cameraProjectionMatrix, cos, cross, dot, exp, float, max, mix, normalGeometry, normalize, positionGeometry, pow, select, sin, smoothstep, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { crystals, plumes, veils } from './ground-drift.ts';
-import { octagon, puffMesh, shadeMesh } from './puffs.ts';
+import { puffMesh, shadeMesh } from './puffs.ts';
 import { depthOf, dusted, RIGHT, sunny, UP, type Float, type Snowfield, type Vec2, type Vec3, type Vec4 } from './snowfield.ts';
 import { Swarm } from './swarm.ts';
 import { shared } from '../tsl/uniforms.ts';
@@ -55,7 +55,8 @@ export class Powder {
     m.positionNode = at.add(RIGHT.mul(positionGeometry.x.mul(shown))).add(UP.mul(positionGeometry.y.mul(shown)));
     const look = varying(vec4(mix(tone, vec3(1, 0.97, 0.92), flash.min(1)), solid.mul(select(chip, 0.55, 0.62)).add(solid.mul(flash))).clamp(0, 1)) as unknown as Vec4, r = varying(vec2(positionGeometry.xy.mul(2))) as unknown as Vec2, mask = look.w.mul(exp(dot(r, r).mul(-2.6))).toVar();
     m.maskNode = mask.greaterThan(0.01); m.colorNode = vec4(look.xyz, mask);
-    const g = octagon(); g.setIndex([0, 2, 4, 0, 4, 6]); g.instanceCount = count; const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; return mesh;
+    // One triangle around the round grain: there are tens of thousands, and their corners cost more than their points.
+    const g = new InstancedBufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array([0, 0.8, 0, -0.693, -0.4, 0, 0.693, -0.4, 0]), 3)); g.setIndex([0, 1, 2]); g.instanceCount = count; const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; return mesh;
   }
   /** Broken snow: small rough lumps with the light of the sun and the sky on them. */
   private lumps(field: Snowfield) {
