@@ -8,7 +8,7 @@ Follow the [root development-first policy](../AGENTS.md#development-first-policy
 
 ## CPU-only production requirement
 
-Follow the [CPU-first improvement programme](docs/cpu-cloud-improvement.md). All required offline generation, materials, optimization, validation and photographic reference rendering must run locally on CPU-only Linux in Claude Code Cloud. Use Blender Cycles CPU as the reference renderer; GPU acceleration and REF browser capture are optional, not dependencies of production. Prefer measured reuse of compatible open-source tools, bound resources and preserve provenance. Do not equate offline CPU renders with actual WebGPU game evidence. The orchestrator decides agent allocation and extends existing workstream ownership.
+Follow the [CPU-first improvement programme](docs/cpu-cloud-improvement.md). All required offline generation, materials, optimization, validation and photographic reference rendering must run locally on CPU-only Linux in Claude Code Cloud. Use Blender Cycles CPU as the path-traced reference renderer; CPU-backed software WebGPU is explicitly allowed for production compute, baking, previews and verification. Reuse existing software WebGPU captures; hardware GPU acceleration and REF browser capture remain optional, not dependencies of local production. Prefer measured reuse of compatible open-source tools, bound resources and preserve provenance. Do not equate offline CPU renders with actual WebGPU game evidence. The orchestrator decides agent allocation and extends existing workstream ownership.
 
 ## Scope and coordination
 
