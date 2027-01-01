@@ -16,7 +16,7 @@ on:
       camera:
         description: Fixed camera of the landscape
         type: choice
-        options: [fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam, office-overview, office-front, office-gable, office-terrace, office-street, office-chargers, office-yard]
+        options: [fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam, fjord-overhead, office-overview, office-front, office-gable, office-terrace, office-street, office-chargers, office-yard]
       lighting:
         description: Lighting profile
         type: choice
