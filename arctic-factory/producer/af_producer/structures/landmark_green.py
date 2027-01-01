@@ -22,7 +22,7 @@ def blades(k, root, along, out, length, width, tint, sag=0.0, tone=None, surface
     L, W = np.broadcast_to(length, m)[:, None], np.broadcast_to(width, m)[:, None]; drop = np.array([0, -1.0, 0]) * sag * L
     p = np.stack([root, root + along * L * .42 + side * W / 2 + drop * .25, root + along * L + drop, root + along * L * .42 - side * W / 2 + drop * .25], 1)
     i = np.arange(m)[:, None] * 4; tri = np.concatenate([i + [0, 1, 2], i + [0, 2, 3]])
-    c = p.reshape(-1, 3); uv = np.stack([np.zeros((m, 1)) + [0, .42, 1, .42], np.zeros((m, 1)) + [0, .5, 0, -.5]], -1) * np.stack([L, W], -1); uv = (uv + np.arange(m)[:, None, None] * (.37, .61)).reshape(-1, 2)
+    c = p.reshape(-1, 3); uv = np.stack([np.zeros((m, 1)) + [0, .42, 1, .42], np.zeros((m, 1)) + [0, .5, 0, -.5]], -1) * np.stack([L, W], -1); uv = (uv + np.arange(m)[:, None, None] * (.37, .61) % 64).reshape(-1, 2)
     back = c - np.repeat(thin(p, out), 4, 0); n = np.repeat(out, 4, 0) + np.stack([0 * side, side, 0 * side, -side], 1).reshape(-1, 3) * .6; tone = np.ones(m) if tone is None else tone
     # One colour a call, so leaves of like brightness go together.
     for lo, hi in ((0, .9), (.9, 1.1), (1.1, 9)):

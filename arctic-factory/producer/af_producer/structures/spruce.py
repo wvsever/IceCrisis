@@ -32,7 +32,7 @@ def _leaves(k, root, tip, width, normal, tone, kite, tint=NEEDLE, snow=1.0):
     c = p.shape[1]; long = np.linalg.norm(way, axis=1); i = np.arange(m)[:, None] * c; tri = np.concatenate([i + f for f in face])
     turned = np.einsum("ij,ij->i", np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), normal) < 0; turned = np.tile(turned, len(face))
     tri[turned] = tri[turned][:, ::-1]
-    flat = np.array([(0, 0), (.4, .5), (1, 0), (.4, -.5)] if kite else [(0, .5), (1, 0), (0, -.5)]); uv = flat[None] * np.stack([long, width], 1)[:, None] + (np.arange(m)[:, None] * (.37, .61))[:, None]
+    flat = np.array([(0, 0), (.4, .5), (1, 0), (.4, -.5)] if kite else [(0, .5), (1, 0), (0, -.5)]); uv = flat[None] * np.stack([long, width], 1)[:, None] + (np.arange(m)[:, None] * (.37, .61) % 64)[:, None]
     n = np.repeat(normal, c, 0); back = p.reshape(-1, 3) - np.repeat(thin(p, normal), c, 0)
     for lo, hi in ((0, .7), (.7, .95), (.95, 1.25), (1.25, 9)):               # one colour a call, so shoots of like brightness go together
         pick = (tone >= lo) & (tone < hi)

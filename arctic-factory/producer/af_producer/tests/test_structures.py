@@ -90,6 +90,7 @@ class SpruceTest(unittest.TestCase):
         for detail, most in ((0, 110_000), (1, 50_000), (2, 5_000)):
             k = Kit(11, detail, "tree"); spruce_tree(k, 15.5, 3.35); p = np.concatenate([c[0] for c in k.chunks])
             self.assertTrue(np.isfinite(p).all()); self.assertLess(sum(len(c[6]) for c in k.chunks), most); made.append((p.min(0), p.max(0)))
+            self.assertLess(max(np.abs(c[2]).max() for c in k.chunks), 512)          # the small package has room for texture positions up to 2048
         for lo, hi in made[1:]:
             self.assertLess(np.abs(np.array([lo, hi]) - made[0]).max(), .8)
 
