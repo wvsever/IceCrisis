@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIBER_OPTICS as c, fiberAzimuth } from '../../creatures/fiber-optics.ts';
+import { FIBER_OPTICS as c, fiberAzimuth, coatFiber, packFiberCoverage } from '../../creatures/fiber-optics.ts';
 
 describe('AR-04 fiber radial response', () => {
   it('distinguishes reflection and transmission about the same fiber axis', () => {
@@ -37,5 +37,23 @@ describe('AR-04 fiber radial response', () => {
     }
     expect(c.wetMaximum + c.secondary).toBeLessThan(1);
     expect(c.dryGuard).toBeGreaterThan(c.dryUnder);
+  });
+});
+
+describe('PRG-08 stable lock populations and packed coverage', () => {
+  it('keeps guard locks longer than underfur proxies across all variations', () => {
+    expect(coatFiber(0.819, 1).lengthScale).toBeCloseTo(coatFiber(0.82, 0).lengthScale);
+    expect(coatFiber(0.81, 0)).toEqual({ guard: false, lengthScale: 0.72 });
+    expect(coatFiber(0.82, 1)).toEqual({ guard: true, lengthScale: 1.4 });
+    expect(() => coatFiber(NaN, 0)).toThrow();
+  });
+  it('round-trips the class and clump-edge envelope through UNORM8', () => {
+    for (const guard of [false, true]) for (let i = 0; i <= 100; i++) {
+      const edge = i / 100, byte = packFiberCoverage(edge, guard);
+      const decoded = Math.floor(byte / 255 * 255 + 0.5), high = Math.floor(decoded / 128);
+      expect(high).toBe(Number(guard));
+      expect(Math.abs((decoded - high * 128) / 127 - edge)).toBeLessThanOrEqual(0.5 / 127 + 1e-10);
+    }
+    expect(() => packFiberCoverage(-1, false)).toThrow();
   });
 });

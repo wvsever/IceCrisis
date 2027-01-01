@@ -57,3 +57,22 @@ The same bear in the same light, drawn at 2, 8 and 25 m, dry and wet, with WebGP
 The strands are not worth repairing: the simulated locks do the same with 51,200 lit locks, and players see them already. All five games wear `Coat` or its locks now, except Last Ice. `fur.ts` goes when the review views of the bear in Arctic Leap can show `Coat`.
 
 Speed on a real graphics card is not measured yet, also not with eight bears.
+
+### PRG-08 first DEV increment
+
+The gameplay-active simulated locks reuse the AR-04 radial fibre response, now
+with deterministic guard/underfur proxy populations, a packed class/coverage
+byte, footprint-dependent angular averaging, bounded direct-lobe reserve and
+axial ribbon-width fade. The existing GPU pose/compute pass, draw budgets,
+shell/card fallback and source assets are unchanged. These remain multi-fibre
+lock ribbons, not individual physical hair strands. The separate AR-02
+fine-strand diagnostic is still not wired into gameplay; do not describe it as
+activated. The existing coat still assumes a bear-compatible rig and shared
+model; multi-species authored-groom and resource ownership work is outstanding.
+
+Verification target: exact-revision native WebGPU gameplay and Frost face,
+neck, flank, paw and backlit silhouette captures, including dry/wet and the
+near-lock to shell/card boundary. Compare matching camera, model, light and
+weather, inspect original PNGs, and report hardware timing separately. This
+increment does not establish visual improvement, full self-shadowing, seamless
+LOD or production acceptance without those observations.

@@ -5,6 +5,7 @@
  */
 import { BufferAttribute, BufferGeometry, Int8BufferAttribute, Matrix4, Mesh, Quaternion, SkinnedMesh, Vector3, Vector4, type Material, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three';
 import { skyShine } from '../tsl/film.ts';
+import { coatFiber, FIBER_OPTICS, fiberAzimuthNode, packFiberCoverage } from './fiber-optics.ts';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, StorageBufferAttribute, type ComputeNode, type Node, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import {
   attribute, cameraPosition, computeKernel, cos, cross, diffuseColor, dot, float, floor, Fn, fract, If, instanceIndex, length, max, mix, modelWorldMatrixInverse, normalize, normalLocal, normalView, positionLocal, positionViewDirection,
@@ -74,7 +75,7 @@ function groom(skin: SkinnedMesh): Coat {
     for (const [o, w] of best) u.addScaledVector(flow[o]!, w); u.addScaledVector(b, -u.dot(b)); if (u.lengthSq() < 0.02) u.set(0, -1, 0).addScaledVector(b, b.y); u.normalize();
     // Hair never lies quite straight.
     v.crossVectors(b, u).multiplyScalar((hash(n, 3) - 0.5) * 0.5 + Math.sin(a.x * 31 + a.y * 23 + a.z * 27) * 0.2); u.add(v).normalize();
-    const lift = (0.2 + 0.26 * hash(n, 4)) * (0.35 + 0.65 * smooth(0.007, 0.024, len)); len *= 0.72 + 0.5 * hash(n, 5) + (hash(n, 6) > 0.93 ? 0.25 : 0);
+    const lift = (0.2 + 0.26 * hash(n, 4)) * (0.35 + 0.65 * smooth(0.007, 0.024, len)); len *= coatFiber(hash(n, 6), hash(n, 5)).lengthScale;
     spots.set([a.x, a.y, a.z, len], n * 4); normals.set([b.x, b.y, b.z], n * 3); ways.set([u.x * Math.cos(lift) + b.x * Math.sin(lift), u.y * Math.cos(lift) + b.y * Math.sin(lift), u.z * Math.cos(lift) + b.z * Math.sin(lift)], n * 3);
     looks[n * 4] = pack(best[0]![0], best[1]![0], best[2]![0], best[3]![0]); looks[n * 4 + 1] = pack(...(best.map(([, w]) => (w / whole) * 255) as [number, number, number, number]));
     // Cream, yellower where the coat is long and old, and each lock a little of its own.
@@ -94,7 +95,7 @@ function groom(skin: SkinnedMesh): Coat {
       const draw = (0.1 + 0.42 * hash(near, 9)) * smooth(0.008, 0.03, len); edge = Math.min(1, far / 0.017);
       v.set(spots[near * 4]! + ways[near * 3]! * len - x, spots[near * 4 + 1]! + ways[near * 3 + 1]! * len - y, spots[near * 4 + 2]! + ways[near * 3 + 2]! * len - z).divideScalar(len); u.lerp(v, draw); if (u.length() > 1.25) u.setLength(1.25);
     } else if (near === n) edge = 0;
-    const s = 100; looks[n * 4 + 2] = pack(normals[n * 3]! * 127, normals[n * 3 + 1]! * 127, normals[n * 3 + 2]! * 127, 0); looks[n * 4 + 3] = pack(u.x * s, u.y * s, u.z * s, 0); colours[n] = (colours[n]! & 0xffffff | (Math.round(edge * 255) << 24)) >>> 0;
+    const s = 100; looks[n * 4 + 2] = pack(normals[n * 3]! * 127, normals[n * 3 + 1]! * 127, normals[n * 3 + 2]! * 127, 0); looks[n * 4 + 3] = pack(u.x * s, u.y * s, u.z * s, 0); colours[n] = (colours[n]! & 0xffffff | (packFiberCoverage(edge, coatFiber(hash(n, 6), hash(n, 5)).guard) << 24)) >>> 0;
   }
   return { spots, looks, colours, thick };
 }
@@ -114,14 +115,26 @@ function ribbons() {
 
 /** Light on a lock: soft around its thin round shape, a gleam along it, and the low sun that shines through the tips. */
 class Hair extends PhysicalLightingModel {
-  private readonly along: Vec3; private readonly thin: Float; private readonly wet: Float;
-  constructor(along: Vec3, thin: Float, wet: Float) { super(); this.along = along; this.thin = thin; this.wet = wet; }
+  constructor(private readonly along: Vec3, private readonly thin: Float, private readonly wet: Float, private readonly guard: Float, private readonly far: Float) { super(); }
   override direct(light: object) {
     const { lightDirection, lightColor, reflectedLight } = light as { lightDirection: Vec3; lightColor: Vec3; reflectedLight: { directDiffuse: Vec3; directSpecular: Vec3 } };
-    const facing = dot(normalView, lightDirection), soft = facing.add(0.22).div(1.22).clamp(0, 1).toVar(), half = normalize(lightDirection.add(positionViewDirection)), t = dot(normalize(this.along), half), gleam = t.mul(t).oneMinus().max(0).sqrt().toVar();
+    const facing = dot(normalView, lightDirection), soft = facing.add(0.22).div(1.22).clamp(0, 1).toVar();
+    const tangent = normalize(this.along), rawHalf = lightDirection.add(positionViewDirection);
+    const half = rawHalf.div(length(rawHalf).max(1e-6)), t = dot(tangent, half);
+    const gleam = t.mul(t).oneMinus().max(0).sqrt().toVar();
+    const azimuth = fiberAzimuthNode(dot(tangent, lightDirection), dot(tangent, positionViewDirection),
+      dot(lightDirection, positionViewDirection), this.far);
     const through = dot(positionViewDirection, lightDirection).negate().clamp(0, 1), coat = diffuseColor.rgb;
-    reflectedLight.directDiffuse.addAssign(lightColor.mul(coat).mul(soft.mul(1 / Math.PI).add(through.mul(through).mul(through).mul(this.thin).mul(0.55))));
-    reflectedLight.directSpecular.addAssign(lightColor.mul(soft).mul(gleam.pow(28).mul(0.03).add(gleam.pow(110).mul(this.wet).mul(0.16))));
+    const c = FIBER_OPTICS;
+    const dry = mix(c.dryUnder, c.dryGuard, this.guard), wet = mix(c.wetMinimum, c.wetMaximum, this.guard).mul(this.wet);
+    const reflection = gleam.pow(mix(28, 48, this.guard)).mul(dry).mul(azimuth.reflection);
+    const glint = gleam.pow(110).mul(wet).mul(azimuth.reflection);
+    // Broad internal-path proxy and bounded direct-lobe reserve; not a normalized fibre BSDF.
+    const internal = gleam.pow(12).mul(c.secondary).mul(azimuth.internal);
+    const reserve = dry.add(wet).add(c.secondary).oneMinus();
+    reflectedLight.directDiffuse.addAssign(lightColor.mul(coat).mul(soft.mul(1 / Math.PI)
+      .add(through.pow(3).mul(this.thin).mul(0.55).mul(azimuth.transmission)).mul(reserve)));
+    reflectedLight.directSpecular.addAssign(lightColor.mul(soft).mul(reflection.add(glint).add(internal)));
   }
 }
 /**
@@ -170,24 +183,28 @@ function make(coat: Coat) {
   const place = attribute<'vec3'>('position', 'vec3'), lock = place.z, t = place.y, id = uint(lock.add(from).add(0.5)), here = root.read.element(id), skin = face.read.element(id), end = tip.read.element(id);
   const look = four(colours.read.element(uint(lock.add(0.5))));
   const vWay = varying(vec3(0), 'v_way') as unknown as Vec3, vCoat = varying(vec4(0), 'v_coat') as unknown as Vec4, vMore = varying(vec4(0), 'v_more') as unknown as Vec4;
+  const vGuard = varying(float(0), 'v_guard') as unknown as Float;
   m.positionNode = Fn(() => {
     const p = here.toVar(), n = skin.toVar(), w = end.toVar(), c = look.toVar(), grow = smoothstep(count, count.mul(0.8), lock).toVar(), len = p.w.mul(grow).toVar();
     // A curve that leaves the skin steeply and then lies down.
     const a = n.xyz.mul(0.5).add(w.xyz.mul(0.5)).mul(len).mul(0.62).toVar(), b = w.xyz.mul(len).toVar(), k = t.oneMinus(), mid = a.mul(k.mul(t).mul(2)).add(b.mul(t.mul(t))), along = normalize(a.mul(k.sub(t)).mul(2).add(b.mul(t).mul(2)).add(n.xyz.mul(1e-4))).toVar();
-    const q = p.xyz.add(mid).toVar(), eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(q).toVar(), aside = normalize(cross(along, eye).add(vec3(1e-5, 0, 0))).toVar();
+    const q = p.xyz.add(mid).toVar(), eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(q).toVar();
+    // At axial views the ribbon width must tend to zero, not flip to an arbitrary axis.
+    const side = cross(along, eye.div(length(eye).max(1e-6))).toVar(), aside = side.div(length(side).max(0.04)).toVar();
+    const code = floor(c.w.mul(255).add(0.5)), guard = floor(code.div(128)), edge = code.sub(guard.mul(128)).div(127);
     // Never much thinner than a point of the picture, or it would flicker.
     const size = max(mix(mix(0.0009, 0.0021, smoothstep(0.012, 0.04, p.w)), 0.0031, smoothstep(0.03, 0.08, p.w)).mul(mix(0.7, 1.3, n.w)).mul(wide).mul(w.w.mul(0.35).oneMinus()), length(eye).mul(0.00042)).mul(grow), taper = mix(1, 0.55, smoothstep(0.2, 0.75, t));
-    vWay.assign(transformNormalToView(along)); vCoat.assign(vec4(c.xyz.mul(c.xyz), c.w)); vMore.assign(vec4(place.x, mix(t.max(0.75), t, smoothstep(0.012, 0.045, p.w)), n.w, w.w));
+    vWay.assign(transformNormalToView(along)); vCoat.assign(vec4(c.xyz.mul(c.xyz), edge)); vGuard.assign(guard); vMore.assign(vec4(place.x, mix(t.max(0.75), t, smoothstep(0.012, 0.045, p.w)), n.w, w.w));
     normalLocal.assign(normalize(n.xyz.add(aside.mul(place.x).mul(0.24)).add(w.xyz.mul(0.1))));
-    return q.add(aside.mul(place.x).mul(size).mul(taper));
+    return q.add(aside.mul(place.x).mul(size).mul(taper).mul(mix(0.88, 1.12, guard)));
   })();
   // From close by a lock shows the hairs that it is made of.
-  const side = vMore.x, strands = sin(side.mul(7.5).add(vMore.z.mul(40))).mul(0.17).mul(smoothstep(1.1, 0.25, fwidth(side))).add(1), up = vMore.y, wild = vMore.z, damp = vMore.w;
+  const side = vMore.x, footprint = fwidth(side), far = smoothstep(0.25, 1.1, footprint), strands = sin(side.mul(7.5).add(vMore.z.mul(40))).mul(0.17).mul(far.oneMinus()).add(1), up = vMore.y, wild = vMore.z, damp = vMore.w;
   // Little light gets down to the roots, and between the clumps it is darker than on them. No two locks are quite alike.
   const depth = smoothstep(0, 0.85, up).mul(0.5).add(0.5), gap = vCoat.w.mul(up.mul(0.5).oneMinus()).mul(0.26).oneMinus(), hairs = wild.mul(0.16).add(0.92);
   m.colorNode = vCoat.xyz.mul(depth.mul(gap).mul(hairs).mul(strands)).mul(mix(vec3(1), vec3(0.6, 0.57, 0.52), damp));
   m.roughnessNode = mix(float(0.92), 0.5, damp);
-  m.model = () => new Hair(vWay, smoothstep(0.25, 1, up).mul(damp.mul(0.6).oneMinus()) as Float, damp as Float);
+  m.model = () => new Hair(vWay, smoothstep(0.25, 1, up).mul(damp.mul(0.6).oneMinus()) as Float, damp as Float, vGuard, far as Float);
   return { kernel: computeKernel(kernel, [GROUP]) as ComputeNode, material: m as Material, rows, parts, feels, scarves, step, time };
 }
 
