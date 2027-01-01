@@ -15,6 +15,7 @@ const CATALOGUE = 'arctic-factory/contracts/catalogue.json', REGISTRY = 'arctic-
 const USES = {
   'arctic-leap': [`${LEAP}/game/models.ts`, 'MODELS'],
   'ice-race': ['games/ice-race/models.ts', 'MODELS'],
+  'charge-rage': ['games/charge-rage/models.ts', 'MODELS'],
   'last-ice': ['games/last-ice/models.ts', 'MODELS'],
   'last-bear-standing': ['games/last-bear-standing/models.ts', 'MODELS'],
   'arctic-rescue': ['games/arctic-rescue/models.ts', 'MODELS'],

@@ -341,3 +341,64 @@ D01 remains open (diagnosed with retained evidence, not repaired). D06 partial: 
 New request [rf-8e620aec-5574-42bd-a5d3-654f21729cb8](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-8e620aec-5574-42bd-a5d3-654f21729cb8.json), [run 53111038051](https://github.com/wvsever/IceCrisis/actions/runs/53111038051), was active at inspection (08:08:13 workflow creation; requested 08:07:34 UTC). It targets Last Bear Standing, WebGPU, DEV, exact game 5ce4c6bd02cca8ffbcad34b0697154dd9b780f73, not Frost. Reuse its eventual outcome for normal-workload measurements; no duplicate dispatch.
 
 The <=300s Frost workflow milestone remains 282s, but complete successful evidence delivery target remains unproven. Retained originals and a specific diagnosis now replace the previous missing independent-original evidence; full provenance/photographic and physical GPU assessment remain unverified. No new workflow execution, paid resource, binary repository addition, or new governance gate in this increment.
+
+## Iteration 5 — verified game delivery and residual scheduling latency (2027-01-01 UTC)
+
+PR [#1125](https://github.com/wvsever/IceCrisis/pull/1125) merged at 81fbd2d60db2b2a43f2b50864804fec81b349f56; exact-head large-file check succeeded. Review pinned to main 18c4c2ade84ad663cfaf98bd99a2160e027cd8ca. No new run dispatched.
+
+### Complete Last Bear Standing REF capture
+
+[Run 53111038051](https://github.com/wvsever/IceCrisis/actions/runs/53111038051), attempt 1, exact game/workflow head 5ce4c6bd02cca8ffbcad34b0697154dd9b780f73. [Canonical SUCCEEDED receipt](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-8e620aec-5574-42bd-a5d3-654f21729cb8.json), DEV games.capture, Last Bear Standing, WebGPU, eight 1280x720 originals. [Ledger events](https://github.com/wvsever/IceCrisis/tree/remote-factory/responses/events/rf-8e620aec-5574-42bd-a5d3-654f21729cb8).
+
+| Milestone | UTC | Elapsed from declared request (s) |
+|---|---|---:|
+| Declared creation | 08:07:34 | 0 |
+| Request commit 258391ad4624c15eb58b7d7ac9a66d341b1f6ea5 | 08:07:46 | 12 |
+| Admission | 08:08:08 | 34 |
+| Dispatch intent | 08:08:11 | 37 |
+| Workflow creation | 08:08:13 | 39 |
+| Capture job created | 08:08:15 | 41 |
+| Capture job started | 08:08:28 | 54 |
+| Archive published | 08:15:11 | 457 |
+| Capture job completed | 08:15:16 | 462 |
+| Callback job created | 08:15:17 | 463 |
+| Callback job started | 08:19:16 | 702 |
+| Collector workflow created | 08:19:21 | 707 |
+| Callback job completed | 08:19:22 | 708 |
+| Capture workflow updated_at | 08:19:23 | 709 |
+| Collector job started | 08:21:07 | 813 |
+| SUCCEEDED receipt updatedAt | 08:21:24 | 830 |
+
+Workflow 670s; request to verified terminal receipt 830s (commit to receipt 818s). Capture job 408s execution, 13s queue. Notification job 239s queue + 6s execution. [Collector 53112209474](https://github.com/wvsever/IceCrisis/actions/runs/53112209474/job/164468461723) 105s job queue + 20s execution; collector log reports SUCCEEDED. Callback and collector queue alone total 344s (41.4% of declared request elapsed). Raw capture workflow runner time 414s (408+6); collector adds 20s, intake excluded. Ledger rounded 8 runner minutes, not actual billed usage. Archive creation is not automatically equivalent to verified delivery. The 600s normal workload target is missed by 230s despite successful rendering and verification. Arithmetic sensitivity: subtracting the two observed post-capture queue waits yields 486s, holding all else constant; this is neither an observed result nor a guarantee that a safe architecture can eliminate these waits.
+
+PERF-01 [#1111](https://github.com/wvsever/IceCrisis/pull/1111) has since merged targeted completion wakes; this run predates it. Open [#1137](https://github.com/wvsever/IceCrisis/pull/1137) reclaims completed reservations during blocked intake. Neither is a measured elimination of callback/collector runner allocation. Keep notification and gateway trust boundaries; investigate already-authorized completion-event recovery/collection and queue-aware admission with PERF-01/REF owners rather than granting capture jobs ledger write authority. Track request-to-archive and request-to-verified-receipt separately.
+
+### Independent binary verification and capture-phase evidence
+
+Downloaded original Actions artifact 18391010733 (8,957,087 B) through authenticated connector and materialized bytes locally. SHA-256 `4a52b8c13e1ed4d8ee0ea41f067bc0bc29ff0c6288a554f3dd256d3b4657e87b` matches both Actions listing and terminal receipt. ZIP CRC passes, inventory exactly eight PNGs plus part.json and record.json. part.json good=true, both JSONs match exact admitted game commit with no tracked changes. All eight PNG byte counts and hashes match terminal receipt and embedded part/record rows; all decode as 1280x720, with recorded backend webgpu, gpu google swiftshader, done=true, no problems. Original-byte integrity independently established, not independent visual acceptance or physical GPU measurement.
+
+The byte-identical baseline views.json blob d4e8b8bf0c8942f077873a65ac626eb58e09 is shared by the two historical Last Bear Standing heads and this head (resolved views SHA-256 6448a2b8b8a7cab3b3f7fa15eac6fb61725f08f570955b09166147d036347ae9). Eight case IDs, catalogue resolution and recorded backend agree; rendering implementation/model/quality and runner conditions are not independently controlled across revisions. Therefore compare operational draw/check observations only: 465s and 491s historical versus 357s here (23.2% and 27.3% lower respectively), not causal speedup. Current main may differ substantially from this older captured head.
+
+Exact current job steps: checkout 6s, locked dependencies 4s, input identity 1s, build 1s, browser/OS setup 28s, draw/check 357s, cache save 1s, upload 1s. Both exact build and Chromium binary cache misses in logs; sparse checkout successful. No warm reuse claim. Full capture log says 354s for eight pictures; embedded orchestration elapsed 352.725s (different measurement boundary). Fresh process, eight launches, eight contexts, two lanes, three frames, lens 58; no failed sessions.
+
+| Per-session phase | Sum across 8 sessions (s) | Range (s) | Median (s) |
+|---|---:|---|---:|
+| Ready | 682.975 | 57.810–102.470 | 92.877 |
+| Browser launch | 1.591 | 0.134–0.265 | 0.206 |
+| Context | 0.119 | 0.007–0.028 | 0.013 |
+| Screenshot | 2.688 | 0.245–0.453 | 0.329 |
+| Verify | 3.026 | 0.274–0.631 | 0.355 |
+| Cleanup | 0.900 | 0.069–0.153 | 0.123 |
+| Total case elapsed | 691.300 | 58.559–103.362 | 93.956 |
+
+Ready is 98.8% of summed session elapsed; overlapping lane times are not wall time. Ready includes page/game initialization and frame completion, not a pure GPU or startup-only measurement. Prior paired browser process experiment showed 0.47% improvement; this evidence likewise favors readiness/scene/render optimization over launch or encoding. Node RSS 310091776 B is not total browser or GPU memory. Physical GPU profiling remains separate.
+
+### Other programme progress and risks
+
+- D01: current vpt_transport.py still contains the same decoded rig coat binding predicate; latest successful Last Bear Standing receipt does not exercise Frost. No newer Frost receipt in the response inventory. PRG-08 [#1127](https://github.com/wvsever/IceCrisis/pull/1127) changes gameplay GPU locks to authored grooming; this adds importance to a representation-specific witness and exact-input capture. Do not equate fur improvements with correction of provenance validation. D01 open; retain prior original replay and coordinate correction before a new comprehensive capture.
+- D03: [#1113](https://github.com/wvsever/IceCrisis/pull/1113) merged the Last Ice shadow/quality recovery repair, with author-reported software picture checks and no WebGPU shader execution at PR submission. [#1131](https://github.com/wvsever/IceCrisis/pull/1131) merged once-per-camera/frame visibility calculation. Author reports alternating cloud CPU script times 19.0/19.5ms before, 16.1/17.2ms after, means 19.25 -> 16.65ms (~13.5% lower), identical draw/triangle counts; not independent image equivalence or physical GPU speed. No matched full level-1 fixed-view delivery against 996s baseline yet. [#1130](https://github.com/wvsever/IceCrisis/pull/1130) adds Ice Race pass/material timings; use PRG-15/AE-10 instrumentation rather than separate profiler. [#1135](https://github.com/wvsever/IceCrisis/pull/1135) author reports mock stage preparation counts 300 -> 100 with unchanged height submissions; not measured FPS.
+- PERF-02 #1114 merged staged Frost cache for manual dispatch; [#1139](https://github.com/wvsever/IceCrisis/pull/1139) proposes explicit REF staged-auto policy, warm use still unmeasured. D05: latest full Last Bear Standing cache misses and cheap 1s build mean exact-cache restore must demonstrate net benefit.
+- CI smoke [53115188025](https://github.com/wvsever/IceCrisis/actions/runs/53115188025), #1110 exact head 58ee67796af8b69a47c82dcd78b54dffa21e75c7, succeeded in 103s workflow, 99s main job, 2s job queue, 4s browser/dependency setup, 71s one-view draw/check. This is a reduced smoke workload, not full capture. [#1136](https://github.com/wvsever/IceCrisis/pull/1136) proposes opt-in on-demand compilation for smoke only; verify real completed frames and uncaptured GPU errors, preserve normal full rendering path.
+- PERF-03 #1119 merged optional preview scene reuse experiment, matched Frost result still outstanding. PERF-04 #1116 merged scalar readiness accessors; [#1140](https://github.com/wvsever/IceCrisis/pull/1140) proposes preparation deduplication, not measured startup improvement. PERF-05 #1117 merged opt-in exact-input verified evidence reuse; no new avoided dispatch measured. D06 partial: full game receipt succeeded and all eight PNGs independently verified; complete Frost delivery still blocked.
+
+**Decision:** maintain separate scorecards for actual game capture, notification/collection wait, verified delivery, and physical GPU performance. Prioritize D01 representation-specific provenance repair and D02 post-capture runner latency; use existing PERF-01 and game-owner workstreams. No redundant captures, pipeline modifications, new approval requirements or paid resources. No visual inspection of this Last Bear Standing archive in this iteration.
