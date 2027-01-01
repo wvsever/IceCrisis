@@ -203,7 +203,7 @@ function frame(now: number) {
 
 async function open() {
   const car = Promise.all([modelReader()('models/rally-car.glb'), MeshoptSimplifier.ready]); car.catch(() => {});
-  const off = (part: string) => debug && query.get(part) === '0', g = graphics = await openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, { smooth: false, opened: (r) => openPicture(r, { parts: partsWithout(off), fine: debug && query.has('fine') }) });
+  const off = (part: string) => debug && query.get(part) === '0', g = graphics = await openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, { smooth: false, opened: (r) => openPicture(r, { over: !off('over'), parts: partsWithout(off), fine: debug && query.has('fine') }) });
   void g.lost.then((why) => lost(why)); g.faults((what) => { console.error(what); }); resize();
   const w = await World.open(g.renderer, stage, camera, light, (await car)[0], openLand, note); if (failure) return; world = w; get('development').hidden = !w.landscape; draw(0, 1); note(''); showSpeed(); get<HTMLButtonElement>('measure').disabled = !device(); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start the stage';
 }
