@@ -2,7 +2,7 @@ import { BoxGeometry } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { expect, test } from 'vitest';
 import { createFarBergNodeMesh } from '../src/rendering/far-berg-node';
-import { farBergGeometry } from '../src/rendering/scenery';
+import { farBergGeometry } from '../src/rendering/far-ice';
 import type { FarBerg } from '../src/world/decoration';
 
 const berg: FarBerg = { kind: 'table', x: 5, z: -180, yaw: 0.2, width: 40, depth: 20, height: 12, seed: 145 };

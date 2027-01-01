@@ -2,7 +2,8 @@ import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Frustum, Matrix4, Pe
 import { expect, test } from 'vitest';
 import { FarBergIndexCompaction } from '../src/rendering/far-berg-index-compaction';
 import { brashRouteViews } from '../src/rendering/brash-route-views';
-import { byLooks, farBergGeometry } from '../src/rendering/scenery';
+import { farBergGeometry } from '../src/rendering/far-ice';
+import { byLooks } from '../src/rendering/scenery';
 import { decorate, type FarBerg } from '../src/world/decoration';
 import { DEFAULT_SEED, generateCourse } from '../src/world/generate';
 

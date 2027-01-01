@@ -81,6 +81,45 @@ def _gable(k):
     _strips(k, [(U(q), V(a), U(q), roof(U(q)) if b is None else V(b)) for q, a, b in up] + [(U(a), V(q), U(b), V(q)) for a, b, q in level])
 
 
+SOLAR_COLUMNS, SOLAR_ROWS = 17, 3
+SOLAR_MODULE_LENGTH = 1.68
+
+
+def _solar_modules(k, long, way):
+    """Framed photovoltaic modules in the local roof plane.
+
+    Retain the module grid at intermediate distance using flat geometry.
+    Only the coarsest level collapses the array into one continuous sheet.
+    """
+    n, rows = SOLAR_COLUMNS, SOLAR_ROWS
+    w, h = (long - .5) / n, SOLAR_MODULE_LENGTH
+    x0, z0 = -long / 2 + .25, .12
+    if k.detail == 2:
+        with k.using(snow=.10):
+            k.panel((x0, .075, z0 + rows * h), (x0 + n * w, .075, z0 + rows * h),
+                    (x0, .075, z0), "solar", (1, 1, 1), .1)
+        return
+    if k.detail == 1:
+        # A single backing sheet supplies the dark grid without extruded frames.
+        k.panel((x0, .073, z0 + rows * h), (x0 + n * w, .073, z0 + rows * h),
+                (x0, .073, z0), "painted-steel", DARK, .08)
+    for r in range(rows):
+        for i in range(n):
+            x, z = x0 + w * i, z0 + h * r
+            if k.detail == 0:
+                k.box((x + w / 2, .095, z + h / 2), (w - .018, .035, h - .018),
+                      "painted-steel", DARK, .08, skip="-y")
+            # Leave a narrow frame on every side of the photovoltaic glass.
+            inset = .027 if k.detail == 0 else .024
+            y = .114 if k.detail == 0 else .079
+            tone = k.rand(f"cell{way}{r}{i}", .85, 1.15)
+            with k.using(snow=.08):
+                k.panel((x + inset, y, z + h - inset),
+                        (x + w - inset, y, z + h - inset),
+                        (x + inset, y, z + inset),
+                        "solar", (tone, tone, tone), .1)
+
+
 def _solar(k):
     """Modules in rows over both slopes, dark frames between them, and the roof edge round them."""
     slope = np.hypot(RUN, RIDGE - EAVE); pitch = np.degrees(np.arctan2(RIDGE - EAVE, RUN)); x0, x1 = -HALF - .12, GABLE + .1
@@ -91,16 +130,7 @@ def _solar(k):
             k.box((0, -.02, lower / 2), (long, .16, lower), "painted-steel", ROOF, .1)
             if k.detail < 2:
                 k.box((0, .02, lower + .05), (long, .14, .12), "painted-steel", DARK, .1)       # gutter
-            n, rows = 17, 3; w, h = (long - .5) / n, 1.68
-            if k.detail:
-                with k.using(snow=.10):
-                    k.panel((-long / 2 + .25, .075, .12 + rows * h), (long / 2 - .25, .075, .12 + rows * h), (-long / 2 + .25, .075, .12), "solar", (1, 1, 1), .1)
-            else:
-                with k.using(snow=.08):
-                    for r in range(rows):
-                        for i in range(n):
-                            c = (-long / 2 + .25 + w * (i + .5), .095, .12 + h * (r + .5)); tone = k.rand(f"cell{way}{r}{i}", .85, 1.15)
-                            k.box(c, (w - .02, .035, h - .02), "solar", (tone, tone, tone), .1, skip="-y")
+            _solar_modules(k, long, way)
             # The reference roof is almost entirely photovoltaic glass. In the Arctic adaptation,
             # keep the module field legible: residual snow collects near eaves and ridge only.
             m = ((84, 26), (26, 9), (9, 4))[k.detail]; X, Z = np.meshgrid(np.linspace(-long / 2, long / 2, m[0]), np.linspace(lower + .1, 0, m[1]))

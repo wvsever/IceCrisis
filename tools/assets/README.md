@@ -21,7 +21,7 @@ Node 22, no packages. [`index.json`](index.json) is **made from the inventories 
 | Stage records of the bear, below `games/arctic-leap/development/`, `test/` and `production/` | Development revisions and which one is chosen |
 | `arctic-factory/contracts/catalogue.json` | IDs and status of the Arctic Factory |
 | `arctic-factory/contracts/registry.json` | Revisions and stages of models and engine modules, with their `descriptor.json` |
-| [Credits of Last Ice](../../games/last-ice/public/CREDITS.md) | CC0 photographs, skies and props, with their origin. They have IDs such as `last-ice/props/rack` |
+| [Credits of Last Ice](../../games/last-ice/public/CREDITS.md) | CC0 photographs, skies and props, with their origin. They have IDs such as `last-ice/props/rack`. And the ice that the Arctic Factory's tools made for this game alone, `last-ice/ice/…`, with its hash |
 | `manifest.json` in the root | Nothing but a pointer: the 2D artwork is one entry and keeps its own rules |
 | `models.ts` of each game | Which game uses what |
 

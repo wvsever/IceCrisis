@@ -113,27 +113,31 @@ export function floeGeometry(f: Floe): BufferGeometry[] {
   for (let r = 0; r + 1 < side.length; r++) for (let k = 0; k < n; k++) { const p = base + r * (n + 1) + k, q = p + n + 1; b.triangle(p, p + 1, q); b.triangle(p + 1, q + 1, q); }
 
   const solid = b.corners;
-  // Slabs that neighbours have pushed up, in a few short ridges, and crumbs beside them and along the rim.
+  // Ice that neighbours have crushed and pushed up, in a few short ridges: one or two large pieces and many small ones. Crumbs lie beside them and along the rim.
   const length = rim.at(-1)!.s, ridges = Math.round(length / 11 + hash(off + 5) * 1.8), blocks = (at: number, seed: number, size: number) => {
-    let k = 0; while (k < n - 1 && rim[k]!.s < at) k++; const e = rim[k]!, l = size * (0.7 + 0.6 * hash(seed)), w = Math.min(0.17, size * (0.3 + 0.2 * hash(seed + 1))), h = Math.min(0.12, size * (0.2 + 0.15 * hash(seed + 2))), room = e.worn + w + 0.03 + hash(seed + 3) * Math.max(0, 0.18 - w);
-    slab(b, e.x - e.nx * room, e.z - e.nz * room, e, l / 2, w, h, seed, f, tall);
+    let k = 0; while (k < n - 1 && rim[k]!.s < at) k++; const e = rim[k]!, w = Math.min(0.2, size * (0.34 + 0.14 * hash(seed + 1))), l = Math.min(size * (0.45 + 0.3 * hash(seed)), w * 1.9), h = Math.min(0.13, size * (0.2 + 0.2 * hash(seed + 2))), room = e.worn + w + 0.03 + hash(seed + 3) * Math.max(0, 0.34 - w);
+    lump(b, e.x - e.nx * room, e.z - e.nz * room, e, l, w, h, seed, f, tall);
   };
-  for (let r = 0; r < ridges; r++) { const middle = hash(off + r * 7.7 + 1) * length, many = 3 + Math.floor(hash(off + r * 3.1) * 6); let at = middle - many * 0.22; for (let k = 0; k < many; k++) { const size = 0.3 + 0.65 * hash(off + r * 13 + k * 2.9); at += size * 0.55; if (at > 0.5 && at < length - 0.5) blocks(at, off + r * 41 + k * 5.7, size); } }
+  for (let r = 0; r < ridges; r++) { const middle = hash(off + r * 7.7 + 1) * length, many = 6 + Math.floor(hash(off + r * 3.1) * 6); let at = middle - many * 0.13; for (let k = 0; k < many; k++) { const size = 0.16 + 0.64 * hash(off + r * 13 + k * 2.9) ** 2.2; at += size * 0.5 + 0.06; if (at > 0.5 && at < length - 0.5) blocks(at, off + r * 41 + k * 5.7, size); } }
   const ridged = b.corners, crumbs = Math.min(60, Math.round(length * 0.8)); for (let k = 0; k < crumbs; k++) blocks(hash(off + k * 9.1 + 3) * length, off + k * 6.3 + 500, 0.06 + 0.16 * hash(off + k * 4.7) ** 2);
   return b.done(LIGHTER.map((l) => [...lighter(l, tops, middle, sides), ...b.index.subarray(solid, l.loose === 2 ? b.corners : ridged)]));
 }
-/** A broken piece with an uneven outline, tipped up and half sunk into the snow. Flat faces, so each has corners of its own. */
-function slab(b: Build, x: number, z: number, e: Rim, l: number, w: number, h: number, seed: number, f: Floe, tall: (x: number, z: number) => number) {
-  const sides = 5, ground = tall(x, z), tip = (hash(seed + 4) - 0.35) * 0.9, roll = (hash(seed + 5) - 0.5) * 0.5, blue = hash(seed + 6), px: number[] = [], py: number[] = [], pz: number[] = [], us: number[] = [], vs: number[] = [];
-  const turn = hash(seed + 7) * 6.28;
-  for (const up of [1, -1]) for (let k = 0; k < sides; k++) {
-    const a = turn + ((k + (hash(seed + k * 1.3) - 0.5) * 0.7) / sides) * 6.2832, r = (up > 0 ? 0.88 : 1) * (0.78 + 0.22 * hash(seed + k * 2.1 + 9)), u = Math.cos(a) * l * r, v = Math.sin(a) * w * r;
+/** A lump of broken ice, tipped up and half sunk into the snow: no two sides are alike, they meet in a crooked edge and lean in or out, and snow lies on top. Flat faces, so each has corners of its own. */
+function lump(b: Build, x: number, z: number, e: Rim, l: number, w: number, h: number, seed: number, f: Floe, tall: (x: number, z: number) => number) {
+  const large = l > 0.13, sides = large ? 6 : 5, rings = large ? 3 : 2, ground = tall(x, z), tip = (hash(seed + 4) - 0.4) * 1.1, roll = (hash(seed + 5) - 0.5) * 0.8, blue = hash(seed + 6), px: number[] = [], py: number[] = [], pz: number[] = [];
+  const turn = hash(seed + 7) * 6.28, yaw = (hash(seed + 8) - 0.5) * (large ? 0.9 : 3), c = Math.cos(yaw), s = Math.sin(yaw);
+  for (let r = 0; r < rings; r++) for (let k = 0; k < sides; k++) {
+    const a = turn + ((k + (hash(seed + k * 1.3) - 0.5) * 0.85) / sides) * 6.2832, out = (0.62 + 0.38 * hash(seed + k * 2.1 + 9)) * (r === 0 ? 0.6 + 0.35 * hash(seed + k * 3.7 + 21) : r === 1 && large ? 1 : 0.94), u = Math.cos(a) * l * out, v = Math.sin(a) * w * out, p = u * c - v * s, q = u * s + v * c;
+    const up = r === 0 ? 0.72 + 0.4 * hash(seed + k * 4.3 + 31) : r === 1 && large ? -0.25 + 0.85 * hash(seed + k * 5.9 + 41) : -1;
     // Never higher than the rules' eye can overlook, never past the rim.
-    px.push(x - e.nz * u - e.nx * v); pz.push(z + e.nx * u - e.nz * v); py.push(Math.min(TOP + 0.25, ground + h * 0.25 + up * h * 0.75 + v * tip + u * roll)); us.push(u + seed); vs.push(v);
+    px.push(x - e.nz * p - e.nx * q); pz.push(z + e.nx * p - e.nz * q); py.push(Math.min(TOP + 0.25, ground + h * 0.1 + up * h * 0.95 + q * tip + p * roll));
   }
   // At a corner a long one would hang over the water.
-  for (let k = 0; k < sides * 2; k++) if (depth(f, px[k]!, pz[k]!).d < 0.01) return;
-  const put = (k: number, down: number) => b.point(px[k]!, py[k]!, pz[k]!, us[k]! + down * 0.2, vs[k]! + down * h * 2, 0.5, blue);
-  const lid = Array.from({ length: sides }, (_, k) => put(k, 0)); for (let k = 1; k + 1 < sides; k++) b.triangle(lid[0]!, lid[k + 1]!, lid[k]!);
-  for (let k = 0; k < sides; k++) { const m = (k + 1) % sides, p = put(k, 0), q = put(m, 0), r = put(k + sides, 1), s = put(m + sides, 1); b.triangle(p, q, r); b.triangle(q, s, r); }
+  for (let k = 0; k < sides * rings; k++) if (depth(f, px[k]!, pz[k]!).d < 0.01) return;
+  // The snow on top reaches a little over the edge, and is highest somewhere near the middle.
+  let mx = 0, my = 0, mz = 0; for (let k = 0; k < sides; k++) { const t = (0.5 + hash(seed + k * 6.1 + 51)) / sides; mx += (px[k]! - x) * t; my += (py[k]! - ground) * t; mz += (pz[k]! - z) * t; }
+  const middle = b.point(x + mx, Math.min(TOP + 0.25, ground + my + h * 0.22), z + mz, x + mx, z + mz, 0.86, 0), lid = Array.from({ length: sides }, (_, k) => b.point(px[k]!, py[k]!, pz[k]!, px[k]!, pz[k]!, 0.86, 0)); for (let k = 0; k < sides; k++) b.triangle(lid[k]!, middle, lid[(k + 1) % sides]!);
+  // The picture on the sides runs around the lump and up, so it is not drawn out on any of them.
+  const put = (k: number, around: number) => b.point(px[k]!, py[k]!, pz[k]!, seed + around * (l + w) * 0.5, py[k]! + seed * 0.7, 0.5, blue);
+  for (let r = 0; r + 1 < rings; r++) for (let k = 0; k < sides; k++) { const m = (k + 1) % sides, p = put(r * sides + k, k), q = put(r * sides + m, k + 1), i = put((r + 1) * sides + k, k), j = put((r + 1) * sides + m, k + 1); if ((k + r) % 2) { b.triangle(p, q, i); b.triangle(q, j, i); } else { b.triangle(p, q, j); b.triangle(p, j, i); } }
 }
