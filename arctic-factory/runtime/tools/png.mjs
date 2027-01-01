@@ -1,4 +1,4 @@
-// Minimal 8-bit PNG writer and reader for fixtures and capture checks. Not a general decoder.
+// Minimal PNG writer (8 bits) and reader (8 bits, or 16 when asked) for fixtures, capture checks and the optimizer. Not a general decoder.
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
 const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -17,7 +17,8 @@ export function encodePng(width, height, channels, pixels) {
   return Buffer.concat([SIGNATURE, chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-export function decodePng(bytes) {
+/** With `deep`, 16-bit images are read too; their pixels are pairs of bytes, the high one first. */
+export function decodePng(bytes, { deep = false } = {}) {
   if (!bytes.subarray(0, 8).equals(SIGNATURE)) throw new Error('Not a PNG');
   let at = 8, header, ended = false; const parts = [];
   while (at < bytes.length) {
@@ -27,19 +28,20 @@ export function decodePng(bytes) {
     at += length + 12;
   }
   const channels = { 0: 1, 2: 3, 6: 4 }[header?.[9]];
-  if (!ended || !channels || header[8] !== 8 || header[12] !== 0) throw new Error('Unsupported or truncated PNG');
-  const width = header.readUInt32BE(0), height = header.readUInt32BE(4), stride = width * channels, raw = inflateSync(Buffer.concat(parts));
+  const depth = header?.[8];
+  if (!ended || !channels || !(depth === 8 || (deep && depth === 16)) || header[12] !== 0) throw new Error('Unsupported or truncated PNG');
+  const width = header.readUInt32BE(0), height = header.readUInt32BE(4), step = channels * depth / 8, stride = width * step, raw = inflateSync(Buffer.concat(parts));
   const pixels = new Uint8Array(stride * height);
   for (let y = 0; y < height; y++) {
     const filter = raw[y * (stride + 1)];
     for (let x = 0; x < stride; x++) {
-      const a = x >= channels ? pixels[y * stride + x - channels] : 0, b = y ? pixels[(y - 1) * stride + x] : 0, c = x >= channels && y ? pixels[(y - 1) * stride + x - channels] : 0;
+      const a = x >= step ? pixels[y * stride + x - step] : 0, b = y ? pixels[(y - 1) * stride + x] : 0, c = x >= step && y ? pixels[(y - 1) * stride + x - step] : 0;
       const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
       const predicted = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][filter];
       pixels[y * stride + x] = raw[y * (stride + 1) + 1 + x] + predicted;
     }
   }
-  return { width, height, channels, pixels };
+  return { width, height, channels, pixels, ...(deep ? { depth } : {}) };
 }
 
 /** Cheap proof that a capture shows something: distinct colours and luminance spread. */
