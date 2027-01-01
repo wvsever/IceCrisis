@@ -31,7 +31,7 @@ import { LEVELS, Pace } from '../../../arctic-engine/debug/pace.ts';
 import { ORDER } from '../../../arctic-engine/gpu/order.ts';
 import { withLastPass } from './view/last-pass.ts';
 import { prepare } from '../../../arctic-engine/gpu/prepare.ts';
-import { IS_WIDE, widen } from './view/far-land.ts';
+import { IS_WIDE, PAINTED, widen } from './view/far-land.ts';
 import { RaceCamera } from './view/race-camera.ts';
 import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
 import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
@@ -125,6 +125,7 @@ const wish = query.get('backend'), requested: Requested = (query.has('debug') ||
 // To measure what the mirror image in the water costs.
 if ((query.has('debug') || captureMode) && query.get('mirror') === '0') MIRROR.on = false;
 // And what live water costs.
+if (query.has('debug') || captureMode) PAINTED.size = Number(query.get('far')) || 0;
 if ((query.has('debug') || captureMode) && query.get('live') === '0') LIVE.on = false;
 if ((query.has('debug') || captureMode) && query.get('spray') === '0') spray.on = false;
 if ((query.has('debug') || captureMode) && query.get('air') === '0') AIR.on = false;

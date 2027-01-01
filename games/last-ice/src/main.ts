@@ -21,7 +21,7 @@ import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
 import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { HEART_COLORS } from './view/things';
 import { lightOfLevel } from './view/nature';
-import { fjord, IS_FJORD, type Fjord } from './view/nature-fjord';
+import { fjord, IS_FJORD, PAINTED, type Fjord } from './view/nature-fjord';
 import { World } from './view/world';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -29,6 +29,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 let canvas = $<HTMLCanvasElement>('view');
 const menu = $('menu'), hud = $('hud'), fade = $('fade'), story = $('story'), start = $<HTMLButtonElement>('start');
 const debug = location.search.includes('debug');
+if (debug) PAINTED.size = Number(new URLSearchParams(location.search).get('far')) || 0;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---- What the browser remembers ----
