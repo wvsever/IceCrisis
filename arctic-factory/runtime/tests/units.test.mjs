@@ -139,7 +139,7 @@ test('surface table: order, gaps, sizes and missing maps are refused', async () 
   const wanted = SURFACES.filter(([, textured]) => textured).map(([name]) => name), reversed = table(); reversed.materials.reverse();
   assert.deepEqual(normalizeSurfaces(reversed).map(s => s.name), wanted);
   const broken = change => { const t = table(); change(t.materials); return () => normalizeSurfaces(t); };
-  assert.throws(broken(m => m.pop()), /needs 12 surfaces/); assert.throws(broken(m => { m[0].surfaceIndex = 1; m[1].surfaceIndex = 0; }), /not at index/);
+  assert.throws(broken(m => m.pop()), /needs 13 surfaces/); assert.throws(broken(m => { m[0].surfaceIndex = 1; m[1].surfaceIndex = 0; }), /not at index/);
   assert.throws(broken(m => { m[3].resolution = 128; }), /resolution/); assert.throws(broken(m => { delete m[2].maps.paint; }), /missing paint/);
   // Vertices store an index into this list, so the producer must hold the same one.
   const source = await readFile(new URL('../../producer/af_producer/structures/surfaces.py', import.meta.url), 'utf8');

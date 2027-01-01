@@ -4,20 +4,22 @@ from ..mesh import unit
 from .families import family
 from .harbour import _grain
 from .houses_snow import FLOWN, SNOW
-from .landmark_green import _spruce, blades
+from .landmark_green import blades
 from .shapes import dice, drift
+from .spruce import spruce_tree
 
 WILD = ("exploration", "survival", "adventure", "racing", "driving")
-GREY, BIRCH, WILLOW = (.56, .53, .49), (.80, .79, .75), (.42, .33, .25)
+GREY, BIRCH, WILLOW = (.74, .71, .67), (.78, .765, .73), (.60, .45, .34)      # birch bark is drawn smooth; the texture of foliage darkens the others
+TWIG = (.44, .33, .29)
 
 
 @family("Spruce", WILD, height=(1.0, 25.0), spread=(.12, .4))
 def conifer(k, height=8.0, spread=.24):
     """Under snow. `spread` is its widest reach as a share of its height."""
-    _spruce(k, height, int(np.clip(9 + height, 9, 27)), 9, height * spread, "tree")
+    spruce_tree(k, height, height * spread); drift(k, [(-.3, 0, .05), (.3, 0, -.05)], .5 + height * spread, .12 + .02 * height, "foot")
 
 
-def _limb(k, a, way, long, thick, r, bend, tint, sides, snow, steps, taper=.55):
+def _limb(k, a, way, long, thick, r, bend, tint, sides, snow, steps, taper=.55, surface="foliage"):
     """One bending branch, and its points and last direction."""
     p = [np.array(a, float)]; way = unit(np.array(way, float)[None])[0].astype(float)
     for _ in range(6):
@@ -25,7 +27,7 @@ def _limb(k, a, way, long, thick, r, bend, tint, sides, snow, steps, taper=.55):
     q = np.array(p[::steps]); ring = np.linspace(1, taper, len(q)) * thick
     if sides:
         f = unit(np.gradient(q, axis=0)).astype(float); u = unit(np.cross(f, (.31, .1, .95))).astype(float); v = np.cross(f, u); t = np.arange(sides) * 2 * np.pi / sides
-        k.grid(q[:, None] + (np.cos(t)[None, :, None] * u[:, None] + np.sin(t)[None, :, None] * v[:, None]) * ring[:, None, None], "foliage", tint, .2, 70, close=True)
+        k.grid(q[:, None] + (np.cos(t)[None, :, None] * u[:, None] + np.sin(t)[None, :, None] * v[:, None]) * ring[:, None, None], surface, tint, .2, 70, close=True)
         if snow and k.detail == 0:
             m = np.linspace(-1, 1, 4); s = unit(np.cross(f, (0, 1, 0))).astype(float); flat = np.clip(1.15 - np.abs(f[:, 1]), 0, 1)
             g = q[:, None] + s[:, None] * (m * .95)[None, :, None] * ring[:, None, None]; g[..., 1] += ring[:, None] * (.5 + .9 * (1 - m ** 2)) * flat[:, None] + (.03 * flat - .03)[:, None]
@@ -33,45 +35,66 @@ def _limb(k, a, way, long, thick, r, bend, tint, sides, snow, steps, taper=.55):
     return p, way
 
 
+def _marks(k, path, thick, r):
+    """Dark bands and scars that go part of the way round the white bark of a birch."""
+    n = (90, 0, 0)[k.detail]; z = r.rand(90, 5)[:n]
+    if not n:
+        return
+    p = np.array(path); s = z[:, 0] ** 1.5 * .8 * (len(p) - 1); i = s.astype(int); f = (s - i)[:, None]; way = unit(p[i + 1] - p[i]).astype(float); ring = np.linspace(1, .22, len(p)) * thick; w = ring[i] * (1 - f[:, 0]) + ring[i + 1] * f[:, 0]
+    c, a = p[i] * (1 - f) + p[i + 1] * f, z[:, 1] * 2 * np.pi; u = unit(np.cross(way, (.31, .1, .95))).astype(float); v = np.cross(way, u); e = np.linspace(-1, 1, 5); wide, high = .25 + .9 * z[:, 2] ** 2, .004 + .016 * z[:, 3] ** 3
+    for j in range(n):
+        t = a[j] + e * wide[j]; out = np.cos(t)[:, None] * u[j] + np.sin(t)[:, None] * v[j]; edge = way[j] * (high[j] * np.sqrt(1.02 - e ** 2))[:, None]; mid = c[j] + out * (w[j] * 1.02 + .002)
+        k.grid(np.stack([mid - edge, mid + edge]), "moulded", (.13, .12, .115), .3, both=True)
+
+
 @family("Bare tree", WILD, height=(1.5, 18.0), form=("birch", "dead", "windswept"), snowy=bool)
 def bare_tree(k, height=6.0, form="birch", snowy=True):
-    d = k.detail; r = dice(k, "tree"); tips = []; tint = BIRCH if form == "birch" else GREY; lean = .55 if form == "windswept" else .05
+    d = k.detail; r = dice(k, "tree"); tips = []; live = form != "dead"; tint = BIRCH if live else GREY; lean = .55 if form == "windswept" else .05
     def grow(a, way, long, thick, level):
-        last = (3, 2, 1)[d] if form != "dead" else (2, 2, 1)[d]
-        p, end = _limb(k, a, way, long, thick, r, .34 if form == "birch" else .6, tint if level < 2 else tuple(c * .55 for c in tint), ((10, 6, 4, 3), (5, 3, 3, 0), (4, 3, 0, 0))[d][level], snowy and level < 3, (1, 2, 3)[d])
-        kids = {"birch": (11, 5, 4, 0), "dead": (7, 3, 0, 0), "windswept": (9, 5, 4, 0)}[form][level]
+        last = (2, 1, 1)[d] if live else (2, 2, 1)[d]
+        pale = live and (level == 0 or level == 1 and thick > .02)
+        p, end = _limb(k, a, way, long, thick, r, (.20, .30, .42, .42)[level] if live else .6, tint if level == 0 or not live else tuple(c * .80 for c in tint) if pale else TWIG, ((10, 5, 3, 3), (5, 3, 0, 0), (4, 3, 0, 0))[d][level],
+                       snowy and level < (2 if live else 3), (1, 2, 3)[d], .22 if live and level == 0 else .45, "moulded" if pale else "foliage")
+        if live and level == 0:
+            _marks(k, p, thick, r)
+        kids = {"birch": (21, 7, 4, 0), "dead": (8, 4, 0, 0), "windswept": (17, 7, 4, 0)}[form][level]
         seeds = r.randint(1 << 30, size=max(kids, 1))
         for i in range(kids):
             r.seed(seeds[i]); s = .28 + .70 * (i + .5) / kids if level == 0 else .25 + .75 * (i + 1) / kids; j = min(5, int(s * 6 - 1e-6)); at = p[j] + (p[j + 1] - p[j]) * (s * 6 - j)
-            turn = 2.4 * i + r.rand(); q = unit(np.cross(end, (np.cos(turn), .25, np.sin(turn)))[None])[0].astype(float); size = long * (.46 if level == 0 else .55) * (1.15 - .55 * s) * (.7 + .5 * r.rand())
-            go = end * .75 + q + (lean * 1.3, .1, 0); go_thick = thick * (.42 if level == 0 else .5) * (1.1 - .4 * s)
+            turn = 2.4 * i + r.rand(); q = unit(np.cross(end, (np.cos(turn), .25, np.sin(turn)))[None])[0].astype(float); size = long * ((.38 if live else .46) if level == 0 else .50 if live else .55) * (1.15 - (.72 if live else .55) * s) * (.65 + .55 * r.rand())
+            go = end * (.95 if live else .75) + q + (lean * 1.3, .1, 0); go_thick = thick * ((.34 if live else .42) if level == 0 else .5) * (1.1 - (.7 if live else .4) * s)
             if level + 1 <= last:
                 grow(at, go, size, go_thick, level + 1)
             tips.append((at, go, size))
-    k.lathe([(height * .035, -1.1), (height * .026, 0), (height * .021, height * .05)], "foliage", tuple(c * .7 for c in tint), .3, (10, 6, 4)[d])
-    grow((0, 0, 0), (lean, 1, 0), height * .95, height * .019, 0)
-    if form != "dead" and tips:
-        at, go, long = (np.array(x) for x in zip(*tips)); each = (5, 4, 3)[d]; at, go, long = (np.repeat(x, each, 0) for x in (at, go, long)); z = r.rand(len(at), 7)
-        blades(k, at + unit(go) * (z[:, :1] * .8 * long[:, None]), go + (z[:, 1:4] - .5) * 1.3, z[:, 4:7] - .5 + (0, .8, 0), long * (.35 + .4 * z[:, 0]), np.maximum(.012, height * (.0022, .005, .011)[d]), WILLOW, .05, .75 + .5 * z[:, 5])
+    k.lathe([(height * .030, -1.1), (height * .023, 0), (height * .0185, height * .05)], "foliage", tuple(c * .55 for c in tint), .3, (10, 6, 4)[d])
+    grow((0, 0, 0), (lean, 1, 0), height * .97, height * (.0165 if live else .019), 0)
+    if live and tips:                                            # fine twigs, and on them still finer ones, that hang a little
+        at, go, long = (np.array(x) for x in zip(*tips)); each = (6, 7, 5)[d]; at, go, long = (np.repeat(x, each, 0) for x in (at, unit(go).astype(float), long)); z = r.rand(len(at), 7)
+        blades(k, at + go * (z[:, :1] * .9 * long[:, None]), go * .9 + (z[:, 1:4] - .5) * 1.5 - (0, .25, 0), z[:, 4:7] - .5 + (0, .8, 0), np.clip(long * (.30 + .5 * z[:, 0]), .10, height * .085) * (1, 1.3, 1.9)[d], height * (.0011, .0035, .010)[d], TWIG, .14, .75 + .5 * z[:, 5])
     if snowy:
         drift(k, [(-.6, 0, .1), (.6, 0, -.1)], 1.3, .28, "foot")
 
 
 @family("Low shrub", ("exploration", "survival", "settlement"), height=(.2, 2.0), berries=bool)
 def shrub(k, height=.7, berries=False):
-    """Dwarf willow or birch: many thin stems from one foot."""
-    d = k.detail; r = dice(k, "shrub"); n = (46, 20, 9)[d]; z = r.rand(n, 8); a = z[:, 0] * 2 * np.pi; go = np.stack([np.cos(a), .5 + 1.6 * z[:, 1], np.sin(a)], 1); long = height * (.6 + .5 * z[:, 2])
-    k.lathe([(.05 * height, -.95), (.10 * height, 0), (0, .12 * height)], "foliage", WILLOW, .3, (7, 5, 3)[d]); ends = []
+    """Dwarf willow or birch: stems that fork and bend outwards from one foot, half buried in the drift they have caught."""
+    d = k.detail; r = dice(k, "shrub"); n = (30, 18, 9)[d]; z = r.rand(30, 8)[:n]; a = z[:, 0] * 2 * np.pi; far = .25 + 1.15 * z[:, 1]; out = np.stack([np.cos(a), 0 * a, np.sin(a)], 1); long = height * (.60 + .50 * z[:, 2]); foot = out * (z[:, 3] * height * .28)[:, None]
+    k.lathe([(.05 * height, -.95), (.10 * height, 0), (0, .12 * height)], "foliage", WILLOW, .3, (7, 5, 3)[d]); at, way, size = [], [], []
     for i in range(n):
-        g = unit(go[i][None])[0].astype(float); mid = g * long[i] * .55; end = mid + (g + (0, .5, 0)) * long[i] * .38; ends.append((mid, end))
+        seed = np.random.RandomState(int(z[i, 7] * (1 << 30))); g = out[i] * far[i] + (0, 1, 0); g /= np.linalg.norm(g); kink = (seed.rand(4, 3) - .5) * long[i] * .11; e = np.linspace(0, 1, 5)[:, None]
+        p = foot[i] + g * long[i] * e + out[i] * long[i] * .22 * far[i] * e * (1 - e) * (-1, 0, -1) + np.concatenate([[[0, -.05, 0]], kink])
         if d < 2:
-            k.pipe([(0, -.05, 0), mid, end], height * .010 * (1, 1.6)[d], "foliage", tuple(c * (.7 + .5 * z[i, 3]) for c in WILLOW), .2, (4, 3)[d], caps=False)
-    each = (9, 4, 4)[d]; root = np.repeat([e[0] + (e[1] - e[0]) * .4 for e in ends], each, 0); way = np.repeat([e[1] - e[0] for e in ends], each, 0); z = r.rand(len(root), 7)
-    at = root + way * z[:, :1] * .6; blades(k, at, way + (z[:, 1:4] - .5) * height * .9, z[:, 4:7] - .5 + (0, .8, 0), height * (.20 + .18 * z[:, 0]), height * (.010, .03, .07)[d], WILLOW, .05, .7 + .6 * z[:, 5])
+            k.pipe(p[::(1, 2)[d]], height * (.0065, .012)[d] * (.7 + .6 * z[i, 4]), "foliage", tuple(c * (.65 + .5 * z[i, 5]) for c in WILLOW), .2, 3, caps=False)
+        for j in range((9, 4, 3)[d]):                            # side shoots, longest in the middle
+            q = seed.rand(5); s = (.22 + .78 * (j + q[0]) / (9, 4, 3)[d]) * 4 - 1e-6; b = min(3, int(s)); f = unit((p[b + 1] - p[b])[None])[0]
+            at.append(p[b] + (p[b + 1] - p[b]) * (s - b)); way.append(f + (q[1:4] - .5) * 1.5 + (0, .15, 0)); size.append(height * (.14 + .22 * q[4]) * (1.25 - s / 5))
+    at, way, size = np.array(at), unit(np.array(way)).astype(float), np.array(size); z = r.rand(len(at), 4); thin = height * (.0075, .022, .05)[d]; blades(k, at, way, z[:, :3] - .5 + (0, .8, 0), size, thin, WILLOW, .04, .7 + .5 * z[:, 3])
+    each = (5, 2, 2)[d]; at, way, size = (np.repeat(x, each, 0) for x in (at, way, size)); z = r.rand(len(at), 7); at = at + way * size[:, None] * (.25 + .7 * z[:, :1])
+    blades(k, at, way + (z[:, 1:4] - .5) * 1.5, z[:, 4:7] - .5 + (0, .8, 0), size * (.45 + .3 * z[:, 0]), thin * .7, tuple(c * .9 for c in WILLOW), .06, .7 + .6 * z[:, 5])
     if berries and d == 0:
-        for p in at[::4]:
-            k.lathe([(0, -.012), (.011, 0), (0, .012)], "moulded", (.60, .05, .05), .1, 5, p)
-    drift(k, [(-height * .5, 0, 0), (height * .5, 0, .05)], height * 1.2, height * .22, "foot")
+        for p in at[::11]:
+            k.lathe([(0, -.012), (.009, -.007), (.012, 0), (.008, .008), (0, .012)], "moulded", (.60, .05, .05), .1, 6, p, crease=180)
+    drift(k, [(-height * .5, 0, 0), (height * .5, 0, .05)], height * 1.5, height * .36, "foot")
 
 
 @family("Winter grass", ("exploration", "survival", "settlement"), size=(.3, 3.0), height=(.15, 1.0))
@@ -79,8 +102,8 @@ def grass(k, size=.9, height=.4):
     """A tussock of dry stalks that come through the snow."""
     d = k.detail; r = dice(k, "grass"); n = int((420, 120, 26)[d] * min(3, size ** 1.2)); z = r.rand(n, 8); a = z[:, 0] * 2 * np.pi; far = size / 2 * z[:, 1] ** .6
     root = np.stack([np.cos(a) * far, 0 * a - .04, np.sin(a) * far], 1); way = np.stack([np.cos(a) * far * .9 / size + (z[:, 2] - .3) * .55, 1 + 0 * a, np.sin(a) * far * .9 / size + (z[:, 3] - .5) * .5], 1)
-    blades(k, root, way, z[:, 4:7] - .5, height * (.5 + .6 * z[:, 7]) * (1 - .4 * z[:, 1]), np.maximum(.006, height * (.018, .035, .10)[d]), (.62, .52, .33), .22, .7 + .6 * z[:, 2])
-    k.cylinder((0, -.9, 0), (0, -.02, 0), size * .2, "foliage", (.2, .17, .12), .3, (7, 5, 3)[d])
+    blades(k, root, way, z[:, 4:7] - .5, height * (.5 + .6 * z[:, 7]) * (1 - .4 * z[:, 1]), np.maximum(.004, height * (.011, .035, .10)[d]), (.88, .75, .52), .30, .6 + .6 * z[:, 2])
+    drift(k, [(-size * .2, 0, 0), (size * .2, 0, .02)], size * 1.1, height * .22, "foot"); k.cylinder((0, -.9, 0), (0, -.05, 0), size * .2, "foliage", (.2, .17, .12), .3, (7, 5, 3)[d])
 
 
 @family("Log", ("survival", "platformer", "puzzle", "settlement"), rests=True, length=(.4, 12.0), radius=(.06, .7), snowy=bool)
