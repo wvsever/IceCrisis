@@ -3,6 +3,7 @@ import copy
 import zipfile
 import json
 import unittest
+from threading import Barrier, Lock
 from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -217,6 +218,58 @@ class ProjectionIntegrationTests(unittest.TestCase):
         _, a = e.summarize_verified_lanes(RESOLVED, 42, 2, HEAD, lanes)
         _, b = e.summarize_verified_lanes(RESOLVED, 42, 2, "f"*40, lanes)
         self.assertNotEqual(a["manifestSha256"], b["manifestSha256"])
+
+
+class CollectionPerformanceTests(unittest.TestCase):
+    def test_two_downloads_overlap_and_all_are_retained(self):
+        barrier = Barrier(2, timeout=5)
+        lock = Lock()
+        active = 0
+        peak = 0
+        selected = {i: dict(id=i, size_in_bytes=1) for i in range(1, 5)}
+
+        def download(artifact, target):
+            nonlocal active, peak
+            with lock:
+                active += 1
+                peak = max(peak, active)
+            try:
+                barrier.wait()
+                target.write_bytes(bytes([artifact["id"]]))
+                barrier.wait()
+            finally:
+                with lock:
+                    active -= 1
+
+        with TemporaryDirectory() as t:
+            folder = Path(t)
+            e.download_lanes(selected, folder, download)
+            self.assertEqual(peak, 2)
+            self.assertEqual(active, 0)
+            for i in selected:
+                self.assertEqual((folder / f"{i}.zip").read_bytes(), bytes([i]))
+
+    def test_download_failure_propagates(self):
+        def download(artifact, target):
+            raise OSError("transfer interrupted")
+
+        with TemporaryDirectory() as t:
+            with self.assertRaisesRegex(OSError, "transfer interrupted"):
+                e.download_lanes({1: dict(id=1, size_in_bytes=1)}, Path(t), download)
+
+    def test_gateway_uses_verification_without_discarded_original_export(self):
+        with TemporaryDirectory() as t:
+            folder = Path(t)
+            response = {"operation": "visual.capture"}
+            expected = ({"verifiedCaseCount": 14}, [])
+            with patch.object(e, "discover", return_value={}) as discover, \
+                    patch.object(e, "verify", return_value=expected) as verify:
+                result = e.verify_operation(response, b"request", {}, [], folder, None)
+                self.assertEqual(result, expected)
+                discover.assert_called_once()
+                verify.assert_called_once_with(
+                    response, b"request", {}, {"total_count": 0, "artifacts": []},
+                    folder / "archives", folder / "verified", materialize_originals=False)
 
 
 if __name__ == "__main__":
