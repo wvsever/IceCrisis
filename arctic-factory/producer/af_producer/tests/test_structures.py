@@ -112,20 +112,23 @@ class OfficeTest(unittest.TestCase):
             lm._window(k, u, y, w, h, panes, vertical_blinds=True)
             frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
                       and np.allclose(c[3][0, :3], lm.BAND_FRAME)]
-            self.assertEqual(len(frames), panes + 3)
+            # Each close-up box emits five faces; flat LOD profiles emit one.
+            per_profile = 5 if detail == 0 else 1
+            self.assertEqual(len(frames), (panes + 3) * per_profile)
             counts.append(sum(len(c[6]) for c in frames))
             glass = [c for c in k.chunks if c[4][0] == INDEX["glass"]]
             self.assertEqual(len(glass), 1)
-            for i, c in enumerate(frames):
-                xyz = c[0]
+            for i in range(panes + 3):
+                group = frames[i * per_profile:(i + 1) * per_profile]
+                xyz = np.concatenate([c[0] for c in group])
                 self.assertTrue(np.all(np.isfinite(xyz)))
                 self.assertGreaterEqual(float(xyz[:, 0].min()), u - w / 2 - 1e-8)
                 self.assertLessEqual(float(xyz[:, 0].max()), u + w / 2 + 1e-8)
                 self.assertGreater(float(xyz[:, 2].max()), float(glass[0][0][:, 2].max()))
-                self.assertTrue(np.allclose(c[5], 0))
+                self.assertTrue(all(np.allclose(c[5], 0) for c in group))
                 if i >= 4:
                     self.assertAlmostEqual(float(np.ptp(xyz[:, 0])), lm.BAND_MULLION, places=6)
-                    self.assertAlmostEqual(float(xyz[:, 0].mean()), u - w / 2 + (i - 3) * w / panes, places=6)
+                    self.assertAlmostEqual(float((xyz[:, 0].min() + xyz[:, 0].max()) / 2), u - w / 2 + (i - 3) * w / panes, places=6)
         self.assertGreater(counts[0], counts[1])
 
     def test_round_frame_faces_outwards(self):
