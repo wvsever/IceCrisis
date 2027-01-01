@@ -425,6 +425,58 @@ def office_drift_limit(x, z):
     return cap
 
 
+# Street-facing entrance extension: a closed blue-grey exterior blind.
+# Dimensions are visual estimates from the April 2026 close-up.
+ENTRANCE_SHUTTER = (-3.0, .80, 1.65, 1.45)
+SHUTTER_TINT = (.24, .33, .39)
+SHUTTER_GUIDE = (.48, .50, .51)
+SHUTTER_HEAD = (.76, .77, .75)
+
+
+def _entrance_shutter(k, u, y, w, h):
+    """Closed exterior shutter, guide rails and light head casing.
+
+    Keep the dark rectangular field and light top edge recognizable at
+    every LOD. Detailed horizontal slat joints are close-up only.
+    """
+    left, right, top = u - w / 2, u + w / 2, y + h
+    z = -.075 if k.detail < 2 else .004
+    if k.detail < 2:
+        for a, b, c in (((left, y, 0), (left, y, z), (left, top, 0)),
+                        ((right, y, z), (right, y, 0), (right, top, z)),
+                        ((left, top, z), (right, top, z), (left, top, 0)),
+                        ((left, y, 0), (right, y, 0), (left, y, z))):
+            k.panel(a, b, c, "moulded", SHUTTER_GUIDE, .06)
+    with k.using(snow=0.0):
+        k.panel((left, y, z), (right, y, z), (left, top, z),
+                "moulded", SHUTTER_TINT, .035)
+        for x in (left + .025, right - .025):
+            k.box((x, y + h / 2, z + .018), (.05, h, .036),
+                  "moulded", SHUTTER_GUIDE, .04, skip="-z")
+        # Pale horizontal casing at the top of the shutter opening.
+        k.box((u, top + .045, .045), (w + .09, .09, .13),
+              "moulded", SHUTTER_HEAD, .035, skip="-z")
+        if k.detail == 0:
+            count = int(h / .065)
+            for i in range(1, count):
+                v = y + h * i / count
+                k.panel((left + .05, v - .003, z + .002),
+                        (right - .05, v - .003, z + .002),
+                        (left + .05, v + .003, z + .002),
+                        "moulded", tuple(c * .86 for c in SHUTTER_TINT), .035)
+
+
+def _entrance_street_wall(k, width, top, tint):
+    u, y, w, h = ENTRANCE_SHUTTER
+    half = width / 2
+    holes = [(7.6, .1 - CELLAR, 11.4, 2.5 - CELLAR),
+             (half + u - w / 2, y - CELLAR,
+              half + u + w / 2, y + h - CELLAR)]
+    k.panel((-half, CELLAR, 0), (half, CELLAR, 0), (-half, top, 0),
+            "moulded", tint, .1, holes if k.detail < 2 else [])
+    _entrance_shutter(k, u, y, w, h)
+
+
 def office(k):
     """Two storeys: dark brick below with a terrace on top, and a white house under solar modules that juts out over it."""
     d = k.detail
@@ -532,7 +584,8 @@ def office(k):
     # ---- entrance block on the street side ----
     x0, x1, z0, z1, top, black = -11.0, 1.0, BACK, 13.0, 4.1, (.12, .125, .135)
     with k.at(((x0 + x1) / 2, 0, z1)):
-        k.panel((x0 / 2 - x1 / 2, CELLAR, 0), (x1 / 2 - x0 / 2, CELLAR, 0), (x0 / 2 - x1 / 2, top, 0), "moulded", black, .1, [(7.6, .1 - CELLAR, 11.4, 2.5 - CELLAR)] if d < 2 else []); _window(k, 3.5, .1, 3.8, 2.4, 3, .16, 0, "hall", .35, False)
+        _entrance_street_wall(k, x1 - x0, top, black)
+        _window(k, 3.5, .1, 3.8, 2.4, 3, .16, 0, "hall", .35, False)
         # Circular glazing motif on the street entrance, visible in the April 2026 reference.
         # It is decorative, confined to the existing opening and independent of collision.
         if d < 2:
