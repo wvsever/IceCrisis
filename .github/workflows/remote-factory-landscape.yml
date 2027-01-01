@@ -30,6 +30,7 @@ on:
     paths:
       - '.github/workflows/remote-factory-landscape.yml'
       - 'arctic-factory/producer/af_producer/structures/landmark.py'
+      - 'arctic-factory/producer/af_producer/structures/landmark_green.py'
       - 'arctic-factory/scenes/AF-LANDSCAPE-006.layout.json'
 permissions:
   contents: read

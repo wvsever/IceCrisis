@@ -2,7 +2,7 @@
 import zlib
 import numpy as np
 from ..mesh import unit
-from .houses_snow import FLOWN, SNOW, noise, smooth
+from .houses_snow import FLOWN, SNOW, cut, noise, smooth
 from .spruce import spruce_tree, thin
 
 BARK, LAUREL, COPPER = (.62, .56, .51), (.33, .47, .23), (.64, .35, .21)
@@ -77,8 +77,22 @@ def beech(k):
     k.bank([(-1.6, 0, .2), (0, 0, -.9), (1.6, 0, .1)], 2.0, .5, "foot")
 
 
+def hedge_snow_coverage(k, x, q):
+    """Signed snow coverage across a four-metre hedge crown.
+
+    A sheltered ridge, wind-scoured pockets and thin outer edges expose
+    evergreen foliage. At segment ends the pattern converges so adjacent
+    hedge sections still meet. q runs from -1 to 1 across the crown.
+    """
+    inner = smooth(0, .55, 2.0 - np.abs(x))
+    broad = (noise(k, "hedge-cover", x / .65 + 50, q / .55 + 50) - .5) * inner
+    detail = (noise(k, "hedge-cover-fine", x / .22 + 50, q / .27 + 50) - .5) * inner
+    pocket = np.exp(-((x - .45) / .65) ** 2 - ((q + .22) / .8) ** 2) * inner
+    return .25 + .60 * broad + .25 * detail - .55 * np.abs(q) ** 2 - .85 * pocket
+
+
 def hedge(k):
-    """Clipped laurel: a dark body, leaves all over it and a thick cap of snow."""
+    """Clipped laurel with individually modelled leaves and patchy crown snow."""
     d = k.detail; r = _dice(k, "hedge"); L, W, H = 4.0, .95, 1.35
     k.box((0, (H - 1.3) / 2, 0), (L - .16, H + 1.3 - .1, W - .18), "foliage", (.03, .06, .025), .2)
     n = (5200, 1500, 90)[d]; z = r.rand(n, 8); way = np.where(z[:, 0] < .46, 0, np.where(z[:, 0] < .92, 1, np.where(z[:, 0] < .96, 2, 3)))
@@ -86,9 +100,28 @@ def hedge(k):
     half = np.where(way < 2, W, L) / 2; at = face * (half - .10 + .07 * z[:, 2])[:, None] + across * u[:, None]; at[:, 1] = .03 + (H - .16) * z[:, 3]
     with k.using(snow=.15):
         blades(k, at, face * .55 + across * (z[:, 4:5] - .5) * 1.7 + np.stack([0 * u, z[:, 5] * 1.0 - .2, 0 * u], 1), face * .6 + (0, .8, 0), (.13, .22, .7)[d] * (.7 + .6 * z[:, 6]), (.062, .13, .40)[d], LAUREL, .25, .65 + .75 * z[:, 7])
-    # The cap: thick and thin by turns, its rims sagging over the leaves in lobes. Both ends are alike, so that lengths join.
-    m = ((64, 15), (24, 7), (5, 3))[d]; x = np.linspace(-L / 2, L / 2, m[0]); q = np.linspace(1, -1, m[1]); X, Q = np.meshgrid(x, q); inner = smooth(0, .55, L / 2 - np.abs(X)); side = np.sign(Q)
-    f = lambda key, a, b=.9: (noise(k, key, X / a + 50, side * 7 + Q * W / b + 50) - .5) * inner
-    sag = np.clip(np.abs(Q) * 1.30 - .30, 0, 1) ** 2; Z = Q * (W / 2 + .13) + side * sag * (.10 * f("rim", .5) + .05 * f("rim2", .17)); h = H - .10 + (.27 + .30 * f("cap", 1.1) + .09 * f("cap2", .33)) * (1 - np.abs(Q) ** 3.5) - sag * (.09 + .34 * f("lobe", .42) + .12 * f("lobe2", .15))
-    k.grid(np.stack([X, h, Z], -1), SNOW, FLOWN, .1, crease=180)
+    # The exposed crown needs foliage of its own; previously the solid
+    # dark body was completely hidden beneath a continuous snow sheet.
+    top_count = (1100, 300, 18)[d]
+    top = _dice(k, "hedge-crown").rand(top_count, 7)
+    at = np.stack([(top[:, 0] - .5) * (L - .14),
+                   H - .055 + .035 * top[:, 1],
+                   (top[:, 2] - .5) * (W - .13)], 1)
+    angle = top[:, 3] * 2 * np.pi
+    along = np.stack([np.cos(angle), .15 + .35 * top[:, 4], np.sin(angle)], 1)
+    with k.using(snow=.08):
+        blades(k, at, along, np.tile((0, 1, 0), (top_count, 1)),
+               (.12, .19, .40)[d] * (.7 + .6 * top[:, 5]),
+               (.058, .10, .22)[d], LAUREL, .16, .8 + .5 * top[:, 6])
+    # Clip the snow to a signed coverage field. The curved perimeter and
+    # short exposed edges show snow depth without a blanket-like silhouette.
+    m = ((72, 19), (28, 9), (9, 5))[d]
+    X, Q = np.meshgrid(np.linspace(-L / 2, L / 2, m[0]), np.linspace(1, -1, m[1]))
+    g = hedge_snow_coverage(k, X, Q)
+    inner = smooth(0, .55, L / 2 - np.abs(X))
+    rim = (noise(k, "hedge-rim", X / .28 + 50, Q * 2 + 50) - .5) * inner
+    Z = Q * (W / 2 + .055) + .05 * rim
+    base = np.stack([X, np.full_like(X, H - .07), Z], -1)
+    h = H - .045 + .19 * smooth(0, .55, g) + .035 * rim * smooth(0, .3, g)
+    cut(k, np.stack([X, h, Z], -1), base, g, round_=.7)
     k.bank([(-L / 2, 0, -W / 2 - .05), (L / 2, 0, -W / 2 - .05)], .8, .28, "f", taper=False); k.bank([(-L / 2, 0, W / 2 + .05), (L / 2, 0, W / 2 + .05)], .8, .3, "b", taper=False)
