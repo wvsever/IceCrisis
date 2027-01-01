@@ -252,6 +252,14 @@ def clear_of_skin(evaluate, verts, tip, passes=4):
     return tip
 
 
+def young_fluff(q):
+    """How much longer a cub's hair is than an adult's: fluffy all over, but short on the muzzle and gone at the lips, which it would hide."""
+    muzzle = smoothstep(.495, .545, q[:, 2]) * smoothstep(.720, .675, q[:, 1])
+    lips = np.abs(q[:, 1] - bear_face.mouth(q[:, 2]))
+    beside = smoothstep(bear_face.LIP_CORNER - .006, bear_face.LIP_CORNER + .010, q[:, 2])
+    return (1.15 - .60 * muzzle) * (1 - beside * (1 - smoothstep(.0015, .0070, lips)))
+
+
 def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600, young=False):
     """`young`: with the proportions of a cub of a few months, and a fluffier coat."""
     draw = reach_young if young else reach
@@ -330,7 +338,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600, young
     # positions. Keep the original author-space tip for sampling the locks.
     export_tip = export_tips(verts, tip, draw)
     if young:
-        export_tip = export_tip * 1.15
+        export_tip = export_tip * young_fluff(verts - SHIFT)[:, None]
     bio.extra(body, tri, np.concatenate([export_tip, bear_coat.clumping(verts)[:, None]], 1))
     profile.mark("groom-payload")
     # Grooming channels are payloads, not the normal map's tangent UV set.
@@ -370,7 +378,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600, young
         for _ in range(3):  # gums and tongue stay well below the skin of the narrow jaw
             inside -= core.gradient(evaluate, inside.astype(np.float32), .002) * np.maximum(evaluate(inside) + .0045, 0)[:, None]
         add((inside, *part[1:]), 2, joint)
-    upper, lower = bear_face.lips(bear_face.lip_path(evaluate))
+    upper, lower = bear_face.lips(bear_face.lip_path(evaluate), 1.2 if young else 1.0)
     add(upper, 2, "head")
     add(lower, 2, "head", bear_face.jaw_share(lower[0][:, 2] - SHIFT[2]))
     skin = tri[(kind[tri] == FUR).all(1)]
@@ -403,7 +411,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600, young
     bio.bind(body, rig, names, weights)
     bio.bind(fur, rig, names, fur_weights)
     bio.bind(face, rig, names, detail_weights)
-    bio.animate(rig, clips(bones))
+    bio.animate(rig, clips(bones, young))
     profile.mark("rig-bind-animation")
     print("triangles: skin", len(tri), "locks", len(ct), "details", sum(len(d[1]) for d in detail))
     lo, hi = draw(verts).min(0), draw(verts).max(0)

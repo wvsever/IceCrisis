@@ -408,6 +408,45 @@ def _garage(k):
 CELLAR_WINDOWS = tuple((u, .2, 2.05, .56) for u in (-2.9, .9, 4.7))
 
 
+# Paved landing outside the street-facing glass entrance and its return.
+# Coordinates are local to the office, estimated from the reference photos.
+ENTRANCE_PAVING = ((-3.7, 13.0, 1.0, 15.6), (1.0, 8.35, 3.2, 15.6))
+PAVING_TOP = .065
+PAVING_TINT = (.70, .71, .69)
+PAVING_JOINT = (.46, .47, .46)
+
+
+def entrance_paving_drift_limit(x, z):
+    """Keep drifting snow below the cleared paving, blending at its edges."""
+    cap = np.full(np.broadcast(x, z).shape, np.inf)
+    for x0, z0, x1, z1 in ENTRANCE_PAVING:
+        distance = np.maximum(np.maximum(x0 - x, x - x1),
+                              np.maximum(z0 - z, z - z1))
+        cap = np.minimum(cap, np.where(distance >= 1.7, np.inf,
+                         .025 + .65 * smooth(.65, 1.7, distance)))
+    # The blending apron must not affect the main building footprint.
+    return np.where((np.abs(x) <= HALF) & (z <= BACK), np.inf, cap)
+
+
+def _entrance_paving(k):
+    """Low-profile concrete paving and restrained close-up joint detail."""
+    with k.using(snow=0.0):
+        for x0, z0, x1, z1 in ENTRANCE_PAVING:
+            k.box(((x0 + x1) / 2, PAVING_TOP / 2, (z0 + z1) / 2),
+                  (x1 - x0, PAVING_TOP, z1 - z0), "concrete", PAVING_TINT, .1,
+                  skip="-y")
+            if k.detail == 0:
+                # The narrow paving joints remain on the landing, not on the
+                # surrounding snow or the building footprint.
+                y = PAVING_TOP + .002
+                for x in np.arange(x0 + .6, x1 - .04, .6):
+                    k.panel((x - .004, y, z1), (x + .004, y, z1),
+                            (x - .004, y, z0), "concrete", PAVING_JOINT, .1)
+                for z in np.arange(z0 + .6, z1 - .04, .6):
+                    k.panel((x0, y, z + .004), (x1, y, z + .004),
+                            (x0, y, z - .004), "concrete", PAVING_JOINT, .1)
+
+
 def office_drift_limit(x, z):
     """Keep the low parking-side windows visible above a thin layer of snow.
 
@@ -422,7 +461,7 @@ def office_drift_limit(x, z):
         local = np.where(distance >= 1.0, np.inf,
                          (y - .12) + .95 * smooth(0, 1.0, distance))
         cap = np.minimum(cap, local)
-    return cap
+    return np.minimum(cap, entrance_paving_drift_limit(x, z))
 
 
 # Street-facing entrance extension: a closed blue-grey exterior blind.
@@ -469,8 +508,9 @@ def _entrance_shutter(k, u, y, w, h):
 def _entrance_street_wall(k, width, top, tint):
     u, y, w, h = ENTRANCE_SHUTTER
     half = width / 2
-    holes = [(7.6, .1 - CELLAR, 11.4, 2.5 - CELLAR),
-             (half + u - w / 2, y - CELLAR,
+    # The long black wall has exactly one opening: the closed shutter.
+    # The glazed entrance is on the perpendicular return, not this wall.
+    holes = [(half + u - w / 2, y - CELLAR,
               half + u + w / 2, y + h - CELLAR)]
     k.panel((-half, CELLAR, 0), (half, CELLAR, 0), (-half, top, 0),
             "moulded", tint, .1, holes if k.detail < 2 else [])
@@ -585,20 +625,15 @@ def office(k):
     x0, x1, z0, z1, top, black = -11.0, 1.0, BACK, 13.0, 4.1, (.12, .125, .135)
     with k.at(((x0 + x1) / 2, 0, z1)):
         _entrance_street_wall(k, x1 - x0, top, black)
-        _window(k, 3.5, .1, 3.8, 2.4, 3, .16, 0, "hall", .35, False)
-        # Circular glazing motif on the street entrance, visible in the April 2026 reference.
-        # It is decorative, confined to the existing opening and independent of collision.
-        if d < 2:
-            angles = np.linspace(0, 2 * np.pi, (40, 16)[d], endpoint=False)
-            k.pipe([(3.5 + .83 * np.cos(a), 1.30 + .83 * np.sin(a), -.285) for a in angles],
-                   .032, "moulded", FRAME, .1, (6, 4)[d], caps=False, closed=True)
     with k.at((x1, 0, (z0 + z1) / 2), yaw=90):
-        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1, [(.5, .1 - CELLAR, 4.3, 2.5 - CELLAR)] if d < 2 else []); _window(k, -.1, .1, 3.8, 2.4, 4, .16, 0, "door", .35, False)
+        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1, [(.5, .1 - CELLAR, 4.3, 2.5 - CELLAR)] if d < 2 else [])
+        _window(k, -.1, .1, 3.8, 2.4, 4, .16, 0, "door", .35, False)
     with k.at((x0, 0, (z0 + z1) / 2), yaw=-90):
         k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1)
     k.panel((x0, CELLAR, z0), (-HALF, CELLAR, z0), (x0, top, z0), "moulded", black, .1); k.panel((-HALF, CELLAR, z0), (x0, CELLAR, z0), (-HALF, top, z0), "moulded", black, .1)
     k.panel((x0, top, z1), (x1, top, z1), (x0, top, z0), "roofing", (.6, .6, .6), .2); k.box(((x0 + x1) / 2, top + .05, z1), (x1 - x0 + .1, .14, .14), "painted-steel", DARK, .1); k.box((x1, top + .05, (z0 + z1) / 2), (.14, .14, z1 - z0), "painted-steel", DARK, .1)
     pillow(k, ((x0 + x1) / 2, top, (z0 + z1) / 2 + .1), (x1 - x0 - .2, z1 - z0 - .3), .42, "hallroof")
+    _entrance_paving(k)
     drifts(k, [(-HALF, -BACK, HALF, BACK), (x0, z0, x1, z1)], (.5, .86), .62, 1.5, [([(x1 + .2, 10.4), (x1 + 5, 10.4)], 1.5), ([(-7.4, -BACK - .7), (4.6, -BACK - .7)], .75)], holes=lambda x, z: dug(x, z) - .3, height_limit=office_drift_limit)
 
 

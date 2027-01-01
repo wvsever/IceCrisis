@@ -284,10 +284,10 @@ def lip_path(field, count=41):
     return p + SHIFT
 
 
-def lips(path):
-    """Two dark soft rolls along the slit, upper and lower; they meet in a rounded corner."""
+def lips(path, full=1.0):
+    """Two dark soft rolls along the slit, upper and lower; they meet in a rounded corner. `full` makes them thicker."""
     s = np.linspace(-1, 1, len(path))
-    full = np.sqrt(np.clip(1 - np.abs(s) ** 9, 0, 1))
+    full = full * np.sqrt(np.clip(1 - np.abs(s) ** 9, 0, 1))
     middle = np.exp(-(s / .16) ** 2)
     inward = (np.array([0, 0, .53]) + SHIFT - path) * [1, 0, 1]
     inward /= np.linalg.norm(inward, axis=1, keepdims=True)

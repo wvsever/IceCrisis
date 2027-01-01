@@ -86,6 +86,15 @@ def reach(p):
     return p + (NECK_STRETCH + (HEAD_SCALE - 1) * (p - NAPE)) * np.asarray(share)[..., None]
 
 
+def young_lips(q):
+    """Metres that a cub's mouth lies higher: two arcs that meet under the nose, and corners that turn up. Nothing at the nose and the chin."""
+    x, y, z = q[..., 0], q[..., 1], q[..., 2]
+    near = smoothstep(.580, .606, y) * smoothstep(.651, .631, y)
+    middle = .0062 * np.exp(-(x / .0115) ** 2) * smoothstep(.560, .585, z)
+    corner = .0070 * smoothstep(.560, .505, z) * smoothstep(.440, .490, z)
+    return near * (middle + corner)
+
+
 def reach_young(p):
     """The same animal a few months old, instead of `reach`: a large round head on a short neck, a short muzzle, a short body on short legs.
 
@@ -102,8 +111,9 @@ def reach_young(p):
     lo, hi, shorter = .518, .588, .032
     t = np.clip((q[..., 2] - lo) / (hi - lo), 0, 1)
     head[..., 2] = q[..., 2] - shorter * t
+    head[..., 1] += young_lips(q)
     # A high, round forehead.
-    head[..., 1] = q[..., 1] + .012 * smoothstep(.700, .760, q[..., 1]) * smoothstep(.47, .41, q[..., 2])
+    head[..., 1] += .012 * smoothstep(.700, .760, q[..., 1]) * smoothstep(.47, .41, q[..., 2])
     head = nape * [1.13, .86, .84] + np.array([0, .018, .012]) + YOUNG_HEAD * (head - nape)
     return body + (head - body) * share + SHIFT
 

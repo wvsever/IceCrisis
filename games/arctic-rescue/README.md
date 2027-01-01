@@ -29,7 +29,7 @@ W A S D moves, Space jumps and climbs out of the water, Shift walks, holding E c
 ## Where things are
 Rules in `src/sim`, words and drawing of this game in `src/main.ts`, the rest in [`arctic-engine/client`](../../arctic-engine/client/README.md).
 
-The one mission is The Lost Cub. The cub has a model of its own, `polar-bear-young` of the 3D Factory: a large round head, short muzzle and short legs. Its gait is still that of the adult. Computer bears finish in 3:20 to 5:35, less than the 8 to 12 minutes that were planned; how long people take has not been measured.
+The one mission is The Lost Cub. The cub has a model of its own, `polar-bear-young` of the 3D Factory: a large round head, short muzzle and short legs. It sits while it waits, and walks and runs in short high steps of its own. Computer bears finish in 3:20 to 5:35, less than the 8 to 12 minutes that were planned; how long people take has not been measured.
 
 ## Documents
 - [Photographic visuals, shared plan](../../docs/programme/photographic-visuals.md)

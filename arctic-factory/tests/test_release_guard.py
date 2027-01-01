@@ -195,6 +195,32 @@ class ReleaseGuard(unittest.TestCase):
         self.write(self.game / "public/land.png", data)
         self.rejects(guard.check_games, "games/ice-race/public/land.png: an approved picture in another place")
 
+    def test_listed_files_keep_their_bytes_and_place(self):
+        for name in guard.LISTED:
+            data = (REPO / name).read_bytes()
+            with self.subTest(name):
+                self.write(self.repo / name, data)
+                self.assertEqual(self.main(), 0, self.output)
+                self.write(self.repo / name, data + b"\n")  # changed
+                self.rejects(guard.check_games, f"{name}: not the bytes that are listed for it")
+                (self.repo / name).unlink()
+                other = self.game / "public" / ("copy" + Path(name).suffix)
+                self.write(other, data)
+                self.rejects(guard.check_games, "a listed Factory file in another place")
+                other.unlink()
+        front = "games/last-ice/public/ice/glacier-front.glb"
+        self.write(self.repo / front.replace("public", "dist"), (REPO / front).read_bytes())
+        self.assertEqual(self.main(), 0, self.output)  # a local build of the game
+
+    def test_a_file_that_names_a_factory_tool_is_refused(self):
+        for text in ("/** Made by game_ice.py */", "// python -m af_producer.game_front", "/** Towers from game_front.py */"):
+            with self.subTest(text):
+                self.write(self.game / "src/more-ice.ts", text)
+                self.rejects(guard.check_games, "games/ice-race/src/more-ice.ts:1: names the Factory tool")
+                (self.game / "src/more-ice.ts").unlink()
+        self.write(self.game / "src/play.ts", "const game_iceberg = 1, game_frontier = 2;")
+        self.assertEqual(self.main(), 0, self.output)
+
     def test_copied_binary_is_found_with_a_store(self):
         store, texture = self.repo.parent / "store", b"\x89PNG no marker in here"
         self.write(store / "AF-MATERIAL-001/r-0/af-snow/orm.png", texture)

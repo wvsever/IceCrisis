@@ -44,6 +44,20 @@ APPROVED = {
     BACKDROPS + "fjord-aurora.webp": "78ec889236c4838615e879e377714534cdf9bb95459c5f99ed441783de4d82f2",
     BACKDROPS + "fjord-land.png": "36570ca4b76dee4c2a39795ac590b3c94a4cd35d80252c224d492e5220d899e8",
 }
+# Files that the Factory's tools calculated and that ordinary builds of a game hold. Exactly these bytes, at exactly these places.
+# On 1 January 2027 the owner allowed the first three, and then: "nothing is released yet, so all improvements are accepted".
+# A pull request is checked with the list on main. So first a pull request that adds the path and SHA-256 here, or the new SHA-256
+# beside the old one, and then the one that brings the file. Take an old SHA-256 out once no branch needs it.
+LISTED = {
+    "games/last-ice/public/ice/glacier-front.glb": ("fe4430db8caaf229c9b0c73ce8cdb3ba4814a7aca183cd5b1305d6839bda7054",),
+    "games/ice-race/src/view/broken-ice-data.ts": ("f4cf0f042278c2dc75d82459dc3c9de7cf3f030a9ba07ac2a6d3582554cdcd59",),
+    "games/arctic-leap/game/src/rendering/far-ice-data.ts": ("7f46cf4cd0c991955dc4b240e22d585af1bf4df178488d4cff396fa2a88b4986",),
+}
+LISTED_BYTES = frozenset(digest for digests in LISTED.values() for digest in digests)
+BUILT_PUBLIC = re.compile(r"^(games/[^/]+)/dist/")  # a build of a game, never committed
+# A file that says one of these tools made it is Factory content, also when it does not name the folder.
+FACTORY_TOOL = re.compile(rb"\baf_producer\b|\bgame_(?:ice|front)\b")
+TOOL_NAMED = frozenset({"games/last-ice/src/view/nature-front.ts"})  # only draws the listed front
 # Folders whose code games import, so what is in them reaches a game. They have no development builds and no approved pictures.
 SHARED = ("arctic-engine", "3d-factory")
 # Local development builds of a game: they may hold DEV content, but only as they list it, and they are never committed.
@@ -75,7 +89,7 @@ def reaches(target: Path, factory: Path) -> bool:
 
 
 def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: frozenset[str] = INSTALLED) -> list[str]:
-    """Nothing in games/ or SHARED may name, import, link to or carry Arctic Factory content, except the files in APPROVED.
+    """Nothing in games/ or SHARED may name, import, link to or carry Arctic Factory content, except the files in APPROVED and LISTED.
 
     A development build in games/<game>/dist-development/ is checked by its own rules, and refused in a clean checkout.
     `known` maps the SHA-256 of Factory files to their names. Markdown is not packaged, so only its bytes are compared.
@@ -115,6 +129,10 @@ def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: fro
             problems.append(f"{name}: not a file that the owner approved")
         elif digest in APPROVED.values() and APPROVED.get(BUILT.sub(BACKDROPS, name)) != digest:
             problems.append(f"{name}: an approved picture in another place")
+        if name in LISTED and digest not in LISTED[name]:
+            problems.append(f"{name}: not the bytes that are listed for it")
+        elif digest in LISTED_BYTES and digest not in LISTED.get(BUILT_PUBLIC.sub(r"\1/public/", name), ()):
+            problems.append(f"{name}: a listed Factory file in another place")
         if in_game and len(relative.parts) > 1:
             scanned[relative.parts[0]] += 1
         if known and (origin := known.get(digest)):
@@ -125,6 +143,9 @@ def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: fro
         for text in (data, data.replace(b"\0", b"")) if b"\0" in data else (data,):
             if found := FACTORY_REFERENCE.search(text):
                 problems.append(f"{name}:{line(text, found.start())}: refers to {found.group().decode()}")
+                break
+            if name not in TOOL_NAMED and digest not in LISTED_BYTES and (found := FACTORY_TOOL.search(text)):
+                problems.append(f"{name}:{line(text, found.start())}: names the Factory tool {found.group().decode()}")
                 break
         if found := find_marker(name.encode("utf-8", "surrogateescape") + b"\n" + data):
             problems.append(f"{name}: carries Arctic Factory marker {found}")
@@ -203,7 +224,7 @@ def line(data: bytes, offset: int) -> int:
     return data.count(b"\n", 0, offset) + 1
 
 
-GAMES = "games, engine and 3D Factory carry no Arctic Factory content but the approved pictures"
+GAMES = "games, engine and 3D Factory carry no Arctic Factory content but the approved pictures and the listed files"
 CHECKS = {
     GAMES: check_games,
     "development/ and assets/ hold only README.md": check_lanes,

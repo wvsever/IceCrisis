@@ -633,6 +633,42 @@ class BearMotion(unittest.TestCase):
                 np.testing.assert_allclose(np.diff(p[:, 2])[planted] * 24, -speed, atol=.01, err_msg=f"{clip} {tip}")
                 self.assertLess(np.ptp(p[down, 0]), 1e-9, (clip, tip))
 
+    def test_a_cub_moves_in_its_own_way_over_ground_that_does_not_slip(self):
+        bones = bear_rig.export_skeleton(reach=bear_rig.reach_young)
+        young = bear_motion.clips(bones, True)
+        adult = bear_motion.clips(bones)
+        self.assertEqual({k: len(v) for k, v in young.items()}, {k: len(v) for k, v in adult.items()})
+        source = (Path(__file__).resolve().parents[1] / "arctic-engine/creatures/bear.ts").read_text()
+        for clip, metres, name, least in (("walk", bear_motion.YOUNG_WALK, "CUB_WALK", 13), ("run", bear_motion.YOUNG_RUN, "CUB_RUN", 3)):
+            self.assertEqual(float(re.search(rf"\b{name} = ([\d.]+)", source)[1]), metres)
+            speed = metres * 24 / (len(young[clip]) - 1)
+            for tip in ("fingers.L", "fingers.R", "toes.L", "toes.R"):
+                p = np.array([pose.pos[tip] for pose in young[clip]])
+                down = p[:, 1] < bones[tip][0][1] + 1e-6
+                planted = down[:-1] & down[1:]
+                self.assertGreaterEqual(planted.sum(), least, (clip, tip))
+                np.testing.assert_allclose(np.diff(p[:, 2])[planted] * 24, -speed, atol=.01, err_msg=f"{clip} {tip}")
+        for tip in ("fingers.L", "fingers.R", "toes.L", "toes.R"):
+            p = np.array([pose.pos[tip] for pose in young["idle"]])
+            down = p[:, 1] < bones[tip][0][1] + 1e-6
+            self.assertLess(np.abs(np.diff(p, axis=0)[down[:-1] & down[1:]]).max(), 1e-3, tip)
+        # It sits: the rump comes down to the snow and the shoulders stay up. Every clip that follows another still meets it.
+        hips, shoulders = (np.array([pose.pos[b][1] for pose in young["idle"]]) for b in ("thigh.L", "upperarm.L"))
+        self.assertLess(hips[120], .5 * hips[0])
+        self.assertGreater(shoulders[120], .8 * shoulders[0])
+        for a, b in (("idle", "idle"), ("walk", "walk"), ("run", "run"), ("idle", "crouch"), ("land", "idle"), ("climb", "idle")):
+            for bone in bones:
+                np.testing.assert_allclose(young[a][-1].rot[bone], young[b][0].rot[bone], atol=1e-9, err_msg=f"{a} -> {b}: {bone}")
+                np.testing.assert_allclose(young[a][-1].pos[bone], young[b][0].pos[bone], atol=1e-9, err_msg=f"{a} -> {b}: {bone}")
+
+    def test_a_cubs_lips_leave_its_nose_and_chin_alone(self):
+        z = np.linspace(.44, .62, 40)
+        for y in (.575, .655, .70):
+            self.assertEqual(np.abs(bear_rig.young_lips(np.stack([0 * z, 0 * z + y, z], 1))).max(), 0)
+        middle, beside, corner = bear_rig.young_lips(np.array([[0, .622, .60], [.022, .619, .59], [.03, .622, .505]]))
+        self.assertGreater(middle, beside + .004)
+        self.assertGreater(corner, beside + .004)
+
     def test_standing_paws_never_slide(self):
         for clip in ("idle", "crouch", "launch", "land"):
             for tip in ("fingers.L", "fingers.R", "toes.L", "toes.R"):
