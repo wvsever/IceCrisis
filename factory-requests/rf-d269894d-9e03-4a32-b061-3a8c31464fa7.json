@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-d269894d-9e03-4a32-b061-3a8c31464fa7",
+  "sessionId": "prg16-wave2-20270101",
+  "operation": "games.capture",
+  "baseCommit": "18c4c2ade84ad663cfaf98bd99a2160e027cd8ca",
+  "createdAt": "2027-01-01T08:55:46Z",
+  "parameters": {
+    "stage": "DEV",
+    "part": "last-bear-standing",
+    "backend": "webgpu"
+  }
+}
