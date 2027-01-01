@@ -160,6 +160,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     phaseStarted = now;
   };
   let completed = false, unsupported = false;
+  let startupProfile: { game: ReturnType<NonNullable<DebugView['startupTiming']>> | null;
+    firstPresentation: NonNullable<ReturnType<DebugView['drawn']>['webgpuStartup']> | null } | null = null;
   const assertHealthy = () => { if (errors.length) throw new Error(errors.join('\n')); };
   try {
     const cases = validateCapturePlan(settings, run.cases);
@@ -276,6 +278,14 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         ...(settings.diagnosticCameraBatch ? { vptCameraBatch: '1' } : {}),
         ...(settings.diagnosticCameraSequence ? { vptCameraSequence: '1' } : {}) } });
     const startupMs = performance.now() - startupBegan;
+    // Keep nondeterministic wall-clock observations outside the replay evidence.
+    // The existing first-presentation recorder already observes the GPU fences.
+    try {
+      startupProfile = await page.evaluate(() => {
+        const view = (window as unknown as CaptureWindow).arcticLeap;
+        return { game: view.startupTiming?.() ?? null, firstPresentation: view.drawn().webgpuStartup ?? null };
+      });
+    } catch (error) { console.warn('VPT startup profile unavailable: ' + String(error)); }
     const captureBegan = performance.now();
     let cameraRedraws = 0;
     let sessionModel: ReturnType<typeof modelBinding> | undefined;
@@ -438,9 +448,10 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
           userCpuMicros: resourcesAtEnd.userCpuMicros - resourcesAtStart.userCpuMicros,
           systemCpuMicros: resourcesAtEnd.systemCpuMicros - resourcesAtStart.systemCpuMicros };
         const report = { schemaVersion: 1, checkout: actualHead, settings, status: completed ? 'captured' : unsupported ? 'unsupported' : 'failed',
-          elapsedMs: performance.now() - started, phases, images, worker,
+          elapsedMs: performance.now() - started, phases, images, worker, startupProfile,
           limitations: ['Node monotonic wall time; screenshot includes CSS, compositor readback and PNG encoding',
             'Game startup combines model decoding, pipeline compilation and readiness; not isolated GPU timing',
+            'Game checkpoint intervals include overlapping asynchronous work; firstPresentation is nested within the first-frame checkpoint and is not additive',
             'Worker memory and CPU exclude Chromium, preview server and GPU; peak is process-lifetime, not session-specific',
             'No speedup or visual equivalence claim'] };
         await writeFile(join(run.outputDir, 'capture-performance.json'), JSON.stringify(report, null, 2), { flag: 'wx' });
@@ -453,7 +464,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         }
         console.log('[vpt-performance] ' + JSON.stringify({ schemaVersion: 1, checkout: actualHead,
           backend: settings.backend, model: settings.model, status: report.status,
-          elapsedMs: report.elapsedMs, phaseMs, images, worker }));
+          elapsedMs: report.elapsedMs, phaseMs, images, worker, startupProfile }));
       } catch (error) { console.error('VPT performance report unavailable: ' + String(error)); }
     }
   }
