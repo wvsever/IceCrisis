@@ -118,17 +118,45 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
-          if [[ -n "$REF_CORRELATION" ]]; then
-            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main &&
-               "$REF_CORRELATION" =~ ^rf-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}:[0-9a-f]{32}$ &&
-               "$REQUESTED_STAGE" == DEV && "$PROFILE" == comprehensive &&
-               "$CATALOGUE_SLICE" == adult-dev-initial && "$BACKENDS" == both &&
-               ( "$REQUESTED_RUN" == off || "$REQUESTED_RUN" == staged-auto ) ]] || { echo "::error::Invalid REF correlation or capture scope"; exit 1; }
+          ref_policy() {
+            if [[ -n "$REF_CORRELATION" ]]; then
+              [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main &&
+                 "$REF_CORRELATION" =~ ^rf-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}:[0-9a-f]{32}$ &&
+                 "$REQUESTED_STAGE" == DEV && "$PROFILE" == comprehensive &&
+                 "$CATALOGUE_SLICE" == adult-dev-initial && "$BACKENDS" == both &&
+                 ( "$REQUESTED_RUN" == off || "$REQUESTED_RUN" == staged-auto ) ]] || return 1
+            elif [[ "$REQUESTED_RUN" == staged-auto ]]; then
+              return 1
+            fi
+            return 0
+          }
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Synthetic policy fixtures only: no dispatch or fake capture.
+            (
+              GITHUB_EVENT_NAME=workflow_dispatch
+              GITHUB_REF=refs/heads/main
+              REF_CORRELATION=rf-00000000-0000-4000-8000-000000000000:0123456789abcdef0123456789abcdef
+              REQUESTED_STAGE=DEV PROFILE=comprehensive CATALOGUE_SLICE=adult-dev-initial BACKENDS=both
+              REQUESTED_RUN=staged-auto
+              ref_policy
+              REQUESTED_RUN=off ref_policy
+              reject() {
+                if ref_policy; then echo "::error::Unexpected REF policy acceptance"; exit 1; fi
+              }
+              REQUESTED_RUN=auto reject
+              REQUESTED_RUN='' reject
+              REQUESTED_STAGE=TST reject
+              BACKENDS=webgpu reject
+              CATALOGUE_SLICE=all reject
+              PROFILE=targeted reject
+              GITHUB_REF=refs/heads/other reject
+              GITHUB_EVENT_NAME=push reject
+              REF_CORRELATION=invalid reject
+              REF_CORRELATION='' reject
+            )
+            echo "REF staged-auto policy fixtures passed."
           fi
-          # staged-auto is a registry-owned REF policy, not a general QA selector.
-          if [[ "$REQUESTED_RUN" == staged-auto ]]; then
-            [[ -n "$REF_CORRELATION" && "$REQUESTED_STAGE" == DEV ]] || { echo "::error::staged-auto requires the fixed REF DEV route"; exit 1; }
-          fi
+          ref_policy || { echo "::error::Invalid REF correlation, build policy or capture scope"; exit 1; }
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             [[ "$REQUESTED_REVISION" =~ ^[0-9a-f]{64}$ ]]
           fi
