@@ -66,3 +66,39 @@ def edge_use(tri):
 def signed_volume(p, tri):
     q = p.astype(np.float64)
     return float(np.einsum("ij,ij->i", q[tri[:, 0]], np.cross(q[tri[:, 1]], q[tri[:, 2]])).sum() / 6)
+
+
+def creases(mesh, count, keep, degrees=40.0):
+    """Give broken rock its edges: where the faces round a vertex turn by more than ``degrees``, they get normals of their own.
+
+    Works on the first ``count`` vertices.  Vertices on the rim of the mesh and those marked in ``keep`` stay single, so
+    neighbouring tiles still share them to the last bit.  No position changes, so surfaces stay closed.
+    """
+    p, tri, W = mesh.positions, mesh.indices.astype(np.int64), len(mesh.positions)
+    q = p.astype(np.float64); face = np.cross(q[tri[:, 1]] - q[tri[:, 0]], q[tri[:, 2]] - q[tri[:, 0]])
+    flat = face / np.maximum(np.sqrt((face * face).sum(1, keepdims=True)), 1e-12)
+    e = np.sort(tri[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), 1)
+    key, use = np.unique(e[:, 0] * W + e[:, 1], return_counts=True); rim = key[use == 1]
+    fixed = keep.copy(); fixed[count:] = True; fixed[rim // W] = True; fixed[rim % W] = True
+    v = tri.reshape(-1); corner = np.flatnonzero(~fixed[v]); corner = corner[np.argsort(v[corner], kind="stable")]
+    if not len(corner):
+        return
+    own, f = v[corner], corner // 3
+    first = np.flatnonzero(np.r_[True, own[1:] != own[:-1]]); size = np.diff(np.r_[first, len(own)])
+    start, size = np.repeat(first, size), np.repeat(size, size)
+    total, sharp, limit = np.zeros((len(corner), 3)), np.zeros(len(corner), bool), np.cos(np.radians(degrees))
+    for k in range(int(size.max())):                                    # every face round the vertex of each corner
+        i = np.flatnonzero(size > k); g = f[start[i] + k]
+        near = (flat[f[i]] * flat[g]).sum(1) > limit
+        total[i[near]] += face[g[near]]; sharp[i[~near]] = True
+    split = np.zeros(W, bool); split[own[sharp]] = True
+    i = np.flatnonzero(split[own])
+    if not len(i):
+        return
+    n = np.rint(16 * total[i] / np.maximum(np.sqrt((total[i] ** 2).sum(1, keepdims=True)), 1e-12)).astype(np.int64)
+    row, back = np.unique(np.concatenate([own[i, None], n], 1), axis=0, return_inverse=True)     # corners within a few degrees share
+    lead = np.r_[True, row[1:, 0] != row[:-1, 0]]; place = np.where(lead, row[:, 0], W - 1 + np.cumsum(~lead))
+    out = v.copy(); out[corner[i]] = place[back.reshape(-1)]; extra = row[~lead, 0]
+    mesh.indices = out.reshape(-1, 3).astype(np.uint32)
+    mesh.positions, mesh.normals, mesh.uvs, mesh.colors = (np.concatenate([a, a[extra]]) for a in (p, mesh.normals, mesh.uvs, mesh.colors))
+    mesh.normals[place] = unit(row[:, 1:])
