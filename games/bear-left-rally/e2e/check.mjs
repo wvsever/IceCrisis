@@ -18,6 +18,8 @@ const VIEWS = {
   road: () => { rally.put(300, 25); rally.drive(200); },
   slide: () => { rally.put(900, 22); rally.drive(70); rally.drive(34, { given: { gas: 1, wheel: 1, hand: true } }); },
   car: () => { rally.put(520, 18); rally.drive(50); rally.look(4.2, 2.4, 0.5); },
+  // The bear behind the wheel, in a turn.
+  driver: () => { rally.put(520, 14); rally.drive(50); rally.drive(14, { given: { gas: 0.6, wheel: 1 } }); rally.look(1.7, -2.1, 0.75); },
   tail: () => { rally.put(1400, 24); rally.drive(90); rally.look(-4.4, -2.2, 0.9); },
   tracks: () => { rally.put(1960, 15); rally.drive(90); rally.look(-9, 3.4, 2.4); },
   cabin: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'cabin'); rally.put(b ? b.s - 34 : 600, 8); rally.drive(20); },
