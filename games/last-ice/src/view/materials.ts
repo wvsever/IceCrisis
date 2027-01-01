@@ -9,7 +9,7 @@ import { reliefs } from './nature-relief';
 import { WAVES } from './nature-waves';
 import type { Maps, Photo } from './photos';
 import { own as mine, Solid, type Skin } from './solid';
-import { abs, attribute, Break, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, dot, exp, float, floor, Fn, fract, frontFacing, fwidth, If, int, ivec2, length, Loop, max, min, mix, mod, normalGeometry, normalize, normalView, positionGeometry, positionWorld, pow, property, reflect, refract, select, sign, sin, smoothstep, step, uniform, varying, vec2, vec3, vec4, type N } from './tsl';
+import { abs, attribute, Break, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, dot, exp, float, floor, Fn, fract, frontFacing, fwidth, If, int, ivec2, length, log2, Loop, max, min, mix, mod, normalGeometry, normalize, normalView, positionGeometry, positionWorld, pow, property, reflect, refract, select, sign, sin, smoothstep, step, uniform, varying, vec2, vec3, vec4, type N } from './tsl';
 
 /** Where the light comes from, shared by all ice, snow and water. */
 export const SUNWARD = SHARE.toSun;
@@ -67,7 +67,7 @@ const apart = Fn((builder: N) => { if (!builder.object.isInstancedMesh) return v
 
 function iceSkin(fixed: boolean, sea: boolean): Skin {
   return (s) => {
-    const noise = (p: N) => mine('noise', 'texture').sample(p), cups = mine('cups', 'texture'), drift = mine('drift', 'texture'), grain = mine('grain', 'texture'), look = mine('look', 'vec4'), size = mine('size', 'float'), uDeep = mine('deep', 'color'), uLight = mine('light', 'color'), lite = LITE;
+    const noise = (p: N) => mine('noise', 'texture').sample(p), cups = mine('cups', 'texture'), drift = mine('drift', 'texture'), grain = mine('grain', 'texture'), look = mine('look', 'vec4'), size = mine('size', 'float'), uDeep = mine('deep', 'color'), uLight = mine('light', 'color'), lite = LITE, /** In a mirror nobody sees the very smallest shapes either. */ tiny = max(LITE, SHARE.quick);
     const P = (fixed ? varying(positionGeometry).add(apart()) : s.W).toVar(), N = normalize(fixed ? varying(normalGeometry) : s.N).toVar(), Px = dFdx(P).toVar(), Py = dFdy(P).toVar(), air = airOf().toVar(), eye = cameraPosition.sub(s.W).toVar(), far = length(eye).toVar(), V = eye.div(far).toVar(), flip = upright().toVar();
     const side = max(pow(abs(N), vec3(5)).sub(0.03), 0).toVar(); side.divAssign(side.x.add(side.y).add(side.z));
     /** Reads a picture along the axes that the surface faces. `r`: cosine and sine of its turn. `g`: the way it leans. */
@@ -93,21 +93,23 @@ function iceSkin(fixed: boolean, sea: boolean): Skin {
     const snowy = smoothstep(0.03, 0.97, look.x.mul(smoothstep(0.5, 0.74, up.add(loose.mul(0.5))).add(smoothstep(0.25, 0.6, air.z.add(loose.mul(0.7)).add(wide.r.sub(0.5).mul(1.5).mul(step(0.01, air.z))).add(G.y.mul(0.2)))))).mul(drowned.oneMinus()).toVar();
     const wind = vec2(0.86, 0.51), pack = vec4(0, 0, 0.5, 1).toVar(), rut = vec3(0).toVar(), shade = float(1).toVar(), polish = float(0).toVar(), level = smoothstep(0.62, 0.88, N.y).toVar(), K = SNOW_HIGH / SNOW_TILE;
     const st = turn(P.xz, wind).div(SNOW_TILE).toVar(), sx = turn(Px.xz, wind).div(SNOW_TILE).mul(flip).toVar(), sy = turn(Py.xz, wind).div(SNOW_TILE).mul(flip).toVar(), snowAt = (p: N) => COOKED.snow.sample(p).grad(sx, sy);
+    // For the many looks that only search for ridges close by: as fine as the one above on average, but not sharpened along the way one looks, which costs up to eight times as much.
+    const snowLevel = max(0, log2(dot(sx, sx).mul(dot(sy, sy)).max(1e-24)).mul(0.25).add(11)).toVar(), highAt = (p: N) => COOKED.snow.sample(p).level(snowLevel).b;
     const bend = sea ? vec2(slow2.x, noise(P.xz.mul(0.05)).level(3).r.sub(0.5)).mul(6).add(vec2(mid.r, wide.r).sub(0.5).mul(0.7)).add(P.xz).toVar() : null, bx = sea ? dFdx(bend).toVar() : null, by = sea ? dFdy(bend).toVar() : null;
     If(snowy.greaterThan(0.02).and(level.greaterThan(0)), () => {
       // The shape of packed snow: the eye looks over its ridges, and they throw shadows.
-      const at = st.toVar(), deep = smoothstep(9, 17, far).oneMinus().mul(lite.oneMinus()).mul(level).toVar();
+      const at = st.toVar(), deep = smoothstep(9, 17, far).oneMinus().mul(tiny.oneMinus()).mul(level).toVar();
       If(deep.greaterThan(0), () => {
         const way = turn(V.xz, wind).div(max(V.y, 0.16)).mul(K).mul(deep).toVar(), before = float(1.1).toVar(), was = float(0).toVar();
         Loop(12, ({ i }: N) => {
-          const h = float(i).mul(-0.1).add(1.1).toVar(), t = st.add(way.mul(h.sub(0.5))).toVar(), high = snowAt(t).b.toVar();
+          const h = float(i).mul(-0.1).add(1.1).toVar(), t = st.add(way.mul(h.sub(0.5))).toVar(), high = highAt(t).toVar();
           If(high.greaterThanEqual(h), () => { const a = high.sub(h).toVar(), b = before.sub(was); at.assign(st.add(way.mul(mix(h, before, a.div(max(a.add(b), 1e-4))).sub(0.5)))); Break(); });
           before.assign(h); was.assign(high); at.assign(t);
         });
       });
       pack.assign(snowAt(at)); const r = back(pack.rg, wind).toVar(); rut.assign(vec3(r.x, 0, r.y).mul(level));
       const sun = turn(SUNWARD.xz, wind).div(max(SUNWARD.y, 0.2)).mul(K).toVar(), casts = float(0).toVar();
-      If(far.lessThan(45).and(lite.lessThan(0.5)), () => { for (let n = 1; n < 9; n++) { const t = n * n * 0.012; casts.assign(max(casts, snowAt(at.add(sun.mul(t))).b.sub(pack.b).sub(t).div(0.05 + t * 0.35))); } });
+      If(far.lessThan(45).and(tiny.lessThan(0.5)), () => { for (let n = 1; n < 9; n++) { const t = n * n * 0.012; casts.assign(max(casts, snowAt(at.add(sun.mul(t))).b.sub(pack.b).sub(t).div(0.05 + t * 0.35))); } });
       shade.assign(clamp(casts, 0, 1).mul(level).mul(smoothstep(25, 45, far).oneMinus()).mul(cave.mul(-0.5).add(1)).oneMinus());
       // Where meltwater has run or feet and wind have polished it, clear ice looks through.
       const melt = smoothstep(0.25, 0.8, cave).mul(drowned.oneMinus()).mul(smoothstep(0, 0.12, air.z).oneMinus()).toVar(), hollow = pack.b.negate().add(0.42).toVar();
@@ -144,18 +146,18 @@ function iceSkin(fixed: boolean, sea: boolean): Skin {
       const dirt = smoothstep(0.5, 0.68, slim).mul(smoothstep(0.7, 0.84, slim).oneMinus()).mul(smoothstep(0.5, 0.7, layer.add(mid.r.mul(0.25)))).mul(look.w).mul(near.mul(0.55).add(0.45)).mul(drowned.oneMinus());
       tone.assign(mix(tone, tone.mul(vec3(0.42, 0.4, 0.38)).add(vec3(0.012, 0.01, 0.007)), dirt.mul(0.8)));
       color.assign(tone); lean.assign(G.mul(mix(0.55, 0.42, wet))); rough.assign(mix(mix(mix(0.42, 0.78, mid.r.mul(0.6)), mix(0.1, 0.34, mid.r), wet), mid.r.mul(0.1).add(0.09), polish));
-      If(near.greaterThan(0.4).and(lite.lessThan(0.5)), () => { const { g } = read(grain, P.mul(0.9), Px.mul(0.9), Py.mul(0.9), vec2(1, 0)); lean.addAssign(g.mul(near.sub(0.4)).mul(mix(0.55, 0.06, wet)).mul(polish.mul(0.9).oneMinus())); });
+      If(near.greaterThan(0.4).and(tiny.lessThan(0.5)), () => { const { g } = read(grain, P.mul(0.9), Px.mul(0.9), Py.mul(0.9), vec2(1, 0)); lean.addAssign(g.mul(near.sub(0.4)).mul(mix(0.55, 0.06, wet)).mul(polish.mul(0.9).oneMinus())); });
     });
     If(snowy.greaterThan(0.03), () => {
       // Packed by the wind, with low ridges along it.
       const { g } = read(drift, P.mul(0.075), Px.mul(0.075), Py.mul(0.075), wind), steep = level.oneMinus().toVar(), h = vec3(0).toVar();
       If(fine.greaterThan(0).and(level.lessThan(1)), () => { h.assign(read(drift, P.mul(0.31), Px.mul(0.31), Py.mul(0.31), vec2(0.97, 0.24)).g.mul(fine)); });
       const lie = g.mul(mix(0.85, 0.4, level)).add(h.mul(0.75).mul(steep)).toVar();
-      If(near.greaterThan(0.3).and(lite.lessThan(0.5)).and(level.lessThan(1)), () => { const { g: k } = read(grain, P.mul(0.55), Px.mul(0.55), Py.mul(0.55), vec2(0.6, 0.8)); lie.addAssign(k.mul(near.sub(0.3)).mul(0.9).mul(steep)); });
+      If(near.greaterThan(0.3).and(tiny.lessThan(0.5)).and(level.lessThan(1)), () => { const { g: k } = read(grain, P.mul(0.55), Px.mul(0.55), Py.mul(0.55), vec2(0.6, 0.8)); lie.addAssign(k.mul(near.sub(0.3)).mul(0.9).mul(steep)); });
       const snow = mix(vec3(0.7, 0.775, 0.85), vec3(0.85, 0.87, 0.89), smoothstep(0.25, 0.7, mid.r.mul(0.5).add(wide.r.mul(0.3)).add(pack.b.sub(0.45).mul(0.35)).add(0.15))).mul(mix(vec3(0.72, 0.82, 0.93), vec3(1), pack.a)).toVar();
       lie.assign(lie.mul(1.5).add(rut.mul(1.15)));
       // Single crystals that catch the sun.
-      If(far.lessThan(14).and(lite.lessThan(0.5)), () => {
+      If(far.lessThan(14).and(tiny.lessThan(0.5)), () => {
         const c = floor(P.mul(140)).toVar(), f = fract(sin(vec3(dot(c, vec3(12.9, 78.2, 37.7)), dot(c, vec3(39.3, 11.1, 83.2)), dot(c, vec3(73.2, 52.2, 9.1)))).mul(43758.5));
         spark.assign(smoothstep(0.993, 1, dot(normalize(f.sub(0.5).add(vec3(0, 0.35, 0))), normalize(V.add(SUNWARD)))).mul(smoothstep(4, 12, far).oneMinus()).mul(snowy));
       });
