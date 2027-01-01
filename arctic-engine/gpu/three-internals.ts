@@ -2,7 +2,7 @@
  * Everything the engine uses of three.js that its documentation or its types do not promise. After an update of three.js this is the one file to look at,
  * and `tests/gpu/three-internals.test.ts` says which part has gone. An update is a pull request of its own.
  */
-import type { Material, RenderTarget, Texture } from 'three';
+import type { Material, RenderTarget, Scene, Texture } from 'three';
 import { RendererUtils, type ComputeNode, type LightsNode, type Node, type NodeBuilder, type StorageTexture, type WebGPURenderer } from 'three/webgpu';
 import { Fn } from 'three/tsl';
 import { observedBackend } from './capabilities.ts';
@@ -27,6 +27,12 @@ export function aside(renderer: WebGPURenderer): () => void {
   const { resetRendererState: reset, restoreRendererState: restore } = RendererUtils as unknown as { resetRendererState?(r: WebGPURenderer): object; restoreRendererState?(r: WebGPURenderer, s: object): void };
   if (!reset || !restore) return gone('RendererUtils.resetRendererState');
   const state = reset(renderer); return () => restore(renderer, state);
+}
+/** The same, and the scene without its background, fog and the material that replaces all others. */
+export function asideWith(renderer: WebGPURenderer, scene: Scene): () => void {
+  const { resetRendererAndSceneState: reset, restoreRendererAndSceneState: restore } = RendererUtils as unknown as { resetRendererAndSceneState?(r: WebGPURenderer, s: Scene): object; restoreRendererAndSceneState?(r: WebGPURenderer, s: Scene, state: object): void };
+  if (!reset || !restore) return gone('RendererUtils.resetRendererAndSceneState');
+  const state = reset(renderer, scene); return () => restore(renderer, scene, state);
 }
 
 /** A step on the graphics card that runs in squares or blocks of `size`. How many there are is set later, as its `dispatchSize`. */
