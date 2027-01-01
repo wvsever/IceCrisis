@@ -140,7 +140,11 @@ def add_shore(t, levels, points, profile, seed, workers=1):
     for k, level in enumerate(levels):                        # the blocks at the landings are flatter, so their edges count sooner
         for m in level:
             p = m.positions; away = smoothstep(900, 1600, np.abs(p[:, 0] - centreline(p[:, 2]).astype(F)))
-            creases(m, before[m.name] if k == 0 else len(p), np.zeros(len(p), bool), np.where(shore.weight(p) > 0, 36, (40, 50, 60)[k] + 25 * away))
+            tri = m.indices.reshape(-1, 3); q = p[tri].astype(F); reach = np.zeros(len(p), F)
+            for c in range(3):                                # the longest edge at each vertex; a hard edge round a large triangle shows the triangle, not rock
+                np.maximum.at(reach, tri[:, c], np.sqrt(np.maximum(((q[:, c] - q[:, c - 1]) ** 2).sum(1), ((q[:, c] - q[:, c - 2]) ** 2).sum(1))))
+            large = smoothstep(5, 12, reach)
+            creases(m, before[m.name] if k == 0 else len(p), np.zeros(len(p), bool), np.where(shore.weight(p) > 0, 36, (40, 50, 60)[k] + 25 * away) + 120 * large)
     return {"targetEdgeMetres": edge, "reachMetres": sh.REACH, "refinedParts": sorted(p.split("/")[1] for p in changed),
             "boulders": kept, "note": "heightAt and the anchors describe the ground without boulders or this relief, which moves it by up to about 3 m."}
 
