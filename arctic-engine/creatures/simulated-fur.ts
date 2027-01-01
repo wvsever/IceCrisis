@@ -115,7 +115,19 @@ function ribbons() {
 
 /** Light on a lock: soft around its thin round shape, a gleam along it, and the low sun that shines through the tips. */
 class Hair extends PhysicalLightingModel {
-  constructor(private readonly along: Vec3, private readonly thin: Float, private readonly wet: Float, private readonly guard: Float, private readonly far: Float) { super(); }
+  private readonly along: Vec3;
+  private readonly thin: Float;
+  private readonly wet: Float;
+  private readonly guard: Float;
+  private readonly far: Float;
+  constructor(along: Vec3, thin: Float, wet: Float, guard: Float, far: Float) {
+    super();
+    this.along = along;
+    this.thin = thin;
+    this.wet = wet;
+    this.guard = guard;
+    this.far = far;
+  }
   override direct(light: object) {
     const { lightDirection, lightColor, reflectedLight } = light as { lightDirection: Vec3; lightColor: Vec3; reflectedLight: { directDiffuse: Vec3; directSpecular: Vec3 } };
     const facing = dot(normalView, lightDirection), soft = facing.add(0.22).div(1.22).clamp(0, 1).toVar();
