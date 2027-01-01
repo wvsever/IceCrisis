@@ -3157,6 +3157,39 @@
       ]
     },
     {
+      "id": "last-ice/ice/glacier-front",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "ice",
+      "title": "The broken front of the glacier around the shore",
+      "state": "available",
+      "source": "games/last-ice/public/CREDITS.md",
+      "revisions": [
+        {
+          "revision": "fe4430db8caaf229c9b0c73ce8cdb3ba4814a7aca183cd5b1305d6839bda7054",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Original procedural work of this repository",
+          "source": "games/last-ice/public/CREDITS.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "model",
+              "path": "games/last-ice/public/ice/glacier-front.glb",
+              "bytes": 1741496,
+              "sha256": "fe4430db8caaf229c9b0c73ce8cdb3ba4814a7aca183cd5b1305d6839bda7054"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "ice-crisis-2d",
       "maker": "ice-crisis-2d",
       "kind": "family",
