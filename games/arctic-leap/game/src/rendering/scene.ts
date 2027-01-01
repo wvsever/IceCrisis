@@ -33,7 +33,8 @@ import { Shake } from '../../../../../arctic-engine/creatures/shake.ts';
 import { Springs } from '../../../../../arctic-engine/creatures/springs.ts';
 import { FishDodge, gulp, leapHeight, lowered, wriggle } from './fish-dodge';
 import { fishVisualHeading, fishFallbackPitch } from './fish-motion';
-import { Fur, layersAsked, type Picture } from './fur';
+import type { BearCoat } from './bear-coat';
+import { Fur, type Picture } from './fur';
 import { CoatHistory, type CoatHistorySnapshot } from '../../../../../arctic-engine/creatures/fur-weather.ts';
 import { Detail, SUBMERGED, hideFish } from './lod';
 import { surface, swellAt } from './ocean';
@@ -91,8 +92,12 @@ export class SceneView {
   private readonly scene = new Scene();
   private readonly bear: Object3D;
   private readonly parts: Record<string, Object3D> = {};
-  /** Null for a bear without hair data. */
+  /** What the bear wears in the game. */
+  private readonly coat: BearCoat | null;
+  /** The coat of the review views, which keep account of where each material came from; null in the game. */
   private readonly fur: Fur | null;
+  /** The model as it was loaded, before the engine gave it a coat. */
+  private readonly undressed: ReturnType<typeof observeDecodedBear> = null;
   private readonly hiddenDiagnosticLocks: readonly Mesh[];
   private readonly poseDiagnostics: BearPoseDiagnostics | null;
   private readonly isolation: DiagnosticIsolation | null;
@@ -128,7 +133,7 @@ export class SceneView {
     await prepareBearFurEvidence(this.bear);
     if (this.disposed || this.bear.parent !== this.scene || this.cameraEvidence.snapshot().latest?.tick !== presented.tick)
       throw Error('Bear presentation changed while awaiting provenance');
-    const instance = observeDecodedBear(this.bear, this.fur?.shell);
+    const instance = this.undressed ? this.undressed : observeDecodedBear(this.bear, this.fur?.shell);
     if (!instance) return null;
     const sceneAssets = observeSceneAssets(this.scene, [
       { root: this.bear, id: 'polar-bear-cub' },
@@ -138,7 +143,7 @@ export class SceneView {
     ]);
     // What the renderer has really shown, not what was asked for.
     const readiness = { backend: this.graphics.diagnostics.backend, stage: this.nodePresentation.stage, completedFrames: this.nodePresentation.completedFrames };
-    return { tick: presented.tick, instance, coat: this.fur?.drawn() ?? null, surface: this.diagnosticSurface, sceneAssets, readiness };
+    return { tick: presented.tick, instance, coat: (this.coat ?? this.fur)?.drawn() ?? null, wears: this.undressed ? 'engine' : 'review', surface: this.diagnosticSurface, sceneAssets, readiness };
   }
   bearLightingReport() { return this.presentedBearLighting ? structuredClone(this.presentedBearLighting) : null; }
   animationReport() { return this.presentedAnimation ? structuredClone(this.presentedAnimation) : null; }
@@ -205,6 +210,8 @@ export class SceneView {
     this.cameraObstacles = new CameraObstacles(course, this.scenery.icebergs.map(berg => new Box3().setFromObject(berg)));
     this.floes.at(-1)!.add(this.scenery.flag);
     this.bearDetailIndex = this.floes.length + this.scenery.icebergs.length + this.fish.length;
+    if (debug && !diagnosticView) this.undressed = observeDecodedBear(this.bear);
+    this.coat = diagnosticView ? null : parts.BearCoat.on(this.bear, !webgl);
     this.detail = new Detail([
       ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 3 })),
       ...this.scenery.icebergs.map((model) => ({ model, radius: 10, tolerance: 3 })),
@@ -230,9 +237,8 @@ export class SceneView {
       throw Error('Wireframe requires actual WebGL 2');
     this.hiddenDiagnosticLocks = diagnosticView && diagnosticSurface !== 'coat' ?
       inspectBareBear(this.bear, diagnosticSurface) : [];
-    this.fur = diagnosticView && diagnosticSurface !== 'coat' ? null :
-      Fur.grow(this.bear, quality.fur, debug && !diagnosticView ? layersAsked(location.search) : null, parts.nodeHair);
-    this.stats = !debug ? null : new NodeStats(graphics.nodes, quality.name, () => this.fur?.drawn() ?? null, () => this.nodeOcean.reflection ?? null, () => this.sharpness.share,
+    this.fur = !diagnosticView || diagnosticSurface !== 'coat' ? null : Fur.grow(this.bear, quality.fur, null, parts.nodeHair);
+    this.stats = !debug ? null : new NodeStats(graphics.nodes, quality.name, () => (this.coat ?? this.fur)?.drawn() ?? null, () => this.nodeOcean.reflection ?? null, () => this.sharpness.share,
       () => ({ presentation: this.nodePresentation.targetAccounting ?? null, reflection: this.nodeOcean.targetAccounting ?? null }));
 
     this.cues = new Cues(course, profile.night?.marks ?? 1, parts, markShare(profile));
@@ -367,7 +373,8 @@ export class SceneView {
       diagnostic.evidence.pose = this.poseDiagnostics.sample(camera, this.bearClips!.snapshot().clips,
         this.contact.pawDiagnostics(supportTop, higher));
     let lighting: BearLightingFrame | null = null;
-    if (this.fur) {
+    const coat = this.coat ?? this.fur;
+    if (coat) {
       // Evaluate the same interpolated moving floes already drawn this frame.
       // The fixed capsule centre offset is a presentation proxy, not an
       // authoritative position or a per-fragment ray trace.
@@ -376,15 +383,15 @@ export class SceneView {
       const coverage = night ? undefined : estimateBearSnowCoverage(origin, this.course.floes, poses);
       const prior = this.bounce, target = bearSnowBounceTarget(bear.mode, coverage);
       this.bounce = smoothBearSnowBounce(prior, target, seconds, !!night);
-      this.fur.lit(this.bounce * (night?.bounce ?? 1), this.ground);
+      coat.lit(this.bounce * (night?.bounce ?? 1), this.ground);
       if (this.cameraEvidence) lighting = { tick: state.tick, mode: bear.mode, profile: this.profile.name, time, seconds, origin,
         coverage: coverage ?? null, previous: prior ?? null, target, smoothed: this.bounce,
-        nightMultiplier: night?.bounce ?? null, applied: this.fur.lightingInput() };
+        nightMultiplier: night?.bounce ?? null, applied: coat.lightingInput() };
     }
     const drawn = { x: this.bear.position.x, y: at.y, z: this.bear.position.z };
     this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z, time);
     const weather = this.weathering.sample(alpha);
-    this.fur?.weather(weather);
+    coat?.weather(weather);
     // Existing debug-only observation lane. Sample the posed rig once and
     // publish only after the actual backend completes this picture.
     const animation = this.cameraEvidence && this.bearClips ? sampleAnimationFrame(this.bear,
@@ -426,6 +433,7 @@ export class SceneView {
       this.fur?.use(which, this.cameraBatch ? undefined : camera);
     };
     picture('main');
+    this.coat?.comb(nodes, camera, time, seconds);
     this.isolation?.apply();
     const shown = await this.nodePresentation.render(this.scene, camera, this.stats ?? undefined, this.isolation ? undefined : {
       prepare: () => {
@@ -627,6 +635,7 @@ export class SceneView {
     cleanup.run(() => this.nodePresentation.dispose());
     cleanup.run(() => this.detail.dispose(cleanup.release));
     cleanup.run(() => this.fur?.dispose());
+    cleanup.run(() => this.coat?.dispose());
     cleanup.run(() => this.nodeEnvironment.dispose());
     cleanup.release(this.nodeWater);
     cleanup.run(() => cleanup.disposeGraph(this.scene));

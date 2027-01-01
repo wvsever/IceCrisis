@@ -25,9 +25,9 @@ What makes an animal look alive on top of the clips of its model, and the shape 
 
 `bear.ts` and `coat.ts` came from the games on foot, `simulated-fur.ts` from Ice Race, the rest from Arctic Leap, which had the fullest set. They behave as they did there. Two things are now passed in: the speeds that the clips were made for (`Pace`) and what the animal is doing (`Doing`). `fur-base.ts` and `mover.ts` are used by Last Bear Standing and Arctic Rescue.
 
-`Fur` gets its hair from the game: `nodeHair` for `WebGPURenderer`, on both of its backends. Arctic Leap also has one in GLSL for its older WebGL 2 path, which stays in that game. The strands on the graphics card (`strand-*.ts`, `fur-motion-compute.ts`) stay there too until a game shows them to players.
+`Fur` gets its hair from the game: `nodeHair` for `WebGPURenderer`, on both of its backends. Only the review views of the bear in Arctic Leap still draw it; the game itself wears `Coat`. The strands on the graphics card (`strand-*.ts`, `fur-motion-compute.ts`) stay there too until a game shows them to players.
 
-`simulated-fur.ts` keeps its buffers and places for eight bears for the whole page, so for one renderer. `coat.ts` keeps one thing for the whole page: `weather.storm`, which the game sets. It waits for the simplifier of three.js when it is loaded.
+`simulated-fur.ts` keeps its buffers and places for eight bears for the whole page, so for one renderer. `coat.ts` keeps one thing for the whole page: `weather`: the storm, and the light that the snow sends up, both set by the game. It waits for the simplifier of three.js when it is loaded.
 
 Known limits: `fur-weather.ts` takes 1.85 m/s as a full run and steps of 1/60 s. `Fur` finds loose locks and eyes by the material names `bear-fur` and `bear-eye`.
 
@@ -54,6 +54,6 @@ The same bear in the same light, drawn at 2, 8 and 25 m, dry and wet, with WebGP
 | Layers of `fur.ts`, from Arctic Leap | Much like `coat.ts` | Much like `coat.ts`, with more triangles |
 | Strands of Arctic Leap ([#897](https://github.com/wvsever/IceCrisis/issues/897)) | Not drawn here. In their own test 2,048 unlit strands changed 57 of 307,200 pixels | - |
 
-The strands are not worth repairing: the simulated locks do the same with 51,200 lit locks, and players see them already. `fur.ts` goes when Arctic Leap wears `Coat` (GM-01), and the strand files of that game with it. [#339](https://github.com/wvsever/IceCrisis/issues/339) ends there too: its hair in TSL exists, only the old WebGL 2 path is left.
+The strands are not worth repairing: the simulated locks do the same with 51,200 lit locks, and players see them already. All five games wear `Coat` or its locks now, except Last Ice. `fur.ts` goes when the review views of the bear in Arctic Leap can show `Coat`.
 
 Speed on a real graphics card is not measured yet, also not with eight bears.
