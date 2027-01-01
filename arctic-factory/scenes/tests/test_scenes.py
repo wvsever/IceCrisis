@@ -118,6 +118,36 @@ class Composition(unittest.TestCase):
             finally:
                 path.write_bytes(original)
 
+    def test_split_terrain_composes_to_individual_verified_files(self):
+        from af_producer.glb import read_glb
+        with tempfile.TemporaryDirectory() as scratch:
+            built = Path(scratch) / "built"
+            shutil.copytree(self.built, built)
+            folder = built / c.TERRAIN
+            meta_path = folder / "terrain.json"
+            meta = canonical.read_json(meta_path)
+            levels = [read_glb(str(built / record["path"])) for record in meta["files"]]
+            for record in meta["files"]:
+                (built / record["path"]).unlink()
+            meta["files"] = producer._emit(str(built), c.TERRAIN, "terrain", levels, split_tiles=True)
+            meta["geometryLayout"] = "tile-lod"
+            meta_path.write_bytes(canonical.serialize(meta))
+            store = Path(scratch) / "store"
+            result = self.compose(self.layout, store, built=built)
+            original = self.result[c.TERRAIN]
+            split = result[c.TERRAIN]
+            self.assertNotEqual(split["revision"], original["revision"])
+            actual = {f["path"] for f in split["files"]}
+            for before, after in zip(original["geometry"]["parts"], split["geometry"]["parts"], strict=True):
+                self.assertEqual(before["part"], after["part"])
+                for a, b in zip(before["lods"], after["lods"], strict=True):
+                    self.assertEqual(b["file"], f"{after['part']}-lod{b['level']}.glb")
+                    self.assertIn(b["file"], actual)
+                    self.assertEqual({k: v for k, v in a.items() if k != "file"},
+                                     {k: v for k, v in b.items() if k != "file"})
+            self.assertEqual(clearance._triangles(built, c.TERRAIN).keys(),
+                             clearance._triangles(self.built, c.TERRAIN).keys())
+
     def test_bad_placements_are_refused(self):
         def explicit(**changes):
             layout = copy.deepcopy(self.layout)

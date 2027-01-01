@@ -21,6 +21,7 @@ import { AURORA, DUSK, GOLDEN, NIGHT } from '../../../../arctic-engine/sky/state
 import { FJORD, LAND, type Stage } from '../sim/stage.ts';
 import type { Blow } from '../sim/solid.ts';
 import { CarView } from './car.ts';
+import { SOFT } from '../sim/solid.ts';
 import { landOf } from './land.ts';
 import { Roadside } from './roadside.ts';
 
@@ -66,9 +67,9 @@ export class World {
 
   /** The snow is fresh again, and all that fell stands. */
   clear() { this.thick = 0; this.ground.clear(); this.beside.update([], 0, 1, 0); }
-  /** What the car hit: snow and splinters fly. */
+  /** What the car hit: snow and splinters fly. Not when it only leans against something, as it then does in every step. */
   struck({ body, hard, x, y, z }: Blow, car: Car) {
-    const ice = body.kind === 'ice', much = Math.min(1, hard / 12); this.powder.emit(41, { kind: 'powder', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.3, vy: 1.2 + much * 3, vz: car.vz * 0.3, wide: 0.6, wild: 1.5 + much * 3, size: 0.4, life: 1.6 });
+    if (hard < SOFT) return; const ice = body.kind === 'ice', much = Math.min(1, hard / 12); this.powder.emit(41, { kind: 'powder', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.3, vy: 1.2 + much * 3, vz: car.vz * 0.3, wide: 0.6, wild: 1.5 + much * 3, size: 0.4, life: 1.6 });
     if (ice) this.powder.emit(42, { kind: 'chips', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.2, vy: 1.5 + much * 2.5, vz: car.vz * 0.2, wide: 0.5, wild: 2 + much * 4, size: 0.05, life: 1.2 });
   }
   /** What the tyres throw up and press down since the last picture, and what falls over. */
@@ -82,7 +83,7 @@ export class World {
     contacts.forEach((k, n) => {
       const w = car.wheels[n]!; if (!w.load) return;
       const ice = stage.ice(k.x, k.z), { far } = stage.road.locate(k.x, k.z), deep = clamp((far - 3.2) / 2.2, 0, 1), spin = Math.abs(w.spin * RALLY_CAR.wheel.radius - ahead), hard = clamp(speed / 32, 0, 1), skid = clamp(Math.abs(w.across) / 9, 0, 1), dig = clamp(spin / 8, 0, 1), rear = n > 1 ? 1 : 0.45, out = Math.sign(w.across), back = Math.sign(w.spin * RALLY_CAR.wheel.radius - ahead) * Math.min(6, spin);
-      const much = (90 * hard + 620 * hard * hard + 1500 * skid * hard + 750 * dig * still + 1900 * deep * hard * less) * rear; digs += (deep * hard * rear) / 1.8;
+      const much = (90 * hard + 620 * hard * hard + 1500 * skid * hard + 750 * dig * still * (1 - deep + deep * less) + 1900 * deep * hard * less) * rear; digs += (deep * (hard + dig * 0.5) * rear) / 1.8;
       powder.emit(n * 3, { kind: 'powder', count: seconds * much * (1 - 0.8 * ice), x: k.x - s * 0.34, y: k.y + 0.12, z: k.z - c * 0.34, vx: car.vx * 0.42 - s * back * 0.3 - c * out * skid * 3, vy: 0.9 + hard * 1.7 + deep * 1.5 + dig, vz: car.vz * 0.42 - c * back * 0.3 + s * out * skid * 3, wide: 0.2, wild: 0.8 + hard + skid, size: 0.28 + 0.22 * deep + 0.14 * hard, life: 1.5 + hard * 0.8 });
       powder.emit(n * 3 + 1, { kind: 'clods', count: seconds * (110 * dig + 130 * skid * hard + 210 * deep * hard) * rear * (1 - ice), x: k.x - s * 0.3, y: k.y + 0.1, z: k.z - c * 0.3, vx: car.vx * 0.25 - s * back * 0.7, vy: 2.4 + dig * 2, vz: car.vz * 0.25 - c * back * 0.7, wide: 0.15, wild: 1.5, size: 0.05, life: 1.5 });
       if (ice > 0.35) powder.emit(n * 3 + 2, { kind: 'chips', count: seconds * (130 * hard + 800 * skid + 420 * dig) * ice, x: k.x, y: k.y + 0.05, z: k.z, vx: car.vx * 0.4 - s * back * 0.5, vy: 1.2 + skid * 1.8, vz: car.vz * 0.4 - c * back * 0.5, wide: 0.15, wild: 1.5, size: 0.03, life: 0.8 });
