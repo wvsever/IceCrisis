@@ -1,4 +1,5 @@
 import { SkinnedMesh, type Material, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { WebGPURenderer } from 'three/webgpu';
 import { comb, Fur, FUR } from '../../../../arctic-engine/creatures/simulated-fur.ts';
 import { diffuseBounceVisibility } from '../../../../arctic-engine/tsl/indirect.ts';
@@ -35,6 +36,11 @@ export class Locks {
   /** Call it after `combLocks`, which settles whether they are drawn. */
   show() { const on = this.fur.mesh.visible; for (const o of this.instead) o.visible = !on; }
   dispose() { this.fur.dispose(); this.fur.mesh.removeFromParent(); this.fur.below!.removeFromParent(); for (const o of this.instead) o.visible = true; }
+}
+/** A copy of the bear as it was loaded. The model itself is the bear that is played: while she wears locks her own skin is hidden, and the skin below them hangs beside it. */
+export function copyOf(model: Object3D): Object3D {
+  const copy = clone(model), below: Object3D[] = []; copy.traverse((o) => { if (o.name === 'bare') below.push(o); else o.visible = true; });
+  for (const o of below) o.removeFromParent(); return copy;
 }
 /** Whether this graphics card can have them. */
 export const hasLocks = (renderer: WebGPURenderer): boolean => FUR.on = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;

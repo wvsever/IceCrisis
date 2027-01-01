@@ -2,12 +2,11 @@ import type { Mover } from '../../../../arctic-engine/creatures/mover.ts';
 import { NOISE, slopeOf } from '../../../../arctic-engine/tsl/noise.ts';
 import { CanvasTexture, Color, Group, InstancedMesh, MathUtils, Scene, Vector3, type BufferGeometry, type Camera, type DirectionalLight, type Material, type Mesh, type Object3D } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Game } from '../sim/game';
 import type { Box, V3 } from '../sim/solid';
 import type { Models } from './assets';
 import { dress, enliven } from './bear';
-import { CAVE, hasLocks, Locks } from './bear-locks';
+import { CAVE, copyOf, hasLocks, Locks } from './bear-locks';
 import type { Effects } from './effects';
 import { CULL } from './light-cull';
 import { Sight } from './light-sight';
@@ -79,7 +78,7 @@ export class World {
     things(stage, nature.ice); machines(stage, nature.ice);
 
     // Her cub waits on the last floe.
-    const cub = clone(models.bear.scene); dress(cub); cub.scale.setScalar(0.95); cub.position.set(...(level.cub?.at ?? [-3, 0.55, -61.2] as V3)); cub.rotation.y = first ? 0.5 : Math.PI;
+    const cub = copyOf(models.bear.scene); dress(cub); cub.scale.setScalar(0.95); cub.position.set(...(level.cub?.at ?? [-3, 0.55, -61.2] as V3)); cub.rotation.y = first ? 0.5 : Math.PI;
     scene.add(cub); solidify(scene); this.cub = { root: cub, mover: enliven(cub, models.bear.animations, 0.95) };
     this.locks = hasLocks(renderer) ? new Locks(cub, 1, false, 14) : null;
     this.joints = new Joints(renderer, scene); this.shadows.joints = this.joints.solid;
