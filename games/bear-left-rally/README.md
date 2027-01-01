@@ -1,6 +1,6 @@
 # Bear Left Rally
 
-Alone against the clock over snow and ice, on a frozen fjord and on three stages in Norway, with a co-driver who reads the notes. The sixth 3D game, in development; no release is planned. The owner chose the name on 1 January 2027 from the [screening](docs/naming.md). The trademark registers and the stores themselves still have to be searched before any public use.
+Alone against the clock over snow and ice, on a frozen fjord and on six stages in Norway, with a co-driver who reads the notes. The sixth 3D game, in development; no release is planned. The owner chose the name on 1 January 2027 from the [screening](docs/naming.md). The trademark registers and the stores themselves still have to be searched before any public use.
 
 ```
 npm ci
@@ -29,8 +29,11 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the fjord of th
 | Hardangervidda | 4.4 km | The high plateau: fast, long bends, six jumps, cabins and cairns with a red T | 2:43, 2:50, 3:03 |
 | Trollstigen | 4.5 km | From the fjord up to the pass, about 85 m higher: slow bends one above another, through the last trees | 3:50, 4:00, 4:18 |
 | Finnskogen | 4.2 km | Spruce forest, and polished ice on almost half of the road | 3:39, 3:49, 4:07 |
+| Lofoten | 3.7 km | Around an island under its own peak: short bends from cove to cove, red cabins, racks of drying cod | 3:09, 3:19, 3:34 |
+| Gudbrandsdalen | 4.0 km | From the high farms down to the floor of the valley: fast, wooded, three jumps | 2:47, 2:55, 3:09 |
+| Mjøsa | 3.8 km | On a frozen lake between wooded shores: bare ice nearly all the way | 2:50, 2:59, 3:14 |
 
-The last three have the character of the places in Norway whose names they carry. Their roads are invented and much shorter and lower than the land there; no map was used. The best run and its ghost are kept for each stage. `?stage=trollstigen` in the address opens one.
+All but the first have the character of the places in Norway whose names they carry. Their roads are invented and much shorter and lower than the land there; no map was used. The best run and its ghost are kept for each stage. `?stage=trollstigen` in the address opens one.
 
 A new stage is one entry in `src/sim/courses.ts`: the points of its road, its rises, its ice, its medals and, on land, its hills. `tests/courses.test.ts` then checks it by itself.
 
@@ -40,7 +43,7 @@ A new stage is one entry in `src/sim/courses.ts`: the points of its road, its ri
 - The best run also drives along as a ghost, and the clock says how far it is ahead or behind. After the finish you can watch your run from beside the road.
 - Three medals on each stage. The car's own driver can win each of them without touching anything; whether they suit people is not known.
 - A car more than 30 m from the road, or one that lies on its side or roof, is put back, which also costs 5 seconds.
-- Heaps of pressed-up ice stand behind the sharp bends, on the inside of some and along the road. On land there are rocks instead, and spruces, cabins and cairns. All of them and the gates stop a car. Poles, signs and banners fall over and stay down for that run.
+- Heaps of pressed-up ice stand behind the sharp bends, on the inside of some and along the road. On land there are rocks instead, and spruces, cabins, cairns and racks of cod, and on Mjøsa heaps of ice again. All of them and the gates stop a car. Poles, signs and banners fall over and stay down for that run.
 - A hard blow to the nose costs power, up to 60% of it, and bends the steering, so the car pulls to one side. That lasts until the finish. A blow from the side or behind leaves only marks in the numbers; the car does not look damaged yet.
 - The car can roll over, and trips when it slides sideways into ice.
 - The notes come as cards with an arrow, and aloud. Only a voice that is on the computer itself is used, as others send the words to a server. Numbers go from 1, slowest, to 6, nearly flat out; HP is a hairpin.
@@ -54,7 +57,7 @@ A new stage is one entry in `src/sim/courses.ts`: the points of its road, its ri
 | Snow with tracks, sky, powder, last pass, landscape | Engine: `land/`, `sky/`, `effects/`, `picture/` |
 | The stages as data | `src/sim/courses.ts` |
 | The land of a stage and what a wheel stands on | `src/sim/stage.ts` |
-| Where spruces, cabins and cairns stand, and how they look | `src/sim/scenery.ts`, `src/view/norway.ts` |
+| Where spruces, cabins, cairns and racks stand, and how they look | `src/sim/scenery.ts`, `src/view/norway.ts` |
 | Countdown, splits, penalties | `src/sim/rally.ts` |
 | What the driver did in each step, for the ghost and the film; a ghost from before a change to the rules is dropped | `src/sim/tape.ts` |
 | What stands beside the road, one list for the rules and the picture, and hitting it | `src/sim/solid.ts` |
