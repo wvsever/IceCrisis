@@ -53,7 +53,7 @@ Each workflow says so itself, in its `paths`. Whoever lets a game use a file out
 
 `bear-review.yml` reviews any experiment: a folder below `games/arctic-leap/development/assets/` with a `review.sh`, which gets the folder for its evidence as its only argument. A pull request that changes such a folder starts it; by hand it takes the folder as input. A new experiment needs no workflow of its own.
 
-Nothing is released, so speed comes first: a pull request may break something that only the full suites see, and it stays unnoticed for at most a day. `daily.yml` runs those suites on `main` each night, if more than documents changed since the last daily run that passed. A suite that failed, was cancelled or did not run makes the last job fail. Whoever sees that fixes it or reverts the change that caused it. Before a risky change, start the suite of the game by hand on the branch.
+Nothing is released, so speed comes first: a pull request may break something that only the full suites see, and it stays unnoticed for at most a day. `daily.yml` runs those suites on `main` each night, if more than documents changed since the last daily run that passed. GitHub's clock is not reliable, so `daily-start.yml` also starts it after a change on `main` when the last run is more than 26 hours old. A suite that failed, was cancelled or did not run makes the last job fail. Whoever sees that fixes it or reverts the change that caused it. Before a risky change, start the suite of the game by hand on the branch.
 
 ## Proving that a move is harmless
 
