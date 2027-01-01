@@ -5,8 +5,7 @@ blocks, wedges, horns, docks and arches that the waves cut, and domes that melt 
 """
 import numpy as np
 from .fields import F
-from .fracture import Breaks, blend, compact, contour, decimate, largest, numeric, openness, shade, soft
-from .glacier import noise3
+from .fracture import Breaks, blend, compact, contour, decimate, largest, noise3, numeric, openness, shade, soft
 
 # kind -> (radius at sea level in metres, share of broken against melted faces, share of large pieces lost)
 KINDS = {"tabular": (34.0, .8, .45), "pinnacled": (24.0, .35, .3), "tilted": (26.0, .6, .25), "blocky": (19.0, .85, .35), "wedge": (23.0, .7, .2),
@@ -101,8 +100,8 @@ def shape(kind, R, rng):
     return f, _tilt(.13, -.11)[:, 1], 1.15 * R
 
 
-def berg(kind, seed, steps, tolerance):
-    """[(points, normals, masks 0-1, triangles)] per lattice step in metres, hollow-free and closed by position."""
+def berg(kind, seed, step, tolerances):
+    """[(points, normals, masks 0-1, triangles)] per level, closed by position. Each level comes from the one before."""
     R, broken, lost = KINDS[kind]; rng = np.random.Generator(np.random.PCG64([int(seed), 5])); whole, up, top = shape(kind, R, rng)
     d = R / 26; lines = (.10 * R, .165 * R, .235 * R) if kind in ("tilted", "pinnacled", "drydock", "arched", "dome") else (.07 * R,)
     crown = {"tabular": .42, "tilted": .40, "wedge": .30}.get(kind, 0) * R
@@ -140,24 +139,22 @@ def berg(kind, seed, steps, tolerance):
         v, g = blend(f, small.field(p, lambda q: second(q)[0] > .25), .9 * share, 1.0)
         return v, g
 
-    out = []
-    for step, tol in zip(steps, tolerance):
-        band = .09 * R + 1.2 * d + 1.6
-        low, high = np.array([-1.45 * R, -1.15 * R, -1.45 * R]), np.array([1.45 * R, top + .15 * R + 2, 1.45 * R])
-        def grid(x, y, z):
-            a = np.stack(np.broadcast_arrays(x, y, z), -1).reshape(-1, 3).astype(F); v = np.empty(len(a), F)
-            for s in range(0, len(a), 1 << 20):
-                v[s:s + (1 << 20)] = whole(a[s:s + (1 << 20)])
-            return v.reshape(np.broadcast_shapes(x.shape, y.shape, z.shape))
-        p, tri, inside = contour(grid, field, low, high, step, band + 2.5)
-        p, tri = largest(p, tri, max(40, len(tri) // 50)); look = openness(inside, low, step, (2.2, 7.0))
+    low, high = np.array([-1.45 * R, -1.15 * R, -1.45 * R]), np.array([1.45 * R, top + .15 * R + 2, 1.45 * R])
+    def grid(x, y, z):
+        a = np.stack(np.broadcast_arrays(x, y, z), -1).reshape(-1, 3).astype(F); v = np.empty(len(a), F)
+        for s in range(0, len(a), 1 << 20):
+            v[s:s + (1 << 20)] = whole(a[s:s + (1 << 20)])
+        return v.reshape(np.broadcast_shapes(x.shape, y.shape, z.shape))
+    p, tri, inside = contour(grid, field, low, high, step, .09 * R + 1.2 * d + 4.1)
+    p, tri = largest(p, tri, max(40, len(tri) // 50)); look = openness(inside, low, step, (2.2, 7.0)); out = []
+    for tol in tolerances:
         wet = p[:, 1] < -1.5
         p, tri, _ = decimate(p, tri, np.where(wet, 4 * tol + .1, tol), np.where(wet, 14, 2.2 + 8 * tol))
-        src, nrm, tri = shade(p, tri); q = p[src]; near, wide = look(q, nrm); y = q[:, 1]
+        src, nrm, t = shade(p, tri); q = p[src]; near, wide = look(q, nrm); y = q[:, 1]
         fine = q.astype(F); stuff = noise3(fine, (6 * d,) * 3, seed + 30)
         cleft = soft(.55, .12, wide); scar = soft(.25, .5, noise3(fine, (11 * d, 14 * d, 11 * d), seed + 31)) * broken
         snow = soft(.62, .90, nrm[:, 1] + .10 * stuff) * (.35 if kind == "dome" else 1.0) * (.4 + .6 * soft(.15, .4, wide)) * (y > .9)
         ao = np.clip(.30 + .55 * soft(.05, .5, near) + .25 * soft(.05, .45, wide), .25, 1)
         thick = np.clip(.37 + .05 * stuff + .20 * scar + .28 * cleft + (.30 if kind == "dome" else 0) + .35 * soft(1.2, -.5, y), .35, 1)
-        out.append((q, nrm, np.clip(np.stack([snow, ao, soft(1.3, .2, y), thick], 1), 0, 1), tri))
+        out.append((q, nrm, np.clip(np.stack([snow, ao, soft(1.3, .2, y), thick], 1), 0, 1), t))
     return out

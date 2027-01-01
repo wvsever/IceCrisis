@@ -7,6 +7,7 @@ import sys
 import time
 import numpy as np
 from .fields import F, blur, smoothstep, perlin, refine, sample, shifted, grad
+from .fracture import farthest, spread
 from .glb import write_glb, validate, read_glb
 from .lod import GridLod, measured_error
 from .mesh import Mesh
@@ -231,18 +232,18 @@ def make_glacier(t, profile, seed):
     return g, masks, uv, info
 
 
-def add_seracs(g, masks, levels, face_rows, profile, seed):
-    """Towers and rubble as closed shells inside the glacier tiles; levels they are missing from count that as error."""
-    blocks = gl.seracs(g.p[::-1], masks[::-1], face_rows, (160, 800) if profile.n > 1000 else (6, 12), seed)
-    size, rows = tile_metres("af-glacial-ice"), g.p.shape[0] - 1
-    points = gl.add_blocks(levels[0], [(b, b["fine"]) for b in blocks], g.s, rows, size)
-    gl.add_blocks(levels[1], [(b, b["coarse"]) for b in blocks if b["coarse"]], g.s, rows, size)
-    for level in levels[1:]:
-        surface = np.concatenate([m.positions[m.indices] for m in level])      # a block may lean over the next tile
-        for m in level:
-            if m.name.split("/")[1] in points:
-                e = measured_error(points[m.name.split("/")[1]], surface)
-                m.extras["geometricErrorMetres"] = round(max(e, m.extras["geometricErrorMetres"]), 4)
+def add_front(g, levels, face_rows, profile, seed):
+    """The solid, broken front as closed shells inside the glacier tiles, one per level, and the error of each level with it."""
+    blocks = gl.front_blocks(g.p[::-1], face_rows, g.s, 1.1 if profile.n > 1000 else 9.0, seed)
+    rows = g.p.shape[0] - 1
+    for k, level in enumerate(levels):
+        gl.add_blocks(level, blocks, g.s, rows, tile_metres("af-glacial-ice"), k)
+    changed = {gl.tile_of(q, g.s, rows) for q in blocks}; jobs = [(k, i) for k in (1, 2) for i, m in enumerate(levels[0]) if m.name.split("/")[1] in changed]
+    surfaces = [np.concatenate([m.positions[m.indices] for m in level]) for level in levels]      # a shell may reach over the next tile
+    def error(job):
+        return farthest(levels[0][job[1]].positions, surfaces[job[0]])
+    for (k, i), e in zip(jobs, spread(error, jobs)):
+        levels[k][i].extras["geometricErrorMetres"] = round(e, 4)
     return len(blocks)
 
 
@@ -291,7 +292,7 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS, *, split_terrain_t
         U = uvg.reshape(-1, 2)
         levels = [grid_level(g, k, GLACIER, lambda ix, iz: f"tile_{ix:02d}_{iz:02d}", "af-glacial-ice", masks,
                              lambda v: U[v], n, g.tile_errors(k)) for k in range(LEVELS)]
-        gi["blocks"] = add_seracs(g, masks, levels, gi["faceRows"], prof, seed)
+        gi["blocks"] = add_front(g, levels, gi["faceRows"], prof, seed)
         clock("glacier.mesh")
         files = _emit(out, GLACIER, "glacier", levels)
         info = {**base, "assetId": GLACIER, "files": files, "bounds": _bounds(levels), "tiles": _tile_table(levels), **gi,

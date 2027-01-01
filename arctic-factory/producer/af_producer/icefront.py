@@ -5,7 +5,7 @@ The result is closed shells, two per tile column, that stand on the sunken sheet
 """
 import numpy as np
 from .fields import F, perlin
-from .fracture import Breaks, blend, contour, decimate, largest, openness, shade, soft, lowest
+from .fracture import Breaks, blend, contour, decimate, largest, openness, shade, soft, lowest, noise3
 from .terrain import TERMINUS_Z, centreline
 
 REACH = 270.0                     # metres behind the front where the sheet has taken over
@@ -19,9 +19,10 @@ def _r(i, j, seed, k):
 
 
 class Front:
-    def __init__(self, line, height, seed):
-        """``line(u)`` is how far the front stands out at ``u`` metres from the axis, ``height(u, l)`` the mean surface."""
-        self.line, self.height, self.seed = line, height, seed
+    def __init__(self, line, height, share, seed):
+        """``line(u)`` is how far the front stands out at ``u`` metres from the axis, ``height(u, l)`` the mean surface and
+        ``share(u, l)`` the part of the way to the valley side, 1 under the rock."""
+        self.line, self.height, self.share, self.seed = line, height, share, seed
         self.mid = Breaks((5.2, 10.0, 4.4), seed + 1); self.small = Breaks((1.9, 2.6, 1.8), seed + 2)
 
     def behind(self, x, z):
@@ -33,7 +34,7 @@ class Front:
         x = (i + F(.5) + (r[0] - F(.5)) * F(.9)) * F(CELL[0]); z = (j + F(.5) + (r[1] - F(.5)) * F(.9)) * F(CELL[1]); u, b = self.behind(x, z)
         near = np.exp(-np.maximum(b, 0) / 75); slump = soft(-.1, .5, perlin(x / 95, z / 80, s + 30))
         top = self.height(u, np.maximum(TERMINUS_Z - z, 0)) - (2 + 27 * r[2] ** 2 * (.45 + .9 * slump)) * near - 5 * r[2] * soft(260, 60, b) + 3.5 * (r[3] - .5)
-        top = top - 15 * soft(208, 262, b)
+        top = top - 15 * soft(208, 262, b) - (r[11] > .84) * (12 + 20 * r[9]) * soft(70, 20, b)                          # some have just fallen into the sea
         g = .10 + .62 * near; gx, gz = g * (r[4] - .5) * 1.5, g * (r[5] - .62) * 1.5                                    # most tops dip towards the sea
         steep = np.where(r[6] < .30 + .25 * near, 1, 0); a = r[7] * 6.283; k = .5 + 1.2 * r[8]                         # a second plane makes wedges and horns
         return dict(x=x, z=z, top=top, gx=gx, gz=gz, hx=steep * k * np.cos(a), hz=steep * k * np.sin(a), h=top + np.where(steep, 7 * (r[9] - .35), 99), back=17 * r[10] ** 1.6, lean=.02 + .13 * r[11])
@@ -62,7 +63,8 @@ class Front:
             across = np.abs(nz); open_ = np.clip(r * 1.5 - .42, 0, 1)                                                    # many cracks stay shut
             wide = open_ * (2.2 + 9.0 * across * soft(330, 30, b) + 9.0 * (1 - across) * np.exp(-np.maximum(b, 0) / 45))
             walls.append((g(0), nx, nz, wide.astype(F), (12 + 24 * q).astype(F), (np.where(lo, -1, 1) * (v - .5) * .16).astype(F)))
-        return dict(u=u, b=b, slope=slope, steep=steep, x=wx - x, z=wz - z, walls=walls, **{f"t_{k}": v for k, v in t.items()})
+        edge = (F(.985) - np.abs(self.share(u, np.maximum(TERMINUS_Z - z, 0)))) * F(560)
+        return dict(u=u, b=b, edge=edge, slope=slope, steep=steep, x=wx - x, z=wz - z, walls=walls, **{f"t_{k}": v for k, v in t.items()})
 
     @staticmethod
     def _parts(m, x, y, z):
@@ -80,7 +82,7 @@ class Front:
         out = None
         for v, *_ in self._parts(m, x, y, z):
             out = v if out is None else np.minimum(out, v)
-        return np.minimum(np.minimum(out, y - F(FLOOR)), F(REACH) - m["b"])
+        return np.minimum(np.minimum(out, y - F(FLOOR)), np.minimum(F(REACH) - m["b"], m["edge"]))
 
     def whole(self, p):
         m = self.plan(p[:, 0], p[:, 2]); x, y, z = p.T; v, g = np.full(len(p), 99, F), np.zeros((len(p), 3), F)
@@ -88,17 +90,16 @@ class Front:
             k = w < v; v = np.where(k, w, v)
             for i, q in enumerate((a, b, c)):
                 g[:, i] = np.where(k, q, g[:, i])
-        v, g = lowest((v, g), (y - F(FLOOR), np.broadcast_to(F([0, 1, 0]), g.shape)), (F(REACH) - m["b"], np.broadcast_to(F([0, 0, 1]), g.shape)))
+        v, g = lowest((v, g), (y - F(FLOOR), np.broadcast_to(F([0, 1, 0]), g.shape)), (F(REACH) - m["b"], np.broadcast_to(F([0, 0, 1]), g.shape)),
+                      (m["edge"], np.stack([-np.sign(m["u"]), 0 * y, 0 * y], 1)))
         cut = soft(.05, .6, perlin(m["u"] / 31, y / 9, self.seed + 50)) * np.exp(-((y - .8) / 1.6) ** 2) * soft(9, 3, m["b"])       # waves bite into the foot here and there
         return (v - 2.6 * cut).astype(F), g, m["b"]
 
     def broken(self, p):
-        from .glacier import noise3
         v, g, b = self.whole(p); dry = soft(-3, 2, p[:, 1]); share = (.06 + .80 * soft(-.15, .55, noise3(p, (24, 34, 24), self.seed + 60))) * dry
         return blend((v, g), self.mid.field(p, lambda q: self.whole(q)[0] > .5 + 1.1 * np.sin(q[:, 0] * 1.7)), share, 3.4)
 
     def field(self, p):
-        from .glacier import noise3
         f = self.broken(p); share = .85 * soft(.0, .6, noise3(p, (13, 17, 13), self.seed + 61)) * soft(-.5, 1, p[:, 1])
         v, g = blend(f, self.small.field(p, lambda q: self.broken(q)[0] > .3), share, 1.3)
         return v + F(.16) * noise3(p, (4, 4, 4), self.seed + 62), g
@@ -114,21 +115,30 @@ class Front:
         put = lambda v: v.reshape(shape)[:, None, :]
         return {k: [tuple(put(q) for q in w) for w in v] if k == "walls" else put(v) for k, v in m.items()}
 
-    def shell(self, low, high, step, tolerance, longest, look):
-        """One closed piece: (points, normals, masks 0-1, triangles)."""
-        from .glacier import noise3
+    def shell(self, low, high, step, levels, look):
+        """One closed piece as [(points, normals, masks 0-1, triangles)] per level, or None where there is no ice.
+
+        ``levels`` are (metres the surface may move, longest edge). Each level comes from the one before, so cracks stay where they are.
+        """
         low = np.floor(np.asarray(low) / step) * step
         def grid(x, y, z):
             gx, gz = np.meshgrid(x.ravel(), z.ravel(), indexing="ij"); m = self._lift(self.plan(gx.ravel(), gz.ravel()), gx.shape)
             return self.envelope(m, x, y, z)
-        p, tri, inside = contour(grid, self.field, low, high, step, 3.6 + step); p, tri = largest(p, tri, 120); del inside
-        side = (p[:, 0] < low[0] + 1.6 * step) | (p[:, 1] < FLOOR + 2.5)
-        far = soft(25, 200, self.behind(p[:, 0].astype(F), p[:, 2].astype(F))[1])
-        p, tri, _ = decimate(p, tri, tolerance * (1 + 2 * far) + .2 * side, np.where(p[:, 1] < FLOOR + 1.5, 40, longest * (1 + far)))
-        src, nrm, tri = shade(p, tri); q = p[src]; fine = q.astype(F); y = q[:, 1]; near, wide = look(q, nrm); _, b = self.behind(fine[:, 0], fine[:, 2])
+        p, tri = contour(grid, self.field, low, high, step, 3.6 + step)[:2]
+        if not len(tri):
+            return None
+        p, tri = largest(p, tri, 120); out = []
+        for tolerance, longest in levels:
+            far = soft(25, 200, self.behind(p[:, 0].astype(F), p[:, 2].astype(F))[1]); hidden = (p[:, 0] < low[0] + 1.6 * step) | (p[:, 1] < FLOOR + 2.5)
+            p, tri, _ = decimate(p, tri, tolerance * (1 + 2.5 * far) + .2 * hidden, np.where(p[:, 1] < FLOOR + 1.5, max(40, longest), longest * (1 + far)))
+            out.append(self.paint(p, tri, look))
+        return out
+
+    def paint(self, p, tri, look):
+        src, nrm, tri = shade(p, tri); q = p[src]; fine = q.astype(F); y = q[:, 1]; near, wide = look(q, nrm); b = self.behind(fine[:, 0], fine[:, 2])[1]
         stuff = noise3(fine, (7, 7, 7), self.seed + 70); big = noise3(fine, (26, 34, 26), self.seed + 71)
         fresh = soft(.12, .4, big) * soft(.35, .0, nrm[:, 1]); cleft = soft(.42, .08, wide)
         snow = soft(.62, .88, nrm[:, 1] + .12 * stuff) * (.35 + .65 * soft(.12, .4, wide)) * (.45 + .55 * soft(15, 110, b)) * (y > 6)
         ao = np.clip(.30 + .42 * soft(.05, .48, near) + .33 * soft(.03, .42, wide), .2, 1)
-        thick = np.clip(.36 + .05 * stuff + .26 * fresh + .42 * cleft, .345, 1)
+        thick = np.clip(.40 + .09 * stuff + .12 * big + .34 * fresh + .45 * cleft, .345, 1)
         return q, nrm, np.clip(np.stack([snow, ao, soft(7, 1, y), thick], 1), 0, 1), tri

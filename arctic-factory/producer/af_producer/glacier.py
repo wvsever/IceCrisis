@@ -9,7 +9,9 @@ normal, so they look alike on tops, walls and the face and never streak down.
 """
 import numpy as np
 from .fields import F, smoothstep, perlin, blur
-from .mesh import vertex_normals
+from .fracture import _solid, noise3, spread
+from .icefront import FLOOR, REACH, Front
+from .mesh import unit
 from .terrain import centreline, half_width, TERMINUS_Z, Z0, SEED
 
 FACE_BOTTOM = -42.0
@@ -43,27 +45,6 @@ def _joint(phase, spacing, seed, k, width, along):
     r = _rand(i, np.zeros_like(i), seed, k)
     lens = smoothstep(-.42, .12, perlin(along / 85 + 13 * r, i * .37 + .5, seed + k))
     return dist, (width[0] + (width[1] - width[0]) * r) * lens
-
-
-def _solid(q, seed, k):
-    """k random numbers per integer cell of ``q`` (3 arrays)."""
-    t = np.random.Generator(np.random.PCG64(seed)).random((k, 8192)).astype(F)
-    i = (q[0] * 73 + q[1] * 1571 + q[2] * 3907) & 8191
-    return [a[i] for a in t]
-
-
-def noise3(p, size, seed):
-    """Value noise in space, roughly in [-1, 1]; ``size`` is the wavelength per axis in metres."""
-    q = [p[..., a] / F(b) for a, b in enumerate(size)]
-    i = [np.floor(v).astype(np.int32) for v in q]
-    f = [v - k for v, k in zip(q, i)]; f = [(v * v * (3 - 2 * v)).astype(F) for v in f]
-    out = 0
-    for dx in (0, 1):
-        for dy in (0, 1):
-            w = (f[0] if dx else 1 - f[0]) * (f[1] if dy else 1 - f[1])
-            a, b = (_solid((i[0] + dx, i[1] + dy, i[2] + dz), seed, 1)[0] for dz in (0, 1))
-            out = out + w * (a + (b - a) * f[2])
-    return 2.6 * out - F(1.3)
 
 
 def shells3(p, size, seed):
@@ -148,15 +129,31 @@ def _crowd(y, step, most):
     return np.stack([np.interp(np.arange(n), at[:, j], np.arange(n)) for j in range(y.shape[1])], 1).astype(F)
 
 
-def _surface(u, s, l, wide, seed, full):
-    """Upper surface at any samples: height, cleft depth, debris and serac identity. Without ``wide`` height only."""
-    # samples are fine enough for seracs near the front only
-    detail = smoothstep(1700, 900, l) if full else np.full_like(u, .5)
+def _mean(u, s, l, seed):
+    """Surface without its breaks."""
     y = surface_height(l).astype(F)
     y = y + 11 * perlin(u / 210, l / 160, seed + 1) * smoothstep(0, 60, l) + 14 * perlin(u / 520, l / 700, seed + 2)
     y = y - 20 * np.abs(s) ** 3
     front_var = 11 * perlin(u / 240, np.full_like(u, .3), seed + 3) + 5 * perlin(u / 75, np.full_like(u, .8), seed + 4)
-    y = y + front_var * np.exp(-l / 120)
+    return (y + front_var * np.exp(-l / 120)).astype(F)
+
+
+def front_line(u, s, seed):
+    """How far the calving front stands out into the fjord, in metres, with the bays that calving left."""
+    c0 = np.zeros_like(u); notch = 0
+    line = 85 * (1 - s ** 2) - 40 + 46 * perlin(u / 330, c0 + .4, seed + 40) + 20 * perlin(u / 120, c0 + .9, seed + 41)
+    rng = np.random.Generator(np.random.PCG64(seed + 42))
+    for _ in range(5):
+        at, wd, dp = rng.uniform(-.8, .8), rng.uniform(26, 62), rng.uniform(18, 46)
+        notch = notch + dp * np.sqrt(np.clip(1 - ((u - at * 560) / wd) ** 2, 0, 1))
+    return (line - notch).astype(F)
+
+
+def _surface(u, s, l, wide, seed, full):
+    """Upper surface at any samples: height, cleft depth, debris and serac identity. Without ``wide`` height only."""
+    # samples are fine enough for seracs near the front only
+    detail = smoothstep(1700, 900, l) if full else np.full_like(u, .5)
+    y = _mean(u, s, l, seed)
     # flow-banded swells (ogives) higher up
     y = y + 4.5 * np.sin(l / 46 + 2.6 * s * s + perlin(u / 300, l / 500, seed + 5)) * smoothstep(500, 1100, l) * np.exp(-s * s * 2)
 
@@ -288,15 +285,7 @@ def build_glacier(terrain, profile, seed=SEED):
     y = y + (np.minimum(y - 20, ground.astype(F) - 15) - y) * dive
 
     # -- calving front line and face -----------------------------------------
-    u0 = u[0]; s0 = s[0]; c0 = np.zeros_like(u0)
-    line = 85 * (1 - s0 ** 2) - 40 + 46 * perlin(u0 / 330, c0 + .4, seed + 40) + 20 * perlin(u0 / 120, c0 + .9, seed + 41)
-    notch = 0
-    rng = np.random.Generator(np.random.PCG64(seed + 42))
-    for _ in range(5):                                      # calving bays
-        at, wd, dp = rng.uniform(-.8, .8), rng.uniform(26, 62), rng.uniform(18, 46)
-        t = np.clip(1 - ((u0 - at * 560) / wd) ** 2, 0, 1)
-        notch = notch + dp * np.sqrt(t)
-    line = (line - notch).astype(F)
+    u0 = u[0]; s0 = s[0]; c0 = np.zeros_like(u0); line = front_line(u0, s0, seed)
     crest = np.maximum(y[0], FACE_BOTTOM + 8)
     # a few rows reach down to the bed, the rest cover what stands above the water
     sunk = nf // 9
@@ -371,6 +360,13 @@ def build_glacier(terrain, profile, seed=SEED):
         p[..., 1] += .55 * smoothstep(.2, .8, body[..., 0])
         yall = p[..., 1]
 
+    # The first stretch only carries the solid front of ``front_blocks``: it lies low, smooth and out of sight.
+    behind = np.concatenate([np.zeros_like(fy), np.maximum(l + line[None] * smoothstep(900, 0, l), 0)]); sunk = smoothstep(REACH - 22, REACH - 66, behind)[..., None]
+    low = np.concatenate([FACE_BOTTOM + (np.maximum(_mean(u0, s0, 0 * u0, seed) - 40, -15) - FACE_BOTTOM) * v, np.minimum(_mean(u, s, l, seed) - 40, blur(y, 6))]).astype(F)
+    back = np.maximum(1 - behind / REACH, 0)
+    flat = np.stack([axis + uall, low, np.concatenate([np.broadcast_to(TERMINUS_Z + line[None], fy.shape), zt]) - 48 * back * back], -1)
+    p = (p + (flat - p) * sunk).astype(F); yall = p[..., 1]; sunk = sunk[..., 0]
+
     # -- masks -----------------------------------------------------------------
     # Occlusion from what the shape really encloses, at the reach of a chip and of a serac, plus the clefts' depth.
     ao = 1 - .70 * smoothstep(1, 26, cl) - .30 * smoothstep(.1, 1.3, open_[0]) - .35 * smoothstep(.5, 6, open_[1])
@@ -380,6 +376,7 @@ def build_glacier(terrain, profile, seed=SEED):
     thick = pad(.38 + .06 * r1, .38 + .10 * smoothstep(9, 2, fy)) + .40 * fresh + .5 * smoothstep(7, 24, cl) + .22 * smoothstep(.3, 1.6, open_[0])
     dirt = np.maximum(morf, pad(lateral, .8 * smoothstep(110, 50, edge[0])[None] * np.ones_like(fy)))
     thick = np.clip(thick, .34, 1) * (1 - .8 * smoothstep(.12, .7, dirt))
+    snow, wet, ao, thick = snow * (1 - sunk), wet * (1 - sunk), ao + (.5 - ao) * sunk, thick + (.6 - thick) * sunk
     masks = (np.clip(np.stack([snow, np.clip(ao, .08, 1), wet, thick], -1), 0, 1) * 255 + .5).astype(np.uint8)
     # texture space: metres across, metres along the sheet
     arc = np.concatenate([[np.zeros(cols + 1)], np.cumsum(np.linalg.norm(np.diff(p.astype(np.float64), axis=0), axis=-1), 0)])
@@ -398,147 +395,49 @@ def local_weight(p, masks, nf):
     """LOD threshold multiplier: finest at the front, relaxed up-glacier."""
     l = np.maximum(TERMINUS_Z - p[..., 2], 0)
     w = .46 + .84 * smoothstep(90, 420, l) + 2.5 * smoothstep(420, 1600, l) + 3 * smoothstep(1600, 4000, l)
-    return np.where(p[..., 1] < -6, 4, w).astype(F)
+    w = np.where(masks[..., 3] == 153, np.maximum(w, 1 + 3 * smoothstep(REACH + 60, REACH - 90, l)), w)     # under the solid front nothing shows
+    return np.where(p[..., 1] < -6, 9, w).astype(F)
 
 
-def _clip(polygons, n, h):
-    """Cut a convex solid, given as outward polygons, with the half space n.x <= h."""
-    out, rim = [], []
-    for q in polygons:
-        d = q @ n - h; keep = d <= 0
-        if keep.all():
-            out.append(q); continue
-        new = []
-        for i in range(len(q)):
-            j = (i + 1) % len(q)
-            if keep[i]:
-                new.append(q[i])
-            if keep[i] != keep[j]:
-                x = q[i] + (q[j] - q[i]) * (d[i] / (d[i] - d[j])); new.append(x); rim.append(x)
-        if len(new) > 2:
-            out.append(np.array(new))
-    if len(rim) > 2:
-        c = np.array(rim); o = c.mean(0)
-        e = np.cross(n, [.31, .87, -.38]); e /= np.linalg.norm(e); g = np.cross(n, e)
-        c = c[np.argsort(np.arctan2((c - o) @ g, (c - o) @ e), kind="stable")]
-        c = c[np.linalg.norm(c - np.roll(c, 1, 0), axis=1) > 1e-6]            # every corner comes from two edges
-        if len(c) > 2:
-            out.append(c)
-    return out
+def front(p, nf, seed=SEED):
+    """The solid front that stands on this sheet: an ``icefront.Front`` and the sheet's reach to either side of the axis."""
+    l = TERMINUS_Z - p[nf:, 0, 2].astype(np.float64); axis = centreline(TERMINUS_Z - l); order = np.argsort(l, kind="stable")
+    left, right = (axis - p[nf:, 0, 0])[order], (p[nf:, -1, 0] - axis)[order]; l = l[order]; seed = seed + 700
+    share = lambda u, back: np.where(u < 0, u / np.interp(back, l, left), u / np.interp(back, l, right)).astype(F)
+    line = lambda u: front_line(u, share(u, 0 * u), seed)
+    return Front(line, lambda u, back: _mean(u, share(u, back), back, seed), share, seed), float(left[0]), float(right[0])
 
 
-def _block(rng, size, cuts, breaks):
-    """Outward polygons of a block of ice split along joints. ``size`` are half extents; the origin is its middle."""
-    x, y, z = size
-    v = np.array([[i, j, k] for i in (-x, x) for j in (-y, y) for k in (-z, z)])
-    q = [v[f] for f in ([0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3])]
-    ridge = rng.uniform(0, 2 * np.pi)
-    for k in range(cuts + breaks):
-        if k < cuts:                                     # one or two slopes on top: slabs, wedges and knife edges
-            a = ridge + np.pi * k + rng.normal() * .4; t = rng.uniform(.35, 1.15)
-            n = np.array([np.sin(t) * np.cos(a), np.cos(t), np.sin(t) * np.sin(a)]); h = y * n[1] + x * rng.uniform(-.25, .35)
-        else:                                            # steep breaks take off corners
-            a = rng.uniform(0, 2 * np.pi); t = .10 + rng.normal() * .28
-            n = np.array([np.cos(t) * np.cos(a), np.sin(t), np.cos(t) * np.sin(a)]); h = np.abs(n[[0, 2]] * [x, z]).sum() * rng.uniform(.55, .95) + y * np.abs(n[1]) * .4
-        q = _clip(q, n, h)
-    grid = .1 * z; out = []                                  # corners this close become one, in every face alike
-    for f in q:
-        f = np.round(f / grid) * grid; f = f[np.abs(f - np.roll(f, 1, 0)).max(1) > 1e-9]
-        if len(f) > 2:
-            out.append(f)
-    return out
+def front_blocks(p, nf, tile, step, seed=SEED, workers=None):
+    """Closed shells of the front, each with its place in the tile grid: dicts of ``sample`` and ``levels``.
 
-
-def _faces(polygons, times):
-    """Triangles fine enough to break; each face keeps its own vertices, so edges stay sharp. (points, triangles, face)."""
-    P, T, G = [], [], []; off = 0
-    for g, q in enumerate(polygons):
-        tri = np.stack([np.tile(q.mean(0), (len(q), 1)), q, np.roll(q, -1, 0)], 1)
-        for _ in range(times):
-            a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]; ab, bc, ca = (a + b) / 2, (b + c) / 2, (c + a) / 2
-            tri = np.concatenate([np.stack(t, 1) for t in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))])
-        v, i = np.unique(np.round(tri.reshape(-1, 3), 5), axis=0, return_inverse=True)
-        P.append(v); T.append(i.reshape(-1, 3) + off); G.append(np.full(len(v), g)); off += len(v)
-    return np.concatenate(P), np.concatenate(T), np.concatenate(G)
-
-
-def seracs(p, masks, nf, counts, seed=SEED):
-    """Separate blocks that a single sheet cannot hold: towers with undercut sides, toppled slabs and rubble.
-
-    ``p`` and ``masks`` come from ``build_glacier``. Returns dicts with the grid sample a block stands on and a fine and
-    a coarse closed shell; small rubble has no coarse one.
+    ``step`` is the lattice size in metres. The number of workers does not change the result.
     """
-    seed = seed + 800; rng = np.random.Generator(np.random.PCG64(seed)); out = []
-    if not sum(counts):
-        return out
-    n = _normal(p); l = TERMINUS_Z - p[..., 2]
-    proud = ((p - np.stack([blur(p[..., k], 9) for k in range(3)], -1)) * n).sum(-1)       # above or below the surroundings
-    row = np.arange(p.shape[0])[:, None]
-    ice = (masks[..., 3] > 80) & (row > nf + 2) & (np.abs(np.linspace(-1, 1, p.shape[1]))[None] < .86) & (p[..., 1] > 20)
-    patch = perlin(p[..., 0] / 55, p[..., 2] / 40, seed + 1)
-    flat = _normal(np.stack([blur(p[..., k], 3) for k in range(3)], -1))[..., 1]
-    brink = np.exp(-np.maximum(l, 0) / 70)
-    for count, tower in zip(counts, (True, False)):
-        if tower:
-            w = ice * smoothstep(-1.5, 1.5, proud) * smoothstep(-.35, .3, patch) * (row > nf + 4) * (flat > .55) * brink ** 2
-        else:
-            w = ice * (.08 + smoothstep(0, -3, proud)) * smoothstep(-.4, .4, -patch) * (row < nf + 230) * (flat > .6) * (.25 + brink)
-        w = (w * np.linalg.norm(np.cross(np.gradient(p, axis=0), np.gradient(p, axis=1)), axis=-1)).astype(np.float64).ravel()   # per square metre
-        taken = []
-        for at in rng.choice(len(w), count * 4, replace=False, p=w / w.sum()):
-            i, j = divmod(int(at), p.shape[1]); base = p[i, j].astype(np.float64)
-            if tower:
-                half = 1.5 + 3.3 * rng.random() ** 1.6; size = np.array([half, half * rng.uniform(1.5, 3.2), half * rng.uniform(.45, 1.0)])
-            else:
-                half = min(.55 * (1 - rng.random()) ** (-1 / 1.7), 3.2); size = half * np.array([1, rng.uniform(.5, .9), rng.uniform(.5, 1)])
-            if any((base[0] - x) ** 2 + (base[2] - z) ** 2 < (.8 * (half + r)) ** 2 for x, z, r in taken):
-                continue
-            taken.append((base[0], base[2], half))
-            toppled = tower and rng.random() < .25
-            yaw = rng.normal() * .45 + (np.pi / 2) * rng.integers(4); tip = rng.normal() * .10 + (rng.uniform(.7, 1.3) if toppled else 0) if tower else rng.uniform(0, 1.2)
-            ca, sa, cb, sb = np.cos(yaw), np.sin(yaw), np.cos(tip), np.sin(tip)
-            turn = np.array([[ca, 0, sa], [0, 1, 0], [-sa, 0, ca]]) @ np.array([[1, 0, 0], [0, cb, -sb], [0, sb, cb]])
-            polygons = _block(rng, size, int(rng.integers(1, 3)), 8 if tower else 4)
-            # deep enough to stand in the ice, whatever the slope
-            lift = size[1] * rng.uniform(-.55, .05) if tower and not toppled else half * (rng.uniform(-.7, -.1) if tower else rng.uniform(-.3, .2))
-            new = rng.random(len(polygons)) < (.35 if tower else .2); snowy = rng.random() < .45 and not toppled
-            shells = []
-            for times in ((3 if half > 4.4 else 2 if half > 2 else 1) if tower else (1 if half > 1.5 else 0), 0 if tower else None):
-                if times is None:
-                    shells.append(None); continue
-                v, tri, face = _faces(polygons, times)
-                v = v @ turn.T + base + [0, lift, 0]
-                if times:                                # same points on both sides of an edge move alike, so the shell stays closed
-                    c = v - base - [0, lift, 0]; c /= np.linalg.norm(c, axis=1, keepdims=True) + 1e-9
-                    d = .5 * half * shells3(v[None].astype(F), (half, 1.6 * half, half), seed + 2)[0][0] + .22 * half * shells3(v[None].astype(F), (.4 * half,) * 3, seed + 4)[0][0]
-                    v = v + c * (d + .03 * half * noise3(v.astype(F), (.5 * half,) * 3, seed + 3))[:, None]
-                v = v.astype(F); m = vertex_normals(v, tri)
-                fresh = new[face].astype(F)
-                snow = smoothstep(.72, .9, m[:, 1]) * snowy * .9
-                sky = .52 + .46 * smoothstep(-.4, 1.0, (v[:, 1] - base[1]) / max(.5 * size[1], 1)) * (.8 + .2 * m[:, 1])
-                mask = np.stack([snow, sky, smoothstep(7, 1, v[:, 1]), .38 + .42 * fresh], 1)
-                shells.append((v, m, (np.clip(mask, 0, 1) * 255 + .5).astype(np.uint8), tri))
-            if any(s and np.linalg.norm(np.cross(s[0][s[3][:, 1]] - s[0][s[3][:, 0]], s[0][s[3][:, 2]] - s[0][s[3][:, 0]]), axis=1).min() < 1e-4 for s in shells):
-                taken.pop(); continue                    # a sliver of a face: take the next spot
-            out.append({"sample": (i, j), "fine": shells[0], "coarse": shells[1]})
-            if len(taken) == count:
-                break
-    return out
+    f, left, right = front(p, nf, seed); rows, cols = p.shape[0] - 1, p.shape[1] - 1; axis = float(centreline(TERMINUS_Z)); jobs, where = [], []
+    look = f.sky((axis - left - 20, -9, TERMINUS_Z - REACH - 15), (axis + right + 20, 112, TERMINUS_Z + 125), 1.8 if step < 2 else 5.0)
+    edges = [float(p[nf, j, 0]) for j in range(0, cols + 1, tile)]; split = TERMINUS_Z - 100.0
+    for k, (a, b) in enumerate(zip(edges[:-1], edges[1:])):
+        for z0, z1, row in ((split, TERMINUS_Z + 125, nf + 2), (TERMINUS_Z - REACH - 130, split, 2 * tile - 2)):
+            where.append((row, k * tile + tile // 2))
+            h = step * (1 if row == nf + 2 else 1.35)
+            jobs.append((f, (a, FLOOR - 2, z0), (b + h, 112, z1 + h), h, ((.15 * h, 7 * h), (.7, 24), (2.4, 60)), look))
+    shells = spread(lambda job: job[0].shell(*job[1:]), jobs, workers)
+    pack = lambda q, n, c, t: (q.astype(F), unit(n), (c * 255 + .5).astype(np.uint8), t)
+    return [{"sample": at, "levels": [pack(*level) for level in shell]} for at, shell in zip(where, shells) if shell]
 
 
-def add_blocks(meshes, blocks, tile, rows, tile_metres):
-    """Append blocks to the meshes of one level, each to the tile of the sample it stands on; ``rows`` grid rows run back to front.
+def tile_of(block, tile, rows):
+    i, j = block["sample"]; return f"tile_{j // tile:02d}_{(rows - i) // tile:02d}"
 
-    Returns the outermost points of the blocks per tile, for measuring levels that lack them.
-    """
+
+def add_blocks(meshes, blocks, tile, rows, tile_metres, level):
+    """Append the shells of one level to its meshes, each to the tile of its sample; ``rows`` grid rows run back to front."""
     names = {m.name.split("/")[1]: m for m in meshes}; by = {}
-    for b, shell in blocks:
-        i, j = b["sample"]; by.setdefault((j // tile, (rows - i) // tile), []).append(shell)
-    for (ix, iz), shells in sorted(by.items()):
-        m = names[f"tile_{ix:02d}_{iz:02d}"]; off = len(m.positions) + np.cumsum([0] + [len(s[0]) for s in shells])
+    for b in blocks:
+        by.setdefault(tile_of(b, tile, rows), []).append(b["levels"][level])
+    for name, shells in sorted(by.items()):
+        m = names[name]; off = len(m.positions) + np.cumsum([0] + [len(s[0]) for s in shells])
         m.positions = np.concatenate([m.positions] + [s[0] for s in shells]); m.normals = np.concatenate([m.normals] + [s[1] for s in shells])
         m.uvs = np.concatenate([m.uvs] + [(s[0][:, [0, 2]] / F(tile_metres)).astype(F) for s in shells])
         m.colors = np.concatenate([m.colors] + [s[2] for s in shells])
         m.indices = np.concatenate([m.indices] + [s[3] + o for s, o in zip(shells, off)]).astype(np.uint32)
-    ends = lambda v: v[np.concatenate([v.argmin(0), v.argmax(0)])]
-    return {f"tile_{k[0]:02d}_{k[1]:02d}": np.concatenate([ends(s[0]) for s in v]) for k, v in by.items()}

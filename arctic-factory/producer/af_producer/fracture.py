@@ -6,8 +6,14 @@ return ``(value, gradient)``: metres inside the surface and the direction in whi
 closed mesh whose vertices sit on edges and corners (dual contouring), ``decimate`` merges what lies flat, and ``shade`` splits
 normals at the edges that are left.
 """
+import multiprocessing
+import os
+
 import numpy as np
 from .fields import F
+from .lod import point_triangle_distance
+
+_work = []                        # inherited by forked workers: fields are closures, which do not survive pickling
 
 
 def _table(seed, k):
@@ -16,6 +22,27 @@ def _table(seed, k):
 
 def _hash(i, j, k):
     return (i * 73 + j * 1571 + k * 3907 + (i ^ (j * 5)) * 211) & 8191
+
+
+def _solid(q, seed, k):
+    """k random numbers per integer cell of ``q`` (3 arrays)."""
+    t = np.random.Generator(np.random.PCG64(seed)).random((k, 8192)).astype(F)
+    i = (q[0] * 73 + q[1] * 1571 + q[2] * 3907) & 8191
+    return [a[i] for a in t]
+
+
+def noise3(p, size, seed):
+    """Value noise in space, roughly in [-1, 1]; ``size`` is the wavelength per axis in metres."""
+    q = [p[..., a] / F(b) for a, b in enumerate(size)]
+    i = [np.floor(v).astype(np.int32) for v in q]
+    f = [v - k for v, k in zip(q, i)]; f = [(v * v * (3 - 2 * v)).astype(F) for v in f]
+    out = 0
+    for dx in (0, 1):
+        for dy in (0, 1):
+            w = (f[0] if dx else 1 - f[0]) * (f[1] if dy else 1 - f[1])
+            a, b = (_solid((i[0] + dx, i[1] + dy, i[2] + dz), seed, 1)[0] for dz in (0, 1))
+            out = out + w * (a + (b - a) * f[2])
+    return 2.6 * out - F(1.3)
 
 
 def soft(a, b, x):
@@ -199,21 +226,24 @@ def decimate(p, tri, tolerance, longest, passes=60, extra=None):
         for j, (a, b) in enumerate(pairs):
             Q[:, j] += np.bincount(tri[:, k], plane[:, a] * plane[:, b] * w, N)
         W += np.bincount(tri[:, k], w, N)
-    sym = np.array([[pairs.index((min(a, b), max(a, b))) for b in range(3)] for a in range(3)]); lin = [pairs.index((a, 3)) for a in range(3)]
-    banned = np.zeros(N, np.int8)
+    banned = np.zeros(N, np.int8); lot = np.random.Generator(np.random.PCG64(7))
     for step in range(passes):
         e = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]); e = e[e[:, 0] < e[:, 1]]
         a, b = e[:, 0], e[:, 1]; L = ((p[a] - p[b]) ** 2).sum(1); k = (L < np.minimum(long2[a], long2[b])) & (banned[a] + banned[b] == 0); a, b, L = a[k], b[k], L[k]
-        q = Q[a] + Q[b]; mid = (p[a] + p[b]) / 2; A = q[:, sym]; tr = A[:, 0, 0] + A[:, 1, 1] + A[:, 2, 2]
-        A = A + np.eye(3) * (.003 * tr + 1e-12)[:, None, None]; rhs = -q[:, lin] - (q[:, sym] @ mid[..., None])[..., 0]
-        x = mid + np.linalg.solve(A, rhs[..., None])[..., 0]; far = ((x - mid) ** 2).sum(1) > L; x[far] = mid[far]
-        h = np.concatenate([x, np.ones((len(x), 1))], 1); cost = sum(q[:, j] * h[:, s] * h[:, t] * (1 if s == t else 2) for j, (s, t) in enumerate(pairs)) / (W[a] + W[b])
+        xx, xy, xz, xw, yy, yz, yw, zz, zw, ww = (Q[a] + Q[b]).T; mx, my, mz = ((p[a] + p[b]) / 2).T
+        rx, ry, rz = (-(i * mx + j * my + k * mz + w) for i, j, k, w in ((xx, xy, xz, xw), (xy, yy, yz, yw), (xz, yz, zz, zw)))
+        lift = .003 * (xx + yy + zz) + 1e-12; A, B, C = xx + lift, yy + lift, zz + lift                            # where the planes meet, near the middle if they are parallel
+        c0, c1, c2 = B * C - yz * yz, xz * yz - xy * C, xy * yz - xz * B; det = 1 / (A * c0 + xy * c1 + xz * c2)
+        dx = (c0 * rx + c1 * ry + c2 * rz) * det; dy = (c1 * rx + (A * C - xz * xz) * ry + (xy * xz - A * yz) * rz) * det; dz = (c2 * rx + (xy * xz - A * yz) * ry + (A * B - xy * xy) * rz) * det
+        k = dx * dx + dy * dy + dz * dz <= L; x, y, z = mx + dx * k, my + dy * k, mz + dz * k
+        cost = (x * (xx * x + 2 * (xy * y + xz * z + xw)) + y * (yy * y + 2 * (yz * z + yw)) + z * (zz * z + 2 * zw) + ww) / (W[a] + W[b]); x = np.stack([x, y, z], 1)
         if extra is not None:
             cost = cost + ((extra[a] - extra[b]) ** 2).sum(1)
         k = cost < np.minimum(tol[a], tol[b]); a, b, x, cost, L = a[k], b[k], x[k], cost[k], L[k]
-        if len(a) < 1e-4 * len(tri) + 1:
+        if len(a) < 3e-3 * len(tri) + 1:
             break
-        rank = np.empty(len(a)); rank[np.lexsort((np.arange(len(a)), np.maximum(cost, 0) + 1e-5 * L))] = np.arange(len(a))
+        # cheap ones first, in coarse steps; within a step by lot, or long slopes of rising cost would let few through at a time
+        order = np.ceil(np.log(np.maximum(cost / np.minimum(tol[a], tol[b]), 1e-4)) / 1.6); rank = np.empty(len(a)); rank[np.lexsort((lot.random(len(a)), order))] = np.arange(len(a))
         m = np.full(N, np.inf); np.minimum.at(m, a, rank); np.minimum.at(m, b, rank); t = m[tri].min(1); m2 = m.copy()
         for j in range(3):
             np.minimum.at(m2, tri[:, j], t)
@@ -274,3 +304,59 @@ def openness(inside, low, step, reaches):
             out.append(np.clip(1 - s, 0, 1))
         return out
     return look
+
+
+def reach(p, tri, cell=2.0):
+    """Upper limit of the distance from each point to a surface of triangles (T, 3, 3): that to samples laid over it."""
+    low, high = p.min(0) - 8 * cell, p.max(0) + 8 * cell; tri = tri[((tri.max(1) > low) & (tri.min(1) < high)).all(1)].astype(np.float64)
+    longest = np.sqrt(np.stack([((tri[:, a] - tri[:, b]) ** 2).sum(1) for a, b in ((0, 1), (1, 2), (2, 0))]).max(0)); split = np.clip(np.ceil(longest / cell), 1, 40).astype(int)
+    n = np.ceil((high - low) / cell).astype(int) + 3; grid = np.full((int(np.prod(n)), 3), np.nan, F)          # one sample per cell
+    for m in np.unique(split):
+        t = tri[split == m]; m = int(m)
+        for i in range(m + 1):
+            for j in range(m + 1 - i):
+                q = t[:, 0] + (t[:, 1] - t[:, 0]) * (i / m) + (t[:, 2] - t[:, 0]) * (j / m); q = q[((q > low) & (q < high)).all(1)]
+                grid[np.ravel_multi_index((((q - low) / cell).astype(int) + 1).T, n)] = q
+    best = np.full(len(p), 1e6)
+    for size in (cell, 4 * cell, 16 * cell):
+        todo = np.flatnonzero(best > size)
+        if not len(todo):
+            break
+        if size > cell:
+            found = grid[~np.isnan(grid[:, 0])]; n = np.ceil((high - low) / size).astype(int) + 3; grid = np.full((int(np.prod(n)), 3), np.nan, F)
+            grid[np.ravel_multi_index((((found - low) / size).astype(int) + 1).T, n)] = found
+        q = p[todo]; c = ((q - low) / size).astype(int) + 1
+        for a in (-1, 0, 1):
+            for b in (-1, 0, 1):
+                for d in (-1, 0, 1):
+                    best[todo] = np.fmin(best[todo], np.linalg.norm(grid[np.ravel_multi_index((c + [a, b, d]).T, n)] - q, axis=1))
+    return best + 1e-4
+
+
+def farthest(p, tri):
+    """Largest distance from the points to a surface of triangles (T, 3, 3), exact: candidates in order of their upper limits."""
+    limit = reach(p, tri); low, high, best = tri.min(1), tri.max(1), 0.0; order = np.argsort(-limit, kind="stable")
+    for s in range(0, len(order), 8):
+        k = order[s:s + 8]; k = k[limit[k] > best]
+        if not len(k):
+            break
+        for i in k:
+            near = ((low <= p[i] + limit[i]) & (high >= p[i] - limit[i])).all(1); best = max(best, float(point_triangle_distance(p[i:i + 1], tri[near]).min()))
+    return best
+
+
+def _one(k):
+    f, jobs = _work[-1]; return f(jobs[k])
+
+
+def spread(f, jobs, workers=None):
+    """``[f(job) for job in jobs]`` on up to four processes. Their number does not change the result."""
+    workers = min(4, os.cpu_count() or 1, len(jobs)) if workers is None else workers
+    if workers < 2 or multiprocessing.current_process().daemon:
+        return [f(job) for job in jobs]
+    _work.append((f, jobs))
+    try:
+        with multiprocessing.get_context("fork").Pool(workers) as pool:
+            return pool.map(_one, range(len(jobs)), chunksize=1)
+    finally:
+        _work.pop()
