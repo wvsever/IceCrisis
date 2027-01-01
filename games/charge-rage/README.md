@@ -51,6 +51,14 @@ The rules are pure and run at 60 steps a second. Native WebGPU draws the picture
 
 For a remote pickup review, request `games.capture` with `stage: DEV`, `part: charge-rage-pickup` and `backend: webgpu` through the [Remote Execution Factory](../../remote-factory/docs/agent-instructions.md). This uses the ordinary build and returns `truck.png`, `side.png`, `rear.png` and `rear-above.png` at 1280×720, with the original PNGs and a verified receipt. It is not a capture of the full Arctic Factory office. For the detailed office itself, request `landscape.capture` with `factory: arctic-factory`, `stage: DEV`, `scene: AF-LANDSCAPE-006`, `camera: office-overview` (or `office-front`, `office-gable`, `office-terrace`, `office-street`, `office-chargers`, `office-yard`), `lighting: clear-daylight`, `backend: webgpu`.
 
+## Trying new graphics
+
+The menu has a part **Try new graphics** with a box for each thing that is being tried out. All are off at first, and a browser keeps the choice. A link can carry it too: `?flags=steady`, or `?flags=` for none. `check.mjs` and `speed.mjs` take `--flags=steady`.
+
+| Flag | What it does |
+|---|---|
+| `steady` | Upscaling: draws 67% of the width and height (50% on a slow card) and builds the [whole picture from several](../../arctic-engine/picture/README.md#fewer-points-several-pictures-trial). WebGPU only |
+
 ## Known limits
 
 - Sizes of the office were estimated from photographs, and what these do not show was made up. The photographs are [not in the repository](references/aguilonius-hq/README.md) and no texture comes from them.

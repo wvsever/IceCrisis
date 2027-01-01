@@ -1,5 +1,5 @@
 /** The yard as it is seen: light, sky, snow, the fjord around it, and what the truck does to the snow. */
-import { DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, PointLight, Scene, SphereGeometry, SpotLight, Vector3, type PerspectiveCamera } from 'three';
+import { Box3, DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, PointLight, Scene, SphereGeometry, SpotLight, Vector3, type PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { Model } from '../../../../arctic-engine/assets/models.ts';
 import { finished, hazed } from '../../../../arctic-engine/client/finish.ts';
@@ -40,6 +40,7 @@ export const LIGHTS = { day: [DAY, 0], golden: [GOLDEN, 0.15], dusk: [DUSK, 1], 
 export type LightName = keyof typeof LIGHTS;
 /** Where a build keeps the landscape of the Arctic Factory, seen from the page. */ const CONTENT = 'content/package/';
 /** How bad the weather is, 0 to 1: it snows, and the sun still comes through. */ const SNOWS = 0.17;
+/** The truck and its driver as the truck sees them, without the ground under it. */ const TRUCK = new Box3(new Vector3(-1.35, 0.07 - PICKUP.high, -3.1), new Vector3(1.35, 2.6 - PICKUP.high, 3.1));
 /** What only throws shadows is on this layer. */ const SHADE = 9;
 /** Half the width of the land that has shadows. */ const NEAR = 46;
 export interface Look { truck: Model; bear: Model; /** Points along each side of the picture of the far land; for checks without a graphics card. */ far?: number | undefined }
@@ -114,5 +115,5 @@ export class World {
   }
   /** How much the lamps are needed. */ get dark() { return this.lamps; }
   /** `shown` false: the snow goes on, without a picture. */
-  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air, this.snow.root] }); }
+  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air, this.snow.root], moving: [{ object: this.truck.root, box: TRUCK }] }); }
 }

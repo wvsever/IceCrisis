@@ -24,6 +24,16 @@ drawScene(graphics.renderer, scene, camera); // with the last pass if this rende
 
 Snow in the air is soft and thin, and so are the drops of a boat's spray. Drawn with the four samples of the scene it cost 12.5 ms of a storm on the laptop below, and with one sample 0.5. So with the setting `over`, `draw` takes things (`How.over`) that come after the scene into a picture of their own with one sample; the last pass lays that over the scene before it develops both. Such a material asks `Picture.reveals` whether it stands before the scene, and must not be thinner than about 1.5 to 2 points of the picture. `?debug&over=0` draws them in the scene again.
 
+## Fewer points, several pictures (trial)
+
+With the setting `steady` ([`steady.ts`](steady.ts)) a scene has one sample for each point in place of four, and a part of the width and height (`share`). Each is drawn a part of a point further on, and the whole picture is built from several of them: temporal anti-aliasing with upscaling. Off unless a game asks; today only Charge Rage does, behind its flag `steady`. WebGL 2 has no last pass and so none of this.
+
+- **Motion.** What stands still is followed by the camera and its distance. What moves as one piece is named by the game with a box (`How.moving`, two at most). Anything else, such as powder, a walking bear or a shadow, has no motion of its own; the colours around a point keep out what has gone.
+- **`over`** stays out of the history, or falling snow would fade away.
+- **Hair** (`alphaToCoverage`) needs four samples. With one it is there by chance, and the pictures together make it as thick as it was.
+- **Not solved:** lines much thinner than a point of the small scene fade, pictures of materials are a little softer because their levels are chosen for the small scene, and a still picture needs about 24 drawings before it is done.
+- **Speed and look on a real card: not measured yet.** So far seen in software WebGPU only.
+
 ## What it costs
 
 Milliseconds of a picture at 1920 x 1080 on a laptop with Intel Arc graphics (xe-lpg), 1 January 2027. The [pictures and numbers from before](https://github.com/wvsever/IceCrisis/issues/941) are for Last Bear Standing.

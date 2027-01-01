@@ -5,7 +5,7 @@
  */
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
 import type { Area } from '../../../../arctic-engine/sim/ground.ts';
-import { ATTRIBUTION, BRIDGES, heightOf, HEIGHTS, POINTS, SKERRIES } from './atlantic.ts';
+import { ATTRIBUTION, BRIDGES, depthOf, heightOf, HEIGHTS, POINTS, SKERRIES } from './atlantic.ts';
 
 /** What makes a stage of the Norwegian kind: hills instead of sea ice, and what grows and stands on them. */
 export interface Hills {
@@ -14,7 +14,7 @@ export interface Hills {
   /** Cabins near the road, and metres along the road between two cairns with a red T. */ readonly cabins: number; readonly cairns: number;
   /** Metres along the road between two racks on which cod dries; left out where there are none. */ readonly racks?: number;
   /** The road goes over a frozen lake, so the ice is pushed up into heaps and there are no rocks. */ readonly lake?: boolean;
-  /** Islands along the open sea, which lies to the left, at -x: no mountains there, and nobody builds on the ice between the islands. */ readonly ocean?: boolean;
+  /** Islands along the open sea, which lies to the left, at -x: no mountains there. The sea is open water, as deep as this in metres, and 0 on land. */ readonly ocean?: (x: number, z: number) => number;
   /** How high the mountains around it are, as a share of those around the fjord. */ readonly peaks: number;
 }
 export interface Course {
@@ -120,7 +120,7 @@ export const COURSES = [
     id: 'atlantic-road', name: 'Atlantic Road', about: 'Norway, the real road from island to island, measured from the air: flat out on bare asphalt over four bridges, and one of them goes up into the sky.',
     points: POINTS, rises: [], swept: [],
     medals: [104, 109, 118], land: SKERRIES, ridges: 1.2, clear: 0.6, real: { credit: ATTRIBUTION, heights: HEIGHTS, bridges: BRIDGES },
-    hills: { height: heightOf, woods: 0, line: 0, cabins: 3, cairns: 0, ocean: true, peaks: 1 }, heaps: 46,
+    hills: { height: heightOf, woods: 0, line: 0, cabins: 3, cairns: 0, ocean: depthOf, peaks: 1 }, heaps: 46,
   },
 ] as const satisfies readonly Course[];
 export type CourseId = (typeof COURSES)[number]['id'];
