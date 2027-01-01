@@ -6,7 +6,8 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Game } from '../sim/game';
 import type { Box, V3 } from '../sim/solid';
 import type { Models } from './assets';
-import { CAVE, dress, enliven } from './bear';
+import { dress, enliven } from './bear';
+import { CAVE, hasLocks, Locks } from './bear-locks';
 import type { Effects } from './effects';
 import { CULL } from './light-cull';
 import { Sight } from './light-sight';
@@ -56,6 +57,7 @@ export class World {
   readonly haze: Haze = { dust: 0.004, sun: new Vector3(), most: 1.6 };
   private readonly joints: Joints;
   private readonly cub: { root: Object3D; mover: Mover };
+  /** The hair of the cub, for when she comes near. */ readonly locks: Locks | null;
 
   constructor(private readonly game: Game, models: Models, renderer: WebGPURenderer, far: Fjord | null = null) {
     const { scene } = this, { level } = game, stage = this.stage = new Stage(scene, game, models, SLOPES), { first } = stage;
@@ -79,6 +81,7 @@ export class World {
     // Her cub waits on the last floe.
     const cub = clone(models.bear.scene); dress(cub); cub.scale.setScalar(0.95); cub.position.set(...(level.cub?.at ?? [-3, 0.55, -61.2] as V3)); cub.rotation.y = first ? 0.5 : Math.PI;
     scene.add(cub); solidify(scene); this.cub = { root: cub, mover: enliven(cub, models.bear.animations, 0.95) };
+    this.locks = hasLocks(renderer) ? new Locks(cub, 1, false, 14) : null;
     this.joints = new Joints(renderer, scene); this.shadows.joints = this.joints.solid;
   }
 
@@ -93,7 +96,7 @@ export class World {
 
   /** Gives back what this level had on the graphics card. A material that another level uses too is simply made ready again there. */
   dispose() {
-    this.joints.dispose(); const materials = new Set<Material>(); this.scene.traverse((o) => { const { geometry, material } = o as Partial<Mesh>; geometry?.dispose(); if (material) for (const m of [material].flat()) materials.add(m); if (o instanceof InstancedMesh) o.dispose(); });
+    this.locks?.dispose(); this.joints.dispose(); const materials = new Set<Material>(); this.scene.traverse((o) => { const { geometry, material } = o as Partial<Mesh>; geometry?.dispose(); if (material) for (const m of [material].flat()) materials.add(m); if (o instanceof InstancedMesh) o.dispose(); });
     // Drawn pictures such as signs belong to a level; photographs stay.
     for (const m of materials) { for (const t of Object.values(m)) if (t instanceof CanvasTexture) t.dispose(); m.dispose(); } for (const f of this.stage.gone) f(); this.scene.environment?.dispose(); this.shadows.dispose();
   }
