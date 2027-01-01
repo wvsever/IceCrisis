@@ -218,6 +218,7 @@ class Library:
         fringe = n.mul(n.add(self.tiled(n, name, "height", 0.21, 0.2), -level), -0.16)
         lies = n.add(n.add(n.add(n.mul(n.add(field, -0.5), 1.5), ragged), lie), n.add(hollow, fringe))
         lies = n.add(lies, n.mul(n.ramp(tide, 2.6, 1.0), -2.0))                          # the sea washes it off
+        lies = n.add(lies, n.mul(n.ramp(n.split(n.attribute("AFMASK")[0])[2], 0.1, 0.6), -1.4))  # and so does spray: wetness, mask B
         cover = n.ramp(lies, -0.015, 0.03)
         bump = bumped(n, n.blend(n.ramp(lies, -0.015, 0.12), relief, n.add(pack, 0.12)))
         wet = n.ramp(tide, 1.6, 0.4)
