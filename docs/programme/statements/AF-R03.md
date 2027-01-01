@@ -1,6 +1,6 @@
 # AF-R03: One catalogue for all assets
 
-**State.** Steps 1 to 4 merged, [the catalogue](../../../tools/assets/README.md): four games build with checked models. Left: Arctic Leap still serves the models from its own folder and has its own loader, which is GM-01's work.
+**State.** Steps 1 to 4 merged, [the catalogue](../../../tools/assets/README.md): all five games build with checked models at an exact revision. The files stay in Arctic Leap's folder, because the stage records name them there. That game keeps its own loader, as AE-09 decided.
 
 **Objective.** Anyone can ask which assets exist, who makes them, at which revision and stage, and which games use them. Builds use the same answer.
 

@@ -38,6 +38,7 @@ jobs:
             3d-factory
             .github/workflows
             arctic-engine
+            tools/assets
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
