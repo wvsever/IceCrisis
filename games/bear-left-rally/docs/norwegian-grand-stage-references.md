@@ -34,6 +34,8 @@ Reproduce red timber rorbuer with believable foundation heights and roofs, pier 
 
 ### 02 — Atlantic Ocean Road
 
+First version, 1 January 2027: the stage Atlantic Road, 3.2 km on measured ground, with `AF-LANDSCAPE-007` of the Arctic Factory. Not there yet: open water, side wind and spray, and a comparison with the photographs.
+
 - BLR-NO-P03 [Storseisundet bridge, eastward view](https://commons.wikimedia.org/wiki/File:Storseisundet_bridge.jpg) — public domain dedication by Iwoelbern; bridge deck silhouette, crest, pillars, curvature.
 - BLR-NO-P04 [Atlantic Ocean Road, Storseisundet overview](https://commons.wikimedia.org/wiki/File:Atlantic_Ocean_Road.jpg) — photographer CHG; verify exact licence on file page.
 - BLR-NO-G02 [Norwegian Scenic Routes galleries](https://www.nasjonaleturistveger.no/en/routes/) — Atlantic Road route imagery and mapping.

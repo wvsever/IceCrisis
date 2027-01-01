@@ -84,6 +84,177 @@
         "y": 0,
         "z": -1377.772,
         "yawDegrees": 36.907
+      },
+      {
+        "id": "road-01",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_01",
+        "x": 181.449,
+        "y": 0,
+        "z": 1386.717,
+        "yawDegrees": 109.0868
+      },
+      {
+        "id": "road-02",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_02",
+        "x": 132.242,
+        "y": 0,
+        "z": 1251.714,
+        "yawDegrees": 110.9694
+      },
+      {
+        "id": "road-03",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_03",
+        "x": 103.767,
+        "y": 0,
+        "z": 1113.464,
+        "yawDegrees": 92.2648
+      },
+      {
+        "id": "road-04",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_04",
+        "x": 107.831,
+        "y": 0,
+        "z": 970.851,
+        "yawDegrees": 84.4856
+      },
+      {
+        "id": "road-05",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_05",
+        "x": 41.318,
+        "y": 0,
+        "z": 690.334,
+        "yawDegrees": 112.824
+      },
+      {
+        "id": "road-06",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_06",
+        "x": 43.341,
+        "y": 0,
+        "z": 517.382,
+        "yawDegrees": 70.6287
+      },
+      {
+        "id": "road-07",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_07",
+        "x": 91.128,
+        "y": 0,
+        "z": 372.501,
+        "yawDegrees": 72.8504
+      },
+      {
+        "id": "road-08",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_08",
+        "x": 83.78,
+        "y": 0,
+        "z": -34.367,
+        "yawDegrees": 101.4173
+      },
+      {
+        "id": "road-09",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_09",
+        "x": 75.206,
+        "y": 0,
+        "z": -178.25,
+        "yawDegrees": 85.4037
+      },
+      {
+        "id": "road-10",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_10",
+        "x": 81.714,
+        "y": 0,
+        "z": -323.487,
+        "yawDegrees": 89.4675
+      },
+      {
+        "id": "road-11",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_11",
+        "x": 62.901,
+        "y": 0,
+        "z": -466.106,
+        "yawDegrees": 105.5721
+      },
+      {
+        "id": "road-12",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_12",
+        "x": 8.691,
+        "y": 0,
+        "z": -600.209,
+        "yawDegrees": 118.4163
+      },
+      {
+        "id": "road-13",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_13",
+        "x": -51.226,
+        "y": 0,
+        "z": -732.805,
+        "yawDegrees": 110.2157
+      },
+      {
+        "id": "road-14",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_14",
+        "x": -118.511,
+        "y": 0,
+        "z": -860.674,
+        "yawDegrees": 125.2986
+      },
+      {
+        "id": "road-15",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_15",
+        "x": -182.911,
+        "y": 0,
+        "z": -987.916,
+        "yawDegrees": 108.2161
+      },
+      {
+        "id": "road-16",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_16",
+        "x": -179.243,
+        "y": 0,
+        "z": -1122.392,
+        "yawDegrees": 68.7148
+      },
+      {
+        "id": "road-17",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_17",
+        "x": -95.877,
+        "y": 0,
+        "z": -1233.489,
+        "yawDegrees": 37.7375
+      },
+      {
+        "id": "road-18",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_18",
+        "x": 20.689,
+        "y": 0,
+        "z": -1320.634,
+        "yawDegrees": 35.8319
+      },
+      {
+        "id": "road-19",
+        "assetId": "AF-ROAD-001",
+        "part": "road_atlantic_19",
+        "x": 160.808,
+        "y": 0,
+        "z": -1422.89,
+        "yawDegrees": 35.8052
       }
     ]
   },
@@ -321,7 +492,7 @@
   "limitations": [
     "Ground, road and bridges are real places from height data of Kartverket, CC BY 4.0, changed; everything finer, and the snow, is invented.",
     "The skerries are open at the outer edges; the mountains of the mainland are not there.",
-    "The road is only its bed: its surface and its snow belong to the game.",
+    "The asphalt is bare all the way.",
     "Collision belongs to the games.",
     "Lighting has only been reviewed on a software renderer."
   ]

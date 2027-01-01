@@ -12,6 +12,7 @@ Provenance receipts, rights reviews and the small scans and measurements that th
 | [receipts/SRC-AF-POLYHAVEN-MARBLE-CLIFF-05.json](receipts/SRC-AF-POLYHAVEN-MARBLE-CLIFF-05.json) | CC0 scan of a cliff, in `scans/marble-cliff-05/` (3.7 MB). Same approval. |
 | [receipts/SRC-AF-ORIGINAL-LIGHTING-001.json](receipts/SRC-AF-ORIGINAL-LIGHTING-001.json) | Original lighting recipes. Same approval. |
 | [receipts/SRC-AF-KARTVERKET-STORSEISUNDET-001.json](receipts/SRC-AF-KARTVERKET-STORSEISUNDET-001.json) | Line of one bridge deck, 14 stations in `measured/`, from height data of Kartverket, CC BY 4.0. Same approval. Name Kartverket wherever the bridge is used. |
+| [receipts/SRC-AF-KARTVERKET-ATLANTIC-ROAD-001.json](receipts/SRC-AF-KARTVERKET-ATLANTIC-ROAD-001.json) | Ground, road and bridges of 3.2 km of the Atlantic road, in `measured/`, from the height models of Kartverket, CC BY 4.0. `survey_atlantic_road.py` makes it again. Name Kartverket wherever it is used |
 | [arcticdem-rights-review.md](arcticdem-rights-review.md) | ArcticDEM: not acquired, needs owner approval. |
 
 The scan and the line of the bridge are the only external sources. An asset whose source has no approved receipt cannot be resolved.

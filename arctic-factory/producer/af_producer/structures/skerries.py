@@ -6,7 +6,7 @@ from ..fields import F, blur, fbm, smoothstep
 from ..lod import GridLod
 
 CELL, TILE, ROWS, COLUMNS = 2.0, 128, 14, 3       # metres; cells along a tile; tiles along z and x
-BED, SHOULDER = 4.6, 9.0                            # metres from the middle of the road: level up to here, the surveyed ground from there
+BED, SHOULDER, UNDER = 4.6, 9.0, .3                 # metres from the middle of the road: level up to here, the surveyed ground from there; how far its bed lies below the asphalt
 THRESHOLDS = {"full": (.12, .5, 1.6), "fixture": (.6, 1.5, 4.0)}
 
 
@@ -38,15 +38,15 @@ def relief(seed):
     y = _cubic(h, (z - z0) / step, (x - x0) / step); gx, gz = np.meshgrid(x, z); far, level = road_distance(x, z); away = smoothstep(BED, SHOULDER, far)
     steep = np.hypot(*np.gradient(y, CELL)); rough = fbm(gx / 7, gz / 7, seed + 1, 4, .55)
     y = y + away * rough * np.where(y > -.5, .22 + .5 * np.clip(steep, 0, 1), .2)                    # what is finer than four metres is invented
-    y = np.where(far < SHOULDER, level - .06 + (y - level + .06) * away, y)
+    y = np.where(far < SHOULDER, level - UNDER + (y - level + UNDER) * away, y)
     snow = np.clip(.62 + .9 * fbm(gx / 17, gz / 17, seed + 5, 4) - .75 * np.clip(steep - .35, 0, 1), 0, 1) * smoothstep(1.1, 2.6, y); snow = np.where(far < BED, 1, snow)
     hollow = np.clip((y - blur(y.astype(F), 3, 2)) * .22, -.45, 0) + 1
-    return x, z, y, (np.stack([snow, hollow, smoothstep(1.6, .1, y), 0 * y], -1) * 255 + .5).astype(np.uint8)
+    return x, z, y, np.where(y < -3, 8, np.where(far < SHOULDER, .25, 1)), (np.stack([snow, hollow, smoothstep(1.6, .1, y), 0 * y], -1) * 255 + .5).astype(np.uint8)
 
 
 def build_skerries(out, asset, seed, profile="full"):
-    x, z, y, masks = relief(seed); gx, gz = np.meshgrid(x, z); g = GridLod(np.stack([gx, y, gz], -1).astype(F), TILE); w = len(x)
-    g.build(THRESHOLDS[profile], np.where(y < -3, 8, 1).astype(F), masks[..., :1].astype(F) * F(.3 / 255)); normals = g.normals()
+    x, z, y, weight, masks = relief(seed); gx, gz = np.meshgrid(x, z); g = GridLod(np.stack([gx, y, gz], -1).astype(F), TILE); w = len(x)
+    g.build(THRESHOLDS[profile], weight.astype(F), masks[..., :1].astype(F) * F(.3 / 255)); normals = g.normals()
     uv = lambda v: np.stack([(v % w) * F(CELL), (v // w) * F(CELL)], 1).astype(F)
     levels = [grid_level(g, k, asset, lambda c, r: f"tile_{c:02d}_{r:02d}", "af-rock", masks, uv, normals, g.tile_errors(k)) for k in range(LEVELS)]
     points = [{"id": f"bridge-{n.replace('_', '-')}", "position": [round(float(v), 2) for v in survey.road(np.mean(survey.bridge(i)))], "note": "middle of the deck"} for i, n in enumerate(survey.BRIDGES)]

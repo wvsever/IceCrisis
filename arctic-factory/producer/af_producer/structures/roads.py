@@ -53,6 +53,11 @@ def _resample(line, step):
 
 def _carriageway(k, line, half, yellow=True):
     """Asphalt between the kerbs with its lines: white at both edges, a broken yellow one in the middle."""
+    with k.using(snow=0):                                           # it is always bare: no film of snow
+        _asphalt(k, line, half, yellow)
+
+
+def _asphalt(k, line, half, yellow):
     x = np.linspace(-half, half, _lod(k, 7, 3, 2)); _sweep(k, line, np.stack([x, .05 + .02 * (1 - (x / half) ** 2)], 1), "asphalt", TAR, .35, False)
     if k.detail == 2:
         return
@@ -142,8 +147,18 @@ def beam_bridge(k, length=66.0, height=6.5, width=7.6):
 def surveyed_bridge(k, which="storseisundet", width=7.6):
     """A bridge on its surveyed line, so that it fits the ground of AF-TERRAIN-003. `survey.place` says where it stands. X runs from its first end to its last."""
     n = survey.BRIDGES.index(which); high = which == "storseisundet"; a, b = survey.bridge(n); bays = max(1, int(round((b - a) / 22)))
-    m = _lod(k, 87, 31, 13) if high else bays * _lod(k, 8, 4, 2) + 1; line = survey.deck(n, (b - a) / (m - 1)) - (0, .07, 0)      # asphalt lies 7 cm over the line
+    m = _lod(k, 87, 31, 13) if high else bays * _lod(k, 8, 4, 2) + 1; line = survey.deck((a, b), (b - a) / (m - 1)) - (0, .07, 0)      # asphalt lies 7 cm over the line
     (_high if high else _low)(k, line, width / 2)
+
+
+@family("Atlantic road between its bridges", ROAD, which=tuple(f"{i + 1:02d}" for i in range(len(survey.stretches()))), shoulder=(.3, 1.5))
+def surveyed_road(k, which="01", shoulder=.8):
+    """Bare asphalt on its surveyed line, with its edges going down into the ground of AF-TERRAIN-003. Its lines go on over the bridges. `survey.place` says where it stands."""
+    a, b = survey.stretches()[int(which) - 1]; line = survey.deck((a, b), (b - a) / max(2, round((b - a) / _lod(k, 2.5, 5, 10)))) - (0, .07, 0); half = 3.38
+    _carriageway(k, line, half)
+    with k.using(snow=0):
+        for o in ([(-half - shoulder - .1, -.45), (-half - shoulder, .03), (-half, .05)], [(half, .05), (half + shoulder, .03), (half + shoulder + .1, -.45)]):
+            _sweep(k, line, o, "asphalt", TAR, .5, False)
 
 
 @family("Rock causeway", (*ROAD, "boating"), **ROCK, kind="water", length=(8.0, 60.0), height=(1.5, 24.0), rise=(-6.0, 6.0), width=(5.0, 14.0), nose=bool)

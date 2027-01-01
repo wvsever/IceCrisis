@@ -1,18 +1,29 @@
 # Norwegian roads
 
-`AF-ROAD-001` holds what makes the roads in the [references for the Norwegian Grand Stage](../../games/bear-left-rally/docs/norwegian-grand-stage-references.md) of Bear Left Rally recognisable. DEV only; no landscape and no game uses it yet.
+`AF-ROAD-001` holds what makes the roads in the [references for the Norwegian Grand Stage](../../games/bear-left-rally/docs/norwegian-grand-stage-references.md) of Bear Left Rally recognisable. DEV only. `AF-LANDSCAPE-007` puts the second sector together on its real ground, and the stage Atlantic Road of the game is driven on the same numbers.
 
 | Sector | Made for it | Was there already |
 | --- | --- | --- |
 | 01 Lofoten | | `norway_rorbu`, `drying_rack`, `boathouse`, `jetty_timber` |
-| 02 Atlantic road | `bridge_storseisundet`, `bridge_sea_*`, `causeway_*` | |
+| 02 Atlantic road | `AF-TERRAIN-003`, `bridge_atlantic_*`, `bridge_storseisundet`, `bridge_sea_*`, `causeway_*` | |
 | 03 Senja | `guardrail_*` | |
 | 04 Trollstigen | `bridge_stone_arch`, `parapet_*` | |
 | 05 Gamle Strynefjellsvegen | `marker_stones_*`, `marker_stones_bank_*` | `boulder_*`, `scree` |
 | 06 Sognefjellet | `snow_cut_*` | |
 | 07 Geiranger | `guardrail_*`, `parapet_*` | `norway_farmhouse`, `church` |
 
-Missing: real terrain and road lines, waterfalls, mountain vegetation in summer, tunnels, the Storvalen bridge and the viewpoints.
+Missing: real terrain and road lines of the other six sectors, waterfalls, mountain vegetation in summer, tunnels, the Storvalen bridge and the viewpoints.
+
+## The Atlantic road
+
+[`atlantic-road.json`](../sources/measured/atlantic-road.json) has the ground, the middle of the road and the bridges of 3.2 km near Storseisundet, from Kartverket's height models. Everything else is made from it:
+
+- **`AF-TERRAIN-003`:** the skerries on a grid of 2 m, with the bed of the road. Houses and car parks are not there.
+- **`bridge_atlantic_*`:** the four bridges on their own lines: two probably over Hulvågen, Storseisundet, and a short one in the east. They fit this ground only; `survey.place` says where each stands.
+- **`road_atlantic_*`:** the asphalt between the bridges, in 19 lengths that meet without gaps. It goes on over the bridges, and no snow lies on any of it (owner, 1 January 2027).
+- **`AF-LANDSCAPE-007`:** all of it together, with six cameras. `python scenes/build_landscape.py --scene AF-LANDSCAPE-007 --out DIR` makes it, without the fjord, in about a minute the first time.
+
+The game has a copy of the file, and a test compares the two. A new survey therefore needs a new copy.
 
 ## Placing the parts
 
@@ -25,7 +36,8 @@ Missing: real terrain and road lines, waterfalls, mountain vegetation in summer,
 
 ## What is measured and what is not
 
-- **Measured:** the line and the height of the Storseisundet deck, from [Kartverket's 1 m surface model](../sources/receipts/SRC-AF-KARTVERKET-STORSEISUNDET-001.json).
+- **Measured:** the line and the height of the Storseisundet deck, from [Kartverket's 1 m surface model](../sources/receipts/SRC-AF-KARTVERKET-STORSEISUNDET-001.json); ground, road and bridges of the Atlantic road, from [both models](../sources/receipts/SRC-AF-KARTVERKET-ATLANTIC-ROAD-001.json).
+- **Invented:** on that ground all relief finer than 4 m, the snow, and everything under water.
 - **Published figures:** its length of 260 m and its main span of 130 m.
 - **Estimated from photographs:** everything else, including the span and height of the stone arch.
 - **Photographs looked at:** pictures on the pages of the Norwegian Scenic Routes for sectors 01, 02, 04, 05 and 06. Of the twenty Wikimedia pictures (P01 to P20) none could be downloaded on 1 January 2027, because the site limited requests, so none has been compared. No photograph is in the repository.

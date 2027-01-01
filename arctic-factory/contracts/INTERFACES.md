@@ -58,6 +58,8 @@ Structures are generic original designs and stand in any scene:
 | AF-MATERIAL-002 | Surface tile sets for structures, one per entry of `surfaces.py` | AF-MAT |
 | AF-LANDSCAPE-002 | The fjord with a settlement, ships and platforms | AF-COMP |
 | AF-LANDSCAPE-006 | The head office and its car park on the frozen fjord | AF-COMP |
+| AF-TERRAIN-003 | Ground of the Atlantic road near Storseisundet from height data of Kartverket, with the bed of the road | AF-PROD |
+| AF-LANDSCAPE-007 | The Atlantic road with its four bridges, in the frame of `sources/measured/atlantic-road.json` | AF-COMP |
 | AF-TERRAIN-002, AF-LANDSCAPE-003 | Review islet and generated preview scene for single parts; never part of a landscape | AF-COMP |
 
 ## Mesh and GLB contract

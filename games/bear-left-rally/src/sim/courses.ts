@@ -1,10 +1,11 @@
 /**
  * The stages as data: where each road goes, where it rises, and where the wind has swept it bare. `stage.ts` makes the land from it.
- * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one.
+ * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road is the real one, as Kartverket measured it: see `atlantic.ts`.
  * A new stage is one more entry here; `tests/courses.test.ts` says whether it can be driven.
  */
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
 import type { Area } from '../../../../arctic-engine/sim/ground.ts';
+import { ATTRIBUTION, BRIDGES, heightOf, HEIGHTS, POINTS, SKERRIES } from './atlantic.ts';
 
 /** What makes a stage of the Norwegian kind: hills instead of sea ice, and what grows and stands on them. */
 export interface Hills {
@@ -13,6 +14,7 @@ export interface Hills {
   /** Cabins near the road, and metres along the road between two cairns with a red T. */ readonly cabins: number; readonly cairns: number;
   /** Metres along the road between two racks on which cod dries; left out where there are none. */ readonly racks?: number;
   /** The road goes over a frozen lake, so the ice is pushed up into heaps and there are no rocks. */ readonly lake?: boolean;
+  /** Islands along the open sea, which lies to the left, at -x: no mountains there, and nobody builds on the ice between the islands. */ readonly ocean?: boolean;
   /** How high the mountains around it are, as a share of those around the fjord. */ readonly peaks: number;
 }
 export interface Course {
@@ -25,6 +27,7 @@ export interface Course {
   /** Height in metres of the ridges where the ice was pressed together, beside the road. */ readonly ridges: number;
   /** From which value of the noise the ice between the drifts is clear: lower is more. */ readonly clear: number;
   /** Metres along the road from one heap of ice to the next. */ readonly heaps: number;
+  /** A real road: its height in metres at places equally far apart from its start to its end, and its bridges, from and to on the stage. Then the land is the real one too, the road follows it exactly, and it is bare asphalt, without snow or ice. */ readonly real?: { /** Who measured it. The licence wants it said wherever it is used. */ readonly credit: string; readonly heights: readonly number[]; readonly bridges: readonly (readonly [from: number, to: number])[] };
 }
 
 /** The piece of the frozen fjord, and the larger one in Norway, where slopes need room to come down to the sea. */
@@ -112,6 +115,12 @@ export const COURSES = [
     swept: [[0.02, 0.2], [0.22, 0.42], [0.44, 0.61], [0.63, 0.81], [0.83, 0.97]],
     medals: [170, 179, 194], land: NORWAY, ridges: 1.6, clear: 0.48,
     hills: { height: (x, z) => shore(x, z, 120) * 20 * smooth(0.25, 0.9, smooth(235, 400, Math.abs(x) + 70 * (rolling(z * 0.007, 2, 69) - 0.5)) + smooth(620, 760, Math.abs(z))) + 15 * smooth(112, 35, Math.hypot(x - 25, z)), woods: 1, line: 99, cabins: 4, cairns: 0, lake: true, peaks: 0.35 }, heaps: 66,
+  },
+  {
+    id: 'atlantic-road', name: 'Atlantic Road', about: 'Norway, the real road from island to island, measured from the air: flat out on bare asphalt over four bridges, and one of them goes up into the sky.',
+    points: POINTS, rises: [], swept: [],
+    medals: [104, 109, 118], land: SKERRIES, ridges: 1.2, clear: 0.6, real: { credit: ATTRIBUTION, heights: HEIGHTS, bridges: BRIDGES },
+    hills: { height: heightOf, woods: 0, line: 0, cabins: 3, cairns: 0, ocean: true, peaks: 1 }, heaps: 46,
   },
 ] as const satisfies readonly Course[];
 export type CourseId = (typeof COURSES)[number]['id'];

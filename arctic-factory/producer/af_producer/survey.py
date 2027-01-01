@@ -41,13 +41,22 @@ def bridge(n):
     b = data()["bridges"][n]; return b["from"], b["to"]
 
 
-def place(n):
-    """Where the part of bridge `n` stands: x, z and yaw in degrees. Its X axis runs from its first end to its last, halfway between them."""
-    a, b = road(np.array(bridge(n))); d = b - a
+@lru_cache(1)
+def stretches():
+    """The road between the bridges, in lengths of 160 m at most: from and to, in metres from its start."""
+    d = data(); edges = [0, *(v for b in d["bridges"] for v in (b["from"], b["to"])), (len(d["road"]["stations"]) - 1) * d["road"]["step"]]; out = []
+    for a, b in zip(edges[::2], edges[1::2]):
+        m = np.linspace(a, b, int(np.ceil((b - a) / 160)) + 1).tolist(); out += zip(m, m[1:])
+    return tuple(out)
+
+
+def place(at):
+    """Where the part of a piece of the road stands: x, z and yaw in degrees. Its X axis runs from its first end to its last, halfway between them."""
+    a, b = road(np.array(at)); d = b - a
     return float(a[0] + b[0]) / 2, float(a[2] + b[2]) / 2, float(np.degrees(np.arctan2(-d[2], d[0]))) % 360
 
 
-def deck(n, step):
-    """The line of bridge `n` in the space of its part: about every `step` metres, height over the sea."""
-    a, b = bridge(n); p = road(np.linspace(a, b, max(2, int(round((b - a) / step)) + 1))); x, z, yaw = place(n); c, s = np.cos(np.radians(yaw)), np.sin(np.radians(yaw))
+def deck(at, step):
+    """The line of a piece of the road in the space of its part: about every `step` metres, height over the sea."""
+    a, b = at; p = road(np.linspace(a, b, max(2, int(round((b - a) / step)) + 1))); x, z, yaw = place(at); c, s = np.cos(np.radians(yaw)), np.sin(np.radians(yaw))
     p[:, 0] -= x; p[:, 2] -= z; return np.stack([c * p[:, 0] - s * p[:, 2], p[:, 1], s * p[:, 0] + c * p[:, 2]], 1)

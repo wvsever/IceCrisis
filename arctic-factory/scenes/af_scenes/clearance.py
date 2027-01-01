@@ -209,6 +209,10 @@ def _unsupported(item: dict[str, Any], terrain: Surface, fills: Surface | None, 
     """
     terrain, fills = (surface and surface.around(item["world"]) for surface in (terrain, fills))
     local, world, snow, level = item["local"], item["world"], item["snow"], item["matrix"][1, 3]
+    if item["part"].startswith("road_"):  # asphalt that follows its bed: just above it, with an edge that goes down into it
+        above = np.array([p[1] - terrain.top(p[0], p[2]) for p in world])
+        problems = [f"{item['id']}: hangs {above.max():.2f} m above the ground"] if above.max() > BURIED else []
+        return problems + ([f"{item['id']}: the ground rises {-above.min():.2f} m above its edge"] if above.min() < -BURIED else [])
     if item["part"].startswith("ground_"):  # an open sheet: its whole rim must be under the terrain
         half = np.abs(local[:, [0, 2]]).max(0)
         feet, support, tolerance = world[(np.abs(local[:, [0, 2]]) > half - 0.01).any(1)], [terrain], 0.0

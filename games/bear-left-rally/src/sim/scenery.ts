@@ -20,8 +20,8 @@ export function sceneryOf({ road, ground, edge, start, finish }: Places, land: A
     const from = start + 60 + ((finish - start - 160) * n) / hills.cabins, long = (finish - start - 160) / hills.cabins; let best: { s: number; side: number; x: number; z: number } | null = null, least = 2.6;
     for (let s = from; s < from + long * 0.8; s += 9) for (const side of hills.lake ? [-46, -38, -31, -24, 24, 31, 38, 46] : [-24, -19, 19, 24]) {
       const p = road.pointAt(s, side); if (road.locate(p.x, p.z).far < Math.abs(side) - 0.5 || !clear(p.x, p.z, CABIN.clear)) continue;
-      // Not out on the ice of a lake: there they stand farther back, on the shore.
-      if (hills.lake && hills.height(p.x, p.z) < 1.5) continue;
+      // Not out on the ice: on a lake they stand farther back, on the shore.
+      if ((hills.lake || hills.ocean) && hills.height(p.x, p.z) < 1.5) continue;
       const at = [-4, 0, 4].flatMap((a) => [-3, 3].map((b) => ground.height(p.x + p.tx * a - p.tz * b, p.z + p.tz * a + p.tx * b))), uneven = Math.max(...at) - Math.min(...at); if (uneven < least) { least = uneven; best = { s, side, x: p.x, z: p.z }; }
     }
     if (best) { cabins.push(best); all.push({ kind: 'cabin', s: best.s, side: best.side, r: CABIN.deep, high: 4, along: CABIN.half - CABIN.deep }); }
