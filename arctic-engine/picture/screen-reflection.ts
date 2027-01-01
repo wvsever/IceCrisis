@@ -44,7 +44,8 @@ export function screenReflection(
   validateScreenReflection(settings);
   const { distance, bias, thickness, steps } = settings;
   const stride = (distance - bias) / steps;
-  const result = vec4(0).toVar(), previous = float(bias).toVar(), armed = float(0).toVar();
+  const result = vec4(0).toVar(), lo = float(bias).toVar(), hi = float(bias).toVar();
+  const armed = float(0).toVar(), bracketed = float(0).toVar();
   const project = (travel: Float) => {
     const p = origin.add(direction.mul(travel)).toVar();
     const clip = projection.mul(vec4(p, 1)).toVar(), ndc = clip.xyz.div(clip.w.max(1e-6)).toVar();
@@ -60,32 +61,40 @@ export function screenReflection(
       If(p.valid.not(), () => { Break(); });
       const d = readDepth(p.uv).toVar(), gap = d.sub(p.z).toVar();
       If(d.lessThanEqual(0), () => { armed.assign(0); }).ElseIf(gap.greaterThan(0), () => {
-        previous.assign(t); armed.assign(1);
+        lo.assign(t); armed.assign(1);
       }).Else(() => {
         If(armed.greaterThan(0), () => {
-          const lo = previous.toVar(), hi = t.toVar(), okay = float(1).toVar();
-          for (let k = 0; k < 4; k++) {
-            const mid = lo.add(hi).mul(0.5).toVar(), q = project(mid);
-            If(q.valid, () => {
-              const depth = readDepth(q.uv).toVar();
-              If(depth.lessThanEqual(0), () => { okay.assign(0); }).ElseIf(depth.greaterThan(q.z), () => { lo.assign(mid); }).Else(() => { hi.assign(mid); });
-            }).Else(() => { okay.assign(0); });
-          }
-          const q = project(hi);
-          If(q.valid.and(okay.greaterThan(0)), () => {
-            const depth = readDepth(q.uv).toVar(), separation = q.z.sub(depth).toVar();
-            If(depth.greaterThan(0).and(separation.greaterThanEqual(0)).and(separation.lessThanEqual(thickness)), () => {
-              const edge = min(min(q.uv.x, q.uv.x.oneMinus()), min(q.uv.y, q.uv.y.oneMinus()));
-              const confidence = smoothstep(0, 0.05, edge)
-                .mul(smoothstep(distance * 0.75, distance, hi).oneMinus())
-                .mul(smoothstep(0.35, 0.8, roughness).oneMinus());
-              result.assign(vec4(q.uv, hi, confidence));
-            });
-          });
+          hi.assign(t);
+          bracketed.assign(1);
           // Do not look through the first opaque crossing for another hit.
           Break();
         });
         armed.assign(0);
+      });
+    });
+    // Keep refinement outside the coarse loop. A single bounded shader loop
+    // avoids duplicating the projection and depth-query graph four times.
+    If(bracketed.greaterThan(0), () => {
+      const okay = float(1).toVar();
+      Loop({ start: 0, end: 4, type: 'int', condition: '<' }, () => {
+        const mid = lo.add(hi).mul(0.5).toVar(), q = project(mid);
+        If(q.valid, () => {
+          const depth = readDepth(q.uv).toVar();
+          If(depth.lessThanEqual(0), () => { okay.assign(0); Break(); })
+            .ElseIf(depth.greaterThan(q.z), () => { lo.assign(mid); })
+            .Else(() => { hi.assign(mid); });
+        }).Else(() => { okay.assign(0); Break(); });
+      });
+      const q = project(hi);
+      If(q.valid.and(okay.greaterThan(0)), () => {
+        const depth = readDepth(q.uv).toVar(), separation = q.z.sub(depth).toVar();
+        If(depth.greaterThan(0).and(separation.greaterThanEqual(0)).and(separation.lessThanEqual(thickness)), () => {
+          const edge = min(min(q.uv.x, q.uv.x.oneMinus()), min(q.uv.y, q.uv.y.oneMinus()));
+          const confidence = smoothstep(0, 0.05, edge)
+            .mul(smoothstep(distance * 0.75, distance, hi).oneMinus())
+            .mul(smoothstep(0.35, 0.8, roughness).oneMinus());
+          result.assign(vec4(q.uv, hi, confidence));
+        });
       });
     });
   });
