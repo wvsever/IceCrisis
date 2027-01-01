@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-8b519762-4bdb-4af7-839a-4f90ad5d4c61",
+  "sessionId": "afr02-material-baseline-0102",
+  "operation": "landscape.capture",
+  "baseCommit": "01e98b0d3157df5b2ad52fc6856b3cc368484f9c",
+  "createdAt": "2027-01-01T23:13:00Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-006",
+    "camera": "office-front",
+    "lighting": "neutral-overcast",
+    "backend": "webgpu"
+  }
+}
