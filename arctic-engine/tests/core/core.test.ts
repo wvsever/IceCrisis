@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { turn } from '../../core/angles.ts';
 import { between, digest, next, pick, randomOf } from '../../core/random.ts';
+import { distances } from '../../core/distance.ts';
 import { Steps } from '../../core/steps.ts';
 
 describe('chance', () => {
@@ -24,3 +25,10 @@ describe('steps', () => {
   });
 });
 describe('angles', () => { it('go the short way round', () => { expect(turn(1.5 * Math.PI)).toBeCloseTo(-0.5 * Math.PI); expect(turn(-7)).toBeCloseTo(2 * Math.PI - 7); expect(turn(0.3)).toBeCloseTo(0.3); }); });
+
+describe('distances on a grid', () => {
+  it('finds the nearest marked point of every other one', () => {
+    const W = 37, H = 29, r = randomOf(5), marks = Array.from({ length: 9 }, () => [Math.floor(between(r, 0, W)), Math.floor(between(r, 0, H))] as const), far = distances(W, H, (i, j) => marks.some(([a, b]) => a === i && b === j));
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const real = Math.min(...marks.map(([a, b]) => Math.hypot(a - i, b - j))); expect(far[j * W + i]!).toBeGreaterThanOrEqual(real - 1e-4); expect(far[j * W + i]!).toBeLessThan(real + 0.3); }
+  });
+});

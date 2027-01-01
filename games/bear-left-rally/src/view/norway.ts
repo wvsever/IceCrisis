@@ -85,7 +85,7 @@ function rack() {
   return mergeGeometries(parts)!;
 }
 /** The flag of Norway, in its own measures: 22 by 16. */
-function flag() {
+export function flag() {
   const c = document.createElement('canvas'); c.width = 352; c.height = 256; const x = c.getContext('2d')!, u = 16, fill = (colour: string, ...r: readonly [number, number, number, number][]) => { x.fillStyle = colour; for (const [a, b, w, h] of r) x.fillRect(a * u, b * u, w * u, h * u); };
   fill('#ba0c2f', [0, 0, 22, 16]); fill('#ffffff', [6, 0, 4, 16], [0, 6, 22, 4]); fill('#00205b', [7, 0, 2, 16], [0, 7, 22, 2]); const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return new MeshStandardMaterial({ map: t, roughness: 0.8, side: DoubleSide });
 }

@@ -12,6 +12,7 @@ export interface SnowLand {
   /** Metres between two points of the tracks far away. Larger land needs more, or the picture gets too large for the graphics card. */ readonly farPoint?: number;
   /** The height of something flat and hard, such as paving, where a place lies within the snow banks. Snow that thins out on it then breaks up into patches and crumbs and lets it show between them. */ readonly paved?: number;
   /** How uneven the snow lies near by, in metres. Where it ends thinly on something flat, its edge then frays instead of following the points of the mesh. 0 when nothing is said. */ readonly frayed?: number;
+  /** The sea around the land is open water, with its surface at 0, so there is no frozen sea; the game draws the water. So many metres above it the waves keep the rock bare of snow. */ readonly washed?: number;
 }
 /** Towards the sun, one long: where it stands for what is worked out once, and where it is in this picture. */
 export interface SnowSun { readonly still: { readonly x: number; readonly y: number; readonly z: number }; readonly now: Node<'vec3'> }

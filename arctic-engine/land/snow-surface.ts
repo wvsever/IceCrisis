@@ -64,7 +64,7 @@ export const onLay = (p: Vec2, { area, cell }: SnowLand['ground']) => p.sub(vec2
 export const risen = (t: Vec4) => t.y.mul(smoothstep(0.03, 0.22, t.x).oneMinus()).sub(t.x).mul(DEEPEST) as unknown as Float;
 
 /** `shape`: the normal of the ground without its finest relief. `thick`: metres of snow on something hard, below zero where the wind has left none. */
-export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
+export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
   const { area: LAND } = ground, FAR_POINT = tracks.farPoint;
   const m = new SnowSurface({ metalness: 0 }); m.name = name;
   const size = vec2(lay.width, lay.height), map = clouds(), wide = vec2(LAND.w, LAND.h), sunny = vec2(SUN.x, SUN.z).div(Math.hypot(SUN.x, SUN.z)), climbs = SUN.y / Math.hypot(SUN.x, SUN.z);
@@ -95,7 +95,7 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
     }
 
     // ---- What lies where ----
-    const low = smoothstep(0.55, 0.1, world.y).mul(smoothstep(6, 26, beyond)).toVar(), old = smoothstep(0.55, 0.66, big.z.add(dunes.z.sub(0.5).mul(0.25))).mul(low).toVar(), icy = max(facts.x.mul(inside), old).toVar();
+    const low = washed !== undefined ? float(0).toVar() : smoothstep(0.55, 0.1, world.y).mul(smoothstep(6, 26, beyond)).toVar(), old = smoothstep(0.55, 0.66, big.z.add(dunes.z.sub(0.5).mul(0.25))).mul(low).toVar(), icy = max(facts.x.mul(inside), old).toVar();
     // Wind has blown snow over the ice: a rim all around, long tongues, and what the trail groomer pushed aside.
     const blown = dunes.z.mul(0.6).add(ripples.z.mul(0.22)).add(lumps.z.mul(0.1)).add(crumbs.z.mul(0.05)).add(fine.z.mul(0.03)).add(icy.oneMinus().mul(0.8)).add(smoothstep(LANE - 1.6, LANE + 1.4, off).mul(0.13)).sub(0.03).toVar(), snow = smoothstep(0.515, 0.59, blown).toVar(); snow.assign(mix(float(1), snow, smoothstep(0.02, 0.3, icy)));
     const edge = off.add(lumps.z.sub(0.5).mul(1.5)).add(crumbs.z.sub(0.5).mul(0.5)).toVar(), packed = smoothstep(LANE - 0.35, LANE + 0.35, edge).oneMinus().mul(smoothstep(-0.2, 1.2, beyond).oneMinus()).toVar(), wall = wallAt(beyond as unknown as Float).mul(facts.x.oneMinus()).mul(smoothstep(0.1, 0.9, span).mul(0.7).oneMinus()).mul(big.z.mul(1.5).add(0.25)).toVar();
@@ -186,6 +186,12 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
     });
 
     if (thick) { colour.assign(mix(mix(PAVING, SOAKED, wet), colour, held)); rough.assign(mix(mix(float(0.9), float(0.3), wet), rough.sub(cover.oneMinus().mul(0.35)), held)); tilt.mulAssign(held); spark.mulAssign(held); snow.mulAssign(held); glow.mulAssign(held); }
+    if (washed !== undefined) {
+      // The waves keep a band at the shore bare: dark wet rock, brown with weed at its foot, and snow that ends unevenly above it.
+      const up = world.y.add(big.z.sub(0.5).mul(1.6)).add(lumps.z.sub(0.5).mul(1.1)).add(crumbs.z.sub(0.5).mul(0.5)).toVar(), bare = smoothstep(washed * 0.8, washed * 1.15, up).oneMinus().mul(smoothstep(-1, 1.5, beyond)).toVar(), soaked = smoothstep(washed * 0.25, washed * 0.9, up).oneMinus().toVar();
+      const grain = crumbs.z.mul(0.6).add(fine.z.mul(0.5)).add(0.45).toVar(), rock = mix(vec3(0.2, 0.19, 0.18), vec3(0.1, 0.092, 0.085), lumps.z).mul(grain).toVar(); rock.assign(mix(rock, vec3(0.032, 0.026, 0.014).mul(grain.add(0.3)), smoothstep(0.1, 0.75, world.y.add(ripples.z.sub(0.5))).oneMinus().mul(0.85)));
+      colour.assign(mix(colour, rock.mul(mix(float(1), float(0.5), soaked)), bare)); rough.assign(mix(rough, mix(float(0.85), float(0.32), soaked), bare)); tilt.assign(mix(tilt, slope(lumps).mul(0.32).add(slope(crumbs).mul(0.3)).add(slope(fine).mul(0.14)), bare)); spark.mulAssign(bare.oneMinus()); snow.mulAssign(bare.oneMinus()); glow.mulAssign(bare.oneMinus());
+    }
     ROUGH.assign(rough); SPARK.assign(spark); SNOWY.assign(snow); GLOW.assign(glow);
     NORMAL.assign(normalize(cameraViewMatrix.mul(vec4(normalize(N.sub(vec3(tilt.x, 0, tilt.y))), 0)).xyz));
     return vec4(colour, 1);

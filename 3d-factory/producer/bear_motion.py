@@ -1,4 +1,4 @@
-"""The ten clips of the young polar bear, posed from a few body parameters and placed paws."""
+"""The clips of the young polar bear, posed from a few body parameters and placed paws."""
 import numpy as np
 
 from bear_rig import LID_CLOSED, LIDLOW_CLOSED
@@ -165,8 +165,10 @@ GATHER = pose(y=.005, z=-.015, pitch=.10, pelvis=-.20, chest=.10, neck=.26, head
 # A cub sits on its rump between its hind paws, its fore paws straight under its shoulders.
 SIT = pose(y=-.150, z=.012, pitch=-.60, pelvis=-.34, chest=.16, neck=.36, head=.12, tail=.5, knee=1.1, belly=.012,
            FL=(.006, 0, 0, .010), FR=(-.010, 0, 0, .010), HL=(.085, 0, 0, .062, .30), HR=(.070, 0, 0, .066, .34))
-# Metres that a cub of size 1 covers in one cycle; the games move it by these (STRIDES in arctic-engine/creatures/bear.ts).
+# Metres that a cub of size 1 covers in one cycle. The games measure it in the clips (arctic-engine/creatures/gait.ts).
 YOUNG_WALK, YOUNG_RUN = .30, .95
+# The same for the adult at full speed, and how much slower the clip plays than the bear gallops in the games: the paws are down so briefly that it needs more poses.
+GALLOP, SLOWED = 1.62, 3
 
 
 def swim_forepaw(phase):
@@ -198,17 +200,17 @@ def clips(bones, young=False):
     tau = 2 * np.pi
     air, stand = pose(AIR), pose(STAND)
 
-    def finish(params, loop=False):
+    def finish(params, loop=False, slowed=1):
         """Solves every frame twice: the second time belly and thighs lag behind the movement of the first."""
         first = [solve(bones, s) for s in params]
         soft = {}
         for name, most, hertz in (("belly", .012, 2.6), ("ham.L", .005, 3.4), ("ham.R", .005, 3.4)):
-            soft[name] = spring(np.array([p.pos[name] for p in first]), hertz, .35, most, FPS, loop)
+            soft[name] = spring(np.array([p.pos[name] for p in first]), hertz, .35, most, FPS * slowed, loop)
         return [solve(bones, s, {n: v[i] for n, v in soft.items()}) for i, s in enumerate(params)]
 
-    def cycle(frames, fn):
+    def cycle(frames, fn, slowed=1):
         """Looping clips repeat their first pose on the last frame."""
-        return finish([pose(**fn(i / (frames - 1))) for i in range(frames - 1)] + [pose(**fn(0))], True)
+        return finish([pose(**fn(i / (frames - 1))) for i in range(frames - 1)] + [pose(**fn(0))], True, slowed)
 
     def breathing(last, count):
         """In faster than out, with a short rest between breaths."""
@@ -272,6 +274,22 @@ def clips(bones, young=False):
                     neck=.36 + .10 * np.cos(tau * (t - .30)) - .10 * gather, head=-.29 - .085 * np.cos(tau * (t - .36)) - .03 * gather,
                     turn=.03 * np.cos(tau * (t - .5)), jaw=.020 + .018 * np.cos(tau * (t - .1)), earL=-.35 + .09 * np.cos(tau * (t - .15)),
                     earR=-.35 + .09 * np.cos(tau * (t - .2)), tail=-.15 + .25 * np.cos(tau * (t - .08)), **limbs)
+
+    def gallop(t):
+        """Full speed. The paws reach no farther than in the lope, but push harder: they are down for a shorter part of the cycle,
+        and after the fore pair the bear flies for a quarter of it with its legs gathered."""
+        fore = dict(duty=.27, stride=GALLOP * .27, lift=.120, peel=1.0, fold=1.05, out=.018, toe=-.10, center=-.040, base=-.030)
+        hind = {**fore, "lift": .090, "peel": .95, "fold": .50, "out": .015, "toe": .05, "center": .022, "base": .022}
+        limbs = {k: step(t + o, **(fore if k[0] == "F" else hind)) for k, o in (("HL", 0), ("HR", .91), ("FL", .62), ("FR", .53))}
+        gather, rock = np.cos(tau * (t - .90)), np.cos(tau * (t - .15))
+        return dict(y=-.050 + .022 * np.cos(tau * (t - .87)) + .008 * np.cos(2 * tau * (t - .13)), z=.014 * np.cos(tau * (t - .8)),
+                    pitch=-.01 - .080 * rock, roll=.018 * np.cos(tau * (t - .05)),
+                    pelvis=-.08 - .25 * gather + .03 * np.cos(2 * tau * (t - .95)), hips=-.05 * np.cos(tau * (t - .95)),
+                    hiproll=.03 * np.cos(tau * (t - .08)), chest=.05 + .205 * gather, ribs=.05 * np.cos(tau * (t - .38)), ribroll=.03 * np.cos(tau * (t - .60)),
+                    shrugL=.014 * np.cos(tau * (t - .51)), shrugR=.014 * np.cos(tau * (t - .60)),
+                    neck=.34 + .11 * np.cos(tau * (t - .22)) - .09 * gather, head=-.28 - .095 * np.cos(tau * (t - .28)) - .03 * gather,
+                    turn=.03 * np.cos(tau * (t - .42)), jaw=.030 + .022 * np.cos(tau * t), earL=-.42 + .09 * np.cos(tau * (t - .07)),
+                    earR=-.42 + .09 * np.cos(tau * (t - .12)), tail=-.20 + .25 * np.cos(tau * (t - .98)), **limbs)
 
     def idle_young():
         """It sits down, looks about, tilts its head at something, calls with its nose up, and stands up again."""
@@ -452,5 +470,5 @@ def clips(bones, young=False):
             p.update({k: v[i] for k, v in feet.items()}, floor=-path[i][1], z=ahead - path[i][0] - middle[2], y=above - path[i][1] - middle[1])
         return finish([start, *s[1:-1], stand])
 
-    return {"idle": idle_young() if young else idle(), "walk": cycle(27, walk_young if young else walk), "run": cycle(14, bound if young else lope), "crouch": finish(crouch), "launch": finish(launch),
+    return {"idle": idle_young() if young else idle(), "walk": cycle(27, walk_young if young else walk), "run": cycle(14, bound if young else lope), **({} if young else {"gallop": cycle(31, gallop, SLOWED)}), "crouch": finish(crouch), "launch": finish(launch),
             "airborne": finish(airborne), "catch": finish(catch), "land": finish(land), "swim": cycle(33, swim), "climb": climb()}

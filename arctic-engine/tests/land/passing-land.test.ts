@@ -16,6 +16,11 @@ describe('land close by', () => {
     expect(lots.map((l) => l.block)).toEqual([...lots.map((l) => l.block)].sort((a, b) => a - b)); expect(new Set(lots.map((l) => l.block)).size).toBe(4);
     const again = squares(g, new Matrix4(), 50); expect(g.index).toBe(index); expect(again.map((l) => l.start)).toEqual(lots.map((l) => l.start));
   });
+  it('has one square of each kind in the first picture, however far, and not in the next', () => {
+    const root = new Group(), wide = new Mesh(flat(400, 20), rock()), own = wide.material; root.add(wide); const near = new NearLand(landIn(root), new MeshBasicMaterial(), { reach: 60, square: 100 }), far = new Vector3(5000, 2, 0);
+    const shown = () => { let n = 0; root.traverse((o) => { if (o instanceof Mesh && o.material === own && o.visible) n++; }); return n; };
+    expect(near.look(far)).toBe(0); expect(shown()).toBe(1); near.look(far); expect(shown()).toBe(0);
+  });
   it('is drawn in full around the eye, and wears the picture everywhere', () => {
     const root = new Group(), wide = new Mesh(flat(400, 20), rock()), small = new Mesh(flat(20, 1), rock()), house = new Mesh(flat(400, 2), Object.assign(new MeshBasicMaterial(), { name: 'af-structure' })), stones = new InstancedMesh(flat(2, 1), rock(), 3), own = wide.material, worn = new MeshBasicMaterial();
     [0, 50, 180].forEach((x, n) => stones.setMatrixAt(n, new Matrix4().makeTranslation(x, 0, 0))); root.add(wide, small, house, stones);
