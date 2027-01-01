@@ -23,9 +23,9 @@ export function trainsAt(sea: Sea, time: Float) {
 const SPOKES = 288, FIRST = 1.5, LAST = 1250, STEP = (Math.PI * 2) / SPOKES;
 /** Metres between the points of the disc, at this distance from its middle. */
 export const cellAt = (r: Float) => r.mul(STEP) as Float;
-/** The sea as a disc around the camera: squares of a few centimetres in front of it, that grow with the distance. It lies flat in x and y, like the other water. */
-export function disc() {
-  const rings = Math.ceil(Math.log(LAST / FIRST) / Math.log(1 + STEP)), at = new Float32Array((rings * SPOKES + 1) * 3), normal = new Float32Array(at.length), index: number[] = [];
+/** The sea as a disc around the camera: squares of a few centimetres in front of it, that grow with the distance. It lies flat in x and y, like the other water. `reach`: metres to its rim; who looks from high up sees farther. */
+export function disc(reach = LAST) {
+  const rings = Math.ceil(Math.log(reach / FIRST) / Math.log(1 + STEP)), at = new Float32Array((rings * SPOKES + 1) * 3), normal = new Float32Array(at.length), index: number[] = [];
   for (let j = 0, n = 3; j < rings; j++) for (let i = 0; i < SPOKES; i++, n += 3) { const r = FIRST * (1 + STEP) ** j, a = i * STEP; at[n] = Math.cos(a) * r; at[n + 1] = Math.sin(a) * r; }
   for (let n = 2; n < normal.length; n += 3) normal[n] = 1;
   for (let i = 0; i < SPOKES; i++) index.push(0, 1 + i, 1 + ((i + 1) % SPOKES));

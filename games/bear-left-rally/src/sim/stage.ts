@@ -31,6 +31,7 @@ export interface Stage {
   /** Metres along the road: where the clock starts, where a time is taken on the way, and where it stops. */ readonly start: number; readonly splits: readonly number[]; readonly finish: number;
   /** The slowest times for gold, silver and bronze, in ticks of the rules. */ readonly medals: readonly [number, number, number];
   /** Share of bare ice at a place. */ ice(x: number, z: number): number;
+  /** Open water lies around the land, with its surface at 0. */ readonly sea: boolean;
   /** What stands beside the road. */ readonly solid: Solid;
   /** Metres from the road from which a car is put back: LOST, and OFF beside a bridge, so nobody gets under one. */ lost(s: number): number;
   /** What a wheel stands on. */ surface(x: number, z: number): Surface;
@@ -48,6 +49,7 @@ function make(id: CourseId): Stage {
   // Nothing lies on the asphalt of the real road.
   const level = (s: number) => { if (real) return climbed(s); let y = SHEET + 0.5; for (const [part, half, high] of course.rises) { const d = Math.abs(s - part * length) / half; if (d < 1) y += high * (1 - smooth(0, 1, d)); } return y + (rolling(s * 0.06, 3, 21) - 0.5) * 0.24 + climbed(s); };
   const ice = (x: number, z: number) => {
+    if (hills?.ocean) return 0;
     const { s, far } = road.locate(x, z);
     if (far < EDGE + 1) return swept(s) * (0.35 + 0.65 * smooth(0.28, 0.5, rolling(x * 0.13, z * 0.05, 31))) * (1 - smooth(LANE - 0.2, LANE + 1, far));
     // Clear ice between the drifts, farther out, and never on a shore.
@@ -57,7 +59,7 @@ function make(id: CourseId): Stage {
     const { s, side, far } = road.locate(x, z), way = side < 0 ? -1 : 1, along = x * WIND.x + z * WIND.z, across = z * WIND.x - x * WIND.z;
     // The land: drifts that lie along the wind, and ridges where the ice was pressed together under the snow.
     const ridge = 1 - Math.abs(rolling(across * 0.011 + 7, along * 0.006, 41) * 2 - 1), open = smooth(EDGE + 3, EDGE + 30, far), ship = hills ? 1 : smooth(SHIP.clear - 12, SHIP.clear + 20, Math.hypot(x - SHIP.x, (z - SHIP.z))), rim = smooth(4, 46, Math.min(x - land.x, land.x + land.w - x, z - land.z, land.z + land.h - z));
-    const high = hills?.height(x, z) ?? 0, wild = (real ? SHEET * Math.exp(-high / 0.6) : SHEET) + calm * ((rolling(across * 0.045, along * 0.016, 42) * 1.5 + rolling(across * 0.16, along * 0.05, 43) * 0.45) * (0.45 + 0.55 * open) + smooth(0.8, 0.97, ridge) * course.ridges * open * rolling(x * 0.07, z * 0.07, 44)) * (0.2 + 0.8 * ship) * rim + high;
+    const high = hills?.height(x, z) ?? 0, wild = (real ? 0 : SHEET) + calm * ((rolling(across * 0.045, along * 0.016, 42) * 1.5 + rolling(across * 0.16, along * 0.05, 43) * 0.45) * (0.45 + 0.55 * open) + smooth(0.8, 0.97, ridge) * course.ridges * open * rolling(x * 0.07, z * 0.07, 44)) * (0.2 + 0.8 * ship) * rim + high - (hills?.ocean?.(x, z) ?? 0);
     if (far > EDGE + 26) return wild;
     // Bends lean inwards a little. The sides are loose, and the plough has thrown up a wall.
     const over = onBridge(s), turned = road.bend(s) * (1 - smooth(-20, -4, over)), own = level(s) - Math.max(-0.05, Math.min(0.05, turned * 1.6)) * Math.max(-7, Math.min(7, side)), rough = (rolling(x * 0.45, z * 0.45, 45) - 0.5) * (real ? 0.15 * smooth(TAR, TAR + 1, far) : 0.03 + 0.12 * smooth(LANE - 0.6, LANE + 1, far));
@@ -75,7 +77,7 @@ function make(id: CourseId): Stage {
   const start = 20, finish = length - 70, clock = finish - start;
   // The notes read the smooth height, or every lump would be a crest.
   const notes = notesOf(road, { height: level, speed: 27 }), splits = [start + clock / 3, start + (clock * 2) / 3], places = { road, ground, notes, edge: EDGE, every: course.heaps, stones: !!hills && !hills.lake, start, splits, finish, bridges, rail: RAIL };
-  return { id, land, hills, name: course.name, about: course.about, credit: real?.credit ?? '', medals: [course.medals[0] * 60, course.medals[1] * 60, course.medals[2] * 60], road, ground, bed, bridges, level, paved: !!real, lost: (s) => (onBridge(s) > 0 ? OFF : LOST), notes, start, splits, finish, ice, surface, solid: solidOf(places, hills && ((near) => sceneryOf(places, land, hills, near))) };
+  return { id, land, hills, name: course.name, about: course.about, credit: real?.credit ?? '', medals: [course.medals[0] * 60, course.medals[1] * 60, course.medals[2] * 60], road, ground, bed, bridges, level, paved: !!real, sea: !!hills?.ocean, lost: (s) => (onBridge(s) > 0 ? OFF : LOST), notes, start, splits, finish, ice, surface, solid: solidOf(places, hills && ((near) => sceneryOf(places, land, hills, near))) };
 }
 const made = new Map<CourseId, Stage>();
 /** Each is made once, when somebody first asks for it. */

@@ -29,7 +29,7 @@ export class SnowGround {
     // A track lies a little lower than this mesh, and must not lie in its shadow.
     far.castShadowPositionNode = own.sub(vec3(0, 0.14, 0));
     for (const g of landShapes(snow)) { const m = new Mesh(g, far); m.receiveShadow = m.castShadow = true; m.matrixAutoUpdate = false; this.solid.add(m); }
-    const sea = new Mesh(seaShape(snow, land.sea), far); sea.receiveShadow = true; sea.renderOrder = 4; this.root.add(this.solid, sea);
+    this.root.add(this.solid); if (land.washed === undefined) { const sea = new Mesh(seaShape(snow, land.sea), far); sea.receiveShadow = true; sea.renderOrder = 4; this.root.add(sea); }
 
     // ---- The fine ground ----
     const { width, height } = lay, point = (i: Float, j: Float) => textureLoad(lay.heights, ivec2(int(i), int(j))).x;

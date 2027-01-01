@@ -34,13 +34,14 @@ Reproduce red timber rorbuer with believable foundation heights and roofs, pier 
 
 ### 02 — Atlantic Ocean Road
 
-First version, 1 January 2027: the stage Atlantic Road, 3.2 km on measured ground, with `AF-LANDSCAPE-007` of the Arctic Factory. Not there yet: open water, side wind and spray.
+First version, 1 January 2027: the stage Atlantic Road, 3.2 km on measured ground, with `AF-LANDSCAPE-007` of the Arctic Factory. The sea has been open since the same day, in both builds: swell that breaks on the rocks with spray, calmer water behind the islands, and ferries. Not there yet: side wind.
 
 Compared by eye on 1 January 2027 with the ten photographs on the [route page](https://www.nasjonaleturistveger.no/en/routes/atlanterhavsvegen/) of the Norwegian Scenic Routes (looked at only, none kept; the two Wikimedia pictures below could not be fetched). Place, outline and height of the islands are measured, and the layout agrees. Since then, after the winter photograph:
 
 - Snow covers the islands almost whole, with a band of dark rock at the water.
 - The rock is smooth, with long cracks. Before, it was rough and lumpy.
 - Broken stone lies on the high banks of the road. Where they are and how steep comes from the height data; each stone is invented.
+- The ferries follow two pictures that the owner sent on 1 January 2027 (not kept): a hull that is the same at both ends, open car decks, a sloping house with the wheelhouse on it, and a mast at each end. They are navy and white, as the owner asked, and carry no company's name or mark. The height of the waves, the depth of the sea and the way of the ferries are invented; no ferry crosses there in reality.
 
 Still missing:
 
@@ -96,6 +97,17 @@ Reconstruct the road cut, compacted snow banks, irregular plough faces, meltwate
 - BLR-NO-G06 [Official Geiranger–Trollstigen gallery](https://www.nasjonaleturistveger.no/en/routes/geiranger--trollstigen) — Ørnesvingen, Flydalsjuvet and route context.
 
 Use Ørnevegen's authentic road geometry, fjord vista and visible settlement as the finish sequence. Put the finish gate on a credible road section, not in the protected viewpoint or water. The composite is fictional, not a claim that the Trollstigen and Geiranger sectors are adjacent.
+
+### Wanted as well — a tunnel with a roundabout inside it (Hardanger)
+
+The owner sent two pictures on 1 January 2027, called "the roundabout in the Vallavik tunnel" and "Kinsarvik tunnel", to look at only; neither is kept here. The roundabout lies **inside the mountain**: one drives in through a tunnel, around it, and out through another tunnel. Not built yet. What makes it known at once:
+
+- A wide, low cavern of sprayed rock, lit deep blue from all sides, with arches where the tunnels run into it.
+- In the middle a thick pillar of rock that widens into the roof like a tree, lit warm white from its foot, with a low wall around it.
+- A ring of white lamps that hangs from the roof around the pillar, and a row of lamps along the roof of each tunnel.
+- Dark asphalt with a double yellow line, white edges, cross lines before the junction and a row of white triangles where one gives way; raised kerbs, a yellow sign over the road with the directions, a blue arrow at the island.
+
+Before building: where the tunnels run, how wide they are and how large the cavern is from open data, and whether it becomes a stage of its own or a part of the Grand Stage. The rules need a road with a roof, walls that hold the car, and no snow.
 
 ## Data acquisition and rights
 

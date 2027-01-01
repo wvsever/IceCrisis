@@ -17,8 +17,8 @@ export class Spray implements Releasable {
   open: (x: number, z: number) => number = () => 1;
   constructor(world: SprayWorld) { this.world = world; }
 
-  /** Goes to a place with these shadows and waves, once there is something to draw with. */
-  under(renderer: WebGPURenderer, compute: boolean, shadows: Shadows, sea?: Sea) {
+  /** Goes to a place with these shadows and waves, once there is something to draw with. Without shadows all of it is in the sun; that is chosen the first time. */
+  under(renderer: WebGPURenderer, compute: boolean, shadows: Shadows | null, sea?: Sea) {
     if (compute) { if (!this.drops) { this.drops = new Drops(renderer, shadows, this.world); this.root.add(...this.drops.meshes); } this.drops.under(shadows, sea); }
     else if (!this.few) { this.few = new Few(this.world); this.root.add(this.few.points); }
   }
