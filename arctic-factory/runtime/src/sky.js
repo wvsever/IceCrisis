@@ -3,6 +3,8 @@ import { Color, PMREMGenerator, Scene, Vector3 } from 'three/webgpu';
 import { Fn, cameraPosition, exp, float, max, mix, normalWorldGeometry, normalize, output, positionWorld, pow, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { HAZE_SUNWARD, HORIZON_DECAY, exposureFromEv100, skyIlluminance, sunDirection } from './lighting.js';
 
+import { reflectedGroundRadiance } from './ground-light.js';
+
 export function createAtmosphere(noiseTexture) {
   const u = {
     sun: uniform(new Vector3(0, 1, 0)), sunLight: uniform(new Color()),
@@ -83,8 +85,8 @@ export function createAtmosphere(noiseTexture) {
       const sky = skyIlluminance(p);
       set(u.ambient, sky);
       const total = sky.map((s, i) => s + p.sun.color[i] * lux * Math.max(0, dir[1]));
-      // Mean surrounding albedo 0.22: mostly dark water, partly snow.
-      set(u.ground, total.map(t => t * 0.22 / Math.PI));
+      // Lambertian first-bounce approximation of the scene's surrounding ground.
+      set(u.ground, reflectedGroundRadiance(total, p.sky.groundAlbedo));
       return { exposure: e, direction: dir, sunLux: lux, skyHorizontalLux: sky, horizontalLux: total };
     },
     /** Rebuilds the prefiltered environment from the current sky. */
