@@ -13,6 +13,7 @@ import { cook } from './nature-cook';
 import { Live } from './nature-live';
 import { Mirrors } from './nature-mirror';
 import { chance } from './nature-relief';
+import { blocked, blocks, DEEP, SHORE } from './nature-blocks';
 import { ALONG, behind, dives, stretches } from './nature-front';
 import { FarFjord, type Fjord } from './nature-fjord';
 import { Horizon } from './nature-horizon';
@@ -79,8 +80,8 @@ export class Nature {
     if (first) {
       // Around the shore stands the broken front; what it hides is left out.
       const wall = (p: V3) => (behind(p) ? 'hidden' : `${Math.floor(p[0] / 28)},${Math.floor(p[2] / 28)}`), coast = ([x, , z]: V3) => (z < -11 && z > -18 && x > ALONG[0] && x < ALONG[1] ? 'hidden' : `${Math.floor(x / 28)}`), ground = (g: ReturnType<typeof surface>) => laid(g.filter((q) => q.name !== 'hidden'));
-      ground(stretches(stage.models.front)); ground(surface(level.mass, {
-        part: wall, x: [-40, 60], y: [-6, 17], z: [-30, 84], fine: 0.34, calm: [6.4, 36], feet, eaves, lips, groove: (p) => flutes(p) + dives(p), drowned: inWater,
+      ground(stretches(stage.models.front)); ground([blocks(SHORE)]); ground(surface(level.mass, {
+        part: wall, x: [-40, 60], y: [-6, 17], z: [-30, 84], fine: 0.34, calm: [6.4, 36], feet, eaves, lips, back: (p) => (blocked(p) ? DEEP : 0), groove: (p) => flutes(p) + dives(p), drowned: inWater,
         // The upper walls of the crater break away.
         deep: ([, y, z]) => (z > 36.5 && y > 4 ? 2.6 : 0),
       }));
