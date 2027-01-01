@@ -53,7 +53,8 @@ def check_layout(layout: Any) -> None:
         distances = policy["minSwitchDistancesMetres"]
         if any(a >= b for a, b in zip(distances, distances[1:])):
             raise ContractError(f"$.lodPolicies {policy['id']}: minSwitchDistancesMetres must increase strictly")
-    for user in [*layout["tileSets"], *([floes] if floes else []), *([{"assetId": "structures", **structures}] if structures else [])]:
+    for user in [*layout["tileSets"], *([floes] if floes else []), *([{"assetId": "structures", **structures}] if structures else []),
+                 *(item for item in (structures["placements"] if structures else []) if "lodPolicy" in item)]:
         if user["lodPolicy"] not in policies:
             raise ContractError(f"$: {user['assetId']} uses the unknown LOD policy {user['lodPolicy']!a}")
 
