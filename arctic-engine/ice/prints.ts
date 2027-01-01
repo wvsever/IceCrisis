@@ -33,7 +33,7 @@ class Decals {
 /** Place: x, y, z and turn. Look: half width, half length, strength, kind. Edge: way out over the nearest edge of the ice, and how far it is. */
 function decalMaterial(sun: Vector3, dull: F): MeshBasicNodeMaterial {
   // Mixed in with the solid things: after the ice and before the bears.
-  const m = new MeshBasicNodeMaterial({ depthWrite: false, blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor }), place = attribute('place', 'vec4') as unknown as V4, look = attribute('look', 'vec4') as unknown as V4, edge = attribute('edge', 'vec4') as unknown as V4, paw = pawTexture();
+  const m = new MeshBasicNodeMaterial({ name: 'footprints', depthWrite: false, blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor }), place = attribute('place', 'vec4') as unknown as V4, look = attribute('look', 'vec4') as unknown as V4, edge = attribute('edge', 'vec4') as unknown as V4, paw = pawTexture();
   const s = place.w.sin(), c = place.w.cos(), q = positionGeometry.xz.mul(look.xy), off = vec2(q.x.mul(c).add(q.y.mul(s)), q.y.mul(c).sub(q.x.mul(s)));
   // Pulled a little towards the eye in depth only, as the drifts of the snow are not flat.
   m.vertexNode = Fn(() => {

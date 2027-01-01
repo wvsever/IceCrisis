@@ -97,7 +97,7 @@ def atlas(size=512):
         gum=(.34, [(0, (.56, .35, .31)), (.5, (.44, .27, .245)), (1, (.56, .35, .31))]),
         tooth=(.30, [(0, (.70, .60, .44)), (.35, (.86, .80, .68)), (1, (.93, .90, .82))]),
         tongue=(.46, [(0, (.60, .35, .32)), (.5, (.70, .43, .39)), (1, (.60, .35, .32))]),
-        lid=(.55, [(0, (.035, .030, .032)), (.22, (.060, .052, .052)), (.40, (.080, .068, .064)), (.60, (.24, .205, .18)), (1, (.52, .475, .41))]),
+        lid=(.55, [(0, (.035, .030, .032)), (.22, (.060, .052, .052)), (.45, (.078, .067, .064)), (.66, (.125, .108, .100)), (1, (.34, .305, .27))]),
         lip=(.42, [(0, (.075, .062, .064)), (.5, (.050, .042, .044)), (1, (.075, .062, .064))]))
     for name, (r, stops) in looks.items():
         m = cell == PATCHES.index(name)
@@ -129,11 +129,11 @@ def eye_texture(size=256):
     # Fine, irregular radial fibres over a restrained dark-brown base.
     # This is original procedural albedo, not a reconstruction of an animal's iris.
     fibres = fbm(np.stack([np.cos(a) * 32, np.sin(a) * 32, r * .065], -1), 2, 67)
-    iris = np.array([.255, .145, .080]) * (1 + .36 * rays + .18 * crypts
+    iris = np.array([.150, .086, .052]) * (1 + .36 * rays + .18 * crypts
                                           + .11 * fibres + .16 * collarette)[..., None]
     color = mix(iris, (.008, .006, .005), smoothstep(16, 13, r))
     color = mix(color, (.019, .012, .009), smoothstep(33, 39, r))
-    sclera = np.array([.21, .155, .125]) * (1 + .20 * fbm(np.stack([x * 14, y * 14, x * 0], -1), 3, 9))[..., None]
+    sclera = np.array([.085, .062, .054]) * (1 + .20 * fbm(np.stack([x * 14, y * 14, x * 0], -1), 3, 9))[..., None]
     color = mix(color, sclera, smoothstep(43, 53, r))
     # Lighting must provide the catchlight. The pupil stays dark when a light
     # moves; no highlight is locked to the texture or mirrored between eyes.

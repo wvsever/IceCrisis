@@ -7,6 +7,38 @@ import { chooseLevel, distanceToBox, summarizeLods } from './lod.js';
 import { createNoiseTexture } from './noise.js';
 import { SIMPLE_STRUCTURE, STRUCTURE_MATERIAL } from './structure.js';
 
+/** Validate caller-owned lighting before allocating a package. No automatic exposure
+ * calculation: the host scene owns its light units and photographic finish. */
+export function structureLighting({ lampExposure = 0, castShadows = false } = {}) {
+  if (!Number.isFinite(lampExposure) || lampExposure < 0) throw new RangeError('lampExposure must be finite and nonnegative');
+  if (typeof castShadows !== 'boolean') throw new TypeError('castShadows must be boolean');
+  return { lampExposure, castShadows };
+}
+
+/** Apply only to the verified structure material, including instanced geometry.
+ * The shader already interprets the authored window intensity in cd/m².
+ */
+export function applyStructureLighting(root, materials, options, { boundedShadows = false } = {}) {
+  const { lampExposure, castShadows } = structureLighting(options);
+  const verified = new Set([STRUCTURE_MATERIAL, SIMPLE_STRUCTURE].map(name => materials.get(name)).filter(Boolean));
+  for (const material of verified) {
+    if (!material.userData.exposure) throw new Error('Structure material has no lamp exposure uniform');
+    material.userData.exposure.value = lampExposure;
+  }
+  let meshes = 0, instances = 0, shadowCasters = 0;
+  root.traverse(mesh => {
+    if (!mesh.isMesh || !verified.has(mesh.material)) return;
+    // When the host sets a distance, preserve the per-instance shadow grouping.
+    // An explicit false can still disable structure casters without affecting other objects.
+    if (!boundedShadows) mesh.castShadow = castShadows;
+    else if (options?.castShadows === false) mesh.castShadow = false;
+    meshes++;
+    instances += mesh.isInstancedMesh ? mesh.count : 1;
+    if (mesh.castShadow) shadowCasters++;
+  });
+  return { meshes, instances, shadowCasters, lampExposure };
+}
+
 const LARGEST = 80; // metres: anything wider is land, not an object
 function still(mesh, matrix, casts) { mesh.matrixAutoUpdate = false; mesh.matrix.copy(matrix); mesh.receiveShadow = true; mesh.castShadow = casts; return mesh; }
 /** What stands still far away: land and the ice of land. */
@@ -27,7 +59,8 @@ const FLOATING = /\/(floe|raft|brash|growler|iceberg)_/;
  * shade: with `follow`, the layer that only the camera of the shadows sees. Shadows then come from the second level of everything near, whatever the camera does.
  * Every byte is checked before use; anything missing, wrong or not DEV throws a PackageError.
  */
-export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]], scale = 1, anisotropy = 8, pieces = [], shadows = 0, far = false, simple = () => false, late = () => false, follow = 0, shade = null }) {
+export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]], scale = 1, anisotropy = 8, pieces = [], shadows, far = false, simple = () => false, late = () => false, follow = 0, shade = null, structures }) {
+  const policy = structureLighting(structures);
   const pkg = await loadScenePackage(base), offset = [-at[0], -at[1]];
   const owned = { textures: [], geometries: new Set(), materials: null }, root = new Group(), choices = [], uses = new Map(), left = [], apart = new Map(pieces.map(id => [id, null]));
   const distant = far && { fine: new Group(), coarse: new Group() }, moving = new Map(), seen = new Frustum(), eye = new Matrix4();
@@ -41,6 +74,10 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
     const noise = createNoiseTexture();
     owned.textures.push(noise);
     const parts = await readContent(pkg, owned, { noise, anisotropy, shadowPosition: positionWorld, offset });
+    // Resolve structure-specific casting before allocating the camera and shadow-only LOD meshes.
+    const verified = new Set([STRUCTURE_MATERIAL, SIMPLE_STRUCTURE].map(name => owned.materials.get(name)).filter(Boolean));
+    const castsFor = (material, bounded) => !verified.has(material) ? bounded
+      : structures?.castShadows === false ? false : shadows === undefined ? policy.castShadows : bounded;
     const move = new Matrix4().makeTranslation(offset[0], 0, offset[1]), box = new Box3(), part = new Box3(), matrix = new Matrix4();
     for (const instance of pkg.scene.instances) {
       const levels = parts.get(instance.node);
@@ -63,10 +100,10 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
       const cheap = simple(instance.node) && owned.materials.get(SIMPLE_STRUCTURE), look = source => (cheap && source.material.name === STRUCTURE_MATERIAL ? cheap : source.material);
       const { lod } = chooseLevel(instance.lodPolicy, [...levels].map(([n, l]) => ({ lod: n, geometricErrorMetres: l.error * matrix.getMaxScaleOnAxis() })), { distance, verticalFovDegrees: 58, viewportHeight: 1080 });
       choices.push({ node: instance.node, lod });
-      const casts = !kind && distance < shadows * scale && Math.max(box.max.x - box.min.x, box.max.z - box.min.z) < LARGEST;
+      const casts = !kind && distance < (shadows ?? 0) * scale && Math.max(box.max.x - box.min.x, box.max.z - box.min.z) < LARGEST;
       if (apart.has(instance.id)) {
         const piece = new Group(); piece.name = instance.id; matrix.decompose(piece.position, piece.quaternion, piece.scale);
-        for (const source of levels.get(lod).meshes) piece.add(still(new Mesh(source.geometry, look(source)), source.matrixWorld, casts));
+        for (const source of levels.get(lod).meshes) piece.add(still(new Mesh(source.geometry, look(source)), source.matrixWorld, castsFor(look(source), casts)));
         apart.set(instance.id, piece); root.add(piece); continue;
       }
       const at = instance.lodPolicy?.switchDistancesMetres;
@@ -78,7 +115,7 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
       for (const source of levels.get(lod).meshes) {
         source.material = look(source); if (late(instance.node)) source.userData.late = true;
         if (!uses.has(source)) uses.set(source, [[], []]);
-        uses.get(source)[+casts].push(new Matrix4().multiplyMatrices(matrix, source.matrixWorld));
+        uses.get(source)[+castsFor(source.material, casts)].push(new Matrix4().multiplyMatrices(matrix, source.matrixWorld));
       }
     }
     for (const [id, piece] of apart) if (!piece) throw new Error(`The scene has no instance ${id}`);
@@ -89,14 +126,18 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
       matrices.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.receiveShadow = true; mesh.castShadow = !!casts; mesh.renderOrder = order; root.add(mesh);
     });
     const sets = [...moving.values()].map(({ at, casts, levels, look, all }) => {
-      const sorted = [...levels].sort(([a], [b]) => a - b).slice(0, at.length + 1), apartShade = casts && shade !== null;
+      const sorted = [...levels].sort(([a], [b]) => a - b).slice(0, at.length + 1), apartShade = shade !== null && sorted.length > 1;
       if (apartShade) for (const source of sorted[1][1].meshes) {
-        const mesh = new InstancedMesh(source.geometry, look(source), all.length); mesh.castShadow = true; mesh.frustumCulled = false; mesh.layers.set(shade); all.forEach((o, i) => mesh.setMatrixAt(i, matrix.multiplyMatrices(o.matrix, source.matrixWorld))); root.add(mesh);
+        const material = look(source); if (!castsFor(material, casts)) continue;
+        const mesh = new InstancedMesh(source.geometry, material, all.length); mesh.castShadow = true; mesh.frustumCulled = false; mesh.layers.set(shade); all.forEach((o, i) => mesh.setMatrixAt(i, matrix.multiplyMatrices(o.matrix, source.matrixWorld))); root.add(mesh);
       }
-      return { at, all, whole: casts && !apartShade, drawn: sorted.map(([, { meshes }]) => meshes.map(source => {
-        const mesh = new InstancedMesh(source.geometry, look(source), all.length); mesh.receiveShadow = true; mesh.castShadow = casts && !apartShade; mesh.frustumCulled = false; mesh.count = 0; mesh.userData.own = source.matrixWorld; root.add(mesh); return mesh;
-      })) };
+      const drawn = sorted.map(([, { meshes }]) => meshes.map(source => {
+        const material = look(source), mesh = new InstancedMesh(source.geometry, material, all.length); mesh.receiveShadow = true; mesh.castShadow = !apartShade && castsFor(material, casts); mesh.frustumCulled = false; mesh.count = 0; mesh.userData.own = source.matrixWorld; root.add(mesh); return mesh;
+      }));
+      return { at, all, whole: drawn.some(meshes => meshes.some(mesh => mesh.castShadow)), drawn };
     });
+    // Cast eligibility is already resolved above; keep shadow-only layers separate.
+    const structureReport = applyStructureLighting(root, owned.materials, { ...policy, castShadows: structures?.castShadows }, { boundedShadows: true });
     /** Puts each object into the draw of its level. What the camera does not see is left out, unless it throws a shadow itself. */
     const choose = camera => {
       if (!sets.length) return; seen.setFromProjectionMatrix(eye.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
@@ -110,6 +151,6 @@ export async function openLand(base, { at, keep = () => true, eyes = [[0, 2, 0]]
         if (changed) drawn.forEach((meshes, level) => { for (const mesh of meshes) { let n = 0; for (const o of all) if (o.shown && o.level === level) mesh.setMatrixAt(n++, matrix.multiplyMatrices(o.matrix, mesh.userData.own)); mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = true; } });
       }
     };
-    return { root, pieces: apart, dispose, far: distant || null, look: choose, glow: much => { for (const name of [STRUCTURE_MATERIAL, SIMPLE_STRUCTURE]) { const e = owned.materials.get(name)?.userData.exposure; if (e) e.value = much; } }, receipt: { ...pkg.receipt, at, lods: summarizeLods(choices), leftOut: left.length } };
+    return { root, pieces: apart, dispose, far: distant || null, look: choose, glow: much => { for (const name of [STRUCTURE_MATERIAL, SIMPLE_STRUCTURE]) { const e = owned.materials.get(name)?.userData.exposure; if (e) e.value = much; } }, receipt: { ...pkg.receipt, at, lods: summarizeLods(choices), leftOut: left.length, structures: structureReport } };
   } catch (e) { dispose(); throw e; }
 }
