@@ -129,6 +129,13 @@
       "status": "producer"
     },
     {
+      "id": "AF-TERRAIN-003",
+      "category": "AF-01",
+      "target": "Surveyed skerries of the Atlantic road near Storseisundet",
+      "dependency": "Open height data of Kartverket",
+      "status": "producer"
+    },
+    {
       "id": "AF-MATERIAL-002",
       "category": "AF-11",
       "target": "Structure surfaces: painted wood, steel, concrete, roofing",
@@ -202,6 +209,13 @@
       "id": "AF-LANDSCAPE-006",
       "category": "AF-13",
       "target": "Head office and car park on a frozen fjord, for Charge Rage",
+      "dependency": "Exact accepted component revisions",
+      "status": "producer"
+    },
+    {
+      "id": "AF-LANDSCAPE-007",
+      "category": "AF-13",
+      "target": "The Atlantic road near Storseisundet, for Bear Left Rally",
       "dependency": "Exact accepted component revisions",
       "status": "producer"
     },

@@ -11,7 +11,7 @@ import numpy as np
 from af_contracts import canonical, paths
 from af_contracts.errors import ContractError
 
-from .compose import PLATFORMS, RIDGES, ROOT, SEAICE, SHIPS, STRUCTURES, TERRAIN, YARD, centreline
+from .compose import PLATFORMS, RIDGES, ROOT, SEAICE, SHIPS, STRUCTURES, TERRAIN, GROUNDS, centreline
 
 sys.path.insert(0, str(ROOT / "producer"))
 from af_producer.glb import read_glb  # noqa: E402
@@ -249,7 +249,7 @@ def _in_channel(item: dict[str, Any], table: list[list[float]], half: float) -> 
 def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) -> dict[str, Any]:
     """Raise ContractError listing every violation, or return the measured clearances."""
     surfaces, problems, report = scene_surfaces(scene, built), [], {"cameras": {}}
-    terrain = surfaces[next(asset_id for asset_id in (TERRAIN, YARD) if asset_id in surfaces)]
+    terrain = surfaces[next(asset_id for asset_id in (TERRAIN, *GROUNDS) if asset_id in surfaces)]
     for camera in scene["cameras"]:
         p = np.array(camera["position"], np.float64)
         ground = max(surface.top(p[0], p[2]) for surface in surfaces.values())

@@ -145,6 +145,7 @@
   },
   "AF-ROAD-001": {
     "bridge_storseisundet": {"family": "high_bridge", "title": "High bridge in a bend, after Storseisundet"},
+    "bridge_atlantic": {"family": "surveyed_bridge", "title": "Bridge of the Atlantic road on its surveyed line", "each": {"which": ["hulvagen_west", "hulvagen_east", "storseisundet", "east"]}},
     "bridge_sea": {"family": "beam_bridge", "title": "Low bridge on columns", "each": {"length": [44, 110]}},
     "bridge_stone_arch": {"family": "stone_bridge", "title": "Stone arch over a torrent, after the bridge at Stigfossen"},
     "causeway_low": {"family": "causeway", "title": "Causeway of blasted rock", "length": 30.0, "height": 4.0},

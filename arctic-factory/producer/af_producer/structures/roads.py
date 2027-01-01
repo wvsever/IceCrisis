@@ -1,12 +1,13 @@
 """Families for mountain and coast roads: bridges, causeways, guard walls, marker stones and the cutting a plough leaves in deep snow.
 
-Shapes follow roads in Norway that were looked at in photographs; no photograph is read or copied. Only the line of `high_bridge`
-is measured: sources/measured/storseisundet-deck.json. The road surface between two parts belongs to the game.
+Shapes follow roads in Norway that were looked at in photographs; no photograph is read or copied. Measured are the
+line of `high_bridge`, sources/measured/storseisundet-deck.json, and those of `surveyed_bridge`, sources/measured/atlantic-road.json. The road surface between two parts belongs to the game.
 """
 import json
 from functools import lru_cache
 from pathlib import Path
 import numpy as np
+from .. import survey
 from ..glacier import noise3
 from .families import family
 from .harbour import GALV, _lod
@@ -82,13 +83,10 @@ def _deck(k, line, half):
     _carriageway(k, line, half - .42)
 
 
-@family("Curved high bridge", (*ROAD, "boating"), kind="water", snow=.35, length=(160.0, 360.0), crest=(18.0, 45.0), width=(6.0, 12.0))
-def high_bridge(k, length=258.2, crest=28.6, width=7.6):
-    """One long span between two piers, over a crest and through a bend. Along X; its ends stand about 8 m below the crest."""
-    m = measured(); f = length / (m[-1, 0] - m[0, 0]); half = width / 2
-    x = np.linspace(m[0, 0], m[-1, 0], _lod(k, 87, 31, 13)); fit = lambda i, n: np.polynomial.Polynomial.fit(m[:, 0], m[:, i], n)(x)
-    line = np.stack([x * f, crest - (m[:, 1].max() - fit(1, 6)) * f, -fit(2, 4) * f], 1)     # smooth through the stations; left of +X is -Z
-    pier = length / 4; near = np.abs(np.abs(line[:, 0]) - pier) / pier                        # 0 at a pier, 1 at mid-span and at the ends
+def _high(k, line, half):
+    """One box girder along a line over two piers, deepest above them."""
+    width = 2 * half
+    length = line[-1, 0] - line[0, 0]; pier = length / 4; near = np.abs(np.abs(line[:, 0]) - pier) / pier                        # 0 at a pier, 1 at mid-span and at the ends
     deep = length * (.0105 + .0165 * np.clip(1 - near, 0, 1) ** 2); w = half * .58
     one = np.ones_like(deep); col = lambda a, y: np.stack([a * one, y * one], -1)
     _sweep(k, line, np.stack([col(-half, 0), col(half, 0), col(half, -.25), col(w + .25, -.55), col(w, -.8), col(w * .94, -deep), col(-w * .94, -deep), col(-w, -.8), col(-w - .25, -.55), col(-half, -.25)], 1), "concrete", CONCRETE, .4)
@@ -103,24 +101,49 @@ def high_bridge(k, length=258.2, crest=28.6, width=7.6):
     _deck(k, line, half)
 
 
-@family("Low sea bridge", (*ROAD, "boating"), kind="water", snow=.35, length=(20.0, 160.0), height=(3.0, 15.0), width=(5.0, 12.0))
-def beam_bridge(k, length=66.0, height=6.5, width=7.6):
-    """Level concrete beams on pairs of round columns. Along X; `height` is that of the road above the sea."""
-    half = width / 2; n = max(1, int(round(length / 22))); bay = length / n; line = np.stack([np.linspace(-length / 2, length / 2, n * _lod(k, 8, 4, 2) + 1), *(np.zeros(n * _lod(k, 8, 4, 2) + 1),) * 2], 1); line[:, 1] = height
-    near = np.abs((line[:, 0] + length / 2) / bay - np.round((line[:, 0] + length / 2) / bay)) * 2; deep = bay * (.045 + .022 * (1 - np.clip(near * 2, 0, 1)))
+@family("Curved high bridge", (*ROAD, "boating"), kind="water", snow=.35, length=(160.0, 360.0), crest=(18.0, 45.0), width=(6.0, 12.0))
+def high_bridge(k, length=258.2, crest=28.6, width=7.6):
+    """One long span between two piers, over a crest and through a bend. Along X; its ends stand about 8 m below the crest."""
+    m = measured(); f = length / (m[-1, 0] - m[0, 0]); half = width / 2
+    x = np.linspace(m[0, 0], m[-1, 0], _lod(k, 87, 31, 13)); fit = lambda i, n: np.polynomial.Polynomial.fit(m[:, 0], m[:, i], n)(x)
+    line = np.stack([x * f, crest - (m[:, 1].max() - fit(1, 6)) * f, -fit(2, 4) * f], 1)     # smooth through the stations; left of +X is -Z
+    _high(k, line, half)
+
+
+def _low(k, line, half):
+    """Concrete beams along a line on pairs of round columns, about 22 m apart."""
+    width = 2 * half; s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]); n = max(1, int(round(s[-1] / 22))); bay = s[-1] / n
+    near = np.abs(s / bay - np.round(s / bay)) * 2; deep = bay * (.045 + .022 * (1 - np.clip(near * 2, 0, 1)))
     one = np.ones_like(deep); col = lambda a, y: np.stack([a * one, y * one], -1)
     _sweep(k, line, [(-half, 0), (half, 0), (half, -.3), (-half, -.3)], "concrete", CONCRETE, .45)
     for z in (-.55, .55):
         b = half * .24; _sweep(k, line, np.stack([col(z * half * 1.1 - b, -.28), col(z * half * 1.1 + b, -.28), col(z * half * 1.1 + b * .85, -.28 - deep), col(z * half * 1.1 - b * .85, -.28 - deep)], 1), "concrete", CONCRETE, .5)
+    side = _across(line)
     for i in range(n + 1):
-        x = -length / 2 + i * bay; top = height - .28 - bay * .067 + .02
-        if 0 < i < n:
-            k.box((x, top - .55, 0), (.9, 1.1, width * .62), "concrete", CONCRETE, .55)
-            for z in (-1, 1):
-                k.cylinder((x, -9, z * width * .31), (x, top, z * width * .31), .55, "concrete", CONCRETE, .6, _lod(k, 20, 10, 6))
-        else:
-            k.box((x + (.9 if i == 0 else -.9), height - 2.4, 0), (1.9, 4.4, width * .97), "concrete", CONCRETE, .55)
+        j = i * (len(line) - 1) // n; x, y, z0 = line[j]; top = -.28 - bay * .067 + .02
+        with k.at((x, y, z0), yaw=np.degrees(np.arctan2(side[j][0], side[j][2]))):
+            if 0 < i < n:
+                k.box((0, top - .55, 0), (.9, 1.1, width * .62), "concrete", CONCRETE, .55)
+                for z in (-1, 1):
+                    k.cylinder((0, -9 - y, z * width * .31), (0, top, z * width * .31), .55, "concrete", CONCRETE, .6, _lod(k, 20, 10, 6))
+            else:
+                k.box((.9 if i == 0 else -.9, -2.4, 0), (1.9, 4.4, width * .97), "concrete", CONCRETE, .55)
     _deck(k, line, half)
+
+
+@family("Low sea bridge", (*ROAD, "boating"), kind="water", snow=.35, length=(20.0, 160.0), height=(3.0, 15.0), width=(5.0, 12.0))
+def beam_bridge(k, length=66.0, height=6.5, width=7.6):
+    """Level concrete beams on pairs of round columns. Along X; `height` is that of the road above the sea."""
+    m = max(1, int(round(length / 22))) * _lod(k, 8, 4, 2) + 1; line = np.zeros((m, 3)); line[:, 0] = np.linspace(-length / 2, length / 2, m); line[:, 1] = height
+    _low(k, line, width / 2)
+
+
+@family("Bridge of the Atlantic road", (*ROAD, "boating"), kind="water", snow=.35, which=survey.BRIDGES, width=(6.0, 9.0))
+def surveyed_bridge(k, which="storseisundet", width=7.6):
+    """A bridge on its surveyed line, so that it fits the ground of AF-TERRAIN-003. `survey.place` says where it stands. X runs from its first end to its last."""
+    n = survey.BRIDGES.index(which); high = which == "storseisundet"; a, b = survey.bridge(n); bays = max(1, int(round((b - a) / 22)))
+    m = _lod(k, 87, 31, 13) if high else bays * _lod(k, 8, 4, 2) + 1; line = survey.deck(n, (b - a) / (m - 1)) - (0, .07, 0)      # asphalt lies 7 cm over the line
+    (_high if high else _low)(k, line, width / 2)
 
 
 @family("Rock causeway", (*ROAD, "boating"), **ROCK, kind="water", length=(8.0, 60.0), height=(1.5, 24.0), rise=(-6.0, 6.0), width=(5.0, 14.0), nose=bool)
