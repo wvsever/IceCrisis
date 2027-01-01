@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-PROCEDURAL-MATERIALS-002",
+  "title": "Environment materials, computed with one CC0 scan",
+  "sourceType": "original-procedural",
+  "provider": "IceCrisis Arctic Factory",
+  "product": "Snow, sea-ice and glacial-ice PBR maps computed by the Arctic Factory producer from its own code, configuration and seed, and rock maps that it computes from a CC0 scan",
+  "edition": "2",
+  "itemId": null,
+  "url": null,
+  "retrievedOn": null,
+  "artisticSource": true,
+  "geographicClaim": false,
+  "spatial": null,
+  "bytes": null,
+  "sha256": null,
+  "licence": {
+    "name": "Original project work; no public licence has been granted",
+    "version": null,
+    "url": null,
+    "attribution": "IceCrisis Arctic Factory",
+    "modification": "permitted",
+    "redistribution": "unresolved",
+    "obligations": [
+      "Say that the rock derives from a scan, and do not present the other maps as photographed or scanned."
+    ]
+  },
+  "accessRequirements": "None. The rock recipe reads the scan of receipt SRC-AF-POLYHAVEN-MARBLE-CLIFF-05. Two CC0 snow scans (Poly Haven snow_02, ambientCG Snow014) were measured to set the steepness of the snow; no pixel of them is used. Publications listed in materials.json informed numeric ranges; their figures, tables and images are not copied.",
+  "transformations": [],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "AF-MAT workstream agent, not an owner decision",
+    "decidedOn": "2027-01-01",
+    "rationale": "All maps are computed by project code; the one scan is CC0. Covers isolated DEV and TST work only. The owner has not decided on distribution."
+  },
+  "limitations": [
+    "Valid only while the generator reads no third-party input besides the scan named here.",
+    "Values marked as artistic estimates in materials.json are not measurements.",
+    "Covers the four af-* material sets only."
+  ]
+}
