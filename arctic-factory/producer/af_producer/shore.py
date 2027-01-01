@@ -12,19 +12,24 @@ import numpy as np
 from .fields import F, smoothstep, perlin, facets, joints
 from .mesh import vertex_normals
 
+# (x, z) along the bench on the outer coast where games let people walk: seen from 30 m and more, so coarser than the landings.
+# AF-LANDSCAPE-005 has its station at YARD, where the ground keeps its level
+YARD = (1872.0, 345.0)
+COAST = ((1710.0, 320.0), YARD, (2030.0, 340.0), (2130.0, 330.0))
 REACH, CORE = 175.0, 115.0         # metres from a landing: detail ends, detail is full
 TOP = 48.0                         # metres above the sea where detail ends
 
 
 class Shore:
-    """``landings``: (n, 3) anchor positions; ``edge``: target edge length in metres."""
+    """``landings``: (n, 3) anchor positions; ``edge``: target edge length in metres; ``coast``: further places, (n, 2)."""
 
-    def __init__(self, landings, edge, seed):
-        self.at, self.edge, self.seed = np.asarray(landings, F).reshape(-1, 3), F(edge), seed + 900
+    def __init__(self, landings, edge, seed, coast=()):
+        self.at, self.edge, self.seed = np.asarray(landings, F).reshape(-1, 3)[:, ::2], F(edge), seed + 900
+        self.all = np.concatenate([self.at, np.asarray(coast, F).reshape(-1, 2)])
 
-    def distance(self, p):
+    def distance(self, p, at=None):
         d = np.full(len(p), F(1e9))
-        for x, _, z in self.at:
+        for x, z in self.all if at is None else at:
             dx, dz = p[:, 0] - x, p[:, 2] - z
             d = np.minimum(d, dx * dx + dz * dz)
         return np.sqrt(d)
@@ -37,14 +42,15 @@ class Shore:
     def coarse(self, a, b):
         """Which edges between points a and b still miss the relief?  Symmetric to the last bit in a and b."""
         q = F(.25); mid = (a + b) * F(.5); w = self.weight(mid); d = a - b; length = np.sqrt((d * d).sum(1))
-        long = (w > .02) & (length > self.edge * F(1.4) * (1 + 3 * (1 - w)))
-        k = np.flatnonzero((w > .02) & ~long & (length > self.edge * F(.38)))
+        edge = np.where(self.distance(mid, self.at) < REACH, self.edge, self.edge * F(1.7))
+        long = (w > .02) & (length > edge * F(1.4) * (1 + 3 * (1 - w)))
+        k = np.flatnonzero((w > .02) & ~long & (length > edge * F(.38)))
         a, b = a[k], b[k]; ha, hb = self.relief(a), self.relief(b)
         miss = np.maximum(np.abs(self.relief(mid[k]) - (ha + hb) * F(.5)),
                           np.maximum(np.abs(self.relief(a * (1 - q) + b * q) - (ha * (1 - q) + hb * q)),
                                      np.abs(self.relief(a * q + b * (1 - q)) - (ha * q + hb * (1 - q)))))
         # nobody sees the bed below the tide, nor small steps where the detail ends
-        long[k] = miss > self.edge * F(.062) * (1 + 6 * smoothstep(0, -1.5, mid[k, 1]) + 5 * (1 - w[k]))
+        long[k] = miss > edge[k] * F(.062) * (1 + 6 * smoothstep(0, -1.5, mid[k, 1]) + 5 * (1 - w[k]))
         return long, length
 
     def split(self, p, tri, border_only, cols, normals=None):
@@ -117,7 +123,9 @@ class Shore:
             ramp, shoulder = smoothstep(0, .16, g), 1 - smoothstep(0, .2, g)        # a sheer step would come out as a saw blade
             h = h + (step * o + lean * t) * ramp * (F(.12) + F(.88) * rough) - (worn * shoulder * shoulder + seam * (1 - smoothstep(0, .1, g))) * (F(.3) + F(.7) * rough)
         h = h + F(.16) * perlin(x / 2.7, z / 2.7, s + 79) + F(.04) * perlin(x / 1.1, z / 1.1, s + 10) * rough
-        calm = F(.3) + F(.7) * smoothstep(12, 34, self.distance(p[k]))     # a place to step ashore
+        calm = F(.3) + F(.7) * smoothstep(12, 34, self.distance(p[k], self.at))     # a place to step ashore
+        if len(self.all) > len(self.at):
+            calm = calm * smoothstep(12, 34, self.distance(p[k], [YARD]))
         out[k] = h * w[k] * calm
         return out
 
@@ -235,7 +243,8 @@ def boulders(t, shore, counts, seed):
     spots = []
     near, far = counts
     # beside the landings: many small blocks, a few as tall as a bear
-    for x, _, z in shore.at:
+    sites = [(*a, near) for a in shore.at] + [(*a, near // 5) for a in shore.all[len(shore.at):]]
+    for x, z, near in sites:
         r = 160 * np.sqrt(rng.random(near * 5)); a = rng.random(near * 5) * 2 * np.pi
         px, pz = x + r * np.cos(a), z + r * np.sin(a)
         size = .42 * (1 - rng.random(near * 5)) ** (-1 / 1.9)
