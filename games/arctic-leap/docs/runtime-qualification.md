@@ -1,6 +1,6 @@
 # GPU-10 physical-device qualification procedure
 
-Refs #345, #265, #338 and [rendering strategy](rendering-strategy.md). This is a procedure, not a result or approval.
+Refs #345, #265, #338 and [rendering strategy](rendering-strategy.md). This is a procedure, not a result or approval. Apply it when conducting physical-device qualification, not as a routine DEV merge gate. Use [PRG-15/16](../../../docs/programme/photorealistic-rendering.md) and [PERF-06](../../../docs/programme/reports/PERF-06.md) for shared performance and evidence coordination; historical model approvals are now runtime hash-register entries under decision 0007.
 
 ## Build and environment
 

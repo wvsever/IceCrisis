@@ -49,7 +49,7 @@ export class SnowGround {
       // Near by from the fine picture; farther away from the smaller copies that fit the points of this ring.
       const near = risen(tracks.read(f.xy as unknown as Vec2)).mul(f.z), afar = risen(texture(tracks.wide, p.div(wide)).level(step.div(tracks.farPoint).max(1).log2().add(slide)) as unknown as Vec4), gone = smoothstep(22, 32, away).oneMinus();
       const cloud = (k: 0 | 1) => texture(clouds(), at.mul(CLODS[k][1])).level(step.mul(CLODS[k][1] * 512).max(1).log2().add(slide)).z.sub(0.5).mul(CLODS[k][0] / 0.52);
-      const h = g.x.add(mix(near, afar, smoothstep(5, 8.2, away)).mul(ice.oneMinus()).mul(gone)).add(cloud(0).mul(0.8).add(cloud(1).mul(0.62)).mul(wallAt(look.y as unknown as Float)).mul(ice.oneMinus()).mul(gone));
+      const h = g.x.add(mix(near, afar, smoothstep(5, 8.2, away)).mul(ice.oneMinus()).mul(gone)).add(cloud(0).mul(0.8).add(cloud(1).mul(0.62)).mul(wallAt(look.y as unknown as Float)).mul(ice.oneMinus()).mul(gone)).toVar(); if (land.frayed) h.addAssign(cloud(0).div(CLODS[0][0]).add(cloud(1).div(CLODS[1][0])).mul(land.frayed).mul(gone));
       const border = p.div(wide).sub(0.5).abs(), sea = select(max(border.x, border.y).greaterThan(0.5), 2, 0);
       slopes.assign(vec3(g.y.negate(), 1, g.z.negate())); return vec3(at.x, h.sub(sea), at.y);
     });

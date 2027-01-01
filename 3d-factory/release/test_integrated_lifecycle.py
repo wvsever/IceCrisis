@@ -42,17 +42,19 @@ def fixture(asset, deps=(), label="Synthetic integration fixture"):
         files[name] = data
         return {"path": name, "sha256": hashlib.sha256(data).hexdigest()}
     if spec["kind"] == "model":
-        # The default tetrahedron measures 2 x 1 x 2 m. Preserve it when
-        # admissible; otherwise place the affected axis inside its contract.
+        # The default tetrahedron measures 2 x 1 x 2 metres. Keep that
+        # fixture where valid; otherwise choose an interior point of the
+        # asset's own dimensional envelope (e.g. the longer pickup truck).
+        default_dimensions = [2, 1, 2]
         dimensions = [d if lo <= d <= hi else (lo + hi) / 2
-                      for d, lo, hi in zip((2, 1, 2), spec["minDimensions"], spec["maxDimensions"])]
-        scale = [d / base for d, base in zip(dimensions, (2, 1, 2))]
+                      for d, lo, hi in zip(default_dimensions, spec["minDimensions"], spec["maxDimensions"])]
+        scale = [d / original for d, original in zip(dimensions, default_dimensions)]
         data = subprocess.check_output(["node", "-e",
             "process.stdout.write(require('./synthetic_model_fixture.cjs').fixture({scale:JSON.parse(process.argv[1])}))",
             json.dumps(scale)], cwd=HERE)
         m.update(units="metres", orientation="right-handed Y-up +Z-forward", origin="center",
                  runtime=entry("model.glb", data), source=entry("master.blend", b"BLENDER synthetic header only"),
-                 collision={"type": "box", "center": [0,0,0], "size": [2,1,2]} if spec["collision"] else None)
+                 collision={"type": "box", "center": [0,0,0], "size": dimensions} if spec["collision"] else None)
     else:
         kind = spec["kind"]
         frames = spec.get("minFrames", 1)

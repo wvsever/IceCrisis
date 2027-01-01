@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from af_contracts import canonical
+from af_contracts import canonical, paths
 from af_contracts.errors import ContractError
 
 from .compose import PLATFORMS, ROOT, SHIPS, STRUCTURES, TERRAIN, YARD, centreline
@@ -90,16 +90,24 @@ class Surface:
         return float(f.min() * np.linalg.norm(d)) if len(f) else None
 
 
-def _triangles(built: Path, asset_id: str) -> dict[str, np.ndarray]:
+def _fine_meshes(built: Path, asset_id: str):
+    directory = Path(built) / asset_id
     stem = asset_id.split("-")[1].lower()
-    return {mesh.name.rsplit("/", 1)[0]: mesh.positions[mesh.indices] for mesh in read_glb(str(Path(built) / asset_id / f"{stem}-lod0.glb"))}
+    meta = canonical.read_json(directory / f"{stem}.json")
+    for record in meta["files"]:
+        if record["lod"] == 0:
+            name = paths.check_relative_path(record["path"]).removeprefix(f"{asset_id}/")
+            yield from read_glb(str(directory / name))
+
+
+def _triangles(built: Path, asset_id: str) -> dict[str, np.ndarray]:
+    return {mesh.name.rsplit("/", 1)[0]: mesh.positions[mesh.indices] for mesh in _fine_meshes(built, asset_id)}
 
 
 def _snow(built: Path, asset_id: str) -> dict[str, np.ndarray]:
     """Which corners of those triangles are modelled snow: it lies on the ground but carries nothing."""
-    stem = asset_id.split("-")[1].lower()
     return {mesh.name.rsplit("/", 1)[0]: (mesh.colors[mesh.indices, 3] == INDEX["snow"] if mesh.tints is not None else np.zeros(mesh.indices.shape, bool))
-            for mesh in read_glb(str(Path(built) / asset_id / f"{stem}-lod0.glb"))}
+            for mesh in _fine_meshes(built, asset_id)}
 
 
 def asset_triangles(built: Path, asset_id: str) -> np.ndarray:
@@ -167,7 +175,10 @@ def _unsupported(item: dict[str, Any], terrain: Surface, fills: Surface | None) 
         half = np.abs(local[:, [0, 2]]).max(0)
         feet, support, tolerance = world[(np.abs(local[:, [0, 2]]) > half - 0.01).any(1)], [terrain], 0.0
     else:
-        feet, support, tolerance = world[local[:, 1] <= FOOT], [terrain, *([fills] if fills else [])], GAP
+        foot = local[:, 1] <= FOOT
+        if item["part"].startswith("bridge_"):  # it spans a gap along Z and stands on its ends
+            foot &= np.abs(local[:, 2]) > np.abs(local[:, 2]).max() - 0.5
+        feet, support, tolerance = world[foot], [terrain, *([fills] if fills else [])], GAP
     drifts = {tuple(point) for point in world[snow]}
     hang = lambda p: p[1] - max(surface.top(p[0], p[2]) for surface in support)
     lowest: dict[tuple[int, int], np.ndarray] = {}

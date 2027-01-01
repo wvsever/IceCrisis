@@ -1,7 +1,7 @@
 import { BufferAttribute, DynamicDrawUsage } from 'three';
-import { Lighting, RendererUtils, RenderTarget, StorageTexture, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
+import { Lighting, NodeMaterial, RendererUtils, RenderTarget, StorageTexture, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import { expect, it, vi } from 'vitest';
-import { dropSamples, isNative, kernel, lightsWith, rendererAttributeBuffer, resize, skipEmpty, whenLit } from '../../gpu/three-internals.ts';
+import { dropSamples, isNative, kernel, lastWord, lightsWith, rendererAttributeBuffer, resize, skipEmpty, whenLit } from '../../gpu/three-internals.ts';
 
 it('finds in this version of three.js what it relies on', () => {
   const step = kernel(() => {}, [8, 8, 1]); step.dispatchSize = [2, 2]; expect(step.workgroupSize).toEqual([8, 8, 1]);
@@ -27,6 +27,14 @@ it('passes over what has nothing to draw, but not the first time in each place',
   const often = (o: unknown) => drawn.filter((d) => d === o).length; expect([none, one, layers, empty].map(often)).toEqual([1, 3, 3, 1]);
   r._currentRenderContext = {}; r._renderObjectDirect(none); r._renderObjectDirect(none); expect(often(none)).toBe(2);
   none.count = 2; r._renderObjectDirect(none); expect(often(none)).toBe(3); expect(() => skipEmpty({} as never)).toThrow(/no Renderer/);
+});
+it('has the last word about the colour of what goes into the scene, and of nothing else', () => {
+  const change = vi.fn((c: unknown) => ({ changed: c })), renderer = { getRenderTarget: () => null as unknown, getOutputRenderTarget: () => ({}) as unknown }, colour = {} as never, builder = { renderer, context: {} as { getOutput?(n: unknown, b: unknown): unknown } } as unknown as NodeBuilder;
+  const m = new NodeMaterial(), out = (b = builder) => (m as unknown as { setupOutput(b: NodeBuilder, n: unknown): unknown }).setupOutput(b, colour); m.fog = false;
+  lastWord(renderer as never, change as never); expect(out()).toEqual({ changed: colour }); expect(change).toHaveBeenCalledWith(colour, m);
+  // A material with an output of its own is asked afterwards.
+  m.outputNode = {} as never; expect(out()).toBe(colour); expect((builder.context as unknown as { getOutput(n: unknown, b: unknown): unknown }).getOutput('own', builder)).toEqual({ changed: 'own' }); m.outputNode = null;
+  renderer.getRenderTarget = () => ({}); expect(out()).toBe(colour); renderer.getRenderTarget = () => null; lastWord(renderer as never, null); expect(out()).toBe(colour);
 });
 
 it('borrows only initialized static native attribute buffers on the admitted device', () => {

@@ -3,6 +3,7 @@ import { type BufferGeometry, DirectionalLight, Vector3, Vector4, type Object3D,
 import { dFdy, dFdx, cross, abs, attribute, cameraPosition, cameraViewMatrix, exp, float, Fn, fwidth, If, length, max, min, mix, normalize, normalViewGeometry, normalWorldGeometry, positionGeometry, positionView, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshSSSNodeMaterial, type MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { iceScattering } from './ice-scattering.ts';
+import { snowFacets, snowResponse } from '../tsl/snow.ts';
 import { BREAK_REACH, breakPicture, ICE_STEEP, icePicture, SNOW_HIGH, SNOW_STEEP, snowPicture } from './floe-pictures.ts';
 
 type F = Node<'float'>; type V2 = Node<'vec2'>; type V3 = Node<'vec3'>; type V4 = Node<'vec4'>;
@@ -81,11 +82,12 @@ export function floeMaterial(noise: Texture): MeshStandardNodeMaterial {
   const lip = crack.zw.mul(off.mul(hump).mul(-1.25)).mul(top) as unknown as V2;
 
   // Colours.
-  const hollow = smoothstep(0.3, 0.72, one.b.mul(cut).add(two.b.mul(0.7)).div(cut.add(0.7))), grain = read(noise, spot.mul(1 / 1.9)).b.toVar();
+  const hollow = smoothstep(0.3, 0.72, one.b.mul(cut).add(two.b.mul(0.7)).div(cut.add(0.7)));
   const white = mix(vec3(0.5, 0.64, 0.77), vec3(0.83, 0.865, 0.885), hollow).mul(mix(0.94, 1.02, one.a)).mul(three.b.sub(0.5).mul(close).mul(0.35).add(1)).mul(mix(vec3(0.8, 0.88, 0.95), vec3(1.03), smoothstep(0.3, 0.6, wide.mul(0.6).add(mid.mul(0.4))))).toVar() as unknown as V3;
-  // Single crystals that face the sun. They are part of the snow, so they stay where they are, and the small pictures of the grain wipe them out far away.
-  const glint = smoothstep(0.86, 0.97, grain).mul(close).mul(sun.dot(ray).mul(0.5).add(0.6)).mul(0.9);
-  const snowy = white.mul(glint.add(1));
+  // Sparse crystal facets change roughness, not base colour; the actual light
+  // and existing surface normal determine whether a highlight is visible.
+  const snowLook = snowResponse(one.a as F, soaked, snowFacets(spot, away).mul(top) as F);
+  const snowy = white.mul(snowLook.dryAlbedoScale);
   const deepIce = vec3(0.045, 0.16, 0.22), blueIce = vec3(0.19, 0.42, 0.51), milkIce = vec3(0.6, 0.72, 0.765);
   const window = mix(mix(vec3(0.075, 0.2, 0.27), vec3(0.27, 0.45, 0.54), smoothstep(0.25, 0.7, inside.b)), milkIce, max(inside.a.mul(0.55), broken.a.mul(0.75))).mul(milk.mul(0.5).add(1));
   // The side, from the top down: snow, ice white with air, clear blue ice, and what the sea keeps wet.
@@ -100,11 +102,14 @@ export function floeMaterial(noise: Texture): MeshStandardNodeMaterial {
   const inGap = mix(vec3(0.18, 0.4, 0.49), mix(vec3(0.01, 0.04, 0.06), vec3(0.13, 0.27, 0.35), glancing), max(crack.y.mul(side.mul(0.7).oneMinus()), side.mul(0.16))).mul(broken.b.add(0.5));
   m.colorNode = Fn(() => {
     const c = mix(icy, mix(vec3(0.82, 0.865, 0.89), snowy, top), bare).mul(mix(skylit, vec3(1), top)).toVar();
-    c.assign(mix(c, vec3(0.9, 0.93, 0.945), hump.mul(top).mul(0.75))); c.assign(mix(c, c.mul(vec3(0.2, 0.33, 0.42)), soaked.mul(0.85)));
+    c.assign(mix(c, vec3(0.9, 0.93, 0.945), hump.mul(top).mul(0.75)));
+    // Wet snow darkens once; exposed ice retains its existing warning-rim tint.
+    const wetIce = mix(vec3(1), vec3(0.2, 0.33, 0.42), soaked.mul(0.85));
+    c.assign(c.mul(mix(wetIce, vec3(snowLook.wetAlbedoScale), bare)));
     return vec4(mix(c, inGap, open), 1);
   })();
   const matt = bare.mul(soaked.mul(0.45).oneMinus()).toVar() as unknown as F;
-  m.roughnessNode = mix(mix(mix(0.24, 0.46, broken.b).add(top.mul(0.1)), 0.1, foot), mix(0.9, 0.62, one.a), matt).add(open.mul(0.3)).min(1);
+  m.roughnessNode = mix(mix(mix(0.24, 0.46, broken.b).add(top.mul(0.1)), 0.1, foot), snowLook.roughness, matt).add(open.mul(0.3)).min(1);
   // Neither the sun nor much of the sky gets down into a crack. Where it comes out at the side it is a blue notch with light in it, not a hole.
   m.aoNode = open.mul(side.mul(-0.45).add(0.8).sub(glancing.mul(0.4))).oneMinus();
   m.normalNode = Fn(() => {

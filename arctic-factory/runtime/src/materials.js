@@ -1,6 +1,6 @@
 // The four contract materials as TSL node materials. World-space projection keeps texel density constant
 // on cliffs and across tiles, LODs and instances, so nothing here depends on UV layout.
-import { STRUCTURE_MATERIAL, createStructureMaterial } from './structure.js';
+import { SIMPLE_STRUCTURE, STRUCTURE_MATERIAL, createSimpleStructureMaterial, createStructureMaterial } from './structure.js';
 import {
   DataTexture, DataUtils, DoubleSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshSSSNodeMaterial, MeshStandardNodeMaterial,
   NoColorSpace, RedFormat, RepeatWrapping, SRGBColorSpace, Texture, UnsignedByteType,
@@ -519,6 +519,6 @@ export function createMaterials(specs, textures, { noise, stones, flakes, struct
   return new Map([
     ['af-rock', createRock('af-rock')], ...(snowField ? [[PLACED_ROCK, createRock(PLACED_ROCK, true)]] : []), ['af-snow', snow],
     ['af-sea-ice', ice('af-sea-ice')], ['af-glacial-ice', glacier],
-    ...(structures ? [[STRUCTURE_MATERIAL, createStructureMaterial(structures, { mask, macro, nearness, viewDistance, snowSurface, snowCover, finish })]] : []),
+    ...(structures ? [[STRUCTURE_MATERIAL, createStructureMaterial(structures, { mask, macro, nearness, viewDistance, snowSurface, snowCover, finish })], [SIMPLE_STRUCTURE, createSimpleStructureMaterial(structures, { shadowPosition })]] : []),
   ]);
 }
