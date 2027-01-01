@@ -31,7 +31,7 @@ get('development').hidden = !openLand;
 // ---- The run ----
 const ghosts = get<HTMLInputElement>('ghosts'), stage = stageOf(), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new RallyCamera(camera, stage.ground.height), sound = new RallySound(), held = new Held(), calls = new Calls(get('calls'), stage.notes), steps = new Steps(DT, 0.25);
 type Phase = 'menu' | 'run' | 'paused' | 'done' | 'film';
-let phase: Phase = 'menu', run: Run = demo(), keys: Keys = IDLE, world: World | null = null, graphics: Graphics | null = null, best: Best | null = read(store.read('best:frozen-fjord'), stage.splits.length), failure = '', frames = 0, time = 0, still = debug && query.has('still');
+let phase: Phase = 'menu', run: Run = demo(), keys: Keys = IDLE, world: World | null = null, graphics: Graphics | null = null, best: Best | null = read(store.read('best:frozen-fjord'), stage.splits.length), failure = '', frames = 0, time = 0, still = debug && query.has('still'), auto = false;
 /** The car as it was a step ago, so that pictures between two steps are smooth. */
 const pose = (c: Car): Shown => ({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, steer: c.steer, press: c.wheels.map((w) => w.press) }); let before = pose(run.car);
 const focus = new Vector3();
@@ -181,8 +181,8 @@ function frame(now: number) {
   requestAnimationFrame(frame); const seconds = Math.min(0.1, (now - last) / 1000); last = now; if (!world || failure || still) return;
   if (document.hasFocus() && !debug && seconds && pace.feed(seconds)) resize();
   const moves = phase !== 'paused'; if (moves) {
-    time += seconds; steps.add(seconds); if (phase === 'run') keys = readKeys(seconds);
-    while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done' || phase === 'film') keys = IDLE; once(keys); }
+    time += seconds; steps.add(seconds); if (phase === 'run' && !auto) keys = readKeys(seconds);
+    while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done' || phase === 'film') keys = IDLE; else if (auto) keys = autopilot(stage, run); once(keys); }
     if (film) { film.until ||= film.copy.ended || run.finish !== null ? time + 3 : 0; if (film.until && time > film.until) stop(); }
     if (phase === 'run') { show(); if (run.finish !== null && time > behind) { finished(); menu('done'); } }
   }
@@ -201,6 +201,7 @@ requestAnimationFrame(frame);
 if (debug) Object.assign(window, { rally: {
   stage, camera, get world() { return world; }, get run() { return run; }, get phase() { return phase; }, get land() { return world?.landscape ?? null; }, get graphics() { return { ...(graphics && describe(graphics)), frames, failure, ready: !!world }; },
   hold(on: boolean) { still = on; }, begin,
+  /** The car drives the run itself, on the clock of the page. */ auto(on: boolean) { auto = on; },
   /** Races a ghost that the car drove by itself. */ rival(brave: number) { const r = newRun(stage), t = new Tape(); while (r.finish === null && r.tick < RATE * 400) step(stage, r, t.add(autopilot(stage, r, brave))); record = t; ghosts.checked = true; begin(); },
   /** Ends the run here and shows it as a film. */ film() { menu('done'); play(); },
   /** When the graphics card has done all it was given. */ settle: through,
