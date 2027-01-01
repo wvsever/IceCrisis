@@ -129,10 +129,10 @@ jobs:
           inventory() {
             local dir="$1"
             (
-              cd "$dir"
-              test -d package && test ! -L package
-              test -f build-report.json && test ! -L build-report.json
-              test -z "$(find package ! -type d ! -type f -print -quit)"
+              cd "$dir" || exit 1
+              test -d package && test ! -L package || exit 1
+              test -f build-report.json && test ! -L build-report.json || exit 1
+              test -z "$(find package ! -type d ! -type f -print -quit)" || exit 1
               { printf 'build-report.json\0'; find package -type f -print0; } | LC_ALL=C sort -z | xargs -0r sha256sum
             )
           }
@@ -141,21 +141,66 @@ jobs:
             revision="$(jq -er --arg head "$HEAD_SHA" --arg scene "$SCENE" --arg node "$(node --version)" '
               select(.commit == $head and .scene == $scene and .profile == "full" and
                 .canonicalInterpreter == true and .workingTreeDirty == false and .toolchain.node == $node)
-              | .revisions[$scene] | select(test("^r-[0-9a-f]{32}$"))' "$dir/build-report.json")"
+              | .revisions[$scene] | select(test("^r-[0-9a-f]{32}$"))' "$dir/build-report.json")" || return 1
             jq -e --arg scene "$SCENE" --arg revision "$revision" '
               .packageVersion == 1 and .buildKind == "isolated" and
               .scene.assetId == $scene and .scene.revision == $revision and
               (.scene.contentSha256 | test("^[0-9a-f]{64}$"))' "$dir/package/af-package.json" >/dev/null
           }
+          verify_cached() {
+            local dir="$1" actual="$2"
+            test -d "$dir" && test ! -L "$dir" || return 1
+            test -f "$dir/identity" && test ! -L "$dir/identity" || return 1
+            test -f "$dir/files.sha256" && test ! -L "$dir/files.sha256" || return 1
+            test "$(cat "$dir/identity")" = "$PACKAGE_IDENTITY" || return 1
+            test "$(du -sb "$dir/package" | cut -f1)" -le 536870912 || return 1
+            inventory "$dir" > "$actual" || return 1
+            cmp "$dir/files.sha256" "$actual" || return 1
+            check_report "$dir"
+          }
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Tiny verifier fixtures only: not assets or capture evidence.
+            fixture="$(mktemp -d "$RUNNER_TEMP/landscape-verifier.XXXXXX")"
+            mkdir "$fixture/package"
+            revision=r-00000000000000000000000000000000
+            jq -n --arg head "$HEAD_SHA" --arg scene "$SCENE" --arg node "$(node --version)" --arg revision "$revision" '
+              {commit:$head,scene:$scene,profile:"full",canonicalInterpreter:true,workingTreeDirty:false,
+               toolchain:{node:$node},revisions:{($scene):$revision}}' > "$fixture/build-report.json"
+            jq -n --arg scene "$SCENE" --arg revision "$revision" '
+              {packageVersion:1,buildKind:"isolated",scene:{assetId:$scene,revision:$revision,contentSha256:("0"*64)}}' > "$fixture/package/af-package.json"
+            printf 'fixture' > "$fixture/package/test"
+            printf '%s\n' "$PACKAGE_IDENTITY" > "$fixture/identity"
+            inventory "$fixture" > "$fixture/files.sha256"
+            actual="$RUNNER_TEMP/landscape-fixture.sha256"
+            verify_cached "$fixture" "$actual"
+            expect_rejection() {
+              if verify_cached "$fixture" "$actual"; then
+                echo "::error::Landscape cache verifier accepted $1"
+                exit 1
+              fi
+            }
+            printf 'changed' > "$fixture/package/test"
+            expect_rejection changed-bytes
+            printf 'fixture' > "$fixture/package/test"
+            touch "$fixture/package/extra"
+            expect_rejection extra-file
+            rm "$fixture/package/extra" "$fixture/package/test"
+            expect_rejection missing-file
+            ln -s af-package.json "$fixture/package/test"
+            expect_rejection symlink
+            rm "$fixture/package/test"
+            printf 'fixture' > "$fixture/package/test"
+            printf 'different' > "$fixture/identity"
+            expect_rejection wrong-identity
+            printf '%s\n' "$PACKAGE_IDENTITY" > "$fixture/identity"
+            jq '.commit = "wrong"' "$fixture/build-report.json" > "$fixture/report.tmp"
+            mv "$fixture/report.tmp" "$fixture/build-report.json"
+            inventory "$fixture" > "$fixture/files.sha256"
+            expect_rejection wrong-report-commit
+            echo "Landscape cache verifier: positive and six negative fixture cases passed." >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [[ "$PACKAGE_CACHE_HIT" == true ]]; then
-            test -d "$cache" && test ! -L "$cache"
-            test -f "$cache/identity" && test ! -L "$cache/identity"
-            test -f "$cache/files.sha256" && test ! -L "$cache/files.sha256"
-            test "$(cat "$cache/identity")" = "$PACKAGE_IDENTITY"
-            test "$(du -sb "$cache/package" | cut -f1)" -le 536870912
-            inventory "$cache" > "$RUNNER_TEMP/landscape-actual.sha256"
-            cmp "$cache/files.sha256" "$RUNNER_TEMP/landscape-actual.sha256"
-            check_report "$cache"
+            verify_cached "$cache" "$RUNNER_TEMP/landscape-actual.sha256"
             root="$cache"
           else
             root="$fresh"
