@@ -8,6 +8,8 @@ import { storageTextureBytes, type StorageTexture2D } from './storage-texture.ts
 type ComputeNode = Parameters<WebGPURenderer['compute']>[0];
 type Phase = 'ready' | 'lost' | 'disposed';
 type Reservation = { bytes: number; buffer?: GPUBuffer; texture?: GPUTexture; node?: ComputeNode };
+type TransientTexture = { id: string; key: string; texture: GPUTexture; bytes: number };
+const MAX_IDLE_TEXTURES = 16;
 
 /** A logical reservation, not a measurement of driver VRAM. A single session owns it. */
 export class ComputeBudget {
@@ -61,6 +63,13 @@ export class NativeCompute {
   private readonly resources = new Map<string, Reservation>();
   private readonly buffers = new Set<GPUBuffer>();
   private readonly budget: ComputeBudget;
+  private readonly idleTextures = new Map<string, TransientTexture>();
+  private transientSerial = 0;
+  private transientEncoding = false;
+  private activeTextures = 0;
+  private textureHits = 0;
+  private textureMisses = 0;
+  private textureEvictions = 0;
   private timing?: ComputePassTiming;
   private readonly profile = new ComputeProfile();
   private profiling = false;
@@ -94,6 +103,33 @@ export class NativeCompute {
     this.assertReady();
     if (!id || this.resources.has(id)) throw new Error('Invalid or duplicate compute resource: ' + id);
   }
+  /** Idle allocations remain charged to the same budget as persistent resources.
+   * Reclaim oldest idle entries before rejecting a valid new reservation. */
+  private reserve(bytes: number) {
+    if (Number.isSafeInteger(bytes) && bytes >= 4 && bytes % 4 === 0 && bytes <= this.budget.limit) {
+      while (bytes > this.budget.limit - this.budget.snapshot().reservedBytes && this.idleTextures.size)
+        this.evictIdleTexture();
+    }
+    this.budget.reserve(bytes);
+  }
+  private evictIdleTexture() {
+    const oldest = this.idleTextures.values().next().value;
+    if (!oldest) return;
+    this.idleTextures.delete(oldest.id);
+    this.releaseOwned(oldest.id);
+    this.textureEvictions++;
+  }
+  transientTextureReport() {
+    let idleBytes = 0;
+    for (const entry of this.idleTextures.values()) idleBytes += entry.bytes;
+    return { idleTextures: this.idleTextures.size, idleBytes, activeTextures: this.activeTextures,
+      hits: this.textureHits, misses: this.textureMisses, evictions: this.textureEvictions };
+  }
+  trimTransientTextures() {
+    this.assertReady();
+    if (this.transientEncoding) throw new Error('Cannot trim during transient encoding');
+    while (this.idleTextures.size) this.evictIdleTexture();
+  }
   get capabilities() {
     const l = this.device.limits;
     return { backend: 'webgpu' as const, features: Array.from(this.device.features).sort(),
@@ -122,6 +158,7 @@ export class NativeCompute {
       ownedBuffers, ownedTextureBytes, ownedTextures, tslRegistrations, isolatedProbeBytes, ...this.budget.activity(), actualResidentBytes: null },
       phase: this.phase, ...this.budget.snapshot(), resourceCount: this.resources.size,
       submissions: this.submissions, tslDispatches: this.tslDispatches,
+      transientTextures: this.transientTextureReport(),
       lastCpuSubmitMs: this.lastCpuSubmitMs, profiling: this.profile.report(), uncapturedErrors: this.errorCount, lastError: this.lastError };
   }
   allocate(id: string, bytes: number, usage: GPUBufferUsageFlags): GPUBuffer {
@@ -129,7 +166,7 @@ export class NativeCompute {
     if (bytes > this.device.limits.maxBufferSize ||
         ((usage & GPUBufferUsage.STORAGE) !== 0 && bytes > this.device.limits.maxStorageBufferBindingSize))
       throw new RangeError('Compute buffer exceeds admitted device limits');
-    this.budget.reserve(bytes);
+    this.reserve(bytes);
     try {
       const buffer = this.device.createBuffer({ label: id, size: bytes, usage });
       this.resources.set(id, { bytes, buffer });
@@ -140,11 +177,14 @@ export class NativeCompute {
   /** Setup-only, single-layer/single-mip native storage. The owner releases by
    * ID, never by destroying a borrowed handle or a texture view. */
   allocateStorageTexture(id: string, spec: StorageTexture2D): GPUTexture {
-    this.unique(id);
     if (id.startsWith('@ar01/')) throw new Error('Internal compute resource');
+    return this.createStorageTexture(id, spec);
+  }
+  private createStorageTexture(id: string, spec: StorageTexture2D): GPUTexture {
+    this.unique(id);
     const { width, height, format, usage } = spec;
     const bytes = storageTextureBytes({ width, height, format, usage }, this.device.limits.maxTextureDimension2D);
-    this.budget.reserve(bytes);
+    this.reserve(bytes);
     try {
       const texture = this.device.createTexture({ label: id, dimension: '2d',
         size: { width, height, depthOrArrayLayers: 1 }, mipLevelCount: 1, sampleCount: 1, format, usage });
@@ -152,15 +192,72 @@ export class NativeCompute {
       return texture;
     } catch (error) { this.budget.release(bytes); throw error; }
   }
+  private borrowTexture(spec: StorageTexture2D): TransientTexture {
+    const bytes = storageTextureBytes(spec, this.device.limits.maxTextureDimension2D);
+    const key = JSON.stringify([spec.width, spec.height, spec.format, spec.usage]);
+    for (const entry of this.idleTextures.values()) {
+      if (entry.key === key) {
+        this.idleTextures.delete(entry.id);
+        this.textureHits++;
+        return entry;
+      }
+    }
+    const id = '@ar01/transient-texture/' + ++this.transientSerial;
+    const texture = this.createStorageTexture(id, spec);
+    this.textureMisses++;
+    return { id, key, texture, bytes };
+  }
+  /** One synchronous encoder submission. Handles, views and bind groups using
+   * them must not escape the callback. Contents are undefined on each borrow;
+   * overwrite before reading. Queue order permits reuse after submission,
+   * without a host fence. This is not a Three-managed render target pool. */
+  submitTransientTextures(label: string, specs: readonly StorageTexture2D[],
+    encode: (encoder: GPUCommandEncoder, textures: readonly GPUTexture[]) => void) {
+    this.assertReady();
+    if (this.transientEncoding || !specs.length || specs.length > MAX_IDLE_TEXTURES)
+      throw new Error('Invalid or reentrant transient texture submission');
+    // Validate all descriptors before allocating. Snapshot values against
+    // mutation by a caller during the encode callback.
+    const descriptions = specs.map(spec => ({ ...spec }));
+    let requested = 0;
+    for (const spec of descriptions) requested += storageTextureBytes(spec, this.device.limits.maxTextureDimension2D);
+    if (!Number.isSafeInteger(requested) || requested > this.budget.limit)
+      throw new RangeError('Transient textures exceed compute budget');
+    const borrowed: TransientTexture[] = [];
+    let submitted = false;
+    this.transientEncoding = true;
+    try {
+      for (const spec of descriptions) {
+        borrowed.push(this.borrowTexture(spec));
+        this.activeTextures = borrowed.length;
+      }
+      this.submitEncoded(label, encoder => {
+        const result: unknown = encode(encoder, Object.freeze(borrowed.map(entry => entry.texture)));
+        if (result !== undefined) throw new Error('Transient encoding must be synchronous and return void');
+      });
+      submitted = true;
+    } finally {
+      this.transientEncoding = false;
+      this.activeTextures = 0;
+      if (this.phase === 'ready') {
+        for (const entry of borrowed) {
+          if (submitted) this.idleTextures.set(entry.id, entry);
+          else this.releaseOwned(entry.id);
+        }
+        while (this.idleTextures.size > MAX_IDLE_TEXTURES) this.evictIdleTexture();
+      }
+    }
+  }
   /** TSL storage belongs to Three. Reserve its declared bytes until renderer teardown;
    * never pretend that disposing a node immediately frees renderer-owned storage. */
   registerTsl(id: string, node: ComputeNode, declaredBytes: number) {
     this.unique(id);
-    this.budget.reserve(declaredBytes);
+    this.reserve(declaredBytes);
     this.resources.set(id, { bytes: declaredBytes, node });
   }
   submitTsl(id: string) {
     this.assertReady();
+    if (this.transientEncoding) throw new Error('Nested submission during transient encoding');
     const node = this.resources.get(id)?.node;
     if (!node) throw new Error('Unknown TSL compute workload: ' + id);
     const start = performance.now();
@@ -277,6 +374,10 @@ export class NativeCompute {
   }
   /** Encoder creation is per submission; pipelines, bind groups and buffers are persistent. */
   submit(label: string, encode: (encoder: GPUCommandEncoder) => void) {
+    if (this.transientEncoding) throw new Error('Nested submission during transient encoding');
+    this.submitEncoded(label, encode);
+  }
+  private submitEncoded(label: string, encode: (encoder: GPUCommandEncoder) => void) {
     this.assertReady();
     const start = performance.now();
     const encoder = this.device.createCommandEncoder({ label });
@@ -326,7 +427,7 @@ export class NativeCompute {
         });
         return { status: 'unsupported', elapsedMs: null };
       }
-      this.budget.reserve(32);
+      this.reserve(32);
       let query: GPUQuerySet | undefined, resolve: GPUBuffer | undefined, read: GPUBuffer | undefined;
       try {
         query = this.device.createQuerySet({ label, type: 'timestamp', count: 2 });
@@ -390,5 +491,7 @@ export class NativeCompute {
     }
     this.resources.clear();
     this.buffers.clear();
+    this.idleTextures.clear();
+    this.activeTextures = 0;
   }
 }
