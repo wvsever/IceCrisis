@@ -7,6 +7,7 @@
  *   --fixed-ratio       in the race, the game may not draw fewer pixels when it is slow; the fair way to compare two builds that are both too slow
  *   --no-vsync          the race does not wait for the screen; the views never do
  *   --split=Scene       cuts the passes into pictures with this name at each other material, to see what each costs. The whole gets slower by it, so only the shares count
+ *   --land              the development builds with their landscape, in dist-development/
  *   --headless          with --gpu a window is shown, as for a player; leave it in front and do not touch the computer
  * The card's time is that of all its passes added up; `span` is from the start of the first to the end of the last, with the time in which the card waits for the processor.
  * Without --gpu it draws in software. That only shows that the script works, and it is marked so everywhere.
@@ -23,7 +24,7 @@ import { takeFrames } from '../../../arctic-engine/e2e/frames.mjs';
 import { SAME_LOTS, sim } from './driver.mjs';
 import { choose, courses, height, viewsOf, width } from './views.mjs';
 
-const o = options({ course: courses, backend: ['webgpu', 'webgl2'], gpu: true, only: 'text', root: 'list', extra: 'text', part: ['views', 'race'], frames: 'number', warm: 'number', seconds: 'number', repeat: 'number', 'fixed-ratio': true, 'no-vsync': true, headless: true, split: 'text' });
+const o = options({ course: courses, backend: ['webgpu', 'webgl2'], gpu: true, only: 'text', root: 'list', extra: 'text', part: ['views', 'race'], frames: 'number', warm: 'number', seconds: 'number', repeat: 'number', 'fixed-ratio': true, 'no-vsync': true, headless: true, land: true, split: 'text' });
 const { course = 'pack-ice', backend = 'webgpu', gpu = false, part, root = ['.'] } = o, number = (name, usual) => { const v = Number(o[name] ?? usual); if (!Number.isInteger(v) || v < 1) { console.error(`--${name} has to be a whole number`); process.exit(2); } return v; };
 const count = number('frames', 240), warm = number('warm', 60), seconds = number('seconds', 40), repeat = number('repeat', 2), views = choose(viewsOf(course), o.only);
 if (root.length > 2) { console.error('One or two roots'); process.exit(2); }
@@ -31,8 +32,8 @@ const out = resolve(o.words[0] ?? `test-results/speed-${course}-${backend}.json`
 
 /** Which build this is, and how large. */
 function look(path) {
-  const folder = resolve(path), dist = join(folder, 'dist');
-  if (!existsSync(join(dist, 'index.html'))) { console.error(`No build in ${dist}. Run "npm run build" there first.`); process.exit(2); }
+  const folder = resolve(path), dist = join(folder, o.land ? 'dist-development' : 'dist');
+  if (!existsSync(join(dist, 'index.html'))) { console.error(`No build in ${dist}. Run "npm run build${o.land ? ':development' : ''}" there first.`); process.exit(2); }
   const git = (...a) => execFileSync('git', ['-C', folder, ...a], { encoding: 'utf8' }).trim(), all = (d) => readdirSync(d, { recursive: true }).map((f) => join(d, f)).filter((f) => statSync(f).isFile()).sort();
   const files = all(dist).map((f) => { const b = readFileSync(f); return { file: relative(dist, f).replaceAll('\\', '/'), bytes: b.length, gzip: gzipSync(b).length, sha256: createHash('sha256').update(b).digest('hex') }; }), sum = (of, key) => of.reduce((n, f) => n + f[key], 0), code = files.filter((f) => !f.file.startsWith('models/'));
   const newest = Math.max(...all(join(folder, 'src')).map((f) => statSync(f).mtimeMs)), warnings = [], changed = git('status', '--porcelain', '--', 'src', 'index.html', 'server');
@@ -156,10 +157,11 @@ const ms = (v) => (v === undefined || v === null ? '      -' : v.toFixed(2).padS
 
 try {
   for (let n = 0; n < repeat; n++) for (const g of games) {
-    const run = { game: g.name, repeat: n + 1, issues: [] }, more = g.extra ? `&${g.extra}` : ''; result.runs.push(run);
+    const run = { game: g.name, repeat: n + 1, issues: [] }, more = (g.extra ? `&${g.extra}` : '') + (o.land && !gpu ? '&far=512' : ''); // Painting the far land takes minutes in software.
+     result.runs.push(run);
     console.log(`${g.name}${n + 1}`);
     // A new browser each time, so nothing is left in memory or in the store for shaders.
-    const server = await serve(g.root, SAME_LOTS); let browser;
+    const server = await serve(g.root, SAME_LOTS, o.land ? ['--development'] : []); let browser;
     try {
       browser = await launch({ gpu, backend, headless: !gpu || !!o.headless, args: ['--autoplay-policy=no-user-gesture-required', `--window-size=${width},${height}`, ...(o['no-vsync'] ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] });
       run.browser = browser.version();

@@ -14,9 +14,14 @@ export interface FarLand { /** What is drawn into the cube. */ fine: Group; /** 
 const packed = (light: Vec3) => light.max(0).div(light.max(0).add(1)).sqrt(), unpacked = (c: Vec3) => { const q = c.mul(c).toVar(); return q.div(q.oneMinus().max(0.02)); };
 
 export interface BackdropOptions {
-  /** Points along each side of the cube. */ size?: number;
+  /** Points along each side of the cube; without it what `paintable` says. */ size?: number | undefined;
   /** Radians that the land is turned about the eye, as the same land can then lie with its open side to the sun of any game. The land is painted as it lies, in light from the other way. */ turn?: number;
   /** What becomes of the light of the land on its way to the eye, for a game whose own haze is made for a small world. Without it the fog of the scene does that. */ finish?: (light: Vec3) => Node<'vec4'>;
+}
+/** Points along each side of the cube that this browser can paint while a game loads: an adapter that draws in software would need minutes for the full size, with every later picture waiting behind it. */
+export function paintable(renderer: WebGPURenderer): number {
+  const { device } = renderer.backend as { device?: GPUDevice & { adapterInfo?: { isFallbackAdapter?: boolean; architecture?: string } } };
+  return !device ? 1024 : device.adapterInfo?.isFallbackAdapter || device.adapterInfo?.architecture === 'swiftshader' ? 256 : 2048;
 }
 /** Each side is drawn twice as large and then halved, so that snow between rocks gets soft edges and no speckles. */
 function paint(renderer: WebGPURenderer, scene: Scene, camera: CubeCamera, target: CubeRenderTarget) {
@@ -33,7 +38,7 @@ export class Backdrop {
   /** The land in a direction of the world: its light, and in the last channel whether there is any. For water that mirrors it. */
   readonly towards: (way: Vec3, blur?: Node<'float'>) => Node<'vec4'>;
   /** `eye`: the middle of where players look from. `like`: the scene whose light falls on the land; it has to be set by now. */
-  constructor(renderer: WebGPURenderer, { fine, coarse }: FarLand, eye: Vector3, like: Scene, sun: DirectionalLight, fill: HemisphereLight | null, { size = 2048, turn = 0, finish }: BackdropOptions = {}) {
+  constructor(renderer: WebGPURenderer, { fine, coarse }: FarLand, eye: Vector3, like: Scene, sun: DirectionalLight, fill: HemisphereLight | null, { size = paintable(renderer), turn = 0, finish }: BackdropOptions = {}) {
     const scene = new Scene(), light = new DirectionalLight(sun.color, sun.intensity), back3 = new Matrix3().setFromMatrix4(new Matrix4().makeRotationY(-turn)); light.position.copy(sun.position).sub(sun.target.position).applyMatrix3(back3); light.layers.mask = sun.layers.mask;
     this.target = new CubeRenderTarget(size, { type: UnsignedByteType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter }); this.target.texture.name = 'Far land';
     scene.environment = like.environment; scene.environmentNode = like.environmentNode; scene.environmentIntensity = like.environmentIntensity; scene.environmentRotation = new Euler(0, -turn, 0); scene.fogNode = vec4(packed(output.rgb as unknown as Vec3), 1) as unknown as typeof scene.fogNode;
