@@ -103,6 +103,31 @@ class SpruceTest(unittest.TestCase):
 
 
 class OfficeTest(unittest.TestCase):
+    def test_street_window_band_retains_aluminium_profiles(self):
+        from af_producer.structures import landmark as lm
+        u, y, w, h, panes = 4.7, 5.0, 5.6, 1.35, 4
+        counts = []
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "street-band")
+            lm._window(k, u, y, w, h, panes, vertical_blinds=True)
+            frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
+                      and np.allclose(c[3][0, :3], lm.BAND_FRAME)]
+            self.assertEqual(len(frames), panes + 3)
+            counts.append(sum(len(c[6]) for c in frames))
+            glass = [c for c in k.chunks if c[4][0] == INDEX["glass"]]
+            self.assertEqual(len(glass), 1)
+            for i, c in enumerate(frames):
+                xyz = c[0]
+                self.assertTrue(np.all(np.isfinite(xyz)))
+                self.assertGreaterEqual(float(xyz[:, 0].min()), u - w / 2 - 1e-8)
+                self.assertLessEqual(float(xyz[:, 0].max()), u + w / 2 + 1e-8)
+                self.assertGreater(float(xyz[:, 2].max()), float(glass[0][0][:, 2].max()))
+                self.assertTrue(np.allclose(c[5], 0))
+                if i >= 4:
+                    self.assertAlmostEqual(float(np.ptp(xyz[:, 0])), lm.BAND_MULLION, places=6)
+                    self.assertAlmostEqual(float(xyz[:, 0].mean()), u - w / 2 + (i - 3) * w / panes, places=6)
+        self.assertGreater(counts[0], counts[1])
+
     def test_arch_frame_faces_outwards(self):
         from af_producer.structures import landmark as lm
         for detail in (0, 1):
