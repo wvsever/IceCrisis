@@ -29,7 +29,7 @@ const trials = { VITE_ICE_RACE_TRIALS: '1' };
 const reader = async () => { const { chromium } = createRequire(join(root, 'games/ice-race/package.json'))('@playwright/test'), browser = await chromium.launch(); return { browser, page: await browser.newPage() }; };
 /** With what the scripts of the games say they drew. They write it down in different places. */
 function drawnWith(folder) {
-  const said = new Set(readdirSync(folder).filter((f) => f.endsWith('.json') && f !== 'part.json').flatMap((f) => { const d = JSON.parse(readFileSync(join(folder, f), 'utf8')); return d.backend?.actual ?? d.info?.backend ?? d.graphics?.backend ?? d.pictures?.map((p) => p.backend ?? d.backend) ?? null; }));
+  const said = new Set(readdirSync(folder).filter((f) => f.endsWith('.json') && f !== 'part.json').flatMap((f) => { const d = JSON.parse(readFileSync(join(folder, f), 'utf8')); return (d.opened ? (d.opened.backend === d.witness?.backend && d.witness.presented > 0 && (d.witness.software || /swiftshader|llvmpipe|software|basic render/i.test(d.witness.card ?? '')) && d.witness.errors?.length === 0 && d.errors?.length === 0 ? d.witness.backend : null) : undefined) ?? d.backend?.actual ?? d.info?.backend ?? d.graphics?.backend ?? d.pictures?.map((p) => p.backend ?? d.backend) ?? null; }));
   return said.size === 1 ? [...said][0] : null;
 }
 /** What is wrong with the pictures of a part. */
@@ -49,7 +49,7 @@ if (what === 'build') {
   const out = resolve(words[0] ?? stop('Which folder?')), wanted = words[1]?.split(',') ?? Object.keys(parts); let failed = 0;
   const { browser, page } = await reader();
   for (const name of wanted) {
-    const { folder, env, run, pictures } = parts[name] ?? stop(`No part ${name}`), to = join(out, name), from = Date.now(); if (existsSync(to)) stop(`${to} is there already; a set is never overwritten`);
+    const { folder, env, run, pictures, names } = parts[name] ?? stop(`No part ${name}`), to = join(out, name), from = Date.now(); if (existsSync(to)) stop(`${to} is there already; a set is never overwritten`);
     mkdirSync(to, { recursive: true });
     // Arctic Leap's own server may need a moment to stop after the part before, and refuses to start until then.
     for (let n = 0; n < 60 && folder.includes('arctic-leap') && await fetch('http://localhost:4173').then(() => true, () => false); n++) await new Promise((r) => setTimeout(r, 1000));
@@ -57,7 +57,7 @@ if (what === 'build') {
     // `--only=` and the like hold neither word, so nothing else is replaced.
     const { status } = spawnSync(command, args, { cwd: join(root, folder), stdio: 'inherit', env: { ...process.env, ...trials, ...Object.fromEntries(Object.entries(env).map(([k, v]) => [k, fill(v)])) } });
     const files = readdirSync(to).filter((f) => f.endsWith('.png')).sort().map((file) => { const data = readFileSync(join(to, file)); return { file, bytes: data.length, width: data.readUInt32BE(16), height: data.readUInt32BE(20), sha256: createHash('sha256').update(data).digest('hex') }; });
-    const bad = await wrong(page, to), good = !status && files.length === pictures && !bad.length; if (!good) failed++; if (bad.length) console.log(bad.join('\n'));
+    const bad = await wrong(page, to), good = !status && files.length === pictures && !bad.length && (!names || names.slice().sort().join(',') === files.map((f) => f.file).join(',')); if (!good) failed++; if (bad.length) console.log(bad.join('\n'));
     console.log(good ? 'ok  ' : 'FAIL', name, `${files.length} of ${pictures} pictures, ${Math.round((Date.now() - from) / 1000)} s`);
     writeFileSync(join(to, 'part.json'), JSON.stringify({ part: name, good, commit: git('rev-parse', 'HEAD'), changed: git('status', '--porcelain', '--', 'games').split('\n').filter(Boolean), graphics: 'software WebGPU (SwiftShader)', taken: new Date().toISOString(), pictures: files }, null, 1) + '\n');
   }

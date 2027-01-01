@@ -33,6 +33,8 @@ def verify(response, request_bytes, run, artifacts, folder, download, views=view
     rows, files = record["pictures"], sorted(p.name for p in view.glob("*.png"))
     e.check(sorted(r["file"] for r in rows) == files and len(files) == listed["parts"][part]["pictures"],
             "INVENTORY_INCOMPLETE", "pictures")
+    if "names" in listed["parts"][part]:
+        e.check(sorted(listed["parts"][part]["names"]) == files, "INVENTORY_INCOMPLETE", "named pictures")
     pictures = []
     for row in rows:
         data = (view / row["file"]).read_bytes()
