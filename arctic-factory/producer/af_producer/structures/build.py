@@ -42,6 +42,8 @@ def make_part(asset, name, profile, seed):
 def ground_footprint(m):
     """Bounds of everything but modelled snow. Drifts spread wide and lie on whatever is there, so they must not decide where a part stands."""
     p = m.positions if m.tints is None else m.positions[m.colors[:, 3] != INDEX["snow"]]
+    if not len(p):                                              # a heap of snow stands on itself
+        p = m.positions
     return [p.min(0).tolist(), p.max(0).tolist()]
 
 

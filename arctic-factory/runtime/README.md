@@ -36,7 +36,7 @@ The backdrop of Arctic Leap is made of four of these pictures, all with `--eye 0
 
 ## A landscape in a game
 
-`src/land.js` puts a verified package behind a game that has its own renderer, camera, light and sea. `openLand(base, { at, keep, eyes, scale, anisotropy, structures })` checks and reads the package, moves the scene so that `at` (east, south in metres) becomes the origin of the game, and gives `{ root, dispose, receipt }`. Nothing is turned. The level of detail of each part follows from its descriptor and the nearest of `eyes`; it is chosen once. `keep(kind, x, z, radius)` decides which floating ice may stay, so that no bear can take scenery for ice that the server knows.
+`src/land.js` puts a verified package behind a game that has its own renderer, camera, light and sea. `openLand(base, { at, keep, eyes, scale, anisotropy, pieces, shadows, structures })` checks and reads the package, moves the scene so that `at` (east, south in metres) becomes the origin of the game, and gives `{ root, pieces, dispose, receipt }`. Nothing is turned. The level of detail of each part follows from its descriptor and the nearest of `eyes`; it is chosen once. `pieces` names instances that the game wants to move or hide itself: `pieces` of the result has a group for each. `shadows` says within how many metres of the eyes structures cast shadows. `keep(kind, x, z, radius)` decides which floating ice may stay, so that no bear can take scenery for ice that the server knows.
 
 ```sh
 node tools/game-content.mjs --package PACKAGE --out CONTENT      # adapter, package and content.json with every hash
@@ -55,7 +55,10 @@ authored `_afmask`, `_aftint` and UVs. The game adapter now accepts
 `structures: { lampExposure, castShadows }`. The first converts the authored
 window luminance in cd/m² to the host game's light units; the second enables
 shadow casting only on the verified structure material, including instanced
-meshes. By default both are disabled for older callers. Games using normalized
+meshes. By default window emission is disabled; the existing distance-based
+`shadows` policy remains intact for older callers. If `shadows` is supplied,
+structure casting is limited to the existing distance/size eligibility; an
+explicit `castShadows: false` disables structure casters only. Games using normalized
 lighting explicitly request 1/420 (the existing scenery preview convention)
 and shadows. This is a DEV approximation, not physical exposure calibration.
 

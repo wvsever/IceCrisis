@@ -56,6 +56,7 @@ Structures are generic original designs and stand in any scene:
 | AF-PROP-001 | Jetties, boathouse, containers, tanks, masts, racks, rock fill | AF-PROD |
 | AF-MATERIAL-002 | Nine surface tile sets for structures | AF-MAT |
 | AF-LANDSCAPE-002 | The fjord with a settlement, ships and platforms | AF-COMP |
+| AF-LANDSCAPE-006 | The head office and its car park on the frozen fjord | AF-COMP |
 | AF-TERRAIN-002, AF-LANDSCAPE-003 | Review islet and generated preview scene for single parts; never part of a landscape | AF-COMP |
 
 ## Mesh and GLB contract

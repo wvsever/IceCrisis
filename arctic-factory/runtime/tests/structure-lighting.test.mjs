@@ -31,6 +31,16 @@ test('verified structure meshes and instances use host exposure and shadows only
     assert.equal(structure.userData.exposure.value, 0);
     assert.equal(building.castShadow, false);
     assert.equal(repeated.castShadow, false);
+    building.castShadow = true;
+    plain.castShadow = true;
+    assert.deepEqual(applyStructureLighting(root, materials, { castShadows: true }, { boundedShadows: true }),
+      { meshes: 2, instances: 4, shadowCasters: 1, lampExposure: 0 });
+    assert.equal(repeated.castShadow, false);
+    assert.deepEqual(applyStructureLighting(root, materials, undefined, { boundedShadows: true }),
+      { meshes: 2, instances: 4, shadowCasters: 1, lampExposure: 0 });
+    assert.deepEqual(applyStructureLighting(root, materials, { castShadows: false }, { boundedShadows: true }),
+      { meshes: 2, instances: 4, shadowCasters: 0, lampExposure: 0 });
+    assert.equal(plain.castShadow, true);
     assert.deepEqual(applyStructureLighting(root, new Map(), { castShadows: true }),
       { meshes: 0, instances: 0, shadowCasters: 0, lampExposure: 0 });
   } finally { repeated.dispose(); geometry.dispose(); structure.dispose(); other.dispose(); }

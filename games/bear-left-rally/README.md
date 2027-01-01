@@ -54,11 +54,11 @@ The rules are pure and run at 60 steps a second; the picture goes between two st
 
 ## Checks
 
-`npm test` also drives the whole stage. `node e2e/check.mjs` opens the build in a browser with native WebGPU, and fails when something else draws; `--backend=webgl2` checks the fallback, `--gpu` uses a real graphics card.
+`npm test` also drives the whole stage. `node e2e/check.mjs` opens the build in a browser with native WebGPU, and fails when something else draws; `--backend=webgl2` checks the fallback, `--gpu` uses a real graphics card. `node e2e/speed.mjs --gpu` lets the car drive itself there and says how long pictures take, and how much of that each part of the scene is.
 
 ## Not there yet
 
-- Nobody has played it with a real graphics card, so neither its speed nor how the car feels in the hands is known. It was driven by its own driver and drawn in software, where the snowy ground takes by far the most time of a picture.
+- On a laptop with Intel Arc, at 1920x1080, it draws about 56 pictures a second on the road (1 January 2027, without a window, and about as fast as that goes there). The snowy ground takes the most, 6 to 9 ms of a picture. No person has driven it yet, so how the car feels in the hands is not known.
 - The landscape in the pictures was built with another Python and NumPy than the factory prescribes, and its clearance check found one drying rack in the village that hangs 1 cm too high. The descriptors passed.
 - One stage, one car, one player.
 - The land of the Arctic Factory has no bodies. Nobody gets there: the nearest, the icebreaker, lies 80 m from the road, and a car is put back at 30.

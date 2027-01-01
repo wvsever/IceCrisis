@@ -15,7 +15,7 @@ describe('the engine', () => {
   it('has the same three.js as every game', () => {
     const three = (file: string) => { const { dependencies = {}, devDependencies = {} } = JSON.parse(readFileSync(join(ROOT, file), 'utf8')) as Record<string, Record<string, string> | undefined>; return [dependencies.three ?? devDependencies.three, devDependencies['@types/three']]; };
     const mine = three('arctic-engine/package.json'); expect(mine[0]).toMatch(/^\d+\.\d+\.\d+$/);
-    for (const game of ['arctic-leap/game', 'ice-race', 'last-ice', 'last-bear-standing', 'arctic-rescue', 'bear-left-rally']) expect([game, ...three(`games/${game}/package.json`)]).toEqual([game, ...mine]);
+    for (const game of ['arctic-leap/game', 'ice-race', 'last-ice', 'last-bear-standing', 'arctic-rescue', 'bear-left-rally', 'charge-rage']) expect([game, ...three(`games/${game}/package.json`)]).toEqual([game, ...mine]);
   });
 });
 

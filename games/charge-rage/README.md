@@ -1,14 +1,53 @@
-# Charge Rage (provisional working title)
+# Charge Rage (provisional title)
 
-A desktop browser arcade driving game and optional hidden Keystone Easter egg. The fictional Arctic adaptation of Aguilonius HQ is its arena. Players drive fictional high-performance off-road pickups, perform controlled donuts and knock over fictional destructible EV charger props for style points. This is a humorous virtual challenge, not an invitation to damage actual equipment.
+Ninety seconds in an open pickup, with a polar bear at the wheel, on the snowed-in car park of an Arctic head office. Drive donuts, and take the unreliable chargers down while you are in one. The seventh 3D game, in development: first version, no release planned. The title has [not been screened](docs/naming.md), so it may not be used in public.
 
-**Status:** DEV concept only; no playable implementation, accepted assets, deployment or release. Name screening is required before adopting public branding; see [Naming](docs/naming.md).
+```
+npm ci
+npm run dev                     # plays in the browser at the address it prints
+npm run build && npm run preview
+DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the office of the Arctic Factory, into dist-development/
+```
 
-- [Game design](docs/game-design.md)
-- [Technical architecture](docs/architecture.md)
-- [Factory asset brief](docs/asset-brief.md)
-- [Keystone and leaderboard](docs/keystone.md)
-- [Implementation plan](docs/implementation-plan.md)
-- [Reference manifest](references/aguilonius-hq/manifest.json)
+[How to make the folder](../../arctic-factory/docs/lifecycle.md#use-in-development-builds-of-the-games); this game uses `AF-LANDSCAPE-006`. **Only that build shows the real office, car park, chargers and trees.** An ordinary build, and `npm run dev`, show plain shapes in the same places: no build outside development may hold content of the Arctic Factory. The rules are the same in both.
 
-No generated concept artwork is required. Arctic Factory produces the original environment, vehicle/prop assets and visual evidence; use existing shared producers and catalogue contracts. Original screenshots are not runtime textures.
+| | Keys | Gamepad |
+|---|---|---|
+| Gas, brake and reverse | W, S or arrows | Triggers |
+| Steer | A, D or arrows | Left stick |
+| Handbrake | Space | A |
+| Back to the start | R | Y |
+| Camera | C | X |
+| Pause | Esc | |
+
+## The game
+
+- Hold the gas and the wheel, and the pickup slides round. A full turn in an even circle with the tail out gives 100 to 200 points. Spinning on the spot, a tour of the yard, a slalom and going backwards give nothing, and a wall ends the donut.
+- A charger that goes down in a donut gives 250, and all six 500 more. Simply run over it falls, and gives nothing. A nudge only bends it.
+- Everybody has the same yard on the same day. The best score stays in the browser, with the keys that made it: whoever has those can work the score out again (`src/sim/replay.ts`). There is no shared list of scores yet, and [Keystone](docs/keystone.md) is not connected.
+- The drive to the garage in the cellar turns a quarter and goes down. You can drive it.
+- On the terrace a second bear makes dinner: it fetches a fish from a crate, cuts and salts it at the table, grills it on a green egg and serves it, about once a minute. It looks up for a good donut.
+- Day, evening, dusk, or night with northern lights. Four colours of paint.
+
+## How it is made
+
+| Part | Where |
+|---|---|
+| Car, what it hits, snow, tracks, powder, sky, coats and movement of the bears | [Arctic Engine](../../arctic-engine/README.md) |
+| Office, car park, chargers, fence, hedges, trees, land | Arctic Factory: `AF-LANDMARK-001` in `AF-LANDSCAPE-006` |
+| Pickup and polar bear | [3D Factory](../../3d-factory/README.md): `arctic-pickup`, `polar-bear-cub` |
+| The yard: one list for the rules and the picture | `src/sim/yard.ts` |
+| What is a donut; points and chargers; the cook's work | `src/sim/donut.ts`, `run.ts`, `meal.ts` |
+| How it all looks; plain shapes for ordinary builds | `src/view/` |
+
+The rules are pure and run at 60 steps a second. Native WebGPU draws the picture, and WebGL 2 is the fallback.
+
+## Checks
+
+`npm test` checks the rules. `node e2e/check.mjs OUT` starts the built game in a browser, takes fixed views and stops on any error; `--only`, `--backend=webgl2`, `--light`, `--size`, `--build=dist-development` and `--whole` choose what it does.
+
+## Known limits
+
+- Sizes of the office were estimated from photographs, and what these do not show was made up. The photographs are [not in the repository](references/aguilonius-hq/README.md) and no texture comes from them.
+- It was only run with software rendering. Nobody has measured its speed on a real graphics card, or judged how it drives with a gamepad.
+- The pickup shows no damage. Its stance follows a Ford Raptor, as the owner asked, without badge, name or lettering.

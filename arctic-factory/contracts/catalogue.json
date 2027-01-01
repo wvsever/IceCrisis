@@ -68,9 +68,9 @@
     {
       "id": "AF-LANDMARK-001",
       "category": "AF-10",
-      "target": "Settlements and landmarks",
-      "dependency": "Terrain, licensed source or original design",
-      "status": "planned"
+      "target": "Head office with car park, chargers, fence and trees",
+      "dependency": "Original design after the proportions of a real office, structure surfaces",
+      "status": "producer"
     },
     {
       "id": "AF-MATERIAL-001",
@@ -197,6 +197,13 @@
       "target": "Way home for Arctic Rescue",
       "dependency": "Exact accepted component revisions",
       "status": "planned"
+    },
+    {
+      "id": "AF-LANDSCAPE-006",
+      "category": "AF-13",
+      "target": "Head office and car park on a frozen fjord, for Charge Rage",
+      "dependency": "Exact accepted component revisions",
+      "status": "producer"
     }
   ]
 }
