@@ -57,8 +57,8 @@ const back = (s: Vec2, WIND: Wind) => vec2(s.x.mul(WIND.x).sub(s.y.mul(WIND.z)),
 export const CLODS = [[0.34, 0.23], [0.13, 0.71]] as const;
 /** How much of a wall is here, by the metres beyond the bank. */
 export const wallAt = (beyond: Float) => smoothstep(-0.7, 1.3, beyond).mul(smoothstep(2.5, 9, beyond).mul(0.93).oneMinus()) as unknown as Float;
-/** What shows through the rim of snow that ends on paving: dark, dry asphalt. */
-const PAVING = vec3(0.075, 0.074, 0.076);
+/** What shows through the rim of snow that ends on paving: dry asphalt, and the same dark with melt water. */
+const PAVING = vec3(0.075, 0.074, 0.076), SOAKED = vec3(0.026, 0.027, 0.031);
 export const onLay = (p: Vec2, { area, cell }: SnowLand['ground']) => p.sub(vec2(area.x, area.z)).div(cell).add(0.5) as unknown as Vec2;
 /** How high a track makes the ground, from what the picture holds. Where something drove over an edge that was thrown up, that edge is gone. */
 export const risen = (t: Vec4) => t.y.mul(smoothstep(0.03, 0.22, t.x).oneMinus()).sub(t.x).mul(DEEPEST) as unknown as Float;
@@ -81,12 +81,17 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
     const slope = (t: Vec4) => t.xy.mul(2).sub(1.004) as unknown as Vec2;
 
     // ---- Where it ends ----
-    // The wind leaves no clean edge: patches first, then crumbs as small as a finger, thinner and greyer the farther out they lie.
-    // `held`: how much of the point of the picture it covers. Samples do not smooth what is discarded, so the rim is mixed with the colour of paving here.
-    const cover = float(1).toVar(), held = float(1).toVar();
+    // Snow melts from its rim: tongues along the wind get thin and grey, then only single grains stand in a film of water, and the film dries up.
+    // `held`: how much of the paving the snow hides; `wet`: how wet it is beside it. Both change over some thickness and never at once, so no grid of points shows.
+    const cover = float(1).toVar(), held = float(1).toVar(), wet = float(0).toVar();
     if (thick) {
-      const grit = texture(map, w.mul(vec2(7, 11))).toVar(), rest = thick.add(0.014).add(ripples.z.sub(0.5).mul(0.05)).add(crumbs.z.sub(0.5).mul(0.05)).add(fine.z.sub(0.5).mul(0.05)).add(grit.z.sub(0.5).mul(0.07)).toVar();
-      held.assign(rest.div(max(abs(dFdx(rest)).add(abs(dFdy(rest))), 1e-5)).add(0.5).clamp(0, 1)); Discard(held.lessThan(0.3)); cover.assign(smoothstep(0, 0.02, rest));
+      const rest = thick.add(0.012).add(dunes.z.sub(0.5).mul(0.04)).add(ripples.z.sub(0.5).mul(0.085)).add(lumps.z.sub(0.5).mul(0.03)).add(crumbs.z.sub(0.5).mul(0.05)).add(fine.z.sub(0.5).mul(0.035)).toVar();
+      Discard(rest.lessThan(-0.011));
+      // Grains show near by, where the snow is thin. Farther away their share is what counts, and the rim gets as much softer.
+      const rough = smoothstep(0.004, 0.05, span).toVar(), grain = float(0).toVar(), g = vec2(7, 9);
+      If(rough.lessThan(1).and(rest.lessThan(0.05)), () => { grain.assign(texture(map, w.mul(g)).grad(across(dx as unknown as Vec2, WIND).mul(g), across(dy as unknown as Vec2, WIND).mul(g)).z.sub(0.5).mul(rough.oneMinus())); });
+      const lies = rest.add(grain.mul(0.075)).toVar(), loss = rough.mul(0.012).toVar();
+      held.assign(smoothstep(loss.negate().sub(0.002), loss.add(0.007), lies)); cover.assign(smoothstep(-0.002, 0.03, lies)); wet.assign(smoothstep(-0.011, -0.002, rest));
     }
 
     // ---- What lies where ----
@@ -137,13 +142,14 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
     const dune = slope(dunes), ripple = slope(ripples), relief = back(vec2(dune.x.mul(0.035), dune.y.mul(0.13)).mul(STEEP * 0.13).mul(wild.mul(0.85).add(0.15)).add(vec2(ripple.x.mul(0.22), ripple.y.mul(0.83)).mul(STEEP * 0.036).mul(wild.mul(0.9).add(0.1))) as unknown as Vec2, WIND).toVar();
     relief.addAssign(slope(lumps).mul(STEEP * CLODS[0]![0] * CLODS[0]![1]).mul(wall.mul(0.8).add(0.03))); relief.addAssign(slope(crumbs).mul(STEEP * CLODS[1]![0] * CLODS[1]![1]).mul(wall.mul(0.62).add(thrown.mul(1.1)).add(soft.mul(0.05))));
     relief.addAssign(slope(fine).mul(STEEP * 2.9 * 0.004).mul(wall.mul(1.2).add(thrown.mul(3)).add(soft.mul(0.45)).add(pressed.mul(0.8)).add(0.25)));
+    if (thick) relief.addAssign(slope(crumbs).add(slope(fine)).mul(cover.oneMinus()).mul(0.55)); // its rim is a row of small lumps
     relief.addAssign(right.mul(groomed)); relief.addAssign(lean.mul(1.15));
     // Hollows hold less light, and what is left of it is blue.
     const hollow = facts.y.sub(0.498).mul(2).mul(inside).toVar(), shade = hollow.mul(1.1).add(dunes.z.sub(0.5).mul(-0.9).mul(wild)).add(ripples.z.sub(0.5).mul(-0.55).mul(wild)).add(lumps.z.sub(0.5).mul(-1.1).mul(wall)).add(crumbs.z.sub(0.5).mul(-0.9).mul(wall.add(thrown).min(1))).add(t.x.mul(0.85)).add(0.1).clamp(-0.15, 1).toVar();
     const white = mix(vec3(0.835, 0.855, 0.88), vec3(0.635, 0.71, 0.795), packed.mul(0.8).add(pressed.mul(0.2)).min(1)).mul(mix(1, select(pass.mod(2).lessThan(1), 0.93, 1.05), packed.mul(pressed.oneMinus()))).toVar();
     white.mulAssign(mix(vec3(1), vec3(0.64, 0.78, 0.93), shade.mul(0.85))); white.mulAssign(turn.cos().mul(ridges).mul(0.055).add(1).add(fine.z.sub(0.5).mul(0.12).mul(closeBy))); white.mulAssign(mix(vec3(0.5, 0.66, 0.86), vec3(1), dim));
     white.assign(mix(white, vec3(0.9, 0.915, 0.93), thrown.mul(1.4).min(0.8)));
-    white.mulAssign(mix(vec3(0.5, 0.53, 0.56), vec3(1), cover));
+    white.mulAssign(mix(vec3(0.46, 0.52, 0.57), vec3(1), cover)); // slush: water between the grains lets light through
     const colour = vec3(white).toVar(), rough = mix(float(0.9), float(0.6), packed.mul(0.75).add(pressed.mul(0.35)).min(1)).toVar(), glow = vec3(0).toVar(), tilt = vec2(relief).toVar();
 
     // ---- Ice ----
@@ -179,7 +185,7 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
       spark.mulAssign(snow.mul(soft.mul(0.75).add(thrown).add(0.25)).mul(dim).mul(smoothstep(70, 25, away)).mul(2.4));
     });
 
-    if (thick) { colour.assign(mix(PAVING, colour, held)); tilt.mulAssign(held); spark.mulAssign(held); snow.mulAssign(held); glow.mulAssign(held); }
+    if (thick) { colour.assign(mix(mix(PAVING, SOAKED, wet), colour, held)); rough.assign(mix(mix(float(0.9), float(0.3), wet), rough.sub(cover.oneMinus().mul(0.35)), held)); tilt.mulAssign(held); spark.mulAssign(held); snow.mulAssign(held); glow.mulAssign(held); }
     ROUGH.assign(rough); SPARK.assign(spark); SNOWY.assign(snow); GLOW.assign(glow);
     NORMAL.assign(normalize(cameraViewMatrix.mul(vec4(normalize(N.sub(vec3(tilt.x, 0, tilt.y))), 0)).xyz));
     return vec4(colour, 1);

@@ -1,6 +1,6 @@
 /** The models of the game, each at an exact revision of the catalogue: tools/assets/README.md. Development stages of the bear are chosen in `staged-bear.mjs`. */
 export const MODELS = {
-  'polar-bear-cub': '9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad',
+  'polar-bear-cub': 'a37faa2157e864e803c5b20ed649608fce01a02c0e9d9117cca39d4fda204bfc',
   'arctic-fish': '208b831f29a9a6dda25c60aeef893e3c56e948f1316f0049f5778cdfe6cc5933',
   'ice-floe-a': '9766c5c56e59cce12a4fe9f9110c3d83825279e45909bda4d0cb9ef3ef9c9b70',
   'ice-floe-b': '46ccfd34f879e3f6a872809d7562e6bd1270e58ab4fed448855bc297a0ec395c',

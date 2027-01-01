@@ -6,7 +6,7 @@ On 28 December 2026 the owner of the repository decided that five models may shi
 
 | File | SHA-256 | Factory revision |
 |---|---|---|
-| `polar-bear-cub.glb` | `d86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a` | `9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad` |
+| `polar-bear-cub.glb` | `742c254bd1bfdb8fb9ce1d015fff60b639aed3cff960023cd464738bc242ccac` | `a37faa2157e864e803c5b20ed649608fce01a02c0e9d9117cca39d4fda204bfc` |
 | `arctic-fish.glb` | `41d83920da183074a540d5ffd44fce6d8c1afbad4029aba946800c132aced729` | `208b831f29a9a6dda25c60aeef893e3c56e948f1316f0049f5778cdfe6cc5933` |
 | `ice-floe-a.glb` | `9ca79e3ab475fd201f654df96291cf993abce6356e23a52a1f6165875d9ee38d` | `9766c5c56e59cce12a4fe9f9110c3d83825279e45909bda4d0cb9ef3ef9c9b70` |
 | `ice-floe-b.glb` | `0271e86a6e2f8bc2f3ff189d48a61d868e1e6e31b94cd82156dd2b2f3d4d632a` | `46ccfd34f879e3f6a872809d7562e6bd1270e58ab4fed448855bc297a0ec395c` |
@@ -36,7 +36,7 @@ On 30 December 2026 the owner played a test build with a prerendered fjord as th
 They are original procedural work from this repository: renders of the landscape of the [Arctic Factory](../../../arctic-factory/README.md), without outside images, models or measurements. How to make them again is described with [its panorama tool](../../../arctic-factory/runtime/README.md). Under decision 0007 a changed development picture needs its new hash here and in the [release guard](../../../arctic-factory/tests/release_guard.py). Apart from the six ice models above, nothing else of the Arctic Factory may be in a release of a game. For development builds the owner widened this on 31 December 2026, see the [root policy](../../../AGENTS.md#development-phase-and-photographic-target).
 
 ## What the exception covers
-- Exactly these files, and the `.levels` files that `npm run models` calculates from them. Under decision 0007 a changed development model needs its new hash in this table, not a separate owner approval. The bear was replaced seven times, each time by a version that the owner approved.
+- Exactly these files, and the `.levels` files that `npm run models` calculates from them. Under decision 0007 a changed development model needs its new hash in this table, not a separate owner approval. The bear was replaced seven times by versions that the owner approved, and on 1 January 2027 an eighth time under decision 0007; the owner has not judged that file.
 - The five pictures of the distant land, exactly as listed.
 - Use in the game only. Everything else in the inventory stays under the production stop, including the sounds. The rules for `candidates/` and `assets/`, and their validation, are unchanged.
 
@@ -48,6 +48,6 @@ Agents may develop and merge review-only source and model components under the [
 The models passed the structural validator, but no independent reviewer has accepted them, and they have no acceptance receipt. The exception does not complete or replace #60 or #70.
 
 ## Origin
-Original procedural work by the [producer](producer.md) in this repository, without outside images, models or textures. Built with Blender 4.5.14: the bear from commit `820725ea`, the fish, floes A and B and the iceberg from commit `1106c665`, and floes C, D and E from the commit "Produce three more ice floe models (#325)".
+Original procedural work by the [producer](producer.md) in this repository, without outside images, models or textures. Built with Blender 4.5.14: the bear from commit `ee46e039`, the fish, floes A and B and the iceberg from commit `1106c665`, and floes C, D and E from the commit "Produce three more ice floe models (#325)".
 
 The ice since 1 January 2027: `blender --background --factory-startup --python arctic-factory/producer/af_producer/game_ice.py -- --out DIR` with Blender 4.5.14, then `npm run models` and the [catalogue](../../../tools/assets/README.md).
