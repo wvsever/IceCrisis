@@ -1,6 +1,5 @@
 import { Color, DirectionalLight, FogExp2, Group, HemisphereLight, MathUtils, Mesh, PlaneGeometry, Quaternion, SkinnedMesh, Vector3, Vector4, type Material } from 'three';
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu';
-import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { add, build, type Box, type V3 } from '../sim/solid';
 import type { Solid } from './solid';
 import { type Draw, type Frame, type Stage } from './stage';
@@ -9,6 +8,7 @@ import { carved, shards } from './nature-carve';
 import { crumbs, Drift, drips, falls, flowers, shafts, type Floor } from './nature-ground';
 import { beams, Dust, SMALL, floe, fringe, many, pieces, rubble, spread } from './nature-dressing';
 import { cookCoat } from './bear-coat';
+import { copyOf } from './bear-locks';
 import { cook } from './nature-cook';
 import { Live } from './nature-live';
 import { Mirrors } from './nature-mirror';
@@ -204,7 +204,7 @@ function decorateGlacier(stage: Stage, loose: Material) {
   for (const kind of [0, 1, 2]) many(stage, shards(kind + 2), clear, at.filter((_, n) => n % 3 === kind).map(([x, y, z]) => ({ at: new Vector3(x, y - 0.02, z), turn: new Quaternion().setFromAxisAngle(UP, x * 1.7 + z), size: new Vector3(1.1, 1.1, 1.1) })), true);
   for (const [x, y, z, c] of at) stage.lamp(new Vector3(x, y + 2.5, z), c ? 0x8fd0d6 : 0x98cce8, 6.5, () => 1);
   // The old bear of ice above the north gate.
-  const statue = clone(stage.models.bear.scene), old = iceMaterial(noise, { snow: 0.75, deep: 0x4f8dab, light: 0xc9dee7, glow: 0.06, wet: 0.2, size: 0.5 }, stage.models.photos);
+  const statue = copyOf(stage.models.bear.scene), old = iceMaterial(noise, { snow: 0.75, deep: 0x4f8dab, light: 0xc9dee7, glow: 0.06, wet: 0.2, size: 0.5 }, stage.models.photos);
   statue.traverse((o) => { if (o instanceof SkinnedMesh) { o.frustumCulled = false; if ((o.material as Material).name !== 'bear-coat') o.visible = false; else { o.material = old; o.castShadow = o.receiveShadow = true; } } });
   statue.scale.setScalar(6.2); statue.position.set(0, 7.96, 20.3); statue.rotation.y = Math.PI; stage.scene.add(statue);
   stage.lamp(new Vector3(0, 9.5, 14.5), 0xc4e4f4, 24, () => 1);

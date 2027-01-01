@@ -103,6 +103,51 @@ class SpruceTest(unittest.TestCase):
 
 
 class OfficeTest(unittest.TestCase):
+    def test_arch_frame_faces_outwards(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1):
+            k = Kit(11, detail, "office-arch")
+            lm._arch(k, *lm.ARCHES[0], "test")
+            frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
+                      and np.allclose(c[3][0, :3], (.82, .825, .815))]
+            self.assertTrue(frames)
+            # The first light frame chunk is the perimeter, before the crossbars.
+            c = frames[0]
+            tri = c[0][c[6]]
+            normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+            facing = np.abs(normal[:, 2]) > .9 * np.linalg.norm(normal, axis=1)
+            self.assertGreater(int(facing.sum()), 12)
+            self.assertTrue(np.all(normal[facing, 2] > 0),
+                            "front-facing perimeter must not be backface culled")
+            self.assertTrue(np.all(np.isfinite(c[0])))
+            self.assertTrue(np.allclose(c[5], 0))
+            self.assertAlmostEqual(float(c[0][:, 2].max()), -lm.ARCH_DEPTH + .035, places=5)
+
+    def test_gable_cladding_pattern_remains_visible_at_every_lod(self):
+        from af_producer.structures import landmark as lm
+        counts = []
+        for detail in (0, 1, 2):
+            polygons = list(lm._gable_joint_polygons(detail))
+            counts.append(len(polygons))
+            self.assertGreaterEqual(len(polygons), 10)
+            k = Kit(11, detail, "gable-joints")
+            lm._gable(k)
+            joints = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.GABLE_JOINT_TINT)]
+            self.assertEqual(len(joints), len(polygons))
+            for polygon in polygons:
+                xyz = np.asarray(polygon)
+                self.assertTrue(np.all(np.isfinite(xyz)))
+                self.assertTrue(np.all(np.abs(xyz[:, 0]) <= lm.RUN + 1e-8))
+                self.assertTrue(np.all(xyz[:, 1] >= lm.HANG - 1e-8))
+                roof = lm.RIDGE - (lm.RIDGE - lm.EAVE) * np.abs(xyz[:, 0]) / lm.RUN
+                self.assertTrue(np.all(xyz[:, 1] <= roof + 1e-8))
+            for chunk in joints:
+                self.assertTrue(np.all(chunk[1][:, 2] > .99))
+        self.assertEqual(counts[0], counts[1])
+        self.assertEqual(counts[1], counts[2])
+        self.assertLess(lm.GABLE_JOINT_WIDTH[0], lm.GABLE_JOINT_WIDTH[2])
+        self.assertTrue(all(j < w for j, w in zip(lm.GABLE_JOINT_TINT, lm.WHITE)))
+
     def test_solar_module_grid_survives_intermediate_lod(self):
         from af_producer.structures import landmark
         long = landmark.GABLE + .1 + landmark.HALF + .12
