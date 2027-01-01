@@ -3166,7 +3166,7 @@
       "source": "games/last-ice/public/CREDITS.md",
       "revisions": [
         {
-          "revision": "c8e250f36e37f7239966e9f48341e0c9988d82c4941f5cb3f39b9c7cef78bc84",
+          "revision": "fe4430db8caaf229c9b0c73ce8cdb3ba4814a7aca183cd5b1305d6839bda7054",
           "stage": "DEV",
           "ownerApproved": false,
           "licence": "Original procedural work of this repository",
@@ -3176,8 +3176,8 @@
             {
               "role": "model",
               "path": "games/last-ice/public/ice/glacier-front.glb",
-              "bytes": 1697912,
-              "sha256": "c8e250f36e37f7239966e9f48341e0c9988d82c4941f5cb3f39b9c7cef78bc84"
+              "bytes": 1741496,
+              "sha256": "fe4430db8caaf229c9b0c73ce8cdb3ba4814a7aca183cd5b1305d6839bda7054"
             }
           ],
           "consumers": [

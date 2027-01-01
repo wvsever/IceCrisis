@@ -47,6 +47,10 @@ class Cliff:
     def there(self, x, y, z):
         return self.axis - SCALE * x, SCALE * y, TERMINUS_Z - SCALE * (z - F(WALL))
 
+    def taper(self, x, y):
+        """Below the water the towers shrink into the ice under them, or they would all end in one straight step."""
+        return F(2.6) * soft(-.5, -2.1, y + .5 * perlin(x / 3, y * 0, SEED + 12))
+
     def plain(self, x, y, z):
         """Ice behind and under the towers, so that no gap between them shows what lies inside the glacier."""
         out = along(x); behind = z - F(WALL) + out - F(3.4) - .9 * perlin(x / 7, y / 9, SEED + 3); high = 19 + 1.6 * perlin(x / 11, z * 0, SEED + 4) - y
@@ -67,12 +71,12 @@ class Cliff:
 
     def grid(self, x, y, z):
         u, v, w = self.there(x, y, z); gx, gz = np.meshgrid(u.ravel(), w.ravel(), indexing="ij"); m = Front._lift(self.front.plan(gx.ravel(), gz.ravel()), gx.shape)
-        return np.minimum(np.maximum(self.front.envelope(m, u.astype(F), v.astype(F), w.astype(F)) / SCALE, self.plain(x, y, z)), self.limits(x, y, z))
+        return np.minimum(np.maximum(self.front.envelope(m, u.astype(F), v.astype(F), w.astype(F)) / SCALE - self.taper(x, y), self.plain(x, y, z)), self.limits(x, y, z))
 
     def field(self, p):
         v, g = [], []
         for s in range(0, len(p), 400000):
-            q = p[s:s + 400000]; a, b = self.front.field(np.stack(self.there(*q.T), 1).astype(F)); a = a / SCALE; b = b * F([-1, 1, -1])
+            q = p[s:s + 400000]; a, b = self.front.field(np.stack(self.there(*q.T), 1).astype(F)); a = a / SCALE - self.taper(q[:, 0], q[:, 1]); b = b * F([-1, 1, -1])
             for (c, d), least in ((self.behind(q), False), (numeric(lambda o: self.limits(*o.T), q, .05), True)):
                 k = c < a if least else c > a
                 a = np.where(k, c, a); b = np.where(k[:, None], d, b)
