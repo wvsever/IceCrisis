@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Scene } from 'three';
+import { BoxGeometry, BufferGeometry, Group, Mesh, MeshStandardMaterial, Scene } from 'three';
 import { observeSceneAssets, registerSceneAsset } from '../src/assets/scene-asset-provenance';
 const source = { glbSha256: 'a'.repeat(64), levelsSha256: 'b'.repeat(64) };
 
@@ -25,5 +25,19 @@ describe('decoded scene assets', () => {
     expect(() => observeSceneAssets(scene, expected)).toThrow('substituted scene asset geometry');
     root.add(mesh); scene.remove(root);
     expect(() => observeSceneAssets(scene, expected)).toThrow('detached');
+  });
+
+  it('accepts what a coat makes of a loaded shape, and no other corners or triangles', () => {
+    const scene = new Scene(), root = new Group(), base = new BoxGeometry(), mesh: Mesh = new Mesh(base, new MeshStandardMaterial());
+    root.add(mesh); scene.add(root);
+    registerSceneAsset(root, 'polar-bear-cub', source);
+    const observe = () => observeSceneAssets(scene, [{ root, id: 'polar-bear-cub' }]);
+    const made = (from: BufferGeometry, index = from.index) => new BufferGeometry().setAttribute('position', from.getAttribute('position')).setIndex(index);
+    mesh.geometry = made(base);
+    expect(observe()).toHaveLength(1);
+    mesh.geometry = made(base, base.index!.clone());
+    expect(observe).toThrow('substituted scene asset geometry');
+    mesh.geometry = made(new BoxGeometry(), base.index);
+    expect(observe).toThrow('substituted scene asset geometry');
   });
 });

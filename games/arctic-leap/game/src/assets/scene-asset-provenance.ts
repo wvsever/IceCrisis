@@ -28,6 +28,10 @@ function under(object: Object3D, ancestor: Object3D) {
   return false;
 }
 
+/** A registered shape, or one that the coat of the engine has made of it: that adds its own lie of the hair, and keeps the very corners and triangles that were loaded. */
+const madeOf = (geometry: BufferGeometry, level: BufferGeometry) => geometry === level ||
+  (!!level.index && geometry.index === level.index && geometry.getAttribute('position') === level.getAttribute('position'));
+
 /** Inspect the actual scene roots, including hidden/caught/isolated assets.
  * Generated effects or flag children are not Factory meshes and do not claim
  * Factory provenance. No per-frame geometry hashing or GPU visibility claim. */
@@ -39,7 +43,7 @@ export function observeSceneAssets(scene: Object3D, expected: readonly { root: O
       throw Error('Missing, detached or substituted decoded scene asset: ' + id);
     seen.add(root);
     for (const { mesh, levels } of registration.meshes) {
-      if (!under(mesh, root) || !levels.includes(mesh.geometry) || !(mesh.geometry.getAttribute('position')?.count))
+      if (!under(mesh, root) || !levels.some(level => madeOf(mesh.geometry, level)) || !(mesh.geometry.getAttribute('position')?.count))
         throw Error('Missing or substituted scene asset geometry: ' + id);
     }
     return { index, id, ...registration.source, meshes: registration.meshes.length };

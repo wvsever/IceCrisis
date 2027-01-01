@@ -106,15 +106,14 @@ export async function startReplay(page: Page, config: ReplayConfiguration) {
   });
   requireGameplayBackend(config.expectedBackend, startupBackend.graphics.backend,
     startupBackend.context, startupBackend.graphics.phase);
-  if (config.expectedBackend === 'webgpu') {
-    // GPU-01 holds one asynchronous native submission in flight. A synthetic
-    // RAF clock must not issue its next tick until the previous frame completes.
-    await page.waitForFunction(() => {
-      const graphics = (window as unknown as Harness).arcticLeap.graphics();
-      if (graphics.phase !== 'ready' || graphics.gpuFailure) throw new Error('WebGPU startup frame failed: ' + JSON.stringify(graphics));
-      return (graphics.gpuFramesCompleted ?? 0) > 0 && graphics.gpuStage === 'ready';
-    }, undefined, { polling: 50, timeout: 60_000 });
-  }
+  // Both backends hand over the picture and hear later that it is finished. A synthetic
+  // RAF clock must not issue its next tick until the previous frame completes.
+  await page.waitForFunction(() => {
+    const graphics = (window as unknown as Harness).arcticLeap.graphics();
+    if (graphics.phase !== 'ready' || graphics.gpuFailure)
+      throw new Error((graphics.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2') + ' startup frame failed: ' + JSON.stringify(graphics));
+    return (graphics.gpuFramesCompleted ?? 0) > 0 && graphics.gpuStage === 'ready';
+  }, undefined, { polling: 50, timeout: 60_000 });
   const identity = await page.evaluate(() => {
     const h = window as unknown as Harness, view = h.arcticLeap;
     return { course: view.course, graphics: view.graphics(), aim: view.aim(), canvasContext: h.gpu10Context(),
@@ -204,14 +203,14 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
           moveX: moving ? Math.sin(aim.yaw) : 0, moveZ: moving ? Math.cos(aim.yaw) : 0 };
         const previousFrame = h.arcticLeap.graphics().gpuFramesCompleted ?? 0;
         h.gpu10Frame(delta);
-        if (native) {
+        {
           const deadline = performance.now() + 30_000;
           for (;;) {
             const graphics = h.arcticLeap.graphics();
             if (graphics.phase !== 'ready' || graphics.gpuFailure)
-              throw new Error('WebGPU replay frame failed: ' + JSON.stringify(graphics));
+              throw new Error(graphics.backend + ' replay frame failed: ' + JSON.stringify(graphics));
             if ((graphics.gpuFramesCompleted ?? 0) === previousFrame + 1 && graphics.gpuStage === 'ready') break;
-            if (performance.now() > deadline) throw new Error('WebGPU replay submission timed out at tick ' + h.arcticLeap.state().tick);
+            if (performance.now() > deadline) throw new Error(graphics.backend + ' replay submission timed out at tick ' + h.arcticLeap.state().tick);
             // Real browser timers, not simulated RAF time.
             await new Promise<void>(resolve => setTimeout(resolve, 10));
           }
