@@ -1,4 +1,6 @@
-# What exists
+# Pre-refactoring inventory
+
+This is a historical starting-point inventory, not the current architecture. See the [INT-01 integration report](reports/INT-01.md), [engine README](../../arctic-engine/README.md) and individual workstream states for the post-refactoring result. Do not treat old source paths, renderer debt or import counts below as current instructions.
 
 `main` at [`72fa4e0f`](https://github.com/wvsever/IceCrisis/tree/72fa4e0f7b3b9b0f67a2b40d84239fbb7f4657f4), 31 December 2026. Made by reading code, tracing imports and running the unit tests and type checks of all five games, which pass. No browser, graphics card or Blender run was part of it. Speeds come from the issues named. "In play" means that the game's start page reaches the code by imports.
 

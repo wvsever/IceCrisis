@@ -18,7 +18,7 @@ IceCrisis is a platform for Arctic games: several independent games, one shared 
 
 | Folder | Role | Today |
 |---|---|---|
-| `arctic-engine/` | Shared runtime modules in TypeScript on Three.js, native WebGPU and TSL | Specification only. The code still lives in the games |
+| `arctic-engine/` | Shared runtime modules in TypeScript on Three.js, native WebGPU and TSL | Implemented and used by all five games; see the [engine README](../../arctic-engine/README.md) |
 | `3d-factory/` | Characters, animals, props, their rigs, clips, fur and materials, made with Blender | In use. Revisions and evidence of the bear stay in `games/arctic-leap/` |
 | `arctic-factory/` | Land, ice, sea ice, shore, structures, their materials, light recipes and scenes | Exists, DEV only |
 | `remote-factory/` | Requests, runs, receipts and evidence through GitHub Actions | Three routes: Frost in Arctic Leap, views of an Arctic Factory landscape, and the fixed views of all five games |
@@ -47,7 +47,7 @@ remote-factory  ──►  runs workflows of games and factories through adapter
 5. `remote-factory/` knows games and factories only through its adapters.
 6. Rules, physics and networking never depend on drawing. They run in Node without a browser.
 
-Rules 1 and 2 are broken today. [The inventory](../programme/inventory.md) lists where. Existing imports stay until their module has moved; new ones are not allowed. AE-01 adds the check that enforces this.
+The [INT-01 report](../programme/reports/INT-01.md) records no cross-game source imports or engine imports from a game or factory after the refactoring. The [boundary tests](../../arctic-engine/tests/boundaries.test.ts) enforce these rules; six internal layer exceptions remain in [`known.ts`](../../arctic-engine/tests/known.ts). The [inventory](../programme/inventory.md) records the starting point and is not the current dependency graph.
 
 ## What was checked in the proposed structure
 
