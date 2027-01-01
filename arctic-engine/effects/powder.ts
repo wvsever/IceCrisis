@@ -40,8 +40,8 @@ export class Powder {
     // It swells fast at first and thins out as it does.
     const swell = float(1).sub(exp(a.w.mul(-2.4))).mul(3).add(a.w.mul(0.7)).add(1.05).toVar(), fade = pow(part.oneMinus(), 1.4).mul(smoothstep(0, 0.05, a.w)).mul(0.6).div(swell.mul(0.3).add(0.6));
     const at = a.xyz as unknown as Vec3, size = c.x.mul(swell) as unknown as Float, alpha = select(alive, fade, 0) as unknown as Float;
-    // One puff in three is enough for the shade.
-    this.shade = shadeMesh(count, 2, field, { at, size: size.mul(1.3) as unknown as Float, alpha: select(c.z.lessThan(0.34), alpha.mul(0.36), 0) as unknown as Float });
+    // One puff in six is enough for the shade. Each is as dark as two that lie on each other.
+    const thin = alpha.mul(0.36), twice = thin.mul(float(2).sub(thin)); this.shade = shadeMesh(count, 2, field, { at, size: size.mul(1.3) as unknown as Float, alpha: select(c.z.lessThan(0.17), twice, 0) as unknown as Float });
     return puffMesh(count, 5, field, { at, size, alpha, turn: c.z.mul(6.283).add(c.w) as unknown as Float, kind: c.z.mul(7.3).fract() as unknown as Float, facing: c.y as unknown as Float });
   }
   /** Grains and chips: points of light, never smaller than a pixel but fainter instead. */
