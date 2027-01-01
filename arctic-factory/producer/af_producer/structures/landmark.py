@@ -38,6 +38,36 @@ def _vertical_blinds(k, u, y, w, h, panes, z):
             k.box((x, y + h / 2, z + .009), (pitch * .82, h - .13, .012), "moulded", tint, .15, skip="-z")
 
 
+BAND_FRAME = (.86, .865, .855)
+BAND_MULLION = .115
+
+
+def _band_frame(k, u, y, w, h, panes, z):
+    """Light aluminium profiles in front of the interior blinds.
+
+    Retain the perimeter and divisions at all LODs, using flat profiles
+    instead of extruded boxes at the two more distant levels.
+    """
+    left, right, top = u - w / 2, u + w / 2, y + h
+    f = .075
+    depth = .052 if k.detail == 0 else .009
+    def profile(x0, y0, x1, y1):
+        with k.using(snow=0.0):
+            if k.detail == 0:
+                k.box(((x0 + x1) / 2, (y0 + y1) / 2, z + depth / 2),
+                      (x1 - x0, y1 - y0, depth), "moulded", BAND_FRAME, .02, skip="-z")
+            else:
+                k.panel((x0, y0, z + depth), (x1, y0, z + depth),
+                        (x0, y1, z + depth), "moulded", BAND_FRAME, .02)
+    profile(left, y, right, y + f)
+    profile(left, top - f, right, top)
+    profile(left, y + f, left + f, top - f)
+    profile(right - f, y + f, right, top - f)
+    for i in range(1, panes):
+        x = left + i * w / panes
+        profile(x - BAND_MULLION / 2, y + f, x + BAND_MULLION / 2, top - f)
+
+
 def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=True, vertical_blinds=False):
     """Aluminium window in the frame of a wall (u to the right, y up, +z outwards) over a hole of the same size. `blind`: panes covered by a shutter."""
     u0, u1, v0, v1 = u - w / 2, u + w / 2, y, y + h; z = -deep
@@ -45,10 +75,21 @@ def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=Tru
     if vertical_blinds:
         lit = 0.0
     if k.detail == 2:
-        k.panel((u0, v0, .004), (u1, v0, .004), (u0, v1, .004), "glass", behind, lit); return
+        k.panel((u0, v0, .004), (u1, v0, .004), (u0, v1, .004), "glass", behind, lit)
+        if vertical_blinds:
+            _band_frame(k, u, y, w, h, panes, .004)
+        return
     for a, b, c in (((u0, v0, 0), (u0, v0, z), (u0, v1, 0)), ((u1, v0, z), (u1, v0, 0), (u1, v1, z)), ((u0, v1, z), (u1, v1, z), (u0, v1, 0)), ((u0, v0, 0), (u1, v0, 0), (u0, v0, z))):
         k.panel(a, b, c, "moulded", FRAME, .1)
     k.panel((u0, v0, z), (u1, v0, z), (u0, v1, z), "glass", behind, lit)
+    if vertical_blinds:
+        _band_frame(k, u, y, w, h, panes, z)
+        if k.detail == 0:
+            _vertical_blinds(k, u, y, w, h, panes, z)
+            if sill:
+                k.box((u, v0 - .035, .05), (w + .16, .07, .24), "concrete", (.72, .72, .70), .2)
+                pillow(k, (u, v0, .07), (w + .05, .15), k.rand(key + "s", .04, .09), key)
+        return
     if k.detail:
         return
     f = .055; box = lambda a, b, c, d, out: k.box(((a + c) / 2, (b + d) / 2, z + out / 2), (c - a, d - b, out), "moulded", FRAME, .1, skip="-z")
@@ -58,8 +99,6 @@ def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=Tru
     for i in range(panes):
         if blind >> i & 1:
             a = u0 + w * i / panes; k.box((a + w / panes / 2, (v0 + v1) / 2, z + .035), (w / panes - .06, h - .1, .05), "moulded", BLIND, .25, skip="-z")
-    if vertical_blinds:
-        _vertical_blinds(k, u, y, w, h, panes, z)
     if sill:
         k.box((u, v0 - .035, .05), (w + .16, .07, .24), "concrete", (.72, .72, .70), .2); pillow(k, (u, v0, .07), (w + .05, .15), k.rand(key + "s", .04, .09), key)
 
@@ -237,67 +276,60 @@ def _roof_trim(k):
                        .058, "painted-steel", DARK, .1, 10)
 
 
-ARCHES = ((3.3, 1.08, .8, .95), (6.9, 1.08, .8, .95))
-ARCH_TRIM = .11
-ARCH_DEPTH = .22
+ROUND_WINDOWS = ((3.3, 2.0, .8), (6.9, 2.0, .8))
+ROUND_TRIM = .11
+ROUND_DEPTH = .22
+ROUND_FRAME = (.82, .825, .815)
 
 
-def _arch_outline(u, y, radius, tall, n, z=0.0):
-    """CCW boundary, including the sill, jambs and semicircular head."""
-    head = [(u + radius * np.cos(a), y + tall + radius * np.sin(a), z)
-            for a in np.linspace(0, np.pi, n + 1)]
-    return [(u - radius, y, z), (u + radius, y, z), *head]
+def _round_window(k, u, y, r):
+    """Circular opening, light annular frame and one horizontal centre bar.
 
-
-def _arch(k, u, y, r, tall, key):
-    """Recessed glazing and a curved masonry reveal in the actual wall opening.
-
-    At LOD0/1 the brick wall omits a rectangular bounding opening. Restore only
-    the two masonry spandrels above the arch, then model the inward reveal.
-    LOD2 retains the inexpensive surface representation.
+    The reference's lower semicircle is partly hidden by landscaping.
+    The circle and its central bar remain recognizable at every LOD.
     """
-    d = k.detail; n = (24, 12, 4)[d]; outer = r + ARCH_TRIM
-    depth = ARCH_DEPTH if d < 2 else -.004
-    tint = tuple(a + (b - a) * .08 for a, b in zip(DAY, WARM))
+    d = k.detail; n = (48, 24, 16)[d]; outer = r + ROUND_TRIM
+    theta = np.arange(n) * (2 * np.pi / n)
+    cs, sn = np.cos(theta), np.sin(theta)
+
+    def ring(radius, z):
+        return np.stack([u + radius * cs, y + radius * sn,
+                         np.full(n, z)], axis=1)
+
+    depth = ROUND_DEPTH if d < 2 else -.004
+    glass_z = -depth
     if d < 2:
-        outline = _arch_outline(u, y, outer, tall, n)
-        crown = y + tall + outer
-        # The curved top of the opening and the rectangular cutout have
-        # identical bounding edges; there is no coplanar brick behind the glass.
-        head = outline[2:][::-1]
-        for left, right in zip(head, head[1:]):
-            poly = [left, right]
-            if crown - right[1] > 1e-8:
-                poly.append((right[0], crown, 0))
-            if crown - left[1] > 1e-8:
-                poly.append((left[0], crown, 0))
-            k.poly(poly, "brick", BRICK, .2, along=(1, 0, 0))
-        for left, right in zip(outline, outline[1:] + outline[:1]):
-            k.panel(left, right, (left[0], left[1], -depth), "brick", BRICK, .2)
-    k.poly(_arch_outline(u, y, r, tall, n, -depth), "glass", tint, .08)
-    if d == 2:
-        return
-    # The outline is CCW in the facade plane. Traverse outer to inner
-    # so the visible annulus faces +Z; reversed rows exposed the masonry
-    # behind the back-facing frame in the street capture.
-    # Leave a dark masonry reveal rather than covering its entire depth
-    # with a broad, sloping band of light material.
-    z = -depth + .035
-    frame_tint = (.82, .825, .815)
-    ring = lambda radius, at: np.array(_arch_outline(u, y, radius, tall, n, at))
-    # Close the narrow gap between the masonry reveal and the frame at
-    # the glazing plane, so no background can show through the joint.
-    k.grid(np.stack([ring(outer, -depth), ring(r + .065, -depth)]),
-           "moulded", DARK, .02, close=True)
+        # Fill the four corners of the square wall cutout, leaving a round
+        # aperture. Sampling includes all four exact square corners.
+        square = ring(outer / np.maximum(np.abs(cs), np.abs(sn)), 0)
+        k.grid(np.stack([square, ring(outer, 0)]), "brick", BRICK, .2, close=True)
+        k.grid(np.stack([ring(outer, 0), ring(outer, glass_z)]),
+               "brick", BRICK, .2, close=True)
+    tint = tuple(a + (b - a) * .08 for a, b in zip(DAY, WARM))
+    k.poly(ring(r, glass_z).tolist(), "glass", tint, .08)
+    z = glass_z + (.035 if d < 2 else .009)
+    if d < 2:
+        k.grid(np.stack([ring(outer, glass_z), ring(r + .065, glass_z)]),
+               "moulded", DARK, .02, close=True)
     with k.using(snow=0.0):
-        k.grid(np.stack([ring(r + .065, z - .012), ring(r + .065, z),
-                         ring(r, z), ring(r, -depth)]),
-               "moulded", frame_tint, .02, close=True)
-        k.box((u, y + (tall + r) / 2, z), (.05, tall + r, .045), "moulded", frame_tint, .02)
-        k.box((u, y + tall, z), (2 * r, .05, .045), "moulded", frame_tint, .02)
-    k.box((u, y - .025, -depth / 2 + .05), (2 * outer + .12, .05, depth + .14), "concrete", (.7, .7, .68), .2)
-    if d == 0:
-        pillow(k, (u, y, .09), (2 * r + .2, .14), .055, key)
+        if d == 0:
+            k.grid(np.stack([ring(r + .065, z - .012), ring(r + .065, z),
+                             ring(r, z), ring(r, glass_z)]),
+                   "moulded", ROUND_FRAME, .02, close=True)
+        else:
+            k.grid(np.stack([ring(r + .065, z), ring(r, z)]),
+                   "moulded", ROUND_FRAME, .02, close=True)
+        # One horizontal transom only; no vertical mullion or straight sill.
+        half_h = .045
+        half_w = np.sqrt(r * r - half_h * half_h)
+        if d == 0:
+            k.box((u, y, z), (2 * half_w, 2 * half_h, .045),
+                  "moulded", ROUND_FRAME, .02, skip="-z")
+        else:
+            k.panel((u - half_w, y - half_h, z + .004),
+                    (u + half_w, y - half_h, z + .004),
+                    (u - half_w, y + half_h, z + .004),
+                    "moulded", ROUND_FRAME, .02)
 
 
 def _stairs(k, x, z, top, wide=1.15):
@@ -398,11 +430,11 @@ def office(k):
     d = k.detail
     side = {"F": ((0, 0, -BACK), 180), "B": ((0, 0, BACK), 0), "R": ((HALF, 0, 0), 90), "L": ((-HALF, 0, 0), -90)}     # u is -x, x, -z and z
     hole = lambda half, u, y, w, h: (half + u - w / 2, y - CELLAR, half + u + w / 2, y + h - CELLAR)
-    def brick(name, half, windows=(), arches=()):
-        # LOD0/1 use true openings. Arches restore their curved spandrels separately.
-        arch_bounds = [(u, y, 2 * (r + ARCH_TRIM), tall + r + ARCH_TRIM)
-                       for u, y, r, tall in arches]
-        holes = [hole(half, *x[:4]) for x in (*windows, *arch_bounds)] if d < 2 else []
+    def brick(name, half, windows=(), circles=()):
+        # LOD0/1 use true openings. Circular windows restore the square corners.
+        circle_bounds = [(u, y - r - ROUND_TRIM, 2 * (r + ROUND_TRIM), 2 * (r + ROUND_TRIM))
+                         for u, y, r in circles]
+        holes = [hole(half, *x[:4]) for x in (*windows, *circle_bounds)] if d < 2 else []
         foot = FOOT - CELLAR; k.panel((-half, CELLAR, 0), (half, CELLAR, 0), (-half, FOOT, 0), "moulded", PLASTER, .16, [h for h in holes if h[3] < foot])
         k.panel((-half, FOOT, 0), (half, FOOT, 0), (-half, TERRACE, 0), "brick", BRICK, .2, [(a, b - foot, c, e - foot) for a, b, c, e in holes if e > foot])
         if d == 2:
@@ -434,9 +466,9 @@ def office(k):
                 k.cylinder((u, CELLAR, .28), (u, top, .28), .145, "painted-steel", GREY, .2, (14, 6)[d]); pillow(k, (u, top, .28), (.25, .25), .12, f"air{u}")
     _garage(k)
     with k.at(*side["B"]):
-        brick("B", HALF, arches=ARCHES)
-        for i, arch in enumerate(ARCHES):
-            _arch(k, *arch, f"arch{i}")
+        brick("B", HALF, circles=ROUND_WINDOWS)
+        for window in ROUND_WINDOWS:
+            _round_window(k, *window)
     with k.at(*side["L"]):
         brick("L", BACK, [(3.0, 2.3, 1.6, 1.3)]); _window(k, 3.0, 2.3, 1.6, 1.3, 2, 0, 1, "left")
 

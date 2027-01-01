@@ -36,12 +36,15 @@ Reproduce red timber rorbuer with believable foundation heights and roofs, pier 
 
 First version, 1 January 2027: the stage Atlantic Road, 3.2 km on measured ground, with `AF-LANDSCAPE-007` of the Arctic Factory. Not there yet: open water, side wind and spray.
 
-Compared by eye on 1 January 2027 with the ten photographs on the [route page](https://www.nasjonaleturistveger.no/en/routes/atlanterhavsvegen/) of the Norwegian Scenic Routes (looked at only, none kept; the two Wikimedia pictures below could not be fetched). Place, outline and height of the islands are measured, and the layout agrees. Their surface does not look real yet:
+Compared by eye on 1 January 2027 with the ten photographs on the [route page](https://www.nasjonaleturistveger.no/en/routes/atlanterhavsvegen/) of the Norwegian Scenic Routes (looked at only, none kept; the two Wikimedia pictures below could not be fetched). Place, outline and height of the islands are measured, and the layout agrees. Since then, after the winter photograph:
 
-- In the winter photograph snow covers the islands almost whole, and rock shows mainly in a dark band at the waterline. Ours has patches of snow and rock all over.
-- The real rock is low, smooth and rounded by ice, with long cracks. Ours is rough and lumpy.
-- The road climbs to Storseisundet bridge on high banks of broken stone. Ours are smooth slopes.
-- Brown heath, grass and bushes, the red and white houses, and the mountains near by are missing.
+- Snow covers the islands almost whole, with a band of dark rock at the water.
+- The rock is smooth, with long cracks. Before, it was rough and lumpy.
+- Broken stone lies on the high banks of the road. Where they are and how steep comes from the height data; each stone is invented.
+
+Still missing:
+
+- Brown heath, grass and bushes, the red and white houses, and the mountains near by.
 
 - BLR-NO-P03 [Storseisundet bridge, eastward view](https://commons.wikimedia.org/wiki/File:Storseisundet_bridge.jpg) — public domain dedication by Iwoelbern; bridge deck silhouette, crest, pillars, curvature.
 - BLR-NO-P04 [Atlantic Ocean Road, Storseisundet overview](https://commons.wikimedia.org/wiki/File:Atlantic_Ocean_Road.jpg) — photographer CHG; verify exact licence on file page.

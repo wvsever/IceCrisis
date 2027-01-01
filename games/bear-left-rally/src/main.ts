@@ -2,6 +2,8 @@
 import './style.css';
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { openLand } from 'virtual:development-content';
+import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
+import { modelReader } from '../../../arctic-engine/assets/models.ts';
 import { Steps } from '../../../arctic-engine/core/steps.ts';
 import { turn } from '../../../arctic-engine/core/angles.ts';
 import { LEVELS, Pace } from '../../../arctic-engine/debug/pace.ts';
@@ -199,9 +201,10 @@ function frame(now: number) {
 }
 
 async function open() {
+  const car = Promise.all([modelReader()('models/rally-car.glb'), MeshoptSimplifier.ready]); car.catch(() => {});
   const off = (part: string) => debug && query.get(part) === '0', g = graphics = await openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, { smooth: false, opened: (r) => openPicture(r, { parts: partsWithout(off), fine: debug && query.has('fine') }) });
   void g.lost.then((why) => lost(why)); g.faults((what) => { console.error(what); }); resize();
-  const w = await World.open(g.renderer, stage, camera, light, openLand, note); if (failure) return; world = w; get('development').hidden = !w.landscape; draw(0, 1); note(''); showSpeed(); get<HTMLButtonElement>('measure').disabled = !device(); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start the stage';
+  const w = await World.open(g.renderer, stage, camera, light, (await car)[0], openLand, note); if (failure) return; world = w; get('development').hidden = !w.landscape; draw(0, 1); note(''); showSpeed(); get<HTMLButtonElement>('measure').disabled = !device(); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start the stage';
 }
 open().catch((e: unknown) => { console.error(e); if (!failure) { failure = String(e); trouble('The stage could not be drawn.'); } });
 requestAnimationFrame(frame);

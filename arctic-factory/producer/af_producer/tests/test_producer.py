@@ -382,7 +382,7 @@ class Foreshore(Fixture):
 
     def test_blocks_are_closed_and_wound_outwards(self):
         for _, _, p, tri in shore.boulders(self.terrain, shore.Shore([[500, 3, -3000]], 9.0, 1), (4, 30), 2):
-            self.assertEqual(edge_use(tri), (0, 0, 0)); self.assertGreater(signed_volume(p, tri), 0)
+            self.assertEqual(edge_use(welded(p, tri)), (0, 0, 0)); self.assertGreater(signed_volume(p, tri), 0)
 
     def test_split_shares_new_border_vertices_between_levels(self):
         y, x = np.mgrid[0:3, 0:3].astype(np.float32) * 20

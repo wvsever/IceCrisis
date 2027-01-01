@@ -40,6 +40,16 @@ class SurveyTest(unittest.TestCase):
                 k = Kit(1, detail, "x"); draw(k, which=which); tar = [c for c in k.chunks if c[4][0] == INDEX["asphalt"]]
                 self.assertTrue(tar); self.assertEqual(max(c[5].max() for c in tar), 0); self.assertFalse(any((c[4] == INDEX["snow"]).any() for c in k.chunks))
 
+    def test_stones_lie_on_the_banks_of_the_road(self):
+        self.assertGreater(len(survey.banks()), 8)
+        for i in survey.banks():
+            p = survey.stones(survey.stretches()[i], 1.7); self.assertTrue((p[:, 1] > 0).all()); self.assertTrue((p[:, 1] <= survey.height(p[:, 0], p[:, 2]) + 1e-6).all())
+            road = survey.road(np.arange(0, 3240, 1.0)); far = np.sqrt(((road[None, :, [0, 2]] - p[:, None][:, :, [0, 2]]) ** 2).sum(-1)).min(1); self.assertGreater(far.min(), 5.5); self.assertLess(far.max(), 30)
+
+    def test_islands_are_white_with_a_bare_shore(self):
+        x, z, y, _, masks = skerries.relief(1); snow = masks[..., 0] / 255
+        self.assertGreater(np.mean(snow[y > 5] > .5), .8); self.assertEqual(snow[(y < 1.4) & (skerries.road_distance(x, z)[0] > 9)].max(), 0)
+
     def test_game_has_the_same_numbers(self):
         root = Path(__file__).resolve().parents[4]; self.assertEqual((root / "games/bear-left-rally/src/sim/atlantic-road.json").read_bytes(), (root / "arctic-factory/sources/measured/atlantic-road.json").read_bytes())
 
