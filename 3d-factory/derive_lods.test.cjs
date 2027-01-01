@@ -85,11 +85,15 @@ test('changed sources, levels, reports and foreign models are refused',async()=>
   assert.throws(()=>unpack(bytes.subarray(0,bytes.length-4)),/Invalid levels file/);
 });
 
-test('real models: the same triangles as the game ships, and the limit catches lost fur cards',async()=>{
+test('real models: the same triangles as the game ships, and the limit catches broken edges and lost fur cards',async()=>{
   // Read only. These are the owner-approved files, not candidates.
   const levels=(id,type)=>unpack(type?type:game(id,'levels'));
   const floeModel=game('ice-floe-a','glb'),a=await deriveLevels(floeModel,spec,descriptor('ice-floe-a',floeModel));
-  assert.deepEqual(levels('',a.bytes)[0].levels.map(l=>l.indices),levels('ice-floe-a')[0].levels.map(l=>l.indices));
+  // The floes of the Arctic Factory have hard broken edges. The game still uses one simpler shape of them, which these stricter limits refuse.
+  const floeCut=a.report.surfaces[0],floeShipped=levels('ice-floe-a')[0];
+  assert.equal(floeCut.vertices,floeShipped.vertices);assert.equal(floeCut.levels.length,0);
+  assert.equal(floeCut.rejected[0].triangles*3,floeShipped.levels[0].indices.length);
+  assert.deepEqual(floeCut.rejected[0].reasons,['surface deviation','shading normals']);
   const bear=game('polar-bear-cub','glb'),b=await deriveLevels(bear,specOf('polar-bear-cub'),descriptor('polar-bear-cub',bear,'ground-center'));
   const shipped=levels('polar-bear-cub');
   assert.deepEqual(b.report.surfaces.map(s=>s.vertices),shipped.map(p=>p.vertices));

@@ -18,8 +18,8 @@ from factory_paths import ROOT as REPOSITORY
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = json.loads((HERE / "manifest.json").read_text())
-# The pickup is made by producer/vehicle.py with NumPy alone, without the Blender worker, and producer/test_vehicle.py checks it.
-OWN_SCRIPT = frozenset({"arctic-pickup"})
+# The cars are made by producer/vehicle.py and producer/rally_car.py with NumPy alone, without the Blender worker. test_vehicle.py and test_rally_car.py check them.
+OWN_SCRIPT = frozenset({"arctic-pickup", "rally-car"})
 SPECS = {a["id"]: a for a in MANIFEST["assets"] if a["id"] not in OWN_SCRIPT}
 BLENDER = "4.5.14"
 VALIDATE = """

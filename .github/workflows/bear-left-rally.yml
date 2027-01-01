@@ -7,7 +7,8 @@ on:
       - '!arctic-engine/**/*.md'
       - '!arctic-engine/tests/**'
       - 'games/bear-left-rally/**'
-      - 'tools/assets/development-content.ts'
+      - 'tools/assets/**'
+      - '3d-factory/development/assets/rally-car/**'
       - '.github/workflows/bear-left-rally.yml'
 permissions:
   contents: read

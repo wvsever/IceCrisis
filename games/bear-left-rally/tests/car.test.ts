@@ -1,0 +1,30 @@
+import { Box3, Mesh, Vector3, type Object3D } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { RALLY_CAR } from '../../../arctic-engine/sim/car.ts';
+import { readModel } from '../../../tools/assets/vite.ts';
+import { MODELS } from '../models.ts';
+import { unpacked } from '../src/view/car.ts';
+
+describe('The car as it is seen', () => {
+  let body: Object3D, wheel: Object3D;
+  beforeAll(async () => {
+    const data = readModel('rally-car', MODELS['rally-car']), { scene } = await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer, '');
+    [body, wheel] = ['body', 'wheel'].map((name) => { const o = scene.getObjectByName(name)!; o.removeFromParent(); return unpacked(o); }) as [Object3D, Object3D];
+  });
+  it('has the size that the rules give it', () => {
+    const { min, max } = new Box3().setFromObject(body), { body: out, front, rear, wheel: round } = RALLY_CAR, w = new Box3().setFromObject(wheel);
+    expect(max.z).toBeGreaterThan(out.nose - 0.08); expect(max.z).toBeLessThan(out.nose + 0.05); expect(min.z).toBeGreaterThan(out.tail - 0.08); expect(min.z).toBeLessThan(out.tail + 0.05); expect(min.y).toBeGreaterThan(0.05);
+    expect(w.max.y).toBeCloseTo(round.radius, 2); expect(w.getCenter(new Vector3()).length()).toBeLessThan(0.01); expect(front + rear + 2 * round.radius).toBeLessThan(max.z - min.z);
+  });
+  it('leaves room for the wheels as they steer and as the springs press', () => {
+    // Only the flaps and the arches come near a wheel, and nothing of the body lies inside one that hangs straight.
+    const p = new Vector3(); let inside = 0;
+    body.traverse((o) => { if (!(o instanceof Mesh)) return; const at = o.geometry.attributes.position!; for (let n = 0; n < at.count; n++) { p.fromBufferAttribute(at, n); for (const z of [RALLY_CAR.front, -RALLY_CAR.rear]) if (Math.abs(Math.abs(p.x) - RALLY_CAR.side) < 0.1 && Math.hypot(p.y - RALLY_CAR.wheel.radius, p.z - z) < RALLY_CAR.wheel.radius) inside++; } });
+    expect(inside).toBe(0);
+  });
+  it('takes few draws', () => {
+    const names = (o: Object3D) => { const all: string[] = []; o.traverse((m) => { if (m instanceof Mesh) all.push((m.material as { name: string }).name); }); return all.sort(); };
+    expect(names(body)).toEqual(['glass', 'lamp', 'paint', 'parts', 'tail']); expect(names(wheel)).toEqual(['parts']);
+  });
+});

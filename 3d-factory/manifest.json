@@ -360,6 +360,26 @@
       "collision": false
     },
     {
+      "id": "rally-car",
+      "category": "vehicles",
+      "kind": "model",
+      "required": false,
+      "rig": false,
+      "clips": [],
+      "minDimensions": [
+        1.5,
+        1.1,
+        3.4
+      ],
+      "maxDimensions": [
+        2.2,
+        2,
+        4.4
+      ],
+      "maxTriangles": 90000,
+      "collision": false
+    },
+    {
       "id": "polar-bear-young",
       "category": "characters",
       "kind": "model",
