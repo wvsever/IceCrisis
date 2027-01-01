@@ -17,7 +17,7 @@ on:
         description: Filled in by the gateway (request ID and a random number); a label, no permission
         type: string
         default: ''
-  # A change of this file is tried out with the latest main.
+  # A change of this file is tried out on the pull request itself.
   pull_request:
     paths: ['.github/workflows/remote-factory-games.yml']
 permissions:
@@ -26,7 +26,7 @@ concurrency:
   group: remote-factory-games-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  HEAD_SHA: ${{ inputs.commit || github.event.pull_request.base.sha }}
+  HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha }}
   PART: ${{ inputs.part || 'last-bear-standing' }}
   CORRELATION: ${{ inputs.ref_correlation }}
   VITE_ICE_RACE_TRIALS: '1' # the trial courses are among the views
@@ -52,7 +52,8 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-      - name: Only commits of main
+      - name: A request draws only commits of main
+        if: github.event_name == 'workflow_dispatch'
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           git merge-base --is-ancestor "$HEAD_SHA" origin/main
