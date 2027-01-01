@@ -20,9 +20,11 @@ Build a continuous 32 km fictional composite rally stage from recognisable **rea
 
 One coherent late-spring/early-summer setting: coastal thaw, green valley, residual high-altitude snow; winter variant separately, not artificial instant biome changes. Target high point approximately 1,430 m; derive feasible slopes and length from route engineering rather than forcing the number. Use additional transitions where needed; revise chainage if authentic geometry demands it.
 
-## Photographic register
+## Photographic register — external links only
 
-Every link below is an actual source page containing a photograph or official gallery, not an AI-generated image. Wikimedia file pages provide original-resolution downloads and individual author/licence metadata. References were located by web research on 2027-01-01; the listed features are modelling targets, not claims that all features are visible in every photo. Exact image bytes have not been downloaded, hash-pinned or visually compared in-game.
+Owner direction, 2027-01-01: photographs are visual references only. Keep ordinary Markdown hyperlinks to third-party source pages; never embed, download for project storage, mirror, commit, hotlink, redistribute or incorporate the photographs into game assets. Inspect publicly accessible source pages in a browser and independently create geometry, materials and scenery. Do not use reference-image pixels as textures, skyboxes, decals, photogrammetry inputs, image-to-image generation inputs or training data. The game must not fetch third-party photographs at runtime.
+
+The linked source pages are reference candidates; the listed features are modelling targets, not claims that every feature is visible in each photo. Check that each link resolves to the intended reference when using it. No photograph is supplied as a project asset. Original in-game screenshots are project-generated evidence and may be retained under existing repository rules.
 
 ### 01 — Hamnøy / Reine
 
@@ -89,9 +91,9 @@ Use Ørnevegen's authentic road geometry, fjord vista and visible settlement as 
 
 - Start from [Norwegian Scenic Routes](https://www.nasjonaleturistveger.no/en/routes/) GPX downloads for candidate alignment; use [OpenStreetMap](https://www.openstreetmap.org/) for road topology, buildings and bridges subject to [ODbL attribution/obligations](https://www.openstreetmap.org/copyright). Check route and dataset terms before extraction or redistribution.
 - Investigate [Kartverket](https://www.kartverket.no/) and [Høydedata](https://hoydedata.no/) for authoritative terrain, [Geonorge](https://www.geonorge.no/) for dataset metadata and applicable licence. These are candidate sources, not datasets acquired or cleared by this document.
-- Record each downloaded original's reference ID, exact source URL and revision, creator, licence version, access date, original filename, dimensions, SHA-256, attribution text, changes, intended usage and any restrictions in existing factory provenance manifests. Store large originals in shared project files under repository rules, not Git.
-- Wikimedia Commons licences are per file. A link is not a licence clearance. Use source photographs as visual references; do not ship photos, derived textures, panoramas or photogrammetry outputs without verifying the applicable rights and obligations. Keep third-party rights separate from repository software licensing.
-- The [official image bank](https://www.nasjonaleturistveger.no/en/press/image-bank/) limits its free use to specified editorial/web contexts mentioning the routes. Link for reference; no assumption that game redistribution, texture extraction or training is permitted.
+- For external photo references record only the reference ID, source-page URL, subject, creator if known and useful modelling observations. Do not acquire or retain original photo files, hashes or image copies in the project. Use plain hyperlinks, not Markdown image syntax.
+- Create all game artwork independently from observed real-world features. Reference-only linking avoids incorporating third-party photographic material into the game; it is not a blanket legal clearance for reconstructed protected architecture, logos, other protected designs or separate geospatial datasets. Check applicable rights for those inputs independently before redistribution or release.
+- Apply the same link-only rule to official galleries and the [official image bank](https://www.nasjonaleturistveger.no/en/press/image-bank/). Do not assume permission to reuse imagery.
 - Use no paid services and no generated images as substitutes for documentary photographs.
 
 ## Implementation handoff
@@ -109,7 +111,7 @@ Use Ørnevegen's authentic road geometry, fjord vista and visible settlement as 
 - Real reference locations are accurately credited, while fictional connections are clearly identified.
 - Existing stages remain intact; automated full-stage driving and gameplay checks pass.
 - The new landscape integrates via the existing DEV content route; capture actual software WebGPU frames, no silent fallback.
-- Original screenshots and photo references are accessible for comparison; known deviations, source/licence gaps and performance gaps are recorded.
+- Original project-generated screenshots and external photo-page links are accessible for comparison; no third-party photo bytes enter the repository, project storage, generated assets or game runtime. Record known deviations and any separate geodata/asset rights and performance gaps.
 - No production acceptance, public release, asset redistribution or physical-GPU performance is implied.
 
-This is a documentation-only proposal. Survey geometry, rights verification, asset production, runtime integration and recognition testing remain implementation tasks.
+This is a documentation-only proposal. Survey geometry, separate geodata and reconstructed-asset rights verification, asset production, runtime integration and recognition testing remain implementation tasks. No photographic asset licensing workflow is required for the link-only reference register.
