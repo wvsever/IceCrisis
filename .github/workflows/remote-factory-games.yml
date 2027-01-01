@@ -199,7 +199,31 @@ jobs:
         run: |
           set -euo pipefail
           start=$SECONDS
-          if npx playwright install-deps chromium --dry-run; then
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # A routine 3D smoke does not need the entire photographic capture
+            # font catalogue. Test the actual pinned browser on this runner
+            # instead of downloading every optional Playwright host package.
+            npx --no-install playwright install chromium
+            probe() {
+              timeout 45s xvfb-run -a -s '-screen 0 1920x1080x24' node --input-type=module -e '
+                import { launch } from "../../arctic-engine/e2e/on-foot.mjs";
+                const browser = await launch(false);
+                try {
+                  const page = await browser.newPage();
+                  await page.goto("about:blank");
+                } finally {
+                  await browser.close();
+                }
+              '
+            }
+            if probe; then
+              echo "PR browser host: existing runner dependencies sufficient for launch" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "PR browser host: installing Playwright dependencies after failed launch" >> "$GITHUB_STEP_SUMMARY"
+              npx --no-install playwright install-deps chromium
+              probe
+            fi
+          elif npx playwright install-deps chromium --dry-run; then
             npx playwright install chromium
           else
             npx playwright install --with-deps chromium
