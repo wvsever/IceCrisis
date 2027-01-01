@@ -8,7 +8,7 @@ gullies, ledges and debris cones.  Artistic source, not surveyed geography.
 """
 from dataclasses import dataclass
 import numpy as np
-from .fields import (F, smoothstep, smin, smax, perlin, fbm, facets, upsample, refine, blur, grad,
+from .fields import (F, smoothstep, smin, smax, perlin, fbm, facets, upsample, refine, blur, grad, joints,
                      shifted, sample)
 from . import erosion as er
 
@@ -134,6 +134,11 @@ def trough(x, z, seed):
 def build_terrain(profile="full", seed=SEED, clock=None):
     p = PROFILES[profile] if isinstance(profile, str) else profile
     tick = clock or (lambda name: None)
+    return _carve(p, seed, tick, *_landform(p, seed, tick))
+
+
+def _landform(p, seed, tick):
+    """Steps 1 to 6 on grids of up to 768 cells: height, relief to add above the foreshore, and what later steps need."""
     n = p.n
     s1, s2, s3, s4 = max(96, min(192, n // 4)), min(384, max(192, n // 2)), min(768, n), min(1536, n)
 
@@ -267,11 +272,18 @@ def build_terrain(profile="full", seed=SEED, clock=None):
     # sideways, and it fades out above the foreshore, so shores, landings and what stands on them keep their heights.
     relief = _high_relief(h, x, z, d, ice, seed)
     tick("terrain.couloirs")
+    return h, relief, talus, ice, west, q
 
+
+def _carve(p, seed, tick, h, relief, talus, ice, west, q):
+    """Steps 7 and 8 on the fine grids: cliffs, gullies, beds, blocks, ledges, then masks and snow."""
+    n, s3, s4 = p.n, min(768, p.n), min(1536, p.n)
+    h, scree, free = _cliffs(h, talus, ice, west, q, s3, s4, seed)
+    tick("terrain.cliffs")
     # -- 7. gullies and bedding -------------------------------------------------
     n4 = s4
-    h, talus, ice, west, q = (refine(a.astype(F), n4) for a in (h, talus, ice, west, q))
-    talus, ice = np.clip(talus, 0, 1), np.maximum(ice, 0)
+    talus, ice, west, q = (refine(a.astype(F), n4) for a in (talus, ice, west, q))
+    talus, ice = np.clip(talus, 0, 1) * (1 - scree) + scree, np.maximum(ice, 0)
     d = SIZE / n4; x, z = _axes(n4)
     hs = blur(h, max(1, int(40 / d)))
     gx, gz = grad(hs, d); slope = np.sqrt(gx * gx + gz * gz)
@@ -280,21 +292,22 @@ def build_terrain(profile="full", seed=SEED, clock=None):
     g = er.gullies(x, z, gx, gz, seed + 40, 210, 3 if n > 400 else 1, .52)
     var = .55 + .6 * smoothstep(-.4, .5, perlin(x / 900, z / 900, seed + 41))
     above = smoothstep(-25, 12, h)
-    h = h + g * (24 * rockm * var + 4.5 * talus * bare + 7 * bare * smoothstep(.2, .55, slope) * (1 - rockm)) * above
+    h = h + g * ((24 - 21 * free) * rockm * var + 4.5 * talus * bare + 7 * bare * smoothstep(.2, .55, slope) * (1 - rockm)) * above
     rill = g
     # a few chutes cut right through the ledges and feed the debris cones
     chute = er.gullies(x, z, gx, gz, seed + 140, 430, 2 if n > 400 else 1, .45)
     chute = smoothstep(.30, .85, -chute) * smoothstep(-.25, .3, perlin(x / 700, z / 700, seed + 141))
-    h = h - 34 * chute * rockm * above
+    h = h - (34 - 30 * free) * chute * rockm * above
     tick("terrain.gullies")
-    h, talus, ice, west, slope, chute = (refine(a.astype(F), n) for a in (h, talus, ice, west, slope, chute))
+    h, talus, ice, west, slope, chute, free = (refine(a.astype(F), n) for a in (h, talus, ice, west, slope, chute, free))
+    free = np.where(free < .01, 0, np.clip(free, 0, 1)).astype(F)
     h = np.maximum(h + refine(relief, n) * smoothstep(130, 330, h), np.minimum(h, 130)); rill = refine(rill, n)
     talus = np.clip(talus, 0, 1); ice = np.maximum(ice, 0)
     d = SIZE / n; x, z = _axes(n)
     bare = 1 - smoothstep(4, 25, ice)
-    rockm = smoothstep(.6, 1.3, slope) * (1 - talus) * bare * smoothstep(-20, 6, h)
+    rockm = (smoothstep(.6, 1.3, slope) * (1 - free) + smoothstep(.45, .95, slope) * free) * (1 - talus) * bare * smoothstep(-20, 6, h)
     # strata dip gently, fold broadly and fade laterally where jointing dominates
-    s = (h + .06 * x + .035 * z + refine(75 * fbm(*[a / 2600 for a in _axes(s3)], seed + 50, 3), n)).astype(F)
+    s = (h + _dip(n, s3, seed)).astype(F)
     lat = refine(np.clip(.74 + 1.25 * fbm(*[a / 420 for a in _axes(s3)], seed + 51, 3), .10, 1), n)
     t1, g1 = _bed_table(seed + 52, -900, 2600, 24, 74, .84)
     t2, g2 = _bed_table(seed + 53, -900, 2600, 7, 17, .6)
@@ -318,10 +331,18 @@ def build_terrain(profile="full", seed=SEED, clock=None):
     if n > 400:
         # masonry: every bed breaks along its own joints, so blocks step at bedding planes
         b1, b2 = (np.searchsorted(t, sk).astype(F) for t in (t1[::2], t2[::2]))
-        o1, t1_, g1_ = facets(X / 46 + b1 * F(3.37), Z / 46 + b1 * F(5.71), seed + 55)
-        o2, t2_, g2_ = facets(X / 19 + b2 * F(2.93), Z / 19 + b2 * F(7.13), seed + 56)
-        block = 6.5 * o1 + 11 * t1_ + 3.0 * o2 + 5 * t2_ \
+        bend = F(9) * perlin(X / 130, Z / 130, seed + 88)
+        U, V = F(.91) * X + F(.41) * Z + bend, F(.91) * Z - F(.41) * X - bend
+        o1, t1_, g1_ = joints(U / 62 + b1 * F(.37), V / 44 + b1 * F(.71), seed + 55)
+        o2, t2_, g2_ = joints(U / 23 + b2 * F(.43), V / 17 + b2 * F(.13), seed + 56)
+        fresh = 11 * o1 + 9 * t1_ + 5.5 * o2 + 5 * t2_ - 4.0 * smoothstep(.07, 0, g1_) - 2 * smoothstep(.1, 0, g2_)
+        fk = free.ravel()[k]; old = np.flatnonzero(fk < 1)      # shores in use keep the blocks they were built on
+        o1, t1_, g1_ = facets(X[old] / 46 + b1[old] * F(3.37), Z[old] / 46 + b1[old] * F(5.71), seed + 55)
+        o2, t2_, g2_ = facets(X[old] / 19 + b2[old] * F(2.93), Z[old] / 19 + b2[old] * F(7.13), seed + 56)
+        was = 6.5 * o1 + 11 * t1_ + 3.0 * o2 + 5 * t2_ \
             - 4.0 * smoothstep(.16, 0, g1_) * smoothstep(-.3, .5, o2) - 1.6 * smoothstep(.22, 0, g2_)
+        block = fresh
+        block[old] += (was - block[old]) * (1 - fk[old])
         dh = dh + (4.5 * j.ravel()[k]) * (F(.5) + F(.5) * lk)
     h.ravel()[k] += dh * rk
     if n > 400:
@@ -337,6 +358,8 @@ def build_terrain(profile="full", seed=SEED, clock=None):
             o, t_, gap = facets(X2 / size, Z2 / size, seed + sd, 1.0)
             add += high * np.maximum((o - F(few)) / F(1 - few), 0) * smoothstep(0, .30, gap) * (1 + F(1.6) * t_)
         h.ravel()[k2] += add * apron.ravel()[k2]
+    if n > 400:                                              # a block on a narrow summit must not stand there as a needle
+        h = h - free * _needles(h, (3, 6, 10, 18), .42 * d)
     h = h.astype(F)
     tick("terrain.strata")
 
@@ -362,6 +385,17 @@ def build_terrain(profile="full", seed=SEED, clock=None):
     return t
 
 
+def _needles(h, reach, rise):
+    """Metres by which single points stand above both neighbours in all four directions, beyond ``rise`` per cell of reach."""
+    new = h
+    for r in reach:
+        p = np.pad(new, r, mode="reflect"); m, k = new.shape      # the land goes on beyond the edge of the grid
+        at = lambda a, b: p[r + a * r:r + a * r + m, r + b * r:r + b * r + k]
+        tip = np.min([new - F(.5) * (at(a, b) + at(-a, -b)) for a, b in ((0, 1), (1, 0), (1, 1), (1, -1))], axis=0)
+        new = new - np.maximum(tip - F(rise * r), 0)
+    return h - new
+
+
 def _high_relief(h, x, z, d, ice, seed):
     """Height change of the upper walls and summits, metres. The caller fades it out towards the foreshore."""
     # the valley head ends in one broad, broken massif; two ice streams had left a pair of pyramids there
@@ -370,13 +404,57 @@ def _high_relief(h, x, z, d, ice, seed):
     new = smax(h, massif.astype(F), 70)
     # A horn stands above its surroundings in every direction, an arete only across: take the tip off the first.
     for r in (4, 8):
-        tip = np.min([new - .5 * (shifted(new, a * r, b * r, F(1e5)) + shifted(new, -a * r, -b * r, F(1e5)))
-                      for a, b in ((0, 1), (1, 0), (1, 1), (1, -1))], axis=0)
-        new = new - F(.75) * np.maximum(tip - F(2.2 * r), 0)
+        new = new - F(.75) * _needles(new, (r,), 2.2)
     dr = er.Drainage(er.fill_depressions(new, new < 2), new < 2, d, np.random.Generator(np.random.PCG64(seed + 72)))
     vary = F(.55) + F(.9) * smoothstep(-.45, .45, perlin(x / 680, z / 680, seed + 73))
     new = new - er.couloirs(new, d, dr.area.reshape(h.shape)) * vary
     return ((new - h) * (1 - smoothstep(4, 25, ice))).astype(F)
+
+
+def _dip(n, coarse, seed):
+    """Metres to add to the height for the position in the bedded sequence: a gentle dip and broad folds."""
+    x, z = _axes(n)
+    return .06 * x + .035 * z + refine(75 * fbm(*[a / 2600 for a in _axes(coarse)], seed + 50, 3), n)
+
+
+def _cliffs(h, talus, ice, west, q, s3, s4, seed):
+    """Fine incision of the walls on the s4 grid: branching chutes between buttresses, hard beds as cliffs, soft beds as
+    benches, and fresh debris cones below.  Gentle shores, where people land and build, keep their exact heights."""
+    d3 = SIZE / s3
+    gx, gz = grad(blur(h, max(1, int(40 / d3))), d3)
+    gentle = (np.sqrt(gx * gx + gz * gz) < .62) & (h < 75) & (h > -12) & (np.abs(q) < 400) & (_axes(s3)[1] > TERMINUS_Z)
+    near = blur(gentle.astype(F), max(1, int(150 / d3)), 1)
+    free = smoothstep(.06, 0, near)
+    ice = 1 - smoothstep(2, 20, ice)
+    h, talus, west, free, ice = (refine(a.astype(F), s4) for a in (h, talus, west, free, ice))
+    free = np.where(free < .01, 0, np.clip(free, 0, 1)).astype(F); d = SIZE / s4; x, z = _axes(s4)
+    gx, gz = grad(blur(h, max(1, int(24 / d))), d); wall = smoothstep(.42, .85, np.sqrt(gx * gx + gz * gz)) * ice * (1 - np.clip(talus, 0, 1)) * smoothstep(-30, 4, h)
+    dip = _dip(s4, s3, seed).astype(F).ravel()
+    edges, _ = _bed_table(seed + 52, -900, 2600, 24, 74, .84)
+    joint, _, _ = facets(x / 90 + F(.3) * perlin(x / 60, z / 60, seed + 80), z / 70, seed + 81)
+    dip = dip + 9 * joint.ravel()                              # blocks slip along joints, so no ledge runs on for ever
+    hard = (2.7 + .9 * west + 1.0 * joint + .6 * perlin(x / 240, z / 240, seed + 82)).astype(F).ravel()
+    soft = (1.15 - .4 * west + .3 * perlin(x / 300, z / 300, seed + 83)).astype(F).ravel()
+
+    def limit(cells, foot):
+        bed = np.searchsorted(edges, foot + dip[cells]) & 1     # odd: inside a hard bed
+        return np.where(bed, hard[cells], soft[cells])
+    rough = h + wall * free * (26 * perlin(x / 230, z / 230, seed + 87) + 16 * fbm(x / 80, z / 80, seed + 84, 3) + 6 * joint)
+    k = np.exp(.9 * fbm(x / 180, z / 180, seed + 85, 2)).astype(F)
+    new, dr = er.stream_power(rough, h < 2, d, 4, .07, smax=limit, fill_every=2, kmap=k,
+                              rng=np.random.Generator(np.random.PCG64(seed + 86)))
+    cut = np.maximum(h - new, -20); most = 35 + 65 * smoothstep(60, 420, h)
+    cut = np.where(cut > 0, most * (1 - np.exp(-cut / most)), cut) * free * wall
+    h = (h - cut).astype(F)
+    h = h - free * _needles(h, (2, 4, 7), .6 * d)            # chutes on all sides would leave single pillars
+    # a chute that leaves the wall low down ends in a cone of its own, steepest at the top and clean against the cliffs
+    area = dr.area.reshape(h.shape); dax = np.abs(x - centreline(z).astype(F))
+    apex = (area > 2.5e4) & (area < 2e6) & (h > 14) & (h < 72) & (free > .5) & (wall > .5) & (z > -7300)
+    top = h + (6 + 16 * smoothstep(2.5e4, 3e5, area)) * smoothstep(-.1, .3, perlin(x / 330, z / 330, seed + 89))
+    cone = er.cones(np.where(apex, top, F(-1e6)).astype(F), .78, d, int(140 / d))
+    cone = np.minimum(cone, np.where(dax < 390, F(-9), (dax - 390) * F(.8) - 9))
+    scree = smoothstep(.5, 5, cone - h) * free
+    return (h + (smax(h, cone.astype(F), 2) - h) * free).astype(F), scree.astype(F), free
 
 
 def above_n(h):
@@ -447,7 +525,8 @@ def snow_map(t, x, z, talus, ice, rill, seed):
     grain = refine(perlin(*[a / 23 for a in _axes(m)], seed + 75), n)
     shade = -gz / np.sqrt(1 + wide * wide)
     high = smoothstep(60, 900, h + 220 * patch)
-    p = F(.72) + F(.34) * high + F(.20) * shade + F(.26) * patch + F(.07) * grain - slope
+    torn = refine(fbm(*[a / 74 for a in _axes(m)], seed + 90, 3, .6), n)       # no smooth outline to any field
+    p = F(.72) + F(.34) * high + F(.20) * shade + F(.26) * patch + F(.07) * grain + F(.34) * torn - slope
     p += F(.42) * smoothstep(1.15, .6, wide)                   # gentle ground keeps what falls on it
     p += F(.62) * smoothstep(1.45, .7, fine) * smoothstep(.8, 1.5, wide) * (F(.3) + high)      # single ledges on a face
     p += fill(np.where(broad < 0, F(.22), F(.50)) * broad) + F(.26) * np.clip(fill(shelter) - F(.05), -.5, .9)
