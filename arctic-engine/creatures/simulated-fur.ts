@@ -5,21 +5,24 @@
  */
 import { BufferAttribute, BufferGeometry, Int8BufferAttribute, Matrix4, Mesh, Quaternion, SkinnedMesh, Vector3, Vector4, type Material, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three';
 import { skyShine } from '../tsl/film.ts';
+import { BearBody } from './body.ts';
+import { FUR_CAPSULES, furContactScaleNode } from './fur-contact.ts';
 import { coatFiber, FIBER_OPTICS, fiberAzimuthNode, packFiberCoverage } from './fiber-optics.ts';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, StorageBufferAttribute, type ComputeNode, type Node, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import {
-  attribute, cameraPosition, computeKernel, cos, cross, diffuseColor, dot, float, floor, Fn, fract, If, instanceIndex, length, max, mix, modelWorldMatrixInverse, normalize, normalLocal, normalView, positionLocal, positionViewDirection,
+  attribute, cameraPosition, computeKernel, cos, cross, diffuseColor, dot, float, floor, Fn, fract, If, instanceIndex, length, Loop, max, mix, modelWorldMatrixInverse, normalize, normalLocal, normalView, positionLocal, positionViewDirection,
   fwidth, sin, smoothstep, storage, texture, transformNormalToView, uint, uniform, uniformArray, unpackSnorm4x8, unpackUnorm4x8, varying, vec3, vec4,
 } from 'three/tsl';
 import { shared as inPicture } from '../tsl/uniforms.ts';
 import { FurLockHistory } from './fur-lock-history.ts';
+import { readAuthoredGroom, groomTriangleWeight, groomFaceAt, blendGroomDirection } from './authored-groom.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
 /** Four small numbers out of one; the types of three.js do not know what comes out. */
 const four = (n: Node) => unpackUnorm4x8(n as Node<'uint'>) as unknown as Vec4, signed = (n: Node) => unpackSnorm4x8(n as Node<'uint'>) as unknown as Vec4;
 
 /** Off leaves the bears as they were: for WebGL 2, and with `?debug&fur=0` to measure what it costs. */
-export const FUR = { on: false, /** What the last picture took. */ cost: { bears: 0, locks: 0 } };
+export const FUR = { on: false, contact: true, /** What the last picture took. */ cost: { bears: 0, locks: 0 } };
 /** Locks on your own bear and on each other one, in whole groups of the compute pass, and how many bears there can be. */
 const GROUP = 64, OWN = 800 * GROUP, OTHER = 300 * GROUP, BEARS = 8, BONES = 41, ROOM = OWN + OTHER * (BEARS - 1);
 /** The spring of a lock: how fast it swings, in radians a second, and how soon that dies down. */
@@ -46,7 +49,8 @@ function long(name: string, y: number, z: number): number {
 
 function groom(skin: SkinnedMesh): Coat {
   const g = skin.geometry, P = g.attributes.position!, N = g.attributes.normal!, UV = g.attributes.uv!, J = g.attributes.skinIndex!, W = g.attributes.skinWeight!, index = g.index!, { bones, boneInverses } = skin.skeleton, tris = index.count / 3;
-  // The colours of the model, small. Where the skin is bare and dark, as on the nose and the lips, no hair grows.
+  const authored = readAuthoredGroom(g);
+  // Colour is a shading input. Only legacy coats use brightness as the root mask.
   const size = 512, canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
   const x2 = canvas.getContext('2d', { willReadFrequently: true })!; x2.drawImage((skin.material as MeshStandardMaterial).map!.image as HTMLImageElement, 0, 0, size, size); const picture = x2.getImageData(0, 0, size, size).data;
   // The way of the hair: along the limbs to the paws, and along the body from the nose to the tail.
@@ -57,27 +61,39 @@ function groom(skin: SkinnedMesh): Coat {
     if (to.lengthSq() < 1e-8) to.set(0, 0, 1); if (/^(root|body|chest|neck|head|jaw|tongue)/.test(b.name)) to.negate(); if (/^(fingers|toes)/.test(b.name)) to.set(0, -0.2, 1); return to.normalize();
   });
   const thick = new Float32Array(P.count);
-  for (let n = 0; n < P.count; n++) { let sum = 0; for (let k = 0; k < 4; k++) { const w = W.getComponent(n, k); if (w > 0) sum += w * long(names[J.getComponent(n, k)]!, P.getY(n), P.getZ(n)); } thick[n] = sum; }
+  for (let n = 0; n < P.count; n++) { let sum = 0; for (let k = 0; k < 4; k++) { const w = W.getComponent(n, k); if (w > 0) sum += w * long(names[J.getComponent(n, k)]!, P.getY(n), P.getZ(n)); } thick[n] = authored ? authored.standing[n]! : sum; }
   // Short hair needs more locks to cover the same skin.
   const sums = new Float64Array(tris), a = new Vector3(), b = new Vector3(), c = new Vector3(), u = new Vector3(), v = new Vector3(); let all = 0;
   for (let t = 0; t < tris; t++) {
     const i = index.getX(t * 3), j = index.getX(t * 3 + 1), k = index.getX(t * 3 + 2); a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, j); c.fromBufferAttribute(P, k);
     const px = (Math.floor((((UV.getY(i) + UV.getY(j) + UV.getY(k)) / 3) % 1) * size) * size + Math.floor((((UV.getX(i) + UV.getX(j) + UV.getX(k)) / 3) % 1) * size)) * 4, light = picture[px + 1]!;
-    all += light < 105 ? 0 : u.subVectors(b, a).cross(v.subVectors(c, a)).length() * (0.75 + 0.022 / (thick[i]! + 0.006)); sums[t] = all;
+    const area = u.subVectors(b, a).cross(v.subVectors(c, a)).length();
+    all += authored ? groomTriangleWeight(authored, i, j, k, area) : light < 105 ? 0 : area * (0.75 + 0.022 / (thick[i]! + 0.006)); sums[t] = all;
   }
+  if (!(all > 0) || !Number.isFinite(all)) throw Error('No eligible coat roots');
+  const clumps = new Float32Array(OWN);
   const spots = new Float32Array(OWN * 4), looks = new Uint32Array(OWN * 4), colours = new Uint32Array(OWN), normals = new Float32Array(OWN * 3), ways = new Float32Array(OWN * 3), weight = new Map<number, number>();
   for (let n = 0; n < OWN; n++) {
     // Steps of the golden ratio: any first part of the list covers the bear evenly, so fewer locks are always a whole coat.
-    const at = ((n * 0.6180339887498949) % 1) * all; let lo = 0, hi = tris - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (sums[m]! < at) lo = m + 1; else hi = m; }
+    const at = ((n * 0.6180339887498949) % 1) * all, lo = groomFaceAt(sums, at);
     const e = Math.sqrt(hash(n, 1)), f = hash(n, 2), corner = [1 - e, e * (1 - f), e * f], ids = [0, 1, 2].map((k) => index.getX(lo * 3 + k)); weight.clear();
     let len = 0, tu = 0, tv = 0; a.set(0, 0, 0); b.set(0, 0, 0); u.set(0, 0, 0);
     ids.forEach((i, k) => { const w = corner[k]!; a.addScaledVector(c.fromBufferAttribute(P, i), w); b.addScaledVector(c.fromBufferAttribute(N, i), w); len += thick[i]! * w; tu += UV.getX(i) * w; tv += UV.getY(i) * w; for (let q = 0; q < 4; q++) { const s = W.getComponent(i, q) * w; if (s > 0) { const o = J.getComponent(i, q); weight.set(o, (weight.get(o) ?? 0) + s); } } });
     b.normalize(); const best = [...weight].sort((p, q) => q[1] - p[1]).slice(0, 4), whole = best.reduce((s, [, w]) => s + w, 0); while (best.length < 4) best.push([0, 0]);
-    for (const [o, w] of best) u.addScaledVector(flow[o]!, w); u.addScaledVector(b, -u.dot(b)); if (u.lengthSq() < 0.02) u.set(0, -1, 0).addScaledVector(b, b.y); u.normalize();
-    // Hair never lies quite straight.
-    v.crossVectors(b, u).multiplyScalar((hash(n, 3) - 0.5) * 0.5 + Math.sin(a.x * 31 + a.y * 23 + a.z * 27) * 0.2); u.add(v).normalize();
-    const lift = (0.2 + 0.26 * hash(n, 4)) * (0.35 + 0.65 * smooth(0.007, 0.024, len)); len *= coatFiber(hash(n, 6), hash(n, 5)).lengthScale;
-    spots.set([a.x, a.y, a.z, len], n * 4); normals.set([b.x, b.y, b.z], n * 3); ways.set([u.x * Math.cos(lift) + b.x * Math.sin(lift), u.y * Math.cos(lift) + b.y * Math.sin(lift), u.z * Math.cos(lift) + b.z * Math.sin(lift)], n * 3);
+    if (authored) {
+      len = blendGroomDirection(authored, ids, corner, b, u);
+      clumps[n] = ids.reduce((sum, i, k) => sum + authored.clumping[i]! * corner[k]!, 0);
+    } else {
+      for (const [o, w] of best) u.addScaledVector(flow[o]!, w);
+      u.addScaledVector(b, -u.dot(b)); if (u.lengthSq() < 0.02) u.set(0, -1, 0).addScaledVector(b, b.y); u.normalize();
+      // Legacy procedural flow.
+      v.crossVectors(b, u).multiplyScalar((hash(n, 3) - 0.5) * 0.5 + Math.sin(a.x * 31 + a.y * 23 + a.z * 27) * 0.2); u.add(v).normalize();
+      const lift = (0.2 + 0.26 * hash(n, 4)) * (0.35 + 0.65 * smooth(0.007, 0.024, len));
+      u.multiplyScalar(Math.cos(lift)).addScaledVector(b, Math.sin(lift));
+      clumps[n] = 1;
+    }
+    len *= coatFiber(hash(n, 6), hash(n, 5)).lengthScale;
+    spots.set([a.x, a.y, a.z, len], n * 4); normals.set([b.x, b.y, b.z], n * 3); u.toArray(ways, n * 3);
     looks[n * 4] = pack(best[0]![0], best[1]![0], best[2]![0], best[3]![0]); looks[n * 4 + 1] = pack(...(best.map(([, w]) => (w / whole) * 255) as [number, number, number, number]));
     // Cream, yellower where the coat is long and old, and each lock a little of its own.
     const px = (Math.min(size - 1, Math.floor((((tv % 1) + 1) % 1) * size)) * size + Math.min(size - 1, Math.floor((((tu % 1) + 1) % 1) * size))) * 4, old = Math.max(0, Math.min(1, smooth(0.02, 0.05, len) * 0.55 + 0.5 * Math.sin(a.x * 9 + a.z * 7 + 1) * Math.sin(a.y * 8 + a.z * 5) + (hash(n, 7) - 0.5) * 0.7));
@@ -93,9 +109,10 @@ function groom(skin: SkinnedMesh): Coat {
     }
     u.fromArray(ways, n * 3); let edge = 0.35;
     if (near >= 0 && near !== n) {
-      const draw = (0.1 + 0.42 * hash(near, 9)) * smooth(0.008, 0.03, len); edge = Math.min(1, far / 0.017);
+      const draw = (0.1 + 0.42 * hash(near, 9)) * smooth(0.008, 0.03, len) * clumps[n]!; edge = Math.min(1, far / 0.017);
       v.set(spots[near * 4]! + ways[near * 3]! * len - x, spots[near * 4 + 1]! + ways[near * 3 + 1]! * len - y, spots[near * 4 + 2]! + ways[near * 3 + 2]! * len - z).divideScalar(len); u.lerp(v, draw); if (u.length() > 1.25) u.setLength(1.25);
     } else if (near === n) edge = 0;
+    if (authored) { b.fromArray(normals, n * 3); u.addScaledVector(b, Math.max(0, 0.05 - u.dot(b))); if (u.length() > 1.25) u.setLength(1.25); }
     const s = 100; looks[n * 4 + 2] = pack(normals[n * 3]! * 127, normals[n * 3 + 1]! * 127, normals[n * 3 + 2]! * 127, 0); looks[n * 4 + 3] = pack(u.x * s, u.y * s, u.z * s, 0); colours[n] = (colours[n]! & 0xffffff | (packFiberCoverage(edge, coatFiber(hash(n, 6), hash(n, 5)).guard) << 24)) >>> 0;
   }
   return { spots, looks, colours, thick };
@@ -169,6 +186,9 @@ function make(coat: Coat) {
   const scarves = Array.from({ length: BEARS * 2 }, () => new Vector4(0, 0, 0, -1)), wraps = uniformArray<'vec4'>(scarves, 'vec4');
   // Per slot: retained prefix, authored waterline, retained powder, explicit coat weather flag.
   const histories = Array.from({ length: BEARS }, () => new Vector4()), history = uniformArray<'vec4'>(histories, 'vec4');
+  // Body capsules in the same root-local space as the skinned lock. Two
+  // vec4 records per proxy; a nonpositive radius disables an unused entry.
+  const capsules = Array.from({ length: BEARS * FUR_CAPSULES * 2 }, () => new Vector4()), body = uniformArray<'vec4'>(capsules, 'vec4');
   const step = uniform(new Vector4(1, 0, 0, 1)), time = inPicture(0);
 
   const kernel = Fn(() => {
@@ -206,7 +226,17 @@ function make(coat: Coat) {
     // and the subsequent length constraint. This is not inter-strand collision.
     way.subAssign(out.mul(dot(way, out).max(0)).mul(damp).mul(0.45));
     way.addAssign(out.mul(max(float(0.2).sub(dot(way, out)), 0))); way.assign(normalize(way).mul(length(rest).clamp(0.6, 1.25)));
-    root.write.element(at).assign(vec4(base, long.mul(pressed.mul(0.8).oneMinus()))); face.write.element(at).assign(vec4(out, wild)); tip.write.element(at).assign(vec4(way, damp));
+    const loft = long.mul(pressed.mul(0.8).oneMinus()).toVar();
+    // Same quadratic centreline as the vertex graph. Constrain its entire
+    // control hull, not just its end, without changing the anchored root.
+    const control = out.add(way).mul(loft.mul(0.31)), end = way.mul(loft);
+    const contact = float(1).toVar();
+    Loop(FUR_CAPSULES, ({ i }) => {
+      const index = me.mul(uint(FUR_CAPSULES)).add(uint(i)).mul(uint(2));
+      const a = body.element(index), b = body.element(index.add(uint(1)));
+      contact.assign(contact.min(furContactScaleNode(base, control, end, a.xyz, b.xyz, a.w, own.w.mul(0.002))));
+    });
+    root.write.element(at).assign(vec4(base, loft.mul(contact))); face.write.element(at).assign(vec4(out, wild)); tip.write.element(at).assign(vec4(way, damp));
     });
   })() as unknown as Node;
 
@@ -238,7 +268,7 @@ function make(coat: Coat) {
   m.colorNode = vCoat.xyz.mul(depth.mul(gap).mul(hairs).mul(strands)).mul(mix(vec3(1), vec3(0.6, 0.57, 0.52), damp));
   m.roughnessNode = mix(float(0.92), 0.5, damp);
   m.model = () => new Hair(vWay, smoothstep(0.25, 1, up).mul(damp.mul(0.6).oneMinus()) as Float, damp as Float, vGuard, far as Float);
-  return { kernel: computeKernel(kernel, [GROUP]) as ComputeNode, material: m as Material, rows, parts, feels, scarves, histories, step, time };
+  return { kernel: computeKernel(kernel, [GROUP]) as ComputeNode, material: m as Material, rows, parts, feels, scarves, histories, capsules, step, time };
 }
 
 let shared: (ReturnType<typeof make> & ReturnType<typeof ribbons> & Coat) | null = null;
@@ -260,6 +290,7 @@ export class Fur {
   /** Over snow the fur stays dry. */ dry = false;
   /** A scarf: the bone it hangs on, its middle in the space of that bone, which is also the line through it, and half its width in metres. */ scarf: { on: Object3D; at: Vector3; half: number } | null = null;
   private readonly history = new FurLockHistory();
+  private bodyContact: BearBody | null = null;
   private coatWeather: { line: number; snow: number } | null = null;
   /** Optional shared coat state, in authored model coordinates. No gameplay writes. */
   setCoatWeather(wet: number, line: number, snow: number) {
@@ -305,6 +336,21 @@ export class Fur {
     s.histories[slot]!.set(this.history.prepare(this.count), this.coatWeather?.line ?? 0, this.coatWeather?.snow ?? 0, this.coatWeather ? 1 : 0);
     const { bones, boneInverses } = skin.skeleton, { scarf } = this, middle = s.scarves[slot * 2]!, line = s.scarves[slot * 2 + 1]!; base.copy(this.root.matrixWorld).invert(); middle.w = -1;
     if (scarf) { moved.copy(scarf.at).applyMatrix4(scarf.on.matrixWorld).applyMatrix4(base); shove.setFromMatrixPosition(scarf.on.matrixWorld).applyMatrix4(base).sub(moved).normalize(); middle.set(moved.x, moved.y, moved.z, scarf.half); line.set(shove.x, shove.y, shove.z, 0); }
+    // The existing visual body proxies follow the current skeleton, after
+    // pose and world transforms. No new gameplay colliders are created.
+    const first = slot * FUR_CAPSULES * 2;
+    for (let i = 0; i < FUR_CAPSULES * 2; i++) s.capsules[first + i]!.set(0, 0, 0, 0);
+    if (FUR.contact && this.root.getObjectByName('chest')) {
+      const body = this.bodyContact ??= new BearBody(this.root);
+      body.update();
+      for (let i = 0; i < Math.min(FUR_CAPSULES, body.limbs.length); i++) {
+        const limb = body.limbs[i]!;
+        // Existing proxy radii are defined in the authored model's metres.
+        moved.copy(limb.a).applyMatrix4(base); shove.copy(limb.b).applyMatrix4(base);
+        s.capsules[first + i * 2]!.set(moved.x, moved.y, moved.z, limb.radius * this.size);
+        s.capsules[first + i * 2 + 1]!.set(shove.x, shove.y, shove.z, 0);
+      }
+    }
     bones.forEach((b, n) => { one.multiplyMatrices(base, b.matrixWorld).multiply(boneInverses[n]!).multiply(skin.bindMatrix); const e = one.elements; for (let r = 0; r < 3; r++) s.rows[(slot * BONES + n) * 3 + r]!.set(e[r]!, e[r + 4]!, e[r + 8]!, e[r + 12]!); });
     return this.count;
   }

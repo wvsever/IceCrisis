@@ -34,3 +34,28 @@ Still open: Factory texture-array material integration for games, consistent
 window/interior optics and lighting, decals, icicle geometry, interior visibility,
 ship-specific optical detail and actual matched native-WebGPU photographs.
 The source changes and unit tests in this increment are not photographic evidence.
+
+## PRG-12.02: shared dielectric glazing (DEV)
+
+[glazing.ts](glazing.ts) replaces the two former window material implementations in
+houses and the modular construction kit. It preserves baked interior colour,
+curtains and lamp markings for houses and the dark backing for kit windows.
+Both are opaque, depth-writing dielectric proxies with IOR 1.5, zero metalness
+and a second approximate reflection lobe (clearcoat). The existing shared
+Schlick function attenuates the interior contribution with viewing angle,
+using an incoherent four-interface approximation. It does not claim exact
+multi-layer Fresnel reflection, glass thickness, refraction, real indoor
+illumination or transmission of visible scene geometry.
+
+Existing environments and lighting provide reflections; no new renderer, light
+system or asset producer is introduced. No additional draw pass, textures,
+collisions or geometry are required. The same node material is used in the
+WebGL 2 compatibility path; actual backend compilation and matched photographs
+remain to be checked.
+
+The Factory window renderer already uses its own authored pane dimensions and
+parallax room information. Those attributes are not supplied by the procedural
+house/kit meshes. Do not copy its shader or pretend the existing meshes support
+that data. Moving the texture-array renderer requires an actual consumer of its
+validated structure packages and compatible caller-owned snow, mask and finish
+inputs. Retain the existing Factory loader and provenance checks.

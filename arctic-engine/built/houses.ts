@@ -3,9 +3,10 @@
  * reach down to the real ground, and no two are the same. Houses near each other are merged, so a village costs one draw for each material.
  */
 import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Vector3, type Material, type Texture } from 'three';
-import { attribute, max, vec3 } from 'three/tsl';
+import { max } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { weathered } from './weathered.ts';
+import { glazing } from './glazing.ts';
 
 /** 'painted-wood' also holds the snow that lies on a house, 'sheet' is corrugated roofing, and 'plain' is what is too small to show wear from a boat. */
 const SKINS = ['painted-wood', 'timber', 'masonry', 'roof', 'sheet', 'plain', 'glass'] as const;
@@ -544,9 +545,7 @@ const skins = new Map<Texture, Record<Skin, Material>>();
 /** The materials, shared by all houses. */
 function materials(noise: Texture) {
   let all = skins.get(noise); if (all) return all;
-  const plain = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.82 }), glass = new MeshStandardNodeMaterial({ roughness: 0.07 });
-  // Only a window with light in it is painted this warm, so the paint itself says how much it glows.
-  const c = attribute<'vec3'>('color', 'vec3'), lit = c.r.sub(0.5).max(0).mul(2); glass.colorNode = vec3(c.mul(lit.mul(0.7).oneMinus())); glass.emissiveNode = vec3(c.mul(lit).mul(0.42));
+  const plain = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.82 }), glass = glazing('interior');
   // Old paint has gone chalky. With more shine a low sun turns the whole roof the colour of straw.
   const sheet = weathered(noise, 'roof', { age: 0.65, snow: 0, sheet: true }); sheet.roughnessNode = max(sheet.roughnessNode as Node<'float'>, 0.86);
   all = { 'painted-wood': weathered(noise, 'painted-wood', { age: 0.45, snow: 0 }), timber: weathered(noise, 'timber', { age: 0.55, snow: 0.35 }), masonry: weathered(noise, 'masonry', { age: 0.5, snow: 0.2 }), roof: weathered(noise, 'roof', { age: 0.5, snow: 0.15, wetness: 0.12, frost: 0.18 }), sheet, plain, glass }; skins.set(noise, all); return all;

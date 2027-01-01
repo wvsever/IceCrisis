@@ -76,3 +76,23 @@ near-lock to shell/card boundary. Compare matching camera, model, light and
 weather, inspect original PNGs, and report hardware timing separately. This
 increment does not establish visual improvement, full self-shadowing, seamless
 LOD or production acceptance without those observations.
+
+### PRG-09.02: cosmetic body contact (DEV)
+
+The active GPU locks constrain the quadratic centreline against the existing animated
+`BearBody` capsule proxies in root-local metres, after the pose is prepared. A
+supporting plane bounds the complete control hull by scaling the lock's loft; the
+root, spring history and gameplay state are unchanged. Capsules containing or within
+2 mm (at model scale) of a root are deliberately ignored, because these proxies
+include the coat and do not describe the exact skin. The constraint does not solve
+ribbon width, self-collision, mesh collision or a multi-segment PBD guide. Set
+`FUR.contact = false` for a matched diagnostic comparison. Models without the
+recognized torso joint keep the existing behavior; WebGL 2 is unchanged.
+
+The pass reuses the existing GPU submission and uploads at most 17 pairs of vec4
+capsule records per animal (4,352 logical uniform bytes for eight slots, excluding
+renderer internals); no per-lock CPU allocation, new storage buffer or readback.
+The cost of 17 capsule tests per active lock and the actual visual effect must be
+measured on a real GPU, with dry/wet run, swim and climb poses. CPU tests cover
+clearance, embedded roots, sphere end caps and the control hull. PRG-08 owns the
+authored groom; wet-clump cohesion is a separate follow-up.

@@ -64,6 +64,7 @@ export function iceMaterial(noise: Texture, look: Look = {}): MeshStandardNodeMa
   const m = typeof look.geology === 'function'
     ? new MeshStandardNodeMaterial({ roughness: 0.5, metalness: 0 })
     : new MeshSSSNodeMaterial({ roughness: 0.5, metalness: 0, ior: 1.31 });
+  m.name = 'ice';
   m.shadowSide = DoubleSide;
   m.userData.ice = { snow: look.snow ?? 1, glow: look.glow ?? 0.05, rough: look.rough ?? 0.24, bands: look.bands ?? 1, scale: look.scale ?? 1, deep: new Color(look.deep ?? 0x1c5f86), light: new Color(look.light ?? 0xa9d8e6) };
   return Object.assign(m, nodes);

@@ -51,7 +51,7 @@ class Wake {
     for (let n = 0; n < TRAIL - 1; n++) { const k = n * 2; index.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
     for (const [name, data, size] of [['position', this.at, 3], ['color', this.tint, 4], ['uv', this.uv, 2]] as const) { const a = new BufferAttribute(data, size); a.setUsage(DynamicDrawUsage); g.setAttribute(name, a); }
     g.setIndex(index);
-    const m = new MeshBasicNodeMaterial({ transparent: true, fog: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: DoubleSide });
+    const m = new MeshBasicNodeMaterial({ transparent: true, fog: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: DoubleSide }); m.name = 'foam ribbon';
     // Froth of the open water, dense behind the propeller and along both edges, that tears into lace as it gets old.
     const p = positionWorld.xz, froth = (q: Node<'vec2'>) => (texture(wavesOnce(), q) as unknown as Node<'vec4'>).z, lace = froth(p.mul(0.171)).mul(0.55).add(froth(vec2(p.y.mul(0.41), p.x.mul(-0.41))).mul(0.45));
     const across = uv().x.sub(0.5).abs().mul(2), wash = smoothstep(0.55, 0.05, across).mul(0.85), edge = across.sub(0.72).div(0.16), share = attribute<'vec4'>('color', 'vec4').a.mul(max(wash, exp(edge.mul(edge).negate()).mul(0.8))).mul(0.82);

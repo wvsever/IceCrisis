@@ -1,13 +1,15 @@
 import { Frustum, Matrix4, PerspectiveCamera, Sphere, Vector3 } from 'three';
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
 import { NativeCompaction } from '../../src/rendering/native-compaction.ts';
+import { NativePackLod } from '../../src/rendering/native-pack-lod.ts';
+import { PACK_FAR, PACK_FAR_EXIT, packGeometry } from '../../src/rendering/pack-ice.ts';
 import { NativeFrustum } from '../../src/rendering/native-frustum.ts';
 import { DEFAULT_SEED, generateCourse } from '../../src/world/generate.ts';
 import { decorate } from '../../src/world/decoration.ts';
 import { placePack } from '../../src/world/pack.ts';
 import { brashRouteViews } from '../../src/rendering/brash-route-views.ts';
 
-const result = { status: 'failed', errors: [], cases: [] };
+const result = { status: 'failed', errors: [], cases: [], lodCases: [] };
 let session;
 try {
   const opened = await WebGPUGraphics.openForGame();
@@ -109,6 +111,74 @@ try {
       compute.release(name + ':mask');
     }
 
+    // Each bin feeds the existing stable compactor and real indexed command
+    // layout. Diagnostic mapping is only after both indirect counts exist.
+    async function exerciseLod(name, bounds, mask, frames) {
+      const n = bounds.length, bytes = Math.max(1, n) * 4;
+      const lod = await NativePackLod.create(compute, device, name, bounds, mask);
+      const nearGeometry = packGeometry(0), farGeometry = packGeometry(0, true);
+      const near = await NativeCompaction.create(compute, device, name + ':near-bin', lod.nearMask, n,
+        { indexed: true, indexCount: nearGeometry.index.count });
+      const far = await NativeCompaction.create(compute, device, name + ':far-bin', lod.farMask, n,
+        { indexed: true, indexCount: farGeometry.index.count });
+      const readback = compute.allocate(name + ':witness', 2 * bytes + 8 + bytes,
+        GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
+      const history = new Uint8Array(n);
+      try {
+        for (const [frame, { eye, produce, reset }] of frames.entries()) {
+          if (reset) { lod.reset(); history.fill(0); }
+          produce();
+          lod.dispatch(eye); near.dispatch(); far.dispatch();
+          compute.submit(name + ':diagnostics', e => {
+            compute.copy(e, near.visibleCount, readback, 4, 0, 0);
+            compute.copy(e, far.visibleCount, readback, 4, 0, 4);
+            compute.copy(e, near.indices, readback, bytes, 0, 8);
+            compute.copy(e, far.indices, readback, bytes, 0, 8 + bytes);
+            if (n) compute.copy(e, mask, readback, bytes, 0, 8 + 2 * bytes);
+          });
+          await readback.mapAsync(GPUMapMode.READ);
+          const data = new Uint32Array(readback.getMappedRange());
+          const nc = data[0], fc = data[1], slots = bytes / 4;
+          const ni = Array.from(data.slice(2, 2 + Math.min(n, nc)));
+          const fi = Array.from(data.slice(2 + slots, 2 + slots + Math.min(n, fc)));
+          const visible = n ? Array.from(data.slice(2 + 2 * slots)) : [];
+          readback.unmap();
+          const ns = new Set(ni), fs = new Set(fi);
+          const ordered = arr => arr.every((v, i) => v < n && (i === 0 || v > arr[i - 1]));
+          const partition = nc === ni.length && fc === fi.length && ordered(ni) && ordered(fi) &&
+            visible.every((v, i) => Number(ns.has(i)) + Number(fs.has(i)) === Number(v !== 0));
+          let policy = true;
+          for (let i = 0; i < n; i++) {
+            if (!visible[i]) continue;
+            const s = bounds[i], threshold = history[i] ? PACK_FAR_EXIT : PACK_FAR;
+            const d = Math.max(0, s.distanceToPoint(eye));
+            const guard = 0.00001 * (Math.abs(s.center.x) + Math.abs(s.center.y) + Math.abs(s.center.z) +
+              Math.abs(eye.x) + Math.abs(eye.y) + Math.abs(eye.z) + s.radius + threshold + 1);
+            // Never drop fine geometry when the reference demands it.
+            // A conservative near choice inside the FP32 allowance is legal.
+            if (d < threshold && !ns.has(i) || d > threshold + guard * 2 && !fs.has(i)) policy = false;
+            history[i] = Number(ns.has(i));
+          }
+          result.lodCases.push({ name, frame, near: nc, far: fc, visible: visible.filter(Boolean).length, partition, policy });
+        }
+      } finally {
+        compute.release(name + ':witness'); far.dispose(); near.dispose(); lod.dispose(); lod.dispose();
+        nearGeometry.dispose(); farGeometry.dispose();
+      }
+      try { lod.dispatch(new Vector3()); result.errors.push('Disposed LOD accepted'); }
+      catch (error) { if (!String(error).includes('disposed')) throw error; }
+    }
+
+    for (const n of [0, 1]) {
+      const name = 'lod-synthetic-' + n;
+      const mask = compute.allocate(name + ':mask', 4, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
+      const steps = [[45,1],[47,1],[50,0],[47,1],[49,1],[47,1],[45,1],[47,1]];
+      await exerciseLod(name, n ? [new Sphere(new Vector3(), 1)] : [], mask,
+        steps.map(([x, v], i) => ({ eye: new Vector3(x,0,0), reset: i === 7,
+          produce: () => device.queue.writeBuffer(mask, 0, Uint32Array.of(n ? v : 0)) })));
+      compute.release(name + ':mask');
+    }
+
     const course = generateCourse(DEFAULT_SEED);
     const spheres = placePack(course, decorate(course).nearBergs)
       .map(f => new Sphere(new Vector3(f.x, 0, f.z), f.radius + 1));
@@ -121,6 +191,18 @@ try {
       .map(v => new Frustum().setFromProjectionMatrix(v.projection, v.coordinateSystem))];
     await exercise('pack-chain', producer.visibility, producer.count,
       samples.map(f => () => { producer.dispatch(f); }));
+    const anchor = spheres[0].center;
+    const lodCamera = new PerspectiveCamera(60, 1, 0.1, 600);
+    const lodFrames = [15, 46, 60, 100, -60, 15].map(offset => {
+      const eye = new Vector3(anchor.x + offset, 4, anchor.z + 12);
+      return { eye, produce: () => {
+        lodCamera.position.copy(eye); lodCamera.lookAt(anchor);
+        lodCamera.updateMatrixWorld(true);
+        producer.dispatch(new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(
+          lodCamera.projectionMatrix, lodCamera.matrixWorldInverse)));
+      } };
+    });
+    await exerciseLod('lod-pack', spheres, producer.visibility, lodFrames);
     producer.dispose();
     result.snapshot = compute.snapshot();
   } finally { result.validation = (await device.popErrorScope())?.message ?? null; }

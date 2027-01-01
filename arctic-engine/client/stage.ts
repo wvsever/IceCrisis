@@ -36,6 +36,7 @@ export class Stage {
   /** The time of day, before any weather: the one it was, the one it becomes, and how far it is, 0 to 1. */ private from: LightState; private to: LightState; private gone = 1; private takes = 1;
   private readonly dome: Mesh; private readonly cloud = veil(); private readonly sea: Mesh; private readonly farSea = new Group();
   private readonly renderer: WebGPURenderer;
+  private readonly gradeHeight = () => this.ice.grade(null);
   /** What bears leave in the snow and in the air. */ readonly tracks: Tracks;
   readonly water: Sea;
   /** `direction`: to the sun of a clear day. At other times it stands on the same side, unless the light says otherwise. `night`: whether it can get dark here. */
@@ -69,7 +70,7 @@ export class Stage {
   update(seconds: number, passed: number, camera: PerspectiveCamera, focus: Vector3, storm: number, quality: number) {
     this.now = seconds; this.passed = passed;
     weather.storm = storm; seaTime.value = seconds; seaHeight.value = 1 + storm * storm * 2.2; camera.layers.enable(FINE);
-    this.sky.time.value = seconds; if (this.gone < 1) this.gone = Math.min(1, this.gone + passed / this.takes); const { light } = this; setWeather(seconds, storm, light, this.scene, this.sun, this.fill); this.ice.grade(null); this.heights.look(this.renderer, this.ice.root, camera.position);
+    this.sky.time.value = seconds; if (this.gone < 1) this.gone = Math.min(1, this.gone + passed / this.takes); const { light } = this; setWeather(seconds, storm, light, this.scene, this.sun, this.fill); this.heights.look(this.renderer, this.ice.root, camera.position, this.gradeHeight);
     this.snow.set(storm, quality); this.bursts.update(passed); this.water.update(camera.position, focus, passed, storm); this.dome.position.copy(camera.position); this.cloud.position.copy(camera.position);
     // In steps of its own squares, so the waves do not swim along with the camera.
     this.sea.position.set(Math.round(camera.position.x / 5) * 5, 0, Math.round(camera.position.z / 5) * 5);

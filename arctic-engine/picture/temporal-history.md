@@ -1,0 +1,11 @@
+# Temporal history resolve — PRG-13.02 (DEV)
+
+Extends [AR-09 foundations](README.md#temporal-reconstruction-prg-13-dev) with a CPU reference and equivalent TSL graph in [temporal-history.ts](temporal-history.ts). Neither is enabled in the live picture pipeline.
+
+Inputs: previous-camera positive linear depth in metres for both the predicted and sampled point; explicit geometric validity and matching trusted surface coverage; a reactive value in [0,1]; current and historical nonnegative linear half-float HDR radiance; current-neighbourhood per-channel min/max containing the centre. Bounds must be supplied by the future pass and must exclude invalid/unrelated samples. Tolerance is absolute metres plus a relative fraction of expected previous depth. The kernel rejects invalid coverage, invalid values and two-sided depth discrepancies; clamps history to the neighbourhood and reduces its weight continuously with reactivity. The settings are explicit; no empirically qualified default thresholds are asserted.
+
+Do not sample invalid reprojection UVs. Sample depth and coverage with the same footprint as history colour, or reject that history; never infer identity from depth alone. A device-depth value or post-film colour is not valid input. The shader receives safe defaults for missing inputs. History resets and committed-frame eligibility remain the responsibility of the existing sequence and future resource owner. Unknown/deforming/transparent coverage rejects until a producer supplies trustworthy motion and coverage; no automatic static fallback.
+
+Tests: `cd arctic-engine && npx vitest run tests/picture/temporal-history.test.ts`. Native numeric fixture: `cd games/arctic-leap/game && GPU_CI_BACKEND=webgpu npx playwright test --config playwright.gpu-fixtures.config.mjs ar09-history-resolve.spec.ts`. Numeric fixture checks shader arithmetic, not live attachment sampling or image quality.
+
+Next: actual per-surface coverage/motion, neighbourhood gathering, depth conversion using the exact previous projection, generation-scoped GPU targets and native temporal integration. WebGL 2 remains unchanged. No gameplay, tone mapping, renderer or camera changes. No visual or hardware performance claim.
