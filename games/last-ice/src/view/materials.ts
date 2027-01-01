@@ -93,7 +93,7 @@ function iceSkin(fixed: boolean, sea: boolean): Skin {
     const snowy = smoothstep(0.03, 0.97, look.x.mul(smoothstep(0.5, 0.74, up.add(loose.mul(0.5))).add(smoothstep(0.25, 0.6, air.z.add(loose.mul(0.7)).add(wide.r.sub(0.5).mul(1.5).mul(step(0.01, air.z))).add(G.y.mul(0.2)))))).mul(drowned.oneMinus()).toVar();
     const wind = vec2(0.86, 0.51), pack = vec4(0, 0, 0.5, 1).toVar(), rut = vec3(0).toVar(), shade = float(1).toVar(), polish = float(0).toVar(), level = smoothstep(0.62, 0.88, N.y).toVar(), K = SNOW_HIGH / SNOW_TILE;
     const st = turn(P.xz, wind).div(SNOW_TILE).toVar(), sx = turn(Px.xz, wind).div(SNOW_TILE).mul(flip).toVar(), sy = turn(Py.xz, wind).div(SNOW_TILE).mul(flip).toVar(), snowAt = (p: N) => COOKED.snow.sample(p).grad(sx, sy);
-    // For the many looks that only search for ridges and shadows: as fine as the one above on average, but not sharpened along the way one looks, which costs up to eight times as much.
+    // For the many looks that only search for ridges close by: as fine as the one above on average, but not sharpened along the way one looks, which costs up to eight times as much.
     const snowLevel = max(0, log2(dot(sx, sx).mul(dot(sy, sy)).max(1e-24)).mul(0.25).add(11)).toVar(), highAt = (p: N) => COOKED.snow.sample(p).level(snowLevel).b;
     const bend = sea ? vec2(slow2.x, noise(P.xz.mul(0.05)).level(3).r.sub(0.5)).mul(6).add(vec2(mid.r, wide.r).sub(0.5).mul(0.7)).add(P.xz).toVar() : null, bx = sea ? dFdx(bend).toVar() : null, by = sea ? dFdy(bend).toVar() : null;
     If(snowy.greaterThan(0.02).and(level.greaterThan(0)), () => {
@@ -109,7 +109,7 @@ function iceSkin(fixed: boolean, sea: boolean): Skin {
       });
       pack.assign(snowAt(at)); const r = back(pack.rg, wind).toVar(); rut.assign(vec3(r.x, 0, r.y).mul(level));
       const sun = turn(SUNWARD.xz, wind).div(max(SUNWARD.y, 0.2)).mul(K).toVar(), casts = float(0).toVar();
-      If(far.lessThan(45).and(tiny.lessThan(0.5)), () => { for (let n = 1; n < 9; n++) { const t = n * n * 0.012; casts.assign(max(casts, highAt(at.add(sun.mul(t))).sub(pack.b).sub(t).div(0.05 + t * 0.35))); } });
+      If(far.lessThan(45).and(tiny.lessThan(0.5)), () => { for (let n = 1; n < 9; n++) { const t = n * n * 0.012; casts.assign(max(casts, snowAt(at.add(sun.mul(t))).b.sub(pack.b).sub(t).div(0.05 + t * 0.35))); } });
       shade.assign(clamp(casts, 0, 1).mul(level).mul(smoothstep(25, 45, far).oneMinus()).mul(cave.mul(-0.5).add(1)).oneMinus());
       // Where meltwater has run or feet and wind have polished it, clear ice looks through.
       const melt = smoothstep(0.25, 0.8, cave).mul(drowned.oneMinus()).mul(smoothstep(0, 0.12, air.z).oneMinus()).toVar(), hollow = pack.b.negate().add(0.42).toVar();
