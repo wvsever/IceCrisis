@@ -1,4 +1,4 @@
-import { type Camera, type Color, type Group, MeshStandardMaterial, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
+import { type Camera, Color, type Group, MeshStandardMaterial, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { FINE } from '../../../../../arctic-engine/contracts/layers.ts';
 import { Coat, coatReady, SIMULATED, weather } from '../../../../../arctic-engine/creatures/coat.ts';
@@ -17,6 +17,7 @@ const SHARE = 0.7;
 /** The coat of the engine on the bear of this game: thousands of locks on WebGPU, layers of hair on WebGL 2. */
 export class BearCoat {
   private readonly coat: Coat;
+  private readonly ground = new Color();
 
   /** Null for the temporary bear, which has no hair. Put it on before `Detail` collects the shapes of the bear: the coat brings its own simpler ones. */
   static on(bear: Object3D, native: boolean): BearCoat | null {
@@ -37,8 +38,9 @@ export class BearCoat {
   }
 
   /** Light that comes up from the snow, and how much of it reaches the bear. */
-  lit(strength: number, ground: Color) { weather.snow.copy(ground).multiplyScalar(strength * SHARE); }
-  lightingInput() { return { strength: weather.snow.r, ground: weather.snow.toArray() }; }
+  lit(strength: number, ground: Color) { this.ground.copy(ground); weather.snow.copy(ground).multiplyScalar(strength * SHARE); }
+  /** For checks: the strength is worked out from what the coat really has. */
+  lightingInput() { return { strength: weather.snow.r / (this.ground.r * SHARE), ground: this.ground.toArray() }; }
 
   /** Water and snow in the hair, as `CoatHistory` has followed them with the rules. */
   weather({ wet, line, snow, coatSnow }: Weathering) {

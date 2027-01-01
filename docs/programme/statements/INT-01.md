@@ -1,6 +1,6 @@
 # INT-01: Independent integration, regression and acceptance of the architecture
 
-**State.** Ready.
+**State.** All five games work on the engine: [report](../reports/INT-01.md). Left: speed and look on a real graphics card.
 
 **Objective.** Someone who built none of it says whether the result holds together, with evidence.
 

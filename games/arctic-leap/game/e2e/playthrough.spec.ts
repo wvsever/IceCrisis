@@ -58,7 +58,10 @@ for (const { look, option, assetStatus } of [
       await page.keyboard.down('KeyW');
       await bot.until((s) => s.tick >= state.tick + 190, 6);
       await page.keyboard.up('KeyW');
-      await page.keyboard.press('Space', { delay: 60 });
+      // Held until the game has seen it: a short tap can fall between two slow frames.
+      await page.keyboard.down('Space');
+      await bot.until((s) => s.bear.charge >= 0, 6);
+      await page.keyboard.up('Space');
       await bot.until((s) => s.bear.mode === 'swim', 6);
       await shot('3-swimming');
       await bot.recover(to);

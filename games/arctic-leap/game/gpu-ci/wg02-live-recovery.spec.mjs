@@ -89,7 +89,8 @@ test('WG-02 live gameplay device loss preserves the paused game and replaces the
     if (requested === 'webgl2') {
       expect(before.identity.requestedDeviceCount).toBe(0);
       expect(before.identity.device).toBeNull();
-      expect(before.graphics.recovery).toBeUndefined();
+      // The same scene as with WebGPU, which can recover; here it never had to.
+      expect(before.graphics.recovery).toEqual({ attempts: 0, failure: null, generation: 0, phase: 'idle' });
       const disposed = await exit(old);
       expect(errors).toEqual([]);
       expect(external).toEqual([]);
