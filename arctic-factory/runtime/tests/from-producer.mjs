@@ -13,9 +13,16 @@ const box = b => ({ min: b[0], max: b[1] });
 for (const [assetId, name] of [['AF-GLACIER-001', 'glacier'], ['AF-SEAICE-001', 'seaice'], ['AF-TERRAIN-001', 'terrain']]) {
   const meta = metas[assetId] = JSON.parse(await readFile(join(geometry, assetId, `${name}.json`))), files = new Map();
   for (const f of meta.files) files.set(basename(f.path), await readFile(join(geometry, f.path)));
-  const file = lod => basename(meta.files.find(f => f.lod === lod).path);
+  const file = (part, lod) => {
+    const matches = meta.files.filter(f => f.lod === lod);
+    const record = meta.geometryLayout === 'tile-lod'
+      ? matches.find(f => basename(f.path) === `${part}-lod${lod}.glb`)
+      : matches.length === 1 ? matches[0] : undefined;
+    if (!record) throw new Error(`${assetId}/${part}: missing or ambiguous LOD${lod} file`);
+    return basename(record.path);
+  };
   const parts = (meta.tiles ?? meta.floes).map(t => ({ part: t.part, lods: (t.lods ?? t.geometricErrorMetres.map((e, lod) => ({ lod, geometricErrorMetres: e, node: `${assetId}/${t.part}/lod${lod}`, triangles: t.triangles[lod], vertices: 1 })))
-    .map(l => ({ level: l.lod, node: l.node, file: file(l.lod), vertexCount: l.vertices, triangleCount: l.triangles, geometricErrorMetres: l.geometricErrorMetres, bounds: box(t.bounds), viewDistanceMetres: { min: 0, max: null } })) }));
+    .map(l => ({ level: l.lod, node: l.node, file: file(t.part, l.lod), vertexCount: l.vertices, triangleCount: l.triangles, geometricErrorMetres: l.geometricErrorMetres, bounds: box(t.bounds), viewDistanceMetres: { min: 0, max: null } })) }));
   refs[assetId] = { ...await writeAsset(assetId, files, { materials: [{ glacier: 'af-glacial-ice', seaice: 'af-sea-ice', terrain: 'af-rock' }[name]], parts, tileEdges: null }, `Provisional ${name}`), role: 'geometry' };
 }
 refs['AF-MATERIAL-001'] = { ...await writeAsset('AF-MATERIAL-001', await materialFiles(arg('materials')), null, 'Provisional materials'), role: 'materials' };

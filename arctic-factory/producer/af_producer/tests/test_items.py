@@ -1,0 +1,121 @@
+"""Families, items.json and the seven assets made from them. Run from producer/."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+import numpy as np
+from af_producer.glb import read_glb, validate
+from af_producer.mesh import edge_use, signed_volume
+from af_producer.structures import build as b, items
+from af_producer.structures.assets import ITEMS, MODULES, parts_of
+from af_producer.structures.families import COLOUR, FAMILIES, PALETTE, USES, check, family
+from af_producer.structures.kit import Kit
+from af_producer.structures.shapes import block, drift, tube
+from af_producer.structures.surfaces import INDEX
+
+CATALOGUE = Path(__file__).resolve().parents[3] / "contracts" / "catalogue.json"
+
+
+def table(**entry):
+    return {"AF-X-001": {"thing": {"family": "cone", "title": "Thing", **entry}}}
+
+
+class ItemsTest(unittest.TestCase):
+    def test_each_and_variants_multiply(self):
+        made = items.expand(table(each={"colour": ["red", "blue"]}, variants=2, height=.5))["AF-X-001"]
+        self.assertEqual([p.name for p, _, _ in made], ["thing_red_a", "thing_red_b", "thing_blue_a", "thing_blue_b"])
+        self.assertEqual(made[2][2], {"height": .5, "colour": "blue"})
+        self.assertEqual([p.name for p, _, _ in items.expand(table(each={"height": [.5, 1]}))["AF-X-001"]], ["thing_0p5", "thing_1"])
+
+    def test_what_cannot_be_drawn_is_refused(self):
+        for entry, message in (({"family": "castle"}, "no family"), ({"wheels": 4}, "no option 'wheels'"), ({"height": 99}, "height must be from"), ({"height": True}, "height must be from"),
+                               ({"height": "tall"}, "height must be from"), ({"height": float("nan")}, "height must be from"), ({"colour": "mauve"}, "colour must be one of"),
+                               ({"each": {"colour": []}}, "each takes one"), ({"each": {"colour": ["red"], "height": [1]}}, "each takes one"),
+                               ({"colour": "red", "each": {"colour": ["blue"]}}, "each takes one"), ({"variants": 0}, "variants"), ({"variants": 27}, "variants"),
+                               ({"each": {"colour": ["red", "red"]}}, "is taken")):
+            with self.subTest(str(entry)), self.assertRaisesRegex(ValueError, f"AF-X-001/thing: .*{message}"):
+                items.expand(table(**entry))
+        with self.assertRaisesRegex(ValueError, "not a name"):
+            items.expand({"AF-X-001": {"Thing": {"family": "cone", "title": "Thing"}}})
+        with self.assertRaises(TypeError):
+            family("No such option", ("racing",), height=(1, 2))(lambda k: None)
+
+    def test_names_are_unique_and_every_family_is_used(self):
+        names = [p.name for asset in MODULES for p in parts_of(asset)]
+        self.assertEqual(len(names), len(set(names)))
+        made = [(p, f) for asset in ITEMS for p, f, _ in items.all_items()[asset]]
+        self.assertEqual({f.name for _, f in made}, set(FAMILIES))
+        for use in USES:                                        # a game of any kind finds something
+            self.assertGreaterEqual(sum(use in f.uses for _, f in made), 20, use)
+
+    def test_catalogue_names_the_assets(self):
+        listed = {e["id"]: e["status"] for e in json.loads(CATALOGUE.read_text(encoding="utf-8"))["entries"]}
+        self.assertEqual(tuple(items.all_items()), ITEMS)
+        self.assertEqual({listed.get(a) for a in ITEMS}, {"producer"})
+
+
+class FamilyTest(unittest.TestCase):
+    def test_solids_are_closed_and_face_outwards(self):
+        for name, draw in {"block": lambda k: block(k, (0, 0, 0), (3, 2, 1), "x"), "level block": lambda k: block(k, (0, 0, 0), (3, 2, 1), "x", top=.5),
+                           "tube": lambda k: tube(k, [(-3, 0, 0), (-2, 3, 0), (2, 3, 0), (3, 0, 0)], [.6, .5, .5, .6], "x")}.items():
+            for detail in range(3):
+                with self.subTest(name, detail=detail):
+                    k = Kit(1, detail, "x"); draw(k); (p, *_, tri), = k.chunks
+                    self.assertEqual(edge_use(tri)[0], 0); self.assertEqual(edge_use(tri)[1:], (0, 0)); self.assertGreater(signed_volume(p, tri), .5)
+
+    def test_a_trunk_faces_outwards(self):
+        k = Kit(1, 0, "x"); FAMILIES["log"].make(k, length=3.0, radius=.2, snowy=False)      # the trunk and its sawn ends come first
+        self.assertAlmostEqual(sum(signed_volume(c[0], c[6]) for c in k.chunks[:3]), 3 * np.pi * .04, delta=.05)
+
+    def test_drifts_face_up(self):
+        for points in ([(-.2, 0, 0), (.2, 0, .1)], [(-3, 0, 0), (3, 0, 0)]):        # a round mound, a ridge
+            for detail in range(3):
+                k = Kit(1, detail, "x"); drift(k, points, .6, .2); p, n, *_, tri = k.chunks[0]; a, b, c = (p[tri[:, i]] for i in range(3))
+                self.assertGreater(n[:, 1].min(), 0); self.assertGreaterEqual(np.cross(b - a, c - a)[:, 1].min(), -1e-9)
+
+    def test_every_option_can_be_drawn_at_its_ends(self):
+        """Nothing that `check` lets through may fail or give numbers that are not finite. At the coarsest level, for speed."""
+        for f in FAMILIES.values():
+            ends = {n: list(PALETTE)[:1] if allowed == COLOUR else (False, True) if allowed is bool else allowed for n, (allowed, _) in f.options.items()}
+            for i, options in enumerate([{n: v} for n, values in ends.items() for v in values] + [{n: v[0] for n, v in ends.items()}, {n: v[-1] for n, v in ends.items()}]):
+                with self.subTest(f.name, **options):
+                    for n, v in options.items():
+                        check(f, n, v)
+                    with np.errstate(invalid="raise", divide="raise"):
+                        k = Kit(1, 2, f"{f.name}{i}"); f.make(k, **options)
+                    self.assertTrue(all(np.isfinite(c[0]).all() and np.isfinite(c[1]).all() for c in k.chunks) and k.chunks)
+                    self.assertLessEqual({n for c in k.chunks for n in np.unique(c[4])}, set(INDEX.values()))
+
+
+class ItemAssetTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        scratch = tempfile.TemporaryDirectory(); cls.addClassCleanup(scratch.cleanup)
+        cls.root = Path(scratch.name); cls.info = b.build("fixture", out=str(cls.root / "a"), assets=ITEMS)
+
+    def test_levels_errors_and_feet(self):
+        for asset in ITEMS:
+            rests = {p.name: p.rests for p in parts_of(asset)}
+            self.assertEqual([p["part"] for p in self.info[asset]["parts"]], sorted(rests))
+            for part in self.info[asset]["parts"]:
+                with self.subTest(part["part"]):
+                    triangles, errors = ([level[key] for level in part["lods"]] for key in ("triangles", "geometricErrorMetres"))
+                    self.assertEqual(len(triangles), 3); self.assertGreater(triangles[0], 2 * triangles[1]); self.assertGreater(triangles[1], triangles[2])
+                    self.assertEqual(errors[0], 0); self.assertTrue(0 < errors[1] <= errors[2] < 5, errors)
+                    self.assertLess(part["bounds"][0][1], .05 if rests[part["part"]] else -.8)
+
+    def test_files_are_valid_and_a_second_build_is_identical(self):
+        some = ["boulder_large_a", "ice_arch", items.parts(ITEMS[2])[0].name, items.parts(ITEMS[3])[0].name]
+        for run in ("b", "c"):
+            b.build("fixture", out=str(self.root / run), assets=ITEMS, parts=some, workers=1 if run == "c" else None)
+        built = sorted(p.relative_to(self.root / "b") for p in (self.root / "b").rglob("*.glb")); self.assertEqual(len(built), 12)
+        for name in built:
+            self.assertEqual((self.root / "b" / name).read_bytes(), (self.root / "c" / name).read_bytes(), name)
+        for path in (self.root / "a").rglob("*.glb"):
+            meshes = read_glb(str(path)); self.assertEqual(validate(meshes), [])
+            for m in meshes:
+                self.assertEqual(m.tints is not None, m.material == "af-structure")
+
+
+if __name__ == "__main__":
+    unittest.main()

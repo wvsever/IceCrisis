@@ -1,0 +1,14 @@
+# Raster motion and reactive coverage (PRG-13.03, DEV)
+
+[temporal-motion.ts](temporal-motion.ts) accepts the current raster UV and a corresponding previous homogeneous clip position. Unlike a camera-only reprojection, the previous position can include object movement, skinning, or procedural deformation. Its exact previous inverse projection reconstructs positive view depth in metres for [history rejection](temporal-history.md), including orthographic cameras. The GPU path is TSL and has a CPU reference.
+
+The native raster witness uses actual fragment screen UV, a perspective-correct varying of previous clip coordinates, and a moved mesh. It also checks a supplied deformation offset, stable surface identity, coverage rejection and reactive output. It does not claim that a real groom, water or particle producer has supplied its previous state yet.
+
+Producer contract:
+- Use submitted previous positions for the same stable geometry/sample identity. Do not divide clip by w before interpolation. Reset on topology, LOD identity, camera cut, resize, device loss, missing predecessor or newly active sample.
+- Use point-sampled, unfiltered exact float32 identities (1..16777215, zero unknown); never store these IDs in half floats or ordinary filtered/MSAA-resolved colour. A generation-scoped allocator and same-footprint coverage still belong to the future history owner. No collision-prone hashing. A match is necessary, not sufficient, for accepting history.
+- Rigid objects can use the existing committed transform owner. Skinned and fur producers need corresponding previous deformed vertices; retained lock counts alone are not proof of matching coverage. Ocean producers need previous displacement and stable surface coordinates; particles need stable lifetime/slot identity. Until supplied and validated, mark them untracked/fully reactive. Transparent and mixed footprints require separate coverage handling, not silent static fallback.
+- Velocity is current minus previous UV; invalid geometry emits zero motion/depth/id and reactivity one. Reactivity controls history contribution, not simulation. Motion vector and identity targets must preserve signed motion and exact IDs.
+- The inverse projection must be a validated finite native projection inverse. Device depth is never compared as linear metres. Clear depth and offscreen previous UV reject. This is a per-fragment kernel, not a live attachment or render pass.
+
+Run engine tests with `npx vitest run tests/picture/temporal-motion.test.ts` from arctic-engine; native fixture via `GPU_CI_BACKEND=webgpu npx playwright test --config playwright.gpu-fixtures.config.mjs ar09-raster-motion.spec.ts` from the existing game test directory. No gameplay TAA, GPU history resources, final image or performance claim in this increment. WebGL 2 unchanged.

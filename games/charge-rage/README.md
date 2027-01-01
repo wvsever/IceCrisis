@@ -27,13 +27,14 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the office of t
 - Everybody has the same yard on the same day. The best score stays in the browser, with the keys that made it: whoever has those can work the score out again (`src/sim/replay.ts`). There is no shared list of scores yet, and [Keystone](docs/keystone.md) is not connected.
 - The drive to the garage in the cellar turns a quarter and goes down. You can drive it.
 - On the terrace a second bear makes dinner: it fetches a fish from a crate, cuts and salts it at the table, grills it on a green egg and serves it, about once a minute. It looks up for a good donut.
+- It snows. The flakes go with the gusts, whirl round the truck and shine in its lamps; a little stays lying on it. Cones, lamps on wires, sparks, the flag and the ravens are only for the eye and change no score.
 - Day, evening, dusk, or night with northern lights. Four colours of paint.
 
 ## How it is made
 
 | Part | Where |
 |---|---|
-| Car, what it hits, snow, tracks, powder, sky, coats and movement of the bears | [Arctic Engine](../../arctic-engine/README.md) |
+| Car, what it hits, snow, tracks, powder, falling snow, sky, far land, coats and movement of the bears | [Arctic Engine](../../arctic-engine/README.md) |
 | Office, car park, chargers, fence, hedges, trees, land | Arctic Factory: `AF-LANDMARK-001` in `AF-LANDSCAPE-006` |
 | Pickup and polar bear | [3D Factory](../../3d-factory/README.md): `arctic-pickup`, `polar-bear-cub` |
 | The yard: one list for the rules and the picture | `src/sim/yard.ts` |
@@ -46,8 +47,10 @@ The rules are pure and run at 60 steps a second. Native WebGPU draws the picture
 
 `npm test` checks the rules. `node e2e/check.mjs OUT` starts the built game in a browser, takes fixed views and stops on any error; `--only`, `--backend=webgl2`, `--light`, `--size`, `--build=dist-development` and `--whole` choose what it does.
 
+`node e2e/speed.mjs OUT --gpu --build=dist-development` measures on a real graphics card how fast it is and which part takes the time; `--play` also plays a whole run with real keys.
+
 ## Known limits
 
 - Sizes of the office were estimated from photographs, and what these do not show was made up. The photographs are [not in the repository](references/aguilonius-hq/README.md) and no texture comes from them.
-- It was only run with software rendering. Nobody has measured its speed on a real graphics card, or judged how it drives with a gamepad.
+- Nobody has judged how it drives with a gamepad.
 - The pickup shows no damage. Its stance follows a Ford Raptor, as the owner asked, without badge, name or lettering.

@@ -3,7 +3,6 @@ import type { Node } from 'three/webgpu';
 import { vec4 } from 'three/tsl';
 import type { Finish } from '../contracts/light.ts';
 import { brightness, developed, exposed } from './film.ts';
-import { withoutSteps } from './last-pass.ts';
 
 type Float = Node<'float'>;
 
@@ -18,5 +17,5 @@ export const linearFinish: Finish = ({ light, opacity }) => vec4(light, opacity)
  * `lastPass`: whether one follows. Solid things then say in their alpha which share of their light does not come from the sky: a last pass may darken only the rest, where things touch.
  */
 export const filmFinish = (exposure: Float, lastPass: boolean): Finish => ({ light, skyShare, opacity }, transparent) => (
-  lastPass ? vec4(withoutSteps(exposed(light, exposure)), transparent ? opacity : skyShare.oneMinus()) : vec4(developed(light, exposure), opacity)
+  lastPass ? vec4(exposed(light, exposure), transparent ? opacity : skyShare.oneMinus()) : vec4(developed(light, exposure), opacity)
 );

@@ -2,7 +2,9 @@
 
 Status: initial coordination register, 30 December 2026. Inspected main [c8bdf2e](https://github.com/wvsever/IceCrisis/commit/c8bdf2e26c285190f280a2d653c3a8221e1142d3). This register coordinates the existing [rendering strategy](rendering-strategy.md), [shader architecture](shader-architecture.md), [runtime qualification](runtime-qualification.md), [WG-10 acceptance](wg10-development-default-review.md), [VPT protocol](visual-playtesting.md), [Frost lifecycle](polar-bear-lifecycle.md) and [engineering ledger](../engineering/README.md); it does not supersede their authority, certify any feature or create an exclusive allocation. The owner-directed WebGPU-first policy in AGENTS.md is binding.
 
-## Observed capability inventory
+**Current navigation, 1 January 2027:** this register is the historical AR-14 planning snapshot. For ongoing implementation across the games, use [PRG-01–16](../../../docs/programme/photorealistic-rendering.md) and the [Arctic Engine](../../../arctic-engine/README.md). The paths, active PRs, proposed budgets and default gates below describe their original context. Current root development-first policy governs routine merges; photographic comparisons and independent review remain necessary for claims made from those activities, not a second merge approval gate.
+
+## Observed capability inventory (historical snapshot)
 
 Source presence is not runtime qualification. Recheck exact current main and active PR heads before integrating each increment. Paths below are relative to game/src/rendering/ unless specified.
 
@@ -41,7 +43,7 @@ Dependencies are contracts and evidence, not blanket merge blockers. Each agent 
 | AR-13 | Independent advanced-rendering acceptance | Matched original VPT evidence and AR-12 physical measurements; no implementation or self-approval |
 | AR-14 | Integration plan, conflict reconciliation, feature/default gates, shared budget and regression register | All AR owners; FR2-12 #770, FR2-01 staged registration, VPT-01A–L, GPU-10 #345 and WG-10 #517 |
 
-Current observed active AR PRs: [#799](https://github.com/wvsever/IceCrisis/pull/799), AR-04 (fur-node and fiber-optics), and [#798](https://github.com/wvsever/IceCrisis/pull/798), AR-05 (ocean-node, surface and wave material). Both pending, not accepted. Reconcile AR-04 with FR2-09 #797 and #794 and FR2-10 #795; reconcile AR-05 with ocean/ice/reflection owners. No other AR PR observed in the open PR snapshot; this is not a statement that agents are inactive. Staged adult/comparator registration #788 (dependency #727), automatic capture #785, provenance #789, environment capture #777, motion #779, sequences #782, retention #787, replay #780, faults #763 and resource accounting #778 are open dependencies for respective evidence, not prerequisites to all development. Keep FR2-12 and VPT-01H #669 acceptance records separate. Do not duplicate a shared ledger or claim exclusive ownership by comment.
+At the inspected 30 December 2026 snapshot, observed active AR PRs: [#799](https://github.com/wvsever/IceCrisis/pull/799), AR-04 (fur-node and fiber-optics), and [#798](https://github.com/wvsever/IceCrisis/pull/798), AR-05 (ocean-node, surface and wave material). Both pending, not accepted. Reconcile AR-04 with FR2-09 #797 and #794 and FR2-10 #795; reconcile AR-05 with ocean/ice/reflection owners. No other AR PR observed in the open PR snapshot; this is not a statement that agents are inactive. Staged adult/comparator registration #788 (dependency #727), automatic capture #785, provenance #789, environment capture #777, motion #779, sequences #782, retention #787, replay #780, faults #763 and resource accounting #778 are open dependencies for respective evidence, not prerequisites to all development. Keep FR2-12 and VPT-01H #669 acceptance records separate. Do not duplicate a shared ledger or claim exclusive ownership by comment.
 
 ## Integration sequence and defect priorities
 

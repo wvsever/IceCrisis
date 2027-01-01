@@ -3,7 +3,7 @@
  * way they lie and to which clump they belong is worked out once from the model. Before each picture one compute pass moves the roots along with the skeleton
  * and lets every lock swing on a damped spring; the vertex shader then only draws out each lock as a ribbon that faces the eye.
  */
-import { BufferAttribute, BufferGeometry, Int8BufferAttribute, Matrix4, Mesh, Quaternion, SkinnedMesh, Vector3, Vector4, type Material, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three';
+import { BufferAttribute, BufferGeometry, Matrix4, Mesh, Quaternion, SkinnedMesh, Vector3, Vector4, type Material, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three';
 import { skyShine } from '../tsl/film.ts';
 import { BearBody } from './body.ts';
 import { FUR_CAPSULES, furContactScaleNode } from './fur-contact.ts';
@@ -15,6 +15,8 @@ import {
 } from 'three/tsl';
 import { shared as inPicture } from '../tsl/uniforms.ts';
 import { FurLockHistory } from './fur-lock-history.ts';
+import { drawGuideFibres, fineFibres, guideFibreGeometry } from './guide-fibres.ts';
+import { wetClumpOffset, wetSpring, wetSpringNode } from './fur-wet-response.ts';
 import { readAuthoredGroom, groomTriangleWeight, groomFaceAt, blendGroomDirection } from './authored-groom.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
@@ -22,17 +24,17 @@ type Float = Node<'float'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
 const four = (n: Node) => unpackUnorm4x8(n as Node<'uint'>) as unknown as Vec4, signed = (n: Node) => unpackSnorm4x8(n as Node<'uint'>) as unknown as Vec4;
 
 /** Off leaves the bears as they were: for WebGL 2, and with `?debug&fur=0` to measure what it costs. */
-export const FUR = { on: false, contact: true, /** What the last picture took. */ cost: { bears: 0, locks: 0 } };
+export const FUR = { on: false, contact: true, fine: true, /** What the last picture took. */ cost: { bears: 0, locks: 0, fibres: 0 } };
 /** Locks on your own bear and on each other one, in whole groups of the compute pass, and how many bears there can be. */
 const GROUP = 64, OWN = 800 * GROUP, OTHER = 300 * GROUP, BEARS = 8, BONES = 41, ROOM = OWN + OTHER * (BEARS - 1);
 /** The spring of a lock: how fast it swings, in radians a second, and how soon that dies down. */
-const SWING = 13, CALM = 5;
+// Spring coefficients live with the wet-response contract.
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const hash = (n: number, s: number) => { const v = Math.sin(n * 12.9898 + s * 78.233) * 43758.5453; return v - Math.floor(v); };
 
 // ---- The coat, once for all bears ----
-interface Coat { spots: Float32Array; looks: Uint32Array; colours: Uint32Array; /** Length of the hair at every point of the skin, in metres of the model. */ thick: Float32Array }
+interface Coat { spots: Float32Array; looks: Uint32Array; colours: Uint32Array; wetClumps: Uint32Array; /** Length of the hair at every point of the skin, in metres of the model. */ thick: Float32Array }
 const pack = (x: number, y: number, z: number, w: number) => ((Math.round(x) & 255) | ((Math.round(y) & 255) << 8) | ((Math.round(z) & 255) << 16) | ((Math.round(w) & 255) << 24)) >>> 0;
 
 /** Length of the hair, in metres of the model, which is drawn 1.75 times as large. `name` is the bone that counts most. */
@@ -71,7 +73,7 @@ function groom(skin: SkinnedMesh): Coat {
     all += authored ? groomTriangleWeight(authored, i, j, k, area) : light < 105 ? 0 : area * (0.75 + 0.022 / (thick[i]! + 0.006)); sums[t] = all;
   }
   if (!(all > 0) || !Number.isFinite(all)) throw Error('No eligible coat roots');
-  const clumps = new Float32Array(OWN);
+  const clumps = new Float32Array(OWN), wetClumps = new Uint32Array(OWN);
   const spots = new Float32Array(OWN * 4), looks = new Uint32Array(OWN * 4), colours = new Uint32Array(OWN), normals = new Float32Array(OWN * 3), ways = new Float32Array(OWN * 3), weight = new Map<number, number>();
   for (let n = 0; n < OWN; n++) {
     // Steps of the golden ratio: any first part of the list covers the bear evenly, so fewer locks are always a whole coat.
@@ -108,29 +110,23 @@ function groom(skin: SkinnedMesh): Coat {
       const d = Math.hypot(spots[m * 4]! - x, spots[m * 4 + 1]! - y, spots[m * 4 + 2]! - z); if (d < far && normals[m * 3]! * normals[n * 3]! + normals[m * 3 + 1]! * normals[n * 3 + 1]! + normals[m * 3 + 2]! * normals[n * 3 + 2]! > 0.4) { far = d; near = m; }
     }
     u.fromArray(ways, n * 3); let edge = 0.35;
+    // Preserve the dry groom and derive a bounded additional attraction from
+    // its existing clump centre. No new neighbourhood search or root sampling.
     if (near >= 0 && near !== n) {
       const draw = (0.1 + 0.42 * hash(near, 9)) * smooth(0.008, 0.03, len) * clumps[n]!; edge = Math.min(1, far / 0.017);
       v.set(spots[near * 4]! + ways[near * 3]! * len - x, spots[near * 4 + 1]! + ways[near * 3 + 1]! * len - y, spots[near * 4 + 2]! + ways[near * 3 + 2]! * len - z).divideScalar(len); u.lerp(v, draw); if (u.length() > 1.25) u.setLength(1.25);
     } else if (near === n) edge = 0;
     if (authored) { b.fromArray(normals, n * 3); u.addScaledVector(b, Math.max(0, 0.05 - u.dot(b))); if (u.length() > 1.25) u.setLength(1.25); }
+    if (near >= 0 && near !== n && len > 1e-6) {
+      const correction = wetClumpOffset(u, v, clumps[n]!);
+      wetClumps[n] = pack(correction.x * 127, correction.y * 127, correction.z * 127, 0);
+    }
     const s = 100; looks[n * 4 + 2] = pack(normals[n * 3]! * 127, normals[n * 3 + 1]! * 127, normals[n * 3 + 2]! * 127, 0); looks[n * 4 + 3] = pack(u.x * s, u.y * s, u.z * s, 0); colours[n] = (colours[n]! & 0xffffff | (packFiberCoverage(edge, coatFiber(hash(n, 6), hash(n, 5)).guard) << 24)) >>> 0;
   }
-  return { spots, looks, colours, thick };
+  return { spots, looks, colours, thick, wetClumps };
 }
 
 // ---- What the graphics card keeps ----
-/** One ribbon for every lock: which side, how far along, and which lock. The near bear has a joint more. */
-function ribbons() {
-  const at = new Float32Array(OWN * 7 * 3), full = new Uint32Array(OWN * 15), less = new Uint32Array(OTHER * 9);
-  for (let n = 0; n < OWN; n++) {
-    const p = n * 7; at.set([-1, 0, n, 1, 0, n, -1, 0.36, n, 1, 0.36, n, -1, 0.7, n, 1, 0.7, n, 0, 1, n], p * 3);
-    full.set([p, p + 1, p + 2, p + 2, p + 1, p + 3, p + 2, p + 3, p + 4, p + 4, p + 3, p + 5, p + 4, p + 5, p + 6], n * 15); if (n < OTHER) less.set([p, p + 1, p + 4, p + 4, p + 1, p + 5, p + 4, p + 5, p + 6], n * 9);
-  }
-  // The normal comes from the skin; three.js only wants to see that there is one.
-  const up = new Int8Array(OWN * 7 * 4); for (let n = 1; n < up.length; n += 4) up[n] = 127;
-  return { at: new BufferAttribute(at, 3), up: new Int8BufferAttribute(up, 4, true), full: new BufferAttribute(full, 1), less: new BufferAttribute(less, 1) };
-}
-
 /** Light on a lock: soft around its thin round shape, a gleam along it, and the low sun that shines through the tips. */
 class Hair extends PhysicalLightingModel {
   private readonly along: Vec3;
@@ -178,7 +174,7 @@ class Pelt extends Under { model!: () => Hair; override setupLightingModel() { r
 
 function make(coat: Coat) {
   const two = (data: Float32Array | Uint32Array, wide: number, type: string) => { const a = new StorageBufferAttribute(data, wide), get = () => storage(a, type as 'vec4') as unknown as { element(n: Node): Vec4; toReadOnly(): { element(n: Node): Vec4 } }; return { write: get(), read: get().toReadOnly() }; };
-  const spots = two(coat.spots, 4, 'vec4'), looks = two(coat.looks, 4, 'uvec4'), colours = two(coat.colours, 1, 'uint'), root = two(new Float32Array(ROOM * 4), 4, 'vec4'), face = two(new Float32Array(ROOM * 4), 4, 'vec4'), tip = two(new Float32Array(ROOM * 4), 4, 'vec4'), sway = two(new Float32Array(ROOM * 4), 4, 'vec4'), pull = two(new Float32Array(ROOM * 4), 4, 'vec4');
+  const spots = two(coat.spots, 4, 'vec4'), looks = two(coat.looks, 4, 'uvec4'), colours = two(coat.colours, 1, 'uint'), wetClumps = two(coat.wetClumps, 1, 'uint'), root = two(new Float32Array(ROOM * 4), 4, 'vec4'), face = two(new Float32Array(ROOM * 4), 4, 'vec4'), tip = two(new Float32Array(ROOM * 4), 4, 'vec4'), sway = two(new Float32Array(ROOM * 4), 4, 'vec4'), pull = two(new Float32Array(ROOM * 4), 4, 'vec4');
   const rows = Array.from({ length: BEARS * BONES * 3 }, () => new Vector4()), bones = uniformArray<'vec4'>(rows, 'vec4');
   /** For each bear: its first number in this pass, its place in the lists, how wet it is, and its size. Then what its fur feels, and the wind. */
   const parts = Array.from({ length: BEARS }, () => new Vector4(1e9, 0, 0, 1)), feels = Array.from({ length: BEARS }, () => new Vector4()), part = uniformArray<'vec4'>(parts, 'vec4'), feel = uniformArray<'vec4'>(feels, 'vec4');
@@ -189,7 +185,7 @@ function make(coat: Coat) {
   // Body capsules in the same root-local space as the skinned lock. Two
   // vec4 records per proxy; a nonpositive radius disables an unused entry.
   const capsules = Array.from({ length: BEARS * FUR_CAPSULES * 2 }, () => new Vector4()), body = uniformArray<'vec4'>(capsules, 'vec4');
-  const step = uniform(new Vector4(1, 0, 0, 1)), time = inPicture(0);
+  const elapsed = uniform(0), time = inPicture(0);
 
   const kernel = Fn(() => {
     const me = uint(0).toVar(); for (let k = 1; k < BEARS; k++) If(instanceIndex.greaterThanEqual(uint(part.element(k).x)), () => { me.assign(uint(k)); });
@@ -218,10 +214,14 @@ function make(coat: Coat) {
     // begin from rest even if their storage contains an earlier frame.
     const prior = vec3(0).toVar(), v0 = vec3(0).toVar();
     If(lock.lessThan(uint(memory.x)), () => { prior.assign(sway.write.element(at).xyz); v0.assign(pull.write.element(at).xyz); });
+    const step = wetSpringNode(elapsed, damp);
     const s0 = prior.sub(goal).toVar(), s1 = s0.mul(step.x).add(v0.mul(step.y)).add(goal).toVar();
     sway.write.element(at).assign(vec4(s1, 0)); pull.write.element(at).assign(vec4(s0.mul(step.z).add(v0.mul(step.w)), 0));
     // A lock keeps its length and never goes into the skin.
-    const way = rest.add(s1.mul(mix(0.7, 1.1, wild))).toVar();
+    // Immutable rest-space offset, transported by the same four-bone frame.
+    // No reads of neighbouring writable spring state, hence no GPU data race.
+    const adhesion = turned(signed(wetClumps.read.element(lock)).xyz as Vec3, 0).div(own.w);
+    const way = rest.add(s1.mul(mix(0.7, 1.1, wild))).add(adhesion.mul(damp)).toVar();
     // Water adhesion reduces outward loft while preserving the authored root
     // and the subsequent length constraint. This is not inter-strand collision.
     way.subAssign(out.mul(dot(way, out).max(0)).mul(damp).mul(0.45));
@@ -241,37 +241,45 @@ function make(coat: Coat) {
   })() as unknown as Node;
 
   // ---- Drawing ----
-  const own = (name: 'at' | 'count' | 'wide') => uniform(0).onObjectUpdate(((f: { object: Object3D }) => (f.object.userData as Record<string, number>)[name]!) as never) as unknown as Float;
-  const from = own('at'), count = own('count'), wide = own('wide'), m = new Pelt({ roughness: 0.9, metalness: 0 }); m.name = 'fur';
-  const place = attribute<'vec3'>('position', 'vec3'), lock = place.z, t = place.y, id = uint(lock.add(from).add(0.5)), here = root.read.element(id), skin = face.read.element(id), end = tip.read.element(id);
+  const own = (name: 'at' | 'count' | 'wide' | 'fine') => uniform(0).onObjectUpdate(((f: { object: Object3D }) => (f.object.userData as Record<string, number>)[name]!) as never) as unknown as Float;
+  const from = own('at'), count = own('count'), wide = own('wide'), fine = own('fine'), m = new Pelt({ roughness: 0.9, metalness: 0 }); m.name = 'fur';
+  const place = attribute<'vec3'>('position', 'vec3'), lock = attribute<'float'>('guideIndex', 'float'), child = place.z, t = place.y, id = uint(lock.add(from).add(0.5)), here = root.read.element(id), skin = face.read.element(id), end = tip.read.element(id);
   const look = four(colours.read.element(uint(lock.add(0.5))));
   const vWay = varying(vec3(0), 'v_way') as unknown as Vec3, vCoat = varying(vec4(0), 'v_coat') as unknown as Vec4, vMore = varying(vec4(0), 'v_more') as unknown as Vec4;
   const vGuard = varying(float(0), 'v_guard') as unknown as Float;
   m.positionNode = Fn(() => {
     const p = here.toVar(), n = skin.toVar(), w = end.toVar(), c = look.toVar(), grow = smoothstep(count, count.mul(0.8), lock).toVar(), len = p.w.mul(grow).toVar();
     // A curve that leaves the skin steeply and then lies down.
-    const a = n.xyz.mul(0.5).add(w.xyz.mul(0.5)).mul(len).mul(0.62).toVar(), b = w.xyz.mul(len).toVar(), k = t.oneMinus(), mid = a.mul(k.mul(t).mul(2)).add(b.mul(t.mul(t))), along = normalize(a.mul(k.sub(t)).mul(2).add(b.mul(t).mul(2)).add(n.xyz.mul(1e-4))).toVar();
+    const childLength = float(1).sub(child.abs().mul(0.10).add(child.mul(0.035))).toVar();
+    const fibreLen = len.mul(childLength), a = n.xyz.mul(0.5).add(w.xyz.mul(0.5)).mul(fibreLen).mul(0.62).toVar(), b = w.xyz.mul(fibreLen).toVar(), k = t.oneMinus(), mid = a.mul(k.mul(t).mul(2)).add(b.mul(t.mul(t))), along = normalize(a.mul(k.sub(t)).mul(2).add(b.mul(t).mul(2)).add(n.xyz.mul(1e-4))).toVar();
     const q = p.xyz.add(mid).toVar(), eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(q).toVar();
     // At axial views the ribbon width must tend to zero, not flip to an arbitrary axis.
     const side = cross(along, eye.div(length(eye).max(1e-6))).toVar(), aside = side.div(length(side).max(0.04)).toVar();
     const code = floor(c.w.mul(255).add(0.5)), guard = floor(code.div(128)), edge = code.sub(guard.mul(128)).div(127);
     // Never much thinner than a point of the picture, or it would flicker.
     const size = max(mix(mix(0.0009, 0.0021, smoothstep(0.012, 0.04, p.w)), 0.0031, smoothstep(0.03, 0.08, p.w)).mul(mix(0.7, 1.3, n.w)).mul(wide).mul(w.w.mul(0.35).oneMinus()), length(eye).mul(0.00042)).mul(grow), taper = mix(1, 0.55, smoothstep(0.2, 0.75, t));
-    vWay.assign(transformNormalToView(along)); vCoat.assign(vec4(c.xyz.mul(c.xyz), edge)); vGuard.assign(guard); vMore.assign(vec4(place.x, mix(t.max(0.75), t, smoothstep(0.012, 0.045, p.w)), n.w, w.w));
+    // Stable separation in the posed guide frame, not the camera-facing frame.
+    // Wet children gather towards their shared guide. Bound spread by loft so
+    // a contact-compressed guide cannot emit a full-size child fan.
+    const transverse = cross(n.xyz, w.xyz).toVar();
+    const spread = size.min(len.mul(0.15)).mul(0.60).mul(w.w.mul(0.65).oneMinus());
+    const offset = transverse.div(length(transverse).max(0.04)).mul(child).mul(spread).mul(mix(0.65, 1, t));
+    const width = mix(1, mix(0.43, 0.26, child.abs()), fine);
+    vWay.assign(transformNormalToView(along)); vCoat.assign(vec4(c.xyz.mul(c.xyz), edge)); vGuard.assign(guard); vMore.assign(vec4(place.x, mix(t.max(0.75), t, smoothstep(0.012, 0.045, p.w)), fract(n.w.add(child.mul(0.173))), w.w));
     normalLocal.assign(normalize(n.xyz.add(aside.mul(place.x).mul(0.24)).add(w.xyz.mul(0.1))));
-    return q.add(aside.mul(place.x).mul(size).mul(taper).mul(mix(0.88, 1.12, guard)));
+    return q.add(offset).add(aside.mul(place.x).mul(size).mul(taper).mul(mix(0.88, 1.12, guard)).mul(width));
   })();
   // From close by a lock shows the hairs that it is made of.
-  const side = vMore.x, footprint = fwidth(side), far = smoothstep(0.25, 1.1, footprint), strands = sin(side.mul(7.5).add(vMore.z.mul(40))).mul(0.17).mul(far.oneMinus()).add(1), up = vMore.y, wild = vMore.z, damp = vMore.w;
+  const side = vMore.x, footprint = fwidth(side), far = smoothstep(0.25, 1.1, footprint), strands = sin(side.mul(7.5).add(vMore.z.mul(40))).mul(0.17).mul(far.oneMinus()).mul(fine.oneMinus()).add(1), up = vMore.y, wild = vMore.z, damp = vMore.w;
   // Little light gets down to the roots, and between the clumps it is darker than on them. No two locks are quite alike.
   const depth = smoothstep(0, 0.85, up).mul(0.5).add(0.5), gap = vCoat.w.mul(up.mul(0.5).oneMinus()).mul(0.26).oneMinus(), hairs = wild.mul(0.16).add(0.92);
   m.colorNode = vCoat.xyz.mul(depth.mul(gap).mul(hairs).mul(strands)).mul(mix(vec3(1), vec3(0.6, 0.57, 0.52), damp));
   m.roughnessNode = mix(float(0.92), 0.5, damp);
   m.model = () => new Hair(vWay, smoothstep(0.25, 1, up).mul(damp.mul(0.6).oneMinus()) as Float, damp as Float, vGuard, far as Float);
-  return { kernel: computeKernel(kernel, [GROUP]) as ComputeNode, material: m as Material, rows, parts, feels, scarves, histories, capsules, step, time };
+  return { kernel: computeKernel(kernel, [GROUP]) as ComputeNode, material: m as Material, rows, parts, feels, scarves, histories, capsules, elapsed, time };
 }
 
-let shared: (ReturnType<typeof make> & ReturnType<typeof ribbons> & Coat) | null = null;
+let shared: (ReturnType<typeof make> & Coat) | null = null;
 const skins = new Map<string, Material>(), belows = new WeakMap<BufferGeometry, BufferGeometry>(), taken: (Fur | null)[] = Array.from({ length: BEARS }, () => null);
 
 /** The skin below the fur: a little thinner, as the model is as wide as the fur should be, and in the shade of the hair. */
@@ -284,7 +292,8 @@ function under(from: MeshStandardMaterial): Material {
 
 /** The fur of one bear. `root` is what the model stands in. */
 export class Fur {
-  readonly mesh: Mesh;
+  readonly mesh: Mesh<ReturnType<typeof guideFibreGeometry>>;
+  fibres = 0; private fine = false;
   readonly mine: boolean; private readonly skin: SkinnedMesh; private readonly root: Object3D; private readonly size: number;
   slot = -1; count = 0; wet = 0.15; /** Metres from the eye within which the locks are drawn. */ reach = 160;
   /** Over snow the fur stays dry. */ dry = false;
@@ -305,9 +314,9 @@ export class Fur {
   /** `beside`: the bear has a coat of layers too, which hides while these locks are drawn (see `Coat`), so its own skin stays as it is. */
   constructor(root: Object3D, skin: SkinnedMesh, size: number, mine: boolean, beside = false) {
     this.root = root; this.skin = skin; this.size = size; this.mine = mine;
-    shared ??= (() => { const coat = groom(skin); return { ...coat, ...make(coat), ...ribbons() }; })();
-    const g = new BufferGeometry(); g.setAttribute('position', shared.at); g.setAttribute('normal', shared.up); g.setIndex(mine ? shared.full : shared.less);
-    this.mesh = new Mesh(g, shared.material); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.userData = { at: 0, count: 1, wide: 1 }; root.add(this.mesh);
+    shared ??= (() => { const coat = groom(skin); return { ...coat, ...make(coat) }; })();
+    const g = guideFibreGeometry(mine ? OWN : OTHER, mine);
+    this.mesh = new Mesh(g, shared.material); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.userData = { at: 0, count: 1, wide: 1, fine: 0 }; root.add(this.mesh);
     // One shape below the fur for all bears, so that its lighter forms are made once.
     const old = skin.geometry; let below = belows.get(old); if (!below) { below = new BufferGeometry(); for (const [name, a] of Object.entries(old.attributes)) below.setAttribute(name, a); below.setAttribute('thick', new BufferAttribute(shared.thick, 1)); below.setIndex(old.index); below.boundingSphere = old.boundingSphere; belows.set(old, below); }
     const bare = under(skin.material as MeshStandardMaterial);
@@ -329,9 +338,9 @@ export class Fur {
   /** Writes down where the bones are, seen from the root, and how many locks this distance asks for. */
   lay(from: number, eye: Vector3): number {
     const { mesh, skin, slot } = this, s = shared!, far = here.setFromMatrixPosition(this.root.matrixWorld).distanceTo(eye);
-    this.count = Math.min(locks(far, this.mine), slot === 0 ? OWN : OTHER); mesh.visible = slot >= 0 && far < this.reach; if (this.below) this.below.visible = mesh.visible; if (!mesh.visible) { this.history.reset(); return 0; } this.root.updateWorldMatrix(true, true);
+    this.count = Math.min(locks(far, this.mine), slot === 0 ? OWN : OTHER); mesh.visible = slot >= 0 && far < this.reach; if (this.below) this.below.visible = mesh.visible; if (!mesh.visible) { this.history.reset(); this.fine = false; this.fibres = drawGuideFibres(mesh.geometry, 0, this.mine, false); return 0; } this.root.updateWorldMatrix(true, true);
     // Fewer locks are wider ones.
-    const at = slot === 0 ? 0 : OWN + OTHER * (slot - 1); mesh.userData.at = at; mesh.userData.count = this.count; mesh.userData.wide = Math.min(5, (OWN / this.count) ** 0.45); mesh.geometry.setDrawRange(0, this.count * (this.mine ? 15 : 9));
+    const at = slot === 0 ? 0 : OWN + OTHER * (slot - 1); mesh.userData.at = at; mesh.userData.count = this.count; mesh.userData.wide = Math.min(5, (OWN / this.count) ** 0.45); this.fine = fineFibres(far, this.fine, FUR.fine, this.mine); mesh.userData.fine = Number(this.fine); this.fibres = drawGuideFibres(mesh.geometry, this.count, this.mine, this.fine);
     s.parts[slot]!.set(from, at, this.wet, this.size); s.feels[slot]!.set(this.push.x, this.push.y, this.push.z, this.wind);
     s.histories[slot]!.set(this.history.prepare(this.count), this.coatWeather?.line ?? 0, this.coatWeather?.snow ?? 0, this.coatWeather ? 1 : 0);
     const { bones, boneInverses } = skin.skeleton, { scarf } = this, middle = s.scarves[slot * 2]!, line = s.scarves[slot * 2 + 1]!; base.copy(this.root.matrixWorld).invert(); middle.w = -1;
@@ -360,17 +369,16 @@ const here = new Vector3(), moved = new Vector3(), shove = new Vector3(), turn =
 
 /** The exact way of a damped spring over this time, so the fur does not depend on how many pictures there are: place from place and speed, then speed from both. */
 export function swing(seconds: number): [number, number, number, number] {
-  const w = SWING, e = Math.exp(-CALM * seconds), c = Math.cos(w * seconds), d = Math.sin(w * seconds);
-  return [e * (c + (CALM / w) * d), (e * d) / w, -e * (w + (CALM * CALM) / w) * d, e * (c - (CALM / w) * d)];
+  return wetSpring(seconds, 0);
 }
 /** Locks that a bear wears at this distance, in whole groups of the compute pass. */
 export const locks = (far: number, mine: boolean) => Math.max(8, Math.round(((mine ? OWN : OTHER) * Math.min(1, ((mine ? 5 : 9) / Math.max(1, far)) ** 1.15)) / GROUP)) * GROUP;
 
 /** Before each picture: moves the fur of all bears in one pass. */
 export function comb(renderer: WebGPURenderer, camera: PerspectiveCamera, time: number, seconds: number) {
-  const eye = camera.position; if (!shared) return; const { step, parts } = shared;
-  step.value.set(...swing(Math.min(0.1, seconds))); shared.time.value = time % 1000;
-  let all = 0; FUR.cost.bears = 0; for (let k = 0; k < BEARS; k++) { const f = taken[k], from = all, n = f ? f.lay(from, eye) : 0; if (n) FUR.cost.bears++; else parts[k]!.x = 1e9; all += n; }
+  const eye = camera.position; if (!shared) return; const { elapsed, parts } = shared;
+  elapsed.value = Math.max(0, Math.min(0.1, seconds)); shared.time.value = time % 1000;
+  let all = 0; FUR.cost.bears = 0; FUR.cost.fibres = 0; for (let k = 0; k < BEARS; k++) { const f = taken[k], from = all, n = f ? f.lay(from, eye) : 0; if (n) { FUR.cost.bears++; FUR.cost.fibres += f!.fibres; } else parts[k]!.x = 1e9; all += n; }
   FUR.cost.locks = all; if (all) renderer.compute(shared.kernel, all);
 }
 

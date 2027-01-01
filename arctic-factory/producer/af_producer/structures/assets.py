@@ -1,11 +1,14 @@
-"""The structure assets and the review islet. Each generator module lists its objects in PARTS."""
+"""The structure assets and the review islet. Each generator module lists its objects in PARTS; items.json lists those made from families."""
 import importlib
 
 HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK, YARD = "AF-HOUSE-001", "AF-PLATFORM-001", "AF-SHIP-001", "AF-PROP-001", "AF-LANDMARK-001", "AF-TERRAIN-002"
 MODULES = {HOUSES: "houses", PLATFORMS: "platforms", SHIPS: "ships", PROPS: "props", LANDMARK: "landmark"}
+ROCKS, ICEFORMS, PLANTS, CAMP, COURSE, RUINS, STATION = ITEMS = ("AF-ROCK-001", "AF-ICEFORM-001", "AF-PLANT-001", "AF-PROP-002", "AF-COURSE-001", "AF-RUIN-001", "AF-STATION-001")
+MODULES |= {asset: "items" for asset in ITEMS}        # made from families as items.json says
 ASSETS = (*MODULES, YARD)
 
 
 def parts_of(asset):
     """The parts of one asset, by module, so that one asset can be built without the others."""
-    return importlib.import_module(f"{__package__}.{MODULES[asset]}").PARTS
+    module = importlib.import_module(f"{__package__}.{MODULES[asset]}")
+    return module.parts(asset) if asset in ITEMS else module.PARTS
