@@ -890,7 +890,9 @@ jobs:
     timeout-minutes: ${{ needs.plan.outputs.profile == 'comprehensive' && 35 || 25 }}
     strategy:
       fail-fast: false
-      max-parallel: 2
+      # The bounded Frost DEV catalogue has at most four independent lanes (14 pictures).
+      # Let GitHub allocate them together; keep the two-slot cap for all other catalogues.
+      max-parallel: ${{ needs.plan.outputs.stage == 'DEV' && needs.plan.outputs.profile == 'comprehensive' && needs.plan.outputs.catalogue_slice == 'adult-dev-initial' && 4 || 2 }}
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       HEAD_SHA: ${{ needs.plan.outputs.head }}
