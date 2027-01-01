@@ -102,13 +102,23 @@ async function run() {
       // overlay, rather than compositing an opaque-only colour pass.
       const frame = gtaoFrame(renderer, scene, camera, { ...policy, strength: 0 });
       releases.push(() => { frame.dispose(); frame.dispose(); });
-      const main = { render: () => frame.draw(target) };
+      const originalContext = renderer.contextNode;
+      const main = { render: () => {
+        frame.draw(target);
+        if (renderer.contextNode !== originalContext || renderer.getRenderTarget() !== target)
+          throw Error('GTAO leaked renderer state');
+      } };
+      const mainPlain = await draw('ao-main-bypass', { render: () => renderer.render(scene, camera) });
       const mainOff = await draw('ao-main-off', main);
       frame.amount.value = policy.strength;
       const mainOn = await draw('ao-main-on', main);
+      sky.intensity = 0;
+      frame.amount.value = 0;
+      const mainDirectOff = await draw('ao-main-direct-off', main);
+      frame.amount.value = policy.strength;
+      const mainDirectOn = await draw('ao-main-direct-on', main);
       const frameDiagnostics = frame.diagnostics;
       scene.remove(overlay);
-      sky.intensity = 0;
       amount.value = 0;
       const directOff = await draw('direct-off', pipeline);
       amount.value = policy.strength;
@@ -121,7 +131,8 @@ async function run() {
         bypass: compare(plain.pixels, off.pixels), indirect: compare(off.pixels, on.pixels),
         direct: compare(directOff.pixels, directOn.pixels), mask: { min, max },
         transparentMask: compare(aoMap.pixels, transparentMask.pixels), transparentLit: compare(on.pixels, transparentLit.pixels),
-        main: compare(mainOff.pixels, mainOn.pixels), frameDiagnostics,
+        main: compare(mainOff.pixels, mainOn.pixels), mainBypass: compare(mainPlain.pixels, mainOff.pixels),
+        mainDirect: compare(mainDirectOff.pixels, mainDirectOn.pixels), frameDiagnostics,
         cpuSubmissionMs: { bypass: plain.cpuSubmissionMs, enabled: on.cpuSubmissionMs },
         gpuTime: 'not measured', errors };
     } finally {
