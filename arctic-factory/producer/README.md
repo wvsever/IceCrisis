@@ -101,7 +101,7 @@ blender -b --python-exit-code 1 -P af_producer/structures/blender_parts.py -- --
 | `structures/blender_parts.py` | Path-traces single parts, or the structures of a layout, with Blender on the CPU |
 | `structures/rocks.py`, `icework.py`, `plants.py`, `camp.py`, `course.py`, `ruins.py`, `station.py` | The families by theme |
 | `structures/shapes.py` | Broken rock, and uneven tubes for arches and trunks |
-| `structures/broken.py` | Ice pieces as solids that break along planes, with all levels from one surface |
+| `structures/broken.py` | Ice pieces and boulders as solids that break along planes, with all levels from one surface |
 | `structures/build.py` | Levels of detail, baked occlusion, settled snow, measured errors, GLB and JSON |
 | `structures/surfaces.py`, `textures.py`, `textures_recipes.py` | The surface order and the tile sets of AF-MATERIAL-002 |
 | `structures/yard.py` | The review islet |
