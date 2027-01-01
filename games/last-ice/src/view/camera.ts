@@ -1,4 +1,3 @@
-import { FINE } from '../../../../arctic-engine/contracts/layers.ts';
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { Shake } from '../../../../arctic-engine/camera/shake.ts';
 import { turn } from '../../../../arctic-engine/core/angles.ts';
@@ -10,7 +9,6 @@ const { clamp, damp } = MathUtils;
 /** Follows behind her, stays out of the walls, and lets the player look around. */
 export class Follow {
   readonly camera = new PerspectiveCamera(56, 1, 0.1, 900);
-  constructor() { this.camera.layers.enable(FINE); }
   yaw = 0;
   pitch = 0.26;
   private far = 5.4;

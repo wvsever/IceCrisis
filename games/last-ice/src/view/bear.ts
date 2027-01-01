@@ -1,14 +1,12 @@
 import { DoubleSide, Group, MathUtils, Mesh, Quaternion, SkinnedMesh, Vector3, type AnimationClip, type MeshStandardMaterial, type Object3D } from 'three';
-import { Coat } from '../../../../arctic-engine/creatures/coat.ts';
 import { Mover } from '../../../../arctic-engine/creatures/mover.ts';
 import { raycast, type V3 } from '../sim/solid';
 import { TUNE, type Game } from '../sim/game';
 import type { Effects } from './effects';
 import type { Prints } from './light-prints';
 import { COAT } from './bear-coat';
-import { LIGHTS } from './light-shade';
 import { own, solid, Solid, type Skin } from './solid';
-import { dot, mix, smoothstep, texture, uniform, uv, vec3, vec4, type N } from './tsl';
+import { dot, mix, smoothstep, uniform, uv, vec3, type N } from './tsl';
 
 export const SCALE = 1.7;
 /** Metres covered by one cycle of the gaits at this size. */
@@ -38,10 +36,10 @@ const HAIR: Skin = ({ color, rough }) => {
   color.rgb.mulAssign(mix(vec3(1), mix(vec3(0.76, 0.72, 0.67), vec3(1.08, 1.08, 1.07), smoothstep(0.2, 0.75, high)), pale)); rough.addAssign(high.sub(0.6).mul(-0.12));
 };
 /** Makes the model fit for this light: it was painted for a darker scene. The number that comes back is how wet the fur is, 0 to 1. */
-export function dress(model: Object3D, but: readonly string[] = []): { value: number } {
+export function dress(model: Object3D): { value: number } {
   const wet = { value: 0 }, made = new Map<string, Solid>();
   model.traverse((o) => {
-    if (!(o instanceof Mesh) || but.includes((o.material as MeshStandardMaterial).name)) return;
+    if (!(o instanceof Mesh)) return;
     o.castShadow = o.receiveShadow = true;
     // Each bear has its own materials, so that only the one that swam is wet.
     const from = o.material as MeshStandardMaterial; let m = made.get(from.name);
@@ -55,12 +53,6 @@ export function dress(model: Object3D, but: readonly string[] = []): { value: nu
     o.material = m; if (m.name === 'bear-fur') o.castShadow = false;
   });
   return wet;
-}
-
-/** Puts a material of the engine's coat in the light of this game. It was made for brighter scenes, and is lifted as much as the painted coat; in the caves it turns blue with it. */
-function inOurLight(m: N) {
-  const plain = m.colorNode ?? texture(m.map), tone = mix(vec3(1), vec3(0.84, 0.97, 1.04), CAVE).mul(1.85), c = vec4(plain); m.colorNode = vec4(c.rgb.mul(tone), m.colorNode ? c.a : 1);
-  Object.assign(m, { lightsNode: LIGHTS, fur: true, within: true });
 }
 
 /** Draws the bear from the state of the game. */
@@ -86,12 +78,8 @@ export class BearView {
   private readonly wetParts: Object3D[] = [];
   private breath = 1; private touched = false; private swam = false;
 
-  /** The engine's coat of layers and swinging locks. Without it she wears her own, painted one. */
-  private readonly coat: Coat | null = null;
-
-  /** `furry`: with the engine's coat, which takes WebGPU and a good graphics card. */
-  constructor(model: Object3D, clips: AnimationClip[], furry = false) {
-    this.wet = dress(model, furry ? ['bear-coat', 'bear-fur'] : []);
+  constructor(model: Object3D, clips: AnimationClip[]) {
+    this.wet = dress(model);
     this.head = model.getObjectByName('head'); this.neck = model.getObjectByName('neck1'); this.jaw = model.getObjectByName('jaw');
     for (const [name, tip, side, front] of [['pawL', 'fingersL', -1, true], ['pawR', 'fingersR', 1, true], ['footL', 'toesL', -1, false], ['footR', 'toesR', 1, false]] as const) { const bone = model.getObjectByName(name), toes = model.getObjectByName(tip); if (bone && toes) this.paws.push({ bone, toes, side, front, up: false, at: new Vector3() }); }
     for (const name of ['chest', 'belly', 'pelvis', 'neck1', 'forearmL', 'forearmR', 'shinL', 'shinR']) { const bone = model.getObjectByName(name); if (bone) this.wetParts.push(bone); }
@@ -100,11 +88,6 @@ export class BearView {
     this.tilt.add(model);
     this.root.add(this.tilt);
     this.mover = enliven(model, clips, SCALE);
-    if (furry) {
-      this.coat = new Coat(model as Group, SCALE, true, this.root);
-      const worn = new Set<N>(); this.root.traverse((o) => { if (o instanceof Mesh && !(o.material instanceof Solid)) worn.add(o.material); });
-      for (const m of worn) inOurLight(m);
-    }
   }
 
   land() { this.landed = 0; this.touched = true; }
@@ -115,7 +98,6 @@ export class BearView {
     const shaking = this.mover.shake.sprayPhase > 0;
     this.wet.value = mode === 'swim' ? Math.min(1, this.wet.value + seconds * 1.5) : Math.max(0, this.wet.value - seconds * (shaking ? 0.35 : 1 / 40));
     this.root.updateMatrixWorld(true);
-    if (this.coat) { const { state, locks } = this.coat; state.x = this.wet.value; state.y = mode === 'swim' ? Math.max(state.y, game.under ? 1 : 0.6) : state.x ? state.y : 0; if (locks) { locks.feel(seconds); locks.wet = state.x; } }
     const wet = this.wet.value, at = new Vector3(), way = this.yaw;
     for (const p of this.paws) {
       at.setFromMatrixPosition(p.bone.matrixWorld); const high = at.y - ground, was = p.at.clone(); p.at.copy(at);
