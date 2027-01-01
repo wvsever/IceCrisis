@@ -26,8 +26,9 @@ ITEMS = {"AF-ROCK-001": "Boulders, ledges, arches, sea stacks and cairns", "AF-I
          "AF-PLANT-001": "Trees, shrubs, grass and dead wood in winter", "AF-PROP-002": "Camps, stores and supplies",
          "AF-COURSE-001": "Barriers, gates, ramps, buoys and other marks of a course", "AF-RUIN-001": "Old stone and timber to climb, cross, open and solve",
          "AF-STATION-001": "Research station: modules, power, antennas and pipes",
-         "AF-SEAICE-002": "Broken edges and pressure ridges that follow the outline of a floe"}
-RIDGES = "AF-SEAICE-002"
+         "AF-SEAICE-002": "Broken edges and pressure ridges that follow the outline of a floe",
+         "AF-ROAD-001": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads"}
+RIDGES, ROADS = "AF-SEAICE-002", "AF-ROAD-001"
 STRUCTURES = (HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK, *ITEMS)
 YARD, SURFACES = "AF-TERRAIN-002", "AF-MATERIAL-002"
 STRUCTURE_MATERIAL = "af-structure"
@@ -39,6 +40,7 @@ SOURCES = {
     MATERIAL: ("SRC-AF-POLYHAVEN-MARBLE-CLIFF-05", "SRC-AF-PROCEDURAL-MATERIALS-002"),
     LIGHT: ("SRC-AF-ORIGINAL-LIGHTING-001",),
     **{asset_id: ("SRC-AF-PROCEDURAL-STRUCTURES-001",) for asset_id in (*STRUCTURES, YARD, SURFACES)},
+    ROADS: ("SRC-AF-KARTVERKET-STORSEISUNDET-001", "SRC-AF-PROCEDURAL-STRUCTURES-001"),
 }
 TITLES = {
     TERRAIN: "Synthetic Greenland-inspired fjord terrain", GLACIER: "Synthetic tidewater glacier front and tongue",
@@ -59,6 +61,8 @@ LIMITATIONS = {
                   "Static scenery without collision geometry; that belongs to the games."] for asset_id in STRUCTURES},
     LANDMARK: ["An artistic reading of a real office without its names, numbers or signs; sizes are estimates and nothing was measured.",
                "Static scenery without collision geometry; that belongs to the games."],
+    ROADS: ["The line of bridge_storseisundet follows height data of Kartverket, CC BY 4.0, changed; name Kartverket wherever it is used.",
+            "All other shapes and sizes are estimates after photographs, not engineering data.", "Static scenery without collision geometry; that belongs to the games."],
     YARD: ["Review ground only; not part of any landscape."],
     SURFACES: ["Colours, wear and roughness are artistic estimates."],
 }

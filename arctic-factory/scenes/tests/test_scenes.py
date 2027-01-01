@@ -388,7 +388,7 @@ class Layout(unittest.TestCase):
 class Structures(unittest.TestCase):
     """Objects on the review islet: two land parts and one that shares a level, with rock fill under one of them."""
     items = {"AF-ROCK-001": "boulder_large_a", "AF-ICEFORM-001": "ice_arch", "AF-PLANT-001": "birch_a", "AF-PROP-002": "crate_planks",
-             "AF-COURSE-001": "gate_start", "AF-RUIN-001": "bridge_rope_6", "AF-STATION-001": "module_red", "AF-SEAICE-002": "pressure_ridge_a"}
+             "AF-COURSE-001": "gate_start", "AF-RUIN-001": "bridge_rope_6", "AF-STATION-001": "module_red", "AF-SEAICE-002": "pressure_ridge_a", "AF-ROAD-001": "parapet_6"}
 
     @classmethod
     def setUpClass(cls):

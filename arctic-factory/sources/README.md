@@ -1,6 +1,6 @@
 # sources
 
-Provenance receipts, rights reviews and the small CC0 scans that the producer reads: no bulk DEMs, credentials or copied reference photography.
+Provenance receipts, rights reviews and the small scans and measurements that the producer reads: no bulk DEMs, credentials or copied reference photography.
 
 | File | Status |
 | --- | --- |
@@ -11,9 +11,10 @@ Provenance receipts, rights reviews and the small CC0 scans that the producer re
 | [receipts/SRC-AF-PROCEDURAL-MATERIALS-002.json](receipts/SRC-AF-PROCEDURAL-MATERIALS-002.json) | Materials computed by the producer, the rock from the scan below. Same approval. |
 | [receipts/SRC-AF-POLYHAVEN-MARBLE-CLIFF-05.json](receipts/SRC-AF-POLYHAVEN-MARBLE-CLIFF-05.json) | CC0 scan of a cliff, in `scans/marble-cliff-05/` (3.7 MB). Same approval. |
 | [receipts/SRC-AF-ORIGINAL-LIGHTING-001.json](receipts/SRC-AF-ORIGINAL-LIGHTING-001.json) | Original lighting recipes. Same approval. |
+| [receipts/SRC-AF-KARTVERKET-STORSEISUNDET-001.json](receipts/SRC-AF-KARTVERKET-STORSEISUNDET-001.json) | Line of one bridge deck, 14 stations in `measured/`, from height data of Kartverket, CC BY 4.0. Same approval. Name Kartverket wherever the bridge is used. |
 | [arcticdem-rights-review.md](arcticdem-rights-review.md) | ArcticDEM: not acquired, needs owner approval. |
 
-The scan is the only external source. An asset whose source has no approved receipt cannot be resolved.
+The scan and the line of the bridge are the only external sources. An asset whose source has no approved receipt cannot be resolved.
 
 A receipt is named `<receiptId>.json` and follows [source-receipt.schema.json](../contracts/schemas/source-receipt.schema.json). Descriptors record its SHA-256, so editing a receipt invalidates every descriptor that cites it: add a new receipt instead. Check one from `contracts/`:
 

@@ -13,7 +13,7 @@ import json
 import re
 from functools import lru_cache, partial
 from pathlib import Path
-from . import camp, course, icework, plants, rocks, ruins, station  # noqa: F401  they register their families
+from . import camp, course, icework, plants, roads, rocks, ruins, station  # noqa: F401  they register their families
 from .families import FAMILIES, USES, check
 from .kit import Part
 

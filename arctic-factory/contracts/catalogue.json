@@ -246,6 +246,13 @@
       "target": "Research station: modules, power, antennas and pipes",
       "dependency": "Original design, structure surfaces",
       "status": "producer"
+    },
+    {
+      "id": "AF-ROAD-001",
+      "category": "AF-10",
+      "target": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads",
+      "dependency": "Original design, structure surfaces, measured line of one bridge",
+      "status": "producer"
     }
   ]
 }

@@ -99,7 +99,7 @@ blender -b --python-exit-code 1 -P af_producer/structures/blender_parts.py -- --
 | `structures/families.py` | `@family`: one generator for a kind of object, with its options, and the paint colours |
 | `structures/spruce.py` | `spruce_tree`: trunk, whorls of boughs, needle shoots and the snow lying on them, for every spruce |
 | `structures/blender_parts.py` | Path-traces single parts, or the structures of a layout, with Blender on the CPU |
-| `structures/rocks.py`, `icework.py`, `plants.py`, `camp.py`, `course.py`, `ruins.py`, `station.py` | The families by theme |
+| `structures/rocks.py`, `icework.py`, `plants.py`, `camp.py`, `course.py`, `ruins.py`, `station.py`, `roads.py` | The families by theme |
 | `structures/shapes.py` | Broken rock, and uneven tubes for arches and trunks |
 | `structures/broken.py` | Ice pieces and boulders as solids that break along planes, with all levels from one surface |
 | `structures/build.py` | Levels of detail, baked occlusion, settled snow, measured errors, GLB and JSON |
