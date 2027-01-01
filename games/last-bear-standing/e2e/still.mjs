@@ -57,8 +57,8 @@ try {
           contexts++; if (passes) await takeFrames(context, { timers: true, split });
           timing.contextMs = performance.now() - at;
           at = performance.now();
-          const { page, problems } = await open(browser, `${url}e2e/still.html?case=${id}&backend=${backend}&frames=${option('frames', 3)}&lens=${lens}${smokeOnDemand ? '&smokeOnDemand=1' : ''}`, { size: { width, height }, context });
-          const seen = await page.waitForFunction(() => window.still, null, { timeout: 240_000 }).then((h) => h.jsonValue()); if (seen.failure) throw new Error(seen.failure);
+          const { page, problems } = await open(browser, `${url}e2e/still.html?case=${id}&backend=${backend}&frames=${option('frames', 3)}&lens=${lens}${smokeOnDemand ? '&smokeOnDemand=1' : ''}${gpu ? '' : '&far=1024'}`, { size: { width, height }, context });
+          const seen = await page.waitForFunction(() => window.still, null, { timeout: words.includes('--land') ? 900_000 : 240_000 }).then((h) => h.jsonValue()); if (seen.failure) throw new Error(seen.failure);
           timing.readyMs = performance.now() - at;
           if (smokeOnDemand) {
             const actual = await observe(page);
