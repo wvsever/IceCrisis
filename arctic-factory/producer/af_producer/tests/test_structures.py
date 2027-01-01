@@ -103,6 +103,19 @@ class SpruceTest(unittest.TestCase):
 
 
 class OfficeTest(unittest.TestCase):
+    def test_vertical_louvers_fit_window_opening(self):
+        from af_producer.structures import landmark
+        k = Kit(11, 0, "office-blinds")
+        landmark._vertical_blinds(k, 4.7, 5.0, 5.6, 1.35, 4, -.14)
+        points = np.concatenate([c[0] for c in k.chunks])
+        self.assertGreater(len(points), 100)
+        self.assertTrue(np.all(np.isfinite(points)))
+        self.assertGreater(points[:, 0].min(), 4.7 - 5.6 / 2)
+        self.assertLess(points[:, 0].max(), 4.7 + 5.6 / 2)
+        self.assertGreater(points[:, 1].min(), 5.0)
+        self.assertLess(points[:, 1].max(), 6.35)
+        self.assertLess(points[:, 2].max(), 0.0)
+
     def test_snow_on_the_wall_faces_outwards(self):
         """A path tracer shows both sides of a face, the games only the front."""
         from af_producer.structures import landmark

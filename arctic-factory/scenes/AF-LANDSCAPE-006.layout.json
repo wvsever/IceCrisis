@@ -155,10 +155,10 @@
   },
   "cameras": [
     {"id": "office-overview", "purpose": "Car park and office from above the fence", "position": [60, 14.6, -3776], "target": [35, 4.6, -3728], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
-    {"id": "office-front", "purpose": "The long front from a car in the yard", "position": [45, 5.2, -3747], "target": [33, 6.0, -3716], "verticalFovDegrees": 58, "near": 0.2, "far": 14000},
-    {"id": "office-gable", "purpose": "The white gable and the garage", "position": [62, 6.4, -3722.5], "target": [43, 4.9, -3712], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
+    {"id": "office-front", "purpose": "Close parking-side architectural review of the four windows and terrace", "position": [46, 5.0, -3739], "target": [35, 7.3, -3716], "verticalFovDegrees": 43, "near": 0.2, "far": 14000},
+    {"id": "office-gable", "purpose": "White gable, overhang and pipes from inside the foreground spruce line", "position": [57, 5.8, -3707], "target": [44, 7.0, -3708.5], "verticalFovDegrees": 52, "near": 0.2, "far": 14000},
     {"id": "office-terrace", "purpose": "The cooker on the terrace", "position": [37.5, 9.4, -3721], "target": [32.5, 7.7, -3716], "verticalFovDegrees": 42, "near": 0.2, "far": 14000},
-    {"id": "office-street", "purpose": "The entrance on the street side", "position": [57, 6.1, -3682], "target": [32, 5.6, -3704], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
+    {"id": "office-street", "purpose": "Street-side architectural review of the entrance and arched windows", "position": [50, 5.2, -3680], "target": [35, 7.5, -3703], "verticalFovDegrees": 43, "near": 0.2, "far": 14000},
     {"id": "office-chargers", "purpose": "Charging posts by the wall", "position": [44.5, 4.2, -3729.5], "target": [40, 3.8, -3722], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
     {"id": "office-yard", "purpose": "Fence, hedge and trees on the far side", "position": [39, 4.5, -3728], "target": [23, 5.6, -3768], "verticalFovDegrees": 58, "near": 0.2, "far": 14000}
   ],

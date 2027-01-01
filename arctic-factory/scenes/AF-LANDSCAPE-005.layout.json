@@ -29,6 +29,13 @@
     "explicit": [
       {"id": "berg-west", "part": "iceberg_27", "x": 1690, "z": 690, "yawDegrees": 30, "scale": 1},
       {"id": "berg-east", "part": "iceberg_15", "x": 2085, "z": 760, "yawDegrees": 200, "scale": 1},
+      {"id": "sea-1", "part": "iceberg_30", "x": 1500, "z": 880, "yawDegrees": 40, "scale": 2},
+      {"id": "sea-2", "part": "iceberg_28", "x": 1785, "z": 950, "yawDegrees": 75, "scale": 1.8},
+      {"id": "sea-3", "part": "iceberg_25", "x": 2000, "z": 930, "yawDegrees": 310, "scale": 1.5},
+      {"id": "sea-4", "part": "iceberg_26", "x": 2270, "z": 850, "yawDegrees": 15, "scale": 2},
+      {"id": "sea-5", "part": "iceberg_14", "x": 2440, "z": 690, "yawDegrees": 120, "scale": 1.8},
+      {"id": "growler-c", "part": "growler_17", "x": 1845, "z": 830, "yawDegrees": 60, "scale": 1},
+      {"id": "growler-d", "part": "growler_19", "x": 1935, "z": 860, "yawDegrees": 200, "scale": 1},
       {"id": "growler-a", "part": "growler_19", "x": 1792, "z": 520, "yawDegrees": 10, "scale": 1},
       {"id": "growler-b", "part": "growler_18", "x": 1985, "z": 610, "yawDegrees": 120, "scale": 1},
       {"id": "ice-0", "part": "floe_09", "x": 1880, "z": 470, "yawDegrees": 10, "scale": 1},

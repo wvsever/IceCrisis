@@ -29,5 +29,5 @@ Lobby, first arena, cracked floe, moment of the break, jump and landing, swimmin
 Models as read at build time (SHA-256):
 
 - `polar-bear-cub.glb` d86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a
-- `iceberg.glb` 1762917cac509e6176b67d5bc54b76fc8959c471c034cdbfdf903b7118d278e0
+- `iceberg.glb` 0059caf64ace60e5cbd298e0a176985e6bd4a38254ed04f30349665048dd9f11
 - `arctic-fish.glb` 41d83920da183074a540d5ffd44fce6d8c1afbad4029aba946800c132aced729

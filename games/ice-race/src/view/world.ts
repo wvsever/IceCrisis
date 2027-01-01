@@ -1,7 +1,6 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGBAFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D, type PerspectiveCamera, type Texture,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGBAFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D, type PerspectiveCamera, type Texture,
 } from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
 import { onRamp, RAMP, type Course, type Ramp } from '../sim/track.ts';
 import { swell, type Fall } from '../sim/calving.ts';
@@ -15,6 +14,7 @@ import { roomAt } from './calving.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { DAY, useLight, type Light } from '../../../../arctic-engine/sky/light.ts';
 import { chunk, pancake, plate, remnant, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
+import { broken } from './broken-ice.ts';
 import { AURORA } from '../../../../arctic-engine/sky/states.ts';
 import { COARSE, type Forms, type Models } from './models.ts';
 import { type Live, liveWater, runLive } from './live.ts';
@@ -74,9 +74,9 @@ export class World {
   readonly noise = SLOPES;
   private readonly light: Light;
   private readonly sun: DirectionalLight;
-  private readonly ice = iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07 });
-  /** Old ice without air in it: darker and without snow. */
-  private readonly clear = iceMaterial(this.noise, { snow: 0.25, light: 0xa5d3e0, deep: 0x2f7c9f, glow: 0.12, rough: 0.16 });
+  private readonly ice = iceMaterial(this.noise, { light: 0xdde9ee, deep: 0xb2cfdb, glow: 0.02, rough: 0.5, geology: 'glacier' });
+  /** Pieces of a berg that the sea has washed: wet and blue below, a little snow where it can lie. */
+  private readonly clear = iceMaterial(this.noise, { snow: 0.9, light: 0xd4e6ec, deep: 0x6aa6bf, glow: 0.06, rough: 0.42, geology: 'glacier' });
   private water!: ReturnType<typeof waterMaterial>;
   /** What the landscape of a development build is made of. */
   land: Readonly<Record<string, unknown>> | null = null;
@@ -262,7 +262,7 @@ export class World {
   private async ridges() {
     const { bank, between, LENGTH, pointAt, SHORE } = this.course, { deepIce, isBuilt, isOpen, isTaken, stony } = this.setting;
     // Thin plates of young ice, thicker ones, and heavy blocks; what is left of seracs, high and worn down.
-    const slab = [plate(12, 8, 0.2), plate(27, 7, 0.32), plate(41, 9, 0.5), chunk(14)], old = [remnant(3), remnant(19), remnant(52), remnant(31, true), remnant(44, true)];
+    const slab = [broken('slab-thin'), broken('slab'), broken('block'), broken('chunk')], old = [remnant(3), remnant(19), remnant(52), remnant(31, true), remnant(44, true)];
     const slabs: Matrix4[][] = slab.map(() => []), olds: Matrix4[][] = old.map(() => []), q = new Quaternion(), turn = new Quaternion(), tip = new Quaternion();
     const any = (list: Matrix4[][]) => list[Math.floor(this.random() * list.length)]!;
     const lay = (list: Matrix4[], x: number, y: number, z: number, lean: number, w: number, h: number) => {
@@ -310,20 +310,18 @@ export class World {
 
   private growlers() {
     const { GROWLERS, RAMPS } = this.course;
-    const g = new IcosahedronGeometry(1, 5), p = g.attributes.position!, v = new Vector3();
-    for (let n = 0; n < p.count; n++) { v.fromBufferAttribute(p, n); const k = 1 + 0.1 * Math.sin(v.x * 3.1 + v.y * 2) * Math.cos(v.z * 2.7 + 1) + 0.05 * Math.sin(v.x * 7 + v.z * 6); p.setXYZ(n, v.x * k, v.y * k * (0.75 + 0.2 * Math.sin(v.x * 2.2 + 0.6)), v.z * k); }
-    const smoothed = mergeVertices(g.deleteAttribute('uv').deleteAttribute('normal')); smoothed.computeVertexNormals();
+    const lumps = [broken('growler-a'), broken('growler-b')];
     // Lumps of ice under the high end of each ramp, as if the pack had pushed the floe up on them.
     const many = (g: BufferGeometry, m: Material, places: Matrix4[]) => { const all = new InstancedMesh(g, m, places.length); places.forEach((p, n) => all.setMatrixAt(n, p)); all.castShadow = all.receiveShadow = true; this.scene.add(all); };
     const q = new Quaternion(), put = (r: Ramp, along: number, across: number, y: number, turn: number, scale: Vector3) => new Matrix4().compose(new Vector3(r.x + r.tx * along - r.tz * across, y, r.z + r.tz * along + r.tx * across), q.setFromAxisAngle(UP, turn), scale);
-    many(smoothed, this.clear, RAMPS.flatMap((r) => ([[1.9, -1.1, 1.15], [2.1, 1, 1.25], [0.3, 0.1, 0.95]] as const).map(([along, across, size]) => put(r, along, across, -0.35, along * 7 + across, new Vector3(size, size, size)))));
+    many(lumps[1]!, this.clear, RAMPS.flatMap((r) => ([[1.9, -1.1, 1.15], [2.1, 1, 1.25], [0.3, 0.1, 0.95]] as const).map(([along, across, size]) => put(r, along, across, -0.35, along * 7 + across, new Vector3(size, size, size)))));
     // Marker flags at both corners of the high end, so a ramp shows from far away. They stand in the ice and stop nobody.
     const pole = new CylinderGeometry(0.035, 0.035, 2.6, 6), flag = new PlaneGeometry(1.15, 0.7, 6, 1), wood = yieldingNear(new MeshStandardMaterial({ color: 0x5b4630, roughness: 0.9 })), cloth = yieldingNear(new MeshStandardMaterial({ color: 0xe2461c, roughness: 0.8, side: DoubleSide })), at = flag.attributes.position!;
     for (let n = 0; n < at.count; n++) at.setZ(n, Math.sin((at.getX(n) + 0.57) * 4.2) * 0.1 * (at.getX(n) + 0.57)); flag.translate(0.6, 0, 0); flag.computeVertexNormals();
     // Turned by half a circle rather than mirrored, so both flags point outwards.
     const corners = RAMPS.flatMap((r) => [-1, 1].map((side) => ({ r, along: RAMP.half - 0.35, across: side * (RAMP.wide - 0.05), turn: Math.atan2(-r.tx, -r.tz) + (side < 0 ? Math.PI : 0) }))), one = new Vector3(1, 1, 1);
     many(pole, wood, corners.map((c) => put(c.r, c.along, c.across, 2, c.turn, one))); many(flag, cloth, corners.map((c) => put(c.r, c.along, c.across, 2.9, c.turn, one)));
-    for (const f of GROWLERS) { const m = new Mesh(smoothed, this.clear); m.position.set(f.x, 0, f.z); m.rotation.y = f.turn; m.scale.setScalar(f.radius); m.castShadow = m.receiveShadow = true; this.scene.add(m); this.floes.push(m); this.afloat.push({ x: f.x, z: f.z, room: roomAt(this.course, f.s, f.side) }); }
+    for (const [n, f] of GROWLERS.entries()) { const m = new Mesh(lumps[n % 2], this.clear); m.position.set(f.x, 0, f.z); m.rotation.y = f.turn; m.scale.setScalar(f.radius); m.castShadow = m.receiveShadow = true; this.scene.add(m); this.floes.push(m); this.afloat.push({ x: f.x, z: f.z, room: roomAt(this.course, f.s, f.side) }); }
   }
 
   /** Adds what comes from the model files. */

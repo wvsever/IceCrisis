@@ -9,7 +9,7 @@ from .fracture import Breaks, blend, contour, decimate, largest, noise3, numeric
 from .mesh import signed_volume
 
 # kind -> (radius at sea level in metres, share of broken against melted faces, share of large pieces lost)
-KINDS = {"tabular": (34.0, .8, .45), "pinnacled": (24.0, .35, .3), "tilted": (26.0, .6, .25), "blocky": (19.0, .85, .35), "wedge": (23.0, .7, .2),
+KINDS = {"tabular": (34.0, .8, .45), "pinnacled": (24.0, .85, .3), "tilted": (26.0, .6, .25), "blocky": (19.0, .85, .35), "wedge": (23.0, .7, .2),
          "drydock": (27.0, .45, .38), "arched": (26.0, .55, .47), "dome": (18.0, .0, .0), "castle": (30.0, .85, .5)}
 WATER_SHARE = .87                                        # of the volume: ice 0.90, less for bubbles and crevasses
 PLATEAU = ("tabular", "tilted", "wedge")                     # a level snow field formed their top; it breaks at the brink only
@@ -92,8 +92,9 @@ def shape(kind, R, rng):
             return _join((.93 * R - r) * .7, (.9 * R - s) * .5, 6)
         return f, _tilt(1.1, .7)[:, 1], .6 * R
     parts = [_body(_sides(rng, 10, .9 * R, (-.02, .25), .74, .2), _plane((.26, 1, .2), .16 * R), deep)]                       # pinnacled
-    for x, z, half, tall, k in ((-.20, -.04, .44, 1.12, 7), (.16, -.08, .34, .80, 6), (.46, .02, .30, .50, 6), (-.55, .12, .28, .44, 6), (.10, .30, .28, .36, 5)):
-        parts.append(horn(x * R, z * R, half * R, tall * R, (.16, .40), k, .05))
+    # two heavy spires, each ending in one slanted break, and the stump of a third
+    for x, z, half, tall, k, lean, cut in ((-.24, -.03, .50, 1.02, 7, (.05, .20), (.62, 1, .22)), (.30, .04, .42, .66, 6, (.04, .18), (-.38, 1, .30)), (-.60, .16, .30, .36, 6, (.03, .2), (.10, 1, -.2))):
+        parts.append(_body(_sides(rng, k, half * R, lean, .8), _plane(cut, tall * R / np.linalg.norm(cut)), _plane((-.9 * cut[0], 1, .5 * cut[2]), 1.02 * tall * R), deep, at=(x * R, 0, z * R)))
     def f(p):
         v = parts[0](p)
         for g in parts[1:]:
