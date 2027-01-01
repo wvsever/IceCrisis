@@ -8,10 +8,10 @@ import {
   type Camera, type Object3D, type Vector3,
 } from 'three';
 import { NodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
-import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, length, max, mix, positionWorld, texture, varying, vec2, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, length, mix, positionWorld, texture, uniform, varying, vec2, vec4 } from 'three/tsl';
 import { aside } from '../gpu/three-internals.ts';
 import type { Releasable } from '../contracts/memory.ts';
-import type { Reflections } from './reflections.ts';
+import { reflectionProjection, type Reflections } from './reflections.ts';
 
 type Rgb = readonly [number, number, number]; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 /** The picture is this much smaller than the screen on each side. */
@@ -44,7 +44,7 @@ export class CoarsePicture implements Reflections, Releasable {
   readonly target = new RenderTarget(1, 1, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
   /** For what stands still, and for what sails: melting a large hull can turn over a narrow strip of it, which would leave a gap in the reflection. */
   readonly paint = new NodeMaterial(); readonly sailing: NodeMaterial;
-  private empty = false; private readonly size = new Vector2();
+  private empty = false; private readonly ready = uniform(0); private readonly size = new Vector2();
 
   /** `air`: the light of the far air in a direction. `thick`: share of the light that a metre of it takes away. */
   constructor(air: (ahead: Vec3) => Vec3, thick: number) {
@@ -58,20 +58,23 @@ export class CoarsePicture implements Reflections, Releasable {
     this.sailing = paint.clone(); this.sailing.side = DoubleSide;
   }
   at(place: Vec3, smear: Vec2) {
-    const seen = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(place.x, place.y.negate(), place.z, 1))).toVar(), spot = seen.xy.div(max(seen.w, 0.1)).mul(vec2(0.5, -0.5)).add(0.5);
-    return texture(this.target.texture, spot).grad(vec2(smear.x, 0), vec2(0, smear.y)) as unknown as Node<'vec4'>;
+    const { uv, confidence } = reflectionProjection(cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(place.x, place.y.negate(), place.z, 1))), smear, this.ready, 0.1);
+    // Fade all channels, including additive lamps whose alpha is zero.
+    const sample = texture(this.target.texture, uv).grad(vec2(smear.x, 0), vec2(0, smear.y)) as unknown as Node<'vec4'>;
+    return sample.mul(confidence);
   }
   private into(renderer: WebGPURenderer, draw: () => void) {
-    const back = aside(renderer); renderer.setClearColor(NOTHING, 0); renderer.setRenderTarget(this.target);
-    try { draw(); } finally { back(); }
+    const back = aside(renderer);
+    try { renderer.setClearColor(NOTHING, 0); renderer.setRenderTarget(this.target); draw(); } finally { back(); }
   }
   draw(renderer: WebGPURenderer, scene: Scene, camera: Camera) {
-    renderer.getDrawingBufferSize(this.size); const w = Math.ceil(this.size.x / SHRINK), h = Math.ceil(this.size.y / SHRINK); if (this.target.width !== w || this.target.height !== h) this.target.setSize(w, h);
-    this.empty = false; this.into(renderer, () => renderer.render(scene, camera));
+    this.ready.value = 0; this.empty = false;
+    renderer.getDrawingBufferSize(this.size); const w = Math.max(1, Math.ceil(this.size.x / SHRINK)), h = Math.max(1, Math.ceil(this.size.y / SHRINK)); if (this.target.width !== w || this.target.height !== h) this.target.setSize(w, h);
+    this.into(renderer, () => renderer.render(scene, camera)); this.ready.value = 1;
   }
   /** Leaves only sky in the picture, while there is no mirror. It holds anything at first, or the mirror before. */
-  wipe(renderer: WebGPURenderer) { if (this.empty) return; this.empty = true; this.into(renderer, () => renderer.clear()); }
-  dispose() { this.target.dispose(); this.paint.dispose(); this.sailing.dispose(); }
+  wipe(renderer: WebGPURenderer) { this.ready.value = 0; if (this.empty) return; this.into(renderer, () => renderer.clear()); this.empty = true; }
+  dispose() { this.ready.value = 0; this.empty = false; this.target.dispose(); this.paint.dispose(); this.sailing.dispose(); }
 }
 
 /** Lists that grow. */

@@ -1,6 +1,6 @@
 # PRG-16 — Independent photographic rendering integration review
 
-**State, 2027-01-01.** DEV, initial independent workstream review; two historical originals inspected, current integrated quality and physical GPU performance unverified. No release, PRD promotion or merge approval gate. Reviewer did not implement the rendering modules assessed here; same repository account, not a separate security identity.
+**State, 2027-01-01.** DEV, second independent workstream review; three historical originals inspected, current-head integrated capture requested but not verified; physical GPU performance unverified. No release, PRD promotion or merge approval gate. Reviewer did not implement the rendering modules assessed here; same repository account, not a separate security identity.
 
 Source inventory at [da04cf59](https://github.com/wvsever/IceCrisis/commit/da04cf59f59eba54b906a45a8c37b12b9a996bbd). Follow [root policy](../../../AGENTS.md), [engine architecture](../../../arctic-engine/docs/architecture.md), [INT-01](INT-01.md), [AR-13](https://github.com/wvsever/IceCrisis/issues/802), [AR-14](../../../games/arctic-leap/docs/advanced-rendering-programme.md), [PERF-06](PERF-06.md) and [AE-10](../statements/AE-10.md). This is the cross-game photographic extension of INT-01's existing regression register, not a second capture system or acceptance authority.
 
@@ -69,3 +69,39 @@ Open specialist PR snapshot: [#1086](https://github.com/wvsever/IceCrisis/pull/1
 4. Send actionable findings to the specialist through the relevant PR/issue. Verify corrected appearance in the next comparable evidence set; performance evaluation belongs to PRG-15. Regression register remains advisory during rapid DEV work. Merging does not mean accepted, and no work waits for PRG-16 approval.
 
 No build or runtime modifications in this report; no tests/builds executed, new render requests or physical GPU tests. Historic source and originals are not a current integrated acceptance baseline. The next review should prioritize fur/face and ice optical depth, then the combined light/water/atmosphere pass interaction and game-level matched comparisons.
+
+## Increment 02 — glacier optics and integrated programme review (2027-01-01)
+
+Source review pinned to [5ce4c6bd](https://github.com/wvsever/IceCrisis/commit/5ce4c6bd02cca8ffbcad34b0697154dd9b780f73). PRG-16.01 [#1102](https://github.com/wvsever/IceCrisis/pull/1102) merged. At this snapshot 14 of PRG-01–15 first-increment PRs report merged; PRG-07 [#1090](https://github.com/wvsever/IceCrisis/pull/1090) remains open. Merge metadata and PR descriptions are source evidence only, not independent runtime validation.
+
+| Programme interface | Observed first increment / implication |
+|---|---|
+| PRG-01/02 [#1088](https://github.com/wvsever/IceCrisis/pull/1088), [#1087](https://github.com/wvsever/IceCrisis/pull/1087) | Compute/render hazard boundaries and isolated indirect raster witness; live game GPU-driven submission still unverified. |
+| PRG-03/04 [#1086](https://github.com/wvsever/IceCrisis/pull/1086), [#1089](https://github.com/wvsever/IceCrisis/pull/1089) | Bounded diffuse AO approximation and planar reflection confidence/fallback; not full GI, SSR or probe transport. Check contact and roughness coherence before additional passes. |
+| PRG-05/06 [#1092](https://github.com/wvsever/IceCrisis/pull/1092), [#1091](https://github.com/wvsever/IceCrisis/pull/1091) | Arctic Leap FFT shading detail and wavelength-dependent ice transmission; water height unchanged, neither full spectral ocean across games nor volumetric ice. Verify lighting/optical integration. |
+| PRG-08/09 [#1093](https://github.com/wvsever/IceCrisis/pull/1093), [#1098](https://github.com/wvsever/IceCrisis/pull/1098) | Existing simulated locks extended, with guard/underfur proxies and stable history/wetness/snow. Not activation of the diagnostic strand solver; assess the actual gameplay coat, avoid competing solvers. |
+| PRG-10 [#1094](https://github.com/wvsever/IceCrisis/pull/1094) | Deterministic bounded particle admission; indirect compaction and expanded interaction still open. |
+| PRG-11/12 [#1097](https://github.com/wvsever/IceCrisis/pull/1097), [#1096](https://github.com/wvsever/IceCrisis/pull/1096) | Terrain residency foundation not yet active in games; roof wetness/frost illustrative, not full Factory structure integration. |
+| PRG-13/14 [#1095](https://github.com/wvsever/IceCrisis/pull/1095), [#1099](https://github.com/wvsever/IceCrisis/pull/1099) | Temporal foundations moved; no live TAA. Experimental static diffuse tracer remains opt-in, not ordinary rendering or portable hardware RT. |
+| PRG-15 [#1100](https://github.com/wvsever/IceCrisis/pull/1100) | Percentile caching: isolated CPU microbenchmark, single-read case slower; no integrated GPU speed claim. |
+
+Several PR descriptions explicitly disclose unavailable local build/browser execution. Do not infer the checks subsequently ran merely because they merged. This review did not execute builds or confirm integrated exact-head tests.
+
+### Verified original Arctic Factory witness
+
+[Trusted REF receipt](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-c7044067-d40d-4ea2-b2ef-ef1f6b5c85db.json), SUCCEEDED, artifact 18373250445 (expires 2027-01-15 01:26:01 UTC). Downloaded the ZIP (2,597,181 bytes; verified SHA-256 6c244b85cfa8865c3c3181a59b1b49d153d1415b0a2aef834cc55b189f07ad00). Extracted, verified and opened the original 1920×1080 PNG (2,543,394 bytes; SHA-256 413d5fe9ba5aeb116b08c89761f8f76730ffff03496d6829db7e3ab372a91c3a). Original path: `fjord-glacier--golden-hour.png`. Source/package commit 8c0e405aa2d9add73d40de91f8190ed8480feec4; scene AF-LANDSCAPE-001 revision r-1e5c4f98f804f6525087ae62bd5a9d1c; resolved layout SHA-256 5bf5d86b55a8957faf809b794ac32a7634a4c9f0a05913bafc5b440ef62ecf85. Companion JSON reports actual WebGPU, SwiftShader fallback adapter, Chromium 153.0.8010.12, renderer 188, AgX, camera (-500,16,-6520) targeting (-660,42,-7040), vertical FOV 40 degrees, golden-hour sun azimuth 318/elevation 9 degrees, 26,000 lux and EV100 11.7. This is Factory runtime, not gameplay or physical GPU evidence.
+
+Positive: irregular glacier relief, layered blue crevasses, mountain snow distribution and colour-consistent water reflections give a convincing large-scale composition. The glacier has considerably more geometric detail than the previously inspected gameplay berg, but the scenes/cameras differ; this is a qualitative observation, not a matched before/after improvement. Retain the detailed Factory content rather than simplify it to gain speed.
+
+| ID | Region and observed appearance (original above) | Severity/state | Correction / owner |
+|---|---|---|---|
+| PRG16-V06 | Glacier base, nearly entire width: long hard horizontal contact with dark water, limited visible small-scale wash, debris and wet-edge transition | High / observed historical | Improve submerged edge, variable contact shadow, wet ice and local slush/brash/foam where scene conditions warrant. PRG-04/05/06 + Arctic Factory; preserve actual geometry. |
+| PRG16-V07 | Centre/right crevasses: blue cavities and grey-blue faces often have similar smooth sheen; vertical structures repeat in scale | Medium / observed historical | Vary optical path and strata, facet roughness and crevasse scale; compare same camera under overcast and grazing golden light. PRG-06/11 + Arctic Factory. |
+| PRG16-V08 | Far peaks at upper centre/right: dark relatively crisp silhouettes against a nearly uniform pastel sky; weak sense of air between terrain layers | Medium / observed historical | Evaluate height/distance scattering with shared sky/light inputs; retain natural horizon softness without fogging nearby glacier detail. PRG-07/03. |
+| PRG16-V09 | Foreground water: broad, similarly scaled horizontal ripples and soft reflected bands | Medium / observed historical | Evaluate multi-band normals and angular roughness with matched waterline/horizon views; do not infer wave dynamics from a still. PRG-05/04. |
+
+These are aesthetic findings, not measurements of physical errors; no external reference photo or newer matched Factory capture was independently inspected. Existing historical Frost failures remain open: newer receipts rf-6ab1f5a1-f63d-4c80-a765-0b623d5e0849 and rf-7b6e2d90-4c18-4af3-9d62-2e5b07a1c843 report FAILED/ARTIFACT_CORRUPT with empty artifact lists. Do not infer that the newer fur is visually worse or retry those failed operations without diagnosing the binding mismatch.
+
+### First integrated current-head capture request
+
+Submitted one authorized DEV `games.capture` request for the complete `last-bear-standing` part (8 views, actual WebGPU required) at exact base 5ce4c6bd02cca8ffbcad34b0697154dd9b780f73. [Request file](https://github.com/wvsever/IceCrisis/blob/258391ad4624c15eb58b7d7ac9a66d341b1f6ea5/factory-requests/rf-8e620aec-5574-42bd-a5d3-654f21729cb8.json), request ID rf-8e620aec-5574-42bd-a5d3-654f21729cb8. The request commit was observed; terminal receipt and original pictures have not yet been verified. Read the [response path](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-8e620aec-5574-42bd-a5d3-654f21729cb8.json) when it exists; don't submit duplicate requests. Selected the complete part because it exercises fur, contact, reflections, ice, weather and readability together. No new runner, workflow or merge gate. No physical GPU evidence. This review does not certify PRG-01–15.

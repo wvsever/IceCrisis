@@ -12,6 +12,31 @@ export const SEA_STATES = {
   rough: { windSpeed: 12, heading: 1.1, crestBound: 0.13 },
 } as const;
 export type SeaState = keyof typeof SEA_STATES;
+export interface OceanWind { readonly windSpeed: number; readonly heading: number; readonly crestBound: number }
+export interface SpectralBand { readonly patchMetres: number; readonly minWavelength: number; readonly maxWavelength: number }
+/** The second patch resolves waves down to four grid cells, with no overlapping wavelengths. */
+export const OCEAN_BANDS = [
+  { patchMetres: 32, minWavelength: 4, maxWavelength: 33, share: 0.7 },
+  { patchMetres: 8, minWavelength: 1, maxWavelength: 4, share: 0.3 },
+] as const;
+export const DEFAULT_SPECTRAL_BAND: SpectralBand = { patchMetres: SPECTRAL_PATCH_METRES, minWavelength: 0, maxWavelength: Infinity };
+export function validateOceanWind(wind: OceanWind): OceanWind {
+  if (!Number.isFinite(wind.windSpeed) || wind.windSpeed <= 0 ||
+      !Number.isFinite(wind.heading) || !Number.isFinite(wind.crestBound) ||
+      wind.crestBound < 0 || wind.crestBound > SEA_STATES.rough.crestBound)
+    throw new RangeError('Invalid decorative ocean wind');
+  return { ...wind };
+}
+export function spectralBandContains(band: SpectralBand, wavelength: number): boolean {
+  return wavelength >= band.minWavelength && wavelength < band.maxWavelength;
+}
+/** Reuse the same seeded phases and dispersion during a weather transition.
+ * Convex interpolation preserves Hermitian pairing and the crest bound. */
+export function blendOceanCoefficients(from: Float32Array, to: Float32Array, amount: number): Float32Array {
+  if (from.length !== to.length || !Number.isFinite(amount) || amount < 0 || amount > 1)
+    throw new RangeError('Invalid spectral blend');
+  return Float32Array.from(from, (v, i) => v + (to[i]! - v) * amount);
+}
 const G = 9.81, TAU = 2 * Math.PI;
 const N = SPECTRAL_GRID;
 const signed = (i: number) => i < N / 2 ? i : i - N;
@@ -33,10 +58,14 @@ export function spectrumWeight(kx: number, kz: number, windSpeed: number, headin
  * FFT indexing is unshifted. Omit DC and the two Nyquist axes to avoid ambiguous
  * directional signs. Real output follows from H(k,t)=h0(k)e^-iwt+conj(h0(-k))e^iwt.
  */
-export function createOceanSpectrum(seed: number, state: SeaState): Float32Array {
+export function createOceanSpectrum(seed: number, state: SeaState | OceanWind, band: SpectralBand = DEFAULT_SPECTRAL_BAND): Float32Array {
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('Expected uint32 seed');
-  if (state !== 'calm' && state !== 'rough') throw new RangeError('Unknown sea state');
-  const profile = SEA_STATES[state], modes = new Float32Array(N * N * 4);
+  if (typeof state === 'string' && state !== 'calm' && state !== 'rough') throw new RangeError('Unknown sea state');
+  const profile = validateOceanWind(typeof state === 'string' ? SEA_STATES[state] : state);
+  if (!Number.isFinite(band.patchMetres) || band.patchMetres <= 0 || !Number.isFinite(band.minWavelength) ||
+      band.minWavelength < 0 || !(band.maxWavelength > band.minWavelength))
+    throw new RangeError('Invalid spectral band');
+  const modes = new Float32Array(N * N * 4);
   let random = seed >>> 0;
   const next = () => {
     random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
@@ -45,10 +74,12 @@ export function createOceanSpectrum(seed: number, state: SeaState): Float32Array
   let sum = 0;
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     if ((x === 0 && z === 0) || x === N / 2 || z === N / 2) continue;
-    const kx = signed(x) * TAU / SPECTRAL_PATCH_METRES, kz = signed(z) * TAU / SPECTRAL_PATCH_METRES;
+    const kx = signed(x) * TAU / band.patchMetres, kz = signed(z) * TAU / band.patchMetres;
     const amplitude = Math.sqrt(spectrumWeight(kx, kz, profile.windSpeed, profile.heading) / 2);
     const radius = Math.sqrt(-2 * Math.log(next())), angle = TAU * next();
     const i = 4 * (z * N + x);
+    // Keep consuming the same random sequence across profiles and bands.
+    if (!spectralBandContains(band, TAU / Math.hypot(kx, kz))) continue;
     modes[i] = amplitude * radius * Math.cos(angle);
     modes[i + 1] = amplitude * radius * Math.sin(angle);
     modes[i + 2] = Math.sqrt(G * Math.hypot(kx, kz));
@@ -56,7 +87,7 @@ export function createOceanSpectrum(seed: number, state: SeaState): Float32Array
   }
   // Triangle inequality for the complete two-sided spectrum. Leave a small
   // numerical margin for Float32 coefficients and the GPU transform.
-  const scale = 0.999 * profile.crestBound * N * N / (2 * sum);
+  const scale = sum > 0 ? 0.999 * profile.crestBound * N * N / (2 * sum) : 0;
   for (let i = 0; i < modes.length; i += 4) {
     modes[i] = modes[i]! * scale;
     modes[i + 1] = modes[i + 1]! * scale;

@@ -1,10 +1,10 @@
 # Arctic Engine: architecture and modules
 
-Status, 31 December 2026: the [contracts](../contracts/README.md), the check on layers and `core`, `sim`, `net`, `server` and the first files of `gpu`, `tsl`, `ice`, `land`, `water`, `sky`, `built`, `effects` and `picture` are code. The rest is still in the games. "Comes from" names code that exists on `main` at [`72fa4e0f`](https://github.com/wvsever/IceCrisis/tree/72fa4e0f7b3b9b0f67a2b40d84239fbb7f4657f4).
+Status, 1 January 2027: the shared runtime is used by six games. See the [engine README](../README.md) for current adoption. The historical "Comes from" column describes migration sources at [`72fa4e0f`](https://github.com/wvsever/IceCrisis/tree/72fa4e0f7b3b9b0f67a2b40d84239fbb7f4657f4).
 
 ## What it is
 
-All five games already draw with `WebGPURenderer` and TSL on Three.js 0.188.0. The engine is therefore a matter of moving and merging, not of building something new. The [inventory](../../docs/programme/inventory.md) shows what there is.
+All six games use `WebGPURenderer` and TSL on Three.js 0.188.0. The original migration consolidated existing code; Bear Left Rally adds shared vehicle, road and ground simulation under [decision 0008](../../docs/architecture/decisions/0008-a-rally-game.md). The [inventory](../../docs/programme/inventory.md) describes the historical starting point.
 
 - **Modules, not a framework.** A game calls functions and small classes. It keeps its own frame loop, world and rules.
 - **Source, not a package.** Relative imports, no build step ([decision 0002](../../docs/architecture/decisions/0002-engine-as-source-modules.md)).
@@ -31,7 +31,7 @@ A module may use its own layer and the layers below it. Two exceptions make the 
 | Module | Owner | Contains | Comes from |
 |---|---|---|---|
 | `core/` | AE-08 | Seeded chance, fixed step with a cap on catching up, small vector maths | `games/common/sim/random.ts`; Arctic Leap `simulation/math.ts` |
-| `sim/` | AE-08 | Building blocks for physics: convex floes that drift, crack and split; a walker on moving ground; swept contact; routes | `games/common/sim/`; contact in Arctic Leap `simulation/` |
+| `sim/` | AE-08 | Building blocks for physics: convex floes that drift, crack and split; a walker on moving ground; swept contact; routes; ground height grids, vehicle dynamics, road geometry and pace notes | `games/common/sim/`; contact in Arctic Leap `simulation/` |
 | `net/` | AE-08 | Connection, message envelope, input numbering, prediction and correction | `games/common/net/`, Ice Race `src/net/` |
 | `server/` | AE-08 | WebSocket host with origin check and limits, rooms, lobby, bots, resume | `games/common/server/`, Ice Race `server/` |
 | `gpu/` | AE-02 | Opening WebGPU with features and limits, WebGL 2 as fallback, loss and recovery, compute budget, pipeline preparation, the one file with Three.js internals | Ice Race `renderer.ts`, `prepare.ts`, `order.ts`; Last Ice `renderer.ts`; Arctic Leap `backend-selection.ts`, `native-compute.ts`, `recovery-*.ts` |
@@ -45,10 +45,10 @@ A module may use its own layer and the layers below it. Two exceptions make the 
 | `visibility/` | AE-10 | Levels of detail, culling, spatial index | `arctic-factory/runtime/src/lod.js` (as a new TypeScript version), Arctic Leap `lod.ts`, `brash-cull-index.ts` |
 | `debug/` | AE-10 | Timer for each pass, frame statistics, adaptive resolution, fixed-view capture with a check for flat pictures | Arctic Leap `gpu-timer.ts`, `webgpu-frame-timing.ts`; Ice Race `e2e/speed.mjs`, `scenery.mjs`; `games/common/view/pace.ts`, `e2e/browser.mjs` |
 | `assets/` | AE-09 | Loading a package by ID and hash, levels, sharing and releasing, streaming when a game needs it | `games/common/content.ts`, `view/assets.ts`; Arctic Leap `assets/` |
-| `client/` | GM-04 | Optional: runs a multiplayer game on foot that describes itself as one object. Three games do not use it | `games/common/view/` |
+| `client/` | GM-04 | Optional: runs a multiplayer game on foot that describes itself as one object. Four games do not use it | `games/common/view/` |
 | `audio/`, `input/`, `camera/` | AE-09 | Sound synthesis and mixing; keys, pointer and pad; camera obstruction and smoothing | `games/common/view/sound.ts`; Arctic Leap `audio/`, `camera/obstruction.ts`; Ice Race `pad.ts` |
 
-"Comes from" is a list of candidates. Which one becomes the module is decided by the owner of the module by looking at them in the games, and written in the module's README.
+"Comes from" records historical migration candidates, including removed `games/common/` paths. For implemented files, consumers and remaining limitations, use each current module README and the engine source.
 
 ## Contracts that everyone needs first
 
@@ -89,7 +89,7 @@ Rules, courses and levels, scoring, bots, wire format of the game's state, camer
 
 ## What is built but not in play
 
-Arctic Leap has tested code on `main` that no player sees: strand fur, fur guides on the graphics card, the FFT ocean, ambient occlusion (GTAO), temporal reprojection, spindrift and culling on the graphics card. A count by imports finds 49 such files with about 3,900 lines. It stays, with its tests, in Arctic Leap. It moves only when a game starts to use it. No game has temporal anti-aliasing; that would be new work.
+Arctic Leap has tested code on `main` that no player sees: strand fur, fur guides on the graphics card, the original FFT ocean experiment, ambient occlusion (GTAO), temporal reprojection, spindrift and culling on the graphics card. A count by imports finds 49 such files with about 3,900 lines. This is a historical inventory, not a current reachability analysis. Some capabilities have since moved into the engine, including the [spectral ocean](../water/README.md#spectral-water-prg-05-first-increment). Preserve experiments and their tests; distinguish shared implementations, gameplay integration and qualification. No game has temporal anti-aliasing; that would be new work.
 
 ## Not planned
 

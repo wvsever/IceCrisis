@@ -27,7 +27,7 @@ on:
         options: [targeted, comprehensive, preflight]
         default: targeted
       catalogue_slice:
-        description: Comprehensive only - all, orchestration-qualification, anatomy:profile, animation:scenario, environment:slice, environment:daylight-comparison, engine, engine:camera-batch, or adult-dev-initial (DEV only)
+        description: Comprehensive only - all, orchestration-qualification, anatomy:profile, animation:scenario, environment:slice, environment:daylight-comparison, engine, engine:camera-batch, engine:preview-batch, or adult-dev-initial (DEV only)
         type: string
         required: false
         default: all
@@ -37,7 +37,7 @@ on:
         options: [both, webgpu, webgl2]
         default: both
       build_run:
-        description: Successful exact-head Game QA run ID (blank = auto, off = fresh)
+        description: Successful exact-head Game QA run ID (blank = auto incl. DEV cache, off = fresh)
         type: string
         required: false
       ref_correlation:
@@ -111,6 +111,7 @@ jobs:
       diagnostic: ${{ steps.plan.outputs.diagnostic }}
       catalogue_slice: ${{ steps.plan.outputs.catalogue_slice }}
       artifact_id: ${{ steps.bundle.outputs.artifact-id }}
+      cache_identity: ${{ steps.bind-build.outputs.cache_identity }}
     steps:
       - name: Validate selection before checkout
         shell: bash
@@ -372,6 +373,8 @@ jobs:
               witness = game / "e2e/visual-capture.vpt.ts"
               batch = witness.is_file() and all(marker in witness.read_text() for marker in
                   ("VPT_CAMERA_BATCH", "camera-batch-comparison.json", "diagnosticCameraBatch: true"))
+              preview_batch = witness.is_file() and all(marker in witness.read_text() for marker in
+                  ("VPT_PREVIEW_BATCH", "preview-batch-comparison.json", "diagnosticPreviewBatch:true"))
               registry_path = game / "e2e/visual-capture-environment-registry.json"
               registry = json.loads(registry_path.read_text()) if registry_path.is_file() else None
               if registry is not None:
@@ -388,13 +391,13 @@ jobs:
                       raise ValueError("Incomplete or invalid pinned environmental registry")
                   if not {"landscape-daylight-low", "landscape-daylight-high"} <= set(ids):
                       raise ValueError("Missing controlled daylight profiles")
-              return profiles, extra, side_on, batch, registry
+              return profiles, extra, side_on, batch, registry, preview_batch
 
           known_profiles = {"full", "preview", "slice", "extended", "reference", "geometry",
                             "wireframe", "metrics", "skeleton", "features",
                             "isolated", "isolated-geometry", "isolated-topology",
                             "isolated-detail-geometry", "isolated-features", "isolated-features-geometry"}
-          def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False, side_on=False, camera_batch=False, environment_ids=None):
+          def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False, side_on=False, camera_batch=False, environment_ids=None, preview_batch=False):
               anatomy_profiles = anatomy_profiles if anatomy_profiles is not None else {"full", "preview", "slice"}
               if profile not in ("targeted", "comprehensive", "preflight") or requested not in ("both", "webgpu", "webgl2"):
                   raise ValueError("Unknown capture profile/backend")
@@ -460,6 +463,10 @@ jobs:
                   if not side_on:
                       raise ValueError("Pinned game does not support side-on animation")
                   lanes = [dict(backend=backend, suite="animation", case=selected.split(":", 1)[1]) for backend in backends]
+              elif profile == "comprehensive" and selected == "engine:preview-batch":
+                  if not preview_batch:
+                      raise ValueError("Pinned daylight preview batch witness is unavailable")
+                  lanes = [dict(backend=backend, suite="engine", case="preview-batch") for backend in backends]
               elif profile == "comprehensive" and selected == "engine:camera-batch":
                   if not camera_batch:
                       raise ValueError("Pinned camera-batch witness is unavailable")
@@ -581,13 +588,21 @@ jobs:
               pass
           else:
               raise AssertionError("Unavailable daylight comparison was accepted")
-          profiles, extended, side_on, batch, registry = contracts() if sys.argv[1] == "comprehensive" else (None, False, False, False, None)
+          assert plan("comprehensive", "webgpu", "engine:preview-batch", preview_batch=True) == [
+              dict(backend="webgpu", suite="engine", case="preview-batch")]
+          try:
+              plan("comprehensive", "both", "engine:preview-batch")
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("Unavailable preview-batch witness accepted")
+          profiles, extended, side_on, batch, registry, preview_batch = contracts() if sys.argv[1] == "comprehensive" else (None, False, False, False, None, False)
           ids = [entry["id"] for entry in registry["slices"]] if registry is not None else None
           if ids is not None:
               assert [lane["case"] for lane in plan("comprehensive", "webgl2", "environment", environment_ids=ids)] == ids
               assert len(plan("comprehensive", "both", environment_ids=ids)) == 54
           print(json.dumps({"include": plan(*sys.argv[1:], anatomy_profiles=profiles, extended_environment=extended,
-                                      side_on=side_on, camera_batch=batch, environment_ids=ids)}, separators=(",", ":")))
+                                      side_on=side_on, camera_batch=batch, environment_ids=ids, preview_batch=preview_batch)}, separators=(",", ":")))
           PY
           )"
           printf 'head=%s\nrevision=%s\nstage=%s\nmodel_sha256=%s\nselection_commit=%s\nstage_manifest_sha256=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\ndiagnostic=%s\ncatalogue_slice=%s\n' \
@@ -820,11 +835,65 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: games/arctic-leap/game/package-lock.json
+      - name: Identify exact DEV build cache inputs
+        id: staged-identity
+        if: steps.plan.outputs.proceed == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.plan.outputs.stage == 'DEV' && inputs.build_run == '' && inputs.ref_correlation == ''
+        working-directory: games/arctic-leap/game
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          # Do not publish executable caches from arbitrary historical branches.
+          if ! git merge-base --is-ancestor "$HEAD_SHA" origin/main || ! git merge-base --is-ancestor "$MODEL_SELECTION_COMMIT" origin/main; then
+            echo "Staged cache bypassed: checkout or selection is not on main." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          identity="$(printf '%s\n' "$HEAD_SHA" "$MODEL_STAGE" "$MODEL_REVISION" "$MODEL_SHA256" \
+            "$MODEL_SELECTION_COMMIT" "$STAGE_MANIFEST_SHA256" "$DIAGNOSTIC_BUILD" \
+            "$(node --version)" "$(npm --version)" "$(sha256sum package-lock.json | cut -d' ' -f1)" \
+            "${ImageOS:-unknown}" "${ImageVersion:-unknown}" 'vpt-staged-dev-v1' | sha256sum | cut -d' ' -f1)"
+          echo "digest=$identity" >> "$GITHUB_OUTPUT"
+      - name: Restore exact DEV build cache
+        id: staged-cache
+        if: steps.staged-identity.outputs.digest != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/vpt-staged-cache
+          key: vpt-staged-dev-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.staged-identity.outputs.digest }}
+      - name: Restore inventoried DEV build
+        if: steps.staged-cache.outputs.cache-hit == 'true'
+        env:
+          CACHE_IDENTITY: ${{ steps.staged-identity.outputs.digest }}
+        working-directory: games/arctic-leap/game
+        shell: bash
+        run: |
+          set -euo pipefail
+          start=$SECONDS
+          cache="$RUNNER_TEMP/vpt-staged-cache"
+          test -d "$cache" && test ! -L "$cache"
+          cd "$cache"
+          test -f identity && test ! -L identity
+          test -f source-run && test ! -L source-run
+          test -f build.sha256 && test ! -L build.sha256
+          test "$(cat identity)" = "$CACHE_IDENTITY"
+          [[ "$(cat source-run)" =~ ^[1-9][0-9]*$ ]]
+          test -d dist && test ! -L dist
+          test "$(du -sb dist | cut -f1)" -le 104857600
+          test -z "$(find dist ! -type d ! -type f -print -quit)"
+          find dist -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum > "$RUNNER_TEMP/vpt-cache-actual.sha256"
+          cmp build.sha256 "$RUNNER_TEMP/vpt-cache-actual.sha256"
+          game="$GITHUB_WORKSPACE/games/arctic-leap/game"
+          test ! -e "$game/dist-staged/dev" && test ! -L "$game/dist-staged/dev"
+          mkdir -p "$game/dist-staged"
+          mv dist "$game/dist-staged/dev"
+          printf 'VPT_CACHE_SOURCE_RUN=%s\n' "$(cat source-run)" >> "$GITHUB_ENV"
+          printf 'Staged cache hit: %s; verification/restore: %s s\n' "$CACHE_IDENTITY" "$((SECONDS-start))" >> "$GITHUB_STEP_SUMMARY"
       - name: Build once if no verified build exists
-        if: steps.plan.outputs.proceed == 'true' && steps.source.outputs.run == ''
+        if: steps.plan.outputs.proceed == 'true' && steps.source.outputs.run == '' && steps.staged-cache.outputs.cache-hit != 'true'
         working-directory: games/arctic-leap/game
         run: |
           set -euo pipefail
+          start=$SECONDS
           npm ci --no-audit --no-fund
           if [[ "$MODEL_STAGE" == legacy ]]; then
             if [[ "$DIAGNOSTIC_BUILD" == true ]]; then npm run build -- --mode vpt-camera; else npm run build; fi
@@ -833,7 +902,9 @@ jobs:
             if [[ "$DIAGNOSTIC_BUILD" == true ]]; then export ARCTIC_LEAP_VPT_CAMERA=1; fi
             ARCTIC_LEAP_BEAR_COMMIT="$MODEL_SELECTION_COMMIT" npm run "build:${MODEL_STAGE,,}"
           fi
+          echo "Fresh dependency installation and build: $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
       - name: Bind and inventory exact build bytes
+        id: bind-build
         if: steps.plan.outputs.proceed == 'true'
         env:
           SOURCE_RUN: ${{ steps.source.outputs.run }}
@@ -842,15 +913,23 @@ jobs:
           SOURCE_NAME: ${{ steps.source.outputs.source_name }}
           SOURCE_BYTES: ${{ steps.source.outputs.source_bytes }}
           SOURCE_GATE: ${{ steps.source.outputs.gate_job }}
+          CACHE_IDENTITY: ${{ steps.staged-identity.outputs.digest }}
+          CACHE_HIT: ${{ steps.staged-cache.outputs.cache-hit }}
         shell: bash
         working-directory: games/arctic-leap/game
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           output=dist
+          if [[ "$CACHE_HIT" == true ]]; then
+            test "$MODEL_STAGE" = DEV && test "$SOURCE_KIND" = fresh
+            SOURCE_KIND=verified-staged-cache
+            SOURCE_RUN="$VPT_CACHE_SOURCE_RUN"
+            printf 'cache_identity=%s\n' "$CACHE_IDENTITY" >> "$GITHUB_OUTPUT"
+          fi
           if [[ "$MODEL_STAGE" != legacy ]]; then
             output="dist-staged/${MODEL_STAGE,,}"
-            test "$SOURCE_KIND" = fresh
+            [[ "$SOURCE_KIND" == fresh || "$SOURCE_KIND" == verified-staged-cache ]]
             test "$(sha256sum "$output/build-stage.json" | cut -d' ' -f1)" = "$STAGE_MANIFEST_SHA256"
             test ! -e dist
           fi
@@ -864,15 +943,46 @@ jobs:
           mv "$output" "$RUNNER_TEMP/vpt-build/dist"
           cd "$RUNNER_TEMP/vpt-build"
           find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > build.sha256
-          jq -n --arg head "$HEAD_SHA" --arg revision "$MODEL_REVISION" --arg run "$SOURCE_RUN" --arg artifact "$SOURCE_ARTIFACT" \
+          jq -n --arg cacheIdentity "$([[ "$CACHE_HIT" == true ]] && echo "$CACHE_IDENTITY" || true)" --arg head "$HEAD_SHA" --arg revision "$MODEL_REVISION" --arg run "$SOURCE_RUN" --arg artifact "$SOURCE_ARTIFACT" \
             --argjson diagnostic "$DIAGNOSTIC_BUILD" --arg stage "$MODEL_STAGE" --arg modelSha "$MODEL_SHA256" --arg selection "$MODEL_SELECTION_COMMIT" --arg stageReceipt "$STAGE_MANIFEST_SHA256" \
             --arg producerRun "$GITHUB_RUN_ID" --arg producerAttempt "$GITHUB_RUN_ATTEMPT" \
             --arg sourceKind "$SOURCE_KIND" --arg sourceName "$SOURCE_NAME" --argjson sourceBytes "$SOURCE_BYTES" --arg sourceGate "$SOURCE_GATE" \
             --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
-            '{head:$head,diagnosticCamera:$diagnostic,stage:$stage,revision:$revision,modelSha256:$modelSha,selectionCommit:$selection,stageManifestSha256:$stageReceipt,sourceRun:$run,sourceArtifactId:$artifact,sourceKind:$sourceKind,sourceArtifactName:$sourceName,sourceArtifactBytes:$sourceBytes,sourceGateJob:$sourceGate,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest}' > build-origin.json
+            '{head:$head,diagnosticCamera:$diagnostic,stage:$stage,revision:$revision,modelSha256:$modelSha,selectionCommit:$selection,stageManifestSha256:$stageReceipt,sourceRun:$run,sourceArtifactId:$artifact,sourceKind:$sourceKind,sourceArtifactName:$sourceName,sourceArtifactBytes:$sourceBytes,sourceGateJob:$sourceGate,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest} + (if $cacheIdentity == "" then {} else {cacheIdentity:$cacheIdentity} end)' > build-origin.json
           bytes="$(du -sb dist | cut -f1)"
           echo "Build bytes (uncompressed): $bytes; reused run: $SOURCE_RUN" >> "$GITHUB_STEP_SUMMARY"
           [[ "$bytes" -le 524288000 ]]
+          # Validate every staged runtime asset against the independently
+          # frozen receipt before publishing a cache (and again in capture).
+          if [[ "$MODEL_STAGE" != legacy ]]; then
+            python3 - <<'PY'
+          import hashlib, json, re
+          from pathlib import Path
+          root = Path("dist")
+          receipt = json.loads((root / "build-stage.json").read_text())
+          assets = receipt["assets"]
+          bundler = re.compile(r"index\.html|build-stage\.json|assets/[A-Za-z0-9_.-]+\.(?:js|css)")
+          known = re.compile(r"models/[a-z0-9-]+\.(?:glb|levels)|backdrops/[a-z0-9-]+\.(?:webp|png)")
+          files = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+          actual = {path for path in files if not bundler.fullmatch(path)}
+          if set(assets) != actual or not actual or not all(known.fullmatch(path) for path in actual):
+              raise SystemExit("Packaged runtime inventory differs from stage manifest")
+          for path, digest in assets.items():
+              if hashlib.sha256((root / path).read_bytes()).hexdigest() != digest:
+                  raise SystemExit("Stage asset digest mismatch: " + path)
+          PY
+          fi
+          if [[ -n "$CACHE_IDENTITY" && "$CACHE_HIT" != true && "$SOURCE_KIND" == fresh && "$bytes" -le 104857600 ]]; then
+            cache="$RUNNER_TEMP/vpt-staged-cache"
+            mkdir "$cache"
+            cp -a dist build.sha256 "$cache/"
+            printf '%s\n' "$CACHE_IDENTITY" > "$cache/identity"
+            printf '%s\n' "$GITHUB_RUN_ID" > "$cache/source-run"
+            (cd "$cache" && find dist -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum) > "$RUNNER_TEMP/vpt-cache-copy.sha256"
+            cmp "$cache/build.sha256" "$RUNNER_TEMP/vpt-cache-copy.sha256"
+            echo "save=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/upload-artifact@v4
         if: steps.plan.outputs.proceed == 'true'
         id: bundle
@@ -882,6 +992,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 1
+      - name: Save bounded verified DEV build
+        if: steps.bind-build.outputs.save == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/vpt-staged-cache
+          key: vpt-staged-dev-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.staged-identity.outputs.digest }}
   capture:
     name: Build transfer / capture (${{ matrix.backend }} / ${{ matrix.suite }} / ${{ matrix.case }})
     needs: plan
@@ -897,6 +1014,7 @@ jobs:
     env:
       HEAD_SHA: ${{ needs.plan.outputs.head }}
       VPT_MODEL_STAGE: ${{ needs.plan.outputs.stage }}
+      VPT_BUILD_CACHE_IDENTITY: ${{ needs.plan.outputs.cache_identity }}
       VPT_MODEL_REVISION: ${{ needs.plan.outputs.revision }}
       VPT_MODEL_SHA256: ${{ needs.plan.outputs.model_sha256 }}
       VPT_MODEL_SELECTION_COMMIT: ${{ needs.plan.outputs.selection_commit }}
@@ -965,8 +1083,8 @@ jobs:
             digest="$(sha256sum build.sha256 | cut -d' ' -f1)" || return 1
             jq -e --arg head "$expected_head" --arg rev "$expected_rev" \
               --argjson diagnostic "$VPT_DIAGNOSTIC_BUILD" --arg stage "$VPT_MODEL_STAGE" --arg sha "$VPT_MODEL_SHA256" --arg selection "$VPT_MODEL_SELECTION_COMMIT" --arg receipt "$VPT_STAGE_MANIFEST_SHA256" \
-              --arg digest "$digest" --arg run "$GITHUB_RUN_ID" \
-              '.head == $head and .revision == $rev and .diagnosticCamera == $diagnostic and ($diagnostic == false or .sourceKind == "fresh") and .stage == $stage and .modelSha256 == $sha and .selectionCommit == $selection and .stageManifestSha256 == $receipt and ($stage == "legacy" or .sourceKind == "fresh") and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and ((.sourceKind == "fresh" and .sourceRun == "" and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or ((.sourceKind == "verified-final" or .sourceKind == "verified-primary") and (.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$")) and (.sourceGateJob | test("^[1-9][0-9]*$")) and (.sourceArtifactName | type == "string" and length > 0) and (.sourceArtifactBytes | type == "number" and . > 0 and . <= 524288000)))' \
+              --arg digest "$digest" --arg run "$GITHUB_RUN_ID" --arg cache "$VPT_BUILD_CACHE_IDENTITY" \
+              '.head == $head and .revision == $rev and .diagnosticCamera == $diagnostic and ($diagnostic == false or .sourceKind == "fresh" or .sourceKind == "verified-staged-cache") and .stage == $stage and .modelSha256 == $sha and .selectionCommit == $selection and .stageManifestSha256 == $receipt and ($stage == "legacy" or .sourceKind == "fresh" or ($stage == "DEV" and .sourceKind == "verified-staged-cache")) and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and (($cache == "" and .sourceKind == "fresh" and .sourceRun == "" and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or (.sourceKind == "verified-staged-cache" and $stage == "DEV" and (.cacheIdentity == $cache and ($cache | test("^[0-9a-f]{64}$"))) and (.sourceRun | test("^[1-9][0-9]*$")) and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or (($cache == "" and (.sourceKind == "verified-final" or .sourceKind == "verified-primary")) and (.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$")) and (.sourceGateJob | test("^[1-9][0-9]*$")) and (.sourceArtifactName | type == "string" and length > 0) and (.sourceArtifactBytes | type == "number" and . > 0 and . <= 524288000)))' \
               build-origin.json >/dev/null || return 1
             find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > actual.sha256 || return 1
             cmp -s build.sha256 actual.sha256 || return 1
@@ -1091,6 +1209,11 @@ jobs:
             engine)
               case "$VPT_CASE" in
                 witness) ;;
+                preview-batch)
+                  [[ "$VPT_DIAGNOSTIC_BUILD" == true ]]
+                  export VPT_PREVIEW_BATCH=1
+                  expected=preview-batch-comparison.json
+                  ;;
                 camera-batch)
                   [[ "$VPT_DIAGNOSTIC_BUILD" == true ]]
                   export VPT_CAMERA_BATCH=1 VPT_CAMERA_BATCH_SURFACE=geometry
@@ -1507,7 +1630,58 @@ jobs:
           require(receipts, "No successful capture receipts")
           unsupported = []
           if suite == "engine":
-              if case == "camera-batch":
+              if case == "preview-batch":
+                  import math
+                  _, comparison = single("preview-batch-comparison.json")
+                  views = {"preview-0": "left", "preview-1": "face", "preview-2": "left"}
+                  sessions = {p.parent.name: (load(p), ids) for p, ids in receipts.items()}
+                  require(len(receipts) == 4 and set(sessions) == {"reused", *("fresh-" + x for x in views)},
+                          "Incomplete ordinary preview comparison")
+                  require(comparison.get("schema") == 1 and comparison.get("freshContexts") == 3
+                          and comparison.get("reusedContexts") == 1
+                          and all(type(comparison.get(k)) in (int, float) and math.isfinite(comparison[k])
+                                  and comparison[k] >= 0 for k in ("freshMs", "reusedMs")), "Wrong preview comparison ledger")
+                  reused, ids = sessions["reused"]
+                  require(ids == set(views), "Missing reused preview originals")
+                  rows = comparison.get("matches", [])
+                  require(len(rows) == 3 and {m["id"] for m in rows} == set(views), "Missing preview comparison rows")
+                  ledger = reused.get("previewBatch", {})
+                  require(ledger.get("schema") == 1 and ledger.get("contexts") == 1
+                          and ledger.get("cameraRedraws") == 2, "Wrong reused preview redraw count")
+                  for name, (receipt, case_ids) in sessions.items():
+                      settings = receipt["settings"]
+                      require(settings.get("seed") == 20261227 and settings.get("quality") == "low"
+                              and settings.get("light") == "daylight" and settings.get("camera") == "steady"
+                              and settings.get("viewport") == {"width": 1920, "height": 1080} and settings.get("dpr") == 1
+                              and not any(k in settings for k in ("diagnosticLight", "diagnosticSurface", "diagnosticEnvironment",
+                                                                  "diagnosticPose", "diagnosticCameraBatch", "diagnosticCameraSequence"))
+                              and (settings.get("diagnosticPreviewBatch") is True if name == "reused" else
+                                   "diagnosticPreviewBatch" not in settings and "previewBatch" not in receipt)
+                              and settings.get("diagnosticView") == ("left" if name == "reused" else views[name.removeprefix("fresh-")]),
+                              "Changed ordinary daylight preview configuration")
+                      if name != "reused":
+                          require(case_ids == {name.removeprefix("fresh-")}, "Wrong fresh preview original")
+                      require(all(c["tick"] == 0 and c["hud"] is False
+                                  and c["frame"]["camera"]["diagnostic"]["view"] == views[c["id"]]
+                                  for c in receipt["captures"]), "Wrong daylight preview frame")
+                  for row in rows:
+                      cid = row["id"]
+                      actual = next(c for c in reused["captures"] if c["id"] == cid)
+                      fresh, _ = sessions["fresh-" + cid]
+                      other = fresh["captures"][0]
+                      require(all(row.get(k) is True for k in ("samePixels", "sameState", "sameCamera", "sameModel", "sameAnimation"))
+                              and row["reusedSha256"] == actual["sha256"] == other["sha256"] == row["freshSha256"]
+                              and actual["stateSha256"] == other["stateSha256"]
+                              and actual["frame"]["camera"] == other["frame"]["camera"]
+                              and actual["frame"]["animation"] == other["frame"]["animation"]
+                              and dict(actual["frame"]["bearProvenance"], readiness=None) == dict(other["frame"]["bearProvenance"], readiness=None)
+                              and reused["assets"]["digest"] == fresh["assets"]["digest"]
+                              and reused["courseSha256"] == fresh["courseSha256"] and reused["tapeSha256"] == fresh["tapeSha256"],
+                              "Ordinary fresh/reused preview evidence differs")
+                  require(reused["captures"][0]["sha256"] == reused["captures"][2]["sha256"], "Return-to-left changed original")
+                  with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                      summary.write(f"Daylight preview: 1 reused / 3 fresh contexts; {comparison['reusedMs']:.0f} / {comparison['freshMs']:.0f} ms observed.\\n")
+              elif case == "camera-batch":
                   _, comparison = single("camera-batch-comparison.json")
                   views = {"batch-0": "front", "batch-1": "left", "batch-2": "rear"}
                   expected = set(views)
@@ -1805,6 +1979,6 @@ jobs:
     permissions:
       actions: write # start remote-factory-requests.yml, which reads the results from GitHub itself
     steps:
-      - run: gh workflow run remote-factory-requests.yml --repo "$GITHUB_REPOSITORY" --ref main
+      - run: gh workflow run remote-factory-requests.yml --repo "$GITHUB_REPOSITORY" --ref main -f wake_run_id="$GITHUB_RUN_ID"
         env:
           GH_TOKEN: ${{ github.token }}

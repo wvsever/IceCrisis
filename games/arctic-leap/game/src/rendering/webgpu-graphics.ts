@@ -35,6 +35,9 @@ export class WebGPUGraphics implements SceneRenderer {
   }
 
   get canvas() { return this.nodes.domElement; }
+  /** Allocation-free lifecycle checks for the render loop. Diagnostics are for reporting. */
+  get lifecyclePhase(): GraphicsPhase { return this.phase; }
+  get activeBackend(): GraphicsBackend { return this.backend; }
   get diagnostics(): GraphicsDiagnostics {
     const info = this.native?.adapter.info;
     return { backend: this.backend, phase: this.phase, rendererIdentity: {
@@ -80,7 +83,7 @@ export class WebGPUGraphics implements SceneRenderer {
       const session = new WebGPUGraphics(renderer, ownedDevice, { instance, adapter });
       // Observe an already-resolved device loss before handing ownership over.
       await Promise.resolve();
-      if (session.diagnostics.phase !== 'ready') return { status: 'device-lost' };
+      if (session.lifecyclePhase !== 'ready') return { status: 'device-lost' };
       if (signal.aborted) return { status: 'timed-out' };
       transferred = true;
       return { status: 'ready', session };

@@ -14,7 +14,7 @@ What makes an animal look alive on top of the clips of its model, and the shape 
 | `shake.ts` | A wet animal shakes the water out of its coat, once, when it stands still. Holds `ears.ts` and `breathing.ts` |
 | `body.ts` | The drawn body as rounded limbs, for things that must go round it |
 | `skeletons.ts` | One skeleton for all surfaces of an animal |
-| `coat.ts` | `Coat`: layers of hair whose number follows from the size of the bear on the screen, with water and snow in it. Within `SIMULATED.reach` metres the watched bears, `SIMULATED.most` at once, wear the locks of `simulated-fur.ts` instead. The game waits for `coatReady` before the first coat, calls `comb` before each picture and sets `FUR.on` on WebGPU. Used by every game but Last Ice, whose painted coat showed finer hair in its own light (GM-03). All bears of a model share one set of materials |
+| `coat.ts` | `Coat`: layers of hair whose number follows from the size of the bear on the screen, with water and snow in it. Within `SIMULATED.reach` metres the watched bears, `SIMULATED.most` at once, wear the locks of `simulated-fur.ts` instead. The game waits for `coatReady` before the first coat, calls `comb` before each picture and sets `FUR.on` on WebGPU. Used by Arctic Leap, Ice Race and the two games on foot. Last Ice retains its painted coat (GM-03); Bear Left Rally has no animal coat. All bears of a model share one set of materials |
 | `simulated-fur.ts` | Thousands of locks that swing in one compute pass, only on WebGPU. Ice Race uses it. Room for eight bears of 41 bones |
 | `fur-base.ts` | Simpler skins for the layers of hair, which keep the lie and height of the hair |
 | `fur.ts` | `Fur`: layers of hair over the skin, with loose locks, in one shading. Fewer layers from afar |
@@ -54,7 +54,7 @@ The same bear in the same light, drawn at 2, 8 and 25 m, dry and wet, with WebGP
 | Layers of `fur.ts`, from Arctic Leap | Much like `coat.ts` | Much like `coat.ts`, with more triangles |
 | Strands of Arctic Leap ([#897](https://github.com/wvsever/IceCrisis/issues/897)) | Not drawn here. In their own test 2,048 unlit strands changed 57 of 307,200 pixels | - |
 
-The strands are not worth repairing: the simulated locks do the same with 51,200 lit locks, and players see them already. All five games wear `Coat` or its locks now, except Last Ice. `fur.ts` goes when the review views of the bear in Arctic Leap can show `Coat`.
+The strands are not worth repairing: the simulated locks do the same with 51,200 lit locks, and players see them already. Arctic Leap, Ice Race and the two games on foot use `Coat` or its locks. Last Ice retains its own coat; Bear Left Rally has no animal coat. `fur.ts` goes when the review views of the bear in Arctic Leap can show `Coat`.
 
 Speed on a real graphics card is not measured yet, also not with eight bears.
 
@@ -76,3 +76,23 @@ near-lock to shell/card boundary. Compare matching camera, model, light and
 weather, inspect original PNGs, and report hardware timing separately. This
 increment does not establish visual improvement, full self-shadowing, seamless
 LOD or production acceptance without those observations.
+
+### PRG-09.02: cosmetic body contact (DEV)
+
+The active GPU locks constrain the quadratic centreline against the existing animated
+`BearBody` capsule proxies in root-local metres, after the pose is prepared. A
+supporting plane bounds the complete control hull by scaling the lock's loft; the
+root, spring history and gameplay state are unchanged. Capsules containing or within
+2 mm (at model scale) of a root are deliberately ignored, because these proxies
+include the coat and do not describe the exact skin. The constraint does not solve
+ribbon width, self-collision, mesh collision or a multi-segment PBD guide. Set
+`FUR.contact = false` for a matched diagnostic comparison. Models without the
+recognized torso joint keep the existing behavior; WebGL 2 is unchanged.
+
+The pass reuses the existing GPU submission and uploads at most 17 pairs of vec4
+capsule records per animal (4,352 logical uniform bytes for eight slots, excluding
+renderer internals); no per-lock CPU allocation, new storage buffer or readback.
+The cost of 17 capsule tests per active lock and the actual visual effect must be
+measured on a real GPU, with dry/wet run, swim and climb poses. CPU tests cover
+clearance, embedded roots, sphere end caps and the control hull. PRG-08 owns the
+authored groom; wet-clump cohesion is a separate follow-up.

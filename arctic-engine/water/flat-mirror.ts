@@ -1,11 +1,11 @@
 /** What stands on and above the water, seen in it: the scene itself, drawn from below the water into a smaller picture before each frame. For what is near; far things can do with coarse-mirror.ts. */
 import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, RenderTarget, Vector2, type Object3D, type Scene } from 'three';
-import { float, min, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl';
+import { texture, uniform, vec2, vec4 } from 'three/tsl';
 import { aside } from '../gpu/three-internals.ts';
 import type { Node, WebGPURenderer } from 'three/webgpu';
 import type { Releasable } from '../contracts/memory.ts';
 import { clipBelow, intoMirror } from './mirror-camera.ts';
-import type { Reflections } from './reflections.ts';
+import { reflectionProjection, type Reflections } from './reflections.ts';
 
 type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
 /** Metres above the water from which things are drawn, so that no waterline shows. */
@@ -29,13 +29,8 @@ export class FlatMirror implements Reflections, Releasable {
   constructor({ shrink = 2, height = 0, light = (shown) => shown }: FlatMirrorOptions = {}) { if (!Number.isFinite(shrink) || shrink < 1 || !Number.isFinite(height)) throw new Error('Invalid flat mirror options'); this.shrink = shrink; this.height = height; this.light = light; this.picture.texture.name = 'Reflection'; this.picture.texture.anisotropy = 8; }
 
   at(place: Vec3, smear: Vec2) {
-    const seen = this.look.mul(vec4(place, 1)).toVar(), at = seen.xy.div(seen.w.max(0.05)).mul(vec2(0.5, -0.5)).add(0.5);
-    // A distorted ray may leave the captured frustum. Fade over its sampling footprint
-    // instead of stretching the last texel into a streak. RGB remains premultiplied.
-    const confidence = this.ready.mul(seen.w.greaterThan(0.05).select(float(1), float(0)))
-      .mul(smoothstep(0, smear.x.abs().max(0.002), min(at.x, at.x.oneMinus())))
-      .mul(smoothstep(0, smear.y.abs().max(0.002), min(at.y, at.y.oneMinus()))).toVar();
-    const light = this.light((texture(this.picture.texture, at.clamp(0, 1)).grad(vec2(smear.x, 0), vec2(0, smear.y)) as unknown as Node<'vec4'>).rgb);
+    const { uv, confidence } = reflectionProjection(this.look.mul(vec4(place, 1)), smear, this.ready);
+    const light = this.light((texture(this.picture.texture, uv).grad(vec2(smear.x, 0), vec2(0, smear.y)) as unknown as Node<'vec4'>).rgb);
     return vec4(light.mul(confidence), confidence);
   }
   render(renderer: WebGPURenderer, scene: Scene, eye: PerspectiveCamera, { hidden, lamps }: FlatMirrorView) {
