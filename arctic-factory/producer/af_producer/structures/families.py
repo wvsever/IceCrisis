@@ -34,14 +34,15 @@ class Family:
     snow: float = 1.0
     material: str = MATERIAL
     rests: bool = False             # lies on the surface instead of reaching into the ground
+    dry: bool = False               # on the water, but its top stays dry: see Part
 
 
-def family(title, uses, *, kind="land", snow=1.0, material=MATERIAL, rests=False, **allowed):
+def family(title, uses, *, kind="land", snow=1.0, material=MATERIAL, rests=False, dry=False, **allowed):
     def register(make):
         defaults = {n: p.default for n, p in list(inspect.signature(make).parameters.items())[1:]}
         if defaults.keys() != allowed.keys() or make.__name__ in FAMILIES or not set(uses) <= set(USES):
             raise TypeError(f"family {make.__name__}: options {sorted(defaults)} and {sorted(allowed)}, or a name or use, do not fit")
-        FAMILIES[make.__name__] = f = Family(make.__name__, title, tuple(uses), make, {n: (allowed[n], defaults[n]) for n in allowed}, kind, snow, material, rests)
+        FAMILIES[make.__name__] = f = Family(make.__name__, title, tuple(uses), make, {n: (allowed[n], defaults[n]) for n in allowed}, kind, snow, material, rests, dry)
         for n, value in defaults.items():
             check(f, n, value)
         return make

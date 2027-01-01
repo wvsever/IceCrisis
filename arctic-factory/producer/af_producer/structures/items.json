@@ -134,5 +134,13 @@
     "beacon": {"family": "beacon", "title": "Beacon", "each": {"colour": ["red", "green", "yellow"]}},
     "floodlight": {"family": "floodlight", "title": "Floodlight"},
     "landing_pad": {"family": "landing_pad", "title": "Landing pad"}
+  },
+  "AF-SEAICE-002": {
+    "floe_edge_2m": {"family": "floe_edge", "title": "Broken floe edge, two metres", "length": 2.0, "variants": 2},
+    "floe_edge_4m": {"family": "floe_edge", "title": "Broken floe edge, four metres", "length": 4.0, "variants": 3},
+    "floe_edge_corner": {"family": "floe_edge", "title": "Broken floe edge, corner", "length": 2.0, "each": {"turn": [30, 60, 90]}},
+    "pressure_ridge": {"family": "pressure_ridge", "title": "Pressure ridge, five metres", "length": 5.0, "variants": 3},
+    "pressure_ridge_corner": {"family": "pressure_ridge", "title": "Pressure ridge, corner", "length": 3.0, "each": {"turn": [45, 90]}},
+    "pressure_ridge_high": {"family": "pressure_ridge", "title": "High pressure ridge", "length": 9.0, "height": 2.6, "variants": 2}
   }
 }

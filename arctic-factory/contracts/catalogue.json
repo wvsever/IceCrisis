@@ -154,7 +154,7 @@
       "category": "AF-06",
       "target": "Ridge and edge kits for any convex floe outline",
       "dependency": "Snow/ice materials",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-COAST-002",
