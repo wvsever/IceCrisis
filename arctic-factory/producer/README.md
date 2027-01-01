@@ -48,6 +48,25 @@ Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file
 - **Floe placement:** rotate by yaw about +Y, scale uniformly, then translate to (x, 0, z). No floe enters the 85 m either side of the centreline.
 - **Reproducibility:** repeated runs give identical bytes with the same NumPy build on the same machine. NumPy 2.5.3 and Blender's 1.26.4 do not match each other, so pin the interpreter that makes a revision.
 
+## Path-traced pictures of a whole scene
+
+```
+blender -b --factory-startup -P af_producer/blender_scene.py -- --package PACKAGE --out DIR [--quality preview|inspection|full]
+    [--cases camera:profile,...] [--cameras a,b] [--profiles a,b] [--size 1280x720] [--samples N] [--threads N] [--seed N] [--clay] [--save-blend FILE]
+```
+
+Cycles on the CPU draws the same package as [the viewer](../runtime/README.md), with the same cameras, sun, exposure and AgX, always at the finest level of detail. It checks every file against its descriptor and needs no graphics card or network. `renders.json` holds the settings, seconds per picture, peak memory and hashes.
+
+| Module | Role |
+| --- | --- |
+| `blender_scene.py` | Package to Blender scene, quality profiles, pictures and report |
+| `blender_scene_materials.py` | The contract's materials, water, sky and haze as Cycles nodes |
+| `scene_light.py` | A lighting profile in numbers; repeats the recipes of `runtime/src/lighting.js`, which a test compares |
+
+- **Differences from the viewer:** the clear and golden skies are Blender's model of scattering in air, scaled to the same light on level ground, so colours near a low sun differ. Occlusion maps are not used, because the light itself is traced. Weathering of structures is simpler: no runs, rust or tide marks, and no rooms behind windows.
+- **Not in it:** caustics, snow sparkle, and light scattered inside a volume. Haze is a tint by distance.
+- **Measured** on 4 CPUs with other work running: the fjord loads in 6 s and takes 60 to 105 s a picture at 640x360 and 24 samples; the office 25 to 33 s. The `full` profile has not been timed.
+
 ## Structures
 
 ```
