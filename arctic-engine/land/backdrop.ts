@@ -1,0 +1,33 @@
+/**
+ * Far land that is worked out once. Mountains a kilometre away look the same from everywhere on a yard, so their dear material is drawn a single time, all around
+ * from one place, into a cube. After that much simpler shapes wear that picture, laid over them from the same place. So when the camera moves they still
+ * shift against each other as real mountains do, and each point costs one reading of a texture. Haze and falling snow are not in it: those stay alive.
+ */
+import { CubeCamera, DirectionalLight, LinearFilter, LinearMipmapLinearFilter, Mesh, Scene, UnsignedByteType, type Group, type HemisphereLight, type Vector3 } from 'three';
+import { CubeRenderTarget, MeshBasicNodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
+import { cubeTexture, output, positionWorld, vec3, vec4 } from 'three/tsl';
+import { aside } from '../gpu/three-internals.ts';
+
+type Vec3 = Node<'vec3'>;
+export interface FarLand { /** What is drawn into the cube. */ fine: Group; /** The same places in few triangles, which will be seen. */ coarse: Group }
+/** Light without an upper end in 8 bits: even steps for the eye up to white snow, and coarser ones beyond. */
+const packed = (light: Vec3) => light.max(0).div(light.max(0).add(1)).sqrt(), unpacked = (c: Vec3) => { const q = c.mul(c).toVar(); return q.div(q.oneMinus().max(0.02)); };
+
+export class Backdrop {
+  readonly root: Group; private readonly target: CubeRenderTarget; private readonly material = new MeshBasicNodeMaterial({ name: 'Far land' });
+  /** `eye`: the middle of where players look from. `like`: the scene whose light falls on the land; it has to be set by now. `size`: points along each side of the cube. */
+  constructor(renderer: WebGPURenderer, { fine, coarse }: FarLand, eye: Vector3, like: Scene, sun: DirectionalLight, fill: HemisphereLight, size = 2048) {
+    const scene = new Scene(), light = new DirectionalLight(sun.color, sun.intensity); light.position.copy(sun.position).sub(sun.target.position); light.layers.mask = sun.layers.mask;
+    this.target = new CubeRenderTarget(size, { type: UnsignedByteType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter }); this.target.texture.name = 'Far land';
+    scene.environment = like.environment; scene.environmentNode = like.environmentNode; scene.environmentIntensity = like.environmentIntensity; scene.fogNode = vec4(packed(output.rgb as unknown as Vec3), 1) as unknown as typeof scene.fogNode;
+    // The simple shapes stick out a little here and there. Behind everything lies the same land a bit larger, so that they never show a hole.
+    const behind = coarse.clone(true); behind.scale.setScalar(1.02); behind.position.copy(eye).multiplyScalar(-0.02);
+    scene.add(light, light.target, fill.clone(), fine, behind); scene.traverse((o) => { o.frustumCulled = true; });
+    const camera = new CubeCamera(1, 16_000, this.target); camera.position.copy(eye); scene.add(camera); scene.updateMatrixWorld(true);
+    const back = aside(renderer); try { camera.update(renderer as never, scene); } finally { back(); }
+    const kept = new Set<unknown>(); coarse.traverse((o) => { if (o instanceof Mesh) kept.add(o.geometry); }); fine.traverse((o) => { if (o instanceof Mesh && !kept.has(o.geometry)) o.geometry.dispose(); }); scene.clear();
+    this.material.colorNode = unpacked(cubeTexture(this.target.texture, positionWorld.sub(vec3(eye))).rgb as unknown as Vec3) as unknown as Node<'vec3'>;
+    coarse.traverse((o) => { if (o instanceof Mesh) { o.material = this.material; o.castShadow = o.receiveShadow = false; } }); this.root = coarse;
+  }
+  dispose() { this.root.removeFromParent(); this.target.dispose(); this.material.dispose(); }
+}

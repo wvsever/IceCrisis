@@ -65,7 +65,7 @@ const opened = async (page, url) => { const from = Date.now(); await page.goto(u
 try {
   for (const light of (o.light ?? 'golden,night').split(',')) {
     const browser = await launch(chromium, { gpu: o.gpu, backend: 'webgpu', headless: !o.windowed }), r = (all[light] = { size: `${width}x${height}` });
-    const open = async (query) => { const page = await browser.newPage({ viewport: { width, height } }); await witness(page); listen(page, (p) => problems.push(`${light}: ${p}`)); await page.addInitScript(clock); const took = await opened(page, `${site.url}/?${query}&light=${light}`); const real = await seen(page); if (o.gpu || query.includes('backend')) demand(real, { backend: 'webgpu', gpu: !!o.gpu }); r.card = real.card; return [page, took, real.backend]; };
+    const open = async (query) => { const page = await browser.newPage({ viewport: { width, height } }); await witness(page); listen(page, (p) => problems.push(`${light}: ${p}`)); await page.addInitScript(clock); const took = await opened(page, `${site.url}/?${query}${o.gpu || !query.includes('debug') ? '' : '&far=256'}&light=${light}`); const real = await seen(page); if (o.gpu || query.includes('backend')) demand(real, { backend: 'webgpu', gpu: !!o.gpu }); r.card = real.card; return [page, took, real.backend]; };
     try {
       const [page, took] = await open('debug&seed=1&backend=webgpu'); r.opened = took; r.land = await page.evaluate(() => rage.land);
       if (seconds) {

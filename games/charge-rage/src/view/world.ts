@@ -7,6 +7,7 @@ import { around, setWeather, sight } from '../../../../arctic-engine/client/weat
 import { FINE } from '../../../../arctic-engine/contracts/layers.ts';
 import { Powder } from '../../../../arctic-engine/effects/powder.ts';
 import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
+import { Backdrop } from '../../../../arctic-engine/land/backdrop.ts';
 import { seeFar, type Landscape, type OpenLandscape } from '../../../../arctic-engine/land/landscape.ts';
 import { mountains } from '../../../../arctic-engine/land/mountain.ts';
 import { SnowGround } from '../../../../arctic-engine/land/snow-ground.ts';
@@ -35,7 +36,7 @@ export const LIGHTS = { day: [DAY, 0], golden: [GOLDEN, 0.15], dusk: [DUSK, 1], 
 export type LightName = keyof typeof LIGHTS;
 /** Where a build keeps the landscape of the Arctic Factory, seen from the page. */ const CONTENT = 'content/package/';
 /** Half the width of the land that has shadows. */ const NEAR = 46;
-export interface Look { truck: Model; bear: Model }
+export interface Look { truck: Model; bear: Model; /** Points along each side of the picture of the far land; for checks without a graphics card. */ far?: number | undefined }
 /** So far from the middle of any way that no machine has left its ridges. */ const PLAIN = 60;
 /** The yard as the engine draws snowy ground: bare where the wind has swept, soft beyond the paving. */
 const landOf = (yard: Yard, wide: boolean): SnowLand => ({ ground: yard.ground, ice: () => 0, lane: 16, pass: 3.5, wind: WIND, sea: wide ? 13_000 : 2600, farPoint: 0.1875, lay: (x, z) => ({ side: PLAIN, beyond: yard.beyond(x, z), tx: 0, tz: 1 }) });
@@ -44,12 +45,12 @@ export class World {
   readonly scene = new Scene(); readonly truck: TruckView; readonly bear: Driver; readonly cook: Cook; chargers!: Chargers; landscape: Landscape['receipt'] | null = null; ground!: SnowGround;
   private readonly renderer: WebGPURenderer; private readonly yard: Yard; private readonly light: LightState; private readonly lamps: number;
   private readonly sun = new DirectionalLight(); private readonly fill = new HemisphereLight(0xc8e0f2, 0x8fa4b4); private readonly shadow = new StableSunShadow(this.sun, null);
-  private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0; private went: readonly [number, number] = [0, 0]; private cheer = false;
+  private powder!: Powder; private opened: Landscape | null = null; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0; private went: readonly [number, number] = [0, 0]; private cheer = false;
 
   private constructor(renderer: WebGPURenderer, yard: Yard, light: LightName, look: Look) { this.renderer = renderer; this.yard = yard; const [l, lamps] = LIGHTS[light]; this.light = facing(l, SIDE); this.lamps = lamps; this.truck = new TruckView(look.truck); this.bear = new Driver(look.bear); this.cook = new Cook(look.bear); this.truck.body.add(this.bear.root); this.scene.add(this.cook.root); }
-  static async open(renderer: WebGPURenderer, yard: Yard, camera: PerspectiveCamera, light: LightName, look: Look, openLand: OpenLandscape | null, note: (text: string) => void) { const w = new World(renderer, yard, light, look); await w.build(camera, openLand, note); return w; }
+  static async open(renderer: WebGPURenderer, yard: Yard, camera: PerspectiveCamera, light: LightName, look: Look, openLand: OpenLandscape | null, note: (text: string) => void) { const w = new World(renderer, yard, light, look); await w.build(camera, look, openLand, note); return w; }
 
-  private async build(camera: PerspectiveCamera, openLand: OpenLandscape | null, note: (text: string) => void) {
+  private async build(camera: PerspectiveCamera, look: Look, openLand: OpenLandscape | null, note: (text: string) => void) {
     const { scene, sun, renderer, yard, light } = this, night = light.night.much > 0, webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
     useLight(light); scene.fogNode = finished(); sight.land = true; camera.layers.enable(FINE);
     this.sky = skyMaterial(renderer, { shown: shownOf, ...(night ? { night, aurora: { ...AURORA, from: new Vector3(0.3, 0, 1).normalize() } } : {}) }); this.dome = new Mesh(new SphereGeometry(900, 48, 32), this.sky.material); this.dome.scale.setScalar(16); this.dome.frustumCulled = false; this.dome.renderOrder = 9; scene.add(this.dome);
@@ -62,7 +63,9 @@ export class World {
     if (openLand) {
       note('Loading the office and the fjord…'); const eyes = [[0, 5, 0], [-22, 5, -14], [22, 5, -14], [-22, 5, 12], [20, 5, 12], [0, 5, 12]] as const;
       // The bay before the yard is frozen, so loose floes have no place; icebergs are frozen in farther out.
-      opened = await openLand(new URL(CONTENT, document.baseURI).href, { at: SITE, eyes, scale: webgpu ? 1 : 2, keep: (kind, x, z, r) => kind === 'iceberg' && Math.hypot(x, z) - r > 190, pieces: [...PIECES.chargers, PIECES.leaning, PIECES.down], shadows: 110 }); this.landscape = opened.receipt; scene.add(opened.root);
+      opened = await openLand(new URL(CONTENT, document.baseURI).href, { at: SITE, eyes, scale: webgpu ? 1 : 2, keep: (kind, x, z, r) => kind === 'iceberg' && Math.hypot(x, z) - r > 190, pieces: [...PIECES.chargers, PIECES.leaning, PIECES.down], shadows: 110, far: true, follow: 1.8, simple: (node) => !/\/(office|parking|charger)/.test(node) }); this.landscape = opened.receipt; this.opened = opened; scene.add(opened.root);
+      // The fjord is painted once, from the middle of the yard, in the light of this time of day.
+      note('Painting the mountains…'); await breathe(); this.weather(); this.shadow.follow(new Vector3(), light.sun, 130); if (opened.far) scene.add(new Backdrop(renderer, opened.far, new Vector3(0, LEVEL + 4, -2), scene, sun, this.fill, look.far ?? (webgpu ? 2048 : 1024)).root);
     } else { const all = new Group(); all.add(mountains({ sun: light.sun })); all.scale.setScalar(3.4); scene.add(all, stand(yard)); }
     this.chargers = new Chargers(yard, opened); scene.add(this.chargers.root);
     if (this.lamps > 0.5) for (const [x, z] of LAMPS) { const l = new SpotLight(0xffd9a0, 420, 42, 1.05, 0.8, 1.5); l.position.set(x, LEVEL + LAMP_HIGH, z); l.target.position.set(x * 0.55, LEVEL, z * 0.55); scene.add(l, l.target); }
@@ -98,5 +101,5 @@ export class World {
   }
   /** How much the lamps are needed. */ get dark() { return this.lamps; }
   /** `shown` false: the snow goes on, without a picture. */
-  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (shown) drawScene(renderer, this.scene, camera); }
+  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera); drawScene(renderer, this.scene, camera); }
 }
