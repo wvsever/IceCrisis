@@ -269,7 +269,7 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS, *, split_terrain_t
         files = _emit(out, TERRAIN, "terrain", levels, split_tiles=split_terrain_tiles); clock("terrain.write")
         w = channel_widths(t); zs = np.arange(1000, -11001, -100.0)
         widths = w[:, 2] - w[:, 1]
-        info = {**base, "assetId": TERRAIN, "files": files, "geometryLayout": "tile-lod" if split_terrain_tiles else "bundled-lod", "snowMap": _emit_snow(out, t), "bounds": _bounds(levels),
+        info = {**base, "assetId": TERRAIN, "files": files, "snowMap": _emit_snow(out, t), "bounds": _bounds(levels),
                 "extent": {"x": [X0, X1], "z": [Z0, Z1]}, "workingGridMetres": t.d,
                 "tileGrid": {"columns": TILES, "rows": TILES, "tileMetres": SIZE / TILES, "origin": [X0, Z0],
                              "naming": "tile_<ix>_<iz>, ix towards +X, iz towards +Z"},
@@ -281,6 +281,8 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS, *, split_terrain_t
                                "channelSamples": [[float(a), float(b), float(c)] for a, b, c in w[::4]]},
                 "maskChannels": {"R": "coarse snow cover for tools; the runtime uses snowMap", "G": "ambient occlusion", "B": "wetness/shore", "A": "relative light path in ice: 0 bare rock and debris, about 0.4 the weathered ice cap"},
                 "openBoundaries": "Outer edges of the 12 km square are open; no skirts are needed between tiles."}
+        if split_terrain_tiles:
+            info["geometryLayout"] = "tile-lod"
         _write_json(os.path.join(out, TERRAIN, "terrain.json"), info); result[TERRAIN] = info
         del g, levels, n; clock("terrain.metadata")
 
