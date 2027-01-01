@@ -7,6 +7,7 @@ The car park level is Y = 0. Plants are in landmark_green.py.
 import numpy as np
 from .houses_snow import FLOWN, SNOW, cut, drifts, noise, pillow, smooth
 from .kit import Part
+from .shapes import _spline, block
 from .landmark_green import beech, hedge, spruce, spruce_small
 
 BRICK, WHITE, FRAME = (.235, .24, .255), (.90, .905, .90), (.74, .75, .745)      # painted brick, cladding, window frames
@@ -432,14 +433,37 @@ def snow_bank(k):
     """Six metres of what the plough has pushed aside: a broken ridge with blocks in it."""
     d = k.detail; m = ((44, 17), (13, 6), (6, 4))[d]; X, Z = np.meshgrid(np.linspace(-3.25, 3.25, m[0]), np.linspace(1.5, -1.5, m[1]))
     a, b, c = noise(k, "a", X / 1.5 + 50, Z / .9 + 50), noise(k, "b", X / .45 + 50, Z / .4 + 50), noise(k, "c", X / .17 + 50, Z / .17 + 50); q = np.clip(1 - (Z / (1.15 + .3 * a)) ** 2, -1.2, 1)
-    h = (.55 + .55 * a) * np.sign(q) * np.abs(q) ** .8 + (.30 * (b - .5) + .11 * (c - .5)) * np.clip(q + .4, 0, 1) - .05
+    h = (.55 + .55 * a) * np.sign(q) * np.abs(q) ** .8 + (.42 * (b - .5) + .20 * (c - .5)) * np.clip(q + .4, 0, 1) - .05
     h = np.where(h > 0, h * smooth(3.25, 2.5 - .5 * a, np.abs(X)), h) - .25 * smooth(3.0, 3.25, np.abs(X))      # its ends run out
     h[[0, -1]] = np.minimum(h[[0, -1]], -.95)                            # both sides go on down, for uneven ground
     k.grid(np.stack([X, np.maximum(h, -1.1), Z], -1), SNOW, FLOWN, .15, crease=50)
-    for i in range((34, 7, 0)[d]):
-        x, z, s = k.rand((i, "x"), -3, 3), k.rand((i, "z"), -1.2, 1.2), k.rand((i, "s"), .09, .30); j = (np.abs(Z[:, 0] - z).argmin(), np.abs(X[0] - x).argmin())
-        with k.at((x, max(0, h[j]) + s * .10, z), k.rand((i, "y"), 0, 360), k.rand((i, "p"), -35, 35), k.rand((i, "r"), -35, 35)):
-            k.box((0, 0, 0), (s * k.rand((i, "a"), .8, 1.5), s * k.rand((i, "b"), .4, .9), s), SNOW, FLOWN, .2)
+    for i in range((46, 9, 0)[d]):                                 # clods that rolled off the blade: a few big ones, many small
+        x, z, s = k.rand((i, "x"), -3, 3), k.rand((i, "z"), -1.45, 1.45), .05 + .30 * k.rand((i, "s")) ** 2.6; j = (np.abs(Z[:, 0] - z).argmin(), np.abs(X[0] - x).argmin())
+        block(k, (x, max(0, h[j]) + s * .16, z), (s * k.rand((i, "a"), .9, 1.7), s * k.rand((i, "b"), .6, 1.0), s * 1.1), f"clod{i}", 7, 30, .07, SNOW, FLOWN, .2, (4 if s > .16 else 3, 2, 2), yaw=k.rand((i, "y"), 0, 360))
+
+
+PAVED = (-31.0, -25.0, 31.0, 19.0)                           # the yard as x0, z0, x1, z1; its drive runs from the gate at +X between z = -9.5 and -1.5
+WHEELS = (((36, -4.3), (20, -4.2), (4, -4.9), (-12, -4.4), (-25, -6.2), (-28, -12), (-25, -18)), ((36, -6.8), (24, -6.7), (17, -7.4), (13.6, -10.5), (13.5, -15)),
+          ((36, -5.2), (8, -5.9), (-1, -4.6), (-7, -1.6), (-7.5, 3.6)), ((-25, 15), (-16, 13.5), (-4, 14.6), (10, 13), (20, 6), (24, -2), (36, -5.0)))
+
+
+def _blown(k, X, Z):
+    """What lies on the paving, in metres; below zero where the wind has swept it or wheels have run, and the lower the barer."""
+    x0, z0, x1, z1 = PAVED; rim = np.minimum(np.minimum(X - x0, x1 - X), np.minimum(Z - z0, z1 - Z))
+    lie = .50 * noise(k, "w", X / 6.5 + 50, Z / 3.1 + 50) + .27 * noise(k, "w2", X / 1.9 + 50, Z / 1.0 + 50) + .14 * noise(k, "w3", X / .55 + 50, Z / .42 + 50) + .38 * smooth(3.2, 0, rim) - .47
+    for path in WHEELS:
+        q = np.array(path, float); t = np.linspace(0, len(q) - 1, 90); c = np.stack([_spline(np.arange(len(q)), q[:, a], t / (len(q) - 1)) for a in (0, 1)], 1)
+        a, b = c[:-1], c[1:] - c[:-1]; near = np.full(X.shape, np.inf)
+        for u, v in zip(a, b):
+            f = np.clip(((X - u[0]) * v[0] + (Z - u[1]) * v[1]) / (v @ v), 0, 1); near = np.minimum(near, np.hypot(X - u[0] - v[0] * f, Z - u[1] - v[1] * f))
+        lie = lie - .30 * np.exp(-((near - .78) / .20) ** 2) - .05 * smooth(1.5, 1.0, near) + .07 * np.exp(-((near - 1.25) / .18) ** 2)
+    return np.clip(lie, -1, .16)
+
+
+def _laid(k, x, z, y, surface, tint):
+    """Level ground over the lines `x` and `z`, under a film of snow that thins out towards the bare places: its edge is drawn by the shader, not cut."""
+    X, Z = np.meshgrid(x, z[::-1]); R, C = X.shape; i = (np.arange(R - 1)[:, None] * C + np.arange(C - 1)).ravel(); p = np.stack([X, 0 * X + y, Z], -1).reshape(-1, 3)
+    k.add(p, np.concatenate([np.stack([i, i + 1, i + C + 1], 1), np.stack([i, i + C + 1, i + C], 1)]), np.broadcast_to((0, 1.0, 0), p.shape), p[:, [0, 2]], surface, tint, .35, snow=smooth(-.24, .015, _blown(k, X, Z)).reshape(-1))
 
 
 def parking(k):
@@ -447,31 +471,25 @@ def parking(k):
 
     It is scenery of its own: a game may lay its own snow on it. The gate is at +X, the office stands beyond +Z.
     """
-    d = k.detail; x1, z0, z1, pale, grey = 31.0, -25.0, 19.0, (1.75, 1.74, 1.68), (1.0, 1.01, 1.03)
-    with k.using(snow=0):
-        flat = lambda a, b, c, e, y, tint, kind="concrete": k.panel((a, y, e), (c, y, e), (a, y, b), kind, tint, .35)
-        flat(-x1, z0, x1, z1, 0, pale); flat(-x1, -9.5, x1, -1.5, .006, grey)                       # the drive from the gate runs along it
-        if d < 2:
-            for x in range(-27, 28, (3, 9)[d]):
-                for a, b in ((-15.2, -10), (-1, 4.2)):
-                    if abs(x) > 2:
-                        flat(x - .05, a, x + .05, b, .012, (.80, .80, .78), "moulded")                  # bays, half worn away
-        if d == 0:
-            for x in range(-30, 31, 2):
-                flat(x - .008, z0, x + .008, -9.5, .004, grey); flat(x - .008, -1.5, x + .008, z1, .004, grey)
-            for z in (*range(-24, -9, 2), *range(0, 19, 2)):
-                flat(-x1, z - .008, x1, z + .008, .004, grey)
+    d = k.detail; (x0, z0, x1, z1), step = PAVED, (.42, 1.9, 6.0)[d]
+    line = lambda a, b, size=step: np.linspace(a, b, max(1, int(round((b - a) / size))) + 1)
+    for a, b, tint in ((z0, -9.5, 1.0), (-9.5, -1.5, .84), (-1.5, z1, 1.0)):                    # the drive from the gate is darker
+        _laid(k, line(x0, x1), line(a, b), 0, "asphalt", (tint, tint, tint))
+    if d < 2:
+        for x in range(-27, 28, (3, 9)[d]):
+            for a, b in ((-15.2, -10), (-1, 4.2)):
+                if abs(x) > 2:
+                    _laid(k, np.array([x - .05, x + .05]), line(a, b, step / 2), .006, "moulded", (.80, .80, .78))                 # bays, half worn away
     for c, s in (((0, -.62, z0 - .08), (2 * x1 + .3, 1.5, .16)), ((-7.5, -.62, z1 + .08), (47.3, 1.5, .16)), ((25.7, -.62, z1 + .08), (11.0, 1.5, .16)), ((-x1 - .08, -.62, -3), (.16, 1.5, 44)), ((x1 + .08, -.62, -17), (.16, 1.5, 16)), ((x1 + .08, -.62, 9), (.16, 1.5, 20))):
         k.box(c, s, "concrete", (.58, .58, .57), .3)                                               # kerbs
     step = (1.1, 3.2, 9.0)[d]; X, Z = np.meshgrid(np.linspace(-95, 95, int(190 / step) + 1), np.linspace(105, -75, int(180 / step) + 1))
     out = np.maximum(np.maximum(-x1 - X, X - x1), np.maximum(z0 - Z, Z - z1)); rim = np.minimum(np.minimum(X + 95, 95 - X), np.minimum(105 - Z, Z + 75))
-    h = -.35 + .40 * smooth(0, 6, out) * (.3 + noise(k, "plain", X / 9 + 50, Z / 9 + 50)) * (rim > step) - 3.4 * (rim < step * .6)
+    h = -.08 + .17 * smooth(0, 6, out) * (.3 + noise(k, "plain", X / 9 + 50, Z / 9 + 50)) * (rim > step) - 3.4 * (rim < step * .6)
     pit = dug(X, Z - 30)                                          # the office stands 30 m from the middle
     cut(k, np.stack([X, h, Z], -1), np.stack([X, h - .05, Z], -1), np.minimum(out + .2, pit - .05))
-    if d < 2:                                                     # what the wind has laid on the paving
-        step = (.34, .95)[d]; X, Z = np.meshgrid(np.linspace(-x1, x1, int(2 * x1 / step) + 1), np.linspace(z1, z0, int((z1 - z0) / step) + 1))
-        rim = np.minimum(np.minimum(X + x1, x1 - X), np.minimum(Z - z0, z1 - Z)); lie = .55 * noise(k, "w", X / 5.5 + 50, Z / 2.6 + 50) + .45 * noise(k, "w2", X / 1.1 + 50, Z / .8 + 50) + .35 * smooth(3, 0, rim) - .50
-        lie = np.clip(lie, -1, .12) * .22; cut(k, np.stack([X, lie + .014, Z], -1), np.stack([X, 0 * X + .002, Z], -1), lie)
+    if d < 2:                                                     # where the wind has laid more than a film; it rises out of the film, so that no edge shows
+        step = (.34, .95)[d]; X, Z = np.meshgrid(line(x0, x1, step), line(z0, z1, step)[::-1]); lie = _blown(k, X, Z) - .03
+        top = .008 + .55 * np.maximum(lie, 0) ** 1.5 / .36; cut(k, np.stack([X, top, Z], -1), np.stack([X, top - .009, Z], -1), lie, round_=0)
 
 
 PARTS = (

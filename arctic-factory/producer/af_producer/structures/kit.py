@@ -105,8 +105,8 @@ class Kit:
                 setattr(self, n, v)
 
     # ---- raw geometry ----------------------------------------------------------------------------------------------
-    def add(self, p, tri, n, uv, surface, tint=(1, 1, 1), wear=.2):
-        """Triangles counter-clockwise seen from outside. `uv` in metres."""
+    def add(self, p, tri, n, uv, surface, tint=(1, 1, 1), wear=.2, snow=None):
+        """Triangles counter-clockwise seen from outside. `uv` in metres. `snow`: the snow that lies on each point, instead of `self.snow`."""
         p, n = np.asarray(p, np.float64), np.asarray(n, np.float64)
         tri = np.asarray(tri, np.int64).reshape(-1, 3)
         a = self.m[:3, :3]
@@ -125,7 +125,7 @@ class Kit:
         if surface == "snow":
             uv = _even(q[used], uv, tri.reshape(-1, 3))
         self.chunks.append((q[used], unit(n[used]), uv / TILE[surface],
-                            t, np.full(len(used), INDEX[surface]), np.full(len(used), self.snow), tri.reshape(-1, 3)))
+                            t, np.full(len(used), INDEX[surface]), np.full(len(used), self.snow) if snow is None else np.asarray(snow, np.float64)[used], tri.reshape(-1, 3)))
 
     def panel(self, a, b, d, surface, tint=(1, 1, 1), wear=.2, holes=(), along=None, cell=None):
         """Rectangle or parallelogram from corner `a`, along a->b and a->d; the outside sees a, b, then up to d.
