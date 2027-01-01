@@ -57,6 +57,8 @@ const back = (s: Vec2, WIND: Wind) => vec2(s.x.mul(WIND.x).sub(s.y.mul(WIND.z)),
 export const CLODS = [[0.34, 0.23], [0.13, 0.71]] as const;
 /** How much of a wall is here, by the metres beyond the bank. */
 export const wallAt = (beyond: Float) => smoothstep(-0.7, 1.3, beyond).mul(smoothstep(2.5, 9, beyond).mul(0.93).oneMinus()) as unknown as Float;
+/** What shows through the rim of snow that ends on paving: dark, dry asphalt. */
+const PAVING = vec3(0.075, 0.074, 0.076);
 export const onLay = (p: Vec2, { area, cell }: SnowLand['ground']) => p.sub(vec2(area.x, area.z)).div(cell).add(0.5) as unknown as Vec2;
 /** How high a track makes the ground, from what the picture holds. Where something drove over an edge that was thrown up, that edge is gone. */
 export const risen = (t: Vec4) => t.y.mul(smoothstep(0.03, 0.22, t.x).oneMinus()).sub(t.x).mul(DEEPEST) as unknown as Float;
@@ -80,10 +82,11 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
 
     // ---- Where it ends ----
     // The wind leaves no clean edge: patches first, then crumbs as small as a finger, thinner and greyer the farther out they lie.
-    const cover = float(1).toVar();
+    // `held`: how much of the point of the picture it covers. Samples do not smooth what is discarded, so the rim is mixed with the colour of paving here.
+    const cover = float(1).toVar(), held = float(1).toVar();
     if (thick) {
       const grit = texture(map, w.mul(vec2(7, 11))).toVar(), rest = thick.add(0.014).add(ripples.z.sub(0.5).mul(0.05)).add(crumbs.z.sub(0.5).mul(0.05)).add(fine.z.sub(0.5).mul(0.05)).add(grit.z.sub(0.5).mul(0.07)).toVar();
-      Discard(rest.lessThan(0)); cover.assign(smoothstep(0, 0.02, rest));
+      held.assign(rest.div(max(abs(dFdx(rest)).add(abs(dFdy(rest))), 1e-5)).add(0.5).clamp(0, 1)); Discard(held.lessThan(0.3)); cover.assign(smoothstep(0, 0.02, rest));
     }
 
     // ---- What lies where ----
@@ -176,6 +179,7 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground }: Snow
       spark.mulAssign(snow.mul(soft.mul(0.75).add(thrown).add(0.25)).mul(dim).mul(smoothstep(70, 25, away)).mul(2.4));
     });
 
+    if (thick) { colour.assign(mix(PAVING, colour, held)); tilt.mulAssign(held); spark.mulAssign(held); snow.mulAssign(held); glow.mulAssign(held); }
     ROUGH.assign(rough); SPARK.assign(spark); SNOWY.assign(snow); GLOW.assign(glow);
     NORMAL.assign(normalize(cameraViewMatrix.mul(vec4(normalize(N.sub(vec3(tilt.x, 0, tilt.y))), 0)).xyz));
     return vec4(colour, 1);

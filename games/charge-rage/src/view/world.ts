@@ -17,7 +17,7 @@ import type { SnowLand } from '../../../../arctic-engine/land/snow-land.ts';
 import { snowfieldOf } from '../../../../arctic-engine/land/snow-wind.ts';
 import { StableSunShadow } from '../../../../arctic-engine/light/stable-sun-shadow.ts';
 import { shownOf } from '../../../../arctic-engine/picture/film.ts';
-import { drawScene } from '../../../../arctic-engine/picture/picture.ts';
+import { drawScene, pictureOf } from '../../../../arctic-engine/picture/picture.ts';
 import { aheadOf, PICKUP, speedOf, type Car } from '../../../../arctic-engine/sim/car.ts';
 import type { Blow } from '../../../../arctic-engine/sim/solid.ts';
 import { SkyAround } from '../../../../arctic-engine/sky/around.ts';
@@ -75,7 +75,7 @@ export class World {
     this.chargers = new Chargers(yard, opened); this.extras = new Extras(yard, this.lamps, !!opened); scene.add(this.chargers.root, this.extras.root); opened?.glow?.(0.0015 + this.lamps * 0.007);
     // The flakes shine in the light of the lamps over the yard and in front of the truck.
     if (this.lamps > 0.5) { for (const [x, z] of LAMPS) this.beams.push({ at: new Vector3(x, LEVEL + LAMP_HIGH, z), way: new Vector3(-x * 0.45, -LAMP_HIGH, -z * 0.45).normalize(), power: 46, from: 0.45, to: 0.85 }); for (let n = 0; n < 2; n++) this.beams.push({ at: new Vector3(), way: new Vector3(0, 0, 1), power: 60, from: 0.86, to: 0.98, colour: [1, 0.93, 0.8] }); }
-    this.snow = new FallingSnow(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never }), { haze: hazeAt as never, lamps: this.beams }); scene.add(this.snow.root);
+    this.snow = new FallingSnow(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never }), { haze: hazeAt as never, lamps: this.beams, reveals: pictureOf(renderer)?.over ? (ahead) => pictureOf(renderer)!.reveals(ahead) : null }); scene.add(this.snow.root);
     if (this.lamps > 0.5) for (const [x, z] of LAMPS) { const l = new SpotLight(0xffd9a0, 190, 42, 1.05, 0.8, 1.5); l.position.set(x, LEVEL + LAMP_HIGH, z); l.target.position.set(x * 0.55, LEVEL, z * 0.55); scene.add(l, l.target); }
     const glow = new PointLight(0xff7a30, 2.6, 5, 1.6); glow.position.set(EGG[0], EGG[1] + 1.25, EGG[2] + 0.2); scene.add(glow);
     this.weather();
@@ -112,5 +112,5 @@ export class World {
   }
   /** How much the lamps are needed. */ get dark() { return this.lamps; }
   /** `shown` false: the snow goes on, without a picture. */
-  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera); drawScene(renderer, this.scene, camera); }
+  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera); drawScene(renderer, this.scene, camera, null, { over: [this.snow.root] }); }
 }

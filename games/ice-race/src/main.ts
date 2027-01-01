@@ -299,7 +299,7 @@ function frame(stamp: number) {
   try {
     world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds, { tick: race ? race.tick - 1 + part : 0, boats: race?.boats ?? [], ...(race && watched >= 0 ? { own: watched } : {}) });
     if (!stage.open) return;
-    const { renderer } = graphics; fleet.gather([...views.values()].flatMap((v) => (v instanceof BoatView ? [v.hull] : [])), camera); inOne(renderer, () => { comb(renderer, camera, now, seconds); world.draw(renderer, camera); }); frames++;
+    const { renderer } = graphics; fleet.gather([...views.values()].flatMap((v) => (v instanceof BoatView ? [v.hull] : [])), camera); inOne(renderer, () => { comb(renderer, camera, now, seconds); world.draw(renderer, camera, [spray.root]); }); frames++;
   } catch (e) { console.error(e); return lost('The race could not be drawn.', true); }
   if (stage.shoal && !stage.drawn) { stage.drawn = drawn = true; ready(); }
 }
@@ -380,7 +380,7 @@ if (captureMode) {
       focus.copy(camera.position).lerp(new Vector3(...target), 0.5);
       const { renderer, canvas, backend, reason, gpu } = graphics, { world } = stage;
       world.update(time, camera.position, focus, canvas.height, seaOf(course, time * RATE), [], 0, { tick: time * RATE, boats: [] });
-      renderer.info.reset(); inOne(renderer, () => world.draw(renderer, camera)); frames++;
+      renderer.info.reset(); inOne(renderer, () => world.draw(renderer, camera, [spray.root])); frames++;
       // The picture has to be read in the same task, before the browser clears it.
       const png = canvas.toDataURL('image/png'), { drawCalls: draws, triangles } = renderer.info.render;
       return { png, width: canvas.width, height: canvas.height, backend, requested, reason, gpu, draws, triangles, land: world.land, mirror: MIRROR.on && world.mirror ? { ...world.mirror.cost } : null };

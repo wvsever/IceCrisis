@@ -31,15 +31,19 @@ def _visibility(t):
     return refine(blur(seen.astype(F), 2, 1), t.n)
 
 
-def _terrain_weight(t, ice_x):
+def _terrain_weight(t, points):
     """Threshold multiplier: 1 on walls beside the channel, larger where unseen."""
     c = np.arange(t.n + 1) * t.d
     x, z = (c + X0)[None], (c + Z0)[:, None]
     ax = np.abs(x - centreline(z)).astype(F)
-    w = 1 + 3.2 * smoothstep(900, 3600, ax) + .8 * smoothstep(-5000, -9500, z)
+    w = 1 + 4.2 * smoothstep(900, 3000, ax) + .8 * smoothstep(-5000, -9500, z)
     w = w * (1 + 3 * (1 - smoothstep(.02, .5, _visibility(t))))
-    w = w * (1 + .8 * smoothstep(260, 750, t.h))              # detail goes where a boat or a bear gets close
-    w = w * np.where(np.abs(t.h) < 45, .8, 1)
+    w = w * (1 + 1.4 * smoothstep(260, 750, t.h))              # detail goes where a boat or a bear gets close
+    close = .4 * smoothstep(1100, 800, ax) * smoothstep(330, 200, t.h)            # the lower walls, 50 to 300 m from a boat
+    for sx, sz in [a[::2] for a in landings(points)] + list(sh.COAST):   # refined by add_shore; what stands there fits that ground
+        r = np.hypot(x - sx, z - sz).astype(F)
+        close, w = close * smoothstep(sh.REACH, sh.REACH + 120, r), np.where((np.abs(t.h) < 45) & (r < sh.REACH + 60), np.minimum(w, F(.8)), w)
+    w = w * (1 - close)
     w = np.where(t.h < -10, 9, w)
     under = (z < TERMINUS_Z - 150) & (t.h < gl.surface_height(TERMINUS_Z - z) - 60)
     return np.where(under & (ax < 1500), 14, w).astype(F)
@@ -88,11 +92,16 @@ def anchors(t):
     return res
 
 
-def terrain_lod(t, profile):
+def landings(points):
+    """The places where people land and build; the outer coast, ``shore.COAST``, gets the same detail."""
+    return [a["position"] for a in points if a["id"].startswith("shore-landing")][:3]
+
+
+def terrain_lod(t, profile, points):
     p = t.positions()
     g = GridLod(p, profile.n // TILES)
     # Snow needs no vertices of its own: it comes from the snow map at every level.
-    return g.build(profile.lod_errors, _terrain_weight(t, None), t.masks[..., 1:3].astype(F) * np.array([1.5, 2.5], F) / 255)
+    return g.build(profile.lod_errors, _terrain_weight(t, points), t.masks[..., 1:3].astype(F) * np.array([1.5, 2.5], F) / 255)
 
 
 def _emit_snow(out, t):
@@ -112,7 +121,7 @@ def _emit_snow(out, t):
 def add_shore(t, levels, points, profile, seed, workers=1):
     """Refine the foreshore around the first landings, scatter boulders and measure the levels again."""
     edge, near, far = profile.shore
-    shore = sh.Shore([a["position"] for a in points if a["id"].startswith("shore-landing")][:3], edge, seed)
+    shore = sh.Shore(landings(points), edge, seed, sh.COAST)
     changed = sh.refine_levels(levels, shore)
     blocks = sh.boulders(t, shore, (near, far), seed)
     before = {m.name: len(m.positions) for m in levels[0]}
@@ -130,14 +139,16 @@ def add_shore(t, levels, points, profile, seed, workers=1):
         c.extras["geometricErrorMetres"] = round(e if whole else max(e, c.extras["geometricErrorMetres"]), 4)
     for k, level in enumerate(levels):                        # worn rock at the landings and boulders stay round
         for m in level:
-            creases(m, before[m.name] if k == 0 else len(m.positions), shore.distance(m.positions) < sh.REACH + 25, (40, 50, 60)[k])
+            p = m.positions; away = smoothstep(900, 1600, np.abs(p[:, 0] - centreline(p[:, 2]).astype(F)))
+            creases(m, before[m.name] if k == 0 else len(p), shore.distance(p) < sh.REACH + 25, (40, 50, 60)[k] + 25 * away)
     return {"targetEdgeMetres": edge, "reachMetres": sh.REACH, "refinedParts": sorted(p.split("/")[1] for p in changed),
             "boulders": kept, "note": "heightAt and the anchors describe the ground without boulders or this relief, which moves it by up to about 3 m."}
 
 
 def make(out, t, prof, seed, base, clock, workers=1, split=False):
     """Write the asset into ``out`` and return its metadata."""
-    g = terrain_lod(t, prof); n = g.normals(); clock("terrain.lod_select")
+    points = anchors(t)
+    g = terrain_lod(t, prof, points); n = g.normals(); clock("terrain.lod_select")
     W = t.n + 1
 
     def uv(v):
@@ -145,7 +156,6 @@ def make(out, t, prof, seed, base, clock, workers=1, split=False):
     levels = [grid_level(g, k, TERRAIN, lambda ix, iz: f"tile_{ix:02d}_{iz:02d}", "af-rock", t.masks, uv, n,
                          g.tile_errors(k)) for k in range(LEVELS)]
     clock("terrain.lod_mesh_and_error")
-    points = anchors(t)
     blocks = add_shore(t, levels, points, prof, seed, workers); clock("terrain.shore")
     files = _emit(out, TERRAIN, "terrain", levels, split_tiles=split); clock("terrain.write")
     w = channel_widths(t); zs = np.arange(1000, -11001, -100.0)

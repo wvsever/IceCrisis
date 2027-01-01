@@ -1,0 +1,115 @@
+# Bear Left Rally — Norwegian Grand Stage: photographic reference atlas
+
+Status: DEV design proposal, 2027-01-01. No stage implementation or visual acceptance is claimed.
+
+## Intent
+
+Build a continuous 32 km fictional composite rally stage from recognisable **real Norwegian landmarks**, rather than generic scenery. Existing Norwegian courses are invented (see [game README](../README.md)); preserve their IDs and saved ghosts. Add a new stage when implemented. Do not market the composite as a real continuous road: its reference sites are geographically separated. Preserve local landmark geometry wherever practical; only the connecting geography is invented. Distances, elevation, transition placement and season below are design targets, not surveyed measurements.
+
+## Reference sequence
+
+| Sector | Chainage | Primary real-world reference | Recognition anchor | Driving character |
+|---|---:|---|---|---|
+| 01 | 0–3 km | Hamnøy / Reine, Lofoten | Rorbuer, rocky islets, Storvalen bridge and jagged peaks | Narrow village asphalt |
+| 02 | 3–7 km | Atlanterhavsveien | Storseisundet bridge's distinctive curved crest and low skerries | Fast exposed asphalt |
+| 03 | 7–12 km | Bergsbotn, Senja | Road contouring steep fjord shores, distant mountain silhouettes | Sweeping technical asphalt |
+| 04 | 12–17 km | Trollstigen, Rv63 | Eleven switchbacks, Stigfossen, stone bridge, valley geometry | Slow uphill technical asphalt |
+| 05 | 17–22 km | Gamle Strynefjellsvegen, Fv258 | Narrow historical gravel road, stone bollards, lakes and rock walls | Loose gravel |
+| 06 | 22–27 km | Sognefjellet, Fv55; Aurlandsfjellet | Ploughed snow walls and exposed alpine skyline | Snow/ice and wet asphalt |
+| 07 | 27–32 km | Ørnevegen/Ørnesvingen, Geiranger | Descending hairpins, Geirangerfjord, distant Seven Sisters | Technical downhill asphalt |
+
+One coherent late-spring/early-summer setting: coastal thaw, green valley, residual high-altitude snow; winter variant separately, not artificial instant biome changes. Target high point approximately 1,430 m; derive feasible slopes and length from route engineering rather than forcing the number. Use additional transitions where needed; revise chainage if authentic geometry demands it.
+
+## Photographic register
+
+Every link below is an actual source page containing a photograph or official gallery, not an AI-generated image. Wikimedia file pages provide original-resolution downloads and individual author/licence metadata. References were located by web research on 2027-01-01; the listed features are modelling targets, not claims that all features are visible in every photo. Exact image bytes have not been downloaded, hash-pinned or visually compared in-game.
+
+### 01 — Hamnøy / Reine
+
+- BLR-NO-P01 [Hamnøya of Reine, June 2022](https://commons.wikimedia.org/wiki/File:Hamn%C3%B8ya_of_Reine_in_Moskenes,_Nordland,_Norway,_2022_June.jpg) — settlement, mountain backdrop and shoreline; CC BY-SA 4.0. Camera location on file page: 67.946918, 13.137083.
+- BLR-NO-P02 [Storvalen bridge](https://commons.wikimedia.org/wiki/File:Storvalen.jpg) — approach, bridge proportions, rocky shore; photographer Jiang Jiang, see file licence.
+- BLR-NO-G01 [Official Reinehalsen gallery](https://www.nasjonaleturistveger.no/en/routes/lofoten/reinehalsen/) — relationship of Reine, Reinebringen and Reinefjord.
+
+Reproduce red timber rorbuer with believable foundation heights and roofs, pier layout, island proportions, peak outlines and the bridge approach. Reconstruct from multiple angles; do not paste a photo as a backdrop.
+
+### 02 — Atlantic Ocean Road
+
+- BLR-NO-P03 [Storseisundet bridge, eastward view](https://commons.wikimedia.org/wiki/File:Storseisundet_bridge.jpg) — public domain dedication by Iwoelbern; bridge deck silhouette, crest, pillars, curvature.
+- BLR-NO-P04 [Atlantic Ocean Road, Storseisundet overview](https://commons.wikimedia.org/wiki/File:Atlantic_Ocean_Road.jpg) — photographer CHG; verify exact licence on file page.
+- BLR-NO-G02 [Norwegian Scenic Routes galleries](https://www.nasjonaleturistveger.no/en/routes/) — Atlantic Road route imagery and mapping.
+
+Preserve bridge span arrangement, approach embankments, water openings, guardrails and crest profile. Crosswinds and wave spray may vary independently of landmark geometry. Road and bridge collision must match visuals.
+
+### 03 — Senja
+
+- BLR-NO-P05 [Fv862 at Bergsbotn, September 2015](https://commons.wikimedia.org/wiki/File:Fv862_road_at_Bergsbotn,_Senja,_Troms,_Norway,_2015_September.jpg) — fjord road alignment and steep mountain relationship.
+- BLR-NO-P06 [Bergsbotn from Moltebærhagen](https://commons.wikimedia.org/wiki/File:Bergsbotn_seen_from_Molteb%C3%A6rhagen_at_Norwegian_County_Road_862.jpg) — coastline and village context.
+- BLR-NO-P07 [Bergsbotn from lookout point](https://commons.wikimedia.org/wiki/File:Bergsbotn_seen_from_lookout_point_at_Molteb%C3%A6rhagen_by_Norwegian_County_Road_862.jpg) — alternate viewpoint.
+
+Preserve recognisable fjord shape, relative mountain skyline, road cuttings, shoreline and village position. Add retaining walls and guardrails based on road-level references; do not infer unobserved dimensions from one photograph.
+
+### 04 — Trollstigen
+
+- BLR-NO-P08 [Trollstigen eleven hairpin bends](https://commons.wikimedia.org/wiki/File:%22Eine_beeindruckende_Passstra%C3%9Fe%22_10.jpg) — CC BY-SA 4.0, complete switchback pattern.
+- BLR-NO-P09 [Trollstigen road](https://commons.wikimedia.org/wiki/File:Trollstigen_road.jpg) — road geometry and valley context.
+- BLR-NO-P10 [Stigfossen waterfall and bridge](https://commons.wikimedia.org/wiki/File:Trollstigen_Stigfossen.JPG) — water crossing, stonework and waterfall.
+- BLR-NO-P11 [Stigfossbrua](https://commons.wikimedia.org/wiki/File:Trollstigen%3B_Wasserfall_%26_Br%C3%BCcke_Norwegen.JPG) — Hesse1309; CC BY-SA 3.0 option; secondary bridge view.
+- BLR-NO-G03 [Official Trollstigen gallery](https://www.nasjonaleturistveger.no/en/routes/geiranger--trollstigen/trollstigen/) — authoritative landscape and infrastructure reference.
+
+The eleven-hairpin plan, Stigfossen watercourse and bridge are non-negotiable identity features. Extract road centreline and elevations from geodata, match rock faces and skyline to photos, and generate physically plausible waterfall spray. Preserve the existing short fictional Trollstigen course rather than overwriting it.
+
+### 05 — Gamle Strynefjellsvegen
+
+- BLR-NO-P12 [Historic road photograph](https://commons.wikimedia.org/wiki/File:P1000162Gamle_Strynefjellsvegen.JPG) — G.Lanting; verify licence on source.
+- BLR-NO-P13 [Hellstuguvatnet and Raudeggi landscape](https://commons.wikimedia.org/wiki/File:P1000154Gamle_Strynefjellsvegen.JPG) — G.Lanting; glacial lake and mountain silhouette.
+- BLR-NO-P14 [Snow-cut Rv258](https://commons.wikimedia.org/wiki/File:In_den_Schnee_gefr%C3%A4ster_Rv258,_Gamle_Strynefjellsvegen.JPG) — JøMa, CC BY-SA 4.0; camera position 61.955717, 7.356547; snow variant.
+- BLR-NO-G04 [Official Gamle Strynefjellsvegen gallery](https://www.nasjonaleturistveger.no/en/routes/gamle-strynefjellsvegen/) — historical gravel, Vassvendtjønnin, Videfossen and Øvstefoss.
+
+Preserve the traditional narrow gravel road, dry-stone features, irregular stone bollards, glacial-lake profiles and rocky terrain. Avoid modern motorway widths or generic alpine scenery.
+
+### 06 — Sognefjellet / Aurlandsfjellet
+
+- BLR-NO-P15 [Fv55 at Sognefjellet, June 2013](https://commons.wikimedia.org/wiki/File:Fv55_road_at_Sognefjellet,_2013_June.jpg) — source describes a snow wall slightly under four metres; use as a snow-cut scale reference, not a constant wall height.
+- BLR-NO-P16 [Sognefjellsvegen](https://commons.wikimedia.org/wiki/File:Sognefjellsvegen_(01).jpg) — CC BY-SA 4.0, mountain-road context.
+- BLR-NO-P17 [Aurlandsfjellet in summer](https://commons.wikimedia.org/wiki/File:Aurlandsfjellet-snow-tunliweb.no.jpg) — road/snow contrast; verify author and precise licence on file page.
+- BLR-NO-G05 [Official Sognefjellet gallery](https://www.nasjonaleturistveger.no/en/routes/sognefjellet/) — pass and descent context.
+
+Reconstruct the road cut, compacted snow banks, irregular plough faces, meltwater, patches of ice and alpine skyline. Avoid a uniformly frozen road in a summer variant. Snow banks and collision boundaries must agree.
+
+### 07 — Geiranger
+
+- BLR-NO-P18 [Geirangerfjorden panorama from Ørnevegen](https://commons.wikimedia.org/wiki/File:Geirangerfjorden_panorama.jpg) — fjord shape, Geiranger settlement and Seven Sisters; verify author/licence.
+- BLR-NO-P19 [Geirangerfjord from Ørnesvingen](https://commons.wikimedia.org/wiki/File:Geirangerfjord_viewed_from_%C3%98rnesvingen.jpg) — viewpoint and mountain relationship.
+- BLR-NO-P20 [Geirangerfjorden from Ørnesvingen, August 2008](https://commons.wikimedia.org/wiki/File:Geirangerfjorden_from_%C3%98rnesvingen.jpg) — Ximonic; alternative viewpoint, verify licence.
+- BLR-NO-G06 [Official Geiranger–Trollstigen gallery](https://www.nasjonaleturistveger.no/en/routes/geiranger--trollstigen) — Ørnesvingen, Flydalsjuvet and route context.
+
+Use Ørnevegen's authentic road geometry, fjord vista and visible settlement as the finish sequence. Put the finish gate on a credible road section, not in the protected viewpoint or water. The composite is fictional, not a claim that the Trollstigen and Geiranger sectors are adjacent.
+
+## Data acquisition and rights
+
+- Start from [Norwegian Scenic Routes](https://www.nasjonaleturistveger.no/en/routes/) GPX downloads for candidate alignment; use [OpenStreetMap](https://www.openstreetmap.org/) for road topology, buildings and bridges subject to [ODbL attribution/obligations](https://www.openstreetmap.org/copyright). Check route and dataset terms before extraction or redistribution.
+- Investigate [Kartverket](https://www.kartverket.no/) and [Høydedata](https://hoydedata.no/) for authoritative terrain, [Geonorge](https://www.geonorge.no/) for dataset metadata and applicable licence. These are candidate sources, not datasets acquired or cleared by this document.
+- Record each downloaded original's reference ID, exact source URL and revision, creator, licence version, access date, original filename, dimensions, SHA-256, attribution text, changes, intended usage and any restrictions in existing factory provenance manifests. Store large originals in shared project files under repository rules, not Git.
+- Wikimedia Commons licences are per file. A link is not a licence clearance. Use source photographs as visual references; do not ship photos, derived textures, panoramas or photogrammetry outputs without verifying the applicable rights and obligations. Keep third-party rights separate from repository software licensing.
+- The [official image bank](https://www.nasjonaleturistveger.no/en/press/image-bank/) limits its free use to specified editorial/web contexts mentioning the routes. Link for reference; no assumption that game redistribution, texture extraction or training is permitted.
+- Use no paid services and no generated images as substitutes for documentary photographs.
+
+## Implementation handoff
+
+1. Arctic Factory owns geodata ingestion, projection, terrain tiles, reference-based landmarks, road corridor geometry, bridges, tunnels, rocks, buildings and seasonal material recipes. Reuse its existing manifests and content pipeline, not a second factory.
+2. Build each landmark as a local coherent geographical patch. Use a suitable local metric projection and record transforms; preserve relative elevations, heading, handedness, curvature and silhouette. Compose patches with explicit synthetic transition corridors and a continuous road centreline; avoid abrupt scale changes, discontinuities and impossible grades. Label composite versus real source geometry in metadata.
+3. Arctic Engine owns terrain streaming, shared materials, water and visual rendering; use Three.js WebGPU/TSL and truthful backend evidence. Headless CPU-only generation and software WebGPU captures must work without physical GPU or paid services.
+4. Bear Left Rally owns course data, pace notes, timing, road surfaces, collision, car physics and gameplay. Extend the existing development-content guard for new content, preserve the pure 60 Hz simulation, and ensure the automated driver completes each stage. Do not import another game's code. Keep render and collision derived from compatible geometry.
+5. Produce original, full-resolution DEV screenshots from the bonnet/chase cameras and matched reference viewpoints for each of the seven sectors. Include at least one road-level approach, one landmark framing and one overview per sector. Capture both sides of transition corridors and drive the entire stage. Record exact revision, camera, environment, seed, actual backend and image hashes; reuse existing capture/evidence pipeline. REF capture allowlist currently lacks Bear Left Rally (root AGENTS.md); extend via existing trusted path if required. Software rendering validates appearance, not physical GPU frame rate.
+6. Compare silhouettes, bridge profile, relative landmark positions, road widths, switchback topology, elevation, material appearance and shoreline against original photographs and geodata. Conduct a blind recognition check: show gameplay screenshots without place labels to reviewers familiar with Norway; record recognition and concrete discrepancies. Do not claim recognition until tested. Iterate in DEV; TST/PRD follow repository policy without holding up development.
+
+## Definition of a successful candidate
+
+- All seven sectors are continuously traversable, and recognisable landmarks are distinguishable from generic procedural scenery.
+- Real reference locations are accurately credited, while fictional connections are clearly identified.
+- Existing stages remain intact; automated full-stage driving and gameplay checks pass.
+- The new landscape integrates via the existing DEV content route; capture actual software WebGPU frames, no silent fallback.
+- Original screenshots and photo references are accessible for comparison; known deviations, source/licence gaps and performance gaps are recorded.
+- No production acceptance, public release, asset redistribution or physical-GPU performance is implied.
+
+This is a documentation-only proposal. Survey geometry, rights verification, asset production, runtime integration and recognition testing remain implementation tasks.
