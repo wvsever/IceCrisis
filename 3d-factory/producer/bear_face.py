@@ -12,8 +12,13 @@ LIP_CORNER = .503  # author z where the lips end
 
 
 def mouth(z):
-    """Height of the lip line: level under the nose, sinking a little towards the corners."""
-    return .6265 - .0045 * smoothstep(.614, .578, z) - .0090 * smoothstep(.580, .508, z)
+    """Height of the lip line: level under the nose, sagging with the upper lip beside the canines, rising again to the corners."""
+    return .6265 - .0042 * smoothstep(.616, .588, z) - .0072 * smoothstep(.594, .552, z) + .0052 * smoothstep(.548, .506, z)
+
+
+def lip_shown(z):
+    """How much dark skin of the lips shows: all in front, little beside the canines where the upper lip hangs over, more in the corner."""
+    return 1 - .58 * smoothstep(.606, .586, z) + .42 * smoothstep(.535, .512, z)
 
 
 # ---------------------------------------------------------------- mesh helpers
@@ -97,7 +102,7 @@ def atlas(size=512):
         gum=(.34, [(0, (.56, .35, .31)), (.5, (.44, .27, .245)), (1, (.56, .35, .31))]),
         tooth=(.30, [(0, (.70, .60, .44)), (.35, (.86, .80, .68)), (1, (.93, .90, .82))]),
         tongue=(.46, [(0, (.60, .35, .32)), (.5, (.70, .43, .39)), (1, (.60, .35, .32))]),
-        lid=(.55, [(0, (.035, .030, .032)), (.22, (.060, .052, .052)), (.45, (.078, .067, .064)), (.66, (.125, .108, .100)), (1, (.34, .305, .27))]),
+        lid=(.55, [(0, (.035, .030, .032)), (.22, (.060, .052, .052)), (.45, (.078, .067, .064)), (.66, (.088, .075, .071)), (1, (.120, .100, .092))]),
         lip=(.42, [(0, (.075, .062, .064)), (.5, (.050, .042, .044)), (1, (.075, .062, .064))]))
     for name, (r, stops) in looks.items():
         m = cell == PATCHES.index(name)
@@ -192,6 +197,13 @@ def eye(rings=16, segments=27):
     return sheet(EYE + d * cornea_radius(r)[..., None], np.clip(uv, .01, .99), EYE)
 
 
+def around_eye(d):
+    """Where a direction from the eye lies in the gap that the flesh of the lids leaves open: 0 in the middle, 1 at its edge."""
+    d = d / np.maximum(np.linalg.norm(d, axis=-1, keepdims=True), 1e-9)
+    az, el = (np.degrees(np.arcsin(np.clip(d @ axis, -1, 1))) for axis in (OUT, UP))
+    return np.where(d @ GAZE >= 0, np.hypot(az / 56, (el - 3) / 35), 9)
+
+
 def lid_u(az):
     """Common atlas coordinate: medial canthus at 0, lateral at 1."""
     return np.clip((np.asarray(az) + 44) / 82, 0, 1)
@@ -202,7 +214,7 @@ def eye_rim(segments=32):
     a = np.linspace(0, 2 * np.pi, segments + 1)
     az, el = opening(a)
     grow, rise, shade = np.array([(1.02, -.0004, 0), (1, .0008, .05), (1.05, .0014, .20), (1.13, .0019, .50),
-                                  (1.28, .0021, .95), (2.3, .0020, 1), (4.2, -.0010, 1)]).T[..., None]
+                                  (1.28, .0026, .95), (1.55, .0022, 1), (2.1, -.0030, 1)]).T[..., None]
     points = EYE + on_eye(az * np.minimum(grow, 1.85), el * grow) * (EYE_R + rise)[..., None]
     uv = np.stack(np.broadcast_arrays(lid_u(az), shade), -1)
     return sheet(points, patch("lid")(uv), EYE)
@@ -276,7 +288,7 @@ def lips(path):
     inward /= np.linalg.norm(inward, axis=1, keepdims=True)
     made = []
     for sign, radius in ((1, .0008 - .0002 * middle), (-1, .0013 + .0002 * middle)):
-        r = np.maximum(radius * full, .0004)
+        r = np.maximum(radius * full * (.35 + .65 * np.minimum(lip_shown(path[:, 2] - SHIFT[2]), 1)), .0004)
         made.append(tube(path + np.array([0, sign, 0]) * (r * .86)[:, None] + inward * .0010, r, patch("lip")))
     return made
 
@@ -313,8 +325,8 @@ def jaws():
     cheek = [(.80, .0045, .0024), (.95, .0060, .0032), (1.10, .0068, .0038), (1.26, .0055, .0040)]
     upper = [(.055, .0060, .0021), (.165, .0060, .0021), (.275, .0064, .0023), (.47, .0135, .0036)] + cheek
     lower = [(.050, .0054, .0020), (.150, .0054, .0020), (.250, .0056, .0021), (.38, .0125, .0035)] + cheek
-    for joint, sign, size, teeth in (("head", 1, (.0290, .0770, .522), upper), ("jaw", -1, (.0245, .0700, .522), lower)):
-        level = np.array([0, mouth(.57) + (.0105 if sign > 0 else -.0085), 0])
+    for joint, sign, size, teeth in (("head", 1, (.0290, .0770, .522), upper), ("jaw", -1, (.0215, .0660, .522), lower)):
+        level = np.array([0, .6215 + (.0105 if sign > 0 else -.0092), 0])
         parts.append((tube(arch(np.linspace(-1.42, 1.42, 25), *size) + level, np.full(25, .0056), patch("gum"), 6), joint))
         for angle, length, radius in teeth:
             for m in (1, -1):
