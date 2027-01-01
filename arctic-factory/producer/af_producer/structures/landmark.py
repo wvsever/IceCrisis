@@ -434,6 +434,7 @@ def snow_bank(k):
     a, b, c = noise(k, "a", X / 1.5 + 50, Z / .9 + 50), noise(k, "b", X / .45 + 50, Z / .4 + 50), noise(k, "c", X / .17 + 50, Z / .17 + 50); q = np.clip(1 - (Z / (1.15 + .3 * a)) ** 2, -1.2, 1)
     h = (.55 + .55 * a) * np.sign(q) * np.abs(q) ** .8 + (.30 * (b - .5) + .11 * (c - .5)) * np.clip(q + .4, 0, 1) - .05
     h = np.where(h > 0, h * smooth(3.25, 2.5 - .5 * a, np.abs(X)), h) - .25 * smooth(3.0, 3.25, np.abs(X))      # its ends run out
+    h[[0, -1]] = np.minimum(h[[0, -1]], -.95)                            # both sides go on down, for uneven ground
     k.grid(np.stack([X, np.maximum(h, -1.1), Z], -1), SNOW, FLOWN, .15, crease=50)
     for i in range((34, 7, 0)[d]):
         x, z, s = k.rand((i, "x"), -3, 3), k.rand((i, "z"), -1.2, 1.2), k.rand((i, "s"), .09, .30); j = (np.abs(Z[:, 0] - z).argmin(), np.abs(X[0] - x).argmin())
@@ -476,7 +477,6 @@ def parking(k):
 PARTS = (
     Part("parking", "Paved car park on a snowy apron", "water", parking),
     Part("office", "Head office with terrace, white upper floor and solar roof", "land", office),
-    Part("kamado", "Egg-shaped clay cooker, open and lit", "land", kamado),
     Part("charger", "Charging post", "land", charger), Part("charger_hit", "Charging post, struck", "land", charger_hit), Part("charger_broken", "Charging post, broken off", "land", charger_broken),
     Part("fence", "Steel fence with spear tips, four metres", "land", fence), Part("gate", "Sliding gate, six metres", "land", gate),
     Part("hedge", "Laurel hedge under snow, four metres", "land", hedge), Part("yard_lamp", "Lamp of the car park", "land", yard_lamp), Part("snow_bank", "Ploughed snow, six metres", "land", snow_bank),
