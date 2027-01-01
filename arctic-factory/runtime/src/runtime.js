@@ -62,7 +62,7 @@ export async function createRuntime(pkg, options) {
 
     const noise = createNoiseTexture(), waves = createWaveTexture();
     owned.textures.push(noise, waves);
-    const parts = await readContent(pkg, owned, { lap, noise, anisotropy: sampling.anisotropy, shadowPosition: shadowReceiver(sun.shadow) });
+    const parts = await readContent(pkg, owned, { lap, noise, anisotropy: sampling.anisotropy, ring: options.ring, shadowPosition: shadowReceiver(sun.shadow) });
 
     const instances = pkg.scene.instances.map(instance => {
       const levels = parts.get(instance.node);

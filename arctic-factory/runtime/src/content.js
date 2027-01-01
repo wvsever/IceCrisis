@@ -17,9 +17,10 @@ const parseGlb = bytes => {
 /**
  * Reads the material tables and geometry of `pkg`. Returns the parts: <assetId>/<part> -> level -> { node, meshes, error, bounds }.
  * `owned` collects what the caller has to dispose of: textures, geometries (a Set) and materials (a Map), also when this fails.
+ * `ring`: { eye, copies } when the scene stands around the eye several times, see ringOf(): each copy then finds its own snow.
  * `offset` is where the origin of the scene's own coordinates lies in the world, [x, z]: the snow map is read by place.
  */
-export async function readContent(pkg, owned, { noise, anisotropy, shadowPosition, lap = (name, work) => work(), offset = [0, 0] }) {
+export async function readContent(pkg, owned, { noise, anisotropy, shadowPosition, lap = (name, work) => work(), offset = [0, 0], ring = null }) {
   const file = role => {
     const found = [];
     for (const a of pkg.assets.values()) for (const f of a.files.values()) if (f.role === role) found.push([a, f]);
@@ -69,6 +70,7 @@ export async function readContent(pkg, owned, { noise, anisotropy, shadowPositio
         return f.bytes;
       };
       snowField = await createSnowField({ ...map, origin: map.origin?.map((v, i) => v + offset[i]) }, read(map), read(map.ground), anisotropy);
+      snowField.ring = ring?.copies > 1 ? ring : null;
       owned.textures.push(snowField.snow, snowField.ground);
       snowy.add(a.descriptor.assetId);
     }
