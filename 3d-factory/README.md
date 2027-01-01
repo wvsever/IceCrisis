@@ -10,6 +10,16 @@ npm --prefix 3d-factory test
 python3 3d-factory/produce.py --blender /verified/blender --out /output/produced --jobs 3
 ```
 
+The pickup has its own script, `python3 3d-factory/producer/vehicle.py --out DIR`, which needs NumPy only. The cub is `--asset polar-bear-young`: the same skin, coat, rig interface and clips as the adult (`polar-bear-cub`), drawn with other proportions by `reach_young` in `producer/bear_rig.py`.
+
+To judge a model close up, without a graphics card:
+
+```sh
+blender -b --factory-startup -P 3d-factory/portrait.py -- --glb MODEL.glb --kind bear --out /output/portraits --views face,three --light golden
+```
+
+Cycles traces it on the CPU. The bear gets real hairs, grown from the hair data in the file that the games read too; the pickup stands on its wheels, in a colour of the game, with snow on it.
+
 - [Extraction plan](docs/extraction-plan.md)
 - [Instructions for agents](AGENTS.md)
 - [Which factory makes what](../docs/architecture/factories.md)

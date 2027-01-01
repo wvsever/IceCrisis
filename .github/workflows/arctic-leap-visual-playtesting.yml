@@ -113,6 +113,26 @@ jobs:
       artifact_id: ${{ steps.bundle.outputs.artifact-id }}
       cache_identity: ${{ steps.bind-build.outputs.cache_identity }}
     steps:
+      # Explicitly bounded PR evidence only when the dedicated experiment changes.
+      # Never substitute a legacy bear or widen the ordinary Frost REF route.
+      - name: Select dedicated Frost preview experiment
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          # The comparison response may truncate large PRs; an absent exact
+          # marker simply leaves the existing ordinary witness unchanged.
+          if changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" \
+              --jq '[.files[] | select(.filename == "games/arctic-leap/game/e2e/visual-capture-preview-comparison.ts" and .status != "removed")] | length')"; then
+            if [[ "$changed" == 1 ]]; then
+              printf 'REQUESTED_STAGE=DEV\nREQUESTED_SELECTION=%s\nREQUESTED_RUN=off\nPROFILE=comprehensive\nCATALOGUE_SLICE=engine:preview-batch\nBACKENDS=webgpu\nVPT_PREVIEW_PR=1\n' "$HEAD_SHA" >> "$GITHUB_ENV"
+              echo "::notice::Dedicated preview experiment changed: one exact-head Frost DEV WebGPU lane."
+            fi
+          fi
       - name: Validate selection before checkout
         shell: bash
         run: |
@@ -145,7 +165,11 @@ jobs:
               [[ -z "$REQUESTED_SELECTION" ]] || { echo "::error::Legacy does not accept a Factory selection commit"; exit 1; }
               ;;
             DEV|TST)
-              [[ ( "$GITHUB_EVENT_NAME" == workflow_dispatch || ( "$GITHUB_EVENT_NAME" == push && "$REQUESTED_STAGE" == DEV ) ) &&
+              [[ ( "$GITHUB_EVENT_NAME" == workflow_dispatch || ( "$GITHUB_EVENT_NAME" == push && "$REQUESTED_STAGE" == DEV ) ||
+                   ( "$GITHUB_EVENT_NAME" == pull_request && "${VPT_PREVIEW_PR:-}" == 1 &&
+                     "$REQUESTED_STAGE" == DEV && "$REQUESTED_SELECTION" == "$HEAD_SHA" &&
+                     "$PROFILE" == comprehensive && "$CATALOGUE_SLICE" == engine:preview-batch &&
+                     "$BACKENDS" == webgpu && "$REQUESTED_RUN" == off && -z "$REF_CORRELATION" ) ) &&
                  "$REQUESTED_SELECTION" =~ ^[0-9a-f]{40}$ ]] || {
                 echo "::error::Explicit immutable Factory selection commit required for DEV/TST"; exit 1;
               }
@@ -314,6 +338,8 @@ jobs:
           if [[ "$PROFILE" == comprehensive ]]; then
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ||
                ( "$GITHUB_EVENT_NAME" == pull_request && "$CATALOGUE_SLICE" == engine ) ||
+               ( "$GITHUB_EVENT_NAME" == pull_request && "${VPT_PREVIEW_PR:-}" == 1 &&
+                 "$CATALOGUE_SLICE" == engine:preview-batch && "$stage" == DEV && "$BACKENDS" == webgpu ) ||
                ( "$GITHUB_EVENT_NAME" == push && "$CATALOGUE_SLICE" == adult-dev-initial ) ]]
             [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || { echo "::error::Comprehensive diagnostic builds cannot reuse ordinary Game QA artifacts"; exit 1; }
             for file in playwright.visual-capture.config.mjs playwright.bear-anatomy.config.mjs playwright.visual-animation.config.mjs playwright.visual-capture-environment.config.mjs e2e/bear-anatomy-catalogue.vpt.ts e2e/visual-capture-animation.vpt.ts e2e/visual-capture-environment.vpt.ts; do
@@ -373,8 +399,11 @@ jobs:
               witness = game / "e2e/visual-capture.vpt.ts"
               batch = witness.is_file() and all(marker in witness.read_text() for marker in
                   ("VPT_CAMERA_BATCH", "camera-batch-comparison.json", "diagnosticCameraBatch: true"))
-              preview_batch = witness.is_file() and all(marker in witness.read_text() for marker in
-                  ("VPT_PREVIEW_BATCH", "preview-batch-comparison.json", "diagnosticPreviewBatch:true"))
+              preview_source = game / "e2e/visual-capture-preview-comparison.ts"
+              preview_batch = witness.is_file() and "VPT_PREVIEW_BATCH" in witness.read_text() and (
+                  all(marker in witness.read_text() for marker in ("preview-batch-comparison.json", "diagnosticPreviewBatch:true")) or
+                  (preview_source.is_file() and "compareDaylightPreviews" in witness.read_text() and
+                   all(marker in preview_source.read_text() for marker in ("preview-batch-comparison.json", "diagnosticPreviewBatch:true"))))
               registry_path = game / "e2e/visual-capture-environment-registry.json"
               registry = json.loads(registry_path.read_text()) if registry_path.is_file() else None
               if registry is not None:
