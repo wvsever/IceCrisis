@@ -1979,6 +1979,6 @@ jobs:
     permissions:
       actions: write # start remote-factory-requests.yml, which reads the results from GitHub itself
     steps:
-      - run: gh workflow run remote-factory-requests.yml --repo "$GITHUB_REPOSITORY" --ref main
+      - run: gh workflow run remote-factory-requests.yml --repo "$GITHUB_REPOSITORY" --ref main -f wake_run_id="$GITHUB_RUN_ID"
         env:
           GH_TOKEN: ${{ github.token }}
