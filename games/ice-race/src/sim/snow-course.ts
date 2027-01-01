@@ -1,3 +1,5 @@
+import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
+import { groundOf, type Ground } from '../../../../arctic-engine/sim/ground.ts';
 import { flowing, makeCourse, type Course, type Plan, type Rules } from './track.ts';
 
 /**
@@ -14,26 +16,11 @@ export interface SnowPlan extends Omit<Plan, 'blocks' | 'calves'> {
 export const LAND = { x: -188, z: -152, w: 375, h: 295 } as const;
 /** Metres between the points of the grid. */
 export const CELL = 0.75;
-const W = LAND.w / CELL + 1, H = Math.floor(LAND.h / CELL) + 1;
 /** Where a kicker begins and ends along the trail, half its flat width, how far its sides slope down, and its height at the lip. */
 export const KICKER = { from: -8.5, to: 1.6, wide: 2.6, soft: 1.3, high: 1.35 } as const;
 
-const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** Sines are not the same to the last bit in every browser, so this noise uses whole numbers only. */
-const grain = (i: number, j: number, s: number) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) & 65535) / 65535; };
-/** Soft noise, 0 to 1. */
-export function rolling(x: number, z: number, s: number) {
-  const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * u * (u * (u * 6 - 15) + 10), b = v * v * v * (v * (v * 6 - 15) + 10);
-  return (grain(i, j, s) * (1 - a) + grain(i + 1, j, s) * a) * (1 - b) + (grain(i, j + 1, s) * (1 - a) + grain(i + 1, j + 1, s) * a) * b;
-}
-
-export interface Slope { /** Height. */ y: number; /** How much it rises per metre along x and z. */ dx: number; dz: number }
 /** The ground of a course over snow. */
-export interface Snow {
-  /** Heights on a grid of `width` by `height` points, `CELL` apart, from the corner of LAND. The ground is a smooth surface near these points, see `at`. */
-  readonly grid: { readonly data: Float32Array; readonly width: number; readonly height: number };
-  /** The ground under a place. The surface has no edges, so nothing bumps over the grid. */ at(x: number, z: number): Slope;
-  height(x: number, z: number): number;
+export interface Snow extends Ground {
   /** 1 on the bare ice of a lake, 0 on snow. */ ice(x: number, z: number): number;
   /** Where a place lies on the lap, without steps between the points of the line. */ onLap(x: number, z: number): { s: number; side: number; far: number };
 }
@@ -104,18 +91,7 @@ export function makeSnowCourse(plan: SnowPlan, rules: Rules): SnowCourse {
     return Math.max(0.12, y) * smooth(2, 34, rim);
   }
 
-  let grid: Float32Array | null = null;
-  /** Worked out when it is first needed, as not everyone drives here. */
-  const points = () => { if (!grid) { grid = new Float32Array(W * H); for (let j = 0, n = 0; j < H; j++) for (let i = 0; i < W; i++) grid[n++] = made(LAND.x + i * CELL, LAND.z + j * CELL); } return grid; };
-  function at(x: number, z: number): Slope {
-    const data = points(), u = (x - LAND.x) / CELL, v = (z - LAND.z) / CELL, i = Math.max(1, Math.min(W - 2, Math.round(u))), j = Math.max(1, Math.min(H - 2, Math.round(v))), a = Math.max(-0.5, Math.min(0.5, u - i)), b = Math.max(-0.5, Math.min(0.5, v - j));
-    // A quadratic B-spline: nine points, and a slope without steps.
-    const p0 = 0.5 * (0.5 - a) ** 2, p1 = 0.75 - a * a, p2 = 0.5 * (0.5 + a) ** 2, q0 = 0.5 * (0.5 - b) ** 2, q1 = 0.75 - b * b, q2 = 0.5 * (0.5 + b) ** 2, n = j * W + i;
-    const r0 = data[n - W - 1]! * p0 + data[n - W]! * p1 + data[n - W + 1]! * p2, r1 = data[n - 1]! * p0 + data[n]! * p1 + data[n + 1]! * p2, r2 = data[n + W - 1]! * p0 + data[n + W]! * p1 + data[n + W + 1]! * p2;
-    const d0 = a - 0.5, d1 = -2 * a, d2 = a + 0.5, s0 = data[n - W - 1]! * d0 + data[n - W]! * d1 + data[n - W + 1]! * d2, s1 = data[n - 1]! * d0 + data[n]! * d1 + data[n + 1]! * d2, s2 = data[n + W - 1]! * d0 + data[n + W]! * d1 + data[n + W + 1]! * d2;
-    return { y: r0 * q0 + r1 * q1 + r2 * q2, dx: (s0 * q0 + s1 * q1 + s2 * q2) / CELL, dz: (r0 * (b - 0.5) - r1 * 2 * b + r2 * (b + 0.5)) / CELL };
-  }
-  const snow: Snow = { get grid() { return { data: points(), width: W, height: H }; }, at, height: (x, z) => at(x, z).y, ice, onLap };
+  const ground = groundOf(LAND, CELL, made), { at } = ground, snow: Snow = { area: LAND, cell: CELL, get grid() { return ground.grid; }, at, height: ground.height, ice, onLap };
   // What stops a scooter does so up to its own top, which lies higher on a hill. Asked for later, as the ground takes a moment.
   let stones: Course['OBSTACLES'] | null = null;
   return { ...base, get OBSTACLES() { return stones ??= base.OBSTACLES.map((o) => {

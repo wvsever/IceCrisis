@@ -1,0 +1,76 @@
+name: Rally
+on:
+  workflow_call: # by the daily run
+  pull_request:
+    paths:
+      - 'arctic-engine/**'
+      - '!arctic-engine/**/*.md'
+      - '!arctic-engine/tests/**'
+      - 'games/rally/**'
+      - 'tools/assets/development-content.ts'
+      - '.github/workflows/rally.yml'
+permissions:
+  contents: read
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+concurrency:
+  group: rally-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Rules, stage and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: games/rally
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/rally/package-lock.json
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+  backends:
+    # Shows which backend really starts and draws. In software, so it says nothing about graphics cards or speed.
+    name: WebGPU and fallback in software
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: games/rally
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/rally/package-lock.json
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Drive in the browser
+        # A pull request only shows that the game starts and draws with WebGPU. The daily run also takes all views, and the fallback.
+        run: xvfb-run -a -s '-screen 0 1280x720x24' node e2e/check.mjs test-results/webgpu --size=640x360 ${{ github.event_name == 'pull_request' && '--only=start' || '--whole' }}
+      - name: The fallback
+        if: github.event_name != 'pull_request'
+        run: xvfb-run -a -s '-screen 0 1280x720x24' node e2e/check.mjs test-results/webgl2 --backend=webgl2 --size=640x360 --only=start,road
+      - name: Upload pictures and receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rally-browser-${{ env.HEAD_SHA }}
+          path: games/rally/test-results/
+          retention-days: 14
+          if-no-files-found: warn
