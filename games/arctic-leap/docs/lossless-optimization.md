@@ -70,6 +70,8 @@ node 3d-factory/derive_lods.cjs verify CANDIDATE_DIR OUTPUT_DIR
 
 The method and the file layout are those of the game (`game/src/assets/simplify.ts` and `levels.ts`): each level is a shorter index list over the unchanged vertices, at 50%, 25% and 10% of the triangles. The master, the runtime GLB, its textures and its animations are not rewritten, and no glTF extension or new decoder is involved. On the owner-approved models the index lists that pass equal the ones the game ships. Fur base surfaces are not made here.
 
+**Broken ice.** The floes and the iceberg have a hard edge at a third to a half of their corners, where one corner has several normals and places in the texture. The ordinary settings cannot cross such edges: they tore the surface by up to 17 cm on a floe and 39 cm on the iceberg. A surface where more than a fifth of the corners are hard, by 30°, therefore gets other settings in both programs: the simplifier may cross edges, a turned face and a shifted texture count more, and the levels keep 75%, 60% and 45% of the triangles. The limits below stay the same. Normals are compared in the middle of each triangle there, because at a hard corner even the unchanged surface seems turned by about 70°.
+
 **Quality.** The tool measures every level itself instead of trusting the simplifier's estimate: the largest distance between the two surfaces, sampled both ways, and how far the shading normals turn. A level is rejected, together with the coarser ones, when it exceeds its declared limit:
 
 | Triangles kept | Largest distance, share of the surface's diagonal | Turn of 95% of the normals |

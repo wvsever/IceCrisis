@@ -21,7 +21,7 @@ export interface LandscapeOptions {
   /** Optional lighting for Factory structures. An explicit shadows distance limits structure casters too. */ structures?: StructureLighting;
   /** Objects by name that the game wants to hide, show or copy; each comes as its own group in `pieces`. */ pieces?: readonly string[];
   /** Metres from the eyes within which objects cast shadows; none without it. */ shadows?: number;
-  /** Gives land and its ice apart, in fine and in few triangles, for a `Backdrop`; a number only takes what lies more than so many metres from the eyes. */ far?: boolean | number; /** Whether an object by this name gets the cheap material. */ simple?: (node: string) => boolean;
+  /** Gives land and its ice apart, in fine and in few triangles, for a `Backdrop`; a number only takes what lies more than so many metres from the eyes. */ far?: boolean | number; /** Whether an object by this name gets the cheap material, at this level of detail (0 is the finest). */ simple?: (node: string, level: number) => boolean;
   /** Whether an object by this name is drawn after the ground of the game, because that hides most of it. */ late?: (node: string) => boolean;
   /** Whether an object by this name comes without the snow that lies on it, because the game lays its own there. */ swept?: (node: string) => boolean;
   /** Objects change their level of detail along with the camera, as if it stood this many times as far away, and are left out behind it. */ follow?: number | ((node: string) => number);
