@@ -1,6 +1,6 @@
 // The four contract materials as TSL node materials. World-space projection keeps texel density constant
 // on cliffs and across tiles, LODs and instances, so nothing here depends on UV layout.
-import { SIMPLE_STRUCTURE, STRUCTURE_MATERIAL, createSimpleStructureMaterial, createStructureMaterial } from './structure.js';
+import { SIMPLE_STRUCTURE, STRUCTURE_MATERIAL, createSimpleStructureMaterial, createStructureMaterial, imageBlob } from './structure.js';
 import {
   DataTexture, DataUtils, DoubleSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshSSSNodeMaterial, MeshStandardNodeMaterial,
   NoColorSpace, RedFormat, RepeatWrapping, SRGBColorSpace, Texture, UnsignedByteType,
@@ -63,9 +63,9 @@ export function normalizeMaterials(json) {
   return result;
 }
 
-/** Decodes verified PNG bytes. Row flipping happens at decode, so both backends sample the same way. */
+/** Decodes the verified bytes of a PNG or WebP. Row flipping happens at decode, so both backends sample the same way. */
 export async function createTexture(bytes, srgb, name, anisotropy = 1) {
-  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }),
+  const image = await createImageBitmap(imageBlob(bytes),
     { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   const t = new Texture(image);
   t.name = name; t.flipY = false;
@@ -78,7 +78,7 @@ export async function createTexture(bytes, srgb, name, anisotropy = 1) {
 
 /** Raw RGBA bytes of a square PNG. */
 async function readPixels(bytes, size, name) {
-  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const image = await createImageBitmap(imageBlob(bytes), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   if (image.width !== size || image.height !== size) throw new Error(`${name} is ${image.width}x${image.height}, not ${size}`);
   const context = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
   context.drawImage(image, 0, 0); image.close();

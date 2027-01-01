@@ -39,8 +39,9 @@ if [ ! -f "$blender/.complete" ]; then
   mv "$work/blender-$version-linux-x64" "$blender"
 fi
 "$blender/blender" -b --version > /dev/null || { echo "error: Blender does not start; missing libraries:" >&2; ldd "$blender/blender" | grep 'not found' >&2; exit 1; }
-if [ "$runtime" = 1 ] && [ ! -d "$here/runtime/node_modules/three" ]; then
+if [ "$runtime" = 1 ] && ! cmp -s "$here/runtime/package-lock.json" "$here/runtime/node_modules/.af-lock"; then
   npm --prefix "$here/runtime" ci --ignore-scripts --no-audit --no-fund
+  cp "$here/runtime/package-lock.json" "$here/runtime/node_modules/.af-lock"      # npm ci again only when the pins change
 fi
 printf 'export AF_BLENDER=%q AF_BLENDER_PYTHON=%q\n' "$blender/blender" "$python" > "$home/env.sh"
 

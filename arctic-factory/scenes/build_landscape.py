@@ -2,10 +2,11 @@
 """One command from a checkout to a runtime package of a landscape.
 
     python scenes/build_landscape.py --out DIR [--scene AF-LANDSCAPE-001] [--profile full|fixture] [--allow-dirty]
-                                     [--cache DIR | --no-cache] [--jobs N]
+                                     [--small] [--cache DIR | --no-cache] [--jobs N]
 
 Stages: producer build, materials, structures and their surfaces side by side; then compose, clearance check with contract
 validation, package. Packaging resolves the scene first and applies the revocations of the committed contracts/registry.json.
+--small adds DIR/package-small, the same package made smaller for games to load; it needs `npm ci` in runtime/.
 Finished steps are kept in a cache (af_producer/cache.py) and used again while nothing they depend on has changed. A build that
 was stopped goes on from there: start it again with a new DIR.
 The canonical interpreter is the Python bundled with Blender 4.5.14; every Python stage uses the one that runs
@@ -137,7 +138,8 @@ def tree_bytes(directory: Path) -> int:
     return sum(path.stat().st_size for path in directory.rglob("*") if path.is_file())
 
 
-def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], cache_directory: Path | None = None, jobs: int | None = None) -> dict:
+def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], cache_directory: Path | None = None, jobs: int | None = None,
+          small: bool = False) -> dict:
     begin = time.perf_counter()
     out = out.resolve()
     if out.is_relative_to(ROOT.parent):
@@ -173,7 +175,24 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
         stages.append({"stage": name, "seconds": round(time.perf_counter() - start, 2), **more})
         print(f"{name:<11}{stages[-1]['seconds']:>8.2f} s{'  from the cache' if more.get('cached') else ''}", flush=True)
 
+    def make_small(results: dict) -> None:
+        start, target = time.perf_counter(), out / "package-small"
+        tools = tuple(file for name in ("runtime/src", "runtime/tools", "runtime/package-lock.json") for file in _files(ROOT / name))
+        key_now = lambda: cache.key("small", [], revision=results["revisions"][scene], node=node, tools=digest(tools)) if cache else None
+        forget()
+        key = key_now()
+        if cache.get(key, target):
+            return done("small", start, cached=True)
+        shutil.rmtree(target, ignore_errors=True)
+        stage("small", ["node", str(ROOT / "runtime" / "tools" / "optimize.mjs"), "--package", str(package), "--out", str(target)], ROOT / "runtime")
+        forget()
+        if key_now() == key:
+            cache.put(key, target, [path.relative_to(target) for path in _files(target)], "small")
+
     def report(results: dict) -> dict:
+        if small:
+            make_small(results)
+            results = {**results, "smallPackageBytes": tree_bytes(out / "package-small")}
         return {**about, **results, "cache": str(cache.root) if cache else None, "stages": stages, "totalSeconds": round(time.perf_counter() - begin, 2),
                 "peakChildRssMiB": round(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024, 1), "packageBytes": tree_bytes(package),
                 "method": "measured wall time; stages that ran side by side overlap; ru_maxrss of the largest process"}
@@ -261,6 +280,7 @@ def main() -> int:
     parser.add_argument("--scene", choices=SCENES, default=SCENES[0])
     parser.add_argument("--profile", choices=("fixture", "full"), default="full")
     parser.add_argument("--allow-dirty", action="store_true", help="build uncommitted work and say so in the report and every descriptor")
+    parser.add_argument("--small", action="store_true", help="also write package-small, for games to load")
     parser.add_argument("--cache", type=Path, help="directory of finished steps; default AF_CACHE or ~/.cache/arctic-factory")
     parser.add_argument("--no-cache", action="store_true", help="make everything and keep nothing, as a test of reproducibility must")
     parser.add_argument("--jobs", type=int, help="processes side by side; default the number of CPUs, 1 when less than 7 GB of memory is free")
@@ -268,7 +288,7 @@ def main() -> int:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))     # so that the stages are stopped too
     try:
         report = build(arguments.out, arguments.profile, arguments.allow_dirty, arguments.scene,
-                       None if arguments.no_cache else cache_directory(arguments.cache), arguments.jobs)
+                       None if arguments.no_cache else cache_directory(arguments.cache), arguments.jobs, arguments.small)
     except (BuildError, subprocess.CalledProcessError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
