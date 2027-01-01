@@ -46,29 +46,29 @@ jobs:
     needs: [changed]
     if: ${{ needs.changed.outputs.run == 'true' }}
     uses: ./.github/workflows/last-ice.yml
-  rally:
+  bear-left-rally:
     needs: [changed]
     if: ${{ needs.changed.outputs.run == 'true' }}
-    uses: ./.github/workflows/rally.yml
+    uses: ./.github/workflows/bear-left-rally.yml
   ice-race-scenery:
-    needs: [changed, games-on-foot, ice-race, last-ice, rally]
+    needs: [changed, games-on-foot, ice-race, last-ice, bear-left-rally]
     if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
     uses: ./.github/workflows/ice-race-scenery.yml
   arctic-leap-producer:
-    needs: [changed, games-on-foot, ice-race, last-ice, rally]
+    needs: [changed, games-on-foot, ice-race, last-ice, bear-left-rally]
     if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
     uses: ./.github/workflows/arctic-leap-producer.yml
   arctic-leap-game:
-    needs: [changed, games-on-foot, ice-race, last-ice, rally]
+    needs: [changed, games-on-foot, ice-race, last-ice, bear-left-rally]
     if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
     uses: ./.github/workflows/arctic-leap-game.yml
   arctic-leap-gpu-capabilities:
-    needs: [changed, games-on-foot, ice-race, last-ice, rally]
+    needs: [changed, games-on-foot, ice-race, last-ice, bear-left-rally]
     if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
     uses: ./.github/workflows/arctic-leap-gpu-capabilities.yml
   result:
     name: All games passed
-    needs: [changed, games-on-foot, ice-race, last-ice, rally, ice-race-scenery, arctic-leap-producer, arctic-leap-game, arctic-leap-gpu-capabilities]
+    needs: [changed, games-on-foot, ice-race, last-ice, bear-left-rally, ice-race-scenery, arctic-leap-producer, arctic-leap-game, arctic-leap-gpu-capabilities]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

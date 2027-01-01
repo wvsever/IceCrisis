@@ -2,7 +2,7 @@
 
 Search date: 2027-01-01.
 
-**This is preliminary screening. It is not legal clearance.** "No match found" means that our searches did not show one. It does not mean that the name is available or unique. The owner chooses the title. Check it again before any public release.
+**This is preliminary screening. It is not legal clearance.** "No match found" means that our searches did not show one. It does not mean that the name is available or unique. Check it again before any public release.
 
 ## Result
 
@@ -14,7 +14,7 @@ Search date: 2027-01-01.
 
 Do not use **Arctic Rally**. It is a real event, and a browser rally game on GitHub already has the name.
 
-Until the owner chooses, every title here is provisional.
+**The owner chose Bear Left Rally on 1 January 2027.** That is not legal clearance: the [unresolved sources](#unresolved-sources) still have to be checked before any public branding.
 
 ## How we searched
 
@@ -145,6 +145,6 @@ These were **not checked** for any title. The hosts could not be reached from th
 
 ## Next steps
 
-1. The owner chooses a title, or keeps a provisional one.
+1. Done: the owner chose Bear Left Rally.
 2. Someone with a normal browser searches the chosen title in BOIP, TMview, WIPO and the stores. These searches are free.
 3. Add those results here before any public branding.

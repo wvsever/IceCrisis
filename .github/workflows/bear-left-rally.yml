@@ -1,4 +1,4 @@
-name: Rally
+name: Bear Left Rally
 on:
   workflow_call: # by the daily run
   pull_request:
@@ -6,15 +6,15 @@ on:
       - 'arctic-engine/**'
       - '!arctic-engine/**/*.md'
       - '!arctic-engine/tests/**'
-      - 'games/rally/**'
+      - 'games/bear-left-rally/**'
       - 'tools/assets/development-content.ts'
-      - '.github/workflows/rally.yml'
+      - '.github/workflows/bear-left-rally.yml'
 permissions:
   contents: read
 env:
   HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 concurrency:
-  group: rally-${{ github.event.pull_request.number || github.run_id }}
+  group: bear-left-rally-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 jobs:
   test:
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: games/rally
+        working-directory: games/bear-left-rally
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,7 +33,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: games/rally/package-lock.json
+          cache-dependency-path: games/bear-left-rally/package-lock.json
       - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
       - run: npm ci
       - run: npm test
@@ -45,7 +45,7 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: games/rally
+        working-directory: games/bear-left-rally
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,7 +55,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: games/rally/package-lock.json
+          cache-dependency-path: games/bear-left-rally/package-lock.json
       - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
       - run: npm ci
       - run: npm run build
@@ -70,7 +70,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rally-browser-${{ env.HEAD_SHA }}
-          path: games/rally/test-results/
+          name: bear-left-rally-browser-${{ env.HEAD_SHA }}
+          path: games/bear-left-rally/test-results/
           retention-days: 14
           if-no-files-found: warn

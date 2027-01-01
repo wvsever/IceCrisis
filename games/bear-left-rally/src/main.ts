@@ -21,7 +21,7 @@ import type { Shown } from './view/car.ts';
 import { LIGHTS, World, type LightName } from './view/world.ts';
 
 const get = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E, query = new URLSearchParams(location.search), debug = query.has('debug');
-const store = { read(k: string) { try { return localStorage.getItem(`rally:${k}`); } catch { return null; } }, write(k: string, v: string) { try { localStorage.setItem(`rally:${k}`, v); } catch { /* Not kept then. */ } } };
+const store = { read(k: string) { try { return localStorage.getItem(`bear-left-rally:${k}`); } catch { return null; } }, write(k: string, v: string) { try { localStorage.setItem(`bear-left-rally:${k}`, v); } catch { /* Not kept then. */ } } };
 const { clamp, lerp } = MathUtils, note = (text: string) => { get('note').textContent = text; };
 get('development').hidden = !openLand;
 
@@ -101,7 +101,7 @@ function show() {
 
 // ---- Graphics ----
 const wish = query.get('backend'), requested: Requested = debug && (wish === 'webgpu' || wish === 'webgl2') ? wish : 'auto';
-const { lost, avoid, forget } = recovery({ key: 'rally:graphics', requested, backend: () => graphics?.backend ?? null, stopped(why, reload) { if (failure) return; failure = why; console.error(`Drawing has stopped. ${why}`); if (reload && !debug) return void location.reload(); trouble('The graphics stopped.'); } });
+const { lost, avoid, forget } = recovery({ key: 'bear-left-rally:graphics', requested, backend: () => graphics?.backend ?? null, stopped(why, reload) { if (failure) return; failure = why; console.error(`Drawing has stopped. ${why}`); if (reload && !debug) return void location.reload(); trouble('The graphics stopped.'); } });
 function trouble(text: string) { if (phase === 'run') menu('paused'); note(`${text} Reload the page to try again, or try another browser.`); get<HTMLButtonElement>('start').disabled = true; get('start').textContent = 'No picture'; const b = Object.assign(document.createElement('button'), { textContent: 'Reload', type: 'button' }); b.addEventListener('click', () => { forget(); location.reload(); }); get('note').after(b); }
 const pace = new Pace(), full = debug ? 1 : Math.min(devicePixelRatio, 1.5), ratio = () => full * Math.min(1, 0.6 / full) ** (pace.level / LEVELS);
 function resize() { document.documentElement.style.setProperty('--ui', String(clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.75, 2))); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (graphics) { graphics.renderer.setPixelRatio(ratio()); graphics.renderer.setSize(innerWidth, innerHeight, false); } }

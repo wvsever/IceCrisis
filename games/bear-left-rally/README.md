@@ -1,6 +1,6 @@
-# Rally (working title)
+# Bear Left Rally
 
-Alone against the clock over the frozen fjord: 5.2 km of ploughed snow, bare ice, crests and hairpins, with a co-driver who reads the notes. The sixth 3D game, in development; no release is planned. The name is a placeholder until the owner chooses one from the [screening](docs/naming.md), which recommends **Bear Left Rally**.
+Alone against the clock over the frozen fjord: 5.2 km of ploughed snow, bare ice, crests and hairpins, with a co-driver who reads the notes. The sixth 3D game, in development; no release is planned. The owner chose the name on 1 January 2027 from the [screening](docs/naming.md). The trademark registers and the stores themselves still have to be searched before any public use.
 
 ```
 npm ci

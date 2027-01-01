@@ -78,4 +78,4 @@ A rally, a settlement, a city or a trading game should need new modules, not a n
 - Objects are drawn in numbers from data, so a town is a longer list, not another renderer.
 - A game assembles its modules itself. There is no central `Game` class to grow out of.
 
-The [rally](../../games/rally/README.md) now exists, by [direction of the owner](decisions/0008-a-rally-game.md). It held: the car, the road and its notes are new modules, the snowy ground came from Ice Race, and light, sky, powder, picture and landscape were used as they were. The other games are not part of this programme, and no module is written for them.
+The rally now exists as [Bear Left Rally](../../games/bear-left-rally/README.md), by [direction of the owner](decisions/0008-a-rally-game.md). It held: the car, the road and its notes are new modules, the snowy ground came from Ice Race, and light, sky, powder, picture and landscape were used as they were. The other games are not part of this programme, and no module is written for them.

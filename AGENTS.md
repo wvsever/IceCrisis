@@ -90,7 +90,7 @@ Owner direction (30 December 2026): WebGPU is the mandatory default rendering ta
 - Add scoped automated architecture checks against new legacy implementations and backend-specific browser tests; keep existing mandatory CI and exact-head verification intact. Use GitHub Free CPU runners where supported; explicitly report unavailable native coverage and obtain separate physical-device evidence. Do not equate software rendering with hardware performance.
 - Document remaining legacy debt in the [registers](docs/programme/registers.md). No silent downgrade, parallel legacy feature development or undocumented exceptions. Preserve gameplay and security.
 
-This is a binding development policy. All six games try WebGPU first. The [integration report](docs/programme/reports/INT-01.md) records software WebGPU starts of the first five, and `games/rally/e2e/check.mjs` checks Rally; physical-GPU performance and final appearance remain unverified. This is not PRD acceptance.
+This is a binding development policy. All six games try WebGPU first. The [integration report](docs/programme/reports/INT-01.md) records software WebGPU starts of the first five, and `games/bear-left-rally/e2e/check.mjs` checks Bear Left Rally; physical-GPU performance and final appearance remain unverified. This is not PRD acceptance.
 
 ### Development phase and photographic target
 

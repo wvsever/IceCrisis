@@ -30,7 +30,7 @@ CONSUMERS = {
     "ice-race": ("ice-race",) + ON_FOOT,
     "last-bear-standing": ON_FOOT, "arctic-rescue": ON_FOOT,
     "last-ice": ("last-ice",),
-    "rally": ("rally",),
+    "bear-left-rally": ("bear-left-rally",),
     "arctic-leap": LEAP,
 }
 
