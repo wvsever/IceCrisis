@@ -114,3 +114,16 @@ jobs:
           path: ${{ runner.temp }}/view
           if-no-files-found: error
           retention-days: 14
+  wake:
+    name: Tell the Remote Factory
+    # The gateway gets no event when a run that it started ends, so the run says so itself.
+    needs: capture
+    if: always() && github.event_name == 'workflow_dispatch' && startsWith(inputs.ref_correlation, 'rf-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write # start remote-factory-requests.yml, which reads the results from GitHub itself
+    steps:
+      - run: gh workflow run remote-factory-requests.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
