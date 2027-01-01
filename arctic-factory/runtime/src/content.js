@@ -1,6 +1,7 @@
 // Materials and geometry of a verified package, ready to draw in any scene of the same renderer.
 import { LoadingManager } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { parseLodNode } from './lod.js';
 import { MATERIAL_NAMES, PLACED_ROCK, createMaterials, createSnowField, createTexture, normalizeMaterials } from './materials.js';
 import { createCellTexture } from './noise.js';
@@ -10,7 +11,7 @@ const parseGlb = bytes => {
   const manager = new LoadingManager();
   // The GLB gate already refuses URIs; this makes any request from the parser impossible as well.
   manager.setURLModifier(url => { throw new Error(`GLB tried to load ${url}`); });
-  return new GLTFLoader(manager).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+  return new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
 };
 
 /**
