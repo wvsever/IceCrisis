@@ -212,9 +212,14 @@ class Library:
             lie = n.mul(n.add(n.upward(), -0.5), 0.5)
         else:
             field, lie = n.split(n.attribute("AFMASK")[0])[0], n.mul(n.add(n.upward(), -0.6), 0.6)
-        cover = n.ramp(n.add(n.add(n.mul(n.add(field, -0.5), 1.5), ragged), lie), -0.05, 0.05)
-        cover = n.mul(cover, n.ramp(tide, 1.2, 2.4))
-        bump = bumped(n, n.blend(cover, relief, n.add(pack, 0.12)))
+        # Where it thins out, snow stays in the hollows of the rock and the knobs come through, with an edge of a few centimetres.
+        level = self.specs[name]["measured"]["heightMeanMetres"] / self.specs[name]["maps"]["height"]["heightMetres"]
+        hollow = n.add(n.mul(n.add(self.tiled(n, name, "height"), -level), -0.5), n.mul(n.add(self.tiled(n, name, "height", 5.3, 0.3), -level), -0.45))
+        fringe = n.mul(n.add(self.tiled(n, name, "height", 0.21, 0.2), -level), -0.16)
+        lies = n.add(n.add(n.add(n.mul(n.add(field, -0.5), 1.5), ragged), lie), n.add(hollow, fringe))
+        lies = n.add(lies, n.mul(n.ramp(tide, 2.6, 1.0), -2.0))                          # the sea washes it off
+        cover = n.ramp(lies, -0.015, 0.03)
+        bump = bumped(n, n.blend(n.ramp(lies, -0.015, 0.12), relief, n.add(pack, 0.12)))
         wet = n.ramp(tide, 1.6, 0.4)
         return principled(n, n.mix(cover, dark, snow), n.blend(cover, n.blend(wet, 0.86, 0.3), rough), bump), None
 

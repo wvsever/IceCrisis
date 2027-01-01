@@ -38,6 +38,7 @@ class Transport(unittest.TestCase):
         self.assertEqual(payload["inputs"]["ref_correlation"],
                          self.response["requestId"] + ":" + FENCE)
         self.assertIs(payload["inputs"]["resource_report"], False)
+        self.assertEqual(payload["inputs"]["build_run"], "staged-auto")
         self.assertEqual(payload["inputs"]["commit"], "b" * 40)
 
     def test_landscape_payload(self):
@@ -53,7 +54,7 @@ class Transport(unittest.TestCase):
 
     def test_refuse_mutated_payload(self):
         for key, value in (("backend", "webgpu"), ("resource_report", "false"),
-                           ("build_run", "auto"), ("commit", "main"), ("command", "bad"),
+                           ("build_run", "auto"), ("build_run", "off"), ("build_run", ""), ("commit", "main"), ("command", "bad"),
                            ("ref_correlation", "fake")):
             plan = copy.deepcopy(self.plan)
             plan["payload"]["inputs"][key] = value
