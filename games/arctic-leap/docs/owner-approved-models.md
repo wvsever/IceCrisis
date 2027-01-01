@@ -21,15 +21,15 @@ The ten floes of a course shared two models, so the ice looked repetitive (#325)
 That is permission to make new floe models and to change courses with them. It is not approval of exact files. The owner approves the three files `ice-floe-c.glb`, `ice-floe-d.glb` and `ice-floe-e.glb`, with the hashes above, by merging the pull request that adds them; until then they are a proposal. The five earlier files are unchanged.
 
 ## Pictures of the distant land
-On 30 December 2026 the owner played a test build with a prerendered fjord as the distant land (#764). Asked "Put the new fjord backdrop in the real Arctic Leap?", the owner chose "Yes, in all lights": daylight, overcast, golden hour and night, with these pictures allowed in the release guard. The owner approves the exact files below by merging the pull request that adds them. They are in [`game/public/backdrops/`](../game/public/backdrops).
+On 30 December 2026 the owner played a test build with a prerendered fjord as the distant land (#764). Asked "Put the new fjord backdrop in the real Arctic Leap?", the owner chose "Yes, in all lights": daylight, overcast, golden hour and night, with these pictures allowed in the release guard. On 1 January 2027 all five were rendered again from the newer terrain, rock and snow, under [decision 0007](../../../docs/architecture/decisions/0007-nothing-is-approved-yet.md); the owner has not judged these exact files. They are in [`game/public/backdrops/`](../game/public/backdrops).
 
 | File | SHA-256 |
 |---|---|
-| `fjord-daylight.webp` | `2a7424ef7f65aebe6bc2c2190c65d03c117b19b5ccecb61a9d044c1582dca65c` |
-| `fjord-overcast.webp` | `7f3b89da1ffc1a00816af7eb2e9a60811f9d8a01ec84b2c71540054f604fb277` |
-| `fjord-golden-hour.webp` | `80450ad05591aa6b065026b67562def5430131922f6b7ab89421316d5960e1cb` |
-| `fjord-aurora.webp` | `39b2f67aecc76adf6f5bc93b3c3df5d3f4c5cae7834b56bcbc5e589643cd2ada` |
-| `fjord-land.png` | `7410e29443a5ce9ae2bb8925caf203f7e5fae45bfa4c011ae17a20ce0f204e33` |
+| `fjord-daylight.webp` | `153fd316190adf02b5950ee65a9609b2e5d3b72c8abb6662a5da4cbf816a00be` |
+| `fjord-overcast.webp` | `a596c96136b592d1bc448e32342dcc0388be38feeed65cb57ca8386cb175d474` |
+| `fjord-golden-hour.webp` | `5c721bec7eb09de74e11f6fe06995967f5278d709a4db1a8781fa3f0ad0520b6` |
+| `fjord-aurora.webp` | `78ec889236c4838615e879e377714534cdf9bb95459c5f99ed441783de4d82f2` |
+| `fjord-land.png` | `36570ca4b76dee4c2a39795ac590b3c94a4cd35d80252c224d492e5220d899e8` |
 
 They are original procedural work from this repository: renders of the landscape of the [Arctic Factory](../../../arctic-factory/README.md), without outside images, models or measurements. How to make them again is described with [its panorama tool](../../../arctic-factory/runtime/README.md). Under decision 0007 a changed development picture needs its new hash here and in the [release guard](../../../arctic-factory/tests/release_guard.py). Nothing else of the Arctic Factory may be in a release of a game. For development builds the owner widened this on 31 December 2026, see the [root policy](../../../AGENTS.md#development-phase-and-photographic-target).
 
