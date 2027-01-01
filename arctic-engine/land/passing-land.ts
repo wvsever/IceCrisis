@@ -8,7 +8,7 @@ import { Box3, BufferAttribute, BufferGeometry, Color, CubeCamera, DirectionalLi
 import { CubeRenderTarget, MeshBasicNodeMaterial, NodeMaterial, QuadMesh, type Node, type WebGPURenderer } from 'three/webgpu';
 import { cubeTexture, float, mix, output, positionWorld, texture, uniform, uv, vec4 } from 'three/tsl';
 import { aside } from '../gpu/three-internals.ts';
-import { likeness, packed, paintable, unpacked } from './backdrop.ts';
+import { likeness, packed, paintable, undimmed } from './backdrop.ts';
 
 type Vec3 = Node<'vec3'>;
 /** What is dear to shade, by the name of its material, and how wide it has to be to count as land, metres. */
@@ -94,8 +94,10 @@ export class PassingPicture {
     this.camera = new CubeCamera(1, 24_000, this.now.target); this.camera.coordinateSystem = renderer.coordinateSystem; this.camera.updateCoordinateSystem(); scene.add(this.camera);
     this.small = new RenderTarget(this.part, this.part, { type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false, samples: 4 });
     const copy = new NodeMaterial(); copy.name = 'Passing land: part'; copy.fragmentNode = texture(this.small.texture, uv()); copy.depthTest = copy.depthWrite = copy.fog = false; copy.blending = NoBlending; this.quad = new QuadMesh(copy);
-    const read = (side: Side, eye: typeof this.here) => cubeTexture(side.target.texture, positionWorld.sub(eye)).bias(float(-0.5)), a = read(this.now, this.here), b = read(this.next, this.there); this.pictures = [a, b] as const;
-    this.worn.colorNode = unpacked(mix(a, b, this.turned).rgb as unknown as Vec3) as unknown as Node<'vec3'>;
+    const read = (side: Side, eye: typeof this.here, bias: number) => cubeTexture(side.target.texture, positionWorld.sub(eye)).bias(float(bias)), a = read(this.now, this.here, -0.5), b = read(this.next, this.there, -0.5), c = read(this.now, this.here, 4), d = read(this.next, this.there, 4); this.pictures = [a, b, c, d] as const;
+    // Away from where it was painted, land looks past the edge of the picture here and there. There it takes the colour of the land around that.
+    const fine = mix(a, b, this.turned).toVar() as unknown as Node<'vec4'>, wide = mix(c, d, this.turned) as unknown as Node<'vec4'>;
+    this.worn.colorNode = undimmed(fine.add(wide.mul(fine.a.oneMinus())) as unknown as Node<'vec4'>) as unknown as Node<'vec3'>;
   }
 
   /** How many parts a whole picture has. */ private get all() { return SIDES.length * (this.size / this.part) ** 2; }
@@ -111,7 +113,7 @@ export class PassingPicture {
     const back = aside(renderer); try { renderer.setClearColor(new Color(0), 0); for (; many > 0 && this.step < this.all; many--) this.paint(renderer, this.step++); } finally { back(); }
     return this.step >= this.all;
   }
-  private turn() { [this.now, this.next] = [this.next, this.now]; const [a, b] = this.pictures; (a as unknown as { value: unknown }).value = this.now.target.texture; (b as unknown as { value: unknown }).value = this.next.target.texture; this.here.value.copy(this.now.eye); this.there.value.copy(this.next.eye); this.turned.value = 0; this.fading = false; this.step = -1; }
+  private turn() { [this.now, this.next] = [this.next, this.now]; this.pictures.forEach((p, n) => { (p as unknown as { value: unknown }).value = (n % 2 ? this.next : this.now).target.texture; }); this.here.value.copy(this.now.eye); this.there.value.copy(this.next.eye); this.turned.value = 0; this.fading = false; this.step = -1; }
   /** Paints all of it from here at once: while a game loads, or when the eye has jumped. */
   whole(renderer: WebGPURenderer, eye: Vector3) { this.next.eye.copy(eye); this.step = 0; this.some(renderer, Infinity); this.turn(); this.was.copy(eye); this.speed.set(0, 0, 0); this.ready = true; }
   /** Before each picture. `far`: farther than this from where the picture was painted, it is painted anew at once. */
