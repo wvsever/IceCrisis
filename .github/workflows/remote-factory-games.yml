@@ -126,7 +126,7 @@ jobs:
               test -z "$(find dist ! -type d ! -type f -print -quit)" &&
               find dist -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum)
           }
-          test ! -e "$GAME_FOLDER/dist"
+          test ! -e "$GAME_FOLDER/dist" && test ! -L "$GAME_FOLDER/dist"
           if [[ "$BUILD_CACHE_HIT" == true ]]; then
             test -f "$bundle/identity" && test ! -L "$bundle/identity"
             test -f "$bundle/files.sha256" && test ! -L "$bundle/files.sha256"
@@ -149,12 +149,6 @@ jobs:
             fi
           fi
           echo "Exact build cache hit: ${BUILD_CACHE_HIT:-false}; build/verify: $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
-      - name: Save bounded verified build
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true' && steps.prepared.outputs.save == 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/ref-game-build
-          key: ref-game-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.identity.outputs.digest }}
       - name: Restore pinned Chromium binaries
         id: chromium-cache
         uses: actions/cache@v4
@@ -177,6 +171,12 @@ jobs:
           echo "Preparation after checkout: $(( $(date +%s) - $(cat "$RUNNER_TEMP/ref-preparation-start") )) s" >> "$GITHUB_STEP_SUMMARY"
       - name: Draw and check
         run: xvfb-run -a -s '-screen 0 1920x1080x24' node docs/programme/baselines/baseline.mjs take "$RUNNER_TEMP/views" "$PART"
+      - name: Save bounded verified build
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true' && steps.prepared.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ref-game-build
+          key: ref-game-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.identity.outputs.digest }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
