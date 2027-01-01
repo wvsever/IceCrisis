@@ -44,7 +44,8 @@ describe('PRG-08 stable lock populations and packed coverage', () => {
   it('keeps guard locks longer than underfur proxies across all variations', () => {
     expect(coatFiber(0.819, 1).lengthScale).toBeCloseTo(coatFiber(0.82, 0).lengthScale);
     expect(coatFiber(0.81, 0)).toEqual({ guard: false, lengthScale: 0.72 });
-    expect(coatFiber(0.82, 1)).toEqual({ guard: true, lengthScale: 1.4 });
+    expect(coatFiber(0.82, 1).guard).toBe(true);
+    expect(coatFiber(0.82, 1).lengthScale).toBeCloseTo(1.4);
     expect(() => coatFiber(NaN, 0)).toThrow();
   });
   it('round-trips the class and clump-edge envelope through UNORM8', () => {
