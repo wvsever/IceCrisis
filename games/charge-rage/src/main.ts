@@ -126,7 +126,7 @@ const SEAT = { x: 9, z: -23.5 };
 function draw(seconds: number, k: number, shown = true) {
   if (!world || failure) return; const at = between(before, pose(run.car), k), { car } = run, hit = Math.max(knock, car.hit); knock = 0;
   if (phase === 'menu') chase.watch(at, SEAT, innerWidth > 900 ? 0.22 : 0); else chase.follow(at, car, seconds, hit);
-  world.truck.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, seconds); focus.set(at.x * 0.5, at.y, at.z * 0.5 + 4); world.update(time, seconds, camera, focus, car, innerHeight * ratio()); world.draw(camera, shown); if (shown) frames++;
+  world.truck.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, seconds); focus.set(at.x * 0.5, at.y, at.z * 0.5 + 4); world.update(time, seconds, camera, focus, car, innerHeight * ratio(), keys.gas); world.draw(camera, shown); if (shown) frames++;
 }
 let last = 0;
 function frame(now: number) {

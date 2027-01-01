@@ -37,27 +37,28 @@ class Upright {
   /** What it wears, put on while it still stands as in the model. */ protected dress() { /* Nothing but its scarf. */ }
   protected joint(name: string) { const o = this.body.getObjectByName(name) ?? this.body.getObjectByName(name.replace('.', '')); if (!o) throw new Error(`The bear has no ${name}`); return o; }
   /** `tilt`: more or less upright than it is made; `aim`: what it looks at; `up`: 1 on its hind legs, 0 on four paws; `way`, `speed`: what it has walked, in metres, and how fast. */
-  protected pose({ tilt = 0, turn = 0, lean = 0, aim, quick = 1, left = null, right = null, hold = 1, up = 1, way = 0, speed = 0 }: Posed, seconds: number) {
+  protected pose({ tilt = 0, turn = 0, lean = 0, aim, quick = 1, left = null, right = null, points, hold = 1, up = 1, way = 0, speed = 0 }: Posed, seconds: number) {
     const { look, mover, neck, stand, size } = this; look.release(); for (const a of this.arms) a.release(); for (const { joint, was } of neck) joint.quaternion.copy(was);
     mover.clips.at('idle', this.time * quick, true); mover.clips.at('walk', (way / (WALK * size)) * mover.clips.length('walk'), true); this.walks = damp(this.walks, speed > 0 ? 1 : 0, 8, seconds); mover.pose({ idle: 1 - this.walks, walk: this.walks }, seconds); for (const { joint, was } of neck) was.copy(joint.quaternion);
     stand.rotation.set((-this.up + tilt) * up, turn, lean); this.root.updateWorldMatrix(true, true); mover.settle({ mode: 'ice', charge: -1 }, speed, seconds, null);
     // Forward again, a third in each joint, about the line from ear to ear.
     across.set(1, 0, 0).applyQuaternion(stand.getWorldQuaternion(whole)); for (const { joint } of neck) { joint.parent!.getWorldQuaternion(whole); turned.setFromAxisAngle(across.clone().applyQuaternion(whole.invert()), this.up * 0.32 * up); joint.quaternion.premultiply(turned); joint.updateWorldMatrix(false, false); }
-    if (left) this.arms[0]!.apply(left, hold); if (right) this.arms[1]!.apply(right, hold); look.apply(aim, seconds); this.coat.update(this.still, 0, seconds);
+    if (left) this.arms[0]!.grip(left, points ?? across, hold); if (right) this.arms[1]!.grip(right, points ?? across, hold); look.apply(aim, seconds); this.coat.update(this.still, 0, seconds);
   }
 }
-interface Posed { tilt?: number; turn?: number; lean?: number; aim: Vector3; quick?: number; left?: Vector3 | null; right?: Vector3 | null; /** How firmly the paws go to their places. */ hold?: number; up?: number; way?: number; speed?: number }
-/** Where the hind paws of the driver are, from the ground under the middle of the truck. */ const PLACE = new Vector3(0.4, 0.84, -0.2), rim = new Vector3();
+interface Posed { tilt?: number; turn?: number; lean?: number; aim: Vector3; quick?: number; left?: Vector3 | null; right?: Vector3 | null; /** The way its paws point, one long. */ points?: Vector3; /** How firmly the paws go to their places. */ hold?: number; up?: number; way?: number; speed?: number }
+/** Where the hind paws of the driver are, from the ground under the middle of the truck. */ const PLACE = new Vector3(0.4, 0.84, -0.2), rim = new Vector3(), paws = new Vector3();
 export class Driver extends Upright {
   private lean = 0; private nod = 0; private glee = 0; private readonly aim = new Vector3();
   constructor(model: Model) { super(model, 1.75, 0.95, true); this.stand.position.copy(PLACE); }
   /** `push`: how hard the truck turns and brakes, in metres a second squared, to its left and ahead. `eye`: who watches. `good`: something went well. `steering`: what it holds. */
+  /** Where it breathes out. */ mouth(out: Vector3) { return this.joint('tongue').getWorldPosition(out); }
   update(push: readonly [number, number], eye: Vector3, good: boolean, steering: Object3D, seconds: number) {
     this.time += seconds; this.glee = good ? 1 : Math.max(0, this.glee - seconds * 0.7); const { stand, root, glee, time } = this;
     this.lean = damp(this.lean, clamp(push[0] * 0.03, -0.24, 0.24), 5, seconds); this.nod = damp(this.nod, clamp(push[1] * 0.015, -0.1, 0.1), 5, seconds); stand.position.y = PLACE.y + Math.abs(Math.sin(time * 9)) * 0.05 * glee;
     // Mostly where the truck goes, now and then back at the camera, and always at the camera when something went well.
     if (glee > 0.1 || time % 9 > 7) this.aim.copy(eye); else root.localToWorld(this.aim.set(this.lean * 20, 1.5, 20)); steering.updateWorldMatrix(true, false); const held = ([1, -1] as const).map((s) => steering.localToWorld(rim.set(s * RIM, 0.03, -0.03).clone()));
-    this.pose({ tilt: -this.nod - Math.sin(time * 9) * 0.04 * glee, lean: this.lean, aim: this.aim, quick: 1 + glee, left: held[0]!, right: held[1]! }, seconds);
+    this.pose({ tilt: -this.nod - Math.sin(time * 9) * 0.04 * glee, lean: this.lean, aim: this.aim, quick: 1 + glee, left: held[0]!, right: held[1]!, points: paws.set(0, -0.62, 0.78).transformDirection(root.matrixWorld) }, seconds);
   }
 }
 const y = EGG[1], FISH = { crate: new Vector3(CRATE.x + 0.1, y + CRATE.high - 0.02, CRATE.z + 0.05), board: new Vector3(TABLE.x - 0.1, y + TABLE.high + 0.06, TABLE.z + 0.2), grate: new Vector3(EGG[0], y + GRATE + 0.03, EGG[2] + 0.02) }, plate = (n: number) => new Vector3(TABLE.x + 0.5 + (n % 2) * 0.32, y + TABLE.high + 0.035, TABLE.z + 0.22 - n * 0.28);
@@ -72,7 +73,7 @@ export class Cook {
   private readonly lying: Group[];
   constructor(model: Model) {
     this.bear = new Chef(model); this.root.add(this.bear.root, this.fish, ...this.full); const blue = plain(0x1f5f9c, 0.2), board = new Mesh(new BoxGeometry(0.62, 0.03, 0.4).translate(TABLE.x - 0.1, y + TABLE.high + 0.015, TABLE.z + 0.2), plain(0xa9783f)); board.receiveShadow = board.castShadow = true; this.root.add(board);
-    this.full.forEach((f, n) => { const p = plate(n), dish = new Mesh(new CylinderGeometry(0.17, 0.11, 0.022, 28).translate(p.x, p.y - 0.022, p.z), blue); dish.castShadow = dish.receiveShadow = true; f.position.copy(p); f.rotation.y = Math.PI / 2 + 0.3; this.root.add(dish); });
+    this.full.forEach((f, n) => { const p = plate(n), dish = new Mesh(mergeGeometries([glazed(new LatheGeometry([[0, 0], [0.1, 0], [0.165, 0.024], [0.172, 0.03]].map(([r, h]) => new Vector2(r, h)), 40), 0x27639a), glazed(new LatheGeometry([[0.172, 0.03], [0.158, 0.029]].map(([r, h]) => new Vector2(r, h)), 40), 0x1d4f86), glazed(new LatheGeometry([[0.158, 0.029], [0.112, 0.01], [0, 0.008]].map(([r, h]) => new Vector2(r, h)), 40), 0xf1efe8)])!.translate(p.x, p.y - 0.033, p.z), blue); dish.castShadow = dish.receiveShadow = true; f.position.copy(p); f.rotation.y = Math.PI / 2 + 0.3; this.root.add(dish); });
     for (const [x, z, turn] of [[-0.12, -0.08, 0.3], [0.1, -0.12, -0.4], [-0.05, 0.12, 1.2], [-0.2, 0.1, 2]] as const) { const f = trout(plain(RAW.getHex(), 0.35)); f.position.set(CRATE.x + x, y + CRATE.high - 0.05, CRATE.z + z); f.rotation.y = turn; this.root.add(f); }
     this.lying = this.bear.tools.map((tool, n) => { const copy = tool.clone(); copy.position.fromArray(([[TABLE.x - 0.58, y + TABLE.high + 0.02, TABLE.z + 0.2], [TABLE.x - 0.58, y + TABLE.high + 0.01, TABLE.z - 0.1], [EGG[0] + 0.6, y + 0.82, EGG[2]]] as const)[n]! as unknown as number[]); copy.rotation.set(0, n === 2 ? 0.2 : Math.PI, 0); copy.scale.setScalar(1.8); this.root.add(copy); return copy; });
   }
@@ -104,16 +105,16 @@ class Chef extends Upright {
   paw(out: Vector3) { return this.arms[1]!.end.getWorldPosition(out); }
   /** Between its front teeth. */ mouth(out: Vector3) { const j = this.jaw.getWorldPosition(rim); this.tongue.getWorldPosition(out); return out.addScaledVector(rim.subVectors(out, j), 0.9); }
   work(now: Meal, truck: Vector3, stare: boolean, time: number, seconds: number) {
-    this.time = time; const { left, right, aim, root } = this, { task, done } = now; root.position.set(now.x, y + 0.03, now.z); root.rotation.y = now.yaw; let hold = 1, tilt = Math.sin(time * 2.1) * 0.03, turn = 0;
+    this.time = time; const { left, right, aim, root } = this, { task, done } = now; root.position.set(now.x, y + 0.03, now.z); root.rotation.y = now.yaw; let hold = 1, tilt = Math.sin(time * 2.1) * 0.03, turn = 0; const points = paws.set(0, -0.55, -0.83);
     if (task === 'fetch') { const dip = bump(done / 0.8); aim.copy(FISH.crate); right.copy(FISH.crate).setY(FISH.crate.y + 0.06 + (1 - dip) * 0.5); left.set(CRATE.x - 0.36, y + CRATE.high + 0.06, CRATE.z + 0.25); tilt += dip * 0.28; }
     else if (task === 'prepare') {
       // Chop, chop, chop along the fish, and then salt from high up.
       const cut = now.holds === 'knife', along = (done - 0.14) / 0.41; aim.copy(FISH.board); left.copy(FISH.board).add(rim.set(-0.2, 0.05, 0.06)); right.copy(FISH.board).add(cut ? rim.set(0.2 - along * 0.26, 0.1 + wave(time * 11) * 0.16, 0.06) : rim.set(Math.sin(time * 3) * 0.12, 0.42 + Math.abs(Math.sin(time * 10)) * 0.07, 0.05)); tilt += cut ? 0.14 : 0;
     } else if (task === 'grill') {
       const toss = bump((done - 0.47) / 0.1); aim.set(EGG[0], y + 0.9 + toss * 0.6, EGG[2]); left.set(EGG[0] - 0.55, y + 0.9, EGG[2] + 0.24); right.set(EGG[0] - 0.02 + Math.sin(time * 1.3) * 0.1, y + 1.12 + Math.abs(Math.sin(time * 1.7)) * 0.08 + toss * 0.25, EGG[2] + 0.42); turn = Math.sin(time * 0.9) * 0.06; if (!toss && done > 0.6 && done < 0.8) aim.copy(truck);
-    } else if (task === 'serve') { const proud = bump((done - 0.4) / 0.55); aim.copy(proud > 0.1 ? truck : plate(now.served)); const high = y + 1.05 + proud * 1.05; left.set(TABLE.x - 0.4 - proud * 0.15, high, TABLE.z + 0.55); right.set(TABLE.x + 0.45 + proud * 0.1, high, TABLE.z + 0.5); tilt -= proud * 0.1; turn = Math.sin(time * 6) * 0.08 * proud; }
+    } else if (task === 'serve') { const proud = bump((done - 0.4) / 0.55); aim.copy(proud > 0.1 ? truck : plate(now.served)); const high = y + 1.05 + proud * 1.05; left.set(TABLE.x - 0.4 - proud * 0.15, high, TABLE.z + 0.55); right.set(TABLE.x + 0.45 + proud * 0.1, high, TABLE.z + 0.5); points.set(0, -0.55 + proud * 1.5, -0.83 + proud * 0.5).normalize(); tilt -= proud * 0.1; turn = Math.sin(time * 6) * 0.08 * proud; }
     else { hold = 0; aim.set(now.x + Math.sin(now.yaw) * 6, y + 0.9 + now.up * 0.6, now.z + Math.cos(now.yaw) * 6); tilt = 0; }
-    if (stare && task !== 'walk') aim.copy(truck); this.hold = damp(this.hold, hold, 7, seconds); this.pose({ tilt, turn, aim, left, right, hold: this.hold, up: now.up, way: now.way, speed: now.speed }, seconds);
+    if (stare && task !== 'walk') aim.copy(truck); this.hold = damp(this.hold, hold, 7, seconds); this.pose({ tilt, turn, aim, left, right, points, hold: this.hold, up: now.up, way: now.way, speed: now.speed }, seconds);
   }
 }
 /** Red and white, in knitted ribs: the brightest thing in the yard. */
