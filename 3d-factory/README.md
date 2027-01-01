@@ -10,7 +10,7 @@ npm --prefix 3d-factory test
 python3 3d-factory/produce.py --blender /verified/blender --out /output/produced --jobs 3
 ```
 
-The pickup has its own script, `python3 3d-factory/producer/vehicle.py --out DIR`, which needs NumPy only, and so has the rally car of Bear Left Rally, `producer/rally_car.py`. The cub is `--asset polar-bear-young`: the same skin, coat, rig interface and clips as the adult (`polar-bear-cub`), drawn with other proportions by `reach_young` in `producer/bear_rig.py`.
+The pickup has its own script, `python3 3d-factory/producer/vehicle.py --out DIR`, which needs NumPy only, and so has the rally car of Bear Left Rally, `producer/rally_car.py`. The cub is `--asset polar-bear-young`: the same skin, coat, rig interface and names of clips as the adult (`polar-bear-cub`), drawn with other proportions by `reach_young` in `producer/bear_rig.py`. It waits, walks and runs in its own way: `idle_young`, `walk_young` and `bound` in `producer/bear_motion.py`.
 
 To judge a model close up, without a graphics card:
 

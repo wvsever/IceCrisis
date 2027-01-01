@@ -103,6 +103,43 @@ class SpruceTest(unittest.TestCase):
 
 
 class OfficeTest(unittest.TestCase):
+    def test_entrance_shutter_is_visible_at_every_lod(self):
+        from af_producer.structures import landmark as lm
+        u, y, w, h = lm.ENTRANCE_SHUTTER
+        black = (.12, .125, .135)
+        counts = []
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "entrance-shutter")
+            lm._entrance_street_wall(k, 12.0, 4.1, black)
+            for c in k.chunks:
+                self.assertTrue(np.all(np.isfinite(c[0])))
+            face = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.SHUTTER_TINT)]
+            self.assertEqual(len(face), 1)
+            xyz = face[0][0]
+            self.assertAlmostEqual(float(np.ptp(xyz[:, 0])), w, places=6)
+            self.assertAlmostEqual(float(np.ptp(xyz[:, 1])), h, places=6)
+            self.assertTrue(np.allclose(xyz[:, 2], -.075 if detail < 2 else .004))
+            self.assertTrue(np.all(face[0][1][:, 2] > .99))
+            self.assertTrue(np.allclose(face[0][5], 0))
+            casing = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.SHUTTER_HEAD)]
+            self.assertTrue(casing)
+            head = np.concatenate([c[0] for c in casing])
+            self.assertGreater(float(head[:, 1].max()), y + h)
+            self.assertGreater(float(np.ptp(head[:, 0])), w)
+            self.assertTrue(all(c[4][0] != INDEX["glass"] for c in k.chunks))
+            if detail < 2:
+                wall = np.concatenate([c[0][c[6]].mean(axis=1)
+                                       for c in k.chunks if np.allclose(c[3][0, :3], black)])
+                inside = ((np.abs(wall[:, 0] - u) < w / 2 - 1e-6)
+                          & (wall[:, 1] > y + 1e-6)
+                          & (wall[:, 1] < y + h - 1e-6))
+                self.assertFalse(np.any(inside), "wall occludes shutter")
+            slats = [c for c in k.chunks
+                     if np.allclose(c[3][0, :3], np.asarray(lm.SHUTTER_TINT) * .86)]
+            counts.append(len(slats))
+        self.assertGreater(counts[0], 10)
+        self.assertEqual(counts[1:], [0, 0])
+
     def test_street_window_band_retains_aluminium_profiles(self):
         from af_producer.structures import landmark as lm
         u, y, w, h, panes = 4.7, 5.0, 5.6, 1.35, 4
