@@ -104,6 +104,18 @@ blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blen
 
 Compare the same package and settings before/after with `review_landscape.py --scene AF-LANDSCAPE-006 --cases office-front:clear-daylight,office-entry:neutral-overcast --quality inspection` and a new external output directory for each run. Also examine a ship bridge and coloured navigation lamps. Do not equate this optical approximation or a passing graph test with verified photographic improvement; inspect original paired PNGs first.
 
+### AFR-23: camera-only atmospheric haze
+
+The distance-based haze group is a photographic approximation, not a physical volume. Apply its emission/attenuation mixture only to Cycles camera rays. Diffuse, glossy, transmission and shadow rays retain the original material shader; in particular the sea shader's shadow-ray treatment is no longer mixed with atmospheric emission. Clamp the altitude used for atmospheric density at sea level, avoiding unphysical exponential growth on submerged geometry. The approximation does not account for atmospheric scattering along reflected or refracted paths, and no new volumetric transport is introduced.
+
+From `producer/`, run:
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blender_haze.py
+```
+
+For visual review, capture matched fjord and office scenes with the existing paired review loop under overcast and clear daylight; inspect distant mountains, foreground contact shadows, shaded architecture, reflections and submerged objects. Keep the same package, camera, light, resolution and Cycles quality settings across revisions. The graph regression checks the camera-ray gate, not rendered illumination or photographic quality.
+
 ## Structures
 
 **AFR-17 — fictional station interior proxies (DEV):** `structures/interior_proxy.py` replaces
