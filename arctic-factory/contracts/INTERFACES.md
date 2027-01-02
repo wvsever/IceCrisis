@@ -55,7 +55,7 @@ Structures are generic original designs and stand in any scene:
 | AF-SHIP-001 | Ships at rest | AF-PROD |
 | AF-PROP-001 | Jetties, boathouse, containers, tanks, masts, racks, rock fill | AF-PROD |
 | AF-ROCK-001, AF-ICEFORM-001, AF-PLANT-001, AF-PROP-002, AF-COURSE-001, AF-RUIN-001, AF-STATION-001, AF-SEAICE-002, AF-ROAD-001 | Items for games of many kinds, made from families as [items.json](../producer/af_producer/structures/items.json) says: one asset per theme, so that a game packages only the themes it places | AF-PROD |
-| AF-OFFICE-001, AF-STATION-002 | Offices and research stations, every part from a [YAML definition](../definitions/README.md) | AF-PROD |
+| AF-HOUSE-002, AF-STATION-002, AF-HARBOUR-001, AF-OFFICE-001, AF-INDUSTRY-001, AF-SHIP-002, AF-NATURE-001 | Generated variations; every part comes from a [YAML definition](../docs/structure-definitions.md). Single parts of the other assets may come from one as well: their metadata then has `definition` | AF-PROD |
 | AF-MATERIAL-002 | Surface tile sets for structures, one per entry of `surfaces.py` | AF-MAT |
 | AF-LANDSCAPE-002 | The fjord with a settlement, ships and platforms | AF-COMP |
 | AF-LANDSCAPE-006 | The head office and its car park on the frozen fjord | AF-COMP |

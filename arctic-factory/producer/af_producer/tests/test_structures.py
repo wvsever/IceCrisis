@@ -10,7 +10,7 @@ from af_producer.mesh import edge_use, signed_volume
 from af_producer.structures import build as b
 from af_producer.structures import definitions, landmark
 from af_producer.structures.generators import terrace_office as offices
-from af_producer.structures.assets import HOUSES, ITEMS, MODULES, PLATFORMS, PROPS, SHIPS, YARD, parts_of
+from af_producer.structures.assets import DEFINED, HOUSES, ITEMS, MODULES, PLATFORMS, PROPS, SHIPS, YARD, parts_of
 from af_producer.structures.components.facades import staggered_joints
 from af_producer.structures.components.openings import vertical_blinds
 from af_producer.structures.components.roofs import solar_modules
@@ -593,7 +593,7 @@ class ChargerTest(unittest.TestCase):
             (.20 * .15 - 2 * .006 ** 2) * 1.32, places=6)
 
 
-DRAWN = tuple(asset for asset in MODULES if asset not in ITEMS)  # test_items builds the others
+DRAWN = tuple(asset for asset in MODULES if asset not in (*ITEMS, *DEFINED))  # test_items and test_definitions build the others
 
 
 class ErrorTest(unittest.TestCase):
