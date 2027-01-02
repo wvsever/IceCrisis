@@ -1,0 +1,21 @@
+# Colours that go together on a wooden building. A generator takes the slots it has: a house has no frame, an office has.
+schemaVersion: 1
+kind: palette
+id: nordic-schemes
+title: Colour schemes of wooden buildings
+choices:
+  - {facade: falu-red, trim: house-white, door: green-door, frame: frame-light, roof: black-felt, foundation: light-rubble}
+  - {facade: barn-red, trim: cream, door: pine-door, frame: frame-dark, roof: roof-slate, foundation: dark-rubble}
+  - {facade: ochre, trim: house-white, door: blue-door, frame: frame-light, roof: roof-slate, foundation: light-rubble}
+  - {facade: signal-yellow, trim: chalk, door: grey-door, frame: frame-light, roof: dark-sheet, foundation: house-concrete}
+  - {facade: fjord-blue, trim: house-white, door: red-door, frame: frame-light, roof: black-felt, foundation: house-concrete}
+  - {facade: pale-blue, trim: chalk, door: blue-door, frame: frame-light, roof: grey-felt, foundation: house-concrete}
+  - {facade: ink-blue, trim: cream, door: pine-door, frame: frame-dark, roof: dark-sheet, foundation: house-concrete}
+  - {facade: moss-green, trim: cream, door: red-door, frame: frame-light, roof: rust-red-sheet, foundation: light-rubble}
+  - {facade: sage, trim: house-white, door: green-door, frame: frame-light, roof: roof-slate, foundation: light-rubble}
+  - {facade: sea-green, trim: chalk, door: pine-door, frame: frame-dark, roof: black-felt, foundation: house-concrete}
+  - {facade: house-white, trim: slate-grey, door: blue-door, frame: frame-dark, roof: roof-slate, foundation: dark-rubble}
+  - {facade: burnt-orange, trim: cream, door: grey-door, frame: frame-dark, roof: dark-sheet, foundation: house-concrete}
+  - {facade: plum, trim: aged-white, door: grey-door, frame: frame-dark, roof: black-felt, foundation: light-rubble}
+  - {facade: tarred, trim: bare-wood, door: red-door, frame: frame-dark, roof: green-sheet, foundation: dark-rubble}
+weights: [4, 3, 3, 2, 3, 2, 2, 3, 2, 2, 3, 2, 1, 1]

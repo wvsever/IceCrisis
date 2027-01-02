@@ -36,7 +36,7 @@ import { createGame, previewJump, stepGame, type Bear, type GameState, type Jump
 import { modelsFor } from './assets/ids';
 import { FLOE_COUNT, generateCourse, isCourseProfile, LAUNCH_SEED } from './world/generate';
 
-export interface GameOptions { /** Startup validation is complete; the container can now become visible. */ onReady?(): void; graphicsBackend?: BackendRequest; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; /** Which kind of course the seed gives. Left out, the seed decides. */ course?: string; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; diagnosticView?: DiagnosticView; diagnosticPresentation?: DiagnosticPresentation; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
+export interface GameOptions { /** Startup validation is complete; the container can now become visible. */ onReady?(): void; graphicsBackend?: BackendRequest; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; /** Pictures on their way to the screen at once, to compare. */ picturesAhead?: number; seed?: number; /** Which kind of course the seed gives. Left out, the seed decides. */ course?: string; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; diagnosticView?: DiagnosticView; diagnosticPresentation?: DiagnosticPresentation; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
 export interface DebugView { startupTiming?(): GameStartupReport; graphics(): GraphicsDiagnostics & { probe: ProbeResult; startup: StartupSelection; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number; gtao?: SceneView['gtaoDiagnostics']; recovery?: ReturnType<RecoveryLifecycle<PreparedRecoveryScene<SceneView>>['diagnostics']>; lastDeviceLoss?: DeviceLoss | null; recoveryCleanupFailure?: string | null }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number }; renderedCamera(): CameraEvidenceSnapshot | null; bearLighting(): ReturnType<SceneView['bearLightingReport']>; bearAnimation?(): ReturnType<SceneView['animationReport']>; bearProvenance(): ReturnType<SceneView['bearProvenanceReport']>; selectDiagnosticView?(view: DiagnosticView, expectedTick?: number): void }
 
 /** After a stall the game slows down instead of racing to catch up. */
@@ -185,7 +185,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
 
   function nativeBinding(native: WebGPUGraphics) {
     const live = () => !isStopped() && nodes === native && native.lifecyclePhase === 'ready' && !gpuFailure;
-    const frames = new GpuFrames(native.device, live, message => { if (live()) failGPU(message); });
+    const frames = new GpuFrames(native.device, live, message => { if (live()) failGPU(message); }, options.picturesAhead);
     const onError = (event: GPUUncapturedErrorEvent) => { if (live()) failGPU(`WebGPU: ${event.error.message}`); };
     const generation = recovery.diagnostics().generation;
     native.device.addEventListener('uncapturederror', onError);

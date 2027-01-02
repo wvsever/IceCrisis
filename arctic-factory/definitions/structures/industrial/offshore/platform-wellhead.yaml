@@ -1,0 +1,57 @@
+schemaVersion: 1
+id: platform-wellhead
+title: Wellhead platform
+generator: jacket-platform
+part: {asset: AF-PLATFORM-001}
+parameters:
+  cellar: 13
+  main: 20
+  deck: [9.5, 8]
+  jacket: {half: 5.6, top: 14, foot: -47, batter: 0.078, frames: [9.5, -6.5, -25, -44.5], leg: 1.25}
+  wells: {columns: 3, rows: 2, spacing: 2.6}
+  risers: [{x: -1, z: -1, radius: 0.22}, {x: -1, z: 1, radius: 0.28}, {x: 1, z: 1, radius: 0.18}]
+components:                                 # `key` keeps the chance that the platform had when it was Python
+  # cellar deck: headers, test separator, controls
+  - {id: header-1, type: pipe-run, host: cellar, key: wh0, radius: 0.2, flanges: 3, points: [[6.6, 0.6, -6], [6.6, 0.6, 6.4], [6.6, 4.6, 6.4], [-4, 4.6, 6.4]]}
+  - {id: header-2, type: pipe-run, host: cellar, key: wh1, radius: 0.17, flanges: 3, points: [[7.15, 0.6, -6], [7.15, 0.9, 6.4], [7.15, 4.6, 6.4], [-4, 4.9, 6.4]]}
+  - {id: header-3, type: pipe-run, host: cellar, key: wh2, radius: 0.14, flanges: 3, points: [[7.7, 0.6, -6], [7.7, 1.2, 6.4], [7.7, 4.6, 6.4], [-4, 5.2, 6.4]]}
+  - {id: separator, type: process-vessel, host: cellar, key: wv, position: [-7.4, 0, 1.2], rotation: {yaw: 90}, length: 6, radius: 0.8, finish: steel-light}
+  - {id: controls, type: cabinets, host: cellar, key: wcab, position: [-5.2, 0, 6.9], count: 4}
+  - {id: tray-across, type: cable-tray, host: main, position: [-9, -1.1, -3], to: [18, 0, 0], width: 0.45}
+  - {id: tray-along, type: cable-tray, host: main, position: [-3.4, -1.3, -7], to: [0, 0, 14], width: 0.4}
+  - {id: lamps-front, type: floodlights, host: main, points: [[-6, -0.8, -8], [0, -0.8, -8], [6, -0.8, -8]], facing: "-z"}
+  - {id: lamps-back, type: floodlights, host: main, points: [[-6, -0.8, 8], [0, -0.8, 8], [6, -0.8, 8]], facing: "+z"}
+  - {id: outfit-left, type: roof-outfit, host: main, key: wrk, position: [-3.2, 0, -4.7], size: [11.6, 6.2], density: 1.2}
+  - {id: outfit-right, type: roof-outfit, host: main, key: wrl, position: [6.5, 0, 2.3], size: [6.2, 10.6], density: 0.5}
+  - {id: control-room, type: process-module, host: cellar, key: wcr, position: [-7.55, 0, -5.5], size: [3.3, 3, 4.2], finish: {finish: steel-offwhite, wear: 0.2}}
+  - {id: cellar-pump, type: process-pump, host: cellar, key: wpc, position: [3.6, 0, 6.6]}
+  - {id: fuses, type: cabinets, host: cellar, key: wcf, position: [-5.4, 0, -6.9], count: 3}
+  - {id: drains, type: drain-lines, host: cellar, key: wd, position: [-5, 0, -4.6], count: 6, step: 1.6}
+  - {id: drain-header, type: pipe-run, host: cellar, key: wdh, radius: 0.17, flanges: 3, finish: steel-sand, points: [[-5.6, 1.1, -4.6], [4.6, 1.1, -4.6], [4.6, 1.1, -6.6], [4.6, 0, -6.6]]}
+  # main deck: shelter, power, cargo
+  - {id: shelter, type: process-module, host: main, key: wsh, position: [-6.4, 0, 5.1], size: [5.6, 3.3, 5], finish: steel-offwhite}
+  - {id: solar, type: solar-panels, host: main, position: [-8.1, 3.3, 5], count: 3, step: 1.75}
+  - {id: chemical-tank, type: process-vessel, host: main, key: wt, position: [7.6, 0, 5.6], length: 3.4, radius: 0.75, upright: true, finish: {finish: steel-offwhite, wear: 0.3}}
+  - {id: pump-1, type: process-pump, host: main, key: wpp, position: [3.4, 0, 6.4]}
+  - {id: pump-2, type: process-pump, host: main, key: wpq, position: [0.2, 0, 6.4]}
+  - {id: stores, type: deck-container, host: main, key: wct, position: [-5.6, 0, -5.6], length: 4.5}
+  - {id: tubulars, type: cargo-basket, host: main, key: wbk, position: [1.6, 0, -6.6], length: 4, width: 1.6}
+  - {id: switchgear, type: cabinets, host: main, key: wc2, position: [4.8, 0, 3.8], count: 2}
+  - {id: crane, type: pedestal-crane, host: main, key: wcr, position: [7.8, 0, -5.8], height: 4.6, slew: -140, luff: 24, boom: 14, radius: 0.6, scale: 0.5, finish: {finish: safety-yellow, wear: 0.3}}
+  - {id: vent, type: vent-boom, host: main, key: wv, position: [9.9, -0.4, 1.5], to: [17, 8.5, 1.5], foot: 1.6, head: 0.6, bays: 14, finish: {finish: steel-grey, wear: 0.35}}
+  - {id: lantern-1, type: marine-lantern, host: main, position: [-10.1, 0, -8.3]}
+  - {id: lantern-2, type: marine-lantern, host: main, position: [10.1, 0, -8.3]}
+  - {id: lantern-3, type: marine-lantern, host: main, position: [10.1, 0, 8.3]}
+  - {id: lantern-4, type: marine-lantern, host: main, position: [-10.1, 0, 8.3]}
+  - {id: mast, type: lattice-tower, host: main, position: [-8.6, 3.3, 7], height: 7.5, foot: 0.6, head: 0.3, bays: 9, chord: 0.06, brace: 0.035, finish: galvanised, top: 1.9}
+  - {id: link-dish, type: drum-antenna, host: main, position: [-8.6, 8.5, 6.5]}
+  # ways up
+  - {id: landing, type: boat-landing, finish: {finish: safety-yellow, wear: 0.5}}
+  - {id: deck-ladder, type: caged-ladder, host: cellar, position: [-7.5, 0, 8.2], height: 7}
+  - {id: deck-stair, type: deck-stair, host: cellar, position: [11.2, 0, 0], rotation: {yaw: 90}}
+  # snow on the main deck and on the shelter
+  - {id: snow-1, type: snow-sheet, host: main, key: wd0, position: [-6.8, 0, -2.7], size: [5.6, 10.2], height: 0.3}
+  - {id: snow-2, type: snow-sheet, host: main, key: wd1, position: [6.8, 0, -0.5], size: [6.4, 7], height: 0.28}
+  - {id: snow-3, type: snow-sheet, host: main, key: wd2, position: [-0.2, 0, 5.2], size: [6.4, 5.6], height: 0.25}
+  - {id: snow-4, type: snow-sheet, host: main, key: wd3, position: [-6.4, 3.3, 5.1], size: [5.4, 4.8], height: 0.25}
+provenance: {source: original-design, notes: [Migrated from Python without a change of shape.]}

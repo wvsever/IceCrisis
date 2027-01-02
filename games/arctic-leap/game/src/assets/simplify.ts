@@ -8,8 +8,8 @@ const RATIOS = [0.5, 0.25, 0.1];
 const SMALLEST = 300;
 /** How much bent shading and shifted texture count compared with moved surface. */
 const NORMAL = 0.5, TEXTURE = 0.5;
-/** Broken ice has a hard edge at more than this share of its corners. The simplifier must work across such edges, or it tears the surface instead. Each face has its own place in the texture there, so a shifted texture counts heavily, or the picture of one face smears over the next. More triangles stay. */
-const HARD = { share: 0.2, cosine: Math.cos(Math.PI / 6), normal: 4, texture: 20, ratios: [0.75, 0.6, 0.45] };
+/** Broken ice has a hard edge at more than this share of its corners. The simplifier must work across such edges, or it tears the surface instead. Each face has its own place in the texture there, so a shifted texture counts heavily, or the picture of one face smears over the next. More triangles stay. Those weights also make the simplifier call its result further off than it is, 2.6 times or more: `overstated` takes that out again, or the game would draw far ice with a triangle for every pixel. */
+const HARD = { share: 0.2, cosine: Math.cos(Math.PI / 6), normal: 4, texture: 20, ratios: [0.45, 0.3, 0.15], overstated: 2.5 };
 
 /** Whether the shading turns sharply, by more than 30 degrees, at many corners. */
 function hardEdged(positions: Float32Array, attributes: Float32Array, count: number): boolean {
@@ -42,7 +42,7 @@ export function simplify(source: BufferGeometry): Level[] {
     geometry.setIndex(new BufferAttribute(count > 65535 ? triangles : Uint16Array.from(triangles), 1));
     geometry.boundingBox = source.boundingBox;
     geometry.boundingSphere = source.boundingSphere;
-    levels.push({ geometry, error: error * scale });
+    levels.push({ geometry, error: (error * scale) / (hard ? HARD.overstated : 1) });
   }
   return levels;
 }

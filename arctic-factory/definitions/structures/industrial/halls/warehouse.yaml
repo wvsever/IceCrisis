@@ -1,0 +1,30 @@
+schemaVersion: 1
+id: warehouse
+title: Cold store with loading docks
+extends: industrial-hall
+parameters:
+  length: 42
+  width: 24
+  eaves: 8.5
+  floor: 1.2
+  plinth: 0.3
+  ribs: joints
+  roof: {type: flat, snow: 0.25}
+materials:
+  cladding: {surface: painted-steel, tint: [0.74, 0.76, 0.76], wear: 0.14}
+  gable: {surface: painted-steel, tint: [0.74, 0.76, 0.76], wear: 0.14}
+  roof: {surface: roofing, tint: [0.42, 0.43, 0.44], wear: 0.3}
+  trim: band-blue
+  doors: sheet-light
+components:
+  - {id: dock, type: loading-dock, host: front, position: [-5, 0, 0], width: 26, depth: 2.2, drop: 1.2}
+  - {id: door, type: roller-door, host: front, position: [-15.2, 0, 0], width: 2.9, height: 3.3, repeat: {count: 5, step: [5.1, 0, 0]}}
+  - {id: roof-over-dock, type: canopy, host: front, position: [-5, 4.6, 0], width: 26, depth: 2.6, finish: band-blue}
+  - {id: office-low, type: window-band, host: front, position: [15, 1, 0], width: 8, height: 1.4, lit: 0.6}
+  - {id: office-high, type: window-band, host: front, position: [15, 4.6, 0], width: 8, height: 1.4, lit: 0.5}
+  - {id: right-door, type: service-door, host: right, position: [-8, 0, 0]}
+  - {id: coolers, type: dry-cooler, host: roof, position: [-12, 0, 5], length: 9, width: 2.6}
+  - {id: coolers-2, type: dry-cooler, host: roof, position: [0, 0, 5], length: 9, width: 2.6}
+  - {id: suction, type: pipe-run, host: roof, position: [-7, 0.4, 1.5], points: [[-8, 0, 0], [14, 0, 0], [14, 0, 6], [20, 0, 6]], radius: 0.14, finish: galvanised}
+  - {id: vents, type: roof-vent, host: roof, position: [12, 0, -4], repeat: {count: 3, step: [3, 0, 0]}}
+  - {id: roof-ladder, type: caged-ladder, host: left, position: [7, 0, 0.1], height: 8.9}
