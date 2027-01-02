@@ -243,7 +243,7 @@ class Generator:
     name: str
     make: Callable                  # make(kit, parameters, components, materials)
     fields: dict
-    materials: dict                 # slot: its Finish unless the definition says otherwise
+    materials: dict                 # slot: its Finish unless the definition says otherwise, or the name of a slot before it that it then follows
     components: dict                # type name: ComponentType
     hosts: Any                      # names, or hosts(parameters) that returns them
     check: Callable | None
@@ -278,6 +278,10 @@ def generator(name, *, parameters, materials=None, components=(), hosts=(), chec
     def register(make):
         if name in GENERATORS or not set(uses) <= set(USES):
             raise TypeError(f"generator {name} is registered twice, or has an unknown use")
+        slots = list(materials or {})
+        for i, slot in enumerate(slots):
+            if isinstance(materials[slot], str) and materials[slot] not in slots[:i]:
+                raise TypeError(f"generator {name}: material {slot} follows {materials[slot]!r}, which is no slot before it")
         types = [COMPONENTS[c] if isinstance(c, str) else c for c in components]
         GENERATORS[name] = Generator(name, make, parameters, dict(materials or {}), {t.name: t for t in types}, hosts, check, version,
                                      dict(kind=kind, snow=snow, material=material, rests=rests, dry=dry), tuple(uses), make.__module__)

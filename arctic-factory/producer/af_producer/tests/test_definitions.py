@@ -224,6 +224,15 @@ variants:
         lib = self.library(pier=BASE, painted="id: painted\nextends: pier\nmaterials: {deck: red}", dark=child, **self.PALETTES)
         np.testing.assert_allclose(lib.resolve("dark").materials.deck.tint, (.1, .3, .1))
 
+    def test_a_slot_that_follows_another(self):
+        slots = dict(deck=d.Finish("timber", (.5, .5, .5), .4), steel="deck")
+        with mock.patch.dict(defs.generators(), {"test-pier": replace(defs.generators()["test-pier"], materials=slots)}):
+            lib = self.library(pier=BASE, other="id: other\nextends: pier\nmaterials: {deck: {brightness: 0.5}, steel: {wear: 0.9}}")
+            first, other = (lib.resolve(n).materials for n in ("pier", "other"))
+        self.assertEqual(first.steel, first.deck); self.assertEqual((other.steel.tint, other.steel.wear, other.deck.wear), (other.deck.tint, .9, .4))
+        with self.assertRaisesRegex(TypeError, "no slot before it"):
+            d.generator("test-wrong", parameters={}, materials=dict(steel="deck", deck=slots["deck"]))(pier)
+
     def test_collection(self):
         lib = self.library(pier=BASE, many=self.SET, all="""
 kind: collection
