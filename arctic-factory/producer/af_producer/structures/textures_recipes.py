@@ -391,6 +391,31 @@ def moulded(g):
     return albedo, height, .42 + .13 * film + .16 * scratch + .02 * mottle, .4, None
 
 
+def _brick_edge_weathering(g, near, face, e, f, row, col):
+    """Sparse frost-like chips along individual brick edges, not mortar holes."""
+    pick = lambda salt: g.hash(18, 60, salt)[row, col]
+    edge = 1 - smoothstep(.009, .019, near)
+    side = np.floor(4 * pick(923)).astype(np.int32)
+    along = np.where(side < 2, e, f)
+    across = np.where(side == 0, f, np.where(side == 1, 1 - f,
+                      np.where(side == 2, e, 1 - e)))
+    metres = np.where(side < 2, g.tile / 60, g.tile / 18)
+    band = 1 - smoothstep(.010, .020, across * metres)
+    centre = .25 + .50 * pick(924)
+    taper = 1 - smoothstep(.09, .24, np.abs(along - centre))
+    # Fade sub-texel damage rather than widening it at fixture resolution.
+    resolved = float(np.clip((.025 - g.texel) / .018, 0, 1))
+    return (resolved * face * edge * band * taper * (pick(925) < .18)).astype(np.float32)
+
+
+def _brick_drainage(g, mortar_source, column):
+    """Source-gated damp patches and restrained drying residue along +V."""
+    core = _runs(np.float32(mortar_source * column), .12 / g.texel)
+    damp = np.clip(blur(core, max(.5, .012 / g.texel)), 0, 1)
+    rim = np.clip(blur(damp, max(.5, .018 / g.texel)) - .8 * damp, 0, 1)
+    return damp, rim
+
+
 def brick(g):
     """Tintable facing brick, 21 by 5.5 cm, with shallow mineral mortar in stretcher bond."""
     nx, ny = 18, 60
@@ -409,13 +434,22 @@ def brick(g):
     # Mortar is a separate mineral surface, not black ambient occlusion baked into albedo.
     brick_height = .0042 + .0015 * (pick(918) - .5) + .0008 * rough - .0010 * dent + .00035 * fine
     mortar_height = .00055 * mortar_grain
-    height = mix(mortar_height, brick_height, face)
+    chip = _brick_edge_weathering(g, near, face, e, f, row, col)
+    height = mix(mortar_height, brick_height, face) - .00065 * chip
     albedo = _fill(g, .60, .60, .60) * (1 + .34 * (pick(919) - .5) + .07 * broad + .14 * rough + .08 * fine - .12 * dent)[..., None]
     mortar = _fill(g, .51, .51, .505) * (1 + .06 * broad + .13 * mortar_grain)[..., None]
     albedo = _blend(mortar, albedo, face)
     lime = _runs(np.float32(smoothstep(.48, .65, g.fbm(30, 22, 920, 3)) * (1 - face)), .08 / g.texel)
     albedo = _blend(albedo, _rgb(.69, .69, .68), .12 * lime)
+    # Moisture starts at selected mortar joints, not across the whole wall.
+    source = (1 - face) * smoothstep(.18, .50, broad)
+    column = smoothstep(-.15, .55, g.fbm(75, 4, 926, 1))
+    damp, residue = _brick_drainage(g, source, column)
+    albedo *= (1 - .13 * damp)[..., None]
+    albedo = _blend(albedo, _rgb(.68, .68, .66), .23 * residue)
+    albedo = _blend(albedo, _rgb(.49, .48, .46), .24 * chip)
     roughness = mix(.87 + .035 * mortar_grain, .76 + .07 * rough + .025 * fine, face)
+    roughness = np.clip(roughness - .045 * damp + .035 * residue + .045 * chip, .60, .96)
     return albedo, height, roughness, .65, None
 
 

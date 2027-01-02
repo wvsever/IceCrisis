@@ -400,5 +400,70 @@ class WeatheringTest(unittest.TestCase):
                     np.testing.assert_array_equal(pixels, maps[name])
 
 
+    def test_brick_edge_damage_is_sparse_and_fades_at_fixture_resolution(self):
+        from af_producer.structures.textures_recipes import Grid, _brick_edge_weathering
+
+        for size in (128, 512, 1024):
+            with self.subTest(size=size):
+                g = Grid(size, 11, 4.)
+                y = g.v * 60
+                row, f = np.floor(y).astype(np.int32) % 60, y % 1
+                x = g.u * 18 + .5 * (row % 2)
+                col, e = np.floor(x).astype(np.int32) % 18, x % 1
+                near = np.minimum(np.minimum(e, 1 - e) * 4 / 18,
+                                  np.minimum(f, 1 - f) * 4 / 60)
+                face = (near >= .004).astype(np.float32)
+                mask = _brick_edge_weathering(g, near, face, e, f, row, col)
+                self.assertTrue(np.all(np.isfinite(mask)))
+                self.assertTrue(np.all((mask >= 0) & (mask <= 1)))
+                self.assertFalse(np.any(mask[near >= .019]))
+                self.assertFalse(np.any(mask[face == 0]))
+                self.assertLess(float(np.count_nonzero(mask) / mask.size), .08)
+                np.testing.assert_array_equal(mask,
+                    _brick_edge_weathering(g, near, face, e, f, row, col))
+                if size == 128:
+                    self.assertFalse(np.any(mask))
+                else:
+                    self.assertGreater(float(mask.max()), 0.)
+
+    def test_brick_drainage_requires_a_source_and_wraps(self):
+        from af_producer.structures.textures_recipes import Grid, _brick_drainage
+
+        g = Grid(128, 11, 4.)
+        source = np.zeros(g.u.shape, np.float32)
+        column = np.ones_like(source)
+        self.assertTrue(all(not np.any(m) for m in _brick_drainage(g, source, column)))
+        source[124, 48] = 1.
+        self.assertTrue(all(not np.any(m) for m in _brick_drainage(g, source, 0 * column)))
+        damp, residue = _brick_drainage(g, source, column)
+        for mask in (damp, residue):
+            self.assertTrue(np.all((mask >= 0) & (mask <= 1)))
+            self.assertGreater(float(mask.max()), 0.)
+        shifted = _brick_drainage(g, np.roll(source, (7, 9), axis=(0, 1)), column)
+        for mask, other in zip((damp, residue), shifted):
+            np.testing.assert_allclose(np.roll(mask, (7, 9), axis=(0, 1)), other, atol=1e-6)
+
+    def test_brick_weathering_retains_shallow_dielectric_mortar(self):
+        from af_producer.structures.textures import build_surface
+        from af_producer.structures.textures_recipes import Grid, brick
+
+        for size in (128, 512):
+            with self.subTest(size=size):
+                albedo, height, rough, cavity, hold = brick(Grid(size, 11, 4.))
+                self.assertIsNone(hold)
+                for field in (albedo, height, rough):
+                    self.assertTrue(np.all(np.isfinite(field)))
+                self.assertLess(float(np.ptp(height)), .008)
+                self.assertTrue(np.all((rough >= .60) & (rough <= .96)))
+                low, high = height <= np.quantile(height, .10), height >= np.quantile(height, .75)
+                self.assertGreater(float(albedo[low].mean() / albedo[high].mean()), .70)
+                self.assertGreater(float(rough[low].mean()), float(rough[high].mean()))
+                maps = build_surface("brick", size, 11, 4.)
+                self.assertTrue(np.all(maps["paint"] == 255))
+                self.assertTrue(np.all(maps["orm"][..., 2] == 0))
+                for name, pixels in build_surface("brick", size, 11, 4.).items():
+                    np.testing.assert_array_equal(pixels, maps[name])
+
+
 if __name__ == "__main__":
     unittest.main()
