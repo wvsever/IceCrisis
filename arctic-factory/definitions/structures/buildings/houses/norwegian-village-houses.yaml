@@ -1,0 +1,23 @@
+# Eight houses for a Norwegian village, drawn by chance within what such houses have in common.
+schemaVersion: 1
+id: norwegian-village-houses
+title: Village house
+extends: norwegian-house
+variants:
+  count: 8
+  seed: 2021
+  fields:
+    parameters.width: {min: 8.6, max: 12, step: 0.2}
+    parameters.depth: {min: 6.6, max: 8, step: 0.2}
+    parameters.foundation: {min: 0.5, max: 0.95, step: 0.05}
+    parameters.roof.pitch: {min: 32, max: 44, step: 1}
+    parameters.wear: {min: 0.12, max: 0.35, step: 0.01}
+    materials.facade: {choices: [house-white, chalk, ochre, falu-red, pale-blue, cream, sage, stone-grey]}
+    materials.door: {choices: [green-door, blue-door, red-door, pine-door]}
+    components.chimney.along: {min: -2.4, max: 2.4, step: 0.2}
+    components.front-windows.spacing: {min: 2, max: 2.8, step: 0.1}
+    components.portico.width: {min: 2.7, max: 3.5, step: 0.1}
+    components.back-door.at: {min: -0.7, max: 0.2, step: 0.05}
+    parameters.roof.cover: {choices: [slate, felt], weights: [2, 1]}
+    components.antlers.present: {choices: [true, false], weights: [1, 2]}
+    components.heat-pump.present: {choices: [true, false]}
