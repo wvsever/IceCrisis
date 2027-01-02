@@ -1,5 +1,5 @@
 import { BEAR, CATCH, DT, GRAVITY, JUMP, RECOVERY } from './constants';
-import { directionToWorld, fishPose, floePose, floeTop, floeVelocityAt, toLocal, toWorld, type Course, type Floe } from './course';
+import { directionToWorld, fishPose, floePose, floeTop, floeVelocityAt, outOfReach, toLocal, toWorld, type Course, type Floe } from './course';
 import { clamp, headingOf, lerp, turnTowards, wrapAngle, type Point, type Vec3 } from './math';
 import { createScore, recordCatch, recordProgress, type Score } from '../session/score';
 import { edgeInfo, FLOE_SHAPES } from './shapes';
@@ -100,23 +100,30 @@ export function launchVelocity(floe: Floe, t: number, from: Point, charge: numbe
 
 export type AirResult = { type: 'flying' } | { type: 'water' } | { type: 'landed'; floe: number; local: Point; inset: number };
 
+/** The top of the highest ice there is. */
+const HIGHEST = Math.max(BEAR.swimHeight + 1e-9, ...Object.values(FLOE_SHAPES).map(({ top }) => top));
+
 /**
  * One tick of flight, shared by the game and the jump preview. `t` is the time at the start of the tick.
  * Landing is swept: the crossing with the ice top is evaluated at its own moment, with the floe where it is then.
  */
 export function stepAir(course: Course, t: number, position: Vec3, velocity: Vec3): AirResult {
-  const from = { ...position };
+  const fromX = position.x, fromY = position.y, fromZ = position.z;
   position.x += velocity.x * DT;
   position.y += velocity.y * DT - (GRAVITY * DT * DT) / 2;
   position.z += velocity.z * DT;
   velocity.y -= GRAVITY * DT;
 
+  // Above all ice nothing can happen, and that is most of a jump.
+  if (position.y >= HIGHEST) return { type: 'flying' };
   for (const floe of course.floes) {
     const { outline, top } = FLOE_SHAPES[floe.model];
-    if (from.y >= top && position.y < top) {
-      const f = (from.y - top) / (from.y - position.y);
+    // Ice that cannot drift to where the bear is does nothing to it, and there is no need to work out how it lies. The metre more is for one tick of flight and for `edgeInfo`, which measures short outside a corner.
+    if (position.y >= top || outOfReach(floe, position.x, position.z, JUMP.edgeForgiveness + 1)) continue;
+    if (fromY >= top && position.y < top) {
+      const f = (fromY - top) / (fromY - position.y);
       const pose = floePose(floe, t + f * DT);
-      const local = toLocal(pose, lerp(from.x, position.x, f), lerp(from.z, position.z, f));
+      const local = toLocal(pose, lerp(fromX, position.x, f), lerp(fromZ, position.z, f));
       const { inset } = edgeInfo(outline, local.x, local.z);
       if (inset >= -JUMP.edgeForgiveness) return { type: 'landed', floe: floe.id, local, inset };
     }

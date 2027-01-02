@@ -50,5 +50,5 @@ jobs:
       - name: Compare
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
           npm run test:shaders

@@ -1,5 +1,5 @@
 import { DT } from '../simulation/constants';
-import { fishPose, floePose, floeTop, toLocal, toWorld, type Course, type Fish, type Floe } from '../simulation/course';
+import { fishPose, floePose, floeTop, sweptRadius, toLocal, toWorld, type Course, type Fish, type Floe } from '../simulation/course';
 import { createRandom, headingOf, type Point } from '../simulation/math';
 import { edgeInfo, FLOE_MODELS, FLOE_SHAPES, type FloeModel } from '../simulation/shapes';
 import { predictJump, type JumpPrediction } from '../simulation/simulation';
@@ -16,9 +16,6 @@ export const courseProfile = (seed: number): CourseProfile => seed === DEFAULT_S
 
 /** Open water kept between any two floes, and the widest gap a hop may ever have. */
 export const GAP = { min: 1.2, max: 3.3 };
-/** Conservative swept radius from the authoritative collision outline and both drift amplitudes. */
-const sweptRadius = (f: Floe) => Math.max(...FLOE_SHAPES[f.model].outline.map(p => Math.hypot(p.x, p.z)))
-  + Math.hypot(f.driftX.amplitude, f.driftZ.amplitude);
 /** Every hop is checked at this spacing over this many seconds of drift. */
 const CHECK = { seconds: 240, gapStep: 0.5, jumpStep: 4 };
 
