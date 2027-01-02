@@ -14,7 +14,7 @@ from af_producer.structures.assets import DEFINED, HOUSES, ITEMS, MODULES, PLATF
 from af_producer.structures.components.facades import staggered_joints
 from af_producer.structures.components.openings import vertical_blinds
 from af_producer.structures.components.roofs import solar_modules
-from af_producer.structures.kit import Kit, Part, _ears
+from af_producer.structures.kit import Kit, Part, _ears, _panes, ROUND_PANE_CELL
 from af_producer.structures.spruce import spruce_tree, thin
 from af_producer.structures.parts import farthest
 from af_producer.structures.surfaces import INDEX, SURFACES
@@ -27,6 +27,27 @@ def volume(draw):
 
 
 class KitTest(unittest.TestCase):
+    def test_round_pane_uv_marker_preserves_local_coordinates(self):
+        for count in (16, 24, 48):
+            angle = np.arange(count) * (2 * np.pi / count)
+            uv = np.stack((np.cos(angle), np.sin(angle)), axis=1) * .7
+            p = np.column_stack((uv, np.zeros(count)))
+            n = np.tile((0, 0, 1), (count, 1))
+            triangles = np.array([(0, i, i + 1) for i in range(1, count - 1)])
+            packed, width, height = _panes(p, n, uv, triangles, np.arange(count))
+            cell = np.floor(packed / 16)
+            self.assertTrue(np.all(cell[:, 0] >= ROUND_PANE_CELL))
+            np.testing.assert_allclose(packed - (cell + .5) * 16, uv, atol=1e-10)
+            np.testing.assert_allclose(width, .35)
+            np.testing.assert_allclose(height, .35)
+            curved = np.column_stack((uv, np.ones(count)))
+            packed, _, _ = _panes(p, curved, uv, triangles, np.arange(count))
+            self.assertTrue(np.all(np.floor(packed[:, 0] / 16) < ROUND_PANE_CELL))
+        uv = np.array([[-.7, -.7], [.7, -.7], [.7, .7], [-.7, .7]])
+        p = np.column_stack((uv, np.zeros(4)))
+        packed, _, _ = _panes(p, np.tile((0, 0, 1), (4, 1)), uv, np.array([[0, 1, 2], [0, 2, 3]]), np.arange(4))
+        self.assertTrue(np.all(np.floor(packed[:, 0] / 16) < ROUND_PANE_CELL))
+
     def test_solids_are_closed_and_face_outwards(self):
         """Volume by the divergence theorem is right only for closed surfaces wound outwards."""
         n = 64; circle = n / 2 * np.sin(2 * np.pi / n)
@@ -578,6 +599,11 @@ class OfficeTest(unittest.TestCase):
                 self.assertTrue(np.allclose(np.hypot(glass[:, 0] - u, glass[:, 1] - y), r))
                 self.assertAlmostEqual(float(np.ptp(glass[:, 0])), 2 * r, places=5)
                 self.assertAlmostEqual(float(np.ptp(glass[:, 1])), 2 * r, places=5)
+                for chunk in (c for c in k.chunks if c[4][0] == INDEX["glass"]):
+                    xyz, normals, uv = chunk[:3]
+                    packed, _, _ = _panes(xyz, normals, uv, chunk[6], np.arange(len(xyz)))
+                    self.assertTrue(np.all(np.floor(packed[:, 0] / 16) >= ROUND_PANE_CELL))
+                    self.assertLess(float(np.corrcoef(xyz[:, 1], uv[:, 1])[0, 1]), -.99)
                 if detail < 2:
                     brick = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["brick"]])
                     self.assertAlmostEqual(float(brick[:, 2].min()), -hq.components["round-1"].recess, places=5)
