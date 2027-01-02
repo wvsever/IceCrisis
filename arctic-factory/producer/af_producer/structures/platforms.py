@@ -232,15 +232,25 @@ def gallery(k, L, y=0.0, depth=1.6, rails=True, ends=(True, True), knee=True, sl
                 rail(k, path)
 
 
-def run(k, points, r, m, key="", flange=8.0, sides=None):
+def run(k, points, r, m, key="", flange=8.0, sides=None, detailed=False):
     """Process pipe with bends and, on longer straights, flanges and valves."""
     if r < (0, .085, .3)[k.detail]:
         return
-    p = [_v(q) for q in points]; q = [p[0]]
+    p = [_v(q) for q in points]
+    if detailed:
+        # Ignore consecutive repeated control points before normalizing segments.
+        p = [a for i, a in enumerate(p) if i == 0 or np.linalg.norm(a - p[i - 1]) > 1e-6]
+        if len(p) < 2:
+            return
+    q = [p[0]]
     for a, b, c in zip(p, p[1:], p[2:]):
         d, e = a - b, c - b; ld, le = np.linalg.norm(d), np.linalg.norm(e); t = min(3 * r, ld * .45, le * .45)
         if k.detail == 0 and r > .05:
-            s, g = b + d / ld * t, b + e / le * t; q += [s, (s + g) / 4 + b / 2, g]
+            s, g = b + d / ld * t, b + e / le * t
+            if detailed:
+                q += [(1 - u)**2 * s + 2 * u * (1 - u) * b + u**2 * g for u in np.linspace(0, 1, 5)]
+            else:
+                q += [s, (s + g) / 4 + b / 2, g]
         else:
             q.append(b)
     q.append(p[-1])
@@ -256,12 +266,47 @@ def run(k, points, r, m, key="", flange=8.0, sides=None):
             if r > .08 and k.rand(f"va{key}{i}{j}") < .4:
                 valves.append((c + d * .07, c + d * (.07 + 2.6 * r), d))
     bars(k, rings, r * 3.1, m, 8, caps=True)
+    if detailed:
+        # Keep the existing flange envelope; expose a thin joint and axial bolt heads.
+        bolts, seams = [], []
+        for a, b in rings:
+            c = (a + b) / 2
+            u, v, axis = _basis(b - a)
+            seams.append((c - axis * .008, c + axis * .008))
+            if r >= .12:
+                for angle in np.linspace(0, 2 * np.pi, 6, endpoint=False):
+                    offset = (u * np.cos(angle) + v * np.sin(angle)) * (1.18 * r)
+                    bolts.append((b + offset, b + offset + axis * min(.025, r * .12)))
+        bars(k, seams, 3.12 * r, S(DARK), 8, caps=False)
+        bars(k, bolts, .20 * r, GALV, 6, caps=True)
     if valves:
         bars(k, [v[:2] for v in valves], r * 2.8, S(SLATE), 6, caps=True)
         up = [_v((0, 1, 0)) if abs(v[2][1]) < .5 else _v((0, 0, 1)) for v in valves]
         mid = [(v[0] + v[1]) / 2 for v in valves]
         bars(k, [(c, c + u * (r * 2 + .35)) for c, u in zip(mid, up)], .07, S(SLATE), 3)
-        bars(k, [(c + u * (r * 2 + .3), c + u * (r * 2 + .36)) for c, u in zip(mid, up)], r * 2 + .25, S(RED), 8, caps=True)
+        if not detailed:
+            bars(k, [(c + u * (r * 2 + .3), c + u * (r * 2 + .36)) for c, u in zip(mid, up)], r * 2 + .25, S(RED), 8, caps=True)
+        else:
+            rims, spokes, hubs, bonnets = [], [], [], []
+            for v, c, u in zip(valves, mid, up):
+                # The valve stem is perpendicular to the pipe direction.
+                axis = v[2]
+                u = u - axis * np.dot(u, axis)
+                u /= np.linalg.norm(u)
+                side = np.cross(u, axis)
+                centre = c + u * (r * 2 + .33)
+                wheel_r = (r * 2 + .25) / 2 - .025
+                ring = [centre + wheel_r * (axis * np.cos(a) + side * np.sin(a))
+                        for a in np.linspace(0, 2 * np.pi, 12, endpoint=False)]
+                rims.extend(zip(ring, ring[1:] + ring[:1]))
+                spokes.extend((centre, ring[j]) for j in (0, 4, 8))
+                hubs.append((centre - u * .03, centre + u * .03))
+                bonnets.append((c + u * r, c + u * (r + .09)))
+            bars(k, bonnets, r * 1.6, GALV, 8, caps=True)
+            bars(k, rims, .05, S(RED), 6)
+            bars(k, spokes, .035, S(RED), 4)
+            bars(k, hubs, .12, S(RED), 8, caps=True)
+
 
 
 def tray(k, a, b, w=.5, m=GALV, to=1):
@@ -845,7 +890,7 @@ def pipe_deck(k, x0, x1, z0, z1, y, key):
          .19, S(GREY, .5), 6, caps=True)
 
 
-def pipe_rack(k, L, key, tiers=2, w=3.4, h=2.1, step=4.5):
+def pipe_rack(k, L, key, tiers=2, w=3.4, h=2.1, step=4.5, detailed=False):
     """Rack along local x from 0 to L, centred on z = 0, with pipes on every tier."""
     m = S(GREY, .3); n = max(1, int(round(L / step))); xs = [L * i / n for i in range(n + 1)]
     bars(k, [((x, 0, s * w / 2), (x, tiers * h + .4, s * w / 2)) for x in xs for s in (-1, 1)], .22, m)
@@ -865,7 +910,7 @@ def pipe_rack(k, L, key, tiers=2, w=3.4, h=2.1, step=4.5):
             if k.rand(q + "j") < .3 and L > 8:                   # expansion loop
                 c, g = L * k.rand(q + "c", .25, .6), .9 + r * 2
                 pts = [(a, y + r, z), (c, y + r, z), (c, y + r + g, z), (c + 1.6, y + r + g, z), (c + 1.6, y + r, z), (b, y + r, z)]
-            run(k, pts, r, mm, q, 7); z += r + k.rand(q + "g", .06, .2); i += 1
+            run(k, pts, r, mm, q, 7, detailed=detailed); z += r + k.rand(q + "g", .06, .2); i += 1
     tray(k, (0, tiers * h + .5, 0), (L, tiers * h + .5, 0), .7, to=1)
     if k.detail == 0:
         bars(k, [((xs[i], .1, s * w / 2), (xs[i + 1], h - .4, s * w / 2)) for i in range(0, n, 2) for s in (-1, 1)], .1, m, 3)
