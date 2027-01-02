@@ -8,6 +8,7 @@ from unittest import mock
 import numpy as np
 from af_producer import cache
 from af_producer.structures import build as b, definitions as defs, design as d, parts as made
+from af_producer.mesh import unit
 from af_producer.structures.kit import Kit, Part
 from af_producer.structures.assets import DEFINED, MODULES, parts_of
 from af_producer.yaml_safe import DefinitionError, load
@@ -198,6 +199,31 @@ variants:
         self.assertEqual({(m.steel.surface, m.steel.tint) for m in made}, {("metal", (.44, .46, .48))}); self.assertGreater(len({m.steel.wear for m in made}), 3)
         self.assertEqual({m.deck for m in made}, {("timber", (.56, .11, .08), .7)})
 
+    PALETTES = dict(paints="kind: finishes\nid: paints\nfinishes: {red: {surface: timber, tint: [0.6, 0.2, 0.2]}, blue: {surface: timber, tint: [0.2, 0.2, 0.6]}}",
+                    schemes="kind: palette\nid: schemes\nchoices: [{deck: red, steel: blue, test-only: red}, {deck: blue, steel: red}]",
+                    walls="kind: palette\nid: walls\nchoices: [red, blue]\nweights: [0, 1]")
+
+    def test_palettes_and_schemes(self):
+        text = "id: many\nextends: pier\nvariants: {count: 12, seed: 3, fields: {materials.deck.brightness: {min: 0.5, max: 0.9}, materials: {palette: schemes}, look: {choices: [{wear: 0.1}]}, look.hue: {min: -9, max: 9}}}"
+        with mock.patch.dict(defs.generators(), other=replace(defs.generators()["test-pier"], materials={"test-only": d.Finish("metal")})):
+            lib = self.library(pier=BASE, many=text, **self.PALETTES); made = [lib.resolve(i) for i in lib.sets["many"]]
+        pairs = {(x.materials.deck.tint[0] > x.materials.deck.tint[2], x.materials.steel.tint[0] > x.materials.steel.tint[2]) for x in made}
+        self.assertEqual(pairs, {(True, False), (False, True)})         # the two always go together, and the shift comes on top
+        self.assertTrue(all(max(x.materials.deck.tint) <= .54 and max(x.materials.steel.tint) == .6 for x in made))
+        self.assertEqual({x.look.wear for x in made}, {.1}); self.assertGreater(len({x.look.hue for x in made}), 8)
+        self.assertTrue({"schemes.yaml", "paints.yaml"} <= set(made[0].sources))
+        lib = self.library(pier=BASE, many="id: many\nextends: pier\nvariants: {count: 5, seed: 3, fields: {materials.deck: {palette: walls}}}", **self.PALETTES)
+        self.assertEqual({lib.resolve(i).materials.deck.tint for i in lib.sets["many"]}, {(.2, .2, .6)})
+        for field, message in (("materials: {palette: gone}", "no palette 'gone'"), ("materials: {palette: schemes}", "test-only is a material of any"), ("materials: {palette: walls}", "every choice is a mapping"),
+                               ("shape: {min: 1, max: 2}", "takes choices or a palette"), ("shape.size: {min: 1, max: 2}", "no 'size'"), ("shape.scale: {min: 1, max: 9}", "greater than 2")):
+            with self.subTest(field):
+                self.refused(message, pier=BASE, many=f"id: many\nextends: pier\nvariants: {{count: 2, seed: 3, fields: {{{field}}}}}", **self.PALETTES)
+
+    def test_a_change_of_a_named_finish_keeps_the_finish(self):
+        child = "id: dark\nextends: painted\nmaterials: {deck: {brightness: 0.5, hue: 120}}"
+        lib = self.library(pier=BASE, painted="id: painted\nextends: pier\nmaterials: {deck: red}", dark=child, **self.PALETTES)
+        np.testing.assert_allclose(lib.resolve("dark").materials.deck.tint, (.1, .3, .1))
+
     def test_collection(self):
         lib = self.library(pier=BASE, many=self.SET, all="""
 kind: collection
@@ -219,6 +245,36 @@ class PartTest(Case):
         for legacy, message in (((Part("pier", "", "land", None),), "made by Python and by"), ((d.Defined("gone"),), "no definition makes")):
             with self.assertRaisesRegex(DefinitionError, message):
                 lib.parts("AF-PROP-001", legacy)
+
+    def chunks(self, text):
+        design = self.library(pier=BASE + text).resolve("pier")
+        k = Kit(1, 0, "pier"); design.draw(k); return design, k.chunks
+
+    def test_shape(self):
+        plain, old = self.chunks(""); self.assertNotIn("shape", plain.record); self.assertIsNone(self.chunks("shape: {scale: 1}\nlook: {hue: 0}\n")[0].shape)
+        def volume(chunks): return sum(np.einsum("ij,ij->i", c[0][c[6][:, 0]], np.cross(c[0][c[6][:, 1]], c[0][c[6][:, 2]])).sum() for c in chunks) / 6
+        for text, factor in (("scale: 1.5", 1.5 ** 3), ("stretch: [1.2, 1, 0.8]", .96), ("mirror: true", 1), ("lean: 10, leanTowards: 90", 1)):
+            design, new = self.chunks(f"shape: {{{text}}}\n")
+            self.assertAlmostEqual(volume(new) / volume(old), factor, 5)        # closed and with the outside outside
+            for c in new:                                                       # normals stand on the faces
+                a, b, e = (c[0][c[6][:, i]] for i in range(3)); self.assertGreater(np.einsum("ij,ij->i", unit(np.cross(b - a, e - a)), c[1][c[6][:, 0]]).min(), .99)
+        _, new = self.chunks("shape: {stretch: [2, 1, 1]}\n"); ratio = [np.ptp(b[2], 0) / np.ptp(a[2], 0) for a, b in zip(old, new)]
+        self.assertAlmostEqual(np.max(ratio), 2, 3); self.assertAlmostEqual(np.min(ratio), 1, 3)     # boards keep their width
+        _, new = self.chunks("shape: {lean: 30}\n")
+        p, q = (np.concatenate([c[0] for c in x]) for x in (old, new)); top = p[:, 1].argmax(); self.assertLess(q[top, 2], p[top, 2]); np.testing.assert_allclose(q[:, 1], p[:, 1])
+
+    def test_look(self):
+        rgb = np.array([[.6, .2, .2], [.5, .5, .5], [0, 0, 0], [1, 1, 1]])
+        np.testing.assert_allclose(d.shifted(rgb), rgb); np.testing.assert_allclose(d.shifted(rgb[0], 120, 1, .5), (.1, .3, .1)); np.testing.assert_allclose(d.shifted(rgb[1], 90, 2, 1), rgb[1])
+        _, old = self.chunks(""); design, new = self.chunks("look: {saturation: 0, wear: 0.9, snow: 2}\n")
+        np.testing.assert_allclose(np.ptp(new[0][3][:, :3], axis=1), 0, atol=1e-12); self.assertEqual(new[0][3][:, 3].max(), 1); np.testing.assert_allclose(new[0][5], old[0][5] * 2)
+        glass = [(c[0], c[1], c[2], c[3], np.full_like(c[4], defs.INDEX["glass"]), *c[5:]) for c in old]
+        np.testing.assert_array_equal(d.recoloured(glass, design.look)[0][3], glass[0][3]); np.testing.assert_array_equal(d.recoloured(old, design.look, paint=False)[0][3], old[0][3])
+
+    def test_a_structure_inside_another_keeps_its_own_shape(self):
+        lib = self.library(pier=BASE + "shape: {stretch: [1.5, 1, 1]}\n", yard="id: yard\ngenerator: test-pier\npart: {asset: AF-PROP-001}\nparameters: {length: 4}\ncomponents: [{id: two, type: structure, definition: pier, position: [30, 0, 0], rotation: {yaw: 90}}]")
+        k = Kit(1, 0, "yard"); lib.resolve("yard").draw(k); p = np.concatenate([c[0] for c in k.chunks]); p = p[p[:, 0] > 10]
+        np.testing.assert_allclose(((p.min(0) + p.max(0)) / 2)[[0, 2]], (30, 0), atol=1); self.assertGreater(np.ptp(p[:, 2]), 35)
 
     def test_levels_share_one_design(self):
         part = self.library(pier=BASE).resolve("pier").as_part(); boxes = []

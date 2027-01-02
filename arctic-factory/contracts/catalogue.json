@@ -301,7 +301,7 @@
       "category": "AF-10",
       "target": "Halls, silos, tank farms and process plant made from structure definitions",
       "dependency": "Original design, structure surfaces",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-SHIP-002",

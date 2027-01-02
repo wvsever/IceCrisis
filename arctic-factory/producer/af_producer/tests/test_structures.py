@@ -175,6 +175,15 @@ class OfficeTest(unittest.TestCase):
         self.assertGreater(float(hq.drive.snow_distance(0, -15)), 0)
         self.assertGreater(float(hq.drive.outside(hq.half - hq.door.recess, hq.drive.z)), 0)
 
+    def test_garage_plinth_snow_distance_covers_contiguous_excavation(self):
+        hq = landmark.headquarters()
+        drive = hq.drive
+        u = np.linspace(-drive.bay[3] + .01, -(drive.z - drive.half) - .01, 101)
+        self.assertTrue(np.all(drive.plinth_snow_distance(u) < 0))
+        self.assertLess(float(drive.plinth_snow_distance(-drive.bay[1])), 0)
+        self.assertGreater(float(drive.plinth_snow_distance(0)), 0)
+        self.assertGreater(float(drive.plinth_snow_distance(hq.back)), 0)
+
     def test_garage_door_reveal_and_wall_snow_clearance(self):
         hq = landmark.headquarters()
         u, floor, w, h = (*hq.door.position[:2], hq.door.width, hq.door.height); u0, u1, head = u - w / 2, u + w / 2, floor + h
@@ -219,6 +228,15 @@ class OfficeTest(unittest.TestCase):
                         snow_count += 1
                         self.assertFalse(np.any((-p[:, 2] > u0 + .02)
                                                 & (-p[:, 2] < u1 - .02)))
+                        # No grade-level wall snow may bridge the low garage or canopy bay.
+                        tri = p[c[6]]
+                        for i in range(5):
+                            for j in range(5 - i):
+                                a, b = i / 4, j / 4
+                                u = -(a * tri[:, 0, 2] + b * tri[:, 1, 2]
+                                      + (1 - a - b) * tri[:, 2, 2])
+                                self.assertGreaterEqual(
+                                    float(hq.drive.plinth_snow_distance(u).min()), -.005)
                 self.assertGreater(wall_count, 0)
                 self.assertGreater(snow_count, 0)
 

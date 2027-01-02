@@ -16,6 +16,7 @@ by the definition. `check(parameters, components, materials)` yields a sentence 
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Callable, NamedTuple
+import numpy as np
 from .families import COLOUR, PALETTE, USES
 from .kit import MATERIAL, Part
 from .surfaces import INDEX
@@ -118,7 +119,7 @@ class Colour:
 
 @dataclass(frozen=True)
 class Material:
-    """A finish of one component: a material slot of the generator, a named finish, or {finish, surface, tint, wear}. `default` names a slot."""
+    """A finish of one component: a material slot of the generator, a named finish, or a mapping of FINISH_SCHEMA. `default` names a slot."""
     default: Any = NEEDED
 
     def schema(self): return FINISH_SCHEMA
@@ -155,10 +156,62 @@ def Point(default=NEEDED, size=3, reach=1000.0):
     return List(Number(-reach, reach), size, size, default)
 
 
+SHIFTS = dict(hue=Number(-180, 180, 0.0, "degrees around the colour circle"), saturation=Number(0, 3, 1.0, "factor"), brightness=Number(.2, 3, 1.0, "factor"))
 FINISH_SCHEMA = {"anyOf": [{"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
                            {"type": "object", "additionalProperties": False, "properties": {
                                "finish": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"}, "surface": {"enum": list(INDEX)},
-                               "tint": Colour().schema(), "wear": {"type": "number", "minimum": 0, "maximum": 1}}}]}
+                               "tint": Colour().schema(), "wear": {"type": "number", "minimum": 0, "maximum": 1}, **{n: f.schema() for n, f in SHIFTS.items()}}}]}
+
+# What every structure can set beside its parameters, whatever its generator. Both work on the finished geometry: see reshaped and recoloured.
+SHAPE = dict(scale=Number(.5, 2, 1.0, "factor"), stretch=List(Number(.5, 2, unit="factor"), 3, 3, (1.0, 1.0, 1.0)), mirror=Flag(False),
+             lean=Number(0, 30, 0.0, "degrees"), leanTowards=Number(-360, 360, 0.0, "degrees"))
+LOOK = dict(**SHIFTS, wear=Number(-1, 1, 0.0, "added"), snow=Number(0, 3, 1.0, "factor"))
+UNPAINTED = tuple(INDEX[n] for n in ("glass", "snow", "ice", "solar"))
+
+
+def shifted(rgb, hue=0.0, saturation=1.0, brightness=1.0):
+    """sRGB colours (..., 3) moved around the colour circle, then made more or less vivid and light. Grey stays grey."""
+    rgb = np.asarray(rgb, np.float64); high, low = rgb.max(-1, keepdims=True), rgb.min(-1, keepdims=True); span = high - low
+    safe = np.where(span > 0, span, 1); red, green, blue = np.split((high - rgb) / safe, 3, -1); r, g, _ = np.split(rgb, 3, -1)
+    h = np.where(r == high, blue - green, np.where(g == high, 2 + red - blue, 4 + green - red)) / 6 + hue / 360
+    s = np.clip(span / np.where(high > 0, high, 1) * saturation, 0, 1); v = np.clip(high * brightness, 0, 1)
+    wave = np.clip(np.abs((h + np.array([0, 2, 1]) / 3) % 1 * 6 - 3) - 1, 0, 1)
+    return v * (1 - s + s * wave)
+
+
+def reshaped(chunks, shape, frame):
+    """Kit chunks scaled, stretched, mirrored and leant, in this order, about the origin of `frame`. What is straight stays straight."""
+    size = np.diag(shape.scale * np.asarray(shape.stretch) * ((-1 if shape.mirror else 1), 1, 1))
+    lean, way = np.tan(np.radians(shape.lean)), np.radians(shape.leanTowards); slope = np.eye(3)
+    slope[0, 1], slope[2, 1] = -lean * np.sin(way), -lean * np.cos(way)     # 0 is the front, -Z, and it turns like yaw
+    a = frame[:3, :3] @ slope @ size @ np.linalg.inv(frame[:3, :3]); origin = frame[:3, 3]; back = np.linalg.inv(a)
+    made = []
+    for p, n, uv, tint, surface, snow, tri in chunks:
+        q = (p - origin) @ a.T + origin; n = n @ back; n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+        made.append((q, n, uv * _spread(p, q, uv, tri), tint, surface, snow, tri[:, ::-1] if shape.mirror else tri))
+    return made
+
+
+def _spread(old, new, uv, tri):
+    """How much longer the surface got along U and along V, so that boards and bricks keep their size."""
+    (u1, v1), (u2, v2) = (uv[tri[:, 1]] - uv[tri[:, 0]]).T, (uv[tri[:, 2]] - uv[tri[:, 0]]).T
+    det = u1 * v2 - u2 * v1; safe = np.where(np.abs(det) > 1e-12, det, np.inf)[:, None]; length = []
+    area = np.linalg.norm(np.cross(old[tri[:, 1]] - old[tri[:, 0]], old[tri[:, 2]] - old[tri[:, 0]]), axis=1)
+    for p in (old, new):
+        e1, e2 = p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]]
+        length.append([(np.linalg.norm(x / safe, axis=1) * area).sum() for x in (e1 * v2[:, None] - e2 * v1[:, None], e2 * u1[:, None] - e1 * u2[:, None])])
+    before, after = length
+    return np.array([b / a if a > 0 else 1.0 for a, b in zip(before, after)])
+
+
+def recoloured(chunks, look, paint=True):
+    """Kit chunks with all paint shifted. Glass, ice, snow and solar cells keep their colour; without `paint` only the snow changes."""
+    made = []
+    for p, n, uv, tint, surface, snow, tri in chunks:
+        if paint and surface[0] not in UNPAINTED:
+            tint = np.column_stack([shifted(tint[:, :3], look.hue, look.saturation, look.brightness), np.clip(tint[:, 3] + look.wear, 0, 1)])
+        made.append((p, n, uv, tint, surface, snow * look.snow, tri))
+    return made
 
 
 def object_schema(fields, **more):
@@ -266,8 +319,18 @@ class Design:
     record: dict                    # canonical data: what the cache key and the provenance hold
     sources: tuple = ()             # files it was resolved from, relative to definitions/
     inner: tuple = ()               # (Component, Design) of every `structure` component
+    shape: Settings | None = None   # SHAPE and LOOK, if they change anything
+    look: Settings | None = None
 
     def draw(self, k):
+        first = len(k.chunks)
+        self._draw(k)
+        if self.shape:
+            k.chunks[first:] = reshaped(k.chunks[first:], self.shape, k.m)
+        if self.look:
+            k.chunks[first:] = recoloured(k.chunks[first:], self.look, self.options["material"] == MATERIAL)
+
+    def _draw(self, k):
         types = self.generator.components
         k.types = types
         self.generator.make(k, self.parameters, self.components, self.materials)

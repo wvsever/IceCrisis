@@ -1735,7 +1735,7 @@
       "kind": "model",
       "category": "AF-10",
       "title": "Halls, silos, tank farms and process plant made from structure definitions",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
