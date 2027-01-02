@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { reliefTexture, SNOW_LAYERS, snowPatterns } from '../src/rendering/snow-pattern';
 
-const { drift, cuts, soft } = SNOW_LAYERS;
+const { drift, cuts, soft, across } = SNOW_LAYERS;
 
 test('a snow layer is hard at the foot and soft on top, in steps from low to high', () => {
   expect([...cuts].sort((a, b) => a - b)).toEqual([...cuts]);
@@ -17,7 +17,7 @@ test('the wind leaves hard and soft snow on every floe', () => {
     const count = 1500;
     for (let i = 0; i < count; i++) {
       const r = 2.3 * Math.sqrt((i + 0.5) / count), turn = i * 2.39996, x = r * Math.cos(turn), z = r * Math.sin(turn);
-      const layer = drift * height(x + 3.7, z + 3.7, 0.62, 0.17) + (1 - drift) * height(x, z, 0.10, 0.17);
+      const layer = drift * height(x + 3.7, z + 3.7, across.drift[0], across.drift[1]) + (1 - drift) * height(x, z, across.broad[0], across.broad[1]);
       softShare += cuts.reduce((sum, cut, k) => sum + (layer > cut ? soft[k]! : 0), 0) / count;
     }
     expect(softShare).toBeGreaterThan(0.15);

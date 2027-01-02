@@ -11,6 +11,7 @@ import { CONTACT_AO_HEIGHT, type Contact } from './contact';
 import { DAYLIGHT, type LightProfile } from './light';
 import { SOFT_SHADOW } from '../../../../../arctic-engine/light/sun-shadow-filter.ts';
 import { FLAT, HEIGHT_RANGE, SLOPE_RANGE, TRACK_DEPTH, TRACK_SPAN, type ReliefPrints } from '../../../../../arctic-engine/ice/relief-prints.ts';
+import { SNOW_HIGH, SNOW_STEEP, snowPicture } from '../../../../../arctic-engine/ice/floe-pictures.ts';
 import { reliefTexture, SNOW_LAYERS, snowPatterns, type SnowPattern } from './snow-pattern';
 
 const fractOf = (v: Node<'float'>) => v.fract();
@@ -33,6 +34,10 @@ const PRINT = { shade: 0.5, steepest: (rise: number) => Math.min(0.5, 0.38 + 0.2
 /** Light wanders through loose snow and evens a steep wall out. Shaded as steep as it is, the wall would lose all of the sun and only see the dark sea beyond the floe, as deep blue spots. */
 const gentle = (slope: Node<'vec2'>, steepest: number) => slope.div(slope.dot(slope).div(steepest ** 2).add(1).sqrt());
 
+/** Metres that one picture of wind-packed snow covers: its plates and ridges are a hand to an arm long. */
+const PACKED = 3.4;
+/** How much the height of `relief` changes in a metre, for a slope of 1. */
+const RISE = 15.4;
 /** Light that is thrown back is held between these two, before the exposure of the picture. Snow in full sun lies just below the first. */
 const GLARE = { knee: 2.2, most: 4.8 } as const;
 
@@ -71,7 +76,7 @@ export function iceVerticalSpan(geometry: Mesh['geometry']): readonly [number, n
  * Surface relief is shading only; no vertex displacement or additional passes.
  */
 export class SnowNodeMaterials {
-  private readonly relief = reliefTexture();
+  private readonly relief = reliefTexture(); /** Snow as on the floes of the engine: plates with broken edges and ridges that lean into the wind. */ private readonly packed = snowPicture();
   private readonly owned: { mesh: Mesh; original: MeshStandardMaterial; material: MeshStandardNodeMaterial }[] = [];
   private readonly contacts;
   private readonly water = { time: uniform(0), origin: uniform(new Vector2()), active: uniform(0) };
@@ -134,7 +139,13 @@ export class SnowNodeMaterials {
       If(amount.greaterThan(0), () => { found.assign(pattern().mul(amount)); });
       return found;
     })();
-    const broadRelief = relief(p, 0.10, 0.17), driftRelief = relief(p.add(3.7), 0.62, 0.17), grain = relief(p, 2.9, 1.7);
+    const { broad: [broadX, broadY], drift: [driftX, driftY] } = SNOW_LAYERS.across;
+    const broadRelief = relief(p, broadX, broadY), driftRelief = relief(p.add(3.7), driftX, driftY), grain = relief(p, 2.9, 2.2);
+    // Along the wind and across it: slopes of the packed snow, its height around 0, and where a hard plate lies on top.
+    const crust = Fn(() => {
+      const t = texture(this.packed, vec2(p.x.mul(place.z).add(p.y.mul(place.w)), p.y.mul(place.z).sub(p.x.mul(place.w))).div(PACKED).add(place.yx)).toVar(), slope = t.xy.mul(2).sub(1.004).mul(SNOW_STEEP).toVar();
+      return vec4(slope.x.mul(place.z).sub(slope.y.mul(place.w)), slope.x.mul(place.w).add(slope.y.mul(place.z)), t.b.sub(0.58).mul(SNOW_HIGH * PACKED), t.a);
+    })().toVar();
     const broad = broadRelief.z, drift = driftRelief.z;
     const base = materialColor.rgb;
     const up = smoothstep(0.55, 0.85, normalWorldGeometry.y);
@@ -149,22 +160,25 @@ export class SnowNodeMaterials {
     // No height change, and the rim remains readable.
     const interior = smoothstep(0.02, 0.16, positionLocal.y)
       .mul(float(1).sub(smoothstep(1.75, 2.15, p.length()))).mul(up);
-    const bridge = interior.mul(smoothstep(-0.06, 0.06, seam.w.sub(relief(p.add(9.1), 0.13, 0.16).z)));
+    const bridge = interior.mul(smoothstep(-0.06, 0.06, seam.w.sub(broad.mul(0.6)).sub(drift.mul(0.4))));
     const coverage = max(originalSnow, bridge);
     // Most floes have only one of the histories below. What did not happen to a floe is not worked out for it.
-    const laneRelief = () => relief(p.add(21.7), 0.40, 0.055), chipRelief = () => relief(p, 1.7, 0.9);
+    const ifSwept = (pattern: () => Node<'vec3'>) => Fn(() => { const found = vec3(0.5).toVar(); If(past.x.greaterThan(0), () => { found.assign(pattern()); }); return found; })().toVar();
+    const patch = ifSwept(() => relief(p.add(21.7), 0.21, 0.15)), chips = ifSwept(() => relief(p, 1.7, 1.3));
     const eye = cameraPosition.sub(positionWorld);
     // One looks into clear ice, so what is in it shifts against its surface: this far for the deepest that one sees.
     const inward = vec2(modelWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz.normalize().dot(eye), modelWorldMatrix.mul(vec4(0, 0, 1, 0)).xyz.normalize().dot(eye))
       .div(max(abs(eye.y), eye.length().mul(0.35))).mul(-0.3);
-    // Colour of the bare ice, and in w how far this place is swept: bare above 0.
+    // Colour of the bare ice, and in w how many metres this place lies inside it: below 0 there is snow.
     const windswept = Fn(() => {
       const found = vec4(0, 0, 0, -1).toVar(), low = broad.toVar(), high = drift.toVar(), into = inward.toVar();
       If(past.x.greaterThan(0), () => {
-        // The wind clears lanes, not round spots, and snow stays lying along the rim, where the edge of the floe has to be clear.
-        const patchy = laneRelief().z.mul(0.72).add(low.mul(0.28));
-        const swept = mix(-0.60, 0.55, past.x).sub(patchy).sub(high.sub(0.5).mul(0.34)).sub(chipRelief().z.sub(0.5).mul(0.20))
-          .sub(smoothstep(1.9, 2.4, p.length()).mul(0.07)).toVar();
+        // The wind clears broad patches, and snow stays lying along the rim, where the edge of the floe has to be clear. The edge of the snow is as ragged as its plates.
+        const patchy = patch.z.mul(0.72).add(low.mul(0.28));
+        const over = mix(-0.60, 0.44, past.x).sub(patchy).sub(high.sub(0.5).mul(0.20)).sub(chips.z.sub(0.5).mul(0.11)).sub(crust.w.sub(0.35).mul(0.05)).sub(crust.z.mul(1.5))
+          .sub(smoothstep(1.7, 2.3, p.length()).mul(0.16));
+        // By how fast it changes here, this is a distance: the edge is then as sharp in a flat place as in a steep one.
+        const swept = over.div(patch.xy.length().mul(0.72 * RISE).max(0.28)).toVar();
         // Old cracks in the bare ice run nearly straight, in three directions. Each is a white sheet that goes down into the ice: wide and white in
         // places, elsewhere only a hair, and gone where it has healed.
         const cracks = [0, 1, 2].map((i) => {
@@ -196,7 +210,7 @@ export class SnowNodeMaterials {
           return smoothstep(size, size.add(blur), away).oneMinus().mul(smoothstep(0.50, 0.95, dice.z.add(wisps.mul(1.6)))).mul(size.div(blur).min(1)).mul(1 - depth! * 0.75);
         }).reduce((a, b) => max(a, b)).mul(smoothstep(0.35, 0.75, cloud).oneMinus());
         // Only broad lanes are that clear: a small dark spot would look like a hole.
-        const clear = mix(iceHue.mul(vec3(1.3, 1.2, 1.15)), mix(iceHue.mul(vec3(0.20, 0.40, 0.46)), iceHue.mul(vec3(0.72, 0.84, 0.84)), cloud), smoothstep(0.01, 0.16, swept.add(wisps.mul(0.06))));
+        const clear = mix(iceHue.mul(vec3(1.3, 1.2, 1.15)), mix(iceHue.mul(vec3(0.30, 0.47, 0.52)), iceHue.mul(vec3(0.90, 0.98, 0.98)), cloud), smoothstep(-0.02, 0.10, swept.add(wisps.mul(0.09))).mul(0.55).add(0.45));
         const filledIce = mix(mix(clear, vec3(0.60, 0.78, 0.85), bubbles.mul(0.34)), vec3(0.50, 0.75, 0.86), cracks.y.mul(0.8));
         found.assign(vec4(mix(filledIce, vec3(0.86, 0.93, 0.97), cracks.x.mul(0.85)), swept));
       });
@@ -207,16 +221,17 @@ export class SnowNodeMaterials {
     const edge = Fn(() => {
       const found = vec3(0).toVar();
       If(past.x.greaterThan(0), () => {
-        const band = smoothstep(-0.085, -0.02, swept).mul(smoothstep(-0.02, 0.02, swept).oneMinus()), chips = chipRelief();
-        found.assign(vec3(laneRelief().xy.mul(2.2).add(chips.xy.mul(0.22)).mul(band), chips.z.sub(0.5).mul(0.35)));
+        // A few centimetres thick, and broken off rather than melted.
+        const band = smoothstep(-0.075, -0.015, swept).mul(smoothstep(-0.004, 0.008, swept).oneMinus());
+        found.assign(vec3(patch.xy.div(patch.xy.length().max(0.01)).mul(0.62).add(chips.xy.mul(0.22)).mul(band), chips.z.sub(0.5).mul(0.35)));
       });
       return found;
     })().toVar();
-    // Small bare spots still have some snow on them, or they would look like stains. On some of the ice it lies as thin as a veil.
-    const bare = coverage.mul(smoothstep(-0.02, 0.02, swept)).mul(mix(0.15, 1, smoothstep(0, 0.055, swept)))
-      .mul(smoothstep(0.66, 0.76, drift.add(edge.z)).mul(0.8).oneMinus())
-      // Blown grains lie on the ice beside the snow, fewer and fewer.
-      .mul(smoothstep(0.50, 0.66, grain.z.sub(swept.max(0).mul(2))).mul(0.6).oneMinus());
+    // The edge is as sharp as the picture can show it.
+    const edgeSoft = fwidth(swept).clamp(0.006, 0.08);
+    const bare = coverage.mul(smoothstep(edgeSoft.negate(), edgeSoft, swept))
+      // Blown grains lie on the ice beside the snow, fewer and fewer, and in a few thin tongues on the ice itself.
+      .mul(smoothstep(0.56, 0.62, grain.z.add(edge.z.mul(0.5)).sub(swept.max(0).mul(0.9)).add(smoothstep(0.62, 0.80, drift).mul(0.28))).mul(0.85).oneMinus());
     const track = this.tracks && this.trackAt(floe, p);
     // Loose snow takes a deep print, snow that the wind has packed only a flat one, and ice none.
     const snow = coverage.mul(bare.oneMinus());
@@ -228,8 +243,8 @@ export class SnowNodeMaterials {
     const dirt = coverage.mul(happened(past.y, () => smoothstep(0.38, 0.66, relief(p.add(31), 0.21, 0.07).z)
       .mul(smoothstep(0.30, 0.75, relief(p.add(2.2), 0.83, 0.19).z.mul(0.6)
         .add(height(p.x.mul(0.79).sub(p.y.mul(0.61)).mul(0.57), p.x.mul(0.61).add(p.y.mul(0.79)).mul(0.57)).mul(0.4))))));
-    const hard = coverage.mul(dot(layers, vec3(...SNOW_LAYERS.soft)).oneMinus()).toVar();
-    const glaze = coverage.mul(smoothstep(0.55, 0.68, float(1.12).sub(broad.mul(0.7)).sub(drift.mul(0.3))));
+    const hard = coverage.mul(dot(layers, vec3(...SNOW_LAYERS.soft)).oneMinus().mul(0.55).add(crust.w.mul(0.45))).toVar();
+    const glaze = coverage.mul(smoothstep(0.74, 0.80, float(1.12).sub(broad.mul(0.7)).sub(drift.mul(0.3)).add(crust.w.mul(0.05))));
     // Soft, narrow refrozen seam. Its width is cosmetic, never a new crevasse.
     const direction = vec2(seam.x.cos(), seam.x.sin());
     const across = abs(dot(p, direction).sub(seam.y).sub(broad.sub(0.5).mul(0.7)));
@@ -308,7 +323,7 @@ export class SnowNodeMaterials {
     const ice = mix(layered, vec3(0.27, 0.46, 0.57), wall.mul(fissure).mul(0.16));
     const filled = mix(mix(ice, vec3(0.86, 0.90, 0.94), fill), vec3(0.93, 0.95, 0.965), coverage.mul(0.45));
     const drifted = filled.mul(mix(vec3(1), mix(vec3(0.90, 0.935, 0.965), vec3(1.03), drift), coverage));
-    const glazed = mix(drifted.mul(mix(vec3(1.05), vec3(0.56, 0.68, 0.79), hard)), vec3(0.55, 0.76, 0.87), glaze.mul(0.7));
+    const glazed = mix(drifted.mul(mix(vec3(1.05), vec3(0.70, 0.79, 0.87), hard)).mul(crust.z.mul(3.2).add(1).clamp(0.72, 1.1)).mul(grain.z.sub(0.5).mul(0.3).mul(coverage).add(1)), vec3(0.62, 0.79, 0.88), glaze.mul(0.55));
     const exposed = mix(glazed, bareIce, bare);
     // Liquid water between snow grains reduces diffuse scattering. Model the
     // resulting darkening relative to the existing snow albedo, not as a
@@ -400,12 +415,12 @@ export class SnowNodeMaterials {
     const held = min(top, knee).add(room.mul(over.div(room).negate().exp().oneMinus()));
     m.outputNode = vec4(mix(output.rgb, vec3(top), over.div(room).clamp(0, 1).mul(0.6)).mul(held.div(top.max(1e-4))), output.a);
     // The slopes come with the samples above. Glazed, bare and washed places are smooth; the snow in a crack is level.
-    const mesoSlope = driftRelief.xy.mul(0.85).mul(powder.mul(0.30).oneMinus());
-    const microSlope = grain.xy.mul(0.055).mul(hard.mul(1.4).add(1))
+    const mesoSlope = crust.xy.mul(0.8).add(driftRelief.xy.mul(0.12)).mul(powder.mul(0.30).oneMinus());
+    const microSlope = grain.xy.mul(0.085).mul(hard.mul(1.4).add(1))
       .mul(powder.mul(0.60).oneMinus());
     const { x, y, z } = this.light.sun.direction, steepest = PRINT.steepest(y / Math.max(1e-4, Math.hypot(x, z)));
-    const slope = mesoSlope.add(broadRelief.xy.mul(1.2)).add(microSlope)
-      .add(cut.mul(powder.mul(0.35).oneMinus()))
+    const slope = mesoSlope.add(broadRelief.xy.mul(0.5)).add(microSlope)
+      .add(cut.mul(0.3).mul(powder.mul(0.35).oneMinus()))
       .mul(max(glaze, wet).mul(0.75).oneMinus()).mul(bare.mul(0.88).oneMinus()).add(edge.xy.mul(coverage)).add(track ? gentle(track.relief.xy, steepest).mul(loose) : vec2(0));
     const pushed = gentle(rim, steepest);
     // From the floe's own directions to the world's: floes only drift and turn.
@@ -464,6 +479,6 @@ export class SnowNodeMaterials {
       material.dispose();
     }
     this.owned.length = 0;
-    this.relief.dispose();
+    this.relief.dispose(); this.packed.dispose();
   }
 }
