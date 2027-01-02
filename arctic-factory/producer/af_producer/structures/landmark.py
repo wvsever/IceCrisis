@@ -174,17 +174,89 @@ def _pillar(k, x, h=1.78, half=.06):
         k.lathe([(half * .8, 0), *[(r * np.cos(q) if q < 1.57 else 0, r * .9 + r * np.sin(q)) for q in a]], "painted-steel", GREY, .2, s, (x, h, 0)); pillow(k, (x, h + r * 1.75, 0), (.11, .11), .07, f"ball{x}")
 
 
+FENCE_BRACKET = (.37, .39, .41)
+GATE_FRAME = (.39, .415, .44)
+GATE_TRACK = (.48, .50, .52)
+GATE_ROLLER = (.14, .15, .16)
+
+
+def _fence_connections(k):
+    """Rail end shoes secured to the existing square support post."""
+    if k.detail == 2:
+        return
+    with k.using(snow=0.0):
+        for y in (.16, 1.62 - .24):
+            k.box((.082, y, 0), (.062, .082, .068),
+                  "painted-steel", FENCE_BRACKET, .22)
+            if k.detail == 0:
+                for z in (-.036, .036):
+                    k.cylinder((.085, y, z), (.085, y, z * 1.12),
+                               .009, "metal", GATE_TRACK, .18, 8)
+
+
+def _sliding_gate_leaf(k):
+    """Six-metre tracked steel leaf, separate from the stationary posts."""
+    d = k.detail
+    k.box((3, .13, 0), (6, .15, .09), "painted-steel", GATE_FRAME, .24)
+    _bars(k, 6.0, 1.7)
+    for x in (.035, 5.965):
+        k.box((x, .825, 0), (.07, 1.44, .07),
+              "painted-steel", GATE_FRAME, .24)
+    k.box((3, 1.46, 0), (6, .065, .065),
+          "painted-steel", GATE_FRAME, .24)
+    # Ground track and wheel treads meet at Y=.012. Their geometry is visual,
+    # not a traversability or physics change.
+    with k.using(snow=0.0):
+        k.box((3, .006, 0), (6, .012, .12), "metal", GATE_TRACK, .22)
+        if d < 2:
+            for x in (.8, 5.2):
+                k.cylinder((x, .052, -.032), (x, .052, .032), .04,
+                           "metal", GATE_ROLLER, .18, (16, 8)[d])
+                if d == 0:
+                    for side in (-1, 1):
+                        z = side * .048
+                        k.box((x, .10, z), (.13, .12, .012),
+                              "painted-steel", FENCE_BRACKET, .22)
+                        k.cylinder((x, .052, z), (x, .052, z + side * .009),
+                                   .016, "metal", GATE_TRACK, .18, 8)
+
+
+def _sliding_gate_guides(k):
+    """Fixed guide pair at one post and a receiver channel at the other."""
+    if k.detail == 2:
+        return
+    d = k.detail
+    with k.using(snow=0.0):
+        # The guide plate projects from the fixed post and straddles the top rail.
+        k.box((.125, 1.54, 0), (.22, .025, .24),
+              "painted-steel", FENCE_BRACKET, .22)
+        for z in (-.072, .072):
+            k.cylinder((.19, 1.43, z), (.19, 1.5275, z), .035,
+                       "moulded", GATE_ROLLER, .12, (16, 8)[d])
+            if d == 0:
+                k.cylinder((.19, 1.5525, z), (.19, 1.56, z), .014,
+                           "metal", GATE_TRACK, .18, 8)
+        # A U-shaped receiver catches the leading frame without filling the gap.
+        k.box((6.115, 1.38, 0), (.025, .22, .12),
+              "painted-steel", FENCE_BRACKET, .22)
+        for z in (-.053, .053):
+            k.box((6.055, 1.38, z), (.12, .22, .014),
+                  "painted-steel", FENCE_BRACKET, .22)
+
+
 def fence(k):
     """Four metres of steel fence with one post, at x = 0."""
-    _pillar(k, 0); _bars(k, 4.0); k.bank([(0, 0, .25), (2, 0, .18), (4, 0, .25)], 1.1, .34, "foot", taper=False)
+    _pillar(k, 0); _bars(k, 4.0); _fence_connections(k)
+    k.bank([(0, 0, .25), (2, 0, .18), (4, 0, .25)], 1.1, .34, "foot", taper=False)
 
 
 def gate(k):
-    """A sliding gate of six metres, shut, between two posts."""
+    """A six-metre closed tracked sliding gate between the existing posts."""
     for x in (0, 6.2):
         _pillar(k, x, 1.95, .09)
     with k.at((.1, 0, 0)):
-        k.box((3, .09, 0), (6, .15, .09), "painted-steel", GREY, .3); _bars(k, 6.0, 1.7)
+        _sliding_gate_leaf(k)
+    _sliding_gate_guides(k)
     k.bank([(-.2, 0, .5), (6.4, 0, .55)], .9, .14, "gate")
 
 
