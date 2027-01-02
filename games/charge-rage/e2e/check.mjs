@@ -24,7 +24,9 @@ const VIEWS = {
   'pickup-front': () => { rage.put(10, -6, -2.4, 0); rage.drive(8, { given: {} }); rage.look(7.5, 0, 0.9, 40); },
   'pickup-overhead': () => { rage.put(10, -6, -2.4, 0); rage.drive(8, { given: {} }); rage.look(0.1, 0, 9.0, 40); },
   'pickup-front-detail': () => { rage.put(10, -6, -2.4, 0); rage.drive(8, { given: {} }); rage.look(4.0, 1.5, 0.65, 30); },
-  'pickup-wheel-detail': () => { rage.put(10, -6, -2.4, 0); rage.drive(8, { given: {} }); rage.look(1.7, 3.2, 0.05, 29); },
+  // Keep the historical body-centred crop available for explicit comparison, outside the eight-view profile.
+  'pickup-body-detail': () => { rage.put(10, -6, -2.4, 0); rage.drive(8, { given: {} }); rage.look(1.7, 3.2, 0.05, 29); },
+  'pickup-wheel-detail': () => { rage.put(10, -6, -2.4, 0); rage.drive(8, { given: {} }); const { from, to, fov } = rage.wheelView(); rage.see(from, to, fov); },
   office: () => { rage.put(6, 2, 0.3, 5); rage.drive(30, { given: { gas: 0.3 } }); rage.see([24, 6.8, -14], [0, 5.8, 24], 56); },
   slope: () => { rage.put(8, -2, 1.6, 4); rage.drive(30, { given: { gas: 0.3 } }); rage.see([-27, 4.2, -21], [14, 3.2, 6], 58); },
   trees: () => { rage.put(4, -4, 2.6, 4); rage.drive(30, { given: { gas: 0.3 } }); rage.see([-8, 5.6, 15], [12, 6.6, -30], 62); },
@@ -51,7 +53,21 @@ try {
     await page.evaluate(run); if (/rage\.(see|look)\(/.test(String(run))) await page.evaluate(async () => { for (let n = 0; n < 2; n++) await new Promise((done) => { requestAnimationFrame(done); }); rage.again(); });
     // A picture that is built from several needs those first; fewer when everything is gone through, which takes long without a graphics card.
     await page.evaluate(async (count) => { if (rage.graphics.share < 1) for (let n = 0; n < count; n++) { rage.again(); if (n % 4 === 3) await rage.settle(); } }, o.whole ? 8 : 24);
-    await picture(name); receipt.views[name] = await page.evaluate(() => ({ tick: rage.run.tick, x: rage.run.car.x, z: rage.run.car.z, score: rage.run.score, turns: rage.run.turns, chargers: rage.run.chargers.map((c) => c.state) })); console.log(name, JSON.stringify(receipt.views[name]), `${((Date.now() - t) / 1000).toFixed(1)} s`);
+    await picture(name); receipt.views[name] = await page.evaluate(() => ({ tick: rage.run.tick, x: rage.run.car.x, z: rage.run.car.z, score: rage.run.score, turns: rage.run.turns, chargers: rage.run.chargers.map((c) => c.state) }));
+    if (name === 'pickup-wheel-detail') {
+      const framing = await page.evaluate(() => {
+        const { to, radius } = rage.wheelView(), camera = rage.camera;
+        camera.updateMatrixWorld();
+        const centre = camera.position.clone().fromArray(to), ndc = centre.clone().project(camera);
+        const distance = centre.distanceTo(camera.position);
+        const halfFov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect));
+        const marginRadians = halfFov - Math.asin(radius / distance);
+        return { position: camera.position.toArray(), target: to, ndc: ndc.toArray(), fov: camera.fov, aspect: camera.aspect, radius, distance, marginRadians };
+      });
+      receipt.views[name].framing = framing;
+      if (!(Math.abs(framing.ndc[0]) < 0.02 && Math.abs(framing.ndc[1]) < 0.02 && framing.ndc[2] >= -1 && framing.ndc[2] <= 1 && framing.distance > framing.radius && framing.marginRadians > 0.08)) fail('front-right wheel inspection is off-centre or has insufficient nominal radial clearance');
+    }
+    console.log(name, JSON.stringify(receipt.views[name]), `${((Date.now() - t) / 1000).toFixed(1)} s`);
   }
   if (receipt.views.donut && !receipt.views.donut.turns) fail('a donut gave no turn');
   if (receipt.views.charger && receipt.views.charger.chargers.every((c) => c === 'up')) fail('the charger still stands');

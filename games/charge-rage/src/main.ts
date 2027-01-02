@@ -195,6 +195,13 @@ if (debug) Object.assign(window, { rage: {
   drive(ticks: number, { every = 4, given = null as Partial<Keys> | null } = {}) { for (let n = 0; n < ticks; n++) { keys = given ? { gas: 0, brake: 0, wheel: 0, hand: false, back: false, ...given } : autopilot(yard, run); time += DT; once(keys); if (n % every === every - 1 || n === ticks - 1) { draw(DT * every, 1, n === ticks - 1); if (phase === 'run') show(); } } return { score: run.score, turns: run.turns }; },
   /** Puts the truck somewhere, at a speed in metres a second, in a run that has begun. */ put(x: number, z: number, yaw: number, speed = 0) { const c = run.car; Object.assign(c, { x, z, y: yard.floor.height(x, z) + PICKUP.high, yaw, vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed, vy: 0, wy: 0, pitch: 0, roll: 0 }); for (const w of c.wheels) w.spin = speed / PICKUP.wheel.radius; before = pose(c); run.tick = Math.max(1, run.tick); told = 0; big(''); chase.jump(); },
   /** Another look at the truck: metres from it, to its front, its right and up. */ look(front: number, right: number, up: number, fov = 40) { const { car } = run, s = Math.sin(car.yaw), c = Math.cos(car.yaw); this.see([car.x + s * front - c * right, car.y + up, car.z + c * front + s * right], [car.x, car.y + 0.5, car.z], fov); },
+  /** The front-right wheel inspection pose, using the same body transform and suspension offset as TruckView. Debug only. */
+  wheelView() {
+    const root = world!.truck.root, radius = PICKUP.wheel.radius;
+    const hub = new Vector3(-PICKUP.side, -PICKUP.high + radius + run.car.wheels[1].press, PICKUP.front);
+    const to = root.localToWorld(hub.clone()), from = root.localToWorld(hub.clone().add(new Vector3(-2.2, 0.35, 0.65)));
+    return { from: from.toArray(), to: to.toArray(), fov: 40, radius };
+  },
   /** Goes to a moment of the dinner on the terrace. */ dinner(at: number) { world!.cook.skip(at, focus); },
   see(from: [number, number, number], to: [number, number, number], fov = 50) { camera.fov = fov; camera.updateProjectionMatrix(); camera.up.set(0, 1, 0); camera.position.set(...from); camera.lookAt(...to); this.again(); },
   /** Draws the same once more. Three.js brings the skin of an animal up to date once in a frame of the page, so a picture of one needs a new frame. */ again() { world!.update(time, 0, camera, focus, run.car, innerHeight * drawn()); world!.draw(camera); },
