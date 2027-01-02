@@ -756,6 +756,31 @@ class AssetTest(unittest.TestCase):
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_solar_cells_are_dark_beneath_smooth_dielectric_glass(self):
+        from af_producer.structures.textures import build_surface
+        from af_producer.structures.textures_recipes import Grid, solar
+        from af_producer.materials import srgb_to_linear
+
+        self.assertEqual(INDEX["solar"], 13)
+        for size in (128, 512, 1024):
+            with self.subTest(size=size):
+                albedo, height, rough, cavity, hold = solar(Grid(size, 11, 4.0))
+                self.assertLess(float(np.ptp(height)), .0003)
+                self.assertLess(float(albedo.mean()), .065)
+                self.assertIsNone(hold)
+                self.assertTrue(np.all((rough >= .15) & (rough <= .32)))
+                maps = build_surface("solar", size, 11, 4.0)
+                linear = srgb_to_linear(maps["baseColor"] / 255.0)
+                self.assertLess(float(linear.mean()), .065)
+                self.assertGreater(float(linear.mean()), .02)
+                self.assertGreater(float(linear[..., 2].mean()), float(linear[..., 0].mean()))
+                self.assertEqual(int(maps["orm"][..., 2].max()), 0)
+                self.assertEqual(int(maps["paint"].min()), 255)
+                self.assertGreater(int(maps["normal"][..., 2].min()), 250)
+                for key, pixels in build_surface("solar", size, 11, 4.0).items():
+                    np.testing.assert_array_equal(pixels, maps[key])
+
+
     def test_architectural_metals_have_distinct_pbr_channels(self):
         from af_producer.structures.textures import build_surface
         self.assertEqual(INDEX["coated-aluminium"], 17)
