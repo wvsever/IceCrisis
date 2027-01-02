@@ -44,16 +44,18 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
 
   const distance = positionWorld.sub(cameraPosition).length().toVar();
   const view = normalize(cameraPosition.sub(positionWorld)).toVar();
-  // Three wave scales; mip mapping averages out what a pixel cannot resolve.
+  // Several wave scales; mip mapping averages out what a pixel cannot resolve.
   const layer = (metres, sx, sy, weight, blur) => {
     const t = texture(waves, positionWorld.xz.div(metres).add(vec2(sx, sy).mul(phase)));
     return (blur ? t.bias(blur) : t).rg.mul(2).sub(1).mul(weight);
   };
-  const calm = smoothstep(0.25, 0.75, texture(noise, positionWorld.xz.div(1900).add(0.13)).r).toVar(); // wind lanes
-  const wind = mix(0.30, 1, calm);
-  const slope = layer(2.3, 0.05, 0.09, 0.024).add(layer(7.3, 0.021, 0.034, 0.055)).add(layer(29, -0.008, 0.017, 0.05)).add(layer(131, 0.003, 0.006, 0.035)).mul(wind).toVar();
+  // Broad wind lanes contain smaller patches of capillary chop; retain sheltered mirror patches.
+  const lanes = texture(noise, positionWorld.xz.div(vec2(1900, 900)).add(0.13)).r;
+  const patches = texture(noise, positionWorld.xz.div(vec2(115, 48)).add(vec2(0.37, 0.81))).g;
+  const wind = mix(0.30, 1.35, smoothstep(0.22, 0.78, mix(lanes, patches, 0.45))).toVar();
+  const slope = layer(0.83, 0.11, 0.07, 0.022).add(layer(2.3, 0.05, 0.09, 0.036)).add(layer(7.3, 0.021, 0.034, 0.055)).add(layer(29, -0.008, 0.017, 0.05)).add(layer(131, 0.003, 0.006, 0.035)).mul(wind).toVar();
   // Mirror images break up on the short waves. Long ones alone would draw them out into marbled curls.
-  const ripple = layer(0.83, 0.11, 0.07, 0.05, 0.4).add(layer(2.3, 0.05, 0.09, 0.045, 0.4)).add(layer(7.3, 0.021, 0.034, 0.03, 1)).add(layer(29, -0.008, 0.017, 0.015, 1)).add(layer(131, 0.003, 0.006, 0.012, 0.5)).mul(wind).toVar();
+  const ripple = layer(0.83, 0.11, 0.07, 0.072, 0.2).add(layer(2.3, 0.05, 0.09, 0.064, 0.4)).add(layer(7.3, 0.021, 0.034, 0.03, 1)).add(layer(29, -0.008, 0.017, 0.015, 1)).add(layer(131, 0.003, 0.006, 0.012, 0.5)).mul(wind).toVar();
   const lost = smoothstep(80, 3500, distance).mul(wind).toVar(); // slope variance hidden below the pixel scale
   const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
 
@@ -120,7 +122,8 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   const albedo = mix(body, vec3(0.62, 0.66, 0.68), foam);
   // Light entering water spreads sideways before it returns: a cast shadow dims the body only in part.
   material.colorNode = mix(body.mul(0.45), albedo, foam).mul(nook);
-  material.roughnessNode = mix(lost.mul(0.17).add(0.09), 0.7, foam);
+  // Local wind also broadens highlights where short slopes are averaged by mip filtering.
+  material.roughnessNode = mix(lost.mul(0.17).add(wind.mul(0.045)).add(0.065), 0.7, foam);
   material.normalNode = normalize(cameraViewMatrix.transformDirection(normal));
   material.emissiveNode = reflected.mul(fresnel).mul(foam.oneMinus()).add(albedo.mul(vec3(u.ambient)).div(Math.PI)).mul(nook);
 
