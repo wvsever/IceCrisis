@@ -1,0 +1,19 @@
+# What a calving leaves afloat: one growler and small ice round it, drawn out by the wind along X.
+schemaVersion: 1
+id: brash-ice
+title: Brash ice round a growler
+generator: ice-arrangement
+part: {asset: AF-NATURE-001, kind: water}
+components:
+  - {id: growler, type: ice-block, position: [0, -0.35, 0], rotation: {yaw: 30, pitch: 9, roll: 14}, size: 3.6}
+  - {id: floe, type: ice-step, position: [3.6, 0, -1.2], size: 2.4, above: 0.35}
+  - {id: bit-a, type: ice-block, size: 1, stock: true}
+  - {id: bit-b, type: ice-block, size: 1, shape: slab, clear: 0.9, stock: true}
+  - {id: bits, type: scatter, stock: [bit-a, bit-b], count: 44, area: [9.5, 4.2], size: [0.18, 1.1], small: 2.4, gap: 0.9, hollow: 0.22, lean: 24, sink: 0.18}
+variations:
+  dense:
+    title: Dense brash ice
+    changes:
+      remove: [growler, floe]
+      set: {bits: {count: 95, area: [7, 5], size: [0.2, 1.3], small: 1.8, hollow: 0}}
+provenance: {source: original-design}
