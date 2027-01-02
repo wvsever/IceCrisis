@@ -11,7 +11,7 @@ export const MODE: Mode = {
       get tick() { return s.tick; }, get over() { return s.over; }, get rev() { return s.field.rev; },
       get used() { return used; },
       step(keys) { step(s, used = keys.map((k, n) => (bots[n] ? think(minds[n]!, s, n) : k))); },
-      shapes: () => packTopology(s), state: () => packState(s), where: (n) => s.bears[n]!, leave: (n) => dismiss(s, n),
+      shapes: () => packTopology(s), state: () => packState(s), where: (n) => s.bears[n]!, leave: (n) => dismiss(s, n), isOut: (n) => !!s.out[n],
       result: (): Result => ({ ranking: ranking(s).map((r) => ({ bear: r.bear, place: r.place, seconds: Math.round((r.tick || s.tick) / 6) / 10 })), draw: s.winners.length > 1, seconds: Math.round(s.tick / 6) / 10, seed, secret }),
     };
   },
