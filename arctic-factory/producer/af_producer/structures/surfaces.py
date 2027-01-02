@@ -24,6 +24,7 @@ SURFACES = (
     ("facade-coating", 4.0),    # satin dielectric coating; no baked panel seams
     ("coated-aluminium", 4.0),  # painted extrusion; dielectric topcoat
     ("brushed-stainless", 4.0), # exposed metal, no galvanized zinc spangle
+    ("concrete-paving", 4.0),   # fine aggregate and cement matrix; joints are geometry
 )
 INDEX = {name: i for i, (name, _) in enumerate(SURFACES)}
 TILE = {name: tile or 1.0 for name, tile in SURFACES}

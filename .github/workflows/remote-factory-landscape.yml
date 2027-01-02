@@ -31,6 +31,8 @@ on:
       - '.github/workflows/remote-factory-landscape.yml'
       - 'arctic-factory/producer/af_producer/structures/landmark.py'
       - 'arctic-factory/producer/af_producer/structures/landmark_green.py'
+      - 'arctic-factory/producer/af_producer/structures/spruce.py'
+      - 'arctic-factory/docs/vegetation-photo-review.md'
       - 'arctic-factory/producer/af_producer/structures/generators/terrace_office.py'
       - 'arctic-factory/producer/af_producer/structures/components/**'
       - 'arctic-factory/definitions/structures/buildings/aguilonius-headquarters.yaml'
@@ -47,6 +49,7 @@ on:
       - 'arctic-factory/producer/af_producer/structures/components/quayside.py'
       - 'arctic-factory/producer/af_producer/structures/generators/quay.py'
       - 'arctic-factory/runtime/src/lighting.js'
+      - 'arctic-factory/runtime/src/yard-lights.js'
       - 'arctic-factory/runtime/src/shadows.js'
       - 'arctic-factory/runtime/src/shadow-detail.js'
 permissions:
@@ -124,7 +127,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then git merge-base --is-ancestor "$HEAD_SHA" origin/main; fi
-      - name: Select bounded landscape review for road, harbour or estate PRs
+      - name: Select bounded landscape review for vegetation, road, harbour or estate PRs
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -135,8 +138,15 @@ jobs:
           road='^arctic-factory/(docs/afr-16-road-parking\.md|scenes/AF-LANDSCAPE-007\.layout\.json|producer/af_producer/structures/roads\.py)$'
           harbour='^arctic-factory/(scenes/AF-LANDSCAPE-002\.layout\.json|producer/af_producer/structures/(harbour|props|components/quayside|generators/quay)\.py)$'
           estate='^arctic-factory/(docs/afr-19-industrial-review\.md|scenes/AF-LANDSCAPE-009\.layout\.json|definitions/structures/industrial/plants/process-plant\.yaml|producer/af_producer/structures/components/process\.py)$'
-          office='^arctic-factory/(scenes/AF-LANDSCAPE-006\.layout\.json|producer/af_producer/structures/(landmark|landmark_green)\.py|producer/af_producer/structures/(components/|generators/)|definitions/structures/buildings/aguilonius-headquarters\.yaml|runtime/src/(lighting|shadows|shadow-detail)\.js)'
-          if grep -Eq "$road" <<< "$changed" && ! grep -Eq "$office|$harbour|$estate" <<< "$changed"; then
+          office='^arctic-factory/(docs/vegetation-photo-review\.md|scenes/AF-LANDSCAPE-006\.layout\.json|producer/af_producer/structures/(landmark|landmark_green|spruce)\.py|producer/af_producer/structures/(components/|generators/)|definitions/structures/buildings/aguilonius-headquarters\.yaml|runtime/src/(lighting|yard-lights|shadows|shadow-detail)\.js)'
+          # Only choose the vegetation subset for isolated vegetation changes.
+          # Mixed architectural/lighting changes retain the full office review.
+          vegetation='^arctic-factory/(docs/vegetation-photo-review\.md|producer/af_producer/structures/spruce\.py|producer/af_producer/structures/landmark_green\.py)$'
+          vegetation_scope='^([.]github/workflows/remote-factory-landscape\.yml|arctic-factory/(docs/vegetation-photo-review\.md|scenes/AF-LANDSCAPE-006\.layout\.json|scenes/tests/test_office\.py|producer/af_producer/structures/(spruce|landmark_green)\.py|producer/af_producer/tests/test_(spruce|landmark_green)\.py))$'
+          if grep -Eq "$vegetation" <<< "$changed" && ! grep -Evq "$vegetation_scope" <<< "$changed"; then
+            echo 'SCENE=AF-LANDSCAPE-006' >> "$GITHUB_ENV"
+            echo 'CASE=office-vegetation-spruce-detail:neutral-overcast,office-vegetation-spruce-crown:neutral-overcast,office-vegetation-young:neutral-overcast,office-vegetation-hedge:neutral-overcast,office-vegetation-beech:neutral-overcast,office-vegetation-spruce-detail:clear-daylight,office-vegetation-hedge:clear-daylight,office-yard:neutral-overcast' >> "$GITHUB_ENV"
+          elif grep -Eq "$road" <<< "$changed" && ! grep -Eq "$office|$harbour|$estate" <<< "$changed"; then
             echo 'SCENE=AF-LANDSCAPE-007' >> "$GITHUB_ENV"
             echo 'CASE=road-pedestrian:clear-daylight,road-driver:clear-daylight,road-detail:clear-daylight,road-overhead:clear-daylight' >> "$GITHUB_ENV"
           elif grep -Eq "$harbour" <<< "$changed" && ! grep -Eq "$office|$road|$estate" <<< "$changed"; then
@@ -164,6 +174,11 @@ jobs:
             if ! git diff --quiet "$BASE_SHA...$HEAD_SHA" -- arctic-factory/runtime/src/lighting.js; then
               CASE+=',office-front:sunrise,office-front:sunset,office-front:blue-hour,office-front:polar-night'
               limit=15
+              echo "CASE=$CASE" >> "$GITHUB_ENV"
+            fi
+            if ! git diff --quiet "$BASE_SHA...$HEAD_SHA" -- arctic-factory/runtime/src/yard-lights.js; then
+              CASE+=',office-overview:polar-night,office-overview:blue-hour'
+              limit=$((limit + 2))
               echo "CASE=$CASE" >> "$GITHUB_ENV"
             fi
           fi
