@@ -11,6 +11,7 @@ import { STRUCTURE_MATERIAL } from './structure.js';
 import { createSun, shadowReceiver } from './shadows.js';
 import { createAtmosphere } from './sky.js';
 import { createWater } from './water.js';
+import { validateWaterOpticalProfile } from './water-optics.js';
 
 SunLight.registerNode(SunLightNode);
 
@@ -27,10 +28,11 @@ const isAfloat = ({ material, geometry: { boundingBox: { min, max } } }) =>
 
 /**
  * Creates the runtime for a package returned by loadScenePackage().
- * options: canvas, width, height, dpr, mode, pixelThreshold, anisotropy (default 8, or 4 on a software adapter), shadowMapSize, reflectionScale, onLost, onError.
+ * options: canvas, width, height, dpr, mode, pixelThreshold, anisotropy (default 8, or 4 on a software adapter), shadowMapSize, reflectionScale, waterOpticalProfile, onLost, onError.
  */
 export async function createRuntime(pkg, options) {
-  const { width, height, pixelThreshold = 1, shadowMapSize = 2048, reflectionScale = 0.5 } = options;
+  const { width, height, pixelThreshold = 1, shadowMapSize = 2048, reflectionScale = 0.5, waterOpticalProfile = 'legacy' } = options;
+  validateWaterOpticalProfile(waterOpticalProfile);
   const started = performance.now(), timings = {}, errors = [];
   const lap = async (name, work) => { const t = performance.now(); const r = await work(); timings[name] = Math.round(performance.now() - t); return r; };
   let state = 'starting', loss = null, disposing = false;
@@ -83,7 +85,7 @@ export async function createRuntime(pkg, options) {
     scene.fogNode = atmosphere.haze;
     sun.shadow.casters = bounds;
     scene.add(sun);
-    const water = owned.water = createWater(atmosphere, noise, waves, { reflectionScale });
+    const water = owned.water = createWater(atmosphere, noise, waves, { reflectionScale, opticalProfile: waterOpticalProfile });
     scene.add(water.surface);
 
     const camera = new PerspectiveCamera(), shadowView = new Matrix4();
@@ -185,7 +187,7 @@ export async function createRuntime(pkg, options) {
       },
       report() {
         return {
-          state, backend, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, lampExposure: exposureFromEv100(current.profile.lampExposureEv100), sunLux: current.light.sunLux, skyHorizontalLux: current.light.skyHorizontalLux.map(v => Number(v.toPrecision(6))) },
+          state, backend, waterOpticalProfile, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, lampExposure: exposureFromEv100(current.profile.lampExposureEv100), sunLux: current.light.sunLux, skyHorizontalLux: current.light.skyHorizontalLux.map(v => Number(v.toPrecision(6))) },
           lod: { method: 'scene descriptor policy per instance; projected error only where there is none', pixelThreshold, summary: summarizeLods(current.lods), instances: current.lods },
           reflection: { method: 'planar mirror pass', size: [water.reflectionTarget.width, water.reflectionTarget.height] },
           shadows: { method: 'fitted cascades', cascades: 4, mapSize: shadowMapSize,
