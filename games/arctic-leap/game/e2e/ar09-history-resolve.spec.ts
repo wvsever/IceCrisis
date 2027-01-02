@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
+import { nativeWebGPU } from './native-webgpu';
+
+test.use(nativeWebGPU);
 
 test('PRG-13 history resolve computes HDR clipping and rejection on actual native WebGPU', async ({page}) => {
   const server = await createServer({server:{host:'127.0.0.1',port:0,strictPort:true}});
