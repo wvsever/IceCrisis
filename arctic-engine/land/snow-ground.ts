@@ -31,7 +31,7 @@ export class SnowGround {
     const cast = attribute('brow', 'vec2') as unknown as Vec2, level = Math.hypot(sun.still.x, sun.still.z) || 1;
     far.castShadowPositionNode = vec3(own.x.add(cast.x.mul(sun.still.x / level)), cast.y.sub(0.14), own.z.add(cast.x.mul(sun.still.z / level)));
     for (const g of landShapes(snow, sun.still)) { const m = new Mesh(g, far); m.receiveShadow = m.castShadow = true; m.matrixAutoUpdate = false; this.solid.add(m); }
-    this.root.add(this.solid); if (land.washed === undefined) { const sea = new Mesh(seaShape(snow, land.sea), far); sea.receiveShadow = true; sea.renderOrder = 4; this.root.add(sea); }
+    this.root.add(this.solid); if (land.washed === undefined && land.crags === undefined) { const sea = new Mesh(seaShape(snow, land.sea), far); sea.receiveShadow = true; sea.renderOrder = 4; this.root.add(sea); }
 
     // ---- The fine ground ----
     const { width, height } = lay, point = (i: Float, j: Float) => textureLoad(lay.heights, ivec2(int(i), int(j))).x;

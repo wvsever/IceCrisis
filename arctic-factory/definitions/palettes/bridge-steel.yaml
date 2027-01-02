@@ -1,0 +1,15 @@
+# Paint of bridge steel. For a slot of a bridge, a crane or a mast.
+schemaVersion: 1
+kind: palette
+id: bridge-steel
+title: Painted bridge steel
+choices:
+  - {surface: painted-steel, tint: [0.52, 0.13, 0.09], wear: 0.38}
+  - {surface: painted-steel, tint: [0.13, 0.34, 0.24], wear: 0.4}
+  - {surface: painted-steel, tint: [0.10, 0.32, 0.52], wear: 0.3}
+  - {surface: painted-steel, tint: [0.06, 0.31, 0.36], wear: 0.35}
+  - {surface: painted-steel, tint: [0.84, 0.85, 0.84], wear: 0.25}
+  - {surface: painted-steel, tint: [0.44, 0.46, 0.48], wear: 0.45}
+  - {surface: painted-steel, tint: [0.80, 0.58, 0.14], wear: 0.35}
+  - {surface: painted-steel, tint: [0.34, 0.19, 0.12], wear: 0.8}
+weights: [4, 3, 3, 2, 3, 2, 2, 1]

@@ -1,5 +1,5 @@
-/** What stands on the hills of a Norwegian stage, drawn from the list of the rules: snowy spruces, red cabins with a flag, cairns with a red T, racks of drying cod, and rocks. All of it is made in code. */
-import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, InstancedMesh, LOD, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3 } from 'three';
+/** What stands on the hills of a Norwegian stage, drawn from the list of the rules: red cabins with a flag, cairns with a red T, racks of drying cod, and rocks. All of it is made in code. The trees are in `trees.ts`. */
+import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { float, vec3 } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -9,54 +9,9 @@ import { ROCK, type Body, type Kind } from '../sim/solid.ts';
 import type { Stage } from '../sim/stage.ts';
 
 const UP = new Vector3(0, 1, 0), chance = (n: number, salt: number) => { const v = Math.sin(n * 127.1 + salt * 311.7) * 43758.5453; return v - Math.floor(v); };
-/** Trees are kept in squares of this size, so that those out of sight cost nothing, and from these distances on they have a lighter shape and one that is only cones. */
-const SQUARE = 64, LIGHTER = [0, 62, 190] as const;
 /** One colour for all points of a shape. */
 function dyed(g: BufferGeometry, colour: number) { const o = g.index ? g.toNonIndexed() : g, c = new Color(colour), n = o.attributes.position!.count, data = new Float32Array(n * 3); for (let k = 0; k < n; k++) c.toArray(data, k * 3); o.setAttribute('color', new BufferAttribute(data, 3)); o.deleteAttribute('uv'); return o; }
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new BoxGeometry(w, h, d).translate(x, y, z);
-
-/** One bough seen from above: a stem with twigs full of needles, and snow along them. What is between the twigs is open. The left half has much snow, the right half little. */
-function boughs() {
-  const size = 512, c = document.createElement('canvas'); c.width = size * 2; c.height = size; const x = c.getContext('2d')!; x.lineCap = 'round'; let n = 0; const some = () => chance(n++, 21);
-  for (const snowy of [1, 0]) {
-    const mid = snowy ? size * 0.5 : size * 1.5, twig = (x0: number, y0: number, a: number, long: number) => {
-      const dx = Math.cos(a), dy = Math.sin(a);
-      for (let d = 0; d < long; d += 3.2) for (const side of [-1, 1]) { const q = a + side * (0.75 + some() * 0.4), l = 17 * (1 - (d / long) * 0.45) * (0.75 + some() * 0.5), px = x0 + dx * d, py = y0 + dy * d, g = 30 + some() * 34; x.strokeStyle = `rgb(${g * 0.55 + 6},${g + 16},${g * 0.72 + 8})`; x.lineWidth = 2.6; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(q) * l, py + Math.sin(q) * l); x.stroke(); }
-      // Snow lies in lumps on the twig and leaves its needles out at the sides.
-      for (let d = 0; d < long * 0.94; d += 5) if (some() < (snowy ? 0.93 : 0.34)) { const r = (snowy ? 9.5 : 5) * (0.6 + some() * 0.7) * (1 - (d / long) * 0.4), b = 222 + some() * 26; x.fillStyle = `rgb(${b - 8},${b},${Math.min(255, b + 5)})`; x.beginPath(); x.ellipse(x0 + dx * d + (some() - 0.5) * 5, y0 + dy * d + (some() - 0.5) * 5, r * 1.3, r, a, 0, 7); x.fill(); }
-    };
-    // The stem runs up the picture, from the trunk at its foot.
-    for (let y = size * 0.95; y > size * 0.14; y -= 27) { const part = 1 - y / size, long = size * 0.5 * Math.sin(Math.min(1, (part + 0.1) * 1.35) * Math.PI * 0.5) * (1 - part ** 2.2) * (0.82 + some() * 0.2); for (const side of [-1, 1]) twig(mid, y, -Math.PI / 2 + side * (0.95 + some() * 0.2), Math.max(24, long)); }
-    twig(mid, size * 0.97, -Math.PI / 2, size * 0.92);
-  }
-  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return t;
-}
-/** A spruce one metre tall: rings of boughs that hang, each a folded leaf with the picture of a bough on it, and a dark core so that nobody looks through. The colour of its points is how much light gets there. */
-function spruce(seed: number, rings: number, around: number, broad = 0.42): BufferGeometry {
-  const at: number[] = [], uv: number[] = [], shade: number[] = [];
-  for (let r = 0; r < rings; r++) {
-    const part = r / rings, y = 0.07 + 0.88 * part, reach = (0.205 * (1 - part) ** 0.8 + 0.02) * (0.85 + 0.3 * chance(seed * 31 + r, 1)), many = Math.max(5, Math.round(around * (1 - part * 0.45)));
-    for (let b = 0; b < many; b++) {
-      const k = seed * 997 + r * 41 + b, a = (b + r * 0.5 + (chance(k, 2) - 0.5) * 0.6) * ((Math.PI * 2) / many), long = reach * (0.75 + 0.45 * chance(k, 3)), wide = long * broad, sag = long * (0.35 + 0.4 * chance(k, 4)) * (1 - part * 0.9), c = Math.cos(a), s = Math.sin(a), from = chance(k, 5) < 0.6 ? 0 : 0.5;
-      // Two lengths of it, and its sides hang a little lower than its stem.
-      const rows = [[0, 0.02, 0.5], [0.55, -sag * 0.3, 0.82], [1, -sag, 1]] as const, put = (row: number, side: number) => { const [out, up, light] = rows[row]!, o = out * long, w = side * wide; at.push(c * o - s * w, y + up - Math.abs(side) * long * 0.13, s * o + c * w); uv.push(from + 0.25 + side * 0.245, 0.02 + out * 0.96); shade.push(light, light, light); };
-      for (const row of [0, 1]) for (const side of [-1, 0]) { put(row, side); put(row, side + 1); put(row + 1, side); put(row, side + 1); put(row + 1, side + 1); put(row + 1, side); }
-    }
-  }
-  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', new BufferAttribute(new Float32Array(shade), 3));
-  // Light falls on it as on a soft cone, not on each leaf by itself.
-  const normal = new Float32Array(at.length); for (let k = 0; k < at.length; k += 3) { const v = new Vector3(at[k]!, 0, at[k + 2]!).normalize(); v.y = 0.75; v.normalize().toArray(normal, k); } g.setAttribute('normal', new BufferAttribute(normal, 3)); return g;
-}
-/** What is inside: a trunk, and dark old boughs. */
-const core = () => mergeGeometries([dyed(new CylinderGeometry(0.006, 0.017, 0.5, 6, 1, true).translate(0, 0.17, 0), 0x3a2d24), dyed(new ConeGeometry(0.055, 0.82, 8, 1, true).translate(0, 0.52, 0), 0x0f1d15)])!;
-/** The same from far away: a few ragged cones. */
-function afar(seed: number): BufferGeometry {
-  const green = new Color(0x15241b), snow = new Color(0x9fb0b6), c = new Color(), parts = [0, 1, 2, 3].map((n) => {
-    const r = 0.19 * (1 - n * 0.22), g = new ConeGeometry(r, 0.42 - n * 0.04, 9, 1, true).translate(0, 0.27 + n * 0.19, 0).toNonIndexed(), p = g.attributes.position!, data = new Float32Array(p.count * 3);
-    for (let k = 0; k < p.count; k++) { const a = Math.round(Math.atan2(p.getZ(k), p.getX(k)) * 10), low = p.getY(k) < 0.2 + n * 0.19, out = low ? 0.72 + 0.55 * chance(a + seed * 7 + n * 19, 8) : 1; p.setXYZ(k, p.getX(k) * out, p.getY(k), p.getZ(k) * out); c.copy(green).lerp(snow, low ? 0.15 + 0.3 * chance(a, n) : 0.62).toArray(data, k * 3); }
-    g.setAttribute('color', new BufferAttribute(data, 3)); g.deleteAttribute('uv'); g.computeVertexNormals(); return g;
-  }); return mergeGeometries(parts)!;
-}
 
 /** A red cabin with white frames and snow on its roof; its length lies along z. The glass is a shape of its own, as it shines. */
 function cabin() {
@@ -93,15 +48,7 @@ export function flag() {
 /** `dark`: how much the windows shine, 0 to 1. */
 export function norway({ road, ground, solid }: Stage, wind: { readonly x: number; readonly z: number }, dark: number): Group {
   const root = new Group(), of = (kind: Kind) => solid.all.filter((b) => b.kind === kind), coloured = new MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), still = (m: Mesh) => { m.castShadow = m.receiveShadow = true; return m; };
-  const lowest = (b: Body, far: number) => { let low = Infinity; for (let k = 0; k < 8; k++) low = Math.min(low, ground.height(b.x + Math.cos(k * 0.785) * far, b.z + Math.sin(k * 0.785) * far)); return low; }, stand = new Matrix4(), turn = new Quaternion();
-
-  // Spruces, square by square. Snow weighs on boughs seen from both sides.
-  const wood = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: DoubleSide }), needles = new MeshStandardMaterial({ map: boughs(), vertexColors: true, roughness: 0.95, side: DoubleSide, alphaTest: 0.4 }), inside = core(), shapes = [0, 1, 2].map((n) => [[[spruce(n + 1, 19, 10), needles], [inside, wood]], [[spruce(n + 1, 10, 6, 0.6), needles], [inside, wood]], [[afar(n), wood]]] as const), squares = new Map<string, Body[]>();
-  for (const b of of('tree')) { const k = `${Math.floor(b.x / SQUARE)},${Math.floor(b.z / SQUARE)},${b.n % shapes.length}`, had = squares.get(k); if (had) had.push(b); else squares.set(k, [b]); }
-  for (const [key, trees] of squares) {
-    const [i, j, n] = key.split(',').map(Number) as [number, number, number], middle = new Vector3((i + 0.5) * SQUARE, ground.height(trees[0]!.x, trees[0]!.z), (j + 0.5) * SQUARE), o = new LOD(); o.position.copy(middle);
-    shapes[n]!.forEach((parts, level) => { const both = new Group(); for (const [g, skin] of parts) { const m = new InstancedMesh(g, skin, trees.length); trees.forEach((b, k) => { const y = ground.height(b.x, b.z), tall = b.top - y, wide = tall * (0.85 + 0.3 * chance(b.id, 9)); turn.setFromAxisAngle(UP, b.id * 2.4); m.setMatrixAt(k, stand.compose(new Vector3(b.x, y - 0.1, b.z).sub(middle), turn, new Vector3(wide, tall, wide))); }); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); both.add(m); } o.addLevel(both, LIGHTER[level]!); }); root.add(o);
-  }
+  const lowest = (b: Body, far: number) => { let low = Infinity; for (let k = 0; k < 8; k++) low = Math.min(low, ground.height(b.x + Math.cos(k * 0.785) * far, b.z + Math.sin(k * 0.785) * far)); return low; };
 
   // Rocks: old grey gneiss with snow on top.
   const stone = new MeshStandardNodeMaterial({ metalness: 0 }); Object.assign(stone, rockSurface({ snow: float(1), rough: float(0.75), bands: float(0.35), deep: vec3(0.05, 0.052, 0.055), light: vec3(0.22, 0.22, 0.215) }));

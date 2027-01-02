@@ -44,18 +44,18 @@ def tiff(path):
     return out
 
 
-def model(name, folder):
-    """The whole area, its first row in the north."""
-    out = np.zeros((SIZE[1], SIZE[0]), np.float32); w, h = TILE
-    for r in range(SIZE[1] // h):
-        for c in range(SIZE[0] // w):
-            e, n = EAST + c * w, NORTH + SIZE[1] - (r + 1) * h; path = folder / f"{name}_{e}_{n}.tif"
+def model(name, folder, east=EAST, north=NORTH, tile=TILE, size=SIZE, most=200):
+    """The whole area, its first row in the north. `most`: no place there is higher."""
+    out = np.zeros((size[1], size[0]), np.float32); w, h = tile
+    for r in range(size[1] // h):
+        for c in range(size[0] // w):
+            e, n = east + c * w, north + size[1] - (r + 1) * h; path = folder / f"{name}_{e}_{n}.tif"
             if not path.exists():
                 with urllib.request.urlopen(URL.format(model=name, e=e, n=n, e1=e + w, n1=n + h, w=w, h=h), timeout=120) as answer:
                     path.write_bytes(answer.read())
                 time.sleep(1)
             out[r * h:(r + 1) * h, c * w:(c + 1) * w] = tiff(path)
-    if not (-5 < out.min() and out.max() < 200):
+    if not (-5 < out.min() and out.max() < most):
         raise ValueError(f"{name}: heights from {out.min()} to {out.max()} m cannot be right")
     return out
 

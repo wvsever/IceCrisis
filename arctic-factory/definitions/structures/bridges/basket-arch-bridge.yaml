@@ -1,0 +1,8 @@
+schemaVersion: 1
+id: basket-arch-bridge
+extends: great-bridge
+title: Three arches that lean together, in blue
+parameters: {length: 132, span: 44, height: 9, crown: 9, over: tied-arch, every_span: true, hangers: crossed, lean: 14, pier: vee, railing: panels}
+materials:
+  steel: {tint: [0.10, 0.34, 0.56], wear: 0.25}
+  railing: {tint: [0.72, 0.78, 0.82]}

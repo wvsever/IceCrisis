@@ -1,0 +1,35 @@
+# Road bridges that take their piers, beams, railings, arches and colours by chance. What does not fit together is drawn again.
+schemaVersion: 1
+id: road-bridges
+extends: great-bridge
+title: Road bridge
+components:
+  - {id: lamps, type: lamps, spacing: 24, height: 6}
+variants:
+  count: 10
+  seed: 27
+  fields:
+    parameters.length: {min: 60, max: 150, step: 6}
+    parameters.height: {min: 5, max: 13, step: 0.5}
+    parameters.width: {min: 7, max: 11, step: 0.5}
+    parameters.span: {choices: [18, 24, 30, 42, 50]}
+    parameters.rise: {min: 0, max: 3, step: 0.5}
+    parameters.bend: {min: -12, max: 12, step: 3}
+    parameters.line: {choices: [arc, s-bend], weights: [3, 1]}
+    parameters.girder: {min: 0.5, max: 1, step: 0.1}
+    parameters.beams: {choices: [twin, box, slab, plate]}
+    parameters.pier: {choices: [columns, blade, hammerhead, vee, stone, piles]}
+    parameters.railing: {choices: [steel, parapet, pickets, panels, barrier, wires]}
+    parameters.over: {choices: [none, tied-arch, truss, deck-arch], weights: [2, 2, 1, 2]}
+    parameters.every_span: {choices: [true, false]}
+    parameters.crown: {min: 5, max: 10, step: 0.5}
+    parameters.hangers: {choices: [upright, crossed, fan]}
+    parameters.lattice: {choices: [warren, pratt, crossed, k]}
+    parameters.lean: {choices: [0, 0, 10, 16]}
+    parameters.path.side: {choices: [none, port, both], weights: [3, 1, 1]}
+    parameters.concrete: {choices: [[0.6, 0.625, 0.65], [0.72, 0.71, 0.67], [0.5, 0.52, 0.54]]}
+    materials: {palette: bridge-schemes}
+    look: {palette: weathered-looks}
+    materials.pylon.tint: {choices: [[0.74, 0.73, 0.69], [0.6, 0.62, 0.64]]}
+    components.lamps.style: {choices: [street, straight, twin, globe]}
+    components.lamps.present: {choices: [true, false]}
