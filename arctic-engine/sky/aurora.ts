@@ -16,6 +16,8 @@ export interface Aurora {
   /** The light in a direction, one long. */ of(n: Vec3): Vec3;
   /** Lies in the mirror picture of the water, around the camera. It adds light and hides nothing. */ mirrored: Mesh;
   /** Lets it move on. */ update(renderer: WebGPURenderer, time: number): void;
+  /** Releases the owned targets, materials and mirror dome. */
+  dispose(): void;
 }
 /** Points of the map of the lines and how much sky it covers, in heights of the lower edge; points of the map of the sky, which is a disc like that of the clouds. */
 const LINES = 768, WIDE = 13, SKY = 896, RIM = 0.97;
@@ -26,8 +28,15 @@ const PACE = 0.6;
 
 let made: { renderer: WebGPURenderer; aurora: Aurora } | null = null;
 /** The northern lights on the side away from the sun and overhead. */
-export function aurora(renderer: WebGPURenderer, sun: Vector3, { body, hem, crown, strength }: Veil): Aurora {
+export function aurora(renderer: WebGPURenderer, sun: Vector3, colours: Veil): Aurora {
   if (made?.renderer === renderer) return made.aurora;
+  const instance = createAurora(renderer, sun, colours);
+  made = { renderer, aurora: instance };
+  return instance;
+}
+
+/** Independently owned instance for isolated photographic viewers; does not replace the game cache. */
+export function createAurora(renderer: WebGPURenderer, sun: Vector3, { body, hem, crown, strength }: Veil): Aurora {
   const time = uniform(0), flat = Math.hypot(sun.x, sun.z), ax = -sun.x / flat, az = -sun.z / flat;
   const lines = new RenderTarget(LINES, LINES, { type: HalfFloatType, format: RGFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter }), skies = [0, 1, 2].map(() => new RenderTarget(SKY, SKY, { type: HalfFloatType, depthBuffer: false, generateMipmaps: false }));
   lines.texture.name = 'Northern lights from below'; lines.texture.anisotropy = 6; for (const s of skies) { s.texture.name = 'Northern lights'; s.texture.minFilter = s.texture.magFilter = LinearFilter; s.scissorTest = true; }
@@ -92,7 +101,9 @@ export function aurora(renderer: WebGPURenderer, sun: Vector3, { body, hem, crow
   let last = NaN, next = 0, rows = 0; const order = [...skies] as [RenderTarget, RenderTarget, RenderTarget];
   const strip = (renderer: WebGPURenderer, to: RenderTarget, m: NodeMaterial) => { quad.material = m; renderer.setRenderTarget(to); quad.render(renderer); };
   const show = () => { order.forEach((s, k) => { for (const r of reads[k] ?? []) r.value = s.texture; }); };
+  let disposed = false;
   const all: Aurora = { of, mirrored: dome, update(renderer, now) {
+    if (disposed) throw new Error('aurora is disposed');
     const gone = now - last, leap = !(gone >= 0 && gone < 1); if (gone === 0) return; last = now;
     // Each map is drawn over in full or strip by strip, so nothing needs to be wiped first, and a strip leaves the others alone.
     const back = aside(renderer); renderer.autoClear = false;
@@ -106,6 +117,13 @@ export function aurora(renderer: WebGPURenderer, sun: Vector3, { body, hem, crow
       const to = Math.min(SKY, Math.max(rows + 1, Math.ceil(((now - next + gone) / PACE) * SKY))); order[2].scissor.set(0, rows, SKY, to - rows); strip(renderer, order[2], add); rows = to; far.value = rows / SKY;
       if (rows === SKY) { order.push(order.shift()!); show(); far.value = 0; rows = 0; }
     } finally { back(); }
+  }, dispose() {
+    if (disposed) return;
+    disposed = true;
+    if (made?.aurora === all) made = null;
+    lines.dispose(); for (const sky of skies) sky.dispose();
+    draw.dispose(); add.dispose(); glow.dispose(); dome.geometry.dispose();
+    reads[0]!.length = reads[1]!.length = 0;
   } };
-  made = { renderer, aurora: all }; return all;
+  return all;
 }
