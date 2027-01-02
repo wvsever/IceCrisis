@@ -101,6 +101,29 @@ def _cushions(k, along, side, L, half, r, d, fine):
         k.grid(g.transpose(1, 0, 2)[::-1], SNOW, FLOWN, .1, crease=180)
 
 
+def _needle_spraylets(go, e, v, tall, length):
+    """Same-count LOD0 needle-cluster proxies distributed around a secondary shoot.
+
+    The radial frame remains stable even for an upright shoot. Golden-angle
+    spacing with small seeded jitter avoids two flat rows. Each blade is a
+    cluster proxy, not a literal millimetre-scale individual needle.
+    """
+    go = _unit(np.asarray(go)[None])[0]
+    e, v = np.asarray(e), np.asarray(v)
+    # Choose the least parallel coordinate axis to avoid a singular frame.
+    side = _unit(np.cross(go, np.eye(3)[np.argmin(np.abs(go))])[None])[0]
+    dorsal = _unit(np.cross(go, side)[None])[0]
+    angle = (np.arange(len(e)) * (np.pi * (3 - np.sqrt(5)))
+             + 2 * np.pi * v[0, 4] + .55 * (v[:, 3] - .5))
+    radial = np.cos(angle)[:, None] * side + np.sin(angle)[:, None] * dorsal
+    aim = _unit(go * .85 + radial * (.95 - .35 * e)[:, None]
+                - UP * (.05 + .25 * v[:, 1] ** 1.5)[:, None])
+    size = (.050 + .0025 * tall + .22 * length * (1 - e) ** .8) * (.75 + .5 * v[:, 0])
+    width = (.012 + .0020 * tall + .13 * size) * (.65 + .25 * v[:, 4])
+    normal = _unit(np.cross(go, radial))
+    return aim * size[:, None], width, normal
+
+
 def _terminal_shoot(along, at, tall, length, detail):
     """Reuse the terminal spray to cover the inner upper crown without extra faces.
 
@@ -167,11 +190,12 @@ def spruce_tree(k, tall, reach, key="tree", load=1.0, reserved_triangles=0):
                     roots.append(np.array([a, own])[:n]); tips.append(np.array([a + go * long * 1.05 + UP * fall, own + fork * long * .66])[:n]); widths.append(np.array([.045 + .15 * long, .045 + .13 * long])[:n])
                     normals.append(_unit(UP * .75 + out * .5 + (r.rand(2, 3) - .5) * 1.1)[:n]); tones.append(deep * (.88 + .46 * s) * (.85 + .3 * r.rand(2))[:n])
                     continue
-                count = max(3, int(long / (.028 + .0052 * tall))); e = (np.arange(count) + .3 + .5 * r.rand(count)) / count; v = r.rand(count, 5); lean = np.cross(UP, go); lean /= np.linalg.norm(lean)
-                hand = np.where(np.arange(count) % 2, 1.0, -1.0); spot = a + go * (long * e)[:, None] + UP * (fall * e ** 2)[:, None]
-                size = (.050 + .0025 * tall + .22 * long * (1 - e) ** .8) * (.75 + .5 * v[:, 0]); aim = go * .85 + lean * (hand * (.95 - .35 * e))[:, None] - UP * (.05 + .55 * v[:, 1] ** 1.5)[:, None]
-                roots.append(spot); tips.append(spot + _unit(aim) * size[:, None]); widths.append(.012 + .0020 * tall + .13 * size); tones.append(deep * (.62 + .42 * s + .30 * e) * (.85 + .3 * v[:, 2]))
-                normals.append(_unit(UP * .75 + out * .50 + (v[:, 2:5] - .5) * 1.1))
+                count = max(3, int(long / (.028 + .0052 * tall))); e = (np.arange(count) + .3 + .5 * r.rand(count)) / count; v = r.rand(count, 5)
+                spot = a + go * (long * e)[:, None] + UP * (fall * e ** 2)[:, None]
+                offsets, needle_widths, needle_normals = _needle_spraylets(go, e, v, tall, long)
+                roots.append(spot); tips.append(spot + offsets); widths.append(needle_widths)
+                tones.append(deep * (.62 + .42 * s + .30 * e) * (.85 + .3 * v[:, 2]))
+                normals.append(needle_normals)
                 roots.append(a[None]); tips.append((a + go * long * 1.06 + UP * fall)[None]); widths.append(np.full(1, .055)); normals.append(_unit((UP + out * .4)[None])); tones.append(np.full(1, deep * (.7 + .5 * s)))
         if d == 2:
             for way in (-.55, .55):

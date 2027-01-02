@@ -76,6 +76,37 @@ class SunkenDrive:
         return np.maximum(lo - z, z - hi)
 
 
+RETAINING_WALL_WIDTH = .24
+
+
+def retaining_snow_profile(k, drive, s, w, way, top):
+    """Continuous snow cap with a supported crown and an outward apron shoulder.
+
+    The inner edge never overhangs the excavation. Across the masonry crown
+    the snow stays above the coping, even at the ends. The outer shoulder
+    descends into the neighbouring snow apron to bridge its cutout margin.
+    All dimensions are visual finishing offsets, not surveyed wall dimensions.
+    """
+    s = np.asarray(s, dtype=float)
+    offsets = np.array((0, .025, .07, .12, .19, .24, .31, .38)
+                       if k.detail == 0 else (0, .07, .16, .24, .38))
+    # Keep the coping covered at every sample; fade variation, not coverage,
+    # near the ends. The former zero-thickness edges intersected the coping.
+    taper = .35 + .65 * smooth(0, .25, np.minimum(s - s[0], s[-1] - s))
+    variation = taper * (.7 + .6 * noise(k, f"curb{way}", s / .5 + 50, 0 * s + 50))
+    crown = np.interp(offsets, (0, .025, .07, .12, .19, .24, .31, .38),
+                      (.012, .032, .075, .095, .075, .035, 0, 0))
+    shoulder = np.clip((offsets - RETAINING_WALL_WIDTH) / .14, 0, 1)
+    heights = top + crown[:, None] * variation[None, :] - .08 * shoulder[:, None]
+    X, Z = drive.at(s[None, :], w + way * offsets[:, None])
+    upper = np.stack([X, heights, Z], -1)
+    # Downturned inner and outer lips connect the surface to its support.
+    inner = upper[0].copy(); inner[:, 1] = top - .025
+    outer = upper[-1].copy(); outer[:, 1] = top - .11
+    profile = np.concatenate([inner[None, ...], upper, outer[None, ...]])
+    return profile[::-way]
+
+
 def draw_sunken_drive(k, drive, low, head, looks, top=.10):
     """The drive between low dark walls, and a flat canopy over the bay. `low` is the foot of the walls, `head` the top of the door.
 
@@ -89,12 +120,15 @@ def draw_sunken_drive(k, drive, low, head, looks, top=.10):
 
     def curb(s, w, way):                                          # a low wall along the drive, under snow
         line = lambda o, y: np.stack([lane(s, w + o)[0], 0 * s + y, lane(s, w + o)[1]], -1)
-        k.grid(np.stack([line(o, y) for o, y in ((.24 * max(way, 0), low), (.24 * max(way, 0), top), (.24 * min(way, 0), top), (.24 * min(way, 0), low))]), *wall)
-        k.panel(line(.24, low)[-1], line(0, low)[-1], line(.24, top)[-1], *wall) if way > 0 else k.panel(line(0, low)[-1], line(-.24, low)[-1], line(0, top)[-1], *wall)
+        width = RETAINING_WALL_WIDTH
+        k.grid(np.stack([line(o, y) for o, y in ((width * max(way, 0), low), (width * max(way, 0), top), (width * min(way, 0), top), (width * min(way, 0), low))]), *wall)
+        k.panel(line(width, low)[-1], line(0, low)[-1], line(width, top)[-1], *wall) if way > 0 else k.panel(line(0, low)[-1], line(-width, low)[-1], line(0, top)[-1], *wall)
         if d < 2:
-            o = np.linspace(-.02, .26, (7, 4)[d]) * way; h = (np.clip(1 - ((np.linspace(-1, 1, len(o)))) ** 2, 0, 1) ** .5)[:, None] * np.clip(np.minimum(s - s[0], s[-1] - s) / .15, 0, 1) * .11 * (.7 + .6 * noise(k, f"curb{way}", s / .5 + 50, 0 * s + 50)); order = slice(None, None, -way)
-            g = np.stack([line(v, top) for v in o]); g[..., 1] += h - .004; k.grid(g[order], SNOW, FLOWN, .1, crease=180)
-    fine = np.linspace(0, LONG, (44, 14, 7)[d]); curb(fine, -half, -1); curb(fine[fine > x1 - x0 - .2], half, 1)
+            k.grid(retaining_snow_profile(k, drive, s, w, way, top),
+                   SNOW, FLOWN, .1, crease=80)
+    # Include the exact tangent transition in both the wall and its cap.
+    fine = np.unique(np.r_[np.linspace(0, LONG, (44, 14, 7)[d]), TURN])
+    curb(fine, -half, -1); curb(fine[fine > x1 - x0 - .2], half, 1)
     for c, size in (((x1 + .12, 0, (z1 + z2) / 2), (.24, 0, z2 - z1)), (((x0 + x1) / 2, 0, z2 + .12), (x1 - x0 + .24, 0, .24))):
         k.box((c[0], (top + low) / 2, c[2]), (size[0], top - low, size[2]), *wall)
     # The canopy covers the corner beside the door.

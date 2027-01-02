@@ -2,11 +2,12 @@
 
 Bow towards -Z, midships at the origin, sea level at Y = 0. Ships are drawn in metres aft of the bow, converted by `Z`.
 """
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import numpy as np
 from ..mesh import unit
 from .design import Defined
 from .kit import Part
+from .weathering import WeatheringProfile
 from .ships_details import (anchor_wash, bilge_keels, cable_tray, chafe, crust, draught_marks, drift, eaves_ice, fire_point, foot_ice, frosted_rail, glaze, hull_ice, hull_text,
                             lettering, load_line, lump, nav_light, noise, on_plate, pane_view, patch, propeller, rudder, scuppers, stain, streak, wiper)
 from .ships_hull import (ALU, ANTIFOUL, BLACK, CREAM, DARK, DECK, GALV, GREY, ORANGE, PANE, RUBBER, STEEL, WHITE, WOOD, YELLOW, Hull, curve, pick, quads,
@@ -330,8 +331,35 @@ def winch_winding(w, r):
     return points, cable
 
 
-def winch(k, p, yaw=0, w=1.4, r=.35, tint=GREY, rope=(.25, .24, .2)):
-    """Drum along local X between side frames, with a motor."""
+# Separate salt spray and mechanical contact from sheltered paint. The values
+# are fictional equipment histories, not a measured maritime corrosion model.
+_WINCH_CONDITIONS = {
+    "new": (WeatheringProfile(0), WeatheringProfile(0)),
+    "maintained": (
+        WeatheringProfile(12, exposure=.95, maintenance=.65, salt=.85, contact=.8),
+        WeatheringProfile(12, exposure=.55, maintenance=.65, salt=.35, contact=.15),
+    ),
+    "aged": (
+        WeatheringProfile(28, exposure=1., maintenance=.3, salt=.95, contact=.9),
+        WeatheringProfile(28, exposure=.65, maintenance=.3, salt=.45, contact=.2),
+    ),
+}
+
+
+def winch(k, p, yaw=0, w=1.4, r=.35, tint=GREY, rope=(.25, .24, .2), condition="legacy"):
+    """Drum along local X between side frames, with a motor.
+
+    The rope keeps its own surface semantics. For painted steel, flanges,
+    skid and exposed shaft use the exposed profile; frame and motor use a
+    less exposed profile. Legacy callers keep their previous wear.
+    """
+    if condition != "legacy" and condition not in _WINCH_CONDITIONS:
+        raise ValueError(f"unknown winch condition {condition!r}")
+    exposed, sheltered = _WINCH_CONDITIONS.get(condition, (None, None))
+
+    def region(profile):
+        return nullcontext() if profile is None else k.using(weathering=profile)
+
     with k.at(p, yaw):
         if k.detail == 0:
             points, cable = winch_winding(w, r)
@@ -344,13 +372,18 @@ def winch(k, p, yaw=0, w=1.4, r=.35, tint=GREY, rope=(.25, .24, .2)):
         if k.detail == 2:
             return
         for s in (-1, 1):
-            round_(k, (s * w / 2 - .03, r * 1.5, 0), (s * w / 2 + .03, r * 1.5, 0), r, STEEL, tint, .3, 18)
+            with region(exposed):
+                round_(k, (s * w / 2 - .03, r * 1.5, 0), (s * w / 2 + .03, r * 1.5, 0), r, STEEL, tint, .3, 18)
             if k.detail == 0:
-                k.box((s * (w / 2 + .1), r * .85, 0), (.06, r * 1.7, r * .9), STEEL, tint, .3, skip="-y")
+                with region(sheltered):
+                    k.box((s * (w / 2 + .1), r * .85, 0), (.06, r * 1.7, r * .9), STEEL, tint, .3, skip="-y")
         if k.detail == 0:
-            k.box((0, .05, 0), (w + .5, .1, r * 2.2), STEEL, tint, .35, skip="-y")
-            round_(k, (w / 2 + .12, r * 1.5, 0), (w / 2 + .5, r * 1.5, 0), r * .5, STEEL, tint, .25, 12)
-            round_(k, (-w / 2 - .12, r * 1.5, 0), (-w / 2 - .42, r * 1.5, 0), r * .34, STEEL, tint, .4, 12, r * .42)
+            with region(exposed):
+                k.box((0, .05, 0), (w + .5, .1, r * 2.2), STEEL, tint, .35, skip="-y")
+            with region(sheltered):
+                round_(k, (w / 2 + .12, r * 1.5, 0), (w / 2 + .5, r * 1.5, 0), r * .5, STEEL, tint, .25, 12)
+            with region(exposed):
+                round_(k, (-w / 2 - .12, r * 1.5, 0), (-w / 2 - .42, r * 1.5, 0), r * .34, STEEL, tint, .4, 12, r * .42)
 
 
 def mushroom(k, p, h=.9, r=.18, tint=WHITE):

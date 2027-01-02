@@ -92,6 +92,18 @@ blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blen
 
 For visual validation, use the existing `scenes/review_landscape.py` before/after loop on the same package and camera/light cases, including the fjord and office. Inspect curved surfaces, terrain tile borders, sharp architectural edges and glazing frames in the original PNGs; compare with the unchanged software WebGPU image. This regression checks mesh import, not photographic quality. Keep all full capture sets outside Git and record their hashes. No new visual baseline is claimed by this change until that comparison is executed.
 
+### AFR-23: backed glazing material conversion
+
+The packed structure tint is sRGB. Cycles uses the piecewise sRGB transfer function rather than a gamma-2.2 approximation. Architectural panes use the existing runtime glazing classification (pane width, no-room sentinel, signal colour and blind threshold), a neutral backing for clear panes, dielectric IOR 1.5 and view-dependent four-interface attenuation. Signal emission retains its encoded colour; other lights remain warm. These are backed surfaces, not transparent solids: real room geometry, thickness, frost and refraction are not reconstructed by this change. Cycles traces front-surface reflections and indirect light; the backing remains an approximation of the runtime material.
+
+Run the graph smoke test from `producer/`:
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blender_glazing.py
+```
+
+Compare the same package and settings before/after with `review_landscape.py --scene AF-LANDSCAPE-006 --cases office-front:clear-daylight,office-entry:neutral-overcast --quality inspection` and a new external output directory for each run. Also examine a ship bridge and coloured navigation lamps. Do not equate this optical approximation or a passing graph test with verified photographic improvement; inspect original paired PNGs first.
+
 ## Structures
 
 **AFR-17 — fictional station interior proxies (DEV):** `structures/interior_proxy.py` replaces

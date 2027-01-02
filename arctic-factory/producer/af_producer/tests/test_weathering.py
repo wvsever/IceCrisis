@@ -104,5 +104,63 @@ class WeatheringTest(unittest.TestCase):
         self.assertEqual(part.name, "generator")
 
 
+    def test_winch_conditions_preserve_geometry_and_rope(self):
+        from af_producer.structures.ships import winch
+        from af_producer.structures.surfaces import INDEX
+
+        for detail in range(3):
+            with self.subTest(detail=detail):
+                def draw(condition):
+                    k = Kit(11, detail, "trawler")
+                    winch(k, (0, 0, 0), w=1.15, r=.55, condition=condition)
+                    self.assertIsNone(k.weathering)
+                    return k.chunks
+
+                baseline = draw("legacy")
+                new, maintained, aged, repeat = (draw(c) for c in
+                                                 ("new", "maintained", "aged", "maintained"))
+                for candidate in (new, maintained, aged, repeat):
+                    self.assertEqual(len(baseline), len(candidate))
+                steel_count = 0
+                equal_local_wear = set()
+                for a, b, c, d, e in zip(baseline, new, maintained, aged, repeat):
+                    for candidate in (b, c, d):
+                        for i in (0, 1, 2, 4, 5, 6):
+                            np.testing.assert_array_equal(a[i], candidate[i])
+                        np.testing.assert_array_equal(a[3][:, :3], candidate[3][:, :3])
+                    for left, right in zip(c, e):
+                        np.testing.assert_array_equal(left, right)
+                    if a[4][0] == INDEX["painted-steel"]:
+                        steel_count += 1
+                        self.assertTrue(np.all(b[3][:, 3] == 0))
+                        self.assertTrue(np.all(c[3][:, 3] > 0))
+                        self.assertTrue(np.all(d[3][:, 3] > c[3][:, 3]))
+                        self.assertTrue(np.all(d[3][:, 3] <= .85))
+                        if np.isclose(a[3][0, 3], .3):
+                            equal_local_wear.add(float(c[3][0, 3]))
+                    else:
+                        for candidate in (b, c, d):
+                            np.testing.assert_array_equal(a[3], candidate[3])
+                if detail < 2:
+                    self.assertGreater(steel_count, 0)
+                else:
+                    self.assertEqual(steel_count, 0)  # existing rope-only distant LOD
+                if detail == 0:
+                    # Flange and side frame have identical authored susceptibility,
+                    # but must now differ because of their exposure.
+                    self.assertEqual(len(equal_local_wear), 2)
+
+    def test_winch_definition_opts_in_only_where_authored(self):
+        from af_producer.structures import definitions
+
+        library = definitions.library()
+        trawler = library.resolve("stern-trawler")
+        winches = next(c for c in trawler.components if c.id == "trawl-winches")
+        self.assertEqual(winches.condition, "maintained")
+        fishing = library.resolve("fishing-boat")
+        anchor = next(c for c in fishing.components if c.id == "anchor-winch")
+        self.assertEqual(anchor.condition, "legacy")
+
+
 if __name__ == "__main__":
     unittest.main()
