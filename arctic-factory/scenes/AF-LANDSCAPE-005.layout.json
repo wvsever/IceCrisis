@@ -58,7 +58,8 @@
     {"id": "home-sea", "purpose": "The pack ice and the icebergs outside, from the shore", "position": [1870, 7, 392], "target": [1960, 4, 760], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
     {"id": "home-overview", "purpose": "The station, its shore and the coast", "position": [1985, 70, 560], "target": [1850, 8, 370], "verticalFovDegrees": 45, "near": 0.5, "far": 14000},
     {"id": "home-east", "purpose": "The raised station and the outpost, coming in from the sea", "position": [1972, 13, 436], "target": [1976, 13, 350], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
-    {"id": "home-office", "purpose": "The harbour office at the west end of the station, from the water", "position": [1764, 17, 416], "target": [1783, 12, 340], "verticalFovDegrees": 34, "near": 0.2, "far": 14000}
+    {"id": "home-office", "purpose": "The harbour office at the west end of the station, from the water", "position": [1764, 17, 416], "target": [1783, 12, 340], "verticalFovDegrees": 34, "near": 0.2, "far": 14000},
+    {"id": "home-camp", "purpose": "The field camp and the offices behind it, from above the shore", "position": [1968, 33, 418], "target": [1955, 9, 315], "verticalFovDegrees": 42, "near": 0.2, "far": 14000}
   ],
   "lighting": {
     "assetId": "AF-LIGHT-001",
@@ -123,7 +124,17 @@
       {"id": "outpost", "assetId": "AF-STATION-002", "part": "field_outpost", "x": 1930, "y": "ground", "z": 332, "yawDegrees": 180, "lift": 1.0},
       {"id": "outpost-yard", "assetId": "AF-PROP-001", "part": "ground_hall", "x": 1930, "y": "beside", "beside": "outpost", "z": 331.5, "yawDegrees": 90},
       {"id": "outpost-yard-back", "assetId": "AF-PROP-001", "part": "ground_hall", "x": 1930, "y": "beside", "beside": "outpost", "z": 325.5, "yawDegrees": 270},
-      {"id": "harbour-office", "assetId": "AF-OFFICE-001", "part": "harbour_office_red", "x": 1777.5, "y": "ground", "z": 339.5, "yawDegrees": 150, "fill": "ground_hall"}
+      {"id": "harbour-office", "assetId": "AF-OFFICE-001", "part": "harbour_office_red", "x": 1777.5, "y": "ground", "z": 339.5, "yawDegrees": 150, "fill": "ground_hall"},
+      {"id": "town-red", "assetId": "AF-OFFICE-001", "part": "gabled_office_001", "x": 1827, "y": "ground", "z": 294, "yawDegrees": 180, "fill": "ground_hall"},
+      {"id": "town-blue", "assetId": "AF-OFFICE-001", "part": "gabled_office_002", "x": 1911, "y": "ground", "z": 294, "yawDegrees": 200, "fill": "ground_hall"},
+      {"id": "town-teal", "assetId": "AF-OFFICE-001", "part": "gabled_office_003", "x": 1934, "y": "ground", "z": 273, "yawDegrees": 180, "fill": "ground_hall"},
+      {"id": "town-green", "assetId": "AF-OFFICE-001", "part": "gabled_office_005", "x": 1997, "y": "ground", "z": 308, "yawDegrees": 160, "fill": "ground_hall"},
+      {"id": "camp-1", "assetId": "AF-STATION-002", "part": "camp_hut_001", "x": 1962, "y": "ground", "z": 324, "yawDegrees": 165, "fill": "ground_small"},
+      {"id": "camp-2", "assetId": "AF-STATION-002", "part": "camp_hut_002", "x": 1974, "y": "ground", "z": 327, "yawDegrees": 185, "fill": "ground_small"},
+      {"id": "camp-3", "assetId": "AF-STATION-002", "part": "camp_cabin_001", "x": 1966, "y": "ground", "z": 305, "yawDegrees": 190, "fill": "ground_small"},
+      {"id": "camp-4", "assetId": "AF-STATION-002", "part": "camp_hut_003", "x": 1970, "y": "ground", "z": 348, "yawDegrees": 170, "fill": "ground_small"},
+      {"id": "camp-5", "assetId": "AF-STATION-002", "part": "camp_cabin_003", "x": 1952, "y": "ground", "z": 370, "yawDegrees": 180, "fill": "ground_small"},
+      {"id": "camp-6", "assetId": "AF-STATION-002", "part": "camp_hut_004", "x": 1940, "y": "ground", "z": 359, "yawDegrees": 180, "fill": "ground_small"}
     ]
   }
 }
