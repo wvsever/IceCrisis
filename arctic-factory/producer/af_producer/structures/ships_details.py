@@ -213,20 +213,57 @@ def patch(k, h, side, z0, z1, y0, y1, out, tint, wear=.3, surface=STEEL):
             g = np.stack([a, b]); sheet(k, g, np.broadcast_to(np.array(o, np.float64), g.shape), g[..., [2, 1]], surface, tint, wear + .2)
 
 
+def corrosion_runoff(k, key, length, width, strength):
+    """Gravity-oriented rust wash with a narrow, darker core and diffuse fringe.
+
+    The normalized longitudinal and transverse profiles meet unmarked paint at
+    the sides and downstream tip. Keyed, slowly varying width and centreline
+    keep the wash irregular without sharp zigzags. Width is the full maximum
+    footprint in metres; the returned offsets remain inside that footprint.
+    """
+    if not np.isfinite((length, width, strength)).all() or length <= 0 or width <= 0:
+        raise ValueError("invalid corrosion runoff dimensions")
+    f = np.linspace(0, 1, 9)
+    u = np.array((-1, -.65, -.32, 0, .32, .65, 1))
+    knots = np.linspace(0, 1, 4)
+    drift = np.interp(f, knots, [k.rand((key, "drift", i), -.10, .10) for i in range(4)]) * f
+    breadth = np.interp(f, knots, [k.rand((key, "breadth", i), .78, 1.0) for i in range(4)])
+    half = .44 * breadth * (1 - .58 * f)
+    x = width * (drift[:, None] + half[:, None] * u)
+    taper = (1 - smooth(.06, 1, f)) * (1 - .36 * f)
+    wash = np.outer(taper * np.clip(strength, 0, 1), (0, .18, .38, .48, .38, .18, 0))
+    core = np.outer(taper ** 1.5 * np.clip(strength, 0, 1), (0, 0, .28, .76, .28, 0, 0))
+    return f * length, x, wash, core
+
+
+def runoff_colours(paint, rust, wash, core):
+    """Tint runoff from oxidized, diffuse deposits to a concentrated dark core."""
+    paint, rust = np.asarray(paint, np.float64), np.asarray(rust, np.float64)
+    fringe = np.clip(rust * (1.20, 1.10, .98), 0, 1)
+    dark = rust * (.74, .69, .65)
+    colour = paint * (1 - wash[..., None]) + fringe * wash[..., None]
+    colour = colour * (1 - core[..., None]) + dark * core[..., None]
+    return np.clip(colour, 0, 1), np.clip(wash + core * (1 - wash), 0, 1)
+
+
 def streak(k, h, side, z, y, length, width, strength, base, key="", tint=None):
-    """Rust that has run down the shell from (z, y); its edges take the colour of the paint beside it."""
+    """Rust runoff on curved shell plating, fading before reaching the water."""
     if k.detail:
         return
-    z = float(z); key = (key, side, round(z, 2)); tint = h.rusty if tint is None else tint; length, width = length * h.runs, width * h.runs; f = np.linspace(0, 1, 7); yy = y - f * length; yy = yy[yy > .25]; f = f[:len(yy)]
-    if len(yy) < 3:
+    z = float(z); key = (key, side, round(z, 2)); tint = h.rusty if tint is None else tint
+    # Shorten the actual runoff instead of truncating an opaque stripe at
+    # the waterline. The final row now always fades to unmarked paint.
+    length = min(length * h.runs, y - .251)
+    width = width * h.runs * 1.9
+    if length <= .03 or width <= 0:
         return
-    wander = np.array([k.rand((key, "w", i), -.25, .25) for i in range(len(f))]) * width * f
-    w = width / 2 * (1 - .55 * f) * (1 + .5 * np.array([k.rand((key, "v", i), -1, 1) for i in range(len(f))]))
-    w = w * 1.9; zz = np.stack([z + wander + w * c for c in (-1, -.5, -.12, .16, .55, 1)], 1)      # dark core in a wide faint wash
-    p, n = on_plate(h, side, zz, yy[:, None], h.lift)
-    tone = h.shade(k, h.s_of(zz, yy[:, None]), yy[:, None])[..., None]; paint = np.clip(np.asarray(base) * tone, 0, 1)
-    a = np.outer(strength * (1 - f) ** .8, (0, .42, 1, .85, .36, 0))
-    sheet(k, p, n, np.stack(np.broadcast_arrays(zz * side, -yy[:, None]), -1), STEEL, paint * (1 - a[..., None]) + np.asarray(tint) * a[..., None], .1 + .6 * a)
+    down, offset, wash, core = corrosion_runoff(k, key, length, width, strength)
+    yy, zz = y - down[:, None], z + offset
+    p, n = on_plate(h, side, zz, yy, h.lift)
+    tone = h.shade(k, h.s_of(zz, yy), yy)[..., None]
+    paint = np.clip(np.asarray(base) * tone, 0, 1)
+    colour, amount = runoff_colours(paint, tint, wash, core)
+    sheet(k, p, n, np.stack(np.broadcast_arrays(zz * side, -yy), -1), STEEL, colour, .1 + .6 * amount)
 
 
 def scuppers(k, h, items, base, key="sc", r=.05):
@@ -242,13 +279,15 @@ def scuppers(k, h, items, base, key="sc", r=.05):
 
 
 def stain(k, a, length, width, strength, base, key="", out=(0, 0, 1), tint=RUST):
-    """Rust run on a flat wall, from `a` down, in the frame of on_wall."""
-    if k.detail:
+    """Gravity-driven rust wash on a flat wall, in the frame of on_wall."""
+    if k.detail or length <= .03 or width <= 0:
         return
-    f = np.linspace(0, 1, 5); w = width / 2 * (1 - .5 * f); x = a[0] + np.array([k.rand((key, i), -.2, .2) for i in range(5)]) * width * f
-    p = np.stack([np.stack([x + w * c, a[1] - f * length, np.full(5, a[2] + .004)], -1) for c in (-1, -.3, .3, 1)], 1)
-    s = np.outer(strength * (1 - f) ** 1.2, (0, 1, .9, 0)); paint = np.asarray(base, np.float64)
-    sheet(k, p, np.broadcast_to(np.array(out, np.float64), p.shape), p[..., :2] * (1, -1), STEEL, paint * (1 - s[..., None]) + np.asarray(tint) * s[..., None], .09 + .55 * s)
+    down, offset, wash, core = corrosion_runoff(k, (key, tuple(np.round(a, 3))), length, width, strength)
+    x = a[0] + offset
+    yy = np.broadcast_to(a[1] - down[:, None], x.shape)
+    p = np.stack((x, yy, np.full_like(x, a[2] + .004)), -1)
+    colour, amount = runoff_colours(base, tint, wash, core)
+    sheet(k, p, np.broadcast_to(np.array(out, np.float64), p.shape), p[..., :2] * (1, -1), STEEL, colour, .09 + .55 * amount)
 
 
 def anchor_wash(k, h, z, y, size, base):
