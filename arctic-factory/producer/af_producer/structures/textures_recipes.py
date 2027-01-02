@@ -9,7 +9,7 @@ from ..materials_noise import blur, cellular, fbm, gradient, hash_grid, mix, per
 
 CELLS = {"painted-boards": (1, 28), "timber": (1, 26), "painted-steel": (2, 3), "corrugated": (4, 2), "concrete": (2, 3),
          "roofing": (1, 4), "masonry": (0, 0), "metal": (0, 0), "moulded": (0, 0),
-         "brick": (0, 0), "solar": (0, 0), "foliage": (0, 0), "asphalt": (0, 0)}
+         "brick": (0, 0), "solar": (0, 0), "foliage": (0, 0), "asphalt": (0, 0), "facade-coating": (0, 0)}
 
 
 class Grid:
@@ -373,6 +373,16 @@ def asphalt(g):
     return albedo, height, .86 - .10 * worn * stone + .04 * fine, 1.0, None
 
 
+def facade_coating(g):
+    """Clean factory-applied architectural coating; tint sets the finish colour."""
+    broad = g.fbm(5, 5, 1010, 3, .5)
+    fine = g.fbm(min(240, max(1, g.n // 4)), min(240, max(1, g.n // 4)), 1011, 1)
+    # No geometric seam, rust or chipped paint is baked into the finish.
+    albedo = _fill(g, .91, .91, .91) * (1 + .025 * broad + .018 * fine)[..., None]
+    height = .00008 * fine + .00004 * broad
+    return albedo, height, .49 + .045 * fine + .025 * broad, .1, None
+
+
 RECIPES = {"painted-boards": painted_boards, "timber": timber, "painted-steel": painted_steel, "corrugated": corrugated,
            "concrete": concrete, "roofing": roofing, "masonry": masonry, "metal": metal, "moulded": moulded,
-           "brick": brick, "solar": solar, "foliage": foliage, "asphalt": asphalt}
+           "brick": brick, "solar": solar, "foliage": foliage, "asphalt": asphalt, "facade-coating": facade_coating}
