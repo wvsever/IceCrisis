@@ -15,7 +15,7 @@ Status: industrial definitions and estate composition exist in DEV. Original ind
 
 [#1372](https://github.com/wvsever/IceCrisis/pull/1372), [#1379](https://github.com/wvsever/IceCrisis/pull/1379) and [#1383](https://github.com/wvsever/IceCrisis/pull/1383) establish configurable industrial structures and the DEV industrial estate `AF-LANDSCAPE-009`. Reuse these existing definitions and components.
 
-The five existing fixed estate cameras are exposed through the proposed REF extension: `estate-overview`, `estate-boat`, `estate-lane`, `estate-plant`, `estate-halls`. They cover composition, shore silhouette, pedestrian-height detail, process equipment and hall facades. A scene-only layout PR uses those same five views with daylight through the existing bounded PR review. The REF operation remains single-view per request, with unchanged quotas, backend validation and trust boundaries. No new geometry or camera placement in this increment.
+The five existing fixed estate cameras are exposed through the merged REF extension: `estate-overview`, `estate-boat`, `estate-lane`, `estate-plant`, `estate-halls`. They cover composition, shore silhouette, pedestrian-height detail, process equipment and hall facades. An estate-specific review PR uses those same five views with daylight through the existing bounded PR review. The REF operation remains single-view per request, with unchanged quotas, backend validation and trust boundaries. No new geometry or camera placement in this increment.
 
 For a matched local baseline, from `arctic-factory/scenes`:
 
@@ -25,7 +25,7 @@ source ~/.local/share/arctic-factory/env.sh
 # After a source change, repeat with identical cases/settings and --before /tmp/afr19-estate-base.
 ```
 
-The previous industrial implementer reports original software WebGPU captures in project files; retrieve those exact originals before making photographic claims. The current REF ledger already shows DAILY_REQUEST_LIMIT rejections on 2 January 2027, so no additional REF request is submitted in this increment.
+The earlier implementer reported additional software WebGPU captures in project files. Use the independently retrieved PR #1403 baseline below for this mechanical increment. No additional REF request was necessary.
 
 ## Inspected baseline and first mechanical increment (2027-01-02)
 
@@ -64,4 +64,4 @@ These are prospective comparison references, not claims of rendered visual defec
 
 ## Limitations of this increment
 
-This GitHub-connected session has no local checkout or Blender executable. The estate capture route and new contract tests are proposed; no new original baseline, candidate render, full local build, test execution or visual comparison is claimed by this session. Do not merge on a claim of local verification or change geometry before actual baseline inspection.
+This GitHub-connected session has no local checkout or Blender executable. The original estate baseline was inspected, but the new pump geometry and regression test have not been executed locally. Candidate screenshots and CI results must be inspected before claiming visual improvement. No production acceptance or gameplay change.
