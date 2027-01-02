@@ -99,6 +99,11 @@ export class World {
     roof.much.value = car.roofed; roof.light.value.copy(car.around).divideScalar(Math.max(0.01, this.scene.environmentIntensity)); this.fill.intensity *= 1 - 0.8 * car.roofed; this.near.forEach((l, n) => { const from = car.lamps[n]!; l.position.copy(from.at); l.intensity = from.much; l.color.setRGB(from.colour[0]!, from.colour[1]!, from.colour[2]!); });
   }
 
+  /** Draws the first picture with all that stands beside the road in it, also what is out of sight: a shadow or a material that is new while the car drives holds up the picture. */
+  first(draw: () => void) {
+    const all: Mesh[] = []; this.beside.root.traverse((o) => { if (o instanceof Mesh && o.frustumCulled) { o.frustumCulled = false; all.push(o); } });
+    try { draw(); } finally { for (const o of all) o.frustumCulled = true; }
+  }
   /** The snow is fresh again, and all that fell stands. */
   clear() { this.thick = 0; this.ground.clear(); this.beside.update([], 0, 1, 0); }
   /** What the car hit: snow and splinters fly. Not when it only leans against something, as it then does in every step. */
