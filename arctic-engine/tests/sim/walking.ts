@@ -19,6 +19,11 @@ export const walking = () => describe('walking', () => {
       go(w, f, 220, () => { wet ||= w.mode === 'swim'; if (w.z > 4.7) jumped = true; return jumped ? leap : north; }); expect(wet ? 'swim' : 'ground').toBe(mode); expect(w.z).toBeGreaterThan(5 + gap - 0.6);
     }
   });
+  it('still jumps just after the edge, or when the ice goes, but only once and not much later', () => {
+    const over = (late: number) => { const f = field(square(1, 0, 0, 5)), w = newWalker(0, -3, 0, 1); let off = 0, top = -9; go(w, f, 200, () => { if (w.mode === 'air' && !off) off = 1; else if (off) off++; top = Math.max(top, w.y); return off >= late ? leap : north; }); return top; };
+    expect(over(3)).toBeGreaterThan(TOP + 0.7); expect(over(3)).toBeLessThan(TOP + 1.1); expect(over(14)).toBeLessThan(TOP + 0.01);
+    const f = field(square(1, 0, 0, 5)), w = newWalker(0, 0, 0, 1); go(w, f, 20, () => 0); f.floes = []; walk(w, ADULT, 0, f, 21); expect(w.mode).toBe('air'); walk(w, ADULT, leap, f, 22); expect(w.vy).toBeGreaterThan(0);
+  });
   it('climbs out at an edge, at a corner, and in a channel narrower than a bear', () => {
     for (const [x, z, f] of [[0, -8, field(square(1, 0, 0, 5))], [4.9, -5.6, field(square(1, 0, 0, 5))], [0, -5.4, field(square(1, 0, 0, 5), square(2, 0, -10.8, 5))]] as const) { const w = { ...newWalker(x, z, 0, 0), mode: 'swim' as const, y: -0.42 }; go(w, f, 300, () => encode({ heading: Math.atan2(-w.x * 0.2, -w.z) })); expect([w.mode, w.on]).toEqual(['ground', 1]); }
   });

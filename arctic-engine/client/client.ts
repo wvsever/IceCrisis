@@ -82,6 +82,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   function frame(stamp: number) {
     requestAnimationFrame(frame);
     const real = Math.min(0.25, Math.max(0, (stamp - last) / 1000)), { pilot, room } = session; last = stamp; now += real;
+    input.poll(real);
     if (pilot) { due += real; for (; due >= DT; due -= DT) session.tick(input.keys(follow.yaw)); pilot.settle(real); }
     if (!stage || !graphics || !models || failure) return;
     // Pictures that the graphics card has not begun yet would only come later and later. The game itself goes on without them, and so does the page.
