@@ -77,7 +77,7 @@ const NOD = 1.1;
 /** Snow and ice under the body: newtons a metre, newtons for each metre a second, and how much it holds. */
 const UNDER = { spring: 42000, damper: 3600, grip: 0.4 };
 /** The most that can break. */
-const WORST = { engine: 0.6, bent: 0.035 };
+export const WORST = { engine: 0.6, bent: 0.035 };
 /** Front left, front right, rear left, rear right: to the right, and whether in front. */
 const PLACES = [[-1, true], [1, true], [-1, false], [1, false]] as const;
 
