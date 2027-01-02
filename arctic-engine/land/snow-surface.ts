@@ -32,7 +32,7 @@ function bubbles() {
 }
 
 /** Set by the colour, which is worked out first, and used by all that follows. */
-const ROUGH = property('float', 'groundRough') as unknown as Float, NORMAL = property('vec3', 'groundNormal') as unknown as Vec3, SPARK = property('float', 'groundSpark') as unknown as Float, SNOWY = property('float', 'groundSnowy') as unknown as Float, GLOW = property('vec3', 'groundGlow') as unknown as Vec3, PEAKS = property('float', 'groundPeaks') as unknown as Float;
+const ROUGH = property('float', 'groundRough') as unknown as Float, NORMAL = property('vec3', 'groundNormal') as unknown as Vec3, SPARK = property('float', 'groundSpark') as unknown as Float, SNOWY = property('float', 'groundSnowy') as unknown as Float, GLOW = property('vec3', 'groundGlow') as unknown as Vec3, PEAKS = property('float', 'groundPeaks') as unknown as Float, OPEN = property('float', 'groundOpen') as unknown as Float;
 
 /** Light goes some way through snow before it comes out again, blue the farthest: the edge between light and shade is soft and turns blue. Single crystals flash in the sun. */
 class Lit extends PhysicalLightingModel {
@@ -65,7 +65,7 @@ export const onLay = (p: Vec2, { area, cell }: SnowLand['ground']) => p.sub(vec2
 export const risen = (t: Vec4) => t.y.mul(smoothstep(0.03, 0.22, t.x).oneMinus()).sub(t.x).mul(DEEPEST) as unknown as Float;
 
 /** `shape`: the normal of the ground without its finest relief. `thick`: metres of snow on something hard, below zero where the wind has left none. */
-export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed, crags, driven, thawed, heath = 1e5, coast, cleared }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
+export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed, crags, driven, thawed, heath = 1e5, coast, cleared, afar }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
   const { area: LAND } = ground, FAR_POINT = tracks.farPoint;
   const m = new SnowSurface({ metalness: 0 }); m.name = name;
   const size = vec2(lay.width, lay.height), map = clouds(), wide = vec2(LAND.w, LAND.h), sunny = vec2(SUN.x, SUN.z).div(Math.hypot(SUN.x, SUN.z)), climbs = SUN.y / Math.hypot(SUN.x, SUN.z);
@@ -266,10 +266,15 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed
       const turf = mix(vec3(0.05, 0.034, 0.022), vec3(0.115, 0.085, 0.046), smoothstep(0.35, 0.65, c.z.mul(0.3).add(torn.w.mul(0.15)).add(bits.z.mul(0.3)).add(tone.mul(0.3)))), plain = mix(turf, mix(vec3(0.085, 0.085, 0.083), vec3(0.17, 0.165, 0.155), c.z), stone).mul(f.z.mul(0.9).add(0.5));
       colour.assign(mix(colour, plain, open)); rough.assign(mix(rough, float(0.93), open)); tilt.assign(mix(tilt, slope(l).mul(0.5).add(slope(c).mul(0.6)).add(slope(f).mul(0.3)), open)); spark.mulAssign(open.oneMinus()); snow.mulAssign(open.oneMinus()); glow.mulAssign(open.oneMinus());
     }
+    const turned = normalize(N.sub(vec3(tilt.x, 0, tilt.y))).toVar();
+    if (afar) {
+      const look = afar(N as unknown as Vec3, away as unknown as Float, beyond as unknown as Float), much = look.much.toVar(), near = much.oneMinus();
+      colour.assign(mix(colour, look.colour, much)); rough.assign(mix(rough, float(0.92), much)); turned.assign(normalize(mix(turned, look.normal, much))); spark.mulAssign(near); snow.mulAssign(near); glow.mulAssign(near); OPEN.assign(mix(float(1), look.ao, much));
+    }
     ROUGH.assign(rough); SPARK.assign(spark); SNOWY.assign(snow); GLOW.assign(glow);
-    NORMAL.assign(normalize(cameraViewMatrix.mul(vec4(normalize(N.sub(vec3(tilt.x, 0, tilt.y))), 0)).xyz));
+    NORMAL.assign(normalize(cameraViewMatrix.mul(vec4(turned, 0)).xyz));
     return vec4(colour, 1);
   })();
-  m.roughnessNode = ROUGH; m.normalNode = NORMAL; m.emissiveNode = GLOW;
+  m.roughnessNode = ROUGH; m.normalNode = NORMAL; m.emissiveNode = GLOW; if (afar) m.aoNode = OPEN;
   return m;
 }
