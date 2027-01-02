@@ -1,5 +1,5 @@
 // The isolated scene: verified package in, rendered fixed-camera frames and a receipt out.
-import { Box3, Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
+import { Box3, Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Scene, SpotLight, Vector3 } from 'three/webgpu';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { BackendError, gpuIdle, startRenderer } from './backend.js';
@@ -11,6 +11,7 @@ import { STRUCTURE_MATERIAL } from './structure.js';
 import { createSun, shadowReceiver } from './shadows.js';
 import { createAtmosphere } from './sky.js';
 import { createWater } from './water.js';
+import { planYardLights } from './yard-lights.js';
 
 SunLight.registerNode(SunLightNode);
 
@@ -49,6 +50,7 @@ export async function createRuntime(pkg, options) {
     if (state === 'disposed') return;
     disposing = true; state = 'disposed';
     owned.instanced?.();
+    owned.clearYardLights?.();
     owned.water?.dispose(); owned.atmosphere?.dispose(); owned.sun?.dispose();
     for (const g of owned.geometries) g.dispose();
     for (const m of owned.materials?.values() ?? []) m.dispose();
@@ -59,6 +61,22 @@ export async function createRuntime(pkg, options) {
   try {
     const scene = new Scene();
     const sun = owned.sun = createSun({ mapSize: shadowMapSize });
+    const yardLights = new Group(); scene.add(yardLights);
+    let yardPlan = [];
+    owned.clearYardLights = () => {
+      for (const child of [...yardLights.children]) { yardLights.remove(child); if (child.isLight) child.dispose(); }
+    };
+    const selectYardLights = profile => {
+      owned.clearYardLights();
+      yardPlan = planYardLights(pkg.scene.instances, profile.sky.model, exposureFromEv100(profile.lampExposureEv100));
+      for (const item of yardPlan) {
+        const lamp = new SpotLight(0xffffff, item.intensity, item.range, item.angle, item.penumbra, 2);
+        lamp.name = `photographic-${item.id}`;
+        lamp.color.setRGB(...item.color); lamp.position.fromArray(item.position); lamp.target.position.fromArray(item.target);
+        lamp.castShadow = false; // no extra shadow maps on the software adapter
+        yardLights.add(lamp, lamp.target);
+      }
+    };
 
     const noise = createNoiseTexture(), waves = createWaveTexture();
     owned.textures.push(noise, waves);
@@ -146,6 +164,7 @@ export async function createRuntime(pkg, options) {
         const lamps = owned.materials.get(STRUCTURE_MATERIAL)?.userData.exposure;
         // Only the standalone photographic viewer uses this optional lamp exposure bracket.
         if (lamps) lamps.value = exposureFromEv100(profile.lampExposureEv100);
+        selectYardLights(profile);
         scene.environment = atmosphere.environment(renderer);
         const lods = chooseLods(spec);
         placeLods(lods);
@@ -187,6 +206,7 @@ export async function createRuntime(pkg, options) {
         return {
           state, backend, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, lampExposure: exposureFromEv100(current.profile.lampExposureEv100), sunLux: current.light.sunLux, skyHorizontalLux: current.light.skyHorizontalLux.map(v => Number(v.toPrecision(6))) },
           lod: { method: 'scene descriptor policy per instance; projected error only where there is none', pixelThreshold, summary: summarizeLods(current.lods), instances: current.lods },
+          localFixtures: { method: 'photographic yard spotlights', castShadows: false, lights: yardPlan },
           reflection: { method: 'planar mirror pass', size: [water.reflectionTarget.width, water.reflectionTarget.height] },
           shadows: { method: 'fitted cascades', cascades: 4, mapSize: shadowMapSize,
             subjectDistanceMetres: sun.shadow.subjectDistance, splitDistancesMetres: sun.shadow.splitDistances,

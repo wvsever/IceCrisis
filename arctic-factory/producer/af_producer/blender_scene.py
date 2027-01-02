@@ -242,7 +242,7 @@ def main(argv):
     }
     for camera, profile in cases:
         set_camera(cameras[camera])
-        light = materials.set_light(profiles[profile])
+        light = materials.set_light(profiles[profile], package.scene['instances'])
         path = a.out / f"{camera}--{profile}.png"
         scene.render.filepath = str(path)
         begin = time.perf_counter()

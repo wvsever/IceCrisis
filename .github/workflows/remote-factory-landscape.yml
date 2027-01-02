@@ -44,6 +44,7 @@ on:
       - 'arctic-factory/producer/af_producer/structures/harbour.py'
       - 'arctic-factory/producer/af_producer/structures/props.py'
       - 'arctic-factory/runtime/src/lighting.js'
+      - 'arctic-factory/runtime/src/yard-lights.js'
       - 'arctic-factory/runtime/src/shadows.js'
       - 'arctic-factory/runtime/src/shadow-detail.js'
 permissions:
@@ -161,6 +162,11 @@ jobs:
             if ! git diff --quiet "$BASE_SHA...$HEAD_SHA" -- arctic-factory/runtime/src/lighting.js; then
               CASE+=',office-front:sunrise,office-front:sunset,office-front:blue-hour,office-front:polar-night'
               limit=15
+              echo "CASE=$CASE" >> "$GITHUB_ENV"
+            fi
+            if ! git diff --quiet "$BASE_SHA...$HEAD_SHA" -- arctic-factory/runtime/src/yard-lights.js; then
+              CASE+=',office-overview:polar-night,office-overview:blue-hour'
+              limit=$((limit + 2))
               echo "CASE=$CASE" >> "$GITHUB_ENV"
             fi
           fi

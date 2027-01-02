@@ -573,7 +573,7 @@ def sky_illuminance(scene):
     return float((pixels[:, :, 1] * weight).sum())
 
 
-def set_light(profile):
+def set_light(profile, instances=()):
     """Sun, sky and haze of a lighting profile, already multiplied by the exposure of the picture."""
     light, scene = describe(profile), bpy.context.scene
     sun = (light.sun[0], -light.sun[2], light.sun[1])                                  # towards the sun, in Blender's axes
@@ -615,4 +615,19 @@ def set_light(profile):
     clouded = n.mix(cover, base, shade)
     n.tree.links.new(clouded, emission.node.inputs[0])
     set_air(light, sun)
-    return {"profile": profile["id"], "model": light.model, "sunLux": light.sun_lux, "exposure": light.exposure, "lampExposure": light.lamp_exposure, "skyGain": round(gain.outputs[0].default_value, 6)}
+    from .yard_lights import plan_yard_lights
+    fixtures = plan_yard_lights(instances, light.model, light.lamp_exposure)
+    for item in fixtures:
+        position = Vector((item["position"][0], -item["position"][2], item["position"][1]))
+        target = Vector((item["target"][0], -item["target"][2], item["target"][1]))
+        data = bpy.data.lights.new("photographic-" + item["id"], "SPOT")
+        data.color = item["color"]
+        # Approximate flux of a softened cone in exposed renderer units, not calibrated watts.
+        data.energy = item["intensity"] * 2 * math.pi * (1 - math.cos(item["angle"])) * .75
+        data.spot_size, data.spot_blend = 2 * item["angle"], item["penumbra"]
+        data.shadow_soft_size = .08
+        obj = bpy.data.objects.new(data.name, data)
+        obj.location = position
+        obj.rotation_euler = (target - position).to_track_quat("-Z", "Y").to_euler()
+        scene.collection.objects.link(obj)
+    return {"profile": profile["id"], "model": light.model, "sunLux": light.sun_lux, "exposure": light.exposure, "lampExposure": light.lamp_exposure, "skyGain": round(gain.outputs[0].default_value, 6), "localFixtures": fixtures}
