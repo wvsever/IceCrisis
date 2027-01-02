@@ -3,6 +3,7 @@ import numpy as np
 from .families import COLOUR, PALETTE, family
 from .harbour import BLACK, GALV, _lod, _loft, _truss
 from .houses_snow import cut, noise, pillow, smooth
+from .interior_proxy import window_proxy
 from .shapes import drift
 
 BASE = ("settlement", "exploration", "survival")
@@ -26,7 +27,8 @@ def module(k, length=8.0, legs=1.6, colour="red", windows=3, lit=True):
             for i in range(windows):
                 z = (i + .5) * (L - 1.2) / max(windows, 1) - (L - 1.2) / 2
                 with k.at((s * (w + .012), c + .25, z), yaw=90 * s):
-                    k.box((0, 0, 0), (1.0, .82, .06), "moulded", (.16, .17, .18), .3); k.panel((-.42, -.33, .034), (.42, -.33, .034), (-.42, .33, .034), "glass", (.95, .70, .40) if lit else (.07, .10, .13), .75 if lit else 0)
+                    k.box((0, 0, 0), (1.0, .82, .06), "moulded", (.16, .17, .18), .3)
+                    window_proxy(k, -.42, -.33, .42, .33, .034, lit=lit, key=("station", s, i))
                     if d == 0:                                    # a frame that stands out round the pane, a hood over it, and what has settled on its sill
                         for a, b, u, v in ((0, .37, 1.0, .08), (0, -.37, 1.0, .08), (-.46, 0, .08, .66), (.46, 0, .08, .66)):
                             k.box((a, b, .05), (u, v, .07), "moulded", (.20, .21, .22), .3, skip="-z")
