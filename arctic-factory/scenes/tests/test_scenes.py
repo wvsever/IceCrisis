@@ -399,6 +399,37 @@ class Layout(unittest.TestCase):
             check_layout(layout)
 
 
+class Collections(unittest.TestCase):
+    """Sites of a layout that the members of a collection of YAML definitions fill."""
+    def layout(self, **changes):
+        layout = copy.deepcopy(canonical.read_json(c.ROOT / "scenes" / "AF-LANDSCAPE-002.layout.json"))
+        layout["structures"]["collections"] = [{"id": "row", "collection": "station-row", "seed": 1, "y": "ground", "fill": "ground_house",
+                                                "sites": [{"x": 10 * i, "z": 5, "yawDegrees": 90} for i in range(30)], **changes}]
+        return layout
+
+    def read(self, layout):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "x.layout.json"
+            path.write_text(json.dumps(layout), encoding="utf-8")
+            return read_layout(path)
+
+    def test_members_are_dealt_out(self):
+        structures = self.read(self.layout())["structures"]
+        made = structures["placements"][-30:]
+        self.assertNotIn("collections", structures)
+        self.assertEqual(made[1] | {"part": ""}, {"id": "row-02", "assetId": "AF-STATION-002", "part": "", "x": 10, "z": 5, "yawDegrees": 90, "y": "ground", "fill": "ground_house"})
+        names = [item["part"] for item in made]
+        self.assertEqual(len(set(names[:11])), 11)                  # every member once before any comes back
+        self.assertTrue(all(a != b for a, b in zip(names, names[1:])))
+        self.assertEqual(made, self.read(self.layout())["structures"]["placements"][-30:])
+        self.assertNotEqual(names, [item["part"] for item in self.read(self.layout(seed=2))["structures"]["placements"][-30:]])
+
+    def test_refusals(self):
+        for pattern, changes in (("there is no collection 'castle'", {"collection": "castle"}), ("unknown field 'part'", {"part": "x"}), ("missing required", {"sites": [{"x": 1}]})):
+            with self.subTest(pattern), self.assertRaisesRegex(ContractError, pattern):
+                self.read(self.layout(**changes))
+
+
 class Structures(unittest.TestCase):
     """Objects on the review islet: two land parts and one that shares a level, with rock fill under one of them."""
     items = {"AF-ROCK-001": "boulder_large_a", "AF-ICEFORM-001": "ice_arch", "AF-PLANT-001": "birch_a", "AF-PROP-002": "crate_planks",

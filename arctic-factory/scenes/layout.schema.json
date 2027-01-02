@@ -82,6 +82,27 @@
         },
         "lodPolicy": {"$ref": "#/$defs/slug"},
         "maxGroundRangeMetres": {"description": "Refuse a part on ground that rises more than this under it; its foundation would show a gap.", "type": "number", "exclusiveMinimum": 0},
+        "collections": {
+          "description": "Sites filled with the members of a collection in definitions/. They become placements ID-01, ID-02 and so on.",
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "collection", "seed", "y", "sites"],
+            "properties": {
+              "id": {"$ref": "#/$defs/slug"},
+              "collection": {"description": "ID of a collection, or of a definition with variants.", "$ref": "#/$defs/slug"},
+              "seed": {"description": "Another seed deals the members out in another order.", "type": "integer", "minimum": 0},
+              "y": {"anyOf": [{"type": "number"}, {"enum": ["ground"]}]},
+              "lift": {"type": "number"}, "lodPolicy": {"$ref": "#/$defs/slug"}, "fill": {"$ref": "#/$defs/slug"},
+              "sites": {
+                "type": "array", "minItems": 1, "maxItems": 500,
+                "items": {
+                  "type": "object", "additionalProperties": false, "required": ["x", "z", "yawDegrees"],
+                  "properties": {"x": {"type": "number"}, "z": {"type": "number"}, "yawDegrees": {"type": "number", "minimum": 0, "exclusiveMaximum": 360}}
+                }
+              }
+            }
+          }
+        },
         "placements": {
           "type": "array", "minItems": 1,
           "items": {

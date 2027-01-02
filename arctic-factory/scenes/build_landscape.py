@@ -242,7 +242,9 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
 
     surfaces, extra, workers = out / "surfaces", [], ["--workers", str(min(jobs, 4))]
     tasks = [lambda: library("materials", "materials", materials)]
-    plan = json.loads(layout.read_text(encoding="utf-8")); structures, tiles = plan.get("structures"), {item["assetId"] for item in plan["tileSets"]}
+    sys.path[:0] = [str(ROOT / "contracts"), str(ROOT / "scenes")]
+    from af_scenes.layout import read_layout
+    plan = read_layout(layout); structures, tiles = plan.get("structures"), {item["assetId"] for item in plan["tileSets"]}
     if FJORD in tiles:
         tasks.insert(0, lambda: stage("producer", [python, "-m", "af_producer", "build", "--profile", profile, "--out", str(built), *workers],
                                       ROOT / "producer", timings=built / "timings.json"))
