@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-228bd1fd-e8a9-4906-8d37-3f9f829623b7",
+  "sessionId": "afr01-glazing-iteration3-review",
+  "operation": "landscape.capture",
+  "baseCommit": "3ab6135ce71083660de36b3898d5d70cd651caea",
+  "createdAt": "2027-01-02T11:44:40Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-006",
+    "camera": "office-front",
+    "lighting": "clear-daylight",
+    "backend": "webgpu"
+  }
+}
