@@ -57,3 +57,11 @@ test('shared scene capture is explicit and opt-in', () => {
   assert.equal(parseArguments(args)['reuse-scene'], undefined);
   assert.equal(parseArguments([...args, '--reuse-scene'])['reuse-scene'], true);
 });
+
+test('volume cloud capture requires explicit WebGPU selection', () => {
+  const args = ['--package', 'pkg', '--out', 'out'];
+  assert.equal(parseArguments(args)['cloud-model'], undefined);
+  assert.equal(parseArguments([...args, '--cloud-model', 'volume'])['cloud-model'], 'volume');
+  assert.throws(() => parseArguments([...args, '--cloud-model', 'unknown']), /Unknown cloud model/);
+  assert.throws(() => parseArguments([...args, '--backend', 'webgl2', '--cloud-model', 'volume']), /Volume clouds require WebGPU/);
+});

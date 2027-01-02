@@ -1,12 +1,12 @@
 # Mission catalogue and authoring
 
-All entries are proposed, not implemented. First qualify The Lost Cub; do not build six competing mission engines.
+The Lost Cub and Whiteout can be played; the host chooses in the lobby. The others are proposed. All use one set of rules: a mission is data, and has the same width and length as The Lost Cub, because the sea around it is drawn once.
 
 | Mission | Objective | Distinct mechanic | Stage |
 |---|---|---|---|
 | The Lost Cub | Find one stranded cub and guide it to safe ground | Search cues, escort, safe exit | MVP |
 | Breaking Ice | Evacuate a bear group from fragmenting pack ice | Progressive route loss, multiple targets | Later |
-| Whiteout | Locate missing bears and reach shelter | Visibility, shared navigation cues | Later |
+| Whiteout | Find the cub in a storm and lead it home by the shelters | Listening, little to see, cold | Playable |
 | Frozen Passage | Guide teammates and targets through a narrow ice route | Coordinated climbing and traversal | Later |
 | The Long Swim | Escort exhausted bears across open water to safe land | Rest stops, exposure management | Later |
 | Arctic Exodus | Evacuate an entire bear group | Multi-stage rescue and escalating weather | Later |

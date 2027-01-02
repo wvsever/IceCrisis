@@ -20,6 +20,7 @@ export interface Mode { /** Most players, bots included, and least. */ max: numb
    * Ids of courses to choose from; the host chooses. A browser says which it has loaded: whoever has the chosen one is ready, and
    * a game starts with those. The results are shown in the lobby, so the next game starts from there.
    */ readonly courses?: readonly string[];
+  /** Ids of what the host can choose to play, when nobody has to load anything for it: everyone still says when they are ready. The choice comes to `start` as the course. */ readonly choices?: readonly string[];
   /** This many marks are given out for as long as someone stays. Otherwise a mark is the place in the game. */ marks?: number;
   /** Draws lots for the places. */ shuffle?: boolean;
   /** Most people who only watch. */ watchers?: number;
@@ -48,7 +49,7 @@ export class Room {
   private readonly mode: Mode; private readonly members: Member[] = []; private slots: number[] = []; private bots: number; private next = 1; private sent = 0; private left = new Set<number>(); private crewed: Player[] = []; private result: unknown = null; private readonly grace: number; private readonly idle: number;
   course: string;
   /** `grace`: how long, in milliseconds, a bear waits for someone who lost the connection. */
-  constructor(code: string, mode: Mode, grace = mode.wait?.grace ?? GRACE) { this.code = code; this.mode = mode; this.grace = grace; this.bots = mode.usual; this.idle = mode.keys?.idle ?? IDLE; this.course = mode.courses?.[0] ?? ''; }
+  constructor(code: string, mode: Mode, grace = mode.wait?.grace ?? GRACE) { this.code = code; this.mode = mode; this.grace = grace; this.bots = mode.usual; this.idle = mode.keys?.idle ?? IDLE; this.course = (mode.courses ?? mode.choices)?.[0] ?? ''; }
 
   /** Lets someone in, or back in. Null when there is no place. */
   join(line: Line, name: unknown, token: unknown, local = false): number | null {
@@ -88,7 +89,7 @@ export class Room {
       // Someone who sends faster than time passes gains nothing: only the newest keys count.
       if (m.queue.length > MAX_QUEUE) this.skip(m, m.queue.length - KEEP);
     } else if (message.t === 'loaded') { if (this.mode.courses?.includes(message.course) && !m.loaded.has(message.course)) { m.loaded.add(message.course); this.tell(); } }
-    else if (message.t === 'course') { if (idle && host && message.course !== this.course && this.mode.courses?.includes(message.course)) { this.course = message.course; this.tell(); } }
+    else if (message.t === 'course') { if (idle && host && message.course !== this.course && (this.mode.courses ?? this.mode.choices)?.includes(message.course)) { this.course = message.course; this.tell(); } }
     else if (message.t === 'ready' && idle && typeof message.on === 'boolean') { m.ready = message.on; this.tell(); }
     else if (message.t === 'bots' && idle && host && Number.isInteger(message.count) && message.count >= 0 && message.count < this.mode.max) { this.bots = message.count; this.tell(); }
     else if (message.t === 'remove' && idle && host && message.id !== id) this.remove(message.id);
@@ -153,7 +154,7 @@ export class Room {
   }
   private tell() {
     const players = this.players(this.mode.courses ? this.phase === 'active' : this.phase !== 'lobby');
-    for (const m of this.members) this.say(m, { t: 'room', era: m.era, phase: this.phase, host: this.host()?.id ?? 0, bots: this.bots, ...(this.mode.courses && { course: this.course }), players, slots: this.slots, result: this.result });
+    for (const m of this.members) this.say(m, { t: 'room', era: m.era, phase: this.phase, host: this.host()?.id ?? 0, bots: this.bots, ...((this.mode.courses ?? this.mode.choices) && { course: this.course }), players, slots: this.slots, result: this.result });
   }
   private show(m: Member, optional: boolean) {
     const match = this.match!; this.say(m, { t: 'state', tick: match.tick, ack: m.ack, rev: match.rev, keys: [...match.used], minded: match.minded?.(this.slots.indexOf(m.id)) ?? false, w: match.state() }, optional);

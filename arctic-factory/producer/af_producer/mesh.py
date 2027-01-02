@@ -42,8 +42,14 @@ def vertex_normals(p, tri, count=None):
     """Area-weighted normals accumulated in a fixed order (deterministic)."""
     count = len(p) if count is None else count
     q = p.astype(np.float64)
-    a, b, c = q[tri[:, 0]], q[tri[:, 1]], q[tri[:, 2]]
-    fn = np.cross(b - a, c - a)
+    # Bound temporary vertex gathers and cross products, but keep the
+    # full ordered face array for the original deterministic accumulation.
+    fn = np.empty((len(tri), 3), np.float64)
+    for start in range(0, len(tri), 65536):
+        end = min(start + 65536, len(tri))
+        t = tri[start:end]
+        a = q[t[:, 0]]
+        fn[start:end] = np.cross(q[t[:, 1]] - a, q[t[:, 2]] - a)
     out = np.zeros((count, 3))
     for k in range(3):
         for j in range(3):
