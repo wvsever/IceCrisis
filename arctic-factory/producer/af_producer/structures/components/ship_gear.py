@@ -88,9 +88,9 @@ def coil(k, c, m):
 
 @gear("trawl-door", size=Point((1.9, 1.7), 2), paint=Colour((.42, .24, .16)))
 def trawl_door(k, c, m):
-    """Steel door that spreads the net, hung flat against the side; it faces +X."""
+    """Steel door that spreads the net, hung flat against the side."""
     w, h = c.size
-    with k.at(yaw=90):
+    with k.at(yaw=-90 if c.port else 90):
         k.box((0, 0, 0), (w, h, .12), STEEL, c.paint, .65)
         if k.detail == 0:
             for x in (-.316, 0, .316):
@@ -117,16 +117,17 @@ def life_raft(k, c, m):
 
 @gear("life-ring", coarsest=0)
 def life_ring(k, c, m):
-    """On a wall, facing starboard."""
-    s.ring_buoy(k, (0, 0, 0), 90)
+    """On a wall, facing outwards."""
+    s.ring_buoy(k, (0, 0, 0), -90 if c.port else 90)
 
 
 @gear("lifeboat", length=Number(3, 15, 6), open=Flag(False), davits=Number(0, 6, 0), inboard=Number(.5, 4, 1.3), drop=Number(0, 4, 1.1), colour=Colour(ORANGE))
 def lifeboat(k, c, m):
     """Hangs `drop` metres above its deck in two davits of height `davits`, which stand `inboard` of it. No davits at 0."""
+    f = -1 if c.port else 1
     s.lifeboat(k, (0, c.drop, 0), 0, c.length, c.colour, not c.open)
     for z in (-c.length * .32, c.length * .32) if c.davits else ():
-        s.davit(k, (-c.inboard, 0, z), 90, c.inboard + .05, c.davits, WHITE, .24)
+        s.davit(k, (-f * c.inboard, 0, z), 90 * f, c.inboard + .05, c.davits, WHITE, .24)
         s.wire(k, (0, c.davits - .1, z), (0, c.drop + .8, z), .02)
 
 
@@ -250,13 +251,13 @@ def fish_boxes(k, c, m):
         s.fish_box(k, (0, .265 * i, 0), c.twist * i, c.colour, c.iced and i == c.count - 1)
 
 
-@gear("hatch", size=Point((1.5, .52, 1.6)), paint=Material("gear"), cover=Colour((.55, .57, .52)))
+@gear("hatch", size=Point((1.5, .52, 1.6)), paint=Material("gear"), cover=Colour((.55, .57, .52)), battens=Whole(0, 8, 3))
 def hatch(k, c, m):
     """Coaming with a tarpaulin over it, held down by battens."""
     w, h, l = c.size; k.box((0, h / 2 - .06, 0), (w, h, l), *c.paint, skip="-y")
     s.slab(k, s.outline(w / 2 + .05, -l / 2 - .06, l / 2 + .06), h, .08, 0, c.cover, np.multiply(c.cover, .78), RUBBER)
     if k.detail == 0:
-        for x in (-.3, 0, .3):
+        for x in np.linspace(-.3, .3, c.battens):
             k.box((x * w, h + .025, 0), (.07, .05, l + .06), WOOD, (.6, .52, .42), .5, skip="-y")
 
 

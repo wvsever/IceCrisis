@@ -37,14 +37,14 @@ TYPES = [
                    rise=Number(0, 3, 0), riseTo=Number(0, 1, .4, "share of the length over which it comes down"), sink=Number(0, 3, .35)),
     component_type("bulkhead", line=Choice(*LINES, default="foredeck"), paint=Material("trim"), openings=List(OPENING, 0, 20, ()), above=Number(0, 1, .12), inset=Number(0, 1, .06), chance=Text(None)),
     component_type("house", outline=outlined(), height=Number(.3, 12), flare=Number(0, 1, 0), paint=Material("house"), frames=Material(None), openings=List(OPENING, 0, 40, ()),
-                   lit=Number(0, 1, .12, "share of lit windows"), bridge=Flag(False), ice=Group(**{camel(w): Number(0, 1, 0) for w in WALLS}), corners=Material(None), chance=Text(None)),
+                   lit=Number(0, 1, .12, "share of lit windows"), bridge=Flag(False), ice=Group(**{camel(w): Number(-1, 1, 0, "how high spray froze to the wall; -1 for the ledges of the windows only") for w in WALLS}), corners=Material(None), chance=Text(None)),
     component_type("deck-plate", outline=outlined(optional=True), margin=Number(-.5, 3, .5), paint=Material("deck"), edge=Material("house"), thickness=Number(.03, .6, .16), under=Flag(True),
                    rails=Whole(0, 4, 0), openSides=List(Choice(*WALLS), 0, 5, ()), brackets=Number(0, 6, 0), icicles=Number(0, 2, 0), iceCover=Number(0, 1, .7), frost=Number(0, .2, 0),
                    frostAft=Point((1.5, 1.5), 2)),
     component_type("stern-ramp", half=Number(.5, 5), start=Number(1, 300), sill=Number(-.5, 3, .45), bend=Number(1, 3, 1.45), paint=Material("fender"), walls=Material("trim")),
     component_type("stairs", to=Point(), toHost=Text(None), width=Number(.4, 2, .7), both=Flag(False)),
     component_type("windlass", line=Choice(*LINES, default="foredeck"), spread=Number(.2, 4, 1), hawse=Number(0, 50)),
-    component_type("bow-anchor", size=Number(.1, 3, 1), wash=Flag(True)),
+    component_type("bow-anchor", size=Number(.1, 3, 1), wash=Flag(True), plate=Flag(True), side=Choice("both", "starboard", default="both")),
     component_type("fairleads", line=Choice(*LINES, default="deck"), at=List(Number(0, 300), 1, 12)),
     component_type("scuttles", at=List(Number(0, 300), 1, 40), radius=Number(.05, .5, .17)),
     component_type("drains", line=Choice(*LINES, default="sea"), at=List(Number(0, 300), 1, 40), radius=Number(.02, .3, .05), large=Flag(False)),
@@ -133,7 +133,7 @@ class Ship:
     def lengths(self, c):
         p = np.array(self.plan(c)); return np.linalg.norm(np.roll(p, -1, 0) - p, axis=1)
 
-    def bulkhead_half(self, c): return self.hull.at(self.z(c.position[2]), self.height("deck", c.position[2]) + 1.3) - c.inset
+    def bulkhead_half(self, c): return self.hull.at(self.z(c.position[2]), self.height("deck", c.position[2]) + 1.75) - c.inset
 
     # ---- drawing -------------------------------------------------------------------------------------------------------
     def shell(self):
@@ -218,9 +218,9 @@ class Ship:
             for a in range(0, n - 1, 3) if k.detail == 0 else ():
                 b = min(a + 3, n - 1); k.beam((f * (half + .06), up[a] - .03, z[a]), (f * (half + .06), up[b] - .03, z[b]), .13, .16, STEEL, frame, .5, caps=False)
             if out:
-                line = np.interp(np.linspace(0, n - 1, 4), np.arange(n), z); y = np.interp(line, z, up) + c.railHeight - .09; s.bar(k, [(f * out, v, w) for v, w in zip(y, line)], .17, *self.m.gear, 12)
-                for q in np.linspace(0, n - 1, pick(k, 14, 7, 0)):
-                    v, w = np.interp(q, np.arange(n), up), np.interp(q, np.arange(n), z); k.box((f * out, v + c.railHeight / 2 - .09, w), (.26, c.railHeight, .3), *self.m.gear, skip="-y+y")
+                line = np.linspace(z[0], z[-1] - 2.2, 4); y = np.interp(line, z, up) + c.railHeight - .09; s.bar(k, [(f * out, v, w) for v, w in zip(y, line)], .17, *self.m.gear, 12)
+                for w in np.linspace(line[0], line[-1], pick(k, 14, 7, 0)):
+                    v = np.interp(w, z, up); k.box((f * out, v + c.railHeight / 2 - .09, w), (.26, c.railHeight, .3), *self.m.gear, skip="-y+y")
         for a in np.arange(c.position[2] + 5.4, c.end, c.bars) if k.detail == 0 else ():
             k.box((0, self.height("deck", a) + .06, self.z(a)), (half * 2, .1, .22), STEEL, frame, .5, skip="-y")
 
@@ -234,7 +234,7 @@ class Ship:
         elif c.type == "bow-anchor":
             if c.wash:
                 anchor_wash(k, h, z, y, c.size, hull)
-            s.bow_anchor(k, h, z, y, c.size)
+            s.bow_anchor(k, h, z, y, c.size, c.plate, c.side == "both")
         elif c.type == "fairleads":
             s.fairleads(k, h, [self.z(a) for a in c.at], self.lines[c.line])
         elif c.type == "scuttles":

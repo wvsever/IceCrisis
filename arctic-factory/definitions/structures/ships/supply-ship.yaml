@@ -49,7 +49,8 @@ components:
   - {id: cargo-deck, type: deck, start: 21.8, camber: 0, paint: ship-rust-red}
   - {id: deck-strake, type: strake, offset: -0.12, radius: 0.17, start: 12}
   - {id: side-strake, type: strake, follow: 0, offset: 1.45, radius: 0.14, start: 20, end: 69.5}
-  - {id: side-bar, type: bar, host: deck, both: true, position: [7.98, -0.2, 29], to: [0, -1.05, 1.2], radius: 0.12, paint: fender, detail: 0, repeat: {count: 9, step: [0, 0, 4.2]}}
+  - {id: side-bars-starboard, type: side-fenders, kind: bar, side: starboard, at: [29, 33.2, 37.4, 41.6, 45.8, 50, 54.2, 58.4, 62.6]}
+  - {id: side-bars-port, type: side-fenders, kind: bar, side: port, at: [29, 33.2, 37.4, 41.6, 45.8, 50, 54.2, 58.4, 62.6]}
   - {id: new-plate, type: plate, position: [0, 1.72, 41], size: [3.6, 0.68], out: 0.014, shade: 1.25, paint: {finish: hull, wear: 0.4}}
   - {id: dark-plate, type: plate, position: [0, 2.5, 14.5], size: [3.1, 1], out: 0.014, shade: 0.85, paint: {finish: hull, wear: 0.28}}
   - {id: fore-drains, type: drains, line: foredeck, position: [0, -0.15, 0], radius: 0.07, at: [9.4, 13.6, 17.3, 20.4]}
@@ -57,7 +58,7 @@ components:
   - {id: discharges, type: drains, large: true, position: [0, 1.88, 0], at: [17, 17.7, 31, 52]}
   - {id: scuttles, type: scuttles, position: [0, 5.7, 0], at: [16.6, 18, 19.4, 20.8], radius: 0.2}
   # stern
-  - {id: stern-strake, type: bar, position: [-7.33, 1.45, 69.67], to: [14.66, 0, 0], radius: 0.14, paint: fender}
+  - {id: stern-strake, type: bar, position: [-6.8, 1.45, 69.72], to: [13.6, 0, 0], radius: 0.14, paint: fender}
   - {id: stern-pads, type: beam, both: true, position: [6.8, 0.5, 69.53], to: [0, 2.1, 0.27], width: 0.32, height: 0.2, paint: fender, upright: true, detail: 1}
   - {id: stern-pads-inner, type: beam, both: true, position: [4.9, 0.5, 69.53], to: [0, 2.1, 0.27], width: 0.32, height: 0.2, paint: fender, upright: true, detail: 1}
   - {id: stern-roller, type: bar, position: [-3.6, 2.45, 69.55], to: [7.2, 0, 0], radius: 0.72, sides: 24, paint: {surface: painted-steel, tint: [0.42, 0.4, 0.38], wear: 0.5}}
@@ -163,7 +164,7 @@ components:
   - {id: house-vents, type: ventilator, host: officers-deck, both: true, position: [5.7, 0, 13.2], height: 0.95}
   - {id: house-lockers, type: locker, host: officers-deck, both: true, position: [5.7, 0, 14.5]}
   - {id: break-rail, type: rail, host: foredeck, position: [0, 0.1, 21.72], line: [[-7.4, 0, 0], [7.4, 0, 0]]}
-  - {id: rescue-boat, type: lifeboat, host: boat-deck, position: [-7.35, -0.02, 17.4], rotation: {yaw: 180}, length: 5.4, open: true, davits: 3.7}
+  - {id: rescue-boat, type: lifeboat, host: boat-deck, position: [-7.35, -0.02, 17.4], length: 5.4, open: true, davits: 3.7}
   - {id: lifeboat, type: lifeboat, host: boat-deck, position: [7.35, -0.02, 17.4], length: 6.2, davits: 3.7}
   # foredeck
   - {id: fore-leads, type: fairleads, line: foredeck, at: [3.2, 7.2]}

@@ -42,6 +42,17 @@ def exhaust(k, c, m):
         k.lathe([(r * 1.1, 0), (r * 1.27, .01), (r * 1.27, .06), (r * 1.1, .07)], STEEL, DARK, .5, 12, (0, h * .62, .05))
 
 
+@gear("roof-mast", height=Number(.8, 6, 2.1), yard=Number(.2, 2, .6), paint=Material("house"))
+def roof_mast(k, c, m):
+    """Short mast with a closed radar on its bracket, two aerials on the yard and the masthead light."""
+    h, w, tint = c.height, c.yard, c.paint.tint; y = h - .65; s.bar(k, [(0, 0, 0), (0, h, 0)], .045, STEEL, tint, .25); s.bar(k, [(-w, y, 0), (w, y, 0)], .025, STEEL, tint, .25, 6)
+    k.box((0, y - .73, -.22), (.5, .05, .5), STEEL, tint, .2)
+    k.lathe([(.27, 0), (.31, .06), (.31, .15), (.24, .23), (.12, .255), (0, .26)], RUBBER, tint, .1, pick(k, 26, 8, 5), (0, y - .7, -.26), crease=60)
+    for x in (.05 - w, w - .05):
+        s.whip(k, (x, y, 0), 1.7, x * .15)
+    nav_light(k, (0, h, 0), "mast", size=.8); s.mast_light(k, (.25, y + .02, 0))
+
+
 @gear("stem-post", coarsest=1, size=Point((.17, .7, .17)), paint=Material("gear"))
 def post(k, c, m):
     """Mooring post of timber."""
@@ -84,7 +95,7 @@ def gaff(k, c, m):
 
 
 # ---- what follows the plating -----------------------------------------------------------------------------------------------
-@gear("side-fenders", hull=True, coarsest=1, kind=Choice("buoy", "tyre", default="buoy"), side=Choice("port", "starboard"), at=List(Number(0, 200), 1, 30), colours=List(Colour(), 1, 4, ((.80, .36, .12), (.78, .78, .74))))
+@gear("side-fenders", hull=True, coarsest=1, kind=Choice("buoy", "tyre", "bar", default="buoy"), side=Choice("port", "starboard"), at=List(Number(0, 200), 1, 30), colours=List(Colour(), 1, 4, ((.80, .36, .12), (.78, .78, .74))))
 def side_fenders(ship, c, port):
     k, h = ship.k, ship.hull; f = -1 if c.side == "port" else 1
     if k.detail == 2:
@@ -93,6 +104,11 @@ def side_fenders(ship, c, port):
         z = ship.z(aft); t = h.level(z, h.top)
         if c.kind == "buoy":
             x = h.at(z, t - .5) + .15; s.fender(k, (f * x, t - .28, z), tint=c.colours[i % len(c.colours)]); s.wire(k, (f * (x - .1), t + .05, z), (f * x, t - .3, z), .012); continue
+        if c.kind == "bar":                                             # of steel, slanting over the strakes
+            x = f * (h.at(z, 2) + .06)
+            if k.detail == 0:
+                k.pipe([(x, h.level(z) - .2, z), (x, 1.5, z + 1.2)], .12, *ship.m.fender, 8)
+            continue
         p, n = on_plate(h, f, z, t - .52, .09); prof = [(.2 + .085 * np.cos(e), .075 * np.sin(e)) for e in np.linspace(-2.6, 2.6, pick(k, 9, 4))]
         k.lathe(prof, RUBBER, (.075, .075, .08), .5, pick(k, 18, 7), p, n, 60)
         for d in (-.12, .12):

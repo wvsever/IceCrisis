@@ -688,214 +688,6 @@ def mast_light(k, p, tint=DARK):
 
 
 # ---- vessels ---------------------------------------------------------------------------------------------------------
-def fishing_boat(k):
-    """Twelve-metre decked coastal boat: wheelhouse aft, hold and derrick amidships, hauler to starboard, net drum on the stern."""
-    L = 12.4; Z = lambda m: m - L / 2; blue, rail = (.17, .33, .40), (.47, .20, .11)
-    h = Hull(L, 4.3, stem=[(-1.45, 1.5), (-1.2, 1.12), (-.4, .82), (1.0, .42), (2.3, 0)],
-            stern=[(-1.45, 11.0), (-.6, 11.35), (.0, 11.75), (.9, 12.2), (1.7, 12.4)],
-             keel=[(0, -1.25), (6, -1.4), (12.4, -1.5)], deck=[(0, 1.62), (2, 1.28), (5, .86), (8, .74), (10.5, .86), (12.4, 1.06)],
-             top=[(0, 2.45), (2, 2.05), (5, 1.58), (8, 1.42), (10.5, 1.5), (12.4, 1.68)], bow=(.5, 2.2, 1.65), entry=(.55, 1.9, 1.25),
-             cruiser=(.3, 2.3, 2.0),
-             waterline=.93, flare=1.5, bilge=(1.9, 1.7), forefoot=1.1, thickness=.07, bands=(.12, .26))
-    dark = (.42, .19, .11); ports = [(Z(a), Z(a + .5)) for a in (4.4, 6.2, 8.0, 9.6)]
-    spots = [(Z(a + .25), h.level(Z(a)) + .08, .4, .22, .35) for a in (4.4, 6.2, 8.0, 9.6)] + [(Z(1.15), 1.75, .5, .2, .5)]
-    h.draw(k, (ANTIFOUL, WHITE, blue, CREAM), 64, (6, 6, 3), "painted-boards", .17, ports, spots)
-    h.bulwark(k, CREAM, surface="painted-boards", wear=.3, cap=rail, cap_size=(.05, .06), stays=.62, depth=.14)
-    h.deck_plate(k, (.62, .55, .46), WOOD, .45, camber=.05, across=.5)
-    h.strake(k, h.deck, .055, rail, WOOD, .62); h.strake(k, lambda s: h.deck(s) + .005, .02, GALV, ALU, .7, z0=Z(.3), z1=Z(11.8), sink=2.6); h.strake(k, lambda s: h.deck(s) * .5 + .18, .035, CREAM, "painted-boards", .3, z0=Z(1.2), z1=Z(11.4))
-    y = lambda m: h.level(Z(m))
-    # keel, rudder
-    k.box((0, -1.3, Z(6.2)), (.16, .4, 8.6), WOOD, ANTIFOUL, .3)
-    propeller(k, (0, -1.02, Z(11.36)), .36, 3); rudder(k, (0, -.4, Z(11.68)), 1.05, .55, ANTIFOUL)
-    # registration, a steel plate where the line comes in, tyres on ropes
-    hull_text(k, h, "QN 47", .25, Z(2.45), 1.37, (.10, .13, .15), .4)
-    def stern_place(u, v):
-        s = np.linspace(.8, 1, 200); q = [(1.24 + b, np.interp(abs(a), h.breadth(s, 1.24 + b)[::-1], s[::-1])) for a, b in zip(u.ravel(), v.ravel())]
-        p = np.array([h.point(s_, y_) + h.normal(s_, y_) * .012 for y_, s_ in q]); p[:, 0] *= np.sign(u.ravel()); return p.reshape(u.shape + (3,))
-    if k.detail < 2:
-        lettering(k, "QN 47", .24, stern_place, (.10, .13, .15), .4)
-    mid_ = y(6.1); chafe(k, h, 1, Z(5.0), Z(7.3), .32, mid_ - .06, blue, .55, "haul"); chafe(k, h, 1, Z(5.0), Z(7.3), mid_ + .06, h.level(Z(6.1), h.top) - .04, CREAM, .6, "haul2")
-    for side in (-1, 1):
-        for m in (5.35, 7.75, 9.35) if side < 0 else (4.9, 7.55, 9.1):
-            t = h.level(Z(m), h.top); p, n = on_plate(h, side, Z(m), t - .52, .09)
-            if k.detail < 2:
-                a = np.linspace(0, 2 * np.pi, pick(k, 16, 7)); prof = [(.2 + .085 * np.cos(e), .075 * np.sin(e)) for e in np.linspace(-2.6, 2.6, pick(k, 9, 4))]
-                k.lathe(prof, RUBBER, (.075, .075, .08), .5, pick(k, 18, 7), p, n, 60)
-                for d in (-.12, .12):
-                    k.rope((p[0], t - .28, p[2] + d), (side * (h.at(Z(m), t) - .02), t + .07, Z(m) + d * .7), .0, .012)
-    k.beam((0, -1.2, Z(1.36)), (0, 2.42, Z(-.02)), .12, .12, WOOD, rail, .35)
-    # wheelhouse
-    base = y(8.6) - .06; plan = outline(1.12, Z(7.35), Z(9.75), .34, .34); wheel = 1.25
-    house(k, plan, base, wheel, tint=WHITE, wear=.2, surface="painted-boards", key="wl", ice={0: .62, 5: .5, 4: .2})
-    house(k, plan, base + wheel, 1.02, {0: [row(3, .365, .60, .2, .1)], 1: [row(1, .28, .60, .2, .1)], 5: [row(1, .28, .60, .2, .1)],
-            2: [row(2, .62, .60, .2, .25)],
-                                        4: [row(2, .62, .60, .2, .25)], 3: [row(1, .5, .5, .28, .2, 1.54)]}, .05, WHITE, .16, dark, "wu", .0, "painted-boards", {0: -1, 5: -1}, True)
-    if k.detail == 0:
-        for x, z in offset(plan, .012):
-            k.beam((x, base, z), (x, base + wheel + .02, z), .07, .07, "painted-boards", (.42, .19, .11), .2)
-        for (x, z), (u, v) in zip(offset(plan, .012), offset(plan, .062)):
-            k.beam((x, base + wheel, z), (u, base + wheel + 1.02, v), .07, .07, "painted-boards", (.42, .19, .11), .2)
-    roof = base + wheel + 1.02; cover = offset(plan, .16)
-    slab(k, cover, roof + .1, .1, 0, (.62, .64, .62), (.42, .19, .11), RUBBER)
-    if k.detail < 2:
-        slab(k, offset(plan, -.12), roof + .16, .07, 0, (.70, .72, .70), WHITE, RUBBER, under=False)
-    if k.detail == 0:
-        bar(k, [(x * .98, base + .82, z) for x, z in offset(plan, .06)[[2, 3]]], .02, ALU)
-        bar(k, [(x * .98, base + .82, z) for x, z in offset(plan, .06)[[4, 5]]], .02, ALU)
-        with k.at((.38, base + .08, Z(9.75))):                          # door aft, its upper half with a window, held open by a hook
-            k.box((0, .94, .035), (.8, 1.98, .07), "painted-boards", dark, .3, skip="-z"); k.box((0, .93, .085), (.66, 1.82, .05), "painted-boards", WHITE, .28, along="y")
-            quads(k, [[(-.2, 1.2, .115), (.2, 1.2, .115), (.2, 1.62, .115), (-.2, 1.62, .115)]], "glass", PANE, 0)
-            for a, b in (((-.23, 1.17), (.23, 1.17)), ((-.23, 1.65), (.23, 1.65)), ((-.215, 1.17), (-.215, 1.65)), ((.215, 1.17), (.215, 1.65))):
-                k.beam((*a, .12), (*b, .12), .05, .04, "painted-boards", dark, .3, up=(0, 0, 1))
-            k.pipe([(.25, .8, .11), (.25, .8, .17), (.25, 1.02, .17), (.25, 1.02, .11)], .013, ALU, GALV, .4, 5); k.box((0, -.02, .2), (.8, .06, .3), WOOD, (.6, .5, .4), .6)
-            for v in (.3, 1.05, 1.7):
-                k.box((-.35, v, .1), (.12, .05, .05), STEEL, DARK, .5)
-        k.rail([(x, roof + .1, z) for x, z in offset(plan, .04)[[5, 4, 3, 2]]], .32, 1.1, bars=1, radius=.018)
-        with k.at((0, roof + .16, Z(7.62))):                            # searchlight and horn over the front windows
-            k.cylinder((0, 0, 0), (0, .2, 0), .03, STEEL, GREY, .3, 8); k.cylinder((0, .3, .12), (0, .3, -.1), .1, STEEL, GREY, .25, 14, .13); k.cylinder((0, .3, -.1), (0, .3, -.115), .12, "glass", (.75, .77, .74), .1, 14)
-            k.cylinder((.3, .08, .2), (.3, .08, -.14), .02, ALU, GALV, .3, 8, .065)
-        k.box((-.62, base + .5, Z(7.3)), (.5, .5, .08), "painted-boards", dark, .35)
-    for s in (-1, 1):
-        nav_light(k, (s * 1.2, roof + .1, Z(8.0)), "starboard" if s > 0 else "port", size=.75)
-    nav_light(k, (-.2, roof + .1, Z(9.82)), "stern", 180, .7)
-    round_(k, (.72, roof + .05, Z(9.35)), (.72, roof + 1.25, Z(9.42)), .075, STEEL, (.20, .16, .14), .75, 12)
-    if k.detail == 0:                                                   # lagged foot, clamp and stay of the exhaust
-        k.lathe([(.12, 0), (.125, .05), (.125, .42), (.09, .46)], ALU, (.62, .62, .6), .5, 12, (.72, roof + .1, Z(9.35))); wire(k, (.72, roof + .9, Z(9.4)), (.2, roof + .12, Z(9.0)), .009)
-        k.lathe([(.082, 0), (.095, .01), (.095, .06), (.082, .07)], STEEL, DARK, .5, 12, (.72, roof + .84, Z(9.4)))
-    if k.detail < 2:
-        with k.at((-.5, roof + .1, Z(8.95)), 90, scale=.72):
-            raft(k, (0, 0, 0))
-    lamp(k, (.55, roof + .42, Z(7.45))); lamp(k, (-.55, roof + .42, Z(7.45))); mushroom(k, (.1, roof + .1, Z(9.3)), .22, .09)
-    ring_buoy(k, (1.21, base + .62, Z(8.2)), 90); ring_buoy(k, (-1.21, base + .62, Z(9.1)), -90)
-    # small mast on the roof with radar and lights
-    m = np.array((0, roof + .1, Z(8.35))); bar(k, [m, m + (0, 2.1, 0)], .045, STEEL, WHITE, .25, 8)
-    bar(k, [m + (-.6, 1.45, 0), m + (.6, 1.45, 0)], .025, STEEL, WHITE, .25, 6)
-    k.box(m + (0, .72, -.22), (.5, .05, .5), STEEL, WHITE, .2)
-    k.lathe([(.27, 0), (.31, .06), (.31, .15), (.24, .23), (.12, .255), (0, .26)], RUBBER, WHITE, .1, pick(k, 26, 8, 5), m + (0, .75, -.26),
-            crease=60)
-    for x in (-.55, .55):
-        whip(k, m + (x, 1.45, 0), 1.7, x * .15)
-    nav_light(k, m + (0, 2.1, 0), "mast", size=.8); mast_light(k, m + (.25, 1.47, 0))
-    # foredeck: raised cuddy hatch, windlass, mooring
-    fy = y(2.0); k.box((0, fy + .2, Z(2.75)), (1.05, .5, .95), "painted-boards", WHITE, .3, skip="-y")
-    slab(k, outline(.58, Z(2.22), Z(3.28)), fy + .51, .07, 0, (.42, .19, .11), (.42, .19, .11), "painted-boards")
-    if k.detail < 2:
-        winch(k, (0, y(1.5) + .02, Z(1.72)), 0, .5, .16, DARK); k.box((0, y(1.0) + .3, Z(1.15)), (.17, .7, .17), WOOD, rail, .4, skip="-y")
-        for x in (-1, 1):
-            q = h.at(Z(10.9), y(10.9)); k.box((x * (q - .35), y(10.9) + .25, Z(10.9)), (.13, .5, .13), WOOD, rail, .4, skip="-y")
-    with h.frame(k, Z(1.15), 1.72):
-        anchor(k, .36, (.24, .23, .22))
-    # hold hatch with a tarpaulin cover
-    hy = y(5.6); hz = Z(5.35); k.box((0, hy + .2, hz), (1.5, .52, 1.6), "painted-boards", (.40, .47, .48), .35, skip="-y")
-    slab(k, outline(.8, hz - .86, hz + .86), hy + .52, .08, 0, (.55, .57, .52), (.42, .45, .43), RUBBER)
-    if k.detail == 0:
-        for x in (-.45, 0, .45):
-            k.box((x, hy + .545, hz), (.07, .05, 1.66), WOOD, (.6, .52, .42), .5, skip="-y")
-    # main mast with derrick and stays
-    foot = np.array((0, y(4.1), Z(4.15))); head = foot + (0, 5.3, .12)
-    spar(k, [foot, head], (.085, .055), WOOD, (.86, .66, .42), .2, pick(k, 14, 6, 4))
-    boom = np.array((.75, foot[1] + 2.75, Z(7.0))); goose = foot + (0, 1.35, .12)
-    spar(k, [goose, boom], (.055, .04), WOOD, (.86, .66, .42), .2, pick(k, 12, 5, 3))
-    band = head - (0, .3, 0); stem = np.array((0, h.level(Z(.2), h.top) + .06, Z(.22)))
-    def stay(a, b, r=.011):                                             # wire with a rigging screw and shackle at its foot
-        a, b = np.asarray(a, np.float64), np.asarray(b, np.float64); d = (a - b) / np.linalg.norm(a - b); wire(k, a, b, r)
-        if k.detail == 0:
-            k.pipe([b + d * .04, b + d * .1, b + d * .34, b + d * .4], .02, ALU, GALV, .5, 6); k.lathe([(.0, -.02), (.035, -.01), (.035, .01), (0, .02)], ALU, GALV, .5, 8, b + d * .02, (1, 0, 0))
-    stay(band + (0, .1, 0), stem); wire(k, band, boom); glaze(k, [stem + (band + (0, .1, 0) - stem) * f for f in (.09, .62)], .035, "stay", .011, .16, .85)
-    for x in (-1, 1):
-        for m_ in (5.1, 4.1, 3.4):
-            t = h.level(Z(m_), h.top); p, n = on_plate(h, x, Z(m_), np.array([t - .2, t - .06, t + .12]), .02); p[2] = p[1] + (0, .18, 0)
-            stay(band, p[2]); glaze(k, [p[2] + (band - p[2]) * f for f in (.09, .45 if x > 0 else .28)], .022, ("sh", x, m_), .011, 0, .75)
-            if k.detail == 0:                                           # chainplate bolted through the bulwark
-                for a, b in zip(p, p[1:]):
-                    k.beam(a, b, .045, .015, STEEL, CREAM, .4, up=(x, 0, 0))
-    if k.detail == 0:
-        k.lathe([(.062, 0), (.085, .01), (.085, .09), (.062, .1)], STEEL, DARK, .5, 14, band - (0, .05, 0))
-        def block(p, r=.07):                                            # wooden cheeks, iron strap, sheave
-            k.cylinder(np.add(p, (-.035, 0, 0)), np.add(p, (.035, 0, 0)), r, WOOD, (.55, .40, .26), .45, 10); k.cylinder(np.add(p, (-.042, 0, 0)), np.add(p, (.042, 0, 0)), r * .35, STEEL, DARK, .5, 6)
-            k.box(np.add(p, (0, r, 0)), (.03, .08, .03), STEEL, DARK, .5)
-        lift = boom + (band - boom) * .12; block(lift); block(band + (0, -.14, .12)); block(boom - (0, .12, 0)); block(foot + (0, .5, .18))
-        rope = (.62, .55, .38); k.pipe([boom - (0, .1, .05), goose + (0, .12, .2), foot + (.02, .55, .2)], .011, RUBBER, rope, .4, 5, caps=False)      # hoisting fall
-        k.pipe([band + (.06, -.15, .1), foot + (.11, 1.2, .06)], .010, RUBBER, rope, .4, 5, caps=False); k.box(foot + (.12, 1.15, .04), (.05, .05, .24), WOOD, dark, .4)
-        for i in range(5):                                              # its tail made up on the cleat
-            k.rope(foot + (.13 + .012 * i, 1.17, -.06), foot + (.13 + .012 * i, 1.17, .14), .34 + .03 * i, .012, RUBBER, rope, .4, 9, 5)
-        winch(k, foot + (0, .05, .36), 0, .42, .15, (.32, .42, .46))
-    # frozen spray, heaviest at the bow and to starboard
-    hull_ice(k, h, Z(.0), Z(8.2), .3, .055, "bow", .95, (1,), inside=.25, cap=(.05, .07), icicles=.26, under=CREAM, lid=rail)
-    hull_ice(k, h, Z(.0), Z(6.0), .36, .05, "bowp", .75, (-1,), inside=.22, cap=(.05, .07), icicles=.22, under=CREAM, lid=rail)
-    eaves_ice(k, cover, roof - .01, (0, 1, 5, 4), .2, "roof", .7)
-    for x, m_, a, b, c in ((0, 1.55, 1.0, .3, .7), (.45, 2.3, .7, .16, .8), (-.5, 2.2, .8, .14, .7), (.0, .8, .4, .3, .5), (.9, 3.2, .9, .14, 1.0), (-1.0, 3.3, .8, .12, .8), (.0, 3.95, .7, .16, .5),
-                           (1.35, 5.6, .5, .1, 1.2), (.9, 7.15, .6, .1, .35)):
-        lump(k, (x, y(m_) + .02, Z(m_)), (a, b, c), ("ice", x, m_))
-    drift(k, (.25, roof + .15, Z(8.6)), (1.5, .11, 2.0), "rs")
-    wire(k, boom, boom - (0, 1.0, 0), .012)
-    if k.detail < 2:
-        k.box(boom - (0, 1.05, 0), (.09, .2, .07), STEEL, YELLOW, .4)
-        k.pipe([foot + (0, 1.1, 0), foot + (0, 1.6, 0)], .11, STEEL, DARK, .4, pick(k, 12, 6, 3))
-    nav_light(k, head, "round", size=.7)
-    if k.detail == 0:
-        k.pipe([boom - (0, 1.1, 0), boom - (0, 1.25, 0), boom - (0, 1.3, .05), boom - (0, 1.25, .1)], .014, STEEL, DARK, .4, 5)
-        for i in range(3):
-            lamp(k, head - (.12 * (i - 1), 1.3, -.1), 150 + 30 * i)
-    # hauler on the starboard rail, roller and guide
-    hz = Z(6.1); hx = h.at(hz, y(6.1)); top = h.level(hz, h.top)
-    if k.detail < 2:
-        k.box((hx - .28, y(6.1) + .55, hz), (.2, 1.1, .24), STEEL, (.32, .42, .46), .35, skip="-y")
-        n = pick(k, 20, 8, 4)
-        with k.at((hx - .1, top + .52, hz), 90, roll=-12):
-            k.lathe([(0, -.15), (.07, -.14), (.08, -.06), (.2, -.05), (.25, -.1), (.27, -.08), (.15, 0), (.27, .08), (.25, .1), (.2, .05), (.08, .06),
-                    (.07, .14), (0, .15)], STEEL, (.42, .45, .46), .3, n, (0, 0, 0), (0, 0, 1))
-        k.pipe([(hx - .05, top + .1, hz - .75), (hx - .05, top + .1, hz + .2)], .05, ALU, GALV, .3, pick(k, 10, 4, 3))
-    # working deck: boxes, rope, floats
-    for i, (x, m_, c, n, w) in enumerate(((-1.25, 6.35, (.16, .33, .45), 3, 4), (-1.24, 5.7, (.72, .70, .62), 2, -6),
-            (-1.18, 7.0, (.70, .36, .14), 2, 8), (1.2, 7.1, (.16, .33, .45), 2, 3))):
-        for j in range(n):
-            fish_box(k, (x, y(m_) + .05 + j * .265, Z(m_)), 90 + w + j * 2, c, j == n - 1 and i != 1)
-    # longlining gear: tubs of baited line, marker buoys with flags, gaffs, a heap of netting
-    tubs = ((-.32, hy + .57, 5.0, (.20, .36, .46)), (.36, hy + .57, 5.12, (.70, .38, .14)), (-.05, hy + .57, 5.72, (.62, .62, .56)), (1.32, y(7.75) + .04, 7.75, (.20, .36, .46)))
-    for i, (x, u, m_, c) in enumerate(tubs):
-        p = np.array((x, u, Z(m_))); n = pick(k, 18, 7, 4)
-        k.lathe([(0, 0), (.24, 0), (.31, .32), (.33, .33), (.33, .36), (.295, .36), (.285, .26), (0, .26)] if k.detail == 0 else [(.24, 0), (.32, .34), (0, .3)], RUBBER, c, .35, n, p, crease=50)
-        if k.detail == 0:
-            for j in range(4):
-                a = np.arange(26) * 2 * np.pi / 13; r = .06 + .055 * j + .012 * np.sin(a * 3.3 + j + i)
-                k.pipe(np.stack([p[0] + r * np.cos(a), np.full(26, u + .275 + .02 * ((j + i) % 2)) + .012 * np.sin(a * 2.1 + j), p[2] + r * np.sin(a)], 1), .014, RUBBER, (.66, .64, .55), .4, 4)
-            for j in range(14):                                         # hooks hung along the rim
-                a = j * .45 + i; q = p + (.315 * np.cos(a), .365, .315 * np.sin(a)); k.pipe([q, q + (.03 * np.cos(a), -.05, .03 * np.sin(a)), q + (.05 * np.cos(a), -.03, .05 * np.sin(a))], .004, ALU, GALV, .4, 3, caps=False)
-    if k.detail < 2:
-        lump(k, (-1.18, y(4.6), Z(4.75)), (1.0, .5, 1.15), "net", .5, "roofing", (.12, .30, .27)); lump(k, (-1.42, y(8.3), Z(8.6)), (.5, .4, 1.4), "net2", .5, "roofing", (.16, .27, .36))
-    for i in range(pick(k, 3, 2, 0)):
-        foot_, top_ = np.array((-1.25 + .2 * i, y(3.75) + .05, Z(3.55 + .16 * i))), np.array((-1.34 + .13 * i, y(3.75) + 2.75 + .12 * i, Z(4.05 + .1 * i)))
-        bar(k, [foot_, top_], .016, WOOD, (.72, .60, .38), .3, 6); c = ((.85, .32, .08), (.08, .08, .09), (.85, .32, .08))[i]
-        fl = np.array([[top_ - (0, .34 * (1 - v), 0) + (.02 * np.sin(u * 7 + i), -.12 * u * u, .44 * u) for u in np.linspace(0, 1, pick(k, 6, 2))] for v in (0, 1)]); k.grid(fl, RUBBER, c, .4, both=True)
-        if k.detail == 0:
-            q = foot_ + (top_ - foot_) * .42; k.lathe([(.12 * np.cos(e), .15 * np.sin(e)) for e in np.linspace(-1.5, 1.5, 9)], RUBBER, (.82, .36, .12), .3, 12, q, top_ - foot_)
-    if k.detail == 0:
-        for i in range(2):
-            p = np.array((.52 + .1 * i, hy + .60, Z(4.65 + .1 * i))); bar(k, [p, p + (.03, .01, 1.5)], .014, WOOD, (.72, .60, .42), .5, 6); k.pipe([p, p + (0, .02, -.08), p + (.05, .02, -.11), p + (.07, .02, -.06)], .006, ALU, GALV, .4, 4)
-        k.lathe([(.0, 0), (.12, 0), (.15, .28), (.14, .28), (.115, .02), (0, .02)], RUBBER, (.10, .11, .12), .3, 14, (.62, y(6.45) + .04, Z(6.75))); k.pipe([(.62 + .15 * np.cos(a), y(6.45) + .31 + .1 * np.sin(a), Z(6.75)) for a in np.linspace(0, np.pi, 8)], .005, ALU, GALV, .3, 4)
-        k.rope((1.5, y(5.0) + .07, Z(4.9)), (.95, y(4.4) + .09, Z(4.3)), -.02, .02, RUBBER, (.2, .4, .42)); coil(k, (.7, y(3.1) + .04, Z(3.2)), .3, 6, (.70, .42, .16), .03)
-    coil(k, (.95, y(4.4) + .05, Z(4.55))); coil(k, (-.55, y(3.7) + .04, Z(3.75)), .25, 5, (.2, .4, .42)); coil(k, (0, y(10.2) + .04, Z(10.2)), .25, 3)
-    if k.detail == 0:
-        for i in range(6):
-            a = i * 1.1
-            k.lathe([(.13 * np.cos(q), .13 * np.sin(q)) for q in np.linspace(-1.57, 1.57, 8)], RUBBER,
-                    k.choice(f"fl{i}", ((.80, .38, .12), (.78, .70, .3))), .25, 12,
-                                 (-1.12 + .2 * np.cos(a), y(4.7) + .46 + .05 * (i % 2), Z(4.75) + .26 * np.sin(a)))
-    # net drum on the stern, roller in the stern bulwark
-    with k.at((0, y(11.0) + .02, Z(10.95))):
-        net_drum(k, (0, 0, 0), 1.45, .46, (.12, .34, .36))
-    if k.detail < 2:
-        k.pipe([(-.62, h.level(Z(12.1), h.top) + .13, Z(12.1)), (.62, h.level(Z(12.1), h.top) + .13, Z(12.1))], .06, ALU, GALV, .3, pick(k, 10, 4, 3))
-    # fenders
-    for side in (-1, 1):
-        for i, a in enumerate((4.15, 10.2) if side < 0 else (3.95, 10.1)):
-            t = h.level(Z(a), h.top); x = h.at(Z(a), t - .5) + .15
-            if k.detail < 2:
-                fender(k, (side * x, t - .28, Z(a)), tint=(.80, .36, .12) if (i + side) % 2 else (.78, .78, .74))
-                wire(k, (side * (x - .1), t + .05, Z(a)), (side * x, t - .3, Z(a)), .012)
-
-
 def gantry(k, z, y, half, height, tint, w=.42, blocks=(), lean=0.0):
     """Portal over the working deck with hanging blocks."""
     for s in (-1, 1):
@@ -969,12 +761,12 @@ def windlass(k, h, z, line, spread, hawse):
                 k.lathe([(.2, 0), (.3, .12), (.3, .2), (.2, .2)], STEEL, DARK, .5, 14, q - (0, .1, 0))
 
 
-def bow_anchor(k, h, z, y, size):
-    for s in (0, 1):
+def bow_anchor(k, h, z, y, size, plate=True, both=True):
+    for s in (0, 1) if both else (0,):
         with k.mirror() if s else k.at():
             with h.frame(k, z, y):
                 k.lathe([(size * .95, -.05), (size * .92, .04), (0, .04)], STEEL, DARK, .55, pick(k, 22, 8, 5), (0, size * .3, 0),
-                        (0, 0, 1)) if k.detail < 2 else None
+                        (0, 0, 1)) if plate and k.detail < 2 else None
                 with k.at((0, 0, .03)):
                     anchor(k, size)
 
@@ -1425,6 +1217,6 @@ def rescue_boat(k):
         drift(k, (x, u, Z(m)), (a, .09, b), ("sn", x, m))
 
 
-PARTS = (Part("fishing_boat", "Coastal fishing boat, 12 m", "water", fishing_boat, .5), Defined("trawler"),
+PARTS = (Defined("fishing_boat"), Defined("trawler"),
          Defined("supply_ship"), Part("icebreaker", "Polar icebreaker, 104 m", "water",
                  icebreaker, .5), Part("rescue_boat", "Arctic rescue boat, 20 m", "water", rescue_boat, .35))
