@@ -53,6 +53,22 @@ export function chooseLevel(policy, levels, view) {
   };
 }
 
+/** DEV photographic review: retain the descriptor's finest required level and only refine terrain
+ * when the actual lens or viewport would exceed the landform reference budget. The game adapter
+ * continues to use chooseLevel directly; fixed and policy-free instances are unchanged. */
+export const TERRAIN_REVIEW_MAX_ERROR_PIXELS = 2.5;
+export function chooseReviewLevel(assetId, policy, levels, view) {
+  const descriptor = chooseLevel(policy, levels, view);
+  if (assetId !== 'AF-TERRAIN-001' || policy?.type !== 'distance') return descriptor;
+  const lod = selectLod(levels.filter(level => level.lod <= descriptor.lod), {
+    ...view, pixelThreshold: TERRAIN_REVIEW_MAX_ERROR_PIXELS,
+  });
+  const error = levels.find(level => level.lod === lod).geometricErrorMetres;
+  return { ...descriptor, lod, descriptorLod: descriptor.lod,
+    reviewRefined: lod !== descriptor.lod,
+    projectedErrorPixels: Math.round(100 * projectedErrorPixels(error, view.distance, view.verticalFovDegrees, view.viewportHeight)) / 100 };
+}
+
 /** Instances per level and asset, e.g. { 'AF-TERRAIN-001': { lod0: 12, lod1: 40 } }. */
 export function summarizeLods(choices) {
   const summary = {};
