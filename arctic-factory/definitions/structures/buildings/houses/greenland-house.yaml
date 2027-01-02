@@ -1,0 +1,102 @@
+# The common wooden house of a Greenlandic settlement: one storey and an attic on a high foundation, its long side to the front.
+# Places are shares of a wall (`at`), so that the house can grow and shrink. Variations extend this definition.
+schemaVersion: 1
+id: greenland-house
+title: Greenlandic house
+generator: house
+part: {asset: AF-HOUSE-002}
+parameters:
+  ridge: left-right
+  width: 8.2
+  depth: 6.2
+  floors: 1
+  floorHeight: 2.7
+  foundation: 1.3
+  wind: [-1, 0.35]
+  roof: {pitch: 44}
+materials:
+  facade: oxide-red
+  trim: aged-white
+  roof: black-felt
+  foundation: light-rubble
+  door: grey-door
+components:
+  - {id: front-door, type: door, host: main.front, at: 0.45}
+  - {id: front-windows, type: windows, host: main.front, spacing: 2.5}
+  - {id: back-windows, type: windows, host: main.back, spacing: 3}
+  - {id: left-windows, type: windows, host: main.left, spacing: 3}
+  - {id: right-windows, type: windows, host: main.right, spacing: 3}
+  - {id: gable-windows, type: gable-windows}
+  - {id: chimney, type: chimney, host: main, across: -0.5, along: 1.2, pots: 1}
+  - {id: roof-ladder, type: roof-ladder, host: main, slope: -1, along: -0.3}
+  - {id: entrance, type: entrance, door: front-door, stair: right}
+  - {id: hood, type: hood, door: front-door}
+  - {id: lamp, type: lamp, door: front-door, offset: -0.85}
+  - {id: scraper, type: scraper, door: front-door, offset: -0.6}
+  - {id: vents, type: vents, host: main.front, places: [-2.2]}
+  - {id: oil-tank, type: oil-tank, host: main.back, at: 0.4}
+  - {id: hatch, type: hatch, host: main.back, at: -0.5}
+  - {id: meter, type: meter, host: main.left, at: 0.9}
+  - {id: dish, type: dish, host: main.right, at: -0.9}
+  - {id: gas, type: gas, host: main.left, at: -0.6}
+  - {id: shovel, type: shovel, host: main.front, at: -0.1}
+  - {id: skis, type: skis, host: main.right, at: 0.3}
+  - {id: drifts, type: drifts, height: 0.75}
+variations:
+  # Ink-blue house with a closed porch and a sheet roof.
+  porch:
+    title: Greenlandic house with a closed porch
+    parameters:
+      width: 9
+      roof: {pitch: 42}
+    materials:
+      facade: ink-blue
+      roof: dark-sheet
+      door: red-door
+    changes:
+      remove: [front-door, hood]
+      add:
+        - {id: porch, type: annex, side: front, at: 0.3, out: 1.8, width: 2.3, length: 2.5, roof: {pitch: 42}}
+        - {id: front-door, type: door, host: porch.right, x: 0.1, width: 0.88, height: 2}
+        - {id: porch-window, type: window, host: porch.front, width: 0.85, height: 0.95}
+  # Sage-green house with two dormers and a shed along its back.
+  dormers:
+    title: Greenlandic house with dormers and a shed
+    parameters:
+      width: 9.6
+      depth: 6.8
+      kneeWall: 0.3
+      roof: {pitch: 47}
+    materials:
+      facade: sage
+      trim: cream
+      door: green-door
+    changes:
+      add:
+        - {id: dormer-left, type: annex, form: dormer, side: front, at: -0.75, width: 1.9, roof: {pitch: 40}}
+        - {id: dormer-left-window, type: window, host: dormer-left.front, sill: 0.6, width: 0.95, height: 1, curtain: 0.4}
+        - {id: dormer-right, type: annex, form: dormer, side: front, at: 0.75, width: 1.9, roof: {pitch: 40}}
+        - {id: dormer-right-window, type: window, host: dormer-right.front, sill: 0.6, width: 0.95, height: 1}
+        - {id: shed, type: annex, form: lean-to, side: back, at: -0.6, width: 3.8, length: 3.6, roof: {pitch: 20}}
+        - {id: shed-door, type: door, host: shed.left, x: -1.1, width: 0.8, height: 1.75, glazing: 0, colour: pine-door}
+        - {id: shed-entrance, type: entrance, door: shed-door, stair: out, width: 1.1, depth: 0.5, rail: none, flight: 1}
+  # Straw-yellow house whose gable looks to the front, with a covered veranda across it.
+  veranda:
+    title: Greenlandic house with a veranda on its gable
+    parameters:
+      ridge: front-back
+      width: 6.4
+      depth: 8.6
+      roof: {pitch: 43}
+    materials:
+      facade: straw
+      trim: chalk
+      roof: rust-red-sheet
+      door: blue-door
+    changes:
+      remove: [entrance, hood, skis]
+      add:
+        - {id: veranda, type: veranda, door: front-door}
+        - {id: veranda-roof, type: veranda-roof, host: main.front}
+provenance:
+  source: original-design

@@ -29,3 +29,21 @@ test('office scene uses its own fixed cameras', () => {
   assert.equal(resolveLandscape(ask, main, world(office)).resolved.sceneCommit, commit);
   assert.throws(() => resolveLandscape({ ...ask, parameters: { ...ask.parameters, camera: 'fjord-overview' } }, main, world(office)), /no camera/);
 });
+
+import { readFileSync } from 'node:fs';
+
+test('harbour review cameras resolve against the real settlement layout', () => {
+  const scene = 'AF-LANDSCAPE-002';
+  const bytes = readFileSync(new URL('../../arctic-factory/scenes/' + scene + '.layout.json', import.meta.url));
+  const registry = JSON.parse(readFileSync(new URL('../contracts/operations.json', import.meta.url)));
+  const allowed = registry.operations['landscape.capture'].parameters;
+  assert.ok(allowed.scene.includes(scene));
+  const cameras = ["settlement-overview","settlement-harbour","settlement-village","harbour-quay-deck","harbour-overhead"];
+  const env = { ancestor: older => older === commit, read: (_, path) => path.endsWith('.layout.json') ? bytes : Buffer.from('entrypoint') };
+  for (const camera of cameras) {
+    assert.ok(allowed.camera.includes(camera));
+    const ask = { ...request, parameters: { ...request.parameters, scene, camera } };
+    assert.equal(resolveLandscape(ask, main, env).resolved.sceneCommit, commit);
+  }
+  assert.throws(() => resolveLandscape({ ...request, parameters: { ...request.parameters, scene, camera: 'office-front' } }, main, env), /no camera/);
+});

@@ -1,0 +1,17 @@
+schemaVersion: 1
+id: plank-bridges
+extends: plank-bridge
+title: Plank bridge
+variants:
+  count: 4
+  seed: 2027
+  fields:
+    parameters.length: {min: 16, max: 48, step: 2}
+    parameters.height: {min: 2.6, max: 4.4, step: 0.1}
+    parameters.width: {min: 2.6, max: 4.2, step: 0.1}
+    parameters.span: {min: 7, max: 11, step: 0.5}
+    parameters.rise: {min: 0, max: 0.9, step: 0.1}
+    parameters.bend: {min: -2.5, max: 2.5, step: 0.5}
+    parameters.pier: {choices: [piles, hammerhead], weights: [3, 1]}
+    parameters.railing: {choices: [timber, steel], weights: [2, 1]}
+    components.water-main.present: {choices: [true, false]}
