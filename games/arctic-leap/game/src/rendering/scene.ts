@@ -31,6 +31,7 @@ import { BearLook } from '../../../../../arctic-engine/creatures/look.ts';
 import { PawLevel } from '../../../../../arctic-engine/creatures/paw-level.ts';
 import { Shake } from '../../../../../arctic-engine/creatures/shake.ts';
 import { Springs } from '../../../../../arctic-engine/creatures/springs.ts';
+import { Turning } from '../../../../../arctic-engine/creatures/turning.ts';
 import { FishDodge, gulp, leapHeight, lowered, wriggle } from './fish-dodge';
 import { fishVisualHeading, fishFallbackPitch } from './fish-motion';
 import type { BearCoat } from './bear-coat';
@@ -108,6 +109,8 @@ export class SceneView {
   private batchPose: { tick: number; yaw: number; aspect: number; landing: Vec3 | null;
     supportTop: number | null; higher: ((x: number, z: number) => number) | null } | null = null;
   private readonly springs: Springs;
+  /** A turn goes through its body. */
+  private readonly turning: Turning;
   private readonly contact: Contact;
   /** Smoothed cosmetic lower-hemisphere snow contribution. */
   private bounce: number | undefined;
@@ -232,6 +235,7 @@ export class SceneView {
     dressFloes(course.floes.map((f, i) => ({ model: f.model, root: this.floes[i]! })), this.levels);
     if (profile.night) parts.moonlitFishNodes(this.fish, this.nodeOcean.floes, profile.night.shimmer);
     this.springs = new Springs(this.bear);
+    this.turning = new Turning(this.bear);
     this.shake = new Shake(this.bear, BEAR);
     this.look = new BearLook(this.bear);
     this.body = new BearBody(this.bear);
@@ -301,7 +305,7 @@ export class SceneView {
   private unreflected() { return [this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision, ...(this.poseDiagnostics?.overlay ? [this.poseDiagnostics.overlay] : [])]; }
 
   /** Forgets the previous run. */
-  reset() { this.nodePresentation.resetTemporal('replay'); this.nodeOcean.reset(); this.batchPose = null; this.bounce = undefined; this.presentedBearLighting = null; this.presentedAnimation = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+  reset() { this.nodePresentation.resetTemporal('replay'); this.nodeOcean.reset(); this.batchPose = null; this.bounce = undefined; this.presentedBearLighting = null; this.presentedAnimation = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.turning.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Capture before old-device teardown, independently of native resources. */
   recoveryHistory(): SceneRecoveryHistory {
@@ -543,6 +547,7 @@ export class SceneView {
     if (this.bearClips) {
       // Sample the current clip before using its reach state; do not stack a steep pitch on the authored launch.
       this.springs.release();
+      this.turning.release();
       this.shake.release();
       this.look.release();
       this.paws.release();
@@ -551,7 +556,9 @@ export class SceneView {
       const wet = this.water, forward = lead - wet.back;
       const influence = this.bearClips.flightPitchInfluence, middle = BEAR_CAPSULE.center[1];
       this.lean = smoothFlightPitch(this.lean, flightPitch(bear.velocity, influence) + wet.pitch, seconds, influence === 0);
-      this.bear.rotation.set(this.lean, yaw, 0, 'YXZ');
+      const { turning } = this;
+      turning.follow(yaw, bear.mode === 'ice' ? own : 0, seconds, bear.mode === 'ice' || bear.mode === 'swim');
+      this.bear.rotation.set(this.lean, yaw + turning.yaw, turning.roll, 'YXZ');
       this.bear.position.y += middle * (1 - Math.cos(this.lean));
       this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw) - forward * Math.sin(yaw);
       this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw) - forward * Math.cos(yaw);
@@ -563,10 +570,11 @@ export class SceneView {
       // Recovery gestures remain gated by movement intent, not blocked travel.
       this.shake.apply(bear, bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : own, seconds);
       this.look.apply(this.prey(bear, caught, at, yaw, time), seconds);
+      this.turning.apply();
       this.springs.apply(seconds);
       // While it climbs its paws carry it before its body has come down.
       const higher = this.higher(bear, time), deeper = bear.mode === 'climb' ? SINK * (1 - this.sunk) : 0;
-      this.paws.apply(higher && ((x, z) => higher(x, z) - deeper), seconds);
+      this.paws.apply(higher && ((x, z) => higher(x, z) - deeper), seconds, bear.mode === 'ice' && Math.abs(turning.roll) > 0.004 ? (x, z) => turning.level(x, z, this.bear.position, yaw) : null);
       return;
     }
     this.stride += seconds * (bear.mode === 'swim' ? 5 : own * 6);

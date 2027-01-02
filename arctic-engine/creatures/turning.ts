@@ -27,6 +27,8 @@ export class Turning {
     // Hindquarters that stay this far behind tell how fast it turns.
     this.roll = damp(this.roll, free ? -clamp(((speed * this.bend * AFTER) / GRAVITY) * LEANS, -LEAN_MOST, LEAN_MOST) : 0, SHOWS, seconds);
   }
+  /** How far a paw at (x, z) has to go up or down again, because the body above it leans. `root` is where the animal stands. */
+  level(x: number, z: number, root: { x: number; z: number }, heading: number) { const way = heading + this.yaw; return -Math.sin(this.roll) * ((x - root.x) * Math.cos(way) - (z - root.z) * Math.sin(way)); }
   reset() { this.hind = null; this.bend = this.yaw = this.roll = 0; }
 
   /** Before the clips, like the springs. */
