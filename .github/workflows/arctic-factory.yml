@@ -95,7 +95,7 @@ jobs:
             local name="$1"; shift
             python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name "$name" -- "$BLENDER_PYTHON" -m unittest -v "${@/#/af_producer.tests.}" > "$RUNNER_TEMP/$name.log" 2>&1
           }
-          tests 'producer unit tests' test_producer test_materials test_scene_light test_cache & a=$!
+          tests 'producer unit tests' test_producer test_materials test_scene_light test_cache test_asphalt_recipe & a=$!
           tests 'structure tests' test_structures test_items test_landmark_green & b=$!
           tests 'definition tests' test_definitions test_harbour test_offices_stations test_ships & c=$!
           tests 'house tests' test_houses & d=$!
