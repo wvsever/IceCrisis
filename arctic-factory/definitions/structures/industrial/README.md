@@ -19,6 +19,31 @@ Components that any generator may list, in [`components/`](../../../producer/af_
 - The migrated parts stay in AF-PROP-001 and AF-PLATFORM-001; everything new is in AF-INDUSTRY-001.
 - `platform_gravity` and `platform_jackup` are still Python, in `platforms.py`, and share its functions with `process.py`.
 
+## Shapes and colours
+
+Everything here is optional, and can be given by hand or drawn by chance in `variants`. Shared names are in the [specification](../../../docs/structure-definitions.md).
+
+| For | Attribute | Values |
+|---|---|---|
+| Hall, shape | `roof.form` | `gable`, `mono`, `flat`, `hip`, `gambrel`, `barrel`, `sawtooth` (`teeth`), `monitor` |
+| | `roof.ridge`, `pitch`, `overhang`, `parapet` | an uneven gable, slopes and edges |
+| | `ribs`, `lay` | `none`, `posts`, `joints`, `frames`; sheet `upright` or `level` |
+| | component `annex` | lower wing or, with `inset`, a tower; `form`, `height`, `windows`, `door` |
+| | `roller-door.style`, `window-band.rows` | `slats`, `sections`, `boards`; small panes |
+| Hall, colour | slots `facade`, `gable`, `accent`, `roof`, `door`, `trim`, `foundation` | any finish |
+| | `bands` | coloured strips from `low` to `high` metres; `low: 0` makes a base of brick or concrete |
+| | `bays`, `mix` | every so many bays in the accent; a share of the sheets in it by chance |
+| Upright tank | `roof.form`, `roof.finish`, `rings` | `cone`, `dome`, `flat`, `floating`; its own colour; stiffeners |
+| | `bands`, `wordmark` | strips as a share of the height; letters round the shell with `size`, `at`, `yaw`, `paint` |
+| Lying tanks | `ends`; `band` and `ends` of each tank | `dished`, `round`, `flat`; colours |
+| `silo` | `cap`, `cover`, `ribs`, `legs`, `foot`, `bands`, `label` | as for tanks |
+| `sphere-tank` | `radius`, `legs`, `bands`, `equator`, `stair`, `label` | gas sphere |
+| `chimney` | `form`, `flues`, `bands` with `stripes`, `share`, `colours`, `second` | `round` or `square`; one to four flues; painted rings |
+| `shipping-container` | `kind`, `doors`, `band`, `cover`, `wordmark`, `lettering` | `dry`, `reefer`, `open-top`, `tank` |
+| Mast | `legs`, `face`, `bands`, `colours` | three or four legs; one to five colours in turn |
+
+`park-hall`, `port-tank`, `yard-silo`, `container-load` and `signal-mast` are seeded sets that use them, with the palettes `industrial-schemes`, `tank-colours` and `container-colours`. A `gable` follows its `facade` unless it has a finish of its own. Signs take capitals, digits and spaces.
+
 ## Harbour quays
 
 Harbour quays are made by the generator [`quay`](../../../producer/af_producer/structures/generators/quay.py): along Z with the sea end at -Z, the sea at y = 0. `definitions generators quay` lists all settings.

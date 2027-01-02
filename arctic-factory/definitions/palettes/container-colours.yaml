@@ -1,0 +1,6 @@
+schemaVersion: 1
+kind: palette
+id: container-colours
+title: Paint of shipping containers
+choices: [container-red, container-blue, container-green, container-orange, container-white, container-grey]
+weights: [3, 3, 2, 2, 1, 2]

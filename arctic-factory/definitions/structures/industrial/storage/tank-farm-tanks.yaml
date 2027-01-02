@@ -12,6 +12,6 @@ variants:
     parameters.height: {min: 6, max: 12, step: 0.5}
     parameters.stair.sweep: {min: 70, max: 220, step: 5}
     parameters.stair.start: {min: 0, max: 200, step: 10}
-    parameters.roof.type: {choices: [cone, dome], weights: [3, 1]}
+    parameters.roof.form: {choices: [cone, dome], weights: [3, 1]}
     parameters.roof.rise: {min: 0.5, max: 1.4, step: 0.1}
     materials.shell: {choices: [tank-white, tank-cream, tank-silver, tank-green, tank-ochre]}
