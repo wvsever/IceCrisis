@@ -3,7 +3,7 @@
     python sources/survey_trollstigen.py --tiles DIR
 
 DIR keeps the downloaded tiles (about 100 MB) and stays outside the repository. Only this script needs the network; builds read the JSON.
-Works as `survey_atlantic_road.py` does and uses its parts. `survey` makes any such road from its PLACE; `survey_ornevegen.py` uses it too. Needs NumPy. Nothing is turned here: x is east and z is south, in metres, one to one.
+Works as `survey_atlantic_road.py` does and uses its parts. `survey` makes any such road from its PLACE; `survey_ornevegen.py` and `survey_bergsbotn.py` use it too. Needs NumPy. Nothing is turned here: x is east and z is south, in metres, one to one.
 """
 import argparse
 import heapq
@@ -31,6 +31,9 @@ PLACE = SimpleNamespace(
     far=30, fine=10, wide=(-2570, -2500, 7200, 7500),  # the mountains: metres between their points and between those they are the mean of, corner and size; the corner of the land is one of the points
     unit=1, planes=False,                      # metres of one step in the heights of the mountains; whether the steps are those from one row to the next as well, which are shorter
     zero=150, sea=False)                       # metres over the sea that the JSON calls 0; whether there is open water, which is then 0
+# What a place has to say only if it is otherwise. `zone`: that of UTM in which it lies. `turn`: degrees from east to south into which -z points, with the `middle` of the frame; then `land` and `wide` lie in that frame.
+# `beyond`: coarser mountains around the mountains, as (metres between points, metres of their own raster, corner and size). `packed`: the rows of the grids are text, see `packed`.
+ELSE = SimpleNamespace(zone=25832, turn=None, middle=None, beyond=None, packed=False, river=None, before=None, up=[], by={})
 SHORE = .5                                 # metres over the zero under which the models mean water
 ROUND = 9.5                                # metres from the middle of a hairpin to the middle of the road
 
@@ -65,6 +68,24 @@ def cheapest(cost, a, b, room=90):
     return [(n % w + x0 + .5, n // w + y0 + .5) for n in way[::-1]]
 
 
+def packed(row):
+    """A row of whole numbers as text: one letter for each from -43 to 43, `~` and two letters for one beyond that, `}` and a letter for so many zeros. `gridOf` in the game reads it."""
+    letter = lambda n: chr(35 + n) if n != 57 else "{"; out, zeros = [], 0
+
+    def rest():
+        nonlocal zeros
+        while zeros:
+            n = min(zeros, 86); out.append(letter(43) * n if n < 3 else "}" + letter(n)); zeros -= n
+    for v in row:
+        if v == 0:
+            zeros += 1; continue
+        rest(); u = v + 3784
+        if not (abs(v) <= 43 or 0 <= u < 87 * 87):
+            raise ValueError(f"{v} is too large a step")
+        out.append(letter(v + 43) if abs(v) <= 43 else "~" + letter(u // 87) + letter(u % 87))
+    rest(); return "".join(out)
+
+
 def through(cost, places):
     out = []
     for a, b in zip(places, places[1:]):
@@ -75,6 +96,8 @@ def through(cost, places):
 def centreline(ground, place):
     # A road is a smooth even band in a rough steep wall. The mean over five metres is lowest in its middle.
     g = np.stack(np.gradient(ground)); slope = np.hypot(*g); rough = np.hypot(*(g - np.stack([mean(v, 2) for v in g]))); cost = .03 + np.minimum(mean(np.maximum(slope - .13, 0) + 2 * rough, 2), 1.5) ** 1.5
+    if place.sea:
+        cost[ground < SHORE] = 3                                               # no road goes over water, which is smooth and even as well
     stops = [place.start]
     for n, bend in enumerate(place.bends):
         stops += place.by.get(n, []) + ([] if not place.bridge or n != place.before else place.bridge + place.up) + [bend]
@@ -92,8 +115,16 @@ def centreline(ground, place):
 
 
 def survey(place, tiles, file, more=None):
-    """Writes the file of a road. `more`: what only this place has, as lists by name, from the models, the corner and the middle."""
-    surface, ground = (model(name, tiles, place.east, place.north, place.tile, place.size, 2000) for name in ("DOM", "DTM"))
+    """Writes the file of a road. `more`: what only this place has, as lists by name, from the tiles, the models, the line of the road and the frame."""
+    place = SimpleNamespace(**{**vars(ELSE), **vars(place)}); url = URL.replace("25832", str(place.zone))
+    surface, ground = (model(name, tiles, place.east, place.north, place.tile, place.size, 2000, url) for name in ("DOM", "DTM"))
+
+    def fetched(name, e, n, w, h, every):
+        path = tiles / name
+        if not path.exists():
+            with urllib.request.urlopen(url.format(model="DTM", e=e, n=n, e1=e + w, n1=n + h, w=w // every, h=h // every), timeout=120) as answer:
+                path.write_bytes(answer.read())
+        return tiff(path)
     y, x = np.ogrid[:place.size[1], :place.size[0]]; road = ground.copy()
     for (a, b), far in place.over:
         here = (x - a) ** 2 + (y - b) ** 2 < far * far; road[here] = surface[here]
@@ -106,36 +137,56 @@ def survey(place, tiles, file, more=None):
     pad = np.pad(over, 7, mode="edge"); level = calm(np.median(np.lib.stride_tricks.sliding_window_view(pad, 15), 1), 80)
     if np.abs(np.diff(level)).max() > .16:
         raise ValueError(f"a slope of {np.abs(np.diff(level)).max():.0%} at {np.abs(np.diff(level)).argmax()} m: the line has left the road")
-    # The river runs where the ground is a hollow.
-    hollow = ground - mean(ground, 12); river = spaced(calm(spaced(through(np.exp(np.clip(hollow, -8, 8) * .6) + .02, place.river), 3), 3), 10); wet = read(mean(ground, 1), river); wet = np.minimum.accumulate(wet)
+    if place.river:
+        # The river runs where the ground is a hollow.
+        hollow = ground - mean(ground, 12); river = spaced(calm(spaced(through(np.exp(np.clip(hollow, -8, 8) * .6) + .02, place.river), 3), 3), 10); wet = read(mean(ground, 1), river); wet = np.minimum.accumulate(wet)
+    else:
+        river, wet = np.zeros((0, 2)), np.zeros(0)
 
-    x0, y0, w, h = place.land; STEP, FAR, FINE = place.step, place.far, place.fine; middle = np.array([x0 + w / 2, y0 + h / 2]); gx, gy = x0 + np.arange(w // STEP + 1) * STEP, y0 + np.arange(h // STEP + 1) * STEP; fine = np.arange(STEP) - (STEP - 1) / 2
-    land = np.mean([read(ground, np.stack(np.meshgrid(gx + a, gy + b), -1)) for a in fine for b in fine], 0)
-    fx, fy, fw, fh = place.wide; path = tiles / "far.tif"; e, n = place.east + fx - FAR / 2, place.north + place.size[1] - fy + FAR / 2
-    if not path.exists():
-        with urllib.request.urlopen(URL.format(model="DTM", e=e, n=n - fh, e1=e + fw, n1=n, w=fw // FINE, h=fh // FINE), timeout=120) as answer:
-            path.write_bytes(answer.read())
-    far = tiff(path).reshape(fh // FAR, FAR // FINE, fw // FAR, FAR // FINE).mean((1, 3))
-    if not ((-1 if place.sea else 0) < far.min() and far.max() < 2000):
-        raise ValueError(f"mountains from {far.min()} to {far.max()} m cannot be right")
+    # The frame: x and z from its middle, and back to metres from the corner of the raster.
+    x0, y0, w, h = place.land; STEP, FAR, FINE = place.step, place.far, place.fine
+    if place.turn is None:
+        middle = np.array([x0 + w / 2, y0 + h / 2]); x0, y0 = x0 - middle[0], y0 - middle[1]; way, side = np.array([0., -1.]), np.array([1., 0.]); to = lambda q: q - middle; back = lambda x, z: middle + np.stack([x, z], -1)
+    else:
+        middle = np.array(place.middle, float); t = np.radians(place.turn); way, side = np.array([np.cos(t), np.sin(t)]), np.array([-np.sin(t), np.cos(t)])
+        to = lambda q: np.stack([(np.asarray(q) - middle) @ side, -(np.asarray(q) - middle) @ way], -1); back = lambda x, z: middle + side * np.asarray(x)[..., None] - way * np.asarray(z)[..., None]
+    gx, gy = x0 + np.arange(w // STEP + 1) * STEP, y0 + np.arange(h // STEP + 1) * STEP; fine = np.arange(STEP) - (STEP - 1) / 2
+    land = np.mean([read(ground, back(*np.meshgrid(gx + a, gy + b))) for a in fine for b in fine], 0)
+
+    def turned(name, corner, size, step, raster):
+        """Mountains in a turned frame, each point the mean of nine places around it, from a raster that holds the whole frame."""
+        x, z = (corner[k] + np.arange(size[k] // step + 1) * step for k in (0, 1)); rim = back(np.array([x[0], x[0], x[-1], x[-1]]), np.array([z[0], z[-1], z[0], z[-1]])); low = np.floor(rim.min(0) / raster - 3) * raster; many = np.ceil((rim.max(0) - low) / raster + 3).astype(int) * raster
+        a = fetched(name, place.east + low[0], place.north + place.size[1] - low[1] - many[1], int(many[0]), int(many[1]), raster); off = (np.arange(3) - 1) * step / 3
+        return np.mean([read(a, (back(*np.meshgrid(x + i, z + j)) - low) / raster) for i in off for j in off], 0)
+    fx, fy, fw, fh = place.wide
+    if place.turn is None:
+        e, n = place.east + fx - FAR / 2, place.north + place.size[1] - fy + FAR / 2
+        fx, fy = fx - middle[0], fy - middle[1]; far = fetched("far.tif", e, n - fh, fw, fh, FINE).reshape(fh // FAR, FAR // FINE, fw // FAR, FAR // FINE).mean((1, 3))
+    else:
+        far = turned("far.tif", (fx, fy), (fw, fh), FAR, FINE)
+    beyond = turned("beyond.tif", place.beyond[2:4], place.beyond[4:6], *place.beyond[:2]) if place.beyond else None
+    for a in (far, beyond):
+        if a is not None and not ((-1 if place.sea else 0) < a.min() and a.max() < 2000):
+            raise ValueError(f"mountains from {a.min()} to {a.max()} m cannot be right")
     if place.sea:
-        land, far = (np.where(a < SHORE, 0, a) for a in (land, far))
+        land, far, beyond = (a if a is None else np.where(a < SHORE, 0, a) for a in (land, far, beyond))
     # Each row as steps from one point to the next, which are short numbers.
     def steps(a, unit):
-        a = np.diff(np.rint((a - place.zero) / unit).astype(int), axis=1, prepend=0); return (np.diff(a, axis=0, prepend=0) if place.planes else a).tolist()
+        a = np.diff(np.rint((a - place.zero) / unit).astype(int), axis=1, prepend=0); a = (np.diff(a, axis=0, prepend=0) if place.planes else a).tolist(); return [packed(r) for r in a] if place.packed else a
     data = {"title": place.title,
             "attribution": "Height data: © Kartverket, CC BY 4.0. Changed: reduced and smoothed.",
-            "frame": {"crs": "EPSG:25832", "origin": [place.east + float(middle[0]), place.north + place.size[1] - float(middle[1])], "axes": "x is east, z is south", "zero": f"y = 0 is {place.zero} m over the zero of NN2000" if place.zero else "y = 0 is the zero of NN2000"},
-            **({"bridge": bridge} if bridge else {}), "bends": [[float(v) for v in np.array(b) - middle] for b in place.bends]}
-    lists = {"road": [[round(float(v), 2) for v in (*(p[i] - middle), level[i] - place.zero)] for i in range(0, len(p), 5)], "river": [[round(float(v), 1) for v in (*(q - middle), y - place.zero)] for q, y in zip(river, wet)], **(more(tiles, middle) if more else {})}
-    grids = {"ground": (float(gx[0] - middle[0]), float(gy[0] - middle[1]), STEP, .1, land), "mountains": (float(fx - middle[0]), float(fy - middle[1]), FAR, place.unit, far)}
+            "frame": {"crs": f"EPSG:{place.zone}", "origin": [place.east + float(middle[0]), place.north + place.size[1] - float(middle[1])], **({"axes": "x is east, z is south"} if place.turn is None else {"minusZ": [round(float(way[0]), 6), round(-float(way[1]), 6)]}), "zero": f"y = 0 is {place.zero} m over the zero of NN2000" if place.zero else "y = 0 is the zero of NN2000"},
+            **({"bridge": bridge} if bridge else {}), "bends": [[float(v) if place.turn is None else round(float(v), 1) for v in to(np.array(b))] for b in place.bends]}
+    lists = {"road": [[round(float(v), 2) for v in (*to(p[i]), level[i] - place.zero)] for i in range(0, len(p), 5)], **({"river": [[round(float(v), 1) for v in (*to(q), y - place.zero)] for q, y in zip(river, wet)]} if place.river else {})}
+    lists |= more(SimpleNamespace(tiles=tiles, middle=middle, surface=surface, ground=ground, road=p, to=to, back=back)) if more else {}
+    grids = {"ground": (float(gx[0]), float(gy[0]), STEP, .1, land), "mountains": (float(fx), float(fy), FAR, place.unit, far), **({"beyond": (*(float(v) for v in place.beyond[2:4]), place.beyond[0], place.beyond[6], beyond)} if place.beyond else {})}
     short = lambda v: json.dumps(v, separators=(",", ":")); text = json.dumps(data, ensure_ascii=False, indent=1)[:-2]
     for name, v in lists.items():
         text += f',\n "{name}": ' + short(v)
     for name, (x, z, step, unit, a) in grids.items():
         text += f',\n "{name}": {{"x": {x}, "z": {z}, "step": {step}, "unit": {unit}, "width": {a.shape[1]}, "height": {a.shape[0]}, "rows": [\n' + ",\n".join(short(r) for r in steps(a, unit)) + "\n]}"
     file.write_text(text + "\n}\n", encoding="utf-8", newline="\n")
-    print(f"road {len(p) - 1} m, height {level.min():.1f} to {level.max():.1f} m, steepest {np.abs(np.diff(level)).max():.1%}, bridge {bridge}, river {len(river) * 10} m from {wet[0]:.0f} to {wet[-1]:.0f} m, {file.stat().st_size} bytes")
+    print(f"road {len(p) - 1} m, height {level.min():.1f} to {level.max():.1f} m, steepest {np.abs(np.diff(level)).max():.1%}, bridge {bridge}, river {len(river) * 10} m, {file.stat().st_size} bytes")
     return p, river, level, bridge
 
 

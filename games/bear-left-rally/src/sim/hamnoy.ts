@@ -5,6 +5,7 @@
 import { distances } from '../../../../arctic-engine/core/distance.ts';
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
 import data from './hamnoy.json' with { type: 'json' };
+import { housesOf } from './found.ts';
 import { smoothly, straight, type Grid } from './survey.ts';
 
 /** How deep the sea gets beside the road, in metres, and how much it falls for each metre from the shore. Nobody measured it. */
@@ -39,22 +40,12 @@ export const heightOf = (x: number, z: number) => Math.max(0, high(x, z));
 /** How deep the sea is, in metres; 0 on land. */
 export const depthOf = (x: number, z: number) => Math.max(0, -high(x, z));
 
-/** Metres from a place to the road, and the way there. */
-function toRoad(x: number, z: number) { let far = Infinity, tx = 0, tz = 0; for (let k = 0; k + 1 < POINTS.length; k++) { const [a, b] = POINTS[k]!, [c, d] = POINTS[k + 1]!, u = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2))), ex = x - a - (c - a) * u, ez = z - b - (d - b) * u, l = Math.hypot(ex, ez); if (l < far) { far = l; tx = ex / l; tz = ez / l; } } return { far, tx, tz }; }
 /** Where the sea lies farther than this from every shore and from the road, its floor is flat: most of the land of the stage, which need not be worked out. */
 const plain = (() => { const { width: W, height: H, step, x: X, z: Z } = near.all, out = new Uint8Array(W * H); for (let j = 10; j < H - 10; j++) for (let i = 10; i < W - 10; i++) if (off[j * W + i]! * step > 32) out[j * W + i] = 1; for (const [x, z] of POINTS) { const i0 = Math.round((x - X) / step), j0 = Math.round((z - Z) / step); for (let j = Math.max(0, j0 - 14); j <= Math.min(H - 1, j0 + 14); j++) out.fill(0, j * W + Math.max(0, i0 - 14), j * W + Math.min(W, i0 + 15)); } return out; })();
 export const openSea = (x: number, z: number) => (plain[Math.round((z - near.all.z) / near.all.step) * near.all.width + Math.round((x - near.all.x) / near.all.step)] ? DEEP : 0);
 
-/** A house as it was measured. */
-export interface House { readonly x: number; readonly z: number; /** From x to z, the way its ridge runs. */ readonly turn: number; /** Along the ridge and across it. */ readonly w: number; readonly d: number; /** Heights over the sea. */ readonly ridge: number; readonly eaves: number; /** It stands on posts, with a deck around it at this height; 0 on land. */ readonly deck: number; /** Metres from its middle to the road. */ readonly far: number }
-/** Metres that a deck goes out beyond the walls, and the least from a wall to the middle of the road. */
-export const APRON = 1.1, CLEAR = 6.4;
-/** Those few that reach too close to the road for a car at speed are moved back from it, by some metres at most. What stands over the water, or with a corner over it, stands on posts. */
-export const HOUSES: readonly House[] = data.houses.map(([x, z, deg, w, d, ridge, eaves]) => {
-  const turn = (deg! * Math.PI) / 180, c = Math.cos(turn), s = Math.sin(turn), way = toRoad(x!, z!), out = Math.abs(way.tx * c + way.tz * s) * (w! / 2) + Math.abs(way.tz * c - way.tx * s) * (d! / 2), low = (x: number, z: number) => Math.min(...[[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].map(([a, b]) => heightOf(x + (c * a! * w! - s * b! * d!) / 2, z + (s * a! * w! + c * b! * d!) / 2)));
-  const wet = low(x!, z!) < 0.9, room = CLEAR + (wet ? APRON : 0) + out, back = Math.max(0, room - way.far), px = x! + way.tx * back, pz = z! + way.tz * back, floor = eaves! - (eaves! > 7.6 ? 5.3 : 2.9);
-  return { x: px, z: pz, turn, w: w!, d: d!, ridge: ridge!, eaves: eaves!, deck: wet ? Math.max(1.7, Math.min(4.5, floor)) : 0, far: way.far + back };
-});
+/** Those few that reach too close to the road for a car at speed are moved back from it, by some metres at most. */
+export const HOUSES = housesOf(data.houses, POINTS, heightOf);
 /** Trees: x, z and height. Which kind they are nobody measured. */
 export const TREES = data.trees.map(([x, z, h]) => [x!, z!, h!] as const).filter(([x, z]) => heightOf(x, z) > 0.4);
 /** Racks in their fields: x, z and the way the rows run. The fields were measured; the racks in them are of one size, which is invented. */

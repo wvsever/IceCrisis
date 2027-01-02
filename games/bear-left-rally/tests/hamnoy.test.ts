@@ -1,7 +1,8 @@
 /** The real E10 at Hamnøy and Reine: that it is the one that was measured, that one drives over its bridges, and that its houses stand where they are seen. */
 import { describe, expect, it } from 'vitest';
 import { autopilot } from '../src/sim/driver.ts';
-import { APRON, ATTRIBUTION, BRIDGES, CLEAR, depthOf, heightOf, HOUSES, LAND, measured, openSea, PEAKS, RACKS, TREES } from '../src/sim/hamnoy.ts';
+import { APRON, CLEAR } from '../src/sim/found.ts';
+import { ATTRIBUTION, BRIDGES, depthOf, heightOf, HOUSES, LAND, measured, openSea, PEAKS, RACKS, TREES } from '../src/sim/hamnoy.ts';
 import { IDLE, newRun, RATE, step } from '../src/sim/rally.ts';
 import { stage as stageOf } from '../src/sim/stage.ts';
 import { straight } from '../src/sim/survey.ts';

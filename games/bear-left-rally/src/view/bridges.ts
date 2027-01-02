@@ -8,7 +8,7 @@ import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { clouds } from '../../../../arctic-engine/tsl/clouds.ts';
 import { hangs } from './hanging.ts';
 import { arch, masonry, parapets } from './stone.ts';
-import { RUN, type Body } from '../sim/solid.ts';
+import { LOW, RUN, type Body } from '../sim/solid.ts';
 import { HUNG, TAR, type Stage } from '../sim/stage.ts';
 
 /** Half the width of the deck, and a bridge with a road so many metres over the sea is one long arch. */
@@ -82,5 +82,7 @@ export function bridges(stage: Stage, shade: number | null, dark = 0): Group {
     const out = (s: number) => { const k = own.findIndex((o) => o.s >= s), q = own[Math.max(0, k)]!, l = own[k < 0 ? own.length - 1 : Math.max(0, k - 1)]!, c = k < 0 ? own.at(-1)! : q; return c.s === l.s ? c.side : l.side + ((c.side - l.side) * (s - l.s)) / (c.s - l.s); };
     show(along(stage, from, to, 2, (s) => { const c = s > own.at(-1)!.s || s < own[0]!.s ? (Math.abs(s - a) < 3 || Math.abs(s - b) < 3 ? way * RAIL : out(s)) : out(s), i = -way * 0.045; return [[c, 0.78], [c + i, 0.72], [c, 0.62], [c + i, 0.52], [c, 0.44], [c - i * 0.3, 0.44], [c - i * 0.3, 0.78]]; }), zinc);
   }
+  // And those that stand alone, as long as the land drops away: one piece goes on into the next.
+  if (stage.guard) for (const way of [-1, 1]) { const own = rails.filter((o) => Math.sign(o.side) === way).sort((c, d) => c.s - d.s), half = LOW.long / 2; for (let k = 0, n = 0; k < own.length; k = n) { n = k + 1; while (n < own.length && own[n]!.s - own[n - 1]!.s < LOW.long + 0.1 && n - k < 30) n++; const c = own[k]!.side, i = -way * 0.045, y = LOW.high, from = own[k]!.s - half, to = own[n - 1]!.s + half, lift = (s: number) => { const p = road.pointAt(s, c); return stage.ground.height(p.x, p.z) - level(s); }; show(along(stage, from, to, 2, (s) => [[c, y], [c + i, y - 0.06], [c, y - 0.16], [c + i, y - 0.26], [c, y - 0.34], [c - i * 0.3, y - 0.34], [c - i * 0.3, y]].map(([a, b]) => [a!, b! + lift(s)] as const)), zinc); } }
   return root;
 }
