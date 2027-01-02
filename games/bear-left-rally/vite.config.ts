@@ -15,5 +15,6 @@ export default defineConfig({
   define: { __BUILD__: JSON.stringify({ sha, time }) },
   server: { fs: { allow: ['../..'] } },
   build: { target: 'es2022', chunkSizeWarningLimit: 1400, modulePreload: false },
-  test: { include: ['tests/**/*.test.ts'] },
+  // Building a stage takes seconds. Files that run in one worker share the stages they have built, so a test may not change a stage or a global.
+  test: { include: ['tests/**/*.test.ts'], pool: 'threads', isolate: false },
 });
