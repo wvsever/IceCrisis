@@ -1,0 +1,87 @@
+name: Arctic Factory infrastructure close-ups
+# DEV evidence only; reuse the existing isolated software WebGPU preview.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/arctic-factory-infrastructure.yml'
+      - 'arctic-factory/producer/af_producer/structures/landmark.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: af-infrastructure-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONNOUSERSITE: '1'
+  PLAYWRIGHT_VERSION: '1.63.0'
+defaults:
+  run:
+    shell: bash
+jobs:
+  preview:
+    name: Original fence, gate and lamp close-ups
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: npm
+          cache-dependency-path: arctic-factory/runtime/package-lock.json
+      - uses: ./.github/actions/setup-blender
+        with:
+          content: python
+      - name: Install runtime dependencies
+        working-directory: arctic-factory/runtime
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --global --ignore-scripts --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: arctic-factory-chromium-${{ runner.os }}-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
+      - name: Install Chromium and system packages
+        run: |
+          if playwright install-deps chromium --dry-run; then
+            playwright install chromium
+          else
+            playwright install --with-deps chromium
+          fi
+      - name: Render isolated infrastructure at close LOD
+        run: |
+          "$BLENDER_PYTHON" arctic-factory/scenes/preview_structures.py \
+            --out "$RUNNER_TEMP/af-infrastructure" \
+            --part fence --part gate --part yard_lamp \
+            --views front34,back34 --light clear-daylight \
+            --size 1920x1080 --lod 0 --profile full
+      - name: Verify originals
+        run: |
+          cases=()
+          for part in fence gate yard_lamp; do
+            for view in front34 back34; do
+              cases+=("$part-$view:clear-daylight")
+            done
+          done
+          joined="$(IFS=,; echo "${cases[*]}")"
+          # The isolated preview deliberately composes a DEV-only temporary layout.
+          # The source checkout must still be clean and the runtime commit exact.
+          test -z "$(git status --porcelain --untracked-files=no)"
+          python3 arctic-factory/tests/check_captures.py "$RUNNER_TEMP/af-infrastructure/captures" \
+            --commit "$HEAD_SHA" --cases "$joined" --size 1920x1080 --allow-dirty-package
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: af-infrastructure-${{ env.HEAD_SHA }}
+          path: |
+            ${{ runner.temp }}/af-infrastructure/captures
+            ${{ runner.temp }}/af-infrastructure/preview.layout.json
+          if-no-files-found: error
+          retention-days: 14

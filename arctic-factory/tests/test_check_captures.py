@@ -94,6 +94,16 @@ class CaptureEvidence(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 checker.main([*arguments, ""])
 
+    def test_structure_preview_case_ids(self):
+        for case in ("yard_lamp-front34--clear-daylight", "yard_lamp-back34--clear-daylight"):
+            with self.subTest(case=case):
+                self.assertIsNotNone(checker.CASE_ID.fullmatch(case))
+        for case in ("../yard_lamp--clear-daylight", "yard__lamp--clear-daylight",
+                     "yard/lamp--clear-daylight", "yard_lamp--clear_daylight",
+                     "yard_lamp--clear-daylight--extra"):
+            with self.subTest(case=case):
+                self.assertIsNone(checker.CASE_ID.fullmatch(case))
+
     def test_corrupt_images(self):
         good = png(0)
         flipped = bytearray(good)
