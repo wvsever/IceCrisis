@@ -66,7 +66,8 @@ jobs:
   producer:
     name: Producer with canonical Blender Python
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # CPU producer suites and two uncached builds need headroom on hosted runners.
+    timeout-minutes: 30
     env:
       PYTHONNOUSERSITE: '1'
     steps:
