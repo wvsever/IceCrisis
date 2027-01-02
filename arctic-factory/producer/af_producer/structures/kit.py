@@ -23,6 +23,7 @@ from .weathering import WeatheringProfile
 MATERIAL = "af-structure"
 LEVELS = 3
 UPRIGHT, REACH, PANE = np.float32(.45), 8.0, 4.0   # shared with runtime/src/structure.js: see Kit.mesh
+ROUND_PANE_CELL = 64  # reserved U cell offset; ordinary pane seeds occupy 0..60
 
 
 @dataclass(frozen=True)
@@ -473,10 +474,20 @@ def _panes(p, n, uv, tri, glass):
         lo, hi = np.full((m, x.shape[1]), np.inf), np.full((m, x.shape[1]), -np.inf)
         np.minimum.at(lo, group, x); np.maximum.at(hi, group, x); return lo, hi
     lo, hi = span(uv[glass]); nl, nh = span(n[glass]); pl, ph = span(p[glass])
-    size = hi - lo; size[((nh - nl).max(1) > .1) | (size.max(1) >= PANE) | (np.abs(nl[:, 1]) > .7)] = PANE
+    size = hi - lo
+    no_room = ((nh - nl).max(1) > .1) | (size.max(1) >= PANE) | (np.abs(nl[:, 1]) > .7)
+    # A full round pane has at least twelve distinct coplanar perimeter vertices
+    # at near-unit radius in centered, dimension-normalized UV space.
+    local = uv[glass] - ((lo + hi) / 2)[group]
+    radius = np.linalg.norm(local / np.maximum(size[group] * .5, 1e-8), axis=1)
+    error = np.zeros(m); np.maximum.at(error, group, np.abs(radius - 1))
+    count = np.bincount(group[first], minlength=m)
+    round_pane = (~no_room) & (count >= 12) & (error < .015) & (size.min(1) > .05) & (np.abs(size[:, 0] - size[:, 1]) < size.max(1) * .03)
+    size[no_room] = PANE
     # The place in steps of half a metre, so that a window keeps its room from one level of detail to the next.
     spot = np.floor((pl + ph) + .5).astype(np.int64) @ (7, 113, 1009); cell = np.stack([spot % 61, spot // 61 % 61], 1)
-    return uv[glass] - ((lo + hi) / 2)[group] + (cell[group] + .5) * 16, size[group, 0] / PANE, size[group, 1] / PANE
+    cell[round_pane, 0] += ROUND_PANE_CELL
+    return local + (cell[group] + .5) * 16, size[group, 0] / PANE, size[group, 1] / PANE
 
 
 def drips(p, n, cloud):

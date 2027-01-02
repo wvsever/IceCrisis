@@ -17,7 +17,7 @@ import numpy as np
 from .scene_light import ABSORPTION_WATER, describe
 from .air_column import ray_air_between
 from .structures.surfaces import SURFACES
-from .structures.kit import PANE
+from .structures.kit import PANE, ROUND_PANE_CELL
 
 PAINTED = {"painted-boards": 0.58, "painted-steel": 0.42, "corrugated": 0.46}     # roughness of sound paint
 UPRIGHT = 0.45                                                                     # as in structures/kit.py
@@ -431,6 +431,11 @@ def glazing_condensation_coverage(n, amount, eligible, lower, grain, frost):
                  n.mul(n.mul(n.add(0.6, n.mul(unit(grain), 0.4)), n.math("SUBTRACT", 1.0, unit(frost))), 0.18))
 
 
+def round_pane_distance(n, normalized_radius, short_side):
+    radius = n.math("MAXIMUM", 0.0, n.math("MINIMUM", normalized_radius, 1.0))
+    return n.mul(n.mul(n.math("SUBTRACT", 1.0, radius), n.math("MAXIMUM", short_side, 0.0)), 0.5)
+
+
 def glazing_weather(n, mask, width, wear, optical, condensation):
     """Decode pane-local coordinates from the imported contract UV and AFMASK."""
     # The importer flips V: recover glTF coordinates before decoding 16 m cells.
@@ -439,6 +444,8 @@ def glazing_weather(n, mask, width, wear, optical, condensation):
     u, v = xyz[0], n.math("SUBTRACT", 1.0, xyz[1])
     cell = [n.math("FLOOR", n.mul(coord, 1 / 16)) for coord in (u, v)]
     x, y = [n.add(coord, n.mul(n.add(c, 0.5), -16)) for coord, c in zip((u, v), cell)]
+    round_pane = n.math('GREATER_THAN', cell[0], ROUND_PANE_CELL - 0.5)
+    cell[0] = n.add(cell[0], n.mul(round_pane, -ROUND_PANE_CELL))
     packed = n.math("ROUND", n.mul(n.split(mask)[2], 255))
     height = n.mul(n.math("FLOOR", n.mul(packed, 0.5)), PANE / 127)
     land = n.math("MODULO", packed, 2)
@@ -446,13 +453,19 @@ def glazing_weather(n, mask, width, wear, optical, condensation):
                       for size, coord in ((width, x), (height, y))]
     bottom = n.math("MAXIMUM", 0.0, n.add(n.mul(height, 0.5), n.mul(y, -1)))
     corner = n.math("EXPONENT", n.mul(n.add(edge_x, bottom), -9))
+    half_x, half_y = [n.math("MAXIMUM", n.mul(size, 0.5), 0.01) for size in (width, height)]
+    nx, ny = n.math("DIVIDE", x, half_x), n.math("DIVIDE", y, half_y)
+    radial = n.math("SQRT", n.add(n.mul(nx, nx), n.mul(ny, ny)))
+    short_side = n.math("MINIMUM", width, height)
+    distance = n.blend(round_pane, n.math("MINIMUM", edge_x, edge_y), round_pane_distance(n, radial, short_side))
+    lower_arc = n.math("POWER", n.math("MAXIMUM", 0.0, n.math("MINIMUM", ny, 1.0)), 2)
+    corner = n.blend(round_pane, corner, lower_arc)
     chance = n.math("FRACT", n.mul(n.math("SINE", n.add(n.add(n.mul(cell[0], 127.1), n.mul(cell[1], 311.7)), 6)), 43758.5453))
     cold = n.mul(n.mul(n.math("SUBTRACT", 1.0, n.mul(wear, 5), clamp=True), n.add(0.3, n.mul(chance, 0.7))), land)
     # Cycles uses its own procedural grain rather than the runtime noise texture.
     grain = n.noise(0.34, 3, offset=0.37)
     needles = n.math("SUBTRACT", 1.0, n.math("ABSOLUTE", n.add(n.mul(n.noise(0.34, 3, offset=1.37), 2), -1)))
-    coverage = glazing_edge_coverage(n, n.math("MINIMUM", edge_x, edge_y),
-                                     n.math("MINIMUM", width, height), corner, grain, needles, cold)
+    coverage = glazing_edge_coverage(n, distance, short_side, corner, grain, needles, cold)
     frost = n.mul(coverage, optical)
     lower = n.add(n.math("DIVIDE", y, n.math("MAXIMUM", height, 0.01)), 0.5)
     haze = glazing_condensation_coverage(n, condensation, n.mul(optical, land), lower, grain, frost)

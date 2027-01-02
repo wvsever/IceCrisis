@@ -7,7 +7,7 @@ import { packSurfaceLayers, distantStainlessRoughness } from './surface-packing.
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector4 } from 'three/webgpu';
 import { Fn, If, attribute, cameraPosition, cross, exp, float, floor, fract, log2, max, min, mix, normalWorldGeometry, normalize, pow, positionWorld, property, sRGBTransferEOTF, select, sin, smoothstep, specularColorBlended, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { createNoiseTexture } from './noise.js';
-import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage, condensationCoverage } from './glazing-optics.js';
+import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage, condensationCoverage, ROUND_PANE_CELL, roundPaneDistance } from './glazing-optics.js';
 
 export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structure/simple';
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
@@ -135,7 +135,9 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
     const pane_ = () => {
       read(0, 1);
       // Windows. UVs are metres from the middle of the window in cells of 16 m, one cell to a window.
-      const window_ = floor(at.div(16)).toVar(), pane = at.sub(window_.mul(16).add(8)).toVar(), dice = k => fract(sin(window_.dot(vec2(127.1, 311.7)).add(k)).mul(43758.5453)).toVar();
+      const packedCell = floor(at.div(16)).toVar(), roundPane = step(ROUND_PANE_CELL, packedCell.x).toVar();
+      const pane = at.sub(packedCell.mul(16).add(8)).toVar();
+      const window_ = packedCell.sub(vec2(roundPane.mul(ROUND_PANE_CELL), 0)).toVar(), dice = k => fract(sin(window_.dot(vec2(127.1, 311.7)).add(k)).mul(43758.5453)).toVar();
       const behind = step(cause.x, PANE - 0.03).toVar(), cloth = smoothstep(0.08, 0.11, min(paint.r, min(paint.g, paint.b))).toVar();
       const optical = paneOpticalWeight(behind, lit.w).toVar();
       // The room is a box as wide as the window and a bit more, seen by following the view through the pane to a wall.
@@ -176,14 +178,19 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       const sill = cause.y.mul(0.5).sub(pane.y).sub(0.05).toVar(), corner = exp(rimmed.x.max(0).add(sill.max(0)).mul(-9)), needles = fine.g.mul(2).sub(1).abs().oneMinus().toVar();
       const creepIn = min(rimmed.x, min(rimmed.y, sill)).sub(chill.mul(corner.mul(0.075).add(0.012)).mul(needles.mul(1.1).add(fine.r.mul(0.7)))).toVar();
       const legacyFrost = smoothstep(0.003, -0.003, creepIn).mul(smoothstep(0, -0.03, creepIn).mul(0.4).add(0.35)).mul(needles.mul(0.5).add(0.5)).mul(step(0.01, chill)).mul(behind);
-      // The rectangular bounds are a proxy, not the actual outline of curved panes.
+      // Old packages keep rectangular bounds; tagged planar round panes use a radial boundary.
       // Measure from the packed pane edge without a fixed 5 cm inset. Prefer
       // lower corners, and limit frost reach relative to small pane dimensions.
       const edge = cause.xy.mul(0.5).sub(pane.abs()).max(vec2(0)).toVar();
       const bottom = cause.y.mul(0.5).sub(pane.y).max(0).toVar();
-      const lowerCorner = exp(edge.x.add(bottom).mul(-9)).toVar();
-      const band = frostBandWidth(min(cause.x, cause.y), lowerCorner, fine.r).toVar();
-      const windowFrost = edgeFrostCoverage(min(edge.x, edge.y), band, chill, needles);
+      const shortSide = min(cause.x, cause.y).toVar();
+      const half = cause.xy.mul(0.5).max(vec2(0.01));
+      const radial = pane.div(half).length().toVar();
+      const roundEdge = roundPaneDistance(radial, shortSide);
+      const lowerArc = pane.y.div(half.y).clamp(0, 1).pow(2);
+      const lowerCorner = mix(exp(edge.x.add(bottom).mul(-9)), lowerArc, roundPane).toVar();
+      const band = frostBandWidth(shortSide, lowerCorner, fine.r).toVar();
+      const windowFrost = edgeFrostCoverage(mix(min(edge.x, edge.y), roundEdge, roundPane), band, chill, needles);
       const frost = mix(legacyFrost, windowFrost, optical).toVar();
 
       // The tint describes the backing, not a second layer of dark glass. Preserve
