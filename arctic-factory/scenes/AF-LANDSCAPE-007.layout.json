@@ -47,7 +47,20 @@
   ],
   "structures": {
     "lodPolicy": "structure",
-    "maxGroundRangeMetres": 1,
+    "maxGroundRangeMetres": 3.6,
+    "onlyPlaced": ["AF-HOUSE-002", "AF-PROP-001"],
+    "collections": [
+      {"id": "village", "collection": "norwegian-village", "seed": 8, "y": "ground", "fill": "ground_house",
+        "sites": [
+          {"x": -27, "z": 590, "yawDegrees": 0},
+          {"x": -44, "z": 580, "yawDegrees": 0},
+          {"x": -4, "z": 548, "yawDegrees": 0},
+          {"x": -10, "z": 576, "yawDegrees": 30},
+          {"x": -28, "z": 530, "yawDegrees": 0},
+          {"x": -10, "z": 496, "yawDegrees": 330},
+          {"x": 4, "z": 518, "yawDegrees": 0}
+        ]}
+    ],
     "placements": [
       {
         "id": "bridge-hulvagen-west",
@@ -506,7 +519,8 @@
       "verticalFovDegrees": 50,
       "near": 0.2,
       "far": 14000
-    }
+    },
+    {"id": "village", "purpose": "Houses and cabins on the shore, from a boat", "position": [-104, 7, 640], "target": [-22, 8, 584], "verticalFovDegrees": 40, "near": 0.2, "far": 14000}
   ],
   "lighting": {
     "assetId": "AF-LIGHT-001",
@@ -637,6 +651,7 @@
   ],
   "limitations": [
     "Ground, road and bridges are real places from height data of Kartverket, CC BY 4.0, changed; everything finer, and the snow, is invented.",
+    "The seven houses are invented: nothing stands there in the real place, and no path leads to them.",
     "The skerries are open at the outer edges; the mountains of the mainland are not there.",
     "The asphalt is bare all the way.",
     "Collision belongs to the games.",

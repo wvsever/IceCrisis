@@ -18,6 +18,24 @@ def _r(i, j, seed, k):
     return t[(i * 73 + j * 1571 + (i ^ (j * 7)) * 211) & 8191]
 
 
+def front_optical_masks(near, wide, stuff, big, fresh, run):
+    """Bounded optical masks for the solid front; openness is in 0..1.
+
+    A sheltered cleft should have a longer effective light path and less
+    ambient illumination than an exposed face. Use broad enclosure rather
+    than the small-scale noise to localize this effect. A remains above the
+    debris threshold: dark blue ice is not a moraine.
+    """
+    cleft = soft(.47, .12, wide)
+    enclosed = cleft * soft(.48, .10, near)
+    ao = np.clip(.10 + .40 * soft(.05, .56, near) +
+                 .50 * soft(.05, .66, wide) - .20 * soft(.0, .5, run)
+                 - .12 * enclosed, .08, 1)
+    thick = np.clip(.40 + .09 * stuff + .12 * big + .22 * fresh +
+                    .26 * run + .5 * cleft + .13 * enclosed, .345, 1)
+    return ao, thick
+
+
 class Front:
     def __init__(self, line, height, share, seed):
         """``line(u)`` is how far the front stands out at ``u`` metres from the axis, ``height(u, l)`` the mean surface and
@@ -141,9 +159,8 @@ class Front:
     def paint(self, p, tri, look):
         src, nrm, tri = shade(p, tri); q = p[src]; fine = q.astype(F); y = q[:, 1]; near, wide = look(q, nrm); b = self.behind(fine[:, 0], fine[:, 2])[1]
         stuff = noise3(fine, (7, 7, 7), self.seed + 70); big = noise3(fine, (26, 34, 26), self.seed + 71)
-        fresh = soft(.12, .5, big) * soft(.35, .0, nrm[:, 1]); cleft = soft(.47, .12, wide)
+        fresh = soft(.12, .5, big) * soft(.35, .0, nrm[:, 1])
         run = perlin(fine[:, 0] / 6, y / 55, self.seed + 72) * soft(.45, .0, nrm[:, 1])                                     # melt water and old cracks colour the face in upright bands
         snow = soft(.62, .88, nrm[:, 1] + .12 * stuff) * (.35 + .65 * soft(.12, .4, wide)) * (.45 + .55 * soft(15, 110, b)) * (y > 6)
-        ao = np.clip(.10 + .40 * soft(.05, .56, near) + .50 * soft(.05, .66, wide) - .20 * soft(.0, .5, run), .1, 1)
-        thick = np.clip(.40 + .09 * stuff + .12 * big + .22 * fresh + .26 * run + .5 * cleft, .345, 1)
+        ao, thick = front_optical_masks(near, wide, stuff, big, fresh, run)
         return q, nrm, np.clip(np.stack([snow, ao, soft(7, 1, y), thick], 1), 0, 1), tri

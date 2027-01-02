@@ -26,3 +26,16 @@ test('missing provenance never claims matching, and unsuitable images are not di
   for (const s of ['matched-inputs', 'changed-lighting-inputs', 'unverified-inputs']) assert.equal(mayComparePixels(s), true);
   for (const s of ['no-baseline', 'incompatible-scene-or-size', 'incompatible-camera', 'incompatible-samples']) assert.equal(mayComparePixels(s), false);
 });
+
+test('Cycles quality, seed and thread changes cannot masquerade as matched inputs', () => {
+  const cycles = { ...picture, renderer: 'cycles' };
+  const defaults = { quality: 'preview', samples: 24, seed: 1, threads: 0 };
+  const current = { ...review, cyclesSettings: defaults };
+  assert.equal(compareInputs(current, review, cycles, cycles), 'matched-inputs');
+  for (const change of [{ quality: 'full' }, { seed: 2 }, { threads: 4 }]) {
+    const old = { ...review, cyclesSettings: { ...defaults, ...change } };
+    assert.equal(compareInputs(current, old, cycles, cycles), 'incompatible-cycles-settings');
+    assert.equal(compareInputs(current, old, picture, picture), 'matched-inputs');
+  }
+  assert.equal(mayComparePixels('incompatible-cycles-settings'), false);
+});

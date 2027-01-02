@@ -127,6 +127,8 @@ const CAMERAS = [
   { id: 'fjord-crevasse', position: [-300, 90, -6900], target: [-380, 40, -7060], verticalFovDegrees: 50, near: 0.3, far: 14000 },
   { id: 'fjord-ridge', position: [200, 250, -1500], target: [3000, 900, -5000], verticalFovDegrees: 25, near: 1, far: 14000 },
   { id: 'fjord-seam', position: [axis(-2000) + 150, 60, -1700], target: [axis(-2000) + 900, 160, -2000], verticalFovDegrees: 50, near: 0.3, far: 14000 },
+  // Near-nadir view within the fixture's 1500 m extent; not the full landscape camera.
+  { id: 'fjord-overhead', position: [40, 1450, -4000], target: [40, 0, -4100], verticalFovDegrees: 64, near: 1, far: 14000 },
   { id: 'fjord-bear', position: [2, 3.4, 48], target: [8, 1.2, 14], verticalFovDegrees: 50, near: 0.1, far: 14000 },
 ];
 

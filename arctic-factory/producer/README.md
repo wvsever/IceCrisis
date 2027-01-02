@@ -109,6 +109,14 @@ LOD transition. Compare the day/unlit and lit windows against licensed photograp
 design analogues (not evidence of an actual station's interior). Keep this separate from
 glazing transmission work (AFR-01) and lighting (AFR-03).
 
+Residential extension: the same proxy is used for rectangular LOD0 windows of lived-in
+fictional houses when curtains are not fully closed. A 5-by-5 vertex grid adds depth cues
+with at most 32 pane triangles, preserves the existing palette and scales emission by the
+window's illumination weight. Foreground curtains, candles, plants and trim remain unchanged;
+closed curtains, unoccupied rooms, arched windows and distant LODs retain their existing path.
+Use the same matched preview and Cycles comparison with `greenland_small_red` and
+`greenland_small_yellow` at both revisions. The proxy is not a reconstruction of actual interiors.
+
 Regression: `python -m unittest af_producer.tests.test_items.InteriorProxyTest` from
 `producer/`. At submission, the connector-only session could not execute Blender,
 software WebGPU, the full checkout or the new tests. No baseline/candidate PNGs or
