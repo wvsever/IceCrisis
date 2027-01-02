@@ -99,7 +99,7 @@ export function ship(): Level {
     levers: [
       { id: 'breaker-engine', at: [-6, 5.6, 66], hint: 'Pull the engine breaker', look: 'breaker' },
       { id: 'breaker-bridge', at: [-4, 17, 61], hint: 'Pull the bridge breaker', look: 'breaker' },
-      { id: 'breaker-mast', at: [0, 14.8, 4.6], hint: 'Pull the crane breaker', look: 'breaker' },
+      { id: 'breaker-mast', at: [0, 14.8, 4.6], hint: 'Pull the crane breaker', look: 'breaker', yaw: Math.PI },
     ],
     plates: [{ id: 'plate-hold', min: [-2, 1, 36], max: [0, 1, 38] }],
     hearts: [], icicles: [],

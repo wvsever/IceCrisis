@@ -1,6 +1,7 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { Shake } from '../../../../arctic-engine/camera/shake.ts';
 import { turn } from '../../../../arctic-engine/core/angles.ts';
+import { overLand } from '../sim/land';
 import { raycast, type V3 } from '../sim/solid';
 import type { Game } from '../sim/game';
 
@@ -41,7 +42,7 @@ export class Follow {
     this.target.x = damp(this.target.x, goal.x, 16, seconds); this.target.z = damp(this.target.z, goal.z, 16, seconds); this.target.y = damp(this.target.y, goal.y, 9, seconds);
     const floating = game.mode === 'swim' && !game.under;
     const want = game.under ? 4.2 : 5.4, from: V3 = [this.target.x, this.target.y, this.target.z], boxes = game.mode === 'swim' ? game.level.boxes.filter((b) => b.kind !== 'floe') : game.level.boxes;
-    const behind = (pitch: number): V3 => [-Math.sin(this.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(this.yaw) * Math.cos(pitch)], space = (pitch: number) => raycast(boxes, from, behind(pitch), want + 0.2, 0.22);
+    const behind = (pitch: number): V3 => [-Math.sin(this.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(this.yaw) * Math.cos(pitch)], space = (pitch: number) => { const way = behind(pitch); return overLand(game.level.land, from, way, raycast(boxes, from, way, want + 0.2, 0.22), 0.3); };
     // With a wall at her back the camera looks down from above her instead of creeping into her neck.
     let lift = 0, most = space(this.pitch);
     if (most < 3 && this.pitch > -0.2) for (const more of [0.3, 0.6, 0.9]) { if (this.pitch + more > 1.3) break; const r = space(this.pitch + more); if (r > most + 0.3) { most = r; lift = more; } if (r >= 3) break; }

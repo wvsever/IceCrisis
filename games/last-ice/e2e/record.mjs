@@ -3,11 +3,16 @@ import { createServer } from 'vite';
 
 export async function recording(level = 1) {
   const vite = await createServer({ configFile: false, server: { middlewareMode: true, watch: null, ws: false, hmr: false }, appType: 'custom', logLevel: 'error' });
-  const { Player, LEVEL_1, LEVEL_2 } = await vite.ssrLoadModule('/tests/walkthrough.ts');
+  const { Player, LEVEL_1, LEVEL_2, LEVEL_3 } = await vite.ssrLoadModule('/tests/walkthrough.ts');
   const { Game } = await vite.ssrLoadModule('/src/sim/game.ts');
   const p = new Player(new Game(null, level)), marks = [], seen = new Set();
   const tick = p.tick.bind(p);
-  const spots = level === 2 ? [
+  const spots = level === 3 ? [
+    ['ice', (g) => g.time > 1, 0.7, 0.12], ['fishing', (g) => g.pos[1] > 1.7 && g.mode === 'ground', 1.2, 0.2], ['boathouse', (g) => g.pos[0] > 17.8 && g.pos[2] > -26.5 && g.pos[2] < -25, 0.9, 0.12], ['breaker', (g) => g.levers.size === 1, 1.57, 0.25], ['shore', (g) => g.levers.size === 1 && g.pos[2] > -8, 0.2, 0.12],
+    ['yard', (g) => g.pos[2] > 11 && g.pos[0] > 20, 0.9, 0.2], ['quay', (g) => g.pos[2] > 15 && g.pos[0] < 14 && g.pos[1] < 3, -1.57, 0.2], ['crate', (g) => g.shove && g.shove.time < 0.5 && g.pos[0] < -25, -1.1, 0.3], ['stack', (g) => g.levers.size === 2, 2.6, 0.3],
+    ['leap', (g) => g.levers.size === 2 && g.pos[2] > 26.5 && g.mode === 'air', -0.3, 0.2], ['deck', (g) => g.levers.size === 2 && g.pos[2] > 33 && g.mode === 'ground', -0.8, 0.15], ['dark', (g) => g.powerOff, 1.9, 0.2],
+    ['cub', (g) => g.cub, 1.3, 0.25], ['village', (g) => g.cub && g.pos[2] < 6 && g.pos[0] > 50, 3.14, 0.12], ['bridge', (g) => g.cub && g.pos[2] < -84, 3.14, 0.2], ['finale', (g) => g.ended, 0, 0.2],
+  ] : level === 2 ? [
     ['thin', (g) => g.pos[2] > -31 && g.mode === 'ground', 0, 0.12], ['light', (g) => g.roaring > 0 && g.roaring < 0.9, 0.5, 0.1], ['ridge', (g) => g.pos[1] > 2.9 && g.mode === 'ground', -0.5, 0.15], ['deck', (g) => g.pos[1] > 8.9 && g.mode === 'ground', -0.35, 0.15],
     ['hold', (g) => g.pos[1] < 1.1 && g.pos[1] > 0.9 && g.mode === 'ground' && g.pos[2] > 20, 0.1, 0.2], ['crate', (g) => g.shove && g.shove.time < 0.5, -0.8, 0.3], ['engine', (g) => g.pos[2] > 44.5 && g.pos[1] < 2, 0, 0.15],
     ['piston', (g) => g.pos[1] > 3 && g.pos[2] > 57 && g.mode === 'ground', 0.5, 0.25], ['shaft', (g) => g.pos[1] > 11.5 && g.pos[1] < 12 && g.mode === 'ground', 2.2, 0.1], ['bridge', (g) => g.levers.has('breaker-bridge') && g.pos[2] < 58, 3.14, 0.12],
@@ -24,7 +29,7 @@ export async function recording(level = 1) {
     ['finale', (g) => g.ended, 0, 0.2],
   ];
   p.tick = (input) => { tick(input); for (const [name, when, yaw, pitch] of spots) if (!seen.has(name) && when(p.game)) { seen.add(name); marks.push([name, p.inputs.length, yaw, pitch]); } };
-  for (const part of level === 2 ? LEVEL_2 : LEVEL_1) part(p);
+  for (const part of [LEVEL_1, LEVEL_2, LEVEL_3][level - 1]) part(p);
   await vite.close();
   marks.sort((a, b) => a[1] - b[1]);
   return { inputs: p.inputs, marks };

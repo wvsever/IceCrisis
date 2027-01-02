@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "node e2e/keys.mjs && node e2e/play.mjs && node e2e/play.mjs test-results/level-2 \"\" 2",
+    "test:browser": "node e2e/keys.mjs && node e2e/play.mjs && node e2e/play.mjs test-results/level-2 \"\" 2 && node e2e/play.mjs test-results/level-3 \"\" 3",
     "test:backend": "node e2e/backend.mjs"
   },
   "dependencies": {
