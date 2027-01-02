@@ -22,6 +22,19 @@ Then download the archives, compare the SHA-256 of the pictures, and **open the 
 
 A success means that the pictures are complete and genuine. It is no opinion about how they look, no stage change and no release.
 
+### Additional fixed Arctic Factory views (AFR-10)
+
+The existing `landscape.capture` operation also accepts these already committed scene layouts and camera IDs:
+
+| Scene | Additional fixed views |
+| --- | --- |
+| AF-LANDSCAPE-004 | `bay-bears`, `bay-play`, `bay-castle`, `bay-arch`, `bay-overview` |
+| AF-LANDSCAPE-005 | `home-ice`, `home-far`, `home-ridge`, `home-yard`, `home-sea`, `home-overview`, `home-east`, `home-office`, `home-camp` |
+| AF-LANDSCAPE-008 | `harbour-overview`, `harbour-boat`, `supply-quay-deck`, `fishing-quay`, `foot-bridge`, `south-cove`, `village` |
+| AF-LANDSCAPE-006 | `office-west`, `office-roof`, `office-entry`, `office-basement`, `office-garage` |
+
+Use the original landscape request example, replace `scene` and `camera` with a matching pair, and retain DEV, WebGPU and one of neutral-overcast, clear-daylight or golden-hour. The resolver checks the requested camera and lighting against the exact admitted commit; a camera from another scene or not yet present at that commit is rejected. This extends only fixed landscape views, not arbitrary local camera plans or the Cycles renderer. The existing 20-minute / 20 MB single-view budget, admission limits and terminal selective retrieval are unchanged. The historical six-minute measurement applies to the original landscape capture, not to these newly exposed views. New views must be rendered and inspected before making photographic or timing claims.
+
 ## Retrieve one original without the other archives
 
 Use a successful response from the trusted response branch; do not construct your own receipt from a green workflow. The [selective retrieval utility](../evidence/retrieve_original.py) works with the existing evidence contract for Frost, landscape and game captures. With the repository Python dependencies available:
