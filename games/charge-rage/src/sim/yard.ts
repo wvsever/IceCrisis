@@ -53,7 +53,7 @@ const list = (): Body[] => {
 
 const inside = (x: number, z: number) => Math.max(PAVING.x0 - x, x - PAVING.x1, PAVING.z0 - z, z - PAVING.z1);
 /** Snow on the paving in metres: below zero the wind has swept it bare. */
-const lies = (x: number, z: number) => (rolling(x * 0.13, z * 0.24, 61) * 0.62 + rolling(x * 0.62, z * 0.8, 62) * 0.38 - 0.51) * 0.3 + smooth(-3.5, 0, inside(x, z)) * 0.12;
+const lies = (x: number, z: number) => (rolling(x * 0.13, z * 0.24, 61) * 0.62 + rolling(x * 0.62, z * 0.8, 62) * 0.38 - 0.6) * 0.3 + smooth(-3.5, 0, inside(x, z)) * 0.12;
 function high(x: number, z: number) {
   const out = inside(x, z), rim = Math.min(x - LAND.x, LAND.x + LAND.w - x, z - LAND.z, LAND.z + LAND.h - z), base = level(x, z), plain = base + 0.06 + (rolling(x * 0.09, z * 0.06, 63) - 0.35) * 0.22 * smooth(4, 16, out) + (rolling(x * 0.045, z * 0.03, 64) - 0.5) * 1.3 * smooth(75, 105, Math.hypot(x, z - 10)), land = SHEET + (plain - SHEET) * smooth(2, 38, rim);
   const y = out < 1.2 ? base + Math.max(-0.07, Math.min(0.07, lies(x, z))) * (1 - smooth(0, 1.2, out)) + 0.06 * smooth(0, 1.2, out) : land;

@@ -1,6 +1,7 @@
 /** Broken rock along the stony banks. The ground there is drawn in cells of more than a metre, too coarse for a rock face at the water, so this stands in front of it. */
 import { Vector3, type BufferGeometry } from 'three';
-import { hewn, rockSurface } from '../../../../arctic-engine/land/rocks.ts';
+import { hewn } from '../../../../arctic-engine/land/hewn.ts';
+import { rockSurface } from '../../../../arctic-engine/land/rocks.ts';
 import type { Course } from '../sim/track.ts';
 import { smooth } from '../../../../arctic-engine/core/rolling.ts';
 import { hash } from '../../../../arctic-engine/core/scatter.ts';

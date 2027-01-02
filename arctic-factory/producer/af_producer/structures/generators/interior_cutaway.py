@@ -1,7 +1,7 @@
 """Original fictional cutaway interiors, using the existing declarative structure kit.
 
 Floor level is Y=0, front (-Z) and right (+X) are open for inspection.
-The ceiling strip supports a visible emissive fixture, not a scene light.
+The ceiling strip supports a visible diffuser and optional photographic light settings.
 """
 from .. import design as d
 from .interior_technical import TECHNICAL_TYPES
@@ -62,10 +62,14 @@ def shelf(k, c, materials):
 
 @d.component("interior-ceiling-light", width=d.Number(.4, 1.5, .9),
              depth=d.Number(.12, .35, .22), lit=d.Flag(True),
+             candela=d.Number(0, 1000, 180, "candela"),
+             light_colour=d.Colour((1., .86, .73)),
+             beam=d.Number(20, 75, 58, "half-angle degrees"),
+             reach=d.Number(1, 10, 5, "metres"),
              frame=d.Material("frame"))
 def light(k, c, materials):
     k.box((0, -.035, 0), (c.width, .07, c.depth), *c.frame)
-    # Downward-facing diffuser, just below the housing; no actual light source.
+    # Downward-facing diffuser; the review composer can attach a separate spotlight.
     w, z = c.width / 2 - .025, c.depth / 2 - .02
     k.panel((-w, -.071, -z), (w, -.071, -z), (-w, -.071, z),
             "glass", (.86, .82, .72) if c.lit else (.60, .60, .58), .65 if c.lit else 0)
@@ -203,7 +207,7 @@ def fits(p, components, materials):
                             frame=d.Finish("moulded", (.23, .25, .26), .04),
                             upholstery=d.Finish("moulded", (.28, .34, .39), .05)),
              components=(*FLOOR_TYPES, "interior-ceiling-light"),
-             check=fits, version=2, rests=True, snow=0, uses=("adventure", "settlement", "exploration"))
+             check=fits, version=3, rests=True, snow=0, uses=("adventure", "settlement", "exploration"))
 def cutaway(k, parameters, components, materials):
     w, z, h = parameters.width, parameters.depth, parameters.height
     with k.using(snow=0):

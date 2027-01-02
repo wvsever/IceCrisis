@@ -63,8 +63,8 @@ export class PawLevel {
   /** Call before the clips are applied, like the springs. */
   release() { for (const { upper, lower, foot, pose } of this.legs) { upper.quaternion.copy(pose[0]); lower.quaternion.copy(pose[1]); foot.quaternion.copy(pose[2]); } }
 
-  /** Call after the clips and the position of the bear are set. `higher` tells how much higher than under the bear the snow lies at a place; null off the ice. */
-  apply(higher: ((x: number, z: number) => number) | null, seconds: number) {
+  /** Call after the clips and the position of the bear are set. `higher` tells how much higher than under the bear the snow lies at a place; null off the ice. `level` makes up at once for a body that leans; it is no part of `raised`. */
+  apply(higher: ((x: number, z: number) => number) | null, seconds: number, level: ((x: number, z: number) => number) | null = null) {
     const share = 1 - Math.exp(-Math.max(0, seconds) / FOLLOW);
     this.model.updateMatrixWorld(true);
     for (const leg of this.legs) {
@@ -72,7 +72,8 @@ export class PawLevel {
       pose[0].copy(upper.quaternion); pose[1].copy(lower.quaternion); pose[2].copy(foot.quaternion);
       toes.getWorldPosition(toe);
       leg.offset += ((higher ? higher(toe.x, toe.z) : 0) - leg.offset) * share;
-      if (Math.abs(leg.offset) < 5e-4) continue;
+      const lift = leg.offset + (level ? level(toe.x, toe.z) : 0);
+      if (Math.abs(lift) < 5e-4) continue;
       upper.getWorldPosition(root); lower.getWorldPosition(knee); foot.getWorldPosition(end);
       const a = root.distanceTo(knee), b = knee.distanceTo(end), before = root.distanceTo(end);
       if (Math.min(a, b) < 1e-6) continue; // no usable two-bone chain
@@ -81,7 +82,7 @@ export class PawLevel {
       originalAxis.subVectors(end, root).normalize();
       perpendicular(bend.subVectors(knee, root), originalAxis);
       const authoredBend = bend.lengthSq() >= BEND_EPS * BEND_EPS;
-      end.y += leg.offset;
+      end.y += lift;
       axis.subVectors(end, root);
       const distance = axis.length();
       if (distance < 1e-8) {

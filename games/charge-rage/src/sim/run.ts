@@ -5,7 +5,7 @@ import { newDrift, turned, type Drift } from './donut.ts';
 import { hand } from './hand.ts';
 import { onDrive, startOf, type Body, type Yard } from './yard.ts';
 
-/** Changes whenever the same keys would give another score. */ export const VERSION = 3;
+/** Changes whenever the same keys would give another score. */ export const VERSION = 4;
 export const RATE = 60, DT = 1 / RATE, COUNTDOWN = 3 * RATE, LONG = 90 * RATE;
 export const POINTS = { /** For a full turn, times its quality. */ turn: 100, /** For a charger that went down in a donut. */ charger: 250, /** When all of them did. Then they are repaired and it begins again. */ all: 500 } as const;
 /** What each next turn on the same spot is still worth: the snow there is worn. */ const WORN = [1, 1, 0.6, 0.3, 0.1] as const;
@@ -16,6 +16,7 @@ export const CHAIN = { most: 5, near: 7, creep: 1, hold: 5 * RATE } as const;
 /** Blows from a wall or a bank, in metres a second, that end a donut, and the chain. Less is a scratch. */ const HARD = { donut: 1.8, chain: 3 } as const;
 /** Steps in which a donut may still begin after its charger fell: who swings into one has hit it just before the tail is out. */ const EARLY = 1.5 * RATE;
 /** Steps until somebody who lies on his side, or pushes in vain or ploughs through the deep snow outside, is put back. */ const HELPLESS = { lies: 1.2 * RATE, stuck: 2.5 * RATE } as const;
+/** Slower than this, in metres a second, the truck is parked when nobody asks for anything: the yard falls, and it would roll to the far end. */ const PARKED = 0.4;
 export interface Keys extends Controls { /** Back to the start. */ back: boolean }
 export const IDLE: Keys = { ...COAST, back: false };
 export type State = 'up' | 'leaning' | 'down';
@@ -40,8 +41,9 @@ const falls = (b: Body): Fall | undefined => (b.kind === 'charger' ? [0.05, 0.08
 export function step(yard: Yard, r: Run, keys: Keys) {
   r.news.length = 0; r.blow = null; if (r.tick < LONG + 1e6) r.tick++;
   if (r.tick <= 0) { r.car.rpm += ((keys.gas ? 3800 : PICKUP.idle) - r.car.rpm) * 0.1; return; }
-  const done = r.tick > LONG, back = keys.back && !r.asked && !done; r.asked = keys.back; const { car, chargers } = r;
+  const done = r.tick > LONG, back = keys.back && !r.asked && !done; r.asked = keys.back; const { car, chargers } = r, { x: stoodX, z: stoodZ } = car;
   drive(PICKUP, car, done ? { ...COAST, brake: speedOf(car) > 1 ? 0.5 : 0, hand: speedOf(car) <= 1, wheel: 0 } : keys, yard.floor, yard.surface, DT); if (!done) hand(car, keys, DT);
+  if ((done || !(keys.gas || keys.brake)) && speedOf(car) < PARKED && uprightOf(car) > 0.9) { car.x = stoodX; car.z = stoodZ; car.vx = car.vz = 0; }
   // What lies flat is no longer there, and what leans can be struck again once the truck has let go of it.
   const gone = yard.chargers.filter((_, n) => chargers[n]!.state === 'down' || r.tick - chargers[n]!.struck < 40).map((b) => b.id), had = gone.length;
   const blow = (r.blow = strike(yard.solid, PICKUP, car, gone, falls)), solid = blow && blow.body.kind !== 'charger' ? blow.hard : 0, wall = solid > HARD.donut;

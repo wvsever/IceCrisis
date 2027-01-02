@@ -64,7 +64,7 @@ export class SnowWorld {
     // The mountains stand around everything, so the map around the player leaves them out.
     const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });
     this.still.add([this.ground.solid, this.landscape.root], far); sun.shadow.shadowNode = new SunShadow(sun, this.still);
-    const picture = pictureOf(renderer); this.powder = new Powder(renderer, snowfieldOf(land, SUN, { shown: shownOf, hazed }), picture?.over ? (ahead) => picture.reveals(ahead) : null); scene.add(this.powder.root);
+    const picture = pictureOf(renderer); this.powder = new Powder(renderer, snowfieldOf(land, SUN, { shown: shownOf, hazed }), picture?.over ? (ahead, soft) => picture.reveals(ahead, soft) : null); scene.add(this.powder.root);
   }
 
   /** The approved models are only used for the bears and the fish here. */
