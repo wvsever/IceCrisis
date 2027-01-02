@@ -1,4 +1,4 @@
-import { packSurfaceLayers } from './surface-packing.js';
+import { packSurfaceLayers, distantStainlessRoughness } from './surface-packing.js';
 // The `af-structure` material: one material for everything built, so a house or a ship is a single draw.
 // Vertex attributes choose the surface and its paint. `_afmask`: R settled snow, G ambient occlusion, B wetness,
 // A index of the surface. `_aftint`: RGB paint colour (sRGB), A wear, or for glass the light from inside.
@@ -382,7 +382,7 @@ export function createSimpleStructureMaterial({ colour, relief }, { shadowPositi
   const neutral = own.dot(vec3(0.2126, 0.7152, 0.0722)).max(GLASS_BACKING_FLOOR);
   const backing = mix(own, mix(own, vec3(neutral), GLASS_BACKING_NEUTRAL_SHARE), clear).mul(distantRoomMean(clear));
   const glassPaint = mix(vec3(0.05, 0.06, 0.07), backing, optical);
-  const roughRows = uniformArray(SURFACES.map(([name, textured]) => textured && !LOOK[name].paint ? measured.get(name)?.roughness ?? 0.88 : LOOK[name].paint ? 0.58 : 0.88));
+  const roughRows = uniformArray(SURFACES.map(([name, textured]) => name === 'brushed-stainless' ? distantStainlessRoughness(measured.get(name)) : textured && !LOOK[name].paint ? measured.get(name)?.roughness ?? 0.88 : LOOK[name].paint ? 0.58 : 0.88));
   const rough = select(isGlass, mix(float(0.12), float(0.07), optical), select(isIce, 0.3, select(isSnow, 0.9, roughRows.element(id.toInt()))));
   const paint = varying(vec4(select(isSnow, vec3(0.888, 0.90, 0.912), select(isIce, vec3(0.62, 0.69, 0.74), select(isGlass, glassPaint, own))), layer)).toVar(), kind = varying(vec4(row.xyz, row.w)).toVar();
   const windowOptics = varying(optical).toVar();
