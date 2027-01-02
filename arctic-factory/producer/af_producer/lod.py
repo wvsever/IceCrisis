@@ -140,12 +140,15 @@ class GridLod:
             s = h
         return a
 
-    def tile_errors(self, level):
+    def tile_errors(self, level, *, tile_local=False):
         """Measured maximum distance from LOD0 vertices to the level's surface, metres.
 
         A pattern search over the level surface, sampled on the working grid,
         gives an upper bound per vertex; the vertices that could be the worst of
         their tile are then measured exactly against the level's triangles.
+        For independently selected terrain tiles, tile_local confines both the
+        upper-bound search and exact distances to the owning tile. The default
+        retains the whole-surface measurement for overlapping glacier shells.
         """
         s, out = self.s, np.zeros((self.R, self.C))
         if level == 0:
@@ -154,6 +157,7 @@ class GridLod:
         r, c = np.nonzero(self.active[0] & ~self.active[level])
         p = self.p[r, c]
         rr, cc = r.copy(), c.copy()
+        rlo, clo = r // s * s, c // s * s
         v = a[r, c] - p; best = (v * v).sum(-1)
         todo = np.arange(len(r))
         for step in (6, 3, 2, 1, 1):
@@ -162,20 +166,28 @@ class GridLod:
             for dr in (-step, 0, step):
                 for dc in (-step, 0, step):
                     if dr or dc:
-                        q, w = np.clip(r0 + dr, 0, a.shape[0] - 1), np.clip(c0 + dc, 0, a.shape[1] - 1)
+                        if tile_local:
+                            q = np.clip(r0 + dr, rlo[todo], rlo[todo] + s)
+                            w = np.clip(c0 + dc, clo[todo], clo[todo] + s)
+                        else:
+                            q, w = np.clip(r0 + dr, 0, a.shape[0] - 1), np.clip(c0 + dc, 0, a.shape[1] - 1)
                         v = a[q, w] - p[todo]; d = (v * v).sum(-1)
                         k = d < best[todo]; t = todo[k]
                         best[t] = d[k]; rr[t] = q[k]; cc[t] = w[k]
         d = np.sqrt(best)
-        tri = self.p.reshape(-1, 3)[self.triangles(level)[1]]
+        ids, indices = self.triangles(level)
+        tri = self.p.reshape(-1, 3)[indices]
         lo, hi = tri.min(1), tri.max(1)
+        cuts = np.searchsorted(ids, np.arange(self.R * self.C + 1))
         tile = r // s * self.C + c // s                        # border samples are locked, so none lies between tiles
         order = np.argsort(tile, kind="stable")
         for k in np.split(order, np.flatnonzero(np.diff(tile[order])) + 1):
             if len(k):
+                t = tile[k[0]]
+                own = slice(cuts[t], cuts[t + 1]) if tile_local else slice(None)
                 q, reach = p[k], d[k].max() + 1e-3
-                near = ((lo <= q.max(0) + reach) & (hi >= q.min(0) - reach)).all(1)
-                out[tile[k[0]] // self.C, tile[k[0]] % self.C] = measured_error(q, tri[near], d[k])
+                near = ((lo[own] <= q.max(0) + reach) & (hi[own] >= q.min(0) - reach)).all(1)
+                out[t // self.C, t % self.C] = measured_error(q, tri[own][near], d[k])
         return out
 
     def triangles(self, level):
