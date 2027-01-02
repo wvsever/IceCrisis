@@ -63,6 +63,17 @@ class Office(unittest.TestCase):
         self.assertGreater(cameras["office-garage"]["position"][0], x + HQ.half)
         self.assertAlmostEqual(cameras["office-garage"]["target"][2], z + HQ.drive.z)
 
+    def test_spruce_variants_are_registered_and_reused(self):
+        trees = [p for p in self.parts.values()
+                 if p["id"].startswith(("spruce-", "young-spruce-"))]
+        self.assertEqual(len(trees), 14)
+        parts = {p["part"] for p in trees}
+        self.assertEqual(parts, {"spruce", "spruce_broad", "spruce_small", "spruce_young_narrow"})
+        self.assertTrue(parts <= {p.name for p in landmark.PARTS})
+        for part in parts:
+            self.assertGreaterEqual(sum(p["part"] == part for p in trees), 2)
+        self.assertTrue(all(p["lodPolicy"] == "plant" for p in trees))
+
     def test_chargers(self):
         rows = np.reshape(numbers("CHARGERS"), (-1, 3))
         for n, (x, z, turned) in enumerate(rows, 1):

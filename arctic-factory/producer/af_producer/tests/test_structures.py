@@ -641,6 +641,34 @@ class AssetTest(unittest.TestCase):
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_facade_coating_is_a_clean_dielectric(self):
+        from af_producer.structures.textures import build_surface
+        from af_producer.structures.textures_recipes import Grid, facade_coating
+        self.assertEqual(INDEX["facade-coating"], 16)
+        for size in (128, 512):
+            with self.subTest(size=size):
+                albedo, height, rough, cavity, hold = facade_coating(Grid(size, 11, 4.0))
+                self.assertLess(float(np.ptp(height)), .0003)
+                self.assertLess(float(np.ptp(albedo)), .10)
+                self.assertIsNone(hold)
+                self.assertTrue(np.all((rough >= .40) & (rough <= .60)))
+                maps = build_surface("facade-coating", size, 11, 4.0)
+                for key, pixels in build_surface("facade-coating", size, 11, 4.0).items():
+                    np.testing.assert_array_equal(pixels, maps[key])
+                self.assertEqual(int(maps["orm"][..., 2].max()), 0)
+                self.assertEqual(int(maps["paint"].min()), 255)
+                self.assertGreater(int(maps["normal"][..., 2].min()), 250)
+
+    def test_office_cladding_uses_coating_at_all_lods(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "office")
+            lm.office(k)
+            coated = [c for c in k.chunks if c[4][0] == INDEX["facade-coating"]]
+            self.assertTrue(any(np.allclose(c[3][0, :3], lm.WHITE) for c in coated))
+            self.assertTrue(any(np.allclose(c[3][0, :3], (.12, .125, .135)) for c in coated))
+
+
     def test_brick_mortar_is_shallow_mineral_and_deterministic(self):
         from af_producer.structures.textures_recipes import Grid, brick
         from af_producer.structures.textures import build_surface

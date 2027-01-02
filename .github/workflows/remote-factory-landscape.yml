@@ -35,6 +35,8 @@ on:
       - 'arctic-factory/producer/af_producer/structures/components/**'
       - 'arctic-factory/definitions/structures/buildings/aguilonius-headquarters.yaml'
       - 'arctic-factory/scenes/AF-LANDSCAPE-006.layout.json'
+      - 'arctic-factory/runtime/src/shadows.js'
+      - 'arctic-factory/runtime/src/shadow-detail.js'
 permissions:
   contents: read
 concurrency:
