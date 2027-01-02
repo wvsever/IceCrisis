@@ -287,7 +287,7 @@ export function mountainSurface(land: DataTexture, from?: Vector3, air = 1, size
   // Another game has a sun of its own; here it is that of the course.
   const sun = from ? vec3(from.x, from.y, from.z) : NOW.sun;
   const m = new Rock({ metalness: 0 }); m.name = 'mountain'; m.fog = false;
-  const world = positionWorld, spot = positionLocal.div(size), wide = normalize(normalWorldGeometry).toVar(), light = varying(attribute<'vec4'>('light', 'vec4')).toVar(), map = clouds(), here = texture(land, uv()).toVar();
+  const spot = positionLocal.div(size), wide = normalize(normalWorldGeometry).toVar(), light = varying(attribute<'vec4'>('light', 'vec4')).toVar(), map = clouds(), here = texture(land, uv()).toVar();
   const nx = here.r.mul(2).sub(1.004), nz = here.g.mul(2).sub(1.004), faces = vec3(nx, max(nx.mul(nx).add(nz.mul(nz)).oneMinus(), 0.01).sqrt(), nz).toVar();
   // Seen from the side: x or z runs along the face, whichever it faces less.
   const side = smoothstep(0.35, 0.65, abs(wide.x).div(abs(wide.x).add(abs(wide.z)).add(1e-4))).toVar();
@@ -306,11 +306,15 @@ export function mountainSurface(land: DataTexture, from?: Vector3, air = 1, size
   // Relief finer than the picture; on a face it is along and up.
   const lean = (at: Node<'vec4'>) => at.rg.mul(2).sub(1.004), rough = lean(broken), dune = lean(patch);
   m.normalNode = transformNormalToView(normalize(faces.sub(mix(vec3(rough.x.mul(side.oneMinus()), rough.y.mul(0.8), rough.x.mul(side)).mul(0.6), vec3(dune.x, 0, dune.y).mul(0.14), cover))));
-  // The air takes the colour of the sky low in the same direction, and is thickest down at the sea, so the foot fades out behind the pack ice.
-  // It is thicker than over the course: the mountains stand for others that are much further away.
-  const way = world.sub(cameraPosition).toVar(), far = length(way).toVar(), thick = far.mul(mix(0.0018 * air, 0.00098 * air, smoothstep(0, 85, world.y)));
-  m.outputNode = vec4(shownBy(mix(output.rgb, horizonLight(dot(way.div(far), sun), NOW.horizon, NOW.glow), hidden(thick)), NOW.exposure), 1);
+  m.outputNode = vec4(inMountainAir(sun as Node<'vec3'>, air), 1);
   return m;
+}
+/** The colour that a material has worked out, seen through the air that lies over the mountains: for what stands among them far away. Such a material takes no part in the other fog.
+ * The air takes the colour of the sky low in the same direction, and is thickest down at the sea, so the foot fades out behind the pack ice.
+ * It is thicker than over the course: the mountains stand for others that are much further away. */
+export function inMountainAir(sun: Node<'vec3'>, air = 1): Node<'vec3'> {
+  const way = positionWorld.sub(cameraPosition).toVar(), far = length(way).toVar(), thick = far.mul(mix(0.0018 * air, 0.00098 * air, smoothstep(0, 85, positionWorld.y)));
+  return shownBy(mix(output.rgb, horizonLight(dot(way.div(far), sun), NOW.horizon, NOW.glow), hidden(thick)), NOW.exposure) as Node<'vec3'>;
 }
 
 let made: ReturnType<typeof shape> | null = null;

@@ -53,11 +53,11 @@ For a remote pickup review, request `games.capture` with `stage: DEV`, `part: ch
 
 ## Trying new graphics
 
-The menu has a part **Try new graphics** with a box for each thing that is being tried out. All are off at first, and a browser keeps the choice. A link can carry it too: `?flags=steady`, or `?flags=` for none. `check.mjs` and `speed.mjs` take `--flags=steady`.
+The menu has a part **Try new graphics** with a box for each thing that is being tried out. Upscaling is on at first, and a browser keeps what somebody changes. A link can carry it too: `?flags=steady`, or `?flags=` for none. `check.mjs` and `speed.mjs` test what players get; `--flags=` switches all off.
 
 | Flag | What it does |
 |---|---|
-| `steady` | Upscaling: draws 77% of the width and height (50% on a slow card) and builds the [whole picture from several](../../arctic-engine/picture/README.md#fewer-points-several-pictures-trial). WebGPU only. To compare, `?flags=steady&share=0.67` draws another part |
+| `steady` (on) | Upscaling: draws 77% of the width and height (50% on a slow card) and builds the [whole picture from several](../../arctic-engine/picture/README.md#fewer-points-several-pictures). WebGPU only. To compare, `?flags=steady&share=0.67` draws another part |
 
 ## Known limits
 

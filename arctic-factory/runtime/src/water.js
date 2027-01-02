@@ -11,6 +11,9 @@ import {
   Fn, attribute, cameraPosition, cameraViewMatrix, float, frontFacing, max, mix, normalize, positionWorld, pow, reflect, screenSize, screenUV, smoothstep, texture, textureSize, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 
+import { absorptionExpression } from '../../../arctic-engine/tsl/absorption.mjs';
+import { WATER_PROFILES, validateWaterOpticalProfile, waterOpticalPathNode } from './water-optics.js';
+
 // Red carries metres: where nothing was drawn the sea is deep and open.
 const SEABED_CLEAR = new Color(-200, 0, 0);
 /** Draw over what the target already holds. */
@@ -29,7 +32,8 @@ export function obliqueProjection(projection, plane, { reversedDepth = false, ze
   return out;
 }
 
-export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, extent = 60000 } = {}) {
+export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, extent = 60000, opticalProfile = 'legacy' } = {}) {
+  validateWaterOpticalProfile(opticalProfile);
   const reflection = new RenderTarget(16, 16, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
   // Top-down height of everything solid: a wide map for depth tint, a fine one around the camera for contact.
   const bake = () => new RenderTarget(2048, 2048, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
@@ -96,7 +100,12 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   })();
 
   const deep = vec3(0.0065, 0.021, 0.027), shallow = vec3(0.030, 0.066, 0.066);
-  const bed = mix(deep, shallow, float(depth).div(-7).exp());
+  // Experimental DEV body optics: attenuate the shallow contribution channel by channel.
+  // Use the flat interface for the optical path; the existing surface normals still drive reflection.
+  // Deep colour approximates in-scattering; no measured seabed radiance or raycast is implied.
+  const bed = opticalProfile === 'legacy' ? mix(deep, shallow, float(depth).div(-7).exp()) :
+    deep.add(shallow.sub(deep).mul(absorptionExpression(vec3(...WATER_PROFILES[opticalProfile]),
+      waterOpticalPathNode(depth, view.y), vec3(0, 0, 0))));
   // The foot of floes and bergs glows through the water. The refracted sight line is followed down in short steps over
   // the baked depth of ice. Light crosses the water twice and scatters on the way, so deep ice fades into the sea.
   const sight = view.xz.negate().div(float(1.77).sub(view.xz.dot(view.xz)).sqrt()).add(slope.mul(1.2)).toVar();

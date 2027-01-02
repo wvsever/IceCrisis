@@ -18,8 +18,12 @@ HARBOUR = "AF-HARBOUR-001"
 _DRAIN_OLD_AREA = .36 * 26 + 2 * .018 * (26 + .36)
 _DRAIN_FRAME_AREA = .304 * 25.944 + 2 * (.028 * 26 + 2 * .012 * (26 + .028)) + 2 * .304 * (.028 + 2 * .012)
 _DRAIN_BAR_AREA = 173 * .304 * (.036 + 2 * .012)
+# Two existing hatches, each with 64 raised diamonds made of four triangles.
+# The additional area is analytical, not a relaxed whole-asset tolerance.
+_HATCH_FACES = 2 * 64 * 4
+_HATCH_AREA = 2 * 64 * 2 * np.sqrt((.045 * .012)**2 + (.045 * .003)**2 + (.012 * .003)**2)
 BEFORE = {("AF-PROP-001", "jetty_concrete"): (
-              (6300, 135273, 1736.59 + _DRAIN_FRAME_AREA + _DRAIN_BAR_AREA - _DRAIN_OLD_AREA),
+              (6300 + _HATCH_FACES, 135273 + _HATCH_FACES, 1736.59 + _DRAIN_FRAME_AREA + _DRAIN_BAR_AREA - _DRAIN_OLD_AREA + _HATCH_AREA),
               (1178, 10599, 1635.40 + _DRAIN_FRAME_AREA - _DRAIN_OLD_AREA),
               (136, 838, 1402.16)),
           ("AF-ROAD-001", "bridge_sea_44"): ((335, 3122, 2052.71), (149, 966, 2018.51), (42, 344, 2071.76)),
@@ -46,7 +50,7 @@ class HarbourTest(unittest.TestCase):
                 defs.Library(scratch).resolve("thing")
 
     def test_what_was_python_is_drawn_as_before(self):
-        """Pieces, triangles and surface area: legacy totals plus intentional drain-grating changes."""
+        """Pieces, triangles and surface area: legacy totals plus intentional drain-grating and hatch-tread changes."""
         for (asset, name), levels in BEFORE.items():
             part = next(p for p in parts_of(asset) if p.name == name)
             for detail, (pieces, triangles, surface) in enumerate(levels):

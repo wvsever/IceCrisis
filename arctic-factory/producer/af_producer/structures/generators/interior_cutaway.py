@@ -69,9 +69,107 @@ def light(k, c, materials):
             "glass", (.86, .82, .72) if c.lit else (.60, .60, .58), .65 if c.lit else 0)
 
 
+@d.component("interior-bed", width=d.Number(.85, 1.8, 1.4),
+             depth=d.Number(1.9, 2.2, 2.05), height=d.Number(.8, 1.15, .95),
+             frame=d.Material("wood"), bedding=d.Material("upholstery"))
+def bed(k, c, materials):
+    w, z, h = c.width, c.depth, c.height
+    k.box((0, .23, 0), (w, .26, z), *c.frame)
+    for x in (-w / 2 + .09, w / 2 - .09):
+        for p in (-z / 2 + .10, z / 2 - .10):
+            k.box((x, .05, p), (.09, .10, .09), *c.frame)
+    k.box((0, .46, 0), (w - .06, .20, z - .08), "moulded", (.86, .84, .78), .03)
+    k.box((0, h / 2, z / 2 - .04), (w, h, .08), *c.frame)
+    k.box((0, .585, -.20), (w - .09, .05, z - .53), *c.bedding)
+    if k.detail < 2:
+        for x in (-w * .24, w * .24):
+            k.box((x, .61, z / 2 - .30), (w * .43, .10, .34), "moulded", (.91, .89, .84), .03)
+    if k.detail == 0:
+        k.box((0, .616, -z / 2 + .22), (w - .10, .012, .16), *c.bedding)
+
+
+@d.component("interior-sofa", width=d.Number(1.4, 2.8, 1.9),
+             depth=d.Number(.75, 1.05, .88), height=d.Number(.72, 1.0, .82),
+             upholstery=d.Material("upholstery"), frame=d.Material("wood"))
+def sofa(k, c, materials):
+    w, z, h = c.width, c.depth, c.height
+    k.box((0, .23, 0), (w, .32, z), *c.upholstery)
+    for x in (-w / 2 + .11, w / 2 - .11):
+        for p in (-z / 2 + .10, z / 2 - .10):
+            k.box((x, .035, p), (.07, .07, .07), *c.frame)
+    k.box((0, (.39 + h) / 2, z / 2 - .10), (w, h - .39, .20), *c.upholstery)
+    for x in (-w / 2 + .075, w / 2 - .075):
+        k.box((x, .51, -.07), (.15, .24, z - .14), *c.upholstery)
+    n = 2 if w < 2.2 else 3
+    for i in range(n):
+        span = (w - .30) / n
+        x = -w / 2 + .15 + (i + .5) * span
+        k.box((x, .44, -.09), (span - .012, .10, z - .22), *c.upholstery)
+        if k.detail < 2:
+            k.box((x, h - .16, z / 2 - .22), (span - .025, .28, .12), *c.upholstery)
+    if k.detail == 0:
+        k.box((-w * .25, .65, .12), (.30, .30, .10), "moulded", (.59, .47, .36), .04)
+
+
+@d.component("interior-table", width=d.Number(.8, 2.0, 1.2),
+             depth=d.Number(.65, 1.0, .8), height=d.Number(.68, .85, .75),
+             top=d.Material("wood"), frame=d.Material("frame"))
+def table(k, c, materials):
+    w, z, h = c.width, c.depth, c.height
+    k.box((0, h - .025, 0), (w, .05, z), *c.top, along="x")
+    for x in (-w / 2 + .09, w / 2 - .09):
+        for p in (-z / 2 + .09, z / 2 - .09):
+            k.box((x, (h - .05) / 2, p), (.055, h - .05, .055), *c.frame)
+    if k.detail < 2:
+        for p in (-z / 2 + .09, z / 2 - .09):
+            k.box((0, h - .10, p), (w - .18, .10, .035), *c.frame)
+
+
+@d.component("interior-cabinet", width=d.Number(.6, 2.4, 1.2),
+             depth=d.Number(.45, .70, .6), height=d.Number(.8, 1.1, .9),
+             doors=d.Whole(2, 4, 2), finish=d.Material("wood"),
+             counter=d.Material("frame"))
+def cabinet(k, c, materials):
+    w, z, h = c.width, c.depth, c.height
+    k.box((0, .05, .025), (w - .10, .10, z - .10), *c.finish)
+    k.box((0, (.10 + h - .04) / 2, .015), (w, h - .14, z - .03), *c.finish)
+    k.box((0, h - .02, 0), (w, .04, z), *c.counter)
+    span = w / c.doors
+    for i in range(c.doors):
+        x = -w / 2 + (i + .5) * span
+        k.box((x, (.10 + h - .04) / 2, -z / 2 + .012), (span - .008, h - .15, .024), *c.finish)
+        if k.detail == 0:
+            k.box((x, h - .16, -z / 2 - .015), (.12, .018, .03), *c.counter)
+
+
+@d.component("interior-partition", width=d.Number(.9, 3.0, 1.8),
+             depth=d.Number(.10, .20, .12), height=d.Number(2.1, 2.6, 2.3),
+             opening=d.Flag(True), wall=d.Material("wall"), trim=d.Material("wood"))
+def partition(k, c, materials):
+    w, z, h = c.width, c.depth, c.height
+    if not c.opening:
+        k.box((0, h / 2, 0), (w, h, z), *c.wall)
+        return
+    door = min(.85, w - .20)
+    jamb = (w - door) / 2
+    for x in (-w / 2 + jamb / 2, w / 2 - jamb / 2):
+        k.box((x, h / 2, 0), (jamb, h, z), *c.wall)
+    head = 2.0
+    k.box((0, (h + head) / 2, 0), (door, h - head, z), *c.wall)
+    if k.detail < 2:
+        for x in (-door / 2 + .025, door / 2 - .025):
+            k.box((x, head / 2, 0), (.05, head, z), *c.trim)
+        k.box((0, head - .025, 0), (door - .10, .05, z), *c.trim)
+    # The doorway is intentionally open; no collision or door interaction is generated.
+
+
+FLOOR_TYPES = ("interior-desk", "interior-chair", "interior-shelf", "interior-bed",
+               "interior-sofa", "interior-table", "interior-cabinet", "interior-partition")
+
+
 def fits(p, components, materials):
     for c in components:
-        if c.type not in ("interior-desk", "interior-chair", "interior-shelf", "interior-ceiling-light"):
+        if c.type not in (*FLOOR_TYPES, "interior-ceiling-light"):
             continue
         x, y, z = c.position
         yaw, pitch, roll = c.rotation
@@ -97,7 +195,7 @@ def fits(p, components, materials):
                             wood=d.Finish("timber", (.70, .62, .51), .04),
                             frame=d.Finish("moulded", (.23, .25, .26), .04),
                             upholstery=d.Finish("moulded", (.28, .34, .39), .05)),
-             components=("interior-desk", "interior-chair", "interior-shelf", "interior-ceiling-light"),
+             components=(*FLOOR_TYPES, "interior-ceiling-light"),
              check=fits, rests=True, snow=0, uses=("adventure", "settlement", "exploration"))
 def cutaway(k, parameters, components, materials):
     w, z, h = parameters.width, parameters.depth, parameters.height

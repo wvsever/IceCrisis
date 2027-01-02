@@ -17,6 +17,8 @@ import { flag } from './norway.ts';
 export const WAY = roadOf([[-420, 3600], [-330, 2400], [-275, 1500], [-275, 900], [-290, 520], [-215, 260], [-165, 90], [-240, -90], [-400, -210], [-500, -380], [-545, -760], [-545, -1500], [-500, -2400], [-560, -3600]]);
 /** The same along the fjord of Vallavik, under its bridge. */
 export const FJORD = roadOf([[-1500, -700], [-900, -640], [-450, -585], [0, -575], [450, -560], [900, -610], [1500, -720]]);
+/** The same along the Geirangerfjord, from before the village to past the Seven Sisters. No such ferry sails there. */
+export const GEIRANGER = roadOf([[1010, 1930], [640, 1560], [180, 1180], [-620, 560], [-1300, 200], [-2100, 20], [-2900, 160], [-3500, 800], [-3950, 1500], [-4500, 2250], [-5100, 2900]]);
 /** Where a ferry is and the way it heads, one long. */ export interface Ship { x: number; z: number; fx: number; fz: number }
 
 const NAVY = 0x0c2146, WHITE = 0xd9dddd, RUBBER = 0x14171a, RED = 0x6b1d18, GREEN = 0x1f4f3a, ORANGE = 0xb5301a, DARK = 0x10171b, GREY = 0x8b9396, DECK = 3.4, ROOF = 12.2;

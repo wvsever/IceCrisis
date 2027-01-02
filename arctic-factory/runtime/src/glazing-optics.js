@@ -52,3 +52,25 @@ export function roomRayProjection(dot, lengthSquared, end) {
 export function distantRoomMean(clear) {
   return clear.clamp(0, 1).mul(-0.30).add(0.85);
 }
+
+/** Edge frost reach in metres: restrained at straight edges, deeper at lower
+ * corners, at most 12% of the smaller pane dimension. Cold exposure controls
+ * actual reach and opacity separately. Inputs are the existing artistic proxy,
+ * not measured humidity or temperature.
+ */
+export function frostBandWidth(shortSide, lowerCorner, grain) {
+  return lowerCorner.clamp(0, 1).mul(0.045).add(0.008)
+    .mul(grain.clamp(0, 1).mul(0.6).add(0.7))
+    .min(shortSide.max(0).mul(0.12));
+}
+
+/** Smooth edge-localized coverage with no discontinuity at zero cold exposure.
+ * No frost can extend beyond the band; at most 45% of the glass proxy is mixed
+ * with the frost colour at any point. Does not imply real optical scattering.
+ */
+export function edgeFrostCoverage(distance, band, cold, grain) {
+  const exposure = cold.clamp(0, 1);
+  const reach = band.max(0).mul(exposure);
+  const fade = distance.max(0).div(reach.max(1e-6)).clamp(0, 1).oneMinus();
+  return fade.mul(fade).mul(grain.clamp(0, 1).mul(0.5).add(0.5)).mul(exposure).mul(0.45);
+}

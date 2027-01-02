@@ -49,6 +49,19 @@ def gradient(u: np.ndarray, v: np.ndarray, nx: int, ny: int, seed: int, salt: in
     b = hash_grid(nx, ny, seed, salt + 7919) * 2 - 1
     length = np.sqrt(a * a + b * b) + np.float32(1e-6)
     a, b = (a / length).ravel(), (b / length).ravel()
+    # Each texel is independent; keep scratch arrays bounded by row count
+    # while sharing the same gradient lattice and arithmetic across blocks.
+    if u.ndim == 2 and u.shape == v.shape and u.shape[0] > 64:
+        result = np.empty(u.shape, np.float32)
+        for start in range(0, u.shape[0], 64):
+            stop = min(start + 64, u.shape[0])
+            result[start:stop] = _gradient_block(u[start:stop], v[start:stop], nx, ny, a, b)
+        return result
+    return _gradient_block(u, v, nx, ny, a, b)
+
+
+def _gradient_block(u, v, nx, ny, a, b):
+    """Evaluate the original interpolation on independent coordinates."""
     x0, x1, fx = _cell(u, nx)
     y0, y1, fy = _cell(v, ny)
     y0, y1 = y0 * nx, y1 * nx

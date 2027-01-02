@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-KARTVERKET-HAMNOY-001",
+  "title": "E10 from Hamnøy to Reine in Lofoten with ground, shores, bridges, houses, fish racks and trees, and the peaks around, from Kartverket's height models",
+  "sourceType": "external-dataset",
+  "provider": "Kartverket",
+  "product": "National height models with a grid of 1 m, read as rasters: NHM_DTM_25833 (ground) and NHM_DOM_25833 (surface, with bridges, houses and trees)",
+  "edition": "As served on 2 January 2027",
+  "itemId": "NHM_DTM_25833, NHM_DOM_25833",
+  "url": "https://hoydedata.no/arcgis/rest/services/NHM_DTM_25833/ImageServer",
+  "retrievedOn": "2027-01-02",
+  "artisticSource": false,
+  "geographicClaim": true,
+  "spatial": {
+    "crs": "EPSG:25833",
+    "extent": [
+      413897,
+      7531871,
+      424897,
+      7542871
+    ],
+    "verticalReference": "NN2000",
+    "resolutionMetres": 1,
+    "nodata": "none seen; the ground model gives the sea as 0"
+  },
+  "bytes": 487455,
+  "sha256": "b85624ce01b0b49c81538d6fc8c8878ea7c2c2ebf67f33678b6041adafb3a3c9",
+  "licence": {
+    "name": "CC BY",
+    "version": "4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Height data: © Kartverket, CC BY 4.0. Changed: turned, reduced and smoothed; houses, racks and trees found in it.",
+    "modification": "permitted",
+    "redistribution": "permitted",
+    "obligations": [
+      "Name Kartverket and the licence, and say that the data was changed."
+    ]
+  },
+  "accessRequirements": "None. Open service without an account. The game reads a copy of sources/measured/hamnoy.json, which bytes and sha256 describe, and needs no network.",
+  "transformations": [
+    {
+      "tool": "sources/survey_hamnoy.py",
+      "version": "1",
+      "description": "The middle of the road sought as the flattest way in the surface model near points read from a picture of it, and on the two long bridges as the middle of what stands over the water; its height from the ground model on land and from the surface model on four bridges, smoothed, one station every 5 m. The ground averaged to a grid of 5 m, the peaks to one of 25 m; the sea left out. Houses: what stands more than 2 m over the ground, is nearly a rectangle and fits a gable roof; for each the smallest rectangle, the way of the ridge, and the heights of ridge and eaves. Racks: rectangles around eight fields read from the same picture. Trees: the highest places of what is rough and stands 2.6 to 12 m high, at least 4 m apart, within 45 m of the road. Turned so that the road goes towards -z; one to one."
+    }
+  ],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "Norwegian roads workstream agent, not an owner decision",
+    "decidedOn": "2027-01-02",
+    "rationale": "The national register data.norge.no lists the 1 m height data of Kartverket as CC BY 4.0. Covers isolated DEV and TST work only. Check the licence of both models at Kartverket again before a release."
+  },
+  "limitations": [
+    "The middle of the road is good to about a metre; its height to a few decimetres.",
+    "The houses were found by a rule in the height data, not taken from the building register, whose services could not be reached. Some houses are missing, above all where trees touch them or where a building is no rectangle; a few may be something else. Eaves are estimated from the slope of the roof.",
+    "Large quays over the water are not in the ground model, so they are missing.",
+    "The depth of the sea was not measured.",
+    "What counts as a tree may now and then be a mast, a rack or a boat."
+  ]
+}

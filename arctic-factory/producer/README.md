@@ -104,6 +104,18 @@ blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blen
 
 Compare the same package and settings before/after with `review_landscape.py --scene AF-LANDSCAPE-006 --cases office-front:clear-daylight,office-entry:neutral-overcast --quality inspection` and a new external output directory for each run. Also examine a ship bridge and coloured navigation lamps. Do not equate this optical approximation or a passing graph test with verified photographic improvement; inspect original paired PNGs first.
 
+### AFR-23: camera-only atmospheric haze
+
+The distance-based haze group is a photographic approximation, not a physical volume. Apply its emission/attenuation mixture only to Cycles camera rays. Diffuse, glossy, transmission and shadow rays retain the original material shader; in particular the sea shader's shadow-ray treatment is no longer mixed with atmospheric emission. Clamp the altitude used for atmospheric density at sea level, avoiding unphysical exponential growth on submerged geometry. The approximation does not account for atmospheric scattering along reflected or refracted paths, and no new volumetric transport is introduced.
+
+From `producer/`, run:
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blender_haze.py
+```
+
+For visual review, capture matched fjord and office scenes with the existing paired review loop under overcast and clear daylight; inspect distant mountains, foreground contact shadows, shaded architecture, reflections and submerged objects. Keep the same package, camera, light, resolution and Cycles quality settings across revisions. The graph regression checks the camera-ray gate, not rendered illumination or photographic quality.
+
 ## Structures
 
 **AFR-17 — fictional station interior proxies (DEV):** `structures/interior_proxy.py` replaces
@@ -143,6 +155,21 @@ These are review commands, not a record of execution. This is a new fictional pa
 previous geometry to compare; preserve its first actual originals as the baseline for later
 revisions. Match the camera, lighting and backend when comparing future captures.
 The cutaway is not an exact interior of the Aguilonius office.
+
+**Furnished dwelling (AFR-17):** `afr_residential_cutaway` in `AF-HOUSE-002` adds
+a fictional bedroom, lounge, dining area and kitchen cabinetry using the same declarative
+cutaway generator. New configurable component types are `interior-bed`, `interior-sofa`,
+`interior-table`, `interior-cabinet` and `interior-partition`. The latter supports an
+open doorway or a solid divider; it does not implement a moving door or collision.
+The design reuses the chair and visible ceiling fixture from the office cutaway.
+Furniture dimensions, finishes and positions are defined in YAML; small accessories
+are simplified at distant LODs. Existing building shells and game placements are untouched.
+
+Review the first original renders of the new dwelling with the same commands above,
+substituting `afr_residential_cutaway` for `afr_office_cutaway` and fresh output directories.
+Run `python -m unittest af_producer.tests.test_definitions.ResidentialCutawayTest` from
+`producer/`. No original render, photographic comparison or full test execution has
+been verified in the connector-only submission; this is a fictional DEV experiment.
 
 Residential extension: the same proxy is used for rectangular LOD0 windows of lived-in
 fictional houses when curtains are not fully closed. A 5-by-5 vertex grid adds depth cues
