@@ -3,6 +3,7 @@
 Used by Ice Race, Bear Left Rally, Last Bear Standing and Arctic Rescue.
 
 - [`rocks.ts`](rocks.ts): the surfaces of rock and of basalt, boulders, basalt columns.
+- [`hewn.ts`](hewn.ts): bodies with flat broken faces and worn edges, for stones and blocks of ice. No drawing code.
 - [`mountain.ts`](mountain.ts): mountains far away. The mesh carries their form; gullies, ledges and the snow on them are in a picture made once, at the start, from a finer level of the same erosion. `mountainSurface` can also carry `heath` up to a height, for land in early summer.
 - [`tracks.ts`](tracks.ts), [`track-tiles.ts`](track-tiles.ts): `Tracks`, for the grooves of skis and runners and the marks of belts in land that stays where it is. They keep their depth and their thrown-up edges, in a fine picture where the game wants one and a coarse one for all land. Used by Ice Race. Paws on ice that drifts are in [`ice/prints.ts`](../ice/prints.ts).
 

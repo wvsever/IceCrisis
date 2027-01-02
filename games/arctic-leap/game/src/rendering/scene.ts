@@ -43,6 +43,7 @@ import { gtaoGameplayPolicy } from './gtao-review-policy';
 import { Scenery } from './scenery';
 import type { Backdrop } from './backdrop';
 import { Contact } from './contact';
+import { dressFloes } from './rim-ice';
 import { SnowLevel, pawAbove, snowUnder, weightOnIce } from './snow-level';
 import { Sharpness } from './sharpness';
 import { snowLight, markShare, type LightProfile } from './light';
@@ -227,6 +228,8 @@ export class SceneView {
     this.nodeOcean = new parts.NodeOcean(course, quality, this.nodeWater, profile, this.nodeCompute, parts.northernLights(graphics.nodes, profile));
     this.nodeEnvironment = new parts.NodeEnvironment(this.scene, graphics.nodes, this.nodeWater, this.floes,
       this.bear, course.seed, quality, profile, undefined, this.nodeOcean, this.nodeCompute);
+    // After the snow material was given to the floes: the blocks keep their own.
+    dressFloes(course.floes.map((f, i) => ({ model: f.model, root: this.floes[i]! })), this.levels);
     if (profile.night) parts.moonlitFishNodes(this.fish, this.nodeOcean.floes, profile.night.shimmer);
     this.springs = new Springs(this.bear);
     this.shake = new Shake(this.bear, BEAR);
