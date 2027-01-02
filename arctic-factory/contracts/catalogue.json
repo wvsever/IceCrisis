@@ -308,14 +308,14 @@
       "category": "AF-10",
       "target": "Ships and boats made from structure definitions",
       "dependency": "Original design, structure surfaces",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-NATURE-001",
       "category": "AF-10",
       "target": "Arrangements of rock, ice, snow and plants made from structure definitions",
       "dependency": "Original design, structure surfaces",
-      "status": "planned"
+      "status": "producer"
     }
   ]
 }
