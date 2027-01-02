@@ -61,7 +61,7 @@ export function driftIce({ width, length }: { width: number; length: number }, s
   // Larger ice first, as brash gathers around it.
   const lumps: { x: number; z: number; r: number }[] = [], heaps = new Map<string, BufferGeometry[]>();
   const heap = (kind: string, x: number, z: number, g: BufferGeometry) => { const key = `${kind} ${cellOf(x, z)}`; let list = heaps.get(key); if (!list) heaps.set(key, list = []); list.push(g); };
-  const growlers = [2, 5].map((n) => remnant(n, n === 5, 3)), slabs = [11, 12, 13, 14].map(slab);
+  const growlers = [2, 5].map((n) => remnant(n, n === 5, 3)), slabs = [11, 12, 13, 14].map((n, k) => slab(n, k));
   for (let t = 9; t < all - 9; t += 7 + random() * 17) {
     const d = FAR + 3.5 + random() ** 1.6 * 30, [x, z] = beside(t, d), ridge = random() < 0.55, r = ridge ? 1.4 + random() * 1.1 : 0.8 + random() * 1.5; if (off(x, z) < FAR + r * 1.3 || lumps.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 3)) continue;
     lumps.push({ x, z, r });
