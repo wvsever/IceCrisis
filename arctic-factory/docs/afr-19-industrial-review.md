@@ -2,6 +2,8 @@
 
 Status: capture access increment only; no new industrial geometry, no original rendered evidence yet, no acceptance. Initial source inspection at `a13c2ac21df96e1d50d2b3daa40b108bac4392d1`.
 
+2027-01-02: tanks, containers, the radio mast and the wellhead platform come from [YAML definitions](../definitions/structures/industrial/README.md), proven triangle for triangle against the Python they replace. Halls, silos, process and power plant, a substation and an aggregate plant are new, in AF-INDUSTRY-001. Two faults were corrected after the proof: the sign of the large tank was narrower than its text, and the separator of the wellhead platform hung 0.23 m above its deck. The gravity and jack-up platforms are still Python.
+
 ## Existing reusable generators
 
 - `producer/af_producer/structures/platforms.py`: gravity, jack-up and wellhead platforms; batched bars, I-beams, lattices, ladders, stairs and maintenance galleries.

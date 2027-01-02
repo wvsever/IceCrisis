@@ -24,9 +24,10 @@ components:
   - {id: channel, type: channel, position: [-3, 0, 0], length: 50}
   - {id: crane-sea, type: crane, position: [-4.2, 0, -13], paint: [0.13, 0.30, 0.47], slew: 70}
   - {id: crane-shore, type: crane, position: [-4.2, 0, 9], paint: [0.13, 0.30, 0.47], slew: 120, luff: 50, drop: 4.5}
-  - {id: stack, type: goods, what: container-stack, position: [4.6, 0, -20], rotation: {yaw: 90}}
-  - {id: container-a, type: goods, what: container-red, position: [4.9, 0, -3], rotation: {yaw: 90}}
-  - {id: container-b, type: goods, what: container-white, position: [5, 0, 8], rotation: {yaw: 88}}
+  # other definitions, so y counts from the sea: the height of the deck
+  - {id: stack, type: structure, definition: container-stack, position: [4.4, 2.8, -20], rotation: {yaw: -90}}
+  - {id: container-a, type: structure, definition: container-red, position: [4.4, 2.8, -3], rotation: {yaw: -90}}
+  - {id: container-b, type: structure, definition: container-white, position: [4.4, 2.8, 8], rotation: {yaw: -92}}
   - {id: forklift, type: forklift, position: [1.5, 0, 14], rotation: {yaw: 30}}
   - {id: lamps, type: street-lamp, position: [6.9, 0, -27], rotation: {yaw: 180}, height: 8, repeat: {count: 5, step: [0, 0, 13.5]}}
   - {id: shore-power, type: service-post, position: [-6.6, 0, 20], rotation: {yaw: 90}}

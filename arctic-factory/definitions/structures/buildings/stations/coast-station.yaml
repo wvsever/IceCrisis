@@ -1,0 +1,16 @@
+# The ridge station on bare rock by the sea: shorter, and on piers that reach down where the ground falls away.
+schemaVersion: 1
+id: coast-station
+extends: ridge-station
+title: Ridge station on rock by the sea
+parameters: {length: 34.0, clearance: 3.0, legs: 6, leg: {radius: 0.2, base: 4.5}, snow: {drifts: 0}}
+changes:
+  set:
+    door: {x: 8.0}
+    stripe-front: {span: [-0.6, -0.2]}
+    stripe-back: {span: [0.2, 0.6]}
+    back-door: {x: -6.5}
+    air: {position: [-7.5, 0, 1.5]}
+    mast: {position: [-11.5, 0, 0.0]}
+    lookout: {position: [8.0, 0, 0]}
+    dome: {position: [2.0, 0, -1.6]}

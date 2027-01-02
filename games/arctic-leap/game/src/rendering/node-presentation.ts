@@ -1,3 +1,4 @@
+import { MAX_GPU_FRAMES_IN_FLIGHT } from './gpu-frames';
 import { ColorManagement, HalfFloatType, NoToneMapping, Vector2, type Camera, type Scene } from 'three';
 import { GPUTimer, MeshBasicNodeMaterial, QuadMesh, RenderTarget, type Node, type WebGPURenderer } from 'three/webgpu';
 import { Fn, If, luminance, max, min, renderOutput, screenCoordinate, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
@@ -55,7 +56,7 @@ export class NodePresentation {
   private presented = 0;
   private timer?: GPUTimer;
   private readonly resolutionTiming = new ResolutionTiming();
-  private readonly temporal = new TemporalSequence();
+  private readonly temporal = new TemporalSequence(MAX_GPU_FRAMES_IN_FLIGHT);
   /** Bookkeeping only until the reconstruction pass is qualified. */
   get temporalDiagnostics() { return this.temporal.diagnostics(); }
   resetTemporal(reason: TemporalReset) { this.temporal.invalidate(reason); }
