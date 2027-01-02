@@ -21,6 +21,39 @@ def steel_stairs(k, x, z, top, looks, wide=1.15, steps=24, going=.245):
                 k.pipe([(x - run * i, top - rise * i - .1, z + s), (x - run * i, top - rise * i + 1.05, z + s)], .024, *rail, (6, 3)[k.detail], caps=False)
 
 
+def continuous_steel_stairs(k, x, z, top, looks, wide=1.15, steps=24, going=.245):
+    """Open steel flight that runs down from (x, top, z) towards -X. `looks` has `string` and `tread`, and an optional separate `rail`."""
+    n = steps; rise, run = top / n, going; tread = looks["tread"]; rail = worn(looks.get("rail", tread), .2)
+    for s in (-wide / 2, wide / 2):
+        k.beam((x, top - .2, z + s), (x - n * run, -.25, z + s), .06, .26, *looks["string"])
+    # Each step is a structural silhouette feature. Reduce face subdivision,
+    # not the number of treads: skipping steps creates metre-scale holes.
+    for i in range(n):
+        c = (x - run * (i + .5), top - rise * (i + 1), z)
+        if k.detail == 0:
+            k.box(c, (run + .03, .045, wide), *tread)
+            pillow(k, (c[0], c[1] + .022, z + k.rand(i, -.2, .2)), (run * .9, wide * k.rand((i, "w"), .45, .8)), k.rand((i, "h"), .03, .09), f"step{i}")
+        else:
+            # One quad per face at distance. The two end faces are concealed
+            # by the stringers, but retain top, bottom and both open edges.
+            k.box(c, (run + .03, .045, wide), *tread,
+                  cell=max(wide, run + .03), skip="+z-z")
+    # Keep the handrail silhouette even at LOD2, using fewer bars and
+    # low-sided tubes. Always include a terminal post for arbitrary counts.
+    bars = (5, 2, 1)[k.detail]
+    sides = (6, 3, 3)[k.detail]
+    posts = sorted(set(range(0, n + 1, (6, 12, 24)[k.detail])) | {n})
+    for s in (-wide / 2, wide / 2):
+        for b in range(bars):
+            h = 1.05 * (b + 1) / bars
+            k.pipe([(x, top + h, z + s), (x - n * run, h, z + s)],
+                   .019, *rail, sides, caps=False)
+        for i in posts:
+            k.pipe([(x - run * i, top - rise * i - .1, z + s),
+                    (x - run * i, top - rise * i + 1.05, z + s)],
+                   .024, *rail, sides, caps=False)
+
+
 def paving(k, rects, top, slab, joint, pitch=.6):
     """Low landings (x0, z0, x1, z1) of slabs, swept; the joints show at LOD0 only."""
     with k.using(snow=0.0):

@@ -65,7 +65,7 @@ export const onLay = (p: Vec2, { area, cell }: SnowLand['ground']) => p.sub(vec2
 export const risen = (t: Vec4) => t.y.mul(smoothstep(0.03, 0.22, t.x).oneMinus()).sub(t.x).mul(DEEPEST) as unknown as Float;
 
 /** `shape`: the normal of the ground without its finest relief. `thick`: metres of snow on something hard, below zero where the wind has left none. */
-export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed, crags, driven, thawed, heath = 1e5, cleared, paving = ASPHALT }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
+export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed, crags, driven, thawed, heath = 1e5, coast, cleared, paving = ASPHALT }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
   const { area: LAND } = ground, FAR_POINT = tracks.farPoint;
   const m = new SnowSurface({ metalness: 0 }); m.name = name;
   const size = vec2(lay.width, lay.height), map = clouds(), wide = vec2(LAND.w, LAND.h), sunny = vec2(SUN.x, SUN.z).div(Math.hypot(SUN.x, SUN.z)), climbs = SUN.y / Math.hypot(SUN.x, SUN.z);
@@ -208,12 +208,14 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed
     });
 
     if (thick) { colour.assign(mix(mix(vec3(...paving[0]), vec3(...paving[1]), wet), colour, held)); rough.assign(mix(mix(float(0.9), float(0.3), wet), rough.sub(cover.oneMinus().mul(0.35)), held)); tilt.mulAssign(held); spark.mulAssign(held); snow.mulAssign(held); glow.mulAssign(held); }
-    if (washed !== undefined) {
+    const wash = () => {
+      if (washed === undefined) return;
       // The waves keep a band at the shore bare: dark wet rock, brown with weed at its foot, and snow that ends unevenly above it.
       const up = world.y.add(big.z.sub(0.5).mul(1.6)).add(lumps.z.sub(0.5).mul(1.1)).add(crumbs.z.sub(0.5).mul(0.5)).toVar(), bare = smoothstep(washed * 0.8, washed * 1.15, up).oneMinus().mul(smoothstep(-1, 1.5, beyond)).toVar(), soaked = smoothstep(washed * 0.25, washed * 0.9, up).oneMinus().toVar();
       const grain = crumbs.z.mul(0.6).add(fine.z.mul(0.5)).add(0.45).toVar(), rock = mix(vec3(0.2, 0.19, 0.18), vec3(0.1, 0.092, 0.085), lumps.z).mul(grain).toVar(); rock.assign(mix(rock, vec3(0.032, 0.026, 0.014).mul(grain.add(0.3)), smoothstep(0.1, 0.75, world.y.add(ripples.z.sub(0.5))).oneMinus().mul(0.85)));
       colour.assign(mix(colour, rock.mul(mix(float(1), float(0.5), soaked)), bare)); rough.assign(mix(rough, mix(float(0.85), float(0.32), soaked), bare)); tilt.assign(mix(tilt, slope(lumps).mul(0.32).add(slope(crumbs).mul(0.3)).add(slope(fine).mul(0.14)), bare)); spark.mulAssign(bare.oneMinus()); snow.mulAssign(bare.oneMinus()); glow.mulAssign(bare.oneMinus());
-    }
+    };
+    if (washed !== undefined && !thawed) wash();
     if (thawed) {
       // Heath: brown heather, rusty dwarf birch in low cushions, straw of last year and pale lichen, each where the clouds say, and grey stones of all sizes between them. Old snow ends on it in a torn grey rim.
       const torn = facts.z.add(lumps.z.sub(0.5).mul(0.34)).add(crumbs.z.sub(0.5).mul(0.26)).add(fine.z.sub(0.5).mul(0.12)).toVar(), lies = smoothstep(0.42, 0.5, torn).toVar(), bare = lies.oneMinus().toVar();
@@ -222,13 +224,27 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed
       const plants = mix(vec3(0.075, 0.066, 0.03), vec3(0.155, 0.125, 0.052), smoothstep(0.4, 0.62, lumps.z.mul(0.45).add(tufts.z.mul(0.35)).add(big.z.mul(0.2)))).toVar();
       plants.assign(mix(plants, vec3(0.135, 0.056, 0.026), smoothstep(0.5, 0.62, tufts.z.mul(0.4).add(crumbs.z.mul(0.25)).add(wide2.z.mul(0.35))).mul(0.72)));
       plants.assign(mix(plants, vec3(0.062, 0.085, 0.027), smoothstep(0.52, 0.64, big.z.mul(0.5).add(tufts.z.mul(0.3)).add(facts.y.mul(0.2))).mul(0.65)));
+      if (coast) {
+        // Grass of last year, pale and lying down, olive green where it is wet or sheep have been, and brown heather on the dry humps, in fields of some metres with soft edges.
+        const fields = wide2.z.mul(0.35).add(big.z.mul(0.4)).add(tufts.z.mul(0.25)).add(smoothstep(8, 1, beyond).mul(0.06)).toVar(), damp = facts.y.sub(0.498).mul(1.6).toVar();
+        plants.assign(mix(vec3(0.088, 0.06, 0.033), mix(vec3(0.2, 0.152, 0.066), vec3(0.262, 0.204, 0.1), lumps.z), smoothstep(0.4, 0.56, fields.add(damp.mul(0.3)))));
+        plants.assign(mix(plants, vec3(0.088, 0.106, 0.034), smoothstep(0.5, 0.64, big.w.mul(0.1).add(dunes.z.mul(0.2)).add(wide2.z.mul(0.45)).add(tufts.z.mul(0.25)).add(damp.mul(0.4))).mul(0.78)));
+      }
       plants.mulAssign(twigs.z.mul(1.15).add(blades.z.mul(0.9)).add(0.02)); plants.mulAssign(tufts.z.mul(0.9).add(0.55));
       const pale = texture(gravel(), turned.mul(0.31)).toVar(), small = texture(gravel(), p.mul(1.3)).toVar(), stony = smoothstep(0.56, 0.68, wide2.z.mul(0.3).add(big.z.mul(0.35)).add(crumbs.z.mul(0.35)).add(smoothstep(6, 0.5, beyond).mul(0.07)).add(smoothstep(heath - 130, heath + 60, world.y).mul(0.3))).toVar(), stone = smoothstep(0.1, 0.24, pale.w.mul(stony).add(small.w.mul(0.16).mul(stony))).toVar();
-      const grit = vec3(0.235, 0.232, 0.222).mul(mix(small.z, pale.z, smoothstep(0.2, 0.3, pale.w)).mul(0.85).add(0.45)).mul(crumbs.z.mul(0.6).add(0.7)), ground2 = mix(plants, grit, max(stone, stony.mul(0.35))).toVar();
+      const grit = vec3(0.235, 0.232, 0.222).mul(mix(small.z, pale.z, smoothstep(0.2, 0.3, pale.w)).mul(0.85).add(0.45)).mul(crumbs.z.mul(0.6).add(0.7)), ground2 = mix(plants, grit, coast ? stone.mul(0.5) : max(stone, stony.mul(0.35))).toVar(), slab = float(0).toVar(), cracks = vec2(0).toVar();
+      if (coast) {
+        // Gneiss that the ice has ground smooth looks out on the humps and wherever the spray comes, with long cracks in which grass grows, darker bands and pale lichen.
+        const seam = texture(map, vec2(p.x.mul(0.83).add(p.y.mul(0.56)).mul(0.021), p.y.mul(0.83).sub(p.x.mul(0.56)).mul(0.083)).add(big.xy.mul(0.08))).toVar();
+        slab.assign(smoothstep(0.5, 0.56, wide2.z.mul(0.3).add(big.z.mul(0.3)).add(lumps.z.mul(0.25)).add(crumbs.z.mul(0.15)).add(facts.y.sub(0.498).mul(-0.9)).add(smoothstep(9, 1.5, world.y).mul(0.17)).sub(smoothstep(15, 3, beyond).mul(0.3)).sub(0.072)).mul(seam.w.mul(0.75).oneMinus())); cracks.assign(slope(seam as unknown as Vec4).mul(0.35));
+        const gneiss = mix(vec3(0.125, 0.12, 0.113), vec3(0.3, 0.292, 0.275), smoothstep(0.34, 0.66, seam.z.mul(0.5).add(crumbs.z.mul(0.25)).add(lumps.z.mul(0.25)))).mul(fine.z.mul(0.45).add(0.78)).mul(seam.w.mul(0.5).oneMinus()); ground2.assign(mix(ground2, mix(gneiss, vec3(0.34, 0.33, 0.27), smoothstep(0.58, 0.66, tufts.z.mul(0.6).add(fine.z.mul(0.4))).mul(0.35)), slab));
+      }
       // Around the snow the ground is still soaked with its water, and the snow itself is old: grey with dust, and a little melted into cups.
       ground2.mulAssign(smoothstep(0.1, 0.42, torn).mul(0.38).oneMinus());
       colour.assign(mix(colour.mul(vec3(0.93, 0.915, 0.885)).mul(smoothstep(0.42, 0.66, torn).mul(0.22).add(0.78)), ground2, bare)); rough.assign(mix(float(0.72), float(0.95), bare));
-      tilt.assign(mix(tilt.add(slope(crumbs).mul(0.16)), slope(tufts as unknown as Vec4).mul(0.55).add(slope(twigs as unknown as Vec4).mul(0.5)).add(slope(blades as unknown as Vec4).mul(0.28)).add(vec2(pale.x.sub(0.5), pale.y.sub(0.5)).mul(stone).mul(smoothstep(0.02, 0.12, span).oneMinus()).mul(0.9)), bare)); spark.mulAssign(bare.oneMinus().mul(0.4)); snow.mulAssign(bare.oneMinus()); glow.mulAssign(bare.oneMinus());
+      tilt.assign(mix(tilt.add(slope(crumbs).mul(0.16)), slope(tufts as unknown as Vec4).mul(0.55).add(slope(twigs as unknown as Vec4).mul(0.5)).add(slope(blades as unknown as Vec4).mul(0.28)).add(vec2(pale.x.sub(0.5), pale.y.sub(0.5)).mul(stone).mul(smoothstep(0.02, 0.12, span).oneMinus()).mul(0.9)).mul(slab.mul(0.8).oneMinus()).add(cracks.mul(slab)).add(slope(crumbs).mul(slab).mul(0.16)), bare)); spark.mulAssign(bare.oneMinus().mul(0.4)); snow.mulAssign(bare.oneMinus()); glow.mulAssign(bare.oneMinus());
+      // The band at the shore lies over the heath.
+      wash();
     }
     if (crags !== undefined) {
       // Dark gneiss in beds, with streaks where water runs down. Snow lies on every ledge, and is caught in the breaks.

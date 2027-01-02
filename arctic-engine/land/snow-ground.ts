@@ -1,7 +1,8 @@
-import { Group, Mesh, Vector2, type Vector3 } from 'three';
+import { Group, Mesh, Vector2, type BufferAttribute, type Vector3 } from 'three';
 import { place } from '../gpu/order.ts';
 import type { Node, WebGPURenderer } from 'three/webgpu';
 import { attribute, cameraProjectionMatrix, float, Fn, int, ivec2, max, mix, mod, normalWorldGeometry, positionGeometry, select, smoothstep, texture, textureLoad, uniform, varyingProperty, vec2, vec3, type positionLocal } from 'three/tsl';
+import { letGo } from '../gpu/three-internals.ts';
 import { clouds } from '../tsl/clouds.ts';
 import type { SnowLand, SnowSun } from './snow-land.ts';
 import { layOf } from './snow-lay.ts';
@@ -16,7 +17,7 @@ export class SnowGround {
   /** The land that never moves, for the shadows and for what is far away. */ readonly solid = new Group();
   private readonly tracks: Tracks; private readonly middle = uniform(new Vector2()); private readonly eye = uniform(new Vector2());
 
-  private readonly land: SnowLand;
+  private readonly land: SnowLand; /** Numbers of the land that are still on the processor as well. */ private readonly twice: BufferAttribute[];
   constructor(land: SnowLand, sun: SnowSun) {
     this.land = land; const snow = land.ground, { area: LAND, cell: CELL } = snow, RINGS = rings(CELL), REACH = RINGS.at(-1)![1], lay = layOf(land), tracks = this.tracks = new Tracks({ farPoint: land.farPoint, area: LAND, step: CELL, fine: (x, z) => lay.beyond[Math.round(z / CELL) * lay.width + Math.round(x / CELL)]! <= 2, at: lay.at }), { middle, eye } = this;
 
@@ -31,6 +32,7 @@ export class SnowGround {
     const cast = attribute('brow', 'vec2') as unknown as Vec2, level = Math.hypot(sun.still.x, sun.still.z) || 1;
     far.castShadowPositionNode = vec3(own.x.add(cast.x.mul(sun.still.x / level)), cast.y.sub(0.14), own.z.add(cast.x.mul(sun.still.z / level)));
     for (const g of landShapes(snow, sun.still)) { const m = new Mesh(g, far); m.receiveShadow = m.castShadow = true; m.matrixAutoUpdate = false; this.solid.add(m); }
+    this.twice = [...new Set(this.solid.children.flatMap((m) => { const { geometry: g } = m as Mesh; return [...Object.values(g.attributes) as BufferAttribute[], g.index!]; }))];
     this.root.add(this.solid); if (land.washed === undefined && land.crags === undefined) { const sea = new Mesh(seaShape(snow, land.sea), far); sea.receiveShadow = true; sea.renderOrder = 4; this.root.add(sea); }
 
     // ---- The fine ground ----
@@ -75,5 +77,9 @@ export class SnowGround {
     this.middle.value.set(LAND.x + Math.round((eye.x - LAND.x) / CELL) * CELL, LAND.z + Math.round((eye.z - LAND.z) / CELL) * CELL);
   }
   /** Before the picture: puts new tracks on the graphics card. */
-  render(renderer: WebGPURenderer) { this.tracks.render(renderer); }
+  render(renderer: WebGPURenderer) {
+    this.tracks.render(renderer);
+    // A wide land has hundreds of megabytes of points, which a phone cannot keep twice. A piece gets to the card when it is first seen, so a few are asked after each time.
+    for (let n = Math.min(8, this.twice.length); n--;) { const a = this.twice.shift()!; if (!letGo(renderer, a)) this.twice.push(a); }
+  }
 }

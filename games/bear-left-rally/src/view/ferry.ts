@@ -14,7 +14,7 @@ import { flag } from './norway.ts';
 /** Metres a second, about fifteen knots. */ const SPEED = 7.8;
 /** They keep to the right of the way, by so many metres. */ const RIGHT = 24;
 /** The way through the islands: in from the sea, past the high bridge, and out again around the skerries. `tests/atlantic.test.ts` says whether it is free. */
-export const WAY = roadOf([[-420, 3600], [-330, 2400], [-275, 1500], [-275, 900], [-290, 520], [-215, 260], [-165, 90], [-240, -90], [-400, -210], [-500, -380], [-545, -760], [-545, -1500], [-500, -2400], [-560, -3600]]);
+export const WAY = roadOf([[-1800, 4200], [-1100, 2900], [-500, 1900], [-290, 1400], [-275, 900], [-290, 520], [-215, 260], [-165, 90], [-240, -90], [-420, -240], [-700, -420], [-1100, -620], [-1700, -900], [-2400, -1400], [-3000, -2000]]);
 /** The same along the fjord of Vallavik, under its bridge. */
 export const FJORD = roadOf([[-1500, -700], [-900, -640], [-450, -585], [0, -575], [450, -560], [900, -610], [1500, -720]]);
 /** The same along the Geirangerfjord, from before the village to past the Seven Sisters. No such ferry sails there. */
