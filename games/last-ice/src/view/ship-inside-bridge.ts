@@ -5,7 +5,7 @@ import { chamfered, emergency, needles, props, RoomBatch, Side, split, type Shar
 import type { SignName } from './ship-inside-signs';
 import { blend, cabin, corners, less, ramp, stripes, wear, worn } from './ship-inside-tsl';
 import type { Extra, Print } from './photos';
-import { Solid, type Skin } from './solid';
+import { Solid, type Skin, named } from './solid';
 import type { Stage } from './stage';
 import { abs, atan, cameraPosition, dFdx, dFdy, dot, exp, floor, Fn, fract, fwidth, If, length, mat2, max, min, mix, normalize, normalWorldGeometry, positionWorld, pow, reflect, sign, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, type N } from './tsl';
 
@@ -44,7 +44,7 @@ export function bridge(stage: Stage, s: Shared, walls: BufferGeometry): Group {
     sides: photo('paint', { size: 2.4, tint: 0xaaaca4, paint: 1, metal: 0, relief: 0.3, extra: sides }), roof: photo('paint', { size: 2.4, tint: 0xa3a49c, paint: 1, metal: 0, relief: 0.1, extra: roof }),
     floor: photo('paint', { size: 3, tint: 0x44504f, paint: 1, metal: 0, relief: 0.05, extra: floorLook }, true),
   };
-  for (const [name, g] of Object.entries(parts)) { const m = stage.add(new Mesh(g, materials[name]!)); room.watch(m, () => group, name === 'floor' ? 17 : undefined); }
+  named('bridge wall:', materials); for (const [name, g] of Object.entries(parts)) { const m = stage.add(new Mesh(g, materials[name]!)); room.watch(m, () => group, name === 'floor' ? 17 : undefined); }
 
   const b = new RoomBatch(), prop = props(s, b), front = new Side(b, s, 'z', 49, 1), port = new Side(b, s, 'x', 6, -1), star = new Side(b, s, 'x', -6, 1), back = new Side(b, s, 'z', 64, -1);
   const shell = s.paint(0x5c6a6a, 1.4), desk = s.paint(0x191c1d), pale = s.paint(0x9b9d8f, 1.4), shade = s.paint(0x30383a);

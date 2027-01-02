@@ -6,7 +6,7 @@ import type { Extra } from './photos';
 import { swarm, type RoomLight } from './ship-inside-light';
 import type { SignName, Signs } from './ship-inside-signs';
 import { blend, edge, less, lightOf, onFace, worn } from './ship-inside-tsl';
-import { Solid } from './solid';
+import { Solid, named } from './solid';
 import type { Stage } from './stage';
 import { clamp, If, max, mix, smoothstep, step, vec2, vec3 } from './tsl';
 
@@ -86,7 +86,7 @@ export type Shared = ReturnType<typeof shared>;
 export function shared(stage: Stage, room: RoomLight, letters: Signs, own = false) {
   const paint = (tint: number, size = 1) => room.photo('paint', { size, tint, paint: 1, round: true, own, extra: WORN }), plain = (color: number, roughness: number, metalness = 0, emissive = 0) => room.dress(new Solid({ color, roughness, metalness, emissive }));
   const inked = (m: Solid) => room.dress(m.clone());
-  return {
+  return named(room.name, {
     stage, room, live: [] as { m: Matrix4; turn: number; shake: number }[],
     signs: { quad: letters.quad, print: inked(letters.print), lit: letters.lit },
     paint,
@@ -99,7 +99,7 @@ export function shared(stage: Stage, room: RoomLight, letters: Signs, own = fals
     /** Oil behind glass with a lamp at its back. */
     amber: plain(0x3a1c04, 0.1, 0, 0x8a3c08),
     bulbs: stage.bulbs,
-  };
+  });
 }
 
 /** A wall to fix things on. `u` runs along it (Z on walls that look along X, X on the others), then the height, then how far it sticks out. */

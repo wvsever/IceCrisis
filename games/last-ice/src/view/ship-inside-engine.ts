@@ -5,7 +5,7 @@ import { chain, hook, plateFloor } from './ship-inside-hold';
 import { swarm } from './ship-inside-light';
 import { blend, corners, edge, less, onFace, ramp, steel as plates, stripes, worn } from './ship-inside-tsl';
 import type { Extra, Print } from './photos';
-import { Solid } from './solid';
+import { Solid, named } from './solid';
 import type { Stage } from './stage';
 import { abs, If, max, mix, select, smoothstep, step, vec2, vec3 } from './tsl';
 
@@ -44,7 +44,7 @@ export function engine(stage: Stage, s: Shared, walls: BufferGeometry): Group {
     sides: photo('paint', { size: 2.2, tint: 0xaaa798, paint: 1, metal: 0, extra: sides }), roof: photo('paint', { size: 2.2, tint: 0x7d796c, paint: 1, metal: 0, extra: roof }),
     floor: photo('diamond', { size: 0.62, tint: 0xa39c8c, paint: 0.3, extra: floor }, true), catwalk: photo('diamond', { size: 0.62, tint: 0xa39c8c, paint: 0.3, extra: catwalk }),
   };
-  for (const [name, g] of Object.entries(parts)) { const m = stage.add(new Mesh(g, materials[name]!)); room.watch(m, () => group, name === 'floor' ? 1 : undefined); }
+  named('engine wall:', materials); for (const [name, g] of Object.entries(parts)) { const m = stage.add(new Mesh(g, materials[name]!)); room.watch(m, () => group, name === 'floor' ? 1 : undefined); }
 
   const b = new RoomBatch(), prop = props(s, b), left = new Side(b, s, 'x', 8, -1), right = new Side(b, s, 'x', -8, 1), fore = new Side(b, s, 'z', 44, 1), front = new Side(b, s, 'z', 61.5, -1), aft = new Side(b, s, 'z', 68, -1);
   const rib = s.paint(0x8f8d7e, 1.4), panel = s.paint(0x8d988e, 1.2);

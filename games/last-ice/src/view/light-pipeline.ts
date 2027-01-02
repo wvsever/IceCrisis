@@ -1,6 +1,6 @@
-import { BackSide, DepthTexture, DoubleSide, HalfFloatType, LinearFilter, Mesh, NearestFilter, RenderTarget, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene } from 'three';
+import { BackSide, DepthTexture, DoubleSide, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RenderTarget, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
-import { LAMPS, lightGrain, SHARE, sunReaches } from './light-shade';
+import { LAMPS, lightGrain, shadowsAt, SHARE, sunReaches } from './light-shade';
 import { FINE, without } from './light-cull';
 import { inFront } from './light-first';
 import { inDepth, jointOf, plainSolid, SOLID } from './light-joint';
@@ -77,6 +77,13 @@ export class Pipeline {
     });
     return out;
   });
+  private readonly shade = new RenderTarget(4, 4, { depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
+  /** The shadows on everything solid, once for the whole picture. Worked out by each material they made its program so large that a graphics card could not run it at full speed. */
+  private readonly shadows = new Step({ depth: this.solid.depthTexture, normals: this.solid.texture, size: SHARE.size, lens: new Vector2(), near: 0.1, far: 900, world: new Matrix4() }, ({ depth, normals, size, lens, near, far, world }, uv) => {
+    const px = ivec2(clamp(uv, 0, 0.99999).mul(size)).toVar(), d = depth.load(px).toVar(), z = near.mul(far).div(far.sub(d.mul(far.sub(near)))).toVar(), all = vec4(1).toVar();
+    If(d.lessThan(1), () => { const at = world.mul(vec4(uv.mul(2).sub(1).mul(vec2(1, -1)).mul(lens).mul(z), z.negate(), 1)).xyz.toVar(), out = normalize(world.mul(vec4(normals.load(px).xyz.mul(2).sub(1), 0)).xyz).toVar(); all.assign(vec4(shadowsAt(at, out), 1)); });
+    return all;
+  });
   /** Smooths without crossing the edges of things. */
   private readonly smooth = [0, 1].map((n) => new Step({ from: this.ao[n]!.texture, way: new Vector2() }, ({ from, way }, uv) => {
     const c = from.sample(uv).level(0).toVar(), all = float(1).toVar(), sum = c.r.toVar();
@@ -121,7 +128,7 @@ export class Pipeline {
     this.shared = new Picture(this.renderer, { light: 'linear', shine: air as never, eye: { usual: 0.72, most: tones.most, quick: 1.1 }, look: { dazzles: 0, washes: 0.05 }, film: ((c: N, at: N) => onFilm(c.mul(tones.base), at, tones.clock).shown) as never, edges: true });
   }
   resize(w: number, h: number) {
-    SHARE.size.value.set(w, h); for (const t of [this.solid, this.picture, this.film, ...this.ao]) t.setSize(w, h);
+    SHARE.size.value.set(w, h); for (const t of [this.solid, this.picture, this.film, this.shade, ...this.ao]) t.setSize(w, h);
   }
   /** Marks everything solid, which is what hollows and soft edges are worked out from. */
   private mark() {
@@ -140,6 +147,7 @@ export class Pipeline {
       scene.background = background; scene.overrideMaterial = null; camera.layers.mask = mask;
       this.openness.draw(renderer, this.ao[0]!, { lens, near: camera.near, far: camera.far });
       this.smooth[0]!.draw(renderer, this.ao[1]!, { way: new Vector2(1 / size.value.x, 0) }); this.smooth[1]!.draw(renderer, this.ao[0]!, { way: new Vector2(0, 1 / size.value.y) }); SHARE.ao.value = this.ao[0]!.texture;
+      this.shadows.draw(renderer, this.shade, { lens, near: camera.near, far: camera.far, world: camera.matrixWorld }); SHARE.shade.value = this.shade.texture;
     }
     const things = () => {
       const all = () => without(renderer, 0.0012, () => renderer.render(scene, camera)); if (low) all(); else inFront(renderer, scene, camera, FINE, all);
@@ -157,7 +165,7 @@ export class Pipeline {
   }
   dispose() {
     this.shared?.dispose(); this.shared = null;
-    for (const t of [this.solid, this.picture, this.film, ...this.ao, ...this.eye]) t.dispose(); for (const s of [this.openness, ...this.smooth, this.meter, this.develop, this.edges]) s.dispose();
-    this.flat.dispose(); SHARE.ao.value = SHARE.ao.none;
+    for (const t of [this.solid, this.picture, this.film, this.shade, ...this.ao, ...this.eye]) t.dispose(); for (const s of [this.openness, this.shadows, ...this.smooth, this.meter, this.develop, this.edges]) s.dispose();
+    this.flat.dispose(); SHARE.ao.value = SHARE.ao.none; SHARE.shade.value = SHARE.shade.none;
   }
 }

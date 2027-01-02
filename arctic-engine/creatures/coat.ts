@@ -5,6 +5,7 @@ import { attribute, cameraViewMatrix, diffuseColor, float, Fn, fwidth, instanceI
 import { FINE } from '../contracts/layers.ts';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu';
 import { furBases } from './fur-base.ts';
+import { keptLean } from './lean.ts';
 import { Fur, FUR } from './simulated-fur.ts';
 import type { Walker } from '../sim/walker.ts';
 
@@ -58,8 +59,9 @@ function openness(skin: BufferGeometry): BufferAttribute {
 }
 /** Which way the hair lies, as a tangent that is bent with the skin. W is how far it leans, and the length of `normal` stays 1. */
 function groomed(skin: BufferGeometry): BufferAttribute {
-  const { normal: n, uv1: a, uv2: b } = skin.attributes, out = new Float32Array(n!.count * 4), up = new Vector3(), hair = new Vector3();
-  for (let i = 0; i < n!.count; i++) { up.fromBufferAttribute(n as BufferAttribute, i); hair.set(a!.getX(i), a!.getY(i), b!.getX(i)); hair.addScaledVector(up, -hair.dot(up)); const lean = hair.length(); if (lean < 1e-5) hair.set(up.y, -up.x, 0).addScaledVector(up, 0); hair.normalize(); out.set([hair.x, hair.y, hair.z, lean], i * 4); }
+  const { normal: n, uv1: a, uv2: b } = skin.attributes, out = new Float32Array(n!.count * 4), up = new Vector3(), hair = new Vector3(), all = new Float32Array(n!.count * 3);
+  for (let i = 0; i < n!.count; i++) all.set([a!.getX(i), a!.getY(i), b!.getX(i)], i * 3); const kept = keptLean(skin.attributes.position!, n!, all, skin.index!.array);
+  for (let i = 0; i < n!.count; i++) { up.fromBufferAttribute(n as BufferAttribute, i); hair.set(a!.getX(i), a!.getY(i), b!.getX(i)); hair.addScaledVector(up, -hair.dot(up)); const lean = hair.length(); if (lean < 1e-5) hair.set(up.y, -up.x, 0).addScaledVector(up, 0); hair.normalize(); out.set([hair.x, hair.y, hair.z, lean * kept[i]!], i * 4); }
   return new BufferAttribute(out, 4);
 }
 /** The loose locks are flat cards. They take their light, their shade and the lie of the hair from the skin they grow on. */

@@ -92,6 +92,8 @@ function skinOf(fixed: boolean, round: boolean, extra?: Extra): Skin {
 }
 
 /** A physically based material from photographs. It needs no texture coordinates: it is projected along the axes. */
+/** The name of a photographed material: its picture and its colour. */
+export const photographed = (name: Photo, look: Look) => `${name} #${(look.tint ?? 0xffffff).toString(16).padStart(6, '0')}`;
 export function photo(maps: Maps, noise: Texture, look: Look = {}): Solid {
   const { own = false, round = false, extra } = look, m = new Solid({ roughness: 1, metalness: 1 });
   m.shadowSide = DoubleSide; m.fixed = own;

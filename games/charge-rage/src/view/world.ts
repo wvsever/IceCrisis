@@ -40,7 +40,8 @@ export const LIGHTS = { day: [DAY, 0], golden: [GOLDEN, 0.15], dusk: [DUSK, 1], 
 export type LightName = keyof typeof LIGHTS;
 /** Where a build keeps the landscape of the Arctic Factory, seen from the page. */ const CONTENT = 'content/package/';
 /** How bad the weather is, 0 to 1: it snows, and the sun still comes through. */ const SNOWS = 0.17;
-/** The truck and its driver as the truck sees them, without the ground under it. */ const TRUCK = new Box3(new Vector3(-1.35, 0.07 - PICKUP.high, -3.1), new Vector3(1.35, 2.6 - PICKUP.high, 3.1));
+/** The truck with its driver, who stands well above it, and what is between its wheels, as the truck sees them. Without the heaps of snow beside it and the ground below. */
+const box = (half: number, low: number, high: number, rear: number, front: number) => new Box3(new Vector3(-half, low - PICKUP.high, rear), new Vector3(half, high - PICKUP.high, front)), TRUCK = [box(1.3, 0.62, 3.9, -3.05, 2.85), box(1.04, 0.1, 0.63, -2.4, 2.4)];
 /** What only throws shadows is on this layer. */ const SHADE = 9;
 /** No ground that a shadow can fall on lies lower. */ const FLOOR = 0;
 /** Half the width of the land that has shadows. */ const NEAR = 46;
@@ -116,5 +117,5 @@ export class World {
   }
   /** How much the lamps are needed. */ get dark() { return this.lamps; }
   /** `shown` false: the snow goes on, without a picture. */
-  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air, this.snow.root], moving: [{ object: this.truck.root, box: TRUCK }] }); }
+  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air, this.snow.root], moving: TRUCK.map((box) => ({ object: this.truck.root, box })) }); }
 }

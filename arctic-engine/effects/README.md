@@ -3,7 +3,7 @@
 Small things in the air. A game describes its air once, as an [`Air`](air.ts): time, sun, wind, haze, the colour of lit snow and how high the ground is.
 
 - [`snowfall.ts`](snowfall.ts): `Snow`, for falling snow in three depths, grains and streams that the wind drives over the ice, and crystals that glitter on a clear day. Used by Last Bear Standing and Arctic Rescue.
-- [`bursts.ts`](bursts.ts): `Bursts`, for splashes, puffs of snow and splinters of ice. Used by the same two games.
+- [`bursts.ts`](bursts.ts): `Bursts`, for splashes, puffs of snow and splinters of ice. A splash is a sheet of water that rises, tears and falls back, with drops thrown from its rim and a little mist: all in one draw, `soft`, which the games on foot lay over the finished scene. Used by the same two games; Last Ice uses the splash.
 - [`particles.ts`](particles.ts): clouds of soft points that face the screen, for spray, smoke and lights far away. Moved from Ice Race unchanged; used by it and Arctic Rescue.
 - [`breath.ts`](breath.ts): `Breath`, puffs in cold air. Used by the same two games and Ice Race, which passes in the light of its course.
 - [`flecks.ts`](flecks.ts): many soft specks in one draw, each drawn out along the way it moves. `ChosenFlecks` is for thousands of which most are out of the picture: on WebGPU each is worked out once and only what shows is drawn.

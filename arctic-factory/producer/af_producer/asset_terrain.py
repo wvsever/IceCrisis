@@ -2,7 +2,7 @@
 import hashlib
 import os
 import numpy as np
-from . import glacier as gl, shore as sh
+from . import glacier as gl, ledges, shore as sh
 from .emit import F, LEVELS, _bounds, _emit, _tile_table, _write_json, grid_level, spread, tile_metres
 from .fields import blur, grad, refine, sample, shifted, smoothstep
 from .lod import GridLod, measured_error
@@ -126,6 +126,7 @@ def add_shore(t, levels, points, profile, seed, workers=1):
     blocks = sh.boulders(t, shore, (near, far), seed)
     before = {m.name: len(m.positions) for m in levels[0]}
     kept = sh.add_boulders(levels[0], blocks, t, tile_metres("af-rock"))
+    steps = ledges.add(levels[0], t, seed, tile_metres("af-rock"))
     coarse = [{m.name.rsplit("/", 1)[0]: m for m in meshes} for meshes in levels[1:]]
     work = []
     for m in levels[0]:
@@ -146,7 +147,7 @@ def add_shore(t, levels, points, profile, seed, workers=1):
             large = smoothstep(5, 12, reach)
             creases(m, before[m.name] if k == 0 else len(p), np.zeros(len(p), bool), np.where(shore.weight(p) > 0, 36, (40, 50, 60)[k] + 25 * away) + 120 * large)
     return {"targetEdgeMetres": edge, "reachMetres": sh.REACH, "refinedParts": sorted(p.split("/")[1] for p in changed),
-            "boulders": kept, "note": "heightAt and the anchors describe the ground without boulders or this relief, which moves it by up to about 3 m."}
+            "boulders": kept, "stepTriangles": steps, "note": "heightAt and the anchors describe the ground without boulders, steps or this relief, which moves it by up to about 3 m."}
 
 
 def make(out, t, prof, seed, base, clock, workers=1, split=False):

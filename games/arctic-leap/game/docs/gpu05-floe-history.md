@@ -18,3 +18,10 @@ Bare ice is drawn as clear ice instead of pale blue paint, with the same recipe 
 - Only broad lanes are dark. Near an edge and in small openings the ice stays pale, or it would look like a hole.
 
 The outline, the support height and the collision of a floe are as before. The WebGPU material works this out only for floes with swept lanes; the WebGL shader does so for every floe.
+
+## Snow patches with an edge (2 January 2027)
+
+- The relief was drawn out up to seven times as long as it was wide, which looked like brush strokes. `SNOW_LAYERS.across` now holds scales that are at most one and a half times as long as wide.
+- Plates and ridges of the snow come from `snowPicture` of the engine, the same as on the floes of Last Bear Standing.
+- The place inside a bare patch is a distance in metres (`windswept.w`), so snow ends in a sharp, ragged edge a few centimetres thick and no longer fades into the ice.
+- Texture reads at most for one point of a swept floe: 17, before 19. Snow without bare ice: 4, as before.
