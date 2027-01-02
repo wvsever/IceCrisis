@@ -473,6 +473,40 @@ class ChargerTest(unittest.TestCase):
                 self.assertGreaterEqual(float(body[:, 1].max()), lm.H - .05)
                 self.assertLessEqual(float(np.abs(body[:, 0]).max()), .15)
 
+    def test_charging_lead_is_continuous_and_docked(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1):
+            path = lm._charging_cable_path(lm.H, detail)
+            np.testing.assert_allclose(path[0], (-.11, lm.H - .52, .065))
+            np.testing.assert_allclose(path[-1], (-.185, lm.H - .52, -.065))
+            self.assertTrue(np.all(np.linalg.norm(np.diff(path, axis=0), axis=1) > 0))
+            self.assertGreater(float(path[:, 1].min()), .20)
+            self.assertLess(float(path[:, 1].min()), .30)
+            self.assertTrue(np.all(path[:, 0] <= -.10))
+            k = Kit(11, detail, "connector")
+            lm._charging_connector(k, lm.H, True)
+            lead = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.CABLE_TINT)]
+            self.assertTrue(lead)
+            p = np.concatenate([c[0] for c in lead])
+            self.assertLess(float(p[:, 1].min()), .30)
+            self.assertTrue(all(np.allclose(c[5], 0) for c in k.chunks))
+            # The destroyed post has only its cradle, not an intact hanging cable.
+            broken = Kit(11, detail, "connector")
+            lm._charging_connector(broken, lm.H, False)
+            self.assertFalse(any(np.allclose(c[3][0, :3], lm.CABLE_TINT) for c in broken.chunks))
+
+    def test_chamfered_enclosure_preserves_nominal_bounds(self):
+        from af_producer.structures import landmark as lm
+        k = Kit(11, 0, "enclosure")
+        lm._chamfered_post(k, (0, .7, 0), (.20, 1.32, .15), "moulded", lm.POST, .12)
+        p = np.concatenate([c[0] for c in k.chunks])
+        np.testing.assert_allclose(p.min(axis=0), (-.10, .04, -.075), atol=1e-6)
+        np.testing.assert_allclose(p.max(axis=0), (.10, 1.36, .075), atol=1e-6)
+        self.assertGreater(sum(len(c[6]) for c in k.chunks), 12)
+        self.assertAlmostEqual(volume(lambda q: lm._chamfered_post(
+            q, (0, .7, 0), (.20, 1.32, .15), "moulded", lm.POST, .12)),
+            (.20 * .15 - 2 * .006 ** 2) * 1.32, places=6)
+
 
 DRAWN = tuple(asset for asset in MODULES if asset not in ITEMS)  # test_items builds the others
 
