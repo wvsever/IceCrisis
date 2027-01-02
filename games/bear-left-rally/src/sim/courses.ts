@@ -8,7 +8,7 @@ import type { Area } from '../../../../arctic-engine/sim/ground.ts';
 import * as atlantic from './atlantic.ts';
 import { ATTRIBUTION, BRIDGES, depthOf, heightOf, HEIGHTS, POINTS, SKERRIES } from './atlantic.ts';
 import * as hamnoy from './hamnoy.ts';
-import type { House } from './hamnoy.ts';
+import type { House, Quay } from './hamnoy.ts';
 import * as ornevegen from './ornevegen.ts';
 import * as sognefjellet from './sognefjellet.ts';
 import * as strynefjellsvegen from './strynefjellsvegen.ts';
@@ -20,6 +20,7 @@ import * as real from './vallavik-rv13.ts';
 import type { Wind } from './wind.ts';
 
 /** What makes a stage of the Norwegian kind: hills instead of sea ice, and what grows and stands on them. */
+/** No quays and no bridges for people on foot. */ const ASHORE = { quays: [], planks: () => 0, footbridges: [], floats: [] };
 export interface Hills {
   /** Height of the land in metres over the frozen sea, without drifts and road. It has to come down to 0 at the border of the land. */ height(x: number, z: number): number;
   /** Spruces: how densely they stand, 0 to 1, and the height of the land above which none grow. */ readonly woods: number; readonly line: number;
@@ -30,15 +31,18 @@ export interface Hills {
   /** The road goes over a frozen lake, so the ice is pushed up into heaps and there are no rocks. */ readonly lake?: boolean;
   /** Islands along the open sea, which lies to the left, at -x: no mountains there. The sea is open water, as deep as this in metres, and 0 on land. */ readonly ocean?: (x: number, z: number) => number;
   /** That water is a fjord between mountains on all sides, without swell, and not the ocean. */ readonly fjord?: boolean;
+  /** Metres to the line where the land of the stage gives way to the mountains around, below zero beyond it, where that is not its border. */ readonly joint?: (x: number, z: number) => number;
   /** The way of the ferries on that fjord. */ readonly ferry?: readonly (readonly [x: number, z: number])[];
-  /** Hardly any wind on that water, so it mirrors the sky. */ readonly still?: boolean;
+  /** Hardly any wind on that water, so it mirrors the sky and what stands around it. */ readonly still?: boolean;
   /** The real mountains around it, which the land joins at its border; then it does not come down to 0. There is a sea only with `ocean`. */ readonly around?: Grid;
   /** How much the land rises for each metre: no tree stands on a rock face. */ readonly steep?: (x: number, z: number) => number;
   /** A river that falls over the rock: x, z and height, every ten metres. */ readonly river?: readonly (readonly [x: number, z: number, y: number])[];
   /** Where that sea is as deep as anywhere, far from every shore and from the road: how deep, or 0. It saves working out every metre of it. */ readonly plain?: (x: number, z: number) => number;
-  /** Houses, trees and racks that were measured, each at its place. */ readonly found?: { readonly houses: readonly House[]; readonly trees: readonly (readonly [x: number, z: number, high: number])[]; readonly racks: readonly (readonly [x: number, z: number, turn: number])[] };
+  /** Houses, trees and racks that were measured, each at its place. */ readonly found?: { readonly houses: readonly House[]; readonly trees: readonly (readonly [x: number, z: number, high: number])[]; readonly racks: readonly (readonly [x: number, z: number, turn: number])[]; /** Quays, and the height of their planks at a place, 0 where there are none. */ readonly quays: readonly Quay[]; readonly planks: (x: number, z: number) => number; /** Bridges for people on foot and quays that float: for the eye, as no car gets that far. */ readonly footbridges: typeof hamnoy.FOOTBRIDGES; readonly floats: typeof hamnoy.FLOATS; /** Snow lies on every roof. */ readonly snowy?: boolean };
   /** Streams that fall into the fjord far off, and houses of a village there, both as they were measured. Only for the eye: nobody gets there. */ readonly afar?: { readonly falls: typeof ornevegen.FALLS; readonly houses: typeof ornevegen.HOUSES };
   /** Mountains among those around that are seen in finer detail. */ readonly finer?: Grid;
+  /** Those behind them, coarser. */ readonly beyond?: Grid;
+  /** The land of the stage as it was measured: from afar it is drawn as the mountains around it are, so nobody sees where it ends. */ readonly own?: Grid;
   /** The land next to the stage in finer detail than those, which the stage is a part of. */ readonly islands?: Grid;
   /** Where the snow has gone from the land, 0 to 1. */ readonly heath?: (x: number, z: number) => number;
   /** A lodge beside the road, as it was measured. */ readonly lodge?: typeof sognefjellet.LODGE;
@@ -160,7 +164,7 @@ export const COURSES = [
     points: POINTS, rises: [], swept: [],
     medals: [104, 109, 118], land: SKERRIES, ridges: 1.2, clear: 0.6, tar: { credit: ATTRIBUTION, heights: HEIGHTS, bridges: BRIDGES },
     // An afternoon late in the winter: the sun stands in the south-west, over the mountains.
-    hills: { height: heightOf, ocean: depthOf, around: atlantic.MOUNTAINS, islands: atlantic.ISLANDS, thawed: atlantic.snowAt, coast: true, found: { houses: atlantic.HOUSES, trees: atlantic.TREES, racks: [] }, sun: [0.54, 0.84], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 46,
+    hills: { height: heightOf, ocean: depthOf, around: atlantic.MOUNTAINS, islands: atlantic.ISLANDS, thawed: atlantic.snowAt, coast: true, found: { houses: atlantic.HOUSES, trees: atlantic.TREES, racks: [], ...ASHORE }, sun: [0.54, 0.84], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 46,
     // From the sea, as its waves come.
     wind: { x: 0.99, z: 0.141, calm: 7, gust: 20 },
   },
@@ -186,14 +190,14 @@ export const COURSES = [
     id: 'ornevegen', name: 'Ørnevegen', about: 'Norway, the real Eagle Road, measured from the air: past the viewpoint at Ørnesvingen and down eleven hairpins to the shore of the Geirangerfjord, with the Seven Sisters across the water.',
     points: ornevegen.POINTS, rises: [], swept: [],
     medals: [332, 350, 378], land: ornevegen.LAND, ridges: 0, clear: 2, tar: { credit: ornevegen.ATTRIBUTION, heights: ornevegen.HEIGHTS, stone: true },
-    hills: { height: ornevegen.heightOf, ocean: ornevegen.depthOf, fjord: true, around: ornevegen.MOUNTAINS, steep: ornevegen.steepAt, river: ornevegen.RIVER, afar: { falls: ornevegen.FALLS, houses: ornevegen.HOUSES }, sun: [-0.12, 0.99], woods: 0.8, line: 760, reach: 260, open: [[ornevegen.VIEWPOINT.x, ornevegen.VIEWPOINT.z, 17]], cabins: 0, cairns: 0, peaks: 1 }, heaps: 60,
+    hills: { height: ornevegen.heightOf, ocean: ornevegen.depthOf, fjord: true, around: ornevegen.MOUNTAINS, steep: ornevegen.steepAt, river: ornevegen.RIVER, afar: { falls: ornevegen.FALLS, houses: ornevegen.HOUSES }, sun: [-0.12, 0.99], woods: 0.8, line: 760, reach: 260, open: [[ornevegen.VIEWPOINT.x, ornevegen.VIEWPOINT.z, 17], /* The cabins at Grande stand on an open field. */ [275, 620, 60], ...ornevegen.GRANDE.map((h) => [h.x, h.z, Math.hypot(h.w, h.d) / 2 + 3] as const)], found: { houses: ornevegen.GRANDE, trees: [], racks: [], ...ASHORE, snowy: true }, finer: ornevegen.CLIFF, beyond: ornevegen.BEYOND, own: ornevegen.GROUND, cabins: 0, cairns: 0, peaks: 1 }, heaps: 60,
   },
   {
     id: 'hamnoy', name: 'Hamnøy', about: 'Norway, the real E10 in Lofoten, measured from the air: from island to island over calm water, past red cabins on posts and racks of cod, under the peaks of Reine.',
     points: hamnoy.POINTS, rises: [], swept: [],
     medals: [213, 224, 243], land: hamnoy.LAND, ridges: 0, clear: 2, tar: { credit: hamnoy.ATTRIBUTION, heights: hamnoy.HEIGHTS, bridges: hamnoy.BRIDGES },
     // At noon in February it stands low in the south: over the open sea to the left.
-    hills: { height: hamnoy.heightOf, ocean: hamnoy.depthOf, plain: hamnoy.openSea, fjord: true, still: true, around: hamnoy.PEAKS, steep: hamnoy.steepAt, found: { houses: hamnoy.HOUSES, trees: hamnoy.TREES, racks: hamnoy.RACKS }, sun: [-0.94, -0.34], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 75,
+    hills: { height: hamnoy.heightOf, ocean: hamnoy.depthOf, plain: hamnoy.openSea, fjord: true, still: true, around: hamnoy.PEAKS, joint: hamnoy.joint, steep: hamnoy.steepAt, found: { houses: hamnoy.HOUSES, trees: hamnoy.TREES, racks: hamnoy.RACKS, quays: [...hamnoy.QUAYS, ...hamnoy.FRONTS], planks: hamnoy.planks, footbridges: hamnoy.FOOTBRIDGES, floats: hamnoy.FLOATS }, sun: [-0.94, -0.34], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 75,
   },
   {
     id: 'sognefjellet', name: 'Sognefjellet', about: 'Norway, the real road over the top of Sognefjellet, measured from the air: bare asphalt between walls of ploughed snow up to nearly four metres high, along a frozen lake and towards the peaks of Smørstabbtindane.',

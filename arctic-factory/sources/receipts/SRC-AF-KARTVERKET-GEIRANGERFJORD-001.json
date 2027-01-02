@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-KARTVERKET-GEIRANGERFJORD-001",
+  "title": "The mountains around the Geirangerfjord to 13 km from Ørnevegen, the cliff of the Seven Sisters, and the houses at Grande from Kartverket's height models",
+  "sourceType": "external-dataset",
+  "provider": "Kartverket",
+  "product": "National height models with a grid of 1 m, read as rasters: NHM_DTM_25832 (ground) and NHM_DOM_25832 (surface, with houses and trees)",
+  "edition": "As served on 2 January 2027",
+  "itemId": "NHM_DTM_25832, NHM_DOM_25832",
+  "url": "https://hoydedata.no/arcgis/rest/services/NHM_DTM_25832/ImageServer",
+  "retrievedOn": "2027-01-02",
+  "artisticSource": false,
+  "geographicClaim": true,
+  "spatial": {
+    "crs": "EPSG:25832",
+    "extent": [
+      391402,
+      6875425,
+      418553,
+      6902575
+    ],
+    "verticalReference": "NN2000",
+    "resolutionMetres": 1,
+    "nodata": "none used: the fjord is stored as 0"
+  },
+  "bytes": 125044,
+  "sha256": "6c2cbecbeadaf56a387a216eb56a36cf8e9c7cdf8ba19d99b8d4167fb474bf71",
+  "licence": {
+    "name": "CC BY",
+    "version": "4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Height data: © Kartverket, CC BY 4.0. Changed: reduced and smoothed; houses found in it.",
+    "modification": "permitted",
+    "redistribution": "permitted",
+    "obligations": [
+      "Name Kartverket and the licence, and say that the data was changed."
+    ]
+  },
+  "accessRequirements": "None. Open service without an account. The game reads a copy of sources/measured/geirangerfjord.json, which bytes and sha256 describe, and needs no network.",
+  "transformations": [
+    {
+      "tool": "sources/survey_geirangerfjord.py",
+      "version": "1",
+      "description": "In the frame of SRC-AF-KARTVERKET-ORNEVEGEN-001, not turned, one to one. The ground averaged to a grid of 150 m in steps of 4 m for the mountains, and to one of 7.5 m in steps of 1 m for the cliff. Where the two streams of Knivsflåelvane come over the edge was found as the way that water takes over a ground of 5 m; seven threads begin there, between them and beside them, and follow the smoothed fall of the cliff to the fjord. Houses are rectangles that stand over the ground and fit a gable roof, sought within two lines drawn by eye around the farm and the cabins at Grande; what is small and flat on top was left out as the crown of a tree."
+    },
+    {
+      "tool": "Kartverket's register of place names, ws.geonorge.no/stedsnavn",
+      "version": "as served on 2 January 2027",
+      "description": "Where Dei sju systrene and Knivsflåelvane lie."
+    }
+  ],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "Norwegian roads workstream agent, not an owner decision",
+    "decidedOn": "2027-01-02",
+    "rationale": "The national register data.norge.no lists the 1 m height data of Kartverket as CC BY 4.0. Covers isolated DEV and TST work only. Check the licence of both models at Kartverket again before a release."
+  },
+  "limitations": [
+    "Only two of the seven threads are streams that the ground shows; the other five begin where photographs show water, and their share of it is a guess.",
+    "Some cabins at Grande are missing, and the caravans by the shore were left out.",
+    "The mountains are means over 150 m, so sharp tops are lower than they are."
+  ]
+}
