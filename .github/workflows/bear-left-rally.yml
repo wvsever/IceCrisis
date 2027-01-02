@@ -80,3 +80,36 @@ jobs:
           path: games/bear-left-rally/test-results/
           retention-days: 14
           if-no-files-found: warn
+  phone:
+    # Chromium at the sizes of phones, by the daily run. It is not a phone: nothing about Safari, sensors or speed.
+    if: github.event_name != 'pull_request'
+    name: Phone sizes in software
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: games/bear-left-rally
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/bear-left-rally/package-lock.json
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Menu, road, keys, gamepad, records and pause
+        run: xvfb-run -a -s '-screen 0 1280x1024x24' node e2e/phone.mjs test-results/phone
+      - name: Upload pictures and receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bear-left-rally-phone-${{ env.HEAD_SHA }}
+          path: games/bear-left-rally/test-results/
+          retention-days: 14
+          if-no-files-found: warn
