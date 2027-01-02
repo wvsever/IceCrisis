@@ -4,6 +4,7 @@ from .families import COLOUR, PALETTE, family
 from .harbour import BLACK, GALV, _lod, _loft, _truss
 from .houses_snow import pillow
 from .shapes import drift
+from .weathering import WeatheringProfile
 
 BASE = ("settlement", "exploration", "survival")
 PALE, STEEL, CONC = (.82, .83, .82), "painted-steel", (.70, .69, .66)
@@ -149,9 +150,28 @@ def walkway(k, length=5.0, width=1.2, height=1.4, rail="both"):
             k.pipe([(-W / 2 + .06, .1, z), (W / 2 - .06, H - .2, z)], .018, "metal", GALV, .4, _lod(k, 6, 3))
 
 
-@family("Generator", ("settlement", "survival", "puzzle"), colour=COLOUR, running=bool)
-def generator(k, colour="yellow", running=True):
+# Fictional outdoor equipment conditions, not measured service histories.
+_GENERATOR_CONDITIONS = {
+    "new": WeatheringProfile(0),
+    "maintained": WeatheringProfile(12, exposure=.75, maintenance=.70, salt=.20, contact=.15),
+    "aged": WeatheringProfile(35, exposure=.90, maintenance=.20, salt=.45, contact=.40),
+}
+
+
+@family("Generator", ("settlement", "survival", "puzzle"), colour=COLOUR, running=bool,
+        condition=("legacy", "new", "maintained", "aged"))
+def generator(k, colour="yellow", running=True, condition="legacy"):
     """Set in a hood on a skid, with its panel at the front; the lamps burn when `running`."""
+    if condition == "legacy":
+        _generator(k, colour, running)
+        return
+    if condition not in _GENERATOR_CONDITIONS:
+        raise ValueError(f"unknown generator condition {condition!r}")
+    with k.using(weathering=_GENERATOR_CONDITIONS[condition]):
+        _generator(k, colour, running)
+
+
+def _generator(k, colour, running):
     d = k.detail; t = PALETTE[colour]; k.box((0, .08, 0), (1.15, .2, 2.5), STEEL, (.12, .12, .13), .5); _loft(k, [(-1.2, 0, .86, .52, .66), (-1.14, 0, .86, .55, .69), (1.14, 0, .86, .55, .69), (1.2, 0, .86, .52, .66)] if d < 2 else [(-1.2, 0, .86, .55, .69), (1.2, 0, .86, .55, .69)], STEEL, t, .35, _lod(k, 36, 16, 8), 12, 30)
     if d < 2:
         for s in (-1, 1):
