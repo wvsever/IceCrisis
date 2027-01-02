@@ -102,6 +102,10 @@ def blender_mesh(mesh, library, snowed):
         data.polygons.foreach_set("material_index", np.searchsorted(used, surface).astype(np.int32))
     else:
         data.materials.append(library.landscape(mesh.material, placed=not snowed))
+    # glTF carries explicit per-vertex shading normals, including duplicated vertices at creases.
+    # Flat Blender polygons would discard the interpolated normals in Cycles. Smooth faces use
+    # the supplied normals without welding vertices or changing the producer\'s hard edges.
+    data.polygons.foreach_set("use_smooth", np.ones(t, dtype=np.bool_))
     data.update(calc_edges=True)
     data.normals_split_custom_set_from_vertices(q)
     return data

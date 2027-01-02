@@ -80,6 +80,18 @@ Cycles on the CPU draws the same package as [the viewer](../runtime/README.md), 
 - **Not in it:** caustics, snow sparkle, and light scattered inside a volume. Haze is a tint by distance.
 - **Measured** on 4 CPUs with other work running: the fjord loads in 6 s and takes 60 to 105 s a picture at 640x360 and 24 samples; the office 25 to 33 s. The `full` profile has not been timed.
 
+### AFR-23: imported shading normals
+
+The Cycles scene and single-part importers share `blender_mesh`. Enable smooth face shading before applying the transformed GLB vertex normals. Hard edges remain controlled by the producer's explicitly split vertices; there is no vertex welding, geometry modification or runtime material change.
+
+Run the small CPU-only import regression from `producer/`:
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blender_scene_import.py
+```
+
+For visual validation, use the existing `scenes/review_landscape.py` before/after loop on the same package and camera/light cases, including the fjord and office. Inspect curved surfaces, terrain tile borders, sharp architectural edges and glazing frames in the original PNGs; compare with the unchanged software WebGPU image. This regression checks mesh import, not photographic quality. Keep all full capture sets outside Git and record their hashes. No new visual baseline is claimed by this change until that comparison is executed.
+
 ## Structures
 
 **AFR-17 — fictional station interior proxies (DEV):** `structures/interior_proxy.py` replaces
@@ -106,7 +118,8 @@ photographic improvement have been verified; the change is an unqualified DEV ex
 ```
 python -m af_producer.structures --profile fixture|full --out DIR [--asset AF-SHIP-001] [--part trawler]
 python -m af_producer.structures.textures --profile fixture|full --out DIR
-python -m unittest af_producer.tests.test_structures af_producer.tests.test_items
+python -m unittest af_producer.tests.test_structures af_producer.tests.test_items af_producer.tests.test_definitions
+python -m af_producer.structures.definitions list | check [--levels] | show ID | dependents ID | generators
 python -m af_producer.structures.items [--use racing] [--family boulder] [--families]
 python ../scenes/preview_structures.py --out DIR --part trawler [--views front34,near] [--light golden-hour]
 python ../scenes/preview_structures.py --out DIR --part AF-COURSE-001 --together 8
@@ -127,6 +140,9 @@ blender -b --python-exit-code 1 -P af_producer/structures/blender_parts.py -- --
 | `structures/spruce.py` | `spruce_tree`: trunk, whorls of boughs, needle shoots and the snow lying on them, for every spruce |
 | `structures/blender_parts.py` | Path-traces single parts, or the structures of a layout, with Blender on the CPU |
 | `structures/rocks.py`, `icework.py`, `plants.py`, `camp.py`, `course.py`, `ruins.py`, `station.py`, `roads.py` | The families by theme |
+| `structures/definitions.py`, `design.py`, `yaml_safe.py` | [YAML definitions](../docs/structure-definitions.md): reading and resolving them; what a generator declares and receives |
+| `structures/generators/`, `components/` | Generators of definitions, one module a family, and components that several of them draw |
+| `structures/defined.py` | Assets that definitions alone fill |
 | `structures/shapes.py` | Broken rock, and uneven tubes for arches and trunks |
 | `structures/broken.py` | Ice pieces and boulders as solids that break along planes, with all levels from one surface |
 | `structures/build.py` | Levels of detail, baked occlusion, settled snow, measured errors, GLB and JSON |

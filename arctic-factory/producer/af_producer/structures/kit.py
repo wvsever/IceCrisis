@@ -18,6 +18,7 @@ import zlib
 import numpy as np
 from ..mesh import Mesh, unit
 from .surfaces import INDEX, TILE
+from .weathering import WeatheringProfile
 
 MATERIAL = "af-structure"
 LEVELS = 3
@@ -58,6 +59,7 @@ class Kit:
         self.m = np.eye(4); self.flip = False
         self.shift = (0.0, 0.0)          # added to UVs in metres; vary it to avoid equal boards on equal walls
         self.snow = 1.0                  # multiplies the snow that settles on what is drawn next
+        self.weathering = None           # opt-in WeatheringProfile; legacy numeric wear stays unchanged
         self.cell = (1.6, 4.0, 1e9)[detail]   # large faces are split to about this size so occlusion has vertices
         self.chunks = []
 
@@ -97,7 +99,7 @@ class Kit:
 
     @contextmanager
     def using(self, **values):
-        """Temporarily set shift, snow or cell."""
+        """Temporarily set shift, snow, cell or weathering."""
         old = {n: getattr(self, n) for n in values}
         for n, v in values.items():
             setattr(self, n, v)
@@ -123,6 +125,10 @@ class Kit:
         if not len(tri):
             return
         used, tri = np.unique(tri, return_inverse=True)
+        if self.weathering is not None:
+            if not isinstance(self.weathering, WeatheringProfile):
+                raise TypeError("weathering must be a WeatheringProfile")
+            wear = self.weathering.wear_for(surface, wear, self.rand(f"weathering:{surface}"))
         t = np.empty((len(used), 4)); t[:, :3] = tint; t[:, 3] = wear
         uv = np.asarray(uv, np.float64)[used] + self.shift
         if surface == "snow":

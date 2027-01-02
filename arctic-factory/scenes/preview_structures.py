@@ -4,11 +4,12 @@
     python scenes/preview_structures.py --out DIR --part NAME [--part NAME ...] [--views front34,back34,...]
         [--light clear-daylight] [--size 960x540] [--lod 0|1|2] [--profile full] [--together 8]
 
-With --together, --part may also be the ID of an asset, for all of its parts, and each picture shows up to that many
+With --together, --part may also be the ID of an asset or a collection of definitions, for all of its parts, and each picture shows up to that many
 parts side by side, in the order in which they were asked for.
 
 Builds only the named parts, composes AF-LANDSCAPE-003 from the uncommitted worktree and captures it. Land parts stand
-on the level yard, water parts float beside it. DIR/captures holds one PNG per part and view. Textures are cached in
+on the level yard, water parts float beside it. DIR/captures holds one PNG per part and view. With --package-only, retain DIR/package for offline rendering instead.
+Textures are cached in
 --cache by the hash of the code that makes them. A development tool: its revisions are incomplete assets.
 """
 
@@ -123,6 +124,7 @@ def main() -> int:
     parser.add_argument("--size", default="960x540")
     parser.add_argument("--focal-length-mm", type=float, help="full-frame equivalent, 24 mm vertical gate")
     parser.add_argument("--reuse-scene", action="store_true", help="reuse the renderer across captures")
+    parser.add_argument("--package-only", action="store_true", help="retain the isolated review package without starting Chromium")
     parser.add_argument("--profile", choices=("fixture", "full"), default="full")
     parser.add_argument("--lod", type=int, choices=(0, 1, 2), help="force one level of detail")
     parser.add_argument("--together", type=int, metavar="N", help="show up to N parts in each picture")
@@ -157,10 +159,12 @@ def main() -> int:
             owner |= {p.name: asset for p in parts_of(asset)}
         except Exception as error:                             # someone may be working on another module
             print(f"note: {asset} does not load: {error}", file=sys.stderr)
+    from af_producer.structures.definitions import library
+    sets = {name: [library().resolve(i).part for i in members] for name, members in library().sets.items()}
     if a.together is not None:
         if a.together < 1:
             parser.error("--together must be at least 1")
-        a.part = list(dict.fromkeys(n for p in a.part for n in ([x for x in owner if owner[x] == p] if p in MODULES else [p])))
+        a.part = list(dict.fromkeys(n for p in a.part for n in ([x for x in owner if owner[x] == p] if p in MODULES else sets.get(p, [p]))))
     missing = [n for n in a.part if n not in owner]
     if missing:
         parser.error(f"unknown parts {missing}; choose from {', '.join(owner)}")
@@ -191,6 +195,9 @@ def main() -> int:
                                "--profile", a.profile, "--dirty"], ROOT / "scenes"))
     run(["node", ROOT / "runtime" / "tools" / "package.mjs", "--store", out / "store", "--registry", out / "registry.json", "--scene", SCENE,
          "--revision", composed["revision"], "--out", out / "package"], ROOT / "runtime")
+    if a.package_only:
+        print(f"package: {out / 'package'}")
+        return 0
     width, height = a.size.split("x")
     print(run(["xvfb-run", "-a", "-s", f"-screen 0 {width}x{height}x24", "node", "tools/preview.mjs", "--package", out / "package", "--out", out / "captures",
                "--profiles", a.light, "--size", a.size, *(["--reuse-scene"] if a.reuse_scene else [])], ROOT / "runtime"), end="")

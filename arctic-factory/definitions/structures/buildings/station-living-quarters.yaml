@@ -1,0 +1,13 @@
+schemaVersion: 1
+id: station-living-quarters
+title: Living quarters
+extends: station-module
+part: {asset: AF-STATION-002}
+parameters: {length: 16.0, windows: 6}
+variations:
+  night-shift:
+    title: Living quarters, asleep
+    parameters: {lit: false}
+  low:
+    title: Living quarters near the ground
+    parameters: {legs: 0.6, colour: green}
