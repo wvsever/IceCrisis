@@ -12,7 +12,7 @@
 | 06 Sognefjellet | `snow_cut_*` | |
 | 07 Geiranger | `guardrail_*`, `parapet_*` | `norway_farmhouse`, `church` |
 
-Missing: real terrain and road lines of the other six sectors, waterfalls, mountain vegetation in summer, tunnels, the Storvalen bridge and the viewpoints.
+Missing: real terrain and road lines as assets for the other six sectors, waterfalls, mountain vegetation in summer, tunnels, the Storvalen bridge and the viewpoints.
 
 ## The Atlantic road
 
@@ -37,7 +37,7 @@ The game has a copy of the file, and a test compares the two. A new survey there
 
 ## What is measured and what is not
 
-- **Measured:** the line and the height of the Storseisundet deck, from [Kartverket's 1 m surface model](../sources/receipts/SRC-AF-KARTVERKET-STORSEISUNDET-001.json); ground, road and bridges of the Atlantic road, from [both models](../sources/receipts/SRC-AF-KARTVERKET-ATLANTIC-ROAD-001.json); road, land, river and mountains of Trollstigen, from [both models](../sources/receipts/SRC-AF-KARTVERKET-TROLLSTIGEN-001.json), road, land, shore and mountains of Ørnevegen with the houses of Geiranger, from [both models](../sources/receipts/SRC-AF-KARTVERKET-ORNEVEGEN-001.json), and road, land and peaks of E10 from Hamnøy to Reine with its houses, fish racks and trees, from [both models](../sources/receipts/SRC-AF-KARTVERKET-HAMNOY-001.json); for now these three are read by the game alone: no asset of the factory uses them.
+- **Measured:** the line and the height of the Storseisundet deck, from [Kartverket's 1 m surface model](../sources/receipts/SRC-AF-KARTVERKET-STORSEISUNDET-001.json); ground, road and bridges of the Atlantic road, from [both models](../sources/receipts/SRC-AF-KARTVERKET-ATLANTIC-ROAD-001.json); road, land, river and mountains of Trollstigen, from [both models](../sources/receipts/SRC-AF-KARTVERKET-TROLLSTIGEN-001.json), road, land, shore and mountains of Ørnevegen with the houses of Geiranger, from [both models](../sources/receipts/SRC-AF-KARTVERKET-ORNEVEGEN-001.json), and road, land and peaks of E10 from Hamnøy to Reine with its houses, fish racks and trees, from [both models](../sources/receipts/SRC-AF-KARTVERKET-HAMNOY-001.json); and road, land and mountains of Sognefjellet with the lodge, from [the same models](../sources/receipts/SRC-AF-KARTVERKET-SOGNEFJELLET-001.json); for now these four are read by the game alone: no asset of the factory uses them.
 - **Invented:** on that ground all relief finer than 4 m, the snow, and everything under water.
 - **Published figures:** its length of 260 m and its main span of 130 m.
 - **Estimated from photographs:** everything else, including the span and height of the stone arch.

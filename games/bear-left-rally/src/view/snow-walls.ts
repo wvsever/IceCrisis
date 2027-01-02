@@ -8,7 +8,7 @@ import { LEAN } from '../sim/snow-walls.ts';
 import type { Stage } from '../sim/stage.ts';
 
 /** Metres of wall in one mesh, from where on it is drawn with fewer points, and metres that the brim reaches back. */
-const LONG = 48, AFAR = 70, BRIM = 3.6;
+const LONG = 48, AFAR = 70, BRIM = 4.6;
 
 /** `wall`: metres along the road, height over the foot, height as a share of the wall, and how high the wall is. */
 function surface() {

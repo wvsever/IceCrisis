@@ -4,8 +4,8 @@ import { groundOf } from '../../../../arctic-engine/sim/ground.ts';
 import { EDGE, LANE, TAR, WIND, type Stage } from '../sim/stage.ts';
 
 /** The stage as the engine draws snowy ground, without its bridges and asphalt. The ice goes on to the shores of the fjord and out to sea. `rocky`: beside the road the land gives way, because the landscape of the Factory brings its rock. */
-export const landOf = ({ land, road, bed, beside, ice, hills, paved, sea, walls }: Stage, wide: boolean, rocky = false): SnowLand => ({
-  ground: paved ? sunk(bed, road, beside, rocky ? hills!.height : null) : bed, ice, lane: LANE, pass: 3.5, driven: true, wind: WIND, sea: wide ? 13_000 : 2600, ...(sea ? { washed: 1.3 } : {}), ...(hills?.around ? { crags: 0.95 } : {}), ...(hills?.heath ? { heath: hills.heath } : {}), farPoint: hills ? Math.max(hills.around ? 0.36 : 0.25, Math.max(land.w, land.h) / 8000) : 0.1875,
+export const landOf = ({ land, road, bed, beside, ice, hills, paved, sea, walls, heath }: Stage, wide: boolean, rocky = false): SnowLand => ({
+  ground: paved ? sunk(bed, road, beside, rocky ? hills!.height : null) : bed, ice, lane: LANE, pass: 3.5, driven: true, wind: WIND, sea: wide ? 13_000 : 2600, ...(sea ? { washed: 1.3 } : {}), ...(hills?.around ? { crags: 0.95 } : {}), ...(heath ? { heath } : {}), farPoint: hills ? Math.max(hills.around ? 0.36 : 0.25, Math.max(land.w, land.h) / 8000) : 0.1875,
   lay(x, z) { if ((hills?.plain || walls) && !beside(x, z)) return { side: 60, beyond: 60, tx: 0, tz: 1 }; const { side, far, tx, tz } = road.locate(x, z); return { side: side < 0 ? -far : far, beyond: far - EDGE, tx, tz }; },
 });
 /** The snow lies below the asphalt, and begins at its edge. `height`: the land, if it gives way to rock. */

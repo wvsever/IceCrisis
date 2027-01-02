@@ -39,7 +39,7 @@ export function bridges(stage: Stage, shade: number | null, dark = 0): Group {
   if (stage.walls) {
     const WIDE = 24, HALF2 = 4.4, many = Math.ceil(road.length), data = new Uint8Array(WIDE * many); for (let j = 0; j < many; j++) for (let i = 0; i < WIDE; i++) data[j * WIDE + i] = Math.round(255 * stage.walls.wet(j + 0.5, ((i + 0.5) / WIDE * 2 - 1) * HALF2)); const pool = new DataTexture(data, WIDE, many, RedFormat); pool.minFilter = pool.magFilter = LinearFilter; pool.needsUpdate = true;
     const dash = line(3.35).mul(step(fract(at.y.div(2)), 0.5)).mul(chipped), water = smoothstep(0.3, 0.75, texture(pool, vec2(across.div(HALF2).mul(0.5).add(0.5), at.y.div(many))).x.add(stones.sub(0.5).mul(0.35)).add(worn.sub(0.5).mul(0.3))), old = vec3(0.1, 0.101, 0.103).mul(worn.mul(0.6).add(0.7)).mul(stones.mul(0.6).add(0.7)).mul(wheels.mul(0.1).oneMinus());
-    tar.colorNode = mix(old, vec3(0.62), dash).mul(water.mul(0.62).oneMinus()); tar.roughnessNode = mix(float(0.9), float(0.1), water);
+    tar.colorNode = mix(old, vec3(0.62), dash).mul(water.mul(0.55).oneMinus()); tar.roughnessNode = mix(float(0.9), float(0.24), water);
   }
   const post = (kind: InstancedMesh, n: number, s: number, side: number, up = 0) => { const q = road.pointAt(s, side); kind.setMatrixAt(n, new Matrix4().compose(new Vector3(q.x, level(s) + up, q.z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(q.tx, q.tz)), new Vector3(1, 1, 1))); };
   const posts = (many: number, g: BufferGeometry, m: Material) => { const o = new InstancedMesh(g, m, many); o.castShadow = o.receiveShadow = true; root.add(o); return o; };

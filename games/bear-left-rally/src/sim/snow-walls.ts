@@ -23,5 +23,5 @@ export function wallsOf(road: Road, height: (x: number, z: number) => number, le
   });
   const high = (s: number, way: number) => { const list = made[way < 0 ? 0 : 1]!, u = Math.max(0, Math.min(many - 1.001, s / EVERY)), n = Math.floor(u); return list[n]! + (list[n + 1]! - list[n]!) * (u - n); };
   return { high, face: (s, way) => 5.05 + 0.6 * rolling(s * 0.035, way * 3 + 60, 105),
-    wet(s, side) { const way = side < 0 ? -1 : 1, h = high(s, way); return smooth(0.56, 0.68, 0.52 * rolling(s * 0.03, 7, 106) + 0.4 * rolling(s * 0.16 + 9, side * 0.55 + 50, 107) + 0.2 * smooth(1, 3, h) * smooth(1.2, 4, Math.abs(side)) + 0.03); } };
+    wet(s, side) { const way = side < 0 ? -1 : 1, h = high(s, way); return smooth(0.6, 0.72, 0.42 * rolling(s * 0.03, 7, 106) + 0.42 * rolling(s * 0.13 + 9, side * 0.9 + 50, 107) + 0.24 * smooth(1, 3, h) * smooth(1.8, 4, Math.abs(side))); } };
 }

@@ -103,7 +103,7 @@ const VIEWS = {
   sister: () => { rally.put(872, 6); rally.drive(10); const c = rally.run.car; rally.from([c.x - 4, c.y + 4, c.z + 2], [-4450, 190, 1480], 0, 16); },
   platform: () => { rally.put(880, 8); rally.drive(10); rally.from([-567, 524, -566], [-596, 513, -594], 0, 56); },
   // Sognefjellet: where the two photographs of the walls were taken; between high walls; a wall from close by, and from above; the lake and the peaks; the lodge; only there.
-  walls: () => { rally.put(700, 20); rally.drive(20); const p = rally.stage.road.pointAt(740, 0), q = rally.stage.road.pointAt(840, 0), y = rally.stage.level(740); rally.from([p.x, y + 2, p.z], [q.x, y + 4, q.z], 0, 50); },
+  walls: () => { rally.put(700, 20); rally.drive(40); const p = rally.stage.road.pointAt(685, 0), q = rally.stage.road.pointAt(785, 0), y = rally.stage.level(685); rally.from([p.x, y + 2, p.z], [q.x, y + 4, q.z], 0, 50); },
   cutting: () => { rally.put(1160, 20); rally.drive(50); },
   snowface: () => { const w = rally.stage.walls; let s = 800; while (w.high(s, -1) < 3.2) s++; rally.put(s - 4, 6); rally.drive(20); const p = rally.stage.road.pointAt(s - 5, 2.5), q = rally.stage.road.pointAt(s + 3, -6), y = rally.stage.level(s); rally.from([p.x, y + 1.7, p.z], [q.x, y + 1.7, q.z], 0, 60); },
   plateau: () => { rally.put(1160, 20); rally.drive(20); const p = rally.stage.road.pointAt(1100, 12), q = rally.stage.road.pointAt(1500, 0), y = rally.stage.level(1100); rally.from([p.x, y + 22, p.z], [q.x, y, q.z], 0, 60); },
