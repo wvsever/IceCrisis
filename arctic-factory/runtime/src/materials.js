@@ -1,5 +1,6 @@
 // The four contract materials as TSL node materials. World-space projection keeps texel density constant
 // on cliffs and across tiles, LODs and instances, so nothing here depends on UV layout.
+import { formationTint } from './rock-domains.js';
 import { SIMPLE_STRUCTURE, STRUCTURE_MATERIAL, createSimpleStructureMaterial, createStructureMaterial, imageBlob } from './structure.js';
 import {
   DataTexture, DataUtils, DoubleSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshSSSNodeMaterial, MeshStandardNodeMaterial,
@@ -532,9 +533,12 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
         const run = v => vec2(v.x.add(v.z), v.y.div(12)).div(70), steep = smoothstep(0.62, 0.3, N.y).toVar(), streak = vec4(0).toVar();
         If(steep.greaterThan(0), () => { streak.assign(tap(run(P), run(dx), run(dy))); });
         const stain = smoothstep(0.52, 0.72, streak.r).mul(-0.42).add(smoothstep(0.62, 0.8, streak.g).mul(0.22)).mul(steep).mul(near(15, 70).mul(-0.75).add(1)); // on a block beside the eye it would be a smear
-        // Cool grey gneiss with warmer weathered zones; never one beige.
-        // The zones are broad and mild: a low sun adds its own warmth, and small strong ones turn a wall into brown blotches.
-        const zone = mix(vec3(0.915, 0.98, 1.06), vec3(0.985, 1.0, 1.0), smoothstep(0.38, 0.72, field(560, 'g').mul(0.85).add(field(140, 'r').mul(0.15))));
+        // Keep the original subtle colour variation for fill and placed rocks. On mountain bedrock, use the existing
+        // kilometre-scale and formation-scale fields to distinguish coherent lithological bodies, not speckled colour.
+        // The bedding term gently bends contacts; talus mixes material from above and should show less contrast.
+        const localZone = mix(vec3(0.915, 0.98, 1.06), vec3(0.985, 1.0, 1.0), smoothstep(0.38, 0.72, field(560, 'g').mul(0.85).add(field(140, 'r').mul(0.15))));
+        const zone = placed ? localZone : formationTint(field(2800, 'r'), field(560, 'g'), strata, loose, localZone,
+          { mix, smoothstep, vec3 });
         const grown = base.mul(strata.mul(1.3).add(1)).mul(stain.add(1)).mul(zone).mul(mix(0.42, 1.04, ao)).toVar();
         If(toned, () => {
           // Gneiss: folded pale and dark layers of decimetres to metres and a few thin pegmatite veins, cut through the solid
