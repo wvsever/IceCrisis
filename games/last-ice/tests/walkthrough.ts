@@ -165,5 +165,41 @@ export function home(p: Player) {
   p.go(4.6, 14); p.go(4.6, 33); p.go(1.5, 34.5); p.go(4.6, 33); p.go(4.6, 14); p.go(3.6, 6);
   p.until(() => g.ended, () => ({ z: -1 }), 'off the bow');
 }
+
+// ---- Level 3 ----
+
+export function drift(p: Player) {
+  const g = p.game, floe = g.box('floe-2');
+  p.go(-29.6, -65); p.leap(-24, -64, 0.5); p.go(-22, -63.5); p.go(-19.6, -61.5);
+  p.until(() => floe.min[0] < -15.5, () => ({}), 'floe'); p.leap(-13.5, -59.8, 0.5);
+  p.until(() => floe.min[0] > -14, () => ({}), 'floe across'); p.go(floe.max[0] - 0.6, -58); p.leap(-5, -55, 0.5);
+  p.go(-2, -50.2); p.leap(1, -44, 0.5); p.go(1.5, -37.4); p.leap(1.5, -32, 1.8);
+}
+/** The edge of a light, or the roar that puts it out for a while. */
+const dodge = (p: Player, n: number) => { const g = p.game, d = g.drones[n]!; p.until(() => Math.hypot(d.at[0] - g.pos[0], d.at[1] - g.pos[1], d.at[2] - g.pos[2]) < 11, () => ({}), 'drone'); p.press('roar'); p.wait(0.6); };
+export function boathouse(p: Player) {
+  p.go(1.5, -32.4); dodge(p, 0); p.go(4, -29); p.go(15, -28); p.go(18, -26); p.go(18.8, -22.3); p.go(22, -22.25); p.go(26.6, -22.6); p.press('act'); p.go(22, -22.25); p.go(18.8, -22.3);
+}
+export function yard(p: Player) {
+  for (const [x, z] of [[20, -15.5], [20, -7.5], [20, 0.5], [20, 5.6]] as const) p.go(x, z);
+  dodge(p, 1); for (const [x, z] of [[20.4, 8.6], [22.5, 12.5], [22, 16], [19.6, 22.5], [14.4, 22.5]] as const) p.go(x, z);
+}
+export function quay(p: Player) {
+  p.go(13, 16); p.go(7, 14); dodge(p, 2); p.go(-10, 18.5); p.go(-21, 18); p.go(-23, 18); p.face(-1, 0); p.shove(4);
+  p.go(-28.5, 20); p.go(-33, 20.3); p.leap(-33, 18, 4.85); p.go(-33, 17.8); p.leap(-33, 15, 8); p.go(-33.3, 12.6); p.press('act');
+  p.go(-31, 16); p.go(-27.6, 20); p.until(() => p.game.mode === 'ground', () => ({}), 'down');
+}
+export function research(p: Player) {
+  const g = p.game; p.go(-26, 25); p.leap(-26, 31, 2.7); p.go(-33, 35.5); p.until(() => g.blowing() === 0 && g.time % 8 < 3.5, () => ({}), 'wind'); p.leap(-33.5, 39.5, 5.5); p.go(-35.6, 39.8);
+  p.leap(-41, 39.8, 5.7); p.until(() => g.blowing() === 0, () => ({}), 'wind'); p.go(-42.8, 39.2); p.press('act');
+}
+export function rescue(p: Player) {
+  p.go(-37.6, 37); p.go(-27, 31.5); p.leap(-26, 29.6, 3.6); p.go(-26, 29.5, 0.2); p.leap(-26, 24, 2.8);
+  for (const [x, z] of [[-10, 18.5], [-1, 18.5], [-1, 12.5], [7, 13], [12.5, 20], [14.4, 22.5]] as const) p.go(x, z);
+  p.leap(17, 22.5, 4.3); p.leap(19.4, 22.5, 5.8);
+  for (const [x, z] of [[23, 23.5], [26, 24.6], [33, 24.4], [39, 23.4], [47, 22.5], [52.5, 20], [52.5, 12], [52.5, 4], [52.5, -4], [49.5, -8], [49.5, -20], [52.5, -28], [56, -32.5], [56, -40.5], [56, -48.5], [56, -56.5], [56, -64], [56, -84], [56, -99]] as const) p.go(x, z);
+  p.until(() => p.game.ended, () => ({ z: -1 }), 'over the bridge');
+}
 export const LEVEL_1 = [shore, weights, water, station];
 export const LEVEL_2 = [ice, hold, engine, bridge, crane, home];
+export const LEVEL_3 = [drift, boathouse, yard, quay, research, rescue];

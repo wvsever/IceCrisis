@@ -10,8 +10,9 @@ A third-person action-adventure for a laptop or desktop, in the spirit of the cl
 |---|---|
 | 1, The Frozen Heart | Into the glacier: climbing, block puzzles, a flooded tunnel and a guarded pump station. Three ice hearts bring the cold back |
 | 2, The Iron Ship | An icebreaker comes for the new ice, and its drones take the cub. By night over thin ice and up the ship's side: gusts on deck, the cargo hold, the engine room with its pistons, the bridge and a ride on the crane. Three breakers cut the power and open the cage |
+| 3, The Sleeping Harbour | The cub follows the smell of fish ashore and ends up in a cage on the quay. Over drifting ice to the fishing quay, the boathouse, the container yard, a crate to push, and a windy research ship. Three breakers open the cage, and the two walk home through the settlement and over the bridge |
 
-The title page starts either level.
+The title page starts any level.
 
 It is separate from [Arctic Leap](../arctic-leap/README.md) and changes nothing there. It reads four of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, the fish, one floe and the iceberg. When a new bear is approved there under the same file name, this game gets it too. The surfaces, the sky and small props such as drums and crates come from photographs that are free of rights (CC0); [public/CREDITS.md](public/CREDITS.md) names each source. The rest, including the ship, the drilling station and the sound, is made in code.
 
@@ -26,9 +27,9 @@ npm run dev
 
 | Command | What it does |
 |---|---|
-| `npm test` | Tests the rules in Node. An automated player finishes both levels with the buttons a player has |
+| `npm test` | Tests the rules in Node. An automated player finishes all levels with the buttons a player has |
 | `npm run build` | Checks types and writes the static site to `dist/` |
-| `npm run build:development` | The same with the [fjord of the Arctic Factory](../../arctic-factory/docs/lifecycle.md#use-in-development-builds-of-the-games) (`AF-LANDSCAPE-001`) on the horizon, into `dist-development/`. Needs `DEVELOPMENT_CONTENT` |
+| `npm run build:development` | The same with the [fjord of the Arctic Factory](../../arctic-factory/docs/lifecycle.md#use-in-development-builds-of-the-games) (`AF-LANDSCAPE-001`) on the horizon, into `dist-development/`. Needs `DEVELOPMENT_CONTENT`. With the working harbour (`AF-LANDSCAPE-008`) as content, level 3 stands in the real harbour, and its land is on the horizon of the other two |
 | `npm run test:backend` | Checks in a browser which graphics the built game really uses, that it falls back when WebGPU is missing, and that it does not when WebGPU is asked for. In software; `-- --gpu` uses the graphics card and the installed Chrome, and also checks what a player gets |
 | `npm run test:browser` | Plays the built game in a browser; pictures go to `test-results/`. Slow without a graphics card: run `node e2e/keys.mjs --gpu` and `node e2e/play.mjs --gpu` instead, or pass some of the names in `e2e/record.mjs` as in `node e2e/play.mjs test-results hall,station`, or `node e2e/play.mjs test-results deck,bridge 2` for level 2. `--backend=webgl2` plays the fallback |
 | `node e2e/draws.mjs dist 2` | Counts draw calls and triangles at every moment of a level, and times the script, without drawing anything. Takes a minute or two and needs no graphics card |
@@ -69,11 +70,12 @@ What the game keeps, and why:
 
 ## How it is built
 - `src/sim` holds the rules and the level and uses no browser or drawing code. It runs in fixed steps of 1/60 second, so the same input gives the same run.
-- `src/sim/level.ts` says what a level is made of; `glacier.ts` and `ship.ts` are the two levels. A level is mostly one list: ice or steel that is added and rooms that are carved out of it. `solid.ts` turns the list into boxes to collide with, and `src/view/terrain.ts` turns the same list into the glacier you see. The visible surface only moves into the ice, never out of it.
+- `src/sim/level.ts` says what a level is made of; `glacier.ts`, `ship.ts` and `harbour.ts` are the levels. A level is mostly one list: ice or steel that is added and rooms that are carved out of it. `solid.ts` turns the list into boxes to collide with, and `src/view/terrain.ts` turns the same list into the glacier you see. The visible surface only moves into the ice, never out of it.
 - `src/view` draws the state of the game with Three.js on WebGPU, or on WebGL 2 where that is not there. The engine chooses; the canvas tells which one it became (`data-backend`, `data-backend-reason`). `arctic-engine/tests/old-rendering.test.ts` keeps GLSL and the old renderer out of this and the other games.
 - `src/view/solid.ts` is the material of everything that is lit. A look is added as a skin: a function that changes colour, roughness, metal and relief. Materials with the same skins share one shader.
 - `src/view/world.ts` puts the scene together from parts that do not know each other: `nature` (ice, snow, water, sky, light), `station`, `ship-outside`, `ship-inside`, `things` (what she finds) and `machines` (levers, valves, drones). `stage.ts` holds what they share, `photos.ts` makes materials from photographs without texture coordinates, and `kit.ts` builds steel parts and merges them, so that thousands of parts cost a few draw calls.
 - `src/view/light-*.ts` draw the light: `light-pipeline` draws contact shadows and the scene, and hands over to the last pass of the engine; low graphics and WebGL 2 have a simple last pass of their own, `light-shade` gives every material the soft shadows, `light-smoke` draws steam, breath and snow, and `light-prints` keeps the paw prints.
+- Level 3 is the harbour `AF-LANDSCAPE-008`, in its own place and size. `src/sim/harbour-shape.json` holds its ground as heights (`land.ts` walks her over it) and its quays, ships, houses and cargo as boxes; [`game_harbour.py`](../../arctic-factory/producer/af_producer/game_harbour.py) measures it from the scene. `harbour.ts` adds the two quay decks, the boathouse, the bridge and everything to play with. A development build draws the scene itself there (`src/view/harbour-land.ts`), in the light of the game; an ordinary build draws the same ground and boxes plainly (`src/view/harbour.ts`). When the scene changes, measure again and see whether the automated player still gets home.
 - What is drawn may not look solid where nothing collides: new solid things go in the level's list of boxes first.
 - `src/audio.ts` makes all sound.
 - Add `?debug` to the address to reach the running game as `lastIce` in the console. `?debug&backend=webgpu` or `webgl2` uses that one or nothing; `lastIce.graphics` says what draws and why.

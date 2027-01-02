@@ -1,4 +1,5 @@
 import { glacier } from './glacier';
+import { harbour } from './harbour';
 import type { Icicle, Level } from './level';
 import { ship } from './ship';
 import { contains, overlaps, raycast, type Box, type V3 } from './solid';
@@ -7,10 +8,13 @@ export const DT = 1 / 60;
 export const TUNE = {
   gravity: 21, run: 5.8, accel: 34, airAccel: 14, jump: 8.1, radius: 0.5, height: 1.2, step: 0.45,
   coyote: 0.12, buffer: 0.14, reachLow: 0.5, reachHigh: 2.15, hang: 1.45, climbTime: 0.75, shimmy: 1.7,
+  /** Land that rises more than this for each metre lets nobody up, and she slides down it. */ steep: 1.7,
   swim: 3.6, swimDepth: 0.86, air: 26, push: 1.0, roarTime: 1.3, roarReach: 12, stun: 6, sight: 2.5, caught: 0.9,
 };
 
-export const LEVELS = [glacier, ship];
+export const LEVELS = [glacier, ship, harbour];
+/** What she stands on where the land itself carries her. */
+const LAND: Box = { kind: 'land', min: [0, 0, 0], max: [0, 0, 0], on: true };
 
 export interface Input { /** Wanted direction in the world, length at most one. */ x: number; z: number; jump: boolean; act: boolean; roar: boolean }
 export const REST: Input = { x: 0, z: 0, jump: false, act: false, roar: false };
@@ -148,8 +152,20 @@ export class Game {
   }
   free(p: V3, h = TUNE.height, except?: Box) {
     const [min, max] = this.bounds(p, h);
-    return !this.level.boxes.some((b) => b !== except && overlaps(b, min, max));
+    if (this.land(p[0], p[2]) > p[1] + TUNE.step) return false;
+    return !this.near(p[0], p[2]).some((b) => b !== except && overlaps(b, min, max));
   }
+
+  /** The boxes that can matter within two metres of a place. What was measured in the harbour never moves, so it is sorted once by squares of eight metres. */
+  private near(x: number, z: number): readonly Box[] {
+    const { boxes, land } = this.level; if (!land) return boxes;
+    const i = Math.floor(x / 8), j = Math.floor(z / 8), key = `${i},${j}`; let some = this.squares.get(key);
+    if (!some) this.squares.set(key, some = boxes.filter((b) => !b.of || (b.max[0] > i * 8 - 2 && b.min[0] < i * 8 + 10 && b.max[2] > j * 8 - 2 && b.min[2] < j * 8 + 10)));
+    return some;
+  }
+  private readonly squares = new Map<string, Box[]>();
+  /** Height of the land, far below everything where a level has none. */
+  private land(x: number, z: number) { return this.level.land?.at(x, z) ?? -Infinity; }
 
   private move(input: Input, act: boolean) {
     const { pos, vel } = this, grounded = this.mode === 'ground';
@@ -209,6 +225,7 @@ export class Game {
     for (const axis of [0, 2] as const) {
       const before = pos[axis];
       pos[axis] += vel[axis] * DT;
+      if (this.level.land && vel[axis] && !this.uphill(axis, before)) { pos[axis] = before; vel[axis] = 0; continue; }
       const hit = this.hits();
       if (!hit.length) continue;
       const top = Math.max(...hit.map((b) => b.max[1]));
@@ -222,7 +239,14 @@ export class Game {
     }
     const height = pos[1];
     pos[1] += vel[1] * DT;
-    const hit = this.hits();
+    const hit = this.hits(), land = this.land(pos[0], pos[2]);
+    // She keeps to land that falls away under her feet, as long as no box stands higher.
+    if (vel[1] <= 0 && pos[1] - land < (steps ? 0.3 : 0) && !hit.some((b) => b.max[1] > land && b.max[1] - pos[1] <= 1)) {
+      pos[1] = land; this.floor = LAND;
+      const [dx, dz] = this.slope(); if (len(dx, dz) <= TUNE.steep) { vel[1] = 0; return true; }
+      // Too steep to stand: down she goes.
+      const l = len(dx, dz); vel[0] = (-dx / l) * 4; vel[2] = (-dz / l) * 4; vel[1] = -2; return false;
+    }
     if (!hit.length) return false;
     if (vel[1] <= 0) {
       const ground = hit.reduce((a, b) => (b.max[1] > a.max[1] ? b : a));
@@ -239,13 +263,22 @@ export class Game {
     vel[1] = 0;
     return false;
   }
-  private hits() { const [min, max] = this.bounds(); return this.level.boxes.filter((b) => overlaps(b, min, max)); }
+  /** How much the land rises here for each metre to the east and to the south. */
+  private slope(): [number, number] { const [x, , z] = this.pos, e = 0.4; return [(this.land(x + e, z) - this.land(x - e, z)) / (2 * e), (this.land(x, z + e) - this.land(x, z - e)) / (2 * e)]; }
+  /** Lifts her onto the land after a step along `axis` from `before`. False where it is too steep, or something is in the way. */
+  private uphill(axis: 0 | 2, before: number): boolean {
+    const { pos } = this, height = this.land(pos[0], pos[2]), rise = height - pos[1]; if (rise <= 0) return true;
+    const was = axis ? this.land(pos[0], before) : this.land(before, pos[2]);
+    if (rise > TUNE.step || height - was > TUNE.steep * Math.abs(pos[axis] - before) + 1e-6 || !this.free([pos[0], height + 1e-4, pos[2]])) return false;
+    pos[1] = height; return true;
+  }
+  private hits() { const [min, max] = this.bounds(); return this.near(this.pos[0], this.pos[2]).filter((b) => overlaps(b, min, max)); }
 
   /** Where a wall straight ahead has a top edge she can hold. */
   private ledge(dir: [number, number], x = this.pos[0], z = this.pos[2], low = TUNE.reachLow, high = TUNE.reachHigh): Box | null {
     const px = x + dir[0] * (TUNE.radius + 0.3), pz = z + dir[1] * (TUNE.radius + 0.3), y = this.pos[1];
     let best: Box | null = null;
-    for (const b of this.level.boxes) {
+    for (const b of this.near(x, z)) {
       if (!b.on || b.kind === 'cage' || b.kind === 'gate' || b.kind === 'cracked') continue;
       if (px <= b.min[0] || px >= b.max[0] || pz <= b.min[2] || pz >= b.max[2]) continue;
       const rise = b.max[1] - y;
@@ -439,6 +472,9 @@ export class Game {
     const s = Math.sign(toward), dir: V3 = [this.wall[0] * s, 0, this.wall[1] * s], eps = 0.02;
     const lo: V3 = [b.min[0] + dir[0] * 2 + eps, b.min[1] + eps, b.min[2] + dir[2] * 2 + eps], hi: V3 = [b.max[0] + dir[0] * 2 - eps, b.max[1] - eps, b.max[2] + dir[2] * 2 - eps];
     if (this.level.boxes.some((o) => o !== b && overlaps(o, lo, hi))) return;
+    // Nothing is pushed over an edge.
+    const middle: V3 = [(lo[0] + hi[0]) / 2, b.min[1] + 0.1, (lo[2] + hi[2]) / 2];
+    if (b.min[1] - this.floorUnder(middle) > 0.1) return;
     for (const m of [1, 2]) if (!this.free([this.pos[0] + dir[0] * m, this.pos[1] + 0.02, this.pos[2] + dir[2] * m], 1, b)) return;
     this.shove = { box: b, dir, time: TUNE.push };
     this.events.push({ type: 'push' });
@@ -500,7 +536,7 @@ export class Game {
       }
     }
   }
-  private floorUnder(p: V3) { let y = -Infinity; for (const b of this.level.boxes) if (b.on && p[0] > b.min[0] && p[0] < b.max[0] && p[2] > b.min[2] && p[2] < b.max[2] && b.max[1] < p[1]) y = Math.max(y, b.max[1]); return y; }
+  private floorUnder(p: V3) { let y = -Infinity; for (const b of this.near(p[0], p[2])) if (b.on && p[0] > b.min[0] && p[0] < b.max[0] && p[2] > b.min[2] && p[2] < b.max[2] && b.max[1] < p[1]) y = Math.max(y, b.max[1]); return Math.max(y, this.land(p[0], p[2])); }
 
   private dronesFly() {
     let sees = 0;
@@ -562,7 +598,7 @@ export class Game {
 
   save(): Save {
     const blocks: Save['blocks'] = {};
-    for (const b of this.level.boxes) if (b.kind === 'block') blocks[b.id!] = b.min.map(Math.round) as V3;
+    for (const b of this.level.boxes) if (b.kind === 'block') blocks[b.id!] = [Math.round(b.min[0]), b.min[1], Math.round(b.min[2])];
     return { level: this.level.id, cub: this.cub, checkpoint: this.checkpoint, hearts: [...this.carried], placed: [...this.placed], levers: [...this.levers], stones: [...this.stones], fish: [...this.fish], opened: [...this.opened], blocks, time: this.time };
   }
   private restore(s: Save) {
