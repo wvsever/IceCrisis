@@ -2,7 +2,7 @@
 
 **Status: in development, playable first version. No release is planned.** The target is a photographic picture, see the [plan for the visuals](../../docs/programme/photographic-visuals.md).
 
-Two to four polar bears look for a stranded cub, calm it and lead it home over ice that breaks behind them. The ice is the opponent; there is one result for the whole team. A browser game on its own, separate from [Last Bear Standing](../last-bear-standing/README.md), [Ice Race](../ice-race/README.md) and [Last Ice](../last-ice/README.md).
+Two to four polar bears look for stranded cubs, calm them and lead them home over ice that breaks behind them. The ice is the opponent; there is one result for the whole team. A browser game on its own, separate from [Last Bear Standing](../last-bear-standing/README.md), [Ice Race](../ice-race/README.md) and [Last Ice](../last-ice/README.md).
 
 ## Run it
 With [Node.js](https://nodejs.org) 22.18 or newer:
@@ -29,7 +29,7 @@ W A S D moves, Space jumps and climbs out of the water, Shift walks, holding E c
 ## Where things are
 Rules in `src/sim`, words and drawing of this game in `src/main.ts`, the rest in [`arctic-engine/client`](../../arctic-engine/client/README.md).
 
-The host chooses the mission in the lobby: **The Lost Cub**, or **Whiteout**, in which a storm blows from the start, the cub calls only every 25 seconds and the cold makes the shelters on the way home matter. Until the cub is seen, a bear that stands still and holds E for two seconds hears where it is, more exactly the nearer it is. Missions are data in `src/missions/mission.ts`. In Whiteout computer bears needed 3:28 to 4:50 in twelve runs and stopped with the cub in a shelter for 17 to 32 seconds.
+The host chooses the mission in the lobby. In **Breaking Ice** two cubs, Nanu and Tika, wait far apart while the ice goes twice as fast: both have to come home, so a team splits up or hurries twice. In **The Lost Cub** there is one. In **Whiteout** a storm blows from the start, the cub calls only every 25 seconds and the cold makes the shelters on the way home matter. Until the cub is seen, a bear that stands still and holds E for two seconds hears where it is, more exactly the nearer it is. Missions are data in `src/missions/mission.ts`. In Whiteout computer bears needed 3:28 to 4:50 in twelve runs and stopped with the cub in a shelter for 17 to 32 seconds; in Breaking Ice 2:58 to 5:01 in 32 runs.
 
  The cub has a model of its own, `polar-bear-young` of the 3D Factory: a large round head, short muzzle and short legs. It sits while it waits, and walks and runs in short high steps of its own. Computer bears finish in 3:20 to 5:35, less than the 8 to 12 minutes that were planned; how long people take has not been measured.
 

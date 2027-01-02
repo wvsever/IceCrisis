@@ -135,13 +135,15 @@ test('snow map: a bad place, extent or height scale is refused before anything i
 
 test('surface table: order, gaps, sizes and missing maps are refused', async () => {
   const maps = Object.fromEntries(['baseColor', 'normal', 'orm', 'paint'].map(key => [key, { path: `${key}.png` }]));
-  const table = () => ({ surfaceLayout: 'architectural-paving-v1', materials: SURFACES.flatMap(([name, textured], surfaceIndex) => textured ? [{ name, surfaceIndex, resolution: 64, maps: { ...maps } }] : []) });
+  const table = () => ({ surfaceLayout: 'road-paint-v1', materials: SURFACES.flatMap(([name, textured], surfaceIndex) => textured ? [{ name, surfaceIndex, resolution: 64, maps: { ...maps } }] : []) });
   const wanted = SURFACES.filter(([, textured]) => textured).map(([name]) => name), reversed = table(); reversed.materials.reverse();
   assert.deepEqual(normalizeSurfaces(reversed).map(s => s.name), wanted);
+  assert.equal(wanted.length, 18);
+  assert.equal(wanted.at(-1), 'road-paint');
   const broken = change => { const t = table(); change(t.materials); return () => normalizeSurfaces(t); };
   // Each historical layout must contain exactly its original append-only prefix.
   assert.throws(broken(m => m.pop()), new RegExp(`needs ${wanted.length} surfaces`));
-  for (const [layout, count] of [[undefined, 13], ['facade-coating-v1', 14], ['architectural-metals-v1', 16]]) {
+  for (const [layout, count] of [[undefined, 13], ['facade-coating-v1', 14], ['architectural-metals-v1', 16], ['architectural-paving-v1', 17]]) {
     const historical = table(); historical.materials = historical.materials.slice(0, count);
     if (layout === undefined) delete historical.surfaceLayout;
     else historical.surfaceLayout = layout;
