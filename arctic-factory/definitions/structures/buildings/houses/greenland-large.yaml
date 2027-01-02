@@ -1,0 +1,91 @@
+schemaVersion: 1
+id: greenland-large
+title: Greenlandic community house
+generator: house
+exact: true
+part: {asset: AF-HOUSE-001, name: greenland_large}
+parameters:
+  ridge: left-right
+  width: 16
+  depth: 9
+  floors: 2
+  floorHeight: 2.875
+  foundation: 1.15
+  band: 2.92
+  weathered: [back, left]
+  roof: {pitch: 38, eaves: 0.5, verge: 0.45, thickness: 0.18, gutter: true}
+  snow: {depth: 0.25, cover: [1, 0.7], ice: [0.32, 0.3], bare: [[-1.4, -3.4, 0.62], [-1, 4.6, 0.38]], slides: [[1, 3.7, 6.3, 2.7]]}
+materials:
+  facade: {tint: [0.67, 0.44, 0.17]}
+  trim: aged-white
+  roof: {tint: [0.19, 0.2, 0.22]}
+  foundation: {tint: [0.6, 0.59, 0.57]}
+components:
+  - {id: front-window, type: window, host: main.front, x: -6.7, sill: 0.85, width: 1.05, height: 1.45, rows: 3, curtain: 0.4}
+  - {id: front-window-2, type: window, host: main.front, x: -5, sill: 0.85, width: 1.05, height: 1.45, rows: 3}
+  - {id: front-window-3, type: window, host: main.front, x: -3.3, sill: 0.85, width: 1.05, height: 1.45, rows: 3, lit: 0.4, curtain: 0.5}
+  - {id: front-window-4, type: window, host: main.front, x: 3.3, sill: 0.85, width: 1.05, height: 1.45, rows: 3, curtain: 0.5}
+  - {id: front-window-5, type: window, host: main.front, x: 5, sill: 0.85, width: 1.05, height: 1.45, rows: 3, lit: 0.3, curtain: 0.4}
+  - {id: front-window-6, type: window, host: main.front, x: 6.7, sill: 0.85, width: 1.05, height: 1.45, rows: 3, curtain: 0.4}
+  - {id: front-window-7, type: window, host: main.front, x: -6.7, sill: 3.75, width: 1.05, height: 1.45, rows: 3, curtain: 0.4}
+  - {id: front-window-8, type: window, host: main.front, x: -5, sill: 3.75, width: 1.05, height: 1.45, rows: 3}
+  - {id: front-window-9, type: window, host: main.front, x: -3.3, sill: 3.75, width: 1.05, height: 1.45, rows: 3}
+  - {id: front-window-10, type: window, host: main.front, x: 3.3, sill: 3.75, width: 1.05, height: 1.45, rows: 3}
+  - {id: front-window-11, type: window, host: main.front, x: 5, sill: 3.75, width: 1.05, height: 1.45, rows: 3, curtain: 0.4}
+  - {id: front-window-12, type: window, host: main.front, x: 6.7, sill: 3.75, width: 1.05, height: 1.45, rows: 3, curtain: 0.5}
+  - {id: back-window, type: window, host: main.back, x: -6.4, sill: 0.85, width: 1.05, height: 1.45, rows: 3, curtain: 0.5}
+  - {id: back-window-2, type: window, host: main.back, x: -4.2, sill: 0.85, width: 1.05, height: 1.45, rows: 3}
+  - {id: back-window-3, type: window, host: main.back, x: -2, sill: 0.85, width: 1.05, height: 1.45, rows: 3}
+  - {id: back-window-4, type: window, host: main.back, x: 2, sill: 0.85, width: 1.05, height: 1.45, rows: 3}
+  - {id: back-window-5, type: window, host: main.back, x: 4.2, sill: 0.85, width: 1.05, height: 1.45, rows: 3}
+  - {id: back-window-6, type: window, host: main.back, x: 6.4, sill: 0.85, width: 1.05, height: 1.45, rows: 3}
+  - {id: back-window-7, type: window, host: main.back, x: -6.4, sill: 3.75, width: 1.05, height: 1.45, rows: 3}
+  - {id: back-window-8, type: window, host: main.back, x: -4.2, sill: 3.75, width: 1.05, height: 1.45, rows: 3, curtain: 0.4}
+  - {id: back-window-9, type: window, host: main.back, x: -2, sill: 3.75, width: 1.05, height: 1.45, rows: 3, curtain: 0.4}
+  - {id: back-window-10, type: window, host: main.back, x: 0, sill: 3.75, width: 1.05, height: 1.45, rows: 3}
+  - {id: back-window-11, type: window, host: main.back, x: 2, sill: 3.75, width: 1.05, height: 1.45, rows: 3}
+  - {id: back-window-12, type: window, host: main.back, x: 4.2, sill: 3.75, width: 1.05, height: 1.45, rows: 3, curtain: 0.4}
+  - {id: back-window-13, type: window, host: main.back, x: 6.4, sill: 3.75, width: 1.05, height: 1.45, rows: 3}
+  - {id: back-door, type: door, host: main.back, x: 0, colour: [0.3, 0.33, 0.35], width: 1, height: 2.1}
+  - {id: right-window, type: window, host: main.right, x: -2.6, sill: 0.85, width: 1.05, height: 1.45, rows: 3}
+  - {id: right-window-2, type: window, host: main.right, x: 0, sill: 0.85, width: 1.05, height: 1.45, rows: 3, curtain: 0.4}
+  - {id: right-window-3, type: window, host: main.right, x: 2.6, sill: 0.85, width: 1.05, height: 1.45, rows: 3, curtain: 0.5}
+  - {id: right-window-4, type: window, host: main.right, x: -2.6, sill: 3.75, width: 1.05, height: 1.45, rows: 3}
+  - {id: right-window-5, type: window, host: main.right, x: 2.6, sill: 3.75, width: 1.05, height: 1.45, rows: 3}
+  - {id: right-door, type: door, host: main.right, x: 0, colour: [0.3, 0.33, 0.35], sill: 3.12, height: 2.1}
+  - {id: right-window-6, type: window, host: main.right, x: 0, sill: 6.75, width: 1.1, height: 1.1}
+  - {id: left-window, type: window, host: main.left, x: -2.8, sill: 0.85, width: 1.05, height: 1.45, rows: 3}
+  - {id: left-window-2, type: window, host: main.left, x: 0, sill: 0.85, width: 1.05, height: 1.45, rows: 3, curtain: 0.5}
+  - {id: left-window-3, type: window, host: main.left, x: 2.8, sill: 0.85, width: 1.05, height: 1.45, rows: 3}
+  - {id: left-window-4, type: window, host: main.left, x: -2.8, sill: 3.75, width: 1.05, height: 1.45, rows: 3}
+  - {id: left-window-5, type: window, host: main.left, x: 0, sill: 3.75, width: 1.05, height: 1.45, rows: 3, lit: 0.35, curtain: 0.4}
+  - {id: left-window-6, type: window, host: main.left, x: 2.8, sill: 3.75, width: 1.05, height: 1.45, rows: 3, curtain: 0.4}
+  - {id: left-window-7, type: window, host: main.left, x: 0, sill: 6.75, width: 1.1, height: 1.1}
+  - {id: chimney, type: chimney, host: main, across: -1.4, along: -3.4, above: 0.8, below: 2, size: [0.7, 1]}
+  - {id: flue, type: flue, host: main, across: -1, along: 4.6, above: 0.55, below: 1.6, radius: 0.17, stays: false}
+  - {id: entrance, type: entrance, host: main.back, x: 0, stair: left, width: 1.8, depth: 1.5}
+  - {id: hood, type: hood, host: main.back, x: 0, y: 3.5, width: 1.5, depth: 1}
+  - {id: vents, type: vents, host: main.back, places: [-5.3, -3.1, 3.1], y: 0.7}
+  - {id: meter, type: meter, host: main.back, x: -5.3, y: 2.7, top: 6.5, foot: 0.75}
+  - {id: oil-tank, type: oil-tank, host: main.back, x: 5.3, length: 2.2, colour: [0.46, 0.47, 0.45]}
+  - {id: lamp, type: lamp, host: main.back, x: 0.95, y: 3.1}
+  - {id: shovel, type: shovel, host: main.back, x: 1.35, y: 0.1}
+  - {id: scraper, type: scraper, host: main.back, x: 0.68, y: 1.13, out: 1.1}
+  - {id: dish, type: dish, host: main.back, x: 7.4, y: 6.3}
+  - {id: hatch, type: hatch, host: main.back, x: -7.2, y: 0.6, width: 0.9, height: 0.7}
+  - {id: roof-ladder, type: roof-ladder, host: main, slope: -1, along: -4.35}
+  - {id: skis, type: skis, host: main.front, x: -7.5, y: 0.1}
+  - {id: vents-2, type: vents, host: main.front, places: [-5.9, 5.9], y: 0.7}
+  - {id: escape-stair, type: escape-stair, host: main.right}
+  - {id: front, type: annex, form: free, position: [0, 0, -3.65], width: 4.4, length: 3.8, wallHeight: 6, walls: [front, right, left], gables: [front], weathered: [], band: 2.92, roof: {pitch: 44, eaves: 0.4, verge: 0.42}, snow: {depth: 0.2, cover: [1, 0.9], ice: [0.35, 0.5], bare: [], slides: []}}
+  - {id: front-front-door, type: door, host: front.front, x: 0, colour: [0.16, 0.27, 0.33], width: 1.7, height: 2.25, leaves: 2, glazing: 0.42}
+  - {id: front-front-window, type: window, host: front.front, x: -0.95, sill: 3.75, width: 1, height: 1.45, rows: 3}
+  - {id: front-front-window-2, type: window, host: front.front, x: 0.95, sill: 3.75, width: 1, height: 1.45, rows: 3, curtain: 0.4}
+  - {id: front-front-window-3, type: window, host: front.front, x: 0, sill: 6.5, width: 0.85, height: 1}
+  - {id: broad-steps, type: broad-steps, host: front.front}
+  - {id: hood-2, type: hood, host: front.front, x: 0, y: 3.83, width: 3, depth: 1.25}
+  - {id: sign, type: sign, host: front.front, x: -1.72, y: 2.65, width: 0.52, height: 0.74}
+  - {id: drifts, type: drifts, footprints: [[-8, -4.5, 8, 4.5], [-2.2, -5.55, 2.2, -4]], wind: [-0.45, 1], height: 1, reach: 1.4, paths: [{line: [[0, -8.6], [0.1, -9.6], [0.6, -10.6]], half: 0.9}, {line: [[-2.6, 5.35], [-3.6, 5.7], [-4.6, 6.8]], half: 0.5}, {line: [[8.75, -5.9], [8.3, -7.4]], half: 0.5}], heaps: [{line: [[4.1, -5.3], [6, -5.3]], radius: 0.95, height: 0.85}], lumps: [[3.9, -5.5], [6.3, -5.5]], spread: 0.55, count: 14, size: 0.2}
+provenance:
+  source: original-design
+  notes: [Taken over from the Python function that drew this part; its geometry stays the same.]

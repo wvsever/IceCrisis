@@ -1,0 +1,44 @@
+# Two storeys of larch boards on steel piles over frozen ground, under a single slope that sheds its snow to the front.
+schemaVersion: 1
+id: harbour-office
+extends: office-block
+title: Harbour office on piles
+parameters:
+  width: 19.0
+  depth: 9.5
+  storeys: 2
+  groundHeight: 3.2
+  storeyHeight: 3.0
+  floor: 1.35
+  foundation: {type: piles}
+  roof: {form: mono, pitch: 8, overhang: 0.6}
+  panels: 0
+  cornerTrim: true
+materials: {facade: boards-larch, trim: {surface: painted-steel, tint: [0.14, 0.15, 0.16], wear: 0.2}, roof: sheet-grey, accent: facade-petrol}
+changes:
+  remove: [plant, stack]
+  set:
+    entrance: {x: -5.2, width: 3.2, depth: 1.8, height: 2.6}
+    front-rows: {storeys: [1], span: [-0.2, 1], spacing: 2.6, width: 1.7, height: 1.35}
+    back-rows: {spacing: 2.9, width: 1.3, height: 1.25}
+    right-rows: {spacing: 3.0, width: 1.3, height: 1.25}
+    left-rows: {spacing: 3.0, width: 1.3, height: 1.25}
+    back-door: {x: 5.9}
+    pipe: {x: -9.2}
+  add:
+    - {id: lookout, type: glazing, host: main.front, storeys: [2], margin: 0.8, pane: 1.45, sill: 0.75, height: 1.7, lit: 0.5}
+    - {id: stack, type: vent-stack, host: main.roof, position: [4.5, 0, 1.0], height: 1.1}
+    - {id: mast, type: antenna-mast, host: main.roof, position: [7.6, 0, 2.6], height: 4.5}
+variations:
+  red:
+    title: Harbour office on piles, red boards
+    materials: {facade: boards-red, frame: frame-light, trim: {tint: white}}
+  workshop:
+    title: Harbour office with a workshop
+    materials: {facade: sheet-blue, trim: {tint: white}}
+    changes:
+      set: {pipe: {x: -8.8}}
+      add:
+        - {id: workshop, type: wing, position: [14.5, 0, 0.6], width: 10.0, depth: 10.7, storeys: 1, groundHeight: 4.6, roof: {form: gable, pitch: 14, overhang: 0.3}}
+        - {id: big-door, type: roller-door, host: workshop.front, x: 0.8, width: 4.0, height: 3.6, finish: {surface: painted-steel, tint: [0.70, 0.71, 0.71], wear: 0.2}}
+        - {id: workshop-windows, type: windows, host: workshop.right, spacing: 2.6, width: 1.6, height: 0.9, sill: 2.1, lit: 0.6}

@@ -4,7 +4,7 @@
     python scenes/preview_structures.py --out DIR --part NAME [--part NAME ...] [--views front34,back34,...]
         [--light clear-daylight] [--size 960x540] [--lod 0|1|2] [--profile full] [--together 8]
 
-With --together, --part may also be the ID of an asset, for all of its parts, and each picture shows up to that many
+With --together, --part may also be the ID of an asset or a collection of definitions, for all of its parts, and each picture shows up to that many
 parts side by side, in the order in which they were asked for.
 
 Builds only the named parts, composes AF-LANDSCAPE-003 from the uncommitted worktree and captures it. Land parts stand
@@ -169,10 +169,12 @@ def main() -> int:
             owner |= {p.name: asset for p in parts_of(asset)}
         except Exception as error:                             # someone may be working on another module
             print(f"note: {asset} does not load: {error}", file=sys.stderr)
+    from af_producer.structures.definitions import library
+    sets = {name: [library().resolve(i).part for i in members] for name, members in library().sets.items()}
     if a.together is not None:
         if a.together < 1:
             parser.error("--together must be at least 1")
-        a.part = list(dict.fromkeys(n for p in a.part for n in ([x for x in owner if owner[x] == p] if p in MODULES else [p])))
+        a.part = list(dict.fromkeys(n for p in a.part for n in ([x for x in owner if owner[x] == p] if p in MODULES else sets.get(p, [p]))))
     missing = [n for n in a.part if n not in owner]
     if missing:
         parser.error(f"unknown parts {missing}; choose from {', '.join(owner)}")

@@ -1,0 +1,20 @@
+# A plank bridge on steel piles, as between the rocks of a small settlement. plank-bridges.yaml varies it by chance.
+schemaVersion: 1
+id: plank-bridge
+title: Plank bridge on steel piles
+generator: girder-bridge
+part: {asset: AF-HARBOUR-001}
+parameters:
+  length: 36
+  height: 3.4
+  width: 3.2
+  span: 9
+  rise: 0.5
+  girder: 0.9
+  foot: -9
+  pier: piles
+  railing: timber
+  road: planks
+components:
+  - {id: water-main, type: service-pipe, host: starboard}
+provenance: {source: original-design}
