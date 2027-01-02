@@ -28,6 +28,7 @@ RANGES = {
     "corrugated": ("Trapezoidal sheet, 7.7 cm pitch; the colour is dull zinc and rust under the paint.", (.03, .55), (.42, .95)),
     "concrete": ("Board-marked concrete with pores, stains and hairline cracks.", (.05, .80), (.70, .97)),
     "concrete-paving": ("Dense cement matrix with fine mineral aggregate; no cast-wall marks or baked joints.", (.35, .65), (.65, .90)),
+    "road-paint": ("Traffic marking coating with muted aggregate, abrasion and matte binder.", (.28, .90), (.55, .93)),
     "roofing": ("Bitumen felt with mineral grit in strips of one metre.", (.04, .80), (.65, .98)),
     "masonry": ("Mortared rubble, stones of 20 to 50 cm.", (.04, .80), (.72, .97)),
     "metal": ("Galvanised steel with weathered spangle; the colour is its reflectance.", (.15, .80), (.30, .80)),
@@ -104,7 +105,7 @@ def write_library(out, profile="full", seed=11, threads=4):
         items = list(pool.map(lambda job: _describe(root, *job, PROFILES[profile], seed), jobs))
     meta = _plain({
         "schemaVersion": 1, "assetId": ASSET_ID, "profile": profile, "seed": seed,
-        "surfaceLayout": "architectural-paving-v1",
+        "surfaceLayout": "road-paint-v1",
         "origin": "original procedural work; no third-party textures or data",
         "provenance": "Synthesised from seeded noise by af_producer.structures.textures; no photographs, scans or product designs were used.",
         "conventions": {
