@@ -7,6 +7,7 @@ import { attribute, vec3 } from 'three/tsl';
 import { GEAR } from './harbour-gear.ts';
 import { settlement, type Plan, type Plot } from '../../../../arctic-engine/built/houses.ts';
 import { icebreaker } from './icebreaker.ts';
+import { sprayIce } from './quays.ts';
 import { chance, joined, Yard } from '../../../../arctic-engine/built/kit.ts';
 import { lightUp, shining } from './lamp-bodies.ts';
 import type { Thing } from './passage-plan.ts';
@@ -42,7 +43,7 @@ export const openObjects = (noise: Texture): Promise<Objects> => Promise.resolve
       const plots = at.map((m, n): Plot => ({ what: { ...homes[n % homes.length]!, mirrored: n % 4 > 1 }, x: m.elements[12]!, z: m.elements[14]!, turn: Math.atan2(m.elements[8]!, m.elements[10]!), n: n * 3 + thing.length })), all = joined(settlement(noise, plots, height).root);
       all.traverse((o) => { if (o instanceof Mesh && !o.castShadow) o.material = duskGlass(); }); return all;
     }
-    if (thing === 'icebreaker') { const { kit, glow } = icebreaker(), yard = new Yard(400); yard.add(kit); await yard.build(noise, root);
+    if (thing === 'icebreaker') { const { kit, glow } = icebreaker(), yard = new Yard(400); yard.add(kit); await yard.build(noise, root, sprayIce(noise));
       // The sun stands so low that it lies in the ship from end to end: both its sides have to stop the light, or it comes out on the water beside the hull.
       root.traverse((o) => { if (o instanceof Mesh && o.castShadow) { o.material = o.material.clone(); o.material.shadowSide = DoubleSide; } });
       root.add(shining(glow)); return root;
@@ -52,6 +53,6 @@ export const openObjects = (noise: Texture): Promise<Objects> => Promise.resolve
       const { kit } = thing === 'supply-ship' ? trawler() : thing === 'rescue-boat' ? boat(1, 0xb9481c, 0x27506b, 'REDNING') : GEAR[thing as keyof typeof GEAR]!(n), windows = lightUp(kit, chance(n + 31), 0.75, 1.1);
       for (const g of windows) g.applyMatrix4(m); glow.push(...windows); yard.add(kit.move(m));
     }
-    await yard.build(noise, root); if (glow.length) root.add(shining(glow)); return root;
+    await yard.build(noise, root, sprayIce(noise)); if (glow.length) root.add(shining(glow)); return root;
   },
 });

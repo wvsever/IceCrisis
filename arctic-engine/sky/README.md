@@ -5,11 +5,10 @@ Used by Ice Race, Last Bear Standing and Arctic Rescue.
 - [`state.ts`](state.ts): the light of a moment as plain data (`LightState`). `blend` gives the light between two of them, `facing` turns one to the side where the sun of a game stands, and `under` lays `Weather` over any of them: `stormy(0…1)` or `CLOUDED`.
 - [`states.ts`](states.ts): `DAY`, `GOLDEN`, `DUSK`, `NIGHT`, and the colours of the northern lights. Take one, change it with `{ ...DAY, … }`, or blend.
 - [`recipe.ts`](recipe.ts): `fromRecipe` makes a state of a light recipe in lux and cd/m², such as those of the Arctic Factory after its `normalizeLighting`. The engine does not import the factory; a game hands the recipe over.
-- [`light.ts`](light.ts): `useLight` turns a state on, and `NOW` has its values for materials. `DAYLIGHT` is for colours that were chosen by day.
+- [`light.ts`](light.ts): `useLight` turns a state on, and `NOW` has its values for materials. `DAYLIGHT` is for colours that were chosen by day. The code is in [`tsl/light-now.ts`](../tsl/light-now.ts), below the scenes, because ice, land and effects read it too.
 - [`sky.ts`](sky.ts), [`aurora.ts`](aurora.ts): the sky with clouds, stars and northern lights. It works out the light on its clouds in each picture, so the sun may move.
 - [`closing.ts`](closing.ts): cloud that closes in over it with the weather.
 - [`around.ts`](around.ts): the light of the sky on everything, taken anew when the time of day has changed enough to show.
-- [`drift.ts`](drift.ts): shadows of clouds on the land.
 
 ```ts
 useLight(under(blend(DAY, NIGHT, k), stormy(storm)));  // before anything is drawn
@@ -22,7 +21,7 @@ around.follow(blend(DAY, NIGHT, k));
 
 **On WebGL 2** everything here is the same, with more steps through the northern lights.
 
-**Still to do:** `NOW` is a global, so one world is drawn at a time, and `drift` is one too. The materials that read them are in `ice/`, `land/`, `effects/`, `picture/` and in the games. Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
+**Still to do:** `NOW` is a global, so one world is drawn at a time, and `drift` in [`tsl/cloud-shadows.ts`](../tsl/cloud-shadows.ts) is one too. The materials that read them are in `ice/`, `land/`, `effects/`, `picture/` and in the games.
 
 ## PRG-07 — atmospheric optics (DEV)
 

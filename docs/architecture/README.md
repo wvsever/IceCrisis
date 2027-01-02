@@ -47,7 +47,7 @@ remote-factory  ──►  runs workflows of games and factories through adapter
 5. `remote-factory/` knows games and factories only through its adapters.
 6. Rules, physics and networking never depend on drawing. They run in Node without a browser.
 
-The historical [INT-01 report](../programme/reports/INT-01.md), covering the original five games, records no cross-game source imports or engine imports from a game or factory after the refactoring. The [boundary tests](../../arctic-engine/tests/boundaries.test.ts) enforce these rules; six internal layer exceptions remain in [`known.ts`](../../arctic-engine/tests/known.ts). The [inventory](../programme/inventory.md) records the starting point and is not the current dependency graph.
+The historical [INT-01 report](../programme/reports/INT-01.md), covering the original five games, records no cross-game source imports or engine imports from a game or factory after the refactoring. The [boundary tests](../../arctic-engine/tests/boundaries.test.ts) enforce these rules; the lists of exceptions in [`known.ts`](../../arctic-engine/tests/known.ts) are empty. The [inventory](../programme/inventory.md) records the starting point and is not the current dependency graph.
 
 ## What was checked in the proposed structure
 
