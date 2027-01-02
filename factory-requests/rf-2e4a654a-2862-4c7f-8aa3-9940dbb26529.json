@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-2e4a654a-2862-4c7f-8aa3-9940dbb26529",
+  "sessionId": "afr02-coating-0102",
+  "operation": "landscape.capture",
+  "baseCommit": "ef01bab768e6a75b3675944d8c77b4df9be9009f",
+  "createdAt": "2027-01-02T07:54:00Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-006",
+    "camera": "office-gable",
+    "lighting": "clear-daylight",
+    "backend": "webgpu"
+  }
+}
