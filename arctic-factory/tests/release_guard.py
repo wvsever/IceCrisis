@@ -52,12 +52,13 @@ LISTED = {
     "games/last-ice/public/ice/glacier-front.glb": ("fe4430db8caaf229c9b0c73ce8cdb3ba4814a7aca183cd5b1305d6839bda7054",),
     "games/last-ice/src/sim/harbour-shape.json": ("523200f3e8c70eb56852aaa38ad18aad94a96b6250a3eba8f330d43509f03cd8",),
     "games/ice-race/src/view/broken-ice-data.ts": ("f4cf0f042278c2dc75d82459dc3c9de7cf3f030a9ba07ac2a6d3582554cdcd59",),
+    "games/ice-race/public/ice/glacier-wall.glb": ("0ead7b443c6a57542b824d21e6960ba3919df35981823843ee281320becce12f",),
     "games/arctic-leap/game/src/rendering/far-ice-data.ts": ("7f46cf4cd0c991955dc4b240e22d585af1bf4df178488d4cff396fa2a88b4986",),
 }
 LISTED_BYTES = frozenset(digest for digests in LISTED.values() for digest in digests)
 BUILT_PUBLIC = re.compile(r"^(games/[^/]+)/dist/")  # a build of a game, never committed
 # A file that says one of these tools made it is Factory content, also when it does not name the folder.
-FACTORY_TOOL = re.compile(rb"\baf_producer\b|\bgame_(?:ice|front|harbour)\b")
+FACTORY_TOOL = re.compile(rb"\baf_producer\b|\bgame_(?:ice|front|front_race|harbour)\b")
 TOOL_NAMED = frozenset({"games/last-ice/src/view/nature-front.ts"})  # only draws the listed front
 # Folders whose code games import, so what is in them reaches a game. They have no development builds and no approved pictures.
 SHARED = ("arctic-engine", "3d-factory")
