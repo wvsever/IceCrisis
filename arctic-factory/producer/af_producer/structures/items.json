@@ -159,6 +159,5 @@
     "guardrail": {"family": "guardrail", "title": "Crash barrier", "each": {"length": [4, 12]}},
     "parapet": {"family": "parapet", "title": "Concrete guard wall", "each": {"length": [6, 18]}},
     "snow_cut": {"family": "snow_cut", "title": "Road cutting in deep snow", "each": {"height": [2.2, 3.8]}, "variants": 2}
-  },
-  "AF-HARBOUR-001": {}
+  }
 }

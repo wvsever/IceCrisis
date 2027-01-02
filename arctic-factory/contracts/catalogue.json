@@ -269,11 +269,53 @@
       "status": "producer"
     },
     {
-      "id": "AF-HARBOUR-001",
+      "id": "AF-HOUSE-002",
       "category": "AF-10",
-      "target": "Quays and bridges of many sizes, made from structure definitions",
+      "target": "Norwegian and Greenlandic houses generated from YAML definitions",
+      "dependency": "Original design, structure surfaces",
+      "status": "planned"
+    },
+    {
+      "id": "AF-STATION-002",
+      "category": "AF-10",
+      "target": "Modules of a research station generated from YAML definitions",
       "dependency": "Original design, structure surfaces",
       "status": "producer"
+    },
+    {
+      "id": "AF-HARBOUR-001",
+      "category": "AF-10",
+      "target": "Quays and bridges made from structure definitions",
+      "dependency": "Original design, structure surfaces",
+      "status": "producer"
+    },
+    {
+      "id": "AF-OFFICE-001",
+      "category": "AF-10",
+      "target": "Office buildings made from structure definitions",
+      "dependency": "Original design, structure surfaces",
+      "status": "planned"
+    },
+    {
+      "id": "AF-INDUSTRY-001",
+      "category": "AF-10",
+      "target": "Halls, silos, tank farms and process plant made from structure definitions",
+      "dependency": "Original design, structure surfaces",
+      "status": "planned"
+    },
+    {
+      "id": "AF-SHIP-002",
+      "category": "AF-10",
+      "target": "Ships and boats made from structure definitions",
+      "dependency": "Original design, structure surfaces",
+      "status": "planned"
+    },
+    {
+      "id": "AF-NATURE-001",
+      "category": "AF-10",
+      "target": "Arrangements of rock, ice, snow and plants made from structure definitions",
+      "dependency": "Original design, structure surfaces",
+      "status": "planned"
     }
   ]
 }

@@ -8,7 +8,7 @@ from af_producer.glb import read_glb, validate, write_glb
 from af_producer.lod import surface_distance
 from af_producer.mesh import edge_use, signed_volume
 from af_producer.structures import build as b
-from af_producer.structures.assets import HOUSES, ITEMS, MODULES, PLATFORMS, PROPS, SHIPS, YARD, parts_of
+from af_producer.structures.assets import DEFINED, HOUSES, ITEMS, MODULES, PLATFORMS, PROPS, SHIPS, YARD, parts_of
 from af_producer.structures.kit import Kit, Part, _ears
 from af_producer.structures.spruce import spruce_tree, thin
 from af_producer.structures.parts import farthest
@@ -540,7 +540,7 @@ class ChargerTest(unittest.TestCase):
             (.20 * .15 - 2 * .006 ** 2) * 1.32, places=6)
 
 
-DRAWN = tuple(asset for asset in MODULES if asset not in ITEMS)  # test_items builds the others
+DRAWN = tuple(asset for asset in MODULES if asset not in (*ITEMS, *DEFINED))  # test_items and test_definitions build the others
 
 
 class ErrorTest(unittest.TestCase):
