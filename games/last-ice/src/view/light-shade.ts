@@ -6,6 +6,8 @@ import { inDepth, plainSolid, SOLID, type Joint } from './light-joint';
 import { place, toPicture } from './light-screen';
 import { abs, bool, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, diffuseColor, dot, float, floor, Fn, fract, If, int, ivec2, length, Loop, max, mix, normalize, normalView, normalWorldGeometry, positionView, positionViewDirection, positionWorld, property, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, type N } from './tsl';
 
+/** The layer of what only throws shadows, such as the simple shapes of a landscape. Only the cameras of the shadows see it. */
+export const SHADE = 5;
 /** How many lamps shine at a time, and how many of them, the first ones, throw shadows. */
 export const LAMPS = 8, THROWING = 2;
 /** Half the width in metres of each part of the sun's shadow. The first is the only one with low graphics. */
@@ -296,7 +298,7 @@ export class Shadows {
   /** Around whom the shadow is sharp, and which way the camera looks. */
   readonly focus = new Vector3(); readonly ahead = new Vector3();
   private readonly plain = Object.assign(new NodeMaterial(), { isShadowPassMaterial: true, blending: NoBlending, fog: false, lights: false, colorNode: vec4(0, 0, 0, 1) });
-  constructor(private readonly renderer: WebGPURenderer, private readonly scene: Scene) { for (const c of [...this.parts, ...this.faces]) c.layers.enable(SOLID); SHARE.lampShade.value.set(0, 0); }
+  constructor(private readonly renderer: WebGPURenderer, private readonly scene: Scene) { for (const c of [...this.parts, ...this.faces]) { c.layers.enable(SOLID); c.layers.enable(SHADE); } SHARE.lampShade.value.set(0, 0); }
 
   /** There are new things that throw shadows. */
   look() { this.seen = 0; }

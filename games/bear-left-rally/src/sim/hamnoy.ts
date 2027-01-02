@@ -60,7 +60,7 @@ const within = (all: readonly Quay[]) => { const boxes = all.map(({ y, ring }) =
 export const quayAt = within(QUAYS);
 
 /** A house as it was measured. */
-export interface House { readonly x: number; readonly z: number; /** From x to z, the way its ridge runs. */ readonly turn: number; /** Along the ridge and across it. */ readonly w: number; readonly d: number; /** Heights over the sea. */ readonly ridge: number; readonly eaves: number; /** It stands on posts, with a deck around it at this height; 0 on land. */ readonly deck: number; /** Metres from its middle to the road. */ readonly far: number }
+export interface House { readonly x: number; readonly z: number; /** From x to z, the way its ridge runs. */ readonly turn: number; /** Along the ridge and across it. */ readonly w: number; readonly d: number; /** Heights over the sea. */ readonly ridge: number; readonly eaves: number; /** It stands on posts, with a deck around it at this height; 0 on land. */ readonly deck: number; /** Metres from its middle to the road. */ readonly far: number; /** What it is used for, as a number of the register of buildings, where that is known. */ readonly kind?: number }
 /** Metres that a deck goes out beyond the walls, and the least from a wall to the middle of the road. */
 export const APRON = 1.1, CLEAR = 6.4;
 /** Those few that reach too close to the road for a car at speed are moved back from it, by some metres at most. What has its middle or two of its corners over the water stands on posts; where only one corner reaches over it, or a quay is there, the house stands on that ground with a wall below it. */

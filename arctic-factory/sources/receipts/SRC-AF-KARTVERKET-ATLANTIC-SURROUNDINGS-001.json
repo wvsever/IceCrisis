@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-KARTVERKET-ATLANTIC-SURROUNDINGS-001",
+  "title": "Islands, mountains, houses and trees around the Atlantic road near Storseisundet, from Kartverket's height models and its register of buildings",
+  "sourceType": "external-dataset",
+  "provider": "Kartverket",
+  "product": "National height models with a grid of 1 m, read as rasters: NHM_DTM_25832 (ground) and NHM_DOM_25832 (surface, with houses and trees); and the register of buildings, Matrikkelen - Bygningspunkt, read as points",
+  "edition": "As served on 2 January 2027",
+  "itemId": "NHM_DTM_25832, NHM_DOM_25832, wfs.matrikkelen-bygningspunkt",
+  "url": "https://hoydedata.no/arcgis/rest/services/NHM_DTM_25832/ImageServer",
+  "retrievedOn": "2027-01-02",
+  "artisticSource": false,
+  "geographicClaim": true,
+  "spatial": {
+    "crs": "EPSG:25832",
+    "extent": [
+      399500,
+      6971500,
+      434500,
+      7006500
+    ],
+    "verticalReference": "NN2000",
+    "resolutionMetres": 1,
+    "nodata": "none seen; the ground model gives the sea as 0"
+  },
+  "bytes": 279279,
+  "sha256": "3071c5962973035fb7c5676488d8007af8357e173aa5cd06a51c2e3850c601c1",
+  "licence": {
+    "name": "CC BY",
+    "version": "4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Height data and building points: © Kartverket, CC BY 4.0. Changed: turned, reduced and smoothed; houses and trees found in it.",
+    "modification": "permitted",
+    "redistribution": "permitted",
+    "obligations": [
+      "Name Kartverket and the licence, and say that the data was changed."
+    ]
+  },
+  "accessRequirements": "None. Open services without an account. The game reads a copy of sources/measured/atlantic-surroundings.json, which bytes and sha256 describe, and needs no network.",
+  "transformations": [
+    {
+      "tool": "sources/survey_atlantic_surroundings.py",
+      "version": "1",
+      "description": "In the frame of measured/atlantic-road.json. The ground averaged to a grid of 12 m near by and, from heights every 20 m, to one of 60 m for the mountains; the sea left out. Houses: for each building of the register the roof at that place in the surface model, by the rule of survey_hamnoy.py or as the box around what stands there; its rectangle, the way of its ridge, the heights of ridge and eaves, and its kind in the register. 182 of the 297 buildings were found so. Trees: the highest places of what is rough and stands 1.8 to 10 m high, at least 3 m apart, within 60 m of the road. One to one."
+    }
+  ],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "Norwegian roads workstream agent, not an owner decision",
+    "decidedOn": "2027-01-02",
+    "rationale": "Kartverket gives out both its height data and the building points of the register under CC BY 4.0. Covers isolated DEV and TST work only. Check the licences at Kartverket again before a release."
+  },
+  "limitations": [
+    "Buildings of the register without a clear roof in the height data are missing. Eaves are estimated from the slope of the roof.",
+    "Only the place and the kind of use are taken from the register; no address, owner or number.",
+    "The height models and the register may be of different years.",
+    "The depth of the sea was not measured.",
+    "What counts as a tree may now and then be a pole, a sign or a boat."
+  ]
+}

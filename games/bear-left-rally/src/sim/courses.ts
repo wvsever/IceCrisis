@@ -5,6 +5,7 @@
  */
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
 import type { Area } from '../../../../arctic-engine/sim/ground.ts';
+import * as atlantic from './atlantic.ts';
 import { ATTRIBUTION, BRIDGES, depthOf, heightOf, HEIGHTS, POINTS, SKERRIES } from './atlantic.ts';
 import * as hamnoy from './hamnoy.ts';
 import type { House, Quay } from './hamnoy.ts';
@@ -36,10 +37,12 @@ export interface Hills {
   /** Houses, trees and racks that were measured, each at its place. */ readonly found?: { readonly houses: readonly House[]; readonly trees: readonly (readonly [x: number, z: number, high: number])[]; readonly racks: readonly (readonly [x: number, z: number, turn: number])[]; /** Quays, and the height of their planks at a place, 0 where there are none. */ readonly quays: readonly Quay[]; readonly planks: (x: number, z: number) => number; /** Bridges for people on foot and quays that float: for the eye, as no car gets that far. */ readonly footbridges: typeof hamnoy.FOOTBRIDGES; readonly floats: typeof hamnoy.FLOATS };
   /** Streams that fall into the fjord far off, and houses of a village there, both as they were measured. Only for the eye: nobody gets there. */ readonly afar?: { readonly falls: typeof ornevegen.FALLS; readonly houses: typeof ornevegen.HOUSES };
   /** Mountains among those around that are seen in finer detail. */ readonly finer?: Grid;
+  /** The land next to the stage in finer detail than those, which the stage is a part of. */ readonly islands?: Grid;
   /** Where the snow has gone from the land, 0 to 1. */ readonly heath?: (x: number, z: number) => number;
   /** A lodge beside the road, as it was measured. */ readonly lodge?: typeof sognefjellet.LODGE;
   /** Lakes among the hills, each with its own height, and the height of the water at a place, far below everything where there is none. A car that gets into one sinks. */ readonly lakes?: { readonly all: readonly strynefjellsvegen.Lake[]; readonly square: number; at(x: number, z: number): number };
   /** The land is bare heath in early summer. So much of a place, 0 to 1, is under the last old snow. */ readonly thawed?: (x: number, z: number) => number;
+  /** That heath lies at the sea: grass, heather and smooth rock. */ readonly coast?: boolean;
   /** Stones that were measured, each at its place: x, z and half their width. */ readonly boulders?: readonly (readonly [x: number, z: number, r: number])[];
   /** Where the sun stands, from x to z, where it is not as over the other stages. */ readonly sun?: readonly [x: number, z: number];
   /** How high the mountains around it are, as a share of those around the fjord. */ readonly peaks: number;
@@ -151,10 +154,11 @@ export const COURSES = [
     hills: { height: (x, z) => shore(x, z, 120) * 20 * smooth(0.25, 0.9, smooth(235, 400, Math.abs(x) + 70 * (rolling(z * 0.007, 2, 69) - 0.5)) + smooth(620, 760, Math.abs(z))) + 15 * smooth(112, 35, Math.hypot(x - 25, z)), woods: 1, line: 99, cabins: 4, cairns: 0, lake: true, peaks: 0.35 }, heaps: 66,
   },
   {
-    id: 'atlantic-road', name: 'Atlantic Road', about: 'Norway, the real road from island to island, measured from the air: flat out on bare asphalt over four bridges, and one of them goes up into the sky. Gusts from the sea push the car.',
+    id: 'atlantic-road', name: 'Atlantic Road', about: 'Norway, the real road from island to island, measured from the air: flat out on bare asphalt over four bridges, and one of them goes up into the sky. Brown heath, red and white houses, and the mountains of Romsdal behind them. Gusts from the sea push the car.',
     points: POINTS, rises: [], swept: [],
     medals: [104, 109, 118], land: SKERRIES, ridges: 1.2, clear: 0.6, tar: { credit: ATTRIBUTION, heights: HEIGHTS, bridges: BRIDGES },
-    hills: { height: heightOf, woods: 0, line: 0, cabins: 3, cairns: 0, ocean: depthOf, peaks: 1 }, heaps: 46,
+    // An afternoon late in the winter: the sun stands in the south-west, over the mountains.
+    hills: { height: heightOf, ocean: depthOf, around: atlantic.MOUNTAINS, islands: atlantic.ISLANDS, thawed: atlantic.snowAt, coast: true, found: { houses: atlantic.HOUSES, trees: atlantic.TREES, racks: [], quays: [], planks: () => 0, footbridges: [], floats: [] }, sun: [0.54, 0.84], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 46,
     // From the sea, as its waves come.
     wind: { x: 0.99, z: 0.141, calm: 7, gust: 20 },
   },
