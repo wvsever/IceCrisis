@@ -45,11 +45,14 @@ class IndustrialTest(unittest.TestCase):
                               ("does not go on the roof", hall + "  - {id: one, type: canopy, host: roof}"),
                               ("needs a wall", hall + "  - {id: gate, type: roller-door}"),
                               ("starts inside the plinth", hall + "  - {id: one, type: window-band, host: back, position: [0, 0.2, 0]}"),
-                              ("too steep", "extends: industrial-hall\nparameters: {roof: {type: single, pitch: 30}}"),
+                              ("too steep", "extends: industrial-hall\nparameters: {roof: {form: mono, pitch: 30}}"),
                               ("stair climbs at", "extends: fuel-tank-large\nparameters: {stair: {sweep: 50}}"),
                               ("no room for pipes", "extends: fuel-tank-large\nparameters: {bund: {half: 5}}"),
                               ("hangs in the air", "generator: shipping-containers\ncomponents: [{id: a, type: shipping-container}, {id: b, type: shipping-container, position: [0, 5.2, 0]}]"),
                               ("stands free", "extends: radio-mast\nparameters: {height: 70}"),
+                              ("covers windows", hall + "  - {id: windows, type: window-band, host: back, position: [0, 2, 0]}\n  - {id: wing, type: annex, host: back}"),
+                              ("stand in the hall", hall + "  - {id: tower, type: annex, host: back, height: 12}"),
+                              ("is too long", "extends: fuel-tank-large\nparameters: {wordmark: {text: NORTHERN LIGHTS, size: 3}}"),
                               ("do not fit between the legs", "extends: platform-wellhead\nparameters: {wells: {columns: 6}}"),
                               ("no headroom", "extends: platform-wellhead\nparameters: {main: 15}")):
             with self.subTest(message):
@@ -58,12 +61,32 @@ class IndustrialTest(unittest.TestCase):
     def test_a_new_hall_needs_yaml_only(self):
         x = self.library("""
 extends: workshop-hall
-parameters: {length: 36, eaves: 8, roof: {type: flat}}
-materials: {cladding: sheet-ochre}
+parameters: {length: 36, eaves: 8, roof: {form: flat}}
+materials: {facade: sheet-ochre}
 changes: {remove: [bay-1], set: {bay-2: {height: 6, open: 1}}}
 """).resolve("extra")
-        self.assertEqual(x.parameters.width, 15); self.assertEqual(x.materials.cladding.tint, (.66, .46, .18)); self.assertNotIn("bay-1", [c.id for c in x.components])
+        self.assertEqual(x.parameters.width, 15); self.assertEqual(x.materials.facade.tint, (.66, .46, .18)); self.assertNotIn("bay-1", [c.id for c in x.components])
         lo, hi = box(x, 1); self.assertGreater(hi[0] - lo[0], 36)
+
+    def test_every_roof_covers_its_hall_at_every_level(self):
+        for form in ("gable", "mono", "flat", "hip", "gambrel", "barrel", "sawtooth", "monitor"):
+            x = self.library(f"extends: industrial-hall\nparameters: {{length: 30, width: 16, eaves: 6, drifts: 0, roof: {{form: {form}, pitch: 15, snow: 0, overhang: 0.3}}}}").resolve("extra")
+            for detail in range(3):
+                with self.subTest(form, detail=detail):
+                    k = Kit(11, detail, x.part); x.draw(k); t = np.concatenate([c[0][c[6]] for c in k.chunks]); self.assertTrue(np.isfinite(t).all())
+                    n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); flat = t[..., [0, 2]][(n[:, 1] > 1e-4) & (t[..., 1].min(1) > 5)]       # what faces the sky
+                    for p in ((0, 0), (-14.5, -7.5), (14.5, 7.5), (3, -5), (-7, 6.9), (0, 2.6)):
+                        d = [(b[:, 0] - a[:, 0]) * (p[1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (p[0] - a[:, 0]) for a, b in ((flat[:, 0], flat[:, 1]), (flat[:, 1], flat[:, 2]), (flat[:, 2], flat[:, 0]))]
+                        self.assertTrue((np.all([q <= 1e-9 for q in d], 0) | np.all([q >= -1e-9 for q in d], 0)).any(), p)
+
+    def test_patterns_keep_their_colours_at_every_level(self):
+        x = self.library("extends: industrial-hall\nmaterials: {accent: sheet-ochre}\nparameters: {mix: 0.3, bays: {every: 3}, bands: [{low: 4, high: 5, finish: sheet-red}]}").resolve("extra"); area = []
+        for detail in range(3):
+            k = Kit(11, detail, x.part); x.draw(k); part = {}
+            for c in k.chunks:
+                t = c[0][c[6]]; a = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum() / 2; tint = tuple(np.round(c[3][0][:3], 2)); part[tint] = part.get(tint, 0) + a
+            area.append([part[tuple(np.round(x_, 2))] for x_ in ((.66, .46, .18), (.46, .12, .08))])
+        np.testing.assert_allclose(area[1], area[0], rtol=.02); np.testing.assert_allclose(area[2], area[0], rtol=.02)
 
     def test_holes_are_where_the_openings_are(self):
         """A wall is cut for its doors at every level: what stands open must not be closed by sheet."""
@@ -79,7 +102,7 @@ changes: {remove: [bay-1], set: {bay-2: {height: 6, open: 1}}}
 
     def test_seeded_sets_are_stable_and_differ(self):
         again = defs.Library(defs.ROOT)
-        for name, count in (("estate-shed", 6), ("farm-tank", 5)):
+        for name, count in (("estate-shed", 6), ("farm-tank", 5), ("park-hall", 12), ("port-tank", 8), ("yard-silo", 8), ("container-load", 8), ("signal-mast", 5)):
             ids = defs.library().sets[name]; self.assertEqual(len(ids), count); digests = [defs.digest(defs.library().resolve(i)) for i in ids]
             self.assertEqual(len(set(digests)), count); self.assertEqual(digests, [defs.digest(again.resolve(i)) for i in ids])
 

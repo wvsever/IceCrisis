@@ -8,4 +8,9 @@ members:
   - {definition: norwegian-house-veranda}
   - {definition: norwegian-house-red}
   - {definition: norwegian-village-houses}
+  - {definition: norwegian-swiss-villas}
+  - {definition: norwegian-gambrel-houses}
+  - {definition: norwegian-hipped-houses}
+  - {definition: norwegian-log-houses}
+  - {definition: norwegian-cabins}
   - {definition: norwegian-rorbuer}

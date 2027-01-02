@@ -188,13 +188,66 @@ def gate(k):
     k.bank([(-.2, 0, .5), (6.4, 0, .55)], .9, .14, "gate")
 
 
-def yard_lamp(k):
-    """A slim post with a flat lamp on top that reaches to -Z."""
-    d = k.detail; h = 4.4; k.box((0, (h + LOW) / 2, 0), (.1, h - LOW, .1), "painted-steel", (.33, .36, .39), .15)
-    k.box((0, h + .03, -.28), (.24, .07, .78), "painted-steel", (.33, .36, .39), .15); k.panel((-.1, h - .009, -.62), (.1, h - .009, -.62), (-.1, h - .009, -.2), "glass", (1, .86, .62), 1)
-    if d < 2:
-        pillow(k, (0, h + .065, -.28), (.2, .74), .11, "lamp"); k.bank([(-.45, 0, .1), (.45, 0, .05)], .8, .2, "foot")
+LAMP_HEIGHT = 4.4
+LAMP_BODY = (.33, .36, .39)
+LAMP_BEZEL = (.19, .21, .23)
+LAMP_LENS = (1, .86, .62)
+LAMP_SERVICE = (.29, .32, .35)
 
+
+def _lamp_head(k, h):
+    """Flat-glass area luminaire with separate metal housing and optical aperture."""
+    d = k.detail
+    if d == 0:
+        _chamfered_post(k, (0, h + .03, -.28), (.24, .07, .78),
+                        "painted-steel", LAMP_BODY, .15, bevel=.018)
+    else:
+        k.box((0, h + .03, -.28), (.24, .07, .78), "painted-steel", LAMP_BODY, .15)
+    with k.using(snow=0.0):
+        if d < 2:
+            # Rim stands slightly below the recessed glass, without covering it.
+            for x in (-.105, .105):
+                k.box((x, h - .009, -.41), (.026, .016, .45),
+                      "painted-steel", LAMP_BEZEL, .12)
+            for z in (-.635, -.185):
+                k.box((0, h - .009, z), (.184, .016, .026),
+                      "painted-steel", LAMP_BEZEL, .12)
+            k.panel((-.092, h - .013, -.622), (.092, h - .013, -.622),
+                    (-.092, h - .013, -.198), "glass", LAMP_LENS, 1)
+            k.box((0, h - .018, -.025), (.11, .065, .18),
+                  "painted-steel", LAMP_BODY, .15)
+            if d == 0:
+                for x in (-.105, .105):
+                    for z in (-.57, -.25):
+                        k.cylinder((x, h - .017, z), (x, h - .020, z),
+                                   .006, "metal", (.45, .46, .47), .18, 8)
+        else:
+            k.panel((-.1, h - .009, -.62), (.1, h - .009, -.62),
+                    (-.1, h - .009, -.2), "glass", LAMP_LENS, 1)
+
+
+def yard_lamp(k):
+    """Slim square pole, flat optical head and accessible service compartment."""
+    d = k.detail; h = LAMP_HEIGHT
+    k.box((0, (h + LOW) / 2, 0), (.1, h - LOW, .1),
+          "painted-steel", LAMP_BODY, .15)
+    _lamp_head(k, h)
+    if d < 2:
+        with k.using(snow=0.0):
+            k.box((0, .48, .052), (.068, .30, .008),
+                  "painted-steel", LAMP_SERVICE, .15)
+            k.box((0, .025, 0), (.22, .05, .22),
+                  "painted-steel", LAMP_BEZEL, .22)
+            if d == 0:
+                for y in (.35, .61):
+                    k.cylinder((0, y, .056), (0, y, .059), .006,
+                               "metal", (.43, .44, .45), .2, 8)
+                for x in (-.082, .082):
+                    for z in (-.082, .082):
+                        k.cylinder((x, .05, z), (x, .065, z), .012,
+                                   "metal", (.45, .46, .47), .2, 6)
+        pillow(k, (0, h + .065, -.28), (.2, .74), .11, "lamp")
+        k.bank([(-.45, 0, .1), (.45, 0, .05)], .8, .2, "foot")
 
 def snow_bank(k):
     """Six metres of what the plough has pushed aside: a broken ridge with blocks in it."""

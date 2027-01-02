@@ -39,7 +39,7 @@ def veranda_roof(k, b, depth=1.75, pitch=14, height=2.4):
     """Shed roof over the veranda: the slope that looks away from the wall."""
     y, z1, e = b.floor - .02, depth, b.w / 2 - .2
     with k.at((0, 0, 0), 90):
-        v = replace(b, w=2 * z1 - .1, l=b.w - .3, floor=y + height, eave=.06, pitch=pitch, over=.3, gable=.18, walls="", melt=(), plinth=None, sides=(-1,),
+        v = replace(b, form="gable", ornament="", w=2 * z1 - .1, l=b.w - .3, floor=y + height, eave=.06, pitch=pitch, over=.3, gable=.18, walls="", melt=(), plinth=None, sides=(-1,),
             slides=(), ice=(0, 0), weather="", snow=(.2, 1, 1), thick=.1)
         roof(k, v); roof_snow(k, v)
         if k.detail < 2:
@@ -50,6 +50,18 @@ def veranda_roof(k, b, depth=1.75, pitch=14, height=2.4):
                 k.poly([(a, c, z - s * .02) for a, c, z in (q[::-1] if s < 0 else q)], BOARDS, b.paint, .25)
 
 
+def balcony(k, b, u, y, width=3.0, depth=1.2, rail="v", tint=CREAM, brackets=True):
+    """Planked balcony at the height `y` on a wall, on joists and braces that stand against it."""
+    h = width / 2; y -= .02
+    deck(k, u - h, u + h, .04, depth, y, GREYWOOD)
+    fence(k, [(u - h + .05, y, .08), (u - h + .05, y, depth - .05), (u + h - .05, y, depth - .05), (u + h - .05, y, .08)], .95, rail, tint)
+    if k.detail < 2 and brackets:
+        for x in np.linspace(u - h + .15, u + h - .15, max(2, int(round(width / 1.6)) + 1)):
+            k.box((x, y - .55, .07), (.1, .9, .1), b.skin, tint, .3, "y"); k.beam((x, y - .95, .10), (x, y - .16, depth - .18), .08, .1, b.skin, tint, .3)
+    if k.detail == 0:
+        pillow(k, (u + h * .35, y, depth * .45), (h * 1.1, depth * .6), .10, "balcony")
+
+
 # ---- entrances of larger houses ----------------------------------------------------------------------------------------
 def portico(k, b, width=3.1, depth=1.9, height=2.72, stone=("masonry", (.58, .57, .56))):
     """Stone platform with steps and a gabled porch on turned posts."""
@@ -58,7 +70,7 @@ def portico(k, b, width=3.1, depth=1.9, height=2.72, stone=("masonry", (.58, .57
     k.box((0, f - .03, z1 / 2 + .02), (width + .12, .1, z1 + .08), "concrete", (.62, .61, .59), .3, skip="-z")
     for i in range(1, max(2, int(np.ceil((f + .15) / .165))) if k.detail < 2 else 3):
         k.box((0, f - .165 * i - .5, z1 + .16 * i), (2.0 - .002 * i, 1.0, .32 * i + .1), "concrete", (.62, .61, .59), .3, skip="-y-z")
-    p = replace(b, w=w, l=z1 + .2, floor=f + height, eave=.25, pitch=36, over=.24, gable=.22, plinth=None, walls="", ends="B", melt=(),
+    p = replace(b, form="gable", ornament="", w=w, l=z1 + .2, floor=f + height, eave=.25, pitch=36, over=.24, gable=.22, plinth=None, walls="", ends="B", melt=(),
         gutter=False, snow=(.17, .95, .9), thick=.11, band=0, weather="", ice=(.4, .3), slides=())
     with k.at((0, 0, z1 / 2 - .1)):
         roof(k, p); roof_snow(k, p); y = p.floor; e = z1 - (z1 / 2 - .1) - .12; h = w / 2

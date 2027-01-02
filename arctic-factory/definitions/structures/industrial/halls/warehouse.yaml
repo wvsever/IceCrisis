@@ -9,13 +9,13 @@ parameters:
   floor: 1.2
   plinth: 0.3
   ribs: joints
-  roof: {type: flat, snow: 0.25}
+  roof: {form: flat, snow: 0.25}
 materials:
-  cladding: {surface: painted-steel, tint: [0.74, 0.76, 0.76], wear: 0.14}
+  facade: {surface: painted-steel, tint: [0.74, 0.76, 0.76], wear: 0.14}
   gable: {surface: painted-steel, tint: [0.74, 0.76, 0.76], wear: 0.14}
   roof: {surface: roofing, tint: [0.42, 0.43, 0.44], wear: 0.3}
   trim: band-blue
-  doors: sheet-light
+  door: sheet-light
 components:
   - {id: dock, type: loading-dock, host: front, position: [-5, 0, 0], width: 26, depth: 2.2, drop: 1.2}
   - {id: door, type: roller-door, host: front, position: [-15.2, 0, 0], width: 2.9, height: 3.3, repeat: {count: 5, step: [5.1, 0, 0]}}

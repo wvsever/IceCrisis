@@ -1,0 +1,46 @@
+# Halls of an industrial park, each with its own roof, colours, pattern and extensions.
+schemaVersion: 1
+id: park-hall
+title: Hall of an industrial park
+extends: industrial-hall
+components:
+  - {id: gate, type: roller-door, host: front, position: [-8, 0, 0], width: 4, height: 3.8}
+  - {id: gate-2, type: roller-door, host: front, position: [-2.6, 0, 0], width: 4, height: 3.8}
+  - {id: windows, type: window-band, host: front, position: [4.6, 1.2, 0], width: 7, height: 1.3, lit: 0.45}
+  - {id: back-windows, type: window-band, host: back, position: [0, 2.6, 0], width: 14, height: 1.1}
+  - {id: door, type: service-door, host: left, position: [-3, 0, 0]}
+  - {id: wing, type: annex, host: right, position: [0, 0, 0], width: 7, depth: 4, height: 3.5, windows: 3, door: true}
+  - {id: tower, type: annex, host: front, position: [11, 0, 0], width: 3.4, depth: 1.5, inset: 3, height: 11, windows: 1, form: flat, finish: accent}
+  - {id: vents, type: roof-vent, host: roof, position: [-6, 0, 1.5], repeat: {count: 3, step: [5, 0, 0]}}
+variants:
+  count: 12
+  seed: 13
+  fields:
+    parameters.length: {min: 26, max: 40, step: 1}
+    parameters.width: {min: 12, max: 20, step: 0.5}
+    parameters.eaves: {min: 5, max: 8, step: 0.25}
+    parameters.roof.form: {choices: [gable, mono, flat, hip, gambrel, barrel, sawtooth, monitor]}
+    parameters.roof.pitch: {min: 7, max: 22, step: 1}
+    parameters.roof.ridge: {choices: [0, 0, 0.4, -0.4]}
+    parameters.roof.overhang: {choices: [0.1, 0.25, 0.6]}
+    parameters.ribs: {choices: [none, posts, joints, frames]}
+    parameters.lay: {choices: [upright, level]}
+    parameters.bands:
+      choices:
+        - []
+        - [{low: 0, high: 2, finish: {surface: concrete, tint: [0.72, 0.71, 0.68], wear: 0.3}}]
+        - [{low: 4.1, high: 4.7}]
+        - [{low: 0, high: 1.6}, {low: 4.1, high: 30}]
+    parameters.bays: {choices: [false, false, {every: 2}, {every: 3, first: 1}]}
+    parameters.mix: {choices: [0, 0, 0.25]}
+    materials: {palette: industrial-schemes}
+    look.hue: {min: -8, max: 8}
+    look.brightness: {min: 0.88, max: 1.1}
+    components.gate.style: {choices: [slats, sections, boards]}
+    components.gate-2.present: {choices: [true, false]}
+    components.gate-2.open: {choices: [0, 0, 0.5, 1]}
+    components.windows.rows: {choices: [1, 1, 3]}
+    components.wing.present: {choices: [true, false]}
+    components.wing.height: {min: 3.2, max: 4.4, step: 0.2}
+    components.tower.present: {choices: [true, false, false]}
+provenance: {source: original-design}

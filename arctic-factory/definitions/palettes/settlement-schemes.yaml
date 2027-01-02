@@ -1,0 +1,22 @@
+# Strong paints with a light trim. Many gables have the colour of the facade, some a second one.
+schemaVersion: 1
+kind: palette
+id: settlement-schemes
+title: Colours of houses in a Greenlandic settlement
+choices:
+  - {facade: oxide-red, gable: oxide-red, trim: aged-white, windows: aged-white, shutters: chalk, door: grey-door}
+  - {facade: signal-yellow, gable: signal-yellow, trim: chalk, windows: chalk, shutters: bottle-green, door: green-door}
+  - {facade: fjord-blue, gable: fjord-blue, trim: chalk, windows: chalk, shutters: chalk, door: red-door}
+  - {facade: moss-green, gable: moss-green, trim: cream, windows: cream, shutters: cream, door: red-door}
+  - {facade: turquoise, gable: lemon, trim: chalk, windows: chalk, shutters: cobalt, door: red-door}
+  - {facade: cobalt, gable: signal-yellow, trim: chalk, windows: chalk, shutters: signal-yellow, door: red-door}
+  - {facade: ink-blue, gable: pale-blue, trim: chalk, windows: chalk, shutters: pale-blue, door: red-door}
+  - {facade: sea-green, gable: chalk, trim: chalk, windows: chalk, shutters: chalk, door: blue-door}
+  - {facade: burnt-orange, gable: cream, trim: cream, windows: cream, shutters: bottle-green, door: blue-door}
+  - {facade: plum, gable: rose-red, trim: chalk, windows: chalk, shutters: rose-red, door: grey-door}
+  - {facade: sky-blue, gable: chalk, trim: chalk, windows: cobalt, shutters: cobalt, door: blue-door}
+  - {facade: madder-red, gable: butter, trim: butter, windows: butter, shutters: bottle-green, door: green-door}
+  - {facade: bottle-green, gable: signal-yellow, trim: chalk, windows: chalk, shutters: chalk, door: red-door}
+  - {facade: lemon, gable: burnt-orange, trim: chalk, windows: chalk, shutters: sea-green, door: blue-door}
+  - {facade: pitch-black, gable: rose-red, trim: chalk, windows: chalk, shutters: rose-red, door: red-door}
+weights: [4, 3, 3, 3, 2, 1, 2, 2, 2, 1, 2, 2, 1, 1, 1]

@@ -161,14 +161,24 @@ def soften(field: np.ndarray) -> np.ndarray:
 def blur(field: np.ndarray, sigma_texels: float) -> np.ndarray:
     """Wrapping Gaussian blur (three box passes, exact integer radii)."""
     radius = max(1, int(round(sigma_texels)))
-    out = field.astype(np.float64)
+    # The original take/subtract pipeline returned C-contiguous arrays.
+    # Retain that layout even for strided or Fortran-ordered inputs.
+    out = field.astype(np.float64, order="C")
     for axis in (0, 1):
         n = out.shape[axis]
         r = min(radius, (n - 1) // 2)
+        indices = np.arange(-r - 1, n + r) % n
+        hi = [slice(None)] * out.ndim
+        lo = hi.copy()
+        hi[axis] = slice(2 * r + 1, 2 * r + 1 + n)
+        lo[axis] = slice(0, n)
         for _ in range(3):
-            pad = np.take(out, np.arange(-r - 1, n + r) % n, axis=axis)
+            pad = np.take(out, indices, axis=axis)
             c = np.cumsum(pad, axis=axis)
-            hi = np.take(c, np.arange(2 * r + 1, 2 * r + 1 + n), axis=axis)
-            lo = np.take(c, np.arange(0, n), axis=axis)
-            out = (hi - lo) / (2 * r + 1)
+            del pad
+            # The prefix sums are independent of out. Subtract their views
+            # into the existing buffer, preserving the original operation order.
+            np.subtract(c[tuple(hi)], c[tuple(lo)], out=out)
+            out /= 2 * r + 1
+            del c
     return out.astype(np.float32)

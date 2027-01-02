@@ -1,4 +1,4 @@
-import { BackSide, DepthTexture, DoubleSide, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RenderTarget, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene } from 'three';
+import { BackSide, DepthTexture, DoubleSide, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RenderTarget, RGFormat, UnsignedByteType, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene, type Texture } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { LAMPS, lightGrain, shadowsAt, SHARE, sunReaches } from './light-shade';
 import { FINE, without } from './light-cull';
@@ -8,7 +8,7 @@ import { Step } from './light-screen';
 import { AIR } from './light-smoke';
 import { Picture } from '../../../../arctic-engine/picture/picture.ts';
 import { skyHash2D } from '../../../../arctic-engine/tsl/value-noise.ts';
-import { abs, acesFilmicToneMapping, acos, atan, clamp, cos, cross, dot, exp, float, floor, fract, If, int, ivec2, length, log, Loop, max, min, mix, normalize, normalView, pow, screenCoordinate, select, sign, sin, smoothstep, sqrt, sRGBTransferOETF, uniform, vec2, vec3, vec4, type N } from './tsl';
+import { abs, acesFilmicToneMapping, acos, atan, clamp, cos, cross, dot, exp, float, floor, fract, If, int, ivec2, length, log, Loop, max, min, mix, normalize, normalView, pow, screenCoordinate, select, sign, sin, smoothstep, sqrt, sRGBTransferOETF, uniform, vec2, vec3, vec4, property, type N } from './tsl';
 
 /** One broken point (not a number, or endless) would otherwise spread over the picture through every blur. */
 const sane = (c: N): N => { const one = (v: N) => select(v.greaterThanEqual(0).and(v.lessThan(6e4)), min(v, 60), 0); return vec3(one(c.r), one(c.g), one(c.b)); };
@@ -19,8 +19,8 @@ export interface Haze { dust: number; sun: Vector3; /** How far the eye opens in
 
 /** Light that the cold air catches along a look `d`, up to what stands after `wall` metres: the sun where its shadow leaves a way through, and the glow around lamps. */
 const inAir = (eyeAt: N, d: N, wall: N, jump: N, { sunTone, dust, clock }: Record<'sunTone' | 'dust' | 'clock', N>): N => {
-  const l = min(wall, 46).toVar(), sum = float(0).toVar(), COUNT = 40;
-  If(dust.greaterThan(0), () => { Loop(COUNT, ({ i }: N) => {
+  const l = min(wall, 46).toVar(), sum = float(0).toVar(), COUNT = 28;
+  If(dust.greaterThan(0).and(SHARE.sunIn.greaterThan(0.5)), () => { Loop(COUNT, ({ i }: N) => {
     const t = float(i).add(jump).div(COUNT).toVar(), w = t.mul(2 / COUNT), p = eyeAt.add(d.mul(t.mul(t)).mul(l)).toVar();
     const drift = sin(p.x.mul(0.9).add(clock.mul(0.21)).add(sin(p.z.mul(0.7).sub(clock.mul(0.13))).mul(1.6))).mul(sin(p.y.mul(0.8).sub(clock.mul(0.17)).add(p.z.mul(0.5)))).mul(0.25).add(0.75); sum.addAssign(sunReaches(p, 0.0002).mul(w).mul(drift));
   }); });
@@ -43,11 +43,19 @@ const onFilm = (light: N, uv: N, clock: N): { shown: N; l: N } => {
   return { shown: c.add(g.mul(mix(0.017, 0.007, l))), l };
 };
 
+/** The point of the picture that stands for four of them at half its size: now the first, now the last, so that what is a point wide is not missed. */
+const standsAt = (h: N, size: N): N => clamp(h.mul(2).add(ivec2(h.x.add(h.y).bitAnd(int(1)))), ivec2(0), ivec2(size).sub(1));
+
 /** Draws one picture: how open everything is, the scene, light in the air, glow, the eye getting used to the dark, and the film. */
 export class Pipeline {
   private readonly half = { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter } as const;
   private readonly solid = new RenderTarget(4, 4, { depthTexture: new DepthTexture(4, 4, UnsignedIntType), minFilter: NearestFilter, magFilter: NearestFilter });
-  private readonly ao = [0, 1].map(() => new RenderTarget(4, 4, { ...this.half, minFilter: NearestFilter, magFilter: NearestFilter }));
+  /** How open everything is, and the shadows, at half the width and height. G of the first: how far away the point is that stands for its four. */
+  private readonly ao = [0, 1].map(() => new RenderTarget(4, 4, { ...this.half, format: RGFormat, minFilter: NearestFilter, magFilter: NearestFilter }));
+  private readonly shade = new RenderTarget(4, 4, { depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
+  /** Both for every point of the picture. */
+  private readonly whole = (() => { const t = new RenderTarget(4, 4, { ...this.half, count: 2, minFilter: NearestFilter, magFilter: NearestFilter }); t.textures[0]!.format = RGFormat; t.textures[1]!.type = UnsignedByteType; return t; })();
+  private readonly few = uniform(new Vector2(1, 1));
   private readonly picture: RenderTarget;
   private readonly eye = [0, 1].map(() => new RenderTarget(1, 1, { ...this.half, minFilter: NearestFilter, magFilter: NearestFilter }));
   private readonly film = new RenderTarget(4, 4, { depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
@@ -55,8 +63,8 @@ export class Pipeline {
   private seen = 0; private turn = 0; private used = false; private count = 0;
   haze: Haze = { dust: 0.004, sun: new Vector3(), most: 1.62 };
 
-  private readonly openness = new Step({ depth: this.solid.depthTexture, normals: this.solid.texture, size: SHARE.size, lens: new Vector2(), near: 0.1, far: 900 }, ({ depth, normals, size, lens, near, far }, uv) => {
-    const px = (p: N) => ivec2(clamp(p, 0, 0.99999).mul(size)), away = (p: N) => near.mul(far).div(far.sub(depth.load(px(p)).mul(far.sub(near))));
+  private readonly openness = new Step({ depth: this.solid.depthTexture, normals: this.solid.texture, size: SHARE.size, few: this.few, lens: new Vector2(), near: 0.1, far: 900 }, ({ depth, normals, size, few, lens, near, far }, place) => {
+    const uv = vec2(standsAt(ivec2(place.mul(few)), size)).add(0.5).div(size).toVar(), px = (p: N) => ivec2(clamp(p, 0, 0.99999).mul(size)), away = (p: N) => near.mul(far).div(far.sub(depth.load(px(p)).mul(far.sub(near))));
     const at = (p: N) => { const z = away(p).toVar(); return vec3(p.mul(2).sub(1).mul(vec2(1, -1)).mul(lens).mul(z), z.negate()); };
     const z = away(uv).toVar(), out = vec4(1, min(z, 900), 0, 1).toVar(), R = 1.5;
     If(z.lessThanEqual(300), () => {
@@ -77,17 +85,32 @@ export class Pipeline {
     });
     return out;
   });
-  private readonly shade = new RenderTarget(4, 4, { depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
   /** The shadows on everything solid, once for the whole picture. Worked out by each material they made its program so large that a graphics card could not run it at full speed. */
-  private readonly shadows = new Step({ depth: this.solid.depthTexture, normals: this.solid.texture, size: SHARE.size, lens: new Vector2(), near: 0.1, far: 900, world: new Matrix4() }, ({ depth, normals, size, lens, near, far, world }, uv) => {
-    const px = ivec2(clamp(uv, 0, 0.99999).mul(size)).toVar(), d = depth.load(px).toVar(), z = near.mul(far).div(far.sub(d.mul(far.sub(near)))).toVar(), all = vec4(1).toVar();
+  private readonly shadows = new Step({ depth: this.solid.depthTexture, normals: this.solid.texture, size: SHARE.size, few: this.few, lens: new Vector2(), near: 0.1, far: 900, world: new Matrix4() }, ({ depth, normals, size, few, lens, near, far, world }, place) => {
+    const px = standsAt(ivec2(place.mul(few)), size).toVar(), uv = vec2(px).add(0.5).div(size), d = depth.load(px).toVar(), z = near.mul(far).div(far.sub(d.mul(far.sub(near)))).toVar(), all = vec4(1).toVar();
     If(d.lessThan(1), () => { const at = world.mul(vec4(uv.mul(2).sub(1).mul(vec2(1, -1)).mul(lens).mul(z), z.negate(), 1)).xyz.toVar(), out = normalize(world.mul(vec4(normals.load(px).xyz.mul(2).sub(1), 0)).xyz).toVar(); all.assign(vec4(shadowsAt(at, out), 1)); });
     return all;
   });
+  /** Brings both up to the whole picture: from the four points around each, as far as they lie in the same plane and face the same way. */
+  private readonly raise = new Step({ depth: this.solid.depthTexture, normals: this.solid.texture, ao: this.ao[0]!.texture, shade: this.shade.texture, size: SHARE.size, few: this.few, lens: new Vector2(), near: 0.1, far: 900 }, ({ depth, normals, ao, shade, size, few, lens, near, far }, uv) => {
+    const px = ivec2(clamp(uv, 0, 0.99999).mul(size)).toVar(), d = depth.load(px).toVar(), open = vec4(1, 900, 0, 1).toVar(), lit = property('vec4', 'stepPicture1'); lit.assign(vec4(1));
+    If(d.lessThan(1), () => {
+      const z = near.mul(far).div(far.sub(d.mul(far.sub(near)))).toVar(), way = (p: N) => vec3(vec2(p).add(0.5).div(size).mul(2).sub(1).mul(vec2(1, -1)).mul(lens), -1), P = way(px).mul(z).toVar(), n = normals.load(px).xyz.mul(2).sub(1).toVar();
+      const from = ivec2(floor(vec2(px).add(0.5).mul(0.5).sub(0.5))).toVar(), slack = z.mul(0.004).add(0.02).toVar(), wide = z.mul(lens.y).mul(2).div(size.y).toVar(), last = ivec2(few).sub(1).toVar(), all = float(0).toVar(), a = float(0).toVar(); lit.assign(vec4(0)); // Summed up in the property itself: three.js leaves out a variable that only ends up there.
+      Loop(4, ({ i }: N) => {
+        const h = clamp(from.add(ivec2(i.bitAnd(int(1)), i.shiftRight(int(1)))), ivec2(0), last).toVar(), at = standsAt(h, size).toVar(), s = ao.load(h).rg.toVar(), to = way(at).mul(s.g).sub(P).toVar();
+        // How near it lies in the world, in points of the picture: on ice seen from low down the next row is metres away. Where none of the four fits, the nearest ones count, a little.
+        const fits = max(0, abs(dot(n, to)).div(slack).oneMinus()).mul(clamp(dot(n, normals.load(at).xyz.mul(2).sub(1)).sub(0.6).mul(2.5), 0, 1)).add(0.002), w = fits.div(dot(to, to).div(wide.mul(wide)).add(0.5)).toVar();
+        all.addAssign(w); a.addAssign(s.r.mul(w)); lit.addAssign(vec4(shade.load(h).rgb, 1).mul(w));
+      });
+      open.assign(vec4(a.div(all), min(z, 900), 0, 1)); lit.divAssign(all);
+    });
+    return open;
+  }, ['stepPicture1']);
   /** Smooths without crossing the edges of things. */
   private readonly smooth = [0, 1].map((n) => new Step({ from: this.ao[n]!.texture, way: new Vector2() }, ({ from, way }, uv) => {
     const c = from.sample(uv).level(0).toVar(), all = float(1).toVar(), sum = c.r.toVar();
-    for (let n = -4; n <= 4; n++) { if (!n) continue; const s = from.sample(uv.add(way.mul(n))).level(0).rg.toVar(), w = max(0, abs(s.g.sub(c.g)).div(c.g.mul(0.02).add(0.03)).oneMinus()).mul(Math.exp(-n * n * 0.09)).toVar(); sum.addAssign(s.r.mul(w)); all.addAssign(w); }
+    for (let n = -3; n <= 3; n++) { if (!n) continue; const s = from.sample(uv.add(way.mul(n))).level(0).rg.toVar(), w = max(0, abs(s.g.sub(c.g)).div(c.g.mul(0.02).add(0.03)).oneMinus()).mul(Math.exp(-n * n * 0.2)).toVar(); sum.addAssign(s.r.mul(w)); all.addAssign(w); }
     return vec4(sum.div(all), c.g, 0, 1);
   }));
   /** The eye: how bright the picture is, mostly in its middle, and slowly used to it. */
@@ -128,7 +151,8 @@ export class Pipeline {
     this.shared = new Picture(this.renderer, { light: 'linear', shine: air as never, eye: { usual: 0.72, most: tones.most, quick: 1.1 }, look: { dazzles: 0, washes: 0.05 }, film: ((c: N, at: N) => onFilm(c.mul(tones.base), at, tones.clock).shown) as never, edges: true });
   }
   resize(w: number, h: number) {
-    SHARE.size.value.set(w, h); for (const t of [this.solid, this.picture, this.film, this.shade, ...this.ao]) t.setSize(w, h);
+    SHARE.size.value.set(w, h); for (const t of [this.solid, this.picture, this.film, this.whole]) t.setSize(w, h);
+    const a = Math.ceil(w / 2), b = Math.ceil(h / 2); this.few.value.set(a, b); for (const t of [this.shade, ...this.ao]) t.setSize(a, b);
   }
   /** Marks everything solid, which is what hollows and soft edges are worked out from. */
   private mark() {
@@ -139,15 +163,16 @@ export class Pipeline {
     const { scene } = this; scene.matrixWorldAutoUpdate = false; try { this.passes(seconds, time); } finally { scene.matrixWorldAutoUpdate = true; }
   }
   private passes(seconds: number, time: number) {
-    const { renderer, scene, camera, low } = this, { size } = SHARE, tall = Math.tan((camera.fov * Math.PI) / 360), lens = new Vector2(tall * camera.aspect, tall), count = renderer.info.calls;
+    const { renderer, scene, camera, low } = this, tall = Math.tan((camera.fov * Math.PI) / 360), lens = new Vector2(tall * camera.aspect, tall), count = renderer.info.calls;
     if (!low) {
       if (this.seen++ % 60 === 0) this.mark();
       const { background } = scene, mask = camera.layers.mask; scene.background = null; scene.overrideMaterial = this.flat; camera.layers.set(SOLID);
       renderer.setRenderTarget(this.solid); without(renderer, 0.004, () => renderer.render(scene, camera), undefined, undefined, 0.002);
       scene.background = background; scene.overrideMaterial = null; camera.layers.mask = mask;
       this.openness.draw(renderer, this.ao[0]!, { lens, near: camera.near, far: camera.far });
-      this.smooth[0]!.draw(renderer, this.ao[1]!, { way: new Vector2(1 / size.value.x, 0) }); this.smooth[1]!.draw(renderer, this.ao[0]!, { way: new Vector2(0, 1 / size.value.y) }); SHARE.ao.value = this.ao[0]!.texture;
-      this.shadows.draw(renderer, this.shade, { lens, near: camera.near, far: camera.far, world: camera.matrixWorld }); SHARE.shade.value = this.shade.texture;
+      this.smooth[0]!.draw(renderer, this.ao[1]!, { way: new Vector2(1 / this.few.value.x, 0) }); this.smooth[1]!.draw(renderer, this.ao[0]!, { way: new Vector2(0, 1 / this.few.value.y) });
+      this.shadows.draw(renderer, this.shade, { lens, near: camera.near, far: camera.far, world: camera.matrixWorld });
+      this.raise.draw(renderer, this.whole, { lens, near: camera.near, far: camera.far }); [SHARE.ao.value, SHARE.shade.value] = this.whole.textures as [Texture, Texture];
     }
     const things = () => {
       const all = () => without(renderer, 0.0012, () => renderer.render(scene, camera)); if (low) all(); else inFront(renderer, scene, camera, FINE, all);
@@ -165,7 +190,7 @@ export class Pipeline {
   }
   dispose() {
     this.shared?.dispose(); this.shared = null;
-    for (const t of [this.solid, this.picture, this.film, this.shade, ...this.ao, ...this.eye]) t.dispose(); for (const s of [this.openness, this.shadows, ...this.smooth, this.meter, this.develop, this.edges]) s.dispose();
+    for (const t of [this.solid, this.picture, this.film, this.shade, this.whole, ...this.ao, ...this.eye]) t.dispose(); for (const s of [this.openness, this.shadows, this.raise, ...this.smooth, this.meter, this.develop, this.edges]) s.dispose();
     this.flat.dispose(); SHARE.ao.value = SHARE.ao.none; SHARE.shade.value = SHARE.shade.none;
   }
 }

@@ -1,0 +1,54 @@
+# The open boat that lies before every settlement: glass fibre or aluminium, thwarts, an outboard motor and whatever the day asks for.
+schemaVersion: 1
+id: settlement-skiff
+title: Open boat with an outboard motor, 5.6 m
+generator: ship
+part: {asset: AF-SHIP-002}
+parameters:
+  lines:
+    length: 5.6
+    beam: 2
+    stem: [[-0.3, 1.15], [0, 0.6], [0.5, 0.18], [0.98, 0]]
+    stern: [[-0.3, 5.42], [0, 5.48], [0.66, 5.6]]
+    keel: [[0, -0.2], [2, -0.3], [5.6, -0.24]]
+    deck: [[0, 0.4], [1.2, 0.2], [2.4, 0.13], [5.6, 0.13]]
+    sheer: [[0, 0.96], [1.4, 0.78], [3, 0.66], [5.6, 0.64]]
+    bow: [0.68, 2, 1.45]
+    entry: [0.6, 1.8, 1.25]
+    sternDeck: [0.62, 0.82, 2]
+    sternWater: [0.62, 0.84, 2]
+    waterline: 0.9
+    flare: 0.9
+    bilge: [2.2, 2.2]
+    thickness: 0.045
+  bootTop: [0.03, 0.06]
+  columns: 76
+  rows: [5, 9, 3]
+  transomWear: 0.2
+materials:
+  hull: gelcoat-white
+  trim: gelcoat-white
+  boottop: gelcoat-white
+  antifouling: gelcoat-blue
+  deck: gelcoat-grey
+  house: gelcoat-white
+  gear: mahogany
+  fender: {surface: moulded, tint: [0.13, 0.14, 0.15], wear: 0.4}
+components:
+  - {id: sides, type: bulwark, cap: fender, capSize: [0.06, 0.05], depth: 0.1}
+  - {id: floor, type: deck, camber: 0, across: 0.35}
+  - {id: rubbing-strake, type: strake, radius: 0.03, offset: -0.03}
+  - {id: band, type: stripe, position: [0, -0.2, 0], height: 0.11, paint: gelcoat-red}
+  - {id: bow-thwart, type: block, host: deck, position: [0, 0.22, 1.5], size: [1.25, 0.05, 0.42]}
+  - {id: thwart, type: block, host: deck, position: [0, 0.3, 2.9], size: [1.78, 0.045, 0.3]}
+  - {id: stern-seat, type: block, host: deck, position: [0, 0.27, 4.7], size: [1.62, 0.045, 0.4]}
+  - {id: seat-legs, type: block, host: deck, position: [0, 0, 2.9], size: [0.06, 0.3, 0.2], detail: 1}
+  - {id: motor, type: outboard, position: [0, 0.66, 5.58], size: 1}
+  - {id: fuel, type: block, host: deck, position: [0.45, 0, 4.15], size: [0.36, 0.24, 0.26], paint: gelcoat-red, detail: 1}
+  - {id: boxes, type: fish-boxes, host: deck, position: [-0.35, 0, 3.6], rotation: {yaw: 86}, count: 2}
+  - {id: net, type: netting, host: deck, position: [0.3, 0.02, 2.2], size: [0.9, 0.34, 0.7], floats: true}
+  - {id: rope, type: coil, host: deck, position: [0, 0.28, 1.5], radius: 0.16}
+  - {id: fenders, type: side-fenders, side: port, at: [2.1, 4.2]}
+  - {id: bow-snow, type: snow-patch, host: deck, position: [0, 0, 0.85], size: [0.7, 0.14, 0.8]}
+  - {id: floor-snow, type: snow-patch, host: deck, position: [-0.1, 0, 2.4], size: [1.2, 0.07, 1.4]}
+provenance: {source: original-design}

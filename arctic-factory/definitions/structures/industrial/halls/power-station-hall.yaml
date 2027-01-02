@@ -3,8 +3,8 @@ schemaVersion: 1
 id: power-station-hall
 title: Engine hall of a power station
 extends: industrial-hall
-parameters: {length: 32, width: 16, eaves: 9.5, roof: {type: gable, pitch: 10}}
-materials: {cladding: sheet-sand, gable: sheet-sand, roof: sheet-slate, doors: sheet-slate}
+parameters: {length: 32, width: 16, eaves: 9.5, roof: {form: gable, pitch: 10}}
+materials: {facade: sheet-sand, gable: sheet-sand, roof: sheet-slate, door: sheet-slate}
 components:
   - {id: gate, type: roller-door, host: front, position: [-11, 0, 0], width: 5, height: 5.6}
   - {id: entrance, type: service-door, host: front, position: [-5.5, 0, 0]}

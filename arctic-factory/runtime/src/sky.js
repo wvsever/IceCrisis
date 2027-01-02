@@ -5,6 +5,7 @@ import { HAZE_SUNWARD, HORIZON_DECAY, exposureFromEv100, skyIlluminance, sunDire
 
 import { reflectedGroundRadiance } from './ground-light.js';
 import { cloudCoverageEdges } from './cloud-coverage.js';
+import { airBetween } from '../../../arctic-engine/tsl/haze.ts';
 
 export function createAtmosphere(noiseTexture) {
   const u = {
@@ -47,11 +48,9 @@ export function createAtmosphere(noiseTexture) {
 
   // Single scattering along the view ray through an exponential atmosphere, extinction slightly stronger in blue.
   const haze = Fn(() => {
-    const ray = positionWorld.sub(cameraPosition).toVar(), distance = ray.length().toVar(), dir = ray.div(distance).toVar();
-    const y0 = max(cameraPosition.y.abs(), 0), dy = positionWorld.y.max(0).sub(y0);
-    const slope = dy.div(u.scaleHeight).toVar();
-    const safe = slope.abs().max(1e-4).mul(slope.lessThan(0).select(-1, 1));
-    const column = exp(y0.div(u.scaleHeight).negate()).mul(float(1).sub(exp(safe.negate())).div(safe));
+    const ray = positionWorld.sub(cameraPosition).toVar(), distance = ray.length().toVar(), dir = ray.div(distance.max(1e-6)).toVar();
+    // Shared engine integral: actual segment, symmetric across sea level, stable near horizontal.
+    const column = airBetween(cameraPosition.y, positionWorld.y, u.scaleHeight);
     const tau = u.extinction.mul(distance).mul(column);
     const transmission = exp(vec3(0.82, 0.98, 1.22).mul(tau).negate());
     const lifted = normalize(vec3(dir.x, dir.y.abs().mul(0.5).add(0.02), dir.z));

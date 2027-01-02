@@ -1,0 +1,6 @@
+schemaVersion: 1
+kind: palette
+id: tank-colours
+title: Paint of tanks and silos
+choices: [tank-white, tank-cream, tank-silver, tank-green, tank-ochre, steel-offwhite]
+weights: [3, 2, 2, 1, 1, 2]

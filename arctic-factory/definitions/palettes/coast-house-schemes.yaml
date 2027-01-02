@@ -1,0 +1,27 @@
+# Wall, gable, trim, casings, shutters and door that go together. A gable in the colour of the facade is no field of its own.
+schemaVersion: 1
+kind: palette
+id: coast-house-schemes
+title: Colours of houses on the Norwegian coast
+choices:
+  - {facade: house-white, gable: house-white, trim: chalk, windows: chalk, shutters: bottle-green, door: green-door}
+  - {facade: chalk, gable: pearl-grey, trim: dusk-blue, windows: dusk-blue, shutters: dusk-blue, door: blue-door}
+  - {facade: falu-red, gable: falu-red, trim: house-white, windows: house-white, shutters: bottle-green, door: green-door}
+  - {facade: madder-red, gable: chalk, trim: chalk, windows: chalk, shutters: chalk, door: pine-door}
+  - {facade: ochre, gable: ochre, trim: cream, windows: cream, shutters: bottle-green, door: green-door}
+  - {facade: mustard, gable: butter, trim: chalk, windows: chalk, shutters: umber, door: pine-door}
+  - {facade: butter, gable: cream, trim: chalk, windows: chalk, shutters: moss-green, door: green-door}
+  - {facade: lemon, gable: house-white, trim: chalk, windows: chalk, shutters: dusk-blue, door: blue-door}
+  - {facade: pale-blue, gable: chalk, trim: chalk, windows: chalk, shutters: cobalt, door: blue-door}
+  - {facade: dusk-blue, gable: pale-blue, trim: chalk, windows: chalk, shutters: chalk, door: red-door}
+  - {facade: cobalt, gable: sky-blue, trim: chalk, windows: chalk, shutters: chalk, door: pine-door}
+  - {facade: sage, gable: cream, trim: cream, windows: cream, shutters: bottle-green, door: green-door}
+  - {facade: mint, gable: chalk, trim: chalk, windows: chalk, shutters: moss-green, door: red-door}
+  - {facade: bottle-green, gable: sage, trim: cream, windows: cream, shutters: cream, door: red-door}
+  - {facade: olive, gable: sand, trim: cream, windows: cream, shutters: umber, door: pine-door}
+  - {facade: terracotta, gable: apricot, trim: cream, windows: cream, shutters: bottle-green, door: green-door}
+  - {facade: rose-red, gable: chalk, trim: chalk, windows: chalk, shutters: chalk, door: grey-door}
+  - {facade: slate-grey, gable: pearl-grey, trim: chalk, windows: chalk, shutters: chalk, door: red-door}
+  - {facade: lilac-grey, gable: pearl-grey, trim: chalk, windows: chalk, shutters: plum, door: pine-door}
+  - {facade: umber, gable: sand, trim: cream, windows: cream, shutters: cream, door: green-door}
+weights: [4, 2, 4, 2, 3, 2, 2, 1, 2, 2, 1, 2, 1, 1, 1, 1, 1, 2, 1, 1]

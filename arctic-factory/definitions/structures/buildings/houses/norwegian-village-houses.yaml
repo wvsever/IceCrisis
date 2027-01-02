@@ -12,12 +12,20 @@ variants:
     parameters.foundation: {min: 0.5, max: 0.95, step: 0.05}
     parameters.roof.pitch: {min: 32, max: 44, step: 1}
     parameters.wear: {min: 0.12, max: 0.35, step: 0.01}
-    materials.facade: {choices: [house-white, chalk, ochre, falu-red, pale-blue, cream, sage, stone-grey]}
-    materials.door: {choices: [green-door, blue-door, red-door, pine-door]}
     components.chimney.along: {min: -2.4, max: 2.4, step: 0.2}
     components.front-windows.spacing: {min: 2, max: 2.8, step: 0.1}
     components.portico.width: {min: 2.7, max: 3.5, step: 0.1}
     components.back-door.at: {min: -0.7, max: 0.2, step: 0.05}
-    parameters.roof.cover: {choices: [slate, felt], weights: [2, 1]}
     components.antlers.present: {choices: [true, false], weights: [1, 2]}
     components.heat-pump.present: {choices: [true, false]}
+    materials: {palette: coast-house-schemes}
+    look.hue: {min: -6, max: 6, step: 1}
+    look: {palette: weathered-looks}
+    parameters.cladding: {choices: [horizontal, vertical], weights: [3, 1]}
+    parameters.gableCladding: {choices: [horizontal, vertical]}
+    parameters.casing: {choices: [plain, crowned, slim], weights: [3, 2, 1]}
+    parameters.gableOrnament: {choices: [none, finial, truss], weights: [4, 1, 1]}
+    parameters.roof.form: {choices: [gable, hip], weights: [4, 1]}
+    materials.roof: {choices: [roof-slate, tile-red, tile-black, tile-brown]}
+    parameters.roof.cover: {choices: [slate, tiles]}
+    components.front-windows.shutters: {choices: [false, true], weights: [3, 1]}
