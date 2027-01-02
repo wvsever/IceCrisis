@@ -1,0 +1,29 @@
+schemaVersion: 1
+id: radio-mast
+title: Guyed radio mast with cabin
+generator: guyed-mast
+part: {asset: AF-PROP-001}
+parameters:
+  height: 30
+  face: 0.4
+  bands: 7
+  anchor: 9.9
+  guys:
+    - {height: 9.6, reach: 9.5}
+    - {height: 19.2, reach: 9.8}
+    - {height: 27.9, reach: 10.1}
+  dishes:
+    - {height: 22.4, yaw: 150, radius: 0.75}
+    - {height: 17.6, yaw: 255, radius: 0.6}
+    - {height: 14.2, yaw: 40, radius: 0.45}
+  panels: [{height: 26.1, yaw: 30}, {height: 26.1, yaw: 150}, {height: 26.1, yaw: 270}]
+  whips:
+    - {height: 30, length: 2.6}
+    - {height: 28.6, out: 0.85, length: 3.2}
+    - {height: 24.2, out: -0.85, length: 2.4}
+  lights: [30.02, 15]
+components:
+  - {id: cabin, type: equipment-cabin, position: [2.35, 0, 0.9]}
+  - {id: cables, type: cable-bridge, position: [0.4, 0, 0]}
+  - {id: fence, type: mesh-fence, corners: [[-2.2, -2.6], [4.4, -2.6], [4.4, 3.4], [-2.2, 3.4]], sign: 2}
+provenance: {source: original-design, notes: [Migrated from Python without a change of shape.]}

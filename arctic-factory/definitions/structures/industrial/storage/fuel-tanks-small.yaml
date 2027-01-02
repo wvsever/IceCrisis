@@ -1,0 +1,13 @@
+schemaVersion: 1
+id: fuel-tanks-small
+title: Two horizontal fuel tanks
+generator: lying-tanks
+part: {asset: AF-PROP-001}
+parameters:
+  radius: 1.05
+  length: 2.75
+  spacing: 3.1
+  tanks:
+    - {finish: tank-cream, label: "01"}
+    - {finish: tank-green, label: "02"}
+provenance: {source: original-design, notes: [Migrated from Python without a change of shape.]}

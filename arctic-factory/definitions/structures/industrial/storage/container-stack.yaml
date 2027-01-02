@@ -1,0 +1,14 @@
+schemaVersion: 1
+id: container-stack
+title: Stack of four shipping containers
+generator: shipping-containers
+part: {asset: AF-PROP-001}
+components:                                 # two layers of two, set down by hand and not quite square
+  - {id: a, type: shipping-container, position: [-1.32, 0, 0.05], rotation: {yaw: 0.5}, finish: container-green, worn: true}
+  - {id: b, type: shipping-container, position: [1.3, 0, -0.1], rotation: {yaw: -0.4}, finish: container-red, worn: true}
+  - {id: c, type: shipping-container, position: [-1.25, 2.6, -0.14], rotation: {yaw: -0.9}, finish: container-orange, worn: true, icicles: true}
+  - {id: d, type: shipping-container, position: [1.36, 2.6, 0.16], rotation: {yaw: 181.1}, finish: container-blue, worn: true, icicles: true}
+  - {id: lashing-left, type: lashing, position: [-1.28, 0, -3.2]}
+  - {id: lashing-right, type: lashing, position: [1.32, 0, -3.2]}
+  - {id: stackbank, type: snow-bank, points: [[2.75, 0, -2.6], [2.72, 0, 0.3], [2.8, 0, 2.6], [2.2, 0, 3.4], [0.2, 0, 3.35]], width: 0.8, height: 0.36}
+provenance: {source: original-design, measured: [Outside sizes of the containers follow ISO 668.], notes: [Migrated from Python without a change of shape.]}
