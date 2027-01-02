@@ -176,6 +176,46 @@ class OfficeTest(unittest.TestCase):
         self.assertGreater(float(hq.drive.snow_distance(0, -15)), 0)
         self.assertGreater(float(hq.drive.outside(hq.half - hq.door.recess, hq.drive.z)), 0)
 
+    def test_continuous_railing_preserves_corners_and_ends_at_all_lods(self):
+        from af_producer.structures.components.access import continuous_railing
+        from af_producer.structures.design import Finish
+        finish = Finish("brushed-stainless", (.96, .96, .96), .15)
+        hq = landmark.headquarters()
+        points = np.array([(hq.half, hq.terrace + .14, hq.near - .1),
+                           (hq.half, hq.terrace + .14, -hq.back),
+                           (-hq.half, hq.terrace + .14, -hq.back)])
+        counts = []
+        for detail in (0, 1, 2):
+            with self.subTest(detail=detail):
+                k = Kit(11, detail, "terrace-rail")
+                continuous_railing(k, points, hq.rail, 1.75, finish, 6, .02)
+                self.assertTrue(k.chunks)
+                counts.append(sum(len(c[6]) for c in k.chunks))
+                for q in points:
+                    posts = [c for c in k.chunks
+                             if np.ptp(c[0][:, 0]) < .06
+                             and np.ptp(c[0][:, 2]) < .06
+                             and np.ptp(c[0][:, 1]) >= hq.rail - .001
+                             and abs(c[0][:, 0].mean() - q[0]) < .03
+                             and abs(c[0][:, 2].mean() - q[2]) < .03]
+                    self.assertTrue(posts, q)
+                vertices = np.concatenate([c[0] for c in k.chunks])
+                self.assertAlmostEqual(float(vertices[:, 0].max()), hq.half, delta=.06)
+                self.assertAlmostEqual(float(vertices[:, 0].min()), -hq.half, delta=.06)
+                self.assertAlmostEqual(float(vertices[:, 1].max()),
+                                       hq.terrace + .14 + hq.rail, delta=.06)
+                # Existing geometry and triangle counts must not change at
+                # close and medium detail.
+                if detail < 2:
+                    original = Kit(11, detail, "terrace-rail")
+                    original.rail(points, hq.rail, 1.75, *finish, 6, .02)
+                    self.assertEqual(len(k.chunks), len(original.chunks))
+                    for a, b in zip(k.chunks, original.chunks):
+                        np.testing.assert_array_equal(a[0], b[0])
+                        np.testing.assert_array_equal(a[6], b[6])
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
     def test_steel_stair_treads_and_terminal_rails_survive_all_lods(self):
         from af_producer.structures.components.access import continuous_steel_stairs
         from af_producer.structures.design import Finish
