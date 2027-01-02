@@ -99,10 +99,11 @@ describe('room', () => {
       for (const l of lines) l.all.splice(0, l.all.length - 5);
     }
     expect(room.phase).toBe('results');
-    const { results } = lines[3]!.last('room'), times = results.map((r) => r.time!);
+    const { results } = lines[3]!.last('room'), times = results.map((r) => r.time ?? Infinity);
     expect(results).toHaveLength(8);
-    expect(times).toEqual([...times].sort((a, b) => a - b));
-    expect(times[0]).toBeGreaterThan(LAPS * 20);
+    // Who did not reach the finish in time has no time, and comes last.
+    expect(times).toEqual([...times].sort((a, b) => (a === b ? 0 : a - b)));
+    expect(times[0]).toBeGreaterThan(LAPS * 20); expect(times[0]).toBeLessThan(Infinity);
     room.told(ids[0]!, { t: 'start' });
     expect(room.phase).toBe('active'); expect(room.race!.tick).toBeLessThan(0);
   });
