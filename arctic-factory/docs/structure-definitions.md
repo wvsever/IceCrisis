@@ -38,8 +38,9 @@ variations:                          # named: station-living-quarters-low
 | `abstract: true` | Only a base; no part is made |
 | `exact: true` | An exact reconstruction. Neither it nor what extends it may have `variants` |
 | `part` | `asset`, `name`, and if it differs from the generator: `kind` (land, water), `snow`, `rests`, `dry`. The name is never inherited, because it seeds `Kit.rand` |
-| `style` | ID of a `kind: style` file: a look for one generator, with `parameters`, `materials` and `changes` |
+| `style` | ID of a `kind: style` file: a look for one generator, with `parameters`, `materials`, `shape`, `look` and `changes` |
 | `parameters`, `materials` | What the generator declares; `definitions generators NAME` prints it |
+| `shape`, `look` | Form and colour of the whole, the same for every generator; see [below](#shape-and-look) |
 | `components`, `changes` | See below |
 | `variations`, `variants` | Named and seeded ones, see below |
 | `provenance` | `source` (original-design, licensed-reference, owner-photographs), `references`, `measured`, `estimated`, `notes`. Do not invent surveyed accuracy |
@@ -72,7 +73,32 @@ Two types are always there:
 
 ## Materials
 
-A material is a surface of [`surfaces.py`](../producer/af_producer/structures/surfaces.py) with a tint and wear; shaders and textures are those of AF-MATERIAL-002. A slot takes the name of a finish, or a mapping of `finish`, `surface`, `tint` (a name of `PALETTE` or sRGB from 0 to 1) and `wear` that changes the default of the slot. Named finishes are in files with `kind: finishes`. A component setting of type `Material` also takes the name of a slot.
+A material is a surface of [`surfaces.py`](../producer/af_producer/structures/surfaces.py) with a tint and wear; shaders and textures are those of AF-MATERIAL-002. A slot takes the name of a finish, or a mapping of `finish`, `surface`, `tint` (a name of `PALETTE` or sRGB from 0 to 1), `wear`, and the shifts `hue`, `saturation` and `brightness`. A mapping changes the finish that is there already, by inheritance or as the default of the slot: `{brightness: 0.9}` is the same paint, a little darker. Named finishes are in files with `kind: finishes`. A component setting of type `Material` also takes the name of a slot.
+
+So that palettes fit many generators, a slot has the same name everywhere: `facade`, `upper`, `gable`, `trim`, `windows`, `shutters`, `roof`, `foundation`, `door`, `frame`, `accent`. A parameter for a roof is `roof: {form, pitch, cover}`, where a form is one of `flat`, `mono`, `gable`, `gambrel`, `hip`, `mansard` and `barrel`, and the boards or sheets of a wall are `cladding`. A generator offers those that it can draw.
+
+## Shape and look
+
+Every structure takes these, whatever its generator, also a family of `items.json`. They inherit and merge like `parameters`, and a style or a named variation may set them.
+
+```yaml
+shape:
+  scale: 1.1                 # 0.5 to 2
+  stretch: [1.2, 1, 0.9]     # along x, y and z, each 0.5 to 2
+  mirror: true               # left becomes right
+  lean: 6                    # degrees, 0 to 30
+  leanTowards: 90            # 0 is the front, and it turns like yaw
+look:
+  hue: 10                    # degrees around the colour circle
+  saturation: 0.8            # factors: 0 is grey
+  brightness: 1.1
+  wear: 0.2                  # added to the wear of every finish, -1 to 1
+  snow: 1.5                  # factor for the snow that settles
+```
+
+`shape` works on the finished geometry, about the origin of the structure, in the order above; boards, bricks and sheets keep their size. Prefer the parameters of the generator for real changes of size: a stretched door is a wide door. Keep to about 0.9 to 1.15 for buildings; trees, rocks and ice take more. Mirroring also mirrors lettering, and less height is also less depth in the ground. Nothing may be stretched that has to meet another piece or a road.
+
+`look` shifts the tint of every surface except glass, ice, modelled snow and solar cells. Grey stays grey, and a surface whose colour is in its texture changes little. Rock and glacial ice have a material of their own, and there only `snow` works.
 
 ## Variants and collections
 
@@ -88,9 +114,30 @@ variants:
     components.porch.present: {choices: [true, false]}
     components.lamp.position.0: {min: -2, max: 2}
     style: {choices: [fishing, farm]}
+    materials: {palette: nordic-schemes}             # several slots at once, see below
+    materials.trim.brightness: {min: 0.85, max: 1.1}
+    look: {palette: weathered-looks}
+    look.hue: {min: -8, max: 8}
+    shape.mirror: {choices: [true, false]}
 ```
 
 makes `ID-001` to `ID-040` instead of `ID`. Each number depends only on the seed, the definition, the field and the index, so another field or a higher count changes no variant that exists. Every variant passes all checks; values that do not fit together are drawn again, at most 50 times.
+
+The fields `materials`, `parameters`, `shape` and `look` take whole mappings, which merge into what is there. They are set first, so that a field for one setting, such as `look.hue`, has the last word.
+
+**Palettes.** A `kind: palette` file, in [`definitions/palettes/`](../definitions/palettes/), gives choices a name for any field of any generator:
+
+```yaml
+schemaVersion: 1
+kind: palette
+id: nordic-schemes
+choices:
+  - {facade: falu-red, trim: house-white, door: green-door, roof: black-felt}
+  - {facade: ochre, trim: house-white, door: blue-door, roof: roof-slate}
+weights: [3, 2]                                      # may be left out
+```
+
+A choice is whatever the field takes: the name of a finish, a colour, a number, a style, or a mapping. A mapping for `materials` is a scheme, whose colours always appear together. A generator takes the slots it has and ignores the others, at least one must be there, and a slot that no generator has is refused. [`varied-town.yaml`](../definitions/structures/buildings/varied-town.yaml) uses the same palettes for houses, farmhouses and offices.
 
 A `kind: collection` names a set: `members` are definitions, or definitions with `variants` of their own. A scene layout fills sites with a collection, or with a definition that has variants:
 
@@ -102,7 +149,7 @@ They become placements `row-01` and so on. No member comes back before all were 
 
 ## A generator
 
-One module in [`generators/`](../producer/af_producer/structures/generators/) for a family; it is found by itself. [`design.py`](../producer/af_producer/structures/design.py) has the decorators `generator` and `component`, and the fields `Number`, `Whole`, `Flag`, `Choice`, `Text`, `Colour`, `Material`, `List`, `Point` and `Group`. A `Number` always arrives as a float and a `Whole` as an int. `check(parameters, components, materials)` yields a sentence for whatever does not fit together. `place` draws components with the functions of their types. Every family of `items.json` is a generator as well: `boulder` is `family-boulder`.
+One module in [`generators/`](../producer/af_producer/structures/generators/) for a family; it is found by itself. [`design.py`](../producer/af_producer/structures/design.py) has the decorators `generator` and `component`, and the fields `Number`, `Whole`, `Flag`, `Choice`, `Text`, `Colour`, `Material`, `List`, `Point` and `Group`. A `Number` always arrives as a float and a `Whole` as an int. A material slot may have the name of an earlier slot as its default, `gable="facade"`: it follows that one until a definition says otherwise. `check(parameters, components, materials)` yields a sentence for whatever does not fit together. `place` draws components with the functions of their types. Every family of `items.json` is a generator as well: `boulder` is `family-boulder`.
 
 - **To migrate a part:** put `Defined("name")` in `PARTS` in its place, or `"name": {"defined": true}` in `items.json`. Name, order and chance stay, so the GLB can stay identical byte for byte. Compare pictures or hashes before and after, and keep later improvements apart.
 - **To read the numbers of a definition elsewhere:** `importlib.import_module(f"{__package__}.definitions").resolve("ID")` inside the function that needs them, and name the ID in `Part(reads=...)`. An ordinary import would tie every part of the module to the loader and make a circle.
@@ -111,7 +158,7 @@ One module in [`generators/`](../producer/af_producer/structures/generators/) fo
 
 ## What is built again
 
-A part from a definition is cached by its resolved design and the code of its generator. A comment, another order of keys or another house changes nothing; a base, style, assembly or finish changes exactly the parts it goes into, which `definitions dependents` lists. The metadata of a part names its definition, generator version, digest and the hash of every file it came from.
+A part from a definition is cached by its resolved design and the code of its generator. A comment, another order of keys or another house changes nothing; a base, style, assembly, finish or palette changes exactly the parts it goes into, which `definitions dependents` lists. The metadata of a part names its definition, generator version, digest and the hash of every file it came from.
 
 A design is resolved once and drawn for every level of detail, so openings, dimensions and hosts are the same in each. `definitions check --levels` compares weight and outline of the levels.
 

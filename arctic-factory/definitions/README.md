@@ -11,4 +11,15 @@ python -m af_producer.structures.definitions dependents ID-OR-FILE # the parts t
 python ../scenes/preview_structures.py --out DIR --part PART_NAME  # pictures
 ```
 
+To get variety, give a definition `variants` and let its fields draw from [`palettes/`](palettes/):
+
+| Palette | For the field | Holds |
+| --- | --- | --- |
+| `nordic-facades` | `materials.facade`, or another wooden wall | 19 paints, the common ones more often |
+| `nordic-schemes` | `materials` | 14 sets of wall, trim, door, roof and foundation for wooden buildings |
+| `facade-schemes` | `materials` | 11 sets for offices, stations and halls |
+| `weathered-looks` | `look` | From newly painted to long neglected |
+
+`shape` and `look` change the form and the colours of anything; [the specification](../docs/structure-definitions.md#shape-and-look) lists them. [`varied-town.yaml`](structures/buildings/varied-town.yaml) is an example of all this.
+
 Keep generated meshes, textures, screenshots and caches outside this folder.
