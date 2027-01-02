@@ -124,6 +124,7 @@ class OfficeTest(unittest.TestCase):
             for c, (x0, z0, x1, z1) in zip(surface, hq.paving.areas):
                 xyz = c[0]
                 self.assertTrue(np.all(np.isfinite(xyz)))
+                self.assertTrue(np.all(c[4] == INDEX["concrete-paving"]))
                 self.assertTrue(np.allclose(xyz[:, 1], hq.paving.top))
                 np.testing.assert_allclose(xyz[:, [0, 2]].min(axis=0), (x0, z0))
                 np.testing.assert_allclose(xyz[:, [0, 2]].max(axis=0), (x1, z1))
@@ -842,6 +843,27 @@ class AssetTest(unittest.TestCase):
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_paving_has_no_cast_wall_relief_and_preserves_dielectric_channels(self):
+        from af_producer.structures.textures import build_surface
+        from af_producer.structures.textures_recipes import Grid, concrete_paving
+
+        self.assertEqual(INDEX["concrete-paving"], 19)
+        for size in (128, 512, 1024):
+            with self.subTest(size=size):
+                albedo, height, rough, cavity, hold = concrete_paving(Grid(size, 11, 4.0))
+                self.assertTrue(np.all(np.isfinite(height)))
+                self.assertLess(float(np.ptp(height)), .006)
+                self.assertLess(float(np.ptp(albedo)), .25)
+                self.assertTrue(np.all((rough >= .65) & (rough <= .90)))
+                self.assertIsNone(hold)
+                maps = build_surface("concrete-paving", size, 11, 4.0)
+                self.assertEqual(int(maps["orm"][..., 2].max()), 0)
+                self.assertEqual(int(maps["paint"].min()), 255)
+                self.assertGreater(int(maps["normal"][..., 2].min()), 235)
+                for key, pixels in build_surface("concrete-paving", size, 11, 4.0).items():
+                    np.testing.assert_array_equal(pixels, maps[key])
+
+
     def test_solar_cells_are_dark_beneath_smooth_dielectric_glass(self):
         from af_producer.structures.textures import build_surface
         from af_producer.structures.textures_recipes import Grid, solar
