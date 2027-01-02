@@ -21,6 +21,7 @@ import { autopilot } from './sim/driver.ts';
 import { clockOf, DT, IDLE, newRun, RATE, step, timeOf, type Keys, type Run } from './sim/rally.ts';
 import { SOFT } from './sim/solid.ts';
 import { stage as stageOf, TAR } from './sim/stage.ts';
+import { gustAt, windAt } from './sim/wind.ts';
 import { Copy, Passed, rulesOf, Tape } from './sim/tape.ts';
 import { RallySound } from './sound.ts';
 import { middle, Speed } from './speed.ts';
@@ -51,6 +52,8 @@ function stop() { if (!film || !menuRun) return; run = menuRun; before = pose(ru
 
 /** How little the tyres crunch: not on ice, and hardly on asphalt. */
 const tyres = ({ x, z }: Car) => (stage.paved && stage.road.locate(x, z).far < TAR ? 0.85 : stage.ice(x, z));
+/** How hard the wind blows around the car, 0 to 1. A gust is heard a little before it is there. */
+function blowing() { const { wind } = stage, { car, s, tick } = run; return wind ? Math.max(...[0, 0.8].map((d) => windAt(wind, car.x + car.vx * d, car.z + car.vz * d, s + speedOf(car) * d, tick * DT + d))) / wind.gust : 0; }
 /** Behind the menu the car drives by itself. */
 function demo(): Run { const r = newRun(stage); r.tick = 0; return r; }
 function begin() {
@@ -167,7 +170,7 @@ function watch(at: Shown) {
 function draw(seconds: number, k: number, shown = true) {
   if (!world || failure) return; const at = between(before, pose(run.car), k), car = Object.assign({}, run.car, { hit: Math.max(jolt, knock * 1.3, bang), bang }); jolt = knock = bang = 0;
   drawGhost(at, seconds, k); if (phase === 'run' || phase === 'done' || phase === 'paused' || (phase === 'film' && near)) chase.follow(at, car, seconds); else watch(at);
-  world.car.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, run.down, seconds); focus.set(at.x, at.y, at.z); world.update(time, seconds, camera, focus, innerHeight * ratio()); world.draw(camera, shown); if (shown) frames++;
+  world.run = (run.tick - 1 + k) * DT; world.car.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, run.down, seconds); focus.set(at.x, at.y, at.z); world.update(time, seconds, camera, focus, innerHeight * ratio()); world.draw(camera, shown); if (shown) frames++;
 }
 
 // ---- How fast it is here ----
@@ -199,7 +202,7 @@ function frame(now: number) {
     if (film) { film.until ||= film.copy.ended || run.finish !== null ? time + 3 : 0; if (film.until && time > film.until) stop(); }
     if (phase === 'run') { show(); if (run.finish !== null && time > behind) { finished(); menu('done'); } }
   }
-  sound.update(run.car, film ? 0.7 : keys.gas, phase === 'run' || phase === 'film', tyres(run.car), world?.tunnel?.car.roofed); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
+  sound.update(run.car, film ? 0.7 : keys.gas, phase === 'run' || phase === 'film', tyres(run.car), world?.tunnel?.car.roofed, blowing()); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
 }
 
 async function open() {
@@ -222,6 +225,8 @@ if (debug) Object.assign(window, { rally: {
   /** Goes on by `ticks` with the car driving itself, and brings the snow up to date every `every`th step, with a picture at the end. */ drive(ticks: number, { brave = 0.62, every = 4, given = null as Partial<Keys> | null } = {}) { for (let n = 0; n < ticks; n++) { keys = given ? { ...IDLE, ...given } : autopilot(stage, run, brave); time += DT; once(keys); if (n % every === every - 1 || n === ticks - 1) { draw(DT * every, 1, n === ticks - 1); if (phase === 'run') show(); } } return { s: run.s, speed: aheadOf(run.car), finish: run.finish }; },
   /** Puts the car on the road at `s`, at a speed in metres a second, in a run that has begun. */ put(s: number, speed = 0) { put(s, speed); run.tick = Math.max(1, run.tick); calls.reset(); chase.jump(); big(''); told = 0; }, measure,
   /** Full gas so many metres beside the road at `s`, for the speed in deep snow. Below zero the car is held in one place meanwhile. */ beside(s: number, off: number) { put(s, off > 0 ? 14 : 0); run.tick = 1; told = 0; const c = run.car, a = Math.sin(c.yaw), b = Math.cos(c.yaw), by = Math.abs(off); c.x -= b * by; c.z += a * by; c.y = stage.ground.height(c.x, c.z) + RALLY_CAR.high; before = pose(c); chase.jump(); beside = { held: off < 0 }; },
+  /** Drives on the highest bridge, or to `place` along the road, with the next strong gust (`much` 1) or lull (0) so many seconds away at the end; below zero it has been there so long. */
+  gust(away: number, much = 1, place = 0) { const { wind } = stage; if (!wind) return; const [a, b] = stage.bridges.at(-2)!, s = place || (a + b) / 2 - 30, end = stage.road.pointAt(s), long = 1.5; let t = long + 1; while (Math.abs(gustAt(wind, end.x, end.z, t + away) - much) > 0.03 || Math.abs(gustAt(wind, end.x, end.z, t) - much) < (away > 0 ? 0.3 : -1)) t += DT; put(s - 25 * long, 25); run.tick = Math.round((t - long) / DT); chase.jump(); big(''); told = 0; (window as unknown as { rally: { drive(n: number): void } }).rally.drive(Math.round(long / DT)); },
   /** A look from any place to another one, after the sea has gone on for so long. */ from(at: [number, number, number], to: [number, number, number], seconds = 0, fov = 40) { camera.fov = fov; camera.updateProjectionMatrix(); camera.up.set(0, 1, 0); camera.position.set(...at); camera.lookAt(...to); for (let t = 0; t < seconds; t += 1 / 30) { time += 1 / 30; world!.update(time, 1 / 30, camera, focus, innerHeight); world!.draw(camera, false); } world!.update(time, 0, camera, focus, innerHeight); world!.draw(camera); },
   /** A blow on the car at a place of it, to its left and its front, only to be seen. */ hurt(left: number, front: number, hard: number) { const { car } = run, s = Math.sin(car.yaw), c = Math.cos(car.yaw); car.harm.body = Math.max(car.harm.body, 0.2); world!.car.struck({ hard, x: car.x + c * left + s * front, z: car.z - s * left + c * front }, car); },
   /** Another look at the car: metres from it, to its front, its right and up. */ look(front: number, right: number, up: number, fov = 40) { const { car } = run, s = Math.sin(car.yaw), c = Math.cos(car.yaw); camera.fov = fov; camera.updateProjectionMatrix(); camera.up.set(0, 1, 0); camera.position.set(car.x + s * front - c * right, car.y + up, car.z + c * front + s * right); camera.lookAt(car.x, car.y + 0.1, car.z); focus.set(car.x, car.y, car.z); world!.update(time, 0, camera, focus, innerHeight); world!.draw(camera); },

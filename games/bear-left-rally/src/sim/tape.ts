@@ -6,6 +6,7 @@ import { uprightOf } from '../../../../arctic-engine/sim/car.ts';
 import { autopilot } from './driver.ts';
 import { clockOf, newRun, step, type Keys, type Run } from './rally.ts';
 import type { Stage } from './stage.ts';
+import { push, windAt } from './wind.ts';
 
 const WHEEL = 127, PEDAL = 15, EACH = 3;
 export class Tape {
@@ -44,5 +45,7 @@ export function rulesOf(stage: Stage): string {
   // A few pieces of the stage, driven well and driven badly.
   for (const [brave, wild] of [[0.7, false], [0.95, true]] as const) { const r = newRun(stage); for (let n = 0; n < 900; n++) { const k = autopilot(stage, r, brave); step(stage, r, wild && n > 600 ? { ...k, hand: n % 50 < 30, wheel: n % 200 < 100 ? 1 : -1, gas: 1 } : k); if (n % 60 === 0) for (const v of [r.car.x, r.car.y, r.car.z, r.car.yaw, r.car.harm.body, uprightOf(r.car)]) add(v); } }
   for (let s = 0; s < stage.road.length; s += 15) { const p = stage.road.pointAt(s); add(p.x); add(p.z); add(stage.ground.height(p.x, p.z)); add(stage.ice(p.x, p.z)); } for (const b of stage.solid.all) { add(b.x); add(b.z); add(b.r); }
+  // The pieces above are short, so the wind over the whole road is asked as well, where there is some.
+  const { wind } = stage; if (wind) for (let s = 0; s < stage.road.length; s += 15) { const p = stage.road.pointAt(s), c = newRun(stage).car; c.vx = 0; c.vz = 30; push(wind, c, windAt(wind, p.x, p.z, s, s / 30), 1); add(c.vx); add(c.vz); add(c.wy); }
   return (h >>> 0).toString(36);
 }
