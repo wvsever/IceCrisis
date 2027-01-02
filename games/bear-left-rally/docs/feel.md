@@ -48,3 +48,12 @@ And answer, in a word or two each:
 | Speed | Does 100 km/h feel like 100 km/h? |
 | Notes | Too early, too late, or right? |
 | Sound | What is missing, and what annoys? |
+
+### The second version: keys and trouble
+
+Wouter: "I'm driving with a keyboard. It's very difficult and sound is strange too." `tests/person.ts` drives all twelve stages as a person with keys does: a key is down or up, the eyes are 0.24 to 0.3 s late, the hands change a key at most five to seven times a second, and bends are misjudged by up to 30%.
+
+- What cost most was not the clock but being stuck: pushing against ice or a bank for minutes, in third gear, with nobody saying that R helps. A car that pushes for three seconds without moving is now put back, and the gearbox goes down when the car stands.
+- `src/sim/help.ts` takes the gas off and brakes when a bend comes too fast, and adds wheel that is missing. It never turns against the player and can be switched off in the menu. It does not touch a gamepad.
+- The engine loses less of its power by blows.
+- The simulated person shows that a stage can be driven with such hands. It cannot tell whether that is fun.
