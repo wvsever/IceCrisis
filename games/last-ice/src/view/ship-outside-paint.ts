@@ -4,7 +4,7 @@ import { iceMaterial, type IceLook } from './materials';
 import type { Look, Photo } from './photos';
 import type { Icicles } from './ship-outside-ice';
 import { CLOCK, DECK, HOUSE, HULL, ON_ICE, ON_SIGNS, PARTS, POWER, ROOMS, STRIPES } from './ship-outside-shaders';
-import { Solid } from './solid';
+import { Solid, named } from './solid';
 import type { Stage } from './stage';
 
 /** All that is painted on the outside of the ship. */
@@ -35,7 +35,7 @@ export class Paint {
     this.crust = this.ice({ snow: 0.75, deep: 0x7fa0b0, light: 0xd2dde2, glow: 0.02, wet: 0.45, size: 0.45, dust: 0.05 });
     this.slab = this.ice({ snow: 1, deep: 0x5b8ba2, light: 0xc6d6dc, glow: 0.02, wet: 0.15, size: 0.8, dust: 0.2 });
     this.glass = new Solid({ color: 0x05080a, roughness: 0.06, metalness: 0, envMapIntensity: 1.4 }).wear(ROOMS, { noise: stage.noise });
-    this.wire = strands(0x5a5f62, 0.6, 0.5); this.hemp = strands(0xb9ae94, 0, 0.95);
+    this.wire = strands(0x5a5f62, 0.6, 0.5); this.hemp = strands(0xb9ae94, 0, 0.95); named('ship', this);
   }
   private make(name: Photo, look: Look): Solid {
     const m = this.stage.photo(name, look), { peeling, rust } = this.stage.models.photos; Object.assign(m.own, { peel: peeling.color, peelN: peeling.normal, rustC: rust.color, grime: this.grime.map }); return m;
@@ -112,7 +112,7 @@ export class Signs {
     this.canvas.width = 2048; this.canvas.height = 1024; this.x = this.canvas.getContext('2d')!;
     this.map = new CanvasTexture(this.canvas); this.map.colorSpace = SRGBColorSpace; this.map.anisotropy = 4;
     // Cut out instead of blended: no sorting, and the picture's own smoothing keeps the edges soft. The lamps that are painted into the steel light the letters on it too.
-    this.material = new Solid({ map: this.map, roughness: 0.65, metalness: 0, alphaTest: 0.35, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }).wear(ON_SIGNS);
+    this.material = new Solid({ name: 'ship signs', map: this.map, roughness: 0.65, metalness: 0, alphaTest: 0.35, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }).wear(ON_SIGNS);
   }
   private readonly made = new Map<string, BufferGeometry>();
   once(key: string, make: () => BufferGeometry) { let g = this.made.get(key); if (!g) this.made.set(key, g = make()); return g; }

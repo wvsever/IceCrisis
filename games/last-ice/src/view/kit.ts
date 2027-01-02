@@ -83,12 +83,12 @@ export class Batch {
     for (let n = 0; n < count; n++) { const p = v(from).lerp(v(to), count > 1 ? n / (count - 1) : 0.5); this.rod(material, p.toArray(), p.clone().add(o).toArray(), radius, 6); }
     return this;
   }
-  /** Everything collected so far as meshes that cast and receive shadows. */
+  /** Everything collected so far as meshes that receive shadows, and cast them too if asked. What receives none would need a second program for the same paint, and its own call. */
   build(shadows = true): Group {
     const group = new Group(), all = [...this.parts.values()].flatMap((chunks) => [...chunks.values()].flat()), size = all.reduce((b, g) => b.union(g.boundingBox!), new Box3()).getSize(new Vector3());
     // Something small around its own middle would otherwise fall into four pieces.
     const whole = Math.max(size.x, size.z) < this.chunk / 2;
-    for (const [material, chunks] of this.parts) for (const list of whole ? [[...chunks.values()].flat()] : chunks.values()) { const m = new Mesh(mergeGeometries(list), material); m.castShadow = m.receiveShadow = shadows; group.add(m); for (const g of list) g.dispose(); }
+    for (const [material, chunks] of this.parts) for (const list of whole ? [[...chunks.values()].flat()] : chunks.values()) { const m = new Mesh(mergeGeometries(list), material); m.castShadow = shadows; m.receiveShadow = true; group.add(m); for (const g of list) g.dispose(); }
     this.parts.clear();
     return group;
   }

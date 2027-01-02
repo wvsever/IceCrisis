@@ -96,7 +96,7 @@ let room: N;
 export function litWindow(kit: Kit, p: Parts, at: V3, out: V3, w: number, h: number): void {
   const m = facing(at, out), was = p.frame.clone(), frame = p.frame.clone().multiply(m); p.frame.copy(frame);
   for (const k of [-1, 1]) p.box(P.white, [w + 0.12, 0.06, 0.07], [0, k * (h / 2 + 0.03), 0.02]).box(P.white, [0.06, h, 0.07], [k * (w / 2 + 0.03), 0, 0.02]); p.box(P.white, [0.03, h, 0.03], [0, 0, 0.02]).box(P.white.under(1), [w + 0.18, 0.025, 0.12], [0, -h / 2 - 0.06, 0.045]); p.frame.copy(was);
-  const glass = Object.assign(new NodeMaterial(), { fog: false, fragmentNode: room ??= ROOM(kit.power), own: { size: new Vector2(w, h), noise: kit.stage.noise } });
+  const glass = Object.assign(new NodeMaterial(), { name: 'station window', fog: false, fragmentNode: room ??= ROOM(kit.power), own: { size: new Vector2(w, h), noise: kit.stage.noise } });
   const pane = new Mesh(new PlaneGeometry(w, h), glass); pane.applyMatrix4(frame.multiply(new Matrix4().makeTranslation(0, 0, 0.012))); kit.stage.scene.add(pane);
 }
 const WARMTH = (time: N, power: N): N => Fn(() => {
@@ -106,7 +106,7 @@ const WARMTH = (time: N, power: N): N => Fn(() => {
 let warmth: N;
 /** Glow over a hot hole in the cold: a warm column that flickers and dies with the power. */
 export function warmAir(kit: Kit, at: V3, r: number, high: number): Object3D {
-  const m = Object.assign(new NodeMaterial(), { transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true, blending: AdditiveBlending, fog: false, fragmentNode: warmth ??= WARMTH(kit.time, kit.power), own: { noise: kit.stage.noise } });
+  const m = Object.assign(new NodeMaterial(), { name: 'station warm air', transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true, blending: AdditiveBlending, fog: false, fragmentNode: warmth ??= WARMTH(kit.time, kit.power), own: { noise: kit.stage.noise } });
   const g = new Group(); for (let n = 0; n < 3; n++) { const s = new Mesh(new PlaneGeometry(r * 2, high).translate(0, high / 2, 0), m); s.rotation.y = n * Math.PI / 3; g.add(s); } g.position.set(...at); kit.stage.scene.add(g); return g;
 }
 

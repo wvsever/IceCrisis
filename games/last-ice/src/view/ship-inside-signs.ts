@@ -70,8 +70,8 @@ export function signs(): Signs {
   }
   const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 4;
   return {
-    print: new Solid({ map, alphaTest: 0.45, roughness: 0.62, metalness: 0.05, color: 0xb8b8b8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    lit: new Solid({ color: 0x050607, roughness: 0.25, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    print: new Solid({ name: 'room signs', map, alphaTest: 0.45, roughness: 0.62, metalness: 0.05, color: 0xb8b8b8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    lit: new Solid({ name: 'lit room signs', color: 0x050607, roughness: 0.25, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     quad(name, high) {
       const s: Sign = SIGNS[name], [a, b] = at[name], g = new PlaneGeometry((high * s.w) / s.h, high), uv = g.attributes.uv!;
       for (let n = 0; n < 4; n++) uv.setXY(n, (a + uv.getX(n) * s.w) / W, 1 - (b + (1 - uv.getY(n)) * s.h) / H);

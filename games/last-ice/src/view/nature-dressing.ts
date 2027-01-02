@@ -71,7 +71,7 @@ export function floe(sides = 13, seed = 1): BufferGeometry {
 /** Beams where the sky shines in, with slow streaks. */
 export function beams(stage: Stage, noise: Texture, from: Vector3, sun: Vector3, wide: readonly (readonly [number, number, number])[], long: number) {
   const time = uniform(0), picture = texture(noise);
-  const m = Object.assign(new NodeMaterial(), { transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false, lights: false, fragmentNode: Fn(() => {
+  const m = Object.assign(new NodeMaterial(), { name: 'sunbeams', transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false, lights: false, fragmentNode: Fn(() => {
     const u = uv(), v = positionView.negate(), e = abs(dot(normalize(normalViewGeometry), normalize(v))), k = picture.sample(vec2(u.x.add(time.mul(0.002)), u.y.mul(0.06))).r, s = picture.sample(vec2(u.x.mul(2).sub(time.mul(0.003)), u.y.mul(0.1).add(0.4))).r;
     return vec4(vec3(0.74, 0.86, 1).mul(pow(e, 2.2)).mul(0.1).mul(smoothstep(0.15, 0.85, k.mul(0.6).add(s.mul(0.5)))).mul(smoothstep(0, 0.45, u.y)).mul(smoothstep(0.8, 1, u.y).oneMinus()).mul(smoothstep(1, 7, length(v))), 1);
   })() });
@@ -89,7 +89,7 @@ export class Dust {
     const bright = varying(smoothstep(0.4, 1.5, z).mul(smoothstep(4, 8, z).oneMinus()).mul(pow(sin(time.mul(place.x.add(0.6)).add(place.y.mul(60))).mul(0.5).add(0.5), 4).mul(0.65).add(0.35)));
     // A square of so many points of the picture that faces the camera.
     const spot = cameraProjectionMatrix.mul(p), size = clamp(place.z.add(0.5).mul(9).div(max(z, 0.1)), 1.2, 5);
-    const m = Object.assign(new NodeMaterial(), {
+    const m = Object.assign(new NodeMaterial(), { name: 'dust',
       transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false, lights: false, vertexNode: spot.add(vec4(positionGeometry.xy.mul(size).mul(2).div(SHARE.size).mul(spot.w), 0, 0)),
       fragmentNode: vec4(uniform(new Color(0xcfe6f2)).mul(bright).mul(show).mul(smoothstep(float(0.1), 0.5, length(positionGeometry.xy)).oneMinus()), 1),
     });

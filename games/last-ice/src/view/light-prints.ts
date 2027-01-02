@@ -46,7 +46,7 @@ export class Prints {
   constructor() {
     const g = new InstancedBufferGeometry(), p = new PlaneGeometry(1, 1); g.index = p.index; g.setAttribute('position', p.attributes.position!);
     const put = (name: string, a: Float32Array, n: number) => { const b = new InstancedBufferAttribute(a, n); b.setUsage(DynamicDrawUsage); g.setAttribute(name, b); }; put('place', this.place, 4); put('kind', this.kind, 4); put('born', this.born, 1); g.instanceCount = MOST;
-    this.mesh = new Mesh(g, Object.assign(new NodeMaterial(), { vertexNode: lay(this.now), fragmentNode: dent(), side: DoubleSide, fog: false, lights: false, depthTest: false, depthWrite: false, transparent: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor }));
+    this.mesh = new Mesh(g, Object.assign(new NodeMaterial(), { name: 'prints', vertexNode: lay(this.now), fragmentNode: dent(), side: DoubleSide, fog: false, lights: false, depthTest: false, depthWrite: false, transparent: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor }));
     this.mesh.frustumCulled = false;
   }
   /** Presses something into the ground at a place. `side` -1 for a left paw. */

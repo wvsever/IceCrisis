@@ -91,7 +91,7 @@ export function drips(kit: Kit, sources: [V3, number][]) {
   const card = new PlaneGeometry(1, 1); g.index = card.index; g.attributes = { ...card.attributes }; g.setAttribute('root', new InstancedBufferAttribute(new Float32Array(p), 3)); g.setAttribute('look', new InstancedBufferAttribute(new Float32Array(look), 2)); g.instanceCount = p.length / 3;
   // Each drop is a card that faces the camera, 1.5 to 14 points wide.
   const from = attribute('look', 'vec2'), t = mod(kit.time.add(from.y), fract(from.y).mul(2).add(2.6)), down = t.mul(t).mul(4.9), eye = modelViewMatrix.mul(vec4(attribute('root', 'vec3').sub(vec3(0, down, 0)), 1)), there = varying(step(down, from.x).mul(step(0.5, kit.power)));
-  const m = Object.assign(new NodeMaterial(), { transparent: true, depthWrite: false, fog: false });
+  const m = Object.assign(new NodeMaterial(), { name: 'station blown snow', transparent: true, depthWrite: false, fog: false });
   m.vertexNode = Fn(() => { const e = eye.toVar(), c = cameraProjectionMatrix.mul(e).toVar(), wide = clamp(float(26).div(max(0.3, e.z.negate())), 1.5, 14); return vec4(c.xy.add(positionGeometry.xy.mul(wide).mul(2).div(SHARE.size).mul(c.w)), c.zw); })();
   m.fragmentNode = Fn(() => { const q = uv().sub(0.5).mul(vec2(3.2, 1.5)), r = dot(q, q).toVar(); Discard(there.lessThan(0.5).or(r.greaterThan(0.5))); return vec4(color(0xd8ecf4).mul(r.oneMinus()), 0.8); })();
   const drops = new Mesh(g, m); drops.frustumCulled = false; kit.stage.scene.add(drops);
