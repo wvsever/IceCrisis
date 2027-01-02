@@ -10,6 +10,7 @@ of levels closed.
 """
 import numpy as np
 from .fields import F, smoothstep, perlin, facets, joints
+from .ledges import covered
 from .mesh import edge_use, vertex_normals
 
 # (x, z) along the bench on the outer coast where games let people walk: seen from 30 m and more, so coarser than the landings.
@@ -45,14 +46,14 @@ class Shore:
         q = F(.25); mid = (a + b) * F(.5); w = self.weight(mid); d = a - b; length = np.sqrt((d * d).sum(1))
         edge = np.where(self.distance(mid, self.at) < REACH, self.edge,
                         self.edge * (F(.9) + F(1.2) * smoothstep(18, 40, self.distance(mid, [YARD]))))      # fine where the station stands
-        long = (w > .02) & (length > edge * F(1.4) * (1 + 3 * (1 - w)))
+        long = (w > .02) & (length > edge * F(1.4) * (1 + 3 * (1 - w) + 2 * covered(mid)))
         k = np.flatnonzero((w > .02) & ~long & (length > edge * F(.38)))
         a, b = a[k], b[k]; ha, hb = self.relief(a), self.relief(b)
         miss = np.maximum(np.abs(self.relief(mid[k]) - (ha + hb) * F(.5)),
                           np.maximum(np.abs(self.relief(a * (1 - q) + b * q) - (ha * (1 - q) + hb * q)),
                                      np.abs(self.relief(a * q + b * (1 - q)) - (ha * q + hb * (1 - q)))))
         # nobody sees the bed below the tide, nor small steps where the detail ends
-        long[k] = miss > edge[k] * F(MISS) * (1 + 6 * smoothstep(0, -1.5, mid[k, 1]) + 5 * (1 - w[k]))
+        long[k] = miss > edge[k] * F(MISS) * (1 + 6 * smoothstep(0, -1.5, mid[k, 1]) + 5 * (1 - w[k]) + 5 * covered(mid[k]))
         return long, length
 
     def split(self, p, tri, border_only, cols, normals=None):
