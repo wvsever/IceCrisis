@@ -606,6 +606,17 @@ class ErrorTest(unittest.TestCase):
         self.assertEqual(farthest(tri[:, 0], tri), float(surface_distance(tri[:, 0], tri).max()))
 
 
+class ChosenTest(unittest.TestCase):
+    def test_parts_can_be_limited_for_one_asset(self):
+        from af_producer.structures.build import chosen
+        made = chosen((HOUSES, PROPS), ["AF-HOUSE-001/hut"])
+        self.assertEqual([p for a, p in made if a == HOUSES], ["hut"]); self.assertEqual([p for a, p in made if a == PROPS], [p.name for p in parts_of(PROPS)])
+        self.assertEqual(chosen((HOUSES, PROPS), ["hut"]), [(HOUSES, "hut")])
+        for wrong in ("AF-HOUSE-001/castle", "AF-SHIP-001/trawler"):
+            with self.assertRaisesRegex(ValueError, "there is no part"):
+                chosen((HOUSES, PROPS), [wrong])
+
+
 class AssetTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
