@@ -1,0 +1,54 @@
+name: Arctic Engine shaders
+# Apart from arctic-engine.yml, so that a change that touches none of these files takes no runner.
+on:
+  pull_request:
+    paths:
+      # What arctic-engine/tests/tsl/page.ts imports, by folder.
+      - 'arctic-engine/tsl/**'
+      - 'arctic-engine/tests/tsl/**'
+      - 'arctic-engine/contracts/**'
+      - 'arctic-engine/gpu/capabilities.ts'
+      - 'arctic-engine/gpu/recent.ts'
+      - 'arctic-engine/gpu/three-internals.ts'
+      - 'arctic-engine/gpu/compute/**'
+      - 'arctic-engine/picture/reference/**'
+      - 'arctic-engine/picture/screen-reflection.ts'
+      - 'arctic-engine/sim/sea.ts'
+      - 'arctic-engine/sky/volume-cloud.ts'
+      - 'arctic-engine/water/foam-field.ts'
+      - 'arctic-engine/water/long-waves.ts'
+      - 'arctic-engine/water/wave-trains.ts'
+      - 'arctic-engine/package-lock.json'
+      - '.github/workflows/arctic-engine-shaders.yml'
+permissions:
+  contents: read
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+concurrency:
+  group: arctic-engine-shaders-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  shaders:
+    # Compares the shared shader functions with plain numbers on WebGPU and WebGL 2. In software, so it says nothing about speed.
+    name: Shader functions on both backends
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: arctic-engine
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: arctic-engine/package-lock.json
+      - name: Compare
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:shaders

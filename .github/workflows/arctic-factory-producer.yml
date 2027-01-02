@@ -1,0 +1,121 @@
+name: Arctic Factory producer
+# The producer tests take longest of all. They start only for what the producer reads; arctic-factory.yml runs for every change in the factory.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'arctic-factory/producer/**'
+      - 'arctic-factory/definitions/**'
+      - 'arctic-factory/scenes/**'
+      - 'arctic-factory/contracts/**'
+      - 'arctic-factory/sources/**'
+      - '!arctic-factory/**/*.md'
+      # The lamps and the light are compared with the viewer, and the fixture build makes a package with its tools.
+      - 'arctic-factory/runtime/src/lighting.js'
+      - 'arctic-factory/runtime/src/yard-lights.js'
+      - 'arctic-factory/runtime/src/canonical.js'
+      - 'arctic-factory/runtime/src/glb.js'
+      - 'arctic-factory/runtime/src/loader.js'
+      - 'arctic-factory/runtime/tools/package.mjs'
+      - 'arctic-factory/tests/ci_report.py'
+      - 'tools/blender_archive.py'
+      - '.github/actions/setup-blender/**'
+      - '.github/workflows/arctic-factory-producer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-factory-producer-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  PYTHONDONTWRITEBYTECODE: '1'
+defaults:
+  run:
+    shell: bash
+jobs:
+  producer:
+    name: Producer with canonical Blender Python
+    runs-on: ubuntu-24.04
+    # CPU producer suites and two uncached builds need headroom on hosted runners.
+    timeout-minutes: 30
+    env:
+      PYTHONNOUSERSITE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - name: Verify exact checkout
+        run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - uses: ./.github/actions/setup-blender
+        with:
+          content: python
+      - name: Show the canonical Python
+        run: |
+          "$BLENDER_PYTHON" -c 'import numpy, sys; print(sys.version, "NumPy", numpy.__version__)'
+          mkdir "$RUNNER_TEMP/evidence"
+      - name: Test producers
+        working-directory: arctic-factory/producer
+        # The independent Python test groups already use all four runner CPUs.
+        # Prevent each numerical library from opening another full CPU pool.
+        # Scope this to the test step: the two independent fixture builds below
+        # retain their original environment and byte-for-byte comparison.
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+          BLIS_NUM_THREADS: '1'
+          NUMEXPR_NUM_THREADS: '1'
+        run: |
+          echo "Available CPU slots: $(nproc); numerical threads per test process: $OPENBLAS_NUM_THREADS"
+          # Side by side, because one after the other they come close to the time limit of this job.
+          tests() {
+            local name="$1"; shift
+            python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name "$name" -- "$BLENDER_PYTHON" -m unittest -v "${@/#/af_producer.tests.}" > "$RUNNER_TEMP/$name.log" 2>&1
+          }
+          tests 'producer unit tests' test_producer test_materials test_scene_light test_cache test_asphalt_recipe & a=$!
+          tests 'structure tests' test_structures test_items test_landmark_green & b=$!
+          tests 'definition tests' test_definitions & c=$!
+          tests 'house tests' test_houses & d=$!
+          tests 'family and other tests' test_harbour test_harbour_drainage test_offices_stations test_ships test_industrial test_weathering test_spruce test_survey test_snow_mesh test_render_quality test_png_memory test_blur_memory test_front_optics test_game_front test_game_harbour test_game_ice & e=$!
+          failed=0
+          for job in $a $b $c $d $e; do wait "$job" || failed=1; done
+          cat "$RUNNER_TEMP"/*tests.log
+          exit "$failed"
+      - name: Build the fixture landscape twice
+        run: |
+          for build in 1 2; do
+            python3 arctic-factory/tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name "fixture landscape build $build" -- \
+              "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --profile fixture --no-cache --out "$RUNNER_TEMP/build-$build"
+            python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["canonicalInterpreter"] is not True)' "$RUNNER_TEMP/build-$build/build-report.json"
+          done
+      - name: Require identical bytes
+        run: |
+          for build in 1 2; do
+            # These two files hold measurements, the only output that may differ.
+            (cd "$RUNNER_TEMP/build-$build" && find . -type f ! -name timings.json ! -name build-report.json -print0 | sort -z | xargs -0r sha256sum) > "$RUNNER_TEMP/evidence/sha256-$build.txt"
+          done
+          test -s "$RUNNER_TEMP/evidence/sha256-1.txt"
+          diff "$RUNNER_TEMP/evidence/sha256-1.txt" "$RUNNER_TEMP/evidence/sha256-2.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/evidence/sha256-1.txt") files are identical"
+      - name: Report measurements
+        if: always()
+        run: |
+          python3 arctic-factory/tests/ci_report.py summary --title 'Arctic Factory producer, fixture profile' \
+            --log "$RUNNER_TEMP/evidence/stages.jsonl" --timings "$RUNNER_TEMP/build-1/build-report.json" --timings "$RUNNER_TEMP/build-1/built/timings.json" \
+            --assets "geometry=$RUNNER_TEMP/build-1/built" --assets "materials=$RUNNER_TEMP/build-1/materials" --assets "package=$RUNNER_TEMP/build-1/package" \
+            --json "$RUNNER_TEMP/evidence/report.json" --markdown "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arctic-factory-producer-${{ env.HEAD_SHA }}
+          path: |
+            ${{ runner.temp }}/evidence
+            ${{ runner.temp }}/build-1
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 14

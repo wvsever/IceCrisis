@@ -11,6 +11,7 @@ import functools
 import hashlib
 import importlib
 import json
+import marshal
 import math
 import sys
 from pathlib import Path
@@ -50,6 +51,17 @@ def _check(value, form, where, root=None):
         schema.check(value, form, root or form, "$")
     except ContractError as error:
         raise DefinitionError(f"{where}: {str(error).replace('$.', '').replace('$: ', '')}") from None
+
+
+@functools.lru_cache(1024)
+def _read(data, name):
+    """One checked file, marshalled: reading YAML is slow, every library of a process reads the same files, and each must get its own copy."""
+    raw = load(data, name)
+    kind = raw.get("kind", "structure") if isinstance(raw, dict) else None
+    if kind not in ("structure", "style", "assembly", "finishes", "palette", "collection"):
+        raise DefinitionError(f"{name}: not a definition; kind is structure, style, assembly, finishes, palette or collection")
+    _check(raw, _schema()["$defs"][kind], name, _schema())
+    return marshal.dumps(raw)
 
 
 @functools.cache
@@ -125,11 +137,7 @@ class Library:
             name = path.relative_to(self.root).as_posix()
             if path.suffix != ".yaml":
                 raise DefinitionError(f"{name}: definitions end in .yaml")
-            raw = load(path.read_bytes(), name)
-            kind = raw.get("kind", "structure") if isinstance(raw, dict) else None
-            if kind not in ("structure", "style", "assembly", "finishes", "palette", "collection"):
-                raise DefinitionError(f"{name}: not a definition; kind is structure, style, assembly, finishes, palette or collection")
-            _check(raw, _schema()["$defs"][kind], name, _schema())
+            raw = marshal.loads(_read(path.read_bytes(), name)); kind = raw.get("kind", "structure")
             self._add({"kind": kind, **raw}, name)
             for label, body in raw.get("variations", {}).items():       # a named variation is a definition that extends this one
                 title = {"title": f"{raw['title']}, {label}"} if "title" in raw else {}
