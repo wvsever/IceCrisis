@@ -121,6 +121,29 @@ LOD transition. Compare the day/unlit and lit windows against licensed photograp
 design analogues (not evidence of an actual station's interior). Keep this separate from
 glazing transmission work (AFR-01) and lighting (AFR-03).
 
+**Furnished cutaway (AFR-17):** the original fictional `afr_office_cutaway` part in
+`AF-OFFICE-001` uses the existing declarative structure system. Its definition configures
+a floor, two walls and a partial ceiling with a desk, supported chair, filled bookshelf and
+visible ceiling fixture. The four furniture component types have bounded dimensions and
+configurable finishes; furniture rests at floor level, the fixture fits under the ceiling,
+and indoor geometry is generated without snow. No game places this cutaway. The diffuser
+uses the existing emissive glass convention; it does not illuminate the room physically.
+Materials are existing Factory surfaces, not yet calibrated indoor finishes.
+
+From `producer/`, run:
+
+```sh
+python -m unittest af_producer.tests.test_definitions.InteriorCutawayTest
+python ../scenes/preview_structures.py --out /tmp/afr17-office-preview --part afr_office_cutaway --views front34,near
+python ../scenes/preview_structures.py --out /tmp/afr17-office-cycles --part afr_office_cutaway --views front34,near --package-only
+blender -b --factory-startup -P af_producer/blender_scene.py -- --package /tmp/afr17-office-cycles/package --out /tmp/afr17-office-renders --quality inspection
+```
+
+These are review commands, not a record of execution. This is a new fictional part with no
+previous geometry to compare; preserve its first actual originals as the baseline for later
+revisions. Match the camera, lighting and backend when comparing future captures.
+The cutaway is not an exact interior of the Aguilonius office.
+
 Residential extension: the same proxy is used for rectangular LOD0 windows of lived-in
 fictional houses when curtains are not fully closed. A 5-by-5 vertex grid adds depth cues
 with at most 32 pane triangles, preserves the existing palette and scales emission by the
