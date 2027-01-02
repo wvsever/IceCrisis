@@ -567,6 +567,14 @@ class Structures(unittest.TestCase):
         with self.assertRaises(ContractError):
             check_layout(doubled)
 
+    def test_distance_is_that_of_the_nearest_triangle(self):
+        """Only triangles that could be the nearest are worked out, and that changes nothing."""
+        random = np.random.default_rng(7)
+        for spread in (0.05, 1, 30):
+            triangles, point = random.normal(0, 40, (200, 1, 3)) + random.normal(0, spread, (200, 3, 3)), random.normal(0, 40, 3)
+            one_by_one = min(clearance.Surface(triangle[None]).distance(point, 50.0) for triangle in triangles)
+            self.assertAlmostEqual(clearance.Surface(triangles).distance(point, 50.0), one_by_one, places=12)
+
 
 class Commands(unittest.TestCase):
     def test_exit_codes(self):

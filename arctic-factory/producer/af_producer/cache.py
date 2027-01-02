@@ -209,14 +209,21 @@ class Cache:
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
-    def trim(self, limit=None):
-        """Forget the entries that were not used for the longest time until the rest fits in `limit` bytes."""
+    def trim(self, limit=None, since=None):
+        """Forget the entries that were not used for the longest time until the rest fits in `limit` bytes.
+
+        `since`, a time of the clock: forget everything that was not made or used after it, and keep no leftovers either. For a
+        cache with one user, such as one that is carried from runner to runner.
+        """
         if not self or not (self.root / "entries").is_dir():
             return
         limit = float(os.environ.get("AF_CACHE_GB") or 10) * 1e9 if limit is None else limit
         entries, kept, total = [], set(), 0
         for path in (self.root / "entries").glob("*.json"):
             try:
+                if since is not None and path.stat().st_mtime < since:
+                    path.unlink()
+                    continue
                 entries.append((path.stat().st_mtime, path, json.loads(path.read_text(encoding="utf-8"))["files"]))
             except (OSError, ValueError, KeyError):
                 path.unlink(missing_ok=True)
@@ -229,7 +236,7 @@ class Cache:
         now = time.time()
         for path in (*(self.root / "objects").glob("*/*"), *(self.root / "entries").glob(".new-*"), *self.root.glob(".scratch-*")):
             try:                                                # what a stopped build left behind, or nothing refers to any more
-                if path.name not in kept and now - path.stat().st_mtime > GRACE:
+                if path.name not in kept and (since is not None or now - path.stat().st_mtime > GRACE):
                     shutil.rmtree(path) if path.is_dir() else path.unlink()
             except OSError:
                 pass
