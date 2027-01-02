@@ -4,6 +4,7 @@
  */
 import { uprightOf } from '../../../../arctic-engine/sim/car.ts';
 import { autopilot } from './driver.ts';
+import { INTERMEDIATE } from './levels.ts';
 import { clockOf, newRun, step, type Keys, type Run } from './rally.ts';
 import type { Stage } from './stage.ts';
 import { push, windAt } from './wind.ts';
@@ -47,5 +48,7 @@ export function rulesOf(stage: Stage): string {
   for (let s = 0; s < stage.road.length; s += 15) { const p = stage.road.pointAt(s); add(p.x); add(p.z); add(stage.ground.height(p.x, p.z)); add(stage.ice(p.x, p.z)); } for (const b of stage.solid.all) { add(b.x); add(b.z); add(b.r); }
   // The pieces above are short, so the wind over the whole road is asked as well, where there is some.
   const { wind } = stage; if (wind) for (let s = 0; s < stage.road.length; s += 15) { const p = stage.road.pointAt(s), c = newRun(stage).car; c.vx = 0; c.vz = 30; push(wind, c, windAt(wind, p.x, p.z, s, s / 30), 1); add(c.vx); add(c.vz); add(c.wy); }
+  // What those pieces may not meet. Intermediate has the word that it had before there were levels, so its ghosts stay.
+  const { skill } = stage; if (skill !== INTERMEDIATE) for (const v of [skill.hold, skill.penalty, skill.breaks, skill.left, skill.car.help]) add(v);
   return (h >>> 0).toString(36);
 }

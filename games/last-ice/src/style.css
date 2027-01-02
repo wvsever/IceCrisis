@@ -28,6 +28,9 @@ button:disabled { background: #48606c; color: var(--ink); cursor: progress; }
 #goal { position: absolute; left: 28px; top: 24px; display: grid; }
 #place { font-size: 14px; }
 #objective { font: 800 26px/1.15 'Big Shoulders Display', 'Arial Narrow', sans-serif; }
+#way { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 16px; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .4s; }
+#way.on { opacity: 1; }
+#way i { width: 22px; height: 26px; background: var(--ink); clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); filter: drop-shadow(0 1px 2px rgb(3 18 27 / .9)); }
 #found { position: absolute; right: 28px; top: 24px; display: grid; justify-items: end; gap: 8px; }
 #hearts { display: flex; gap: 10px; }
 #hearts i { width: 20px; height: 30px; clip-path: polygon(50% 0, 100% 32%, 100% 68%, 50% 100%, 0 68%, 0 32%); background: rgb(4 22 33 / .5); transition: background .5s; }

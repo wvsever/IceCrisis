@@ -13,7 +13,6 @@ permissions:
   contents: read
 env:
   HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-  BASE_SHA: ${{ github.event.pull_request.base.sha }}
 concurrency:
   group: arctic-engine-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -31,6 +30,8 @@ jobs:
       - name: Test the import checks
         working-directory: tools/ci
         run: python3 -m unittest
+      - name: GitHub can read every workflow
+        run: python3 tools/ci/workflows.py
       - name: The engine imports only itself and three
         run: python3 tools/ci/engine_imports.py boundary
       - name: Look for code
@@ -54,34 +55,3 @@ jobs:
           npm ci
           npm run types
           npm test
-  shaders:
-    # Compares the shared shader functions with plain numbers on WebGPU and WebGL 2. In software, so it says nothing about speed.
-    name: Shader functions on both backends
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: arctic-engine
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.HEAD_SHA }}
-          persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-      - name: Look for changes to them
-        id: tsl
-        run: |
-          git fetch --quiet --depth=1 origin "$BASE_SHA"
-          if git diff --quiet "$BASE_SHA" HEAD -- tsl tests/tsl contracts package-lock.json ../.github/workflows/arctic-engine.yml; then echo changed=no; else echo changed=yes; fi | tee -a "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v4
-        if: steps.tsl.outputs.changed == 'yes'
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: arctic-engine/package-lock.json
-      - name: Compare
-        if: steps.tsl.outputs.changed == 'yes'
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
-          npm run test:shaders

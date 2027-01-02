@@ -523,6 +523,9 @@ class PartTest(Case):
                             defs.resolve("pier")
 
 
+SHARES = 12
+
+
 class RepositoryTest(unittest.TestCase):
     def test_every_definition_resolves(self):
         lib = defs.library()
@@ -538,13 +541,12 @@ class RepositoryTest(unittest.TestCase):
                     parts_by_asset[asset] = {p.name for p in parts_of(asset)}
                 self.assertIn(x.part, parts_by_asset[asset])
 
-    def test_levels_of_detail(self):
-        """The first and last of every series, and every design with a name of its own."""
+    def levels_of_detail(self, share):
+        """The first and last of every series, and every design with a name of its own. In shares, so that they can run side by side."""
         lib = defs.library(); within = {i for name, members in lib.sets.items() if "variants" in lib.raw[name] or lib.raw[name]["kind"] == "collection" for i in members[1:-1] if i not in lib.raw}
-        for name in lib.made():
-            if name not in within:
-                with self.subTest(name):
-                    self.assertEqual(defs.levels(lib.resolve(name)), [])
+        for name in [name for name in lib.made() if name not in within][share::SHARES]:
+            with self.subTest(name):
+                self.assertEqual(defs.levels(lib.resolve(name)), [])
 
     def test_assets_of_definitions_build_and_say_so(self):
         wanted = {asset: [p.name for p in parts_of(asset)[:2]] for asset in DEFINED}; wanted = {a: names for a, names in wanted.items() if names}
@@ -559,6 +561,10 @@ class RepositoryTest(unittest.TestCase):
     def test_code_does_not_depend_on_all_definitions(self):
         names = {p.name for m in {m for m in MODULES.values()} for p in cache.sources("structures.parts", f"structures.{m}")}
         self.assertFalse({n for n in names if n.endswith(".yaml")} | names & {"definitions.py"})
+
+
+for _share in range(SHARES):
+    setattr(RepositoryTest, f"test_levels_of_detail_{_share + 1:02d}", lambda self, share=_share: self.levels_of_detail(share))
 
 
 if __name__ == "__main__":

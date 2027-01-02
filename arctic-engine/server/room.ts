@@ -14,6 +14,7 @@ export interface Match {
   /** Someone does not come back. */ leave(slot: number): void;
   where(slot: number): { x: number; z: number };
   /** What computer bears call out in the last tick. */ calls?(): readonly { slot: number; what: Ping }[];
+  /** Whether this one is out for good. A game that says so lets the host skip the rest once no player is left in it. */ isOut?(slot: number): boolean;
 }
 export interface Mode { /** Most players, bots included, and least. */ max: number; min: number; bots: readonly string[]; /** How many bots a new room has. */ usual: number; /** `seed` makes the ice that everyone sees, `secret` what will happen to it. */ start(seed: number, bots: readonly boolean[], secret: number, setup: Setup): Match;
   /** The keys of a tick, when they are not those of a walker: at rest, whether a value is one, and the bits that ask for something once. */ keys?: { idle: number; is(v: unknown): v is number; once: number };
@@ -40,6 +41,8 @@ interface Member { id: number; token: string; /** The one before, until the brow
 /** A bear stands still this many milliseconds for someone who lost the connection. Then it is out of the game. */
 export const GRACE = 20_000;
 export const WATCHERS = 8;
+/** Ticks played in one when the rest is skipped. */
+const HURRY = 40;
 const MAX_QUEUE = 16, KEEP = 3, SHOW = 3, PING_PAUSE = 1500;
 /** What a key asks for once, so it may not be lost when keys are passed over. */
 const ONCE = encode({ jump: true, act: true });
@@ -47,7 +50,7 @@ const ONCE = encode({ jump: true, act: true });
 /** The people around one game. The server alone decides what happens; browsers only send keys. */
 export class Room {
   readonly code: string; phase: Phase = 'lobby'; match: Match | null = null; empty = Date.now();
-  private readonly mode: Mode; private readonly members: Member[] = []; private slots: number[] = []; private bots: number; private next = 1; private sent = 0; private left = new Set<number>(); private crewed: Player[] = []; private result: unknown = null; private readonly grace: number; private readonly idle: number;
+  private readonly mode: Mode; private readonly members: Member[] = []; private slots: number[] = []; private bots: number; private next = 1; private sent = 0; private left = new Set<number>(); private hurry = false; private crewed: Player[] = []; private result: unknown = null; private readonly grace: number; private readonly idle: number;
   course: string;
   /** `grace`: how long, in milliseconds, a bear waits for someone who lost the connection. */
   constructor(code: string, mode: Mode, grace = mode.wait?.grace ?? GRACE) { this.code = code; this.mode = mode; this.grace = grace; this.bots = mode.usual; this.idle = mode.keys?.idle ?? IDLE; this.course = (mode.courses ?? mode.choices)?.[0] ?? ''; }
@@ -95,6 +98,7 @@ export class Room {
     else if (message.t === 'bots' && idle && host && Number.isInteger(message.count) && message.count >= 0 && message.count < this.mode.max) { this.bots = message.count; this.tell(); }
     else if (message.t === 'remove' && idle && host && message.id !== id) this.remove(message.id);
     else if (message.t === 'start' && idle && host) this.start();
+    else if (message.t === 'skip' && this.phase === 'active' && host && this.slots.every((o, n) => o < 0 || this.left.has(n) || this.match!.isOut?.(n))) this.hurry = true;
     else if (message.t === 'lobby' && this.phase === 'results' && host) { this.phase = 'lobby'; this.match = this.result = null; this.slots = []; for (const o of this.members) o.ready = false; this.tell(); }
     else if (message.t === 'ping' && this.phase === 'active' && PINGS.includes(message.what)) {
       const slot = this.slots.indexOf(id); if (slot < 0 || this.left.has(slot) || now - m.pinged < PING_PAUSE) return;
@@ -113,7 +117,7 @@ export class Room {
     // Who only watches is not waited for.
     if (courses ? !people.length : !people.every((m) => m.ready || m === this.host())) return;
     const bots = this.crew(people); if (people.length + bots.length < this.mode.min) return;
-    this.slots = [...people.map((m) => m.id), ...bots.map((b) => b.id)]; this.left.clear(); this.crewed = bots; this.result = null;
+    this.slots = [...people.map((m) => m.id), ...bots.map((b) => b.id)]; this.left.clear(); this.hurry = false; this.crewed = bots; this.result = null;
     if (shuffle) for (let n = this.slots.length - 1; n > 0; n--) { const k = randomInt(n + 1); [this.slots[n], this.slots[k]] = [this.slots[k]!, this.slots[n]!]; }
     if (!marks) people.forEach((m, n) => { m.mark = n; }); for (const m of this.members) this.anew(m);
     this.match = this.mode.start(randomInt(1, 2 ** 31), this.slots.map((id) => id < 0), randomInt(1, 2 ** 31), { slots: this.slots, course: this.course }); this.phase = 'active'; this.sent = this.match.rev;
@@ -127,17 +131,18 @@ export class Room {
 
   tick() {
     const match = this.match; if (!match || this.phase !== 'active') return;
-    match.step(this.slots.map((id) => {
+    const step = () => match.step(this.slots.map((id) => {
       const m = id > 0 ? this.members.find((o) => o.id === id) : undefined; if (!m) return this.idle;
       const next = m.queue.shift(); if (next) { m.key = next.key; m.ack = next.seq; m.silent = 0; } else if (++m.silent > 30) m.key = this.idle;
       // Keys that always wait are delay for nothing, left by a moment without connection: they go bit by bit.
       m.least = Math.min(m.least, m.queue.length); if (++m.watched >= 30) { if (m.least > 1) this.skip(m, Math.ceil((m.least - 1) / 2)); m.least = Infinity; m.watched = 0; }
       return m.key;
     }));
+    step(); if (this.hurry) for (let n = 1; n < HURRY && !match.over; n++) step();
     for (const { slot, what } of match.calls?.() ?? []) this.call(slot, what);
     if (match.rev !== this.sent) { this.sent = match.rev; const w = match.shapes(); for (const m of this.members) this.say(m, { t: 'shapes', rev: match.rev, w }); }
     if (match.over) { for (const m of this.members) { this.show(m, false); m.ready = false; } const all = this.players(true); this.result = match.result(this.slots.map((id) => all.find((p) => p.id === id) ?? null)); this.phase = 'results'; this.tell(); }
-    else if (match.tick % SHOW === 0) for (const m of this.members) this.show(m, true);
+    else if (!this.hurry && match.tick % SHOW === 0) for (const m of this.members) this.show(m, true);
   }
   /** Removes people who stayed away. Their bears leave the game, whatever was waiting for them. */
   tidy(now = Date.now()) {

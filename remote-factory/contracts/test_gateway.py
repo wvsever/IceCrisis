@@ -240,6 +240,7 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(self.answer(1)["errors"][0]["code"], "EXECUTOR_DISABLED")
         self.assertEqual(self.github.runs, [])
 
+    @patch.dict(REGISTRY["limits"], operationActive=1)
     def test_second_request_waits_for_the_first(self):
         self.push(self.ask(0))
         self.push(self.ask(1))
@@ -249,6 +250,7 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(self.answer(0)["errors"][0]["code"], "DOWNSTREAM_FAILED")
         self.assertEqual((self.answer(1)["status"], len(self.github.runs)), ("QUEUED", 2))
 
+    @patch.dict(REGISTRY["limits"], operationActive=1)
     def test_intake_reclaims_completed_reservation_without_wake(self):
         self.push(self.ask(0))
         self.github.runs[0].update(status="completed", conclusion="success")
@@ -259,6 +261,7 @@ class GatewayTests(unittest.TestCase):
         # Only the normal dispatch correlation poll; no completion polling.
         self.assertEqual(pauses, [3])
 
+    @patch.dict(REGISTRY["limits"], operationActive=1)
     def test_intake_does_not_cancel_or_poll_live_reservation(self):
         self.push(self.ask(0))
         self.github.runs[0]["status"] = "in_progress"
@@ -266,6 +269,13 @@ class GatewayTests(unittest.TestCase):
         self.assertTrue(self.push(self.ask(1), sleep=pauses.append))
         self.assertEqual((self.answer(0)["status"], self.answer(1)["status"]), ("RUNNING", "ACCEPTED"))
         self.assertEqual((pauses, self.github.cancelled, len(self.github.runs)), ([], [], 1))
+
+    def test_requests_of_one_operation_run_side_by_side(self):
+        room = REGISTRY["limits"]["operationActive"]
+        self.assertGreater(room, 1)
+        for n in range(room + 1):
+            self.push(self.ask(n))
+        self.assertEqual([self.answer(n)["status"] for n in range(room + 1)], ["QUEUED"] * room + ["ACCEPTED"])
 
     def test_over_the_daily_number(self):
         with patch.dict(REGISTRY["limits"], maxRequestsPerDay=1):

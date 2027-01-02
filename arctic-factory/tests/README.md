@@ -29,7 +29,9 @@ python ci_report.py summary --title TITLE --log stages.jsonl --timings timings.j
 
 | Workflow | Trigger | Jobs |
 | --- | --- | --- |
-| [arctic-factory.yml](../../.github/workflows/arctic-factory.yml) | Pull requests that change `arctic-factory/`, or manual | Contracts, scenes and guards; producer under Blender's Python with two identical fixture builds; runtime on software WebGPU with three fixture captures |
+| [arctic-factory.yml](../../.github/workflows/arctic-factory.yml) | Pull requests that change `arctic-factory/`, or manual | Contracts, scenes and guards |
+| [arctic-factory-producer.yml](../../.github/workflows/arctic-factory-producer.yml) | Pull requests that change what the producer reads, or manual | All producer tests under Blender's Python ([run_tests.py](../producer/run_tests.py)) and two identical fixture builds |
+| [arctic-factory-runtime.yml](../../.github/workflows/arctic-factory-runtime.yml) | Pull requests that change the viewer or what it reads, or manual | Runtime on software WebGPU with fixture captures |
 | [arctic-factory-release-guard.yml](../../.github/workflows/arctic-factory-release-guard.yml) | Pull requests that change `games/`, `arctic-engine/` or `3d-factory/`, or manual | The guard of the base branch reads these folders of the head; no code of the head runs. The base must already contain the guard |
 | [arctic-factory-visual.yml](../../.github/workflows/arctic-factory-visual.yml) | Manual only | Full landscape build, comparison of its files with `games/`, eight cameras per lighting profile, verified report |
 

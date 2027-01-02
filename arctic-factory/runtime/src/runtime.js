@@ -14,6 +14,7 @@ import { createWater } from './water.js';
 import { planPhotographicLights } from './yard-lights.js';
 import { validateWaterOpticalProfile } from './water-optics.js';
 import { validateShoreFoamProfile } from './shore-foam.js';
+import { validateReflectionProfile } from './water-reflection.js';
 
 SunLight.registerNode(SunLightNode);
 
@@ -30,12 +31,13 @@ const isAfloat = ({ material, geometry: { boundingBox: { min, max } } }) =>
 
 /**
  * Creates the runtime for a package returned by loadScenePackage().
- * options: canvas, width, height, dpr, mode, pixelThreshold, anisotropy (default 8, or 4 on a software adapter), shadowMapSize, reflectionScale, waterOpticalProfile, shoreFoamProfile, cloudModel, onLost, onError.
+ * options: canvas, width, height, dpr, mode, pixelThreshold, anisotropy (default 8, or 4 on a software adapter), shadowMapSize, reflectionScale, waterOpticalProfile, shoreFoamProfile, reflectionProfile, cloudModel, onLost, onError.
  */
 export async function createRuntime(pkg, options) {
-  const { width, height, pixelThreshold = 1, shadowMapSize = 2048, reflectionScale = 0.5, waterOpticalProfile = 'legacy', shoreFoamProfile = 'legacy', cloudModel = 'projected' } = options;
+  const { width, height, pixelThreshold = 1, shadowMapSize = 2048, reflectionScale = 0.5, waterOpticalProfile = 'legacy', shoreFoamProfile = 'legacy', reflectionProfile = 'legacy', cloudModel = 'projected' } = options;
   if (!['projected', 'volume'].includes(cloudModel)) throw new BackendError('invalid-cloud-model', cloudModel);
   validateShoreFoamProfile(shoreFoamProfile);
+  validateReflectionProfile(reflectionProfile);
   validateWaterOpticalProfile(waterOpticalProfile);
   const started = performance.now(), timings = {}, errors = [];
   const lap = async (name, work) => { const t = performance.now(); const r = await work(); timings[name] = Math.round(performance.now() - t); return r; };
@@ -107,7 +109,7 @@ export async function createRuntime(pkg, options) {
     scene.fogNode = atmosphere.haze;
     sun.shadow.casters = bounds;
     scene.add(sun);
-    const water = owned.water = createWater(atmosphere, noise, waves, { reflectionScale, opticalProfile: waterOpticalProfile, shoreFoamProfile });
+    const water = owned.water = createWater(atmosphere, noise, waves, { reflectionScale, opticalProfile: waterOpticalProfile, shoreFoamProfile, reflectionProfile });
     scene.add(water.surface);
 
     const camera = new PerspectiveCamera(), shadowView = new Matrix4();
@@ -214,7 +216,7 @@ export async function createRuntime(pkg, options) {
       },
       report() {
         return {
-          state, backend, waterOpticalProfile, shoreFoamProfile, cloudModel, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, lampExposure: exposureFromEv100(current.profile.lampExposureEv100), sunLux: current.light.sunLux, skyHorizontalLux: current.light.skyHorizontalLux.map(v => Number(v.toPrecision(6))) },
+          state, backend, waterOpticalProfile, shoreFoamProfile, reflectionProfile, cloudModel, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, lampExposure: exposureFromEv100(current.profile.lampExposureEv100), sunLux: current.light.sunLux, skyHorizontalLux: current.light.skyHorizontalLux.map(v => Number(v.toPrecision(6))) },
           lod: { reviewOverride: options.reviewLod ?? null, method: 'scene descriptor policy per instance; terrain review refines by actual screen-space error', pixelThreshold, terrainReviewMaxErrorPixels: TERRAIN_REVIEW_MAX_ERROR_PIXELS, summary: summarizeLods(current.lods), instances: current.lods },
           localFixtures: { method: 'photographic yard and entrance spill spotlights', castShadows: false, lights: yardPlan },
           reflection: { method: 'planar mirror pass', size: [water.reflectionTarget.width, water.reflectionTarget.height] },

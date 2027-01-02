@@ -83,10 +83,10 @@ jobs:
   capture:
     name: Build the landscape and draw requested views
     runs-on: ubuntu-24.04
-    # PR review renders eleven full-resolution software WebGPU views.
-    # Keep the single-view REF dispatch budget and allowlist unchanged;
-    # build the shared package once for the complete architectural review.
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 55 || 20 }}
+    # A request builds and draws here. A pull request only builds here; the job below shares out its views.
+    timeout-minutes: 20
+    outputs:
+      shards: ${{ steps.identity.outputs.shards }}
     env:
       BLENDER_VERSION: '4.5.14'
       BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
@@ -253,6 +253,8 @@ jobs:
             camera="${view%%:*}"; light="${view#*:}"
             jq -e --arg camera "$camera" --arg light "$light" 'any(.cameras[]; .id == $camera) and any(.lighting.profiles[]; .id == $light)' "arctic-factory/scenes/$SCENE.layout.json" >/dev/null
           done
+          # A view takes most of a minute of all processors, so a pull request draws three per runner.
+          printf '%s\n' "${views[@]}" | jq -Rnc '[inputs] as $v | [range(0; $v | length; 3) as $i | $v[$i:$i + 3] | join(",")] | "shards=\(tojson)"' -r >> "$GITHUB_OUTPUT"
           start="$(date +%s)"
           echo "start=$start" >> "$GITHUB_OUTPUT"
           digest="$(printf '%s\n' "$HEAD_SHA" "$SCENE" full "$BLENDER_VERSION" "$BLENDER_SHA256" \
@@ -273,7 +275,7 @@ jobs:
           path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
           key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
       - name: Restore pinned Chromium
-        if: env.CAPTURE_BACKEND == 'webgpu'
+        if: env.CAPTURE_BACKEND == 'webgpu' && github.event_name == 'workflow_dispatch'
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
@@ -291,10 +293,30 @@ jobs:
             tar -xJf "$RUNNER_TEMP/$release.tar.xz" -C "$RUNNER_TEMP/blender" "$release/${BLENDER_VERSION%.*}/python"
           fi
           echo "BLENDER_PYTHON=$RUNNER_TEMP/blender/$release/${BLENDER_VERSION%.*}/python/bin/python3.11" >> "$GITHUB_ENV"
+      # Finished steps of earlier builds: land, ice, single buildings, textures. Each has a key over everything that decides its
+      # bytes (af_producer/cache.py) and is checked by SHA-256, so a change makes only what it touches. The processor is part of it.
+      - name: Name the finished steps
+        id: steps-key
+        if: steps.landscape-cache.outputs.cache-hit != 'true'
+        working-directory: arctic-factory/producer
+        run: |
+          machine="$("$BLENDER_PYTHON" -c 'import hashlib, json; from af_producer.cache import machine; print(hashlib.sha256(json.dumps(machine(), sort_keys=True).encode()).hexdigest()[:16])')"
+          echo "prefix=af-steps-v1-${RUNNER_OS}-${RUNNER_ARCH}-$machine" >> "$GITHUB_OUTPUT"
+      - name: Restore finished steps
+        id: steps
+        if: steps.landscape-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/af-steps
+          key: ${{ steps.steps-key.outputs.prefix }}-${{ env.SCENE }}-
+          restore-keys: ${{ steps.steps-key.outputs.prefix }}-
       - name: Build the full landscape
+        id: build
         if: steps.landscape-cache.outputs.cache-hit != 'true'
         run: |
-          "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --scene "$SCENE" --profile full --out "$RUNNER_TEMP/landscape"
+          "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --scene "$SCENE" --profile full --cache "$RUNNER_TEMP/af-steps" --steps --out "$RUNNER_TEMP/landscape" | tee "$RUNNER_TEMP/build.txt"
+          { echo '```'; cat "$RUNNER_TEMP/build.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "steps=$(cd "$RUNNER_TEMP/af-steps/entries" && ls | LC_ALL=C sort | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
           python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["canonicalInterpreter"] is not True)' "$RUNNER_TEMP/landscape/build-report.json"
       - name: Verify package identity and complete file inventory
         id: package
@@ -400,15 +422,35 @@ jobs:
           echo "LANDSCAPE_PACKAGE=$root/package" >> "$GITHUB_ENV"
           printf 'Landscape cache hit: %s; package preparation incl. restore: %s s; package bytes: %s\n' \
             "${PACKAGE_CACHE_HIT:-false}" "$(( $(date +%s) - PREP_START ))" "$(du -sb "$root/package" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+      # Pull requests read these steps and never write them: a cache of main is there for all of them.
+      - name: Save finished steps
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.build.outputs.steps != '' && !endsWith(steps.steps.outputs.cache-matched-key, steps.build.outputs.steps)
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/af-steps
+          key: ${{ steps.steps-key.outputs.prefix }}-${{ env.SCENE }}-${{ steps.build.outputs.steps }}
+      - name: Hand the package to the drawing jobs
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: landscape-package-${{ github.run_id }}
+          path: ${{ env.LANDSCAPE_PACKAGE }}
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
       - name: Install the renderer
-        if: env.CAPTURE_BACKEND == 'webgpu'
+        if: env.CAPTURE_BACKEND == 'webgpu' && github.event_name == 'workflow_dispatch'
         working-directory: arctic-factory/runtime
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm install --global --ignore-scripts --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
-          if playwright install-deps chromium --dry-run; then playwright install chromium; else playwright install --with-deps chromium; fi
+          # The runner nearly always has the libraries already, and fetching them took up to three minutes.
+          playwright install chromium
+          probe() { NODE_PATH="$(npm root -g)" node -e "require('playwright').chromium.launch().then((b) => b.close()).catch((e) => { console.error(e.message); process.exit(1); })"; }
+          probe || { playwright install-deps chromium; probe; }
       - name: Draw and check
-        if: env.CAPTURE_BACKEND == 'webgpu'
+        if: env.CAPTURE_BACKEND == 'webgpu' && github.event_name == 'workflow_dispatch'
         working-directory: arctic-factory/runtime
         run: |
           extra=()
@@ -431,6 +473,7 @@ jobs:
         if: github.event_name == 'pull_request' && env.SCENE == 'AF-LANDSCAPE-002'
         working-directory: arctic-factory/scenes
         run: |
+          mkdir -p "$RUNNER_TEMP/view"
           "$BLENDER_PYTHON" -m unittest tests.test_harbour_access
           "$BLENDER_PYTHON" -m af_scenes.harbour_access --layout AF-LANDSCAPE-002.layout.json \
             --built "$RUNNER_TEMP/landscape/built" --commit "$HEAD_SHA" \
@@ -443,9 +486,70 @@ jobs:
           path: ${{ runner.temp }}/landscape-cache
           key: ref-landscape-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.identity.outputs.digest }}
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && (github.event_name == 'workflow_dispatch' || env.SCENE == 'AF-LANDSCAPE-002')
         with:
           name: ${{ steps.names.outputs.artifact }}
+          path: ${{ runner.temp }}/view
+          if-no-files-found: error
+          retention-days: 14
+  draw:
+    name: Draw views
+    needs: capture
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        views: ${{ fromJSON(needs.capture.outputs.shards) }}
+    env:
+      PLAYWRIGHT_VERSION: '1.63.0'
+      VIEWS: ${{ matrix.views }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          sparse-checkout: |
+            arctic-engine
+            arctic-factory
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: npm
+          cache-dependency-path: arctic-factory/runtime/package-lock.json
+      - name: Restore pinned Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: arctic-factory-chromium-${{ runner.os }}-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: landscape-package-${{ github.run_id }}
+          path: ${{ runner.temp }}/package
+      - name: Install the renderer
+        working-directory: arctic-factory/runtime
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --global --ignore-scripts --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          # The runner nearly always has the libraries already, and fetching them took up to three minutes.
+          playwright install chromium
+          probe() { NODE_PATH="$(npm root -g)" node -e "require('playwright').chromium.launch().then((b) => b.close()).catch((e) => { console.error(e.message); process.exit(1); })"; }
+          probe || { playwright install-deps chromium; probe; }
+      - name: Draw and check
+        id: draw
+        working-directory: arctic-factory/runtime
+        run: |
+          [[ "$VIEWS" =~ ^[a-z0-9:,-]+$ ]]
+          first="${VIEWS%%,*}"; echo "name=${first/:/-}" >> "$GITHUB_OUTPUT"
+          xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package "$RUNNER_TEMP/package" \
+            --out "$RUNNER_TEMP/view" --cases "$VIEWS" --size 1920x1080 --timeout 480 --reuse-scene
+          python3 ../tests/check_captures.py "$RUNNER_TEMP/view" --commit "$HEAD_SHA" --cases "$VIEWS" --size 1920x1080
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: landscape-views-${{ steps.draw.outputs.name || strategy.job-index }}-${{ github.run_id }}
           path: ${{ runner.temp }}/view
           if-no-files-found: error
           retention-days: 14

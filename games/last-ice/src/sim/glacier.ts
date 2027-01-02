@@ -89,7 +89,7 @@ export function glacier(): Level {
     id: 1, title: 'The Frozen Heart', opening: 'Stay on the ice, little one. I will bring the cold back.',
     pitch: 'Hot water from a drilling station is hollowing out the glacier, and the sea no longer freezes. Siku leaves her cub on the last floe and goes in to stop it.',
     mass, boxes, opens: { 'lever-cage': 'gate-cage' }, platesOpen: 'gate-weights',
-    gateLines: { 'gate-cage': 'Below, a gate has opened. There is a second block behind it.', 'gate-weights': 'The way to the heart is open.', 'gate-north': 'The north gate is open.' }, altarOpens: 'gate-north',
+    gateLines: { 'gate-cage': 'Below, a gate has opened. There is a second block behind it.', 'gate-weights': 'The way to the heart is open.', 'gate-north': 'The gate behind the altar is open.' }, altarOpens: 'gate-north',
     power: { levers: VALVES, cage: 'cage', line: 'The pumps fall silent. The cage around the heart is open.' },
     water: [
       { min: [-140, -12, -160], max: [140, 0, -16] },
@@ -165,8 +165,8 @@ export function glacier(): Level {
         if (g.zone === 'Hall of Weights' && !has('heart-weights')) return g.opened.has('gate-weights') ? 'Take the heart behind the open gate' : g.levers.has('lever-cage') ? `Set a block on each plate: ${g.plates.size} of 2` : 'Move a block to the high ledge and climb to the lever';
         if (g.zone === 'The Drowned Passage' && !has('heart-water')) return g.pos[0] < 40 ? 'Dive through the flooded tunnel' : 'Climb to the heart';
         if (g.carried.length) return `Place the ice heart${g.carried.length > 1 ? 's' : ''} on the altar`;
-        if (g.placed.length >= 2) return 'Go through the north gate';
-        return g.placed.length === 0 ? 'Find the ice hearts in the east and west' : `Find the ice heart in the ${has('heart-weights') ? 'east' : 'west'}`;
+        if (g.placed.length >= 2) return 'Go through the gate behind the altar';
+        return g.placed.length === 0 ? 'Find the ice hearts in the side halls, left and right' : `Find the ice heart in the ${has('heart-weights') ? 'drowned passage' : 'hall of weights'}`;
     },
   };
 }

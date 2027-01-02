@@ -116,7 +116,6 @@ export class Driver {
   private aim(name: string, child: string, direction: Vector3) { this.swing(this.bone(name), this.bone(child), () => direction.clone()); }
   private swing(b: Object3D | undefined, end: Object3D | undefined, to: (from: Vector3) => Vector3) {
     if (!b || !end) return;
-    b.updateWorldMatrix(true, true);
     const from = b.getWorldPosition(new Vector3()), now = end.getWorldPosition(new Vector3()).sub(from).normalize(), turn = new Quaternion().setFromUnitVectors(now, to(from).normalize());
     const above = b.parent!.getWorldQuaternion(new Quaternion());
     b.quaternion.premultiply(above.clone().invert().multiply(turn).multiply(above));
