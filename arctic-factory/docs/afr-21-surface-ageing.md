@@ -101,3 +101,37 @@ determinism, ordered painted-steel severity and unchanged glass/ice/snow.
 The connector session could not execute the full checkout or inspect
 original candidate images; visual benefit and both renderer outputs remain
 unverified.
+
+
+## Iteration 3 — marine winch exposure
+
+The stern trawler's YAML-defined pair of deck winches in AF-SHIP-001
+now selects the maintained condition. The existing winch component
+accepts legacy (default), new, maintained and aged; other definitions
+and direct callers retain legacy behavior. The maintained example
+represents a hypothetical twelve-year machine with regular maintenance,
+and aged a twenty-eight-year machine with less maintenance. For each
+condition, the exposed flange, skid and shaft receive a higher
+salt/contact/exposure dose than the side frames and motor. No blanket
+rust layer is applied to rope; the winding, packed core and rope
+material remain unchanged. The existing ranked paint masks handle
+localization. Base recipes remain AFR-02's responsibility.
+
+Test at all three LODs, with matched seed, part name, placement and
+dimensions. Check that the only altered chunk data are painted-steel
+wear values, that equal authored wear differs across exposed and
+sheltered regions, and that new/maintained/aged severity is bounded
+and ordered. At LOD2 the existing winch draws only the rope; no new
+geometry is added. Regress definition defaults and explicit opt-in.
+The existing component schema validates the condition choices.
+
+Original close-up screenshot evidence remains outstanding. The earlier
+REF request was rejected by the daily quota, and the available
+landscape/game operation is not a matched isolated winch capture.
+Use the existing local CPU Cycles and software WebGPU review routes
+with the same trawler revision and three condition settings. Compare
+flanges, rope contact, motor casing and skid against licensed real
+marine equipment photographs before tuning the artistic estimates.
+The connector session did not execute the full test suite or either
+renderer. No photographic improvement or physical GPU performance
+is claimed.

@@ -59,9 +59,10 @@ def bollards(k, c, m):
     s.bollards(k, (0, 0, 0), 0, c.size, c.paint)
 
 
-@gear("winch", width=Number(.3, 6, 1.4), radius=Number(.1, 2, .35), paint=Colour(MACHINE), rope=Colour((.25, .24, .2)))
+@gear("winch", width=Number(.3, 6, 1.4), radius=Number(.1, 2, .35), paint=Colour(MACHINE), rope=Colour((.25, .24, .2)),
+      condition=Choice("legacy", "new", "maintained", "aged", default="legacy"))
 def winch(k, c, m):
-    s.winch(k, (0, 0, 0), 0, c.width, c.radius, c.paint, c.rope)
+    s.winch(k, (0, 0, 0), 0, c.width, c.radius, c.paint, c.rope, condition=c.condition)
 
 
 @gear("crane", height=Number(.5, 12, 3), reach=Number(2, 40, 11), up=Number(-10, 80, 12, "degrees"), radius=Number(.15, 1.5, .55), rest=Number(0, 30, 0), paint=Material("gear"))
