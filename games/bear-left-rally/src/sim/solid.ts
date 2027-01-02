@@ -53,7 +53,7 @@ export function solidOf({ road, ground, notes, edge, every, stones, start, split
   // Along a bridge, and before and after it, where they come closer to the road from its shoulder.
   let n = 0; for (const [a, b] of bridges) {
     const many = Math.ceil((b - a + 2 * RUN) / 6), long = (b - a + 2 * RUN) / many, out = (s: number) => rail + (edge + 0.85 - rail) * smooth(2, 22, Math.max(a - s, s - b));
-    for (let k = 0; k < many; k++) for (const way of [-1, 1]) { const s = a - RUN + k * long, from = out(s), to = out(s + long); add('rail', s + long / 2, (way * (from + to)) / 2, 0.1, 1.15, n++, long / 2, (way * (to - from)) / 2); }
+    for (let k = 0; k < many; k++) for (const way of [-1, 1]) { const s = a - RUN + k * long; if (tunnel && s > tunnel.from && s < tunnel.to + 1) continue; const from = out(s), to = out(s + long); add('rail', s + long / 2, (way * (from + to)) / 2, 0.1, 1.15, n++, long / 2, (way * (to - from)) / 2); }
   }
   if (tunnel) walls(road, tunnel, (x, z, ax, az, r, high, s, side) => all.push({ id: all.length, kind: 'wall', x, z, ax, az, r, top: ground.height(x, z) + high, s, side, n: n++, way: 'left' }));
   return new Solid(all);

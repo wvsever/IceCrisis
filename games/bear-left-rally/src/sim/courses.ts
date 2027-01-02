@@ -16,6 +16,7 @@ export interface Hills {
   /** Metres along the road between two racks on which cod dries; left out where there are none. */ readonly racks?: number;
   /** The road goes over a frozen lake, so the ice is pushed up into heaps and there are no rocks. */ readonly lake?: boolean;
   /** Islands along the open sea, which lies to the left, at -x: no mountains there. The sea is open water, as deep as this in metres, and 0 on land. */ readonly ocean?: (x: number, z: number) => number;
+  /** That water is a fjord between mountains on all sides, without swell, and not the ocean. */ readonly fjord?: boolean;
   /** How high the mountains around it are, as a share of those around the fjord. */ readonly peaks: number;
 }
 export interface Course {
@@ -30,7 +31,7 @@ export interface Course {
   /** Metres along the road from one heap of ice to the next. */ readonly heaps: number;
   /** A road of bare asphalt, without snow or ice: its height in metres at places equally far apart from its start to its end, and its bridges and its tunnel, from and to on the stage. */ readonly tar?: {
     /** Who measured it. The licence wants it said wherever it is used. Then road and land are the real ones, and the road follows them exactly; left out where they are invented. */ readonly credit?: string;
-    readonly heights: readonly number[]; readonly bridges?: readonly (readonly [from: number, to: number])[]; readonly tunnel?: { readonly from: number; readonly to: number };
+    readonly heights: readonly number[]; readonly bridges?: readonly (readonly [from: number, to: number])[]; readonly tunnel?: { readonly from: number; readonly to: number }; /** The bridges hang on cables. */ readonly hung?: boolean;
   };
 }
 
@@ -127,10 +128,10 @@ export const COURSES = [
     hills: { height: heightOf, woods: 0, line: 0, cabins: 3, cairns: 0, ocean: depthOf, peaks: 1 }, heaps: 46,
   },
   {
-    id: 'vallavik', name: 'Vallavik', about: 'Norway, through the mountain: asphalt along the fjord, into the tunnel, and around a lit pillar of rock in a blue cavern deep inside.',
-    points: vallavik.POINTS, rises: [[0.1, 24, 1.3], [0.27, 26, 1.4], [0.8, 24, 1.3], [0.9, 26, 1.4]], swept: [],
-    medals: [116, 122, 131], land: NORWAY, ridges: 0, clear: 2, tar: { heights: vallavik.HEIGHTS, tunnel: vallavik.TUNNEL },
-    hills: { height: (x, z) => shore(x, z, 150) * vallavik.heightOf(x, z), woods: 0.8, line: 62, cabins: 3, cairns: 0, peaks: 1.1 }, heaps: 36,
+    id: 'vallavik', name: 'Vallavik', about: 'Norway, through the mountain: asphalt along the fjord, into the tunnel, around a lit pillar of rock in a blue cavern, and out onto a bridge that hangs high over the water.',
+    points: vallavik.POINTS, rises: [[0.1, 24, 1.3], [0.27, 26, 1.4], [0.845, 24, 1.2], [0.95, 26, 1.4]], swept: [],
+    medals: [115, 121, 130], land: vallavik.LAND, ridges: 0, clear: 2, tar: { heights: vallavik.HEIGHTS, tunnel: vallavik.TUNNEL, bridges: [vallavik.BRIDGE], hung: true },
+    hills: { height: vallavik.heightOf, ocean: vallavik.depthOf, fjord: true, woods: 0.8, line: 62, cabins: 3, cairns: 0, peaks: 1.1 }, heaps: 36,
   },
 ] as const satisfies readonly Course[];
 export type CourseId = (typeof COURSES)[number]['id'];

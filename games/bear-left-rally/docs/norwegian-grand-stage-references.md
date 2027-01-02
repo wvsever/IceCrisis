@@ -107,7 +107,7 @@ The owner sent two pictures on 1 January 2027, called "the roundabout in the Val
 - A ring of white lamps that hangs from the roof around the pillar, and a row of lamps along the roof of each tunnel.
 - Dark asphalt with a double yellow line, white edges, cross lines before the junction and a row of white triangles where one gives way; raised kerbs, a yellow sign over the road with the directions, a blue arrow at the island.
 
-Still missing: where the real tunnels run, how wide they are and how large the cavern is, from open data; raised kerbs; and the Hardanger Bridge, to which the real tunnel leads.
+Still missing: where the real tunnels run, how wide they are and how large the cavern is, from open data; and raised kerbs. Since 2 January 2027 the tunnel ends at a hanging bridge, as the real one does at the Hardanger Bridge; it was made from memory of that bridge, without a picture or measures, and is a third as long.
 
 ## Data acquisition and rights
 

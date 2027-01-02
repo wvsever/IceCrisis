@@ -6,6 +6,7 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, DoubleS
 import { abs, attribute, float, fract, fwidth, max, mix, positionWorld, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { clouds } from '../../../../arctic-engine/tsl/clouds.ts';
+import { hangs } from './hanging.ts';
 import { RUN, type Body } from '../sim/solid.ts';
 import { RAIL, TAR, type Stage } from '../sim/stage.ts';
 
@@ -38,11 +39,10 @@ export function bridges(stage: Stage, shade: number | null): Group {
 
   // The asphalt, in lengths of which those out of sight cost nothing. On a bridge it ends at the kerbs.
   if (shade === null && stage.paved) {
-    // In a tunnel the floor is drawn with it.
-    const { tunnel } = stage, ends = [0, ...(tunnel ? [tunnel.from, tunnel.to] : stage.bridges.flat()), road.length];
+    const { tunnel } = stage, ends = [0, ...(tunnel ? [tunnel.from, tunnel.to] : []), ...stage.bridges.flat(), road.length];
     for (let k = 0; k + 1 < ends.length; k++) {
-      if (tunnel && k % 2) continue;
-      const a = ends[k]!, b = ends[k + 1]!, many = Math.ceil((b - a) / 90), w = k % 2 ? RAIL - 0.2 : TAR, foot = k % 2 ? 0 : -0.5;
+      // In a tunnel the floor is drawn with it.
+      const a = ends[k]!, b = ends[k + 1]!; if (tunnel && a === tunnel.from) continue; const deck = k % 2, many = Math.ceil((b - a) / 90), w = deck ? RAIL - 0.2 : TAR, foot = deck ? 0 : -0.5;
       for (let n = 0; n < many; n++) show(along(stage, a + ((b - a) * n) / many, a + ((b - a) * (n + 1)) / many, 2, () => [[-w - 0.02, foot], [-w, -0.015], [0, 0.005], [w, -0.015], [w + 0.02, foot]], true), tar);
     }
   }
@@ -51,6 +51,7 @@ export function bridges(stage: Stage, shade: number | null): Group {
     // Deepest over the piers: two of them under the high bridge, and a row of round columns in pairs under the others.
     const deep = (s: number) => { const t = (s - a) / bay, near = high ? Math.min(Math.abs(t - 1), Math.abs(t - 3)) : Math.abs(t - Math.round(t)) * 2; return high ? long * (0.0105 + 0.0165 * Math.max(0, 1 - near) ** 2) : bay * (0.045 + 0.022 * (1 - Math.min(1, near * 2))); }, w = HALF * 0.58, every = high ? 3 : bay / 8;
     const body = () => {
+      if (stage.hung) { hangs(stage, a, b, (outline, every) => along(stage, a, b, every, outline), root); return; }
       if (high) show(along(stage, a, b, every, (s) => [[-HALF, -0.06], [HALF, -0.06], [HALF, -0.34], [w + 0.25, -0.62], [w, -0.88], [w * 0.94, -deep(s) - 0.08], [-w * 0.94, -deep(s) - 0.08], [-w, -0.88], [-w - 0.25, -0.62], [-HALF, -0.34]]), concrete);
       else { show(along(stage, a, b, every, () => [[-HALF, -0.06], [HALF, -0.06], [HALF, -0.38], [-HALF, -0.38]]), concrete); for (const c of [-2.3, 2.3]) show(along(stage, a, b, every, (s) => [[c - 0.9, -0.36], [c + 0.9, -0.36], [c + 0.78, -0.36 - deep(s)], [c - 0.78, -0.36 - deep(s)]]), concrete); }
       for (let k = 0; k <= spans; k++) {
@@ -70,7 +71,7 @@ export function bridges(stage: Stage, shade: number | null): Group {
   // The rails of steel on both shoulders, where the rules have them.
   const rails = solid.all.filter((o): o is Body => o.kind === 'rail' && !stage.bridges.some(([a, b]) => o.s > a && o.s < b)), stand = posts(Math.max(1, rails.length), new BoxGeometry(0.11, 1.9, 0.07).translate(0, -0.2, 0), zinc); stand.count = rails.length;
   rails.forEach((o, n) => post(stand, n, o.s, o.side + Math.sign(o.side) * 0.1));
-  for (const [a, b] of stage.bridges) for (const [from, to] of [[a - RUN, a], [b, b + RUN]] as const) for (const way of [-1, 1]) {
+  for (const [a, b] of stage.bridges) for (const [from, to] of [[Math.max(a - RUN, stage.tunnel && stage.tunnel.to < a ? stage.tunnel.to + 1.5 : 0), a], [b, b + RUN]] as const) for (const way of [-1, 1]) {
     const own = rails.filter((o) => Math.sign(o.side) === way && o.s > from && o.s < to).sort((c, d) => c.s - d.s); if (!own.length) continue;
     const out = (s: number) => { const k = own.findIndex((o) => o.s >= s), q = own[Math.max(0, k)]!, l = own[k < 0 ? own.length - 1 : Math.max(0, k - 1)]!, c = k < 0 ? own.at(-1)! : q; return c.s === l.s ? c.side : l.side + ((c.side - l.side) * (s - l.s)) / (c.s - l.s); };
     show(along(stage, from, to, 2, (s) => { const c = s > own.at(-1)!.s || s < own[0]!.s ? (Math.abs(s - a) < 3 || Math.abs(s - b) < 3 ? way * RAIL : out(s)) : out(s), i = -way * 0.045; return [[c, 0.78], [c + i, 0.72], [c, 0.62], [c + i, 0.52], [c, 0.44], [c - i * 0.3, 0.44], [c - i * 0.3, 0.78]]; }), zinc);
