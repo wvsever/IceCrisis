@@ -348,5 +348,57 @@ class WeatheringTest(unittest.TestCase):
             np.testing.assert_array_equal(pixels, maps[name])
 
 
+    def test_concrete_spalls_are_sparse_joint_local_and_repeatable(self):
+        from af_producer.structures.textures_recipes import Grid, _concrete_joint_chips, _round
+
+        for size in (128, 512, 1024):
+            with self.subTest(size=size):
+                g = Grid(size, 11, 4.)
+                mask = _concrete_joint_chips(g)
+                distance = np.minimum(_round(g.u * 2) * 2., _round(g.v * 3) * 4. / 3)
+                self.assertTrue(np.all(np.isfinite(mask)))
+                self.assertGreater(float(mask.max()), 0.)
+                self.assertLessEqual(float(mask.max()), 1.)
+                self.assertLess(float(np.count_nonzero(mask) / mask.size), .10)
+                self.assertFalse(np.any(mask[distance > .05]))
+                np.testing.assert_array_equal(mask, _concrete_joint_chips(g))
+                self.assertFalse(np.array_equal(mask, _concrete_joint_chips(Grid(size, 12, 4.))))
+
+    def test_concrete_mineral_fringe_is_source_bound_and_periodic(self):
+        from af_producer.structures.textures_recipes import Grid, _concrete_mineral_fringe
+
+        g = Grid(128, 11, 4.)
+        source = np.zeros(g.u.shape, np.float32)
+        column = np.ones_like(source)
+        self.assertFalse(np.any(_concrete_mineral_fringe(g, source, column)))
+        source[124, 48] = 1.
+        self.assertFalse(np.any(_concrete_mineral_fringe(g, source, 0 * column)))
+        fringe = _concrete_mineral_fringe(g, source, column)
+        self.assertTrue(np.all((fringe >= 0) & (fringe <= 1)))
+        self.assertGreater(float(fringe.max()), 0.)
+        np.testing.assert_allclose(
+            np.roll(fringe, (9, 7), axis=(0, 1)),
+            _concrete_mineral_fringe(g, np.roll(source, (9, 7), axis=(0, 1)), column),
+            atol=1e-6)
+
+    def test_concrete_weathering_preserves_material_contract(self):
+        from af_producer.structures.textures import build_surface
+        from af_producer.structures.textures_recipes import Grid, concrete
+
+        for size in (128, 512):
+            with self.subTest(size=size):
+                albedo, height, rough, cavity, hold = concrete(Grid(size, 11, 4.))
+                self.assertIsNone(hold)
+                for field in (albedo, height, rough):
+                    self.assertTrue(np.all(np.isfinite(field)))
+                self.assertLess(float(np.ptp(height)), .04)
+                maps = build_surface("concrete", size, 11, 4.)
+                self.assertEqual(set(maps), {"baseColor", "normal", "orm", "paint"})
+                self.assertTrue(np.all(maps["paint"] == 255))
+                self.assertTrue(np.all(maps["orm"][..., 2] == 0))
+                for name, pixels in build_surface("concrete", size, 11, 4.).items():
+                    np.testing.assert_array_equal(pixels, maps[name])
+
+
 if __name__ == "__main__":
     unittest.main()

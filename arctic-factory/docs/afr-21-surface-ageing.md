@@ -229,3 +229,34 @@ matched wear settings; compare finite scratch and runoff placement with
 real maintained marine/industrial steel. Full tests and original renders
 have not been executed in this connector session. This is DEV only;
 no photorealism or renderer parity claim is made.
+
+
+## Iteration 7 — cast concrete joint deterioration
+
+The cast concrete recipe already models formwork, tie holes, pores,
+hairline cracks and water stains. Add sparse shallow spalling at the
+existing panel-joint lattice, using seeded finite chips with tapered
+ends and metre-based widths. The chip contributes at most 1.8 mm of
+additional relief, with modest exposed aggregate colour and roughness.
+The existing crack and chip sources now also feed short drainage paths;
+a wrapped, softened fringe concentrates pale mineral residue at their
+edges instead of adding independent white noise or blanket rust.
+These are restrained artistic estimates, not measured concrete
+degradation or actual defects in the Aguilonius reconstruction.
+
+Only the shared cast concrete baseColor, normal and ORM recipes change.
+The concrete-paving recipe remains separate and unchanged, as do
+material IDs, paint semantics, texture count, geometry, runtime
+sampling and CPU-first production. Existing cast concrete assets can
+therefore exhibit different surface detail even with the reference
+condition; exact office definition and authored finishes are untouched.
+This is baked microdetail, not age-dependent spatial masks or collision
+damage. Both renderers consume the maps but visual parity is unverified.
+
+Tests cover joint locality, sparse and bounded masks at multiple
+resolutions, seed repeatability, source-gated and periodic mineral
+fringes, shallow relief and the dielectric/nonpainted map contract.
+Full tests and original screenshot comparisons have not been executed
+in this connector session. Compare matched close and medium views of
+cast concrete walls, canopy and retaining structures in CPU Cycles
+and software WebGPU before claiming photographic improvement.
