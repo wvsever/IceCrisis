@@ -1,0 +1,58 @@
+"""AFR-21: age controls preserve geometry and existing mask semantics."""
+import unittest
+import numpy as np
+from af_producer.structures.kit import Kit
+from af_producer.structures.weathering import WeatheringProfile
+
+
+class WeatheringTest(unittest.TestCase):
+    def test_age_exposure_and_maintenance(self):
+        def wear(age=20, exposure=.5, maintenance=.5, salt=0., contact=0.):
+            return WeatheringProfile(age, exposure, maintenance, salt, contact).wear_for("painted-steel", .3)
+        self.assertEqual(wear(age=0), 0)
+        self.assertGreater(wear(age=40), wear())
+        self.assertGreater(wear(exposure=1), wear(exposure=0))
+        self.assertGreater(wear(maintenance=0), wear(maintenance=1))
+        self.assertGreater(wear(salt=1), wear())
+        self.assertGreater(wear(contact=1), wear())
+        self.assertLessEqual(wear(age=200, exposure=1, maintenance=0, salt=1, contact=1), .85)
+
+    def test_material_response_and_special_channels(self):
+        p = WeatheringProfile(30, exposure=1, maintenance=0, salt=1)
+        self.assertGreater(p.wear_for("painted-steel", .3), p.wear_for("brick", .3))
+        for surface in ("glass", "snow", "ice", "foliage"):
+            self.assertEqual(p.wear_for(surface, .42), .42)
+        self.assertEqual(p.wear_for("painted-steel", .3, .7), p.wear_for("painted-steel", .3, .7))
+
+    def test_invalid_profiles(self):
+        for kwargs in ({"age_years": -1}, {"age_years": float("nan")},
+                       {"age_years": True}, {"age_years": 2, "salt": 1.1},
+                       {"age_years": 2, "maintenance": float("inf")}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                WeatheringProfile(**kwargs)
+        with self.assertRaises(ValueError):
+            WeatheringProfile(2).wear_for("brick", -.1)
+
+    def test_kit_geometry_unchanged_and_lod_stable(self):
+        profile = WeatheringProfile(35, exposure=.8, maintenance=.2, salt=.7)
+        values = []
+        for detail in range(3):
+            plain, aged = Kit(11, detail, "witness"), Kit(11, detail, "witness")
+            plain.box((0, 1, 0), (2, 2, 2), "painted-steel", wear=.3)
+            with aged.using(weathering=profile):
+                aged.box((0, 1, 0), (2, 2, 2), "painted-steel", wear=.3)
+            self.assertIsNone(aged.weathering)
+            self.assertEqual(len(plain.chunks), len(aged.chunks))
+            for a, b in zip(plain.chunks, aged.chunks):
+                for i in (0, 1, 2, 4, 5, 6):
+                    np.testing.assert_array_equal(a[i], b[i])
+                np.testing.assert_array_equal(a[3][:, :3], b[3][:, :3])
+                self.assertTrue(np.all(a[3][:, 3] == .3))
+                self.assertTrue(np.all(b[3][:, 3] == b[3][0, 3]))
+                values.append(b[3][0, 3])
+        self.assertTrue(all(v == values[0] for v in values))
+        self.assertNotEqual(values[0], .3)
+
+
+if __name__ == "__main__":
+    unittest.main()

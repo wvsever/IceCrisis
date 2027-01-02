@@ -13,6 +13,6 @@
     "arctic-rescue": { "folder": "games/arctic-rescue", "env": {}, "run": ["node", "e2e/views.mjs", "OUT", "--size=SIZE", "--only=start,play,sunward,crack,cub,storm,station,above"], "pictures": 8 },
     "last-ice-1": { "folder": "games/last-ice", "env": { "SOFTWARE": "1", "SIZE": "SIZE" }, "run": ["node", "e2e/views.mjs", "dist", "OUT", "1", "shore,beach,hall,pool,station", "backend=webgpu"], "pictures": 5 },
     "last-ice-2": { "folder": "games/last-ice", "env": { "SOFTWARE": "1", "SIZE": "SIZE" }, "run": ["node", "e2e/views.mjs", "dist", "OUT", "2", "thin,deck,hold,engine,bridge", "backend=webgpu"], "pictures": 5 },
-    "charge-rage-pickup": { "folder": "games/charge-rage", "env": {}, "run": ["node", "e2e/check.mjs", "OUT", "--size=SIZE", "--backend=webgpu", "--only=truck,side,rear,rear-above"], "pictures": 4, "names": ["truck.png", "side.png", "rear.png", "rear-above.png"] }
+    "charge-rage-pickup": { "folder": "games/charge-rage", "env": {}, "run": ["node", "e2e/check.mjs", "OUT", "--size=SIZE", "--backend=webgpu", "--only=truck,side,rear,rear-above,pickup-front,pickup-overhead,pickup-front-detail,pickup-wheel-detail"], "pictures": 8, "names": ["truck.png", "side.png", "rear.png", "rear-above.png", "pickup-front.png", "pickup-overhead.png", "pickup-front-detail.png", "pickup-wheel-detail.png"] }
   }
 }

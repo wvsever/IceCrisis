@@ -42,6 +42,17 @@ class PngMemory(unittest.TestCase):
                             self.assertEqual(encoded, original(pixels, srgb, level))
                             np.testing.assert_array_equal(decode_png(encoded), pixels)
 
+    def test_all_compression_levels_across_deflate_blocks(self):
+        rng = np.random.default_rng(42)
+        for pixels in (
+            rng.integers(0, 256, (257, 513, 3), dtype=np.uint8),
+            rng.integers(0, 65536, (257, 513), dtype=np.uint16),
+            np.tile(np.arange(513, dtype=np.uint16), (257, 1)),
+        ):
+            for level in range(-1, 10):
+                with self.subTest(shape=pixels.shape, level=level):
+                    self.assertEqual(encode_png(pixels, level=level), original(pixels, level=level))
+
     def test_up_filter_crosses_block_boundary(self):
         pixels = np.tile(np.arange(128, dtype=np.uint8)[None, :, None], (130, 1, 3))
         self.assertEqual(encode_png(pixels), original(pixels))

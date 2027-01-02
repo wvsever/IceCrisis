@@ -14,6 +14,7 @@ Shared environmental asset development and qualification for [Arctic Leap](../ga
 - [Agent instructions](AGENTS.md)
 - [Factory plan](docs/arctic-factory.md)
 - [Architecture](docs/architecture.md)
+- [Declarative structure definitions](docs/structure-definitions.md) and [implementation programme](docs/structure-definitions-programme.md)
 - [Catalogue](docs/catalogue.md)
 - [Source data and licensing](docs/source-data.md)
 - [Asset and scene contracts](docs/asset-contract.md)
@@ -36,6 +37,7 @@ The README files in the reserved directories document their boundaries; they are
 | docs/ | Specifications and acceptance requirements |
 | workstreams/ | Scoped parallel workstream briefs |
 | contracts/ | Machine-readable schemas, validators, stage guards and fixtures |
+| definitions/ | Declarative YAML structure source (planned loader; see specification) |
 | sources/ | Dataset provenance receipts, not bulk third-party data |
 | producer/ | Offline Blender and terrain tooling |
 | development/ | Isolated immutable DEV and TST revisions |

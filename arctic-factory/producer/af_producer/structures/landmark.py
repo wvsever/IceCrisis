@@ -8,7 +8,7 @@ import numpy as np
 from .houses_snow import FLOWN, SNOW, cut, drifts, noise, pillow, smooth
 from .kit import Part
 from .shapes import _spline, block
-from .landmark_green import beech, hedge, spruce, spruce_small
+from .landmark_green import beech, hedge, spruce, spruce_small, spruce_broad, spruce_young_narrow
 
 BRICK, PLASTER, WHITE, FRAME = (.19, .195, .21), (.23, .235, .25), (.90, .905, .90), (.74, .75, .745)      # painted brick, the plastered foot, cladding, window frames
 JOINT, ROOF, STEEL, GREY = (.62, .63, .64), (.20, .205, .215), (.70, .72, .73), (.44, .465, .49)
@@ -172,7 +172,7 @@ def _gable_joint_polygons(detail):
 def _gable(k):
     """The white end with staggered rectangular cladding joints."""
     k.poly([(-RUN, HANG, 0), (RUN, HANG, 0), (RUN, EAVE, 0),
-            (0, RIDGE, 0), (-RUN, EAVE, 0)], "moulded", WHITE, .12)
+            (0, RIDGE, 0), (-RUN, EAVE, 0)], "facade-coating", WHITE, .12)
     for polygon in _gable_joint_polygons(k.detail):
         k.poly(polygon, "moulded", GABLE_JOINT_TINT, .1)
 
@@ -376,6 +376,18 @@ def dug(x, z):
     return np.minimum(np.minimum(straight, bend), np.maximum(np.maximum(BAY[0] - x, x - BAY[2]), np.maximum(BAY[1] - z, z - BAY[3])))
 
 
+def garage_snow_distance(x, z):
+    """Visual snow exclusion for the excavation, including behind the recessed door.
+
+    Keep the gameplay drive and the original excavation definition unchanged.
+    The extra half metre behind the facade is an invisible mesh keep-out,
+    not an extension of the garage or a change to the driveway.
+    """
+    approach = np.maximum(np.abs(z - LANE["z"]) - LANE["half"],
+                          np.maximum(HALF - .5 - x, x - HALF))
+    return np.minimum(dug(x, z), approach)
+
+
 def _garage_door(k):
     """Closed sectional door in a masonry aperture, in local facade coordinates."""
     d = k.detail
@@ -535,7 +547,7 @@ def _entrance_street_wall(k, width, top, tint):
     holes = [(half + u - w / 2, y - CELLAR,
               half + u + w / 2, y + h - CELLAR)]
     k.panel((-half, CELLAR, 0), (half, CELLAR, 0), (-half, top, 0),
-            "moulded", tint, .1, holes if k.detail < 2 else [])
+            "facade-coating", tint, .1, holes if k.detail < 2 else [])
     _entrance_shutter(k, u, y, w, h)
 
 
@@ -624,26 +636,26 @@ def office(k):
     wide = GABLE + HALF; centre = (GABLE - HALF) / 2
     with k.at((centre, 0, NEAR), yaw=180):                          # u is centre - x
         y = TERRACE + .22; doors = [(-6.9, y, 2.5, 2.25, 2), (6.6, y, 2.6, 2.25, 2)]; small = [(x, y + 1.15, .5, .85, 1) for x in (-2.6, -.9, .8)]
-        k.panel((-wide / 2, HANG, 0), (wide / 2, HANG, 0), (-wide / 2, EAVE + .1, 0), "moulded", WHITE, .12, [(wide / 2 + u - w / 2, v - HANG, wide / 2 + u + w / 2, v + h - HANG) for u, v, w, h, _ in doors + small] if d < 2 else [])
+        k.panel((-wide / 2, HANG, 0), (wide / 2, HANG, 0), (-wide / 2, EAVE + .1, 0), "facade-coating", WHITE, .12, [(wide / 2 + u - w / 2, v - HANG, wide / 2 + u + w / 2, v + h - HANG) for u, v, w, h, _ in doors + small] if d < 2 else [])
         for i, (u, v, w, h, n) in enumerate(doors + small):
             _window(k, u, v, w, h, n, (.25, 0, .3, 0, 0)[i], 0, f"t{i}", sill=i > 1)
         if d < 2:
             _strips(k, [(u, TERRACE, u, EAVE) for u in (-8.3, -5.4, -3.5, -1.7, .2, 2.2, 4.3, 8.3)]); k.pipe([(-8.55, TERRACE, .07), (-8.55, EAVE, .07)], .05, "moulded", DARK, .1, (8, 4)[d])
     with k.at((centre, 0, FAR)):                                   # u is x - centre
         bands = [(4.7, 5.0, 5.6, 1.35, 4, 0), (-4.6, 5.0, 5.2, 1.35, 4, .3)]
-        k.panel((-wide / 2, TERRACE, 0), (wide / 2, TERRACE, 0), (-wide / 2, EAVE + .1, 0), "moulded", WHITE, .12, [(wide / 2 + u - w / 2, v - TERRACE, wide / 2 + u + w / 2, v + h - TERRACE) for u, v, w, h, *_ in bands] if d < 2 else [])
+        k.panel((-wide / 2, TERRACE, 0), (wide / 2, TERRACE, 0), (-wide / 2, EAVE + .1, 0), "facade-coating", WHITE, .12, [(wide / 2 + u - w / 2, v - TERRACE, wide / 2 + u + w / 2, v + h - TERRACE) for u, v, w, h, *_ in bands] if d < 2 else [])
         for i, (u, v, w, h, n, lit) in enumerate(bands):
             _window(k, u, v, w, h, n, lit, 0, f"b{i}", vertical_blinds=True)
         if d < 2:
             _strips(k, [(u, TERRACE, u, EAVE) for u in (-8.2, -1.3, .9, 8.3)])
-        k.panel((HALF - centre, HANG, 0), (wide / 2, HANG, 0), (HALF - centre, TERRACE, 0), "moulded", WHITE, .12)
-    k.panel((-HALF, TERRACE, BACK), (HALF, TERRACE, BACK), (-HALF, TERRACE, FAR), "moulded", WHITE, .1)
+        k.panel((HALF - centre, HANG, 0), (wide / 2, HANG, 0), (HALF - centre, TERRACE, 0), "facade-coating", WHITE, .12)
+    k.panel((-HALF, TERRACE, BACK), (HALF, TERRACE, BACK), (-HALF, TERRACE, FAR), "facade-coating", WHITE, .1)
     with k.at((GABLE, 0, MID), yaw=90):
         _gable(k)
-    k.panel((HALF, HANG, NEAR), (GABLE, HANG, NEAR), (HALF, HANG, FAR), "moulded", WHITE, .1)      # the underside that juts out
-    k.panel((HALF, HANG, FAR), (HALF, HANG, NEAR), (HALF, TERRACE, FAR), "moulded", WHITE, .1)
+    k.panel((HALF, HANG, NEAR), (GABLE, HANG, NEAR), (HALF, HANG, FAR), "facade-coating", WHITE, .1)      # the underside that juts out
+    k.panel((HALF, HANG, FAR), (HALF, HANG, NEAR), (HALF, TERRACE, FAR), "facade-coating", WHITE, .1)
     with k.at((-HALF, 0, MID), yaw=-90):
-        k.poly([(-RUN, TERRACE, 0), (RUN, TERRACE, 0), (RUN, EAVE, 0), (0, RIDGE, 0), (-RUN, EAVE, 0)], "moulded", WHITE, .12)
+        k.poly([(-RUN, TERRACE, 0), (RUN, TERRACE, 0), (RUN, EAVE, 0), (0, RIDGE, 0), (-RUN, EAVE, 0)], "facade-coating", WHITE, .12)
     _solar(k)
     _roof_trim(k)
 
@@ -652,15 +664,30 @@ def office(k):
     with k.at(((x0 + x1) / 2, 0, z1)):
         _entrance_street_wall(k, x1 - x0, top, black)
     with k.at((x1, 0, (z0 + z1) / 2), yaw=90):
-        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1, [(.5, .1 - CELLAR, 4.3, 2.5 - CELLAR)] if d < 2 else [])
+        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "facade-coating", black, .1, [(.5, .1 - CELLAR, 4.3, 2.5 - CELLAR)] if d < 2 else [])
         _window(k, -.1, .1, 3.8, 2.4, 4, .16, 0, "door", .35, False)
     with k.at((x0, 0, (z0 + z1) / 2), yaw=-90):
-        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1)
-    k.panel((x0, CELLAR, z0), (-HALF, CELLAR, z0), (x0, top, z0), "moulded", black, .1); k.panel((-HALF, CELLAR, z0), (x0, CELLAR, z0), (-HALF, top, z0), "moulded", black, .1)
+        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "facade-coating", black, .1)
+    k.panel((x0, CELLAR, z0), (-HALF, CELLAR, z0), (x0, top, z0), "facade-coating", black, .1); k.panel((-HALF, CELLAR, z0), (x0, CELLAR, z0), (-HALF, top, z0), "facade-coating", black, .1)
     k.panel((x0, top, z1), (x1, top, z1), (x0, top, z0), "roofing", (.6, .6, .6), .2); k.box(((x0 + x1) / 2, top + .05, z1), (x1 - x0 + .1, .14, .14), "painted-steel", DARK, .1); k.box((x1, top + .05, (z0 + z1) / 2), (.14, .14, z1 - z0), "painted-steel", DARK, .1)
     pillow(k, ((x0 + x1) / 2, top, (z0 + z1) / 2 + .1), (x1 - x0 - .2, z1 - z0 - .3), .42, "hallroof")
     _entrance_paving(k)
-    drifts(k, [(-HALF, -BACK, HALF, BACK), (x0, z0, x1, z1)], (.5, .86), .62, 1.5, [([(x1 + .2, 10.4), (x1 + 5, 10.4)], 1.5), ([(-7.4, -BACK - .7), (4.6, -BACK - .7)], .75)], holes=lambda x, z: dug(x, z) - .3, height_limit=office_drift_limit)
+    _office_drifts(k)
+
+
+def _office_drifts(k):
+    """Exclude the excavation from both drift surfaces and their hanging skirts."""
+    # The drift generator's skirt can extend 1.05 m sideways from its rim.
+    # Include the diagonal sampling error and the cut interpolation tolerance,
+    # particularly at coarse LODs, rather than hanging snow into the garage.
+    step = (.25, .95, 2.4)[k.detail]
+    margin = 1.05 + .75 * step + .08
+    return drifts(k, [(-HALF, -BACK, HALF, BACK), (-11.0, BACK, 1.0, 13.0)],
+                  (.5, .86), .62, 1.5,
+                  [([(1.2, 10.4), (6.0, 10.4)], 1.5),
+                   ([(-7.4, -BACK - .7), (4.6, -BACK - .7)], .75)],
+                  holes=lambda x, z: garage_snow_distance(x, z) - margin,
+                  height_limit=office_drift_limit)
 
 
 # ---- the chargers --------------------------------------------------------------------------------------------------------
@@ -676,22 +703,78 @@ def _ring(k, lit, y, size=.15):
         k.poly(at(.80, -.008)[::-1], "moulded", (.02, .022, .026), .1)
 
 
+def _chamfered_post(k, centre, size, surface, tint, wear, bevel=.006):
+    """Extruded enclosure with real corner facets; retain the nominal outer dimensions."""
+    x, y, z = centre; w, h, depth = (v / 2 for v in size)
+    b = min(bevel, w / 2, depth / 2)
+    outline = [(-w + b, -depth), (w - b, -depth), (w, -depth + b),
+               (w, depth - b), (w - b, depth), (-w + b, depth),
+               (-w, depth - b), (-w, -depth + b)]
+    with k.at((x, y, z), pitch=-90):
+        k.prism(outline, -h, h, surface, tint, wear)
+
+
+CABLE_TINT = (.025, .025, .028)
+CONNECTOR_TINT = (.075, .080, .085)
+MOUNT_TINT = (.23, .25, .27)
+
+
+def _charging_cable_path(top, detail):
+    """Single hanging cable: gland to docked handle, with a smooth gravity sag."""
+    t = np.linspace(0, 1, (36, 10)[detail])
+    return np.stack([-.11 - .075 * t - .075 * np.sin(np.pi * t),
+                     top - .52 - .64 * np.sin(np.pi * t),
+                     .065 - .130 * t], axis=1)
+
+
+def _charging_connector(k, top, cable):
+    """Side-mounted socket cradle, docked plug and continuous rubber lead."""
+    d = k.detail
+    with k.using(snow=0.0):
+        k.box((-.115, top - .47, -.065), (.035, .12, .085), "moulded", CONNECTOR_TINT, .15)
+        if not cable:
+            return
+        path = _charging_cable_path(top, d)
+        k.pipe(path, .013, "moulded", CABLE_TINT, .12, (10, 5)[d])
+        a, b = path[0], path[-1]
+        k.cylinder(tuple(a + (0, -.025, 0)), tuple(a + (0, .035, 0)), .019,
+                   "moulded", CONNECTOR_TINT, .12, (10, 5)[d])
+        k.box((-.10, top - .485, .065), (.047, .055, .045), "moulded", CONNECTOR_TINT, .12)
+        k.cylinder(tuple(b), tuple(b + (0, .085, 0)), .026,
+                   "moulded", CONNECTOR_TINT, .12, (12, 6)[d])
+        k.cylinder((-.185, top - .435, -.065), (-.112, top - .435, -.065), .032,
+                   "moulded", CONNECTOR_TINT, .12, (12, 6)[d])
+        if d == 0:
+            # Flexible strain-relief ribs, not exposed electrical contacts.
+            for i in range(4):
+                y = top - .52 + .008 * i
+                k.cylinder((-.185, y, -.065), (-.185, y + .004, -.065), .028,
+                           "moulded", CABLE_TINT, .10, 10)
+
+
 def _post(k, lit=.9, cap=True, top=H, key="c", foot=True, cable=True, snow=1.0):
     d = k.detail
     if foot:
         k.box((0, -.53, 0), (.55, 1.14, .5), "concrete", (.72, .71, .69), .3)
-    k.box((0, top / 2 + .02, 0), (.20, top - .04, .15), "moulded", POST, .12)
-    k.box((0, top - .25, -.02), (.25, .50, .20), "moulded", POST, .15)
+    for centre, size, wear in (((0, top / 2 + .02, 0), (.20, top - .04, .15), .12),
+                               ((0, top - .25, -.02), (.25, .50, .20), .15)):
+        if d == 0:
+            _chamfered_post(k, centre, size, "moulded", POST, wear)
+        else:
+            k.box(centre, size, "moulded", POST, wear)
+    if foot and d < 2:
+        k.box((0, .052, 0), (.28, .024, .23), "painted-steel", MOUNT_TINT, .15)
+        if d == 0:
+            for x in (-.116, .116):
+                for z in (-.09, .09):
+                    k.cylinder((x, .064, z), (x, .072, z), .012, "metal", (.48, .49, .50), .2, 6)
     with k.at((0, 0, -.121)):
         _ring(k, lit, top - .17)
     if cap:
         with k.at((0, top + .045, .02), pitch=9):
             k.box((0, 0, 0), (.36, .045, .34), "moulded", CAP, .15); pillow(k, (0, .022, 0), (.33, .31), .10 * snow, key)
     if d < 2:
-        k.box((-.14, top - .52, 0), (.08, .16, .10), "moulded", (.05, .05, .055), .2)                 # the holster of the plug
-        if cable:
-            s = np.linspace(0, 1, (26, 8)[d]); loop = lambda r, x, low: [(x + .03 * np.sin(a * 9 + low), top - .45 - low * np.sin(np.pi * a) ** .75, -.01 + r * np.cos(np.pi * a)) for a in s]
-            k.pipe(loop(.16, -.17, .72), .013, "moulded", (.025, .025, .028), .2, (7, 3)[d], caps=False); k.pipe(loop(.11, -.20, .52), .013, "moulded", (.025, .025, .028), .2, (7, 3)[d], caps=False)
+        _charging_connector(k, top, cable)
     if d == 0:
         k.box((.045, .9, -.079), (.05, .09, .008), "moulded", (.78, .80, .80), .1, skip="+z")       # a plate without words
 
@@ -845,10 +928,52 @@ def _blown(k, X, Z):
     return np.clip(lie, -1, .16)
 
 
+# Resolve the thin snow film and paint markings on the same metre-scale field.
+# The broad transition represents a mixture of compacted snow and exposed
+# aggregate, not a second layer of geometry.
+PARKING_FILM_STEP = (.36, 1.3, 6.0)
+
+
+def parking_film(lie):
+    """Snow coverage of a paved surface, including the thin compacted fringe."""
+    return smooth(-.30, .075, lie)
+
+
 def _laid(k, x, z, y, surface, tint):
     """Level ground over the lines `x` and `z`, under a film of snow that thins out towards the bare places: its edge is drawn by the shader, not cut."""
     X, Z = np.meshgrid(x, z[::-1]); R, C = X.shape; i = (np.arange(R - 1)[:, None] * C + np.arange(C - 1)).ravel(); p = np.stack([X, 0 * X + y, Z], -1).reshape(-1, 3)
-    k.add(p, np.concatenate([np.stack([i, i + 1, i + C + 1], 1), np.stack([i, i + C + 1, i + C], 1)]), np.broadcast_to((0, 1.0, 0), p.shape), p[:, [0, 2]], surface, tint, .35, snow=smooth(-.24, .015, _blown(k, X, Z)).reshape(-1))
+    k.add(p, np.concatenate([np.stack([i, i + 1, i + C + 1], 1), np.stack([i, i + C + 1, i + C], 1)]), np.broadcast_to((0, 1.0, 0), p.shape), p[:, [0, 2]], surface, tint, .35, snow=parking_film(_blown(k, X, Z)).reshape(-1))
+
+
+def _apron_axis(lo, hi, step, near_lo, near_hi, fine):
+    """Keep broad ground sampling coarse; resolve the excavation locally."""
+    coarse = np.linspace(lo, hi, int((hi - lo) / step) + 1)
+    near = np.linspace(near_lo, near_hi,
+                       int(np.ceil((near_hi - near_lo) / fine)) + 1)
+    return np.concatenate([coarse[coarse < near_lo], near, coarse[coarse > near_hi]])
+
+
+def _parking_apron(k):
+    """Snow-covered ground around the paved yard, with a resolved garage cutout."""
+    step = (1.1, 3.2, 9.0)[k.detail]
+    fine = (.20, .22, .30)[k.detail]
+    # The office is 30 m north (+Z) of the parking part. Refine both axes
+    # around the entire drive/bay, including the recessed door at its start.
+    x = _apron_axis(-95, 95, step, HALF - 2,
+                    LANE["x"] + LANE["r"] + LANE["half"] + 2, fine)
+    z = _apron_axis(-75, 105, step, 30 + LANE["end"] - 2,
+                    30 + BAY[3] + 2, fine)
+    X, Z = np.meshgrid(x, z[::-1])
+    x0, z0, x1, z1 = PAVED
+    out = np.maximum(np.maximum(x0 - X, X - x1), np.maximum(z0 - Z, Z - z1))
+    rim = np.minimum(np.minimum(X + 95, 95 - X), np.minimum(105 - Z, Z + 75))
+    h = -.08 + .17 * smooth(0, 6, out) * (.3 + noise(k, "plain", X / 9 + 50, Z / 9 + 50)) * (rim > step) - 3.4 * (rim < step * .6)
+    # A sampled signed-distance cut can bridge a concave corner. The small
+    # positive clearance covers half a local cell diagonal plus cut tolerance.
+    # Do not use the coarse apron grid size here: that would eat the roadside.
+    pit = garage_snow_distance(X, Z - 30)
+    cut(k, np.stack([X, h, Z], -1), np.stack([X, h - .05, Z], -1),
+        np.minimum(out + .2, pit - (.75 * fine + .03)))
 
 
 def parking(k):
@@ -856,7 +981,7 @@ def parking(k):
 
     It is scenery of its own: a game may lay its own snow on it. The gate is at +X, the office stands beyond +Z.
     """
-    d = k.detail; (x0, z0, x1, z1), step = PAVED, (.55, 1.9, 6.0)[d]
+    d = k.detail; (x0, z0, x1, z1), step = PAVED, PARKING_FILM_STEP[d]
     line = lambda a, b, size=step: np.linspace(a, b, max(1, int(round((b - a) / size))) + 1)
     for a, b, tint in ((z0, -9.5, 1.0), (-9.5, -1.5, .84), (-1.5, z1, 1.0)):                    # the drive from the gate is darker
         _laid(k, line(x0, x1), line(a, b), 0, "asphalt", (tint, tint, tint))
@@ -867,11 +992,7 @@ def parking(k):
                     _laid(k, np.array([x - .05, x + .05]), line(a, b, step / 2), .006, "moulded", (.80, .80, .78))                 # bays, half worn away
     for c, s in (((0, -.62, z0 - .08), (2 * x1 + .3, 1.5, .16)), ((-7.5, -.62, z1 + .08), (47.3, 1.5, .16)), ((25.7, -.62, z1 + .08), (11.0, 1.5, .16)), ((-x1 - .08, -.62, -3), (.16, 1.5, 44)), ((x1 + .08, -.62, -17), (.16, 1.5, 16)), ((x1 + .08, -.62, 9), (.16, 1.5, 20))):
         k.box(c, s, "concrete", (.58, .58, .57), .3)                                               # kerbs
-    step = (1.1, 3.2, 9.0)[d]; X, Z = np.meshgrid(np.linspace(-95, 95, int(190 / step) + 1), np.linspace(105, -75, int(180 / step) + 1))
-    out = np.maximum(np.maximum(-x1 - X, X - x1), np.maximum(z0 - Z, Z - z1)); rim = np.minimum(np.minimum(X + 95, 95 - X), np.minimum(105 - Z, Z + 75))
-    h = -.08 + .17 * smooth(0, 6, out) * (.3 + noise(k, "plain", X / 9 + 50, Z / 9 + 50)) * (rim > step) - 3.4 * (rim < step * .6)
-    pit = dug(X, Z - 30)                                          # the office stands 30 m from the middle
-    cut(k, np.stack([X, h, Z], -1), np.stack([X, h - .05, Z], -1), np.minimum(out + .2, pit - .05))
+    _parking_apron(k)
     if d < 2:                                                     # where the wind has laid more than a film; it rises out of the film, so that no edge shows
         step = (.34, .95)[d]; X, Z = np.meshgrid(line(x0, x1, step), line(z0, z1, step)[::-1]); lie = _blown(k, X, Z) - .03
         top = .008 + .68 * np.maximum(lie, 0) ** 1.5; cut(k, np.stack([X, top, Z], -1), np.stack([X, top - .009, Z], -1), lie, round_=0)
@@ -883,5 +1004,7 @@ PARTS = (
     Part("charger", "Charging post", "land", charger), Part("charger_hit", "Charging post, struck", "land", charger_hit), Part("charger_broken", "Charging post, broken off", "land", charger_broken),
     Part("fence", "Steel fence with spear tips, four metres", "land", fence), Part("gate", "Sliding gate, six metres", "land", gate),
     Part("hedge", "Laurel hedge under snow, four metres", "land", hedge), Part("yard_lamp", "Lamp of the car park", "land", yard_lamp), Part("snow_bank", "Ploughed snow, six metres", "land", snow_bank),
-    Part("spruce", "Tall spruce under snow", "land", spruce), Part("spruce_small", "Young spruce under snow", "land", spruce_small), Part("beech", "Old copper beech in winter", "land", beech),
+    Part("spruce", "Tall spruce under snow", "land", spruce), Part("spruce_small", "Young spruce under snow", "land", spruce_small), Part("spruce_broad", "Broad mature spruce under snow", "land", spruce_broad),
+    Part("spruce_young_narrow", "Slender young spruce under snow", "land", spruce_young_narrow),
+    Part("beech", "Old copper beech in winter", "land", beech),
 )

@@ -31,6 +31,7 @@ RANGES = {
     "masonry": ("Mortared rubble, stones of 20 to 50 cm.", (.04, .80), (.72, .97)),
     "metal": ("Galvanised steel with weathered spangle; the colour is its reflectance.", (.15, .80), (.30, .80)),
     "moulded": ("Smooth plastic, glass fibre, rubber or cloth.", (.45, .90), (.35, .75)),
+    "facade-coating": ("Clean satin architectural coating; tint supplies the colour.", (.86, .96), (.40, .60)),
     "brick": ("Facing brick of 21 by 5.5 cm in stretcher bond, a light grey that the tint colours.", (.12, .85), (.60, .96)),
     "solar": ("Solar cells of 17 cm under glass.", (.02, .40), (.08, .40)),
     "asphalt": ("Worn asphalt, stones of 5 to 14 mm in tar, with hairline cracks and polished patches.", (.02, .45), (.55, .96)),
@@ -100,6 +101,7 @@ def write_library(out, profile="full", seed=11, threads=4):
         items = list(pool.map(lambda job: _describe(root, *job, PROFILES[profile], seed), jobs))
     meta = _plain({
         "schemaVersion": 1, "assetId": ASSET_ID, "profile": profile, "seed": seed,
+        "surfaceLayout": "facade-coating-v1",
         "origin": "original procedural work; no third-party textures or data",
         "provenance": "Synthesised from seeded noise by af_producer.structures.textures; no photographs, scans or product designs were used.",
         "conventions": {

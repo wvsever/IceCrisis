@@ -21,6 +21,10 @@ const VIEWS = {
   side: () => { rage.put(10, -6, -2.4, 4); rage.drive(40, { given: { gas: 0.4 } }); rage.look(0.2, 7, 1.0, 40); },
   rear: () => { rage.put(10, -6, -2.4, 4); rage.drive(8, { given: {} }); rage.look(-6, 3, 1.5, 38); },
   'rear-above': () => { rage.put(10, -6, -2.4, 4); rage.drive(8, { given: {} }); rage.look(-7, 0.8, 6.0, 40); },
+  'pickup-front': () => { rage.put(10, -6, -2.4, 0); rage.drive(8, { given: {} }); rage.look(7.5, 0, 0.9, 40); },
+  'pickup-overhead': () => { rage.put(10, -6, -2.4, 0); rage.drive(8, { given: {} }); rage.look(0.1, 0, 9.0, 40); },
+  'pickup-front-detail': () => { rage.put(10, -6, -2.4, 0); rage.drive(8, { given: {} }); rage.look(4.0, 1.5, 0.65, 30); },
+  'pickup-wheel-detail': () => { rage.put(10, -6, -2.4, 0); rage.drive(8, { given: {} }); rage.look(1.7, 3.2, 0.05, 29); },
   office: () => { rage.put(6, 2, 0.3, 5); rage.drive(30, { given: { gas: 0.3 } }); rage.see([24, 6, -14], [0, 5, 24], 56); },
   cook: () => { rage.put(4, 12, -2, 2); rage.drive(60, { given: {} }); rage.dinner(3); rage.see([1.2, 9.2, 18.6], [-2.1, 8.6, 24.2], 40); },
   fetch: () => { rage.put(4, 12, -2, 2);  rage.drive(60, { given: {} }); rage.dinner(34.2); rage.see([-7.4, 9.3, 19.6], [-4.9, 8.3, 24.6], 40); },
@@ -41,7 +45,7 @@ try {
   const wanted = (name) => !o.only || o.only.split(',').includes(name), receipt = { opened, land: await page.evaluate(() => rage.land), views: {} };
   if (wanted('menu')) { await page.evaluate(() => rage.drive(260)); await picture('menu'); }
   for (const [name, run] of Object.entries(VIEWS)) {
-    if (!wanted(name)) continue; const t = Date.now(); if (name !== 'start') await page.evaluate(() => rage.begin());
+    if (!wanted(name) || (!o.only && name.startsWith('pickup-'))) continue; const t = Date.now(); if (name !== 'start') await page.evaluate(() => rage.begin());
     await page.evaluate(run); if (/rage\.(see|look)\(/.test(String(run))) await page.evaluate(async () => { for (let n = 0; n < 2; n++) await new Promise((done) => { requestAnimationFrame(done); }); rage.again(); });
     // A picture that is built from several needs those first.
     if (o.flags) await page.evaluate(async () => { for (let n = 0; n < 32; n++) { rage.again(); if (n % 8 === 7) await rage.settle(); } });

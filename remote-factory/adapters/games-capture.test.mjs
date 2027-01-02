@@ -28,14 +28,14 @@ test('the registry and the workflow offer the parts that exist', () => {
   assert.ok(read('.github/workflows/remote-factory-games.yml').includes(`options: [${parts.join(', ')}]`));
 });
 
-test('pickup capture is restricted to four fixed camera views', () => {
+test('pickup capture is restricted to eight fixed camera views', () => {
   const read = path => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
   const part = JSON.parse(read('docs/programme/baselines/views.json')).parts['charge-rage-pickup'];
   assert.equal(part.folder, 'games/charge-rage');
-  assert.equal(part.pictures, 4);
-  assert.deepEqual(part.names, ['truck.png', 'side.png', 'rear.png', 'rear-above.png']);
+  assert.equal(part.pictures, 8);
+  assert.deepEqual(part.names, ['truck.png', 'side.png', 'rear.png', 'rear-above.png', 'pickup-front.png', 'pickup-overhead.png', 'pickup-front-detail.png', 'pickup-wheel-detail.png']);
   assert.ok(part.run.includes('--backend=webgpu'));
-  assert.ok(part.run.includes('--only=truck,side,rear,rear-above'));
+  assert.ok(part.run.includes('--only=truck,side,rear,rear-above,pickup-front,pickup-overhead,pickup-front-detail,pickup-wheel-detail'));
   const script = read('games/charge-rage/e2e/check.mjs');
   for (const name of part.names) assert.ok(script.includes(`  ${name.replace('.png', '')}: () =>`) || script.includes(`  '${name.replace('.png', '')}': () =>`));
 });

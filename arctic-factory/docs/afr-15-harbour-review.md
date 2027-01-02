@@ -4,7 +4,7 @@
 
 Starting revision: `a13c2ac21df96e1d50d2b3daa40b108bac4392d1`. The existing settlement is AF-LANDSCAPE-002. It contains jetty_timber and jetty_concrete from AF-PROP-001, cargo props, houses, fishing vessels and offshore platforms. The separate quay_wall and pontoon generators in structures/harbour.py must also be assessed in their actual consumer scenes or a part preview. Do not confuse these with the settlement's quay.
 
-The REF landscape operation previously admitted only the fjord and office scenes. This change admits five fixed settlement/harbour cameras through the existing DEV-only, main-ancestry-checked software WebGPU capture pipeline. No asset geometry, placement, collision, material or gameplay changes are made. The two new camera positions are candidates; inspect their original captures for framing and obstructions before using them as matched benchmarks.
+The REF landscape operation also admits offshore-platform and offshore-field views; these are preserved alongside the five harbour views. This change admits five fixed settlement/harbour cameras through the existing DEV-only, main-ancestry-checked software WebGPU capture pipeline. No asset geometry, placement, collision, material or gameplay changes are made. The two new camera positions are candidates; inspect their original captures for framing and obstructions before using them as matched benchmarks.
 
 | Camera | Inspection |
 | --- | --- |
