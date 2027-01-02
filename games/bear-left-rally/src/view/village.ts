@@ -30,7 +30,9 @@ export const frame = (x: number, z: number, turn: number) => { const c = Math.co
 export function box(f: Faces, p: ReturnType<typeof frame>, a0: number, a1: number, y0: number, y1: number, b0: number, b1: number, colour: number, top = colour) {
   f.add(colour, p(a0, y0, b1), p(a1, y0, b1), p(a1, y1, b1), p(a0, y1, b1)); f.add(colour, p(a1, y0, b0), p(a0, y0, b0), p(a0, y1, b0), p(a1, y1, b0)); f.add(colour, p(a1, y0, b1), p(a1, y0, b0), p(a1, y1, b0), p(a1, y1, b1)); f.add(colour, p(a0, y0, b0), p(a0, y0, b1), p(a0, y1, b1), p(a0, y1, b0)); f.add(top, p(a0, y1, b1), p(a1, y1, b1), p(a1, y1, b0), p(a0, y1, b0)); f.add(colour, p(a0, y0, b0), p(a1, y0, b0), p(a1, y0, b1), p(a0, y0, b1));
 }
-const large = (h: House) => h.w > LARGE.w || h.d > LARGE.d, paint = (h: House, n: number) => (large(h) ? pick(HALL, n, 1) : h.deck || h.ridge < 9.5 ? (some(n, 2) < 0.84 ? pick(RED, n, 3) : pick(HOME, n, 4)) : pick(HOME, n, 5));
+/** Kinds of building in the register: homes, holiday cabins, sheds and boathouses, farms, and those where guests stay or eat. The colours follow photographs of the coast there, in which homes are white and nearly all else is red. */
+const COAST = [[110, 159, [0xdedcd2, 0xdedcd2, 0xd9d6cb, 0xd6d4c8, 0x86281f, 0xa87630]], [160, 179, [0x86281f, 0x7c231c, 0xdedcd2, 0x54402f]], [180, 199, [0x86281f, 0x7c231c, 0x74201a, 0x6b625a]], [200, 299, [0x86281f, 0x7c231c, 0xd6d4c8]], [500, 599, [0x86281f, 0xdedcd2, 0x7c231c, 0x86281f]]] as const, TILES = [0x4a4c4e, 0x5a5c5c, 0x6a3a2a, 0x3d4043, 0x7a4632];
+const large = (h: House) => h.w > LARGE.w || h.d > LARGE.d, /** The café on Eldhusøya is clad in steel, with grass on its roof. */ cafe = (h: House) => h.kind === 531 && h.far < 60, paint = (h: House, n: number) => (cafe(h) ? 0x868b8d : h.kind ? pick(COAST.find(([a, b]) => h.kind! >= a && h.kind! <= b)?.[2] ?? RED, n, 3) : large(h) ? pick(HALL, n, 1) : h.deck || h.ridge < 9.5 ? (some(n, 2) < 0.84 ? pick(RED, n, 3) : pick(HOME, n, 4)) : pick(HOME, n, 5));
 
 /** Painted wood that has weathered: upright boards on what stands upright, as far off as one can tell them apart, and paler and darker places. */
 export function boarded() {
@@ -39,7 +41,7 @@ export function boarded() {
 }
 /** A house as it looks from afar. */
 function plain(f: Faces, glass: Faces, h: House, n: number, foot: number, snowy = false) {
-  const p = frame(h.x, h.z, h.turn), a = h.w / 2, b = h.d / 2, colour = paint(h, n), roof = snowy || some(n, 6) < 0.45 ? SNOW : pick(ROOF, n, 7), { eaves: e, ridge: r } = h, down = h.deck ? 0 : 2, over = 0.35, drop = ((r - e) / b) * over;
+  const p = frame(h.x, h.z, h.turn), a = h.w / 2, b = h.d / 2, colour = paint(h, n), roof = cafe(h) ? 0x5c5230 : h.kind ? pick(TILES, n, 7) : snowy || some(n, 6) < 0.45 ? SNOW : pick(ROOF, n, 7), { eaves: e, ridge: r } = h, down = h.deck ? 0 : 2, over = 0.35, drop = ((r - e) / b) * over;
   if (down) f.add(0x6c6a66, p(-a, foot - down, b), p(a, foot - down, b), p(a, foot + 0.35, b), p(-a, foot + 0.35, b));
   for (const s of [1, -1]) {
     f.add(colour, p(-a * s, foot - (s < 0 ? down : 0), b * s), p(a * s, foot - (s < 0 ? down : 0), b * s), p(a * s, e, b * s), p(-a * s, e, b * s)); f.add(colour, p(a * s, foot - down, b * s), p(a * s, foot - down, -b * s), p(a * s, e, -b * s), p(a * s, r, 0), p(a * s, e, b * s));
@@ -53,7 +55,7 @@ function plain(f: Faces, glass: Faces, h: House, n: number, foot: number, snowy 
   const pane = (on: (u: number, y: number, out: number) => V, u: number, y: number, k: number) => { f.add(FRAME, on(u - w - 0.11, y - 0.66, 0.02), on(u + w + 0.11, y - 0.66, 0.02), on(u + w + 0.11, y + 0.66, 0.02), on(u - w - 0.11, y + 0.66, 0.02)); glass.add(lit(k), on(u - w, y - 0.55, 0.04), on(u + w, y - 0.55, 0.04), on(u + w, y + 0.55, 0.04), on(u - w, y + 0.55, 0.04)); };
   let k = 0; for (let row = 0; row < rows; row++) { const y = foot + 0.4 + Math.min(high - 1.1, 1.45 + row * 2.7); if (y > e - 0.75) continue; for (const s of [1, -1]) { const many = Math.max(1, Math.floor((h.w - 0.8) / apart)), ends = Math.max(1, Math.floor((h.d - 0.8) / (apart * 1.1))); for (let i = 0; i < many; i++) pane((u, y, o) => p(u * s, y, (b + o) * s), ((i + 0.5) / many - 0.5) * (h.w - 0.6), y, k++); for (let i = 0; i < ends; i++) pane((u, y, o) => p((a + o) * s, y, -u * s), ((i + 0.5) / ends - 0.5) * (h.d - 0.6), y, k++); } }
   if (!hall && r - e > 1.5) for (const s of [1, -1]) pane((u, y, o) => p((a + o) * s, y, -u * s), 0, e + 0.45, k++);
-  if (!hall) { const q = frame(...([p(a * 0.3, 0, b * 0.15)[0], p(a * 0.3, 0, b * 0.15)[2]] as const), h.turn); box(f, q, -0.3, 0.3, r - 0.9, r + 0.75, -0.3, 0.3, 0x6e5b52, SNOW); }
+  if (!hall) { const q = frame(...([p(a * 0.3, 0, b * 0.15)[0], p(a * 0.3, 0, b * 0.15)[2]] as const), h.turn); box(f, q, -0.3, 0.3, r - 0.9, r + 0.75, -0.3, 0.3, 0x6e5b52, h.kind ? 0x5a4c45 : SNOW); }
 }
 /** The deck of a house over the water: planks with some snow, beams, and posts down to the rock. */
 function deck(f: Faces, h: House, n: number, floor: (x: number, z: number) => number) {
@@ -74,17 +76,17 @@ function boat(f: Faces, glass: Faces, x: number, z: number, turn: number, n: num
 }
 
 /** `dark`: how much the windows shine, 0 to 1. */
-export function village({ hills, bed, road }: Stage, dark: number): Group {
+export function village({ hills, bed, road, land }: Stage, dark: number): Group {
   const root = new Group(), { houses } = hills!.found!, skin = boarded(), panes = new MeshStandardMaterial({ vertexColors: true, color: 0x39444b, roughness: 0.12 }), lamps = new MeshStandardMaterial({ vertexColors: true, color: 0x39444b, roughness: 0.3, emissive: 0xffb45e, emissiveIntensity: 1 }), pieces = new Map<string, [Faces, Faces]>(), plots: Plot[] = [], decks = houses.filter((h) => h.deck); root.name = 'village';
-  const piece = (x: number, z: number) => { const key = `${Math.floor(x / PIECE)},${Math.floor(z / PIECE)}`; let p = pieces.get(key); if (!p) pieces.set(key, p = [new Faces(), new Faces()]); return p; }, floor = (x: number, z: number) => bed.height(x, z);
+  const piece = (x: number, z: number) => { const key = `${Math.floor(x / PIECE)},${Math.floor(z / PIECE)}`; let p = pieces.get(key); if (!p) pieces.set(key, p = [new Faces(), new Faces()]); return p; }, floor = (x: number, z: number) => (x > land.x && z > land.z && x < land.x + land.w && z < land.z + land.h ? bed.height(x, z) : hills!.height(x, z));
   /** What a house stands on: its deck, or the ground. */
   const under = (x: number, z: number) => { for (const h of decks) { const c = Math.cos(h.turn), s = Math.sin(h.turn), a = (x - h.x) * c + (z - h.z) * s, b = (z - h.z) * c - (x - h.x) * s; /* So that the snow at the walls lies on the deck and does not run down to the water. */ if (Math.abs(a) < h.w / 2 + 2.6 && Math.abs(b) < h.d / 2 + 2.6) return h.deck - 0.38; } return floor(x, z); };
   houses.forEach((h, n) => {
     const [f, glass] = piece(h.x, h.z); if (h.deck) deck(f, h, n, floor);
     const c = Math.cos(h.turn), s = Math.sin(h.turn), corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => under(h.x + (c * a! * h.w - s * b! * h.d) / 2, h.z + (s * a! * h.w + c * b! * h.d) / 2)), own = under(h.x, h.z), base = h.deck ? h.deck : Math.min(Math.max(...corners) + 0.4, own + 1), rise = Math.max(0.9, h.ridge - h.eaves), tall = h.ridge - rise - base;
-    if (h.far > CLOSE || large(h) || tall < 1.9) { plain(f, glass, h, n, h.deck || Math.min(Math.max(...corners), own + 0.6, h.eaves - 1.8), hills!.found!.snowy); return; }
+    if (h.far > CLOSE || cafe(h) || large(h) || tall < 1.9) { plain(f, glass, h, n, h.deck || Math.min(Math.max(...corners), own + 0.6, h.eaves - 1.8), hills!.found!.snowy); return; }
     // The door looks away from the road, so the step before it is where no car comes.
-    const p = road.pointAt(road.locate(h.x, h.z).s), away = -s * (h.x - p.x) + c * (h.z - p.z) > 0 ? 0 : Math.PI, colour = paint(h, n), what: Plan = { w: h.w, d: h.d, h: tall, rise, colour, porch: 'step', room: 2, side: 2, panes: Math.floor(some(n, 20) * 4) as 0 | 1 | 2 | 3, metal: some(n, 21) < 0.5, roof: pick(ROOF, n, 7), brick: !h.deck && some(n, 22) < 0.6, lit: some(n, 23) < 0.7 ? 0.17 + 0.5 * dark : 0 };
+    const p = road.pointAt(road.locate(h.x, h.z).s), away = -s * (h.x - p.x) + c * (h.z - p.z) > 0 ? 0 : Math.PI, colour = paint(h, n), what: Plan = { w: h.w, d: h.d, h: tall, rise, colour, porch: 'step', room: 2, side: 2, panes: Math.floor(some(n, 20) * 4) as 0 | 1 | 2 | 3, metal: some(n, 21) < 0.5, roof: pick(h.kind ? TILES : ROOF, n, 7), ...(h.kind ? { snow: 0 } : {}), brick: !h.deck && some(n, 22) < 0.6, lit: some(n, 23) < 0.7 ? 0.17 + 0.5 * dark : 0 };
     plots.push({ what, x: h.x, z: h.z, turn: -h.turn + away, n });
   });
   if (plots.length) root.add(settlement(NOISE, plots, under).root);

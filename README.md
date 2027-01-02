@@ -6,7 +6,7 @@ Seven Arctic 3D games for the browser, the shared parts they are made of, and th
 |---|---|
 | [Arctic Leap](games/arctic-leap/README.md) | A polar bear jumps from floe to floe and catches fish |
 | [Ice Race](games/ice-race/README.md) | Boat races for one to eight players |
-| [Last Ice](games/last-ice/README.md) | An adventure in two levels |
+| [Last Ice](games/last-ice/README.md) | An adventure in three levels |
 | [Last Bear Standing](games/last-bear-standing/README.md) | The last bear on shrinking ice wins; first version for testing |
 | [Arctic Rescue](games/arctic-rescue/README.md) | Bring a lost cub home together; first version for testing |
 | [Bear Left Rally](games/bear-left-rally/README.md) | Alone against the clock over a frozen fjord, with pace notes; first version |

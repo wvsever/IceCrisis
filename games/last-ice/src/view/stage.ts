@@ -16,6 +16,8 @@ export type Draw = (box: Box, size: V3) => Object3D | undefined;
 /** What the parts of the scene share while they are built and drawn. */
 export class Stage {
   readonly first: boolean;
+  /** Level 3. */
+  readonly harbour: boolean;
   readonly lamps: Lamp[] = [];
   readonly ticks: ((f: Frame) => void)[] = [];
   /** Lamp glass: goes dark with the power. */
@@ -23,7 +25,7 @@ export class Stage {
   /** Things that glow with heat until the pumps stop. */
   readonly hot = new Solid({ name: 'hot', color: 0x401000, emissive: 0xff5a1c, emissiveIntensity: 3 });
   private readonly made = new Map<unknown, Map<string, Solid>>();
-  constructor(readonly scene: Scene, readonly game: Game, readonly models: Models, readonly noise: Texture) { this.first = game.level.id === 1; }
+  constructor(readonly scene: Scene, readonly game: Game, readonly models: Models, readonly noise: Texture) { this.first = game.level.id === 1; this.harbour = game.level.id === 3; }
 
   /** A photographed material. The same request gives the same material. */
   photo(name: Photo, look: Look = {}): Solid {

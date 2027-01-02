@@ -53,6 +53,13 @@ class SurveyTest(unittest.TestCase):
     def test_game_has_the_same_numbers(self):
         root = Path(__file__).resolve().parents[4]; self.assertEqual((root / "games/bear-left-rally/src/sim/atlantic-road.json").read_bytes(), (root / "arctic-factory/sources/measured/atlantic-road.json").read_bytes())
 
+    def test_surroundings_have_their_receipt_and_the_game_the_same_numbers(self):
+        root = Path(__file__).resolve().parents[4]; b = (root / "arctic-factory/sources/measured/atlantic-surroundings.json").read_bytes(); r = json.loads(RECEIPT.with_name("SRC-AF-KARTVERKET-ATLANTIC-SURROUNDINGS-001.json").read_text(encoding="utf-8")); d = json.loads(b)
+        self.assertEqual((root / "games/bear-left-rally/src/sim/atlantic-surroundings.json").read_bytes(), b); self.assertEqual((r["bytes"], r["sha256"]), (len(b), hashlib.sha256(b).hexdigest())); self.assertIn("Kartverket", r["licence"]["attribution"]); self.assertLess(len(b), 500_000)
+        self.assertEqual(d["frame"], survey.data()["frame"])                     # the same place as the road
+        for g in (d["islands"], d["mountains"]):
+            self.assertEqual(len(g["rows"]), g["height"]); self.assertLessEqual(max(first + 1 + len(steps) for row in g["rows"] for first, _, *steps in row), g["width"])
+
     def test_mountain_roads_have_their_receipts_and_the_game_the_same_numbers(self):
         root = Path(__file__).resolve().parents[4]
         for name in ("trollstigen", "ornevegen", "strynefjellsvegen", "sognefjellet", "geirangerfjord"):

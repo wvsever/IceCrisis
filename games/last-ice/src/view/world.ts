@@ -19,6 +19,8 @@ import type { Haze } from './light-pipeline';
 import { AIR } from './light-smoke';
 import { machines } from './machines';
 import { Nature } from './nature';
+import type { Landscape } from '../../../../arctic-engine/land/landscape';
+import { drawHarbour, harbour, stands } from './harbour';
 import type { Fjord } from './nature-fjord';
 import { drawInside, SHIP_PLAN, shipInside, type Room } from './ship-inside';
 import { shipOutside } from './ship-outside';
@@ -59,17 +61,20 @@ export class World {
   private readonly cub: { root: Object3D; mover: Mover; gait: Gait };
   /** The hair of the cub, for when she comes near. */ readonly locks: Locks | null;
 
+  /** The real harbour. */ private readonly near: Landscape | undefined;
+
   constructor(private readonly game: Game, models: Models, renderer: WebGPURenderer, far: Fjord | null = null) {
+    this.near = far?.near;
     const { scene } = this, { level } = game, stage = this.stage = new Stage(scene, game, models, SLOPES), { first } = stage;
     const nature = this.nature = new Nature(stage, renderer, far);
     this.shadows = new Shadows(renderer, scene); CULL.sight = level.hull && new Sight(SHIP_PLAN);
     if (level.hull) {
       const { outside, ...walls } = surface(level.hull, { x: [0, 0], y: [0, 0], z: [0, 0], plain: true, part: (p) => room(p) ?? 'outside' }).reduce((all, g) => ({ ...all, [g.name]: g }), {} as Record<Room | 'outside', BufferGeometry>);
       shipOutside(stage, outside); shipInside(stage, walls);
-    } else station(stage);
-    const draws: Draw[] = [nature.draw, drawInside(stage), drawStation(stage)];
+    } else if (stage.harbour) harbour(stage, far?.near); else station(stage);
+    const draws: Draw[] = [drawHarbour(stage), nature.draw, drawInside(stage), drawStation(stage)];
     for (const b of level.boxes) {
-      if (b.kind === 'ice' || b.kind === 'hull') continue;
+      if (b.kind === 'ice' || b.kind === 'hull' || stands(b)) continue;
       const size = b.max.map((v, a) => v - b.min[a]!) as V3;
       let mesh: Object3D | undefined; for (const d of draws) if ((mesh = d(b, size))) break;
       mesh = stage.add(mesh ?? new Group());
@@ -79,7 +84,7 @@ export class World {
     things(stage, nature.ice); machines(stage, nature.ice);
 
     // Her cub waits on the last floe.
-    const cub = copyOf(models.bear.scene); dress(cub); cub.scale.setScalar(0.95); cub.position.set(...(level.cub?.at ?? [-3, 0.55, -61.2] as V3)); cub.rotation.y = first ? 0.5 : Math.PI;
+    const cub = copyOf(models.bear.scene); dress(cub); cub.scale.setScalar(0.95); cub.position.set(...(level.cub?.at ?? [-3, 0.55, -61.2] as V3)); cub.rotation.y = first ? 0.5 : stage.harbour ? Math.PI / 2 : Math.PI;
     scene.add(cub); solidify(scene); const mover = enliven(cub, models.bear.animations, 0.95); this.cub = { root: cub, mover, gait: new Gait(cub, mover.clips, 0.95) };
     this.locks = hasLocks(renderer) ? new Locks(cub, 1, false, 14) : null;
     this.joints = new Joints(renderer, scene); this.shadows.joints = this.joints.solid;
@@ -106,7 +111,7 @@ export class World {
     stage.whole = CULL.off = true; try { await ready.prepare(this.scene, draw, tell); await this.joints.ready; } finally { stage.whole = CULL.off = false; for (const f of stage.prepared) f(); }
   }
   /** Draws the shadows. Comes before anything else of a picture is drawn, but after `update`. */
-  shade(camera: Camera) { camera.updateMatrixWorld(); this.scene.updateMatrixWorld(); if (this.joints.update()) this.shadows.look(); const { sun, around } = this.nature; this.shadows.draw({ toSun: this.nature.toSun, color: sun.color, intensity: sun.intensity }, around, this.lights, this.stage.whole, CULL.sight?.gloom(camera)); }
+  shade(camera: Camera) { camera.updateMatrixWorld(); this.near?.look?.(camera); this.scene.updateMatrixWorld(); if (this.joints.update()) this.shadows.look(); const { sun, around } = this.nature; this.shadows.draw({ toSun: this.nature.toSun, color: sun.color, intensity: sun.intensity }, around, this.lights, this.stage.whole, CULL.sight?.gloom(camera)); }
   /** Everything that lights the air, and with it steam, snow and beams. */
   private air(frame: Frame) {
     const { nature, stage } = this, { sun } = nature, hemi = nature.around, dark = Math.max(this.night, this.freeze), sky = stage.scene.environmentIntensity, k = 1 / Math.PI, all = AIR.allTone.value, zone = this.game.level.zones.find((z) => z.name === this.game.zone);

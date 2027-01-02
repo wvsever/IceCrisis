@@ -36,7 +36,7 @@ for (const [name, tick, yaw, pitch] of marks) {
   at = tick;
   await page.screenshot({ path: `${out}/${String(n).padStart(2, '0')}-${name}.png` });
 }
-if (!only.length || only.includes('finale')) for (const t of (level === 2 ? [1.45, 4, 18.4] : [5.95, 12.9, 19.9])) {
+if (!only.length || only.includes('finale')) for (const t of (level > 1 ? [1.45, 4, 18.4] : [5.95, 12.9, 19.9])) {
   await page.evaluate((t) => { window.lastIce.stop(); window.lastIce.end(t); }, t); // the ending, at three moments; the first crosses to the shore
   await page.waitForTimeout(6000);
   await page.screenshot({ path: `${out}/99-ending-${t}.png` });
