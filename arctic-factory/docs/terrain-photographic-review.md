@@ -53,3 +53,17 @@ The first candidate strengthens bounded, low-saturation formation-scale linear R
 
 Next comparison: exact candidate revision with the original `fjord-overview:clear-daylight` at 1920×1080 software WebGPU, then ridge, shoreline and overhead views. Verify original PNG and inspect coherence, local contrast and no excessive colour patches; reject or tune if worse. No after-render or photographic improvement is claimed yet.
 
+
+## Integrated runtime witness and overhead coverage (2 January 2027)
+
+PR [#1322](https://github.com/wvsever/IceCrisis/pull/1322) merged after [CI run 53262951342](https://github.com/wvsever/IceCrisis/actions/runs/53262951342) passed producer, contracts/scenes and software WebGPU jobs. The runtime archive 18451168472 contains three original 960×540 synthetic fixture PNGs at exact PR head `71e0b8e5dec8e241e2dac6f52b2900418a4bf7cc`. All three were opened and their SHA-256 digests independently matched the capture manifest:
+
+| View | PNG SHA-256 |
+| --- | --- |
+| Overview / overcast | `b83156a6b4614467f723620690b8e25064a71fd10afe9d559e629411e088b355` |
+| Waterline / clear | `40ec874574b3ec13a16b5a75f381f508bc66a82c5074c6a433990e21d6ec3b45` |
+| Glacier / golden hour | `52b17044d2e52a211154a58fbb08ae612f4eebe50887faf6d90ca76c48b85bfc` |
+
+The fixture's coarse geometry and synthetic maps show repetitive diagonal bands. They are not equivalent to the full landscape and must not be used to infer a full-scene regression or improvement. The full-resolution exact-parent [control request](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-d1539589-7be6-4f20-a614-f7244f8e009a.json) was rejected with DAILY_REQUEST_LIMIT. No duplicate request or quota change was made; preserve the earlier original and wait for an available bounded capture route before drawing further artistic conclusions.
+
+This increment adds the previously omitted overhead view to the existing manual full-scene visual matrix and the existing synthetic runtime fixture capture/receipt regression. The fixture camera is 1450 m above sea level, within its own 1500 m extent; the full camera remains 1950 m. The existing views and timeouts are retained. The capture verifier receives the same expanded case list as the capture command. No additional job, workflow, REF request, geometry or material modification is introduced. One extra view per existing fixture run, and one per selected profile in the manually triggered full-scene run, will consume some additional compute; the actual cost is not measured. The new overhead runtime case has not yet been executed.
