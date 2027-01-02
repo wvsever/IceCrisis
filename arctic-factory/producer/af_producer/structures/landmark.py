@@ -245,10 +245,30 @@ def _sliding_gate_guides(k):
                   "painted-steel", FENCE_BRACKET, .22)
 
 
+def _fence_ground_snow(k):
+    """Low, asymmetric deposits with exposed breaks and buried tapered rims."""
+    # The porous fence is not a solid snow-retaining wall. Break up the old
+    # untapered 4 m ridge; each deposit fades to the surrounding ground.
+    k.bank([(.06, 0, .18), (.65, 0, .26), (1.55, 0, .35)],
+           .60, .12, "fence-drift-short", taper=True)
+    k.bank([(1.83, 0, .31), (2.65, 0, .24), (3.94, 0, .37)],
+           .72, .16, "fence-drift-long", taper=True)
+
+
+def _gate_ground_snow(k):
+    """Retain shallow snow beside the posts, not on the moving track."""
+    # Keep the entire raised deposit outside the track and wheel envelope.
+    # No snow geometry crosses the central opening or touches the mechanism.
+    k.bank([(-.18, 0, .54), (.35, 0, .60), (1.12, 0, .65)],
+           .52, .11, "gate-receiver-drift", taper=True)
+    k.bank([(4.98, 0, .62), (5.75, 0, .54), (6.38, 0, .57)],
+           .56, .13, "gate-guide-drift", taper=True)
+
+
 def fence(k):
     """Four metres of steel fence with one post, at x = 0."""
     _pillar(k, 0); _bars(k, 4.0); _fence_connections(k)
-    k.bank([(0, 0, .25), (2, 0, .18), (4, 0, .25)], 1.1, .34, "foot", taper=False)
+    _fence_ground_snow(k)
 
 
 def gate(k):
@@ -258,7 +278,7 @@ def gate(k):
     with k.at((.1, 0, 0)):
         _sliding_gate_leaf(k)
     _sliding_gate_guides(k)
-    k.bank([(-.2, 0, .5), (6.4, 0, .55)], .9, .14, "gate")
+    _gate_ground_snow(k)
 
 
 LAMP_HEIGHT = 4.4

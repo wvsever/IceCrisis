@@ -1,4 +1,4 @@
-// Isolated test page. ?camera=ID&profile=ID[&mode=auto|forceWebGPU|webgl2][&package=/package/][&time=0][&threshold=1][&anisotropy=8][&water-optical-profile=legacy|clear|fjord|harbour]
+// Isolated test page. ?camera=ID&profile=ID[&mode=auto|forceWebGPU|webgl2][&package=/package/][&time=0][&threshold=1][&anisotropy=8][&water-optical-profile=legacy|clear|fjord|harbour][&shore-foam-profile=legacy|coastal]
 import { createRuntime, loadScenePackage } from './src/index.js';
 
 const query = new URLSearchParams(location.search), status = document.getElementById('status');
@@ -39,6 +39,7 @@ async function start() {
     canvas, width: innerWidth, height: innerHeight, dpr: devicePixelRatio, mode: query.get('mode') ?? 'auto',
     pixelThreshold: Number(query.get('threshold') ?? 1),
     waterOpticalProfile: query.get('water-optical-profile') ?? 'legacy',
+    shoreFoamProfile: query.get('shore-foam-profile') ?? 'legacy',
     anisotropy: query.has('anisotropy') ? Number(query.get('anisotropy')) : undefined,
     onLost: info => { receipt.state = 'lost'; status.textContent = `Graphics device lost (${info.reason}). Reload the page.`; },
   });

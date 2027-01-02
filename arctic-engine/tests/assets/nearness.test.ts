@@ -18,6 +18,20 @@ describe('Simpler shapes of a hard thing', () => {
     expect(a.levels.map((l) => l.distance)).toEqual(FORMS.map((f) => f.from));
     const counts = shapes(a).map(triangles); expect(counts[0]).toBeGreaterThan(counts[1]!); expect(counts[1]).toBeGreaterThan(counts[2]!); expect(shapes(b)).toEqual(shapes(a)); expect(shapes(b)[0]).toBe(shapes(a)[0]);
   });
+  it('preserves the exact source at close range and isolates different cached profiles', () => {
+    const source = ball(), original = (source.children[0] as Mesh).geometry;
+    const dress = (m: Mesh) => { m.castShadow = true; };
+    const close = [{ from: 0, off: 0 }, { from: 6, off: 0.002 }, ...FORMS.slice(1)];
+    const normal = nearness(source, dress), exact = nearness(source, dress, close);
+    const shapes = (l: LOD) => l.levels.map(({ object }) => (object.children[0] as Mesh).geometry);
+    expect(simpler(original, 0)).toBe(original);
+    expect(shapes(exact)[0]).toBe(original);
+    expect(triangles(shapes(exact)[1]!)).toBeLessThan(triangles(original));
+    expect(shapes(normal)[0]).not.toBe(original);
+    expect(exact.levels.map((l) => l.distance)).toEqual([0, 6, 13, 40]);
+    expect(shapes(nearness(source, dress, close))).toEqual(shapes(exact));
+    expect(shapes(nearness(source, dress))).toEqual(shapes(normal));
+  });
   it('throws one plain shadow from where the part is', () => {
     const lod = nearness(ball(), (m) => { m.castShadow = true; }), s = lod.getObjectByName('shadow') as Mesh; s.geometry.computeBoundingBox(); const middle = s.geometry.boundingBox!.getCenter(new Vector3());
     expect(middle.x).toBeCloseTo(1, 2); const casting: Mesh[] = []; lod.traverse((o) => { if (o instanceof Mesh && o.castShadow) casting.push(o); }); expect(casting).toEqual([s]);

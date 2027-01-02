@@ -44,9 +44,9 @@ function fittingsOf(stage: Stage): Fittings {
 export const drawInside = (stage: Stage): Draw => {
   const machines: Object3D[] = [];
   // No sunlight gets down to the engine room, so its machines throw no shadows, and from outside nobody sees them.
-  if (!stage.first) stage.each(({ eye }) => { const seen = stage.whole || eye.y < 21 && eye.z > 13 && eye.z < 69 && Math.abs(eye.x) < 9; for (const g of machines) for (const m of g.children) { m.visible = seen; m.castShadow = false; } });
+  if (!stage.first && !stage.harbour) stage.each(({ eye }) => { const seen = stage.whole || eye.y < 21 && eye.z > 13 && eye.z < 69 && Math.abs(eye.x) < 9; for (const g of machines) for (const m of g.children) { m.visible = seen; m.castShadow = false; } });
   return (b, size) => {
-    if (stage.first) return undefined;
+    if (stage.first || stage.harbour) return undefined;
     const s = fittingsOf(stage);
     if (b.kind === 'block') return crate(s.hold.moving(), size);
     const g = b.kind === 'belt' ? belt(stage, s.engine.moving(), size) : b.kind === 'piston' ? press(s.engine.moving(), size) : b.kind === 'gate' ? gate(s.hold.moving(), size) : b.id?.startsWith('room-') ? furniture(s[b.min[1] > 16 ? 'bridge' : b.min[2] >= 44 ? 'engine' : 'hold'].still, b, size) : undefined;

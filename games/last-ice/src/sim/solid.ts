@@ -4,8 +4,10 @@ export interface Box {
   min: V3;
   max: V3;
   /** What it is made of, for drawing. */
-  kind: 'ice' | 'platform' | 'floe' | 'steel' | 'container' | 'cage' | 'gate' | 'cracked' | 'crumble' | 'block' | 'hull' | 'belt' | 'piston';
+  kind: 'ice' | 'platform' | 'floe' | 'steel' | 'container' | 'cage' | 'gate' | 'cracked' | 'crumble' | 'block' | 'hull' | 'belt' | 'piston' | 'quay' | 'hull-part' | 'house' | 'land';
   id?: string;
+  /** The thing in the harbour that it is a part of. */
+  of?: string;
   /** False while broken, melted or opened. */
   on: boolean;
   /** Movement since the previous step; whoever stands on it moves along. */

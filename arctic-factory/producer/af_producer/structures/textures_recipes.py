@@ -130,6 +130,49 @@ def timber(g):
     return 1.08 * albedo, height, .84 + .06 * fibre + .05 * check, 1.2, None
 
 
+def _steel_contact_scratches(g):
+    """Sparse, tapered contact scratches in metres, not whole-tile noise bands.
+
+    Each scratch is contained inside a periodic lattice cell, with a margin
+    larger than its antialias support. Work only on its small pixel patch.
+    The same seed gives the same centres and dimensions at every resolution.
+    """
+    nx, ny = 8, 8
+    cell = g.tile / nx
+    out = np.zeros(g.u.shape, np.float32)
+    active, x, y, lengths, widths, slopes = (g.hash(nx, ny, salt)
+                                              for salt in range(223, 229))
+    for j in range(ny):
+        for i in range(nx):
+            if active[j, i] > .55:
+                continue
+            cx = (i + .4 + .2 * x[j, i]) * cell
+            cy = (j + .35 + .3 * y[j, i]) * cell
+            half = cell * (.12 + .16 * lengths[j, i])
+            width = .002 + .004 * widths[j, i]
+            slope = .30 * (slopes[j, i] - .5)
+            support = max(width, .75 * g.texel)
+            # Work in the local patch; taper the ends instead of drawing
+            # straight scratches all the way across a plate.
+            rx, ry = half + g.texel, abs(slope) * half + 2 * support
+            u0 = max(0, int(np.floor((cx - rx) / g.texel)))
+            u1 = min(g.n, int(np.ceil((cx + rx) / g.texel)))
+            v0 = max(0, int(np.floor((cy - ry) / g.texel)))
+            v1 = min(g.n, int(np.ceil((cy + ry) / g.texel)))
+            patch = np.s_[v0:v1, u0:u1]
+            du = g.u[patch] * g.tile - cx
+            dv = g.v[patch] * g.tile - cy - slope * du
+            taper = 1 - smoothstep(.60, 1., np.abs(du) / half)
+            line = (1 - smoothstep(.35 * support, 1.5 * support, np.abs(dv)))
+            out[patch] = np.maximum(out[patch], taper * line * min(1., width / support))
+    return out
+
+
+def _steel_scratch_runoff(g, scratches, column):
+    """Short gravity-directed tails, sourced only by actual scratch damage."""
+    return _runs(np.float32(scratches * column), .14 / g.texel)
+
+
 def painted_steel(g):
     """Welded plates of 2 by 1.33 m, dished between their frames, over mill scale and rust."""
     nx, ny = CELLS["painted-steel"]
@@ -157,7 +200,13 @@ def painted_steel(g):
     albedo = _blend(albedo, _rgb(.090, .045, .032), smoothstep(.0, .55, -mottle - .4 * blotch))
     albedo = _blend(albedo, _rgb(.29, .135, .058), .55 * run)
     albedo *= (1 + .16 * fine)[..., None]
-    hold = .16 * blotch + .26 * mottle + .12 * fine - 1.1 * weak - .8 * chip - 1.0 * run - .24 * scuff
+    # A finite scratch and its short runoff tail weaken paint locally.
+    # This changes the ordering of paint loss, not the amount exposed at
+    # a given ranked threshold. Keep the underlying rust/normal/ORM maps.
+    scratches = _steel_contact_scratches(g)
+    tails = _steel_scratch_runoff(g, scratches, column)
+    hold = (.16 * blotch + .26 * mottle + .12 * fine - 1.1 * weak - .8 * chip
+            - 1.0 * run - .24 * scuff - 1.6 * scratches - .55 * tails)
     return albedo, height, .84 + .08 * mottle, .9, hold
 
 
@@ -410,14 +459,15 @@ def coated_aluminium(g):
 
 
 def brushed_stainless(g):
-    """Neutral exposed steel with subtle directional brushing, not zinc spangle."""
+    """Satin brushed stainless steel; broad reflections without darkening the conductor."""
     n = min(280, max(1, g.n // 3))
     brush = g.fbm(5, n, 1040, 1)
     broad = g.fbm(6, 6, 1041, 3)
     albedo = _fill(g, .56, .57, .58) * (1 + .045 * brush + .025 * broad)[..., None]
     height = .000035 * brush + .00002 * broad
-    # Directional microtexture is baked; the BRDF remains isotropic.
-    return albedo, height, .32 + .065 * brush + .04 * broad, .05, None
+    # Broad satin highlights instead of near-polished glints. Keep the conductor colour
+    # and normal texture unchanged; directional brushing is not an anisotropic BRDF.
+    return albedo, height, .46 + .045 * brush + .025 * broad, .05, None
 
 
 def concrete_paving(g):

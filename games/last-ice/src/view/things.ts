@@ -9,7 +9,7 @@ import type { Extra } from './photos';
 import { altar, BOWLS, carved, menhir, pebble } from './nature-carve';
 import { chunk, icicle, rough, wornBox } from './terrain';
 
-export const HEART_COLORS: Record<string, number> = { 'heart-weights': 0x9fe8ff, 'heart-water': 0x54f0d0, 'heart-station': 0xb9a8ff, 'breaker-engine': 0xffb547, 'breaker-bridge': 0xffb547, 'breaker-mast': 0xffb547 };
+export const HEART_COLORS: Record<string, number> = { 'heart-weights': 0x9fe8ff, 'heart-water': 0x54f0d0, 'heart-station': 0xb9a8ff, 'breaker-engine': 0xffb547, 'breaker-bridge': 0xffb547, 'breaker-mast': 0xffb547, 'breaker-boathouse': 0xffb547, 'breaker-stack': 0xffb547, 'breaker-ship': 0xffb547 };
 
 /** Frost at the bottom of a carving: thick in the middle, ragged at the rim. */
 function rimeTexture(): CanvasTexture {

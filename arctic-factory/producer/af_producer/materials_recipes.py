@@ -157,13 +157,23 @@ def _cracks(u, v, n, seed, salt, warp, width, gaps):
     return (1 - smoothstep(0.35, 1.0, distance / w)) * smoothstep(0.0, 0.25, reach), distance, reach
 
 
-def _veils(u, v, n, seed, salt, warp, reach):
+def _veils(u, v, n, seed, salt, warp, reach, continuity):
     """White fracture planes inside the ice: from a crack they fade away to one side only, some far, most not at all."""
     wu = u + warp * fbm(u, v, n + 1, n + 1, seed, salt, 6, 0.55)
     wv = v + warp * fbm(u, v, n + 1, n + 1, seed, salt + 1, 6, 0.55)
     _, gap, cell, _, _ = cellular(wu, wv, n, n, seed, salt + 2, 1.0)
     far = per_cell(cell, n, n, seed, salt + 5) ** 3
-    return np.exp(-gap / (reach * far + 0.004)) * (far > 0.02)
+    # A subsurface veil belongs to an actual fracture reach, not every cell edge.
+    return np.exp(-gap / (reach * far + 0.004)) * (far > 0.02) * smoothstep(0.0, 0.25, continuity)
+
+
+def _bubble_visibility(clear, lead, rim, frost):
+    """Optical visibility of trapped air, including refrozen margins.
+
+    Frost hides internal detail. Bubbles are visible in clear ice and along
+    refrozen crack margins, but never contribute to the height field.
+    """
+    return np.maximum(clear, np.maximum(0.6 * lead, 0.75 * rim)) * (1 - 0.80 * frost)
 
 
 def sea_ice(resolution: int, seed: int, tile: float):
@@ -173,9 +183,10 @@ def sea_ice(resolution: int, seed: int, tile: float):
     mottled = fbm(u, v, 13, 13, seed, 2, 5, 0.65)
     # Oblique integer shears turn the cell network into crossing fracture sets.
     lead, lead_distance, reach = _cracks(u + v, v, 8, seed, 10, 0.024, 0.0050, -0.02)
-    hair, _, _ = _cracks(u, v - u, 13, seed, 20, 0.018, 0.0030, -0.08)
+    hair, _, hair_reach = _cracks(u, v - u, 13, seed, 20, 0.018, 0.0030, -0.08)
     hair2, _, _ = _cracks(u, v, 31, seed, 30, 0.009, 0.0018, 0.10)
-    veil = np.maximum(_veils(u + v, v, 8, seed, 10, 0.024, 0.55), 0.8 * _veils(u, v - u, 13, seed, 20, 0.018, 0.45))
+    veil = np.maximum(_veils(u + v, v, 8, seed, 10, 0.024, 0.55, reach),
+                      0.8 * _veils(u, v - u, 13, seed, 20, 0.018, 0.45, hair_reach))
     veil = veil * smoothstep(-0.35, 0.30, fbm(u, v, 23, 23, seed, 26, 5, 0.75))
     rim = (1 - smoothstep(0.004, 0.017, lead_distance)) * (1 - lead) * reach * smoothstep(-0.25, 0.25, mottled)
 
@@ -194,7 +205,7 @@ def sea_ice(resolution: int, seed: int, tile: float):
         f1, _, cell, _, _ = cellular(u, v, n, n, seed, 50 + 10 * i, 1.0)
         size = 0.05 + 0.36 * per_cell(cell, n, n, seed, 51 + 10 * i) ** 3
         bubbles = np.maximum(bubbles, (1 - smoothstep(0.7, 1.2, f1 / size)) * swarm)
-    bubbles *= np.maximum(clear, 0.6 * lead)
+    bubbles *= _bubble_visibility(clear, lead, rim, frost)
 
     height = (
         0.020 * undulate + 0.007 * mottled - 0.007 * lead + 0.006 * rim - 0.005 * hair - 0.003 * hair2
