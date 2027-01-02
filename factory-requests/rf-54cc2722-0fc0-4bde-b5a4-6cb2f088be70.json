@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-54cc2722-0fc0-4bde-b5a4-6cb2f088be70",
+  "sessionId": "afr05-parking-followup-0102",
+  "operation": "landscape.capture",
+  "baseCommit": "ef01bab768e6a75b3675944d8c77b4df9be9009f",
+  "createdAt": "2027-01-02T07:56:49.935Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-006",
+    "camera": "office-yard",
+    "lighting": "neutral-overcast",
+    "backend": "webgpu"
+  }
+}
