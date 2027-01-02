@@ -104,19 +104,27 @@ class Cliff:
 
 
 def write(path, p, n, air, tri):
-    """A GLB with 16-bit places and 8-bit directions (KHR_mesh_quantization)."""
-    used, tri = np.unique(tri, return_inverse=True); order = np.full(len(used), -1); flat = tri.reshape(-1); first = np.unique(flat, return_index=True)[1]; order[np.argsort(first)] = np.arange(len(used)); keep = used[np.argsort(first)]; flat = order[flat]
-    p, n, air = p[keep], n[keep], air[keep]; low, high = p.min(0), p.max(0); middle, half = (low + high) / 2, float((high - low).max() / 2)
-    at = np.zeros((len(p), 4), "<i2"); at[:, :3] = np.round((p - middle) / half * 32767); way = np.zeros((len(p), 4), "i1"); way[:, :3] = np.round(n * 127); more = np.zeros((len(p), 4), "u1"); more[:, :3] = np.round(np.clip(air, 0, 1) * 255)
-    parts = [at.tobytes(), way.tobytes(), more.tobytes(), flat.astype("<u4").tobytes()]; offset = np.cumsum([0] + [len(b) for b in parts])
-    views = [dict(buffer=0, byteOffset=int(offset[k]), byteLength=len(b), target=34963 if k == 3 else 34962, **({} if k == 3 else dict(byteStride=(8, 4, 4)[k]))) for k, b in enumerate(parts)]
-    doc = dict(asset=dict(version="2.0", generator="af_producer.game_front"), extensionsUsed=["KHR_mesh_quantization"], extensionsRequired=["KHR_mesh_quantization"], scene=0, scenes=[dict(nodes=[0])],
-               nodes=[dict(name="glacier-front", mesh=0, translation=[float(v) for v in middle], scale=[half] * 3)], meshes=[dict(name="glacier-front", primitives=[dict(attributes=dict(POSITION=0, NORMAL=1, _AIR=2), indices=3)])],
-               buffers=[dict(byteLength=int(offset[-1]))], bufferViews=views, accessors=[
-                   dict(bufferView=0, componentType=5122, normalized=True, count=len(p), type="VEC3", min=[max(-1, v / 32767) for v in at[:, :3].min(0).tolist()], max=[v / 32767 for v in at[:, :3].max(0).tolist()]),
-                   dict(bufferView=1, componentType=5120, normalized=True, count=len(p), type="VEC3"), dict(bufferView=2, componentType=5121, normalized=True, count=len(p), type="VEC3"),
-                   dict(bufferView=3, componentType=5125, count=len(flat), type="SCALAR")])
-    head = json.dumps(doc, separators=(",", ":")).encode(); head += b" " * (-len(head) % 4); body = b"".join(parts)
+    pack(path, {"glacier-front": (p, n, air, tri)}, "af_producer.game_front")
+
+
+def pack(path, parts, generator):
+    """A GLB with a mesh for each of ``parts`` ({name: (points, directions, air, triangles)}), with 16-bit places and 8-bit directions (KHR_mesh_quantization)."""
+    nodes, meshes, views, accessors, chunks = [], [], [], [], []
+    for name, (p, n, air, tri) in parts.items():
+        used, tri = np.unique(tri, return_inverse=True); order = np.full(len(used), -1); flat = tri.reshape(-1); first = np.unique(flat, return_index=True)[1]; order[np.argsort(first)] = np.arange(len(used)); keep = used[np.argsort(first)]; flat = order[flat]
+        p, n, air = p[keep], n[keep], air[keep]; low, high = p.min(0), p.max(0); middle, half = (low + high) / 2, float((high - low).max() / 2)
+        at = np.zeros((len(p), 4), "<i2"); at[:, :3] = np.round((p - middle) / half * 32767); way = np.zeros((len(p), 4), "i1"); way[:, :3] = np.round(n * 127); more = np.zeros((len(p), 4), "u1"); more[:, :3] = np.round(np.clip(air, 0, 1) * 255)
+        v, c = len(views), len(accessors); nodes.append(dict(name=name, mesh=len(meshes), translation=[float(x) for x in middle], scale=[half] * 3))
+        meshes.append(dict(name=name, primitives=[dict(attributes=dict(POSITION=c, NORMAL=c + 1, _AIR=c + 2), indices=c + 3)]))
+        for k, b in enumerate((at.tobytes(), way.tobytes(), more.tobytes(), flat.astype("<u4").tobytes())):
+            views.append(dict(buffer=0, byteOffset=sum(map(len, chunks)), byteLength=len(b), target=34963 if k == 3 else 34962, **({} if k == 3 else dict(byteStride=(8, 4, 4)[k])))); chunks.append(b)
+        accessors += [
+            dict(bufferView=v, componentType=5122, normalized=True, count=len(p), type="VEC3", min=[max(-1, x / 32767) for x in at[:, :3].min(0).tolist()], max=[x / 32767 for x in at[:, :3].max(0).tolist()]),
+            dict(bufferView=v + 1, componentType=5120, normalized=True, count=len(p), type="VEC3"), dict(bufferView=v + 2, componentType=5121, normalized=True, count=len(p), type="VEC3"),
+            dict(bufferView=v + 3, componentType=5125, count=len(flat), type="SCALAR")]
+    body = b"".join(chunks); doc = dict(asset=dict(version="2.0", generator=generator), extensionsUsed=["KHR_mesh_quantization"], extensionsRequired=["KHR_mesh_quantization"], scene=0, scenes=[dict(nodes=list(range(len(nodes))))],
+               nodes=nodes, meshes=meshes, buffers=[dict(byteLength=len(body))], bufferViews=views, accessors=accessors)
+    head = json.dumps(doc, separators=(",", ":")).encode(); head += b" " * (-len(head) % 4)
     path.write_bytes(struct.pack("<4sII", b"glTF", 2, 28 + len(head) + len(body)) + struct.pack("<I4s", len(head), b"JSON") + head + struct.pack("<I4s", len(body), b"BIN\0") + body)
 
 
