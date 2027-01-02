@@ -9,6 +9,8 @@ Parts of buildings that draw with the [Kit](../kit.py) in the frame of their hos
 | `roofs.py` | solar roof with snow at its edges, fascia and verge, downpipe |
 | `access.py` | steel stairs, swept paving, sunken drive with canopy |
 | `fittings.py` | cooker, work table and fish crates of a terrace |
+| `ship_gear.py` | deck gear of ships: winches, cranes, gantries, masts, funnels, boats, containers, frozen spray |
+| `fishing_gear.py` | gear of small fishing boats: derrick, line hauler, tubs, buoys, fenders along the side |
 
 Every component has all three levels of detail. Put a new one here when a second structure needs it or when a definition has to choose it; do not copy a Kit primitive.
 

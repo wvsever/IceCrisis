@@ -1,0 +1,18 @@
+# A bend of a harbour road on round piers with heavy heads.
+schemaVersion: 1
+id: harbour-bridge
+title: Harbour road bridge in a bend
+generator: girder-bridge
+part: {asset: AF-HARBOUR-001}
+parameters:
+  length: 96
+  height: 6
+  width: 9
+  span: 24
+  bend: 9
+  foot: -9
+  pier: hammerhead
+  railing: parapet
+components:
+  - {id: lamps, type: lamps, host: port, spacing: 24, height: 6.5}
+provenance: {source: original-design}
