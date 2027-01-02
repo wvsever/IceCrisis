@@ -1,10 +1,13 @@
 """AFR-16: fixed, physically scaled photographic review cameras; no gameplay changes."""
 import json
 import math
+import sys
 import unittest
 from pathlib import Path
 
 FACTORY = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(FACTORY / "scenes"), str(FACTORY / "contracts")]
+from af_scenes.clearance import camera_clearance_limits  # noqa: E402
 
 
 def layout(number):
@@ -29,6 +32,18 @@ class RoadReviewCameras(unittest.TestCase):
         self.assertGreater(dy, 50)
         self.assertLess(math.hypot(dx, dz) / dy, .05)
         return views
+
+    def test_low_review_clearance_is_scoped_and_respects_near_plane(self):
+        for number, prefix in (("006", "office-parking"), ("007", "road")):
+            scene = layout(number)
+            cameras = {c["id"]: c for c in scene["cameras"]}
+            scene_id = scene["sceneId"]
+            self.assertEqual(camera_clearance_limits(scene_id, cameras[f"{prefix}-driver"]), (1.0, 1.0))
+            detail = cameras[f"{prefix}-detail"]
+            self.assertEqual(camera_clearance_limits(scene_id, detail), (.45, .45))
+            self.assertEqual(camera_clearance_limits(scene_id, {**detail, "near": .3}), (.45, .6))
+            self.assertEqual(camera_clearance_limits("AF-LANDSCAPE-001", detail), (1.5, 1.0))
+            self.assertEqual(camera_clearance_limits(scene_id, cameras[f"{prefix}-pedestrian"]), (1.5, 1.0))
 
     def test_parking_review_views(self):
         scene = layout("006")
