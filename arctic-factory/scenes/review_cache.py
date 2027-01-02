@@ -80,6 +80,7 @@ def inspect_picture(folder: Path, case: str, renderer: str, *, identity: dict,
             and recorded.get("samples") == settings["samples"]
             and recorded.get("seed") == settings["seed"]
             and recorded.get("threads") == (settings["threads"] or "all")
+            and recorded.get("waterScattering", 0.0) == settings.get("waterScattering", 0.0)
             and recorded.get("clay") is False
         )
     else:
