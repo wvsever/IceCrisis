@@ -354,9 +354,16 @@ def asphalt(g):
     worn = smoothstep(-.35, .45, broad + .6 * mottle)
     stone = np.zeros(g.u.shape, np.float32); tone = np.zeros(g.u.shape, np.float32)
     for salt, n, size in ((970, 290, .36), (975, 430, .40)):
-        f1, _, cell, _, _ = cellular(g.u + .003 * mottle, g.v, n, n, g.seed, salt, 1.0)
+        _, _, cell, dx, dy = cellular(g.u + .003 * mottle, g.v, n, n, g.seed, salt, 1.0)
         big = size * (.55 + .75 * per_cell(cell, n, n, g.seed, salt + 1))
-        top = (1 - smoothstep(.65, 1.15, f1 / big)) * (per_cell(cell, n, n, g.seed, salt + 2) < .85)
+        # Crushed aggregate has differently oriented angular faces, not round dots.
+        # Rotate a faceted distance per stone; retain the physical cell spacing.
+        angle = per_cell(cell, n, n, g.seed, salt + 4) * np.float32(2 * np.pi)
+        a, b = np.cos(angle) * dx + np.sin(angle) * dy, -np.sin(angle) * dx + np.cos(angle) * dy
+        elongation = .8 + .4 * per_cell(cell, n, n, g.seed, salt + 5)
+        a, b = np.abs(a * elongation), np.abs(b / elongation)
+        faceted = np.maximum(np.maximum(a, b), .76 * (a + b))
+        top = (1 - smoothstep(.65, 1.15, faceted / big)) * (per_cell(cell, n, n, g.seed, salt + 2) < .85)
         tone = np.where(top > stone, per_cell(cell, n, n, g.seed, salt + 3), tone); stone = np.maximum(stone, top)
     # Hairline cracks only: a wide or sealed one would be the same in every tile.
     wu, wv = g.u + .022 * g.fbm(6, 6, 980, 6, .6), g.v + .022 * g.fbm(6, 6, 981, 6, .6)
@@ -369,8 +376,10 @@ def asphalt(g):
     albedo = albedo + (pebble - albedo) * (.85 * bare)[..., None]
     albedo = _blend(albedo, _rgb(.24, .225, .20), .22 * smoothstep(.1, .6, g.fbm(8, 8, 987, 5, .7)))      # grit and salt
     albedo *= ((1 - .55 * pit) * (1 - .65 * hair))[..., None]
-    height = (.0019 * stone + .0004 * fine) - .0028 * pit - .004 * hair + .003 * broad
-    return albedo, height, .86 - .10 * worn * stone + .04 * fine, 1.0, None
+    # Polished exposed faces have less micro-relief and slightly lower roughness
+    # than the recessed binder; keep dry asphalt matte, never simulate wetness here.
+    height = (.0019 * stone * (1 - .30 * worn) + .0004 * fine) - .0028 * pit - .004 * hair + .0015 * broad
+    return albedo, height, np.clip(.88 - .16 * worn * stone + .04 * fine, .55, .96), 1.0, None
 
 
 def facade_coating(g):
