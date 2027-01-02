@@ -230,7 +230,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
         const sunny = smoothstep(-0.3, 0.9, N.dot(SOUTH)).toVar(), open = smoothstep(0.45, 0.9, mask.g).toVar();
         const splash = smoothstep(0.75, 0, height.add(grimeAt.g.sub(0.5).mul(0.6))).mul(smoothstep(-1.2, -0.1, height).mul(0.6).add(0.4)).mul(land).mul(wall).toVar();
         // Each board, plate or sheet has faded in its own way.
-        const coating = is('facade-coating').add(is('coated-aluminium')).add(is('brushed-stainless')).toVar();
+        const coating = is('facade-coating').add(is('coated-aluminium')).add(is('brushed-stainless')).add(is('solar')).toVar();
         const vary = chance.sub(0.5).mul(piece.z).mul(smoothstep(1, 0.75, spread)).add(patchy.sub(0.5).mul(0.20)).add(large.sub(0.5).mul(0.16)).mul(mix(float(1), float(0.22), coating)).toVar();
         const shade = c.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).div(stats.x).toVar();
         // Roofs that a person could climb: grit and dust grey their covering. A spire sheds both and stays as dark as its slate.
@@ -374,7 +374,7 @@ export function createSimpleStructureMaterial({ colour, relief }, { shadowPositi
   const mask = attribute('_afmask', 'vec4'), tint = attribute('_aftint', 'vec4'), measured = new Map(relief.userData.surfaces.map(s => [s.name, s])), exposure = uniform(0);
   const id = mask.a.mul(255).round(), rows = uniformArray(SURFACES.map(([name, textured]) => new Vector4(textured ? 1 : 0, LOOK[name].paint ? 1 : 0, LOOK[name].show ?? 0, 1 / (measured.get(name)?.luminance ?? 1)))), row = rows.element(id.toInt());
   const layer = id.sub(step(BEHIND + 0.5, id).mul(PLAIN)).min(SURFACES.length - PLAIN - 1).max(0), N = normalWorldGeometry, upright = attribute('normal', 'vec3').y.lessThan(UPRIGHT);
-  const isGlass = id.equal(INDEX.glass), isSnow = id.equal(INDEX.snow), isIce = id.equal(INDEX.ice), own = sRGBTransferEOTF(tint.rgb), rough = select(isGlass, 0.12, select(isIce, 0.3, select(isSnow, 0.9, row.y.mul(-0.3).add(0.88))));
+  const isGlass = id.equal(INDEX.glass), isSnow = id.equal(INDEX.snow), isIce = id.equal(INDEX.ice), own = sRGBTransferEOTF(tint.rgb), rough = select(isGlass, 0.12, select(isIce, 0.3, select(isSnow, 0.9, select(id.equal(INDEX.solar), 0.23, row.y.mul(-0.3).add(0.88)))));
   const paint = varying(vec4(select(isSnow, vec3(0.888, 0.90, 0.912), select(isIce, vec3(0.62, 0.69, 0.74), select(isGlass, vec3(0.05, 0.06, 0.07), own))), layer)).toVar(), kind = varying(vec4(row.xyz, row.w)).toVar();
   // How much settled snow there is, shelter, roughness, and the light behind a window.
   const facts = varying(vec4(select(upright, 0, mask.r), mask.g, rough, select(isGlass, tint.a, 0))).toVar(), c = texture(colour, uv()).depth(paint.w.add(0.5).toInt()).toVar(), shade = c.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).mul(kind.w).toVar();
