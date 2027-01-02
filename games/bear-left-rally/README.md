@@ -27,8 +27,8 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with land of the Arc
 |---|---|---|---|
 | Frozen Fjord | 5.1 km | Ploughed snow, bare ice, crests and sharp bends on the sea ice | 4:13, 4:24, 4:45 |
 | Hardangervidda | 4.4 km | The high plateau: fast, long bends, six jumps, cabins and cairns with a red T | 2:43, 2:50, 3:03 |
-| Trollstigen | 4.5 km | From the fjord up to the pass, about 85 m higher: slow bends one above another, through the last trees | 3:50, 4:00, 4:18 |
-| Finnskogen | 4.2 km | Spruce forest, and polished ice on almost half of the road | 3:39, 3:49, 4:07 |
+| Trollstigen | 4.5 km | From the fjord up to the pass, about 85 m higher: slow bends one above another, through the last birches | 3:50, 4:00, 4:18 |
+| Finnskogen | 4.2 km | Forest of spruce, with some pine and birch, and polished ice on almost half of the road | 3:39, 3:49, 4:07 |
 | Lofoten | 3.7 km | Around an island under its own peak: short bends from cove to cove, red cabins, racks of drying cod | 3:09, 3:19, 3:34 |
 | Gudbrandsdalen | 4.0 km | From the high farms down to the floor of the valley: fast, wooded, three jumps | 2:47, 2:55, 3:09 |
 | Mjøsa | 3.8 km | On a frozen lake between wooded shores: bare ice nearly all the way | 2:50, 2:59, 3:14 |
@@ -46,7 +46,7 @@ Trollstigen Rv63 is real too, one to one: the line of the road and its heights f
 - the width: 8.4 m of asphalt on ground of 10 m, where the real road is so narrow that cars wait for each other. A hairpin goes around the outside of the real one, with about 9 m from its middle to the middle of the road;
 - the season and the light: in winter the real road is closed under deep snow. Here the asphalt is bare, the waterfall runs, and the sun stands in the north-north-west, because from the south it does not reach this wall;
 - the looks of the bridge, the walls of stone and the waterfall. No photograph of them could be opened, so they follow the height data and what is generally known. The walls stand wherever the land drops away, not where the real ones stand;
-- the spruces, the loose rocks, and all relief finer than 5 m. Old road, buildings and the platforms at the top are left out.
+- where each tree stands and which kind it is, the loose rocks, and all relief finer than 5 m. Old road, buildings and the platforms at the top are left out.
 
 The best run and its ghost are kept for each stage. `?stage=trollstigen` in the address opens one.
 
@@ -58,7 +58,7 @@ A new stage is one entry in `src/sim/courses.ts`: the points of its road, its ri
 - The best run also drives along as a ghost, and the clock says how far it is ahead or behind. After the finish you can watch your run from beside the road.
 - Three medals on each stage. The car's own driver can win each of them without touching anything; whether they suit people is not known.
 - A car more than 30 m from the road (15 m on Trollstigen Rv63, where it would fall onto the road below), or one that lies on its side or roof, is put back, which also costs 5 seconds.
-- Heaps of pressed-up ice stand behind the sharp bends, on the inside of some and along the road. On land there are rocks instead, and spruces, cabins, cairns and racks of cod, and on Mjøsa heaps of ice again. All of them and the gates stop a car. Poles, signs and banners fall over and stay down for that run.
+- Heaps of pressed-up ice stand behind the sharp bends, on the inside of some and along the road. On land there are rocks instead, and trees, cabins, cairns and racks of cod, and on Mjøsa heaps of ice again. All of them and the gates stop a car. Poles, signs and banners fall over and stay down for that run.
 - A hard blow to the nose costs power, up to 60% of it, and bends the steering, so the car pulls to one side. That lasts until the finish. A blow from the side or behind leaves only marks in the numbers; the car does not look damaged yet.
 - The car can roll over, and trips when it slides sideways into ice.
 - The notes come as cards with an arrow, and aloud. Only a voice that is on the computer itself is used, as others send the words to a server. Numbers go from 1, slowest, to 6, nearly flat out; HP is a hairpin.
@@ -74,7 +74,8 @@ A new stage is one entry in `src/sim/courses.ts`: the points of its road, its ri
 | The measured road, its islands and its bridges | `src/sim/atlantic.ts`, `src/sim/atlantic-road.json`; `src/view/bridges.ts` draws them |
 | The real Trollstigen: road, land, river, mountains | `src/sim/trollstigen.ts`, `src/sim/trollstigen.json`, read by `src/sim/survey.ts`; drawn by `src/view/stone.ts` (arch and walls), `waterfall.ts` and `peaks.ts` |
 | The land of a stage and what a wheel stands on | `src/sim/stage.ts` |
-| Where spruces, cabins, cairns and racks stand, and how they look | `src/sim/scenery.ts`, `src/view/norway.ts` |
+| Where trees, cabins, cairns and racks stand, and how the last three look | `src/sim/scenery.ts`, `src/view/norway.ts` |
+| How the trees look: which kind stands where, their branches, and their pictures from afar | `src/view/trees.ts`, `tree-shapes.ts`, `tree-pictures.ts` |
 | Countdown, splits, penalties | `src/sim/rally.ts` |
 | Side wind: where and when it gusts, and how it pushes the car | `src/sim/wind.ts`; `src/view/windsock.ts` and `src/view/sea.ts` show it |
 | What the driver did in each step, for the ghost and the film; a ghost from before a change to the rules is dropped | `src/sim/tape.ts` |
@@ -97,13 +98,14 @@ The rules are pure and run at 60 steps a second; the picture goes between two st
 
 ## Not there yet
 
-- On Frozen Fjord, on a laptop with Intel Arc, at 1920x1080, it draws about 56 pictures a second on the road (1 January 2027, without a window, and about as fast as that goes there). The snowy ground takes the most, 6 to 9 ms of a picture. No person has driven it yet, so how the car feels in the hands is not known. The stages in Norway have only been drawn in software: how fast they are on a graphics card, above all the forest with its 9,300 spruces, has still to be measured.
+- On Frozen Fjord, on a laptop with Intel Arc, at 1920x1080, it draws about 56 pictures a second on the road (1 January 2027, without a window, and about as fast as that goes there). The snowy ground takes the most, 6 to 9 ms of a picture. No person has driven it yet, so how the car feels in the hands is not known. The stages in Norway have only been drawn in software: how fast they are on a graphics card, above all the forest with its 9,300 trees, has still to be measured.
 - The landscape in the pictures was built with another Python and NumPy than the factory prescribes, and its clearance check found one drying rack in the village that hangs 1 cm too high. The descriptors passed.
 - One car, one player.
 - On Atlantic Road the sea is open: swell from the ocean breaks on the rocks, the water behind the islands is calmer, and ferries cross beside the road (`src/view/sea.ts`, `shore.ts`, `ferry.ts`, from the water of the engine). The rules know a flat sea; a car that falls in sinks and is put back after about a second, for the usual five. How deep the sea is was not measured. What it costs on a real graphics card is not measured. In a development build the rock beside the road lies up to some decimetres higher or lower than the ground of the rules.
 - Vallavik goes through a tunnel (`src/sim/vallavik.ts`, `src/view/tunnel.ts`). It follows two pictures that the owner sent of roundabouts inside tunnels in Hardanger; the road, the mountain and all measures are invented. The land is a grid of heights, so the tunnel is a cut in it with a roof on top. Rock and floor reckon the light of the lamps themselves, as no light of the sky comes in. Kerbs of 12 cm run around the pillar and along the walls; a wheel feels them where they are drawn. The walls and the pillar stop a car, and who goes around the pillar the wrong way is put back. The tunnel ends at a bridge that hangs on cables (`src/view/hanging.ts`), after pictures and measures of the Hardanger Bridge: its towers, cables, road, path, railings and the high portal of the tunnel. Its deck is nearly as wide as the real one, but it is only a third as long and its towers are less than half as high. It hangs over an open fjord without swell on which the ferries sail.
 - On Trollstigen Rv63 the shadows of the mountains on each other are worked out once, and only for the land outside the stage. The water of Stigfossen lies over the rock as a sheet and has no body. What the stage costs on a real graphics card is not measured.
 - The other stages in Norway use nothing of the Arctic Factory: its spruces, houses and rocks may only be used in development builds, so these are made in code.
+- The trees are spruce, pine and bare birch, in nine shapes, each with its own height, width, lean, tone and load of snow. Within about 40 m all branches are drawn, to about 115 m a lighter shape, and beyond that a picture of the same tree. They sway a little, and more in a gust. Their places and trunks are those of the rules, so a thin birch stops a car as hard as a spruce. That birch makes the tree line in Norway is known; how many of each kind stand on a stage was chosen, not counted, also on Trollstigen Rv63 (almost all birch, a few spruces and pines low in the valley). From far off every tree of one shape shows the same side, or its mirror image. Trees in pictures cast no shadow.
 - The land of the Arctic Factory has no bodies. Nobody gets there: the nearest, the icebreaker, lies 80 m from the road, and a car is put back at 30.
 - The car rolls over to the side, but not over its nose. Damage is shown in words, not on the car.
 - No touch controls.

@@ -82,6 +82,10 @@ const VIEWS = {
   falls: () => { const [from, to] = rally.stage.bridges[0]; rally.put((from + to) / 2, 10); rally.drive(20); const c = rally.run.car; rally.from([c.x + 130, c.y - 60, c.z - 330], [c.x + 20, c.y - 50, c.z - 40], 0, 55); },
   wall: () => { rally.put(900, 14); rally.drive(20); const c = rally.run.car; rally.from([c.x, c.y + 45, c.z], [-10, 270, 480], 0, 62); },
   down: () => { rally.put(4800, 14); rally.drive(20); const c = rally.run.car; rally.from([c.x, c.y + 25, c.z], [150, 130, -500], 0, 66); },
+  // Trees: where most of them stand, from behind the car; one from close by; and a wood from above the road.
+  wood: () => { rally.put(thick(), 18); rally.drive(40); },
+  tree: () => { const s = thick(), b = rally.stage.solid.all.filter((o) => o.kind === 'tree' && Math.abs(o.s - s) < 150 && Math.abs(o.side) < 26 && o.r > 0.19).reduce((a, c) => (Math.abs(c.s - s) < Math.abs(a.s - s) ? c : a)), p = rally.stage.road.pointAt(b.s), l = Math.hypot(p.x - b.x, p.z - b.z), y = b.top - (b.r - 0.1) / 0.014; rally.put(b.s - 40, 10); rally.drive(10); rally.from([b.x + ((p.x - b.x) / l) * 9, y + 2.2, b.z + ((p.z - b.z) / l) * 9], [b.x, y + 3.6, b.z], 0, 62); },
+  woods: () => { const s = thick(); rally.put(s, 18); rally.drive(20); const a = rally.stage.road.pointAt(s), b = rally.stage.road.pointAt(s + 120), y = rally.stage.ground.height(a.x, a.z); rally.from([a.x, y + 16, a.z], [b.x, rally.stage.ground.height(b.x, b.z) + 2, b.z], 0, 62); },
   finish: () => { rally.put(rally.stage.finish - 190, 26); rally.drive(150); },
 };
 /** Waits for the graphics card first: in software it is far behind. */
@@ -91,6 +95,8 @@ const open = async (stage) => { await page.goto(`${site.url}/?debug&backend=${ba
 /** The car drives the whole stage, with a picture now and then. */
 const whole = async () => { const end = await page.evaluate(() => { rally.begin(); return rally.drive(60 * 400, { every: 60 * 20 }); }); console.log('whole', end); if (!end.finish) fail('the stage was not finished'); return end; };
 let bad = 0; const fail = (why) => { bad++; console.error(`WRONG  ${why}`); };
+/** Metres along the road where the most trees stand close by; 300 where there are none. */
+await page.addInitScript(() => { window.thick = () => { const many = new Map(); for (const b of rally.stage.solid.all) if (b.kind === 'tree' && b.s > 200 && b.s < rally.stage.finish - 200 && Math.abs(b.side) < 45) { const k = Math.round(b.s / 60); many.set(k, (many.get(k) ?? 0) + 1); } let best = 5, most = 0; for (const [k, n] of many) if (n > most) { most = n; best = k; } return best * 60; }; });
 try {
   await witness(page); listen(page, (p) => errors.push(p)); const first = o.stage ?? COURSES[0].id, opened = await open(first); console.log(`${first}: ${opened.backend} on ${opened.gpu}`);
   const bridged = await page.evaluate(() => rally.stage.bridges.length > 0), tunnelled = await page.evaluate(() => !!rally.stage.tunnel), hung = await page.evaluate(() => rally.stage.hung), stone = await page.evaluate(() => rally.stage.stone), windy = await page.evaluate(() => !!rally.stage.wind), receipt = { opened, land: await page.evaluate(() => rally.land), views: {} };
