@@ -15,6 +15,7 @@ export interface SnowLand {
   /** Cars drive here: where their wheels go the hard snow is worn smooth, polished to ice in places and soiled, loose snow has drifted over it, and the banks hold old dirty snow. Only the look; what grips is the game's own matter. */ readonly driven?: boolean;
   /** The sea around the land is open water, with its surface at 0, so there is no frozen sea; the game draws the water. So many metres above it the waves keep the rock bare of snow. */ readonly washed?: number;
   /** The land is a mountain with no sea around it: where it rises more than so many metres for each metre, snow does not hold, and the bare rock shows. */ readonly crags?: number;
+  /** Early summer: the land is bare heath of moss, heather, dry grass and stones, and this says how much of a place, 0 to 1, still lies under old snow. */ readonly thawed?: (x: number, z: number) => number;
 }
 /** Towards the sun, one long: where it stands for what is worked out once, and where it is in this picture. */
 export interface SnowSun { readonly still: { readonly x: number; readonly y: number; readonly z: number }; readonly now: Node<'vec3'> }

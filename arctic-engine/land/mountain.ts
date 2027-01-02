@@ -283,7 +283,7 @@ class Lit extends PhysicalLightingModel {
 class Rock extends MeshStandardNodeMaterial { override setupLightingModel() { return new Lit(); } }
 
 /** Rock and snow as the picture of this land has them, with breaks in the rock and a torn edge of the snow that are finer than it, and the air in between. The shape needs `light`: sun, sky, and two more that it does not read. `size`: how much larger than those of this file the mountains are drawn; `pale`: the lighter of the two kinds of rock. Five samples; anything finer shows as a pattern from afar. */
-export function mountainSurface(land: DataTexture, from?: Vector3, air = 1, size = 1, pale = vec3(0.135, 0.11, 0.09)) {
+export function mountainSurface(land: DataTexture, from?: Vector3, air = 1, size = 1, pale = vec3(0.135, 0.11, 0.09), heath: { /** Where it ends, in metres. */ readonly top: number } | null = null) {
   // Another game has a sun of its own; here it is that of the course.
   const sun = from ? vec3(from.x, from.y, from.z) : NOW.sun;
   const m = new Rock({ metalness: 0 }); m.name = 'mountain'; m.fog = false;
@@ -296,7 +296,9 @@ export function mountainSurface(land: DataTexture, from?: Vector3, air = 1, size
   const broken = mix(texture(map, vec2(spot.x.mul(0.043), up)), texture(map, vec2(spot.z.mul(0.043).add(0.37), up)), side).toVar();
   // One kind of rock covers a whole mountainside.
   const kind = mix(vec3(0.05, 0.054, 0.062), pale, smoothstep(0.4, 0.6, large));
-  const rock = kind.mul(here.a.mul(1.9).add(0.1)).mul(broken.b.mul(1.1).add(broken.a.mul(-0.35)).add(0.5));
+  const bare = kind.mul(here.a.mul(1.9).add(0.1)).mul(broken.b.mul(1.1).add(broken.a.mul(-0.35)).add(0.5)), grown = heath && smoothstep(0.78, 0.93, faces.y.add(patch.b.sub(0.5).mul(0.2)).add(large.sub(0.5).mul(0.12))).mul(smoothstep(heath.top + 60, heath.top - 130, positionWorld.y.add(patch.b.sub(0.5).mul(160)).add(large.sub(0.5).mul(200))));
+  // Heath on what is not too steep: brown, rusty and dull green, thinning out between the stones towards its upper end.
+  const rock = heath ? mix(bare, mix(mix(vec3(0.088, 0.074, 0.034), vec3(0.125, 0.07, 0.033), smoothstep(0.42, 0.6, large)), vec3(0.068, 0.078, 0.032), smoothstep(0.5, 0.66, patch.b)).mul(here.a.mul(0.9).add(0.45)).mul(patch.b.add(0.5)), grown!.mul(0.88)) : bare;
   // The picture knows where the snow lies; its edge is torn where the rock is.
   const lies = here.b.sub(0.5).add(broken.b.sub(0.5).mul(0.3)).add(patch.b.sub(0.5).mul(0.22)).toVar(), cover = max(smoothstep(-0.02, 0.05, lies), smoothstep(-0.25, 0, lies).mul(0.14)).toVar();
   // In the shade snow has the colour of the sky.

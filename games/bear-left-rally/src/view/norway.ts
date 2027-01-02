@@ -53,12 +53,12 @@ export function flag() {
 }
 
 /** `dark`: how much the windows shine, 0 to 1. */
-export function norway({ road, ground, solid }: Stage, wind: { readonly x: number; readonly z: number }, dark: number): Group {
+export function norway({ road, ground, solid, hills }: Stage, wind: { readonly x: number; readonly z: number }, dark: number): Group {
   const root = new Group(), of = (kind: Kind) => solid.all.filter((b) => b.kind === kind), coloured = new MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), still = (m: Mesh) => { m.castShadow = m.receiveShadow = true; return m; };
   const lowest = (b: Body, far: number) => { let low = Infinity; for (let k = 0; k < 8; k++) low = Math.min(low, ground.height(b.x + Math.cos(k * 0.785) * far, b.z + Math.sin(k * 0.785) * far)); return low; };
 
   // Rocks: old grey gneiss with snow on top.
-  const stone = new MeshStandardNodeMaterial({ metalness: 0 }); Object.assign(stone, rockSurface({ snow: float(1), rough: float(0.75), bands: float(0.35), deep: vec3(0.05, 0.052, 0.055), light: vec3(0.22, 0.22, 0.215) }));
+  const stone = new MeshStandardNodeMaterial({ metalness: 0 }); Object.assign(stone, rockSurface(hills?.thawed ? { snow: float(0), rough: float(0.85), bands: float(0.45), deep: vec3(0.07, 0.07, 0.068), light: vec3(0.33, 0.326, 0.31) } : { snow: float(1), rough: float(0.75), bands: float(0.35), deep: vec3(0.05, 0.052, 0.055), light: vec3(0.22, 0.22, 0.215) }));
   const rocks = [3, 8, 15, 21].map((seed) => { const lie = (n: number, x: number, y: number, z: number, w: number, h: number) => ({ shape: boulder(seed * 5 + n, 0.11), at: new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(UP, seed + n * 2), new Vector3(w, h, w * 0.9)) }), g = heap([lie(0, 0, 0.25, 0, 1, 1.05), lie(1, 0.75, 0.05, 0.3, 0.55, 0.6), lie(2, -0.45, 0, -0.7, 0.5, 0.5), lie(3, -0.3, -0.05, 0.8, 0.38, 0.4)]); g.computeBoundingBox(); const b = g.boundingBox!; return { g, wide: 1 / Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z), tall: 1 / b.max.y }; });
   for (const b of of('rock')) { const { g, wide, tall } = rocks[b.n % rocks.length]!, m = still(new Mesh(g, stone)); m.position.set(b.x, lowest(b, b.r), b.z); m.scale.set(b.r * wide * 1.08, ROCK * b.r * tall, b.r * wide * 1.08); m.rotation.y = b.n * 2.4; root.add(m); }
 
