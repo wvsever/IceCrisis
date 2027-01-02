@@ -11,11 +11,12 @@ import sys
 import tempfile
 import unittest
 from collections import Counter
+from types import SimpleNamespace
 import zlib
 
 import numpy as np
 
-from af_producer import __main__ as cli, bergs, build as b, erosion, fracture, glacier, lod, seaice, shore
+from af_producer import __main__ as cli, bergs, build as b, erosion, fracture, glacier, ledges, lod, seaice, shore
 from af_producer.fields import facets
 from af_producer.glb import GlbError, read_glb, validate, write_glb
 from af_producer.mesh import Mesh, creases, edge_use, signed_volume, unit, vertex_normals
@@ -383,6 +384,16 @@ class Foreshore(Fixture):
     def test_blocks_are_closed_and_wound_outwards(self):
         for _, _, p, tri in shore.boulders(self.terrain, shore.Shore([[500, 3, -3000]], 9.0, 1), (4, 30), 2):
             self.assertEqual(edge_use(welded(p, tri)), (0, 0, 0)); self.assertGreater(signed_volume(p, tri), 0)
+
+    def test_steps_are_closed_and_lie_against_the_ground(self):
+        x = np.float32([1600, 2240]); z = np.float32([200, 500])                       # a plane that rises inland from the water at z 390
+        p = np.array([[i, (390 - j) * .5, j] for j in z for i in x], np.float32); tri = np.array([[0, 2, 1], [1, 2, 3]])
+        ground = ledges.Ground([SimpleNamespace(positions=p, indices=tri)], (1660.0, 2180.0), (250.0, 480.0))
+        runs = ledges.steps(ground, 3); again = ledges.steps(ground, 3); self.assertGreater(len(runs), 3)
+        for (v, t, deep), other in zip(runs, again):
+            np.testing.assert_array_equal(v, other[0]); self.assertEqual(edge_use(welded(v, t)), (0, 0, 0)); self.assertGreater(signed_volume(v, t), 0)
+            self.assertTrue(((deep >= 0) & (deep <= 1)).all()); self.assertLess(np.abs(v[:, 2] - 390).max(), 25); self.assertLess(v[:, 1].max(), 12)
+            self.assertLess((v[:, 1] - (390 - v[:, 2]) * .5).max(), 6)                 # no block floats above the slope
 
     def test_split_shares_new_border_vertices_between_levels(self):
         y, x = np.mgrid[0:3, 0:3].astype(np.float32) * 20
