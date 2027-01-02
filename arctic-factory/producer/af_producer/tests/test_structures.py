@@ -669,14 +669,14 @@ class SurfaceTest(unittest.TestCase):
                 self.assertGreater(int(maps["normal"][..., 2].min()), 250)
 
     def test_office_cladding_uses_coating_at_all_lods(self):
-        from af_producer.structures import landmark as lm
+        hq = landmark.headquarters()
         for detail in (0, 1, 2):
             k = Kit(11, detail, "office")
-            offices.draw(k, landmark.headquarters())
+            offices.draw(k, hq)
             coated = [c for c in k.chunks if c[4][0] == INDEX["facade-coating"]]
-            self.assertTrue(any(np.allclose(c[3][0, :3], lm.WHITE) for c in coated))
-            self.assertTrue(any(np.allclose(c[3][0, :3], (.12, .125, .135)) for c in coated))
-
+            for name in ("cladding", "entrance-wall"):
+                tint = hq.finishes[name].tint
+                self.assertTrue(any(np.allclose(c[3][0, :3], tint) for c in coated), name)
 
     def test_brick_mortar_is_shallow_mineral_and_deterministic(self):
         from af_producer.structures.textures_recipes import Grid, brick

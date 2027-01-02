@@ -137,4 +137,6 @@ Since 2 January 2027 the office is drawn by `structures/generators/terrace_offic
 | Swept paving at the entrance | `parameters.paving` |
 | Dark terrace edge, bright rails | materials `terrace-edge`, `steel` |
 
+The twelve office views in clear daylight were captured on software WebGPU before (`48bf2fc6`) and after the move. They are kept with the shared project files, not in Git.
+
 To try another choice, change the definition and capture the office views; to change how something is built, change the component. Dimensions are still estimates and the definition says so.
