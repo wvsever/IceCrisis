@@ -134,6 +134,38 @@ class OfficeTest(unittest.TestCase):
                     self.assertLess(lie(x, z), lm.PAVING_TOP)
         self.assertTrue(np.isinf(lm.entrance_paving_drift_limit(6., 6.)))
 
+    def test_garage_snow_exclusion_from_apron_and_drift_skirts(self):
+        from af_producer.structures import landmark as lm
+        # The garage apron and drifting snow are separate generators from
+        # the garage itself. Verify their actual emitted triangles, including
+        # cut skirts, at every LOD in common office-local coordinates.
+        for detail in (0, 1, 2):
+            for draw, offset in ((lm._parking_apron, 30.0), (lm._office_drifts, 0.0)):
+                with self.subTest(detail=detail, producer=draw.__name__):
+                    k = Kit(11, detail, "garage-snow")
+                    draw(k)
+                    self.assertTrue(k.chunks)
+                    checked = 0
+                    for c in k.chunks:
+                        if c[4][0] != INDEX["snow"]:
+                            continue
+                        tri = c[0][c[6]]
+                        checked += len(tri)
+                        # Vertices, edge midpoints and interior barycentric
+                        # samples catch bridges across the nonconvex drive.
+                        for i in range(5):
+                            for j in range(5 - i):
+                                a, b = i / 4, j / 4
+                                p = a * tri[:, 0] + b * tri[:, 1] + (1 - a - b) * tri[:, 2]
+                                distance = lm.garage_snow_distance(p[:, 0], p[:, 2] - offset)
+                                self.assertGreaterEqual(float(distance.min()), -.005)
+                    self.assertGreater(checked, 0)
+        # Recessed door and approach are excluded, but ordinary yard snow
+        # remains permitted. The original drive geometry is not extended.
+        self.assertLess(float(lm.garage_snow_distance(lm.HALF - lm.GARAGE_DEPTH, lm.LANE["z"])), 0)
+        self.assertGreater(float(lm.garage_snow_distance(0, -15)), 0)
+        self.assertGreater(float(lm.dug(lm.HALF - lm.GARAGE_DEPTH, lm.LANE["z"])), 0)
+
     def test_garage_door_reveal_and_wall_snow_clearance(self):
         from af_producer.structures import landmark as lm
         for detail in (0, 1, 2):

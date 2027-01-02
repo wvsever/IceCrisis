@@ -376,6 +376,18 @@ def dug(x, z):
     return np.minimum(np.minimum(straight, bend), np.maximum(np.maximum(BAY[0] - x, x - BAY[2]), np.maximum(BAY[1] - z, z - BAY[3])))
 
 
+def garage_snow_distance(x, z):
+    """Visual snow exclusion for the excavation, including behind the recessed door.
+
+    Keep the gameplay drive and the original excavation definition unchanged.
+    The extra half metre behind the facade is an invisible mesh keep-out,
+    not an extension of the garage or a change to the driveway.
+    """
+    approach = np.maximum(np.abs(z - LANE["z"]) - LANE["half"],
+                          np.maximum(HALF - .5 - x, x - HALF))
+    return np.minimum(dug(x, z), approach)
+
+
 def _garage_door(k):
     """Closed sectional door in a masonry aperture, in local facade coordinates."""
     d = k.detail
@@ -660,7 +672,22 @@ def office(k):
     k.panel((x0, top, z1), (x1, top, z1), (x0, top, z0), "roofing", (.6, .6, .6), .2); k.box(((x0 + x1) / 2, top + .05, z1), (x1 - x0 + .1, .14, .14), "painted-steel", DARK, .1); k.box((x1, top + .05, (z0 + z1) / 2), (.14, .14, z1 - z0), "painted-steel", DARK, .1)
     pillow(k, ((x0 + x1) / 2, top, (z0 + z1) / 2 + .1), (x1 - x0 - .2, z1 - z0 - .3), .42, "hallroof")
     _entrance_paving(k)
-    drifts(k, [(-HALF, -BACK, HALF, BACK), (x0, z0, x1, z1)], (.5, .86), .62, 1.5, [([(x1 + .2, 10.4), (x1 + 5, 10.4)], 1.5), ([(-7.4, -BACK - .7), (4.6, -BACK - .7)], .75)], holes=lambda x, z: dug(x, z) - .3, height_limit=office_drift_limit)
+    _office_drifts(k)
+
+
+def _office_drifts(k):
+    """Exclude the excavation from both drift surfaces and their hanging skirts."""
+    # The drift generator's skirt can extend 1.05 m sideways from its rim.
+    # Include the diagonal sampling error and the cut interpolation tolerance,
+    # particularly at coarse LODs, rather than hanging snow into the garage.
+    step = (.25, .95, 2.4)[k.detail]
+    margin = 1.05 + .75 * step + .08
+    return drifts(k, [(-HALF, -BACK, HALF, BACK), (-11.0, BACK, 1.0, 13.0)],
+                  (.5, .86), .62, 1.5,
+                  [([(1.2, 10.4), (6.0, 10.4)], 1.5),
+                   ([(-7.4, -BACK - .7), (4.6, -BACK - .7)], .75)],
+                  holes=lambda x, z: garage_snow_distance(x, z) - margin,
+                  height_limit=office_drift_limit)
 
 
 # ---- the chargers --------------------------------------------------------------------------------------------------------
@@ -907,6 +934,37 @@ def _laid(k, x, z, y, surface, tint):
     k.add(p, np.concatenate([np.stack([i, i + 1, i + C + 1], 1), np.stack([i, i + C + 1, i + C], 1)]), np.broadcast_to((0, 1.0, 0), p.shape), p[:, [0, 2]], surface, tint, .35, snow=smooth(-.24, .015, _blown(k, X, Z)).reshape(-1))
 
 
+def _apron_axis(lo, hi, step, near_lo, near_hi, fine):
+    """Keep broad ground sampling coarse; resolve the excavation locally."""
+    coarse = np.linspace(lo, hi, int((hi - lo) / step) + 1)
+    near = np.linspace(near_lo, near_hi,
+                       int(np.ceil((near_hi - near_lo) / fine)) + 1)
+    return np.concatenate([coarse[coarse < near_lo], near, coarse[coarse > near_hi]])
+
+
+def _parking_apron(k):
+    """Snow-covered ground around the paved yard, with a resolved garage cutout."""
+    step = (1.1, 3.2, 9.0)[k.detail]
+    fine = (.20, .22, .30)[k.detail]
+    # The office is 30 m north (+Z) of the parking part. Refine both axes
+    # around the entire drive/bay, including the recessed door at its start.
+    x = _apron_axis(-95, 95, step, HALF - 2,
+                    LANE["x"] + LANE["r"] + LANE["half"] + 2, fine)
+    z = _apron_axis(-75, 105, step, 30 + LANE["end"] - 2,
+                    30 + BAY[3] + 2, fine)
+    X, Z = np.meshgrid(x, z[::-1])
+    x0, z0, x1, z1 = PAVED
+    out = np.maximum(np.maximum(x0 - X, X - x1), np.maximum(z0 - Z, Z - z1))
+    rim = np.minimum(np.minimum(X + 95, 95 - X), np.minimum(105 - Z, Z + 75))
+    h = -.08 + .17 * smooth(0, 6, out) * (.3 + noise(k, "plain", X / 9 + 50, Z / 9 + 50)) * (rim > step) - 3.4 * (rim < step * .6)
+    # A sampled signed-distance cut can bridge a concave corner. The small
+    # positive clearance covers half a local cell diagonal plus cut tolerance.
+    # Do not use the coarse apron grid size here: that would eat the roadside.
+    pit = garage_snow_distance(X, Z - 30)
+    cut(k, np.stack([X, h, Z], -1), np.stack([X, h - .05, Z], -1),
+        np.minimum(out + .2, pit - (.75 * fine + .03)))
+
+
 def parking(k):
     """The paved yard, 62 by 44 metres with its middle at the origin and its top at 0, on a low apron of snow that carries everything round it.
 
@@ -923,11 +981,7 @@ def parking(k):
                     _laid(k, np.array([x - .05, x + .05]), line(a, b, step / 2), .006, "moulded", (.80, .80, .78))                 # bays, half worn away
     for c, s in (((0, -.62, z0 - .08), (2 * x1 + .3, 1.5, .16)), ((-7.5, -.62, z1 + .08), (47.3, 1.5, .16)), ((25.7, -.62, z1 + .08), (11.0, 1.5, .16)), ((-x1 - .08, -.62, -3), (.16, 1.5, 44)), ((x1 + .08, -.62, -17), (.16, 1.5, 16)), ((x1 + .08, -.62, 9), (.16, 1.5, 20))):
         k.box(c, s, "concrete", (.58, .58, .57), .3)                                               # kerbs
-    step = (1.1, 3.2, 9.0)[d]; X, Z = np.meshgrid(np.linspace(-95, 95, int(190 / step) + 1), np.linspace(105, -75, int(180 / step) + 1))
-    out = np.maximum(np.maximum(-x1 - X, X - x1), np.maximum(z0 - Z, Z - z1)); rim = np.minimum(np.minimum(X + 95, 95 - X), np.minimum(105 - Z, Z + 75))
-    h = -.08 + .17 * smooth(0, 6, out) * (.3 + noise(k, "plain", X / 9 + 50, Z / 9 + 50)) * (rim > step) - 3.4 * (rim < step * .6)
-    pit = dug(X, Z - 30)                                          # the office stands 30 m from the middle
-    cut(k, np.stack([X, h, Z], -1), np.stack([X, h - .05, Z], -1), np.minimum(out + .2, pit - .05))
+    _parking_apron(k)
     if d < 2:                                                     # where the wind has laid more than a film; it rises out of the film, so that no edge shows
         step = (.34, .95)[d]; X, Z = np.meshgrid(line(x0, x1, step), line(z0, z1, step)[::-1]); lie = _blown(k, X, Z) - .03
         top = .008 + .68 * np.maximum(lie, 0) ** 1.5; cut(k, np.stack([X, top, Z], -1), np.stack([X, top - .009, Z], -1), lie, round_=0)
