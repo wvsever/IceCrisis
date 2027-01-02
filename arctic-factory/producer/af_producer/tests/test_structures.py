@@ -611,6 +611,37 @@ class ChargerTest(unittest.TestCase):
             (.20 * .15 - 2 * .006 ** 2) * 1.32, places=6)
 
 
+class YardLampTest(unittest.TestCase):
+    def test_optical_aperture_and_service_access_across_lods(self):
+        from af_producer.structures import landmark as lm
+        counts = []
+        for detail in (0, 1, 2):
+            with self.subTest(detail=detail):
+                k = Kit(11, detail, "yard_lamp")
+                lm.yard_lamp(k)
+                self.assertTrue(all(np.isfinite(c[0]).all() and np.isfinite(c[1]).all()
+                                    for c in k.chunks))
+                points = np.concatenate([c[0] for c in k.chunks])
+                self.assertLessEqual(float(points[:, 1].min()), lm.LOW + 1e-6)
+                glass = [c for c in k.chunks if c[4][0] == INDEX["glass"]]
+                self.assertEqual(len(glass), 1)
+                lens = glass[0]
+                self.assertTrue(np.all(lens[1][:, 1] < -.99))
+                self.assertTrue(np.allclose(lens[5], 0))
+                self.assertAlmostEqual(float(np.ptp(lens[0][:, 0])), .184 if detail < 2 else .20, places=6)
+                self.assertAlmostEqual(float(np.ptp(lens[0][:, 2])), .424 if detail < 2 else .42, places=6)
+                self.assertTrue(np.allclose(lens[0][:, 1], lm.LAMP_HEIGHT - (.013 if detail < 2 else .009)))
+                service = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.LAMP_SERVICE)]
+                self.assertEqual(bool(service), detail < 2)
+                if service:
+                    p = np.concatenate([c[0] for c in service])
+                    self.assertGreater(float(p[:, 2].max()), .05)
+                    self.assertAlmostEqual(float(np.ptp(p[:, 1])), .30, places=6)
+                counts.append(sum(len(c[6]) for c in k.chunks))
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
+
 DRAWN = tuple(asset for asset in MODULES if asset not in (*ITEMS, *DEFINED))  # test_items and test_definitions build the others
 
 
