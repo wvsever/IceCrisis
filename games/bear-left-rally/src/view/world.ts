@@ -22,6 +22,7 @@ import { facing, type LightState } from '../../../../arctic-engine/sky/state.ts'
 import { AURORA, DUSK, GOLDEN, NIGHT } from '../../../../arctic-engine/sky/states.ts';
 import { FJORD, LAND, TAR, WIND, type Stage } from '../sim/stage.ts';
 import type { Blow } from '../sim/solid.ts';
+import { gustAt } from '../sim/wind.ts';
 import { FINE } from '../../../../arctic-engine/contracts/layers.ts';
 import type { Model } from '../../../../arctic-engine/assets/models.ts';
 import { bridges } from './bridges.ts';
@@ -32,6 +33,7 @@ import { norway } from './norway.ts';
 import { Roadside } from './roadside.ts';
 import { Sea } from './sea.ts';
 import { TunnelView } from './tunnel.ts';
+import { Windsocks } from './windsock.ts';
 
 const { clamp } = MathUtils;
 /** The sun stands low in the south-west, over the mouth of the fjord, and lights the eastern wall. */
@@ -58,6 +60,7 @@ export class World {
   private readonly renderer: WebGPURenderer; private readonly stage: Stage; private readonly light: LightState; private readonly lamps: number;
   private readonly sun = new DirectionalLight(); private readonly fill = new HemisphereLight(0xc8e0f2, 0x8fa4b4); private readonly shadow = new StableSunShadow(this.sun, null);
   /** The tunnel, where the stage has one; its two nearest lamps, and how far they and not the sky light what is close to the car. */ tunnel: TunnelView | null = null; private readonly near = [new PointLight(0xffffff, 0, 24, 1.6), new PointLight(0xffffff, 0, 24, 1.6)] as const; private readonly roof = { much: uniform(0), light: uniform(new Vector3()), at: uniform(new Vector3()) };
+  /** Seconds into the run, which say where the gusts of the wind are. */ run = 0; private socks: Windsocks | null = null;
   /** Open water, where the stage has it. */ sea: Sea | null = null;
   ground!: SnowGround; private passing: PassingPicture | null = null; private close: NearLand | null = null; private opened: Landscape | null = null; private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0; /** How much snow the wheels have thrown up from deep snow lately, 0 to about 1. */ private thick = 0;
 
@@ -91,7 +94,8 @@ export class World {
       const { much, light: own, at } = this.roof, under = much.mul(smoothstep(13, 8, length(positionWorld.sub(at)))); scene.environmentNode = mix(around(scene.environment) as unknown as Node<'vec3'>, own as unknown as Node<'vec3'>, under) as unknown as typeof scene.environmentNode;
     }
     if (stage.sea) { note('Letting the sea in…'); await breathe(); this.sea = new Sea(renderer, stage, !!openLand, this.lamps); scene.add(this.sea.root); }
-    if (stage.hills) { note('Planting the woods…'); await breathe(); scene.add(norway(stage, WIND, this.lamps)); }
+    if (stage.wind) { this.socks = new Windsocks(stage, stage.wind); scene.add(this.socks.root); }
+    if (stage.hills) { note('Planting the woods…'); await breathe(); scene.add(norway(stage, stage.wind ?? WIND, this.lamps)); }
     this.weather();
   }
   private weather() {
@@ -117,7 +121,7 @@ export class World {
   moved(car: Car, down: readonly number[], seconds: number) {
     if (this.tunnel) { this.tunnel.update(car); this.roof.at.value.set(car.x, car.y, car.z); }
     const { contacts } = this.car, speed = speedOf(car), s = Math.sin(car.yaw), c = Math.cos(car.yaw), slip = car.vz * s - car.vx * c, ahead = aheadOf(car), way = speed || 1; this.beside.update(down, speed ? car.vx / way : s, speed ? car.vz / way : c, seconds); this.ground.press(0, this.stage.paved ? contacts.map((k) => (this.stage.road.locate(k.x, k.z).far < TAR + 0.3 ? { ...k, press: 0 } : k)) : contacts, speed, slip); if (!seconds) return;
-    const { powder, stage } = this;
+    const { powder, stage } = this; this.blows(car, seconds);
     const bare = (this.tunnel?.car.roofed ?? 0) > 0;
     if (car.bang > 1 && !bare) powder.emit(43, { kind: 'powder', count: 150 * Math.min(4, car.bang), x: car.x, y: car.y - 0.3, z: car.z, vx: car.vx * 0.6, vy: 1.5, vz: car.vz * 0.6, wide: 1.6, wild: 3, size: 0.5, life: 1.8 });
     if (car.hit > 1.6 && !bare) powder.emit(40, { kind: 'powder', count: 200 * Math.min(4, car.hit), x: car.x, y: car.y - 0.35, z: car.z, vx: car.vx * 0.5, vy: 1.4 + car.hit * 0.35, vz: car.vz * 0.5, wide: 1.3, wild: 2.5 + car.hit * 0.4, size: 0.5, life: 1.8 });
@@ -135,9 +139,16 @@ export class World {
     });
     this.thick += (Math.min(1, digs) - this.thick) * (1 - Math.exp(-seconds / 0.6));
   }
+  /** A gust lifts loose snow off the banks beside the road, ahead of the car as well. */
+  private blows(car: Car, seconds: number) {
+    const { stage, powder } = this, { wind, road } = stage; if (!wind) return;
+    const { s } = road.locate(car.x, car.z), on = s + Math.random() * 70 - 6, q = road.pointAt(on), left = road.pointAt(on, 7), way = (left.x - q.x) * wind.x + (left.z - q.z) * wind.z > 0 ? -1 : 1, p = road.pointAt(on, way * (6 + Math.random() * 7)), y = stage.bed.height(p.x, p.z); if (y < 0.5 || y < stage.level(on) - 3) return;
+    const g = gustAt(wind, p.x, p.z, this.run) * wind.bare(on); if (g < 0.2) return;
+    powder.emit(44, { kind: 'powder', count: seconds * 9000 * g, x: p.x, y: y + 0.25, z: p.z, vx: wind.x * wind.gust * 0.6 * g, vy: 0.7, vz: wind.z * wind.gust * 0.6 * g, wide: 1.6, wild: 1.1, size: 0.34, life: 1.5 });
+  }
   /** `tall`: points of the picture from top to bottom. */
   update(time: number, seconds: number, camera: PerspectiveCamera, focus: Vector3, tall: number) {
-    this.time = time; this.sky.time.value = time; this.weather(); this.passing?.follow(this.renderer, camera.position, seconds); this.close?.look(camera.position); this.ground.update(time, camera.position, tall); this.powder.update(time, seconds, camera.position, tall); this.sea?.update(time, seconds, camera.position); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
+    this.time = time; this.sky.time.value = time; this.weather(); this.passing?.follow(this.renderer, camera.position, seconds); this.close?.look(camera.position); this.ground.update(time, camera.position, tall); this.powder.update(time, seconds, camera.position, tall); this.sea?.update(time, seconds, camera.position, this.run); this.socks?.update(this.run, time, camera.position); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
   }
   /** How much the lamps are needed. */ get dark() { return Math.max(this.lamps, 0.4 * (this.tunnel?.car.roofed ?? 0)); }
   /** `shown` false: the snow goes on, without a picture. */

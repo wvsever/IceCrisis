@@ -32,12 +32,14 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with land of the Arc
 | Lofoten | 3.7 km | Around an island under its own peak: short bends from cove to cove, red cabins, racks of drying cod | 3:09, 3:19, 3:34 |
 | Gudbrandsdalen | 4.0 km | From the high farms down to the floor of the valley: fast, wooded, three jumps | 2:47, 2:55, 3:09 |
 | Mjøsa | 3.8 km | On a frozen lake between wooded shores: bare ice nearly all the way | 2:50, 2:59, 3:14 |
-| Atlantic Road | 3.2 km | The real road near Storseisundet: bare asphalt from island to island at full speed, over four bridges, the highest 28 m over the sea | 1:44, 1:49, 1:58 |
+| Atlantic Road | 3.2 km | The real road near Storseisundet: bare asphalt from island to island at full speed, over four bridges, the highest 28 m over the sea, with gusts of side wind | 1:44, 1:49, 1:58 |
 | Vallavik | 2.9 km | Bare asphalt along the fjord and 680 m through the mountain, around the lit pillar of a roundabout in a blue cavern, and out onto a hanging bridge 35 m over the water | 1:55, 2:01, 2:10 |
 
 Atlantic Road is the only real one. The others after the first have the character of the places in Norway whose names they carry. Their roads are invented and much shorter and lower than the land there; no map was used.
 
 Atlantic Road is real. Its line, its heights, the islands and the places of its bridges come from height data of Kartverket (© Kartverket, CC BY 4.0, changed), which the [Arctic Factory](../../arctic-factory/docs/norwegian-roads.md) measured out. It is the second sector of the planned [Norwegian Grand Stage](docs/norwegian-grand-stage-references.md). No snow lies on its asphalt (owner, 1 January 2027). Invented are the frozen sea, the snow beside the road, the cabins, the rocks and the shapes of the bridges; the real houses and car parks are left out. A bridge has railings that stop a car, and who comes nearer than 6 m to one from the ice is put back on the road.
+
+On Atlantic Road a wind from the sea pushes the car: 7 m/s between the gusts and 20 m/s in them, high on the bridges, and as little as a tenth of that behind land. A strong gust moves a car at 72 km/h that nobody steers about 1 m aside in 1.5 seconds, and takes less than a third of what the tyres hold at 150 km/h. The gusts travel in from the sea and can be seen and heard coming: dark water that breaks, torn spray, loose snow off the banks, a howl, and the windsocks on the bridges. They are the same in every run, so they can be learned, and a ghost meets the same ones. Strength, gusts and windsocks are invented. Ghosts from before the wind are dropped; best times are kept.
 
 The best run and its ghost are kept for each stage. `?stage=trollstigen` in the address opens one.
 
@@ -66,6 +68,7 @@ A new stage is one entry in `src/sim/courses.ts`: the points of its road, its ri
 | The land of a stage and what a wheel stands on | `src/sim/stage.ts` |
 | Where spruces, cabins, cairns and racks stand, and how they look | `src/sim/scenery.ts`, `src/view/norway.ts` |
 | Countdown, splits, penalties | `src/sim/rally.ts` |
+| Side wind: where and when it gusts, and how it pushes the car | `src/sim/wind.ts`; `src/view/windsock.ts` and `src/view/sea.ts` show it |
 | What the driver did in each step, for the ghost and the film; a ghost from before a change to the rules is dropped | `src/sim/tape.ts` |
 | What stands beside the road, one list for the rules and the picture, and hitting it | `src/sim/solid.ts` |
 | A driver for the menu and the checks | `src/sim/driver.ts` |
