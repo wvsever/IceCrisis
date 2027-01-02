@@ -71,6 +71,8 @@ Preserve recognisable fjord shape, relative mountain skyline, road cuttings, sho
 
 The eleven-hairpin plan, Stigfossen watercourse and bridge are non-negotiable identity features. Extract road centreline and elevations from geodata, match rock faces and skyline to photos, and generate physically plausible waterfall spray. Preserve the existing short fictional Trollstigen course rather than overwriting it.
 
+**State (2 January 2027):** the stage `trollstigen-rv63` follows the real road, one to one, beside the invented one. Centreline, heights, rock face, river, bridge line and skyline come from Kartverket's 1 m height models through [`survey_trollstigen.py`](../../../arctic-factory/sources/survey_trollstigen.py): 5.7 km, from 189 to 655 m over the sea, eleven hairpins, at most 16% steep. It starts on the floor of the valley and ends about 400 m after the eleventh bend, before the plateau. BLR-NO-P08 to P11 could not be opened (Wikimedia refused the downloads), so bridge, stonework and waterfall were not compared with a photograph; six pictures of BLR-NO-G03 were looked at for rock and valley. What is not real is listed in the [README of the game](../README.md#the-stages).
+
 ### 05 — Gamle Strynefjellsvegen
 
 - BLR-NO-P12 [Historic road photograph](https://commons.wikimedia.org/wiki/File:P1000162Gamle_Strynefjellsvegen.JPG) — G.Lanting; verify licence on source.

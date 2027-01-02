@@ -7,6 +7,7 @@ import { abs, attribute, float, fract, fwidth, max, mix, positionWorld, smoothst
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { clouds } from '../../../../arctic-engine/tsl/clouds.ts';
 import { hangs } from './hanging.ts';
+import { arch, masonry, parapets } from './stone.ts';
 import { RUN, type Body } from '../sim/solid.ts';
 import { RAIL, TAR, type Stage } from '../sim/stage.ts';
 
@@ -46,11 +47,13 @@ export function bridges(stage: Stage, shade: number | null): Group {
       for (let n = 0; n < many; n++) show(along(stage, a + ((b - a) * n) / many, a + ((b - a) * (n + 1)) / many, 2, () => [[-w - 0.02, foot], [-w, -0.015], [0, 0.005], [w, -0.015], [w + 0.02, foot]], true), tar);
     }
   }
+  const stone = stage.stone ? masonry() : null;
   for (const [a, b] of stage.bridges) {
     const long = b - a, high = Math.max(...[0.25, 0.5, 0.75].map((u) => level(a + long * u))) > HIGH, spans = high ? 4 : Math.max(1, Math.round(long / 22)), bay = long / spans;
     // Deepest over the piers: two of them under the high bridge, and a row of round columns in pairs under the others.
     const deep = (s: number) => { const t = (s - a) / bay, near = high ? Math.min(Math.abs(t - 1), Math.abs(t - 3)) : Math.abs(t - Math.round(t)) * 2; return high ? long * (0.0105 + 0.0165 * Math.max(0, 1 - near) ** 2) : bay * (0.045 + 0.022 * (1 - Math.min(1, near * 2))); }, w = HALF * 0.58, every = high ? 3 : bay / 8;
     const body = () => {
+      if (stage.stone) { arch(stage, a, b, (from, to, outline) => along(stage, from, to, 0.5, outline), (g) => show(g, stone!)); return; }
       if (stage.hung) { hangs(stage, a, b, (outline, every) => along(stage, a, b, every, outline), root); return; }
       if (high) show(along(stage, a, b, every, (s) => [[-HALF, -0.06], [HALF, -0.06], [HALF, -0.34], [w + 0.25, -0.62], [w, -0.88], [w * 0.94, -deep(s) - 0.08], [-w * 0.94, -deep(s) - 0.08], [-w, -0.88], [-w - 0.25, -0.62], [-HALF, -0.34]]), concrete);
       else { show(along(stage, a, b, every, () => [[-HALF, -0.06], [HALF, -0.06], [HALF, -0.38], [-HALF, -0.38]]), concrete); for (const c of [-2.3, 2.3]) show(along(stage, a, b, every, (s) => [[c - 0.9, -0.36], [c + 0.9, -0.36], [c + 0.78, -0.36 - deep(s)], [c - 0.78, -0.36 - deep(s)]]), concrete); }
@@ -60,7 +63,7 @@ export function bridges(stage: Stage, shade: number | null): Group {
         else if (high) { if (k === 2) continue; const up = top - deep(s) + 0.4; place(new BoxGeometry(w * 1.88, up - foot, 3.1).translate(0, (up + foot) / 2, 0)); place(new BoxGeometry(w * 2.7, 3, 6.2).translate(0, foot + 1.3, 0)); }
         else { const up = top - 0.36 - bay * 0.067; place(new BoxGeometry(4.7, 1.1, 0.9).translate(0, up - 0.5, 0)); for (const c of [-2.35, 2.35]) place(new CylinderGeometry(0.55, 0.55, up - foot, 16).translate(0, (up + foot) / 2, 0), c); }
       }
-    }; if (shade === null) body();
+    }; if (shade === null) body(); if (stage.stone) continue;
     const from = root.children.length, many = Math.max(2, Math.round(long / 2)), stand = posts((many + 1) * 2, new BoxGeometry(0.07, 1.25, 0.11).translate(0, 0.52, 0), rust);
     for (const way of [-1, 1]) {
       show(along(stage, a, b, every, () => [[way * RAIL - 0.2, 0.14], [way * RAIL + 0.2, 0.14], [way * RAIL + 0.2, -0.1], [way * RAIL - 0.2, -0.1]]), concrete); for (const [up, r] of [[1.08, 0.055], [0.71, 0.038], [0.37, 0.038]] as const) show(along(stage, a, b, 3, () => around(way * RAIL, up, r)), rust);
@@ -68,6 +71,7 @@ export function bridges(stage: Stage, shade: number | null): Group {
     }
     if (shade !== null) for (const o of root.children.slice(from)) o.layers.set(shade);
   }
+  if (stone) { for (const g of parapets(stage)) show(g, stone); return root; }
   // The rails of steel on both shoulders, where the rules have them.
   const rails = solid.all.filter((o): o is Body => o.kind === 'rail' && !stage.bridges.some(([a, b]) => o.s > a && o.s < b)), stand = posts(Math.max(1, rails.length), new BoxGeometry(0.11, 1.9, 0.07).translate(0, -0.2, 0), zinc); stand.count = rails.length;
   rails.forEach((o, n) => post(stand, n, o.s, o.side + Math.sign(o.side) * 0.1));

@@ -282,12 +282,12 @@ class Lit extends PhysicalLightingModel {
 }
 class Rock extends MeshStandardNodeMaterial { override setupLightingModel() { return new Lit(); } }
 
-/** Rock and snow as the picture of this land has them, with breaks in the rock and a torn edge of the snow that are finer than it, and the air in between. Five samples; anything finer shows as a pattern from afar. */
-function material(land: DataTexture, from?: Vector3, air = 1) {
+/** Rock and snow as the picture of this land has them, with breaks in the rock and a torn edge of the snow that are finer than it, and the air in between. The shape needs `light`: sun, sky, and two more that it does not read. `size`: how much larger than those of this file the mountains are drawn; `pale`: the lighter of the two kinds of rock. Five samples; anything finer shows as a pattern from afar. */
+export function mountainSurface(land: DataTexture, from?: Vector3, air = 1, size = 1, pale = vec3(0.135, 0.11, 0.09)) {
   // Another game has a sun of its own; here it is that of the course.
   const sun = from ? vec3(from.x, from.y, from.z) : NOW.sun;
   const m = new Rock({ metalness: 0 }); m.name = 'mountain'; m.fog = false;
-  const world = positionWorld, spot = positionLocal, wide = normalize(normalWorldGeometry).toVar(), light = varying(attribute<'vec4'>('light', 'vec4')).toVar(), map = clouds(), here = texture(land, uv()).toVar();
+  const world = positionWorld, spot = positionLocal.div(size), wide = normalize(normalWorldGeometry).toVar(), light = varying(attribute<'vec4'>('light', 'vec4')).toVar(), map = clouds(), here = texture(land, uv()).toVar();
   const nx = here.r.mul(2).sub(1.004), nz = here.g.mul(2).sub(1.004), faces = vec3(nx, max(nx.mul(nx).add(nz.mul(nz)).oneMinus(), 0.01).sqrt(), nz).toVar();
   // Seen from the side: x or z runs along the face, whichever it faces less.
   const side = smoothstep(0.35, 0.65, abs(wide.x).div(abs(wide.x).add(abs(wide.z)).add(1e-4))).toVar();
@@ -295,7 +295,7 @@ function material(land: DataTexture, from?: Vector3, air = 1) {
   const large = texture(map, spot.xz.mul(0.0021)).b.toVar(), patch = texture(map, spot.xz.mul(0.023)).toVar(), up = spot.y.mul(0.031).add(large);
   const broken = mix(texture(map, vec2(spot.x.mul(0.043), up)), texture(map, vec2(spot.z.mul(0.043).add(0.37), up)), side).toVar();
   // One kind of rock covers a whole mountainside.
-  const kind = mix(vec3(0.05, 0.054, 0.062), vec3(0.135, 0.11, 0.09), smoothstep(0.4, 0.6, large));
+  const kind = mix(vec3(0.05, 0.054, 0.062), pale, smoothstep(0.4, 0.6, large));
   const rock = kind.mul(here.a.mul(1.9).add(0.1)).mul(broken.b.mul(1.1).add(broken.a.mul(-0.35)).add(0.5));
   // The picture knows where the snow lies; its edge is torn where the rock is.
   const lies = here.b.sub(0.5).add(broken.b.sub(0.5).mul(0.3)).add(patch.b.sub(0.5).mul(0.22)).toVar(), cover = max(smoothstep(-0.02, 0.05, lies), smoothstep(-0.25, 0, lies).mul(0.14)).toVar();
@@ -315,4 +315,4 @@ function material(land: DataTexture, from?: Vector3, air = 1) {
 
 let made: ReturnType<typeof shape> | null = null;
 /** The mountains, made once and used by every course. With a `range` of its own another game has them in its own light. */
-export function mountains(range?: Range) { const all = new Group(), { parts, picture } = range ? shape(range) : made ??= shape({}), m = material(picture, range?.sun, range?.air); all.name = 'mountains'; all.rotation.y = range?.turn ?? 0; for (const g of parts) all.add(new Mesh(g, m)); return all; }
+export function mountains(range?: Range) { const all = new Group(), { parts, picture } = range ? shape(range) : made ??= shape({}), m = mountainSurface(picture, range?.sun, range?.air); all.name = 'mountains'; all.rotation.y = range?.turn ?? 0; for (const g of parts) all.add(new Mesh(g, m)); return all; }
