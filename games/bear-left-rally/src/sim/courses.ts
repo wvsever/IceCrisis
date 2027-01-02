@@ -1,14 +1,16 @@
 /**
  * The stages as data: where each road goes, where it rises, and where the wind has swept it bare. `stage.ts` makes the land from it.
- * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road, Trollstigen Rv63, Vallavik Rv13, Hamnøy, Ørnevegen, Sognefjellet and Gamle Strynefjellsvegen are the real ones, as Kartverket measured them: see `atlantic.ts`, `trollstigen.ts`, `vallavik-rv13.ts`, `hamnoy.ts`, `ornevegen.ts`, `sognefjellet.ts` and `strynefjellsvegen.ts`. `vallavik.ts` has the invented road through the mountain.
+ * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road, Trollstigen Rv63, Vallavik Rv13, Hamnøy, Ørnevegen, Bergsbotn, Sognefjellet and Gamle Strynefjellsvegen are the real ones, as Kartverket measured them: see `atlantic.ts`, `trollstigen.ts`, `vallavik-rv13.ts`, `hamnoy.ts`, `ornevegen.ts`, `sognefjellet.ts` and `strynefjellsvegen.ts`. `vallavik.ts` has the invented road through the mountain.
  * A new stage is one more entry here; `tests/courses.test.ts` says whether it can be driven.
  */
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
 import type { Area } from '../../../../arctic-engine/sim/ground.ts';
 import * as atlantic from './atlantic.ts';
 import { ATTRIBUTION, BRIDGES, depthOf, heightOf, HEIGHTS, POINTS, SKERRIES } from './atlantic.ts';
+import * as bergsbotn from './bergsbotn.ts';
 import * as hamnoy from './hamnoy.ts';
-import type { House, Quay } from './hamnoy.ts';
+import type { House } from './found.ts';
+import type { Quay } from './hamnoy.ts';
 import * as ornevegen from './ornevegen.ts';
 import * as sognefjellet from './sognefjellet.ts';
 import * as strynefjellsvegen from './strynefjellsvegen.ts';
@@ -35,10 +37,12 @@ export interface Hills {
   /** The way of the ferries on that fjord. */ readonly ferry?: readonly (readonly [x: number, z: number])[];
   /** Hardly any wind on that water, so it mirrors the sky and what stands around it. */ readonly still?: boolean;
   /** The real mountains around it, which the land joins at its border; then it does not come down to 0. There is a sea only with `ocean`. */ readonly around?: Grid;
+  /** The woods as they were measured: the share of the ground under them, and their height in metres. */ readonly grown?: (x: number, z: number) => { readonly share: number; readonly tall: number };
   /** How much the land rises for each metre: no tree stands on a rock face. */ readonly steep?: (x: number, z: number) => number;
   /** A river that falls over the rock: x, z and height, every ten metres. */ readonly river?: readonly (readonly [x: number, z: number, y: number])[];
   /** Where that sea is as deep as anywhere, far from every shore and from the road: how deep, or 0. It saves working out every metre of it. */ readonly plain?: (x: number, z: number) => number;
-  /** Houses, trees and racks that were measured, each at its place. */ readonly found?: { readonly houses: readonly House[]; readonly trees: readonly (readonly [x: number, z: number, high: number])[]; readonly racks: readonly (readonly [x: number, z: number, turn: number])[]; /** Quays, and the height of their planks at a place, 0 where there are none. */ readonly quays: readonly Quay[]; readonly planks: (x: number, z: number) => number; /** Bridges for people on foot and quays that float: for the eye, as no car gets that far. */ readonly footbridges: typeof hamnoy.FOOTBRIDGES; readonly floats: typeof hamnoy.FLOATS; /** Snow lies on every roof. */ readonly snowy?: boolean };
+  /** Lamps on posts to the right of the road: from and to in metres along it, and how far apart. */ readonly lamps?: readonly [from: number, to: number, every: number];
+  /** Houses, trees and racks that were measured, each at its place. */ readonly found?: { readonly houses: readonly House[]; readonly trees: readonly (readonly [x: number, z: number, high: number])[]; readonly racks: readonly (readonly [x: number, z: number, turn: number])[]; /** Quays, and the height of their planks at a place, 0 where there are none. */ readonly quays: readonly Quay[]; readonly planks: (x: number, z: number) => number; /** Bridges for people on foot and quays that float: for the eye, as no car gets that far. */ readonly footbridges: typeof hamnoy.FOOTBRIDGES; readonly floats: typeof hamnoy.FLOATS; /** Snow lies on every roof. */ readonly snowy?: boolean; /** The deck of a viewpoint that hangs out over the slope: its middle, and the height of its floor. */ readonly deck?: readonly (readonly [x: number, z: number, y: number])[] };
   /** Streams that fall into the fjord far off, and houses of a village there, both as they were measured. Only for the eye: nobody gets there. */ readonly afar?: { readonly falls: typeof ornevegen.FALLS; readonly houses: typeof ornevegen.HOUSES };
   /** Mountains among those around that are seen in finer detail. */ readonly finer?: Grid;
   /** Those behind them, coarser. */ readonly beyond?: Grid;
@@ -67,7 +71,7 @@ export interface Course {
   /** Wind that pushes the car; left out where none does. */ readonly wind?: Wind;
   /** A road of bare asphalt, without snow or ice: its height in metres at places equally far apart from its start to its end, and its bridges and its tunnel, from and to on the stage. */ readonly tar?: {
     /** Who measured it. The licence wants it said wherever it is used. Then road and land are the real ones, and the road follows them exactly; left out where they are invented. */ readonly credit?: string;
-    readonly heights: readonly number[]; readonly bridges?: readonly (readonly [from: number, to: number])[]; readonly tunnel?: { readonly from: number; readonly to: number; readonly cavern: Cavern }; /** Where the two times on the way are taken, as shares of the stage, and metres from the finish to the end of the road, where they are not as elsewhere. */ readonly splits?: readonly [number, number]; readonly rest?: number; /** The road ends before the closed mouth of another tunnel. */ readonly shut?: boolean; /** The bridges hang on cables. */ readonly hung?: boolean; /** The bridges are arches of stone, and a low wall of stone stands beside the road wherever it drops away. */ readonly stone?: boolean;
+    readonly heights: readonly number[]; readonly bridges?: readonly (readonly [from: number, to: number])[]; readonly tunnel?: { readonly from: number; readonly to: number; readonly cavern: Cavern }; /** Where the two times on the way are taken, as shares of the stage, and metres from the finish to the end of the road, where they are not as elsewhere. */ readonly splits?: readonly [number, number]; readonly rest?: number; /** The road ends before the closed mouth of another tunnel. */ readonly shut?: boolean; /** The bridges hang on cables. */ readonly hung?: boolean; /** The bridges are arches of stone, and a low wall of stone stands beside the road wherever it drops away. */ readonly stone?: boolean; /** A rail of steel stands there instead. */ readonly guard?: boolean;
     /** What stands at the edge of a road with `stone`, where a register has it: from and to on the stage, the side (-1 left, 1 right), and what it is made of. Where the land drops away and the register has nothing stand guard stones. */ readonly fences?: readonly (readonly [from: number, to: number, way: number, made: 'stones' | 'concrete' | 'steel'])[];
     /** The road is a narrow one of gravel and not of asphalt, with rows of guard stones: from and to in metres along the road, and the side, -1 left or 1 right. More of them stand where the land drops away. */ readonly gravel?: { readonly guards: readonly (readonly [from: number, to: number, way: number])[] };
   };
@@ -200,6 +204,11 @@ export const COURSES = [
     hills: { height: hamnoy.heightOf, ocean: hamnoy.depthOf, plain: hamnoy.openSea, fjord: true, still: true, around: hamnoy.PEAKS, joint: hamnoy.joint, steep: hamnoy.steepAt, found: { houses: hamnoy.HOUSES, trees: hamnoy.TREES, racks: hamnoy.RACKS, quays: [...hamnoy.QUAYS, ...hamnoy.FRONTS], planks: hamnoy.planks, footbridges: hamnoy.FOOTBRIDGES, floats: hamnoy.FLOATS }, sun: [-0.94, -0.34], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 75,
   },
   {
+    id: 'bergsbotn', name: 'Bergsbotn', about: 'Norway, the real Fv862 on Senja, measured from the air: down past the viewpoint in wide bends to the head of the Bergsfjord, and fast along its shore under the mountains.',
+    points: bergsbotn.POINTS, rises: [], swept: [],
+    medals: [230, 241, 259], land: bergsbotn.LAND, ridges: 0, clear: 2, tar: { credit: bergsbotn.ATTRIBUTION, heights: bergsbotn.HEIGHTS, guard: true },
+    hills: { height: bergsbotn.heightOf, ocean: bergsbotn.depthOf, plain: bergsbotn.openSea, fjord: true, still: true, around: bergsbotn.MOUNTAINS, beyond: bergsbotn.BEYOND, steep: bergsbotn.steepAt, grown: bergsbotn.grown, river: bergsbotn.RIVER, open: [[-16, 1560, 22]], found: { houses: bergsbotn.HOUSES, trees: [], racks: [], ...ASHORE, deck: bergsbotn.DECK }, lamps: [3870, 6640, 45], sun: [-0.95, 0.05], woods: 1, line: 600, reach: 330, cabins: 0, cairns: 0, peaks: 1 }, heaps: 75,
+  }, {
     id: 'sognefjellet', name: 'Sognefjellet', about: 'Norway, the real road over the top of Sognefjellet, measured from the air: bare asphalt between walls of ploughed snow up to nearly four metres high, along a frozen lake and towards the peaks of Smørstabbtindane.',
     points: sognefjellet.POINTS, rises: [], swept: [],
     medals: [203, 212, 228], land: sognefjellet.LAND, ridges: 0, clear: 2, cut: true, tar: { credit: sognefjellet.ATTRIBUTION, heights: sognefjellet.HEIGHTS },

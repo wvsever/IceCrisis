@@ -1,6 +1,7 @@
 /** A bridge that hangs on two cables between two towers of concrete, after the Hardanger Bridge: its section nearly in real size, a third as long, and with towers less than half as high. */
 import { BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Shape, SphereGeometry, TubeGeometry, Vector2, Vector3, type Material } from 'three';
 import { HUNG, type Stage } from '../sim/stage.ts';
+import { posts } from './lamps.ts';
 
 /** From the real bridge: 14.5 m between the cables, towers of about 140 m over the road for 1310 m between them, and towers that stand right at the ends, on the shores, so no road hangs behind them. */
 export const HANG = { side: 7.25, rise: 0.107, end: 11, low: 2.6, every: 10, slope: 0.42 } as const;
@@ -37,9 +38,8 @@ export function hangs(stage: Stage, a: number, b: number, along: (outline: Outli
     beam(y - 5.4, 2.8, 0); beam(y + high * 0.32, 2.6, 0.7); beam(top - 2, 2.4, 0);
   }
   // Lamps on posts behind the right railing, with a short arm over the road.
-  const post = new MeshStandardMaterial({ color: 0xd4d8d9, roughness: 0.5, metalness: 0.3 }), glass = new MeshStandardMaterial({ color: 0xf4f1e6, emissive: 0xffe2b0, emissiveIntensity: 6 * dark }), many = Math.round((tb - ta) / 30), lamps: Matrix4[] = Array.from({ length: many }, (_, n) => { const s = ta + ((n + 0.5) * (tb - ta)) / many, p = road.pointAt(s, HUNG.rail + 0.45); return new Matrix4().compose(new Vector3(p.x, level(s), p.z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(p.tx, p.tz)), new Vector3(1, 1, 1)); });
-  // Right of the road is -x for what points along it.
-  for (const [g, m] of [[new CylinderGeometry(0.06, 0.1, 8.5, 8).translate(0, 4.25, 0), post], [new CylinderGeometry(0.045, 0.045, 1.6, 6).rotateZ(Math.PI / 2 - 0.12).translate(0.78, 8.52, 0), post], [new BoxGeometry(0.75, 0.12, 0.3).translate(1.6, 8.6, 0), post], [new BoxGeometry(0.6, 0.04, 0.22).translate(1.6, 8.52, 0), glass]] as const) { const o = new InstancedMesh(g, m, lamps.length); lamps.forEach((l, n) => o.setMatrixAt(n, l)); o.castShadow = m === post; o.computeBoundingSphere(); root.add(o); }
+  const many = Math.round((tb - ta) / 30), lamps: Matrix4[] = Array.from({ length: many }, (_, n) => { const s = ta + ((n + 0.5) * (tb - ta)) / many, p = road.pointAt(s, HUNG.rail + 0.45); return new Matrix4().compose(new Vector3(p.x, level(s), p.z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(p.tx, p.tz)), new Vector3(1, 1, 1)); });
+  posts(root, lamps, dark);
 }
 /** A leg from `foot` to `top`, with its middle, half its width and half its depth at each height. */
 function leg(foot: number, top: number, middle: (h: number) => number, wide: (h: number) => number, deep: (h: number) => number): BufferGeometry {
