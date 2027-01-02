@@ -6,7 +6,7 @@ The car park currently uses a shared asphalt recipe, three broad tint bands, thi
 
 ## Matched review
 
-Four new cameras per scene provide pedestrian (about 1.65 m), driver (1.2 m), detail and near-nadir inspection. The parking camera positions use the existing 62 by 44 m paved bounds; the road cameras use station 20 of the existing surveyed road. All are estimated review poses, not measured photographic matches. Preserve existing cameras and lighting. Inspect framing and terrain clearance before treating them as matched evidence.
+Four new cameras per scene provide pedestrian (about 1.65 m), driver (1.2 m), detail and near-nadir inspection. The parking camera positions use the existing 62 by 44 m paved bounds; the road cameras use station 20 of the existing surveyed road. All are estimated review poses, not measured photographic matches. Preserve existing cameras and lighting. Inspect framing and terrain clearance before treating them as matched evidence. The four named driver/detail review cameras have explicit geometric minimum clearances of 1.0 m and 0.45 m respectively, both above ground and from nearby surfaces (nearest surface must also be at least twice the near-plane distance). All other cameras retain the ordinary 1.5 m ground and 1.0 m surface limits. The failed REF build measured the parking driver at 1.17 m and detail at 0.55 m above the surface; the corrected build still requires verification.
 
 Use the existing headless CPU review tool after setup, from the repository root:
 
