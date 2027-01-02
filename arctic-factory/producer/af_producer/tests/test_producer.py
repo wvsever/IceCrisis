@@ -620,5 +620,37 @@ class Glb(unittest.TestCase):
         self.assertTrue(np.allclose(unit([[3, 4, 0], [0, 0, 0]]), [[.6, .8, 0], [0, 1, 0]]))
 
 
+class NormalMemory(unittest.TestCase):
+    def test_exact_normals_across_face_batches(self):
+        def original(p, tri, count=None):
+            count = len(p) if count is None else count
+            q = p.astype(np.float64)
+            a, b, c = q[tri[:, 0]], q[tri[:, 1]], q[tri[:, 2]]
+            fn = np.cross(b - a, c - a)
+            out = np.zeros((count, 3))
+            for k in range(3):
+                for j in range(3):
+                    out[:, k] += np.bincount(tri[:, j], fn[:, k], count)
+            return unit(out)
+
+        rng = np.random.default_rng(42)
+        for size in (0, 1, 17, 65535, 65536, 65537, 131073):
+            for dtype in (np.float32, np.float64):
+                p = rng.standard_normal((257, 3)).astype(dtype)
+                p[0] = p[1]
+                for index_type in (np.int32, np.uint32, np.int64):
+                    tri = rng.integers(0, 256, (size, 3), dtype=index_type)
+                    for q, t, count in ((p, tri, None), (p[::-1], tri[::-1], 260),
+                                        (np.asfortranarray(p), np.asfortranarray(tri), 257)):
+                        with self.subTest(size=size, dtype=dtype, index_type=index_type, count=count):
+                            before = (q.tobytes(), t.tobytes())
+                            expected = original(q, t, count)
+                            actual = vertex_normals(q, t, count)
+                            self.assertEqual(actual.dtype, expected.dtype)
+                            self.assertEqual(actual.shape, expected.shape)
+                            self.assertEqual(actual.tobytes(), expected.tobytes())
+                            self.assertEqual((q.tobytes(), t.tobytes()), before)
+
+
 if __name__ == "__main__":
     sys.exit(unittest.main())
