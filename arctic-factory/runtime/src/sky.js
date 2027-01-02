@@ -7,10 +7,15 @@ import { reflectedGroundRadiance } from './ground-light.js';
 import { cloudCoverageEdges } from './cloud-coverage.js';
 import { airBetween } from '../../../arctic-engine/tsl/haze.ts';
 import { marchCloud } from '../../../arctic-engine/sky/volume-cloud.ts';
+import { createAurora } from '../../../arctic-engine/sky/aurora.ts';
 
-export function createAtmosphere(noiseTexture, { cloudModel = 'projected' } = {}) {
+export function createAtmosphere(noiseTexture, { cloudModel = 'projected', auroraModel = 'off', renderer } = {}) {
+  // Frozen north-facing curtains; provisional linear radiance in cd/m², not a measured aurora.
+  const veil = auroraModel === 'curtain' ? createAurora(renderer, new Vector3(0, 0, 1), {
+    body: [0.2, 1, 0.42], hem: [1.1, 0.25, 0.75], crown: [0.42, 0.1, 0.5], strength: 0.1,
+  }) : null;
   const u = {
-    sun: uniform(new Vector3(0, 1, 0)), sunLight: uniform(new Color()), cloudOrigin: uniform(new Vector3()),
+    sun: uniform(new Vector3(0, 1, 0)), sunLight: uniform(new Color()), cloudOrigin: uniform(new Vector3()), auroraExposure: uniform(0),
     zenith: uniform(new Color()), horizon: uniform(new Color()), sunward: uniform(new Color()),
     cloud: uniform(new Color()), cloudCover: uniform(0), cloudEdgeLow: uniform(1), cloudEdgeHigh: uniform(1.18), glow: uniform(0),
     extinction: uniform(0), scaleHeight: uniform(900), ambient: uniform(new Color()), ground: uniform(new Color()), hazeTint: uniform(new Color(1, 1, 1)),
@@ -29,8 +34,12 @@ export function createAtmosphere(noiseTexture, { cloudModel = 'projected' } = {}
     const c = max(dir.dot(u.sun), 0);
     return vec3(u.sunLight).mul(u.glow).mul(pow(c, 6).mul(0.10).add(pow(c, 48).mul(0.35)).add(pow(c, 700).mul(3)));
   });
+  const celestial = Fn(([dir]) => {
+    const base = clearSky(dir).add(glow(dir));
+    return veil ? base.add(veil.of(dir).mul(u.auroraExposure)) : base;
+  });
   const skyRadiance = Fn(([dir]) => {
-    const base = clearSky(dir).add(glow(dir)).toVar();
+    const base = celestial(dir).toVar();
     // Clouds on a flat layer, foreshortened towards the horizon where they merge into haze.
     const p = dir.xz.div(max(dir.y, 0).add(0.16));
     const a = texture(noiseTexture, p.mul(0.085)).r, b = texture(noiseTexture, p.mul(vec2(0.21, 0.13)).add(0.37)).g;
@@ -57,7 +66,7 @@ export function createAtmosphere(noiseTexture, { cloudModel = 'projected' } = {}
     const solarDisc = vec3(u.sunLight).mul(disc);
     // Composite the solar disc behind the volume, rather than shining through opaque clouds.
     const radiance = cloudModel === 'volume'
-      ? volumeSky(dir, cameraPosition, clearSky(dir).add(glow(dir)).add(solarDisc))
+      ? volumeSky(dir, cameraPosition, celestial(dir).add(solarDisc))
       : skyRadiance(dir).add(solarDisc);
     return vec4(radiance, 1);
   })();
@@ -80,7 +89,7 @@ export function createAtmosphere(noiseTexture, { cloudModel = 'projected' } = {}
   envScene.backgroundNode = Fn(() => {
     const dir = normalize(normalWorldGeometry);
     const radiance = cloudModel === 'volume'
-      ? volumeSky(dir, u.cloudOrigin, clearSky(dir).add(glow(dir))) : skyRadiance(dir);
+      ? volumeSky(dir, u.cloudOrigin, celestial(dir)) : skyRadiance(dir);
     return vec4(mix(vec3(u.ground), radiance, smoothstep(-0.06, 0.02, dir.y)), 1);
   })();
 
@@ -91,6 +100,7 @@ export function createAtmosphere(noiseTexture, { cloudModel = 'projected' } = {}
     /** Applies a normalised profile and returns the values the sun light and receipt need. */
     apply(p) {
       const e = exposureFromEv100(p.exposureEv100);
+      u.auroraExposure.value = e;
       const set = (node, v, k = e) => node.value.setRGB(v[0] * k, v[1] * k, v[2] * k);
       const dir = sunDirection(p.sun.azimuthDegrees, p.sun.elevationDegrees);
       u.sun.value.set(...dir);
@@ -112,10 +122,12 @@ export function createAtmosphere(noiseTexture, { cloudModel = 'projected' } = {}
     },
     /** Rebuilds the prefiltered environment from the current sky. */
     environment(renderer) {
+      // First call draws the complete curtain map; identical time is a no-op on subsequent captures.
+      veil?.update(renderer, 0);
       pmrem ??= new PMREMGenerator(renderer);
       target = pmrem.fromScene(envScene, 0, 0.1, 100, { size: 256, renderTarget: target });
       return target.texture;
     },
-    dispose() { target?.dispose(); pmrem?.dispose(); target = pmrem = null; },
+    dispose() { target?.dispose(); pmrem?.dispose(); veil?.dispose(); target = pmrem = null; },
   };
 }
