@@ -1715,7 +1715,7 @@
       "kind": "model",
       "category": "AF-10",
       "title": "Quays and bridges made from structure definitions",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
