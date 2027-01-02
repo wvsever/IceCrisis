@@ -796,6 +796,46 @@ class FenceGateTest(unittest.TestCase):
             self.assertGreater(float(brackets[:, 1].max()), 1.38)
 
 
+class InfrastructureSnowTest(unittest.TestCase):
+    def test_fence_deposits_are_shallow_and_separate_at_every_lod(self):
+        from af_producer.structures import landmark as lm
+        counts = []
+        for detail in (0, 1, 2):
+            with self.subTest(detail=detail):
+                k = Kit(11, detail, "fence")
+                lm._fence_ground_snow(k)
+                self.assertEqual(len(k.chunks), 2)
+                for c in k.chunks:
+                    self.assertTrue(np.all(c[4] == INDEX["snow"]))
+                    self.assertTrue(np.isfinite(c[0]).all())
+                    self.assertLess(float(c[0][:, 1].min()), 0)
+                    self.assertGreater(float(c[0][:, 1].max()), .025)
+                    self.assertLess(float(c[0][:, 1].max()), .25)
+                # Raised snow, unlike the buried rim, must leave a visible gap.
+                a, b = [c[0][c[0][:, 1] > .01] for c in k.chunks]
+                self.assertLess(float(a[:, 0].max()), float(b[:, 0].min()))
+                counts.append(sum(len(c[6]) for c in k.chunks))
+                duplicate = Kit(11, detail, "fence")
+                lm._fence_ground_snow(duplicate)
+                for one, two in zip(k.chunks, duplicate.chunks):
+                    np.testing.assert_array_equal(one[0], two[0])
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
+    def test_gate_deposits_leave_track_and_central_opening_clear(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1, 2):
+            with self.subTest(detail=detail):
+                k = Kit(11, detail, "gate")
+                lm._gate_ground_snow(k)
+                self.assertEqual(len(k.chunks), 2)
+                p = np.concatenate([c[0] for c in k.chunks])
+                self.assertTrue(np.isfinite(p).all())
+                self.assertGreater(float(p[:, 2].min()), .06)
+                self.assertFalse(np.any((p[:, 0] > 1.5) & (p[:, 0] < 4.5)))
+                self.assertLess(float(p[:, 1].max()), .20)
+
+
 DRAWN = tuple(asset for asset in MODULES if asset not in (*ITEMS, *DEFINED))  # test_items and test_definitions build the others
 
 
