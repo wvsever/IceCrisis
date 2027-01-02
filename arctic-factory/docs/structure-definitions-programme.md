@@ -16,8 +16,8 @@ The orchestrator determines workstreams, dependencies, agent count, sequencing a
 | Research stations: the modules of AF-STATION-001 (migrated without a changed pixel at the two review views), and modules, raised halls, linked stations and an outpost in AF-STATION-002 | Made from YAML alone; some stand in AF-LANDSCAPE-005 |
 | Bridges and harbour quays | Done: the concrete quay and the low sea bridges are definitions with the same mesh, and AF-HARBOUR-001 has 19 new designs |
 | Industrial structures | [Definitions](../definitions/structures/industrial/README.md): tanks, containers, radio mast and wellhead platform migrated; halls, silos, plants and a substation are new. The gravity and jack-up platforms are still Python |
-| Ships | Fishing boat, trawler and supply ship migrated; 17 new ones in AF-SHIP-002. Icebreaker and rescue boat are still Python. [ships](../definitions/structures/ships/README.md) |
-| Environmental objects | 19 arrangements in AF-NATURE-001; single items stay in `items.json`. [props](../definitions/structures/props/README.md) |
+| Ships | Fishing boat, trawler and supply ship migrated; some forty others in AF-SHIP-002, by hull form, livery, stripes, flags, houses and ice. Icebreaker and rescue boat stay Python: their detail occurs on no other ship. [ships](../definitions/structures/ships/README.md) |
+| Environmental objects | More than forty arrangements in AF-NATURE-001, with shapes, stone colours and seasons of their own; single items stay in `items.json`. [props](../definitions/structures/props/README.md) |
 
 ## Work
 

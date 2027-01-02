@@ -1,0 +1,17 @@
+# The fishing boat with a flag and a painted rail, rounder in its lines. The boats of `coast-boats` are made from it.
+schemaVersion: 1
+id: smack
+title: Round-sterned smack, 12 m
+extends: fishing-boat
+part: {asset: AF-SHIP-002}
+parameters:
+  form: {sheer: 1.35, rake: 0.7, bluff: 1.2, stern: pointed}
+  name: {text: QN 88}
+  bulwark: hull-boards-white
+materials: {hull: hull-boards-turquoise, boottop: hull-boards-red}
+changes:
+  set:
+    roof: {paint: {surface: moulded, tint: [0.5, 0.17, 0.12], wear: 0.25}}
+  add:
+    - {id: stern-flag, type: flag, host: deck, position: [0.55, 0, 11.5], size: [0.8, 0.55], staff: 1.9, wind: 0.75}
+    - {id: rail-band, type: stripe, position: [0, -0.3, 0], height: 0.14, paint: hull-boards-red}

@@ -111,6 +111,18 @@
         "x": 545,
         "z": -2862,
         "radiusMetres": 28
+      },
+      {
+        "id": "berg",
+        "x": 500,
+        "z": -3127,
+        "radiusMetres": 12
+      },
+      {
+        "id": "patrol",
+        "x": 458,
+        "z": -2912,
+        "radiusMetres": 48
       }
     ],
     "explicit": []
@@ -161,6 +173,39 @@
             "x": 626,
             "z": -2868,
             "yawDegrees": 205
+          }
+        ]
+      },
+      {
+        "id": "skiffs",
+        "collection": "skiffs",
+        "seed": 1,
+        "y": 0,
+        "sites": [
+          {
+            "x": 499,
+            "z": -3017.6,
+            "yawDegrees": 80
+          },
+          {
+            "x": 486,
+            "z": -3017.3,
+            "yawDegrees": 97
+          },
+          {
+            "x": 600.5,
+            "z": -2884,
+            "yawDegrees": 172
+          },
+          {
+            "x": 597,
+            "z": -2889,
+            "yawDegrees": 188
+          },
+          {
+            "x": 470,
+            "z": -3046.5,
+            "yawDegrees": 95
           }
         ]
       },
@@ -253,16 +298,16 @@
       {
         "id": "trawler-quay",
         "assetId": "AF-SHIP-002",
-        "part": "trawler_sister_short",
-        "x": 470,
+        "part": "fleet_trawler_003",
+        "x": 468,
         "y": 0,
-        "z": -2995.8,
+        "z": -2996.4,
         "yawDegrees": 90
       },
       {
         "id": "trawler-anchor",
         "assetId": "AF-SHIP-002",
-        "part": "trawler_sister_weathered",
+        "part": "fleet_trawler_002",
         "x": 385,
         "y": 0,
         "z": -2950,
@@ -271,7 +316,7 @@
       {
         "id": "tug",
         "assetId": "AF-SHIP-002",
-        "part": "harbour_tug",
+        "part": "livery_tug",
         "x": 418,
         "y": 0,
         "z": -3030,
@@ -294,6 +339,33 @@
         "y": 0,
         "z": -2836,
         "yawDegrees": 250
+      },
+      {
+        "id": "patrol-ship",
+        "assetId": "AF-SHIP-002",
+        "part": "research_ship_patrol",
+        "x": 458,
+        "y": 0,
+        "z": -2912,
+        "yawDegrees": 78
+      },
+      {
+        "id": "berg",
+        "assetId": "AF-NATURE-001",
+        "part": "drift_ice_002",
+        "x": 500,
+        "y": 0,
+        "z": -3127,
+        "yawDegrees": 70
+      },
+      {
+        "id": "berg-south",
+        "assetId": "AF-NATURE-001",
+        "part": "drift_ice_004",
+        "x": 566,
+        "y": 0,
+        "z": -2838,
+        "yawDegrees": 30
       },
       {
         "id": "containers",
@@ -378,7 +450,7 @@
       {
         "id": "moraine-hill",
         "assetId": "AF-NATURE-001",
-        "part": "moraine_004",
+        "part": "coloured_stones",
         "x": 529,
         "y": "ground",
         "z": -3005,
@@ -388,7 +460,7 @@
       {
         "id": "blockfield",
         "assetId": "AF-NATURE-001",
-        "part": "blockfield",
+        "part": "tundra_winter",
         "x": 552,
         "y": "ground",
         "z": -2950,

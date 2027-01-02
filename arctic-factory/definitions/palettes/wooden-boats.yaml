@@ -1,0 +1,19 @@
+# Colours that go together on a small boat of painted timber.
+schemaVersion: 1
+kind: palette
+id: wooden-boats
+title: Paint of wooden fishing boats
+choices:
+  - {hull: hull-boards-white, boottop: hull-boards-red, trim: hull-boards-white, house: {finish: hull-boards-white, wear: 0.2}}
+  - {hull: hull-boards-white, boottop: hull-boards-sky, trim: hull-boards-sky, house: hull-boards-sky}
+  - {hull: hull-boards-blue, boottop: hull-boards-white, trim: hull-boards-cream, house: hull-boards-white}
+  - {hull: hull-boards-red, boottop: hull-boards-white, trim: hull-boards-white, house: hull-boards-cream}
+  - {hull: hull-boards-green, boottop: hull-boards-red, trim: hull-boards-cream, house: hull-boards-cream}
+  - {hull: hull-boards-turquoise, boottop: hull-boards-red, trim: hull-boards-white, house: hull-boards-white}
+  - {hull: hull-boards-yellow, boottop: hull-boards-black, trim: hull-boards-white, house: hull-boards-white}
+  - {hull: hull-boards-orange, boottop: hull-boards-black, trim: hull-boards-white, house: hull-boards-yellow}
+  - {hull: hull-boards-black, boottop: hull-boards-red, trim: hull-boards-cream, house: mahogany}
+  - {hull: hull-boards-navy, boottop: hull-boards-yellow, trim: hull-boards-white, house: hull-boards-white}
+  - {hull: hull-boards-maroon, boottop: hull-boards-white, trim: hull-boards-cream, house: hull-boards-cream}
+  - {hull: hull-boards-grey, boottop: hull-boards-red, trim: hull-boards-white, house: hull-boards-orange}
+weights: [3, 2, 3, 3, 2, 2, 1, 2, 1, 2, 1, 1]
