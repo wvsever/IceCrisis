@@ -5,7 +5,7 @@
  */
 import { resolve } from 'node:path';
 import { checkBackends } from '../../../arctic-engine/e2e/backend.mjs';
-import { launch, listen, options, serve } from './browser.mjs';
+import { launch, listen, options, seen, serve } from './browser.mjs';
 
 const { words, gpu = false, only } = options({ gpu: true, only: ['quick', 'start', 'whole'] });
 /** Low graphics in software, where a picture takes seconds. */
