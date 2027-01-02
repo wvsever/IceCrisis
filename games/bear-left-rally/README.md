@@ -36,8 +36,9 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with land of the Arc
 | Trollstigen Rv63 | 5.7 km | The real road: bare asphalt up eleven hairpins, 466 m higher, between low walls of stone, and over the bridge in front of the waterfall Stigfossen | 5:16, 5:32, 6:00 |
 | Vallavik | 2.9 km | Bare asphalt along the fjord and 680 m through the mountain, around the lit pillar of a roundabout in a blue cavern, and out onto a hanging bridge 35 m over the water | 1:55, 2:01, 2:10 |
 | Hamnøy | 5.3 km | The real E10 in Lofoten: bare asphalt from island to island over calm water, over four bridges, past red cabins on posts and racks of cod, under the peaks of Reine | 3:33, 3:44, 4:03 |
+| Ørnevegen | 6.5 km | The real Eagle Road: past the viewpoint at Ørnesvingen and down eleven hairpins of bare asphalt, 588 m lower, to the shore of the Geirangerfjord | 5:32, 5:50, 6:18 |
 
-Atlantic Road, Trollstigen Rv63 and Hamnøy are the only real ones. The others after the first have the character of the places in Norway whose names they carry. Their roads are invented and much shorter and lower than the land there; no map was used.
+Atlantic Road, Trollstigen Rv63, Hamnøy and Ørnevegen are the only real ones. The others after the first have the character of the places in Norway whose names they carry. Their roads are invented and much shorter and lower than the land there; no map was used.
 
 Atlantic Road is real. Its line, its heights, the islands and the places of its bridges come from height data of Kartverket (© Kartverket, CC BY 4.0, changed), which the [Arctic Factory](../../arctic-factory/docs/norwegian-roads.md) measured out. It is the second sector of the planned [Norwegian Grand Stage](docs/norwegian-grand-stage-references.md). No snow lies on its asphalt (owner, 1 January 2027). Invented are the frozen sea, the snow beside the road, the cabins, the rocks and the shapes of the bridges; the real houses and car parks are left out. A bridge has railings that stop a car, and who comes nearer than 6 m to one from the ice is put back on the road.
 
@@ -54,6 +55,15 @@ Hamnøy is real, one to one: E10 from the houses north of Hamnøy over Toppøya,
 - the width of the road, as on the other real stages; the long bridges are narrower in reality, and only their line, height and the place of their piers fit;
 - the boats, which kinds the trees are, the loose rocks, the depth of the sea, the quays (left out), and all relief finer than 5 m. The houses and the peaks were compared with two photographs of the Norwegian Scenic Routes.
 
+Ørnevegen is real in the same way, one to one and downhill: the line of Fv63 and its heights from above Ørnesvingen to the shore, its eleven bends, the land with its gorge, the shoreline, 12 km of mountains around the Geirangerfjord, where the waterfalls come down, and the place, size and height of 98 houses in Geiranger (© Kartverket, CC BY 4.0, changed). It is sector 07 of the [plan](docs/norwegian-grand-stage-references.md#07--geiranger). Not real are:
+- the width, the way around the hairpins and the walls of stone, as on Trollstigen Rv63;
+- the small bridge Grandebrua: here the road crosses the river on a bank, with the water in a pipe below;
+- the season and the light: bare asphalt between snow, and a low sun in the south that looks down the fjord;
+- how deep the fjord is, and the ferry on it. No such line sails there;
+- where each thread of the Seven Sisters falls between the two outermost, how much water runs, and how the houses look: their colours, roofs and windows are made up. Some houses are missing, as are those at Grande below the bends;
+- the platforms at Ørnesvingen: they stand on the measured edge and follow photographs of the real ones in a simpler shape, without the pool and the water that falls from it. Nobody can drive there;
+- where each tree stands and which kind it is, the loose rocks, and all relief finer than 5 m.
+
 The best run and its ghost are kept for each stage. `?stage=trollstigen` in the address opens one.
 
 A new stage is one entry in `src/sim/courses.ts`: the points of its road, its rises, its ice, its medals and, on land, its hills. `tests/courses.test.ts` then checks it by itself. A real road also has `tar.credit`, its measured heights and its bridges.
@@ -63,7 +73,7 @@ A new stage is one entry in `src/sim/courses.ts`: the points of its road, its ri
 - Three seconds of countdown, two splits, a finish. The best run is kept in the browser, and each split says how far you are from it.
 - The best run also drives along as a ghost, and the clock says how far it is ahead or behind. After the finish you can watch your run from beside the road.
 - Three medals on each stage. The car's own driver can win each of them without touching anything; whether they suit people is not known.
-- A car more than 30 m from the road (15 m on Trollstigen Rv63, where it would fall onto the road below), or one that lies on its side or roof, is put back, which also costs 5 seconds.
+- A car more than 30 m from the road (15 m on Trollstigen Rv63 and Ørnevegen, where it would fall onto the road below), or one that lies on its side or roof, is put back, which also costs 5 seconds.
 - Heaps of pressed-up ice stand behind the sharp bends, on the inside of some and along the road. On land there are rocks instead, and trees, cabins, cairns and racks of cod, and on Mjøsa heaps of ice again. All of them and the gates stop a car. Poles, signs and banners fall over and stay down for that run.
 - A hard blow to the nose costs power, up to 60% of it, and bends the steering, so the car pulls to one side. That lasts until the finish. A blow from the side or behind leaves only marks in the numbers; the car does not look damaged yet.
 - The car can roll over, and trips when it slides sideways into ice.
@@ -80,6 +90,7 @@ A new stage is one entry in `src/sim/courses.ts`: the points of its road, its ri
 | The measured road, its islands and its bridges | `src/sim/atlantic.ts`, `src/sim/atlantic-road.json`; `src/view/bridges.ts` draws them |
 | The real Trollstigen: road, land, river, mountains | `src/sim/trollstigen.ts`, `src/sim/trollstigen.json`, read by `src/sim/survey.ts`; drawn by `src/view/stone.ts` (arch and walls), `waterfall.ts` and `peaks.ts` |
 | The real E10 at Hamnøy: road, land, sea, houses, racks, trees, peaks | `src/sim/hamnoy.ts`, `src/sim/hamnoy.json`; `src/view/village.ts` draws the houses, those close to the road with `built/houses.ts` of the engine |
+| The real Ørnevegen: road, land, shore, river, mountains, waterfalls, houses | `src/sim/ornevegen.ts`, `src/sim/ornevegen.json`, read by `src/sim/survey.ts`; drawn by the same files, and `src/view/geiranger.ts` (waterfalls far off, the village, the viewpoint) |
 | The land of a stage and what a wheel stands on | `src/sim/stage.ts` |
 | Where trees, cabins, cairns and racks stand, and how the last three look | `src/sim/scenery.ts`, `src/view/norway.ts` |
 | How the trees look: which kind stands where, their branches, and their pictures from afar | `src/view/trees.ts`, `tree-shapes.ts`, `tree-pictures.ts` |
@@ -112,6 +123,7 @@ The rules are pure and run at 60 steps a second; the picture goes between two st
 - Vallavik goes through a tunnel (`src/sim/vallavik.ts`, `src/view/tunnel.ts`). It follows two pictures that the owner sent of roundabouts inside tunnels in Hardanger; the road, the mountain and all measures are invented. The land is a grid of heights, so the tunnel is a cut in it with a roof on top. Rock and floor reckon the light of the lamps themselves, as no light of the sky comes in. Kerbs of 12 cm run around the pillar and along the walls; a wheel feels them where they are drawn. The walls and the pillar stop a car, and who goes around the pillar the wrong way is put back. The tunnel ends at a bridge that hangs on cables (`src/view/hanging.ts`), after pictures and measures of the Hardanger Bridge: its towers, cables, road, path, railings and the high portal of the tunnel. Its deck is nearly as wide as the real one, but it is only a third as long and its towers are less than half as high. It hangs over an open fjord without swell on which the ferries sail.
 - On Trollstigen Rv63 the shadows of the mountains on each other are worked out once, and only for the land outside the stage. The water of Stigfossen lies over the rock as a sheet and has no body. What the stage costs on a real graphics card is not measured.
 - On Hamnøy a house within about 40 m of the road stops a car at its walls or at the edge of its deck; farther off nobody gets. The water mirrors the sky but not the houses and the peaks. Shadows of houses are drawn only near the car. What the stage costs on a real graphics card is not measured.
+- On Ørnevegen the same holds for shadows and cost. Trees stand up to 260 m from the road; the woods on the slopes across the fjord are only painted on. The waterfalls far off are flat bands on the rock. The map ends about 6 km down the fjord, and between the mountains there one sees open water where more mountains should be.
 - The other stages in Norway use nothing of the Arctic Factory: its spruces, houses and rocks may only be used in development builds, so these are made in code.
 - The trees are spruce, pine and bare birch, in nine shapes, each with its own height, width, lean, tone and load of snow. Within about 40 m all branches are drawn, to about 115 m a lighter shape, and beyond that a picture of the same tree. They sway a little, and more in a gust. Their places and trunks are those of the rules, so a thin birch stops a car as hard as a spruce. That birch makes the tree line in Norway is known; how many of each kind stand on a stage was chosen, not counted, also on Trollstigen Rv63 (almost all birch, a few spruces and pines low in the valley). From far off every tree of one shape shows the same side, or its mirror image. Trees in pictures cast no shadow.
 - The land of the Arctic Factory has no bodies. Nobody gets there: the nearest, the icebreaker, lies 80 m from the road, and a car is put back at 30.

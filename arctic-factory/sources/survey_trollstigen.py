@@ -3,32 +3,36 @@
     python sources/survey_trollstigen.py --tiles DIR
 
 DIR keeps the downloaded tiles (about 100 MB) and stays outside the repository. Only this script needs the network; builds read the JSON.
-Works as `survey_atlantic_road.py` does and uses its parts. Needs NumPy. Nothing is turned here: x is east and z is south, in metres, one to one.
+Works as `survey_atlantic_road.py` does and uses its parts. `survey` makes any such road from its PLACE; `survey_ornevegen.py` uses it too. Needs NumPy. Nothing is turned here: x is east and z is south, in metres, one to one.
 """
 import argparse
 import heapq
 import json
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 import numpy as np
 from survey_atlantic_road import URL, calm, model, read, spaced, tiff
 
 HERE = Path(__file__).resolve().parent
-EAST, NORTH, TILE, SIZE = 430400, 6924000, (1000, 1200), (3000, 3600)          # metres, EPSG:25832, one point a metre
-# Read by eye from a picture of the slopes, metres from the north-west corner. The search finds the road between them: the eleven bends, and a place on each side of the bridge.
-BENDS = [(1140, 573), (1225, 322), (1293, 1614), (1428, 1380), (1238, 1750), (1470, 1688), (1127, 1660), (1110, 1822), (1016, 1463), (1005, 1888), (752, 1184)]
-START, BRIDGE, END = (1085, 345), [(1188, 1821), (1146, 1807)], (796, 1570)
-# Where the old road leaves the new one below the fourth bend, so the search cannot take it, and the cars stop above the bridge.
-BY = {3: [(1378, 1577), (1396, 1470)], 2: [(1270, 650), (1305, 1200)], 4: [(1467, 1612)], 6: [(1430, 1715), (1400, 1737), (1362, 1760), (1300, 1790)], 7: [(1120, 1675), (1121, 1710), (1117, 1750), (1114, 1795)], 8: [(1105, 1795), (1107, 1760)], 10: [(924, 1500)]}
-UP = [(1131, 1730), (1133, 1695), (1135, 1675)]                                             # the same from the bridge to the next bend
-# Where streams go under the road: the ground model has no road there, so the surface model is read instead. Three culverts, and the bridge.
-OVER = [((1332, 1570), 14), ((1378, 1577), 14), ((1467, 1616), 12), ((1167, 1815), 24)]
-RIVER = [(1062, 1890), (1130, 1855), (1172, 1815), (1215, 1722), (1240, 1645), (1290, 1540), (1235, 1210), (1120, 940), (1150, 640)]
-LAND, STEP = (640, 290, 930, 1710), 5      # the land of the stage: corner and size, and metres between its points
-FAR, WIDE = 30, (-2570, -2500, 7200, 7500)  # the mountains: metres between their points, corner and size; the corner of the land is one of the points
+PLACE = SimpleNamespace(
+    file="trollstigen.json", title="Trollstigen, Rv63: road, ground, bridge and river from the valley to above the eleventh bend, and the mountains around, from Kartverket's height models",
+    east=430400, north=6924000, tile=(1000, 1200), size=(3000, 3600),          # metres, EPSG:25832, one point a metre
+    # Read by eye from a picture of the slopes, metres from the north-west corner. The search finds the road between them: the eleven bends, and a place on each side of the bridge.
+    bends=[(1140, 573), (1225, 322), (1293, 1614), (1428, 1380), (1238, 1750), (1470, 1688), (1127, 1660), (1110, 1822), (1016, 1463), (1005, 1888), (752, 1184)],
+    start=(1085, 345), bridge=[(1188, 1821), (1146, 1807)], end=[(796, 1570)], before=6,         # the bridge comes before the bend with that number, counted from 0
+    # Where the old road leaves the new one below the fourth bend, so the search cannot take it, and the cars stop above the bridge.
+    by={3: [(1378, 1577), (1396, 1470)], 2: [(1270, 650), (1305, 1200)], 4: [(1467, 1612)], 6: [(1430, 1715), (1400, 1737), (1362, 1760), (1300, 1790)], 7: [(1120, 1675), (1121, 1710), (1117, 1750), (1114, 1795)], 8: [(1105, 1795), (1107, 1760)], 10: [(924, 1500)]}, gentle=(),     # bends so wide that the search goes around them as it should
+    up=[(1131, 1730), (1133, 1695), (1135, 1675)],                             # the same from the bridge to the next bend
+    # Where streams go under the road: the ground model has no road there, so the surface model is read instead. Three culverts, and the bridge.
+    over=[((1332, 1570), 14), ((1378, 1577), 14), ((1467, 1616), 12), ((1167, 1815), 24)],
+    river=[(1062, 1890), (1130, 1855), (1172, 1815), (1215, 1722), (1240, 1645), (1290, 1540), (1235, 1210), (1120, 940), (1150, 640)],
+    land=(640, 290, 930, 1710), step=5,        # the land of the stage: corner and size, and metres between its points
+    far=30, fine=10, wide=(-2570, -2500, 7200, 7500),  # the mountains: metres between their points and between those they are the mean of, corner and size; the corner of the land is one of the points
+    unit=1, planes=False,                      # metres of one step in the heights of the mountains; whether the steps are those from one row to the next as well, which are shorter
+    zero=150, sea=False)                       # metres over the sea that the JSON calls 0; whether there is open water, which is then 0
+SHORE = .5                                 # metres over the zero under which the models mean water
 ROUND = 9.5                                # metres from the middle of a hairpin to the middle of the road
-ZERO = 150                                 # metres over the sea that the JSON calls 0
-
 
 def mean(a, r):
     """The mean of the square of 2r + 1 points around each point."""
@@ -68,16 +72,18 @@ def through(cost, places):
     return np.array(out)
 
 
-def centreline(ground):
+def centreline(ground, place):
     # A road is a smooth even band in a rough steep wall. The mean over five metres is lowest in its middle.
     g = np.stack(np.gradient(ground)); slope = np.hypot(*g); rough = np.hypot(*(g - np.stack([mean(v, 2) for v in g]))); cost = .03 + np.minimum(mean(np.maximum(slope - .13, 0) + 2 * rough, 2), 1.5) ** 1.5
-    stops = [START]
-    for n, bend in enumerate(BENDS):
-        stops += BY.get(n, []) + ([] if n != 6 else BRIDGE + UP) + [bend]
-    k = stops.index(BRIDGE[0]); p = np.concatenate([through(cost, stops[:k + 1]), through(cost, stops[k + 1:] + [END])])
+    stops = [place.start]
+    for n, bend in enumerate(place.bends):
+        stops += place.by.get(n, []) + ([] if not place.bridge or n != place.before else place.bridge + place.up) + [bend]
+    k = stops.index(place.bridge[0]) + 1 if place.bridge else 0; stops += place.end; p = np.concatenate([through(cost, part) for part in (stops[:k], stops[k:]) if part])
     p = spaced(calm(spaced(p, 2), 10), 1)
     # In a bend the search cuts the corner. There the asphalt is a wide round place, and a car goes around in the middle of it.
-    for bend in BENDS:
+    for n, bend in enumerate(place.bends):
+        if n in place.gentle:
+            continue
         k = int(np.hypot(*(p - bend).T).argmin()); near = slice(max(0, k - 26), k + 27); q = p[near]; middle = p[max(0, k - 7):k + 8].mean(0); way = middle - bend; middle = middle + way / np.hypot(*way) * 2.5
         for _ in range(60):
             out = q - middle; far = np.hypot(*out.T)[:, None]; q = np.where(far < ROUND, middle + out / far * ROUND, q); q = np.concatenate([p[near][:1], calm(q, 2)[1:-1], p[near][-1:]])
@@ -85,48 +91,58 @@ def centreline(ground):
     return spaced(calm(spaced(p, 1), 6), 1)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0]); parser.add_argument("--tiles", type=Path, required=True)
-    parser.add_argument("--out", type=Path, default=HERE / "measured" / "trollstigen.json"); arguments = parser.parse_args(); arguments.tiles.mkdir(parents=True, exist_ok=True)
-    surface, ground = (model(name, arguments.tiles, EAST, NORTH, TILE, SIZE, 2000) for name in ("DOM", "DTM"))
-    y, x = np.ogrid[:SIZE[1], :SIZE[0]]; road = ground.copy()
-    for (a, b), far in OVER:
+def survey(place, tiles, file, more=None):
+    """Writes the file of a road. `more`: what only this place has, as lists by name, from the models, the corner and the middle."""
+    surface, ground = (model(name, tiles, place.east, place.north, place.tile, place.size, 2000) for name in ("DOM", "DTM"))
+    y, x = np.ogrid[:place.size[1], :place.size[0]]; road = ground.copy()
+    for (a, b), far in place.over:
         here = (x - a) ** 2 + (y - b) ** 2 < far * far; road[here] = surface[here]
-    p = centreline(road); d = np.gradient(p, axis=0); side = np.stack([-d[:, 1], d[:, 0]], 1) / np.hypot(*d.T)[:, None]; across = p[:, None] + side[:, None] * np.arange(-1.5, 1.6, .5)[:, None]
-    top, under = np.median(read(surface, across), 1), np.median(read(ground, across), 1); over = np.median(read(road, across), 1); free = np.flatnonzero((np.hypot(*(p - np.mean(BRIDGE, 0)).T) < 24) & (top - under > 1.2)); bridge = [int(free[0]) - 2, int(free[-1]) + 3]
-    # The deck is so narrow that the surface model has only bits of it: it goes straight from one end to the other.
-    over[bridge[0]:bridge[1]] = np.linspace(over[bridge[0]], over[bridge[1]], bridge[1] - bridge[0])
+    p = centreline(road, place); d = np.gradient(p, axis=0); side = np.stack([-d[:, 1], d[:, 0]], 1) / np.hypot(*d.T)[:, None]; across = p[:, None] + side[:, None] * np.arange(-1.5, 1.6, .5)[:, None]
+    over = np.median(read(road, across), 1); bridge = None
+    if place.bridge:
+        top, under = np.median(read(surface, across), 1), np.median(read(ground, across), 1); free = np.flatnonzero((np.hypot(*(p - np.mean(place.bridge, 0)).T) < 24) & (top - under > 1.2)); bridge = [int(free[0]) - 2, int(free[-1]) + 3]
+        # The deck is so narrow that the surface model has only bits of it: it goes straight from one end to the other.
+        over[bridge[0]:bridge[1]] = np.linspace(over[bridge[0]], over[bridge[1]], bridge[1] - bridge[0])
     pad = np.pad(over, 7, mode="edge"); level = calm(np.median(np.lib.stride_tricks.sliding_window_view(pad, 15), 1), 80)
     if np.abs(np.diff(level)).max() > .16:
         raise ValueError(f"a slope of {np.abs(np.diff(level)).max():.0%} at {np.abs(np.diff(level)).argmax()} m: the line has left the road")
     # The river runs where the ground is a hollow.
-    hollow = ground - mean(ground, 12); river = spaced(calm(spaced(through(np.exp(np.clip(hollow, -8, 8) * .6) + .02, RIVER), 3), 3), 10); wet = read(mean(ground, 1), river); wet = np.minimum.accumulate(wet)
+    hollow = ground - mean(ground, 12); river = spaced(calm(spaced(through(np.exp(np.clip(hollow, -8, 8) * .6) + .02, place.river), 3), 3), 10); wet = read(mean(ground, 1), river); wet = np.minimum.accumulate(wet)
 
-    x0, y0, w, h = LAND; middle = np.array([x0 + w / 2, y0 + h / 2]); gx, gy = x0 + np.arange(w // STEP + 1) * STEP, y0 + np.arange(h // STEP + 1) * STEP; fine = np.arange(STEP) - (STEP - 1) / 2
+    x0, y0, w, h = place.land; STEP, FAR, FINE = place.step, place.far, place.fine; middle = np.array([x0 + w / 2, y0 + h / 2]); gx, gy = x0 + np.arange(w // STEP + 1) * STEP, y0 + np.arange(h // STEP + 1) * STEP; fine = np.arange(STEP) - (STEP - 1) / 2
     land = np.mean([read(ground, np.stack(np.meshgrid(gx + a, gy + b), -1)) for a in fine for b in fine], 0)
-    fx, fy, fw, fh = WIDE; path = arguments.tiles / "far.tif"; e, n = EAST + fx - FAR / 2, NORTH + SIZE[1] - fy + FAR / 2
+    fx, fy, fw, fh = place.wide; path = tiles / "far.tif"; e, n = place.east + fx - FAR / 2, place.north + place.size[1] - fy + FAR / 2
     if not path.exists():
-        with urllib.request.urlopen(URL.format(model="DTM", e=e, n=n - fh, e1=e + fw, n1=n, w=fw // 10, h=fh // 10), timeout=120) as answer:
+        with urllib.request.urlopen(URL.format(model="DTM", e=e, n=n - fh, e1=e + fw, n1=n, w=fw // FINE, h=fh // FINE), timeout=120) as answer:
             path.write_bytes(answer.read())
-    far = tiff(path).reshape(fh // FAR, FAR // 10, fw // FAR, FAR // 10).mean((1, 3))
-    if not (0 < far.min() and far.max() < 2000):
+    far = tiff(path).reshape(fh // FAR, FAR // FINE, fw // FAR, FAR // FINE).mean((1, 3))
+    if not ((-1 if place.sea else 0) < far.min() and far.max() < 2000):
         raise ValueError(f"mountains from {far.min()} to {far.max()} m cannot be right")
+    if place.sea:
+        land, far = (np.where(a < SHORE, 0, a) for a in (land, far))
     # Each row as steps from one point to the next, which are short numbers.
-    steps = lambda a, unit: np.diff(np.rint((a - ZERO) / unit).astype(int), axis=1, prepend=0).tolist()
-    data = {"title": "Trollstigen, Rv63: road, ground, bridge and river from the valley to above the eleventh bend, and the mountains around, from Kartverket's height models",
+    def steps(a, unit):
+        a = np.diff(np.rint((a - place.zero) / unit).astype(int), axis=1, prepend=0); return (np.diff(a, axis=0, prepend=0) if place.planes else a).tolist()
+    data = {"title": place.title,
             "attribution": "Height data: © Kartverket, CC BY 4.0. Changed: reduced and smoothed.",
-            "frame": {"crs": "EPSG:25832", "origin": [EAST + float(middle[0]), NORTH + SIZE[1] - float(middle[1])], "axes": "x is east, z is south", "zero": f"y = 0 is {ZERO} m over the zero of NN2000"},
-            "bridge": bridge, "bends": [[float(v) for v in np.array(b) - middle] for b in BENDS]}
-    lists = {"road": [[round(float(v), 2) for v in (*(p[i] - middle), level[i] - ZERO)] for i in range(0, len(p), 5)], "river": [[round(float(v), 1) for v in (*(q - middle), y - ZERO)] for q, y in zip(river, wet)]}
-    grids = {"ground": (float(gx[0] - middle[0]), float(gy[0] - middle[1]), STEP, .1, land), "mountains": (float(fx - middle[0]), float(fy - middle[1]), FAR, 1, far)}
+            "frame": {"crs": "EPSG:25832", "origin": [place.east + float(middle[0]), place.north + place.size[1] - float(middle[1])], "axes": "x is east, z is south", "zero": f"y = 0 is {place.zero} m over the zero of NN2000" if place.zero else "y = 0 is the zero of NN2000"},
+            **({"bridge": bridge} if bridge else {}), "bends": [[float(v) for v in np.array(b) - middle] for b in place.bends]}
+    lists = {"road": [[round(float(v), 2) for v in (*(p[i] - middle), level[i] - place.zero)] for i in range(0, len(p), 5)], "river": [[round(float(v), 1) for v in (*(q - middle), y - place.zero)] for q, y in zip(river, wet)], **(more(tiles, middle) if more else {})}
+    grids = {"ground": (float(gx[0] - middle[0]), float(gy[0] - middle[1]), STEP, .1, land), "mountains": (float(fx - middle[0]), float(fy - middle[1]), FAR, place.unit, far)}
     short = lambda v: json.dumps(v, separators=(",", ":")); text = json.dumps(data, ensure_ascii=False, indent=1)[:-2]
     for name, v in lists.items():
         text += f',\n "{name}": ' + short(v)
     for name, (x, z, step, unit, a) in grids.items():
         text += f',\n "{name}": {{"x": {x}, "z": {z}, "step": {step}, "unit": {unit}, "width": {a.shape[1]}, "height": {a.shape[0]}, "rows": [\n' + ",\n".join(short(r) for r in steps(a, unit)) + "\n]}"
-    arguments.out.write_text(text + "\n}\n", encoding="utf-8", newline="\n")
-    print(f"road {len(p) - 1} m, height {level.min():.1f} to {level.max():.1f} m, steepest {np.abs(np.diff(level)).max():.1%}, bridge {bridge}, river {len(river) * 10} m from {wet[0]:.0f} to {wet[-1]:.0f} m, {arguments.out.stat().st_size} bytes")
+    file.write_text(text + "\n}\n", encoding="utf-8", newline="\n")
+    print(f"road {len(p) - 1} m, height {level.min():.1f} to {level.max():.1f} m, steepest {np.abs(np.diff(level)).max():.1%}, bridge {bridge}, river {len(river) * 10} m from {wet[0]:.0f} to {wet[-1]:.0f} m, {file.stat().st_size} bytes")
     return p, river, level, bridge
+
+
+def main(place=PLACE, about=__doc__, more=None):
+    parser = argparse.ArgumentParser(description=about.splitlines()[0]); parser.add_argument("--tiles", type=Path, required=True)
+    parser.add_argument("--out", type=Path, default=HERE / "measured" / place.file); arguments = parser.parse_args(); arguments.tiles.mkdir(parents=True, exist_ok=True)
+    return survey(place, arguments.tiles, arguments.out, more)
 
 
 if __name__ == "__main__":

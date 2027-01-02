@@ -53,9 +53,11 @@ class SurveyTest(unittest.TestCase):
     def test_game_has_the_same_numbers(self):
         root = Path(__file__).resolve().parents[4]; self.assertEqual((root / "games/bear-left-rally/src/sim/atlantic-road.json").read_bytes(), (root / "arctic-factory/sources/measured/atlantic-road.json").read_bytes())
 
-    def test_trollstigen_has_its_receipt_and_the_game_the_same_numbers(self):
-        root = Path(__file__).resolve().parents[4]; b = (root / "arctic-factory/sources/measured/trollstigen.json").read_bytes(); r = json.loads(RECEIPT.with_name("SRC-AF-KARTVERKET-TROLLSTIGEN-001.json").read_text(encoding="utf-8"))
-        self.assertEqual((root / "games/bear-left-rally/src/sim/trollstigen.json").read_bytes(), b); self.assertEqual((r["bytes"], r["sha256"]), (len(b), hashlib.sha256(b).hexdigest())); self.assertIn("Kartverket", r["licence"]["attribution"])
+    def test_mountain_roads_have_their_receipts_and_the_game_the_same_numbers(self):
+        root = Path(__file__).resolve().parents[4]
+        for name in ("trollstigen", "ornevegen"):
+            b = (root / f"arctic-factory/sources/measured/{name}.json").read_bytes(); r = json.loads(RECEIPT.with_name(f"SRC-AF-KARTVERKET-{name.upper()}-001.json").read_text(encoding="utf-8"))
+            self.assertEqual((root / f"games/bear-left-rally/src/sim/{name}.json").read_bytes(), b); self.assertEqual((r["bytes"], r["sha256"]), (len(b), hashlib.sha256(b).hexdigest())); self.assertIn("Kartverket", r["licence"]["attribution"]); self.assertLess(len(b), 500_000)
 
     def test_hamnoy_has_its_receipt_and_the_game_the_same_numbers(self):
         root = Path(__file__).resolve().parents[4]; b = (root / "arctic-factory/sources/measured/hamnoy.json").read_bytes(); r = json.loads(RECEIPT.with_name("SRC-AF-KARTVERKET-HAMNOY-001.json").read_text(encoding="utf-8"))

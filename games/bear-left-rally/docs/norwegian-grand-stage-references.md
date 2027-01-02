@@ -104,6 +104,8 @@ Reconstruct the road cut, compacted snow banks, irregular plough faces, meltwate
 
 Use Ørnevegen's authentic road geometry, fjord vista and visible settlement as the finish sequence. Put the finish gate on a credible road section, not in the protected viewpoint or water. The composite is fictional, not a claim that the Trollstigen and Geiranger sectors are adjacent.
 
+**State (2 January 2027):** the stage `ornevegen` follows the real road downhill, one to one. Centreline, heights, rock, gorge, shoreline, skyline, the lines of the waterfalls and the places of 98 houses in Geiranger come from Kartverket's 1 m height models through [`survey_ornevegen.py`](../../../arctic-factory/sources/survey_ornevegen.py): 6.5 km, from 592 to 4 m over the sea, eleven hairpins, at most 12% steep. It starts above Ørnesvingen and finishes on the road beside the shore south of Grande. BLR-NO-P18 to P20 could not be opened (Wikimedia refused the downloads); three pictures of Ørnesvingen on the site of BLR-NO-G06 were looked at, none kept. What is not real is listed in the [README of the game](../README.md#the-stages).
+
 ### Wanted as well — a tunnel with a roundabout inside it (Hardanger)
 
 The owner sent two pictures on 1 January 2027, called "the roundabout in the Vallavik tunnel" and "Kinsarvik tunnel", to look at only; neither is kept here. The roundabout lies **inside the mountain**: one drives in through a tunnel, around it, and out through another tunnel. Built on 1 January 2027 as a stage of its own, Vallavik, with an invented road; it is not part of the Grand Stage yet. What makes it known at once:
