@@ -37,6 +37,8 @@ export const SHARE = {
   /** From the world to each part of the sun's shadow: x and y from 0 to 1 from its top left corner, z the depth. */
   cascade: WIDE.map(() => uniform(new Matrix4())),
   sunMap: texture(sunSheet.depthTexture!), lampMap: texture(lampSheet.depthTexture!),
+  /** 0 where no sun gets to anything in sight, as deep in the ship. */
+  sunIn: uniform(1),
   toSun: uniform(new Vector3(0, 1, 0)), sunColor: uniform(new Color(0, 0, 0)),
   /** Light from all around: from above and from below. */
   above: uniform(new Color(0, 0, 0)), below: uniform(new Color(0, 0, 0)),
@@ -83,20 +85,21 @@ const sunPart = Fn(([k, at, out, turn]: N[]) => {
   const p = into(k, vec4(at.add(out.mul(texel).mul(lean.mul(2.2).add(0.8))), 1)).toVar(); p.z.subAssign(texel.mul(0.6).add(0.012).div(DEEP));
   const lit = float(0).toVar(), blur = texel.mul(1.3).toVar(), first = vec2(cos(turn), sin(turn)).toVar();
   If(SHARE.lite.add(SHARE.quick).greaterThan(0.5), () => { disk(0, 4, 4, first, (q) => { lit.addAssign(near(k, p.xy.add(q.mul(texel).mul(1.6).div(wide)), p.z)); }); lit.mulAssign(0.25); }).Else(() => {
-    const dark = bool(true).toVar();
+    const dark = bool(true).toVar(), full = bool(false).toVar();
     If(k.lessThan(2), () => { // The further the thing that throws the shadow, the softer its edge.
-      const far = float(0).toVar(), hits = float(0).toVar(), reach = float(0.24).div(wide).toVar(), real = bool(false).toVar();
+      const far = float(0).toVar(), hits = float(0).toVar(), reach = float(0.24).div(wide).toVar(), real = bool(false).toVar(), walls = float(0).toVar();
       // How the depth changes along the surface itself: a slope finds itself in the map, but that throws no shadow.
       const n = into(k, vec4(out, 0)).toVar(), up = n.z.mul(-DEEP).toVar(), slope = select(up.greaterThan(0.05), n.xy.mul(wide.mul(wide)).div(max(up, 0.05).mul(DEEP)), vec2(0)).toVar();
-      disk(0, 12, 12, first, (q) => { const o = q.mul(reach).toVar(), d = sunDepth(k, p.xy.add(o)).toVar(); If(d.lessThan(p.z), () => { far.addAssign(p.z.sub(d)); hits.addAssign(1); If(d.lessThan(p.z.add(dot(slope, o))), () => { real.assign(true); }); }); });
-      // Twelve looks may miss the shadow of something narrow, such as a claw: one more right here.
-      dark.assign(real); If(real.not(), () => { dark.assign(near(k, p.xy, p.z).lessThan(0.999)); }); blur.assign(clamp(far.div(max(hits, 1)).mul(DEEP * 0.02), texel.mul(1.3), 0.24));
+      disk(0, 8, 8, first, (q) => { const o = q.mul(reach).toVar(), d = sunDepth(k, p.xy.add(o)).toVar(); If(d.lessThan(p.z), () => { far.addAssign(p.z.sub(d)); hits.addAssign(1); If(d.lessThan(p.z.add(dot(slope, o))), () => { real.assign(true); walls.addAssign(1); }); }); });
+      // Eight looks may miss the shadow of something narrow, such as a claw: one more right here.
+      dark.assign(real); If(real.not(), () => { dark.assign(near(k, p.xy, p.z).lessThan(0.999)); }); full.assign(walls.greaterThan(7.5)); blur.assign(clamp(far.div(max(hits, 1)).mul(DEEP * 0.02), texel.mul(1.3), 0.24));
     });
-    If(dark, () => { const count = select(k.lessThan(2), int(28), int(10)).toVar(), soft = blur.div(wide).toVar(), look = (q: N) => { lit.addAssign(near(k, p.xy.add(q.mul(soft)), p.z)); };
+    // Deep in a shadow all looks met something, and they went as wide as the edge of it can be.
+    If(full, () => {}).ElseIf(dark, () => { const count = select(k.lessThan(2), int(16), int(8)).toVar(), soft = blur.div(wide).toVar(), look = (q: N) => { lit.addAssign(near(k, p.xy.add(q.mul(soft)), p.z)); };
       // The other backend takes seconds longer to make the programs with the shortcut in them.
       if (!compares) { disk(0, count, count, first, look); lit.divAssign(float(count)); return; }
       // The points along the rim first: where these agree, those within would too.
-      const some = select(k.lessThan(2), int(9), int(5)).toVar(), inner = count.sub(some).toVar(); disk(inner, count, count, select(k.lessThan(2), spun(first, 19 * GOLDEN), spun(first, 5 * GOLDEN)), look);
+      const some = select(k.lessThan(2), int(6), int(4)).toVar(), inner = count.sub(some).toVar(); disk(inner, count, count, select(k.lessThan(2), spun(first, 10 * GOLDEN), spun(first, 4 * GOLDEN)), look);
       If(lit.lessThan(0.001).or(lit.greaterThan(float(some).sub(0.001))), () => { lit.divAssign(float(some)); }).Else(() => { disk(0, inner, count, first, look); lit.divAssign(float(count)); }); })
       .Else(() => { lit.assign(1); });
   });
@@ -150,12 +153,12 @@ const lampShade = Fn(([n, way, turn]: N[]) => {
   If(l.lessThan(FAR).and(l.greaterThan(NEAR)), () => {
     const d = way.div(l).toVar(), t = normalize(cross(d, select(abs(d.x).greaterThan(0.7), vec3(0, 1, 0), vec3(1, 0, 0)))).toVar(), b = cross(d, t).toVar(), slack = l.mul(0.012).add(0.02).toVar(), blocked = float(0).toVar(), hits = float(0).toVar(), first = vec2(cos(turn), sin(turn)).toVar();
     const reach = (q: N, blur: N) => { const o = q.mul(blur).toVar(); return lampReach(n, normalize(d.add(t.mul(o.x)).add(b.mul(o.y))).toVar()).toVar(); };
-    disk(0, 8, 8, first, (q) => { const r = reach(q, float(0.035)); If(r.lessThan(l.sub(slack)), () => { blocked.addAssign(r); hits.addAssign(1); }); });
+    disk(0, 6, 6, first, (q) => { const r = reach(q, float(0.035)); If(r.lessThan(l.sub(slack)), () => { blocked.addAssign(r); hits.addAssign(1); }); });
     If(hits.greaterThan(0.5), () => {
       blocked.divAssign(hits); const blur = clamp(float(0.11).mul(l.sub(blocked)).div(max(blocked, 0.2)).div(l), 0.004, 0.06).toVar(); lit.assign(0);
       const look = (q: N) => { lit.addAssign(step(l.sub(slack), reach(q, blur))); };
-      if (!compares) { disk(0, 14, 14, first, look); lit.divAssign(14); return; }
-      disk(8, 14, 14, spun(first, 8 * GOLDEN), look); If(lit.lessThan(0.5).or(lit.greaterThan(5.5)), () => { lit.divAssign(6); }).Else(() => { disk(0, 8, 14, first, look); lit.divAssign(14); });
+      if (!compares) { disk(0, 10, 10, first, look); lit.divAssign(10); return; }
+      disk(5, 10, 10, spun(first, 5 * GOLDEN), look); If(lit.lessThan(0.5).or(lit.greaterThan(4.5)), () => { lit.divAssign(5); }).Else(() => { disk(0, 5, 10, first, look); lit.divAssign(10); });
     });
   });
   return lit;
@@ -164,7 +167,7 @@ const lampShade = Fn(([n, way, turn]: N[]) => {
 /** For the picture of the shadows: how much of the sun and of each lamp that throws reaches a place on a surface that faces `out`. Where only its relief could face the light, it is worked out too. */
 export const shadowsAt = (at: N, out: N): N => {
   const all = vec3(1).toVar(), turn = lightGrain(screenCoordinate.xy).mul(6.2832).toVar();
-  If(SHARE.sunColor.r.greaterThan(0), () => { all.x.assign(0); If(dot(out, SHARE.toSun).greaterThan(-0.7), () => { all.x.assign(sunShade(at, out)); }); });
+  If(SHARE.sunColor.r.greaterThan(0), () => { all.x.assign(0); If(SHARE.sunIn.greaterThan(0.5).and(dot(out, SHARE.toSun).greaterThan(-0.7)), () => { all.x.assign(sunShade(at, out)); }); });
   for (let n = 0; n < THROWING; n++) {
     const lamp = SHARE.lampAt.element(int(n)).toVar(), way = at.sub(lamp.xyz).toVar(), far = length(way).toVar(), c = SHARE.lampColor.element(int(n));
     If(lamp.w.greaterThan(0).and((n ? SHARE.lampShade.y : SHARE.lampShade.x).greaterThan(0.01)).and(far.lessThan(FAR)).and(max(c.r, max(c.g, c.b)).mul(1.75).greaterThan(far.mul(far).add(0.75).mul(0.0008))).and(dot(out, way).lessThan(far.mul(0.7))), () => { (n ? all.z : all.y).assign(lampShade(int(n), way.add(out.mul(0.02)), turn)); });
@@ -173,8 +176,8 @@ export const shadowsAt = (at: N, out: N): N => {
 };
 
 // ---- Light on solid things ----
-/** Whether a material finds its shadows in the picture of them: what lets light through or moves its own corners is not in there. */
-export const looksUp = (m: N): boolean => plainSolid(m) && !m.positionNode;
+/** Whether a material finds its shadows in the picture of them: what lets light through or has holes is not in there. */
+export const looksUp = (m: N): boolean => plainSolid(m);
 /** What `SHARE.shade` holds for this point; below 0 where it knows nothing. */
 const shadows: N = property('vec3', 'lightShadows');
 /** Set by the solid material before the light is worked out: what is left of the sun between the rims of a print. */
@@ -320,7 +323,7 @@ export class Shadows {
   /** `sun`: how the light of the sun and the lamps is now. `all`: also for lamps that throw no shadow now, so that the programs are there when one does. `dark`: no sun gets to where she is seen. */
   draw(sun: { toSun: Vector3; color: Color; intensity: number }, around: HemisphereLight, lamps: readonly Bulb[], all = false, dark = false) {
     SHARE.toSun.value.copy(sun.toSun); SHARE.sunColor.value.copy(sun.color).multiplyScalar(sun.intensity);
-    SHARE.above.value.copy(around.color).multiplyScalar(around.intensity); SHARE.below.value.copy(around.groundColor).multiplyScalar(around.intensity);
+    SHARE.sunIn.value = dark ? 0 : 1; SHARE.above.value.copy(around.color).multiplyScalar(around.intensity); SHARE.below.value.copy(around.groundColor).multiplyScalar(around.intensity);
     lamps.forEach((l, n) => { SHARE.lampAt.array[n].set(l.position.x, l.position.y, l.position.z, l.intensity > 0 ? 1 : 0); SHARE.lampColor.array[n].copy(l.color).multiplyScalar(l.intensity); });
     const lite = SHARE.lite.value > 0.5, { renderer } = this, half = toPicture(renderer), right = new Vector3(), up = new Vector3(), back = new Vector3(), at = new Vector3();
     SHARE.lampShade.value.set(lite ? 0 : lamps[0]!.shade, lite ? 0 : lamps[1]!.shade);
