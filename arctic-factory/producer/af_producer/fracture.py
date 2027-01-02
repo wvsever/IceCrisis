@@ -6,6 +6,7 @@ return ``(value, gradient)``: metres inside the surface and the direction in whi
 closed mesh whose vertices sit on edges and corners (dual contouring), ``decimate`` merges what lies flat, and ``shade`` splits
 normals at the edges that are left.
 """
+import functools
 import multiprocessing
 import os
 
@@ -16,8 +17,11 @@ from .lod import point_triangle_distance
 _work = []                        # inherited by forked workers: fields are closures, which do not survive pickling
 
 
+@functools.lru_cache(256)
 def _table(seed, k):
-    return np.random.Generator(np.random.PCG64(int(seed))).random((k, 8192)).astype(F)
+    """Shared by every call with this seed, so nobody may write in it."""
+    made = np.random.Generator(np.random.PCG64(int(seed))).random((k, 8192)).astype(F); made.flags.writeable = False
+    return made
 
 
 def _hash(i, j, k):
@@ -26,7 +30,7 @@ def _hash(i, j, k):
 
 def _solid(q, seed, k):
     """k random numbers per integer cell of ``q`` (3 arrays)."""
-    t = np.random.Generator(np.random.PCG64(seed)).random((k, 8192)).astype(F)
+    t = _table(seed, k)
     i = (q[0] * 73 + q[1] * 1571 + q[2] * 3907) & 8191
     return [a[i] for a in t]
 

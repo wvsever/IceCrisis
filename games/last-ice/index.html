@@ -10,7 +10,7 @@
 <canvas id="view" tabindex="0" aria-label="The game"></canvas>
 <div id="fade"></div>
 <div id="hud" hidden>
-  <div id="goal"><span id="place"></span><strong id="objective"></strong></div>
+  <div id="goal"><span id="place"></span><strong id="objective"></strong><div id="way"><i aria-hidden="true"></i><span></span></div></div>
   <div id="found"><div id="hearts" role="img"><i></i><i></i><i></i></div><div id="fish"></div></div>
   <div id="air" role="meter" aria-label="Air"><b></b><span>Air</span></div>
   <div id="alarm"><b></b><span>They see you</span></div>
@@ -37,8 +37,9 @@
     <div><dt><kbd>Space</kbd></dt><dd>Jump. She grabs ledges in reach</dd></div>
     <div><dt><kbd>E</kbd></dt><dd>Grip a block, pull a lever, dive</dd></div>
     <div><dt><kbd>Q</kbd> or click</dt><dd>Roar: breaks thin ice, stuns drones</dd></div>
+    <div><dt><kbd>H</kbd></dt><dd>Show the way to the next goal</dd></div>
     <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
-    <div><dt><kbd>Gamepad</kbd></dt><dd>A jumps, X acts and dives, B roars, Start pauses</dd></div>
+    <div><dt><kbd>Gamepad</kbd></dt><dd>A jumps, X acts and dives, B roars, Y shows the way, Start pauses</dd></div>
   </dl>
 </main>
 <script type="module" src="/src/main.ts"></script>

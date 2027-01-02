@@ -8,7 +8,7 @@ the same decision.  Coarser levels re-activate every LOD0 border vertex, which
 locks borders: any mixture of levels in neighbouring tiles is watertight.
 """
 import numpy as np
-from .mesh import vertex_normals
+from .mesh import cross, vertex_normals
 
 
 
@@ -244,10 +244,10 @@ def point_triangle_distance(p, t):
         s = np.clip(dot(w, e) / np.maximum(dot(e, e), 1e-18), 0, 1)
         g = w - s[..., None] * e
         best = np.minimum(best, dot(g, g))
-    n = np.cross(b - a, c - a); area = dot(n, n)
+    n = cross(b - a, c - a); area = dot(n, n)
     inside = np.ones(best.shape, bool)
     for u, v in ((a, b), (b, c), (c, a)):
-        inside &= dot(np.cross(v - u, p - u), n) >= 0
+        inside &= dot(cross(v - u, p - u), n) >= 0
     plane = dot(p - a, n) ** 2 / np.maximum(area, 1e-18)
     return np.sqrt(np.where(inside & (area > 1e-18), np.minimum(plane, best), best))
 

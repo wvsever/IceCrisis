@@ -30,6 +30,8 @@ from af_contracts.stages import check_registry  # noqa: E402
 INSTALLED = frozenset({"node_modules", ".git", "__pycache__"})  # not part of a commit
 CODE = {".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".html", ".css"}
 FACTORY_REFERENCE = re.compile(rb"arctic[-_]factory", re.IGNORECASE)
+# The same words without the pattern: bytes that hold none of them, nearly all, need no slow search.
+FACTORY_NAMES, TOOL_NAMES = (b"arctic-factory", b"arctic_factory"), (b"af_producer", b"game_ice", b"game_front", b"game_harbour")
 # '../../**' or publicDir: '../..' would pull the Factory in without naming it.
 CLIMBING_GLOB = re.compile(r"""['"`]((?:\.\./)+[^'"`*\n]*)\*""")
 PUBLIC_DIRECTORY = re.compile(r"""\bpublicDir\s*:\s*['"`]([^'"`\n]+)['"`]""")
@@ -89,6 +91,10 @@ def reaches(target: Path, factory: Path) -> bool:
     return target == factory or factory in target.parents or target in factory.parents
 
 
+def holds(data: bytes, words: tuple[bytes, ...]) -> bool:
+    return any(word in data for word in words)
+
+
 def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: frozenset[str] = INSTALLED) -> list[str]:
     """Nothing in games/ or SHARED may name, import, link to or carry Arctic Factory content, except the files in APPROVED and LISTED.
 
@@ -142,10 +148,10 @@ def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: fro
             continue
         # Wide text encodings only put zero bytes between ASCII characters.
         for text in (data, data.replace(b"\0", b"")) if b"\0" in data else (data,):
-            if found := FACTORY_REFERENCE.search(text):
+            if found := holds(text.lower(), FACTORY_NAMES) and FACTORY_REFERENCE.search(text):
                 problems.append(f"{name}:{line(text, found.start())}: refers to {found.group().decode()}")
                 break
-            if name not in TOOL_NAMED and digest not in LISTED_BYTES and (found := FACTORY_TOOL.search(text)):
+            if name not in TOOL_NAMED and digest not in LISTED_BYTES and (found := holds(text, TOOL_NAMES) and FACTORY_TOOL.search(text)):
                 problems.append(f"{name}:{line(text, found.start())}: names the Factory tool {found.group().decode()}")
                 break
         if found := find_marker(name.encode("utf-8", "surrogateescape") + b"\n" + data):

@@ -34,7 +34,7 @@ const game: Game<World, Shapes, State, Result> = {
     }
     for (const [id, g] of fish) if (!seen.has(id)) { stage.scene.remove(g); release(g); fish.delete(id); if (floeOf(world.field, g.userData.on as number) && world.bears.length && world.tick > 0 && world.bears[watched] && Math.hypot(g.position.x - pose(watched).x, g.position.z - pose(watched).z) < 2) sound.play('good'); }
   },
-  hud({ world, mine, player, watched, big, sound }) {
+  hud({ world, mine, player, watched, alone, big, sound }) {
     const now = Math.max(0, world.tick / RATE), left = world.out.filter((o) => !o).length, me = world.bears[mine], gone = mine >= 0 && !!world.out[mine], name = phaseOf(world.tick);
     if (name !== phase) { if (phase && world.tick > 60) big(name, 2.2, true); phase = name; }
     const lost = world.out.map((o, n) => (o ? n : -1)).filter((n) => n >= 0), last = lost.sort((a, b) => world.out[b]! - world.out[a]!)[0], text = last === undefined ? '' : last === mine ? '' : `${player(last)?.name ?? 'A bear'} is out`;
@@ -43,7 +43,7 @@ const game: Game<World, Shapes, State, Result> = {
     return {
       phase: name, clock: clock(TUNE.cap - now), side: [`${left} ${left === 1 ? 'bear' : 'bears'} left`, `${Math.round(icePart(world) * 100)}% of the ice left`, ...(text && world.tick - world.out[last!]! < 5 * RATE ? [text] : [])],
       meters: me ? [{ name: 'Strength', value: me.stamina / 100, low: me.stamina < 30 }] : [],
-      prompt: gone || mine < 0 ? `Watching ${player(watched)?.name ?? ''}. Tab shows the next bear` : swims ? 'Swim against the ice to climb out' : me && !floeOf(world.field, me.on)?.crack && me.stamina < 40 && world.fish.length ? 'Fish on the ice gives strength' : '', part: 0,
+      prompt: gone || mine < 0 ? `Watching ${player(watched)?.name ?? ''}. Tab shows the next bear${alone ? ', Enter goes to the results' : ''}` : swims ? 'Swim against the ice to climb out' : me && !floeOf(world.field, me.on)?.crack && me.stamina < 40 && world.fish.length ? 'Fish on the ice gives strength' : '', part: 0,
     };
   },
   results(r, room, me) {

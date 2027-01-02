@@ -14,7 +14,7 @@ export interface World { tick: number; field: Field }
 export interface Actor { walker: Walker; size: number; /** Ticks for a climb. */ climbs: number; hidden: boolean; /** Drawn with the model of a cub, if the game brings one. */ cub?: boolean }
 /** What a game gets to draw with, once for each picture. */
 export interface Scene<W, R> {
-  world: W; room: Room<R> | null; /** The player's own bear, or -1. */ mine: number; /** The bear that is watched. */ watched: number; models: Models; stage: Stage; sound: Sound;
+  world: W; room: Room<R> | null; /** The player's own bear, or -1. */ mine: number; /** The bear that is watched. */ watched: number; /** No player is left in the game, and this one may skip the rest: Enter, or Y on a gamepad. */ alone: boolean; models: Models; stage: Stage; sound: Sound;
   seconds: number; now: number; pose(n: number): Pose; player(n: number): Player | undefined; lift(w: Walker): number; /** On which side of the picture a place lies, for its sound: -1 is left, 1 is right. */ side(x: number, z: number): number;
   /** A word at a place in the world; `keep` holds it on the screen when the place is not. */ tag(id: string, text: string, x: number, y: number, z: number, look?: 'goal' | 'alarm' | '', keep?: boolean, /** Of the player it is about. */ color?: string): void;
   big(text: string, seconds: number, less?: boolean, alarm?: boolean): void;
