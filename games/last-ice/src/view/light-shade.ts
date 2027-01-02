@@ -1,4 +1,4 @@
-import { AlwaysDepth, Box3, Color, DepthTexture, Frustum, type HemisphereLight, LessEqualCompare, LinearFilter, Matrix4, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, RedFormat, RenderTarget, Scene, SkinnedMesh, Sphere, UnsignedIntType, Vector2, Vector3, Vector4, type Camera, type Mesh, type Object3D } from 'three';
+import { AlwaysDepth, Box3, Color, DepthTexture, Frustum, type HemisphereLight, LessEqualCompare, LinearFilter, Matrix4, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, RedFormat, RenderTarget, Scene, SkinnedMesh, Sphere, UnsignedIntType, Vector2, Vector3, Vector4, type Camera, type Material, type Mesh, type Object3D } from 'three';
 import { LightsNode, NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { diffuseBounceVisibility } from '../../../../arctic-engine/tsl/indirect.ts';
 import { TURN, without } from './light-cull';
@@ -23,6 +23,8 @@ const STEP = 0.08;
 /** A list of things out of the real scene that can be drawn by itself. They keep their real parents, so nothing in it may be moved. */
 const shadowScene = () => Object.assign(new Scene(), { matrixWorldAutoUpdate: false });
 const ONLY_DEPTH = { depthFunc: AlwaysDepth, depthWrite: true, blending: NoBlending, fog: false, lights: false, fragmentNode: vec4(0, 0, 0, 1) } as const;
+/** What throws no shadow worth drawing: signs lie on what throws one already, light goes through glass and comes from bulbs, and the small parts of a bear lie within the shadow of its coat. */
+const SLIGHT = /^(bulbs|(ship|room|station) signs|station clear|bear-(eye|mouth|claw))$/;
 /** Whether something is still in its place. */
 const same = ({ elements: a }: Matrix4, { elements: b }: Matrix4) => { for (let k = 0; k < 15; k++) if (Math.abs(a[k]! - b[k]!) > 0.004) return false; return true; };
 
@@ -166,7 +168,7 @@ const lampShade = Fn(([n, way, turn]: N[]) => {
 
 /** For the picture of the shadows: how much of the sun and of each lamp that throws reaches a place on a surface that faces `out`. Where only its relief could face the light, it is worked out too. */
 export const shadowsAt = (at: N, out: N): N => {
-  const all = vec3(1).toVar(), turn = lightGrain(screenCoordinate.xy).mul(6.2832).toVar();
+  const q = ivec2(screenCoordinate.xy).toVar(), all = vec3(1).toVar(), /* A quarter further from point to point, in squares of two: those four are mixed when this is brought up to the whole picture, so that no dots are left in a soft edge. */ turn = float(q.x.bitAnd(int(1)).add(q.y.bitAnd(int(1)).mul(2))).mul(Math.PI / 2).add(0.4).toVar();
   If(SHARE.sunColor.r.greaterThan(0), () => { all.x.assign(0); If(SHARE.sunIn.greaterThan(0.5).and(dot(out, SHARE.toSun).greaterThan(-0.7)), () => { all.x.assign(sunShade(at, out)); }); });
   for (let n = 0; n < THROWING; n++) {
     const lamp = SHARE.lampAt.element(int(n)).toVar(), way = at.sub(lamp.xyz).toVar(), far = length(way).toVar(), c = SHARE.lampColor.element(int(n));
@@ -300,7 +302,7 @@ export class Shadows {
   look() { this.seen = 0; }
   /** Finds what moved, came or went since the last picture. Only then is what stands still drawn again. */
   private watch(all: boolean) {
-    const { casters } = this; if (all || this.seen++ % 15 === 0) this.scene.traverse((o) => { if (o.castShadow && !casters.has(o)) { casters.set(o, { at: o.matrixWorld.clone(), shown: false, moves: o instanceof SkinnedMesh || o.userData.alive === true }); } });
+    const { casters } = this; if (all || this.seen++ % 15 === 0) this.scene.traverse((o) => { if (o.castShadow && !casters.has(o) && !SLIGHT.test(((o as Mesh).material as Material | undefined)?.name ?? '')) { casters.set(o, { at: o.matrixWorld.clone(), shown: false, moves: o instanceof SkinnedMesh || o.userData.alive === true }); } });
     for (const [o, c] of casters) {
       let shown = o.castShadow; for (let p: Object3D | null = o; shown && p; p = p.parent) if (!p.visible) shown = false;
       const moved = !c.moves && !same(o.matrixWorld, c.at); if (moved) { c.moves = c.shown; c.at.copy(o.matrixWorld); } if ((moved || shown !== c.shown) && !(c.moves && !moved)) this.era++; c.shown = shown;
