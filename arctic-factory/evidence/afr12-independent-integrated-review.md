@@ -211,3 +211,54 @@ Read the exact current definition, generator and existing geometry tests. Source
 Add one independent regression test to the existing office scene suite with explicit expected feature IDs/types and hosts, pair alignment and positive recess, staggered joint counts and PV module grid. The expected design is the documented owner-corrected baseline, not a survey or permanent ban on intentional changes: update the test explicitly with justified changes. No geometry, definition, gameplay, collision, renderer or release changes. Verified the source feature inventory through the connector; the Python regression itself was not executed because local GitHub DNS and Blender are unavailable. Existing suite must execute it on the next available run. No local game startup claimed.
 
 Next available capture capacity: prioritize office-gable and office-front at the then-current main, then dedicated garage/entry/roof and representative fjord and harbour cases as budget allows. Check shared project-file access for the reported migration images before requesting redundant captures. Do not infer completion of AFR12-002 or closure of AFR12-009 from source checks alone.
+
+
+## Cycle 005 — independent fjord photographic baseline review (2 January 2027)
+
+Current main [f423d202ef4f69c191635a3de126f12219506f98](https://github.com/wvsever/IceCrisis/commit/f423d202ef4f69c191635a3de126f12219506f98). Existing REF quota rejection remains the reason not to submit new runs; no attempt to bypass it or trigger redundant workflows. Reused three full-profile historical REF outputs from the terrain and water specialists, not synthetic fixtures. This is independent inspection of existing original bytes, not independent new execution. All three are exact integrated checkout 01e98b0d3157df5b2ad52fc6856b3cc368484f9c, AF-LANDSCAPE-001 revision r-3970916adce99a79c1fa2667420bef66, layout SHA-256 5bf5d86b55a8957faf809b794ac32a7634a4c9f0a05913bafc5b440ef62ecf85. All terminal responses SUCCEEDED. Independently downloaded archives, verified archive SHA-256, CRC, captures.json hash, case receipt hash, original PNG SHA-256 and PIL format/dimensions. Opened all three original unmodified images.
+
+| Case (clear-daylight) | Run / artifact | ZIP SHA-256 | Original PNG SHA-256 |
+| --- | --- | --- | --- |
+| fjord-overview | [53218834491](https://github.com/wvsever/IceCrisis/actions/runs/53218834491) / 18434115371 | 003e8813cd8e3236e8b20719ac173d9ca776f8fda9ce47b38b61b3716d452d13 | 7d27e946f6057aaa7109258a8fc3ddb86d9d3754ac8629180d74bb46b68a6fe7 |
+| fjord-waterline | [53220483703](https://github.com/wvsever/IceCrisis/actions/runs/53220483703) / 18433957374 | 0821083fcfede483092712de08105e31118ce41c0299de8c0189ec98388c4a60 | 9173d1d1ba6fbc88ed3ebb4c899590fd7b5d2726d1e217b5e0d65dd6285bcf6a |
+| fjord-coast | [53220699369](https://github.com/wvsever/IceCrisis/actions/runs/53220699369) / 18434332178 | f7d34cc9444587dcd97be5d8bb49b572c46d410272d0c50a81d899147b8a732d | 3117588ab89ece1184e9a87730ba9abac236c3d4b0327deaac85b65ab839e9bd |
+
+Trusted receipts: [overview](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-8e88be6d-391d-4c09-9c32-5bc03f7e611a.json), [waterline](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-983c6a5e-bd32-4e16-a4cf-270b8e4a9d11.json), [coast](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-f31b7b63-ccdb-46aa-8d75-f5e30ac076d2.json). Original names append --clear-daylight.png to case IDs. Artifact expiry respectively 2027-01-15T23:59:11Z, 2027-01-16T00:07:00Z, 2027-01-16T00:09:41Z. No durable project-storage upload established.
+
+All originals 1920×1080, DPR 1, timeSeconds 0, actual WebGPU Google SwiftShader, no compatibility mode, Chromium 153.0.8010.12, Three revision 188, AgX, EV100 13.7; sun azimuth 155°, elevation 28°, 82000 lux. The three views share lighting, but differ in camera and LOD; not before/after pairs.
+
+### Real photographic references inspected
+
+Opened actual 960-pixel photographic previews on Wikimedia Commons, not only captions:
+- [Ilulissat Icefjord](https://commons.wikimedia.org/wiki/File:Ilulissat_Icefjord.jpg), Quintin Soloviev, 2 April 2023, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The image shows fractured floes with rounded eroded edges, finely rough ice surfaces, varied fragment sizes and dark open channels, a large iceberg with coherent smooth and rough regions, streaked clouds and strong blue sky.
+- [Iceberg in the Ilulissat Icefjord](https://commons.wikimedia.org/wiki/File:Iceberg_in_the_Ilulissat_Icefjord,_Greenland_(54066381102).jpg), Christoph Strässler, 21 July 2024, [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/). The water-level photograph shows coherent rounded ice masses, vertical grooves, fine surface texture, blue shaded ice and spatially varying horizontal reflection breakup on calm water.
+
+Qualitative comparisons only: distinct geography, lighting, season, camera, scale and unknown photographic exposure. Do not copy reference ice concentration, saturated colours, cloud cover or exact morphology into the synthetic fjord as a requirement. No calibrated colour or matched pixel comparison, no reference bytes committed. For mountain and coastal rock observations below, use regional geology references in [AFR-07](../docs/terrain-photographic-review.md) as follow-up; no direct real-photo rock comparison in this cycle.
+
+### Defect register — expanded landscape scope
+
+Coordinates/regions are descriptive, not surveyed positions. Historical baseline findings do not establish that current main retains these defects. Existing architecture entries remain open with their prior evidence.
+
+| ID | Component / original case and region | Observation / severity | Correction and specialist |
+| --- | --- | --- | --- |
+| AFR12-016 (expanded) | overview, both fjord walls | Similar grey rock over large formations with fine-scale visual detail; macro glacial valley and ridges are credible / medium | AFR-07: verify bounded rock-domain tint #1322 on matched full landscape; preserve silhouettes |
+| AFR12-018 | coast, foreground right shore | Large angular planar facets remain visible beneath finer rock texture; apparent polygonal geometry rather than continuous rock masses / high | AFR-07: inspect geometry and normal transitions at near-shore LOD; distinguish natural fracture planes from coarse tessellation; preserve terrain/anchors |
+| AFR12-019 | coast, right rock/water boundary | Sharp dry-looking water contact and little visible wet transition / high | AFR-08/07: localized wet rock and contact treatment; foam only when plausible for calm water, no gameplay height change |
+| AFR12-020 | waterline, foreground left growlers/floes | Pale cyan low-poly angular facets and repetitive sharp surface transitions compared with varied eroded forms in both reference photos / medium | AFR-05: verify fracture, optical depth, rounded weathering and surface variation without globally rounding all ice |
+| AFR12-021 | coast and overview, distant glacier front | Relatively even repeated vertical blue-white columns; little obvious large-scale differentiation / medium | AFR-05: inspect dedicated glacier and crevasse views, then qualify current localized fracture optics #1340; distance/LOD is a confounder |
+| AFR12-022 | waterline and coast, near-field open water | Reflections are coherent, but fine ripple breakup is weakly differentiated spatially; photograph shows more varied horizontal ripple bands / medium | AFR-08: verify existing spatial-wind candidate and optical recipe integration, preserve calm reflection patches |
+| AFR12-023 | all three, sky and distant valley | Broad muted sky gradient and limited tonal separation in distant terrain; photos show stronger colour/lighting differentiation, but conditions differ / medium | AFR-03/20: inspect clear-daylight and overcast separately; test sky/exposure/haze, avoid enforcing reference cloud/weather conditions |
+
+### Single-capture cost observations (AFR12-008)
+
+| View | Frame ms | Total renderer ms | Draw calls | Triangles |
+| --- | ---: | ---: | ---: | ---: |
+| Overview | 58015 | 65481 | 674 | 10909671 |
+| Waterline | 34053 | 38386 | 827 | 16896969 |
+| Coast | 38763 | 43583 | 691 | 13752194 |
+
+All receipts report four CPUs, four 2048 shadow cascades and 960×540 planar reflection. Overview has the fewest submitted triangles yet longest frame time; triangle count alone does not explain software rendering cost. Different cameras and uncontrolled host load prevent causal attribution. AFR-11/10 should use same-camera repeated measurements with existing timing instrumentation before identifying shader, shadow or fill-rate costs. No physical GPU performance inference.
+
+### Integrated follow-up
+
+Current main includes AFR-07 targeted manual full-scene capture support (#1408), optional AFR-24 landmark suggestion tooling (#1401), and AFR-16/19 coverage expansion (#1398/#1403). Current AFR-05 slush PR #1410 observed open; no overlapping evidence path identified from its scope. Do not create a second comparison pipeline. Keep exact parent/candidate comparisons for #1322 and AFR-08 isolated water changes already documented by those specialists; the older baseline here is not a controlled comparison of either change. Next available bounded integrated requests should cover front/gable and then one fjord-overview and one coast or waterline case; coordinate shared capture capacity. Harbour review is still pending. No new tests, code, geometry, material, gameplay, collision or acceptance changes; executed local original integrity checks and visual inspection only. No current-main photographic improvement claim.
