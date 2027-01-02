@@ -28,8 +28,10 @@ ITEMS = {"AF-ROCK-001": "Boulders, ledges, arches, sea stacks and cairns", "AF-I
          "AF-STATION-001": "Research station: modules, power, antennas and pipes",
          "AF-SEAICE-002": "Broken edges and pressure ridges that follow the outline of a floe",
          "AF-ROAD-001": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads"}
+DEFINED = {"AF-OFFICE-001": "Office blocks: offices of a town, a harbour and a company in the north",
+           "AF-STATION-002": "Research stations: raised halls, linked stations and outposts"}        # every part from a YAML definition
 RIDGES, ROADS = "AF-SEAICE-002", "AF-ROAD-001"
-STRUCTURES = (HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK, *ITEMS)
+STRUCTURES = (HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK, *ITEMS, *DEFINED)
 YARD, SKERRIES = GROUNDS = "AF-TERRAIN-002", "AF-TERRAIN-003"
 SURFACES = "AF-MATERIAL-002"
 STRUCTURE_MATERIAL = "af-structure"
@@ -51,7 +53,7 @@ TITLES = {
     HOUSES: "Greenlandic and Norwegian timber houses", PLATFORMS: "Offshore drilling platforms", SHIPS: "Moored and anchored ships",
     PROPS: "Harbour, storage and settlement scenery", LANDMARK: "Head office with its car park, and the plants round it", YARD: "Review islet for single objects",
     SKERRIES: "Skerries of the Atlantic road near Storseisundet",
-    SURFACES: "Procedural painted wood, steel, concrete and other structure surfaces", **ITEMS,
+    SURFACES: "Procedural painted wood, steel, concrete and other structure surfaces", **ITEMS, **DEFINED,
 }
 LICENCE = {"name": "Original project work; no public licence has been granted", "attribution": "IceCrisis Arctic Factory"}
 LIMITATIONS = {

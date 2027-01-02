@@ -7,15 +7,15 @@ fills them. Rows of windows and glazing keep clear of whatever stands against th
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 import numpy as np
-from ..design import Choice, Flag, List, Material, Number, Whole, component_type
+from ..design import Choice, Finish, Flag, List, Material, Number, Whole, component_type
 from ..harbour import GALV
 from ..houses_snow import pillow
 from ..interior_proxy import window_proxy
 from . import reveal, shaded, worn
 from .openings import sectional_door
 
-DARK = ("moulded", (.10, .105, .115), .25)
-STEEL = ("metal", GALV, .4)
+DARK = Finish("moulded", (.10, .105, .115), .25)
+STEEL = Finish("metal", GALV, .4)
 
 _share = lambda default: Number(0, 1, default, "share")
 _where = dict(storeys=List(Whole(1, 20), 1, 20, None), span=List(Number(-1, 1, unit="share of half the wall"), 2, 2, (-1.0, 1.0)))

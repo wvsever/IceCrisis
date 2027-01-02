@@ -34,6 +34,8 @@ IDs in use beyond the first of a category. AF-LANDMARK-001 stays reserved for a 
 | AF-10 | Gates, barriers, signs, ramps and targets for a course | AF-COURSE-001 |
 | AF-10 | Ruined walls, arches, stones and wrecks | AF-RUIN-001 |
 | AF-10 | Research station, power, radio and roadside things | AF-STATION-001 |
+| AF-10 | Office blocks, from YAML definitions | AF-OFFICE-001 |
+| AF-10 | Raised and linked research stations and outposts, from YAML definitions | AF-STATION-002 |
 | AF-10 | Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads | AF-ROAD-001 |
 | AF-01 | Review islet for single objects | AF-TERRAIN-002 |
 | AF-01 | Surveyed skerries of the Atlantic road near Storseisundet | AF-TERRAIN-003 |

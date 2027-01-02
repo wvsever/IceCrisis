@@ -262,6 +262,20 @@
       "status": "producer"
     },
     {
+      "id": "AF-OFFICE-001",
+      "category": "AF-10",
+      "target": "Office blocks: offices of a town, a harbour and a company in the north",
+      "dependency": "Original design, structure surfaces",
+      "status": "producer"
+    },
+    {
+      "id": "AF-STATION-002",
+      "category": "AF-10",
+      "target": "Research stations: raised halls, linked stations and outposts",
+      "dependency": "Original design, structure surfaces",
+      "status": "producer"
+    },
+    {
       "id": "AF-ROAD-001",
       "category": "AF-10",
       "target": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads",
