@@ -11,6 +11,7 @@ import numpy as np
 from af_producer import materials as mat
 from af_producer.materials_data import SNOW_SLOPES
 from af_producer.materials_noise import cellular, gradient, hash_grid
+from af_producer.materials_recipes import _bubble_visibility, _veils
 from af_producer import materials_scans
 from af_producer.materials_png import decode_png, encode_png
 
@@ -125,6 +126,33 @@ class Synthesis(unittest.TestCase):
         for args in (("af-lava", 128, 1), ("af-rock", 100, 1), ("af-rock", 128, -1), ("af-rock", 128, True), ("af-rock", 128, 1.5)):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 mat.build_material(*args)
+
+
+class SeaIceFractures(unittest.TestCase):
+    def test_internal_veils_follow_fracture_continuity(self):
+        c = (np.arange(64) + .5) / 64
+        u, v = np.meshgrid(c, c)
+        args = (u + v, v, 8, 7, 10, .024, .55)
+        absent = _veils(*args, np.zeros_like(u))
+        full = _veils(*args, np.ones_like(u))
+        partial = _veils(*args, np.full_like(u, .125))
+        self.assertTrue(np.all(absent == 0))
+        self.assertGreater(float(full.max()), 0)
+        np.testing.assert_allclose(partial, .5 * full)
+        shifted = _veils(u + v + 1, v, 8, 7, 10, .024, .55, np.ones_like(u))
+        np.testing.assert_allclose(shifted, full, atol=1e-5, rtol=1e-5)
+
+    def test_bubbles_show_in_clear_ice_and_refrozen_margins(self):
+        clear = _bubble_visibility(1., 0., 0., 0.)
+        rim = _bubble_visibility(0., 0., 1., 0.)
+        hidden = _bubble_visibility(1., 0., 0., 1.)
+        self.assertEqual(clear, 1.)
+        self.assertEqual(rim, .75)
+        self.assertEqual(_bubble_visibility(0., 0., 0., 0.), 0.)
+        self.assertLess(hidden, rim)
+        rng = np.random.default_rng(42)
+        response = _bubble_visibility(*rng.random((4, 1024)))
+        self.assertTrue(np.all((response >= 0) & (response <= 1)))
 
 
 class Scans(unittest.TestCase):
