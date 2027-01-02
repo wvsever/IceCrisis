@@ -11,10 +11,27 @@ from ..components.facades import clad_wall, gable_outline, joints, masonry_wall,
 from ..components.fittings import fish_crates, kamado, work_table
 from ..components.openings import roller_shutter, round_window, sectional_door, window, window_band
 from ..components.roofs import downpipe, fascia_and_verge, solar_roof
-from ..design import Finish, Flag, Group, List, Number, Point, Text, Whole, component_type, generator
+from ..design import Choice, Finish, Flag, Group, List, Number, Point, Text, Whole, component_type, generator
 from ..houses_snow import FLOWN, SNOW, drifts, noise, pillow, smooth
+from ..weathering import WeatheringProfile
 
 OPENINGS = ("window", "window-band", "round-window", "garage-door", "roller-shutter")
+
+# Fictional comparison conditions, not a reconstruction of actual ageing.
+# Painted steel responds to the existing paint-loss and runoff masks.
+_EXPOSURE = {
+    "new": {region: WeatheringProfile(0) for region in ("roof", "runoff", "contact")},
+    "maintained": {
+        "roof": WeatheringProfile(12, exposure=.75, maintenance=.85, salt=.05, contact=.05),
+        "runoff": WeatheringProfile(12, exposure=.95, maintenance=.75, salt=.10, contact=.10),
+        "contact": WeatheringProfile(12, exposure=.85, maintenance=.70, salt=.15, contact=.65),
+    },
+    "aged": {
+        "roof": WeatheringProfile(28, exposure=.8, maintenance=.45, salt=.05, contact=.05),
+        "runoff": WeatheringProfile(28, exposure=1., maintenance=.40, salt=.10, contact=.10),
+        "contact": WeatheringProfile(28, exposure=.9, maintenance=.35, salt=.15, contact=.65),
+    },
+}
 
 
 class Plan:
@@ -28,9 +45,21 @@ class Plan:
         self.roof, self.rail, self.swept, self.paving, self.drifts = p.roof, p.terrace.railHeight, p.terrace.swept, p.paving, p.drifts
         self.entrance = SimpleNamespace(x0=e.start, x1=e.end, z0=self.back, z1=self.back + e.depth, top=e.top)
         self.finishes, self.components = materials, {c.id: c for c in components}
+        self.condition = getattr(p, "ageing", "reference")
         self.door = next((c for c in components if c.type == "garage-door"), None)
         lane = p.garage.lane
         self.drive = SunkenDrive(self.half, self.door.position[1], lane.z, lane.half, lane.turn, lane.radius, lane.end, p.garage.bay) if self.door else None
+
+    def exposed_finish(self, k, slot, region, local_wear=None):
+        """Keep the original finish for reference; change only paint wear in comparison conditions."""
+        finish = self.finishes[slot]
+        if local_wear is not None:
+            finish = worn(finish, local_wear)
+        if self.condition == "reference" or finish.surface != "painted-steel":
+            return finish
+        profile = _EXPOSURE[self.condition][region]
+        return worn(finish, profile.wear_for(finish.surface, finish.wear,
+                                            k.rand(f"office-ageing:{slot}:{region}")))
 
     def on(self, host, *types):
         return [c for c in self.components.values() if c.host == host and (not types or c.type in types)]
@@ -113,7 +142,7 @@ def fixture(k, p, c):
     if kind == "vent-pipe":
         if d < 2:
             u, top = c.position[0], c.top
-            k.cylinder((u, p.low, .28), (u, top, .28), .145, *f["vent-pipe"], (14, 6)[d]); pillow(k, (u, top, .28), (.25, .25), .12, f"air{u}")
+            k.cylinder((u, p.low, .28), (u, top, .28), .145, *p.exposed_finish(k, "vent-pipe", "runoff"), (14, 6)[d]); pillow(k, (u, top, .28), (.25, .25), .12, f"air{u}")
         return
     if kind == "panel-joints":
         if d < 2:
@@ -132,7 +161,7 @@ def fixture(k, p, c):
         window_band(k, u, y, w, h, {"reveal": f["window-frame"], "frame": f["band-frame"], "sill": f["window-sill"], "glass": f["band-glass"].tint,
                                     "blinds": (f["blind-dark"].tint, f["blind-light"].tint, f["blind-light"].tint)}, c.panes, key, mullion=c.mullion)
     elif kind == "garage-door":
-        sectional_door(k, u, y, w, h, {"reveal": worn(f["plaster"], .1), "door": f["garage-door"], "joint": f["garage-joint"], "casing": f["rain-pipe"]}, c.recess)
+        sectional_door(k, u, y, w, h, {"reveal": worn(f["plaster"], .1), "door": p.exposed_finish(k, "garage-door", "contact"), "joint": p.exposed_finish(k, "garage-joint", "contact"), "casing": f["rain-pipe"]}, c.recess)
     elif kind == "roller-shutter":
         roller_shutter(k, u, y, w, h, {"curtain": f["shutter"], "guide": f["shutter-guide"], "casing": f["shutter-casing"]}, c.recess)
     else:
@@ -160,14 +189,14 @@ def garage(k, p):
         fixture(k, p, p.door)
     f = p.finishes
     draw_sunken_drive(k, p.drive, p.low, p.door["position"][1] + p.door["height"],
-                      {"floor": f["drive"], "wall": f["garage-wall"], "canopy": f["canopy"], "post": worn(f["flashing"], .2)})
+                      {"floor": f["drive"], "wall": f["garage-wall"], "canopy": f["canopy"], "post": p.exposed_finish(k, "flashing", "runoff", .2)})
 
 
 def terrace(k, p):
     d, f = k.detail, p.finishes; T, HALF, BACK, NEAR = p.terrace, p.half, p.back, p.near
     k.panel((-HALF, T, NEAR), (HALF, T, NEAR), (-HALF, T, -BACK), *f["terrace-floor"])
     for c, s in (((0, T + .06, -BACK), (2 * HALF + .16, .16, .24)), ((HALF, T + .06, (NEAR - BACK) / 2), (.24, .16, NEAR + BACK)), ((-HALF, T + .06, (NEAR - BACK) / 2), (.24, .16, NEAR + BACK))):
-        k.box(c, s, *f["terrace-edge"])
+        k.box(c, s, *p.exposed_finish(k, "terrace-edge", "runoff"))
     if d < 2:
         steel = worn(f["railing"], .15)
         k.rail([(HALF, T + .14, NEAR - .1), (HALF, T + .14, -BACK), (-HALF, T + .14, -BACK)], p.rail, 1.75, *steel, 6, .02)
@@ -180,7 +209,7 @@ def terrace(k, p):
     for c in p.on("terrace"):
         x, _, z = c.position
         if c.type == "steel-stairs":
-            steel_stairs(k, x, z, T, {"string": f["stair-string"], "tread": f["steel"], "rail": f["railing"]}, c.width, c.steps)
+            steel_stairs(k, x, z, T, {"string": p.exposed_finish(k, "stair-string", "contact"), "tread": f["steel"], "rail": f["railing"]}, c.width, c.steps)
         elif c.type == "kamado":
             with k.at((x, T, z)):
                 kamado(k)
@@ -197,11 +226,11 @@ def gable(k, p):
 
 
 def roof_trim(k, p):
-    fascia_and_verge(k, -p.half - .10, p.gable + .08, p.gable, p.near, p.far, p.eave, p.ridge, p.finishes["flashing"])
+    fascia_and_verge(k, -p.half - .10, p.gable + .08, p.gable, p.near, p.far, p.eave, p.ridge, p.exposed_finish(k, "flashing", "roof"))
     for c in p.on("roof", "downpipe"):                               # on the street side, bent round the storey break
         x = c.position[0]; high, low = p.far + .10, p.back + .11
         path = [(x, p.eave + .035, p.far + .22), (x, p.eave - .24, high), (x, p.terrace + .08, high), (x, p.terrace - .20, low), (x, .10, low)]
-        downpipe(k, path, .048, p.finishes["rain-pipe"], worn(p.finishes["flashing"], .1),
+        downpipe(k, path, .048, p.finishes["rain-pipe"], p.exposed_finish(k, "flashing", "runoff", .1),
                  ((x, p.eave - .6, high, p.far), (x, p.terrace + .4, high, p.far), (x, p.terrace - .8, low, p.back), (x, 1.7, low, p.back)))
 
 
@@ -221,7 +250,7 @@ def upper_floor(k, p):
     with k.at((-HALF, 0, p.middle), yaw=-90):
         k.poly(gable_outline(p.run, T, p.eave, p.ridge), *white)
     r = p.roof
-    solar_roof(k, -HALF - .12, GABLE + .1, p.middle, p.run, p.eave, p.ridge, r.columns, r.rows, r.moduleLength, f["roof"], f["flashing"], r.snowLine, r.icicles)
+    solar_roof(k, -HALF - .12, GABLE + .1, p.middle, p.run, p.eave, p.ridge, r.columns, r.rows, r.moduleLength, p.exposed_finish(k, "roof", "roof"), p.exposed_finish(k, "flashing", "roof"), r.snowLine, r.icicles)
     roof_trim(k, p)
 
 
@@ -301,6 +330,7 @@ COMPONENTS = (
 
 
 @generator("terrace-office", parameters=dict(
+    ageing=Choice("reference", "new", "maintained", "aged", default="reference"),
     masonry=Group(length=Number(8, 60), depth=Number(6, 40), foundation=Number(-8, -1), plinthTop=Number(.2, 3), top=Number(2.4, 12)),
     upperFloor=Group(near=Number(-20, 20), far=Number(-20, 24), overhang=Number(.2, 6), underside=Number(1, 12), eave=Number(4, 20), ridge=Number(5, 30)),
     roof=Group(columns=Whole(1, 60, 17), rows=Whole(1, 12, 3), moduleLength=Number(.5, 3, 1.68), snowLine=Number(.3, 1, .87, "share of the slope"), icicles=Number(0, 2, .55)),
