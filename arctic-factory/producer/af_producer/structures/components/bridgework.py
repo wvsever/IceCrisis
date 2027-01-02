@@ -5,7 +5,7 @@ the water; X runs along the bridge. Railings and roads follow a line of points, 
 """
 import numpy as np
 from ..harbour import GALV, _lod, _street_lamp
-from ..roads import CONCRETE, RAIL, _across, _carriageway, _columns, _offset, _railing, _resample, _sweep
+from ..roads import CONCRETE, _across, _carriageway, _columns, _offset, _railing, _resample, _sweep
 
 BED = -9                                                                # metres under the sea at which piers end
 
@@ -93,29 +93,29 @@ def _between(line, a, b, step):
     return np.stack([np.interp(at, s, line[:, i]) for i in range(3)], 1)
 
 
-def tied_arch(k, line, half, a, b, rise, paint):
+def tied_arch(k, line, half, a, b, rise, steel):
     """Two steel arches over one span with hangers, tied by a girder along each edge of the road."""
     length = np.linalg.norm(_between(line, a, b, 1)[1] - _between(line, a, b, 1)[0]); n = max(4, int(round(length / 4.5))); fine = n * _lod(k, 3, 2, 1); r = .20 + length * .0035
-    steel = "painted-steel"; road = _between(line, a, b, fine); t = np.linspace(0, 1, fine + 1); up = rise * 4 * t * (1 - t); crown = []
+    road = _between(line, a, b, fine); t = np.linspace(0, 1, fine + 1); up = rise * 4 * t * (1 - t); crown = []
     for s in (-1, 1):
         edge = _offset(road, s * (half + r + .05)); rib = edge + np.stack([0 * t, up + .1, 0 * t], 1); crown.append(rib)
-        k.pipe(rib, r, steel, paint, .35, _lod(k, 14, 8, 4)); _sweep(k, edge, [(-.24, .28), (.24, .28), (.24, -.62), (-.24, -.62)], steel, paint, .4)
+        k.pipe(rib, r, *steel, _lod(k, 14, 8, 4)); _sweep(k, edge, [(-.24, .28), (.24, .28), (.24, -.62), (-.24, -.62)], *steel)
         for q in rib[[0, -1]]:
-            k.box(q - (0, .2, 0), (1.5, 1.0, 2 * r + .25), steel, paint, .45)
+            k.box(q - (0, .2, 0), (1.5, 1.0, 2 * r + .25), *steel)
         for i in range(1, n) if k.detail < 2 else ():
             j = i * fine // n; k.pipe([edge[j] + (0, .2, 0), rib[j] - (0, r * .6, 0)], _lod(k, .045, .06), "metal", (.58, .60, .61), .35, _lod(k, 7, 3))
             if k.detail == 0:
-                k.cylinder(edge[j] + (0, .25, 0), edge[j] + (0, .62, 0), .075, steel, paint, .4, 8)
+                k.cylinder(edge[j] + (0, .25, 0), edge[j] + (0, .62, 0), .075, *steel, 8)
     for i in range(1, n):                                               # ties between the arches, high enough for lorries
         j = i * fine // n
         if up[j] > 5.6 and (k.detail < 2 or i % 2):
-            k.pipe([crown[0][j], crown[1][j]], r * .5, steel, paint, .4, _lod(k, 10, 5, 3))
+            k.pipe([crown[0][j], crown[1][j]], r * .5, *steel, _lod(k, 10, 5, 3))
 
 
-def truss(k, line, half, a, b, rise, paint):
+def truss(k, line, half, a, b, rise, steel):
     """Warren truss of steel bars along both edges of one span; closed by portals where it is high enough to drive under."""
-    length = np.linalg.norm(_between(line, a, b, 1)[1] - _between(line, a, b, 1)[0]); n = max(4, 2 * int(round(length / (2 * max(rise, 2.0))))); low = _between(line, a, b, n); steel = "painted-steel"
-    bar = lambda p, q, w, h: k.beam(p, q, w, h, steel, paint, .45); tops = []
+    length = np.linalg.norm(_between(line, a, b, 1)[1] - _between(line, a, b, 1)[0]); n = max(4, 2 * int(round(length / (2 * max(rise, 2.0))))); low = _between(line, a, b, n)
+    bar = lambda p, q, w, h: k.beam(p, q, w, h, *steel); tops = []
     for s in (-1, 1):
         bottom = _offset(low, s * (half + .22)); mid = (bottom[1:] + bottom[:-1]) / 2 + (0, rise, 0); tops.append(mid)
         for p, q in zip(bottom, bottom[1:]):
@@ -125,10 +125,10 @@ def truss(k, line, half, a, b, rise, paint):
         for p, q, m in zip(bottom, bottom[1:], mid):
             bar(p, m, .20, .22); bar(m, q, .20, .22)
         for p, lift in [(p, .05) for p in bottom] + [(m, -.05) for m in mid] if k.detail == 0 else ():     # gusset plates with their bolts
-            k.box(p + (0, lift, s * .15), (.85, .6, .03), steel, tuple(c * .92 for c in paint), .5)
+            k.box(p + (0, lift, s * .15), (.85, .6, .03), steel.surface, tuple(c * .92 for c in steel.tint), steel.wear)
             for u in (-.28, 0, .28):
                 for v in (-.18, .18):
-                    k.cylinder(p + (u, lift + v, s * .165), p + (u, lift + v, s * .195), .028, steel, paint, .6, 6)
+                    k.cylinder(p + (u, lift + v, s * .165), p + (u, lift + v, s * .195), .028, *steel, 6)
     for i, (p, q) in enumerate(zip(*tops)) if rise > 5.6 else ():
         bar(p, q, .20, .26)
         if i and k.detail < 2:

@@ -5,8 +5,8 @@ import importlib
 HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK = "AF-HOUSE-001", "AF-PLATFORM-001", "AF-SHIP-001", "AF-PROP-001", "AF-LANDMARK-001"
 YARD, SKERRIES = GROUNDS = "AF-TERRAIN-002", "AF-TERRAIN-003"     # what other things stand on
 MODULES = {HOUSES: "houses", PLATFORMS: "platforms", SHIPS: "ships", PROPS: "props", LANDMARK: "landmark"}
-ROCKS, ICEFORMS, PLANTS, CAMP, COURSE, RUINS, STATION, RIMS, ROADS = ITEMS = ("AF-ROCK-001", "AF-ICEFORM-001", "AF-PLANT-001", "AF-PROP-002", "AF-COURSE-001", "AF-RUIN-001", "AF-STATION-001", "AF-SEAICE-002", "AF-ROAD-001")
-MODULES |= {asset: "items" for asset in ITEMS}        # made from families as items.json says
+ROCKS, ICEFORMS, PLANTS, CAMP, COURSE, RUINS, STATION, RIMS, ROADS, HARBOUR = ITEMS = ("AF-ROCK-001", "AF-ICEFORM-001", "AF-PLANT-001", "AF-PROP-002", "AF-COURSE-001", "AF-RUIN-001", "AF-STATION-001", "AF-SEAICE-002", "AF-ROAD-001", "AF-HARBOUR-001")
+MODULES |= {asset: "items" for asset in ITEMS}        # made from families as items.json says; all of HARBOUR from definitions
 ASSETS = (*MODULES, *GROUNDS)
 
 

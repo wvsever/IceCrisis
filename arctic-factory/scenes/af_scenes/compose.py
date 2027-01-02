@@ -27,7 +27,8 @@ ITEMS = {"AF-ROCK-001": "Boulders, ledges, arches, sea stacks and cairns", "AF-I
          "AF-COURSE-001": "Barriers, gates, ramps, buoys and other marks of a course", "AF-RUIN-001": "Old stone and timber to climb, cross, open and solve",
          "AF-STATION-001": "Research station: modules, power, antennas and pipes",
          "AF-SEAICE-002": "Broken edges and pressure ridges that follow the outline of a floe",
-         "AF-ROAD-001": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads"}
+         "AF-ROAD-001": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads",
+         "AF-HARBOUR-001": "Quays and bridges made from structure definitions"}
 RIDGES, ROADS = "AF-SEAICE-002", "AF-ROAD-001"
 STRUCTURES = (HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK, *ITEMS)
 YARD, SKERRIES = GROUNDS = "AF-TERRAIN-002", "AF-TERRAIN-003"

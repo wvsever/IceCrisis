@@ -267,6 +267,13 @@
       "target": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads",
       "dependency": "Original design, structure surfaces, measured line of one bridge",
       "status": "producer"
+    },
+    {
+      "id": "AF-HARBOUR-001",
+      "category": "AF-10",
+      "target": "Quays and bridges of many sizes, made from structure definitions",
+      "dependency": "Original design, structure surfaces",
+      "status": "producer"
     }
   ]
 }
