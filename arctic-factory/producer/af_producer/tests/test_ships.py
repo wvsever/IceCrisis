@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 from af_producer.structures import definitions
 from af_producer.structures.generators import nature
-from af_producer.structures.kit import Kit
+from af_producer.structures.kit import Kit, _islands
 
 
 def design(name):
@@ -58,6 +58,12 @@ class NatureTest(unittest.TestCase):
 
     def test_two_sets_of_one_definition_differ(self):
         a, b = (drawn(design(f"moraine-00{i}"), 1) for i in (1, 2)); self.assertNotEqual(box(a)[1].round(3).tolist(), box(b)[1].round(3).tolist())
+
+    def test_no_piece_of_ice_hangs_in_the_air(self):
+        for i in (1, 2, 3):
+            for c in drawn(design(f"seracs-00{i}"), 0).chunks:
+                points, which = np.unique(c[0].round(3), axis=0, return_inverse=True); pieces = _islands(which.ravel()[c[6]], len(points))
+                self.assertLess(max(points[pieces == p, 1].min() for p in np.unique(pieces)), .3, f"seracs-00{i}")
 
 
 if __name__ == "__main__":

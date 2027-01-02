@@ -14,6 +14,7 @@ from ..shapes import dice
 ROCK = ("boulder", "rock_group", "scree", "rock_arch", "rock_ledge", "sea_stack", "cairn")
 ICE = ("ice_block", "ice_spires", "ice_arch", "ice_wall", "ice_step", "pressure_ridge")
 PLANT = ("conifer", "bare_tree", "shrub", "grass", "log", "stump", "driftwood", "snow_drift")
+SMALL = .65                                                    # what is strewn smaller than this share of itself never needs its closest level of detail
 SCATTER = component_type("scatter", stock=List(Text(), 1, 8), count=Whole(1, 150), area=Point(size=2, reach=40.0), size=Point((.7, 1.3), 2), small=Number(.3, 6, 1, "above 1 most are small"),
                          gap=Number(0, 20, 0, "metres between two of size 1"), hollow=Number(0, .95, 0, "share of the area that stays free in the middle"), turn=Number(0, 180, 180, "degrees to either side"),
                          lean=Number(0, 90, 0, "degrees"), sink=Number(-2, 3, 0, "metres at size 1"))
@@ -72,10 +73,15 @@ def draw(k, p, components, materials):
                         one(c)
                 continue
             made = spots(k, c); far = max(12, -(-len(made) * 3 // 5))  # from afar the largest stand for all
+            detail = k.detail
             with at(k, c):
-                for x, z, size, yaw, which, pitch, roll in made[:far] if k.detail == 2 else made:
-                    with k.at((x, -c.sink * size, z), yaw, pitch, roll, size):
-                        one(kinds[c.stock[which]])
+                for x, z, size, yaw, which, pitch, roll in made[:far] if detail == 2 else made:
+                    k.detail = max(detail, size < SMALL)
+                    try:
+                        with k.at((x, -c.sink * size, z), yaw, pitch, roll, size):
+                            one(kinds[c.stock[which]])
+                    finally:
+                        k.detail = detail
 
 
 LAND = ("exploration", "adventure", "platformer", "survival", "racing")
