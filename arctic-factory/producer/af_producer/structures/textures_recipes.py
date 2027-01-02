@@ -448,6 +448,25 @@ def foliage(g):
     return albedo, .0045 * rib + .004 * clump, .74 + .08 * clump, 1.4, None
 
 
+def _asphalt_crack_masks(g):
+    """Hairline cracks and intermittent sealed portions of the same network.
+
+    The seal is a narrow dry binder film, not a second network of cracks.
+    Widths and coverage are artistic estimates. Grid.line attenuates
+    sub-texel widths at fixture and distant texture resolutions.
+    """
+    wu, wv = g.u + .022 * g.fbm(6, 6, 980, 6, .6), g.v + .022 * g.fbm(6, 6, 981, 6, .6)
+    _, gap, _, _, _ = cellular(wu, wv - wu, 7, 7, g.seed, 984, 1.0)
+    distance = gap / 7 * g.tile / 2
+    cracks = smoothstep(.12, .40, g.fbm(5, 5, 985, 4))
+    hair = g.line(distance, .0025) * cracks
+    # Gate entire portions, not random individual texels. Keep repairs rare
+    # and narrow so the four-metre repeat does not become a conspicuous grid.
+    maintained = smoothstep(.08, .38, g.fbm(3, 4, 989, 3, .55))
+    seal = g.line(distance, .006) * cracks * maintained
+    return hair, seal
+
+
 def asphalt(g):
     """Stones in tar. Tyres have worn the tar off the tops, so stones show pale; frost has cracked it."""
     broad, mottle, fine = g.fbm(5, 5, 960, 4, .6), g.fbm(31, 31, 961, 4, .7), g.grain()
@@ -465,21 +484,23 @@ def asphalt(g):
         faceted = np.maximum(np.maximum(a, b), .76 * (a + b))
         top = (1 - smoothstep(.65, 1.15, faceted / big)) * (per_cell(cell, n, n, g.seed, salt + 2) < .85)
         tone = np.where(top > stone, per_cell(cell, n, n, g.seed, salt + 3), tone); stone = np.maximum(stone, top)
-    # Hairline cracks only: a wide or sealed one would be the same in every tile.
-    wu, wv = g.u + .022 * g.fbm(6, 6, 980, 6, .6), g.v + .022 * g.fbm(6, 6, 981, 6, .6)
-    _, gap, _, _, _ = cellular(wu, wv - wu, 7, 7, g.seed, 984, 1.0)
-    hair = g.line(gap / 7 * g.tile / 2, .0025) * smoothstep(.12, .40, g.fbm(5, 5, 985, 4))
+    hair, seal = _asphalt_crack_masks(g); open_crack = hair * (1 - seal)
     pit = smoothstep(.40, .58, g.fbm(60, 60, 986, 3, .7))                       # where a stone has come out
     bare = stone * (.25 + .75 * worn) * (1 - pit)
     albedo = _fill(g, .070, .070, .072) * (1 + .30 * worn + .22 * fine + .20 * mottle)[..., None]
     pebble = _fill(g, .235, .230, .220) * (.45 + 1.15 * tone ** 2)[..., None]
     albedo = albedo + (pebble - albedo) * (.85 * bare)[..., None]
     albedo = _blend(albedo, _rgb(.24, .225, .20), .22 * smoothstep(.1, .6, g.fbm(8, 8, 987, 5, .7)))      # grit and salt
-    albedo *= ((1 - .55 * pit) * (1 - .65 * hair))[..., None]
+    albedo *= ((1 - .55 * pit) * (1 - .65 * open_crack))[..., None]
+    # Dry repaired binder covers rather than deepens the open fissure.
+    # Low contrast prevents a repeated black "tar snake" lattice.
+    albedo = _blend(albedo, _rgb(.045, .045, .047), .65 * seal)
     # Polished exposed faces have less micro-relief and slightly lower roughness
     # than the recessed binder; keep dry asphalt matte, never simulate wetness here.
-    height = (.0019 * stone * (1 - .30 * worn) + .0004 * fine) - .0028 * pit - .004 * hair + .0015 * broad
-    return albedo, height, np.clip(.88 - .16 * worn * stone + .04 * fine, .55, .96), 1.0, None
+    height = (.0019 * stone * (1 - .30 * worn) + .0004 * fine) - .0028 * pit - .004 * open_crack + .0015 * broad
+    height = mix(height, .0015 * broad + .00025 * fine, seal)
+    rough = mix(.88 - .16 * worn * stone + .04 * fine, .76 + .02 * fine, seal)
+    return albedo, height, np.clip(rough, .55, .96), 1.0, None
 
 
 def facade_coating(g):
