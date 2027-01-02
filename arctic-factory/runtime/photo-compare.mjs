@@ -68,6 +68,9 @@ export async function comparePhoto(specPath,outPath) {
   }
   const report={schemaVersion:1,kind:'photographic-diagnostics-not-acceptance',case:spec.case,
     capture:{commit:manifest.commit,sceneRevision:manifest.sceneRevision,backend:manifest.backend,imageSha256:entry.imageSha256,receiptSha256:entry.receiptSha256,width:w,height:h,camera:record.receipt.camera,lighting:record.receipt.lighting},
+    comparisonIdentity:{version:1,maskSha256:sha(result.mask),sceneId:record.receipt.package.scene.sceneId??null,
+      backend:record.receipt.backend,browser:record.browser??null,environment:record.environment??null,captureMode:record.captureMode??null,
+      waterOpticalProfile:record.receipt.waterOpticalProfile??null},
     reference:{source:ref.source,rights:ref.rights,date:ref.date,sha256:ref.sha256,width:reference.width,height:reference.height},
     conditions:spec.conditions,landmarks:pairs,alignment:fit,maxResidualPixels:tolerance,exclusions,coverage:result.coverage,mae:result.mae,
     metric:'sRGB byte MAE; non-overlapping 64px luminance SSIM-style windows; gradient magnitude difference; no causal classification',
