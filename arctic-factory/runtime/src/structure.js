@@ -12,7 +12,7 @@ export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structu
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
 export const SURFACES = [['painted-boards', true], ['timber', true], ['painted-steel', true], ['corrugated', true], ['concrete', true],
   ['roofing', true], ['masonry', true], ['metal', true], ['moulded', true], ['glass', false], ['snow', false], ['ice', false],
-  ['brick', true], ['solar', true], ['foliage', true], ['asphalt', true]];
+  ['brick', true], ['solar', true], ['foliage', true], ['asphalt', true], ['facade-coating', true]];
 /** Surfaces without a set lie in the middle of the table; the layers of the textures go on behind them. */
 const PLAIN = SURFACES.filter(([, textured]) => !textured).length, BEHIND = SURFACES.findLastIndex(([, textured]) => !textured);
 const INDEX = Object.fromEntries(SURFACES.map(([name], i) => [name, i]));
@@ -28,12 +28,16 @@ const MAPS = ['baseColor', 'normal', 'orm', 'paint'];
 const LOOK = {
   'painted-boards': { pieces: [0, 28], jitter: 0.15, paint: 0.58, show: 0.42 }, timber: { pieces: [0, 26], jitter: 0.22 },
   'painted-steel': { pieces: [2, 3], jitter: 0.09, paint: 0.42, show: 0.06 }, corrugated: { pieces: [4, 2], jitter: 0.10, paint: 0.46, show: 0.15 },
-  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {}, asphalt: {},
+  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {}, asphalt: {}, 'facade-coating': {},
 };
 
 /** Validates the surface table: every textured surface once, at its index, all of one resolution. */
 export function normalizeSurfaces(json) {
-  const list = json.materials, wanted = SURFACES.filter(([, textured]) => textured);
+  const list = json.materials, full = SURFACES.filter(([, textured]) => textured);
+  // Older immutable DEV packages predate the appended facade coating. Only the exact old prefix is allowed.
+  if (json.surfaceLayout !== undefined && json.surfaceLayout !== 'facade-coating-v1') throw new Error('Unknown surface layout');
+  const legacy = json.surfaceLayout === undefined && list?.length === full.length - 1;
+  const wanted = legacy ? full.slice(0, -1) : full;
   if (!Array.isArray(list) || list.length !== wanted.length) throw new Error(`Surface table needs ${wanted.length} surfaces`);
   const sorted = [...list].sort((a, b) => a.surfaceIndex - b.surfaceIndex);
   sorted.forEach((s, i) => {
@@ -212,7 +216,8 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
         const sunny = smoothstep(-0.3, 0.9, N.dot(SOUTH)).toVar(), open = smoothstep(0.45, 0.9, mask.g).toVar();
         const splash = smoothstep(0.75, 0, height.add(grimeAt.g.sub(0.5).mul(0.6))).mul(smoothstep(-1.2, -0.1, height).mul(0.6).add(0.4)).mul(land).mul(wall).toVar();
         // Each board, plate or sheet has faded in its own way.
-        const vary = chance.sub(0.5).mul(piece.z).mul(smoothstep(1, 0.75, spread)).add(patchy.sub(0.5).mul(0.20)).add(large.sub(0.5).mul(0.16)).toVar();
+        const coating = is('facade-coating').toVar();
+        const vary = chance.sub(0.5).mul(piece.z).mul(smoothstep(1, 0.75, spread)).add(patchy.sub(0.5).mul(0.20)).add(large.sub(0.5).mul(0.16)).mul(mix(float(1), float(0.22), coating)).toVar();
         const shade = c.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).div(stats.x).toVar();
         // Roofs that a person could climb: grit and dust grey their covering. A spire sheds both and stays as dark as its slate.
         const pitched = smoothstep(0.57, 0.67, N.y).toVar(), felt = roofing.mul(pitched).toVar(), ribbed = sheet.mul(pitched).toVar();
@@ -254,7 +259,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
           // Dirt keeps to sheltered corners and joints, and runs down walls from their edges.
           const sheltered = mask.g.oneMinus().mul(0.75).add(r.w.oneMinus().mul(0.35)).mul(grimeAt.g.mul(0.9).add(0.45)).toVar();
           const finger = smoothstep(0.38, 0.66, grimeAt.b.mul(0.7).add(fine.r.mul(0.3))).toVar();
-          const dirt = sheltered.add(streak.mul(0.18)).add(runs.mul(finger).mul(mix(float(0.22), float(1), stone))).add(splash.mul(0.42)).saturate().toVar();
+          const dirt = sheltered.add(streak.mul(0.18)).add(runs.mul(finger).mul(mix(float(0.22), float(1), stone))).add(splash.mul(0.42)).saturate().mul(mix(float(1), float(0.35), coating)).toVar();
           const now = built.mul(mix(vec3(1), vec3(0.42, 0.385, 0.34), dirt)).toVar(), rust = float(0).toVar(), bloom = float(0).toVar(), slime = float(0).toVar(), damp = float(0).toVar();
           If(steel.add(sheet).add(stone).mul(wall).greaterThan(0), () => {
             // Rust weeps from edges and fittings of steel, and from the iron in concrete: an orange film that thins out downwards.
@@ -265,7 +270,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
           If(land.greaterThan(0.5), () => {
             // On land the foot of a wall is damp from drifts and thaw. Algae like the side that the sun does not dry.
             damp.assign(smoothstep(0.38, 0.05, height.add(patchy.sub(0.5).mul(0.3)).add(fine.r.sub(0.5).mul(0.12))).mul(wall));
-            const green = splash.max(sheltered.mul(0.5)).mul(sunny.oneMinus()).mul(steel.add(is('metal')).oneMinus().saturate()).mul(smoothstep(0.35, 0.6, fine.g.mul(0.5).add(patchy.mul(0.5)))).mul(0.45);
+            const green = splash.max(sheltered.mul(0.5)).mul(sunny.oneMinus()).mul(steel.add(is('metal')).oneMinus().saturate()).mul(smoothstep(0.35, 0.6, fine.g.mul(0.5).add(patchy.mul(0.5)))).mul(0.45).mul(mix(float(1), float(0.20), coating));
             now.assign(mix(now.mul(damp.mul(-0.28).add(1)), vec3(0.085, 0.10, 0.055), green));
             bloom.assign(stone.mul(smoothstep(0.62, 0.8, fine.a.mul(0.5).add(grimeAt.r.mul(0.5)))).mul(0.14));
             now.assign(mix(now, vec3(0.66, 0.67, 0.66), bloom));
