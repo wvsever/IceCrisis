@@ -342,6 +342,43 @@ def nav_light(k, p, kind, yaw=0, size=1.0):
         k.lathe([(.072, .07), (.082, .12), (.082, .2), (.072, .25)], "glass", tint, .6 if kind in ("port", "starboard") else .7, n)
 
 
+def bridge_backing(k, key):
+    """Normalized, nonoverlapping optical backing rectangles for a bridge pane.
+
+    Adjacent panes on one wall share the main interior sightline and horizon,
+    while individual far-window posts, blinds and console details vary.
+    These are encoded backing colours, not physical transparent interiors.
+    No daylight region emits light; occasional small console screens do.
+    """
+    wall = key[0] if isinstance(key, tuple) and len(key) == 2 else key
+    base = k.rand((wall, "bridge-console"), .18, .24)
+    top = k.rand((wall, "bridge-head"), .81, .87)
+    horizon = k.rand((wall, "bridge-horizon"), .42, .53)
+    m = k.rand((key, "bridge-post"), .25, .75)
+    half = k.rand((key, "bridge-post-width"), .025, .04)
+    far = k.rand((key, "bridge-far"), .90, 1.08)
+    console = (.065, .075, .085)
+    screen = k.rand((key, "bridge-screen")) < .35
+    if screen:
+        # Partition the console rather than layering a coplanar glowing quad.
+        x = k.rand((key, "bridge-screen-x"), .16, .69)
+        y = base * .29
+        w, h = .14, base * .40
+        yield (0, 0, 1, y), console, 0
+        yield (0, y, x, y + h), console, 0
+        yield (x, y, x + w, y + h), (.15, .29, .31), .065
+        yield (x + w, y, 1, y + h), console, 0
+        yield (0, y + h, 1, base), console, 0
+    else:
+        yield (0, 0, 1, base), console, 0
+    for a, b in ((0, m - half), (m + half, 1)):
+        yield (a, base, b, horizon), np.multiply((.24, .30, .34), far), 0
+        yield (a, horizon, b, top), np.multiply((.35, .41, .46), far), 0
+    yield (m - half, base, m + half, top), (.095, .105, .11), 0
+    shade = (.29, .30, .27) if k.rand((key, "bridge-blind")) < .15 else (.11, .12, .13)
+    yield (0, top, 1, 1), shade, 0
+
+
 def pane_view(k, q, key, mode="cabin"):
     """Splits a window into what shows behind the glass: dark room, blind, curtain, the lit console or the far windows of a bridge.
 
@@ -350,18 +387,8 @@ def pane_view(k, q, key, mode="cabin"):
     at = lambda u0, v0, u1, v1: np.array([(q[0] * (1 - u) + q[1] * u) * (1 - v) + (q[3] * (1 - u) + q[2] * u) * v for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))])
     r = k.rand((key, "what"))
     if mode == "bridge":
-        a = k.rand((key, "a"), .13, .30); b = k.rand((key, "b"), .62, .74); m = k.rand((key, "m"), .2, .8); far = k.rand((key, "far"), .75, 1.1)
-        yield at(0, 0, 1, a), (.045, .05, .055), 0                      # console
-        yield at(0, a, m - .05, b), np.multiply((.20, .25, .285), far), 0         # windows on the other side of the bridge, with a post between
-        yield at(m - .05, a, m + .05, b), (.06, .07, .08), 0
-        yield at(m + .05, a, 1, b), np.multiply((.185, .235, .27), far), 0
-        if r < .22:                                                     # sun blind pulled half down
-            yield at(0, b, 1, 1), (.40, .41, .36), 0
-        else:
-            yield at(0, b, 1, 1), (.075, .085, .09), 0
-        if r > .55:
-            c = k.rand((key, "c"), .15, .8)
-            yield at(c, a - .07, c + .09, a - .02) + _lift(q), ((.10, .55, .60), (.75, .45, .12))[int(k.rand((key, "h")) * 2)], .16
+        for bounds, tint, light in bridge_backing(k, key):
+            yield at(*bounds), tint, light
     elif r < .22:
         b = k.rand((key, "b"), .35, .75); yield at(0, 0, 1, b), PANE, 0; yield at(0, b, 1, 1), (.52, .51, .45), 0
     elif r < .48:

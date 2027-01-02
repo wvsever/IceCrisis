@@ -21,9 +21,16 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with land of the Arc
 | Start again at once | Backspace | Back |
 | Pause | Esc | |
 
-## Smartphone playtesting (planned)
+## On a phone
 
-See the [smartphone and private Cloudflare DEV plan](docs/mobile-development.md) for motion steering, touch controls, mobile WebGPU, a protected HTTPS deployment and real-device validation. The first target is a single-player Safari playtest on the owner's iPhone; the website and mobile controls are not yet verified. Desktop controls remain supported. No public release is planned.
+Held on its side, with Gas, Brake, Hand (handbrake), Reset (back on the road), View and Pause on the screen. There are two ways to steer, chosen in the menu:
+
+- **Thumb**: slide sideways on the pad at the left, from wherever the thumb comes down. This always works and is the first choice.
+- **Motion**: turn the phone like a wheel. An iPhone asks for permission, and only a page with https may ask. The first 3° do nothing and 45° is full lock; the slider changes that from 20° to 70°. Straight ahead is how the phone is held when the run starts or goes on, so a pause sets it again. What the sensor says stays on the phone.
+
+The run stands still while the phone is upright, and for 1.5 s after a pause. It pauses when the page is hidden or the sensor falls silent, and then no pedal stays down. Steering by phone is in `src/tilt.ts` (pure), `src/motion.ts` and `src/touch.ts`.
+
+This was tried in an emulated phone in Chromium only. On a real iPhone or Android phone nothing has been tried yet: not the permission, how the steering feels, nor the speed. The [plan](docs/mobile-development.md) has what is next. [The private test site](docs/deployment.md) says how `main` gets to a phone and what the owner sets up once.
 
 ## The stages
 
@@ -153,4 +160,4 @@ The rules are pure and run at 60 steps a second; the picture goes between two st
 - The trees are spruce, pine and bare birch, in ten shapes, each with its own height, width, lean, tone and load of snow. Within about 40 m all branches are drawn, to about 115 m a lighter shape, and beyond that a picture of the same tree. They sway a little, and more in a gust. Their places and trunks are those of the rules, so a thin birch stops a car as hard as a spruce. That birch makes the tree line in Norway is known; how many of each kind stand on a stage was chosen, not counted, also on Trollstigen Rv63 (almost all birch, a few spruces and pines low in the valley). From far off a tree shows one of three sides, or the mirror image of one, by where it is seen from. Farther than about 42 m from the car the shadow of a tree is its picture laid on the snow, at most 34 m long; it lies on the ground of the rules and is flat, and at dusk there is none. Atlantic Road has the only wind with gusts and no trees, so in the game the trees move only in a light breeze; they were tried in a full gust by hand.
 - The land of the Arctic Factory has no bodies. Nobody gets there: the nearest, the icebreaker, lies 80 m from the road, and a car is put back at 30.
 - The car rolls over to the side, but not over its nose. Damage is shown in words, not on the car.
-- No touch controls.
+- The controls for a phone have not been tried on a real one.

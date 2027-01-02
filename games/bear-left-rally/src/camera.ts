@@ -26,8 +26,9 @@ export class RallyCamera {
       const s = Math.sin(at.yaw), c = Math.cos(at.yaw), up = Math.sin(at.pitch); camera.position.set(at.x + s * 0.35 + sx * 0.3, at.y + 0.74 + up * 0.35 + sy * 0.3, at.z + c * 0.35);
       aim.set(camera.position.x + s * 10, camera.position.y + up * 10 - 0.9, camera.position.z + c * 10); camera.lookAt(aim); camera.rotateZ(turn(at.roll) * 0.8); return;
     }
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), whole = 5.3 + fast * 1.1; let back = whole; while (back > 2.2 && !this.free(at.x - s * back, at.z - c * back)) back -= 0.3; const x = at.x - s * back, z = at.z - c * back; camera.position.set(x + sx, Math.max(this.high + 1.42, this.height(x, z) + 0.7) + sy, z);
-    aim.set(at.x + s * 5, this.high + 0.45, at.z + c * 5); camera.lookAt(aim);
+    // High enough to see the road over the roof, and the bend after it.
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), whole = 6.1 + fast * 1.1; let back = whole; while (back > 2.2 && !this.free(at.x - s * back, at.z - c * back)) back -= 0.3; const x = at.x - s * back, z = at.z - c * back; camera.position.set(x + sx, Math.max(this.high + 2.15, this.height(x, z) + 0.7) + sy, z);
+    aim.set(at.x + s * 9, this.high + 0.35, at.z + c * 9); camera.lookAt(aim);
   }
   /** From a place beside the road, `up` metres over the snow, for the menu and the film: it looks at the car as it passes. */
   watch(at: Shown, place: { x: number; z: number }, right: number, up = 1.7) {

@@ -10,6 +10,7 @@ fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: .3rem; flex-wra
 .row { display: grid; gap: .5rem; } .row label { display: flex; align-items: center; gap: .6rem; } .row input[type=range] { flex: 1; accent-color: var(--signal); } .check input { accent-color: var(--signal); width: 1.1em; height: 1.1em; }
 #menu #about { margin-top: .5rem; } #speed-words { white-space: pre-wrap; font-family: inherit; font-size: .9em; margin: .6em 0; user-select: text; } .pair { display: flex; gap: .5rem; } .pair button { border: 1.5px solid var(--ink); background: none; } .pair button:disabled { opacity: .5; cursor: default; }
 summary { cursor: pointer; font-weight: 600; } dl { display: grid; grid-template-columns: auto 1fr; gap: .4em 1em; margin: .6em 0; } dd { margin: 0; } kbd { font: 600 .85em/1 inherit; padding: .2em .4em; border: 1.5px solid currentColor; border-radius: 3px; }
+#build { font-size: .85em; opacity: .75; }
 #development { font-size: .9em; padding: .5em .7em; background: #fff; border-left: .3em solid #ffb020; } #note { font-weight: 600; color: #9c2a0c; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; } td, th { padding: .3em 0; text-align: right; border-bottom: 1px solid #b9ccd5; } td:first-child, th:first-child { text-align: left; } th { font-weight: 600; }
 #hud { position: fixed; inset: 0; pointer-events: none; color: #fff; }
@@ -22,7 +23,26 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
 #won { font-weight: 600; } #again-film { margin-top: .8rem; border: 1.5px solid var(--ink); background: none; }
 #medals { list-style: none; margin: 0; padding: 0; display: flex; gap: .4rem; font-variant-numeric: tabular-nums; } #medals li { flex: 1; padding: .35em .5em; border-top: .3em solid; background: #fff; font-size: .9rem; } #medals b { display: block; } #medals .gold { border-color: #d3a017; } #medals .silver { border-color: #8d9aa3; } #medals .bronze { border-color: #a8632f; } #medals .won b::after { content: ' ✓'; }
 #harm { grid-column: 1 / -1; color: #ffb49c; font-weight: 600; font-size: .95rem; padding-top: .35rem; } #harm:empty { display: none; }
-#way { position: absolute; left: 1.4rem; top: 18%; bottom: 18%; width: .45rem; background: var(--glass); border-radius: 3px; } #way b { position: absolute; left: -.3rem; width: 1.05rem; height: .35rem; background: #ffc46b; border-radius: 2px; } #way u { position: absolute; left: 0; width: 100%; height: 2px; background: #fff; }
+#way { position: absolute; left: 1.4rem; top: 18%; bottom: 18%; width: .45rem; background: var(--glass); border-radius: 3px; } #way b { position: absolute; bottom: var(--at, 0); left: -.3rem; width: 1.05rem; height: .35rem; background: #ffc46b; border-radius: 2px; } #way u { position: absolute; bottom: var(--at); left: 0; width: 100%; height: 2px; background: #fff; }
 #big { position: absolute; top: 30%; left: 0; right: 0; margin: 0; text-align: center; font-size: 7rem; text-shadow: 0 0 3px #071820, 0 3px 18px #071820cc; } #big.less { font-size: 2.6rem; }
 @media (max-height: 640px) { #menu h1 { font-size: 4rem; } }
 @media (max-height: 430px) { #menu .lead { display: none; } }
+
+/* A phone, or any screen that is driven with fingers. Sizes of what a thumb has to find are in pixels, not in the scale of the words. */
+#pads, .touch .by-keys, html:not(.touch) .by-touch { display: none; }
+#steer { display: grid; gap: .5rem; } #motion { border: 1.5px solid var(--ink); background: #fff; min-height: 44px; } #lock-row { display: flex; align-items: center; gap: .6rem; } #lock { flex: 1; min-width: 0; accent-color: var(--signal); }
+#turn { position: fixed; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 2rem; text-align: center; background: #071820f5; color: #fff; } #turn h2 { margin: 0; font-size: 3rem; } #turn p { margin: 0; max-width: 32ch; } #turn button { min-height: 44px; color: var(--ink); background: var(--snow); }
+.touch, .touch body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; } .touch #hud, .touch #film { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.touch #menu { padding-left: max(1.5rem, env(safe-area-inset-left)); padding-bottom: max(1rem, env(safe-area-inset-bottom)); } /* On a low screen what starts a run, and how one steers, comes before the long list of stages. */
+.touch #menu { padding-top: .9rem; } .touch #menu h1 { font-size: 2.6rem; } .touch #menu :is(h1, .lead, #development, #result, #start, #start + button, #steer) { order: -1; } .touch #start { position: sticky; top: 0; z-index: 1; min-height: 48px; } .touch #start + button { min-height: 44px; } .touch .choice span { min-height: 40px; display: grid; align-items: center; } .touch .row label, .touch summary { min-height: 40px; } .touch summary { padding: .6em 0; }
+.touch #hud { inset: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.touch #pads { display: block; } #pads button, #pad { position: absolute; pointer-events: auto; touch-action: none; background: #07182080; color: #fff; border: 2px solid #ffffff8c; } #pads .down { background: #ffffff73; }
+#pads #tools { position: absolute; top: 10px; left: 10px; display: flex; gap: 8px; } #pads #tools button { position: static; min-width: 52px; height: 44px; padding: 0 8px; font-size: 14px; }
+#pads > button { border-radius: 14px; padding: 0; font-size: 18px; } #pad-gas { right: 14px; bottom: 14px; width: 92px; height: 124px; } #pad-brake { right: 118px; bottom: 14px; width: 92px; height: 92px; } #pads #pad-hand { right: 118px; bottom: 118px; width: 92px; height: 52px; }
+#pad { left: 14px; bottom: 14px; width: 190px; height: 124px; border-radius: 14px; display: grid; place-items: center; } #pad i { width: 54px; height: 54px; border-radius: 50%; background: #ffffffb3; pointer-events: none; }
+/* Turning the phone keeps both hands on it, so each thumb gets a pedal. */
+.tilt #pad { display: none; } .tilt #pad-brake { right: auto; left: 14px; height: 124px; } .tilt #pads #pad-hand { right: auto; left: 118px; bottom: 14px; }
+.touch #time { top: 10px; right: 14px; } .touch #clock { font-size: 2.2rem; } .touch #calls { top: 10px; } .touch .call { width: 4rem; } .touch .call:first-child { width: 5.5rem; } .touch .call:first-child svg { width: 3rem; height: 3rem; } .touch .call:first-child b { font-size: 2.2rem; }
+.touch #dash { right: 50%; bottom: 20px; transform: translateX(50%); padding: .2rem .6rem .35rem; grid-template-columns: 4.2rem auto 2rem; } .touch #speed { font-size: 2.4rem; } .touch #gear { font-size: 1.9rem; } .touch #revs { height: .3rem; margin-top: .25rem; }
+.touch #way { left: 50%; top: auto; bottom: 8px; width: 11rem; height: .35rem; transform: translateX(-50%); } .touch #way b { bottom: -.25rem; left: var(--at, 0); width: .35rem; height: .85rem; } .touch #way u { bottom: 0; left: var(--at); width: 2px; height: 100%; }
+.touch #big { font-size: 5rem; } .touch #big.less { font-size: 2rem; } .touch #film { min-height: 48px; bottom: max(1.4rem, env(safe-area-inset-bottom)); }

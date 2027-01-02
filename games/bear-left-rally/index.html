@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bear Left Rally</title>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Bear Left Rally</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 29V14a6 6 0 0 1 6-6h6' fill='none' stroke='%23d2380f' stroke-width='6'/%3E%3Cpath d='M19 1l11 7-11 8z' fill='%23d2380f'/%3E%3C/svg%3E">
     <script type="module" src="./src/main.ts"></script>
   </head>
@@ -14,11 +14,16 @@
       <section id="result" hidden aria-live="polite"><h2 id="result-title" tabindex="-1"></h2><p id="won"></p><table id="times"></table><button id="again-film" type="button">Watch your run</button></section>
       <div><fieldset id="stages" class="choice"><legend>Stage</legend></fieldset><p id="about"></p></div>
       <button id="start" class="main" disabled>Loading…</button>
+      <section id="steer" hidden>
+        <button id="motion" type="button">Enable motion steering</button>
+        <p id="steer-words" role="status"></p>
+        <label id="lock-row">Turn for full lock <input id="lock" type="range" min="20" max="70" step="5"><output id="lock-words" for="lock"></output></label>
+      </section>
       <p id="best"></p>
       <ul id="medals" aria-label="Times for a medal"></ul>
       <fieldset id="lights" class="choice"><legend>Time of day</legend></fieldset>
-      <div class="row"><label>Sound <input id="volume" type="range" min="0" max="100"></label><label class="check"><input id="voice" type="checkbox"> Read the notes aloud</label><label class="check"><input id="helps" type="checkbox"> Help with steering and braking (keyboard)</label><label class="check"><input id="ghosts" type="checkbox"> Race the ghost of your best run</label></div>
-      <details><summary>Controls</summary><dl>
+      <div class="row"><label>Sound <input id="volume" type="range" min="0" max="100"></label><label class="check"><input id="voice" type="checkbox"> Read the notes aloud</label><label class="check"><input id="helps" type="checkbox"> Help with steering and braking (not with a gamepad)</label><label class="check"><input id="ghosts" type="checkbox"> Race the ghost of your best run</label></div>
+      <details><summary>Controls</summary><dl class="by-touch"><dt>Gas, Brake</dt><dd>Hold. Brake also reverses</dd><dt>Steer</dt><dd>Turn the phone like a wheel, or slide your left thumb sideways</dd><dt>Hand</dt><dd>Handbrake</dd><dt>Reset</dt><dd>Back on the road, for 5 seconds. A car that is stuck is put back by itself</dd><dt>View</dt><dd>Other camera</dd><dt>Pause</dt><dd>Also starts again, and sets how the phone is held as straight on</dd></dl><dl class="by-keys">
         <dt><kbd>W</kbd> <kbd>S</kbd> or arrows</dt><dd>Gas, brake and reverse</dd><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Steer</dd><dt><kbd>Space</kbd></dt><dd>Handbrake</dd><dt><kbd>R</kbd></dt><dd>Back on the road, for 5 seconds. A car that is stuck is put back by itself</dd><dt><kbd>Backspace</kbd></dt><dd>Start again at once</dd><dt><kbd>C</kbd></dt><dd>Other camera</dd><dt><kbd>Esc</kbd></dt><dd>Pause</dd></dl>
         <p>A gamepad works too: triggers, left stick, A for the handbrake, Y back on the road, X for the camera, Back to start again.</p></details>
       <details><summary>How fast is it here?</summary><pre id="speed-words"></pre><div class="pair"><button id="measure" type="button" disabled>Measure</button><button id="copy" type="button" hidden>Copy</button></div></details>
@@ -30,7 +35,13 @@
       <div id="dash"><b id="speed">0</b><small>km/h</small><b id="gear">1</b><i id="revs"><b></b></i><span id="harm"></span></div>
       <i id="way"><b></b></i>
       <p id="big" role="status"></p>
+      <div id="pads">
+        <div id="tools"><button id="pad-pause" type="button">Pause</button><button id="pad-view" type="button">View</button><button id="pad-back" type="button">Reset</button></div>
+        <div id="pad" aria-label="Steer: slide sideways"><i></i></div>
+        <button id="pad-hand" type="button">Hand</button><button id="pad-brake" type="button">Brake</button><button id="pad-gas" type="button">Gas</button>
+      </div>
     </div>
+    <section id="turn" hidden><h2>Turn the phone on its side</h2><p>If the picture does not turn with it, switch off the rotation lock of the phone.</p><button id="turn-menu" type="button">Back to the menu</button></section>
     <button id="film" type="button" hidden>Stop the film (Esc). C: other camera</button>
   </body>
 </html>

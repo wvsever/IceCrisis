@@ -183,6 +183,30 @@ Run `python -m unittest af_producer.tests.test_definitions.ResidentialCutawayTes
 `producer/`. No original render, photographic comparison or full test execution has
 been verified in the connector-only submission; this is a fictional DEV experiment.
 
+**Technical interiors (AFR-17):** two original fictional inspection parts extend the same
+cutaway generator: `AF-STATION-002/afr_research_cutaway` and
+`AF-INDUSTRY-001/afr_workshop_cutaway`. Four new component types support adjustable
+dimensions, materials and equipment details: `interior-lab-bench`,
+`interior-equipment-rack`, `interior-lockers` and `interior-workbench`.
+Laboratory instruments, rack indicators, locker handles and workshop tool silhouettes
+are visual geometry, not functional equipment. Rack indicators have a configurable
+on/off state; no electronics or physical lighting is simulated. The example workshop
+uses unlit rack indicators and a concrete floor, while the research cutaway uses
+a clean floor and lit indicators. All geometry remains indoor, snow-free and CPU-compatible.
+No existing building or game placement is modified.
+
+From `producer/`, run:
+
+```sh
+python -m unittest af_producer.tests.test_definitions.TechnicalCutawayTest
+python ../scenes/preview_structures.py --out /tmp/afr17-technical-review --part afr_research_cutaway --part afr_workshop_cutaway --views front34,near
+```
+
+Preserve the first real captures as baselines, with exact asset revision, camera, lighting
+and backend recorded; compare later iterations using the same settings. Use the existing
+CPU Cycles package review route above as well. These commands have not been executed
+in this connector-only submission; no photographic improvement is certified.
+
 Residential extension: the same proxy is used for rectangular LOD0 windows of lived-in
 fictional houses when curtains are not fully closed. A 5-by-5 vertex grid adds depth cues
 with at most 32 pane triangles, preserves the existing palette and scales emission by the
