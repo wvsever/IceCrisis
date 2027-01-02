@@ -19,13 +19,13 @@ finishes:
   ship-deck-green: {surface: painted-steel, tint: [0.27, 0.37, 0.33], wear: 0.25}
   ship-deck-grey: {surface: painted-steel, tint: [0.34, 0.37, 0.38], wear: 0.25}
   ship-boot-black: {surface: painted-steel, tint: [0.11, 0.12, 0.13], wear: 0.2}
-  boards-white: {surface: painted-boards, tint: [0.86, 0.87, 0.85], wear: 0.17}
-  boards-cream: {surface: painted-boards, tint: [0.82, 0.79, 0.69], wear: 0.3}
-  boards-blue: {surface: painted-boards, tint: [0.17, 0.33, 0.4], wear: 0.17}
-  boards-red: {surface: painted-boards, tint: [0.52, 0.13, 0.1], wear: 0.17}
-  boards-green: {surface: painted-boards, tint: [0.13, 0.3, 0.23], wear: 0.17}
-  boards-yellow: {surface: painted-boards, tint: [0.78, 0.56, 0.17], wear: 0.17}
-  boards-black: {surface: painted-boards, tint: [0.1, 0.11, 0.12], wear: 0.2}
-  boards-brown: {surface: painted-boards, tint: [0.42, 0.19, 0.11], wear: 0.2}
+  hull-boards-white: {surface: painted-boards, tint: [0.86, 0.87, 0.85], wear: 0.17}
+  hull-boards-cream: {surface: painted-boards, tint: [0.82, 0.79, 0.69], wear: 0.3}
+  hull-boards-blue: {surface: painted-boards, tint: [0.17, 0.33, 0.4], wear: 0.17}
+  hull-boards-red: {surface: painted-boards, tint: [0.52, 0.13, 0.1], wear: 0.17}
+  hull-boards-green: {surface: painted-boards, tint: [0.13, 0.3, 0.23], wear: 0.17}
+  hull-boards-yellow: {surface: painted-boards, tint: [0.78, 0.56, 0.17], wear: 0.17}
+  hull-boards-black: {surface: painted-boards, tint: [0.1, 0.11, 0.12], wear: 0.2}
+  hull-boards-brown: {surface: painted-boards, tint: [0.42, 0.19, 0.11], wear: 0.2}
   mahogany: {surface: timber, tint: [0.47, 0.2, 0.11], wear: 0.62}
   deck-planks: {surface: timber, tint: [0.62, 0.55, 0.46], wear: 0.45}

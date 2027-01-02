@@ -22,7 +22,7 @@ parameters:
     bilge: [1.9, 1.7]
     forefoot: 1.1
     thickness: 0.07
-  bulwark: boards-cream
+  bulwark: hull-boards-cream
   letters: {surface: painted-steel, tint: [0.1, 0.13, 0.15], wear: 0.4}
   bootTop: [0.12, 0.26]
   columns: 64
@@ -31,12 +31,12 @@ parameters:
   rust: [[1.15, 1.75, 0.5, 0.2, 0.5]]
   name: {text: QN 47, size: 0.25, at: 2.45, height: 1.37, stern: [0, 1.24], sternSize: 0.24}
 materials:
-  hull: boards-blue
-  boottop: boards-white
-  trim: boards-cream
+  hull: hull-boards-blue
+  boottop: hull-boards-white
+  trim: hull-boards-cream
   deck: deck-planks
-  house: {finish: boards-white, wear: 0.2}
-  door: boards-brown
+  house: {finish: hull-boards-white, wear: 0.2}
+  door: hull-boards-brown
   gear: {finish: mahogany, wear: 0.4}
 components:
   # hull and deck
@@ -44,10 +44,10 @@ components:
   - {id: deck-plating, type: deck, camber: 0.05, across: 0.5}
   - {id: rubbing-strake, type: strake, radius: 0.055, paint: mahogany}
   - {id: strake-iron, type: strake, offset: 0.005, radius: 0.02, paint: {surface: metal, tint: [0.66, 0.68, 0.68], wear: 0.7}, start: 0.3, end: 11.8, sink: 2.6}
-  - {id: side-strake, type: strake, follow: 0.5, offset: 0.18, radius: 0.035, paint: boards-cream, start: 1.2, end: 11.4}
+  - {id: side-strake, type: strake, follow: 0.5, offset: 0.18, radius: 0.035, paint: hull-boards-cream, start: 1.2, end: 11.4}
   - {id: stem, type: beam, position: [0, -1.2, 1.36], to: [0, 3.62, -1.38], width: 0.12, height: 0.12}
   - {id: chafed-side, type: chafed, position: [0, 0.32, 5], end: 7.3, height: 0.42}
-  - {id: chafed-bulwark, type: chafed, host: deck, position: [0, 0.06, 5], end: 7.3, height: 0.6, strength: 0.6, paint: boards-cream}
+  - {id: chafed-bulwark, type: chafed, host: deck, position: [0, 0.06, 5], end: 7.3, height: 0.6, strength: 0.6, paint: hull-boards-cream}
   - {id: tyres-port, type: side-fenders, kind: tyre, side: port, at: [5.35, 7.75, 9.35]}
   - {id: tyres-starboard, type: side-fenders, kind: tyre, side: starboard, at: [4.9, 7.55, 9.1]}
   - {id: fenders-port, type: side-fenders, side: port, at: [4.15, 10.2]}
@@ -57,7 +57,7 @@ components:
   - {id: screw, type: propeller, position: [0, -1.02, 11.36], radius: 0.36, blades: 3}
   - {id: rudder, type: rudder, position: [0, -0.4, 11.68], height: 1.05, chord: 0.55}
   # wheelhouse
-  - {id: cabin, type: house, chance: wl, host: deck, position: [0, -0.06, 8.6], outline: {half: 1.12, start: 7.35, end: 9.75, nose: 0.34, chamfer: 0.34}, height: 1.25, corners: boards-brown, ice: {front: 0.62, starboardCorner: 0.5, starboard: 0.2}}
+  - {id: cabin, type: house, chance: wl, host: deck, position: [0, -0.06, 8.6], outline: {half: 1.12, start: 7.35, end: 9.75, nose: 0.34, chamfer: 0.34}, height: 1.25, corners: hull-boards-brown, ice: {front: 0.62, starboardCorner: 0.5, starboard: 0.2}}
   - id: wheelhouse
     type: house
     chance: wu
@@ -66,8 +66,8 @@ components:
     height: 1.02
     flare: 0.05
     paint: {finish: house, wear: 0.16}
-    frames: boards-brown
-    corners: boards-brown
+    frames: hull-boards-brown
+    corners: hull-boards-brown
     bridge: true
     lit: 0
     ice: {front: -1, starboardCorner: -1}
@@ -76,10 +76,10 @@ components:
       - {wall: corners, width: 0.28, height: 0.6, sill: 0.2, start: 0.1}
       - {wall: sides, count: 2, width: 0.62, height: 0.6, sill: 0.2, start: 0.25}
       - {wall: back, width: 0.5, height: 0.5, sill: 0.28, start: 0.2, end: 1.54}
-  - {id: roof, type: deck-plate, host: wheelhouse, position: [0, 0.1, 0], margin: 0.16, thickness: 0.1, paint: {surface: moulded, tint: [0.62, 0.64, 0.62], wear: 0.25}, edge: boards-brown, icicles: 0.2}
+  - {id: roof, type: deck-plate, host: wheelhouse, position: [0, 0.1, 0], margin: 0.16, thickness: 0.1, paint: {surface: moulded, tint: [0.62, 0.64, 0.62], wear: 0.25}, edge: hull-boards-brown, icicles: 0.2}
   - {id: roof-top, type: deck-plate, host: roof, position: [0, 0.06, 0], margin: -0.28, thickness: 0.07, paint: {surface: moulded, tint: [0.7, 0.72, 0.7], wear: 0.25}, edge: house, under: false}
   - {id: door, type: half-door, host: cabin, position: [0.38, -1.17, 9.75], paint: white}
-  - {id: front-locker, type: block, host: cabin, position: [-0.62, -1, 7.3], size: [0.5, 0.5, 0.08], paint: boards-brown, detail: 0}
+  - {id: front-locker, type: block, host: cabin, position: [-0.62, -1, 7.3], size: [0.5, 0.5, 0.08], paint: hull-boards-brown, detail: 0}
   - {id: grab-rails, type: bar, host: cabin, both: true, position: [1.156, -0.43, 7.66], to: [0, 0, 2.12], radius: 0.02, paint: {surface: metal, tint: [0.66, 0.68, 0.68], wear: 0.3}, detail: 0}
   - {id: roof-rail, type: rail, host: roof, position: [0, 0, 7.65], line: [[1.16, 0, 0], [1.16, 0, 2.14], [-1.16, 0, 2.14], [-1.16, 0, 0]], height: 0.32, bars: 1}
   - {id: search-light, type: search-light, host: roof, position: [0, 0.06, 7.62], radius: 0.1}
@@ -122,8 +122,8 @@ components:
   - {id: net-drum, type: net-drum, host: deck, position: [0, 0.02, 10.95], width: 1.45, radius: 0.46, net: [0.12, 0.34, 0.36]}
   - {id: stern-roller, type: stern-roller, position: [0, 0, 12.1]}
   # frozen spray, heaviest at the bow and to starboard
-  - {id: bow-ice, type: rail-ice, side: starboard, chance: bow, start: 0, end: 8.2, drop: 0.3, thick: 0.055, strength: 0.95, inside: 0.25, icicles: 0.26, under: boards-cream, lid: mahogany}
-  - {id: bow-ice-port, type: rail-ice, side: port, chance: bowp, start: 0, end: 6, drop: 0.36, thick: 0.05, strength: 0.75, inside: 0.22, icicles: 0.22, under: boards-cream, lid: mahogany}
+  - {id: bow-ice, type: rail-ice, side: starboard, chance: bow, start: 0, end: 8.2, drop: 0.3, thick: 0.055, strength: 0.95, inside: 0.25, icicles: 0.26, under: hull-boards-cream, lid: mahogany}
+  - {id: bow-ice-port, type: rail-ice, side: port, chance: bowp, start: 0, end: 6, drop: 0.36, thick: 0.05, strength: 0.75, inside: 0.22, icicles: 0.22, under: hull-boards-cream, lid: mahogany}
   - {id: winch-ice, type: frozen-spray, host: deck, position: [0, 0.02, 1.55], size: [1, 0.3, 0.7]}
   - {id: cuddy-ice, type: frozen-spray, host: deck, both: true, position: [0.47, 0.02, 2.25], size: [0.75, 0.15, 0.75]}
   - {id: stem-ice, type: frozen-spray, host: deck, position: [0, 0.02, 0.8], size: [0.4, 0.3, 0.5]}

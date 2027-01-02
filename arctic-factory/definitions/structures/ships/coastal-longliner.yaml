@@ -4,8 +4,8 @@ id: coastal-longliner
 title: Coastal longliner, 18 m
 extends: fishing-boat
 part: {asset: AF-SHIP-002}
-parameters: {length: 18, beam: 5.4, name: {text: QN 260}, bulwark: boards-white}
-materials: {hull: {finish: boards-red, wear: 0.24}}
+parameters: {length: 18, beam: 5.4, name: {text: QN 260}, bulwark: hull-boards-white}
+materials: {hull: {finish: hull-boards-red, wear: 0.24}}
 changes:
   remove: [net-drum, net-heap, net-heap-aft, blue-boxes, orange-boxes, white-boxes, front-locker, tub-a, tub-b, tub-c, tub-d, rope-d]
   set:
@@ -14,7 +14,7 @@ changes:
     hauler: {position: [0, 0, 6.5]}
   add:
     - {id: shelter-posts, type: bar, host: deck, both: true, position: [1.2, 0, 11.3], to: [0, 2.05, 0], radius: 0.04, paint: ship-white}
-    - {id: shelter, type: deck-plate, host: deck, position: [0, 2.05, 9.9], outline: {half: 1.25, start: 9.8, end: 11.4}, thickness: 0.08, paint: {surface: moulded, tint: [0.7, 0.72, 0.7], wear: 0.25}, edge: boards-brown, icicles: 0.2}
+    - {id: shelter, type: deck-plate, host: deck, position: [0, 2.05, 9.9], outline: {half: 1.25, start: 9.8, end: 11.4}, thickness: 0.08, paint: {surface: moulded, tint: [0.7, 0.72, 0.7], wear: 0.25}, edge: hull-boards-brown, icicles: 0.2}
     - {id: bench, type: block, host: deck, position: [-0.9, 0, 10.75], size: [0.6, 0.85, 1.2], paint: deck-planks}
     - {id: tubs-port, type: tub, host: deck, position: [-1.3, 0.04, 6.1], repeat: {count: 3, step: [0, 0, 0.5]}}
     - {id: tubs-starboard, type: tub, host: deck, position: [0.75, 0.04, 9.95], colour: [0.7, 0.38, 0.14], repeat: {count: 3, step: [0, 0, 0.5]}}
