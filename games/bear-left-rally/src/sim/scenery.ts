@@ -17,7 +17,7 @@ const some = (i: number, j: number, salt: number) => { let h = Math.imul(i + 400
 
 /** `clear`: nothing of the road itself stands within so many metres. */
 export function sceneryOf({ road, ground, edge, start, finish, tunnel }: Places, land: Area, hills: Hills, clear: (x: number, z: number, far: number) => boolean): Extra[] {
-  /** Over a tunnel and close to where it begins: there the land is a roof. */ const roof = (s: number, far: number) => !!tunnel && s > tunnel.from - 14 && s < tunnel.to + 14 && far < 34;
+  /** Over a tunnel and close to where it begins: there the land is a roof. Where the walls were measured, also over the tunnel that is closed. */ const roof = (s: number, far: number, x: number, z: number) => !!tunnel && s > tunnel.from - 14 && s < tunnel.to + 14 && (far < 34 || (!!tunnel.cavern.measured && tunnel.dug(x, z) < 14));
   const all: Extra[] = [], cabins: { x: number; z: number; s: number; side: number }[] = [];
   // Cabins: spread over the stage, each at the most level place around.
   for (let n = 0; n < hills.cabins; n++) {
@@ -36,7 +36,7 @@ export function sceneryOf({ road, ground, edge, start, finish, tunnel }: Places,
   if (hills.woods) for (let j = 1; j * STEP < land.h; j++) for (let i = 1; i * STEP < land.w; i++) {
     const x = land.x + (i + 0.8 * some(i, j, 1)) * STEP, z = land.z + (j + 0.8 * some(i, j, 2)) * STEP, high = hills.height(x, z); if (high < 2.5 || high > hills.line) continue;
     // Woods with clearings, thinner towards the height where none grow, and fewer far from the road.
-    const { s, side, far } = road.locate(x, z); if (far > (hills.reach ?? FAR) || far < edge + 4.5 || s < 2 || s > road.length - 2 || roof(s, far) || (hills.steep?.(x, z) ?? 0) > 1 || hills.river?.some((p) => Math.hypot(p[0] - x, p[1] - z) < 12) || hills.open?.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2])) continue;
+    const { s, side, far } = road.locate(x, z); if (far > (hills.reach ?? FAR) || far < edge + 4.5 || s < 2 || s > road.length - 2 || roof(s, far, x, z) || (hills.steep?.(x, z) ?? 0) > 1 || hills.river?.some((p) => Math.hypot(p[0] - x, p[1] - z) < 12) || hills.open?.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2])) continue;
     const thick = hills.woods * Math.min(1, (hills.line - high) / 14) * (rolling(x * 0.016, z * 0.016, 71) > 0.36 ? 0.85 : 0.12) * (far < 45 ? 1 : 0.5); if (some(i, j, 3) > thick) continue;
     // Nobody plants a tree before the windows.
     if (cabins.some((c) => Math.abs(c.s - s) < 11 && c.side * side > 0 && far < Math.abs(c.side)) || !free(x, z) || (far < edge + 16 && !clear(x, z, 1.2))) continue;

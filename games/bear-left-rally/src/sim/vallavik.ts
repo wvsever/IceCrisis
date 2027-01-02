@@ -3,6 +3,7 @@
  * It follows the roundabout in the Vallavik tunnel in Hardanger by its look: a lit pillar of rock in a blue cavern, with a ring of lamps around it. The bridge follows pictures and measures of the Hardanger Bridge, to which that tunnel leads, but is a third as long. The road, the mountain and every measure are invented.
  */
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
+import { meet, type Cavern } from './cavern.ts';
 
 /** The cavern: its middle, the radius of its floor and its height; the middle of the road around the pillar; the low wall at the foot of the pillar. */
 export const CAVE = { x: 60, z: 60, r: 22, high: 9.5, round: 14, foot: 6.3 } as const;
@@ -39,8 +40,6 @@ function land(x: number, z: number) {
 export const heightOf = (x: number, z: number) => Math.max(0, land(x, z));
 /** Metres of water, and 0 on land. */ export const depthOf = (x: number, z: number) => Math.min(9, Math.max(0, -land(x, z)));
 
-/** The smaller of two distances, rounded where they meet, as rock is where two tunnels run into one another. */
-export const meet = (a: number, b: number, soft: number) => { const h = Math.max(0, soft - Math.abs(a - b)) / soft; return Math.min(a, b) - (h * h * soft) / 4; };
 /** Metres from the middle of the closed tunnel. */
 export const armOf = (x: number, z: number) => { const dx = x - CAVE.x, dz = z - CAVE.z, along = dx * ARM.tx + dz * ARM.tz, t = Math.max(0, Math.min(ARM.long, along)); return { along, side: dz * ARM.tx - dx * ARM.tz, far: Math.hypot(dx - ARM.tx * t, dz - ARM.tz * t) }; };
 /** Metres outside what was dug out at the height of the road, below zero inside. `far`: metres from the middle of the road, where that lies in the tunnel. */
@@ -52,3 +51,9 @@ export const KERB = { high: 0.12, wide: 0.16, road: 4.3, ring: 19.6, island: 9, 
 export const behindKerb = (x: number, z: number, far: number) => { const r = Math.hypot(x - CAVE.x, z - CAVE.z); return Math.max(KERB.island - r, meet(meet(far - KERB.road, armOf(x, z).far - KERB.road, 5), r - KERB.ring, 7)); };
 /** How high a kerb or what is paved behind it lies over the road there. */
 export const kerbOf = (x: number, z: number, far: number) => { const r = Math.hypot(x - CAVE.x, z - CAVE.z); return r > KERB.gone ? 0 : KERB.high * smooth(0, KERB.wide, behindKerb(x, z, far)) * smooth(KERB.gone, KERB.low, r); };
+/** The lamps were set by eye after the pictures, and so were the sizes of the pillar. */
+export const CAVERN: Cavern = {
+  ...CAVE, arm: { ...ARM, bar: CAVE.r + 7 }, bore: BORE, vault: VAULT, hood: HOOD, rise: 0, kerb: KERB, block: 40, fade: [19, 30], lamps: { every: 10, up: 5.95, clear: 20, ring: { r: 11.6, up: 6.5, many: 30 }, foot: { r: 5.5, up: 0.35 } },
+  pillar: (h) => 4.7 + 9.5 * (Math.max(0, h - 1.5) / 8) ** 2.1, armOf, dugOf, behindKerb, kerbOf,
+  open(h, far, arm, r) { const up = Math.max(0, h - VAULT.up), a = (r / (CAVE.r + 0.1)) ** 3, b = (Math.max(0, h) / CAVE.high) ** 3, all = Math.max(1e-6, a + b), cave = (Math.cbrt(all) - 1) * (CAVE.high + (CAVE.r - CAVE.high) * (a / all)); return meet(meet(Math.hypot(far, up) - VAULT.r, Math.hypot(arm, up) - VAULT.r, 5), cave, 7); },
+};

@@ -2,6 +2,7 @@
  * The open sea around the islands of a stage: swell from the ocean that breaks on the rocks, calmer water behind them, spray, and the ferries with their wakes.
  * Only for the eye; the rules know a flat sea. All of it comes from the parts in arctic-engine/water/.
  */
+import { roadOf } from '../../../../arctic-engine/sim/road.ts';
 import { Group, Mesh, Vector4, type DirectionalLight, type Object3D, type PerspectiveCamera, type Scene, type Vector3 } from 'three';
 import { MeshStandardNodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
 import { cameraPosition, dot, exp, float, Fn, length, max, mix, modelWorldMatrix, normalize, positionGeometry, positionWorld, property, sin, smoothstep, specularColor, specularColorBlended, specularF90, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
@@ -45,7 +46,7 @@ export class Sea {
   /** What stands around calm water, seen in it. On a rough sea nobody would see it. */ private readonly mirror: FlatMirror | null;
   private readonly time = uniform(0); private readonly water: Mesh; private readonly picture = waveTexture(); private readonly spray: Spray; private readonly ships = Array.from({ length: FERRIES }, () => new Vector4(0, 1e6, 0, 1)); private readonly was: Float32Array; private readonly seed: Float32Array; private clock = NaN;
   constructor(renderer: WebGPURenderer, stage: Stage, whole: boolean, dark: number) {
-    this.wind = stage.wind; this.place = stage; this.mirror = stage.hills?.still ? new FlatMirror({ shrink: 2, light: lightOf }) : null; const shore = this.shore = new Shore(stage, whole); this.ferries = new Ferries(dark, stage.hills?.afar ? GEIRANGER : stage.hills?.fjord ? FJORD : undefined); /* Between islands with low bridges no ferry sails. */ this.sails = !(stage.hills?.fjord && stage.hills.around && !stage.hills.afar); this.ferries.root.visible = this.sails; this.was = new Float32Array(shore.rocks.length).fill(NaN); this.seed = Float32Array.from(shore.rocks, (_, n) => Math.abs(Math.sin(n * 127.1) * 43758.5) % 1);
+    this.wind = stage.wind; this.place = stage; this.mirror = stage.hills?.still ? new FlatMirror({ shrink: 2, light: lightOf }) : null; const shore = this.shore = new Shore(stage, whole); this.ferries = new Ferries(dark, stage.hills?.ferry ? roadOf(stage.hills.ferry) : stage.hills?.afar ? GEIRANGER : stage.hills?.fjord ? FJORD : undefined); /* Between islands with low bridges no ferry sails. */ this.sails = !(stage.hills?.fjord && stage.hills.around && !stage.hills.afar && !stage.hills.ferry); this.ferries.root.visible = this.sails; this.was = new Float32Array(shore.rocks.length).fill(NaN); this.seed = Float32Array.from(shore.rocks, (_, n) => Math.abs(Math.sin(n * 127.1) * 43758.5) % 1);
     const water = this.water = new Mesh(disc(REACH), this.material()); water.rotation.x = -Math.PI / 2; water.frustumCulled = false; water.receiveShadow = true; water.renderOrder = 5; water.name = 'open sea';
     const { time } = this; this.spray = new Spray({ wind: [5.5, 0.8], time, torn: slopeOf(NOISE), lit: litDrop, shade: SHADE, shown: (light) => shownOf(light).mul(NOW.air) as Vec3 });
     this.spray.level = (x, z) => this.high(x, z); this.spray.open = (x, z) => shore.much(x, z); this.spray.under(renderer, (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true, null, SWELL);
