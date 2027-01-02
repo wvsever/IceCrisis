@@ -33,6 +33,7 @@ from af_producer import blender_scene_materials as materials  # noqa: E402
 from af_producer.scene_light import stops  # noqa: E402
 from af_producer.glb import read_glb  # noqa: E402
 from af_producer.render_quality import QUALITY  # noqa: E402
+from af_producer.structures.surface_conditions import water_exposure  # noqa: E402
 
 # Runtime (x, y up, z) to Blender (x, -z, y).
 TURN = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
@@ -92,6 +93,9 @@ def blender_mesh(mesh, library, snowed):
         if values is not None:
             data.attributes.new(name, "FLOAT_COLOR", "POINT").data.foreach_set("color", (values.astype(np.float32) / 255).ravel())
     if mesh.material == "af-structure":
+        # Decode the packed contract at vertices, before interpolating over faces.
+        data.attributes.new("AFWET", "FLOAT", "POINT").data.foreach_set(
+            "value", water_exposure(mesh.colors, mesh.normals))
         surface = mesh.colors[mesh.indices[:, 0], 3]
         used = np.unique(surface)
         for index in used:
