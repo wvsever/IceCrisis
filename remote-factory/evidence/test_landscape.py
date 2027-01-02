@@ -16,11 +16,11 @@ COMMIT, HEAD, CASE = "b" * 40, "f" * 40, "fjord-overview--clear-daylight"
 REPO = dict(id=1, full_name=e.REPO)
 
 
-def png():
+def png(shade=0):
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1920, 1080, 8, 2, 0, 0, 0)) +
-            chunk(b"IDAT", zlib.compress(bytes((1920 * 3 + 1) * 1080), 1)) + chunk(b"IEND", b""))
+            chunk(b"IDAT", zlib.compress((b"\x00" + bytes([shade]) * (1920 * 3)) * 1080, 1)) + chunk(b"IEND", b""))
 
 
 class LandscapeTests(unittest.TestCase):
@@ -45,22 +45,28 @@ class LandscapeTests(unittest.TestCase):
                          display_title=f"REF {REQUEST['requestId']}:" + "0" * 32)
 
     def archive(self, target):
-        image, producer = png(), dict(commits=[COMMIT], workingTreeDirty=False)
-        digest, revision = hashlib.sha256(image).hexdigest(), "r-" + "1" * 32
-        camera, light = CASE.split("--")
-        record = json.dumps(dict(
-            caseId=CASE, passed=True, problems=[], commit=COMMIT, workingTreeDirty=False, packageProducer=producer,
-            image=dict(path=CASE + ".png", bytes=len(image), sha256=digest, width=1920, height=1080),
-            receipt=dict(state="ready", errors=[], commit=COMMIT, backend=dict(actual=self.backend),
-                         camera=dict(id=camera), lighting=dict(id=light), viewport=dict(width=1920, height=1080),
-                         package=dict(scene=dict(revision=revision)))))
+        producer = dict(commits=[COMMIT], workingTreeDirty=False)
+        revision = "r-" + "1" * 32
+        cases = getattr(self, "cases", [CASE])
+        files, entries = {}, []
+        for index, case in enumerate(cases):
+            image = png(index)
+            digest = hashlib.sha256(image).hexdigest()
+            camera, light = case.split("--")
+            record = json.dumps(dict(
+                caseId=case, passed=True, problems=[], commit=COMMIT, workingTreeDirty=False, packageProducer=producer,
+                image=dict(path=case + ".png", bytes=len(image), sha256=digest, width=1920, height=1080),
+                receipt=dict(state="ready", errors=[], commit=COMMIT, backend=dict(actual=self.backend),
+                             camera=dict(id=camera), lighting=dict(id=light), viewport=dict(width=1920, height=1080),
+                             package=dict(scene=dict(revision=revision)))))
+            files.update({case + ".png": image, case + ".json": record})
+            entries.append(dict(caseId=case, receiptSha256=hashlib.sha256(record.encode()).hexdigest(),
+                                imageSha256=digest, backend=self.backend, passed=True, problems=[]))
         summary = dict(schemaVersion=1, commit=COMMIT, backend=self.backend, missing=[], passed=True,
-                       workingTreeDirty=False, packageProducer=producer, expected=[CASE], sceneRevision=revision,
-                       cases=[dict(caseId=CASE, receiptSha256=hashlib.sha256(record.encode()).hexdigest(),
-                                   imageSha256=digest, backend=self.backend, passed=True, problems=[])])
+                       workingTreeDirty=False, packageProducer=producer, expected=cases, sceneRevision=revision,
+                       cases=entries)
         with zipfile.ZipFile(target, "w") as z:
-            for name, data in {CASE + ".png": image, CASE + ".json": record,
-                               "captures.json": json.dumps(summary), **self.extra}.items():
+            for name, data in {**files, "captures.json": json.dumps(summary), **self.extra}.items():
                 z.writestr(name, data)
 
     def verify(self, **changes):
@@ -81,6 +87,33 @@ class LandscapeTests(unittest.TestCase):
         summary, artifacts = self.verify()
         self.assertEqual((summary["pictures"][0]["case"], summary["backends"]), (CASE, ["webgpu"]))
         e.validate_response({**self.response, "status": "SUCCEEDED", "evidence": summary, "artifacts": artifacts})
+
+    def batch(self):
+        request = json.loads(self.raw)
+        request["parameters"].update(scene="AF-LANDSCAPE-006", camera="office-review-three")
+        self.raw = json.dumps(request).encode()
+        _, digest = e.validate_request(self.raw, "remote-factory/requests/" + request["sessionId"],
+                                       "factory-requests/" + request["requestId"] + ".json")
+        self.response.update(parameters=request["parameters"], requestSha256=digest)
+        self.cases = [f"{id}--clear-daylight" for id in ("office-front", "office-west", "office-roof")]
+        self.response["resolved"]["casesSha256"] = e.sha(("\n".join(self.cases) + "\n").encode())
+
+    def test_batch_receipt(self):
+        self.batch()
+        summary, artifacts = self.verify()
+        self.assertEqual(summary["verifiedCaseCount"], 3)
+        self.assertEqual([p["case"] for p in summary["pictures"]], self.cases)
+        e.validate_response({**self.response, "status": "SUCCEEDED", "evidence": summary, "artifacts": artifacts})
+
+    def test_batch_missing_view(self):
+        self.batch()
+        self.cases.pop()
+        self.reject("CAPTURE_INVALID")
+
+    def test_batch_wrong_case_digest(self):
+        self.batch()
+        self.response["resolved"]["casesSha256"] = "0" * 64
+        self.reject("CAPTURE_INVALID")
 
     def test_fallback_to_webgl(self):
         self.backend = "webgl2"

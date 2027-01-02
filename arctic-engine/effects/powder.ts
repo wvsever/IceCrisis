@@ -35,8 +35,8 @@ export class Powder {
     this.grains = new Swarm({ count: 131072, fewer: 49152, drag: [3.4, 1.2], fall: [1.8, 7], eddy: 0.55, ground: 'stick' }, field, whole);
     this.clods = new Swarm({ count: 8192, fewer: 4096, drag: [0.3, 0.5], fall: [11, 11], eddy: 0, ground: 'bounce' }, field, whole);
     this.meshes = [this.cloud(field, reveals), this.sparkle(field, reveals), this.lumps(field)];
-    this.air.add(this.meshes[0]!, this.meshes[1]!, this.shade, veils(field, this.time, reveals), plumes(field, this.time, reveals));
-    this.root.add(this.air, this.meshes[2]!, crystals(field, this.time, this.tall));
+    this.air.add(this.meshes[0]!, this.meshes[1]!, this.shade); if (!field.dust) this.air.add(veils(field, this.time, reveals), plumes(field, this.time, reveals));
+    this.root.add(this.air, this.meshes[2]!); if (!field.dust) this.root.add(crystals(field, this.time, this.tall));
   }
   private cloud(field: Snowfield, reveals: Reveals) {
     const { a, b, c, count } = this.puffs, part = a.w.div(max(b.w, 0.01)).clamp(0, 1).toVar(), alive = b.w.greaterThan(0).and(a.w.lessThan(b.w));
@@ -53,7 +53,7 @@ export class Powder {
     const pixel = away.mul(2).div(this.tall.mul((cameraProjectionMatrix as unknown as { element(n: number): Vec4 }).element(1).y)).toVar(), own = select(chip, c.x.mul(0.5), c.z.mul(c.z).mul(0.011).add(0.005)).toVar(), size = max(own.mul(1.6), pixel.mul(1.7)).min(max(pixel.mul(9), own)).toVar();
     const part = a.w.div(max(b.w, 0.01)).clamp(0, 1), share = own.mul(1.6).div(size).clamp(0, 1), fade = smoothstep(1, 0.6, part).mul(pow(share, 0.8)).mul(smoothstep(0.7, 2.6, away)), solid = select(alive, fade, 0).toVar(), shown = select(solid.greaterThan(0.01), size, 0);
     // Flat crystals flash as they tumble; those between us and the sun do so most.
-    const ahead = max(dot(normalize(at.sub(cameraPosition)), SUNWAY), 0).toVar(), here = sunny(land(at.xz as unknown as Vec2), at.y).toVar(), flash = pow(sin(a.w.mul(c.z.mul(30).add(9)).add(c.z.mul(500))).mul(0.5).add(0.5), 6).mul(here).mul(select(chip, 1.6, ahead.mul(0.7).add(0.35))).toVar();
+    const ahead = max(dot(normalize(at.sub(cameraPosition)), SUNWAY), 0).toVar(), here = sunny(land(at.xz as unknown as Vec2), at.y).toVar(), flash = field.dust ? float(0).toVar() : pow(sin(a.w.mul(c.z.mul(30).add(9)).add(c.z.mul(500))).mul(0.5).add(0.5), 6).mul(here).mul(select(chip, 1.6, ahead.mul(0.7).add(0.35))).toVar();
     const { bright, dark } = dusted(field, at, here), tone = mix(dark, bright, c.y.mul(0.3).add(0.75)), m = new NodeMaterial(); m.name = 'Snow grains'; m.transparent = true; m.depthWrite = false; m.fog = false;
     m.positionNode = at.add(RIGHT.mul(positionGeometry.x.mul(shown))).add(UP.mul(positionGeometry.y.mul(shown)));
     const look = varying(vec4(mix(tone, vec3(1, 0.97, 0.92), flash.min(1)), solid.mul(select(chip, 0.55, 0.62)).add(solid.mul(flash))).clamp(0, 1)) as unknown as Vec4, r = varying(vec2(positionGeometry.xy.mul(2))) as unknown as Vec2, mask = front(look.w.mul(exp(dot(r, r).mul(-2.6))) as unknown as Float, varying(away) as unknown as Float, reveals).toVar();
@@ -71,7 +71,7 @@ export class Powder {
     const alive = b.w.greaterThan(0).and(a.w.lessThan(b.w)), at = a.xyz as unknown as Vec3, sinks = smoothstep(b.w, b.w.sub(1.5), a.w), size = select(alive, c.x.mul(sinks), 0).mul(smoothstep(0.5, 1.4, depthOf(at))).toVar(), m = new NodeMaterial(); m.name = 'Clods'; m.fog = false;
     m.positionNode = at.add(spun(positionGeometry as unknown as Vec3).mul(size)).sub(vec3(0, c.x.sub(size).mul(0.4), 0));
     const n = spun(normalGeometry as unknown as Vec3).toVar(), ground = land(at.xz as unknown as Vec2), sun = sunny(ground, at.y), facing = dot(n, SUNWAY), direct = max(facing, 0).mul(0.85).add(facing.mul(0.5).add(0.5).mul(0.22)).mul(sun), light = vec3(0.3, 0.4, 0.55).mul(n.y.mul(0.3).add(0.75)).add(vec3(1.3, 1.06, 0.82).mul(direct));
-    m.colorNode = varying(hazed(shown(light as unknown as Vec3))) as unknown as Vec3;
+    m.colorNode = varying(hazed(shown((field.dust ? light.mul(vec3(...field.dust).mul(c.z.mul(0.9).add(0.35))) : light) as unknown as Vec3))) as unknown as Vec3;
     const mesh = new Mesh(g, m); mesh.frustumCulled = false; return mesh;
   }
 

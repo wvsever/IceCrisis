@@ -156,6 +156,58 @@ components:
             lib.resolve("invalid-dwelling")
 
 
+class TechnicalCutawayTest(Case):
+    def test_registered_technical_rooms(self):
+        for name, asset, expected in (
+                ("afr-research-cutaway", "AF-STATION-002", "interior-lab-bench"),
+                ("afr-workshop-cutaway", "AF-INDUSTRY-001", "interior-workbench")):
+            with self.subTest(name=name):
+                design = defs.resolve(name)
+                self.assertEqual(design.asset, asset)
+                self.assertEqual(design.options["snow"], 0)
+                self.assertIn(expected, {c.type for c in design.components})
+                counts = []
+                for detail in range(3):
+                    k = Kit(11, detail, design.part)
+                    design.draw(k)
+                    p = np.concatenate([c[0] for c in k.chunks])
+                    np.testing.assert_allclose(p.min(axis=0), (-3.8, -1, -3.4))
+                    np.testing.assert_allclose(p.max(axis=0), (3.8, 2.8, 3.4))
+                    self.assertTrue(np.isfinite(p).all())
+                    self.assertTrue(all(not c[5].any() for c in k.chunks))
+                    counts.append(sum(len(c[6]) for c in k.chunks))
+                    repeat = Kit(11, detail, design.part)
+                    design.draw(repeat)
+                    for a, b in zip(k.chunks, repeat.chunks, strict=True):
+                        for left, right in zip(a, b, strict=True):
+                            np.testing.assert_array_equal(left, right)
+                self.assertGreater(counts[0], counts[1])
+                self.assertGreater(counts[1], counts[2])
+                self.assertEqual(defs.levels(design), [])
+
+    def test_rack_indicator_power_state(self):
+        for name, lit in (("afr-research-cutaway", True), ("afr-workshop-cutaway", False)):
+            design = defs.resolve(name)
+            rack = next(c for c in design.components if c.type == "interior-equipment-rack")
+            k = Kit(11, 0, "rack")
+            design.generator.components[rack.type].draw(k, rack, design.materials)
+            from af_producer.structures.surfaces import INDEX
+            indicators = [chunk for chunk in k.chunks if np.all(chunk[4] == INDEX["glass"])]
+            self.assertTrue(indicators)
+            self.assertEqual(bool(np.concatenate([c[3][:, 3] for c in indicators]).any()), lit)
+
+    def test_technical_equipment_outside_room_is_refused(self):
+        lib = self.library(room="""
+id: invalid-workshop
+generator: interior-cutaway
+part: {asset: AF-INDUSTRY-001}
+components:
+  - {id: bench, type: interior-workbench, position: [9, 0, 0]}
+""")
+        with self.assertRaisesRegex(DefinitionError, "outside the usable room footprint"):
+            lib.resolve("invalid-workshop")
+
+
 class YamlTest(unittest.TestCase):
     def test_values(self):
         self.assertEqual(load(b"a: [1, -2.5, 1e3, .5, no, on, 2027-01-02, '010', true]\nb: {c: x y}"),

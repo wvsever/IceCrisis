@@ -1,0 +1,10 @@
+{
+  // Only the built files. No Worker script, so nothing here is billed: docs/deployment.md.
+  "name": "bear-left-rally-dev",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "../dist" },
+  // The one address, behind Cloudflare Access. deploy.ts makes sure of that before it calls Wrangler.
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false
+}

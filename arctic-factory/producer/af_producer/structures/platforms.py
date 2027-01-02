@@ -337,13 +337,40 @@ def vessel(k, c, L, R, m, key, upright=False, inside=False):
         bars(k, [((L / 2 - .02, 0, 0), (L / 2 + .16, 0, 0))], R * .9, S(DARK), 12, caps=True, to=0)
 
 
-def pump(k, x, z, key, y=0.0):
+def pump(k, x, z, key, y=0.0, detailed=False):
     """Motor, coupling and pump on a skid."""
     m = k.choice(key + "c", (S(GREEN), S(SLATE), S(BLUE), S(LIGHT)))
     with k.at((x, y, z), 180 * (k.rand(key + "t") < .5)):
         boxes(k, [(0, .12, 0, 2.6, .24, 1.1)], S(DARK)); bars(k, [((-1.1, .75, 0), (.1, .75, 0))], .8, m, 12, caps=True, to=1)
-        bars(k, [((x, .75, 0), (x + .04, .75, 0)) for x in np.arange(-.95, .1, .16)], .9, m, 12, to=0, caps=True)
-        bars(k, [((.1, .75, 0), (.6, .75, 0))], .3, S(YELLOW), 8, to=0); bars(k, [((.6, .75, 0), (1.1, .75, 0))], .85, S(GREY), 10, caps=True, to=1)
+        if not detailed:
+            bars(k, [((x, .75, 0), (x + .04, .75, 0)) for x in np.arange(-.95, .1, .16)], .9, m, 12, to=0, caps=True)
+            bars(k, [((.1, .75, 0), (.6, .75, 0))], .3, S(YELLOW), 8, to=0)
+        elif k.detail < 2:
+            # Feet bridge the gap from the skid top to the motor and pump casing.
+            boxes(k, [(x, .34, z, .24, .20, .22) for x in (-.88, -.24, .83) for z in (-.24, .24)], S(DARK), to=1)
+            boxes(k, [(x, .265, z, .28, .05, .32) for x in (-.88, -.24, .83) for z in (-.24, .24)], GALV, to=1)
+            bars(k, [((x, .29, z), (x, .335, z)) for x in (-.88, -.24, .83) for z in (-.40, .40)], .065, GALV, 6, caps=True, to=0)
+            # Longitudinal cooling fins, rather than rings that read as a bellows.
+            for angle in np.linspace(0, 2 * np.pi, 16, endpoint=False):
+                cy, cz = .75 + .405 * np.cos(angle), .405 * np.sin(angle)
+                bars(k, [((-1.02, cy, cz), (-.03, cy, cz))], .07, m, 4, to=0)
+            # Rear fan cover and raised grille; remain inside the skid footprint.
+            bars(k, [((-1.18, .75, 0), (-1.09, .75, 0))], .79, m, 16, caps=True, to=1)
+            bars(k, [((-1.19, .75, 0), (-1.175, .75, 0))], .63, S(BLACK), 16, caps=True, to=0)
+            for dy in np.linspace(-.24, .24, 7):
+                half = np.sqrt(.29 ** 2 - dy ** 2)
+                bars(k, [((-1.20, .75 + dy, -half), (-1.20, .75 + dy, half))], .025, m, 4, to=0)
+            # Recognizable enclosed coupling on a support, not an exposed spindle.
+            bars(k, [((.12, .75, 0), (.58, .75, 0))], .46, SAFE, 12, caps=True, to=1)
+            boxes(k, [(.35, .39, 0, .14, .30, .30)], S(DARK), to=1)
+            # Flanged suction and discharge, with distinct fasteners.
+            bars(k, [((1.10, .75, 0), (1.19, .75, 0))], .36, GALV, 12, caps=True, to=1)
+            bars(k, [((.85, 1.16, 0), (.85, 1.24, 0))], .32, GALV, 12, caps=True, to=1)
+            for angle in np.linspace(0, 2 * np.pi, 6, endpoint=False):
+                a, b = .14 * np.cos(angle), .14 * np.sin(angle)
+                bars(k, [((1.19, .75 + a, b), (1.23, .75 + a, b)),
+                         ((.85 + a, 1.24, b), (.85 + a, 1.28, b))], .045, S(DARK), 6, caps=True, to=0)
+        bars(k, [((.6, .75, 0), (1.1, .75, 0))], .85, S(GREY), 10, caps=True, to=1)
         boxes(k, [(-.5, 1.22, 0, .4, .25, .35)], S(GREY), to=0)
         run(k, [(1.1, .75, 0), (1.5, .75, 0), (1.5, 2.6, 0)], .11, GALV, key); run(k, [(.85, 1.1, 0), (.85, 2.6, 0)], .09, GALV, key + "u", 0)
 

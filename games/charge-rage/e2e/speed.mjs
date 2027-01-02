@@ -2,14 +2,14 @@
  * How fast the built game is on a real graphics card, which part takes the time, and whether it can be played with real keys. Usage:
  *   node e2e/speed.mjs [folder] [--gpu] [--build=dist-development] [--size=1920x1080] [--light=golden,night] [--seconds=20] [--draws=16] [--places=start,donut] [--play] [--windowed] [--flags=steady, or --flags= for none] [--share=0.77]
  * Everything runs at full sharpness, except `asPlayers`: there the game chooses its sharpness itself. The first seconds after opening are thrown away.
- * `--seconds=0` leaves out the driving, `--places=none` the parts. `--play` also plays one whole run of ninety seconds with keys of the keyboard, steered by the driver behind the menu; `--split` looks closer at the office and land in place of the other parts: each material left out, drawn plainly, and with half of its triangles.
+ * `--seconds=0` leaves out the driving, `--places=none` the parts. `--play` also plays one whole run of ninety seconds with keys of the keyboard, pressed as somebody with a keyboard does (tests/person.ts); `--split` looks closer at the office and land in place of the other parts: each material left out, drawn plainly, and with half of its triangles.
  * `--blind` draws nothing in that run, to try it without a graphics card.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 import { demand, files, launch, listen, options, seen, witness } from '../../../arctic-engine/e2e/browser.ts';
-import { autopilot } from '../src/sim/driver.ts';
+import { person } from '../tests/person.ts';
 import { yard as yardOf } from '../src/sim/yard.ts';
 
 const o = options({ gpu: true, windowed: true, play: true, split: true, blind: true, size: 'text', seconds: 'number', light: 'text', draws: 'number', places: 'text', build: 'text', flags: 'text', share: 'text' }), out = o.words[0] ?? 'test-results/speed', [width, height] = (o.size ?? '1920x1080').split('x').map(Number), seconds = Number(o.seconds ?? 20), draws = Number(o.draws ?? 16), places = (o.places ?? 'start,donut,high').split(',').filter((p) => p !== 'none');
@@ -23,15 +23,15 @@ const hold = async (page, want, now) => { for (const k of new Set([...want, ...n
 
 /** One whole run with real keys; gives what the page says at the end. */
 async function play(page, light) {
-  await page.evaluate(() => { rage.hold(false); }); if (o.blind) await page.evaluate(() => { rage.world.draw = () => {}; }); await page.focus('#start'); await page.keyboard.press('Enter'); const yard = yardOf(); let now = new Set(), n = 0, shot = 0; const from = Date.now(); let run = null;
+  await page.evaluate(() => { rage.hold(false); }); if (o.blind) await page.evaluate(() => { rage.world.draw = () => {}; }); await page.focus('#start'); await page.keyboard.press('Enter'); const who = person(yardOf(), { late: 0.15, hand: 0.1, patient: 2, wrong: 1, seed: 11 }); let now = new Set(), shot = 0; const from = Date.now(); let run = null;
   for (;;) {
     const s = await page.evaluate(() => ({ phase: rage.phase, run: rage.run })); if (s.phase === 'done') { run = s.run; break; } if (Date.now() - from > 200_000) throw new Error('The run did not end'); if (s.phase !== 'run') { await page.waitForTimeout(50); continue; }
-    const k = autopilot(yard, s.run), want = new Set(); if (k.gas) want.add('KeyW'); if (k.brake) want.add('KeyS'); if (k.back) want.add('KeyR'); if (Math.abs(k.wheel) > 0.9 || (k.wheel && n % 5 < 2)) want.add(k.wheel < 0 ? 'KeyA' : 'KeyD'); now = await hold(page, want, now); n++;
+    const k = who(s.run), want = new Set(); if (k.gas) want.add('KeyW'); if (k.brake) want.add('KeyS'); if (k.key) want.add(k.key < 0 ? 'KeyA' : 'KeyD'); now = await hold(page, want, now);
     if (shot < 4 && s.run.tick > [200, 900, 2400, 4200][shot]) { await page.screenshot({ path: join(out, `${light}-play-${++shot}.png`), timeout: 90_000 }); }
-    await page.waitForTimeout(40);
+    await page.waitForTimeout(25);
   }
   await hold(page, new Set(), now); await page.screenshot({ path: join(out, `${light}-play-result.png`), timeout: 90_000 });
-  return { seconds: Math.round((Date.now() - from) / 1000), score: run.score, turns: run.turns, longest: run.best, chargers: run.chargers.map((c) => `${c.state}${c.counted ? ' counted' : ''}`), says: await page.evaluate(() => document.getElementById('result').innerText) };
+  return { seconds: Math.round((Date.now() - from) / 1000), score: run.score, turns: run.turns, longest: run.best, felled: run.felled, sets: run.sets, multiplier: run.bestChain, chargers: run.chargers.map((c) => `${c.state}${c.counted ? ' counted' : ''}`), says: await page.evaluate(() => document.getElementById('result').innerText) };
 }
 
 /** Each part of the scene left out in turn, in one place, with the whole picture timed beside it. Milliseconds until the card is through. */

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-KARTVERKET-STRYNEFJELLSVEGEN-001",
+  "title": "Road, ground, lakes and boulders of Gamle Strynefjellsvegen (Fv258) at Vassvendtjønnin and the mountains around, from Kartverket's height models, and its rows of guard stones from the road register of Statens vegvesen",
+  "sourceType": "external-dataset",
+  "provider": "Kartverket; Statens vegvesen",
+  "product": "National height models with a grid of 1 m, read as rasters: NHM_DTM_25832 (ground) and NHM_DOM_25832 (surface, with boulders and bushes). National road database NVDB, object types 241 (paving) and 5 (guard rails)",
+  "edition": "As served on 2 January 2027",
+  "itemId": "NHM_DTM_25832, NHM_DOM_25832; NVDB 241 and 5 on FV258",
+  "url": "https://hoydedata.no/arcgis/rest/services/NHM_DTM_25832/ImageServer",
+  "retrievedOn": "2027-01-02",
+  "artisticSource": false,
+  "geographicClaim": true,
+  "spatial": {
+    "crs": "EPSG:25832",
+    "extent": [
+      414820,
+      6868606,
+      426388,
+      6877294
+    ],
+    "verticalReference": "NN2000",
+    "resolutionMetres": 1,
+    "nodata": "none used: lakes are stored as the height of their surface"
+  },
+  "bytes": 494111,
+  "sha256": "78ed82c312f3f52c7cb7243ddad7cf5c806597dcdec47a90eb216e81da15accb",
+  "licence": {
+    "name": "CC BY",
+    "version": "4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Height data: © Kartverket, CC BY 4.0. Road line and guard stones: Statens vegvesen (NVDB), NLOD. Changed: reduced and smoothed.",
+    "modification": "permitted",
+    "redistribution": "permitted",
+    "obligations": [
+      "Name Kartverket and Statens vegvesen with their licences (CC BY 4.0; NLOD 2.0, https://data.norge.no/nlod/en/2.0), and say that the data was changed."
+    ]
+  },
+  "accessRequirements": "None. Open services without an account. The game reads a copy of sources/measured/strynefjellsvegen.json, which bytes and sha256 describe, and needs no network.",
+  "transformations": [
+    {
+      "tool": "sources/survey_strynefjellsvegen.py",
+      "version": "1",
+      "description": "The line of the gravel road from the road register, its height from the ground model, smoothed, one station every 5 m. The guard stones are the rows of type Stabbesteiner in the register, as metres along that line and a side. The ground averaged to a grid of 6 m in steps of 0.14 m, the mountains to one of 48 m in steps of 3 m. Lakes are patches where the ground model is level to a few centimetres. Boulders are spots where the surface or the ground stands out of what is around it. Not turned, one to one."
+    }
+  ],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "Norwegian roads workstream agent, not an owner decision",
+    "decidedOn": "2027-01-02",
+    "rationale": "data.norge.no lists the 1 m height data of Kartverket as CC BY 4.0 and the road database of Statens vegvesen as NLOD 2.0. Covers isolated DEV and TST work only. Check both licences again at the source before a release."
+  },
+  "limitations": [
+    "Against the height model the line of the register lies on the flat of the road; its height is good to a few decimetres.",
+    "The register says where rows of guard stones stand, not where each stone does, and photographs show rows that it does not have.",
+    "The models say nothing of the depth of the lakes.",
+    "Bushes and stones less than about a metre are not told apart or are missing."
+  ]
+}

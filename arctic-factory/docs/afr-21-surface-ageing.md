@@ -168,3 +168,31 @@ The earlier REF rejection is still not screenshot evidence. No new
 originals or real reference photographs were inspected in this iteration.
 Use matched original captures from both CPU Cycles and software WebGPU
 before selecting any non-reference condition for the real landmark.
+
+
+## Iteration 5 — nonpainted architectural reflectance
+
+Both detailed/simple WebGPU and CPU Cycles material paths consume the
+same authored sRGB tint; their current dirt/noise masks differ and many
+nonpainted materials ignore wear alpha. Do not globally reinterpret the
+legacy alpha channel. Instead, explicitly apply a bounded, low-frequency
+reflectance film to selected nonpainted finishes in non-reference
+terrace-office comparisons. The film attenuates linear reflectance and
+encodes it back to sRGB, retaining wear alpha, material IDs, UVs,
+geometry and existing localized texture masks. Clean facade coatings
+receive a smaller response than porous concrete; brick lintels and
+projecting courses, plinth, window sills, panel seams, garage surfaces
+and pedestrian paving are independently assigned exposure profiles.
+The brick field remains unchanged. New conditions leave these authored
+tints intact; maintained and aged use progressively greater attenuation.
+This is component-level toning, not a physically measured dirt film,
+new scratch geometry or a claim of renderer-equivalent spatial masks.
+
+The exact headquarters definition is untouched and reference mode is
+unchanged. No additional GPU work, texture maps, vertex attributes or
+render pipelines. Existing weathering coefficients now include facade
+coatings and concrete paving. Tests cover bounded monotonic tint changes,
+unchanged alpha and protected surfaces, deterministic repeat and actual
+window sill geometry across LODs. A full checkout, original screenshots
+and CPU Cycles/software WebGPU visual comparison remain unavailable in
+this connector session; actual photorealistic benefit is not verified.

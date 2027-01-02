@@ -33,4 +33,4 @@ function reader(map: Texture, { area: LAND, cell: CELL }: Ground) {
   return (at: Vec2) => texture(map, at.sub(vec2(LAND.x, LAND.z)).div(CELL).add(0.5).div(vec2(width, height))).level(float(0)) as unknown as Vec4;
 }
 /** This land as the snow in the air sees it. `shown` and `hazed` are those of the picture of the game. */
-export const snowfieldOf = (land: SnowLand, sun: SnowSun['still'], look: { shown(light: Vec3): Vec3; hazed(shown: Vec3): Vec3 }) => ({ land: reader(landOf(land, sun), land.ground), sun, wind: land.wind, ...look });
+export const snowfieldOf = (land: SnowLand, sun: SnowSun['still'], look: { shown(light: Vec3): Vec3; hazed(shown: Vec3): Vec3; readonly dust?: readonly [number, number, number] }) => ({ land: reader(landOf(land, sun), land.ground), sun, wind: land.wind, ...look });

@@ -12,6 +12,8 @@ A valid donut requires sustained movement, rotation around a local center, consi
 
 Proposed score: 100 per valid full revolution, quality multiplier 1.0–2.0, 250 per unique charger destroyed in a valid donut, 500 for clearing all with eligible hits. Use integer score arithmetic and caps; freeze tuning per challenge version. No points merely for damage outside valid drifts. Display score, time, combo, target progress and best score. Results show best donut, valid rotations, charger count and total; best-donut and total-score ranks separate.
 
+Changed on 2 January 2027 after play: one key held for the whole run used to score almost as much as good driving. Turns on one spot now wear out, new spots and chargers raise a multiplier up to five, and chargers come back. The README has the rules.
+
 ## Replayability
 
 One-click restart, daily seeded challenge, weekly and all-time ranks, personal best, optional ghost replay and playful achievements. No mandatory multiplayer or progression grind. Keep sessions suitable for breaks.
