@@ -39,6 +39,16 @@ Compare the two modes with identical package, cases, dimensions, backend, source
 
 For remote captures use the existing [REF agent instructions](../../remote-factory/docs/agent-instructions.md), including selective retrieval and SHA-256 verification. Local exact-revision selection does not extend the remote operation allowlist. Preserve untouched PNGs; keep derivative comparison sheets outside the original capture evidence directory.
 
+### Verified contact sheets (AFR-10)
+
+After a complete `capture.mjs` run, generate a browsable, paginated overview without rendering the scene again:
+
+```sh
+python3 ../tests/contact_sheets.py /tmp/captures --out /tmp/inspection-sheets --commit FULL_CAPTURE_COMMIT
+```
+
+This CPU-only utility uses Pillow (already pinned in the Factory Python CI dependencies) and the existing `check_captures.py` verifier. It requires the caller's expected source SHA, a successful complete capture manifest and valid original PNG/receipt hashes, dimensions, backend and camera identities. It produces up to 12 views per resized, explicitly labelled PNG page, an HTML index with relative links to untouched originals and their receipts, and `contact-sheets.json` with source and derivative hashes. The output must be a new directory separate from the evidence; keep the directory relationship intact when moving the files. Use the existing explicit `--allow-dirty` and `--allow-dirty-package` switches only for local DEV inspections. The sheet is a navigation aid, not photographic evidence or independent acceptance. No new render, AI enhancement, network access or GPU is needed. This tool consumes runtime capture manifests, not arbitrary photographs, Cycles manifests or REF response JSON; retrieve and verify remote originals using the existing REF procedure first.
+
 `panorama.mjs` draws the scene in every direction from one point: `colour.png` (light without haze, sRGB-encoded after division by `range`), `data.png` (red: horizontal distance, green: share of land), a lossy `colour.webp` and a receipt. `--ring N` surrounds the eye with N turned copies of the scene. `--white LUX` sets which illuminance becomes 1; by default that of the sun.
 
 The backdrop of Arctic Leap is made of four of these pictures, all with `--eye 0,3,4500 --ring 3`: an eye on the open sea 3.5 km outside the fjord mouth, and three copies of the landscape around it. The land keeps its place in all of them, and each sun stands where the game has it.

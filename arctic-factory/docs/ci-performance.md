@@ -52,3 +52,17 @@ Isolated local CPU measurement, NumPy 2.3.5, deterministic 2048 × 2048 float32 
 | Peak process RSS MiB | 304.75 | 207.59 |
 
 All six outputs had SHA-256 `2120ad2de9237927696938bdef2bdc04ee6be2de5974886ae4b1fa6f4f2466e2`. The final explicit C-order allocation was also measured in three additional processes (median 0.67629 s and 207.55 MiB), with the same output hash. A standalone reproduction passed 378 byte comparisons over seven shapes, three dtypes, six radii and contiguous, reversed and Fortran-order inputs; the repository regression also checks layout, input isolation and read-only input. These are isolated synthetic field measurements, not full material synthesis or scene capture timings. Full repository tests, full-profile material hashes and matched original screenshots remain outstanding. No geometry, texture resolution, material recipe, rendering backend or maturity-stage changes.
+
+
+### AFR-11 follow-up: bounded Worley cellular noise
+
+Evaluate matching two-dimensional coordinate grids in blocks of 64 rows, sharing the hashed feature lattice and copying the five results into preallocated output arrays. Keep the existing evaluation path for small, non-grid and broadcast inputs. The neighborhood search, tie ordering, distance arithmetic, periodic coordinates, jitter and precision remain unchanged. The output arrays still scale with the field area, but large working arrays are bounded by block height.
+
+Isolated local CPU benchmark, NumPy 2.3.5, 2048 × 2048 float32 regular coordinate grid, lattice 83 × 67, seed 42, salt 19, jitter 0.9, median of three fresh processes per variant:
+
+| Metric | Unblocked | Blocked |
+| --- | ---: | ---: |
+| Wall seconds | 1.4171 | 0.9297 |
+| Peak process RSS MiB | 465.93 | 223.14 |
+
+All six runs produced the same SHA-256 over concatenated output array bytes: `e5d0bcbcd905e47f2552b9bb9eb7b8a38ee39cf5c52a543bed9488c21dbc8eec`. The standalone reproduction also passed 324 exact-array comparison cases across six shapes, two coordinate dtypes, three lattice sizes, three jitter settings and three memory layouts. Added repository regressions for these cases, read-only inputs and the legacy non-grid/broadcast path. This is a noise-operation microbenchmark, not a complete material or photographic scene benchmark. Full repository testing, actual material hashes and matched original screenshots are not yet verified by this work.

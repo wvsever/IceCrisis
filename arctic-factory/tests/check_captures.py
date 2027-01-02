@@ -21,7 +21,7 @@ from typing import Any
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}
-CASE_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*--[a-z0-9]+(?:-[a-z0-9]+)*")
+CASE_ID = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*--[a-z0-9]+(?:-[a-z0-9]+)*")
 MAX_PIXELS = 7680 * 4320
 
 

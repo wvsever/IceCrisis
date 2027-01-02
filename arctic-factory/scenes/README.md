@@ -134,3 +134,7 @@ Azimuth is clockwise from up-fjord. All values are artistic estimates, not measu
 - Composition was reviewed on a software renderer only. There is no physical-GPU evidence and no independent review.
 - No game adapter has been tested. Collision and navigation belong to the games.
 - The fixture profile proves the pipeline, not the look: its terrain and front differ from the full build.
+
+### Manual targeted full landscape captures
+
+The existing [Arctic Factory visual capture workflow](https://github.com/wvsever/IceCrisis/actions/workflows/arctic-factory-visual.yml) can be run manually with one camera, lighting profile and image size, or the default full matrix. An optional exact commit SHA must be an ancestor of main; blank uses the dispatch revision. Select the same camera/light/size for a matched before/after pair and use the originals and receipts from the artifacts. The camera choices are validated against the pinned AF-LANDSCAPE-001 layout; selecting all uses that revision's camera inventory. This manual workflow is separate from the REF request gateway and is not an acceptance or release process.

@@ -126,7 +126,7 @@ components:
   - {id: deck-lights, type: flood-light, host: deck, position: [-2.4, 6.75, 29.8], rotation: {yaw: 180}, repeat: {count: 3, step: [2.4, 0, 0]}}
   - {id: trawl-drum, type: net-drum, host: deck, position: [0, 0, 25.2], width: 3.7, radius: 1.25}
   - {id: spare-drum, type: net-drum, host: deck, position: [0, 0, 28.3], width: 3.2, radius: 1, net: [0.16, 0.33, 0.42]}
-  - {id: trawl-winches, type: winch, host: deck, both: true, position: [3.75, 0, 26.6], width: 1.15, radius: 0.55}
+  - {id: trawl-winches, type: winch, host: deck, both: true, position: [3.75, 0, 26.6], width: 1.15, radius: 0.55, condition: maintained}
   - {id: warps, type: wire, host: deck, both: true, position: [3.7, 1.2, 26.6], to: [-1.1, 4.6, 14.1], radius: 0.013}
   - {id: trawl-doors, type: trawl-door, both: true, position: [5.52, 3.4, 40]}
   - {id: door-wires, type: wire, both: true, position: [5.52, 4.2, 40], to: [-2.02, 5.96, 0.7], radius: 0.016}

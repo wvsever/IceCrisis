@@ -3,6 +3,16 @@ name: Arctic Factory visual capture
 on:
   workflow_dispatch:
     inputs:
+      commit:
+        description: 'Optional exact 40-character commit SHA already on main; blank uses dispatch revision'
+        type: string
+        required: false
+        default: ''
+      camera:
+        description: 'Camera (all uses the selected revision layout)'
+        type: choice
+        options: [all, fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam, fjord-overhead]
+        default: all
       lighting:
         description: 'Lighting profile'
         type: choice
@@ -19,10 +29,11 @@ concurrency:
   group: arctic-factory-visual-${{ github.ref }}
   cancel-in-progress: false
 env:
-  HEAD_SHA: ${{ github.sha }}
+  HEAD_SHA: ${{ inputs.commit || github.sha }}
+  PINNED_SHA: ${{ inputs.commit }}
+  CAMERA: ${{ inputs.camera }}
   PYTHONDONTWRITEBYTECODE: '1'
   SIZE: ${{ inputs.size }}
-  CAMERAS: fjord-overview fjord-waterline fjord-bear fjord-glacier fjord-crevasse fjord-coast fjord-ridge fjord-seam fjord-overhead
 defaults:
   run:
     shell: bash
@@ -31,24 +42,50 @@ jobs:
     name: Build the full landscape
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    outputs:
+      cameras: ${{ steps.selection.outputs.cameras }}
     env:
       PYTHONNOUSERSITE: '1'
     steps:
+      - name: Validate requested commit
+        run: |
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
-      - name: Verify exact checkout
-        run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - name: Verify exact checkout and select cameras
+        id: selection
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          if [[ -n "$PINNED_SHA" ]]; then
+            git merge-base --is-ancestor "$HEAD_SHA" refs/remotes/origin/main
+          fi
+          layout=arctic-factory/scenes/AF-LANDSCAPE-001.layout.json
+          cameras="$(jq -er --arg camera "$CAMERA" '
+            [.cameras[].id] as $ids
+            | if ($ids | length) == 0 or ($ids | unique | length) != ($ids | length)
+                or any($ids[]; test("^fjord-[a-z0-9-]+$") | not)
+              then error("invalid fjord camera inventory")
+              elif $camera == "all" then $ids | join(" ")
+              elif ($ids | index($camera)) != null then $camera
+              else error("camera absent from selected revision")
+              end
+          ' "$layout")"
+          printf 'cameras=%s\n' "$cameras" >> "$GITHUB_OUTPUT"
+          printf 'Revision: %s\nCameras: %s\n' "$HEAD_SHA" "$cameras" >> "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/setup-blender
         with:
           content: python
       - name: Build AF-LANDSCAPE-001
         run: |
-          "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --profile full --out "$RUNNER_TEMP/landscape"
+          "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --scene AF-LANDSCAPE-001 --profile full --out "$RUNNER_TEMP/landscape"
           python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["canonicalInterpreter"] is not True)' "$RUNNER_TEMP/landscape/build-report.json"
       - name: Refuse copies of these files in games
         run: python3 arctic-factory/tests/release_guard.py --clean-checkout --store "$RUNNER_TEMP/landscape/store"
@@ -66,7 +103,7 @@ jobs:
           retention-days: 14
 
   capture:
-    name: Capture nine cameras (${{ matrix.lighting }})
+    name: Capture selected cameras (${{ matrix.lighting }})
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -77,6 +114,7 @@ jobs:
         lighting: ${{ fromJSON(inputs.lighting == 'all' && '["neutral-overcast","clear-daylight","golden-hour"]' || format('["{0}"]', inputs.lighting)) }}
     env:
       LIGHTING: ${{ matrix.lighting }}
+      CAMERAS: ${{ needs.build.outputs.cameras }}
       PLAYWRIGHT_VERSION: '1.63.0'
     steps:
       - uses: actions/checkout@v4
@@ -115,6 +153,7 @@ jobs:
         working-directory: arctic-factory/runtime
         run: |
           read -ra cameras <<< "$CAMERAS"
+          [[ ${#cameras[@]} -gt 0 ]]
           cases="$(printf "%s:$LIGHTING," "${cameras[@]}")"
           python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/$LIGHTING/stages.jsonl" --name "captures, $LIGHTING" -- \
             xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package "$RUNNER_TEMP/landscape/package" \
@@ -137,6 +176,7 @@ jobs:
     timeout-minutes: 8
     env:
       CAPTURE_RESULT: ${{ needs.capture.result }}
+      CAMERAS: ${{ needs.build.outputs.cameras }}
       LIGHTING: ${{ inputs.lighting == 'all' && 'neutral-overcast clear-daylight golden-hour' || inputs.lighting }}
     steps:
       - uses: actions/checkout@v4
@@ -169,6 +209,7 @@ jobs:
         run: |
           test "$CAPTURE_RESULT" = success
           read -ra cameras <<< "$CAMERAS"
+          [[ ${#cameras[@]} -gt 0 ]]
           for profile in $LIGHTING; do
             cases="$(printf "%s:$profile," "${cameras[@]}")"
             python3 arctic-factory/tests/check_captures.py "$RUNNER_TEMP/evidence/$profile/captures" --commit "$HEAD_SHA" --cases "${cases%,}" --size "$SIZE"

@@ -48,6 +48,9 @@ export function normalizeLighting(profile) {
   const recipe = RECIPES[model];
   const p = name => number(parameters[name], 1, `sky.${name}`, 0);
   const scaled = (v, name) => v.map(x => x * p('luminanceScale') * p(name));
+  const exposureEv100 = number(profile.exposureEv100, undefined, 'exposureEv100', -10, 24);
+  // Optional photographic bracket for existing emissive glazing proxies, not physical lamp dimming.
+  const lampExposureEv100 = number(profile.lampExposureEv100, exposureEv100, 'lampExposureEv100', -10, 24);
   const tint = vec3(profile.haze?.colour, [1, 1, 1], 'haze.colour'), peak = Math.max(...tint);
   return {
     id: profile.id,
@@ -72,7 +75,7 @@ export function normalizeLighting(profile) {
       extinctionPerMetre: number(profile.haze?.densityPerMetre, undefined, 'haze.densityPerMetre', 0, 1),
       scaleHeightMetres: number(profile.haze?.heightFalloffMetres, 1e7, 'haze.heightFalloffMetres', 1), // null: no falloff
     },
-    exposureEv100: number(profile.exposureEv100, undefined, 'exposureEv100', -10, 24),
+    exposureEv100, lampExposureEv100,
     ignored: Object.keys(parameters).filter(k => !SKY_PARAMETERS.includes(k)).sort(),
   };
 }
