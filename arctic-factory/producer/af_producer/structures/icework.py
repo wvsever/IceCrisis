@@ -11,14 +11,20 @@ ICE = dict(material="af-glacial-ice", snow=.9)
 LAND = ("platformer", "exploration", "adventure", "puzzle")
 
 
-@family("Ice block", (*LAND, "racing"), **ICE, rests=True, size=(.3, 10.0), shape=("broken", "cut", "slab"), clear=(.3, 1.0))
-def ice_block(k, size=1.6, shape="broken", clear=.7):
-    """`cut` is sawn square by people, the others broke off a glacier."""
+@family("Ice block", (*LAND, "racing"), **ICE, rests=True, size=(.3, 10.0), shape=("broken", "cut", "slab", "wedge", "tower", "worn", "table"), clear=(.3, 1.0), faces=(0, 14), high=(.3, 2.5), deep=(.3, 2.5))
+def ice_block(k, size=1.6, shape="broken", clear=.7, faces=0, high=1.0, deep=1.0):
+    """`cut` is sawn square by people, the others broke off a glacier; the sea has rounded a `worn` one. `clear` is how far light goes in: white or deep blue.
+
+    `high` and `deep` stretch it, `faces` is how many corners came off, 0 for the usual number.
+    """
+    stretch = deep
     if shape == "cut":
         block(k, (0, size * .5 - .04, 0), (size, size, size), "cut", 26, 9, .008, wear=clear, fine=(22, 8, 3), shape=lambda p: np.clip(p * 1.7, -.5, .5)); return
-    r = dice(k, "b"); w, h, d = (size * v for v in ((1, .95, .85) if shape == "broken" else (1.5, .42, 1.1))); deep = .2 * h
-    tip = rotation(0, r.uniform(-14, 14), r.uniform(-14, 14)) if shape == "broken" else rotation(0, r.uniform(-5, 5), r.uniform(-7, 7))
-    body = chip(r, (w, h, d), (0, h / 2 - deep, 0), tip, 6, 2.5 if shape == "broken" else .6); m = .72 * max(w, d)
+    if shape == "worn":
+        block(k, (0, size * .32 * high, 0), (size * 1.1, size * .9 * high, size * stretch), "worn", faces + 8 if faces else 18, 5, .05, wear=clear, fine=(30, 12, 5)); return
+    r = dice(k, "b"); w, h, d = (size * v for v in ((1, .95, .85) if shape == "broken" else {"wedge": (1.15, .9, .8), "tower": (.62, 1.7, .6), "table": (1.5, .6, 1.3)}.get(shape, (1.5, .42, 1.1)))); h, d = h * high, d * stretch; deep = .2 * h
+    tip = rotation(0, r.uniform(-14, 14), r.uniform(-14, 14)) if shape in ("broken", "wedge") else rotation(0, r.uniform(-5, 5), r.uniform(-7, 7))
+    body = chip(r, (w, h, d), (0, h / 2 - deep, 0), tip, faces or 6, {"broken": 2.5, "wedge": 6.0, "tower": 2.0, "table": .3}.get(shape, .6)); m = .72 * max(w, d)
     solid(k, "b", body, (-m, -deep - .25 * size, -m), (m, 1.25 * h, m), size, (shape,), wear=clear - .2, lost=.5 if shape == "broken" else .5)
 
 

@@ -1,0 +1,17 @@
+# Colours that go together on a steel ship.
+schemaVersion: 1
+kind: palette
+id: ship-liveries
+title: Liveries of steel ships
+choices:
+  - {hull: ship-red, trim: ship-white, house: ship-white, gear: ship-orange, boottop: ship-boot-black, deck: ship-deck-green}
+  - {hull: ship-black, trim: ship-buff, house: ship-cream, gear: ship-buff, boottop: ship-red, deck: ship-deck-green}
+  - {hull: ship-navy, trim: ship-white, house: ship-white, gear: ship-yellow, boottop: ship-red, deck: ship-deck-grey}
+  - {hull: ship-green, trim: ship-cream, house: ship-cream, gear: ship-buff, boottop: ship-white, deck: ship-deck-green}
+  - {hull: ship-orange, trim: ship-white, house: ship-white, gear: ship-grey, boottop: ship-boot-black, deck: ship-deck-grey}
+  - {hull: ship-turquoise, trim: ship-white, house: ship-white, gear: ship-orange, boottop: ship-white, deck: ship-deck-green}
+  - {hull: ship-maroon, trim: ship-sand, house: ship-sand, gear: ship-buff, boottop: ship-white, deck: ship-deck-red}
+  - {hull: ship-grey, trim: ship-white, house: ship-white, gear: ship-yellow, boottop: ship-boot-black, deck: ship-deck-grey}
+  - {hull: ship-white, trim: ship-blue, house: ship-white, gear: ship-blue, boottop: ship-blue, deck: ship-deck-green}
+  - {hull: ship-blue, trim: ship-yellow, house: ship-white, gear: ship-yellow, boottop: ship-white, deck: ship-deck-red}
+weights: [3, 3, 3, 2, 2, 2, 1, 1, 1, 2]

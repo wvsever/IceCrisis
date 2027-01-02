@@ -1,0 +1,20 @@
+# Stones that the ice carried here from other mountains: red granite, black basalt, pale quartzite, green schist. `stone` is any colour.
+schemaVersion: 1
+id: coloured-stones
+title: Red granite with lichen
+generator: mixed-arrangement
+part: {asset: AF-NATURE-001, snow: 0.55}
+parameters: {stone: [0.52, 0.33, 0.27], lichen: {colour: [0.66, 0.5, 0.16], share: 0.3}}
+components:
+  - {id: great, type: boulder, position: [-0.5, 0, 0.3], size: 2.4}
+  - {id: second, type: boulder, position: [2.1, 0, -0.7], rotation: {yaw: 60}, size: 1.4, shape: table}
+  - {id: small-a, type: boulder, size: 1, stock: true}
+  - {id: small-b, type: boulder, size: 1, shape: worn, faces: 16, stock: true}
+  - {id: smalls, type: scatter, stock: [small-a, small-b], count: 16, area: [4.6, 3.4], size: [0.18, 0.7], small: 2, gap: 1, hollow: 0.35, lean: 18}
+  - {id: tussock, type: grass, height: 0.35, stock: true}
+  - {id: grass, type: scatter, stock: [tussock], count: 7, area: [4.2, 3.2], size: [0.6, 1.1], gap: 1.1, hollow: 0.4}
+variations:
+  basalt: {title: Black basalt pillars, parameters: {stone: [0.17, 0.17, 0.18], lichen: {colour: [0.55, 0.56, 0.5], share: 0.22}}, changes: {set: {great: {shape: pillar, size: 1.9, faces: 10}, second: {shape: pillar, size: 1.3, faces: 9}, small-a: {shape: slab}}}}
+  quartzite: {title: Pale quartzite, parameters: {stone: [0.74, 0.72, 0.68], lichen: {colour: [0.2, 0.2, 0.19], share: 0.25}}, changes: {set: {great: {shape: split}, second: {shape: pyramid}}}}
+  schist: {title: Green schist in steps, parameters: {stone: [0.34, 0.4, 0.34], lichen: {colour: [0.7, 0.38, 0.1], share: 0.28}}, changes: {set: {great: {shape: stepped}, second: {shape: slab}}}}
+provenance: {source: original-design}

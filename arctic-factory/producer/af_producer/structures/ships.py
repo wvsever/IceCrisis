@@ -660,14 +660,21 @@ def anchor(k, size=1.0, tint=DARK):
             k.prism(q, .17, .30, STEEL, tint, .6)
 
 
-def funnel(k, p, height, long_=2.6, wide=1.5, tint=WHITE, band=(.5, .14, .1), pipes=2, rake=.12):
-    """Oval funnel, long axis along Z, with a dark top and exhaust pipes."""
+def funnel(k, p, height, long_=2.6, wide=1.5, tint=WHITE, band=(.5, .14, .1), pipes=2, rake=.12, square=.85, taper=1.0, top=BLACK, bands=None):
+    """Oval funnel, long axis along Z, with a dark top and exhaust pipes. `square` below .5 gives it flat sides, `taper` is the width of its top as
+    a share of its foot, and `bands` are (from, to, tint) in shares of the height, from below, instead of the one band."""
     n = pick(k, 28, 10, 6)
     with k.at(p):
         a = np.arange(n) * 2 * np.pi / n
         def loop(y, f):
-            return np.stack([wide / 2 * f * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** .85, np.full(n, y), -long_ / 2 * f * np.sin(a) + rake * y], 1)
-        for y0, y1, f, t in ((0, .62, 1.0, tint), (.62, .82, 1.008, band), (.82, 1, 1.0, BLACK)):
+            f = f * (1 - (1 - taper) * y / height) if taper != 1 else f; along = np.sin(a) if square >= .5 else np.sign(np.sin(a)) * np.abs(np.sin(a)) ** square
+            return np.stack([wide / 2 * f * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** square, np.full(n, y), -long_ / 2 * f * along + rake * y], 1)
+        levels = ((0, .62, 1.0, tint), (.62, .82, 1.008, band), (.82, 1, 1.0, top))
+        if bands is not None:
+            levels, at = [], 0.0
+            for lo, hi, colour in (*bands, (1.0, 1.0, top)):
+                levels += [(at, lo, 1.0, tint)] * (lo > at) + [(lo, hi, 1.008, colour)] * (hi > lo); at = hi
+        for y0, y1, f, t in levels:
             k.grid([loop(height * y0, f), loop(height * y1, f * .985)], STEEL, t, .22, 60, close=True)
         k.grid([loop(height, .985), loop(height + .05, 1.03), loop(height + .1, .98),
                 loop(height - .15, .9)] if k.detail == 0 else [loop(height, .985), loop(height, .5)], STEEL, BLACK, .25, 40, close=True)

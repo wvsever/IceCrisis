@@ -27,5 +27,24 @@ finishes:
   hull-boards-yellow: {surface: painted-boards, tint: [0.78, 0.56, 0.17], wear: 0.17}
   hull-boards-black: {surface: painted-boards, tint: [0.1, 0.11, 0.12], wear: 0.2}
   hull-boards-brown: {surface: painted-boards, tint: [0.42, 0.19, 0.11], wear: 0.2}
+  hull-boards-orange: {surface: painted-boards, tint: [0.76, 0.33, 0.12], wear: 0.2}
+  hull-boards-turquoise: {surface: painted-boards, tint: [0.16, 0.5, 0.5], wear: 0.17}
+  hull-boards-sky: {surface: painted-boards, tint: [0.42, 0.6, 0.7], wear: 0.2}
+  hull-boards-navy: {surface: painted-boards, tint: [0.09, 0.15, 0.26], wear: 0.17}
+  hull-boards-grey: {surface: painted-boards, tint: [0.47, 0.5, 0.5], wear: 0.25}
+  hull-boards-maroon: {surface: painted-boards, tint: [0.31, 0.08, 0.09], wear: 0.2}
+  hull-boards-olive: {surface: painted-boards, tint: [0.33, 0.36, 0.2], wear: 0.25}
+  ship-turquoise: {surface: painted-steel, tint: [0.1, 0.42, 0.44], wear: 0.1}
+  ship-maroon: {surface: painted-steel, tint: [0.32, 0.08, 0.09], wear: 0.12}
+  ship-sand: {surface: painted-steel, tint: [0.66, 0.58, 0.42], wear: 0.15}
+  ship-deck-red: {surface: painted-steel, tint: [0.43, 0.2, 0.15], wear: 0.3}
+  gelcoat-white: {surface: moulded, tint: [0.86, 0.87, 0.85], wear: 0.15}
+  gelcoat-red: {surface: moulded, tint: [0.56, 0.11, 0.08], wear: 0.2}
+  gelcoat-blue: {surface: moulded, tint: [0.1, 0.27, 0.48], wear: 0.2}
+  gelcoat-yellow: {surface: moulded, tint: [0.82, 0.61, 0.12], wear: 0.2}
+  gelcoat-green: {surface: moulded, tint: [0.13, 0.36, 0.24], wear: 0.2}
+  gelcoat-orange: {surface: moulded, tint: [0.82, 0.33, 0.08], wear: 0.2}
+  gelcoat-grey: {surface: moulded, tint: [0.5, 0.53, 0.54], wear: 0.25}
+  bare-aluminium: {surface: metal, tint: [0.7, 0.72, 0.73], wear: 0.35}
   mahogany: {surface: timber, tint: [0.47, 0.2, 0.11], wear: 0.62}
   deck-planks: {surface: timber, tint: [0.62, 0.55, 0.46], wear: 0.45}
