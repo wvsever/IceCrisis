@@ -1,6 +1,7 @@
-/** Keys and the mouse. What is held down is read once for each step; what happens once is told. */
+/** Keys, the mouse and a gamepad. What is held down is read once for each step; what happens once is told. */
 import { Capture } from '../input/capture.ts';
 import { Held } from '../input/held.ts';
+import { A, LB, LEFT, Pad, RB, RIGHT, START, UP, DOWN, X } from '../input/pad.ts';
 import { PINGS, type Ping } from '../net/protocol.ts';
 import { encode } from '../sim/walker.ts';
 
@@ -11,8 +12,9 @@ export interface Asked {
 }
 
 export class Input {
-  readonly held = new Held(); readonly mouse: Capture;
+  readonly held = new Held(); readonly mouse: Capture; readonly pad = new Pad(); private readonly asked: Asked;
   constructor(view: () => HTMLElement, asked: Asked) {
+    this.asked = asked;
     const { held } = this;
     this.mouse = new Capture(view, () => { if (asked.playing() && !asked.away() && document.hasFocus()) asked.aside(true); }, () => asked.playing() && !asked.away());
     addEventListener('keydown', (e) => {
@@ -26,9 +28,20 @@ export class Input {
     addEventListener('mousemove', (e) => { if (asked.playing() && (this.mouse.held || e.buttons & 1)) asked.turn(e.movementX * 0.0032, e.movementY * 0.0026); });
     document.addEventListener('click', (e) => { if (asked.playing() && e.target === view()) { asked.touched(); this.mouse.ask(); } });
   }
+  /** Looks at the gamepad, once for each picture: the right stick looks around, Start opens the menu, and the shoulders go to another bear once yours is out. */
+  poll(seconds: number) {
+    const { pad, asked } = this; pad.read(); if (!asked.playing()) return;
+    if (pad.pressed(START)) { asked.aside(!asked.away()); return; }
+    if (asked.away()) return;
+    if (pad.busy) asked.touched();
+    const [x, y] = pad.right; if (x || y) asked.turn(x * Math.abs(x) * 3.4 * seconds, y * Math.abs(y) * 2 * seconds);
+    for (const [button, step] of [[LB, -1], [RB, 1]] as const) if (pad.pressed(button)) asked.watch(step);
+  }
   /** What the bear is told to do, seen from a camera that looks along `yaw`. */
   keys(yaw: number): number {
-    const { held } = this, x = held.either(['KeyD'], ['KeyA']), z = held.either(['KeyW'], ['KeyS']);
-    return encode({ heading: x || z ? yaw + Math.atan2(-x, z) : null, jump: held.on('Space'), act: held.on('KeyE'), walk: held.on('ShiftLeft', 'ShiftRight') });
+    const { held, pad } = this, live = this.asked.playing() && !this.asked.away(), on = (button: number) => live && pad.on(button), push = live ? pad.left : [0, 0] as const;
+    const kx = held.either(['KeyD'], ['KeyA']) || Number(on(RIGHT)) - Number(on(LEFT)), kz = held.either(['KeyW'], ['KeyS']) || Number(on(UP)) - Number(on(DOWN)), x = kx || kz ? kx : push[0], z = kx || kz ? kz : -push[1];
+    // Halfway out, the stick walks.
+    return encode({ heading: x || z ? yaw + Math.atan2(-x, z) : null, jump: held.on('Space') || on(A), act: held.on('KeyE') || on(X), walk: held.on('ShiftLeft', 'ShiftRight') || (!!(x || z) && Math.hypot(x, z) < 0.55) });
   }
 }

@@ -62,12 +62,14 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air, reveals: R
   }, rest: (at: V3) => ({ colour: white as unknown as V3, shows: haze(at).oneMinus() as unknown as F }) };
   /** The streams themselves: long soft bands of the finest snow, that bend with the wind and lie on the ice whatever its height. Each is a row of pieces between joints. */
   const LONG = 22;
-  const wideOf = (band: N) => pow(chanceOf(band, 4), 3).mul(storm.mul(0.2).add(0.05)).add(0.03) as unknown as F;
+  const wideOf = (band: N) => pow(chanceOf(band, 4), 3).mul(storm.mul(0.3).add(0.07)).add(0.045) as unknown as F;
   /** What a band is at a joint, `u` from 0 to 1 along it: its place, how much snow blows there, which way it goes, and how far along the wind. Only this takes long to work out. */
   const joint = (band: N, u: F, { eye }: Lens) => {
     const ex = eye.x as unknown as F, ez = eye.z as unknown as F, long = chanceOf(band, 3).mul(8).add(6), box = vec3(LANE, 1, LANE) as unknown as V3, mine = vec3(along(ex, ez), 0, across(ex, ez)) as unknown as V3;
-    const q = around(vec3(chanceOf(band, 1).mul(LANE).add(windGone.mul(chanceOf(band, 5).mul(0.16).add(0.62))), 0.5, chanceOf(band, 2).mul(LANE)) as unknown as V3, box, mine).toVar(), c = q.z as unknown as F, s = q.x.add(u.sub(0.5).mul(long)).toVar() as unknown as F, bend = snake(s, c).toVar();
-    const flat = back(s, c.add(bend) as unknown as F).toVar(), ground = heightOf(flat.x as unknown as F, flat.y as unknown as F).toVar(), p = vec3(flat.x, max(ground, 0.42), flat.y).toVar(), lean = back(float(1) as unknown as F, snake(s.add(0.3) as unknown as F, c).sub(bend).div(0.3) as unknown as F);
+    const q = around(vec3(chanceOf(band, 1).mul(LANE).add(windGone.mul(chanceOf(band, 5).mul(0.16).add(0.62))), 0.5, chanceOf(band, 2).mul(LANE)) as unknown as V3, box, mine).toVar(), c = q.z as unknown as F, s = q.x.add(u.sub(0.5).mul(long)).toVar() as unknown as F, own = chanceOf(band, 8).mul(1.6).toVar(),
+      // Each bends at a slightly different place. All at once they would lie side by side like the tracks of a ski.
+      bend = snake(s.add(own) as unknown as F, c).toVar();
+    const flat = back(s, c.add(bend) as unknown as F).toVar(), ground = heightOf(flat.x as unknown as F, flat.y as unknown as F).toVar(), p = vec3(flat.x, max(ground, 0.42), flat.y).toVar(), lean = back(float(1) as unknown as F, snake(s.add(own).add(0.3) as unknown as F, c).sub(bend).div(0.3) as unknown as F);
     const much = gathered(s, c).mul(inside(q as unknown as V3, box, mine)).mul(overIce(ground)).mul(smoothstep(3, 10, length(eye.sub(p)))).toVar();
     return { place: vec4(p, much) as unknown as V4, goes: vec4(lean, s, 0) as unknown as V4 };
   };
@@ -81,7 +83,7 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air, reveals: R
     const drawn = reveals ? max(wide, length(toEye).mul(THIN).div(zoom.mul(viewportSize.y))).toVar() : wide;
     // Where no snow blows the band has no width, and costs nothing.
     const broad = drawn.mul(step(LITTLE, much)).toVar(), lifted = p.add(vec3(0, side.y.abs().mul(broad).add(0.012), 0)).add(side.mul(v).mul(broad)).toVar();
-    look.assign(vec4(vec2(v, u), much.mul(storm.mul(0.04).add(0.4)).mul(float(1).sub(wide.mul(1.6))).mul(haze(lifted as unknown as V3).oneMinus()).mul(wide.div(drawn)), 0));
+    look.assign(vec4(vec2(v, u), much.mul(storm.mul(0.06).add(0.24)).mul(float(1).sub(wide.mul(1.6))).mul(haze(lifted as unknown as V3).oneMinus()).mul(wide.div(drawn)), 0));
     thread.assign(vec2(goes.z.sub(windGone.mul(0.85)).mul(0.09).add(chanceOf(band, 6)), v.mul(wide).mul(0.28).add(chanceOf(band, 7))));
     const at = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(lifted, 1))).toVar(); if (reveals) deep.assign(at.w); return at;
   };
@@ -89,7 +91,7 @@ function parts({ time, sun, white, grey, haze, heightOf, wind }: Air, reveals: R
   function streams(count: number, renderer: WebGPURenderer | null) {
     const m = new NodeMaterial(); m.transparent = true; m.depthWrite = false; m.fog = false; m.side = 2; const look = varyingProperty('vec4', 'vStream'), thread = varyingProperty('vec2', 'vThread'), deep = varyingProperty('float', 'vDeep');
     // A band is often thinner than a point of the screen, and then these run far past its edges.
-    m.fragmentNode = Fn(() => { const x = look.x.mul(look.x).oneMinus().max(0).toVar(), u = look.y.mul(look.y.oneMinus()).mul(4).max(0).toVar(), fine = texture(NOISE, thread).r; const a = look.z.mul(x).mul(x).mul(u).mul(smoothstep(0.3, 0.7, fine)).mul(1.3).clamp(0, 1); return vec4(white, reveals ? a.mul(reveals(deep as unknown as F)) : a); })();
+    m.fragmentNode = Fn(() => { const x = look.x.mul(look.x).oneMinus().max(0).toVar(), u = look.y.mul(look.y.oneMinus()).mul(4).max(0).toVar(), fine = texture(NOISE, thread).r.mul(0.6).add(texture(NOISE, thread.mul(vec2(4.3, 2.6)).add(0.31)).r.mul(0.4)); const a = look.z.mul(x).mul(x).mul(u).mul(smoothstep(0.36, 0.66, fine)).mul(1.3).clamp(0, 1); return vec4(white, reveals ? a.mul(reveals(deep as unknown as F)) : a); })();
     const u = positionGeometry.x.add(0.5) as unknown as F, v = positionGeometry.y.mul(2) as unknown as F, ready = (mesh: InstancedMesh) => { mesh.frustumCulled = false; mesh.renderOrder = 2; return mesh; };
     if (!choosesItself(renderer)) {
       m.vertexNode = Fn(() => streamLook(instanceIndex, u, v, joint(instanceIndex, u, CAMERA), look, thread, deep))();
