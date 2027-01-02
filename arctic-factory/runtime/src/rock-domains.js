@@ -18,3 +18,16 @@ export function formationTint(regional, formation, strata, loose, local, { mix, 
   const rock = mix(vec3(...d.dark), vec3(...d.light), contact);
   return mix(rock, local, loose.mul(1 - d.talusRetention));
 }
+
+const beddingAxis = v => v.y.add(v.x.mul(0.11));
+
+// Broad cliff bedding: the second coordinate varies along the fjord.
+export function cliffBeddingUV(p, warp, vec2) {
+  return vec2(beddingAxis(p).add(warp.mul(190)).div(900), p.z.div(21000));
+}
+
+// Analytic linear footprint, valid inside non-uniform shader flow. As before,
+// the slowly varying noise warp is held constant over the pixel footprint.
+export function cliffBeddingGradient(delta, vec2) {
+  return vec2(beddingAxis(delta).div(900), delta.z.div(21000));
+}

@@ -12,7 +12,7 @@ export const TUNE = {
   /** Metres and ticks for calming the cub, helping it over, helping a bear, and taking over as guide. */ near: 3.2, /** From the other side of the water a cub is helped over from here: over the widest water, with both a step from the edge. */ across: 5.8, calm: 90, boost: 60, save: 90, hand: 25, /** Ticks before a cub that has a good guide changes to another one. */ keep: 5 * RATE,
   drain: 6, rest: 10, saved: 40,
   /** Points of warmth per second. Storm counts from 0 to 1. */ water: 1.1, storm: 0.22, shelter: 9, cubWater: 2.5, cubStorm: 0.55, cuddle: 0.12,
-  shelterReach: 7, /** The cub is seen from here. */ sight: 17, /** Ticks that someone stands still to hear the cub, how much of the distance the place may be wrong, and by how many metres at least and at most. */ listen: 2 * RATE, heard: 0.12, close: 4, most: 20, /** Metres inside the shore that count as safe. */ inland: 1.2,
+  shelterReach: 7, /** A cub that is colder than this looks for the lee of a shelter. */ cosy: 80, /** The cub is seen from here. */ sight: 17, /** Ticks that someone stands still to hear the cub, how much of the distance the place may be wrong, and by how many metres at least and at most. */ listen: 2 * RATE, heard: 0.12, close: 4, most: 20, /** Metres inside the shore that count as safe. */ inland: 1.2,
   /** A cub that nobody has found does not get colder than this. */ patient: 35,
   /** Ticks without a key after which the computer plays someone's bear, until they press one. */ idle: 45 * RATE,
 };
@@ -216,6 +216,8 @@ function mind(s: Rescue, cub: Cub): number {
     }
   }
   const to = floeOf(field, cub.next);
+  // On the ice of a shelter it goes into the lee by itself, as long as it is not warm.
+  if (!to && cub.warmth < TUNE.cosy) { const lee = s.shelters.find((p) => p.id === here.id); if (lee && flat(me, lee) > TUNE.shelterReach - 1.2) { const c = centre(field, here, tick); return towards(me, c.x + lee.x - here.x, c.z + lee.z - here.z, TUNE.shelterReach - 1.5, true); } if (lee) return 0; }
   if (!to) { if (!guide || guide.on !== me.on) return 0; const d = flat(me, guide); return d > 2.4 ? towards(me, guide.x, guide.z, 0, d < 4) : 0; }
   const g = gap(field, here, to, tick);
   if (g.width > HOP + 0.2) { // To the edge, and there it needs a push.

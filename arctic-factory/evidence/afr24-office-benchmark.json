@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 1,
+  "kind": "historical-photographic-benchmark-not-acceptance",
+  "reference": {
+    "manifestPath": "games/charge-rage/references/aguilonius-hq/manifest.json",
+    "packSha256": "f8db885e9bf457abd404bdbe07207fe60a9de47a838a94372afb97e173bf9d8b",
+    "packManifestSha256": "f379945df3e960df6f27d4a6a98569f635b0ec89c03f1ddb39d5b0b31b206a74",
+    "filesVerifiedAgainstPackManifest": 12,
+    "dimensions": [
+      710,
+      1536
+    ],
+    "rights": "private third-party Street View references; redistribution unverified"
+  },
+  "capture": {
+    "runId": 53302832375,
+    "artifactId": 18468653487,
+    "archiveSha256": "efc0072709aacf48f3f83cde493e1de35288bae6688685b6249668be15b1feba",
+    "manifestSha256": "d6976820635e2409c0bcd4eec797007d35693cadd6d16ef1caea950acadf96ff",
+    "commit": "05b966f85e26bde12d132c81dc488b3467c94349",
+    "sceneRevision": "r-18d1e51d1cf125ead0343e19863949db",
+    "backend": "webgpu",
+    "adapter": "Google SwiftShader",
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "imageAndReceiptPairsVerified": 11
+  },
+  "orb": {
+    "method": "independent reproduction of helper detection and mutual ratio filter; not full repository CLI",
+    "opencv": "4.13.0",
+    "numpy": "2.3.5",
+    "maxFeatures": 2400,
+    "maxSide": 1600,
+    "ratio": 0.75,
+    "minMatches": 8,
+    "exclusions": [],
+    "pairs": [
+      {
+        "reference": "IMG_1114.jpeg",
+        "referenceSha256": "c493e39df55d5352f295d7f065719045db6cdb05a6ab59633077ccb7b19a90a7",
+        "case": "office-gable--clear-daylight",
+        "captureSha256": "e5430b437f2668c1b73b24fdaa2c92e73c38834d0f298e9c642cfae45114610d",
+        "receiptSha256": "daecbb079fee466b6eae7538c3cd204c28b8d88c364e832ae67c043f6f41bf55",
+        "keypoints": [
+          2400,
+          2400
+        ],
+        "mutualMatches": 3,
+        "status": "insufficient-correspondence"
+      },
+      {
+        "reference": "IMG_1115.jpeg",
+        "referenceSha256": "bd855340f00aae8ee6696262016817f31b102fa9d30ac33ee86359767a535cd0",
+        "case": "office-west--clear-daylight",
+        "captureSha256": "fa252dbc00e0b4342a72adf15a45aa865856e9ae36d1ced64a32d6873e457276",
+        "receiptSha256": "41659dd6dded0a040f4a882f5fc9338ca5f555a2204cdbeae4cf8b1109067464",
+        "keypoints": [
+          2400,
+          2400
+        ],
+        "mutualMatches": 2,
+        "status": "insufficient-correspondence"
+      },
+      {
+        "reference": "IMG_1111.jpeg",
+        "referenceSha256": "6918b5a9429bdcb85ab4eff3db693ccf0d7818798577d92c0d55609535b57c7e",
+        "case": "office-street--clear-daylight",
+        "captureSha256": "56f57d44a10b8bf7544594b8db4ea8d2873bc1d1014c5526356e8ab257a886bd",
+        "receiptSha256": "2b0147f48b494629a21196b4bd62119eb1367ab0046cc8b575db32485171cc18",
+        "keypoints": [
+          2400,
+          2400
+        ],
+        "mutualMatches": 2,
+        "status": "insufficient-correspondence"
+      },
+      {
+        "reference": "IMG_1116.jpeg",
+        "referenceSha256": "f2bb27be031b7aa0048896f5add2766f44f18673ec94e278395ecdcd72f8adf4",
+        "case": "office-west--clear-daylight",
+        "captureSha256": "fa252dbc00e0b4342a72adf15a45aa865856e9ae36d1ced64a32d6873e457276",
+        "receiptSha256": "41659dd6dded0a040f4a882f5fc9338ca5f555a2204cdbeae4cf8b1109067464",
+        "keypoints": [
+          2400,
+          2400
+        ],
+        "mutualMatches": 2,
+        "status": "insufficient-correspondence"
+      },
+      {
+        "reference": "IMG_1120.jpeg",
+        "referenceSha256": "37904dcc630016804660d3cd1ebd39ee4400d17e17c245d4f53d929f878c9b8b",
+        "case": "office-front--clear-daylight",
+        "captureSha256": "0da4ffb093969080e150e76d6c8e016a6a0cd5a599346aed028363defe5242d2",
+        "receiptSha256": "943c00c0a1b0ac587c7fedf9d556b513de1eb395ec057179b2107a912f91091b",
+        "keypoints": [
+          2400,
+          2400
+        ],
+        "mutualMatches": 1,
+        "status": "insufficient-correspondence"
+      }
+    ]
+  },
+  "manual": {
+    "case": "office-gable--clear-daylight",
+    "reference": "IMG_1114.jpeg",
+    "landmarkMethod": "approximate manually selected four lower and eave corners of white gable, scaled to original orientation-corrected pixels from inspection previews; apex withheld",
+    "landmarks": [
+      [
+        203,
+        616,
+        336,
+        242
+      ],
+      [
+        533,
+        616,
+        1187,
+        283
+      ],
+      [
+        203,
+        776,
+        320,
+        594
+      ],
+      [
+        533,
+        776,
+        1192,
+        597
+      ]
+    ],
+    "holdout": [
+      375,
+      539,
+      784,
+      46
+    ],
+    "maxResidualPixels": 8,
+    "fit": {
+      "a": 2.5098513011152415,
+      "b": 0.06052044609665427,
+      "tx": -122.75304832713749,
+      "ty": -1340.1280297397768,
+      "scale": 2.5105808646816397,
+      "rotationDegrees": 1.3813146231703615,
+      "residuals": [
+        27.322880099866424,
+        45.753820406435885,
+        32.513354419582505,
+        49.03050601866257
+      ],
+      "rms": 39.6896100849944,
+      "max": 49.03050601866257
+    },
+    "holdoutErrorPixels": 10.777903417633986,
+    "status": "alignment-rejected"
+  },
+  "metrics": null,
+  "reviewRequired": true
+}

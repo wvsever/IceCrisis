@@ -63,6 +63,7 @@ export const rooms = (mode: Mode) => describe('rooms', () => {
     play(room, 3); expect(a!.last('state').ack).toBe(0);
     a!.keys(...Array<number>(60).fill(encode({ jump: true }))); a!.say({ t: 'keys', era, seq: 5, keys: [0, 0, 0] }); play(room, 3); expect(a!.last('state').ack).toBeGreaterThan(55); expect(a!.last('state').ack).toBeLessThanOrEqual(60);
   });
+  it('passes on what a computer bear calls, from where it is', () => { const { room, all: [a] } = start(mode, 1, 1); play(room, 300); let once = true; room.match!.calls = () => (once ? ((once = false), [{ slot: 1, what: 'safe' as const }]) : []); play(room, 3); const { slots } = a!.last('room'); expect(a!.got.filter((m) => m.t === 'ping')).toEqual([expect.objectContaining({ from: slots[1], what: 'safe' })]); });
   it('lets a flood of pings through one at a time', () => { const { room, all: [a] } = start(mode, 1, 1); play(room, 300); const t = Date.now(); for (let n = 0; n < 50; n++) a!.say({ t: 'ping', what: 'help' }, t + n); expect(a!.got.filter((m) => m.t === 'ping')).toHaveLength(1); });
   it('keeps the seed and what is to come to itself while it is played', () => {
     const { room, all: [a] } = start(mode, 1, 2); play(room, 900); const text = JSON.stringify(a!.got); for (const word of ['seed', 'breaks', 'random']) expect(text).not.toContain(`"${word}"`);
