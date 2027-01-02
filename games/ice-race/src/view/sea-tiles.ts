@@ -1,11 +1,15 @@
 /** The surface of the water, in tiles: with fine points near the camera, where live waves have a shape, and coarse ones elsewhere. */
-import { Box3, BufferAttribute, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Vector3, Vector4, type Material } from 'three';
+import { Box3, BufferAttribute, DynamicDrawUsage, Frustum, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, Vector3, Vector4, type Camera, type Material } from 'three';
 import type { Node } from 'three/webgpu';
 import { abs, attribute, Fn, positionGeometry, round, select, uniform, vec2 } from 'three/tsl';
 import type { Shore } from './water.ts';
 
 /** The land with its channel, in tiles of `TILE` metres, with a point every `STEP` metres. */
 const X = -188, Z = -152, COLUMNS = 32, ROWS = 25, TILE = 12, STEP = 1.5, FINE = 0.3, NEAR = 6;
+/** The lowest and the highest that the water ever gets, with some room, in metres. */
+const LOW = -6, HIGH = 10;
+const same = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((t, n) => t === b[n]);
+const frustum = new Frustum(), view = new Matrix4(), box = new Box3();
 const rim = uniform(new Vector4());
 /** Where the coarse squares lie, and whether a place is among the fine ones. */
 export const SQUARES = { x: X, z: Z, step: STEP, fine: (p: Node<'vec2'>) => p.x.greaterThan(rim.x).and(p.y.greaterThan(rim.y)).and(p.x.lessThan(rim.z)).and(p.y.lessThan(rim.w)) };
@@ -30,7 +34,7 @@ function tiles(cells: number, most: number, material: Material) {
 
 export class SeaTiles {
   readonly root = new Group();
-  private readonly coarse; private readonly fine; private readonly wet: (readonly number[])[] = []; private column = -99; private row = -99;
+  private readonly coarse; private readonly fine; private around: readonly (readonly number[])[] = []; private close: readonly (readonly number[])[] = []; private shown: (readonly (readonly number[])[])[] = [[], []]; private readonly wet: (readonly number[])[] = []; private column = -99; private row = -99;
   /** `reach`: how far the sea goes, in metres. */
   constructor(material: Material, shore: Shore, fine: boolean, reach = 750) {
     const x1 = X + COLUMNS * TILE, z1 = Z + ROWS * TILE, { data, width, height } = shore.map.image as { data: Uint8Array; width: number; height: number };
@@ -48,8 +52,14 @@ export class SeaTiles {
   }
   aim(x: number, z: number) {
     const i = Math.round((x - X) / TILE) - NEAR / 2, j = Math.round((z - Z) / TILE) - NEAR / 2; if (i === this.column && j === this.row) return;
-    this.column = i; this.row = j; if (!this.fine) { this.coarse.fill(this.wet); return; }
+    this.column = i; this.row = j; if (!this.fine) { this.coarse.fill(this.shown[0] = this.around = this.wet); return; }
     const x0 = X + i * TILE, z0 = Z + j * TILE, near = (t: readonly number[]) => t[2] === TILE && t[3] === TILE && t[0]! >= x0 && t[0]! < x0 + NEAR * TILE && t[1]! >= z0 && t[1]! < z0 + NEAR * TILE;
-    rim.value.set(x0, z0, x0 + NEAR * TILE, z0 + NEAR * TILE); this.fine.fill(this.wet.filter(near)); this.coarse.fill(this.wet.filter((t) => !near(t)));
+    rim.value.set(x0, z0, x0 + NEAR * TILE, z0 + NEAR * TILE); this.fine.fill(this.shown[1] = this.close = this.wet.filter(near)); this.coarse.fill(this.shown[0] = this.around = this.wet.filter((t) => !near(t)));
+  }
+  /** Only the tiles that this camera sees from now on: every point of the others would be worked out for nothing. After `aim`. */
+  look(camera: Camera) {
+    camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    const seen = ([x, z, w, d]: readonly number[]) => { box.min.set(x!, LOW, z!); box.max.set(x! + w!, HIGH, z! + d!); return frustum.intersectsBox(box); }, around = this.around.filter(seen), close = this.close.filter(seen);
+    if (!same(around, this.shown[0]!)) this.coarse.fill(this.shown[0] = around); if (!same(close, this.shown[1]!)) this.fine?.fill(this.shown[1] = close);
   }
 }
