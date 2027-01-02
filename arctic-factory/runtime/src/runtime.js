@@ -29,10 +29,11 @@ const isAfloat = ({ material, geometry: { boundingBox: { min, max } } }) =>
 
 /**
  * Creates the runtime for a package returned by loadScenePackage().
- * options: canvas, width, height, dpr, mode, pixelThreshold, anisotropy (default 8, or 4 on a software adapter), shadowMapSize, reflectionScale, waterOpticalProfile, onLost, onError.
+ * options: canvas, width, height, dpr, mode, pixelThreshold, anisotropy (default 8, or 4 on a software adapter), shadowMapSize, reflectionScale, waterOpticalProfile, cloudModel, onLost, onError.
  */
 export async function createRuntime(pkg, options) {
-  const { width, height, pixelThreshold = 1, shadowMapSize = 2048, reflectionScale = 0.5, waterOpticalProfile = 'legacy' } = options;
+  const { width, height, pixelThreshold = 1, shadowMapSize = 2048, reflectionScale = 0.5, waterOpticalProfile = 'legacy', cloudModel = 'projected' } = options;
+  if (!['projected', 'volume'].includes(cloudModel)) throw new BackendError('invalid-cloud-model', cloudModel);
   validateWaterOpticalProfile(waterOpticalProfile);
   const started = performance.now(), timings = {}, errors = [];
   const lap = async (name, work) => { const t = performance.now(); const r = await work(); timings[name] = Math.round(performance.now() - t); return r; };
@@ -61,6 +62,7 @@ export async function createRuntime(pkg, options) {
   };
 
   try {
+    if (cloudModel === 'volume' && backend.actual !== 'webgpu') throw new BackendError('cloud-model-backend', 'volume requires actual WebGPU');
     const scene = new Scene();
     const sun = owned.sun = createSun({ mapSize: shadowMapSize });
     const yardLights = new Group(); scene.add(yardLights);
@@ -98,7 +100,7 @@ export async function createRuntime(pkg, options) {
     });
     const bounds = instances.reduce((b, i) => b.union(i.box), new Box3());
 
-    const atmosphere = owned.atmosphere = createAtmosphere(noise);
+    const atmosphere = owned.atmosphere = createAtmosphere(noise, { cloudModel });
     scene.backgroundNode = atmosphere.background;
     scene.fogNode = atmosphere.haze;
     sun.shadow.casters = bounds;
@@ -167,6 +169,7 @@ export async function createRuntime(pkg, options) {
         // Only the standalone photographic viewer uses this optional lamp exposure bracket.
         if (lamps) lamps.value = exposureFromEv100(profile.lampExposureEv100);
         selectYardLights(profile);
+        atmosphere.setCloudOrigin(camera.position);
         scene.environment = atmosphere.environment(renderer);
         const lods = chooseLods(spec);
         placeLods(lods);
@@ -206,7 +209,7 @@ export async function createRuntime(pkg, options) {
       },
       report() {
         return {
-          state, backend, waterOpticalProfile, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, lampExposure: exposureFromEv100(current.profile.lampExposureEv100), sunLux: current.light.sunLux, skyHorizontalLux: current.light.skyHorizontalLux.map(v => Number(v.toPrecision(6))) },
+          state, backend, waterOpticalProfile, cloudModel, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, lampExposure: exposureFromEv100(current.profile.lampExposureEv100), sunLux: current.light.sunLux, skyHorizontalLux: current.light.skyHorizontalLux.map(v => Number(v.toPrecision(6))) },
           lod: { method: 'scene descriptor policy per instance; terrain review refines by actual screen-space error', pixelThreshold, terrainReviewMaxErrorPixels: TERRAIN_REVIEW_MAX_ERROR_PIXELS, summary: summarizeLods(current.lods), instances: current.lods },
           localFixtures: { method: 'photographic yard and entrance spill spotlights', castShadows: false, lights: yardPlan },
           reflection: { method: 'planar mirror pass', size: [water.reflectionTarget.width, water.reflectionTarget.height] },
