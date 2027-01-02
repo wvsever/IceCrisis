@@ -25,11 +25,13 @@ import type { Blow } from '../sim/solid.ts';
 import { gustAt } from '../sim/wind.ts';
 import { FINE } from '../../../../arctic-engine/contracts/layers.ts';
 import type { Model } from '../../../../arctic-engine/assets/models.ts';
+import { Waterfall } from './waterfall.ts';
 import { bridges } from './bridges.ts';
 import { CarView } from './car.ts';
 import { SOFT } from '../sim/solid.ts';
 import { landOf } from './land.ts';
 import { norway } from './norway.ts';
+import { peaks } from './peaks.ts';
 import { Roadside } from './roadside.ts';
 import { Sea } from './sea.ts';
 import { TunnelView } from './tunnel.ts';
@@ -38,6 +40,8 @@ import { Windsocks } from './windsock.ts';
 const { clamp } = MathUtils;
 /** The sun stands low in the south-west, over the mouth of the fjord, and lights the eastern wall. */
 const SIDE = new Vector3(-0.72, 0, 0.5).normalize();
+/** Over Trollstigen it stands in the north-north-west, as late on a summer evening: from the south no sun reaches that wall. */
+const NORTHERN = new Vector3(-0.45, 0, -0.89).normalize();
 /** Times of day, and how much the lamps of the car are needed. */
 export const LIGHTS = { day: [CLEAR, 0], evening: [GOLDEN, 0.1], dusk: [DUSK, 1], night: [NIGHT, 1] } as const satisfies Record<string, readonly [LightState, number]>;
 export type LightName = keyof typeof LIGHTS;
@@ -61,10 +65,11 @@ export class World {
   private readonly sun = new DirectionalLight(); private readonly fill = new HemisphereLight(0xc8e0f2, 0x8fa4b4); private readonly shadow = new StableSunShadow(this.sun, null);
   /** The tunnel, where the stage has one; its two nearest lamps, and how far they and not the sky light what is close to the car. */ tunnel: TunnelView | null = null; private readonly near = [new PointLight(0xffffff, 0, 24, 1.6), new PointLight(0xffffff, 0, 24, 1.6)] as const; private readonly roof = { much: uniform(0), light: uniform(new Vector3()), at: uniform(new Vector3()) };
   /** Seconds into the run, which say where the gusts of the wind are. */ run = 0; private socks: Windsocks | null = null;
+  /** The river that falls down the wall, where the stage has it. */ private fall: Waterfall | null = null;
   /** Open water, where the stage has it. */ sea: Sea | null = null;
   ground!: SnowGround; private passing: PassingPicture | null = null; private close: NearLand | null = null; private opened: Landscape | null = null; private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0; /** How much snow the wheels have thrown up from deep snow lately, 0 to about 1. */ private thick = 0;
 
-  private constructor(renderer: WebGPURenderer, stage: Stage, light: LightName, car: Model) { this.renderer = renderer; this.stage = stage; const [l, lamps] = LIGHTS[light]; this.light = facing(l, SIDE); this.lamps = lamps; this.car = new CarView(car); this.ghost = new CarView(car, true); }
+  private constructor(renderer: WebGPURenderer, stage: Stage, light: LightName, car: Model) { this.renderer = renderer; this.stage = stage; const [l, lamps] = LIGHTS[light]; this.light = facing(l, stage.hills?.around ? NORTHERN : SIDE); this.lamps = lamps; this.car = new CarView(car); this.ghost = new CarView(car, true); }
   static async open(renderer: WebGPURenderer, stage: Stage, camera: PerspectiveCamera, light: LightName, car: Model, openLand: OpenLandscape | null, note: (text: string) => void) { const w = new World(renderer, stage, light, car); await w.build(camera, openLand, note); return w; }
 
   private async build(camera: PerspectiveCamera, given: OpenLandscape | null, note: (text: string) => void) {
@@ -87,7 +92,8 @@ export class World {
       // Rock is dear, and the road runs for kilometres along its foot: only what is close by is drawn in full.
       note('Painting the mountains…'); await breathe(); this.weather(); this.shadow.follow(new Vector3(), light.sun, 130); const pieces = landIn(l.root), p = road.pointAt(stage.start); this.passing = new PassingPicture(renderer, pieces, scene, sun, this.fill, { size: debugged('far'), patient: new URLSearchParams(location.search).has('still') }); this.passing.whole(renderer, new Vector3(p.x, ground.height(p.x, p.z) + 2.5, p.z)); this.close = new NearLand(pieces, this.passing.worn); }
     }
-    if (!openLand || islands) { const all = new Group(), wide = islands ? 6.4 : 3.4; /* Drawn larger they stand as much further off, and the haze of their own size would hide them. */ all.add(mountains({ sun: light.sun, air: 1.6 / wide, ...(islands ? { open: Math.PI, ends: [1.15, 1.9] as const } : {}) })); all.scale.set(wide, 3.4 * (stage.hills?.peaks ?? 1), wide); scene.add(all); }
+    if (stage.hills?.around) { note('Raising the mountains…'); await breathe(); scene.add(peaks(stage.hills.around, stage.land, light.sun)); this.fall = new Waterfall(stage); scene.add(this.fall.root); }
+    else if (!openLand || islands) { const all = new Group(), wide = islands ? 6.4 : 3.4; /* Drawn larger they stand as much further off, and the haze of their own size would hide them. */ all.add(mountains({ sun: light.sun, air: 1.6 / wide, ...(islands ? { open: Math.PI, ends: [1.15, 1.9] as const } : {}) })); all.scale.set(wide, 3.4 * (stage.hills?.peaks ?? 1), wide); scene.add(all); }
     if (stage.paved) scene.add(bridges(stage, openLand ? SHADE : null));
     if (stage.tunnel) {
       note('Digging the tunnel…'); await breathe(); this.tunnel = new TunnelView(stage, this.lamps, light.lit); scene.add(this.tunnel.root, ...this.near);
@@ -148,7 +154,7 @@ export class World {
   }
   /** `tall`: points of the picture from top to bottom. */
   update(time: number, seconds: number, camera: PerspectiveCamera, focus: Vector3, tall: number) {
-    this.time = time; this.sky.time.value = time; this.weather(); this.passing?.follow(this.renderer, camera.position, seconds); this.close?.look(camera.position); this.ground.update(time, camera.position, tall); this.powder.update(time, seconds, camera.position, tall); this.sea?.update(time, seconds, camera.position, this.run); this.socks?.update(this.run, time, camera.position); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
+    this.time = time; this.sky.time.value = time; this.weather(); this.passing?.follow(this.renderer, camera.position, seconds); this.close?.look(camera.position); this.ground.update(time, camera.position, tall); this.fall?.update(time, seconds, camera.position, this.powder); this.powder.update(time, seconds, camera.position, tall); this.sea?.update(time, seconds, camera.position, this.run); this.socks?.update(this.run, time, camera.position); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
   }
   /** How much the lamps are needed. */ get dark() { return Math.max(this.lamps, 0.4 * (this.tunnel?.car.roofed ?? 0)); }
   /** `shown` false: the snow goes on, without a picture. */

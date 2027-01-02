@@ -17,6 +17,7 @@ export interface Body extends Standing { readonly kind: Kind; /** Place on the s
 const FALLS: Partial<Record<Kind, Fall>> = { pole: [0.008, 0.03], cloth: [0.02, 0.03], arrow: [0.04, 0.13] };
 export const falls = (b: Body) => b.kind in FALLS;
 /** Metres that the rails go on before and after a bridge. */ export const RUN = 36;
+/** The low walls of stone: length of a piece, half the width, and height. */ export const LOW = { long: 4, half: 0.22, high: 0.78 } as const;
 /** Height of a heap of ice for each metre of its radius. */
 export const HEAP = 1.5;
 /** The same for a rock. */
@@ -26,12 +27,12 @@ const some = (n: number, salt: number) => { let h = Math.imul(n + 1, 374761393) 
 
 export const Solid = SolidOf<Body>;
 export type Solid = SolidOf<Body>;
-export interface Places { road: Road; ground: Pick<Ground, 'height'>; notes: readonly Note[]; /** Metres from the middle of the road to the foot of its bank. */ edge: number; /** Metres from one heap of ice along the road to the next. */ every: number; /** Rocks where there would be heaps of ice. */ stones: boolean; start: number; splits: readonly number[]; finish: number; /** From and to along the road, and metres from the middle to the railings. */ bridges: readonly (readonly [from: number, to: number])[]; rail: number; /** Where the road lies in a mountain. */ tunnel: { readonly from: number; readonly to: number; dug(x: number, z: number): number } | null }
+export interface Places { road: Road; ground: Pick<Ground, 'height'>; notes: readonly Note[]; /** Metres from the middle of the road to the foot of its bank. */ edge: number; /** Metres from one heap of ice along the road to the next. */ every: number; /** Rocks where there would be heaps of ice. */ stones: boolean; start: number; splits: readonly number[]; finish: number; /** From and to along the road, and metres from the middle to the railings. */ bridges: readonly (readonly [from: number, to: number])[]; rail: number; /** Where the road lies in a mountain. */ tunnel: { readonly from: number; readonly to: number; dug(x: number, z: number): number } | null; /** Where low walls of stone stand: whether the land drops away beside the road, to the left (-1) or to the right (1). Null where there are none. */ drops: ((s: number, way: number) => boolean) | null }
 /** Something that a stage has besides, in the order of its list. `along`: half its length along the road, where it is not round. */
 export interface Extra { kind: Kind; s: number; side: number; r: number; high: number; along?: number }
 /** Everything beside the road. `more`: what the land brings with it. `clear` says whether nothing stands within so many metres. */
-export function solidOf({ road, ground, notes, edge, every, stones, start, splits, finish, bridges, rail, tunnel }: Places, more?: (clear: (x: number, z: number, far: number) => boolean) => readonly Extra[]): Solid {
-  const all: Body[] = [], add = (kind: Kind, s: number, side: number, r: number, high: number, n: number, along = 0, across = 0, way: 'left' | 'right' = 'left') => { const p = road.pointAt(s, side); all.push({ id: all.length, kind, x: p.x, z: p.z, ax: p.tx * along - p.tz * across, az: p.tz * along + p.tx * across, r, top: ground.height(p.x, p.z) + high, s, side, n, way }); };
+export function solidOf({ road, ground, notes, edge, every, stones, start, splits, finish, bridges, rail, tunnel, drops }: Places, more?: (clear: (x: number, z: number, far: number) => boolean) => readonly Extra[]): Solid {
+  const all: Body[] = [], add = (kind: Kind, s: number, side: number, r: number, high: number, n: number, along = 0, across = 0, way: 'left' | 'right' = 'left') => { const p = road.pointAt(s, side); /* No pole or sign stands on the next leg of the road. */ if (drops && kind !== 'rail' && road.locate(p.x, p.z).far < edge + 1.1) return; all.push({ id: all.length, kind, x: p.x, z: p.z, ax: p.tx * along - p.tz * across, az: p.tz * along + p.tx * across, r, top: ground.height(p.x, p.z) + high, s, side, n, way }); };
   const sharp = notes.filter((n) => n.kind === 'bend').filter((n) => n.grade <= 3), gates = [start, ...splits, finish], held = (s: number) => bridges.some(([a, b]) => s > a - 4 && s < b + 4) || (!!tunnel && s > tunnel.from - 9 && s < tunnel.to + 9);
   // Poles every 25 metres: even ones left, odd ones right.
   for (let s = 12, n = 0; s < road.length - 8; s += 25, n++) if (!held(s)) for (const way of [0, 1] as const) add('pole', s, (way ? 1 : -1) * (edge + 1.9 + Math.sin(n * 2.7 + way) * 0.25), 0.05, 1.7, n * 2 + way);
@@ -54,6 +55,14 @@ export function solidOf({ road, ground, notes, edge, every, stones, start, split
   let n = 0; for (const [a, b] of bridges) {
     const many = Math.ceil((b - a + 2 * RUN) / 6), long = (b - a + 2 * RUN) / many, out = (s: number) => rail + (edge + 0.85 - rail) * smooth(2, 22, Math.max(a - s, s - b));
     for (let k = 0; k < many; k++) for (const way of [-1, 1]) { const s = a - RUN + k * long; if (tunnel && s > tunnel.from && s < tunnel.to + 1) continue; const from = out(s), to = out(s + long); add('rail', s + long / 2, (way * (from + to)) / 2, 0.1, 1.15, n++, long / 2, (way * (to - from)) / 2); }
+  }
+  if (drops) for (const way of [-1, 1]) {
+    // No wall of one or two pieces, and no such gap.
+    const deep = Array.from({ length: Math.floor((road.length - 6) / LOW.long) + 1 }, (_, k) => drops(3 + k * LOW.long, way));
+    for (let k = 0, s = 3; k < deep.length; k++, s += LOW.long) {
+      const side = way * (edge - 0.3), p = road.pointAt(s, side); if (bridges.some(([a, b]) => s > a - RUN - 3 && s < b + RUN + 3) || gates.some((g) => Math.abs(g - s) < 6) || deep.slice(Math.max(0, k - 2), k + 3).filter(Boolean).length < 3) continue;
+      const a = road.pointAt(s - LOW.long / 2, side), b = road.pointAt(s + LOW.long / 2, side); if ([a, p, b].some((q) => road.locate(q.x, q.z).far < edge - 0.6)) continue; all.push({ id: all.length, kind: 'rail', x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, ax: (b.x - a.x) / 2, az: (b.z - a.z) / 2, r: LOW.half, top: ground.height(p.x, p.z) + LOW.high, s, side, n: n++, way: 'left' });
+    }
   }
   if (tunnel) walls(road, tunnel, (x, z, ax, az, r, high, s, side) => all.push({ id: all.length, kind: 'wall', x, z, ax, az, r, top: ground.height(x, z) + high, s, side, n: n++, way: 'left' }));
   return new Solid(all);

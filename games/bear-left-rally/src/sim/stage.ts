@@ -24,7 +24,7 @@ export const LANE = 3.6, EDGE = 5;
 /** Height of the sea ice over the water. */ const SHEET = 0.45;
 /** The way the wind blows, down the fjord, and its speed. */
 export const WIND = { x: 0.28, z: 0.96, speed: 4.2 } as const;
-/** Metres from the road from which a car is put back on it by itself. */ export const LOST = 30;
+/** Metres from the road from which a car is put back on it by itself, and the same where the land drops away beside it. */ export const LOST = 30, WALL = 15;
 /** The icebreaker that lies frozen in beside the road: nothing is piled up there. */
 export const SHIP = { x: 170, z: 410, clear: 62 } as const;
 
@@ -36,6 +36,7 @@ export interface Stage {
   /** Share of bare ice at a place. */ ice(x: number, z: number): number;
   /** Open water lies around the land, with its surface at 0. */ readonly sea: boolean; /** The bridges hang on cables. */ readonly hung: boolean;
   /** Wind that pushes the car, or null. */ readonly wind: Blowing | null;
+  /** Arches and low walls of stone. */ readonly stone: boolean;
   /** What stands beside the road. */ readonly solid: Solid;
   /** Metres from the road from which a car is put back: LOST, and OFF beside a bridge, so nobody gets under one. */ lost(s: number): number;
   /** What a wheel stands on. */ surface(x: number, z: number): Surface;
@@ -62,12 +63,12 @@ function make(id: CourseId): Stage {
     // Clear ice between the drifts, farther out, and never on a shore.
     return smooth(course.clear, course.clear + 0.08, rolling(x * 0.022, z * 0.014, 32)) * smooth(EDGE + 14, EDGE + 26, far) * (hills?.lake ? smooth(1.2, 0.3, hills.height(x, z)) : 1);
   };
-  const calm = real ? 0.3 : 1;
+  const calm = real ? 0.3 : 1, stone = !!tar?.stone;
   /** The land without the road. */ const over = (x: number, z: number, far = road.locate(x, z).far) => {
     const along = x * WIND.x + z * WIND.z, across = z * WIND.x - x * WIND.z;
     // The land: drifts that lie along the wind, and ridges where the ice was pressed together under the snow.
     const ridge = 1 - Math.abs(rolling(across * 0.011 + 7, along * 0.006, 41) * 2 - 1), open = smooth(EDGE + 3, EDGE + 30, far), ship = hills ? 1 : smooth(SHIP.clear - 12, SHIP.clear + 20, Math.hypot(x - SHIP.x, (z - SHIP.z))), rim = smooth(4, 46, Math.min(x - land.x, land.x + land.w - x, z - land.z, land.z + land.h - z));
-    const high = hills?.height(x, z) ?? 0; return (hills?.ocean ? 0 : SHEET) + calm * ((rolling(across * 0.045, along * 0.016, 42) * 1.5 + rolling(across * 0.16, along * 0.05, 43) * 0.45) * (0.45 + 0.55 * open) + smooth(0.8, 0.97, ridge) * course.ridges * open * rolling(x * 0.07, z * 0.07, 44)) * (0.2 + 0.8 * ship) * rim + high - (hills?.ocean?.(x, z) ?? 0);
+    const high = hills?.height(x, z) ?? 0; return (hills?.ocean || hills?.around ? 0 : SHEET) + calm * ((rolling(across * 0.045, along * 0.016, 42) * 1.5 + rolling(across * 0.16, along * 0.05, 43) * 0.45) * (0.45 + 0.55 * open) + smooth(0.8, 0.97, ridge) * course.ridges * open * rolling(x * 0.07, z * 0.07, 44)) * (0.2 + 0.8 * ship) * rim + high - (hills?.ocean?.(x, z) ?? 0);
   };
   const bed = groundOf(land, CELL, (x, z) => {
     const { s, side, far } = road.locate(x, z), way = side < 0 ? -1 : 1, wild = over(x, z, far), near = toTunnel(s);
@@ -76,9 +77,9 @@ function make(id: CourseId): Stage {
     if (far > EDGE + 26) return wild;
     // Bends lean inwards a little. The sides are loose, and the plough has thrown up a wall.
     const deck = onBridge(s), blend = real ? 7 : 24 - 17 * smooth(70, 15, near), turned = road.bend(s) * (1 - smooth(-20, -4, deck)) * (tar && !real ? smooth(0, 30, near) : 1), own = level(s) - Math.max(-0.05, Math.min(0.05, turned * 1.6)) * Math.max(-7, Math.min(7, side)), rough = (rolling(x * 0.45, z * 0.45, 45) - 0.5) * (tar ? 0.15 * smooth(TAR, TAR + 1, far) : 0.03 + 0.12 * smooth(LANE - 0.6, LANE + 1, far));
-    const wall = smooth(EDGE - 1, EDGE + 1.4, far) * (0.95 + (rolling(s * 0.1, way * 9, 46) - 0.4) * 0.9) * (1 - smooth(EDGE + 2, EDGE + 7, far)) * smooth(0, 24, s) * (1 - smooth(length - 20, length, s)) * (1 - smooth(-45, -28, deck)) * smooth(2, 16, near);
+    const wall = smooth(EDGE - 1, EDGE + 1.4, far) * (0.95 + (rolling(s * 0.1, way * 9, 46) - 0.4) * 0.9) * (1 - smooth(EDGE + 2, EDGE + 7, far)) * smooth(0, 24, s) * (1 - smooth(length - 20, length, s)) * (1 - smooth(-45, -28, deck)) * smooth(2, 16, near) * (stone ? 0.12 : 1);
     // Under a bridge the road ends just below the deck, and the real land goes on.
-    return own + rough - 0.5 * smooth(1.2, 2.8, deck) + wall + (wild - own) * Math.max(smooth(EDGE + 1.5, EDGE + blend, far), smooth(1.2, 6, deck));
+    return own + rough - 0.5 * smooth(1.2, 2.8, deck) + wall + (wild - own) * Math.max(stone ? smooth(EDGE + 0.5, EDGE + 4.2, far) : smooth(EDGE + 1.5, EDGE + blend, far), smooth(1.2, 6, deck));
   });
   const ground: Ground = !bridges.length && !tunnel ? bed : {
     area: bed.area, cell: bed.cell, get grid() { return bed.grid; }, height: (x, z) => ground.at(x, z).y,
@@ -93,8 +94,10 @@ function make(id: CourseId): Stage {
   const blowing: Blowing | null = wind ? { ...wind, bare(s) { reach ??= Array.from({ length: Math.ceil(length / 5) + 2 }, (_, n) => bareOf(wind, road.pointAt(n * 5), level(n * 5), hills?.height ?? (() => 0))); const at = Math.max(0, Math.min(reach.length - 1.001, s / 5)), n = Math.floor(at); return reach[n]! + (reach[n + 1]! - reach[n]!) * (at - n); } } : null;
   const start = 20, finish = length - 70, clock = finish - start;
   // The notes read the smooth height, or every lump would be a crest.
-  const notes = notesOf(road, { height: level, speed: 27 }), splits = inside ? [inside.from - 45, Math.max(inside.to, ...bridges.map(([, b]) => b)) + 45] : [start + clock / 3, start + (clock * 2) / 3], places = { road, ground, notes, edge: EDGE, every: course.heaps, stones: !!hills && !hills.lake, start, splits, finish, bridges, rail: RAIL, tunnel };
-  return { id, land, hills, name: course.name, about: course.about, credit: tar?.credit ?? '', medals: [course.medals[0] * 60, course.medals[1] * 60, course.medals[2] * 60], road, ground, bed, bridges, tunnel, over, level, paved: !!tar, sea: !!hills?.ocean, hung: !!tar?.hung, lost: (s) => (onBridge(s) > 0 ? OFF : LOST), notes, start, splits, finish, ice, surface, wind: blowing, solid: solidOf(places, hills && ((near) => sceneryOf(places, land, hills, near))) };
+  // Where one leg lies just above another, a gate goes on along the road until its posts stand clear of both.
+  const free = (s: number): number => ([-1, 1].every((way) => { const p = road.pointAt(s, way * (EDGE + 1.6)); return road.locate(p.x, p.z).far > EDGE + 1.3; }) ? s : free(s + 10));
+  const notes = notesOf(road, { height: level, speed: 27 }), splits = inside ? [inside.from - 45, Math.max(inside.to, ...bridges.map(([, b]) => b)) + 45] : [start + clock / 3, start + (clock * 2) / 3].map((s) => (stone ? free(s) : s)), places = { road, ground, notes, edge: EDGE, every: course.heaps, stones: !!hills && !hills.lake, start, splits, finish, bridges, rail: RAIL, tunnel, drops: stone ? (s: number, way: number) => { const p = road.pointAt(s, way * 11); return level(s) - hills!.height(p.x, p.z) > 2.2; } : null };
+  return { id, land, hills, name: course.name, about: course.about, credit: tar?.credit ?? '', medals: [course.medals[0] * 60, course.medals[1] * 60, course.medals[2] * 60], road, ground, bed, bridges, tunnel, over, level, paved: !!tar, sea: !!hills?.ocean, hung: !!tar?.hung, stone, lost: (s) => (onBridge(s) > 0 ? OFF : stone ? WALL : LOST), notes, start, splits, finish, ice, surface, wind: blowing, solid: solidOf(places, hills && ((near) => sceneryOf(places, land, hills, near))) };
 }
 const made = new Map<CourseId, Stage>();
 /** Each is made once, when somebody first asks for it. */
