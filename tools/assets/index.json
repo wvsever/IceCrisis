@@ -1745,7 +1745,7 @@
       "kind": "model",
       "category": "AF-10",
       "title": "Ships and boats made from structure definitions",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },
@@ -1755,7 +1755,7 @@
       "kind": "model",
       "category": "AF-10",
       "title": "Arrangements of rock, ice, snow and plants made from structure definitions",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },

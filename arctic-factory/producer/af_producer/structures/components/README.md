@@ -17,6 +17,8 @@ Parts of buildings that draw with the [Kit](../kit.py) in the frame of their hos
 | `enclosures.py` | equipment cabin, mesh fence |
 | `shipping_container.py` | 10, 20 and 40 ft container |
 | `winter.py` | snow bank, snow sheet, row of icicles |
+| `ship_gear.py` | deck gear of ships: winches, cranes, gantries, masts, funnels, boats, containers, frozen spray |
+| `fishing_gear.py` | gear of small fishing boats: derrick, line hauler, tubs, buoys, fenders along the side |
 
 Every component has all three levels of detail. Put a new one here when a second structure needs it or when a definition has to choose it; do not copy a Kit primitive.
 

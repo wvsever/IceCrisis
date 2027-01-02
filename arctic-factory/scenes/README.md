@@ -9,7 +9,7 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 | AF-LANDSCAPE-004.layout.json | The bay before the glacier, for Last Bear Standing: five kinds of iceberg around the ice of the game at (-470, -6620); five cameras. No boats, so no clear channel |
 | AF-LANDSCAPE-005.layout.json | The way home, for Arctic Rescue: a small station on the open coast behind the shore of the game at (1880, 420); five cameras |
 | AF-LANDSCAPE-006.layout.json | The head office with its car park on the frozen fjord, for Charge Rage; seven cameras |
-| AF-LANDSCAPE-007.layout.json | 3.2 km of the real Atlantic road with its four bridges, for Bear Left Rally; six cameras |
+| AF-LANDSCAPE-007.layout.json | 3.2 km of the real Atlantic road with its four bridges and a small village, for Bear Left Rally; thirteen cameras |
 | preview_structures.py | Renders single structure parts on a review islet, or with `--together 8` eight side by side |
 | layout.schema.json | Structure of a layout. Unknown keys are refused. |
 | af_scenes/ | Validation, composition and clearance check. Standard library only, except `check`, which needs NumPy |
@@ -55,6 +55,14 @@ $AF_BLENDER_PYTHON review_landscape.py --out /tmp/look-2 --before /tmp/look-1 --
 ```
 
 `review_landscape.py` builds through the same cache, draws each `--cases camera:light,...` with Cycles and in the software WebGPU viewer, from one camera and in one size, and writes `sheet.png`: before, after, and the difference four times as strong. A picture comes from the cache when its package, renderer, camera, light and settings are the same as before; a new commit alone draws nothing again. `--package` photographs an existing package. Each picture keeps the receipt of its renderer, and `review.json` holds the measured differences, times and hashes of the inputs. The pictures are small by default (640x360, 24 samples): enough to see a change, too coarse to judge the finest detail.
+
+For high-quality CPU reference comparisons, select the existing Cycles profile rather than only increasing samples:
+
+```sh
+$AF_BLENDER_PYTHON review_landscape.py --scene AF-LANDSCAPE-006 --cases office-front:clear-daylight,office-entry:neutral-overcast --quality inspection --threads 4 --out /tmp/office-inspection
+```
+
+`inspection` defaults to 1280x720 and 160 samples; `full` to 1920x1080 and 768 samples. They also increase bounce limits and tighten adaptive noise thresholds, as in the direct Blender renderer. `--size` and `--samples` override the profile defaults; `--seed` defaults to 1 and `--threads 0` uses automatic CPU threads. Both backends use the selected image dimensions. Cycles cache keys and comparison receipts distinguish quality, sample count, seed and thread settings; older review receipts are interpreted as the historical preview configuration. WebGPU cache keys do not depend on Cycles settings. Keep settings identical for before/after differences; changes to quality are not photographic improvements by themselves.
 
 The sheet also marks places that may be wrong: no detail in the light or the dark, nothing to see close to the camera, and a pattern that comes back at a fixed distance. These are simple measures of brightness ([compare.mjs](../runtime/compare.mjs)). Calm water counts as flat, a fence as a pattern, and a fault without such a sign is not found. Somebody has to look at the picture.
 
