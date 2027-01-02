@@ -10,6 +10,7 @@ import { NodeMaterial, QuadMesh, ShadowNode, type Node, type NodeFrame, type Web
 import {
   builtinAOContext, exp, float, Fn, frontFacing, If, length, max, mix, normalWorldGeometry, positionWorld, select, shadowPositionWorld, smoothstep, texture, uniform, uv, vec2, vec4,
 } from 'three/tsl';
+import { SHADE as SHADOWS } from '../contracts/layers.ts';
 import { asideWith, isNative } from '../gpu/three-internals.ts';
 import { Kept } from './kept.ts';
 
@@ -54,7 +55,7 @@ export class Still {
       box[0] = Math.min(box[0]!, u); box[1] = Math.max(box[1]!, u); box[2] = Math.min(box[2]!, v); box[3] = Math.max(box[3]!, v);
     }
     const view = ([a, b, c, d]: number[], from: number, tall: number): View => {
-      const camera = new OrthographicCamera(a, b, d, c, 1, 1700); camera.position.copy(sun).multiplyScalar(850); camera.up.copy(up); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+      const camera = new OrthographicCamera(a, b, d, c, 1, 1700); camera.position.copy(sun).multiplyScalar(850); camera.up.copy(up); camera.lookAt(0, 0, 0); camera.layers.enable(SHADOWS); camera.updateMatrixWorld();
       return { camera, from, tall, at: new Matrix4() };
     };
     this.views = [view(box, 0, FINE), view([-620, 620, -310, 400], FINE, SIZE - FINE)];
@@ -101,7 +102,7 @@ export class Still {
   private survey(renderer: WebGPURenderer, scene: Scene, hidden: Object3D[], draw: (camera: Camera, material: NodeMaterial) => void) {
     const heights = [0, 1, 2].map(() => new RenderTarget(POINTS.w, POINTS.h, { type: HalfFloatType, format: RGBAFormat, generateMipmaps: false }));
     const down = new OrthographicCamera(-LAND.w / 2, LAND.w / 2, LAND.h / 2, -LAND.h / 2, 1, 200);
-    down.position.set(LAND.x + LAND.w / 2, 100, LAND.z + LAND.h / 2); down.up.set(0, 0, -1); down.lookAt(down.position.x, 0, down.position.z); down.updateMatrixWorld();
+    down.layers.enable(SHADOWS); down.position.set(LAND.x + LAND.w / 2, 100, LAND.z + LAND.h / 2); down.up.set(0, 0, -1); down.lookAt(down.position.x, 0, down.position.z); down.updateMatrixWorld();
     const others = [...this.things].filter((o) => o !== this.ground), shown = others.map((o) => o.visible), look = (n: number, lowest = false) => {
       renderer.setClearColor(0, 0); renderer.setRenderTarget(heights[n]!);
       // With near and far exchanged the lowest things are in front.

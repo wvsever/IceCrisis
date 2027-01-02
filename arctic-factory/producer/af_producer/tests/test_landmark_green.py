@@ -66,6 +66,45 @@ class HedgeTest(unittest.TestCase):
         self.assertGreater(counts[1], counts[2])
 
 
+class BeechTrunkTest(unittest.TestCase):
+    def test_seeded_root_flare_bounds_and_upper_connection(self):
+        for detail, sides in ((0, 18), (1, 9), (2, 5)):
+            with self.subTest(detail=detail):
+                k = Kit(11, detail, "beech")
+                rings = green.beech_trunk_grid(k, "beech")
+                self.assertEqual(rings.shape, (5, sides, 3))
+                self.assertTrue(np.all(np.isfinite(rings)))
+                np.testing.assert_array_equal(rings, green.beech_trunk_grid(k, "beech"))
+                np.testing.assert_allclose(rings[:, 0, 1], [-1.2, 0., .7, 1.6, 2.3])
+                radius = np.linalg.norm(rings[:, :, [0, 2]], axis=2)
+                self.assertGreater(float(np.ptp(radius[1])), .06)
+                self.assertLess(float(radius[0].max()), 1.14)
+                np.testing.assert_allclose(radius[-1], .50, atol=1e-12)
+                other = green.beech_trunk_grid(Kit(12, detail, "beech"), "beech")
+                self.assertFalse(np.allclose(rings[1], other[1]))
+                k.grid(rings, "foliage", (.74, .73, .71), .2, crease=35., close=True)
+                self.assertEqual(sum(len(c[6]) for c in k.chunks), 2 * 4 * sides)
+                for vertices, normals, _, _, _, _, faces in k.chunks:
+                    tri = vertices[faces]
+                    radial = tri.mean(axis=1)[:, [0, 2]]
+                    face_normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+                    self.assertTrue(np.all(np.sum(radial * face_normal[:, [0, 2]], axis=1) > 0))
+
+    def test_major_branch_collars_keep_tip_and_sample_count(self):
+        for n in (2, 3, 6):
+            baseline = np.linspace(1., .55, n + 1)
+            for level in (0, 1, 2, 3, 4):
+                profile = green._beech_branch_taper(n, level)
+                self.assertEqual(len(profile), n + 1)
+                self.assertTrue(np.all(np.diff(profile) < 0))
+                self.assertAlmostEqual(profile[-1], .55)
+                if level in (1, 2):
+                    self.assertAlmostEqual(profile[0], 1.12)
+                    self.assertTrue(np.all(profile >= baseline - 1e-12))
+                else:
+                    np.testing.assert_allclose(profile, baseline)
+
+
 class SpruceVariantTest(unittest.TestCase):
     def test_variant_meshes_within_lod_budgets(self):
         for name, make, height in (

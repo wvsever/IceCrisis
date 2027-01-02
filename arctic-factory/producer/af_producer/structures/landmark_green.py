@@ -67,6 +67,37 @@ def beech_full(k):
     beech(k, "beech-full", .97, .8, 40.0, (.74, .25, .19), 1.55)
 
 
+def beech_trunk_grid(k, key):
+    """Asymmetric buttress taper, sampled at the existing five trunk rings.
+
+    Use a separate random stream so the crown's branch and leaf seeds do not
+    move. Angular variation fades into the original upper trunk connection.
+    """
+    height = np.array([-1.2, 0., .7, 1.6, 2.3])
+    nominal = np.array([.95, .78, .60, .54, .50])
+    amplitude = np.array([.19, .17, .10, .045, 0.])
+    phase = _dice(k, key + "|root-flare").uniform(0, 2 * np.pi, 3)
+    sides = (18, 9, 5)[k.detail]
+    # Same outward winding as Kit.lathe around the positive Y axis.
+    angle = np.radians(7.) + np.arange(sides) * 2 * np.pi / sides
+    lobe = (.68 * np.cos(3 * angle + phase[0])
+            + .32 * np.cos(2 * angle + phase[1]))
+    radius = nominal[:, None] * (1 + amplitude[:, None] * lobe[None])
+    bow = np.array([0., .035, .045, .025, 0.])
+    x = radius * np.cos(angle) + bow[:, None] * np.cos(phase[2])
+    z = -radius * np.sin(angle) + bow[:, None] * np.sin(phase[2])
+    return np.stack([x, np.broadcast_to(height[:, None], x.shape), z], axis=-1)
+
+
+def _beech_branch_taper(n, level):
+    """Restrained collar swelling at major branch origins, no extra rings."""
+    t = np.linspace(0., 1., n + 1)
+    taper = 1 - .45 * t
+    if level in (1, 2):
+        taper += .12 * (1 - t) ** 4
+    return taper
+
+
 def beech(k, key="beech", most=.8, least=.12, high=17.0, copper=COPPER, leaf=1.0):
     """A very large copper beech. It is bare but for the brown leaves that beeches keep low in the crown all winter, and rime lies on every limb.
     `most`, `least`: the share of twigs with leaves low in the crown and at its top, which it reaches about `high` metres up; `leaf`: how large they are."""
@@ -77,7 +108,7 @@ def beech(k, key="beech", most=.8, least=.12, high=17.0, copper=COPPER, leaf=1.0
         for _ in range(full):
             way = way / np.linalg.norm(way) + np.array([(r.rand() - .5) * .42, .13, (r.rand() - .5) * .42]); way /= np.linalg.norm(way); p.append(p[-1] + way * long / full)
         p = p[::(1, 2, 3)[d]] if level < 3 else p[::(1, 3, 3)[d]]; n = len(p) - 1       # coarser levels skip points of the same limb
-        sides = ((12, 8, 6, 4, 3), (7, 5, 3, 3, 3), (5, 3, 3, 3, 3))[d][level]; ring = np.linspace(1, .55, n + 1)
+        sides = ((12, 8, 6, 4, 3), (7, 5, 3, 3, 3), (5, 3, 3, 3, 3))[d][level]; ring = _beech_branch_taper(n, level)
         if level < (5, 3, 2)[d]:
             up = np.array(p); f = np.gradient(up, axis=0); f = unit(f).astype(float); u = unit(np.cross(f, (.31, .1, .95))).astype(float); v = np.cross(f, u); t = np.arange(sides) * 2 * np.pi / sides
             g = up[:, None] + (np.cos(t)[None, :, None] * u[:, None] + np.sin(t)[None, :, None] * v[:, None]) * (thick * ring)[:, None, None]
@@ -95,7 +126,7 @@ def beech(k, key="beech", most=.8, least=.12, high=17.0, copper=COPPER, leaf=1.0
             s = (.34 + .66 * (i + 1) / kids) if level else (.30 + .70 * (i + 1) / kids); j = min(len(p) - 2, int(s * (len(p) - 1) - 1e-6)); at = p[j] + (p[j + 1] - p[j]) * (s * (len(p) - 1) - j)
             turn = 2.4 * i + r.rand() * 1.2 + level; wide = (1.15, .95, 1.0, 1.1)[level]; q = unit(np.cross(way, (np.cos(turn), .2, np.sin(turn)))).astype(float)
             grow(at, way * (1 - .25 * wide) + q * wide + np.array([0, .12, 0]), long * ((.92, .60, .56, .52)[level]) * (.75 + .45 * r.rand()), thick * (.46, .52, .5, .5)[level] * (.85 + .3 * r.rand()), level + 1)
-    k.lathe([(.95, -1.2), (.78, 0), (.60, .7), (.54, 1.6), (.50, 2.3)], "foliage", grey, .2, (18, 9, 5)[d], turn=7)
+    k.grid(beech_trunk_grid(k, key), "foliage", grey, .2, crease=35., close=True)
     grow((0, 2.2, 0), (.03, 1, .02), 7.0, .50, 0)
     # Twigs, and the leaves that hold on.
     tip, way = np.array([e[0] for e in ends]), np.array([e[1] for e in ends]); each = (9, 3, 1)[d]; tip, way = np.repeat(tip, each, 0), np.repeat(way, each, 0); z = r.rand(len(tip), 6)

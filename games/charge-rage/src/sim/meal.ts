@@ -8,6 +8,11 @@ type At = readonly [number, number];
 /** The middle of the table and of the crates, as in the model of the office, and how high their tops are above the terrace. */
 export const TABLE = { x: 1.6, z: 25.4, high: 0.78, wide: 2.2, deep: 1 } as const, CRATE = { x: -5, z: 24.15, high: 0.78, wide: 0.8, deep: 0.6 } as const;
 /** Where the grate of the cooker is, above the terrace. */ export const GRATE = 0.9;
+/** The pot of soup on its stand, and how high its rim is. */ export const POT = { x: -0.55, z: 24.85, high: 0.86, r: 0.25 } as const;
+/** Two bears who help, on the other side of the table and the pot, with their faces to the office: where their hind paws stand. */
+export const HELPERS = { cut: [1.2, 24.26], stir: [POT.x, 23.78] } as const satisfies Record<string, At>; export type Job = keyof typeof HELPERS;
+/** What a helper does at a moment: how hard it works, 0 to 1, and how far it has looked up, or lifted its spoon to taste. */
+export function help(job: Job, time: number): { works: number; up: number } { const long = job === 'cut' ? 8.3 : 12.7, t = time % long, rest = job === 'cut' ? 2.2 : 3, up = ease(Math.min(t, rest - t) / 0.6); return { works: 1 - up, up }; }
 export type Task = 'fetch' | 'prepare' | 'grill' | 'serve';
 /** Where the hind paws stand for each task. It always works with its face to the yard. */
 const STAND: Record<Task, At> = { fetch: [CRATE.x, 25.25], prepare: [TABLE.x, 26.65], grill: [EGG[0], 24.8], serve: [TABLE.x, 26.65] };

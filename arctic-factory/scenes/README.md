@@ -46,6 +46,16 @@ The land, the structures and both texture sets are made at the same time, as man
 - **From runner to runner:** with `--steps` the cache keeps the steps this build made or used and nothing else, and not the finished landscape. The [capture workflow](../../.github/workflows/remote-factory-landscape.yml) carries them from run to run on `main`; pull requests read them. The office landscape takes about 300 s without them, 120 s when one building changed and 35 s when nothing below it did, on four processors.
 - **Proof of reproducibility:** build with `--no-cache`. The CI does.
 
+### Matched package cache benchmark (AFR-10)
+
+Run with canonical Blender 4.5.14 Python from a clean checkout, using a new directory outside the repository:
+
+```sh
+python benchmark_package_cache.py --out /tmp/af-package-benchmark --scene AF-LANDSCAPE-006 --profile fixture --jobs 1
+```
+
+The default is a cheap fixture profile; explicitly choose `--profile full` for representative full asset production. It measures three fresh subprocesses on the same host: cold population of an empty private 10 GB Factory cache, whole-landscape restore, and step-only reuse (the existing `--steps` path). The last arm can trim the private cache; never pass a real shared cache directory. Each arm retains its build report, log and original package. Exact revision maps, package tree SHA-256, manifest SHA-256, bytes, effective job count and toolchain must agree before comparisons are accepted. A whole-cache miss or absence of producer reuse fails the corresponding experiment rather than pretending it was a cache hit. The final JSON records process wall time, builder timings, peak child RSS, actual cache-hit status and speedup; incomplete experiments are marked failed. This measures the Factory cache, not a cold OS page cache, remote cache transport, runner queue, or rendering. Cold timing includes cache population. No additional CI schedule or performance target is introduced. Use separate new directories for repetitions and inspect the raw logs.
+
 `build-report.json` says per stage whether it came from the cache. Revisions contain the commit, so a new commit composes, checks and packages again, in about ten seconds.
 
 ### Look, correct, look again

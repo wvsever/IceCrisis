@@ -122,3 +122,17 @@ Isolated local CPU benchmark, NumPy 2.3.5, 1025 × 1025 regular grid with height
 | Peak process RSS MiB | 557.59 | 293.85 |
 
 All six final float32 normal arrays matched SHA-256 `6d8859d94dd5a1aa22c3c02834473d999489bb6cf132c073a0477ec7f6c01816`. Local standalone comparisons passed 126 cases spanning empty, partial and multi-batch meshes, degenerate geometry, two position dtypes, three index dtypes, reversed/Fortran layouts and explicit counts. Regression coverage is in the existing producer CI test module. The complete repository suite and matched original screenshots for this change are not yet executed in this session. This synthetic mesh measures the normal operation only, not full landscape production.
+
+
+### AFR-11 follow-up: bounded exact LOD distance reductions
+
+The surface-distance search needs only the nearest triangle distance per point, not the complete point-by-triangle matrix. Keep the existing exact kernel and candidate selection, evaluate at most 1,024 triangles per batch and reduce the minima. The existing path is retained for smaller candidate sets. No change to geometric error bounds, topology, tessellation or tolerance.
+
+Local standalone reproduction of the current kernel and proposed reduction, NumPy 2.3.5, 256 points and 8,192 triangles sampled from a standard normal distribution with seed 42, float32 inputs, three fresh processes per variant:
+
+| Metric | Original median | Bounded median |
+| --- | ---: | ---: |
+| Wall seconds | 1.23253 | 1.07138 |
+| Peak process RSS MiB | 398.91 | 132.46 |
+
+All six result arrays matched SHA-256 `4dfeb9e87f679009ced9f7bf5bd6522bfaff4050a4ac407223653745271cffaf`. Original wall times ranged from 1.179 to 1.457 s, bounded from 1.047 to 1.625 s; timing variability precludes a guaranteed speedup. Memory reduction was consistent. The standalone test passed 144 byte comparisons across batch boundaries, empty point arrays, degenerate triangles, two dtypes and three layouts. Repository regression also checks the nearest triangle in the final batch. The previous mesh-normal change passed Arctic Factory CI [run 53326726984](https://github.com/wvsever/IceCrisis/actions/runs/53326726984). New repository suite, full landscape timings, original matched screenshots and Claude Cloud qualification remain outstanding. The synthetic distance workload does not establish an end-to-end speedup.

@@ -252,6 +252,16 @@ def point_triangle_distance(p, t):
     return np.sqrt(np.where(inside & (area > 1e-18), np.minimum(plane, best), best))
 
 
+def _nearest_triangle_distance(p, tri):
+    """Exact minimum per point, bounding the distance matrix's triangle dimension."""
+    if len(tri) <= 1024:
+        return point_triangle_distance(p, tri).min(1)
+    best = np.full(len(p), np.inf)
+    for start in range(0, len(tri), 1024):
+        np.minimum(best, point_triangle_distance(p, tri[start:start + 1024]).min(1), out=best)
+    return best
+
+
 def surface_distance(p, tri, bound=None, cell=40.0):
     """Exact distance from each point to the nearest triangle; ``bound`` are known upper limits."""
     out = np.zeros(len(p))
@@ -268,7 +278,7 @@ def surface_distance(p, tri, bound=None, cell=40.0):
             while True:
                 k = ((lo <= b + reach) & (hi >= a - reach)).all(1)
                 if k.any():
-                    d = point_triangle_distance(q, tri[k]).min(1)
+                    d = _nearest_triangle_distance(q, tri[k])
                     if bound is not None or d.max() <= reach:
                         break
                 reach *= 3
