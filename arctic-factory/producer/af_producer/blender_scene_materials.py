@@ -349,13 +349,13 @@ class Library:
         else:
             look = n.tint(base, paint)
         bump = n.new("ShaderNodeNormalMap", {0: 1.0, 1: self.tap(n, spec, "normal", uv, box=False)}, uv_map="UVMap")
-        dirt = n.mul(n.ramp(n.noise(1.4, 5, 0.65, stretch=(1, 1, 0.25)), 0.5, 0.72), 0.10 if name == "facade-coating" else 0.3)
+        dirt = n.mul(n.ramp(n.noise(1.4, 5, 0.65, stretch=(1, 1, 0.25)), 0.5, 0.72), 0.10 if name in {"facade-coating", "coated-aluminium", "brushed-stainless"} else 0.3)
         look = n.grey(n.math("SUBTRACT", 1.0, dirt), look)
         # Only faces that could hold snow carry its mask; on upright ones the channel means something else.
         lies = n.math("GREATER_THAN", n.upward(normal), UPRIGHT)
         cover = n.mul(n.ramp(n.add(n.add(settled, -0.5), n.mul(n.add(n.noise(0.7, 5, 0.65), -0.5), 0.8)), -0.06, 0.06), lies)
         snow, packed, _ = self.snow_look(n)
-        metal = n.mul(n.math("SUBTRACT", 1.0, cover), 0.8) if name == "metal" else 0.0
+        metal = n.mul(n.math("SUBTRACT", 1.0, cover), 1.0 if name == "brushed-stainless" else 0.8) if name in {"metal", "brushed-stainless"} else 0.0
         return principled(n, n.mix(cover, look, snow), n.blend(cover, rough, packed), bump, metallic=metal), None
 
     def mean(self, spec):
