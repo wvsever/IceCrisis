@@ -307,10 +307,39 @@ def bollards(k, p, yaw=0, size=1.0, tint=DARK):
                 k.lathe([(.14, 0), (.16, .6), (0, .62)], STEEL, tint, .4, 5, (0, 0, z))
 
 
+def winch_winding(w, r):
+    """Continuous outer rope layer on a drum along X, with clearance to both flanges.
+
+    The nominal packed radius remains .72*r. The rope diameter is derived
+    from the available width so the adjacent turns sit close together.
+    Bounded tessellation is sufficient for close views; distant LODs use the
+    original smooth packed cylinder.
+    """
+    span = w - .06  # space between the inner faces of the flanges
+    if not np.isfinite([w, r]).all() or span <= 0 or r <= 0:
+        raise ValueError("invalid winch dimensions")
+    turns = max(1, min(40, int(span / (.11 * r))))
+    cable = min(.075 * r, span / (2.12 * turns + 2.4))
+    end = span / 2 - 1.2 * cable
+    theta = np.linspace(0, 2 * np.pi * turns, 16 * turns + 1)
+    radius = .72 * r - cable
+    points = np.column_stack((np.linspace(-end, end, len(theta)),
+                              1.5 * r + radius * np.cos(theta),
+                              radius * np.sin(theta)))
+    return points, cable
+
+
 def winch(k, p, yaw=0, w=1.4, r=.35, tint=GREY, rope=(.25, .24, .2)):
     """Drum along local X between side frames, with a motor."""
     with k.at(p, yaw):
-        round_(k, (-w / 2, r * 1.5, 0), (w / 2, r * 1.5, 0), r * .72, RUBBER, rope, .3, 16)
+        if k.detail == 0:
+            points, cable = winch_winding(w, r)
+            # Embed the winding in a packed core; no floating or loose rope.
+            round_(k, (-w / 2, r * 1.5, 0), (w / 2, r * 1.5, 0),
+                   .72 * r - 1.4 * cable, RUBBER, rope, .35, 40)
+            k.pipe(points, cable, RUBBER, rope, .3, 6)
+        else:
+            round_(k, (-w / 2, r * 1.5, 0), (w / 2, r * 1.5, 0), r * .72, RUBBER, rope, .3, 16)
         if k.detail == 2:
             return
         for s in (-1, 1):
@@ -321,8 +350,6 @@ def winch(k, p, yaw=0, w=1.4, r=.35, tint=GREY, rope=(.25, .24, .2)):
             k.box((0, .05, 0), (w + .5, .1, r * 2.2), STEEL, tint, .35, skip="-y")
             round_(k, (w / 2 + .12, r * 1.5, 0), (w / 2 + .5, r * 1.5, 0), r * .5, STEEL, tint, .25, 12)
             round_(k, (-w / 2 - .12, r * 1.5, 0), (-w / 2 - .42, r * 1.5, 0), r * .34, STEEL, tint, .4, 12, r * .42)
-            for z in (-r * .5, 0, r * .5):                             # rope lays
-                k.pipe([(-w / 2 + .05, r * 2.2, z * .6), (w / 2 - .05, r * 2.2, z * .6)], .018, RUBBER, rope, .3, 4, caps=False)
 
 
 def mushroom(k, p, h=.9, r=.18, tint=WHITE):
