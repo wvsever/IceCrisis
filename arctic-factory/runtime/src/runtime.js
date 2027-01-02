@@ -184,7 +184,7 @@ export async function createRuntime(pkg, options) {
       },
       report() {
         return {
-          state, backend, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, skyHorizontalLux: current.light.skyHorizontalLux.map(Math.round) },
+          state, backend, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, sunLux: current.light.sunLux, skyHorizontalLux: current.light.skyHorizontalLux.map(v => Number(v.toPrecision(6))) },
           lod: { method: 'scene descriptor policy per instance; projected error only where there is none', pixelThreshold, summary: summarizeLods(current.lods), instances: current.lods },
           reflection: { method: 'planar mirror pass', size: [water.reflectionTarget.width, water.reflectionTarget.height] },
           shadows: { method: 'fitted cascades', cascades: 4, mapSize: shadowMapSize,
