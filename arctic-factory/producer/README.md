@@ -129,7 +129,8 @@ blender -b --python-exit-code 1 -P af_producer/structures/blender_parts.py -- --
 | Module | Role |
 | --- | --- |
 | `structures/kit.py` | `Kit`: boxes, pipes, lofts, roofs and frames with UVs in metres, surface, paint and wear |
-| `structures/houses.py`, `houses_snow.py`, `houses_things.py` | Buildings; roof snow, drifts and paths; what hangs on or stands by a house |
+| `structures/houses.py`, `houses_snow.py`, `houses_things.py` | What wooden houses are made of, the church and the hut; roof snow, drifts and paths; what hangs on or stands by a house |
+| `structures/generators/house.py`, `components/house_assemblies.py` | The generator of the houses in `definitions/structures/buildings/houses`; verandas, porticos, stairs, piles and quays sized from the house |
 | `structures/ships.py`, `ships_hull.py`, `ships_details.py` | Vessels; hulls; ice, lettering, lights and deck gear |
 | `structures/props.py`, `harbour.py` | Small scenery and jetties; quay wall, pontoon, light, signs, race gantry, moorings and shared harbour details |
 | `structures/platforms.py`, `ground.py` | Platforms; rock fills. One function per part, listed in `PARTS` |

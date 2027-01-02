@@ -1,0 +1,15 @@
+# Everything in the harbour family, for tools that want the whole set.
+schemaVersion: 1
+kind: collection
+id: harbour-and-bridges
+title: Quays and bridges
+members:
+  - {definition: fishing-quay}
+  - {definition: supply-quay}
+  - {definition: settlement-quay}
+  - {definition: settlement-quays}
+  - {definition: arch-bridge}
+  - {definition: truss-bridge}
+  - {definition: plank-bridge}
+  - {definition: plank-bridges}
+  - {definition: harbour-bridge}

@@ -1,0 +1,28 @@
+# The short, high quay of a Greenlandic settlement, where the snow is cleared by hand.
+schemaVersion: 1
+id: settlement-quay
+title: Short quay of a settlement
+generator: quay
+part: {asset: AF-HARBOUR-001}
+parameters:
+  length: 15
+  width: 6
+  deck: 2.2
+  snow: {depth: 1.5, lane: [[-7.5, 0], [7.5, 0.3]]}
+materials:
+  walls: {tint: [0.66, 0.65, 0.63]}
+components:
+  - {id: ladder, type: ladder, host: port, position: [0, 0, -2.5]}
+  - {id: tyre-sea, type: tyre-fender, host: port, position: [0, 0, -5.5]}
+  - {id: tyres-port, type: tyre-fender, host: port, repeat: {count: 3, step: [0, 0, 2.75]}}
+  - {id: tyres-starboard, type: tyre-fender, host: starboard, position: [0, 0, -4.5], repeat: {count: 3, step: [0, 0, 4.5]}}
+  - {id: roller, type: roller-fender, host: sea}
+  - {id: bollards-port, type: bollard, host: port, position: [0, 0, -6], repeat: {count: 2, step: [0, 0, 9.5]}, line: 1.5, turns: 2}
+  - {id: bollards-starboard, type: bollard, host: starboard, position: [0, 0, -6], repeat: {count: 2, step: [0, 0, 9.5]}}
+  - {id: lamp, type: street-lamp, position: [2.1, 0, -6], rotation: {yaw: 180}, height: 4.4}
+  - {id: load, type: goods, what: boat, position: [1.6, 0, 3.4], rotation: {yaw: 10}}
+  - {id: fuel-a, type: barrel, position: [2.1, 0, -3.6]}
+  - {id: fuel-b, type: barrel, position: [2.15, 0, -2.9], paint: [0.42, 0.14, 0.09], steel: true}
+  - {id: fuel-c, type: barrel, position: [1.5, 0, -3.3]}
+  - {id: rope, type: rope-coil, position: [-1.9, 0, 1]}
+provenance: {source: original-design}

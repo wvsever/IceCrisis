@@ -1,0 +1,29 @@
+# A fjord crossing with a tied arch of steel over the channel for ships.
+schemaVersion: 1
+id: arch-bridge
+title: Tied-arch bridge over a shipping channel
+generator: girder-bridge
+part: {asset: AF-HARBOUR-001}
+parameters:
+  length: 150
+  height: 14
+  width: 8.4
+  span: 50
+  rise: 2.5
+  girder: 0.55
+  pier: blade
+  foot: -9
+  over: tied-arch
+  crown: 9.5
+materials:
+  steel: {tint: [0.52, 0.13, 0.09], wear: 0.38}
+components:
+  - {id: channel-green, type: channel-light, host: starboard, position: [-10, 0, 0], paint: [0.1, 0.6, 0.3]}
+  - {id: channel-red, type: channel-light, host: starboard, position: [10, 0, 0], paint: [0.7, 0.1, 0.08]}
+  - {id: lamps, type: lamps, spacing: 25, height: 7}
+variations:
+  white:
+    title: Tied-arch bridge, white, with concrete parapets
+    parameters: {length: 126, height: 10.5, span: 42, crown: 8, rise: 1.5, railing: parapet}
+    materials: {steel: {tint: white, wear: 0.3}}
+provenance: {source: original-design}

@@ -273,7 +273,7 @@
       "category": "AF-10",
       "target": "Norwegian and Greenlandic houses generated from YAML definitions",
       "dependency": "Original design, structure surfaces",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-STATION-002",
@@ -287,7 +287,7 @@
       "category": "AF-10",
       "target": "Quays and bridges made from structure definitions",
       "dependency": "Original design, structure surfaces",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-OFFICE-001",

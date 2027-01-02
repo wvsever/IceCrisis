@@ -1,0 +1,20 @@
+# The two low bridges that stand on the Atlantic coast scenes, with every number as it was in items.json.
+schemaVersion: 1
+id: sea-bridge
+abstract: true
+title: Low bridge on columns
+generator: girder-bridge
+part: {asset: AF-ROAD-001}
+parameters:
+  length: 66
+  height: 6.5
+  width: 7.6
+  span: 22
+  foot: 1.9          # above the sea: a causeway meets the end walls here
+  pier: columns
+  railing: steel
+  road: two-lane
+variations:
+  "44": {title: "Low bridge on columns, length 44", part: {name: bridge_sea_44}, parameters: {length: 44}}
+  "110": {title: "Low bridge on columns, length 110", part: {name: bridge_sea_110}, parameters: {length: 110}}
+provenance: {source: original-design}
