@@ -82,13 +82,13 @@ materials:                      # surface, sRGB tint and wear
   shutter: {surface: moulded, tint: [0.24, 0.33, 0.39], wear: 0.035}                # blue-grey
   shutter-guide: {surface: moulded, tint: [0.48, 0.5, 0.51], wear: 0.04}
   shutter-casing: {surface: moulded, tint: [0.76, 0.77, 0.75], wear: 0.035}
-  terrace-floor: {surface: concrete, tint: [0.7, 0.7, 0.7], wear: 0.2}
+  terrace-floor: {surface: concrete-paving, tint: [0.7, 0.7, 0.7], wear: 0.2}
   terrace-edge: {surface: painted-steel, tint: [0.36, 0.38, 0.4], wear: 0.1}        # darker than the bright rails
   steel: {surface: metal, tint: [0.7, 0.72, 0.73], wear: 0.3}
   railing: {surface: brushed-stainless, tint: [0.96, 0.96, 0.96], wear: 0.15}
   stair-string: {surface: painted-steel, tint: [0.44, 0.465, 0.49], wear: 0.25}
-  paving: {surface: concrete, tint: [0.7, 0.71, 0.69], wear: 0.1}
-  paving-joint: {surface: concrete, tint: [0.46, 0.47, 0.46], wear: 0.1}
+  paving: {surface: concrete-paving, tint: [0.7, 0.71, 0.69], wear: 0.1}
+  paving-joint: {surface: concrete-paving, tint: [0.46, 0.47, 0.46], wear: 0.1}
 
 # In the order in which they are drawn. `snowKey` is the name that the random snow on a sill had before this file.
 components:

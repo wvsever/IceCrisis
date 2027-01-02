@@ -9,7 +9,7 @@ from ..materials_noise import blur, cellular, fbm, gradient, hash_grid, mix, per
 
 CELLS = {"painted-boards": (1, 28), "timber": (1, 26), "painted-steel": (2, 3), "corrugated": (4, 2), "concrete": (2, 3),
          "roofing": (1, 4), "masonry": (0, 0), "metal": (0, 0), "moulded": (0, 0),
-         "brick": (0, 0), "solar": (0, 0), "foliage": (0, 0), "asphalt": (0, 0), "facade-coating": (0, 0), "coated-aluminium": (0, 0), "brushed-stainless": (0, 0)}
+         "brick": (0, 0), "solar": (0, 0), "foliage": (0, 0), "asphalt": (0, 0), "facade-coating": (0, 0), "coated-aluminium": (0, 0), "brushed-stainless": (0, 0), "concrete-paving": (0, 0)}
 
 
 class Grid:
@@ -420,6 +420,22 @@ def brushed_stainless(g):
     return albedo, height, .32 + .065 * brush + .04 * broad, .05, None
 
 
+def concrete_paving(g):
+    """Fine aggregate in a dense cement matrix, without formwork marks or baked slab joints."""
+    broad = g.fbm(7, 7, 1060, 3, .5)
+    # Fade sub-texel mineral detail at lower resolutions instead of enlarging the grains.
+    aggregate_weight = float(np.clip((.025 - g.texel) / .016, 0, 1))
+    fine_weight = float(np.clip((.012 - g.texel) / .008, 0, 1))
+    aggregate = aggregate_weight * g.fbm(min(160, max(1, g.n // 3)), min(160, max(1, g.n // 3)), 1061, 1)
+    fine = fine_weight * g.fbm(min(320, max(1, g.n // 3)), min(320, max(1, g.n // 3)), 1062, 1)
+    pits = smoothstep(.32, .62, -aggregate)
+    dense = smoothstep(-.4, .45, broad)
+    albedo = _fill(g, .51, .50, .48) * (1 + .055 * broad + .12 * aggregate + .055 * fine - .065 * pits)[..., None]
+    height = .00045 * broad + .0011 * aggregate + .00028 * fine - .00055 * pits
+    rough = .78 - .055 * dense + .045 * aggregate + .018 * fine
+    return albedo, height, rough, .25, None
+
+
 RECIPES = {"painted-boards": painted_boards, "timber": timber, "painted-steel": painted_steel, "corrugated": corrugated,
            "concrete": concrete, "roofing": roofing, "masonry": masonry, "metal": metal, "moulded": moulded,
-           "brick": brick, "solar": solar, "foliage": foliage, "asphalt": asphalt, "facade-coating": facade_coating, "coated-aluminium": coated_aluminium, "brushed-stainless": brushed_stainless}
+           "brick": brick, "solar": solar, "foliage": foliage, "asphalt": asphalt, "facade-coating": facade_coating, "coated-aluminium": coated_aluminium, "brushed-stainless": brushed_stainless, "concrete-paving": concrete_paving}
