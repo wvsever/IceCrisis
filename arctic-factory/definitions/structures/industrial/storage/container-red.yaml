@@ -1,0 +1,12 @@
+schemaVersion: 1
+id: container-red
+title: Shipping container, red
+extends: shipping-container
+materials: {paint: container-red}
+changes:                                    # keys of chance, so that it keeps the dents, drifts and icicles it always had
+  set:
+    box: {key: red}
+    drift-right: {key: lr}
+    drift-left: {key: lrb}
+    ice-left: {key: lr-1}
+    ice-right: {key: lr1}

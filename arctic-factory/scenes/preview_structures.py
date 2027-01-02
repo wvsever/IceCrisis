@@ -124,6 +124,7 @@ def main() -> int:
     parser.add_argument("--size", default="960x540")
     parser.add_argument("--focal-length-mm", type=float, help="full-frame equivalent, 24 mm vertical gate")
     parser.add_argument("--reuse-scene", action="store_true", help="reuse the renderer across captures")
+    parser.add_argument("--camera-plan", type=Path, help="append explicit world-space DEV cameras from JSON")
     parser.add_argument("--package-only", action="store_true", help="retain the isolated review package without starting Chromium")
     parser.add_argument("--profile", choices=("fixture", "full"), default="full")
     parser.add_argument("--lod", type=int, choices=(0, 1, 2), help="force one level of detail")
@@ -131,6 +132,15 @@ def main() -> int:
     parser.add_argument("--cache", type=Path, default=Path("/tmp/af-preview-cache"))
     a = parser.parse_args()
     out, views, python = a.out.resolve(), a.views.split(","), sys.executable
+    custom_plan = None
+    if a.camera_plan:
+        from camera_plan import read_plan, camera_record
+        try:
+            custom_plan = read_plan(a.camera_plan)
+            for spec in custom_plan:
+                camera_record(spec)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
     size = re.fullmatch(r"([0-9]+)x([0-9]+)", a.size)
     if not size or not (1 <= int(size[1]) <= 7680 and 1 <= int(size[2]) <= 4320):
         parser.error("--size must be WIDTHxHEIGHT, at most 7680x4320")
@@ -188,6 +198,13 @@ def main() -> int:
     if a.together:
         for number, names in enumerate(grouped_layout(scene, parts, a.part, a.together, aspect=aspect, fov=fov), 1):
             print(f"group-{number:02d}, left to right: {', '.join(names)}")
+    if custom_plan is not None:
+        from camera_plan import apply_plan
+        from af_contracts.errors import ContractError
+        try:
+            scene = apply_plan(scene, custom_plan)
+        except (ValueError, ContractError) as error:
+            parser.error(f"camera plan: {error}")
     layout.write_text(json.dumps(scene, indent=1), encoding="utf-8")
     commit = run(["git", "rev-parse", "HEAD"], ROOT).strip()
     composed = json.loads(run([python, "-m", "af_scenes", "compose", "--layout", layout, "--built", built, "--materials", cached["materials"],

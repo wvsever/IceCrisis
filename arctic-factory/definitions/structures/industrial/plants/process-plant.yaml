@@ -1,0 +1,40 @@
+# Gas treatment: two columns, separators and pumps along a pipe rack, with a compressor module and a stack.
+schemaVersion: 1
+id: process-plant
+title: Process plant round a pipe rack
+generator: industrial-plant
+part: {asset: AF-INDUSTRY-001}
+parameters: {slab: {width: 44, depth: 24, top: 0.15}}
+components:
+  - {id: rack, type: pipe-rack, position: [-20, 0.15, 0], length: 40, tiers: 3, width: 4.5, storey: 2.6, bay: 5}
+  - {id: column-1, type: process-vessel, position: [-14, 0.15, 7.5], length: 17, radius: 1.1, upright: true, finish: steel-offwhite}
+  - {id: column-2, type: process-vessel, position: [-8.5, 0.15, 7.5], length: 12, radius: 1.4, upright: true, finish: {finish: galvanised, wear: 0.2}}
+  - {id: separator, type: process-vessel, position: [-13, 2.4, -7], length: 9, radius: 1.3, finish: steel-light, repeat: {count: 2, step: [0, 0, 3.4]}}
+  - {id: separator-frame, type: steel-platform, position: [-13, 0.15, -5.3], size: [11, 7.4], height: 2.2, bay: 3.7}
+  - {id: pump, type: process-pump, position: [-4.5, 0.15, -6], rotation: {yaw: 90}, repeat: {count: 4, step: [2.6, 0, 0]}}
+  - {id: exchanger, type: process-vessel, position: [1, 0.15, 6], length: 6, radius: 0.7, finish: steel-sand, repeat: {count: 3, step: [0, 0, 2]}}
+  - {id: compressor, type: process-module, position: [14, 0.15, 7], size: [12, 6, 8], open: ["-z"], clad: ["+z", "-x", "+x"], finish: sheet-light}
+  - {id: compressor-roof, type: roof-outfit, position: [14, 6.15, 7], size: [11, 7], density: 1.4}
+  - {id: stack, type: exhaust-stack, position: [17.5, 6.15, 8], height: 13, radius: 0.8, finish: steel-light}
+  - {id: control, type: equipment-cabin, position: [16, 0.15, -7], width: 5, depth: 7, height: 3}
+  - {id: stairs, type: stair-tower, position: [-4.5, 0.15, 9], height: 9.6}
+  - {id: coolers, type: dry-cooler, position: [-10, 8.6, 0], length: 16, width: 4}
+  - {id: bank, type: snow-bank, points: [[-22.2, 0, 12.2], [-10, 0, 12.5], [4, 0, 12.3], [22, 0, 12.2]], width: 1.8, height: 0.6}
+variations:
+  compact:
+    title: Process plant, compact
+    parameters: {slab: {width: 30}}
+    changes:
+      remove: [compressor, compressor-roof, stack, exchanger]
+      set:
+        rack: {position: [-14, 0.15, 0], length: 28, tiers: 2}
+        column-1: {position: [-11, 0.15, 7.5], length: 14}
+        column-2: {position: [-6, 0.15, 7.5], finish: band-blue}
+        separator: {position: [-8.5, 2.4, -7]}
+        separator-frame: {position: [-8.5, 0.15, -5.3]}
+        pump: {position: [0, 0.15, -6]}
+        control: {position: [11, 0.15, 6.5]}
+        stairs: {position: [0.5, 0.15, 9], height: 6.4}
+        coolers: {position: [-5, 6, 0], length: 12}
+        bank: {points: [[-15.2, 0, 12.2], [-5, 0, 12.5], [15, 0, 12.2]]}
+provenance: {source: original-design, notes: [Arrangement after what plants of this kind have in common; no real one is copied.]}

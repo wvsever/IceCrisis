@@ -27,9 +27,10 @@ const LEVELS=Object.freeze([
 // normals there differ by more than 30 degrees. The simplifier must be allowed to
 // work across such edges, or it tears the surface instead. Each face has its own
 // place in the texture there, so a shifted texture counts heavily, or the picture
-// of one face smears over the next. Each level keeps more triangles. The quality
-// limits stay the same.
-const HARD=Object.freeze({share:.2,cosine:Math.cos(Math.PI/6),normal:4,texture:20,keep:Object.freeze([.75,.6,.45])});
+// of one face smears over the next. Each level keeps more triangles, and its
+// shading may turn further, as it serves a greater distance. Those weights also make the simplifier's
+// estimate 2.6 times or more too large, which `overstated` takes out again.
+const HARD=Object.freeze({share:.2,cosine:Math.cos(Math.PI/6),normal:4,texture:20,keep:Object.freeze([.45,.3,.15]),normals:Object.freeze([40,55,70]),overstated:2.5});
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const requireThat=(ok,msg)=>{if(!ok)throw new Error(msg);};
 
@@ -205,11 +206,12 @@ function simplifySurface(surface,simplifier,limits){
   for(let i=0;i<vertices;i++){attributes.set(normal.subarray(i*3,i*3+3),i*5);attributes.set(uv.subarray(i*2,i*2+2),i*5+3);}
   const scale=simplifier.getScale(position,3),hard=hardEdged(surface);let previous=index.length;
   if(hard)row.hardEdges=true;
-  for(const [i,limit] of limits.entries()){
-    const share=hard?HARD.keep[i]:limit.share;
+  const steps=hard?limits.map((limit,i)=>({...limit,share:HARD.keep[i],maxNormalP95Degrees:HARD.normals[i]})):limits;
+  for(const limit of steps){
+    const {share}=limit;
     const [indices,error]=simplifier.simplifyWithAttributes(index,position,3,attributes,5,hard?[HARD.normal,HARD.normal,HARD.normal,HARD.texture,HARD.texture]:WEIGHTS,null,
       Math.floor(index.length*share/3)*3,1,hard?['Permissive']:[]);
-    const level={share,triangles:indices.length/3,estimatedError:error*scale};
+    const level={share,triangles:indices.length/3,estimatedError:error*scale/(hard?HARD.overstated:1)};
     if(!indices.length||indices.length>previous*.9){row.rejected.push({...level,reasons:['no useful reduction']});break;}
     const quality=measure(surface,indices,hard),reasons=exceeds(quality,limit);
     // Coarser levels come from the same surface, so stop at the first bad one.
