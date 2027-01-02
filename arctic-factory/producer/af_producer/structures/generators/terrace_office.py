@@ -9,7 +9,7 @@ from ..components import worn
 from ..components.access import SunkenDrive, draw_sunken_drive, paving, continuous_steel_stairs, continuous_railing
 from ..components.facades import clad_wall, gable_outline, joints, masonry_wall, staggered_joints
 from ..components.fittings import fish_crates, kamado, work_table
-from ..components.openings import roller_shutter, round_window, sectional_door, window, window_band
+from ..components.openings import roller_shutter, round_window, sectional_door, continuous_window, window_band
 from ..components.roofs import downpipe, fascia_and_verge, solar_roof
 from ..design import Choice, Finish, Flag, Group, List, Number, Point, Text, Whole, component_type, generator
 from ..houses_snow import FLOWN, SNOW, drifts, noise, pillow, smooth
@@ -164,7 +164,7 @@ def fixture(k, p, c):
         return
     w, h, key = c.width, c.height, c.get("snowKey") or c.id
     if kind == "window":
-        window(k, u, y, w, h, {"frame": f["window-frame"], "sill": p.film_finish(k, "window-sill", "runoff"), "shutter": f["window-shutter"], "dark": f["glass-dark"].tint, "lit": f["glass-lit"].tint},
+        continuous_window(k, u, y, w, h, {"frame": f["window-frame"], "sill": p.film_finish(k, "window-sill", "runoff"), "shutter": f["window-shutter"], "dark": f["glass-dark"].tint, "lit": f["glass-lit"].tint},
                c.panes, c.lit, c.closedPanes, key, c.recess, c.sill)
     elif kind == "window-band":
         window_band(k, u, y, w, h, {"reveal": f["window-frame"], "frame": f["band-frame"], "sill": p.film_finish(k, "window-sill", "runoff"), "glass": f["band-glass"].tint,

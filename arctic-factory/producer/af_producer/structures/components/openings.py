@@ -68,6 +68,41 @@ def window(k, u, y, w, h, looks, panes=2, lit=0.0, closed=(), key="", deep=.14, 
         _sill(k, u, v0, w, key, looks["sill"])
 
 
+def continuous_window(k, u, y, w, h, looks, panes=2, lit=0.0, closed=(), key="", deep=.14, sill=True):
+    """Rectangular window with the same pane divisions and shutter identity at every LOD.
+
+    Preserve the original detailed fixture, including its snow and sill.
+    At distance use flat profiles instead of extruded boxes, and a single
+    flat shutter per closed pane. Keep the existing LOD1 reveal and LOD2
+    facade-mounted glass; other window generators can opt in independently.
+    """
+    if k.detail == 0:
+        window(k, u, y, w, h, looks, panes, lit, closed, key, deep, sill)
+        return
+    u0, u1, v0, v1 = u - w / 2, u + w / 2, y, y + h
+    z = -deep if k.detail == 1 else .004
+    frame = looks["frame"]
+    if k.detail == 1:
+        reveal(k, u0, v0, u1, v1, z, frame)
+    k.panel((u0, v0, z), (u1, v0, z), (u0, v1, z),
+            "glass", between(looks["dark"], looks["lit"], lit), lit)
+    # Match the detailed 55 mm perimeter and 70 mm mullions; keep all
+    # profiles and shutters within the opening even for narrow panes.
+    span = w / panes
+    edge = min(.055, span * .2, h * .2)
+    mullion = min(.070, span * .3)
+    with k.using(snow=0.0):
+        for i in range(panes):
+            if i in closed:
+                a = u0 + i * span
+                inset = min(.03, span * .2)
+                vertical = min(.05, h * .2)
+                k.panel((a + inset, v0 + vertical, z + .004),
+                        (a + span - inset, v0 + vertical, z + .004),
+                        (a + inset, v1 - vertical, z + .004), *looks["shutter"])
+    band_frame(k, u, y, w, h, panes, z, frame, edge=edge, mullion=mullion)
+
+
 def window_band(k, u, y, w, h, looks, panes=4, key="", deep=.14, sill=True, edge=.075, mullion=.115, pitch=.095):
     """A long window with upright blinds behind broad light profiles. `looks` has `reveal`, `frame` and `sill`, the colour `glass` and the colours `blinds`."""
     u0, u1, v0, v1 = u - w / 2, u + w / 2, y, y + h
