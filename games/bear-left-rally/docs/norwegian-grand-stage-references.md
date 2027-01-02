@@ -65,6 +65,8 @@ Preserve bridge span arrangement, approach embankments, water openings, guardrai
 
 Preserve recognisable fjord shape, relative mountain skyline, road cuttings, shoreline and village position. Add retaining walls and guardrails based on road-level references; do not infer unobserved dimensions from one photograph.
 
+**State (2 January 2027):** the stage `bergsbotn` follows the real Fv862 downhill, one to one: 6.7 km, from 169 m at the lake below the Skaland tunnel past the viewpoint, around the double bend below it, across the river at the head of the fjord, through the settlement and along the north shore, at most 9% steep. Centreline, heights, rock, shoreline, 14 km of skyline, 28 buildings, the density and height of the woods and the line of the viewpoint come from Kartverket's 1 m height models through [`survey_bergsbotn.py`](../../../arctic-factory/sources/survey_bergsbotn.py). Only two bends turn back; the rest sweeps. BLR-NO-P05 to P07 could not be opened (Wikimedia refused the downloads); five photographs on the pages of the [Norwegian Scenic Routes for Senja](https://www.nasjonaleturistveger.no/en/routes/senja/) were looked at instead, none kept. Compared by eye with the one from the viewpoint in winter, the outline of the peaks, the shape of the bay and the way of the road agree; the mirror of the mountains in the calm fjord and snow on the branches are missing. What is not real is listed in the [README of the game](../README.md#the-stages).
+
 ### 04 — Trollstigen
 
 - BLR-NO-P08 [Trollstigen eleven hairpin bends](https://commons.wikimedia.org/wiki/File:%22Eine_beeindruckende_Passstra%C3%9Fe%22_10.jpg) — CC BY-SA 4.0, complete switchback pattern.
