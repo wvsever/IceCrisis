@@ -9,6 +9,12 @@ Parts of buildings that draw with the [Kit](../kit.py) in the frame of their hos
 | `roofs.py` | solar roof with snow at its edges, fascia and verge, downpipe |
 | `access.py` | steel stairs, swept paving, sunken drive with canopy |
 | `fittings.py` | cooker, work table and fish crates of a terrace |
+| `process.py` | vessels, pumps, cabinets, modules, cranes, pipe racks and runs, cable trays, stairs, ladders, lattice towers, quarters, helideck, antennas: the equipment of `platforms.py` for definitions |
+| `plant.py` | silos, chimneys, conveyors, dry coolers, transformers, switch gantries, stockpiles, steel platforms, slabs |
+| `piping.py` | valve, flange |
+| `enclosures.py` | equipment cabin, mesh fence |
+| `shipping_container.py` | 10, 20 and 40 ft container |
+| `winter.py` | snow bank, snow sheet, row of icicles |
 
 Every component has all three levels of detail. Put a new one here when a second structure needs it or when a definition has to choose it; do not copy a Kit primitive.
 

@@ -11,7 +11,8 @@ The orchestrator determines workstreams, dependencies, agent count, sequencing a
 | All families of `items.json` as generators (`family-NAME`) | Works; `items.json` still makes its items |
 | AF-STATION-002, modules of a research station | Made from YAML alone |
 | Aguilonius headquarters; Norwegian and Greenlandic houses; bridges and harbour | In progress, each in its own pull request |
-| Offices, industrial structures, ships, environmental objects | Not started, except through `family-NAME` |
+| Industrial structures | [Definitions](../definitions/structures/industrial/README.md): tanks, containers, radio mast and wellhead platform migrated; halls, silos, plants and a substation are new. The gravity and jack-up platforms are still Python |
+| Offices, ships, environmental objects | Not started, except through `family-NAME` |
 
 ## Work
 
