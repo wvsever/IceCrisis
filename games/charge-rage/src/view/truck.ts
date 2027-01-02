@@ -2,7 +2,7 @@
 import { Color, Group, MeshStandardMaterial, SpotLight, type Material, type Object3D } from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, float, mix, normalLocal, positionLocal, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
-import { nearness } from '../../../../arctic-engine/assets/nearness.ts';
+import { FORMS, nearness, type Form } from '../../../../arctic-engine/assets/nearness.ts';
 import type { Model } from '../../../../arctic-engine/assets/models.ts';
 import type { Contact } from '../../../../arctic-engine/land/tracks.ts';
 import { PICKUP as SPEC, wheelAt, type Car } from '../../../../arctic-engine/sim/car.ts';
@@ -15,6 +15,8 @@ export const LIVERIES = { ember: ['Ember', 0xa30f08, 0x101417], glacier: ['Glaci
 export type LiveryName = keyof typeof LIVERIES;
 export type Shown = Pick<Car, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'steer'> & { press: readonly number[] };
 const R = SPEC.wheel.radius;
+/** Preserve fine panel and tyre geometry for nearby inspection; normal driving retains existing LOD tolerances. */
+const PICKUP_FORMS: readonly Form[] = [{ from: 0, off: 0 }, { from: 6, off: FORMS[0]!.off }, ...FORMS.slice(1)];
 /** The middle of the steering wheel, from the ground under the middle of the truck, how far it leans and how wide it is: as in `vehicle.py`. */
 export const STEERING = [0.4, 1.44, 0.37] as const, LEANS = 0.5, RIM = 0.225;
 
@@ -72,7 +74,7 @@ export class TruckView {
     this.paint = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.06 }); this.paint.clearcoatNode = dusted(this.paint, 0.9).oneMinus(); this.accent = new MeshStandardNodeMaterial({ roughness: 0.4 }); dusted(this.accent, 0.7); open(this.paint); open(this.accent);
     this.tail = new MeshStandardMaterial({ color: 0x8c0c08, emissive: 0xff1a0a, emissiveIntensity: 0.25, roughness: 0.25 }); this.lamp = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1d8, emissiveIntensity: 1.6, roughness: 0.2 });
     by.set('paint', this.paint).set('accent', this.accent).set('tail', this.tail).set('lamp', this.lamp).set('screen', Object.assign(new MeshPhysicalNodeMaterial({ color: 0x10191d, roughness: 0.04, metalness: 0, ior: 1.5, transparent: true, opacity: 0.24, depthWrite: false }), { forceSinglePass: true }));
-    const part = (name: string) => { const o = model.scene.getObjectByName(name); if (!o) throw new Error(`The truck has no ${name}`); return nearness(o, (m) => { const was = m.material as MeshStandardMaterial; const wheel = name === 'wheel', materials = wheel ? byWheel : by; if (!materials.has(was.name)) materials.set(was.name, plain(was, wheel)); m.material = materials.get(was.name)!; m.castShadow = was.name !== 'lamp' && was.name !== 'screen'; m.receiveShadow = true; }); };
+    const part = (name: string) => { const o = model.scene.getObjectByName(name); if (!o) throw new Error(`The truck has no ${name}`); return nearness(o, (m) => { const was = m.material as MeshStandardMaterial; const wheel = name === 'wheel', materials = wheel ? byWheel : by; if (!materials.has(was.name)) materials.set(was.name, plain(was, wheel)); m.material = materials.get(was.name)!; m.castShadow = was.name !== 'lamp' && was.name !== 'screen'; m.receiveShadow = true; }, PICKUP_FORMS); };
     root.rotation.order = 'YXZ'; body.position.y = -SPEC.high; this.steering.rotation.order = 'YXZ'; this.steering.add(part('steering')); this.steering.position.set(...STEERING); this.steering.rotation.x = LEANS; body.add(part('body'), this.steering); root.add(body);
     for (let n = 0; n < 4; n++) { const hub = new Group(), turns = part('wheel'); hub.add(turns); root.add(hub); this.wheels.push({ hub, turns }); }
     for (const s of [-1, 1]) { const l = new SpotLight(0xfff0d6, 0, 120, 0.5, 0.7, 1.4); l.position.set(s * 0.6, 1.0 - SPEC.high, 2.6); l.target.position.set(s * 1.4, -1.6, 24); root.add(l, l.target); this.lamps.push(l); }
