@@ -27,7 +27,7 @@ def _stands(p, components, materials):
 
 @generator("guyed-mast", check=_stands,
            parameters=dict(
-               height=Number(6, 120), face=Number(.2, 1.2, .40, "metres; from the middle to a leg"), bands=Whole(1, 15, 7), colours=List(Colour(), 2, 2, ((.62, .13, .08), (.82, .82, .80))),
+               height=Number(6, 120), face=Number(.2, 1.2, .40, "metres; from the middle to a leg"), bands=Whole(1, 15, 7), legs=Whole(3, 4, 3), colours=List(Colour(), 1, 5, ((.62, .13, .08), (.82, .82, .80))),
                anchor=Number(3, 60, 9.9), guys=List(Group(height=Number(2, 118), reach=Number(2, 62)), 1, 6),
                dishes=List(Group(height=Number(1, 118), yaw=Number(0, 360, 0, "degrees"), radius=Number(.2, 2, .6)), most=8, default=()),
                panels=List(Group(height=Number(2, 118), yaw=Number(0, 360, 0, "degrees")), most=12, default=()),
@@ -36,8 +36,8 @@ def _stands(p, components, materials):
            components=("equipment-cabin", "mesh-fence", "snow-bank", "icicle-row", component_type("cable-bridge", _bridge, length=Number(.5, 8, 1.9))))
 def guyed_mast(k, p, components, materials):
     d, H, r = k.detail, p.height, p.face; bands = p.bands; y0 = .35; at = lambda y: np.array([0, y, 0.])
-    tint = lambda y: p.colours[int(min(y / H, .999) * bands) % 2]
-    leg = [np.array([r * np.sin(a), 0, r * np.cos(a)]) for a in np.radians([0, 120, 240])]
+    tint = lambda y: p.colours[int(min(y / H, .999) * bands) % len(p.colours)]
+    leg = [np.array([r * np.sin(a), 0, r * np.cos(a)]) for a in np.radians([0, 120, 240] if p.legs == 3 else [0, 90, 180, 270])]; around = (60, 180, 300) if p.legs == 3 else (45, 135, 225, 315)
     k.box((0, -1.32, 0), (1.1 + r, 3.3, 1.1 + r), "concrete", CONC, .3)
     for b in range(bands):
         lo, hi = max(H * b / bands, y0), H * (b + 1) / bands
@@ -46,8 +46,8 @@ def guyed_mast(k, p, components, materials):
     n = _lod(k, max(3, round(H * .56 / r)), max(2, round(H * .56 / r / 3)), 0)
     for i in range(n):
         lo, hi = y0 + (H - y0) * i / n, y0 + (H - y0) * (i + 1) / n; t = tint((lo + hi) / 2)
-        for j in range(3):
-            a, b = leg[j], leg[(j + 1) % 3]; a, b = (a, b) if (i + j) % 2 else (b, a)
+        for j in range(p.legs):
+            a, b = leg[j], leg[(j + 1) % p.legs]; a, b = (a, b) if (i + j) % 2 else (b, a)
             k.pipe([a + at(lo), b + at(hi)], .015, STEEL, t, .28, _lod(k, 4, 3), caps=False)
             if d == 0:
                 k.pipe([a + at(hi), b + at(hi)], .014, STEEL, t, .28, 4, caps=False)
@@ -58,14 +58,14 @@ def guyed_mast(k, p, components, materials):
         for i in range(int((H - 6.9) / .85)):
             k.box((0, 2.7 + i * .85, in_), (.36, .03, .03), "metal", GALV, .3)
     for g in p.guys:
-        for a in (60, 180, 300):
+        for a in around:
             u = np.array([np.sin(np.radians(a)), 0, np.cos(np.radians(a))]); s, q = u * r * .5 + at(g.height), u * g.reach + at(.75)
             m = _lod(k, 7, 2, 1); t = np.linspace(0, 1, m + 1)[:, None]
             k.pipe(s + (q - s) * t - at(1) * 4 * t * (1 - t) * .28, _lod(k, .012, .014, .02), "metal", (.55, .56, .56), .35, _lod(k, 4, 3, 3), caps=False)
             if d == 0:
                 v = (q - s) / np.linalg.norm(q - s); k.cylinder(q - v * .9, q - v * .35, .03, "metal", GALV, .4, 6)
                 k.cylinder(s + v * 1.2, s + v * 1.45, .045, "moulded", (.30, .16, .10), .2, 8)
-    for a in (60, 180, 300):
+    for a in around:
         with k.at(yaw=a):
             k.box((0, -1.1, p.anchor), (.9, 2.9, 1.3), "concrete", CONC, .35)
             if d < 2:

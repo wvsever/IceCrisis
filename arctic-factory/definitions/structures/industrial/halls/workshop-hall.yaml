@@ -3,7 +3,7 @@ id: workshop-hall
 title: Workshop hall
 extends: industrial-hall
 parameters: {length: 30, width: 15, eaves: 6.2}
-materials: {cladding: industrial-sheet-blue, gable: industrial-sheet-blue, doors: sheet-light}
+materials: {facade: industrial-sheet-blue, gable: industrial-sheet-blue, door: sheet-light}
 components:
   - {id: bay-1, type: roller-door, host: front, position: [-10.5, 0, 0], width: 4.2, height: 4.6, windows: true}
   - {id: bay-2, type: roller-door, host: front, position: [-4.5, 0, 0], width: 4.2, height: 4.6, windows: true, open: 0.55}
@@ -22,11 +22,11 @@ components:
   - {id: fuel, type: cabinets, host: back, position: [6, 0, 0.5], count: 3}
 variations:
   red:
-    materials: {cladding: sheet-red, gable: sheet-red, doors: sheet-slate}
+    materials: {facade: sheet-red, gable: sheet-red, door: sheet-slate}
   tall-gable:                                # the same hall for higher machines: steeper, and with a gantry door
     title: Workshop hall, high
     parameters: {eaves: 9, roof: {pitch: 16}}
-    materials: {cladding: sheet-green, gable: sheet-light}
+    materials: {facade: sheet-green, gable: sheet-light}
     changes:
       remove: [bay-3, front-light]
       set:
