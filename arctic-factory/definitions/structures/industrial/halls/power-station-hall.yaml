@@ -1,0 +1,17 @@
+# Diesel and heating plant of a northern town: engine hall, chimneys, transformers behind it, oil tanks beside it.
+schemaVersion: 1
+id: power-station-hall
+title: Engine hall of a power station
+extends: industrial-hall
+parameters: {length: 32, width: 16, eaves: 9.5, roof: {type: gable, pitch: 10}}
+materials: {cladding: sheet-sand, gable: sheet-sand, roof: sheet-slate, doors: sheet-slate}
+components:
+  - {id: gate, type: roller-door, host: front, position: [-11, 0, 0], width: 5, height: 5.6}
+  - {id: entrance, type: service-door, host: front, position: [-5.5, 0, 0]}
+  - {id: windows, type: window-band, host: front, position: [5, 2, 0], width: 3, height: 4.6, pane: 1, lit: 0.55, repeat: {count: 3, step: [4.2, 0, 0]}}
+  - {id: windows-left, type: window-band, host: front, position: [0.6, 2, 0], width: 3, height: 4.6, pane: 1, lit: 0.55}
+  - {id: intake, type: wall-vent, host: left, position: [-3, 4, 0], width: 4, height: 3}
+  - {id: intake-2, type: wall-vent, host: right, position: [0, 4, 0], width: 5, height: 3}
+  - {id: back-gate, type: roller-door, host: back, position: [-9, 0, 0], width: 4, height: 4.5}
+  - {id: back-vents, type: wall-vent, host: back, position: [0, 5, 0], width: 3, height: 2.4, repeat: {count: 3, step: [4.6, 0, 0]}}
+  - {id: vents, type: roof-vent, host: roof, position: [-12, 0, 0], radius: 0.7, repeat: {count: 6, step: [4.6, 0, 0]}}

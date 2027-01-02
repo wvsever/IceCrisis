@@ -68,6 +68,14 @@ class SunkenDrive:
         return np.minimum(self.outside(x, z), approach)
 
 
+    def plinth_snow_distance(self, u):
+        """Signed facade distance to the continuous sunken lane and canopy bay; u is -world z."""
+        lo = min(self.bay[1], self.z - self.half)
+        hi = max(self.bay[3], self.z + self.half)
+        z = -np.asarray(u, dtype=float)
+        return np.maximum(lo - z, z - hi)
+
+
 def draw_sunken_drive(k, drive, low, head, looks, top=.10):
     """The drive between low dark walls, and a flat canopy over the bay. `low` is the foot of the walls, `head` the top of the door.
 
