@@ -6,7 +6,7 @@ headquarters is definitions/structures/buildings/aguilonius-headquarters.yaml.
 from types import SimpleNamespace
 import numpy as np
 from ..components import worn
-from ..components.access import SunkenDrive, draw_sunken_drive, paving, steel_stairs
+from ..components.access import SunkenDrive, draw_sunken_drive, paving, continuous_steel_stairs
 from ..components.facades import clad_wall, gable_outline, joints, masonry_wall, staggered_joints
 from ..components.fittings import fish_crates, kamado, work_table
 from ..components.openings import roller_shutter, round_window, sectional_door, window, window_band
@@ -219,7 +219,7 @@ def terrace(k, p):
     for c in p.on("terrace"):
         x, _, z = c.position
         if c.type == "steel-stairs":
-            steel_stairs(k, x, z, T, {"string": p.exposed_finish(k, "stair-string", "contact"), "tread": f["steel"], "rail": f["railing"]}, c.width, c.steps)
+            continuous_steel_stairs(k, x, z, T, {"string": p.exposed_finish(k, "stair-string", "contact"), "tread": f["steel"], "rail": f["railing"]}, c.width, c.steps)
         elif c.type == "kamado":
             with k.at((x, T, z)):
                 kamado(k)

@@ -13,13 +13,14 @@ import { join, Solid as SolidOf, strike as hit, type Blow as Hit, type Body as S
 
 export type Kind = 'pole' | 'arrow' | 'cloth' | 'ice' | 'gate' | 'rock' | 'tree' | 'cabin' | 'cairn' | 'rack' | 'rail' | 'wall' | 'house' | 'lamp' | 'guard' | 'snow';
 /** One of them, as the engine lets a car hit it. */
-export interface Body extends Standing { readonly kind: Kind; /** Place on the stage, and metres to the right of the road. */ readonly s: number; readonly side: number; /** Counts the bodies of a kind, and for signs the way they point. */ readonly n: number; readonly way: 'left' | 'right' }
+export interface Body extends Standing { readonly kind: Kind; /** Place on the stage, and metres to the right of the road. */ readonly s: number; readonly side: number; /** Counts the bodies of a kind, and for signs the way they point. */ readonly n: number; readonly way: 'left' | 'right'; /** What a barrier is made of, where stages have more than one kind. */ readonly made?: 'concrete' | 'steel' | 'pillar' }
 /** What falls over: the share of its speed that the car loses, and how hard that counts for what breaks. */
 const FALLS: Partial<Record<Kind, Fall>> = { pole: [0.008, 0.03], cloth: [0.02, 0.03], arrow: [0.04, 0.13] };
 export const falls = (b: Body) => b.kind in FALLS;
 /** Metres that the rails go on before and after a bridge. */ export const RUN = 36;
 /** The low walls of stone: length of a piece, half the width, and height. */ export const LOW = { long: 4, half: 0.22, high: 0.78 } as const;
 /** Guard stones of granite: metres from one to the next, half their width, and height. Read from photographs, where they stand between one and a half and four metres apart. */ export const GUARD = { every: 2.1, r: 0.24, high: 0.8 } as const;
+/** The blocks of rock along Trollstigen, larger and closer together, the walls of concrete, and the railing of the bridge with the pillars at its ends. Read from photographs. */ export const BLOCK = { every: 1.75, r: 0.36, high: 0.95 } as const, CONCRETE = { half: 0.22, high: 0.8 } as const, STEEL = { r: 0.1, high: 1.05 } as const, PILLAR = { half: 0.3, high: 1.35 } as const;
 /** Height of a heap of ice for each metre of its radius. */
 export const HEAP = 1.5;
 /** The same for a rock. */
@@ -29,11 +30,11 @@ const some = (n: number, salt: number) => { let h = Math.imul(n + 1, 374761393) 
 
 export const Solid = SolidOf<Body>;
 export type Solid = SolidOf<Body>;
-export interface Places { road: Road; ground: Pick<Ground, 'height'>; notes: readonly Note[]; /** Metres from the middle of the road to the foot of its bank. */ edge: number; /** Metres from one heap of ice along the road to the next. */ every: number; /** Rocks where there would be heaps of ice. */ stones: boolean; start: number; splits: readonly number[]; finish: number; /** From and to along the road, and metres from the middle to the railings. */ bridges: readonly (readonly [from: number, to: number])[]; rail: number; /** The railings at the edges of a deck that is wider than the road. */ outer?: readonly number[]; /** Where the road lies in a mountain. */ tunnel: { readonly from: number; readonly to: number; readonly hood: number; dug(x: number, z: number): number } | null; /** Where low walls of stone stand: whether the land drops away beside the road, to the left (-1) or to the right (1). Null where there are none. */ drops: ((s: number, way: number) => boolean) | null; /** The walls of ploughed snow beside the road, and the height of the road. */ walls?: Walls | null; level?: (s: number) => number; /** Rows of guard stones: from and to along the road, and the side. */ guards?: readonly (readonly [from: number, to: number, way: number])[]; /** Half of how thick those of `drops` are, where they are rails and not of stone. */ thin?: number; /** Whether a house or another thing that was measured stands within so many metres: no rock lies there. */ built?: (x: number, z: number, far: number) => boolean }
+export interface Places { road: Road; ground: Pick<Ground, 'height'>; notes: readonly Note[]; /** Metres from the middle of the road to the foot of its bank. */ edge: number; /** Metres from one heap of ice along the road to the next. */ every: number; /** Rocks where there would be heaps of ice. */ stones: boolean; start: number; splits: readonly number[]; finish: number; /** From and to along the road, and metres from the middle to the railings. */ bridges: readonly (readonly [from: number, to: number])[]; rail: number; /** The railings at the edges of a deck that is wider than the road. */ outer?: readonly number[]; /** Where the road lies in a mountain. */ tunnel: { readonly from: number; readonly to: number; readonly hood: number; dug(x: number, z: number): number } | null; /** Where low walls of stone stand: whether the land drops away beside the road, to the left (-1) or to the right (1). Null where there are none. */ drops: ((s: number, way: number) => boolean) | null; /** What stands at the edge of the road, in metres along it, in place of walls wherever the land drops. */ fences?: readonly (readonly [from: number, to: number, way: number, made: 'stones' | 'concrete' | 'steel'])[]; /** The walls of ploughed snow beside the road, and the height of the road. */ walls?: Walls | null; level?: (s: number) => number; /** Rows of guard stones: from and to along the road, and the side. */ guards?: readonly (readonly [from: number, to: number, way: number])[]; /** Half of how thick those of `drops` are, where they are rails and not of stone. */ thin?: number; /** Whether a house or another thing that was measured stands within so many metres: no rock lies there. */ built?: (x: number, z: number, far: number) => boolean }
 /** Something that a stage has besides, in the order of its list. `along`: half its length along the road, where it is not round. */
 export interface Extra { kind: Kind; s: number; side: number; r: number; high: number; along?: number; /** Its place, and half its length along x and z, where it does not lie along the road. `high` is then its top. */ at?: readonly [x: number, z: number, ax: number, az: number] }
 /** Everything beside the road. `more`: what the land brings with it. `clear` says whether nothing stands within so many metres. */
-export function solidOf({ road, ground, notes, edge, every, stones, start, splits, finish, bridges, rail, outer, tunnel, drops, thin = LOW.half, built, guards, walls: cut, level }: Places, more?: (clear: (x: number, z: number, far: number) => boolean) => readonly Extra[]): Solid {
+export function solidOf({ road, ground, notes, edge, every, stones, start, splits, finish, bridges, rail, outer, tunnel, drops, thin = LOW.half, built, guards, fences, walls: cut, level }: Places, more?: (clear: (x: number, z: number, far: number) => boolean) => readonly Extra[]): Solid {
   const all: Body[] = [], add = (kind: Kind, s: number, side: number, r: number, high: number, n: number, along = 0, across = 0, way: 'left' | 'right' = 'left') => { const p = road.pointAt(s, side); /* No pole or sign stands on the next leg of the road. */ if (drops && kind !== 'rail' && road.locate(p.x, p.z).far < edge + 1.1) return; all.push({ id: all.length, kind, x: p.x, z: p.z, ax: p.tx * along - p.tz * across, az: p.tz * along + p.tx * across, r, top: ground.height(p.x, p.z) + high, s, side, n, way }); };
   const sharp = notes.filter((n) => n.kind === 'bend').filter((n) => n.grade <= 3), gates = [start, ...splits, finish], held = (s: number) => bridges.some(([a, b]) => s > a - 4 && s < b + 4) || (!!tunnel && s > tunnel.from - 9 && s < tunnel.to + 9);
   // Poles every 25 metres: even ones left, odd ones right.
@@ -54,12 +55,13 @@ export function solidOf({ road, ground, notes, edge, every, stones, start, split
   for (let s = 90, k = 0; s < finish; s += every, k++) heap(s + some(k, 30) * 30, (some(k, 31) < 0.5 ? -1 : 1) * (edge + 4.2 + some(k, 32) * 9), 1.1 + some(k, 33) * 0.7);
   if (more) { const count = new Map<Kind, number>(), before = all.slice(); for (const e of more((x, z, far) => before.every((b) => Math.hypot(b.x - x, b.z - z) > far + b.r + Math.hypot(b.ax, b.az)))) { const n = count.get(e.kind) ?? 0; count.set(e.kind, n + 1); if (e.at) { const [x, z, ax, az] = e.at; all.push({ id: all.length, kind: e.kind, x, z, ax, az, r: e.r, top: e.high, s: e.s, side: e.side, n, way: 'left' }); } else add(e.kind, e.s, e.side, e.r, e.high, n, e.along ?? 0); } }
   // Along a bridge, and before and after it, where they come closer to the road from its shoulder.
-  let n = 0; for (const [a, b] of bridges) {
+  let n = 0; if (!fences) for (const [a, b] of bridges) {
     const many = Math.ceil((b - a + 2 * RUN) / 6), long = (b - a + 2 * RUN) / many, out = (s: number) => rail + (edge + 0.85 - rail) * smooth(2, 22, Math.max(a - s, s - b));
     for (let k = 0; k < many; k++) for (const way of [-1, 1]) { const s = a - RUN + k * long; if (tunnel && s > tunnel.from && s < tunnel.to + 1) continue; const from = out(s), to = out(s + long); add('rail', s + long / 2, (way * (from + to)) / 2, 0.1, 1.15, n++, long / 2, (way * (to - from)) / 2); }
     if (outer) for (let k = 0, all = Math.ceil((b - a) / 6), l = (b - a) / all; k < all; k++) for (const side of outer) add('rail', a + (k + 0.5) * l, side, 0.1, 1.15, n++, l / 2);
   }
-  if (drops) for (const way of [-1, 1]) {
+  if (drops && fences) fenced(all, road, ground, fences, drops, bridges, rail, edge - 0.35, (s, far) => gates.some((g) => Math.abs(g - s) < far));
+  else if (drops) for (const way of [-1, 1]) {
     // No wall of one or two pieces, and no such gap.
     const deep = Array.from({ length: Math.floor((road.length - 6) / LOW.long) + 1 }, (_, k) => drops(3 + k * LOW.long, way));
     for (let k = 0, s = 3; k < deep.length; k++, s += LOW.long) {
@@ -76,6 +78,26 @@ export function solidOf({ road, ground, notes, edge, every, stones, start, split
   if (guards) { const stood: number[][] = []; for (const [from, to, way] of guards) for (let k = Math.ceil(from / GUARD.every); k * GUARD.every < to; k++) { const s = k * GUARD.every + (some(k, 50 + way) - 0.5) * 0.7, p = road.pointAt(s, way * (edge + 0.42 + (some(k, 52 + way) - 0.5) * 0.16)); if (s < 8 || s > road.length - 8 || gates.some((g) => Math.abs(g - s) < 2.5) || stood.some(([a, b]) => Math.hypot(a! - p.x, b! - p.z) < 1.1)) continue; stood.push([p.x, p.z]); all.push({ id: all.length, kind: 'guard', x: p.x, z: p.z, ax: 0, az: 0, r: GUARD.r * (0.85 + 0.35 * some(k, 54 + way)), top: ground.height(p.x, p.z) + GUARD.high * (0.75 + 0.5 * some(k, 56 + way)), s, side: way * (edge + 0.42), n: n++, way: 'left' }); } }
   if (tunnel) walls(road, tunnel, (x, z, ax, az, r, high, s, side) => all.push({ id: all.length, kind: 'wall', x, z, ax, az, r, top: ground.height(x, z) + high, s, side, n: n++, way: 'left' }));
   return new Solid(join(all, (b) => b.kind === 'rail' || b.kind === 'wall' || b.kind === 'snow'));
+}
+
+/** Guard stones, walls of concrete and railings where the register has them. Along a bridge and 24 m before and after it runs a railing where the register has nothing else, and elsewhere stand stones where the land drops away. */
+function fenced(all: Body[], road: Road, ground: Pick<Ground, 'height'>, fences: NonNullable<Places['fences']>, drops: NonNullable<Places['drops']>, bridges: Places['bridges'], rail: number, side: number, gate: (s: number, far: number) => boolean) {
+  const L = LOW.long, many = Math.floor((road.length - 6) / L), toBridge = (s: number) => Math.min(Infinity, ...bridges.map(([a, b]) => Math.max(a - s, s - b))), out = (s: number) => rail + (side - rail) * smooth(2, 22, toBridge(s)); let n = 0;
+  for (const way of [-1, 1]) {
+    const deep = Array.from({ length: many + 1 }, (_, k) => drops(3 + (k + 0.5) * L, way)), made = Array.from({ length: many }, (_, k) => { const s = 3 + (k + 0.5) * L, near = toBridge(s); return near < 2 ? 'steel' : fences.find(([a, b, w]) => w === way && s >= a - 1 && s <= b + 1)?.[3] ?? (near < 24 ? 'steel' : deep.slice(Math.max(0, k - 2), k + 3).filter(Boolean).length > 2 ? 'stones' : null); });
+    const clear = (x: number, z: number, s: number) => road.locate(x, z).far > out(s) - 0.3;
+    made.forEach((kind, k) => {
+      const s = 3 + k * L, a = road.pointAt(s, way * out(s)), b = road.pointAt(s + L, way * out(s + L)), middle = s + L / 2; if (!kind || kind === 'stones' || gate(middle, 6) || !clear(a.x, a.z, s) || !clear(b.x, b.z, s + L)) return;
+      const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2; all.push({ id: all.length, kind: 'rail', made: kind, x, z, ax: (b.x - a.x) / 2, az: (b.z - a.z) / 2, r: kind === 'steel' ? STEEL.r : CONCRETE.half, top: ground.height(x, z) + (kind === 'steel' ? STEEL.high : CONCRETE.high), s: middle, side: way * out(middle), n: n++, way: 'left' });
+    });
+    // Blocks of rock, no two as large or as straight in the row, so close together that no car fits between them.
+    for (let k = 0; k * BLOCK.every < many * L; k++) {
+      const s = 3 + (k + 0.5 + (some(k, 60 + way) - 0.5) * 0.3) * BLOCK.every; if (made[Math.floor((s - 3) / L)] !== 'stones' || gate(s, 4)) continue;
+      const at = out(s) + (some(k, 62 + way) - 0.5) * 0.14, p = road.pointAt(s, way * at); if (!clear(p.x, p.z, s)) continue;
+      all.push({ id: all.length, kind: 'guard', x: p.x, z: p.z, ax: 0, az: 0, r: BLOCK.r * (0.82 + 0.36 * some(k, 64 + way)), top: ground.height(p.x, p.z) + BLOCK.high * (0.72 + 0.5 * some(k, 66 + way)), s, side: way * at, n: n++, way: 'left' });
+    }
+    for (const s of bridges.flatMap(([a, b]) => [a - 1, b + 1])) { const at = rail + PILLAR.half - STEEL.r, p = road.pointAt(s, way * at); all.push({ id: all.length, kind: 'guard', made: 'pillar', x: p.x, z: p.z, ax: 0, az: 0, r: PILLAR.half, top: ground.height(p.x, p.z) + PILLAR.high, s, side: way * at, n: n++, way: 'left' }); }
+  }
 }
 
 /** The walls of a tunnel and of the cavern in it, the pillar, and the barriers before the closed tunnel. */

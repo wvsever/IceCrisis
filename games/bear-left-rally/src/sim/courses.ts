@@ -62,6 +62,7 @@ export interface Course {
   /** A road of bare asphalt, without snow or ice: its height in metres at places equally far apart from its start to its end, and its bridges and its tunnel, from and to on the stage. */ readonly tar?: {
     /** Who measured it. The licence wants it said wherever it is used. Then road and land are the real ones, and the road follows them exactly; left out where they are invented. */ readonly credit?: string;
     readonly heights: readonly number[]; readonly bridges?: readonly (readonly [from: number, to: number])[]; readonly tunnel?: { readonly from: number; readonly to: number }; /** The bridges hang on cables. */ readonly hung?: boolean; /** The bridges are arches of stone, and a low wall of stone stands beside the road wherever it drops away. */ readonly stone?: boolean; /** A rail of steel stands there instead. */ readonly guard?: boolean;
+    /** What stands at the edge of a road with `stone`, where a register has it: from and to on the stage, the side (-1 left, 1 right), and what it is made of. Where the land drops away and the register has nothing stand guard stones. */ readonly fences?: readonly (readonly [from: number, to: number, way: number, made: 'stones' | 'concrete' | 'steel'])[];
     /** The road is a narrow one of gravel and not of asphalt, with rows of guard stones: from and to in metres along the road, and the side, -1 left or 1 right. More of them stand where the land drops away. */ readonly gravel?: { readonly guards: readonly (readonly [from: number, to: number, way: number])[] };
   };
 }
@@ -167,9 +168,9 @@ export const COURSES = [
     hills: { height: vallavik.heightOf, ocean: vallavik.depthOf, fjord: true, woods: 0.8, line: 62, cabins: 3, cairns: 0, peaks: 1.1 }, heaps: 36,
   },
   {
-    id: 'trollstigen-rv63', name: 'Trollstigen Rv63', about: 'Norway, the real road up the wall, measured from the air: eleven hairpins, and a bridge of stone in the spray of Stigfossen.',
+    id: 'trollstigen-rv63', name: 'Trollstigen Rv63', about: 'Norway, the real road up the wall, measured from the air: eleven hairpins, between guard stones, and a bridge of stone in the spray of Stigfossen.',
     points: trollstigen.POINTS, rises: [], swept: [],
-    medals: [316, 332, 360], land: trollstigen.LAND, ridges: 0, clear: 2, tar: { credit: trollstigen.ATTRIBUTION, heights: trollstigen.HEIGHTS, bridges: [trollstigen.BRIDGE], stone: true },
+    medals: [316, 332, 360], land: trollstigen.LAND, ridges: 0, clear: 2, tar: { credit: trollstigen.ATTRIBUTION, heights: trollstigen.HEIGHTS, bridges: [trollstigen.BRIDGE], stone: true, fences: trollstigen.FENCES },
     hills: { height: trollstigen.heightOf, around: trollstigen.MOUNTAINS, steep: trollstigen.steepAt, river: trollstigen.RIVER, sun: [-0.45, -0.89], woods: 0.55, line: 440, cabins: 0, cairns: 0, peaks: 1 }, heaps: 60,
   },
   {

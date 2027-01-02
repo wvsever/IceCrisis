@@ -1,13 +1,15 @@
-"""Makes measured/trollstigen.json from the open height models of Kartverket: the eleven hairpins of Rv63, the wall they climb, the bridge, the river, and the mountains around.
+"""Makes measured/trollstigen.json from the open height models of Kartverket: the eleven hairpins of Rv63, the wall they climb, the bridge, the river with the waterfall, and the mountains around; and from the road register which barrier stands where.
 
     python sources/survey_trollstigen.py --tiles DIR
 
 DIR keeps the downloaded tiles (about 100 MB) and stays outside the repository. Only this script needs the network; builds read the JSON.
+What stands at the edge of the road (guard stones, concrete walls, the railing of the bridge) comes from the road register NVDB of Statens vegvesen.
 Works as `survey_atlantic_road.py` does and uses its parts. `survey` makes any such road from its PLACE; `survey_ornevegen.py` and `survey_bergsbotn.py` use it too. Needs NumPy. Nothing is turned here: x is east and z is south, in metres, one to one.
 """
 import argparse
 import heapq
 import json
+import re
 import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,11 +28,16 @@ PLACE = SimpleNamespace(
     up=[(1131, 1730), (1133, 1695), (1135, 1675)],                             # the same from the bridge to the next bend
     # Where streams go under the road: the ground model has no road there, so the surface model is read instead. Three culverts, and the bridge.
     over=[((1332, 1570), 14), ((1378, 1577), 14), ((1467, 1616), 12), ((1167, 1815), 24)],
-    river=[(1062, 1890), (1130, 1855), (1172, 1815), (1215, 1722), (1240, 1645), (1290, 1540), (1235, 1210), (1120, 940), (1150, 640)],
-    land=(640, 290, 930, 1710), step=5,        # the land of the stage: corner and size, and metres between its points
+    fall=(815, 2013),                          # the lip of Stigfossen. From there to the first place of the river the water runs the lowest way
+    river=[(1172, 1815), (1215, 1722), (1240, 1645), (1290, 1540), (1235, 1210), (1120, 940), (1150, 640)],
+    land=(640, 290, 930, 1770), step=5,        # the land of the stage: corner and size, and metres between its points
+    middle=(1105, 1145),                       # the place that the JSON calls 0, 0; left out, the middle of the land
     far=30, fine=10, wide=(-2570, -2500, 7200, 7500),  # the mountains: metres between their points and between those they are the mean of, corner and size; the corner of the land is one of the points
     unit=1, planes=False,                      # metres of one step in the heights of the mountains; whether the steps are those from one row to the next as well, which are shorter
+    credit="Height data: © Kartverket, CC BY 4.0. Barriers: Statens vegvesen (NVDB), NLOD. Changed: reduced and smoothed.",
     zero=150, sea=False)                       # metres over the sea that the JSON calls 0; whether there is open water, which is then 0
+NVDB = "https://nvdbapiles.atlas.vegvesen.no/vegobjekter/api/v4/vegobjekter/5?vegsystemreferanse=FV63&kommune=1539&srid=utm32&inkluder=egenskaper,geometri&antall=1000"  # the barriers of the road
+MADE = {"Stabbesteiner": 0, "Betong, prefabrikkert": 1, "Stålrør m/runde stålstolper": 2}  # guard stones, walls of concrete, railings of steel pipes
 # What a place has to say only if it is otherwise. `zone`: that of UTM in which it lies. `turn`: degrees from east to south into which -z points, with the `middle` of the frame; then `land` and `wide` lie in that frame.
 # `beyond`: coarser mountains around the mountains, as (metres between points, metres of their own raster, corner and size). `packed`: the rows of the grids are text, see `packed`.
 ELSE = SimpleNamespace(zone=25832, turn=None, middle=None, beyond=None, packed=False, river=None, before=None, up=[], by={}, even=(), tight=())
@@ -66,6 +73,23 @@ def cheapest(cost, a, b, room=90):
     while way[-1] != start:
         way.append(back[way[-1]])
     return [(n % w + x0 + .5, n // w + y0 + .5) for n in way[::-1]]
+
+
+def downhill(ground, a, b, room=120):
+    """The way that water takes from `a` to `b`: the one over which it has to climb least."""
+    x0, x1, y0, y1 = min(a[0], b[0]) - room, max(a[0], b[0]) + room, min(a[1], b[1]) - room, max(a[1], b[1]) + room; c = ground[y0:y1, x0:x1]; h, w = c.shape
+    top, end = (a[1] - y0, a[0] - x0), (b[1] - y0, b[0] - x0); back = {end: None}; line = [(float(c[end]), 0, end)]; count = 0
+    while line:
+        level, _, (y, x) = heapq.heappop(line)
+        if (y, x) == top:
+            break
+        for k in ((y + i, x + j) for i in (-1, 0, 1) for j in (-1, 0, 1)):
+            if 0 <= k[0] < h and 0 <= k[1] < w and k not in back:
+                count += 1; back[k] = (y, x); heapq.heappush(line, (max(level, float(c[k])), count, k))
+    way = []; p = top
+    while p:
+        way.append((p[1] + x0 + .5, p[0] + y0 + .5)); p = back[p]
+    return np.array(way)
 
 
 def packed(row):
@@ -142,14 +166,17 @@ def survey(place, tiles, file, more=None):
         raise ValueError(f"a slope of {np.abs(np.diff(level)).max():.0%} at {np.abs(np.diff(level)).argmax()} m: the line has left the road")
     if place.river:
         # The river runs where the ground is a hollow.
-        hollow = ground - mean(ground, 12); river = spaced(calm(spaced(through(np.exp(np.clip(hollow, -8, 8) * .6) + .02, place.river), 3), 3), 10); wet = read(mean(ground, 1), river); wet = np.minimum.accumulate(wet)
+        hollow = ground - mean(ground, 12); route = through(np.exp(np.clip(hollow, -8, 8) * .6) + .02, place.river); fall = getattr(place, "fall", None)
+        if fall:
+            route = np.concatenate([downhill(mean(ground, 1), fall, place.river[0])[:-1], route])
+        river = spaced(calm(spaced(route, 3), 3), 10); wet = read(mean(ground, 1), river); wet = np.minimum.accumulate(wet)
     else:
         river, wet = np.zeros((0, 2)), np.zeros(0)
 
     # The frame: x and z from its middle, and back to metres from the corner of the raster.
     x0, y0, w, h = place.land; STEP, FAR, FINE = place.step, place.far, place.fine
     if place.turn is None:
-        middle = np.array([x0 + w / 2, y0 + h / 2]); x0, y0 = x0 - middle[0], y0 - middle[1]; way, side = np.array([0., -1.]), np.array([1., 0.]); to = lambda q: q - middle; back = lambda x, z: middle + np.stack([x, z], -1)
+        middle = np.array(place.middle if place.middle is not None else (x0 + w / 2, y0 + h / 2)); x0, y0 = x0 - middle[0], y0 - middle[1]; way, side = np.array([0., -1.]), np.array([1., 0.]); to = lambda q: q - middle; back = lambda x, z: middle + np.stack([x, z], -1)
     else:
         middle = np.array(place.middle, float); t = np.radians(place.turn); way, side = np.array([np.cos(t), np.sin(t)]), np.array([-np.sin(t), np.cos(t)])
         to = lambda q: np.stack([(np.asarray(q) - middle) @ side, -(np.asarray(q) - middle) @ way], -1); back = lambda x, z: middle + side * np.asarray(x)[..., None] - way * np.asarray(z)[..., None]
@@ -177,7 +204,7 @@ def survey(place, tiles, file, more=None):
     def steps(a, unit):
         a = np.diff(np.rint((a - place.zero) / unit).astype(int), axis=1, prepend=0); a = (np.diff(a, axis=0, prepend=0) if place.planes else a).tolist(); return [packed(r) for r in a] if place.packed else a
     data = {"title": place.title,
-            "attribution": "Height data: © Kartverket, CC BY 4.0. Changed: reduced and smoothed.",
+            "attribution": getattr(place, "credit", "Height data: © Kartverket, CC BY 4.0. Changed: reduced and smoothed."),
             "frame": {"crs": f"EPSG:{place.zone}", "origin": [place.east + float(middle[0]), place.north + place.size[1] - float(middle[1])], **({"axes": "x is east, z is south"} if place.turn is None else {"minusZ": [round(float(way[0]), 6), round(-float(way[1]), 6)]}), "zero": f"y = 0 is {place.zero} m over the zero of NN2000" if place.zero else "y = 0 is the zero of NN2000"},
             **({"bridge": bridge} if bridge else {}), "bends": [[float(v) if place.turn is None else round(float(v), 1) for v in to(np.array(b))] for b in place.bends]}
     lists = {"road": [[round(float(v), 2) for v in (*to(p[i]), level[i] - place.zero)] for i in range(0, len(p), 5)], **({"river": [[round(float(v), 1) for v in (*to(q), y - place.zero)] for q, y in zip(river, wet)]} if place.river else {})}
@@ -193,6 +220,25 @@ def survey(place, tiles, file, more=None):
     return p, river, level, bridge
 
 
+def barriers(context, place=PLACE):
+    """What stands at the edge of the road in the register: from and to in metres along the road, the side (-1 left, 1 right), and the kind as in MADE."""
+    path = context.tiles / "nvdb-5.json"
+    if not path.exists():
+        # The register wants to be told what kind of program asks.
+        with urllib.request.urlopen(urllib.request.Request(NVDB, headers={"X-Client": "height-survey"}), timeout=60) as answer:
+            path.write_bytes(answer.read())
+    line = context.road; way = np.gradient(line, axis=0); out = []
+    for o in json.loads(path.read_text(encoding="utf-8"))["objekter"]:
+        made = MADE.get(next((e["verdi"] for e in o["egenskaper"] if e["navn"] == "Rekkverkstype"), None)); q = np.array([[float(v) for v in t.split()[:2]] for t in re.findall(r"[-\d.]+ [-\d.]+(?: [-\d.]+)?", o["geometri"]["wkt"])]); q = np.stack([q[:, 0] - place.east, place.north + place.size[1] - q[:, 1]], 1)
+        far = np.hypot(*(q[:, None] - line[None]).transpose(2, 0, 1)); n, near = far.argmin(1), far.min(1); on = near < 12
+        if made is None or on.sum() < 2:
+            continue
+        n, v = n[on], (q - line[far.argmin(1)])[on]; side = float(np.median(way[n, 0] * v[:, 1] - way[n, 1] * v[:, 0]))
+        if n.max() > n.min():
+            out.append([int(n.min()), int(n.max()), 1 if side > 0 else -1, made])
+    return {"barriers": sorted(out)}
+
+
 def main(place=PLACE, about=__doc__, more=None):
     parser = argparse.ArgumentParser(description=about.splitlines()[0]); parser.add_argument("--tiles", type=Path, required=True)
     parser.add_argument("--out", type=Path, default=HERE / "measured" / place.file); arguments = parser.parse_args(); arguments.tiles.mkdir(parents=True, exist_ok=True)
@@ -200,4 +246,4 @@ def main(place=PLACE, about=__doc__, more=None):
 
 
 if __name__ == "__main__":
-    main()
+    main(more=barriers)

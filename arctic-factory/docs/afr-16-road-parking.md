@@ -55,3 +55,18 @@ Before modifying the appearance of markings or repairs, establish the road envel
 Source inspection identifies fixed paint elevation at each LOD and complete omission at LOD2; these may produce floating stripes or disappear at distance. The repeated dash pattern also restarts on individual road sections. These are source-based hypotheses: inspect original road screenshots before altering the representation or claiming defects. Preserve the existing road width and crown, surveyed alignment, snow-free Atlantic Road policy, and game-owned collision. Do not use the test fixture as photographic evidence.
 
 This documentation change selects the existing four-camera road review on the PR head, without changing the capture workflow or consuming REF request quota. Original captures, tests and photographic assessment remain pending. No appearance changes in this increment.
+
+## Increment 5 — surface-conforming road markings
+
+Merged #1419 passed Large files, Arctic Factory and Remote Factory landscape capture. [Run 53302606763](https://github.com/wvsever/IceCrisis/actions/runs/53302606763), artifact 18467753588, exact commit `b00b2d911cc902fecbb52c4c013f22671e3561e8`, scene `AF-LANDSCAPE-007`, revision `r-b012511ba37ef10342e05e6507c9689e`, clean isolated package. Archive SHA-256 `ce15eca5a92e105a48dd150a976d7c333818ef60ae73216ebda90c3095db624d`. Verified all four PNG hashes and receipt hashes against captures.json and opened all original 1920x1080 software WebGPU images:
+
+| Camera | PNG SHA-256 |
+| --- | --- |
+| road-pedestrian | `21c7ffdb84caadfc20139f4841ba6d3857ef8f996f391e9087cb70a15122ffdc` |
+| road-driver | `c5df9c02daae725390a7e73a6d3e163afaa2ad8cda21de100aa5d703f7b8ef14` |
+| road-detail | `f120aae2b2fb2f75e98d10167592ae7591e782d9fe729bae1f52200042604f7e` |
+| road-overhead | `50a26c48cbcac55448b1fccc479f4b11b373207408ecae3dc21d71e541b50d9e` |
+
+Observed: fine aggregate and hairline cracks are visible, markings remain almost solid uniform white/yellow, and snow/shoulder transitions are abrupt. The four images do not establish that the earlier aggregate change was an improvement against a matched pre-change road capture. Nor do they prove actual floating paint or section phase discontinuities. The existing source sets a fixed paint elevation 8–45 mm above the ideal crown depending on cross-section and LOD; a dry road paint film should follow the pavement. Replace this with a 4 mm visual depth clearance above the existing tessellated crown. Centre dashes retain intervening original road stations rather than cutting across the polyline, with nominal nine-metre painted lengths and twelve-metre repeat; the existing per-section phase is unchanged. Add regression tests for crown-relative clearance and curved/graded dash length. Do not change road crown, width, surveyed positions, paint nominal width, colour, collision or vehicle simulation. LOD2 visibility, paint microtexture, wear and repairs remain separate work; snow transition belongs with AFR-05.
+
+The candidate PR uses the same four-view review. New captures must be inspected for clipping, depth fighting and appearance before acceptance. No new candidate screenshot or local full test execution is claimed.
