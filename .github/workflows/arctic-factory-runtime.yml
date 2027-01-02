@@ -1,0 +1,99 @@
+name: Arctic Factory runtime
+# Starts only for the viewer and what it reads; arctic-factory.yml runs for every change in the factory.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'arctic-factory/runtime/**'
+      - 'arctic-factory/preview/**'
+      - 'arctic-factory/contracts/**'
+      - '!arctic-factory/**/*.md'
+      # Files outside the viewer that its tests read.
+      - 'arctic-factory/producer/af_producer/structures/surfaces.py'
+      - 'arctic-factory/scenes/AF-LANDSCAPE-006.layout.json'
+      - 'arctic-factory/tests/ci_report.py'
+      - 'arctic-factory/tests/check_captures.py'
+      - '.github/workflows/arctic-factory-runtime.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-factory-runtime-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  PYTHONDONTWRITEBYTECODE: '1'
+defaults:
+  run:
+    shell: bash
+jobs:
+  runtime:
+    name: Runtime on software WebGPU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PLAYWRIGHT_VERSION: '1.63.0'
+      CASES: fjord-overview:neutral-overcast,fjord-waterline:clear-daylight,fjord-glacier:golden-hour,fjord-overhead:neutral-overcast
+      SIZE: 960x540
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: npm
+          cache-dependency-path: arctic-factory/runtime/package-lock.json
+      - name: Verify exact checkout and install locked dependencies
+        working-directory: arctic-factory/runtime
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --global --ignore-scripts --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          mkdir "$RUNNER_TEMP/evidence"
+      - name: Unit, negative and architecture tests
+        working-directory: arctic-factory/runtime
+        run: |
+          npm test
+          node --experimental-strip-types --test ../preview/ice-race/preview.test.mjs
+      - name: Restore pinned Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: arctic-factory-chromium-${{ runner.os }}-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
+      - name: Install Chromium and system packages
+        run: |
+          # The dry run lists missing system packages without the slow apt-get update.
+          if playwright install-deps chromium --dry-run; then
+            playwright install chromium
+          else
+            playwright install --with-deps chromium
+          fi
+      - name: Browser tests
+        working-directory: arctic-factory/runtime
+        run: |
+          python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name 'browser tests' -- \
+            xvfb-run -a -s '-screen 0 1280x720x24' npm run test:browser
+      - name: Capture the synthetic fixture package
+        working-directory: arctic-factory/runtime
+        run: |
+          node tests/fixture.mjs --out "$RUNNER_TEMP/package" --cells 64 --commit "$HEAD_SHA"
+          python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name 'fixture captures' -- \
+            xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package "$RUNNER_TEMP/package" --out "$RUNNER_TEMP/evidence/captures" --cases "$CASES" --size "$SIZE" --timeout 180
+      - name: Verify capture evidence
+        run: python3 arctic-factory/tests/check_captures.py "$RUNNER_TEMP/evidence/captures" --commit "$HEAD_SHA" --cases "$CASES" --size "$SIZE"
+      - name: Report measurements
+        if: always()
+        run: |
+          python3 arctic-factory/tests/ci_report.py summary --title 'Arctic Factory runtime, synthetic fixture' \
+            --log "$RUNNER_TEMP/evidence/stages.jsonl" --assets "fixture package=$RUNNER_TEMP/package" --assets "page=arctic-factory/runtime/dist" \
+            --captures "$RUNNER_TEMP/evidence/captures" --json "$RUNNER_TEMP/evidence/report.json" --markdown "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arctic-factory-runtime-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 14

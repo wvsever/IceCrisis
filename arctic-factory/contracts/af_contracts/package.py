@@ -13,16 +13,22 @@ from .errors import ContractError
 from .schema import KINDS
 
 _MARKERS = re.compile(rb"AF-[A-Z]+-[0-9]{3}(?![0-9])|(?<![0-9a-z])(?:r|sr)-[0-9a-f]{32}(?![0-9a-f])|_AFMASK")
+# Every marker holds one of these. They start with fixed bytes, so looking for them is many times faster than for the markers themselves.
+_HINTS = tuple(map(re.compile, (rb"AF-[A-Z]", rb"r-[0-9a-f]{32}", rb"_AFMASK")))
 _ARCHIVE_SUFFIXES = (".zip", ".gz", ".tgz", ".br", ".zst", ".xz", ".bz2", ".7z", ".rar", ".tar", ".jar", ".apk", ".asar")
 _ARCHIVE_MAGIC = (b"PK\x03\x04", b"\x1f\x8b", b"\x28\xb5\x2f\xfd", b"\xfd7zXZ\x00", b"BZh", b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07")
 
 
+def _marker(data: bytes) -> re.Match[bytes] | None:
+    return _MARKERS.search(data) if any(hint.search(data) for hint in _HINTS) else None
+
+
 def find_marker(data: bytes) -> str | None:
     """The first Factory marker in `data`, also where text is stored as UTF-16 or UTF-32."""
-    found = _MARKERS.search(data)
+    found = _marker(data)
     if found is None and b"\0" in data:
         # Markers are ASCII, so wide encodings of either byte order only put zero bytes between the characters.
-        found = _MARKERS.search(data.replace(b"\0", b""))
+        found = _marker(data.replace(b"\0", b""))
     return found.group().decode() if found else None
 
 
