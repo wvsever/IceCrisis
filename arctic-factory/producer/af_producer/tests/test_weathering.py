@@ -235,5 +235,65 @@ class WeatheringTest(unittest.TestCase):
                     self.assertGreater(changed, 0)
 
 
+    def test_nonpainted_film_is_bounded_and_opt_in(self):
+        tint = (.72, .70, .68)
+        for surface in ("concrete", "concrete-paving", "brick", "moulded", "facade-coating"):
+            with self.subTest(surface=surface):
+                self.assertEqual(WeatheringProfile(0).film_tint(surface, tint, .3), tint)
+                kept = WeatheringProfile(12, maintenance=.8).film_tint(surface, tint, .3)
+                aged = WeatheringProfile(35, maintenance=.2).film_tint(surface, tint, .3)
+                self.assertTrue(all(0 < a < k < t for a, k, t in zip(aged, kept, tint)))
+                self.assertTrue(all(a >= .9 * t for a, t in zip(aged, tint)))
+                self.assertEqual(aged, WeatheringProfile(35, maintenance=.2).film_tint(surface, tint, .3))
+        for surface in ("glass", "snow", "ice", "foliage", "painted-steel", "brushed-stainless"):
+            self.assertEqual(WeatheringProfile(30).film_tint(surface, tint, .3), tint)
+
+    def test_office_film_preserves_wear_and_sill_geometry(self):
+        from af_producer.structures import definitions
+        from af_producer.structures.design import Settings
+        from af_producer.structures.generators.terrace_office import Plan, fixture
+        from af_producer.structures.surfaces import INDEX
+
+        design = definitions.library().resolve("aguilonius-headquarters")
+        window = next(c for c in design.components if c.id == "front-1")
+        for detail in range(3):
+            with self.subTest(detail=detail):
+                def draw(condition):
+                    plan = Plan(Settings({**design.parameters, "ageing": condition}),
+                                design.components, design.materials)
+                    k = Kit(11, detail, "office")
+                    for slot in ("window-sill", "cladding", "brick", "paving", "plaster"):
+                        finish = plan.film_finish(k, slot, "runoff")
+                        self.assertEqual(finish.wear, design.materials[slot].wear)
+                        self.assertEqual(finish.surface, design.materials[slot].surface)
+                        if condition in ("reference", "new"):
+                            self.assertEqual(finish, design.materials[slot])
+                    fixture(k, plan, window)
+                    return k.chunks
+
+                reference, new, maintained, aged, repeat = (draw(c) for c in
+                    ("reference", "new", "maintained", "aged", "maintained"))
+                for candidate in (new, maintained, aged, repeat):
+                    self.assertEqual(len(reference), len(candidate))
+                changed = 0
+                for a, b, c, d, e in zip(reference, new, maintained, aged, repeat):
+                    for left, right in zip(a, b):
+                        np.testing.assert_array_equal(left, right)
+                    for left, right in zip(c, e):
+                        np.testing.assert_array_equal(left, right)
+                    for candidate in (c, d):
+                        for i in (0, 1, 2, 4, 5, 6):
+                            np.testing.assert_array_equal(a[i], candidate[i])
+                        np.testing.assert_array_equal(a[3][:, 3], candidate[3][:, 3])
+                    if a[4][0] == INDEX["concrete"]:
+                        changed += 1
+                        self.assertTrue(np.all(d[3][:, :3] < c[3][:, :3]))
+                        self.assertTrue(np.all(c[3][:, :3] < a[3][:, :3]))
+                    else:
+                        np.testing.assert_array_equal(a[3], c[3])
+                        np.testing.assert_array_equal(a[3], d[3])
+                self.assertEqual(changed > 0, detail == 0)
+
+
 if __name__ == "__main__":
     unittest.main()

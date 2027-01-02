@@ -23,7 +23,28 @@ _RESPONSE = {
     "brick": (.55, .20, .10),
     "solar": (.25, .10, .05),
     "asphalt": (.85, .15, .75),
+    "facade-coating": (.35, .10, .10),
+    "concrete-paving": (.72, .35, .55),
 }
+
+
+# Maximum attenuation in linear reflectance, before the .85 severity cap.
+# Clean coatings retain their colour more strongly than porous materials.
+_FILM = {
+    "concrete": (.18, .19, .21),
+    "concrete-paving": (.16, .18, .20),
+    "brick": (.10, .12, .14),
+    "moulded": (.09, .11, .13),
+    "facade-coating": (.07, .08, .10),
+}
+
+
+def _linear(value):
+    return value / 12.92 if value <= .04045 else ((value + .055) / 1.055) ** 2.4
+
+
+def _srgb(value):
+    return 12.92 * value if value <= .0031308 else 1.055 * value ** (1 / 2.4) - .055
 
 
 def _number(name, value, low, high):
@@ -71,3 +92,19 @@ class WeatheringProfile:
                 * (.9 + .2 * variation))
         # Smooth saturation rather than uniformly maxing out old assets.
         return min(.85, -expm1(-dose))
+
+
+    def film_tint(self, surface, tint, local_wear, variation=.5):
+        """Restrained component-level dirt film in the shared sRGB tint.
+
+        Apply explicitly to selected nonpainted finishes. Do not change
+        their alpha or the renderer's spatial dirt masks. This is a low
+        frequency reflectance proxy, not a new procedural stain texture.
+        """
+        if surface not in _FILM:
+            return tint
+        strength = self.wear_for(surface, local_wear, variation)
+        if strength == 0:
+            return tint
+        return tuple(_srgb(_linear(_number("tint", c, 0, 1)) * (1 - strength * loss))
+                     for c, loss in zip(tint, _FILM[surface]))
