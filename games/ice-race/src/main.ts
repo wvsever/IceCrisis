@@ -367,7 +367,7 @@ if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { 
 if (captureMode) {
   (window as unknown as { iceRaceCapture: unknown }).iceRaceCapture = {
     get ready() { return !!stage?.drawn; },
-    async capture(position: [number, number, number], target: [number, number, number], fov: number, time: number) {
+    async capture(position: [number, number, number], target: [number, number, number], fov: number, time: number, collapses: readonly number[] = []) {
       if (failure) throw new Error(failure);
       if (!stage?.drawn || !graphics || connection) throw new Error('Capture requires loaded models and an offline menu scene');
       if (![...position, ...target, fov, time].every(Number.isFinite) || fov < 25 || fov > 100 || time < 0) throw new Error('Invalid capture camera');
@@ -379,7 +379,7 @@ if (captureMode) {
       camera.fov = fov; camera.updateProjectionMatrix();
       focus.copy(camera.position).lerp(new Vector3(...target), 0.5);
       const { renderer, canvas, backend, reason, gpu } = graphics, { world } = stage;
-      world.update(time, camera.position, focus, canvas.height, seaOf(course, time * RATE), [], 0, { tick: time * RATE, boats: [] });
+      world.update(time, camera.position, focus, canvas.height, seaOf(course, time * RATE), collapses, 0, { tick: time * RATE, boats: [] });
       renderer.info.reset(); inOne(renderer, () => world.draw(renderer, camera, [spray.root])); frames++;
       // The picture has to be read in the same task, before the browser clears it.
       const png = canvas.toDataURL('image/png'), { drawCalls: draws, triangles } = renderer.info.render;
