@@ -23,7 +23,7 @@ P0 = next vertical-slice priority; P1 = subsequent polish. These are proposed pr
 | VP-09 | P1 | HUD/audio/feedback: accessible trajectory and landing cue, score/combo/progress/charge, recovery status, event-synchronized audio, mute and pause. | PRs #198–200 |
 | VP-10 | P0 | Integrated runtime verification and graphics performance: exact dependency closure, deterministic playback, representative browser captures, profiling and regression evidence. | #56, #65, #66, #95, PRs #197, #208 |
 
-At the baseline PRs #197–201 were open, covering performance, landing/fish cues, effects, sound and scenery respectively. Their titles identify scope, not verified outcomes. Existing Factory acceptance (#58/#67/#71) and authority (#60/#70) remain distinct; no production bypass or new authority implementation is requested here. Use [engineering coordination](../engineering/README.md) where supported and disclose unavailable shared allocation. No new canonical asset ID, required clip, format or extension without reviewed contract changes.
+At the baseline PRs #197–201 were open, covering performance, landing/fish cues, effects, sound and scenery respectively. Their titles identify scope, not verified outcomes. Existing Factory acceptance (#58/#67/#71) and authority (#60/#70) remain distinct; no production bypass or new authority implementation is requested here. No new canonical asset ID, required clip, format or extension without reviewed contract changes.
 
 ## Technical and gameplay acceptance
 
