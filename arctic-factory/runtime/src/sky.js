@@ -6,10 +6,11 @@ import { HAZE_SUNWARD, HORIZON_DECAY, exposureFromEv100, skyIlluminance, sunDire
 import { reflectedGroundRadiance } from './ground-light.js';
 import { cloudCoverageEdges } from './cloud-coverage.js';
 import { airBetween } from '../../../arctic-engine/tsl/haze.ts';
+import { marchCloud } from '../../../arctic-engine/sky/volume-cloud.ts';
 
-export function createAtmosphere(noiseTexture) {
+export function createAtmosphere(noiseTexture, { cloudModel = 'projected' } = {}) {
   const u = {
-    sun: uniform(new Vector3(0, 1, 0)), sunLight: uniform(new Color()),
+    sun: uniform(new Vector3(0, 1, 0)), sunLight: uniform(new Color()), cloudOrigin: uniform(new Vector3()),
     zenith: uniform(new Color()), horizon: uniform(new Color()), sunward: uniform(new Color()),
     cloud: uniform(new Color()), cloudCover: uniform(0), cloudEdgeLow: uniform(1), cloudEdgeHigh: uniform(1.18), glow: uniform(0),
     extinction: uniform(0), scaleHeight: uniform(900), ambient: uniform(new Color()), ground: uniform(new Color()), hazeTint: uniform(new Color(1, 1, 1)),
@@ -40,10 +41,25 @@ export function createAtmosphere(noiseTexture) {
     return mix(base, lit, cover);
   });
 
+  // DEV volume: frozen world-space density, with the same authored pre-exposed cloud colours.
+  // Environment capture must use the selected scene camera, not PMREM's internal cube camera.
+  const volumeSky = Fn(([dir, origin, base]) => {
+    const slab = marchCloud(origin, dir, u.sun, vec2(0), u.cloudCover,
+      vec3(u.cloud).mul(0.65), vec3(u.cloud)).toVar();
+    // The engine candidate's cover threshold alone does not guarantee a clear sky at zero.
+    const enabled = smoothstep(0, 0.02, u.cloudCover);
+    return base.mul(slab.a.mul(enabled).oneMinus()).add(slab.rgb.mul(enabled));
+  });
+
   const background = Fn(() => {
     const dir = normalize(normalWorldGeometry).toVar();
     const disc = smoothstep(0.99994, 0.99998, dir.dot(u.sun)).mul(u.glow).mul(60);
-    return vec4(skyRadiance(dir).add(vec3(u.sunLight).mul(disc)), 1);
+    const solarDisc = vec3(u.sunLight).mul(disc);
+    // Composite the solar disc behind the volume, rather than shining through opaque clouds.
+    const radiance = cloudModel === 'volume'
+      ? volumeSky(dir, cameraPosition, clearSky(dir).add(glow(dir)).add(solarDisc))
+      : skyRadiance(dir).add(solarDisc);
+    return vec4(radiance, 1);
   })();
 
   // Single scattering along the view ray through an exponential atmosphere, extinction slightly stronger in blue.
@@ -63,12 +79,15 @@ export function createAtmosphere(noiseTexture) {
   // Lower hemisphere: light returned by water, snow and ice around the viewer.
   envScene.backgroundNode = Fn(() => {
     const dir = normalize(normalWorldGeometry);
-    return vec4(mix(vec3(u.ground), skyRadiance(dir), smoothstep(-0.06, 0.02, dir.y)), 1);
+    const radiance = cloudModel === 'volume'
+      ? volumeSky(dir, u.cloudOrigin, clearSky(dir).add(glow(dir))) : skyRadiance(dir);
+    return vec4(mix(vec3(u.ground), radiance, smoothstep(-0.06, 0.02, dir.y)), 1);
   })();
 
   let pmrem = null, target = null;
   return {
     uniforms: u, skyRadiance, clearSky, background, haze,
+    setCloudOrigin(position) { u.cloudOrigin.value.copy(position); },
     /** Applies a normalised profile and returns the values the sun light and receipt need. */
     apply(p) {
       const e = exposureFromEv100(p.exposureEv100);
