@@ -1101,6 +1101,23 @@ class SurfaceTest(unittest.TestCase):
                     np.testing.assert_array_equal(pixels, maps[key])
 
 
+    def test_stainless_satin_finish_preserves_conductor_reflectance(self):
+        from af_producer.structures.textures import build_surface
+        from af_producer.structures.textures_recipes import Grid, brushed_stainless
+
+        for size in (128, 512, 1024):
+            with self.subTest(size=size):
+                albedo, height, rough, cavity, hold = brushed_stainless(Grid(size, 11, 4.0))
+                np.testing.assert_allclose(albedo.mean(axis=(0, 1)), [.56, .57, .58], atol=.015)
+                self.assertGreater(float(rough.mean()), .44)
+                self.assertLess(float(rough.mean()), .48)
+                self.assertLess(float(np.ptp(height)), .0002)
+                self.assertIsNone(hold)
+                maps = build_surface("brushed-stainless", size, 11, 4.0)
+                self.assertTrue(np.all(maps["orm"][..., 2] == 255))
+                self.assertGreaterEqual(int(maps["orm"][..., 1].min()), round(.38 * 255))
+                self.assertLessEqual(int(maps["orm"][..., 1].max()), round(.54 * 255))
+
     def test_architectural_metals_have_distinct_pbr_channels(self):
         from af_producer.structures.textures import build_surface
         self.assertEqual(INDEX["coated-aluminium"], 17)

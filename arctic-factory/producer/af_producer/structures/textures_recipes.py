@@ -459,14 +459,15 @@ def coated_aluminium(g):
 
 
 def brushed_stainless(g):
-    """Neutral exposed steel with subtle directional brushing, not zinc spangle."""
+    """Satin brushed stainless steel; broad reflections without darkening the conductor."""
     n = min(280, max(1, g.n // 3))
     brush = g.fbm(5, n, 1040, 1)
     broad = g.fbm(6, 6, 1041, 3)
     albedo = _fill(g, .56, .57, .58) * (1 + .045 * brush + .025 * broad)[..., None]
     height = .000035 * brush + .00002 * broad
-    # Directional microtexture is baked; the BRDF remains isotropic.
-    return albedo, height, .32 + .065 * brush + .04 * broad, .05, None
+    # Broad satin highlights instead of near-polished glints. Keep the conductor colour
+    # and normal texture unchanged; directional brushing is not an anisotropic BRDF.
+    return albedo, height, .46 + .045 * brush + .025 * broad, .05, None
 
 
 def concrete_paving(g):

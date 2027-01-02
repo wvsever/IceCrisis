@@ -27,3 +27,10 @@ export async function packSurfaceLayers(surfaces, decode, concurrency = 2) {
   }
   return { colour, relief, measured };
 }
+
+/** Distant stainless uses the same fully unresolved normal-variance term as the detailed shader.
+ * This is a conservative mean-material approximation, not an exact integral of the BRDF. */
+export function distantStainlessRoughness(measured) {
+  const roughness = measured?.roughness ?? 0.46, variance = measured?.variance ?? 0;
+  return Math.min(1, roughness ** 4 + 2 * variance) ** 0.25;
+}
