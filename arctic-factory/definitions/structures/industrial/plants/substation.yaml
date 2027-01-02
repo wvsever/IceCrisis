@@ -1,0 +1,14 @@
+schemaVersion: 1
+id: substation
+title: Substation
+generator: industrial-plant
+part: {asset: AF-INDUSTRY-001}
+components:
+  - {id: transformer, type: transformer, position: [-5, 0.15, 0], finish: steel-slate}
+  - {id: transformer-2, type: transformer, position: [5, 0.15, 0], finish: steel-slate}
+  - {id: gantry, type: switch-gantry, position: [-5, 0, -8], width: 8, height: 9, to: [0, -3.1, 7.6]}
+  - {id: gantry-2, type: switch-gantry, position: [5, 0, -8], width: 8, height: 9, to: [0, -3.1, 7.6]}
+  - {id: building, type: equipment-cabin, position: [0, 0, 8.5], rotation: {yaw: 0}, width: 6, depth: 8, height: 3.2, finish: sheet-green}
+  - {id: fence, type: mesh-fence, corners: [[-12, -12], [12, -12], [12, 14], [-12, 14]], sign: 11}
+  - {id: bank, type: snow-bank, points: [[-11.5, 0, 13.6], [0, 0, 13.7], [11.5, 0, 13.6]], width: 1.4, height: 0.45}
+provenance: {source: original-design}

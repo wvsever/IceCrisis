@@ -64,7 +64,7 @@ def staggered_joints(run, low, eave, ridge, upright, level, width):
             yield [(x, y, .004) for x, y in poly]
 
 
-def masonry_wall(k, name, half, low, foot, top, brick, plaster, windows=(), squares=(), doors=()):
+def masonry_wall(k, name, half, low, foot, top, brick, plaster, windows=(), squares=(), doors=(), plinth_snow_distance=None):
     """Brick over a plastered foot: a ledge between them, courses that stand out, and blown snow that clings to the foot.
 
     Openings are (u, y, w, h). `windows` get bricks on end above them, `doors` keep their whole width free of snow, and
@@ -87,4 +87,9 @@ def masonry_wall(k, name, half, low, foot, top, brick, plaster, windows=(), squa
         hold = np.minimum(hold, 3 * np.maximum(np.abs(U - u) - w / 2 - .05, np.maximum(y - .04 - Y, Y - y - h - .04)))
     for u, _, w, _ in doors:                                    # with a margin for the sampling of the coarse level
         hold = np.minimum(hold, 3 * (np.abs(U - u) - w / 2 - .25))
+    if plinth_snow_distance is not None:
+        # Keep grade-level wall snow clear of the unsupported excavation,
+        # with clearance for the coarsest wall grid and cut interpolation.
+        clearance = .25 + half / (n - 1)
+        hold = np.minimum(hold, 3 * (plinth_snow_distance(U) - clearance))
     cut(k, np.stack([U, Y, .010 + .05 * np.clip(hold, 0, .5) ** .7], -1), np.stack([U, Y, 0 * U - .004], -1), hold)

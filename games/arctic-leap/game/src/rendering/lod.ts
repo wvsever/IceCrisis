@@ -23,7 +23,7 @@ interface Part {
 /** Errors are judged as on a window this high, so that the amount of detail does not depend on the window or the graphics level. */
 const REFERENCE_HEIGHT = 1080;
 /** Waves blur what the water reflects or covers. */
-const BLURRED_TOLERANCE = 4;
+const BLURRED_TOLERANCE = 8;
 /** A level is dropped only when the simpler one is clearly good enough, so that it does not flicker between two. */
 const MARGIN = 0.75;
 /** Height below which a fish is entirely under water, where it neither casts a shadow nor shows in the reflection. */
