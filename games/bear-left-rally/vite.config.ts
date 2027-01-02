@@ -19,5 +19,6 @@ export default defineConfig({
   server: { fs: { allow: ['../..'] } },
   build: { target: 'es2022', chunkSizeWarningLimit: 1400, modulePreload: false },
   // Building a stage takes seconds. Files that run in one worker share the stages they have built, so a test may not change a stage or a global.
-  test: { include: ['tests/**/*.test.ts'], pool: 'threads', isolate: false, maxWorkers: '100%', sequence: { sequencer: LongestFirst } },
+  // A test may build a stage and drive it to the end, which takes some seconds on a busy machine: the same limit for all as the medals have.
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 30_000, pool: 'threads', isolate: false, maxWorkers: '100%', sequence: { sequencer: LongestFirst } },
 });
