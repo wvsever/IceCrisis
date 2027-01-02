@@ -24,7 +24,8 @@ import { stage as stageOf, TAR } from './sim/stage.ts';
 import { gustAt, windAt } from './sim/wind.ts';
 import { Copy, Passed, rulesOf, Tape } from './sim/tape.ts';
 import { RallySound } from './sound.ts';
-import { middle, Speed } from './speed.ts';
+import { Diagnostics } from './diagnostics.ts';
+import { middle, Speed, type Seen } from './speed.ts';
 import type { Shown } from './view/car.ts';
 import { keyWheel } from './keys.ts';
 import { Motion, WORDS } from './motion.ts';
@@ -219,7 +220,9 @@ function draw(seconds: number, k: number, shown = true) {
 
 // ---- How fast it is here ----
 const speed = new Speed(), device = () => (graphics?.renderer.backend as unknown as { device?: GPUDevice } | undefined)?.device ?? null, through = async () => { await device()?.queue.onSubmittedWorkDone(); };
-function showSpeed() { const canvas = get<HTMLCanvasElement>('view'); get('speed-words').textContent = speed.any && graphics ? speed.words({ gpu: graphics.gpu, backend: graphics.backend, width: canvas.width, height: canvas.height, level: pace.level, light, land: !!world?.landscape }) : 'Drive for a while, or measure.'; get('copy').hidden = !speed.any; }
+let loaded = 0; const sees = (g: Graphics): Seen => ({ gpu: g.gpu, backend: g.backend, reason: g.reason, width: g.canvas.width, height: g.canvas.height, level: pace.level, light, land: !!world?.landscape, stage: stage.id, scale: ratio(), screen: devicePixelRatio, input: drivenBy(), loaded, build: __BUILD__ });
+const diagnostics = new Diagnostics(get('speed-words').parentElement!, { read: () => store.read('diagnostics') === 'on', write: (on) => store.write('diagnostics', on ? 'on' : 'off') }, () => (graphics ? speed.lines(sees(graphics)) : []));
+function showSpeed() { get('speed-words').textContent = speed.any && graphics ? speed.words(sees(graphics)) : 'Drive for a while, or measure.'; get('copy').hidden = !speed.any; }
 /** Draws a few places again and again, each picture after the last is through, with and without the snow. The car of the menu drives on afterwards. */
 async function measure(times = 24) {
   if (!world || failure || phase === 'run' || phase === 'paused' || !device()) return; const w = world, button = get<HTMLButtonElement>('measure'), start = get<HTMLButtonElement>('start'); still = button.disabled = start.disabled = true; speed.places = [];
@@ -246,14 +249,14 @@ function frame(now: number) {
     if (film) { film.until ||= film.copy.ended || run.finish !== null ? time + 3 : 0; if (film.until && time > film.until) stop(); }
     if (phase === 'run') { show(); if (run.finish !== null && time > behind) { finished(); menu('done'); } }
   }
-  sound.update(run.car, film ? 0.7 : keys.gas, (phase === 'run' && !waiting) || phase === 'film', tyres(run.car), world?.tunnel?.car.roofed, blowing(), stones(run.car)); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
+  sound.update(run.car, film ? 0.7 : keys.gas, (phase === 'run' && !waiting) || phase === 'film', tyres(run.car), world?.tunnel?.car.roofed, blowing(), stones(run.car)); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && !waiting && document.hasFocus(), device() && through); diagnostics.picture(now); } catch (e) { lost(String(e), true); }
 }
 
 async function open() {
   const car = Promise.all([modelReader()('models/rally-car.glb'), MeshoptSimplifier.ready]); car.catch(() => {});
   const off = (part: string) => debug && query.get(part) === '0', g = graphics = await openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, { smooth: false, opened: (r) => openPicture(r, { over: !off('over'), parts: partsWithout(off), fine: debug && query.has('fine') }) });
   void g.lost.then((why) => lost(why)); g.faults((what) => { console.error(what); }); resize();
-  const w = await World.open(g.renderer, stage, camera, light, (await car)[0], openLand, note); if (failure) return; world = w; get('development').hidden = !w.landscape; w.first(() => draw(0, 1)); note(''); showSpeed(); get<HTMLButtonElement>('measure').disabled = !device(); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start the stage';
+  const w = await World.open(g.renderer, stage, camera, light, (await car)[0], openLand, note); if (failure) return; world = w; get('development').hidden = !w.landscape; w.first(() => draw(0, 1)); loaded = performance.now() / 1000; note(g.backend === 'webgpu' ? '' : `Drawn with WebGL 2, so the picture is simpler. Why: ${g.reason}.`); showSpeed(); get<HTMLButtonElement>('measure').disabled = !device(); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start the stage';
 }
 open().catch((e: unknown) => { console.error(e); if (!failure) { failure = String(e); trouble('The stage could not be drawn.'); } });
 requestAnimationFrame(frame);

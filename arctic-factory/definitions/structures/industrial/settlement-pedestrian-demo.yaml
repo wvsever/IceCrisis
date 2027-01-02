@@ -1,0 +1,11 @@
+# Original DEV sample on an invented grade, not a surveyed route.
+schemaVersion: 1
+id: settlement-pedestrian-demo
+title: Timber settlement walkway and stair sample
+generator: settlement-pedestrian
+part: {asset: AF-HARBOUR-001}
+parameters:
+  points: [[0, 0, 0], [3, 0.2, 0], [6, 1.4, 0], [6, 1.4, 3]]
+  width: 1.6
+  lift: 0.25
+provenance: {source: original-design}

@@ -51,6 +51,11 @@ The orchestrator decides the number of agents and may combine or split these lan
 
 Priority: 01–04 in parallel with 06, 05 alongside profiling, integrate touch fallback and deploy as early as safely possible; then motion playtesting and tuning. 07–08 do not block the first milestone. Maintain each lane's status, PR links, actual test results and outstanding defects in this plan or linked reports.
 
+**BLR-MOB-05, 2 January 2027.** In software only; no phone was measured yet.
+- Done: the diagnostics panel; a card lost in the background does not lead to WebGL 2 ([#1474](https://github.com/wvsever/IceCrisis/pull/1474)); numbers of the land are not kept twice (Hamnøy: 702 MB to 367 MB of arrays in the page, same picture).
+- 13 stages start with the minimum WebGPU limits and no optional features. Their buffers and textures take 420 to 560 MB of the card in a small window; Gamle Strynefjellsvegen takes 700 MB and Hamnøy 830 MB, so try those two last on a phone.
+- Open: speed, loading time and heat on the owner's iPhone. The picture has at most 1.5 points for each point of the page, where an iPhone has 3. Whether it can be sharper depends on those numbers.
+
 ## Verification and completion
 
 - Unit tests for mapping, sign, neutral calibration, dead zone, saturation, angular wrap, orientation flips, filtering, sensor gaps, input arbitration and resets. Existing game tests remain green; physics and ghosts remain deterministic under identical sampled inputs.
