@@ -65,7 +65,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - name: Drive in the browser
         # A pull request only shows that the game starts and draws with WebGPU. The daily run also takes all views, and the fallback.
         run: xvfb-run -a -s '-screen 0 1280x720x24' node e2e/check.mjs test-results/webgpu --size=640x360 ${{ github.event_name == 'pull_request' && '--only=start' || '--whole' }}

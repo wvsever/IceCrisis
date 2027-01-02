@@ -71,7 +71,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - name: Check the backends
         run: xvfb-run -a -s '-screen 0 1280x720x24' node e2e/backend.mjs test-results/backend --only=${{ matrix.part }}
       - name: Upload pictures and receipts

@@ -36,6 +36,15 @@ const contentPolicy: Plugin = {
 const found = (file: string) => existsSync(new URL(`drafts/${file}`, import.meta.url));
 const drafts = MODEL_IDS.filter((id) => found(`${id}.glb`)), sounds = SOUND_IDS.filter((id) => found(`${id}.wav`));
 
+const LONGEST = ['varied-course', 'journey', 'climb', 'ocean-node', 'course', 'recovery-scene'];
+class LongestFirst {
+  sort<T extends { moduleId: string }>(files: T[]): T[] {
+    const place = (f: T) => { const at = LONGEST.findIndex((name) => f.moduleId.endsWith(`/${name}.test.ts`)); return at < 0 ? LONGEST.length : at; };
+    return [...files].sort((a, b) => place(a) - place(b) || a.moduleId.localeCompare(b.moduleId));
+  }
+  shard<T>(files: T[]): T[] { return files; }
+}
+
 export default defineConfig(({ command, mode, isPreview }) => {
   const stage = staticBuildStage({ command, mode, isPreview });
   // Explicit review builds only; ordinary preview, dev server and default
@@ -58,7 +67,8 @@ export default defineConfig(({ command, mode, isPreview }) => {
     ...(staticSelection ? [staticBearPlugin(staticSelection)] : [sharedModels(MODELS, { levels: true }), legacyBuildPlugin()])],
   // The Arctic Engine lies outside the game, and uses the game's three.js.
   resolve: { dedupe: ['three'] },
-  test: { include: ['tests/**/*.test.ts'] },
+  // Files run beside each other, one on each CPU. Without times from an earlier run Vitest starts the largest file first, and the longest one would come late and keep the others waiting.
+  test: { include: ['tests/**/*.test.ts'], maxWorkers: '100%', sequence: { sequencer: LongestFirst } },
   // Loaded on demand by the game; finding them late would reload the page while it starts.
   optimizeDeps: { include: ['three', 'three/webgpu', 'three/tsl', 'three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/utils/SkeletonUtils.js', 'three/examples/jsm/utils/BufferGeometryUtils.js', 'three/examples/jsm/libs/meshopt_simplifier.module.js'] },
   server: { port: 5173, strictPort: true, fs: { allow: ['../../..'] }, watch: { ignored: ['**/gpu-ci-results/**', '**/test-results/**', '**/playwright-report/**'] } },
