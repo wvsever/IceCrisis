@@ -5,12 +5,12 @@ import { newDrift, turned, type Drift } from './donut.ts';
 import { hand } from './hand.ts';
 import { onDrive, startOf, type Body, type Yard } from './yard.ts';
 
-/** Changes whenever the same keys would give another score. */ export const VERSION = 2;
+/** Changes whenever the same keys would give another score. */ export const VERSION = 3;
 export const RATE = 60, DT = 1 / RATE, COUNTDOWN = 3 * RATE, LONG = 90 * RATE;
 export const POINTS = { /** For a full turn, times its quality. */ turn: 100, /** For a charger that went down in a donut. */ charger: 250, /** When all of them did. Then they are repaired and it begins again. */ all: 500 } as const;
 /** What each next turn on the same spot is still worth: the snow there is worn. */ const WORN = [1, 1, 0.6, 0.3, 0.1] as const;
-/** Donuts on a row of places, and the chargers in them, multiply all points. `near`: metres between two places; `hold`: steps without a donut before it is over. */
-export const CHAIN = { most: 5, near: 7, hold: 5 * RATE } as const;
+/** Donuts on a row of places, and the chargers in them, multiply all points. `near`: metres between two places; `creep`: the yard falls, so a donut that is only held slides down it a little with each turn, and its place goes along by so many metres; `hold`: steps without a donut before it is over. */
+export const CHAIN = { most: 5, near: 7, creep: 1, hold: 5 * RATE } as const;
 /** Steps until a charger that fell for nothing stands again, and all of them after the last one. */ const REPAIR = { one: 6 * RATE, all: 1.5 * RATE } as const;
 /** A charger that is struck slower than this, in metres a second, only leans over. */ const TOUGH = 3.2;
 /** Blows from a wall or a bank, in metres a second, that end a donut, and the chain. Less is a scratch. */ const HARD = { donut: 1.8, chain: 3 } as const;
@@ -56,7 +56,7 @@ export function step(yard: Yard, r: Run, keys: Keys) {
   const before = r.drift.turns, [x0, z0, x1, z1] = r.drift.box, was = turned(r.drift, car, wall, DT);
   if (was === 'turn') {
     // The same spot, also when the donut was let go and begun again there, is worth less each time. Another one is worth more.
-    const x = (x0 + x1) / 2, z = (z0 + z1) / 2, { spot } = r, moved = !spot || Math.hypot(x - spot.x, z - spot.z) > CHAIN.near; if (moved) { if (spot) longer(r); r.spot = { x, z, turns: 1 }; } else spot.turns++;
+    const x = (x0 + x1) / 2, z = (z0 + z1) / 2, { spot } = r, moved = !spot || Math.hypot(x - spot.x, z - spot.z) > CHAIN.near; if (moved) { if (spot) longer(r); r.spot = { x, z, turns: 1 }; } else { const far = Math.hypot(x - spot.x, z - spot.z), by = Math.min(1, CHAIN.creep / (far || 1)); spot.x += (x - spot.x) * by; spot.z += (z - spot.z) * by; spot.turns++; }
     const fresh = WORN[Math.min(WORN.length, r.spot!.turns) - 1]!, points = Math.floor((POINTS.turn * r.drift.quality.at(-1)! * fresh * r.chain) / 100);
     r.turns++; r.score += points; r.now += points; r.news.push({ what: 'turn', points, turns: r.drift.turns, fresh }); for (const n of r.pending) counts(r, n); r.pending.length = 0;
   }

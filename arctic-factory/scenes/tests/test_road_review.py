@@ -6,8 +6,9 @@ import unittest
 from pathlib import Path
 
 FACTORY = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(FACTORY / "scenes"), str(FACTORY / "contracts")]
+sys.path[:0] = [str(FACTORY / "scenes"), str(FACTORY / "contracts"), str(FACTORY / "producer")]
 from af_scenes.clearance import camera_clearance_limits  # noqa: E402
+from af_producer.structures.landmark import grade  # noqa: E402
 
 
 def layout(number):
@@ -25,8 +26,9 @@ class RoadReviewCameras(unittest.TestCase):
             self.assertLess(c["near"], c["far"])
             self.assertTrue(all(lo <= p <= hi for lo, p, hi in zip(scene["extent"]["min"], c["position"], scene["extent"]["max"])))
         for key, low, high in (("pedestrian", 1.4, 1.9), ("driver", 1.0, 1.4), ("detail", .3, .8)):
-            self.assertLessEqual(low, views[key]["position"][1] - surface_y)
-            self.assertLessEqual(views[key]["position"][1] - surface_y, high)
+            x, y, z = views[key]["position"]
+            self.assertLessEqual(low, y - surface_y(x, z))
+            self.assertLessEqual(y - surface_y(x, z), high)
         overhead = views["overhead"]
         dx, dy, dz = (p - t for p, t in zip(overhead["position"], overhead["target"]))
         self.assertGreater(dy, 50)
@@ -48,7 +50,7 @@ class RoadReviewCameras(unittest.TestCase):
     def test_parking_review_views(self):
         scene = layout("006")
         parking = next(p for p in scene["structures"]["placements"] if p["id"] == "parking")
-        views = self.check_views(scene, "office-parking", parking["y"])
+        views = self.check_views(scene, "office-parking", lambda x, z: parking["y"] + float(grade(x - parking["x"], z - parking["z"])))
         for c in views.values():
             for point in (c["position"], c["target"]):
                 self.assertLessEqual(abs(point[0] - parking["x"]), 31)
@@ -59,7 +61,7 @@ class RoadReviewCameras(unittest.TestCase):
         scene = layout("007")
         survey = json.loads((FACTORY / "sources" / "measured" / "atlantic-road.json").read_text(encoding="utf-8"))
         x, z, y = survey["road"]["stations"][20]
-        views = self.check_views(scene, "road", y)
+        views = self.check_views(scene, "road", lambda x, z: y)
         self.assertEqual(views["driver"]["position"][:1] + views["driver"]["position"][2:], [x, z])
         for c in views.values():
             self.assertLess(math.hypot(c["position"][0] - x, c["position"][2] - z), 4)

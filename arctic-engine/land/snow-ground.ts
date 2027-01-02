@@ -53,7 +53,7 @@ export class SnowGround {
       const cloud = (k: 0 | 1) => texture(clouds(), at.mul(CLODS[k][1])).level(step.mul(CLODS[k][1] * 512).max(1).log2().add(slide)).z.sub(0.5).mul(CLODS[k][0] / 0.52);
       const h = g.x.add(mix(near, afar, smoothstep(5, 8.2, away)).mul(ice.oneMinus()).mul(gone)).add(cloud(0).mul(0.8).add(cloud(1).mul(0.62)).mul(land.thawed ? smoothstep(-0.1, 1.2, look.y).mul(0.5) : wallAt(look.y as unknown as Float)).mul(ice.oneMinus()).mul(gone)).toVar(); if (land.frayed) h.addAssign(cloud(0).div(CLODS[0][0]).add(cloud(1).div(CLODS[1][0])).mul(land.frayed).mul(gone));
       // Where the snow ends on paving, its surface goes on just above it, so that the last crumbs have something to lie on.
-      if (land.paved !== undefined) { const on = look.y.lessThan(0).and(h.greaterThan(land.paved - 0.2)); thick.assign(select(on, h.sub(land.paved), 1)); h.assign(select(on, max(h, float(land.paved + 0.016).add(away.mul(0.0004))), h)); }
+      if (land.paved !== undefined) { const paved = (typeof land.paved === 'number' ? float(land.paved) : land.paved(at as unknown as Vec2)).toVar(), on = look.y.lessThan(0).and(h.greaterThan(paved.sub(0.2))); thick.assign(select(on, h.sub(paved), 1)); h.assign(select(on, max(h, paved.add(0.016).add(away.mul(0.0004))), h)); }
       const border = p.div(wide).sub(0.5).abs(), sea = select(max(border.x, border.y).greaterThan(0.5), 2, 0);
       slopes.assign(vec3(g.y.negate(), 1, g.z.negate())); return vec3(at.x, h.sub(sea), at.y);
     });

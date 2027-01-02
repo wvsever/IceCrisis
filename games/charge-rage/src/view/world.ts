@@ -1,6 +1,7 @@
 /** The yard as it is seen: light, sky, snow, the fjord around it, and what the truck does to the snow. */
 import { Box3, DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, PointLight, Scene, SphereGeometry, SpotLight, Vector3, type PerspectiveCamera } from 'three';
-import type { WebGPURenderer } from 'three/webgpu';
+import { max, smoothstep } from 'three/tsl';
+import type { Node, WebGPURenderer } from 'three/webgpu';
 import type { Model } from '../../../../arctic-engine/assets/models.ts';
 import { finished, hazed } from '../../../../arctic-engine/client/finish.ts';
 import { hazeAt } from '../../../../arctic-engine/client/finish.ts';
@@ -26,7 +27,7 @@ import { NOW, useLight } from '../../../../arctic-engine/sky/light.ts';
 import { skyMaterial } from '../../../../arctic-engine/sky/sky.ts';
 import { facing, type LightState } from '../../../../arctic-engine/sky/state.ts';
 import { AURORA, DAY, DUSK, GOLDEN, NIGHT } from '../../../../arctic-engine/sky/states.ts';
-import { EGG, LEVEL, SITE, WIND, type Body, type Yard } from '../sim/yard.ts';
+import { EGG, FALL, LEVEL, level, SITE, WIND, type Body, type Yard } from '../sim/yard.ts';
 import { Cook, Driver } from './bears.ts';
 import { Chargers, LAMP_HIGH, LAMPS, PIECES, stand } from './scenery.ts';
 import { Extras } from './extras.ts';
@@ -47,8 +48,10 @@ const box = (half: number, low: number, high: number, rear: number, front: numbe
 /** Half the width of the land that has shadows. */ const NEAR = 46;
 export interface Look { truck: Model; bear: Model; /** Points along each side of the picture of the far land; for checks without a graphics card. */ far?: number | undefined }
 /** So far from the middle of any way that no machine has left its ridges. */ const PLAIN = 60;
+/** `level` of the rules, for the graphics card. */
+const paved: NonNullable<SnowLand['paved']> = (at) => { const { x, y: z } = at, k = FALL; return x.clamp(-k.end, k.end).sub(k.zero).mul(k.rise).mul(smoothstep(k.wall0, x.negate().sub(k.beside).max(0).add(k.wall1), z).oneMinus()).mul(smoothstep(k.far0, k.far1, max(x.abs(), z.add(3).abs())).oneMinus()).mul(smoothstep(0, k.ease, max(x.sub(k.zero).abs().sub(k.half), z.negate().add(k.drive)))).add(LEVEL) as unknown as Node<'float'>; };
 /** The yard as the engine draws snowy ground: bare where the wind has swept, soft beyond the paving. */
-const landOf = (yard: Yard, wide: boolean): SnowLand => ({ ground: yard.ground, ice: () => 0, lane: 16, pass: 3.5, wind: WIND, sea: wide ? 13_000 : 2600, farPoint: 0.1875, frayed: 0.035, ...(wide ? { paved: LEVEL } : {}), lay: (x, z) => ({ side: PLAIN, beyond: yard.beyond(x, z), tx: 0, tz: 1 }) });
+const landOf = (yard: Yard, wide: boolean): SnowLand => ({ ground: yard.ground, ice: () => 0, lane: 16, pass: 3.5, wind: WIND, sea: wide ? 13_000 : 2600, farPoint: 0.1875, frayed: 0.035, ...(wide ? { paved, paving: [[0.45, 0.445, 0.425], [0.3, 0.3, 0.29]] as const } : {}), lay: (x, z) => ({ side: PLAIN, beyond: yard.beyond(x, z), tx: 0, tz: 1 }) });
 
 export class World {
   readonly scene = new Scene(); readonly truck: TruckView; readonly bear: Driver; readonly cook: Cook; chargers!: Chargers; landscape: Landscape['receipt'] | null = null; ground!: SnowGround;
@@ -79,9 +82,9 @@ export class World {
     } else { const all = new Group(); all.add(mountains({ sun: light.sun, air: 0.47 })); all.scale.setScalar(3.4); scene.add(all, stand(yard)); }
     this.chargers = new Chargers(yard, opened); this.extras = new Extras(yard, this.lamps, !!opened); scene.add(this.chargers.root, this.extras.root); opened?.glow?.(0.0015 + this.lamps * 0.007);
     // The flakes shine in the light of the lamps over the yard and in front of the truck.
-    if (this.lamps > 0.5) { for (const [x, z] of LAMPS) this.beams.push({ at: new Vector3(x, LEVEL + LAMP_HIGH, z), way: new Vector3(-x * 0.45, -LAMP_HIGH, -z * 0.45).normalize(), power: 46, from: 0.45, to: 0.85 }); for (let n = 0; n < 2; n++) this.beams.push({ at: new Vector3(), way: new Vector3(0, 0, 1), power: 60, from: 0.86, to: 0.98, colour: [1, 0.93, 0.8] }); }
+    if (this.lamps > 0.5) { for (const [x, z] of LAMPS) this.beams.push({ at: new Vector3(x, level(x, z) + LAMP_HIGH, z), way: new Vector3(-x * 0.45, -LAMP_HIGH, -z * 0.45).normalize(), power: 46, from: 0.45, to: 0.85 }); for (let n = 0; n < 2; n++) this.beams.push({ at: new Vector3(), way: new Vector3(0, 0, 1), power: 60, from: 0.86, to: 0.98, colour: [1, 0.93, 0.8] }); }
     this.snow = new FallingSnow(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never }), { haze: hazeAt as never, lamps: this.beams, reveals }); scene.add(this.snow.root);
-    if (this.lamps > 0.5) for (const [x, z] of LAMPS) { const l = new SpotLight(0xffd9a0, 190, 42, 1.05, 0.8, 1.5); l.position.set(x, LEVEL + LAMP_HIGH, z); l.target.position.set(x * 0.55, LEVEL, z * 0.55); scene.add(l, l.target); }
+    if (this.lamps > 0.5) for (const [x, z] of LAMPS) { const l = new SpotLight(0xffd9a0, 190, 42, 1.05, 0.8, 1.5); l.position.set(x, level(x, z) + LAMP_HIGH, z); l.target.position.set(x * 0.55, level(x * 0.55, z * 0.55), z * 0.55); scene.add(l, l.target); }
     const glow = new PointLight(0xff7a30, 2.6, 5, 1.6); glow.position.set(EGG[0], EGG[1] + 1.25, EGG[2] + 0.2); scene.add(glow);
     this.weather();
   }
@@ -91,7 +94,7 @@ export class World {
   /** What the truck hit: snow, or bits of a charger, fly. */
   struck({ body, fast, x, y, z }: Blow<Body>, car: Car) {
     const post = body.kind === 'charger', much = Math.min(1, fast / 10); this.powder.emit(41, { kind: 'powder', count: (60 + 500 * much) * (post ? 0.3 : 1), x, y, z, vx: car.vx * 0.3, vy: (1.2 + much * 3) * (post ? 0.5 : 1), vz: car.vz * 0.3, wide: 0.6, wild: 1.5 + much * 3, size: 0.4, life: 1.6 });
-    if (post) this.powder.emit(42, { kind: 'chips', count: 150 + 500 * much, x: body.x, y: LEVEL + 0.7, z: body.z, vx: car.vx * 0.6, vy: 2 + much * 3, vz: car.vz * 0.6, wide: 0.35, wild: 2 + much * 4, size: 0.05, life: 1.3 }); if (post && fast > 3.2) this.extras.torn(body.x, body.z, car.vx, car.vz);
+    if (post) this.powder.emit(42, { kind: 'chips', count: 150 + 500 * much, x: body.x, y: level(body.x, body.z) + 0.7, z: body.z, vx: car.vx * 0.6, vy: 2 + much * 3, vz: car.vz * 0.6, wide: 0.35, wild: 2 + much * 4, size: 0.05, life: 1.3 }); if (post && fast > 3.2) this.extras.torn(body.x, body.z, car.vx, car.vz);
   }
   /** What the tyres throw up and press down since the last picture. */
   moved(car: Car, seconds: number) {
@@ -99,7 +102,7 @@ export class World {
     const { powder, yard } = this; if (car.hit > 1.6) powder.emit(40, { kind: 'powder', count: 200 * Math.min(4, car.hit), x: car.x, y: car.y - 0.45, z: car.z, vx: car.vx * 0.5, vy: 1.4 + car.hit * 0.35, vz: car.vz * 0.5, wide: 1.5, wild: 2.5 + car.hit * 0.4, size: 0.5, life: 1.8 });
     contacts.forEach((k, n) => {
       const w = car.wheels[n]!; if (!w.load) return;
-      const bare = yard.ground.height(k.x, k.z) < LEVEL - 0.01 ? 0.45 : 1, deep = clamp(yard.beyond(k.x, k.z) / 2, 0, 1), spins = w.spin * radius - ahead, spin = Math.abs(spins), hard = clamp(speed / 14, 0, 1), skid = clamp(Math.abs(w.across) / 6, 0, 1), dig = clamp(spin / 8, 0, 1), rear = n > 1 ? 1.25 : 0.4, out = Math.sign(w.across), back = Math.sign(spins) * Math.min(7, spin);
+      const bare = yard.ground.height(k.x, k.z) < level(k.x, k.z) - 0.01 ? 0.45 : 1, deep = clamp(yard.beyond(k.x, k.z) / 2, 0, 1), spins = w.spin * radius - ahead, spin = Math.abs(spins), hard = clamp(speed / 14, 0, 1), skid = clamp(Math.abs(w.across) / 6, 0, 1), dig = clamp(spin / 8, 0, 1), rear = n > 1 ? 1.25 : 0.4, out = Math.sign(w.across), back = Math.sign(spins) * Math.min(7, spin);
       powder.emit(n * 3, { kind: 'powder', count: seconds * (80 * hard + 1100 * skid * hard + 760 * dig + 640 * deep * hard) * rear * bare, x: k.x - s * 0.44, y: k.y + 0.14, z: k.z - c * 0.44, vx: car.vx * 0.3 - s * back * 0.34 - c * out * skid * 3, vy: 1.1 + hard * 1.3 + deep + dig * 1.4, vz: car.vz * 0.3 - c * back * 0.34 + s * out * skid * 3, wide: 0.28, wild: 1 + hard + skid, size: 0.36 + 0.2 * deep + 0.12 * hard, life: 1.7 + hard * 0.6 });
       powder.emit(n * 3 + 1, { kind: 'clods', count: seconds * (170 * dig + 190 * skid * hard + 160 * deep * hard) * rear * bare, x: k.x - s * 0.4, y: k.y + 0.12, z: k.z - c * 0.4, vx: car.vx * 0.2 - s * back * 0.75, vy: 2.6 + dig * 2.2, vz: car.vz * 0.2 - c * back * 0.75, wide: 0.2, wild: 1.5, size: 0.06, life: 1.5 });
     });

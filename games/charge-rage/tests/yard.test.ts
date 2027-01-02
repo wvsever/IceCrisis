@@ -1,11 +1,15 @@
 import { expect, it } from 'vitest';
-import { CHARGERS, DRIVE, driveAt, EGG, LEVEL, onDrive, PAVING, slope, startOf, yard as made } from '../src/sim/yard.ts';
+import { CHARGERS, DRIVE, driveAt, EGG, LEVEL, level, onDrive, PAVING, slope, startOf, yard as made } from '../src/sim/yard.ts';
 import { CRATE, meal, PACE, ROUND, TABLE } from '../src/sim/meal.ts';
 
 const yard = made();
 it('leaves room to drive: starts and chargers stand on the paving, clear of each other', () => {
   for (const [x, z] of CHARGERS) expect(yard.beyond(x, z)).toBeLessThan(0);
   for (let seed = 0; seed < 20; seed++) { const [x, z] = startOf(seed); for (const b of yard.solid.all) expect(Math.hypot(Math.max(0, Math.abs(x - b.x) - b.ax), Math.max(0, Math.abs(z - b.z) - b.az)) - b.r).toBeGreaterThan(3); }
+});
+it('falls from the gate to the far end, evenly, and everything stands on it', () => {
+  expect(level(31, -5) - level(-31, -5)).toBeCloseTo(3.1); for (let x = -30; x <= 31; x++) for (let z = -24; z < 18; z += 3) { const at = yard.floor.at(x, z); expect(level(x, z)).toBeGreaterThan(level(x - 1, z) - 0.001); expect(Math.hypot(at.dx, at.dz)).toBeLessThan(0.2); expect(at.y).toBeGreaterThanOrEqual(level(x, z) - 1e-6); expect(at.y).toBeLessThan(level(x, z) + 0.12); }
+  for (const b of yard.chargers) expect(b.top - level(b.x, b.z)).toBeCloseTo(1.45);
 });
 it('has a drive that leaves the paving, turns a quarter and goes down to the door of the garage', () => {
   const long = DRIVE.x - DRIVE.door + (DRIVE.r * Math.PI) / 2, [tx, tz] = driveAt(long), [bx, bz] = driveAt(0); expect(tz).toBeCloseTo(PAVING.z1, 0); expect(tx).toBeCloseTo(DRIVE.x + DRIVE.r); expect([bx, bz]).toEqual([DRIVE.door, DRIVE.z]);
