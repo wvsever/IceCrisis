@@ -179,7 +179,7 @@ export const COURSES = [
   {
     id: 'strynefjellsvegen', name: 'Gamle Strynefjellsvegen', about: 'Norway, the real old road over the mountain, measured from the air: narrow and of loose gravel, between rows of guard stones and along lakes in which the last snow lies mirrored.',
     points: strynefjellsvegen.POINTS, rises: [], swept: [],
-    medals: [234, 244, 262], land: strynefjellsvegen.LAND, ridges: 0, clear: 2, tar: { credit: strynefjellsvegen.ATTRIBUTION, heights: strynefjellsvegen.HEIGHTS, gravel: { guards: strynefjellsvegen.GUARDS } },
+    medals: [231, 242, 260], land: strynefjellsvegen.LAND, ridges: 0, clear: 2, tar: { credit: strynefjellsvegen.ATTRIBUTION, heights: strynefjellsvegen.HEIGHTS, gravel: { guards: strynefjellsvegen.GUARDS } },
     hills: { height: strynefjellsvegen.heightOf, around: strynefjellsvegen.MOUNTAINS, steep: strynefjellsvegen.steepAt, lakes: { all: strynefjellsvegen.LAKES, square: strynefjellsvegen.SQUARE, at: strynefjellsvegen.waterAt }, thawed: strynefjellsvegen.snowAt, boulders: strynefjellsvegen.BOULDERS, sun: [-0.5, 0.87], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 55,
   },
 ] as const satisfies readonly Course[];

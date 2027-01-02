@@ -295,7 +295,7 @@ export function mountainSurface(land: DataTexture, from?: Vector3, air = 1, size
   const large = texture(map, spot.xz.mul(0.0021)).b.toVar(), patch = texture(map, spot.xz.mul(0.023)).toVar(), up = spot.y.mul(0.031).add(large);
   const upright = mix(texture(map, vec2(spot.x.mul(0.043), up)), texture(map, vec2(spot.z.mul(0.043).add(0.37), up)), side);
   // Where thawed ground lies nearly flat, the picture of a wall would be drawn out to streaks.
-  const broken = (heath ? mix(upright, texture(map, spot.xz.mul(0.043)), smoothstep(0.55, 0.85, faces.y)) : upright).toVar();
+  const broken = (heath ? mix(upright, mix(texture(map, spot.xz.mul(0.043)), texture(map, vec2(spot.x.mul(0.8).add(spot.z.mul(0.6)), spot.z.mul(0.8).sub(spot.x.mul(0.6))).mul(0.0137)), 0.62), smoothstep(0.55, 0.85, faces.y)) : upright).toVar();
   // One kind of rock covers a whole mountainside.
   const kind = mix(vec3(0.05, 0.054, 0.062), pale, smoothstep(0.4, 0.6, large));
   const bare = kind.mul(here.a.mul(1.9).add(0.1)).mul(broken.b.mul(1.1).add(broken.a.mul(-0.35)).add(0.5)), grown = heath && smoothstep(0.78, 0.93, faces.y.add(patch.b.sub(0.5).mul(0.2)).add(large.sub(0.5).mul(0.12))).mul(smoothstep(heath.top + 60, heath.top - 130, positionWorld.y.add(patch.b.sub(0.5).mul(160)).add(large.sub(0.5).mul(200))));
