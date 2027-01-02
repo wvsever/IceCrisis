@@ -676,22 +676,78 @@ def _ring(k, lit, y, size=.15):
         k.poly(at(.80, -.008)[::-1], "moulded", (.02, .022, .026), .1)
 
 
+def _chamfered_post(k, centre, size, surface, tint, wear, bevel=.006):
+    """Extruded enclosure with real corner facets; retain the nominal outer dimensions."""
+    x, y, z = centre; w, h, depth = (v / 2 for v in size)
+    b = min(bevel, w / 2, depth / 2)
+    outline = [(-w + b, -depth), (w - b, -depth), (w, -depth + b),
+               (w, depth - b), (w - b, depth), (-w + b, depth),
+               (-w, depth - b), (-w, -depth + b)]
+    with k.at((x, y, z), pitch=-90):
+        k.prism(outline, -h, h, surface, tint, wear)
+
+
+CABLE_TINT = (.025, .025, .028)
+CONNECTOR_TINT = (.075, .080, .085)
+MOUNT_TINT = (.23, .25, .27)
+
+
+def _charging_cable_path(top, detail):
+    """Single hanging cable: gland to docked handle, with a smooth gravity sag."""
+    t = np.linspace(0, 1, (36, 10)[detail])
+    return np.stack([-.11 - .075 * t - .075 * np.sin(np.pi * t),
+                     top - .52 - .64 * np.sin(np.pi * t),
+                     .065 - .130 * t], axis=1)
+
+
+def _charging_connector(k, top, cable):
+    """Side-mounted socket cradle, docked plug and continuous rubber lead."""
+    d = k.detail
+    with k.using(snow=0.0):
+        k.box((-.115, top - .47, -.065), (.035, .12, .085), "moulded", CONNECTOR_TINT, .15)
+        if not cable:
+            return
+        path = _charging_cable_path(top, d)
+        k.pipe(path, .013, "moulded", CABLE_TINT, .12, (10, 5)[d])
+        a, b = path[0], path[-1]
+        k.cylinder(tuple(a + (0, -.025, 0)), tuple(a + (0, .035, 0)), .019,
+                   "moulded", CONNECTOR_TINT, .12, (10, 5)[d])
+        k.box((-.10, top - .485, .065), (.047, .055, .045), "moulded", CONNECTOR_TINT, .12)
+        k.cylinder(tuple(b), tuple(b + (0, .085, 0)), .026,
+                   "moulded", CONNECTOR_TINT, .12, (12, 6)[d])
+        k.cylinder((-.185, top - .435, -.065), (-.112, top - .435, -.065), .032,
+                   "moulded", CONNECTOR_TINT, .12, (12, 6)[d])
+        if d == 0:
+            # Flexible strain-relief ribs, not exposed electrical contacts.
+            for i in range(4):
+                y = top - .52 + .008 * i
+                k.cylinder((-.185, y, -.065), (-.185, y + .004, -.065), .028,
+                           "moulded", CABLE_TINT, .10, 10)
+
+
 def _post(k, lit=.9, cap=True, top=H, key="c", foot=True, cable=True, snow=1.0):
     d = k.detail
     if foot:
         k.box((0, -.53, 0), (.55, 1.14, .5), "concrete", (.72, .71, .69), .3)
-    k.box((0, top / 2 + .02, 0), (.20, top - .04, .15), "moulded", POST, .12)
-    k.box((0, top - .25, -.02), (.25, .50, .20), "moulded", POST, .15)
+    for centre, size, wear in (((0, top / 2 + .02, 0), (.20, top - .04, .15), .12),
+                               ((0, top - .25, -.02), (.25, .50, .20), .15)):
+        if d == 0:
+            _chamfered_post(k, centre, size, "moulded", POST, wear)
+        else:
+            k.box(centre, size, "moulded", POST, wear)
+    if foot and d < 2:
+        k.box((0, .052, 0), (.28, .024, .23), "painted-steel", MOUNT_TINT, .15)
+        if d == 0:
+            for x in (-.116, .116):
+                for z in (-.09, .09):
+                    k.cylinder((x, .064, z), (x, .072, z), .012, "metal", (.48, .49, .50), .2, 6)
     with k.at((0, 0, -.121)):
         _ring(k, lit, top - .17)
     if cap:
         with k.at((0, top + .045, .02), pitch=9):
             k.box((0, 0, 0), (.36, .045, .34), "moulded", CAP, .15); pillow(k, (0, .022, 0), (.33, .31), .10 * snow, key)
     if d < 2:
-        k.box((-.14, top - .52, 0), (.08, .16, .10), "moulded", (.05, .05, .055), .2)                 # the holster of the plug
-        if cable:
-            s = np.linspace(0, 1, (26, 8)[d]); loop = lambda r, x, low: [(x + .03 * np.sin(a * 9 + low), top - .45 - low * np.sin(np.pi * a) ** .75, -.01 + r * np.cos(np.pi * a)) for a in s]
-            k.pipe(loop(.16, -.17, .72), .013, "moulded", (.025, .025, .028), .2, (7, 3)[d], caps=False); k.pipe(loop(.11, -.20, .52), .013, "moulded", (.025, .025, .028), .2, (7, 3)[d], caps=False)
+        _charging_connector(k, top, cable)
     if d == 0:
         k.box((.045, .9, -.079), (.05, .09, .008), "moulded", (.78, .80, .80), .1, skip="+z")       # a plate without words
 
