@@ -125,7 +125,7 @@ The rules are pure and run at 60 steps a second; the picture goes between two st
 
 ## Checks
 
-`npm test` also drives every stage, for each of its medals. `node e2e/check.mjs` opens the build in a browser with native WebGPU, and fails when something else draws; `--backend=webgl2` checks the fallback, `--stage=finnskogen` another stage, `--whole` drives to the finish, on all stages when none is named, `--gpu` uses a real graphics card. `node e2e/speed.mjs --gpu` lets the car drive itself there and says how long pictures take, and how much of that each part of the scene is.
+`npm test` also drives every stage, for each of its medals. `node e2e/check.mjs` opens the build in a browser with native WebGPU, and fails when something else draws; `--backend=webgl2` checks the fallback, `--stage=finnskogen` another stage, `--whole` drives to the finish, on all stages when none is named, `--gpu` uses a real graphics card. `node e2e/phone.mjs` opens the build at the sizes of phones with touch: the menu and what is over the road, keyboard and gamepad, a whole stage with its record, and the pause when the player is called away (`--part=layout`, `drive`, `finish` or `life` for one of them). It is not a phone, and says nothing about Safari or speed. `node e2e/speed.mjs --gpu` lets the car drive itself there and says how long pictures take, and how much of that each part of the scene is.
 
 ## Not there yet
 
