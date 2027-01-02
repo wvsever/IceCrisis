@@ -64,16 +64,16 @@ materials:                      # surface, sRGB tint and wear
   flashing: {surface: painted-steel, tint: [0.05, 0.056, 0.064], wear: 0.08}
   rain-pipe: {surface: moulded, tint: [0.05, 0.056, 0.064], wear: 0.1}
   vent-pipe: {surface: painted-steel, tint: [0.44, 0.465, 0.49], wear: 0.2}
-  window-frame: {surface: moulded, tint: [0.74, 0.75, 0.745], wear: 0.1}
+  window-frame: {surface: coated-aluminium, tint: [0.74, 0.75, 0.745], wear: 0.1}
   window-sill: {surface: concrete, tint: [0.72, 0.72, 0.7], wear: 0.2}
   window-shutter: {surface: moulded, tint: [0.69, 0.69, 0.66], wear: 0.25}
   glass-dark: {surface: glass, tint: [0.075, 0.1, 0.13], wear: 0.0}                 # behind an unlit window
   glass-lit: {surface: glass, tint: [0.5, 0.34, 0.2], wear: 1.0}                    # and behind a fully lit one
-  band-frame: {surface: moulded, tint: [0.86, 0.865, 0.855], wear: 0.02}
+  band-frame: {surface: coated-aluminium, tint: [0.86, 0.865, 0.855], wear: 0.02}
   band-glass: {surface: glass, tint: [0.56, 0.58, 0.58], wear: 0.0}
   blind-dark: {surface: moulded, tint: [0.55, 0.57, 0.57], wear: 0.15}
   blind-light: {surface: moulded, tint: [0.66, 0.68, 0.68], wear: 0.15}
-  round-frame: {surface: moulded, tint: [0.82, 0.825, 0.815], wear: 0.02}
+  round-frame: {surface: coated-aluminium, tint: [0.82, 0.825, 0.815], wear: 0.02}
   garage-door: {surface: painted-steel, tint: [0.66, 0.68, 0.69], wear: 0.1}
   garage-joint: {surface: painted-steel, tint: [0.4, 0.42, 0.44], wear: 0.2}
   garage-wall: {surface: moulded, tint: [0.1, 0.105, 0.115], wear: 0.2}
@@ -85,6 +85,7 @@ materials:                      # surface, sRGB tint and wear
   terrace-floor: {surface: concrete, tint: [0.7, 0.7, 0.7], wear: 0.2}
   terrace-edge: {surface: painted-steel, tint: [0.36, 0.38, 0.4], wear: 0.1}        # darker than the bright rails
   steel: {surface: metal, tint: [0.7, 0.72, 0.73], wear: 0.3}
+  railing: {surface: brushed-stainless, tint: [0.96, 0.96, 0.96], wear: 0.15}
   stair-string: {surface: painted-steel, tint: [0.44, 0.465, 0.49], wear: 0.25}
   paving: {surface: concrete, tint: [0.7, 0.71, 0.69], wear: 0.1}
   paving-joint: {surface: concrete, tint: [0.46, 0.47, 0.46], wear: 0.1}

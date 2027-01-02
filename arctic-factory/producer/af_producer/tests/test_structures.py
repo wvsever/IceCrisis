@@ -175,6 +175,15 @@ class OfficeTest(unittest.TestCase):
         self.assertGreater(float(hq.drive.snow_distance(0, -15)), 0)
         self.assertGreater(float(hq.drive.outside(hq.half - hq.door.recess, hq.drive.z)), 0)
 
+    def test_garage_plinth_snow_distance_covers_contiguous_excavation(self):
+        hq = landmark.headquarters()
+        drive = hq.drive
+        u = np.linspace(-drive.bay[3] + .01, -(drive.z - drive.half) - .01, 101)
+        self.assertTrue(np.all(drive.plinth_snow_distance(u) < 0))
+        self.assertLess(float(drive.plinth_snow_distance(-drive.bay[1])), 0)
+        self.assertGreater(float(drive.plinth_snow_distance(0)), 0)
+        self.assertGreater(float(drive.plinth_snow_distance(hq.back)), 0)
+
     def test_garage_door_reveal_and_wall_snow_clearance(self):
         hq = landmark.headquarters()
         u, floor, w, h = (*hq.door.position[:2], hq.door.width, hq.door.height); u0, u1, head = u - w / 2, u + w / 2, floor + h
@@ -219,6 +228,15 @@ class OfficeTest(unittest.TestCase):
                         snow_count += 1
                         self.assertFalse(np.any((-p[:, 2] > u0 + .02)
                                                 & (-p[:, 2] < u1 - .02)))
+                        # No grade-level wall snow may bridge the low garage or canopy bay.
+                        tri = p[c[6]]
+                        for i in range(5):
+                            for j in range(5 - i):
+                                a, b = i / 4, j / 4
+                                u = -(a * tri[:, 0, 2] + b * tri[:, 1, 2]
+                                      + (1 - a - b) * tri[:, 2, 2])
+                                self.assertGreaterEqual(
+                                    float(hq.drive.plinth_snow_distance(u).min()), -.005)
                 self.assertGreater(wall_count, 0)
                 self.assertGreater(snow_count, 0)
 
@@ -274,7 +292,7 @@ class OfficeTest(unittest.TestCase):
         for detail in (0, 1, 2):
             k = Kit(11, detail, "street-band")
             offices.fixture(k, hq, band)
-            frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
+            frames = [c for c in k.chunks if c[4][0] == INDEX["coated-aluminium"]
                       and np.allclose(c[3][0, :3], hq.finishes["band-frame"].tint)]
             # Each close-up box emits five faces; flat LOD profiles emit one.
             per_profile = 5 if detail == 0 else 1
@@ -300,7 +318,7 @@ class OfficeTest(unittest.TestCase):
         for detail in (0, 1, 2):
             k = Kit(11, detail, "office-round")
             offices.fixture(k, hq, hq.components["round-1"])
-            frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
+            frames = [c for c in k.chunks if c[4][0] == INDEX["coated-aluminium"]
                       and np.allclose(c[3][0, :3], hq.finishes["round-frame"].tint)]
             self.assertGreaterEqual(len(frames), 2)
             c = frames[0]
@@ -661,6 +679,21 @@ class AssetTest(unittest.TestCase):
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_architectural_metals_have_distinct_pbr_channels(self):
+        from af_producer.structures.textures import build_surface
+        self.assertEqual(INDEX["coated-aluminium"], 17)
+        self.assertEqual(INDEX["brushed-stainless"], 18)
+        for size in (128, 512):
+            with self.subTest(size=size):
+                for name, metallic in (("coated-aluminium", 0), ("brushed-stainless", 255)):
+                    maps = build_surface(name, size, 11, 4.0)
+                    self.assertTrue(np.all(maps["orm"][..., 2] == metallic))
+                    self.assertEqual(int(maps["paint"].min()), 255)
+                    self.assertGreater(int(maps["normal"][..., 2].min()), 250)
+                    for key, pixels in build_surface(name, size, 11, 4.0).items():
+                        np.testing.assert_array_equal(pixels, maps[key])
+
+
     def test_facade_coating_is_a_clean_dielectric(self):
         from af_producer.structures.textures import build_surface
         from af_producer.structures.textures_recipes import Grid, facade_coating

@@ -106,6 +106,12 @@ class StationTest(unittest.TestCase):
             k = drawn(resolved(STATION), detail); skin = [c[0] for c in k.chunks if c[4][0] == INDEX["facade-coating"]]
             self.assertGreater(min(p[:, 1].min() for p in skin), 2.9); self.assertLess(min(c[0][:, 1].min() for c in k.chunks), -1)
 
+    def test_piers_reach_down_under_every_foot(self):
+        x = resolved(STATION.replace("width: 8}\ncomp", "width: 8, leg: {base: 4}}\ncomp"))
+        for detail in range(3):
+            low = np.concatenate([c[0] for c in drawn(x, detail).chunks if c[4][0] == INDEX["concrete"]]); self.assertAlmostEqual(low[:, 1].min(), -4, places=5)
+            self.assertEqual(len(np.unique(np.round(low[low[:, 1] < -3.9][:, [0, 2]]), axis=0)) % 4, 0)
+
     def test_shell_faces_outwards(self):
         """Seen from the middle of the hall, no face of its walls, bevels and ends looks inwards."""
         x = resolved(STATION); s = raised_station.plan(x.parameters, x.components); h = s.halls["main"]; p = x.parameters; middle = np.array([0, (h.y0 + h.y1) / 2, 0])
