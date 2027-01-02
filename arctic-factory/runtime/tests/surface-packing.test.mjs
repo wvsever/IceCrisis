@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packSurfaceLayers } from '../src/surface-packing.js';
+import { packSurfaceLayers, distantStainlessRoughness } from '../src/surface-packing.js';
 
 const keys = ['baseColor', 'normal', 'orm', 'paint'];
 const surfaces = Array.from({ length: 5 }, (_, i) => ({
@@ -29,4 +29,11 @@ test('bounded decode retains exact packed channels, order and material means', a
 test('packing rejects malformed data and invalid concurrency', async () => {
   await assert.rejects(packSurfaceLayers(surfaces, async () => new Uint8Array(3)), /RGBA byte count/);
   await assert.rejects(packSurfaceLayers(surfaces, async () => new Uint8Array(4), 0), /concurrency/);
+});
+
+test('distant stainless retains satin roughness and filters unresolved normal variation', () => {
+  assert.ok(Math.abs(distantStainlessRoughness({ roughness: .46, variance: 0 }) - .46) < 1e-12);
+  assert.ok(Math.abs(distantStainlessRoughness({ roughness: .46, variance: .02 }) - (.46 ** 4 + .04) ** .25) < 1e-12);
+  assert.equal(distantStainlessRoughness({ roughness: .9, variance: .5 }), 1);
+  assert.ok(Math.abs(distantStainlessRoughness(undefined) - .46) < 1e-12);
 });
