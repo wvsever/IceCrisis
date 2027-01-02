@@ -7,6 +7,7 @@ import { packSurfaceLayers, distantStainlessRoughness } from './surface-packing.
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector4 } from 'three/webgpu';
 import { Fn, If, attribute, cameraPosition, cross, exp, float, floor, fract, log2, max, min, mix, normalWorldGeometry, normalize, pow, positionWorld, property, sRGBTransferEOTF, select, sin, smoothstep, specularColorBlended, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { createNoiseTexture } from './noise.js';
+import { frozenRunoffCoverage } from './snow-optics.js';
 import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage, condensationCoverage, ROUND_PANE_CELL, roundPaneDistance } from './glazing-optics.js';
 
 export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structure/simple';
@@ -326,10 +327,18 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
           const waterExposure = height.negate().add(1.1).div(0.9).saturate().mul(land.oneMinus()).mul(flat);
           const wet = slime.max(damp.mul(0.45)).max(waterExposure).toVar();
           // Wetness modifies the exposed substrate, never the pale frost deposited over it.
-          albedo.assign(mix(now.mul(mix(float(1), float(0.7), wet)), vec3(0.80, 0.82, 0.84), rime));
-          rough.assign(mix(mix(filtered, mix(float(0.25), float(0.55), slime), wet), float(0.9), rime));
-          // Sequential area fractions: rime first, then the snow blend below.
-          metallic.assign(is('metal').mul(0.8).add(is('brushed-stainless')).mul(rime.oneMinus()).mul(dirt.mul(0.6).oneMinus()));
+          // Existing rime is the local frost cue, not a temperature measurement.
+          // Restrict refrozen runoff to exposed metal beneath an edge; never use the packed B channel as wetness.
+          const metalEdge = steel.max(sheet).max(is('metal')).max(is('coated-aluminium')).max(is('brushed-stainless'));
+          const runoff = runs.mul(finger).mul(land).mul(metalEdge).mul(sunny.mul(0.65).oneMinus()).mul(slime.oneMinus()).saturate();
+          const glaze = frozenRunoffCoverage(rime, runoff, mix).toVar();
+          const substrate = now.mul(mix(float(1), float(0.7), wet));
+          const substrateRough = mix(filtered, mix(float(0.25), float(0.55), slime), wet);
+          // Glaze retains the substrate colour and adds a dielectric sheen; crystals remain diffuse.
+          albedo.assign(mix(mix(substrate, substrate.mul(vec3(0.75, 0.83, 0.88)), glaze), vec3(0.80, 0.82, 0.84), rime));
+          rough.assign(mix(mix(substrateRough, float(0.19), glaze), float(0.9), rime));
+          // Sequential area fractions: glaze, rime, then the snow blend below.
+          metallic.assign(is('metal').mul(0.8).add(is('brushed-stainless')).mul(glaze.oneMinus()).mul(rime.oneMinus()).mul(dirt.mul(0.6).oneMinus()));
         });
       };
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { snowStateFactors, slushSurfaceWeights, seaIceOpticalFactors } from '../src/snow-optics.js';
+import { snowStateFactors, slushSurfaceWeights, seaIceOpticalFactors, frozenRunoffCoverage } from '../src/snow-optics.js';
 
 test('dry unconsolidated snow retains the prior optical response', () => {
   assert.deepEqual(snowStateFactors(0, 0), { albedo: 1, roughnessReduction: 0, relief: 1, glint: 1 });
@@ -83,4 +83,23 @@ test('existing wavelength-dependent absorption preferentially removes red in cle
   const crust = transmission(0), clear = transmission(1);
   assert.ok(clear[0] / clear[2] < crust[0] / crust[2]);
   assert.ok(clear[0] < clear[1] && clear[1] < clear[2]);
+});
+
+test('frozen runoff requires both an existing frost cue and eligible runoff', () => {
+  for (const x of [0, 0.25, 0.5, 0.75, 1]) {
+    assert.equal(frozenRunoffCoverage(0, x), 0);
+    assert.equal(frozenRunoffCoverage(x, 0), 0);
+  }
+  assert.equal(frozenRunoffCoverage(1, 1), 0.45);
+});
+
+test('frozen runoff coverage stays bounded and increases with both inputs', () => {
+  for (let i = 0; i <= 20; i++) {
+    for (let j = 0; j <= 20; j++) {
+      const current = frozenRunoffCoverage(i / 20, j / 20);
+      assert.ok(current >= 0 && current <= 0.45 + 1e-12);
+      if (i) assert.ok(current >= frozenRunoffCoverage((i - 1) / 20, j / 20));
+      if (j) assert.ok(current >= frozenRunoffCoverage(i / 20, (j - 1) / 20));
+    }
+  }
 });
