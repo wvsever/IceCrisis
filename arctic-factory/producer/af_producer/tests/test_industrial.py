@@ -202,6 +202,33 @@ changes:
         np.testing.assert_array_equal(draw(12, 1.4, 0, False, True)[0],
                                       draw(12, 1.4, 0, True, True)[0])
 
+    def test_pipework_fittings_are_deterministic_and_lod_bounded(self):
+        from af_producer.structures.platforms import run, GALV
+        points = [(0, 0, 0), (12, 0, 0), (12, 2, 0), (15, 2, 0)]
+
+        def draw(detail, detailed, path=points):
+            k = Kit(11, detail, "pipe-test")
+            run(k, path, .18, GALV, "test", 4, detailed=detailed)
+            return np.concatenate([c[0] for c in k.chunks]), sum(len(c[6]) for c in k.chunks)
+
+        for detail in (0, 1):
+            old, n0 = draw(detail, False)
+            new, n1 = draw(detail, True)
+            self.assertTrue(np.isfinite(new).all())
+            np.testing.assert_array_equal(new, draw(detail, True)[0])
+            np.testing.assert_array_equal(new, draw(detail, True, [points[0]] + points)[0])
+            if detail:
+                np.testing.assert_array_equal(old, new)
+                self.assertEqual(n0, n1)
+            else:
+                self.assertGreater(n1, n0)
+                self.assertLess(n1 - n0, 4000)
+        # Radius .18 is intentionally culled at LOD2 in both modes.
+        for detailed in (False, True):
+            k = Kit(11, 2, "pipe-test")
+            run(k, points, .18, GALV, "test", 4, detailed=detailed)
+            self.assertFalse(k.chunks)
+
     def test_seeded_sets_are_stable_and_differ(self):
         again = defs.Library(defs.ROOT)
         for name, count in (("estate-shed", 6), ("farm-tank", 5), ("park-hall", 12), ("port-tank", 8), ("yard-silo", 8), ("container-load", 8), ("signal-mast", 5)):

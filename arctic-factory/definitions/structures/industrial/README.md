@@ -25,6 +25,8 @@ The `process-pump` component accepts `detailed: true` for longitudinal motor fin
 
 Horizontal `process-vessel` components accept `detailed: true` for layered removable end covers and bolted upper nozzle flanges at LOD0. The default and upright vessels remain unchanged. The process plant opts in for separators and heat exchangers.
 
+The `pipe-rack` and `pipe-run` components accept `detailed: true` for smoother close-view elbows, flange joint seams, selected axial fasteners, and open spoked handwheels with bonnet detail. The estate process rack opts in; the existing default and distant LODs are retained for valid paths.
+
 ## On a site
 
 [AF-LANDSCAPE-009](../../../scenes/README.md) shows a selection on one estate. Place `ground_works` at a fixed height, then the yard and every building `beside` it: they stand level, and bedrock that is higher comes through at the edge. Only a part whose name begins with `ground_` carries others. Lanes of `works-yard` are (x, z) from its middle.
