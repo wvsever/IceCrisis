@@ -32,7 +32,7 @@ from af_contracts.canonical import content_sha256  # noqa: E402
 from af_producer import blender_scene_materials as materials  # noqa: E402
 from af_producer.scene_light import stops  # noqa: E402
 from af_producer.glb import read_glb  # noqa: E402
-from af_producer.render_quality import QUALITY  # noqa: E402
+from af_producer.render_quality import QUALITY, WATER_VOLUME_BOUNCES, WATER_SCATTERING_ANISOTROPY, water_scattering_density  # noqa: E402
 from af_producer.structures.surface_conditions import water_exposure  # noqa: E402
 
 # Runtime (x, y up, z) to Blender (x, -z, y).
@@ -186,7 +186,8 @@ def set_cycles(quality, a):
     c.denoising_input_passes, c.denoising_prefilter = "RGB_ALBEDO_NORMAL", "ACCURATE"
     c.max_bounces = c.transmission_bounces = quality["bounces"]
     c.diffuse_bounces, c.glossy_bounces = min(4, quality["bounces"]), min(4, quality["bounces"])
-    c.volume_bounces, c.transparent_max_bounces = 0, 12
+    c.volume_bounces = min(WATER_VOLUME_BOUNCES, quality["bounces"]) if getattr(a, "water_scattering", 0) else 0
+    c.transparent_max_bounces = 12
     c.caustics_reflective = c.caustics_refractive = False
     c.sample_clamp_indirect = 8
     scene.render.threads_mode = "FIXED" if a.threads else "AUTO"
@@ -235,6 +236,7 @@ def main(argv):
     ap.add_argument("--size", type=size_of); ap.add_argument("--samples", type=int); ap.add_argument("--threads", type=int, default=0)
     ap.add_argument("--seed", type=int, default=1); ap.add_argument("--clay", action="store_true"); ap.add_argument("--save-blend", type=Path)
     ap.add_argument("--meter", action="store_true")
+    ap.add_argument("--water-scattering", type=water_scattering_density, default=0.0, help="experimental homogeneous scattering coefficient per metre (0–1)")
     ap.add_argument("--glazing-condensation", type=float, default=0.0, help="artistic moisture film, 0 to 1")
     a = ap.parse_args(argv)
     if not math.isfinite(a.glazing_condensation) or not 0 <= a.glazing_condensation <= 1:
@@ -249,7 +251,7 @@ def main(argv):
             ap.error(f"unknown case {camera}:{profile}; cameras {', '.join(cameras)}; profiles {', '.join(profiles)}")
     a.out.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    library = materials.Library(package, clay=a.clay, glazing_condensation=a.glazing_condensation)
+    library = materials.Library(package, clay=a.clay, glazing_condensation=a.glazing_condensation, water_scattering=a.water_scattering)
     meshes, triangles = build_scene(package, library)
     add_sea(library)
     quality = QUALITY[a.quality]
@@ -263,7 +265,8 @@ def main(argv):
         "sourceCommit": __import__('subprocess').check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip(),
         "sceneId": package.scene['sceneId'], "metered": a.meter,
         "settings": {**quality, "samples": scene.cycles.samples, "size": [scene.render.resolution_x, scene.render.resolution_y], "seed": a.seed,
-                     "denoiser": "OpenImageDenoise", "threads": a.threads or "all", "clay": a.clay, "glazingCondensation": a.glazing_condensation},
+                     "denoiser": "OpenImageDenoise", "threads": a.threads or "all", "clay": a.clay, "glazingCondensation": a.glazing_condensation, "waterScattering": a.water_scattering,
+                     "volumeBounces": scene.cycles.volume_bounces, "waterScatteringAnisotropy": WATER_SCATTERING_ANISOTROPY if a.water_scattering else None},
         "waterVolume": {"halfExtentMetres": SEA_HALF_EXTENT_METRES, "depthMetres": SEA_DEPTH_METRES, "seaLevelMetres": 0},
         "meshes": meshes, "uniqueTriangles": triangles, "instances": len(package.scene["instances"]), "loadSeconds": round(load, 2), "cases": [],
     }

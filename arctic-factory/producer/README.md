@@ -144,7 +144,7 @@ Compare original paired fjord, harbour and iceberg images using identical packag
 
 ### AFR-23: coupled CPU water dielectric optics
 
-The Cycles water surface uses a single GGX glass closure with IOR 1.333, sharing the existing wave normal and a roughness range of 0.012–0.06 between slick and rippled water. This couples reflection and refraction and supports total internal reflection on submerged paths. The old 45% diffuse backscatter approximation is replaced by a 5% front-face proxy; this is an artistic choice, not a measured scattering coefficient. Shadow rays retain a straight-through transparent approximation with neutral normal-incidence Fresnel transmission; the existing volume absorption coefficients are unchanged. Refractive caustics and physical volumetric scattering are still outside the reference renderer's current scope.
+The Cycles water surface uses a single GGX glass closure with IOR 1.333, sharing the existing wave normal and a roughness range of 0.012–0.06 between slick and rippled water. This couples reflection and refraction and supports total internal reflection on submerged paths. The old 45% diffuse backscatter approximation is replaced by a 5% front-face proxy; this is an artistic choice, not a measured scattering coefficient. Shadow rays retain a straight-through transparent approximation with neutral normal-incidence Fresnel transmission; the existing volume absorption coefficients are unchanged. Refractive caustics remain outside the reference renderer's current scope; optional homogeneous volumetric scattering is described below.
 
 From `producer/`, run:
 
@@ -153,6 +153,16 @@ blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blen
 ```
 
 Compare original paired fjord, harbour, coastal ice and waterline images at identical package revisions, cameras, lights, resolution and quality. Include near-normal and grazing views; where a submerged camera exists, inspect the transition to total internal reflection. Check dark water and shallow submerged geometry before accepting the reduced diffuse proxy. The graph regression checks the dielectric and absorption configuration, not actual optical accuracy or photographic improvement.
+
+### AFR-23: experimental homogeneous water scattering (CPU)
+
+The default `--water-scattering 0` preserves the absorption-only volume and 5% surface backscatter proxy. To experiment with in-water scattering, pass `--water-scattering 0.02` (inverse metres, allowed range 0–1) to `blender_scene.py` or `scenes/review_landscape.py`. A positive coefficient adds neutral volume scattering to the existing spectral absorption, removes the surface diffuse proxy to avoid double counting, and enables at most two volume bounces. The provisional forward-scattering anisotropy is 0.8. The closed sea volume, neutral shadow approximation, geometry and runtime remain unchanged.
+
+The coefficient and phase parameter are experimental, not measurements of Arctic waters. The medium is homogeneous; no particulate distribution, depth stratification, physical caustics or validated underwater light shafts are implied. The default remains appropriate for fast reference work until quality and CPU cost are measured.
+
+Use the same package and camera/light cases with the default and 0.02 per metre, then try 0.1 per metre as a sensitivity check. Keep resolution, seed, thread budget and quality fixed. Use separate output folders. For a fixed coefficient, the review loop supports before/after source comparisons; changing the coefficient deliberately makes Cycles pixel-difference metrics incompatible, so inspect the two original captures directly. Receipts record scattering density, anisotropy and volume-bounce budget; the Cycles cache and comparison settings include the coefficient.
+
+Run the water optics graph test above and `python -m unittest af_producer.tests.test_render_quality` from producer/. Also compare render times and peak RSS at matching settings before enabling scattering in routine reviews.
 
 ## Structures
 

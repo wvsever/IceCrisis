@@ -1,5 +1,19 @@
 """Shared CPU Cycles quality settings, independent of Blender and maturity stage."""
 
+import math
+
+WATER_VOLUME_BOUNCES = 2
+WATER_SCATTERING_ANISOTROPY = 0.8  # provisional forward-scattering phase parameter
+
+
+def water_scattering_density(value):
+    """Bound the experimental homogeneous coefficient in inverse metres."""
+    value = float(value)
+    if not math.isfinite(value) or not 0 <= value <= 1:
+        raise ValueError("water scattering must be between 0 and 1 per metre")
+    return value
+
+
 # Samples are an upper limit: adaptive sampling stops where the noise is below the threshold.
 QUALITY = {
     "preview": {"size": (960, 540), "samples": 48, "noise": 0.08, "bounces": 4},

@@ -15,6 +15,7 @@ import bpy
 import numpy as np
 
 from .scene_light import ABSORPTION_WATER, describe
+from .render_quality import water_scattering_density, WATER_SCATTERING_ANISOTROPY
 from .air_column import ray_air_between
 from .structures.surfaces import SURFACES
 from .structures.kit import PANE, ROUND_PANE_CELL
@@ -112,7 +113,8 @@ def rgba(values):
 
 
 class Library:
-    def __init__(self, package, clay=False, glazing_condensation=0.0):
+    def __init__(self, package, clay=False, glazing_condensation=0.0, water_scattering=0.0):
+        self.water_scattering = water_scattering_density(water_scattering)
         if not math.isfinite(glazing_condensation) or not 0 <= glazing_condensation <= 1:
             raise ValueError('glazing_condensation must be in [0, 1]')
         self.glazing_condensation = glazing_condensation
@@ -183,7 +185,7 @@ class Library:
         return self.material(name, {"af-snow": self.snowfield, "af-sea-ice": self.sea_ice, "af-glacial-ice": self.glacier}[name])
 
     def water(self):
-        return self.material("sea", sea)
+        return self.material("sea", lambda n: sea(n, self.water_scattering))
 
     def structure(self, index):
         name = SURFACES[index][0]
@@ -592,34 +594,38 @@ def absorbed(n, metres, per_metre):
     return n.new("ShaderNodeCombineColor", parts)
 
 
-def sea(n):
+def sea(n, scattering=0.0):
     """Clear cold water: a rippled surface, light that goes down and is absorbed, and a little that plankton and bubbles send back."""
     height = n.mul(n.noise(23, 2, 0.5, stretch=(1, 0.45, 1)), 0.55)
     for metres, tall, offset in ((6.1, 0.16, 3.0), (1.3, 0.035, 7.0), (0.31, 0.006, 11.0)):
         height = n.add(height, n.mul(n.noise(metres, 3, 0.55, offset, (1, 0.55, 1)), tall))
     calm = n.add(n.mul(n.ramp(n.noise(420, 3), 0.35, 0.65), 0.75), 0.25)                # cat's paws and slicks
     normal = bumped(n, height, calm)
-    return water_optics(n, normal, n.blend(calm, 0.012, 0.06))
+    return water_optics(n, normal, n.blend(calm, 0.012, 0.06), scattering)
 
 
 WATER_IOR = 1.333
 WATER_SURFACE_BACKSCATTER = 0.05  # artistic proxy, not a measured scattering coefficient
 
 
-def water_optics(n, normal, roughness):
+def water_optics(n, normal, roughness, scattering=0.0):
     """Coupled dielectric reflection/refraction with separate depth absorption.
 
     The same microfacet distribution handles both lobes, including total
     internal reflection. Keep a small front-face diffuse proxy until the
-    CPU reference renderer supports actual in-water scattering.
+    CPU reference renderer enables actual in-water scattering. When enabled,
+    omit the proxy to avoid double counting.
     """
+    scattering = water_scattering_density(scattering)
     dielectric = n.new("ShaderNodeBsdfGlass", {
         "Color": rgba((1, 1, 1)), "Roughness": roughness,
         "IOR": WATER_IOR, "Normal": normal}, distribution="GGX")
-    backface = n.new("ShaderNodeNewGeometry", output="Backfacing")
-    proxy_weight = n.mul(n.math("SUBTRACT", 1.0, backface), WATER_SURFACE_BACKSCATTER)
-    back = n.new("ShaderNodeBsdfDiffuse", {"Color": rgba((0.010, 0.040, 0.046)), "Normal": normal})
-    surface = n.new("ShaderNodeMixShader", (proxy_weight, dielectric, back))
+    surface = dielectric
+    if not scattering:
+        backface = n.new("ShaderNodeNewGeometry", output="Backfacing")
+        proxy_weight = n.mul(n.math("SUBTRACT", 1.0, backface), WATER_SURFACE_BACKSCATTER)
+        back = n.new("ShaderNodeBsdfDiffuse", {"Color": rgba((0.010, 0.040, 0.046)), "Normal": normal})
+        surface = n.new("ShaderNodeMixShader", (proxy_weight, dielectric, back))
     # Without refractive caustics, retain a straight-through shadow proxy.
     # Its neutral interface transmission avoids adding another spectral tint
     # to the absorption that is already accumulated inside the water volume.
@@ -628,6 +634,10 @@ def water_optics(n, normal, roughness):
     clear = n.new("ShaderNodeBsdfTransparent", {0: rgba((1 - f0,) * 3)})
     strongest = max(ABSORPTION_WATER)
     volume = n.new("ShaderNodeVolumeAbsorption", {"Color": rgba([1 - k / strongest for k in ABSORPTION_WATER]), "Density": strongest})
+    if scattering:
+        scatter = n.new("ShaderNodeVolumeScatter", {"Color": rgba((1, 1, 1)), "Density": scattering,
+                                                    "Anisotropy": WATER_SCATTERING_ANISOTROPY})
+        volume = n.new("ShaderNodeAddShader", (volume, scatter))
     return n.new("ShaderNodeMixShader", (shadow, surface, clear)), volume
 
 

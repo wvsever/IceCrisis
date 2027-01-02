@@ -39,3 +39,14 @@ test('Cycles quality, seed and thread changes cannot masquerade as matched input
   }
   assert.equal(mayComparePixels('incompatible-cycles-settings'), false);
 });
+
+test('experimental water scattering changes only Cycles comparison compatibility', () => {
+  const cycles = { ...picture, renderer: 'cycles' };
+  const defaults = { quality: 'preview', samples: 24, seed: 1, threads: 0 };
+  const enabled = { ...review, cyclesSettings: { ...defaults, waterScattering: 0.02 } };
+  const disabled = { ...review, cyclesSettings: { ...defaults, waterScattering: 0 } };
+  assert.equal(compareInputs(enabled, disabled, cycles, cycles), 'incompatible-cycles-settings');
+  assert.equal(compareInputs(enabled, enabled, cycles, cycles), 'matched-inputs');
+  assert.equal(compareInputs(disabled, review, cycles, cycles), 'matched-inputs');
+  assert.equal(compareInputs(enabled, disabled, picture, picture), 'matched-inputs');
+});

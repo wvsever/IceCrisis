@@ -16,6 +16,7 @@ if bpy is not None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from af_producer.blender_scene_materials import Nodes, water_optics, WATER_IOR, WATER_SURFACE_BACKSCATTER
     from af_producer.scene_light import ABSORPTION_WATER
+    from af_producer.render_quality import WATER_SCATTERING_ANISOTROPY
 
 
 @unittest.skipIf(bpy is None, "requires Blender's embedded Python")
@@ -58,6 +59,29 @@ class WaterOptics(unittest.TestCase):
             density = volume.node.inputs["Density"].default_value
             for colour, coefficient in zip(volume.node.inputs["Color"].default_value[:3], ABSORPTION_WATER):
                 self.assertAlmostEqual((1 - colour) * density, coefficient)
+        finally:
+            bpy.data.materials.remove(material)
+
+    def test_volume_scattering_replaces_surface_proxy(self):
+        material = bpy.data.materials.new("test-water-scattering")
+        material.use_nodes = True
+        try:
+            n = Nodes(material.node_tree)
+            normal = n.new("ShaderNodeBump")
+            roughness = n.new("ShaderNodeValue")
+            surface, volume = water_optics(n, normal, roughness, 0.02)
+            self.assertEqual(surface.node.inputs[1].links[0].from_node.type, "BSDF_GLASS")
+            self.assertFalse(any(node.type == "BSDF_DIFFUSE" for node in n.tree.nodes))
+            self.assertEqual(volume.node.type, "ADD_SHADER")
+            absorb = volume.node.inputs[0].links[0].from_node
+            scatter = volume.node.inputs[1].links[0].from_node
+            self.assertEqual(absorb.type, "VOLUME_ABSORPTION")
+            self.assertEqual(scatter.type, "VOLUME_SCATTER")
+            self.assertAlmostEqual(scatter.inputs["Density"].default_value, 0.02)
+            self.assertAlmostEqual(scatter.inputs["Anisotropy"].default_value, WATER_SCATTERING_ANISOTROPY)
+            self.assertEqual(tuple(scatter.inputs["Color"].default_value), (1, 1, 1, 1))
+            for colour, coefficient in zip(absorb.inputs["Color"].default_value[:3], ABSORPTION_WATER):
+                self.assertAlmostEqual((1 - colour) * absorb.inputs["Density"].default_value, coefficient)
         finally:
             bpy.data.materials.remove(material)
 
