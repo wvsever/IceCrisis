@@ -156,6 +156,21 @@ previous geometry to compare; preserve its first actual originals as the baselin
 revisions. Match the camera, lighting and backend when comparing future captures.
 The cutaway is not an exact interior of the Aguilonius office.
 
+**Furnished dwelling (AFR-17):** `afr_residential_cutaway` in `AF-HOUSE-002` adds
+a fictional bedroom, lounge, dining area and kitchen cabinetry using the same declarative
+cutaway generator. New configurable component types are `interior-bed`, `interior-sofa`,
+`interior-table`, `interior-cabinet` and `interior-partition`. The latter supports an
+open doorway or a solid divider; it does not implement a moving door or collision.
+The design reuses the chair and visible ceiling fixture from the office cutaway.
+Furniture dimensions, finishes and positions are defined in YAML; small accessories
+are simplified at distant LODs. Existing building shells and game placements are untouched.
+
+Review the first original renders of the new dwelling with the same commands above,
+substituting `afr_residential_cutaway` for `afr_office_cutaway` and fresh output directories.
+Run `python -m unittest af_producer.tests.test_definitions.ResidentialCutawayTest` from
+`producer/`. No original render, photographic comparison or full test execution has
+been verified in the connector-only submission; this is a fictional DEV experiment.
+
 Residential extension: the same proxy is used for rectangular LOD0 windows of lived-in
 fictional houses when curtains are not fully closed. A 5-by-5 vertex grid adds depth cues
 with at most 32 pane triangles, preserves the existing palette and scales emission by the

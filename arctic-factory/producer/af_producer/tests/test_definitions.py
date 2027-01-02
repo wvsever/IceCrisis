@@ -103,6 +103,59 @@ components:
             lib.resolve("invalid-room")
 
 
+class ResidentialCutawayTest(Case):
+    def test_dwelling_is_deterministic_and_grounded(self):
+        design = defs.resolve("afr-residential-cutaway")
+        self.assertEqual(design.asset, "AF-HOUSE-002")
+        self.assertEqual(design.options["snow"], 0)
+        self.assertEqual({c.type for c in design.components},
+                         {"interior-bed", "interior-partition", "interior-sofa",
+                          "interior-cabinet", "interior-table", "interior-chair",
+                          "interior-ceiling-light"})
+        counts = []
+        for detail in range(3):
+            k = Kit(11, detail, design.part)
+            design.draw(k)
+            p = np.concatenate([c[0] for c in k.chunks])
+            np.testing.assert_allclose(p.min(axis=0), (-4, -1, -3.75))
+            np.testing.assert_allclose(p.max(axis=0), (4, 2.7, 3.75))
+            self.assertTrue(np.isfinite(p).all())
+            self.assertTrue(all(not c[5].any() for c in k.chunks))
+            counts.append(sum(len(c[6]) for c in k.chunks))
+            second = Kit(11, detail, design.part)
+            design.draw(second)
+            for a, b in zip(k.chunks, second.chunks, strict=True):
+                for left, right in zip(a, b, strict=True):
+                    np.testing.assert_array_equal(left, right)
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+        self.assertEqual(defs.levels(design), [])
+
+    def test_partition_has_open_doorway(self):
+        design = defs.resolve("afr-residential-cutaway")
+        divider = next(c for c in design.components if c.id == "divider")
+        for detail in range(3):
+            k = Kit(11, detail, "divider")
+            design.generator.components[divider.type].draw(k, divider, design.materials)
+            # No wall triangles span the open central passage below the head.
+            tri = np.concatenate([c[0][c[6]] for c in k.chunks])
+            lo, hi = tri.min(axis=1), tri.max(axis=1)
+            blocked = ((lo[:, 0] < .25) & (hi[:, 0] > -.25)
+                       & (lo[:, 1] < 1.8) & (hi[:, 1] > .1))
+            self.assertFalse(blocked.any())
+
+    def test_new_furniture_cannot_be_placed_outside_room(self):
+        lib = self.library(room="""
+id: invalid-dwelling
+generator: interior-cutaway
+part: {asset: AF-HOUSE-002}
+components:
+  - {id: bed, type: interior-bed, position: [9, 0, 0]}
+""")
+        with self.assertRaisesRegex(DefinitionError, "outside the usable room footprint"):
+            lib.resolve("invalid-dwelling")
+
+
 class YamlTest(unittest.TestCase):
     def test_values(self):
         self.assertEqual(load(b"a: [1, -2.5, 1e3, .5, no, on, 2027-01-02, '010', true]\nb: {c: x y}"),
