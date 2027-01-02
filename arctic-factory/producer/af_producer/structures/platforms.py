@@ -282,6 +282,8 @@ def run(k, points, r, m, key="", flange=8.0, sides=None, detailed=False):
     if valves:
         bars(k, [v[:2] for v in valves], r * 2.8, S(SLATE), 6, caps=True)
         up = [_v((0, 1, 0)) if abs(v[2][1]) < .5 else _v((0, 0, 1)) for v in valves]
+        if detailed:
+            up = [_basis(v[2], u)[1] for v, u in zip(valves, up)]
         mid = [(v[0] + v[1]) / 2 for v in valves]
         bars(k, [(c, c + u * (r * 2 + .35)) for c, u in zip(mid, up)], .07, S(SLATE), 3)
         if not detailed:
@@ -291,8 +293,6 @@ def run(k, points, r, m, key="", flange=8.0, sides=None, detailed=False):
             for v, c, u in zip(valves, mid, up):
                 # The valve stem is perpendicular to the pipe direction.
                 axis = v[2]
-                u = u - axis * np.dot(u, axis)
-                u /= np.linalg.norm(u)
                 side = np.cross(u, axis)
                 centre = c + u * (r * 2 + .33)
                 wheel_r = (r * 2 + .25) / 2 - .025
