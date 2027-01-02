@@ -255,6 +255,9 @@ def main(argv):
     report = {
         "renderer": f"Blender {bpy.app.version_string} Cycles CPU", "sceneRevision": package.scene["revision"],
         "packageManifestSha256": package.manifest_sha256, "quality": a.quality,
+        "engine": scene.render.engine, "device": scene.cycles.device,
+        "sourceCommit": __import__('subprocess').check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip(),
+        "sceneId": package.scene['sceneId'], "metered": a.meter,
         "settings": {**quality, "samples": scene.cycles.samples, "size": [scene.render.resolution_x, scene.render.resolution_y], "seed": a.seed,
                      "denoiser": "OpenImageDenoise", "threads": a.threads or "all", "clay": a.clay, "glazingCondensation": a.glazing_condensation},
         "waterVolume": {"halfExtentMetres": SEA_HALF_EXTENT_METRES, "depthMetres": SEA_DEPTH_METRES, "seaLevelMetres": 0},

@@ -50,7 +50,13 @@ class Transport(unittest.TestCase):
                          f"{API}/workflows/remote-factory-landscape.yml/dispatches")
         self.assertEqual(plan["payload"]["inputs"], {
             "scene": "AF-LANDSCAPE-001", "camera": "fjord-overview", "lighting": "clear-daylight",
+            "backend": "webgpu",
             "commit": "b" * 40, "ref_correlation": request["requestId"] + ":" + FENCE})
+        # A caller cannot silently substitute the renderer after the request is resolved.
+        changed = copy.deepcopy(plan)
+        changed["payload"]["inputs"]["backend"] = "cycles"
+        with self.assertRaises(RouteError):
+            build_post(changed, response, "fixture")
 
     def test_refuse_mutated_payload(self):
         for key, value in (("backend", "webgpu"), ("resource_report", "false"),
