@@ -233,6 +233,43 @@ def corrugated(g):
     return albedo, height, mix(.50, .86, rusty) + .04 * mottle, .55, hold
 
 
+def _concrete_joint_chips(g):
+    """Sparse shallow spalls on cast panel joints, periodic in both axes.
+
+    Use a seeded lattice along each seam, with tapered chips in metres.
+    Width is antialiased at coarse resolutions rather than enlarged into
+    full-strength holes. Return a susceptibility mask, not mesh damage.
+    """
+    nx, ny = CELLS["concrete"]
+
+    def along_joint(across, along, count, salt):
+        segments = 16
+        joint = np.floor(across * count + .5).astype(np.int32) % count
+        segment = np.floor(along * segments).astype(np.int32) % segments
+        pick = lambda offset: g.hash(segments, count, salt + offset)[joint, segment]
+        width = .009 + .016 * pick(1)
+        half = .035 + .050 * pick(2)
+        centre = .35 + .30 * pick(3)
+        distance = np.abs((along * segments % 1) - centre) * g.tile / segments
+        taper = 1 - smoothstep(.40, 1., distance / half)
+        cross = _round(across * count) * g.tile / count
+        support = np.maximum(width, .75 * g.texel)
+        edge = (1 - smoothstep(.25 * support, 1.5 * support, cross)) * width / support
+        return taper * edge * (pick(0) < .28)
+
+    return np.maximum(along_joint(g.u, g.v, nx, 440),
+                      along_joint(g.v, g.u, ny, 444)).astype(np.float32)
+
+
+def _concrete_mineral_fringe(g, source, column):
+    """Muted mineral residue along the edges of a short drainage path."""
+    core = _runs(np.float32(source * column), .24 / g.texel)
+    # A wrapping blur keeps the fringe connected to its source, including
+    # at tile boundaries. The wet centre is less pale than the dry edge.
+    outer = blur(core, max(.5, .012 / g.texel))
+    return np.clip(outer - .65 * core, 0, 1)
+
+
 def concrete(g):
     """Cast between boards and panels: faint fins, tie holes, pores, water stains, hairline cracks."""
     nx, ny = CELLS["concrete"]
@@ -253,9 +290,12 @@ def concrete(g):
     crack = g.line(gap / 4 * g.tile, .0016) * smoothstep(.02, .30, g.fbm(4, 4, 433, 3))
     tie = np.hypot((_round(g.u * 4 + .5)) / 4 * g.tile, (_round(g.v * 3 + .5)) / 3 * g.tile)
     hole = 1 - smoothstep(.010, .016, tie)
+    chip = _concrete_joint_chips(g)
     source = np.maximum(np.maximum(crack, .8 * hole), np.exp(-seam / .02) * .7)
-    run = _runs(np.float32(source * smoothstep(-.2, .5, g.fbm(80, 3, 434, 2))), .55 / g.texel)
-    height = .0050 * step + .0028 * fin + .0010 * mottle + .0004 * wood - .0032 * pore - .004 * joint - .003 * crack - .012 * hole + .00025 * fine
+    column = smoothstep(-.2, .5, g.fbm(80, 3, 434, 2))
+    run = _runs(np.float32(np.maximum(source, .65 * chip) * column), .55 / g.texel)
+    mineral = _concrete_mineral_fringe(g, np.maximum(.7 * chip, .6 * crack), column)
+    height = .0050 * step + .0028 * fin + .0010 * mottle + .0004 * wood - .0032 * pore - .004 * joint - .003 * crack - .012 * hole - .0018 * chip + .00025 * fine
     albedo = _fill(g, .425, .415, .392)
     albedo = _blend(albedo, _rgb(.30, .292, .275), .8 * smoothstep(-.1, .55, broad + .5 * mottle))
     albedo = _blend(albedo, _rgb(.56, .555, .535), .55 * smoothstep(.12, .6, -broad + .3 * mottle))
@@ -264,8 +304,12 @@ def concrete(g):
     weep = _runs(np.float32(np.maximum(iron, .5 * crack * smoothstep(.1, .4, -broad))), .16 / g.texel) * smoothstep(-.3, .3, g.fbm(120, 4, 436, 1))
     albedo = _blend(albedo, _rgb(.29, .150, .070), .55 * weep)
     albedo = _blend(albedo, _rgb(.62, .61, .59), .45 * smoothstep(.3, .7, _runs(np.float32(crack * (broad > .05)), .2 / g.texel)))
+    # Freshly exposed aggregate is slightly darker; mineral residue is pale,
+    # but never an opaque white stripe or uniformly rusty concrete.
+    albedo = _blend(albedo, _rgb(.29, .285, .27), .30 * chip)
+    albedo = _blend(albedo, _rgb(.66, .65, .61), .35 * mineral)
     albedo *= ((1 + .26 * step + .11 * wood + .07 * fine + .06 * mottle) * (1 - .38 * pore) * (1 - .6 * joint) * (1 - .22 * fin) * (1 - .55 * crack) * (1 - .6 * hole))[..., None]
-    return 1.12 * albedo, height, .86 + .05 * mottle - .04 * run, .9, None
+    return 1.12 * albedo, height, .86 + .05 * mottle - .04 * run + .05 * chip + .04 * mineral, .9, None
 
 
 def roofing(g):
