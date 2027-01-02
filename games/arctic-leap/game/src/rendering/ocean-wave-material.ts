@@ -2,7 +2,7 @@ import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { cameraPosition, float, fwidth, modelPosition, modelWorldMatrix, positionGeometry, positionWorld, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { oceanFadedSwellNode, oceanSurfaceHeightNode } from './ocean-surface-node';
 import { SWELL_FADE } from './water-surface';
-import type { TslSpectralOcean } from './ocean-tsl-fft';
+import type { TslSpectralOcean } from '../../../../../arctic-engine/water/ocean-tsl-fft.ts';
 import { createSubmergedIceOptics, type SubmergedIceSection } from './ocean-optics';
 import { fresnelSchlick } from '../../../../../arctic-engine/tsl/optics.ts';
 import type { OceanReflection } from './ocean-reflection';

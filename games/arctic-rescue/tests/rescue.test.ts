@@ -3,13 +3,13 @@ import { centre, floeOf, makeFloe } from '../../../arctic-engine/sim/floes.ts';
 import { digest } from '../../../arctic-engine/core/random.ts';
 import { encode } from '../../../arctic-engine/sim/walker.ts';
 import { MODE } from '../server/mode.ts';
-import { faults, LOST_CUB, MISSIONS } from '../src/missions/mission.ts';
+import { faults, LOST_CUB, MISSIONS, missionOf, WHITEOUT } from '../src/missions/mission.ts';
 import { newCompanion, think } from '../src/sim/companions.ts';
 import { newMap, solvable } from '../src/sim/map.ts';
 import { advance, COUNTDOWN, foresee, most, newRescue, offer, packState, packTopology, step, TUNE, unpack, withdraw, type Rescue } from '../src/sim/rescue.ts';
 
 const E = encode({ act: true });
-function play(seed: number, count: number, each: (s: Rescue) => void = () => {}) { const s = newRescue(LOST_CUB, seed, count), minds = s.bears.map(newCompanion), bots = s.bears.map(() => true); while (!s.over) { const seen = s.seen ? s : { ...s, cub: null }; step(s, minds.map((m, n) => think(m, seen, n, bots))); each(s); } return s; }
+function play(seed: number, count: number, each: (s: Rescue) => void = () => {}, mission = LOST_CUB) { const s = newRescue(mission, seed, count), minds = s.bears.map(newCompanion), bots = s.bears.map(() => true); while (!s.over) { const seen = s.seen ? s : { ...s, cub: null }; step(s, minds.map((m, n) => think(m, seen, n, bots))); each(s); } return s; }
 /** A mission that has begun, without breaks, with all bears at the cub. */
 function atCub(count = 2) { const s = newRescue(LOST_CUB, 3, count); s.tick = 100; s.breaks = []; s.bears.forEach((b, n) => { Object.assign(b, { x: s.cub.body.x + 1 + n * 0.8, z: s.cub.body.z - 1, on: s.cub.body.on }); }); return s; }
 const run = (s: Rescue, ticks: number, ...keys: number[]) => { for (let n = 0; n < ticks; n++) step(s, keys); };
@@ -21,6 +21,17 @@ describe('missions', () => {
     const { field, breaks, site, shelters, shore } = newMap(LOST_CUB, seed); expect(breaks.length).toBeGreaterThan(40);
     breaks.forEach((b, n) => { expect(floeOf(field, b.id)!.firm).toBe(false); field.floes = field.floes.filter((f) => f.id !== b.id); if (n % 12 === 0 || n === breaks.length - 1) for (const from of [site.id, ...shelters.map((s) => s.id)]) expect(solvable(field, from, shore)).toBe(true); });
   });
+});
+describe('every mission', () => {
+  it('has words of its own and the sea that is drawn around the first', () => { expect(new Set(MISSIONS.map((m) => m.id)).size).toBe(MISSIONS.length); for (const m of MISSIONS) expect([missionOf(m.id), m.width, m.length]).toEqual([m, LOST_CUB.width, LOST_CUB.length]); expect(missionOf('no such')).toBe(LOST_CUB); });
+  it('is the one that the host chose, also in the browser', () => { const m = MODE.start(3, [true, true], 9, { slots: [-1, -2], course: 'whiteout' }), w = unpack(m.tick, m.rev, m.shapes() as never, m.state() as never); expect(w.mission).toBe(WHITEOUT); });
+  it.each([[1, 2], [2, 4], [6, 2]])('ends well in a whiteout when the cub gets warm on the way, with seed %i and %i bears', (seed, count) => { let warm = 0; const s = play(seed, count, (q) => { if (q.cub.mode !== 'lost' && q.shelters.some((p) => p.id === q.cub.body.on)) warm++; }, WHITEOUT); expect(s.outcome).toBe('rescued'); expect(warm).toBeGreaterThan(600); }, 30_000);
+});
+describe('listening', () => {
+  const still = () => { const s = newRescue(WHITEOUT, 3, 2); s.tick = 100; s.breaks = []; return s; };
+  it('makes the cub heard better than it calls by itself, once for each time', () => { const s = still(); expect(offer(s, 0)).toMatchObject({ at: 0, what: 'listen' }); run(s, TUNE.listen - 1, E, 0); expect(s.call).toBeNull(); run(s, 1, E, 0); const { call } = s; expect(call!.r).toBeLessThanOrEqual(TUNE.most); expect(Math.hypot(call!.x - s.cub.body.x, call!.z - s.cub.body.z)).toBeLessThan(call!.r); run(s, TUNE.listen + 5, E, 0); expect(s.call).toBe(call); run(s, 1, 0, 0); run(s, TUNE.listen, E, 0); expect(s.call).not.toBe(call); });
+  it('can be done by two at once, and not in the water or once the cub is seen', () => { const s = still(); run(s, 10, E, E); expect(s.work.map((w) => [w.by, w.at])).toEqual([[0, 0], [1, 1]]); s.bears[0]!.mode = 'swim'; expect(offer(s, 0)).toBeNull(); s.bears[0]!.mode = 'ground'; s.seen = true; expect(offer(s, 0)).toBeNull(); });
+  it('is known to a browser, which has no cub yet', () => { const s = still(), w = unpack(s.tick, s.field.rev, structuredClone(packTopology(s)), structuredClone(packState(s))); for (let n = 0; n < 20; n++) { step(s, [E, 0]); foresee(w, [E, 0]); } expect(w.cub).toBeNull(); expect(w.work).toEqual(s.work); });
 });
 describe('a whole mission', () => {
   it.each([[1, 2], [4, 3], [8, 4], [29, 4]])('is finished by companions, with seed %i and %i bears', (seed, count) => {

@@ -2,7 +2,6 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, TorusGeometry, Vector2, Vector3, type Material, type Object3D, type Texture } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { breathe } from '../gpu/breathe.ts';
-import { iceMaterial } from '../ice/ice.ts';
 import { compact, rooted, weathered } from './weathered.ts';
 import { glazing } from './glazing.ts';
 
@@ -10,7 +9,7 @@ import { glazing } from './glazing.ts';
 export type Stuff = 'paint' | 'hull' | 'steel' | 'timber' | 'concrete' | 'plain' | 'glass' | 'ice';
 export const SNOW = 0xe4ecf2, IRON = 0x33383b, GALV = 0x8b9396, RUBBER = 0x17191a, ROPE = 0x9c8a63, TAR = 0x4b3e30, OLD = 0x74675a, CEMENT = 0x8d8c86, YELLOW = 0xb07d1b;
 export const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
-export const smooth = (a: number, b: number, k: number) => { const t = Math.max(0, Math.min(1, (k - a) / (b - a))); return t * t * (3 - 2 * t); };
+export { smooth } from '../core/rolling.ts';
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** Chance that is the same every time. */
 export const chance = (seed: number) => { let s = seed * 7919 + 17; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
@@ -149,13 +148,14 @@ export class Kit {
   }
 }
 
-let looks: Record<Stuff, Material> | null = null;
-export function materials(noise: Texture): Record<Stuff, Material> {
+let looks: Record<Exclude<Stuff, 'ice'>, Material> | null = null;
+/** For all stuff but ice, which comes from whoever draws it. */
+export function materials(noise: Texture): Record<Exclude<Stuff, 'ice'>, Material> & { ice?: Material } {
   if (looks) return looks;
   const paint = weathered(noise, 'painted-steel', { age: 0.5, snow: 0.35 }), plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: DoubleSide }), glass = glazing('dark');
   return looks = {
     paint, hull: paint, steel: weathered(noise, 'steel', { age: 0.55, snow: 0.15, tidal: true }),
-    timber: weathered(noise, 'timber', { age: 0.35, snow: 0.35, tidal: true }), concrete: weathered(noise, 'concrete', { age: 0.5, snow: 0.35, tidal: true }), plain, glass, ice: iceMaterial(noise, { light: 0xd3eef6, deep: 0x6fb4d0, glow: 0.1, snow: 0.6 }),
+    timber: weathered(noise, 'timber', { age: 0.35, snow: 0.35, tidal: true }), concrete: weathered(noise, 'concrete', { age: 0.5, snow: 0.35, tidal: true }), plain, glass,
   };
 }
 
@@ -181,12 +181,13 @@ export class Yard {
   add(kit: Kit) {
     for (const [kind, list] of kit.root().parts) for (const g of list) { const p = g.attributes.position!, stuff = kind === 'hull' ? 'paint' : kind, name = `${stuff} ${Math.floor(p.getX(0) / this.cell)} ${Math.floor(p.getZ(0) / this.cell)}`; let heap = this.heaps.get(name); if (!heap) this.heaps.set(name, heap = [stuff, []]); heap[1].push(g); }
   }
-  async build(noise: Texture, root = new Group()) {
-    const all = materials(noise), total = new Map<Stuff, [Stuff, BufferGeometry[], number]>();
+  /** `ice`: what frozen spray and icicles are made of, if there are any. */
+  async build(noise: Texture, root = new Group(), ice?: Material) {
+    const all: Partial<Record<Stuff, Material>> = { ...materials(noise), ice }, total = new Map<Stuff, [Stuff, BufferGeometry[], number]>();
     for (const [stuff, list] of this.heaps.values()) { let t = total.get(stuff); if (!t) total.set(stuff, t = [stuff, [], 0]); t[1].push(...list); t[2] += triangles(list); }
     // One call for all of it costs less than leaving out a few triangles.
     for (const [stuff, list] of [...[...total.values()].filter((t) => t[2] <= FEW), ...[...this.heaps.values()].filter(([stuff]) => total.get(stuff)![2] > FEW)]) {
-      await breathe(); const g = mergeGeometries(list); if (!g) throw new Error('Parts of ' + stuff + ' do not fit together'); const o = new Mesh(compact(g), all[stuff]); o.name = 'harbour ' + stuff; o.castShadow = stuff !== 'glass' && stuff !== 'ice'; o.receiveShadow = true; root.add(o); }
+      await breathe(); const g = mergeGeometries(list); if (!g) throw new Error('Parts of ' + stuff + ' do not fit together'); if (!all[stuff]) throw new Error('No material for ' + stuff); const o = new Mesh(compact(g), all[stuff]); o.name = 'harbour ' + stuff; o.castShadow = stuff !== 'glass' && stuff !== 'ice'; o.receiveShadow = true; root.add(o); }
     this.heaps.clear(); return root;
   }
 }

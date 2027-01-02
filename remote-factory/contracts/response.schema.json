@@ -222,7 +222,8 @@
               "items": {
                 "enum": [
                   "webgpu",
-                  "webgl2"
+                  "webgl2",
+                  "cycles"
                 ]
               }
             },
@@ -251,7 +252,8 @@
                   "backend": {
                     "enum": [
                       "webgpu",
-                      "webgl2"
+                      "webgl2",
+                  "cycles"
                     ]
                   },
                   "width": {

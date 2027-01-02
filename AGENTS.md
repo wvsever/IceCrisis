@@ -15,7 +15,7 @@ Rules for every agent in this repository: seven Arctic 3D games, a shared engine
 | `docs/programme/` | Who does what in the refactoring, and how far it is | Before you choose or start work |
 | `assets/`, `candidates/`, `references/`, `validation/`, `tools/`, manifests | The 2D artwork | [Artwork guide](docs/artwork/agent-guide.md) |
 
-- **A game never imports from another game, and the engine never from a game or factory.** The [integration report](docs/programme/reports/INT-01.md) records no cross-game source imports and no engine imports from games or factories; remaining engine layer exceptions are tracked in [`known.ts`](arctic-engine/tests/known.ts). Add none.
+- **A game never imports from another game, and the engine never from a game or factory.** The [integration report](docs/programme/reports/INT-01.md) records no cross-game source imports and no engine imports from games or factories, and a [test](arctic-engine/tests/boundaries.test.ts) keeps it so, without exceptions. Add none.
 - **Look before you build.** If the engine, a factory or another game has it, move or use that. No second engine, factory, catalogue or authority.
 - **Move code first, improve it after.** Both may be in one pull request if it stays readable. [How code moves](docs/architecture/migration.md).
 - **Start from the latest `main`** and look at open pull requests for the same files. One purpose for each pull request.

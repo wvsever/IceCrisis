@@ -3,7 +3,8 @@ import { BufferAttribute, BufferGeometry, Euler, Matrix4, Quaternion, Vector3 } 
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bank, LENGTH, pointAt } from '../sim/pack-ice.ts';
 import { boulder, heap } from '../../../../arctic-engine/land/rocks.ts';
-import { hash, smooth, value } from './chance.ts';
+import { smooth } from '../../../../arctic-engine/core/rolling.ts';
+import { hash, value } from '../../../../arctic-engine/core/scatter.ts';
 
 /** Normals that bend over soft edges and break at sharp ones: each point is doubled for every group of faces that lie within `turn` radians of each other. Triangles without a surface are left out. */
 export function creased(at: readonly number[], index: readonly number[], turn: number): BufferGeometry {

@@ -2,7 +2,8 @@
 import { Vector3, type BufferGeometry } from 'three';
 import { hewn, rockSurface } from '../../../../arctic-engine/land/rocks.ts';
 import type { Course } from '../sim/track.ts';
-import { hash, smooth } from './chance.ts';
+import { smooth } from '../../../../arctic-engine/core/rolling.ts';
+import { hash } from '../../../../arctic-engine/core/scatter.ts';
 import { creased } from './cliffs.ts';
 
 /** Where the beds begin and end, as a part of the height of the bank above the water. The first lies under water. */

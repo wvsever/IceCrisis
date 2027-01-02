@@ -15,11 +15,11 @@ import { bar, joined, Kit, ring, rod, rope, Yard } from '../../../../arctic-engi
 import { BANK, kindOf, rockyShore, small } from './shore-rock.ts';
 import { bedded, rockSurface, seated, skerry } from '../../../../arctic-engine/land/rocks.ts';
 import { SLOPES } from './slopes.ts';
-import { bent, bollard, gantry, quay } from './quays.ts';
+import { bent, bollard, gantry, quay, sprayIce } from './quays.ts';
 import type { Setting } from './setting.ts';
+import { smooth } from '../../../../arctic-engine/core/rolling.ts';
 
 const { bank, between, LENGTH, nearest, pointAt } = HARBOUR;
-const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** 1 in a part of the lap, which may lie across the start, 0 outside it, with soft ends. */
 const within = (s: number, from: number, to: number, soft = 6) => { const half = ((to - from) * LENGTH) / 2; return 1 - smooth(half - soft, half, Math.abs(between(((from + to) / 2) * LENGTH, s))); };
 /** Built quays: from and to on the lap, and the side. */
@@ -98,7 +98,7 @@ export const HARBOUR_SETTING: Setting = {
 
     // The start: a gantry over the water between the quays, with the banner.
     const start = pointAt(0), gate = new Group(); gate.add(hung(banner)); gate.position.set(start.x, 0, start.z); gate.rotation.y = Math.atan2(start.tx, start.tz); root.add(gate); yard.add(gantry().move(stood(start.x, 0, start.z, gate.rotation.y)));
-    await yard.build(noise, root);
+    await yard.build(noise, root, sprayIce(noise));
 
     // The lighthouse where the harbour opens to the sea.
     const foot = height(LIGHT.x, LIGHT.z), base = show(skerry((x, z) => height(LIGHT.x + x, LIGHT.z + z) - foot), rock), lamp = new MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffd98a, emissiveIntensity: 1 });

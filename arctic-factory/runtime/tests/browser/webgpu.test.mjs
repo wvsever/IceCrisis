@@ -51,6 +51,7 @@ test('native WebGPU renders distinct waterline and coast views with complete ori
     const hash = createHash('sha256').update(png).digest('hex');
     assert.equal(record.passed, true);
     assert.equal(receipt.backend.actual, 'webgpu'); assert.equal(receipt.backend.reversedDepth, true); assert.equal(receipt.backend.rendererRevision, '188');
+    assert.equal(receipt.cloudModel, 'projected');
     assert.equal(receipt.camera.id, cameras[i]); assert.equal(receipt.lighting.id, profile);
     assert.equal(receipt.package.scene.revision, scene.revision); assert.equal(receipt.package.assets.length, 4);
     assert.ok(receipt.frame.triangles > 0 && receipt.lod.instances.length === scene.instances.length);
@@ -140,6 +141,18 @@ test('experimental fjord optical profile is rendered and identified in capture r
     assert.deepEqual(record.problems, []);
   }
   assert.notEqual(summary.cases[0].imageSha256, summary.cases[1].imageSha256);
+});
+
+test('opt-in volume cloud candidate renders with an exact model receipt on software WebGPU', { timeout: 600000 }, async () => {
+  const out = join(work, 'webgpu-volume-cloud');
+  const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases',
+    'fjord-overview:neutral-overcast', '--size', '320x180', '--cloud-model', 'volume', '--no-build']), dist });
+  assert.equal(summary.passed, true, JSON.stringify(summary.cases));
+  assert.equal(summary.cloudModel, 'volume');
+  const record = JSON.parse(await readFile(join(out, 'fjord-overview--neutral-overcast.json')));
+  assert.equal(record.receipt.cloudModel, 'volume');
+  assert.equal(record.receipt.backend.actual, 'webgpu');
+  assert.deepEqual(record.problems, []);
 });
 
 test('coastal foam DEV candidate renders and records independent profile selection', { timeout: 300000 }, async () => {
