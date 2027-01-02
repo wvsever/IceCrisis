@@ -4,6 +4,7 @@ Floor level is Y=0, front (-Z) and right (+X) are open for inspection.
 The ceiling strip supports a visible emissive fixture, not a scene light.
 """
 from .. import design as d
+from .interior_technical import TECHNICAL_TYPES
 
 
 @d.component("interior-desk", width=d.Number(.9, 2.4, 1.4),
@@ -164,7 +165,8 @@ def partition(k, c, materials):
 
 
 FLOOR_TYPES = ("interior-desk", "interior-chair", "interior-shelf", "interior-bed",
-               "interior-sofa", "interior-table", "interior-cabinet", "interior-partition")
+               "interior-sofa", "interior-table", "interior-cabinet", "interior-partition",
+               *TECHNICAL_TYPES)
 
 
 def fits(p, components, materials):
