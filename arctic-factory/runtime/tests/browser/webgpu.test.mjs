@@ -15,7 +15,11 @@ let dist, work, packageDir, scene, server;
 before(async () => {
   process.env.AF_COMMIT = COMMIT;
   work = await mkdtemp(join(tmpdir(), 'af-browser-')); packageDir = join(work, 'package'); dist = join(work, 'dist'); // never runtime/dist: this page carries a false commit
-  scene = await writeFixture(packageDir, { cells: 16, textureSize: 32 });
+  scene = await writeFixture(packageDir, { cells: 16, textureSize: 32, mutateScene: fixture => {
+    fixture.lightingProfiles.push({ id: 'polar-night', sunAzimuthDegrees: 180, sunElevationDegrees: -15,
+      sunColour: [1, 1, 1], sunIlluminanceLux: 0, sky: { recipe: 'polar-night', parameters: {} },
+      haze: { colour: [1, 1, 1], densityPerMetre: 0.000032, heightFalloffMetres: 900 }, weather: 'clear', exposureEv100: -3 });
+  } });
   await buildPage(COMMIT, dist);
   server = await serve({ dist, packageDir });
 });
@@ -52,6 +56,7 @@ test('native WebGPU renders distinct waterline and coast views with complete ori
     assert.equal(record.passed, true);
     assert.equal(receipt.backend.actual, 'webgpu'); assert.equal(receipt.backend.reversedDepth, true); assert.equal(receipt.backend.rendererRevision, '188');
     assert.equal(receipt.cloudModel, 'projected');
+    assert.equal(receipt.auroraModel, 'off');
     assert.equal(receipt.camera.id, cameras[i]); assert.equal(receipt.lighting.id, profile);
     assert.equal(receipt.package.scene.revision, scene.revision); assert.equal(receipt.package.assets.length, 4);
     assert.ok(receipt.frame.triangles > 0 && receipt.lod.instances.length === scene.instances.length);
@@ -164,5 +169,18 @@ test('coastal foam DEV candidate renders and records independent profile selecti
   assert.equal(record.receipt.shoreFoamProfile, 'coastal');
   assert.equal(record.receipt.waterOpticalProfile, 'fjord');
   assert.equal(record.receipt.backend.actual, 'webgpu');
+  assert.deepEqual(record.problems, []);
+});
+
+test('aurora curtains render in polar night with exact receipt on software WebGPU', { timeout: 600000 }, async () => {
+  const out = join(work, 'webgpu-aurora');
+  const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases',
+    'fjord-overview:polar-night', '--size', '320x180', '--aurora-model', 'curtain', '--no-build']), dist });
+  assert.equal(summary.passed, true, JSON.stringify(summary.cases));
+  assert.equal(summary.auroraModel, 'curtain');
+  const record = JSON.parse(await readFile(join(out, 'fjord-overview--polar-night.json')));
+  assert.equal(record.receipt.auroraModel, 'curtain');
+  assert.equal(record.receipt.backend.actual, 'webgpu');
+  assert.equal(record.receipt.lighting.sunLux, 0);
   assert.deepEqual(record.problems, []);
 });
