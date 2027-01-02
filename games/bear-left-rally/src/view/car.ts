@@ -1,5 +1,5 @@
 /** The rally car as it is seen: the model of the 3D Factory (`3d-factory/producer/rally_car.py`) in the colours of its team, dirt and snow on it, its lamps, and where its wheels press. Its nose points to +z, so its right side is at -x. */
-import { BufferAttribute, CanvasTexture, type BufferGeometry, type LOD, Color, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SpotLight, SRGBColorSpace, type Material, type Object3D } from 'three';
+import { BufferAttribute, CanvasTexture, type BufferGeometry, type LOD, Color, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SpotLight, SRGBColorSpace, Vector3, type Material, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { fwidth, abs, attribute, materialColor, materialEmissive, normalGeometry, positionGeometry, varying, cos, cross, dot, Fn, float, max, mix, normalLocal, positionLocal, sign, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3 } from 'three/tsl';
@@ -29,12 +29,15 @@ function plate(text: string, ink: string, ground: string, w = 256, h = 256, roun
   x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `800 ${h * 0.68}px "Arial Narrow", "Segoe UI", sans-serif`; x.fillText(text, w / 2, h * 0.54, w * 0.86); const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
+/** What sticks to the cars: snow, and on gravel its dust. */
+const CAKE = uniform(new Vector3(0.8, 0.85, 0.9));
+export const sticks = (colour: readonly [number, number, number] | null) => { const [r, g, b] = colour ?? [0.8, 0.85, 0.9]; CAKE.value.set(r, g, b); };
 /** Grey film of the road and snow that sticks: low on the flanks, behind the wheels, on the tail, and a little on what looks up. */
 const dusty = (base: Vec3, much: number) => {
   const p = positionLocal, at = (a: Float, b: Float, s: number) => texture(clouds(), vec2(a, b).mul(s)).z, grain = at(p.x.add(p.z) as unknown as Float, p.y.add(p.x.mul(0.3)) as unknown as Float, 0.8).mul(0.55).add(at(p.z.sub(p.x) as unknown as Float, p.y.sub(p.z.mul(0.4)) as unknown as Float, 2.9).mul(0.45)) as unknown as Float;
   const low = smoothstep(0.72, 0.22, p.y), behind = max(smoothstep(0.42, 0.06, abs(p.z.sub(0.72))), smoothstep(0.34, 0.06, abs(p.z.add(1.78)))).mul(smoothstep(0.85, 0.3, p.y)), tail = smoothstep(-1.72, -1.9, p.z).mul(smoothstep(1.15, 0.3, p.y)), up = smoothstep(0.7, 1, normalLocal.y);
   const lies = max(low.mul(0.4).add(behind.mul(0.16)), tail.mul(0.46)).add(up.mul(0.14)).min(0.5).mul(much), film = smoothstep(0.1, 0.9, lies.add(grain.mul(0.5)).sub(0.25)).mul(0.42), snow = smoothstep(0.78, 0.56, grain.add(0.42).sub(lies.mul(0.66))) as unknown as Float;
-  return { colour: mix(mix(base, vec3(0.3, 0.3, 0.29), film), vec3(0.8, 0.85, 0.9), snow.mul(0.88)) as unknown as Vec3, snow, film: film as unknown as Float };
+  return { colour: mix(mix(base, vec3(0.3, 0.3, 0.29), film), CAKE, snow.mul(0.88)) as unknown as Vec3, snow, film: film as unknown as Float };
 };
 /** The colours of the team: a dark sill that runs from wheel to wheel, an orange sweep that rises to the tail, two stripes over the bonnet, one over the roof, and the number on the doors. */
 const livery = (seven: CanvasTexture) => Fn(() => {
@@ -74,7 +77,7 @@ function kitOf(model: Model): Kit {
   paint.colorNode = mix(mix(a.colour, vec3(0.36, 0.355, 0.34), bare), vec3(0.42, 0.43, 0.45), metal).mul(seam); paint.roughnessNode = mix(0.9, mix(mix(0.34, 0.7, a.film.max(bare)).sub(metal.mul(0.28)), 0.95, a.snow), own.x); paint.metalnessNode = metal.mul(a.snow.oneMinus()).mul(0.85); paint.clearcoatNode = a.snow.oneMinus().mul(bare.oneMinus()).mul(a.film.oneMinus()).mul(own.x); paint.aoNode = own.w;
   const parts = new MeshStandardNodeMaterial({ roughness: 0.3 }), at = positionLocal, out = smoothstep(0.6, 0.72, max(abs(at.x), abs(at.z.add(0.2)).sub(0.1), abs(at.y.sub(0.9)).add(0.2))) as unknown as Float, outside = dusty(own.xyz as unknown as Vec3, 0.8), b = { colour: mix(own.xyz, outside.colour, out), snow: outside.snow.mul(out) }; parts.name = 'Car parts'; parts.colorNode = b.colour; parts.roughnessNode = mix(feel.x, 0.95, b.snow); parts.metalnessNode = feel.y.mul(b.snow.oneMinus()); parts.aoNode = own.w; dented(parts, true);
   // Wheels turn, so what sticks to them has no place on the car.
-  const wheel = new MeshStandardNodeMaterial({ roughness: 0.5 }), p = positionLocal, cake = smoothstep(0.42, 0.3, texture(clouds(), vec2(p.y.add(p.x), p.z).mul(1.7)).z).mul(0.45) as unknown as Float; wheel.name = 'Car wheels'; wheel.colorNode = mix(own.xyz, vec3(0.76, 0.81, 0.86), cake); wheel.roughnessNode = mix(feel.x, 0.95, cake); wheel.metalnessNode = feel.y.mul(cake.oneMinus()); wheel.aoNode = own.w;
+  const wheel = new MeshStandardNodeMaterial({ roughness: 0.5 }), p = positionLocal, cake = smoothstep(0.42, 0.3, texture(clouds(), vec2(p.y.add(p.x), p.z).mul(1.7)).z).mul(0.45) as unknown as Float; wheel.name = 'Car wheels'; wheel.colorNode = mix(own.xyz, CAKE.mul(0.95), cake); wheel.roughnessNode = mix(feel.x, 0.95, cake); wheel.metalnessNode = feel.y.mul(cake.oneMinus()); wheel.aoNode = own.w;
   // The arms go with the steering wheel: wholly at the paws, not at all at the shoulders.
   const steering = new MeshStandardNodeMaterial({ roughness: 0.6 }), turned = uniform(0), axis = vec3(...WHEEL.axis), middle = vec3(...WHEEL.at), spin = (v: Vec3) => { const c = cos(turned), s = sin(turned); return v.mul(c).add(cross(axis, v).mul(s)).add(axis.mul(dot(axis, v)).mul(c.oneMinus())) as unknown as Vec3; }; steering.name = 'Car steering';
   const bent = (p: Vec3) => mix(p, spin(p.sub(middle) as unknown as Vec3).add(middle), feel.y) as unknown as Vec3, facing = (n: Vec3) => mix(n, spin(n), feel.y) as unknown as Vec3;

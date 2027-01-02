@@ -33,10 +33,10 @@ export const newRun = (stage: Stage): Run => ({ tick: -COUNTDOWN, car: placed(st
 /** The time shown: what has passed and what was added. */
 export const clockOf = (r: Run) => r.finish ?? Math.max(0, r.tick) + r.added;
 
-/** The sea holds a car that falls into it, and it sinks. Shallow water at a shore only brakes. */
+/** The sea or a lake holds a car that falls into it, and it sinks. Shallow water at a shore only brakes. */
 function swim(stage: Stage, r: Run) {
-  const { car } = r, under = Math.min(1, 0.45 - car.y); if (under <= 0 || stage.ground.height(car.x, car.z) > -0.15) { r.wet = 0; return; }
-  const hold = 1 - 0.07 * under; car.vx *= hold; car.vz *= hold; car.vy = car.vy * (1 - 0.1 * under) + 9 * DT * under; if (car.y < 0) r.wet++;
+  const { car } = r, top = stage.water(car.x, car.z), under = Math.min(1, top + 0.45 - car.y); if (under <= 0 || stage.ground.height(car.x, car.z) > top - 0.15) { r.wet = 0; return; }
+  const hold = 1 - 0.07 * under; car.vx *= hold; car.vz *= hold; car.vy = car.vy * (1 - 0.1 * under) + 9 * DT * under; if (car.y < top) r.wet++;
 }
 
 /** One step. Before the start the car stands on its brakes; after the finish it stops by itself. */
@@ -51,7 +51,7 @@ export function step(stage: Stage, r: Run, keys: Keys) {
   r.blow = strike(stage.solid, r.car, r.down); if (r.car.bang > 1.5) harmed(r.car, r.car.bang * 0.6, 0, uprightOf(r.car) < 0.5 ? 0 : 1);
   r.lies = uprightOf(r.car) < 0.45 && speedOf(r.car) < 1.5 ? r.lies + 1 : 0;
   r.stuck = (keys.gas || keys.brake) && !keys.hand && speedOf(r.car) < 1 ? r.stuck + 1 : 0;
-  if (stage.sea) swim(stage, r);
+  if (stage.sea || stage.hills?.lakes) swim(stage, r);
   const at = stage.road.locate(r.car.x, r.car.z, r.s, 30); r.s = at.s; r.side = at.side; r.astray = Math.abs(at.side) > ASTRAY ? r.astray + 1 : 0; r.best = Math.max(r.best, at.s);
   if (!done && (back || at.far > stage.lost(at.s) || r.lies > HELPLESS || r.wet > SINKS || r.stuck > STUCK || r.astray > LONG)) {
     // What is broken stays broken.

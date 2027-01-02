@@ -52,7 +52,9 @@ function play() { if (phase !== 'done' || !tape.length) return; menuRun = run; f
 function stop() { if (!film || !menuRun) return; run = menuRun; before = pose(run.car); film = menuRun = null; get('film').hidden = true; world?.clear(); chase.jump(); menu('done'); get('again-film').focus(); }
 
 /** How little the tyres crunch: not on ice, and hardly on asphalt. */
-const tyres = ({ x, z }: Car) => (stage.paved && stage.road.locate(x, z).far < TAR ? 0.85 : stage.ice(x, z));
+/** How loose the gravel under the car is, or -1. */
+const stones = ({ x, z }: Car) => (stage.gravel && stage.road.locate(x, z).far < stage.half + 0.3 ? stage.gravel(x, z) : -1);
+const tyres = ({ x, z }: Car) => (stage.gravel ? 0.75 : stage.paved && stage.road.locate(x, z).far < TAR ? 0.85 : stage.ice(x, z));
 /** How hard the wind blows around the car, 0 to 1. A gust is heard a little before it is there. */
 function blowing() { const { wind } = stage, { car, s, tick } = run; return wind ? Math.max(...[0, 0.8].map((d) => windAt(wind, car.x + car.vx * d, car.z + car.vz * d, s + speedOf(car) * d, tick * DT + d))) / wind.gust : 0; }
 /** Behind the menu the car drives by itself. */
@@ -207,7 +209,7 @@ function frame(now: number) {
     if (film) { film.until ||= film.copy.ended || run.finish !== null ? time + 3 : 0; if (film.until && time > film.until) stop(); }
     if (phase === 'run') { show(); if (run.finish !== null && time > behind) { finished(); menu('done'); } }
   }
-  sound.update(run.car, film ? 0.7 : keys.gas, phase === 'run' || phase === 'film', tyres(run.car), world?.tunnel?.car.roofed, blowing()); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
+  sound.update(run.car, film ? 0.7 : keys.gas, phase === 'run' || phase === 'film', tyres(run.car), world?.tunnel?.car.roofed, blowing(), stones(run.car)); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
 }
 
 async function open() {
