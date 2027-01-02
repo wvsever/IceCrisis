@@ -52,11 +52,13 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   });
   const input = new Input(() => get('view'), {
     playing: () => session.playing, away: () => lobby.away, aside: (on) => lobby.aside(on), touched: () => sound.start(), ping: (what) => session.send({ t: 'ping', what }),
-    mute: () => { sound.mute(!sound.muted); hud.say(sound.muted ? 'Sound off' : 'Sound on'); }, watch: (step) => { if (!isOut()) return false; watch(step); return true; }, turn: (x, y) => { follow.turn(x, y); follow.free = 2.5; },
+    mute: () => { sound.mute(!sound.muted); hud.say(sound.muted ? 'Sound off' : 'Sound on'); }, watch: (step) => { if (!isOut()) return false; watch(step); return true; }, skip: () => { if (alone()) session.send({ t: 'skip' }); }, turn: (x, y) => { follow.turn(x, y); follow.free = 2.5; },
   });
   function quit() { session.leave(); lobby.closed(); }
   function enter(code: string | null) { if (failure) return; const name = lobby.name(); quit(); lobby.note('Connecting…'); session.join(code, name); }
   const actors = () => (session.pilot?.world ? game.actors(session.pilot.world) : []), watch = (step: number) => follow.next(step, actors(), session.room?.slots.length ?? 0);
+  /** No player is left in the game, and this one is the host. */
+  const alone = () => { const { room } = session, all = actors(); return !!room && session.playing && room.host === session.me && room.slots.every((id, n) => id < 0 || !!all[n]?.hidden); };
   const isOut = () => { const mine = session.pilot?.mine ?? -1; return mine < 0 || !!actors()[mine]?.hidden; };
 
   // Graphics that go away: a reload brings everything back, the bear as well, as the server keeps it.
@@ -75,7 +77,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   // The picture.
   /** Pictures that may be on their way to the screen at once, how many are, and the time since the last one was begun. */
   const AHEAD = 3; let waiting = 0, undrawn = 0;
-  let last = performance.now(), due = 0, wet: boolean[] = [], shownFor: object | null = null;
+  let last = performance.now(), due = 0, wet: boolean[] = [], flying: boolean[] = [], pulls: number[] = [], shownFor: object | null = null;
   const pace = new Pace(), ratio = () => Math.max(0.6, Math.min(devicePixelRatio, 1.5) * 0.8 ** pace.level), quality = () => 0.75 ** pace.level;
   function resize() { hud.resize(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (graphics) { graphics.renderer.setPixelRatio(ratio()); graphics.renderer.setSize(innerWidth, innerHeight, false); } }
   addEventListener('resize', resize); resize();
@@ -100,9 +102,13 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
       const id = `${n}:${a.size}:${n === mine}`; let v = views.get(id); if (!v) { for (const [k, o] of views) if (k.startsWith(`${n}:`)) { stage!.scene.remove(o.root); o.dispose(); views.delete(k); } v = new BearView((a.cub && models!.cub) || models!.bear, a.size, n === mine || (!live && n === 0)); views.set(id, v); stage!.scene.add(v.root); }
       v.root.visible = !a.hidden; if (a.hidden) return; const w = a.walker, p = poseOf(n), near = clamp(1.2 - Math.hypot(p.x - camera.position.x, p.z - camera.position.z) / 34, 0, 1);
       v.update(w, p, lift(w), a.climbs, seconds);
+      // The others are softer than your own bear, and on their side.
+      const heard = (name: 'step' | 'land' | 'stroke') => (n === mine ? sound.play(name, near) : sound.play(name, near ** 2 * 0.6, side(p.x, p.z)));
       stage!.tracks.follow(v, w, a.size, stage!.ice, field, tick, seconds);
-      if (v.stepped && w.mode === 'ground') { if (n === mine) sound.play('step', near); if (Math.hypot(w.vx, w.vz) > 4 && near > 0.3) stage!.bursts.add(p.x, TOP + 0.03, p.z, 0.22, true); }
+      if (v.stepped && w.mode === 'ground') { heard('step'); if (Math.hypot(w.vx, w.vz) > 4 && near > 0.3) stage!.bursts.add(p.x, TOP + 0.03, p.z, 0.22, true); }
       const inWater = w.mode === 'swim' || w.mode === 'out'; if (inWater && wet[n] === false) { stage!.splash(p.x, 0, p.z, 0.95 * a.size); sound.play('splash', near, side(p.x, p.z)); } wet[n] = inWater;
+      if (flying[n] && w.mode === 'ground') { heard('land'); stage!.bursts.add(p.x, TOP + 0.03, p.z, 0.3, true); } flying[n] = w.mode === 'air';
+      if (w.mode === 'swim' && now > (pulls[n] ?? 0)) { pulls[n] = now + 0.75; if (Math.hypot(w.vx, w.vz) > 0.5) heard('stroke'); }
     });
     for (const [k, v] of views) if (Number(k.split(':')[0]) >= all.length) { stage.scene.remove(v.root); v.dispose(); views.delete(k); }
 
@@ -114,7 +120,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     // Another match has other ice, though its floes may have the same numbers.
     const owner = live ? pilot : still; if (owner !== shownFor) { stage.ice.clear(); stage.tracks.clear(); shownFor = owner; }
     stage.ice.update(field, tick, now, seconds, calm); stage.tracks.update(field, stage.ice, tick, now, camera.position); stage.water.shore.update(field, tick, camera.position); stage.update(now, seconds, camera, follow.focus, game.storm(world), quality()); sound.storm(game.storm(world));
-    hud.begin(now); const player: Scene<W, R>['player'] = (n) => (room ? session.player(room.slots[n]) : undefined), scene: Scene<W, R> = { world, room, mine, watched, models, stage, sound, seconds, now, pose: poseOf, player, lift, side, tag: hud.tag, big: hud.big };
+    hud.begin(now); const player: Scene<W, R>['player'] = (n) => (room ? session.player(room.slots[n]) : undefined), scene: Scene<W, R> = { world, room, mine, watched, models, stage, sound, seconds, now, pose: poseOf, player, lift, side, alone: alone(), tag: hud.tag, big: hud.big };
     game.draw(scene);
     if (live && session.playing) { hud.match(world.tick, field, all, mine, poseOf, player); hud.show(seconds, () => game.hud(scene), isOut); }
     hud.end();

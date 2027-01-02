@@ -172,6 +172,17 @@ test('coastal foam DEV candidate renders and records independent profile selecti
   assert.deepEqual(record.problems, []);
 });
 
+test('reflection confidence candidate renders on software WebGPU', { timeout: 300000 }, async () => {
+  const out = join(work, 'webgpu-reflection-confidence');
+  const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases', 'fjord-waterline:clear-daylight', '--size', '320x180', '--reflection-profile', 'confidence', '--no-build']), dist });
+  assert.equal(summary.passed, true);
+  assert.equal(summary.reflectionProfile, 'confidence');
+  const record = JSON.parse(await readFile(join(out, 'fjord-waterline--clear-daylight.json')));
+  assert.equal(record.receipt.reflectionProfile, 'confidence');
+  assert.equal(record.receipt.backend.actual, 'webgpu');
+  assert.deepEqual(record.problems, []);
+});
+
 test('aurora curtains render in polar night with exact receipt on software WebGPU', { timeout: 600000 }, async () => {
   const out = join(work, 'webgpu-aurora');
   const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases',

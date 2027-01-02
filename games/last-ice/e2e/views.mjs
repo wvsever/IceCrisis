@@ -31,8 +31,10 @@ await page.addInitScript(() => {
 });
 await page.goto(`${server.url}/?debug${quick && !/far=/.test(extra) ? '&far=1024' : ''}${extra}`);
 await page.waitForFunction(() => window.lastIce, null, { timeout: 600000 });
-// On the way nobody sees the picture, so in software only the shadows are drawn: a frame with everything takes half a minute there. No pass uses the picture before it.
-if (quick) await page.evaluate(() => { const g = window.lastIce, r = g.renderer, render = r.render; window.blind = true; r.render = function (scene, camera) { if (!window.blind || camera !== g.follow.camera) return render.call(this, scene, camera); }; });
+// On the way nobody sees the picture, so in software neither it nor what water mirrors is drawn: a frame with everything takes half a minute there. No pass uses the picture before it.
+// The shadows take seconds as well; they start again shortly before a picture, which gives every part of them a turn.
+if (quick) await page.evaluate(() => { const g = window.lastIce, r = g.renderer, render = r.render; window.blind = window.shade = true; r.render = function (scene, camera) { if (!window.blind || (camera !== g.follow.camera && scene !== g.world.scene)) return render.call(this, scene, camera); };
+  const { shadows } = g.world, draw = shadows.draw; shadows.draw = function (...a) { if (!window.blind || window.shade) return draw.apply(this, a); }; });
 await page.addStyleTag({ content: 'body > :not(canvas):not(script) { visibility: hidden !important; } body > :not(canvas) * { visibility: hidden !important; } canvas { visibility: visible !important; }' });
 await page.evaluate((n) => n > 1 ? window.freely(() => window.lastIce.load(n)) : undefined, level);
 await page.evaluate(async (count) => { window.reseed(3); if (count < 240) window.pace = 100; await window.frames(count); window.pace = 1000 / 60; }, !quick ? 240 : !only.length || only.includes('title') ? 30 : 2); // The light of a new level settles.
@@ -47,11 +49,11 @@ let at = 0, n = 0;
 for (const [name, tick, yaw, pitch] of marks) {
   n++; if (only.length && !only.includes(name)) continue;
   speed[name] = await page.evaluate(async ({ from, to, yaw, pitch, n, measure, quick }) => {
-    const g = window.lastIce, next = () => window.frames(1);
+    const g = window.lastIce, next = () => window.frames(1); window.shade = !quick;
     g.script.push(...window.recording.slice(from, to)); g.run([], Math.max(1, to - from - 60)); while (g.script.length > 60) await next();
     window.reseed(n * 1000 + 1); g.run([], quick ? 5 : 1); window.pace = quick ? 5000 / 60 : 1000 / 60; while (g.script.length) await next();
     g.follow.behind(yaw ?? g.game.yaw); if (pitch !== undefined) g.follow.pitch = pitch;
-    window.pace = quick ? 100 : 1000 / 15; for (let k = 0; k < (quick ? 20 : 40); k++) await next(); window.pace = 1000 / 60; if (!quick) for (let k = 0; k < 6; k++) await next(); // Light, fog and lamps settle.
+    window.pace = quick ? 100 : 1000 / 15; for (let k = 0; k < (quick ? 20 : 40); k++) { window.shade ||= k >= 18; await next(); } window.pace = 1000 / 60; if (!quick) for (let k = 0; k < 6; k++) await next(); // Light, fog and lamps settle.
     if (!measure) return 0;
     const { device, gl } = g.renderer.backend, times = []; for (let k = 0; k < measure; k++) { const began = performance.now(); await next(); if (device) await device.queue.onSubmittedWorkDone(); else gl?.finish(); times.push(performance.now() - began); }
     times.sort((a, b) => a - b); const part = (p) => Math.round(times[Math.min(measure - 1, Math.floor(measure * p))] * 100) / 100; return { median: part(0.5), p95: part(0.95), frames: measure };

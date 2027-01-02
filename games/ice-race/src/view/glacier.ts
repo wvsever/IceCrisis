@@ -1,5 +1,5 @@
 /** The front of the glacier, with the parts of it that come down, the rubble at its foot, and the tunnel through a hill of ice. */
-import { BufferAttribute, BufferGeometry, Matrix4, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Matrix4, Mesh, Quaternion, Vector3, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COLLAPSES } from '../sim/calving.ts';
 import { bank, LENGTH, pointAt } from '../sim/pack-ice.ts';
@@ -9,8 +9,6 @@ import { creased, hash, smooth, value } from '../../../../arctic-engine/ice/ice-
 /** Parts of the lap: the glacier on the left, and the tunnel. */
 export const GLACIER = [0.262, 0.412] as const, TUNNEL = [0.694, 0.719] as const;
 
-/** `UP` rows from the foot to the edge and `BACK` rows over the top. `EDGE` is the last row of what comes down. */
-const STEP = 0.37, UP = 36, BACK = 10, EDGE = UP + 1, HIGH = 16.5, WIDE = UP + BACK;
 interface Point { x: number; y: number; z: number; deep: number }
 
 /** Where one serac ends and the next begins, metres along the glacier. Some stand alone, others are wide walls. */
@@ -25,36 +23,6 @@ function breaks(s: number, y: number) {
   return most;
 }
 
-/** The whole front as a sheet of points: up from the foot, over the edge and down again far behind. */
-function front() {
-  const s0 = GLACIER[0] * LENGTH, long = Math.round(((GLACIER[1] - GLACIER[0]) * LENGTH) / STEP), at: Point[] = [];
-  for (let i = 0; i <= long; i++) {
-    const end = Math.min(1, Math.min(i, long - i) / (long * 0.17)), rise = Math.sqrt(end * (2 - end)) * (0.8 + 0.3 * value(i * STEP * 0.045, 3));
-    for (let j = 0; j <= WIDE; j++) {
-      // The points lie a little out of line, so pieces that break off along them have uneven edges. In the crevasses they would cross each other.
-      const free = i > 0 && i < long && j > 0 && j < UP && GAPS.every((g) => Math.abs(g - i * STEP) > 2.6) ? 0.5 : 0, m = (i + (hash(i, j, 26) - 0.5) * free) * STEP, s = s0 + m, foot = bank(s, -1).edge + 3.7, u = Math.min(1, (j + (hash(i, j, 27) - 0.5) * free) / UP), over = Math.max(0, (j - UP) / BACK) ** 1.5, face = 1 - smooth(0, 0.5, over);
-      // Gaps wander and lean as they go up; the seracs lean with them.
-      const c = m + (value(u * 2.4, m * 0.03, 21) - 0.5) * 2.1 + (value(u * 7, m * 0.1, 22) - 0.5) * 0.5; let k = 0; while (GAPS[k + 1]! < c) k++;
-      const left = c - GAPS[k]!, right = GAPS[k + 1]! - c, near = Math.min(left, right), gap = left < right ? k : k + 1, wide = GAPS[k + 1]! - GAPS[k]!;
-      const own = (n: number, salt: number) => hash(n, salt, 30), join = 0.5 * (1 - smooth(0, 0.7, near)), next = left < right ? k - 1 : k + 1, of = (salt: number) => own(k, salt) * (1 - join) + own(next, salt) * join;
-      // One in four has lost its upper part. Narrow ones stand higher.
-      const lost = (n: number) => (own(n, 1) < 0.25 ? 0.3 + 0.25 * own(n, 2) : 0), low = lost(k) * (1 - join) + lost(next) * join, tall = 0.86 + 0.26 * of(3) - low;
-      // Crevasses: open above, closed below, and not all of them reach the foot.
-      const from = own(gap, 4) * 0.55, open = 0.3 + (0.35 + 1.1 * own(gap, 5)) * smooth(from, 1, u), depth = (0.8 + 3.9 * own(gap, 6)) * smooth(from - 0.15, from + 0.3, u) * face, rift = Math.max(0, 1 - near / (open + 0.45)) ** 0.8;
-      const round = 1 - smooth(0, Math.min(2.2, wide * 0.45), near), top = Math.max(2.5, HIGH * rise * tall) - round * round * 1.9 * rise + (value(m * 0.5, 7, 23) - 0.5) * 1.1 - Math.abs(left / wide - own(k, 7)) * 2.6 * own(k, 8);
-      const crown = smooth(0.8, 1, u), cornice = own(k, 9) > 0.55 ? 1 : 0, y0 = -1 + (top + 1) * u;
-      // Metres back from the foot of the wall.
-      let out = of(10) * 3 + of(11) * 1.8 * u + rift * depth + ((breaks(m + k * 5, y0) - 0.6) * (1 + 0.6 * of(12)) + breaks((m + 50) * 1.9, y0 * 1.7) * 0.32) * face + (value(m * 0.9, y0 * 0.55, 24) - 0.5) * 0.45 * face;
-      // The sea has eaten into the foot, the edge has melted round, and on some the wind has built a lip of snow.
-      out += 1.7 * (1 - smooth(0.02, 0.2, u)) + crown * crown * (cornice ? -0.55 : 1.05) * face; out = Math.max(0, out);
-      const plateau = HIGH * rise * 0.98 + (value(m * 0.12, over * 6, 25) - 0.5) * 2.2, y = over > 0 ? top + (plateau - top) * smooth(0.02, 0.42, over) * 0.9 + 2.4 * rise * Math.sin(Math.min(1, over * 1.6) * Math.PI) - (plateau + 5) * smooth(0.55, 1, over) : y0;
-      const p = pointAt(s, -(foot + out + (1 - rise) * 3 + over * 46));
-      at.push({ x: p.x, y, z: p.z, deep: Math.min(1, rift * Math.min(1, depth / 2.2) * 1.15) * face - (1 - rift) * crown * round * 0.8 * face - (over === 0 ? 0.35 * smooth(0.7, 1, u) * (1 - rift) : 0) });
-    }
-  }
-  return { at, long, s0 };
-}
-
 /** Joins rows of points, with smooth normals where the ice melted and sharp ones where it broke. */
 function sheet(at: readonly Point[], wide: number, long: number, turned = false, angle = 0.8) {
   const place = new Float32Array(at.length * 3), deep = new Float32Array(at.length), index: number[] = [];
@@ -63,35 +31,35 @@ function sheet(at: readonly Point[], wide: number, long: number, turned = false,
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(place, 3)); g.setAttribute('deep', new BufferAttribute(deep, 1)); g.setIndex(index);
   return creased(g, angle);
 }
-/** Some of the squares of a sheet. They keep the normals of the whole, so no seam shows between the pieces. */
-function piece(g: BufferGeometry, wide: number, i0: number, i1: number, j0: number, j1: number) {
-  const part = new BufferGeometry();
-  for (const [name, a] of Object.entries(g.attributes)) {
-    const size = a.itemSize, from = a.array as Float32Array, to = new Float32Array((i1 - i0) * (j1 - j0) * 6 * size);
-    for (let i = i0, n = 0; i < i1; i++, n += (j1 - j0) * 6 * size) to.set(from.subarray((i * wide + j0) * 6 * size, (i * wide + j1) * 6 * size), n);
-    part.setAttribute(name, new BufferAttribute(to, size));
-  }
-  return part;
-}
+/** How far behind the edge of the channel the foot of the glacier stands, metres. */
+const BEHIND = 3.7;
+/** The foot of the glacier: how far along it each place on the lap lies, in metres. In a bend that is more than along the lap. */
+const FOOT = (() => {
+  const s0 = GLACIER[0] * LENGTH, n = 1000, step = ((GLACIER[1] - GLACIER[0]) * LENGTH) / n, run = new Float64Array(n + 1), at = (i: number) => { const s = s0 + i * step; return pointAt(s, -(bank(s, -1).edge + BEHIND)); };
+  for (let i = 1, p = at(0); i <= n; i++) { const q = at(i); run[i] = run[i - 1]! + Math.hypot(q.x - p.x, q.z - p.z); p = q; }
+  return { s0, step, run };
+})();
+export const FOOT_LONG = FOOT.run.at(-1)!;
+/** The place on the lap that lies so far along the foot, and back. */
+function lapAt(far: number) { const { run, s0, step } = FOOT; let a = 0, b = run.length - 1; while (b - a > 1) { const c = (a + b) >> 1; if (run[c]! <= far) a = c; else b = c; } return s0 + (a + (far - run[a]!) / (run[b]! - run[a]!)) * step; }
+export function footAt(s: number) { const k = Math.max(0, Math.min(FOOT.run.length - 1.001, (s - FOOT.s0) / FOOT.step)), i = Math.floor(k); return FOOT.run[i]! + (FOOT.run[i + 1]! - FOOT.run[i]!) * (k - i); }
 
-/** The glacier in parts: what stays, and for each great collapse the front that comes down and the fresh ice behind it. */
-export function brokenGlacier() {
-  const { at, long, s0 } = front(), whole = sheet(at, WIDE, long), stay: BufferGeometry[] = [], slabs: Slab[] = []; let from = 0;
-  for (const { part: [a, b] } of COLLAPSES) {
-    const i0 = Math.round((a * LENGTH - s0) / STEP), i1 = Math.round((b * LENGTH - s0) / STEP), scar: Point[] = [];
-    stay.push(piece(whole, WIDE, from, i0, 0, WIDE), piece(whole, WIDE, i0, i1, EDGE, WIDE)); from = i1;
-    for (let i = i0; i <= i1; i++) for (let j = 0; j <= EDGE; j++) {
-      // A hollow, freshly broken face, deepest in the middle. It meets the old front at both ends, and the top behind the edge, point for point.
-      const p = at[i * (WIDE + 1) + j]!, top = at[i * (WIDE + 1) + EDGE]!, u = (i - i0) / (i1 - i0), v = j / EDGE, s = s0 + i * STEP, q = pointAt(s, 0), ends = Math.min(i - i0, i1 - i);
-      const back = (1 - v) * (-2.4 + value(s * 0.3, v * 3, 8) * 1.8) + smooth(0, 0.12, v) * (1 - smooth(0.88, 1, v)) * ((breaks(s * 0.8 + 40, v * 13) - 0.5) * 1.5 - Math.sin(v * 3.14) * 1.2), y = -1 + (top.y + 1) * v;
-      // Left of the course is along (tz, -tx).
-      const k = ends === 0 || j === EDGE ? 0 : Math.max(0.03, smooth(0, 0.2, Math.min(u, 1 - u))), to = [top.x - q.tz * back, y, top.z + q.tx * back] as const;
-      scar.push({ x: p.x + (to[0] - p.x) * k, y: p.y + (to[1] - p.y) * k, z: p.z + (to[2] - p.z) * k, deep: 0.25 * k + p.deep * (1 - k) });
-    }
-    slabs.push({ front: piece(whole, WIDE, i0, i1, 0, EDGE), scar: sheet(scar, EDGE, i1 - i0) });
+/** A part of the glacier that the Arctic Factory calculated along a straight foot, bent along the shore, as separate triangles. */
+function bent(from: Mesh) {
+  from.updateMatrixWorld(true); const g = from.geometry.index ? from.geometry.toNonIndexed() : from.geometry, at = g.attributes.position!, way = g.attributes.normal!, air = g.attributes._air!, v = new Vector3();
+  const place = new Float32Array(at.count * 3), normal = new Float32Array(at.count * 3), deep = new Float32Array(at.count);
+  for (let n = 0; n < at.count; n++) {
+    v.fromBufferAttribute(at, n).applyMatrix4(from.matrixWorld); const s = lapAt(FOOT_LONG - v.x), p = pointAt(s, -(bank(s, -1).edge + BEHIND));
+    // Into the ice is along (tz, -tx), and x runs against the lap.
+    place.set([p.x + p.tz * v.z, v.y, p.z - p.tx * v.z], n * 3); v.fromBufferAttribute(way, n).normalize(); normal.set([p.tz * v.z - p.tx * v.x, v.y, -p.tx * v.z - p.tz * v.x], n * 3);
+    deep[n] = air.getX(n) * 2.1 - 0.8;
   }
-  stay.push(piece(whole, WIDE, from, long, 0, WIDE));
-  return { stay: mergeGeometries(stay)!, slabs };
+  const o = new BufferGeometry(); o.setAttribute('position', new BufferAttribute(place, 3)); o.setAttribute('normal', new BufferAttribute(normal, 3)); o.setAttribute('deep', new BufferAttribute(deep, 1)); return o;
+}
+/** The glacier in parts: what stays, and for each great collapse the front that comes down and the fresh ice behind it. `wall` is ice/glacier-wall.glb. */
+export function brokenGlacier(wall: Object3D) {
+  const part = (name: string) => { const o = wall.getObjectByName(name); if (!(o instanceof Mesh)) throw new Error(`glacier-wall.glb: no ${name}`); return bent(o); };
+  return { stay: part('stay'), slabs: COLLAPSES.map((_, n): Slab => ({ front: part(`front-${n}`), scar: part(`scar-${n}`) })) };
 }
 
 /** Blocks that lie at the foot, in fans below the seracs that lost their top. `ground` is the height of the snow. */

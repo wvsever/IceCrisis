@@ -58,6 +58,16 @@ class Store(Scratch):
         self.assertEqual([self.cache.get(key, self.root / "out") is not None for key in "abc"], [True, False, True])
         self.assertEqual(len(list((self.cache.root / "objects").glob("*/*"))), 3)
 
+    def test_trim_since_keeps_what_one_build_made_or_used(self):
+        for i, key in enumerate("abc"):
+            (self.given / "y.bin").write_bytes(key.encode() * 1000)
+            self.put(key)
+            os.utime(self.cache._entry(key), (i, i))
+        self.cache.get("a", self.root / "out")                  # used again
+        self.cache.trim(since=100)
+        self.assertEqual([self.cache.get(key, self.root / "out") is not None for key in "abc"], [True, False, False])
+        self.assertEqual(len(list((self.cache.root / "objects").glob("*/*"))), 2)
+
     def test_no_directory_means_no_cache(self):
         none = c.Cache(None)
         none.put("k", self.given, ["y.bin"])

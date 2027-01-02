@@ -14,12 +14,13 @@ import { serve } from './tools/serve.mjs';
 import { loadScenePackage } from './src/loader.js';
 import { validateWaterOpticalProfile } from './src/water-optics.js';
 import { validateShoreFoamProfile } from './src/shore-foam.js';
+import { validateReflectionProfile } from './src/water-reflection.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 export function parseArguments(argv) {
-  const known = new Set(['package', 'out', 'cameras', 'profiles', 'cases', 'size', 'backend', 'threshold', 'timeout', 'hardware', 'no-build', 'scene-revision', 'reuse-scene', 'water-optical-profile', 'shore-foam-profile', 'cloud-model', 'aurora-model', 'review-lod']), options = {};
+  const known = new Set(['package', 'out', 'cameras', 'profiles', 'cases', 'size', 'backend', 'threshold', 'timeout', 'hardware', 'no-build', 'scene-revision', 'reuse-scene', 'water-optical-profile', 'shore-foam-profile', 'cloud-model', 'aurora-model', 'review-lod', 'reflection-profile']), options = {};
   for (let i = 0; i < argv.length; i++) {
     const name = argv[i].replace(/^--/, '');
     if (!argv[i].startsWith('--') || !known.has(name)) throw new Error(`Unknown argument ${argv[i]}`);
@@ -36,6 +37,7 @@ export function parseArguments(argv) {
   if (!['webgpu', 'webgl2'].includes(backend)) throw new Error(`Unknown backend ${backend}`);
   validateWaterOpticalProfile(options['water-optical-profile'] ?? 'legacy');
   validateShoreFoamProfile(options['shore-foam-profile'] ?? 'legacy');
+  validateReflectionProfile(options['reflection-profile'] ?? 'legacy');
   const cloudModel = options['cloud-model'] ?? 'projected';
   if (!['projected', 'volume'].includes(cloudModel)) throw new Error(`Unknown cloud model ${cloudModel}`);
   if (cloudModel === 'volume' && backend !== 'webgpu') throw new Error('Volume clouds require WebGPU');
@@ -70,6 +72,7 @@ export function verifyCase(plan, { page, png, receipt, commit }) {
   if (receipt?.backend?.actual !== plan.backend) problems.push(`backend is ${receipt?.backend?.actual}, required ${plan.backend}`);
   if (receipt?.errors?.length) problems.push(...receipt.errors);
   if (receipt?.camera?.id !== plan.camera || receipt?.lighting?.id !== plan.profile) problems.push('wrong camera or lighting profile');
+  if (plan['reflection-profile'] !== undefined && receipt?.reflectionProfile !== plan['reflection-profile']) problems.push('wrong reflection profile');
   if (plan['shore-foam-profile'] !== undefined && receipt?.shoreFoamProfile !== plan['shore-foam-profile']) problems.push('wrong shore foam profile');
   if (plan['water-optical-profile'] !== undefined && receipt?.waterOpticalProfile !== plan['water-optical-profile']) problems.push('wrong water optical profile');
   if (plan['aurora-model'] !== undefined && receipt?.auroraModel !== plan['aurora-model']) problems.push('wrong aurora model');
@@ -169,7 +172,7 @@ export async function capture(options) {
       }
       const { context, page, problems, external } = shared;
       const captureSequence = reuseScene ? results.length + 1 : 1;
-      const query = new URLSearchParams({ camera: item.camera, profile: item.profile, mode: options.backend === 'webgpu' ? 'forceWebGPU' : 'webgl2', threshold: options.threshold ?? '1', 'water-optical-profile': options['water-optical-profile'] ?? 'legacy', 'shore-foam-profile': options['shore-foam-profile'] ?? 'legacy', 'cloud-model': options['cloud-model'] ?? 'projected', 'aurora-model': options['aurora-model'] ?? 'off' });
+      const query = new URLSearchParams({ camera: item.camera, profile: item.profile, mode: options.backend === 'webgpu' ? 'forceWebGPU' : 'webgl2', threshold: options.threshold ?? '1', 'water-optical-profile': options['water-optical-profile'] ?? 'legacy', 'shore-foam-profile': options['shore-foam-profile'] ?? 'legacy', 'cloud-model': options['cloud-model'] ?? 'projected', 'aurora-model': options['aurora-model'] ?? 'off', 'reflection-profile': options['reflection-profile'] ?? 'legacy' });
       if (options['review-lod'] != null) query.set('review-lod', options['review-lod']);
       let receipt = null, png = Buffer.alloc(0);
       try {
@@ -184,7 +187,7 @@ export async function capture(options) {
         receipt = await page.evaluate(() => window.__afReceipt);
       } catch (e) { problems.push(e.message); }
       if (external.length) problems.push(`external requests: ${external.join(', ')}`);
-      const verdict = verifyCase({ ...item, ...options, 'water-optical-profile': options['water-optical-profile'] ?? 'legacy', 'shore-foam-profile': options['shore-foam-profile'] ?? 'legacy', 'cloud-model': options['cloud-model'] ?? 'projected', 'aurora-model': options['aurora-model'] ?? 'off', expectedPackage, captureSequence }, { page: problems, png, receipt, commit });
+      const verdict = verifyCase({ ...item, ...options, 'water-optical-profile': options['water-optical-profile'] ?? 'legacy', 'shore-foam-profile': options['shore-foam-profile'] ?? 'legacy', 'cloud-model': options['cloud-model'] ?? 'projected', 'aurora-model': options['aurora-model'] ?? 'off', 'reflection-profile': options['reflection-profile'] ?? 'legacy', expectedPackage, captureSequence }, { page: problems, png, receipt, commit });
       const record = { caseId: item.id, passed: verdict.problems.length === 0, problems: verdict.problems, image: { path: `${item.id}.png`, bytes: png.length, sha256: sha256(png), width: options.width, height: options.height, ...verdict.statistics },
         captureMode: reuseScene ? 'shared-scene' : 'isolated', wallMs: Math.round(performance.now() - caseStarted), commit, workingTreeDirty: dirty, packageProducer: producer, browser: browser.version(), environment: options.hardware ? 'hardware as reported by adapter' : 'CPU software rendering; no hardware performance claim', host: { cpus: cpus().length }, receipt };
       if (png.length) await writeFile(join(out, `${item.id}.png`), png);
@@ -201,7 +204,7 @@ export async function capture(options) {
   } finally { await browser?.close(); await server.close(); }
   const missing = plan.filter(p => !results.some(r => r.caseId === p.id)).map(p => p.id);
   timingsMs.total = Math.round(performance.now() - started);
-  const summary = { schemaVersion: 1, captureMode: reuseScene ? 'shared-scene' : 'isolated', timingsMs, packageIdentity: expectedPackage, commit, workingTreeDirty: dirty, packageProducer: producer, sceneRevision: scene.revision, backend: options.backend, waterOpticalProfile: options['water-optical-profile'] ?? 'legacy', shoreFoamProfile: options['shore-foam-profile'] ?? 'legacy', cloudModel: options['cloud-model'] ?? 'projected', auroraModel: options['aurora-model'] ?? 'off', expected: plan.map(p => p.id), missing, passed: missing.length === 0 && results.every(r => r.passed), cases: results };
+  const summary = { schemaVersion: 1, captureMode: reuseScene ? 'shared-scene' : 'isolated', timingsMs, packageIdentity: expectedPackage, commit, workingTreeDirty: dirty, packageProducer: producer, sceneRevision: scene.revision, backend: options.backend, waterOpticalProfile: options['water-optical-profile'] ?? 'legacy', shoreFoamProfile: options['shore-foam-profile'] ?? 'legacy', cloudModel: options['cloud-model'] ?? 'projected', auroraModel: options['aurora-model'] ?? 'off', reflectionProfile: options['reflection-profile'] ?? 'legacy', expected: plan.map(p => p.id), missing, passed: missing.length === 0 && results.every(r => r.passed), cases: results };
   await writeFile(join(out, 'captures.json'), JSON.stringify(summary, null, 2) + '\n');
   return summary;
 }

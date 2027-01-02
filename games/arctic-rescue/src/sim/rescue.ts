@@ -21,7 +21,7 @@ const CUB_MODES: readonly CubMode[] = ['lost', 'follow', 'wait', 'blocked', 'saf
 /** How a cub is meant where a bear has its number. */
 export const cubAt = (k: number) => -1 - k;
 export type Outcome = 'rescued' | 'cub-lost' | 'bear-lost' | 'too-late' | 'nobody-left';
-export interface Cub { body: Walker; mode: CubMode; warmth: number; /** Number of the bear it follows, or -1. */ guide: number; /** Ice it wants to go to next, or 0. */ next: number; key: number; /** Tick at which it got its guide. */ since: number; /** Someone has come near enough to see it. */ seen: boolean; /** The ice from which it was helped over last: it does not go back there after a guide who still has to follow. */ behind: number }
+export interface Cub { body: Walker; mode: CubMode; warmth: number; /** Number of the bear it follows, or -1. */ guide: number; /** Ice it wants to go to next, or 0. */ next: number; key: number; /** Tick at which it got its guide. */ since: number; /** Someone has come near enough to see it. */ seen: boolean; /** The ice from which it was helped over last: it does not go back there after a guide who still has to follow. */ behind: number; /** Tick since which its guide has been standing on that ice, or 0. */ called: number }
 /** Where a call came from, roughly. */
 export interface Call { x: number; z: number; r: number; tick: number }
 /** Someone who holds the button at something: the number of a bear, or `cubAt` of a cub. At its own number a bear listens. */
@@ -39,6 +39,8 @@ export function stormAt(m: Mission, seconds: number): number {
   for (let n = 1; n < t.length; n++) { const [a, u] = t[n - 1]!, [b, v] = t[n]!; if (seconds < b) return u + ((v - u) * (seconds - a)) / (b - a); }
   return t[t.length - 1]![1];
 }
+/** Seconds that a guide stands on the ice behind a cub before it comes back. */
+export const RETURN = 5;
 /** A cold bear has less in it. */
 export const most = (warmth: number) => 45 + warmth * 0.55;
 
@@ -47,7 +49,7 @@ export function newRescue(mission: Mission, seed: number, count: number, secret 
   const bears = Array.from({ length: count }, (_, n) => newWalker((n - (count - 1) / 2) * 3, -7, 0, map.shore));
   return {
     tick, field: map.field, shore: map.shore, shelters: map.shelters, bears, warmth: bears.map(() => 100), window: bears.map(() => 0), away: bears.map(() => false), spent: bears.map(() => false), minded: bears.map(() => false),
-    cubs: map.sites.map((site) => ({ body: newWalker(site.x, site.z + 0.8, Math.PI, site.id), mode: 'lost', warmth: 90, guide: -1, next: 0, key: 0, since: 0, seen: false, behind: 0 })),
+    cubs: map.sites.map((site) => ({ body: newWalker(site.x, site.z + 0.8, Math.PI, site.id), mode: 'lost', warmth: 90, guide: -1, next: 0, key: 0, since: 0, seen: false, behind: 0, called: 0 })),
     calls: map.sites.map(() => null), work: [], storm: stormAt(mission, 0), mission, seed, breaks: map.breaks, near: map.near, random: randomOf(secret), quiet: bears.map(() => 0), stats: { found: 0, helps: 0, saves: 0, broken: 0 }, over: false, outcome: null,
   };
 }
@@ -199,6 +201,8 @@ function mind(s: Rescue, cub: Cub): number {
   if (tick % 15 === 0 || !floeOf(field, cub.next)) {
     let goal = guide ? guide.on || shoreOf(field, guide.x, guide.z, tick)?.id || 0 : 0;
     if (here.id === cub.behind) cub.behind = 0;
+    // A guide who stays on the ice that it came from wants it back.
+    cub.called = goal && goal === cub.behind ? cub.called || tick : 0; if (cub.called && tick - cub.called > RETURN * RATE) cub.behind = cub.called = 0;
     if (goal !== cub.behind) cub.behind = goal && goal !== here.id ? 0 : cub.behind; else goal = 0;
     // A guide who comes back to push it over does not change where it wants to go.
     const over = goal === here.id && flat(me, guide!) < 9 ? floeOf(field, cub.next) : null, push = !!over && !over.crack && gap(field, here, over, tick).width > HOP + 0.2;
@@ -247,7 +251,7 @@ export const packState = (s: Rescue): State => ({
 });
 export const unpack = (tick: number, rev: number, t: Shapes, s: State): World => ({
   mission: missionOf(t.mission), tick, field: { floes: unpackFloes(t.floes, s.floes), rev, nextId: 0, sway: t.sway, spread: 0, rocks: t.rocks }, shore: t.shore, shelters: t.shelters, bears: s.bears.map(unpackWalker), warmth: [...s.warmth], window: [...s.window], away: s.away.map(Boolean),
-  cubs: s.cubs.map((c) => c && { body: unpackWalker(c[0]), mode: CUB_MODES[c[1]]!, warmth: c[2], guide: c[3], next: c[4], key: c[5], since: c[6], seen: true, behind: 0 }), spent: s.spent.map(Boolean), minded: s.minded.map(Boolean),
+  cubs: s.cubs.map((c) => c && { body: unpackWalker(c[0]), mode: CUB_MODES[c[1]]!, warmth: c[2], guide: c[3], next: c[4], key: c[5], since: c[6], seen: true, behind: 0, called: 0 }), spent: s.spent.map(Boolean), minded: s.minded.map(Boolean),
   calls: s.calls.map((c) => c && { x: c[0], z: c[1], r: c[2], tick: c[3] }), work: s.work.map(([by, at, ticks, need]) => ({ by, at, ticks, need })), storm: s.storm,
 });
 export const isAfloat = (w: Walker) => w.y <= AFLOAT + 0.01;

@@ -13,6 +13,11 @@ const LONGEST = 8 * 60 * RATE;
 /** The computer bears, best first: name, line through the channel in metres to the right, whether it drifts, and for how many ticks of every 60 it lets go of the gas. */
 const COMPUTERS = [['Siku', 2, true, 3], ['Aput', -4, true, 11], ['Miki', 5, false, 0], ['Ulva', -1, true, 18], ['Kallik', -6, false, 5], ['Tulok', 3.5, true, 24], ['Pim', 0, false, 14]] as const;
 
+/** Metres that a computer bear may be ahead of the nearest player before it takes it easier, and after how many more it only uses the gas for a quarter of the time. */
+const WAITS = { from: 15, over: 40, most: 45 };
+/** For how many ticks of every 60 a computer bear lets go of the gas, when it is this far ahead of the nearest player. Nobody gets extra speed: it only waits. */
+export const easing = (rest: number, ahead: number) => rest + (WAITS.most - rest) * Math.min(1, Math.max(0, (ahead - WAITS.from) / WAITS.over));
+
 /** Addresses of this computer on its networks. */
 export const addresses = () => Object.values(networkInterfaces()).flatMap((list) => list ?? []).filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')).map((a) => a.address);
 
@@ -22,10 +27,16 @@ export class RaceMatch implements Match {
   private readonly slots: readonly number[]; private readonly gone = new Set<number>(); private readonly crewKeys = new Map<number, number>(); private firstFinish = 0;
   constructor(course: string, slots: readonly number[], seed: number) { this.slots = slots; this.race = newRace(courseOf(course)!, slots.length, seed); this.used = slots.map(() => IDLE); }
   get tick() { return this.race.tick; }
+  /** How many metres a boat is ahead of the player nearest to it. Zero when none is racing. */
+  private ahead(boat: number) {
+    const { boats } = this.race, at = boats[boat]!.progress; let nearest = Infinity, ahead = 0;
+    this.slots.forEach((id, n) => { const d = at - boats[n]!.progress; if (id > 0 && !this.gone.has(n) && !boats[n]!.finish && Math.abs(d) < nearest) { nearest = Math.abs(d); ahead = d; } });
+    return ahead;
+  }
   private steer(boat: number, id: number) {
     const { race } = this, [, line, drift, rest] = COMPUTERS[-1 - id]!, now = race.tick + id * 23;
     // It looks up a few times a second, like people do.
-    if (now % 5 === 0 || !this.crewKeys.has(id)) { const { gas, wheel, space, boost } = decode(autopilot(race.course, race.boats[boat]!, line, drift, race.tick)); this.crewKeys.set(id, encode(((now % 60) + 60) % 60 < rest ? Math.min(0, gas) : gas, wheel, space, boost)); }
+    if (now % 5 === 0 || !this.crewKeys.has(id)) { const pause = easing(rest, this.ahead(boat)), { gas, wheel, space, boost } = decode(autopilot(race.course, race.boats[boat]!, line, drift, race.tick)); this.crewKeys.set(id, encode(((now % 60) + 60) % 60 < pause ? Math.min(0, gas) : gas, wheel, space, boost && pause < WAITS.most)); }
     return this.crewKeys.get(id)!;
   }
   step(keys: readonly number[]) {
@@ -41,6 +52,7 @@ export class RaceMatch implements Match {
   state() { const { boats, fish, seed, great } = this.race; return { boats: boats.map(pack), fish, seed, great }; }
   result(players: readonly (Someone | null)[]): Result[] { return ranking(this.race.boats).map((n) => { const p = players[n], b = this.race.boats[n]!; return { id: this.slots[n]!, name: p?.name ?? 'Left the race', color: p?.mark ?? 5, time: b.finish ? b.finish / RATE : null }; }); }
   leave(slot: number) { this.gone.add(slot); }
+  isOut(slot: number) { return !!this.race.boats[slot]!.finish; }
   where(slot: number) { return this.race.boats[slot]!; }
 }
 
@@ -55,7 +67,7 @@ export const WIRE: Wire = {
       case 'ready': return { t: 'loaded', course: m.course };
       case 'course': return { t: 'course', course: m.course };
       case 'computers': return { t: 'bots', count: m.count };
-      case 'start': case 'keys': return m;
+      case 'start': case 'skip': case 'keys': return m;
       default: return null;
     }
   },

@@ -11,6 +11,8 @@ Shadows of the sun. Used by Arctic Leap, Ice Race and the games on foot. Choose 
 
 **Every other shadow** of a game that opens with [`gpu/renderer.ts`](../gpu/renderer.ts) gets the soft edge of [`gpu/shadow-filter.ts`](../gpu/shadow-filter.ts): the picture of three.js's own filter for less work.
 
+**What throws the shadow** need not be what is seen. [`shadow-shape.ts`](shadow-shape.ts) joins the parts of a thing into one shape of corners only, with no more triangles than a shadow map can tell apart. Put it on the layer `SHADE`, turn that layer on for the camera of the lamp, and let the parts themselves throw none. Ice Race does so with its boats: 5 draws in place of 21.
+
 **On WebGL 2** the filter compares at five fixed places everywhere, and the fine map of the long landscape is drawn anew in each picture.
 
 **Lamps** of Ice Race stay in Ice Race: no other game uses them.

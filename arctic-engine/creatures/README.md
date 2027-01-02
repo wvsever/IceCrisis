@@ -30,7 +30,7 @@ What makes an animal look alive on top of the clips of its model, and the shape 
 
 `Fur` gets its hair from the game: `nodeHair` for `WebGPURenderer`, on both of its backends. Only the review views of the bear in Arctic Leap still draw it; the game itself wears `Coat`. The strands on the graphics card (`strand-*.ts`, `fur-motion-compute.ts`) stay there too until a game shows them to players.
 
-`simulated-fur.ts` keeps its buffers and places for eight bears for the whole page, so for one renderer. `coat.ts` keeps one thing for the whole page: `weather`: the storm, and the light that the snow sends up, both set by the game. It waits for the simplifier of three.js when it is loaded.
+`simulated-fur.ts` keeps its buffers and places for eight bears for the whole page, so for one renderer. `coat.ts` keeps one thing for the whole page: `weather`: the storm, set by the game, and the light that the snow sends up. That light follows the hour (`NOW.cover`), unless a game with a light of its own sets it, as Arctic Leap does. It waits for the simplifier of three.js when it is loaded.
 
 Known limits: `fur-weather.ts` takes 1.85 m/s as a full run and steps of 1/60 s. `Fur` finds loose locks and eyes by the material names `bear-fur` and `bear-eye`.
 

@@ -4,7 +4,8 @@ import { Color } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { Capture } from '../../../arctic-engine/input/capture.ts';
 import { Held } from '../../../arctic-engine/input/held.ts';
-import { A, B, DOWN, LEFT, Pad, RIGHT, START, UP, X } from '../../../arctic-engine/input/pad.ts';
+import { A, B, DOWN, LEFT, Pad, RIGHT, START, UP, X, Y } from '../../../arctic-engine/input/pad.ts';
+import { Guide } from './guide';
 import { clock as minutesOf, told, withResult, type Records, type Result } from './records';
 import { Sound } from './audio';
 import { DT, Game, LEVELS, REST, type Event, type Input, type Save } from './sim/game';
@@ -120,7 +121,7 @@ function begin(level: number) {
 function welcome(word: string) { mouse.release(); menu.hidden = false; start.textContent = word; labels(); $('pitch').textContent = game.level.pitch; start.focus(); }
 
 // ---- Buttons ----
-const down = new Held(), pad = new Pad();
+const down = new Held(), pad = new Pad(), guide = new Guide();
 /** The gamepad was used last, so hints name its buttons. */
 let padded = false;
 let roarClick = false, playing = false, ending = -1;
@@ -130,6 +131,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') { pause(); return; }
   if (/^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault();
   if (e.code === 'KeyM' && !e.repeat) mute();
+  if (e.code === 'KeyH' && playing) guide.ask(game.time);
   down.press(e.code); padded = false;
 });
 addEventListener('blur', pause);
@@ -147,6 +149,7 @@ function poll(seconds: number) {
   pad.read(); if (pad.busy) padded = true;
   if (!playing) { if ((pad.pressed(START) || pad.pressed(A)) && !menu.hidden && !start.disabled && document.hasFocus()) start.click(); return; }
   if (pad.pressed(START)) { pause(); return; }
+  if (pad.pressed(Y)) guide.ask(game.time);
   const [x, y] = pad.right; if (x || y) follow.look(x * Math.abs(x) * 3.2 * seconds, y * Math.abs(y) * 2 * seconds);
 }
 function read(seconds: number): Input {
@@ -355,6 +358,7 @@ const PAD: Record<string, string> = { roar: 'B', drone: 'B', climb: '↑', jump:
 const KEYS: Record<string, string> = { roar: 'Q', drone: 'Q', climb: 'W', jump: 'Space', up: 'Space', ledge: 'Space' };
 function show() {
   $('place').textContent = game.zone; $('objective').textContent = game.objective();
+  const way = playing ? guide.show(game, follow.yaw) : null, sign = $('way'); sign.classList.toggle('on', !!way); if (way) { (sign.firstElementChild as HTMLElement).style.transform = `rotate(${way.turn}rad)`; sign.lastElementChild!.textContent = way.text; }
   // Hearts in one level, breakers in the other.
   const { hearts, power } = game.level, prizes: readonly string[] = hearts.length ? hearts.map((h) => h.id) : power.levers;
   [...$('hearts').children].forEach((c, n) => { const id = prizes[n]!; c.className = game.placed.includes(id) || game.levers.has(id) ? 'has placed' : game.carried.includes(id) ? 'has' : ''; (c as HTMLElement).style.setProperty('--c', `#${HEART_COLORS[id]!.toString(16).padStart(6, '0')}`); });

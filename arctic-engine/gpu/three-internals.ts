@@ -57,6 +57,35 @@ export function skipEmpty(renderer: WebGPURenderer) {
   };
 }
 
+interface Bound { groupNode?: { updateType: string; version: number }; isUniformBuffer?: boolean; isSampler?: boolean; texture?: { version: number; isStorageTexture?: boolean }; textureNode?: { value: unknown }; version?: number }
+interface BoundGroup { bindings: Bound[] }
+/**
+ * Before each thing is drawn, three.js looks up everything it knows about each picture that the thing reads: thousands of times for one picture of the game, and
+ * hardly ever has anything changed. Here the pictures are only compared with what was there the last time. When one is another or newer, three.js does its whole
+ * round as always. What is the same for a whole pass is looked at once for that pass.
+ */
+export function skipSettled(renderer: WebGPURenderer) {
+  const b = (renderer as unknown as { _bindings: { _update?(group: BoundGroup, all: BoundGroup[]): void } | null })._bindings, usual = b?._update; if (!b || !usual) return gone('Bindings._update');
+  /** `pictures` is null where three.js has to do its whole round each time; `numbers` holds the rest of the group, which goes to the card as always. */
+  interface Plan { many: number; shared: Bound['groupNode'] | null; seen: number; pictures: Bound[] | null; numbers: BoundGroup }
+  const plans = new WeakMap<BoundGroup, Plan>();
+  const plan = ({ bindings }: BoundGroup): Plan => {
+    const node = bindings[0]?.groupNode, pictures = bindings.filter((o) => o.isSampler), numbers = bindings.filter((o) => o.isUniformBuffer);
+    // Lists that compute steps write can be swapped, and their pictures need their smaller sizes made.
+    const plain = pictures.length + numbers.length === bindings.length && pictures.every((o) => o.textureNode);
+    return { many: bindings.length, shared: node && node.updateType !== 'object' && bindings.every((o) => o.groupNode === node) ? node : null, seen: NaN, pictures: plain ? pictures : null, numbers: { bindings: numbers } };
+  };
+  b._update = function (group, all) {
+    let p = plans.get(group);
+    // The first time always goes the whole way.
+    if (!p || p.many !== group.bindings.length) { plans.set(group, p = plan(group)); if (p.shared) p.seen = p.shared.version; return usual.call(this, group, all); }
+    if (p.shared) { if (p.seen === p.shared.version) return; p.seen = p.shared.version; return usual.call(this, group, all); }
+    if (!p.pictures) return usual.call(this, group, all);
+    for (const o of p.pictures) { const t = o.texture; if (!t || t !== o.textureNode!.value || t.version !== o.version || t.isStorageTexture) return usual.call(this, group, all); }
+    if (p.numbers.bindings.length) usual.call(this, p.numbers, all);
+  };
+}
+
 /** Another filter for all shadows of the kind `PCFShadowMap`. A light can still have its own, as `shadow.filterNode`. */
 export function shadowFilter(filter: unknown) {
   const p = ShadowNode.prototype as unknown as { getShadowFilterFn?(type: number): unknown }, usual = p.getShadowFilterFn; if (!usual) return gone('ShadowNode.getShadowFilterFn');

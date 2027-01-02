@@ -16,6 +16,7 @@ import { Calls } from './calls.ts';
 import { RallyCamera, VIEWS } from './camera.ts';
 import { better, gapOf, medalOf, MEDALS, packed, read, signed, unpacked, type Best } from './records.ts';
 import { courseId, COURSES } from './sim/courses.ts';
+import { atLevel, INTERMEDIATE, LEVELS as SKILLS, levelOf } from './sim/levels.ts';
 import { braked, helped } from './sim/help.ts';
 import { autopilot } from './sim/driver.ts';
 import { clockOf, DT, IDLE, newRun, RATE, step, timeOf, type Keys, type Run } from './sim/rally.ts';
@@ -38,15 +39,17 @@ const store = { read(k: string) { try { return localStorage.getItem(`bear-left-r
 const { clamp, lerp } = MathUtils, note = (text: string) => { get('note').textContent = text; };
 
 // ---- The run ----
-const ghosts = get<HTMLInputElement>('ghosts'), helps = get<HTMLInputElement>('helps'), stage = stageOf(courseId(query.get('stage') ?? store.read('stage'))), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new RallyCamera(camera, stage.sea ? (x, z) => Math.max(1.6, stage.ground.height(x, z)) : stage.ground.height, stage.tunnel ? (x, z) => { const { s } = stage.road.locate(x, z), { from, to, dug, cavern } = stage.tunnel!; return s < from || s > to || (dug(x, z) < -0.7 && Math.hypot(x - cavern.x, z - cavern.z) > cavern.foot + 0.6); } : undefined), sound = new RallySound(), held = new Held(), calls = new Calls(get('calls'), stage.notes), steps = new Steps(DT, 0.25);
+const ghosts = get<HTMLInputElement>('ghosts'), helps = get<HTMLInputElement>('helps'), made = stageOf(courseId(query.get('stage') ?? store.read('stage'))); let stage = atLevel(made, levelOf(query.get('level') ?? store.read('level')));
+/** Where the best run and its ghost are kept: each level has its own, and Intermediate the place from before there were levels. */ const kept = (what: 'best' | 'ghost') => `${what}:${stage.id}${stage.skill === INTERMEDIATE ? '' : `:${stage.skill.id}`}`;
+const camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new RallyCamera(camera, stage.sea ? (x, z) => Math.max(1.6, stage.ground.height(x, z)) : stage.ground.height, stage.tunnel ? (x, z) => { const { s } = stage.road.locate(x, z), { from, to, dug, cavern } = stage.tunnel!; return s < from || s > to || (dug(x, z) < -0.7 && Math.hypot(x - cavern.x, z - cavern.z) > cavern.foot + 0.6); } : undefined), sound = new RallySound(), held = new Held(), calls = new Calls(get('calls'), stage.notes), steps = new Steps(DT, 0.25);
 type Phase = 'menu' | 'run' | 'paused' | 'done' | 'film';
-let phase: Phase = 'menu', run: Run = demo(), keys: Keys = IDLE, world: World | null = null, graphics: Graphics | null = null, best: Best | null = read(store.read(`best:${stage.id}`), stage.splits.length), failure = '', frames = 0, time = 0, still = debug && query.has('still'), auto = false, beside: { held: boolean } | null = null;
+let phase: Phase = 'menu', run: Run = demo(), keys: Keys = IDLE, world: World | null = null, graphics: Graphics | null = null, best: Best | null = read(store.read(kept('best')), stage.splits.length), failure = '', frames = 0, time = 0, still = debug && query.has('still'), auto = false, beside: { held: boolean } | null = null;
 /** The car as it was a step ago, so that pictures between two steps are smooth. */
 const pose = (c: Car): Shown => ({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, steer: c.steer, press: c.wheels.map((w) => w.press) }); let before = pose(run.car);
 const focus = new Vector3();
 
 // ---- The best run again, as a ghost, and the last one as a film ----
-const rules = rulesOf(stage); let tape = new Tape(), record = unpacked(store.read(`ghost:${stage.id}`), rules, best?.finish), passed = new Passed();
+let rules = rulesOf(stage), tape = new Tape(), record = unpacked(store.read(kept('ghost')), rules, best?.finish), passed = new Passed();
 /** The best run, one step for each of the player's. */
 let ghost: { copy: Copy; before: Shown; passed: Passed } | null = null, film: { copy: Copy; until: number } | null = null, menuRun: Run | null = null;
 function haunt() { ghost = null; if (!record || !ghosts.checked) return; const copy = new Copy(stage, record); ghost = { copy, before: pose(copy.run.car), passed: new Passed() }; }
@@ -75,12 +78,12 @@ function resume() { phase = 'run'; get('menu').hidden = true; get('hud').hidden 
 const go = () => { if (phase === 'paused') resume(); else begin(); };
 get('start').addEventListener('click', () => { sound.start(); if (!fingers || steering !== 'tilt' || motion.live) go(); else void tilted().then((on) => { if (on && phase !== 'run') go(); }); });
 const named = (m: string) => m[0]!.toUpperCase() + m.slice(1), showBest = () => {
-  const won = best && medalOf(best.finish, stage.medals); get('best').textContent = best ? `Your best time: ${timeOf(best.finish)}${won ? `, ${won}` : ''}` : '';
+  const won = best && medalOf(best.finish, stage.medals); get('best').textContent = best ? `Your best time at ${stage.skill.name}: ${timeOf(best.finish)}${won ? `, ${won}` : ''}` : '';
   get('medals').innerHTML = MEDALS.map((m, n) => `<li class="${m}${best && best.finish <= stage.medals[n]! ? ' won' : ''}"><b>${named(m)}</b> ${timeOf(stage.medals[n]!).slice(0, -3)}</li>`).join('');
 }; showBest();
 
 function finished() {
-  const old = best, r = run, first = better(r, old), won = medalOf(r.finish!, stage.medals); if (first) { best = { finish: r.finish!, splits: [...r.splits] }; record = tape; store.write(`best:${stage.id}`, JSON.stringify(best)); store.write(`ghost:${stage.id}`, packed(tape, rules, best.finish)); }
+  const old = best, r = run, first = better(r, old), won = medalOf(r.finish!, stage.medals); if (first) { best = { finish: r.finish!, splits: [...r.splits] }; record = tape; store.write(kept('best'), JSON.stringify(best)); store.write(kept('ghost'), packed(tape, rules, best.finish)); }
   get('won').textContent = won ? `${named(won)} medal` : `${timeOf(r.finish! - stage.medals[2])} too slow for bronze`; get('won').className = won ?? '';
   get('result-title').textContent = first && old ? `New best: ${timeOf(r.finish!)}` : `Your time: ${timeOf(r.finish!)}`;
   const rows = [...r.splits.map((t, n) => [`Split ${n + 1}`, t, old?.splits[n]] as const), ['Finish', r.finish!, old?.finish] as const];
@@ -150,6 +153,18 @@ function choice(what: 'stage' | 'light', list: string, all: readonly (readonly [
     i.addEventListener('change', () => { store.write(what, id); const url = new URL(location.href); url.searchParams.set(what, id); location.replace(url); });
   }
 }
+/** Another level is the same land, so the page stays. A run that was going on ends, as its rules would change on the way. */
+function showLevel() {
+  const { skill } = stage; get('level-about').textContent = skill.about; get('help-row').hidden = !skill.help; for (const e of document.querySelectorAll('.penalty')) e.textContent = `${skill.penalty} seconds`;
+}
+for (const l of SKILLS) {
+  const label = document.createElement('label'), i = Object.assign(document.createElement('input'), { type: 'radio', name: 'level', value: l.id, checked: l === stage.skill }); label.append(i, Object.assign(document.createElement('span'), { textContent: l.name })); get('levels').append(label);
+  i.addEventListener('change', () => {
+    store.write('level', l.id); const url = new URL(location.href); url.searchParams.set('level', l.id); history.replaceState(null, '', url); stage = atLevel(made, l); rules = rulesOf(stage); best = read(store.read(kept('best')), stage.splits.length); record = unpacked(store.read(kept('ghost')), rules, best?.finish); ghost = null; showLevel(); showBest();
+    if (phase !== 'menu') { run = demo(); before = pose(run.car); placed = -1; world?.clear(); chase.jump(); menu('menu'); i.focus(); }
+  });
+}
+showLevel();
 choice('stage', 'stages', COURSES.map((c) => [c.id, c.name]), stage.id);
 choice('light', 'lights', [['day', 'Day'], ['evening', 'Evening'], ['dusk', 'Dusk'], ['night', 'Night']] satisfies [LightName, string][], light);
 get('about').textContent = `${((stage.finish - stage.start) / 1000).toFixed(1)} km. ${stage.about}${stage.credit && ` ${stage.credit}`}`;
@@ -168,8 +183,8 @@ function big(text: string, seconds = Infinity, less = false) { hud.big.textConte
 function tell(was: { splits: number; resets: number; finish: number | null }) {
   const left = Math.ceil(-run.tick / RATE); if (run.tick <= 0 && left < told) { told = left; sound.count(left === 0); if (left) big(String(left)); else big('Go!', 1); }
   if (run.splits.length > was.splits) { const n = was.splits, t = run.splits[n]!, old = best?.splits[n], ahead = old !== undefined && t <= old; hud.split.textContent = `Split ${n + 1}  ${timeOf(t)}${old === undefined ? '' : `  ${signed(t - old, timeOf)}`}`; hud.split.className = old === undefined ? '' : ahead ? 'ahead' : 'behind'; sound.split(old === undefined || ahead); }
-  if (run.finish === null && run.resets === was.resets && (run.astray === 4 * RATE || run.stuck === 1.5 * RATE)) big(`${fingers ? 'Reset' : 'R'}: back on the road, for 5 seconds`, 2.5, true);
-  if (run.resets > was.resets) { big('Back on the road: 5 seconds added', 2.5, true); chase.jump(); before = pose(run.car); }
+  if (run.finish === null && run.resets === was.resets && (run.astray === 4 * RATE || run.stuck === 1.5 * RATE)) big(`${fingers ? 'Reset' : 'R'}: back on the road, for ${stage.skill.penalty} seconds`, 2.5, true);
+  if (run.resets > was.resets) { big(`Back on the road: ${stage.skill.penalty} seconds added`, 2.5, true); chase.jump(); before = pose(run.car); }
   if (run.finish !== null && was.finish === null) { sound.count(true); big(timeOf(run.finish)); behind = time + 3.5; }
 }
 function show() {
@@ -263,7 +278,7 @@ requestAnimationFrame(frame);
 
 // For checks and pictures: the page stands still, and goes on by so many steps.
 if (debug) Object.assign(window, { rally: {
-  stage, camera, get world() { return world; }, get run() { return run; }, get phase() { return phase; }, get land() { return world?.landscape ?? null; }, get graphics() { return { ...(graphics && describe(graphics)), frames, failure, ready: !!world }; },
+  get stage() { return stage; }, camera, get world() { return world; }, get run() { return run; }, get phase() { return phase; }, get land() { return world?.landscape ?? null; }, get graphics() { return { ...(graphics && describe(graphics)), frames, failure, ready: !!world }; },
   /** What the player drives with. */ get input() { return { mode: drivenBy(), live: motion.live, keys }; },
   hold(on: boolean) { still = on; }, begin,
   /** The car drives the run itself, on the clock of the page. */ auto(on: boolean) { auto = on; },

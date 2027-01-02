@@ -1,7 +1,7 @@
 import { BasicShadowMap, BufferAttribute, DynamicDrawUsage, PCFShadowMap } from 'three';
 import { Lighting, NodeMaterial, RendererUtils, RenderTarget, ShadowNode, StorageTexture, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import { expect, it, vi } from 'vitest';
-import { dropSamples, isNative, kernel, lastWord, letGo, lightsWith, rendererAttributeBuffer, resize, shadowFilter, skipEmpty, whenLit } from '../../gpu/three-internals.ts';
+import { dropSamples, isNative, kernel, lastWord, letGo, lightsWith, rendererAttributeBuffer, resize, shadowFilter, skipEmpty, skipSettled, whenLit } from '../../gpu/three-internals.ts';
 
 it('finds in this version of three.js what it relies on', () => {
   const step = kernel(() => {}, [8, 8, 1]); step.dispatchSize = [2, 2]; expect(step.workgroupSize).toEqual([8, 8, 1]);
@@ -27,6 +27,19 @@ it('passes over what has nothing to draw, but not the first time in each place',
   const often = (o: unknown) => drawn.filter((d) => d === o).length; expect([none, one, layers, empty].map(often)).toEqual([1, 3, 3, 1]);
   r._currentRenderContext = {}; r._renderObjectDirect(none); r._renderObjectDirect(none); expect(often(none)).toBe(2);
   none.count = 2; r._renderObjectDirect(none); expect(often(none)).toBe(3); expect(() => skipEmpty({} as never)).toThrow(/no Renderer/);
+});
+it('looks at the pictures of a thing again only when one is another or newer, and always sends its numbers', () => {
+  const rounds: unknown[] = [], b = { _update(this: unknown, group: unknown) { expect(this).toBe(b); rounds.push(group); } }; skipSettled({ _bindings: b } as never);
+  const own = { updateType: 'object', version: 0 }, snow = { version: 3 }, node = { value: snow }, picture = { groupNode: own, isSampler: true, textureNode: node, texture: snow as object, version: 3 }, numbers = { groupNode: own, isUniformBuffer: true };
+  const group = { bindings: [picture, numbers] }, go = (g: object) => { rounds.length = 0; b._update(...[g, []] as unknown as [unknown]); return rounds[0]; };
+  expect(go(group)).toBe(group); expect(go(group)).toEqual({ bindings: [numbers] }); expect(go({ bindings: [picture] })).toBeDefined();
+  snow.version++; expect(go(group)).toBe(group); picture.version = 4; expect(go(group)).not.toBe(group);
+  const other = { version: 4 }; node.value = other; expect(go(group)).toBe(group); picture.texture = other; expect(go(group)).not.toBe(group); Object.assign(other, { isStorageTexture: true }); expect(go(group)).toBe(group);
+  const only = { bindings: [{ ...picture, texture: snow, textureNode: { value: snow } }] }; go(only); expect(go(only)).toBeUndefined();
+  // Lists for compute steps always go the whole way, and what a pass shares goes once for each pass.
+  const list = { bindings: [{ groupNode: own, isStorageBuffer: true }] }; go(list); expect(go(list)).toBe(list);
+  const pass = { updateType: 'render', version: 1 }, shared = { bindings: [{ groupNode: pass, isUniformBuffer: true }] }; expect(go(shared)).toBe(shared); expect(go(shared)).toBeUndefined(); pass.version = 2; expect(go(shared)).toBe(shared); expect(go(shared)).toBeUndefined();
+  expect(() => skipSettled({ _bindings: {} } as never)).toThrow(/no Bindings._update/);
 });
 it('has the last word about the colour of what goes into the scene, and of nothing else', () => {
   const change = vi.fn((c: unknown) => ({ changed: c })), renderer = { getRenderTarget: () => null as unknown, getOutputRenderTarget: () => ({}) as unknown }, colour = {} as never, builder = { renderer, context: {} as { getOutput?(n: unknown, b: unknown): unknown } } as unknown as NodeBuilder;
