@@ -1,15 +1,31 @@
 # AFR-19 — Industrial infrastructure photographic baseline
 
-Status: capture access increment only; no new industrial geometry, no original rendered evidence yet, no acceptance. Initial source inspection at `a13c2ac21df96e1d50d2b3daa40b108bac4392d1`.
+Status: industrial definitions and estate composition exist in DEV. Original industrial screenshots were reported by their implementer; this connector session has not independently retrieved or inspected them. No visual acceptance. Initial source inspection at `a13c2ac21df96e1d50d2b3daa40b108bac4392d1`.
 
 2027-01-02: tanks, containers, the radio mast and the wellhead platform come from [YAML definitions](../definitions/structures/industrial/README.md), proven triangle for triangle against the Python they replace. Halls, silos, process and power plant, a substation and an aggregate plant are new, in AF-INDUSTRY-001. Two faults were corrected after the proof: the sign of the large tank was narrower than its text, and the separator of the wellhead platform hung 0.23 m above its deck. The gravity and jack-up platforms are still Python.
 
 ## Existing reusable generators
 
-- `producer/af_producer/structures/platforms.py`: gravity, jack-up and wellhead platforms; batched bars, I-beams, lattices, ladders, stairs and maintenance galleries.
+- `producer/af_producer/structures/platforms.py`: gravity and jack-up platforms and shared process helpers; wellhead now uses a YAML definition; batched bars, I-beams, lattices, ladders, stairs and maintenance galleries.
 - `producer/af_producer/structures/station.py`: configurable station modules, wind turbines, solar arrays, pipelines, walkways and generators, among other station equipment.
 - `producer/af_producer/structures/kit.py`: common geometry, physical-scale UVs and material metadata. Extend these rather than create a second producer.
 - `scenes/AF-LANDSCAPE-002.layout.json`: existing offshore field and water-level platform cameras. The REF operation now declares just these two industrial cases. No new layout placements, meshes, gameplay surfaces or collision changes.
+
+## Industrial estate review
+
+[#1372](https://github.com/wvsever/IceCrisis/pull/1372), [#1379](https://github.com/wvsever/IceCrisis/pull/1379) and [#1383](https://github.com/wvsever/IceCrisis/pull/1383) establish configurable industrial structures and the DEV industrial estate `AF-LANDSCAPE-009`. Reuse these existing definitions and components.
+
+The five existing fixed estate cameras are exposed through the proposed REF extension: `estate-overview`, `estate-boat`, `estate-lane`, `estate-plant`, `estate-halls`. They cover composition, shore silhouette, pedestrian-height detail, process equipment and hall facades. A scene-only layout PR uses those same five views with daylight through the existing bounded PR review. The REF operation remains single-view per request, with unchanged quotas, backend validation and trust boundaries. No new geometry or camera placement in this increment.
+
+For a matched local baseline, from `arctic-factory/scenes`:
+
+```sh
+source ~/.local/share/arctic-factory/env.sh
+"$AF_BLENDER_PYTHON" review_landscape.py --scene AF-LANDSCAPE-009 --out /tmp/afr19-estate-base --cases estate-overview:clear-daylight,estate-plant:neutral-overcast,estate-lane:neutral-overcast
+# After a source change, repeat with identical cases/settings and --before /tmp/afr19-estate-base.
+```
+
+The previous industrial implementer reports original software WebGPU captures in project files; retrieve those exact originals before making photographic claims. The current REF ledger already shows DAILY_REQUEST_LIMIT rejections on 2 January 2027, so no additional REF request is submitted in this increment.
 
 ## Original baseline, before geometry edits
 
@@ -42,4 +58,4 @@ These are prospective comparison references, not claims of rendered visual defec
 
 ## Limitations of this increment
 
-The GitHub-connected session has no local checkout or Blender executable, and REF previously excluded this scene. The capture route and contract tests are proposed; no original baseline, candidate render, full local build, test execution or visual comparison is claimed. Do not merge on a claim of local verification or change geometry before actual baseline inspection.
+This GitHub-connected session has no local checkout or Blender executable. The estate capture route and new contract tests are proposed; no new original baseline, candidate render, full local build, test execution or visual comparison is claimed by this session. Do not merge on a claim of local verification or change geometry before actual baseline inspection.
