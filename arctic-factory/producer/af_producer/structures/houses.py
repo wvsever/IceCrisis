@@ -10,6 +10,7 @@ import numpy as np
 from . import houses_things as things
 from .houses_snow import FLOWN, SNOW, cut, drifts, lumps, noise, pillow, roof_snow, sheet, smooth
 from .kit import Part
+from .interior_proxy import window_proxy
 
 BOARDS, TIMBER = "painted-boards", "timber"
 WHITE, CREAM = (.84, .835, .79), (.80, .76, .65)          # aged oil paint is never pure white
@@ -305,14 +306,22 @@ def opening(k, o, b, depth=.10, key="", weather=False):
 
 def room(k, o, u0, u1, v0, v1, z, behind, lit, cloth, key, lived):
     """The pane with what stands behind it, in layers a few millimetres apart: glass is opaque to the renderer."""
-    w, h = u1 - u0, v1 - v0; pick = k.rand(f"{key}/show"); n = 5 if lit else 1
-    g = np.linspace(0, 1, n); U, V = np.meshgrid(g, g) if lit else np.meshgrid((0, 1), (0, 1)); m = U.shape[0]
-    p = np.stack([u0 + w * U, v0 + h * V, np.full(U.shape, z)], -1).reshape(-1, 3); i = np.arange(m * m).reshape(m, m)
-    q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
-    glow = np.exp(-(((U - k.rand(f"{key}/lu", .3, .7)) / .5) ** 2 + ((V - .72) / .55) ** 2)).ravel()[:, None] if lit else 0       # a lamp under the ceiling
-    f = k.rand(f"{key}/tone", .8, 1.2); tone = np.array(behind) * f * (.45 + .75 * glow) if lit else np.broadcast_to(np.array(behind) * f, p.shape)
-    k.add(p, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), np.broadcast_to((0, 0, 1.0), p.shape), p[:, :2] * (1, -1), "glass", np.clip(tone, 0, 1),
-        lit * (.25 + .9 * glow[:, 0]) if lit else 0)
+    w, h = u1 - u0, v1 - v0; pick = k.rand(f"{key}/show")
+    f = k.rand(f"{key}/tone", .8, 1.2)
+    if lived and o.curtain < 1:
+        # Keep the existing pane outline and all foreground decorations.
+        # This is a fictional projected interior, not transparent glazing.
+        window_proxy(k, u0, v0, u1, v1, z, lit=lit, key=key,
+                     palette=np.array(behind) * f, grid=5)
+    else:
+        n = 5 if lit else 1
+        g = np.linspace(0, 1, n); U, V = np.meshgrid(g, g) if lit else np.meshgrid((0, 1), (0, 1)); m = U.shape[0]
+        p = np.stack([u0 + w * U, v0 + h * V, np.full(U.shape, z)], -1).reshape(-1, 3); i = np.arange(m * m).reshape(m, m)
+        q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
+        glow = np.exp(-(((U - k.rand(f"{key}/lu", .3, .7)) / .5) ** 2 + ((V - .72) / .55) ** 2)).ravel()[:, None] if lit else 0       # a lamp under the ceiling
+        tone = np.array(behind) * f * (.45 + .75 * glow) if lit else np.broadcast_to(np.array(behind) * f, p.shape)
+        k.add(p, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), np.broadcast_to((0, 0, 1.0), p.shape), p[:, :2] * (1, -1), "glass", np.clip(tone, 0, 1),
+            lit * (.25 + .9 * glow[:, 0]) if lit else 0)
     flat = lambda pts, tint, glow=0.0, dz=.004: k.poly([(x, y, z + dz) for x, y in pts], "glass", tint, glow)
     solid = lambda pts, tint, dz: k.poly([(x, y, z + dz) for x, y in pts], "moulded", tuple(x * .75 for x in tint), .2)      # glass would grow frost on a leaf
     if 0 < o.curtain < 1 and h > .6:                                 # pleated, drawn aside towards the sill
