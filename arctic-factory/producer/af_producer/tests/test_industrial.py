@@ -38,6 +38,33 @@ class IndustrialTest(unittest.TestCase):
             for have, want in zip(box(parts[name].design), (low, high)):          # as the Python parts measured
                 np.testing.assert_allclose(have, want, atol=.02, err_msg=name)
 
+    def test_detailed_pump_preserves_envelope_and_coarse_geometry(self):
+        from af_producer.structures.platforms import pump
+
+        def draw(detail, detailed):
+            k = Kit(11, detail, "pump-test")
+            pump(k, 0, 0, "test", detailed=detailed)
+            p = np.concatenate([c[0] for c in k.chunks])
+            return p, sum(len(c[6]) for c in k.chunks)
+
+        counts = []
+        for detail in range(3):
+            old, before = draw(detail, False)
+            new, after = draw(detail, True)
+            np.testing.assert_array_equal(new, draw(detail, True)[0])
+            self.assertTrue(np.isfinite(new).all())
+            # No changes to the skid, outer pipe routing or overall envelope.
+            np.testing.assert_allclose(new.min(0), old.min(0), atol=.02)
+            np.testing.assert_allclose(new.max(0), old.max(0), atol=.02)
+            if detail == 2:
+                np.testing.assert_array_equal(new, old)
+                self.assertEqual(after, before)
+            else:
+                self.assertGreater(after, before)
+            counts.append(after)
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
     def test_a_yard_is_level_and_its_lanes_are_ploughed(self):
         parts = {p.name: p for p in parts_of("AF-INDUSTRY-001")}
         low, high = box(parts["ground_works"].design, 1)
