@@ -1,5 +1,5 @@
 import { comb, FUR } from '../creatures/simulated-fur.ts';
-import { Color, DirectionalLight, Group, HemisphereLight, Mesh, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
+import { Color, DirectionalLight, Group, HemisphereLight, Mesh, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3, type Material } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { Air } from '../effects/air.ts';
 import { Bursts } from '../effects/bursts.ts';
@@ -62,6 +62,8 @@ export class Stage {
   /** Real land up to the horizon, in place of the icebergs; `eye` is the middle of where bears go. The sea then reaches further too, and the air is clear. */
   wide({ root, far }: Pick<Landscape, 'root' | 'far'>, camera: PerspectiveCamera, eye = new Vector3(0, 3, 0), size?: number) {
     this.scenery.clear(); this.scenery.add(root); this.farSea.add(seaBeyond(this.water.material)); sight.land = true; this.dome.scale.setScalar(16); this.sky.faint.value = 1; seeFar(camera);
+    // Most of a boulder or the ground under a house is hidden in the land, and that hides much of the houses too. So they come after it, or they would be worked out in vain.
+    root.traverse((o) => { if (!(o instanceof Mesh)) return; const { name } = o.material as Material; if (name === 'af-rock/placed') o.renderOrder = 6.1; else if (name.startsWith('af-structure')) o.renderOrder = 6.2; });
     // Land that no bear comes near is painted once, in the light of now without weather; its dear material would be drawn twice for every picture, as the water mirrors it.
     // Of the land that players do come near only what is close by is drawn in full, and the mirror in the water sees the picture of all of it.
     if (far) { const pieces = landIn(root); setWeather(0, 0, this.light, this.scene, this.sun, this.fill); this.shadow.follow({ x: 0, y: 0, z: 0 }, this.light.sun, 90); this.far = { land: new Backdrop(this.renderer, far, eye, this.scene, this.sun, this.fill, { size, also: pieces }), light: this.falling(new Color()) }; this.scenery.add(this.far.land.root); this.close = new NearLand(pieces, this.far.land.worn, { reach: 110, layer: FINE }); }

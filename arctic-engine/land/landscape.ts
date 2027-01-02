@@ -1,5 +1,5 @@
 /** A landscape from outside, made ready to stand around a game: real land up to the horizon, with the sea that reaches it. */
-import { Mesh, RingGeometry, type Camera, type Group, type Material, type PerspectiveCamera } from 'three';
+import { Mesh, RingGeometry, type Camera, type DirectionalLight, type Group, type Material, type PerspectiveCamera } from 'three';
 
 /** Loose ice that a landscape may bring along. */
 export type Afloat = 'floe' | 'raft' | 'brash' | 'growler' | 'iceberg';
@@ -27,7 +27,7 @@ export interface LandscapeOptions {
   /** Objects change their level of detail along with the camera, as if it stood this many times as far away, and are left out behind it. */ follow?: number | ((node: string) => number);
   /** With `follow`: a layer that only the camera of the shadows sees. Shadows then come from a simpler shape of everything near. */ shade?: number;
 }
-export interface Landscape { root: Group; /** The objects that were asked for by name, already in `root`. */ pieces?: ReadonlyMap<string, Group>; /** Land that is not in `root`, if it was asked for. */ far?: { fine: Group; coarse: Group } | null; /** Far land has been drawn for good: lets go of the materials and pictures, if nothing else needs them. */ painted?(): void; /** Before each picture, with `follow`. */ look?(camera: Camera): void; /** How bright lamps behind windows are, as a share of candelas; dark without it. */ glow?(much: number): void; dispose(): void; /** What was opened, for the record of a build. */ receipt: { scene: { sceneId: string; revision: string }; lods: unknown; leftOut: number; structures?: StructureReceipt } }
+export interface Landscape { root: Group; /** The objects that were asked for by name, already in `root`. */ pieces?: ReadonlyMap<string, Group>; /** Land that is not in `root`, if it was asked for. */ far?: { fine: Group; coarse: Group } | null; /** Far land has been drawn for good: lets go of the materials and pictures, if nothing else needs them. */ painted?(): void; /** Before each picture, with `follow`. */ look?(camera: Camera, /** Its shadows, already in their place, and the lowest ground: what throws no shadow into the picture is then left out of their map. */ sun?: DirectionalLight, floor?: number): void; /** How bright lamps behind windows are, as a share of candelas; dark without it. */ glow?(much: number): void; dispose(): void; /** What was opened, for the record of a build. */ receipt: { scene: { sceneId: string; revision: string }; lods: unknown; leftOut: number; structures?: StructureReceipt } }
 /** Reads the package in the folder `base`. Whoever makes the package provides this function; the game passes it in. */
 export type OpenLandscape = (base: string, options: LandscapeOptions) => Promise<Landscape>;
 

@@ -8,6 +8,11 @@ import { chunk, icicle, plate, rough } from './terrain';
 
 const { max, min, sin, cos, sign, PI } = Math, UP = new Vector3(0, 1, 0);
 
+/** Puts places that lie near each other one after the other. `runs`: how many there are in each group, so that a group that is hidden or far away can be drawn as such. */
+export function gathered(places: readonly Matrix4[], size = 4): { order: Matrix4[]; runs: number[] } {
+  const cells = new Map<string, Matrix4[]>(); for (const m of places) { const e = m.elements, key = [e[12]!, e[13]!, e[14]!].map((c) => Math.floor(c / size)).join(), cell = cells.get(key); if (cell) cell.push(m); else cells.set(key, [m]); }
+  const all = [...cells.values()]; return { order: all.flat(), runs: all.map((c) => c.length) };
+}
 /** Icicles, collected from everywhere and drawn with one call for each part of the ship. */
 export class Icicles {
   private readonly places = new Map<string, Matrix4[]>();
@@ -26,7 +31,7 @@ export class Icicles {
   /** Icicles under a bar along her side. */
   side(from: number, to: number, y: number, side: number, out: number, long = 0.4, many = 6) { const step = 0.8; for (let s = from; s < to; s += step) this.hang(skin(s, y, side, out, true), skin(min(to, s + step), y, side, out, true), long, many); }
   build(stage: Stage, m: Material) {
-    const g = icicle(6, 6); for (const list of this.places.values()) { const mesh = new InstancedMesh(g, m, list.length); list.forEach((q, n) => mesh.setMatrixAt(n, q)); mesh.receiveShadow = true; mesh.computeBoundingSphere(); stage.scene.add(mesh); }
+    const g = icicle(6, 6); for (const list of this.places.values()) { const mesh = new InstancedMesh(g, m, list.length), { order, runs } = gathered(list); order.forEach((q, n) => mesh.setMatrixAt(n, q)); mesh.userData.runs = runs; mesh.receiveShadow = true; mesh.computeBoundingSphere(); stage.scene.add(mesh); }
   }
 }
 

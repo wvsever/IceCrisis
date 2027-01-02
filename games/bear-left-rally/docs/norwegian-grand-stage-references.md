@@ -100,14 +100,14 @@ Use Ørnevegen's authentic road geometry, fjord vista and visible settlement as 
 
 ### Wanted as well — a tunnel with a roundabout inside it (Hardanger)
 
-The owner sent two pictures on 1 January 2027, called "the roundabout in the Vallavik tunnel" and "Kinsarvik tunnel", to look at only; neither is kept here. The roundabout lies **inside the mountain**: one drives in through a tunnel, around it, and out through another tunnel. Not built yet. What makes it known at once:
+The owner sent two pictures on 1 January 2027, called "the roundabout in the Vallavik tunnel" and "Kinsarvik tunnel", to look at only; neither is kept here. The roundabout lies **inside the mountain**: one drives in through a tunnel, around it, and out through another tunnel. Built on 1 January 2027 as a stage of its own, Vallavik, with an invented road; it is not part of the Grand Stage yet. What makes it known at once:
 
 - A wide, low cavern of sprayed rock, lit deep blue from all sides, with arches where the tunnels run into it.
 - In the middle a thick pillar of rock that widens into the roof like a tree, lit warm white from its foot, with a low wall around it.
 - A ring of white lamps that hangs from the roof around the pillar, and a row of lamps along the roof of each tunnel.
 - Dark asphalt with a double yellow line, white edges, cross lines before the junction and a row of white triangles where one gives way; raised kerbs, a yellow sign over the road with the directions, a blue arrow at the island.
 
-Before building: where the tunnels run, how wide they are and how large the cavern is from open data, and whether it becomes a stage of its own or a part of the Grand Stage. The rules need a road with a roof, walls that hold the car, and no snow.
+Still missing: where the real tunnels run, how wide they are and how large the cavern is, from open data; raised kerbs; and the Hardanger Bridge, to which the real tunnel leads.
 
 ## Data acquisition and rights
 
