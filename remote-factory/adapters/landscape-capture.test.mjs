@@ -47,3 +47,33 @@ test('harbour review cameras resolve against the real settlement layout', () => 
   }
   assert.throws(() => resolveLandscape({ ...request, parameters: { ...request.parameters, scene, camera: 'office-front' } }, main, env), /no camera/);
 });
+
+test('road and parking review allowlists agree with the real layouts and refuse cross-scene requests', () => {
+  const registry = JSON.parse(readFileSync(new URL('../contracts/operations.json', import.meta.url)));
+  const allowed = registry.operations['landscape.capture'].parameters;
+  const schema = JSON.parse(readFileSync(new URL('../contracts/request.schema.json', import.meta.url)));
+  const findLandscape = value => {
+    if (!value || typeof value !== 'object') return undefined;
+    if (value.properties?.operation?.const === 'landscape.capture' && value.properties?.parameters?.properties?.camera) return value;
+    return Object.values(value).map(findLandscape).find(Boolean);
+  };
+  const parameters = findLandscape(schema).properties.parameters.properties;
+  const groups = [
+    ['AF-LANDSCAPE-006', ["office-parking-pedestrian","office-parking-driver","office-parking-detail","office-parking-overhead"]],
+    ['AF-LANDSCAPE-007', ["road-pedestrian","road-driver","road-detail","road-overhead"]],
+  ];
+  for (const [scene, cameras] of groups) {
+    const bytes = readFileSync(new URL('../../arctic-factory/scenes/' + scene + '.layout.json', import.meta.url));
+    const env = { ancestor: older => older === commit, read: (_, path) => path.endsWith('.layout.json') ? bytes : Buffer.from('entrypoint') };
+    assert.ok(allowed.scene.includes(scene));
+    assert.ok(parameters.scene.enum.includes(scene));
+    for (const camera of cameras) {
+      assert.ok(allowed.camera.includes(camera));
+      assert.ok(parameters.camera.enum.includes(camera));
+      const ask = { ...request, parameters: { ...request.parameters, scene, camera } };
+      assert.equal(resolveLandscape(ask, main, env).resolved.sceneCommit, commit);
+    }
+    const other = groups.find(([id]) => id !== scene)[1][0];
+    assert.throws(() => resolveLandscape({ ...request, parameters: { ...request.parameters, scene, camera: other } }, main, env), /no camera/);
+  }
+});
