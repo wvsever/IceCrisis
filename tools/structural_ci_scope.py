@@ -19,6 +19,7 @@ GAME_WORKFLOWS = frozenset({
     b".github/workflows/arctic-leap-game.yml",
     b".github/workflows/arctic-leap-gpu-capabilities.yml",
 })
+ROOT = Path(__file__).resolve().parents[1]
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -88,7 +89,6 @@ def main():
     parser.add_argument("--event", required=True)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
-    from factory_paths import ROOT
     result = classify(ROOT, args.head, args.base, args.event)
     args.out.write_text(json.dumps(result, indent=2) + "\n")
     print("run_lifecycle=" + str(result["runLifecycle"]).lower())
