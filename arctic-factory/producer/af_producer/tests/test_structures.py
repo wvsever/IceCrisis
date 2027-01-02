@@ -435,6 +435,50 @@ class OfficeTest(unittest.TestCase):
         self.assertGreater(counts[0], 10)
         self.assertEqual(counts[1:], [0, 0])
 
+    def test_rectangular_window_profiles_and_closed_panes_survive_lods(self):
+        hq = landmark.headquarters()
+        fixtures = [c for c in hq.components.values() if c.type == "window"]
+        self.assertTrue(fixtures)
+        for c in fixtures:
+            u, y = c.position[:2]
+            w, h, panes = c.width, c.height, c.panes
+            for detail in (1, 2):
+                with self.subTest(fixture=c.id, detail=detail):
+                    k = Kit(11, detail, "window-profiles")
+                    offices.fixture(k, hq, c)
+                    glass = [p for p in k.chunks if p[4][0] == INDEX["glass"]]
+                    self.assertEqual(len(glass), 1)
+                    z = -c.recess if detail == 1 else .004
+                    np.testing.assert_allclose(glass[0][0][:, 2], z, atol=1e-6)
+                    frame = hq.finishes["window-frame"]
+                    profiles = [p for p in k.chunks if p[4][0] == INDEX[frame.surface]
+                                and np.allclose(p[3][0, :3], frame.tint)
+                                and np.all(p[1][:, 2] > .99)]
+                    self.assertEqual(len(profiles), panes + 3)
+                    for i, p in enumerate(profiles):
+                        xyz = p[0]
+                        self.assertTrue(np.allclose(p[5], 0))
+                        self.assertTrue(np.all(xyz[:, 2] > z))
+                        self.assertGreaterEqual(float(xyz[:, 0].min()), u - w / 2 - 1e-6)
+                        self.assertLessEqual(float(xyz[:, 0].max()), u + w / 2 + 1e-6)
+                        self.assertGreaterEqual(float(xyz[:, 1].min()), y - 1e-6)
+                        self.assertLessEqual(float(xyz[:, 1].max()), y + h + 1e-6)
+                        if i >= 4:
+                            self.assertAlmostEqual(float(np.ptp(xyz[:, 0])), .07, places=6)
+                            self.assertAlmostEqual(float((xyz[:, 0].min() + xyz[:, 0].max()) / 2),
+                                                   u - w / 2 + (i - 3) * w / panes, places=6)
+                    shutter = hq.finishes["window-shutter"]
+                    shutters = [p for p in k.chunks if p[4][0] == INDEX[shutter.surface]
+                                and np.allclose(p[3][0, :3], shutter.tint)]
+                    self.assertEqual(len(shutters), len(c.closedPanes))
+                    for p, pane in zip(shutters, sorted(c.closedPanes)):
+                        xyz = p[0]
+                        self.assertTrue(np.allclose(p[5], 0))
+                        self.assertAlmostEqual(float((xyz[:, 0].min() + xyz[:, 0].max()) / 2),
+                                               u - w / 2 + (pane + .5) * w / panes, places=6)
+                        self.assertTrue(np.all(xyz[:, 2] > z))
+                        self.assertTrue(np.all(xyz[:, 2] < profiles[0][0][0, 2]))
+
     def test_street_window_band_retains_aluminium_profiles(self):
         hq = landmark.headquarters()
         band = hq.components["band-1"]; u, y, w, h, panes = *band.position[:2], band.width, band.height, band.panes
