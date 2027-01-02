@@ -30,8 +30,39 @@ BEFORE = {("AF-PROP-001", "jetty_concrete"): (
           ("AF-ROAD-001", "bridge_sea_110"): ((761, 7586, 4959.63), (311, 2406, 4872.62), (66, 872, 5000.23))}
 
 
+# Exact candidate triangle totals measured by producer CI run 53316042218.
+# Only the road paint sweep is intentionally different; legacy bridge
+# geometry must continue to meet the original totals and area baseline.
+PAINT_TRIANGLES = {"bridge_sea_44": (3128, 974), "bridge_sea_110": (7608, 2434)}
+
+
+def legacy_asphalt(k, line, half, yellow, edges, tint, middle):
+    from af_producer.structures import roads
+    x = np.linspace(-half, half, roads._lod(k, 7, 3, 2))
+    roads._sweep(k, line, np.stack([x, .05 + .02 * (1 - (x / half) ** 2)], 1),
+                 "asphalt", tint, .35, False)
+    if k.detail == 2:
+        return
+    lift = roads._lod(k, .078, .095)
+    strip = lambda a, w: [(a - w / 2, lift), (a + w / 2, lift)]
+    for s in (-1, 1) if edges else ():
+        roads._sweep(k, line, strip(s * (half - .28), .11), "moulded", roads.WHITE, .5, False)
+    fine = roads._resample(line, 1.0)
+    for i in range(1, len(fine) - 9, 12) if yellow else ():
+        roads._sweep(k, fine[i:i + 10:roads._lod(k, 3, 9)], strip(0, .11), "moulded", middle, .45, False)
+
+
 def drawn(part, detail):
     k = Kit(SEED, detail, part.name); part.make(k); return k.chunks
+
+
+def without_paint(part, detail, asphalt):
+    from unittest.mock import patch
+    from af_producer.structures import roads
+    def bare(k, line, half, yellow, edges, tint, middle):
+        return asphalt(k, line, half, False, False, tint, middle)
+    with patch.object(roads, "_asphalt", bare):
+        return drawn(part, detail)
 
 
 def area(chunks):
@@ -55,7 +86,29 @@ class HarbourTest(unittest.TestCase):
             part = next(p for p in parts_of(asset) if p.name == name)
             for detail, (pieces, triangles, surface) in enumerate(levels):
                 with self.subTest(name, detail=detail):
-                    c = drawn(part, detail); self.assertEqual((len(c), sum(len(x[6]) for x in c)), (pieces, triangles)); self.assertAlmostEqual(area(c), surface, delta=.01)
+                    c = drawn(part, detail)
+                    if name in PAINT_TRIANGLES and detail < 2:
+                        from unittest.mock import patch
+                        from af_producer.structures import roads
+                        # Independently redraw the previous marking algorithm
+                        # to retain the exact historical whole-asset regression.
+                        with patch.object(roads, "_asphalt", legacy_asphalt):
+                            legacy = drawn(part, detail)
+                        self.assertEqual((len(legacy), sum(len(x[6]) for x in legacy)), (pieces, triangles))
+                        self.assertAlmostEqual(area(legacy), surface, delta=.01)
+                        self.assertEqual((len(c), sum(len(x[6]) for x in c)),
+                                         (pieces, PAINT_TRIANGLES[name][detail]))
+                        # Everything except paint remains bit-for-bit equal.
+                        # The new paint's clearance, width, spacing and curve
+                        # stations are checked by test_road_surface_contract.
+                        previous = without_paint(part, detail, legacy_asphalt)
+                        current = without_paint(part, detail, roads._asphalt)
+                        for before, after in zip(previous, current, strict=True):
+                            for a, b in zip(before, after, strict=True):
+                                np.testing.assert_array_equal(a, b)
+                    else:
+                        self.assertEqual((len(c), sum(len(x[6]) for x in c)), (pieces, triangles))
+                        self.assertAlmostEqual(area(c), surface, delta=.01)
 
     def test_levels_agree_and_get_lighter(self):
         for part in parts_of(HARBOUR):

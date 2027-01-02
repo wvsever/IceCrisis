@@ -90,6 +90,14 @@ export function lightsWith(renderer: WebGPURenderer, make: () => LightsNode): ()
   const { lighting } = renderer as unknown as { lighting: { createNode?(lights?: never[]): LightsNode } }, { createNode } = lighting; if (!createNode) return gone('Lighting.createNode');
   lighting.createNode = (lights = []) => make().setLights(lights) as LightsNode; return () => { lighting.createNode = createNode; };
 }
+/** Lets go of the numbers of `attribute` once the graphics card has them, which then are there only once and not twice. True when they are gone. What still needs them on the processor, such as a ray, must not ask for this; nor may they change later. The kind of array stays, as three.js reads the format from it. */
+export function letGo(renderer: WebGPURenderer, attribute: BufferAttribute): boolean {
+  if (!attribute.array.length) return true;
+  const { backend } = renderer as unknown as { backend: { has?(o: object): boolean; get?(o: object): { buffer?: unknown; bufferGPU?: unknown } } }; if (!backend.has || !backend.get) return gone('Backend.has');
+  if (attribute.usage !== StaticDrawUsage) throw new Error('Only numbers that never change can be let go'); if (!backend.has(attribute)) return false;
+  const on = backend.get(attribute); if (!on.buffer && !on.bufferGPU) return false;
+  attribute.array = new (attribute.array.constructor as new (length: number) => typeof attribute.array)(0); return true;
+}
 type Light = Node<'vec3'>;
 /** Runs `then` when a surface has added up its light, with the part that came from around it and not from the sun or a lamp. While its program is built, before its lights are set up. */
 export function whenLit(builder: NodeBuilder, then: (diffuse: Light, specular: Light) => void) {
