@@ -195,3 +195,19 @@ test('aurora curtains render in polar night with exact receipt on software WebGP
   assert.equal(record.receipt.lighting.sunLux, 0);
   assert.deepEqual(record.problems, []);
 });
+
+test('storm sea state renders with integrated experimental water profiles', { timeout: 300000 }, async () => {
+  const out = join(work, 'webgpu-storm-sea');
+  const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases',
+    'fjord-waterline:clear-daylight', '--size', '320x180', '--sea-state', 'storm',
+    '--water-optical-profile', 'fjord', '--shore-foam-profile', 'coastal', '--reflection-profile', 'confidence', '--no-build']), dist });
+  assert.equal(summary.passed, true, JSON.stringify(summary.cases));
+  assert.equal(summary.seaState, 'storm');
+  const record = JSON.parse(await readFile(join(out, 'fjord-waterline--clear-daylight.json')));
+  assert.equal(record.receipt.seaState, 'storm');
+  assert.equal(record.receipt.waterOpticalProfile, 'fjord');
+  assert.equal(record.receipt.shoreFoamProfile, 'coastal');
+  assert.equal(record.receipt.reflectionProfile, 'confidence');
+  assert.equal(record.receipt.backend.actual, 'webgpu');
+  assert.deepEqual(record.problems, []);
+});

@@ -28,8 +28,23 @@ def point_distance(point, rectangle):
     return math.hypot(excess(u), excess(v))
 
 
+def probe(x, z, *, ground, rectangles, half_width, min_height, max_grade):
+    """Classify a sampled point without relaxing the planner's constraints."""
+    if any(point_distance((x, z), rect) < half_width for rect in rectangles):
+        return None, "footprint"
+    heights = [ground(x + dx, z + dz) for dx, dz in
+               ((0, 0), (half_width, 0), (-half_width, 0), (0, half_width), (0, -half_width))]
+    if not all(math.isfinite(h) for h in heights):
+        return None, "missing-terrain"
+    if min(heights) < min_height:
+        return None, "low-ground"
+    if max(heights) - min(heights) > 2 * half_width * max_grade:
+        return None, "cross-relief"
+    return heights[0], "usable"
+
+
 def plan(start, end, *, ground, rectangles=(), step=2.0, margin=20.0,
-         half_width=0.8, min_height=0.3, max_grade=0.65, walk_grade=0.15):
+         half_width=0.8, min_height=0.3, max_grade=0.65, walk_grade=0.15, diagnostics=None):
     """Bounded deterministic four-neighbour search; grade is rise / run.
 
     Endpoints must lie on the same sampling grid. A route is only a candidate:
@@ -61,18 +76,23 @@ def plan(start, end, *, ground, rectangles=(), step=2.0, margin=20.0,
 
     @lru_cache(maxsize=None)
     def sample(x, z):
-        if any(point_distance((x, z), rect) < half_width for rect in rectangles):
-            return None
-        heights = [ground(x + dx, z + dz) for dx, dz in
-                   ((0, 0), (half_width, 0), (-half_width, 0), (0, half_width), (0, -half_width))]
-        if not all(math.isfinite(h) and h >= min_height for h in heights):
-            return None
-        if max(heights) - min(heights) > 2 * half_width * max_grade:
-            return None
-        return heights[0]
+        h, reason = probe(x, z, ground=ground, rectangles=rectangles, half_width=half_width,
+                          min_height=min_height, max_grade=max_grade)
+        if diagnostics is not None:
+            counts = diagnostics.setdefault("samples", {})
+            counts[reason] = counts.get(reason, 0) + 1
+        return h
 
     origin = (0, 0)
-    if height(origin) is None or height(goal) is None:
+    start_height, end_height = height(origin), height(goal)
+    if diagnostics is not None:
+        diagnostics["startStatus"] = probe(*start, ground=ground, rectangles=rectangles, half_width=half_width,
+                                           min_height=min_height, max_grade=max_grade)[1]
+        diagnostics["endStatus"] = probe(*end, ground=ground, rectangles=rectangles, half_width=half_width,
+                                         min_height=min_height, max_grade=max_grade)[1]
+    if start_height is None or end_height is None:
+        if diagnostics is not None:
+            diagnostics["outcome"] = "blocked-endpoint"
         return None
     costs = {origin: 0.0}
     parents = {}
@@ -96,12 +116,17 @@ def plan(start, end, *, ground, rectangles=(), step=2.0, margin=20.0,
                 continue
             grade = max(abs(mid - height(cell)), abs(h - mid)) / (step / 2)
             if grade > max_grade:
+                if diagnostics is not None:
+                    diagnostics["steepEdgeRejections"] = diagnostics.get("steepEdgeRejections", 0) + 1
                 continue
             new_cost = cost + step * (1 + 4 * grade ** 2 + (grade > walk_grade))
             if new_cost < costs.get(nxt, math.inf):
                 costs[nxt] = new_cost
                 parents[nxt] = (cell, grade)
                 heapq.heappush(queue, (new_cost + math.dist(nxt, goal) * step, new_cost, nxt))
+    if diagnostics is not None:
+        diagnostics["reachedCells"] = len(costs)
+        diagnostics["outcome"] = "connected" if goal in costs else "disconnected"
     if goal not in costs:
         return None
     cells, grades = [goal], []

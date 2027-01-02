@@ -27,6 +27,7 @@ import { NOW, useLight } from '../../../../arctic-engine/sky/light.ts';
 import { skyMaterial } from '../../../../arctic-engine/sky/sky.ts';
 import { facing, type LightState } from '../../../../arctic-engine/sky/state.ts';
 import { AURORA, DAY, DUSK, GOLDEN, NIGHT } from '../../../../arctic-engine/sky/states.ts';
+import { POT } from '../sim/meal.ts';
 import { EGG, FALL, LEVEL, level, SITE, WIND, type Body, type Yard } from '../sim/yard.ts';
 import { Cook, Driver } from './bears.ts';
 import { Chargers, LAMP_HIGH, LAMPS, PIECES, stand } from './scenery.ts';
@@ -110,9 +111,10 @@ export class World {
   /** `tall`: points of the picture from top to bottom. */
   update(time: number, seconds: number, camera: PerspectiveCamera, focus: Vector3, car: Car, tall: number, gas = 0) {
     this.time = time; this.sky.time.value = time; this.weather(); this.chargers.update(seconds);
-    const ax = seconds ? (car.vx - this.went[0]) / seconds : 0, az = seconds ? (car.vz - this.went[1]) / seconds : 0, s = Math.sin(car.yaw), c = Math.cos(car.yaw); this.went = [car.vx, car.vz]; this.bear.update([clamp(ax * c - az * s, -12, 12), clamp(ax * s + az * c, -12, 12)], camera.position, this.cheer, this.truck.steering, seconds); this.cook.update(focus, this.cheer, seconds); this.cheer = false;
+    const ax = seconds ? (car.vx - this.went[0]) / seconds : 0, az = seconds ? (car.vz - this.went[1]) / seconds : 0, s = Math.sin(car.yaw), c = Math.cos(car.yaw); this.went = [car.vx, car.vz]; this.bear.update([clamp(ax * c - az * s, -12, 12), clamp(ax * s + az * c, -12, 12)], camera.position, this.cheer, this.truck.steering, seconds); this.cook.update(focus, this.cheer, seconds, Math.hypot(camera.position.x - EGG[0], camera.position.z - EGG[2])); this.cheer = false;
     // Smoke from the cooker on the terrace.
     if (seconds) this.powder.emit(44, { kind: 'powder', count: seconds * 9, x: EGG[0], y: EGG[1] + 1.15, z: EGG[2], vx: WIND.x * 0.5, vy: 1.1, vz: WIND.z * 0.5, wide: 0.16, wild: 0.25, size: 0.34, life: 2.6 });
+    if (seconds) this.powder.emit(45, { kind: 'powder', count: seconds * 5, x: POT.x, y: EGG[1] + POT.high, z: POT.z, vx: WIND.x * 0.4, vy: 0.8, vz: WIND.z * 0.4, wide: 0.14, wild: 0.2, size: 0.24, life: 1.6 });
     FRESH.value = Math.min(1, FRESH.value + seconds / 80); this.extras.update(time, seconds, car, gas, this.powder, this.bear.mouth(this.mouth));
     const { at, goes } = this.mover, { beams } = this; at.set(car.x, car.y + 0.5, car.z); goes.set(car.vx, car.vy, car.vz); beams.slice(LAMPS.length).forEach((b, n) => { const side = n ? 0.6 : -0.6; b.at.set(car.x + s * 2.6 + c * side, car.y + 0.1, car.z + c * 2.6 - s * side); b.way.set(s, -0.08, c).normalize(); });
     this.snow.update(this.renderer, time, seconds, camera.position, WIND, this.mover);

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formationTint, ROCK_DOMAINS } from '../src/rock-domains.js';
+import { formationTint, ROCK_DOMAINS, cliffBeddingUV, cliffBeddingGradient } from '../src/rock-domains.js';
 
 // Evaluate the same expression with scalar arithmetic, rather than duplicating its formula.
-const n = v => ({ v, mul: k => n(v * k), add: other => n(v + other.v) });
+const n = v => ({ v, mul: k => n(v * k), div: k => n(v / k), add: other => n(v + other.v) });
 const ops = {
   vec3: (...v) => v,
   mix: (a, b, t) => a.map((v, i) => v + (b[i] - v) * t.v),
@@ -35,4 +35,28 @@ test('formation contacts are continuous, monotone and respond to bedding', () =>
 test('talus retains less of the formation contrast', () => {
   const contrast = l => luminance(tint(1, 1, 0, l)) - luminance(tint(0, 0, 0, l));
   assert.ok(Math.abs(contrast(1) / contrast(0) - ROCK_DOMAINS.talusRetention) < 1e-12);
+});
+
+const coord = (x, y, z) => ({ x: n(x), y: n(y), z: n(z) });
+const pair = (a, b) => [a.v, b.v];
+
+test('cliff bedding samples the along-fjord footprint', () => {
+  assert.deepEqual(cliffBeddingGradient(coord(0, 0, 210), pair), [0, 0.01]);
+  assert.deepEqual(cliffBeddingGradient(coord(0, 0, -210), pair), [0, -0.01]);
+});
+
+test('cliff bedding gradient matches the linear UV finite difference at fixed warp', () => {
+  const p = [1200, 460, -5400], warp = n(0.6);
+  for (const delta of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [6, -2, 45], [-23, 8, -31]]) {
+    const before = cliffBeddingUV(coord(...p), warp, pair);
+    const after = cliffBeddingUV(coord(...p.map((v, i) => v + delta[i])), warp, pair);
+    const gradient = cliffBeddingGradient(coord(...delta), pair);
+    for (let i = 0; i < 2; i++) assert.ok(Math.abs(after[i] - before[i] - gradient[i]) < 1e-12);
+  }
+});
+
+test('cliff bedding preserves position and warp mapping', () => {
+  const uv = cliffBeddingUV(coord(900, 450, -10500), n(0.5), pair);
+  assert.deepEqual(uv, [(450 + 99 + 95) / 900, -0.5]);
+  assert.deepEqual(cliffBeddingGradient(coord(900, 450, 0), pair), [(450 + 99) / 900, 0]);
 });

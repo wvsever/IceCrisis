@@ -34,3 +34,30 @@ Cycles CPU reference renders.
 The new workflow and focused tests were authored but have not yet been
 executed in this connector session. The active main settlement remains
 unchanged until actual evidence supports a reviewed candidate.
+
+## First actual review run and follow-up
+
+[Run 53326753664](https://github.com/wvsever/IceCrisis/actions/runs/53326753664)
+completed focused CPU tests and both baseline renders at commit
+ec8f540e42d54daa29ed910668d27d648812ea7f, scene revision
+r-d423b37ed757bac7608c0665cb5487f3. Artifact 18478288349 SHA-256
+867e0b4a86ff080e7f3168a88db98b41bc431d9d26609ddf1ca8af90ab544e61
+was checked against GitHub metadata and its ZIP CRC checked. Both original
+1280x720 PNGs were opened and their digests matched their capture receipts:
+overview f21625ef71413d93906556f01819ed885de9cbaf2783d12c170d53f1e7c75533;
+village 2dfc4a618f60be42d703881e6da59984971c5aa64b528fa5c7203c65d7ce4e76.
+Painted residential houses are diverse, but the access between rocky
+snow-covered platforms remains visually unclear. The prominent tank still
+competes with the church. The report returned no-route for all four
+authored trials; the candidate build/capture step intentionally skipped.
+No before/after improvement has been shown. The original report did not
+identify why the routes failed.
+
+The next increment reports blocked endpoints, missing terrain, low ground,
+cross-relief, footprint and steep-edge rejection counts. It first tries the
+same authored pairs and then samples nearby grid points up to 8 m away;
+at most 16 additional pairs across the entire search are attempted. Terrain
+sampling is cached and the local terrain crop is expanded accordingly.
+All original slope, width and clearance thresholds remain unchanged.
+These shifted endpoints are exploratory locations, not confirmed entrances.
+The new tests and actual terrain rerun must still be verified.
