@@ -125,12 +125,15 @@ def main() -> int:
     parser.add_argument("--focal-length-mm", type=float, help="full-frame equivalent, 24 mm vertical gate")
     parser.add_argument("--reuse-scene", action="store_true", help="reuse the renderer across captures")
     parser.add_argument("--camera-plan", type=Path, help="append explicit world-space DEV cameras from JSON")
+    parser.add_argument("--interior-lights", action="store_true", help="attach authored cutaway spotlights for twilight/night DEV review")
     parser.add_argument("--package-only", action="store_true", help="retain the isolated review package without starting Chromium")
     parser.add_argument("--profile", choices=("fixture", "full"), default="full")
     parser.add_argument("--lod", type=int, choices=(0, 1, 2), help="force one level of detail")
     parser.add_argument("--together", type=int, metavar="N", help="show up to N parts in each picture")
     parser.add_argument("--cache", type=Path, default=Path("/tmp/af-preview-cache"))
     a = parser.parse_args()
+    if a.interior_lights and '"photographicLights"' not in (ROOT / "scenes" / "layout.schema.json").read_text(encoding="utf-8"):
+        parser.error("--interior-lights requires the shared AFR-03 photographic light contract (#1507)")
     out, views, python = a.out.resolve(), a.views.split(","), sys.executable
     custom_plan = None
     if a.camera_plan:
@@ -205,6 +208,13 @@ def main() -> int:
             scene = apply_plan(scene, custom_plan)
         except (ValueError, ContractError) as error:
             parser.error(f"camera plan: {error}")
+    if a.interior_lights:
+        from interior_light_plan import attach_interior_lights
+        try:
+            count = attach_interior_lights(scene, parts, library().resolve)
+        except ValueError as error:
+            parser.error(str(error))
+        print(f"authored photographic lights: {count}")
     layout.write_text(json.dumps(scene, indent=1), encoding="utf-8")
     commit = run(["git", "rev-parse", "HEAD"], ROOT).strip()
     composed = json.loads(run([python, "-m", "af_scenes", "compose", "--layout", layout, "--built", built, "--materials", cached["materials"],
