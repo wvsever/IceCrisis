@@ -27,6 +27,9 @@ export interface Mover { object: Object3D; /** What belongs to it, as `object` s
 /** Whether two cameras have so little to do with each other that the old picture says nothing about the new one. */
 export function cutBetween(a: { at: Vector3; way: Vector3; wide: number }, b: { at: Vector3; way: Vector3; wide: number }) { return a.at.distanceTo(b.at) > 6 || a.way.dot(b.way) < 0.82 || Math.abs(a.wide / b.wide - 1) > 0.15; }
 
+/** Brightness, and how much it goes to orange or blue and to green or purple; and back. */
+const tones = (c: Vec3) => vec3(dot(c, vec3(0.25, 0.5, 0.25)), c.x.sub(c.z).mul(0.5), dot(c, vec3(-0.25, 0.5, -0.25))) as unknown as Vec3, colours = (t: Vec3) => { const k = t.x.sub(t.z).toVar(); return vec3(k.add(t.y), t.x.add(t.z), k.sub(t.y)).clamp(0, 1) as unknown as Vec3; };
+
 export class Steady {
   /** Where this scene was drawn, in its own points. */ private readonly off = uniform(new Vector2());
   private readonly part = uniform(new Vector2(1, 1)); private readonly whole = uniform(new Vector2(1, 1));
@@ -65,14 +68,15 @@ export class Steady {
     for (const t of this.targets) if (t.width !== w || t.height !== h) { t.setSize(w, h); this.fresh = true; }
     this.whole.value.set(w, h); const at = new Vector3().setFromMatrixPosition(camera.matrixWorld), way = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld), now = { at, way, wide: this.plain.elements[5]! };
     this.kept.value = this.fresh || cutBetween(this.seen, now) ? 0 : 1; this.before.value.copy(this.clip); this.count++;
+    const objects = new Set(moving.map((m) => m.object)), places = new Map([...objects].map((o) => { const l = this.was.get(o); return [o, l && l.picture === this.count - 1 ? l.place : null]; }));
     this.movers.forEach((m, n) => {
       const it = moving[n]; if (!it) { m.into.value.makeScale(0, 0, 0).setPosition(9, 9, 9); return; }
-      const { object, box } = it, world = object.matrixWorld, back = world.clone().invert(), last = this.was.get(object), half = box.getSize(new Vector3()).multiplyScalar(0.5), middle = box.getCenter(new Vector3());
+      const { object, box } = it, back = object.matrixWorld.clone().invert(), last = places.get(object), half = box.getSize(new Vector3()).multiplyScalar(0.5), middle = box.getCenter(new Vector3());
       m.into.value.makeScale(1 / half.x, 1 / half.y, 1 / half.z).multiply(new Matrix4().makeTranslation(-middle.x, -middle.y, -middle.z)).multiply(back);
       // One that was not there a picture ago is taken to have stood still.
-      m.before.value.copy(this.clip); if (last && last.picture === this.count - 1) m.before.value.multiply(last.place).multiply(back);
-      if (last) { last.place.copy(world); last.picture = this.count; } else this.was.set(object, { place: world.clone(), picture: this.count });
+      m.before.value.copy(this.clip); if (last) m.before.value.multiply(last).multiply(back);
     });
+    for (const o of objects) this.was.set(o, { place: o.matrixWorld.clone(), picture: this.count });
     const [from, to] = this.targets; this.targets.reverse(); swappable(this.history).value = from.texture; swappable(this.shown).value = to.texture;
     renderer.setRenderTarget(to); this.mixing.render(renderer); renderer.setRenderTarget(null); this.showing.render(renderer);
     this.clip.multiplyMatrices(this.plain, camera.matrixWorldInverse); Object.assign(this.seen, now); this.fresh = false;
@@ -89,7 +93,7 @@ export class Steady {
         const tap = clamp(near.add(ivec2(x, y)) as never, ivec2(0) as never, last as never).toVar() as unknown as Spot, c = (texture(film.texture).load(tap) as unknown as Vec4).toVar(), rgb = c.rgb as unknown as Vec3;
         // Lanczos with two lobes, as in FSR 2, as wide as a point of the screen is in the scene.
         const e = here.sub(vec2(near.add(ivec2(x, y))).add(0.5).add(this.off)).toVar(), d = e.mul(scale), q = min(dot(d, d), 4).toVar(), taper = q.mul(0.25).oneMinus(), w = q.oneMinus().mul(taper.mul(taper).mul(taper)).toVar();
-        sum.addAssign(rgb.mul(w)); all.addAssign(w); mean.addAssign(rgb); square.addAssign(rgb.mul(rgb)); low.assign(min(low, rgb)); high.assign(max(high, rgb)); quick.assign(max(quick, c.a.mul(x || y ? 0.5 : 1)));
+        sum.addAssign(rgb.mul(w)); all.addAssign(w); const t = tones(rgb).toVar(); mean.addAssign(t); square.addAssign(t.mul(t)); low.assign(min(low, rgb)); high.assign(max(high, rgb)); quick.assign(max(quick, c.a.mul(x || y ? 0.5 : 1)));
         // The same without any sharpness, for what has nothing to be mixed with: there the points of the scene would show as a grid.
         const v = exp(dot(e, e).mul(-2.3)).toVar(); soft.addAssign(rgb.mul(v)); softly.addAssign(v);
         // What stands nearest says how this place moves, or edges would trail behind what they belong to.
@@ -97,18 +101,22 @@ export class Steady {
       }
       const even = soft.div(softly).toVar(), now = select(all.greaterThan(0.1), clamp(sum.div(max(all, 0.1)), low, high), even).toVar() as unknown as Vec3; mean.divAssign(9);
       const there = world.mul(vec4(place(which as unknown as Vec2, max(close, 1e-5) as unknown as Float), 1)).toVar(), old = this.before.mul(there).toVar();
-      for (const m of this.movers) { const p = abs(m.into.mul(there).xyz).toVar(); If(max(p.x, max(p.y, p.z)).lessThan(1), () => { old.assign(m.before.mul(there)); }); }
+      const still = old.toVar(), moved = float(0).toVar(), parted = float(0).toVar(); for (const m of this.movers) { const p = abs(m.into.mul(there).xyz).toVar(), then = m.before.mul(there).toVar(); parted.assign(max(parted, length(then.xy.div(max(then.w, 1e-4)).sub(still.xy.div(max(still.w, 1e-4))).mul(this.whole).mul(0.5)))); If(max(p.x, max(p.y, p.z)).lessThan(1), () => { old.assign(then); moved.assign(1); }); }
       const ndc = old.xy.div(max(old.w, 1e-4)), from = uv.sub(which.div(this.part)).add(vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5))).toVar() as unknown as Vec2, step = length(from.sub(uv).mul(this.whole)).toVar() as unknown as Float;
       const known = this.kept.greaterThan(0.5).and(old.w.greaterThan(0)).and(from.x.greaterThan(0)).and(from.y.greaterThan(0)).and(from.x.lessThan(1)).and(from.y.lessThan(1)), out = vec3(even).toVar();
       If(known, () => {
-        const was = this.sharp(from).toVar(), wide = sqrt(max(square.div(9).sub(mean.mul(mean)), 0)).mul(mix(1.25, 0.8, smoothstep(0, 12, step))).toVar();
+        // Brightness and colour apart: in front of a fence of black and white bars anything is bright enough, but nothing is red.
+        const was = tones(this.sharp(from)).toVar(), wide = sqrt(max(square.div(9).sub(mean.mul(mean)), 0)).mul(mix(1.25, 1, smoothstep(0, 12, step))).toVar();
         // Colours that are nowhere around here now belong to something that has gone. Pulled to the middle, and not cut off for each colour, so no hue appears.
-        const gap = was.sub(mean).toVar(), much = abs(gap).div(max(wide, 1 / 512)).toVar(), fit = mean.add(gap.div(max(max(much.x, max(much.y, much.z)), 1)));
-        // A place that the nearest look just misses learns less from this scene. Snow in the air has no history of its own.
-        const sure = clamp(all, 0.1, 1), passing = quick.mul(1.7).min(0.9).toVar(), share = max(sure.mul(FRESH).mul(smoothstep(0, 24, step).mul(1.2).add(1)), passing);
+        const gap = was.sub(mean).toVar(), much = abs(gap).div(max(wide, 1 / 512)).toVar(), far = max(much.x, max(much.y, much.z)).toVar(), fit = colours(mean.add(gap.div(max(far, 1))) as unknown as Vec3);
+        // Where a moving thing was and is no longer, all that is kept is of that thing (not while it stands still: its edge only trembles with the looks). The same where the kept picture is of something quite different, as in a turning wheel.
+        const left = this.history.sample(from).level(float(0)).a.sub(moved).clamp(0, 1).mul(smoothstep(0.25, 1.5, parted)), lost = max(left.mul(0.9), smoothstep(1.5, 5, far).mul(0.3));
+        // A place that the nearest look just misses learns less from this scene. Snow in the air has no history of its own. Nor has what is lost; both get the soft picture of now, or its points would show as blocks.
+        // While a place moves, old pictures are read between their points again and again; bars of a fence then run together, unless more comes from now.
+        const sure = clamp(all, 0.1, 1), passing = max(quick.mul(1.7).min(0.9), lost).toVar(), share = max(sure.mul(FRESH).mul(smoothstep(0, 3, step).mul(2).add(1)), passing);
         out.assign(mix(fit, mix(now, even, smoothstep(0.02, 0.2, passing)), share));
       });
-      return vec4(out, 1);
+      return vec4(out, moved);
     });
   }
   /** The kept picture between its points, without getting softer each time (Catmull-Rom in five looks). */
