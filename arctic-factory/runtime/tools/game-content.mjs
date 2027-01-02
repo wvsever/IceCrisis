@@ -11,7 +11,7 @@ import { assertStage } from '../src/loader.js';
 
 const RUNTIME = fileURLToPath(new URL('..', import.meta.url)), ENTRY = 'land.js';
 /** The place a landscape is made as. A game may not name a scene, so it looks for its place in the list. */
-const PLACES = { 'AF-LANDSCAPE-002': 'frozen-fjord', 'AF-LANDSCAPE-007': 'atlantic-road' };
+const PLACES = { 'AF-LANDSCAPE-002': 'frozen-fjord', 'AF-LANDSCAPE-007': 'atlantic-road', 'AF-LANDSCAPE-008': 'working-harbour' };
 const arg = name => { const i = process.argv.indexOf(`--${name}`); if (i < 0 || !process.argv[i + 1]) throw new Error(`--${name} is required`); return process.argv[i + 1]; };
 const git = (...a) => { const r = spawnSync('git', a, { cwd: RUNTIME, encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${a[0]}: ${r.stderr}`); return r.stdout.trim(); };
 
