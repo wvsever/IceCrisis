@@ -6,13 +6,13 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector4 } from 'three/webgpu';
 import { Fn, If, attribute, cameraPosition, cross, exp, float, floor, fract, log2, max, min, mix, normalWorldGeometry, normalize, pow, positionWorld, property, sRGBTransferEOTF, select, sin, smoothstep, specularColorBlended, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { createNoiseTexture } from './noise.js';
-import { clearPaneWeight, glazingTransmission, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE } from './glazing-optics.js';
+import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT } from './glazing-optics.js';
 
 export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structure/simple';
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
 export const SURFACES = [['painted-boards', true], ['timber', true], ['painted-steel', true], ['corrugated', true], ['concrete', true],
   ['roofing', true], ['masonry', true], ['metal', true], ['moulded', true], ['glass', false], ['snow', false], ['ice', false],
-  ['brick', true], ['solar', true], ['foliage', true], ['asphalt', true]];
+  ['brick', true], ['solar', true], ['foliage', true], ['asphalt', true], ['facade-coating', true]];
 /** Surfaces without a set lie in the middle of the table; the layers of the textures go on behind them. */
 const PLAIN = SURFACES.filter(([, textured]) => !textured).length, BEHIND = SURFACES.findLastIndex(([, textured]) => !textured);
 const INDEX = Object.fromEntries(SURFACES.map(([name], i) => [name, i]));
@@ -28,12 +28,16 @@ const MAPS = ['baseColor', 'normal', 'orm', 'paint'];
 const LOOK = {
   'painted-boards': { pieces: [0, 28], jitter: 0.15, paint: 0.58, show: 0.42 }, timber: { pieces: [0, 26], jitter: 0.22 },
   'painted-steel': { pieces: [2, 3], jitter: 0.09, paint: 0.42, show: 0.06 }, corrugated: { pieces: [4, 2], jitter: 0.10, paint: 0.46, show: 0.15 },
-  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {}, asphalt: {},
+  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {}, asphalt: {}, 'facade-coating': {},
 };
 
 /** Validates the surface table: every textured surface once, at its index, all of one resolution. */
 export function normalizeSurfaces(json) {
-  const list = json.materials, wanted = SURFACES.filter(([, textured]) => textured);
+  const list = json.materials, full = SURFACES.filter(([, textured]) => textured);
+  // Older immutable DEV packages predate the appended facade coating. Only the exact old prefix is allowed.
+  if (json.surfaceLayout !== undefined && json.surfaceLayout !== 'facade-coating-v1') throw new Error('Unknown surface layout');
+  const legacy = json.surfaceLayout === undefined && list?.length === full.length - 1;
+  const wanted = legacy ? full.slice(0, -1) : full;
   if (!Array.isArray(list) || list.length !== wanted.length) throw new Error(`Surface table needs ${wanted.length} surfaces`);
   const sorted = [...list].sort((a, b) => a.surfaceIndex - b.surfaceIndex);
   sorted.forEach((s, i) => {
@@ -145,6 +149,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       // Windows. UVs are metres from the middle of the window in cells of 16 m, one cell to a window.
       const window_ = floor(at.div(16)).toVar(), pane = at.sub(window_.mul(16).add(8)).toVar(), dice = k => fract(sin(window_.dot(vec2(127.1, 311.7)).add(k)).mul(43758.5453)).toVar();
       const behind = step(cause.x, PANE - 0.03).toVar(), cloth = smoothstep(0.08, 0.11, min(paint.r, min(paint.g, paint.b))).toVar();
+      const optical = paneOpticalWeight(behind, lit.w).toVar();
       // The room is a box as wide as the window and a bit more, seen by following the view through the pane to a wall.
       const ray = vec3(view.dot(T), view.dot(B).negate(), view.dot(N).negate().max(0.08)).add(vec3(1e-5, 1e-5, 0)).toVar();
       const walls = cause.x.mul(0.5).add(dice(1).mul(0.9)).add(0.5).toVar(), deep = dice(2).mul(1.6).add(2.2).toVar(), ceiling = cause.y.mul(0.5).add(0.35).toVar(), ground = cause.y.mul(-0.5).sub(0.8).toVar();
@@ -155,10 +160,14 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       // One noise lookup is what stands in the room, the other the frost on the pane.
       const stands = stain(hit.xy.add(vec2(hit.z.mul(0.8), window_.x)).div(4.2)), fine = stain(pane.div(0.34).add(window_.mul(0.37)));
 
-      // Window panes are never quite flat: each leaf hangs at its own angle and bulges with the pressure between its two sheets. They lean
-      // up a little, because the environment map has only dark ground just below the horizon, where a real window mirrors far snow, sea and sky.
-      const leaf = dice(3).add(step(0, pane.x).mul(0.41)).fract().toVar(), tilt = vec2(leaf.sub(0.5), leaf.mul(7).fract().sub(0.5)).mul(0.05).add(pane.mul(0.03).mul(behind)).toVar();
-      bump.assign(T.mul(tilt.x).add(B.mul(tilt.y)).add(vec3(0, 0.07, 0)).add(vec3(field(36, 'r'), 0, field(36, 'b')).sub(vec3(0.5, 0, 0.5)).mul(0.03)));
+      // Flat architectural glazing uses small, bounded slope variations, independent
+      // of pane size. Do not bend the reflection upward to sample brighter sky.
+      // Keep the previous treatment for lamps, signals and the no-room sentinel.
+      const leaf = dice(3).add(step(0, pane.x).mul(0.41)).fract().toVar();
+      const leafTilt = vec2(leaf.sub(0.5), leaf.mul(7).fract().sub(0.5)).mul(paneDistortionScale(optical, 0.05, GLASS_LEAF_TILT));
+      const bulge = mix(pane.mul(0.03).mul(behind), pane.div(cause.xy.max(vec2(0.1))).clamp(-0.5, 0.5).mul(GLASS_PANE_BULGE), optical);
+      const tilt = leafTilt.add(bulge).toVar();
+      bump.assign(T.mul(tilt.x).add(B.mul(tilt.y)).add(vec3(0, 0.07, 0).mul(optical.oneMinus())).add(vec3(field(36, 'r'), 0, field(36, 'b')).sub(vec3(0.5, 0, 0.5)).mul(paneDistortionScale(optical, 0.03, GLASS_MACRO_TILT))));
 
       // Inside: a hanging lamp lights walls, floor and ceiling, or grey daylight falls in and fades with depth. Cloth hangs in folds.
       const lamp = vec3(dice(4).sub(0.5).mul(walls), ceiling.sub(0.45), deep.mul(0.55)).toVar(), start = vec3(pane.x, pane.y.negate(), 0).toVar();
@@ -180,11 +189,13 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       const neutral = paint.dot(vec3(0.2126, 0.7152, 0.0722)).max(GLASS_BACKING_FLOOR);
       const backing = mix(paint, vec3(neutral), GLASS_BACKING_NEUTRAL_SHARE);
       const through = glazingTransmission(view.dot(N).abs()).toVar();
-      const interior = mix(paint.mul(room), backing.mul(room).mul(through), clear);
+      // A blind changes the interior backing, not the dielectric interfaces.
+      const attenuation = mix(float(1), through, optical).toVar();
+      const interior = mix(paint.mul(room), backing.mul(room), clear).mul(attenuation);
       albedo.assign(mix(interior, vec3(0.74, 0.78, 0.82), frost)); rough.assign(mix(float(0.07), float(0.65), frost));
       glazed.assign(frost.oneMinus());
       // Lamp light behind a window, in cd/m2 before exposure.
-      glow.assign(lit.rgb.mul(wear).mul(room).mul(mix(float(1), through, clear)).mul(frost.mul(0.6).oneMinus()).mul(420).mul(exposure));
+      glow.assign(lit.rgb.mul(wear).mul(room).mul(attenuation).mul(frost.mul(0.6).oneMinus()).mul(420).mul(exposure));
     };
 
     const others = () => {
@@ -212,7 +223,8 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
         const sunny = smoothstep(-0.3, 0.9, N.dot(SOUTH)).toVar(), open = smoothstep(0.45, 0.9, mask.g).toVar();
         const splash = smoothstep(0.75, 0, height.add(grimeAt.g.sub(0.5).mul(0.6))).mul(smoothstep(-1.2, -0.1, height).mul(0.6).add(0.4)).mul(land).mul(wall).toVar();
         // Each board, plate or sheet has faded in its own way.
-        const vary = chance.sub(0.5).mul(piece.z).mul(smoothstep(1, 0.75, spread)).add(patchy.sub(0.5).mul(0.20)).add(large.sub(0.5).mul(0.16)).toVar();
+        const coating = is('facade-coating').toVar();
+        const vary = chance.sub(0.5).mul(piece.z).mul(smoothstep(1, 0.75, spread)).add(patchy.sub(0.5).mul(0.20)).add(large.sub(0.5).mul(0.16)).mul(mix(float(1), float(0.22), coating)).toVar();
         const shade = c.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).div(stats.x).toVar();
         // Roofs that a person could climb: grit and dust grey their covering. A spire sheds both and stays as dark as its slate.
         const pitched = smoothstep(0.57, 0.67, N.y).toVar(), felt = roofing.mul(pitched).toVar(), ribbed = sheet.mul(pitched).toVar();
@@ -254,7 +266,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
           // Dirt keeps to sheltered corners and joints, and runs down walls from their edges.
           const sheltered = mask.g.oneMinus().mul(0.75).add(r.w.oneMinus().mul(0.35)).mul(grimeAt.g.mul(0.9).add(0.45)).toVar();
           const finger = smoothstep(0.38, 0.66, grimeAt.b.mul(0.7).add(fine.r.mul(0.3))).toVar();
-          const dirt = sheltered.add(streak.mul(0.18)).add(runs.mul(finger).mul(mix(float(0.22), float(1), stone))).add(splash.mul(0.42)).saturate().toVar();
+          const dirt = sheltered.add(streak.mul(0.18)).add(runs.mul(finger).mul(mix(float(0.22), float(1), stone))).add(splash.mul(0.42)).saturate().mul(mix(float(1), float(0.35), coating)).toVar();
           const now = built.mul(mix(vec3(1), vec3(0.42, 0.385, 0.34), dirt)).toVar(), rust = float(0).toVar(), bloom = float(0).toVar(), slime = float(0).toVar(), damp = float(0).toVar();
           If(steel.add(sheet).add(stone).mul(wall).greaterThan(0), () => {
             // Rust weeps from edges and fittings of steel, and from the iron in concrete: an orange film that thins out downwards.
@@ -265,7 +277,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
           If(land.greaterThan(0.5), () => {
             // On land the foot of a wall is damp from drifts and thaw. Algae like the side that the sun does not dry.
             damp.assign(smoothstep(0.38, 0.05, height.add(patchy.sub(0.5).mul(0.3)).add(fine.r.sub(0.5).mul(0.12))).mul(wall));
-            const green = splash.max(sheltered.mul(0.5)).mul(sunny.oneMinus()).mul(steel.add(is('metal')).oneMinus().saturate()).mul(smoothstep(0.35, 0.6, fine.g.mul(0.5).add(patchy.mul(0.5)))).mul(0.45);
+            const green = splash.max(sheltered.mul(0.5)).mul(sunny.oneMinus()).mul(steel.add(is('metal')).oneMinus().saturate()).mul(smoothstep(0.35, 0.6, fine.g.mul(0.5).add(patchy.mul(0.5)))).mul(0.45).mul(mix(float(1), float(0.20), coating));
             now.assign(mix(now.mul(damp.mul(-0.28).add(1)), vec3(0.085, 0.10, 0.055), green));
             bloom.assign(stone.mul(smoothstep(0.62, 0.8, fine.a.mul(0.5).add(grimeAt.r.mul(0.5)))).mul(0.14));
             now.assign(mix(now, vec3(0.66, 0.67, 0.66), bloom));

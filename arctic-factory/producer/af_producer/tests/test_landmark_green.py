@@ -66,5 +66,44 @@ class HedgeTest(unittest.TestCase):
         self.assertGreater(counts[1], counts[2])
 
 
+class SpruceVariantTest(unittest.TestCase):
+    def test_variant_meshes_within_lod_budgets(self):
+        for name, make, height in (
+            ("spruce_broad", green.spruce_broad, 12.4),
+            ("spruce_young_narrow", green.spruce_young_narrow, 5.2),
+        ):
+            bounds, counts = [], []
+            for detail, limit in ((0, 110_000), (1, 50_000), (2, 5_000)):
+                with self.subTest(name=name, detail=detail):
+                    k = Kit(11, detail, name)
+                    make(k)
+                    points = np.concatenate([c[0] for c in k.chunks])
+                    self.assertTrue(np.all(np.isfinite(points)))
+                    self.assertLess(float(points[:, 1].min()), -.8)
+                    self.assertLess(abs(float(points[:, 1].max()) - height), .8)
+                    count = sum(len(c[6]) for c in k.chunks)
+                    bounds.append(np.stack([points.min(0), points.max(0)]))
+                    counts.append(count)
+                    self.assertLessEqual(count, limit)
+            # A failed subtest may leave an incomplete sample; report the original failure.
+            if len(counts) != 3:
+                continue
+            self.assertGreater(counts[0], counts[1])
+            self.assertGreater(counts[1], counts[2])
+            for box in bounds[1:]:
+                self.assertLess(float(np.abs(box - bounds[0]).max()), 1.0)
+
+    def test_coarse_variant_is_deterministic(self):
+        for name, make in (("spruce_broad", green.spruce_broad),
+                           ("spruce_young_narrow", green.spruce_young_narrow)):
+            a, b = Kit(11, 2, name), Kit(11, 2, name)
+            make(a)
+            make(b)
+            self.assertEqual(len(a.chunks), len(b.chunks))
+            for left, right in zip(a.chunks, b.chunks):
+                for x, y in zip(left, right):
+                    np.testing.assert_array_equal(x, y)
+
+
 if __name__ == "__main__":
     unittest.main()

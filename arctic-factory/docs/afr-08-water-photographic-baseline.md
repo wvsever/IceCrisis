@@ -36,4 +36,19 @@ The existing Factory preview `runtime/src/water.js` already contains a planar mi
 
 After each meaningful code change, build and test in CPU-only Linux, capture the same views, open originals and record concrete defects improved or regressed. Actual software WebGPU is valid for functional and visual evidence, not physical-GPU performance. CPU Cycles may provide an additional reference but is not a substitute for an actual runtime frame. Keep images original and no AI enhancement. No TST/PRD or release claim.
 
-Status: baseline requested; source audit only. No rendering code changed, no test execution or visual improvement claimed.
+Status at first submission: baseline requested; source audit only.
+
+## Original baseline inspection — 2 January 2027
+
+Both terminal REF receipts succeeded. Both original archive SHA-256 values and original PNG SHA-256 values were independently checked; PNGs were opened and inspected at 1920 × 1080. Scene revision `r-3970916adce99a79c1fa2667420bef66`; software WebGPU; pinned checkout above. No physical GPU claim.
+
+| View | Original run | Original PNG SHA-256 |
+| --- | --- | --- |
+| Waterline | [53220483703](https://github.com/wvsever/IceCrisis/actions/runs/53220483703) | `9173d1d1ba6fbc88ed3ebb4c899590fd7b5d2726d1e217b5e0d65dd6285bcf6a` |
+| Coast | [53220699369](https://github.com/wvsever/IceCrisis/actions/runs/53220699369) | `3117588ab89ece1184e9a87730ba9abac236c3d4b0327deaac85b65ab839e9bd` |
+
+Observed: clear mountain reflections are coherent over much of both views; foreground water is low-contrast with relatively uniform fine detail. The coastline has a sharp dry-looking rock/water boundary with little visible localized foam. The waterline has limited near-field optical variation. Real photographic comparisons include [Scoresby Sound calm reflections](https://en.ponant.com/cruises/going-through/scoresby-sound-glssg) and [Northwest Fjord coastal water](https://www.chimuadventures.com/en-us/arctic/northern-lights-explorer-2026-sylvia-earle): mirror-like water can be natural; preserve calm patches and test locally variable short chop rather than indiscriminate blur. These are qualitative references, not matched sea states.
+
+### Candidate 03 — spatial wind and short waves
+
+The existing preview TSL material samples a second, smaller wind field, retains low-wind patches, and increases the finest normal and reflection slopes. Local wind also affects highlight roughness, following the shared engine's principle of representing unresolved slopes through roughness. Uses existing deterministic CPU textures and mirror pass, without another renderer or additional render target. No change to gameplay water heights, scene geometry or simulation. Existing two-view WebGPU regression covers both cameras and provenance; no new tests were executed in this session. Matched candidate renders and inspection are required before claiming improvement. Remaining coastline foam, absorption, submerged optics and storm coverage are separate changes.

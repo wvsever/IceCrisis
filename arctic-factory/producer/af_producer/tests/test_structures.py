@@ -134,6 +134,38 @@ class OfficeTest(unittest.TestCase):
                     self.assertLess(lie(x, z), lm.PAVING_TOP)
         self.assertTrue(np.isinf(lm.entrance_paving_drift_limit(6., 6.)))
 
+    def test_garage_snow_exclusion_from_apron_and_drift_skirts(self):
+        from af_producer.structures import landmark as lm
+        # The garage apron and drifting snow are separate generators from
+        # the garage itself. Verify their actual emitted triangles, including
+        # cut skirts, at every LOD in common office-local coordinates.
+        for detail in (0, 1, 2):
+            for draw, offset in ((lm._parking_apron, 30.0), (lm._office_drifts, 0.0)):
+                with self.subTest(detail=detail, producer=draw.__name__):
+                    k = Kit(11, detail, "garage-snow")
+                    draw(k)
+                    self.assertTrue(k.chunks)
+                    checked = 0
+                    for c in k.chunks:
+                        if c[4][0] != INDEX["snow"]:
+                            continue
+                        tri = c[0][c[6]]
+                        checked += len(tri)
+                        # Vertices, edge midpoints and interior barycentric
+                        # samples catch bridges across the nonconvex drive.
+                        for i in range(5):
+                            for j in range(5 - i):
+                                a, b = i / 4, j / 4
+                                p = a * tri[:, 0] + b * tri[:, 1] + (1 - a - b) * tri[:, 2]
+                                distance = lm.garage_snow_distance(p[:, 0], p[:, 2] - offset)
+                                self.assertGreaterEqual(float(distance.min()), -.005)
+                    self.assertGreater(checked, 0)
+        # Recessed door and approach are excluded, but ordinary yard snow
+        # remains permitted. The original drive geometry is not extended.
+        self.assertLess(float(lm.garage_snow_distance(lm.HALF - lm.GARAGE_DEPTH, lm.LANE["z"])), 0)
+        self.assertGreater(float(lm.garage_snow_distance(0, -15)), 0)
+        self.assertGreater(float(lm.dug(lm.HALF - lm.GARAGE_DEPTH, lm.LANE["z"])), 0)
+
     def test_garage_door_reveal_and_wall_snow_clearance(self):
         from af_producer.structures import landmark as lm
         for detail in (0, 1, 2):
@@ -473,6 +505,40 @@ class ChargerTest(unittest.TestCase):
                 self.assertGreaterEqual(float(body[:, 1].max()), lm.H - .05)
                 self.assertLessEqual(float(np.abs(body[:, 0]).max()), .15)
 
+    def test_charging_lead_is_continuous_and_docked(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1):
+            path = lm._charging_cable_path(lm.H, detail)
+            np.testing.assert_allclose(path[0], (-.11, lm.H - .52, .065))
+            np.testing.assert_allclose(path[-1], (-.185, lm.H - .52, -.065))
+            self.assertTrue(np.all(np.linalg.norm(np.diff(path, axis=0), axis=1) > 0))
+            self.assertGreater(float(path[:, 1].min()), .20)
+            self.assertLess(float(path[:, 1].min()), .30)
+            self.assertTrue(np.all(path[:, 0] <= -.10))
+            k = Kit(11, detail, "connector")
+            lm._charging_connector(k, lm.H, True)
+            lead = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.CABLE_TINT)]
+            self.assertTrue(lead)
+            p = np.concatenate([c[0] for c in lead])
+            self.assertLess(float(p[:, 1].min()), .30)
+            self.assertTrue(all(np.allclose(c[5], 0) for c in k.chunks))
+            # The destroyed post has only its cradle, not an intact hanging cable.
+            broken = Kit(11, detail, "connector")
+            lm._charging_connector(broken, lm.H, False)
+            self.assertFalse(any(np.allclose(c[3][0, :3], lm.CABLE_TINT) for c in broken.chunks))
+
+    def test_chamfered_enclosure_preserves_nominal_bounds(self):
+        from af_producer.structures import landmark as lm
+        k = Kit(11, 0, "enclosure")
+        lm._chamfered_post(k, (0, .7, 0), (.20, 1.32, .15), "moulded", lm.POST, .12)
+        p = np.concatenate([c[0] for c in k.chunks])
+        np.testing.assert_allclose(p.min(axis=0), (-.10, .04, -.075), atol=1e-6)
+        np.testing.assert_allclose(p.max(axis=0), (.10, 1.36, .075), atol=1e-6)
+        self.assertGreater(sum(len(c[6]) for c in k.chunks), 12)
+        self.assertAlmostEqual(volume(lambda q: lm._chamfered_post(
+            q, (0, .7, 0), (.20, 1.32, .15), "moulded", lm.POST, .12)),
+            (.20 * .15 - 2 * .006 ** 2) * 1.32, places=6)
+
 
 DRAWN = tuple(asset for asset in MODULES if asset not in ITEMS)  # test_items builds the others
 
@@ -531,6 +597,34 @@ class AssetTest(unittest.TestCase):
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_facade_coating_is_a_clean_dielectric(self):
+        from af_producer.structures.textures import build_surface
+        from af_producer.structures.textures_recipes import Grid, facade_coating
+        self.assertEqual(INDEX["facade-coating"], 16)
+        for size in (128, 512):
+            with self.subTest(size=size):
+                albedo, height, rough, cavity, hold = facade_coating(Grid(size, 11, 4.0))
+                self.assertLess(float(np.ptp(height)), .0003)
+                self.assertLess(float(np.ptp(albedo)), .10)
+                self.assertIsNone(hold)
+                self.assertTrue(np.all((rough >= .40) & (rough <= .60)))
+                maps = build_surface("facade-coating", size, 11, 4.0)
+                for key, pixels in build_surface("facade-coating", size, 11, 4.0).items():
+                    np.testing.assert_array_equal(pixels, maps[key])
+                self.assertEqual(int(maps["orm"][..., 2].max()), 0)
+                self.assertEqual(int(maps["paint"].min()), 255)
+                self.assertGreater(int(maps["normal"][..., 2].min()), 250)
+
+    def test_office_cladding_uses_coating_at_all_lods(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "office")
+            lm.office(k)
+            coated = [c for c in k.chunks if c[4][0] == INDEX["facade-coating"]]
+            self.assertTrue(any(np.allclose(c[3][0, :3], lm.WHITE) for c in coated))
+            self.assertTrue(any(np.allclose(c[3][0, :3], (.12, .125, .135)) for c in coated))
+
+
     def test_brick_mortar_is_shallow_mineral_and_deterministic(self):
         from af_producer.structures.textures_recipes import Grid, brick
         from af_producer.structures.textures import build_surface

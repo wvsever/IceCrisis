@@ -5,15 +5,16 @@ Initial increment: establish original reference evidence before changing any ves
 AF-SHIP-001 contains `fishing_boat` (12 m), `trawler` (42 m), `supply_ship` (70 m), `icebreaker` (104 m) and `rescue_boat` (20 m). The existing `ships.py`, `ships_hull.py` and `ships_details.py` already implement lofted hulls, superstructures, deck fittings, markings, weathering and frozen spray. Improve these, not a parallel ship generator. No ferry or dedicated cargo/research vessel is presently in this catalogue.
 
 ## Original baseline
-The [ship review workflow](../../.github/workflows/arctic-factory-ships.yml) runs the existing Blender parts renderer on the exact PR head, using the AF-LANDSCAPE-002 harbour fixture package (including AF-MATERIAL-002 structure maps), LOD0, fixed daylight, 24 samples, 640×360 and four CPU threads. It writes 35 original PNGs (front, stern-quarter, both sides, elevated, close-up and water-level bow-quarter for all five vessels), the renderer reports and a SHA-256 manifest. This is a low-cost inspection baseline, not a final photographic render. Review artifacts can be downloaded from Actions; retain important originals outside Git. The current preset set lacks a true stern elevation; use the shared AFR-10 camera improvements (PR #1321) once available rather than adding a second camera system.
+The [ship review workflow](../../.github/workflows/arctic-factory-ships.yml) runs the existing Blender parts renderer on the exact PR head, using the isolated AF-LANDSCAPE-003 structure-review fixture package (including AF-MATERIAL-002 structure maps). The package is built from just the five vessels and review yard, without composing the harbour settlement or starting Chromium; the Cycles renderer uses only its materials and lighting. Capture settings: LOD0, fixed daylight, 24 samples, 640×360 and four CPU threads. It writes 35 original PNGs (front, stern-quarter, both sides, elevated, close-up and water-level bow-quarter for all five vessels), the renderer reports and a SHA-256 manifest. This is a low-cost inspection baseline, not a final photographic render. Review artifacts can be downloaded from Actions; retain important originals outside Git. The current preset set lacks a true stern elevation; use the shared AFR-10 camera improvements (PR #1321) once available rather than adding a second camera system.
 
 Local CPU-only route, from repository root after setting up the pinned Blender:
 ```sh
 arctic-factory/setup_cloud.sh --no-runtime
 source ~/.local/share/arctic-factory/env.sh
-"$AF_BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --scene AF-LANDSCAPE-002 --profile fixture --out /tmp/afr14-landscape
+"$AF_BLENDER_PYTHON" arctic-factory/scenes/preview_structures.py --package-only --profile fixture --lod 0 --out /tmp/afr14-package \
+  --part fishing_boat --part trawler --part supply_ship --part icebreaker --part rescue_boat
 "$AF_BLENDER" -b --factory-startup --python-exit-code 1 -P arctic-factory/producer/af_producer/structures/blender_parts.py -- \
-  --package /tmp/afr14-landscape/package --out /tmp/afr14-baseline \
+  --package /tmp/afr14-package/package --out /tmp/afr14-baseline \
   --part fishing_boat --part trawler --part supply_ship --part icebreaker --part rescue_boat \
   --views front,back34,side,left,aerial,near --light clear-daylight --size 640x360 --samples 24 --threads 4 --seed 1
 ```

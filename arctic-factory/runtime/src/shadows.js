@@ -3,6 +3,7 @@ import { Frustum, Matrix4, OrthographicCamera, Vector3, Vector4, WebGPUCoordinat
 import { normalWorldGeometry, positionView, positionWorld, uniform } from 'three/tsl';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightShadow } from 'three/addons/lights/SunLightShadow.js';
+import { closeViewSplits } from './shadow-detail.js';
 
 const CASCADES = 4, FADE = 0.12, UP = new Vector3(0, 1, 0), ORIGIN = new Vector3();
 
@@ -29,6 +30,8 @@ class FjordSunShadow extends SunLightShadow {
     this.nearestSplit = 4; // the first cascade starts here at the latest; closer fragments still use it
     this.casters = null;   // Box3 of everything that can cast
     this.fitTo = null;     // camera the cascades follow; the mirror pass shares the main view's maps
+    this.subjectDistance = null; // fixed-view target distance, when supplied by the scene
+    this.splitDistances = null;
     this.autoUpdate = false;
   }
 
@@ -37,8 +40,10 @@ class FjordSunShadow extends SunLightShadow {
     if (!view) return;
     const inset = Math.min(0.25, (Math.ceil(this.radius) + 1) / this.mapSize.x), usable = this.mapSize.x * (1 - 2 * inset);
     const near = view.near, far = Math.min(this.camera.far, view.far);
-    const splits = cascadeSplits(Math.max(near, this.nearestSplit), far);
-    splits[0] = near;
+    const legacy = cascadeSplits(Math.max(near, this.nearestSplit), far);
+    legacy[0] = near;
+    const splits = closeViewSplits(legacy, this.subjectDistance);
+    this.splitDistances = splits;
     const direction = new Vector3().setFromMatrixPosition(light.matrixWorld).negate().normalize();
     const orientation = new Matrix4().lookAt(ORIGIN, direction, Math.abs(direction.y) > 0.99 ? new Vector3(0, 0, 1) : UP);
     const toLight = orientation.clone().transpose(), viewToLight = toLight.clone().multiply(view.matrixWorld);

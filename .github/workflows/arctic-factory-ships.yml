@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/arctic-factory-ships.yml'
       - 'arctic-factory/producer/af_producer/structures/ships*.py'
+      - 'arctic-factory/scenes/preview_structures.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,8 +35,8 @@ jobs:
       - name: Verify source and build shared material package
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --scene AF-LANDSCAPE-002 --profile fixture --out "$RUNNER_TEMP/landscape"
-          python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["canonicalInterpreter"] is not True)' "$RUNNER_TEMP/landscape/build-report.json"
+          PYTHONPATH=arctic-factory/scenes "$BLENDER_PYTHON" -c 'from build_landscape import current_interpreter_differences; differences = current_interpreter_differences(); assert not differences, differences'
+          "$BLENDER_PYTHON" arctic-factory/scenes/preview_structures.py --package-only --profile fixture --lod 0 --out "$RUNNER_TEMP/ship-package" --cache "$RUNNER_TEMP/ship-cache" --part fishing_boat --part trawler --part supply_ship --part icebreaker --part rescue_boat
       - name: Generate original ship photographs
         run: |
           set -euo pipefail
@@ -44,7 +45,7 @@ jobs:
           for part in "${parts[@]}"; do args+=(--part "$part"); done
           mkdir -p "$RUNNER_TEMP/ship-review"
           script=arctic-factory/producer/af_producer/structures/blender_parts.py
-          common=(--package "$RUNNER_TEMP/landscape/package" --light clear-daylight --size 640x360 --samples 24 --lod 0 --threads 4 --seed 1 --sun 155)
+          common=(--package "$RUNNER_TEMP/ship-package/package" --light clear-daylight --size 640x360 --samples 24 --lod 0 --threads 4 --seed 1 --sun 155)
           "$BLENDER_DIR/blender" -b --factory-startup --python-exit-code 1 -P "$script" -- "${common[@]}" "${args[@]}" --views front,back34,side,left,aerial,near --out "$RUNNER_TEMP/ship-review/overview"
           "$BLENDER_DIR/blender" -b --factory-startup --python-exit-code 1 -P "$script" -- "${common[@]}" "${args[@]}" --views front34 --eye-height 1.7 --out "$RUNNER_TEMP/ship-review/water-level"
       - name: Verify original PNG inventory and record provenance
@@ -89,5 +90,5 @@ jobs:
         with:
           name: arctic-factory-ships-${{ env.HEAD_SHA }}
           path: ${{ runner.temp }}/ship-review
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14

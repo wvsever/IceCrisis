@@ -135,11 +135,16 @@ test('snow map: a bad place, extent or height scale is refused before anything i
 
 test('surface table: order, gaps, sizes and missing maps are refused', async () => {
   const maps = Object.fromEntries(['baseColor', 'normal', 'orm', 'paint'].map(key => [key, { path: `${key}.png` }]));
-  const table = () => ({ materials: SURFACES.flatMap(([name, textured], surfaceIndex) => textured ? [{ name, surfaceIndex, resolution: 64, maps: { ...maps } }] : []) });
+  const table = () => ({ surfaceLayout: 'facade-coating-v1', materials: SURFACES.flatMap(([name, textured], surfaceIndex) => textured ? [{ name, surfaceIndex, resolution: 64, maps: { ...maps } }] : []) });
   const wanted = SURFACES.filter(([, textured]) => textured).map(([name]) => name), reversed = table(); reversed.materials.reverse();
   assert.deepEqual(normalizeSurfaces(reversed).map(s => s.name), wanted);
   const broken = change => { const t = table(); change(t.materials); return () => normalizeSurfaces(t); };
-  assert.throws(broken(m => m.pop()), /needs 13 surfaces/); assert.throws(broken(m => { m[0].surfaceIndex = 1; m[1].surfaceIndex = 0; }), /not at index/);
+  // New marked tables must be complete; only unmarked legacy prefixes may omit the appended coating.
+  assert.throws(broken(m => m.pop()), new RegExp(`needs ${wanted.length} surfaces`));
+  const legacy = table(); delete legacy.surfaceLayout; legacy.materials.pop();
+  assert.deepEqual(normalizeSurfaces(legacy).map(s => s.name), wanted.slice(0, -1));
+  legacy.materials.pop();
+  assert.throws(() => normalizeSurfaces(legacy), /needs .* surfaces/); assert.throws(broken(m => { m[0].surfaceIndex = 1; m[1].surfaceIndex = 0; }), /not at index/);
   assert.throws(broken(m => { m[3].resolution = 128; }), /resolution/); assert.throws(broken(m => { delete m[2].maps.paint; }), /missing paint/);
   // Vertices store an index into this list, so the producer must hold the same one.
   const source = await readFile(new URL('../../producer/af_producer/structures/surfaces.py', import.meta.url), 'utf8');
