@@ -118,9 +118,11 @@
     "signpost": {"family": "signpost", "title": "Signpost", "each": {"arms": [1, 3]}}
   },
   "AF-STATION-001": {
-    "module": {"family": "module", "title": "Station module", "each": {"colour": ["red", "blue", "green"]}},
-    "module_long": {"family": "module", "title": "Long station module", "length": 14.0, "windows": 5, "colour": "orange"},
-    "module_ground": {"family": "module", "title": "Module on the ground", "length": 6.0, "legs": 0.0, "windows": 2, "colour": "white", "lit": false},
+    "module_red": {"defined": true},
+    "module_blue": {"defined": true},
+    "module_green": {"defined": true},
+    "module_long": {"defined": true},
+    "module_ground": {"defined": true},
     "radome": {"family": "radome", "title": "Radome"},
     "radome_large": {"family": "radome", "title": "Large radome", "radius": 5.0, "stand": 3.0},
     "dish": {"family": "dish", "title": "Dish antenna"},
