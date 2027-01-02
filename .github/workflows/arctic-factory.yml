@@ -133,7 +133,7 @@ jobs:
     timeout-minutes: 15
     env:
       PLAYWRIGHT_VERSION: '1.63.0'
-      CASES: fjord-overview:neutral-overcast,fjord-waterline:clear-daylight,fjord-glacier:golden-hour
+      CASES: fjord-overview:neutral-overcast,fjord-waterline:clear-daylight,fjord-glacier:golden-hour,fjord-overhead:neutral-overcast
       SIZE: 960x540
     steps:
       - uses: actions/checkout@v4
