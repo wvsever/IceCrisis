@@ -19,6 +19,14 @@ What changed for that, in the engine's `sim/car.ts`:
 - The help with slides looks 0.3 s ahead. It meets a slide that is growing and lets go of one that ends. Before, it was always late, and with a driver who is also late the tail swung wider each time.
 - The help is off while the handbrake is pulled, and smaller while the driver steers on into the turn with the tail far out.
 
+## After the first drive by a person, 2 January 2027
+
+The owner drove with keys and found it "an oil tanker". The numbers above had been met and still were not enough: they asked for a car that does not swing, not for one that answers. On packed snow at 79 km/h a held key moved the car 0.42 m sideways in the first half second; now about twice as much.
+
+- A key turns the whole wheel in an eighth of a second (`src/keys.ts`), not in more than a quarter.
+- The tyres hold 1.35 times better sideways (`corner`), as studs bite in the snow, and the nose turns in with the wheel and not only after the front tyres have pulled it round (`nimble`, both in the engine's `sim/car.ts`).
+- The camera follows a turn in about a tenth of a second, and looks more along the nose.
+
 ## Test drive
 
 For whoever has a computer with a real graphics card. It takes about ten minutes.
