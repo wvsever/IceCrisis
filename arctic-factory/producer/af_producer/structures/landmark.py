@@ -172,7 +172,7 @@ def _gable_joint_polygons(detail):
 def _gable(k):
     """The white end with staggered rectangular cladding joints."""
     k.poly([(-RUN, HANG, 0), (RUN, HANG, 0), (RUN, EAVE, 0),
-            (0, RIDGE, 0), (-RUN, EAVE, 0)], "moulded", WHITE, .12)
+            (0, RIDGE, 0), (-RUN, EAVE, 0)], "facade-coating", WHITE, .12)
     for polygon in _gable_joint_polygons(k.detail):
         k.poly(polygon, "moulded", GABLE_JOINT_TINT, .1)
 
@@ -547,7 +547,7 @@ def _entrance_street_wall(k, width, top, tint):
     holes = [(half + u - w / 2, y - CELLAR,
               half + u + w / 2, y + h - CELLAR)]
     k.panel((-half, CELLAR, 0), (half, CELLAR, 0), (-half, top, 0),
-            "moulded", tint, .1, holes if k.detail < 2 else [])
+            "facade-coating", tint, .1, holes if k.detail < 2 else [])
     _entrance_shutter(k, u, y, w, h)
 
 
@@ -636,26 +636,26 @@ def office(k):
     wide = GABLE + HALF; centre = (GABLE - HALF) / 2
     with k.at((centre, 0, NEAR), yaw=180):                          # u is centre - x
         y = TERRACE + .22; doors = [(-6.9, y, 2.5, 2.25, 2), (6.6, y, 2.6, 2.25, 2)]; small = [(x, y + 1.15, .5, .85, 1) for x in (-2.6, -.9, .8)]
-        k.panel((-wide / 2, HANG, 0), (wide / 2, HANG, 0), (-wide / 2, EAVE + .1, 0), "moulded", WHITE, .12, [(wide / 2 + u - w / 2, v - HANG, wide / 2 + u + w / 2, v + h - HANG) for u, v, w, h, _ in doors + small] if d < 2 else [])
+        k.panel((-wide / 2, HANG, 0), (wide / 2, HANG, 0), (-wide / 2, EAVE + .1, 0), "facade-coating", WHITE, .12, [(wide / 2 + u - w / 2, v - HANG, wide / 2 + u + w / 2, v + h - HANG) for u, v, w, h, _ in doors + small] if d < 2 else [])
         for i, (u, v, w, h, n) in enumerate(doors + small):
             _window(k, u, v, w, h, n, (.25, 0, .3, 0, 0)[i], 0, f"t{i}", sill=i > 1)
         if d < 2:
             _strips(k, [(u, TERRACE, u, EAVE) for u in (-8.3, -5.4, -3.5, -1.7, .2, 2.2, 4.3, 8.3)]); k.pipe([(-8.55, TERRACE, .07), (-8.55, EAVE, .07)], .05, "moulded", DARK, .1, (8, 4)[d])
     with k.at((centre, 0, FAR)):                                   # u is x - centre
         bands = [(4.7, 5.0, 5.6, 1.35, 4, 0), (-4.6, 5.0, 5.2, 1.35, 4, .3)]
-        k.panel((-wide / 2, TERRACE, 0), (wide / 2, TERRACE, 0), (-wide / 2, EAVE + .1, 0), "moulded", WHITE, .12, [(wide / 2 + u - w / 2, v - TERRACE, wide / 2 + u + w / 2, v + h - TERRACE) for u, v, w, h, *_ in bands] if d < 2 else [])
+        k.panel((-wide / 2, TERRACE, 0), (wide / 2, TERRACE, 0), (-wide / 2, EAVE + .1, 0), "facade-coating", WHITE, .12, [(wide / 2 + u - w / 2, v - TERRACE, wide / 2 + u + w / 2, v + h - TERRACE) for u, v, w, h, *_ in bands] if d < 2 else [])
         for i, (u, v, w, h, n, lit) in enumerate(bands):
             _window(k, u, v, w, h, n, lit, 0, f"b{i}", vertical_blinds=True)
         if d < 2:
             _strips(k, [(u, TERRACE, u, EAVE) for u in (-8.2, -1.3, .9, 8.3)])
-        k.panel((HALF - centre, HANG, 0), (wide / 2, HANG, 0), (HALF - centre, TERRACE, 0), "moulded", WHITE, .12)
-    k.panel((-HALF, TERRACE, BACK), (HALF, TERRACE, BACK), (-HALF, TERRACE, FAR), "moulded", WHITE, .1)
+        k.panel((HALF - centre, HANG, 0), (wide / 2, HANG, 0), (HALF - centre, TERRACE, 0), "facade-coating", WHITE, .12)
+    k.panel((-HALF, TERRACE, BACK), (HALF, TERRACE, BACK), (-HALF, TERRACE, FAR), "facade-coating", WHITE, .1)
     with k.at((GABLE, 0, MID), yaw=90):
         _gable(k)
-    k.panel((HALF, HANG, NEAR), (GABLE, HANG, NEAR), (HALF, HANG, FAR), "moulded", WHITE, .1)      # the underside that juts out
-    k.panel((HALF, HANG, FAR), (HALF, HANG, NEAR), (HALF, TERRACE, FAR), "moulded", WHITE, .1)
+    k.panel((HALF, HANG, NEAR), (GABLE, HANG, NEAR), (HALF, HANG, FAR), "facade-coating", WHITE, .1)      # the underside that juts out
+    k.panel((HALF, HANG, FAR), (HALF, HANG, NEAR), (HALF, TERRACE, FAR), "facade-coating", WHITE, .1)
     with k.at((-HALF, 0, MID), yaw=-90):
-        k.poly([(-RUN, TERRACE, 0), (RUN, TERRACE, 0), (RUN, EAVE, 0), (0, RIDGE, 0), (-RUN, EAVE, 0)], "moulded", WHITE, .12)
+        k.poly([(-RUN, TERRACE, 0), (RUN, TERRACE, 0), (RUN, EAVE, 0), (0, RIDGE, 0), (-RUN, EAVE, 0)], "facade-coating", WHITE, .12)
     _solar(k)
     _roof_trim(k)
 
@@ -664,11 +664,11 @@ def office(k):
     with k.at(((x0 + x1) / 2, 0, z1)):
         _entrance_street_wall(k, x1 - x0, top, black)
     with k.at((x1, 0, (z0 + z1) / 2), yaw=90):
-        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1, [(.5, .1 - CELLAR, 4.3, 2.5 - CELLAR)] if d < 2 else [])
+        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "facade-coating", black, .1, [(.5, .1 - CELLAR, 4.3, 2.5 - CELLAR)] if d < 2 else [])
         _window(k, -.1, .1, 3.8, 2.4, 4, .16, 0, "door", .35, False)
     with k.at((x0, 0, (z0 + z1) / 2), yaw=-90):
-        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "moulded", black, .1)
-    k.panel((x0, CELLAR, z0), (-HALF, CELLAR, z0), (x0, top, z0), "moulded", black, .1); k.panel((-HALF, CELLAR, z0), (x0, CELLAR, z0), (-HALF, top, z0), "moulded", black, .1)
+        k.panel((-2.5, CELLAR, 0), (2.5, CELLAR, 0), (-2.5, top, 0), "facade-coating", black, .1)
+    k.panel((x0, CELLAR, z0), (-HALF, CELLAR, z0), (x0, top, z0), "facade-coating", black, .1); k.panel((-HALF, CELLAR, z0), (x0, CELLAR, z0), (-HALF, top, z0), "facade-coating", black, .1)
     k.panel((x0, top, z1), (x1, top, z1), (x0, top, z0), "roofing", (.6, .6, .6), .2); k.box(((x0 + x1) / 2, top + .05, z1), (x1 - x0 + .1, .14, .14), "painted-steel", DARK, .1); k.box((x1, top + .05, (z0 + z1) / 2), (.14, .14, z1 - z0), "painted-steel", DARK, .1)
     pillow(k, ((x0 + x1) / 2, top, (z0 + z1) / 2 + .1), (x1 - x0 - .2, z1 - z0 - .3), .42, "hallroof")
     _entrance_paving(k)
