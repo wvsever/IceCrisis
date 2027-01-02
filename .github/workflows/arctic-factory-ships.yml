@@ -34,7 +34,7 @@ jobs:
       - name: Verify source and build shared material package
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --profile fixture --out "$RUNNER_TEMP/landscape"
+          "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --scene AF-LANDSCAPE-002 --profile fixture --out "$RUNNER_TEMP/landscape"
           python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["canonicalInterpreter"] is not True)' "$RUNNER_TEMP/landscape/build-report.json"
       - name: Generate original ship photographs
         run: |
